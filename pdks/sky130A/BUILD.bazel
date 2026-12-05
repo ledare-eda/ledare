@@ -934,17 +934,14 @@ filegroup(
     output_group = "runfiles_manifest",
 )
 
-# Public aliases for the installed PDK root marker and tree, so another module
-# declaring a `ledare_pdk` over sky130A's files can name them without
-# depending on Ledare's internal `@sky130` repository.
+# Public alias for the zero-byte PDK_ROOT marker, so another module declaring a
+# `ledare_pdk` over sky130A's files can name it without depending on Ledare's
+# internal `@sky130` repository. Uses `//LICENSES:no_source` because it
+# forwards to an external repository target without local source files.
 alias(
     name = "root",
     actual = "@sky130//:PDK_ROOT",
-)
-
-alias(
-    name = "installed",
-    actual = "@sky130//:sky130A",
+    package_metadata = ["//LICENSES:no_source"],
 )
 
 py_library(

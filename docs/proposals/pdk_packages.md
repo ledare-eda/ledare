@@ -32,15 +32,16 @@ electromigration main to the toolbox with typed readings kind and
 estimates and tightened doc validators, #188 2.18 matching and DRC judge
 configurations and removal of the sign-off catalogue and `ANSWERS`, and 2.19
 Gate M's custom `ledare_pdk` over Ledare's `gf180mcuD` tools and simulator
-leaving out `poly_currents`, public `:root`/`:installed` PDK aliases, and
-after-step-2 measurements; see [Step 2 measurements](#step-2-measurements)).
-Step 2's departures from the plan: 2.15 split into 2.15a (#153) and 2.15b (#163)
-around #125's mesh work; readings files carry their kind in a typed protobuf
-field in 2.16 (#167); #169 added an analysis-time check refusing mismatches
-between a tool configuration's `estimates` and the PDK's estimates for the
-hazards it fills; and 2.18 (#188) kept `Signoff` as the estimates-only format
-until 6.3, stopped writing `PdkManifest.signoff` while keeping its schema field
-until 6.3, and kept `answers.py`'s two remaining fills (`LedarePoolAnswers` and
+leaving out `poly_currents`, public `:root` PDK aliases (with
+`//LICENSES:no_source` metadata), and after-step-2 measurements; see
+[Step 2 measurements](#step-2-measurements)). Step 2's departures from the plan:
+2.15 split into 2.15a (#153) and 2.15b (#163) around #125's mesh work; readings
+files carry their kind in a typed protobuf field in 2.16 (#167); #169 added an
+analysis-time check refusing mismatches between a tool configuration's
+`estimates` and the PDK's estimates for the hazards it fills; and 2.18 (#188)
+kept `Signoff` as the estimates-only format until 6.3, stopped writing
+`PdkManifest.signoff` while keeping its schema field until 6.3, and kept
+`answers.py`'s two remaining fills (`LedarePoolAnswers` and
 `LedareSignoffConfig`) in Python while giving `matching` a Rust filler. Step 3
 is done (#118 3.1 `ledare_layout_tool`/`PdkInfo`, #129 3.2 typed extraction,
 #132 3.5 LVS, #134 3.6 fill, #133 3.3 typed extraction readers, #137 3.4
@@ -603,7 +604,7 @@ that the design folds, plus those that it adds. Step 2's measured before and
 after counts are now recorded in [Step 2 measurements](#step-2-measurements)
 (the inverter went from 302 targets at the step-2 baseline `4ca5585b3` to 230,
 86 on each PDK and 58 of its own; `//blocks/...` from 9,005 to 6,856; `//...`
-from 50,276 to 44,615). A sweep's entries became per-key in 2.10 (#115), adding
+from 50,276 to 44,613). A sweep's entries became per-key in 2.10 (#115), adding
 per-key, PDK and runs status entries rather than keeping the pre-step-2 count.
 
 The decision's table put "by stage" at about 15 to 25 targets on a PDK. The
@@ -1561,9 +1562,10 @@ results.
    [Step 2's toolbox split](#step-2s-toolbox-split). Gate M
    (`framework_tests/downstream_sweep`) declares its own `ledare_pdk`
    (`//pdk:gf180mcuD`) over `@ledare//pdks/gf180mcuD`'s files, tool targets,
-   pools, simulator (`:ngspice`), estimates, and public `:root` / `:installed`
-   aliases, leaving out `poly_currents`, and verifies that `poly_currents` is
-   neither run nor reported as missing. Departures from the plan:
+   pools, simulator (`:ngspice`), estimates, and public `:root` aliases (with
+   `//LICENSES:no_source` metadata), leaving out `poly_currents`, and verifies
+   that `poly_currents` is neither run nor reported as missing. Departures from
+   the plan:
 
    - **2.15 split into 2.15a (#153) and 2.15b (#163):** `#125` (quadtree mesh)
      edited `ledare/signoff/poly_currents` tests while open, so resistor
@@ -1761,11 +1763,11 @@ Before-and-after measurements taken on the shared Linux host (`nproc = 32`,
 Bazel `9.3.3`, `--host_jvm_args=-Xmx4g`, `--local_resources=cpu=12`, fresh
 server via `bazel shutdown` before each timed `--nobuild` run). Baseline
 ("Before") was taken at `4ca5585b3` (#99, end of step 1); "After" was taken at
-`318ef14b7` (#188, end of 2.18) plus 2.19's four public `:root` / `:installed`
-aliases in `pdks/{gf180mcuD,sky130A}/BUILD.bazel` (0 actions). Steps 3, 4, #125,
-#185 and parallel block/variant work also merged between `4ca5585b3` and
-`318ef14b7` (+21 block/variant-PDK pairs, +182 transitioned pool stages), so
-repository-wide totals reflect both step 2's folding and parallel growth.
+`318ef14b7` (#188, end of 2.18) plus 2.19's two public `:root` aliases in
+`pdks/{gf180mcuD,sky130A}/BUILD.bazel` (0 actions). Steps 3, 4, #125, #185 and
+parallel block/variant work also merged between `4ca5585b3` and `318ef14b7` (+21
+block/variant-PDK pairs, +182 transitioned pool stages), so repository-wide
+totals reflect both step 2's folding and parallel growth.
 
 Because `bazel analyze-profile` was removed in Bazel 9.3.3, phase timings below
 are extracted from `--profile` Chrome-trace JSON (`build phase marker` events).
@@ -1785,7 +1787,7 @@ families' suites):
 
 | Category | Proposal (`30a446840`) | Before (`4ca5585b3`) | After (`318ef14b7` + 2.19) | Delta vs before | Notes |
 | -- | -: | -: | -: | -: | -- |
-| Targets of `//...` | 49,490 | 50,276 | **44,615** | −5,661 | 248 → 296 rule classes; includes +4 `:root`/`:installed` aliases in 2.19 |
+| Targets of `//...` | 49,490 | 50,276 | **44,613** | −5,663 | 248 → 296 rule classes; includes +2 `:root` aliases in 2.19 |
 | Targets of `//blocks/...` | — | 9,005 | **6,856** | −2,149 | −23.9% across all blocks |
 | Tests of the 11 families (`^_reading_test` `_${P}_${C}$`) | 2,822 | 2,822 | **272** | −2,550 | Unified `_signoff` tests (+**11** `_circuit_signoff` = 283 pairs) |
 | Arguments of the 11 families | 2,822 | 2,822 | **0** | −2,822 | Replaced by **285** `signoff_arguments` on `gf180mcuD`/`sky130A` (290 total incl. fixtures) |
@@ -1832,9 +1834,10 @@ Steady-state fresh-server runs (`output_base/external/` materialized;
 
 Fresh-server `--nobuild --starlark_cpu_profile` (10 ms sampling, warm
 `output_base/external/`) and `bazel dump --rules` on `//...` (total Starlark CPU
-**27.760 s → 25.290 s**; external roots 18.240 s / 65.71% → 15.720 s / 62.16%;
-Ledare-repo roots 9.520 s / 34.29% → 9.570 s / 37.84%; rule CTs 118,233 →
-122,901; rule actions 248,196 → 247,278; aspect apps 168,178 → 162,687):
+**27.760 s → 25.290 s**; external/non-Ledare roots—including BCR `MODULE.bazel`
+and `/virtual_builtins_bzl/`—18.310 s / 65.96% → 15.820 s / 62.55%; Ledare-repo
+roots 9.450 s / 34.04% → 9.470 s / 37.45%; rule CTs 118,233 → 122,901; rule
+actions 248,196 → 247,278; all aspect apps 168,178 → 162,687):
 
 | Target / rule group | Before Starlark CPU | After Starlark CPU | Before rule CTs (actions) | After rule CTs (actions) | Notes |
 | -- | -: | -: | -: | -: | -- |
@@ -1844,7 +1847,7 @@ Ledare-repo roots 9.520 s / 34.29% → 9.570 s / 37.84%; rule CTs 118,233 →
 | Pool rounds, stage results, `sessions_solve`, readings | 0.160 s (0.58%) | **0.400 s (1.58%)** | 11,027 (35,714) | **11,909** (38,002) | `_stage_results` 2,283 → 2,465; `sessions_solve` 2,285 → 2,467 (+182 stages) |
 | Transition-multiplied infra (`toolchain`, `config_setting`, `pdk_names_runtime`, `judging_libraries`, `toolchain_type`, `constraint_value`) | \<0.010 s | \<0.010 s | 42,202 (0) | **48,932** (0) | +6,730 CTs (`toolchain` 31,536 → 36,792), now **39.8%** of all rule CTs |
 | Views (7 view rules) | 0.120 s (0.43%) | **0.090 s (0.36%)** | 1,065 (3,415) | **1,125** (3,595) | 0.92% of rule CTs (most of the 2,917 query targets are `manual`) |
-| Global aspects (`pdk_names`, `_judging_aspect`, `quantity_dimensions`, `ty_aspect`) | 3.570 s (12.86%) | **3.870 s (15.30%)** | 168,178 apps | **162,687** apps | `_pdk_names_impl` 2.310 → 2.720 s (65,492 → 62,975 apps); `_judging_aspect_impl` 1.010 → 0.860 s (32,790 → 31,867 apps) |
+| Global aspects (`pdk_names`, `_judging_aspect`, `quantity_dimensions`, `ty_aspect`) | 3.570 s (12.86%) | **3.870 s (15.30%)** | 147,907 apps | **141,223** apps | `_pdk_names_impl` 2.310 → 2.720 s (65,492 → 62,975 apps); `_judging_aspect_impl` 1.010 → 0.860 s (32,790 → 31,867 apps) |
 
 ### Takeaways for decision 23
 

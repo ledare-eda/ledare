@@ -937,7 +937,7 @@ ledare_pdk(
 )
 ```
 
-Declare `:ngspice`, public `:root` and `:installed` aliases for the PDK's root
-marker and installed tree, and any layout or check tool targets you want to
-share with public visibility if downstream projects derive custom `ledare_pdk`
-targets over your PDK's files and tools.
+Declare `:ngspice`, a public `:root` alias for the PDK's root marker, and any
+layout or check tool targets you want to share with public visibility if
+downstream projects derive custom `ledare_pdk` targets over your PDK's files and
+tools.

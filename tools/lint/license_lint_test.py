@@ -331,6 +331,80 @@ class LicenseLintTest(unittest.TestCase):
         ):
             SourceNotices(rules, {f"{pkg}/payload": gpl}).contributed(target)
 
+    def test_pdks_external_alias_requires_no_source_metadata(self) -> None:
+        direct = "//pdks/example:installed"
+        chained = "//pdks/example:chained"
+        selected = "//pdks/example:selected"
+        local = "//pdks/example:local"
+        local_target = "//pdks/example:config"
+        rules = {
+            direct: Rule(
+                "alias",
+                {
+                    "actual": labels("@@gf180mcu//:gf180mcuD"),
+                    "package_metadata": labels(APACHE),
+                },
+                (),
+            ),
+            chained: Rule(
+                "alias",
+                {
+                    "actual": labels(direct),
+                    "package_metadata": labels(APACHE),
+                },
+                (),
+            ),
+            selected: Rule(
+                "alias",
+                {
+                    "actual": {
+                        "type": "SELECTOR_LIST",
+                        "selectorList": {
+                            "type": "LABEL",
+                            "elements": [
+                                {
+                                    "entries": [
+                                        {
+                                            "label": "//conditions:default",
+                                            "stringValue": "@@gf180mcu//:PDK_ROOT",
+                                        }
+                                    ]
+                                }
+                            ],
+                        },
+                    },
+                    "package_metadata": labels(APACHE),
+                },
+                (),
+            ),
+            local: Rule(
+                "alias",
+                {
+                    "actual": labels(local_target),
+                    "package_metadata": labels(APACHE),
+                },
+                (),
+            ),
+            local_target: Rule(
+                "filegroup",
+                {"package_metadata": labels(APACHE)},
+                (),
+            ),
+        }
+        sources = SourceNotices(rules, {}, defaults={"pdks": APACHE})
+        for label in (direct, chained, selected):
+            with self.assertRaisesRegex(
+                ValueError, "external alias in pdks/ must not claim first-party"
+            ):
+                check_rule(label, rules, sources, IDS)
+            rules[label].attributes["package_metadata"] = labels(NO_SOURCE)
+            check_rule(label, rules, sources, IDS)
+        # Local aliases in pdks/ still keep the package's Apache-2.0 metadata.
+        check_rule(local, rules, sources, IDS)
+        rules[local].attributes["package_metadata"] = labels(NO_SOURCE)
+        with self.assertRaisesRegex(ValueError, "expected package_metadata"):
+            check_rule(local, rules, sources, IDS)
+
 
 if __name__ == "__main__":
     unittest.main()

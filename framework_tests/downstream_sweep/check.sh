@@ -114,18 +114,21 @@ fi
 reports_aquery=$copy/signoff_reports.aquery
 if bazel_in_module aquery "$@" //gates:inverter_gf180mcuD_signoff_reports \
   > "$reports_aquery"; then
+  reports_ok=1
   for mnemonic in LedareDrc LedareSignoff LedareVoltagesReport \
     LedareElectromigrationReport LedareNarrowPolyReport; do
     if ! grep -q "Mnemonic: $mnemonic\$" "$reports_aquery"; then
       fail "signoff_reports aquery is missing expected mnemonic $mnemonic"
+      reports_ok=0
     fi
   done
   if grep -qE 'Mnemonic: LedarePolyCurrentsReport|poly_currents_report\.binpb' \
     "$reports_aquery"; then
     fail "left-out check poly_currents has an action in signoff_reports"
-  else
-    echo "ok   poly_currents is not run in //gates:inverter_gf180mcuD_signoff_reports"
+    reports_ok=0
   fi
+  [ "$reports_ok" -eq 1 ] &&
+    echo "ok   poly_currents is not run in //gates:inverter_gf180mcuD_signoff_reports"
 else
   fail "aquery //gates:inverter_gf180mcuD_signoff_reports"
 fi
@@ -133,40 +136,48 @@ fi
 readings_aquery=$copy/electromigration_readings.aquery
 if bazel_in_module aquery "$@" //gates:inverter_gf180mcuD_electromigration_readings \
   > "$readings_aquery"; then
+  readings_ok=1
   for expected in voltages_readings.binpb narrow_poly_readings.binpb; do
     if ! grep -qF "$expected" "$readings_aquery"; then
       fail "electromigration_readings aquery is missing expected output $expected"
+      readings_ok=0
     fi
   done
   if grep -qF "poly_currents_readings.binpb" "$readings_aquery"; then
     fail "left-out check poly_currents has a readings output in electromigration_readings"
-  else
-    echo "ok   poly_currents has no readings output in //gates:inverter_gf180mcuD_electromigration_readings"
+    readings_ok=0
   fi
+  [ "$readings_ok" -eq 1 ] &&
+    echo "ok   poly_currents has no readings output in //gates:inverter_gf180mcuD_electromigration_readings"
 else
   fail "aquery //gates:inverter_gf180mcuD_electromigration_readings"
 fi
 
-testlogs=$(bazel_in_module info bazel-testlogs)
+testlogs=$(bazel_in_module info "$@" bazel-testlogs)
 signoff_xml=$testlogs/gates/inverter_gf180mcuD_signoff/test.xml
 if [ -f "$signoff_xml" ]; then
+  xml_ok=1
   cases=$(grep -c '<testcase ' "$signoff_xml")
   if [ "$cases" -ne 31 ]; then
     fail "expected 31 JUnit testcases in $signoff_xml, got $cases"
+    xml_ok=0
   fi
   if grep -qE '<(failure|error)[ >]' "$signoff_xml"; then
     fail "$signoff_xml recorded a failure or error"
+    xml_ok=0
   fi
   for key in drc antenna tap_distance voltages narrow_poly electromigration; do
     if ! grep -q "name=\"$key\"" "$signoff_xml"; then
       fail "$signoff_xml is missing expected testcase $key"
+      xml_ok=0
     fi
   done
   if grep -q 'name="poly_currents"' "$signoff_xml"; then
     fail "left-out check poly_currents appeared in $signoff_xml"
-  else
-    echo "ok   //gates:inverter_gf180mcuD_signoff test.xml has 31 entries without poly_currents"
+    xml_ok=0
   fi
+  [ "$xml_ok" -eq 1 ] &&
+    echo "ok   //gates:inverter_gf180mcuD_signoff test.xml has 31 entries without poly_currents"
 else
   fail "missing sign-off test JUnit XML at $signoff_xml"
 fi
@@ -187,16 +198,19 @@ fi
 
 signoff_table=$copy/inverter_signoff.md
 if bazel_in_module run "$@" //gates:inverter_signoff_table > "$signoff_table"; then
+  table_ok=1
   for expected in "| DRC:" "| LVS:" "| Voltages:" "| Narrow poly:" "| Electromigration:"; do
     if ! grep -qF "$expected" "$signoff_table"; then
       fail "sign-off table is missing expected row $expected"
+      table_ok=0
     fi
   done
   if grep -qiE 'poly currents|poly_currents' "$signoff_table"; then
     fail "left-out check poly_currents appeared in //gates:inverter_signoff_table"
-  else
-    echo "ok   //gates:inverter_signoff_table omits poly_currents"
+    table_ok=0
   fi
+  [ "$table_ok" -eq 1 ] &&
+    echo "ok   //gates:inverter_signoff_table omits poly_currents"
 else
   fail "//gates:inverter_signoff_table"
 fi

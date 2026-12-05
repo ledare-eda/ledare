@@ -315,7 +315,6 @@ ledare_pdk(
         "same contact positions",
         "same well",
     ],
-    installed = ["@ledare//pdks/gf180mcuD:installed"],
     layer_properties = ["@ledare//pdks/gf180mcuD:gf180mcuD_klayout_layer_files"],
     lvs = "@ledare//pdks/gf180mcuD:lvs",
     matching = "@ledare//pdks/gf180mcuD:matching_config",
