@@ -1852,6 +1852,57 @@ fn build_layer_assign_bvh(
     ))
 }
 
+struct FeatureAssignCtx<'a> {
+    net: &'a str,
+    layer: &'a str,
+    shape_count: usize,
+    visit_limit: usize,
+}
+
+impl FeatureAssignCtx<'_> {
+    fn visits_err(&self, feature_desc: &str, kind: &str) -> Raised {
+        Raised::Memory(format!(
+            "net {}, layer {} ({} shapes, {feature_desc}, {kind}): too many spatial visits \
+             (more than {} visits)",
+            self.net, self.layer, self.shape_count, self.visit_limit,
+        ))
+    }
+
+    fn overlap_err(
+        &self,
+        err: footprint::OverlapBudgetExceeded,
+        feature_desc: &str,
+        kind: &str,
+        pairs_label: &str,
+    ) -> Raised {
+        match err {
+            footprint::OverlapBudgetExceeded::Visits => self.visits_err(feature_desc, kind),
+            footprint::OverlapBudgetExceeded::Pairs => Raised::Memory(format!(
+                "net {}, layer {} ({} shapes, {feature_desc}, {kind}): too many {pairs_label} \
+                 (more than {MOST_ENTRIES} entries)",
+                self.net, self.layer, self.shape_count,
+            )),
+        }
+    }
+
+    fn sort_hits(
+        &self,
+        hits: &mut [usize],
+        visits_left: &mut usize,
+        feature_desc: &str,
+        kind: &str,
+    ) -> Result<(), Raised> {
+        let sort_cost = exact::sort_step_cost(hits.len());
+        if sort_cost > *visits_left {
+            *visits_left = 0;
+            return Err(self.visits_err(feature_desc, kind));
+        }
+        *visits_left -= sort_cost;
+        hits.sort_unstable();
+        Ok(())
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn assign_layer_features_to_pieces(
     net: &str,
@@ -1874,7 +1925,12 @@ fn assign_layer_features_to_pieces(
             pins_by_piece: vec![Vec::new(); piece_count],
         });
     }
-    let shape_count = piece_rects.len();
+    let ctx = FeatureAssignCtx {
+        net,
+        layer,
+        shape_count: piece_rects.len(),
+        visit_limit,
+    };
     let mut visits_left = visit_limit;
     let mut pairs_left = MOST_ENTRIES;
     let layer_shape_bvh = build_layer_assign_bvh(
@@ -1893,6 +1949,7 @@ fn assign_layer_features_to_pieces(
     let mut hit_pieces = Vec::new();
     let mut stamp = 0usize;
 
+    let faces_desc = format!("{} faces", layer_faces.len());
     for &fi in layer_faces {
         let face = faces[fi].rect;
         stamp += 1;
@@ -1906,29 +1963,21 @@ fn assign_layer_features_to_pieces(
                 &mut pairs_left,
                 &mut hit_pieces,
             )
-            .map_err(|err| match err {
-                footprint::OverlapBudgetExceeded::Visits => Raised::Memory(format!(
-                    "net {net}, layer {layer} ({shape_count} shapes, {} faces, piece-face \
-                     assignment): too many spatial visits (more than {visit_limit} visits)",
-                    layer_faces.len(),
-                )),
-                footprint::OverlapBudgetExceeded::Pairs => Raised::Memory(format!(
-                    "net {net}, layer {layer} ({shape_count} shapes, {} faces, piece-face \
-                     assignment): too many piece-face overlaps (more than {MOST_ENTRIES} entries)",
-                    layer_faces.len(),
-                )),
+            .map_err(|e| {
+                ctx.overlap_err(
+                    e,
+                    &faces_desc,
+                    "piece-face assignment",
+                    "piece-face overlaps",
+                )
             })?;
         if !hit_pieces.is_empty() {
-            let sort_cost = exact::sort_step_cost(hit_pieces.len());
-            if sort_cost > visits_left {
-                return Err(Raised::Memory(format!(
-                    "net {net}, layer {layer} ({shape_count} shapes, {} faces, piece-face \
-                     assignment): too many spatial visits (more than {visit_limit} visits)",
-                    layer_faces.len(),
-                )));
-            }
-            visits_left -= sort_cost;
-            hit_pieces.sort_unstable();
+            ctx.sort_hits(
+                &mut hit_pieces,
+                &mut visits_left,
+                &faces_desc,
+                "piece-face assignment",
+            )?;
             for &g_idx in &hit_pieces {
                 faces_by_piece[g_idx].push(face);
             }
@@ -1936,23 +1985,17 @@ fn assign_layer_features_to_pieces(
         }
     }
 
+    let pins_desc = format!("{} pins", layer_pins.len());
     for &pi in layer_pins {
-        let pin_rect = pins[pi].rect;
         if layer_shape_bvh
-            .any_overlapping_budgeted(&pin_rect, &mut visits_left)
-            .map_err(|_| {
-                Raised::Memory(format!(
-                    "net {net}, layer {layer} ({shape_count} shapes, {} pins, piece-pin \
-                     assignment): too many spatial visits (more than {visit_limit} visits)",
-                    layer_pins.len(),
-                ))
-            })?
+            .any_overlapping_budgeted(&pins[pi].rect, &mut visits_left)
+            .map_err(|_| ctx.visits_err(&pins_desc, "piece-pin assignment"))?
         {
             pin_has_under.insert(pi);
         }
     }
 
-    let exit_count = layer_pins.len().saturating_mul(3);
+    let exit_desc = format!("{} pin exits", layer_pins.len().saturating_mul(3));
     for &pi in layer_pins {
         let mut exits: [Vec<usize>; 3] = Default::default();
         let mut any_hit = false;
@@ -1969,29 +2012,16 @@ fn assign_layer_features_to_pieces(
                     &mut pairs_left,
                     &mut hit_pieces,
                 )
-                .map_err(|err| match err {
-                    footprint::OverlapBudgetExceeded::Visits => Raised::Memory(format!(
-                        "net {net}, layer {layer} ({shape_count} shapes, {exit_count} pin exits, \
-                         piece-pin assignment): too many spatial visits (more than {visit_limit} \
-                         visits)",
-                    )),
-                    footprint::OverlapBudgetExceeded::Pairs => Raised::Memory(format!(
-                        "net {net}, layer {layer} ({shape_count} shapes, {exit_count} pin exits, \
-                         piece-pin assignment): too many piece-pin hits (more than {MOST_ENTRIES} \
-                         entries)",
-                    )),
+                .map_err(|e| {
+                    ctx.overlap_err(e, &exit_desc, "piece-pin assignment", "piece-pin hits")
                 })?;
             if !hit_pieces.is_empty() {
-                let sort_cost = exact::sort_step_cost(hit_pieces.len());
-                if sort_cost > visits_left {
-                    return Err(Raised::Memory(format!(
-                        "net {net}, layer {layer} ({shape_count} shapes, {exit_count} pin exits, \
-                         piece-pin assignment): too many spatial visits (more than {visit_limit} \
-                         visits)",
-                    )));
-                }
-                visits_left -= sort_cost;
-                hit_pieces.sort_unstable();
+                ctx.sort_hits(
+                    &mut hit_pieces,
+                    &mut visits_left,
+                    &exit_desc,
+                    "piece-pin assignment",
+                )?;
                 for &g_idx in &hit_pieces {
                     pins_by_piece[g_idx].push((x2, y2));
                 }

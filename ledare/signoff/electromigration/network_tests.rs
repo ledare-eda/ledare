@@ -4251,4 +4251,46 @@ fn network_cut_attachment_deduplicates_coincident_cuts_and_enforces_budgets() {
         &mut pep,
     )
     .expect("exact build + query + sort budget succeeds");
+
+    // Non-root mixed-tag leaf: charging `cn.len - 1` extra leaf visits before
+    // scanning the leaf payload refuses immediately when visits expire right
+    // after reaching the leaf, leaving `out` empty.
+    let mixed_bvh = mesh::WorldRectBvh::build(vec![
+        (rect(0, 0, 10, 10), 0),
+        (rect(0, 0, 10, 10), 1),
+        (rect(0, 0, 10, 10), 2),
+        (rect(100, 0, 110, 10), 3),
+    ]);
+    let mut mixed_st = vec![0usize; 4];
+    let mut mixed_out = Vec::new();
+    let mut mixed_v = 3usize; // root (1) + 2 children (2) -> 0 left for 2 extra leaf items
+    let mut mixed_p = 100usize;
+    assert_eq!(
+        mixed_bvh.collect_distinct_tags_overlapping_budgeted(
+            &rect(0, 0, 10, 10),
+            1,
+            &mut mixed_st,
+            &mut mixed_v,
+            &mut mixed_p,
+            &mut mixed_out,
+        ),
+        Err(footprint::OverlapBudgetExceeded::Visits)
+    );
+    assert!(mixed_out.is_empty());
+    assert_eq!(mixed_v, 0);
+    let mut mixed_v_ok = 5usize; // 3 + 2 extra leaf items
+    let mut mixed_p_ok = 100usize;
+    mixed_bvh
+        .collect_distinct_tags_overlapping_budgeted(
+            &rect(0, 0, 10, 10),
+            2,
+            &mut mixed_st,
+            &mut mixed_v_ok,
+            &mut mixed_p_ok,
+            &mut mixed_out,
+        )
+        .expect("exact visit budget covers non-root mixed leaf");
+    mixed_out.sort_unstable();
+    assert_eq!(mixed_out, vec![0, 1, 2]);
+    assert_eq!(mixed_v_ok, 0);
 }

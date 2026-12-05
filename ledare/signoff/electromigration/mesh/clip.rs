@@ -241,7 +241,7 @@ impl OccupiedSlices {
     }
 
     /// Inserts one snapped grid strip whose strip-area work has already been
-    /// pre-charged as part of its `D_4`-invariant symmetry bucket.
+    /// pre-charged against `work_left`.
     fn insert_rect_paid(&mut self, ix0: usize, ix1: usize, iy0: usize, iy1: usize) {
         let (p0, p1, s0, s1) = if self.transpose {
             (ix0, ix1, iy0, iy1)

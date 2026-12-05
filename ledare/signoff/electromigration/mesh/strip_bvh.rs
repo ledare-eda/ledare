@@ -2198,7 +2198,6 @@ impl WorldRectBvh {
             }
             next.clear();
             found_tags.clear();
-            let mut extra_leaf_visits = 0usize;
             for &idx in &level {
                 for &child in self.tree.children(self.tree.node(idx)) {
                     let cn = self.tree.node(child);
@@ -2212,8 +2211,9 @@ impl WorldRectBvh {
                                 found_tags.push(t);
                             }
                         } else {
-                            extra_leaf_visits = extra_leaf_visits
-                                .saturating_add((cn.len as usize).saturating_sub(1));
+                            if !charge_budget(visits_left, (cn.len as usize).saturating_sub(1)) {
+                                return Err(OverlapBudgetExceeded::Visits);
+                            }
                             for &tag in self.tree.leaf_items(cn) {
                                 if tag_stamped[tag] != stamp {
                                     found_tags.push(tag);
@@ -2224,9 +2224,6 @@ impl WorldRectBvh {
                         next.push(child);
                     }
                 }
-            }
-            if !charge_budget(visits_left, extra_leaf_visits) {
-                return Err(OverlapBudgetExceeded::Visits);
             }
             commit_bfs_tags(&found_tags, stamp, tag_stamped, pairs_left, out)?;
             std::mem::swap(&mut level, &mut next);

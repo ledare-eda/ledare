@@ -5687,9 +5687,9 @@ fn build_piece_union_step_budget_is_reflection_invariant_on_unequal_depth_tree()
 /// `y = [25, 40]`, and a top protrusion at `x = [25, 30]`, both `H_strips` and
 /// `V_strips` tie on snapped strip-size profile `[15, 10, 5]` while covering
 /// different distinct cell counts on their first two strips (`20` vs `25`).
-/// Dual-cover symmetric execution and `D_4`-invariant strip bucketing must keep
-/// `Cells` vs `Work` error precedence and remaining work identical across all 8
-/// `D_4` transforms and every tight work budget.
+/// Selecting the lighter leaf cover on global ties keeps passing results and
+/// work identical across all 8 `D_4` transforms and enforces clean `Cells` or
+/// `Work` refusals under tight budgets.
 #[test]
 fn clipping_equal_strip_size_tie_preserves_cells_vs_work_precedence_under_d4() {
     let d4_rect = |r: Rect, span: i64, op: usize| -> Rect {
@@ -7925,8 +7925,8 @@ fn ortho_budget_precedence_is_d4_invariant_under_transposition() {
 
 /// Leaf clipping must charge strip-to-grid endpoint lookups and sorting before
 /// allocating strip buffers or reporting a single-strip cell refusal, and
-/// `clip_leaf_bucket` must drop retained leaf plans once combined bucket cells
-/// exceed the shared cell cap.
+/// sequential leaf clipping stops immediately once cumulative leaf cells exceed
+/// the shared cell cap.
 #[test]
 fn leaf_clipping_charges_strip_prep_and_bucket_caps_retained_plans() {
     // 1. 3 x 3 square leaf with middle face [1, 0, 2, 3], no pins, max_subrects = 1:
