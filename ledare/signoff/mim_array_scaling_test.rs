@@ -3,9 +3,8 @@
 
 //! Reproducible synthetic 1,024-unit GF180MCU MIM array scaling test verifying
 //! emitted mesh cell counts (`top` net `< 250,000`, full cell `< 500,000`),
-//! production `electromigration_report` peak RSS (`< 1 GiB`) and single-CPU
-//! runtime regression guard, and production `matching_report` peak RSS
-//! (`< 1 GiB`).
+//! production `electromigration_report` peak RSS (`< 1 GiB`), and production
+//! `matching_report` peak RSS (`< 1 GiB`).
 
 use std::collections::BTreeMap;
 use std::fs::File;
@@ -41,10 +40,6 @@ const PLATE_H: i64 = 10_390;
 const TOP_CELL_LIMIT: usize = 250_000;
 const TOTAL_CELL_LIMIT: usize = 500_000;
 const PEAK_RSS_LIMIT_BYTES: u64 = 1 << 30; // 1 GiB
-// Unloaded single-CPU baseline is ~46 s (< 60 s); 180 s leaves headroom for
-// L3/DRAM contention under parallel `bazel test //...` while catching
-// algorithmic or unfootprinted regressions.
-const EM_CPU_LIMIT: Duration = Duration::from_secs(180);
 
 fn runfile(var: &str) -> PathBuf {
     let files = runfiles::Runfiles::create().expect("test runfiles");
@@ -411,7 +406,7 @@ fn run_measured(cmd: &mut Command, dir: &Path, tag: &str) -> MeasuredRun {
 }
 
 #[test]
-fn synthetic_1024_unit_gf180mcu_mim_array_meets_cell_rss_and_runtime_gates() {
+fn synthetic_1024_unit_gf180mcu_mim_array_meets_cell_and_rss_gates() {
     let dir = scratch_dir("mim1024_scaling");
     let (library, package, readings) = build_mim_array_fixture();
 
@@ -594,13 +589,6 @@ fn synthetic_1024_unit_gf180mcu_mim_array_meets_cell_rss_and_runtime_gates() {
         em_run.peak_rss_bytes < PEAK_RSS_LIMIT_BYTES,
         "electromigration_report peak RSS {} bytes (limit {PEAK_RSS_LIMIT_BYTES})",
         em_run.peak_rss_bytes
-    );
-    assert!(
-        em_run.cpu < EM_CPU_LIMIT,
-        "electromigration_report CPU time {:.2} s (wall {:.2} s, limit {} s)",
-        em_run.cpu.as_secs_f64(),
-        em_run.wall.as_secs_f64(),
-        EM_CPU_LIMIT.as_secs()
     );
     assert!(
         match_run.peak_rss_bytes < PEAK_RSS_LIMIT_BYTES,

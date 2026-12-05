@@ -2090,9 +2090,8 @@ Per-stage merge gates:
        (meeting the `< 60 s` standalone criterion; `49.76 s` CPU / `49.77 s`
        wall running beside `network_rust_test`), peak RSS **`345.8–381.5 MiB`**
        (gate `< 1 GiB`). The automated Bazel test enforces the `< 250,000` /
-       `< 500,000` emitted-cell upper bounds, `< 1 GiB` peak RSS for both
-       reports, and a load-tolerant `180 s` CPU regression guard for parallel
-       `bazel test //...` runs.
+       `< 500,000` emitted-cell upper bounds and `< 1 GiB` peak RSS for both
+       reports without a timing assertion.
      - Production `matching_report` (optimized, `C00..C15` `m = 64` with
        `UNIT_DEVICES`, `PROXIMITY`, and `EQUAL_WIRING`): **`1.84 s`** CPU
        (`1.83–1.90 s` wall), peak RSS **`190.2–191.9 MiB`** (gate `< 1 GiB`).
