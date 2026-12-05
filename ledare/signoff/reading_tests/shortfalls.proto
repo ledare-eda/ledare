@@ -15,7 +15,7 @@ package ledare;
 message Shortfalls {
   // Each entry that the target would list to accept the report's
   // shortfalls, in the check's order: "vdd: m3", "fn: overshoot", "R1",
-  // "M1/M2: dummies", "tap_distance: M3".
+  // "M1/M2: end_dummies", "tap_distance: M3".
   repeated string keys = 1;
   // Of the symmetry report: whether a rule that it measured compared two
   // members (`layout_reading::measured_rules`); false of the others'.
