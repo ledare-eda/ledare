@@ -1149,6 +1149,62 @@ passes on: gf180mcuD, sky130A
 == most_gap_doubled.stk
 passes on: gf180mcuD, sky130A
 
+== most_gap_joins_check.stk
+passes on: gf180mcuD, sky130A
+
+== most_gap_joins_landing.stk
+passes on: 
+most_gap_joins_landing.stk:24:23: `landing` is a strap's landing on a rail, which the rail's end holds: `most_gap` bounds a labelled via on the rail, `v := via(column)` in its list (in gf180mcuD, sky130A)
+        most_gap(c_t, landing, 1000, why = "a strap's landing on a rail"),
+                      ^^^^^^^
+
+== most_gap_joins_one_line.stk
+passes on: 
+most_gap_joins_one_line.stk:24:9: this `most_gap` names `a` and `b`, two joins of `c` on `ground`, which stand at one point, where the column meets the line: it bounds two points, so it names joins on two lines (in gf180mcuD, sky130A)
+        most_gap(a, b, 500, why = "a rail's join and a strap's of one column on the rail's line"),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== most_gap_joins_one_point.stk
+passes on: 
+most_gap_joins_one_point.stk:23:9: this `most_gap` names `a` and `b`, two joins of `c` on `t`, which stand at one point, where the column meets the line: it bounds two points, so it names joins on two lines (in gf180mcuD, sky130A)
+        most_gap(a, b, 500, why = "two joins of one column on one track"),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== most_gap_joins_refused.stk
+passes on: 
+most_gap_joins_refused.stk:21:9: this `most_gap` names `c_t` twice, where it bounds the distance between two joins (in gf180mcuD, sky130A)
+        most_gap(c_t, c_t, 100, why = "one join twice"),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+most_gap_joins_refused.stk:22:9: this `most_gap` names a column, `c`, and a join, `v_ground`: it holds two columns' centre lines near each other across x, or two joins' points up and down, so it names two columns or two labelled joins (in gf180mcuD, sky130A)
+        most_gap(c, v_ground, 1000, why = "a column and a join"),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+most_gap_joins_refused.stk:23:9: this `most_gap` names a column, `c`, and a join, `v_ground`: it holds two columns' centre lines near each other across x, or two joins' points up and down, so it names two columns or two labelled joins (in gf180mcuD, sky130A)
+        most_gap(v_ground, c, 1000, why = "a join and a column"),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+most_gap_joins_refused.stk:24:9: this `most_gap` is -10 nm: a distance is at least 0 nm (in gf180mcuD, sky130A)
+        most_gap(c_t, v_ground, -10, why = "under 0"),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== most_gap_joins_variant_landing.stk
+passes on: gf180mcuD, sky130A
+
+== most_gap_kinds.stk
+doesn't read: most_gap_kinds.stk:21:18: `t` is a track, and this position takes a Column | Via: a track has no one height, each of its wires taking its own, so `most_gap` bounds a join on it, labelled in its wire's list, `j := via(column)`
+        most_gap(t, v_ground, 1000, why = "a track"),
+                 ^
+doesn't read: most_gap_kinds.stk:22:18: `w` is a wire, and this position takes a Column | Via: `most_gap` bounds a join on it, labelled in its list, `j := via(column)`, the point that the bound holds
+        most_gap(w, v_ground, 1000, why = "a wire"),
+                 ^
+doesn't read: most_gap_kinds.stk:23:23: `ground` is a rail, and this position takes a Column | Via: `most_gap` bounds a labelled via on the rail, `v := via(column)` in its list
+        most_gap(c_t, ground, 1000, why = "a rail by its name"),
+                      ^^^^^^
+doesn't read: most_gap_kinds.stk:24:18: `tails` is a join, and this position takes a Column | Via: a join on contacts or gate straps stands at each of them, so `most_gap` bounds a labelled via
+        most_gap(tails, v_ground, 1000, why = "a join on contacts"),
+                 ^^^^^
+doesn't read: most_gap_kinds.stk:25:18: `pair` is a row, and this position takes a Column | Via
+        most_gap(pair, v_ground, 1000, why = "a row"),
+                 ^^^^
+
 == most_gap_landings.stk
 passes on: gf180mcuD, sky130A
 

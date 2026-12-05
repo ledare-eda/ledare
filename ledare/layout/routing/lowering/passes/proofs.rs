@@ -869,15 +869,17 @@ fn withins_checked(
 /// Refuse a distance of `graph`'s, the first in its order: one whose
 /// name, its rows' source, is empty; one under 0 nm, which no two points
 /// meet; one whose two items are one, which would state nothing; and one
-/// of an item that is no via, junction, pin or vertical segment of the
-/// graph, of its first item before its second; the last three named by its
-/// label (`distance_labelled`). A distance holds its items by their points:
-/// a via's, a junction's or a pin's point, a pin's where the graph's
-/// segments meet it, within its terminal's window, and a vertical
-/// segment's, whose two ends share an x. A horizontal segment's two points
-/// span x, so that no one x stands for it, and a boundary's point stands at
-/// the cell's edge, which no client holds by its point (decisions/routing.md,
-/// "Two items of the graph are held at most a distance apart across x by
+/// of an item that is no via, junction, pin or segment along its axis of
+/// the graph, of its first item before its second; the last three named by
+/// its label (`distance_labelled`). A distance holds its items by their
+/// points: a via's, a junction's or a pin's point, a pin's where the graph's
+/// segments meet it, within its terminal's window, which holds its x and its
+/// y alike, and a segment's whose two ends share the coordinate that it
+/// holds, across x a vertical one's, across y (`across_y`) a horizontal
+/// one's. A segment the other way spans that coordinate, so that no one
+/// value stands for it, and a boundary's point stands at the cell's edge,
+/// which no client holds by its point (decisions/routing.md, "Two items of
+/// the graph are held at most a distance apart, across x or across y, by
 /// the IR's own relation, ...").
 fn distances_checked(graph: &Graph, nodes: &Ordered<String, Node>) -> Result<(), Error> {
     for d in &graph.distances {
@@ -901,22 +903,29 @@ fn distances_checked(graph: &Graph, nodes: &Ordered<String, Node>) -> Result<(),
                 d.first
             )));
         }
+        // The segment that a distance holds along its axis, and the one
+        // that spans it, as its words say them.
+        let (along, spanning, axis, across) = if d.across_y {
+            ("horizontal", "vertical", "y", " across y")
+        } else {
+            ("vertical", "horizontal", "x", "")
+        };
         for item in [&d.first, &d.second] {
             let kind = nodes.get(item.as_str()).and_then(|n| n.kind.as_ref());
             let segment = graph.segments.iter().find(|s| s.name == *item);
             match (kind, segment) {
                 (Some(Kind::Via(_) | Kind::Junction(_) | Kind::Pin(_)), _) => {}
-                (_, Some(s)) if !horizontal(s) => {}
+                (_, Some(s)) if horizontal(s) == d.across_y => {}
                 (_, Some(_)) => {
                     return Err(Error::Layout(format!(
-                        "{label}: {item} is a horizontal segment, whose two points span x, \
-                         where a distance holds a vertical one by its x"
+                        "{label}: {item} is a {spanning} segment, whose two points span \
+                         {axis}, where a distance{across} holds a {along} one by its {axis}"
                     )));
                 }
                 _ => {
                     return Err(Error::Layout(format!(
-                        "{label}: {item} is no via, junction, pin or vertical segment of the \
-                         graph, which a distance holds by its point"
+                        "{label}: {item} is no via, junction, pin or {along} segment of the \
+                         graph, which a distance{across} holds by its point"
                     )));
                 }
             }

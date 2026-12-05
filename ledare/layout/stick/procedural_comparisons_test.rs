@@ -19,10 +19,11 @@
 //! format's text of its statement (procedural_comparisons/statements.stk.star,
 //! a width's layers as written among them). So are the graph's distances, withins and
 //! orders against a pin's support, field by field, but for their names and
-//! labels, each item named as the diagram names it (`SAME`): a column held
-//! within the rows that it crosses, a strap's landing at its rail's end and a
-//! column ordered against a row's contacts (procedural_comparisons/
-//! holds.stk.star); and whether the layout asks for fill mirrored across the
+//! labels, each item named as the diagram names it (`SAME`): two columns
+//! across x and two joins up and down (procedural_comparisons/
+//! gaps_up_and_down.stk.star), a column held within the rows that it
+//! crosses, a strap's landing at its rail's end and a column ordered against
+//! a row's contacts (procedural_comparisons/holds.stk.star); and whether the layout asks for fill mirrored across the
 //! middle row (procedural_comparisons/mirrored.stk.star).
 //!
 //! A case named after `--images`' prefix, `image_*`, is on that flag's
@@ -132,6 +133,16 @@ fn runfile(runfiles: &runfiles::Runfiles, path: &str) -> PathBuf {
 const SAME: &[(&str, &[(&str, &str)])] = &[
     (
         "gaps_and_pads.stk.star",
+        &[
+            ("outn_column", "outn_col/t_out-top"),
+            ("outp_column", "outp_col/t_out-top"),
+            ("bend", "bend@t_out"),
+            ("outn_end", "outn_end"),
+            ("outp_end", "outp_end"),
+        ],
+    ),
+    (
+        "gaps_up_and_down.stk.star",
         &[
             ("outn_column", "outn_col/t_out-top"),
             ("outp_column", "outp_col/t_out-top"),

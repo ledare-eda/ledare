@@ -834,9 +834,11 @@ entries. A wire or rail of either frame may list it.
 
 Heights in two frames have nothing to do with each other, except where a strap
 joins two rails, or a wire of one frame lists something of the other, or `align`
-is written: `align = "top"` holds the tops of the frames' top rows level, and
-`align = "bottom"` the bottoms of their bottom rows. (Today's third way, the
-middles of two named rails, is a strap between the two rails.)
+is written, or a `most_gap` bounds a join of one frame and a join of the other
+up and down (see [Stating a choice](#stating-a-choice)): `align = "top"` holds
+the tops of the frames' top rows level, and `align = "bottom"` the bottoms of
+their bottom rows. (Today's third way, the middles of two named rails, is a
+strap between the two rails.)
 
 So where a column joins lines of two frames, nothing says which of its joins
 there stands above the other, and its run from one to the other would go up or
@@ -1286,7 +1288,7 @@ the pin at its own width, as on any pin. A column that stands on such a rail
 alone, with nothing above or below it, is refused, and so is one with a `width`
 of its own that continues one, as the rail sets its width. Each run of such a
 column stands at its own rail's middle, so an order takes each run, and a
-`most_gap` of the column is refused.
+`most_gap` of the column, or of its join on the rail, is refused.
 
 A row of cells has tracks of its own, which a passive row hasn't: `above` and
 `below` are the tracks that may lie over the row, as a row of transistors' do,
@@ -1485,9 +1487,11 @@ stands between its neighbours in the list, and a track in a row's `above` or
 the order written, strictly, each wire below every wire of the tracks written
 above it and above every wire of those below, on their common layers (see
 [What the order binds](#what-the-order-binds)). The lowering chooses each wire's
-height within that order; nothing holds two wires of one track at one height.
-Runs that are to share a place in the order are written as one track. Every
-track has a name, and the name is free.
+height within that order, as the wire's net's joins pull it; nothing holds two
+wires of one track at one height. A `most_gap` of a labelled join on a wire and
+another join bounds the wire's height, as near the other as the bound says (see
+[Stating a choice](#stating-a-choice)). Runs that are to share a place in the
+order are written as one track. Every track has a name, and the name is free.
 
 ### Wires and joins
 
@@ -1518,7 +1522,7 @@ join to its rightmost. The joins:
 | a column of the wire's net | The column is joined to the wire where they cross. |
 | `contacts(row, net)` | Every source/drain contact of `net` in `row`. Each is strapped on metal 1 straight up or down to the wire. |
 | `contacts(cells, net)` | Every pin of `net` of the cells of a row of cells, landed on by a via up from each, a rail pin on the wire's own layer continued (see [Rows of cells](#rows-of-cells)). |
-| `via(column, cuts = )` | The same join with a column of the wire's net, written so where it says something of its own via or where a statement names it (`tail_via := via(tail_left)`, which `left_of`, `above` and `no_end_pads`' `at` name). Without either it is written as the column's bare name, and reads as it. |
+| `via(column, cuts = )` | The same join with a column of the wire's net, written so where it says something of its own via or where a statement names it (`tail_via := via(tail_left)`, which `left_of`, `above`, `most_gap` and `no_end_pads`' `at` name). Without either it is written as the column's bare name, and reads as it. |
 | `gate(row, net)` | One via on each gate strap of `net` in `row`. A gate strap is the poly that joins a row's gates on `net` to one gate contact: neighbouring gates on one net share one strap. |
 | `inner(contacts(left(row), net), n)`, `outer(gate(...), n)` | The part's contacts or gate straps alone, beside its complement (see [Joins on parts](#joins-on-parts)). |
 | `end()` | The wire ends here at nothing (see [Free ends](#free-ends)). |
@@ -2410,7 +2414,7 @@ left_of(a: ContactSet, b: Ref<Column>) -> Statement
 above(a: Ref<Orderable>, b: Ref<Orderable>, *, layers: F<List[Layer]>? = None) -> Statement
 least_gap(a: Ref<GapEnd>, b: Ref<GapEnd>, length: F<Int?>) -> Statement
 exact_gap(a: Ref<GapEnd>, b: Ref<GapEnd>, length: F<Int?>) -> Statement
-most_gap(a: Ref<Column>, b: Ref<Column>, length: F<Int?>) -> Statement
+most_gap(a: Ref<Column | Via>, b: Ref<Column | Via>, length: F<Int?>) -> Statement
 cut_choices(mode: "heuristic") -> Statement
 ```
 
@@ -2434,7 +2438,7 @@ drawing reports at the diagram's places, with each room's `cuts` and each gap's
 | `above(a, b, layers = [...])` | `a` stands above `b`, in the same way. |
 | `least_gap(a, b, n)` | The two are at least `n` nm apart. |
 | `exact_gap(a, b, n)` | The two are `n` nm apart. |
-| `most_gap(a, b, n)` | Columns `a` and `b` stand with their centre lines at most `n` nm apart. |
+| `most_gap(a, b, n)` | Columns `a` and `b` stand with their centre lines at most `n` nm apart; joins `a` and `b`, two labelled `via`s, stand at most `n` nm apart up and down. |
 | `cut_choices("heuristic")` | The layout's `cut_choices("heuristic")`: a smaller solve, in which each group of vias chooses between one cut and two along the wires' axis only, and may keep more single cuts than the default, which chooses along either axis. |
 | `align = "top"`, `align = "bottom"` on the layout | See [The layout and its frames](#the-layout-and-its-frames). |
 
@@ -2542,6 +2546,41 @@ column that stands on a row of cells' pin alone, with no run, is held by the
 pin's point, which stands within the pin's terminal. A `most_gap` whose length
 is `None` doesn't exist in that variant. A column against a contact,
 `most_gap(column, contacts)`, is to come when a block needs it.
+
+`a` and `b` in `most_gap` may instead be two joins, each a labelled `via`, as
+`above` takes one: `pcg_ca := via(pcg_a)` in a wire's list, or
+`v := via(column)` in a rail's or a strap's. Their points stand at most `length`
+nm apart up and down, each where its column meets its line. A track has no one
+height, each of its wires taking its own (see [Tracks](#tracks)), so the bound
+is on a join of a wire: the lowering still chooses the wire's height, and the
+bound holds it near the other join, as a join on a track in a row's `above` that
+the net's other joins would pull away from a rail is held near a labelled via on
+the rail. The two joins may be of two frames, as `above` orders them; the bound
+then relates the two frames' heights (see
+[The layout and its frames](#the-layout-and-its-frames)). A column and a join,
+or one join twice, is refused, and so is a track, a wire, a rail by its name, a
+join on contacts or gate straps or a strap's landing on a rail, each with what
+to write: a labelled via on it. So are two joins of one column on one line, two
+wires of one track, a rail and a strap on its line or two straps on one line,
+which stand at one point, where the column meets the line; and a join where its
+column continues a cell's rail pin that stands upright (see
+[Rows of cells](#rows-of-cells)), which the graph holds at each end of the rail
+that the column runs on from, so that it stands at no point of its own: bound a
+join of the column on a track or a tap row's rail. As between columns, the bound
+keeps nothing apart, and a nearer one than the rules and the written order allow
+is the solve's conflict, a `ConstraintError` whose rows name the statement.
+Where a join stands in a row's lines, the bound holds the gaps between the rows
+too: a gap that the diagram leaves to the lowering widens as far as the bound
+needs, a pinned one that it needs wider fails with the room that it needs, and
+one that only a narrower gap than the rows stand at would meet fails whatever
+the gaps ([lowering.md](lowering.md#orders-withins-and-correspondences)). A
+correspondence that pairs both joins carries the bound to their images, as
+between columns: `mirror_y` and `half_turn` stand images at mirror heights and
+`mirror_x` at equal ones. A join and its image under `mirror_y` or `half_turn`
+stand twice their height from the axis apart, so `most_gap(j, j_image, 2 * n)`
+holds each within `n` nm of the axis. There is no `least_gap` or `exact_gap` of
+joins: an exact one would state a height, and a least one keeps two things
+apart, which `above`, `spacing` and `least_spaces` say.
 
 ## Intents, and where each statement is checked
 
@@ -2715,6 +2754,16 @@ rows or the drawn cell, as below.
   it.
 - **`least_gap`, `exact_gap`.** `resolve`: neighbours. The rows' placement and
   the lowering: the gap, and its images under a symmetry statement (below).
+- **`most_gap(a, b, length)`.** Reading: a column or a labelled `via` each, with
+  what to write of a track, a wire, a rail or a join on contacts. `resolve`: a
+  column and a join, one thing twice, two columns of two frames, two joins of
+  one column on one line, a length under 0, a strap's landing in the variant,
+  and of two columns of different nets the least that they plainly stand apart
+  (see [Each variant checks](#each-variant-checks)). The expansion: a column
+  that a continued rail parts into runs and a join where its column continues an
+  upright rail pin; the graph's distance of what stands for each, across x of
+  two columns and up and down of two joins. The lowering: the distance in its
+  solve; where it contradicts other relations, the conflict names it.
 - **`abut(edge, ...)`.** The lowering: it states `abut`, which refuses no edge,
   and keeps each shape's margin from those edges, but what meets a neighbour
   there. `finish`: the margins in the drawn cell.
@@ -2983,10 +3032,13 @@ schematic; a row of cells that calls a subcell places no instance, and its
   layers settle what a `width` checks. A column's `width` is more than 0 nm, at
   least its layer's least width and a multiple of twice the PDK's grid; two
   columns that a symmetry statement pairs are drawn as wide as each other.
-- **Gaps:** `a` and `b` are neighbours. A `most_gap`'s columns are two, of one
-  frame; its length is at least 0 nm, and, of two columns of different nets on
-  one layer that each run there over heights that overlap, at least the layer's
-  least space and half of each one's width, the least that they can stand apart.
+- **Gaps:** `a` and `b` are neighbours. A `most_gap` names two columns, of one
+  frame, or two joins, of any frames, never one of each nor one thing twice, nor
+  two joins of one column on one line, a wire's track, a rail or the line that a
+  strap stands on; its length is at least 0 nm, and, of two columns of different
+  nets on one layer that each run there over heights that overlap, at least the
+  layer's least space and half of each one's width, the least that they can
+  stand apart.
 - **Unordered:** a column's `unordered` names bands of its own frame, each one
   whose height the column reaches, as against any other it frees nothing, and no
   rail that the column joins, one that lists it or that a strap joins to it (see

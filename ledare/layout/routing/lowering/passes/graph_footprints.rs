@@ -2637,24 +2637,32 @@ fn withins<S: Solver + Clone>(
 /// naming its two items, and its distance by its name as their source, so
 /// that a conflict says which distance it holds
 /// (`graph_rows::distance_differences`). An item's point is a via's, a
-/// junction's or a pin's, `<node>.x`, a pin's where the graph's segments
-/// meet it, which its window holds within its terminal (`windows`), or a
-/// vertical segment's start's, which its end shares, as the run holds them
-/// equal; the reading has refused any other item (`proofs::checked`). A point depends on no room for a via's cuts, so
-/// every pass states them alike, the discovery problem's and the single-cut
-/// pass's too, and so the orders' candidates, the keep-off and the arrays'
-/// selection read them, as they read a within's; no statement changes them
+/// junction's or a pin's, `<node>.x`, or `<node>.y` across y
+/// (`Distance.across_y`), a pin's where the graph's segments meet it, which
+/// its window holds within its terminal on both axes, from its row's offset
+/// up and down (`windows`), or a segment's start's, which its end shares, as
+/// the run holds them equal: a vertical one's x, a horizontal one's y; the
+/// reading has refused any other item (`proofs::checked`). A point depends
+/// on no room for a via's cuts, so every pass states them alike, the
+/// discovery problem's and the single-cut pass's too, and so the orders'
+/// candidates, the keep-off and the arrays' selection read them, as they
+/// read a within's; no statement changes them. Across y the points of two
+/// rows' things, or of two frames', are differences of the rows' offsets,
+/// which are the solve's variables where the gaps are free, as every
+/// relation of theirs is, so a distance across y bounds the gaps with no
+/// code of its own, in the room's solve too, which takes these rows
 /// (decisions/routing.md, "Two items of the graph are held at most a
-/// distance apart across x by the IR's own relation, ...").
+/// distance apart, across x or across y, by the IR's own relation, ...").
 fn distances<S: Solver + Clone>(
     read: &Read,
     constraints: &mut Constraints<S>,
 ) -> Result<(), Error> {
-    let point = |item: &str| match read.graph.segments.iter().find(|s| s.name == item) {
-        Some(s) => format!("{}.x", s.start),
-        None => format!("{item}.x"),
-    };
     for distance in &read.graph.distances {
+        let axis = if distance.across_y { "y" } else { "x" };
+        let point = |item: &str| match read.graph.segments.iter().find(|s| s.name == item) {
+            Some(s) => format!("{}.{axis}", s.start),
+            None => format!("{item}.{axis}"),
+        };
         let label = routing_ir::distance_labelled(distance);
         let (first, second) = (point(&distance.first), point(&distance.second));
         for d in

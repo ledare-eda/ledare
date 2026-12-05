@@ -685,7 +685,8 @@ rust_test(
 
 # The fixtures expanded by stick_expand and lowered by the Rust expansion
 # lowering tests in `//ledare/layout/draw/lowering_cases` (`expansion_e2_test`..
-# `expansion_e5_test`, moved from `lowered_test.py` in layout_in_rust step 17).
+# `expansion_e5_test`, moved from `lowered_test.py` in layout_in_rust step 17,
+# and `most_gap_joins_test`).
 _LOWERED = [
     "above",
     "abut",
@@ -765,6 +766,19 @@ _LOWERED = [
     "mirror_y",
     "most_gap_conflict",
     "most_gap_free",
+    "most_gap_joins",
+    "most_gap_joins_conflict",
+    "most_gap_joins_frames",
+    "most_gap_joins_frames_none",
+    "most_gap_joins_loose",
+    "most_gap_joins_mirrored",
+    "most_gap_joins_mirrored_none",
+    "most_gap_joins_narrower",
+    "most_gap_joins_none",
+    "most_gap_joins_wider_free",
+    "most_gap_joins_wider_pinned",
+    "most_gap_joins_wider_room",
+    "most_gap_joins_wider_short",
     "most_gap_loose",
     "most_gap_mirrored",
     "most_gap_mirrored_free",

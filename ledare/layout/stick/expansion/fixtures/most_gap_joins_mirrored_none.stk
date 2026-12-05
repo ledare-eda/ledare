@@ -1,0 +1,33 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, upper, lower, bottom),
+                tail_col := column("tail"),
+                right_end(top, upper, lower, bottom),
+                vss_col := column("vss", layer = "m3"),
+            ],
+            rows = [
+                top := rail("vss", top_join := via(vss_col)),
+                t_upper := track(
+                    wire("tail", [contacts(upper, "tail"), upper_join := via(tail_col)]),
+                ),
+                upper := row("M0", sd = "up"),
+                lower := row("M0", sd = "down"),
+                t_lower := track(wire("tail", [contacts(lower, "tail"), tail_col])),
+                bottom := rail("vss", vss_col),
+            ],
+            symmetry = [
+                mirror_y(),
+            ],
+        ),
+    ],
+    statements = [
+        exact_gap(top, upper, 3000, why = "room for the track to stand anywhere below the rail"),
+        exact_gap(lower, bottom, 3000, why = "the image of the gap above"),
+        most_gap(upper_join, top_join, None, why = "no bound in this variant"),
+    ],
+)

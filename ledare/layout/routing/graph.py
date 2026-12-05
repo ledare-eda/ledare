@@ -252,17 +252,17 @@ class Within:
 @dataclass(frozen=True)
 class Distance:
     """The items ``first`` and ``second`` held at most ``most`` nm apart
-    across x, by their points: each point's x at most ``most`` past the
-    other's, ``most`` rounded down to the grid, on which the points stand.
-    An item is a via, a junction or a pin, whose point it holds, a pin's
-    where the graph's segments meet it, within its terminal, or a vertical
-    segment, whose two ends' points share an x; a horizontal segment's
-    points span x, and a boundary's point stands at the cell's edge. It
-    holds points, not shapes, so it
-    depends on no width and no room for a via's cuts, and it keeps nothing
-    apart, so it is no order (decisions/routing.md, "Two items of the graph
-    are held at most a distance apart across x by the IR's own relation,
-    ...")."""
+    across x, or across y where ``across_y``, by their points: each point's
+    x, or y, at most ``most`` past the other's, ``most`` rounded down to the
+    grid, on which the points stand. An item is a via, a junction or a pin,
+    whose point it holds, a pin's where the graph's segments meet it, within
+    its terminal, or a segment whose two ends' points share the coordinate
+    that it holds, a vertical one across x and a horizontal one across y; a
+    segment the other way spans it, and a boundary's point stands at the
+    cell's edge. It holds points, not shapes, so it depends on no width and
+    no room for a via's cuts, and it keeps nothing apart, so it is no order
+    (decisions/routing.md, "Two items of the graph are held at most a
+    distance apart, across x or across y, by the IR's own relation, ...")."""
 
     name: str
     first: str
@@ -272,6 +272,8 @@ class Distance:
     # empty, ``distance <name>``. No part of its equality, as an order's
     # label (SpatialOrder.label).
     label: str = field(default="", compare=False)
+    # Whether it holds the points' y rather than their x.
+    across_y: bool = False
 
     def __repr__(self) -> str:
         return without_empty_label(self)

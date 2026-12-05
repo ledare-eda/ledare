@@ -53,6 +53,16 @@ fn full_ir_coverage_summary_svg_and_mask_mode() {
         label: "short_esc".to_owned(),
         ..Default::default()
     });
+    // The same two points held up and down, which the detail says.
+    g.distances.push(Distance {
+        name: "dist_2".to_owned(),
+        first: "pair.x.sd.0".to_owned(),
+        second: "x@t0".to_owned(),
+        most: 2000,
+        label: "short_rise".to_owned(),
+        across_y: true,
+        ..Default::default()
+    });
     expanded.graph = MessageField::some(g);
     rows.reaches.push(Reach {
         lower: "pair".to_owned(),
@@ -175,6 +185,25 @@ fn full_ir_coverage_summary_svg_and_mask_mode() {
     assert!(rendered.summary.contains("top_to_bottom"));
     assert!(rendered.summary.contains("Unpaired pin: pair.out.sd.1"));
     assert!(rendered.summary.contains("short_esc"));
+    // Each distance's detail names its own axis.
+    let detail = |title: &str| {
+        rendered
+            .scene
+            .statements
+            .iter()
+            .find(|s| s.title == title)
+            .unwrap_or_else(|| panic!("the statement {title}"))
+            .detail
+            .clone()
+    };
+    assert_eq!(
+        detail("short_esc"),
+        "Holds `pair.x.sd.0` and `x@t0` within 5.000 µm across x."
+    );
+    assert_eq!(
+        detail("short_rise"),
+        "Holds `pair.x.sd.0` and `x@t0` within 2.000 µm across y."
+    );
     assert!(rendered.summary.contains("Guard ring guard"));
     assert!(rendered.summary.contains("Kept 1-cut: x@t0"));
     assert!(rendered.summary.contains("Solver via-cut choices"));

@@ -468,10 +468,10 @@ literal_of_the_wrong_kind.stk:22:29: `why` is a string literal, `"..."`
 most_gap_refused.stk:20:9: `most_gap` takes its `length`, which is left out
         most_gap(a, b),
         ^^^^^^^^^^^^^^
-most_gap_refused.stk:21:18: `pair` is a row, and this position takes a Column
+most_gap_refused.stk:21:18: `pair` is a row, and this position takes a Column | Via
         most_gap(pair, b, 1000),
                  ^^^^
-most_gap_refused.stk:22:21: `t` is a track, and this position takes a Column
+most_gap_refused.stk:22:21: `t` is a track, and this position takes a Column | Via: a track has no one height, each of its wires taking its own, so `most_gap` bounds a join on it, labelled in its wire's list, `j := via(column)`
         most_gap(a, t, 1000),
                     ^
 most_gap_refused.stk:23:24: `most_gap`'s `length` is of type `Int?`, and this formula is of type `"far"`

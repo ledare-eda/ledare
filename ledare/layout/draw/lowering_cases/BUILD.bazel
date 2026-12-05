@@ -776,6 +776,7 @@ rust_library(
         "expansion_e3.rs",
         "expansion_e4.rs",
         "expansion_e5.rs",
+        "most_gap_joins.rs",
     ],
     crate_root = "expansion_cases.rs",
     edition = RUST_EDITION,
@@ -859,6 +860,23 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate_root = "expansion_e4_tests.rs",
+    data = _DATA + _PROGRAM_DATA + _EXPANSION_DATA,
+    edition = RUST_EDITION,
+    env = _ENV | _PROGRAM_ENV | _EXPANSION_ENV,
+    deps = [":expansion_cases"],
+)
+
+# Stick's `most_gap` of two labelled joins, held up and down, each fixture
+# lowered on both PDKs, the open gaps' rooms among them.
+rust_test(
+    name = "most_gap_joins_test",
+    # 3.2 s alone on x86-64; small holds about fifteen times it.
+    size = "small",
+    srcs = ["most_gap_joins_tests.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate_root = "most_gap_joins_tests.rs",
     data = _DATA + _PROGRAM_DATA + _EXPANSION_DATA,
     edition = RUST_EDITION,
     env = _ENV | _PROGRAM_ENV | _EXPANSION_ENV,

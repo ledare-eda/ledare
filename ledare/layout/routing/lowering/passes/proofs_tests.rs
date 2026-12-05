@@ -3193,6 +3193,136 @@ fn a_distance_holds_two_vias_junctions_pins_or_vertical_segments_by_their_points
     );
 }
 
+/// `distance`'s, across y (`Distance.across_y`).
+fn across_y(first: &str, second: &str, most: i64, label: &str) -> request_testing::graph::Distance {
+    request_testing::graph::Distance {
+        across_y: true,
+        ..distance(first, second, most, label)
+    }
+}
+
+#[test]
+fn a_distance_across_y_holds_two_vias_junctions_pins_or_horizontal_segments_by_their_points() {
+    // The first request's graph as above, w split at j, both of its pieces
+    // running right. Across y, a distance of two vias, of a via and a
+    // junction, or of a pin and a via or a junction, is taken as across x,
+    // and so is a horizontal segment, whose two ends share a y, of either
+    // piece, against a via or the other piece: each checks as the graph
+    // without it does.
+    let with = |distances: Vec<request_testing::graph::Distance>| {
+        let mut m = first("sky130A");
+        let g = graph(&mut m);
+        let w = g
+            .segments
+            .iter_mut()
+            .find(|s| s.name == "w")
+            .expect("the segment w");
+        let mut rest = w.clone();
+        let layer = w.layer.clone();
+        w.end = "j".into();
+        rest.name = "w2".into();
+        rest.start = "j".into();
+        g.segments.push(rest);
+        g.nodes.push(junction("j", &layer, false));
+        g.distances = distances;
+        checked_text(&m)
+    };
+    let unheld = with(vec![]);
+    assert!(!unheld.starts_with("refused"), "{unheld}");
+    for (first, second, most) in [
+        ("v", "u", 0),
+        ("j", "v", 340),
+        ("pa", "u", 340),
+        ("j", "pb", 0),
+        ("v", "w", 340),
+        ("w", "w2", 0),
+        ("pa", "w2", 340),
+    ] {
+        assert_eq!(
+            with(vec![across_y(first, second, most, "")]),
+            unheld,
+            "{first} and {second}"
+        );
+    }
+    // Unset, the same distance of a horizontal segment is across x, which
+    // refuses it: a message that leaves the field out reads as before.
+    assert_eq!(
+        with(vec![distance("v", "w", 340, "")]),
+        "refused: distance d: w is a horizontal segment, whose two points span x, where a \
+         distance holds a vertical one by its x"
+    );
+    // A name of nothing, or an object's, names no item across y either,
+    // refused by the label where it has one, in the words of its axis.
+    for item in ["row.upper", "nothing"] {
+        assert_eq!(
+            with(vec![across_y(item, "w", 340, "most_gap(a, b, 340)")]),
+            format!(
+                "refused: most_gap(a, b, 340): {item} is no via, junction, pin or horizontal \
+                 segment of the graph, which a distance across y holds by its point"
+            )
+        );
+    }
+    // Under 0 nm, one item twice and an empty name are refused as across
+    // x, before the items' kinds.
+    assert_eq!(
+        with(vec![across_y("pa", "pa", -5, "")]),
+        "refused: distance d: at most -5 nm apart, under 0, which no two points meet"
+    );
+    assert_eq!(
+        with(vec![across_y("w", "w", 0, "")]),
+        "refused: distance d: holds w at a distance from itself, which states nothing"
+    );
+    let mut nameless = across_y("pa", "w", 0, "");
+    nameless.name = String::new();
+    assert_eq!(
+        with(vec![nameless]),
+        "refused: distance '': distances need nonempty names, which their rows name as their \
+         source"
+    );
+}
+
+#[test]
+fn a_distance_across_y_refuses_a_vertical_segment_and_a_boundary() {
+    // X2's upright rail continued up to the boundary e at the cell's top,
+    // by the vertical segment c from the pin r. Across y, c's two points
+    // span y, so that no one y stands for it: refused, either way round,
+    // where the pin is taken; across x, c is taken. The boundary is refused
+    // on both axes. A check that read every segment as across x would take
+    // c; one that read every segment as across y would refuse it across x.
+    let mut m = first("sky130A");
+    cell_continued(&mut m, "cells.X2.vss", Side::TOP, UP);
+    let unheld = checked_text(&m);
+    assert!(!unheld.starts_with("refused"), "{unheld}");
+    for (first, second) in [("r", "c"), ("c", "r")] {
+        let mut held = m.clone();
+        graph(&mut held).distances = vec![across_y(first, second, 340, "")];
+        assert_eq!(
+            checked_text(&held),
+            "refused: distance d: c is a vertical segment, whose two points span y, where a \
+             distance across y holds a horizontal one by its y",
+            "{first} and {second}"
+        );
+        graph(&mut held).distances = vec![distance(first, second, 340, "")];
+        assert_eq!(checked_text(&held), unheld, "{first} and {second}");
+    }
+    for (first, second) in [("r", "e"), ("e", "r")] {
+        let mut held = m.clone();
+        graph(&mut held).distances = vec![across_y(first, second, 340, "")];
+        assert_eq!(
+            checked_text(&held),
+            "refused: distance d: e is no via, junction, pin or horizontal segment of the \
+             graph, which a distance across y holds by its point",
+            "{first} and {second}"
+        );
+    }
+    // X1's rail continued left, by a horizontal c: taken across y.
+    let mut m = first("sky130A");
+    cell_continued(&mut m, "cells.X1.vss", Side::LEFT, LEFT);
+    let unheld = checked_text(&m);
+    graph(&mut m).distances = vec![across_y("r", "c", 340, "")];
+    assert_eq!(checked_text(&m), unheld);
+}
+
 #[test]
 fn a_distance_refuses_a_boundary_and_takes_a_pin() {
     // A cell's rail continued from its pin r to the boundary e at the

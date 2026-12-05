@@ -1138,10 +1138,11 @@ pub enum StatementKind {
         length: i64,
     },
     /// `most_gap(a, b, length)`: two columns' centre lines at most
-    /// `length` nm apart, which the expansion states as the graph's
-    /// `Distance`.
+    /// `length` nm apart across x, or two joins', vias', points at most
+    /// `length` nm apart up and down, which the expansion states as the
+    /// graph's `Distance`.
     MostGap {
-        /// One column.
+        /// One column, or one join.
         a: Id,
         /// The other.
         b: Id,

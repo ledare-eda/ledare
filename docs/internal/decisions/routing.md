@@ -134,40 +134,46 @@ typed objects to numbers that a picture or an agent could place anything with,
 against "Routing is authored on placed terminals": layout names typed objects,
 not coordinates).
 
-**Two items of the graph are held at most a distance apart across x by the IR's
-own relation, a distance, by their points; it keeps nothing apart.**
-graph.proto's `Distance`, graph.py's, holds `first` and `second`, each a via, a
-junction or a pin, whose point it holds, `<node>.x`, a pin's where the graph's
-segments meet it, which its window holds within its terminal in every pass, or a
-vertical segment, whose two ends share an x, at most `most` nm apart. In the
-solve it is two differences, each point's x at most `most` past the other's,
+**Two items of the graph are held at most a distance apart, across x or across
+y, by the IR's own relation, a distance, by their points; it keeps nothing
+apart.** graph.proto's `Distance`, graph.py's, holds `first` and `second`, each
+a via, a junction or a pin, whose point it holds, `<node>.x`, or `<node>.y`
+where `across_y` is set, a pin's where the graph's segments meet it, which its
+window holds within its terminal in every pass, on both axes, or a segment whose
+two ends share the coordinate that it holds, a vertical one's x or a horizontal
+one's y, at most `most` nm apart. Unset, `across_y` is x, so that every graph
+that left it out reads as before, a bool rather than an enum, whose zero would
+be UNSPECIFIED, which the graph refuses, as `Within.points` is. In the solve it
+is two differences, each point's coordinate at most `most` past the other's,
 `most` rounded down to the grid, so that the points, which stand on it, stand
-within the bound (graph_rows.rs, `distance_differences`). It depends on no width
-and no room for a via's cuts, so every pass states it alike, the discovery
-problem and the single-cut pass too, after the withins and before the orders, as
-a within by its points is stated (graph_footprints.rs, `distances`): the orders'
-completion, the keep-off, the arrays' selection and the decide pass's model read
-it with no code of their own, and the drawing request checks the decided point
-against it as against every row of its model. It keeps nothing apart, so the
-separation proof takes from it only what its differences prove: a bound on a
-distance proves no two shapes apart by itself, and may close a path of
-differences that does. A bound that the free drawing meets draws the same cell,
-as the best of a set is the best of any part of it that holds it; one that
-contradicts another relation, a window or an order, is the solve's conflict, its
-rows naming the two items and the distance as their source, by its label in
-their reasons; one that leaves two shapes no relation that keeps them apart, as
-two columns held nearer than their metal's space, fails as `Unproven`, naming
-the pair, the distance among the rows that rule out each relation, as a within
-that leaves a pair no relation does ("A column written within a band's ends is
-held there by the IR's own relation, ..."). That one stays `Unproven` until the
-model holds the two items' shapes apart exactly: requiring an object-level order
-of them, which can be stricter than the shapes' legality, could make a legal
-layout a false conflict (proposals/done/stick_column_places.md, step 9). The
-conversions refuse a name that two distances share ("The routing graph's message
-(graph.proto, ..."); the reading (proofs.rs, `distances_checked`) an empty name,
-its rows' source, a bound under 0, one item twice, which states nothing, and an
-item that is a horizontal segment, whose two points span x, a boundary, at the
-cell's edge, or no item of the graph's. Its first client is Stick's `most_gap`
+within the bound (graph_rows.rs, `distance_differences`), its reasons saying
+"left of" across x and "below" across y. It depends on no width and no room for
+a via's cuts, so every pass states it alike, the discovery problem and the
+single-cut pass too, after the withins and before the orders, as a within by its
+points is stated (graph_footprints.rs, `distances`): the orders' completion, the
+keep-off, the arrays' selection and the decide pass's model read it with no code
+of their own, and the drawing request checks the decided point against it as
+against every row of its model. It keeps nothing apart, so the separation proof
+takes from it only what its differences prove: a bound on a distance proves no
+two shapes apart by itself, and may close a path of differences that does. A
+bound that the free drawing meets draws the same cell, as the best of a set is
+the best of any part of it that holds it; one that contradicts another relation,
+a window or an order, is the solve's conflict, its rows naming the two items and
+the distance as their source, by its label in their reasons; one that leaves two
+shapes no relation that keeps them apart, as two columns held nearer than their
+metal's space, fails as `Unproven`, naming the pair, the distance among the rows
+that rule out each relation, as a within that leaves a pair no relation does ("A
+column written within a band's ends is held there by the IR's own relation,
+..."). That one stays `Unproven` until the model holds the two items' shapes
+apart exactly: requiring an object-level order of them, which can be stricter
+than the shapes' legality, could make a legal layout a false conflict
+(proposals/done/stick_column_places.md, step 9). The conversions refuse a name
+that two distances share ("The routing graph's message (graph.proto, ..."); the
+reading (proofs.rs, `distances_checked`) an empty name, its rows' source, a
+bound under 0, one item twice, which states nothing, and an item that is a
+segment the other way, whose two points span the coordinate that it holds, a
+horizontal one across x and a vertical one across y, a boundary, at the cell's
+edge, or no item of the graph's. Its first client is Stick's `most_gap`
 (proposals/done/stick_column_places.md, step 4): the resistor preamp's two pairs
 of steps, held by it at 340 and 280 nm, or both at 600, draw the cell that its
 four `left_of`s against unrelated contacts draw, every track and column in its
@@ -176,16 +182,51 @@ because a Stick column may have no via, junction or vertical piece, only a
 station that is a child's pin, as a strap that stops on the pin through a
 bracketed column and goes on (commit 75e00fd90): its point is the column's x,
 free within the pin's window, which its terminal and what lands on it give.
+
+Across y the bound holds heights, which the IR's frames' rows give and the
+lowering chooses within them: a join on a track, whose order the written order
+binds and whose height is the lowering's ("A diagram's orders narrow the
+lowering's choices and never keep a layout legal, ..."), held near a via on a
+rail of another frame. Its client is a comparator's charge pump mirrored top to
+bottom, whose net `pcg` joins a logic frame's track to a column between the
+halves' gates: for the two gates' resistances to match, the join must stand near
+the axis, where the objective stood it 5.3 µm below, beside the net's other
+joins, and the block's symmetry test failed by 3.1 Ω against about 3.0, which
+its diagram held only by an `above` against an unrelated via 4 µm below the
+axis. Stick states it between two labelled joins ("`most_gap(a, b, length)` of
+two labelled joins holds their points at most a length apart up and down, ...").
+A pin's point's y is held as its x is, by its window, within its terminal less
+what lands on it, from its row's offset (graph_footprints.rs, `window`), and
+across a rail that a via lands on with its cuts across, at the rail's middle, so
+a pin is an item across y as across x. Across y the points of two rows, or of
+two frames, are held through the rows' offsets, which are the one solve's
+variables where the layout lets their gaps widen, and the frames' too ("Frames
+side by side are placed in the one solve, ..."): a bound between two frames'
+things is one more relation of their heights, with no code of its own. Where it
+needs a gap wider, the decide pass widens a free gap to it, and a pinned gap's
+room says how wide, as the room's solve takes the failed lowering's rows, the
+distance's among them ("A lowering that can't hold on native rows says what room
+between them it needs"); where only a narrower gap than the rows stand at would
+meet it, as two rows pinned further apart than the bound lets their things
+stand, the room, whose gaps are at least as placed, gives none, and its
+conflict, what can't hold whatever the gaps, names the distance and the gap's
+floor.
+
 *Rejected:* a least or an exact bound beside the most (no client needs one; a
 field when a block does, as `least_gap` and `exact_gap` between columns would
-be); a distance across y (no client: a track held near a pin is a later pass's,
-that proposal's "Scope"); the items' shapes, as a within's other form holds them
-(the bound would depend on their widths, and a designer means centre lines); a
-pin by its terminal's extent (the terminal is where the rows place it, and the
-column stands where the segments meet it, its point); two nodes, as the probe
-held (a column's run piece is a segment, which the expansion names, and its two
-ends share its x); a bound off the grid refused (a client doesn't know the PDK's
-grid, and rounded down it holds the points within it).
+be; across y an exact one would state a height, a coordinate, which the IR never
+takes, "The routing IR states no coordinate; ...", and a least one keeps two
+things apart, which an order, a `spacing` or `least_spaces` say); an enum for
+the axis, `X` and `Y` (its zero would be UNSPECIFIED, which the graph refuses,
+and a graph that left it out would no longer read); a distance of both axes at
+once, a Euclidean or a box bound (no client: the pump's join needs its height
+alone, and a column its x alone); the items' shapes, as a within's other form
+holds them (the bound would depend on their widths, and a designer means centre
+lines); a pin by its terminal's extent (the terminal is where the rows place it,
+and the column stands where the segments meet it, its point); two nodes, as the
+probe held (a column's run piece is a segment, which the expansion names, and
+its two ends share its x); a bound off the grid refused (a client doesn't know
+the PDK's grid, and rounded down it holds the points within it).
 
 **The routing IR denotes the set of layouts that have what it states, and the
 lowering returns the best of that set by its objective, or proves it empty and
@@ -9210,8 +9251,8 @@ each column pushed them outward and failed gf180mcuD. Drawn with those two
 orders, the port passes the symmetry check on both PDKs
 (proposals/done/stick_blocks.md, step 4). *Rejected:* a `beside` or `near`
 statement (the IR stated no distance then; it holds one now, "Two items of the
-graph are held at most a distance apart across x by the IR's own relation, ...",
-which a diagram states between two columns by `most_gap`,
+graph are held at most a distance apart, across x or across y, by the IR's own
+relation, ...", which a diagram states between two columns by `most_gap`,
 "`most_gap(a, b, length)` holds two columns' centre lines at most a length
 apart, ...", and against a contact, proposals/done/stick_column_places.md's kin,
 when a block needs it); reordering the lowering's objective, wire length before
@@ -9622,18 +9663,20 @@ land on staggered tracks and meet it. A column that stands on a row of cells'
 pin alone, with no run, is held by the pin's point, which the IR's distance
 takes (commit e6d56db4b), within the pin's terminal: as near as the pin lets it
 stand, and a bound nearer than that is the solve's to refuse, naming the label.
-In its order against a column on its layer, where nothing else of either faces
-the other, the pin's terminal stands for it, the whole of its support's
-rectangle (`native.<pin>`), which the order keeps the other's metal clear of,
-not the pin's point, whose footprint is its landing alone and could leave a run
-within a long terminal beside it; `most_gap` keeps the point. Two columns on one
-pin take no order, its metal joining them, nor do a strap's stops, which its
-pieces order, judged by the pin's node before its terminal stands for it; two
-columns on two pins alone take none either, the cell placing their terminals,
-but are refused where the cell places them the other way across x than the
-written order; terminals that overlap across x take no order, as two pins on one
-layer that do stand one above the other, where their straps have room, or are
-one piece of metal (`cells_twin_columns_turned.stk`). The cell's stagger doesn't
+Two labelled joins it holds up and down ("`most_gap(a, b, length)` of two
+labelled joins holds their points at most a length apart up and down, ..."). In
+its order against a column on its layer, where nothing else of either faces the
+other, the pin's terminal stands for it, the whole of its support's rectangle
+(`native.<pin>`), which the order keeps the other's metal clear of, not the
+pin's point, whose footprint is its landing alone and could leave a run within a
+long terminal beside it; `most_gap` keeps the point. Two columns on one pin take
+no order, its metal joining them, nor do a strap's stops, which its pieces
+order, judged by the pin's node before its terminal stands for it; two columns
+on two pins alone take none either, the cell placing their terminals, but are
+refused where the cell places them the other way across x than the written
+order; terminals that overlap across x take no order, as two pins on one layer
+that do stand one above the other, where their straps have room, or are one
+piece of metal (`cells_twin_columns_turned.stk`). The cell's stagger doesn't
 promise the parent's space in y: two pins' gap on m3 may meet the PDK's least,
 280 nm on gf180mcuD, where the parent asks 310, and the expansion leaves any
 further separation to the lowering's order completion, which keeps the space
@@ -9659,6 +9702,105 @@ drawn space or the vias' pads (the front end knows no pad, and the drawn space
 differs from the PDK's on gf180mcuD, where a refusal by it could refuse what
 draws); no check of the text, the lowering's `Unproven` alone (it names the two
 shapes and not the statement, after the solve).
+
+**`most_gap(a, b, length)` of two labelled joins holds their points at most a
+length apart up and down, by the graph's distance across y of what stands for
+each join; its kinds say its axis, two columns across x and two joins across
+y.** A join's height is the lowering's: a track is a place in its frame's order,
+its wires each at the height that the lowering chooses ("A diagram's orders
+narrow the lowering's choices and never keep a layout legal, ..."), and the
+objective stands a wire where its net's other joins pull it. The comparator's
+charge pump, mirrored top to bottom, joins `pcg` from a logic frame's track to a
+column between its halves' gates, and the two gates' resistances match only
+where the join stands near the axis: the objective stood it 5.3 µm below, beside
+the net's other joins, and the block's symmetry test failed by 3.1 Ω, about 0.29
+Ω a µm of the column, against about 3.0. The block held it by
+`above(pcg_ca, done_m3)`, an order against an unrelated via that stands 4 µm
+below the axis, where it means a loose bound against a via on the rail on the
+axis, `most_gap(pcg_ca, axis_via, 4000)`, a rail of the frame beside it. The
+expansion states one distance for each statement (orders.rs, `distances`),
+`across_y` set, of what stands for each join, its station, the node where its
+column meets its line (`join_item`): a via, a junction where the column is on
+the line's own metal, or the row of cells' pin that the column stands on on its
+own metal, whose point's y the pin's window holds from its row's offset, as the
+IR's distance takes it; named and labelled by the statement's text, as across x.
+A join is a labelled `via`, as `above` takes one, `j := via(column)` in a wire's
+list, a rail's or a strap's; `resolve` refuses a label that is a strap's landing
+on a rail in the variant, which the rail's end holds, as `left_of` and `above`
+do, and the reading refuses any kind but a column and a via, saying what to
+write of a track, a wire, a rail and a join on contacts or gate straps: a track
+has no one height, each of its wires taking its own; a wire and a rail are
+bounded by a labelled join on them, the point that the design means; a join on a
+set stands at each of its contacts. Any other band, or a frame, it refuses by
+its kind alone, as a position that takes no such kind does, as nothing of one is
+a point. `resolve` refuses one join twice, a column and a join, two joins of one
+column on one line, a wire's track, a rail or the line that a strap stands on,
+which stand at one point, the column's join there, and a length under 0; a
+length of `None` removes the statement, as across x. The text settles which
+joins are one point: the expansion's station is the column and the line
+(stations.rs), which the front end's index lands each via on
+(`Index::landings`), a strap's on its first rail's line or the row of its first
+contacts or gate straps, so a rail's join of a column beyond the rail's end and
+a strap's join of it on the rail's line are refused there, as two wires' joins
+on one track are; the expansion holds the same refusal, so that the graph never
+holds an item at a distance from itself. The expansion refuses what the text
+doesn't settle, at the statement: a join where its column continues a cell's
+rail pin that stands upright (upright.rs), whose station becomes the pin at each
+end of the rail that the column runs on from, so that no point of its own stands
+for the join, as a column that such a rail parts is refused across x. It checks
+no figure: the front end knows no pad, and a join draws no run, so a bound that
+shapes contest is the lowering's to judge, the solve's conflict naming the
+label. Ledare's fixtures hold it on both PDKs
+(draw/lowering_cases/most_gap_joins.rs): a join that its pair's contacts stand
+5115 nm above a ground rail's via on gf180mcuD, 4865 on sky130A, held within
+3500 and 2500 nm, stands within them, the least that the row between lets it
+stand being 2490 and 1660 nm, and at 200 nm the bound is the solve's conflict; a
+bound that the free drawing meets draws the same cell; a join and the next
+frame's rail, 1680 and 1760 nm apart free, held within 500 nm; and under
+`mirror_y` the joins' images too. Where only a wider gap between the join's rows
+meets the bound, the free gap widens, to 5370 and 5045 nm, and the pinned one's
+room is 5095 and 4885 nm, the least, at which it draws and a grid step short of
+which it fails, the free one wider by the objective's later levels; where only a
+narrower gap would, the lowering fails whatever the gaps, naming the statement
+and the gap's floor.
+
+Two joins of two frames are bounded, unlike two columns: `above` orders joins of
+two frames, and the client's anchor is a rail of the frame beside the join's.
+The frames' rows' offsets are the one solve's variables ("Frames side by side
+are placed in the one solve, ..."), so the bound is one more relation of the two
+frames' heights, which the IR's distance states with no code of its own
+(stick_format.md, "The layout and its frames", lists it among what relates
+them). As across x, it takes no image: a correspondence that pairs both joins
+carries the bound to their images, as `mirror_y` and `half_turn` stand images at
+mirror heights and `mirror_x` at equal ones; and a join and its image under
+`mirror_y` or `half_turn` stand twice their height from the axis apart, so
+`most_gap(j, image, 2 * n)` holds each within `n` nm of the axis, with no word
+of its own. It pairs nothing, so it holds no two tracks at mirror heights ("No
+statement holds two tracks at mirror heights where what leaves them leaves both
+the same way."). Where the joins stand on things whose heights the rows give,
+the bound holds the gaps between the rows, which the IR's distance says ("Two
+items of the graph are held at most a distance apart, across x or across y,
+...").
+
+*Rejected:* `least_gap` and `exact_gap` of joins or tracks (an exact one would
+state a height, a coordinate, which the lowering never takes, "The routing IR
+states no coordinate; ...", and a least one has no client and keeps two things
+apart, which `above`, `spacing` and `least_spaces` say already); a track as an
+item (it has no one height, its wires each taking their own); a wire as an item
+(its height is the one where its join stands, which a label on the join names as
+the point that the design means, and one item of each kind keeps the word's two
+forms apart); a rail by its name (a second spelling of a via on it, and a rail
+item of the IR's whose point would be its row's, not where anything joins it); a
+keyword for the axis, `most_gap(a, b, n, along = "y")`, as a script writes it
+("A script's `most_gap` takes its axis by `along`, ...": a script's via has an x
+and a y, where a diagram's column has one x and no one height, and a join is a
+point, so the kinds say it, and a keyword would let a diagram write a column up
+and down, which has none); a column and a join (no client: across x a join
+stands on its column, whose run the bound would hold, and up and down a column
+has no one height); two joins of one frame only, as two columns are (the
+client's anchor is the next frame's, and `above` takes joins of two frames);
+another word, `near_height` (a second word for the bound, whose sense `most_gap`
+already says beside the gap words).
 
 **A strap's landing at its rail's end is held there by the IR's own relation,
 not by an approximation.** stick_format.md's "Straps" lands a strap between
@@ -11106,6 +11248,34 @@ is its track's metal, which two vias of two metals each don't say); a word that
 finds a correspondence's unpaired pins by the pins' places (the script states
 what it compares, as it states its pairs); a `place_frames` beside `place_rows`
 (the rows are placed once, by one call, where the placement's errors stand).
+
+**A script's `most_gap` takes its axis by `along`, `"x"` where it is left out
+and `"y"` up and down, as a script's via or junction has both an x and a y.**
+`most_gap(a, b, length, along = "y")` is the graph's distance across y
+(`Distance.across_y`), as a diagram's `most_gap` of two labelled joins is
+("`most_gap(a, b, length)` of two labelled joins holds their points at most a
+length apart up and down, ..."), of a via, a junction, a terminal or a segment
+that runs left or right, whose two ends share a y; a segment that runs up or
+down, a boundary and anything else are refused at the call, as a segment across
+is along x, in the words of its axis. Its name and label are its text,
+`most_gap("<a>", "<b>", <length>, along = "y")`, so that no distance along x of
+the same two things writes the same text; along x the text is as before, so
+every script that leaves `along` out writes the graph that it wrote. A diagram
+needs no keyword, as its kinds say the axis: a column has one x and no one
+height, and a join is a point that the bound holds up and down; a script's
+things are the IR's, each with both. `along` is Ledare's word for the axis of
+two things: the layout's `two_cuts`, `statements.py`'s
+`two_cuts(at, along = ...)`, names two cuts' axis by it, and the script names an
+axis `"x"` or `"y"`, as `free` and `cuts`' `"two_x"` and `"two_y"` do; `along`
+is read before a length of `None` states nothing, so that a misspelt axis fails
+in every variant. *Rejected:* `across = "y"` (the IR's field says across, but
+the script calls a segment that runs left or right "across", so `across = "y"`
+would read as its opposite); `axis = "y"` (a word that names what it holds, not
+how, where `along` says the distance's direction, as two cuts' does); a bool,
+`across_y = True`, as the IR holds it (the script names an axis by `"x"` and
+`"y"`); the axis from the things' kinds, as a diagram reads it (a via or a
+junction stands for neither); a second word, `most_gap_y` (one relation, two
+words to keep alike).
 
 **A script's subcell is a call of a top-level function that a row of cells
 places, `cells("row", name)` of a function of no parameters, or

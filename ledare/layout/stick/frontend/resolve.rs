@@ -889,6 +889,16 @@ impl<'a> Builder<'a> {
         }
     }
 
+    /// Whether `name` labels a join that makes no thing, a strap's landing
+    /// on a rail among them, that exists in this variant: a label may name
+    /// a landing in one variant and a via in another, which `left_of`,
+    /// `above` and `most_gap` take there.
+    fn landing_here(&self, name: &str) -> bool {
+        self.joins
+            .get(name)
+            .is_some_and(|joins| joins.iter().any(|&(_, exists, _)| exists))
+    }
+
     /// Records a join's `label` that makes no thing, a join on contacts or
     /// gate straps or a strap's landing on a rail, at `range`, on `net`.
     fn labelled_join(
@@ -2697,7 +2707,7 @@ impl<'a> Builder<'a> {
             }
             K::LeftOf { a, b, layers } | K::Above { a, b, layers } => {
                 for r in [a, b] {
-                    if self.joins.contains_key(&r.name) {
+                    if self.landing_here(&r.name) {
                         let word = if matches!(statement.kind, K::LeftOf { .. }) {
                             "left_of"
                         } else {
@@ -2750,6 +2760,20 @@ impl<'a> Builder<'a> {
             }
             K::MostGap { a, b, length } => {
                 let length = self.value(length)??;
+                for r in [a, b] {
+                    if self.landing_here(&r.name) {
+                        self.fail(
+                            r.range,
+                            format!(
+                                "`{}` is a strap's landing on a rail, which the rail's end \
+                                 holds: `most_gap` bounds a labelled via on the rail, \
+                                 `v := via(column)` in its list",
+                                r.name
+                            ),
+                        );
+                        return None;
+                    }
+                }
                 let x = self.reference(a);
                 let y = self.reference(b);
                 StatementKind::MostGap {

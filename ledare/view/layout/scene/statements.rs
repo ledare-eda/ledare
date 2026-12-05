@@ -337,10 +337,11 @@ pub(super) fn build(
             source: src,
             why: String::new(),
             detail: format!(
-                "Holds `{}` and `{}` within {:.3} µm across x.",
+                "Holds `{}` and `{}` within {:.3} µm across {}.",
                 dist.first,
                 dist.second,
-                dist.most as f64 * 1e-3
+                dist.most as f64 * 1e-3,
+                if dist.across_y { "y" } else { "x" }
             ),
             nets: Vec::new(),
             devices: Vec::new(),

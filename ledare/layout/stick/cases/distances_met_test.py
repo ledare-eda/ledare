@@ -2,9 +2,10 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """A distance that a drawing meets draws the same cell (decisions/routing.md,
-"Two items of the graph are held at most a distance apart across x by the
-IR's own relation, ..."), on Ledare's cases on Stick whose solve leaves
-rooms, orders and gaps open (`CASES`), each on the PDKs that it draws on.
+"Two items of the graph are held at most a distance apart, across x or
+across y, by the IR's own relation, ..."), on Ledare's cases on Stick whose
+solve leaves rooms, orders and gaps open (`CASES`), each on the PDKs that it
+draws on.
 
 Each case is drawn, then again with two distances added to each graph that
 it lowers, of pairs of its columns measured on the first drawing: its first
@@ -84,12 +85,18 @@ def with_distances(
     added: Sequence[Distance],
 ) -> Callable[[expansion_pb2.Expanded], expansion_pb2.Expanded]:
     """The edit of an `Expanded` that adds ``added`` to its graph's
-    distances, after its own, as a graph that held them would list them."""
+    distances, after its own, as a graph that held them would list them,
+    each on its own axis."""
 
     def edited(expanded: expansion_pb2.Expanded) -> expansion_pb2.Expanded:
         expanded.graph.distances.extend(
             graph_pb2.Distance(
-                name=d.name, first=d.first, second=d.second, most=d.most, label=d.label
+                name=d.name,
+                first=d.first,
+                second=d.second,
+                most=d.most,
+                label=d.label,
+                across_y=d.across_y,
             )
             for d in added
         )

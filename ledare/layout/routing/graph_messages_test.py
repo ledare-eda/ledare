@@ -119,6 +119,7 @@ def _every_kind() -> Graph:
         distances=(
             Distance("near", "v", "s2", 340),
             Distance("steps", "landing", "turn", 0, "most_gap(a, b, 0)"),
+            Distance("level", "turn", "s1", 120, across_y=True),
         ),
     )
 
@@ -168,6 +169,11 @@ class GraphMessagesTest(unittest.TestCase):
             (
                 Graph((), (), withins=(Within("c", "s", "row", points=False),)),
                 Graph((), (), withins=(Within("c", "s", "row"),)),
+            ),
+            # A distance across x, as every distance read before `across_y`.
+            (
+                Graph((), (), distances=(Distance("d", "v", "w", 0, across_y=False),)),
+                Graph((), (), distances=(Distance("d", "v", "w", 0),)),
             ),
         ):
             with self.subTest(given=given):

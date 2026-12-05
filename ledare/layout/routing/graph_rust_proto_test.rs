@@ -102,6 +102,15 @@ fn decodes_the_records() {
     // The second at 0 nm, its field left out, and labelled.
     let steps = &graph.distances[1];
     assert_eq!((steps.most, steps.label.as_str()), (0, "most_gap(a, b, 0)"));
+    // The first two across x, their `across_y` left out; the third across
+    // y, of a junction and a horizontal segment.
+    let across: Vec<bool> = graph.distances.iter().map(|d| d.across_y).collect();
+    assert_eq!(across, [false, false, true]);
+    let level = &graph.distances[2];
+    assert_eq!(
+        (level.first.as_str(), level.second.as_str(), level.most),
+        ("turn", "s1", 120)
+    );
 }
 
 #[test]

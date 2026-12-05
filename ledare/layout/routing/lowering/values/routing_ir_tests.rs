@@ -213,4 +213,13 @@ fn a_distance_is_named_by_its_label_else_by_its_name() {
         distance_labelled(&distance("d", "most_gap(a, b, 340)")),
         "most_gap(a, b, 340)"
     );
+    // Across y alike: its axis is in its rows' reasons, not in its name.
+    for label in ["", "most_gap(a, b, 340)"] {
+        let mut across_y = distance("d", label);
+        across_y.across_y = true;
+        assert_eq!(
+            distance_labelled(&across_y),
+            distance_labelled(&distance("d", label))
+        );
+    }
 }

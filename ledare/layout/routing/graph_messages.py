@@ -327,7 +327,12 @@ def message_of(graph: Graph) -> graph_pb2.Graph:
         withins=[_within_message(w) for w in graph.withins],
         distances=[
             graph_pb2.Distance(
-                name=d.name, first=d.first, second=d.second, most=d.most, label=d.label
+                name=d.name,
+                first=d.first,
+                second=d.second,
+                most=d.most,
+                label=d.label,
+                across_y=d.across_y,
             )
             for d in graph.distances
         ],
@@ -440,7 +445,8 @@ def graph_of_message(message: graph_pb2.Graph) -> Graph:
         for i, w in enumerate(message.withins)
     )
     distances = tuple(
-        Distance(d.name, d.first, d.second, d.most, d.label) for d in message.distances
+        Distance(d.name, d.first, d.second, d.most, d.label, d.across_y)
+        for d in message.distances
     )
     for field, named in (
         ("correspondences", correspondences),
