@@ -791,8 +791,8 @@ fn module_cards(
 /// MOSFET where the PDK's simulator's configuration, `simulation`,
 /// simulates MOSFETs as subcircuits and of a PDK diode whose cell is one of
 /// `pdk`'s; "M", "D" else; "X" of
-/// a PDK resistor and capacitor; "R", "C", "L", "V", "I", "E", "G" of the
-/// ideal elements. None of a device of no kind, or of a diode of a cell
+/// a PDK resistor and capacitor; "R", "C", "L", "V", "I", "E", "G", "B" of
+/// the ideal elements. None of a device of no kind, or of a diode of a cell
 /// that the PDK has none of, which the netlister refuses.
 pub fn card(
     device: &circuit_rust_proto::ledare::Device,
@@ -822,6 +822,8 @@ pub fn card(
         Kind::CurrentSource(_) => "I",
         Kind::Vcvs(_) => "E",
         Kind::Vccs(_) => "G",
+        // A behavioural source, as the netlister is to write a switch.
+        Kind::Switch(_) => "B",
     };
     Some(format!("{letter}{}", device.name))
 }

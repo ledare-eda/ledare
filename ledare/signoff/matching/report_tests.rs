@@ -445,6 +445,7 @@ fn reference_inlets_of(
             device::Kind::CurrentSource(_) => "current_source",
             device::Kind::Vcvs(_) => "vcvs",
             device::Kind::Vccs(_) => "vccs",
+            device::Kind::Switch(_) => "switch",
         })
     };
     let within = |path: &str| -> String {

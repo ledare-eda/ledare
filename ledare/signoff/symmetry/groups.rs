@@ -262,7 +262,8 @@ fn members<'a>(
         | Kind::VoltageSource
         | Kind::CurrentSource
         | Kind::Vcvs
-        | Kind::Vccs => return None,
+        | Kind::Vccs
+        | Kind::Switch => return None,
     };
     let first = devices::kind(found[0]);
     found

@@ -175,6 +175,10 @@ impl<'a> ReachCall<'a> {
                 | device::Kind::CurrentSource(_)
                 | device::Kind::Vcvs(_)
                 | device::Kind::Vccs(_) => {}
+                // A switch is a testbench's, and `gates` reads
+                // manufacturable modules alone, which place no testbench:
+                // no switch is a path.
+                device::Kind::Switch(_) => {}
             }
         }
         ReachCall {

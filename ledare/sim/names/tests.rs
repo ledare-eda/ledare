@@ -101,6 +101,7 @@ fn lower_module_cards(netlist: &Netlist, vocab: PdkTestVocab) -> Vec<String> {
             Some(device::Kind::CurrentSource(_)) => "I",
             Some(device::Kind::Vcvs(_)) => "E",
             Some(device::Kind::Vccs(_)) => "G",
+            Some(device::Kind::Switch(_)) => "B",
             None => panic!("device {} has no kind", dev.name),
         };
         cards.push(format!("{prefix}{}", dev.name));

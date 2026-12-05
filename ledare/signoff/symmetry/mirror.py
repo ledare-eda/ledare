@@ -242,6 +242,7 @@ def _members(
             | "current_source"
             | "vcvs"
             | "vccs"
+            | "switch"
             | None
         ):
             return None
@@ -290,6 +291,7 @@ def needs_units(package: circuit_pb2.Package) -> bool:
                 | "current_source"
                 | "vcvs"
                 | "vccs"
+                | "switch"
             ):
                 pass
             case _:

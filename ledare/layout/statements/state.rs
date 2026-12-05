@@ -1288,7 +1288,8 @@ fn transistor_or_resistor(kind: Option<DeviceKind>) -> bool {
             | DeviceKind::VoltageSource
             | DeviceKind::CurrentSource
             | DeviceKind::Vcvs
-            | DeviceKind::Vccs,
+            | DeviceKind::Vccs
+            | DeviceKind::Switch,
         )
         | None => false,
     }

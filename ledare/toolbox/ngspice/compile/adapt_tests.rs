@@ -12,7 +12,8 @@ use buffa::{EnumValue, Message, MessageField};
 use circuit::canonical;
 use circuit_rust_proto::ledare::{
     CurrentSource, Device, IdealResistor, Instance, Module, Netlist, Package, PiecewiseLinear,
-    Port, Pulse, SourceValue, VoltageSource, device, module, piecewise_linear, port, source_value,
+    Port, Pulse, SourceValue, Switch, VoltageSource, device, module, piecewise_linear, port,
+    source_value,
 };
 use compile_rust_proto::ledare::sim as compile;
 use pdk_rust_proto::ledare::Pdk;
@@ -1189,6 +1190,37 @@ fn driven_updates_sources_renames_canonicalizes_and_refuses_invalid() {
         )
         .unwrap_err(),
         "a simulation drives the fixture's R1, a ideal_resistor, which is no independent source"
+    );
+    // A switch is no independent source either: its control is a net.
+    let mut switched = base.clone();
+    let Some(module::Body::Netlist(netlist)) = &mut switched.testbench.modules[0].body else {
+        panic!("the testbench has a netlist");
+    };
+    netlist.devices.push(Device {
+        name: "S1".to_string(),
+        kind: Some(device::Kind::Switch(Box::new(Switch {
+            a: "vdd".to_string(),
+            b: "in".to_string(),
+            cp: "in".to_string(),
+            cn: "gnd".to_string(),
+            on: 1e3,
+            off: 1e12,
+            threshold: 0.5,
+            width: 0.1,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    });
+    assert_eq!(
+        driven(
+            &switched,
+            &[Drive {
+                source: "S1".to_string(),
+                value: SourceValue::default(),
+            }]
+        )
+        .unwrap_err(),
+        "a simulation drives the fixture's S1, a switch, which is no independent source"
     );
     assert_eq!(
         driven(

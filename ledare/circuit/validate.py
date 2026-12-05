@@ -68,6 +68,60 @@ def _check_geometry(where: str, values: dict[str, int], problems: list[str]) -> 
             problems.append(f"{where}: {field} must be positive, got {value}")
 
 
+# A switch's values' bounds (circuit.proto's `Switch`): its resistances in
+# ohms, its threshold's distance from 0 and its width in volts, and its width
+# at least this fraction of its threshold's magnitude, outside which ngspice's
+# lowering of it is known to fail (decisions/netlists_and_simulation.md, "A
+# switch's law and its values' bounds are the circuit's, ...").
+_SWITCH_LEAST_OHMS = 1e-6
+_SWITCH_MOST_OHMS = 1e15
+_SWITCH_MOST_THRESHOLD = 1e6
+_SWITCH_LEAST_WIDTH = 1e-9
+_SWITCH_MOST_WIDTH = 1e6
+_SWITCH_LEAST_RELATIVE_WIDTH = 1e-9
+
+
+def _check_switch(where: str, switch: circuit_pb2.Switch, problems: list[str]) -> None:
+    """The problems of a switch's values: one that isn't finite, and then
+    each bound that a finite one breaks."""
+    values = {
+        "on resistance": switch.on,
+        "off resistance": switch.off,
+        "threshold": switch.threshold,
+        "width": switch.width,
+    }
+    infinite = [
+        (name, value) for name, value in values.items() if not math.isfinite(value)
+    ]
+    for name, value in infinite:
+        problems.append(f"{where}: {name} must be finite, got {value!r}")
+    if infinite:
+        return
+    for name, value in (("on resistance", switch.on), ("off resistance", switch.off)):
+        if not _SWITCH_LEAST_OHMS <= value <= _SWITCH_MOST_OHMS:
+            problems.append(
+                f"{where}: {name} must be from 1e-6 ohm to 1e15 ohm, got {value!r}"
+            )
+    if switch.off < 2 * switch.on:
+        problems.append(
+            f"{where}: off resistance must be at least twice the on resistance, "
+            f"got {switch.off!r} and {switch.on!r}"
+        )
+    if abs(switch.threshold) > _SWITCH_MOST_THRESHOLD:
+        problems.append(
+            f"{where}: threshold must be within 1e6 V of 0, got {switch.threshold!r}"
+        )
+    if not _SWITCH_LEAST_WIDTH <= switch.width <= _SWITCH_MOST_WIDTH:
+        problems.append(
+            f"{where}: width must be from 1e-9 V to 1e6 V, got {switch.width!r}"
+        )
+    if switch.width < _SWITCH_LEAST_RELATIVE_WIDTH * abs(switch.threshold):
+        problems.append(
+            f"{where}: width must be at least 1e-9 of the threshold's magnitude, "
+            f"got {switch.width!r} for a threshold of {switch.threshold!r}"
+        )
+
+
 def _check_device(where: str, device: circuit_pb2.Device, problems: list[str]) -> None:
     kind = devices.kind(device)
     match kind:
@@ -126,6 +180,8 @@ def _check_device(where: str, device: circuit_pb2.Device, problems: list[str]) -
                     problems.append(f"{where}: PWL times must be non-empty and sorted")
         case "vcvs" | "vccs":
             pass
+        case "switch":
+            _check_switch(where, device.switch, problems)
         case _:
             assert_never(kind)
 
@@ -155,6 +211,7 @@ def _matchable(kind: devices.Kind) -> str | None:
             | "current_source"
             | "vcvs"
             | "vccs"
+            | "switch"
         ):
             return None
         case _:
@@ -191,6 +248,7 @@ def _unit(device: circuit_pb2.Device) -> dict[str, str]:
             | "current_source"
             | "vcvs"
             | "vccs"
+            | "switch"
         ):
             # `_check_group` takes no member of another kind (`_matchable`).
             raise ValueError(f"{device.name}, a {kind}, is of no matched group")

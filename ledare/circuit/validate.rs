@@ -21,8 +21,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
 
 use circuit_rust_proto::ledare::{
-    Device, DummySwitch, MatchGroup, Module, Mosfet, Netlist, Package, Polarity, device, intent,
-    module, port,
+    Device, DummySwitch, MatchGroup, Module, Mosfet, Netlist, Package, Polarity, Switch, device,
+    intent, module, port,
 };
 use ledare_literals::quoted;
 
@@ -118,10 +118,83 @@ fn check_geometry(place: &str, values: &[(&str, i64)], problems: &mut Vec<String
     }
 }
 
+/// The bounds of a switch's values (circuit.proto's `Switch`): its
+/// resistances in ohms, its threshold's distance from 0 and its width in
+/// volts, and its width at least this fraction of its threshold's
+/// magnitude, outside which ngspice's lowering of it is known to fail
+/// (decisions/netlists_and_simulation.md, "A switch's law and its values'
+/// bounds are the circuit's, ..."): validate.py's `_SWITCH_...`.
+const SWITCH_LEAST_OHMS: f64 = 1e-6;
+const SWITCH_MOST_OHMS: f64 = 1e15;
+const SWITCH_MOST_THRESHOLD: f64 = 1e6;
+const SWITCH_LEAST_WIDTH: f64 = 1e-9;
+const SWITCH_MOST_WIDTH: f64 = 1e6;
+const SWITCH_LEAST_RELATIVE_WIDTH: f64 = 1e-9;
+
+/// The problems of a switch's values, at `place`: one that isn't finite,
+/// and then each bound that a finite one breaks: `_check_switch`.
+fn check_switch(place: &str, switch: &Switch, problems: &mut Vec<String>) {
+    let values = [
+        ("on resistance", switch.on),
+        ("off resistance", switch.off),
+        ("threshold", switch.threshold),
+        ("width", switch.width),
+    ];
+    let mut infinite = false;
+    for (name, value) in values {
+        if !value.is_finite() {
+            infinite = true;
+            problems.push(format!(
+                "{place}: {name} must be finite, got {}",
+                ledare_literals::float(value)
+            ));
+        }
+    }
+    if infinite {
+        return;
+    }
+    for (name, value) in [("on resistance", switch.on), ("off resistance", switch.off)] {
+        if !(SWITCH_LEAST_OHMS..=SWITCH_MOST_OHMS).contains(&value) {
+            problems.push(format!(
+                "{place}: {name} must be from 1e-6 ohm to 1e15 ohm, got {}",
+                ledare_literals::float(value)
+            ));
+        }
+    }
+    if switch.off < 2.0 * switch.on {
+        problems.push(format!(
+            "{place}: off resistance must be at least twice the on resistance, got {} and {}",
+            ledare_literals::float(switch.off),
+            ledare_literals::float(switch.on)
+        ));
+    }
+    if switch.threshold.abs() > SWITCH_MOST_THRESHOLD {
+        problems.push(format!(
+            "{place}: threshold must be within 1e6 V of 0, got {}",
+            ledare_literals::float(switch.threshold)
+        ));
+    }
+    if !(SWITCH_LEAST_WIDTH..=SWITCH_MOST_WIDTH).contains(&switch.width) {
+        problems.push(format!(
+            "{place}: width must be from 1e-9 V to 1e6 V, got {}",
+            ledare_literals::float(switch.width)
+        ));
+    }
+    if switch.width < SWITCH_LEAST_RELATIVE_WIDTH * switch.threshold.abs() {
+        problems.push(format!(
+            "{place}: width must be at least 1e-9 of the threshold's magnitude, got {} for a \
+             threshold of {}",
+            ledare_literals::float(switch.width),
+            ledare_literals::float(switch.threshold)
+        ));
+    }
+}
+
 /// The problems of a device of `kind`, at `place`: a MOSFET's unspecified
 /// polarity, a PDK device's empty cell and sizes that aren't positive, an
-/// ideal element's value, and a source's piecewise linear times that are
-/// none or out of order: `_check_device`.
+/// ideal element's value, a source's piecewise linear times that are none
+/// or out of order, and a switch's values outside their bounds:
+/// `_check_device`.
 fn check_device(place: &str, kind: &device::Kind, problems: &mut Vec<String>) {
     let cell = |value: &str, problems: &mut Vec<String>| {
         if value.is_empty() {
@@ -197,6 +270,7 @@ fn check_device(place: &str, kind: &device::Kind, problems: &mut Vec<String>) {
         device::Kind::VoltageSource(v) => check_pwl(place, &v.value, problems),
         device::Kind::CurrentSource(i) => check_pwl(place, &i.value, problems),
         device::Kind::Vcvs(_) | device::Kind::Vccs(_) => {}
+        device::Kind::Switch(switch) => check_switch(place, switch, problems),
     }
 }
 
@@ -237,7 +311,8 @@ fn matchable(kind: Kind) -> Option<&'static str> {
         | Kind::VoltageSource
         | Kind::CurrentSource
         | Kind::Vcvs
-        | Kind::Vccs => None,
+        | Kind::Vccs
+        | Kind::Switch => None,
     }
 }
 
@@ -300,7 +375,8 @@ fn unit(found: &Device) -> Result<Vec<(&'static str, String)>, Unsupported> {
         | device::Kind::VoltageSource(_)
         | device::Kind::CurrentSource(_)
         | device::Kind::Vcvs(_)
-        | device::Kind::Vccs(_) => other(Kind::of(value)),
+        | device::Kind::Vccs(_)
+        | device::Kind::Switch(_) => other(Kind::of(value)),
     }
 }
 

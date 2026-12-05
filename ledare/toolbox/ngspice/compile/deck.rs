@@ -317,7 +317,8 @@ fn cornered_passive(device: &Device) -> bool {
             | device::Kind::VoltageSource(_)
             | device::Kind::CurrentSource(_)
             | device::Kind::Vcvs(_)
-            | device::Kind::Vccs(_),
+            | device::Kind::Vccs(_)
+            | device::Kind::Switch(_),
         )
         | None => false,
     }
@@ -392,7 +393,8 @@ fn independent_source(device: &Device) -> Option<&SourceValue> {
             | device::Kind::IdealCapacitor(_)
             | device::Kind::IdealInductor(_)
             | device::Kind::Vcvs(_)
-            | device::Kind::Vccs(_),
+            | device::Kind::Vccs(_)
+            | device::Kind::Switch(_),
         )
         | None => None,
     }
@@ -485,7 +487,8 @@ pub fn structure(package: &Package) -> Result<Package, String> {
                     | device::Kind::IdealCapacitor(_)
                     | device::Kind::IdealInductor(_)
                     | device::Kind::Vcvs(_)
-                    | device::Kind::Vccs(_),
+                    | device::Kind::Vccs(_)
+                    | device::Kind::Switch(_),
                 )
                 | None => {}
             }

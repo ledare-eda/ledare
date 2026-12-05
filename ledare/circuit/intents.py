@@ -126,6 +126,7 @@ def carrying(device: circuit_pb2.Device, nets: Collection[str]) -> bool:
             | "current_source"
             | "vcvs"
             | "vccs"
+            | "switch"
             | None
         ):
             return False

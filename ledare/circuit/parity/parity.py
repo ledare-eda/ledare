@@ -179,6 +179,7 @@ def _remake(pdk: Pdk, device: circuit_pb2.Device) -> DevicePart | None:
             | "current_source"
             | "vcvs"
             | "vccs"
+            | "switch"
             | None
         ):
             return None

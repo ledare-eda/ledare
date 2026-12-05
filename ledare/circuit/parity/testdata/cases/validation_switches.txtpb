@@ -1,0 +1,286 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/circuit/circuit.proto
+# proto-message: ledare.Package
+#
+# Validation's rules of a switch: its values at each of their bounds, which
+# pass, and a last place past each, which doesn't: a resistance from 1e-6
+# ohm to 1e15 ohm, an off resistance at least twice the on one, a threshold
+# within 1e6 V of 0 either way, a width from 1e-9 V to 1e6 V and at least
+# 1e-9 of the threshold's magnitude; values that aren't finite, one and all
+# four, and a switch of no values; and a switch in a manufacturable module.
+# Not valid.
+
+top: "switches"
+modules {
+  name: "switches"
+  kind: TESTBENCH
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "vss"
+    nets: "a"
+    nets: "b"
+    nets: "c"
+    # Within the bounds.
+    devices {
+      name: "Sok"
+      switch {
+        a: "a"
+        b: "b"
+        cp: "c"
+        cn: "vss"
+        on: 1000
+        off: 1e12
+        threshold: 1.65
+        width: 0.1
+      }
+    }
+    # At the bounds, each of which passes: the least resistance, an off
+    # twice the on, a threshold of 0 and the least width.
+    devices {
+      name: "Sleast"
+      switch {
+        a: "a"
+        b: "b"
+        cp: "c"
+        cn: "vss"
+        on: 1e-6
+        off: 2e-6
+        threshold: 0
+        width: 1e-9
+      }
+    }
+    # The most resistance, the most threshold and the most width.
+    devices {
+      name: "Smost"
+      switch {
+        a: "a"
+        b: "b"
+        cp: "c"
+        cn: "vss"
+        on: 5e14
+        off: 1e15
+        threshold: 1e6
+        width: 1e6
+      }
+    }
+    # The most negative threshold, and a width of 1e-9 of its magnitude.
+    devices {
+      name: "Snegative"
+      switch {
+        a: "a"
+        b: "b"
+        cp: "c"
+        cn: "vss"
+        on: 1
+        off: 2
+        threshold: -1e6
+        width: 0.001
+      }
+    }
+    # A width of 1e-9 of a threshold of 3.3 V.
+    devices {
+      name: "Srelative"
+      switch {
+        a: "a"
+        b: "b"
+        cp: "c"
+        cn: "vss"
+        on: 1
+        off: 2
+        threshold: 3.3
+        width: 3.3e-9
+      }
+    }
+    # A last place past each bound, each refused.
+    devices {
+      name: "Son"
+      switch {
+        a: "a"
+        b: "b"
+        cp: "c"
+        cn: "vss"
+        on: 9.999999999999997e-07
+        off: 1
+        threshold: 0
+        width: 1
+      }
+    }
+    devices {
+      name: "Soff"
+      switch {
+        a: "a"
+        b: "b"
+        cp: "c"
+        cn: "vss"
+        on: 1
+        off: 1000000000000000.1
+        threshold: 0
+        width: 1
+      }
+    }
+    devices {
+      name: "Sratio"
+      switch {
+        a: "a"
+        b: "b"
+        cp: "c"
+        cn: "vss"
+        on: 1000
+        off: 1999.9999999999998
+        threshold: 0
+        width: 1
+      }
+    }
+    devices {
+      name: "Sthreshold"
+      switch {
+        a: "a"
+        b: "b"
+        cp: "c"
+        cn: "vss"
+        on: 1
+        off: 2
+        threshold: 1000000.0000000001
+        width: 1
+      }
+    }
+    devices {
+      name: "Sbelow"
+      switch {
+        a: "a"
+        b: "b"
+        cp: "c"
+        cn: "vss"
+        on: 1
+        off: 2
+        threshold: -1000000.0000000001
+        width: 1
+      }
+    }
+    devices {
+      name: "Snarrow"
+      switch {
+        a: "a"
+        b: "b"
+        cp: "c"
+        cn: "vss"
+        on: 1
+        off: 2
+        threshold: 0
+        width: 9.999999999999999e-10
+      }
+    }
+    devices {
+      name: "Swide"
+      switch {
+        a: "a"
+        b: "b"
+        cp: "c"
+        cn: "vss"
+        on: 1
+        off: 2
+        threshold: 0
+        width: 1000000.0000000001
+      }
+    }
+    devices {
+      name: "Sfar"
+      switch {
+        a: "a"
+        b: "b"
+        cp: "c"
+        cn: "vss"
+        on: 1
+        off: 2
+        threshold: 1e6
+        width: 0.0009999999999999998
+      }
+    }
+    devices {
+      name: "Sclose"
+      switch {
+        a: "a"
+        b: "b"
+        cp: "c"
+        cn: "vss"
+        on: 1
+        off: 2
+        threshold: 3.3
+        width: 3.2999999999999998e-09
+      }
+    }
+    # Far past several bounds at once: a negative on resistance and width,
+    # and a width below both of its bounds.
+    devices {
+      name: "Sseveral"
+      switch {
+        a: "a"
+        b: "b"
+        cp: "c"
+        cn: "vss"
+        on: -1
+        off: 1e16
+        threshold: 2e6
+        width: -1
+      }
+    }
+    # Values that aren't finite: one, and all four, whose bounds go unread.
+    devices {
+      name: "Snan"
+      switch {
+        a: "a"
+        b: "b"
+        cp: "c"
+        cn: "vss"
+        on: nan
+        off: 1e12
+        threshold: 0
+        width: 1
+      }
+    }
+    devices {
+      name: "Sinfinite"
+      switch {
+        a: "a"
+        b: "b"
+        cp: "c"
+        cn: "vss"
+        on: inf
+        off: -inf
+        threshold: nan
+        width: inf
+      }
+    }
+    # A switch of no values.
+    devices {
+      name: "Sempty"
+      switch { a: "a" b: "b" cp: "c" cn: "vss" }
+    }
+  }
+}
+# A switch in a manufacturable module, an ideal element, refused there.
+modules {
+  name: "chip"
+  kind: MANUFACTURABLE
+  ports { name: "a" direction: INPUT role: SIGNAL }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "a"
+    nets: "vss"
+    devices {
+      name: "Schip"
+      switch {
+        a: "a"
+        b: "vss"
+        cp: "a"
+        cn: "vss"
+        on: 1000
+        off: 1e12
+        threshold: 1
+        width: 0.1
+      }
+    }
+  }
+}

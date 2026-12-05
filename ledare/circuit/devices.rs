@@ -44,11 +44,13 @@ pub enum Kind {
     Vcvs,
     /// `vccs`.
     Vccs,
+    /// `switch`.
+    Switch,
 }
 
 impl Kind {
     /// Every kind, in the oneof's order.
-    pub const ALL: [Kind; 11] = [
+    pub const ALL: [Kind; 12] = [
         Kind::Mosfet,
         Kind::PdkResistor,
         Kind::PdkCapacitor,
@@ -60,6 +62,7 @@ impl Kind {
         Kind::CurrentSource,
         Kind::Vcvs,
         Kind::Vccs,
+        Kind::Switch,
     ];
 
     /// The kind's name, its field's in the oneof: "mosfet".
@@ -76,6 +79,7 @@ impl Kind {
             Kind::CurrentSource => "current_source",
             Kind::Vcvs => "vcvs",
             Kind::Vccs => "vccs",
+            Kind::Switch => "switch",
         }
     }
 
@@ -93,6 +97,7 @@ impl Kind {
             device::Kind::CurrentSource(_) => Kind::CurrentSource,
             device::Kind::Vcvs(_) => Kind::Vcvs,
             device::Kind::Vccs(_) => Kind::Vccs,
+            device::Kind::Switch(_) => Kind::Switch,
         }
     }
 }
@@ -158,6 +163,12 @@ pub fn facts(kind: Kind) -> Facts {
             ideal: true,
             extracted_prefixes: "",
         },
+        Kind::Switch => Facts {
+            terminals: &["a", "b", "cp", "cn"],
+            ends: Some(("a", "b")),
+            ideal: true,
+            extracted_prefixes: "",
+        },
     }
 }
 
@@ -181,6 +192,7 @@ fn nets(kind: &device::Kind) -> Vec<&String> {
         device::Kind::CurrentSource(i) => vec![&i.p, &i.n],
         device::Kind::Vcvs(e) => vec![&e.p, &e.n, &e.cp, &e.cn],
         device::Kind::Vccs(g) => vec![&g.p, &g.n, &g.cp, &g.cn],
+        device::Kind::Switch(s) => vec![&s.a, &s.b, &s.cp, &s.cn],
     }
 }
 
@@ -198,6 +210,7 @@ pub(crate) fn nets_mut(kind: &mut device::Kind) -> Vec<&mut String> {
         device::Kind::CurrentSource(i) => vec![&mut i.p, &mut i.n],
         device::Kind::Vcvs(e) => vec![&mut e.p, &mut e.n, &mut e.cp, &mut e.cn],
         device::Kind::Vccs(g) => vec![&mut g.p, &mut g.n, &mut g.cp, &mut g.cn],
+        device::Kind::Switch(s) => vec![&mut s.a, &mut s.b, &mut s.cp, &mut s.cn],
     }
 }
 

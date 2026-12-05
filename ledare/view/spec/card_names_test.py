@@ -5,7 +5,10 @@
 circuit of one device of each kind, a diode of each diode class, on each
 PDK and on one whose MOSFETs are models, netlisted by the netlister itself,
 each card that it writes the one by which the view names the device
-(card_names.rs, the view's own rule)."""
+(card_names.rs, the view's own rule). A switch, which no deck carries yet
+(spice_writer.rs refuses it), is named by the behavioural source's letter
+that the netlister is to write it as, and held apart from the netlister's
+cards until it does."""
 
 from __future__ import annotations
 
@@ -106,8 +109,29 @@ def _block(pdk: pdk_pb2.Pdk) -> circuit_pb2.Module:
     )
 
 
+# A switch, which the netlister doesn't write yet, and the card that the
+# view names it by, the behavioural source's that it is to be written as.
+_SWITCH = circuit_pb2.Device(
+    name="S1",
+    switch=circuit_pb2.Switch(
+        a="a", b="b", cp="a", cn="gnd", on=1e3, off=1e12, threshold=0.5, width=0.1
+    ),
+)
+_SWITCH_CARD = "BS1"
+
+
+def _with_switch(package: circuit_pb2.Package) -> circuit_pb2.Package:
+    """`package` with the switch in its testbench."""
+    found = circuit_pb2.Package()
+    found.CopyFrom(package)
+    bench = next(m for m in found.modules if m.name == "bench")
+    bench.netlist.devices.append(_SWITCH)
+    return found
+
+
 def _package(pdk: pdk_pb2.Pdk) -> circuit_pb2.Package:
-    """The block in a testbench of each ideal element."""
+    """The block in a testbench of each ideal element that the netlister
+    writes."""
     value = circuit_pb2.SourceValue(dc=1.0)
     bench = circuit_pb2.Module(
         name="bench",
@@ -245,7 +269,7 @@ class CardNamesTest(unittest.TestCase):
         kinds = {field.name for field in device.oneofs_by_name["kind"].fields}
         cards: set[str] = set()
         for _, pdk in _pdks():
-            package = _package(pdk.descriptor)
+            package = _with_switch(_package(pdk.descriptor))
             held = {
                 d.WhichOneof("kind") for m in package.modules for d in m.netlist.devices
             }
@@ -254,7 +278,7 @@ class CardNamesTest(unittest.TestCase):
                 cards.update(found)
         for card in ("XM1", "MM1", "XD0", "DD0", "XRP1", "XCP1"):
             self.assertIn(card, cards)
-        for card in ("RR1", "CC1", "LL1", "VV1", "II1", "EE1", "GG1"):
+        for card in ("RR1", "CC1", "LL1", "VV1", "II1", "EE1", "GG1", _SWITCH_CARD):
             self.assertIn(card, cards)
 
 

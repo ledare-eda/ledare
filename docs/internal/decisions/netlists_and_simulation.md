@@ -255,6 +255,49 @@ mismatch dealing, operating-point capture, KLU/SPARSE selection and tolerances,
 noise decks, and transient storage live in
 [ledare/toolbox/ngspice/docs/decisions.md](../../../ledare/toolbox/ngspice/docs/decisions.md#the-simulator).
 
+**A switch's law and its values' bounds are the circuit's, so that what a
+fixture's switch is doesn't depend on a simulator's lowering of it.**
+circuit.proto's `Switch`, an ideal element of a testbench as `Vcvs` is, has pins
+`a`, `b`, `cp` and `cn` and four values, none defaulted: its resistance from `a`
+to `b` is `on` where `v(cp, cn)` is at least `threshold + width / 2`, `off`
+where it is at most `threshold - width / 2`, and between them its logarithm goes
+from `ln(off)` to `ln(on)` as `3 s^2 - 2 s^3`, with
+`s = 1/2 + (v(cp, cn) - threshold) / width`. It has no state, no charge and no
+noise. The law is stated on the message, and each simulator's compiler writes it
+in its own words. Both validators (ledare/circuit/validate.py and validate.rs,
+held equal by the parity cases) refuse it outside a testbench, and refuse, each
+naming the device: a value that isn't finite; a resistance outside 1e-6 Ω to
+1e15 Ω; an `off` less than twice `on`; a threshold more than 1e6 V from 0; and a
+`width` outside 1e-9 V to 1e6 V or below 1e-9 of the threshold's magnitude. The
+bounds are where ngspice's lowering of the law is measured to fail without a
+word (an `exp` that stops at 1e99, a band that its threshold absorbs, a slope
+that the difference of two close logarithms loses), not a promise that every
+value within them is realised to an accuracy; that accuracy is the netlister's
+to state and hold by a test. The measurements, of the cubic beside a clamped
+line, a quintic, two `tanh` and ngspice's own `S` switch, and of the card at the
+bounds' corners, are in
+[fixture_switches.md](../../proposals/fixture_switches.md) ("The transition's
+law" and "The card at its values' bounds").
+
+Until the netlister writes the switch (that proposal's step 2), the ngspice
+compiler refuses a deck with one, naming the device. The switch is no
+independent source, so a simulation's drive of one is refused as a drive of a
+`vcvs` is; it is never a path of the floating-gate check, which reads
+manufacturable modules alone; a metered copy of an activity's testbench copies
+it as it is; and it has no mismatch, as no ideal element has.
+
+*Rejected:* ngspice's own `S` switch (one in a deck turns the DC KLU refinement
+off for the whole deck, and it found no operating point in any of the 70
+regulator cases whose point is in its band); the logarithm linear across the
+band, clamped at its ends (16 of 75 transients didn't start with the switch in a
+loop); a `tanh` (not `on` or `off` at the band's ends, so that a bench's
+resistances aren't the switch's there); a default `off` (ngspice's own is
+1/GMIN, 1 TΩ, a time constant of 2 s on 2 pF, and 1 GΩ would droop a held 1 V
+difference by more than half a 12-bit LSB at 3.3 V in a microsecond, so the
+bench states it); the bounds left to each simulator's compiler (a value that one
+simulator realises and another silently doesn't would make a bench's meaning the
+simulator's).
+
 **Probes walk the circuit.** A probe is the path to a net, `DUT.X1.mid`. It used
 to be split at dots, so a net named after a terminal (`DUT.M1.d`) became
 instance M1's net `d`. The walk, `probed` (ledare/sim/compile/probed.rs, which

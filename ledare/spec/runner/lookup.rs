@@ -138,7 +138,8 @@ pub fn base_fixture_view(fixture: &compile::Fixture) -> Result<protocol::Fixture
                 | device::Kind::IdealInductor(_)
                 | device::Kind::CurrentSource(_)
                 | device::Kind::Vcvs(_)
-                | device::Kind::Vccs(_),
+                | device::Kind::Vccs(_)
+                | device::Kind::Switch(_),
             )
             | None => {}
         }
@@ -226,7 +227,8 @@ fn base_lookup(package: &Package) -> Result<BaseLookup, String> {
                 | device::Kind::IdealInductor(_)
                 | device::Kind::CurrentSource(_)
                 | device::Kind::Vcvs(_)
-                | device::Kind::Vccs(_),
+                | device::Kind::Vccs(_)
+                | device::Kind::Switch(_),
             )
             | None => {}
         }

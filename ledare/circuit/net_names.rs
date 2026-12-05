@@ -213,7 +213,8 @@ fn cell(device: &Message) -> Result<String, Raised> {
             | Kind::VoltageSource(_)
             | Kind::CurrentSource(_)
             | Kind::Vcvs(_)
-            | Kind::Vccs(_),
+            | Kind::Vccs(_)
+            | Kind::Switch(_),
         ) => Err(Raised::new("AttributeError", "cell")),
     }
 }

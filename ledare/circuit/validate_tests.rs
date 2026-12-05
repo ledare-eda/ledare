@@ -5,7 +5,7 @@ use super::*;
 use crate::in_child::in_child;
 use circuit_rust_proto::ledare::{
     Connection, Device, DummySwitch, ForwardBiased, Instance, Intent, MatchGroup, MirrorParasitics,
-    Module, Mosfet, NetPair, Netlist, Package, PdkResistor, Polarity, Port, Sensitive,
+    Module, Mosfet, NetPair, Netlist, Package, PdkResistor, Polarity, Port, Sensitive, Switch,
     SymmetryPair, device, intent, match_group, module, port,
 };
 
@@ -691,4 +691,80 @@ fn a_gcd_of_positive_terms() {
     assert_eq!(gcd(12, 18), 6);
     assert_eq!(gcd(i64::MAX, i64::MAX), i64::MAX as u64);
     assert_eq!(gcd(1, i64::MAX), 1);
+}
+
+/// The problems of a switch of these values, `on`, `off`, `threshold`
+/// and `width`.
+fn switch_problems([on, off, threshold, width]: [f64; 4]) -> Vec<String> {
+    let mut problems = Vec::new();
+    let switch = Switch {
+        on,
+        off,
+        threshold,
+        width,
+        ..Default::default()
+    };
+    check_switch("tb/S1", &switch, &mut problems);
+    problems
+}
+
+#[test]
+fn a_switch_at_its_bounds_has_no_problems() {
+    for values in [
+        [1e3, 1e12, 1.65, 0.1],
+        [1e-6, 2e-6, 0.0, 1e-9],
+        [5e14, 1e15, 1e6, 1e6],
+        [1.0, 2.0, -1e6, 0.001],
+        [1.0, 2.0, 3.3, 3.3e-9],
+    ] {
+        assert_eq!(switch_problems(values), Vec::<String>::new(), "{values:?}");
+    }
+}
+
+#[test]
+fn a_switch_past_each_bound_is_refused_naming_it() {
+    let below = |x: f64| x.next_down();
+    let above = |x: f64| x.next_up();
+    assert_eq!(
+        switch_problems([below(1e-6), 1.0, 0.0, 1.0]),
+        ["tb/S1: on resistance must be from 1e-6 ohm to 1e15 ohm, got 9.999999999999997e-07"]
+    );
+    assert_eq!(
+        switch_problems([1.0, above(1e15), 0.0, 1.0]),
+        ["tb/S1: off resistance must be from 1e-6 ohm to 1e15 ohm, got 1000000000000000.1"]
+    );
+    assert_eq!(
+        switch_problems([1e3, below(2e3), 0.0, 1.0]),
+        [
+            "tb/S1: off resistance must be at least twice the on resistance, got \
+             1999.9999999999998 and 1000.0"
+        ]
+    );
+    assert_eq!(
+        switch_problems([1.0, 2.0, below(-1e6), 1.0]),
+        ["tb/S1: threshold must be within 1e6 V of 0, got -1000000.0000000001"]
+    );
+    assert_eq!(
+        switch_problems([1.0, 2.0, 0.0, below(1e-9)]),
+        ["tb/S1: width must be from 1e-9 V to 1e6 V, got 9.999999999999999e-10"]
+    );
+    assert_eq!(
+        switch_problems([1.0, 2.0, 1e6, below(0.001)]),
+        [
+            "tb/S1: width must be at least 1e-9 of the threshold's magnitude, got \
+             0.0009999999999999998 for a threshold of 1000000.0"
+        ]
+    );
+}
+
+#[test]
+fn a_switchs_values_that_arent_finite_are_refused_before_its_bounds() {
+    assert_eq!(
+        switch_problems([f64::NAN, f64::INFINITY, f64::NEG_INFINITY, 0.0]),
+        [
+            "tb/S1: on resistance must be finite, got nan",
+            "tb/S1: off resistance must be finite, got inf",
+            "tb/S1: threshold must be finite, got -inf",
+        ]
+    );
 }
