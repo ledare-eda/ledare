@@ -467,15 +467,15 @@ amplifier_swing --requests=<file> --responses=<file>
   fixture views (`Requests.views`) that the file holds once each (built by the
   runner with top-module nets, ground, voltage sources and resolved probes), and
   its response the simulations planned as data (`Planned.plans`), compiling
-  nothing, and of a search its state. The framework's deck compiler
-  (`@ledare//ledare/spec/measurements/framework:compile_rust`, compile_main.rs,
-  and its PyO3 extension `:compile_extension` / `compile_rust.py` for sweeps and
-  `measured.py`, sharing `compile_protocol.rs` over the crate
-  ledare/sim/compile) compiles those plans (`--plans`) against the runner's
-  separate `CompileInputs` file (`--inputs`, holding the PDK, full `Fixture`s
-  and per-call conditions, never given to any type's program) into the solver
-  requests and sessions that planning records (`Planned.simulations`, each a
-  `PlannedSimulation`).
+  nothing, and of a search its state. The PDK's simulator's deck compiler (the
+  ngspice simulator's `@ledare//ledare/toolbox/ngspice/compile:compile_rust`,
+  compile_main.rs, and its PyO3 extension `:compile_extension` /
+  `compile_rust.py` for sweeps and `measured.py`, sharing `compile_protocol.rs`
+  over the crate `sim_compile`) compiles those plans (`--plans`) against the
+  runner's separate `CompileInputs` file (`--inputs`, holding the PDK, full
+  `Fixture`s and per-call conditions, never given to any type's program) into
+  the solver requests and sessions that planning records (`Planned.simulations`,
+  each a `PlannedSimulation`).
 - An **advance** gives a search's state, its last stage's decoded results (each
   `AnalysisResult` holding its sweep, voltages, currents, probes, noise spectra
   and required `ground` by fixture names, read lazily into read-only NumPy

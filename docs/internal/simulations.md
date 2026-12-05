@@ -48,7 +48,7 @@ start is above 0 it gives the transient the time from which its readers read it,
 that start, in the deck compiler's `Tran.read_from`, which only sign-off's
 planners set, and none where the period starts with its transient, which is then
 read whole; the compiler has ngspice store it from two greatest steps before
-that time, or whole (`ledare/sim/compile/stored.rs`;
+that time, or whole (`ledare/toolbox/ngspice/compile/stored.rs`;
 [decision](decisions/netlists_and_simulation.md#the-simulator), "An activity's
 transient is stored from ..."). It names SPARSE in the compiler's `Tran.solver`,
 which too only sign-off's planners set, and the compiler selects it for the
@@ -169,9 +169,10 @@ a cache hit. There is no tool yet that times a pool's requests separately.
 
 To check that a change leaves simulation pools' merged plans and solver requests
 unchanged (for instance, across changes to planning or deck compilation), use
-the manual tool `//ledare/spec/gate:pool_gate`. Building a multi-stage pool's
-later plans needs its earlier stages' simulations, so `list` can execute
-`LedareSimulate` actions on a cache miss.
+the manual tool `//ledare/spec/gate:pool_gate`, which is `testonly`, as it links
+the ngspice simulator's merge, and which `bazel run` runs. Building a
+multi-stage pool's later plans needs its earlier stages' simulations, so `list`
+can execute `LedareSimulate` actions on a cache miss.
 
 To check both the plans/requests and that no solver action's key changed at the
 changed commit (see

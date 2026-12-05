@@ -369,18 +369,48 @@ the kernel's in-process adapter, `//ledare/sim:kernel_lib`, which runs the
 ngspice simulator's solve program (`//ledare/toolbox/ngspice/solver:kernel`),
 with its framework users `//ledare/sim:readback`, `//ledare/spec:preparation`
 and `//ledare/spec/measurements/framework:sessions` (step 4.2): only tests and
-other `testonly` targets use them, so they need no exception. A reader can run
-the rule's query:
+other `testonly` targets use them, so they need no exception. Step 4.3a moved
+the deck compiler, the merge and the models' rules into the toolbox's ngspice
+package (netlists_and_simulation.md, "The deck compiler is the crate
+`sim_compile`, ..."), and made `testonly` what of the framework used them and
+only tests use: the in-process compiler's wrapper,
+`//ledare/spec/measurements/framework:compile_rust_library`; the reference
+netlist that LVS compares a layout with, written in a test's process,
+`//ledare/layout:reference_netlist`, split from `//ledare/layout:dummies`, whose
+drawing the block under test loads, so that the block under test links no
+compiler; and the manual solver-gate tool, `//ledare/spec/gate:pool_gate` with
+its library, which merges a session's members again and step 6 rewrites, and
+which `bazel run` still runs. The planning tool, `preparation_plan`, which
+copies a round whose work is done, stays the framework's in a crate of its own
+(netlists_and_simulation.md, "A planning round whose previous plan has every
+invocation complete ..."). The rule has one exception, until step 6 of
+proposals/pdk_packages.md gives the planners the PDK's compile program: the
+symmetry calibration, framework code whose planner and readings compile each
+stage with the ngspice simulator's deck compiler, which
+`//ledare/signoff/measure:prepared_rust` links. `_TOOLBOX_EXCEPTIONS`
+(ledare/lint/pdk_names.bzl) lists it and the targets that reach it,
+`symmetry_measure_rust`, `//ledare/signoff/symmetry:plan_rust` and `read_rust`,
+each allowed to reach `ledare/toolbox/ngspice/compile` and nothing else of the
+toolbox; a target that depends on one of them is held to the rule
+(`//ledare/lint:pdk_names_refuses_toolbox_dep_through_exception_test`). The
+spec's conditions need none: they read the descriptor's `Simulation`, a
+framework format. A reader can run the rule's query:
 `attr(testonly, 0, kind(rule, //ledare/... - //ledare/toolbox/...)) intersect rdeps(//ledare/..., //ledare/toolbox/...)`,
-which gives only `manual` fixtures that fail to build by design. Step 2 lists no
-exceptions; step 4 names the conditions and the symmetry calibration, which read
-the ngspice simulator's configuration or link its compiler. *Rejected:* the
-framework's private defaults of the pools' programs kept beside the pool entry's
-(the entry's programs would be unused, and the framework would depend on the
-toolbox); a test that runs the query (a second pass over the graph, apart from
-the build, which the aspect already walks in every build of this repository);
-listing each framework target's allowed toolbox edges (none is needed, and a
-list goes stale unseen).
+which gives the exception's four targets and `manual` fixtures that fail to
+build by design. *Rejected:* the framework's private defaults of the pools'
+programs kept beside the pool entry's (the entry's programs would be unused, and
+the framework would depend on the toolbox); a test that runs the query (a second
+pass over the graph, apart from the build, which the aspect already walks in
+every build of this repository); an exception by target alone (it would let the
+symmetry calibration reach any of the toolbox unseen), or by the toolbox's
+package alone (any framework target could link the compiler), or one that
+exempts the targets that depend on its own (the symmetry pool's rounds are in
+the blocks' packages, which the rule exempts already, and a framework target
+that wraps the planner would pass unseen); the symmetry calibration made
+`testonly` or moved into the toolbox (it is the framework's sign-off of
+symmetry, which every block's pool runs, and step 6 gives it the PDK's compile
+program instead); the pool gate given an exception (a manual tool that only
+checks the build).
 
 **SKY130 and GF180MCU from the start.** Two PDKs keep the framework honest.
 GF180MCU uses the same tools but differs in voltages, metal stacks and model
@@ -494,12 +524,13 @@ records whether the PDK's models produce `sqrt(4kTR)` thermal noise. Both
 holds each class to its statement in both directions (within 5 % of `sqrt(4kTR)`
 where `true`, below half of it where `false`), so a PDK model update that fixes
 resistor thermal noise fails conformance until the descriptor updates. Planning
-a `Noise` analysis (`check_noise_resistors` in ledare/sim/compile/deck.rs)
-refuses any circuit holding a PDK resistor whose class lacks `thermal: true`, in
-schematic modules and in `ExternalSpice` `X` cards alike (plain `R` wiring
-resistors in extracted netlists are noisy and allowed), naming the device and
-class. *Rejected:* simulating with a warning (a silently understated noise
-figure in a report that a spec or sweep judges is worse than none).
+a `Noise` analysis (`check_noise_resistors` in
+ledare/toolbox/ngspice/compile/deck.rs) refuses any circuit holding a PDK
+resistor whose class lacks `thermal: true`, in schematic modules and in
+`ExternalSpice` `X` cards alike (plain `R` wiring resistors in extracted
+netlists are noisy and allowed), naming the device and class. *Rejected:*
+simulating with a warning (a silently understated noise figure in a report that
+a spec or sweep judges is worse than none).
 
 **PDKs from ciel releases.** Pinned by open_pdks commit; the same files are used
 by the simulator, DRC and LVS, the simulator's through Ledare's copies of the
@@ -583,19 +614,25 @@ public aliases `:compile`, `:merge`, and `:kernel` pointing at today's targets
 so executable paths, command lines, inputs, outputs, and `actionKey`s remain
 unchanged (until step 4.2 moved the kernel to the toolbox's own
 `//ledare/toolbox/ngspice/solver:kernel`, rerunning every solver action once;
-netlists_and_simulation.md, "A solver action runs the kernel alone, ...") while
-`POOL_ATTRS` drops `_kernel` and `_merge` (keeping the framework's `_plan`) and
-`_SPEC_POOL_ATTRS` drops `_compiler`; `_planned`, `_merged_stage`, and
-`_compiled` read `pdk_info.simulator`, active pools on a PDK without `simulator`
-fail at analysis naming the PDK (while unlisted layout pools still declare zero
-actions), and `_sharing_round` keeps its own `kernel` attribute. Each PDK
-exposes a public `:ngspice` target so downstream custom PDKs can reuse it.
-*Rejected:* keeping private fixed simulator attributes on the pool rules
-(couples the framework to toolbox targets and prevents a PDK from naming its own
-simulator); Bazel toolchain resolution (`proposals/pdk_packages.md`, decision 1:
-`ledare_pdk` returning `PdkInfo` supports per-target multi-PDK builds without
-global flags); defining an open simulator interface in step 4.1 (keeping today's
-closed `ngspice` interface and command lines avoids simulation reruns while the
+netlists_and_simulation.md, "A solver action runs the kernel alone, ..."; and
+step 4.3a the compile and merge programs to its own
+`//ledare/toolbox/ngspice/compile:compile_rust` and
+`//ledare/toolbox/ngspice/merge:preparation_merge`, and the models' rules,
+`pdk_models` and `pdk_model_bins`, to `//ledare/toolbox/ngspice/models`,
+rerunning the compile, planning, merge and models' actions once, each to the
+bytes that it wrote, and no simulation) while `POOL_ATTRS` drops `_kernel` and
+`_merge` (keeping the framework's `_plan`) and `_SPEC_POOL_ATTRS` drops
+`_compiler`; `_planned`, `_merged_stage`, and `_compiled` read
+`pdk_info.simulator`, active pools on a PDK without `simulator` fail at analysis
+naming the PDK (while unlisted layout pools still declare zero actions), and
+`_sharing_round` keeps its own `kernel` attribute. Each PDK exposes a public
+`:ngspice` target so downstream custom PDKs can reuse it. *Rejected:* keeping
+private fixed simulator attributes on the pool rules (couples the framework to
+toolbox targets and prevents a PDK from naming its own simulator); Bazel
+toolchain resolution (`proposals/pdk_packages.md`, decision 1: `ledare_pdk`
+returning `PdkInfo` supports per-target multi-PDK builds without global flags);
+defining an open simulator interface in step 4.1 (keeping today's closed
+`ngspice` interface and command lines avoids simulation reruns while the
 framework switches onto `PdkInfo.simulator` ahead of moving the programs in
 steps 4.2 and 4.3a).
 
@@ -3005,28 +3042,29 @@ extension of its own, private to its package, not the sweep's `_runner`, so that
 the loop of a pool's stages and a test's calls load none of the runner's other
 steps, and which links the runner's crate whole, as `_runner` does, the check
 being a module of it, so that the runner's tools stay as they are; and
-`ledare.sim.compile._subcircuits` (//ledare/sim/compile:subcircuits_extension),
-a layout's reference netlist by the deck compiler's writer of SPICE, which
-subcircuits.py wraps for ledare/layout/dummies.py, an extension of its own, not
-the measurement framework's `_compile`, which brings the measurement protocol
-with it, so that a layout's LVS in process carries nothing of the measurements
-(layout_library.md, "A layout's reference netlist, ..."). The second links its
-own copy of the first's crates that it reads, as `_core` does of the crate
-`quantity`, by which `tech` reads the PDK's electromigration figures ("A current
-limit's figures are of the dimension of its layer's kind, ..."), and no Rust
-value crosses between any two. *Rejected:* nanobind (the code behind it is Rust,
-as the Stick front end is, which reads the rows' crates too); PyO3 from
-crate_universe (its build scripts would need the annotations that the module's
-own crates carry); stubs written by hand, with a test that holds them to the
-extension (stubgen's are what the extension defines, its doc comments among
-them); an unoptimized extension in a fastbuild build (the rules and the spacing
-are called often and in small pieces); one extension (the lowering's records
-would carry the placement, a spec the layout's core, block code the report's
-messages, and the runner how reports are read); the read-back's check moved into
-a crate of its own, which `_readback`, the runner and the sign-off readers would
-each link (moving it would change the runner's and the sign-off readers'
-binaries, and rerun every pool's planning and reading actions); the expectation
-core in `_quantity` (the quantities' package depends on no other of Ledare's, as
+`ledare.toolbox.ngspice.compile._subcircuits`
+(//ledare/toolbox/ngspice/compile:subcircuits_extension), a layout's reference
+netlist by the deck compiler's writer of SPICE, which subcircuits.py wraps for
+ledare/layout/dummies.py, an extension of its own, not the measurement
+framework's `_compile`, which brings the measurement protocol with it, so that a
+layout's LVS in process carries nothing of the measurements (layout_library.md,
+"A layout's reference netlist, ..."). The second links its own copy of the
+first's crates that it reads, as `_core` does of the crate `quantity`, by which
+`tech` reads the PDK's electromigration figures ("A current limit's figures are
+of the dimension of its layer's kind, ..."), and no Rust value crosses between
+any two. *Rejected:* nanobind (the code behind it is Rust, as the Stick front
+end is, which reads the rows' crates too); PyO3 from crate_universe (its build
+scripts would need the annotations that the module's own crates carry); stubs
+written by hand, with a test that holds them to the extension (stubgen's are
+what the extension defines, its doc comments among them); an unoptimized
+extension in a fastbuild build (the rules and the spacing are called often and
+in small pieces); one extension (the lowering's records would carry the
+placement, a spec the layout's core, block code the report's messages, and the
+runner how reports are read); the read-back's check moved into a crate of its
+own, which `_readback`, the runner and the sign-off readers would each link
+(moving it would change the runner's and the sign-off readers' binaries, and
+rerun every pool's planning and reading actions); the expectation core in
+`_quantity` (the quantities' package depends on no other of Ledare's, as
 measurement.proto's messages would make it); a wheel built outside Bazel, by
 maturin.
 

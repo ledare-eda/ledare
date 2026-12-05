@@ -458,11 +458,12 @@ the circuit as drawn (`<block>_<pdk>_drawn_circuit.binpb`, `dummies.drawn`: the
 schematic's package with each cell's dummies and the capacitors that it turns a
 quarter), and `LedareReferenceNetlist` (ledare/toolbox/lvs/reference_netlist.rs)
 writes it as `layout_lvs`'s first action by the deck compiler's writer of SPICE,
-the `subcircuits` of the crate `sim_compile`, as `dummies.netlist` writes it in
-a test's or a tool's process, the sweep's LVS among them, through that crate's
-extension (ledare/sim/compile/subcircuits.py). The SPICE stays at the same path
-and label (`<block>_<pdk>.spice`), byte for byte, so that LVS and every reader
-of it read what they read (proposals/done/layout_in_rust.md, step 6d-4a).
+the `subcircuits` of the crate `sim_compile`, as `reference_netlist.netlist`
+(ledare/layout/reference_netlist.py, `testonly`) writes it in a test's or a
+tool's process, through that crate's extension
+(ledare/toolbox/ngspice/compile/subcircuits.py). The SPICE stays at the same
+path and label (`<block>_<pdk>.spice`), byte for byte, so that LVS and every
+reader of it read what they read (proposals/done/layout_in_rust.md, step 6d-4a).
 *Rejected:* the drawing program writing SPICE itself (a second writer of SPICE,
 each of whose rules the deck compiler's would hold, which the simulations'
 netlister shares); the program running Python's writer (the Python dependency
