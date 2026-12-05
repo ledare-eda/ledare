@@ -1509,29 +1509,44 @@ fn a_calls_parameters_are_its_instances_evaluated() {
 }
 
 #[test]
-fn a_lists_number_is_held_to_its_fields_range_where_it_binds() {
+fn a_number_is_held_to_its_fields_range_where_it_binds_at_its_place() {
     let types = [probe(false)];
     let unsimulated: [String; 0] = [];
-    for (codes, why) in [
+    // Each case: what replaces what in the bench, the refused expression,
+    // and why; the error names the expression's place in the bench, as
+    // the checker's would of a constant.
+    for (old, new, refused, why) in [
         (
+            "codes = [p().ratio, 2]",
             "codes = [2, p().ratio / 2]",
+            "p().ratio / 2",
             "each of codes is a uint32, a whole number, not 1.5",
         ),
         (
+            "codes = [p().ratio, 2]",
             "codes = [p().ratio - 4]",
+            "p().ratio - 4",
             "each of codes is a uint32, from 0 to 4294967295, not -1",
         ),
+        (
+            "per_decade = 2 * p().ratio",
+            "per_decade = p().ratio / 2",
+            "p().ratio / 2",
+            "per_decade is an int32, a whole number, not 1.5",
+        ),
     ] {
-        let bench = BENCH.replace("codes = [p().ratio, 2]", codes);
+        let bench = BENCH.replace(old, new);
         assert_ne!(bench, BENCH);
+        let offset = bench.find(new).expect("the case") + new.find(refused).expect("its element");
+        let line = bench[..offset].matches('\n').count() + 1;
+        let column = offset - bench[..offset].rfind('\n').map_or(0, |at| at + 1) + 1;
         let errors =
             planned_of(&bench, &spec_text(TESTS), &types, 1, &unsimulated).expect_err("a refusal");
-        assert!(!errors.is_empty(), "{codes}");
+        assert!(!errors.is_empty(), "{new}");
+        let placed = format!(": test.bench:{line}:{column}: {why}");
         assert!(
-            errors
-                .iter()
-                .all(|error| error.ends_with(&format!(": {why}"))),
-            "{codes}: {errors:?}"
+            errors.iter().all(|error| error.ends_with(&placed)),
+            "{new}: {errors:?}, not ending {placed}"
         );
     }
 }

@@ -20,7 +20,7 @@ use buffa_descriptor::reflect::{DynamicMessage, ReflectMessageMut, Value as Fiel
 use buffa_descriptor::{DescriptorPool, FieldDescriptor, FieldKind, ScalarType, SingularKind};
 use quantity::evaluator::Value;
 use spec_format::model::{Bench, Expression, Fixture, Instance, Spec, Test, argument, measure};
-use spec_format::{Binds, FieldType, Formulas, MeasurementType, Values, field_type};
+use spec_format::{At, Binds, FieldType, Formulas, MeasurementType, Values, field_type};
 
 use crate::BlockUnderTest;
 use crate::compile;
@@ -585,7 +585,8 @@ fn scalar(field: &FieldDescriptor) -> Option<ScalarType> {
 /// `expression`, evaluated in `scope`, as the value of `name`, of `field`,
 /// a number (`Real`) or an integer, or of an element of a list of them
 /// (`RealList`, `IntegerList`): of no dimension, and an integer whole and
-/// in its field's range.
+/// in its field's range; or why not, at the expression's place in `file`,
+/// as an evaluation's error is, since a list's elements share one call.
 fn number(
     field: &FieldDescriptor,
     field_type: &FieldType,
@@ -594,8 +595,12 @@ fn number(
     file: &str,
     name: &str,
 ) -> Result<Field, String> {
+    let placed = |why: String| match At::of(&expression.place) {
+        Some(at) => format!("{file}:{}:{}: {why}", at.line, at.column),
+        None => format!("{file}: {why}"),
+    };
     let found = evaluated(expression, scope, file)?;
-    let number = value_in(&found, "1", name)?;
+    let number = value_in(&found, "1", name).map_err(placed)?;
     let (FieldType::Integer(integer) | FieldType::IntegerList(integer)) = *field_type else {
         return Ok(match scalar(field) {
             // A float field holds the double's nearest float, as Python's
@@ -605,7 +610,7 @@ fn number(
         });
     };
     if let Some(why) = integer.refusal(number) {
-        return Err(format!("{name} is {}, {why}", integer.name()));
+        return Err(placed(format!("{name} is {}, {why}", integer.name())));
     }
     // Whole and within its field's range, which `refusal` holds it to.
     Ok(match (integer.signed, integer.bits) {

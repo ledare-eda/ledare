@@ -2822,15 +2822,18 @@ expressions too, `codes = [0, 2047]`, each of dimension `1`, and an integer's
 whole and in its type's range, which the checker holds a constant to and the
 runner every element where it binds it, as a singular integer's, and `[]` is
 none of them, as of a repeated quantity: the DAC driver's conversions of an ADC
-built on Ledare take the codes that they find as `repeated int32`. *Rejected:* a
-parameter for each time (a type's parameters would be its uses' counts); a list
-of quantities written in one string (an expression is a value of its own, which
-reads the requirements, `r().max_settling_time`); a repeated integer written as
-a repeated quantity of `1`, which the type rounds (the type, not the checker,
-would refuse a fraction, at run, without the file's place); a type's description
-refused for a parameter that a bench can't set (Python callers set every kind,
-and a bench leaves the field at its default); lists of bools and strings, which
-no type has asked for, and a list of strings is a repeated role's.
+built on Ledare take the codes that they find as `repeated int32`. The runner
+refuses a number that it binds, singular or an element, at its expression's
+place in the bench where the model has one, as it does an evaluation's error, so
+that a refusal tells a list's elements apart. *Rejected:* a parameter for each
+time (a type's parameters would be its uses' counts); a list of quantities
+written in one string (an expression is a value of its own, which reads the
+requirements, `r().max_settling_time`); a repeated integer written as a repeated
+quantity of `1`, which the type rounds (the type, not the checker, would refuse
+a fraction, at run, without the file's place); a type's description refused for
+a parameter that a bench can't set (Python callers set every kind, and a bench
+leaves the field at its default); lists of bools and strings, which no type has
+asked for, and a list of strings is a repeated role's.
 
 **The checker checks a bench and a spec that reads it against the descriptors of
 the block's parameters and requirements and of `ledare.Condition`, against each
