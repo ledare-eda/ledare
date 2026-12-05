@@ -293,19 +293,9 @@ impl CellCount {
 
     pub(crate) fn mul(self, other: Self) -> Self {
         match (self, other) {
-            (Self::Exact(a), Self::Exact(b)) => {
-                if a.is_zero() || b.is_zero() {
-                    Self::ZERO
-                } else if a == crate::exact::U384::ONE {
-                    Self::Exact(b)
-                } else if b == crate::exact::U384::ONE {
-                    Self::Exact(a)
-                } else if a.bit_len().saturating_add(b.bit_len()) <= 384 {
-                    Self::Exact(a.mul(b))
-                } else {
-                    Self::Approx(a.to_f64() * b.to_f64())
-                }
-            }
+            (Self::Exact(a), Self::Exact(b)) => a
+                .checked_mul(b)
+                .map_or_else(|| Self::Approx(a.to_f64() * b.to_f64()), Self::Exact),
             (a, b) => Self::Approx(a.to_f64_approx() * b.to_f64_approx()),
         }
     }

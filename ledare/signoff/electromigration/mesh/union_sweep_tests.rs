@@ -1103,3 +1103,74 @@ fn build_piece_union_charges_transpose_copy_and_post_sweep_scans() {
         }
     }
 }
+
+/// Translating a valid mesh past `2^53` nm must not reject a diagonal whose
+/// exact integer endpoints are distinct merely because casting those endpoints
+/// to `f64` collides while every emitted cell retains positive width.
+#[test]
+fn translated_diagonal_with_distinct_exact_endpoints_succeeds_past_2_to_53() {
+    let b: i64 = 1_i64 << 53;
+    let origin_rects = [
+        rect(0, 0, 104, 100),
+        rect(-100, 100, 104, 200),
+        rect(-100, 200, 1, 300),
+    ];
+    let shifted_rects = [
+        rect(b, 0, b + 104, 100),
+        rect(b - 100, 100, b + 104, 200),
+        rect(b - 100, 200, b + 1, 300),
+    ];
+
+    let base = meshed(
+        &origin_rects,
+        MeshSize::int(8),
+        f64::INFINITY,
+        &[],
+        MOST_CELLS,
+    )
+    .expect("origin");
+    let shifted = meshed(
+        &shifted_rects,
+        MeshSize::int(8),
+        f64::INFINITY,
+        &[],
+        MOST_CELLS,
+    )
+    .expect("translated past 2^53 must succeed");
+
+    assert_eq!(shifted.cells.len(), base.cells.len());
+    let base_diags: Vec<Span> = base
+        .sections
+        .iter()
+        .map(|s| s.span)
+        .filter(|s| matches!(s, Span::Diagonal { .. }))
+        .collect();
+    let shifted_diags: Vec<Span> = shifted
+        .sections
+        .iter()
+        .map(|s| s.span)
+        .filter(|s| matches!(s, Span::Diagonal { .. }))
+        .collect();
+    assert_eq!(
+        base_diags,
+        vec![Span::Diagonal {
+            x0: 0,
+            y0: 100,
+            x1: 1,
+            y1: 200,
+        }]
+    );
+    assert_eq!(
+        shifted_diags,
+        vec![Span::Diagonal {
+            x0: b,
+            y0: 100,
+            x1: b + 1,
+            y1: 200,
+        }]
+    );
+    assert_eq!(
+        shifted_diags[0].length().to_bits(),
+        base_diags[0].length().to_bits()
+    );
+}

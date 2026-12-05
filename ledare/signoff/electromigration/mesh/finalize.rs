@@ -801,18 +801,6 @@ impl RawMesh {
             _ => None,
         };
         budget.take_steps(self.diagonals.len())?;
-        for diag in &self.diagonals {
-            if (diag.x0 as f64) >= (diag.x1 as f64)
-                || (diag.rising && (diag.y0 as f64) >= (diag.y1 as f64))
-                || (!diag.rising && (diag.y0 as f64) <= (diag.y1 as f64))
-            {
-                return Err(Raised::Overflow(
-                    "a mesh's diagonal endpoints round to one float, its coordinates \
-                     past what a float holds to the nanometre"
-                        .to_string(),
-                ));
-            }
-        }
 
         let mut pending: Vec<PendingDiagonal<'_>> = Vec::new();
         let mut geom_err: Option<Raised> = None;

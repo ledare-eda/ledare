@@ -2002,15 +2002,14 @@ fn collect_odd_pin_flanks(
     Ok((x_flanks, y_flanks))
 }
 
-fn advance_scale_if_odd(b: LeafBox, space: &mut CoordSpace) -> Result<bool, Raised> {
+fn box_needs_even_scale(b: LeafBox) -> bool {
     let [x0, y0, x1, y1] = b;
     let w = x1 - x0;
     let h = y1 - y0;
-    let split_x = w >= h;
-    let split_y = h >= w;
-    if (!split_x || w % 2 == 0) && (!split_y || h % 2 == 0) {
-        return Ok(false);
-    }
+    (w >= h && w % 2 != 0) || (h >= w && h % 2 != 0)
+}
+
+fn advance_scale_once(space: &mut CoordSpace) -> Result<(), Raised> {
     let new_sh = space.scale_shift + 1;
     let max_span = space.width.max(space.height);
     if new_sh > MAX_EXACT_FRAC_BITS + 2
@@ -2023,35 +2022,6 @@ fn advance_scale_if_odd(b: LeafBox, space: &mut CoordSpace) -> Result<bool, Rais
         ));
     }
     space.scale_shift = new_sh;
-    Ok(true)
-}
-
-fn ensure_even_span(
-    boxes: &mut [LeafBox],
-    space: &mut CoordSpace,
-    target_idx: usize,
-) -> Result<(), Raised> {
-    if advance_scale_if_odd(boxes[target_idx], space)? {
-        for b in boxes.iter_mut() {
-            *b = [b[0] << 1, b[1] << 1, b[2] << 1, b[3] << 1];
-        }
-    }
-    Ok(())
-}
-
-fn ensure_even_span_slots(
-    slots: &mut [Option<LeafBox>],
-    space: &mut CoordSpace,
-    target_idx: usize,
-) -> Result<(), Raised> {
-    let Some(target) = slots[target_idx] else {
-        return Ok(());
-    };
-    if advance_scale_if_odd(target, space)? {
-        for b in slots.iter_mut().flatten() {
-            *b = [b[0] << 1, b[1] << 1, b[2] << 1, b[3] << 1];
-        }
-    }
     Ok(())
 }
 
@@ -2155,11 +2125,17 @@ fn bisect_no_size_multi_pins(
             .len()
             .saturating_sub(to_split.len())
             .saturating_add(total_kids);
+        let needs_rescale = to_split.iter().any(|&idx| box_needs_even_scale(boxes[idx]));
+        let rescale_work = if needs_rescale { boxes.len() } else { 0 };
+        let split_work = next_live.saturating_add(rescale_work);
         check_no_size_live_cells(next_live, most, features)?;
         charge_nodes(allocated, total_kids, features)?;
-        charge_isolation_work(work_left, next_live, features)?;
-        for &idx in &to_split {
-            ensure_even_span(&mut boxes, space, idx).map_err(MeshError::Raised)?;
+        charge_isolation_work(work_left, split_work, features)?;
+        if needs_rescale {
+            advance_scale_once(space).map_err(MeshError::Raised)?;
+            for b in boxes.iter_mut() {
+                *b = [b[0] << 1, b[1] << 1, b[2] << 1, b[3] << 1];
+            }
         }
         let split_set: HashSet<usize> = to_split.into_iter().collect();
         let mut next_boxes = Vec::with_capacity(next_live);
@@ -2189,20 +2165,29 @@ fn split_marked_no_size_slots(
 ) -> Result<(), MeshError> {
     let mut live_to_split = 0usize;
     let mut total_kids = 0usize;
+    let mut needs_rescale = false;
     for &idx in marked {
         if let Some(b) = slots[idx] {
             live_to_split += 1;
             total_kids = total_kids.saturating_add(symmetric_split_count(b));
+            if box_needs_even_scale(b) {
+                needs_rescale = true;
+            }
         }
     }
     let next_live = live_boxes
         .saturating_sub(live_to_split)
         .saturating_add(total_kids);
+    let rescale_work = if needs_rescale { slots.len() } else { 0 };
+    let split_work = total_kids.saturating_add(rescale_work);
     check_no_size_live_cells(next_live, most, features)?;
     charge_nodes(allocated, total_kids, features)?;
-    charge_isolation_work(work_left, total_kids, features)?;
-    for &idx in marked {
-        ensure_even_span_slots(slots, space, idx).map_err(MeshError::Raised)?;
+    charge_isolation_work(work_left, split_work, features)?;
+    if needs_rescale {
+        advance_scale_once(space).map_err(MeshError::Raised)?;
+        for b in slots.iter_mut().flatten() {
+            *b = [b[0] << 1, b[1] << 1, b[2] << 1, b[3] << 1];
+        }
     }
     let mut replacement: HashMap<usize, Vec<usize>> = HashMap::with_capacity(marked.len());
     let mut affected_faces: BTreeSet<usize> = BTreeSet::new();

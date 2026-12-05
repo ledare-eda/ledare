@@ -3289,3 +3289,146 @@ fn append_layer_diagonal_sort_budget_is_invariant_under_transposition() {
         }
     }
 }
+
+/// Piece section-end remapping charges all orthogonal ends together and all
+/// diagonal ends together before remapping any end, so reflecting a section
+/// (swapping `low_end <-> high_end`) or reordering sections across a piece
+/// yields identical refusal counts and leaves `steps_left` unchanged on failure.
+#[test]
+fn piece_section_end_remapping_refusal_is_invariant_under_reflection() {
+    let one_root = vec![(0i64, 1.0)];
+    let two_roots = vec![(1i64, 0.5), (2i64, 0.5)];
+    let make_ortho = |low: Vec<(i64, f64)>, high: Vec<(i64, f64)>| mesh::BuiltOrthoSection {
+        run: mesh::Run::new(
+            Span::Axis {
+                axis: Axis::X,
+                at: 5.0,
+                low: 0,
+                high: 10,
+            },
+            vec![(0, 1)],
+        ),
+        ends: Some((low, high)),
+    };
+    let make_diag = |low: Vec<(i64, f64)>, high: Vec<(i64, f64)>| mesh::BuiltDiagonal {
+        run: mesh::Run::new(
+            Span::Diagonal {
+                x0: 0,
+                y0: 0,
+                x1: 10,
+                y1: 10,
+            },
+            vec![(0, 1)],
+        ),
+        low_end: low,
+        high_end: high,
+    };
+
+    // Diagonal ends: 1 root (cost 1) + 2 roots (cost 2 + sort_step_cost(2) = 4) = 5.
+    let diag_orig = mesh::FinalizedSections {
+        ortho: Vec::new(),
+        diagonals: vec![make_diag(one_root.clone(), two_roots.clone())],
+    };
+    let diag_refl = mesh::FinalizedSections {
+        ortho: Vec::new(),
+        diagonals: vec![make_diag(two_roots.clone(), one_root.clone())],
+    };
+    let mut ob1 = OrthoBudget::default();
+    let mut db1 = DiagonalBudget {
+        steps_left: 2,
+        ..DiagonalBudget::default()
+    };
+    let e1 = charge_piece_section_end_remapping(&diag_orig, &mut ob1, &mut db1)
+        .expect_err("diag orig must refuse with 2 steps");
+    let mut ob2 = OrthoBudget::default();
+    let mut db2 = DiagonalBudget {
+        steps_left: 2,
+        ..DiagonalBudget::default()
+    };
+    let e2 = charge_piece_section_end_remapping(&diag_refl, &mut ob2, &mut db2)
+        .expect_err("diag reflected must refuse with 2 steps");
+    assert_eq!(format!("{e1:?}"), format!("{e2:?}"));
+    assert_eq!(db1.steps_left, 2);
+    assert_eq!(db2.steps_left, 2);
+    assert_eq!(db1.exceeded, db2.exceeded);
+
+    // Exact 5 steps succeeds for both orientations with 0 remaining.
+    for (label, fin) in [("orig", &diag_orig), ("refl", &diag_refl)] {
+        let mut ob = OrthoBudget::default();
+        let mut db = DiagonalBudget {
+            steps_left: 5,
+            ..DiagonalBudget::default()
+        };
+        charge_piece_section_end_remapping(fin, &mut ob, &mut db)
+            .unwrap_or_else(|e| panic!("{label}: exact 5 steps failed: {e:?}"));
+        assert_eq!(db.steps_left, 0);
+    }
+
+    // Multi-section orthogonal piece: reordering sections and swapping ends
+    // produces identical failure diagnostics at `steps_left = 2`.
+    let ortho_a = mesh::FinalizedSections {
+        ortho: vec![
+            make_ortho(one_root.clone(), two_roots.clone()),
+            make_ortho(one_root.clone(), one_root.clone()),
+        ],
+        diagonals: Vec::new(),
+    };
+    let ortho_b = mesh::FinalizedSections {
+        ortho: vec![
+            make_ortho(one_root.clone(), one_root.clone()),
+            make_ortho(two_roots, one_root),
+        ],
+        diagonals: Vec::new(),
+    };
+    let mut oa = OrthoBudget {
+        steps_left: 2,
+        ..OrthoBudget::default()
+    };
+    let mut ob = OrthoBudget {
+        steps_left: 2,
+        ..OrthoBudget::default()
+    };
+    let mut da = DiagonalBudget::default();
+    let mut db = DiagonalBudget::default();
+    let ea = charge_piece_section_end_remapping(&ortho_a, &mut oa, &mut da)
+        .expect_err("ortho_a refuses at 2 steps");
+    let eb = charge_piece_section_end_remapping(&ortho_b, &mut ob, &mut db)
+        .expect_err("ortho_b refuses at 2 steps");
+    assert_eq!(format!("{ea:?}"), format!("{eb:?}"));
+    assert_eq!(oa.steps_left, 2);
+    assert_eq!(ob.steps_left, 2);
+}
+
+/// `append_layer` checks the diagonal ordering step budget before allocating
+/// diagonal or orthogonal partition buffers, so 65,536 finalized diagonals with
+/// zero steps left refuse with zero allocation.
+#[test]
+fn append_layer_refuses_zero_budget_before_allocating_diagonal_buffers() {
+    let found: Vec<BuiltSection> = (0..65_536i64)
+        .map(|i| BuiltSection {
+            span: Span::Diagonal {
+                x0: i * 2,
+                y0: 0,
+                x1: i * 2 + 1,
+                y1: 1,
+            },
+            exact_at: None,
+            faces: Vec::new(),
+            ends: None,
+        })
+        .collect();
+    let mut out = AssembledSections::default();
+    let mut budget = DiagonalBudget {
+        steps_left: 0,
+        ..DiagonalBudget::default()
+    };
+    let (res, held) = peak_of(|| out.append_layer("m1", found, &mut budget));
+    assert!(
+        matches!(res, Err(Raised::Memory(_))),
+        "expected Memory refusal at zero steps, got {res:?}"
+    );
+    assert!(
+        held < 4 << 10,
+        "must not allocate diagonal buffers before checking budget, allocated {held} bytes"
+    );
+}

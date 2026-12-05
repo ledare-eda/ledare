@@ -9069,3 +9069,154 @@ fn collect_odd_pin_flanks_charges_pushes_and_sorting_before_allocating() {
     assert_eq!(qt.odd_pin_x_flanks.len(), 2);
     assert_eq!(qt.odd_pin_y_flanks.len(), 2);
 }
+
+/// `CellCount::mul` uses `U384::checked_mul` so a `p * q` product whose factor
+/// bit lengths sum to 385 yet whose exact product fits in 384 bits stays
+/// `CellCount::Exact` instead of losing precision through `f64`.
+#[test]
+fn exact_u384_aspect_product_preserves_384_bit_cell_count() {
+    let r = [rect(0, 0, 3, 2)];
+    let aspect = 5.0 * 2.0_f64.powi(-194);
+    let union = build_piece_union(&r, &mut DiagonalBudget::default()).expect("3x2 union");
+    let feat = build_piece_features(&union, &[], &[], &[], None, 3, 1).expect("3x2 feat");
+    let qt = build_quadtree(&union, &feat, None, aspect, 1, 3, None).expect("3x2 qt");
+    let expected_p = crate::exact::U384::from_u64(6)
+        .shl(192)
+        .div_ceil(crate::exact::U384::from_u64(5));
+    let expected_q = crate::exact::U384::from_u64(8)
+        .shl(192)
+        .div_ceil(crate::exact::U384::from_u64(15));
+    assert_eq!(expected_p.bit_len() + expected_q.bit_len(), 385);
+    let expected_prod = expected_p
+        .checked_mul(expected_q)
+        .expect("product fits in 384 bits");
+    match crate::mesh::clip_and_build_mesh(&qt, &feat, 1, false) {
+        Err(crate::mesh::MeshError::Memory(crate::mesh::MeshMemoryError::Cells {
+            most,
+            counted,
+            ..
+        })) => {
+            assert_eq!(most, 1);
+            assert_eq!(counted, crate::mesh::CellCount::from_u384(expected_prod));
+        }
+        Err(other) => panic!("expected exact 384-bit Cells refusal, got {other:?}"),
+        Ok(_) => panic!("expected Cells refusal at most = 1"),
+    }
+}
+
+/// Unbounded multi-pin bisection and slot-based pin-`Face` isolation must
+/// charge the full rescaling pass (`boxes.len()` or `slots.len()`) before
+/// advancing `scale_shift` and bit-shifting every live box on an odd split.
+#[test]
+fn unbounded_odd_span_rescale_charges_all_boxes_and_slots_before_shifting() {
+    use std::collections::{BTreeSet, HashMap};
+
+    // 1. Multi-pin bisection on a `17 x 1` nm leaf (width 68 at scale_shift=2,
+    //    split 1 -> 34, split 2 -> 17 odd!) with pins at `(1, 0.5)` and
+    //    `(1.5, 0.5)` plus 50 untouched boxes: the odd-width wave must charge
+    //    `next_live + boxes.len()` before rescaling.
+    let bar = [rect(0, 0, 17, 1)];
+    let pins = [(2i128, 1i128), (3i128, 1i128)];
+    let bar_union = build_piece_union(&bar, &mut DiagonalBudget::default()).expect("bar union");
+    let bar_feat = build_piece_features(&bar_union, &[], &[], &pins, None, 3, 1).expect("bar feat");
+    let mut boxes: Vec<super::LeafBox> = vec![[0, 0, 17, 4]];
+    for k in 0..50i128 {
+        boxes.push([100 + k * 4, 0, 104 + k * 4, 4]);
+    }
+    let n_boxes = boxes.len();
+    let next_live = n_boxes + 1;
+    // Measure exact work of one pass up to `to_split` (scan `n_boxes` + pin queries).
+    let mut space_probe = super::CoordSpace::new_exact(bar_union.bound, 2);
+    let mut scan_q = 10_000usize;
+    let mut hit = Vec::new();
+    for &[x0, y0, x1, y1] in &boxes {
+        hit.clear();
+        assert!(bar_feat.pin_bvh.collect_in_closed_scaled_budgeted(
+            x0,
+            y0,
+            x1,
+            y1,
+            space_probe.scale_shift - 1,
+            &mut hit,
+            &mut scan_q,
+        ));
+    }
+    let query_work = 10_000 - scan_q;
+    let short_work = n_boxes + query_work + next_live;
+    let mut alloc_short = n_boxes;
+    let mut w_short = short_work;
+    let res = super::bisect_no_size_multi_pins(
+        boxes.clone(),
+        &mut space_probe,
+        &bar_feat,
+        MOST_CELLS,
+        &mut alloc_short,
+        &mut w_short,
+    );
+    assert!(matches!(
+        res,
+        Err(crate::mesh::MeshError::Memory(
+            crate::mesh::MeshMemoryError::RefinementWork { .. }
+        ))
+    ));
+    assert_eq!(w_short, 0);
+    assert_eq!(
+        space_probe.scale_shift, 2,
+        "must refuse before advancing scale_shift or rescaling boxes"
+    );
+
+    // 2. Slot-based pin-`Face` split on an odd-width box `[0, 0, 17, 4]` with
+    //    50 additional untouched slots must charge `total_kids + slots.len()`
+    //    before advancing `scale_shift` or shifting any slot.
+    let mut slots: Vec<Option<super::LeafBox>> = boxes.into_iter().map(Some).collect();
+    let mut slot_space = super::CoordSpace::new_exact(bar_union.bound, 2);
+    let mut marked = BTreeSet::new();
+    marked.insert(0usize);
+    let mut face_boxes: HashMap<usize, Vec<usize>> = HashMap::new();
+    let mut box_faces: HashMap<usize, Vec<usize>> = HashMap::new();
+    let mut live_boxes = slots.len();
+    let mut slot_alloc = slots.len();
+    // Giving only `total_kids = 2` (without `slots.len()`) must refuse before rescaling.
+    let mut slot_w_short = 2usize;
+    let slot_res = super::split_marked_no_size_slots(
+        &mut slots,
+        &mut slot_space,
+        &marked,
+        &mut face_boxes,
+        &mut box_faces,
+        &bar_feat,
+        MOST_CELLS,
+        &mut live_boxes,
+        &mut slot_alloc,
+        &mut slot_w_short,
+    );
+    assert!(matches!(
+        slot_res,
+        Err(crate::mesh::MeshError::Memory(
+            crate::mesh::MeshMemoryError::RefinementWork { .. }
+        ))
+    ));
+    assert_eq!(slot_w_short, 0);
+    assert_eq!(slot_space.scale_shift, 2);
+    assert_eq!(slots[0], Some([0, 0, 17, 4]));
+    assert_eq!(slots[1], Some([100, 0, 104, 4]));
+
+    // Giving `total_kids + slots.len()` succeeds and rescales cleanly.
+    let mut slot_w_exact = 2 + slots.len();
+    super::split_marked_no_size_slots(
+        &mut slots,
+        &mut slot_space,
+        &marked,
+        &mut face_boxes,
+        &mut box_faces,
+        &bar_feat,
+        MOST_CELLS,
+        &mut live_boxes,
+        &mut slot_alloc,
+        &mut slot_w_exact,
+    )
+    .expect("exact rescale + split budget succeeds");
+    assert_eq!(slot_w_exact, 0);
+    assert_eq!(slot_space.scale_shift, 3);
+    assert_eq!(slots[1], Some([200, 0, 208, 8]));
+}

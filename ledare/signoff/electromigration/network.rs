@@ -3685,11 +3685,19 @@ impl AssembledSections {
         found: Vec<BuiltSection>,
         diagonal_budget: &mut DiagonalBudget,
     ) -> Result<(), Raised> {
+        let diag_count = found
+            .iter()
+            .filter(|item| matches!(item.span, Span::Diagonal { .. }))
+            .count();
+        if diag_count > 1 {
+            diagonal_budget
+                .take_steps(diag_count.saturating_add(exact::sort_step_cost(diag_count)))?;
+        }
         // Orthogonal sections always precede diagonal sections under
         // `cmp_span_with_exact`; keep orthogonal sorting untouched while
         // budgeting all diagonal section ordering across pieces.
-        let mut ortho = Vec::new();
-        let mut diags = Vec::new();
+        let mut ortho = Vec::with_capacity(found.len() - diag_count);
+        let mut diags = Vec::with_capacity(diag_count);
         for item in found {
             if matches!(item.span, Span::Diagonal { .. }) {
                 diags.push(item);
@@ -3698,19 +3706,10 @@ impl AssembledSections {
             }
         }
         ortho.sort_by(|x, y| mesh::cmp_span_with_exact(x.span, x.exact_at, y.span, y.exact_at));
-        let mut diag_order: Vec<usize> = (0..diags.len()).collect();
-        if diag_order.len() > 1 {
-            let n = diag_order.len();
-            diagonal_budget.take_steps(n.saturating_add(exact::sort_step_cost(n)))?;
-            diag_order.sort_by(|&a, &b| diags[a].span.cmp_key(diags[b].span));
+        if diags.len() > 1 {
+            diags.sort_by(|a, b| a.span.cmp_key(b.span));
         }
-        let mut diag_slots: Vec<Option<BuiltSection>> = diags.into_iter().map(Some).collect();
-        let ordered = ortho.into_iter().chain(
-            diag_order
-                .into_iter()
-                .map(|i| diag_slots[i].take().expect("unique diagonal index")),
-        );
-        for item in ordered {
+        for item in ortho.into_iter().chain(diags) {
             let section = self.sections.len();
             self.rows
                 .extend(std::iter::repeat_n(section as i64, item.faces.len()));
@@ -3837,36 +3836,49 @@ fn prepare_layer_sections_ctx<'b>(
     })
 }
 
-fn map_section_end_ortho(
-    nodes: &mut Sets,
-    numbers: &mut NodeNumbers,
-    end: Vec<(i64, f64)>,
-    budget: &mut OrthoBudget,
-) -> Result<WeightedEnd, Raised> {
-    let n = end.len();
-    budget.take_steps(n.saturating_add(exact::sort_step_cost(n)))?;
-    let mut mapped: Vec<(i64, f64)> = end
-        .into_iter()
-        .map(|(root, w)| (numbers.number(nodes, root as usize), w))
-        .collect();
-    mapped.sort_unstable_by_key(|&(n, _)| n);
-    Ok(mapped)
+fn section_end_remap_cost(n: usize) -> usize {
+    n.saturating_add(exact::sort_step_cost(n))
 }
 
-fn map_section_end_diag(
+fn map_section_end(
     nodes: &mut Sets,
     numbers: &mut NodeNumbers,
     end: Vec<(i64, f64)>,
-    budget: &mut DiagonalBudget,
-) -> Result<WeightedEnd, Raised> {
-    let n = end.len();
-    budget.take_steps(n.saturating_add(exact::sort_step_cost(n)))?;
+) -> WeightedEnd {
     let mut mapped: Vec<(i64, f64)> = end
         .into_iter()
         .map(|(root, w)| (numbers.number(nodes, root as usize), w))
         .collect();
     mapped.sort_unstable_by_key(|&(n, _)| n);
-    Ok(mapped)
+    mapped
+}
+
+fn charge_piece_section_end_remapping(
+    finalized: &mesh::FinalizedSections,
+    ortho_budget: &mut OrthoBudget,
+    diag_budget: &mut DiagonalBudget,
+) -> Result<(), Raised> {
+    let ortho_end_steps: usize =
+        finalized
+            .ortho
+            .iter()
+            .fold(0usize, |acc, item| match &item.ends {
+                Some((low, high)) if !low.is_empty() && !high.is_empty() => acc
+                    .saturating_add(section_end_remap_cost(low.len()))
+                    .saturating_add(section_end_remap_cost(high.len())),
+                _ => acc,
+            });
+    let diag_end_steps: usize = finalized.diagonals.iter().fold(0usize, |acc, item| {
+        if item.low_end.is_empty() && item.high_end.is_empty() {
+            acc
+        } else {
+            acc.saturating_add(section_end_remap_cost(item.low_end.len()))
+                .saturating_add(section_end_remap_cost(item.high_end.len()))
+        }
+    });
+    ortho_budget.take_steps(ortho_end_steps)?;
+    diag_budget.take_steps(diag_end_steps)?;
+    Ok(())
 }
 
 /// Extracts final-root orthogonal cross-sections (with coboundary completion
@@ -3897,12 +3909,13 @@ fn finalize_piece_sections(
         ortho_budget,
         diag_budget,
     )?;
+    charge_piece_section_end_remapping(&finalized, ortho_budget, diag_budget)?;
     let mut found = Vec::with_capacity(finalized.ortho.len() + finalized.diagonals.len());
     for item in finalized.ortho {
         let ends = match item.ends {
             Some((low, high)) if !low.is_empty() && !high.is_empty() => Some((
-                map_section_end_ortho(nodes, numbers, low, ortho_budget)?,
-                map_section_end_ortho(nodes, numbers, high, ortho_budget)?,
+                map_section_end(nodes, numbers, low),
+                map_section_end(nodes, numbers, high),
             )),
             _ => None,
         };
@@ -3922,8 +3935,8 @@ fn finalize_piece_sections(
         let ends = if item.low_end.is_empty() && item.high_end.is_empty() {
             None
         } else {
-            let low = map_section_end_diag(nodes, numbers, item.low_end, diag_budget)?;
-            let high = map_section_end_diag(nodes, numbers, item.high_end, diag_budget)?;
+            let low = map_section_end(nodes, numbers, item.low_end);
+            let high = map_section_end(nodes, numbers, item.high_end);
             Some((low, high))
         };
         found.push(BuiltSection {

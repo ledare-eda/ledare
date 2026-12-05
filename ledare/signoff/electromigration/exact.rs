@@ -171,6 +171,31 @@ impl U384 {
         q
     }
 
+    pub(crate) fn checked_mul(self, other: Self) -> Option<Self> {
+        let mut out = [0u64; 6];
+        for i in 0..6 {
+            let ai = u128::from(self.0[i]);
+            if ai == 0 {
+                continue;
+            }
+            let mut carry = 0u128;
+            for j in 0..6 {
+                let bj = u128::from(other.0[j]);
+                if i + j < 6 {
+                    let prod = ai * bj + u128::from(out[i + j]) + carry;
+                    out[i + j] = prod as u64;
+                    carry = prod >> 64;
+                } else if bj != 0 || carry != 0 {
+                    return None;
+                }
+            }
+            if carry != 0 {
+                return None;
+            }
+        }
+        Some(Self(out))
+    }
+
     pub(crate) fn mul(self, other: Self) -> Self {
         let mut out = [0u64; 6];
         for i in 0..6 {
