@@ -221,6 +221,78 @@ pub fn uncentred(placement: &Placement, groups: &[&[String]]) -> Vec<Uncentred> 
     found
 }
 
+/// A matched group that a subcell's subtree holds some units of and not all,
+/// where a gap between its rows may widen or its frames stand side by side,
+/// which it pins (decisions/routing.md, "A group in several rows across a
+/// derived gap is declared symmetric top to bottom."): its own guard can't
+/// judge a gap that moves its rows and every row beyond it in its placer,
+/// which it doesn't see, and its placer sees it as one count. Each front end
+/// words it at its own place: the procedural host at the subcell's
+/// `place_rows`, Stick's expansion at its diagram's frame.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Partial {
+    /// The group, by its place among those given.
+    pub group: usize,
+    /// The units of its members that the subtree holds.
+    pub held: i64,
+    /// Its members' units, every one.
+    pub total: i64,
+    /// The gaps between the subcell's rows that may widen, by their places
+    /// among the rows' neighbouring pairs (`adjacent`).
+    pub gaps: Vec<usize>,
+    /// Whether its frames stand side by side.
+    pub frames: bool,
+}
+
+/// Each of `groups`, each its members, that a subcell holds some of and not
+/// all, where it must pin its gaps ([`Partial`]): a group whose members
+/// `wholes` all count, each its whole count, a capacitor's units or a
+/// MOSFET's fingers, of which `held` gives the subtree's share of each
+/// member, some and not all of the group's, where `free`, each of the rows'
+/// neighbouring pairs' gap, has one that may widen or `frames`, the
+/// subcell's frames, are more than one. A group of a member that `wholes`
+/// doesn't count, a resistor, is none's, as no row of resistors is counted.
+pub fn partial(
+    groups: &[&[String]],
+    wholes: &BTreeMap<String, i64>,
+    held: &dyn Fn(&str, i64) -> i64,
+    free: &[bool],
+    frames: usize,
+) -> Vec<Partial> {
+    let gaps: Vec<usize> = (free.iter().enumerate())
+        .filter(|(_, f)| **f)
+        .map(|(k, _)| k)
+        .collect();
+    let frames = frames > 1;
+    if gaps.is_empty() && !frames {
+        return Vec::new();
+    }
+    let mut found = Vec::new();
+    for (group, members) in groups.iter().enumerate() {
+        let Some(counts) = (members.iter())
+            .map(|m| wholes.get(m).copied())
+            .collect::<Option<Vec<i64>>>()
+        else {
+            continue;
+        };
+        let total: i64 = counts.iter().sum();
+        let held: i64 = (members.iter().zip(&counts))
+            .map(|(m, &whole)| held(m, whole))
+            .sum();
+        if held == 0 || held >= total {
+            continue;
+        }
+        found.push(Partial {
+            group,
+            held,
+            total,
+            gaps: gaps.clone(),
+            frames,
+        });
+    }
+    found
+}
+
 #[cfg(test)]
 #[path = "centroids_tests.rs"]
 mod tests;

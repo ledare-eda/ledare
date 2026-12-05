@@ -1365,7 +1365,8 @@ impl Expander<'_> {
     /// centroid or equal second moments whose members are MOSFETs or
     /// capacitors, and a gap between its rows may widen or its frames stand
     /// side by side, as the procedural host refuses a script's subcell
-    /// (layout/procedural/centroids.rs, `partial`): its own guard can't
+    /// (layout/procedural/centroids.rs, `partial`), both by the shared
+    /// guard's calculation (`placed::centroids::partial`): its own guard can't
     /// judge a gap that moves its rows and every row beyond it in its
     /// placer, which it doesn't see, and its placer sees it as one count. A
     /// diagram draws each device whole, so its part's devices are what it
@@ -1378,42 +1379,40 @@ impl Expander<'_> {
         let placed = &rows.rows;
         let row_frames: Vec<&str> = placed.iter().map(|r| r.frame.as_str()).collect();
         let adjacent = row_gaps::adjacent(&row_frames);
-        let gaps: Vec<String> = (adjacent.iter().zip(free))
-            .filter(|(_, f)| **f)
-            .map(|(&(upper, lower), _)| format!("{} to {}", placed[upper].name, placed[lower].name))
+        let free: Vec<bool> = adjacent.iter().zip(free).map(|(_, &f)| f).collect();
+        let groups: Vec<&[String]> = (facts.groups.iter())
+            .filter(|g| g.common_centroid || g.equal_second_moments)
+            .map(|g| g.members.as_slice())
             .collect();
-        let frames = rows.frames.len() > 1;
-        if gaps.is_empty() && !frames {
-            return;
-        }
+        // A diagram draws each device whole, so its part's devices are what
+        // it holds.
+        let held = |device: &str, whole: i64| {
+            if part.devices.iter().any(|d| d == device) {
+                whole
+            } else {
+                0
+            }
+        };
         let range = variant
             .frames
             .first()
             .map_or(Span::default(), |&f| variant.thing(f).range);
         let mut refused = Vec::new();
-        for group in &facts.groups {
-            if !(group.common_centroid || group.equal_second_moments) {
-                continue;
-            }
-            let Some(wholes) = (group.members.iter())
-                .map(|m| facts.units.get(m).copied())
-                .collect::<Option<Vec<i64>>>()
-            else {
-                continue;
-            };
-            let total: i64 = wholes.iter().sum();
-            let held: i64 = (group.members.iter().zip(&wholes))
-                .filter(|(m, _)| part.devices.contains(m))
-                .map(|(_, &w)| w)
-                .sum();
-            if held == 0 || held >= total {
-                continue;
-            }
+        for found in centroids::partial(&groups, &facts.units, &held, &free, rows.frames.len()) {
+            let members = groups[found.group];
             // A group is of one kind, as the intents' validation holds it.
-            let what = match facts.devices.get(&group.members[0]).map(|d| d.kind) {
+            let what = match facts.devices.get(&members[0]).map(|d| d.kind) {
                 Some(DeviceKind::Capacitor) => "units",
                 _ => "fingers",
             };
+            let gaps: Vec<String> = (found.gaps.iter())
+                .map(|&k| {
+                    format!(
+                        "{} to {}",
+                        placed[adjacent[k].0].name, placed[adjacent[k].1].name
+                    )
+                })
+                .collect();
             let mut moves = Vec::new();
             if !gaps.is_empty() {
                 moves.push(format!(
@@ -1422,17 +1421,19 @@ impl Expander<'_> {
                     gaps.join(", ")
                 ));
             }
-            if frames {
+            if found.frames {
                 moves.push("its frames stand side by side".to_string());
             }
             refused.push(format!(
-                "the subcell `{}` draws {held} of the {total} {what} of the group {}, some and \
-                 not all, and {}, which would move its {what} against the group's others \
-                 outside it, where its placer's guard sees it as one count: a subcell that holds \
-                 some of a group's units and not all states every gap between its rows \
-                 (`exact_gap`) and has one frame",
+                "the subcell `{}` draws {} of the {} {what} of the group {}, some and not all, and \
+                 {}, which would move its {what} against the group's others outside it, where \
+                 its placer's guard sees it as one count: a subcell that holds some of a group's \
+                 units and not all states every gap between its rows (`exact_gap`) and has one \
+                 frame",
                 part.name,
-                group.members.join("/"),
+                found.held,
+                found.total,
+                members.join("/"),
                 moves.join(", and ")
             ));
         }

@@ -978,3 +978,66 @@ fn a_bridge_between_two_plates_is_refused_at_finish() {
         "{found:?}"
     );
 }
+
+#[test]
+fn a_subcells_plate_of_a_capacitor_outside_its_part_is_refused_at_its_own_finish() {
+    // A tile whose part counts one of C's four units, which its row draws,
+    // and a plate of D, 5 um by 8 um on C's nets, a pool of its own, that
+    // its part doesn't own: refused at the tile's own `finish`, not by its
+    // placer a level late.
+    let (mut inputs, mut drawing) =
+        units_drawn("tile", 4, 1, Some(tile_part("tile", 1, &[])), Vec::new());
+    let Some(module::Body::Netlist(netlist)) = &mut inputs.package.modules[0].body else {
+        panic!("the module's netlist");
+    };
+    let Some(device::Kind::PdkCapacitor(c)) = &netlist.devices[0].kind else {
+        panic!("C");
+    };
+    let mut d = c.as_ref().clone();
+    (d.length_nm, d.multiplier) = (8_000, 1);
+    netlist.devices.push(Device {
+        name: "D".into(),
+        kind: Some(device::Kind::PdkCapacitor(Box::new(d))),
+        ..Default::default()
+    });
+    let layout = inputs.tech.pdk().layout.capacitors[0].clone();
+    let right = (drawing.cell.shapes.iter())
+        .filter_map(|s| s.rect.as_option())
+        .map(|r| r.x1)
+        .max()
+        .expect("a shape");
+    let plate = Rect {
+        x0: right + 20_000,
+        y0: 0,
+        x1: right + 25_000,
+        y1: 8_000,
+        ..Default::default()
+    };
+    drawing.cell.shapes.push(Shape {
+        layer: layout.bottom.clone(),
+        net: "bottom".into(),
+        rect: MessageField::some(Rect {
+            x0: plate.x0 - 600,
+            y0: plate.y0 - 600,
+            x1: plate.x1 + 600,
+            y1: plate.y1 + 600,
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    drawing.cell.shapes.push(Shape {
+        layer: layout.plate.clone(),
+        net: "top".into(),
+        rect: MessageField::some(plate),
+        ..Default::default()
+    });
+    let (checked, failure) = draw_finishing::checked(&mut drawing, &mut inputs);
+    assert!(failure.is_none(), "unexpected failure: {failure:?}");
+    let found = counted_problems(&checked);
+    assert!(
+        found.iter().any(|p| p
+            == "D has 0 units in the subcell's part but 1 top plate in the layout, 1 of its own \
+                shapes'"),
+        "{found:?}"
+    );
+}

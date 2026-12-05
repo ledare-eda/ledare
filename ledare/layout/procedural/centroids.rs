@@ -113,11 +113,12 @@ fn subtree(part: &Part, device: &str, whole: i64) -> i64 {
     }
 }
 
-/// Of each of `groups` whose members are all counted in `units`,
-/// capacitors or MOSFETs, that the subtree of `part`, a subcell's, holds
-/// some units of and not all, a refusal at `recorder`'s `place_rows` where a
-/// gap between its rows is free, or its frames stand side by side; and the
-/// groups that it refused, which the guard leaves to it.
+/// Of each of `groups` that the subtree of `part`, a subcell's, holds some
+/// units of and not all, a group of capacitors or of MOSFETs, of `units`, a
+/// refusal at `recorder`'s `place_rows` where a gap between its rows is free,
+/// or its frames stand side by side, as the shared guard finds them
+/// (`placed::centroids::partial`); and the groups that it refused, which
+/// the guard leaves to it.
 fn partial(
     part: &Part,
     groups: &[Vec<String>],
@@ -133,30 +134,21 @@ fn partial(
     let names: Vec<&str> = rows.rows.iter().map(|r| r.name.as_str()).collect();
     let row_frames: Vec<&str> = rows.rows.iter().map(|r| r.frame.as_str()).collect();
     let adjacent = row_gaps::adjacent(&row_frames);
-    let free: Vec<String> = (adjacent.iter().zip(&rows.stated))
-        .filter(|(_, g)| matches!(g.gap, Some(gap::Gap::AtLeast(_))))
-        .map(|(&(upper, lower), _)| format!("{} to {}", names[upper], names[lower]))
+    let free: Vec<bool> = (adjacent.iter().zip(&rows.stated))
+        .map(|(_, g)| matches!(g.gap, Some(gap::Gap::AtLeast(_))))
         .collect();
-    let frames = rows.frames.len() > 1;
-    if free.is_empty() && !frames {
-        return (failures, refused);
-    }
-    for (k, members) in groups.iter().enumerate() {
-        let Some(wholes) = (members.iter())
-            .map(|m| units.get(m).copied())
-            .collect::<Option<Vec<Whole>>>()
-        else {
-            continue;
-        };
-        let total: i64 = wholes.iter().map(|w| w.count).sum();
-        let held: i64 = (members.iter().zip(&wholes))
-            .map(|(m, w)| subtree(part, m, w.count))
-            .sum();
-        if held == 0 || held >= total {
-            continue;
-        }
+    let wholes: BTreeMap<String, i64> = (units.iter())
+        .map(|(device, whole)| (device.clone(), whole.count))
+        .collect();
+    let members: Vec<&[String]> = groups.iter().map(Vec::as_slice).collect();
+    let held = |device: &str, whole: i64| subtree(part, device, whole);
+    for found in centroids::partial(&members, &wholes, &held, &free, rows.frames.len()) {
+        let members = &groups[found.group];
         // A group is of one kind, as the intents' validation holds it.
-        let what = wholes[0].word;
+        let what = units[&members[0]].word;
+        let free: Vec<String> = (found.gaps.iter())
+            .map(|&k| format!("{} to {}", names[adjacent[k].0], names[adjacent[k].1]))
+            .collect();
         let mut moves = Vec::new();
         if !free.is_empty() {
             moves.push(format!(
@@ -165,23 +157,25 @@ fn partial(
                 free.join(", ")
             ));
         }
-        if frames {
+        if found.frames {
             moves.push("it places frames side by side".to_string());
         }
         failures.push(Diagnostic::at(
             &placed.place,
             format!(
-                "the subcell `{}` draws {held} of the {total} {what} of the group {}, some and \
-                 not all, and {}, which would move its {what} against the group's others \
-                 outside it, where its placer's guard sees it as one count: a subcell that \
-                 holds some of a group's units and not all states every gap between its rows \
-                 (`exact_gap`) and places one frame",
+                "the subcell `{}` draws {} of the {} {what} of the group {}, some and not all, \
+                 and {}, which would move its {what} against the group's others outside it, \
+                 where its placer's guard sees it as one count: a subcell that holds some of a \
+                 group's units and not all states every gap between its rows (`exact_gap`) and \
+                 places one frame",
                 part.name,
+                found.held,
+                found.total,
                 members.join("/"),
                 moves.join(", and ")
             ),
         ));
-        refused.push(k);
+        refused.push(found.group);
     }
     (failures, refused)
 }

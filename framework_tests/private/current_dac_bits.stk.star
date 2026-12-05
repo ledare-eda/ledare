@@ -63,9 +63,14 @@ STATES_NONE = pdk() == "gf180mcuD"
 # wholly above it and the bits' sources wholly below. Each is the width that
 # the lowering solved where it was free, the same in every slice, so that the
 # drawing stays as it was. A change of the devices' sizes or of a PDK's rules
-# can need more room than a pin gives, which the lowering then refuses: solve
-# that gap again free, in a probe of the script with the pin left out, and
-# state the width that it gives.
+# can need more room than a pin gives, which the lowering then refuses. To
+# solve a pin's width again, in a probe: drop the sources' group's centroid
+# and second-moment requirements for the run (the schematic's
+# `precise_match(..., without = ["common_centroid", "equal_second_moments"])`),
+# as the guard refuses the gap free while the group asks for them; leave the
+# pin out and draw the layout; read the width that the lowering solved from
+# the rows' description in the drawing (`gaps (nm)`), the slice's from a
+# slice's drawing; then state it here and restore the requirements.
 SLICE_GAPS = {"gf180mcuD": (925, 1110), "sky130A": (200, 65)}[pdk()]
 REFERENCE_GAP = {"gf180mcuD": 2210, "sky130A": 2010}[pdk()]
 
