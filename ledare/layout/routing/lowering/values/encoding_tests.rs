@@ -171,19 +171,47 @@ fn a_failures_none_and_its_none_are_told_apart() {
 #[test]
 fn an_unproven_pair_ruled_out_and_none_are_told_apart() {
     // An Unproven whose first lack is of a pair ruled out, the written
-    // decision's (pa left of pc, by two rows), its lack marked so, written
-    // and taken again as it was; and one of none, its lack unmarked, none
-    // again: a writer that dropped either, or wrote a lack's mark as a
-    // constant, would give the other back.
+    // decision's (pa left of pc), with the rows that rule its relation
+    // out, as the proof finds them, its lack marked so, written and taken
+    // again as it was; and one of none, its lack unmarked, none again: a
+    // writer that dropped either, or wrote a lack's mark as a constant,
+    // would give the other back.
     let (drawing, _) = written::<lowering::Drawing>("DRAWING");
     let decision =
         decision_of_message(drawing.decision.as_option().expect("a decision")).expect("taken");
-    let ruled = decision.discovery.passes[0]
+    let pair = decision.discovery.passes[0]
         .candidates
         .as_ref()
         .expect("candidates")
         .ruled_out[0]
         .clone();
+    let ruled = RuledOut {
+        items: pair.items,
+        relations: pair
+            .relations
+            .into_iter()
+            .map(|order| results::Ruled {
+                order,
+                conflict: Conflict {
+                    rows: vec![
+                        Row::new(&[("pc.x", 1), ("pa.x", -1)], 20, None, "pa left of pc"),
+                        Row::new(
+                            &[("pa.x", 1), ("pc.x", -1)],
+                            -12,
+                            None,
+                            "pa at most 60 nm left of pc",
+                        ),
+                    ],
+                    grid: 5,
+                    factors: Some(vec![BigInt::from(1); 2]),
+                    of: 9,
+                    stopped: String::new(),
+                    off_grid: false,
+                    chooses: false,
+                },
+            })
+            .collect(),
+    };
     let lack = |ruled_out: bool| failures::Lack {
         first: "pa".into(),
         first_layer: "m1".into(),

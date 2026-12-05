@@ -47,7 +47,8 @@ use reading::{Read, RowsHeld};
 use request::Request;
 use results::{
     AccessBound, Clusters, Crossing, CutChoice, DecidedBounds, DecidedLevels, Drawn, FirstPass,
-    Found, LandingBound, Objective, RuledOut, SideDecided, SideTaken, ruled_pair, way,
+    Found, LandingBound, Objective, RuledOut, RuledOutPair, SideDecided, SideTaken, ruled_pair,
+    way,
 };
 use row_places::InSolve;
 use shapes::Shape;
@@ -267,7 +268,10 @@ impl From<proofs::Failed> for Error {
 /// as the draw pass would (`holding`); whether it is the draw pass
 /// (`drawing`); the pairs whose every relation the decide pass's
 /// differences ruled out (`ruled_out`), which the draw pass's proof reads
-/// as a pass that completes reads its own; and the vias that statements of
+/// as a pass that completes reads its own; the two objects of a pair ruled
+/// out whose rows a proof that lacks it asks for (`explain`), where a
+/// decide pass ends at its completion with them (`Lowered::Explained`);
+/// and the vias that statements of
 /// single cuts name, which the objective's count of connections by one cut
 /// that a drawing reports leaves out (`single_cuts`, `objective_at`), none
 /// where it names none; and in the draw pass, the bounds that the decide
@@ -289,7 +293,8 @@ pub struct How<'a> {
     pub completing: bool,
     pub holding: Option<&'a [SpatialOrder]>,
     pub drawing: bool,
-    pub ruled_out: Option<&'a [RuledOut]>,
+    pub ruled_out: Option<&'a [RuledOutPair]>,
+    pub explain: Option<(&'a str, &'a str)>,
     pub single_cuts: Option<&'a BTreeSet<String>>,
     pub bounds: Option<&'a DecidedBounds>,
     pub sides: &'a [SideDecided],
@@ -354,12 +359,14 @@ struct Discovery {
 
 /// The clusters whose gaps the arrays' rule holds, the orders that a
 /// picture leaves open as the solve takes them, with the ties of their
-/// choices, and what the discovery found of both.
+/// choices, and what the discovery found of both; and the pair that
+/// `How.explain` names, with its rows, where the completion ruled it out.
 struct Orders {
     clustered: Clusters,
     opened: Opened,
     ties: Vec<String>,
     found: Found,
+    explained: Option<RuledOut>,
 }
 
 /// The rows as the solve holds them, of `held_rows`: the rows whose offsets
@@ -507,6 +514,7 @@ fn orders_opened<S: Solver + Clone>(
     // nothing states those that it needn't choose.
     let mut opened = Opened::default();
     let mut ties = Vec::new();
+    let mut explained = None;
     if how.completing {
         let pinned = &assembled.constraints.pinned.clone();
         let moving = |owner: &str, shape: &Shape| {
@@ -544,11 +552,14 @@ fn orders_opened<S: Solver + Clone>(
             dry: how.dry,
             joined: &read.joined,
             object_joints: &assembled.object_joints,
+            explain: how.explain,
         };
-        let (taken, order_ties, candidates) = opened_orders(&mut assembled.constraints, &given)?;
+        let (taken, order_ties, candidates, rows) =
+            opened_orders(&mut assembled.constraints, &given)?;
         opened = taken;
         ties = order_ties;
         found.candidates = Some(candidates);
+        explained = rows;
     }
     if let Some(selection) = &found.clusters {
         // The selection's gaps, which the discovery holds in 64 bits, once
@@ -560,6 +571,7 @@ fn orders_opened<S: Solver + Clone>(
         opened,
         ties,
         found,
+        explained,
     })
 }
 
@@ -2053,12 +2065,15 @@ fn sides_decided<S: Solver + Clone>(
 /// What a lowering gave: its constraints, where it builds only (`Built`);
 /// where it draws nothing (`dry`), what it would draw and what it found in
 /// its discovery problem (`Dried`, `FirstPass`); in a decide pass, what it
-/// decided (`Decided`); or what it drew (`Drawn`).
+/// decided (`Decided`); or what it drew (`Drawn`); or, where a proof asks
+/// for a pair's rows (`How.explain`), that pair with them, None where the
+/// completion didn't rule it out (`Explained`).
 pub enum Lowered<S: Solver + Clone> {
     Built(Box<Built<S>>),
     Dried(Box<(FirstPass, Found)>),
     Decided(Box<Decided>),
     Drawn(Box<Drawn>),
+    Explained(Option<RuledOut>),
 }
 
 /// What moves of a request's shapes drawn before the routing, pins and
@@ -2215,7 +2230,7 @@ fn filled_and_proven<S: Solver + Clone>(
     moved: &Moved,
     coordinates: &Coordinates,
     clustered: &Clusters,
-    ruled: &[RuledOut],
+    ruled: &[RuledOutPair],
     dry: bool,
 ) -> Result<Proven, Error> {
     let given = realization::Given {
@@ -2257,11 +2272,10 @@ fn filled_and_proven<S: Solver + Clone>(
         &at,
         &is_one,
     )?;
-    if let Some((first, lacking)) = lacks.first() {
-        let ruled_out = ruled_pair(ruled, &first.first, &first.second)
-            .cloned()
-            .map(said)
-            .transpose()?;
+    if let Some((_, lacking)) = lacks.first() {
+        // Each lack marked where its pair is ruled out; the first's pair
+        // without its rows, which the lowering's entry asks the decide
+        // pass for (`How.explain`), as its completion finds them.
         return Err(Error::Unproven(Box::new(failures::Unproven {
             lacking: lacking.clone(),
             lacks: lacks
@@ -2272,7 +2286,7 @@ fn filled_and_proven<S: Solver + Clone>(
                 })
                 .collect(),
             others: i64::try_from(pairs).expect("a count of pairs") - 1,
-            ruled_out,
+            ruled_out: None,
         })));
     }
     Ok(Proven::Drawn(one))
@@ -2283,11 +2297,10 @@ fn filled_and_proven<S: Solver + Clone>(
 /// conflict's text can't be written (`Conflict::unwritable`, its excess
 /// past a float's range in um, and `Conflict::unnumbered`), as a
 /// ConstraintError's conflict is where it is made (`metric::Error::of`), so
-/// that the program writes no failure that its reader refuses. The pairs
-/// that the lowering rules out are written alike, each factor 1; a drawing
-/// request's come from its decision's discovery, whose decoding reads no
-/// text of them, as no text says them there.
-fn said(pair: RuledOut) -> Result<RuledOut, Error> {
+/// that the program writes no failure that its reader refuses. The decide
+/// pass finds a pair's rows where a proof asks for them (`How.explain`),
+/// each factor 1.
+pub fn said(pair: RuledOut) -> Result<RuledOut, Error> {
     for ruled in &pair.relations {
         if let Some(why) = ruled.conflict.unwritable() {
             return Err(Error::Layout(why));
@@ -2656,6 +2669,11 @@ pub fn lower<S: Solver + Clone>(
             });
         }
         let orders = orders_opened(read, &held_rows, &mut found, &discovery, how)?;
+        if how.explain.is_some() {
+            // The rows of the pair that a proof asks for, as the completion
+            // found them, and nothing more.
+            return Ok(Ok(Outcome::Explained(orders.explained)));
+        }
         events(traces::discovered(
             how.choices,
             &crossed,
@@ -2693,6 +2711,7 @@ pub fn lower<S: Solver + Clone>(
         Ok(Ok(Outcome::Dried(dried))) => Ok(Lowered::Dried(dried)),
         Ok(Ok(Outcome::Decided(decided))) => Ok(Lowered::Decided(decided)),
         Ok(Ok(Outcome::Drawn(drawn))) => Ok(Lowered::Drawn(drawn)),
+        Ok(Ok(Outcome::Explained(explained))) => Ok(Lowered::Explained(explained)),
         Ok(Err(held)) => {
             let added = found.constraints.added().len();
             let bounds = found.lanes.owned();
@@ -2732,6 +2751,7 @@ enum Outcome {
     Dried(Box<(FirstPass, Found)>),
     Decided(Box<Decided>),
     Drawn(Box<Drawn>),
+    Explained(Option<RuledOut>),
 }
 
 #[cfg(test)]

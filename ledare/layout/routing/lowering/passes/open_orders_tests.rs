@@ -498,8 +498,10 @@ fn taken(costly: &[usize], rule: Rule) -> SpatialOrder {
         )])
     };
     let given = offered(rule, "A", "B");
-    let (opened, _) =
-        open_orders(&mut c, &[], &[given], &differences, 10_000, true).expect("opened");
+    let (opened, _, _) = open_orders(&mut c, &[], &[given], &differences, 10_000, true, &|_| {
+        false
+    })
+    .expect("opened");
     let (rows, ties) = order_terms(
         &opened,
         &Graph::default(),
@@ -1008,8 +1010,11 @@ fn a_pairs_relations_are_relaxed_by_as_little_as_the_differences_allow() {
             )])
         };
         let given = offered(Rule::Rule, "A", "B");
-        let (opened, _) =
-            open_orders(&mut c, &[], &[given], &differences, 10_000, choose).expect("opened");
+        let (opened, _, _) =
+            open_orders(&mut c, &[], &[given], &differences, 10_000, choose, &|_| {
+                false
+            })
+            .expect("opened");
         let direction = |o: &SpatialOrder| match o.direction.as_known() {
             Some(Direction::BOTTOM_TO_TOP) => "'bottom_to_top'",
             Some(Direction::LEFT_TO_RIGHT) => "'left_to_right'",
@@ -1545,17 +1550,20 @@ fn a_pair_whose_every_relation_the_differences_rule_out_is_reported_with_each_pa
             12,
         ),
     ];
-    // A pass that chooses and one that decides nothing report alike.
-    for choose in [true, false] {
+    // A pass that chooses and one that decides nothing report alike: the
+    // pair's relations, and their rows only where `explain` asks for them.
+    for (choose, explain) in [(true, false), (true, true), (false, true)] {
         let mut c = ruled_constraints(true, true);
         let edges = c.edges.len();
-        let (opened, ruled) = open_orders(
+        let asked = |_: &[SpatialOrder]| explain;
+        let (opened, ruled, explained) = open_orders(
             &mut c,
             &[],
             &[offered(Rule::Rule, "A", "B")],
             &ruled_differences,
             10_000,
             choose,
+            &asked,
         )
         .expect("opened");
         // Nothing stated or chosen: the pair stays the proof's.
@@ -1563,8 +1571,15 @@ fn a_pair_whose_every_relation_the_differences_rule_out_is_reported_with_each_pa
         let [relations] = &ruled[..] else {
             panic!("one pair ruled out: {ruled:?}");
         };
-        assert_eq!(relations.len(), expected.len());
-        for (r, (order, rows, excess)) in relations.iter().zip(&expected) {
+        let orders: Vec<&SpatialOrder> = expected.iter().map(|(o, _, _)| o).collect();
+        assert_eq!(relations.iter().collect::<Vec<_>>(), orders);
+        if !explain {
+            assert!(explained.is_none(), "{explained:?}");
+            continue;
+        }
+        let found = explained.expect("its rows");
+        assert_eq!(found.len(), expected.len());
+        for (r, (order, rows, excess)) in found.iter().zip(&expected) {
             assert_eq!(&r.order, order);
             let c = &r.conflict;
             assert_eq!(&c.rows, rows, "{order:?}");
@@ -1599,21 +1614,24 @@ fn a_forced_order_that_the_differences_rule_out_is_reported_through_those_stated
             &[low, high],
         )])
     };
-    let (opened, ruled) = open_orders(
+    let (opened, ruled, explained) = open_orders(
         &mut c,
         &[held.clone(), out.clone()],
         &[],
         &across,
         10_000,
         true,
+        &|_| true,
     )
     .expect("opened");
     assert_eq!(opened.stated, [held]);
     let [relations] = &ruled[..] else {
         panic!("one pair ruled out: {ruled:?}");
     };
-    let [r] = &relations[..] else {
-        panic!("its one relation: {relations:?}");
+    assert_eq!(relations, &[out.clone()]);
+    let found = explained.expect("its rows");
+    let [r] = &found[..] else {
+        panic!("its one relation: {found:?}");
     };
     assert_eq!(r.order, out);
     assert_eq!(
@@ -1664,16 +1682,17 @@ fn a_pair_with_a_relation_left_is_stated_or_chosen_and_never_reported() {
             c.add("M.x", "A.x", -20, "A at most 20 nm left of M", &[], "")
                 .expect("held");
         }
-        let (opened, ruled) = open_orders(
+        let (opened, ruled, explained) = open_orders(
             &mut c,
             &[],
             &[offered(Rule::Rule, "A", "B")],
             &ruled_differences,
             10_000,
             true,
+            &|_| true,
         )
         .expect("opened");
-        assert!(ruled.is_empty(), "{ruled:?}");
+        assert!(ruled.is_empty() && explained.is_none(), "{ruled:?}");
         let options: Vec<usize> = opened.choices.iter().map(Vec::len).collect();
         if chosen > 0 {
             assert_eq!((options, opened.stated.len()), (vec![chosen], 0));

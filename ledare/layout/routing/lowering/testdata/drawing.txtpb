@@ -210,34 +210,10 @@ decision {
           items: "pa"
           items: "pc"
           relations {
-            order { direction: LEFT_TO_RIGHT items: "pa" items: "pc" own: true }
-            conflict {
-              rows {
-                terms { variable: "pc.x" coefficient: 1 }
-                terms { variable: "pa.x" coefficient: -1 }
-                lower: 20
-                reason: "pa left of pc"
-                names: "pa"
-                names: "pc"
-                axes: X
-                axes: X
-                edges: EDGE_NONE
-                edges: EDGE_NONE
-              }
-              rows {
-                terms { variable: "pa.x" coefficient: 1 }
-                terms { variable: "pc.x" coefficient: -1 }
-                lower: -12
-                reason: "pa at most 60 nm left of pc"
-                axes: X
-                axes: X
-                edges: EDGE_NONE
-                edges: EDGE_NONE
-              }
-              grid: 5
-              factors { factors: "1" factors: "1" }
-              of: 9
-            }
+            direction: LEFT_TO_RIGHT
+            items: "pa"
+            items: "pc"
+            own: true
           }
         }
       }

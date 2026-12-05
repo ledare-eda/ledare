@@ -250,7 +250,7 @@ fn a_pair_ruled_out_is_found_by_its_two_objects_either_way_round() {
     // The proof names a lack's two shapes' objects in its own order, so a
     // pair is found by both of its objects, either way round, and by no
     // other pair that shares one of them.
-    let ruled = |items: [&str; 2]| RuledOut {
+    let ruled = |items: [&str; 2]| RuledOutPair {
         items: items.iter().map(|i| i.to_string()).collect(),
         relations: Vec::new(),
     };

@@ -97,6 +97,7 @@ from ledare.layout.routing.lowering.results import (
     RoomVia,
     Ruled,
     RuledOut,
+    RuledOutPair,
     SideTaken,
     Unproven,
     Work,
@@ -294,31 +295,13 @@ class ResultsMessagesTest(unittest.TestCase):
 
     def test_a_discoverys_pairs_ruled_out_go_both_ways(self) -> None:
         # A drawing whose decide pass's discovery reports a pair ruled out,
-        # the two of its relations each with its own rows: back to an equal
-        # record and the same message.
-        def relation(
-            direction: Literal["left_to_right", "bottom_to_top"],
-            items: tuple[str, ...],
-            lower: int,
-        ) -> Ruled:
-            """``items`` towards ``direction``, ruled out by a row that
-            needs 0 >= ``lower`` steps."""
-            return Ruled(
-                SpatialOrder(direction, items, own=True),
-                Conflict((Row((), lower, None, "never"),), 5, (1,), 3),
-            )
-
-        candidates = Candidates(
-            ruled_out=(
-                RuledOut(
-                    ("u", "v"),
-                    (
-                        relation("bottom_to_top", ("v", "u"), 1),
-                        relation("left_to_right", ("u", "v"), 2),
-                    ),
-                ),
-            )
+        # with its two relations, without the rows that rule them out: back
+        # to an equal record and the same message.
+        relations = (
+            SpatialOrder("bottom_to_top", ("v", "u"), own=True),
+            SpatialOrder("left_to_right", ("u", "v"), own=True),
         )
+        candidates = Candidates(ruled_out=(RuledOutPair(("u", "v"), relations),))
         drawn = Drawn(
             points=(),
             shapes=(),
@@ -328,8 +311,8 @@ class ResultsMessagesTest(unittest.TestCase):
         self.assert_both_ways(drawn, messages.drawn_of_message)
         (found,) = messages.message_of(drawn).discovery.passes
         self.assertEqual(
-            [r.conflict.rows[0].lower for r in found.candidates.ruled_out[0].relations],
-            [1, 2],
+            [list(r.items) for r in found.candidates.ruled_out[0].relations],
+            [["v", "u"], ["u", "v"]],
         )
 
     def test_a_failed_lowerings_room_goes_both_ways(self) -> None:

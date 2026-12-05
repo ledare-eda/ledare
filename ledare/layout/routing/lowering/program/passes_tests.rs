@@ -10226,7 +10226,7 @@ mod ruled_out {
     use request_testing::graph::spatial_order::Direction::{BOTTOM_TO_TOP, LEFT_TO_RIGHT};
     use request_testing::graph::{self, pin::NativeArea};
     use request_testing::{junction, pin, request_pin, shape, via};
-    use results::{Ruled, RuledOut};
+    use results::{RuledOut, RuledOutPair};
 
     fn add_pin(m: &mut lowering::Request, name: &str, layer: &str, net: &str, at: [i64; 4]) {
         let [x0, y0, x1, y1] = at;
@@ -10328,6 +10328,19 @@ mod ruled_out {
             assert_eq!(r.conflict.factors, Some(vec![BigInt::from(1); rows.len()]));
             assert_eq!(r.conflict.excess(), BigInt::from(*excess), "{}", order.name);
         }
+    }
+
+    /// The pair `pair` as a pass's candidates report it: its two objects,
+    /// `items`, and the orders of `expected`, without their rows, which
+    /// the proof finds of a pair that it lacks (`assert_ruled`).
+    fn assert_pair(
+        pair: &RuledOutPair,
+        items: &[&str],
+        expected: &[(graph::SpatialOrder, Vec<Row>, i64)],
+    ) {
+        assert_eq!(pair.items, items);
+        let orders: Vec<&graph::SpatialOrder> = expected.iter().map(|(o, _, _)| o).collect();
+        assert_eq!(pair.relations.iter().collect::<Vec<_>>(), orders);
     }
 
     /// The crossing's four relations, in the IR's rule's order, the bar
@@ -10536,33 +10549,15 @@ mod ruled_out {
     }
 
     /// A pass that found `ruled_out` among its candidates, each pair of
-    /// `items` ruled out by one relation, the bar left of its second, by
-    /// one row that needs 0 >= 1 grid step.
+    /// `items` ruled out by the crossing's relations, as a decision's
+    /// discovery reports them, without their rows.
     fn found_ruled(ruled_out: &[[&str; 2]]) -> lowering::Found {
-        let ruled = |items: &[&str; 2]| lowering::RuledOut {
+        let ruled = |items: &[&str; 2]| lowering::RuledOutPair {
             items: items.iter().map(|i| i.to_string()).collect(),
-            relations: vec![lowering::Ruled {
-                order: buffa::MessageField::some(graph::SpatialOrder {
-                    direction: graph::spatial_order::Direction::LEFT_TO_RIGHT.into(),
-                    items: vec!["bar".into(), items[1].into()],
-                    ..Default::default()
-                }),
-                conflict: buffa::MessageField::some(lowering::Conflict {
-                    rows: vec![lowering::ConflictRow {
-                        lower: 1,
-                        reason: "never".into(),
-                        ..Default::default()
-                    }],
-                    grid: 5,
-                    factors: buffa::MessageField::some(lowering::Factors {
-                        factors: vec!["1".into()],
-                        ..Default::default()
-                    }),
-                    of: 1,
-                    ..Default::default()
-                }),
-                ..Default::default()
-            }],
+            relations: crossing_relations()
+                .into_iter()
+                .map(|(o, _, _)| o)
+                .collect(),
             ..Default::default()
         };
         lowering::Found {
@@ -10575,116 +10570,23 @@ mod ruled_out {
         }
     }
 
-    /// A pass that found `pair` ruled out among its candidates, as its
-    /// message holds it.
-    fn found_of(pair: &RuledOut) -> lowering::Found {
-        lowering::Found {
-            candidates: buffa::MessageField::some(lowering::Candidates {
-                ruled_out: vec![messages::encoding::ruled_out_message(pair)],
-                ..Default::default()
-            }),
-            r#pass: lowering::Pass::DECIDE.into(),
-            ..Default::default()
-        }
-    }
-
-    #[test]
-    fn a_pair_ruled_out_whose_text_cant_be_written_is_refused_where_it_would_be_said() {
-        // The crossing's own pair, as its first request's Unproven carries
-        // it, given to its drawing request in its decision's last pass,
-        // each factor scaled. By 10 its rows still add up, to ten times
-        // each excess, 2700 steps at most, 13.5 um, and the drawing's
-        // Unproven carries it as given. By 10^400 they are still a
-        // certificate, and the decoding takes their factors of 401 digits,
-        // under the 4300 that a message holds, as no text says a
-        // discovery's pair; but the excess, 270 * 10^400 steps of 5 nm,
-        // passes the range in um of a float (the nm of 1000 * (2^1024 -
-        // 2^970), about 1.8 * 10^311), so the Unproven's text couldn't be
-        // written: the request is refused, in the words of every such
-        // conflict (`Conflict::unwritable`), where the failure would carry
-        // it, rather than a result that its reader refuses. So too a row
-        // whose term is a choice's binary of no option's number, which the
-        // text reads (`Conflict::unnumbered`); of its number, carried.
-        let pair = unproven(first_of(&crossing()))
-            .ruled_out
-            .expect("the pair ruled out");
-        let scaled = |by: &BigInt| {
-            let mut found = pair.clone();
-            for r in &mut found.relations {
-                let factors = r.conflict.factors.as_ref().expect("its factors");
-                r.conflict.factors = Some(factors.iter().map(|k| k * by).collect());
-            }
-            found
-        };
-        let ten = scaled(&BigInt::from(10));
-        let u = unproven(crossing_drawing(vec![found_of(&ten)]));
-        assert_eq!(u.ruled_out, Some(ten));
-        let refused = |found: Result<Lowered, Stopped>, words: &str| {
-            let Err(Stopped::Failed(f)) = &found else {
-                panic!("refused: {found:?}");
-            };
-            assert_eq!(
-                **f,
-                Failure::Refused {
-                    kind: RefusedKind::Request,
-                    text: words.into()
-                }
-            );
-        };
-        refused(
-            crossing_drawing(vec![found_of(&scaled(&BigInt::from(10).pow(400)))]),
-            "a conflict's factors add up to an excess past a float's range in um, in which \
-             its text says it",
-        );
-        for (binary, carried) in [("$choice.v.x", false), ("$choice.v.0", true)] {
-            let mut given = pair.clone();
-            given.relations[0].conflict.rows[0].terms[0].0 = binary.into();
-            let found = crossing_drawing(vec![found_of(&given)]);
-            if carried {
-                assert_eq!(unproven(found).ruled_out, Some(given));
-            } else {
-                refused(
-                    found,
-                    "a conflict's row 0, term 0: a choice's binary without its option's \
-                     number, which its text reads",
-                );
-            }
-        }
-    }
-
     #[test]
     fn a_drawing_request_reads_the_pairs_ruled_out_of_its_decisions_last_pass() {
         // The draw pass alone, which completes nothing: its proof lacks the
         // bar and the column, which the decision's last pass, its decide
-        // pass, reports ruled out, so its Unproven carries that pair as
-        // reported, whatever the single-cut pass before reported; and a
-        // decision whose last pass reports another pair, or none, carries
-        // none, its lack not marked, so that it says to add an order.
-        let reported = RuledOut {
-            items: vec!["bar".into(), "col1".into()],
-            relations: vec![Ruled {
-                order: graph::SpatialOrder {
-                    direction: graph::spatial_order::Direction::LEFT_TO_RIGHT.into(),
-                    items: vec!["bar".into(), "col1".into()],
-                    ..Default::default()
-                },
-                conflict: metric::Conflict {
-                    rows: vec![row(&[], 1, "never", &[])],
-                    grid: 5,
-                    factors: Some(vec![BigInt::from(1)]),
-                    of: 1,
-                    stopped: String::new(),
-                    off_grid: false,
-                    chooses: false,
-                },
-            }],
-        };
+        // pass, reports ruled out without the rows, so its Unproven carries
+        // that pair with the rows that its own differences rule each
+        // relation out by, as the first request's does, whatever the
+        // single-cut pass before reported; and a decision whose last pass
+        // reports another pair, or none, carries none, its lack not
+        // marked, so that it says to add an order.
         let u = unproven(crossing_drawing(vec![
             found_ruled(&[]),
             found_ruled(&[["bar", "col1"]]),
         ]));
         assert_eq!(u.lacks, [crossing_lack(true)]);
-        assert_eq!(u.ruled_out, Some(reported));
+        let ruled = u.ruled_out.expect("the pair ruled out");
+        assert_ruled(&ruled, &["bar", "col1"], &crossing_relations());
         for passes in [
             vec![found_ruled(&[["bar", "other"]])],
             vec![found_ruled(&[["bar", "col1"]]), found_ruled(&[])],
@@ -10835,7 +10737,7 @@ mod ruled_out {
             let [ruled] = &c.ruled_out[..] else {
                 panic!("one pair ruled out: {c:?}");
             };
-            assert_ruled(ruled, &["col", "O"], &expected);
+            assert_pair(ruled, &["col", "O"], &expected);
         }
         let u = unproven(first_of(&between(false)));
         let lack = failures::Lack {

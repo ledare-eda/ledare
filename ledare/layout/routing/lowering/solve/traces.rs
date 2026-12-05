@@ -618,6 +618,17 @@ impl<'e, S> Recorder<'e, S> {
         }
     }
 
+    /// A recorder of `self`'s solver and limits whose events go to `events`
+    /// and whose work is its own (`apart`): for a lowering that the request
+    /// makes beside its passes, as a failure's that it explains, which its
+    /// trace and its work leave out.
+    pub fn apart<'f>(&self, events: &'f mut dyn Events) -> Recorder<'f, S>
+    where
+        S: Clone,
+    {
+        Recorder::limited(self.inner.inner.clone(), self.limits, events)
+    }
+
     /// `event` written where the request's events go, after those so far.
     pub fn event(&self, event: trace::Event) {
         self.shared.borrow_mut().events.event(event);

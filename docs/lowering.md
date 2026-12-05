@@ -447,12 +447,13 @@ isn't ruled out: state one, ...", as an order of fewer layers holds less.
 (`Lack.ruled_out`). The rows name what to change: a wire that crosses another,
 on the same layer, between ends that its pins fix, or a strap that crosses its
 own net's via without joining it. Every lowering's discovery reports such pairs
-too, of each pass that completes (`Found.candidates.ruled_out`), whether or not
-the proof then holds them apart, as it may: it reads each pair of the two
-objects' shapes and every row of the solve, where an order keeps the one from
-all of the other's shapes on its layers and the differences are only some of the
-rows. Contradictory coordinate constraints raise `ConstraintError` with the few
-of them that contradict (see
+too, of each pass that completes (`Found.candidates.ruled_out`, `RuledOutPair`),
+each with its relations but without the rows, which only an `Unproven` of the
+pair carries, whether or not the proof then holds them apart, as it may: it
+reads each pair of the two objects' shapes and every row of the solve, where an
+order keeps the one from all of the other's shapes on its layers and the
+differences are only some of the rows. Contradictory coordinate constraints
+raise `ConstraintError` with the few of them that contradict (see
 [When constraints contradict](#when-constraints-contradict)). The caller can add
 an order or edit the chosen path; lowering does not choose a detour. A fault of
 the metric solver's or of the lowering's own raises a `Fault`, a `LayoutError`,

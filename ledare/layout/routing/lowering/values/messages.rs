@@ -74,7 +74,7 @@ use results::{
     Band, Before, Candidates, Choices, Clusters, Crossing, CutChoice, DecidedBounds, DecidedLevels,
     Decision, Discovery, Drawn, Found, FrameGap, FrameGapTaken, GapTaken, Kept, LandingBound,
     Objective, OrderTaken, PassWork, Room, RoomMode, RoomTaken, RoomVia, RowGap, Ruled, RuledOut,
-    SideDecided, SideTaken, Undetermined, Way, Work, way,
+    RuledOutPair, SideDecided, SideTaken, Undetermined, Way, Work, way,
 };
 use shapes::{NamedCut, Shape};
 use statements::Stated;
@@ -890,8 +890,8 @@ fn found_of(message: &lowering::Found, field: &str) -> Result<Found, String> {
                 .ruled_out
                 .iter()
                 .enumerate()
-                .map(|(i, r)| ruled_out_of(r, &format!("{field}.candidates.ruled_out[{i}]"), false))
-                .collect::<Result<Vec<RuledOut>, String>>()?,
+                .map(|(i, r)| ruled_out_pair_of(r, &format!("{field}.candidates.ruled_out[{i}]")))
+                .collect::<Result<Vec<RuledOutPair>, String>>()?,
         }),
         None => None,
     };
@@ -902,12 +902,26 @@ fn found_of(message: &lowering::Found, field: &str) -> Result<Found, String> {
     })
 }
 
-/// A pair whose every relation the differences ruled out
-/// (`_ruled_out_of`): refused where a relation's order or its conflict is
-/// unset, or where the order's or the conflict's own decoding refuses it
-/// (`check_order`, `conflict_of`); and where an error's text says it
-/// (`text`), a conflict whose text can't be written (`check_text`).
-fn ruled_out_of(message: &lowering::RuledOut, field: &str, text: bool) -> Result<RuledOut, String> {
+/// A pair whose every relation the differences ruled out, as the
+/// candidates report it (`_ruled_out_pair_of`): refused where a relation's
+/// order's decoding refuses it (`check_order`).
+fn ruled_out_pair_of(
+    message: &lowering::RuledOutPair,
+    field: &str,
+) -> Result<RuledOutPair, String> {
+    Ok(RuledOutPair {
+        items: message.items.clone(),
+        relations: orders_of(&message.relations, &format!("{field}.relations"))?,
+    })
+}
+
+/// A pair whose every relation the differences ruled out, with the rows
+/// that rule out each, as an Unproven carries it (`_ruled_out_of`):
+/// refused where a relation's order or its conflict is unset, or where the
+/// order's or the conflict's own decoding refuses it (`check_order`,
+/// `conflict_of`), or its conflict's text, which the error says, can't be
+/// written (`check_text`).
+fn ruled_out_of(message: &lowering::RuledOut, field: &str) -> Result<RuledOut, String> {
     let mut relations = Vec::new();
     for (i, r) in message.relations.iter().enumerate() {
         let at = format!("{field}.relations[{i}]");
@@ -915,9 +929,7 @@ fn ruled_out_of(message: &lowering::RuledOut, field: &str, text: bool) -> Result
         graph_messages::check_order(order, &format!("{at}.order"))?;
         let conflict = required(r.conflict.as_option(), "conflict", &at)?;
         let conflict = conflict_of(conflict, &format!("{at}.conflict"))?;
-        if text {
-            check_text(&conflict, &format!("{at}.conflict"))?;
-        }
+        check_text(&conflict, &format!("{at}.conflict"))?;
         relations.push(Ruled {
             order: order.clone(),
             conflict,
@@ -1798,7 +1810,7 @@ fn unproven_of(message: &lowering::Unproven, field: &str) -> Result<Unproven, St
         })
         .collect();
     let ruled_out = match message.ruled_out.as_option() {
-        Some(r) => Some(ruled_out_of(r, &format!("{field}.ruled_out"), true)?),
+        Some(r) => Some(ruled_out_of(r, &format!("{field}.ruled_out"))?),
         None => None,
     };
     Ok(Unproven {

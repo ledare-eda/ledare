@@ -31,8 +31,7 @@ from ledare.layout.routing.lowering.results import (
     Clusters,
     Discovery,
     Found,
-    Ruled,
-    RuledOut,
+    RuledOutPair,
 )
 from ledare.layout.routing.lowering.rows import Object
 from ledare.layout.routing.orders import SpatialOrder
@@ -299,13 +298,13 @@ class DiscoveryRecordTest(unittest.TestCase):
         tight = {("v", "via1")}
         forced = [SpatialOrder("left_to_right", ("u", "v"))]
         alternatives = [[SpatialOrder("bottom_to_top", ("v", "u"))]]
-        conflict = Conflict((Row((("v.x", 1),), 1, None, "r"),), 5, (1,), 1)
-        ruled = Ruled(SpatialOrder("left_to_right", ("v", "w")), conflict)
+        ruled = SpatialOrder("left_to_right", ("v", "w"))
         relations = [ruled]
         items = ["v", "w"]
         ruled_out = [
-            RuledOut(
-                cast("tuple[str, ...]", items), cast("tuple[Ruled, ...]", relations)
+            RuledOutPair(
+                cast("tuple[str, ...]", items),
+                cast("tuple[SpatialOrder, ...]", relations),
             )
         ]
         found = Found(
@@ -313,7 +312,7 @@ class DiscoveryRecordTest(unittest.TestCase):
             Candidates(
                 cast("tuple[SpatialOrder, ...]", forced),
                 cast("tuple[tuple[SpatialOrder, ...], ...]", alternatives),
-                cast("tuple[RuledOut, ...]", ruled_out),
+                cast("tuple[RuledOutPair, ...]", ruled_out),
             ),
             pass_="decide",
         )
@@ -361,7 +360,7 @@ class DiscoveryRecordTest(unittest.TestCase):
             Candidates(
                 (SpatialOrder("left_to_right", ("u", "v")),),
                 ((SpatialOrder("bottom_to_top", ("v", "u")),),),
-                (RuledOut(("v", "w"), (ruled,)),),
+                (RuledOutPair(("v", "w"), (ruled,)),),
             ),
         )
 
