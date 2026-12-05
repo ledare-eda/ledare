@@ -433,6 +433,35 @@ export function unsimulatedOf(row) {
   return matched.length ? joinSentences(describeUnsimulated(matched)) : "";
 }
 
+// Whether `stage`'s check, before layout, left `row.test` to the check after
+// layout, as it needs the drawn layout (`data.results[stage].lt`).
+export function leftToLayout(row, stage) {
+  if (!row || !stage) return false;
+  const left =
+    (data.results && data.results[stage] && data.results[stage].lt) || [];
+  return left.includes(row.test);
+}
+
+// What a line that a check before layout left out, as it needs the drawn
+// layout, says: "after layout" where the page holds a check after layout
+// (`data.results.x`), which judges it; else "needs layout", promising no
+// check after layout, which a target that draws no layout lacks and of
+// which a page before layout alone can't tell. Its value, its tip and the
+// detail's note; as fill.rs's `left_to_layout` says it.
+export function leftToLayoutWords() {
+  return data.results && data.results.x
+    ? {
+        value: "after layout",
+        tip: "Left to the check after layout, as it needs the drawn layout",
+        note: "Left to the check after layout, which judges it: it needs the drawn layout, which the check before layout doesn't read.",
+      }
+    : {
+        value: "needs layout",
+        tip: "Needs the drawn layout, which a check before layout doesn't read",
+        note: "Not checked before layout: it needs the drawn layout, which a check before layout doesn't read.",
+      };
+}
+
 // Whether `stage`'s report recorded a test-level error for `row.test`
 // (`data.results[stage].err`, matching `summary.rs` and `live.rs`).
 export function stageHasError(row, stage) {

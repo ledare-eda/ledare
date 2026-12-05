@@ -101,6 +101,54 @@ pub const FRAMEWORK: &[(&str, &str, bool)] = &[
 /// extracted block's wiring couples into the net (`Checker::coupling`).
 pub const COUPLING: &str = "coupling";
 
+/// The fields of `layout()` that are the size of the cell that the block's
+/// layout draws, which only the drawn cell gives: a check before layout
+/// leaves a test that reads one to the check after layout.
+pub const LAYOUT_SIZE: &[&str] = &["area", "width"];
+
+/// Every expression of `found`: its value, or the figures of its
+/// `each({...})`, and its limit's operands.
+pub fn expectation_expressions(found: &Expectation) -> Vec<&Expression> {
+    let mut all: Vec<&Expression> = found.value.as_option().into_iter().collect();
+    all.extend(
+        found
+            .entries
+            .iter()
+            .filter_map(|entry| entry.value.as_option()),
+    );
+    match &found.limit {
+        Some(expectation::Limit::AtLeast(bound)) | Some(expectation::Limit::AtMost(bound)) => {
+            all.push(bound);
+        }
+        Some(expectation::Limit::Between(range)) => {
+            all.extend(range.low.as_option());
+            all.extend(range.high.as_option());
+        }
+        Some(expectation::Limit::Within(tolerance))
+        | Some(expectation::Limit::WithinRelative(tolerance)) => {
+            all.extend(tolerance.target.as_option());
+            all.extend(tolerance.tolerance.as_option());
+        }
+        Some(expectation::Limit::IsTrue(_)) | None => {}
+    }
+    all
+}
+
+/// Whether `found` reads the size of the drawn cell, `layout().area` or
+/// `layout().width` (`LAYOUT_SIZE`), as its expressions convert; an
+/// expression that doesn't convert reads nothing, as the checker refuses it
+/// on its own. A spec's formula reads no `layout()`, so an expectation's
+/// own expressions say it all.
+pub fn reads_layout_size(found: &Expectation) -> bool {
+    expectation_expressions(found).into_iter().any(|expression| {
+        expression::tree(expression, true).is_ok_and(|converted| {
+            converted.names().into_iter().any(|(path, _)| {
+                matches!(path, [root, field, ..] if root == LAYOUT && LAYOUT_SIZE.contains(&field.as_str()))
+            })
+        })
+    })
+}
+
 /// The message of a PDK's descriptor, which `pdk()` reads, where the block's
 /// descriptors hold it.
 pub const PDK_MESSAGE: &str = "ledare.Pdk";
@@ -1613,7 +1661,7 @@ impl Checker<'_> {
             }
             LAYOUT if formula => {
                 return Err(Some(format!(
-                    "a formula reads no {LAYOUT}: an expectation reads it in place, so that what a test reads of the layout, which a sweep draws for it, stands in the test"
+                    "a formula reads no {LAYOUT}: an expectation reads it in place, so that what a test reads of the drawn layout, which only the check after layout reads, stands in the test"
                 )));
             }
             LAYOUT if test && rest.first().map(String::as_str) == Some(COUPLING) => {
@@ -3730,6 +3778,22 @@ impl Checker<'_> {
                         self.error(read.file, read.at, message);
                     }
                 }
+            }
+            // A check before layout leaves a test that reads the drawn
+            // cell's size to the check after layout whole, so a test that
+            // reads it measures nothing that the check before layout would
+            // lose with it.
+            if !test.measures.is_empty() && reads_layout_size(expectation) {
+                let label = &expectation.label;
+                self.error(
+                    file,
+                    at(&expectation.place),
+                    format!(
+                        "{label} reads the drawn cell's size, layout().area or layout().width, in test {}, which measures {}: give the size a test of its own, without measures, which the check before layout leaves to the check after layout whole",
+                        test.name,
+                        listed(&test.measures.iter().map(|m| m.name.as_str()).collect::<Vec<_>>())
+                    ),
+                );
             }
         }
     }

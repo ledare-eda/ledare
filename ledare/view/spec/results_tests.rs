@@ -2068,14 +2068,16 @@ mod reading {
             }
         }
 
-        // An expression the view cannot evaluate (reads layout().area before layout)
-        // produces a plain note rather than a red runner error, even on a real
-        // runner report produced when layout().area was present.
+        // An expression the view cannot evaluate (reads the layout's
+        // coupling, which the view's block doesn't carry) produces a plain
+        // note rather than a red runner error, even on a real runner report.
+        // A statistic reads no layout().area, which a test of measures
+        // doesn't read (spec_format's checker).
         let layout_spec: &'static str = Box::leak(
             crate::testing::SPEC
                 .replace(
                     "        \"area\": test(",
-                    "        \"layout_mc\": test(\n            measures = [m := monte_carlo(bench().gain, samples = 3)],\n            expect = [at_most(mean(m.high * layout().area), q(\"1 V*m^2\"), label = \"lay_mean\")],\n        ),\n        \"area\": test(",
+                    "        \"layout_mc\": test(\n            measures = [m := monte_carlo(bench().gain, samples = 3)],\n            expect = [at_most(mean(m.high * layout().coupling[\"inp\"][\"out\"]), q(\"1 V*F\"), label = \"lay_mean\")],\n        ),\n        \"area\": test(",
                 )
                 .into_boxed_str(),
         );
@@ -2084,7 +2086,7 @@ mod reading {
             ("layout_mc/0/m/1", probe_result(2.0, 0.4, &[])),
             ("layout_mc/0/m/2", probe_result(2.0, 0.6, &[])),
         ]);
-        let lay_check = evaluated_check_with_area(
+        let lay_check = evaluated_check_allowing_errors(
             layout_spec,
             "layout_mc",
             lay_extracted,
@@ -2255,8 +2257,16 @@ mod reading {
             // Encoded JSON must never write dB mean/sigma or bogus mk conversion.
             let mut json = String::new();
             crate::results_html::json(&view, &mut json, false);
-            assert!(json.contains("\"u\":\"V/V\""), "{order_name}: {json}");
-            assert!(!json.contains("\"u\":\"dB\""), "{order_name}: {json}");
+            // Of the test's own lines: another test's, which the check holds
+            // nothing of, is written in its spec's limit's unit, dB of
+            // `response/gain`.
+            for label in ["mean_gain", "sigma_gain"] {
+                let line = format!("{{\"t\":\"db_first\",\"l\":\"{label}\",\"e\":\"{label}\",");
+                assert!(
+                    json.contains(&format!("{line}\"u\":\"V/V\"")),
+                    "{order_name}: {json}"
+                );
+            }
             assert!(
                 !json.contains("\"mk\":"),
                 "{order_name}: same V/V unit needs no mk"
@@ -3409,5 +3419,725 @@ spec(
             "{}",
             smp.members[3].note
         );
+    }
+}
+
+/// The limit of a line that its check holds nothing of: its expectation's
+/// own, where it is one at every condition (`stated_limit`), written as a
+/// measured line's, and in the unit of its line in the other check.
+mod stated {
+    use buffa::MessageField;
+    use measurement_rust_proto::ledare::{Limit, limit};
+    use spec_report_rust_proto::ledare::ExpectationSummary;
+
+    use crate::proto;
+    use crate::results::{limit_text, stated_limit};
+    use crate::testing::{Netlist, check, check_leaving_nominal, made_with, measured};
+
+    fn evaluated(value: proto::evaluated::Value) -> proto::Evaluated {
+        proto::Evaluated {
+            value: Some(value),
+            ..Default::default()
+        }
+    }
+
+    /// A bound of `role`, `value` in `unit` at every condition.
+    fn fixed(role: &str, value: f64, unit: &str) -> proto::Limit {
+        proto::Limit {
+            role: role.to_string(),
+            evaluated: MessageField::some(evaluated(proto::evaluated::Value::Fixed(Box::new(
+                proto::Figure {
+                    value,
+                    unit: unit.to_string(),
+                    ..Default::default()
+                },
+            )))),
+            ..Default::default()
+        }
+    }
+
+    fn expectation(kind: &str, limits: Vec<proto::Limit>) -> proto::Expectation {
+        proto::Expectation {
+            label: "x".to_string(),
+            kind: kind.to_string(),
+            limits,
+            ..Default::default()
+        }
+    }
+
+    /// `e`'s stated limit as a measured line writes it, in `unit`.
+    fn written(e: &proto::Expectation, unit: &str) -> Option<String> {
+        stated_limit(e).map(|(limit, from)| limit_text(&limit, &from, unit))
+    }
+
+    #[test]
+    fn a_limit_that_is_one_at_every_condition_is_bounded_as_the_runner_bounds_it() {
+        let at_most = expectation("at_most", vec![fixed("limit", 38.25, "um^2")]);
+        let (found, unit) = stated_limit(&at_most).expect("a limit");
+        assert_eq!(
+            found,
+            Limit {
+                kind: Some(limit::Kind::AtMost(38.25)),
+                ..Default::default()
+            }
+        );
+        assert_eq!(unit, "um^2");
+        assert_eq!(written(&at_most, "um^2").as_deref(), Some("≤ 38.25 um^2"));
+        let at_least = expectation("at_least", vec![fixed("limit", 40.0, "dB")]);
+        assert_eq!(written(&at_least, "dB").as_deref(), Some("≥ 40 dB"));
+        // A range's bounds in one unit.
+        let between = expectation(
+            "between",
+            vec![fixed("low", 0.5, "V"), fixed("high", 0.9, "V")],
+        );
+        assert_eq!(written(&between, "V").as_deref(), Some("0.5 V to 0.9 V"));
+        // A tolerance in its target's differences, K of degC, dB of a level.
+        let within = expectation(
+            "within",
+            vec![fixed("target", 27.0, "degC"), fixed("tolerance", 3.0, "K")],
+        );
+        assert_eq!(written(&within, "degC").as_deref(), Some("24 °C to 30 °C"));
+        let within = expectation(
+            "within",
+            vec![fixed("target", 10.0, "dBm"), fixed("tolerance", 2.0, "dB")],
+        );
+        assert_eq!(written(&within, "dBm").as_deref(), Some("8 dBm to 12 dBm"));
+        let within = expectation(
+            "within",
+            vec![fixed("target", 900.0, "mV"), fixed("tolerance", 10.0, "mV")],
+        );
+        assert_eq!(written(&within, "mV").as_deref(), Some("890 mV to 910 mV"));
+        // A fraction of the target's size either side of it, a number's
+        // unit "1", as the runner's; of a fraction in %, its number.
+        let relative = expectation(
+            "within_relative",
+            vec![fixed("target", -2.0, "uA"), fixed("fraction", 0.1, "")],
+        );
+        assert_eq!(
+            written(&relative, "uA").as_deref(),
+            Some("-2.2 uA to -1.8 uA")
+        );
+        let relative = expectation(
+            "within_relative",
+            vec![fixed("target", 4.0, "V"), fixed("fraction", 25.0, "%")],
+        );
+        assert_eq!(written(&relative, "V").as_deref(), Some("3 V to 5 V"));
+        let number = expectation("at_least", vec![fixed("limit", 2.0, "")]);
+        assert_eq!(
+            stated_limit(&number).map(|(_, unit)| unit).as_deref(),
+            Some("1")
+        );
+        // A limit that holds a guideline is its own bound, which `holds`
+        // only names, as the runner records it (recording.rs, `made`).
+        let mut holds = expectation("at_most", vec![fixed("limit", 0.1, "V/V")]);
+        holds.holds = "RESISTOR_SIZE".to_string();
+        assert_eq!(written(&holds, "V/V").as_deref(), Some("≤ 0.1 V/V"));
+        let mut holds = expectation(
+            "within",
+            vec![fixed("target", 0.9, "V"), fixed("tolerance", 0.01, "V")],
+        );
+        holds.holds = "SUPPLY_WIRING".to_string();
+        assert_eq!(written(&holds, "V").as_deref(), Some("0.89 V to 0.91 V"));
+    }
+
+    /// Of each shape, what the runner refuses (recording.rs, limits.rs):
+    /// the view states none of it.
+    #[test]
+    fn a_limit_that_the_runner_refuses_is_none() {
+        // A range's bounds in two units, though they convert.
+        let between = expectation(
+            "between",
+            vec![fixed("low", 0.5, "V"), fixed("high", 900.0, "mV")],
+        );
+        assert_eq!(stated_limit(&between), None);
+        // An empty range.
+        let empty = expectation(
+            "between",
+            vec![fixed("low", 0.9, "V"), fixed("high", 0.5, "V")],
+        );
+        assert_eq!(stated_limit(&empty), None);
+        // A tolerance in another unit than its target's differences: of the
+        // same dimension, or a ratio about a level, which only a logarithm
+        // would take into dB.
+        let within = expectation(
+            "within",
+            vec![fixed("target", 0.9, "V"), fixed("tolerance", 10.0, "mV")],
+        );
+        assert_eq!(stated_limit(&within), None);
+        let level = expectation(
+            "within",
+            vec![fixed("target", 10.0, "dBm"), fixed("tolerance", 2.0, "V/V")],
+        );
+        assert_eq!(stated_limit(&level), None);
+        let level = expectation(
+            "within",
+            vec![fixed("target", 40.0, "dB"), fixed("tolerance", 1.0, "V/V")],
+        );
+        assert_eq!(stated_limit(&level), None);
+        // A negative tolerance, or fraction, of which the range is empty.
+        let negative = expectation(
+            "within",
+            vec![fixed("target", 1.0, "V"), fixed("tolerance", -0.1, "V")],
+        );
+        assert_eq!(stated_limit(&negative), None);
+        let negative = expectation(
+            "within_relative",
+            vec![fixed("target", 4.0, "V"), fixed("fraction", -0.25, "")],
+        );
+        assert_eq!(stated_limit(&negative), None);
+        // A bound that isn't finite.
+        let infinite = expectation("at_least", vec![fixed("limit", f64::INFINITY, "dB")]);
+        assert_eq!(stated_limit(&infinite), None);
+        // A guideline held by a lower bound, which recording refuses.
+        let mut holds = expectation("at_least", vec![fixed("limit", 0.1, "V/V")]);
+        holds.holds = "RESISTOR_SIZE".to_string();
+        assert_eq!(stated_limit(&holds), None);
+    }
+
+    #[test]
+    fn a_limit_that_is_no_one_figure_is_none() {
+        // A functional check, of no bound.
+        assert_eq!(stated_limit(&expectation("is_true", Vec::new())), None);
+        // A bound that varies with the condition.
+        let by_condition = expectation(
+            "at_least",
+            vec![proto::Limit {
+                role: "limit".to_string(),
+                evaluated: MessageField::some(evaluated(proto::evaluated::Value::Range(Box::new(
+                    proto::Range {
+                        low: MessageField::some(proto::Figure {
+                            value: 0.8,
+                            unit: "V".to_string(),
+                            ..Default::default()
+                        }),
+                        high: MessageField::some(proto::Figure {
+                            value: 1.0,
+                            unit: "V".to_string(),
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    },
+                )))),
+                ..Default::default()
+            }],
+        );
+        assert_eq!(stated_limit(&by_condition), None);
+        // Each key's own, read across a collection after simulation, or a
+        // bound that reads the layout.
+        let each = expectation(
+            "at_least",
+            vec![proto::Limit {
+                role: "limit".to_string(),
+                written: "each(point.weights)".to_string(),
+                evaluated: MessageField::some(evaluated(proto::evaluated::Value::Unavailable(
+                    "each key's own, read across the measured collection".to_string(),
+                ))),
+                ..Default::default()
+            }],
+        );
+        assert_eq!(stated_limit(&each), None);
+        // One bound of two unknown.
+        let half = expectation("between", vec![fixed("low", 0.5, "V")]);
+        assert_eq!(stated_limit(&half), None);
+        // A relative tolerance about a quantity whose 0 is none, as the
+        // runner refuses it.
+        let level = expectation(
+            "within_relative",
+            vec![fixed("target", 20.0, "dB"), fixed("fraction", 0.1, "")],
+        );
+        assert_eq!(stated_limit(&level), None);
+    }
+
+    /// A check after layout's measurement of `nominal/level`, 1.2 V against
+    /// 0.89 V to 0.91 V, beside `response/gain`'s.
+    fn check_measuring_level() -> crate::results::Check {
+        let mut found = check(Netlist::EXTRACTED, "amp_0_extracted", [33.5, 29.0, 32.0]);
+        let mut level = measured("nominal", "level", "tt", 27.0, 1.2, 0.0);
+        level.unit = "V".to_string();
+        level.limit = MessageField::some(Limit {
+            kind: Some(limit::Kind::Between(Box::new(
+                measurement_rust_proto::ledare::Range {
+                    low: 0.89,
+                    high: 0.91,
+                    ..Default::default()
+                },
+            ))),
+            ..Default::default()
+        });
+        level.passed = false;
+        level.margin = 0.91 - 1.2;
+        level.relative_margin = level.margin / 0.01;
+        level.no_relative_margin = false;
+        let report = &mut found.reports[0];
+        report.expectations.push(ExpectationSummary {
+            test: "test_nominal".to_string(),
+            label: "level".to_string(),
+            passed: false,
+            evaluations: 1,
+            failures: 1,
+            worst: MessageField::some(level.clone()),
+            ..Default::default()
+        });
+        report.measurements.push(level);
+        found
+    }
+
+    fn line<'a>(results: &'a proto::Results, test: &str, label: &str) -> &'a proto::Line {
+        results
+            .lines
+            .iter()
+            .find(|l| l.test == test && l.label == label)
+            .unwrap_or_else(|| panic!("no {test}/{label}"))
+    }
+
+    /// A line that the check before layout leaves to the check after it
+    /// takes its spec's limit, in the unit of its own largest bound on a
+    /// page before layout alone, and in its measured line's unit after
+    /// layout beside one, which keeps its own; a test that the report holds
+    /// an error of keeps none.
+    #[test]
+    fn a_line_left_to_layout_takes_its_spec_limit() {
+        let alone = made_with(Some(check_leaving_nominal()), None);
+        let before = alone.schematic.as_option().expect("before layout");
+        let level = line(before, "nominal", "level");
+        assert!(!level.checked);
+        assert_eq!(level.limit, "890 mV to 910 mV");
+        assert_eq!(level.unit, "mV");
+        assert_eq!(level.worst, -1);
+        assert!(level.cells.iter().all(|c| !c.measured));
+        // `response` has an error at a condition: its unmeasured line
+        // `high` keeps none.
+        assert_eq!(line(before, "response", "high").limit, "");
+        // Its measured line keeps the report's.
+        assert_eq!(line(before, "response", "gain").limit, "≥ 30 dB");
+
+        let beside = made_with(Some(check_leaving_nominal()), Some(check_measuring_level()));
+        let after = beside.extracted.as_option().expect("after layout");
+        let measured = line(after, "nominal", "level");
+        assert_eq!(measured.unit, "V");
+        assert_eq!(measured.limit, "0.89 V to 0.91 V");
+        let before = beside.schematic.as_option().expect("before layout");
+        let level = line(before, "nominal", "level");
+        assert_eq!(level.limit, "0.89 V to 0.91 V");
+        assert_eq!(level.unit, "V");
+        assert_eq!(level.difference_unit, "V");
+        assert_eq!(
+            (level.stated_low, level.stated_high),
+            (Some(0.89), Some(0.91))
+        );
+        assert!(!level.checked);
+    }
+
+    /// A line of `t/x`, of the stated limit `limit` from `low` in `unit`
+    /// and no measurement, or measured in `unit`.
+    fn bare(limit: &str, unit: &str, low: Option<f64>, measured: bool) -> proto::Line {
+        proto::Line {
+            test: "t".to_string(),
+            label: "x".to_string(),
+            expectation: "x".to_string(),
+            limit: limit.to_string(),
+            unit: unit.to_string(),
+            difference_unit: unit.to_string(),
+            checked: measured,
+            stated_low: low,
+            cells: vec![proto::Cell {
+                measured,
+                ..Default::default()
+            }],
+            ..Default::default()
+        }
+    }
+
+    /// Beside a measured line in another unit, a stated limit takes that
+    /// unit only where every bound converts to it, finite: -1 V/V and
+    /// 0 V/V are no level in dB, though 1 V/V converts, and keep their own.
+    #[test]
+    fn a_stated_limit_takes_the_other_check_s_unit_where_each_bound_converts() {
+        let aligned = |bound: f64| {
+            let tests = vec![proto::Test {
+                name: "t".to_string(),
+                expectations: vec![expectation("at_least", vec![fixed("limit", bound, "V/V")])],
+                ..Default::default()
+            }];
+            let own = limit_text(&expectations::limits::at_least(bound), "V/V", "V/V");
+            let mut before = proto::Results {
+                lines: vec![bare(&own, "V/V", Some(bound), false)],
+                ..Default::default()
+            };
+            let mut after = proto::Results {
+                lines: vec![bare("≥ 0 dB", "dB", None, true)],
+                ..Default::default()
+            };
+            crate::results::align_stated(&tests, &mut before, &mut after);
+            before.lines.remove(0)
+        };
+        for bound in [-1.0, 0.0] {
+            let line = aligned(bound);
+            assert_eq!(line.unit, "V/V", "{bound}");
+            assert_eq!(line.limit, format!("≥ {bound} V/V"), "{bound}");
+            assert_eq!(line.stated_low, Some(bound), "{bound}");
+        }
+        let line = aligned(2.0);
+        assert_eq!(line.unit, "dB");
+        assert_eq!(line.limit, "≥ 6.021 dB");
+        assert!((line.stated_low.expect("a bound") - 6.0206).abs() < 1e-4);
+        assert_eq!(line.difference_unit, "dB");
+    }
+}
+
+/// A line's limit stated before its measurement reads exactly as the same
+/// line's once measured, for the same spec, requirements and conditions,
+/// in each of the view's outputs: the line, the page's data, the static
+/// page and the summary; and a limit that the view can't know so states
+/// none.
+mod stated_alike {
+    use buffa::{EnumValue, MessageField};
+    use expectations::recording::{Expectation as Recording, Made, Refusal};
+    use expectations::values::Given;
+    use holds_rust_proto::ledare::Holds;
+    use measurement_rust_proto::ledare::Measurement;
+    use spec_report_rust_proto::ledare::ExpectationSummary;
+
+    use crate::proto::{self, BenchView};
+    use crate::results::stated_limit;
+    use crate::testing::{Netlist, SPEC, check, made_of, measured, q};
+
+    /// The tests' spec with a test of each limit's shape, in units that the
+    /// page writes otherwise than the spec does (`display::unit`), and a
+    /// test whose bound varies with the condition, in mV and in V.
+    fn spec() -> &'static str {
+        let tests = r#"        "shapes": test(
+            measures = [open := bench().open_gain],
+            expect = [
+                at_least(open.gain, q("40 dB"), label = "db"),
+                at_most(open.high * q("1 nV/Hz^(1/2)") / q("1 V"), q("5 nV/Hz^(1/2)"), label = "noise"),
+                at_most(open.high * q("1 uV/(%/mm)") / q("1 V"), q("8 uV/(%/mm)"), label = "drift"),
+                at_most(open.high * q("1 %/um") / q("1 V"), q("3 %/um"), label = "slope"),
+                between(open.high * q("1 deg") / q("1 V"), q("45 deg"), q("90 deg"), label = "phase"),
+                between(open.duty, q("40 %"), q("60 %"), label = "duty"),
+                within(open.high, q("900 mV"), q("10 mV"), label = "centre"),
+                within(open.gain, q("20 dB"), q("1 dB"), label = "gain_db"),
+                within_relative(open.gain, q("2 V/V"), 0.1, label = "ratio"),
+                at_most(open.high, q("900 mV"), label = "drop", holds = "SUPPLY_WIRING"),
+                between(open.high, q("800 mV"), q("950 mV"), label = "band", holds = "SUPPLY_WIRING"),
+                within(open.high, q("900 mV"), q("10 mV"), label = "near", holds = "SUPPLY_WIRING"),
+                within_relative(open.high, q("900 mV"), 0.05, label = "rel", holds = "SUPPLY_WIRING"),
+            ],
+        ),
+        "swept": test(
+            conditions = sweep("target", q("500 mV"), q("1.2 V")),
+            measures = [swept := bench().gain],
+            expect = [
+                at_least(swept.high, condition()["target"], label = "vout"),
+                at_least(swept.high, min(condition()["target"], q("0.4 V")), label = "floor"),
+            ],
+        ),
+"#;
+        let anchor = "        \"area\": test(";
+        assert!(SPEC.contains(anchor));
+        Box::leak(
+            SPEC.replace(anchor, &format!("{tests}{anchor}"))
+                .into_boxed_str(),
+        )
+    }
+
+    /// The runner's measurement of `label`, `value` in `unit`, under the
+    /// limit that `made` makes, at the test's one condition, as recording.rs
+    /// records it.
+    fn recorded(
+        label: &str,
+        (value, unit): (f64, &str),
+        holds: Holds,
+        made: impl FnOnce(&Recording) -> Result<Made, Refusal>,
+    ) -> Measurement {
+        let expectation = Recording::new(
+            label,
+            false,
+            vec![(String::new(), Given::Quantity(q(value, unit)))],
+            EnumValue::from(holds),
+        )
+        .unwrap_or_else(|e| panic!("{label}: {e}"));
+        let mut found = made(&expectation)
+            .unwrap_or_else(|e| panic!("{label}: {e}"))
+            .record()
+            .unwrap_or_else(|e| panic!("{label}: {e}"));
+        let at = measured("shapes", label, "tt", 27.0, 0.0, 0.0);
+        found.test = at.test;
+        found.condition = at.condition;
+        found
+    }
+
+    /// Each shape's measurement, as the runner records it of the spec's
+    /// expectation.
+    fn measurements() -> Vec<Measurement> {
+        let none = Holds::HOLDS_UNSPECIFIED;
+        let wiring = Holds::SUPPLY_WIRING;
+        vec![
+            recorded("db", (45.0, "dB"), none, |e| e.at_least(&q(40.0, "dB"))),
+            recorded("noise", (4.0, "nV/Hz^(1/2)"), none, |e| {
+                e.at_most(&q(5.0, "nV/Hz^(1/2)"))
+            }),
+            recorded("drift", (6.0, "uV/(%/mm)"), none, |e| {
+                e.at_most(&q(8.0, "uV/(%/mm)"))
+            }),
+            recorded("slope", (2.0, "%/um"), none, |e| e.at_most(&q(3.0, "%/um"))),
+            recorded("phase", (60.0, "deg"), none, |e| {
+                e.between(&q(45.0, "deg"), &q(90.0, "deg"))
+            }),
+            recorded("duty", (50.0, "%"), none, |e| {
+                e.between(&q(40.0, "%"), &q(60.0, "%"))
+            }),
+            recorded("centre", (905.0, "mV"), none, |e| {
+                e.within(&q(900.0, "mV"), &q(10.0, "mV"))
+            }),
+            recorded("gain_db", (20.5, "dB"), none, |e| {
+                e.within(&q(20.0, "dB"), &q(1.0, "dB"))
+            }),
+            recorded("ratio", (2.05, "V/V"), none, |e| {
+                e.within_relative(&q(2.0, "V/V"), 0.1)
+            }),
+            recorded("drop", (850.0, "mV"), wiring, |e| {
+                e.at_most(&q(900.0, "mV"))
+            }),
+            recorded("band", (900.0, "mV"), wiring, |e| {
+                e.between(&q(800.0, "mV"), &q(950.0, "mV"))
+            }),
+            recorded("near", (905.0, "mV"), wiring, |e| {
+                e.within(&q(900.0, "mV"), &q(10.0, "mV"))
+            }),
+            recorded("rel", (910.0, "mV"), wiring, |e| {
+                e.within_relative(&q(900.0, "mV"), 0.05)
+            }),
+        ]
+    }
+
+    const LABELS: [&str; 13] = [
+        "db", "noise", "drift", "slope", "phase", "duty", "centre", "gain_db", "ratio", "drop",
+        "band", "near", "rel",
+    ];
+
+    /// A check of `netlist` that measures the shapes where `measuring`
+    /// says, else holds nothing of them, as one that left them out.
+    fn check_of(netlist: Netlist, module: &str, measuring: bool) -> crate::results::Check {
+        let mut found = check(netlist, module, [34.0, 31.0, 33.0]);
+        if measuring {
+            let report = &mut found.reports[0];
+            for m in measurements() {
+                report.expectations.push(ExpectationSummary {
+                    test: m.test.clone(),
+                    label: m.label.clone(),
+                    passed: m.passed,
+                    evaluations: 1,
+                    failures: i32::from(!m.passed),
+                    worst: MessageField::some(m.clone()),
+                    ..Default::default()
+                });
+                report.measurements.push(m);
+            }
+        }
+        found
+    }
+
+    fn view(
+        schematic: crate::results::Check,
+        extracted: Option<crate::results::Check>,
+    ) -> BenchView {
+        made_of(spec(), Some(schematic), extracted)
+            .unwrap_or_else(|errors| panic!("the view: {}", errors.join("\n")))
+    }
+
+    fn line<'a>(results: &'a proto::Results, test: &str, label: &str) -> &'a proto::Line {
+        results
+            .lines
+            .iter()
+            .find(|l| l.test == test && l.label == label)
+            .unwrap_or_else(|| panic!("no {test}/{label}"))
+    }
+
+    /// The JSON string that follows `key` from `at` in `text`, as written.
+    fn string_after<'a>(text: &'a str, key: &str) -> &'a str {
+        let start = text.find(key).expect(key) + key.len();
+        let rest = &text[start..];
+        assert!(rest.starts_with('"'), "{key}: {rest}");
+        let end = rest[1..].find('"').expect("its end") + 1;
+        &rest[1..end]
+    }
+
+    /// The page's data of each line `shapes/<label>` in `json`, each
+    /// check's: its unit and its limit, `u` and `lim`.
+    fn page_data<'a>(json: &'a str, test: &str, label: &str) -> Vec<(&'a str, &'a str)> {
+        let prefix = format!("{{\"t\":\"{test}\",\"l\":\"{label}\",");
+        json.match_indices(&prefix)
+            .map(|(at, _)| {
+                let rest = &json[at..];
+                (string_after(rest, "\"u\":"), string_after(rest, "\"lim\":"))
+            })
+            .collect()
+    }
+
+    /// What the page and the summary say of `test/label`'s limit: the
+    /// line's limit and unit, its page data's, the static page's Limit and
+    /// Unit cells, and the summary's words.
+    fn shown(view: &BenchView, test: &str, label: &str) -> Vec<String> {
+        let results = view.schematic.as_option().expect("a check");
+        let found = line(results, test, label);
+        let mut json = String::new();
+        crate::results_html::json(view, &mut json, false);
+        let data = page_data(&json, test, label);
+        assert_eq!(data.len(), 1, "{test}/{label}: {json}");
+        let fallback = crate::live::fallback(view).into_string();
+        let row = format!("<td class=\"line\">{label}</td><td>");
+        let at = fallback
+            .find(&row)
+            .unwrap_or_else(|| panic!("{row}: {fallback}"))
+            + row.len();
+        let rest = &fallback[at..];
+        let limit = &rest[..rest.find("</td>").expect("its end")];
+        let unit_cell = "<td class=\"unit\">";
+        let unit_at = rest.find(unit_cell).expect("its unit") + unit_cell.len();
+        let unit = &rest[unit_at..unit_at + rest[unit_at..].find("</td>").expect("its end")];
+        let summary = crate::summary::render(view);
+        let words = format!("  {test}/{label}: ");
+        let at = summary
+            .find(&words)
+            .unwrap_or_else(|| panic!("{words}: {summary}"))
+            + words.len();
+        let said = &summary[at..at + summary[at..].find(';').expect("its end")];
+        vec![
+            found.limit.clone(),
+            found.unit.clone(),
+            data[0].0.to_string(),
+            data[0].1.to_string(),
+            limit.to_string(),
+            unit.to_string(),
+            said.to_string(),
+        ]
+    }
+
+    #[test]
+    fn a_stated_limit_reads_as_the_measured_line_s() {
+        let before = view(check_of(Netlist::SCHEMATIC, "amp_0", false), None);
+        let after = view(check_of(Netlist::SCHEMATIC, "amp_0", true), None);
+        for label in LABELS {
+            let stated = shown(&before, "shapes", label);
+            let measured = shown(&after, "shapes", label);
+            assert!(
+                !line(
+                    after.schematic.as_option().expect("a check"),
+                    "shapes",
+                    label
+                )
+                .cells
+                .iter()
+                .all(|c| !c.measured),
+                "{label} is measured"
+            );
+            assert!(!stated[0].is_empty(), "{label} states its limit");
+            assert_eq!(stated, measured, "{label}");
+        }
+        // As a measured line writes them: a unit that the page writes
+        // otherwise than the spec once, after the limit, in its own column.
+        assert_eq!(
+            shown(&before, "shapes", "noise"),
+            [
+                "≤ 5 nV/Hz^(1/2)",
+                "nV/Hz^(1/2)",
+                "nV/√Hz",
+                "≤ 5 nV/√Hz",
+                "≤ 5",
+                "nV/√Hz",
+                "limit ≤ 5 nV/Hz^(1/2)"
+            ]
+        );
+        assert_eq!(
+            shown(&before, "shapes", "phase")[2..6],
+            ["°", "45 to 90°", "45° to 90°", ""]
+        );
+        assert_eq!(
+            shown(&before, "shapes", "centre")[2..6],
+            ["mV", "890 to 910 mV", "890 to 910", "mV"]
+        );
+    }
+
+    /// Before layout beside the check after layout that measures them,
+    /// each stage's line of a shape writes one limit in one unit.
+    #[test]
+    fn a_stated_limit_reads_as_the_other_check_s_measured_line() {
+        let page = view(
+            check_of(Netlist::SCHEMATIC, "amp_0", false),
+            Some(check_of(Netlist::EXTRACTED, "amp_0_extracted", true)),
+        );
+        let mut json = String::new();
+        crate::results_html::json(&page, &mut json, false);
+        let before = page.schematic.as_option().expect("before layout");
+        let after = page.extracted.as_option().expect("after layout");
+        for label in LABELS {
+            let (stated, measured) = (line(before, "shapes", label), line(after, "shapes", label));
+            assert!(!stated.limit.is_empty(), "{label}");
+            assert_eq!(
+                (&stated.limit, &stated.unit),
+                (&measured.limit, &measured.unit),
+                "{label}"
+            );
+            let data = page_data(&json, "shapes", label);
+            assert_eq!(data.len(), 2, "{label}: {json}");
+            assert_eq!(data[0], data[1], "{label}");
+        }
+    }
+
+    /// A bound by condition, in mV at one and in V at the other, is no one
+    /// limit: the spec's value is its range, and the line states none.
+    #[test]
+    fn a_bound_by_condition_in_two_units_states_none() {
+        let page = view(check_of(Netlist::SCHEMATIC, "amp_0", false), None);
+        let swept = page
+            .tests
+            .iter()
+            .find(|t| t.name == "swept")
+            .expect("the test");
+        let vout = &swept.expectations[0];
+        let bound = vout.limits[0].evaluated.as_option();
+        assert_eq!(
+            crate::testing::shown(bound),
+            "500 mV to 1.2 V over 2 conditions"
+        );
+        assert_eq!(stated_limit(vout), None);
+        let results = page.schematic.as_option().expect("a check");
+        let found = line(results, "swept", "vout");
+        assert_eq!((found.limit.as_str(), found.stated_low), ("", None));
+        let said = crate::summary::render(&page);
+        assert!(said.contains("  swept/vout: limit unavailable;"), "{said}");
+    }
+
+    /// A bound that agrees at every condition but in two units, as
+    /// `min(condition()["target"], q("0.4 V"))` is 400 mV at 500 mV and
+    /// 0.4 V at 1.2 V, is no one limit: the runner records each condition's
+    /// in its own unit and refuses the label recorded in two
+    /// (ledare/spec/summaries.rs, `unit_problems`), so its measured line has
+    /// no limit, and nor has the line before it is measured.
+    #[test]
+    fn a_bound_that_agrees_in_two_units_by_condition_states_none() {
+        let page = view(check_of(Netlist::SCHEMATIC, "amp_0", false), None);
+        let swept = page
+            .tests
+            .iter()
+            .find(|t| t.name == "swept")
+            .expect("the test");
+        let floor = &swept.expectations[1];
+        assert_eq!(floor.label, "floor");
+        let bound = floor.limits[0].evaluated.as_option();
+        assert_eq!(
+            crate::testing::shown(bound),
+            "(400 mV at every condition, but in mV and V by condition, of no one unit)"
+        );
+        assert_eq!(stated_limit(floor), None);
+        let results = page.schematic.as_option().expect("a check");
+        let found = line(results, "swept", "floor");
+        assert_eq!(
+            (found.limit.as_str(), found.stated_low, found.stated_high),
+            ("", None, None)
+        );
+        let said = crate::summary::render(&page);
+        assert!(said.contains("  swept/floor: limit unavailable;"), "{said}");
     }
 }

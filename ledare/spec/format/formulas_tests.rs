@@ -280,7 +280,7 @@ fn a_formula_reads_the_words_and_the_formulas_above_it() {
             "at_most(layout().area, x"
         ),
         [
-            "spec:1:5: a formula reads no layout(): an expectation reads it in place, so that what a test reads of the layout, which a sweep draws for it, stands in the test"
+            "spec:1:5: a formula reads no layout(): an expectation reads it in place, so that what a test reads of the drawn layout, which only the check after layout reads, stands in the test"
         ]
     );
     assert_eq!(

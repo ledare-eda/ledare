@@ -9,9 +9,10 @@ well as the quads.
 The spec's gradient test (ota_low_offset.spec) measures both before layout,
 on the schematic written a finger at a time at its fingers' places in the
 low-offset cell, which its layout action drew from its stick diagram
-(ota_low_offset.stk): the quads in the block's own spec check before
-layout, `:ota_low_offset_<pdk>_report`, and the plain pair in a check of
-the gradient test alone, `:ota_low_offset_<pdk>_plain_pair_report`, whose
+(ota_low_offset.stk), each in a check of the gradient test alone: the quads
+in `:ota_low_offset_<pdk>_quads_report`, whose block under test is the
+block's own, and the plain pair in `:ota_low_offset_<pdk>_plain_pair_report`,
+whose
 block under test is the block's with each of the pair's and the load's
 fingers given to the member on its side of the axis (plain_pair_dut.py): M1
 and M3 left, M2 and M4 right, as `M1 | M2` under `M3 | M4` draws them. The

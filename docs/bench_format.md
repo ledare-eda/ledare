@@ -141,8 +141,8 @@ spec(
   `r().x`, `condition().vdd`, and of a spec's `process()`, `q(...)`, `to(...)`,
   `pi()`, and the formulas bound above it; never a fixture's parameter, a
   measure, a statistic or `layout().area`, which an expectation reads in place,
-  so that what a test reads of the layout, which a sweep draws for it, stands in
-  the test.
+  so that what a test reads of the drawn layout, which only the check after
+  layout reads, stands in the test.
 - A use reads it at its own condition, an instance's own `at = pvt(...)` too, as
   its expression written in place would give it: the same doubles, and a number
   where its expression is one, which scales a statistic. It is evaluated once a
@@ -331,7 +331,11 @@ follower = fixture(
     layout alone; a block without a layout has no results after layout, and its
     `<block>_<pdk>_verification_view` is its
     `<block>_<pdk>_prelayout_verification_view` (an alias, built once), so that
-    every block with a spec has both names. Each target's `fragment` output
+    every block with a spec has both names. The page before layout alone reads
+    none of the layout, as the check that it shows doesn't, so it builds where
+    the layout doesn't draw; a line whose test that check leaves out, as it
+    needs the drawn layout, shows "needs layout" there, and "after layout" on
+    the page that holds the check after layout. Each target's `fragment` output
     group (`--output_groups=fragment`) writes the view alone (`*_fragment.html`)
     for a page that holds several; by default the page omits saved simulator
     vectors for calls whose type draws a figure and trims each check's curves,
@@ -557,6 +561,13 @@ spec(
   `threshold_sensitivity(cases.offset)`; and the framework's `layout().area`,
   `layout().width`, `process().threshold_gradient` and
   `process().current_factor_gradient`.
+- `layout().area` and `layout().width` are the size of the cell that the block's
+  layout draws, which only the check after layout reads: the check before layout
+  leaves a test that reads either out whole, Unchecked, as it does a test that
+  measures under the gradients across the die. So a test that reads the size
+  measures nothing, which the checker refuses otherwise: the size is a test of
+  its own, as
+  `"area": test(expect = [at_most(layout().area, r().max_area, label = "area")])`.
 - The layout's coupling into a sensitive net of the block's schematic, a bias
   port's too, is `layout().coupling["ibias"]`, a map by aggressor of the
   capacitance in F that the extracted block's wiring couples into it: a mirrored

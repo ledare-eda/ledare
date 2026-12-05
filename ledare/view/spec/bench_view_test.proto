@@ -47,4 +47,6 @@ message ProbeResult {
   // A second map of messages for testing two collections whose members share
   // a key in one figure.
   map<string, ProbeSpan> alt_outputs = 5;
+  // A figure of no unit, as a duty cycle is, which a limit in % holds.
+  ledare.Quantity duty = 6 [(ledare.dimension) = "1"];
 }

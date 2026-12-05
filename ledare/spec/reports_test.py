@@ -336,6 +336,31 @@ class SpecTestTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("the reports have no test test_missing", printed)
 
+    def test_it_prints_only_the_selected_tests_that_need_the_layout(self) -> None:
+        """A test that the check before layout leaves out, as it needs the
+        drawn layout, is printed Unchecked only where `--test` selects it,
+        or selects none."""
+        report = _passing()
+        report.left_to_layout.add(
+            test="test_area",
+            labels=["area"],
+            why="it reads the drawn cell's size, layout().area or layout().width",
+        )
+        paths = _written(report)
+        code, printed = _test(*paths)
+        self.assertEqual(code, 0, printed)
+        self.assertIn("UNCHECKED test_area needs the drawn layout", printed)
+        code, printed = _test(*paths, "--test=test_threshold")
+        self.assertEqual(code, 0, printed)
+        self.assertIn("PASS test_threshold/threshold", printed)
+        self.assertNotIn("test_area", printed)
+        code, printed = _test(*paths, "--test=test_area")
+        self.assertEqual(code, 0, printed)
+        self.assertIn("UNCHECKED test_area needs the drawn layout", printed)
+        self.assertNotIn("test_threshold", printed)
+        selected = reading.select(report, ["test_threshold"])
+        self.assertEqual(list(selected.left_to_layout), [])
+
     def test_reports_of_two_checks_are_refused(self) -> None:
         other = _passing()
         other.pdk = "gf180mcuD"

@@ -29,7 +29,11 @@ A report is named by its path in the runfiles, or by a path; an argument
 reports and what its target lists (ledare/arguments.py). An
 item is a test of the spec, its method without `test_`, and an
 expectation, "delay: energy", as the qualification table names its rows,
-over all its conditions. `--test`, which can be repeated (`bazel test ...
+over all its conditions. A test that a check before layout leaves out, as
+it needs the drawn layout (`SpecReport.left_to_layout`), it prints on a
+line of its own, Unchecked, and passes, promising no check after layout,
+which a target that draws no layout lacks.
+`--test`, which can be repeated (`bazel test ...
 --test_arg=--test=test_offset`), judges only those of the spec's methods,
 and the target's entries of them, from reports that hold all of them, and
 the check's own errors (`reports.CHECKS`) whichever it selects.
@@ -110,6 +114,19 @@ def describe_supply_cap(report: spec_report_pb2.SpecReport) -> str | None:
     and static_levels state 1.1 of nominal."; None where the cap lowers no
     test's supply."""
     return _reading.describe_supply_cap(report.SerializeToString())
+
+
+def describe_supply_caps(
+    reports: Sequence[spec_report_pb2.SpecReport],
+) -> list[str]:
+    """The cap on the supplies of each PDK of `reports`, as
+    `describe_supply_cap` says it, of the capped tests of all its reports,
+    before and after layout, each once: a sentence a PDK whose cap lowers a
+    test's supply. The expectation core merges them
+    (ledare/spec/words.rs, `describe_supply_caps`)."""
+    return _reading.describe_supply_caps(
+        [report.SerializeToString() for report in reports]
+    )
 
 
 def resting(chosen: spec_report_pb2.ChosenMismatch) -> str:
@@ -227,6 +244,16 @@ def describe_unsimulated(left_out: Mapping[str, str]) -> list[str]:
     "Its tests of Monte Carlo samples and under the gradients across the die
     aren't simulated, as its BUILD.bazel lists: <why>"."""
     return _reading.describe_unsimulated(list(left_out.items()))
+
+
+def describe_left_to_layout(report: spec_report_pb2.SpecReport) -> list[str]:
+    """Each test that `report`, of a check before layout, leaves out, as it
+    needs the drawn layout, a line each, as the spec test prints it and the
+    tables say it: "test_area needs the drawn layout, which a check before
+    layout doesn't read: it reads the drawn cell's size, layout().area or
+    layout().width". The expectation core writes it
+    (ledare/spec/words.rs)."""
+    return _reading.describe_left_to_layout(report.SerializeToString())
 
 
 def merge(
@@ -371,15 +398,20 @@ def read(paths: Sequence[str]) -> list[spec_report_pb2.SpecReport]:
 def select(
     report: spec_report_pb2.SpecReport, tests: Sequence[str]
 ) -> spec_report_pb2.SpecReport:
-    """`report` with only the results of `tests`, and the check's own
-    errors (`reports.CHECKS`), which are of no method."""
+    """`report` with only the results of `tests`, of those that it leaves
+    out as they need the drawn layout only `tests`' (`left_to_layout`), and
+    the check's own errors (`reports.CHECKS`), which are of no method."""
     chosen = spec_report_pb2.SpecReport()
     chosen.CopyFrom(report)
     del chosen.measurements[:]
     del chosen.errors[:]
+    del chosen.left_to_layout[:]
     chosen.measurements.extend(m for m in report.measurements if m.test in tests)
     chosen.errors.extend(
         e for e in report.errors if e.test in tests or e.test in CHECKS
+    )
+    chosen.left_to_layout.extend(
+        left for left in report.left_to_layout if left.test in tests
     )
     return chosen
 
@@ -404,9 +436,11 @@ def main(argv: Sequence[str]) -> int:
         return 1
     (report,) = checks
     if args.test:
-        known = {m.test for m in report.measurements} | {
-            e.test for e in report.errors if e.test not in CHECKS
-        }
+        known = (
+            {m.test for m in report.measurements}
+            | {e.test for e in report.errors if e.test not in CHECKS}
+            | {left.test for left in report.left_to_layout}
+        )
         unknown = sorted(set(args.test) - known)
         if unknown:
             print(
@@ -424,7 +458,10 @@ def main(argv: Sequence[str]) -> int:
         {**declined.get(report.pdk, {}), **overridden.get(report.pdk, {})},
     )
     found = problems(report, listed, args.test)
-    if not report.measurements and not report.errors:
+    # A check before layout that leaves every test to the check after
+    # layout, as of a spec whose one test is its area's, records none, and
+    # passes, as its lines say.
+    if not report.measurements and not report.errors and not report.left_to_layout:
         found.append("the reports record no evaluation")
     if found:
         print(f"\n{len(found)} failure(s):")

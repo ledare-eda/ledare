@@ -28,7 +28,7 @@ use spec_format::{
 use crate::BlockUnderTest;
 use crate::compile;
 use crate::conditions::{Condition, gradients, monte_carlo, overridden, resolve, supply_cap};
-use crate::plan::{Check, PlannedType, plan, simulated};
+use crate::plan::{Check, PlannedType, checked, needs_layout, plan, simulated};
 use crate::scope::{Messages, Scope, evaluated};
 use crate::testbench::{GROUND, built, module_hash, problems};
 
@@ -479,6 +479,7 @@ fn planned_of(
         messages: &messages,
         stages,
         unsimulated,
+        defers_layout: false,
     })
 }
 
@@ -1523,6 +1524,131 @@ fn a_search_needs_its_stages_of_the_schedule() {
 }
 
 #[test]
+fn a_test_needs_the_layout_where_it_measures_gradients_or_reads_the_cells_size() {
+    let spec = spec(TESTS);
+    let needing: Vec<(&str, String)> = spec
+        .tests
+        .iter()
+        .filter_map(|test| needs_layout(test).map(|why| (test.name.as_str(), why)))
+        .collect();
+    assert_eq!(
+        needing,
+        [
+            (
+                "slopes",
+                "it measures gains under the gradients across the die, which shift each finger by its place in the drawn cell".to_string()
+            ),
+            (
+                "area",
+                "it reads the drawn cell's size, layout().area or layout().width".to_string()
+            ),
+        ]
+    );
+    // The wiring's coupling, 0 before layout, needs none; the width does.
+    let reads = spec_format::read_spec(&spec_text(
+        r#""coupled": test(expect = [at_most(layout().coupling["ibias"]["clk"], q("1 fF"), label = "coupling")]),
+        "narrow": test(expect = [at_least(q("1 m"), layout().width, label = "width")]),"#,
+    ))
+    .expect("a spec");
+    assert_eq!(needs_layout(&reads.tests[0]), None);
+    assert!(needs_layout(&reads.tests[1]).is_some());
+}
+
+#[test]
+fn a_check_that_defers_the_layout_leaves_its_tests_to_the_check_after_layout() {
+    let spec = spec(TESTS);
+    let names = |unsimulated: &[&str], defers: bool| {
+        let given: Vec<String> = unsimulated.iter().map(|s| s.to_string()).collect();
+        checked(&spec, &given, defers).map(|found| {
+            (
+                found.run.iter().map(|t| t.name.clone()).collect::<Vec<_>>(),
+                found
+                    .left_to_layout
+                    .iter()
+                    .map(|(t, _)| t.name.clone())
+                    .collect::<Vec<_>>(),
+            )
+        })
+    };
+    let strings = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+    // A check after layout, or of a block without a layout, runs every test.
+    assert_eq!(
+        names(&[], false),
+        Ok((
+            strings(&["response", "open", "mismatch", "slopes", "area"]),
+            Vec::new()
+        ))
+    );
+    assert_eq!(
+        names(&[], true),
+        Ok((
+            strings(&["response", "open", "mismatch"]),
+            strings(&["slopes", "area"])
+        ))
+    );
+    // A test that `unsimulated` leaves out waits for no check.
+    assert_eq!(
+        names(&["gradients"], true),
+        Ok((
+            strings(&["response", "open", "mismatch"]),
+            strings(&["area"])
+        ))
+    );
+    // Every test left to the check after layout is no error ...
+    let area = spec_format::read_spec(&spec_text(
+        r#""area": test(expect = [at_most(layout().area, q("1 m^2"), label = "area")]),"#,
+    ))
+    .expect("a spec");
+    let found = checked(&area, &[], true).expect("no error");
+    assert!(found.run.is_empty());
+    assert_eq!(found.left_to_layout.len(), 1);
+    // ... but `unsimulated` that leaves none still is.
+    let slopes = spec_format::read_spec(&spec_text(
+        r#""slopes": test(measures = [gains := gradients(bench().gain)], expect = [at_most(threshold_sensitivity(gains.gain), q("1 m"), label = "slope")]),"#,
+    ))
+    .expect("a spec");
+    assert_eq!(
+        checked(&slopes, &["gradients".to_string()], true).map(|found| found.run.len()),
+        Err("unsimulated leaves none of the spec's tests to run".to_string())
+    );
+}
+
+#[test]
+fn a_check_that_defers_the_layout_plans_no_call_of_the_tests_that_need_it() {
+    let types = [probe(false)];
+    let pool = pool();
+    let messages = messages(&pool);
+    let bench = bench();
+    let spec = spec(TESTS);
+    let block = block();
+    let found = plan(&Check {
+        bench: &bench,
+        spec: &spec,
+        bench_file: "test.bench",
+        spec_file: "test.spec",
+        pool,
+        types: &types,
+        block: &block,
+        messages: &messages,
+        stages: 1,
+        unsimulated: &[],
+        defers_layout: true,
+    })
+    .expect("a plan");
+    let ids: Vec<&str> = found["probe"]
+        .requests
+        .requests
+        .iter()
+        .map(|r| r.id.as_str())
+        .collect();
+    // Four conditions of two measures, the open fixture and three samples:
+    // none of the sixteen gradients' cases, which a block under test before
+    // layout has no places for.
+    assert_eq!(ids.len(), 4 * 2 + 1 + 3);
+    assert!(ids.iter().all(|id| !id.starts_with("slopes/")), "{ids:?}");
+}
+
+#[test]
 fn unsimulated_kinds_leave_their_tests_out() {
     let spec = spec(TESTS);
     let names = |unsimulated: &[&str]| {
@@ -1854,6 +1980,7 @@ fn plan_resolves_and_merges_probes_into_fixture_views_and_refuses_bad_probes() {
         messages: &msgs,
         stages: 1,
         unsimulated: &[],
+        defers_layout: false,
     })
     .expect("planned");
     let requests = &found["probe"].requests;
@@ -1915,6 +2042,7 @@ fn plan_resolves_and_merges_probes_into_fixture_views_and_refuses_bad_probes() {
             messages: &msgs,
             stages: 1,
             unsimulated: &[],
+            defers_layout: false,
         })
         .expect_err("invalid probe must be refused");
         assert!(

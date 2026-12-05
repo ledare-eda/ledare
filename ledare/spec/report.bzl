@@ -33,7 +33,11 @@ def _runner_reports(ctx, info, data, simulations, shards):
     named = runner_files(data)
     args = ["report"] + named.args + [
         "--block=" + pool.block_under_test.path,
-    ] + ["--unsimulated=" + kind for kind in sorted(info.unsimulated)] + [
+    ] + ["--unsimulated=" + kind for kind in sorted(info.unsimulated)] + (
+        # The tests that the pool left to the check after layout, which it
+        # names in its reports.
+        ["--defer-layout"] if pool.defers_layout else []
+    ) + [
         # The tests that the pool planned alone, which it reports alone.
         "--test=" + test
         for test in pool.tests

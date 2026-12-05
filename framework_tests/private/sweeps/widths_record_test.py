@@ -116,16 +116,20 @@ class WidthsRecordTest(unittest.TestCase):
             ).expectations
             if e.label == "delay"
         ]
-        # Only the named tests ran, before and after layout.
-        for spec_report in (wide.schematic, wide.extracted):
+        # Only the named tests ran, before and after layout; before it, the
+        # area's test was left to the check after layout.
+        expected = [
+            ("test_area", "area"),
+            ("test_delay", "delay"),
+            ("test_delay", "energy"),
+            ("test_delay", "energy_budget"),
+        ]
+        for spec_report, tests in (
+            (wide.schematic, expected[1:]),
+            (wide.extracted, expected),
+        ):
             self.assertEqual(
-                [(e.test, e.label) for e in spec_report.expectations],
-                [
-                    ("test_area", "area"),
-                    ("test_delay", "delay"),
-                    ("test_delay", "energy"),
-                    ("test_delay", "energy_budget"),
-                ],
+                [(e.test, e.label) for e in spec_report.expectations], tests
             )
             # The area's limit is the inverter's, the wide inverter is
             # faster than the delay's limit asks, and every inverter takes
@@ -133,17 +137,18 @@ class WidthsRecordTest(unittest.TestCase):
             # budget is the inverter's own: whether the variant meets it is
             # the inverter's matter, not the sweep's, so the test checks
             # only how wiring changes it.
-            for summary in spec_report.expectations[:3]:
+            for summary in spec_report.expectations[: len(tests) - 1]:
                 self.assertTrue(summary.passed, summary.label)
             # The variant changes the parameters only: its delay's limit is
             # the inverter's requirement on gf180mcuD, as the inverter's own
             # check holds its delay to.
-            self.assertEqual(
-                [spec_report.expectations[1].worst.limit.at_most], delay_limit
-            )
-        (schematic_area, schematic_delay, _, schematic_energy) = (
-            wide.schematic.expectations
+            (delay,) = [e for e in spec_report.expectations if e.label == "delay"]
+            self.assertEqual([delay.worst.limit.at_most], delay_limit)
+        self.assertEqual(
+            [(left.test, list(left.labels)) for left in wide.schematic.left_to_layout],
+            [("test_area", ["area"])],
         )
+        (schematic_delay, _, schematic_energy) = wide.schematic.expectations
         (extracted_area, extracted_delay, _, extracted_energy) = (
             wide.extracted.expectations
         )
@@ -151,10 +156,10 @@ class WidthsRecordTest(unittest.TestCase):
         # that the supply charges every cycle.
         self.assertGreater(extracted_delay.worst.value, schematic_delay.worst.value)
         self.assertGreater(extracted_energy.worst.value, schematic_energy.worst.value)
-        # Both measured the cell that its layout action drew.
-        self.assertEqual(extracted_area.worst.value, schematic_area.worst.value)
+        # The check after layout measured the cell that its layout action
+        # drew.
         self.assertAlmostEqual(
-            schematic_area.worst.value / (wide.width_um * wide.height_um * 1e-12), 1
+            extracted_area.worst.value / (wide.width_um * wide.height_um * 1e-12), 1
         )
 
     def test_its_datasheet(self) -> None:

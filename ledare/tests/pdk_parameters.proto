@@ -16,3 +16,12 @@ import "ledare/units.proto";
 message MinLengthParameters {
   ledare.Length l = 1 [features.field_presence = LEGACY_REQUIRED];
 }
+
+// A fixture whose stick diagram pins the gap between its tap's rail and its
+// transistor's row where `gap` is set: its channel length derived from the
+// PDK, and the gap, unset for none, so that a variant can pin one too small
+// to draw (//ledare/tests/layout_size_test:gapped).
+message GappedParameters {
+  ledare.Length l = 1 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Length gap = 2;
+}

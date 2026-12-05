@@ -469,8 +469,12 @@ pub fn fallback(view: &BenchView) -> Markup {
                     .ok()
                     .and_then(|w| line.cells.get(w))
                     .filter(|c| c.measured);
-                let unit = match (worst, line.unit.as_str()) {
-                    (None, _) | (_, "" | "1" | "deg" | "%") => "",
+                // The unit in its own column, of a measured line or one whose
+                // limit is its expectation's own (results.rs,
+                // `stated_limit`), which reads as a measured line's.
+                let stated = line.stated_low.is_some() || line.stated_high.is_some();
+                let unit = match (worst.is_some() || stated, line.unit.as_str()) {
+                    (false, _) | (_, "" | "1" | "deg" | "%") => "",
                     (_, unit) => unit,
                 };
                 let suffix = format!(" {unit}");
@@ -501,7 +505,12 @@ pub fn fallback(view: &BenchView) -> Markup {
                     None if !line.checked && !crate::fill::line_has_error(line, &erred) => {
                         match crate::fill::test_unsimulated(view, &line.test) {
                             Some(why) => ("unsimulated".to_string(), Some(why)),
-                            None => (String::new(), None),
+                            // A test that the check before layout left out,
+                            // as it needs the drawn layout.
+                            None => match crate::fill::left_to_layout(view, results, &line.test) {
+                                Some((value, why)) => (value.to_string(), Some(why.to_string())),
+                                None => (String::new(), None),
+                            },
                         }
                     }
                     None => (String::new(), None),

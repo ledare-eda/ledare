@@ -2233,7 +2233,8 @@ The current worst cases over each test's conditions, before and after layout,
 are in its qualification table, which this renders from the spec checks'
 reports, building them first
 ([Rendering the tables](../../docs/writing_a_block.md#rendering-the-tables)).
-The area and gradients before layout are the picture's too.
+The area and gradients are the picture's, after layout alone: the check before
+layout leaves their tests to the check after layout.
 
 ```sh
 bazel run //blocks/strongarm:strongarm_qualification_table

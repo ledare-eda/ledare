@@ -736,10 +736,11 @@ current factor. Worst over the direction, before / after layout:
   common shift, the same for every output before layout, as the array's centre
   is off the cell's, which moves the ratios by the outputs' drain voltage
   against the diode's; after layout the wiring moves it, by up to 0.05 ppm per
-  %/mm. Before layout too the figures follow the cell drawn, as the gradient
-  takes each finger's place in it: the diagram's, smaller than the picture's,
-  moved them from 0.022 and 0.054 ppm per mV/mm, and after layout sky130A's
-  threshold's up to 1.7 times, from 0.018.
+  %/mm. Before layout the figures followed the cell drawn, as the gradient took
+  each finger's place in it, while the check before layout measured them, which
+  now leaves the gradients' test to the check after layout: the diagram's,
+  smaller than the picture's, moved them from 0.022 and 0.054 ppm per mV/mm, and
+  after layout sky130A's threshold's up to 1.7 times, from 0.018.
 - Against the limits, 350 ppm per mV/mm and 3500 ppm per %/mm, the array takes
   at most 0.009 % and 0.003 %. A scratch copy of the bank, drawn by the rows
   engine with each transistor's units together (`M4` in the top two rows and one
