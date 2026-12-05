@@ -1951,3 +1951,41 @@ fn a_test_left_out_before_layout() {
             .contains("needs layout")
     );
 }
+
+/// The unit in which the page writes a line after layout that holds no
+/// measurement and states its limit: its line's before layout where each of
+/// its stated bounds converts to it, finite, as `align_stated` holds it
+/// (results.rs), and else its own, with its limit. 1 V/V converts to dB, but
+/// a bound of 0 V/V or of -1 V/V doesn't, so that such a line keeps V/V and
+/// its limit, where a probe of 1 would write it in dB with none.
+#[test]
+fn a_stated_line_after_layout_takes_the_unit_before_only_where_its_bounds_convert() {
+    use crate::proto;
+    use crate::results_html::shown_unit;
+    let before = proto::Line {
+        unit: "dB".to_string(),
+        ..Default::default()
+    };
+    let stated = |low: Option<f64>, high: Option<f64>| proto::Line {
+        unit: "V/V".to_string(),
+        stated_low: low,
+        stated_high: high,
+        ..Default::default()
+    };
+    for bound in [0.0, -1.0] {
+        assert_eq!(shown_unit(&stated(Some(bound), None), Some(&before)), "V/V");
+        assert_eq!(shown_unit(&stated(None, Some(bound)), Some(&before)), "V/V");
+        assert_eq!(
+            shown_unit(&stated(Some(bound), Some(2.0)), Some(&before)),
+            "V/V"
+        );
+    }
+    assert_eq!(shown_unit(&stated(Some(2.0), None), Some(&before)), "dB");
+    assert_eq!(
+        shown_unit(&stated(Some(2.0), Some(4.0)), Some(&before)),
+        "dB"
+    );
+    // A line that states none is as it was: by whether its figures convert.
+    assert_eq!(shown_unit(&stated(None, None), Some(&before)), "dB");
+    assert_eq!(shown_unit(&stated(Some(0.0), None), None), "V/V");
+}

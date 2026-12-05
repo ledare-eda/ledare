@@ -3935,18 +3935,21 @@ the runner refuses, as an empty range, a negative tolerance or a guideline held
 by a lower bound; of a functional check; nor of a bound that varies with the
 condition, each key's own or one that the view can't evaluate. A bound that
 varies in units of one dimension, as a `sweep(...)` of 500 mV and 1.2 V, is its
-range in the first's unit, never the first value (fill.rs, `ranged`). A limit
-that holds a guideline (`holds`) is its own bound, which `holds` only names
-(signoff.md), and is stated as any other. The line carries the stated limit's
-text, written as a measured line's (`limit_text`), and its bounds
-(`Line.stated_low`, `stated_high`), from which the page's data writes its limit
-in short as a measured line's cells give theirs (results_html.rs,
-`limit_words`), the static page puts its unit in the unit's column, and the
-summary reads the text, so that a row's two stages read alike in each; beside
-the other check's measured line, in that line's unit, where every bound converts
-to it finite, else in its own. The limit is set once on the line, rather than in
-each output from the spec, which would let them differ; and is tested against
-the runner's own record of each shape (results_tests.rs, `stated_alike`). Alone,
+range in the first's unit, never the first value (fill.rs, `ranged`); and one
+that agrees at every condition in two units, as 400 mV and 0.4 V, is no one
+figure either, as the runner records each in its own unit and refuses a label
+recorded in two. A limit that holds a guideline (`holds`) is its own bound,
+which `holds` only names (signoff.md), and is stated as any other. The line
+carries the stated limit's text, written as a measured line's (`limit_text`),
+and its bounds (`Line.stated_low`, `stated_high`), from which the page's data
+writes its limit in short as a measured line's cells give theirs
+(results_html.rs, `limit_words`), the static page puts its unit in the unit's
+column, and the summary reads the text, so that a row's two stages read alike in
+each; beside the other check's measured line, in that line's unit, where every
+bound converts to it finite, else in its own, which the page's data holds to as
+well (`shown_unit`). The limit is set once on the line, rather than in each
+output from the spec, which would let them differ; and is tested against the
+runner's own record of each shape (results_tests.rs, `stated_alike`). Alone,
 without a measured line, its prefix is its largest bound's, where a measured
 line's is its largest value's. The pages follow the layout viewer's fragment
 rules (layout_library.md, "A GDS file is shown by Ledare's unified layout

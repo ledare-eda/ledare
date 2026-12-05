@@ -2067,17 +2067,24 @@ fn readers(tests: &[proto::Test], name: &str) -> Vec<proto::Reader> {
 /// One figure where `values` agree, else their range: of values in
 /// different units, as a `sweep(...)` axis's or a table's of one dimension
 /// may be, each in the first's unit, where every one converts to it, finite,
-/// else none, as no one figure is them.
+/// else none, as no one figure is them. Nor is one figure values that agree
+/// in different units, as 1 V and 1000 mV: the runner records each in its
+/// own unit and refuses a limit recorded in two (ledare/spec/summaries.rs,
+/// `unit_problems`; recording.rs of a range's or a tolerance's), so that a
+/// reader that takes one figure for one limit at every condition
+/// (results.rs, `stated_limit`) states none of them.
 fn ranged(values: &[Value]) -> proto::evaluated::Value {
     let Some(first) = values.first() else {
         return proto::evaluated::Value::Unavailable("no condition".to_string());
     };
+    let mut other_unit = None;
     let mut converted = Vec::with_capacity(values.len());
     for v in values {
         if v.unit == first.unit {
             converted.push(v.clone());
             continue;
         }
+        other_unit.get_or_insert(v.unit.as_str());
         match quantity::convert(v.value, &v.unit, &first.unit) {
             Ok(value) if value.is_finite() && first.value.is_finite() => {
                 converted.push(Value::new(value, &first.unit));
@@ -2092,7 +2099,15 @@ fn ranged(values: &[Value]) -> proto::evaluated::Value {
     }
     let values = converted.as_slice();
     if values.iter().all(|v| v == first) {
-        return proto::evaluated::Value::Fixed(Box::new(figure(first)));
+        return match other_unit {
+            None => proto::evaluated::Value::Fixed(Box::new(figure(first))),
+            Some(other) => proto::evaluated::Value::Unavailable(format!(
+                "{} at every condition, but in {} and {} by condition, of no one unit",
+                figure(first).text,
+                first.unit,
+                other
+            )),
+        };
     }
     let low = values
         .iter()

@@ -67,14 +67,26 @@ fn converted(value: f64, from: &str, to: &str) -> Option<f64> {
 
 /// The unit in which the page writes `line`: its own, or where it is after
 /// layout that of `before`, its line before layout, where its figures
-/// convert to it.
+/// convert to it. A line of no measurement that states its limit
+/// (results.rs, `stated_limit`) takes it only where each of its stated
+/// bounds converts, finite, as `align_stated` holds it: a bound that
+/// doesn't, as 0 V/V in dB, keeps the line in its own unit, with its limit.
 fn shown_unit<'a>(line: &'a proto::Line, before: Option<&'a proto::Line>) -> &'a str {
-    match before {
-        Some(before)
-            if before.unit != line.unit && converted(1.0, &line.unit, &before.unit).is_some() =>
-        {
-            &before.unit
+    let converts = |before: &proto::Line| {
+        let stated: Vec<f64> = line
+            .stated_low
+            .into_iter()
+            .chain(line.stated_high)
+            .collect();
+        if stated.is_empty() {
+            return converted(1.0, &line.unit, &before.unit).is_some();
         }
+        stated.into_iter().all(|bound| {
+            converted(bound, &line.unit, &before.unit).is_some_and(|value| value.is_finite())
+        })
+    };
+    match before {
+        Some(before) if before.unit != line.unit && converts(before) => &before.unit,
         _ => &line.unit,
     }
 }

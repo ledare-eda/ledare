@@ -432,6 +432,8 @@ pub(crate) fn stated_limit(e: &proto::Expectation) -> Option<(Limit, String)> {
                     "" => "1",
                     unit => unit,
                 };
+                // A unit that the runner knows, as its recording checks.
+                quantity::check_unit(unit).ok()?;
                 Some((figure.value, unit))
             }
             _ => None,

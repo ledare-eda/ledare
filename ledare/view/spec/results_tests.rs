@@ -3827,7 +3827,10 @@ mod stated_alike {
         "swept": test(
             conditions = sweep("target", q("500 mV"), q("1.2 V")),
             measures = [swept := bench().gain],
-            expect = [at_least(swept.high, condition()["target"], label = "vout")],
+            expect = [
+                at_least(swept.high, condition()["target"], label = "vout"),
+                at_least(swept.high, min(condition()["target"], q("0.4 V")), label = "floor"),
+            ],
         ),
 "#;
         let anchor = "        \"area\": test(";
@@ -4104,5 +4107,37 @@ mod stated_alike {
         assert_eq!((found.limit.as_str(), found.stated_low), ("", None));
         let said = crate::summary::render(&page);
         assert!(said.contains("  swept/vout: limit unavailable;"), "{said}");
+    }
+
+    /// A bound that agrees at every condition but in two units, as
+    /// `min(condition()["target"], q("0.4 V"))` is 400 mV at 500 mV and
+    /// 0.4 V at 1.2 V, is no one limit: the runner records each condition's
+    /// in its own unit and refuses the label recorded in two
+    /// (ledare/spec/summaries.rs, `unit_problems`), so its measured line has
+    /// no limit, and nor has the line before it is measured.
+    #[test]
+    fn a_bound_that_agrees_in_two_units_by_condition_states_none() {
+        let page = view(check_of(Netlist::SCHEMATIC, "amp_0", false), None);
+        let swept = page
+            .tests
+            .iter()
+            .find(|t| t.name == "swept")
+            .expect("the test");
+        let floor = &swept.expectations[1];
+        assert_eq!(floor.label, "floor");
+        let bound = floor.limits[0].evaluated.as_option();
+        assert_eq!(
+            crate::testing::shown(bound),
+            "(400 mV at every condition, but in mV and V by condition, of no one unit)"
+        );
+        assert_eq!(stated_limit(floor), None);
+        let results = page.schematic.as_option().expect("a check");
+        let found = line(results, "swept", "floor");
+        assert_eq!(
+            (found.limit.as_str(), found.stated_low, found.stated_high),
+            ("", None, None)
+        );
+        let said = crate::summary::render(&page);
+        assert!(said.contains("  swept/floor: limit unavailable;"), "{said}");
     }
 }
