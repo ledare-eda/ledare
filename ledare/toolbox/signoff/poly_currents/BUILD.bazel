@@ -210,13 +210,11 @@ py_test(
         "//pdks/gf180mcuD:gf180mcuD_estimated_narrow_poly_read_binpb",
         "//pdks/gf180mcuD:gf180mcuD_narrow_poly_config",
         "//pdks/gf180mcuD:gf180mcuD_poly_currents_config",
-        "//pdks/gf180mcuD:gf180mcuD_signoff_binpb",
         "//pdks/sky130A:sky130A_estimated_narrow_poly_drop_read_binpb",
         "//pdks/sky130A:sky130A_estimated_narrow_poly_read_binpb",
         "//pdks/sky130A:sky130A_estimated_poly_currents_read_binpb",
         "//pdks/sky130A:sky130A_narrow_poly_config",
         "//pdks/sky130A:sky130A_poly_currents_config",
-        "//pdks/sky130A:sky130A_signoff_binpb",
     ],
     env = {
         "EST_NP_CONFIG": "$(rlocationpath :estimated_narrow_poly_config)",
@@ -229,13 +227,11 @@ py_test(
         "GF180MCUD_EST_NP_DROP": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_estimated_narrow_poly_drop_read_binpb)",
         "GF180MCUD_NP_CONFIG": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_narrow_poly_config)",
         "GF180MCUD_PC_CONFIG": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_poly_currents_config)",
-        "GF180MCUD_SIGNOFF": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_signoff_binpb)",
         "SKY130A_EST_NP": "$(rlocationpath //pdks/sky130A:sky130A_estimated_narrow_poly_read_binpb)",
         "SKY130A_EST_NP_DROP": "$(rlocationpath //pdks/sky130A:sky130A_estimated_narrow_poly_drop_read_binpb)",
         "SKY130A_EST_PC": "$(rlocationpath //pdks/sky130A:sky130A_estimated_poly_currents_read_binpb)",
         "SKY130A_NP_CONFIG": "$(rlocationpath //pdks/sky130A:sky130A_narrow_poly_config)",
         "SKY130A_PC_CONFIG": "$(rlocationpath //pdks/sky130A:sky130A_poly_currents_config)",
-        "SKY130A_SIGNOFF": "$(rlocationpath //pdks/sky130A:sky130A_signoff_binpb)",
     },
     python_version = PYTHON_VERSION,
     deps = [
@@ -479,6 +475,7 @@ py_library(
 # each run as a process (signoff/pool_program.py).
 py_library(
     name = "poly_currents_program",
+    testonly = True,
     srcs = ["poly_currents_program.py"],
     data = [
         ":narrow_poly_report_program",
@@ -503,6 +500,7 @@ py_library(
 
 py_library(
     name = "narrow_poly_program",
+    testonly = True,
     srcs = ["narrow_poly_program.py"],
     visibility = ["//visibility:public"],
     deps = [
@@ -620,45 +618,6 @@ pdk_check_tool_config(
     testonly = True,
     check = "narrow_poly",
     pdk = "//pdks/sky130A",
-)
-
-# Holds each PDK's `poly_currents` and `narrow_poly` tool configs (`own`,
-# `poly_resistance`, `answers`, and `fills`) equal to its sign-off catalogue
-# and `table` answers set until 2.18 drops the catalogue's copies.
-rust_test(
-    name = "config_agreement_test",
-    size = "small",
-    srcs = ["config_agreement_test.rs"],
-    args = ["--test-threads=1"],
-    data = [
-        ":gf180mcuD_narrow_poly_tool_config",
-        ":gf180mcuD_poly_currents_tool_config",
-        ":sky130A_narrow_poly_tool_config",
-        ":sky130A_poly_currents_tool_config",
-        "//pdks/gf180mcuD:gf180mcuD_signoff_binpb",
-        "//pdks/gf180mcuD:gf180mcuD_table_answers",
-        "//pdks/sky130A:sky130A_signoff_binpb",
-        "//pdks/sky130A:sky130A_table_answers",
-    ],
-    edition = RUST_EDITION,
-    env = {
-        "GF180MCUD_NARROW_POLY_CONFIG": "$(rlocationpath :gf180mcuD_narrow_poly_tool_config)",
-        "GF180MCUD_POLY_CURRENTS_CONFIG": "$(rlocationpath :gf180mcuD_poly_currents_tool_config)",
-        "GF180MCUD_SIGNOFF": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_signoff_binpb)",
-        "GF180MCUD_TABLE_ANSWERS": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_table_answers)",
-        "SKY130A_NARROW_POLY_CONFIG": "$(rlocationpath :sky130A_narrow_poly_tool_config)",
-        "SKY130A_POLY_CURRENTS_CONFIG": "$(rlocationpath :sky130A_poly_currents_tool_config)",
-        "SKY130A_SIGNOFF": "$(rlocationpath //pdks/sky130A:sky130A_signoff_binpb)",
-        "SKY130A_TABLE_ANSWERS": "$(rlocationpath //pdks/sky130A:sky130A_table_answers)",
-    },
-    deps = [
-        "//ledare/pdk:estimated_figure_rust_proto",
-        "//ledare/pdk:signoff_answers_rust_proto",
-        "//ledare/pdk:signoff_rust_proto",
-        "//ledare/signoff/poly_currents:poly_currents_config_rust_proto",
-        "@crates//:buffa",
-        "@rules_rust//rust/runfiles",
-    ],
 )
 
 _PROGRAMS = [

@@ -134,6 +134,7 @@ exec_program(
 # files that its action reads (diode_bias_program.py).
 py_library(
     name = "diode_bias_program",
+    testonly = True,
     srcs = ["diode_bias_program.py"],
     data = [":diode_bias_report_program"],
     visibility = ["//visibility:public"],
@@ -414,42 +415,6 @@ pdk_check_tool_config(
     expected_count = 2,
     index = 1,
     pdk = "//pdks/sky130A",
-)
-
-# Holds each PDK's `diode_bias` tool config equal to its sign-off catalogue's
-# `diode_bias` and to its `voltages` tool's config until 2.18 drops the
-# catalogue's copy.
-rust_test(
-    name = "config_agreement_test",
-    size = "small",
-    srcs = ["config_agreement_test.rs"],
-    args = ["--test-threads=1"],
-    data = [
-        ":gf180mcuD_diode_bias_tool_config",
-        ":gf180mcuD_diode_voltages_tool_config",
-        ":sky130A_diode_bias_tool_config",
-        ":sky130A_diode_voltages_tool_config",
-        "//ledare/toolbox/signoff/voltages:gf180mcuD_tool_config",
-        "//ledare/toolbox/signoff/voltages:sky130A_tool_config",
-        "//pdks/gf180mcuD:gf180mcuD_signoff_binpb",
-        "//pdks/sky130A:sky130A_signoff_binpb",
-    ],
-    edition = RUST_EDITION,
-    env = {
-        "GF180MCUD_DIODE_BIAS_CONFIG": "$(rlocationpath :gf180mcuD_diode_bias_tool_config)",
-        "GF180MCUD_DIODE_VOLTAGES_CONFIG": "$(rlocationpath :gf180mcuD_diode_voltages_tool_config)",
-        "GF180MCUD_SIGNOFF": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_signoff_binpb)",
-        "GF180MCUD_VOLTAGES_CONFIG": "$(rlocationpath //ledare/toolbox/signoff/voltages:gf180mcuD_tool_config)",
-        "SKY130A_DIODE_BIAS_CONFIG": "$(rlocationpath :sky130A_diode_bias_tool_config)",
-        "SKY130A_DIODE_VOLTAGES_CONFIG": "$(rlocationpath :sky130A_diode_voltages_tool_config)",
-        "SKY130A_SIGNOFF": "$(rlocationpath //pdks/sky130A:sky130A_signoff_binpb)",
-        "SKY130A_VOLTAGES_CONFIG": "$(rlocationpath //ledare/toolbox/signoff/voltages:sky130A_tool_config)",
-    },
-    deps = [
-        "//ledare/pdk:signoff_rust_proto",
-        "@crates//:buffa",
-        "@rules_rust//rust/runfiles",
-    ],
 )
 
 no_dependency_test(

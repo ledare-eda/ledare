@@ -32,7 +32,7 @@ known_violation {
        "the supply and decided wrongly at one of them, against an offset under "
        "the gradients that the specs assume that the plain pair keeps to 2.3 % "
        "of its limit or less (README.md, Plain pair or quad)"
-  item { name: "M1/M2: common centroid" }
+  item { name: "M1/M2: common_centroid" }
   item { name: "M1/M2: interdigitation" }
 }
 
@@ -42,7 +42,7 @@ known_violation {
        "axis away from the inputs' gates; the rows engine's layout chose that "
        "order, as with the pair in the middle the inputs' columns ran beside "
        "the outputs' (README.md, The layout drawn)"
-  item { name: "M1/M2: compactness" }
+  item { name: "M1/M2: compact_placement" }
 }
 
 known_violation {
@@ -51,7 +51,7 @@ known_violation {
        "M0, whose narrower fingers share none of it: the rows' dummies at the "
        "row's ends, which the layout doesn't choose yet, wouldn't reach M0's "
        "side"
-  item { name: "M1/M2: dummies" }
+  item { name: "M1/M2: end_dummies" }
 }
 
 known_violation {
@@ -66,7 +66,7 @@ known_violation {
   check: "matching"
   why: "a single finger each side of the axis, mirrored, so that the two face "
        "opposite ways"
-  item { name: "M7/M8: current direction" }
+  item { name: "M7/M8: current_direction" }
 }
 
 known_violation {
@@ -85,7 +85,7 @@ known_violation {
        "outputs, which the dummies would load, their gates routed to vss, and "
        "the cell was 32 % larger on gf180mcuD (19 % on sky130A); a parameter "
        "and a sweep after layout would have to show that worth it"
-  item { name: "M7/M8: dummies" }
+  item { name: "M7/M8: end_dummies" }
 }
 
 known_violation {
@@ -94,7 +94,7 @@ known_violation {
   why: "on sky130A the switches' 1.5 um fingers share no diffusion with the "
        "NMOS latch's 1 um ones beside them, as the rows share it only between "
        "fingers of one width"
-  item { name: "M5/M6: dummies" }
+  item { name: "M5/M6: end_dummies" }
 }
 
 known_violation {
@@ -104,7 +104,7 @@ known_violation {
        "NMOS latch's 1 um ones beside them, as the rows share it only between "
        "fingers of one width, which the rows' dummies at the row's ends "
        "wouldn't reach"
-  item { name: "M7/M8: dummies" }
+  item { name: "M7/M8: end_dummies" }
 }
 
 # What the activities' transients put beyond the voltage figures that hold DC
@@ -176,10 +176,10 @@ guideline_decline {
        "0.50, and with W/L kept its energy exceeded its budget at 11 "
        "conditions (4.16 pJ, from 2.48), its cell 291 um^2 rather than 205, "
        "before layout (proposals/done/signoff.md, step 8b-4)"
-  item { name: "M1/M2: non-minimum size" }
-  item { name: "M5/M6: non-minimum size" }
-  item { name: "M7/M8: non-minimum size" }
-  item { name: "M9/M10: non-minimum size" }
+  item { name: "M1/M2: non_minimum_size" }
+  item { name: "M5/M6: non_minimum_size" }
+  item { name: "M7/M8: non_minimum_size" }
+  item { name: "M9/M10: non_minimum_size" }
 }
 
 guideline_decline {
@@ -191,10 +191,10 @@ guideline_decline {
        "estimates' step 3 measured it, which changes no design: a longer L for "
        "them is a follow-up, which on gf180mcuD failed a decision and its "
        "energy (proposals/done/estimates.md, step 3)"
-  item { name: "M1/M2: non-minimum size" }
-  item { name: "M5/M6: non-minimum size" }
-  item { name: "M7/M8: non-minimum size" }
-  item { name: "M9/M10: non-minimum size" }
+  item { name: "M1/M2: non_minimum_size" }
+  item { name: "M5/M6: non_minimum_size" }
+  item { name: "M7/M8: non_minimum_size" }
+  item { name: "M9/M10: non_minimum_size" }
 }
 
 # The devices at its rows' outer ends whose sources are on their bodies, which

@@ -10,7 +10,7 @@
 //!
 //! The block under test is the circuit from the block's schematic alone, as
 //! `<block>_<pdk>_schematic_circuit` writes it, in place of what a check's
-//! `dut` program writes, which reads the layout's cell: its ports, children
+//! `dut` program writes, which after layout reads the layout's cell: its ports, children
 //! and MOSFETs are what the checker and `schematic()` read of it. So the view
 //! gives nothing that reads the layout (`layout().area`) or the gradients
 //! that every spec assumes (`process()`), which only that program carries.
@@ -174,6 +174,39 @@ pub(crate) fn line_has_error(line: &proto::Line, erred: &[&proto::Problem]) -> b
             .any(|c| !c.measured && !c.error.is_empty() && c.error != NO_MEASUREMENT)
 }
 
+/// What a line of `test_name` says where `results`' check, before layout,
+/// left its test out, as it needs the drawn layout
+/// (`Results.left_to_layout`), its value and why, or None: "after layout"
+/// where `view` holds a check after layout, which judges it; else "needs
+/// layout", promising no check after layout, which a target that draws no
+/// layout lacks, and of which a view before layout alone can't tell
+/// (decisions/specs.md, "A spec check before layout reads none of the
+/// block's layout, ..."). As `js/model.mjs`'s `leftToLayoutWords` says it.
+pub(crate) fn left_to_layout(
+    view: &proto::BenchView,
+    results: &proto::Results,
+    test_name: &str,
+) -> Option<(&'static str, &'static str)> {
+    let left = results
+        .left_to_layout
+        .iter()
+        .any(|test| test == test_name || test.strip_prefix("test_") == Some(test_name));
+    if !left {
+        return None;
+    }
+    Some(if view.extracted.as_option().is_some() {
+        (
+            "after layout",
+            "Left to the check after layout, as it needs the drawn layout",
+        )
+    } else {
+        (
+            "needs layout",
+            "Needs the drawn layout, which a check before layout doesn't read",
+        )
+    })
+}
+
 /// Joins sentences without doubling trailing sentence-ending punctuation.
 fn join_sentences(sentences: &[String]) -> String {
     let mut out = String::new();
@@ -293,6 +326,14 @@ pub unsafe fn view(inputs: Inputs) -> Result<proto::BenchView, Vec<String>> {
     }
     if let Some(check) = &inputs.extracted {
         view.extracted = MessageField::some(filler.results(&view, check)?);
+    }
+    // A line that one check holds nothing of, its limit the spec's, in the
+    // unit of its line in the other check (`results::align_stated`).
+    if let (Some(before), Some(after)) = (
+        view.schematic.as_option_mut(),
+        view.extracted.as_option_mut(),
+    ) {
+        crate::results::align_stated(&view.tests, before, after);
     }
     // Each check's curves, once both checks' lines are known, of which the
     // conditions that keep theirs past the budget are (`curves::calls`).
@@ -2023,14 +2064,50 @@ fn readers(tests: &[proto::Test], name: &str) -> Vec<proto::Reader> {
     found
 }
 
-/// One figure where `values` agree, else their range.
+/// One figure where `values` agree, else their range: of values in
+/// different units, as a `sweep(...)` axis's or a table's of one dimension
+/// may be, each in the first's unit, where every one converts to it, finite,
+/// else none, as no one figure is them. Nor is one figure values that agree
+/// in different units, as 1 V and 1000 mV: the runner records each in its
+/// own unit and refuses a limit recorded in two (ledare/spec/summaries.rs,
+/// `unit_problems`; recording.rs of a range's or a tolerance's), so that a
+/// reader that takes one figure for one limit at every condition
+/// (results.rs, `stated_limit`) states none of them.
 fn ranged(values: &[Value]) -> proto::evaluated::Value {
     let Some(first) = values.first() else {
         return proto::evaluated::Value::Unavailable("no condition".to_string());
     };
-    let same_unit = values.iter().all(|v| v.unit == first.unit);
-    if values.iter().all(|v| v == first) || !same_unit {
-        return proto::evaluated::Value::Fixed(Box::new(figure(first)));
+    let mut other_unit = None;
+    let mut converted = Vec::with_capacity(values.len());
+    for v in values {
+        if v.unit == first.unit {
+            converted.push(v.clone());
+            continue;
+        }
+        other_unit.get_or_insert(v.unit.as_str());
+        match quantity::convert(v.value, &v.unit, &first.unit) {
+            Ok(value) if value.is_finite() && first.value.is_finite() => {
+                converted.push(Value::new(value, &first.unit));
+            }
+            _ => {
+                return proto::evaluated::Value::Unavailable(format!(
+                    "varies with the condition, in {} and {}, of no one figure in either",
+                    first.unit, v.unit
+                ));
+            }
+        }
+    }
+    let values = converted.as_slice();
+    if values.iter().all(|v| v == first) {
+        return match other_unit {
+            None => proto::evaluated::Value::Fixed(Box::new(figure(first))),
+            Some(other) => proto::evaluated::Value::Unavailable(format!(
+                "{} at every condition, but in {} and {} by condition, of no one unit",
+                figure(first).text,
+                first.unit,
+                other
+            )),
+        };
     }
     let low = values
         .iter()

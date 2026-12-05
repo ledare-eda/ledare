@@ -25,9 +25,9 @@ known_violation {
        "each row's end, measured by lengthening the end fingers' diffusion as "
        "they would, leave the gains, the mean offset and the settling short "
        "after layout (postlayout, below)"
-  item { name: "M1/M2: dummies" }
-  item { name: "M3/M4: dummies" }
-  item { name: "M9/M10: dummies" }
+  item { name: "M1/M2: end_dummies" }
+  item { name: "M3/M4: end_dummies" }
+  item { name: "M9/M10: end_dummies" }
 }
 
 known_violation {
@@ -48,9 +48,9 @@ known_violation {
        "there; only another diagram could try that, as this one draws the "
        "parameter file's sizes only, and the spec after layout would have to "
        "show it worth it"
-  item { name: "M1/M2: no unrelated conductors" }
-  item { name: "M3/M4: no unrelated conductors" }
-  item { name: "M9/M10: no unrelated conductors" }
+  item { name: "M1/M2: no_unrelated_conductors" }
+  item { name: "M3/M4: no_unrelated_conductors" }
+  item { name: "M9/M10: no_unrelated_conductors" }
 }
 
 known_violation {
@@ -69,7 +69,7 @@ known_violation {
        "stress by Ledare's estimate, one or two at each row's end, measured by "
        "lengthening the end fingers' diffusion as they would, leave the gains, "
        "the mean offset and the settling short after layout (postlayout, below)"
-  item { name: "MB1/M3/M4: dummies" }
+  item { name: "MB1/M3/M4: end_dummies" }
 }
 
 known_violation {
@@ -85,7 +85,7 @@ known_violation {
   pdk: "gf180mcuD"
   why: "MB1's fingers end the lower sink row's diffusion, the sinks' are "
        "within it"
-  item { name: "MB1/M3/M4: same diffusion lengths" }
+  item { name: "MB1/M3/M4: equal_diffusion_lengths" }
 }
 
 known_violation {
@@ -99,7 +99,7 @@ known_violation {
        "(coverage=\"equal\"), as no column reaches MB1's gates, at the lower "
        "sink row's ends, while the columns that cross the sinks' rows cover "
        "15.0 % of M3's and M4's gate area"
-  item { name: "MB1/M3/M4: same metal" }
+  item { name: "MB1/M3/M4: equal_metal_coverage" }
 }
 
 known_violation {
@@ -111,7 +111,7 @@ known_violation {
        "M4's 7.56 in the picture's layout): MB1 stands where the rows engine "
        "drew it (README.md, The picture drawn); the symmetry test's same "
        "drops, which weigh the wiring by the currents, are within their limits"
-  item { name: "MB1/M3/M4: same wiring" }
+  item { name: "MB1/M3/M4: equal_wiring" }
 }
 
 known_violation {
@@ -121,7 +121,7 @@ known_violation {
        "diffusion only with MB6's, which ends at MB2's drain, beside MB8's "
        "narrower fingers: the rows' dummies at the rows' ends, which the "
        "layout doesn't choose yet, would reach MB1's, not MB2's"
-  item { name: "MB1/MB2: dummies" }
+  item { name: "MB1/MB2: end_dummies" }
 }
 
 known_violation {
@@ -139,7 +139,7 @@ known_violation {
   pdk: "gf180mcuD"
   why: "MB1's fingers end the lower sink row's diffusion, 39.9 um long, and "
        "MB2's a run of 3.4 um that it shares with MB6"
-  item { name: "MB1/MB2: same diffusion lengths" }
+  item { name: "MB1/MB2: equal_diffusion_lengths" }
 }
 
 known_violation {
@@ -151,7 +151,7 @@ known_violation {
        "feeds from the axis, were 10.7 ohms and MB2's 9.21 in the picture's "
        "layout): the bias devices stand at the rows' ends, as the rows engine "
        "drew them (README.md, The picture drawn); no current crosses the gates"
-  item { name: "MB1/MB2: same wiring" }
+  item { name: "MB1/MB2: equal_wiring" }
 }
 
 known_violation {
@@ -162,7 +162,7 @@ known_violation {
        "outermost fingers end its run: the rows' dummies at the row's ends, "
        "which the layout doesn't choose yet, would leave MB3's two fingers at "
        "the ends of their runs"
-  item { name: "MB3/M0: dummies" }
+  item { name: "MB3/M0: end_dummies" }
 }
 
 known_violation {
@@ -170,7 +170,7 @@ known_violation {
   pdk: "gf180mcuD"
   why: "MB3's fingers are in runs of 2.52 um with MB4's, at the row's ends, "
        "and M0's in one of 26.28 um"
-  item { name: "MB3/M0: same diffusion lengths" }
+  item { name: "MB3/M0: equal_diffusion_lengths" }
 }
 
 known_violation {
@@ -181,7 +181,7 @@ known_violation {
        "stands where the rows engine drew it (README.md, The picture drawn); "
        "the symmetry test's same drops, which weigh the wiring by the "
        "currents, are within their limits"
-  item { name: "MB3/M0: same wiring" }
+  item { name: "MB3/M0: equal_wiring" }
 }
 
 known_violation {
@@ -192,7 +192,7 @@ known_violation {
        "the cascodes x's track and column stand among p1's, M9's drain's, on "
        "the left, and out's among p2's on the right: M9's drain couples 0.808 "
        "fF per finger to x, M10's 0.214 (README.md, Matching)"
-  item { name: "M9/M10: same coupling" }
+  item { name: "M9/M10: equal_coupling_per_unit" }
 }
 
 # After layout on gf180mcuD the gains, the offsets without mismatch and the

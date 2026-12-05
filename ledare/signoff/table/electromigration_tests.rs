@@ -4,16 +4,13 @@
 //! The electromigration line, ported from table_test.py's cases of it
 //! (LinesTest's, ElectromigrationEstimatesTest's), on the toy block's
 //! report made up for them, as `_reports` and `_electromigration_reports`
-//! make it, against sky130A's answers of the table's set; then what its
+//! make it, against sky130A's limits of its tool's configuration; then what its
 //! structure holds, of a known report and of mutations of a composed line.
 
 use std::collections::BTreeSet;
-use std::path::PathBuf;
 
-use buffa::Message;
 use electromigration_report_rust_proto::ledare::{NetCurrent, WireCurrent};
 use listing::{Dict, Taken};
-use signoff_rust_proto::ledare::Signoff;
 use signoff_table_rust_proto::ledare::signoff::table::{
     Rating, held_estimate, sentence::Of as Says,
 };
@@ -29,19 +26,10 @@ const CONDITIONS: &str = "tt, 90 °C, vdd 1.62, 1.8 and 1.949 V";
 const NO_ACTIVITY: &str = "biased at DC";
 const UNFINISHING: [&str; 4] = ["antenna", "drc", "postlayout", "tap_distance"];
 
-/// sky130A's answers of the table's set.
-pub(crate) fn sky130a() -> (Vec<u8>, Signoff) {
-    let rlocation = std::env::var("SKY130A_ANSWERS").expect("set");
-    let path: PathBuf = runfiles::Runfiles::create()
-        .expect("the test's runfiles")
-        .rlocation(&rlocation)
-        .expect("in the runfiles");
-    let filled = signoff_answers_rust_proto::ledare::SignoffAnswers::decode_from_slice(
-        &std::fs::read(path).expect("read"),
-    )
-    .expect("decoded");
-    let catalogue = filled.answers.as_option().cloned().expect("a catalogue");
-    (catalogue.encode_to_vec(), catalogue)
+/// sky130A's electromigration limits, of its tool's configuration, whose
+/// source and basis the line names.
+pub(crate) fn sky130a() -> pdk_rust_proto::ledare::Electromigration {
+    crate::pool_shared::testing::read("SKY130A_ELECTROMIGRATION")
 }
 
 /// What a block lists, `<check>|<item>|<at_most>|<why>`, and its
@@ -262,8 +250,7 @@ fn estimated_report() -> ElectromigrationReport {
 
 /// The line of `found` on sky130A's answer, by what `listed` lists.
 fn line_of(found: &ElectromigrationReport, listed: &Listed) -> Line {
-    let (_, answers) = sky130a();
-    let answer = &answers.electromigration;
+    let answer = sky130a();
     electromigration_line(
         found,
         &answer.source,
@@ -861,15 +848,15 @@ fn an_estimate_that_every_wire_meets() {
 /// the hazard loop's, on sky130A's catalogue.
 #[test]
 fn the_familys_slot() {
-    let (answers_bytes, answers) = sky130a();
-    let mut on = ProcessInputs {
-        pdk: "sky130A".into(),
-        list: crate::lines::whole_table_tests::pdk_list("SKY130A_LIST"),
-        answers,
-        answers_bytes,
-        listed: listed(&[], &[], Taken::default()),
-        ..ProcessInputs::default()
-    };
+    let mut on = crate::pool_shared::testing::configured(
+        "sky130A",
+        ProcessInputs {
+            pdk: "sky130A".into(),
+            list: crate::pool_shared::testing::pdk_list("sky130A"),
+            listed: listed(&[], &[], Taken::default()),
+            ..ProcessInputs::default()
+        },
+    );
     let reports = &mut on.reports;
     reports.drc = Some(Default::default());
     reports.lvs = Some(Default::default());
@@ -916,10 +903,10 @@ fn what_table_py_raises_is_refused() {
     );
     let found = estimated_report();
     let refused = |taken: Taken, known: &[&str]| {
-        let (_, answers) = sky130a();
+        let answer = sky130a();
         electromigration_line(
             &found,
-            &answers.electromigration.source,
+            &answer.source,
             false,
             &listed(known, &[], taken),
             &block(BLOCK),
@@ -1303,8 +1290,7 @@ fn the_kept_rules_of_every_field() {
         ),
     ];
     fields.extend(estimate_fields(|r: &mut R| &mut r.0.estimated));
-    let (_, answers) = sky130a();
-    let base = (estimated_report(), answers.electromigration.source.clone());
+    let base = (estimated_report(), sky130a().source.clone());
     holds_of_every_field(&base, &fields, |(report, source)| {
         Ok(vec![electromigration_line(
             report,
@@ -1367,12 +1353,12 @@ fn the_lines_of_every_double() {
             Box::new(|r: &mut R, v: f64| each(r, |w| w.y_um = v)),
         ),
     ];
-    let (_, answers) = sky130a();
+    let answer = sky130a();
     for base in [report(), estimated_report(), over_report()] {
         let composed = holds_of_every_double(&base, &fields, |report| {
             Ok(vec![electromigration_line(
                 report,
-                &answers.electromigration.source,
+                &answer.source,
                 false,
                 &listed(&[], &[], Taken::default()),
                 &block(BLOCK),

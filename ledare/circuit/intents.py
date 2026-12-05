@@ -1,7 +1,8 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Matching properties, report names and effective local net classifications."""
+"""Matching properties, their words and labels, and effective local net
+classifications."""
 
 from collections.abc import Collection
 from typing import Literal, assert_never
@@ -10,30 +11,45 @@ from ledare.circuit import circuit_pb2
 from ledare.circuit import devices as circuit_devices
 
 G = circuit_pb2.MatchGroup
+# Each property's word, its name in circuit.proto in lower case, by which a
+# schematic states it and the checks and a target's exceptions file name
+# its rule, as ledare/circuit/match_properties.rs names them.
 GEOMETRY = {
-    G.UNIT_DEVICES: "unit devices",
-    G.GATE_DIRECTION: "gate direction",
-    G.PROXIMITY: "distance",
-    G.CURRENT_DIRECTION: "current direction",
+    G.UNIT_DEVICES: "unit_devices",
+    G.GATE_DIRECTION: "gate_direction",
+    G.PROXIMITY: "proximity",
+    G.CURRENT_DIRECTION: "current_direction",
     G.INTERDIGITATION: "interdigitation",
-    G.END_DUMMIES: "dummies",
-    G.EQUAL_DIFFUSION_LENGTHS: "same diffusion lengths",
-    G.EQUAL_METAL_COVERAGE: "same metal",
-    G.COMMON_CENTROID: "common centroid",
-    G.EQUAL_SECOND_MOMENTS: "dispersion",
-    G.COMPACT_PLACEMENT: "compactness",
-    G.EQUAL_WELL_EDGES: "same well edges",
-    G.NO_UNRELATED_CONDUCTORS: "no unrelated conductors",
-    G.NO_MIM_ABOVE: "no MIM above",
-    G.NON_MINIMUM_SIZE: "non-minimum size",
-    G.SAME_WELL: "same well",
-    G.EQUAL_WIRING: "same wiring",
-    G.SAME_CONTACT_POSITIONS: "same contact positions",
+    G.END_DUMMIES: "end_dummies",
+    G.EQUAL_DIFFUSION_LENGTHS: "equal_diffusion_lengths",
+    G.EQUAL_METAL_COVERAGE: "equal_metal_coverage",
+    G.COMMON_CENTROID: "common_centroid",
+    G.EQUAL_SECOND_MOMENTS: "equal_second_moments",
+    G.COMPACT_PLACEMENT: "compact_placement",
+    G.EQUAL_WELL_EDGES: "equal_well_edges",
+    G.NO_UNRELATED_CONDUCTORS: "no_unrelated_conductors",
+    G.NO_MIM_ABOVE: "no_mim_above",
+    G.NON_MINIMUM_SIZE: "non_minimum_size",
+    G.SAME_WELL: "same_well",
+    G.EQUAL_WIRING: "equal_wiring",
+    G.SAME_CONTACT_POSITIONS: "same_contact_positions",
 }
 ELECTRICAL = {
-    G.WIRING_DROP_MATCH: "same drops",
-    G.EQUAL_COUPLING_PER_UNIT: "same coupling",
+    G.WIRING_DROP_MATCH: "wiring_drop_match",
+    G.EQUAL_COUPLING_PER_UNIT: "equal_coupling_per_unit",
 }
+# The words that read otherwise in prose than with spaces for their
+# underscores (`label`).
+_READABLE = {"no_mim_above": "no MIM above", "non_minimum_size": "non-minimum size"}
+
+
+def label(word: str) -> str:
+    """A property's word in prose, as a level's label names it: "same well"
+    of `same_well`, but "no MIM above" and "non-minimum size"
+    (ledare/circuit/match_properties.rs's labels)."""
+    return _READABLE.get(word, word.replace("_", " "))
+
+
 # Minimal's are the first three, the same well, MP.13's one connected
 # n-well, and the same contact positions, DFM.10's, which were added after
 # precise's (decisions/signoff.md, "Every matched group asks for the
@@ -194,7 +210,7 @@ def geometric_grade(properties: Collection[int]) -> str:
     """A display label of a group's geometric intents, from the set alone,
     however a block declared them, as the set alone enters the module: the
     preset that it is ("minimal"), or that preset less some of its intents
-    ("minimal without same well", the rules' names in the intents' order),
+    ("minimal without same well", their labels in the intents' order),
     where the preset nearest the set, by the intents that it leaves out and
     adds together, holds the set; "custom" where the nearest adds to it, as
     a preset with an intent of a higher one does. Ties go to the smaller
@@ -206,11 +222,11 @@ def geometric_grade(properties: Collection[int]) -> str:
     if not found:
         return "custom"
     nearest = min(PRESETS, key=lambda named: len(found.symmetric_difference(named[1])))
-    label, preset = nearest
+    name, preset = nearest
     if not found <= set(preset):
         return "custom"
-    left = [GEOMETRY[p] for p in sorted(set(preset) - found)]
+    left = [label(GEOMETRY[p]) for p in sorted(set(preset) - found)]
     if not left:
-        return label
+        return name
     words = left[0] if len(left) == 1 else ", ".join(left[:-1]) + " and " + left[-1]
-    return f"{label}{WITHOUT}{words}"
+    return f"{name}{WITHOUT}{words}"

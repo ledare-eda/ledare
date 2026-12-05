@@ -18,6 +18,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use circuit_rust_proto::ledare::match_group::Electrical;
 use lvs_report_rust_proto::ledare::LvsReport;
 use python_format::format_general;
 use symmetry_report_rust_proto::ledare::{
@@ -31,9 +32,10 @@ pub const SYMMETRY: &str = "symmetry";
 pub const DROPS_CHECK: &str = "drops";
 
 /// The parasitic rules of matched groups (mirror_rules.py's `DROPS`,
-/// `COUPLING`, `RULES`).
-pub const DROPS: &str = "same drops";
-pub const COUPLING: &str = "same coupling";
+/// `COUPLING`, `RULES`), their properties' names in the crate
+/// `match_properties`, their words.
+pub const DROPS: &str = match_properties::electrical(Electrical::WIRING_DROP_MATCH).word;
+pub const COUPLING: &str = match_properties::electrical(Electrical::EQUAL_COUPLING_PER_UNIT).word;
 
 /// What a drops opt-out's refusal asks of the target's exceptions file.
 const REMOVE_DROPS: &str = "remove it from the target's exceptions file, or, where the file's \

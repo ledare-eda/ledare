@@ -2,14 +2,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The matching test's lines, table_test.py's cases of them with their
-//! inputs and expectations, the PDKs' answers read from their files: each
-//! PDK's of the table's set, and sky130A's filled from no estimate of the
-//! matching check's, as table_test.py's `signoff.load` gives them.
+//! inputs and expectations, the PDKs' matching figures and what their
+//! sources leave out of the check, read from their builds' files: each
+//! PDK's matching configuration and list, and sky130A's figures filled from
+//! no estimate of the matching check's, as the PDK gives them.
 
 use std::collections::{BTreeSet, HashMap};
-use std::path::PathBuf;
 
-use buffa::Message;
 use matching_report_rust_proto::ledare::{
     MatchingCrossing as Crossing, MatchingGroup as Group, MatchingRule as Rule,
     MatchingWaiver as Waiver,
@@ -18,32 +17,93 @@ use matching_report_rust_proto::ledare::{
 use super::*;
 use crate::arguments::Estimate;
 
-/// A PDK's answers, of the file that `variable` names.
-fn answers(variable: &str) -> Signoff {
-    let rlocation = std::env::var(variable).expect("set");
-    let path: PathBuf = runfiles::Runfiles::create()
-        .expect("the test's runfiles")
-        .rlocation(&rlocation)
-        .expect("in the runfiles");
-    signoff_answers_rust_proto::ledare::SignoffAnswers::decode_from_slice(
-        &std::fs::read(path).expect("read"),
+/// What the matching lines read of a PDK: its matching figures, and what
+/// its sources leave out of the check, of its list.
+#[derive(Clone, Debug, Default)]
+struct Pdk {
+    matching: MatchingFigures,
+    left_out: Vec<Omission>,
+}
+
+/// What `pdk`'s list says that its sources leave out of the matching check.
+fn left_out_of(pdk: &str) -> Vec<Omission> {
+    crate::pool_shared::testing::pdk_list(pdk)
+        .invariant_left_out
+        .iter()
+        .find(|entry| entry.key == "matching")
+        .map(|entry| {
+            entry
+                .left_out
+                .iter()
+                .map(|omission| Omission {
+                    what: omission.what.clone(),
+                    reason: omission.reason.clone(),
+                    guideline: omission.guideline,
+                    ..Omission::default()
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// gf180mcuD's, which no estimate of the matching check's fills.
+fn gf180mcud() -> Pdk {
+    let config: matching_config_rust_proto::ledare::MatchingConfig =
+        crate::pool_shared::testing::read("GF180MCUD_MATCHING");
+    Pdk {
+        matching: config.matching.as_option().cloned().expect("figures"),
+        left_out: left_out_of("gf180mcuD"),
+    }
+}
+
+/// sky130A's own figures, as its package gives them before its estimate
+/// fills them, which answer the non-minimum size by unchecked.
+fn sky130a() -> Pdk {
+    let config: matching_config_rust_proto::ledare::MatchingConfig =
+        crate::pool_shared::testing::read("SKY130A_MATCHING");
+    let mut matching = config.matching.as_option().cloned().expect("figures");
+    matching.sizes = buffa::MessageField::some(signoff_rust_proto::ledare::MatchedSizes {
+        answer: Some(matched_sizes::Answer::Unchecked(Box::new(
+            pdk_rust_proto::ledare::Unchecked {
+                reason: "SkyWater publishes no matched-pair size guideline".into(),
+                ..Default::default()
+            },
+        ))),
+        ..Default::default()
+    });
+    Pdk {
+        matching,
+        left_out: left_out_of("sky130A"),
+    }
+}
+
+/// The matching lines of `report` on `pdk`, its guideline rules those that
+/// its figures name.
+fn matching_lines(
+    report: &MatchingReport,
+    pdk: &Pdk,
+    listed: &Listed,
+    block: &Block,
+) -> Result<Vec<Line>, String> {
+    let guideline_rules: Vec<String> = pdk
+        .matching
+        .guideline_rules
+        .iter()
+        .map(|rule| rule.name.clone())
+        .collect();
+    matching_lines_with_list(
+        report,
+        &pdk.matching,
+        &pdk.left_out,
+        &guideline_rules,
+        listed,
+        block,
     )
-    .expect("decoded")
-    .answers
-    .as_option()
-    .cloned()
-    .expect("a catalogue")
 }
 
-/// gf180mcuD's answers, which no estimate of the matching check's fills.
-fn gf180mcud() -> Signoff {
-    answers("GF180MCUD_ANSWERS")
-}
-
-/// sky130A's own answers, which it answers the non-minimum size by
-/// unchecked.
-fn sky130a() -> Signoff {
-    answers("SKY130A_OWN_ANSWERS")
+/// What the matching line says of `pdk`'s sources beside its rules.
+fn matching_left_out(pdk: &Pdk, estimated: &[EstimatedFigure]) -> Vec<Omitted> {
+    super::matching_left_out(&pdk.left_out, &pdk.matching, estimated)
 }
 
 /// What sky130A's matching line says of the non-minimum size (`_SIZES`).
@@ -119,7 +179,7 @@ fn toy() -> MatchingReport {
             Group {
                 name: "M1/M2".into(),
                 level: "precise".into(),
-                rules: vec![rule("dummies", true)],
+                rules: vec![rule("end_dummies", true)],
                 ..Default::default()
             },
             Group {
@@ -140,7 +200,7 @@ fn line_of(report: &MatchingReport, omissions: &[Omitted]) -> Line {
     matching_line(report, &listed(&[]), &block(), omissions).expect("a line")
 }
 
-fn lines_of(report: &MatchingReport, answers: &Signoff) -> HashMap<String, Line> {
+fn lines_of(report: &MatchingReport, answers: &Pdk) -> HashMap<String, Line> {
     matching_lines(report, answers, &listed(&[]), &block())
         .expect("lines")
         .into_iter()
@@ -164,7 +224,7 @@ fn pdks(omissions: &[Omission]) -> Vec<Omitted> {
 /// sky130A's unchecked non-minimum size.
 #[test]
 fn what_a_check_leaves_out_of_the_pdk_s_sources() {
-    let found = line_of(&toy(), &pdks(&gf180mcud().left_out.matching));
+    let found = line_of(&toy(), &pdks(&gf180mcud().left_out));
     assert_eq!(found.rating.as_known(), Some(Rating::OK));
     assert!(
         found
@@ -190,7 +250,7 @@ fn a_group_without_some_intents_is_named_so() {
                 name: "M5/M7/M8".into(),
                 level: "minimal without same well".into(),
                 meets: "minimal without same well".into(),
-                rules: vec![rule("unit devices", true)],
+                rules: vec![rule("unit_devices", true)],
                 ..Default::default()
             }],
         ),
@@ -214,7 +274,7 @@ fn a_waiver_of_the_keep_off_is_named_with_its_reason() {
             name: "M1/M2".into(),
             level: "precise".into(),
             meets: "precise".into(),
-            rules: vec![rule("no unrelated conductors", true)],
+            rules: vec![rule("no_unrelated_conductors", true)],
             waivers: vec![Waiver {
                 why: "the straps stand over the axis".into(),
                 ..Default::default()
@@ -274,7 +334,7 @@ fn a_parents_waiver_of_a_placed_blocks_group_is_its_own() {
                     crossing("X1", 0.2),
                     crossing("core", 0.3),
                 ],
-                ..rule("no unrelated conductors", true)
+                ..rule("no_unrelated_conductors", true)
             }],
             waivers: vec![
                 Waiver {
@@ -327,7 +387,7 @@ fn a_same_well_shortfall_goes_to_its_pdks_line() {
             vec![Group {
                 name: "R1/R2".into(),
                 level: "minimal".into(),
-                rules: vec![rule("unit devices", true), rule("same well", false)],
+                rules: vec![rule("unit_devices", true), rule("same_well", false)],
                 ..Default::default()
             }],
         );
@@ -336,12 +396,12 @@ fn a_same_well_shortfall_goes_to_its_pdks_line() {
         assert!(
             lines[failing]
                 .result
-                .contains("R1/R2: same well falls short"),
+                .contains("R1/R2: same_well falls short"),
             "{pdk}"
         );
         if let Some(passing) = passing {
             assert_eq!(lines[passing].rating.as_known(), Some(Rating::OK));
-            assert!(!lines[passing].result.contains("same well"));
+            assert!(!lines[passing].result.contains("same_well"));
             assert_eq!(lines[failing].basis.as_known(), Some(Basis::GUIDELINE));
         }
     }
@@ -370,7 +430,7 @@ fn a_failing_rule_keeps_its_drawings_shares() {
                         ..Default::default()
                     },
                 ],
-                ..rule("no unrelated conductors", false)
+                ..rule("no_unrelated_conductors", false)
             }],
             waivers: vec![Waiver {
                 drawing: "first".into(),
@@ -410,9 +470,9 @@ fn a_waiver_is_named_on_its_rules_line_alone() {
                         percent: 0.6,
                         ..Default::default()
                     }],
-                    ..rule("no unrelated conductors", true)
+                    ..rule("no_unrelated_conductors", true)
                 },
-                rule("same well", true),
+                rule("same_well", true),
             ],
             waivers: vec![Waiver {
                 why: "its straps".into(),
@@ -439,17 +499,12 @@ fn a_waiver_is_named_on_its_rules_line_alone() {
 #[test]
 fn the_non_minimum_size_names_its_source_and_a_guideline() {
     let mut answers = gf180mcud();
-    let line = |answers: &Signoff| line_of(&toy(), &matching_left_out(answers, &[])).result;
+    let line = |answers: &Pdk| line_of(&toy(), &matching_left_out(answers, &[])).result;
     assert!(line(&answers).contains(
         "Non-minimum size holds 2 times each class's least L and W, from GF180MCU design manual, \
          10.6.2 (MP.9), a guideline"
     ));
-    answers
-        .matching
-        .get_or_insert_default()
-        .sizes
-        .get_or_insert_default()
-        .guideline = false;
+    answers.matching.sizes.get_or_insert_default().guideline = false;
     assert!(line(&answers).contains("10.6.2 (MP.9)"));
     assert!(!line(&answers).contains("(MP.9), a guideline"));
     let empty = line_of(
@@ -474,7 +529,7 @@ fn a_placed_blocks_shortfall_is_an_issue() {
         unchecked: "its members are instances".into(),
         rules: vec![Rule {
             inner: true,
-            ..rule("dummies", false)
+            ..rule("end_dummies", false)
         }],
         ..Default::default()
     });
@@ -484,7 +539,7 @@ fn a_placed_blocks_shortfall_is_an_issue() {
     assert!(
         matching
             .result
-            .contains("`X1:M1/M2` (dummies) falls short as in X1's cell by itself"),
+            .contains("`X1:M1/M2` (end dummies) falls short as in X1's cell by itself"),
         "{}",
         matching.result
     );
@@ -500,7 +555,7 @@ fn what_the_block_lists_with_why_and_its_bound() {
     let lines: HashMap<String, Line> = matching_lines(
         &found,
         &sky130a(),
-        &listed(&["matching|M1/M2: dummies||no room"]),
+        &listed(&["matching|M1/M2: end_dummies||no room"]),
         &block(),
     )
     .unwrap()
@@ -510,7 +565,7 @@ fn what_the_block_lists_with_why_and_its_bound() {
     assert_eq!(
         lines["Matching"].result,
         format!(
-            "Every other rule met. Accepts `M1/M2: dummies`: no room. `X1/X2` not checked: its \
+            "Every other rule met. Accepts `M1/M2: end_dummies`: no room. `X1/X2` not checked: its \
              members are instances. {SIZES_WORDS}"
         )
     );
@@ -539,15 +594,11 @@ fn an_estimate_of_the_sizes_held_declined_or_overridden() {
         value: 3.33,
         limit: 2.0,
         estimate: figure.estimate.clone(),
-        ..rule("non-minimum size", true)
+        ..rule("non_minimum_size", true)
     });
     found.estimated.push(figure.clone());
     let mut answers = sky130a();
-    let sizes = answers
-        .matching
-        .get_or_insert_default()
-        .sizes
-        .get_or_insert_default();
+    let sizes = answers.matching.sizes.get_or_insert_default();
     sizes.answer = Some(matched_sizes::Answer::LeastMultiple(2.0));
     sizes.guideline = true;
     let block = Block {
@@ -627,7 +678,7 @@ fn an_estimate_of_the_sizes_held_declined_or_overridden() {
     // block doesn't list.
     assert_eq!(
         size.result,
-        "Fails: M1/M2: non-minimum size falls short, which known_violations doesn't list for \
+        "Fails: M1/M2: non_minimum_size falls short, which known_violations doesn't list for \
          matching on sky130A. Intent scope: devices in matched groups; other devices are outside \
          this guideline check"
     );
@@ -640,7 +691,7 @@ fn an_estimate_of_the_sizes_held_declined_or_overridden() {
 /// sky130A's toy report with Ledare's estimate of the sizes holding a
 /// group, as `_estimated_reports` gives it, the answers that it fills and
 /// the block whose reader reads it.
-fn sized() -> (MatchingReport, Signoff, Block) {
+fn sized() -> (MatchingReport, Pdk, Block) {
     let figure = EstimatedFigure {
         estimate: "estimated_matched_sizes".into(),
         field: "sizes".into(),
@@ -656,15 +707,11 @@ fn sized() -> (MatchingReport, Signoff, Block) {
         value: 3.33,
         limit: 2.0,
         estimate: figure.estimate.clone(),
-        ..rule("non-minimum size", true)
+        ..rule("non_minimum_size", true)
     });
     found.estimated.push(figure.clone());
     let mut answers = sky130a();
-    let sizes = answers
-        .matching
-        .get_or_insert_default()
-        .sizes
-        .get_or_insert_default();
+    let sizes = answers.matching.sizes.get_or_insert_default();
     sizes.answer = Some(matched_sizes::Answer::LeastMultiple(2.0));
     sizes.guideline = true;
     let block = Block {
@@ -684,7 +731,7 @@ fn sized() -> (MatchingReport, Signoff, Block) {
 /// `taken` takes.
 fn taken_lines(
     report: &MatchingReport,
-    answers: &Signoff,
+    answers: &Pdk,
     block: &Block,
     known: &[&str],
     taken: Taken,
@@ -736,7 +783,7 @@ fn composed_items_from_a_known_report() {
                     Rule {
                         value: 3.0,
                         limit: 2.0,
-                        ..rule("non-minimum size", true)
+                        ..rule("non_minimum_size", true)
                     },
                     Rule {
                         value: 60.5,
@@ -747,12 +794,12 @@ fn composed_items_from_a_known_report() {
                             percent: 60.0,
                             ..Default::default()
                         }],
-                        ..rule("no unrelated conductors", false)
+                        ..rule("no_unrelated_conductors", false)
                     },
                     Rule {
                         value: 0.1,
                         unit: "um".into(),
-                        ..rule("unit devices", true)
+                        ..rule("unit_devices", true)
                     },
                 ],
                 ..Default::default()
@@ -763,7 +810,7 @@ fn composed_items_from_a_known_report() {
                 rules: vec![Rule {
                     value: 0.0,
                     limit: 2.0,
-                    ..rule("non-minimum size", false)
+                    ..rule("non_minimum_size", false)
                 }],
                 ..Default::default()
             },
@@ -773,8 +820,8 @@ fn composed_items_from_a_known_report() {
         &found,
         &sky130a(),
         &listed(&[
-            "matching|M2/M1: no unrelated conductors|1.5|no room",
-            "matching|M4/M3: non-minimum size||thin",
+            "matching|M2/M1: no_unrelated_conductors|1.5|no room",
+            "matching|M4/M3: non_minimum_size||thin",
         ]),
         &block(),
     )
@@ -788,13 +835,13 @@ fn composed_items_from_a_known_report() {
             .nth(at)
             .unwrap_or_else(|| panic!("{name}"))
     };
-    let size = item("M1/M2: non-minimum size", 0);
+    let size = item("M1/M2: non_minimum_size", 0);
     assert_eq!(
         (size.held, size.least, size.ratio, size.over),
         (true, true, 2.0 / 3.0, false)
     );
     assert_eq!((size.accepted.as_str(), size.at_most), ("", None));
-    let none = item("M3/M4: non-minimum size", 0);
+    let none = item("M3/M4: non_minimum_size", 0);
     assert_eq!(
         (
             none.held,
@@ -805,7 +852,7 @@ fn composed_items_from_a_known_report() {
         ),
         (true, f64::INFINITY, true, "thin", None)
     );
-    let crossed = item("M1/M2: no unrelated conductors", 0);
+    let crossed = item("M1/M2: no_unrelated_conductors", 0);
     assert_eq!(
         (crossed.held, crossed.least, crossed.ratio, crossed.over),
         (true, false, 60.5, true)
@@ -822,9 +869,9 @@ fn composed_items_from_a_known_report() {
             crossed.accepted_by.as_str(),
             crossed.accepted_as.as_str()
         ),
-        (RULE, KNOWN_VIOLATION, "M2/M1: no unrelated conductors")
+        (RULE, KNOWN_VIOLATION, "M2/M1: no_unrelated_conductors")
     );
-    let unit = item("M1/M2: unit devices", 0);
+    let unit = item("M1/M2: unit_devices", 0);
     assert_eq!((unit.held, unit.ratio, unit.over), (false, 0.0, false));
     let crossing = line
         .items
@@ -842,14 +889,14 @@ fn composed_items_from_a_known_report() {
         (
             60.0,
             "%",
-            "no unrelated conductors",
+            "no_unrelated_conductors",
             "first",
             vec!["M1".to_string(), "M2".to_string()]
         )
     );
     assert!(
         line.result
-            .contains("Accepts `M2/M1: no unrelated conductors` (at most 1.5): no room"),
+            .contains("Accepts `M2/M1: no_unrelated_conductors` (at most 1.5): no room"),
         "{}",
         line.result
     );
@@ -921,12 +968,7 @@ fn a_stale_override_an_override_without_a_figure_and_the_refusals_order() {
 #[test]
 fn the_structure_that_the_words_decide_is_checked() {
     let (mut found, mut answers, block) = sized();
-    answers
-        .matching
-        .get_or_insert_default()
-        .sizes
-        .get_or_insert_default()
-        .source = "a source of a test's".into();
+    answers.matching.sizes.get_or_insert_default().source = "a source of a test's".into();
     found.groups[0].rules.push(Rule {
         value: 0.6,
         limit: 1.0,
@@ -936,13 +978,13 @@ fn the_structure_that_the_words_decide_is_checked() {
             percent: 0.6,
             ..Default::default()
         }],
-        ..rule("no unrelated conductors", true)
+        ..rule("no_unrelated_conductors", true)
     });
     found.groups[0].rules.push(Rule {
         value: 3.0,
         limit: 2.0,
         unit: "%".into(),
-        ..rule("same metal", false)
+        ..rule("equal_metal_coverage", false)
     });
     found.groups[0].waivers.push(Waiver {
         drawing: "first".into(),
@@ -959,7 +1001,7 @@ fn the_structure_that_the_words_decide_is_checked() {
         &found,
         &answers,
         &block,
-        &["matching|M2/M1: same metal|1.5|no room"],
+        &["matching|M2/M1: equal_metal_coverage|1.5|no room"],
         over,
     )
     .unwrap();
@@ -976,7 +1018,7 @@ fn the_structure_that_the_words_decide_is_checked() {
     assert!(
         rule_line
             .result
-            .contains("Accepts `M2/M1: same metal` (at most 1.5): no room"),
+            .contains("Accepts `M2/M1: equal_metal_coverage` (at most 1.5): no room"),
         "{}",
         rule_line.result
     );
@@ -1018,55 +1060,55 @@ fn the_structure_that_the_words_decide_is_checked() {
     }
     let rules: [Mutation; 22] = [
         ("an item's name", |l| {
-            let at = item(l, "same metal");
+            let at = item(l, "equal_metal_coverage");
             l.items[at].item = "wrong".into()
         }),
         ("an item's quantity", |l| {
-            let at = item(l, "same metal");
-            l.items[at].quantity = "compactness".into()
+            let at = item(l, "equal_metal_coverage");
+            l.items[at].quantity = "compact_placement".into()
         }),
         ("an item's held", |l| {
-            let at = item(l, "same metal");
+            let at = item(l, "equal_metal_coverage");
             l.items[at].held = false
         }),
         ("an item's value", |l| {
-            let at = item(l, "same metal");
+            let at = item(l, "equal_metal_coverage");
             l.items[at].value = 9.0
         }),
         ("an item's limit", |l| {
-            let at = item(l, "same metal");
+            let at = item(l, "equal_metal_coverage");
             l.items[at].limit = 9.0
         }),
         ("an item's ratio", |l| {
-            let at = item(l, "same metal");
+            let at = item(l, "equal_metal_coverage");
             l.items[at].ratio = 9.0
         }),
         ("an item's least", |l| {
-            let at = item(l, "same metal");
+            let at = item(l, "equal_metal_coverage");
             l.items[at].least = true
         }),
         ("an item's acceptance", |l| {
-            let at = item(l, "same metal");
+            let at = item(l, "equal_metal_coverage");
             l.items[at].accepted = "fake".into()
         }),
         ("an item's bound", |l| {
-            let at = item(l, "same metal");
+            let at = item(l, "equal_metal_coverage");
             l.items[at].at_most = Some(9.0)
         }),
         ("an item's state", |l| {
-            let at = item(l, "same metal");
+            let at = item(l, "equal_metal_coverage");
             l.items[at].state = "midway".into()
         }),
         ("an unaccepted item's acceptance", |l| {
-            let at = item(l, "dummies");
+            let at = item(l, "end_dummies");
             l.items[at].accepted = "fake".into()
         }),
         ("an unaccepted item's bound", |l| {
-            let at = item(l, "dummies");
+            let at = item(l, "end_dummies");
             l.items[at].at_most = Some(1.0)
         }),
         ("an inapplicable reason", |l| {
-            let at = item(l, "same metal");
+            let at = item(l, "equal_metal_coverage");
             l.items[at].unchecked = "fake".into()
         }),
         ("a crossing's held", |l| {
@@ -1198,21 +1240,21 @@ fn a_group_named_out_of_its_members_order_is_matched_as_the_test_matches_it() {
             rules: vec![Rule {
                 value: 1.0,
                 limit: 2.0,
-                ..rule("dummies", false)
+                ..rule("end_dummies", false)
             }],
             ..Default::default()
         }],
     );
     for listing in [
-        "matching|M1/M2: dummies|2|allowed",
-        "matching|M2/M1: dummies|2|allowed",
+        "matching|M1/M2: end_dummies|2|allowed",
+        "matching|M2/M1: end_dummies|2|allowed",
     ] {
         let lines = matching_lines(&found, &sky130a(), &listed(&[listing]), &block()).unwrap();
         let line = &lines[0];
         assert_eq!(
             line.result,
-            "Fails: M2/M1: dummies falls short, which known_violations doesn't list for \
-             matching on sky130A; known_violations lists M1/M2: dummies for matching, but \
+            "Fails: M2/M1: end_dummies falls short, which known_violations doesn't list for \
+             matching on sky130A; known_violations lists M1/M2: end_dummies for matching, but \
              M1/M2 is no matched group of toy",
             "{listing}"
         );
@@ -1239,7 +1281,7 @@ fn the_sizes_are_held_by_a_figure_of_0() {
     let size = line
         .items
         .iter()
-        .find(|item| item.quantity == "non-minimum size")
+        .find(|item| item.quantity == "non_minimum_size")
         .unwrap();
     assert_eq!(
         (size.held, size.limit, size.ratio, size.over),
@@ -1264,7 +1306,7 @@ fn the_items_contract() {
             Group {
                 name: "M1/M2".into(),
                 level: "precise".into(),
-                rules: vec![rule("no unrelated conductors", true)],
+                rules: vec![rule("no_unrelated_conductors", true)],
                 waivers: vec![
                     Waiver {
                         why: "the straps".into(),
@@ -1337,7 +1379,7 @@ fn the_items_contract() {
     assert!(
         line.items[1..4]
             .iter()
-            .all(|i| i.quantity == "no unrelated conductors")
+            .all(|i| i.quantity == "no_unrelated_conductors")
     );
     // What the non-minimum size holds: a note of no one's.
     let size = line
@@ -1355,36 +1397,36 @@ fn the_items_contract() {
             |l| l.items[3].accepted_by.clear(),
         ),
         (
-            "its item `M1/M2: no unrelated conductors` isn't placed by its group's members alone",
+            "its item `M1/M2: no_unrelated_conductors` isn't placed by its group's members alone",
             |l| {
                 l.items[0].places[0].devices.pop();
             },
         ),
         (
-            "its item `M1/M2: no unrelated conductors` isn't placed by its group's members alone",
+            "its item `M1/M2: no_unrelated_conductors` isn't placed by its group's members alone",
             |l| l.items[0].places[0].devices.push("M3".into()),
         ),
         (
-            "its item `M1/M2: no unrelated conductors` isn't placed by its group's members alone",
+            "its item `M1/M2: no_unrelated_conductors` isn't placed by its group's members alone",
             |l| l.items[0].places[0].devices.reverse(),
         ),
         (
-            "its item `M1/M2: no unrelated conductors` isn't placed by its group's members alone",
+            "its item `M1/M2: no_unrelated_conductors` isn't placed by its group's members alone",
             |l| l.items[0].places[0].nets.push("tail".into()),
         ),
         (
-            "its crossing of `M1/M2: no unrelated conductors` isn't a share of one drawing",
+            "its crossing of `M1/M2: no_unrelated_conductors` isn't a share of one drawing",
             |l| l.items[2].places[0].devices.clear(),
         ),
         // A crossing whose place lost its drawing, where a waiver names
         // that drawing: the waiver's acceptance is of no crossing of it.
         (
-            "its crossing of `M1/M2: no unrelated conductors` is accepted by no waiver of its \
+            "its crossing of `M1/M2: no_unrelated_conductors` is accepted by no waiver of its \
              drawing",
             |l| l.items[3].places[0].drawing.clear(),
         ),
         (
-            "its crossing of `M1/M2: no unrelated conductors` is accepted by no waiver of its \
+            "its crossing of `M1/M2: no_unrelated_conductors` is accepted by no waiver of its \
              drawing",
             |l| {
                 l.items[2].accepted_by = WAIVER.into();
@@ -1393,11 +1435,11 @@ fn the_items_contract() {
             },
         ),
         (
-            "its crossing of `M1/M2: no unrelated conductors` isn't a share of one drawing",
+            "its crossing of `M1/M2: no_unrelated_conductors` isn't a share of one drawing",
             |l| l.items[1].places = vec![Place::default()],
         ),
         (
-            "its crossing of `M1/M2: no unrelated conductors` isn't a share of one drawing",
+            "its crossing of `M1/M2: no_unrelated_conductors` isn't a share of one drawing",
             |l| l.items[1].quantity = CROSSING.into(),
         ),
         (
@@ -1408,7 +1450,7 @@ fn the_items_contract() {
             l.items[4].places.clear()
         }),
         (
-            "its item `M1/M2: no unrelated conductors` is of a role, \"\", that no matching item has",
+            "its item `M1/M2: no_unrelated_conductors` is of a role, \"\", that no matching item has",
             |l| l.items[0].role.clear(),
         ),
         ("what it leaves out is nobody's", |l| {
@@ -1462,11 +1504,11 @@ fn the_contract_on_edge_inputs() {
                 Rule {
                     value: special,
                     limit: special,
-                    ..rule("dummies", false)
+                    ..rule("end_dummies", false)
                 },
                 Rule {
                     crossings: vec![crossing(""), crossing("first"), crossing("first")],
-                    ..rule("no unrelated conductors", true)
+                    ..rule("no_unrelated_conductors", true)
                 },
             ],
             waivers: vec![
@@ -1496,8 +1538,8 @@ fn the_contract_on_edge_inputs() {
         ] {
             for bound in ["nan", "-0", "0", "inf", "-inf", "1", ""] {
                 let known = [
-                    format!("matching|M2/M1: dummies|{bound}|w"),
-                    format!("matching|M1/M22: dummies|{bound}|why"),
+                    format!("matching|M2/M1: end_dummies|{bound}|w"),
+                    format!("matching|M1/M22: end_dummies|{bound}|why"),
                 ];
                 let known: Vec<&str> = known.iter().map(String::as_str).collect();
                 let Ok(line) = matching_line(&found, &listed(&known), &block(), &[]) else {
@@ -1540,7 +1582,7 @@ fn the_contract_on_hostile_names() {
                 rules: vec![
                     Rule {
                         inner,
-                        ..rule("dummies", false)
+                        ..rule("end_dummies", false)
                     },
                     Rule {
                         inner,
@@ -1549,7 +1591,7 @@ fn the_contract_on_hostile_names() {
                             percent: 0.5,
                             ..Default::default()
                         }],
-                        ..rule("no unrelated conductors", false)
+                        ..rule("no_unrelated_conductors", false)
                     },
                 ],
                 waivers: vec![Waiver {
@@ -1570,8 +1612,8 @@ fn the_contract_on_hostile_names() {
                 ],
             );
             let known = [
-                format!("matching|{name}: dummies||{why}"),
-                format!("matching|{name}: no unrelated conductors||{why}"),
+                format!("matching|{name}: end_dummies||{why}"),
+                format!("matching|{name}: no_unrelated_conductors||{why}"),
             ];
             let known: Vec<&str> = known.iter().map(String::as_str).collect();
             let Ok(line) = matching_line(&found, &listed(&known), &block(), &[]) else {
@@ -1610,13 +1652,13 @@ fn the_inner_shortfalls_are_the_groups() {
             .map(|g| (g.name.as_str(), g.inner.clone()))
             .collect::<Vec<_>>(),
         [
-            ("X1:M1/M2", vec!["dummies".to_string()]),
-            ("X1/X3:M1/M2", vec!["dummies".to_string()])
+            ("X1:M1/M2", vec!["end_dummies".to_string()]),
+            ("X1/X3:M1/M2", vec!["end_dummies".to_string()])
         ]
     );
     assert!(
         line.result.contains(
-            "`X1:M1/M2` (dummies) and `X1/X3:M1/M2` (dummies) fall short as in X1's cell by \
+            "`X1:M1/M2` (end dummies) and `X1/X3:M1/M2` (end dummies) fall short as in X1's cell by \
              itself"
         ),
         "{}",
@@ -1630,15 +1672,16 @@ fn the_inner_shortfalls_are_the_groups() {
             |l| l.checked_by.get_or_insert_default().groups[1].inner.clear(),
         ),
         (
-            "its rule `X1/X3:M1/M2: dummies` falls short, which its words neither accept nor name",
+            "its rule `X1/X3:M1/M2: end_dummies` falls short, which its words neither accept nor name",
             |l| l.checked_by.get_or_insert_default().groups[1].inner.clear(),
         ),
         (
-            "its group `X1:M1/M2` falls short of same well as in its holder's cell, of no over rule",
+            "its group `X1:M1/M2` falls short of `same_well` as in its holder's cell, of no over \
+             rule",
             |l| {
                 l.checked_by.get_or_insert_default().groups[0]
                     .inner
-                    .push("same well".into())
+                    .push("same_well".into())
             },
         ),
     ];
@@ -1662,7 +1705,7 @@ fn the_inner_shortfalls_are_the_groups() {
     let found = crate::gate::consistent_changed(&failing, |l| {
         l.checked_by.get_or_insert_default().groups[0]
             .inner
-            .push("dummies".into())
+            .push("end_dummies".into())
     });
     assert!(
         found
@@ -1760,7 +1803,7 @@ fn the_lines_of_every_double() {
         Rule {
             value: 3.0,
             limit: 2.0,
-            ..rule("dummies", false)
+            ..rule("end_dummies", false)
         },
         Rule {
             crossings: vec![Crossing {
@@ -1768,10 +1811,10 @@ fn the_lines_of_every_double() {
                 percent: 0.5,
                 ..Default::default()
             }],
-            ..rule("no unrelated conductors", true)
+            ..rule("no_unrelated_conductors", true)
         },
     ];
-    for known in [vec![], vec!["matching|M1/M2: dummies||w"]] {
+    for known in [vec![], vec!["matching|M1/M2: end_dummies||w"]] {
         let composed = holds_of_every_double(&base, &fields, |report| {
             Ok(vec![matching_line(report, &listed(&known), &block(), &[])?])
         });
@@ -1805,7 +1848,7 @@ fn each_item_is_placed_by_its_groups_members() {
                 level: "precise".into(),
                 members: three.iter().map(|m| m.to_string()).collect(),
                 rules: vec![
-                    rule("dummies", false),
+                    rule("end_dummies", false),
                     Rule {
                         crossings: [("", 0.5), ("X1", 0.25)]
                             .iter()
@@ -1815,7 +1858,7 @@ fn each_item_is_placed_by_its_groups_members() {
                                 ..Default::default()
                             })
                             .collect(),
-                        ..rule("no unrelated conductors", true)
+                        ..rule("no_unrelated_conductors", true)
                     },
                 ],
                 ..Default::default()
@@ -1871,11 +1914,11 @@ fn the_sizes_items_are_placed_alike() {
             name: "M1/M2".into(),
             level: "precise".into(),
             rules: vec![
-                rule("dummies", true),
+                rule("end_dummies", true),
                 Rule {
                     value: 1.0,
                     limit: 2.0,
-                    ..rule("non-minimum size", false)
+                    ..rule("non_minimum_size", false)
                 },
             ],
             ..Default::default()
@@ -1902,7 +1945,7 @@ fn the_sizes_items_are_placed_alike() {
     assert!(
         lines
             .values()
-            .any(|l| l.items.iter().any(|i| i.quantity == "non-minimum size")),
+            .any(|l| l.items.iter().any(|i| i.quantity == "non_minimum_size")),
         "{:?}",
         lines.keys().collect::<Vec<_>>()
     );

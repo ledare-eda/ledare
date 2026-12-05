@@ -23,7 +23,6 @@ from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import value_in
-from ledare.signoff.hazards import hazards
 
 # The PDKs covered by these descriptor tests.
 _PDKS = ("gf180mcuD", "sky130A")
@@ -620,39 +619,6 @@ class DescriptorTest(unittest.TestCase):
             self.assertGreater(mos.contact_to_gate_nm, 0, name)
             self.assertGreater(mos.poly_contact_to_diff_nm, 0, name)
 
-    def test_the_answers_are_split_by_their_readers(self) -> None:
-        """The descriptor answers the hazards that programs which draw or
-        simulate read (`pdk.IN_DESCRIPTOR`), and the sign-off file every
-        other, which only checks and tests read, so that no such program
-        loads them (`signoff.whole`)."""
-        for name in _PDKS:
-            with self.subTest(pdk=name):
-                signoff = pdk_testing.load(name).descriptor.signoff
-                self.assertEqual(
-                    sorted(field.name for field, _ in signoff.ListFields()),
-                    sorted(pdk_lib.IN_DESCRIPTOR),
-                )
-                answers = signoff_lib.load(pdk_testing.load(name))
-                self.assertEqual(
-                    sorted(field.name for field, _ in answers.ListFields()),
-                    sorted(
-                        [hazard for hazard, _ in hazards(answers)]
-                        + [
-                            "left_out",
-                            "matching",
-                            "package_guidelines",
-                            "poly_resistance",
-                        ]
-                        # Where the PDK's sources give a guideline that
-                        # only a spec's limit holds.
-                        + (
-                            ["spec_held_guidelines"]
-                            if answers.spec_held_guidelines
-                            else []
-                        )
-                    ),
-                )
-
     def test_every_hazard_is_answered_alike(self) -> None:
         """Each field of `Signoff` but `left_out`, what the checks leave out,
         `matching`, the matching test's figures, `package_guidelines`, the
@@ -667,7 +633,12 @@ class DescriptorTest(unittest.TestCase):
         which the table reads."""
         signoff = signoff_pb2.Signoff.DESCRIPTOR
         assert signoff is not None
-        found = {name for name, _ in hazards(signoff_pb2.Signoff())}
+        found = {
+            field.name
+            for field in signoff.fields
+            if field.message_type is not None
+            and "answer" in field.message_type.oneofs_by_name
+        }
         self.assertEqual(
             {field.name for field in signoff.fields} - found,
             {
@@ -733,7 +704,7 @@ class DescriptorTest(unittest.TestCase):
         source's rule for each body, which a finding cites: the n-well's and
         the substrate's."""
         for name in _PDKS:
-            answer = signoff_lib.load(pdk_testing.load(name)).well_bias
+            answer = signoff_lib.answers(pdk_testing.load(name)).well_bias
             if answer.WhichOneof("answer") == "limits":
                 with self.subTest(pdk=name):
                     self.assertTrue(answer.limits.n_well)
@@ -743,7 +714,7 @@ class DescriptorTest(unittest.TestCase):
         """A PDK that answers the tap contacts by its figure gives a least
         fraction of the channels' area, above 0 and below 1."""
         for name in _PDKS:
-            answer = signoff_lib.load(pdk_testing.load(name)).tap_contacts
+            answer = signoff_lib.answers(pdk_testing.load(name)).tap_contacts
             if answer.WhichOneof("answer") == "limits":
                 with self.subTest(pdk=name):
                     self.assertGreater(answer.limits.at_least_fraction, 0)
@@ -756,7 +727,7 @@ class DescriptorTest(unittest.TestCase):
         most squares of it without a cut."""
         for name in _PDKS:
             pdk = pdk_testing.load(name)
-            answer = signoff_lib.load(pdk).contact_coverage
+            answer = signoff_lib.answers(pdk).contact_coverage
             if answer.WhichOneof("answer") != "limits":
                 continue
             with self.subTest(pdk=name):
@@ -777,7 +748,7 @@ class DescriptorTest(unittest.TestCase):
         two fit."""
         for name in _PDKS:
             pdk = pdk_testing.load(name)
-            answer = signoff_lib.load(pdk).redundant_cuts
+            answer = signoff_lib.answers(pdk).redundant_cuts
             if answer.WhichOneof("answer") != "limits":
                 continue
             with self.subTest(pdk=name):
@@ -794,7 +765,7 @@ class DescriptorTest(unittest.TestCase):
         multiple of at least 1 of its classes' least, with its source, or
         unchecked, with why."""
         for name in _PDKS:
-            sizes = signoff_lib.load(pdk_testing.load(name)).matching.sizes
+            sizes = signoff_lib.answers(pdk_testing.load(name)).matching.sizes
             with self.subTest(pdk=name):
                 kind = sizes.WhichOneof("answer")
                 self.assertIn(kind, ("least_multiple", "unchecked"))
@@ -815,7 +786,7 @@ class DescriptorTest(unittest.TestCase):
         `every_descriptors_cuts_join_the_conductors_that_the_layout_looks_up`)."""
         for name in _PDKS:
             pdk = pdk_testing.load(name)
-            answer = signoff_lib.load(pdk).matched_cuts
+            answer = signoff_lib.answers(pdk).matched_cuts
             tech = Tech(pdk)
             with self.subTest(pdk=name):
                 if answer.WhichOneof("answer") != "limits":
@@ -836,7 +807,7 @@ class DescriptorTest(unittest.TestCase):
         """Each omission that a PDK's answers name, of DRC's decks or of the
         matching test's rules, says what and why."""
         for name in _PDKS:
-            left_out = signoff_lib.load(pdk_testing.load(name)).left_out
+            left_out = signoff_lib.answers(pdk_testing.load(name)).left_out
             for omission in (*left_out.drc, *left_out.matching):
                 with self.subTest(pdk=name, what=omission.what):
                     self.assertTrue(omission.what)
@@ -851,7 +822,7 @@ class DescriptorTest(unittest.TestCase):
         check holds."""
         for name in _PDKS:
             pdk = pdk_testing.load(name)
-            answers = signoff_lib.load(pdk)
+            answers = signoff_lib.answers(pdk)
             for hazard in ("resistor_currents", "preferred_resistor_currents"):
                 with self.subTest(pdk=name, hazard=hazard):
                     self._resistor_current_figures(pdk, getattr(answers, hazard))
@@ -885,7 +856,7 @@ class DescriptorTest(unittest.TestCase):
         }
         units = {"at_most": "mA/um", "drop": "mV"}
         for name in _PDKS:
-            answers = signoff_lib.load(pdk_testing.load(name))
+            answers = signoff_lib.answers(pdk_testing.load(name))
             with self.subTest(pdk=name, figure="poly_resistance"):
                 resistance = answers.poly_resistance
                 self.assertEqual(resistance.layer, "poly")
@@ -947,7 +918,7 @@ class DescriptorTest(unittest.TestCase):
         unchecked."""
         for name in _PDKS:
             pdk = pdk_testing.load(name)
-            answer = signoff_lib.load(pdk).device_sizes
+            answer = signoff_lib.answers(pdk).device_sizes
             with self.subTest(pdk=name):
                 self.assertIn(answer.WhichOneof("answer"), ("limits", "unchecked"))
                 if answer.WhichOneof("answer") != "limits":
@@ -1025,7 +996,7 @@ class DescriptorTest(unittest.TestCase):
         a well's net; else it answers unchecked."""
         for name in _PDKS:
             pdk = pdk_testing.load(name)
-            answer = signoff_lib.load(pdk).high_voltage_wells
+            answer = signoff_lib.answers(pdk).high_voltage_wells
             with self.subTest(pdk=name):
                 self.assertIn(answer.WhichOneof("answer"), ("limits", "unchecked"))
                 if answer.WhichOneof("answer") != "limits":

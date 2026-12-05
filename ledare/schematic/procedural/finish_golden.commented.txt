@@ -286,7 +286,7 @@ without_leaves_out_all.schi.star:12:5: minimal_match: `without` leaves out every
     ^^^^^^^^^^^^^^
 
 == without_names_no_intent.schi.star on gf180mcuD and sky130A
-without_names_no_intent.schi.star:11:10: precise_match: `without` names `dummies`, which is no geometric intent: they are unit_devices, gate_direction, proximity, same_well, same_contact_positions, current_direction, interdigitation, end_dummies, equal_diffusion_lengths, equal_metal_coverage, no_mim_above, non_minimum_size, equal_wiring, common_centroid, equal_second_moments, compact_placement, equal_well_edges, no_unrelated_conductors
+without_names_no_intent.schi.star:11:10: precise_match: `without` names `dummies`, which is no geometric intent but the matching report's former name for `end_dummies`: write `end_dummies`; they are unit_devices, gate_direction, proximity, same_well, same_contact_positions, current_direction, interdigitation, end_dummies, equal_diffusion_lengths, equal_metal_coverage, no_mim_above, non_minimum_size, equal_wiring, common_centroid, equal_second_moments, compact_placement, equal_well_edges, no_unrelated_conductors
 intents([precise_match(["C1", "C2"], without = ["dummies"])])
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 

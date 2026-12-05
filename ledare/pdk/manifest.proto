@@ -32,7 +32,10 @@ message PdkManifest {
   // Compiled `ledare.Pdk` descriptor `.binpb`.
   string descriptor = 3;
 
-  // Compiled `ledare.Signoff` catalogue `.binpb`, or empty if absent.
+  // No longer written or read: the PDK's sign-off catalogue, which step 2's
+  // 2.18 of proposals/pdk_packages.md deleted, each of its readers given a
+  // configuration of its own. Kept until step 6.3 removes it, as removing it
+  // sooner would rebuild every program that links the manifest.
   string signoff = 4;
 
   // Compiled `ledare.CellDevices` `.binpb`, or empty if absent.

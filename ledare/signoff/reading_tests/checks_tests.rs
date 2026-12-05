@@ -343,7 +343,7 @@ fn the_electromigration_test_reads_the_listed_wires() {
         &at,
         "matching",
         "matching",
-        &[("M1/M2: dummies", None, "why")],
+        &[("M1/M2: end_dummies", None, "why")],
     );
     let refused = electromigration_of(
         "electromigration_listed_matching",
@@ -561,7 +561,10 @@ fn symmetry_report() -> SymmetryReport {
         groups: vec![GroupParasitics {
             group: "M1/M2".into(),
             level: "moderate".into(),
-            rules: vec![rule("same coupling", 1), rule("same drops", 0)],
+            rules: vec![
+                rule("equal_coupling_per_unit", 1),
+                rule("wiring_drop_match", 0),
+            ],
             ..Default::default()
         }],
         typical_state: "typical".into(),
@@ -586,7 +589,7 @@ fn the_symmetry_test_marks_what_it_lists() {
         "symmetry",
         &[
             ("capacitance between M1.d and vss", "accepted"),
-            ("M2/M1: same coupling", "coupled"),
+            ("M2/M1: equal_coupling_per_unit", "coupled"),
         ],
         None,
     );
@@ -689,7 +692,7 @@ fn the_symmetry_test_reads_its_listing_files() {
             "symmetry",
             &[
                 (
-                    "M10/M9: same coupling",
+                    "M10/M9: equal_coupling_per_unit",
                     "the reference is centre units | all",
                 ),
                 ("capacitance between M1.d and vss", "it's $ wired"),
@@ -731,7 +734,7 @@ fn the_symmetry_test_reads_its_listing_files() {
     assert_eq!(
         found.rules,
         [(
-            ("M9/M10".to_string(), "same coupling".to_string()),
+            ("M9/M10".to_string(), "equal_coupling_per_unit".to_string()),
             "the reference is centre units | all".to_string()
         )]
     );
@@ -747,7 +750,7 @@ fn the_symmetry_test_reads_its_listing_files() {
         &[
             ("capacitance between M1.d and vss", "it's $ wired"),
             (
-                "M2/M1: same coupling",
+                "M2/M1: equal_coupling_per_unit",
                 "the reference is centre units | all",
             ),
         ],
@@ -763,7 +766,7 @@ fn the_symmetry_test_reads_its_listing_files() {
                 "it\\'s $ wired".to_string()
             ),
             (
-                "same coupling".to_string(),
+                "equal_coupling_per_unit".to_string(),
                 "the reference is centre units | all".to_string()
             ),
         ],
@@ -774,7 +777,7 @@ fn the_symmetry_test_reads_its_listing_files() {
         run(&[twice]),
         Err(Raised::new("ValueError", "drops lists M1/M2 twice"))
     );
-    let other = listing_file(&at, "matching", &[("M1/M2: dummies", "why")], None);
+    let other = listing_file(&at, "matching", &[("M1/M2: end_dummies", "why")], None);
     let refused = run(&[other]).unwrap_err();
     assert_eq!(refused.class, "ValueError");
     assert!(
@@ -797,12 +800,12 @@ fn matching_report() -> MatchingReport {
             meets: "minimal".into(),
             rules: vec![
                 MatchingRule {
-                    rule: "unit devices".into(),
+                    rule: "unit_devices".into(),
                     passed: true,
                     ..Default::default()
                 },
                 MatchingRule {
-                    rule: "dummies".into(),
+                    rule: "end_dummies".into(),
                     detail: "1 of 2 sides".into(),
                     limit: 2.0,
                     unit: "um".into(),
@@ -830,7 +833,10 @@ fn the_matching_test_marks_what_it_lists() {
     let listed = listing_file(
         &at,
         "matching",
-        &[("M2/M1: dummies", "on purpose"), ("M7/M8: dummies", "w")],
+        &[
+            ("M2/M1: end_dummies", "on purpose"),
+            ("M7/M8: end_dummies", "w"),
+        ],
         None,
     );
     let args = command_line(
@@ -854,7 +860,7 @@ fn the_matching_test_marks_what_it_lists() {
     );
     assert!(
         written.contains(
-            "unknown: \"M7/M8: dummies for matching, but M7/M8 is no matched group of pair\""
+            "unknown: \"M7/M8: end_dummies for matching, but M7/M8 is no matched group of pair\""
         ),
         "{written}"
     );
@@ -945,13 +951,13 @@ fn the_tests_ignore_pythonintmaxstrdigits_and_have_no_digit_cap() {
         let parasitics = listing_file(
             &at,
             "symmetry",
-            &[(&format!("{group}: same coupling"), "w")],
+            &[(&format!("{group}: equal_coupling_per_unit"), "w")],
             None,
         );
         let rules = listing_file(
             &at,
             "matching",
-            &[(&format!("{group}: dummies"), "w")],
+            &[(&format!("{group}: end_dummies"), "w")],
             None,
         );
         // SAFETY: the tests run on one thread, which alone reads the
@@ -1021,8 +1027,8 @@ fn the_matching_test_writes_the_report_as_taken() {
     let mut out = Vec::new();
     matching(&args, &at, &mut out).unwrap();
     let written = std::fs::read_to_string(at.join("matching_report.txtpb")).unwrap();
-    assert!(!written.contains("rule: \"dummies\""), "{written}");
-    assert!(written.contains("rule: \"unit devices\""), "{written}");
+    assert!(!written.contains("rule: \"end_dummies\""), "{written}");
+    assert!(written.contains("rule: \"unit_devices\""), "{written}");
 }
 
 /// The arguments of `command`, as the program's command line parses them.
@@ -1996,7 +2002,12 @@ fn a_matching_report_s_fields_of_another_wire_type_are_unknown() {
         report.groups[0].encode_to_vec(),
     );
     let at = directory("matching_unknown_fields_listing");
-    let listed = listing_file(&at, "matching", &[("M2/M1: dummies", "on purpose")], None);
+    let listed = listing_file(
+        &at,
+        "matching",
+        &[("M2/M1: end_dummies", "on purpose")],
+        None,
+    );
     assert_unknown_to_the_verdict(
         matching,
         "matching",

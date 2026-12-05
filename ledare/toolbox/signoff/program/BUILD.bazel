@@ -4,11 +4,10 @@
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
-load("//ledare:dependency_test.bzl", "no_target_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:pdk.bzl", "ledare_estimate")
 load("//ledare/signoff:program.bzl", "exec_program")
-load("//ledare/tests:pdks.bzl", "PDKS", "PDK_TARGETS", "pdk_answers_target")
+load("//ledare/tests:pdks.bzl", "PDKS", "PDK_TARGETS")
 load("//ledare/toolbox/signoff:check_program.bzl", "check_program")
 load("//LICENSES:lint.bzl", "license_check")
 load("//tools/proto:binary_proto.bzl", "binary_proto")
@@ -123,24 +122,6 @@ exec_program(
     program = ":signoff",
 )
 
-# The program reads the sign-off tool's configuration, not the catalogue: it
-# links none of the catalogue's reflection (`hazards_rust`, which compiles in
-# its descriptors), its report's beginning of it (`report_rust`), its
-# judging, or the catalogue filled's message, so that a hazard added to the
-# catalogue reruns none of its actions.
-no_target_test(
-    name = "program_catalogue_crates_test",
-    size = "small",
-    forbidden = [
-        "//ledare/pdk:signoff_answers_rust_proto",
-        "//ledare/signoff:catalogue_rust",
-        "//ledare/signoff:hazards_rust",
-        "//ledare/signoff:report_rust",
-    ],
-    programs = [":signoff"],
-    why = "The sign-off program reads the sign-off tool's own configuration (ledare/pdk/signoff_tool.proto) in place of the catalogue filled (proposals/pdk_packages.md, \"Step 2's toolbox split\", 2.17)",
-)
-
 # The program run as the action runs it, a process on files: every
 # conformance fixture's report, of the inputs and to the reports that main.py
 # gave of them before step 15g6b deleted it (testdata/, each fixture's
@@ -174,9 +155,9 @@ py_test(
 
 # The sign-off checks of a layout's cells and circuit, and of a circuit
 # alone, measured by the action's program, for the checks' tests and the
-# sweep's fixtures (measuring.py), with the program in their runfiles: of a
-# catalogue that a test gives or the PDK's, filled in process, which it gives
-# the program as the sign-off tool's configuration.
+# sweep's fixtures (measuring.py), with the program in their runfiles: of
+# answers that a test gives or the PDK's files', filled in process, which it
+# gives the program as the sign-off tool's configuration.
 py_library(
     name = "measuring",
     testonly = True,
@@ -195,7 +176,6 @@ py_library(
         "//ledare/pdk:signoff",
         "//ledare/pdk:signoff_py_pb2",
         "//ledare/pdk:signoff_tool_py_pb2",
-        "//ledare/signoff:hazards",
         "//ledare/signoff:programs",
         "//ledare/signoff:report_py_pb2",
     ],
@@ -287,17 +267,15 @@ signoff_tool_config(
     ],
 )
 
-# The catalogue keeps its copy of what the sign-off tool's configuration
-# holds until 2.18 (proposals/pdk_packages.md, "Step 2's toolbox split"):
-# each PDK's own file's fourteen hazards are its whole catalogue's, the
-# descriptor's tap distance and matched cuts among them, and its matched
-# cuts' guidelines the package's; and the configuration that the PDK's list
-# wires, filled, holds what the program read of the catalogue filled (the
-# `signoff` answers set) before it: those hazards' answers, the unchecked
-# hazards in the catalogue's order, the guidelines and the fills in their
-# order, so that the program's report keeps its bytes; an estimate of a hazard
-# whose estimates the set didn't read fills nothing; and the program's
-# hazards are in the catalogue's order. Small: a few files of each PDK.
+# The sign-off tool's configuration agrees with the PDK's other files: each
+# PDK's own file answers the fourteen hazards, the descriptor's tap distance
+# and matched cuts as the descriptor does, and holds no fills; its matched
+# cuts' guidelines are the DRC judge configuration's; what every report begins
+# with as unchecked is, in the list's order, what the list leaves
+# unimplemented and what the tools answer unchecked whole; an estimate of a
+# hazard whose estimates the set didn't read fills nothing; and the program's
+# hazards are the configuration's, in its order. Small: a few files of each
+# PDK.
 rust_test(
     name = "signoff_tool_agreement_test",
     size = "small",
@@ -310,8 +288,11 @@ rust_test(
             ":" + pdk + "_signoff_tool_config",
             ":" + pdk + "_signoff_tool_own",
             PDK_TARGETS[pdk].descriptor_binpb,
-            PDK_TARGETS[pdk].signoff_binpb,
-            pdk_answers_target(pdk, "signoff"),
+            PDK_TARGETS[pdk].drc_judge,
+            PDK_TARGETS[pdk].hot_carriers_config,
+            PDK_TARGETS[pdk].list,
+            PDK_TARGETS[pdk].narrow_poly_config,
+            PDK_TARGETS[pdk].poly_currents_config,
         )
     ] + [":sky130A_guard_rings_estimated_config"],
     edition = RUST_EDITION,
@@ -326,14 +307,6 @@ rust_test(
         for pdk in PDKS
         for key, label in (
             (
-                "ANSWERS",
-                pdk_answers_target(pdk, "signoff"),
-            ),
-            (
-                "CATALOGUE",
-                PDK_TARGETS[pdk].signoff_binpb,
-            ),
-            (
                 "CONFIG",
                 ":" + pdk + "_signoff_tool_config",
             ),
@@ -342,20 +315,41 @@ rust_test(
                 PDK_TARGETS[pdk].descriptor_binpb,
             ),
             (
+                "HOT_CARRIERS",
+                PDK_TARGETS[pdk].hot_carriers_config,
+            ),
+            (
+                "JUDGE",
+                PDK_TARGETS[pdk].drc_judge,
+            ),
+            (
+                "LIST",
+                PDK_TARGETS[pdk].list,
+            ),
+            (
+                "NARROW_POLY",
+                PDK_TARGETS[pdk].narrow_poly_config,
+            ),
+            (
                 "OWN",
                 ":" + pdk + "_signoff_tool_own",
+            ),
+            (
+                "POLY_CURRENTS",
+                PDK_TARGETS[pdk].poly_currents_config,
             ),
         )
     },
     deps = [
         ":program_rust",
-        "//ledare/pdk:estimated_figure_rust_proto",
+        "//ledare/pdk:list_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
-        "//ledare/pdk:signoff_answers_rust_proto",
         "//ledare/pdk:signoff_rust_proto",
         "//ledare/pdk:signoff_tool_rust_proto",
-        "//ledare/signoff:hazards_rust",
-        "//ledare/signoff:report_rust",
+        "//ledare/signoff:configs_rust",
+        "//ledare/signoff/drc:judge_config_rust_proto",
+        "//ledare/signoff/hot_carriers:hot_carriers_config_rust_proto",
+        "//ledare/signoff/poly_currents:poly_currents_config_rust_proto",
         "@crates//:buffa",
         "@rules_rust//rust/runfiles",
     ],

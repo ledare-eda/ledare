@@ -360,6 +360,7 @@ rust_test(
     deps = [
         "//ledare/quantity:quantity_rust_proto",
         "//ledare/sim:session_testing_rust",
+        "//ledare/spec:holds_rust_proto",
         "@crates//:buffa-descriptor",
         "@rules_rust//rust/runfiles",
     ],

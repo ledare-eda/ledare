@@ -418,9 +418,8 @@ fn synthetic_1024_unit_gf180mcu_mim_array_meets_cell_and_rss_gates() {
     std::fs::write(&readings_path, readings.encode_to_vec()).expect("write readings");
 
     let descriptor = runfile("GF180MCUD_DESCRIPTOR");
-    let signoff = runfile("GF180MCUD_SIGNOFF");
     let em_config = runfile("GF180MCUD_ELECTROMIGRATION_CONFIG");
-    let matching_answers = runfile("GF180MCUD_MATCHING_ANSWERS");
+    let matching_config = runfile("GF180MCUD_MATCHING_CONFIG");
 
     // 1. Exact per-net emitted cell counts (optimized probe binary).
     let mut counts_cmd = Command::new(runfile("MIM_CELL_COUNTS_PROGRAM"));
@@ -506,10 +505,9 @@ fn synthetic_1024_unit_gf180mcu_mim_array_meets_cell_and_rss_gates() {
         .arg("report")
         .arg("--pdk=gf180mcuD")
         .arg(format!("--descriptor={}", descriptor.display()))
-        .arg(format!("--signoff={}", signoff.display()))
         .arg(format!("--cells={}", cells_path.display()))
         .arg(format!("--circuit={}", circuit_path.display()))
-        .arg(format!("--answers={}", matching_answers.display()))
+        .arg(format!("--config={}", matching_config.display()))
         .arg(format!("--report={}", match_report_path.display()));
     let match_run = run_measured(&mut match_cmd, &dir, "matching");
     assert!(
@@ -538,7 +536,7 @@ fn synthetic_1024_unit_gf180mcu_mim_array_meets_cell_and_rss_gates() {
     let same_wiring = group
         .rules
         .iter()
-        .find(|r| r.rule == "same wiring")
+        .find(|r| r.rule == "equal_wiring")
         .unwrap_or_else(|| {
             panic!(
                 "expected same wiring rule to be measured, got: {:?}",

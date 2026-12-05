@@ -23,12 +23,15 @@
 //! --estimate-reader=<reader>|<answers>,...
 //!                                each reader of those, by the fields that
 //!                                its estimates answer (`ESTIMATE_READERS`)
-//! --answers=<rlocation>          after --process: the PDK's answers of the
-//!                                table's set, a SignoffAnswers
 //! --descriptor=<rlocation>       after --process: the PDK's descriptor
 //! --simulation=<rlocation>       after --process: the PDK's simulator's
 //!                                configuration, a Simulation, where it
 //!                                names a simulator
+//! --matching-config=<rlocation>  after --process: the PDK's matching
+//!                                configuration, a MatchingConfig
+//! --config=<family>|<rlocation>  after --process: the configuration of the
+//!                                run of a report family whose lines read it
+//!                                (`drc`, `signoff`, `electromigration`)
 //! --data=<path>                  where to write the table's data, its
 //!                                `SignoffTable`, binary, a path taken as
 //!                                `--output` is
@@ -76,7 +79,9 @@ pub struct Estimate {
 /// runfiles; what the block lists there (`--listed`, `--listed-guidelines`,
 /// `--transient-figures`), and what it takes of Ledare's estimates there, its
 /// extraction's file of them (`--estimates`); and, the Rust table's own, the
-/// PDK's answers, descriptor and simulator's configuration.
+/// PDK's descriptor, simulator's configuration and matching configuration,
+/// and the configurations of the runs whose lines read them, by their report
+/// families (`--config`).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Process {
     pub pdk: String,
@@ -85,9 +90,10 @@ pub struct Process {
     pub listed_guidelines: Vec<String>,
     pub transient_figures: Vec<String>,
     pub estimates: Vec<String>,
-    pub answers: Option<String>,
     pub descriptor: Option<String>,
     pub simulation: Option<String>,
+    pub matching: Option<String>,
+    pub configs: Vec<(String, String)>,
 }
 
 impl Process {
@@ -104,6 +110,14 @@ impl Process {
             .iter()
             .find(|(key, _)| key == check)
             .map_or(&[], |(_, paths)| paths.as_slice())
+    }
+
+    /// The configuration of the run of the report family `family`, if given.
+    pub fn config(&self, family: &str) -> Option<&str> {
+        self.configs
+            .iter()
+            .find(|(key, _)| key == family)
+            .map(|(_, path)| path.as_str())
     }
 
     /// Whether `check` names any report, an empty list too.
@@ -208,15 +222,16 @@ impl Block {
 }
 
 /// The flags that name a process's file, which come after `--process`.
-const PROCESS_FLAGS: [&str; 8] = [
+const PROCESS_FLAGS: [&str; 9] = [
     "--report",
     "--listed",
     "--listed-guidelines",
     "--transient-figures",
     "--estimates",
-    "--answers",
     "--descriptor",
     "--simulation",
+    "--matching-config",
+    "--config",
 ];
 
 /// The options and the block that `argv` give, its files of arguments read
@@ -311,10 +326,23 @@ fn of_process(
         "--listed-guidelines" => process.listed_guidelines.push(value.to_string()),
         "--transient-figures" => process.transient_figures.push(value.to_string()),
         "--estimates" => process.estimates.push(value.to_string()),
+        "--config" => {
+            let (family, path) = value.split_once('|').unwrap_or((value, ""));
+            if !value.contains('|') || family.is_empty() || path.is_empty() {
+                return Err(format!("{argument} isn't --config=<family>|<rlocation>"));
+            }
+            if process.config(family).is_some() {
+                return Err(format!(
+                    "{argument}: --config of {family} of {} is given already",
+                    process.pdk
+                ));
+            }
+            process.configs.push((family.to_string(), path.to_string()));
+        }
         _ => {
             let given = match name {
-                "--answers" => &mut process.answers,
                 "--simulation" => &mut process.simulation,
+                "--matching-config" => &mut process.matching,
                 _ => &mut process.descriptor,
             };
             if given.is_some() {

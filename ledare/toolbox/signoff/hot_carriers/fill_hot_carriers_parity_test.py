@@ -84,18 +84,18 @@ def _rust(
 def _pdk(
     prefix: str,
 ) -> tuple[signoff_pb2.HotCarriers, list[estimates_pb2.PdkEstimate]]:
-    """A PDK's own answer, its catalogue's, and its estimates of the hazard,
-    their read parts in their names' order."""
-    signoff = signoff_pb2.Signoff.FromString(
-        _rlocation(f"{prefix}_SIGNOFF").read_bytes()
-    )
+    """A PDK's own answer, its tool's configuration's, and its estimates of
+    the hazard, their read parts in their names' order."""
+    own = hot_carriers_config_pb2.HotCarriersConfig.FromString(
+        _rlocation(f"{prefix}_CONFIG").read_bytes()
+    ).own
     estimates = [
         estimates_pb2.PdkEstimate.FromString(
             _rlocation(f"{prefix}_EST_{part}").read_bytes()
         )
         for part in ("DRAIN", "CURRENT")
     ]
-    return signoff.hot_carriers, estimates
+    return own, estimates
 
 
 def _estimate(

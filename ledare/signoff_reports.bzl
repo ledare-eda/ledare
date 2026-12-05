@@ -20,7 +20,6 @@ by its tool's filler, under the same output names (proposals/pdk_packages.md,
 """
 
 load("//ledare/layout:layout.bzl", "LedareCircuitInfo", "LedareLayoutInfo", "drc_actions")
-load("//ledare/pdk:answers.bzl", "ANSWERS")
 load("//ledare/spec:simulation.bzl", "drawn_or_circuit")
 load(":block_info.bzl", "LedareBlockInfo", "check_process")
 load(":internal.bzl", "INTERNAL")
@@ -64,11 +63,14 @@ a family that the list answers by no tool has no run and no report.""",
 `family` (its report family: `drc`, `signoff`, or a pool check's tool's
 `readings`), `report` (the File that a table and a test read, under today's
 name for the family's run in `families` and under `<target>/<key>/` for
-another), `files` (DRC's directory of the decks' files, or None), `outputs`
-(every File that it writes and its readers read), `config` (a depset of the
-tool's configuration Files, which only the sign-off program's action of
-them reads, its one file) and `faulted`
-(whether its outputs come from an action that fails, saying why).""",
+another), `files` (DRC's directory of the decks' files, or None), `decks`
+(DRC's compiled `drc.Decks`, which its run read and its judge holds the
+report to, or None), `outputs` (every File that it writes and its readers
+read), `config` (a depset of the tool's configuration Files: of DRC, its
+judge-only configuration, which the test's judge and the table read; of the
+sign-off tool, its one file, filled; of a pool check, what its program
+reads) and `faulted` (whether its outputs come from an action that fails,
+saying why).""",
     },
 )
 
@@ -270,20 +272,9 @@ def _pool_check_run(ctx, tool, family, info, found, pdk, stem):
     if not readings:
         return refuse("the pool's readings have no file of %s" % family)
 
-    # The answers files that the check's program reads: its own set's, and
-    # the pool's programs', but of the check that plans the pool. A set that
-    # a block's planning fills is no tool's since 2.16: a tool's
-    # `block_filler` fills its configuration for each block (`_block_config`).
-    answers = []
-    if tool.answers_set:
-        if tool.answers_set not in ANSWERS:
-            return refuse("its answers' set %r is none of Ledare's (%s)" % (tool.answers_set, ", ".join(sorted(ANSWERS))))
-        if ANSWERS[tool.answers_set].planned:
-            return refuse("its answers' set %r is filled for each block, which a tool's `block_filler` does of its configuration" % tool.answers_set)
-        elif tool.answers_set in pdk_info.answers:
-            answers = [pdk_info.answers[tool.answers_set]]
-        else:
-            return refuse("%s has no answers of the set %r" % (pdk_info.name, tool.answers_set))
+    # The pools' answers, which every check of the pool reads but the one
+    # that plans it, whose tool's `block_filler` fills its configuration for
+    # each block (`_block_config`).
     pool_answers = []
     if not tool.plans_pool:
         pool_answers_files = ctx.attr.pool_answers[DefaultInfo].files.to_list() if ctx.attr.pool_answers else []
@@ -294,20 +285,17 @@ def _pool_check_run(ctx, tool, family, info, found, pdk, stem):
         if not pool_answers_files[0].basename.endswith(".binpb"):
             return refuse("it reads the pool's programs' answers, which must be a .binpb file, got %s" % pool_answers_files[0].basename)
         pool_answers = [pool_answers_files[0]]
-    if tool.reads_signoff and not pdk_info.signoff:
-        return refuse("it reads the PDK's sign-off file, which %s has none of" % pdk_info.name)
 
-    # Toolbox checks that no longer use the transitional `answers_set` or
-    # `reads_signoff` read their compiled configuration files directly via
-    # `--config`, in the tool's declared order; one whose tool fills it for
-    # each block, the block's own (`_block_config`).
+    # The check reads its compiled configuration files via `--config`, in
+    # the tool's declared order; one whose tool fills it for each block, the
+    # block's own (`_block_config`).
     if tool.block_filler:
         filled = _block_config(ctx, tool, info, pdk, pdk_info, family, stem)
         if type(filled) == "string":
             return refuse(filled)
         config_files = [filled]
     else:
-        config_files = [] if tool.answers_set or tool.reads_signoff else tool.config.to_list()
+        config_files = tool.config.to_list()
 
     # What the check reads of the block's spec and the pool, its readings,
     # in place of them, and, of a check whose readings hold the activities'
@@ -320,8 +308,8 @@ def _pool_check_run(ctx, tool, family, info, found, pdk, stem):
     if "channel" in tool.reads_pools:
         named += [("--channel-results", result) for result in given.results.channels]
 
-    # The PDK's files that a Rust program is given, which it doesn't carry.
-    pdk_files = [pdk_info.descriptor] + ([pdk_info.signoff] if tool.reads_signoff else [])
+    # The PDK's descriptor, which a Rust program is given, as it carries no
+    # PDK's files.
     single_cpu_action(
         ctx,
         runner = tool.program,
@@ -329,16 +317,14 @@ def _pool_check_run(ctx, tool, family, info, found, pdk, stem):
                    "--circuit=" + drawn.circuit.path,
                    "--pdk=" + pdk,
                    "--block=" + info.block,
-               ] + ["--descriptor=" + f.path for f in pdk_files[:1]] +
-               ["--signoff=" + f.path for f in pdk_files[1:]] +
-               ["--pool-answers=" + f.path for f in pool_answers] +
-               ["--answers=" + f.path for f in answers] +
+                   "--descriptor=" + pdk_info.descriptor.path,
+               ] + ["--pool-answers=" + f.path for f in pool_answers] +
                ["--config=" + f.path for f in config_files] + [
             "--readings=" + readings.path,
             "--report=" + report.path,
         ] + ["%s=%s" % (flag, result.path) for flag, result in named],
-        inputs = cells + [drawn.circuit, readings] + pool_answers + answers + config_files +
-                 pdk_files + [result for _, result in named],
+        inputs = cells + [drawn.circuit, readings] + pool_answers + config_files +
+                 [pdk_info.descriptor] + [result for _, result in named],
         outputs = [report],
         mnemonic = tool.mnemonic,
         progress_message = tool.progress_message,
@@ -471,6 +457,7 @@ def _signoff_reports_impl(ctx):
             family = family,
             report = made.report,
             files = made.files,
+            decks = tool.decks.decks if tool.decks else None,
             outputs = made.outputs,
             config = tool.config,
             faulted = getattr(made, "faulted", False),

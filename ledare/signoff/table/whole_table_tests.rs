@@ -9,18 +9,13 @@
 //! out (`_estimated_reports`).
 //!
 //! table_test.py read each PDK's catalogue as no estimate fills it
-//! (`signoff.load`); the build writes none so, so these tests read the
-//! answers' set that fills the least of it, which they check: sky130A's of
-//! the poly current check, which only `estimated_poly_currents` fills, its
-//! toy report's line Unlisted alike, filled or not, as the report says why
-//! it had nothing to read; and gf180mcuD's of the matching check, which no
-//! estimate fills there. Where table_test.py read the catalogue filled
-//! (`answers_of`), these read the table's own set.
+//! (`signoff.load`); these tests read each check's own answer of its tool's
+//! configuration as the PDK gives it, which an estimate hasn't filled
+//! (`unfilled`), and where table_test.py read the catalogue filled
+//! (`answers_of`), the configurations as the build fills them.
 
 use std::collections::BTreeSet;
-use std::path::PathBuf;
 
-use buffa::Message;
 use circuit_rust_proto::ledare::__buffa::oneof::module::Body;
 use circuit_rust_proto::ledare::{Instance, Module, Netlist as CircuitNetlist, Package, Port};
 use diode_bias_report_rust_proto::ledare::DiodeBiasReport;
@@ -31,27 +26,32 @@ use electromigration_report_rust_proto::ledare::{
 use estimated_figure_rust_proto::ledare::EstimatedFigure;
 use high_voltage_well_rule_rust_proto::ledare::HighVoltageWellRule;
 use high_voltage_wells_report_rust_proto::ledare::HighVoltageWellsReport;
+use hot_carriers_config_rust_proto::ledare::HotCarriersConfig;
 use hot_carriers_report_rust_proto::ledare::HotCarriersReport;
 use listing::{Dict, Entry, Taken};
 use lvs_report_rust_proto::ledare::LvsReport;
+use matching_config_rust_proto::ledare::MatchingConfig;
 use matching_report_rust_proto::ledare::{MatchingGroup, MatchingReport, MatchingRule};
 use measurement_rust_proto::ledare::__buffa::oneof::limit::Kind as LimitKind;
 use measurement_rust_proto::ledare::{Limit, Measurement};
 use pdk_rust_proto::ledare::voltage_figures::Kind;
+use poly_currents_config_rust_proto::ledare::PolyCurrentsConfig;
 use poly_currents_report_rust_proto::ledare::PolyCurrentsReport;
 use quantity_rust_proto::ledare::Quantity;
 use report_rust_proto::ledare::{SignoffFinding, SignoffReport, StatedSingleCuts};
 use resistor_currents_report_rust_proto::ledare::ResistorCurrentsReport;
-use signoff_answers_rust_proto::ledare::SignoffAnswers;
 use signoff_table_rust_proto::ledare::signoff::table::{Basis, Line, Rating};
+use signoff_tool_rust_proto::ledare::SignoffToolConfig;
 use spec_report_rust_proto::ledare::{SpecReport, spec_report::Netlist};
 use symmetry_report_rust_proto::ledare::{GroupParasitics, ParasiticRule, SymmetryReport};
+use voltages_config_rust_proto::ledare::VoltagesConfig;
 use voltages_report_rust_proto::ledare::{VoltageFinding, VoltagesReport};
 
 use super::*;
 use crate::arguments::Estimate;
 use crate::heading::{heading, summary};
 use crate::inputs::{Listed, ProcessInputs};
+use crate::pool_shared::testing::{configured, pdk_list, read, signoff_unchecked};
 
 const BLOCK: &str = "//blocks/toy:toy";
 const DECLARED: &str = "the DC state midway";
@@ -70,50 +70,93 @@ const DENSITY: &str = "Density isn't checked: its rules are a die's, in windows 
                        which fill brings up to their coverage; a block alone can't be held to \
                        them";
 
-/// The answers of `variable`'s set: the catalogue's bytes, the catalogue
-/// and each figure that an estimate filled.
-fn answers(variable: &str) -> (Vec<u8>, Signoff, Vec<EstimatedFigure>) {
-    let rlocation = std::env::var(variable).expect("set");
-    let path: PathBuf = runfiles::Runfiles::create()
-        .expect("the test's runfiles")
-        .rlocation(&rlocation)
-        .expect("in the runfiles");
-    let filled =
-        SignoffAnswers::decode_from_slice(&std::fs::read(path).expect("read")).expect("decoded");
-    let catalogue = filled.answers.as_option().cloned().expect("a catalogue");
-    (catalogue.encode_to_vec(), catalogue, filled.fills)
+/// The prefix of `pdk`'s variables in the test's environment.
+fn prefix(pdk: &str) -> &'static str {
+    if pdk == "gf180mcuD" {
+        "GF180MCUD"
+    } else {
+        "SKY130A"
+    }
 }
 
-/// A PDK's compiled `PdkList`.
-pub(crate) fn pdk_list(variable: &str) -> PdkList {
-    let rlocation = std::env::var(variable).expect("set");
-    let path: PathBuf = runfiles::Runfiles::create()
-        .expect("the test's runfiles")
-        .rlocation(&rlocation)
-        .expect("in the runfiles");
-    PdkList::decode_from_slice(&std::fs::read(path).expect("read")).expect("decoded")
+/// Each figure that an estimate filled, of the configurations of `pdk`'s
+/// build that the table's lines read: the sign-off tool's, the voltages',
+/// the hot carriers', the poly checks' and the matching configuration's.
+fn fills(pdk: &str) -> Vec<EstimatedFigure> {
+    let at = prefix(pdk);
+    let signoff: SignoffToolConfig = read(&format!("{at}_SIGNOFF_TOOL"));
+    let voltages: VoltagesConfig = read(&format!("{at}_VOLTAGES"));
+    let hot_carriers: HotCarriersConfig = read(&format!("{at}_HOT_CARRIERS"));
+    let poly: PolyCurrentsConfig = read(&format!("{at}_POLY_CURRENTS"));
+    let narrow: PolyCurrentsConfig = read(&format!("{at}_NARROW_POLY"));
+    let matching: MatchingConfig = read(&format!("{at}_MATCHING"));
+    [
+        signoff.fills,
+        voltages.fills,
+        hot_carriers.fills,
+        poly.fills,
+        narrow.fills,
+        matching.fills,
+    ]
+    .concat()
 }
 
-/// Adapt a PDK's list for an unfilled catalogue fixture: any entry whose
-/// unfilled catalogue answers `unchecked` becomes `Unimplemented` with that
-/// reason.
-fn list_for_unfilled(variable: &str, answers_bytes: &[u8]) -> PdkList {
-    use crate::signoff::unchecked_reason;
+/// `pdk`'s list as a table without Ledare's estimates reads it: each entry
+/// that a check's own answer, of its tool's configuration as the PDK gives
+/// it, answers unchecked whole becomes `Unimplemented` with that reason, but
+/// those of `filled`, which their estimates fill; the inputs' sign-off
+/// tool's configuration that own one; and, but where `filled` names
+/// `matching`, the matching figures the PDK's own.
+fn unfilled_of(pdk: &str, filled: &[&str], inputs: &mut ProcessInputs) {
     use list_rust_proto::ledare::UnimplementedCheck;
-    let mut list = pdk_list(variable);
-    let catalogue = read_catalogue(answers_bytes).expect("catalogue");
-    let by_key: HashMap<&str, Option<Answer<'_>>> = hazards(&catalogue).into_iter().collect();
-    for entry in &mut list.checks {
-        if let Some(Some(answer)) = by_key.get(entry.key.as_str())
-            && answer.member.is_some_and(|m| m.name() == "unchecked")
-        {
+    let at = prefix(pdk);
+    let own: SignoffToolConfig = read(&format!("{at}_SIGNOFF_TOOL_OWN"));
+    let hot_carriers: HotCarriersConfig = read(&format!("{at}_HOT_CARRIERS"));
+    let poly: PolyCurrentsConfig = read(&format!("{at}_POLY_CURRENTS"));
+    let narrow: PolyCurrentsConfig = read(&format!("{at}_NARROW_POLY"));
+    let unchecked = |key: &str| -> Option<String> {
+        use pdk_rust_proto::ledare::Unchecked;
+        let reason = |found: Option<&Unchecked>| found.map(|u| u.reason.clone());
+        match key {
+            "hot_carriers" => match &hot_carriers.own.answer {
+                Some(signoff_rust_proto::ledare::hot_carriers::Answer::Unchecked(u)) => {
+                    reason(Some(u))
+                }
+                _ => None,
+            },
+            "poly_currents" | "narrow_poly" => {
+                let config = if key == "poly_currents" {
+                    &poly
+                } else {
+                    &narrow
+                };
+                match &config.own.answer {
+                    Some(signoff_rust_proto::ledare::poly_currents::Answer::Unchecked(u)) => {
+                        reason(Some(u))
+                    }
+                    _ => None,
+                }
+            }
+            _ => signoff_configs::signoff_answer(&own, key)
+                .filter(|answer| answer.answered)
+                .and_then(|_| signoff_unchecked(&own, key)),
+        }
+    };
+    for entry in &mut inputs.list.checks {
+        if filled.contains(&entry.key.as_str()) {
+            continue;
+        }
+        if let Some(reason) = unchecked(&entry.key) {
             entry.kind = Some(CheckKind::Unimplemented(Box::new(UnimplementedCheck {
-                reason: unchecked_reason(answer),
+                reason,
                 ..Default::default()
             })));
         }
     }
-    list
+    inputs.signoff_tool = own;
+    if !filled.contains(&"matching") {
+        inputs.matching = read(&format!("{at}_MATCHING_OWN"));
+    }
 }
 
 /// The estimates of a check's figures and their readers, as the build's
@@ -289,7 +332,7 @@ fn drc(rules: Vec<DrcRule>) -> DrcReport {
         violations,
         decks: vec![
             DrcDeck {
-                kind: catalogue::KLAYOUT_DRC.into(),
+                kind: signoff_configs::KLAYOUT_DRC.into(),
                 deck: "sky130A_mr.drc".into(),
                 options: vec!["feol=true".into(), "beol=true".into()],
                 violations,
@@ -297,7 +340,7 @@ fn drc(rules: Vec<DrcRule>) -> DrcReport {
                 ..Default::default()
             },
             DrcDeck {
-                kind: catalogue::OWN.into(),
+                kind: signoff_configs::OWN.into(),
                 deck: "own.drc".into(),
                 rules: antenna
                     .iter()
@@ -396,22 +439,17 @@ fn circuit() -> Package {
 }
 
 /// The toy block's inputs on sky130A, every report passing (`_reports`),
-/// on `variable`'s answers and `list_variable`'s list.
-fn toy(variable: &str, list_variable: &str, adapt_unfilled: bool) -> ProcessInputs {
-    let (answers_bytes, answers, _) = answers(variable);
-    let list = if adapt_unfilled {
-        list_for_unfilled(list_variable, &answers_bytes)
-    } else {
-        pdk_list(list_variable)
-    };
-    let mut found = ProcessInputs {
-        pdk: "sky130A".into(),
-        list,
-        answers,
-        answers_bytes,
-        listed: listed(&[], &[], Taken::default()),
-        ..Default::default()
-    };
+/// on `pdk`'s list and the configurations of its build.
+fn toy(pdk: &str) -> ProcessInputs {
+    let mut found = configured(
+        pdk,
+        ProcessInputs {
+            pdk: "sky130A".into(),
+            list: pdk_list(pdk),
+            listed: listed(&[], &[], Taken::default()),
+            ..Default::default()
+        },
+    );
     let reports = &mut found.reports;
     let declared = vec![DECLARED.to_string()];
     reports.drc = Some(drc(Vec::new()));
@@ -470,7 +508,7 @@ fn toy(variable: &str, list_variable: &str, adapt_unfilled: bool) -> ProcessInpu
                 members: vec!["M1".into(), "M2".into()],
                 level: "precise".into(),
                 rules: vec![MatchingRule {
-                    rule: "dummies".into(),
+                    rule: "end_dummies".into(),
                     passed: true,
                     ..Default::default()
                 }],
@@ -497,12 +535,12 @@ fn toy(variable: &str, list_variable: &str, adapt_unfilled: bool) -> ProcessInpu
             level: "precise".into(),
             rules: vec![
                 ParasiticRule {
-                    rule: "same drops".into(),
+                    rule: "wiring_drop_match".into(),
                     compared: 1,
                     ..Default::default()
                 },
                 ParasiticRule {
-                    rule: "same coupling".into(),
+                    rule: "equal_coupling_per_unit".into(),
                     covered: 1,
                     ..Default::default()
                 },
@@ -650,24 +688,18 @@ fn toy(variable: &str, list_variable: &str, adapt_unfilled: bool) -> ProcessInpu
     found
 }
 
-/// The toy block on sky130A's catalogue as no estimate fills it but the
-/// poly current check's: its fills are the poly current check's alone. Its
-/// line is Unlisted as table_test.py's was, though by another branch of the
-/// dispatch: the answer filled, its line is the poly current check's own,
-/// which the toy report's own reason that it had nothing to read leaves
-/// Unlisted, where table_test.py's unfilled answer made it the line of a
-/// hazard that the PDK answers unchecked. No asserted line's presence or
-/// rating differs. spec_held_tests.rs's whole Guidelines heading reads it
-/// too.
+/// The toy block on sky130A's own answers, as no estimate fills them but
+/// the poly current check's: its line is Unlisted as table_test.py's was,
+/// though by another branch of the dispatch: the answer filled, its line is
+/// the poly current check's own, which the toy report's own reason that it
+/// had nothing to read leaves Unlisted, where table_test.py's unfilled
+/// answer made it the line of a hazard that the PDK answers unchecked. No
+/// asserted line's presence or rating differs. spec_held_tests.rs's whole
+/// Guidelines heading reads it too.
 pub(crate) fn unfilled() -> ProcessInputs {
-    let (_, _, fills) = answers("SKY130A_POLY_ANSWERS");
-    assert!(!fills.is_empty());
-    assert!(
-        fills
-            .iter()
-            .all(|fill| fill.estimate == "estimated_poly_currents")
-    );
-    toy("SKY130A_POLY_ANSWERS", "SKY130A_LIST", true)
+    let mut inputs = toy("sky130A");
+    unfilled_of("sky130A", &["poly_currents"], &mut inputs);
+    inputs
 }
 
 /// The listed lines of `inputs`, by check, in their order (`_results`).
@@ -944,7 +976,7 @@ fn what_the_block_lists_with_why_and_its_bound() {
     inputs.listed = listed(
         &[
             "drc|M1.1||a stub of the picture's",
-            "matching|M1/M2: dummies||no room",
+            "matching|M1/M2: end_dummies||no room",
             "voltages|M3: V_DS|1.09|kicked past the rail",
             "voltages|M4: V_DS|1.09|kicked past the rail",
         ],
@@ -962,7 +994,7 @@ fn what_the_block_lists_with_why_and_its_bound() {
     assert_eq!(
         of(&found, "Matching").result,
         format!(
-            "Every other rule met. Accepts `M1/M2: dummies`: no room. `X1/X2` not checked: its \
+            "Every other rule met. Accepts `M1/M2: end_dummies`: no room. `X1/X2` not checked: its \
              members are instances. {SIZES}"
         )
     );
@@ -989,8 +1021,6 @@ fn what_the_block_lists_with_why_and_its_bound() {
 #[test]
 fn what_nothing_could_check_in_the_block() {
     let mut inputs = unfilled();
-    inputs.answers.aging = Default::default();
-    inputs.answers_bytes = inputs.answers.encode_to_vec();
     inputs
         .list
         .checks
@@ -1200,12 +1230,10 @@ fn a_line_unchecked_through_the_block_and_the_pdk() {
     wells.declared.clear();
     wells.no_operating_point = "none".into();
     wells.no_activity = "none".into();
-    let (answers_bytes, answers, fills) = answers("GF180MCUD_UNFILLED_ANSWERS");
-    assert!(fills.is_empty());
     inputs.pdk = "gf180mcuD".into();
-    inputs.list = list_for_unfilled("GF180MCUD_LIST", &answers_bytes);
-    inputs.answers = answers;
-    inputs.answers_bytes = answers_bytes;
+    inputs.list = pdk_list("gf180mcuD");
+    let mut inputs = configured("gf180mcuD", inputs);
+    unfilled_of("gf180mcuD", &[], &mut inputs);
     inputs.listed = listed(&[], &["high_voltage_wells|no spec yet"], Taken::default());
     let found = results(&inputs, true, true);
     assert!(!checks(&found).contains(&"High-voltage wells"));
@@ -1218,11 +1246,10 @@ fn a_line_unchecked_through_the_block_and_the_pdk() {
 #[test]
 fn a_hazard_that_the_pdk_leaves_unchecked_isn_t_listed() {
     let mut inputs = unfilled();
-    let (answers_bytes, answers, _) = answers("GF180MCUD_UNFILLED_ANSWERS");
     inputs.pdk = "gf180mcuD".into();
-    inputs.list = list_for_unfilled("GF180MCUD_LIST", &answers_bytes);
-    inputs.answers = answers;
-    inputs.answers_bytes = answers_bytes;
+    inputs.list = pdk_list("gf180mcuD");
+    let mut inputs = configured("gf180mcuD", inputs);
+    unfilled_of("gf180mcuD", &[], &mut inputs);
     let found = results(&inputs, true, true);
     assert!(!checks(&found).contains(&"High-voltage wells"));
     assert!(!heading("gf180mcuD", "", &summary(&found).0).contains(';'));
@@ -1285,8 +1312,8 @@ fn a_block_without_a_spec_or_a_layout() {
 /// (`_estimated_reports`), on the table's answers, which `fills` gives the
 /// words of each estimate of.
 fn estimated() -> ProcessInputs {
-    let mut inputs = toy("SKY130A_ANSWERS", "SKY130A_LIST", false);
-    let (_, _, fills) = answers("SKY130A_ANSWERS");
+    let mut inputs = toy("sky130A");
+    let fills = fills("sky130A");
     let words = |name: &str, held: i32| -> Vec<EstimatedFigure> {
         let found: Vec<EstimatedFigure> = fills
             .iter()
@@ -1362,7 +1389,7 @@ fn estimated() -> ProcessInputs {
     );
     let matching = inputs.reports.matching.as_mut().expect("a report");
     matching.groups[0].rules.push(MatchingRule {
-        rule: "non-minimum size".into(),
+        rule: "non_minimum_size".into(),
         value: 3.33,
         limit: 2.0,
         passed: true,
@@ -1426,11 +1453,11 @@ fn a_not_ok_line_is_against_an_estimate_where_its_items_fall_short() {
     let rules = &mut inputs.reports.matching.as_mut().expect("a report").groups[0].rules;
     rules
         .iter_mut()
-        .find(|r| r.rule == "dummies")
-        .expect("dummies")
+        .find(|r| r.rule == "end_dummies")
+        .expect("end_dummies")
         .passed = false;
     inputs.listed = listed(
-        &["matching|M1/M2: dummies||a test's"],
+        &["matching|M1/M2: end_dummies||a test's"],
         &[],
         Taken::default(),
     );
@@ -1456,13 +1483,13 @@ fn a_not_ok_line_is_against_an_estimate_where_its_items_fall_short() {
     let rules = &mut inputs.reports.matching.as_mut().expect("a report").groups[0].rules;
     rules
         .iter_mut()
-        .find(|r| r.rule == "non-minimum size")
+        .find(|r| r.rule == "non_minimum_size")
         .expect("the size")
         .passed = false;
     inputs.listed = listed(
         &[
-            "matching|M1/M2: dummies||a test's",
-            "matching|M1/M2: non-minimum size||a test's",
+            "matching|M1/M2: end_dummies||a test's",
+            "matching|M1/M2: non_minimum_size||a test's",
         ],
         &[],
         Taken::default(),
@@ -1497,7 +1524,7 @@ fn a_decline_of_another_pdks_estimate_reaches_no_line() {
     ] {
         taken.declined.set(name, "a test's".to_string());
     }
-    let mut inputs = toy("GF180MCUD_ANSWERS", "GF180MCUD_LIST", false);
+    let mut inputs = toy("gf180mcuD");
     inputs.pdk = "gf180mcuD".into();
     inputs.listed = listed(&[], &[], taken);
     let signoff = inputs.reports.signoff.as_mut().expect("a report");
@@ -1608,14 +1635,14 @@ fn rendered_table_uses_not_ok_in_rules_and_not_followed_in_guidelines() {
     let mut inputs = estimated();
     let rules = &mut inputs.reports.matching.as_mut().expect("a report").groups[0].rules;
     for rule in rules.iter_mut() {
-        if rule.rule == "dummies" || rule.rule == "non-minimum size" {
+        if rule.rule == "end_dummies" || rule.rule == "non_minimum_size" {
             rule.passed = false;
         }
     }
     inputs.listed = listed(
         &[
-            "matching|M1/M2: dummies||a rule's",
-            "matching|M1/M2: non-minimum size||a guideline's",
+            "matching|M1/M2: end_dummies||a rule's",
+            "matching|M1/M2: non_minimum_size||a guideline's",
         ],
         &[],
         Taken::default(),

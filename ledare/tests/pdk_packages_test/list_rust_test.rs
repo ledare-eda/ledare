@@ -307,7 +307,7 @@ fn full_fixture_list_round_trips() {
     assert_eq!(matching.left_out[2].what, "MP.6");
     assert_eq!(
         matching.left_out[2].reason,
-        "states no threshold: held by same wiring"
+        "states no threshold: held by equal wiring"
     );
     assert_eq!(matching.left_out[3].what, "MP.12");
     assert!(matching.left_out[3].guideline);

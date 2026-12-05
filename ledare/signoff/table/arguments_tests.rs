@@ -251,27 +251,48 @@ fn the_estimates_and_their_readers() {
     );
 }
 
-/// A process's answers and descriptor, each once, after its --process.
+/// A process's descriptor, matching configuration and runs'
+/// configurations, each once, after its --process.
 #[test]
-fn a_processs_answers_and_descriptor() {
+fn a_processs_descriptor_and_configurations() {
     let (_, block) = parsed(&[
         "--process=sky130A",
-        "--answers=_main/ledare/pdk/sky130A_table_answers.binpb",
-        "--descriptor=_main/ledare/pdk/sky130A.binpb",
+        "--descriptor=_main/pdks/sky130A/sky130A.binpb",
+        "--matching-config=_main/pdks/sky130A/matching_config.binpb",
+        "--config=signoff|_main/pdks/sky130A/signoff_tool_config.binpb",
+        "--config=drc|_main/pdks/sky130A/drc_tool_judge.binpb",
     ])
     .expect("parsed");
+    let process = &block.processes[0];
     assert_eq!(
-        block.processes[0].answers.as_deref(),
-        Some("_main/ledare/pdk/sky130A_table_answers.binpb")
+        process.descriptor.as_deref(),
+        Some("_main/pdks/sky130A/sky130A.binpb")
     );
     assert_eq!(
-        block.processes[0].descriptor.as_deref(),
-        Some("_main/ledare/pdk/sky130A.binpb")
+        process.matching.as_deref(),
+        Some("_main/pdks/sky130A/matching_config.binpb")
     );
-    assert!(refused(&["--answers=a"]).contains("names no process"));
+    assert_eq!(
+        process.config("signoff"),
+        Some("_main/pdks/sky130A/signoff_tool_config.binpb")
+    );
+    assert_eq!(
+        process.config("drc"),
+        Some("_main/pdks/sky130A/drc_tool_judge.binpb")
+    );
+    assert_eq!(process.config("electromigration"), None);
+    assert!(refused(&["--matching-config=a"]).contains("names no process"));
     assert_eq!(
         refused(&["--process=sky130A", "--descriptor=a", "--descriptor=b"]),
         "--descriptor=b: --descriptor of sky130A is given already"
+    );
+    assert_eq!(
+        refused(&["--process=sky130A", "--config=drc|a", "--config=drc|b"]),
+        "--config=drc|b: --config of drc of sky130A is given already"
+    );
+    assert_eq!(
+        refused(&["--process=sky130A", "--config=drc"]),
+        "--config=drc isn't --config=<family>|<rlocation>"
     );
 }
 
@@ -377,7 +398,7 @@ fn delimiters_in_values_are_kept() {
         "--listed-guidelines=g=a|b",
         "--transient-figures=t=a|b",
         "--estimates=e=a|b",
-        "--answers=a=b|c",
+        "--matching-config=a=b|c",
         "--descriptor=d=e|f",
     ])
     .expect("parsed");
@@ -397,7 +418,7 @@ fn delimiters_in_values_are_kept() {
     assert_eq!(process.listed_guidelines, strings(&["g=a|b"]));
     assert_eq!(process.transient_figures, strings(&["t=a|b"]));
     assert_eq!(process.estimates, strings(&["e=a|b"]));
-    assert_eq!(process.answers.as_deref(), Some("a=b|c"));
+    assert_eq!(process.matching.as_deref(), Some("a=b|c"));
     assert_eq!(process.descriptor.as_deref(), Some("d=e|f"));
 }
 

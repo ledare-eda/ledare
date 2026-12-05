@@ -27,7 +27,7 @@ use pool_reading::estimate_firmness;
 use python_format::{format_g, format_general};
 use reading::merges::merge;
 use reading::words::{
-    Fault, Listed as Known, UNSIMULATED, describe_unsimulated, problems, resting,
+    Fault, Listed as Known, UNSIMULATED, describe_unsimulated, merged_supply_cap, problems, resting,
 };
 use reports::summaries::summarize;
 use signoff_table_rust_proto::ledare::signoff::table::{
@@ -164,7 +164,12 @@ pub fn spec_line(
         let mut report = report;
         summarize(&mut report).map_err(|error| error.to_string())?;
         let mut found = problems(&report, known, &[]).map_err(faulted)?;
-        if report.measurements.is_empty() && report.errors.is_empty() {
+        // A check before layout that leaves every test to the check after
+        // layout records none, which is no problem.
+        if report.measurements.is_empty()
+            && report.errors.is_empty()
+            && report.left_to_layout.is_empty()
+        {
             found.push("the reports record no evaluation".to_string());
         }
         found_problems.extend(found.iter().map(|problem| format!("{when}, {problem}")));
@@ -221,23 +226,12 @@ pub fn spec_line(
         )));
     }
 
-    let count = runs[0].expectations.len();
-    let every = if count != 1 {
-        format!("All {count} expectations")
-    } else {
-        "Its expectation".to_string()
-    };
     let entries = listed.entries(POSTLAYOUT);
-    let lead = if !layout {
-        format!("{every} met")
-    } else if !entries.is_empty() {
-        format!("{every} met before layout, and after it all but those that it accepts")
-    } else {
-        format!("{every} met, before and after layout")
-    };
+    let lead = lead(&runs, layout, !entries.is_empty());
     let left_out = listed.left_out()?;
     let mut parts = vec![note(lead)];
     parts.extend(listing(POSTLAYOUT, listed, &HashMap::new(), false)?);
+    parts.extend(left_to_layout(&runs[0], layout));
     parts.extend(unsimulated(&left_out)?);
     if !left_out.is_empty() {
         parts.push(sentence(
@@ -248,7 +242,9 @@ pub fn spec_line(
             },
         ));
     }
-    if let Some(cap) = runs[0].supply_cap.as_option()
+    // The tests that the cap lowers in either check, each once: a test that
+    // the check before layout leaves out is capped only after layout.
+    if let Some(cap) = merged_supply_cap(&runs)
         && !cap.capped.is_empty()
     {
         let tests: Vec<String> = cap
@@ -285,15 +281,110 @@ pub fn spec_line(
     }
     parts.extend(stresses);
     // A listed shortfall after layout is an issue that the block accepts;
-    // tests that its checks leave out, a part that it leaves unchecked.
+    // tests that its checks leave out, a part that it leaves unchecked, as
+    // are the tests that need the drawn layout where the table has no
+    // layout, so no check after layout judges them.
     let rating = if !entries.is_empty() {
         Rating::NOT_OK
-    } else if !left_out.is_empty() {
+    } else if !left_out.is_empty() || (!layout && !runs[0].left_to_layout.is_empty()) {
         Rating::UNCHECKED
     } else {
         Rating::OK
     };
     Ok(spec(line("Spec", &by, parts, rating)))
+}
+
+/// "All 2 expectations", "Its expectation", of `count`.
+fn every(count: usize) -> String {
+    if count != 1 {
+        format!("All {count} expectations")
+    } else {
+        "Its expectation".to_string()
+    }
+}
+
+/// The spec line's first sentence, of the merged `runs`, before layout and,
+/// with a `layout`, after it, of a block that lists shortfalls after layout
+/// where `accepts`: what each check judged met. Where the check before
+/// layout leaves tests out, as they need the drawn layout, it counts what
+/// it judged apart from what the check after layout judged, which judges
+/// them, and with no layout, only what it judged, never "All 0".
+fn lead(runs: &[SpecReport], layout: bool, accepts: bool) -> String {
+    let before = runs[0].expectations.len();
+    let after = runs[runs.len() - 1].expectations.len();
+    let deferred = !runs[0].left_to_layout.is_empty();
+    if !deferred {
+        let every = every(after);
+        return if !layout {
+            format!("{every} met")
+        } else if accepts {
+            format!("{every} met before layout, and after it all but those that it accepts")
+        } else {
+            format!("{every} met, before and after layout")
+        };
+    }
+    // What the check before layout judged of them.
+    let judged = match before {
+        0 => None,
+        1 => Some("the one".to_string()),
+        n => Some(format!("the {n}")),
+    };
+    if !layout {
+        return match before {
+            0 => "No expectation checked".to_string(),
+            1 => "The one expectation that it checks met".to_string(),
+            n => format!("All {n} expectations that it checks met"),
+        };
+    }
+    let every = every(after);
+    match (judged, accepts) {
+        (None, false) => format!("{every} met after layout"),
+        (None, true) => format!("{every} met after layout but those that it accepts"),
+        (Some(judged), false) => format!(
+            "{every} met after layout, and before it {judged} that the check before layout \
+             judges"
+        ),
+        (Some(judged), true) => format!(
+            "{every} met after layout but those that it accepts, and before it {judged} \
+             that the check before layout judges"
+        ),
+    }
+}
+
+/// The tests that the check before layout, `before`, leaves out, as they
+/// need the drawn layout, which it reads none of (decisions/specs.md, "A
+/// spec check before layout reads none of the block's layout, ..."). With a
+/// `layout`, the check after layout judges them, which lowers no rating:
+/// "Before layout, `area` and `gradient` wait for the check after layout,
+/// as they need the drawn layout". Without one, a sweep's variant that
+/// draws none, nothing judges them, which leaves them unchecked: "`area` is
+/// unchecked, as it needs the drawn layout, which this target doesn't
+/// draw". One note, none where it leaves none.
+fn left_to_layout(before: &SpecReport, layout: bool) -> Option<Sentence> {
+    if before.left_to_layout.is_empty() {
+        return None;
+    }
+    let tests: Vec<String> = before
+        .left_to_layout
+        .iter()
+        .map(|left| code(left.test.strip_prefix("test_").unwrap_or(&left.test)))
+        .collect();
+    let many = tests.len() > 1;
+    Some(note(if layout {
+        format!(
+            "Before layout, {} {} for the check after layout, as {} the drawn layout",
+            and(&tests),
+            if many { "wait" } else { "waits" },
+            if many { "they need" } else { "it needs" },
+        )
+    } else {
+        format!(
+            "{} {} unchecked, as {} the drawn layout, which this target doesn't draw",
+            and(&tests),
+            if many { "are" } else { "is" },
+            if many { "they need" } else { "it needs" },
+        )
+    }))
 }
 
 /// What the spec checks leave out, by kind, with why: a sentence for each

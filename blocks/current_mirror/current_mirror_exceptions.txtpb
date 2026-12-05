@@ -23,7 +23,7 @@ known_violation {
        "so they would be tied where they are and meet this rule, but they make "
        "the cell 31 % larger, for nothing that the spec measures (README.md, "
        "Matching)"
-  item { name: "M1/M2: dummies" }
+  item { name: "M1/M2: end_dummies" }
 }
 
 known_violation {
@@ -32,7 +32,7 @@ known_violation {
   why: "M2's outer fingers end the row's diffusion and M1's are in its middle; "
        "the rows' dummies at the row's ends would bring them from 67 or 68 % "
        "apart to 30 %, not make them equal"
-  item { name: "M1/M2: same diffusion lengths" }
+  item { name: "M1/M2: equal_diffusion_lengths" }
 }
 
 known_violation {
@@ -44,7 +44,7 @@ known_violation {
   target: "current_mirror_width3p6"
   target: "current_mirror_width4p4"
   why: "keeps the base mirror's M2 M1 M2 construction without end dummies"
-  item { name: "M1/M2: dummies" }
+  item { name: "M1/M2: end_dummies" }
 }
 
 known_violation {
@@ -56,7 +56,7 @@ known_violation {
   target: "current_mirror_width3p6"
   target: "current_mirror_width4p4"
   why: "M2's outer fingers end the diffusion while M1's are inside it"
-  item { name: "M1/M2: same diffusion lengths" }
+  item { name: "M1/M2: equal_diffusion_lengths" }
 }
 
 known_violation {
@@ -67,7 +67,7 @@ known_violation {
   target: "current_mirror_width3p6"
   target: "current_mirror_width4p4"
   why: "keeps the base mirror's M2 M1 M2 construction without end dummies"
-  item { name: "M1/M2: dummies" }
+  item { name: "M1/M2: end_dummies" }
 }
 
 known_violation {
@@ -78,7 +78,7 @@ known_violation {
   target: "current_mirror_width3p6"
   target: "current_mirror_width4p4"
   why: "M2's outer fingers end the diffusion while M1's are inside it"
-  item { name: "M1/M2: same diffusion lengths" }
+  item { name: "M1/M2: equal_diffusion_lengths" }
 }
 
 known_violation {
@@ -88,7 +88,7 @@ known_violation {
   why: "M2's outer fingers stand beside the row's dummies, whose diffusion "
        "ends a pitch beyond them, while M1's are inside it: 1/(SA + L/2) + "
        "1/(SB + L/2) of 0.659 per um against M1's 0.518, 24 % apart"
-  item { name: "M1/M2: same diffusion lengths" }
+  item { name: "M1/M2: equal_diffusion_lengths" }
 }
 
 # Why M1's and M2's gates fall short of the same wiring on sky130A (README.md,
@@ -105,7 +105,7 @@ known_violation {
        "carries iin out to M2's fingers on either side, farther from the pin: "
        "M1's gates 44.5 ohms a finger from it and M2's 51.2; no DC current "
        "crosses the gates"
-  item { name: "M1/M2: same wiring" }
+  item { name: "M1/M2: equal_wiring" }
 }
 
 known_violation {
@@ -118,7 +118,7 @@ known_violation {
        "carries iin out to M2's fingers on either side, farther from the pin: "
        "M1's gates 47.2 ohms a finger from it and M2's 53.5; no DC current "
        "crosses the gates"
-  item { name: "M1/M2: same wiring" }
+  item { name: "M1/M2: equal_wiring" }
 }
 
 known_violation {
@@ -131,7 +131,7 @@ known_violation {
        "carries iin out to M2's fingers on either side, farther from the pin: "
        "M1's gates 42.3 ohms a finger from it and M2's 48.1; no DC current "
        "crosses the gates"
-  item { name: "M1/M2: same wiring" }
+  item { name: "M1/M2: equal_wiring" }
 }
 
 known_violation {
@@ -144,7 +144,7 @@ known_violation {
        "carries iin out to M2's fingers on either side, farther from the pin: "
        "M1's gates 44.5 ohms a finger from it and M2's 55.8; no DC current "
        "crosses the gates"
-  item { name: "M1/M2: same wiring" }
+  item { name: "M1/M2: equal_wiring" }
 }
 
 known_violation {
@@ -157,7 +157,7 @@ known_violation {
        "carries iin out to M2's fingers on either side, farther from the pin: "
        "M1's gates 43.8 ohms a finger from it and M2's 50.5; no DC current "
        "crosses the gates"
-  item { name: "M1/M2: same wiring" }
+  item { name: "M1/M2: equal_wiring" }
 }
 
 known_violation {
@@ -170,7 +170,7 @@ known_violation {
        "carries iin out to M2's fingers on either side, farther from the pin: "
        "M1's gates 44.3 ohms a finger from it and M2's 51.1; no DC current "
        "crosses the gates"
-  item { name: "M1/M2: same wiring" }
+  item { name: "M1/M2: equal_wiring" }
 }
 
 # The devices at its rows' outer ends whose sources are on their bodies, which

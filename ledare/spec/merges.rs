@@ -129,7 +129,9 @@ fn shards_of(report: &SpecReport) -> Vec<(Key<'_>, Shard<'_>)> {
 /// units (`summaries::refuse_mixed_units`), so that a label recorded in
 /// more than one unit has no summary but its error, once, however its
 /// shards came. An error where a check's shards have different LVS
-/// reports, or where `combined` can't give a label's worst of all.
+/// reports, or leave different tests to the check after layout
+/// (`left_to_layout`, which each names whole), or where `combined` can't
+/// give a label's worst of all.
 pub fn merge(reports: &[SpecReport]) -> Result<Vec<SpecReport>, Error> {
     let checks = summaries::grouped(reports.iter().map(|report| {
         (
@@ -149,6 +151,14 @@ pub fn merge(reports: &[SpecReport]) -> Result<Vec<SpecReport>, Error> {
             if target.lvs != report.lvs {
                 return Err(Error(
                     "cannot combine shards with different LVS reports".to_owned(),
+                ));
+            }
+            // Every shard names every test that the check leaves to the
+            // check after layout, which the merge takes once.
+            if target.left_to_layout != report.left_to_layout {
+                return Err(Error(
+                    "cannot combine shards that leave different tests to the check after layout"
+                        .to_owned(),
                 ));
             }
             target

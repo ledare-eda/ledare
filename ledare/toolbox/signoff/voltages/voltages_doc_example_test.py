@@ -21,8 +21,26 @@ _RUNFILES = runfiles.Create()
 _STARLARK_BLOCK = re.compile(
     r"^```starlark\s*\n(.*?)^```\s*$", re.MULTILINE | re.DOTALL
 )
+_EXAMPLE_MARKER = "voltages_config("
 _TOOLS_MOD = "@ledare//ledare/toolbox/signoff:tools.bzl"
 _PDK_MOD = "@ledare//ledare:pdk.bzl"
+
+
+def _in_example(doc_text: str, old: str, new: str) -> str:
+    """`doc_text` with the first `old` replaced by `new` inside the one Starlark
+    block that holds `_EXAMPLE_MARKER`, the example that `_validate_doc_example`
+    checks, so that a mutation can't land in another snippet of the guide. It
+    refuses an `old` that the block doesn't hold, so a reworded example fails
+    the test that mutates it rather than passing it."""
+    blocks = [b for b in _STARLARK_BLOCK.findall(doc_text) if _EXAMPLE_MARKER in b]
+    if len(blocks) != 1:
+        raise AssertionError(
+            f"expected one Starlark block holding {_EXAMPLE_MARKER!r}, found {len(blocks)}"
+        )
+    block = blocks[0]
+    if old not in block:
+        raise AssertionError(f"{old!r} is not in the example block")
+    return doc_text.replace(block, block.replace(old, new, 1), 1)
 
 
 def _rlocation(env_var: str) -> Path:
@@ -292,11 +310,11 @@ class VoltagesDocExampleTest(unittest.TestCase):
         tools_bzl_text = _rlocation("TOOLS_BZL").read_text(encoding="utf-8")
         pdk_bzl_text = _rlocation("PDK_BZL").read_text(encoding="utf-8")
         for old, new in (
-            ('"ledare_pdk")', '"ledare_pdk", "does_not_exist")'),
+            ('"ledare_pdk",\n', '"ledare_pdk",\n    "does_not_exist",\n'),
             ('"voltages_tool",', '"voltages_tool",\n    "does_not_exist",'),
         ):
             with self.subTest(mutation=new):
-                broken = doc_text.replace(old, new, 1)
+                broken = _in_example(doc_text, old, new)
                 self.assertNotEqual(broken, doc_text)
                 with self.assertRaises(AssertionError):
                     _validate_doc_example(
@@ -308,7 +326,7 @@ class VoltagesDocExampleTest(unittest.TestCase):
         build_text = _rlocation("VOLTAGES_BUILD").read_text(encoding="utf-8")
         tools_bzl_text = _rlocation("TOOLS_BZL").read_text(encoding="utf-8")
         pdk_bzl_text = _rlocation("PDK_BZL").read_text(encoding="utf-8")
-        anchor = 'load("@ledare//ledare:pdk.bzl",'
+        anchor = 'load(\n    "@ledare//ledare:pdk.bzl",'
         for mod, valid_sym in (
             (_TOOLS_MOD, "voltages_config"),
             (_PDK_MOD, "ledare_pdk"),
@@ -318,7 +336,7 @@ class VoltagesDocExampleTest(unittest.TestCase):
                     f'load("{mod}", ignored = "does_not_exist")\n'
                     f'load("{mod}", ignored = "{valid_sym}")\n'
                 )
-                broken = doc_text.replace(anchor, extra + anchor, 1)
+                broken = _in_example(doc_text, anchor, extra + anchor)
                 self.assertNotEqual(broken, doc_text)
                 with self.assertRaises(AssertionError):
                     _validate_doc_example(

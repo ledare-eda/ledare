@@ -584,7 +584,7 @@ fn what_table_py_raises_is_refused() {
 /// and a purpose that its words don't say a problem.
 #[test]
 fn a_guidelines_line_names_its_purposes() {
-    let answers = signoff_rust_proto::ledare::Signoff::default();
+    let answers = signoff_tool_rust_proto::ledare::SignoffToolConfig::default();
     let made = |found: &PolyCurrentsReport| {
         crate::lines::as_guideline(
             NARROW,

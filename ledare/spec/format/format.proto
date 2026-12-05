@@ -371,7 +371,7 @@ message Argument {
     References references = 5;
     // A field of a bool.
     Flag flag = 6;
-    // A repeated quantity: a list of expressions, as
+    // A repeated quantity or number: a list of expressions, as
     // `samples = [r().max_settling_time]`.
     Expressions expressions = 7;
   }

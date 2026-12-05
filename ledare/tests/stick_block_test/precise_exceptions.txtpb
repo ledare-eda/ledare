@@ -23,33 +23,33 @@ known_violation {
   check: "matching"
   why: "a fixture of a parent's metal over a precise pair: its two fingers "
        "side by side"
-  item { name: "M1/M2: common centroid" }
+  item { name: "M1/M2: common_centroid" }
   item { name: "M1/M2: interdigitation" }
 }
 
 known_violation {
   check: "matching"
   why: "the pair shares its source, between its halves"
-  item { name: "M1/M2: current direction" }
+  item { name: "M1/M2: current_direction" }
 }
 
 known_violation {
   check: "matching"
   why: "nothing beside the row's ends, as `matched`'s diagram draws it"
-  item { name: "M1/M2: dummies" }
+  item { name: "M1/M2: end_dummies" }
 }
 
 known_violation {
   check: "symmetry"
   why: "side by side, the halves' drains couple unalike to the gate that they "
        "share"
-  item { name: "M1/M2: same coupling" }
+  item { name: "M1/M2: equal_coupling_per_unit" }
 }
 
 guideline_decline {
   check: "matching"
   why: "a fixture of a parent's metal over a precise pair, at the least length"
-  item { name: "M1/M2: non-minimum size" }
+  item { name: "M1/M2: non_minimum_size" }
 }
 
 guideline_decline {

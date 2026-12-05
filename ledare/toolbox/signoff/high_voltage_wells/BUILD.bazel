@@ -116,6 +116,7 @@ exec_program(
 # files that its action reads.
 py_library(
     name = "high_voltage_wells_program",
+    testonly = True,
     srcs = ["high_voltage_wells_program.py"],
     data = [":high_voltage_wells_report_program"],
     visibility = ["//visibility:public"],
@@ -312,29 +313,6 @@ pdk_check_tool_config(
     testonly = True,
     check = "high_voltage_wells",
     pdk = "//pdks/sky130A",
-)
-
-# Holds sky130A's `high_voltage_wells` tool config equal to its sign-off
-# catalogue's `high_voltage_wells` until 2.18 drops the catalogue's copy.
-rust_test(
-    name = "config_agreement_test",
-    size = "small",
-    srcs = ["config_agreement_test.rs"],
-    args = ["--test-threads=1"],
-    data = [
-        ":sky130A_tool_config",
-        "//pdks/sky130A:sky130A_signoff_binpb",
-    ],
-    edition = RUST_EDITION,
-    env = {
-        "SKY130A_HIGH_VOLTAGE_WELLS_CONFIG": "$(rlocationpath :sky130A_tool_config)",
-        "SKY130A_SIGNOFF": "$(rlocationpath //pdks/sky130A:sky130A_signoff_binpb)",
-    },
-    deps = [
-        "//ledare/pdk:signoff_rust_proto",
-        "@crates//:buffa",
-        "@rules_rust//rust/runfiles",
-    ],
 )
 
 no_dependency_test(

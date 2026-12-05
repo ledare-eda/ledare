@@ -226,9 +226,31 @@ py_library(
     for pdk in _LOW_OFFSET_PARAMETERS_FILES
 ]
 
+# The spec's gradient test alone, of the quads before layout, on each
+# process: a spec check of the block whose block under test, the block's own,
+# takes its fingers' places from the cells that its layout action drew,
+# `:ota_low_offset_<pdk>_quads_report`, manual, which only ota_gradient_test
+# builds. The block's own spec check before layout reads none of its layout,
+# and leaves the gradient test to the check after layout (decisions/specs.md,
+# "A spec check before layout reads none of the block's layout, ...").
+[
+    rules_for_tests.spec_check_report(
+        name = "ota_low_offset_%s_quads" % pdk,
+        block = ":ota_low_offset",
+        layout = ":ota_low_offset_%s_layout" % pdk,
+        pdk = pdk,
+        process_libraries = [":ota_low_offset_process_library"],
+        schematic = ":ota_low_offset_schematic",
+        shard_count = 1,
+        test_tags = ["manual"],
+        tests = ["test_gradient"],
+    )
+    for pdk in _LOW_OFFSET_PARAMETERS_FILES
+]
+
 # The low-offset OTA's quads against a plain pair in the same places, under
 # the spec's gradients, before layout (finding 10): the quads' figures the
-# block's own spec check's, and the plain pair's its check's above. Small:
+# check of the quads above, and the plain pair's its check's. Small:
 # it reads the reports, and draws the schematic of each process for the
 # fingers' centroids.
 py_test(
@@ -244,7 +266,7 @@ py_test(
             "$(rlocationpath :ota_low_offset_%s_cells.binpb)" % pdk,
             "--quads",
             pdk,
-            "$(rlocationpaths :ota_low_offset_%s_report)" % pdk,
+            "$(rlocationpaths :ota_low_offset_%s_quads_report)" % pdk,
             "--plain",
             pdk,
             "$(rlocationpaths :ota_low_offset_%s_plain_pair_report)" % pdk,
@@ -253,7 +275,7 @@ py_test(
     data = [
         ":ota_low_offset_%s_%s" % (pdk, output)
         for pdk in _LOW_OFFSET_PARAMETERS_FILES
-        for output in ("cells.binpb", "report", "plain_pair_report")
+        for output in ("cells.binpb", "quads_report", "plain_pair_report")
     ],
     python_version = PYTHON_VERSION,
     deps = [

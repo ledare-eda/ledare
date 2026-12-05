@@ -5,6 +5,8 @@
 //!
 //!     pool_gate list [--pairing] --output=<path> [--workspace=<dir>] [--timeout=<seconds>] [<patterns>...] [-- <bazel-options>...]
 //!     pool_gate compare [--allow-identity-changes=<scope>]... [--allow-dealt-mismatch=<scope>]... <before> <after>
+//!     pool_gate held --output=<path> [--workspace=<dir>] [--timeout=<seconds>] [<patterns>...] [-- <bazel-options>...]
+//!     pool_gate compare-held [--pair-sessions-by-place] <before> <after>
 //!
 //! Parsed with `lexopt`. Relative paths resolve against `BUILD_WORKING_DIRECTORY`
 //! (set by `bazel run`) or the current working directory. `list` runs `$BAZEL`
@@ -26,6 +28,11 @@ use buffa::{Message, MessageField};
 use gate_rust_proto::ledare::spec::gate::PoolListing;
 use lexopt::Arg;
 
+use crate::compare_held::{HeldOptions, compare_held};
+use crate::held::{
+    HELD_DOWNLOAD_REGEX, HELD_FORMAT, HeldReader, HeldWriter, PDK_FACTS, SessionDirectories,
+    held_pool, load_facts, parse_held_build_events,
+};
 use crate::{
     AllowDealtMismatch, AllowIdentityChanges, DOWNLOAD_REGEX, UNLISTED_ASPECT,
     UNLISTED_OUTPUT_GROUP, compare_listings, format_listing, inspect_pool, inspect_pool_pairing,
@@ -52,6 +59,8 @@ const USAGE: &str = "\
 Usage:
   pool_gate list [--pairing] --output=<path> [--workspace=<dir>] [--timeout=<seconds>] [<patterns>...] [-- <bazel-options>...]
   pool_gate compare [--allow-identity-changes=<scope>]... [--allow-dealt-mismatch=<scope>]... <before> <after>
+  pool_gate held --output=<path> [--workspace=<dir>] [--timeout=<seconds>] [<patterns>...] [-- <bazel-options>...]
+  pool_gate compare-held [--pair-sessions-by-place] <before> <after>
 
 Commands:
   list     Query and build simulation pools, then write a deterministic listing
@@ -83,6 +92,23 @@ Commands:
            verifying the after listing's bound execution log against expected
            changed request paths and per-spawn execute-once counts.
            Exits 0 on pass, 1 on diff.
+  held     Query and build the pools as list does, downloading every
+           session's result too, and write a binary HeldListing (.binpb) of
+           what step 6 holds equal: each stage's simulations by their places,
+           its sessions by their members' keys, and every file of every
+           session, each plot's columns by their identities, which the
+           gate's own resolver gives them, with the SHA-256 of their values.
+  compare-held
+           Compare two held listings of one format, pool by pool, each pool
+           validated whole first: the simulations by their places and what
+           each reads, and the sessions by their sets and members' keys and
+           every file and record of each.
+           --pair-sessions-by-place pairs sessions instead by the places of
+           the simulations that name each of their ranks, for a change that
+           renames members' keys (PR 6.3): keys, ranks, decks and files'
+           names may differ, the keys that change reported apart; every file
+           and record of every paired session is compared by its place.
+           Exits 0 when they are equal, 1 on a difference or a refusal.
 ";
 
 #[derive(Debug, PartialEq, Eq)]
@@ -102,6 +128,18 @@ pub enum Action {
         allow_identity_changes: AllowIdentityChanges,
         allow_dealt_mismatch: AllowDealtMismatch,
     },
+    Held {
+        output: PathBuf,
+        workspace: Option<PathBuf>,
+        timeout_secs: u64,
+        patterns: Vec<String>,
+        bazel_args: Vec<OsString>,
+    },
+    CompareHeld {
+        before: PathBuf,
+        after: PathBuf,
+        pair_sessions_by_place: bool,
+    },
 }
 
 /// Parses `argv` (excluding the program name) into an `Action`.
@@ -116,10 +154,69 @@ pub fn parse_args(argv: &[OsString]) -> Result<Action, String> {
         "-h" | "--help" | "help" => Ok(Action::Help),
         "list" => parse_list_args(rest),
         "compare" => parse_compare_args(rest),
+        "held" => parse_held_args(rest),
+        "compare-held" => parse_compare_held_args(rest),
         other => Err(format!(
-            "unknown subcommand {other:?} (expected 'list' or 'compare')\n\n{USAGE}"
+            "unknown subcommand {other:?} (expected 'list', 'compare', 'held' or 'compare-held')\n\n{USAGE}"
         )),
     }
+}
+
+/// `held`'s arguments, `list`'s without `--pairing`.
+fn parse_held_args(args: &[OsString]) -> Result<Action, String> {
+    match parse_list_args(args)? {
+        Action::List { pairing: true, .. } => Err("held takes no --pairing".to_string()),
+        Action::List {
+            output,
+            workspace,
+            timeout_secs,
+            patterns,
+            bazel_args,
+            ..
+        } => Ok(Action::Held {
+            output,
+            workspace,
+            timeout_secs,
+            patterns,
+            bazel_args,
+        }),
+        other => Ok(other),
+    }
+}
+
+/// `compare-held`'s arguments: two listings' paths.
+fn parse_compare_held_args(args: &[OsString]) -> Result<Action, String> {
+    let mut parser = lexopt::Parser::from_args(args);
+    let mut positional: Vec<PathBuf> = Vec::new();
+    let mut pair_sessions_by_place = false;
+    while let Some(arg) = parser
+        .next()
+        .map_err(|err| format_lexopt_error(err, false))?
+    {
+        match arg {
+            Arg::Long("help") | Arg::Short('h') => return Ok(Action::Help),
+            Arg::Long("pair-sessions-by-place") => {
+                if pair_sessions_by_place {
+                    return Err("--pair-sessions-by-place given twice".to_string());
+                }
+                pair_sessions_by_place = true;
+            }
+            Arg::Value(val) => positional.push(PathBuf::from(val)),
+            Arg::Long(other) => return Err(format!("unknown option '--{other}'")),
+            Arg::Short(ch) => return Err(format!("unknown option '-{ch}'")),
+        }
+    }
+    let [before, after]: [PathBuf; 2] = positional.try_into().map_err(|given: Vec<PathBuf>| {
+        format!(
+            "compare-held expects exactly two listing paths (<before> <after>), got {}",
+            given.len()
+        )
+    })?;
+    Ok(Action::CompareHeld {
+        before,
+        after,
+        pair_sessions_by_place,
+    })
 }
 
 /// Checks whether a Bazel flag in `-- <bazel-options>` is an
@@ -572,7 +669,203 @@ pub fn execute(
                 }
             }
         }
+        Action::Held {
+            output,
+            workspace,
+            timeout_secs,
+            patterns,
+            bazel_args,
+        } => {
+            let Some(workspace_dir) = workspace.or_else(|| ctx.workspace.clone()) else {
+                let _ = writeln!(
+                    stderr,
+                    "Run with bazel run (BUILD_WORKSPACE_DIRECTORY is not set) or pass --workspace=<dir>."
+                );
+                return 2;
+            };
+            let output_path = resolve_path(&ctx.working_dir, &output);
+            match run_held(
+                &workspace_dir,
+                ctx,
+                &output_path,
+                timeout_secs,
+                &patterns,
+                &bazel_args,
+                stdout,
+            ) {
+                Ok(()) => 0,
+                Err(msg) => {
+                    let _ = writeln!(stderr, "{msg}");
+                    1
+                }
+            }
+        }
+        Action::CompareHeld {
+            before,
+            after,
+            pair_sessions_by_place,
+        } => {
+            let before_path = resolve_path(&ctx.working_dir, &before);
+            let after_path = resolve_path(&ctx.working_dir, &after);
+            let options = HeldOptions {
+                pair_sessions_by_place,
+            };
+            match run_compare_held(&before_path, &after_path, options, stdout) {
+                Ok(true) => 0,
+                Ok(false) => 1,
+                Err(msg) => {
+                    let _ = writeln!(stderr, "{msg}");
+                    1
+                }
+            }
+        }
     }
+}
+
+/// Lists what step 6 holds equal of the pools of `patterns`: queries them as
+/// `list` does, builds them with every session's result downloaded and the
+/// PDKs' facts, and writes each pool's listing as soon as it is made.
+fn run_held(
+    workspace: &Path,
+    ctx: &Context<'_>,
+    output_path: &Path,
+    timeout_secs: u64,
+    patterns: &[String],
+    bazel_args: &[OsString],
+    stdout: &mut dyn Write,
+) -> Result<(), String> {
+    let deadline = Instant::now() + Duration::from_secs(timeout_secs);
+    let expr = query_expression(patterns);
+    let mut query_cmd = ProcessCommand::new(&ctx.bazel);
+    query_cmd
+        .arg("query")
+        .arg("--output=label_kind")
+        .arg(&expr)
+        .current_dir(workspace)
+        .envs(ctx.extra_env.iter().map(|(k, v)| (k, v)));
+    let (status, bytes) = run_with_timeout(
+        query_cmd,
+        "bazel query",
+        true,
+        deadline,
+        timeout_secs,
+        ctx.kill_grace,
+    )?;
+    if !status.success() {
+        return Err(format!("bazel query failed (exit {:?})", status.code()));
+    }
+    let text = String::from_utf8(bytes)
+        .map_err(|err| format!("bazel query output is not valid UTF-8: {err}"))?;
+    let pool_kinds = parse_query_label_kind(&text)?;
+    if pool_kinds.is_empty() {
+        return Err(format!("No simulation pools found for: {expr}"));
+    }
+    let targets: Vec<String> = pool_kinds.keys().cloned().collect();
+    let mut built = targets.clone();
+    built.push(PDK_FACTS.to_string());
+
+    let tmp = TempDir::new("ledare-pool-gate-held")?;
+    let targets_file = tmp.path().join("targets.txt");
+    let events_file = tmp.path().join("events.json");
+    fs::write(&targets_file, format!("{}\n", built.join("\n")))
+        .map_err(|err| format!("can't write {}: {err}", targets_file.display()))?;
+    let mut build = ProcessCommand::new(&ctx.bazel);
+    build
+        .arg("build")
+        .arg("--remote_download_outputs=minimal")
+        .args(bazel_args)
+        .arg(format!("--remote_download_regex={HELD_DOWNLOAD_REGEX}"))
+        .arg(format!("--aspects={UNLISTED_ASPECT}"))
+        .arg(format!("--output_groups=+{UNLISTED_OUTPUT_GROUP}"))
+        .arg(format!("--build_event_json_file={}", events_file.display()))
+        .arg(format!("--target_pattern_file={}", targets_file.display()))
+        .current_dir(workspace)
+        .envs(ctx.extra_env.iter().map(|(k, v)| (k, v)));
+    let (status, _) = run_with_timeout(
+        build,
+        "bazel build",
+        false,
+        deadline,
+        timeout_secs,
+        ctx.kill_grace,
+    )?;
+    if !status.success() {
+        return Err(format!("bazel build failed (exit {:?})", status.code()));
+    }
+
+    let bep = parse_build_events(&events_file, &targets)?;
+    for skipped in &bep.skipped_unlisted {
+        let _ = writeln!(stdout, "Skipped unlisted pool: {skipped}");
+    }
+    no_active_pools(bep.pools.is_empty(), bep.skipped_unlisted.len(), &expr)?;
+    let listed: Vec<String> = bep.pools.keys().cloned().collect();
+    let held_bep = parse_held_build_events(&events_file, &listed)?;
+    let facts = load_facts(&held_bep.facts)?;
+
+    if let Some(parent) = output_path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        fs::create_dir_all(parent)
+            .map_err(|err| format!("can't create {}: {err}", parent.display()))?;
+    }
+    let started = Instant::now();
+    let mut writer = HeldWriter::create(output_path, HELD_FORMAT)?;
+    let empty = SessionDirectories::new();
+    let (mut stages, mut simulations, mut sessions, mut files) = (0usize, 0usize, 0usize, 0usize);
+    for (target, location) in &bep.pools {
+        if Instant::now() >= deadline {
+            return Err(format!(
+                "held timed out after {timeout_secs}s while listing"
+            ));
+        }
+        let &kind = pool_kinds
+            .get(target)
+            .ok_or_else(|| format!("{target}: missing rule kind from bazel query"))?;
+        let pool = held_pool(
+            target,
+            kind,
+            &location.dir,
+            location.final_stage,
+            held_bep.sessions.get(target).unwrap_or(&empty),
+            &facts,
+        )?;
+        stages += pool.stages.len();
+        for stage in &pool.stages {
+            simulations += stage.simulations.len();
+            sessions += stage.sessions.len();
+            files += stage.sessions.iter().map(|s| s.files.len()).sum::<usize>();
+        }
+        writer.pool(&pool)?;
+    }
+    let size = writer.finish()?;
+    let skipped = bep.skipped_unlisted.len();
+    let _ = writeln!(
+        stdout,
+        "Listed {} pool(s){} ({stages} stages, {simulations} simulations, {sessions} sessions, {files} files) in {:.1} s to {} ({size} bytes).",
+        bep.pools.len(),
+        if skipped > 0 {
+            format!(", skipped {skipped} unlisted")
+        } else {
+            String::new()
+        },
+        started.elapsed().as_secs_f64(),
+        output_path.display()
+    );
+    Ok(())
+}
+
+/// Compares two held listings, one pool of each at a time.
+fn run_compare_held(
+    before_path: &Path,
+    after_path: &Path,
+    options: HeldOptions,
+    stdout: &mut dyn Write,
+) -> Result<bool, String> {
+    let mut before = HeldReader::open(before_path)?;
+    let mut after = HeldReader::open(after_path)?;
+    let comparison = compare_held(&mut before, &mut after, options)?;
+    let _ = write!(stdout, "{}", comparison.format_report());
+    Ok(comparison.passed())
 }
 
 /// Refuses a scope whose pools are all unlisted, before `list` writes a

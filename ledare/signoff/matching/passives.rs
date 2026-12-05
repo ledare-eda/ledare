@@ -288,7 +288,7 @@ fn facing(at: usize, side: Side, others: &[usize], units: &[Unit]) -> Option<(us
     best
 }
 
-/// `dummies`: an identical unit, aligned, beside every unit on each side
+/// `end_dummies`: an identical unit, aligned, beside every unit on each side
 /// across its current, as near as the group's widest gap between its own
 /// neighbouring units, of the cell's units of `kind`.
 pub(super) fn dummies(kind: Kind, members: &[Held], measured: &Measured) -> Rule {

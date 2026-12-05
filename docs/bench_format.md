@@ -141,8 +141,8 @@ spec(
   `r().x`, `condition().vdd`, and of a spec's `process()`, `q(...)`, `to(...)`,
   `pi()`, and the formulas bound above it; never a fixture's parameter, a
   measure, a statistic or `layout().area`, which an expectation reads in place,
-  so that what a test reads of the layout, which a sweep draws for it, stands in
-  the test.
+  so that what a test reads of the drawn layout, which only the check after
+  layout reads, stands in the test.
 - A use reads it at its own condition, an instance's own `at = pvt(...)` too, as
   its expression written in place would give it: the same doubles, and a number
   where its expression is one, which scales a statistic. It is evaluated once a
@@ -331,7 +331,11 @@ follower = fixture(
     layout alone; a block without a layout has no results after layout, and its
     `<block>_<pdk>_verification_view` is its
     `<block>_<pdk>_prelayout_verification_view` (an alias, built once), so that
-    every block with a spec has both names. Each target's `fragment` output
+    every block with a spec has both names. The page before layout alone reads
+    none of the layout, as the check that it shows doesn't, so it builds where
+    the layout doesn't draw; a line whose test that check leaves out, as it
+    needs the drawn layout, shows "needs layout" there, and "after layout" on
+    the page that holds the check after layout. Each target's `fragment` output
     group (`--output_groups=fragment`) writes the view alone (`*_fragment.html`)
     for a page that holds several; by default the page omits saved simulator
     vectors for calls whose type draws a figure and trims each check's curves,
@@ -405,6 +409,53 @@ follower = fixture(
   `testbench(open_loop, common_mode = half_supply)` in place of `open_loop`.
   `testbench(...)` is no entry, so each of its keywords is a parameter of its
   fixture's, a `doc` too.
+
+#### What a fixture doesn't model
+
+A fixture has no switch and no dependent source among its elements. Only the
+block under test and a `driver(...)`'s gates change their conductance with a
+voltage, and only an independent source follows a waveform
+([below](#a-sources-waveform)): no other element's value is a function of a
+net's voltage or of time. So a fixture can't hold a neighbour of the block that
+switches or decides, as a sampling switch that opens, or a comparator and a DAC
+around a logic block. Two forms stand in for one, each with limits:
+
+- **A node that is driven, then left to itself:** a resistor whose value is a
+  parameter of its fixture, measured once at the switch's on resistance and once
+  at a large resistance, `testbench(sampled, resistance = q("1 kohm"))` and
+  `testbench(sampled, resistance = q("100e6 ohm"))`. The large resistor is no
+  open circuit. It gives the node a path at DC, and in the transient it still
+  carries a current. Where a source holds the resistor's other end and nothing
+  else at the node carries a current, the node moves toward that end with the
+  time constant of the resistor and the node's capacitance: 100 megohm and 2 pF
+  bring back 0.5 % of a difference in a microsecond, and the resistance is
+  chosen from the droop that the measurement allows. Where the block gives the
+  node a path of its own, as a transistor's junction does, neither figure holds.
+  The node's level at DC is where the currents into it balance, and how fast the
+  node returns to it is the block's to say as much as the resistor's, and can be
+  far faster than the estimate. So read the node's level at the operating point,
+  and its droop from a transient in which nothing else moves the node. Neither
+  run simulates the moment of opening, and the open run starts from its own
+  operating point, not from the state in which the other run ends.
+- **A loop through a neighbour:** a type of the block's own drives the
+  independent source on the block's input, with `drive(...)`
+  ([measurement_types.md](measurement_types.md), "Drives"), with the decisions
+  that the ideal neighbour would make if the block were right. Its `extract`
+  then checks, at each time at which the neighbour would sample, that the
+  neighbour, given what the block's simulated outputs present then, decides what
+  was driven. Agreement makes the run the closed loop's only so far as the
+  driven waveform is the neighbour's own: the run starts in the loop's initial
+  state, each decision is checked at the simulated edge that clocks the
+  neighbour, not at a nominal time, and it reaches the block's input after the
+  delay and with the edge that the neighbour would give it, which the type's
+  parameters state. Where a decision disagrees, the result says where the run
+  left the loop, not what the loop would have done after it. A search of several
+  stages
+  ([measurement_types.md](measurement_types.md#a-search-of-several-stages)) can
+  drive each stage from the last one's results instead.
+
+The real neighbour is in the parent block that places both, whose bench measures
+them together.
 
 ### A source's waveform
 
@@ -486,8 +537,14 @@ parameters by keyword, each a field of its parameters message:
   path inside the instance, `voltages["tail"]` (`X1.mid` of `DUT.X1.mid`); every
   role is bound;
 - a quantity is an expression of its field's dimension, a repeated one a list of
-  them, `samples = [r().max_settling_time]`, a number of `1`, a bool `True` or
-  `False`, a string a string;
+  them, `samples = [r().max_settling_time]`, a number, a `double`, `float` or
+  integer field, an expression of dimension `1`, a repeated one a list of them,
+  `codes = [0, 2047]`, an integer's each whole and in its type's range (of a
+  64-bit field, within ±(2^53 - 1), which a double writes exactly), `[]` a list
+  of none, a bool `True` or `False`, a string a string; an instance sets no
+  other kind of field, a message, a map, an enum, or a list of bools, strings or
+  messages, which the checker refuses, so a type that takes one from a bench
+  takes it in a kind above;
 - `at = pvt(corner = "tt", temperature = 27, supply = 1.0)` measures at that
   condition rather than its test's, and `doc = "..."` describes the instance
   (below): so a type's parameters have no field named `at` or `doc`, which the
@@ -557,6 +614,13 @@ spec(
   `threshold_sensitivity(cases.offset)`; and the framework's `layout().area`,
   `layout().width`, `process().threshold_gradient` and
   `process().current_factor_gradient`.
+- `layout().area` and `layout().width` are the size of the cell that the block's
+  layout draws, which only the check after layout reads: the check before layout
+  leaves a test that reads either out whole, Unchecked, as it does a test that
+  measures under the gradients across the die. So a test that reads the size
+  measures nothing, which the checker refuses otherwise: the size is a test of
+  its own, as
+  `"area": test(expect = [at_most(layout().area, r().max_area, label = "area")])`.
 - The layout's coupling into a sensitive net of the block's schematic, a bias
   port's too, is `layout().coupling["ibias"]`, a map by aggressor of the
   capacitance in F that the extracted block's wiring couples into it: a mirrored

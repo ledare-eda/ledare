@@ -14,8 +14,8 @@ package(
 )
 
 # Descriptors of the protos that the sign-off judge decodes directly
-# (`ledare.PdkList` and `drc.Decks`); check reports and PDK catalogues are
-# decoded through `answers_program_rust` and `reading_program_rust`.
+# (`ledare.PdkList` and `drc.Decks`); check reports and runs' configurations
+# are decoded through `answers_program_rust` and `reading_program_rust`.
 descriptor_set(
     name = "report_descriptors",
     visibility = ["//visibility:private"],
@@ -58,7 +58,7 @@ rust_library(
         "//ledare/pdk:signoff_rust_proto",
         "//ledare/signoff:answers_reading_rust",
         "//ledare/signoff:argument_files_rust",
-        "//ledare/signoff:catalogue_rust",
+        "//ledare/signoff:configs_rust",
         "//ledare/signoff:pool_reading_rust",
         "//ledare/signoff:report_files_rust",
         "//ledare/signoff:report_rust_proto",
@@ -98,6 +98,7 @@ rust_test(
         "//ledare/pdk:estimated_figure_rust_proto",
         "//ledare/pdk:manifest_rust_proto",
         "//ledare/signoff/diode_bias:diode_bias_report_rust_proto",
+        "//ledare/signoff/drc:judge_config_rust_proto",
         "//ledare/signoff/electromigration:electromigration_report_rust_proto",
         "//ledare/signoff/resistor_currents:resistor_currents_report_rust_proto",
         "//ledare/signoff/voltages:voltages_report_rust_proto",
@@ -175,10 +176,12 @@ rust_test(
         ":diode_bias_pool_reports_golden_binpb",
         ":electromigration_pool_reports_golden_binpb",
         ":hot_carriers_pool_reports_golden_binpb",
+        "//pdks/gf180mcuD:drc_tool_judge",
         "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
-        "//pdks/gf180mcuD:gf180mcuD_signoff_binpb",
+        "//pdks/gf180mcuD:signoff_tool_config",
+        "//pdks/sky130A:drc_tool_judge",
+        "//pdks/sky130A:signoff_tool_config",
         "//pdks/sky130A:sky130A_descriptor_binpb",
-        "//pdks/sky130A:sky130A_signoff_binpb",
         "//third_party/drc/gf180mcuD:decks",
         "//third_party/drc/sky130A:decks",
     ],
@@ -190,11 +193,13 @@ rust_test(
         "ELECTROMIGRATION_POOL_REPORTS": "$(rlocationpath :electromigration_pool_reports_golden_binpb)",
         "GF180_DECKS": "$(rlocationpath //third_party/drc/gf180mcuD:decks)",
         "GF180_DESCRIPTOR": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)",
-        "GF180_SIGNOFF": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_signoff_binpb)",
+        "GF180_JUDGE": "$(rlocationpath //pdks/gf180mcuD:drc_tool_judge)",
+        "GF180_SIGNOFF_CONFIG": "$(rlocationpath //pdks/gf180mcuD:signoff_tool_config)",
         "HOT_CARRIERS_POOL_REPORTS": "$(rlocationpath :hot_carriers_pool_reports_golden_binpb)",
         "SKY130_DECKS": "$(rlocationpath //third_party/drc/sky130A:decks)",
         "SKY130_DESCRIPTOR": "$(rlocationpath //pdks/sky130A:sky130A_descriptor_binpb)",
-        "SKY130_SIGNOFF": "$(rlocationpath //pdks/sky130A:sky130A_signoff_binpb)",
+        "SKY130_JUDGE": "$(rlocationpath //pdks/sky130A:drc_tool_judge)",
+        "SKY130_SIGNOFF_CONFIG": "$(rlocationpath //pdks/sky130A:signoff_tool_config)",
     },
     deps = [
         ":judge_rust",
@@ -204,7 +209,7 @@ rust_test(
         "//ledare/pdk:manifest_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/pdk:signoff_rust_proto",
-        "//ledare/signoff:catalogue_rust",
+        "//ledare/signoff:configs_rust",
         "//ledare/signoff:report_golden_rust_proto",
         "//ledare/signoff:report_rust_proto",
         "//ledare/signoff/answers_tests:answers_program_rust",

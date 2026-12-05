@@ -207,6 +207,92 @@ fn enforces_nets_rule_when_enabled_and_skips_when_disabled() {
 }
 
 #[test]
+fn refuses_nets_and_parts_that_differ_only_in_case() {
+    // MN's source and body on `VSS`, two pins, beside the port `vss`.
+    let mut s = base_inverter();
+    s.labels[2].net = "VSS".to_string();
+    s.labels[3].net = "VSS".to_string();
+    s.ports[3].no_connect = true;
+    let errs = resolve(&s).unwrap_err();
+    let clashes: Vec<&str> = errs
+        .iter()
+        .map(|e| e.message.as_str())
+        .filter(|message| message.contains("only in case"))
+        .collect();
+    assert_eq!(
+        clashes,
+        [
+            "net `vss` differs from net `VSS` only in case, which SPICE does not distinguish: name them apart"
+        ],
+        "{errs:?}"
+    );
+    // A bench fixture's nets are its format's to refuse.
+    s.check_nets_rule = false;
+    assert!(resolve(&s).is_ok());
+
+    // MN renamed `mp`, beside `MP`, with the net clash too: both come in
+    // one build, as the part clash leaves the pins resolved, in a scene and
+    // in connectivity alone.
+    let mut s = base_inverter();
+    s.parts[1].name = "mp".to_string();
+    s.ports[3].no_connect = true;
+    s.wires = vec![
+        wire(
+            "a",
+            vec![pin("MP", "g"), WireStep::Track(Track::X(8)), pin("mp", "g")],
+        ),
+        wire(
+            "a",
+            vec![WireStep::Port("a".into()), WireStep::Track(Track::X(8))],
+        ),
+        wire("y", vec![pin("MP", "d"), pin("mp", "d")]),
+        wire(
+            "y",
+            vec![WireStep::Port("y".into()), WireStep::Track(Track::X(12))],
+        ),
+    ];
+    s.labels = vec![
+        pin_label("vdd", "MP", "s"),
+        pin_label("vdd", "MP", "b"),
+        pin_label("VSS", "mp", "s"),
+        pin_label("VSS", "mp", "b"),
+    ];
+    let expected = [
+        "part `mp` differs from part `MP` only in case, which SPICE does not distinguish: name them apart",
+        "net `vss` differs from net `VSS` only in case, which SPICE does not distinguish: name them apart",
+    ];
+    let clashes = |errs: Vec<crate::input::GeometryError>| -> Vec<String> {
+        errs.into_iter()
+            .map(|e| e.message)
+            .filter(|message| message.contains("only in case"))
+            .collect()
+    };
+    assert_eq!(clashes(resolve(&s).unwrap_err()), expected);
+    let conn = ConnectivityInput {
+        ports: s.ports.clone(),
+        parts: s
+            .parts
+            .iter()
+            .map(|part| ConnectivityPart {
+                name: part.name.clone(),
+                pins: DeviceKind::Nmos
+                    .pin_names()
+                    .iter()
+                    .map(|pin| (*pin).to_string())
+                    .collect(),
+                source: None,
+            })
+            .collect(),
+        wires: s.wires.clone(),
+        labels: s.labels.clone(),
+        absent_parts: BTreeMap::new(),
+        ground_net: None,
+        check_nets_rule: true,
+    };
+    assert_eq!(clashes(resolve_connectivity(&conn).unwrap_err()), expected);
+}
+
+#[test]
 fn enforces_net_name_form_and_pin_named_nets() {
     // Invalid net name form
     let mut s = base_inverter();

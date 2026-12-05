@@ -533,7 +533,7 @@ fn opted_out_drops_line_keeps_checked_by_group_chips_with_levels() {
                 members: vec!["M3".into(), "M4".into()],
                 level: "moderate".into(),
                 rules: vec![ParasiticRule {
-                    rule: "same drops".into(),
+                    rule: "wiring_drop_match".into(),
                     ..ParasiticRule::default()
                 }],
                 ..GroupParasitics::default()
@@ -543,7 +543,7 @@ fn opted_out_drops_line_keeps_checked_by_group_chips_with_levels() {
                 members: vec!["M1".into(), "M2".into()],
                 level: "precise".into(),
                 rules: vec![ParasiticRule {
-                    rule: "same drops".into(),
+                    rule: "wiring_drop_match".into(),
                     ..ParasiticRule::default()
                 }],
                 ..GroupParasitics::default()
@@ -583,7 +583,7 @@ fn opted_out_drops_line_keeps_checked_by_group_chips_with_levels() {
             members: vec!["M1".into(), "M2".into()],
             level: "precise".into(),
             rules: vec![ParasiticRule {
-                rule: "same drops".into(),
+                rule: "wiring_drop_match".into(),
                 compared: 1,
                 ..ParasiticRule::default()
             }],

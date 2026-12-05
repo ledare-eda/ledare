@@ -28,6 +28,12 @@
 //! by their requests in the configuration of the stage's round, which the
 //! stage's results' target, `<pool>_results_<n>`, gives, and which the
 //! pairing listing builds too (`STAGE_RESULTS_RULE_KIND`).
+//!
+//! `held` lists what step 6 of `docs/proposals/pdk_packages.md` holds equal of
+//! the pools across a change of their results' format, every session's every
+//! file among it, of today's format (held.rs), each column's identity of the
+//! gate's own resolver (resolve.rs, the crate `pool_gate_resolve`);
+//! `compare-held` compares two such listings by place (compare_held.rs).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt::{self, Write as _};
@@ -50,7 +56,15 @@ use session_proto::ledare::sim::{Output as ProstOutput, SessionRequest as ProstS
 use sha2::{Digest, Sha256};
 
 pub mod cli;
+pub mod compare_held;
+pub mod held;
 
+#[cfg(test)]
+mod compare_held_tests;
+#[cfg(test)]
+mod held_tests;
+#[cfg(test)]
+mod resolve_tests;
 #[cfg(test)]
 mod tests;
 

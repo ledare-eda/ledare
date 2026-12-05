@@ -8,8 +8,8 @@
 //!     spec_runner plan --bench=<ota.bench> --spec=<ota.spec>
 //!         --descriptors=<FileDescriptorSet> --parameters-type=<full name>
 //!         --requirements-type=<full name> --block=<BlockUnderTest>
-//!         --stages=<n> [--unsimulated=<kind>]... [--test=test_<name>]...
-//!         (--type=<name>=<description>... --requests=<name>=<path>...
+//!         --stages=<n> [--unsimulated=<kind>]... [--defer-layout]
+//!         [--test=test_<name>]... (--type=<name>=<description>... --requests=<name>=<path>...
 //!          --inputs=<name>=<path>...
 //!          | --checked=<path>)
 //!
@@ -17,7 +17,10 @@
 //! block's messages and the condition's, the types' descriptions and the
 //! ports of the block under test, and writes each type's calls that plan
 //! the spec's tests, those that `--test` names, as a report names them, or
-//! all where it names none, a binary `Requests` (to `--requests`), and its compile
+//! all where it names none, but those that `--unsimulated` leaves out and,
+//! with `--defer-layout`, those that need the block's drawn layout, which a
+//! check before layout of a block with a layout leaves to the check after
+//! layout: a binary `Requests` (to `--requests`), and its compile
 //! inputs, a binary `CompileInputs` (to `--inputs`), which the deck compiler,
 //! decoder and spec view read. A spec that measures nothing, whose bench
 //! instantiates no type, plans no call: given no `--type`, it writes an
@@ -63,7 +66,7 @@
 //!     spec_runner report --bench=<ota.bench> --spec=<ota.spec>
 //!         --descriptors=<FileDescriptorSet> --parameters-type=<full name>
 //!         --requirements-type=<full name> --block=<BlockUnderTest>
-//!         [--unsimulated=<kind>]... [--test=test_<name>]...
+//!         [--unsimulated=<kind>]... [--defer-layout] [--test=test_<name>]...
 //!         --type=<name>=<description>...
 //!         --plan=<plan> [--results=<dir>]... [--mismatch-results=<dir>]...
 //!         --extracted=<Responses> [--shard-index=<i> --shard-count=<n>]
@@ -71,7 +74,8 @@
 //!
 //! reads the bench and the spec, checks them as `plan` does, evaluates the
 //! expectations of the spec's tests that `--test` names, as `plan` planned
-//! them, on every call's extraction (`--extracted`), and
+//! them, on every call's extraction (`--extracted`), naming each test that
+//! `--defer-layout` leaves to the check after layout, and
 //! writes the check's report, in protobuf's text format: of its shard
 //! `--shard-index` of `--shard-count`, its cases dealt round-robin
 //! (`Shard`), or of the whole check.
@@ -271,6 +275,11 @@ fn unsimulated(flags: &Flags) -> Vec<String> {
         .collect()
 }
 
+/// The switch of a check before layout of a block with a layout, which
+/// leaves the tests that need the drawn layout to the check after layout
+/// (`plan::needs_layout`), as the rules give it (ledare/spec/simulation.bzl).
+const DEFER_LAYOUT: &str = "--defer-layout";
+
 /// `plan`: the first round's calls.
 fn plan_command(flags: &Flags) -> Result<(), Vec<String>> {
     let one = |why: String| vec![why];
@@ -314,6 +323,7 @@ fn plan_command(flags: &Flags) -> Result<(), Vec<String>> {
         messages: &loaded.messages,
         stages,
         unsimulated: &unsimulated(flags),
+        defers_layout: flags.switch(DEFER_LAYOUT),
     })?;
     for (name, planned_type) in planned {
         write(&requested[&name], &planned_type.requests.encode_to_vec()).map_err(one)?;
@@ -503,6 +513,7 @@ fn report_command(flags: &Flags) -> Result<(), Vec<String>> {
             plan: &plan,
             extracted: &extracted,
             unsimulated: &unsimulated(flags),
+            defers_layout: flags.switch(DEFER_LAYOUT),
             shard,
         },
         &mut results,
@@ -560,7 +571,7 @@ fn run(arguments: &[String]) -> Result<(), Vec<String>> {
                     "--inputs",
                     "--checked",
                 ],
-                &[],
+                &[DEFER_LAYOUT],
             )
             .map_err(one)?,
         ),
@@ -617,7 +628,7 @@ fn run(arguments: &[String]) -> Result<(), Vec<String>> {
                     "--shard-count",
                     "--out",
                 ],
-                &[],
+                &[DEFER_LAYOUT],
             )
             .map_err(one)?,
         ),

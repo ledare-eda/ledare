@@ -106,15 +106,18 @@ it, so that a preset with a higher preset's intent beside it reads custom, not
 the higher preset less many. The presets nest, so of those that hold a set the
 smallest leaves out the fewest. The matching test holds such a group to each
 level up to its preset less what it leaves out and says that it meets one named
-so (signoff/matching/matching_rules.py's `meets`). An empty set, a group of
-electrical intents alone, is "custom". *Rejected:* listing the intents by hand
-(what the Miller OTA did: three declarations for one preset less one, which read
-"custom" and hid that the group is minimal but the same well); a label from the
-call site (the helper's call is provenance, outside the module's content, so two
-declarations of one set would read differently); the preset with the fewest left
-out alone (every geometric set lies within precise, so nothing would read
-custom, and a minimal group with a common centroid would read "precise without"
-eleven intents).
+so (signoff/matching/matching_rules.py's `meets`). The label names what the set
+leaves out by the intents' labels, their words in prose, as a report names each
+rule by its word, the one that `without=` takes in a drawing or a script
+(signoff.md, "The matching and symmetry checks name a group's rule by its intent
+word, ..."). An empty set, a group of electrical intents alone, is "custom".
+*Rejected:* listing the intents by hand (what the Miller OTA did: three
+declarations for one preset less one, which read "custom" and hid that the group
+is minimal but the same well); a label from the call site (the helper's call is
+provenance, outside the module's content, so two declarations of one set would
+read differently); the preset with the fewest left out alone (every geometric
+set lies within precise, so nothing would read custom, and a minimal group with
+a common centroid would read "precise without" eleven intents).
 
 **Parasitic symmetry supports named capacitance exceptions, local to each
 requirement.** `ParasiticSymmetry(exclude_capacitances=(("outp", "vdd"),))`
@@ -222,7 +225,7 @@ switch pushes into it as it turns off. The technique and its device are a "dummy
 switch"; "the dummy" stands for one only beside its named switch, as the
 statement's fields and messages pair them ("the dummy and its switch"); and it
 never takes the words of the rows' dummies (`row(..., dummies=n)`, `EndDummies`,
-the matching test's "dummies"), whose gates are on the bulk.
+the matching test's `end_dummies`), whose gates are on the bulk.
 
 - The dummy is simulated before layout and after it, as any device, so the
   schematic draws it, and the spec's simulations reward it (the voltage check's
@@ -570,9 +573,10 @@ rejects a group with no properties, which says nothing that a check can act on
 circuit doesn't define (proto3 keeps it; left to the checks, an invalid circuit
 would pass validation), and two unmerged groups with the same members, as a
 group's members name it in reports and in a target's `known_violations`
-(`M1/M2: dummies`). *Rejected:* equal total sizes only (would exclude ratioed
-mirrors and arrays); mixed device kinds (have no common unit); duplicate groups
-with competing grades (explicit properties combine unambiguously instead).
+(`M1/M2: end_dummies`). *Rejected:* equal total sizes only (would exclude
+ratioed mirrors and arrays); mixed device kinds (have no common unit); duplicate
+groups with competing grades (explicit properties combine unambiguously
+instead).
 
 **A family's preset choices are typed parameters that expand into intents.** The
 OTA's `input_matching` and `load_matching` use `ledare.MatchGroup.Level` in the
@@ -690,6 +694,25 @@ drawing states each of its labels, and a bench a node); a mark in the circuit
 which holds no statement of what is open on purpose); ports left out of the rule
 (a port that nothing connects would pass unstated, where the Starlark scripts of
 proposals/done/procedural_schematics.md, "Nets", state it as Python does).
+
+**No two of a module's nets, and no two of its parts, differ only in case.**
+ngspice lowercases the deck that it reads, and netgen reads SPICE alike, so `en`
+and `eN` would be one node, and `M1` and `m1` one card; the netlister refused
+them (netlists_and_simulation.md, "Netlists"), but only when a spec simulated
+the block, once a run, naming the module's hash. Names are ASCII (`names.rs`),
+so the fold is ASCII's and exact. A script's host refuses the later spelling in
+the order of the text, at a port's word or the first pin on the net, naming the
+earlier one ("A script's errors stand at its places", below); a drawing refuses
+it at its port, label or wire, the nets in their names' order, and a part at its
+own; validation refuses it in every module, a testbench's too, which SPICE reads
+alike, naming the module, for a module made otherwise and a parent that places
+it. A bench's fixture refuses its own (ledare/spec/format/geometry.rs).
+*Rejected:* names whose case is significant, written to SPICE under an escape
+(every reader of a deck, of a simulation's vectors, of an extracted netlist and
+of LVS would undo it, for nets that a reader would take for one); net names in
+lower case alone (a net of a pin left open is named by its part, `X1.outn`,
+whose name is capitalised); the netlister's check alone (it finds the mistake
+late and nowhere in the script).
 
 **A block's parameters contain the parameters of the blocks inside it, which the
 build fills in from their targets.** A parameter message has fields of the inner

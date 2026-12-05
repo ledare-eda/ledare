@@ -78,7 +78,7 @@ def _judged(
     block's test runs it (processes.py), by what the target lists: under
     `drops`, each group by its name with why, and the drops' opt-out,
     `no_drops`, where it is given; under `symmetry`, each group's rule,
-    "M1/M2: same coupling", and any mirrored parasitic, "capacitance
+    "M1/M2: equal_coupling_per_unit", and any mirrored parasitic, "capacitance
     between o1 and vss", with why."""
     directory = Path(tempfile.mkdtemp(dir=os.environ.get("TEST_TMPDIR")))
     path = directory / "symmetry_report.binpb"
@@ -1737,7 +1737,7 @@ class PassiveGroupsTest(unittest.TestCase):
         self.assertTrue(coupling.passive)
         self.assertEqual(
             _summary(report)[-1],
-            "    same coupling: falls short in 1 of 1 comparisons; the worst, C1's "
+            "    equal_coupling_per_unit: falls short in 1 of 1 comparisons; the worst, C1's "
             "other end 0.3 fF and C2's 0.1 fF per unit to top, 0.2 fF apart (limit "
             "0.0433 fF); two units at least 1 % apart at one sigma (95 %), with "
             "Ledare's estimated mismatch",
@@ -1922,7 +1922,7 @@ class GroupReportTest(unittest.TestCase):
         (rule,) = group.rules
         self.assertEqual(
             (group.group, group.level, rule.rule),
-            ("M1/M2", "moderate", "same drops"),
+            ("M1/M2", "moderate", "wiring_drop_match"),
         )
         self.assertEqual((rule.compared, len(rule.shortfalls)), (2, 1))
         self.assertEqual(rule.known, "the output is far from the pin")
@@ -1937,7 +1937,7 @@ class GroupReportTest(unittest.TestCase):
                 f"Matched groups of {name} on gf180mcuD: 1 of the 1 compared fall "
                 "short of their declared electrical intents",
                 "  M1/M2 (moderate):",
-                "    same drops: falls short in 1 of 2 comparisons; the worst, M1 "
+                "    wiring_drop_match: falls short in 1 of 2 comparisons; the worst, M1 "
                 "at 100 uV and M2 at 1000 uV on vss, 900 uV apart (limit 433 uV); at "
                 "10 uA per finger, two units at least 5 mV apart at one sigma (95 %); "
                 "known: the "
@@ -1965,20 +1965,20 @@ class GroupReportTest(unittest.TestCase):
         at = lines.index(f"  {_BANK} (precise):")
         self.assertRegex(
             lines[at + 2],
-            r"^    same coupling: met in 4 comparisons; the nearest its limit, "
+            r"^    equal_coupling_per_unit: met in 4 comparisons; the nearest its limit, "
             r"M\d's drain .* fF apart \(limit .* fF\); 2 more left to the pairs$",
         )
         at = lines.index("  M1/M2 (precise):")
         pair_drops, pair_coupling = lines[at + 1], lines[at + 2]
         self.assertRegex(
             pair_drops,
-            r"^    same drops: met in 2 comparisons; the nearest its limit, M1 "
+            r"^    wiring_drop_match: met in 2 comparisons; the nearest its limit, M1 "
             r"at .* uV and M2 at .* uV on (ibias|vss), .* uV apart \(limit 500 uV\); "
             r"at 10 uA per finger, two units at least 5 mV apart at one sigma \(95 %\)$",
         )
         self.assertEqual(
             pair_coupling,
-            "    same coupling: left to the pairs, which compare the members as "
+            "    equal_coupling_per_unit: left to the pairs, which compare the members as "
             "each other's mirror images (2 comparisons)",
         )
         current_mirror = _mirror(self.pdk, level="precise")
@@ -1991,7 +1991,7 @@ class GroupReportTest(unittest.TestCase):
         )
         self.assertEqual(
             _summary(report)[-1],
-            "    same coupling: nothing to compare, no net that the members "
+            "    equal_coupling_per_unit: nothing to compare, no net that the members "
             "share has two that it compares",
         )
 
@@ -2030,12 +2030,15 @@ class GroupReportTest(unittest.TestCase):
             problems(
                 report,
                 {"M1/M2": "", "M1/M3": ""},
-                {("M1/M2", "same coupling"): "", ("M1/M2", "same drops"): ""},
+                {
+                    ("M1/M2", "equal_coupling_per_unit"): "",
+                    ("M1/M2", "wiring_drop_match"): "",
+                },
             ),
             [
-                "known_violations lists M1/M2: same coupling for symmetry, which "
+                "known_violations lists M1/M2: equal_coupling_per_unit for symmetry, which "
                 "isn't checked: M1/M2's intents don't ask for it",
-                "known_violations lists M1/M2: same drops for symmetry, but the "
+                "known_violations lists M1/M2: wiring_drop_match for symmetry, but the "
                 "drops are a check of their own: list M1/M2 under drops",
                 "known_violations lists M1/M3 for drops, but it is no matched group "
                 f"of {self.block.name}",
@@ -2096,9 +2099,9 @@ class GroupReportTest(unittest.TestCase):
         )
         # A geometric rule is the matching test's.
         self.assertEqual(
-            problems(report, {"M1/M2": ""}, {("M2/M1", "dummies"): ""}),
+            problems(report, {"M1/M2": ""}, {("M2/M1", "end_dummies"): ""}),
             [
-                "known_violations lists M1/M2: dummies for symmetry, but dummies is "
+                "known_violations lists M1/M2: end_dummies for symmetry, but end_dummies is "
                 "a geometric rule, which the matching test measures: list it under "
                 "matching"
             ],
@@ -2139,7 +2142,7 @@ class GroupReportTest(unittest.TestCase):
             [
                 f"Matched groups of {self.block.name} on gf180mcuD: none of 1 compared",
                 "  M1/M2 (moderate):",
-                "    same drops: unchecked: a clocked mirror",
+                "    wiring_drop_match: unchecked: a clocked mirror",
             ],
         )
         self.assertEqual(

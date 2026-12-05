@@ -36,6 +36,8 @@ message ProbeParameters {
   float scale = 6;
   string label = 7;
   repeated ledare.Probe probes = 8;
+  repeated uint32 codes = 9;
+  repeated float weights = 10;
 }
 
 message ProbeResult {

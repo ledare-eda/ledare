@@ -104,7 +104,7 @@ message GroupParasitics {
 
 // An explicitly requested electrical matching rule.
 message ParasiticRule {
-  // "same drops" or "same coupling".
+  // Its intent's word, "wiring_drop_match" or "equal_coupling_per_unit".
   string rule = 1;
   // Why it wasn't measured, e.g. the drops without an operating point,
   // which the target's `unchecked` then names, or with the members off at

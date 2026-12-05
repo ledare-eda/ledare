@@ -242,14 +242,14 @@ fn the_summary_states_unsimulated_reasons_and_marks_matching_unchecked_lines() {
     assert_eq!(text.matches("  Unsimulated:").count(), 2, "{text}");
     assert!(
         text.contains(
-            "  mismatch/spread: limit unavailable; worst no value at ; margin ; \
+            "  mismatch/spread: limit ≤ 0.1 V/V; worst no value at ; margin ; \
              unsimulated: Its tests of Monte Carlo samples aren't simulated, as its BUILD.bazel lists: too slow\n"
         ),
         "{text}"
     );
     assert!(
         text.contains(
-            "  nominal/level: limit unavailable; worst no value at ; margin ; not checked\n"
+            "  nominal/level: limit 890 mV to 910 mV; worst no value at ; margin ; not checked\n"
         ),
         "{text}"
     );
@@ -275,14 +275,47 @@ fn the_summary_states_unsimulated_reasons_and_marks_matching_unchecked_lines() {
             .contains("  Error in test_mismatch at tt, 27 °C: the solver didn't converge\n"),
         "{errored_text}"
     );
+    // The error is added to the built results, after the line took its
+    // spec's limit, which a check that records the error gives it none of.
     assert!(
         errored_text.contains(
-            "  mismatch/spread: limit unavailable; worst no value at ; margin ; not checked\n"
+            "  mismatch/spread: limit ≤ 0.1 V/V; worst no value at ; margin ; not checked\n"
         ),
         "{errored_text}"
     );
     assert!(
         !errored_text.contains("    unsimulated:"),
         "spec summary's Tests section should let stage results explain the outcome:\n{errored_text}"
+    );
+}
+
+/// A line whose test the check before layout leaves out, as it needs the
+/// drawn layout: the summary says so in place of "not checked", left to the
+/// check after layout where the view holds one, else that it needs the
+/// drawn layout, promising no check after layout.
+#[test]
+fn the_summary_says_why_a_test_left_out_before_layout_is_unchecked() {
+    let alone = summary::render(&made_with(Some(check_leaving_nominal()), None));
+    assert!(
+        alone.contains(
+            "  nominal/level: limit 890 mV to 910 mV; worst no value at ; margin ; needs the \
+             drawn layout, which a check before layout doesn't read\n"
+        ),
+        "{alone}"
+    );
+    let beside = summary::render(&made_with(
+        Some(check_leaving_nominal()),
+        Some(check(
+            Netlist::EXTRACTED,
+            "amp_0_extracted",
+            [33.5, 29.0, 32.0],
+        )),
+    ));
+    assert!(
+        beside.contains(
+            "  nominal/level: limit 890 mV to 910 mV; worst no value at ; margin ; left to the \
+             check after layout, as it needs the drawn layout\n"
+        ),
+        "{beside}"
     );
 }

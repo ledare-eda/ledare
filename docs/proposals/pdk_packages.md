@@ -12,33 +12,44 @@ per-PDK packages in `pdks/<pdk>/` under Apache-2.0, `pdks = PDKS` on blocks,
 compiled `PdkManifest`, production code off PDK-by-name loading,
 descriptor-driven seam spaces/MIM cuts/latch-up citations, explicit
 `PDK_TARGETS` in tests, and the hardened `pdk_names` aspect and scanner. Step 2
-is in progress, in an ordered sequence: moving the framework's layout
-inventories onto `//blocks:lvs_tests`, landing the check-list rules, protobuf
-format, and each PDK's list beside the old tables, moving exceptions, tables,
-views, rules index, and the Rust sign-off judge onto the list, then folding the
-per-check report targets into `<block>_<pdk>_signoff_reports` without rerunning
-cached reports (done: 2,825 fewer targets, no report rerun, the tables the same)
-and the per-check tests into `<block>_<pdk>_signoff` (done: ~6,970 fewer
-targets, 9,179 fewer than baseline, no report/answers/plan/simulation rerun, the
-tables the same), then a sweep's entries, one for each key that it tabulates on
-the sign-off reports target, with status entries, an entry of its PDK and a
-reader that depends on no `PdkInfo`, and the transitional runs gone (done: 267
-more targets, 41,102 to 41,369; no report/answers/plan/simulation rerun; every
-sweep's table and `//blocks:tables` the same, gf180mcuD's sweep records holding
-its two unimplemented checks' statuses where transitional reports were); then
-layout pools that make no action where a PDK lists none (#114), the sweep's
-attribution fixture and its guarantee in words (#126), and `ledare_estimate`
-(#116), which are done. The toolbox moves (planners and each check family with
-its per-tool configuration, split as
-[Step 2's toolbox split](#step-2s-toolbox-split) maps them: 2.13 #141, 2.14
-#148, 2.15a #153, and 2.17 #150 merged; 2.15b/2.16, 2.18 catalogue removal, and
-2.19 Gate M's custom PDK follow in order). Step 3 is done (#118 3.1
-`ledare_layout_tool`/`PdkInfo`, #129 3.2 typed extraction, #132 3.5 LVS, #134
-3.6 fill, #133 3.3 typed extraction readers, #137 3.4 re-scoped extraction crate
-move with SPICE text kept until step 6, #159 3.7 PDK-independent DRC runner and
-`ledare/toolbox/drc`, and 3.8 docs, measurements and `exec_compatible_with`
-refusal; see [Step 3 measurements](#step-3-measurements)). Step 4 is done (#154
-4.1 `ledare_simulator` and `PdkInfo.simulator`, #155 4.2 solve program to
+is done (#100 2.1 layout inventories on `//blocks:lvs_tests`, #101 2.2
+check-list rules and `PdkList`, #103 2.3 PDK lists and toolbox sign-off tools,
+#106 2.4 exceptions/validation/`unfinished` on `PdkInfo.list`, #105 2.6 Rust
+sign-off judge, #107 2.5 tables/views/`rules_index` on `PdkList`, #109
+unimplemented entries folded to the bottom section, hyphenated PDK names and
+decisions 27–30, #110 2.7 `signoff_reports` folding, #113 2.8 unified sign-off
+test and deletion of per-check tests/tags/suites, #116 2.12 `ledare_estimate`,
+#115 2.10 sweeps on `signoff_reports` with per-key entries and transitional runs
+gone, #114 2.9 unlisted layout pools declaring zero actions, #126 2.11 sweep
+attribution fixture and failure-scope docs, #140 2.13 toolbox split map, #141
+2.13 pool planners and readings program to `ledare/toolbox/signoff`, #148 2.14
+voltages/diode bias/high-voltage wells to the toolbox, #151 follow-up parity and
+`ledare_estimate` doc check, #150 2.17 sign-off program and config to the
+toolbox, #153 2.15a resistor currents to the toolbox, #163 2.15b poly currents,
+narrow poly and `poly_rust` to the toolbox, #167 2.16 hot carriers and
+electromigration main to the toolbox with typed readings kind and
+`_LEDARE_POOL_PROGRAMS` removed, #169 analysis-time check of tool-config
+estimates and tightened doc validators, #188 2.18 matching and DRC judge
+configurations and removal of the sign-off catalogue and `ANSWERS`, and 2.19
+Gate M's custom `ledare_pdk` over Ledare's `gf180mcuD` tools and simulator
+leaving out `poly_currents`, public `:root` PDK aliases (with
+`//LICENSES:no_source` metadata), and after-step-2 measurements; see
+[Step 2 measurements](#step-2-measurements)). Step 2's departures from the plan:
+2.15 split into 2.15a (#153) and 2.15b (#163) around #125's mesh work; readings
+files carry their kind in a typed protobuf field in 2.16 (#167); #169 added an
+analysis-time check refusing mismatches between a tool configuration's
+`estimates` and the PDK's estimates for the hazards it fills; and 2.18 (#188)
+kept `Signoff` as the estimates-only format until 6.3, stopped writing
+`PdkManifest.signoff` while keeping its schema field until 6.3, and kept
+`answers.py`'s two remaining fills (`LedarePoolAnswers` and
+`LedareSignoffConfig`) in Python while giving `matching` a Rust filler. Step 3
+is done (#118 3.1 `ledare_layout_tool`/`PdkInfo`, #129 3.2 typed extraction,
+#132 3.5 LVS, #134 3.6 fill, #133 3.3 typed extraction readers, #137 3.4
+re-scoped extraction crate move with SPICE text kept until step 6, #159 3.7
+PDK-independent DRC runner and `ledare/toolbox/drc`, and 3.8 docs, measurements
+and `exec_compatible_with` refusal; see
+[Step 3 measurements](#step-3-measurements)). Step 4 is done (#154 4.1
+`ledare_simulator` and `PdkInfo.simulator`, #155 4.2 solve program to
 `ledare/toolbox/ngspice/solver` — the one full simulation rerun, byte-identical
 results, #158 4.3a deck compiler, merge, and models' rules to
 `ledare/toolbox/ngspice`, #172 4.3b the descriptor strip — `Simulation` a file
@@ -589,9 +600,12 @@ arguments and reports, 254 answers files and 1,801 suites, less 2 for each of
 262 pairs of a block and a PDK: about 10,000 of 49,490 targets, a fifth. These
 are projections: counts of today's targets by the filters of
 [A block's targets by PDK](#a-blocks-targets-by-pdk), at `30a446840`, less those
-that the design folds, plus those that it adds. No target of the design exists
-to count; step 2 measures them once they do. A sweep keeps its entries
-([Sweeps](#sweeps)), so its count is today's.
+that the design folds, plus those that it adds. Step 2's measured before and
+after counts are now recorded in [Step 2 measurements](#step-2-measurements)
+(the inverter went from 302 targets at the step-2 baseline `4ca5585b3` to 230,
+86 on each PDK and 58 of its own; `//blocks/...` from 9,005 to 6,856; `//...`
+from 50,276 to 44,613). A sweep's entries became per-key in 2.10 (#115), adding
+per-key, PDK and runs status entries rather than keeping the pre-step-2 count.
 
 The decision's table put "by stage" at about 15 to 25 targets on a PDK. The
 count here keeps what decision 12 lists as declared, stage targets, invariants,
@@ -1494,7 +1508,9 @@ results.
    reads a PDK's file, every simulation among them, once: the models' copies
    move.
 
-2. **The PDK's list of checks, and the sign-off by stage.** `ledare_check`,
+2. **The PDK's list of checks, and the sign-off by stage (done: #100, #101,
+   #103, #105, #106, #107, #109, #110, #113, #114, #115, #116, #126, #140, #141,
+   #148, #150, #151, #153, #163, #167, #169, #188, and 2.19).** `ledare_check`,
    `ledare_check_tool`, `ledare_pool` and `ledare_estimate`; each PDK's list,
    with its pools; each toolbox check's configuration from its tool's target.
    `ledare_check_tool`'s shapes in step 2 are closed to today's three toolbox
@@ -1543,7 +1559,36 @@ results.
    the readings, the tables and the views. No simulation, where the planning
    writes the same requests: the step moves no model, kernel or path of a solver
    action. What moves to the toolbox and what stays, PR by PR, is
-   [Step 2's toolbox split](#step-2s-toolbox-split).
+   [Step 2's toolbox split](#step-2s-toolbox-split). Gate M
+   (`framework_tests/downstream_sweep`) declares its own `ledare_pdk`
+   (`//pdk:gf180mcuD`) over `@ledare//pdks/gf180mcuD`'s files, tool targets,
+   pools, simulator (`:ngspice`), estimates, and public `:root` aliases (with
+   `//LICENSES:no_source` metadata), leaving out `poly_currents`, and verifies
+   that `poly_currents` is neither run nor reported as missing. Departures from
+   the plan:
+
+   - **2.15 split into 2.15a (#153) and 2.15b (#163):** `#125` (quadtree mesh)
+     edited `ledare/signoff/poly_currents` tests while open, so resistor
+     currents and preferred resistor currents moved first in 2.15a (#153) and
+     poly currents, narrow poly, and `poly_rust` moved in 2.15b (#163) once
+     `#125` merged.
+   - **Typed readings kind in 2.16 (#167):** each pool readings protobuf carries
+     a typed kind field (`PoolReadings` / `HotCarriersReadings`) rather than an
+     undeclared tag, with every toolbox pool-check program refusing missing or
+     mismatched kinds and `_LEDARE_POOL_PROGRAMS` deleted.
+   - **Estimates-consistency check (#169):** a follow-up added analysis-time
+     validation in `ledare_pdk` refusing mismatches between a tool
+     configuration's `estimates` and the PDK's estimates for the hazards it
+     fills, and tightened the doc-example validators.
+   - **2.18's (#188) scope decisions:** `Signoff` stayed as the estimates-only
+     format until step 6 (`6.3`); `PdkManifest.signoff` stopped being written
+     while its schema field stays until `6.3` so manifest readers don't rebuild;
+     and `answers.py` stayed in Python (minus catalogue mode) for the
+     `LedarePoolAnswers` and `LedareSignoffConfig` fills while `matching` got a
+     Rust filler.
+
+   Before-and-after counts, analysis profiles and heap usage are in
+   [Step 2 measurements](#step-2-measurements).
 
 3. **The layout tools (done: #118, #129, #132, #134, #133, #137, #159, 3.8).**
    The DRC package's runner apart from the PDKs' deck configurations (`decks` on
@@ -1711,6 +1756,122 @@ results.
    its sessions' members, its decks and its decoded results to what they were,
    not its requests' bytes. Its interfaces, formats, reruns and gate are
    [Step 6 in detail](#step-6-in-detail)'s.
+
+## Step 2 measurements
+
+Before-and-after measurements taken on the shared Linux host (`nproc = 32`,
+Bazel `9.3.3`, `--host_jvm_args=-Xmx4g`, `--local_resources=cpu=12`, fresh
+server via `bazel shutdown` before each timed `--nobuild` run). Baseline
+("Before") was taken at `4ca5585b3` (#99, end of step 1); "After" was taken at
+`318ef14b7` (#188, end of 2.18) plus 2.19's two public `:root` aliases in
+`pdks/{gf180mcuD,sky130A}/BUILD.bazel` (0 actions). Steps 3, 4, #125, #185 and
+parallel block/variant work also merged between `4ca5585b3` and `318ef14b7` (+21
+block/variant-PDK pairs, +182 transitioned pool stages), so repository-wide
+totals reflect both step 2's folding and parallel growth.
+
+Because `bazel analyze-profile` was removed in Bazel 9.3.3, phase timings below
+are extracted from `--profile` Chrome-trace JSON (`build phase marker` events).
+The after-step-2 measurement window ran under sustained shared-machine load
+(1-minute load 38.5–79.5 across all runs); every timed run was repeated across
+two steady-state passes, and every run's `uptime` before and after is recorded
+verbatim. Deterministic metrics (target counts, configured targets, aspect
+applications, `used-heap-size-after-gc`, and sampled Starlark CPU) are
+load-independent, whereas after-step-2 wall times reflect host contention
+(`Launch Blaze` alone rose from 0.54 s when quiet to 1.5–4.2 s).
+
+### Target counts (`bazel query //... --output=label_kind`)
+
+Filters match [A block's targets by PDK](#a-blocks-targets-by-pdk)
+(`P = (gf180mcuD|sky130A)`, `C` the 11 folded check families, `S` the 10
+families' suites):
+
+| Category | Proposal (`30a446840`) | Before (`4ca5585b3`) | After (`318ef14b7` + 2.19) | Delta vs before | Notes |
+| -- | -: | -: | -: | -: | -- |
+| Targets of `//...` | 49,490 | 50,276 | **44,613** | −5,663 | 248 → 296 rule classes; includes +2 `:root` aliases in 2.19 |
+| Targets of `//blocks/...` | — | 9,005 | **6,856** | −2,149 | −23.9% across all blocks |
+| Tests of the 11 families (`^_reading_test` `_${P}_${C}$`) | 2,822 | 2,822 | **272** | −2,550 | Unified `_signoff` tests (+**11** `_circuit_signoff` = 283 pairs) |
+| Arguments of the 11 families | 2,822 | 2,822 | **0** | −2,822 | Replaced by **285** `signoff_arguments` on `gf180mcuD`/`sky130A` (290 total incl. fixtures) |
+| Reports of the 11 families (+ `circuit_signoff`) | 2,822 | 2,822 (+10) | **0** (+0) | −2,832 | Replaced by **295** `signoff_reports` on `gf180mcuD`/`sky130A` (304 total; 1 `layout_drc` fixture remains) |
+| Electromigration answers (`_electromigration_answers`) | 254 | 254 | **0** | −254 | All `_planned_answers`: 518 → **285** (`_pool_answers` only) |
+| Suites of the 10 families (`:.*_${S}_tests$`) | 1,801 | 1,831 | **0** | −1,831 | All `test_suite`: 4,267 → **2,624** (`*_signoff_tests`: 183 → **198**) |
+| Pairs of block/variant and PDK | 262 | 262 | **283** | +21 | `_voltages` test before; `_signoff` (272) + `_circuit_signoff` (11) after |
+| PDK check-list & estimate targets | 0 | 0 | **334** | +334 | `ledare_check` 161, `ledare_check_tool` 92, `ledare_estimate` 58, `ledare_pool` 23 |
+| Pools' rounds and stage results | 4,555 | 4,559 | **4,911** | +352 | Parallel block/variant growth |
+| View targets (7 view rules) | — | 2,745 | **2,917** | +172 | `_verification_view` 569, `layout_view` 544, `_info`/`_parameters`/`_schematic`/`_signoff_view` 369 each, `_bench_view` 328 |
+| Sweeps (`_sweep_all`) / entry tests | — | 24 / 271 | **26** / **638** | +2 / +367 | 116 `_sweep_entry_test` + 469 `_sweep_key_entry_test` + 27 `_sweep_pdk_entry_test` + 26 `_sweep_runs_entry_test` (per-key entries from 2.10) |
+| `//blocks/inverter:all` | 300 (proj. 226) | 302 | **230** | −72 | −23.8%: 86 `sky130A` + 86 `gf180mcuD` + 58 own (13 check suites, down from 23); 4 above the 226 projection (+1/PDK `signoff_arguments`, +1/PDK step-1 `_pdk_descriptor_file`) |
+| `//blocks/strongarm:all` | — | 655 | **511** | −144 | −22.0% (2 layouts × −72) |
+| `//blocks/cdac:all` | — | 311 | **239** | −72 | −23.2% |
+| `//blocks/buck_stage:all` | — | 310 | **238** | −72 | −23.2% |
+
+### Fresh-server `bazel build --nobuild` wall time and heap
+
+Steady-state fresh-server runs (`output_base/external/` materialized;
+`--local_resources=cpu=12`, `--host_jvm_args=-Xmx4g`):
+
+| Target pattern & run | Uptime load before (1m / 5m / 15m) | Load after (1m) | Top-level | Packages | Configured targets | Aspect apps | Launch | Init | Eval | Load + Analyze | Elapsed | `VmHWM` | `used-heap-size-after-gc` |
+| -- | -- | -: | -: | -: | -: | -: | -: | -: | -: | -: | -: | -: | -: |
+| `//blocks/...` before (run 2) | 10.87 / 20.95 / 19.38 | 11.98 | 3,357 | 2,087 | 82,828 | 42,115 | 0.851 s | 0.805 s | 0.236 s | **5.365 s** | **7.257 s** | 2.71 GiB | **356 MB** |
+| `//blocks/...` before (run 3, quiet) | 2.76 / 15.34 / 17.54 | 5.31 | 3,357 | 2,087 | 82,828 | 42,115 | 0.542 s | 0.737 s | 0.213 s | **5.380 s** | **6.873 s** | 2.35 GiB | **356 MB** |
+| `//blocks/...` after (pass 1, high load) | 75.53 / 62.50 / 61.87 | 73.53 | **2,767** | 2,104 | **81,061** | **38,131** | 2.664 s | 3.548 s | 0.836 s | 15.760 s | 22.808 s | 2.74 GiB | **348 MB** |
+| `//blocks/...` after (pass 2, high load) | 54.98 / 48.06 / 55.58 | 67.45 | **2,767** | 2,104 | **81,061** | **38,131** | 4.160 s | 3.620 s | 0.931 s | 18.844 s | 27.556 s | 2.86 GiB | **347 MB** |
+| `//...` before (run 2, quiet) | 3.06 / 11.22 / 15.73 | 11.73 | 20,967 | 2,336 | 161,456 | 167,991 | 0.538 s | 0.762 s | 0.810 s | **10.355 s** | **12.466 s** | 4.21 GiB | **801 MB** |
+| `//...` before (run 3, quiet) | 3.28 / 9.72 / 14.77 | 10.58 | 20,967 | 2,336 | 161,456 | 167,991 | 0.544 s | 0.747 s | 0.665 s | **11.648 s** | **13.604 s** | 4.20 GiB | **799 MB** |
+| `//...` after (warm Starlark profile, lowest load) | 38.52 / 51.08 / 59.31 | 42.53 | **20,418** | 2,359 | **166,181** | **162,477** | 1.718 s | 2.670 s | 1.768 s | 17.729 s | 23.887 s | 4.28 GiB | **803 MB** |
+| `//...` after (pass 1, high load) | 73.01 / 63.07 / 62.08 | 79.54 | **20,418** | 2,359 | **166,181** | **162,477** | 2.210 s | 3.263 s | 2.366 s | 32.003 s | 39.842 s | 4.44 GiB | **797 MB** |
+| `//...` after (pass 2, high load) | 66.70 / 51.82 / 56.56 | 77.97 | **20,418** | 2,359 | **166,181** | **162,477** | 2.933 s | 3.307 s | 2.323 s | 33.928 s | 42.491 s | 4.31 GiB | **796 MB** |
+| Targeted DRC before (`inverter_sky130A_drc_report`, quiet) | 3.05 / 15.56 / 19.93 | 4.42 | 1 | 1,671 | **47,420** | 5,165 | 0.543 s | 0.745 s | 0.075 s | **3.361 s** | **4.724 s** | 1.34 GiB | **205 MB** |
+| Targeted DRC after (`inverter_sky130A_signoff_reports --output_groups=drc`, pass 1) | 66.37 / 58.87 / 60.72 | 75.56 | 1 | 1,918 | **58,193** | 5,982 | 2.232 s | 3.536 s | 0.335 s | 12.128 s | 18.231 s | 2.12 GiB | **226 MB** |
+| Targeted DRC after (`--output_groups=drc`, pass 2) | 76.69 / 56.44 / 57.89 | 77.50 | 1 | 1,918 | **58,193** | 5,982 | 2.009 s | 3.130 s | 0.362 s | 9.410 s | 14.911 s | 1.97 GiB | **226 MB** |
+| `//blocks/strongarm:all` before (run 3) | 12.86 / 13.14 / 18.11 | 12.73 | 232 | 2,068 | 72,961 | 18,303 | 1.448 s | 1.061 s | 0.107 s | **4.141 s** | **6.757 s** | 2.10 GiB | **283 MB** |
+| `//blocks/strongarm:all` after (pass 1 / pass 2) | 76.45 / 65.50 / 62.95 & 76.58 / 58.03 / 58.38 | 72.55 / 77.82 | **192** | 2,085 | **72,940** | 18,334 | 1.483 / 1.611 s | 3.177 / 2.993 s | 0.458 / 0.502 s | 11.679 / 12.048 s | 16.798 / 17.155 s | 2.55 / 2.41 GiB | **283 MB** |
+| `//blocks/cdac:all` before (run 2, quiet) | 5.47 / 12.91 / 18.43 | 7.20 | 125 | 2,067 | 72,456 | 17,105 | 0.545 s | 0.775 s | 0.075 s | **4.150 s** | **5.545 s** | 2.09 GiB | **278 MB** |
+| `//blocks/cdac:all` after (pass 1 / pass 2) | 70.19 / 64.97 / 62.85 & 76.39 / 59.21 / 58.76 | 70.10 / 78.36 | **105** | 2,084 | **72,494** | 17,291 | 1.624 / 1.721 s | 3.103 / 2.875 s | 0.387 / 0.303 s | 11.660 / 12.053 s | 16.775 / 16.953 s | 2.26 / 2.23 GiB | **279 MB** |
+| `//blocks/buck_stage:all` before (run 1) | 11.95 / 21.62 / 22.17 | 12.85 | 124 | 2,067 | 72,445 | 16,939 | 0.544 s | 0.739 s | 0.074 s | **4.288 s** | **5.644 s** | 2.14 GiB | **279 MB** |
+| `//blocks/buck_stage:all` after (pass 1 / pass 2) | 68.09 / 64.83 / 62.85 & 76.73 / 60.64 / 59.25 | 69.21 / 76.87 | **104** | 2,084 | **72,483** | 17,123 | 1.470 / 1.602 s | 3.102 / 2.881 s | 0.459 / 0.310 s | 10.730 / 10.195 s | 15.761 / 14.990 s | 2.32 / 2.50 GiB | **279 MB** |
+
+### Starlark CPU profile and `bazel dump --rules` on `//...`
+
+Fresh-server `--nobuild --starlark_cpu_profile` (10 ms sampling, warm
+`output_base/external/`) and `bazel dump --rules` on `//...` (total Starlark CPU
+**27.760 s → 25.290 s**; external/non-Ledare roots—including BCR `MODULE.bazel`
+and `/virtual_builtins_bzl/`—18.310 s / 65.96% → 15.820 s / 62.55%; Ledare-repo
+roots 9.450 s / 34.04% → 9.470 s / 37.45%; rule CTs 118,233 → 122,901; rule
+actions 248,196 → 247,278; all aspect apps 168,178 → 162,687):
+
+| Target / rule group | Before Starlark CPU | After Starlark CPU | Before rule CTs (actions) | After rule CTs (actions) | Notes |
+| -- | -: | -: | -: | -: | -- |
+| Folded per-check / sign-off rules (`_reading_test`, `_pool_*`, `layout_drc`, `layout_signoff`, `*_arguments`, `_planned_answers`, `signoff_reports`, `signoff_arguments`, `signoff_report`, `test_suite`) | 0.120 s (0.43%) | **0.110 s (0.43%)** | 9,576 (23,847) | **2,039** (9,822) | −7,537 CTs, −14,025 rule actions; `_signoff_reports_impl` 0.050 s + `_signoff_arguments_impl` 0.060 s (no quadratic regression) |
+| Block/variant macro loading (`_ledare_block_impl`, `_ledare_variant_impl`) | 1.640 s (5.91%) | **1.020 s (4.03%)** | — | — | −38% (`_ledare_block_impl` 1.180 → 0.740 s, `_ledare_variant_impl` 0.460 → 0.280 s) |
+| PDK package rules (`ledare_pdk`, `ledare_check`, `ledare_check_tool`, `ledare_pool`, `ledare_estimate`, `ledare_layout_tool`, `ledare_simulator`) | \<0.010 s | **0.050 s (0.20%)** | 23 (111) | **1,109** (461) | `_ledare_check_impl` 0.030 s, `_ledare_pdk_impl` 0.020 s |
+| Pool rounds, stage results, `sessions_solve`, readings | 0.160 s (0.58%) | **0.400 s (1.58%)** | 11,027 (35,714) | **11,909** (38,002) | `_stage_results` 2,283 → 2,465; `sessions_solve` 2,285 → 2,467 (+182 stages) |
+| Transition-multiplied infra (`toolchain`, `config_setting`, `pdk_names_runtime`, `judging_libraries`, `toolchain_type`, `constraint_value`) | \<0.010 s | \<0.010 s | 42,202 (0) | **48,932** (0) | +6,730 CTs (`toolchain` 31,536 → 36,792), now **39.8%** of all rule CTs |
+| Views (7 view rules) | 0.120 s (0.43%) | **0.090 s (0.36%)** | 1,065 (3,415) | **1,125** (3,595) | 0.92% of rule CTs (most of the 2,917 query targets are `manual`) |
+| Global aspects (`pdk_names`, `_judging_aspect`, `quantity_dimensions`, `ty_aspect`) | 3.570 s (12.86%) | **3.870 s (15.30%)** | 147,907 apps | **141,223** apps | `_pdk_names_impl` 2.310 → 2.720 s (65,492 → 62,975 apps); `_judging_aspect_impl` 1.010 → 0.860 s (32,790 → 31,867 apps) |
+
+### Takeaways for decision 23
+
+- **Sign-off folding paid off as expected without Starlark regressions.**
+  Removing the 11 per-check families cut 7,537 configured rule targets (−72 per
+  single-layout block; `//blocks/...` 9,005 → 6,856 query targets and 82,828 →
+  81,061 configured targets), reduced `//blocks/...` post-GC heap from 356 MB to
+  347–348 MB and held `//...` post-GC heap slightly below baseline (799–801 MB →
+  796–797 MB) despite +4,725 configured targets added in parallel, cut
+  block/variant macro loading CPU by 38% (1.64 s → 1.02 s), and kept sign-off
+  `_impl` CPU flat at 0.11 s (0.43%).
+- **Targeted DRC analyses more, as predicted.** Building
+  `//blocks/inverter:inverter_sky130A_signoff_reports --output_groups=drc`
+  executes only DRC's two actions, but analyses the full sign-off target graph
+  (47,420 → 58,193 configured targets; `cquery deps` 37,401 → 48,167; post-GC
+  heap 205 MB → 226 MB), pulling in the layout pools (`_electromigration_round`,
+  `_channel_round`, `sessions_solve`) and the other toolbox Rust/ngspice tool
+  dependencies.
+- **For decision 23, `sessions_solve` transitions—not views—dominate remaining
+  graph size.** Views are only 1,125 configured rule targets (0.92%) because
+  most are `manual`. By contrast, +182 transitioned pool stages added +6,730
+  transition-multiplied infrastructure configured targets (`toolchain` alone
+  grew from 31,536 to 36,792), bringing transition-multiplied infrastructure to
+  **48,932 / 122,901 (39.8%)** of all configured rule targets in `//...`.
 
 ## Step 3 measurements
 
@@ -2051,6 +2212,23 @@ each its input before it deletes them:
   identity, and so reruns every layout pool's planning, readings and reports: a
   change of its own, which simulates nothing where the requests keep their
   bytes.
+
+2.18 gave them their homes: the matching report and test read the matching
+configuration on `ledare_pdk.matching` (`ledare_matching_config`, filled by the
+Rust `fill_matching`, held to `check_estimates.filled` by a parity test); the
+DRC tool's antenna rules and the package's guidelines are its judge
+configuration (`drc_tool(judge = ...)`, `DrcJudgeConfig`), which the DRC run
+doesn't read; the table reads each run's configuration and the matching
+configuration; the sign-off test reads each run's configuration (`--config`, the
+DRC run's `--decks`); the sign-off tool's unchecked projection stays, held by
+its agreement test to the PDK's list and the tools' own answers; `left_out` is
+each list entry's words and `spec_held_guidelines` the list's entries held by
+the block's spec; and the hazard-breaking fixture is a macro that each PDK's
+package calls for the checks that its list names (`hazard_conformance_test`).
+`PdkManifest.signoff` is no longer written, its field kept in the schema, as
+dropping it would rebuild every program that links the manifest and rerun their
+actions. `Signoff` stays the format of an estimate's figures until step 6
+renames it.
 
 ### #125 and the order
 

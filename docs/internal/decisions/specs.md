@@ -73,21 +73,25 @@ marks the target unfinished; the qualification table says so below its rows, as
 the tests left out have none. The reports don't name the tests left out: a field
 of `SpecReport` would change spec_report.proto, which every spec check's program
 imports, and so rerun every planning and report action; the tables name the
-kinds. Such a target is unfinished, as a block without a spec is ("A block may
-lack a spec; then nothing may use it, as nothing can judge it"): nothing has
-judged the statistics that its use requires, and a parent sees nothing of that,
-in its own sign-off table, its children test or its BUILD file, so a parent
-would rely on statistics that nobody simulated, which a parent's own Monte Carlo
-covers only where its spec has such tests. So its `name` and its
-`name_<pdk>_gds` fail to build, saying so, and it is `name_library`, which its
-package, scratch code and framework_tests can use (signoff.md, "A block that
-lists what a foundry or its use rejects is unfinished, ..."). The StrongARM's
-four tracks and the double tail's procedural layout, `double_tail_procedural`,
-leave both out (blocks.md, "A block is its schematic, bench and spec, ..." and
-"The double tail's procedural layout is a block of its own, ..."): their Monte
-Carlo and gradients' tests take about a third of the solver actions of each of
-the StrongARM's and the double tail's spec checks, as their BUILD files count. A
-sweep chooses its tests itself (`tests` in its file), as before. *Rejected:*
+kinds; the tests that a check before layout leaves to the check after layout,
+which follow from the spec, its report names ("A spec check before layout reads
+none of the block's layout, ..."), and the two compose: a test that
+`unsimulated` leaves out waits for no check. Such a target is unfinished, as a
+block without a spec is ("A block may lack a spec; then nothing may use it, as
+nothing can judge it"): nothing has judged the statistics that its use requires,
+and a parent sees nothing of that, in its own sign-off table, its children test
+or its BUILD file, so a parent would rely on statistics that nobody simulated,
+which a parent's own Monte Carlo covers only where its spec has such tests. So
+its `name` and its `name_<pdk>_gds` fail to build, saying so, and it is
+`name_library`, which its package, scratch code and framework_tests can use
+(signoff.md, "A block that lists what a foundry or its use rejects is
+unfinished, ..."). The StrongARM's four tracks and the double tail's procedural
+layout, `double_tail_procedural`, leave both out (blocks.md, "A block is its
+schematic, bench and spec, ..." and "The double tail's procedural layout is a
+block of its own, ..."): their Monte Carlo and gradients' tests take about a
+third of the solver actions of each of the StrongARM's and the double tail's
+spec checks, as their BUILD files count. A sweep chooses its tests itself
+(`tests` in its file), as before. *Rejected:*
 
 - such a target usable by other blocks (its nominal requirements are checked
   before and after layout, and a parent's own Monte Carlo and gradients simulate
@@ -2800,7 +2804,7 @@ the field (a second statement of what the message's type says); the roles taken
 from the description alone (the field's message says it too, and a description
 that disagreed would go unseen).
 
-**A type's repeated quantity parameter is a list of expressions,
+**A type's repeated quantity or number parameter is a list of expressions,
 `samples = [r().max_settling_time]`, each typed in the field's dimension, as a
 repeated role is a list of names, `currents = ["VDD"]`, and a type's singular
 quantity one expression.** The current DAC's CodeTransition reads its error at
@@ -2813,9 +2817,23 @@ a repeated quantity takes as none. The model holds it as an argument's
 `Expressions` (format.proto), which the printer writes as a list; the structure
 refuses one of no expressions, which would print as `[]` and read back as
 `References` of no names, the empty list's one form, so that a model reads back
-as itself. *Rejected:* a parameter for each time (a type's parameters would be
-its uses' counts); a list of quantities written in one string (an expression is
-a value of its own, which reads the requirements, `r().max_settling_time`).
+as itself. A repeated number, a `double`, `float` or integer field, is a list of
+expressions too, `codes = [0, 2047]`, each of dimension `1`, and an integer's
+whole and in its type's range, which the checker holds a constant to and the
+runner every element where it binds it, as a singular integer's, and `[]` is
+none of them, as of a repeated quantity: the DAC driver's conversions of an ADC
+built on Ledare take the codes that they find as `repeated int32`. The runner
+refuses a number that it binds, singular or an element, at its expression's
+place in the bench where the model has one, as it does an evaluation's error, so
+that a refusal tells a list's elements apart. *Rejected:* a parameter for each
+time (a type's parameters would be its uses' counts); a list of quantities
+written in one string (an expression is a value of its own, which reads the
+requirements, `r().max_settling_time`); a repeated integer written as a repeated
+quantity of `1`, which the type rounds (the type, not the checker, would refuse
+a fraction, at run, without the file's place); a type's description refused for
+a parameter that a bench can't set (Python callers set every kind, and a bench
+leaves the field at its default); lists of bools and strings, which no type has
+asked for, and a list of strings is a repeated role's.
 
 **The checker checks a bench and a spec that reads it against the descriptors of
 the block's parameters and requirements and of `ledare.Condition`, against each
@@ -3902,21 +3920,61 @@ block's schematic alone, with its parameters in binary and its merged
 requirements, compiled to binary by binary_proto's compiler, so a limit that
 reads `layout()` or `process()` has no value of the view's own; the verification
 views take the checks' figures for it from their reports. A view adds no layout
-of its own: the schematic check of a block with a layout reads its layout's
-cell, so its verification view depends on the layout's action through the check,
-and a block without one through nothing; a verification view of a block with a
-layout holds the layout viewer's fragment of its `name_<pdk>_gds_view` (its
-`fragment` output group, an action that only a build that asks for it runs),
-which a line that reads `layout()` shows under "Layout". The pages follow the
-layout viewer's fragment rules (layout_library.md, "A GDS file is shown by
-Ledare's unified layout viewer, ..."), and their style and script reach nothing
-of a view that they hold; each fixture's picture is the schematic view of its
-scene alone (schematics.md, "A view of a scene alone, ..."), of which the page
-places a copy where it shows the fixture, a measurement's roles its annotations;
-a net of a fixture that the block's port is on is the block's net of the port's
-name in the page's `ledare:select`, and what a fixture's view selects lights the
-roles that bind it; and a selector names what a page opens with (`--focus`, its
-hash: `results`, a line `test/label` and its condition `test/label@3`,
+of its own: the schematic check reads none of the block's layout ("A spec check
+before layout reads none of the block's layout, ..."), and neither does its page
+before layout alone, `name_<pdk>_prelayout_verification_view`, which holds no
+layout viewer's fragment, so that it builds where the layout doesn't draw, as
+`ledare/tests/layout_size_test`'s `_prelayout_actions_test`s hold of `measured`
+and of `gapped_pinned`'s variant whose layout can't be drawn; the verification
+view after layout of a block with a layout, which shows the results after layout
+beside those before it, holds the layout viewer's fragment of its
+`name_<pdk>_gds_view` (its `fragment` output group, an action that only a build
+that asks for it runs), which a line that reads `layout()` shows under "Layout".
+A line whose test the check before layout leaves out, as it needs the drawn
+layout, says "after layout" before layout on a page that holds the check after
+layout, which judges it, and "needs layout" on a page before layout alone, which
+can't tell whether its target has a check after layout (a sweep's variant
+without layout has none), and promises none. Such a line, and any other that its
+check holds nothing of nor any error of its test, states its expectation's limit
+only where the view knows it to be exactly the limit that the runner would
+record of it at every condition, and none elsewhere: a missing limit costs the
+reader a look at the spec, where a wrong one misleads (results.rs,
+`stated_limit`). That is a limit of `at_least`, `at_most`, `between`, `within`
+or `within_relative` whose bounds each evaluate to one finite value at every
+condition, made by the runner's own functions (limits.rs) under the runner's own
+unit rules (recording.rs): a range's bounds in one unit, a tolerance in its
+target's differences, a relative one about a quantity of a true zero and of a
+fraction that converts to a number, a number's unit "1". None is stated of what
+the runner refuses, as an empty range, a negative tolerance or a guideline held
+by a lower bound; of a functional check; nor of a bound that varies with the
+condition, each key's own or one that the view can't evaluate. A bound that
+varies in units of one dimension, as a `sweep(...)` of 500 mV and 1.2 V, is its
+range in the first's unit, never the first value (fill.rs, `ranged`); and one
+that agrees at every condition in two units, as 400 mV and 0.4 V, is no one
+figure either, as the runner records each in its own unit and refuses a label
+recorded in two. A limit that holds a guideline (`holds`) is its own bound,
+which `holds` only names (signoff.md), and is stated as any other. The line
+carries the stated limit's text, written as a measured line's (`limit_text`),
+and its bounds (`Line.stated_low`, `stated_high`), from which the page's data
+writes its limit in short as a measured line's cells give theirs
+(results_html.rs, `limit_words`), the static page puts its unit in the unit's
+column, and the summary reads the text, so that a row's two stages read alike in
+each; beside the other check's measured line, in that line's unit, where every
+bound converts to it finite, else in its own, which the page's data holds to as
+well (`shown_unit`). The limit is set once on the line, rather than in each
+output from the spec, which would let them differ; and is tested against the
+runner's own record of each shape (results_tests.rs, `stated_alike`). Alone,
+without a measured line, its prefix is its largest bound's, where a measured
+line's is its largest value's. The pages follow the layout viewer's fragment
+rules (layout_library.md, "A GDS file is shown by Ledare's unified layout
+viewer, ..."), and their style and script reach nothing of a view that they
+hold; each fixture's picture is the schematic view of its scene alone
+(schematics.md, "A view of a scene alone, ..."), of which the page places a copy
+where it shows the fixture, a measurement's roles its annotations; a net of a
+fixture that the block's port is on is the block's net of the port's name in the
+page's `ledare:select`, and what a fixture's view selects lights the roles that
+bind it; and a selector names what a page opens with (`--focus`, its hash:
+`results`, a line `test/label` and its condition `test/label@3`,
 `test/label@ss,125` or `test/label@worst`, `test:<test>` its heading open,
 `how:test/label` a line under "How it is measured", and `rest` with "What the
 results rest on" open). There is one view, with results or without: the bench
@@ -5120,20 +5178,22 @@ didn't say"). An error's words are the runner's, not Python's: a refused call
 records its id and its extraction's error, the type's own or the runner's
 refusal of its results, where Python recorded the traceback of the reader that
 raised; an expectation's error, its place in the spec and why, where Python
-recorded the traceback of the method; and a block without layout cells (no
-layout, or a `layout = False` sweep) says "<module> has no layout cells, ...",
-where Python's traceback ended in a RuntimeError. So a report that recorded an
-error wasn't the Python's to the byte; one that recorded none was, as the OTA's
-twelve reports were at the switch (proposals/done/measurements.md, step 5), and
-`//ledare/spec/runner:runner_test` holds the chosen mismatches of the same plan
-to the records that the Python check's `record_chosen` made, written down when
-it went (`//ledare/spec/dut:chosen_records` writes the plans). *Rejected:* the
-report written in Python from the runner's figures (the expectation core's
-crates are the runner's, so that both runners share one implementation); the
-report written by the pool's last action, `collect` (the pool would read the
-spec, so that an edit of a limit reruns its actions); each expectation reading
-its calls as it needs them, a refused one failing it alone (a Python case failed
-before its method ran).
+recorded the traceback of the method; and a block without a layout says
+"<module> has no layout cells, ..." of a test that reads the layout, where
+Python's traceback ended in a RuntimeError, while a check before layout of a
+block with one, a `layout = False` sweep's too, leaves that test out ("A spec
+check before layout reads none of the block's layout, ..."). So a report that
+recorded an error wasn't the Python's to the byte; one that recorded none was,
+as the OTA's twelve reports were at the switch (proposals/done/measurements.md,
+step 5), and `//ledare/spec/runner:runner_test` holds the chosen mismatches of
+the same plan to the records that the Python check's `record_chosen` made,
+written down when it went (`//ledare/spec/dut:chosen_records` writes the plans).
+*Rejected:* the report written in Python from the runner's figures (the
+expectation core's crates are the runner's, so that both runners share one
+implementation); the report written by the pool's last action, `collect` (the
+pool would read the spec, so that an edit of a limit reruns its actions); each
+expectation reading its calls as it needs them, a refused one failing it alone
+(a Python case failed before its method ran).
 
 **The checks read a spec of data's DC states and activities through the runner's
 crate `spec_fixtures`, which builds each hook's testbench from the bench's
@@ -5789,56 +5849,58 @@ session's timeout, an hour); a list of the checks in the sweep (a check that
 joins `_POOL_CHECKS` would have to join it too).
 
 **A sweep of Bazel targets without layout, `ledare_sweep`'s `layout = False`,
-draws none of its variants' layouts: their spec checks before layout plan
-without the layout's cells, and each has a circuit-only sign-off of the circuit
-from its schematic (the lead's decision 11 on proposals/done/bazel_sweeps.md;
-its step 1).** It took the place of the in-process sweep file's
-`schematic_only`, which went at the proposal's step 3 (sweeps.md, "Without
-layout"). `_sweep_variant`'s `layout` reaches `_block_checks` as `drawn`, which
-only a sweep's variant may set False: its variant of a block with a layout has
-none of the layout's targets nor those after it, so that no build of it draws, a
-wildcard's included, which builds a sweep's targets that aren't manual. Its spec
-check before layout is `spec_simulations` with `without_cells`, whose block
-under test, written with no `--cells`, has no area and no fingers' places, so
-that a test that reads `layout().area` or `.width` is the runner's error in its
-report, as of a block without a layout ("has no layout cells", accurate for both
-cases); the table lists it under "Spec errors", where `schematic_only` drew the
-layout for it. The circuit-only sign-off reads the circuit from the schematic,
-`name_<pdk>_schematic_circuit`, which returns `LedareCircuitInfo`
-(ledare/layout/layout.bzl), whose block, process and circuit are
-LedareLayoutInfo's fields of the same names: the runs of the variant's
-circuit-only sign-off reports, `name_<pdk>_circuit_signoff_reports`
-(`signoff_reports` of a circuit, ledare/signoff_reports.bzl), the circuit's
-sign-off (the sign-off program's `circuit`, as `schematic_only`'s
-`circuit_signoff` ran it), and each tool of a circuit's mode that reads the
-electromigration check's pool, the checks of `_POOL_CHECKS` whose traits state
-`cells = False` (`_circuit_checks`), with the electromigration check's pool and
-the hot carrier check's pool of channels planned from that circuit and their
-readings, as `_layout_checks` makes them of the circuit that a layout drew,
-which is the schematic's too. Those rules and a pool check's test's arguments
-take the circuit in the place of `layout` (`circuit`, `drawn_or_circuit` in
-ledare/spec/simulation.bzl), and a tool that reads cells has no run of a circuit
-alone. Each such attribute, and `without_cells`, is set only where it applies,
-so that every other target's attributes and actions are as they were, which the
-pool gate and `aquery` of the inverter's and the buffer's targets showed. The
-sweep's entries are the spec check before layout and one of each key that a
-circuit alone may answer, whose runs' reports are the circuit's sign-off, as its
-`signoff`, and each of those checks ("A sweep's entries of the sign-off are one
-for each key ..."); its table, given `--no-layout`, has no column of a layout's
-checks, and those checks alone count in `volts`. A variant's own sign-off table
-and views read no circuit-only report, as they are a layout's; their arguments
-take `drawn` too (`_signoff_table_arguments`), so that a variant that draws none
-states no `--layout` and its table is a block's without a layout, rather than
-asking for the DRC report that it has none of, which failed each such variant's
-manual `signoff_table_consistency_test` until step 3; every other block's and
-variant's arguments, of `drawn` True, are as they were. *Rejected:* the layout's
-sign-off report alone (decision 6's other option), which draws the layout; the
-variant's `has_layout = False`, which its parameters refuse of a block with a
-layout, and which would run no sign-off; a LedareLayoutInfo without cells in the
-place of the circuit, on which a rule that reads cells would fail on a None,
-where `circuit` names what it is; a table's column dropped where no variant has
-its report, which a drawn sweep whose every DRC report failed to build would
-lose with its `error`.
+draws none of its variants' layouts: their spec checks before layout, as every
+block's, read none of the layout, and each has a circuit-only sign-off of the
+circuit from its schematic (the lead's decision 11 on
+proposals/done/bazel_sweeps.md; its step 1).** It took the place of the
+in-process sweep file's `schematic_only`, which went at the proposal's step 3
+(sweeps.md, "Without layout"). `_sweep_variant`'s `layout` reaches
+`_block_checks` as `drawn`, which only a sweep's variant may set False: its
+variant of a block with a layout has none of the layout's targets nor those
+after it, so that no build of it draws, a wildcard's included, which builds a
+sweep's targets that aren't manual. Its spec check before layout is every
+block's, which reads none of the layout and leaves a test that needs the drawn
+layout, as one that reads `layout().area` or `.width`, to a check after layout
+("A spec check before layout reads none of the block's layout, ..."), which such
+a variant doesn't have: the table names those tests below it, where
+`schematic_only` drew the layout for them, and, until the owner's decision of
+2026-12-05, a check `without_cells`, of these variants alone, made them the
+runner's errors, which the table listed under "Spec errors". The circuit-only
+sign-off reads the circuit from the schematic, `name_<pdk>_schematic_circuit`,
+which returns `LedareCircuitInfo` (ledare/layout/layout.bzl), whose block,
+process and circuit are LedareLayoutInfo's fields of the same names: the runs of
+the variant's circuit-only sign-off reports,
+`name_<pdk>_circuit_signoff_reports` (`signoff_reports` of a circuit,
+ledare/signoff_reports.bzl), the circuit's sign-off (the sign-off program's
+`circuit`, as `schematic_only`'s `circuit_signoff` ran it), and each tool of a
+circuit's mode that reads the electromigration check's pool, the checks of
+`_POOL_CHECKS` whose traits state `cells = False` (`_circuit_checks`), with the
+electromigration check's pool and the hot carrier check's pool of channels
+planned from that circuit and their readings, as `_layout_checks` makes them of
+the circuit that a layout drew, which is the schematic's too. Those rules and a
+pool check's test's arguments take the circuit in the place of `layout`
+(`circuit`, `drawn_or_circuit` in ledare/spec/simulation.bzl), and a tool that
+reads cells has no run of a circuit alone. Each such attribute is set only where
+it applies, so that every other target's attributes and actions are as they
+were, which the pool gate and `aquery` of the inverter's and the buffer's
+targets showed. The sweep's entries are the spec check before layout and one of
+each key that a circuit alone may answer, whose runs' reports are the circuit's
+sign-off, as its `signoff`, and each of those checks ("A sweep's entries of the
+sign-off are one for each key ..."); its table, given `--no-layout`, has no
+column of a layout's checks, and those checks alone count in `volts`. A
+variant's own sign-off table and views read no circuit-only report, as they are
+a layout's; their arguments take `drawn` too (`_signoff_table_arguments`), so
+that a variant that draws none states no `--layout` and its table is a block's
+without a layout, rather than asking for the DRC report that it has none of,
+which failed each such variant's manual `signoff_table_consistency_test` until
+step 3; every other block's and variant's arguments, of `drawn` True, are as
+they were. *Rejected:* the layout's sign-off report alone (decision 6's other
+option), which draws the layout; the variant's `has_layout = False`, which its
+parameters refuse of a block with a layout, and which would run no sign-off; a
+LedareLayoutInfo without cells in the place of the circuit, on which a rule that
+reads cells would fail on a None, where `circuit` names what it is; a table's
+column dropped where no variant has its report, which a drawn sweep whose every
+DRC report failed to build would lose with its `error`.
 
 **A sweep of Bazel targets checks the spec's tests that its `tests` names alone,
 `test_<name>`, by the runner's `--test`, which its variants' spec checks' pools
@@ -6107,34 +6169,45 @@ width in m and the area in m^2, which the block under test carries
 (dut/block.py's `layout_size`), and which a spec limits like any other figure:
 `at_most(layout().area, r().max_area, label = "area")` (see "A measurement gives
 its figures as quantities, ..."). The margin is then in the report, the sweep's
-table and the datasheet, where a search sees it as it sees the others. A spec
-check reads the cell that the block's layout action drew (`name_<pdk>_layout`,
-which writes the layout's cells as data beside its GDS) rather than drawing the
-layout again: the check and the planning of its simulations take the cells as an
-input of their actions, and the runner makes the cell from them the first time a
-test asks, once, for its size or its fingers' places (see "A block under test
-carries the places of its fingers, ..."); it parses the cells when it starts, to
-check that they are the block's schematic's module, but tests that don't measure
-the layout don't wait for the cell to be built from them. A sweep's variants are
-checked by their own layout actions, as a block is; a sweep without layout,
-which draws none, measures no area. The tests before and after layout both
-measure it, as their layout is the same cell, so a block whose layout outgrows
-its limit fails its spec test without waiting for DRC, LVS and extraction. The
-cost is that every spec check of a block with a layout depends on its layout
-action, the check before layout and its planning too, whether or not a test
-measures the layout: a layout that can't be drawn (a `LayoutError`) fails its
-layout action, and with it every check that reads it, the golden, matching and
-spec checks and their planning, which fail to build, the action's error saying
-whose layout it is; in a sweep, a layout that doesn't fit a variant's sizes
-fails the tests that measure it. The gain is in the good case, which is the
-usual one: a layout is drawn once, in its action, not again in every check and
-planning action that measures it, each of which took half a minute for the
-folded cascode, whose picture derived its gaps in 40 lowerings then (19 since
-Commit b4b63650e). `ledare/tests/layout_size_test` checks that `ledare_block`
-gives the layout's cells to both tests. The datasheet and the sweep's table
-raise a prefix to the power of its unit's first symbol, which the prefix belongs
-to, so that 4.3e-10 m^2 reads 430 µm^2 and 1e-4 A/V^2 reads 100 µA/V^2.
-*Rejected:* the runner drawing the layout in the test's process, with the layout
+table and the datasheet, where a search sees it as it sees the others. The spec
+check after layout reads the cell that the block's layout action drew
+(`name_<pdk>_layout`, which writes the layout's cells as data beside its GDS)
+rather than drawing the layout again: the check and the planning of its
+simulations take the cells as an input of their actions, and the runner makes
+the cell from them the first time a test asks, once, for its size or its
+fingers' places (see "A block under test carries the places of its fingers,
+..."); it parses the cells when it starts, to check that they are the block's
+schematic's module, but tests that don't measure the layout don't wait for the
+cell to be built from them. The check before layout reads none of the layout,
+and leaves a test that reads the cell's size to the check after layout, which
+alone judges the area ("A spec check before layout reads none of the block's
+layout, ..."): so a block whose layout outgrows its limit fails its spec test
+only after DRC, LVS and extraction, which the check after layout waits for; a
+sweep's variants are checked by their own layout actions, as a block is, and a
+sweep without layout, which draws none, judges no area. A layout that can't be
+drawn (a `LayoutError`) fails its layout action, and with it every check that
+reads it, the golden, matching and sign-off checks and the spec check after
+layout, which fail to build, the action's error saying whose layout it is, but
+not the spec check before layout. A layout is drawn once, in its action, not
+again in every check and planning action that measures it, each of which took
+half a minute for the folded cascode, whose picture derived its gaps in 40
+lowerings then (19 since Commit b4b63650e). `ledare/tests/layout_size_test`
+checks that `ledare_block` gives the layout's cells to the check after layout,
+and none of the layout to the check before it, which builds and passes for a
+variant whose layout can't be drawn (`gapped_pinned_zero_gap`, of a test's
+sweep, `rules_for_tests.sweep`, whose targets that read the layout are `manual`,
+so that no wildcard draws it; its test draws it in process, refused). The
+datasheet and the sweep's table raise a prefix to the power of its unit's first
+symbol, which the prefix belongs to, so that 4.3e-10 m^2 reads 430 µm^2 and 1e-4
+A/V^2 reads 100 µA/V^2. *Rejected:* the check before layout reading the cells
+too, as it did until the owner's decision of 2026-12-05 (above: it made every
+schematic check and its planning wait for a draw of minutes, and fail where the
+layout didn't draw, so that two downstream projects, one whose pinned gaps a
+resizing broke and one whose procedural layout didn't draw yet, could check no
+schematic, and built costly workarounds); an area check of the cells alone,
+before DRC, LVS and extraction, beside the check after layout (a third check,
+which the change that took the cells from the check before layout left for
+later); the runner drawing the layout in the test's process, with the layout
 generator that `ledare_block` names, as it did, so that a layout that can't be
 drawn fails only the tests that measure it, and a spec without a test that
 measures the layout doesn't wait for it (each check and planning action that
@@ -6145,20 +6218,103 @@ its layout action reports anyway, running); the checks after layout reading the
 cells, and the check before layout and its planning drawing in process (the same
 draws again, if fewer: the folded cascode's first planning round took 27 s,
 though the 9 of the 17 blocks' specs that have no gradient test planned without
-drawing); measuring area only after layout, from the drawn cell (a layout that
-outgrows its limit would be found only after DRC, LVS and extraction, and the
-in-process sweep's `schematic_only` couldn't screen area); reading the cell's
-size from the GDS (the action writes the same cells as data, which a check reads
-without a GDS reader, with the fingers that the places need); a limit declared
-as data on the spec, which the framework checks (an area is a measurement like
-any other, and specs are tests that record expectations; see "Specs record
-expectations at declared conditions": the limit's value is a requirement, data,
-but the spec checks it); the area of the devices' gates or diffusion (a parent
-places the cell, and the devices' area follows from their sizes, which the
-schematic has); the cell itself for specs (they need only its size, and would
-depend on the layout library's types); area in µm², as layouts are discussed
-(every other measurement is in SI units, and the reports' prefixes would apply
-to µm again: a block 2000 µm wide is not 2 kµm wide).
+drawing); reading the cell's size from the GDS (the action writes the same cells
+as data, which a check reads without a GDS reader, with the fingers that the
+places need); a limit declared as data on the spec, which the framework checks
+(an area is a measurement like any other, and specs are tests that record
+expectations; see "Specs record expectations at declared conditions": the
+limit's value is a requirement, data, but the spec checks it); the area of the
+devices' gates or diffusion (a parent places the cell, and the devices' area
+follows from their sizes, which the schematic has); the cell itself for specs
+(they need only its size, and would depend on the layout library's types); area
+in µm², as layouts are discussed (every other measurement is in SI units, and
+the reports' prefixes would apply to µm again: a block 2000 µm wide is not 2 kµm
+wide).
+
+**A spec check before layout reads none of the block's layout, and leaves each
+test that needs the drawn layout to the check after layout, which judges it: the
+test is Unchecked before layout, neither planned nor judged, and the report
+names it (the owner's decision of 2026-12-05).** A test needs the drawn layout
+where it measures a population of the gradients' cases, which shift each finger
+by its place in the drawn cell, or where an expectation reads the cell's size,
+`layout().area` or `layout().width`; a read of the wiring's coupling,
+`layout().coupling`, needs none, as it is 0 of every aggressor before layout.
+`_block_checks` gives the check before layout no `layout`, and its block under
+test no `--cells`, so that it has no area and no fingers' places; the pool's
+rule gives the runner's planning and reports `--defer-layout` where the block's
+LedareBlockInfo has a layout generator and the check reads no cells
+(`defers_layout` in ledare/spec/simulation.bzl), and the runner leaves those
+tests out whole (`plan::needs_layout`, `checked`), after `unsimulated`'s kinds,
+with which it composes: a test that `unsimulated` leaves out waits for no check.
+Each shard's report names every test that it leaves, with its expectations'
+labels, as the spec writes them, and why (`SpecReport.left_to_layout`), so that
+a table can give their rows without the other check's report, and a merge of the
+shards holds them alike. The spec test prints a line of each, Unchecked, and
+passes, a check that leaves every test so too, as of the many fixtures whose one
+test is their area's; `unsimulated` that leaves no test is still the error that
+it was; `--test` prints only the selected tests that it leaves. No reader
+promises a check after layout that it can't know of, as a sweep's variant
+without layout (`layout = False`) has none, though its block has a layout and
+its check before layout leaves its area's test out like any other: the words
+that every reader shares (words.rs, `describe_left_to_layout`) say that the test
+"needs the drawn layout, which a check before layout doesn't read", as the spec
+test prints them, which reads one check's reports and knows of no other. A
+reader that knows the target's checks says which judges the test: the sign-off
+table by its `--layout`, which a target without a check after layout lacks, its
+Spec line saying that the tests "wait for the check after layout", lowering no
+rating, or, without a layout, that they are unchecked "as they need the drawn
+layout, which this target doesn't draw", which rates it Unchecked, and in either
+case what each check judged, never "All 0 expectations met" nor "before and
+after layout" of expectations that the check before layout didn't judge; the
+qualification table and the datasheet by whether their reports hold one after
+layout of the PDK, the row's cell before layout "Unchecked: left to the check
+after layout" beside the figure after layout or "Unchecked: no layout is drawn",
+and why below the table; a sweep's table by whether the sweep draws its layout,
+below it, where a sweep without layout listed its area's test among its spec
+errors; and the verification view by whether its page holds the check after
+layout, the line's Worst before layout "after layout", or on the page before
+layout alone, which can't tell, "needs layout", with a note. The cap on a PDK's
+supplies is one note of the tests that either check caps, as a test left out
+before layout is capped only after it (words.rs, `merged_supply_cap`). The
+spec's checker refuses a test that reads the cell's size and measures anything,
+so that leaving a test out loses no measure with it: the size is a test of its
+own, as every block's area is. A block without a layout keeps its one check: a
+test that reads the layout or measures under the gradients is the runner's error
+in its report, as nothing would ever judge it. No action of a layout is
+reachable from the check before layout, its test, its reports, their
+simulations, its arguments or its reports' text test, which
+`ledare/tests/layout_size_test`'s `measured_prelayout_actions_test` holds by an
+aspect over their actions' mnemonics (//ledare:layout_actions_test.bzl), and its
+`gapped_pinned_zero_gap`, a sweep's variant whose layout can't be drawn, which
+its `gapped_pinned_test` draws in its process, refused for its pinned gap,
+builds and passes the check before layout that `_block_checks` declares for it,
+leaving exactly `test_area` with its label `area` to the check after layout;
+`_spec_check` refuses a `layout` without `extraction`, so that a block's own
+check before layout can't read the cells again, which only a test's own check of
+a block under test of its own does (`rules_for_tests.spec_check_report`). The
+cost is what was checked before layout: the area only after DRC, LVS and
+extraction (above), and the gradients' figures of the schematic at the drawn
+places, which the StrongARM, the resistor preamplifier, the double tail, the
+low-offset OTA, the preamplifier, the folded cascode, the mirror bank and the
+current DAC gave, now only after layout, from the extracted netlist (the
+low-offset OTA's comparison of its quads with a plain pair before layout,
+finding 10, takes its own checks of the gradient test, whose block under test
+reads the cells: `ota_low_offset_<pdk>_quads` and `_plain_pair` in
+blocks/ota/BUILD.bazel). *Rejected:* the check before layout reading the cells
+(every schematic check of a block with a layout and its planning waited for the
+draw, minutes for the larger stick diagrams, and failed to build where the
+layout didn't draw, so that two downstream projects, one whose pinned gaps a
+resizing broke and one whose procedural layout didn't draw yet, had no schematic
+check and built costly workarounds); recording a draw's failure as data, as an
+error of the tests that read it in the check before layout (the check would
+still wait for every draw, and fail where the layout's action itself failed
+rather than recorded its failure); the tests left out by a flag of the BUILD
+file, as `unsimulated`'s kinds are (what needs the layout follows from the spec,
+which the runner reads, and a flag could go stale); a report without them, the
+tables reading the spec (every table would read the spec again, where the
+runner, which leaves them out, says which); leaving out only the expectations
+that read the size, rather than their test (a test that measures is the unit
+that a check plans, and a test of its own costs the spec nothing).
 
 **A spec bounds power with a fixed limit on what its bench measures.** A block's
 power is its supply current where it idles, or for a block that switches the
@@ -6721,7 +6877,9 @@ kept for cross-platform bit-exactness, re-exported in ledare/spec/gradients.rs;
 reference gradients' sizes, which the conditions read. A spec bounds the worst
 with a limit, from its budget and the gradients that it assumes, and the figures
 are in its report, its datasheet and a sweep's table like any other measurement,
-before and after layout. Of the low-offset OTA at its sizes, the base OTA's
+after layout: the check before layout, which reads none of the layout, leaves a
+gradient test to the check after layout ("A spec check before layout reads none
+of the block's layout, ..."). Of the low-offset OTA at its sizes, the base OTA's
 plain pair gives 23.4 µm (gf180mcuD) and 139.1 µm (sky130A) after layout, the
 quads 0.025 and 0.056 µm; per %/mm, 27.6 and 82.5 µV against 0.11 and 0.04 µV,
 as the proposal's spike measured them. ledare/spec/gradients_tests.rs holds the
@@ -6743,11 +6901,15 @@ of gradients into the random offset, and needs many samples for what sixteen
 simulations show); a gradient size per PDK in its descriptor (the PDKs publish
 none, and the figure per unit of gradient needs none: the size that a spec
 assumes is the design's, which `blocks/process.py` states for every spec since
-proposals/done/gradient.md's step 5, below); gradients after layout only (the
-test before layout would have nothing to measure; and the drawn cell gives the
+proposals/done/gradient.md's step 5, below); gradients before layout too, on the
+schematic at the places of the drawn cell's fingers, as the spec checks measured
+them until the owner's decision of 2026-12-05 (the drawn cell gives the
 low-offset OTA's plain pair the extracted netlist's figures within 0.1 %, and
 its quads, a thousand times smaller, figures 2 to 10 % below the extracted
-netlist's, which adds the wiring's mismatch: both rank the pictures alike); a
+netlist's, which adds the wiring's mismatch, so both rank the pictures alike;
+but the check before layout then waited for every draw, and failed where the
+layout didn't draw: a test that wants the figures before layout reads the cells
+in a check of its own, as the low-offset OTA's quads' and plain pair's do); a
 gradient over matched groups only (a real gradient shifts every device; the
 OTA's tail and bias add at most 0.0005 µm on the axis, but a block's other
 devices needn't be so small a part); measuring at one sign of the gradient (the
@@ -6826,33 +6988,42 @@ block under test that has a layout generator carries its fingers' places
 from the cell's centre, in nm, and in an extracted netlist its SPICE instance.
 They aren't part of the circuit, as `Block.origin` isn't, so a module's name,
 its hash and the golden files don't change, and the circuit doesn't depend on
-its layout. The runner gives them to the block under test before layout from the
-fingers that `fingers.py` recognises in the block's cell (in a spec check and
-its planning, a sweep's variant's among them, the cells that the block's layout
-action drew, which they read: "Area, power and delay"), and after layout from
-the extracted netlist's devices found in the same cell (see "An extracted
-netlist says where each transistor is" in signoff.md), both when a simulation
-first needs them, once, so that a spec without a gradient test doesn't make the
-cell for them. Under a gradient, the netlister writes a schematic's MOSFETs a
-finger at a time, each with its share of the junctions and shifted (above), and
-the blocks that a placed block places in a subcircuit per instance
-(`<module>__X1`), as their fingers are at different places; in an extracted
-netlist, which has a device per finger, it shifts each finger on its line. A
-block without places can't be simulated under a gradient, which says so. Without
-a gradient, netlists are as they were. Written a finger at a time, a device
-carries its current written whole within 1e-6 on both PDKs (the conformance
-test), and costs no time that shows: the low-offset OTA's operating point on
-sky130A took 11 to 13 s split into its 70 fingers or whole, mostly loading the
-models, and 0.07 to 0.10 s on gf180mcuD. At the low-offset OTA's sizes, the
-plain pair's figures before layout are within 0.1 % of those after; the quads',
-a thousand times smaller, are 2 to 10 % below them, as the extraction adds the
-wiring's mismatch. *Rejected:* places as part of the circuit (every layout
-change would rename the modules, and the schematic would depend on its layout);
-drawing the layout whenever a block under test is made (a spec without a
-gradient test would draw it for nothing); the places of matched groups only (see
-above); devices written whole, each with one shift at its centroid (a device's
-fingers are at different places, and a quad's members' fingers on both sides
-would get its centroid's shift, which a gradient across it doesn't give them).
+its layout. The runner gives them to the block under test after layout from the
+extracted netlist's devices found in the cell that the block's layout action
+drew, which the check and its planning read (see "An extracted netlist says
+where each transistor is" in signoff.md; "Area, power and delay"), when a
+simulation first needs them, once, so that a spec without a gradient test
+doesn't make the cell for them. A block's check before layout reads no cells, so
+its block under test has no places, and it leaves its gradient tests to the
+check after layout ("A spec check before layout reads none of the block's
+layout, ..."); a test's own check before layout that reads the cells
+(`rules_for_tests.spec_check_report`'s `layout`) gives the schematic's block
+under test the places of the fingers that `fingers.py` recognises in them, as
+the low-offset OTA's comparison of its quads with a plain pair does. Under a
+gradient, the netlister writes a schematic's MOSFETs a finger at a time, each
+with its share of the junctions and shifted (above), and the blocks that a
+placed block places in a subcircuit per instance (`<module>__X1`), as their
+fingers are at different places; in an extracted netlist, which has a device per
+finger, it shifts each finger on its line. A block without places can't be
+simulated under a gradient, which says so: of a block without a layout, an error
+of its gradient test. Without a gradient, netlists are as they were. Written a
+finger at a time, a device carries its current written whole within 1e-6 on both
+PDKs (the conformance test), and costs no time that shows: the low-offset OTA's
+operating point on sky130A took 11 to 13 s split into its 70 fingers or whole,
+mostly loading the models, and 0.07 to 0.10 s on gf180mcuD. At the low-offset
+OTA's sizes, the plain pair's figures before layout are within 0.1 % of those
+after; the quads', a thousand times smaller, are 2 to 10 % below them, as the
+extraction adds the wiring's mismatch. *Rejected:* places as part of the circuit
+(every layout change would rename the modules, and the schematic would depend on
+its layout); places before layout in the block's own check, from its drawn cell,
+as it had them until the owner's decision of 2026-12-05 (the check before layout
+then depended on the layout's action: "A spec check before layout reads none of
+the block's layout, ..."); drawing the layout whenever a block under test is
+made (a spec without a gradient test would draw it for nothing); the places of
+matched groups only (see above); devices written whole, each with one shift at
+its centroid (a device's fingers are at different places, and a quad's members'
+fingers on both sides would get its centroid's shift, which a gradient across it
+doesn't give them).
 
 **The matching presets keep their geometric checks; a spec bounds the block's
 offset per unit of gradient.** For unit fingers, the worst difference of

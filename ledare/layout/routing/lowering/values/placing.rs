@@ -466,9 +466,23 @@ pub enum Wider {
 /// passes the 64 bits in which the rules take it, before they take it, a
 /// value derived from the request that the lowering doesn't take.
 pub fn wide_space(tech: &tech::Tech, layer: &str, width: i128, what: &str) -> Result<i64, Wider> {
+    wide_space_of(tech, layer, width, || what.to_string())
+}
+
+/// [`wide_space`], with what the metal is said only where its refusal
+/// says it (`what`): a proof asks the space of each shape of every pair
+/// that it holds apart, and words for each would cost more than the
+/// rules' answer.
+pub fn wide_space_of(
+    tech: &tech::Tech,
+    layer: &str,
+    width: i128,
+    what: impl FnOnce() -> String,
+) -> Result<i64, Wider> {
     let Ok(taken) = i64::try_from(width) else {
         return Err(Wider::Layout(format!(
-            "{what}: {width} nm wide, past the 64 bits in which the rules take a width"
+            "{}: {width} nm wide, past the 64 bits in which the rules take a width",
+            what()
         )));
     };
     tech.wide_space(layer, taken).map_err(Wider::Rules)

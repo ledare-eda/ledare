@@ -43,12 +43,12 @@ fn the_level_met() {
     };
     assert_eq!(meets(&all(1), "moderate", &[]), "moderate");
     let mut short = all(1);
-    short.retain(|(r, _)| *r != "dummies");
-    short.push(("dummies", false));
+    short.retain(|(r, _)| *r != "end_dummies");
+    short.push(("end_dummies", false));
     assert_eq!(meets(&short, "moderate", &[]), "minimal");
-    assert_eq!(meets(&short, "moderate", &["dummies"]), "moderate");
+    assert_eq!(meets(&short, "moderate", &["end_dummies"]), "moderate");
     let mut without = all(0);
-    without.retain(|(r, _)| *r != "same well");
+    without.retain(|(r, _)| *r != "same_well");
     assert_eq!(
         meets(&without, "minimal without same well", &[]),
         "minimal without same well"

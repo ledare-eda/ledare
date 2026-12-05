@@ -18,8 +18,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use guidelines::{BLOCK, Decline, Finding, GENERATED, UNKNOWN, grouped, places};
+use judge_config_rust_proto::ledare::DrcJudgeConfig;
 use rules_rust_proto::drc::GuidelinePurpose;
-use signoff_rust_proto::ledare::Signoff;
 use signoff_table_rust_proto::ledare::signoff::table::{
     Acceptance, Basis, CheckedBy, Family, Item, Line, Place, Purpose, Rating, Sentence,
 };
@@ -33,7 +33,7 @@ use report_rust_proto::ledare::SignoffReport;
 #[path = "deck_guidelines_tests.rs"]
 mod tests;
 
-/// The PDK's guideline IDs that the table reads (`Signoff.
+/// The PDK's guideline IDs that the table reads (`DrcJudgeConfig.
 /// package_guidelines`): those that Ledare's checks judge, the matched
 /// cuts' among them, and those that G13 answers, of relaxed widths and of
 /// end pads.
@@ -45,9 +45,10 @@ pub struct Package {
     pub end_pads: Vec<String>,
 }
 
-/// What the table reads of the PDK's answers' guideline IDs (`lines`).
-pub fn package_of(answers: &Signoff) -> Package {
-    let Some(package) = answers.package_guidelines.as_option() else {
+/// What the table reads of the guideline IDs of the DRC tool's judge
+/// configuration (`lines`).
+pub fn package_of(judge: &DrcJudgeConfig) -> Package {
+    let Some(package) = judge.package_guidelines.as_option() else {
         return Package::default();
     };
     let matched: BTreeSet<String> = package

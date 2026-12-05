@@ -225,7 +225,7 @@ def _literal(words: str) -> str:
 def _signoff_file(fixture: PoolFixture) -> signoff_pb2.Signoff:
     if fixture.signoff is not None:
         return fixture.signoff
-    return signoff_lib.file_of(fixture.pdk)
+    return signoff_lib.answers(fixture.pdk)
 
 
 def _answers(fixture: PoolFixture, answers: str) -> bytes | Path:
@@ -384,7 +384,7 @@ def _pdk_written(part: str, name: str) -> bytes:
     descriptor, or its catalogue filled from Ledare's estimates."""
     pdk = pdk_testing.load(name)
     if part == "signoff":
-        return signoff_lib.load(pdk).SerializeToString()
+        return signoff_lib.answers(pdk).SerializeToString()
     if part == "bins":
         return model_bins.load(pdk).SerializeToString()
     if part == "answers":

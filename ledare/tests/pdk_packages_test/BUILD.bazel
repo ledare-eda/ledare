@@ -18,11 +18,10 @@ load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:layout_check_test.bzl", "check_arguments_test")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions", "ledare_pdk", "ledare_variant", "ledare_verification", "rules_for_tests")
-load("//ledare:pdk.bzl", "check_config", "ledare_check", "ledare_check_tool", "ledare_estimate", "ledare_layout_tool", "ledare_pool", "ledare_simulator")
+load("//ledare:pdk.bzl", "check_config", "ledare_check", "ledare_check_tool", "ledare_estimate", "ledare_layout_tool", "ledare_matching_config", "ledare_pool", "ledare_simulator")
 load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare:values.bzl", "ledare_values")
 load("//ledare/layout:layout.bzl", "block_layout", "layout_extraction", "layout_lvs")
-load("//ledare/pdk:answers.bzl", "ANSWERS", "pdk_answers")
 load("//ledare/signoff:program.bzl", "exec_program")
 load("//ledare/spec:simulation.bzl", "channel_pool", "electromigration_pool", "spec_pool", "symmetry_pool")
 load("//ledare/sweep:sweep.bzl", "ledare_sweep")
@@ -45,7 +44,6 @@ load("//tools/proto:binary_proto.bzl", "binary_proto")
 load(
     ":pdk_packages_test.bzl",
     "block_with_pdk",
-    "checks_metadata_file",
     "direct_answers_action_test",
     "dut_action_excludes_pdk_list_test",
     "fixture_check_program",
@@ -276,7 +274,7 @@ ledare_pdk(
     ],
     descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
     estimates = ["//pdks/gf180mcuD:estimated_resistor_mismatch"],
-    guideline_matching_rules = ["same well"],
+    guideline_matching_rules = ["same_well"],
     pdk_name = "gf180mcuD",
 )
 
@@ -288,7 +286,7 @@ ledare_pdk(
     ],
     descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
     estimates = [":pdk_b_estimated_hot_carriers"],
-    guideline_matching_rules = ["no MIM above"],
+    guideline_matching_rules = ["no_mim_above"],
     pdk_name = "gf180mcuD",
 )
 
@@ -881,7 +879,6 @@ ledare_check_tool(
 
 ledare_check_tool(
     name = "fixture_em_tool",
-    answers_set = "electromigration",
     memory_mb = 1024,
     mnemonic = "LedareElectromigrationReport",
     plans_pool = "electromigration",
@@ -1057,7 +1054,7 @@ ledare_pdk(
     matching_left_out_guidelines = {
         "MP.12": "states no threshold: held by the block's own figures",
         "MP.3, MP.4, MP.7, MP.8 and MP.10": "state no threshold: held to Ledare's own tolerances",
-        "MP.6": "states no threshold: held by same wiring",
+        "MP.6": "states no threshold: held by equal wiring",
     },
     pdk_name = "gf180mcuD",
     pools = [
@@ -1588,7 +1585,6 @@ fails_to_build_test(
 # Two distinct tools claiming to plan the same pool are refused.
 ledare_check_tool(
     name = "fixture_em_tool_second",
-    answers_set = "electromigration",
     memory_mb = 1024,
     mnemonic = "LedareElectromigrationReport",
     plans_pool = "electromigration",
@@ -1992,57 +1988,13 @@ fails_to_build_test(
     target_under_test = ":tool_signoff_with_reads_pools",
 )
 
-# 11. Step 2.3 transitional holding tests (deleted in step 2.18 when `CHECKS`
-# and the catalogue go): hold both real PDKs' `ledare.PdkList` and tool/pool
-# providers to `CHECKS`, `_POOL_CHECKS`, and the filled catalogue.
-checks_metadata_file(
-    name = "checks_metadata",
-    pdks = {
-        "gf180mcuD": "//pdks/gf180mcuD",
-        "sky130A": "//pdks/sky130A",
-    },
-)
-
-rust_test(
-    name = "pdk_lists_agreement_test",
-    size = "small",
-    srcs = ["pdk_lists_agreement_test.rs"],
-    args = ["--test-threads=1"],
-    data = [
-        ":checks_metadata",
-        "//pdks/gf180mcuD:gf180mcuD_table_answers",
-        "//pdks/gf180mcuD:list",
-        "//pdks/sky130A:list",
-        "//pdks/sky130A:sky130A_table_answers",
-    ],
-    edition = RUST_EDITION,
-    env = {
-        "CHECKS_METADATA": "$(rlocationpath :checks_metadata)",
-        "GF180MCUD_LIST": "$(rlocationpath //pdks/gf180mcuD:list)",
-        "GF180MCUD_TABLE_ANSWERS": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_table_answers)",
-        "SKY130A_LIST": "$(rlocationpath //pdks/sky130A:list)",
-        "SKY130A_TABLE_ANSWERS": "$(rlocationpath //pdks/sky130A:sky130A_table_answers)",
-    },
-    deps = [
-        "//ledare/pdk:list_rust_proto",
-        "//ledare/pdk:signoff_answers_rust_proto",
-        "//ledare/pdk:signoff_rust_proto",
-        "//ledare/signoff:catalogue_rust",
-        "//ledare/signoff/table:signoff_table_rust",
-        "//ledare/spec:holds_rust_proto",
-        "//third_party/drc:rules_rust_proto",
-        "@crates//:buffa",
-        "@rules_rust//rust/runfiles",
-    ],
-)
-
 pdk_tools_agreement_test(
     name = "sky130A_tools_agreement_test",
     expected_diode_bias_config = [
         "//pdks/sky130A:sky130A_diode_bias_binpb",
         "//pdks/sky130A:sky130A_voltages_config",
     ],
-    expected_drc_config = ["//third_party/drc/sky130A:decks"],
+    expected_drc_config = ["//pdks/sky130A:drc_tool_judge"],
     expected_drc_decks = "//third_party/drc/sky130A:drc_config",
     expected_electromigration_config = ["//pdks/sky130A:sky130A_electromigration_config"],
     expected_electromigration_estimates = ["estimated_licon_electromigration"],
@@ -2062,7 +2014,7 @@ pdk_tools_agreement_test(
         "//pdks/gf180mcuD:gf180mcuD_diode_bias_binpb",
         "//pdks/gf180mcuD:gf180mcuD_voltages_config",
     ],
-    expected_drc_config = ["//third_party/drc/gf180mcuD:decks"],
+    expected_drc_config = ["//pdks/gf180mcuD:drc_tool_judge"],
     expected_drc_decks = "//third_party/drc/gf180mcuD:drc_config",
     expected_electromigration_config = ["//pdks/gf180mcuD:gf180mcuD_electromigration_config"],
     expected_hot_carriers_config = ["//pdks/gf180mcuD:gf180mcuD_hot_carriers_config"],
@@ -2169,10 +2121,6 @@ fails_to_build_test(
 # view for a block built against this PDK must drop both omitted lines.
 ledare_pdk(
     name = "omitted_hazard_pdk",
-    answers = {
-        key: "//pdks/sky130A:sky130A_%s_answers" % key
-        for key in ANSWERS
-    },
     checks = [
         "//pdks/sky130A:drc",
         "//pdks/sky130A:antenna",
@@ -2216,6 +2164,7 @@ ledare_pdk(
     installed = ["@sky130//:sky130A"],
     layer_properties = ["//pdks/sky130A:sky130A_klayout_layer_files"],
     lvs = "//pdks/sky130A:lvs",
+    matching = "//pdks/sky130A:matching_config",
     model_bins = "//pdks/sky130A:sky130A_model_bins_binpb",
     pdk_name = "sky130A",
     pools = [
@@ -2223,7 +2172,6 @@ ledare_pdk(
         "//pdks/sky130A:channel_pool",
     ],
     root = "@sky130//:PDK_ROOT",
-    signoff = "//pdks/sky130A:sky130A_signoff_binpb",
     simulator = "//pdks/sky130A:ngspice",
 )
 
@@ -2276,15 +2224,11 @@ ledare_check(
 
 ledare_pdk(
     name = "ihp-sg13g2",
-    answers = {
-        "table": "//pdks/sky130A:sky130A_table_answers",
-    },
     checks = [
         ":tap_distance",
         ":hyphen_pdk_esd_clamps",
     ],
     descriptor = "ihp_sg13g2.txtpb",
-    signoff = "//pdks/sky130A:sky130A_signoff_binpb",
 )
 
 ledare_block(
@@ -2720,10 +2664,6 @@ _FIXTURE_ENTRY_KEYS = {
 [
     ledare_pdk(
         name = name,
-        answers = {
-            key: "//pdks/sky130A:sky130A_%s_answers" % key
-            for key in ANSWERS
-        },
         checks = checks,
         descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
         estimates = [
@@ -2747,6 +2687,7 @@ _FIXTURE_ENTRY_KEYS = {
         installed = ["@sky130//:sky130A"],
         layer_properties = ["//pdks/sky130A:sky130A_klayout_layer_files"],
         lvs = "//pdks/sky130A:lvs",
+        matching = "//pdks/sky130A:matching_config",
         model_bins = "//pdks/sky130A:sky130A_model_bins_binpb",
         pdk_name = "sky130A",
         pools = [
@@ -2754,7 +2695,6 @@ _FIXTURE_ENTRY_KEYS = {
             "//pdks/sky130A:channel_pool",
         ],
         root = "@sky130//:PDK_ROOT",
-        signoff = "//pdks/sky130A:sky130A_signoff_binpb",
         simulator = "//pdks/sky130A:ngspice",
     )
     for name, checks in [
@@ -3381,10 +3321,6 @@ fails_to_build_test(
 # and `--test_filter` behaviour on `omitted_hazard_block`.
 ledare_pdk(
     name = "drc_only_pdk",
-    answers = {
-        key: "//pdks/sky130A:sky130A_%s_answers" % key
-        for key in ANSWERS
-    },
     checks = [
         "//pdks/sky130A:drc",
         "//pdks/sky130A:antenna",
@@ -3404,7 +3340,6 @@ ledare_pdk(
         "//pdks/sky130A:channel_pool",
     ],
     root = "@sky130//:PDK_ROOT",
-    signoff = "//pdks/sky130A:sky130A_signoff_binpb",
     simulator = "//pdks/sky130A:ngspice",
 )
 
@@ -3438,7 +3373,8 @@ check_arguments_test(
         "--entry=drc",
         ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/pdk_packages_test/drc_only_sky130A_drc_report.binpb"),
         ("--files=" + LEDARE_REPOSITORY + "/ledare/tests/pdk_packages_test/drc_only_sky130A_drc_files"),
-        "--config=$(rlocationpath //third_party/drc/sky130A:decks)",
+        "--decks=$(rlocationpath //third_party/drc/sky130A:decks)",
+        "--config=$(rlocationpath %s)" % PDK_TARGETS["sky130A"].drc_judge,
         ("--listed=drc|" + LEDARE_REPOSITORY + "/ledare/tests/pdk_packages_test/omitted_hazard_block_exceptions_extract/sky130A/drc.binpb"),
         ("--listed-guidelines=" + LEDARE_REPOSITORY + "/ledare/tests/pdk_packages_test/omitted_hazard_block_exceptions_extract/sky130A/guidelines.binpb"),
     ],
@@ -3446,10 +3382,12 @@ check_arguments_test(
         ":drc_only_pdk_list.binpb",
         ":drc_only_pdk_runfiles_manifest.binpb",
         "//third_party/drc/sky130A:decks",
+        PDK_TARGETS["sky130A"].drc_judge,
     ],
     entries = ["drc"],
     files = [
         "--config",
+        "--decks",
         "--files",
         "--listed",
         "--listed-guidelines",
@@ -3479,10 +3417,12 @@ check_arguments_test(
         "--entry=density",
         ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/pdk_packages_test/ordered_runs_sky130A_signoff_reports/density/report.binpb"),
         ("--files=" + LEDARE_REPOSITORY + "/ledare/tests/pdk_packages_test/ordered_runs_sky130A_signoff_reports/density/files"),
+        "--decks=$(rlocationpath //third_party/drc/sky130A:decks)",
         "--entry=drc",
         ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/pdk_packages_test/ordered_runs_sky130A_drc_report.binpb"),
         ("--files=" + LEDARE_REPOSITORY + "/ledare/tests/pdk_packages_test/ordered_runs_sky130A_drc_files"),
-        "--config=$(rlocationpath //third_party/drc/sky130A:decks)",
+        "--decks=$(rlocationpath //third_party/drc/sky130A:decks)",
+        "--config=$(rlocationpath %s)" % PDK_TARGETS["sky130A"].drc_judge,
         ("--listed=drc|" + LEDARE_REPOSITORY + "/ledare/tests/pdk_packages_test/omitted_hazard_block_exceptions_extract/sky130A/drc.binpb"),
         ("--listed-guidelines=" + LEDARE_REPOSITORY + "/ledare/tests/pdk_packages_test/omitted_hazard_block_exceptions_extract/sky130A/guidelines.binpb"),
         ("--signoff-report=" + LEDARE_REPOSITORY + "/ledare/tests/pdk_packages_test/ordered_runs_sky130A_signoff_report.binpb"),
@@ -3497,6 +3437,7 @@ check_arguments_test(
         ":ordered_runs_pdk_list.binpb",
         ":ordered_runs_pdk_runfiles_manifest.binpb",
         "//third_party/drc/sky130A:decks",
+        PDK_TARGETS["sky130A"].drc_judge,
     ],
     entries = [
         "density",
@@ -3505,6 +3446,7 @@ check_arguments_test(
     ],
     files = [
         "--config",
+        "--decks",
         "--estimates",
         "--files",
         "--listed",
@@ -4754,9 +4696,9 @@ fails_to_build_test(
     target_under_test = ":estimate_metadata_answers",
 )
 
-# A catalogue hazard outside the dedicated `ANSWERS` sets (such as
-# `preferred_resistor_currents`, unchecked on gf180mcuD) is still valid for
-# `ledare_estimate` and recorded by `pdk_answers(answers = "table")`.
+# An estimate of a hazard that the PDK lists unimplemented (such as
+# `preferred_resistor_currents` on gf180mcuD) is still valid for
+# `ledare_estimate`.
 binary_proto(
     name = "gf180mcuD_estimated_preferred_resistor_currents_read",
     src = "gf180mcuD_estimated_preferred_resistor_currents_read.txtpb",
@@ -4772,29 +4714,6 @@ ledare_estimate(
     fills = "signoff",
     readers = ["preferred_resistor_currents"],
     unit = "mA/um",
-)
-
-pdk_answers(
-    name = "gf180mcuD_preferred_resistor_currents_table_answers",
-    answers = "table",
-    descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
-    estimates = [":gf180mcuD_estimated_preferred_resistor_currents"],
-    signoff = "//pdks/gf180mcuD:gf180mcuD_signoff_binpb",
-)
-
-py_test(
-    name = "table_only_answers_test",
-    size = "small",
-    srcs = ["table_only_answers_test.py"],
-    data = [":gf180mcuD_preferred_resistor_currents_table_answers"],
-    env = {
-        "TABLE_ANSWERS": "$(rlocationpath :gf180mcuD_preferred_resistor_currents_table_answers)",
-    },
-    python_version = PYTHON_VERSION,
-    deps = [
-        "//ledare/pdk:signoff_answers",
-        "@rules_python//python/runfiles",
-    ],
 )
 
 pdk_estimate_files_validated_test(
@@ -4836,6 +4755,130 @@ ledare_pdk(
     tags = ["manual"],
 )
 
+# A PDK that declares an estimate of the matching invariant's figures but no
+# `matching` configuration for it to fill is refused, as nothing would read
+# the estimate (proposals/pdk_packages.md, "Step 2's toolbox split", 2.18).
+ledare_pdk(
+    name = "unread_matching_estimate_pdk",
+    checks = [":well_bias"],
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    estimates = [PDK_TARGETS["sky130A"].estimate_targets["estimated_matched_sizes"]],
+    pdk_name = "sky130A",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "unread_matching_estimate_test",
+    message = "the estimates [\"estimated_matched_sizes\"] fill the matching invariant's figures, but the PDK declares no `matching` configuration (`ledare_matching_config`) for them to fill",
+    target_under_test = ":unread_matching_estimate_pdk",
+)
+
+# The matching configuration's estimates are the PDK's own estimates of
+# `matching`, each the very target that the PDK declares, as each tool's
+# configuration's are: none missing, none extra, none of another target of the
+# same name; and the configuration takes no estimate of another hazard, nor
+# one name twice.
+ledare_matching_config(
+    name = "unfilled_matching_config",
+    figures = "//pdks/sky130A:matching_figures",
+    tags = ["manual"],
+)
+
+ledare_pdk(
+    name = "missing_matching_estimate_pdk",
+    checks = [":well_bias"],
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    estimates = [PDK_TARGETS["sky130A"].estimate_targets["estimated_matched_sizes"]],
+    matching = ":unfilled_matching_config",
+    pdk_name = "sky130A",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "missing_matching_estimate_test",
+    message = "is filled from the estimates [], but the PDK's estimates of `matching` are [\"estimated_matched_sizes\"]",
+    target_under_test = ":missing_matching_estimate_pdk",
+)
+
+ledare_pdk(
+    name = "extra_matching_estimate_pdk",
+    checks = [":well_bias"],
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    matching = "//pdks/sky130A:matching_config",
+    pdk_name = "sky130A",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "extra_matching_estimate_test",
+    message = "takes estimate \"estimated_matched_sizes\" (@@//pdks/sky130A:estimated_matched_sizes), which this PDK does not declare in `estimates`",
+    target_under_test = ":extra_matching_estimate_pdk",
+)
+
+# Another target of the same estimate's name, which the matching
+# configuration takes where the PDK declares sky130A's own.
+ledare_estimate(
+    name = "other_matched_sizes",
+    estimate_name = "estimated_matched_sizes",
+    file = "//pdks/sky130A:sky130A_estimated_matched_sizes_read_binpb",
+    fills = "signoff",
+    readers = ["matching"],
+    tags = ["manual"],
+    unit = "times the least",
+)
+
+ledare_matching_config(
+    name = "other_estimate_matching_config",
+    estimates = [":other_matched_sizes"],
+    figures = "//pdks/sky130A:matching_figures",
+    tags = ["manual"],
+)
+
+ledare_pdk(
+    name = "other_matching_estimate_pdk",
+    checks = [":well_bias"],
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    estimates = [PDK_TARGETS["sky130A"].estimate_targets["estimated_matched_sizes"]],
+    matching = ":other_estimate_matching_config",
+    pdk_name = "sky130A",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "other_matching_estimate_test",
+    message = "takes estimate \"estimated_matched_sizes\" from @@//ledare/tests/pdk_packages_test:other_matched_sizes, but this PDK declares @@//pdks/sky130A:estimated_matched_sizes",
+    target_under_test = ":other_matching_estimate_pdk",
+)
+
+ledare_matching_config(
+    name = "twice_matching_config",
+    estimates = [
+        ":other_matched_sizes",
+        PDK_TARGETS["sky130A"].estimate_targets["estimated_matched_sizes"],
+    ],
+    figures = "//pdks/sky130A:matching_figures",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "twice_matching_estimate_test",
+    message = "estimates lists \"estimated_matched_sizes\" more than once",
+    target_under_test = ":twice_matching_config",
+)
+
+ledare_matching_config(
+    name = "well_bias_matching_config",
+    estimates = [PDK_TARGETS["sky130A"].estimate_targets["estimated_well_bias"]],
+    figures = "//pdks/sky130A:matching_figures",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "non_matching_estimate_test",
+    message = "estimate \"estimated_well_bias\" fills \"signoff\" of \"well_bias\", not the figures of `matching`",
+    target_under_test = ":well_bias_matching_config",
+)
+
 # 18. Step 2.9: layout pools that a PDK does not list declare zero actions and
 # return empty providers; `_pool_readings` outputs only the listed tools that
 # read the pool; and a tool reading an unlisted pool is refused end-to-end.
@@ -4846,10 +4889,6 @@ ledare_pdk(
 # `_pool_readings` writes only `voltages` with no channel pool inputs.
 ledare_pdk(
     name = "voltages_pool_pdk",
-    answers = {
-        key: "//pdks/sky130A:sky130A_%s_answers" % key
-        for key in ANSWERS
-    },
     checks = ["//pdks/sky130A:voltages"],
     descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
     estimates = [
@@ -4866,11 +4905,11 @@ ledare_pdk(
     installed = ["@sky130//:sky130A"],
     layer_properties = ["//pdks/sky130A:sky130A_klayout_layer_files"],
     lvs = "//pdks/sky130A:lvs",
+    matching = "//pdks/sky130A:matching_config",
     model_bins = "//pdks/sky130A:sky130A_model_bins_binpb",
     pdk_name = "sky130A",
     pools = ["//pdks/sky130A:electromigration_pool"],
     root = "@sky130//:PDK_ROOT",
-    signoff = "//pdks/sky130A:sky130A_signoff_binpb",
     simulator = "//pdks/sky130A:ngspice",
 )
 
@@ -4966,10 +5005,6 @@ rust_test(
 # zero actions and empty providers.
 ledare_pdk(
     name = "no_layout_pools_pdk",
-    answers = {
-        key: "//pdks/sky130A:sky130A_%s_answers" % key
-        for key in ANSWERS
-    },
     checks = [
         "//pdks/sky130A:well_bias",
         "//pdks/sky130A:tap_contacts",
@@ -4994,11 +5029,11 @@ ledare_pdk(
     installed = ["@sky130//:sky130A"],
     layer_properties = ["//pdks/sky130A:sky130A_klayout_layer_files"],
     lvs = "//pdks/sky130A:lvs",
+    matching = "//pdks/sky130A:matching_config",
     model_bins = "//pdks/sky130A:sky130A_model_bins_binpb",
     pdk_name = "sky130A",
     pools = [],
     root = "@sky130//:PDK_ROOT",
-    signoff = "//pdks/sky130A:sky130A_signoff_binpb",
     simulator = "//pdks/sky130A:ngspice",
 )
 

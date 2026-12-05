@@ -125,9 +125,9 @@ pub(crate) const SPEC: &str = r#"spec(
                     / process().threshold_gradient,
                     label = "threshold",
                 ),
-                at_most(layout().area, r().max_area, label = "area"),
             ],
         ),
+        "area": test(expect = [at_most(layout().area, r().max_area, label = "area")]),
         "settled": test(
             measures = [
                 step := bench().settling,
@@ -718,7 +718,7 @@ fn a_form_of_an_earlier_version_is_refused_with_what_to_write() {
     assert_eq!(
         spec_with("at_most(layout().area,", "at_most(layout.area,"),
         [format!(
-            "spec:39:25: nothing is named layout here: write layout().area, {word}"
+            "spec:41:40: nothing is named layout here: write layout().area, {word}"
         )]
     );
     assert_eq!(
@@ -2234,7 +2234,7 @@ fn is_true_holds_a_bool_of_a_result_true_or_every_one_across_a_collection() {
     let formatted = crate::format(&replaced(SPEC, kick, written), File::Spec).expect("formats");
     assert!(formatted.contains(written), "{formatted}");
     let read = read_spec(&formatted).expect("reads");
-    let found = &read.tests[2].expectations[0];
+    let found = &read.tests[3].expectations[0];
     assert!(found.every && !found.each);
     assert_eq!(found.limit, Some(expectation::Limit::IsTrue(true)));
 }
@@ -2362,12 +2362,12 @@ fn a_path_reads_across_one_collection_as_each_or_every() {
     let formatted = crate::format(&replaced(SPEC, kick, written), File::Spec).expect("formats");
     assert!(formatted.contains(written), "{formatted}");
     let read = read_spec(&formatted).expect("reads");
-    let found = &read.tests[2].expectations[0];
+    let found = &read.tests[3].expectations[0];
     assert!(found.every && !found.each);
     assert_eq!(found.value.text, "step.steps[-1].settling[1:]");
     // A model, as a GUI edits the proto, is one form, not both.
     let mut both = read.clone();
-    both.tests[2].expectations[0].each = true;
+    both.tests[3].expectations[0].each = true;
     let messages: Vec<String> = crate::structure::spec(&both)
         .iter()
         .map(|d| d.message.clone())
@@ -2433,7 +2433,7 @@ fn a_limit_of_each_keys_own_reads_across_a_collection_as_the_value_does() {
     let formatted = crate::format(&replaced(SPEC, kick, written), File::Spec).expect("formats");
     assert!(formatted.contains(written), "{formatted}");
     let read = read_spec(&formatted).expect("reads");
-    let found = &read.tests[2].expectations[0];
+    let found = &read.tests[3].expectations[0];
     let Some(expectation::Limit::WithinRelative(tolerance)) = &found.limit else {
         panic!("a relative tolerance");
     };
@@ -2442,7 +2442,7 @@ fn a_limit_of_each_keys_own_reads_across_a_collection_as_the_value_does() {
     // A model, as a GUI edits the proto, marks a bound of each key's own
     // in an each(...) expectation's limit alone.
     let mut elsewhere = read.clone();
-    elsewhere.tests[2].expectations[0]
+    elsewhere.tests[3].expectations[0]
         .value
         .get_or_insert_default()
         .each = true;
@@ -2518,12 +2518,12 @@ fn sum_adds_the_figures_of_a_path_across_a_collection_the_layouts_coupling_too()
     let formatted = crate::format(&replaced(SPEC, kick, written), File::Spec).expect("formats");
     assert!(formatted.contains(written), "{formatted}");
     let read = read_spec(&formatted).expect("reads");
-    let found = &read.tests[2].expectations[0];
+    let found = &read.tests[3].expectations[0];
     assert!(found.sum && !found.each && !found.every);
     assert_eq!(found.value.text, "abs(layout().coupling[\"ibias\"])");
     // A model, as a GUI edits the proto, is one form, not two.
     let mut both = read.clone();
-    both.tests[2].expectations[0].every = true;
+    both.tests[3].expectations[0].every = true;
     let messages: Vec<String> = crate::structure::spec(&both)
         .iter()
         .map(|d| d.message.clone())
@@ -2568,6 +2568,52 @@ fn a_repeated_quantity_is_a_list_of_expressions() {
         .map(|value| value.text.as_str())
         .collect();
     assert_eq!(texts, ["q(\"1 ns\")", "q(\"2 ns\")"]);
+}
+
+#[test]
+fn a_repeated_number_is_a_list_of_expressions() {
+    let samples = "samples = [q(\"1 ns\"), q(\"2 ns\")]";
+    let with = |new: &str| bench_with(samples, new);
+    for written in [
+        "codes = [0, 2 * 3, 4095]",
+        "codes = []",
+        "weights = [0.5, 1, 2 / 3]",
+        "weights = []",
+    ] {
+        assert_eq!(with(written), Vec::<String>::new(), "{written}");
+    }
+    for (written, why) in [
+        (
+            "codes = [1, 1.5]",
+            "bench:66:66: each of codes is a uint32, a whole number, not 1.5",
+        ),
+        (
+            "codes = [-1]",
+            "bench:66:63: each of codes is a uint32, from 0 to 4294967295, not -1",
+        ),
+        (
+            "codes = [q(\"1 V\")]",
+            "bench:66:63: each of codes is a number, and this is in V",
+        ),
+        (
+            "codes = 3",
+            "bench:66:62: codes is a list of uint32s, whole numbers, as codes = [20]",
+        ),
+        (
+            "weights = [q(\"1 ns\")]",
+            "bench:66:65: each of weights is a number, and this is in ns",
+        ),
+        (
+            "weights = 0.5",
+            "bench:66:64: weights is a list of numbers, as weights = [0.5]",
+        ),
+        (
+            "flags = []",
+            "bench:66:62: flags is a repeated field, which the format doesn't set yet",
+        ),
+    ] {
+        assert_eq!(with(written), [why], "{written}");
+    }
 }
 
 #[test]
@@ -2698,7 +2744,7 @@ fn a_chain_of_continued_operators_is_refused_before_ruff_recurses() {
     assert_eq!(
         diagnostics(BENCH, &spec),
         [
-            "spec:289:1: more than 256 operators, brackets and keywords in an expression and the brackets around it: compute a part of it apart"
+            "spec:291:1: more than 256 operators, brackets and keywords in an expression and the brackets around it: compute a part of it apart"
         ]
     );
 }
@@ -2902,8 +2948,8 @@ fn a_doc_stands_last_on_each_entry_and_its_model_keeps_it() {
             "label = \"offset_3sigma\", doc = \"its offset's spread\")",
         ),
         (
-            "label = \"area\"),\n            ],\n",
-            "label = \"area\"),\n            ],\n            doc = \"Its offset, and its area.\",\n",
+            "label = \"threshold\",\n                ),\n            ],\n",
+            "label = \"threshold\",\n                ),\n            ],\n            doc = \"Its offset.\",\n",
         ),
     ] {
         spec = replaced(&spec, old, new);
@@ -2940,7 +2986,7 @@ fn a_doc_stands_last_on_each_entry_and_its_model_keeps_it() {
     assert_eq!(read.activities[0].doc, "a period of its use");
     assert_eq!(
         (read.tests[0].doc.as_str(), read.tests[1].doc.as_str()),
-        ("", "Its offset, and its area.")
+        ("", "Its offset.")
     );
     let docs: Vec<&str> = read
         .tests
@@ -4534,4 +4580,23 @@ fn the_axes_units_make_at_most_their_bound_of_combinations() {
         one_axis("", &swept[..4].join(" * "), "layout().area", "r().max_area"),
         Vec::<String>::new()
     );
+}
+
+#[test]
+fn a_test_that_reads_the_drawn_cells_size_measures_nothing() {
+    // A check before layout leaves such a test whole to the check after
+    // layout, so it may lose no measure with it.
+    let found = spec_with(
+        "                    label = \"threshold\",\n                ),\n            ],",
+        "                    label = \"threshold\",\n                ),\n                at_most(layout().width, r().max_area / q(\"1 m\"), label = \"width\"),\n            ],",
+    );
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(
+        found[0].ends_with(
+            "width reads the drawn cell's size, layout().area or layout().width, in test offset, which measures offsets and cases: give the size a test of its own, without measures, which the check before layout leaves to the check after layout whole"
+        ),
+        "{found:?}"
+    );
+    // Alone in its test, as the spec's area, it measures nothing.
+    assert_eq!(diagnostics(BENCH, SPEC), Vec::<String>::new());
 }

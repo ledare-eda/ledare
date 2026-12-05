@@ -11,12 +11,13 @@
 //! 4's crates; this is the old relaxed_rules.py's and `_relax`'s glue, each room
 //! made of the program's state as `Room` read the Python's.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::btree_map::Entry;
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use cell_rust_proto::ledare::{EndPadOutcome, G13Line, G13Outcome, shape::Source};
 use draw_inputs::Failure;
 use draw_rows::Object;
-use geometry::{Rect, Side};
+use geometry::{Intervals, Rect, Side};
 use relaxed_room::{KeepOff, Kept, Room};
 use statements::{Relaxation, Relaxed, Stated};
 
@@ -34,6 +35,129 @@ const STATED_FILL: &str = "no_notch_fill";
 
 /// Each net's mirror image, by net.
 type Images = HashMap<String, String>;
+
+#[cfg(test)]
+thread_local! {
+    /// The top plates that `capacitor_bases`' index gives a bottom plate,
+    /// and the grown reaches that `plate_metal`'s gives a shape, on this
+    /// thread, which the tests count to hold the room's making to the
+    /// plates and reaches across each shape.
+    pub(crate) static PLATES_READ: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    pub(crate) static REACHES_READ: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Counts a reading of `counter` (`PLATES_READ`, `REACHES_READ`).
+#[cfg(test)]
+fn count(counter: &'static std::thread::LocalKey<std::cell::Cell<usize>>) {
+    counter.with(|read| read.set(read.get() + 1));
+}
+
+/// The old relaxed_rules.py's `capacitor_spacing` of `shapes`: each shape of
+/// a capacitor's bottom layer that overlaps a shape of its top plate's, by
+/// its layer and rectangle, once, in the order first found, capacitor by
+/// capacitor and shape by shape, with the largest of its capacitors'
+/// spaces. Each capacitor's top plates are kept with their ends across x
+/// (`geometry::Intervals`), which gives a bottom plate every top plate that
+/// starts before its end and ends after its start, each then held to an
+/// overlap exactly; and each key's place among those found is kept by key,
+/// so that neither a plate nor a key is found by reading them all.
+fn capacitor_bases(
+    capacitors: &[pdk_rust_proto::ledare::CapacitorLayout],
+    shapes: &[Flat],
+) -> Vec<((String, Rect), i64)> {
+    let mut bases: Vec<((String, Rect), i64)> = Vec::new();
+    let mut places: BTreeMap<(&str, Rect), usize> = BTreeMap::new();
+    for capacitor in capacitors {
+        let plates: Vec<Rect> = shapes
+            .iter()
+            .filter(|s| s.layer == capacitor.plate)
+            .map(|s| s.rect)
+            .collect();
+        let xs = Intervals::of(plates.iter().map(|p| (p.x0, p.x1)));
+        for s in shapes {
+            if s.layer != capacitor.bottom {
+                continue;
+            }
+            let mut under = false;
+            xs.within(s.rect.x0.into(), s.rect.x1.into(), |k| {
+                #[cfg(test)]
+                count(&PLATES_READ);
+                under = under || s.rect.overlaps(&plates[k]);
+            });
+            if under {
+                match places.entry((s.layer.as_str(), s.rect)) {
+                    Entry::Occupied(place) => {
+                        let held = &mut bases[*place.get()].1;
+                        *held = (*held).max(capacitor.space_nm);
+                    }
+                    Entry::Vacant(place) => {
+                        place.insert(bases.len());
+                        bases.push(((s.layer.clone(), s.rect), capacitor.space_nm));
+                    }
+                }
+            }
+        }
+    }
+    bases
+}
+
+/// Why a plate's reach grown by its space fails, as `Rect` refuses it: an
+/// edge past 64 bits, or an empty rectangle.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Ungrown {
+    Past64Bits,
+    Empty(geometry::Empty),
+}
+
+/// The metal drawn near `plates` (`Room::plate_metal`): each of `shapes`, in
+/// their order, once, that overlaps a reach of a plate of its layer grown
+/// by the plate's space. Each plate's reaches are grown once each, plate by
+/// plate in the order of its parts, the first that fails refusing, before
+/// any shape is read; they are kept by layer with their ends across x
+/// (`geometry::Intervals`), which gives a shape every grown reach of its
+/// layer that starts before its end and ends after its start, each then
+/// held to an overlap exactly, so that a shape reads neither every reach
+/// nor every layer's name.
+fn plate_metal(plates: &[relaxed_room::Plate], shapes: &[Flat]) -> Result<Vec<Kept>, Ungrown> {
+    let mut grown: BTreeMap<&str, Vec<Rect>> = BTreeMap::new();
+    for plate in plates {
+        let mut seen: Vec<Rect> = Vec::new();
+        for (_, reach) in &plate.parts {
+            if seen.contains(reach) {
+                continue;
+            }
+            seen.push(*reach);
+            let window = reach
+                .checked_grown(plate.space, plate.space)
+                .ok_or(Ungrown::Past64Bits)?
+                .map_err(Ungrown::Empty)?;
+            grown.entry(plate.layer.as_str()).or_default().push(window);
+        }
+    }
+    let layers: BTreeMap<&str, (Vec<Rect>, Intervals)> = grown
+        .into_iter()
+        .map(|(layer, windows)| {
+            let xs = Intervals::of(windows.iter().map(|w| (w.x0, w.x1)));
+            (layer, (windows, xs))
+        })
+        .collect();
+    let mut found: Vec<Kept> = Vec::new();
+    for s in shapes {
+        let Some((windows, xs)) = layers.get(s.layer.as_str()) else {
+            continue;
+        };
+        let mut near = false;
+        xs.within(s.rect.x0.into(), s.rect.x1.into(), |k| {
+            #[cfg(test)]
+            count(&REACHES_READ);
+            near = near || s.rect.overlaps(&windows[k]);
+        });
+        if near {
+            found.push(kept(s));
+        }
+    }
+    Ok(found)
+}
 
 /// A shape as the room keeps it.
 fn kept(s: &Flat) -> Kept {
@@ -424,25 +548,7 @@ impl Finishing<'_, '_> {
     fn room_of(&self, shared: &Shared, box_: Rect, shapes: &[Flat]) -> Result<Room, Stop> {
         let tech = &self.inputs.tech;
         let rules = self.rules();
-        // capacitor_spacing: each bottom plate under a top plate, its
-        // capacitor's space, the largest of a plate's.
-        let mut bases: Vec<((String, Rect), i64)> = Vec::new();
-        for capacitor in &rules.capacitors {
-            let plates: Vec<Rect> = shapes
-                .iter()
-                .filter(|s| s.layer == capacitor.plate)
-                .map(|s| s.rect)
-                .collect();
-            for s in shapes {
-                if s.layer == capacitor.bottom && plates.iter().any(|p| s.rect.overlaps(p)) {
-                    let key = (s.layer.clone(), s.rect);
-                    match bases.iter_mut().find(|(k, _)| *k == key) {
-                        Some(held) => held.1 = held.1.max(capacitor.space_nm),
-                        None => bases.push((key, capacitor.space_nm)),
-                    }
-                }
-            }
-        }
+        let bases = capacitor_bases(&rules.capacitors, shapes);
         // grown_plates: the plates, and the metal within their space of a
         // reach.
         let viewed = crate::checks::spacing_shapes(shapes);
@@ -458,35 +564,13 @@ impl Finishing<'_, '_> {
                     .collect(),
             })
             .collect();
-        let mut reaches: Vec<(String, Rect)> = Vec::new();
-        for plate in &plates {
-            let mut seen: Vec<Rect> = Vec::new();
-            for (_, reach) in &plate.parts {
-                if seen.contains(reach) {
-                    continue;
-                }
-                seen.push(*reach);
-                let grown = reach
-                    .checked_grown(plate.space, plate.space)
-                    .ok_or_else(|| {
-                        self.raised(
-                            "OverflowError",
-                            "a coordinate past the 64 bits that a Rect or a Transform holds",
-                        )
-                    })?
-                    .map_err(|empty| Stop::RaisedAs("ValueError", empty.to_string()))?;
-                reaches.push((plate.layer.clone(), grown));
-            }
-        }
-        let plate_metal: Vec<Kept> = shapes
-            .iter()
-            .filter(|s| {
-                reaches
-                    .iter()
-                    .any(|(l, r)| s.layer == *l && s.rect.overlaps(r))
-            })
-            .map(kept)
-            .collect();
+        let plate_metal = plate_metal(&plates, shapes).map_err(|ungrown| match ungrown {
+            Ungrown::Past64Bits => self.raised(
+                "OverflowError",
+                "a coordinate past the 64 bits that a Rect or a Transform holds",
+            ),
+            Ungrown::Empty(empty) => Stop::RaisedAs("ValueError", empty.to_string()),
+        })?;
         // The separations, each to 64 bits, as the old binding `RelaxedRoom` read them.
         let mut separations = Vec::with_capacity(shared.separations.len());
         for (key, nm) in &shared.separations {
@@ -1199,3 +1283,7 @@ fn metals_all(tech: &tech::Tech) -> Vec<String> {
         .map(|l| l.metals.clone())
         .unwrap_or_default()
 }
+
+#[cfg(test)]
+#[path = "finishing_relaxed_tests.rs"]
+mod tests;

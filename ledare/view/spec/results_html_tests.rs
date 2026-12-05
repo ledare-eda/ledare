@@ -1892,3 +1892,100 @@ spec(
         );
     }
 }
+
+/// A test that the check before layout leaves out, as it needs the drawn
+/// layout (`SpecReport.left_to_layout`): the results name it and say why in
+/// their notes; the page's data lists it by its name (`lt`); and the static
+/// page's Worst cell says "needs layout" where the view holds no check
+/// after layout, promising none, as the script does, but "after layout"
+/// beside one, which judges it.
+#[test]
+fn a_test_left_out_before_layout() {
+    let view = made_with(Some(check_leaving_nominal()), None);
+    let before = view.schematic.as_option().expect("before layout");
+    assert_eq!(before.left_to_layout, ["test_nominal"]);
+    assert!(
+        before.notes.iter().any(|note| note
+            == "test_nominal needs the drawn layout, which a check before layout doesn't read: \
+                it reads the drawn cell's size, layout().area or layout().width"),
+        "{:?}",
+        before.notes
+    );
+    let level = before
+        .lines
+        .iter()
+        .find(|line| line.test == "nominal" && line.label == "level")
+        .expect("nominal/level");
+    assert!(!level.checked);
+    let page = html::render(&view, &html::Options::default(), true, "results");
+    assert!(page.contains(",\"lt\":[\"nominal\"]"), "{page}");
+    // Its limit is the spec's, which the table's Limit column shows, its
+    // unit once, as a measured line's is written (results.rs,
+    // `stated_limit`; results_html.rs, `limit_words`).
+    assert!(
+        page.contains(
+            "{\"t\":\"nominal\",\"l\":\"level\",\"e\":\"level\",\"u\":\"mV\",\"du\":\"mV\",\
+             \"lim\":\"890 to 910 mV\",\"w\":-1,"
+        ),
+        "{page}"
+    );
+    let alone = crate::live::fallback(&view).into_string();
+    assert!(
+        alone.contains(
+            "<td class=\"line\">level</td><td>890 to 910</td><td class=\"n judged\" \
+             title=\"Needs the drawn layout, which a check before layout doesn't read\">needs \
+             layout</td><td class=\"n\"></td><td class=\"unit\">mV</td>"
+        ),
+        "{alone}"
+    );
+    // A check without it lists none.
+    let plain = made_with(
+        Some(check(Netlist::SCHEMATIC, "amp_0", [34.0, 31.0, 33.0])),
+        None,
+    );
+    let plain_page = html::render(&plain, &html::Options::default(), true, "results");
+    assert!(!plain_page.contains("\"lt\":"));
+    assert!(
+        !crate::live::fallback(&plain)
+            .into_string()
+            .contains("needs layout")
+    );
+}
+
+/// The unit in which the page writes a line after layout that holds no
+/// measurement and states its limit: its line's before layout where each of
+/// its stated bounds converts to it, finite, as `align_stated` holds it
+/// (results.rs), and else its own, with its limit. 1 V/V converts to dB, but
+/// a bound of 0 V/V or of -1 V/V doesn't, so that such a line keeps V/V and
+/// its limit, where a probe of 1 would write it in dB with none.
+#[test]
+fn a_stated_line_after_layout_takes_the_unit_before_only_where_its_bounds_convert() {
+    use crate::proto;
+    use crate::results_html::shown_unit;
+    let before = proto::Line {
+        unit: "dB".to_string(),
+        ..Default::default()
+    };
+    let stated = |low: Option<f64>, high: Option<f64>| proto::Line {
+        unit: "V/V".to_string(),
+        stated_low: low,
+        stated_high: high,
+        ..Default::default()
+    };
+    for bound in [0.0, -1.0] {
+        assert_eq!(shown_unit(&stated(Some(bound), None), Some(&before)), "V/V");
+        assert_eq!(shown_unit(&stated(None, Some(bound)), Some(&before)), "V/V");
+        assert_eq!(
+            shown_unit(&stated(Some(bound), Some(2.0)), Some(&before)),
+            "V/V"
+        );
+    }
+    assert_eq!(shown_unit(&stated(Some(2.0), None), Some(&before)), "dB");
+    assert_eq!(
+        shown_unit(&stated(Some(2.0), Some(4.0)), Some(&before)),
+        "dB"
+    );
+    // A line that states none is as it was: by whether its figures convert.
+    assert_eq!(shown_unit(&stated(None, None), Some(&before)), "dB");
+    assert_eq!(shown_unit(&stated(Some(0.0), None), None), "V/V");
+}

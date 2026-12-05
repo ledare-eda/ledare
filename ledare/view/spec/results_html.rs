@@ -67,14 +67,26 @@ fn converted(value: f64, from: &str, to: &str) -> Option<f64> {
 
 /// The unit in which the page writes `line`: its own, or where it is after
 /// layout that of `before`, its line before layout, where its figures
-/// convert to it.
+/// convert to it. A line of no measurement that states its limit
+/// (results.rs, `stated_limit`) takes it only where each of its stated
+/// bounds converts, finite, as `align_stated` holds it: a bound that
+/// doesn't, as 0 V/V in dB, keeps the line in its own unit, with its limit.
 fn shown_unit<'a>(line: &'a proto::Line, before: Option<&'a proto::Line>) -> &'a str {
-    match before {
-        Some(before)
-            if before.unit != line.unit && converted(1.0, &line.unit, &before.unit).is_some() =>
-        {
-            &before.unit
+    let converts = |before: &proto::Line| {
+        let stated: Vec<f64> = line
+            .stated_low
+            .into_iter()
+            .chain(line.stated_high)
+            .collect();
+        if stated.is_empty() {
+            return converted(1.0, &line.unit, &before.unit).is_some();
         }
+        stated.into_iter().all(|bound| {
+            converted(bound, &line.unit, &before.unit).is_some_and(|value| value.is_finite())
+        })
+    };
+    match before {
+        Some(before) if before.unit != line.unit && converts(before) => &before.unit,
         _ => &line.unit,
     }
 }
@@ -507,6 +519,16 @@ pub fn json(view: &BenchView, out: &mut String, saved_curves: bool) {
             .map(|n| js(&display::text(n)))
             .collect();
         let _ = write!(out, "],\"notes\":[{}]", notes.join(","));
+        // The tests that a check before layout leaves to the check after
+        // layout, by their names without `test_`, only where it leaves any.
+        if !results.left_to_layout.is_empty() {
+            let left: Vec<String> = results
+                .left_to_layout
+                .iter()
+                .map(|test| js(test.strip_prefix("test_").unwrap_or(test)))
+                .collect();
+            let _ = write!(out, ",\"lt\":[{}]", left.join(","));
+        }
         // Calls whose type gave a figure with at least one panel: their saved
         // curves are omitted unless `saved_curves` is requested. A panel-less
         // figure draws no plot of its own, so its saved vectors stay.
@@ -1135,9 +1157,26 @@ fn line_json(
         };
         equal(pair[0].low, pair[1].low) && equal(pair[0].high, pair[1].high)
     });
+    // A line of no measurement, its stated limit's bounds (results.rs,
+    // `stated_limit`), written as a measured line's are, where each
+    // converts to `unit`, finite; else none.
+    let stated = |bound: Option<f64>| -> Option<Option<f64>> {
+        match bound {
+            None => Some(None),
+            Some(b) => converted(b, &line.unit, unit)
+                .filter(|v| v.is_finite())
+                .map(Some),
+        }
+    };
     let limit = match measured.first() {
         Some(cell) if same => limit_words(cell.low.map(value), cell.high.map(value), unit),
         Some(_) => String::new(),
+        None if line.stated_low.is_some() || line.stated_high.is_some() => {
+            match (stated(line.stated_low), stated(line.stated_high)) {
+                (Some(low), Some(high)) => limit_words(low, high, unit),
+                _ => String::new(),
+            }
+        }
         None => display::text(&line.limit),
     };
     let _ = write!(

@@ -19,8 +19,8 @@ use buffa::MessageField;
 use buffa_descriptor::reflect::{DynamicMessage, ReflectMessageMut, Value as Field};
 use buffa_descriptor::{DescriptorPool, FieldDescriptor, FieldKind, ScalarType, SingularKind};
 use quantity::evaluator::Value;
-use spec_format::model::{Bench, Fixture, Instance, Spec, Test, argument, measure};
-use spec_format::{Binds, FieldType, Formulas, MeasurementType, Values, field_type};
+use spec_format::model::{Bench, Expression, Fixture, Instance, Spec, Test, argument, measure};
+use spec_format::{At, Binds, FieldType, Formulas, MeasurementType, Values, field_type};
 
 use crate::BlockUnderTest;
 use crate::compile;
@@ -59,6 +59,10 @@ pub struct Check<'a> {
     /// The stages that the block's schedule allocates a search.
     pub stages: u32,
     pub unsimulated: &'a [String],
+    /// Whether the check leaves the tests that need the block's drawn
+    /// layout to the check after layout (`needs_layout`): a check before
+    /// layout of a block with a layout, which reads none of its cells.
+    pub defers_layout: bool,
 }
 
 /// The population that a measure reads, by `UNSIMULATED`'s key.
@@ -110,6 +114,64 @@ pub fn simulated<'s>(spec: &'s Spec, unsimulated: &[String]) -> Result<Vec<&'s T
     Ok(kept)
 }
 
+/// Why `test` needs the block's drawn layout, which a check before layout
+/// of a block with a layout reads none of, or None: a measure of the
+/// gradients' cases, which shift each finger by its place in the drawn
+/// cell, or an expectation that reads the drawn cell's size,
+/// `layout().area` or `layout().width`. A read of the wiring's coupling
+/// (`layout().coupling`) needs none: before layout it is 0 of every
+/// aggressor.
+pub fn needs_layout(test: &Test) -> Option<String> {
+    let gradients: Vec<&str> = test
+        .measures
+        .iter()
+        .filter(|found| matches!(found.population, Some(measure::Population::Gradients(_))))
+        .map(|found| found.name.as_str())
+        .collect();
+    if !gradients.is_empty() {
+        return Some(format!(
+            "it measures {} under the gradients across the die, which shift each finger by its place in the drawn cell",
+            gradients.join(", ")
+        ));
+    }
+    test.expectations
+        .iter()
+        .any(spec_format::reads_layout_size)
+        .then(|| "it reads the drawn cell's size, layout().area or layout().width".to_string())
+}
+
+/// The tests of a check: those that it runs, and those that it leaves to
+/// the check after layout, as they need the drawn layout, each with why
+/// (`needs_layout`), each in the spec's order.
+pub struct Tests<'s> {
+    pub run: Vec<&'s Test>,
+    pub left_to_layout: Vec<(&'s Test, String)>,
+}
+
+/// The tests of `spec` that a check runs, those that its target's
+/// `unsimulated` leaves (`simulated`), and of those, where it
+/// `defers_layout`, the tests that need the drawn layout, which it leaves
+/// to the check after layout. A check that leaves every test so runs
+/// none, which is no error: the check after layout runs them; it is an
+/// error only where `unsimulated` leaves none.
+pub fn checked<'s>(
+    spec: &'s Spec,
+    unsimulated: &[String],
+    defers_layout: bool,
+) -> Result<Tests<'s>, String> {
+    let mut found = Tests {
+        run: Vec::new(),
+        left_to_layout: Vec::new(),
+    };
+    for test in simulated(spec, unsimulated)? {
+        match needs_layout(test).filter(|_| defers_layout) {
+            Some(why) => found.left_to_layout.push((test, why)),
+            None => found.run.push(test),
+        }
+    }
+    Ok(found)
+}
+
 /// What planning produces for one measurement type: the calls and fixture views
 /// that the type's program sees (`requests`), and the PDK, full fixtures and
 /// per-call conditions that only the deck compiler, decoder and spec view read
@@ -150,7 +212,9 @@ pub fn plan(check: &Check) -> Result<BTreeMap<String, PlannedType>, Vec<String>>
         lookups: LookupCache::new(),
         errors: Vec::new(),
     };
-    let tests = simulated(check.spec, check.unsimulated).map_err(|why| vec![why])?;
+    let tests = checked(check.spec, check.unsimulated, check.defers_layout)
+        .map_err(|why| vec![why])?
+        .run;
     let pdk = check
         .block
         .pdk
@@ -402,30 +466,20 @@ fn parameters(
                 let found = evaluated(expression, scope, file)?;
                 Field::Message(quantity(pool, &found)?)
             }
-            (FieldType::Real, Some(argument::Value::Expression(expression))) => {
-                let found = evaluated(expression, scope, file)?;
-                let number = value_in(&found, "1", name)?;
-                match scalar(field) {
-                    // A float field holds the double's nearest float,
-                    // as Python's protobuf stores it.
-                    Some(ScalarType::Float) => Field::F32(number as f32),
-                    _ => Field::F64(number),
+            (
+                field_type @ (FieldType::Real | FieldType::Integer(_)),
+                Some(argument::Value::Expression(expression)),
+            ) => number(field, &field_type, expression, scope, file, name)?,
+            (
+                field_type @ (FieldType::RealList | FieldType::IntegerList(_)),
+                Some(argument::Value::Expressions(expressions)),
+            ) => {
+                let each = format!("each of {name}");
+                let mut numbers = Vec::new();
+                for expression in &expressions.values {
+                    numbers.push(number(field, &field_type, expression, scope, file, &each)?);
                 }
-            }
-            (FieldType::Integer(integer), Some(argument::Value::Expression(expression))) => {
-                let found = evaluated(expression, scope, file)?;
-                let number = value_in(&found, "1", name)?;
-                if let Some(why) = integer.refusal(number) {
-                    return Err(format!("{name} is {}, {why}", integer.name()));
-                }
-                // Whole and within its field's range, which `refusal`
-                // holds it to.
-                match (integer.signed, integer.bits) {
-                    (true, 32) => Field::I32(number as i32),
-                    (true, _) => Field::I64(number as i64),
-                    (false, 32) => Field::U32(number as u32),
-                    (false, _) => Field::U64(number as u64),
-                }
+                Field::List(numbers)
             }
             (FieldType::QuantityList(_), Some(argument::Value::Expressions(expressions))) => {
                 let mut quantities = Vec::new();
@@ -436,11 +490,10 @@ fn parameters(
                 Field::List(quantities)
             }
             // An empty list, which reads as one of names, of none.
-            (FieldType::QuantityList(_), Some(argument::Value::References(none)))
-                if none.names.is_empty() =>
-            {
-                Field::List(Vec::new())
-            }
+            (
+                FieldType::QuantityList(_) | FieldType::RealList | FieldType::IntegerList(_),
+                Some(argument::Value::References(none)),
+            ) if none.names.is_empty() => Field::List(Vec::new()),
             (FieldType::Bool, Some(argument::Value::Flag(flag))) => Field::Bool(flag.value),
             (FieldType::String, Some(argument::Value::Reference(text))) => {
                 Field::String(text.name.clone())
@@ -520,10 +573,50 @@ pub(crate) fn set(message: &mut DynamicMessage, name: &str, value: Field) -> Res
         .map_err(|error| format!("{name}: {error}"))
 }
 
-/// A singular scalar field's type.
+/// A scalar field's type, a repeated one's elements'.
 fn scalar(field: &FieldDescriptor) -> Option<ScalarType> {
     match field.kind() {
-        FieldKind::Singular(SingularKind::Scalar(scalar)) => Some(scalar),
+        FieldKind::Singular(SingularKind::Scalar(scalar))
+        | FieldKind::List(SingularKind::Scalar(scalar)) => Some(scalar),
         _ => None,
     }
+}
+
+/// `expression`, evaluated in `scope`, as the value of `name`, of `field`,
+/// a number (`Real`) or an integer, or of an element of a list of them
+/// (`RealList`, `IntegerList`): of no dimension, and an integer whole and
+/// in its field's range; or why not, at the expression's place in `file`,
+/// as an evaluation's error is, since a list's elements share one call.
+fn number(
+    field: &FieldDescriptor,
+    field_type: &FieldType,
+    expression: &Expression,
+    scope: &Scope,
+    file: &str,
+    name: &str,
+) -> Result<Field, String> {
+    let placed = |why: String| match At::of(&expression.place) {
+        Some(at) => format!("{file}:{}:{}: {why}", at.line, at.column),
+        None => format!("{file}: {why}"),
+    };
+    let found = evaluated(expression, scope, file)?;
+    let number = value_in(&found, "1", name).map_err(placed)?;
+    let (FieldType::Integer(integer) | FieldType::IntegerList(integer)) = *field_type else {
+        return Ok(match scalar(field) {
+            // A float field holds the double's nearest float, as Python's
+            // protobuf stores it.
+            Some(ScalarType::Float) => Field::F32(number as f32),
+            _ => Field::F64(number),
+        });
+    };
+    if let Some(why) = integer.refusal(number) {
+        return Err(placed(format!("{name} is {}, {why}", integer.name())));
+    }
+    // Whole and within its field's range, which `refusal` holds it to.
+    Ok(match (integer.signed, integer.bits) {
+        (true, 32) => Field::I32(number as i32),
+        (true, _) => Field::I64(number as i64),
+        (false, 32) => Field::U32(number as u32),
+        (false, _) => Field::U64(number as u64),
+    })
 }

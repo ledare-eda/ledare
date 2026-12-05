@@ -4,7 +4,6 @@
 //! What the four families' lines share, ported from table_test.py's cases
 //! that read them together, and their places in the dispatcher.
 
-use buffa::Message;
 use diode_bias_report_rust_proto::ledare::DiodeBiasReport;
 use high_voltage_well_rule_rust_proto::ledare::HighVoltageWellRule;
 use high_voltage_wells_report_rust_proto::ledare::HighVoltageWellsReport;
@@ -12,10 +11,9 @@ use hot_carriers_report_rust_proto::ledare::HotCarriersReport;
 use listing::Taken;
 use quantity_rust_proto::ledare::Quantity;
 use resistor_currents_report_rust_proto::ledare::ResistorCurrentsReport;
-use signoff_rust_proto::ledare::Signoff;
 use signoff_table_rust_proto::ledare::signoff::table::{Family, Rating};
 
-use super::testing::{block, catalogue_bytes, listed};
+use super::testing::{block, configured, listed, pdk_list, unimplemented};
 use super::*;
 use crate::arguments::Block;
 use crate::diode_bias::diode_bias_line;
@@ -148,19 +146,15 @@ fn a_check_with_nothing_that_it_holds() {
 #[test]
 fn the_families_slots() {
     for pdk in ["gf180mcuD", "sky130A"] {
-        let bytes = catalogue_bytes(pdk);
-        let list_var = match pdk {
-            "gf180mcuD" => "GF180MCUD_LIST",
-            _ => "SKY130A_LIST",
-        };
-        let mut on = ProcessInputs {
-            pdk: pdk.into(),
-            list: crate::lines::whole_table_tests::pdk_list(list_var),
-            answers: Signoff::decode_from_slice(&bytes).expect("decoded"),
-            answers_bytes: bytes,
-            listed: listed(&[], &["high_voltage_wells|no spec yet"], Taken::default()),
-            ..ProcessInputs::default()
-        };
+        let mut on = configured(
+            pdk,
+            ProcessInputs {
+                pdk: pdk.into(),
+                list: pdk_list(pdk),
+                listed: listed(&[], &["high_voltage_wells|no spec yet"], Taken::default()),
+                ..ProcessInputs::default()
+            },
+        );
         let reports = &mut on.reports;
         reports.drc = Some(Default::default());
         reports.lvs = Some(Default::default());
@@ -215,9 +209,8 @@ fn the_families_slots() {
             ("hot_carriers", Family::HOT_CARRIERS),
             ("diode_bias", Family::DIODE_BIAS),
         ] {
-            let (how, _, _) = super::testing::answer(pdk, key);
             let slot = slot(key);
-            if how == "unchecked" {
+            if unimplemented(pdk, key) {
                 // The PDK's reason alone, which the table doesn't list.
                 assert_eq!(slot.composed, Composed::Unlisted, "{pdk} {key}");
             } else if let Some(line) = slot.listed() {

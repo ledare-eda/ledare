@@ -51,6 +51,7 @@ from ledare.layout.tech import Tech
 from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2, simulation_pb2
+from ledare.pdk import signoff as signoff_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
 from ledare.schematic import parts
@@ -614,7 +615,7 @@ class CheckTest(unittest.TestCase):
                 [
                     "drc",
                     f"--report={report}",
-                    f"--pdk-manifest={pdk_testing.manifest_path(self.pdk.name)}",
+                    f"--config={signoff_lib.judge_path(pdk_testing.load(self.pdk.name))}",
                     f"--files={files}",
                     *listed,
                 ],
@@ -1447,7 +1448,7 @@ ext2spice -o small.spice small
         )
         self.assertEqual(code, 0, printed)
         self.assertEqual(report.drops_unchecked, "it's clocked, $0")
-        self.assertIn("same drops: unchecked: it's clocked, $0", printed)
+        self.assertIn("wiring_drop_match: unchecked: it's clocked, $0", printed)
 
     def test_net_labels_change_no_parasitics(self) -> None:
         """Magic builds a net's resistor network around its labels, so the

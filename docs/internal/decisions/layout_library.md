@@ -1238,37 +1238,45 @@ for each addition cost a downstream capacitor array of sixteen leaves, some
 answered from a capture, takes 13.7 s where it took 24.0, its drawing byte for
 byte the same (relaxed_room_tests.rs holds `near_plate` to a copy of the reading
 of every plate, over generated plates and at the edges, and counts the reaches
-and shapes it reads). That check comes after every other, a fill's too, so that
-what else stops an addition keeps its words. A pad, fill or strip so withheld
-says why ("the MIM plate's space"), so that DMF.5's or G13's finding stands,
-explained, rather than a DRC error: the end pads that G13 read at a via of two
-cuts side by side 1.275 µm below a leg's foot, each read again with the other's
-pad, stood 1.14 µm from the decks' plate, of the plate's own net (MIMTM.1 ×4 on
-Commit 41121506a's turned units, plate_end_pad_test). *Rejected:* moving
-existing routes to make room (changes ports and matching), widening a child from
-its parent's room (makes its cell context dependent), a fixed extra grid step as
-the full G13 figure (does not read the PDK's 10 %), pads on all cuts (adds metal
-outside DMF.5's end-landing case), the lines too paired only about a stated
-symmetry (the current DAC's lines below the figure went from 12 to 20, each
-current mirror's from 1 to 3), deciding lines one at a time in the order drawn
-(another order, or a mirror of the cell, widens differently), naming the first
-shape that stops an addition in the order drawn (a line between two nets' metal
-named either by the order in which they were drawn, so that a refactor changed
-the golden hash with no shape moved) or in the canonical order (a mirror of the
-cell names the other), judging pads one cut at a time (the first of two that
-want the same room takes it, by the order of the cuts; on the gf180mcuD blocks
-most such pairs were one net's, which the same-net fill now draws together), and
-measuring spaces along x or y alone (blocks room at diagonal corners that DRC
-passes), and keeping a waived group of the layout's own off G13's metal
-(stricter than its lowering and than a placed block's waived group, so a block's
-waived pair kept G13 from widening its own line beside the pair over their
-gates: the folded cascode's sinks, whose columns of x and out now widen over
-them, 8.67 to 9.05 % of each one's gate area), holding only the drawn bottom
-plate from other nets' metal (a pad of the plate's own net below a short leg
-stands past it and within the decks' plate's space), and trusting the lowering's
-room for an end pad to hold the plate's space (G13 alone knows the pads that it
-draws; a room that misses one, or that nothing holds from the plate, would draw
-a DRC error).
+and shapes it reads). Making the step's five rooms, each reading every shape
+against every top plate of a capacitor and every reach grown by its space, by
+its layer's name, cost it about 1.5 s by samples, where they take 0.1 s now:
+`room_of` reads a shape against only the top plates and its layer's grown
+reaches across it, kept with their ends across x (`geometry::Intervals`), each
+held to an overlap exactly, in the shapes' order, after growing every reach, the
+first that fails refusing, as before (finishing_relaxed_tests.rs holds it to a
+copy of the reading of every shape, over generated shapes and at the edges, and
+counts the plates and reaches it reads). That check comes after every other, a
+fill's too, so that what else stops an addition keeps its words. A pad, fill or
+strip so withheld says why ("the MIM plate's space"), so that DMF.5's or G13's
+finding stands, explained, rather than a DRC error: the end pads that G13 read
+at a via of two cuts side by side 1.275 µm below a leg's foot, each read again
+with the other's pad, stood 1.14 µm from the decks' plate, of the plate's own
+net (MIMTM.1 ×4 on Commit 41121506a's turned units, plate_end_pad_test).
+*Rejected:* moving existing routes to make room (changes ports and matching),
+widening a child from its parent's room (makes its cell context dependent), a
+fixed extra grid step as the full G13 figure (does not read the PDK's 10 %),
+pads on all cuts (adds metal outside DMF.5's end-landing case), the lines too
+paired only about a stated symmetry (the current DAC's lines below the figure
+went from 12 to 20, each current mirror's from 1 to 3), deciding lines one at a
+time in the order drawn (another order, or a mirror of the cell, widens
+differently), naming the first shape that stops an addition in the order drawn
+(a line between two nets' metal named either by the order in which they were
+drawn, so that a refactor changed the golden hash with no shape moved) or in the
+canonical order (a mirror of the cell names the other), judging pads one cut at
+a time (the first of two that want the same room takes it, by the order of the
+cuts; on the gf180mcuD blocks most such pairs were one net's, which the same-net
+fill now draws together), and measuring spaces along x or y alone (blocks room
+at diagonal corners that DRC passes), and keeping a waived group of the layout's
+own off G13's metal (stricter than its lowering and than a placed block's waived
+group, so a block's waived pair kept G13 from widening its own line beside the
+pair over their gates: the folded cascode's sinks, whose columns of x and out
+now widen over them, 8.67 to 9.05 % of each one's gate area), holding only the
+drawn bottom plate from other nets' metal (a pad of the plate's own net below a
+short leg stands past it and within the decks' plate's space), and trusting the
+lowering's room for an end pad to hold the plate's space (G13 alone knows the
+pads that it draws; a room that misses one, or that nothing holds from the
+plate, would draw a DRC error).
 
 **G13 fills with a net's metal the notch that an end pad would leave beside more
 of the net, where the fill keeps the rules, and draws the pad with it.**

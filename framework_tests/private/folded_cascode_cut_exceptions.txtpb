@@ -23,12 +23,12 @@ known_violation {
   pdk: "gf180mcuD"
   why: "the layout puts no dummies at its rows' ends, as the block's doesn't "
        "(its BUILD's _DUMMIES)"
-  item { name: "M0/MB3: dummies" }
-  item { name: "M1/M2: dummies" }
-  item { name: "M3/M4/MB1: dummies" }
-  item { name: "M3/M4: dummies" }
-  item { name: "M9/M10: dummies" }
-  item { name: "MB1/MB2: dummies" }
+  item { name: "M0/MB3: end_dummies" }
+  item { name: "M1/M2: end_dummies" }
+  item { name: "M3/M4/MB1: end_dummies" }
+  item { name: "M3/M4: end_dummies" }
+  item { name: "M9/M10: end_dummies" }
+  item { name: "MB1/MB2: end_dummies" }
 }
 
 known_violation {
@@ -36,14 +36,14 @@ known_violation {
   pdk: "gf180mcuD"
   why: "the devices stand where the block's diagram stands them, as its BUILD "
        "lists it of the block"
-  item { name: "M0/MB3: same diffusion lengths" }
-  item { name: "M0/MB3: same wiring" }
+  item { name: "M0/MB3: equal_diffusion_lengths" }
+  item { name: "M0/MB3: equal_wiring" }
   item { name: "M3/M4/MB1: interdigitation" }
-  item { name: "M3/M4/MB1: same diffusion lengths" }
-  item { name: "M3/M4/MB1: same metal" }
-  item { name: "M3/M4/MB1: same wiring" }
+  item { name: "M3/M4/MB1: equal_diffusion_lengths" }
+  item { name: "M3/M4/MB1: equal_metal_coverage" }
+  item { name: "M3/M4/MB1: equal_wiring" }
   item { name: "MB1/MB2: interdigitation" }
-  item { name: "MB1/MB2: same diffusion lengths" }
+  item { name: "MB1/MB2: equal_diffusion_lengths" }
 }
 
 known_violation {
@@ -55,7 +55,7 @@ known_violation {
        "which the lowering refuses: its straps and its wires' vias' pads on "
        "nmos_fold's pins of ibias, inn and inp can't all stand so as to cross "
        "MB3's gates as much as M0's (folded_cascode_cut.stk's note)"
-  item { name: "M0/MB3: same metal" }
+  item { name: "M0/MB3: equal_metal_coverage" }
 }
 
 known_violation {
@@ -65,7 +65,7 @@ known_violation {
        "layout's straps on m4 of ibias, the inputs, out, vdd, vss and x, stand "
        "over the input pair's gates, 43.2 % of each one's gate area, as the "
        "block's straps do on m3 (its BUILD's _QUAD_METAL)"
-  item { name: "M1/M2: no unrelated conductors" }
+  item { name: "M1/M2: no_unrelated_conductors" }
 }
 
 known_violation {
@@ -76,7 +76,7 @@ known_violation {
        "f2's over M3's, and this layout's straps on m4 of the inputs, out, vdd "
        "and x, stand over the sinks' gates, 19.7 % of each one's gate area, as "
        "the block's columns do (its BUILD's _QUAD_METAL)"
-  item { name: "M3/M4: no unrelated conductors" }
+  item { name: "M3/M4: no_unrelated_conductors" }
 }
 
 known_violation {
@@ -85,7 +85,7 @@ known_violation {
   why: "pmos_load's column of out on m3, and this layout's straps of ibias and "
        "out on m4, stand over the mirror's gates, 11.8 % of M10's gate area "
        "and 5.92 % of M9's, as the block's straps do (its BUILD's _QUAD_METAL)"
-  item { name: "M9/M10: no unrelated conductors" }
+  item { name: "M9/M10: no_unrelated_conductors" }
 }
 
 known_violation {
@@ -94,7 +94,7 @@ known_violation {
   why: "x, the mirror's diode, is M7's drain, on M9's side, and has no mirror "
        "image, as in the block (its BUILD's known_violations): M9's drain "
        "couples 0.871 fF per finger to x, M10's 0.246"
-  item { name: "M9/M10: same coupling" }
+  item { name: "M9/M10: equal_coupling_per_unit" }
 }
 
 known_violation {

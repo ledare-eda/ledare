@@ -1571,7 +1571,7 @@ landing on `vdd`'s strap Q, as the user decided on 2026-10-30:
 
 GF180MCU's MP.9 asks that a matched pair's L and W be 2 or 3 times the least,
 which the matching test holds at twice the least for groups from moderate up
-since proposals/done/signoff.md's step 8b-4 (`non-minimum size`). The input
+since proposals/done/signoff.md's step 8b-4 (`non_minimum_size`). The input
 pair, precise, 0.5 µm long, was 1.79 times GF180MCU's 0.28 µm; the mirror, 1 µm,
 meets it, and the bias mirror, minimal, isn't held to it. The pair is 0.56 µm
 long, its width kept, as the user decided on 2026-10-30, every expectation
@@ -2186,11 +2186,11 @@ frames aligned at their tops, 12.5 % at the least widths) and the tail's over
 before the dummies), and on sky130A `y`'s, on the axis, over 0.25 % of each of
 the mirror's (the rows engine's layouts: 11 % and 8.25 % on sky130A, none and
 5.25 % on gf180mcuD). A wire of the compensation's that ran over the mirror's
-row in the rows engine's layout broke "same metal": `m4` over 4.59 % of M4's
-gate area and none of M3's on sky130A (`m5` over 5.5 % and 1.98 % on gf180mcuD),
-until it ran over the tap rows instead (finding 2); in the pictures an `x`
-column across the mirror's row, which the lowering stood over one of M3's gates
-on sky130A, broke it too, 7.62 % against 0.375 % (see
+row in the rows engine's layout broke `equal_metal_coverage`: `m4` over 4.59 %
+of M4's gate area and none of M3's on sky130A (`m5` over 5.5 % and 1.98 % on
+gf180mcuD), until it ran over the tap rows instead (finding 2); in the pictures
+an `x` column across the mirror's row, which the lowering stood over one of M3's
+gates on sky130A, broke it too, 7.62 % against 0.375 % (see
 [The pictures](#the-pictures)). Of precise's rules they meet dispersion,
 compactness and the same well edges, but not a common centroid, which two places
 per member in one mirrored row can't give (ABBA BAAB, four places per member, as

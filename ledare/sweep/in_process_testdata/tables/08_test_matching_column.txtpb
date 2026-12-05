@@ -13,7 +13,7 @@ variants {
   matching {
     groups {
       name: "M1/M2"
-      rules { rule: "distance" passed: true }
+      rules { rule: "proximity" passed: true }
     }
   }
 }

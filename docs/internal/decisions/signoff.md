@@ -290,27 +290,28 @@ of its groups, signoff/drc/klayout_report.rs the rules that a KLayout deck
 checked, which the DRC test reads, and signoff/holding.rs, with
 ledare/sim/tolerances.py's, a node's tolerance, which the voltage test reads;
 `//ledare/signoff:reading_measuring_imports_test` holds it. And the DRC test
-depends on the sign-off catalogue (`catalogue.claims`), a library of its own,
-`//ledare/signoff:catalogue`, which no action's program contains, so that a
-check of the signoff package that the rows call (step 5 of
+depends on the crate `signoff_configs` (`claims`, `decked`;
+ledare/signoff/configs.rs), a library of its own, which no action's program
+contains, so that a check of the signoff package that the rows call (step 5 of
 proposals/done/signoff.md), a library of its own, brings it into no layout's;
-and on the PDK's sign-off file, by which it tells a hazard's rules, which no
-action's program loads but those of the checks that read it (pdks_and_tools.md,
-"A sign-off answer is in a file that only its readers load, ..."). A library
-that holds a test's judging code, as a check's test's reader, the sign-off
-table's crate (`signoff_table`), `//ledare:listing` or the spec test's with its
-Rust, is tagged `judges` and listed in the inventory `//ledare:judges`, which a
-new one joins. Each block's `name_judging_imports_test`, judged at analysis,
-holds that none of its actions' programs contains a tagged library, nor names as
-a file of its own (a `data` file, say) a source of a listed library or of the
-tagged targets of its package that it is made of: an aspect follows every
-attribute of its layout's, its layout's render's, its checks' reports', its
-circuits' and its parameters' targets, and through a generated file to the rule
-that generates it, so through the executables and tools of the actions before
-them too, and names a path to each one that it finds
-(ledare/dependency_test.bzl, `no_judging_test`); a check's new tool is held with
-no edit of the test. A schematic's render and view, whose programs are their
-rules' own, are held once, on a fixture
+and on the DRC tool's judge configuration, by which it tells a hazard's rules,
+which the DRC run doesn't read (pdks_and_tools.md, "A sign-off answer is in a
+file that only its readers load, ..."). Until step 2's 2.18 of
+proposals/pdk_packages.md it read them from the PDK's sign-off catalogue
+(`catalogue.claims`, `//ledare/signoff:catalogue`). A library that holds a
+test's judging code, as a check's test's reader, the sign-off table's crate
+(`signoff_table`), `//ledare:listing` or the spec test's with its Rust, is
+tagged `judges` and listed in the inventory `//ledare:judges`, which a new one
+joins. Each block's `name_judging_imports_test`, judged at analysis, holds that
+none of its actions' programs contains a tagged library, nor names as a file of
+its own (a `data` file, say) a source of a listed library or of the tagged
+targets of its package that it is made of: an aspect follows every attribute of
+its layout's, its layout's render's, its checks' reports', its circuits' and its
+parameters' targets, and through a generated file to the rule that generates it,
+so through the executables and tools of the actions before them too, and names a
+path to each one that it finds (ledare/dependency_test.bzl, `no_judging_test`);
+a check's new tool is held with no edit of the test. A schematic's render and
+view, whose programs are their rules' own, are held once, on a fixture
 (`//ledare/tests/schi_block_test:schematic_render_judging_imports_test`), as
 they fail analysis for a variant of a block without a schematic file. Two
 programs that link judges are exempt, each a manual view's, by name in `exempt`
@@ -534,39 +535,39 @@ pools in process did.
 
 **The tests of a layout's checks whose verdicts read the PDK's sign-off answers
 have a program of their own, which the other tests' doesn't contain.** The DRC
-test tells a hazard's rules from DRC's own by the PDK's answers
-(`catalogue.claims`), and the sign-off test prints their sources: their program
-is the answers program (signoff/answers_tests), with the PDK's sign-off file in
-their runfiles. The other twelve tests' program, the tests' program
+test tells a hazard's rules from DRC's own by the DRC tool's judge configuration
+(`claims` of the crate `signoff_configs`), and the sign-off test prints the
+hazards' sources of the sign-off tool's configuration: their program is the
+answers program (signoff/answers_tests), given each run's configuration
+(`--config`). The other twelve tests' program, the tests' program
 (signoff/reading_tests), judges their reports alone, by no PDK's answers, and
-links none of signoff.proto's code nor the catalogue's crates
+links none of signoff.proto's code nor the configurations' crate
 (`//ledare/signoff:reading_signoff_crates_test` holds it of the crates): nor
 signoff/matching/matching_report.rs's, which reads the non-minimum size's
-multiple of `matching.sizes` from the PDK's answers file of the check
-(`--answers`) and poly's resistance from its sign-off file (`--signoff`), as the
-matching test's verdict takes the check's rules and the names of its groups from
+multiple of `matching.sizes` and poly's resistance from the PDK's matching
+configuration (`--config`, `ledare_matching_config`), as the matching test's
+verdict takes the check's rules and the names of its groups from
 signoff/matching/matching_rules.py, whose Rust the check's program shares; nor
 through the high-voltage wells' report, whose rule, the PDK's answer, is a
 message of a file of its own, high_voltage_well_rule.proto, which signoff.proto
-imports too, in its package, so that the sign-off files and the reports read and
+imports too, in its package, so that the configurations and the reports read and
 write as they did. The two programs share how a test reads its files and writes
 what it read (the crate `report_files`), and neither contains the other; both
 behave as native Rust programs on UTF-8 standard streams and ignore CPython's
 startup and text-I/O environment variables (layout_library.md, "The Rust
 programs behave as Rust programs: ..."). So a new hazard, or an edit of a
-message of the sign-off file, reruns two of the ten tests of each layout's
-checks: in //ledare/..., //framework_tests/... and the blocks' packages,
-signoff_pb2.py is in the runfiles of 210 tests, the 134 of DRC and the sign-off
-checks among them, where it was in 759, every one of the 670 tests of the 67
-layouts' checks among them (an aquery, commit 333a32fbf, commit 9a33bab31).
-*Rejected:* one program for every test, as it was (every test loaded the
-catalogue for two verdicts, and signoff.proto's code through
-signoff/matching/matching.py and the high-voltage wells' report too); the
-high-voltage wells' test with the DRC and sign-off tests, for its report's
-message (its verdict reads no answer, and it parted the four pool checks' tests,
-which share one verdict's shape); the rule's fields copied into the high-voltage
-wells' report, so that it imports no sign-off message (two schemas of one
-answer); a test program per check (above).
+hazard's message, reruns two of the ten tests of each layout's checks: in
+//ledare/..., //framework_tests/... and the blocks' packages, signoff_pb2.py is
+in the runfiles of 210 tests, the 134 of DRC and the sign-off checks among them,
+where it was in 759, every one of the 670 tests of the 67 layouts' checks among
+them (an aquery, commit 333a32fbf, commit 9a33bab31). *Rejected:* one program
+for every test, as it was (every test loaded the catalogue for two verdicts, and
+signoff.proto's code through signoff/matching/matching.py and the high-voltage
+wells' report too); the high-voltage wells' test with the DRC and sign-off
+tests, for its report's message (its verdict reads no answer, and it parted the
+four pool checks' tests, which share one verdict's shape); the rule's fields
+copied into the high-voltage wells' report, so that it imports no sign-off
+message (two schemas of one answer); a test program per check (above).
 
 **A report action has no deadline of its own, and keeps to one CPU by its
 environment.** As a pool's actions and a spec check's report actions have none
@@ -1628,13 +1629,30 @@ NPC that Ledare draws at that figure. Magic still extracts and does LVS on both.
 Each PDK's `drc_config` target (`//third_party/drc/<pdk>:drc_config`) bundles
 its compiled decks, output kinds, own decks, PDK root marker and only the PDK
 files those decks read; `drc_tool` (`ledare/toolbox/drc/defs.bzl`) passes it in
-`decks` (separately from judge-only `config`, so editing judge config reruns no
-DRC) to the PDK-independent runner (`//third_party/drc:check` via
-`//ledare/toolbox/drc:drc_program`). *Rejected:* checking implant rules only in
-Python over layout tests' specimens (blocks' layouts would go unchecked);
-bundling runner decks inside `drc_tool.config` (editing judge-only config would
-rerun DRC). The package's decks now check every block layout, including their
-own PDK-specific readings of rules missing from the supplied decks.
+`decks` to the PDK-independent runner (`//third_party/drc:check` via
+`//ledare/toolbox/drc:drc_program`). What the decks' rules mean to Ledare's
+judging is the tool's judge configuration, of its own since step 2's 2.18 of
+proposals/pdk_packages.md: `drc_tool(judge = "<pdk>_drc_judge.txtpb")`, a
+`DrcJudgeConfig` (ledare/signoff/drc/judge_config.proto) that `<name>_judge`
+(`drc_judge_config`) compiles itself, so that a PDK package outside Ledare needs
+none of Ledare's internal schema targets, and that the tool carries as its
+`config`: each hazard beside `drc` that the PDK's list answers by the tool, by
+its key, with the deck and the rules of it that report it, its source and
+whether it is a guideline (sky130A's and gf180mcuD's `antenna`), and the
+package's guideline IDs that Ledare's checks judge (`package_guidelines`). The
+DRC run reads `decks` alone, so an edit of the judge configuration reruns no
+DRC; the DRC test (the judge's `--decks` and `--config`) and the sign-off table
+read both. Until 2.18 both bundled PDKs passed the same compiled decks as
+`config` and `decks`, and the judge read the antenna's rules and the package's
+guidelines from the PDK's sign-off catalogue, through its manifest. *Rejected:*
+checking implant rules only in Python over layout tests' specimens (blocks'
+layouts would go unchecked); bundling runner decks inside `drc_tool.config`
+(editing judge-only config would rerun DRC); the judge configuration in the DRC
+package's ledger (the package names no Ledare hazard, and its runner none of its
+users); the antenna's answer in the sign-off tool's configuration (the sign-off
+program doesn't check it, and its edit would rerun every sign-off report). The
+package's decks now check every block layout, including their own PDK-specific
+readings of rules missing from the supplied decks.
 
 **DRC of a layout is two actions: the DRC package's run of its decks
 (`//third_party/drc:check`, aliased at `//ledare/toolbox/drc:drc_program`), and
@@ -1689,46 +1707,49 @@ retaining Magic with its substrate-short false positive; filtering its findings
 after another deck's output.
 
 **The DRC test reads `drc` and each hazard that a deck answers under its own
-key, which it tells by the PDK's answer, from the descriptor that it loads
-itself (proposals/done/signoff.md, "Exceptions and opt-outs").** DRC's action
-runs every deck that the package configures, and a hazard of the catalogue that
-a deck answers (`antenna`) is a check of its own, which the sign-off table gives
-a line of its own. So a rule that fails is the hazard's whose answer claims it
-(`catalogue.claims`: a rule that the answer names, by its name in the deck's
-report, of the deck that it names, or any of a deck of the hazard alone,
-`MAGIC_ANTENNA`), and `drc`'s otherwise: on gf180mcuD, the `ANT` rules that its
-answer names are `antenna`'s; on sky130A, the named Table Ig outputs of the own
-deck. Each has its key in `CHECKS` (`deck`), which a test holds to the
-descriptors: every key marked so is a hazard that every PDK answers by a deck,
-and every hazard that a deck answers has one (ledare/signoff's
-`pdk_catalogues_test`, which gets the keys by its environment, as Starlark can't
-read a descriptor); and no two answers claim one rule (`catalogue.unanswered`).
-An item is a rule as the test prints it: its name in its deck's report, a
-KLayout deck's category ("M1.1", "ANT.16_i_ANT.2"), or Magic's description, as
-Magic names its rules by description alone ("Antenna violation detected at plane
-metal1"). The test (the answers program's DRC test,
+key, which it tells by the PDK's answer, from the DRC tool's judge configuration
+(proposals/done/signoff.md, "Exceptions and opt-outs"; the descriptor's until
+2026-10-30, the sign-off catalogue's until step 2's 2.18 of
+proposals/pdk_packages.md).** DRC's action runs every deck that the package
+configures, and a hazard that a deck answers (`antenna`) is a check of its own,
+which the sign-off table gives a line of its own. So a rule that fails is the
+hazard's whose answer claims it (`claims` of the crate `signoff_configs`: a rule
+that the answer names, by its name in the deck's report, of the deck that it
+names, or any of a deck of the hazard alone, `MAGIC_ANTENNA`), and `drc`'s
+otherwise: on gf180mcuD, the `ANT` rules that its answer names are `antenna`'s;
+on sky130A, the named Table Ig outputs of the own deck. Each has its key in
+`CHECKS` (`deck`), which a test holds to the judge configurations: every key
+marked so is a hazard that every PDK answers by a deck, and every hazard that a
+deck answers has one (ledare/signoff's `judge_configs_test`, which gets the keys
+by its environment, as Starlark can't read a configuration); a deck answer names
+a deck that the package runs, with the rules that report its hazard; and no two
+answers claim one rule. An item is a rule as the test prints it: its name in its
+deck's report, a KLayout deck's category ("M1.1", "ANT.16_i_ANT.2"), or Magic's
+description, as Magic names its rules by description alone ("Antenna violation
+detected at plane metal1"). The test (the answers program's DRC test,
 signoff/answers_tests/drc.rs, by the crate `answers_reading`'s `drc_problems`,
 whose failures are by the key that they fail, which the sign-off table's lines
-read too) loads the PDK's answers itself, the report's PDK's, from its sign-off
-file, `//pdks/<pdk>:<pdk>_signoff`, which the macro makes a dependency of it and
-no action's program has (pdks_and_tools.md, "A sign-off answer is in a file that
-only its readers load, ..."), and gets what the block lists for `drc` and for
-each hazard that `CHECKS` marks `deck`, as every test does ("A check's accepted
-shortfalls and opt-outs live in the target's exceptions file; ..."). It is
-strict both ways: it fails on a rule that fails and isn't listed under its key,
-and, where the block lists it under another, says under which; and on a listed
-one that doesn't fail, which no longer fails where its deck lists it among the
-rules that it checked (a KLayout deck's categories, in `drc.lyrdb`), names no
-rule of the decks where none does and every deck that ran names its rules, or
-either, where Magic's ran, which reports only the rules that fail; and on an
-entry of a hazard that the PDK answers by no deck. A listed shortfall of `drc`
-or of a hazard that a deck answers marks the block unfinished ("A block that
-lists what a foundry or its use rejects is unfinished, ..."). The test prints,
-beside each rule, its key where it is a hazard's and why the block accepts it;
-the report that it writes to its outputs isn't marked, as no field of `DrcRule`
-holds it: one in signoff/drc/drc_report.proto would rerun every layout's DRC
-adapting step (`LedareDrcAdapt`, "DRC of a layout is two actions: ...") for a
-mark that only the test's outputs carry. The unfinished block of
+read too) reads the PDK's answers of the DRC tool's judge configuration, which
+the run's entries give it (`--config`) beside the decks that the run read
+(`--decks`) and which no action's program reads (pdks_and_tools.md, "A sign-off
+answer is in a file that only its readers load, ..."), and gets what the block
+lists for `drc` and for each hazard that `CHECKS` marks `deck`, as every test
+does ("A check's accepted shortfalls and opt-outs live in the target's
+exceptions file; ..."). It is strict both ways: it fails on a rule that fails
+and isn't listed under its key, and, where the block lists it under another,
+says under which; and on a listed one that doesn't fail, which no longer fails
+where its deck lists it among the rules that it checked (a KLayout deck's
+categories, in `drc.lyrdb`), names no rule of the decks where none does and
+every deck that ran names its rules, or either, where Magic's ran, which reports
+only the rules that fail; and on an entry of a hazard that the PDK answers by no
+deck. A listed shortfall of `drc` or of a hazard that a deck answers marks the
+block unfinished ("A block that lists what a foundry or its use rejects is
+unfinished, ..."). The test prints, beside each rule, its key where it is a
+hazard's and why the block accepts it; the report that it writes to its outputs
+isn't marked, as no field of `DrcRule` holds it: one in
+signoff/drc/drc_report.proto would rerun every layout's DRC adapting step
+(`LedareDrcAdapt`, "DRC of a layout is two actions: ...") for a mark that only
+the test's outputs carry. The unfinished block of
 ledare/tests/known_failure_test lists gf180mcuD's `M1.1` and `ANT.16_i_ANT.2`
 (its reports_test), and check_test holds sky130A's antenna to the same.
 *Rejected:*
@@ -1736,9 +1757,9 @@ ledare/tests/known_failure_test lists gf180mcuD's `M1.1` and `ANT.16_i_ANT.2`
 - the split in the action, its report giving each rule's key (the action would
   judge: which key accepts a rule is the listing's matter, "A check's action
   measures, and its test judges by what the block lists"; and an edit of how
-  rules are split, `catalogue.claims`, would rerun every layout's DRC, where an
-  edit of an answer reruns them either way, as DRC's program holds the
-  descriptors);
+  rules are split, `claims`, or of an answer would rerun every layout's DRC,
+  where the run reads its decks alone and an edit of the DRC tool's judge
+  configuration reruns none, since step 2's 2.18 of proposals/pdk_packages.md);
 - one key, `drc`, for every rule of DRC's decks (the sign-off table's antenna
   line couldn't say what the block accepts of it, and an antenna, which is often
   the block's wiring's, would read as a gap in Ledare's rules);
@@ -3777,21 +3798,21 @@ live in the target's exceptions file; ..."), a target lists under `symmetry` in
 its exceptions file a parasitic that differs from its mirror image's, as the
 report names it, `capacitance between M1.d and vss` or
 `resistance on vss between M1.s and the pin`, and a group's parasitic rules but
-the drops, `M1/M2: same coupling`; and under `drops` a group whose drops fall
-short, or aren't measured as its members are off at the typical DC state,
-`M1/M2`; a group by its members in any order (`M6/M5` is `M5/M6`, M9 before
-M10). The drops are a check of their own, as they alone read a DC state, which a
-spec may refuse: where a group asks for them and the spec declares no DC state,
-or the block has no spec, the target names `drops` in `unchecked`, once, for
-every group and PDK. The test requires it there, and refuses it where the spec
-declares a DC state, or no group asks for the drops, so that it can't go stale,
-and reports `same drops: unchecked: <why>`; no group's drops are listed then.
-Its limit: the opt-out is the target's, the same on every PDK, while whether a
-group asks for the drops is decided by each PDK's schematic, so a block whose
-groups asked for them on one PDK only could never pass, the test requiring the
-opt-out on one PDK and refusing it on the other. No block's groups differ so;
-one that did would need the refusal where no group asks given up, or an opt-out
-by PDK, which `unchecked` isn't, by the user's decision
+the drops, `M1/M2: equal_coupling_per_unit`; and under `drops` a group whose
+drops fall short, or aren't measured as its members are off at the typical DC
+state, `M1/M2`; a group by its members in any order (`M6/M5` is `M5/M6`, M9
+before M10). The drops are a check of their own, as they alone read a DC state,
+which a spec may refuse: where a group asks for them and the spec declares no DC
+state, or the block has no spec, the target names `drops` in `unchecked`, once,
+for every group and PDK. The test requires it there, and refuses it where the
+spec declares a DC state, or no group asks for the drops, so that it can't go
+stale, and reports `wiring_drop_match: unchecked: <why>`; no group's drops are
+listed then. Its limit: the opt-out is the target's, the same on every PDK,
+while whether a group asks for the drops is decided by each PDK's schematic, so
+a block whose groups asked for them on one PDK only could never pass, the test
+requiring the opt-out on one PDK and refusing it on the other. No block's groups
+differ so; one that did would need the refusal where no group asks given up, or
+an opt-out by PDK, which `unchecked` isn't, by the user's decision
 (proposals/done/signoff.md, "Exceptions and opt-outs"). It holds the opt-out to
 what the report records of the spec, its typical state (`typical_state`) or why
 it declares none (`no_operating_point`), which the readings record from the
@@ -3924,23 +3945,25 @@ whose layout action draws it (blocks.md, "A block is its schematic, bench and
 spec, ..."). Its test, `:<block>_<pdk>_matching`, reads the report. It
 recognises the cell's fingers (`fingers.py`); and measures each group of
 transistors of the block's module by the geometric properties that it declares,
-with the tolerances of proposals/done/matching.md: unit devices, gate direction
-and distance (the minimal preset's); current direction, interdigitation,
-dummies, the same diffusion lengths, the same metal, no MIM above, the
-non-minimum size, where the PDK states its figure, and the same wiring
-(moderate's too); common centroid, dispersion, compactness, the same well edges
-and no unrelated conductors (precise's too). Its `MatchingReport`
-(`signoff/matching/matching_report.proto`) has each rule's value, limit and
-verdict, what was measured in words, and, as a label only, the highest preset
-that each group meets (`custom` for another set that it meets); the test prints
-the rules that fall short. Groups of resistors and capacitors are measured by
-their strips and plates ("A group of resistors or of capacitors is measured by
-the same rules, ..."); groups of instances are listed as not checked until they
-have rules of their own. On today's blocks, with the groups that
-proposals/done/matching.md assumed added to their modules by a scratch probe,
-the test gives the verdicts of the proposal's probe on all 94 groups and PDKs
-that it measures, and its numbers, in 1 to 85 ms per layout: the current
-mirror's diffusion lengths 66.5 and 68.1 % apart (GF180MCU, SKY130), the
+with the tolerances of proposals/done/matching.md, each rule by its intent's
+word ("The matching and symmetry checks name a group's rule by its intent word,
+...", below): `unit_devices`, `gate_direction` and `proximity` (the minimal
+preset's); `current_direction`, `interdigitation`, `end_dummies`,
+`equal_diffusion_lengths`, `equal_metal_coverage`, `no_mim_above`,
+`non_minimum_size`, where the PDK states its figure, and `equal_wiring`
+(moderate's too); `common_centroid`, `equal_second_moments`,
+`compact_placement`, `equal_well_edges` and `no_unrelated_conductors` (precise's
+too). Its `MatchingReport` (`signoff/matching/matching_report.proto`) has each
+rule's value, limit and verdict, what was measured in words, and, as a label
+only, the highest preset that each group meets (`custom` for another set that it
+meets); the test prints the rules that fall short. Groups of resistors and
+capacitors are measured by their strips and plates ("A group of resistors or of
+capacitors is measured by the same rules, ..."); groups of instances are listed
+as not checked until they have rules of their own. On today's blocks, with the
+groups that proposals/done/matching.md assumed added to their modules by a
+scratch probe, the test gives the verdicts of the proposal's probe on all 94
+groups and PDKs that it measures, and its numbers, in 1 to 85 ms per layout: the
+current mirror's diffusion lengths 66.5 and 68.1 % apart (GF180MCU, SKY130), the
 low-offset OTA's quads' centroids 0 µm apart and its plain pair's 20.2 and 84.5
 µm, the mirror bank's bank 29.7 % apart on diffusion lengths, the folded
 cascode's input pair, in the rows engine's layout that it then had, 14.7 % of
@@ -4121,35 +4144,94 @@ code, and it keeps the check's program from moving to Rust,
 proposals/done/layout_in_rust.md, step 16g).
 
 **Shortfalls are listed by PDK, `matching` and item, a group and a rule,
-`M1/M2: dummies`, and the matching test is strict both ways.** In the form of
-every check's listing ("A check's accepted shortfalls and opt-outs live in the
-target's exceptions file; ..."), a target's exceptions file lists the rules that
-a layout falls short of on purpose, with why (`known_violation` for rule-based
-matching rules and `guideline_decline` for guideline matching rules), each item
-a group, by its members in any order, after a placed block's path
-(`X1:M1/M2: same metal`), and a rule, as the test's failures name them. The test
-passes if the rules that fall short are exactly those listed, and fails, naming
-each by its item, if another one does, if a listed one doesn't, or if an entry
-names no group, a group that isn't checked, a rule that isn't measured for its
-group, the symmetry test's rule (the same coupling, `symmetry`'s, or the same
-drops, `drops`'), or no rule, or has no reason. The test isn't tagged manual, so
-a listed group's other rules stay checked: the low-offset OTA can list its
-quads' dummies, and drawn as a plain pair it still fails, on common centroid.
-The entries reach the test, never the check's action, as its extracted
-`matching` binary (`--listed=matching|<file>`), from the target's
-LedareBlockInfo, as for every check; a block's other layout is a variant's,
-which lists its own. `ledare/tests/known_failure_test`'s `mismatched` block, a
-precise pair drawn side by side, lists its four shortfalls, one with `$`, `|`
-and `'` in its reason, and passes. *Rejected:* `known_asymmetries`' form, or a
-list by group only (proposals/done/matching.md's "Rejected");
-`known_mismatches`' form, a dict from a group to its rules, by PDK (a form of
-the check's own; the user decided one form for every check,
-proposals/done/signoff.md, decision 1); a file of shortfalls beside the BUILD
-file (the BUILD file is where a block records what it is known to fail, and a
-file would need a format and a target of its own); the entries in the test's
-`args`, quoted, beside the file that an aspect's blocks come in (a test would
-get its arguments two ways, and a variant's would come from its BUILD file
-rather than from its target, as its other arguments do).
+`M1/M2: end_dummies`, and the matching test is strict both ways.** In the form
+of every check's listing ("A check's accepted shortfalls and opt-outs live in
+the target's exceptions file; ..."), a target's exceptions file lists the rules
+that a layout falls short of on purpose, with why (`known_violation` for
+rule-based matching rules and `guideline_decline` for guideline matching rules),
+each item a group, by its members in any order, after a placed block's path
+(`X1:M1/M2: equal_metal_coverage`), and a rule, as the test's failures name
+them, by its intent's word. The test passes if the rules that fall short are
+exactly those listed, and fails, naming each by its item, if another one does,
+if a listed one doesn't, or if an entry names no group, a group that isn't
+checked, a rule that isn't measured for its group, the symmetry test's rule
+(`equal_coupling_per_unit`, `symmetry`'s, or `wiring_drop_match`, `drops`'), or
+no rule, or has no reason. The test isn't tagged manual, so a listed group's
+other rules stay checked: the low-offset OTA can list its quads' dummies, and
+drawn as a plain pair it still fails, on common centroid. The entries reach the
+test, never the check's action, as its extracted `matching` binary
+(`--listed=matching|<file>`), from the target's LedareBlockInfo, as for every
+check; a block's other layout is a variant's, which lists its own.
+`ledare/tests/known_failure_test`'s `mismatched` block, a precise pair drawn
+side by side, lists its four shortfalls, one with `$`, `|` and `'` in its
+reason, and passes. *Rejected:* `known_asymmetries`' form, or a list by group
+only (proposals/done/matching.md's "Rejected"); `known_mismatches`' form, a dict
+from a group to its rules, by PDK (a form of the check's own; the user decided
+one form for every check, proposals/done/signoff.md, decision 1); a file of
+shortfalls beside the BUILD file (the BUILD file is where a block records what
+it is known to fail, and a file would need a format and a target of its own);
+the entries in the test's `args`, quoted, beside the file that an aspect's
+blocks come in (a test would get its arguments two ways, and a variant's would
+come from its BUILD file rather than from its target, as its other arguments
+do).
+
+**The matching and symmetry checks name a group's rule by its intent word,
+`end_dummies`, wherever the name is an identifier that someone copies or
+matches, and by its label, "end dummies", where it stands in a sentence (decided
+by the user, 2026-12-05).** The word is the one that a schematic states the
+property by and that a preset's `without` and `electrical` take, the name of its
+`MatchGroup.Geometry` or `MatchGroup.Electrical` value in lower case. It names
+the rule in the matching report's `rule` and the symmetry report's groups'
+rules; in a target's `known_violations` items, `M1/M2: end_dummies` under
+`matching` and `M1/M2: equal_coupling_per_unit` under `symmetry`; in a PDK's
+`guideline_matching_rules` and its sign-off file's `matching.guideline_rules`;
+in the tests' output, each group's line and the problems that name an item; in
+the sign-off table's and view's items; and in `Block.intents` and
+`describe_intents()`. The label is the word with spaces for its underscores, but
+`no_mim_above` reads "no MIM above" and `non_minimum_size` "non-minimum size",
+each spelling its word when lowercased with spaces and hyphens as underscores,
+which the names' crate's test holds. It names the rules in a level's label,
+"minimal without same well", "precise without equal well edges"; in the view's
+label of an item's quantity; and in the table's sentences that name a rule, "the
+equal coupling per unit of `M1/M2`", "`X1:M1/M2` (end dummies) falls short as in
+X1's cell by itself", and the matching line's estimate, "non-minimum size
+against ...". Sentences that describe what a rule holds rather than name it keep
+their words: "The same drops of `M1/M2` across their wiring", the drops check's
+"falls short of the same drops", and the PDK's reasons, which name the rules by
+their labels.
+
+One table states the names, the crate `match_properties`
+(ledare/circuit/match_properties.rs), on the circuit's messages alone: each
+property's word, label, and the name that the reports gave it before, with the
+presets and a group's level label (`grade`). The schematic's words
+(`GROUP_WORDS`), the matching check, its reading and its table, the symmetry
+check and its reading, the table's lines, the sign-off view and the exceptions
+file's validation read it; its test holds each word to its value's name. The
+circuit's library keeps its own list of the properties' numbers, which names
+nothing, so that the layouts, extractions and LVS that link it don't rerun.
+circuit/intents.py, signoff/matching/matching_rules.py and
+signoff/symmetry/mirror_rules.py keep their copies until they go, held to the
+crate by matching_rules_test and the schematic's tests. The exceptions file's
+validation refuses a matching or symmetry item whose rule is no word, naming the
+word where the rule is one of the twenty names that the reports gave before
+(`dummies` is the matching report's former name for `end_dummies`) or spells one
+otherwise (`end dummies`), and where the drops, the coupling or a geometric rule
+are listed; and a preset's `without` and `electrical` name the word alike.
+Renaming every listed item renamed no module, as the intents are unchanged, and
+reran no simulation.
+
+The reason is one vocabulary between a report, `known_violations` and `without`:
+a user who read "C1/C2: distance falls short" and wrote `without = ["distance"]`
+was refused, as eight of the eighteen geometric rules' names and both electrical
+ones were the reports' own. *Rejected:* keeping the reports' own names (two
+vocabularies, and this mistake); the words everywhere, in prose too (a level's
+label, "minimal without same_well and same_contact_positions", reads as code);
+spaced names everywhere (a name copied from a report wouldn't be the word that
+`without` takes); the former names as synonyms (each rule spelt two ways again,
+in files and in reviews); renaming the intent words to the reports' names (every
+schematic's authored intents would change, and "dispersion" or "compactness"
+doesn't say what a group asks for, as `equal_second_moments` and
+`compact_placement` do).
 
 **A matched group from moderate up asks for no MIM above its gates, a geometric
 intent of its own, `NO_MIM_ABOVE` (`NoMimAbove`): GF180MCU's G.MIM and G.MIMTM,
@@ -4159,13 +4241,13 @@ GF180MCU's MIM tables, option A's G.MIM and option B's G.MIMTM, gf180mcuD's, say
 guideline that its deck doesn't code (drm_16), with no figure; matching checks
 it for groups from moderate up. The moderate and precise presets include the
 intent (circuit/intents.py's `MODERATE` and `PRECISE`), and the matching test
-holds it as "no MIM above", at moderate in `RULES`, last, as the intent's number
+holds it as `no_mim_above`, at moderate in `RULES`, last, as the intent's number
 orders a group's rules: none of any member's gate area, or of a resistor's
 strips, under a MIM capacitor's top plate (`capm`), of any net, which the same
 metal passes where the plate covers every member alike; to a group of
 capacitors, whose members are the MIMs, it doesn't apply ("A group of resistors
 or of capacitors is measured by the same rules, ..."). It is listed as every
-matching rule is, "M1/M2: no MIM above". The probe of step 8b found no channel
+matching rule is, `M1/M2: no_mim_above`. The probe of step 8b found no channel
 and no resistor under a MIM in any block on either PDK. As intents are part of a
 module's content, every module with a moderate or a precise group was renamed,
 and every simulation of those blocks reran, the cost that the user accepted for
@@ -4190,7 +4272,7 @@ gf180mcuD's answer gives the least of its "2 or 3X", 2, and the descriptor the
 least L and W of each class and polarity (pdks_and_tools.md, "A PDK's matched
 sizes are a multiple of each device class's least L and W, ..."). The moderate
 and precise presets include the intent, as they include `NoMimAbove`, and the
-matching test holds it as "non-minimum size", at moderate in `RULES`, last: each
+matching test holds it as `non_minimum_size`, at moderate in `RULES`, last: each
 finger of each member, as drawn (fingers.py), its width and its length each at
 least the multiple of its class's least; its value the smallest ratio of a
 finger's to its least, against the multiple. A resistor's strips and a
@@ -4206,14 +4288,14 @@ decision 9), which the test holds there, the rule naming the estimate. The
 sign-off table gives the figure its own Guidelines line, naming Ledare's rough
 estimate on sky130A and gf180mcuD's MP.9 where a group is checked ("Each process
 has separate Rules and Guidelines parts"). A group short of it is listed as
-every matching rule is, "M1/M2: non-minimum size"; the blocks that lengthen
+every matching rule is, `M1/M2: non_minimum_size`; the blocks that lengthen
 their groups and those that list them, with their trade-offs, are blocks.md's
 and proposals/done/signoff.md's step 8b-4. As intents are part of a module's
 content, the intent renames every module with a moderate or a precise group,
 whose simulations rerun, a cost that the user accepted
 (proposals/done/signoff.md, decision 20). *Rejected:* every group, minimal too
 (24 groups, the bias mirrors' and the current DAC's switches' among them, whose
-mismatch is a small part of their block's error); a rule within "unit devices"
+mismatch is a small part of their block's error); a rule within `unit_devices`
 (one intent carrying two rules, as decision 18 rejects for G.MIM); every PDK,
 twice sky130A's least too (a figure that SkyWater doesn't publish); listing
 every short group, or deciding each block apart (the user decided which to
@@ -4228,7 +4310,7 @@ MP.13 reads "Matched pair devices shall have same well (either both Nwell or
 both Pwell) underneath", a guideline that its deck doesn't code. It is no
 technique but a condition of any matched pair, so minimal asks for it
 (circuit/intents.py's `MINIMAL`), and with it every preset; the matching test
-holds it as "same well", at minimal in `RULES`, last, as the intent's number
+holds it as `same_well`, at minimal in `RULES`, last, as the intent's number
 orders a group's rules. "Same" is one well: the parenthesis says whichever kind
 of well it is. A connected n-well is the n-well shapes that overlap or touch,
 transitively (geometry.py's `regions`, which the tap distance and the
@@ -4252,12 +4334,12 @@ does, with no figure to state; gf180mcuD's sign-off file names it among its
 matching guideline rules, so that a shortfall there is a `guideline_decline`
 entry in the exceptions file (`GUIDELINE_MATCHING_RULES` in `listing.bzl`) and
 the sign-off table puts it on its Matching guidance line. It is listed as every
-matching rule is, "R1/R2: same well". As intents are part of a module's content,
+matching rule is, `R1/R2: same_well`. As intents are part of a module's content,
 the intent renames every module with a matched group, whose simulations rerun, a
 cost that the user accepted. *Rejected:* the same kind of well, "either both
 Nwell or both Pwell" read as the rule (for transistors it adds nothing to the
 validation's one polarity, which DRC and LVS hold to its well, and the name
-`SameWell` promises one well); the well inside "unit devices", as G5 built it (a
+`SameWell` promises one well); the well inside `unit_devices`, as G5 built it (a
 block that listed a strip's heads' cuts as unit devices would let a later change
 of the well under one strip pass unseen, and no group could ask for the one
 without the other, as decisions 18 and 20 of proposals/done/signoff.md refuse
@@ -4275,10 +4357,10 @@ GF180MCU's 10.6.2 MP.6 reads "Metal connection width and lengths to each
 identical node of the matched pair shall be similar", a guideline that its deck
 doesn't code, with no figure of similar. The moderate and precise presets
 include the intent, as they include `NoMimAbove` and `NonMinimumSize`, and the
-matching test holds it as "same wiring", at moderate in `RULES`, last (the crate
-`matching_measures`' signoff/matching/wiring.rs, which the check's program runs;
-a unit's nodes joined by the dense elimination of their potentials' block for a
-current of 1 A into each, whose sum is the sum of the block's inverse that
+matching test holds it as `equal_wiring`, at moderate in `RULES`, last (the
+crate `matching_measures`' signoff/matching/wiring.rs, which the check's program
+runs; a unit's nodes joined by the dense elimination of their potentials' block
+for a current of 1 A into each, whose sum is the sum of the block's inverse that
 NumPy's `inv` gave, its resistances within 2.2e-10 of the Python's on every
 block's worst nets; a verdict within that tolerance of its limit may differ from
 the Python's, as a spread of 10.0000000001 % does, where the shipped blocks'
@@ -4467,7 +4549,7 @@ MP.10 reads "There shall not be any unrelated (not as a direct part of the
 device or its direct connection) conductors (metal, poly or salicided
 diffusion), over or under the matched pair devices", and its 5.4 item 3 the same
 of "the precision matching components (resistors, capacitors and transistors)".
-The rule, "no unrelated conductors", reads every conductor of another net than
+The rule, `no_unrelated_conductors`, reads every conductor of another net than
 the member's terminals' over or under each unit: the metals, a MIM's top plate,
 poly, and diffusion and taps of a net, as a channel's diffusion and a resistor's
 body have none; a plate's on every one, those under its bottom plate too, where
@@ -4574,7 +4656,7 @@ every block's matching test passes. No other rule holds a matched transistor
 group's contacts' number: G17's is a tap row's, and the matched cuts hold each
 cut's metal. Minimal asks for it, and with it every preset, as MP.13's same
 well, since every layout meets it and DFM.10 asks it of any identical devices;
-the matching test holds it as "same contact positions", last, as the intent's
+the matching test holds it as `same_contact_positions`, last, as the intent's
 number orders a group's rules. A strip and a plate have no source or drain
 beside a gate, so the rule doesn't apply to them, saying why ("A group of
 resistors or of capacitors is measured by the same rules, ..."). It reads the
@@ -5895,21 +5977,21 @@ between `ppolyf_u_1k` and `ppolyf_u`) are enforced to tell them apart (with
 distinguishing resistor body/strip markers also validated across all drawable
 classes sharing the same local nets and body layer, even when only one head
 layer is drawn, while leaving single-subgroup dimension shortfalls to
-`matching`'s `unit devices` and `dummies` rules). The plates' metal then carries
-it to their cuts and pins, the bottom plate's held to its metal's limit and the
-top plate's reported, as no source limits it. A capacitor that draws current
-where the cell has none of its plates fails, as a resistor without strips does.
-A resistor, a capacitor or a diode (below) that draws less than 1 pA at every
-time draws none, where it has its strips, its plates or its diffusions too, as
-the check reads "draws current" for that refusal (`FLOOR`): at a DC state a
-capacitor carries only the simulator's rounding, and a resistor in series with
-one, as the Miller OTA's nulling resistor, femtoamperes. Placed, the Miller
-OTA's compensation capacitor's rounding, about 0.1 pA on sky130A, differs at
-each of its corners, and moved `out`'s `m3` by 2.7e-9 of itself, past the
-rounding within which the report names the earliest condition, so that it named
-a passive corner rather than the typical one; with the floor, its figures are
-step 8's within 2e-13 of themselves. What such a passive would let in is kept
-apart, by region, the sum of its currents' sizes (`Entering.left_out`), and
+`matching`'s `unit_devices` and `end_dummies` rules). The plates' metal then
+carries it to their cuts and pins, the bottom plate's held to its metal's limit
+and the top plate's reported, as no source limits it. A capacitor that draws
+current where the cell has none of its plates fails, as a resistor without
+strips does. A resistor, a capacitor or a diode (below) that draws less than 1
+pA at every time draws none, where it has its strips, its plates or its
+diffusions too, as the check reads "draws current" for that refusal (`FLOOR`):
+at a DC state a capacitor carries only the simulator's rounding, and a resistor
+in series with one, as the Miller OTA's nulling resistor, femtoamperes. Placed,
+the Miller OTA's compensation capacitor's rounding, about 0.1 pA on sky130A,
+differs at each of its corners, and moved `out`'s `m3` by 2.7e-9 of itself, past
+the rounding within which the report names the earliest condition, so that it
+named a passive corner rather than the typical one; with the floor, its figures
+are step 8's within 2e-13 of themselves. What such a passive would let in is
+kept apart, by region, the sum of its currents' sizes (`Entering.left_out`), and
 every balance tolerates it (measuring.rs's `unbalanced`), of a region that no
 contact joins to metal and of a piece of metal, or of metal and poly, that no
 pin leads out of, at a DC state and at each time of a period: one fails only
@@ -7882,23 +7964,22 @@ none ("A guideline of the PDK's that only a limit of the block's spec can hold
 has, what it has no rules for yet: of the matching test, a matched group of
 instances; of the symmetry check and the drops, a group of capacitors, resistors
 or instances, and a group whose members are in parallel, on the same nets, which
-the extracted netlist can't tell apart; and a hazard that the PDK's descriptor,
-which is Ledare's, doesn't answer, which `pdk_catalogues_test` refuses. A line
-that the PDK doesn't support checking in what the block has, a hazard that the
-PDK answers unchecked, a line checked in part where no source gives a figure for
-anything that it measured, and the report's own reason that a check had nothing
-to read, which a passing test leaves only to the PDK's, is Unlisted, which the
-table neither lists nor counts. Neither is Not OK. A hazard answered unchecked
-until the step of proposals/done/signoff.md that builds its check, as the PDKs'
-sign-off files allow, would be Ledare's gap, but its line would be Unlisted with
-the PDK's, as an answer doesn't say whose reason it is: the first hazard so
-answered needs a mark of whose reason it is (framework_feedback.md, "A report's
-`unchecked` doesn't say whose reason it is"). The sign-off files' convention
-doesn't say so, as an edit of either file, a comment too, reruns every layout's
-sign-off, matching, resistor current, high-voltage wells', poly and hot carrier
-report actions on its PDK. What is the chip's (proposals/done/signoff.md, "What
-is the chip's") has no line: the table's introduction says that it isn't listed,
-naming some of it, "the chip's checks, as pads, ESD and the seal ring", and
+the extracted netlist can't tell apart. A line that the PDK doesn't support
+checking in what the block has, a hazard that the PDK answers unchecked, a line
+checked in part where no source gives a figure for anything that it measured,
+and the report's own reason that a check had nothing to read, which a passing
+test leaves only to the PDK's, is Unlisted, which the table neither lists nor
+counts. Neither is Not OK. A hazard answered unchecked until the step of
+proposals/done/signoff.md that builds its check, as the PDKs' sign-off files
+allow, would be Ledare's gap, but its line would be Unlisted with the PDK's, as
+an answer doesn't say whose reason it is: the first hazard so answered needs a
+mark of whose reason it is (framework_feedback.md, "A report's `unchecked`
+doesn't say whose reason it is"). The sign-off files' convention doesn't say so,
+as an edit of either file, a comment too, reruns every layout's sign-off,
+matching, resistor current, high-voltage wells', poly and hot carrier report
+actions on its PDK. What is the chip's (proposals/done/signoff.md, "What is the
+chip's") has no line: the table's introduction says that it isn't listed, naming
+some of it, "the chip's checks, as pads, ESD and the seal ring", and
 docs/writing_a_block.md, "Sign-off tables", names it whole, "pads, ESD, I/O
 latch-up, the seal ring, fill and density, and die corners, which no block's
 check settles". The introduction says what the table is, the five ratings in a
@@ -8594,15 +8675,17 @@ less than the PDK's figure ("The matched cuts hold each matched device's
 contacts ..."), and, since G27 of proposals/done/pdk_rules.md, of the device
 sizes, which read the circuit alone, each device whose sizes its class doesn't
 allow ("A device's sizes are held to what its class allows, ..."). Its program
-is Ledare's, the same for every block, with every PDK's descriptor, as DRC's
-package runner carries every PDK's configuration; it holds no judging code, not
-the catalogue that the DRC test judges by: the program's report.rs finds the
-hazards through a crate of their own, `signoff_hazards`, and the crate
-`catalogue` (signoff/catalogue.rs), which the tests' answers program links,
-finds them as it does, by reflection on the catalogue's descriptors. The test,
-the answers program's sign-off test (signoff/answers_tests/signoff.rs, by the
-crate `answers_reading`'s `signoff_problems`), reads each hazard's extracted
-exceptions binary under its key:
+is Ledare's, the same for every block, given its PDK's descriptor and the
+sign-off tool's configuration, as DRC's package runner is given its PDK's decks;
+it holds no judging code: its fourteen hazards are its configuration's fields,
+in their order (`HAZARDS`), which the tool's agreement test holds to
+`SignoffToolConfig` and the crate `signoff_configs`, which the tests' answers
+program links, reads alike (the crate `catalogue`, signoff/catalogue.rs, found
+them by reflection on the catalogue until step 2's 2.18 of
+proposals/pdk_packages.md). The test, the answers program's sign-off test
+(signoff/answers_tests/signoff.rs, by the crate `answers_reading`'s
+`signoff_problems`), reads each hazard's extracted exceptions binary under its
+key:
 
 - an item of the tap distance or the well bias is a device as the failure prints
   it, in the form of every item that names a device ("A check's accepted

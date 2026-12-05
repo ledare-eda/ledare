@@ -364,6 +364,7 @@ rust_library(
         "finishing_files.rs",
         "finishing_records.rs",
         "finishing_relaxed.rs",
+        "finishing_relaxed_tests.rs",
         "finishing_techniques.rs",
         "finishing_tests.rs",
         "finishing_units.rs",
@@ -445,7 +446,10 @@ rust_test(
     data = [":cell_descriptors"],
     edition = RUST_EDITION,
     env = {"CELL_DESCRIPTORS": "$(rootpath :cell_descriptors)"},
-    deps = ["@crates//:buffa-descriptor"],
+    deps = [
+        "//ledare/layout/model:child_cells_rust",
+        "@crates//:buffa-descriptor",
+    ],
 )
 
 # Standalone test of `draw_finishing::checked`'s passive device count checks

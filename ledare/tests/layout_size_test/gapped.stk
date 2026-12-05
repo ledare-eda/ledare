@@ -1,0 +1,32 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    measured.stk's transistor below its tap, the gap between the tap's rail and the row pinned where
+    the parameters give one: none can be met that leaves no room for the drain's track between them,
+    so at parameters that pin one it draws no layout.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(s_rail, m1),
+                d_col := column("d", to = "top", pin = "top"),
+                g_col := column("g", to = "bottom", pin = "bottom"),
+                right_end(s_rail, m1),
+                s_col := column("s", to = ["top", "bottom"], pin = True),
+            ],
+            rows = [
+                s_rail := rail("s", contacts(m1, "s"), s_col),
+                t_d := track(wire("d", contacts(m1, "d"), d_col)),
+                m1 := row("M1", sd = "up"),
+                t_g := track(wire("g", gate(m1, "g"), g_col)),
+            ],
+        ),
+    ],
+    statements = [
+        single_cuts(["d", "s"]),
+        exact_gap(s_rail, m1, p().gap),
+    ],
+)

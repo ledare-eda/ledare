@@ -16,7 +16,6 @@ load(
     "PDKS",
     "PDK_TARGETS",
     "pdk_estimate",
-    "pdk_target",
     estimates_of = "test_estimates_of",
     estimates_planned = "test_estimates_planned",
     estimates_read_by = "test_estimates_read_by",
@@ -25,6 +24,7 @@ load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
 load(":check_fixtures.bzl", "check_fixtures")
+load(":conformance.bzl", "CONFORMANCE_CASES", "CONFORMANCE_HAZARDS", "CONFORMANCE_POOLED")
 load(":fixture_pools.bzl", "POOL_CHECKS", "fixture_spec", "signoff_fixture_pools", "signoff_fixture_symmetry", "signoff_pool_inputs")
 load(":heavy.bzl", "HEAVY", "MEASURING")
 load(":program.bzl", "exec_program")
@@ -50,6 +50,8 @@ rust_library(
     deps = [
         "//ledare:literals_rust",
         "//ledare:python_format_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/circuit:match_properties_rust",
         "//ledare/signoff/lvs:lvs_report_rust_proto",
         "//ledare/signoff/matching:matching_rules_rust",
         "//ledare/signoff/symmetry:symmetry_report_rust_proto",
@@ -81,18 +83,18 @@ rust_library(
     tags = ["judges"],
     deps = [
         "//ledare:literals_rust",
-        ":catalogue_rust",
+        ":configs_rust",
         ":report_rust_proto",
         "//ledare:listing_rust",
         "//ledare/layout:cell_rust_proto",
         "//ledare:python_format_rust",
         "//ledare/pdk:estimated_figure_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:signoff_tool_rust_proto",
         "//ledare/signoff/drc:drc_report_rust_proto",
-        # The catalogue's messages, by which its tests write a catalogue.
+        # The hazards' messages, by which its tests write a configuration.
         "//ledare/pdk:signoff_rust_proto",
         "@crates//:buffa",
-        "@crates//:buffa-descriptor",
     ],
 )
 
@@ -225,37 +227,30 @@ rust_test(
     deps = [":report_text_cases_rust_proto"],
 )
 
-# That the voltage check's program, which reads no sign-off answer, carries
-# neither the catalogue's messages nor the hazards' extension, which
-# compiles in the catalogue's descriptors (`signoff_descriptors`), so that a
-# new hazard reruns none of its actions: the items' extension (`items`),
-# which it shares with the sign-off checks, compiles in no descriptor.
+# That the voltage check's program, which reads no hazard of signoff.proto,
+# carries none of its messages, so that an edit of a hazard's message reruns
+# none of its actions: the items' extension (`items`), which it shares with
+# the sign-off checks, compiles in no descriptor.
 no_dependency_test(
     name = "voltages_signoff_imports_test",
     size = "small",
     forbidden = ["ledare/pdk/signoff_pb2.py"],
-    forbidden_targets = [":hazards_extension_pyo3"],
     programs = ["//ledare/toolbox/signoff/voltages:voltages_report"],
-    why = "The voltage check reads none of the PDK's sign-off answers, so its program may not carry the catalogue's messages or the extensions that compile in its descriptors: what it shares with the sign-off checks goes in an extension of its own, as items.py's (proposals/done/layout_in_rust.md, step 14a)",
+    why = "The voltage check reads no hazard's message of signoff.proto, so its program may not carry their generated code: what it shares with the sign-off checks goes in an extension of its own, as items.py's (proposals/done/layout_in_rust.md, step 14a)",
 )
 
 # The crates that the extensions link statically, which no runfiles show,
-# held as the files are above: the catalogue's crates (`hazards_rust`,
-# which compiles in its descriptors, and `report_rust`, whose report began
-# of the catalogue until the sign-off program read the sign-off tool's own
-# configuration) in neither the voltage check's program nor the tests' that
-# don't read the answers, and the sign-off program's crates, its own and
-# its checks', in no test's program; and found where they
-# belong, the tolerance's crate in the tests' program among them.
+# held as the files are above: the hazards' messages and the judging's crate
+# of the runs' configurations (`configs_rust`) in neither the voltage check's
+# program nor the tests' that don't read a configuration, and the sign-off
+# program's crates, its own and its checks', in no test's program; and found
+# where they belong, the tolerance's crate in the tests' program among them.
 no_target_test(
     name = "voltages_signoff_crates_test",
     size = "small",
     forbidden = [
-        ":catalogue_rust",
-        ":hazards_rust",
-        ":report_rust",
-        # The catalogue's schema, which only a reader of the sign-off file
-        # links.
+        ":configs_rust",
+        # The hazards' messages, which only a reader of their figures links.
         "//ledare/pdk:signoff_rust_proto",
         ":boxes_rust",
         "//ledare/signoff/butted_taps:butted_taps_rust",
@@ -276,26 +271,21 @@ no_target_test(
         "//ledare/signoff/well_bias:well_bias_rust",
     ],
     programs = ["//ledare/toolbox/signoff/voltages:voltages_report"],
-    why = "The voltage check's program may not link the catalogue's crates, through any extension: what it shares with the sign-off checks is a crate whose binding links no crate that a reader mustn't load (proposals/done/layout_in_rust.md, Decided 15)",
+    why = "The voltage check's program may not link the hazards' messages or the judging's crate of the runs' configurations, through any extension: what it shares with the sign-off checks is a crate whose binding links no crate that a reader mustn't load (proposals/done/layout_in_rust.md, Decided 15)",
 )
 
 no_target_test(
     name = "reading_signoff_crates_test",
     size = "small",
-    forbidden = [
-        ":catalogue_rust",
-        ":hazards_rust",
-        ":report_rust",
-    ],
+    forbidden = [":configs_rust"],
     programs = ["//ledare/signoff/reading_tests:reading"],
-    why = "The tests whose verdicts don't read the PDK's sign-off answers may not link the catalogue's crates, through any extension, so that a new hazard reruns none of them (proposals/done/layout_in_rust.md, Decided 15)",
+    why = "The tests whose verdicts don't read a run's configuration may not link the judging's crate of them, through any extension, so that an edit of one reruns none of them (proposals/done/layout_in_rust.md, Decided 15)",
 )
 
 no_target_test(
     name = "reading_measuring_crates_test",
     size = "small",
     forbidden = [
-        ":report_rust",
         ":passive_units_rust",
         ":boxes_rust",
         "//ledare/signoff/butted_taps:butted_taps_rust",
@@ -614,65 +604,62 @@ py_proto_library(
     deps = [":report_proto"],
 )
 
-# A PDK's catalogue judged in Rust, the crate `catalogue` (catalogue.rs), a
-# judge's (proposals/done/layout_in_rust.md, step 16i), which finds the hazards
-# from the catalogue's descriptors, as `signoff_hazards` does, and compiles
-# them in.
+# What Ledare's judging reads of a PDK's check runs' configurations, the
+# crate `signoff_configs` (configs.rs), a judge's: the DRC package's decks,
+# the rules that a deck answers under a hazard's key of the DRC tool's judge
+# configuration, and the sign-off tool's hazards with their answers' sources.
 rust_library(
-    name = "catalogue_rust",
+    name = "configs_rust",
     srcs = [
-        "catalogue.rs",
-        "catalogue_tests.rs",
+        "configs.rs",
+        "configs_tests.rs",
     ],
-    compile_data = [":signoff_descriptors"],
-    crate_name = "catalogue",
-    crate_root = "catalogue.rs",
+    crate_name = "signoff_configs",
+    crate_root = "configs.rs",
     edition = RUST_EDITION,
-    rustc_env = {
-        "SIGNOFF_DESCRIPTORS": "$(execpath :signoff_descriptors)",
-    },
     tags = ["judges"],
     deps = [
-        "//ledare:build_decode_rust",
-        "//third_party/drc:decks_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
-        # The catalogue's messages, by which its tests write catalogues.
-        "//ledare/pdk:signoff_rust_proto",
-        "@crates//:buffa",
-        "@crates//:buffa-descriptor",
+        "//ledare/pdk:signoff_tool_rust_proto",
+        "//ledare/signoff/drc:judge_config_rust_proto",
     ],
 )
 
 rust_test(
-    name = "catalogue_rust_test",
+    name = "configs_rust_test",
     size = "small",
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
-    crate = ":catalogue_rust",
+    crate = ":configs_rust",
     edition = RUST_EDITION,
+    deps = [
+        "//ledare/pdk:signoff_rust_proto",
+        "@crates//:buffa",
+    ],
 )
 
-# Every PDK's whole catalogue judged by the crate (pdk_catalogues_test.rs):
-# every hazard answered on the decks that the DRC package runs, what is
-# unanswered named, and the keys of CHECKS that DRC's action runs, but
-# `drc`, the hazards that every PDK's descriptor answers by a deck, which
-# reach the test by its environment, as Starlark can't read a descriptor.
+# Every PDK's DRC judge configuration held to the decks that the DRC package
+# runs on it, as `pdk_catalogues_test` held the catalogue's deck answers until
+# step 2's 2.18: a deck that the package runs, with the rules that report the
+# hazard, no rule claimed twice, and the hazards the keys of `CHECKS` marked
+# `deck` but drc, which reach the test by its environment, as Starlark can't
+# read the configuration.
 rust_test(
-    name = "pdk_catalogues_test",
+    name = "judge_configs_test",
     size = "small",
-    srcs = ["pdk_catalogues_test.rs"],
+    srcs = ["judge_configs_test.rs"],
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     data = [
-        pdk_target(
-            pdk,
-            kind + "_binpb",
-        )
+        target
         for pdk in PDKS
-        for kind in ("descriptor", "signoff")
-    ] + ["//third_party/drc/%s:decks" % pdk for pdk in PDKS],
+        for target in (
+            PDK_TARGETS[pdk].drc_judge,
+            "//third_party/drc/%s:decks" % pdk,
+        )
+    ],
     edition = RUST_EDITION,
     env = {
         "DECK_KEYS": " ".join([
@@ -682,134 +669,19 @@ rust_test(
         ]),
         "PDKS": " ".join(PDKS),
     } | {
-        pdk.upper() + "_" + kind.upper(): "$(rlocationpath %s)" % pdk_target(
-            pdk,
-            kind + "_binpb",
-        )
+        pdk.upper() + "_JUDGE": "$(rlocationpath %s)" % PDK_TARGETS[pdk].drc_judge
         for pdk in PDKS
-        for kind in ("descriptor", "signoff")
     } | {
         pdk.upper() + "_DECKS": "$(rlocationpath //third_party/drc/%s:decks)" % pdk
         for pdk in PDKS
     },
     deps = [
-        ":catalogue_rust",
-        "//ledare/pdk:pdk_rust_proto",
-        "//ledare/pdk:signoff_rust_proto",
+        ":configs_rust",
+        "//ledare/signoff/drc:judge_config_rust_proto",
         "//third_party/drc:decks_rust_proto",
         "@crates//:buffa",
         "@rules_rust//rust/runfiles",
     ],
-)
-
-# The catalogue's hazards, found from its descriptor, with a descriptor's
-# answers: what the catalogue's judging and the tests read, as the sign-off
-# program does, in a library that judges nothing, with an extension of its
-# own (`hazards_extension`), which loads no other crate of sign-off's.
-py_library(
-    name = "hazards",
-    srcs = ["hazards.py"],
-    deps = [
-        ":hazards_extension",
-        "//ledare/pdk:pdk_py_pb2",
-        "//ledare/pdk:signoff_py_pb2",
-    ],
-)
-
-# The hazards from Rust against Python's reflection on the catalogue, as
-# hazards.py found them, and the answers' bytes.
-py_test(
-    name = "hazards_test",
-    size = "small",
-    srcs = ["hazards_test.py"],
-    python_version = PYTHON_VERSION,
-    deps = [
-        ":hazards",
-        "//ledare/pdk:pdk_py_pb2",
-        "//ledare/pdk:signoff_py_pb2",
-    ],
-)
-
-# The descriptors of signoff.proto and of every file that it imports, by
-# which the crate `signoff_hazards` finds the catalogue's hazards, which it
-# compiles in. They hold no comments (proto_library's descriptor sets hold
-# no source info), so that a comment's edit reruns nothing.
-descriptor_set(
-    name = "signoff_descriptors",
-    visibility = ["//visibility:private"],
-    deps = ["//ledare/pdk:signoff_proto"],
-)
-
-# The catalogue's hazards from its descriptor, and those that a
-# catalogue's answers leave unchecked (proposals/done/layout_in_rust.md, step
-# 14a).
-rust_library(
-    name = "hazards_rust",
-    srcs = [
-        "hazards.rs",
-        "hazards_tests.rs",
-    ],
-    compile_data = [":signoff_descriptors"],
-    crate_name = "signoff_hazards",
-    crate_root = "hazards.rs",
-    edition = RUST_EDITION,
-    rustc_env = {
-        "SIGNOFF_DESCRIPTORS": "$(execpath :signoff_descriptors)",
-    },
-    visibility = ["//ledare/toolbox/signoff/program:__pkg__"],
-    deps = [
-        "//ledare:build_decode_rust",
-        "@crates//:buffa-descriptor",
-    ],
-)
-
-rust_test(
-    name = "hazards_rust_test",
-    size = "small",
-    # One thread, as every test uses one CPU unless it declares more
-    # (decisions/netlists_and_simulation.md).
-    args = ["--test-threads=1"],
-    crate = ":hazards_rust",
-    edition = RUST_EDITION,
-    deps = [
-        "//ledare/pdk:signoff_rust_proto",
-        "@crates//:buffa",
-    ],
-)
-
-pyo3_module(
-    name = "hazards_extension",
-    srcs = ["hazards_extension.rs"],
-    module = "_hazards",
-    visibility = ["//visibility:private"],
-    deps = [":hazards_rust"],
-)
-
-# The sign-off report begun of the catalogue, with the hazards that it
-# answers as unchecked, as the sign-off program began it until it read the
-# sign-off tool's own configuration (proposals/pdk_packages.md, "Step 2's
-# toolbox split", 2.17): of the tool's agreement test, which holds that
-# configuration's unchecked hazards to it, until 2.18.
-rust_library(
-    name = "report_rust",
-    srcs = ["report.rs"],
-    crate_name = "signoff_report",
-    edition = RUST_EDITION,
-    visibility = ["//ledare/toolbox/signoff/program:__pkg__"],
-    deps = [
-        ":hazards_rust",
-        ":report_rust_proto",
-    ],
-)
-
-rust_test(
-    name = "report_rust_test",
-    size = "small",
-    args = ["--test-threads=1"],
-    crate = ":report_rust",
-    edition = RUST_EDITION,
-    # The tests encode the report, as the program does.
-    deps = ["@crates//:buffa"],
 )
 
 # The package of the checks of the hazards that sign-off checks
@@ -1221,22 +1093,6 @@ py_library(
         "//ledare/pdk:descriptor_answers_py_pb2",
         "//ledare/pdk:estimated_figure_py_pb2",
         "//ledare/pdk:planned_estimates",
-    ],
-)
-
-# What a program that reads a PDK's sign-off file takes of it
-# (signoff_file.rs): the diode bias's and the resistor currents' programs,
-# not the voltage check's, which reads no sign-off file.
-rust_library(
-    name = "signoff_file_rust",
-    srcs = ["signoff_file.rs"],
-    crate_name = "signoff_file",
-    crate_root = "signoff_file.rs",
-    edition = RUST_EDITION,
-    deps = [
-        ":readings_rust",
-        "//ledare/pdk:pdk_rust_proto",
-        "//ledare/pdk:signoff_rust_proto",
     ],
 )
 
@@ -2373,10 +2229,9 @@ py_library(
     srcs = ["report_goldens.py"],
     tags = ["judges"],
     deps = [
-        ":hazards",
         ":report_golden_py_pb2",
         ":report_py_pb2",
-        "//ledare/pdk:signoff_py_pb2",
+        "//ledare/pdk:signoff_tool_py_pb2",
         "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
@@ -2475,50 +2330,16 @@ py_binary(
     ],
 )
 
-# The hazards whose fixtures the program checks: the suite's but the
-# antenna's, which a deck answers on every PDK.
-_CONFORMANCE_HAZARDS = [
-    "contact_coverage",
-    "device_sizes",
-    "matched_cuts",
-    "mos_capacitor_area",
-    "redundant_cuts",
-    "routing_over_resistors",
-    "speed_critical_fanout",
-    "tap_contacts",
-    "tap_distance",
-    "well_bias",
-]
-
-# The fixtures that the program reports: the hazards', the antenna's among
-# them, whose report the suite reads so that the program's failure on it
-# fails the suite, though a deck answers its hazard; and the variants.
-_CONFORMANCE_CASES = _CONFORMANCE_HAZARDS + [
-    "antenna",
-    "matched_cuts_unmatched",
-    "redundant_cuts_stated",
-    "redundant_cuts_two",
-    "repaired_in_cell",
-    "repaired_in_child",
-]
-
-# The fixtures of the checks that read the electromigration check's pool
-# that their own programs report.
-_CONFORMANCE_POOLED = [
-    "preferred_resistors",
-    "resistors",
-]
-
 check_fixtures(
     name = "conformance_fixture_files",
     # Each PDK's catalogue filled from Ledare's estimates, which the reports
     # are written by.
     answers = PDKS,
     check = "conformance",
-    drawn = {case: PDKS for case in _CONFORMANCE_CASES},
+    drawn = {case: PDKS for case in CONFORMANCE_CASES},
     generator = ":conformance_fixtures",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
-    hazards = _CONFORMANCE_HAZARDS,
+    hazards = CONFORMANCE_HAZARDS,
     # The resistor currents' fixture, beyond the figures of each PDK's answer
     # to them, and the guideline's, beyond the current that the PDK prefers,
     # whose reports by each program the suite reads, as they hold them; and
@@ -2541,14 +2362,14 @@ check_fixtures(
         ],
         "resistor_currents": [
             "%s_%s" % (case, pdk)
-            for case in _CONFORMANCE_POOLED
+            for case in CONFORMANCE_POOLED
             for pdk in PDKS
         ],
         "voltages": ["voltage_%s" % pdk for pdk in PDKS],
     },
     pooled = {
         case: PDKS
-        for case in _CONFORMANCE_POOLED + [
+        for case in CONFORMANCE_POOLED + [
             "high_voltage_well",
             "poly",
             "voltage",
@@ -2571,12 +2392,16 @@ check_fixtures(
     # estimates, as the sign-off checks' action writes it.
     reports = [
         "%s_%s" % (case, pdk)
-        for case in _CONFORMANCE_CASES
+        for case in CONFORMANCE_CASES
         for pdk in PDKS
     ],
     # The poly checks' fixture, on which the toolbox's test of the programs'
-    # refusal of another check's readings runs them.
-    visibility = ["//ledare/toolbox/signoff:__pkg__"],
+    # refusal of another check's readings runs them; and the PDKs' packages,
+    # whose conformance suites read the fixtures (conformance.bzl).
+    visibility = [
+        "//ledare/toolbox/signoff:__pkg__",
+        "//pdks:__subpackages__",
+    ],
 )
 
 # The fixtures of the suite's checks that read simulations, whose Python it
@@ -2599,85 +2424,61 @@ py_library(
     ],
 )
 
-# Whether each PDK's answers to the hazards catch what they claim to: each
-# fixture checked as the descriptor answers its hazard, by the deck that it
-# names, which must check every rule that the answer names and report one
-# of them, by Ledare's check, or as unchecked. One target for each PDK of
-# pdks.bzl, with the tools that the layout tests get: one DRC of each
-# fixture that a deck's answer claims, and the program's reports of the
+# The conformance suite's program and what it imports, which each PDK's
+# package's suite runs (`hazard_conformance_test`, conformance.bzl): whether
+# each PDK's answers to the hazards catch what they claim to, each fixture
+# checked as the PDK answers its hazard, by the deck that it names, which must
+# check every rule that the answer names and report one of them, by Ledare's
+# check, or as unchecked, with the tools that the layout tests get: one DRC of
+# each fixture that a deck's answer claims, and the program's reports of the
 # others, which the build writes (`conformance_fixture_files`).
-# Medium, as they run DRC: they took 7.9 s on gf180mcuD and 4.9 s on sky130A
-# at 7 jobs (2026-11-26), and 38.9 s and 21.2 s in a run of 4,224 tests at 16
-# jobs (2026-11-22), when they measured the fixtures themselves.
-[
-    py_test(
-        name = "conformance_" + pdk,
-        size = "medium",
-        srcs = ["conformance_test.py"],
-        args = [pdk],
-        data = ["fixtures/%s.answers.binpb" % pdk] + [
-            "fixtures/%s_%s.report.binpb" % (case, pdk)
-            for case in _CONFORMANCE_CASES
-        ] + [
-            "fixtures/%s_%s.resistor_currents_report.binpb" % (case, pdk)
-            for case in _CONFORMANCE_POOLED
-        ] + [
-            "fixtures/preferred_resistors_%s.preferred_resistor_currents_report.binpb" % pdk,
-            "fixtures/high_voltage_well_%s.high_voltage_wells_report.binpb" % pdk,
-            "fixtures/voltage_%s.voltages_report.binpb" % pdk,
-            "fixtures/poly_%s.poly_currents_report.binpb" % pdk,
-            "fixtures/poly_%s.narrow_poly_report.binpb" % pdk,
-        ],
-        main = "conformance_test.py",
-        python_version = PYTHON_VERSION,
-        deps = [
-            "//ledare:exceptions_py_pb2",
-            "//ledare:runfiles",
-        ] + [
-            ":fixtures",
-            ":hazard_fixtures",
-            ":hazards",
-            ":pool_readings",
-            ":programs",
-            ":report_py_pb2",
-            ":reports_py_pb2",
-            "//ledare/layout:cells",
-            "//ledare/layout:gds",
-            "//ledare/pdk",
-            "//ledare/pdk:testing",
-            "//ledare/quantity",
-            "//ledare/signoff/drc:klayout_report",
-            "//ledare/signoff/electromigration:limits",
-            "//ledare/signoff/high_voltage_wells:high_voltage_wells_report_py_pb2",
-            "//ledare/signoff/lvs:lvs_report_py_pb2",
-            "//ledare/signoff/matching:matching_program",
-            "//ledare/signoff/poly_currents:poly_currents_report_py_pb2",
-            "//ledare/signoff/reading_tests:processes",
-            "//ledare/signoff/reading_tests:shortfalls_py_pb2",
-            "//ledare/signoff/resistor_currents:resistor_currents_report_py_pb2",
-            "//ledare/signoff/voltages:voltages_report_py_pb2",
-            "//ledare/spec:conditions",
-            "//ledare/toolbox/drc:drc_check",
-            "//ledare/toolbox/signoff/electromigration:electromigration_program",
-            "//ledare/toolbox/signoff/poly_currents:poly_currents_constants",
-            PDK_TARGETS[pdk].signoff_lib,
-            PDK_TARGETS[pdk].physical_verification,
-            "//ledare/pdk:check_estimates",
-            "//ledare/pdk:estimate_part_py_pb2",
-            "//ledare/pdk:estimates_py_pb2",
-            "//ledare/pdk:pdk_py_pb2",
-            "//ledare/pdk:signoff",
-            "//ledare/pdk:signoff_py_pb2",
-            "@rules_python//python/runfiles",
-        ] + [
-            # Ledare's estimates of the checks' figures that the PDK leaves
-            # out, which the checks hold, and so the fixtures.
-            pdk_estimate(pdk, estimate)
-            for estimate in estimates_of(pdk, "signoff")
-        ],
-    )
-    for pdk in PDKS
-]
+exports_files(
+    ["conformance_test.py"],
+    visibility = ["//pdks:__subpackages__"],
+)
+
+py_library(
+    name = "conformance_suite",
+    testonly = True,
+    visibility = ["//pdks:__subpackages__"],
+    deps = [
+        ":fixtures",
+        ":hazard_fixtures",
+        ":pool_readings",
+        ":programs",
+        ":report_py_pb2",
+        ":reports_py_pb2",
+        "//ledare:exceptions_py_pb2",
+        "//ledare:runfiles",
+        "//ledare/layout:cells",
+        "//ledare/layout:gds",
+        "//ledare/pdk",
+        "//ledare/pdk:check_estimates",
+        "//ledare/pdk:estimate_part_py_pb2",
+        "//ledare/pdk:estimates_py_pb2",
+        "//ledare/pdk:list_py_pb2",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:signoff",
+        "//ledare/pdk:signoff_py_pb2",
+        "//ledare/pdk:testing",
+        "//ledare/quantity",
+        "//ledare/signoff/drc:klayout_report",
+        "//ledare/signoff/electromigration:limits",
+        "//ledare/signoff/high_voltage_wells:high_voltage_wells_report_py_pb2",
+        "//ledare/signoff/lvs:lvs_report_py_pb2",
+        "//ledare/signoff/matching:matching_program",
+        "//ledare/signoff/poly_currents:poly_currents_report_py_pb2",
+        "//ledare/signoff/reading_tests:processes",
+        "//ledare/signoff/reading_tests:shortfalls_py_pb2",
+        "//ledare/signoff/resistor_currents:resistor_currents_report_py_pb2",
+        "//ledare/signoff/voltages:voltages_report_py_pb2",
+        "//ledare/spec:conditions",
+        "//ledare/toolbox/drc:drc_check",
+        "//ledare/toolbox/signoff/electromigration:electromigration_program",
+        "//ledare/toolbox/signoff/poly_currents:poly_currents_constants",
+        "@rules_python//python/runfiles",
+    ],
+)
 
 # Helper binary for `mim_array_scaling_test`, wrapped in `exec_program` so
 # exact emitted cell counting on the 1,024-unit MIM array runs optimized.
@@ -2725,16 +2526,14 @@ rust_test(
         "//ledare/toolbox/signoff/electromigration:electromigration_report_program",
         "//ledare/toolbox/signoff/electromigration:gf180mcuD_filled_config",
         "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
-        "//pdks/gf180mcuD:gf180mcuD_matching_answers",
-        "//pdks/gf180mcuD:gf180mcuD_signoff_binpb",
+        "//pdks/gf180mcuD:matching_config",
     ],
     edition = RUST_EDITION,
     env = {
         "ELECTROMIGRATION_PROGRAM": "$(rlocationpath //ledare/toolbox/signoff/electromigration:electromigration_report_program)",
         "GF180MCUD_DESCRIPTOR": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)",
         "GF180MCUD_ELECTROMIGRATION_CONFIG": "$(rlocationpath //ledare/toolbox/signoff/electromigration:gf180mcuD_filled_config)",
-        "GF180MCUD_MATCHING_ANSWERS": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_matching_answers)",
-        "GF180MCUD_SIGNOFF": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_signoff_binpb)",
+        "GF180MCUD_MATCHING_CONFIG": "$(rlocationpath //pdks/gf180mcuD:matching_config)",
         "MATCHING_PROGRAM": "$(rlocationpath //ledare/signoff/matching:matching_report_program)",
         "MIM_CELL_COUNTS_PROGRAM": "$(rlocationpath :mim_array_cell_counts_program)",
     },

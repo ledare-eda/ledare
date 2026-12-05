@@ -18,13 +18,14 @@
 //! matching_reading.py sets them on table.py's. A guideline's line gets its
 //! basis here, as `_matching_basis_lines` gives it, not in the hazard loop.
 
+use circuit_rust_proto::ledare::match_group::Geometry;
 use estimated_figure_rust_proto::ledare::EstimatedFigure;
 use listing::{Dict, Entry, Taken};
 use matching_reading::{CHECK, apply_known, apply_taking, as_taken, mark_known, rules_of};
 use matching_report_rust_proto::ledare::{MatchingGroup, MatchingReport};
 use matching_rules::{normal_name, three_digits};
 use python_format::format_g;
-use signoff_rust_proto::ledare::{Omission, Signoff, matched_sizes};
+use signoff_rust_proto::ledare::{MatchingFigures, Omission, matched_sizes};
 use signoff_table_rust_proto::ledare::signoff::table::{
     Acceptance, AcceptedItem, Basis, CheckedBy, Family, Figure, Group, Item, LeftOut, Line, Place,
     Purpose, Rating, Sentence, Source, estimate_note, held_estimate, left_out::Whose, resting,
@@ -43,7 +44,8 @@ mod tests;
 
 /// The matching rule that a group's waivers of the keep-off concern,
 /// GF180MCU's MP.10 (`_NO_UNRELATED`).
-const NO_UNRELATED: &str = "no unrelated conductors";
+pub(crate) const NO_UNRELATED: &str =
+    match_properties::geometry(Geometry::NO_UNRELATED_CONDUCTORS).word;
 
 /// The reader of Ledare's estimates whose listing the line's are
 /// (`matching_estimates_listing`), as `--estimate-reader` names it.
@@ -65,7 +67,7 @@ pub const CROSSING: &str = "crossing";
 const SIZES: &str = "Non-minimum size";
 
 /// The rule that the non-minimum size is, and that an estimate holds.
-const SIZE_RULE: &str = "non-minimum size";
+const SIZE_RULE: &str = match_properties::geometry(Geometry::NON_MINIMUM_SIZE).word;
 
 /// What the guideline line adds of its scope (`_matching_basis_lines`).
 const SCOPE: &str =
@@ -73,8 +75,9 @@ const SCOPE: &str =
 
 /// What the matching line says of a PDK's sources beside its rules
 /// (`matching_left_out`), each with whose reason it is where it says what
-/// they leave out: what they leave out (`left_out.matching`), the PDK's;
-/// and the non-minimum size by the PDK's answer (`matching.sizes`): why it
+/// they leave out: what they leave out (the PDK's list's
+/// `invariant_left_out` of `matching`), the PDK's; and the non-minimum size
+/// by the PDK's figures (`MatchingFigures.sizes`): why it
 /// isn't checked, the PDK's, or the multiple that it holds, from its source
 /// or by Ledare's estimate that the report names, which says what the rule
 /// holds, not what is left out, of no one's (`whose` None): a note.
@@ -85,16 +88,11 @@ pub struct Omitted {
 }
 
 /// What the matching line says of the PDK's sources beside its rules
-/// (`matching_left_out`).
-pub fn matching_left_out(answers: &Signoff, estimated: &[EstimatedFigure]) -> Vec<Omitted> {
-    matching_left_out_with(&answers.left_out.matching, answers, estimated)
-}
-
-/// What the matching line says of the PDK's sources beside its rules,
-/// taking the PDK's matching omissions directly (from `PdkList`).
-pub fn matching_left_out_with(
+/// (`matching_left_out`): `omissions`, what they leave out, from the PDK's
+/// list, and the non-minimum size by `figures`, the PDK's matching figures.
+pub fn matching_left_out(
     omissions: &[Omission],
-    answers: &Signoff,
+    figures: &MatchingFigures,
     estimated: &[EstimatedFigure],
 ) -> Vec<Omitted> {
     let mut found: Vec<Omitted> = omissions
@@ -104,7 +102,7 @@ pub fn matching_left_out_with(
             whose: Some(Whose::PDK),
         })
         .collect();
-    let sizes = &answers.matching.sizes;
+    let sizes = &figures.sizes;
     let omitted = |reason: String, whose: Option<Whose>| Omitted {
         omission: Omission {
             what: SIZES.to_string(),
@@ -265,8 +263,8 @@ fn left_sentence(omitted: &Omitted) -> Sentence {
     }
 }
 
-/// A listed item, "M2/M1: dummies", as the report names its group's rule,
-/// "M1/M2: dummies": its group's name normalized as the test reads it
+/// A listed item, "M2/M1: end_dummies", as the report names its group's
+/// rule, "M1/M2: end_dummies": its group's name normalized as the test reads it
 /// (`matching_rules::normal_name`); None of one that isn't a group and a
 /// rule.
 pub(crate) fn normal_item(item: &str) -> Option<String> {
@@ -307,7 +305,7 @@ fn holds(quantity: &str, limit: f64, unchecked: &str) -> bool {
 /// its bound.
 type Listings = Dict<(String, Option<f64>)>;
 
-/// Each group's rules as items, "M1/M2: dummies" each (`RULE`), with what
+/// Each group's rules as items, "M1/M2: end_dummies" each (`RULE`), with what
 /// the report measured of it, and each drawing's conductors over or under
 /// it (`CROSSING`); a group that isn't checked an item of its own, with why
 /// (`GROUP`). A figure holds a rule as `holds` says; its ratio is to that
@@ -411,9 +409,10 @@ fn items(report: &MatchingReport, listings: &Listings) -> Vec<Item> {
 
 /// The notes of the rules that `groups` fall short of as in their holders'
 /// cells by themselves (`Group.inner`), one of each holder in the order
-/// that its first group comes, "`X1:M1/M2` (dummies) falls short as in X1's
-/// cell by itself, which its block's own test checks", as table.py's
-/// `matching_line` words them: the line's words of them, and the gate's.
+/// that its first group comes, "`X1:M1/M2` (end dummies) falls short as in
+/// X1's cell by itself, which its block's own test checks", each rule by
+/// its label (`label`), as table.py's `matching_line` words them: the
+/// line's words of them, and the gate's.
 /// The holder is the first instance of the group's path (X1 of
 /// "X1/X3:M1/M2").
 pub fn inner_notes(groups: &[Group]) -> Vec<String> {
@@ -422,7 +421,8 @@ pub fn inner_notes(groups: &[Group]) -> Vec<String> {
         let name = group.name.as_str();
         let path = name.split_once(':').map_or(name, |(path, _)| path);
         let holder = path.split_once('/').map_or(path, |(first, _)| first);
-        let words = format!("{} ({})", code(name), and(&group.inner));
+        let rules: Vec<&str> = group.inner.iter().map(|rule| label(rule)).collect();
+        let words = format!("{} ({})", code(name), and(&rules));
         match inner.iter_mut().find(|(h, _)| *h == holder) {
             Some((_, found)) => found.push(words),
             None => inner.push((holder, vec![words])),
@@ -438,6 +438,12 @@ pub fn inner_notes(groups: &[Group]) -> Vec<String> {
             )
         })
         .collect()
+}
+
+/// A rule in prose, its label: "end dummies" of `end_dummies`, as a level's
+/// label names it; a rule that names no property itself.
+pub(crate) fn label(rule: &str) -> &str {
+    match_properties::label_of(rule).unwrap_or(rule)
 }
 
 /// The drawing whose conductors a crossing's item is of: its place's, ""
@@ -522,7 +528,7 @@ pub fn matching_line(
     let held_by: Vec<(&str, &EstimatedFigure)> = estimated
         .items
         .iter()
-        .map(|(_, e)| (SIZE_RULE, e))
+        .map(|(_, e)| (label(SIZE_RULE), e))
         .collect();
     let mut given_sentences = Vec::new();
     for (name, e) in &estimated.items {
@@ -580,7 +586,7 @@ pub fn matching_line(
         ..CheckedBy::default()
     };
     for (name, e) in &estimated.items {
-        let mut found = held(e, SIZE_RULE, &taken);
+        let mut found = held(e, label(SIZE_RULE), &taken);
         found.ledares = vec![Figure {
             name: String::new(),
             value: limits.get(name).copied().unwrap_or(0.0),
@@ -709,47 +715,26 @@ fn by_of(groups: &[String]) -> String {
 /// alone, where the PDK names none of the check's rules as a guideline and
 /// none of what its sources leave out is one; else that line of the rules
 /// that intent requires, and a line of the PDK's guidelines, of the rules
-/// that its sign-off file names (`matching.guideline_rules`) and the
-/// non-minimum size where its answer is a guideline's, in Guidelines:
-/// "Matching guidance" of several, "Matched pair size" of the size alone,
-/// what checked it the groups' intents, its sources and its purpose, its
-/// result the intent scope too, and its Not OK Not followed. Each line has
-/// the block's entries of its rules alone, a waiver of the keep-off the
-/// line of the rule that it waives, and the estimates the guidelines'.
-pub fn matching_lines(
-    report: &MatchingReport,
-    answers: &Signoff,
-    listed: &Listed,
-    block: &Block,
-) -> Result<Vec<Line>, String> {
-    let guideline_rules: Vec<String> = answers
-        .matching
-        .guideline_rules
-        .iter()
-        .map(|entry| entry.name.clone())
-        .collect();
-    matching_lines_with_list(
-        report,
-        answers,
-        &answers.left_out.matching,
-        &guideline_rules,
-        listed,
-        block,
-    )
-}
-
-/// The matching test's lines, taking the PDK's matching omissions and
-/// guideline rule classification directly from `PdkList`.
+/// that its list names as guidelines (`guideline_rules`, its
+/// `guideline_matching_rules`), with their sources in its matching figures
+/// (`figures.guideline_rules`), and the non-minimum size where its answer is
+/// a guideline's, in Guidelines: "Matching guidance" of several, "Matched
+/// pair size" of the size alone, what checked it the groups' intents, its
+/// sources and its purpose, its result the intent scope too, and its Not OK
+/// Not followed. Each line has the block's entries of its rules alone, a
+/// waiver of the keep-off the line of the rule that it waives, and the
+/// estimates the guidelines'. `omissions` are what the PDK's sources leave
+/// out of the check, of its list.
 pub fn matching_lines_with_list(
     report: &MatchingReport,
-    answers: &Signoff,
+    figures: &MatchingFigures,
     omissions: &[Omission],
     guideline_rules: &[String],
     listed: &Listed,
     block: &Block,
 ) -> Result<Vec<Line>, String> {
-    let omissions = matching_left_out_with(omissions, answers, &report.estimated);
-    let sizes = &answers.matching.sizes;
+    let omissions = matching_left_out(omissions, figures, &report.estimated);
+    let sizes = &figures.sizes;
     let mut guide_rules: Vec<&str> = Vec::new();
     for rule in guideline_rules {
         if !guide_rules.contains(&rule.as_str()) {
@@ -807,8 +792,7 @@ pub fn matching_lines_with_list(
     };
     let rule_line = matching_line(&rules_report, &rules_listed, block, &of(false))?;
     let guide_line = matching_line(&guide_report, &guide_listed, block, &of(true))?;
-    let mut sources: Vec<&str> = answers
-        .matching
+    let mut sources: Vec<&str> = figures
         .guideline_rules
         .iter()
         .filter(|entry| guide_rules.contains(&entry.name.as_str()))
@@ -1092,7 +1076,8 @@ pub fn problems_of_line(line: &Line) -> Vec<String> {
                     .any(|i| i.role == RULE && i.over && i.item == named && i.quantity == *rule);
                 if !over {
                     found.push(format!(
-                        "its group `{}` falls short of {rule} as in its holder's cell, of no over rule",
+                        "its group `{}` falls short of `{rule}` as in its holder's cell, of no over \
+                         rule",
                         group.name
                     ));
                 }
@@ -1263,7 +1248,7 @@ fn estimate_problems(line: &Line, by: &CheckedBy) -> Vec<String> {
     let mut found = Vec::new();
     for held in &by.estimates {
         let one = matches!(held.ledares.as_slice(), [figure] if figure.name.is_empty());
-        if held.holds != SIZE_RULE || held.unit != "times the least" || !one {
+        if held.holds != label(SIZE_RULE) || held.unit != "times the least" || !one {
             found.push(format!("its estimate {} isn't of the sizes", held.estimate));
         }
         let short = line

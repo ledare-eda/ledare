@@ -319,7 +319,7 @@ sidewall coupling: they are 1.4 µm apart on gf180mcuD's `m3`, five spacings, so
 up to four times draws the same, and the lowering fits up to 12 times on
 gf180mcuD and 16 on sky130A. The worst over the nominal step bench's directions
 and outputs, with the spec's output-to-bias coupling and the matched group's
-`same metal`:
+`equal_metal_coverage`:
 
 |  | Cell | Output-to-bias coupling | Bias kick | `outa` within 1 % | Same metal |
 | -- | -- | -- | -- | -- | -- |
@@ -337,10 +337,10 @@ and 0.4 ns beyond the shield, in 1.1 % more area than the shield's, where the
 wider cell moves the units off its centre: after layout, `outd`'s ratio moves
 0.066 ppm per %/mm of current-factor gradient against the shield's 0.051, and
 0.020 against 0.016 ppm per mV/mm of threshold gradient. Neither changes
-`same metal`, as the columns stand beside the rows, and the full spec passes
-with the shield and with 12 (gf180mcuD) and 16 (sky130A) times. The variants
-without the shield were scratch layouts that blanked the two columns' glyphs,
-each given to the sweep as its `--layout`.
+`equal_metal_coverage`, as the columns stand beside the rows, and the full spec
+passes with the shield and with 12 (gf180mcuD) and 16 (sky130A) times. The
+variants without the shield were scratch layouts that blanked the two columns'
+glyphs, each given to the sweep as its `--layout`.
 
 The shield buys the bank little, then, but the bank keeps it: the blocks are
 examples and tests of the API as well as designs, and the bank is the block
@@ -684,9 +684,9 @@ crossing's `m3` and `m4` stand over 0.034 % of M1's and of M2's gate area,
 `m2`: over 21.2 % of M0's gate area on gf180mcuD and 21.1 % of M1's and M2's, as
 the middle rows collect the reference's drains as well as their sources, and
 over 14 % of M3's and M4's (10.8, 10.6 and 7.2 % on sky130A): the bank's
-`same metal` shortfall. The unit outputs have equal coverage and meet every
-precise geometric requirement. Stated in the routing picture that the bank drew
-then, the same metal held neither way: kept off the gates
+`equal_metal_coverage` shortfall. The unit outputs have equal coverage and meet
+every precise geometric requirement. Stated in the routing picture that the bank
+drew then, the same metal held neither way: kept off the gates
 (`same_metal(..., coverage="none")`), the lowering refuses after its solver's
 budget runs out (commit 3bfb2c465); covered alike (`coverage="equal"`), it
 refuses in under 4 s on either PDK, as what covers M0's gates stands where the
@@ -736,10 +736,11 @@ current factor. Worst over the direction, before / after layout:
   common shift, the same for every output before layout, as the array's centre
   is off the cell's, which moves the ratios by the outputs' drain voltage
   against the diode's; after layout the wiring moves it, by up to 0.05 ppm per
-  %/mm. Before layout too the figures follow the cell drawn, as the gradient
-  takes each finger's place in it: the diagram's, smaller than the picture's,
-  moved them from 0.022 and 0.054 ppm per mV/mm, and after layout sky130A's
-  threshold's up to 1.7 times, from 0.018.
+  %/mm. Before layout the figures followed the cell drawn, as the gradient took
+  each finger's place in it, while the check before layout measured them, which
+  now leaves the gradients' test to the check after layout: the diagram's,
+  smaller than the picture's, moved them from 0.022 and 0.054 ppm per mV/mm, and
+  after layout sky130A's threshold's up to 1.7 times, from 0.018.
 - Against the limits, 350 ppm per mV/mm and 3500 ppm per %/mm, the array takes
   at most 0.009 % and 0.003 %. A scratch copy of the bank, drawn by the rows
   engine with each transistor's units together (`M4` in the top two rows and one

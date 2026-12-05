@@ -12,6 +12,7 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:ledare.bzl", "ledare_verification")
+load("//ledare:pdk.bzl", "ledare_matching_config", "ledare_pool_answers")
 load("//ledare/layout/golden:spdx.bzl", "golden_spdx_header")
 load("//ledare/spec/measurements:measurement.bzl", "ledare_measurement")
 load("//ledare/toolbox/drc:defs.bzl", "drc_tool")
@@ -176,6 +177,30 @@ drc_tool(
     name = "public_drc_tool",
     testonly = True,
     decks = "//third_party/drc/gf180mcuD:drc_config",
+    # Its judge configuration, a textproto of this package's, which the
+    # macro compiles (`<name>_judge`), so that a PDK outside
+    # `//ledare:internal` needs none of Ledare's internal schema targets.
+    judge = "public_drc_judge.txtpb",
+)
+
+# The layout pools' answers, which the pools give as their `figures`: the
+# descriptor's sign-off figures filled from the estimates that the pools'
+# planning reads.
+ledare_pool_answers(
+    name = "public_pool_answers",
+    testonly = True,
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    estimates = ["//pdks/sky130A:estimated_electromigration_at_125c"],
+)
+
+# The matching invariant's configuration, which `ledare_pdk.matching` takes:
+# the figures and poly's resistance, textprotos of this package's, which the
+# rule compiles and fills from the PDK's estimates of `matching` (none here).
+ledare_matching_config(
+    name = "public_matching_config",
+    testonly = True,
+    figures = "public_matching.txtpb",
+    poly_resistance = "public_poly_resistance.txtpb",
 )
 
 # Its configuration is a textproto of this package's, which the macro compiles
@@ -313,17 +338,20 @@ build_test(
     targets = [
         ":public_channel_pool",
         ":public_drc_tool",
+        ":public_drc_tool_judge",
         ":public_electromigration_config",
         ":public_electromigration_pool",
         ":public_electromigration_tool",
         ":public_hot_carriers_config",
         ":public_hot_carriers_tool",
         ":public_magic_extraction",
+        ":public_matching_config",
         ":public_narrow_poly_config",
         ":public_narrow_poly_tool",
         ":public_netgen_lvs",
         ":public_ngspice_simulator",
         ":public_pdk_fill",
+        ":public_pool_answers",
         ":public_poly_currents_config",
         ":public_poly_currents_tool",
         ":public_preferred_resistor_currents_config",

@@ -354,6 +354,9 @@ description
   so a schematic that must is a script. A port that no pin is on says so, as the
   capacitor array's substrate: `ground("vss", no_connect = True)`. Neither
   changes the circuit. A bench's netlist isn't held to it.
+- No two of a module's nets, and no two of its parts, differ only in case, as
+  `en` and `eN` do: SPICE reads them as one, so the schematic's build refuses
+  them where they are written.
 - A schematic is pure by construction: a file is data, and a script calls only
   what its host gives it, so the build caches the circuit that it makes.
 - Declare schematic requirements in the file's `intents`, a list of the
@@ -874,16 +877,16 @@ cycles centred on it, and a test of the type on the bench's fixture checks that
 under gradients, and with an offset 5 mV from zero, the decisions change within
 a microvolt of it (`strongarm_offsets_test.py`).
 
-The block needs a layout: the spec check reads the cells that the block's layout
-action drew and recognises their fingers (`fingers.py`), and after layout finds
-each extracted device in that cell, so the test runs on both netlists. Under a
-gradient the netlister writes the schematic's MOSFETs a finger at a time at
-their drawn places, each with a source at its gate for the threshold, or its
-instance multiplier scaled for the current factor, and shifts the extracted
-netlist's fingers alike. A block without a layout fails the test, saying so. A
-Monte Carlo sample under a gradient is the same sample as without one to first
-order: a device of several fingers written a finger at a time takes its fingers'
-random values, whose sum is the whole device's.
+The block needs a layout: the spec check after layout reads the cells that the
+block's layout action drew and finds each extracted device in that cell, whose
+fingers it shifts by their places, each with a source at its gate for the
+threshold, or its instance multiplier scaled for the current factor. The check
+before layout reads none of the block's layout, so it leaves the test to the
+check after layout, prints it as Unchecked and passes; the gradients' figures
+are the extracted netlist's alone. A block without a layout fails the test,
+saying so. A Monte Carlo sample under a gradient is the same sample as without
+one to first order: a device of several fingers written a finger at a time takes
+its fingers' random values, whose sum is the whole device's.
 
 ### What the block costs
 
@@ -904,13 +907,18 @@ block's limits and where they come from.
 - **Area.** `layout().width` and `layout().area` are the size of the layout that
   the block's layout draws from its parameters: its cell's bounding box, over
   every shape, pin and placed block, as a parent places it, in meters and square
-  meters. The spec check reads it from the cells that the block's layout action
-  (`:<block>_<pdk>_layout`) drew, when a test first asks, and it is the same
-  before and after layout, so a layout that outgrows its limit fails the spec
-  test before DRC and LVS run; a layout that can't be drawn fails its layout
-  action, and the spec checks fail to build. The double tail stands on the
-  capacitor array's top edge, so it is no wider than the array's column, and no
-  floorplan gives it more room than its cell had, with a quarter more
+  meters. The spec check after layout reads it from the cells that the block's
+  layout action (`:<block>_<pdk>_layout`) drew, when a test first asks, so a
+  layout that outgrows its limit fails `:<block>_<pdk>_postlayout`. The check
+  before layout reads none of the block's layout: it leaves a test that reads
+  the size to the check after layout, prints it as Unchecked and passes, so it
+  builds and runs whether or not the layout draws. A layout that can't be drawn
+  fails its layout action and the checks after it. Give the size a test of its
+  own, without measures, as below: the spec's checker refuses a test that reads
+  it and measures anything, so that the check before layout loses no measure
+  when it leaves the test out. The double tail stands on the capacitor array's
+  top edge, so it is no wider than the array's column, and no floorplan gives it
+  more room than its cell had, with a quarter more
   (`blocks/double_tail/double_tail.spec`):
 
   ```python
@@ -1562,19 +1570,19 @@ mismatch as the block takes them. The moderate and precise helpers emit those
 requirements by default. It reads two checks from the target's exceptions file
 (below): `symmetry`, a parasitic that differs from its mirror image's, as the
 report names it, `capacitance between M1.d and vss`, and a group's coupling,
-`M0/M1/M2: same coupling`; and `drops`, a group whose drops fall short, or whose
-members are off at the typical state, `M1/M2`. A mirrored capacitance comparison
-is always named by the lexicographically first of the two net pairs, even when
-that side is `0 fF` and has no capacitor card in the extracted netlist; if a
-`known_violation` entry lists the mirror-image name, the symmetry test fails and
-names the canonical comparison to copy in its place. It passes if exactly those
-fall short, each with why (`known_violation` with `check: "symmetry"` or
-`"drops"`). The drops are a check of their own, as they alone read a DC state: a
-block whose spec declares none, and whose groups ask for them, names them in an
-`unchecked` entry once (`check: "drops"`), which the test requires there and
-refuses where the spec declares a DC state or no group asks for the drops, and
-it reports them unchecked. Without symmetric or mirrored pairs, or matched
-groups, it passes trivially.
+`M0/M1/M2: equal_coupling_per_unit`; and `drops`, a group whose drops fall
+short, or whose members are off at the typical state, `M1/M2`. A mirrored
+capacitance comparison is always named by the lexicographically first of the two
+net pairs, even when that side is `0 fF` and has no capacitor card in the
+extracted netlist; if a `known_violation` entry lists the mirror-image name, the
+symmetry test fails and names the canonical comparison to copy in its place. It
+passes if exactly those fall short, each with why (`known_violation` with
+`check: "symmetry"` or `"drops"`). The drops are a check of their own, as they
+alone read a DC state: a block whose spec declares none, and whose groups ask
+for them, names them in an `unchecked` entry once (`check: "drops"`), which the
+test requires there and refuses where the spec declares a DC state or no group
+asks for the drops, and it reports them unchecked. Without symmetric or mirrored
+pairs, or matched groups, it passes trivially.
 
 The electromigration test holds the current in the layout's wires and cuts, at
 each DC state and over each activity's period that the spec declares, simulated
@@ -1651,10 +1659,11 @@ On gf180mcuD, which marks a forward-biased diffusion, a junction past its
 forward-bias figure that the block doesn't state fails whatever the exceptions
 file lists, and the file's entry for it is refused: a node's
 `fn: PMOS forward bias` or an item's (`M3: forward V_DB`), with any `at_most`,
-as no larger number accepts it. The ways out are to remove the entry and state
-the junction ([`forward_biased`](intents.md#forward-biased-junctions), which
-draws its marker and rings it), or, as the figure there is the PDK package's
-estimate (`estimated_forward_bias`), to give the block's own figure in an
+as no larger number accepts it. Remove the entry, which is stale either way, and
+then either state the junction
+([`forward_biased`](intents.md#forward-biased-junctions), which draws its marker
+and rings it), or, as the figure there is the PDK package's estimate
+(`estimated_forward_bias`), give the block's own figure in an
 `estimate_override` of it, with why, from the block's own evidence of where its
 junctions conduct; a junction that the new figure holds needs no statement, and
 one past it still does.
@@ -1844,11 +1853,11 @@ fall short of the PDK's least against its channels, `substrate` or
 `contact_coverage`, a net and a layer whose shapes run further without a contact
 than the PDK allows, `vdd: diff`, `vss: li`, the last three of which the
 sign-off test reads, all of which hold a figure; `matching`, a group and a
-geometric rule, `M1/M2: dummies`; `symmetry`, a parasitic or a group's coupling;
-`drops`, a group, `M1/M2`; `drc`, a rule of DRC's decks as the DRC test prints
-it, its name in its deck's report (`M1.1`) or Magic's description of it;
-`antenna`, a hazard that a deck answers, which DRC's action runs too, a rule in
-the same form, which the DRC test tells from DRC's own by the PDK's answer
+geometric rule, `M1/M2: end_dummies`; `symmetry`, a parasitic or a group's
+coupling; `drops`, a group, `M1/M2`; `drc`, a rule of DRC's decks as the DRC
+test prints it, its name in its deck's report (`M1.1`) or Magic's description of
+it; `antenna`, a hazard that a deck answers, which DRC's action runs too, a rule
+in the same form, which the DRC test tells from DRC's own by the PDK's answer
 (`ANT.16_i_ANT.2` on gf180mcuD, `.met1.1` on sky130A); `postlayout`, a test of
 the spec and an expectation, `delay: energy`, as the qualification table names
 its rows, which falls short after layout at any of its conditions; `well_bias`,
@@ -2147,21 +2156,21 @@ known_violation {
   pdk: "sky130A"
   why: "a plain pair: the quad decides too slowly (README.md)"
   item { name: "M1/M2: interdigitation" }
-  item { name: "M1/M2: common centroid" }
+  item { name: "M1/M2: common_centroid" }
 }
 
 known_violation {
   check: "matching"
   pdk: "sky130A"
   why: "the pair's row ends on the tail: its dummies' gates would be routed (README.md)"
-  item { name: "M1/M2: dummies" }
+  item { name: "M1/M2: end_dummies" }
 }
 
 known_violation {
   check: "matching"
   pdk: "sky130A"
   why: "the clock's and vdd's columns run over the pair's gates"
-  item { name: "M1/M2: no unrelated conductors" }
+  item { name: "M1/M2: no_unrelated_conductors" }
 }
 
 unchecked {
@@ -2171,20 +2180,23 @@ unchecked {
 ```
 
 A group is named by its members joined by `/`, in any order, and a group of a
-block placed in this one by its instance's path, `X1:M1/M2: same metal`; the
-matching test reads the rules of `RULES` in
-`ledare/signoff/matching/matching_rules.py`, under `matching`, and the symmetry
-test the coupling, `M1/M2: same coupling`, under `symmetry`, and the drops, by
-group, `M1/M2`, under `drops`, of the block's own groups (`RULES` in
-`ledare/signoff/symmetry/mirror.py`); every entry needs a reason. Each test then
-passes if the items that it reads that fall short are exactly those listed, and
-names any other one that does, and any listed one that doesn't, by its item as
-the exceptions file takes it, so copy it from the failure. They aren't tagged
-manual: the group's other rules, and the other groups, stay checked, so that a
-change that draws the pair otherwise is still caught. A reason says why this
-group falls short of this rule, as the StrongARM's and the double tail's
-exceptions files do: a missing dummy at a row's end, which the block can put
-there with `row(..., dummies=1)` (see "Dummies" in
+block placed in this one by its instance's path,
+`X1:M1/M2: equal_metal_coverage`; a rule by its intent's word, the word that
+`without` and `electrical` take
+([intents.md](intents.md#matching-helpers-and-overrides)). The matching test
+reads the geometric rules under `matching`, and the symmetry test the coupling,
+`M1/M2: equal_coupling_per_unit`, under `symmetry`, and the drops, by group,
+`M1/M2`, under `drops`, of the block's own groups; every entry needs a reason.
+The exceptions file's validation refuses a rule that names no intent, and names
+the word for a report's former name for one (`dummies` for `end_dummies`). Each
+test then passes if the items that it reads that fall short are exactly those
+listed, and names any other one that does, and any listed one that doesn't, by
+its item as the exceptions file takes it, so copy it from the failure. They
+aren't tagged manual: the group's other rules, and the other groups, stay
+checked, so that a change that draws the pair otherwise is still caught. A
+reason says why this group falls short of this rule, as the StrongARM's and the
+double tail's exceptions files do: a missing dummy at a row's end, which the
+block can put there with `row(..., dummies=1)` (see "Dummies" in
 [layout.md](layout.md#dummies)), or one at the axis, where the two sides' nets
 differ, which dummies at the row's ends don't reach, is fixed differently.
 

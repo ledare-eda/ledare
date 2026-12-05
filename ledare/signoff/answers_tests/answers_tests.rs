@@ -17,8 +17,8 @@ fn strings(argv: &[&str]) -> Vec<String> {
 #[test]
 fn refusals_report_single_line_usage_and_error() {
     let main = "usage: answers_reading [-h] {drc,signoff} ...\n";
-    let drc = "usage: answers_reading drc [-h] --report=REPORT --pdk-manifest=PDK_MANIFEST --files=FILES [--listed=LISTED] [--listed-guidelines=LISTED_GUIDELINES] [--signoff-report=SIGNOFF_REPORT]\n";
-    let signoff = "usage: answers_reading signoff [-h] --report=REPORT --pdk-manifest=PDK_MANIFEST [--listed=LISTED] [--estimates=ESTIMATES]\n";
+    let drc = "usage: answers_reading drc [-h] --report=REPORT [--config=CONFIG] --files=FILES [--listed=LISTED] [--listed-guidelines=LISTED_GUIDELINES] [--signoff-report=SIGNOFF_REPORT]\n";
+    let signoff = "usage: answers_reading signoff [-h] --report=REPORT --config=CONFIG [--listed=LISTED] [--estimates=ESTIMATES]\n";
 
     let cases: &[(&[&str], String)] = &[
         (
@@ -33,43 +33,37 @@ fn refusals_report_single_line_usage_and_error() {
         ),
         (
             &["drc"],
-            format!("{drc}answers_reading drc: error: missing --report, --pdk-manifest, --files\n"),
+            format!("{drc}answers_reading drc: error: missing --report, --files\n"),
         ),
         (
             &["drc", "--report=r"],
-            format!("{drc}answers_reading drc: error: missing --pdk-manifest, --files\n"),
+            format!("{drc}answers_reading drc: error: missing --files\n"),
         ),
         (
-            &["drc", "--report=r", "--pdk-manifest=m", "--files=f", "x"],
+            &["drc", "--report=r", "--config=m", "--files=f", "x"],
             format!("{drc}answers_reading drc: error: unexpected argument \"x\"\n"),
         ),
         (
-            &[
-                "drc",
-                "--list=x",
-                "--report=r",
-                "--pdk-manifest=m",
-                "--files=f",
-            ],
+            &["drc", "--list=x", "--report=r", "--config=m", "--files=f"],
             format!("{drc}answers_reading drc: error: unexpected option \"--list\"\n"),
         ),
         (
-            &["drc", "--report", "--pdk-manifest=m", "--files=f"],
+            &["drc", "--report", "--config=m", "--files=f"],
             format!("{drc}answers_reading drc: error: --report requires --report=<value>\n"),
         ),
         (
             &["signoff"],
-            format!("{signoff}answers_reading signoff: error: missing --report, --pdk-manifest\n"),
+            format!("{signoff}answers_reading signoff: error: missing --report, --config\n"),
         ),
         (
-            &["signoff", "--report=r", "--pdk-manifest=m", "--e=1"],
+            &["signoff", "--report=r", "--config=m", "--e=1"],
             format!("{signoff}answers_reading signoff: error: unexpected option \"--e\"\n"),
         ),
         (
             &[
                 "drc",
                 "--report=r",
-                "--pdk-manifest=m",
+                "--config=m",
                 "--files=f",
                 "--signoff-report",
             ],
@@ -78,7 +72,7 @@ fn refusals_report_single_line_usage_and_error() {
             ),
         ),
         (
-            &["drc", "--report=r", "--pdk-manifest=m", "--files=f", "-h=1"],
+            &["drc", "--report=r", "--config=m", "--files=f", "-h=1"],
             format!("{drc}answers_reading drc: error: -h/--help does not take a value\n"),
         ),
         (
@@ -108,7 +102,7 @@ fn the_drc_command_s_options() {
         &strings(&[
             "drc",
             "--report=r",
-            "--pdk-manifest=m",
+            "--config=m",
             "--files=f",
             "--listed=drc|a",
             "--listed=antenna|b",
@@ -126,7 +120,7 @@ fn the_drc_command_s_options() {
         &strings(&[
             "drc",
             "--report=r",
-            "--pdk-manifest=m",
+            "--config=m",
             "--files=f",
             "--listed-g=g",
         ]),
@@ -141,7 +135,7 @@ fn the_signoff_test_runs() {
     let argv: Vec<std::ffi::OsString> = [
         "signoff",
         "--report=_main/no/report",
-        "--pdk-manifest=_main/no/manifest",
+        "--config=_main/no/config",
     ]
     .iter()
     .map(Into::into)

@@ -25,7 +25,7 @@ unchecked {
 known_violation {
   check: "matching"
   why: "four units in two rows of two, with no dummy unit around them"
-  item { name: "CA/CB: dummies" }
+  item { name: "CA/CB: end_dummies" }
 }
 
 known_violation {
@@ -33,7 +33,7 @@ known_violation {
   pdk: "gf180mcuD"
   why: "the channel between the rows holds two tracks and their pads the "
        "plate's space from both rows, past Ledare's 5 um tolerance"
-  item { name: "CA/CB: compactness" }
+  item { name: "CA/CB: compact_placement" }
 }
 
 guideline_decline {
@@ -41,12 +41,12 @@ guideline_decline {
   pdk: "gf180mcuD"
   why: "the units are gf180mcuD's least MIM length, as small as a fixture of "
        "rows of units can be"
-  item { name: "CA/CB: non-minimum size" }
+  item { name: "CA/CB: non_minimum_size" }
 }
 
 known_violation {
   check: "symmetry"
   why: "each capacitor's units couple to top through their own rows' and "
        "tracks' places, which a fixture of two rows doesn't balance"
-  item { name: "CA/CB: same coupling" }
+  item { name: "CA/CB: equal_coupling_per_unit" }
 }

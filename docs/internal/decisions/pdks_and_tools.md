@@ -1108,66 +1108,79 @@ check metadata across multiple lists); allowing `matching` as a `ledare_check`
 entry to carry its omissions (weakens the invariant boundary); pruning unchecked
 hazards inside step 2 (mixes table-content changes with structural migration).
 
-**Every PDK answers every hazard of `Signoff`: by a deck and its rules, by the
-figures that Ledare's generic check reads, each with its source, or as unchecked
-with a reason. Ledare never presents a figure that it chose as the PDK's.** A
-hazard is something that sign-off checks and that a block's own layout or
-circuit can break, and `Signoff` (signoff.proto) has a field for each, which a
-PDK answers in its descriptor where a program that draws or simulates reads it,
-and else in its sign-off file, which only the checks and tests that read it load
-(decided by the user, 2026-10-30: "A sign-off answer is in a file that only its
-readers load, ...", below). Its message's oneof `answer` is, in this order of
-preference:
+**A PDK answers each check that its list names, in the configuration of the tool
+that runs it: by a deck and its rules in the DRC tool's judge configuration, by
+the figures that Ledare's check reads, each with its source, in the check's
+tool's configuration, or as unimplemented in the list, with a reason. Ledare
+never presents a figure that it chose as the PDK's (proposals/pdk_packages.md,
+"Step 2's toolbox split", 2.18).** A hazard is something that sign-off checks
+and that a block's own layout or circuit can break. Its answer is a message of
+its own, in signoff.proto, whose oneof `answer` is, in this order of preference:
 
 - `deck`: one of drc's configured decks, which DRC's action runs, and the rules
   of it that report the hazard, by the names that the DRC report gives them
-  (`DrcRule.name`), which only tests read: the conformance suite (below), and a
-  block's DRC test, which judges a rule that the answer claims under the
-  hazard's key (signoff.md, "The DRC test reads `drc` and each hazard that a
-  deck answers under its own key, ..."); SKY130's own KLayout deck names the 13
-  Table Ig outputs, while a deck dedicated to one hazard could name none of its
-  rules;
+  (`DrcRule.name`), in the DRC tool's judge configuration (`DrcJudgeConfig`,
+  ledare/signoff/drc/judge_config.proto: each hazard beside `drc` that a deck
+  answers, by its key, with the deck, its rules, its source and whether it is a
+  guideline), which only tests and the tables read: the conformance suite
+  (below), and a block's DRC test, which judges a rule that the answer claims
+  under the hazard's key (signoff.md, "The DRC test reads `drc` and each hazard
+  that a deck answers under its own key, ..."); SKY130's own KLayout deck names
+  the 13 Table Ig outputs, while a deck dedicated to one hazard could name none
+  of its rules;
 - `limits`: what a check of Ledare's reads, with `source`, the document that it
   comes from: the hazard's figures, each with a comment beside it that names its
   rule, as the layout rules' comments do, or, of a rule that states no figure,
-  the rule (GF180MCU's well bias, LU.9 and LU.10);
-- `unchecked`, with the reason: what the PDK doesn't publish ("SkyWater's
-  latch-up rules are under NDA"), why the hazard doesn't apply, or "not built
-  (signoff.md, step N)" while its check isn't.
+  the rule (GF180MCU's well bias, LU.9 and LU.10), in the configuration of the
+  tool that checks it: the sign-off tool's for its fourteen
+  (`SignoffToolConfig`), each pool check's for its own, and the descriptor's
+  four that a program which draws or simulates reads (`DescriptorSignoff`, "A
+  sign-off answer is in a file that only its readers load, ...", below);
+- `unchecked`, with the reason, in a tool's configuration where the tool runs
+  and says why it doesn't hold the hazard (what the PDK doesn't publish,
+  "SkyWater's latch-up rules are under NDA", or why the hazard doesn't apply);
+  and where nothing checks the hazard on the PDK, the list's entry
+  (`ledare_check(unimplemented_reason = ...)`), with its reason, which every
+  sign-off report begins with as unchecked.
 
-`guideline` marks an answer whose source states it as a guideline. The crate
-`catalogue` finds the hazards by reflection (signoff/catalogue.rs), each a field
-of `Signoff` whose message has an `answer`, so that `left_out` ("What a check
-leaves out of a PDK's sources is the PDK's answer, ...") and `matching` ("A
-PDK's matched sizes are a multiple of each device class's least L and W, ..."),
-which are none, aren't, as `requirements.lifetime` finds a requirement by its
-type, and ledare/signoff's `pdk_catalogues_test` fails a PDK whose two files
-leave one unset, its answer empty, figures empty or without their source, a deck
-that drc doesn't run, a deck without rules, a deck of the hazard alone with
-rules, or an unchecked hazard without a reason; so a new PDK answers every
-hazard, and a new hazard fails every PDK until each answers it. A floating gate
-and a floating conductor are no hazards, but Ledare's invariants on every PDK,
-as shorts and opens are. No PDK's answer extrapolates, as the electromigration
-check fails a use hotter than every column of limits rather than extrapolate;
-what a PDK doesn't publish, Ledare estimates in a file of its own, named as
-Ledare's in every result that rests on it ("Estimates", below). The last
-sentence was "Ledare never chooses a figure that a PDK doesn't publish" until
-the user restated it on 2026-10-31 (proposals/done/estimates.md, "The principle,
-restated"), as it left each gap unchecked, a silent zero that a search pays
-nothing for: "Ledare shouldn't make up PDK numbers to go along with actual PDK
-data, but Ledare could provide the tooling for the missing PDK data". *Rejected*
-(proposals/done/signoff.md, "A catalogue of hazards"): a hazard's figures in
+`guideline` marks an answer whose source states it as a guideline. Which checks
+a PDK answers is its list's (`ledare_pdk.checks`), not a message's fields: a PDK
+that lists no entry of a hazard answers nothing of it, and a new hazard fails no
+PDK that doesn't list it. So nothing finds the hazards by reflection: the crate
+`catalogue`, `hazards.rs` and `hazards.py`, which read them from `Signoff`'s
+fields, and `pdk_catalogues_test`, which held every PDK to answer every one,
+went with the catalogue in 2.18. Each tool's configuration rule validates its
+own answers, as `signoff_tool_config`, `drc_judge_config` and the pool checks'
+configurations do, and each tool's agreement test holds the copies that it
+shares with the descriptor. A floating gate and a floating conductor are no
+hazards, but Ledare's invariants on every PDK, as shorts and opens are. No PDK's
+answer extrapolates, as the electromigration check fails a use hotter than every
+column of limits rather than extrapolate; what a PDK doesn't publish, Ledare
+estimates in a file of its own, named as Ledare's in every result that rests on
+it ("Estimates", below). The principle was "Every PDK answers every hazard of
+`Signoff`", each hazard a field of the catalogue that every PDK set, until 2.18;
+its last sentence was "Ledare never chooses a figure that a PDK doesn't publish"
+until the user restated it on 2026-10-31 (proposals/done/estimates.md, "The
+principle, restated"), as it left each gap unchecked, a silent zero that a
+search pays nothing for: "Ledare shouldn't make up PDK numbers to go along with
+actual PDK data, but Ledare could provide the tooling for the missing PDK data".
+*Rejected:* keeping the catalogue as a projection of the tools' files that a
+test holds equal (every answer written twice, and a file that no run reads);
+every PDK answering every hazard of `Signoff` through its list, each unlisted
+one an entry that says so (a downstream PDK would declare entries for checks
+that it never runs, and a new hazard would fail every PDK again); and from
+proposals/done/signoff.md, "A catalogue of hazards": a hazard's figures in
 `LayoutRules`, as `max_tap_distance_nm` was (the rows draw by the tap distance,
 but the check is what it serves, and a hazard's figures would be split between
 `layout` and their own message); in `DeviceClass` (it states what generators and
 netlists ask for, and would grow with what none of them reads); an optional
 field per hazard, unset for unchecked (the silent default that
 `max_tap_distance_nm`'s 0 was: "a PDK without a latch-up distance allows any",
-without a word); for an deck answer inferred from descriptions' trailing rule
-names (a convention the deck need not keep). The DRC package's own rules are
-written once for each PDK. A rule that reads nets rebuilds them from the GDS, as
-a deck does. Hazards remain Ledare's answers, checked on Ledare's nets where
-their checks read them; the package's own decks answer no Ledare hazard today.
+without a word); a deck answer inferred from descriptions' trailing rule names
+(a convention the deck need not keep). The DRC package's own rules are written
+once for each PDK. A rule that reads nets rebuilds them from the GDS, as a deck
+does. Hazards remain Ledare's answers, checked on Ledare's nets where their
+checks read them; the package's own decks answer no Ledare hazard today.
 
 **A reader that requires a hazard's figures validates its answer through
 `pdk.figures.required`.** An unset answer, a deck, an unchecked answer or empty
@@ -1180,89 +1193,95 @@ each reader (a missing answer once read as unchecked); the accessor in the
 catalogue (layout actions must not contain its judging code).
 
 **A sign-off answer is in a file that only its readers load, as a report is, and
-its message in a proto that only they import: a PDK's descriptor holds the
-answers that a program which draws or simulates reads, and its sign-off file,
-`<pdk>_signoff.txtpb`, every other, which only the checks and tests that read
-them load (decided by the user, 2026-10-30, editing 2a's `Pdk.signoff`).** The
-descriptor's `signoff` is a `DescriptorSignoff` (pdk.proto), whose fields,
-`IN_DESCRIPTOR` (pdk.py), are the descriptor's hazards, each by its reader: the
-tap distance and, since step 8c, the matched cuts, by which the rows draw
-(`Tech.tap_distance`, `Tech.matched_enclosure`); the voltage figures, by which
-`Conditions.resolve` caps every supply that a test states (`supply_cap`), in
-every program that resolves a condition: the spec checks', the symmetry and
-electromigration checks' planning, the children's tests; and the
-electromigration limits, which the pool's planner reads (`conditions_of`, which
-plans nothing for a use whose temperature they don't cover), and so every check
-of the pool. The sign-off file is a `Signoff`, the catalogue (signoff.proto),
-each of whose fields that `DescriptorSignoff` has too is the same, by name,
-number and message (pdk_test.py), in a library of its own,
-`//pdks/<pdk>:<pdk>_signoff`, on which only the programs of the checks that read
-it depend (the sign-off checks' of the cell and the circuit until step 2's 2.17,
-which read their tool's own configuration since: "The sign-off program reads its
-tool's own configuration, ...", below; the poly checks' (the high-voltage wells'
-program reads its own per-tool `--config` file since 2.14, and the resistor
-currents' and preferred resistor currents' programs read their own per-tool
-`--config` files since 2.15a), each block's matching check's, which reads its
-PDK's `matching` and `poly_resistance`, by which the same wiring meshes poly,
-and the sweeps', which carry both files), the tests that judge their reports or
-print their sources, the DRC test, by which it tells a hazard's rules, and
-Ledare's tests. `signoff.load` (ledare/pdk/signoff.py) loads both files into the
-whole catalogue, fails, naming that library, where the file isn't in the
-runfiles, and refuses a hazard of the descriptor's answered in the sign-off file
-(`signoff.whole`), which `DescriptorTest` and `pdk_files_test` hold each PDK to;
-the descriptor's message has no field for another, so that the descriptor's
-compile (`//tools/proto:binary_proto`) fails on one. The messages of the answers
-that only the sign-off file holds are signoff.proto's, with the catalogue's, and
-pdk.proto imports nothing of it, so that no program that draws, plans or
-simulates imports their generated code, only the programs that load a sign-off
-file and, of the tests of a layout's checks, those whose verdicts read the PDK's
-answers, the DRC and sign-off tests, through their program, the answers program
-(signoff/answers_tests; signoff.md, "The tests of a layout's checks whose
-verdicts read the PDK's sign-off answers have a program of their own, ..."). The
-high-voltage wells' rule, which its check's report holds too, is a message of a
-file of its own, high_voltage_well_rule.proto, which signoff.proto imports, so
-that the report's readers load none of signoff.proto. A cquery found it so
-(commit 333a32fbf), and each block's `name_signoff_imports_test` holds it of its
-layout generator and of the programs of its checks that don't load a sign-off
-file, as ledare/pdk's `signoff_imports_test` does of the programs that every
-block's checks share, and ledare/signoff's `reading_signoff_crates_test` of the
-other tests' program, signoff/reading_tests, by the crates that it links
-(ledare/dependency_test.bzl). In a build of every sign-off table, a new message
-and field of `Signoff` in pdk.proto reran 2,513 actions, 3.8 h of action time,
-every planning, layout and check of both PDKs, where in signoff.proto they rerun
-261, 0.29 h, the five reports of the programs that load a sign-off file and the
-compiles, and no planning (commit 333a32fbf). So an edit of one of the file's
-answers reruns those checks' actions, every matching report of the PDK's blocks
-among them, and those tests, the sweep tests too, and no layout, DRC, LVS,
-extraction, planning or simulation, where an edit of a value of the descriptor
-reruns every layout and every check of both PDKs, as the blocks' generators load
-both descriptors (proposals/framework_feedback.md, "An edit to a PDK's
-descriptor reruns every block's layout checks"). A step that builds a check
-answers its hazard in the sign-off file, with its message in signoff.proto, and
-makes its program depend on it; an answer moves to the descriptor, and its
-message to pdk.proto, only where a program that draws or simulates comes to read
-it. It extends signoff.md's "A report is in a file that only its readers load"
-from reports to figures. *Rejected:* every answer in the descriptor, as 2a had
-them (an edit of a figure that one check reads reran every program); the split
-by kind, every answer but the tap distance in the sign-off file, as commit
-62b8bf346 proposed (the supply cap reads the voltages in every planner, and the
-pool's planner the electromigration limits, so that every planner would load the
-file, and an edit of any answer in it would rerun every planning action, the
-larger part of what a descriptor's edit reruns); the voltages in a file of their
-own, beside the models that every simulating program loads (an edit of them
-would spare only the layouts and their DRC, LVS, extraction and matching, for a
-third file); `pdk.load` merging the file where a target has it (a program's
-answers would depend on its dependencies, and a check without the file would
-read an empty answer, where `signoff.load` fails); a file per hazard (fifteen a
-PDK, where the actions that read the file are a check's of the pool's results or
-the cell, seconds each); the sign-off file's messages in pdk.proto, as they were
-until commit 333a32fbf (above); `Pdk.signoff` a `Signoff`, with pdk.proto
-importing signoff.proto (an import cycle as the files stand, as signoff.proto
-imports pdk.proto; with the messages that both use moved, every program would
-import signoff.proto's generated code); the sign-off file a message of its own
-hazards alone, beside the catalogue (its fifteen fields declared twice, where
-the descriptor's four are); the catalogue as the two messages, read side by side
-(`hazards`' reflection and each reader of an answer would read two messages);
+its message in a proto that only they import, its tool's configuration since
+step 2 of proposals/pdk_packages.md: a PDK's descriptor holds the answers that a
+program which draws or simulates reads, and each tool's configuration every
+other, so that an edit of an answer reruns its own check's actions and tests
+alone (decided by the user, 2026-10-30, editing 2a's `Pdk.signoff`; each answer
+in its tool's file since proposals/pdk_packages.md's step 2, the catalogue
+deleted in 2.18).** The descriptor's `signoff` is a `DescriptorSignoff`
+(pdk.proto), whose fields, `IN_DESCRIPTOR` (pdk.py), are the descriptor's
+hazards, each by its reader: the tap distance and, since step 8c, the matched
+cuts, by which the rows draw (`Tech.tap_distance`, `Tech.matched_enclosure`);
+the voltage figures, by which `Conditions.resolve` caps every supply that a test
+states (`supply_cap`), in every program that resolves a condition: the spec
+checks', the symmetry and electromigration checks' planning, the children's
+tests; and the electromigration limits, which the pool's planner reads
+(`conditions_of`, which plans nothing for a use whose temperature they don't
+cover), and so every check of the pool. Every other answer is in the
+configuration of the tool that checks it, compiled where the PDK's package
+declares the tool, and given to its runs as their `config`
+(`ledare_check_tool`): the sign-off tool's fourteen (`SignoffToolConfig`, "The
+sign-off program reads its tool's own configuration, ...", below), each pool
+check's own, the DRC tool's judge configuration, which its runs don't read and
+only the DRC test and the tables do (signoff.md, "The DRC package configures
+each PDK's decks ..."), and the matching invariant's configuration on
+`ledare_pdk.matching` (`ledare_matching_config`, ledare/pdk_matching.bzl), the
+PDK's matching figures filled from its estimates of `matching` and poly's
+resistance per square, which the matching report, its test and the tables read.
+Where a tool copies an answer of the descriptor's, as the sign-off tool the tap
+distance and the matched cuts, its agreement test holds the copy equal. No
+program loads a PDK's whole set of answers: the catalogue,
+`<pdk>_signoff.txtpb`, which every program that read an answer carried whole,
+went in 2.18, its last readers each given its own configuration first ("A PDK
+answers each check that its list names, ...", above), and `ledare_pdk` writes no
+`PdkManifest.signoff` since; the field stays in manifest.proto until a change
+that rebuilds every program that links the manifest anyway, as dropping it would
+rerun their actions, every LVS, extraction and layout among them.
+`ledare.pdk.signoff` (ledare/pdk/signoff.py), a test-only library, reads the
+files of a bundled PDK that Ledare's tests read through
+`//pdks/<pdk>:<pdk>_signoff`, and gathers each hazard's answer of them into an
+estimate's figures (`answers`), so that a test fills them from an estimate as
+the tools' fillers do, or breaks one in a fixture. The messages of the answers
+are signoff.proto's, and pdk.proto imports nothing of it, so that no program
+that draws, plans or simulates imports their generated code, only the programs
+of the checks that read them and, of the tests of a layout's checks, those whose
+verdicts read the PDK's answers, the DRC and sign-off tests, through their
+program, the answers program (signoff/answers_tests; signoff.md, "The tests of a
+layout's checks whose verdicts read the PDK's sign-off answers have a program of
+their own, ..."). The high-voltage wells' rule, which its check's report holds
+too, is a message of a file of its own, high_voltage_well_rule.proto, which
+signoff.proto imports, so that the report's readers load none of signoff.proto.
+A cquery found it so (commit 333a32fbf), and each block's
+`name_signoff_imports_test` holds it of its layout generator and of the programs
+of its checks that don't read signoff.proto's messages, as ledare/pdk's
+`signoff_imports_test` does of the programs that every block's checks share, and
+ledare/signoff's `reading_signoff_crates_test` of the other tests' program,
+signoff/reading_tests, by the crates that it links (ledare/dependency_test.bzl);
+signoff.proto stays the hazards' messages' and estimates' file, so the tests
+stay. In a build of every sign-off table, a new message and field of `Signoff`
+in pdk.proto reran 2,513 actions, 3.8 h of action time, every planning, layout
+and check of both PDKs, where in signoff.proto they rerun 261, 0.29 h, and no
+planning (commit 333a32fbf). An edit of an answer in a tool's configuration
+reruns that tool's runs and the tests and tables that read its file, and no
+layout, DRC, LVS, extraction, planning or simulation, where an edit of a value
+of the descriptor reruns every layout and every check of both PDKs, as the
+blocks' generators load both descriptors (proposals/framework_feedback.md, "An
+edit to a PDK's descriptor reruns every block's layout checks"); an edit of the
+DRC tool's judge configuration reruns no DRC. A step that builds a check answers
+its hazard in its tool's configuration, with its message in signoff.proto; an
+answer moves to the descriptor, and its message to pdk.proto, only where a
+program that draws or simulates comes to read it. It extends signoff.md's "A
+report is in a file that only its readers load" from reports to figures.
+*Rejected:* every answer in the descriptor, as 2a had them (an edit of a figure
+that one check reads reran every program); the split by kind, every answer but
+the tap distance in a sign-off file, as commit 62b8bf346 proposed (the supply
+cap reads the voltages in every planner, and the pool's planner the
+electromigration limits, so that every planner would load the file, and an edit
+of any answer in it would rerun every planning action, the larger part of what a
+descriptor's edit reruns); a PDK's sign-off file of every other answer, which
+every check's program loaded whole until step 2 (an edit of one check's answer
+reran every check that read the file, the matching reports of both PDKs among
+them, and a downstream PDK had to answer every hazard in it, whichever checks it
+lists); the voltages in a file of their own, beside the models that every
+simulating program loads (an edit of them would spare only the layouts and their
+DRC, LVS, extraction and matching, for a third file); `pdk.load` merging a
+sign-off file where a target has it (a program's answers would depend on its
+dependencies, and a check without the file would read an empty answer); the
+messages in pdk.proto, as they were until commit 333a32fbf (above);
+`Pdk.signoff` a `Signoff`, with pdk.proto importing signoff.proto (an import
+cycle as the files stand, as signoff.proto imports pdk.proto; with the messages
+that both use moved, every program would import signoff.proto's generated code);
 the loader in pdk.py (every program imports it).
 
 **The sign-off program reads its tool's own configuration, a `SignoffToolConfig`
@@ -1334,12 +1353,17 @@ drawn with Ledare's API from the PDK's rules: every rule that the answer names
 must be one that the deck checks, and the deck must report one of them, or any
 violation of a deck of the hazard alone, and no other rule.** A deck's answer is
 a claim that nothing else checks: that the rules it names catch the hazard.
-`ledare/signoff/conformance_test.py`, a target for each PDK of pdks.bzl
-(`conformance_<pdk>`) with the tools that the layout tests get, checks each
-fixture of `hazard_fixtures.FIXTURES` as the PDK answers its hazard, by DRC's
-code (`drc_check.drc_report`) on the fixture drawn in the test, or by the
-sign-off program's report of it, which the build writes
-(`conformance_fixture_files`, step 15j of proposals/done/layout_in_rust.md):
+`ledare/signoff/conformance_test.py`, which each PDK's package declares for the
+checks that its list names (`hazard_conformance_test` of
+ledare/signoff/conformance.bzl, `//pdks/<pdk>:conformance_test`, since step 2's
+2.18 of proposals/pdk_packages.md, a target for each PDK of pdks.bzl in
+ledare/signoff before), with the tools that the layout tests get, checks each
+fixture of `hazard_fixtures.FIXTURES` of a check that the list has an entry of,
+whichever its kind, as the PDK answers its hazard, and skips the others, so that
+a PDK that lists fewer checks is held to those alone, by DRC's code
+(`drc_check.drc_report`) on the fixture drawn in the test, or by the sign-off
+program's report of it, which the build writes (`conformance_fixture_files`,
+step 15j of proposals/done/layout_in_rust.md):
 
 - by a deck: that each rule that the answer names is one of the deck's, among
   every category of a KLayout deck's `drc.lyrdb`, violated or not; that the deck
@@ -1483,8 +1507,8 @@ program loads ("A sign-off answer is in a file that only its readers load,
 of its rule, in the circuit's vocabulary, which no PDK publishes); the rules'
 names in one list (a finding couldn't say which rule its body breaks); a message
 without fields, the rule implied by the hazard (an answer by Ledare's check
-names what it reads, as `pdk_catalogues_test`'s "empty figures" holds every such
-answer to, and the table quotes it).
+names what it reads, as the catalogue's test's "empty figures" held every such
+answer to until step 2's 2.18, and the table quotes it).
 
 **A PDK's voltage figures are each class's and polarity's, a magnitude across
 each pair of terminals, each a figure that its source states or unchecked with
@@ -1903,44 +1927,47 @@ would rerun its reports); an estimate of the diodes' own (no new estimate was
 asked for, and the junction's holds them); a guideline, 5.4 item 2's
 (signoff.md, as above).
 
-**What a check leaves out of a PDK's sources is the PDK's answer, in its
-sign-off file, beside the hazards: `Signoff.left_out`, an omission each, what
-and why, of DRC's decks as their options run them and of the matching test's
-rules, which the sign-off table says on the check's line.** It is no hazard, as
-nothing checks it: its message has no `answer`, so the hazards' readers pass it
-by (`signoff/hazards.py`), and `DescriptorTest` requires a what and a why of
-each omission, the table writing each as a sentence, its what the subject
-("Density isn't checked: its rules are a die's, ..."). gf180mcuD leaves out its
-deck's density rules, which `decks=all,-density` drops, as a die's, which fill
-brings up to their coverage and a block alone can't be held to; and says how far
-the matching rules hold its matched-pair guidelines (10.6.2), its sign-off
-file's comment naming the rule that holds each: MP.3, MP.4, MP.7, MP.8 and
-MP.10, which state no threshold, to tolerances of Ledare's own, the reach of a
-strip's or a plate's dummies and no unrelated conductors among them; MP.6 and
-MP.12 in part (the same wiring compares the wiring's resistance, the symmetry
-test its capacitance where declared, and the symmetry test compares the drops
-and coupling of no group of resistors or capacitors); MP.9, matched sizes 2 or 3
-times the least, the matching test holds from moderate up, at gf180mcuD's
-`matching` answer, below. sky130A leaves out its density rules, which neither of
-its decks as run checks (sky130A_mr.drc has none; the PDK's
-met_min_ca_density.lydrc and Magic's `density` style, which do, aren't run). The
-sign-off file is a dependency of every program that reads a sign-off answer, so
-an edit of a reason reruns what an edit of any answer there does: every layout's
-sign-off report action on both PDKs (the action's program carries both files),
-the resistor current, high-voltage wells' and poly report actions of the PDK's
-targets, the matching report actions, since step 8b-4, as the matching test's
-program reads the file's `matching`, and the DRC and sign-off tests, and no
-layout, DRC, LVS, extraction, planning or simulation. *Rejected:* the reasons in
-the descriptor's comments, as the density's was (no reader of the table could
-find them); a reason beside each deck's option in `Verification` (the
-descriptor, which every program loads, and the matching test's rules have no
-options); a hazard per omission (the sign-off table would show it unchecked
-beside the check that covers what it qualifies, which "A row of
-proposals/done/signoff.md's ..." rejects); a third file per PDK that only the
-tables load, `<pdk>_left_out.txtpb` (an edit of a reason would rerun what
-renders the tables alone, where in the sign-off file it reruns seconds' actions
-and tests of every layout; a file and a loader more a PDK for a few reasons,
-which change about as rarely as the answers beside them).
+**What a check leaves out of a PDK's sources is the PDK's answer, on the entry
+of its list that it qualifies: an omission each, what and why, of DRC's decks as
+their options run them on the `drc` entry (`ledare_check`'s `left_out` and
+`left_out_guidelines`, `CheckEntry.left_out`), and of the matching test's rules
+on `ledare_pdk` (`matching_left_out` and `matching_left_out_guidelines`,
+`PdkList.invariant_left_out`), which the sign-off table says on the check's
+line; and a guideline that only a block's spec holds is an entry of the list of
+its own kind, held by the block's spec, with no tool (`ledare_check`'s
+`spec_held`, `SpecHeldCheck`), which the table gives a line of the Guidelines
+heading (proposals/pdk_packages.md, "Step 2's toolbox split", 2.18; the user's
+choice 4 of the step's plan).** Neither is a hazard, as nothing checks it.
+`ledare_check` and `ledare_pdk` require a what and a why of each omission, the
+table writing each as a sentence, its what the subject ("Density isn't checked:
+its rules are a die's, ..."). gf180mcuD leaves out its deck's density rules,
+which `decks=all,-density` drops, as a die's, which fill brings up to their
+coverage and a block alone can't be held to; and says how far the matching rules
+hold its matched-pair guidelines (10.6.2), its BUILD file naming the rule that
+holds each: MP.3, MP.4, MP.7, MP.8 and MP.10, which state no threshold, to
+tolerances of Ledare's own, the reach of a strip's or a plate's dummies and no
+unrelated conductors among them; MP.6 and MP.12 in part (the same wiring
+compares the wiring's resistance, the symmetry test its capacitance where
+declared, and the symmetry test compares the drops and coupling of no group of
+resistors or capacitors); MP.9, matched sizes 2 or 3 times the least, the
+matching test holds from moderate up, at gf180mcuD's `matching` answer, below.
+sky130A leaves out its density rules, which neither of its decks as run checks
+(sky130A_mr.drc has none; the PDK's met_min_ca_density.lydrc and Magic's
+`density` style, which do, aren't run). The list is read by the tables and the
+tests, so an edit of a reason reruns those and no check's action. Until 2.18 the
+omissions and the spec's guidelines were also fields of the PDK's sign-off
+catalogue (`Signoff.left_out`, `Signoff.spec_held_guidelines`), which every
+program that read an answer loaded, so that an edit of a reason reran every
+layout's sign-off report action, the matching reports and the DRC and sign-off
+tests. *Rejected:* the reasons in the descriptor's comments, as the density's
+was (no reader of the table could find them); a reason beside each deck's option
+in `Verification` (the descriptor, which every program loads, and the matching
+test's rules have no options); a hazard per omission (the sign-off table would
+show it unchecked beside the check that covers what it qualifies, which "A row
+of proposals/done/signoff.md's ..." rejects); the omissions in the DRC tool's
+judge configuration (the matching test's aren't the tool's, and the list already
+carries the entry's words that the table reads); a spec-held guideline as a
+field of a tool's configuration (no tool checks it: the block's spec does).
 
 **A PDK's matched sizes are a multiple of each device class's least L and W,
 which the matching test holds every finger, strip and plate of a matched group's
@@ -2289,67 +2316,91 @@ mismatches' measured in commit a333586f9, a new check's figure's in commit
   list of the PDK's gaps, and the part extracted for each reader keeps its
   form).
 
+**`Signoff` (signoff.proto) stays, unchanged, as the format of an estimate's
+figures (`PdkEstimate.signoff`), the message of no PDK's file; renaming it to an
+estimates-only message waits for step 6 (proposals/pdk_packages.md, 2.18, chosen
+on 2026-12-05).** Each estimate gives a hazard's figures in the hazard's message
+under the hazard's field of `Signoff`, which `check_estimates.filled` and the
+tools' fillers fill a tool's answer from by the field's name. 2.18 deleted
+`Signoff` as a catalogue, each PDK's `<pdk>_signoff.txtpb` and every reader of
+one, and left the message and its bytes as they were: the matching configuration
+(matching_config.proto) and the DRC tool's judge configuration
+(judge_config.proto) are new files, which import signoff.proto's hazard messages
+and `PackageGuidelines`, so that no program that links signoff.proto's generated
+code, the toolbox's report programs among them, is rebuilt, and no report
+reruns. Its fields that no estimate fills, `left_out`, `package_guidelines`,
+`poly_resistance` and `spec_held_guidelines`, which have their homes elsewhere
+since 2.18 ("What a check leaves out of a PDK's sources is the PDK's answer,
+..."), stay until the rename too; `ledare.pdk.signoff`'s `answers` fills them
+for the tests that read a PDK's answers whole. *Rejected:* renaming `Signoff` or
+dropping its catalogue-only fields now (every estimate's file and every program
+that links the message would rerun, for a name; step 6 moves the estimates, and
+renames it once with them); the new configurations' messages in signoff.proto
+(every report program links it, and would be rebuilt).
+
 **A check's figure that the PDK leaves out is filled from Ledare's estimate in
-the answers that the check's program reads, a file of the build for each PDK and
-set of readers, which say whose each filled figure is; the check measures
-against every estimate, and what a block declines or overrides of one reaches
-its test, the sign-off table and the sign-off view's manual data action
+the configuration that the check's program reads, a file of the build for each
+PDK and tool, which says whose each filled figure is; the check measures against
+every estimate, and what a block declines or overrides of one reaches its test,
+the sign-off table and the sign-off view's manual data action
 (`name_<pdk>_signoff_data`) alone, but of a column of the electromigration
 limits that the pool's planning reads, which reaches the pool's actions too
 (decided by the user: proposals/done/estimates.md, "A check's figure").**
-`check_estimates.filled` (ledare/pdk/check_estimates.py) fills a copy of the
-catalogue, or of the descriptor's answers for the voltage check: a hazard that
-the PDK answers unchecked, whole; a figure answered unchecked within one
-answered by its figures; `matching.sizes`; and, of the electromigration limits,
-a column above the PDK's hottest that gives every wire and cut of the hottest,
-never at or below it, where it would stand in for the PDK's coolest column above
-a use's temperature, which holds the use more strictly, and the figures of a
-layer that the PDK names `unlimited`, which it then limits in every column, as
-the check reads a layer as limited at every temperature or at none, and which a
-figure at a temperature that no column has, as where a block declines that
-column, holds nothing of; but no figure above the same layer's in the next
-cooler column, or none where that one gives one, as a limit falls with
-temperature, so that a hotter column holds no wire or cut more loosely than a
-cooler one; and no bidirectional figure of a layer whose figures the PDK gives
-without one, or, of one that it leaves unlimited, where it gives none of any
-layer, as sky130A's source, where the check holds each direction of a reversing
-current to the steady limit. It refuses anything else, a figure that the PDK
-gives above all, as the PDK's own figure always wins, and a figure that drawing
-reads or that two estimates give. An action of ledare/pdk's writes the answers
-of each PDK and set of readers (`ANSWERS` in ledare/pdk/answers.bzl, answers.py,
-proposals/done/layout_in_rust.md, Decided 17), filled as their programs filled
-them in their processes before, with the fill's record in its order, which their
-reports name: the catalogue of those that load the sign-off file
-(signoff_answers.proto), the sign-off checks' until step 2's 2.17, whose tool's
-own configuration is filled alike since ("The sign-off program reads its tool's
-own configuration, ..."), the matching check's and the poly checks' (the hot
-carrier check reads its tool's own `ledare.HotCarriersConfig` via
-`hot_carriers_config` since 2.16), and the descriptor's answers of those that
-don't (descriptor_answers.proto, which imports nothing of signoff.proto), the
-pool's programs' (the voltage and diode bias checks read their own per-tool
-`ledare.VoltagesConfig` via `voltages_config` since 2.14, and the
-electromigration check its tool's configuration of the block, which the tool's
-filler writes for each block as the block takes the planned estimates, in Rust,
-`ledare.ElectromigrationConfig`, since 2.16); and the sign-off table's, the
-catalogue filled from every sign-off estimate declared by the PDK
-(`ledare_estimate` with `fills = "signoff"`), which the table's binary, the
-crate `signoff_table`'s, reads as its file (`--answers`;
-proposals/done/signoff_table_in_rust.md, "The answers: a set of the table's
-own"), as the table reads every hazard's answer; table.py filled it so in its
-process (`answers_of`) until the crate replaced it. Each action of those
-programs is given its file and reads it in place of filling it; what reads the
-descriptor or the sign-off file itself still does, as the cap of a test's
-supplies and the matching check's poly resistance. A sweep, which stays Python
-and runs the checks' Rust programs as processes on files (Decided 18), is the
-one exception: it fills the answers in its process through the same functions as
-the answers actions (`check_estimates.filled`, ledare/pdk/planned_estimates.py's
-`take`) before passing them as files. A check's code reads figures as before;
-its report keeps each fill in words (`EstimatedFigure`, estimated_figure.proto,
-which imports nothing) with how many items it held, each item's `estimate`, and,
-where an estimate holds the figure, every item's value, so that a test holds it
-to a block's own figure as the action held it to the estimate's. The cap of a
-test's supplies and the rows read the descriptor alone, and so does the voltage
-check's part 1, the use's highest supply against each class, as the cap does: an
+`check_estimates.filled` (ledare/pdk/check_estimates.py) fills a copy of an
+answer, by its field of an estimate's figures (`Signoff`), or of the
+descriptor's answers for the layout pools: a hazard that the PDK answers
+unchecked, whole; a figure answered unchecked within one answered by its
+figures; `matching.sizes`; and, of the electromigration limits, a column above
+the PDK's hottest that gives every wire and cut of the hottest, never at or
+below it, where it would stand in for the PDK's coolest column above a use's
+temperature, which holds the use more strictly, and the figures of a layer that
+the PDK names `unlimited`, which it then limits in every column, as the check
+reads a layer as limited at every temperature or at none, and which a figure at
+a temperature that no column has, as where a block declines that column, holds
+nothing of; but no figure above the same layer's in the next cooler column, or
+none where that one gives one, as a limit falls with temperature, so that a
+hotter column holds no wire or cut more loosely than a cooler one; and no
+bidirectional figure of a layer whose figures the PDK gives without one, or, of
+one that it leaves unlimited, where it gives none of any layer, as sky130A's
+source, where the check holds each direction of a reversing current to the
+steady limit. It refuses anything else, a figure that the PDK gives above all,
+as the PDK's own figure always wins, and a figure that drawing reads or that two
+estimates give. Each tool's configuration is filled so in an action of its own,
+with the fill's record in its order, which its reports name: the sign-off tool's
+(answers.py's `--signoff-tool`, `LedareSignoffConfig`, since step 2's 2.17: "The
+sign-off program reads its tool's own configuration, ..."), each pool check's by
+its tool's filler (the voltage and diode bias checks' `voltages_config` since
+2.14, the poly checks' and the resistor currents' since 2.15, the hot carrier
+check's `hot_carriers_config` since 2.16, and the electromigration check's of
+each block, which the tool's filler writes as the block takes the planned
+estimates, in Rust, since 2.16), the matching invariant's
+(`ledare_matching_config`, by `fill_matching`, in Rust, since 2.18, whose parity
+test holds it to `filled`), and the layout pools' answers of each block
+(`ledare_pool_answers`, answers.py, `LedarePoolAnswers`), the descriptor's
+answers (descriptor_answers.proto, which imports nothing of signoff.proto)
+filled from the estimates that the pools' planning reads. Until 2.18 an action
+of ledare/pdk's wrote the answers of each PDK and set of readers (`ANSWERS` in
+ledare/pdk/answers.bzl, proposals/done/layout_in_rust.md, Decided 17), the
+catalogue filled (signoff_answers.proto) for the programs that loaded the
+sign-off file, and for the sign-off table the catalogue filled from every
+sign-off estimate (proposals/done/signoff_table_in_rust.md, "The answers: a set
+of the table's own"); the table reads each run's configuration and the matching
+configuration since, which the build fills alike (`--config=<family>|<file>`,
+`--matching-config`), and the sets went with the catalogue. Rewriting
+answers.py's two fills in Rust, as each family's filler is, is a change of its
+own. Each action of those programs is given its file and reads it in place of
+filling it; what reads the descriptor itself still does, as the cap of a test's
+supplies. A sweep, which stays Python and runs the checks' Rust programs as
+processes on files (Decided 18), is the one exception: it fills the answers in
+its process through the same functions as the answers actions
+(`check_estimates.filled`, ledare/pdk/planned_estimates.py's `take`) before
+passing them as files. A check's code reads figures as before; its report keeps
+each fill in words (`EstimatedFigure`, estimated_figure.proto, which imports
+nothing) with how many items it held, each item's `estimate`, and, where an
+estimate holds the figure, every item's value, so that a test holds it to a
+block's own figure as the action held it to the estimate's. The cap of a test's
+supplies and the rows read the descriptor alone, and so does the voltage check's
+part 1, the use's highest supply against each class, as the cap does: an
 estimate holds each device, so sky130A's |V_GB|, the class's V_GS figure,
 changes no part-1 finding, and gf180mcuD's poly resistors' voltage leaves those
 classes' part-1 findings unchecked, as each resistor's own findings hold it, and
@@ -2381,9 +2432,9 @@ alone, as licon's, is a check's figure, which the action holds and the test
 holds again to the block's own, in mA a contact, or leaves unchecked where the
 block declines it. Every block compiles its own two files, of an empty file of
 the extraction's where it takes none or has no exceptions file, whose bytes are
-then the PDK's own (`<pdk>_<answers>_answers`), so that neither a path nor a
-byte of what its pools read depends on whether it has an exceptions file, and an
-edit of a reason, a comment or another estimate reruns the extraction alone
+then the PDK's own (`<pdk>_pool_answers`), so that neither a path nor a byte of
+what its pools read depends on whether it has an exceptions file, and an edit of
+a reason, a comment or another estimate reruns the extraction alone
 (proposals/done/symbolic_block_macros.md, "Exceptions"; until 2026-12-02
 ledare.bzl declared them only for a block that took one, from arguments that it
 formatted of the block's attributes, its other blocks reading the PDK's, which a

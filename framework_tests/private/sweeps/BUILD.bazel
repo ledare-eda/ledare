@@ -5,6 +5,7 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
+load("//ledare:layout_actions_test.bzl", "no_layout_actions_test")
 load("//ledare:ledare.bzl", "ledare_verification", "rules_for_tests")
 load("//ledare:values.bzl", "ledare_values")
 load("//ledare/schematic/procedural:script.bzl", "generator_file")
@@ -13,7 +14,6 @@ load("//ledare/sweep:sweep_targets_test.bzl", "sweep_targets_test")
 load("//ledare/tests:pdks.bzl", "PDKS")
 load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
 load("//LICENSES:lint.bzl", "license_check")
-load(":actions.bzl", "no_layout_actions_test")
 load(":wildcard.bzl", "sweep_tests_manual_test")
 
 # Sweeps of a real block, the inverter, as Bazel targets (ledare/sweep/
@@ -75,8 +75,8 @@ sweep_tests_manual_test(
 
 # The inverter at its own parameters on gf180mcuD, drawing no layout
 # (`layout = False`; proposals/done/bazel_sweeps.md, step 1): its spec check
-# before layout, planned without the layout's cells, and its circuit-only
-# sign-off.
+# before layout, which reads none of the layout, as every check before layout,
+# and its circuit-only sign-off.
 ledare_sweep(
     name = "circuit_only",
     block = "//blocks/inverter",
@@ -87,8 +87,9 @@ ledare_sweep(
 
 # Its record and its table: the spec's tests that read no cells measured as
 # the block's own check before layout measures them; `test_area`, which
-# reads `layout().area`, the runner's error, listed under the table, which
-# has no column of a layout's checks nor of the area; the circuit's
+# reads `layout().area`, left out with no error, named under the table as
+# unchecked, as the sweep draws no layout, which has no column of a layout's
+# checks nor of the area; the circuit's
 # sign-off and the checks beside the electromigration check's pool that
 # read no cells, and none that read them. Small: it reads the build's
 # outputs.

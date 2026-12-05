@@ -4,9 +4,7 @@
 # proto-file: ledare/pdk/signoff.proto
 # proto-message: ledare.PolyCurrents
 #
-# Poly currents check configuration for gf180mcuD. Held equal to
-# `poly_currents` in `gf180mcuD_signoff.txtpb` until 2.18 drops the
-# catalogue's copy.
+# Poly currents check configuration for gf180mcuD.
 
 source: "GF180MCU design manual, 7.7 (PL.10)"
 limits {

@@ -21,7 +21,7 @@ known_violation {
   pdk: "gf180mcuD"
   target: "mismatched_overcurrents"
   why: "another check's, which the electromigration test doesn't read"
-  item { name: "M2/M1: dummies" }
+  item { name: "M2/M1: end_dummies" }
 }
 
 known_violation {
@@ -29,7 +29,7 @@ known_violation {
   pdk: "gf180mcuD"
   target: "mismatched_child_overcurrents"
   why: "another check's"
-  item { name: "M2/M1: dummies" }
+  item { name: "M2/M1: end_dummies" }
 }
 
 known_violation {
@@ -37,7 +37,7 @@ known_violation {
   pdk: "gf180mcuD"
   target: "mismatched_groups"
   why: "nothing beside the row's ends"
-  item { name: "M2/M1: dummies" }
+  item { name: "M2/M1: end_dummies" }
 }
 
 known_violation {
@@ -45,7 +45,7 @@ known_violation {
   pdk: "gf180mcuD"
   target: "mismatched_groups"
   why: "a test of the arguments"
-  item { name: "M2/M1: same coupling" }
+  item { name: "M2/M1: equal_coupling_per_unit" }
 }
 
 known_violation {
@@ -173,5 +173,5 @@ guideline_decline {
   pdk: "gf180mcuD"
   target: "mismatched_groups"
   why: "a test of known mismatches at the least length"
-  item { name: "M2/M1: non-minimum size" }
+  item { name: "M2/M1: non_minimum_size" }
 }

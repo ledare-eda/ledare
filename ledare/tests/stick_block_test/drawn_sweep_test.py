@@ -32,16 +32,21 @@ class DrawnSweepTest(unittest.TestCase):
                 variant.lvs.netlists_match and variant.lvs.properties_match,
                 variant.name,
             )
-            # The spec measured the variant's cell, before layout and after.
-            for spec_report in (variant.schematic, variant.extracted):
-                ((area,),) = [
-                    [e for e in spec_report.expectations if e.label == "area"]
-                ]
-                self.assertTrue(area.passed, variant.name)
-                self.assertAlmostEqual(
-                    area.worst.value / (variant.width_um * variant.height_um * 1e-12),
-                    1,
-                )
+            # The spec measured the variant's cell after layout; before
+            # it, it left the area's test to the check after layout.
+            self.assertEqual(
+                [left.test for left in variant.schematic.left_to_layout],
+                ["test_area"],
+                variant.name,
+            )
+            ((area,),) = [
+                [e for e in variant.extracted.expectations if e.label == "area"]
+            ]
+            self.assertTrue(area.passed, variant.name)
+            self.assertAlmostEqual(
+                area.worst.value / (variant.width_um * variant.height_um * 1e-12),
+                1,
+            )
         # The wider transistor's diagram draws a larger cell.
         self.assertGreater(
             wide.width_um * wide.height_um, narrow.width_um * narrow.height_um

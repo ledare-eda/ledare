@@ -6,9 +6,10 @@ it: `report`, the check's report, which its Rust program
 (matching_report.rs, of the crate `matching_check`, report.rs), the
 program of a block's `:<block>_<pdk>_matching_report` action, writes, run
 as a process on the files that its action reads (signoff/programs.py):
-the cell's library and its circuit, the PDK's descriptor and sign-off
-file, the answers that it holds the non-minimum size by, the cells that
-their blocks' own tests check, and whose code each placed module is. Its
+the cell's library and its circuit, the PDK's descriptor and its matching
+configuration, of the figures that it holds the non-minimum size by and
+poly's resistance, the cells that their blocks' own tests check, and whose
+code each placed module is. Its
 test, `:<block>_<pdk>_matching`, is ledare/signoff/reading.py's
 `matching`, with matching_reading.py's verdict, which the program doesn't
 contain. What the check measures and why is the crate's to say: the rules
@@ -22,11 +23,15 @@ from collections.abc import Collection, Mapping
 from ledare import runfiles as ledare_runfiles
 from ledare.circuit import circuit_pb2
 from ledare.layout.cell import Cell
-from ledare.pdk import check_estimates, estimates_pb2, signoff_answers_pb2, signoff_pb2
+from ledare.pdk import check_estimates, estimates_pb2, signoff_pb2
 from ledare.pdk import signoff as signoff_lib
 from ledare.pdk.pdk import Pdk
 from ledare.signoff import programs
-from ledare.signoff.matching import matching_origins_pb2, matching_report_pb2
+from ledare.signoff.matching import (
+    matching_config_pb2,
+    matching_origins_pb2,
+    matching_report_pb2,
+)
 
 # The program, in the runfiles, as its action builds it.
 PROGRAM = ledare_runfiles.own_path("ledare/signoff/matching/matching_report_program")
@@ -49,12 +54,14 @@ UNDER_METALS = ("diff", "tap", "poly")
 
 
 def answers(pdk: Pdk) -> check_estimates.Filled[signoff_pb2.Signoff]:
-    """`pdk`'s sign-off file filled from Ledare's estimates of the matching
-    check's figures, as the PDK's answers file of the check keeps it
-    (ledare/pdk/answers.bzl), for a sweep, which has no answers file: the
-    non-minimum size's multiple, the PDK's or its estimate's."""
+    """`pdk`'s own figures of the matching check filled from Ledare's
+    estimates of them, as its matching configuration keeps them
+    (ledare/pdk_matching.bzl), for a sweep and a test: the non-minimum
+    size's multiple, the PDK's or its estimate's."""
     estimated = check_estimates.load(pdk, ("matching",), estimates_pb2.PdkEstimate)
-    return check_estimates.filled(signoff_lib.load(pdk), estimated)
+    own = signoff_pb2.Signoff()
+    own.matching.CopyFrom(signoff_lib.matching_figures(pdk))
+    return check_estimates.filled(own, estimated)
 
 
 def _drawn(cell: Cell) -> tuple[object, ...]:
@@ -132,36 +139,42 @@ def report(
     holds the rules that the same wiring reads; `tested` are cells that
     their blocks' own matching tests check, and `foreign` the modules that
     other blocks' code made, by name, with whose code each is, neither of
-    which a sweep gives; `filled` the PDK's catalogue filled from Ledare's
+    which a sweep gives; `filled` the matching figures filled from Ledare's
     estimates (`answers`), whose `matching.sizes` the non-minimum size holds
     the groups to and whose fills of it the report names, none where it is
-    None, so that the rule isn't measured or reported; `signoff` the PDK's
-    sign-off file, whose poly's resistance the same wiring meshes a net's
-    poly at, by default `pdk`'s. Two cells of one name that draw alike in
-    other orders are refused (`one_cell_per_name`); what the program
-    refuses is raised as its class and words."""
+    None, so that the rule isn't measured or reported; `signoff` answers
+    whose poly's resistance the same wiring meshes a net's poly at, by
+    default `pdk`'s matching configuration's. The program reads them as the
+    PDK's matching configuration (`--config`). Two cells of one name that
+    draw alike in other orders are refused (`one_cell_per_name`); what the
+    program refuses is raised as its class and words."""
     one_cell_per_name(cell)
-    found_answers = signoff_answers_pb2.SignoffAnswers()
+    config = matching_config_pb2.MatchingConfig()
     if filled is not None:
-        found_answers.answers.CopyFrom(filled.answers)
-        found_answers.fills.extend(fill.record for fill in filled.fills)
+        config.matching.CopyFrom(filled.answers.matching)
+        config.fills.extend(
+            fill.record for fill in filled.fills if fill.hazard == "matching"
+        )
+    if signoff is not None:
+        if signoff.HasField("poly_resistance"):
+            config.poly_resistance.CopyFrom(signoff.poly_resistance)
+    else:
+        given = signoff_lib.matching(pdk)
+        if given.HasField("poly_resistance"):
+            config.poly_resistance.CopyFrom(given.poly_resistance)
     inputs: dict[str, bytes] = {
         "descriptor": pdk.descriptor.SerializeToString(),
-        "signoff": (
-            signoff if signoff is not None else signoff_lib.file_of(pdk)
-        ).SerializeToString(),
         "cells": _library(cell, pdk.name),
         "circuit": package.SerializeToString(),
-        "answers": found_answers.SerializeToString(),
+        "config": config.SerializeToString(),
     }
     arguments = [
         "report",
         f"--pdk={pdk.name}",
         "--descriptor={descriptor}",
-        "--signoff={signoff}",
         "--cells={cells}",
         "--circuit={circuit}",
-        "--answers={answers}",
+        "--config={config}",
         "--report={report}",
     ]
     for k, child in enumerate(tested):

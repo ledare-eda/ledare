@@ -22,7 +22,7 @@ known_violation {
   target: "cut_turned"
   why: "a fixture of subcells turned a quarter, whose matched group stands in "
        "two of them, one turned, so that its gates run two ways"
-  item { name: "M3/M2: gate direction" }
+  item { name: "M3/M2: gate_direction" }
 }
 
 guideline_decline {

@@ -4,7 +4,7 @@
 //! The verdicts and words of the tests whose verdicts read the PDK's
 //! sign-off answers, as answers_reading.py judged and wrote them
 //! (proposals/done/layout_in_rust.md, step 16i): DRC's, which tells a hazard's
-//! rules from DRC's own by the PDK's answers (`drc_finding`,
+//! rules from DRC's own by the DRC tool's judge configuration (`drc_finding`,
 //! `drc_findings`, `drc_problems`, `describe_drc_rule`,
 //! `describe_antenna`), and the sign-off checks' (`describe_finding`,
 //! `falls_short`, `signoff_problems`, `as_taken`, `estimated`,
@@ -19,7 +19,6 @@
 
 use std::collections::{HashMap, HashSet};
 
-use buffa_descriptor::reflect::DynamicMessage;
 use cell_rust_proto::ledare::Rect;
 use drc_report_rust_proto::ledare::{AntennaViolation, DrcDeck, DrcReport, DrcRule};
 use estimated_figure_rust_proto::ledare::EstimatedFigure;
@@ -27,6 +26,7 @@ use listing::{Dict, Taken};
 use pdk_rust_proto::ledare::DeckRules;
 use python_format::{format_fixed, format_g, format_general, is_space, true_divide};
 use report_rust_proto::ledare::{SignoffFinding, SignoffReport};
+use signoff_tool_rust_proto::ledare::SignoffToolConfig;
 
 #[cfg(test)]
 #[path = "answers_reading_tests.rs"]
@@ -79,10 +79,10 @@ pub type Known = Dict<Items>;
 pub fn deck_name(kind: i32) -> Result<&'static str, Raised> {
     Ok(match kind {
         0 => "deck_unspecified",
-        catalogue::MAGIC_DRC => "magic_drc",
-        catalogue::KLAYOUT_DRC => "klayout_drc",
-        catalogue::MAGIC_ANTENNA => "magic_antenna",
-        catalogue::OWN => "own",
+        signoff_configs::MAGIC_DRC => "magic_drc",
+        signoff_configs::KLAYOUT_DRC => "klayout_drc",
+        signoff_configs::MAGIC_ANTENNA => "magic_antenna",
+        signoff_configs::OWN => "own",
         _ => {
             return Err(Raised::new(
                 "ValueError",
@@ -144,7 +144,8 @@ pub struct DrcFinding<'a> {
     pub deck: String,
 }
 
-/// The hazards that a catalogue answers by a deck, with the deck.
+/// The hazards that the DRC tool's judge configuration answers by a deck,
+/// with the deck (`signoff_configs::decked`).
 pub type Decked<'a> = [(&'a str, DeckRules)];
 
 /// The key whose hazard's answer claims the rule `name`, of `item`, of a
@@ -158,7 +159,7 @@ pub fn key_of<'a>(
 ) -> Result<&'a str, Raised> {
     let keys: Vec<&str> = decked
         .iter()
-        .filter(|(_, answer)| catalogue::claims(answer, kind, name))
+        .filter(|(_, answer)| signoff_configs::claims(answer, kind, name))
         .map(|(hazard, _)| *hazard)
         .collect();
     if keys.len() > 1 {
@@ -288,7 +289,7 @@ pub fn drc_problems(
     }
     let unnamed = report.decks.iter().any(|deck| {
         let kind = deck.kind.to_i32();
-        catalogue::UNNAMED.contains(&kind) || catalogue::WHOLE.contains(&kind)
+        signoff_configs::UNNAMED.contains(&kind) || signoff_configs::WHOLE.contains(&kind)
     });
     let decked_keys: HashSet<&str> = decked.iter().map(|(hazard, _)| *hazard).collect();
     let mut sorted_keys: Vec<&(String, Items)> = listed.items.iter().collect();
@@ -781,16 +782,16 @@ pub fn source_line(source: &str, guideline: bool) -> String {
 }
 
 /// What the sign-off report says (`signoff_summary`): by hazard, in the
-/// catalogue's order, each finding, with what the target lists of it, or,
-/// of a check that ran and found nothing, that none falls short, with the
-/// source of its answer in `answers`, the report's PDK's whole catalogue,
-/// or, of a hazard of `declined`, whose estimate the target declines, that
-/// it is; then each hazard that the PDK answers as unchecked, with its
-/// reason.
+/// sign-off tool's configuration's order, each finding, with what the
+/// target lists of it, or, of a check that ran and found nothing, that none
+/// falls short, with the source of its answer in `config`, the report's
+/// PDK's sign-off tool's configuration, or, of a hazard of `declined`, whose
+/// estimate the target declines, that it is; then each hazard that the PDK
+/// answers as unchecked, with its reason.
 pub fn signoff_summary(
     report: &SignoffReport,
     known: &Known,
-    answers: &DynamicMessage,
+    config: &SignoffToolConfig,
     declined: &[&str],
 ) -> String {
     let mut lines: Vec<String> = vec![format!("Sign-off of {} on {}:", report.cell, report.pdk)];
@@ -800,7 +801,7 @@ pub fn signoff_summary(
             error.hazard, error.reason
         ));
     }
-    for (hazard, answer) in catalogue::hazards(answers) {
+    for (hazard, answer) in signoff_configs::signoff_hazards(config) {
         let found: Vec<&SignoffFinding> = report
             .findings
             .iter()
@@ -825,11 +826,10 @@ pub fn signoff_summary(
             } else {
                 format!("  {hazard}: none falls short")
             });
-            if let Some(answer) = &answer {
-                let (source, guideline) = catalogue::source_of(answer);
-                if !source.is_empty() {
-                    lines.push(source_line(source, guideline));
-                }
+            if let Some(answer) = &answer
+                && !answer.source.is_empty()
+            {
+                lines.push(source_line(answer.source, answer.guideline));
             }
         }
     }

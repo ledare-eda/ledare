@@ -122,14 +122,24 @@ refuses mismatched files ([PDKs](decisions/pdks_and_tools.md#pdks),
 "`Simulation` is a file of its own, ..."). The DRC package lives in
 `third_party/drc/` and depends on no circuit or framework package, nor names any
 of its users, Ledare included; its runner names no PDK either, taking each PDK's
-`drc_config` as input. Ledare's DRC runner alias, report adapter, and `drc_tool`
-macro live in `ledare/toolbox/drc`, while `DrcReport` and `drc_actions` stay in
-the framework. Internal framework targets default to `//ledare:internal`, while
-the public block-authoring, measurement, formatting, and tool surface is
-explicitly `//visibility:public`. `ledare_block` and `ledare_variant` are
-symbolic macros, with typed attributes, whose every target states its
-visibility, with the calling package, and is visible to //ledare, which defines
-them. [Details](decisions/blocks.md#all-blocks).
+`drc_config` as input. Ledare's DRC runner alias, report adapter, `drc_tool`
+macro and the DRC tool's judge configuration (`drc_judge_config`,
+`DrcJudgeConfig`) live in `ledare/toolbox/drc` and `ledare/signoff/drc`, while
+`DrcReport` and `drc_actions` stay in the framework. Each toolbox tool reads its
+PDK's answers from its own configuration, which the PDK's package declares with
+the tool's macro, and no tool or reader loads a PDK's whole set of answers: the
+sign-off catalogue, its reflection and the answers sets that filled it went in
+step 2's 2.18 of proposals/pdk_packages.md, the matching invariant's figures
+going to a configuration of the framework's on `ledare_pdk.matching`
+(`ledare_matching_config`), as matching is Ledare's invariant on every PDK, not
+a check that a PDK lists ([PDKs](decisions/pdks_and_tools.md#sign-off), "A
+sign-off answer is in a file that only its readers load, ..."). Internal
+framework targets default to `//ledare:internal`, while the public
+block-authoring, measurement, formatting, and tool surface is explicitly
+`//visibility:public`. `ledare_block` and `ledare_variant` are symbolic macros,
+with typed attributes, whose every target states its visibility, with the
+calling package, and is visible to //ledare, which defines them.
+[Details](decisions/blocks.md#all-blocks).
 
 **Ledare is a Bazel module that other projects use, so none of its tools, rules,
 macros, visibility or checks names or requires this repository's conventions
@@ -423,9 +433,11 @@ never to a tolerance chosen by hand.
 
 **What a use requires of a block is data, which its spec reads.** A sweep varies
 parameters while keeping requirements and the block's tests fixed; the same spec
-checks schematic and extracted circuits. A spec bounds power, and area once the
-block has a layout, with limits independent of the sizes being explored.
-[Requirements](decisions/specs.md#requirements),
+checks schematic and extracted circuits, but the check before layout reads none
+of the block's layout and leaves the tests that need the drawn layout, its
+area's and its gradients', to the check after layout, Unchecked before it. A
+spec bounds power, and area once the block has a layout, with limits independent
+of the sizes being explored. [Requirements](decisions/specs.md#requirements),
 [costs](decisions/specs.md#area-power-and-delay) and
 [sweeps](decisions/specs.md#sweeps).
 
@@ -470,15 +482,18 @@ repository's `.bazelrc`) fails the build on a PDK's name, or its family's, in a
 string of Ledare's Python but its tests', `testonly` fixtures and blocks.
 [Details](decisions/pdks_and_tools.md#pdks).
 
-**Every PDK answers every hazard of `Signoff`: by a deck and its rules, by the
-figures that Ledare's generic check reads, each with its source, or as unchecked
-with a reason. Ledare never presents a figure that it chose as the PDK's.** A
-descriptor's test finds the hazards by reflection, so a new PDK answers each,
-and a new hazard fails every PDK until each answers it. A PDK answers in its
-descriptor what a program that draws or simulates reads, and every other hazard
-in its sign-off file, `<pdk>_signoff.txtpb`, which only the checks and tests
-that read it load, with its message in signoff.proto, which pdk.proto doesn't
-import. [Details](decisions/pdks_and_tools.md#sign-off).
+**A PDK answers each check that its list names, in the configuration of the tool
+that runs it: by a deck and its rules in the DRC tool's judge configuration, by
+the figures that Ledare's check reads, each with its source, or as unimplemented
+in the list, with a reason. Ledare never presents a figure that it chose as the
+PDK's.** A PDK answers in its descriptor what a program that draws or simulates
+reads, and every other answer in the configuration of the tool that checks it,
+which only that tool's runs and its judging read, with its message in
+signoff.proto, which pdk.proto doesn't import; the matching invariant's figures
+are a configuration of the framework's on `ledare_pdk`. No program loads a PDK's
+whole set of answers: the sign-off catalogue went in step 2's 2.18 of
+proposals/pdk_packages.md, and `Signoff` stays the format of an estimate's
+figures alone. [Details](decisions/pdks_and_tools.md#sign-off).
 
 **A PDK's rules index moves with its checks, drawable features and techniques.**
 Its per-rule answers and Ledare's coverage test use the DRC package's complete

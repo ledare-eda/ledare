@@ -36,15 +36,15 @@ fn the_metal_that_the_rules_read() {
         every
     );
     assert_eq!(
-        metal_of(&[asked("mosfet", &["same metal"])], &[]).unwrap(),
+        metal_of(&[asked("mosfet", &["equal_metal_coverage"])], &[]).unwrap(),
         every
     );
     assert_eq!(
-        metal_of(&[asked("mosfet", &["no MIM above"])], &[]).unwrap(),
+        metal_of(&[asked("mosfet", &["no_mim_above"])], &[]).unwrap(),
         HashSet::from(["capm"])
     );
     assert_eq!(
-        metal_of(&[asked("mosfet", &["distance"])], &[]).unwrap(),
+        metal_of(&[asked("mosfet", &["proximity"])], &[]).unwrap(),
         HashSet::new()
     );
 }

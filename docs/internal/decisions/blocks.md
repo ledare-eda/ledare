@@ -1196,8 +1196,23 @@ sweep's own verification, which may be `testonly` as the sweep's targets are; no
 target that isn't `testonly` depends on either, so nothing kept builds on a
 sweep's variant. A sweep's tests are tagged `manual`, so that no wildcard runs
 them, and its variants declare no suite of a check ("Generated checks have a tag
-per check ...", above). Membership can't be forged: the public `ledare_variant`
-has no `sweep`, which Bazel refuses when the file loads; `_sweep_variant` and
+per check ...", above); its other targets build under a wildcard, as
+docs/sweeps.md says. A test's sweep (`rules_for_tests.sweep`) alone may tag
+every target of its variants that reads their drawn layout `manual` too
+(`layout_manual`): the layout's build targets, its LVS and extraction, and the
+tables' binaries, which then have no launchers, as `//ledare/tables:render`
+finds launchers by their tag, manual or not; so a fixture whose layout can't be
+drawn, `ledare/tests/layout_size_test`'s `gapped_pinned`, has every target that
+`_block_checks` declares, and its check before layout's test holds it, while
+`bazel build //...` draws none of it. *Rejected:* every sweep's variant's
+targets that read its layout `manual` (a sweep's reports build under a wildcard,
+as its docs promise users); the fixture's check wired by hand beside no layout
+(it held nothing of `_block_checks`, which could give the check before layout
+the layout again unseen); `target_compatible_with` on the layout (its
+incompatibility reaches every target that depends on it, so a regression that
+gave the check before layout the layout would skip its tests silently rather
+than fail them). Membership can't be forged: the public `ledare_variant` has no
+`sweep`, which Bazel refuses when the file loads; `_sweep_variant` and
 `_sweep_block` are private to ledare.bzl, and `rules_for_tests.block`, `_block`,
 has no `sweep`; LedareBlockInfo's file loads from `//ledare/...` alone; two
 sweeps of one label are two targets of one name; and a sweep of the same name in
@@ -1463,8 +1478,8 @@ mismatch is a fair part of an offset; minimal for tail and bias mirrors that set
 only a current, cascodes and reset switches. Each README's "Matching" says why
 each group has its level and what its layout meets. The layouts are as they
 were: what they fall short of is in their targets' exceptions files, under
-`matching` and `symmetry`, rule by rule (`M3/M4: dummies`), with a reason of its
-own (which nets' columns, which end of which run of diffusion, which layout
+`matching` and `symmetry`, rule by rule (`M3/M4: end_dummies`), with a reason of
+its own (which nets' columns, which end of which run of diffusion, which layout
 would meet the rule and what it cost), and every matching test passes. The
 parasitic rules of step 5, which came before this step, hold the groups too: the
 spec of each block with a DC operating point declares the one that its tests
@@ -3278,11 +3293,11 @@ through DRC, LVS and the spec. A spacing, `spacing("ibias", "outd", times=k)`,
 took nothing on sky130A up to 16 times; on gf180mcuD, at 12 times, it took a
 little more than the shield (5.44 against 5.47 fF, 50.5 against 50.9 ns), in a
 cell 1.1 % larger and with larger gradient sensitivities after layout. Neither
-changes `same metal`, as the columns stand beside the rows (the README's "The
-shield"). *Rejected:* neither (the gains above are small, but no block would
-then exercise a layout's shield); a spacing instead (nothing on sky130A, as
-little as the shield on gf180mcuD in a larger cell, and the StrongARM's picture
-already exercises `spacing`).
+changes `equal_metal_coverage`, as the columns stand beside the rows (the
+README's "The shield"). *Rejected:* neither (the gains above are small, but no
+block would then exercise a layout's shield); a spacing instead (nothing on
+sky130A, as little as the shield on gf180mcuD in a larger cell, and the
+StrongARM's picture already exercises `spacing`).
 
 ## Miller OTA
 
@@ -3608,7 +3623,7 @@ tall as the others (0.52 µm taller for a rail that carries nothing).
 **The Miller OTA's input pair is 0.56 µm long on gf180mcuD, twice the least, as
 GF180MCU's MP.9 asks of a matched group from moderate up, its width kept
 (decided by the user, 2026-10-30).** The matching test holds MP.9 as its
-"non-minimum size" (signoff.md, "A matched group from moderate up asks for
+`non_minimum_size` (signoff.md, "A matched group from moderate up asks for
 non-minimum sizes, ..."), which the pair, 0.5 µm long, 1.79 times GF180MCU's
 0.28 µm, fell short of; the mirror, 1 µm, meets it, and the bias mirror is
 minimal, which doesn't ask for it. At 0.56 µm every expectation of the spec

@@ -1,12 +1,13 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The words of the properties of a matched group, stated once: each states
-//! a group of its property alone over its members, `common_centroid(["C0",
-//! "C1"])`, and is the name by which a preset's `without` and `electrical`
-//! name the property, `"end_dummies"`. The finish reads them too, to expand
-//! a group, a preset's `without` and its `electrical`
-//! (ledare/schematic/procedural/intents.rs).
+//! The words of the properties of a matched group: each states a group of
+//! its property alone over its members, `common_centroid(["C0", "C1"])`,
+//! and is the name by which a preset's `without` and `electrical` name the
+//! property, `"end_dummies"`, each its word in the crate `match_properties`
+//! (ledare/circuit/match_properties.rs), which names the properties for
+//! the checks too. The finish reads them, to expand a group, a preset's
+//! `without` and its `electrical` (ledare/schematic/procedural/intents.rs).
 
 use circuit_rust_proto::ledare::match_group::{Electrical, Geometry};
 use declarations_rust_proto::ledare::procedural::{self as proto, declared_intent::Intent};
@@ -38,17 +39,20 @@ pub struct GroupWord {
     pub property: Property,
 }
 
-const fn geometric(word: &'static str, class: &'static str, property: Geometry) -> GroupWord {
+/// A geometric property's word, its word in the crate `match_properties`,
+/// which names it everywhere.
+const fn geometric(class: &'static str, property: Geometry) -> GroupWord {
     GroupWord {
-        word,
+        word: match_properties::geometry(property).word,
         class,
         property: Property::Geometry(property),
     }
 }
 
-const fn electrical(word: &'static str, class: &'static str, property: Electrical) -> GroupWord {
+/// An electrical property's word, its word in `match_properties`.
+const fn electrical(class: &'static str, property: Electrical) -> GroupWord {
     GroupWord {
-        word,
+        word: match_properties::electrical(property).word,
         class,
         property: Property::Electrical(property),
     }
@@ -66,78 +70,26 @@ pub const GEOMETRIC: usize = 18;
 /// the first, and then the two electrical, which a preset's `electrical`
 /// names.
 pub const GROUP_WORDS: [GroupWord; 20] = [
-    geometric("unit_devices", "UnitDevices", Geometry::UNIT_DEVICES),
-    geometric("gate_direction", "GateDirection", Geometry::GATE_DIRECTION),
-    geometric("proximity", "Proximity", Geometry::PROXIMITY),
-    geometric("same_well", "SameWell", Geometry::SAME_WELL),
-    geometric(
-        "same_contact_positions",
-        "SameContactPositions",
-        Geometry::SAME_CONTACT_POSITIONS,
-    ),
-    geometric(
-        "current_direction",
-        "CurrentDirection",
-        Geometry::CURRENT_DIRECTION,
-    ),
-    geometric(
-        "interdigitation",
-        "Interdigitation",
-        Geometry::INTERDIGITATION,
-    ),
-    geometric("end_dummies", "EndDummies", Geometry::END_DUMMIES),
-    geometric(
-        "equal_diffusion_lengths",
-        "EqualDiffusionLengths",
-        Geometry::EQUAL_DIFFUSION_LENGTHS,
-    ),
-    geometric(
-        "equal_metal_coverage",
-        "EqualMetalCoverage",
-        Geometry::EQUAL_METAL_COVERAGE,
-    ),
-    geometric("no_mim_above", "NoMimAbove", Geometry::NO_MIM_ABOVE),
-    geometric(
-        "non_minimum_size",
-        "NonMinimumSize",
-        Geometry::NON_MINIMUM_SIZE,
-    ),
-    geometric("equal_wiring", "EqualWiring", Geometry::EQUAL_WIRING),
-    geometric(
-        "common_centroid",
-        "CommonCentroid",
-        Geometry::COMMON_CENTROID,
-    ),
-    geometric(
-        "equal_second_moments",
-        "EqualSecondMoments",
-        Geometry::EQUAL_SECOND_MOMENTS,
-    ),
-    geometric(
-        "compact_placement",
-        "CompactPlacement",
-        Geometry::COMPACT_PLACEMENT,
-    ),
-    geometric(
-        "equal_well_edges",
-        "EqualWellEdges",
-        Geometry::EQUAL_WELL_EDGES,
-    ),
-    geometric(
-        "no_unrelated_conductors",
-        "NoUnrelatedConductors",
-        Geometry::NO_UNRELATED_CONDUCTORS,
-    ),
-    electrical(
-        "wiring_drop_match",
-        "WiringDropMatch",
-        Electrical::WIRING_DROP_MATCH,
-    ),
-    electrical(
-        "equal_coupling_per_unit",
-        "EqualCouplingPerUnit",
-        Electrical::EQUAL_COUPLING_PER_UNIT,
-    ),
+    geometric("UnitDevices", Geometry::UNIT_DEVICES),
+    geometric("GateDirection", Geometry::GATE_DIRECTION),
+    geometric("Proximity", Geometry::PROXIMITY),
+    geometric("SameWell", Geometry::SAME_WELL),
+    geometric("SameContactPositions", Geometry::SAME_CONTACT_POSITIONS),
+    geometric("CurrentDirection", Geometry::CURRENT_DIRECTION),
+    geometric("Interdigitation", Geometry::INTERDIGITATION),
+    geometric("EndDummies", Geometry::END_DUMMIES),
+    geometric("EqualDiffusionLengths", Geometry::EQUAL_DIFFUSION_LENGTHS),
+    geometric("EqualMetalCoverage", Geometry::EQUAL_METAL_COVERAGE),
+    geometric("NoMimAbove", Geometry::NO_MIM_ABOVE),
+    geometric("NonMinimumSize", Geometry::NON_MINIMUM_SIZE),
+    geometric("EqualWiring", Geometry::EQUAL_WIRING),
+    geometric("CommonCentroid", Geometry::COMMON_CENTROID),
+    geometric("EqualSecondMoments", Geometry::EQUAL_SECOND_MOMENTS),
+    geometric("CompactPlacement", Geometry::COMPACT_PLACEMENT),
+    geometric("EqualWellEdges", Geometry::EQUAL_WELL_EDGES),
+    geometric("NoUnrelatedConductors", Geometry::NO_UNRELATED_CONDUCTORS),
+    electrical("WiringDropMatch", Electrical::WIRING_DROP_MATCH),
+    electrical("EqualCouplingPerUnit", Electrical::EQUAL_COUPLING_PER_UNIT),
 ];
 
 impl GroupWord {

@@ -392,6 +392,79 @@ fn a_record_without_check_errors_lists_none() {
     assert!(!table(&record, true).contains("Check errors:"));
 }
 
+/// The tests that the checks before layout leave out, as they need the
+/// drawn layout, below the table: left to the checks after layout of a
+/// sweep that draws its layout, and unchecked of one that draws none, which
+/// promises no check after layout; and a test that only the check after
+/// layout runs, capped there, said in the variant's one sentence of the cap
+/// with the others.
+#[test]
+fn the_tests_that_need_the_drawn_layout() {
+    use spec_report_rust_proto::ledare::{CappedTest, LeftToLayout, SupplyCap};
+    let directory = Directory::new();
+    let mut record = assembled(
+        &["ok"],
+        &loaded(&reports(&directory, "ok")),
+        &BTreeMap::new(),
+        &BTreeMap::new(),
+    );
+    let cap = |tests: &[&str]| SupplyCap {
+        device_class: "core".to_owned(),
+        nominal: 1.8,
+        highest: 1.95,
+        scale: 1.083_333_333,
+        source: "the models".to_owned(),
+        capped: tests
+            .iter()
+            .map(|test| CappedTest {
+                test: (*test).to_owned(),
+                stated: vec![1.1],
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    };
+    let variant = &mut record.variants[0];
+    variant.schematic.get_or_insert_default().left_to_layout = vec![LeftToLayout {
+        test: "test_area".to_owned(),
+        labels: vec!["area".to_owned()],
+        why: "it reads the drawn cell's size, layout().area or layout().width".to_owned(),
+        ..Default::default()
+    }];
+    variant.schematic.get_or_insert_default().supply_cap =
+        buffa::MessageField::some(cap(&["test_delay"]));
+    let pdk = variant.schematic.pdk.clone();
+    let extracted = variant.extracted.get_or_insert_default();
+    extracted.pdk = pdk;
+    extracted.supply_cap = buffa::MessageField::some(cap(&["test_delay", "test_area"]));
+    let drawn = table(&record, true);
+    assert!(
+        drawn.contains(
+            "\nUnchecked before layout: the checks before layout read none of the layout, so \
+             they leave the tests that need the drawn layout to the checks after layout:\n  \
+             test_area needs the drawn layout, which a check before layout doesn't read: it \
+             reads the drawn cell's size, layout().area or layout().width"
+        ),
+        "{drawn}"
+    );
+    assert_eq!(drawn.matches("a supply above 1.95 V").count(), 1, "{drawn}");
+    assert!(
+        drawn.contains("delay and area state 1.1 of nominal."),
+        "{drawn}"
+    );
+    let variant = &mut record.variants[0];
+    variant.extracted = buffa::MessageField::none();
+    let none = table(&record, false);
+    assert!(
+        none.contains(
+            "\nUnchecked: the checks before layout read none of the layout, and the sweep draws \
+             none, so nothing judges the tests that need the drawn layout:\n  test_area"
+        ),
+        "{none}"
+    );
+    assert!(!none.contains("checks after layout"), "{none}");
+}
+
 #[test]
 fn the_blocks_figures_for_its_transients() {
     let directory = Directory::new();

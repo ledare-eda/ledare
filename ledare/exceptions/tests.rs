@@ -332,14 +332,14 @@ known_violation {
   check: "matching"
   pdk: "sky130A"
   why: "a test of the exceptions file"
-  item { name: "M2/M1: same diffusion lengths" }
-  item { name: "X1/X3:M1/M2: no unrelated conductors" }
+  item { name: "M2/M1: equal_diffusion_lengths" }
+  item { name: "X1/X3:M1/M2: no_unrelated_conductors" }
 }
 known_violation {
   check: "symmetry"
   pdk: "sky130A"
   why: "a test of the exceptions file"
-  item { name: "M1/M2: same coupling" }
+  item { name: "M1/M2: equal_coupling_per_unit" }
   item { name: "capacitance between M1.d and vss" }
   item { name: "resistance on vss between M1.s and the pin (2 paths)" }
 }
@@ -484,7 +484,7 @@ fn unknown_and_opt_out_checks() {
             "known_violation",
             "mismatches",
             "sky130A",
-            "M1/M2: dummies",
+            "M1/M2: end_dummies",
             None,
             WHY,
         )),
@@ -1036,7 +1036,7 @@ fn figure_at_most_and_custom_rules() {
                 "known_violation",
                 "rules",
                 "gf180mcuD",
-                "M1/M2: dummies",
+                "M1/M2: end_dummies",
                 None,
                 WHY,
             ),
@@ -1054,7 +1054,7 @@ fn figure_at_most_and_custom_rules() {
                 "known_violation",
                 "rules",
                 "gf180mcuD",
-                "M1/M2: dummies",
+                "M1/M2: end_dummies",
                 Some("1.3"),
                 WHY,
             ),
@@ -1166,7 +1166,7 @@ fn whitespace_parity_with_listing_bzl_and_multiline_drc_item() {
         ),
         ("high_voltage_wells", "sky130A", r"v\tdd", None, &[]),
         ("device_sizes", "gf180mcuD", r"M1\tA", None, &["gf180mcuD"]),
-        ("matching", "gf180mcuD", r"M1\tA/M2: dummies", None, &[]),
+        ("matching", "gf180mcuD", r"M1\tA/M2: end_dummies", None, &[]),
         (
             "postlayout",
             "gf180mcuD",
@@ -1898,13 +1898,13 @@ fn cli_refuses_malformed_opt_out_follows_and_list_flags() {
 fn matching_symmetry_and_drops() {
     for item in [
         "M1/M2",
-        "M1/M2 dummies",
-        "M1/M2:dummies",
-        "M1: dummies",
+        "M1/M2 end_dummies",
+        "M1/M2:end_dummies",
+        "M1: end_dummies",
         "M1/M2: ",
-        "M1 /M2: dummies",
-        "M1//M2: dummies",
-        "X1:: dummies",
+        "M1 /M2: end_dummies",
+        "M1//M2: end_dummies",
+        "X1:: end_dummies",
     ] {
         assert_one(
             &problems(&entry_text(
@@ -1917,7 +1917,7 @@ fn matching_symmetry_and_drops() {
             )),
             &[
                 &format!("the matching item '{item}' isn't a matched group and a rule"),
-                "\"M1/M2: dummies\"",
+                "\"M1/M2: end_dummies\"",
             ],
         );
     }
@@ -1926,29 +1926,35 @@ fn matching_symmetry_and_drops() {
             "known_violation",
             "matching",
             "gf180mcuD",
-            "M1/M2: same coupling",
+            "M1/M2: equal_coupling_per_unit",
             None,
             WHY,
         )),
-        &["lists the same coupling, which the symmetry check compares: list it under symmetry"],
+        &[
+            "lists `equal_coupling_per_unit`, which the symmetry check compares: list it under \
+             symmetry",
+        ],
     );
     assert_one(
         &problems(&entry_text(
             "known_violation",
             "matching",
             "gf180mcuD",
-            "M1/M2: same drops",
+            "M1/M2: wiring_drop_match",
             None,
             WHY,
         )),
-        &["lists the same drops, a check of their own: list the group, M1/M2, under drops"],
+        &[
+            "lists `wiring_drop_match`, the drops, a check of their own: list the group, M1/M2, \
+             under drops",
+        ],
     );
     assert_one(
         &problems(&entry_text(
             "known_violation",
             "symmetry",
             "gf180mcuD",
-            "M1/M2: same drops",
+            "M1/M2: wiring_drop_match",
             None,
             WHY,
         )),
@@ -1957,7 +1963,7 @@ fn matching_symmetry_and_drops() {
     for item in [
         "M1/M2",
         "coupling between M1.d and vss",
-        "M1/M2 same coupling",
+        "M1/M2 equal_coupling_per_unit",
     ] {
         assert_one(
             &problems(&entry_text(
@@ -1970,11 +1976,210 @@ fn matching_symmetry_and_drops() {
             )),
             &[
                 &format!("the symmetry item '{item}' isn't a parasitic as the report names it"),
-                "nor a matched group and a rule, \"M1/M2: same coupling\"",
+                "nor a matched group and a rule, \"M1/M2: equal_coupling_per_unit\"",
             ],
         );
     }
-    for item in ["M1/M2: same drops", "M1", "M1 / M2", "M1/M2/"] {
+    // A rule's former name in a report is refused, naming its word, and
+    // where its check isn't the item's, where it is listed; a placed block's
+    // group's drops and coupling, as neither `drops` nor `symmetry` takes a
+    // placed group, by its own block.
+    let formers: [(&str, &str, &[&str]); 9] = [
+        (
+            "symmetry",
+            "X1:M1/M2: same coupling",
+            &[
+                "`same coupling`, which is the symmetry report's former name for \
+               `equal_coupling_per_unit`, and X1:M1/M2 is a placed block's group, which the \
+               symmetry test compares in its own block, whose own test lists it",
+            ],
+        ),
+        (
+            "matching",
+            "X1:M1/M2: same drops",
+            &[
+                "former name for `wiring_drop_match`, the drops, a check of their own, and \
+               X1:M1/M2 is a placed block's group",
+            ],
+        ),
+        (
+            "matching",
+            "M1/M2: dummies",
+            &[
+                "the matching item 'M1/M2: dummies' names `dummies`, which is the matching \
+               report's former name for `end_dummies`: list \"M1/M2: end_dummies\"",
+            ],
+        ),
+        (
+            "matching",
+            "X1:M1/M2: same metal",
+            &[
+                "`same metal`, which is the matching report's former name for \
+               `equal_metal_coverage`: list \"X1:M1/M2: equal_metal_coverage\"",
+            ],
+        ),
+        (
+            "matching",
+            "M1/M2: non-minimum size",
+            &["former name for `non_minimum_size`: list \"M1/M2: non_minimum_size\""],
+        ),
+        (
+            "symmetry",
+            "M1/M2: same coupling",
+            &[
+                "`same coupling`, which is the symmetry report's former name for \
+               `equal_coupling_per_unit`: list \"M1/M2: equal_coupling_per_unit\"",
+            ],
+        ),
+        (
+            "matching",
+            "M1/M2: same coupling",
+            &[
+                "former name for `equal_coupling_per_unit`, which the symmetry check compares: \
+               list it under symmetry",
+            ],
+        ),
+        (
+            "matching",
+            "M1/M2: same drops",
+            &[
+                "`same drops`, which is the symmetry report's former name for \
+               `wiring_drop_match`, the drops, a check of their own: list the group, M1/M2, \
+               under drops",
+            ],
+        ),
+        (
+            "symmetry",
+            "M1/M2: dummies",
+            &[
+                "former name for `end_dummies`, a geometric rule, which the matching test \
+               measures: list it under matching",
+            ],
+        ),
+    ];
+    for (check, item, parts) in formers {
+        assert_one(
+            &problems(&entry_text(
+                "known_violation",
+                check,
+                "gf180mcuD",
+                item,
+                None,
+                WHY,
+            )),
+            parts,
+        );
+    }
+    // Another spelling of a word names the word, and where it is listed as
+    // the word's item would be; a name of no rule, the check's rules.
+    let spellings: [(&str, &str, &[&str]); 3] = [
+        (
+            "matching",
+            "M1/M2: end dummies",
+            &[
+                "names `end dummies`, which is no rule's name: a rule is named by its intent's \
+               word, `end_dummies`: list \"M1/M2: end_dummies\"",
+            ],
+        ),
+        (
+            "matching",
+            "M1/M2: wiring drop match",
+            &[
+                "names `wiring drop match`, which is no rule's name: a rule is named by its \
+               intent's word, `wiring_drop_match`, the drops, a check of their own: list the \
+               group, M1/M2, under drops",
+            ],
+        ),
+        (
+            "symmetry",
+            "X1:M1/M2: equal coupling per unit",
+            &["`equal_coupling_per_unit`, and X1:M1/M2 is a placed block's group"],
+        ),
+    ];
+    for (check, item, parts) in spellings {
+        assert_one(
+            &problems(&entry_text(
+                "known_violation",
+                check,
+                "gf180mcuD",
+                item,
+                None,
+                WHY,
+            )),
+            parts,
+        );
+    }
+    // A word's item routes a placed block's group's drops to its own block
+    // too, not to this block's `drops`, which refuses it.
+    assert_one(
+        &problems(&entry_text(
+            "known_violation",
+            "matching",
+            "gf180mcuD",
+            "X1:M1/M2: wiring_drop_match",
+            None,
+            WHY,
+        )),
+        &[
+            "lists `wiring_drop_match`, the drops, a check of their own, and X1:M1/M2 is a placed \
+           block's group",
+        ],
+    );
+    assert_one(
+        &problems(&entry_text(
+            "known_violation",
+            "matching",
+            "gf180mcuD",
+            "M1/M2: No MIM above",
+            None,
+            WHY,
+        )),
+        &["\"M1/M2: no_mim_above\""],
+    );
+    assert_one(
+        &problems(&entry_text(
+            "known_violation",
+            "matching",
+            "gf180mcuD",
+            "M1/M2: closeness",
+            None,
+            WHY,
+        )),
+        &[
+            "names `closeness`, which is no rule of the matching check's: a rule is named by \
+             its intent's word, unit_devices, gate_direction, proximity, current_direction,",
+            ", same_contact_positions",
+        ],
+    );
+    assert_one(
+        &problems(&entry_text(
+            "known_violation",
+            "symmetry",
+            "gf180mcuD",
+            "M1/M2: coupling",
+            None,
+            WHY,
+        )),
+        &[
+            "names `coupling`, which is no rule of the symmetry check's: a rule is named by its \
+           intent's word, equal_coupling_per_unit",
+        ],
+    );
+    assert_one(
+        &problems(&entry_text(
+            "known_violation",
+            "symmetry",
+            "gf180mcuD",
+            "M1/M2: common_centroid",
+            None,
+            WHY,
+        )),
+        &[
+            "lists `common_centroid`, a geometric rule, which the matching test measures: list it \
+           under matching",
+        ],
+    );
+    for item in ["M1/M2: wiring_drop_match", "M1", "M1 / M2", "M1/M2/"] {
         assert_one(
             &problems(&entry_text(
                 "known_violation",
@@ -1991,7 +2196,7 @@ fn matching_symmetry_and_drops() {
     }
     for (check, item) in [
         ("drops", "X1:M1/M2"),
-        ("symmetry", "X1/X3:M1/M2: same coupling"),
+        ("symmetry", "X1/X3:M1/M2: equal_coupling_per_unit"),
     ] {
         assert_one(
             &problems(&entry_text(
@@ -2350,7 +2555,7 @@ known_violation {
   check: "matching"
   target: "missing"
   why: "w"
-  item { name: "M1/M2: dummies" }
+  item { name: "M1/M2: end_dummies" }
 }
 "#;
     assert_one(
@@ -2373,7 +2578,7 @@ known_violation {
   target: "a"
   target: "a"
   why: "w"
-  item { name: "M1/M2: dummies" }
+  item { name: "M1/M2: end_dummies" }
 }
 "#;
     assert_one(
@@ -2391,8 +2596,8 @@ known_violation {
 known_violation {
   check: "matching"
   why: "w"
-  item { name: "M1/M2: dummies" target: "a" }
-  item { name: "M3/M4: dummies" target: "nope" }
+  item { name: "M1/M2: end_dummies" target: "a" }
+  item { name: "M3/M4: end_dummies" target: "nope" }
 }
 "#;
     assert_one(
@@ -2413,7 +2618,7 @@ known_violation {
 known_violation {
   check: "matching"
   why: "w"
-  item { name: "M1/M2: dummies" target: "a" target: "a" }
+  item { name: "M1/M2: end_dummies" target: "a" target: "a" }
 }
 "#;
     assert_one(
@@ -2433,8 +2638,8 @@ known_violation {
   check: "matching"
   target: "a"
   why: "w"
-  item { name: "M1/M2: dummies" target: "a" }
-  item { name: "M3/M4: dummies" target: "b" }
+  item { name: "M1/M2: end_dummies" target: "a" }
+  item { name: "M3/M4: end_dummies" target: "b" }
 }
 "#;
     assert_one(
@@ -2454,7 +2659,7 @@ target: "b"
 known_violation {
   check: "matching"
   why: "w"
-  item { name: "M1/M2: dummies" target: "a" }
+  item { name: "M1/M2: end_dummies" target: "a" }
 }
 "#;
     assert_one(
@@ -2479,7 +2684,7 @@ known_violation {
   target: "a"
   target: "b"
   why: "w"
-  item { name: "M1/M2: dummies" target: "a" }
+  item { name: "M1/M2: end_dummies" target: "a" }
 }
 "#;
     assert_one(
@@ -2506,7 +2711,7 @@ known_violation {
   pdk: "gf180mcuD"
   pdk: "gf180mcuD"
   why: "w"
-  item { name: "M1/M2: dummies" }
+  item { name: "M1/M2: end_dummies" }
 }
 "#;
     assert_one(
@@ -2522,7 +2727,7 @@ known_violation {
   check: "matching"
   pdk: "ihp-sg13g2"
   why: "w"
-  item { name: "M1/M2: dummies" }
+  item { name: "M1/M2: end_dummies" }
 }
 "#;
     assert_one(
@@ -2535,7 +2740,7 @@ known_violation {
   check: "matching"
   pdk: "sky130A"
   why: "w"
-  item { name: "M1/M2: dummies" }
+  item { name: "M1/M2: end_dummies" }
 }
 "#;
     assert_one(
@@ -2561,7 +2766,7 @@ known_violation {
   pdk: "sky130A"
   target: "b"
   why: "w"
-  item { name: "M1/M2: dummies" }
+  item { name: "M1/M2: end_dummies" }
 }
 "#;
     assert_eq!(
@@ -2583,7 +2788,7 @@ known_violation {
   pdk: "gf180mcuD"
   pdk: "sky130A"
   why: "shared across disjoint PDKs"
-  item { name: "M1/M2: dummies" }
+  item { name: "M1/M2: end_dummies" }
 }
 "#;
     let meta = listing_metadata();
@@ -2624,7 +2829,7 @@ known_violation {
             .iter()
             .map(|it| it.name.as_str())
             .collect::<Vec<_>>(),
-        vec!["M1/M2: dummies"]
+        vec!["M1/M2: end_dummies"]
     );
     assert!(
         !ext_a
@@ -2637,7 +2842,7 @@ known_violation {
             .iter()
             .map(|it| it.name.as_str())
             .collect::<Vec<_>>(),
-        vec!["M1/M2: dummies"]
+        vec!["M1/M2: end_dummies"]
     );
     assert!(
         !ext_b
@@ -2668,7 +2873,7 @@ known_violation {
   check: "matching"
   pdk: "gf180mcuD"
   why: "w"
-  item { name: "M1/M2: dummies" }
+  item { name: "M1/M2: end_dummies" }
 }
 "#;
     assert_one(
@@ -2694,7 +2899,7 @@ known_violation {
   check: "matching"
   target: "b"
   why: "w"
-  item { name: "M1/M2: dummies" }
+  item { name: "M1/M2: end_dummies" }
 }
 "#,
             TestOpts {
@@ -2720,14 +2925,14 @@ known_violation {
   pdk: "gf180mcuD"
   target: "b"
   why: "w1"
-  item { name: "M1/M2: dummies" }
+  item { name: "M1/M2: end_dummies" }
 }
 known_violation {
   check: "matching"
   pdk: "gf180mcuD"
   target: "b"
   why: "w2"
-  item { name: "M1/M2: dummies" }
+  item { name: "M1/M2: end_dummies" }
 }
 "#,
             TestOpts {
@@ -2738,7 +2943,7 @@ known_violation {
         ),
         &[
             &format!("{SOURCE}:15:"),
-            "b on gf180mcuD lists matching's 'M1/M2: dummies' more than once (first at line 8)",
+            "b on gf180mcuD lists matching's 'M1/M2: end_dummies' more than once (first at line 8)",
         ],
     );
 
@@ -2829,7 +3034,7 @@ known_violation {
   pdk: "bogusPDK"
   target: "b"
   why: "w"
-  item { name: "M1/M2: dummies" }
+  item { name: "M1/M2: end_dummies" }
 }
 "#,
             TestOpts {
@@ -2877,12 +3082,12 @@ fn rule_vs_guideline_separation() {
             "known_violation",
             "matching",
             "sky130A",
-            "M1/M2: non-minimum size",
+            "M1/M2: non_minimum_size",
             None,
             WHY,
         )),
         &[
-            "known_violation on sky130A lists guideline matching's 'M1/M2: non-minimum size'; use guideline_decline",
+            "known_violation on sky130A lists guideline matching's 'M1/M2: non_minimum_size'; use guideline_decline",
         ],
     );
     assert_eq!(
@@ -2890,7 +3095,7 @@ fn rule_vs_guideline_separation() {
             "guideline_decline",
             "matching",
             "gf180mcuD",
-            "M1/M2: same well",
+            "M1/M2: same_well",
             None,
             WHY,
         )),
@@ -2901,7 +3106,7 @@ fn rule_vs_guideline_separation() {
             "known_violation",
             "matching",
             "sky130A",
-            "M1/M2: same well",
+            "M1/M2: same_well",
             None,
             WHY,
         )),
@@ -2912,12 +3117,12 @@ fn rule_vs_guideline_separation() {
             "guideline_decline",
             "matching",
             "sky130A",
-            "M1/M2: same well",
+            "M1/M2: same_well",
             None,
             WHY,
         )),
         &[
-            "guideline_decline on sky130A lists rule matching's 'M1/M2: same well'; use known_violation",
+            "guideline_decline on sky130A lists rule matching's 'M1/M2: same_well'; use known_violation",
         ],
     );
 
@@ -2980,7 +3185,7 @@ guideline_decline {
     );
     assert_one(
         &problems(
-            "target: \"t\"\nknown_violation {\n  check: \"matching\"\n  why: \"\"\n  why: \"real\"\n  item { name: \"M1/M2: dummies\" }\n}\n",
+            "target: \"t\"\nknown_violation {\n  check: \"matching\"\n  why: \"\"\n  why: \"real\"\n  item { name: \"M1/M2: end_dummies\" }\n}\n",
         ),
         &[&format!("{SOURCE}:5:"), "why"],
     );
@@ -2997,7 +3202,7 @@ guideline_decline {
     );
     assert_one(
         &problems(
-            "target: \"t\"\nknown_violation { check: \"matching\" why: \"w\" item { name: \"M1/M2: dummies\" } output { name: \"X_1\" count: 1 } }\n",
+            "target: \"t\"\nknown_violation { check: \"matching\" why: \"w\" item { name: \"M1/M2: end_dummies\" } output { name: \"X_1\" count: 1 } }\n",
         ),
         &["known_violation may not set output"],
     );
@@ -3119,19 +3324,19 @@ known_violation {
   check: "matching"
   pdk: "gf180mcuD"
   why: "a"
-  item { name: "M1/M2: dummies" }
+  item { name: "M1/M2: end_dummies" }
 }
 known_violation {
   check: "matching"
   why: "b"
-  item { name: "M1/M2: dummies" }
+  item { name: "M1/M2: end_dummies" }
 }
 "#;
     assert_one(
         &problems(dup_i),
         &[
             &format!("{SOURCE}:11:"),
-            "t on gf180mcuD lists matching's 'M1/M2: dummies' more than once (first at line 6)",
+            "t on gf180mcuD lists matching's 'M1/M2: end_dummies' more than once (first at line 6)",
         ],
     );
 
@@ -3140,20 +3345,22 @@ known_violation {
   check: "matching"
   pdk: "gf180mcuD"
   why: "a"
-  item { name: "M1/M2: dummies" }
+  item { name: "M1/M2: end_dummies" }
 }
 guideline_decline {
   check: "matching"
   pdk: "gf180mcuD"
   why: "b"
-  item { name: "M1/M2: dummies" }
+  item { name: "M1/M2: end_dummies" }
 }
 "#;
     let cross_problems = problems(dup_cross_kind);
     assert!(
         cross_problems.iter().any(|p| {
             p.contains(&format!("{SOURCE}:12:"))
-                && p.contains("lists matching's 'M1/M2: dummies' more than once (first at line 6)")
+                && p.contains(
+                    "lists matching's 'M1/M2: end_dummies' more than once (first at line 6)",
+                )
         }),
         "expected duplicate error across known_violation and guideline_decline, got {cross_problems:?}"
     );
@@ -5289,6 +5496,28 @@ fn cli_writes_estimate_files() {
     }
 }
 
+/// A PDK's guideline matching rules are words: a stale name, which would
+/// match no rule of the report's and quietly leave the PDK's guideline
+/// among the rules, is refused, naming the word.
+#[test]
+fn a_pdk_list_s_guideline_matching_rules_are_words() {
+    let list = |rule: &str| PdkList {
+        name: "pdk".to_string(),
+        guideline_matching_rules: vec![rule.to_string()],
+        ..Default::default()
+    };
+    assert!(PdkChecks::from_pdk_list(&list("same_well")).is_ok());
+    assert_eq!(
+        PdkChecks::from_pdk_list(&list("same well"))
+            .err()
+            .as_deref(),
+        Some(
+            "PdkList guideline_matching_rules names `same well`, which is no matching rule's \
+             name: a rule is named by its intent's word, `same_well`"
+        )
+    );
+}
+
 #[test]
 fn per_reader_guidelines_and_estimates_validate_each_reader_against_its_own_pdk() {
     let dir = TempDir::new("per_reader_pdk");
@@ -5307,9 +5536,10 @@ fn per_reader_guidelines_and_estimates_validate_each_reader_against_its_own_pdk(
         ..Default::default()
     };
 
-    // On shared_pdk: reader `a` has well_bias as a guideline, `dummies` as a
-    // guideline matching rule, and `estimated_mismatch` as an estimate.
-    // Reader `b` has well_bias as a rule, `dummies` as a rule, and no estimates.
+    // On shared_pdk: reader `a` has well_bias as a guideline, `end_dummies` as
+    // a guideline matching rule, and `estimated_mismatch` as an estimate.
+    // Reader `b` has well_bias as a rule, `end_dummies` as a rule, and no
+    // estimates.
     let list_a = PdkList {
         name: "shared_pdk".to_string(),
         checks: vec![make_well_bias(CheckBasis::CHECK_BASIS_GUIDELINE)],
@@ -5319,7 +5549,7 @@ fn per_reader_guidelines_and_estimates_validate_each_reader_against_its_own_pdk(
             unit: "%".to_string(),
             ..Default::default()
         }],
-        guideline_matching_rules: vec!["dummies".to_string()],
+        guideline_matching_rules: vec!["end_dummies".to_string()],
         ..Default::default()
     };
     let list_b = PdkList {
@@ -5387,14 +5617,14 @@ guideline_decline {{
   pdk: "shared_pdk"
   target: "a"
   why: "{WHY}"
-  item {{ name: "M1/M2: dummies" }}
+  item {{ name: "M1/M2: end_dummies" }}
 }}
 known_violation {{
   check: "matching"
   pdk: "shared_pdk"
   target: "b"
   why: "{WHY}"
-  item {{ name: "M1/M2: dummies" }}
+  item {{ name: "M1/M2: end_dummies" }}
 }}
 estimate_decline {{
   estimate: "estimated_mismatch"
@@ -5468,7 +5698,7 @@ guideline_decline {{
   check: "matching"
   pdk: "shared_pdk"
   why: "{WHY}"
-  item {{ name: "M1/M2: dummies" }}
+  item {{ name: "M1/M2: end_dummies" }}
 }}
 "#
         ),
@@ -5478,7 +5708,7 @@ guideline_decline {{
     assert_eq!(cli::run(&base_args(&mixed_matching), &mut stderr), 1);
     let said = String::from_utf8_lossy(&stderr);
     assert!(
-        said.contains("guideline_decline: b on shared_pdk lists rule matching's 'M1/M2: dummies'; use known_violation"),
+        said.contains("guideline_decline: b on shared_pdk lists rule matching's 'M1/M2: end_dummies'; use known_violation"),
         "{said}"
     );
     assert!(!said.contains("a on shared_pdk"), "{said}");

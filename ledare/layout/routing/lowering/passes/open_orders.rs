@@ -18,6 +18,7 @@
 //! Orders compare as orders.py's records do, by each field but the label
 //! (`same_order`).
 
+use std::cell::OnceCell;
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use buffa::EnumValue;
@@ -1087,6 +1088,75 @@ fn candidate_wide_space(
     Ok(tech.wide_space(&f.layer, taken)?)
 }
 
+/// Each pair of one of `routing`, the routing's shapes, and an object of
+/// `objects` that keeps a space of its own above 0 on the shape's layer
+/// from a shape of its net (`Object::space_from`), the object as its one
+/// footprint (`extents`), in the objects' order and then the shapes', with
+/// that space, given to `offer`; but the object's own shape, and one that
+/// the proof takes as one conductor with the shape (`one`), by the
+/// object's joints (`object_joints`), as a cell's pin's metal on a layer
+/// that it leaves open is joined to a via that lands on the pin; another of
+/// the route's net keeps its space. The routing's shapes by layer
+/// (`proofs::ByLayer`) give an object those of the layers that it keeps a
+/// space on, each object's spaces read once for each layer, and its joined
+/// footprint made once, when a pair first asks: an object for each of a
+/// placed block's shapes, against every routing shape, asked little else
+/// of most pairs.
+fn kept_spaces<E>(
+    objects: &Ordered<String, Object>,
+    extents: &Ordered<String, Vec<Footprint>>,
+    object_joints: &Ordered<String, BTreeSet<String>>,
+    routing: &[Footprint],
+    one: &dyn Fn(&Footprint, &Footprint) -> bool,
+    mut offer: impl FnMut(&Footprint, &Footprint, i64) -> Result<(), E>,
+) -> Result<(), E> {
+    let layered = proofs::ByLayer::of(routing);
+    for (name, o) in objects.iter() {
+        if o.no_layers || o.spaces.iter().all(|(_, &nm)| nm <= 0) {
+            continue;
+        }
+        let Some([object]) = extents.get(name.as_str()).map(Vec::as_slice) else {
+            continue;
+        };
+        let spaces: Vec<lowered_rows::SpaceOn> = layered
+            .names
+            .iter()
+            .map(|layer| {
+                #[cfg(test)]
+                tests::count_spaces();
+                o.space_on(layer)
+            })
+            .collect();
+        let keeping: Vec<usize> = (0..spaces.len()).filter(|&l| spaces[l].any()).collect();
+        let joined = OnceCell::new();
+        for &i in layered.on(&keeping).iter() {
+            let a = &routing[i];
+            #[cfg(test)]
+            tests::count_pair();
+            let Some(space) = spaces[layered.of[i]].from(&a.net) else {
+                continue;
+            };
+            if space <= 0 || a.owner == *name {
+                continue;
+            }
+            let joined = joined.get_or_init(|| {
+                #[cfg(test)]
+                tests::count_joined();
+                let mut joined = object.clone();
+                joined.net = o.net.clone();
+                if let Some(joints) = object_joints.get(name.as_str()) {
+                    joined.joins = joints.clone();
+                }
+                joined
+            });
+            if !one(a, joined) {
+                offer(a, object, space)?;
+            }
+        }
+    }
+    Ok(())
+}
+
 /// A pair's relations as the candidates merge them, by direction and
 /// items, each with the layers of the shapes that it keeps apart.
 type Merged = Ordered<(i32, Vec<String>), SpatialOrder>;
@@ -1360,37 +1430,22 @@ fn order_candidates<S: Solver + Clone>(
     }
     // An object's space of its own on a routing shape's layer, from its
     // rectangle, which faces the shape as a shape of that layer would.
-    for (name, o) in given.objects.iter() {
-        if o.no_layers || o.spaces.iter().all(|(_, &nm)| nm <= 0) {
-            continue;
-        }
-        let Some([object]) = given.extents.get(name.as_str()).map(Vec::as_slice) else {
-            continue;
-        };
-        for a in &routing {
-            let Some(space) = o.space_from(&a.layer, &a.net) else {
-                continue;
-            };
-            // An object that the route joins, as a cell's pin's metal on a
-            // layer that it leaves open is joined to a via that lands on the
-            // pin, keeps nothing from it, as the proof takes the two as one
-            // conductor; another of the route's net keeps its space.
-            let mut joined = object.clone();
-            joined.net = o.net.clone();
-            if let Some(joints) = given.object_joints.get(name.as_str()) {
-                joined.joins = joints.clone();
-            }
-            if space > 0 && a.owner != *name && !(given.one)(a, &joined) {
-                offer(
-                    constraints,
-                    a,
-                    object,
-                    Some(i128::from(space)),
-                    (&a.layer, &a.layer),
-                )?;
-            }
-        }
-    }
+    kept_spaces(
+        given.objects,
+        given.extents,
+        given.object_joints,
+        &routing,
+        given.one,
+        |a, object, space| {
+            offer(
+                constraints,
+                a,
+                object,
+                Some(i128::from(space)),
+                (&a.layer, &a.layer),
+            )
+        },
+    )?;
     let is_given = |order: &SpatialOrder| {
         given.given.iter().any(|o| {
             o.items == order.items

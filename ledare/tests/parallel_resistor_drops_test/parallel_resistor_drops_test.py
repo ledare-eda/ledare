@@ -265,7 +265,7 @@ class ParallelResistorDropsTest(unittest.TestCase):
                 group = report.groups[0]
                 self.assertEqual(group.group, "M1/M2")
                 self.assertEqual(group.not_checked, "")
-                (drops,) = [r for r in group.rules if r.rule == "same drops"]
+                (drops,) = [r for r in group.rules if r.rule == "wiring_drop_match"]
                 self.assertEqual(drops.not_checked, "")
                 self.assertTrue(drops.HasField("worst"))
                 worst = drops.worst

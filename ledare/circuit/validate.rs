@@ -91,6 +91,23 @@ fn duplicates<'n>(names: impl IntoIterator<Item = &'n str>) -> Vec<&'n str> {
     found
 }
 
+/// Each of `names` that differs from an earlier one only in ASCII case,
+/// once, after the first of its spellings, `_case_clashes`: SPICE reads the
+/// two as one. Names are ASCII, and one that isn't is refused as invalid
+/// all the same.
+fn case_clashes<'n>(names: impl IntoIterator<Item = &'n str>) -> Vec<(&'n str, &'n str)> {
+    let mut first: HashMap<String, &'n str> = HashMap::new();
+    let mut clashing: HashSet<&'n str> = HashSet::new();
+    let mut clashes: Vec<(&'n str, &'n str)> = Vec::new();
+    for name in names {
+        let earlier = *first.entry(name.to_ascii_lowercase()).or_insert(name);
+        if earlier != name && clashing.insert(name) {
+            clashes.push((earlier, name));
+        }
+    }
+    clashes
+}
+
 /// A problem of each of `values`, a device's sizes by their fields, that
 /// isn't positive: `_check_geometry`.
 fn check_geometry(place: &str, values: &[(&str, i64)], problems: &mut Vec<String>) {
@@ -744,6 +761,13 @@ fn check_netlist(
             problems.push(format!("{name}: invalid net name {}", quoted(net)));
         }
     }
+    for (earlier, net) in case_clashes(netlist.nets.iter().map(String::as_str)) {
+        problems.push(format!(
+            "{name}: nets {} and {} differ only in case, which SPICE does not distinguish",
+            quoted(earlier),
+            quoted(net)
+        ));
+    }
     for port in &module.ports {
         if !nets.contains(port.name.as_str()) {
             problems.push(format!("{name}: port {} has no net", quoted(&port.name)));
@@ -769,6 +793,13 @@ fn check_netlist(
                 quoted(element)
             ));
         }
+    }
+    for (earlier, element) in case_clashes(element_names.iter().copied()) {
+        problems.push(format!(
+            "{name}: {} and {} differ only in case, which SPICE does not distinguish",
+            quoted(earlier),
+            quoted(element)
+        ));
     }
 
     let manufacturable = module.kind == module::Kind::MANUFACTURABLE;

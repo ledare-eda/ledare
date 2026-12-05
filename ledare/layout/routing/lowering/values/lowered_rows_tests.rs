@@ -362,3 +362,59 @@ fn mappings_keep_their_order_and_take_a_replaced_value_in_place() {
     let sources: Vec<i32> = given.owners.iter().map(|(k, _)| k.source).collect();
     assert_eq!(sources, [shapes::UNKNOWN, shapes::UNKNOWN]);
 }
+
+/// `Object::space_from` as it read its spaces for each shape: the
+/// reference that `space_on` is held to.
+fn space_from_each(o: &Object, layer: &str, net: &str) -> Option<i64> {
+    if !o.net.is_empty()
+        && o.net == net
+        && let Some(&nm) = o.net_spaces.get(layer)
+    {
+        return Some(nm);
+    }
+    o.spaces.get(layer).copied()
+}
+
+#[test]
+fn an_objects_spaces_on_a_layer_are_those_that_it_gave_each_shape() {
+    // Objects of each net and of none, with spaces and their own net's
+    // spaces on some layers, below 0, 0 and above: on each layer, for a
+    // shape of each net and of none, `space_on` gives what reading the
+    // spaces for the shape gave, `space_from` too, and it keeps a space
+    // above 0 from some net exactly where one of the nets is given one.
+    let layers = ["m1", "m2", "m3", "via1"];
+    let nets = ["a", "b", ""];
+    let mut seed: u64 = 3;
+    let mut below = |n: usize| {
+        seed = seed
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        usize::try_from((seed >> 33) % u64::try_from(n).unwrap()).unwrap()
+    };
+    let mut kept = 0;
+    for _ in 0..2_000 {
+        let mut o = Object::of(Rect::new(0, 0, 10, 10));
+        o.net = nets[below(3)].to_string();
+        for _ in 0..below(4) {
+            o.spaces
+                .insert(layers[below(4)].to_string(), [-5, 0, 100][below(3)]);
+        }
+        for _ in 0..below(4) {
+            o.net_spaces
+                .insert(layers[below(4)].to_string(), [-5, 0, 40][below(3)]);
+        }
+        for layer in layers.iter().chain(&["m4"]) {
+            let on = o.space_on(layer);
+            let mut any = false;
+            for net in nets.iter().chain(&["c"]) {
+                let want = space_from_each(&o, layer, net);
+                assert_eq!(on.from(net), want, "{o:?} {layer} {net}");
+                assert_eq!(o.space_from(layer, net), want);
+                any |= want.is_some_and(|nm| nm > 0);
+            }
+            assert_eq!(on.any(), any, "{o:?} {layer}");
+            kept += usize::from(any);
+        }
+    }
+    assert!(kept > 1_000, "{kept}");
+}

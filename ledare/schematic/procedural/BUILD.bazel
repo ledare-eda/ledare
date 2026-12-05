@@ -146,6 +146,7 @@ rust_library(
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",
+        "//ledare/circuit:match_properties_rust",
         "//ledare/file_format",
         "//ledare/pdk:pdk_classes_rust",
         "//ledare/schematic/words:schematic_words",

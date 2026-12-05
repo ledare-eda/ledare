@@ -8,14 +8,15 @@
 # (`SignoffToolConfig` in ledare/pdk/signoff_tool.proto;
 # proposals/pdk_packages.md, "Step 2's toolbox split", 2.17): its answers to the
 # fourteen hazards that the program checks of a layout's cells and circuit, or
-# of a circuit alone, and what the program's report carries of the rest of the
-# catalogue. Compiled to gf180mcuD_signoff_tool.binpb, which `signoff_tool`
+# of a circuit alone, and the hazards that every report begins with as
+# unchecked. Compiled to gf180mcuD_signoff_tool.binpb, which `signoff_tool`
 # fills from the PDK package's estimates of those hazards' figures into the file
-# that the program reads (ledare/toolbox/signoff/tools.bzl). The answers are
-# copies: the tap distance and the matched cuts of gf180mcuD.txtpb's, by which
-# the rows draw and whose bytes a pool's identity hashes, and the others of
-# gf180mcuD_signoff.txtpb's, which keep theirs until 2.18. The sign-off tool's
-# agreement test (ledare/toolbox/signoff/program) holds them equal.
+# that the program reads (ledare/toolbox/signoff/tools.bzl). The tap distance
+# and the matched cuts are copies of gf180mcuD.txtpb's, by which the rows draw
+# and whose bytes a pool's identity hashes; the others are the PDK's answers, in
+# this file alone (proposals/pdk_packages.md, 2.18). The sign-off tool's
+# agreement test (ledare/toolbox/signoff/program) holds the copies equal, and
+# what follows `unchecked` to the PDK's list.
 
 # From gf180mcuD.txtpb's `signoff`, where the rows read it.
 # DF.13 and DF.14 (the design manual's 7.5): from an n-well tap to PCOMP
@@ -322,9 +323,10 @@ source_tap_distance {
   limits { rule: "14.3.4 item 3" }
 }
 
-# The DRC package's guideline IDs of the matched cuts, which the program
-# judges in its guideline deck's place, by the matched cuts that it finds
-# (`package_guidelines.matched_cuts` of gf180mcuD_signoff.txtpb).
+# The DRC package's guideline IDs of the matched cuts, which the program judges
+# in its guideline deck's place, by the matched cuts that it finds
+# (`package_guidelines.matched_cuts` of the DRC tool's judge configuration,
+# gf180mcuD_drc_judge.txtpb).
 matched_cut_guidelines { cut: "contact" layer: "m1" guideline: "CO.6iii" }
 matched_cut_guidelines { cut: "via1" layer: "m1" guideline: "V1.3iii" }
 matched_cut_guidelines { cut: "via1" layer: "m2" guideline: "V1.4iii" }
@@ -335,11 +337,12 @@ matched_cut_guidelines { cut: "via3" layer: "m4" guideline: "V3.4iii" }
 matched_cut_guidelines { cut: "via4" layer: "m4" guideline: "V4.3iii" }
 matched_cut_guidelines { cut: "via4" layer: "m5" guideline: "V4.4iii" }
 
-# Every hazard that the catalogue answers as unchecked, filled from the
-# estimates of these fourteen hazards' figures, in its order, those outside
-# the fourteen among them, with which the program begins every report
-# (`SignoffReport.unchecked`): a projection of gf180mcuD_signoff.txtpb and
-# gf180mcuD.txtpb, which 2.18 replaces or drops with the report's field.
+# The hazards with which the program begins every report as unchecked
+# (`SignoffReport.unchecked`), in the PDK's list's order: each entry that the
+# list leaves unimplemented, with its reason, and each that its tool answers
+# unchecked whole, of the fourteen as the fill from the PDK package's estimates
+# leaves them and of a pool check as its tool's own configuration does. The
+# agreement test holds them to the list and the tools' configurations.
 unchecked {
   hazard: "preferred_resistor_currents"
   reason: "GF180MCU's design manual states no preferred current for its resistors, only PRES.8's and HRES.11's limit of 1 mA per um, which the resistor current line holds"

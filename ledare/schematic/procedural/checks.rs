@@ -209,6 +209,60 @@ pub(crate) fn check(recorder: &Recorder, text: &str) -> Result<Symbol, Vec<Diagn
             );
         }
     }
+    // Names that differ only in case, which SPICE reads as one name: each
+    // net where the text first states it, a port's word or a part's pin,
+    // and each part, at the place of the later spelling in the order of the
+    // text, by which the failures are reported too (a part placed in a
+    // function stands at its call there, however late the function runs).
+    let mut nets_stated: Vec<(&Place, &str, String)> = ports
+        .iter()
+        .map(|port| {
+            let name = port.port.name.as_str();
+            (&port.place, name, format!("the port `{name}`"))
+        })
+        .collect();
+    for (net, pins) in &nets {
+        if !port_names.contains(net) {
+            let first = pins
+                .iter()
+                .min_by_key(|pin| pin.part.place.call.start)
+                .expect("a net is on a pin");
+            nets_stated.push((
+                &first.part.place,
+                net,
+                format!("the net `{net}`, on {},", first.named()),
+            ));
+        }
+    }
+    let parts_stated: Vec<(&Place, &str, String)> = recorder
+        .parts
+        .iter()
+        .map(|part| {
+            (
+                &part.place,
+                part.name.as_str(),
+                format!("the part `{}`", part.name),
+            )
+        })
+        .collect();
+    for mut group in [nets_stated, parts_stated] {
+        group.sort_by_key(|(place, _, _)| place.call.start);
+        let mut first: BTreeMap<String, (&str, &str)> = BTreeMap::new();
+        for (place, name, described) in &group {
+            let (earlier, earlier_described) = *first
+                .entry(name.to_ascii_lowercase())
+                .or_insert((name, described.as_str()));
+            if earlier != *name {
+                fail(
+                    place,
+                    format!(
+                        "{described} differs from {earlier_described} only in case, which SPICE \
+                         does not distinguish: name them apart"
+                    ),
+                );
+            }
+        }
+    }
     let parts: BTreeSet<&str> = recorder
         .parts
         .iter()

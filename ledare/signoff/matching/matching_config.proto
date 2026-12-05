@@ -1,0 +1,30 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+// The matching invariant's configuration, of each PDK's: the figures that the
+// PDK gives the check, filled from the PDK package's estimates, poly's
+// resistance per square, by which the same wiring meshes a net's poly, and the
+// fill's records. A format of the framework's, as matching is Ledare's own
+// invariant on every PDK: `ledare_matching_config` (ledare/pdk_matching.bzl)
+// compiles and fills it for `ledare_pdk`'s `matching`, and the matching report
+// and the sign-off table read it (proposals/pdk_packages.md, "Step 2's toolbox
+// split", "What 2.18 gives a home first").
+
+syntax = "proto3";
+
+package ledare;
+
+import "ledare/pdk/estimated_figure.proto";
+import "ledare/pdk/pdk.proto";
+import "ledare/pdk/signoff.proto";
+
+message MatchingConfig {
+  // The PDK's figures of the check: the non-minimum size and the rules that
+  // its sources state as guidelines, with each figure that the PDK leaves
+  // unchecked filled from the PDK package's estimates of `matching`.
+  MatchingFigures matching = 1;
+  // Poly's resistance per square, unset where the PDK gives none.
+  LayerResistance poly_resistance = 2;
+  // Each fill's record, in the order of the estimates, with `held = 0`.
+  repeated EstimatedFigure fills = 3;
+}

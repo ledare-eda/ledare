@@ -651,7 +651,6 @@ py_test(
         "//ledare/pdk:signoff_py_pb2",
         "//ledare/pdk:testing",
         "//ledare/quantity",
-        "//ledare/signoff:hazards",
         "//pdks/gf180mcuD:gf180mcuD_model_bins",
         "//pdks/gf180mcuD:gf180mcuD_signoff",
         "//pdks/sky130A:sky130A_model_bins",

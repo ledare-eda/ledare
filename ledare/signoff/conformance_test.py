@@ -63,7 +63,13 @@ without it, on a net above the rule's voltage
 (`test_the_high_voltage_wells_check_finds_its_fixture`), the report that its
 program writes of the suite's fixture, as the resistor currents'.
 
-Run for each PDK: conformance_test.py <pdk>.
+A PDK's package declares the suite (`hazard_conformance_test`,
+ledare/signoff/conformance.bzl) for the checks that its list names: given
+its list (`--list`), the suite holds each fixture of a check that the list
+has an entry of, whichever its kind, and skips the others, so that a PDK
+that lists fewer checks is held to those alone.
+
+Run for each PDK: conformance_test.py <pdk> --list=<rlocation>.
 """
 
 from __future__ import annotations
@@ -75,7 +81,7 @@ import sys
 import tempfile
 import unittest
 from collections import Counter
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Iterator, Sequence
 from pathlib import Path
 from typing import Any
 from unittest import mock
@@ -89,6 +95,7 @@ from ledare.pdk import (
     check_estimates,
     estimate_part_pb2,
     estimates_pb2,
+    list_pb2,
     pdk_pb2,
     signoff_pb2,
 )
@@ -108,7 +115,6 @@ from ledare.signoff.drc import klayout_report
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.inverters import inverter_spec
 from ledare.signoff.electromigration.limits import limits_of
-from ledare.signoff.hazards import hazards
 from ledare.signoff.high_voltage_wells import high_voltage_wells_report_pb2
 from ledare.signoff.matching import matching_program
 from ledare.signoff.poly_currents import poly_currents_report_pb2
@@ -121,6 +127,20 @@ from ledare.toolbox.signoff.electromigration.check import measure_target
 from ledare.toolbox.signoff.poly_currents import poly_currents
 
 PDK = ""
+
+# The keys of the PDK's list's entries (`--list`), of which the suite holds
+# those that a fixture breaks.
+LISTED: frozenset[str] = frozenset()
+
+
+def _listed_keys(rlocation: str) -> frozenset[str]:
+    """The keys of the entries of the PDK's list at `rlocation`."""
+    files = runfiles.Create()
+    located = files.Rlocation(rlocation) if files is not None else None
+    if located is None or not Path(located).exists():
+        raise FileNotFoundError(f"{rlocation} is not in the runfiles")
+    listed = list_pb2.PdkList.FromString(Path(located).read_bytes())
+    return frozenset(entry.key for entry in listed.checks)
 
 
 def _directory() -> Path:
@@ -164,17 +184,19 @@ def attributed(drc: reports_pb2.DrcReport, files: Path) -> list[tuple[str, str, 
     given.write_bytes(drc.SerializeToString())
     outputs = directory / "outputs"
     outputs.mkdir()
-    manifest_arg = (
-        f"--pdk-manifest={pdk_testing.manifest_path(drc.pdk)}"
+    # The PDK's DRC judge configuration, which says which rules report which
+    # hazard; none of a report of no PDK's.
+    judge_arg = (
+        f"--config={signoff_lib.judge_path(pdk_testing.load(drc.pdk))}"
         if drc.pdk
-        else "--pdk-manifest="
+        else "--config="
     )
     status, printed = processes.run(
         processes.ANSWERS,
         [
             "drc",
             f"--report={given}",
-            manifest_arg,
+            judge_arg,
             f"--files={files}",
         ],
         outputs,
@@ -384,6 +406,22 @@ def voltage_problems(
     # The test fails where it prints problems, and passes where it prints none.
     assert status == (1 if found else 0), (status, printed)
     return found
+
+
+def hazards(answers: signoff_pb2.Signoff) -> Iterator[tuple[str, Any]]:
+    """Each hazard of an estimate's figures (`Signoff`), by its field's
+    name, in its order, with its answer in `answers`, or None where
+    `answers` leaves it unset. A hazard is a field whose message has an
+    `answer`, so that `left_out`, `matching`, `package_guidelines`,
+    `poly_resistance` and `spec_held_guidelines` aren't."""
+    figures = signoff_pb2.Signoff.DESCRIPTOR
+    assert figures is not None
+    for field in figures.fields:
+        kind = field.message_type
+        if kind is None or "answer" not in kind.oneofs_by_name:
+            continue
+        name = field.name
+        yield name, getattr(answers, name) if answers.HasField(name) else None
 
 
 def begun(
@@ -659,9 +697,14 @@ class ConformanceTest(unittest.TestCase):
             estimates_pb2.PdkEstimate,
         )
         self.answers = check_estimates.filled(
-            signoff_lib.load(self.pdk), estimated
+            signoff_lib.answers(self.pdk), estimated
         ).answers
         self.directory = Path(tempfile.mkdtemp())
+
+    def _listed(self, key: str) -> None:
+        """Skips the test where the PDK's list names no check `key`."""
+        if key not in LISTED:
+            self.skipTest(f"{PDK}'s list names no {key}")
 
     def _report(self, case: str) -> report_pb2.SignoffReport:
         """The sign-off report of the fixture `case` on the PDK, as the
@@ -710,6 +753,7 @@ class ConformanceTest(unittest.TestCase):
         hazards, two or more, in the catalogue's order, the whole message
         that `begun` gives of the same names and the catalogue that the
         program read, filled from Ledare's estimates."""
+        self._listed("tap_distance")
         found = self._report("tap_distance")
         self.assertGreaterEqual(len(found.unchecked), 2)
         self.assertNotEqual(found.cell, found.pdk)
@@ -730,6 +774,7 @@ class ConformanceTest(unittest.TestCase):
         from its furthest point goes around the well: on gf180mcuD within
         DF.13 and DF.14's 20 um, so that only LU.3's 15 um, by the well
         within 1 um of it, finds it; on sky130A, SkyWater's 6 um."""
+        self._listed("tap_distance")
         signoff = self._report("tap_distance")
         (finding,) = [f for f in signoff.findings if f.hazard == "tap_distance"]
         self.assertEqual(finding.item, "M1")
@@ -751,6 +796,7 @@ class ConformanceTest(unittest.TestCase):
         `estimated_well_bias` (the PDK's estimates file). Only a
         catalogue left unchecked with no estimate, which this test doesn't
         read, would find none and list the hazard unchecked."""
+        self._listed("well_bias")
         signoff = self._report("well_bias")
         found = {f.item: f.context for f in signoff.findings if f.hazard == "well_bias"}
         answer = self.answers.well_bias
@@ -775,6 +821,7 @@ class ConformanceTest(unittest.TestCase):
     def test_the_device_sizes_are_the_nmos_s(self) -> None:
         """The device sizes' fixture falls short by its NMOS, longer than
         its models' bins hold, where the PDK answers its class by them."""
+        self._listed("device_sizes")
         signoff = self._report("device_sizes")
         found = {
             f.item: f.context for f in signoff.findings if f.hazard == "device_sizes"
@@ -796,6 +843,7 @@ class ConformanceTest(unittest.TestCase):
         contacts about a third of the figure against its NMOS's channel,
         where Ledare's check answers the hazard, gf180mcuD's LU.7; sky130A
         answers it unchecked."""
+        self._listed("tap_contacts")
         signoff = self._report("tap_contacts")
         found = [f for f in signoff.findings if f.hazard == "tap_contacts"]
         answer = self.answers.tap_contacts
@@ -815,6 +863,7 @@ class ConformanceTest(unittest.TestCase):
         conductor where the answer bounds that conductor, where Ledare's
         check answers the hazard: sky130A's licon.12 and li.2, and gf180mcuD's
         DMF.4 by Ledare's estimate, of the sources and drains alone."""
+        self._listed("contact_coverage")
         signoff = self._report("contact_coverage")
         found = {
             f.item: f.value
@@ -844,6 +893,7 @@ class ConformanceTest(unittest.TestCase):
         cuts, passes. A second cut on the pad passes it, and the cell's
         statement that their net keeps single cuts is the answer to them
         all, which the report lists apart, with no finding."""
+        self._listed("redundant_cuts")
         signoff = self._report("redundant_cuts")
         found = {
             f.item: f.context for f in signoff.findings if f.hazard == "redundant_cuts"
@@ -893,6 +943,7 @@ class ConformanceTest(unittest.TestCase):
         CO.6's least, against 0.12 um; on sky130A, TCONOVLP, each device's
         mcons flush with its li, ct.4's 0, against 0.12 um, a ratio without
         end; the same pair unmatched isn't held."""
+        self._listed("matched_cuts")
         signoff = self._report("matched_cuts")
         found = [f for f in signoff.findings if f.hazard == "matched_cuts"]
         answer = self.answers.matched_cuts
@@ -919,6 +970,7 @@ class ConformanceTest(unittest.TestCase):
         """The MOS capacitors' fixture falls short by its NMOS, its gate
         area over the figure, where Ledare's check answers the hazard: on
         both PDKs, by Ledare's estimate, which the finding names."""
+        self._listed("mos_capacitor_area")
         signoff = self._report("mos_capacitor_area")
         found = [f for f in signoff.findings if f.hazard == "mos_capacitor_area"]
         answer = self.answers.mos_capacitor_area
@@ -944,6 +996,7 @@ class ConformanceTest(unittest.TestCase):
         net, one device over the figure, where Ledare's check answers the
         hazard: gf180mcuD's by GF180MCU's 14.1.4.1 c, sky130A's by Ledare's
         estimate of it, which the finding names."""
+        self._listed("speed_critical_fanout")
         signoff = self._report("speed_critical_fanout")
         found = [f for f in signoff.findings if f.hazard == "speed_critical_fanout"]
         answer = self.answers.speed_critical_fanout
@@ -958,7 +1011,7 @@ class ConformanceTest(unittest.TestCase):
         self.assertEqual(finding.value, hazard_fixtures.FANOUT_DEVICES)
         self.assertEqual(finding.limit, answer.limits.at_most)
         self.assertGreater(finding.ratio, 1)
-        filled = signoff_lib.load(self.pdk).speed_critical_fanout
+        filled = signoff_lib.answers(self.pdk).speed_critical_fanout
         self.assertEqual(
             finding.estimate,
             "" if filled.HasField("limits") else "estimated_speed_critical_fanout",
@@ -969,6 +1022,7 @@ class ConformanceTest(unittest.TestCase):
         under x's m3 wire, where Ledare's check answers the hazard, sky130A's
         rcx.rst; gf180mcuD answers it unchecked, as GF180MCU asks it of
         matched resistors alone, which the matching test holds."""
+        self._listed("routing_over_resistors")
         signoff = self._report("routing_over_resistors")
         found = [f for f in signoff.findings if f.hazard == "routing_over_resistors"]
         answer = self.answers.routing_over_resistors
@@ -990,6 +1044,8 @@ class ConformanceTest(unittest.TestCase):
         unchecked, the program's report of it; by a deck, DRC's of it, drawn
         here, beside the program's report of it."""
         for hazard in hazard_fixtures.FIXTURES:
+            if hazard not in LISTED:
+                continue
             with self.subTest(hazard=hazard):
                 answer = getattr(self.answers, hazard)
                 if answer.WhichOneof("answer") != "deck":
@@ -1024,6 +1080,7 @@ class ConformanceTest(unittest.TestCase):
         places: each deck credits the diode's area, in its cell's
         hierarchy too; and Ledare's sign-off checks measure it without
         error."""
+        self._listed("antenna")
         before, _ = self._drc("antenna")
         self.assertGreater(before.violations, 0)
         for name, in_child in (("in_cell", False), ("in_child", True)):
@@ -1043,6 +1100,7 @@ class ConformanceTest(unittest.TestCase):
         answer names and another: the DRC test lists the answer's deck's
         under the hazard's key and the other's under DRC's, each attributed
         by its deck."""
+        self._listed("antenna")
         answer = self.answers.antenna
         if answer.WhichOneof("answer") != "deck" or not answer.deck.rules:
             self.skipTest(f"{self.pdk.name} answers the antenna by no named rule")
@@ -1079,6 +1137,8 @@ class ConformanceTest(unittest.TestCase):
     def test_every_hazard_that_a_deck_answers_has_a_fixture(self) -> None:
         """A deck's answer is a claim that only this suite checks."""
         for hazard, answer in hazards(self.answers):
+            if hazard not in LISTED:
+                continue
             if answer is not None and answer.WhichOneof("answer") == "deck":
                 with self.subTest(hazard=hazard):
                     self.assertIn(hazard, hazard_fixtures.FIXTURES)
@@ -1097,7 +1157,7 @@ class ConformanceTest(unittest.TestCase):
             filled=check_estimates.Filled(self.answers, ()),
         )
         (group,) = report.groups
-        found = [r for r in group.rules if r.rule == "non-minimum size"]
+        found = [r for r in group.rules if r.rule == "non_minimum_size"]
         if self.answers.matching.sizes.WhichOneof("answer") != "least_multiple":
             self.assertEqual(found, [])
             self.assertEqual(
@@ -1117,6 +1177,7 @@ class ConformanceTest(unittest.TestCase):
         states and at a time of its activities' periods, and the use's
         supply beyond a class's figures of the descriptor's; or as
         unchecked."""
+        self._listed("voltages")
         answer = self.answers.voltages
         signoff = begun("voltages", self.pdk.name, self.answers)
         # The fixture puts each quantity that the check holds beyond its
@@ -1187,6 +1248,7 @@ class ConformanceTest(unittest.TestCase):
         current exceeding at each column a wire's or a cut's limit, and
         every layer's that an estimate gives there, sky130A's licon at 90
         and 125 °C; or as unchecked."""
+        self._listed("electromigration")
         answer = self.answers.electromigration
         signoff = begun("electromigration", self.pdk.name, self.answers)
         if answer.WhichOneof("answer") == "limits":
@@ -1285,6 +1347,7 @@ class ConformanceTest(unittest.TestCase):
         """The resistor current check, which reads no layout, as the PDK
         answers its hazard: by its figures, every one of them exceeded in
         the fixture's DC states; or as unchecked."""
+        self._listed("resistor_currents")
         answer = self.answers.resistor_currents
         signoff = begun("resistor_currents", self.pdk.name, self.answers)
         if answer.WhichOneof("answer") == "limits":
@@ -1321,6 +1384,7 @@ class ConformanceTest(unittest.TestCase):
         PDK answers it: by its figures, every one of them exceeded in the
         fixture's DC states, which the figure that the resistor current
         check holds, a higher one, holds within it; or as unchecked."""
+        self._listed("preferred_resistor_currents")
         answer = self.answers.preferred_resistor_currents
         hazard = "preferred_resistor_currents"
         signoff = begun(hazard, self.pdk.name, self.answers)
@@ -1363,6 +1427,7 @@ class ConformanceTest(unittest.TestCase):
         the PDK answers its hazard: by its rule, which the fixture's well,
         drawn without the marker on a net above the rule's voltage, falls
         short of; or as unchecked."""
+        self._listed("high_voltage_wells")
         answer = self.answers.high_voltage_wells
         signoff = begun("high_voltage_wells", self.pdk.name, self.answers)
         # The report that the check's program writes of the suite's fixture,
@@ -1486,16 +1551,22 @@ class ConformanceTest(unittest.TestCase):
         self.assertEqual(problems(hazard, answer, reports_pb2.DrcReport(), signoff), [])
 
     def test_the_poly_current_check_finds_its_fixture(self) -> None:
+        self._listed("poly_currents")
         self._poly(poly_currents.CURRENTS)
 
     def test_the_narrow_poly_check_finds_its_fixture(self) -> None:
         """Its figures are Ledare's estimates on every PDK, which the
         fixture's run, at the least width, is narrower than and drops far
         more than."""
+        self._listed("narrow_poly")
         self._poly(poly_currents.NARROW)
 
 
 if __name__ == "__main__":
     PDK = sys.argv[1]
-    del sys.argv[1:2]
+    given = [arg for arg in sys.argv[2:] if arg.startswith("--list=")]
+    if len(given) != 1:
+        raise SystemExit("conformance_test.py <pdk> --list=<rlocation>")
+    LISTED = _listed_keys(given[0].removeprefix("--list="))
+    sys.argv[1:] = [arg for arg in sys.argv[2:] if not arg.startswith("--list=")]
     unittest.main()

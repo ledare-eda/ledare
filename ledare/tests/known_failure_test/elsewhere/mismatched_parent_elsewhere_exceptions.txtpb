@@ -17,7 +17,7 @@ known_violation {
   pdk: "gf180mcuD"
   why: "a test of a variant of a parent in another package: the parent's wire "
        "of b across M1's gate"
-  item { name: "X1:M2/M1: no unrelated conductors" }
+  item { name: "X1:M2/M1: no_unrelated_conductors" }
 }
 
 known_violation {
@@ -25,7 +25,7 @@ known_violation {
   pdk: "gf180mcuD"
   why: "the parent's wires cross the pair's gates by unequal shares, and the "
        "block states no same metal"
-  item { name: "X1:M1/M2: same metal" }
+  item { name: "X1:M1/M2: equal_metal_coverage" }
 }
 
 guideline_decline {

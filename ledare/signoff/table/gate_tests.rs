@@ -774,7 +774,7 @@ fn the_reviews_contract_cases() {
             members: vec!["M1".into(), "M2".into()],
             level: "precise".into(),
             rules: vec![MatchingRule {
-                rule: "no unrelated conductors".into(),
+                rule: "no_unrelated_conductors".into(),
                 passed: true,
                 crossings: ["first", "second"]
                     .iter()
@@ -829,7 +829,7 @@ fn the_reviews_contract_cases() {
     );
     refused_changed(
         &matching,
-        "its rule `M1/M2: no unrelated conductors` falls short, which its words neither accept \
+        "its rule `M1/M2: no_unrelated_conductors` falls short, which its words neither accept \
          nor name",
         |l| l.items[0].over = true,
     );

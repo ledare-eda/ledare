@@ -449,6 +449,20 @@ pub(crate) fn check(netlist: Netlist, module: &str, values: [f64; 3]) -> crate::
     }
 }
 
+/// `check`'s before layout, which leaves `test_nominal` out, as though it
+/// needed the drawn layout (`SpecReport.left_to_layout`), so that its line
+/// `nominal/level` is unchecked.
+pub(crate) fn check_leaving_nominal() -> crate::results::Check {
+    let mut found = check(Netlist::SCHEMATIC, "amp_0", [34.0, 31.0, 33.0]);
+    found.reports[0].left_to_layout = vec![spec_report_rust_proto::ledare::LeftToLayout {
+        test: "test_nominal".to_string(),
+        labels: vec!["level".to_string()],
+        why: "it reads the drawn cell's size, layout().area or layout().width".to_string(),
+        ..Default::default()
+    }];
+    found
+}
+
 /// A check's report of `response/high`, in V, at the test's first three
 /// conditions, each against its own bound where `limits` gives three.
 pub(crate) fn high_check(

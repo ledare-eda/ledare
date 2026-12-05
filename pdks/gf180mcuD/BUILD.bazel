@@ -4,13 +4,21 @@
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
-load("//ledare:pdk.bzl", "ledare_check", "ledare_estimate", "ledare_pdk", "ledare_pdk_render")
-load("//ledare/pdk:answers.bzl", "ANSWERS", "pdk_answers")
+load(
+    "//ledare:pdk.bzl",
+    "ledare_check",
+    "ledare_estimate",
+    "ledare_matching_config",
+    "ledare_pdk",
+    "ledare_pdk_render",
+    "ledare_pool_answers",
+)
 load(
     "//ledare/pdk:estimates.bzl",
     "estimate_part",
     "split_estimates",
 )
+load("//ledare/signoff:conformance.bzl", "hazard_conformance_test")
 load("//ledare/toolbox/drc:defs.bzl", "drc_tool")
 load("//ledare/toolbox/extraction:defs.bzl", "magic_extraction")
 load("//ledare/toolbox/fill:defs.bzl", "pdk_fill")
@@ -54,16 +62,17 @@ exports_files(
         "gf180mcuD.txtpb",
         "gf180mcuD_cell_devices.txtpb",
         "gf180mcuD_diode_bias.txtpb",
+        "gf180mcuD_drc_judge.txtpb",
         "gf180mcuD_electromigration.txtpb",
         "gf180mcuD_estimates.txtpb",
         "gf180mcuD_fill.txtpb",
         "gf180mcuD_hot_carriers.txtpb",
         "gf180mcuD_lvs.txtpb",
+        "gf180mcuD_matching.txtpb",
         "gf180mcuD_narrow_poly.txtpb",
         "gf180mcuD_poly_currents.txtpb",
         "gf180mcuD_poly_resistance.txtpb",
         "gf180mcuD_resistor_currents.txtpb",
-        "gf180mcuD_signoff.txtpb",
         "gf180mcuD_signoff_tool.txtpb",
         "gf180mcuD_simulation.txtpb",
         "gf180mcuD_voltages.txtpb",
@@ -96,14 +105,6 @@ binary_proto(
     out = "gf180mcuD.binpb",
     message = "ledare.Pdk",
     proto = "//ledare/pdk:pdk_proto",
-)
-
-binary_proto(
-    name = "gf180mcuD_signoff_binpb",
-    src = "gf180mcuD_signoff.txtpb",
-    out = "gf180mcuD_signoff.binpb",
-    message = "ledare.Signoff",
-    proto = "//ledare/pdk:signoff_proto",
 )
 
 # The ngspice simulator's configuration (ledare/pdk/simulation.proto), which
@@ -343,16 +344,23 @@ filegroup(
     srcs = ["@gf180mcu//:gf180mcuD_klayout_layers"],
 )
 
-[
-    pdk_answers(
-        name = "gf180mcuD_%s_answers" % key,
-        answers = key,
-        descriptor = ":gf180mcuD_descriptor_binpb",
-        estimates = _ESTIMATE_TARGETS,
-        signoff = ":gf180mcuD_signoff_binpb",
-    )
-    for key in ANSWERS
-]
+# The layout pools' answers, which their entries give as their `figures`: the
+# descriptor's sign-off figures filled from the estimates that the pools'
+# planning reads, of a block that takes every one (ledare/pool_answers.bzl).
+ledare_pool_answers(
+    name = "gf180mcuD_pool_answers",
+    descriptor = ":gf180mcuD_descriptor_binpb",
+    estimates = _ESTIMATE_TARGETS,
+)
+
+# The matching invariant's configuration: the figures of the check, filled
+# from the PDK package's estimates of `matching`, and poly's resistance per
+# square, by which the same wiring meshes a net's poly (ledare/pdk_matching.bzl).
+ledare_matching_config(
+    name = "matching_config",
+    figures = "gf180mcuD_matching.txtpb",
+    poly_resistance = "gf180mcuD_poly_resistance.txtpb",
+)
 
 # The parasitic extraction tool's configuration
 # (//ledare/toolbox/extraction:config.proto), which names the PDK's files that
@@ -417,18 +425,22 @@ pdk_fill(
     ],
 )
 
+# The DRC tool: its run reads the package's decks alone, and what their rules
+# mean to Ledare's judging, the antenna's rules and the package's guidelines
+# that Ledare's checks judge, is its judge-only configuration.
 drc_tool(
     name = "drc_tool",
-    config = ["//third_party/drc/gf180mcuD:decks"],
     decks = "//third_party/drc/gf180mcuD:drc_config",
+    judge = "gf180mcuD_drc_judge.txtpb",
 )
 
 # The sign-off tool's own configuration (//ledare/pdk:signoff_tool.proto):
-# the fourteen hazards that the sign-off program checks, copied from the
-# catalogue and the descriptor, which keep theirs until 2.18, and what the
-# program's report carries of the rest of the catalogue, which `signoff_tool`
-# compiles and fills from the PDK package's estimates (proposals/pdk_packages.md,
-# "Step 2's toolbox split", 2.17).
+# the fourteen hazards that the sign-off program checks, `tap_distance` and
+# `matched_cuts` copies of the descriptor's, which drawing reads, the hazards
+# that the PDK lists as unimplemented, which every report begins with, and the
+# package's matched-cut guidelines, which `signoff_tool` compiles and fills
+# from the PDK package's estimates (proposals/pdk_packages.md, "Step 2's
+# toolbox split", 2.17).
 signoff_tool(
     name = "signoff_tool",
     config = "gf180mcuD_signoff_tool.txtpb",
@@ -437,10 +449,10 @@ signoff_tool(
 )
 
 # The electromigration check's limits, a copy of the descriptor's, which
-# keeps its own until 2.18, as a pool's identity hashes the descriptor; the
-# tool fills them for each block, from the estimates that the pool's
-# planning reads, as the block takes them, and then from its own
-# (proposals/pdk_packages.md, "Step 2's toolbox split", 2.16).
+# keeps its own, as the pool's planning reads them and a pool's identity
+# hashes the descriptor; the tool fills them for each block, from the
+# estimates that the pool's planning reads, as the block takes them, and then
+# from its own (proposals/pdk_packages.md, "Step 2's toolbox split", 2.16).
 electromigration_config(
     name = "gf180mcuD_electromigration_config",
     src = "gf180mcuD_electromigration.txtpb",
@@ -810,12 +822,8 @@ ledare_check(
 
 ledare_pdk(
     name = "gf180mcuD",
-    answers = {
-        key: ":gf180mcuD_%s_answers" % key
-        for key in ANSWERS
-    },
-    # Sign-off table line order: DRC, each hazard in Signoff field order, then
-    # spec-held guidelines.
+    # Sign-off table line order: DRC, each hazard in the order that the tables
+    # have kept since the catalogue's, then spec-held guidelines.
     checks = [
         ":drc",
         ":antenna",
@@ -855,17 +863,18 @@ ledare_pdk(
     extraction = ":extraction",
     fill = ":fill",
     guideline_matching_rules = [
-        "no MIM above",
-        "same contact positions",
-        "same well",
+        "no_mim_above",
+        "same_contact_positions",
+        "same_well",
     ],
     installed = ["@gf180mcu//:gf180mcuD"],
     layer_properties = [":gf180mcuD_klayout_layer_files"],
     lvs = ":lvs",
+    matching = ":matching_config",
     matching_left_out_guidelines = {
-        "MP.12": "states no threshold: the symmetry test's same drops hold it, where a group asks for them, to a tenth of its units' random spread, a tolerance of Ledare's own",
-        "MP.3, MP.4, MP.7, MP.8 and MP.10": "state no threshold: the distance, the compactness, the reach of a strip's or a plate's dummies, the gate and the current direction, the interdigitation, the common centroid and no unrelated conductors, other nets' metal, poly or diffusion over or under 1 % of a gate's, a strip's or a plate's area, hold them, to tolerances of Ledare's own",
-        "MP.6": "states no threshold: the same wiring, from moderate up, holds each member's wiring's resistance per unit to the nets that the members share to 10 %, and the symmetry test's mirrored parasitics, drops and coupling, where declared, of transistors, resistors and capacitors, what the wiring does, to tolerances of Ledare's own",
+        "MP.12": "states no threshold: the symmetry test's wiring drop match holds it, where a group asks for it, to a tenth of its units' random spread, a tolerance of Ledare's own",
+        "MP.3, MP.4, MP.7, MP.8 and MP.10": "state no threshold: the proximity, the compact placement, the reach of a strip's or a plate's dummies, the gate and the current direction, the interdigitation, the common centroid and no unrelated conductors, other nets' metal, poly or diffusion over or under 1 % of a gate's, a strip's or a plate's area, hold them, to tolerances of Ledare's own",
+        "MP.6": "states no threshold: the equal wiring, from moderate up, holds each member's wiring's resistance per unit to the nets that the members share to 10 %, and the symmetry test's mirrored parasitics, drops and coupling, where declared, of transistors, resistors and capacitors, what the wiring does, to tolerances of Ledare's own",
     },
     model_bins = ":gf180mcuD_model_bins_binpb",
     pools = [
@@ -873,7 +882,6 @@ ledare_pdk(
         ":channel_pool",
     ],
     root = "@gf180mcu//:PDK_ROOT",
-    signoff = ":gf180mcuD_signoff_binpb",
     simulator = ":ngspice",
 )
 
@@ -906,6 +914,16 @@ filegroup(
     output_group = "runfiles_manifest",
 )
 
+# Public alias for the zero-byte PDK_ROOT marker, so another module declaring a
+# `ledare_pdk` over gf180mcuD's files can name it without depending on Ledare's
+# internal `@gf180mcu` repository. Uses `//LICENSES:no_source` because it
+# forwards to an external repository target without local source files.
+alias(
+    name = "root",
+    actual = "@gf180mcu//:PDK_ROOT",
+    package_metadata = ["//LICENSES:no_source"],
+)
+
 py_library(
     name = "test_library",
     testonly = True,
@@ -927,14 +945,62 @@ py_library(
     deps = ["//ledare/pdk"],
 )
 
+# The PDK's own sign-off tool's configuration, compiled and unfilled.
+filegroup(
+    name = "signoff_tool_own",
+    srcs = [":signoff_tool_config"],
+    output_group = "own",
+)
+
+# The PDK's own matching figures, compiled and unfilled.
+filegroup(
+    name = "matching_figures",
+    srcs = [":matching_config"],
+    output_group = "figures",
+)
+
+# The configurations of the PDK's checks that Ledare's tests read
+# (`ledare.pdk.signoff`): the sign-off tool's own, the DRC tool's judge
+# configuration, the matching configuration and figures, each pool check's
+# and the list, which `signoff.answers` gathers by hazard.
 py_library(
     name = "gf180mcuD_signoff",
     testonly = True,
-    data = [":gf180mcuD_signoff_binpb"],
+    data = [
+        ":drc_tool_judge",
+        ":gf180mcuD_diode_bias_binpb",
+        ":gf180mcuD_hot_carriers_config",
+        ":gf180mcuD_narrow_poly_config",
+        ":gf180mcuD_poly_currents_config",
+        ":gf180mcuD_resistor_currents_config",
+        ":list",
+        ":matching_config",
+        ":matching_figures",
+        ":signoff_tool_config",
+        ":signoff_tool_own",
+    ],
     deps = [
         ":gf180mcuD_descriptor",
         "//ledare/pdk:signoff",
     ],
+)
+
+# The conformance suite of the PDK's answers, for the checks that its list
+# names: each fixture that breaks a hazard, checked as the PDK answers it, by
+# a deck, by Ledare's check, or as unchecked (ledare/signoff/conformance.bzl).
+hazard_conformance_test(
+    name = "conformance_test",
+    estimates = [
+        ":gf180mcuD_" + name
+        for name, fills in _ESTIMATES.items()
+        if fills == "signoff"
+    ],
+    files = [
+        ":gf180mcuD_physical_verification",
+        ":gf180mcuD_signoff",
+    ],
+    list = ":list",
+    pdk = "gf180mcuD",
 )
 
 py_library(

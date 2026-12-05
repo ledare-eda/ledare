@@ -20,7 +20,7 @@ load("//ledare/spec:simulation.bzl", "spec_pool", "symmetry_pool")
 load("//ledare/tables:tables.bzl", "rendered_table_test")
 load("//ledare/tests:fixtures.bzl", "fixture_block", "fixture_variant")
 load("//ledare/tests:pdk_parameters.bzl", "pdk_parameters_files")
-load("//ledare/tests:pdks.bzl", "PDKS", "PDK_TARGETS", "pdk_answers_target", "pdk_estimate")
+load("//ledare/tests:pdks.bzl", "PDKS", "PDK_TARGETS", "pdk_estimate")
 load("//ledare/tests/estimates_test:pool_estimates.bzl", "pool_actions_test")
 load("//LICENSES:lint.bzl", "license_check")
 load(":known_failure_test.bzl", "fails_to_build_test", "signoff_fault_test", "violations")
@@ -652,7 +652,10 @@ gds_test(
 # whose provider comes from its library but whose checks name `name`.
 spec_runner_simulations_test(
     name = "mismatched_spec_simulations_test",
+    # Before layout it reads none of the layout, and leaves the tests that
+    # need the drawn layout to the check after layout.
     absent = [
+        "--cells",
         "--extraction",
         "--lvs",
     ],
@@ -669,11 +672,11 @@ spec_runner_simulations_test(
         "--pdk-manifest": PDK_TARGETS["gf180mcuD"].manifest,
     },
     files = {
-        "--cells": "ledare/tests/known_failure_test/mismatched_gf180mcuD_cells.binpb",
         "--generator": "ledare/tests/known_failure_test/mismatched_generator.binpb",
         "--parameters-file": "ledare/tests/known_failure_test/mismatched_gf180mcuD_parameters.binpb",
         "--requirements-file": "ledare/tests/known_failure_test/mismatched_gf180mcuD_requirements.binpb",
     },
+    plan_arguments = ["--defer-layout"],
     target_under_test = ":mismatched_gf180mcuD_simulations",
 )
 
@@ -681,6 +684,7 @@ spec_runner_report_test(
     name = "mismatched_spec_report_test",
     arguments = [
         "report",
+        "--defer-layout",
         "--parameters-type=ledare.tests.MinLengthParameters",
         "--requirements-type=ledare.NoRequirements",
     ],
@@ -760,14 +764,17 @@ fails_to_build_test(
     target_under_test = ":wrong_process_simulations",
 )
 
-# A spec check of a block with a layout reads the cells that its layout
-# action drew, before layout too: one that isn't given them fails to
-# build, and so does one given another block's layout.
+# A spec check after layout of a block with a layout reads the cells that
+# its layout action drew: one that isn't given them fails to build, and so
+# does one given another block's layout. (Its check before layout reads none
+# of the layout.)
 spec_pool(
     name = "no_cells_simulations",
     testonly = True,
     block = ":mismatched",
-    dut = ":mismatched_gf180mcuD_block_under_test",
+    dut = ":mismatched_gf180mcuD_postlayout_block_under_test",
+    extraction = ":mismatched_gf180mcuD_extraction",
+    lvs = ":mismatched_gf180mcuD_lvs_report.binpb",
     pdk = "gf180mcuD",
     stages = 1,
     tags = ["manual"],
@@ -775,7 +782,7 @@ spec_pool(
 
 fails_to_build_test(
     name = "no_cells_test",
-    message = "//ledare/tests/known_failure_test:mismatched has a layout generator, so its spec check reads the cells that its layout action draws, `layout`",
+    message = "//ledare/tests/known_failure_test:mismatched has a layout generator, so its spec check after layout reads the cells that its layout action draws, `layout`",
     target_under_test = ":no_cells_simulations",
 )
 
@@ -1082,20 +1089,23 @@ check_arguments_test(
         "--entry=drc",
         ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_gf180mcuD_drc_report.binpb"),
         ("--files=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_gf180mcuD_drc_files"),
-        "--config=$(rlocationpath //third_party/drc/gf180mcuD:decks)",
+        "--decks=$(rlocationpath //third_party/drc/gf180mcuD:decks)",
+        "--config=$(rlocationpath %s)" % PDK_TARGETS["gf180mcuD"].drc_judge,
         ("--listed=drc|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_exceptions_extract/gf180mcuD/drc.binpb"),
         ("--listed-guidelines=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_exceptions_extract/gf180mcuD/guidelines.binpb"),
         ("--signoff-report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_gf180mcuD_signoff_report.binpb"),
         "--entry=antenna",
         ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_gf180mcuD_drc_report.binpb"),
         ("--files=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_gf180mcuD_drc_files"),
-        "--config=$(rlocationpath //third_party/drc/gf180mcuD:decks)",
+        "--decks=$(rlocationpath //third_party/drc/gf180mcuD:decks)",
+        "--config=$(rlocationpath %s)" % PDK_TARGETS["gf180mcuD"].drc_judge,
         ("--listed=antenna|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_exceptions_extract/gf180mcuD/antenna.binpb"),
     ],
     data = [
         PDK_TARGETS["gf180mcuD"].list,
         PDK_TARGETS["gf180mcuD"].runfiles_manifest,
         "//third_party/drc/gf180mcuD:decks",
+        PDK_TARGETS["gf180mcuD"].drc_judge,
     ],
     entries = [
         "drc",
@@ -1103,6 +1113,7 @@ check_arguments_test(
     ],
     files = [
         "--config",
+        "--decks",
         "--files",
         "--listed",
         "--listed-guidelines",
@@ -1125,20 +1136,23 @@ check_arguments_test(
         "--entry=drc",
         ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_sky130A_drc_report.binpb"),
         ("--files=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_sky130A_drc_files"),
-        "--config=$(rlocationpath //third_party/drc/sky130A:decks)",
+        "--decks=$(rlocationpath //third_party/drc/sky130A:decks)",
+        "--config=$(rlocationpath %s)" % PDK_TARGETS["sky130A"].drc_judge,
         ("--listed=drc|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_exceptions_extract/sky130A/drc.binpb"),
         ("--listed-guidelines=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_exceptions_extract/sky130A/guidelines.binpb"),
         ("--signoff-report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_sky130A_signoff_report.binpb"),
         "--entry=antenna",
         ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_sky130A_drc_report.binpb"),
         ("--files=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_sky130A_drc_files"),
-        "--config=$(rlocationpath //third_party/drc/sky130A:decks)",
+        "--decks=$(rlocationpath //third_party/drc/sky130A:decks)",
+        "--config=$(rlocationpath %s)" % PDK_TARGETS["sky130A"].drc_judge,
         ("--listed=antenna|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_exceptions_extract/sky130A/antenna.binpb"),
     ],
     data = [
         PDK_TARGETS["sky130A"].list,
         PDK_TARGETS["sky130A"].runfiles_manifest,
         "//third_party/drc/sky130A:decks",
+        PDK_TARGETS["sky130A"].drc_judge,
     ],
     entries = [
         "drc",
@@ -1146,6 +1160,7 @@ check_arguments_test(
     ],
     files = [
         "--config",
+        "--decks",
         "--files",
         "--listed",
         "--listed-guidelines",
@@ -1222,6 +1237,15 @@ _TABLE_REPORTS = [
     ("postlayout", "postlayout_report_0.txtpb"),
 ]
 
+# The runs' configurations that the table reads, each after its run's
+# reports (the sign-off table's `--config=<family>|<file>`), by the report
+# that it follows, with its family and its PDK target's kind.
+_TABLE_CONFIGS = {
+    "drc_files": ("drc", "drc_judge"),
+    "electromigration": ("electromigration", "electromigration_config"),
+    "signoff": ("signoff", "signoff_tool_config"),
+}
+
 _TABLE_CHECK_KEYS = (
     "antenna",
     "butted_taps",
@@ -1288,15 +1312,28 @@ check_arguments_test(
         for pdk in ("gf180mcuD", "sky130A")
         for arg in [
             "--process=" + pdk,
-            "--answers=$(rlocationpath %s)" % pdk_answers_target(pdk, "table"),
             "--descriptor=$(rlocationpath %s)" % PDK_TARGETS[pdk].descriptor_binpb,
             "--simulation=$(rlocationpath %s)" % PDK_TARGETS[pdk].simulation_binpb,
+            "--matching-config=$(rlocationpath %s)" % PDK_TARGETS[pdk].matching_config,
         ] + [
-            (
-                ("--report=%s|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_signoff_table_arguments_%s_%s_report_0.binpb") % (check, pdk, check) if check in ("spec", "postlayout") else ("--report=%s|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_%s_%s") % (check, pdk, file)
-            )
+            arg
             for check, file in _TABLE_REPORTS
             if check not in _UNIMPLEMENTED_CHECKS_BY_PDK[pdk]
+            for arg in [
+                (
+                    ("--report=%s|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_signoff_table_arguments_%s_%s_report_0.binpb") % (check, pdk, check) if check in ("spec", "postlayout") else ("--report=%s|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_%s_%s") % (check, pdk, file)
+                ),
+            ] + [
+                "--config=%s|$(rlocationpath %s)" % (
+                    _TABLE_CONFIGS[check][0],
+                    getattr(
+                        PDK_TARGETS[pdk],
+                        _TABLE_CONFIGS[check][1],
+                    ),
+                )
+                for _ in [None]
+                if check in _TABLE_CONFIGS
+            ]
         ] + [
             ("--listed=%s|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_exceptions_extract/%s/%s.binpb") % (check, pdk, check)
             for check in _TABLE_CHECK_KEYS
@@ -1311,19 +1348,23 @@ check_arguments_test(
         target
         for pdk in ("gf180mcuD", "sky130A")
         for target in (
-            pdk_answers_target(pdk, "table"),
             PDK_TARGETS[pdk].descriptor_binpb,
+            PDK_TARGETS[pdk].drc_judge,
+            PDK_TARGETS[pdk].electromigration_config,
             PDK_TARGETS[pdk].list,
             PDK_TARGETS[pdk].simulation_binpb,
+            PDK_TARGETS[pdk].matching_config,
+            PDK_TARGETS[pdk].signoff_tool_config,
         )
     ],
     files = [
-        "--answers",
+        "--config",
         "--descriptor",
         "--estimates",
         "--list",
         "--listed",
         "--listed-guidelines",
+        "--matching-config",
         "--report",
         "--simulation",
         "--transient-figures",
@@ -1572,8 +1613,8 @@ layout_action_test(
     environment = SINGLE_CPU_ENV,
     executable = "ledare/signoff/matching/matching_report",
     input_targets = {
+        "--config": PDK_TARGETS["gf180mcuD"].matching_config,
         "--descriptor": PDK_TARGETS["gf180mcuD"].descriptor_binpb,
-        "--signoff": PDK_TARGETS["gf180mcuD"].signoff_binpb,
     },
     inputs = {
         "--cells": "ledare/tests/known_failure_test/mismatched_gf180mcuD_cells.binpb",
@@ -2620,8 +2661,8 @@ layout_action_test(
     executable = "ledare/signoff/matching/matching_report",
     files = ["--tested=ledare/tests/known_failure_test/mismatched_gf180mcuD_cells.binpb"],
     input_targets = {
+        "--config": PDK_TARGETS["gf180mcuD"].matching_config,
         "--descriptor": PDK_TARGETS["gf180mcuD"].descriptor_binpb,
-        "--signoff": PDK_TARGETS["gf180mcuD"].signoff_binpb,
     },
     inputs = {
         "--cells": "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_cells.binpb",
@@ -3327,7 +3368,7 @@ rendered_table_test(
         "## gf180mcuD rules: 7 OK, 5 Unchecked, 4 Not OK",
         "| DRC: Not OK | Accepts `M1.1` (1 violation): a test of a listed DRC violation: a stub narrower than m1's least. Listing it marks the block unfinished: no other block can use it. Density isn't checked: its rules are a die's, which fill brings up to their coverage; a block alone can't be held to them | KLayout's `gf180mcu.drc` with `variant=D` and `decks=all,-density`; the DRC package's `own.drc` |",
         "| Antenna: Not OK | Accepts `ANT.16_i_ANT.2` (2 violations): a test of a listed antenna: the gate on 300 um of m1. Listing it marks the block unfinished: no other block can use it | KLayout's `gf180mcu.drc`, by the 24 of its rules that report the hazard |",
-        "| Spec: Not OK, before layout, without the PDK package's rough estimate of the diffusion's stress; after layout, with Ledare's rough estimate of the diffusion's resistance where a source's or a drain's contacts don't span its width, in its transistor, adding at most 28 mΩ a terminal and with its own fill, 248 squares of GF180MCU's fill scripts, extracted as floating metal and taken out exactly as the couplings that they add and with the PDK package's rough estimate of the diffusion's stress, from SKY130's coefficients | All 2 expectations met before layout, and after it all but those that it accepts. Accepts `schematic_only: unextracted`: a test of a listed post-layout shortfall, with $ and \\| and ' in its reason. Listing it marks the block unfinished: no other block can use it | Its requirements, before and after layout, at their conditions |",
+        "| Spec: Not OK, before layout, without the PDK package's rough estimate of the diffusion's stress; after layout, with Ledare's rough estimate of the diffusion's resistance where a source's or a drain's contacts don't span its width, in its transistor, adding at most 28 mΩ a terminal and with its own fill, 248 squares of GF180MCU's fill scripts, extracted as floating metal and taken out exactly as the couplings that they add and with the PDK package's rough estimate of the diffusion's stress, from SKY130's coefficients | All 2 expectations met after layout but those that it accepts, and before it the one that the check before layout judges. Accepts `schematic_only: unextracted`: a test of a listed post-layout shortfall, with $ and \\| and ' in its reason. Listing it marks the block unfinished: no other block can use it. Before layout, `area` waits for the check after layout, as it needs the drawn layout | Its requirements, before and after layout, at their conditions |",
         "## sky130A rules: 12 OK, 5 Unchecked",
     ],
     parts = [
@@ -3345,8 +3386,8 @@ rendered_table_test(
     name = "mismatched_signoff_table_test",
     lines = [
         "## gf180mcuD rules: 8 OK, 6 Unchecked, 2 Not OK",
-        "| Matching: Not OK | Every other rule met. Accepts `M2/M1: common centroid`: a test of known mismatches: the pair's halves side by side. Accepts `M2/M1: current direction`: the pair shares its source, between its halves. Accepts `M2/M1: dummies`: nothing beside the row's ends. Accepts `M2/M1: interdigitation`: the same as common centroid, with $ and \\| and ' in its reason | The geometric intents of `M1/M2` (precise) |",
-        "| Symmetry: Not OK | Every other rule met. Accepts `M2/M1: same coupling`: side by side, the halves' drains couple unalike to the source they share | The same coupling of `M1/M2` |",
+        "| Matching: Not OK | Every other rule met. Accepts `M2/M1: common_centroid`: a test of known mismatches: the pair's halves side by side. Accepts `M2/M1: current_direction`: the pair shares its source, between its halves. Accepts `M2/M1: end_dummies`: nothing beside the row's ends. Accepts `M2/M1: interdigitation`: the same as common centroid, with $ and \\| and ' in its reason | The geometric intents of `M1/M2` (precise) |",
+        "| Symmetry: Not OK | Every other rule met. Accepts `M2/M1: equal_coupling_per_unit`: side by side, the halves' drains couple unalike to the source they share | The equal coupling per unit of `M1/M2` |",
         "| Drops: Unchecked | Unchecked, as its exceptions file lists: a test block, whose spec refuses DC states, with $ and \\| and ' in its reason too |  |",
         "| Electromigration: Unchecked | Unchecked, as its exceptions file lists: a test block, whose spec refuses DC states, with $ and \\| and ' in its reason |  |",
         "| Voltages: supply: Unchecked | Unchecked, as its exceptions file lists: a test block, whose spec refuses DC states, with $ and \\| and ' in its reason |  |",
@@ -3362,8 +3403,8 @@ rendered_table_test(
 # The Rust sign-off table's inputs of the same block, read as its crate reads
 # them (ledare/signoff/table, proposals/done/signoff_table_in_rust.md, MR 1): its
 # file of arguments, which `_signoff_table_arguments` writes, with every
-# report, the spec's shards compiled, the answers of the table's set, the
-# descriptor, KLayout's rules and what the block lists.
+# report, the spec's shards compiled, the runs' configurations, the matching
+# configuration, the descriptor, KLayout's rules and what the block lists.
 rust_test(
     name = "mismatched_signoff_table_inputs_test",
     size = "small",
@@ -3661,7 +3702,7 @@ layout_action_test(
     ],
     unread_targets = [
         PDK_TARGETS["gf180mcuD"].descriptor_binpb,
-        pdk_answers_target("gf180mcuD", "table"),
+        PDK_TARGETS["gf180mcuD"].matching_config,
     ],
 )
 
@@ -3686,7 +3727,7 @@ rust_test(
 rendered_table_test(
     name = "mismatched_parent_signoff_table_test",
     lines = [
-        "| Matching: Not OK | Every other rule met. Accepts `X1:M1/M2: same metal`: the parent's wires cross the pair's gates by unequal shares, and the block states no same metal. Accepts `X1:M2/M1: no unrelated conductors`: a test of what a parent adds: the wire of b across M1's gate. `X1:M1/M2` (current direction, interdigitation, dummies and common centroid) falls short as in X1's cell by itself, which its block's own test checks. Allows unrelated conductors over or under `X1:M1/M2` in the cell's own drawing (27.7 % of a member's area): a test of what a parent adds: the wire of b across M1's gate | The geometric intents of `X1:M1/M2` (precise) |",
+        "| Matching: Not OK | Every other rule met. Accepts `X1:M1/M2: equal_metal_coverage`: the parent's wires cross the pair's gates by unequal shares, and the block states no same metal. Accepts `X1:M2/M1: no_unrelated_conductors`: a test of what a parent adds: the wire of b across M1's gate. `X1:M1/M2` (current direction, interdigitation, end dummies and common centroid) falls short as in X1's cell by itself, which its block's own test checks. Allows unrelated conductors over or under `X1:M1/M2` in the cell's own drawing (27.7 % of a member's area): a test of what a parent adds: the wire of b across M1's gate | The geometric intents of `X1:M1/M2` (precise) |",
     ],
     path = "ledare/tests/known_failure_test/mismatched_parent_signoff.md",
     table = ":mismatched_parent_signoff_table_launcher",
@@ -3917,20 +3958,23 @@ check_arguments_test(
         "--entry=drc",
         ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_file_gf180mcuD_drc_report.binpb"),
         ("--files=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_file_gf180mcuD_drc_files"),
-        "--config=$(rlocationpath //third_party/drc/gf180mcuD:decks)",
+        "--decks=$(rlocationpath //third_party/drc/gf180mcuD:decks)",
+        "--config=$(rlocationpath %s)" % PDK_TARGETS["gf180mcuD"].drc_judge,
         ("--listed=drc|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_file_exceptions_extract/gf180mcuD/drc.binpb"),
         ("--listed-guidelines=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_file_exceptions_extract/gf180mcuD/guidelines.binpb"),
         ("--signoff-report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_file_gf180mcuD_signoff_report.binpb"),
         "--entry=antenna",
         ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_file_gf180mcuD_drc_report.binpb"),
         ("--files=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_file_gf180mcuD_drc_files"),
-        "--config=$(rlocationpath //third_party/drc/gf180mcuD:decks)",
+        "--decks=$(rlocationpath //third_party/drc/gf180mcuD:decks)",
+        "--config=$(rlocationpath %s)" % PDK_TARGETS["gf180mcuD"].drc_judge,
         ("--listed=antenna|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_file_exceptions_extract/gf180mcuD/antenna.binpb"),
     ],
     data = [
         PDK_TARGETS["gf180mcuD"].list,
         PDK_TARGETS["gf180mcuD"].runfiles_manifest,
         "//third_party/drc/gf180mcuD:decks",
+        PDK_TARGETS["gf180mcuD"].drc_judge,
     ],
     entries = [
         "drc",
@@ -3938,6 +3982,7 @@ check_arguments_test(
     ],
     files = [
         "--config",
+        "--decks",
         "--files",
         "--listed",
         "--listed-guidelines",
@@ -3960,20 +4005,23 @@ check_arguments_test(
         "--entry=drc",
         ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_file_variant_gf180mcuD_drc_report.binpb"),
         ("--files=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_file_variant_gf180mcuD_drc_files"),
-        "--config=$(rlocationpath //third_party/drc/gf180mcuD:decks)",
+        "--decks=$(rlocationpath //third_party/drc/gf180mcuD:decks)",
+        "--config=$(rlocationpath %s)" % PDK_TARGETS["gf180mcuD"].drc_judge,
         ("--listed=drc|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_file_variant_exceptions_extract/gf180mcuD/drc.binpb"),
         ("--listed-guidelines=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_file_variant_exceptions_extract/gf180mcuD/guidelines.binpb"),
         ("--signoff-report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_file_variant_gf180mcuD_signoff_report.binpb"),
         "--entry=antenna",
         ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_file_variant_gf180mcuD_drc_report.binpb"),
         ("--files=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_file_variant_gf180mcuD_drc_files"),
-        "--config=$(rlocationpath //third_party/drc/gf180mcuD:decks)",
+        "--decks=$(rlocationpath //third_party/drc/gf180mcuD:decks)",
+        "--config=$(rlocationpath %s)" % PDK_TARGETS["gf180mcuD"].drc_judge,
         ("--listed=antenna|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_file_variant_exceptions_extract/gf180mcuD/antenna.binpb"),
     ],
     data = [
         PDK_TARGETS["gf180mcuD"].list,
         PDK_TARGETS["gf180mcuD"].runfiles_manifest,
         "//third_party/drc/gf180mcuD:decks",
+        PDK_TARGETS["gf180mcuD"].drc_judge,
     ],
     entries = [
         "drc",
@@ -3981,6 +4029,7 @@ check_arguments_test(
     ],
     files = [
         "--config",
+        "--decks",
         "--files",
         "--listed",
         "--listed-guidelines",

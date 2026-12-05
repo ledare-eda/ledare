@@ -16,11 +16,7 @@ visibility([
 PDK_TARGETS = {
     "gf180mcuD": struct(
         answers = {
-            "matching": "//pdks/gf180mcuD:gf180mcuD_matching_answers",
-            "poly_currents": "//pdks/gf180mcuD:gf180mcuD_poly_currents_answers",
             "pool": "//pdks/gf180mcuD:gf180mcuD_pool_answers",
-            "signoff": "//pdks/gf180mcuD:gf180mcuD_signoff_answers",
-            "table": "//pdks/gf180mcuD:gf180mcuD_table_answers",
         },
         cell_devices_binpb = "//pdks/gf180mcuD:gf180mcuD_cell_devices_binpb",
         descriptor = "//pdks/gf180mcuD:descriptor",
@@ -88,11 +84,13 @@ PDK_TARGETS = {
         klayout_layer_files = "//pdks/gf180mcuD:gf180mcuD_klayout_layer_files",
         klayout_lvs = "//pdks/gf180mcuD:gf180mcuD_klayout_lvs",
         library = "//pdks/gf180mcuD:gf180mcuD_library",
+        drc_judge = "//pdks/gf180mcuD:drc_tool_judge",
         list = "//pdks/gf180mcuD:list",
         lvs = "//pdks/gf180mcuD:lvs",
         lvs_config = "//pdks/gf180mcuD:gf180mcuD_lvs_binpb",
         magic_extraction = "@gf180mcu//:gf180mcuD_magic_extraction",
         manifest = "//pdks/gf180mcuD:manifest",
+        matching_config = "//pdks/gf180mcuD:matching_config",
         mismatch_models = "//pdks/gf180mcuD:gf180mcuD_mismatch_models",
         model_bins = "//pdks/gf180mcuD:gf180mcuD_model_bins",
         model_bins_binpb = "//pdks/gf180mcuD:gf180mcuD_model_bins_binpb",
@@ -105,7 +103,6 @@ PDK_TARGETS = {
         resistor_currents_config = "//pdks/gf180mcuD:gf180mcuD_resistor_currents_config",
         rules_txtpb = "//pdks/gf180mcuD:gf180mcuD_rules.txtpb",
         runfiles_manifest = "//pdks/gf180mcuD:runfiles_manifest",
-        signoff_binpb = "//pdks/gf180mcuD:gf180mcuD_signoff_binpb",
         signoff_lib = "//pdks/gf180mcuD:gf180mcuD_signoff",
         signoff_tool_config = "//pdks/gf180mcuD:signoff_tool_config",
         simulation_binpb = "//pdks/gf180mcuD:gf180mcuD_simulation_binpb",
@@ -120,11 +117,7 @@ PDK_TARGETS = {
     ),
     "sky130A": struct(
         answers = {
-            "matching": "//pdks/sky130A:sky130A_matching_answers",
-            "poly_currents": "//pdks/sky130A:sky130A_poly_currents_answers",
             "pool": "//pdks/sky130A:sky130A_pool_answers",
-            "signoff": "//pdks/sky130A:sky130A_signoff_answers",
-            "table": "//pdks/sky130A:sky130A_table_answers",
         },
         cell_devices_binpb = "//pdks/sky130A:sky130A_cell_devices_binpb",
         descriptor = "//pdks/sky130A:descriptor",
@@ -205,11 +198,13 @@ PDK_TARGETS = {
         klayout_layer_files = "//pdks/sky130A:sky130A_klayout_layer_files",
         klayout_lvs = "//pdks/sky130A:sky130A_klayout_lvs",
         library = "//pdks/sky130A:sky130A_library",
+        drc_judge = "//pdks/sky130A:drc_tool_judge",
         list = "//pdks/sky130A:list",
         lvs = "//pdks/sky130A:lvs",
         lvs_config = "//pdks/sky130A:sky130A_lvs_binpb",
         magic_extraction = "@sky130//:sky130A_magic_extraction",
         manifest = "//pdks/sky130A:manifest",
+        matching_config = "//pdks/sky130A:matching_config",
         mismatch_models = "//pdks/sky130A:sky130A_mismatch_models",
         model_bins = "//pdks/sky130A:sky130A_model_bins",
         model_bins_binpb = "//pdks/sky130A:sky130A_model_bins_binpb",
@@ -223,7 +218,6 @@ PDK_TARGETS = {
         resistor_currents_config = "//pdks/sky130A:sky130A_resistor_currents_config",
         rules_txtpb = "//pdks/sky130A:sky130A_rules.txtpb",
         runfiles_manifest = "//pdks/sky130A:runfiles_manifest",
-        signoff_binpb = "//pdks/sky130A:sky130A_signoff_binpb",
         signoff_lib = "//pdks/sky130A:sky130A_signoff",
         signoff_tool_config = "//pdks/sky130A:signoff_tool_config",
         simulation_binpb = "//pdks/sky130A:sky130A_simulation_binpb",
@@ -259,11 +253,12 @@ def pdk_target(pdk, kind):
     return value
 
 def pdk_answers_target(pdk, answers):
-    """Returns the explicit `pdk_answers` target label for test PDK `pdk`.
+    """Returns the explicit answers file's target label for test PDK `pdk`.
 
     Args:
       pdk: Test PDK short name (key in `PDK_TARGETS`).
-      answers: Answers set key (key in `//ledare/pdk:answers.bzl`'s `ANSWERS`).
+      answers: The answers' key: "pool", the PDK's pools' answers
+        (`ledare_pool_answers`).
 
     Returns:
       The explicit Bazel label string.
