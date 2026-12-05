@@ -29,12 +29,12 @@ Of a non-test target in an ledare package of the main repository:
   proposals/pdk_packages.md: the symmetry calibration's targets, which may
   reach the ngspice simulator's deck compiler and nothing else of the
   toolbox, while what depends on them is held to the rule. The toolbox's
-  targets are carried through every target, those
-  outside `ledare`, external repositories' and a PDK's among them, whatever
-  the descriptors' flag, and the toolbox's rule exempts no target that the
-  flag selects, which the PDK's rule does. Bazel resolves an `alias` before an
-  aspect sees the edge, so an alias anywhere that resolves into the toolbox is
-  caught, and one of the toolbox's that resolves outside it isn't. A rule's
+  targets are carried through every target, those outside `ledare`, external
+  repositories' and a PDK's among them, whatever the descriptors' flag, and
+  the toolbox's rule exempts no target that the flag selects, which the
+  PDK's rule does. Bazel resolves an `alias` before an aspect sees the edge,
+  so an alias anywhere that resolves into the toolbox is caught, and one of
+  the toolbox's that resolves outside it isn't. A rule's
   private attribute is an edge of the targets that the rule makes, in the
   blocks' packages, which this check exempts: `toolbox_bzl_labels_test`
   refuses a toolbox label in the framework's `.bzl` files instead. The aspect
