@@ -239,8 +239,9 @@ no_dependency_test(
 
 # The crates that the extensions link statically, which no runfiles show,
 # held as the files are above: the catalogue's crates (`hazards_rust`,
-# which compiles in its descriptors, and `report_rust`, the sign-off
-# program's) in neither the voltage check's program nor the tests' that
+# which compiles in its descriptors, and `report_rust`, whose report began
+# of the catalogue until the sign-off program read the sign-off tool's own
+# configuration) in neither the voltage check's program nor the tests' that
 # don't read the answers, and the sign-off program's crates, its own and
 # its checks', in no test's program; and found where they
 # belong, the tolerance's crate in the tests' program among them.
@@ -258,15 +259,15 @@ no_target_test(
         "//ledare/signoff/butted_taps:butted_taps_rust",
         "//ledare/signoff/cells:cells_rust",
         "//ledare/signoff/contact_coverage:contact_coverage_rust",
-        "//ledare/signoff/device_sizes:device_sizes_rust",
+        "//ledare/toolbox/signoff/device_sizes:device_sizes_rust",
         "//ledare/signoff/guard_rings:guard_rings_rust",
         "//ledare/signoff/matched_cuts:matched_cuts_rust",
-        "//ledare/signoff/mos_capacitors:mos_capacitors_rust",
+        "//ledare/toolbox/signoff/mos_capacitors:mos_capacitors_rust",
         "//ledare/signoff/records:records_rust",
         "//ledare/signoff/redundant_cuts:redundant_cuts_rust",
         "//ledare/signoff/resistor_routing:resistor_routing_rust",
         "//ledare/signoff/source_taps:source_taps_rust",
-        "//ledare/signoff/speed_critical_fanout:speed_critical_fanout_rust",
+        "//ledare/toolbox/signoff/speed_critical_fanout:speed_critical_fanout_rust",
         "//ledare/signoff/tap_contacts:tap_contacts_rust",
         "//ledare/signoff/tap_distance:tap_distance_rust",
         "//ledare/signoff/u_shaped_diffusion:u_shaped_diffusion_rust",
@@ -298,16 +299,16 @@ no_target_test(
         "//ledare/signoff/butted_taps:butted_taps_rust",
         "//ledare/signoff/cells:cells_rust",
         "//ledare/signoff/contact_coverage:contact_coverage_rust",
-        "//ledare/signoff/device_sizes:device_sizes_rust",
+        "//ledare/toolbox/signoff/device_sizes:device_sizes_rust",
         "//ledare/signoff/guard_rings:guard_rings_rust",
         "//ledare/signoff/matched_cuts:matched_cuts_rust",
         "//ledare/signoff/matching:matching_measures_rust",
-        "//ledare/signoff/mos_capacitors:mos_capacitors_rust",
+        "//ledare/toolbox/signoff/mos_capacitors:mos_capacitors_rust",
         "//ledare/signoff/records:records_rust",
         "//ledare/signoff/redundant_cuts:redundant_cuts_rust",
         "//ledare/signoff/resistor_routing:resistor_routing_rust",
         "//ledare/signoff/source_taps:source_taps_rust",
-        "//ledare/signoff/speed_critical_fanout:speed_critical_fanout_rust",
+        "//ledare/toolbox/signoff/speed_critical_fanout:speed_critical_fanout_rust",
         "//ledare/signoff/tap_contacts:tap_contacts_rust",
         "//ledare/signoff/tap_distance:tap_distance_rust",
         "//ledare/signoff/u_shaped_diffusion:u_shaped_diffusion_rust",
@@ -332,28 +333,26 @@ no_target_test(
     size = "small",
     expected = True,
     forbidden = [
-        ":hazards_rust",
-        ":report_rust",
         ":passive_units_rust",
         ":boxes_rust",
         "//ledare/signoff/butted_taps:butted_taps_rust",
         "//ledare/signoff/cells:cells_rust",
         "//ledare/signoff/contact_coverage:contact_coverage_rust",
-        "//ledare/signoff/device_sizes:device_sizes_rust",
+        "//ledare/toolbox/signoff/device_sizes:device_sizes_rust",
         "//ledare/signoff/guard_rings:guard_rings_rust",
         "//ledare/signoff/matched_cuts:matched_cuts_rust",
-        "//ledare/signoff/mos_capacitors:mos_capacitors_rust",
+        "//ledare/toolbox/signoff/mos_capacitors:mos_capacitors_rust",
         "//ledare/signoff/records:records_rust",
         "//ledare/signoff/redundant_cuts:redundant_cuts_rust",
         "//ledare/signoff/resistor_routing:resistor_routing_rust",
         "//ledare/signoff/source_taps:source_taps_rust",
-        "//ledare/signoff/speed_critical_fanout:speed_critical_fanout_rust",
+        "//ledare/toolbox/signoff/speed_critical_fanout:speed_critical_fanout_rust",
         "//ledare/signoff/tap_contacts:tap_contacts_rust",
         "//ledare/signoff/tap_distance:tap_distance_rust",
         "//ledare/signoff/u_shaped_diffusion:u_shaped_diffusion_rust",
         "//ledare/signoff/well_bias:well_bias_rust",
     ],
-    programs = [":report"],
+    programs = ["//ledare/toolbox/signoff/program:signoff"],
 )
 
 no_target_test(
@@ -753,7 +752,7 @@ rust_library(
     rustc_env = {
         "SIGNOFF_DESCRIPTORS": "$(execpath :signoff_descriptors)",
     },
-    visibility = ["//ledare/signoff/program:__pkg__"],
+    visibility = ["//ledare/toolbox/signoff/program:__pkg__"],
     deps = ["@crates//:buffa-descriptor"],
 )
 
@@ -779,14 +778,17 @@ pyo3_module(
     deps = [":hazards_rust"],
 )
 
-# The sign-off report begun, the crate of the report action's program, to
-# which step 15 of proposals/done/layout_in_rust.md adds the checks' crates.
+# The sign-off report begun of the catalogue, with the hazards that it
+# answers as unchecked, as the sign-off program began it until it read the
+# sign-off tool's own configuration (proposals/pdk_packages.md, "Step 2's
+# toolbox split", 2.17): of the tool's agreement test, which holds that
+# configuration's unchecked hazards to it, until 2.18.
 rust_library(
     name = "report_rust",
     srcs = ["report.rs"],
     crate_name = "signoff_report",
     edition = RUST_EDITION,
-    visibility = ["//ledare/signoff/program:__pkg__"],
+    visibility = ["//ledare/toolbox/signoff/program:__pkg__"],
     deps = [
         ":hazards_rust",
         ":report_rust_proto",
@@ -805,7 +807,7 @@ rust_test(
 
 # The package of the checks of the hazards that sign-off checks
 # (docs/proposals/done/signoff.md), whose checks and report are the
-# sign-off program's crates (signoff/program) since step 15j of
+# sign-off program's crates (toolbox/signoff/program) since step 15j of
 # proposals/done/layout_in_rust.md deleted their Python.
 py_library(
     name = "signoff",
@@ -1137,7 +1139,7 @@ py_test(
     name = "programs_test",
     size = "small",
     srcs = ["programs_test.py"],
-    data = ["//ledare/signoff/program:signoff"],
+    data = ["//ledare/toolbox/signoff/program:signoff"],
     python_version = PYTHON_VERSION,
     deps = [
         ":programs",
@@ -1932,74 +1934,6 @@ py_test(
     ],
 )
 
-# The sign-off checks of a layout's cells and circuit, and of a circuit
-# alone, measured by the action's program, for the checks' tests and the
-# sweep (measuring.py), with the program in their runfiles.
-py_library(
-    name = "measuring",
-    srcs = ["measuring.py"],
-    data = ["//ledare/signoff/program:signoff_program"],
-    deps = [
-        ":programs",
-        ":report_py_pb2",
-        "//ledare:runfiles",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout:cell_py_pb2",
-        "//ledare/pdk",
-        "//ledare/pdk:check_estimates",
-        "//ledare/pdk:estimated_figure_py_pb2",
-        "//ledare/pdk:estimates_py_pb2",
-        "//ledare/pdk:model_bins",
-        "//ledare/pdk:model_bins_py_pb2",
-        "//ledare/pdk:signoff",
-        "//ledare/pdk:signoff_answers_py_pb2",
-        "//ledare/pdk:signoff_py_pb2",
-    ],
-)
-
-# The program run as a process: its errors as their Python classes, its
-# files removed, and the answers refused given twice. Small: four measures
-# of a fixture each.
-py_test(
-    name = "measuring_test",
-    size = "small",
-    srcs = ["measuring_test.py"],
-    python_version = PYTHON_VERSION,
-    deps = [
-        ":estimated",
-        ":hazard_fixtures",
-        ":measuring",
-        ":programs",
-        "//ledare:runfiles",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout:cell_py_pb2",
-        "//ledare/layout:cells",
-        "//ledare/layout:fingers",
-        "//ledare/layout/rows/taps",
-        "//ledare/pdk",
-        "//ledare/pdk:check_estimates",
-        "//ledare/pdk:estimates_py_pb2",
-        "//ledare/pdk:pdk_py_pb2",
-        "//ledare/pdk:signoff",
-        "//ledare/pdk:signoff_py_pb2",
-        "//ledare/pdk:testing",
-        "//pdks/gf180mcuD:gf180mcuD_model_bins",
-        "//pdks/gf180mcuD:gf180mcuD_signoff",
-    ],
-)
-
-# The program of the sign-off checks' report action (layout.bzl's
-# `layout_signoff`), the Rust program `signoff` (signoff/program, step
-# 15g6 of proposals/done/layout_in_rust.md), with every PDK's descriptor and its
-# models' bins, as DRC's carries every PDK's decks; the catalogue, filled
-# from Ledare's estimates of what each PDK leaves out of its checks'
-# figures, whose answers its checks read and its report lists as
-# unchecked, is its action's answers file (ledare/pdk/answers.bzl).
-alias(
-    name = "report",
-    actual = "//ledare/signoff/program:signoff",
-)
-
 # Ledare's estimates of the sign-off checks' figures that the PDKs leave
 # out, each from its library, which the program and the tests that measure
 # as it does carry.
@@ -2034,7 +1968,6 @@ py_test(
     python_version = PYTHON_VERSION,
     deps = [
         ":finish_placed",
-        ":measuring",
         ":placed_rows",
         ":report_py_pb2",
         "//ledare:units",
@@ -2049,6 +1982,7 @@ py_test(
         "//ledare/schematic",
         "//ledare/schematic/procedural:testing",
         "//ledare/signoff:estimated",
+        "//ledare/toolbox/signoff/program:measuring",
         "//pdks/gf180mcuD:gf180mcuD_descriptor",
         "//pdks/gf180mcuD:gf180mcuD_model_bins",
         "//pdks/gf180mcuD:gf180mcuD_signoff",
@@ -2178,7 +2112,7 @@ py_library(
     srcs = ["fixture_files.py"],
     deps = [
         ":estimated",
-        ":measuring",
+        "//ledare/toolbox/signoff/program:measuring",
         ":programs",
         ":readings_py_pb2",
         "//ledare/circuit:circuit_py_pb2",

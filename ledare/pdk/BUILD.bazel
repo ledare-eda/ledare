@@ -1397,6 +1397,36 @@ buffa_rust_library(
     ],
 )
 
+# The sign-off tool's configuration (signoff_tool.proto): the fourteen
+# hazards that the toolbox's sign-off program checks, of each PDK's own file
+# filled from its estimates (answers.py), and what its report carries of the
+# rest of the catalogue (proposals/pdk_packages.md, "Step 2's toolbox
+# split", 2.17).
+proto_library(
+    name = "signoff_tool_proto",
+    srcs = ["signoff_tool.proto"],
+    deps = [
+        ":estimated_figure_proto",
+        ":pdk_proto",
+        ":signoff_proto",
+    ],
+)
+
+py_proto_library(
+    name = "signoff_tool_py_pb2",
+    deps = [":signoff_tool_proto"],
+)
+
+buffa_rust_library(
+    name = "signoff_tool_rust_proto",
+    proto = ":signoff_tool_proto",
+    deps = [
+        ":estimated_figure_rust_proto",
+        ":pdk_rust_proto",
+        ":signoff_rust_proto",
+    ],
+)
+
 proto_library(
     name = "descriptor_answers_proto",
     srcs = ["descriptor_answers.proto"],
@@ -1463,6 +1493,7 @@ py_binary(
         ":signoff",
         ":signoff_answers",
         ":signoff_py_pb2",
+        ":signoff_tool_py_pb2",
         "//ledare:taken_estimates",
     ],
 )

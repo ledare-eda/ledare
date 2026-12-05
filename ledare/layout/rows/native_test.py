@@ -35,7 +35,7 @@ from ledare.pdk import pdk_pb2, signoff_pb2
 from ledare.pdk import signoff as signoff_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.schematic.schematic import Netlist
-from ledare.signoff import measuring
+from ledare.toolbox.signoff.program import measuring
 
 # The height of gf180mcuD's rail of a tap of two rows of contacts on a
 # matched group's net: its least, grown to hold a first via's cuts at the

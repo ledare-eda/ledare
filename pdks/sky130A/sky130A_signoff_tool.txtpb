@@ -1,0 +1,345 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
+# proto-file: ledare/pdk/signoff_tool.proto
+# proto-message: ledare.SignoffToolConfig
+
+# sky130A's configuration of the toolbox's sign-off program (`SignoffToolConfig`
+# in ledare/pdk/signoff_tool.proto; proposals/pdk_packages.md, "Step 2's
+# toolbox split", 2.17): its answers to the fourteen hazards that the program
+# checks of a layout's cells and circuit, or of a circuit alone, and what the
+# program's report carries of the rest of the catalogue. Compiled to
+# sky130A_signoff_tool.binpb, which `signoff_tool` fills from the PDK
+# package's estimates of those hazards' figures into the file that the
+# program reads (ledare/toolbox/signoff/tools.bzl). The answers are copies:
+# the tap distance and the matched cuts of sky130A.txtpb's, by which the rows
+# draw and whose bytes a pool's identity hashes, and the others of
+# sky130A_signoff.txtpb's, which keep theirs until 2.18. The sign-off tool's
+# agreement test (ledare/toolbox/signoff/program) holds them equal.
+
+# From sky130A.txtpb's `signoff`, where the rows read it.
+# SkyWater reserves areaid.ld (81:14) for low latch-up risk and at
+# least 50 um of clearance from the padframe. The layer table permits
+# 15 um tap spacing there. Ledare uses the ordinary 6 um tap-to-diffusion
+# limit because the chip decides where that marker applies
+# (proposals/done/signoff.md, decision 4). Magic's drc(full) codes LU.2,
+# LU.2.1 and LU.3 as 15 um from a tap everywhere, its reading of the marked
+# area's relaxed limit, and omits 6 um: it writes areaid.ld over the GDS
+# that it outputs, 250 um inside the top cell's edges, rather than reading
+# it. So the rows and the sign-off check hold 6 um, and Magic 15 um.
+tap_distance {
+  source: "SkyWater's layer table, areaid.ld (81:14): 6 um outside it"
+  limits {
+    # n-diffusion to a p-tap and p-diffusion to an n-tap, of 1.8 V
+    # devices.
+    rules {
+      device_class: "core"
+      steps { distance_nm: 6000 }
+    }
+    # Of 5 V devices too (mvndiff, mvpdiff), which Magic's LU.2 and LU.3
+    # hold as they hold 1.8 V ones.
+    rules {
+      device_class: "thick_oxide"
+      steps { distance_nm: 6000 }
+    }
+  }
+}
+
+# With the n-well-to-substrate junction, which is no device of the
+# circuit, and for which no model's range gives a figure. Its check holds
+# Ledare's estimate of it, GF180MCU's LU.9 and LU.10, apart
+# (sky130A_estimates.txtpb), as it does the tap contacts', LU.7's 3 %.
+well_bias {
+  unchecked {
+    reason: "SkyWater's latch-up rules are under NDA (known_issues, \"Latchup and "
+            "soft design rules\")"
+  }
+}
+
+tap_contacts {
+  unchecked {
+    reason: "SkyWater publishes no guideline on a tap's contacts: its latch-up "
+            "rules beyond the tap distance are under NDA (known_issues, "
+            "\"Latchup and soft design rules\")"
+  }
+}
+
+# SKY130's advisory values are 5.7 um of source or drain without licon
+# (licon.12), and an LI aspect ratio of at most 10 between contacts (li.2).
+# No DRC deck checks them. Ledare's check holds each source or drain's widest
+# stretch along its gate that no licon reaches, and each stretch of li that no
+# licon or mcon reaches (ledare/signoff/contact_coverage/contact_coverage.rs).
+contact_coverage {
+  source: "SkyWater's periphery rules, licon.12 and li.2"
+  guideline: true
+  purposes {
+    purpose: electrical_performance
+    source: package_reading
+    reason: "The contact-coverage limit keeps wide source/drain regions connected through licon."
+  }
+  purposes {
+    purpose: electrical_performance
+    source: package_reading
+    reason: "Limiting unsupported LI length relative to width encourages contact coverage and limits the path resistance."
+  }
+  limits {
+    # licon.12: 5.7 um.
+    diffusion_without_contact_nm: 5700
+    # li.2: 10.
+    conductors { layer: "li" at_most_squares: 10 }
+  }
+}
+
+# SKY130 x.18 recommends adding a cut where one can fit alongside a
+# single mcon or via through via4. Ledare's check holds each connection by one
+# cut, those on the
+# nets that a block states keep single cuts accepted shortfalls (decided by
+# the user, 2026-10-31; ledare/signoff/redundant_cuts/redundant_cuts.rs).
+# capm_via is drawn on via3's layer (70/44), so x.18's via3 holds it too.
+redundant_cuts {
+  source: "SkyWater's periphery rules, x.18"
+  guideline: true
+  limits { cuts: [ "mcon", "via1", "via2", "via3", "via4", "capm_via" ] }
+}
+
+# From sky130A.txtpb's `signoff`, where the rows read it.
+# SkyWater's physical criteria specify 0.12 um at the li–mcon interface
+# to limit contact resistance variation (TCONOVLP,
+# assumptions/04-physical.csv,
+# line 45). Ledare applies the value on every side of mcon, as it does
+# for GF180MCU CO.6iii. The
+# periphery rules' ct.4 asks 0, which the decks check, and no deck codes
+# TCONOVLP (third_party/drc/sky130A/rules.txtpb). The manual gives no other
+# enclosure of a contact or a via beyond what DRC checks. Ledare holds it
+# on the cuts of matched devices alone, as it holds CO.6iii (decided by the
+# user, 2026-10-30, and for TCONOVLP by proposals/done/pdk_rules.md's
+# decision 10, G22): the mcons between the li straps and heads that the rows
+# and the resistors draw over a matched device's contacts and their m1, at
+# 0.12 um (the crate ledare/signoff/matched_cuts). The licons below
+# and
+# the vias above have no figure here, as the page and the periphery rules
+# give none for their resistance. A guideline (decided by the user,
+# 2026-11-06): a criterion for reproducible contact resistance, where ct.4
+# asks 0 and no deck codes it, as GF180MCU's CO.6iii is one, though the DRC
+# package's ledger reads its kind as a rule's. So a block may decline it with
+# its reason (`no_matched_enclosures`). In the descriptor, as the rows read
+# it.
+matched_cuts {
+  source: "SkyWater's criteria page, Table 4, \"Physical Criteria\" "
+          "(assumptions/04-physical.csv, line 45): TCONOVLP, of the mcons "
+          "between a matched device's li and its m1"
+  guideline: true
+  limits { enclosures { cut: "mcon" layer: "li" enclosure_nm: 120 } }
+}
+
+# Each device's sizes against what its class allows, from the circuit
+# (ledare/signoff/device_sizes/device_sizes.rs). SKY130 poly.X.1 refers
+# to the transistor dimensions in spec 001-02735, which isn't public.
+# Ledare checks every finger's width and length against a bin of its cell's
+# models, as the simulations load them (sky130A_model_bins.binpb), of every
+# class that a block names. The package's own deck checks seven classes'
+# rectangular gates against the bins' upper bounds (sections/fet_bins.drc),
+# excluding the top edge as ngspice does: in the HSPICE compatibility that
+# the descriptor selects, it keeps a bin of a subcircuit's own models only
+# below its most (subckt.c), though its binning alone would take a size at
+# either end (inpgmod.c). A resistor or a capacitor by each size that
+# SkyWater publishes for it, in its form, and, for a size of which it gives
+# no figure, by its Magic generator's limit, which holds as the published
+# ones do (decisions/pdks_and_tools.md, "A PDK's device sizes are each
+# class's, ...").
+device_sizes {
+  source: "SkyWater's models' bins; its device details, res_high_po; Magic's "
+          "generators (sky130A.tcl)"
+  limits {
+    mosfets {
+      device_class: "core"
+      model_bins: true
+      source: "SkyWater's models: the bins of the cells' models"
+    }
+    mosfets {
+      device_class: "thick_oxide"
+      model_bins: true
+      source: "SkyWater's models: the bins of the cells' models"
+    }
+    # SKY130's res_high_po device page lists five fixed widths (line 18).
+    # The 0p35 cell uses 0.35 um (line 20, rpm.1b). Length may vary in the
+    # configurations listed there (line 26). No rpm rule bounds length
+    # and the model-validity ranges are for voltage and
+    # current (lines 10 to 13), so the least is Magic's generator's, lmin
+    # 0.50 um (sky130_fd_pr__res_high_po_0p35_defaults, sky130A.tcl, line
+    # 2886). No most.
+    resistors {
+      device_class: "poly_high"
+      source: "SkyWater's device details, res_high_po (lines 18 to 26); "
+              "Magic's generator of sky130_fd_pr__res_high_po_0p35 "
+              "(sky130A.tcl)"
+      sizes { widths_nm: 350 min_length_nm: 500 }
+    }
+    # capm.1 names the minimum top-plate width and capm.12 the maximum
+    # area. Both list N/A (p036-capm_dotdash.csv, lines 2 and 13).
+    # The cap_mim device details give no size, so the limits are
+    # Magic's generator's (sky130_fd_pr__cap_mim_m3_1_defaults, sky130A.tcl,
+    # lines 1980 to 1985): wmin and lmin 2.00, wmax and lmax 30.0 um, to
+    # which its cap_check clamps a request. SkyWater's least CD of the MiM's
+    # layer, CAPMCD, is 2 um too (assumptions/02-mins.csv, line 33), which
+    # the DRC package reads as a mask's or a wafer's, not a drawn plate's.
+    capacitors {
+      device_class: "mim"
+      source: "Magic's generator of sky130_fd_pr__cap_mim_m3_1 (sky130A.tcl)"
+      sizes {
+        min_width_nm: 2000
+        max_width_nm: 30000
+        min_length_nm: 2000
+        max_length_nm: 30000
+      }
+    }
+    # SkyWater's diodes' page gives no size; Magic's generator's least,
+    # wmin and lmin 0.45 um (sky130_fd_pr__diode_pw2nd_05v5_defaults and
+    # sky130_fd_pr__diode_pd2nw_05v5_defaults, sky130A.tcl). No most.
+    diodes {
+      device_class: "ndiode"
+      source: "Magic's generator of sky130_fd_pr__diode_pw2nd_05v5 (sky130A.tcl)"
+      sizes { min_width_nm: 450 min_length_nm: 450 }
+    }
+    diodes {
+      device_class: "pdiode"
+      source: "Magic's generator of sky130_fd_pr__diode_pd2nw_05v5 (sky130A.tcl)"
+      sizes { min_width_nm: 450 min_length_nm: 450 }
+    }
+  }
+}
+
+# Ledare's check holds a block's MOSFETs wired as capacitors, their gate
+# area together, against its estimate of a figure, GF180MCU's guideline's
+# (sky130A_estimates.txtpb; ledare/signoff/mos_capacitors/mos_capacitors.rs).
+mos_capacitor_area {
+  unchecked {
+    reason: "SkyWater gives no guideline on a MOS capacitor's gate area, nor "
+            "a defect density of its gate oxide"
+  }
+}
+
+# Ledare's check holds each net that a block states speed-critical, the
+# devices whose gates it drives, against its estimate of a figure,
+# GF180MCU's 14.1.4.1 c's (sky130A_estimates.txtpb;
+# ledare/signoff/speed_critical_fanout/speed_critical_fanout.rs).
+speed_critical_fanout {
+  unchecked {
+    reason: "SkyWater gives no guideline on a net's fanout, nor on hot "
+            "carriers"
+  }
+}
+
+# The rows butt taps on sky130A too (`row(..., butted=True)`), by the
+# periphery rules' difftap.4, difftap.6, poly.6, licon.5b and nsd/psd.6,
+# and `Layout.finish` holds them to their rows' statements; no guideline
+# asks for them.
+butted_taps {
+  unchecked {
+    reason: "SkyWater publishes no guideline on butted taps: its latch-up "
+            "rules beyond the tap distance are under NDA (known_issues, "
+            "\"Latchup and soft design rules\")"
+  }
+}
+
+# Guard rings: the rows draw them where a block states one (`ring`), and
+# `Layout.finish` holds each closed; SkyWater's rules name guard rings only
+# for its BJTs, which the descriptor doesn't have.
+guard_rings {
+  unchecked {
+    reason: "SkyWater publishes no guideline on a guard ring's contacts or "
+            "width: its rules name guard rings only for its BJTs, and its "
+            "latch-up rules beyond the tap distance are under NDA "
+            "(known_issues, \"Latchup and soft design rules\")"
+  }
+}
+
+# SKY130 docs/rules/rcx.rst advises keeping devices and wiring clear above
+# and below precision resistors because extraction omits their coupling.
+# Periphery rules rpm.1b–rpm.1f give the res_high_po widths. Ledare's
+# `poly_high` is res_high_po_0p35, so Ledare holds
+# every resistor of the class, matched or not
+# (ledare/signoff/resistor_routing/resistor_routing.rs). The DRC package's
+# guideline deck reads the page's xhrpoly, under urpm, which Ledare doesn't
+# draw (PRECISION_ROUTING).
+routing_over_resistors {
+  limits { classes: "poly_high" }
+  guideline: true
+  source: "SkyWater's rules on parasitic extraction, rcx.rst"
+}
+
+# U-shaped diffusion: no rule or guideline of SkyWater's names it, and its
+# decks don't check it.
+u_shaped_diffusion {
+  unchecked {
+    reason: "SkyWater publishes no rule or guideline on U-shaped diffusion"
+  }
+}
+
+# A source off its body: SkyWater's latch-up rules beyond the tap distance
+# are under NDA.
+source_tap_distance {
+  unchecked {
+    reason: "SkyWater publishes no guideline on a source's distance to its "
+            "taps: its latch-up rules beyond the tap distance are under NDA "
+            "(known_issues, \"Latchup and soft design rules\")"
+  }
+}
+
+# The DRC package's guideline IDs of the matched cuts, which the program
+# judges in its guideline deck's place, by the matched cuts that it finds
+# (`package_guidelines.matched_cuts` of sky130A_signoff.txtpb).
+
+# Every hazard that the catalogue answers as unchecked, filled from the
+# estimates of these fourteen hazards' figures, in its order, those outside
+# the fourteen among them, with which the program begins every report
+# (`SignoffReport.unchecked`): a projection of sky130A_signoff.txtpb and
+# sky130A.txtpb, which 2.18 replaces or drops with the report's field.
+unchecked {
+  hazard: "poly_currents"
+  reason: "SkyWater publishes no current limit for poly: periphery rule x.4 leaves electromigration to electrical design rules that it doesn't publish, and its standard cells' tech LEF, the source of its metals' limits, has no poly layer"
+}
+unchecked {
+  hazard: "narrow_poly"
+  reason: "SkyWater's published rules state no guideline on narrow poly whose DC drop is critical"
+}
+unchecked {
+  hazard: "hot_carriers"
+  reason: "SkyWater's published rules state no guideline on a least-length FET's hot carriers"
+}
+unchecked {
+  hazard: "butted_taps"
+  reason: "SkyWater publishes no guideline on butted taps: its latch-up rules beyond the tap distance are under NDA (known_issues, \"Latchup and soft design rules\")"
+}
+unchecked {
+  hazard: "guard_rings"
+  reason: "SkyWater publishes no guideline on a guard ring's contacts or width: its rules name guard rings only for its BJTs, and its latch-up rules beyond the tap distance are under NDA (known_issues, \"Latchup and soft design rules\")"
+}
+unchecked {
+  hazard: "u_shaped_diffusion"
+  reason: "SkyWater publishes no rule or guideline on U-shaped diffusion"
+}
+unchecked {
+  hazard: "source_tap_distance"
+  reason: "SkyWater publishes no guideline on a source's distance to its taps: its latch-up rules beyond the tap distance are under NDA (known_issues, \"Latchup and soft design rules\")"
+}
+unchecked {
+  hazard: "aging"
+  reason: "SkyWater gives no figure for hot carriers, BTI or TDDB, and its models don't age"
+}
+unchecked {
+  hazard: "stress_migration"
+  reason: "SkyWater publishes no rules for stress migration"
+}
+unchecked {
+  hazard: "density_gradients"
+  reason: "SkyWater has no rule for density gradients"
+}
+unchecked {
+  hazard: "self_heating"
+  reason: "SkyWater gives no thermal resistances"
+}
+unchecked {
+  hazard: "substrate_injection"
+  reason: "SkyWater publishes no data on injection into the substrate"
+}

@@ -76,7 +76,9 @@ py_library(
 # from outside `//ledare/...`. The pools' planners and readings' program are
 # the toolbox's own (`pools`), each stating what it does of the pools
 # (`PdkPoolProgramInfo`, ledare/pdk_checks.bzl), by which `ledare_pool` holds
-# a pool entry's programs to its kind.
+# a pool entry's programs to its kind; so is the sign-off program
+# (`program`), which reads the sign-off tool's own configuration
+# (`signoff_tool` in tools.bzl).
 
 alias(
     name = "drc_check",
@@ -90,7 +92,7 @@ alias(
 
 alias(
     name = "signoff_report",
-    actual = "//ledare/signoff:report",
+    actual = "//ledare/toolbox/signoff/program:signoff",
 )
 
 alias(

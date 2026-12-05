@@ -1,0 +1,350 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare:dependency_test.bzl", "no_target_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
+load("//ledare:pdk.bzl", "ledare_estimate")
+load("//ledare/signoff:program.bzl", "exec_program")
+load("//ledare/tests:pdks.bzl", "PDKS", "PDK_TARGETS", "pdk_answers_target")
+load("//LICENSES:lint.bzl", "license_check")
+load("//tools/proto:binary_proto.bzl", "binary_proto")
+load(":config.bzl", "signoff_tool_config")
+load(":testing.bzl", "pdk_signoff_tool_config")
+
+# The toolbox's sign-off program, of a layout's cells and circuit and of a
+# circuit alone, which a PDK's `signoff_tool` names
+# (ledare/toolbox/signoff/tools.bzl) and a block's sign-off reports run
+# (ledare/signoff_reports.bzl). It moved here from ledare/signoff/program with
+# its Python front (measuring.py) and its tests, and reads the sign-off tool's
+# own configuration (ledare/pdk/signoff_tool.proto) in place of the catalogue
+# filled (proposals/pdk_packages.md, "Step 2's toolbox split", 2.17). The
+# checks' code that the matching check shares through the cells stays the
+# framework's (ledare/signoff/cells and the eleven hazards' crates that it
+# links); the three that only this program links are the toolbox's
+# (`device_sizes`, `mos_capacitors`, `speed_critical_fanout` beside this
+# package).
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare:internal"],
+)
+
+# The sign-off checks' program in Rust (program.rs), which writes a
+# layout's sign-off report, and a circuit's alone, as main.py wrote them
+# (proposals/done/layout_in_rust.md, step 15g6).
+rust_library(
+    name = "program_rust",
+    srcs = [
+        "files.rs",
+        "files_tests.rs",
+        "program.rs",
+        "program_tests.rs",
+    ],
+    crate_name = "signoff_program",
+    crate_root = "program.rs",
+    edition = RUST_EDITION,
+    rustc_flags = ["-Coverflow-checks=on"],
+    deps = [
+        "//ledare:os_error_rust",
+        "//ledare:python_format_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout/fill:fill_mirrored_rust_proto",
+        "//ledare/layout/fill:fill_removed_rust_proto",
+        "//ledare/layout/model:cell_tree_rust",
+        "//ledare/layout/model:tech_rust",
+        "//ledare/pdk:estimated_figure_rust_proto",
+        "//ledare/pdk:model_bins_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:signoff_rust_proto",
+        "//ledare/pdk:signoff_tool_rust_proto",
+        "//ledare/signoff:items_rust",
+        "//ledare/signoff:report_rust_proto",
+        "//ledare/signoff/cells:cells_rust",
+        "//ledare/signoff/records:records_rust",
+        "//ledare/signoff/well_bias:well_bias_rust",
+        "//ledare/toolbox/signoff/device_sizes:device_sizes_rust",
+        "//ledare/toolbox/signoff/mos_capacitors:mos_capacitors_rust",
+        "//ledare/toolbox/signoff/speed_critical_fanout:speed_critical_fanout_rust",
+        "@crates//:buffa",
+        "@crates//:libc",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+rust_test(
+    name = "program_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":program_rust",
+    edition = RUST_EDITION,
+)
+
+# The program of a block's sign-off run (ledare/signoff_reports.bzl), which
+# a PDK's `signoff_tool` names through `//ledare/toolbox/signoff:signoff_report`;
+# its action passes the PDK's manifest, descriptor and model bins, and the
+# tool's configuration (`PdkCheckToolInfo.config`), as inputs.
+rust_binary(
+    name = "signoff",
+    srcs = ["main.rs"],
+    edition = RUST_EDITION,
+    deps = [
+        ":program_rust",
+        "//ledare/pdk:manifest_rust",
+        "//ledare/signoff/command",
+        "@crates//:buffa",
+    ],
+)
+
+# The program as the report action builds it, optimized, for the Python that
+# runs it as a process, the checks' tests and the sweep (measuring.py): built
+# in a test's fastbuild instead, its checks ran the callers' tests 28% slower
+# than the extension that it replaced, the conformance tests twice as long.
+exec_program(
+    name = "signoff_program",
+    program = ":signoff",
+)
+
+# The program reads the sign-off tool's configuration, not the catalogue: it
+# links none of the catalogue's reflection (`hazards_rust`, which compiles in
+# its descriptors), its report's beginning of it (`report_rust`), its
+# judging, or the catalogue filled's message, so that a hazard added to the
+# catalogue reruns none of its actions.
+no_target_test(
+    name = "program_catalogue_crates_test",
+    size = "small",
+    forbidden = [
+        "//ledare/pdk:signoff_answers_rust_proto",
+        "//ledare/signoff:catalogue_rust",
+        "//ledare/signoff:hazards_rust",
+        "//ledare/signoff:report_rust",
+    ],
+    programs = [":signoff"],
+    why = "The sign-off program reads the sign-off tool's own configuration (ledare/pdk/signoff_tool.proto) in place of the catalogue filled (proposals/pdk_packages.md, \"Step 2's toolbox split\", 2.17)",
+)
+
+# The program run as the action runs it, a process on files: every
+# conformance fixture's report, of the inputs and to the reports that main.py
+# gave of them before step 15g6b deleted it (testdata/, each fixture's
+# configuration of the catalogue filled that main.py read, as measuring.py
+# gives it); its command line, its files' paths, its PDK's manifest and its
+# errors, each as main.py read and raised them; and messages that decode the
+# same reporting the same.
+py_test(
+    name = "program_test",
+    size = "small",
+    srcs = ["program_test.py"],
+    data = [":signoff_program"] + glob(["testdata/**"]) +
+           [PDK_TARGETS[pdk].signoff_tool_config for pdk in PDKS] +
+           [PDK_TARGETS[pdk].descriptor_binpb for pdk in PDKS] +
+           [PDK_TARGETS[pdk].model_bins_binpb for pdk in PDKS] +
+           [PDK_TARGETS[pdk].runfiles_manifest for pdk in PDKS],
+    python_version = PYTHON_VERSION,
+    deps = [
+        "//ledare:runfiles",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:manifest_py_pb2",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:testing",
+        "//ledare/signoff:hazard_fixtures",
+        "//pdks/gf180mcuD:gf180mcuD_signoff",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The sign-off checks of a layout's cells and circuit, and of a circuit
+# alone, measured by the action's program, for the checks' tests and the
+# sweep's fixtures (measuring.py), with the program in their runfiles: of a
+# catalogue that a test gives or the PDK's, filled in process, which it gives
+# the program as the sign-off tool's configuration.
+py_library(
+    name = "measuring",
+    testonly = True,
+    srcs = ["measuring.py"],
+    data = [":signoff_program"],
+    deps = [
+        "//ledare:runfiles",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:check_estimates",
+        "//ledare/pdk:estimated_figure_py_pb2",
+        "//ledare/pdk:estimates_py_pb2",
+        "//ledare/pdk:model_bins",
+        "//ledare/pdk:model_bins_py_pb2",
+        "//ledare/pdk:signoff",
+        "//ledare/pdk:signoff_py_pb2",
+        "//ledare/pdk:signoff_tool_py_pb2",
+        "//ledare/signoff:hazards",
+        "//ledare/signoff:programs",
+        "//ledare/signoff:report_py_pb2",
+    ],
+)
+
+# The program run as a process: its errors as their Python classes, its
+# files removed, and the answers refused given twice. Small: four measures
+# of a fixture each.
+py_test(
+    name = "measuring_test",
+    size = "small",
+    srcs = ["measuring_test.py"],
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":measuring",
+        "//ledare:runfiles",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/layout:fingers",
+        "//ledare/layout/rows/taps",
+        "//ledare/pdk",
+        "//ledare/pdk:check_estimates",
+        "//ledare/pdk:estimates_py_pb2",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:signoff",
+        "//ledare/pdk:signoff_py_pb2",
+        "//ledare/pdk:testing",
+        "//ledare/signoff:estimated",
+        "//ledare/signoff:hazard_fixtures",
+        "//ledare/signoff:programs",
+        "//pdks/gf180mcuD:gf180mcuD_model_bins",
+        "//pdks/gf180mcuD:gf180mcuD_signoff",
+    ],
+)
+
+# Each PDK's sign-off tool's configuration, as its list wires it: the
+# `config` of the tool that its entries of the sign-off program name.
+[
+    pdk_signoff_tool_config(
+        name = pdk + "_signoff_tool_config",
+        testonly = True,
+        pdk = PDK_TARGETS[pdk].pdk,
+    )
+    for pdk in PDKS
+]
+
+# Each PDK's own sign-off tool's file, compiled and unfilled: the output
+# group `own` of its `signoff_tool`'s configuration.
+[
+    filegroup(
+        name = pdk + "_signoff_tool_own",
+        testonly = True,
+        srcs = [PDK_TARGETS[pdk].signoff_tool_config],
+        output_group = "own",
+    )
+    for pdk in PDKS
+]
+
+# An estimate of sky130A's guard rings, which sky130A answers as unchecked:
+# one of the fourteen hazards' whose estimates the catalogue's `signoff` set
+# didn't read. The configuration filled from the sky130A package's estimates
+# and it is the PDK's own, as the move fills nothing that the set left
+# unfilled, which the report would list unchecked (the agreement test).
+binary_proto(
+    name = "sky130A_estimated_guard_rings_read_binpb",
+    testonly = True,
+    src = "testdata/sky130A_estimated_guard_rings_read.txtpb",
+    out = "sky130A_estimated_guard_rings_read.binpb",
+    message = "ledare.PdkEstimate",
+    proto = "//ledare/pdk:estimates_proto",
+)
+
+ledare_estimate(
+    name = "estimated_guard_rings",
+    testonly = True,
+    file = ":sky130A_estimated_guard_rings_read_binpb",
+    fills = "signoff",
+    readers = ["guard_rings"],
+)
+
+signoff_tool_config(
+    name = "sky130A_guard_rings_estimated_config",
+    testonly = True,
+    config = ":sky130A_signoff_tool_own",
+    descriptor = PDK_TARGETS["sky130A"].descriptor_binpb,
+    estimates = sorted(PDK_TARGETS["sky130A"].estimate_targets.values()) + [
+        ":estimated_guard_rings",
+    ],
+)
+
+# The catalogue keeps its copy of what the sign-off tool's configuration
+# holds until 2.18 (proposals/pdk_packages.md, "Step 2's toolbox split"):
+# each PDK's own file's fourteen hazards are its whole catalogue's, the
+# descriptor's tap distance and matched cuts among them, and its matched
+# cuts' guidelines the package's; and the configuration that the PDK's list
+# wires, filled, holds what the program read of the catalogue filled (the
+# `signoff` answers set) before it: those hazards' answers, the unchecked
+# hazards in the catalogue's order, the guidelines and the fills in their
+# order, so that the program's report keeps its bytes; an estimate of a hazard
+# whose estimates the set didn't read fills nothing; and the program's
+# hazards are in the catalogue's order. Small: a few files of each PDK.
+rust_test(
+    name = "signoff_tool_agreement_test",
+    size = "small",
+    srcs = ["signoff_tool_agreement_test.rs"],
+    args = ["--test-threads=1"],
+    data = [
+        target
+        for pdk in PDKS
+        for target in (
+            ":" + pdk + "_signoff_tool_config",
+            ":" + pdk + "_signoff_tool_own",
+            PDK_TARGETS[pdk].descriptor_binpb,
+            PDK_TARGETS[pdk].signoff_binpb,
+            pdk_answers_target(pdk, "signoff"),
+        )
+    ] + [":sky130A_guard_rings_estimated_config"],
+    edition = RUST_EDITION,
+    env = {
+        "PDKS": ",".join(PDKS),
+        "SKY130A_GUARD_RINGS_ESTIMATED": "$(rlocationpath :sky130A_guard_rings_estimated_config)",
+    } | {
+        "%s_%s" % (
+            pdk.upper(),
+            key,
+        ): "$(rlocationpath %s)" % label
+        for pdk in PDKS
+        for key, label in (
+            (
+                "ANSWERS",
+                pdk_answers_target(pdk, "signoff"),
+            ),
+            (
+                "CATALOGUE",
+                PDK_TARGETS[pdk].signoff_binpb,
+            ),
+            (
+                "CONFIG",
+                ":" + pdk + "_signoff_tool_config",
+            ),
+            (
+                "DESCRIPTOR",
+                PDK_TARGETS[pdk].descriptor_binpb,
+            ),
+            (
+                "OWN",
+                ":" + pdk + "_signoff_tool_own",
+            ),
+        )
+    },
+    deps = [
+        ":program_rust",
+        "//ledare/pdk:estimated_figure_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:signoff_answers_rust_proto",
+        "//ledare/pdk:signoff_rust_proto",
+        "//ledare/pdk:signoff_tool_rust_proto",
+        "//ledare/signoff:hazards_rust",
+        "//ledare/signoff:report_rust",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+license_check(name = "license_query")

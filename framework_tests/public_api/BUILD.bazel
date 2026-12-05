@@ -159,16 +159,22 @@ build_test(
 )
 
 # Exercises public visibility of the sign-off toolbox macros from outside
-# `//ledare:internal` while internal binaries (`drc_adapt`, `report`) remain
-# internal.
+# `//ledare:internal` while internal binaries (`drc_adapt`, the sign-off
+# program) remain internal.
 drc_tool(
     name = "public_drc_tool",
     testonly = True,
 )
 
+# Its configuration is a textproto of this package's, which the macro compiles
+# and fills, so that a PDK outside `//ledare:internal` needs none of Ledare's
+# internal schema targets to declare one.
 signoff_tool(
     name = "public_signoff_tool",
     testonly = True,
+    config = "public_signoff_tool.txtpb",
+    descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+    estimates = ["//pdks/gf180mcuD:estimated_mos_capacitor_area"],
 )
 
 electromigration_pool(
@@ -211,6 +217,7 @@ build_test(
         ":public_netgen_lvs",
         ":public_pdk_fill",
         ":public_signoff_tool",
+        ":public_signoff_tool_config",
         "//ledare/toolbox/fill:config_proto",
         "//ledare/toolbox/lvs:config_proto",
     ],

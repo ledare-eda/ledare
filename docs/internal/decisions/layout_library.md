@@ -927,10 +927,10 @@ checks (unending churn for behavior no block build depends on).
   by the sign-off programs' parser, of no subcommand and no help, each option
   once, its paths as `OsStr`, and `--run-files` and `--files` together
   (`[--run-files=<dir> --files=<dir>]`).
-- **`signoff`'s command line** (`ledare/signoff/program/main.rs`; step 19e):
-  read by the sign-off programs' parser, of `report`, `circuit` and `cells`,
-  each option once, its paths as `OsStr` and the PDK's name UTF-8 and not empty,
-  `report` and `circuit` given one of `--pdk` and `--descriptor`
+- **`signoff`'s command line** (`ledare/toolbox/signoff/program/main.rs`; step
+  19e): read by the sign-off programs' parser, of `report`, `circuit` and
+  `cells`, each option once, its paths as `OsStr` and the PDK's name UTF-8 and
+  not empty, `report` and `circuit` given one of `--pdk` and `--descriptor`
   (`(--pdk=<name> | --descriptor=<path>)`); `-h`/`--help` alone prints each
   command's usage on stdout and exits 0.
 - **`lvs_program`'s command line** (`ledare/toolbox/lvs/lvs_main.rs`; step 19e):

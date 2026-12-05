@@ -13,10 +13,17 @@ leaves out is filled from Ledare's estimate ...").
     answers --descriptor=<pdk.binpb> [--estimate=<estimate_read.binpb> ...]
         [--planned=<estimate_read.binpb> ...]
         [--taken-estimates=<path>] --out=<path>
+    answers --descriptor=<pdk.binpb> --signoff-tool=<signoff_tool.binpb>
+        [--estimate=<estimate_read.binpb> ...] --out=<path>
 
 Given the PDK's sign-off file, its whole catalogue (`signoff.whole`)
 filled from the estimates of a check's figures (`--estimate`, each a
-`PdkEstimate`), as a SignoffAnswers; otherwise its descriptor's answers
+`PdkEstimate`), as a SignoffAnswers; given the sign-off tool's own
+configuration (`--signoff-tool`, a `SignoffToolConfig`, signoff_tool.proto),
+it filled from them alike, with the fill's records in its `fills`, which the
+toolbox's sign-off program reads in place of the catalogue filled
+(proposals/pdk_packages.md, "Step 2's toolbox split", 2.17); otherwise its
+descriptor's answers
 (`DescriptorSignoff`) filled first from those that the pool's planning
 reads (`--planned`), as the block takes them, which its extraction's file
 of them gives (`--taken-estimates`, a `TakenEstimates`: the names that it
@@ -51,6 +58,7 @@ from ledare.pdk import (
     planned_estimates,
     signoff_answers,
     signoff_pb2,
+    signoff_tool_pb2,
 )
 from ledare.pdk import signoff as signoff_lib
 
@@ -82,9 +90,46 @@ def parts(pdk: str, paths: Sequence[str], message: type[_Estimate]) -> list[_Est
     ]
 
 
+def signoff_tool(
+    config: signoff_tool_pb2.SignoffToolConfig,
+    estimated: Sequence[estimates_pb2.PdkEstimate],
+) -> signoff_tool_pb2.SignoffToolConfig:
+    """The sign-off tool's configuration `config`, a PDK's own file, with
+    each figure of its hazards that it leaves out filled from `estimated`,
+    as the catalogue's are (`check_estimates.filled`, which fills a hazard
+    by its field's name, the catalogue's), and the fill's records in its
+    `fills`, in the fill's order. Raises ValueError where `config` holds
+    records of its own: they are the fill's."""
+    if config.fills:
+        raise ValueError(
+            "the sign-off tool's configuration holds fills of its own: its "
+            "`fills` are the estimates' records, which only the fill writes"
+        )
+    filled = check_estimates.filled(config, estimated)
+    found = signoff_tool_pb2.SignoffToolConfig()
+    found.CopyFrom(filled.answers)
+    found.fills.extend(fill.record for fill in filled.fills)
+    return found
+
+
 def written(args: argparse.Namespace) -> bytes:
     """The file that the arguments ask for."""
     descriptor = pdk_pb2.Pdk.FromString(Path(args.descriptor).read_bytes())
+    if args.signoff_tool:
+        if args.signoff or args.planned or args.taken_estimates:
+            raise ValueError(
+                "the sign-off tool's configuration is filled from the estimates "
+                "of its own hazards alone: --signoff, --planned and "
+                "--taken-estimates are the catalogue's and the descriptor's "
+                "answers'"
+            )
+        config = signoff_tool_pb2.SignoffToolConfig.FromString(
+            Path(args.signoff_tool).read_bytes()
+        )
+        found = signoff_tool(
+            config, parts(descriptor.name, args.estimate, estimates_pb2.PdkEstimate)
+        )
+        return found.SerializeToString(deterministic=True)
     if args.signoff:
         if args.planned or args.taken_estimates:
             raise ValueError(
@@ -119,6 +164,7 @@ def main(argv: Sequence[str]) -> int:
     )
     parser.add_argument("--descriptor", required=True)
     parser.add_argument("--signoff")
+    parser.add_argument("--signoff-tool")
     parser.add_argument("--estimate", action="append", default=[])
     parser.add_argument("--planned", action="append", default=[])
     parser.add_argument("--taken-estimates")

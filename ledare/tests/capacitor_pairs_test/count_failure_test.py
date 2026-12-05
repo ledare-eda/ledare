@@ -124,7 +124,7 @@ class CountFailureTest(unittest.TestCase):
         circuit_by_pdk = _parse_kv(_ARGS.circuit)
         removed_by_pdk = _parse_kv(_ARGS.fill_removed)
         fill_configs_by_pdk = _parse_kv(_ARGS.fill_config)
-        answers_by_pdk = _parse_kv(_ARGS.answers)
+        configs_by_pdk = _parse_kv(_ARGS.config)
         manifests_by_pdk = _parse_kv(_ARGS.pdk_manifest)
         signoff_args_by_pdk = _parse_kv(_ARGS.signoff_args)
         other_args = _parse_kv(_ARGS.other_args)
@@ -147,7 +147,7 @@ class CountFailureTest(unittest.TestCase):
                 circuit = _located(circuit_by_pdk[pdk])
                 removed = _located(removed_by_pdk[pdk])
                 fill_config = _located(fill_configs_by_pdk[pdk])
-                answers = _located(answers_by_pdk[pdk])
+                config = _located(configs_by_pdk[pdk])
                 manifest = _located(manifests_by_pdk[pdk])
 
                 # 1. Comparison generator failure: fill_mirrored_program exits 0,
@@ -269,7 +269,7 @@ class CountFailureTest(unittest.TestCase):
                             f"--cells={cells}",
                             f"--circuit={circuit}",
                             f"--pdk-manifest={manifest}",
-                            f"--answers={answers}",
+                            f"--config={config}",
                             f"--fill_removed={removed}",
                             f"--fill_mirrored={mirrored_in}",
                             f"--report={report_dest}",
@@ -445,7 +445,7 @@ def _parse_args() -> tuple[argparse.Namespace, list[str]]:
     parser.add_argument("--circuit", action="append", default=[])
     parser.add_argument("--fill-removed", action="append", default=[])
     parser.add_argument("--fill-config", action="append", default=[])
-    parser.add_argument("--answers", action="append", default=[])
+    parser.add_argument("--config", action="append", default=[])
     parser.add_argument("--pdk-manifest", action="append", default=[])
     parser.add_argument("--signoff-args", action="append", default=[])
     parser.add_argument("--other-args", action="append", default=[])

@@ -19,6 +19,7 @@ their guideline's 24 MB and the diode bias's 5 MB.
 """
 
 load("//ledare:pdk.bzl", "ledare_check_tool", "ledare_pool")
+load("//ledare/toolbox/signoff/program:config.bzl", "signoff_tool_config")
 load("//ledare/toolbox/signoff/voltages:config.bzl", _voltages_config = "voltages_config")
 
 visibility("public")
@@ -41,8 +42,34 @@ def drc_tool(name, config = [], **kwargs):
         **kwargs
     )
 
-def signoff_tool(name, config = [], **kwargs):
-    """Declares the toolbox geometric/circuit sign-off program (`shape = "signoff"`)."""
+def signoff_tool(name, config, descriptor, estimates = [], **kwargs):
+    """Declares the toolbox geometric/circuit sign-off program (`shape = "signoff"`).
+
+    The program reads the tool's configuration, of the fourteen hazards that
+    it checks: `config`, the PDK's own `SignoffToolConfig`
+    (ledare/pdk/signoff_tool.proto), its textproto or a compiled `.binpb`,
+    which `<name>_config` compiles and fills from those of `estimates`, the
+    PDK package's `ledare_estimate` targets, that filled the catalogue's
+    `signoff` set, `descriptor`'s PDK's, into the tool's `config`
+    (proposals/pdk_packages.md, "Step 2's toolbox split", 2.17). The output
+    group `own` of `<name>_config` holds the PDK's own file compiled.
+
+    Args:
+      name: The tool's target name.
+      config: The PDK's own `SignoffToolConfig`, a `.txtpb` or a `.binpb`.
+      descriptor: The PDK's compiled descriptor `.binpb`.
+      estimates: The PDK package's `ledare_estimate` targets.
+      **kwargs: `ledare_check_tool`'s common attributes; `testonly` and
+        `visibility` also apply to the filled configuration.
+    """
+    signoff_tool_config(
+        name = name + "_config",
+        config = config,
+        descriptor = descriptor,
+        estimates = estimates,
+        testonly = kwargs.get("testonly", False),
+        visibility = kwargs.get("visibility"),
+    )
     ledare_check_tool(
         name = name,
         shape = "signoff",
@@ -54,7 +81,7 @@ def signoff_tool(name, config = [], **kwargs):
         circuit_progress_message = "Checking the circuit of %{label} for what sign-off checks without a layout",
         reads_cells = True,
         reads_circuit = True,
-        config = config,
+        config = [":" + name + "_config"],
         **kwargs
     )
 

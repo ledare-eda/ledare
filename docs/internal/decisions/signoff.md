@@ -31,32 +31,39 @@ top level. A program that a PDK's tool or pool entry names is the toolbox's,
 with its own crates, its fixtures and its tests: a check's program in
 `ledare/toolbox/signoff/<check>`, and the layout pools' planners, their
 readings' program and their crate, `signoff_layout_pools`, in
-`ledare/toolbox/signoff/pools`. What a framework target reads or links stays in
-`ledare/signoff/<check>`: the reports' and the readings' formats, the words, and
-the code that the framework shares with a program, as the measuring that the
-symmetry and matching checks' pools share with the layout pools
-(`signoff_measure`, `signoff_prepared`), so that no framework target depends on
-the toolbox (pdks_and_tools.md, "Ledare's non-test code names no PDK or PDK
-package, ..."). A report program still in `ledare/signoff` moves there with the
-PR that configures it from its tool (proposals/pdk_packages.md, "Step 2's
-toolbox split"). A module that draws as well as checks, or that drawing imports,
-stays in layout without being split: `layout/finish`'s `latchup` crate draws the
-markers and checks the rings in `finish`. Only the non-test layout library
-`extracted` depends on signoff, through `signoff/lvs`, as the test-only
-`verified` does too: extraction runs LVS first. Drawing libraries have no such
-dependency; layout's tests may run sign-off checks on their fixtures. The
-block's own dummy fill lives in `layout/fill`. The drawing program's `finish`
-uses the independent `fill_exclusion` crate in `layout/finish`. Floating-metal
-extraction and G13's same-net notch fill stay with extraction and drawing. This
-separates what makes a block from what judges it, and keeps each check findable.
-*Rejected:* checks under layout (the directory mixes making a block with judging
-it); a flat signoff directory (a check's files are spread among unrelated
-checks); moving drawing-time checks out of layout (drawing would depend on its
-finished-block checks); moving a crate that a framework target links with the
-program that also links it (the crate's paths are in every binary that links it,
-in its panic messages and the exception tables that the linker keeps, so its
-framework readers would rerun too: the symmetry planning for `signoff_measure`,
-the tables and views for a report's format); a program of the toolbox's left in
+`ledare/toolbox/signoff/pools`. The sign-off program of the fourteen hazards of
+the cells and the circuit is in `ledare/toolbox/signoff/program`, with its
+Python front (`measuring`) and its tests, and the crates of the three hazards
+that only it links, `device_sizes`, `mos_capacitors` and
+`speed_critical_fanout`, each in `ledare/toolbox/signoff/<hazard>`; the other
+eleven hazards' crates stay in `ledare/signoff`, as the cells (`signoff/cells`),
+which the matching check links, run them as checks of their own. What a
+framework target reads or links stays in `ledare/signoff/<check>`: the reports'
+and the readings' formats, the words, and the code that the framework shares
+with a program, as the measuring that the symmetry and matching checks' pools
+share with the layout pools (`signoff_measure`, `signoff_prepared`), so that no
+framework target depends on the toolbox (pdks_and_tools.md, "Ledare's non-test
+code names no PDK or PDK package, ..."). A report program still in
+`ledare/signoff` moves there with the PR that configures it from its tool
+(proposals/pdk_packages.md, "Step 2's toolbox split"). A module that draws as
+well as checks, or that drawing imports, stays in layout without being split:
+`layout/finish`'s `latchup` crate draws the markers and checks the rings in
+`finish`. Only the non-test layout library `extracted` depends on signoff,
+through `signoff/lvs`, as the test-only `verified` does too: extraction runs LVS
+first. Drawing libraries have no such dependency; layout's tests may run
+sign-off checks on their fixtures. The block's own dummy fill lives in
+`layout/fill`. The drawing program's `finish` uses the independent
+`fill_exclusion` crate in `layout/finish`. Floating-metal extraction and G13's
+same-net notch fill stay with extraction and drawing. This separates what makes
+a block from what judges it, and keeps each check findable. *Rejected:* checks
+under layout (the directory mixes making a block with judging it); a flat
+signoff directory (a check's files are spread among unrelated checks); moving
+drawing-time checks out of layout (drawing would depend on its finished-block
+checks); moving a crate that a framework target links with the program that also
+links it (the crate's paths are in every binary that links it, in its panic
+messages and the exception tables that the linker keeps, so its framework
+readers would rerun too: the symmetry planning for `signoff_measure`, the tables
+and views for a report's format); a program of the toolbox's left in
 `ledare/signoff` behind an alias (the framework could depend on it unseen).
 
 **Every check of a layout is a build action that writes its report, whether or
@@ -107,67 +114,70 @@ keys, `name_<pdk>_signoff_reports/<key>/report.binpb` (and of DRC `files`,
 `report_run.binpb` and `report_run_files`), as the list's keys are unique and of
 `[a-z][a-z0-9_]*`, so that every tool that the list names runs, no two runs'
 paths meet, and the list's order renames none. The DRC run reads none of its
-tool's configuration, as what a deck's rules mean is its judge's. The target
-gives an output group of each key that a run answers, named by the key, holding
-that run's report, so that `--output_groups=drc` builds DRC's run alone, every
-run's report as its default outputs, and a provider, `LedareSignoffReportsInfo`,
-of each key's run, status and words, and of each run, which the tables, the
-tests' arguments and a sweep's entries read in place of each per-check target,
-an entry of each key by its run's report's projection (specs.md, "A sweep's
-entries of the sign-off are one for each key ..."). A fault that the rule finds
-in one run, a reading that the pool has no file of, an answers' set that the PDK
-has none of, a memory that no action may reserve of a tool of any shape,
-negative ones among them, which the tool's own analysis leaves to the rule,
-declares that run's outputs from an action that fails with the message
-(`LedareSignoffFault`), naming the run's keys, in place of failing the target's
-analysis, so that the other runs and their readers build. A sweep's variant that
-draws no layout has its circuit-only sign-off reports,
-`name_<pdk>_circuit_signoff_reports`, the runs of the tools that have a
-circuit's mode. A report family that the list answers by no tool, as gf180mcuD's
-unimplemented high-voltage wells and preferred resistor currents, has no run and
-no report: from step 2's 2.7 to its 2.10, while the per-check tests and the
-sweeps' per-report entries read every family's report, such a family was a
-transitional run of the toolbox's own tool (`transitional_<family>_tool`), which
-went with them. *Rejected:* a target per run, declared when BUILD files load
-(the PDK's list is read at analysis, and a target per check is what the folding
-saves: −2,825 targets); one action for every check (decision 21, as the decks
-answer two keys in one run and an edit of one tool's configuration would rerun
-every check); dropping an unimplemented family's report in 2.7 (its per-check
-test and its sweep's entry would need what 2.8 and 2.10 give, a test of every
-entry and status entries); a run's family or its output names by the list's
-order (an entry put before another of one tool would read readings that the pool
-has none of, and a second tool of one family would fault the first, against
-decision 21); a secondary run's outputs named by a suffix to its first key (two
-runs' names met, `secondary_density`'s run's files and
-`secondary_density_report_run`'s, and reordering a run's keys renamed them);
-private toolbox aliases of the programs behind symbolic macros, to hold a tool's
-readings (the programs are public targets, which a tool may name directly); the
-tool's configuration as an input of its run (DRC's would rerun on an edit of a
-deck's rules, which only the judge reads, and every report would rerun for a
-file that its program doesn't read yet). In step 2's 2.8, the 10 per-check test
-families (`drc`, `electromigration`, `voltages`, `resistor_currents`,
-`preferred_resistor_currents`, `high_voltage_wells`, `poly_currents`,
-`narrow_poly`, `hot_carriers`, `diode_bias`) and their argument rules and suites
-are folded into one small test per block and PDK, `name_<pdk>_signoff` (and
-`name_<pdk>_circuit_signoff` for no-layout sweep variants), running
-`//ledare/signoff/judge` over `signoff_arguments` (`ledare/signoff_test.bzl`),
-which reads `LedareSignoffReportsInfo`, `PdkInfo.list`, listed exceptions,
-estimate reasons (emitting explicit `--owns-estimate` ownership for shared
-`estimates_signoff.binpb`, including layout-only owners in circuit-only mode),
-transient figures, and DRC deck configurations (`drc_tool.config`, wired to
-`//third_party/drc/<pdk>:decks` on each real PDK). The judge writes one JUnit
-case per entry of the PDK's list (marking unimplemented and spec-held entries
-skipped with their reason per decision 27), prints what the reports say, writes
-them as textproto to its undeclared outputs with KLayout's `drc/drc.lyrdb`, and
-honours `--test_filter=<key>` (a filter naming no listed key passes per decision
-22). Ledare's own invariants (`lvs`, `symmetry`, `matching`) keep their own
-report and test targets (`name_<pdk>_<check>`, small, reading their reports and
-writing textproto and netgen's report to their undeclared outputs). So a check
-runs once, for its test and for whatever else reads its report: the sign-off
-table ("Ledare renders every block's and variant's sign-off table, ..."), a
-parent's test that reads its children's (framework_feedback.md). A test judges
-as the check in a test did, so making a check an action changes no verdict. As
-of a spec check, `bazel build` of a test runs its check. A sweep's variants are
+tool's configuration, as what a deck's rules mean is its judge's. The sign-off
+program's run reads its tool's one configuration file since step 2's 2.17, the
+sign-off tool's filled (`--config`; pdks_and_tools.md, "The sign-off program
+reads its tool's own configuration, ..."), under today's names. The target gives
+an output group of each key that a run answers, named by the key, holding that
+run's report, so that `--output_groups=drc` builds DRC's run alone, every run's
+report as its default outputs, and a provider, `LedareSignoffReportsInfo`, of
+each key's run, status and words, and of each run, which the tables, the tests'
+arguments and a sweep's entries read in place of each per-check target, an entry
+of each key by its run's report's projection (specs.md, "A sweep's entries of
+the sign-off are one for each key ..."). A fault that the rule finds in one run,
+a reading that the pool has no file of, an answers' set that the PDK has none
+of, a memory that no action may reserve of a tool of any shape, negative ones
+among them, which the tool's own analysis leaves to the rule, declares that
+run's outputs from an action that fails with the message (`LedareSignoffFault`),
+naming the run's keys, in place of failing the target's analysis, so that the
+other runs and their readers build. A sweep's variant that draws no layout has
+its circuit-only sign-off reports, `name_<pdk>_circuit_signoff_reports`, the
+runs of the tools that have a circuit's mode. A report family that the list
+answers by no tool, as gf180mcuD's unimplemented high-voltage wells and
+preferred resistor currents, has no run and no report: from step 2's 2.7 to its
+2.10, while the per-check tests and the sweeps' per-report entries read every
+family's report, such a family was a transitional run of the toolbox's own tool
+(`transitional_<family>_tool`), which went with them. *Rejected:* a target per
+run, declared when BUILD files load (the PDK's list is read at analysis, and a
+target per check is what the folding saves: −2,825 targets); one action for
+every check (decision 21, as the decks answer two keys in one run and an edit of
+one tool's configuration would rerun every check); dropping an unimplemented
+family's report in 2.7 (its per-check test and its sweep's entry would need what
+2.8 and 2.10 give, a test of every entry and status entries); a run's family or
+its output names by the list's order (an entry put before another of one tool
+would read readings that the pool has none of, and a second tool of one family
+would fault the first, against decision 21); a secondary run's outputs named by
+a suffix to its first key (two runs' names met, `secondary_density`'s run's
+files and `secondary_density_report_run`'s, and reordering a run's keys renamed
+them); private toolbox aliases of the programs behind symbolic macros, to hold a
+tool's readings (the programs are public targets, which a tool may name
+directly); the tool's configuration as an input of its run (DRC's would rerun on
+an edit of a deck's rules, which only the judge reads, and every report would
+rerun for a file that its program doesn't read yet). In step 2's 2.8, the 10
+per-check test families (`drc`, `electromigration`, `voltages`,
+`resistor_currents`, `preferred_resistor_currents`, `high_voltage_wells`,
+`poly_currents`, `narrow_poly`, `hot_carriers`, `diode_bias`) and their argument
+rules and suites are folded into one small test per block and PDK,
+`name_<pdk>_signoff` (and `name_<pdk>_circuit_signoff` for no-layout sweep
+variants), running `//ledare/signoff/judge` over `signoff_arguments`
+(`ledare/signoff_test.bzl`), which reads `LedareSignoffReportsInfo`,
+`PdkInfo.list`, listed exceptions, estimate reasons (emitting explicit
+`--owns-estimate` ownership for shared `estimates_signoff.binpb`, including
+layout-only owners in circuit-only mode), transient figures, and DRC deck
+configurations (`drc_tool.config`, wired to `//third_party/drc/<pdk>:decks` on
+each real PDK). The judge writes one JUnit case per entry of the PDK's list
+(marking unimplemented and spec-held entries skipped with their reason per
+decision 27), prints what the reports say, writes them as textproto to its
+undeclared outputs with KLayout's `drc/drc.lyrdb`, and honours
+`--test_filter=<key>` (a filter naming no listed key passes per decision 22).
+Ledare's own invariants (`lvs`, `symmetry`, `matching`) keep their own report
+and test targets (`name_<pdk>_<check>`, small, reading their reports and writing
+textproto and netgen's report to their undeclared outputs). So a check runs
+once, for its test and for whatever else reads its report: the sign-off table
+("Ledare renders every block's and variant's sign-off table, ..."), a parent's
+test that reads its children's (framework_feedback.md). A test judges as the
+check in a test did, so making a check an action changes no verdict. As of a
+spec check, `bazel build` of a test runs its check. A sweep's variants are
 checked by their own targets, the block's actions of each check, whose reports
 its table reads (specs.md, "Sweeps run the block's own spec, ..."); the
 in-process sweep, whose variants had no targets, called the functions that the
@@ -250,7 +260,7 @@ and signoff/pool_reading.rs's, which the tests of the checks that read the
 electromigration check's pool share), crates that no action's program depends
 on: DRC's actions run the DRC package's `//third_party/drc:check` and the
 adapter signoff/drc/adapt.rs, LVS's signoff/lvs/lvs_main.rs, the sign-off
-checks' Rust program signoff/program, the symmetry check's
+checks' Rust program toolbox/signoff/program, the symmetry check's
 signoff/symmetry/symmetry_report.rs, the matching check's
 signoff/matching/matching_report.rs, the electromigration check's
 signoff/electromigration/electromigration_report.rs, the voltage check's
@@ -389,23 +399,24 @@ file's diff in its MR; a change of another check's output leaves it as it is.
 The runner judges the program's output against what a package expects, so it is
 tagged `judges` and listed in //ledare:judges. The program's test holds the
 whole reports of the conformance fixtures, which run every check
-(signoff/program/program_test.py). A test of the sign-off test's verdict, which
-stays Python, reads a fixture's report, without drawing or measuring. A fixture
-is a build's output: a change of the drawing, or of the program, writes it
-again, and no file goes stale unseen. The generator is an action's program, so
-it may contain no judging code, which `<name>_judging_imports_test` holds. The
-generator and its genrule are `testonly` and private to their package:
-`testonly` alone lets any test-only target depend on a fixture, a block's
-sign-off report among them. *Rejected:* whole reports in each package's golden
-file (each would hold every check's findings of its fixtures, so that a change
-of one check would rewrite every package's golden file, and fail their tests,
-for changes not theirs, drowning a review in diffs that aren't its MR's);
-fixtures checked in as binary files (a change of the drawing would leave them
-stale without a failure; signoff/program/testdata holds main.py's reports as
-fixed values for another purpose, the program's parity); expected values written
-by the generator (its action would hold the test's expectations); the tests
-drawing and running the program in their own process, as they did (each test's
-program carried the drawing and the measuring).
+(toolbox/signoff/program/program_test.py). A test of the sign-off test's
+verdict, which stays Python, reads a fixture's report, without drawing or
+measuring. A fixture is a build's output: a change of the drawing, or of the
+program, writes it again, and no file goes stale unseen. The generator is an
+action's program, so it may contain no judging code, which
+`<name>_judging_imports_test` holds. The generator and its genrule are
+`testonly` and private to their package: `testonly` alone lets any test-only
+target depend on a fixture, a block's sign-off report among them. *Rejected:*
+whole reports in each package's golden file (each would hold every check's
+findings of its fixtures, so that a change of one check would rewrite every
+package's golden file, and fail their tests, for changes not theirs, drowning a
+review in diffs that aren't its MR's); fixtures checked in as binary files (a
+change of the drawing would leave them stale without a failure;
+toolbox/signoff/program/testdata holds main.py's reports as fixed values for
+another purpose, the program's parity); expected values written by the generator
+(its action would hold the test's expectations); the tests drawing and running
+the program in their own process, as they did (each test's program carried the
+drawing and the measuring).
 
 **A check that reads the electromigration check's pool has fixtures of what its
 program reads, its readings above all, and the reports that its own program
@@ -3749,7 +3760,7 @@ block's layout actions drew, with their circuit, in its own golden test (when
 opted in via `layout_golden`), and block_golden.py on the size variants that
 `framework_tests`' tests of them draw, which hands what it found to
 block_golden.rs to report. Independent of `layout_golden`, `signoff`
-(`ledare/signoff/program/program.rs`) recognises fingers across the cell
+(`ledare/toolbox/signoff/program/program.rs`) recognises fingers across the cell
 hierarchy and both supported PDKs surface recognition failures through their
 tap-distance checks (`matching` and `electromigration` also run `tree_fingers`
 when those checks inspect devices, though matching can skip recognition when a
@@ -7905,12 +7916,12 @@ a PDK doesn't publish).
 the sign-off test, `name_<pdk>_signoff`, judges its report by the device that
 falls short, with the worst ratio that the block accepts where the check holds a
 figure.** The action (the sign-off program's run, `signoff_reports`,
-ledare/signoff/program) reads the cells and the circuit that the layout action
-drew, flat, so that every tap counts, a resistor row's and a substrate tie's
-among them, and writes the SignoffReport ("A sign-off report's findings are
-flat, ..."): of the tap distance, each device whose diffusion is further than
-the rules allow, worst first, or the one that comes nearest, each the worst of
-the runs of its fingers (`fingers.Finger.diffusion`), which the fingers that
+ledare/toolbox/signoff/program) reads the cells and the circuit that the layout
+action drew, flat, so that every tap counts, a resistor row's and a substrate
+tie's among them, and writes the SignoffReport ("A sign-off report's findings
+are flat, ..."): of the tap distance, each device whose diffusion is further
+than the rules allow, worst first, or the one that comes nearest, each the worst
+of the runs of its fingers (`fingers.Finger.diffusion`), which the fingers that
 share one share, at its furthest point and of its device (`devices`), but a
 dummy that a cell reports and the circuit doesn't have, so that the sign-off
 view shows it; of the well bias, which reads the circuit alone, each device
@@ -8104,9 +8115,9 @@ no figure, its generator's limit; a device that its class doesn't allow breaks
 the rule, named by its path, and a listed one marks the block unfinished.** The
 first part of G27 of proposals/done/pdk_rules.md, which
 proposals/done/drc_package.md's decision 3 makes Ledare's.
-ledare/signoff/device_sizes/device_sizes.rs, in the sign-off checks' action
-("The sign-off checks that read the cell or the circuit are one action a layout,
-..."):
+ledare/toolbox/signoff/device_sizes/device_sizes.rs, in the sign-off checks'
+action ("The sign-off checks that read the cell or the circuit are one action a
+layout, ..."):
 
 - Reads the circuit alone, as the well bias does: the layout draws each device
   at the circuit's sizes, which LVS holds the extracted ones to; a
@@ -9072,7 +9083,8 @@ or replaces, with why.** GF180MCU's 5.3 item 5 reads: "Since thin-gate-oxide
 integrity is driven by random process defects, avoid using large gate oxide
 areas as decoupling capacitors", with no figure of large, and SkyWater gives no
 such guideline (proposals/done/pdk_rules.md, G19).
-ledare/signoff/mos_capacitors/mos_capacitors.rs, in the sign-off checks' action:
+ledare/toolbox/signoff/mos_capacitors/mos_capacitors.rs, in the sign-off checks'
+action:
 
 - The total, not each device: a random defect fails the oxide wherever it lands,
   so the yield that the capacitors cost grows with their area together, and a
@@ -9134,7 +9146,7 @@ declines, or whose estimate it declines or replaces, with why, and where it
 states no net, a line rated OK.** GF180MCU's 14.1.4.1 c reads: "In the event of
 high fanout (>10), speed-critical circuits should preferably be partitioned so
 that each driver has smaller number of fanouts", among its guidelines on hot
-carriers (proposals/done/pdk_rules.md, G12). ledare/signoff/
+carriers (proposals/done/pdk_rules.md, G12). ledare/toolbox/signoff/
 speed_critical_fanout/speed_critical_fanout.rs, in the sign-off checks' action:
 
 - The nets are the block's statement (schematics.md, "A block states its

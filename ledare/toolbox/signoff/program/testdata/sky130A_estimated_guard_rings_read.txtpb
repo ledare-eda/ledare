@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/pdk/estimates.proto
+# proto-message: ledare.PdkEstimate
+
+# A test's estimate of sky130A's guard rings, which sky130A answers as
+# unchecked and the catalogue's `signoff` set filled from no estimate: the
+# sign-off tool's configuration, filled from the sky130A package's estimates
+# and this one, is the PDK's own, as the program's report lists the guard
+# rings unchecked (signoff_tool_agreement_test).
+name: "estimated_guard_rings"
+phrase: "guard rings"
+missing: "a test's"
+basis: OTHER_PDK_RULE
+firmness: ROUGH
+source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+signoff {
+  guard_rings { limits { contacts: "14.3.4 item 4" room: "14.3.4 item 5" } }
+}

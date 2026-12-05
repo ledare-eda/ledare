@@ -13,7 +13,9 @@ shape: the command lines, inputs, outputs and mnemonics that `layout_drc`,
 electromigration check's planned answers that `_planned_answers` declared,
 under today's output names, so that each is the same action as before and a
 cache hit (decisions/signoff.md, "Every check of a layout is a build action
-that writes its report, ...").
+that writes its report, ..."). The sign-off program's runs read the sign-off
+tool's own configuration since 2.17, under the same output names
+(proposals/pdk_packages.md, "Step 2's toolbox split").
 """
 
 load("//ledare/layout:layout.bzl", "LedareCircuitInfo", "LedareLayoutInfo", "drc_actions")
@@ -63,7 +65,8 @@ a family that the list answers by no tool has no run and no report.""",
 name for the family's run in `families` and under `<target>/<key>/` for
 another), `files` (DRC's directory of the decks' files, or None), `outputs`
 (every File that it writes and its readers read), `config` (a depset of the
-tool's configuration Files, which no action of it reads) and `faulted`
+tool's configuration Files, which only the sign-off program's action of
+them reads, its one file) and `faulted`
 (whether its outputs come from an action that fails, saying why).""",
     },
 )
@@ -129,17 +132,26 @@ def _drc_run(ctx, tool, layout, stem):
     return struct(report = report, files = files, outputs = [report, files])
 
 def _signoff_run(ctx, tool, drawn, stem, circuit_only):
-    """The sign-off program's action, with today's command line and output.
+    """The sign-off program's action, with today's output.
 
     `layout_signoff`'s of a layout's cells and circuit, or
-    `circuit_signoff`'s of a circuit alone, writing `<stem>report.binpb`.
+    `circuit_signoff`'s of a circuit alone, writing `<stem>report.binpb`, of
+    the tool's configuration, its one file, the sign-off tool's filled
+    (`signoff_tool` of ledare/toolbox/signoff/tools.bzl), which the program
+    reads in place of the catalogue filled (proposals/pdk_packages.md,
+    "Step 2's toolbox split", 2.17).
     """
     pdk_info = drawn.pdk_info
-    answers = pdk_info.answers.get("signoff")
+    configs = tool.config.to_list()
     report = ctx.actions.declare_file(stem + "report.binpb")
-    if not answers:
-        _fault(ctx, [report], "%s: %s reads the PDK's `signoff` answers, which %s has none of" % (ctx.label, tool.label, pdk_info.name))
+    if len(configs) != 1 or not configs[0].basename.endswith(".binpb"):
+        _fault(ctx, [report], "%s: %s reads one configuration, the sign-off tool's `SignoffToolConfig` filled (`signoff_tool` of ledare/toolbox/signoff/tools.bzl), a .binpb file, got %s" % (
+            ctx.label,
+            tool.label,
+            ", ".join([f.basename for f in configs]) or "none",
+        ))
         return struct(report = report, files = None, outputs = [report], faulted = True)
+    config = configs[0]
     bins = [pdk_info.model_bins] if pdk_info.model_bins != None else []
     if circuit_only:
         single_cpu_action(
@@ -149,10 +161,10 @@ def _signoff_run(ctx, tool, drawn, stem, circuit_only):
                 "circuit",
                 "--circuit=" + drawn.circuit.path,
                 "--pdk-manifest=" + pdk_info.manifest.path,
-                "--answers=" + answers.path,
+                "--config=" + config.path,
                 "--report=" + report.path,
             ],
-            inputs = [drawn.circuit, answers, pdk_info.manifest, pdk_info.descriptor] + bins,
+            inputs = [drawn.circuit, config, pdk_info.manifest, pdk_info.descriptor] + bins,
             outputs = [report],
             mnemonic = tool.circuit_mnemonic,
             progress_message = tool.circuit_progress_message,
@@ -174,10 +186,10 @@ def _signoff_run(ctx, tool, drawn, stem, circuit_only):
             "--cells=" + drawn.cells.path,
             "--circuit=" + drawn.circuit.path,
             "--pdk-manifest=" + pdk_info.manifest.path,
-            "--answers=" + answers.path,
+            "--config=" + config.path,
             "--report=" + report.path,
         ] + ["--fill_removed=" + f.path for f in removed] + ["--fill_mirrored=" + f.path for f in mirrored],
-        inputs = [drawn.cells, drawn.circuit, answers, pdk_info.manifest, pdk_info.descriptor] + bins + removed + mirrored,
+        inputs = [drawn.cells, drawn.circuit, config, pdk_info.manifest, pdk_info.descriptor] + bins + removed + mirrored,
         outputs = [report],
         mnemonic = tool.mnemonic,
         progress_message = tool.progress_message,

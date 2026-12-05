@@ -80,9 +80,10 @@ from ledare.pdk import signoff as signoff_lib
 from ledare.pdk import signoff_pb2
 from ledare.pdk import testing as pdk_testing
 from ledare.schematic.schematic import Block, Netlist, ground, inout, supply
-from ledare.signoff import fixture_files, measuring, placed_rows
+from ledare.signoff import fixture_files, placed_rows
 from ledare.signoff.fixture_files import Fixture
 from ledare.signoff.placed_rows import PlacedRows
+from ledare.toolbox.signoff.program import measuring
 
 # The tests' rule: gf180mcuD's answer, by 14.3.4 item 3.
 ITEM_3 = signoff_lib.load(pdk_testing.load("gf180mcuD")).source_tap_distance
