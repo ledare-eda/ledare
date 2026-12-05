@@ -193,7 +193,7 @@ fn types() -> Vec<MeasurementType> {
             parameters: "ledare.format_test.SettlingParameters".to_string(),
             result: "ledare.format_test.SettlingResult".to_string(),
             descriptors: descriptors(),
-            roles: vec![role("source", "Source", false)],
+            roles: vec![role("source", "Source", false), role("taps", "Net", true)],
             search: false,
             max_stages: 1,
         },
@@ -3365,6 +3365,35 @@ fn a_repeated_role_left_out_binds_nothing() {
         ),
         [
             "spec:18:21: levels.currents has no \"VDD\": its instance reads no currents; bind them in the bench, currents = [\"VDD\"]"
+        ]
+    );
+}
+
+#[test]
+fn a_key_of_a_map_of_lengths_named_as_a_repeated_role_is_one_that_it_binds() {
+    // As of a map of quantities: a map of lengths of the result, named as
+    // a repeated role of the type's parameters, holds what the instance
+    // binds that role to, and each element is a length.
+    let kick = "at_most(step.kick, r().max_offset, label = \"kick\")";
+    let tap = |key: &str| format!("at_most(step.taps[\"{key}\"], q(\"1 um\"), label = \"tap\")");
+    let instance = "settling(buffer, source = \"VIN\", samples";
+    let bound = BENCH.replace(
+        instance,
+        "settling(buffer, source = \"VIN\", taps = [\"out\"], samples",
+    );
+    assert_ne!(bound, BENCH);
+    assert_eq!(
+        diagnostics(&bound, &SPEC.replace(kick, &tap("out"))),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        diagnostics(&bound, &SPEC.replace(kick, &tap("inp"))),
+        ["spec:48:31: step.taps has no \"inp\": its instance reads taps of out"]
+    );
+    assert_eq!(
+        spec_with(kick, &tap("out")),
+        [
+            "spec:48:31: step.taps has no \"out\": its instance reads no taps; bind them in the bench, taps = [\"out\"]"
         ]
     );
 }

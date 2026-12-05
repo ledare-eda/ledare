@@ -933,7 +933,10 @@ fn walk_path(
                     }
                 }
                 if value == LENGTH {
-                    return element_length(&named, key.is_some(), rest, crossed);
+                    // Keyed as a map of quantities is, so that a key of a
+                    // map named as a repeated role is held to its bindings.
+                    let keyed = key.map(|key| (first.clone(), key.to_string()));
+                    return element_length(&named, keyed.is_some(), keyed, rest, crossed);
                 }
             }
             FieldType::MessageList(element) => {
@@ -957,7 +960,7 @@ fn walk_path(
                     rest = if slice.is_some() { &after[1..] } else { after };
                 }
                 if element == LENGTH {
-                    return element_length(&named, index.is_some(), rest, crossed);
+                    return element_length(&named, index.is_some(), None, rest, crossed);
                 }
             }
             FieldType::Message(name) if name == LENGTH => {
@@ -1010,10 +1013,12 @@ fn walk_path(
 /// An element of a list or a map of exact lengths, read whole as a quantity
 /// of length, as a singular exact length is, where nothing of the path is
 /// left after it (`rest`): `named` names the element where `one` says that
-/// the path reads one, else the collection that it reads across.
+/// the path reads one, else the collection that it reads across; a map's
+/// element by its field and its key (`keyed`).
 fn element_length(
     named: &str,
     one: bool,
+    keyed: Option<(String, String)>,
     rest: &[String],
     crossed: Option<Crossed>,
 ) -> Result<Reading, String> {
@@ -1027,7 +1032,7 @@ fn element_length(
     }
     Ok(Reading {
         unit: "m".to_string(),
-        keyed: None,
+        keyed,
         number: false,
         crossed,
         condition: false,

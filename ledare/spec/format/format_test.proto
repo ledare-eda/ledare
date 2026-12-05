@@ -100,13 +100,15 @@ message DocParameters {
 // quantities, a map of quantities and one of messages, a list of messages
 // and a list of named ones; with a repeated quantity among its parameters,
 // lists of numbers, which an instance sets, and a list of bools, which it
-// doesn't.
+// doesn't; and a repeated role, whose map of lengths in the result is keyed
+// by what the instance binds it to.
 message SettlingParameters {
   ledare.Source source = 1;
   repeated ledare.Quantity samples = 2 [(ledare.dimension) = "s"];
   repeated uint32 codes = 3;
   repeated double weights = 4;
   repeated bool flags = 5;
+  repeated ledare.Net taps = 6;
 }
 
 message SettlingResult {
@@ -118,6 +120,7 @@ message SettlingResult {
   ledare.Quantity kick = 6 [(ledare.dimension) = "V"];
   // A condition, which `is_true` holds true, of the step and of each track.
   bool settled = 7;
+  map<string, ledare.Length> taps = 8;
 }
 
 message Track {
