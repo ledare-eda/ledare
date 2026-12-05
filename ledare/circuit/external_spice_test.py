@@ -115,6 +115,31 @@ class ParseTest(unittest.TestCase):
         named = parse("dut", ".subckt dut a\n* c\nR0 a b 1\n.ends dut\n*\n", _GF180)
         self.assertEqual(named.lines()[-1], ".ends dut")
 
+    def test_each_scale_that_magic_writes_a_parameter_in(self) -> None:
+        """Magic's ext2spice chooses a parameter's suffix by its magnitude:
+        a shared diffusion of 0.36 um by 0.26 um in femto, a diode's area
+        over 100 um^2 in nano, a width over 100 um in milli, and a
+        capacitance over 100 pF in nano, over 100 nF in micro and over
+        100 uF in milli, as Magic 8.3.703 writes 120 nF and 120 uF."""
+        cards = (
+            "X5 vin a b vss nfet_03v3 ad=0.1584p pd=1.6u as=93.59999f ps=0.88u "
+            "w=0.36u l=2u",
+            "X6 vin a b vss nfet_03v3 ad=0.12345n pd=0.20072m w=0.1m l=0.5u",
+            "D7 vss y diode_nd2ps_03v3 pj=40u area=0.1n",
+            "C8 vin vss 0.12n",
+            "C9 vin vss 0.12u",
+            "C10 vin vss 0.12m",
+        )
+        text = ".subckt dut a\n" + "\n".join(cards) + "\n.ends\n"
+        x5, x6, d7, c8, c9, c10 = parse("dut", text, _GF180).cards
+        self.assertAlmostEqual(number(x5.parameters["as"], -12), 0.09359999)
+        self.assertAlmostEqual(number(x6.parameters["ad"], -12), 123.45)
+        self.assertAlmostEqual(number(x6.parameters["w"], -6), 100.0)
+        self.assertAlmostEqual(number(d7.parameters["area"], -12), 100.0)
+        self.assertAlmostEqual(number(c8.value, -12), 120.0)
+        self.assertAlmostEqual(number(c9.value, -9), 120.0)
+        self.assertAlmostEqual(number(c10.value, -6), 120.0)
+
     def test_magics_own_names(self) -> None:
         """Magic's text, before the extraction names its nets, has the
         names that Magic made up for nets without a label, which end in
@@ -141,6 +166,9 @@ class ParseTest(unittest.TestCase):
             ("1.2e-05f", 0, 1.2e-20),
             ("1p", 0, 1e-12),
             ("1u", 0, 1e-6),
+            ("2n", 0, 2e-9),
+            ("3m", 0, 3e-3),
+            ("93.59999f", -12, 0.09359999),
             ("0.0597004f", -15, 0.0597004),
             ("3p", -15, 3000.0),
             ("1e-15", -15, 1.0),
@@ -155,7 +183,7 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(number("0.0597004f"), float("0.0597004") * 1e-15)
         self.assertEqual(number("0.0597004f", -15), float("0.0597004"))
         # Of what ngspice reads otherwise, or past a double's normal range,
-        # or no producer writes: a sign, `mil`, `a`, `meg`, `k`, `n`, a
+        # or no producer writes: a sign, `mil`, `a`, `meg`, `k`, a
         # unit after the scale, RKM, an upper case, a "." at an end, an
         # exponent of three digits, a mantissa of 22 digits.
         for value in (
@@ -165,7 +193,6 @@ class ParseTest(unittest.TestCase):
             "1a",
             "1meg",
             "1k",
-            "1n",
             "1uF",
             "1F",
             "1E3",
@@ -246,8 +273,8 @@ class ParseTest(unittest.TestCase):
             ([".subckt dut a", card.replace("w=1u", "w={1u}")], 2, "isn't a number"),
             ([".subckt dut a", card.replace("w=1u", "w=-1u")], 2, "isn't a number"),
             ([".subckt dut a", card.replace("w=1u", "w=1uF")], 2, "isn't a number"),
-            ([".subckt dut a", card.replace("w=1u", "w=1f")], 2, "suffix"),
-            ([".subckt dut a", card.replace("w=1u", "w=1n")], 2, "isn't a number"),
+            ([".subckt dut a", card.replace("w=1u", "w=1k")], 2, "isn't a number"),
+            ([".subckt dut a", card.replace("w=1u", "w=1meg")], 2, "isn't a number"),
             # R and C cards: two nodes and a value, with no parameter, of
             # its own value's forms.
             ([".subckt dut a", "R0 a b"], 2, "two nodes and a value"),
@@ -256,7 +283,8 @@ class ParseTest(unittest.TestCase):
             ([".subckt dut a", "R0 a b 1k"], 2, "isn't a number"),
             ([".subckt dut a", "R0 a b 1f"], 2, "suffix"),
             ([".subckt dut a", "R0 a b 1u"], 2, "suffix"),
-            ([".subckt dut a", "C0 a b 1u"], 2, "suffix"),
+            ([".subckt dut a", "C0 a b 1k"], 2, "isn't a number"),
+            ([".subckt dut a", "R0 a b 1m"], 2, "suffix"),
             ([".subckt dut a", "C0 a b 1e309"], 2, "isn't a number"),
             ([".subckt dut a", "C0 a b 1e-100f"], 2, "isn't a number"),
             ([".subckt dut a", "C0 a b " + "1" * 22 + "f"], 2, "isn't a number"),
@@ -271,7 +299,7 @@ class ParseTest(unittest.TestCase):
             ([".subckt dut a", "D0 a b diode area=1p"], 2, "diodes' models"),
             ([".subckt dut a", "D0 a b nfet_03v3 area=1p"], 2, "diodes' models"),
             ([".subckt dut a", "D0 a b diode_nd2ps_03v3 m=2"], 2, "gives m"),
-            ([".subckt dut a", "D0 a b diode_nd2ps_03v3 area=1f"], 2, "suffix"),
+            ([".subckt dut a", "D0 a b diode_nd2ps_03v3 area=1a"], 2, "isn't a number"),
             # Nodes: names joined by ".", not the ground, `temper` or an
             # instance's node.
             ([".subckt dut a", "R0 a b# 1"], 2, "node"),

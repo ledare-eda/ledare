@@ -336,11 +336,13 @@ def _junctions(spice: str) -> dict[str, tuple[float, float]]:
     """The MOSFET source and drain area and perimeter (um^2, um) on each net
     of a netlist."""
 
-    def number(text: str) -> float:
-        # Areas are in pm^2 ("p") or um^2, lengths in um ("u" or none).
-        match = re.fullmatch(r"([0-9.eE+-]+)[pu]?", text)
-        assert match, text
-        return float(match[1])
+    def number(text: str, power: int) -> float:
+        # A value with a scale's suffix is in m^2 or m, as Magic writes it
+        # in whichever suffix its magnitude takes (`93.59999f` for an area
+        # under 0.1 um^2), read in 10^power; one without is in um^2 or um.
+        if text[-1:].isalpha():
+            return external_spice.number(text, power)
+        return float(text)
 
     junctions: dict[str, tuple[float, float]] = {}
     for line in spice.splitlines():
@@ -353,8 +355,8 @@ def _junctions(spice: str) -> dict[str, tuple[float, float]]:
         for net, terminal in ((drain, "d"), (source, "s")):
             area, perimeter = junctions.get(net, (0.0, 0.0))
             junctions[net] = (
-                area + count * number(values[f"a{terminal}"]),
-                perimeter + count * number(values[f"p{terminal}"]),
+                area + count * number(values[f"a{terminal}"], -12),
+                perimeter + count * number(values[f"p{terminal}"], -6),
             )
     return junctions
 
@@ -383,14 +385,11 @@ def _parsed(pdk: pdk_lib.Pdk, spice: str) -> external_spice.Spice:
 
 def _capacitances(spice: str) -> dict[frozenset[str], float]:
     """The capacitances between nets in an extracted netlist, in fF."""
-    scale = {"": 1e15, "a": 1e-3, "f": 1.0, "p": 1e3}
     capacitances: dict[frozenset[str], float] = {}
     for line in spice.splitlines():
         words = line.split()
         if words and words[0].startswith("C"):
-            match = re.fullmatch(r"([0-9.eE+-]+)([afp]?)", words[3])
-            assert match, line
-            femtofarads = float(match[1]) * scale[match[2]]
+            femtofarads = external_spice.number(words[3], -15)
             nets = frozenset(_net(node) for node in words[1:3])
             capacitances[nets] = capacitances.get(nets, 0.0) + femtofarads
     return capacitances
@@ -1467,7 +1466,7 @@ ext2spice -o small.spice small
                 self.magic, self.pdk, path, self.directory / workdir
             ).read_text()
             return sorted(
-                (words[0][0], float(words[3].rstrip("f")))
+                (words[0][0], external_spice.number(words[3]))
                 for line in spice.splitlines()
                 for words in [line.split()]
                 if len(words) >= 4 and words[0][0] in "RC"

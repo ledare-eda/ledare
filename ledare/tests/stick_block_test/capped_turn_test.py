@@ -31,18 +31,31 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
+from ledare.circuit import external_spice
 from ledare.signoff.lvs import lvs_report_pb2
 
 # The width and the length that the extraction gives a MIM capacitor, in
 # um: gf180mcuD's `c_width=5u c_length=8u`, sky130A's `l=8 w=5`.
 _SIZES = {
-    "gf180mcuD": (r"c_width=([0-9.]+)u", r"c_length=([0-9.]+)u"),
-    "sky130A": (r"\bw=([0-9.]+)", r"\bl=([0-9.]+)"),
+    "gf180mcuD": (r"\bc_width=(\S+)", r"\bc_length=(\S+)"),
+    "sky130A": (r"\bw=(\S+)", r"\bl=(\S+)"),
 }
 _CELLS = {
     "gf180mcuD": "cap_mim_2f0_m4m5_noshield",
     "sky130A": "sky130_fd_pr__cap_mim_m3_1",
 }
+
+
+# The power of ten of each PDK's sizes in a netlist, which `_um` reads in
+# um: gf180mcuD's are in metres with a scale's suffix (`5u`, `0.2m`), and
+# sky130A's in um without one, its models' `.option scale`.
+_POWERS = {"gf180mcuD": -6, "sky130A": 0}
+
+
+def _um(pdk: str, value: str) -> float:
+    """A size of `pdk`'s netlist, `value`, in um, so that a size in the
+    other's unit (`c_width=5` on gf180mcuD, 5 m) reads far off."""
+    return external_spice.number(value, _POWERS[pdk])
 
 
 def _runfile(rlocation: str) -> Path:
@@ -58,7 +71,7 @@ def _capacitor(pdk: str, spice: str) -> tuple[float, float]:
     (line,) = [line for line in spice.splitlines() if f" {_CELLS[pdk]} " in f"{line} "]
     width, length = (re.search(pattern, line) for pattern in _SIZES[pdk])
     assert width is not None and length is not None, line
-    return float(width.group(1)), float(length.group(1))
+    return _um(pdk, width.group(1)), _um(pdk, length.group(1))
 
 
 class CappedTurnTest(unittest.TestCase):

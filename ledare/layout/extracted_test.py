@@ -355,7 +355,7 @@ class OfExtractionTest(unittest.TestCase):
             extracted.of_extraction(self.schematic, self.extraction, self.lvs, self.pdk)
 
     def test_cards_outside_the_grammar_are_refused(self) -> None:
-        self.extraction.cards[1].capacitor.value = "1n"
+        self.extraction.cards[1].capacitor.value = "1k"
         with self.assertRaisesRegex(ExtractedError, "line 7 has a value"):
             extracted.of_extraction(self.schematic, self.extraction, self.lvs, self.pdk)
         self.extraction.ClearField("text")

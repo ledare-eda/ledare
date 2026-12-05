@@ -307,14 +307,24 @@ by card, by parameter and by value:
 - A value is a number of at most 21 digits, with a `.` between two of them or
   none, an exponent of `e`, a sign and one or two digits or none, and a scale's
   suffix of its card's: none on an R card, whose value ngspice reads otherwise
-  (`4k7`, no `f` or `a`), `f` or `p` on a C card, `u` or `p` on a parameter; in
-  lower case. An R card's is at least 1 mΩ, Magic's least as the extraction sets
-  it, as ngspice raises a resistance below 1e-12 Ω to it. Ledare's own reduction
-  of an extraction's floating nodes omits a new capacitance under 1e-21 F when
-  both nodes already appear on other cards and otherwise writes it as 0, as
-  Ledare's patch of Magic's writer writes one, so that it writes within the
-  grammar that Magic's text keeps to (signoff.md, "A block's fill is extracted
-  as floating metal, ...").
+  (`4k7`, no `f` or `a`), and `f`, `p`, `n`, `u` or `m` on a C card and a
+  parameter; in lower case. Magic's ext2spice chooses those values' suffixes by
+  their magnitude (`esSIvalue`): a transistor's shared diffusion under about 0.1
+  µm², 0.36 µm by 0.26 µm, is `93.59999f`, an area over about 100 µm² is in
+  nano, a width or perimeter over about 100 µm in milli, and a capacitance over
+  about 100 pF in nano, over 100 nF in micro and over 100 µF in milli, so each
+  of those positions takes all five, as both of ngspice's readings scale each by
+  the same power of ten (they may differ in a double's last bits, below). Its
+  `k` and `G`, which values of 1000 and more take, are refused, as no size, area
+  or capacitance of a layout reaches them. The grammar took `u` and `p` alone
+  until a downstream block of 0.36 µm transistors sharing their diffusion failed
+  extraction on its `as`. An R card's is at least 1 mΩ, Magic's least as the
+  extraction sets it, as ngspice raises a resistance below 1e-12 Ω to it.
+  Ledare's own reduction of an extraction's floating nodes omits a new
+  capacitance under 1e-21 F when both nodes already appear on other cards and
+  otherwise writes it as 0, as Ledare's patch of Magic's writer writes one, so
+  that it writes within the grammar that Magic's text keeps to (signoff.md, "A
+  block's fill is extracted as floating metal, ...").
 
 The netlister refuses alike every subcircuit that it writes of those names, a
 netlist module's or a module of SPICE text's, naming the module

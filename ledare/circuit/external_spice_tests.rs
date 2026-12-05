@@ -55,13 +55,20 @@ fn a_number_is_read_as_the_python_reads_it() {
     assert_eq!(number("5", 0), Ok(5.0));
     assert_eq!(number("2f", 0), Ok(2.0 * 1e-15));
     assert_eq!(number("1.5e+3p", -12), Ok(1.5e3 * 1e0));
+    // Each scale that Magic writes a parameter in, by its magnitude.
+    assert_eq!(number("93.59999f", 0), Ok(93.59999 * 1e-15));
+    assert_eq!(number("2n", 0), Ok(2.0 * 1e-9));
+    assert_eq!(number("8u", 0), Ok(8.0 * 1e-6));
+    assert_eq!(number("3m", 0), Ok(3.0 * 1e-3));
     for refused in [
         "",
         "x",
         "1.",
         "1e5",
         "-1",
-        "1n",
+        "1k",
+        "1meg",
+        "1a",
         "1e+123",
         "1234567890123456789012",
         "\u{0665}",
@@ -98,6 +105,25 @@ fn a_text_outside_the_grammar_is_refused_in_the_pythons_words() {
         refused(".subckt top a\nX1 a b nfet z=1\n.ends\n", false),
         "m: line 2 gives z, which isn't one of the parameters that the grammar gives nfet (l, w): \
          'X1 a b nfet z=1'"
+    );
+    assert_eq!(
+        refused(".subckt top a\nC1 a b 1k\n.ends\n", false),
+        "m: line 2 has a value that isn't a number of the grammar: 1k: 'C1 a b 1k'"
+    );
+    assert_eq!(
+        refused(".subckt top a\nR1 a b 1m\n.ends\n", false),
+        "m: line 2 has a value whose scale's suffix the grammar doesn't have on an R card \
+         (none): 1m: 'R1 a b 1m'"
+    );
+    assert!(
+        parse(
+            "m",
+            ".subckt top a\nX1 a b c c nfet w=0.1m l=93.59999f\nD1 a c diode area=0.1n \
+             pj=2n\nC1 a b 0.12n\nC2 a b 0.12u\nC3 a b 0.12m\n.ends\n",
+            &cells(),
+            false,
+        )
+        .is_ok()
     );
     assert_eq!(
         refused(".subckt top a\nR1 a n# 1\n.ends\n", false),

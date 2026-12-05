@@ -1048,6 +1048,7 @@ rust_test(
             ":extracted_marks",
             ":extraction_check",
             ":gds",
+            "//ledare/circuit:external_spice",
             "//ledare/pdk",
             PDK_TARGETS[pdk].physical_verification,
             "//ledare/pdk:testing",

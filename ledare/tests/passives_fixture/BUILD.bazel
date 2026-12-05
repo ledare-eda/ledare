@@ -392,6 +392,7 @@ _CHECK_SCRIPTS = [
             "//ledare:parameters_py_pb2",
             "//ledare:units",
             "//ledare:units_py_pb2",
+            "//ledare/circuit:external_spice",
             "//ledare/layout:cells",
             "//ledare/layout:child_cells",
             "//ledare/layout:extracted_marks",

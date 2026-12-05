@@ -82,7 +82,8 @@ _MANTISSAS = (
 )
 _EXPONENTS = ("", "e-3", "e+3", "e-05", "e+12", "e-99", "e+99", "e-34")
 # The suffixes that each position has.
-_SUFFIXES = {"R": ("",), "C": ("", "f", "p"), "X": ("", "u", "p"), "D": ("", "u", "p")}
+_PARAMETERS = ("", "f", "p", "n", "u", "m")
+_SUFFIXES = {"R": ("",), "C": _PARAMETERS, "X": _PARAMETERS, "D": _PARAMETERS}
 # ngspice's powers of ten of the suffixes (inpeval.c).
 _POWERS = {"t": 12, "g": 9, "meg": 6, "k": 3, "m": -3, "u": -6, "n": -9, "p": -12}
 _POWERS |= {"f": -15, "a": -18}
@@ -570,7 +571,7 @@ class VocabularyTest(unittest.TestCase):
 
 def _doubled(value: str) -> str:
     """`value`, a number of the grammar, twice."""
-    suffix = value[-1] if value[-1] in "fpu" else ""
+    suffix = value[-1] if value[-1] in "fpnum" else ""
     return f"{float(value.removesuffix(suffix)) * 2!r}{suffix}"
 
 

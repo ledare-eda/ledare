@@ -234,6 +234,7 @@ py_test(
     ],
     python_version = PYTHON_VERSION,
     deps = [
+        "//ledare/circuit:external_spice",
         "//ledare/layout:cell_py_pb2",
         "//ledare/signoff/lvs:lvs_report_py_pb2",
         "@rules_python//python/runfiles",

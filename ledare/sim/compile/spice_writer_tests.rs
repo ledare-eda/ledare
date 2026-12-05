@@ -1527,7 +1527,7 @@ fn module_lines_external_spice_stress_gradient_sample_and_all_refusals() {
         (vec!["C0 y vss 1e-100f"], "isn't a number"),
         (vec![too_many_digits.as_str()], "isn't a number"),
         (vec!["C0 y vss 1.5E-3f"], "isn't a number"),
-        (vec!["C0 y vss 1u"], "suffix"),
+        (vec!["C0 y vss 1k"], "isn't a number"),
         (vec!["R0 a y 1k"], "isn't a number"),
         (vec!["R0 a y 1f"], "suffix"),
         (vec!["R0 a y 0.0001"], "resistance below"),

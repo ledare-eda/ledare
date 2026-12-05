@@ -25,6 +25,7 @@ from pathlib import Path
 import gdstk
 from python.runfiles import runfiles
 
+from ledare.circuit import external_spice
 from ledare.layout import extracted_marks, extraction_check
 from ledare.layout import gds as gds_lib
 from ledare.pdk import testing as pdk_testing
@@ -104,14 +105,13 @@ def _write(path: Path, case: str) -> int:
 def _caps(spice: str) -> dict[frozenset[str], float]:
     """The capacitance between each two nets of `spice`, in farads, a net
     as the name before its first dot."""
-    scale = {"f": 1e-15, "a": 1e-18, "p": 1e-12}
     found: dict[frozenset[str], float] = {}
     for line in spice.splitlines():
         words = line.split()
         if not words or not words[0].upper().startswith("C"):
             continue
         key = frozenset((words[1].split(".")[0], words[2].split(".")[0]))
-        value = float(words[3][:-1]) * scale[words[3][-1]]
+        value = external_spice.number(words[3])
         found[key] = found.get(key, 0.0) + value
     return found
 

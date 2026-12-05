@@ -28,6 +28,7 @@ from python.runfiles import runfiles
 
 from ledare import block as block_lib
 from ledare import units
+from ledare.circuit import external_spice
 from ledare.layout import (
     child_cells,
     extracted_marks,
@@ -101,14 +102,13 @@ _HEAD_BOUNDS = {
 
 
 def _sizes(line: str) -> dict[str, float]:
-    """The numbers of a netlist's line's parameters, by name, each with its
-    SI prefix ("4p", "9u", "5m") or none."""
-    prefixes = {"f": 1e-15, "p": 1e-12, "n": 1e-9, "u": 1e-6, "m": 1e-3}
-    found: dict[str, float] = {}
-    for name, value in re.findall(r"(\w+)=(\S+)", line):
-        scale = prefixes.get(value[-1], 1.0)
-        found[name] = float(value[:-1] if value[-1] in prefixes else value) * scale
-    return found
+    """The numbers of a netlist's line's parameters, by name, as the grammar
+    reads them (`external_spice.number`), each with its SI prefix ("4p",
+    "9u", "5m") or none."""
+    return {
+        name: external_spice.number(value)
+        for name, value in re.findall(r"(\w+)=(\S+)", line)
+    }
 
 
 class PassivesCheckTest(unittest.TestCase):
@@ -820,7 +820,7 @@ class PassivesCheckTest(unittest.TestCase):
         words = [line.split() for line in spice.splitlines()]
         (device,) = [w for w in words if w and w[0].startswith("X")]
         to_vss = {
-            w[1]: float(w[3].rstrip("f"))
+            w[1]: external_spice.number(w[3], -15)
             for w in words
             if w[:1] and w[0][0] == "C" and w[2] == "vss"
         }
