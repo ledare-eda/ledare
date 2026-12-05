@@ -15,6 +15,7 @@
 //! factored by sign-off's sparse crate (solve.rs).
 
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::OnceLock;
 
 use geometry::Rect;
 
@@ -247,16 +248,12 @@ pub enum Raised {
 pub(crate) const PAST_64_BITS: &str =
     "a coordinate past the 64 bits that a Rect or a Transform holds";
 
-/// The size of the squares that the index sorts shapes into, in nm
-/// (the old indexing.py's `_BUCKET`).
-const BUCKET: i64 = 2000;
-
-/// The most entries of an `Index`, a rectangle's in each square that it
-/// overlaps: some 40 times a large block's.
+/// The most spatial build steps (or entries) allowed in an `Index`.
 pub const MOST_ENTRIES: usize = 1 << 24;
 
 /// Enriches a `Raised::Memory` error from an `Index::add` call with caller
-/// context (`net`, `layer`, shape/cut counts) without allocating on success.
+/// context (`net`, `layer`, shape/cut counts, or implant layer) without
+/// allocating on success.
 pub(crate) fn map_index_error(context: impl FnOnce() -> String, err: Raised) -> Raised {
     match err {
         Raised::Memory(msg) => Raised::Memory(format!("{}: {msg}", context())),
@@ -264,73 +261,124 @@ pub(crate) fn map_index_error(context: impl FnOnce() -> String, err: Raised) -> 
     }
 }
 
-/// the old indexing.py's `Index`: indices by the squares of a grid that their
-/// rectangles overlap.
-#[derive(Default)]
+/// Closed-box intersection check (true when rectangles overlap or touch on an
+/// edge or corner).
+#[cfg(test)]
+fn boxes_intersect_closed(a: &Rect, b: &Rect) -> bool {
+    a.x0 <= b.x1 && b.x0 <= a.x1 && a.y0 <= b.y1 && b.y0 <= a.y1
+}
+
+/// Spatial 2D rectangle index backed by a lazy `D_4`-symmetric `StaticBvh`.
+///
+/// Replaces the legacy `2000 nm` fixed-grid bucket map so large boxes
+/// (`1 mm × 1 mm` plates or pads) take `O(1)` entries each and queries stay
+/// invariant under arbitrary integer translations and `D_4` transforms.
 pub(crate) struct Index {
-    buckets: HashMap<(i64, i64), Vec<usize>>,
-    entries: usize,
+    items: Vec<(Rect, usize)>,
+    bvh: OnceLock<mesh::StaticBvh<Rect, usize>>,
+    max_build_steps: usize,
 }
 
-/// The squares that `rect` overlaps, columns then rows.
-fn squares(rect: &Rect) -> ((i64, i64), (i64, i64)) {
-    (
-        (rect.x0.div_euclid(BUCKET), rect.x1.div_euclid(BUCKET)),
-        (rect.y0.div_euclid(BUCKET), rect.y1.div_euclid(BUCKET)),
-    )
-}
-
-/// How many squares `rect` overlaps.
-fn count(rect: &Rect) -> i128 {
-    let ((x0, x1), (y0, y1)) = squares(rect);
-    (i128::from(x1) - i128::from(x0) + 1) * (i128::from(y1) - i128::from(y0) + 1)
+impl Default for Index {
+    fn default() -> Self {
+        Self::with_limit(MOST_ENTRIES.saturating_mul(footprint::BVH_BUILD_WORK_PER_VISIT))
+    }
 }
 
 impl Index {
-    /// Adds `index` to each square that `rect` overlaps. Raises a
-    /// MemoryError where that would make more than `MOST_ENTRIES` entries,
-    /// before it adds any, where the old indexing.py would have added them until
-    /// memory ran out.
+    pub(crate) fn with_limit(max_build_steps: usize) -> Self {
+        Self {
+            items: Vec::new(),
+            bvh: OnceLock::new(),
+            max_build_steps,
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn len(&self) -> usize {
+        self.items.len()
+    }
+
+    /// Adds `(index, rect)` to the index. Raises `Raised::Memory` before
+    /// mutating if building its `StaticBvh` would exceed `max_build_steps`.
     pub(crate) fn add(&mut self, index: usize, rect: &Rect) -> Result<(), Raised> {
-        let needed = count(rect);
-        if needed > (MOST_ENTRIES - self.entries) as i128 {
-            let total = self.entries as i128 + needed;
+        let next = self.items.len().saturating_add(1);
+        let needed = exact::symmetric_bvh_build_steps(next);
+        if needed > self.max_build_steps {
             return Err(Raised::Memory(format!(
-                "rectangle {rect} spans {needed} index squares ({total} entries, \
-                 more than {MOST_ENTRIES} entries)"
+                "index holds {next} rectangles ({needed} spatial build steps, \
+                 more than {} spatial build steps)",
+                self.max_build_steps
             )));
         }
-        let ((x0, x1), (y0, y1)) = squares(rect);
-        for i in x0..=x1 {
-            for j in y0..=y1 {
-                self.buckets.entry((i, j)).or_default().push(index);
-                self.entries += 1;
-            }
-        }
+        self.bvh.take();
+        self.items.push((*rect, index));
         Ok(())
     }
 
-    /// The indices that share a square with `rect`, sorted: of each of its
-    /// squares, or, where it overlaps more squares than the index holds,
-    /// of each square held within it, the same.
+    fn bvh(&self) -> &mesh::StaticBvh<Rect, usize> {
+        self.bvh.get_or_init(|| {
+            mesh::StaticBvh::build_i128(
+                self.items.clone(),
+                |slice| {
+                    let mut bbox = slice[0].0;
+                    for &(r, _) in &slice[1..] {
+                        bbox = bbox.union(&r);
+                    }
+                    bbox
+                },
+                |it| mesh::world_rect_sym_key(&it.0),
+                |it| it.1,
+            )
+        })
+    }
+
+    /// The indices whose rectangles intersect `rect` (closed boxes), sorted
+    /// and deduplicated.
+    #[cfg(test)]
     pub(crate) fn near(&self, rect: &Rect) -> Vec<usize> {
-        let ((x0, x1), (y0, y1)) = squares(rect);
-        let mut found: Vec<usize> = if count(rect) > self.buckets.len() as i128 {
-            (self.buckets.iter())
-                .filter(|((i, j), _)| (x0..=x1).contains(i) && (y0..=y1).contains(j))
-                .flat_map(|(_, ks)| ks.iter().copied())
-                .collect()
-        } else {
-            (x0..=x1)
-                .flat_map(|i| (y0..=y1).map(move |j| (i, j)))
-                .filter_map(|square| self.buckets.get(&square))
-                .flatten()
-                .copied()
-                .collect()
-        };
+        if self.items.is_empty() {
+            return Vec::new();
+        }
+        let mut found = Vec::new();
+        let mut unlimited = usize::MAX;
+        let _ = self.bvh().collect_dfs_budgeted(
+            |bbox| boxes_intersect_closed(bbox, rect),
+            &mut found,
+            &mut unlimited,
+        );
         found.sort_unstable();
         found.dedup();
         found
+    }
+
+    /// Unordered indices whose rectangles strictly overlap `rect`, charging
+    /// level-by-level BFS node and multi-item leaf visits to `visits_left`
+    /// before pushing so pass and refusal budgets stay `D_4`-invariant.
+    pub(crate) fn collect_overlapping_budgeted(
+        &self,
+        rect: &Rect,
+        out: &mut Vec<usize>,
+        visits_left: &mut usize,
+    ) -> bool {
+        if *visits_left == 0 {
+            return false;
+        }
+        if self.items.is_empty() {
+            *visits_left -= 1;
+            return true;
+        }
+        self.bvh()
+            .collect_bfs_with_charge(|bbox| bbox.overlaps(rect), true, false, out, &mut |cost| {
+                if cost <= *visits_left {
+                    *visits_left -= cost;
+                    Ok(())
+                } else {
+                    *visits_left = 0;
+                    Err(())
+                }
+            })
+            .is_ok()
     }
 }
 
@@ -1261,6 +1309,39 @@ pub(crate) fn networks_with_face_contact_limit(
     Ok(found)
 }
 
+/// Builds each net's mesh and network using the streaming per-net budget and
+/// returns `(net_name, emitted_mesh_cells, final_nodes)` for each net.
+pub fn network_cell_counts(
+    cell: &Cell,
+    rules: &Rules,
+    size: MeshSize,
+    aspect: f64,
+    nets: Option<&HashSet<String>>,
+) -> Result<Vec<(String, usize, usize)>, Raised> {
+    let mut found = Vec::new();
+    each_network_with_counts_and_anchor(
+        cell,
+        rules,
+        size,
+        aspect,
+        nets,
+        LayerSections::CurrentDensity(1.0),
+        None,
+        NetworkBudgets::streaming(),
+        None,
+        MOST_ENTRIES,
+        |network, emitted_cells| {
+            found.push((network.net, emitted_cells, network.nodes));
+            Ok::<(), std::convert::Infallible>(())
+        },
+    )
+    .map_err(|stopped| match stopped {
+        Stopped::Raised(raised) => raised,
+        Stopped::Sink(never) => match never {},
+    })?;
+    Ok(found)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn each_network_with_budgets_and_anchor<E>(
     cell: &Cell,
@@ -1274,6 +1355,35 @@ fn each_network_with_budgets_and_anchor<E>(
     anchor: Option<RootAnchorOverride>,
     face_contact_limit: usize,
     mut sink: impl FnMut(Network) -> Result<(), E>,
+) -> Result<(), Stopped<E>> {
+    each_network_with_counts_and_anchor(
+        cell,
+        rules,
+        size,
+        aspect,
+        nets,
+        default_sections,
+        overrides,
+        budgets,
+        anchor,
+        face_contact_limit,
+        |built, _| sink(built),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn each_network_with_counts_and_anchor<E>(
+    cell: &Cell,
+    rules: &Rules,
+    size: MeshSize,
+    aspect: f64,
+    nets: Option<&HashSet<String>>,
+    default_sections: LayerSections,
+    overrides: Option<&HashMap<String, LayerSections>>,
+    budgets: NetworkBudgets,
+    anchor: Option<RootAnchorOverride>,
+    face_contact_limit: usize,
+    mut sink: impl FnMut(Network, usize) -> Result<(), E>,
 ) -> Result<(), Stopped<E>> {
     let region_of = regions(&cell.shapes);
     // The shapes of each net to build, by net, each net's in the cell's
@@ -1338,8 +1448,9 @@ fn each_network_with_budgets_and_anchor<E>(
         builder.face_visit_limit = face_contact_limit;
         builder.face_contact_limit = face_contact_limit;
         let built = builder.build_with_budget(&mut net_budget)?;
+        let emitted_cells = net_budget.net_cells_used;
         net_budget.finish();
-        sink(built).map_err(Stopped::Sink)?;
+        sink(built, emitted_cells).map_err(Stopped::Sink)?;
     }
     Ok(())
 }
@@ -1509,41 +1620,35 @@ fn index_members<'a>(
     members: &[usize],
     rules: &'a Rules,
 ) -> Result<IndexedMembers<'a>, Raised> {
-    let mut index: HashMap<&'a str, Index> = HashMap::new();
+    let mut counts: HashMap<&'a str, usize> = HashMap::new();
     for &k in members {
         let layer = &*shapes[k].layer;
-        index
-            .entry(layer)
-            .or_default()
-            .add(k, &shapes[k].rect)
-            .map_err(|err| {
-                map_index_error(
-                    || {
-                        let layer_shapes = members
-                            .iter()
-                            .filter(|&&m| &*shapes[m].layer == layer)
-                            .count();
-                        let layer_cuts = if rules.cuts.contains_key(layer) {
-                            layer_shapes
-                        } else {
-                            members
-                                .iter()
-                                .filter(|&&m| {
-                                    rules.cuts.get(&*shapes[m].layer).is_some_and(|c| {
-                                        c.above == layer || c.below.iter().any(|b| b == layer)
-                                    })
-                                })
-                                .count()
-                        };
-                        format!(
-                            "net {net}, layer {layer} ({layer_shapes} shapes, {layer_cuts} cuts)"
-                        )
-                    },
-                    err,
-                )
-            })?;
+        let next = counts.entry(layer).or_insert(0);
+        *next += 1;
+        if *next > MOST_ENTRIES {
+            let layer_shapes = members
+                .iter()
+                .filter(|&&m| &*shapes[m].layer == layer)
+                .count();
+            let layer_cuts = if rules.cuts.contains_key(layer) {
+                layer_shapes
+            } else {
+                members
+                    .iter()
+                    .filter(|&&m| {
+                        rules
+                            .cuts
+                            .get(&*shapes[m].layer)
+                            .is_some_and(|c| c.above == layer || c.below.iter().any(|b| b == layer))
+                    })
+                    .count()
+            };
+            return Err(Raised::Memory(format!(
+                "net {net}, layer {layer} ({layer_shapes} shapes, {layer_cuts} cuts): \
+                 layer holds {layer_shapes} shapes (more than {MOST_ENTRIES} entries)"
+            )));
+        }
     }
-    drop(index);
     let wires: HashSet<&str> = rules.wires.iter().map(String::as_str).collect();
     let node_layers: Vec<&'a str> = (rules.node_layers.iter())
         .map(String::as_str)
@@ -3091,24 +3196,42 @@ impl<'a> Builder<'a> {
         Ok(self.joined(&nodes))
     }
 
-    fn implant(&self, k: usize) -> Result<String, Raised> {
+    fn implant(
+        &self,
+        k: usize,
+        layer: &'a str,
+        cut_count: usize,
+        visits_left: &mut usize,
+    ) -> Result<String, CutAttachFail<'a>> {
         let rect = &self.shapes[k].rect;
-        let mut found: Vec<&str> = (self.implants.near(rect).into_iter())
-            .filter(|&j| self.shapes[j].rect.overlaps(rect))
-            .map(|j| &*self.shapes[j].layer)
-            .collect();
+        let mut indices = Vec::new();
+        if !self
+            .implants
+            .collect_overlapping_budgeted(rect, &mut indices, visits_left)
+        {
+            return Err(CutAttachFail::Visits {
+                layer,
+                cuts: cut_count,
+            });
+        }
+        let mut found: Vec<&str> = Vec::new();
+        for j in indices {
+            let imp_layer = &*self.shapes[j].layer;
+            if !found.contains(&imp_layer) {
+                found.push(imp_layer);
+            }
+        }
         found.sort_unstable();
-        found.dedup();
         if found.len() != 1 {
             let named = if found.is_empty() {
                 "no implant".to_string()
             } else {
                 found.join(" and ")
             };
-            return Err(Raised::Electromigration(format!(
+            return Err(CutAttachFail::Raised(Raised::Electromigration(format!(
                 "the contact of {} at {rect} is on diffusion with {named}, not one",
                 self.net
-            )));
+            ))));
         }
         Ok(found[0].to_string())
     }
@@ -3592,7 +3715,12 @@ impl<'a> Builder<'a> {
                     Amount::Int(planned.shapes.len() as i128),
                 );
                 if planned.below_layer != "poly" {
-                    implant = self.implant(first).map_err(CutAttachFail::Raised)?;
+                    implant = self.implant(
+                        first,
+                        planned.below_layer,
+                        total_cuts,
+                        &mut budget.visits_left,
+                    )?;
                 }
                 node
             }

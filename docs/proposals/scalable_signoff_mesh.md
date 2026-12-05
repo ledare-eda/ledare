@@ -27,10 +27,13 @@ handling, sign-symmetric `±∂_G(R)` pruning evaluated over full `{D_L, D_H}` a
 `{C_L, C_H}` pairs (with direct face-sharing witnesses, `MAX_PRUNE_FACES`
 pre-filtering before witness retention/indexing, and orientation-invariant
 `MAX_PRUNE_INDEX_FACES` / incidence / scan pre-checks), Criterion 5 exact
-ordered replay + verdict invariance, and full Criteria 2–7 gating on PR 5. No
-production code has been changed yet; the 1,024-unit cell counts match
-independent integer-coordinate simulations of the exact specified quadtree and
-canonical `∂U`/`∂B_k`/`∂F_k` clipping rules over the concrete fixture geometry.
+ordered replay + verdict invariance, and full Criteria 2–7 gating on PR 5.
+Stages 1–3a have landed on `main` (with all-block qualification and convergence
+measurements under Criteria 2–4); Stage 3b implements the in-tree 1,024-unit
+GF180MCU MIM scaling fixture (measuring `119,230` `top`-net / `452,190`
+full-cell emitted cells against the `119,227` / `452,091` pre-implementation
+integer-coordinate simulations) and lazy `StaticBvh` indexing for `Index` and
+`Drawn.shapes`.
 
 ## What
 
@@ -1655,34 +1658,41 @@ Stage 3:
 
 ### 3.8 `Index`, `wires()`, and `Drawn` scaling
 
-Both `network.rs:251` and `measuring.rs:1944` (`wires()`) use the fixed
-`BUCKET = 2000` nm inclusive hash grid (`MOST_ENTRIES = 1 << 24`). Because
-`Index::squares` (`network.rs:257`) includes both `x0.div_euclid(2000)` and
-`x1.div_euclid(2000)`, an aligned `1 mm × 1 mm` square spans
-`501 × 501 = 251,001` entries—so 64 such boxes fit (`16,064,064 < 2^24`), while
-67 trip `MOST_ENTRIES`. Replacing `Index` in both `network.rs` and
-`measuring.rs::wires` with the lightweight static 2D BVH already built for Stage
-3 removes the quadratic bucket-entry hazard on millimetre-scale rings, plates,
-and buses.
+At the `334c78472` baseline, both `network.rs:251` and `measuring.rs:1944`
+(`wires()`) used the fixed `BUCKET = 2000` nm inclusive hash grid
+(`MOST_ENTRIES = 1 << 24`). Because `Index::squares` (`network.rs:257`) included
+both `x0.div_euclid(2000)` and `x1.div_euclid(2000)`, an aligned `1 mm × 1 mm`
+square spanned `501 × 501 = 251,001` entries—so 64 such boxes fit
+(`16,064,064 < 2^24`), while 67 tripped `MOST_ENTRIES`.
 
-Additionally, two remaining scans in `measuring.rs` must be accounted for
-accurately when substantiating runtime on large arrays:
+At that baseline, two additional scans in `measuring.rs` had to be accounted for
+when substantiating runtime on large arrays:
 
-- **`wires()` axis-run active-list scan (`measuring.rs:1977-1997`):** Scales as
+- **`wires()` axis-run active-list scan (`measuring.rs:1977-1997`):** Scaled as
   `O(|over| * active_runs)` for over-limit EM sections (zero work on passing
-  layers, and `O(|poly_sections| * active_runs)` in `poly.rs`). Even with an
-  interval index over active runs, many overlapping spans along one axis can
-  still yield up to quadratically many candidate pairs before `covered()`
-  filters them—so worst-case runtime remains output/overlap-sensitive on heavily
-  failing layers, while passing layers pay zero cost.
-- **`Drawn::holder` / `Drawn::crossed` (`measuring.rs:482-501`):** Currently
-  linearly scans `drawn.rects(&section.layer)` per reported section. Indexing
-  `Drawn.shapes` with the Stage-3 2D BVH improves query cost to
-  **`O(visited_nodes + tested_candidates)`** (sublinear on typical axis-aligned
-  and localized queries, though still `O(N)` worst-case for a long diagonal
-  skimming a staircase of disjoint bounding boxes—for example
+  layers, and `O(|poly_sections| * active_runs)` in `poly.rs`).
+- **`Drawn::holder` / `Drawn::crossed` (`measuring.rs:482-501`):** Linearly
+  scanned `drawn.rects(&section.layer)` per reported section. Indexing
+  `Drawn.shapes` with the Stage-3 2D BVH improves multi-section query cost to
+  **`O(visited_nodes + tested_candidates)`** for `holder` and
+  **`O(visited_nodes + tested_candidates + k log k)`** for `crossed` (sorting
+  the `k` matched indices to preserve original shape order)—sublinear on typical
+  axis-aligned and localized queries, though still `O(N)` worst-case for a long
+  diagonal skimming a staircase of disjoint bounding boxes—for example
   `[10i, 10i + 1] × [10i + 2, 10i + 3]` above `y = x`, which visits `Θ(N)` BVH
-  nodes with `k = 0`).
+  nodes with `k = 0`.
+
+*Implemented state:* Production `wires()` moved to the
+`O((N + R) log M log^2 N)` `WireSweepIndex` sweep-line in Stage 3a. In Stage 3b,
+`Index` in `network.rs` uses a lazy `D_4`-symmetric `StaticBvh<Rect, usize>`
+(removing the throwaway per-net bucket map in `index_members` and metering
+`Builder::implant` lookups via level-atomic BFS), and `Drawn::crossed` /
+`Drawn::holder` in `measuring.rs` use layer size and planned query count
+(`Drawn::prepare_layer`, with an `O(log n)` query threshold
+`max(4 * ceil(log2(n)), 20)` for layers of `>= 32` shapes) so worst-only and
+few-row layers avoid BVH construction and index storage (while `holder` avoids
+allocating a `HashSet` on both paths) and multi-section failing and poly layers
+amortize a per-layer `StaticBvh<Rect, usize>`.
 
 ## Steps
 
@@ -2067,6 +2077,24 @@ Per-stage merge gates:
      separately) and `matching_report`.
    - Single-CPU wall time `< 60 s` for `electromigration_report` (excluding
      ngspice simulation).
+   - *Measured results (`//ledare/signoff:mim_array_scaling_test`):*
+     - Shared `top` net (`m5` comb + 1,024 `capm` plates): **`119,230` emitted
+       cells** (`73,798` final nodes; gate `< 250,000`, vs. `119,227`
+       simulated).
+     - Full cell (all 17 nets, 4 wire layers): **`452,190` emitted cells**
+       (`381,334` final nodes; gate `< 500,000`, vs. `452,091` simulated).
+     - Cell-count probe (`mim_array_cell_counts`, optimized): **`2.24 s`** CPU
+       (`2.24 s` wall), peak RSS **`218.8 MiB`**.
+     - Production `electromigration_report` (optimized, 32-step switching period
+       across all 1,024 units): **`45.91 s`** standalone single-CPU wall time
+       (meeting the `< 60 s` standalone criterion; `49.76 s` CPU / `49.77 s`
+       wall running beside `network_rust_test`), peak RSS **`345.8–381.5 MiB`**
+       (gate `< 1 GiB`). The automated Bazel test enforces the `< 250,000` /
+       `< 500,000` emitted-cell upper bounds and `< 1 GiB` peak RSS for both
+       reports without a timing assertion.
+     - Production `matching_report` (optimized, `C00..C15` `m = 64` with
+       `UNIT_DEVICES`, `PROXIMITY`, and `EQUAL_WIRING`): **`1.84 s`** CPU
+       (`1.83–1.90 s` wall), peak RSS **`190.2–191.9 MiB`** (gate `< 1 GiB`).
 7. **Full repo gates:** `bazel test //ledare/signoff/... //framework_tests/...`,
    `bazel build --config=lint //...`, and
    `bazel build //tools/lint:markdown_links`.
@@ -2167,10 +2195,14 @@ contraction, LRU factor cache, and single-RHS solve).
 4. **Replacing `Index` and indexing `Drawn.shapes` with a BVH:** Should
    replacing the `BUCKET = 2000` nm `Index` in `network.rs` and
    `measuring.rs::wires` (and indexing `Drawn.shapes`) ride in PR 5 or wait
-   until a millimetre-scale block approaches `MOST_ENTRIES`? Recommendation:
-   measure peak `Index` entries and `Drawn`/`wires` runtime on the 1,024-unit
-   fixture in PR 5 and replace both if they show measurable pressure (or drop
-   the Stage-3 BVH in cleanly once built).
+   until a millimetre-scale block approaches `MOST_ENTRIES`? *Resolved in PR 5:*
+   production `wires()` already moved to `WireSweepIndex` in PR 4; PR 5 replaces
+   `network.rs`'s `Index` (backing cell implants and removing the throwaway
+   per-net bucket index in `index_members`) and indexes `Drawn.shapes` in
+   `measuring.rs` with lazy `D_4`-symmetric `StaticBvh<Rect, usize>` trees.
+   Recommendation: measure peak `Index` entries and `Drawn`/`wires` runtime on
+   the 1,024-unit fixture in PR 5 and replace both if they show measurable
+   pressure (or drop the Stage-3 BVH in cleanly once built).
 
 ## Not chosen and deferred
 

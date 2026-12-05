@@ -5379,41 +5379,41 @@ and 270° concave corners) under explicit pre-allocation budgets
   passes over a lazy-pruned touch segment tree instead of pairwise active-window
   scanning.
 - *Refinement rules, fixed halos, unified `StaticBvh`, and 2:1 balancing
-  (`W_FACTOR = 4`, `K = 3`):* All nine static 2D spatial BVHs (`StripBvh`,
+  (`W_FACTOR = 4`, `K = 3`):* All static 2D spatial BVHs (`StripBvh`,
   `Point2dBvh`, `LocalRectBvh`, `WorldRectBvh`, `LocalCellBvh`, `SpecialTree`,
-  `SourcedTree`, `RectBvh`, and `ExactPointBvh`) share one generic
-  `StaticBvh<S, I>` implementation in `mesh/strip_bvh.rs` using `D_4`-symmetric
-  rank-partition splitting (2-way or 3-way rank buckets along the wider
-  centroid-spread axis, simultaneous up to 9-way splits on equal spreads,
-  extent-based fallback when centroids coincide, and multi-item leaves for
-  identical boxes) together with piece-centered `f64` coordinates (including
-  midpoint-anchored `LocalDiagLine` predicates) and order-independent sort work
-  accounting, keeping tree structure, passing meshes, currents, and verdicts
-  symmetric across rotations and reflections. Refusal budgets bound memory and
-  work cleanly against blowup without carrying error-only `D_4` tie-breaking
-  post-scans between distinct refusal kinds. `build_piece_union` runs both
-  horizontal and transposed vertical union sweeps, single-sort boundary-edge
-  extraction, and smaller-axis concave-corner extraction against the caller's
-  single `DiagonalBudget` (never exceeding `1x` caller work, charging event
-  endpoint lookups before reserving event storage, debiting the transposed copy
-  pass before allocating the transposed copy and charging post-sweep strip
-  scans, normalizing step exhaustion across orientations, and returning an empty
-  union for degenerate zero-area inputs so standalone `meshed` returns an empty
-  zero-cell mesh after size and aspect validation while deduplicating and
-  metering standalone cut-to-cell attachment against `MOST_ENTRIES` visit and
-  contact caps), merging each `y`-level's `+1` and `-1` intervals into disjoint
-  query spans, querying exact uncovered-run counts in `O(log N)` from
-  segment-tree run summaries and charging their emission cost before traversing
-  subtrees or growing flip buffers, so buried shapes and bridged comb teeth
-  perform zero unpaid traversal. Diagonal candidate discovery
-  (`find_diagonals_from_union`) exits in `O(1)` when `PieceUnion::concave`
-  contains no opposing corner pair and otherwise selects a canonical `D_4`
-  orientation via stack-only zero-allocation lockstep `O(log E)`-metered
-  boundary-edge comparison before running a single discovery pass against the
-  caller's `DiagonalBudget`. Feature preparation (`build_piece_features`)
-  charges `D_4`-invariant full rank-partitioned BVH construction
-  (`symmetric_bvh_build_steps` for strip, concave, and pin BVHs), edge,
-  `O(N log N)` bottom-up-merged range-index construction, and
+  `SourcedTree`, `RectBvh`, `ExactPointBvh`, cell-implant `Index`, and per-layer
+  `Drawn` shape indices) share one generic `StaticBvh<S, I>` implementation in
+  `mesh/strip_bvh.rs` using `D_4`-symmetric rank-partition splitting (2-way or
+  3-way rank buckets along the wider centroid-spread axis, simultaneous up to
+  9-way splits on equal spreads, extent-based fallback when centroids coincide,
+  and multi-item leaves for identical boxes) together with piece-centered `f64`
+  coordinates (including midpoint-anchored `LocalDiagLine` predicates) and
+  order-independent sort work accounting, keeping tree structure, passing
+  meshes, currents, and verdicts symmetric across rotations and reflections.
+  Refusal budgets bound memory and work cleanly against blowup without carrying
+  error-only `D_4` tie-breaking post-scans between distinct refusal kinds.
+  `build_piece_union` runs both horizontal and transposed vertical union sweeps,
+  single-sort boundary-edge extraction, and smaller-axis concave-corner
+  extraction against the caller's single `DiagonalBudget` (never exceeding `1x`
+  caller work, charging event endpoint lookups before reserving event storage,
+  debiting the transposed copy pass before allocating the transposed copy and
+  charging post-sweep strip scans, normalizing step exhaustion across
+  orientations, and returning an empty union for degenerate zero-area inputs so
+  standalone `meshed` returns an empty zero-cell mesh after size and aspect
+  validation while deduplicating and metering standalone cut-to-cell attachment
+  against `MOST_ENTRIES` visit and contact caps), merging each `y`-level's `+1`
+  and `-1` intervals into disjoint query spans, querying exact uncovered-run
+  counts in `O(log N)` from segment-tree run summaries and charging their
+  emission cost before traversing subtrees or growing flip buffers, so buried
+  shapes and bridged comb teeth perform zero unpaid traversal. Diagonal
+  candidate discovery (`find_diagonals_from_union`) exits in `O(1)` when
+  `PieceUnion::concave` contains no opposing corner pair and otherwise selects a
+  canonical `D_4` orientation via stack-only zero-allocation lockstep
+  `O(log E)`-metered boundary-edge comparison before running a single discovery
+  pass against the caller's `DiagonalBudget`. Feature preparation
+  (`build_piece_features`) charges `D_4`-invariant full rank-partitioned BVH
+  construction (`symmetric_bvh_build_steps` for strip, concave, and pin BVHs),
+  edge, `O(N log N)` bottom-up-merged range-index construction, and
   critical-coordinate sort work against `MOST_FEATURE_WORK` (`1 << 29`,
   reporting `MeshMemoryError::FeatureWork` on exhaustion) before allocating,
   deduplicates piece-overlapping cuts, faces, and pin exits before querying
@@ -5634,7 +5634,23 @@ and 270° concave corners) under explicit pre-allocation budgets
   owning pieces via a `D_4`-symmetric tagged `WorldRectBvh` using level-by-level
   BFS distinct-tag deduplication under `MOST_ENTRIES` visit and pair caps,
   avoiding quadratic bounding-box scans across nested disconnected rings while
-  keeping refusal thresholds invariant across rotations and reflections.
+  keeping refusal thresholds invariant across rotations and reflections. Cell
+  implant lookup (`Index` in `network.rs`) uses a lazy `D_4`-symmetric
+  `StaticBvh<Rect, usize>` bounded upfront by `symmetric_bvh_build_steps`
+  against `MOST_ENTRIES * BVH_BUILD_WORK_PER_VISIT` (removing the fixed
+  `2000 nm` bucket grid that blew up on millimetre-scale boxes and the throwaway
+  per-net bucket map in `index_members`), and meters diffusion-contact
+  `Builder::implant` lookups via level-atomic BFS against `cut_visit_limit`.
+  Reported cross-section geometry queries (`Drawn::crossed` and `Drawn::holder`
+  in `measuring.rs`) choose between a linear scan and a lazy per-layer
+  `StaticBvh<Rect, usize>` using both the layer's shape count and the number of
+  queries to report (`Drawn::prepare_layer` in `layers()` and `poly.rs`, plus an
+  automatic per-layer query counter, building only when a layer has `>= 32`
+  shapes and at least `max(4 * ceil(log2(n)), 20)` queries), keeping passing and
+  few-row layers free of `O(n log n)` build cost and `O(n)` index storage while
+  sorting matched indices in `crossed` to preserve original shape order and
+  short-circuiting `holder` on the second distinct owner without allocating a
+  set.
 
 *Coarse ceiling and baseline qualification rationale:* `K = 3` (`W_FACTOR = 4`)
 is chosen over `K = 4` for tighter coarsening bounds and smaller root-anchor
@@ -5645,27 +5661,31 @@ shift periods on wide buses. Three coarse-grid shifts against the legacy
 `same_wiring` spread on `dac_comparator_sky130A`—are accepted because four-size
 convergence sweeps confirm the quadtree eliminates legacy Cartesian sliver and
 unclipped-face discretization artifacts. Full all-block qualification, `K = 3`
-vs. `K = 4` sweep, mesh-halving, four-size convergence, symmetry, and
-anchor-offset measurements are recorded in
+vs. `K = 4` sweep, mesh-halving, four-size convergence, symmetry, anchor-offset,
+and 1,024-unit GF180MCU MIM array scaling measurements
+(`//ledare/signoff:mim_array_scaling_test`) are recorded in
 [scalable_signoff_mesh.md](../../proposals/scalable_signoff_mesh.md#acceptance-criteria-and-benchmarks).
 
 *Rejected:* retaining the piece-global Cartesian grid and raising `MOST_CELLS`
 alone (keeps quadratic line-projection memory and slow solves on large arrays);
-accepting arbitrary `f64` mesh targets with a centered-`f64` coordinate fallback
-(can silently discard thin metal arms past `2^53 nm` when centered floats
-collapse and duplicates the entire quadtree/clipping geometry path); pairwise
-active-run scanning in over-limit wire grouping (`O(N^2)` on wide combs and
-staggered stubbed spines); globally raising `MESH_SIZE` (coarsens minimum-width
-wires equally with wide plates); fixed-axis slabs or global 1-span splitting
-(orientation-asymmetric); subdividing every contact below `h_fine` solely to
-shrink the conservative `voltage_divider` `narrow_poly` head drop (quadruples
-cells on multi-thousand-contact power stages while the default mesh already
-converges cleanly under halving with zero verdict flips); wrapping orthogonal
-chords around straddling cut/via roots (overcounts perpendicular branch inflow
-divided by bus width); emitting non-root-clean partial chords through straddled
-contacts (breaks KCL and creates large mesh-halving jumps on bar-contacted poly
-resistor heads); and raising `K` to `4` when `K = 3` already matches every
-existing block byte-for-byte.
+retaining the fixed `2000 nm` bucket `Index` (exhausts `MOST_ENTRIES` on 67
+millimetre-scale rectangles and forces throwaway per-net bucket allocation);
+eagerly building per-layer `Drawn` BVHs on layers whose sections are never
+reported; accepting arbitrary `f64` mesh targets with a centered-`f64`
+coordinate fallback (can silently discard thin metal arms past `2^53 nm` when
+centered floats collapse and duplicates the entire quadtree/clipping geometry
+path); pairwise active-run scanning in over-limit wire grouping (`O(N^2)` on
+wide combs and staggered stubbed spines); globally raising `MESH_SIZE` (coarsens
+minimum-width wires equally with wide plates); fixed-axis slabs or global 1-span
+splitting (orientation-asymmetric); subdividing every contact below `h_fine`
+solely to shrink the conservative `voltage_divider` `narrow_poly` head drop
+(quadruples cells on multi-thousand-contact power stages while the default mesh
+already converges cleanly under halving with zero verdict flips); wrapping
+orthogonal chords around straddling cut/via roots (overcounts perpendicular
+branch inflow divided by bus width); emitting non-root-clean partial chords
+through straddled contacts (breaks KCL and creates large mesh-halving jumps on
+bar-contacted poly resistor heads); and raising `K` to `4` when `K = 3` already
+matches every existing block byte-for-byte.
 
 **A switching block's wires are held over the period that each activity's
 transient ends with, through a 0 V source at each terminal of its devices,
