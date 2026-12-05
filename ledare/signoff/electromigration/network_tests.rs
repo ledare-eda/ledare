@@ -3063,3 +3063,114 @@ fn attachment_distinguishes_visit_and_contact_budget_refusals() {
         "unexpected multi-layer pin pre-check diagnostic: {pin_net_msg}"
     );
 }
+
+/// Compact-cut fallback must reuse the piece's already-built `PieceUnion`
+/// instead of saving/restoring `budget.diag` and paying union construction
+/// work twice when a compact-cut attempt fails on cell limits.
+#[test]
+fn compact_cut_fallback_reuses_union_and_never_charges_diagonal_budget_twice() {
+    let mut rules = Rules {
+        wires: vec!["m1".into(), "m2".into()],
+        ..Default::default()
+    };
+    rules.cuts.insert(
+        "v1".into(),
+        CutRule {
+            below: vec!["m1".into()],
+            above: "m2".into(),
+            space_nm: 300,
+            array_space_nm: 400,
+        },
+    );
+    rules.min_width_nm.insert("m1".into(), 100);
+    rules.min_width_nm.insert("m2".into(), 100);
+
+    let plate = rect(0, 0, 2_000, 2_000);
+    let mut shapes = vec![
+        Shape {
+            net: "a".into(),
+            layer: "m1".into(),
+            rect: plate,
+        },
+        Shape {
+            net: "a".into(),
+            layer: "m2".into(),
+            rect: plate,
+        },
+    ];
+    for ix in 0..4i64 {
+        for iy in 0..4i64 {
+            shapes.push(Shape {
+                net: "a".into(),
+                layer: "v1".into(),
+                rect: rect(
+                    200 + ix * 400,
+                    200 + iy * 400,
+                    300 + ix * 400,
+                    300 + iy * 400,
+                ),
+            });
+        }
+    }
+    let cell = Cell {
+        shapes,
+        pins: Vec::new(),
+        faces: Vec::new(),
+    };
+
+    let mut b_probe = DiagonalBudget::default();
+    let start = b_probe.steps_left;
+    mesh::build_piece_union(&[plate], &mut b_probe).expect("probe union");
+    let u_cost = start - b_probe.steps_left;
+    assert!(u_cost > 0);
+
+    // With `steps == u_cost` and `cells == 0`, the union is built once and
+    // reused across compact-cut and raw-cut fallback, reaching the cell
+    // refusal rather than refusing on diagonal step budget.
+    let budgets_exact = NetworkBudgets {
+        net_cells: 0,
+        total_cells: 0,
+        net_diagonal_steps: u_cost,
+        total_diagonal_steps: u_cost,
+        ..NetworkBudgets::streaming()
+    };
+    let res = each_network_with_budgets(
+        &cell,
+        &rules,
+        MeshSize::UNIT,
+        3.0,
+        None,
+        LayerSections::KeepAllDiagonals,
+        None,
+        budgets_exact,
+        |_| Ok::<(), std::convert::Infallible>(()),
+    );
+    assert!(
+        matches!(res, Err(Stopped::Raised(Raised::Memory(ref msg))) if msg.contains("cells")),
+        "expected cell refusal after single union build, got {res:?}"
+    );
+
+    // One step below `u_cost` refuses during the single union build itself.
+    let budgets_short = NetworkBudgets {
+        net_cells: 0,
+        total_cells: 0,
+        net_diagonal_steps: u_cost - 1,
+        total_diagonal_steps: u_cost - 1,
+        ..NetworkBudgets::streaming()
+    };
+    let res_short = each_network_with_budgets(
+        &cell,
+        &rules,
+        MeshSize::UNIT,
+        3.0,
+        None,
+        LayerSections::KeepAllDiagonals,
+        None,
+        budgets_short,
+        |_| Ok::<(), std::convert::Infallible>(()),
+    );
+    assert!(
+        matches!(res_short, Err(Stopped::Raised(Raised::Memory(ref msg))) if msg.contains("diagonal") && msg.contains("steps")),
+        "expected diagonal step refusal at u_cost - 1, got {res_short:?}"
+    );
+}

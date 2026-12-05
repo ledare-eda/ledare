@@ -613,3 +613,112 @@ fn sort_budgeted_charges_every_comparison() {
         }
     }
 }
+
+/// Reflecting a `poly` diagonal whose left and right open X-ports have
+/// different distinct root counts (e.g. 2 vs 1) must produce bit-for-bit
+/// identical face-budget refusal messages and remaining step counts.
+#[test]
+fn poly_diagonal_face_budget_refusal_is_reflection_invariant() {
+    // Staircase with a single rising diagonal `(4, 4) -> (8, 8)`:
+    // - Left bar `[0, 4] × [4, 8]` has width 4, height 4 (2 cells along X@4
+    //   at size 2 -> 2 distinct roots on the left open X-port).
+    // - Right bar `[8, 12] × [4, 8]` has its two cells merged into 1 root via
+    //   a shared cut, giving 1 distinct root on the right open X-port.
+    let orig = [rect(0, 0, 8, 8), rect(4, 4, 12, 12)];
+    let refl: Vec<Rect> = orig
+        .iter()
+        .map(|r| rect(12 - r.x1, r.y0, 12 - r.x0, r.y1))
+        .collect();
+
+    let run_case = |piece: &[Rect], cut_on_right: bool| -> (String, usize, usize) {
+        let mut disc = DiagonalBudget::default();
+        let raw = meshed_raw_for_test(
+            piece,
+            MeshSize::int(2),
+            3.0,
+            &[],
+            &[],
+            &[],
+            MOST_CELLS,
+            LayerSections::KeepAllDiagonals,
+            &mut disc,
+        )
+        .expect("raw");
+        assert_eq!(raw.diagonals.len(), 1);
+        let mut nodes = Sets::default();
+        for _ in 0..raw.mesh.cells.len() {
+            nodes.add();
+        }
+        // Merge all cells on one side of the diagonal into a single root so
+        // one X-port samples 1 root while the opposite X-port samples >= 2.
+        let mut merged_root: Option<usize> = None;
+        for (i, c) in raw.mesh.cells.iter().enumerate() {
+            let cx = 0.5 * (c[0] + c[2]);
+            let on_side = if cut_on_right { cx > 8.0 } else { cx < 4.0 };
+            if on_side {
+                match merged_root {
+                    None => merged_root = Some(i),
+                    Some(r) => nodes.union(r, i),
+                }
+            }
+        }
+        let empty_set = HashSet::new();
+        let empty_pins = HashMap::new();
+        let empty_clean = HashMap::new();
+        let graph = super::RootGraph::build(
+            &raw.mesh,
+            0,
+            &mut |n| nodes.find(n),
+            &empty_set,
+            &empty_pins,
+            &empty_set,
+        );
+        // Probe m1 face count first, then set `faces_left = m1_faces + 1` so
+        // `compute_poly_diagonal_ends` enters with `faces_left == 1`.
+        let mut m1_probe_b = DiagonalBudget::default();
+        let m1_out = raw
+            .finalize_diagonals_with_graph(
+                "m1",
+                "a",
+                &graph,
+                &[],
+                &[],
+                false,
+                &empty_clean,
+                &empty_clean,
+                LayerSections::KeepAllDiagonals,
+                &mut m1_probe_b,
+            )
+            .expect("m1 probe");
+        let m1_faces = m1_out[0].run.faces.len();
+
+        let mut poly_b = DiagonalBudget {
+            faces_left: m1_faces + 1,
+            ..DiagonalBudget::default()
+        };
+        let msg = match raw.finalize_diagonals_with_graph(
+            "poly",
+            "a",
+            &graph,
+            &[],
+            &[],
+            false,
+            &empty_clean,
+            &empty_clean,
+            LayerSections::KeepAllDiagonals,
+            &mut poly_b,
+        ) {
+            Err(Raised::Memory(m)) => m,
+            Err(other) => panic!("unexpected error: {other:?}"),
+            Ok(_) => panic!("1 remaining face entry must refuse poly port weights"),
+        };
+        (msg, poly_b.faces_left, poly_b.steps_left)
+    };
+
+    let res_orig = run_case(&orig, true);
+    let res_refl = run_case(&refl, false);
+    assert_eq!(
+        res_orig, res_refl,
+        "reflected poly diagonal face-budget refusal must match bit-for-bit"
+    );
+}

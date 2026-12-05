@@ -1151,33 +1151,84 @@ impl SegLevelTree {
         entries: &mut Vec<SegEntry>,
         hi_trees: &mut Vec<u32>,
     ) -> usize {
-        let mut slice: Vec<u32> = (l as u32..r as u32).collect();
-        slice.sort_unstable_by_key(|&si| {
-            let s = segs[si as usize];
-            (s.lo, s.hi, s.at)
+        let idx = nodes.len();
+        nodes.push(SegNode {
+            left: u32::MAX,
+            right: u32::MAX,
+            entry_start: 0,
+            entry_len: 0,
+            hi_tree_start: 0,
+            hi_tree_cap: 0,
         });
-        let entry_start = entries.len() as u32;
-        let entry_len = slice.len() as u32;
-        let mut pref_seg = slice[0];
-        let mut pref_hi = segs[pref_seg as usize].hi;
-        for &si in &slice {
-            let hi = segs[si as usize].hi;
-            if hi > pref_hi {
-                pref_hi = hi;
-                pref_seg = si;
-            }
+        let entry_start = if r - l == 1 {
+            let start = entries.len() as u32;
+            let si = l as u32;
             entries.push(SegEntry {
                 seg_idx: si,
-                pref_max_seg: pref_seg,
+                pref_max_seg: si,
             });
-        }
+            start
+        } else {
+            let mid = l + (r - l) / 2;
+            let left =
+                Self::build_node(segs, l, mid, with_collect, nodes, entries, hi_trees) as u32;
+            let right =
+                Self::build_node(segs, mid, r, with_collect, nodes, entries, hi_trees) as u32;
+            nodes[idx].left = left;
+            nodes[idx].right = right;
+            let l_node = nodes[left as usize];
+            let r_node = nodes[right as usize];
+            let (mut li, l_end) = (
+                l_node.entry_start as usize,
+                (l_node.entry_start + l_node.entry_len) as usize,
+            );
+            let (mut ri, r_end) = (
+                r_node.entry_start as usize,
+                (r_node.entry_start + r_node.entry_len) as usize,
+            );
+            let start = entries.len() as u32;
+            let mut pref_seg = u32::MAX;
+            let mut pref_hi = i128::MIN;
+            while li < l_end || ri < r_end {
+                let take_left = if li >= l_end {
+                    false
+                } else if ri >= r_end {
+                    true
+                } else {
+                    let a = segs[entries[li].seg_idx as usize];
+                    let b = segs[entries[ri].seg_idx as usize];
+                    (a.lo, a.hi, a.at) <= (b.lo, b.hi, b.at)
+                };
+                let si = if take_left {
+                    let s = entries[li].seg_idx;
+                    li += 1;
+                    s
+                } else {
+                    let s = entries[ri].seg_idx;
+                    ri += 1;
+                    s
+                };
+                let hi = segs[si as usize].hi;
+                if pref_seg == u32::MAX || hi > pref_hi {
+                    pref_hi = hi;
+                    pref_seg = si;
+                }
+                entries.push(SegEntry {
+                    seg_idx: si,
+                    pref_max_seg: pref_seg,
+                });
+            }
+            start
+        };
+        let entry_len = (entries.len() as u32) - entry_start;
         let (hi_tree_start, hi_tree_cap) = if with_collect {
-            let cap = slice.len().next_power_of_two();
+            let cap = (entry_len as usize).next_power_of_two();
             let start = hi_trees.len() as u32;
             hi_trees.resize(hi_trees.len() + cap * 2, u32::MAX);
             let base = start as usize;
-            for (i, &si) in slice.iter().enumerate() {
-                hi_trees[base + cap + i] = si;
+            let e_start = entry_start as usize;
+            for i in 0..entry_len as usize {
+                hi_trees[base + cap + i] = entries[e_start + i].seg_idx;
             }
             for u in (1..cap).rev() {
                 let a = hi_trees[base + u * 2];
@@ -1197,24 +1248,10 @@ impl SegLevelTree {
         } else {
             (0, 0)
         };
-        let idx = nodes.len();
-        nodes.push(SegNode {
-            left: u32::MAX,
-            right: u32::MAX,
-            entry_start,
-            entry_len,
-            hi_tree_start,
-            hi_tree_cap,
-        });
-        if r - l > 1 {
-            let mid = l + (r - l) / 2;
-            let left =
-                Self::build_node(segs, l, mid, with_collect, nodes, entries, hi_trees) as u32;
-            let right =
-                Self::build_node(segs, mid, r, with_collect, nodes, entries, hi_trees) as u32;
-            nodes[idx].left = left;
-            nodes[idx].right = right;
-        }
+        nodes[idx].entry_start = entry_start;
+        nodes[idx].entry_len = entry_len;
+        nodes[idx].hi_tree_start = hi_tree_start;
+        nodes[idx].hi_tree_cap = hi_tree_cap;
         idx
     }
 

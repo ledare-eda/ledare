@@ -1094,7 +1094,7 @@ pub fn networks_without_sections(
 }
 
 /// As [`networks_without_sections`], optionally overriding the piece-local
-/// quadtree root anchor for discretization phase-shift measurements.
+/// quadtree root anchor for discretization anchor-shift measurements.
 pub fn networks_without_sections_with_anchor(
     cell: &Cell,
     rules: &Rules,
@@ -2204,19 +2204,17 @@ impl<'a> Builder<'a> {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn mesh_one_piece(
+    fn build_piece_union_and_size(
         &self,
         layer: &'a str,
         piece: &[Rect],
         bound: Rect,
-        cuts: &[Rect],
-        piece_faces: &[Rect],
-        piece_pins: &[(i128, i128)],
+        cuts_len: usize,
         configured_min_width_nm: i64,
         config: MeshConfig,
         layer_sections: LayerSections,
         budget: &mut NetBudget<'_, 'a>,
-    ) -> Result<RawMesh, Raised> {
+    ) -> Result<(mesh::PieceUnion, Option<mesh::Dyadic>), Raised> {
         let charge_union = layer_sections.has_sections() || budget.cell.config.streaming;
         let mut local_diag = DiagonalBudget::default();
         let union_budget = if charge_union {
@@ -2230,7 +2228,7 @@ impl<'a> Builder<'a> {
                 layer,
                 RefusalScope::Piece(bound),
                 piece.len(),
-                Some(cuts.len()),
+                Some(cuts_len),
                 None,
                 err,
             )
@@ -2245,10 +2243,26 @@ impl<'a> Builder<'a> {
             };
             config.size.scale_nm(least)?
         };
+        Ok((union, cell_size))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn mesh_one_piece_from_union(
+        &self,
+        union: &mesh::PieceUnion,
+        shapes_count: usize,
+        cell_size: Option<mesh::Dyadic>,
+        cuts: &[Rect],
+        piece_faces: &[Rect],
+        piece_pins: &[(i128, i128)],
+        config: MeshConfig,
+        layer_sections: LayerSections,
+        budget: &mut NetBudget<'_, 'a>,
+    ) -> Result<RawMesh, mesh::MeshError> {
         let most = budget.most_cells();
         mesh::meshed_raw_from_union(
             union,
-            piece.len(),
+            shapes_count,
             cell_size,
             config.aspect,
             cuts,
@@ -2259,6 +2273,43 @@ impl<'a> Builder<'a> {
             QUADTREE_COARSE_LOG2,
             self.anchor_override,
             &mut budget.diag,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn mesh_one_piece(
+        &self,
+        layer: &'a str,
+        piece: &[Rect],
+        bound: Rect,
+        cuts: &[Rect],
+        piece_faces: &[Rect],
+        piece_pins: &[(i128, i128)],
+        configured_min_width_nm: i64,
+        config: MeshConfig,
+        layer_sections: LayerSections,
+        budget: &mut NetBudget<'_, 'a>,
+    ) -> Result<RawMesh, Raised> {
+        let (union, cell_size) = self.build_piece_union_and_size(
+            layer,
+            piece,
+            bound,
+            cuts.len(),
+            configured_min_width_nm,
+            config,
+            layer_sections,
+            budget,
+        )?;
+        self.mesh_one_piece_from_union(
+            &union,
+            piece.len(),
+            cell_size,
+            cuts,
+            piece_faces,
+            piece_pins,
+            config,
+            layer_sections,
+            budget,
         )
         .map_err(|err| map_piece_mesh_error(self.net, layer, budget, err))
     }
@@ -2437,52 +2488,75 @@ impl<'a> Builder<'a> {
         accepted_footprints_total: &mut usize,
         budget: &mut NetBudget<'_, 'a>,
     ) -> Result<(RawMesh, usize), Raised> {
-        let fp_result = if !piece_accepted.is_empty() {
-            let planned_slice = self.planned_cuts.as_deref().unwrap_or(&[]);
-            let mut fp_cuts: Vec<Rect> =
-                Vec::with_capacity(base_under.len() + piece_accepted.len());
-            fp_cuts.extend(base_under.iter().map(|&ji| joining_cuts[ji]));
-            fp_cuts.extend(
-                piece_accepted
-                    .iter()
-                    .map(|&cid| planned_slice[candidate_arrays[cid]].bound),
-            );
-            let saved_diag = budget.diag;
-            match self.mesh_one_piece(
+        if piece_accepted.is_empty() {
+            for &ji in &base_under {
+                seen_raw_cuts[ji] = true;
+            }
+            let raw_cuts: Vec<Rect> = base_under.iter().map(|&ji| joining_cuts[ji]).collect();
+            let raw = self.mesh_one_piece(
                 layer,
                 piece,
                 bound,
-                &fp_cuts,
+                &raw_cuts,
                 piece_faces,
                 piece_pins,
                 configured_min_width_nm,
                 config,
                 layer_sections,
                 budget,
-            ) {
-                Ok(raw) => {
-                    if let Some(planned_mut) = self.planned_cuts.as_mut() {
-                        for &cid in piece_accepted {
-                            planned_mut[candidate_arrays[cid]].mark_footprinted_on(layer);
-                        }
-                    }
-                    Some((raw, fp_cuts.len()))
-                }
-                _ => {
-                    budget.diag = saved_diag;
-                    None
-                }
-            }
-        } else {
-            None
-        };
+            )?;
+            return Ok((raw, raw_cuts.len()));
+        }
 
-        if let Some(res) = fp_result {
-            for &ji in &base_under {
-                seen_raw_cuts[ji] = true;
+        let planned_slice = self.planned_cuts.as_deref().unwrap_or(&[]);
+        let mut fp_cuts: Vec<Rect> = Vec::with_capacity(base_under.len() + piece_accepted.len());
+        fp_cuts.extend(base_under.iter().map(|&ji| joining_cuts[ji]));
+        fp_cuts.extend(
+            piece_accepted
+                .iter()
+                .map(|&cid| planned_slice[candidate_arrays[cid]].bound),
+        );
+        // Build the piece union once and reuse it across compact-cut and
+        // raw-cut fallback attempts so diagonal work is never charged twice.
+        let (union, cell_size) = self.build_piece_union_and_size(
+            layer,
+            piece,
+            bound,
+            fp_cuts.len(),
+            configured_min_width_nm,
+            config,
+            layer_sections,
+            budget,
+        )?;
+        match self.mesh_one_piece_from_union(
+            &union,
+            piece.len(),
+            cell_size,
+            &fp_cuts,
+            piece_faces,
+            piece_pins,
+            config,
+            layer_sections,
+            budget,
+        ) {
+            Ok(raw) => {
+                if let Some(planned_mut) = self.planned_cuts.as_mut() {
+                    for &cid in piece_accepted {
+                        planned_mut[candidate_arrays[cid]].mark_footprinted_on(layer);
+                    }
+                }
+                for &ji in &base_under {
+                    seen_raw_cuts[ji] = true;
+                }
+                *accepted_footprints_total += piece_accepted.len();
+                return Ok((raw, fp_cuts.len()));
             }
-            *accepted_footprints_total += piece_accepted.len();
-            return Ok(res);
+            Err(err @ mesh::MeshError::Memory(mesh::MeshMemoryError::Diagonal { .. })) => {
+                // Diagonal discovery depends only on `union` (not cuts) and
+                // already spent `budget.diag`; propagate without retrying.
+                return Err(map_piece_mesh_error(self.net, layer, budget, err));
+            }
+            Err(_) => {}
         }
 
         let mut raw_under = base_under;
@@ -2500,18 +2574,19 @@ impl<'a> Builder<'a> {
             seen_raw_cuts[ji] = true;
         }
         let raw_cuts: Vec<Rect> = raw_under.iter().map(|&ji| joining_cuts[ji]).collect();
-        let raw = self.mesh_one_piece(
-            layer,
-            piece,
-            bound,
-            &raw_cuts,
-            piece_faces,
-            piece_pins,
-            configured_min_width_nm,
-            config,
-            layer_sections,
-            budget,
-        )?;
+        let raw = self
+            .mesh_one_piece_from_union(
+                &union,
+                piece.len(),
+                cell_size,
+                &raw_cuts,
+                piece_faces,
+                piece_pins,
+                config,
+                layer_sections,
+                budget,
+            )
+            .map_err(|err| map_piece_mesh_error(self.net, layer, budget, err))?;
         Ok((raw, raw_cuts.len()))
     }
 

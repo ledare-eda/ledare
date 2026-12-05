@@ -60,6 +60,43 @@ impl U384 {
         Self(out)
     }
 
+    pub(crate) fn shl(self, shift: u32) -> Self {
+        if shift == 0 || self.is_zero() {
+            return self;
+        }
+        debug_assert!(shift < 384, "U384 shift out of range");
+        let word_shift = (shift / 64) as usize;
+        let bit_shift = shift % 64;
+        let mut out = [0u64; 6];
+        for i in 0..6 {
+            let v = self.0[i];
+            if v == 0 {
+                continue;
+            }
+            let dst = i + word_shift;
+            debug_assert!(dst < 6, "U384 shift overflow");
+            if bit_shift == 0 {
+                out[dst] |= v;
+            } else {
+                out[dst] |= v << bit_shift;
+                let carry = v >> (64 - bit_shift);
+                if carry != 0 {
+                    debug_assert!(dst + 1 < 6, "U384 shift carry overflow");
+                    out[dst + 1] |= carry;
+                }
+            }
+        }
+        Self(out)
+    }
+
+    pub(crate) fn to_f64(self) -> f64 {
+        let mut acc = 0.0f64;
+        for &limb in self.0.iter().rev() {
+            acc = acc * 18446744073709551616.0_f64 + (limb as f64);
+        }
+        acc
+    }
+
     pub(crate) fn mul(self, other: Self) -> Self {
         let mut out = [0u64; 6];
         for i in 0..6 {

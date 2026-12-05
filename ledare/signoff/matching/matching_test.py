@@ -1071,7 +1071,7 @@ class ShapesTest(unittest.TestCase):
         by a contact over each channel to an m1 strap, the strap fed from
         MA's end, MB's gate 11.7 um further along it, falls short; fed from
         the middle, the two are alike (within the quadtree's <0.5% anchor
-        phase shift from the strap's dead-end tail). Contacted at the bar's
+        shift from the strap's dead-end tail). Contacted at the bar's
         end beyond MA alone, MB's gate is 11.7 um further along the poly and
         falls short, which no contact of its own would show; contacted
         between them, they are alike."""

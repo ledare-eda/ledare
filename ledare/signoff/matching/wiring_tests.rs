@@ -1530,10 +1530,10 @@ fn batched_solve_preserves_overflow_column_index_and_sparse_error_precedence() {
 }
 
 /// Matching `same_wiring` accuracy, exact symmetry, isolated discretization
-/// phase-shift sweep on a fixed wide bus, and physical asymmetric-tail check
+/// anchor-shift sweep on a fixed wide bus, and physical asymmetric-tail check
 /// against a `size = 0.25` fine reference mesh.
 #[test]
-fn matching_symmetry_phase_shift_and_asymmetric_tail() {
+fn matching_symmetry_anchor_shift_and_asymmetric_tail() {
     let tech = gf180();
     let mut rules = Rules {
         wires: tech.wires().into_iter().map(String::from).collect(),
@@ -1697,11 +1697,11 @@ fn matching_symmetry_phase_shift_and_asymmetric_tail() {
         "90-degree rotated pair must have 0.000% spread: spread={spread_90}%"
     );
 
-    // 2. Isolated numerical discretization phase-shift sweep across the full
+    // 2. Isolated numerical discretization anchor-shift sweep across the full
     // 32 x 32 quarter-nm lattice covering `[0, h_coarse)^2` in `h_fine / 4`
     // increments with an offset-padded root: mismatch must stay < 0.5%.
     let h_fine_nm = rules.min_width_nm["m1"];
-    let mut max_phase_spread_pct = 0.0f64;
+    let mut max_anchor_spread_pct = 0.0f64;
     let mut evaluated = 0usize;
     for ix in 0..32i64 {
         let sx_qnm = ix * h_fine_nm;
@@ -1717,14 +1717,14 @@ fn matching_symmetry_phase_shift_and_asymmetric_tail() {
                     pad_coarse: true,
                 }),
             );
-            max_phase_spread_pct = max_phase_spread_pct.max(spread_pct);
+            max_anchor_spread_pct = max_anchor_spread_pct.max(spread_pct);
             evaluated += 1;
         }
     }
     assert_eq!(evaluated, 1_024);
     assert!(
-        max_phase_spread_pct < 0.5,
-        "discretization phase-shift mismatch {max_phase_spread_pct:.4}% exceeded 0.5% bound"
+        max_anchor_spread_pct < 0.5,
+        "discretization anchor-shift mismatch {max_anchor_spread_pct:.4}% exceeded 0.5% bound"
     );
 
     // 3. Physical asymmetric-tail test: asymmetric m1 extension on one end of the

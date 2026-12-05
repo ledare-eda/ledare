@@ -7047,6 +7047,24 @@ fn balance_2_to_1_budget_is_d4_invariant_on_partially_crossing_coarse_edge() {
             }
         }
     }
+
+    // With zero remaining node capacity, balancing refuses before reserving
+    // any split-child buffer.
+    let (frame_full, feat_full, leaves_full) = make_case(0);
+    let mut work_full = super::MOST_QUADTREE_NODES;
+    let mut alloc_full = super::MOST_QUADTREE_NODES;
+    assert!(matches!(
+        super::balance_2_to_1(
+            &frame_full,
+            leaves_full,
+            &feat_full,
+            &mut alloc_full,
+            &mut work_full,
+        ),
+        Err(crate::mesh::MeshError::Memory(
+            crate::mesh::MeshMemoryError::QuadtreeNodes { .. }
+        ))
+    ));
 }
 
 /// Bucketed leaf clipping must charge work spent by failed retry attempts
@@ -7181,4 +7199,139 @@ fn build_piece_features_meters_range_index_setup_and_query_bounds() {
         "1-segment level bound must dominate endpoint + perpendicular searches, got {}",
         bvh.any_query_work_bound(1)
     );
+
+    // Bottom-up O(N log N) merge construction in `BoundaryBvh` preserves exact
+    // perpendicular ordering on arbitrarily permuted segment coordinates.
+    let mut perm_segs = Vec::new();
+    for k in 0..64i128 {
+        let perp_lo = ((k * 37 + 13) % 64) * 10;
+        perm_segs.push((k * 10, perp_lo, perp_lo + 5));
+    }
+    let mut perm_slots = 100_000usize;
+    let mut perm_work = 100_000usize;
+    let (v_perm, _) = crate::mesh::strip_bvh::BoundaryBvh::build_merged_pair_budgeted(
+        perm_segs.clone(),
+        Vec::new(),
+        &mut perm_slots,
+        &mut perm_work,
+    )
+    .expect("permuted bvh");
+    for &(at, lo, hi) in &perm_segs {
+        let mut out = Vec::new();
+        let mut w = 10_000usize;
+        assert!(v_perm.collect_vertical_in_scaled_budgeted(
+            at - 1,
+            lo,
+            at + 1,
+            hi,
+            0,
+            &mut out,
+            &mut w
+        ));
+        assert_eq!(out, vec![at]);
+        assert!(v_perm.any_vertical_in_scaled(at - 1, lo, at + 1, hi, 1, 0));
+    }
+}
+
+/// Lockstep `D_4` canonicalization must charge `O(log E)` run-boundary probe
+/// work before scanning any collinear run (so a vertical spine with `N`
+/// symmetric bars refuses a 4-step budget immediately) and stay `D_4`-invariant.
+#[test]
+fn canonical_symmetry_meters_run_boundary_probes_on_long_collinear_runs() {
+    let n = 64i64;
+    let mut spine = vec![rect(10, 0, 20, 20 * n)];
+    for k in 0..n {
+        let y0 = 20 * k + 5;
+        spine.push(rect(0, y0, 30, y0 + 5));
+    }
+    let union = build_piece_union(&spine, &mut DiagonalBudget::default()).expect("spine union");
+    // Four non-transposed candidates tie on primary key, and outer `x = 0` /
+    // `x = 30` each hold `n` collinear segments. Four steps cannot cover the
+    // initial run-boundary probes and must refuse before scanning.
+    let mut b4 = DiagonalBudget {
+        steps_left: 4,
+        ..DiagonalBudget::default()
+    };
+    assert!(matches!(
+        crate::mesh::discovery::find_diagonals_from_union(
+            &union,
+            LayerSections::KeepAllDiagonals,
+            &mut b4,
+        ),
+        Err(Raised::Memory(_))
+    ));
+    let mut full = DiagonalBudget::default();
+    let start = full.steps_left;
+    let d0 = crate::mesh::discovery::find_diagonals_from_union(
+        &union,
+        LayerSections::KeepAllDiagonals,
+        &mut full,
+    )
+    .expect("spine discovery");
+    let spent0 = start - full.steps_left;
+    let refl: Vec<Rect> = spine
+        .iter()
+        .map(|r| rect(30 - r.x1, 20 * n - r.y1, 30 - r.x0, 20 * n - r.y0))
+        .collect();
+    let u_refl = build_piece_union(&refl, &mut DiagonalBudget::default()).expect("refl union");
+    let mut full_r = DiagonalBudget::default();
+    let dr = crate::mesh::discovery::find_diagonals_from_union(
+        &u_refl,
+        LayerSections::KeepAllDiagonals,
+        &mut full_r,
+    )
+    .expect("refl discovery");
+    assert_eq!(d0.len(), dr.len());
+    assert_eq!(start - full_r.steps_left, spent0);
+}
+
+/// Exact `U384` strip cell lower bound must agree bit-for-bit across all 8
+/// `D_4` symmetries (including 180° rotation) right at `2^53` cells where
+/// naive `f64` summation rounds differently in forward vs reversed strip order.
+#[test]
+fn strip_cell_lower_bound_is_d4_invariant_past_2_to_53() {
+    let w = 1i64 << 30;
+    let h = 1i64 << 29;
+    let base = [
+        rect(0, 0, w, h),
+        rect(w - 1, h, w, h + 1),
+        rect(w, h - 1, w + 1, h),
+    ];
+    let d4_rect = |r: Rect, op: u8| -> Rect {
+        let mut pts = [(r.x0, r.y0), (r.x1, r.y1)];
+        for (x, y) in &mut pts {
+            if (op & 4) != 0 {
+                *x = -*x;
+            }
+            for _ in 0..(op & 3) {
+                (*x, *y) = (-*y, *x);
+            }
+        }
+        rect(
+            pts[0].0.min(pts[1].0),
+            pts[0].1.min(pts[1].1),
+            pts[0].0.max(pts[1].0),
+            pts[0].1.max(pts[1].1),
+        )
+    };
+    let dyadic = dyadic_int(1).unwrap();
+    let most = 1usize << 53;
+    let mut baseline: Option<Option<f64>> = None;
+    for op in 0..8u8 {
+        let tr: Vec<Rect> = base.iter().map(|&r| d4_rect(r, op)).collect();
+        let union = build_piece_union(&tr, &mut DiagonalBudget::default()).expect("union");
+        let got = super::strip_cell_lower_bound_exceeds(&union, dyadic, 3, most);
+        assert!(
+            matches!(got, Some(v) if v > most as f64),
+            "op={op}: exact bound 2^53 + 1 + 1/64 must exceed 2^53, got {got:?}"
+        );
+        match baseline {
+            None => baseline = Some(got),
+            Some(exp) => assert_eq!(
+                got.map(f64::to_bits),
+                exp.map(f64::to_bits),
+                "op={op}: lower bound drifted across D_4"
+            ),
+        }
+    }
 }

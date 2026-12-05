@@ -13,6 +13,7 @@ use super::union_sweep::{BoundarySegment, PieceConcaveCorners, PieceUnion};
 use super::visibility::{Concave, TrapezoidMap, has_staggered_pair};
 use super::{DiagonalBudget, LayerSections};
 use crate::Raised;
+use crate::exact::binary_search_steps;
 
 /// One strictly visible opposing concave-corner diagonal candidate `(x0, y0) -> (x1, y1)`
 /// (`x0 < x1`, `y0 != y1`) discovered directly from canonical union strips.
@@ -172,59 +173,61 @@ impl<'a> TransformedEdgeIter<'a> {
         (at, lo, hi, pos)
     }
 
-    fn next(&mut self) -> Option<EdgeKey> {
-        match (self.flip_at, self.flip_perp) {
-            (false, false) => {
-                if self.cur >= self.segs.len() {
-                    return None;
-                }
-                let s = self.segs[self.cur];
-                self.cur += 1;
-                Some(self.map_seg(s))
-            }
-            (true, true) => {
-                if self.cur == 0 {
-                    return None;
-                }
-                self.cur -= 1;
-                Some(self.map_seg(self.segs[self.cur]))
-            }
-            (false, true) => {
-                if self.cur == self.run_start {
-                    if self.run_end >= self.segs.len() {
-                        return None;
-                    }
-                    self.run_start = self.run_end;
-                    let at = self.segs[self.run_start].at;
-                    let mut end = self.run_start + 1;
-                    while end < self.segs.len() && self.segs[end].at == at {
-                        end += 1;
-                    }
-                    self.run_end = end;
-                    self.cur = end;
-                }
-                self.cur -= 1;
-                Some(self.map_seg(self.segs[self.cur]))
-            }
-            (true, false) => {
-                if self.cur == self.run_end {
-                    if self.run_start == 0 {
-                        return None;
-                    }
-                    self.run_end = self.run_start;
-                    let at = self.segs[self.run_end - 1].at;
-                    let mut start = self.run_end - 1;
-                    while start > 0 && self.segs[start - 1].at == at {
-                        start -= 1;
-                    }
-                    self.run_start = start;
-                    self.cur = start;
-                }
-                let idx = self.cur;
-                self.cur += 1;
-                Some(self.map_seg(self.segs[idx]))
-            }
+    fn has_in_current_run(&self) -> bool {
+        if self.flip_perp {
+            self.cur > self.run_start
+        } else {
+            self.cur < self.run_end
         }
+    }
+
+    fn has_more_runs(&self) -> bool {
+        if self.flip_at {
+            self.run_start > 0
+        } else {
+            self.run_end < self.segs.len()
+        }
+    }
+
+    fn has_remaining(&self) -> bool {
+        self.has_in_current_run() || self.has_more_runs()
+    }
+
+    fn needs_new_run(&self) -> bool {
+        !self.has_in_current_run() && self.has_more_runs()
+    }
+
+    fn next(&mut self) -> Option<EdgeKey> {
+        if !self.has_in_current_run() {
+            if !self.has_more_runs() {
+                return None;
+            }
+            if !self.flip_at {
+                let at = self.segs[self.run_end].at;
+                let len = self.segs[self.run_end..].partition_point(|s| s.at == at);
+                self.run_start = self.run_end;
+                self.run_end = self.run_start + len;
+            } else {
+                let at = self.segs[self.run_start - 1].at;
+                let start = self.segs[..self.run_start].partition_point(|s| s.at < at);
+                self.run_end = self.run_start;
+                self.run_start = start;
+            }
+            self.cur = if self.flip_perp {
+                self.run_end
+            } else {
+                self.run_start
+            };
+        }
+        let idx = if self.flip_perp {
+            self.cur -= 1;
+            self.cur
+        } else {
+            let i = self.cur;
+            self.cur += 1;
+            i
+        };
+        Some(self.map_seg(self.segs[idx]))
     }
 }
 
@@ -234,6 +237,14 @@ struct TransformedUnionEdges<'a> {
 }
 
 impl<'a> TransformedUnionEdges<'a> {
+    fn needs_new_run(&self) -> bool {
+        if self.first.has_remaining() {
+            self.first.needs_new_run()
+        } else {
+            self.second.needs_new_run()
+        }
+    }
+
     fn next(&mut self) -> Option<EdgeKey> {
         self.first.next().or_else(|| self.second.next())
     }
@@ -439,23 +450,35 @@ fn select_canonical_symmetry(
         .map(|g| g.primary_key(union))
         .min()
         .expect("at least four D4 candidates");
-    let mut active: Vec<(D4Sym, TransformedUnionEdges<'_>)> = Vec::with_capacity(n_cand);
+    let mut active: [Option<(D4Sym, TransformedUnionEdges<'_>)>; 8] = std::array::from_fn(|_| None);
+    let mut active_len = 0usize;
     for &g in &candidates[..n_cand] {
         if g.primary_key(union) == min_key {
-            active.push((g, g.edge_iter(union)));
+            active[active_len] = Some((g, g.edge_iter(union)));
+            active_len += 1;
         }
     }
-    while active.len() > 1 {
-        budget.take_steps(active.len())?;
-        let mut elems = [None; 8];
-        for (i, (_, iter)) in active.iter_mut().enumerate() {
-            elems[i] = iter.next();
+    let run_probe = binary_search_steps(union.v_edges.len().max(union.h_edges.len()));
+    while active_len > 1 {
+        let mut new_runs = 0usize;
+        for slot in &active[..active_len] {
+            if slot.as_ref().expect("active candidate").1.needs_new_run() {
+                new_runs += 1;
+            }
         }
-        let Some(min_elem) = elems[..active.len()].iter().copied().flatten().min() else {
+        budget.take_steps(active_len.saturating_add(new_runs.saturating_mul(run_probe)))?;
+        let mut elems = [None; 8];
+        for (slot, elem) in active[..active_len]
+            .iter_mut()
+            .zip(&mut elems[..active_len])
+        {
+            *elem = slot.as_mut().expect("active candidate").1.next();
+        }
+        let Some(min_elem) = elems[..active_len].iter().copied().flatten().min() else {
             break;
         };
         let mut write = 0usize;
-        for (i, &elem) in elems.iter().enumerate().take(active.len()) {
+        for (i, &elem) in elems.iter().enumerate().take(active_len) {
             if elem == Some(min_elem) {
                 if write != i {
                     active.swap(write, i);
@@ -463,9 +486,9 @@ fn select_canonical_symmetry(
                 write += 1;
             }
         }
-        active.truncate(write);
+        active_len = write;
     }
-    Ok(active[0].0)
+    Ok(active[0].as_ref().expect("canonical candidate").0)
 }
 
 /// Discovers all strictly visible opposing concave-corner diagonal candidates

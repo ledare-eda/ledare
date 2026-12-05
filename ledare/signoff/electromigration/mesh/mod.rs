@@ -30,9 +30,9 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use geometry::Rect;
 
 use self::clip::{FaceGeom, clip_and_build_mesh};
-pub(crate) use self::coords::ExactWorldCoord;
 pub use self::coords::MeshSize;
-use self::coords::{CoordSpace, Dyadic, ExactCoord, LineKey, LocalCell, LocalCellBvh};
+use self::coords::{CoordSpace, ExactCoord, LineKey, LocalCell, LocalCellBvh};
+pub(crate) use self::coords::{Dyadic, ExactWorldCoord};
 use self::discovery::{DiagonalCut, find_diagonals_from_union};
 pub(crate) use self::ortho::{BuiltOrthoSection, OrthoBudget, RootGraph, extract_ortho_sections};
 pub use self::ortho::{MOST_ORTHO_STEPS, MOST_SECTION_FACES};
@@ -853,7 +853,7 @@ pub(crate) fn meshed_raw_detailed(
         other => MeshError::Raised(other),
     })?;
     meshed_raw_from_union(
-        union,
+        &union,
         rects.len(),
         h_fine,
         aspect,
@@ -869,10 +869,11 @@ pub(crate) fn meshed_raw_detailed(
 }
 
 /// Builds `RawMesh` from a precomputed [`PieceUnion`] (used when `network.rs`
-/// reads canonical per-piece `least_piece` before computing `h_fine`).
+/// reads canonical per-piece `least_piece` before computing `h_fine` and
+/// reuses one union across compact-cut and raw-cut attempts).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn meshed_raw_from_union(
-    union: PieceUnion,
+    union: &PieceUnion,
     shapes_count: usize,
     h_fine: Option<Dyadic>,
     aspect: f64,
@@ -890,7 +891,7 @@ pub(crate) fn meshed_raw_from_union(
         return Ok(RawMesh::empty(union.bound, shapes_count, cuts.len()));
     }
     let features = build_piece_features(
-        &union,
+        union,
         cuts,
         faces,
         world_pins_doubled,
@@ -898,12 +899,12 @@ pub(crate) fn meshed_raw_from_union(
         coarse_log2,
         shapes_count,
     )?;
-    let qt = build_quadtree(&union, &features, h_fine, aspect, most, coarse_log2, anchor)?;
+    let qt = build_quadtree(union, &features, h_fine, aspect, most, coarse_log2, anchor)?;
     let leaves = qt.leaves.len();
     let clipped = clip_and_build_mesh(&qt, &features, most, sections.has_sections())?;
 
     let diagonals =
-        find_diagonals_from_union(&union, sections, budget).map_err(|err| match err {
+        find_diagonals_from_union(union, sections, budget).map_err(|err| match err {
             Raised::Memory(message) => MeshError::Memory(MeshMemoryError::Diagonal {
                 message,
                 bound: union.bound,

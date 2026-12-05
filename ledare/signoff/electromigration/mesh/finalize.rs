@@ -451,6 +451,10 @@ fn compute_poly_diagonal_ends(
     let y_hi = diag.y0.max(diag.y1);
     let mut low_acc = BTreeMap::new();
     let mut high_acc = BTreeMap::new();
+    let normalize_steps = |err: Raised, budget: &mut DiagonalBudget| match err {
+        Raised::Memory(_) => budget.exhaust_steps(),
+        other => other,
+    };
 
     let mut low_len = sample_open_port(
         mesh,
@@ -463,11 +467,8 @@ fn compute_poly_diagonal_ends(
         y_hi,
         &mut low_acc,
         budget,
-    )?;
-    let low_cost = low_acc.len().saturating_mul(copies);
-    if low_cost > budget.faces_left {
-        return Err(budget.refuse_faces(low_cost));
-    }
+    )
+    .map_err(|err| normalize_steps(err, budget))?;
     let mut high_len = sample_open_port(
         mesh,
         face_geom,
@@ -479,79 +480,39 @@ fn compute_poly_diagonal_ends(
         y_hi,
         &mut high_acc,
         budget,
-    )?;
-    let both_cost = low_acc
-        .len()
-        .saturating_add(high_acc.len())
-        .saturating_mul(copies);
-    if both_cost > budget.faces_left {
-        return Err(budget.refuse_faces(both_cost));
-    }
-    if diag.rising {
-        low_len += sample_open_port(
-            mesh,
-            face_geom,
-            graph,
-            features,
-            Axis::Y,
-            y_hi,
-            diag.x0,
-            diag.x1,
-            &mut low_acc,
-            budget,
-        )?;
-        let cost = low_acc
-            .len()
-            .saturating_add(high_acc.len())
-            .saturating_mul(copies);
-        if cost > budget.faces_left {
-            return Err(budget.refuse_faces(cost));
-        }
-        high_len += sample_open_port(
-            mesh,
-            face_geom,
-            graph,
-            features,
-            Axis::Y,
-            y_lo,
-            diag.x0,
-            diag.x1,
-            &mut high_acc,
-            budget,
-        )?;
+    )
+    .map_err(|err| normalize_steps(err, budget))?;
+    let (low_y, high_y) = if diag.rising {
+        (y_hi, y_lo)
     } else {
-        low_len += sample_open_port(
-            mesh,
-            face_geom,
-            graph,
-            features,
-            Axis::Y,
-            y_lo,
-            diag.x0,
-            diag.x1,
-            &mut low_acc,
-            budget,
-        )?;
-        let cost = low_acc
-            .len()
-            .saturating_add(high_acc.len())
-            .saturating_mul(copies);
-        if cost > budget.faces_left {
-            return Err(budget.refuse_faces(cost));
-        }
-        high_len += sample_open_port(
-            mesh,
-            face_geom,
-            graph,
-            features,
-            Axis::Y,
-            y_hi,
-            diag.x0,
-            diag.x1,
-            &mut high_acc,
-            budget,
-        )?;
-    }
+        (y_lo, y_hi)
+    };
+    low_len += sample_open_port(
+        mesh,
+        face_geom,
+        graph,
+        features,
+        Axis::Y,
+        low_y,
+        diag.x0,
+        diag.x1,
+        &mut low_acc,
+        budget,
+    )
+    .map_err(|err| normalize_steps(err, budget))?;
+    high_len += sample_open_port(
+        mesh,
+        face_geom,
+        graph,
+        features,
+        Axis::Y,
+        high_y,
+        diag.x0,
+        diag.x1,
+        &mut high_acc,
+        budget,
+    )
+    .map_err(|err| normalize_steps(err, budget))?;
     let total_cost = low_acc
         .len()
         .saturating_add(high_acc.len())

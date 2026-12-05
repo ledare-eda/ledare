@@ -21,7 +21,7 @@ use super::strip_bvh::{
 use super::union_sweep::{BoundarySegment, PieceUnion};
 use super::{MeshError, MeshMemoryError};
 use crate::Raised;
-use crate::exact::S384;
+use crate::exact::{S384, U384};
 
 /// Local metal width factor: a node of side `H > h_fine` refines whenever
 /// `w_local(Q) < W_FACTOR * H`.
@@ -34,7 +34,7 @@ pub(crate) const QUADTREE_COARSE_LOG2: u8 = 3;
 pub const MOST_QUADTREE_NODES: usize = 1 << 25;
 
 /// Optional test override shifting the piece-local quadtree root anchor in
-/// exact quarter-nanometre steps for isolated discretization phase-shift
+/// exact quarter-nanometre steps for isolated discretization anchor-shift
 /// sweeps without altering geometry.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RootAnchorOverride {
@@ -796,28 +796,46 @@ pub(super) fn validate_aspect(aspect: f64) -> Result<(), Raised> {
     Ok(())
 }
 
-/// Sound pre-allocation cell lower bound over `H_strips` and `V_strips`:
+/// Exact `U384` pre-allocation cell lower bound over `H_strips` and `V_strips`:
 /// every cell overlapping a strip `s` has area `<= h_max(w(s))^2`, so
-/// `max(sum_{H} area / h_max^2, sum_{V} area / h_max^2) <= #emitted_cells`.
-fn strip_cell_lower_bound(union: &PieceUnion, dyadic: Dyadic, coarse_log2: u8) -> f64 {
-    let h_fine = dyadic.to_f64();
-    let mut lb_h = 0.0f64;
+/// `ceil(max(sum_H, sum_V) * 4^m / (k^2 * 4^K)) <= #emitted_cells`. Uses exact
+/// integer summation and comparison so the preflight decision and reported
+/// lower bound stay bit-for-bit invariant under all `D_4` symmetries.
+fn strip_cell_lower_bound_exceeds(
+    union: &PieceUnion,
+    dyadic: Dyadic,
+    coarse_log2: u8,
+    most: usize,
+) -> Option<f64> {
+    let mut sum_h = U384::ZERO;
     for r in &union.h_strips {
-        let wx = i128::from(r.x1) - i128::from(r.x0);
-        let dy = i128::from(r.y1) - i128::from(r.y0);
-        let lvl = adaptive_target_level(wx, dyadic, coarse_log2);
-        let h_max = h_fine * (1u64 << lvl) as f64;
-        lb_h += (wx as f64 / h_max) * (dy as f64 / h_max);
+        let wx = (i128::from(r.x1) - i128::from(r.x0)) as u128;
+        let dy = (i128::from(r.y1) - i128::from(r.y0)) as u128;
+        let lvl = adaptive_target_level(wx as i128, dyadic, coarse_log2);
+        let area = U384::from_u128(wx).mul(U384::from_u128(dy));
+        sum_h = sum_h.add(area.shl(2 * u32::from(coarse_log2 - lvl)));
     }
-    let mut lb_v = 0.0f64;
+    let mut sum_v = U384::ZERO;
     for r in &union.v_strips {
-        let dx = i128::from(r.x1) - i128::from(r.x0);
-        let wy = i128::from(r.y1) - i128::from(r.y0);
-        let lvl = adaptive_target_level(wy, dyadic, coarse_log2);
-        let h_max = h_fine * (1u64 << lvl) as f64;
-        lb_v += (dx as f64 / h_max) * (wy as f64 / h_max);
+        let dx = (i128::from(r.x1) - i128::from(r.x0)) as u128;
+        let wy = (i128::from(r.y1) - i128::from(r.y0)) as u128;
+        let lvl = adaptive_target_level(wy as i128, dyadic, coarse_log2);
+        let area = U384::from_u128(dx).mul(U384::from_u128(wy));
+        sum_v = sum_v.add(area.shl(2 * u32::from(coarse_log2 - lvl)));
     }
-    lb_h.max(lb_v).ceil()
+    let max_sum = sum_h.max(sum_v);
+    let lhs = max_sum.shl(2 * dyadic.m);
+    let k = U384::from_u128(dyadic.k as u128);
+    let den = k.mul(k).shl(2 * u32::from(coarse_log2));
+    let rhs = U384::from_u64(most as u64).mul(den);
+    if lhs <= rhs {
+        return None;
+    }
+    let mut counted = (lhs.to_f64() / den.to_f64()).ceil();
+    if counted <= most as f64 {
+        counted = (most as f64).next_up();
+    }
+    Some(counted)
 }
 
 /// Exact scaled-`i128` root coordinate frame for a dyadic `h_fine`, reusing
@@ -1706,16 +1724,38 @@ fn balance_2_to_1(
                 continue;
             }
             let cd = (split_d + 1) as u32;
-            let mut new_children = Vec::with_capacity(to_split.len().saturating_mul(4));
+            let per_coarse_min = if features.h_bvh.len() == features.v_bvh.len() {
+                8usize
+            } else {
+                4usize
+            };
+            let min_child_work = to_split.len().saturating_mul(per_coarse_min);
+            if min_child_work > *work_left {
+                *work_left = 0;
+                return Err(node_budget_err(MOST_QUADTREE_NODES + 1, features));
+            }
+            let rem_nodes = MOST_QUADTREE_NODES.saturating_sub(*allocated);
+            if to_split.len() > rem_nodes {
+                return Err(node_budget_err(
+                    allocated.saturating_add(to_split.len()),
+                    features,
+                ));
+            }
+            let mut new_children =
+                Vec::with_capacity(to_split.len().saturating_mul(4).min(rem_nodes));
+            let mut found_children = 0usize;
             for &coarse in &to_split {
                 for (ix, iy) in [(0u128, 0u128), (1, 0), (0, 1), (1, 1)] {
                     let (cx, cy) = ((coarse.1 << 1) | ix, (coarse.2 << 1) | iy);
                     if frame.overlaps_u(cd, cx, cy, features, work_left)? {
-                        new_children.push((cd, cx, cy));
+                        found_children = found_children.saturating_add(1);
+                        if found_children <= rem_nodes {
+                            new_children.push((cd, cx, cy));
+                        }
                     }
                 }
             }
-            charge_nodes(allocated, new_children.len(), features)?;
+            charge_nodes(allocated, found_children, features)?;
             for coarse in to_split {
                 leaf_set.remove(&coarse);
             }
@@ -2184,8 +2224,7 @@ fn build_quadtree_with_isolation_work(
         return build_no_size_refinement(features, aspect, most, isolation_work_left);
     };
 
-    let lb = strip_cell_lower_bound(union, dyadic, coarse_log2);
-    if lb > most as f64 {
+    if let Some(lb) = strip_cell_lower_bound_exceeds(union, dyadic, coarse_log2, most) {
         return Err(MeshError::Memory(MeshMemoryError::Cells {
             most,
             counted: lb,
