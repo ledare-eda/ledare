@@ -10,6 +10,7 @@ its parasitic extraction's, a Tcl script that reads a GDS's one top cell
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import os
 import subprocess
@@ -17,12 +18,60 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
+from ledare import runfiles as ledare_runfiles
 from ledare.layout.eda import ToolError
+from ledare.pdk import manifest_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
+from ledare.toolbox.extraction import config_pb2 as extraction_config_pb2
+from ledare.toolbox.lvs import config_pb2 as lvs_config_pb2
 
 # Lines the Tcl scripts print for the tests to parse.
 MARK = "LEDARE"
+
+_EXTRACTION_CATALOG_RLOCATION = "ledare/layout/magic_testing_configs_extraction.binpb"
+_LVS_CATALOG_RLOCATION = "ledare/layout/magic_testing_configs_lvs.binpb"
+
+
+def _locate_runfile(rloc: str) -> Path:
+    files = runfiles.Create()
+    located = files.Rlocation(rloc) if files is not None else None
+    if located is None or not Path(located).exists():
+        raise FileNotFoundError(
+            f"{rloc} is not in the runfiles; depend on //ledare/layout:magic_testing"
+        )
+    return Path(located)
+
+
+@functools.cache
+def _catalog(rlocation: str) -> manifest_pb2.PdkCatalog:
+    path = ledare_runfiles.own_path(rlocation)
+    return manifest_pb2.PdkCatalog.FromString(_locate_runfile(path).read_bytes())
+
+
+def _config_bytes(catalog_rlocation: str, pdk: Pdk) -> bytes:
+    catalog = _catalog(catalog_rlocation)
+    name = pdk.descriptor.name
+    if name not in catalog.manifests:
+        known = ", ".join(sorted(catalog.manifests))
+        raise FileNotFoundError(
+            f"no Magic tool configuration for PDK {name!r} (known: {known})"
+        )
+    return _locate_runfile(catalog.manifests[name]).read_bytes()
+
+
+def extraction_config(pdk: Pdk) -> extraction_config_pb2.ExtractionConfig:
+    """The configured `ExtractionConfig` (`PdkInfo.extraction.config`) of `pdk`."""
+    return extraction_config_pb2.ExtractionConfig.FromString(
+        _config_bytes(_EXTRACTION_CATALOG_RLOCATION, pdk)
+    )
+
+
+def lvs_config(pdk: Pdk) -> lvs_config_pb2.LvsConfig:
+    """The configured `LvsConfig` (`PdkInfo.lvs.config`) of `pdk`."""
+    return lvs_config_pb2.LvsConfig.FromString(
+        _config_bytes(_LVS_CATALOG_RLOCATION, pdk)
+    )
 
 
 def _environment(pdk: Pdk) -> dict[str, str]:
@@ -59,12 +108,12 @@ def _magic(
     """Runs a Tcl script in batch Magic, in `workdir`, which fails unless
     Magic exits successfully. Magic writes its full output to `magic.log` in
     `workdir`, what it prints and then its errors, which it prints apart.
-    With `parasitics`, Magic loads the parasitic extraction's copy of the
-    PDK's tech file, where the PDK has one (`extraction_magicrc`)."""
+    With `parasitics`, Magic loads the extraction tool's configured rc file
+    (`ExtractionConfig.magicrc`); otherwise it loads the LVS tool's configured
+    rc file (`LvsConfig.magicrc`)."""
     workdir.mkdir(parents=True, exist_ok=True)
     (workdir / "script.tcl").write_text(script + "\nquit -noprompt\n")
-    verification = pdk.descriptor.verification
-    rc = (parasitics and verification.extraction_magicrc) or verification.magicrc
+    rc = extraction_config(pdk).magicrc if parasitics else lvs_config(pdk).magicrc
     start = ["-rcfile", str(pdk_lib.root(pdk) / rc)]
     command = [str(magic), "-dnull", "-noconsole", *start, "script.tcl"]
     result = subprocess.run(

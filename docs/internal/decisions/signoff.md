@@ -167,7 +167,8 @@ variants), running `//ledare/signoff/judge` over `signoff_arguments`
 layout-only owners in circuit-only mode), transient figures, and DRC deck
 configurations (`drc_tool.config`, wired to `//third_party/drc/<pdk>:decks` on
 each real PDK; separate from `drc_tool.decks`, which carries the runner's
-`drc_config` so editing judge config reruns no DRC). The judge writes one JUnit
+`drc_config`, so that a file only the judge reads can change without rerunning
+DRC; the bundled PDKs' `decks.txtpb` reaches both). The judge writes one JUnit
 case per entry of the PDK's list (marking unimplemented and spec-held entries
 skipped with their reason per decision 27), prints what the reports say, writes
 them as textproto to its undeclared outputs with KLayout's `drc/drc.lyrdb`, and

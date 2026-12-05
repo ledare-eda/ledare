@@ -30,10 +30,20 @@ layout pools that make no action where a PDK lists none (#114), the sweep's
 attribution fixture and its guarantee in words (#126), and `ledare_estimate`
 (#116), which are done. The toolbox moves (planners and each check family with
 its per-tool configuration, split as
-[Step 2's toolbox split](#step-2s-toolbox-split) maps them), catalogue removal,
-and Gate M's custom PDK follow in order. Revised on 2026-12-01 after an
-independent review, which found readers of a PDK's facts that the design had
-given no place
+[Step 2's toolbox split](#step-2s-toolbox-split) maps them: 2.13 #141, 2.14
+#148, 2.15a #153, and 2.17 #150 merged; 2.15b/2.16, 2.18 catalogue removal, and
+2.19 Gate M's custom PDK follow in order). Step 3 is done (#118 3.1
+`ledare_layout_tool`/`PdkInfo`, #129 3.2 typed extraction, #132 3.5 LVS, #134
+3.6 fill, #133 3.3 typed extraction readers, #137 3.4 re-scoped extraction crate
+move with SPICE text kept until step 6, #159 3.7 PDK-independent DRC runner and
+`ledare/toolbox/drc`, and 3.8 docs, measurements and `exec_compatible_with`
+refusal; see [Step 3 measurements](#step-3-measurements)). Step 4 is in
+progress: 4.1 (#154, `ledare_simulator` and `PdkInfo.simulator`), 4.2 (#155,
+solve program to `ledare/toolbox/ngspice/solver`), and 4.3a (#158, deck
+compiler, merge, and models' rules to `ledare/toolbox/ngspice`) are merged; 4.3b
+(the descriptor strip removing `Simulation` and `Verification`'s dead tool
+fields together) waits on 2.18. Revised on 2026-12-01 after an independent
+review, which found readers of a PDK's facts that the design had given no place
 ([What crosses the boundary today](#what-crosses-the-boundary-today)).
 
 Revised again on 2026-12-03, as three pieces of work have landed since:
@@ -757,12 +767,13 @@ and `antenna` in one action today, and the sign-off program fourteen hazards in
 another. Each run's report is its own actions' output, cached on its own: an
 edit of one tool's configuration reruns that run alone. A run's inputs are what
 its tool's target says that it reads. A tool may state its run as more than one
-action, each explicit in the action graph: DRC's is two, as `layout_drc` has
-them today (`ledare/layout/layout.bzl`), the DRC package's run of its decks,
-`LedareDrc`, and Ledare's adaptation of that run's output into the report, which
-the table and the test read. Today's 25 entries of the two PDKs are 11 runs on
-each, as they are 11 reports today
-([The user's decisions](#the-users-decisions), 21).
+action, each explicit in the action graph: DRC's is two, as the sign-off reports
+target declares them today (`_drc_run` in `ledare/signoff_reports.bzl`, through
+`drc_actions` in `ledare/layout/layout.bzl`; `layout_drc` keeps them for the DRC
+variants fixture alone), the DRC package's run of its decks, `LedareDrc`, and
+Ledare's adaptation of that run's output into the report, which the table and
+the test read. Today's 25 entries of the two PDKs are 11 runs on each, as they
+are 11 reports today ([The user's decisions](#the-users-decisions), 21).
 
 **An output group of each entry,** named by its key, holds the report of the run
 that answers it, so that
@@ -1056,46 +1067,71 @@ lists.
 
 ### The layout tools
 
-`PdkInfo` names a program for each, with the files that it reads:
+`PdkInfo` names a configured tool for each of `extraction`, `lvs`, and `fill`
+(`ledare_layout_tool` / `PdkLayoutToolInfo`, closed by `kind`, replacing the
+`PdkInfo.physical_verification` and `fill_files` depsets that step 1 had added),
+with its executables, external EDA tools (`cfg = "exec"`), PDK files, and tool
+configuration:
 
 | Tool | In | Out | Toolbox implementation |
 | -- | -- | -- | -- |
-| DRC | A layout | Findings | The DRC package's runner, with the PDK's deck configuration |
-| Extraction | A layout, its cells, the circuit | The extraction's result ([below](#the-extractions-result)) | Magic |
-| LVS | A layout, the circuit | A verdict in Ledare's format, and the tool's own report beside it | netgen |
-| Fill | A drawn layout, its cells, the circuit | The filled layout, and the counts of what it left out of each placed block | The PDK's KLayout script or Magic style |
+| DRC | A layout | Findings (`DrcReport` and `drc.lyrdb`) | The PDK-independent DRC package runner (`//third_party/drc:check` via `ledare/toolbox/drc:drc_program`) with `drc_tool(decks = ..., config = ...)` and `drc_adapt` |
+| Extraction | A layout, its cells, the circuit | The extraction's typed result (`ledare.Extraction`, [below](#the-extractions-result)), plus its SPICE text until step 6 | Magic (`magic_extraction`, `ExtractionConfig`) |
+| LVS | A layout, its drawn circuit (`LedareLayoutInfo.drawn_circuit`) | Reference netlist (`<name>.spice`), a verdict in Ledare's format (`LvsReport`), and netgen's own report beside it | Reference netlist writer + Magic and netgen (`netgen_lvs`, `LvsConfig`) |
+| Fill | A drawn layout, its cells, the circuit | The filled layout, counts of what it left out of each placed block, and mirrored-fill counts (`mirrored_program`) | The PDK's KLayout script or Magic style (`pdk_fill`, `FillConfig`) |
 
-DRC is a tool that the PDK's list names, run by the sign-off reports' target
-([The checks](#the-checks)); extraction, LVS and fill are the stages' targets'
-own. Each is a package of the toolbox, `ledare/toolbox/<tool>`
+DRC is a check tool (`ledare_check_tool(shape = "drc")`, wrapped by `drc_tool`
+in `ledare/toolbox/drc/defs.bzl`) that the PDK's list names, run by the sign-off
+reports' target (`signoff_reports.bzl`, rather than a standalone `layout_drc`
+target; [The checks](#the-checks)). Extraction, LVS, and fill are optional
+attributes on `ledare_pdk` for the stages' targets (`layout_extraction`,
+`layout_lvs`, and `block_layout`'s fill actions); a circuit-only PDK needs none,
+and a layout rule on a PDK that omits its kind fails at analysis. Each is a
+package of the toolbox, `ledare/toolbox/<tool>`
 ([The user's decisions](#the-users-decisions), 15): `extraction` (Magic), `lvs`
-(netgen), `fill`, and `drc`.
+(netgen, including `LedareReferenceNetlist`, moved from `block_layout` into
+`layout_lvs` as its first action), `fill` (both fill and mirrored-fill
+programs), and `drc`. The shared EDA tool-runner crate
+(`//ledare/layout:eda_rust`) stays in the framework, which the toolbox packages
+depend on.
 
-The DRC package splits along a line that it already has. Its runner, its report
-format and its ledger's machinery are the tool, and stay in `third_party/drc`,
-as they hold third-party code; `ledare/toolbox/drc` holds an alias of the
-runner, by which a PDK's package names it, and the DRC logic that Ledare writes,
-as the arguments of DRC's run and its reading of the package's report. The
-package's `sky130A/` and `gf180mcuD/` directories are each PDK's deck
-configuration, which the PDK's package hands to the tool; the tool's BUILD file
-names neither. The directories stay under `third_party/`, as they hold material
-adapted from the foundries' sources. `third_party/pdk`'s repository rules and
-patches stay there for the same reason, and the PDK's package depends on them.
+The DRC package splits along a line that it already has. Its runner
+(`//third_party/drc:check`), its report format and its ledger's machinery are
+the tool, and stay in `third_party/drc`, as they hold third-party code;
+`ledare/toolbox/drc` holds the runner's alias (`drc_program`), the report
+adapter (`drc_adapt`, moved from `ledare/signoff/drc`), and `drc_tool`, while
+`DrcReport` and `drc_actions` (the closed shape's action declaration) stay in
+the framework. The package's `sky130A/` and `gf180mcuD/` directories each expose
+a `drc_config` target bundling their decks, output kinds, own decks, PDK root
+marker, and only the PDK files the decks read; `drc_tool` passes it via `decks`
+to the runner separately from the judge's `config` (the compiled `drc.Decks`
+proto that the sign-off judge already read), so a file that only the judge reads
+can change without rerunning DRC, and `third_party/drc/BUILD.bazel` names no
+PDK. The bundled PDKs pass the same compiled decks through both attributes
+today, so an edit of their `decks.txtpb` reruns DRC and the judge; 2.18 gives
+the judge configuration of its own. The directories stay under `third_party/`,
+as they hold material adapted from the foundries' sources. `third_party/pdk`'s
+repository rules and patches stay there for the same reason, and the PDK's
+package depends on them.
 
 The fill tool's request and result are what
 [fill_under_parents.md](done/fill_under_parents.md) builds: the tool fills each
-block with its placers' shapes in view. The fill's policy stays in the
-descriptor ([What stays in the descriptor](#what-stays-in-the-descriptor)), and
-the extraction's refusal of a fill square that touches drawn metal is Ledare's
-own check of the tool's result, on any PDK.
+block with its placers' shapes in view. The fill's policy (`layers`, `marks`,
+`mirrored`, `reading`) stays in the descriptor
+([What stays in the descriptor](#what-stays-in-the-descriptor)), while the
+generator (`klayout` or `magic`) lives in the fill tool's `FillConfig`, and the
+extraction's refusal of a fill square that touches drawn metal is Ledare's own
+check of the tool's result, on any PDK.
 
 #### The extraction's result
 
-An extracted netlist is SPICE text in the circuit today (`ExternalSpice.spice`),
-in a strict grammar that the netlister parses and writes again, under a header
-of comment lines that carry what else the extraction found. The extraction tool
-writes one typed message instead, and no format of Ledare's holds SPICE text. It
-holds:
+An extracted netlist was SPICE text in the circuit (`ExternalSpice.spice`), in a
+strict grammar that the netlister parsed and wrote again, under a header of
+comment lines that carried what else the extraction found. The extraction tool
+writes a typed `ledare.Extraction` message (`ledare/circuit/extraction.proto`, a
+framework proto because framework code reads it), and generates the SPICE text
+from that message via the shared card writer so the two agree by construction.
+It holds:
 
 - **the devices,** each with its cell, its nets and the parameters that the
   extraction measured of it, by the names that the PDK's cell takes them by. A
@@ -1107,17 +1143,23 @@ holds:
   were taken out, and the diffusions' estimates.
 
 The hash still ties the result to the LVS verdict of the same layout, and a
-reader refuses a result whose layout didn't pass. Step 3 moves the readers of
-the header and of the netlist to the message, the deck compiler among them,
-which writes the same cards from it; that the decks' bytes are the same is what
-step 3's MR shows.
+reader refuses a result whose layout didn't pass. Step 3 moved the readers of
+the header and of the netlist—the block under test (including finger placement,
+coupling, and resting marks), the deck compiler (receiving the message through
+`compile.proto`'s `Annotated.extraction` rather than a `Module` body on
+`circuit.proto`), the runner's probe walk, and the symmetry check—onto the typed
+message, so symmetry no longer links the extraction crate (which moved to
+`ledare/toolbox/extraction` in #137), and the deck compiler writes the same
+cards from it; step 3's #133 verified that every compiled deck's and planning
+request's bytes stayed identical.
 
 Until step 6, an extracted block's module keeps its SPICE text, the card
 writer's of the message, beside the message. Every testbench's name is a hash of
 its circuit, the module's text included, so a module without it would rename
 every post-layout testbench and simulate it again; and a body of the message in
-`circuit.proto` would run every program that reads the circuit again, for the
-same outputs. Step 6 simulates everything again anyway, and drops the text.
+`circuit.proto` would run every program that reads the circuit (extraction, LVS,
+and every sign-off report) again, for the same outputs. Step 6 simulates
+everything again anyway, and drops `ExternalSpice` and the text.
 
 ### The simulator
 
@@ -1403,9 +1445,10 @@ reruns below say which of those it keeps; its gate shows them.
 
 The order: step 1 waits until arrow_waveforms.md's step 4 has merged, as both
 edit the pool rules and step 1 reruns every simulation once by moving the PDK's
-files. Steps 2 and 4 follow step 1, step 3 follows step 2, whose list hands a
-PDK's deck configuration to the DRC runner, and step 6 follows steps 4 and 5.
-Steps 4 to 6 are written on Arrow's results.
+files. Steps 2 and 4 follow step 1, step 3's DRC PR (3.7, #159) merged ahead of
+step 2's 2.18 by adding `decks` beside `drc_tool`'s existing judge-only
+`config`, and step 6 follows steps 4 and 5. Steps 4 to 6 are written on Arrow's
+results.
 
 1. **`ledare_pdk`, `PdkInfo`, the PDKs' packages, and blocks that name them by
    label.** The two PDKs' files move from `ledare/pdk` to `pdks/<pdk>`, under
@@ -1494,18 +1537,44 @@ Steps 4 to 6 are written on Arrow's results.
    writes the same requests: the step moves no model, kernel or path of a solver
    action. What moves to the toolbox and what stays, PR by PR, is
    [Step 2's toolbox split](#step-2s-toolbox-split).
-3. **The layout tools.** The DRC package's runner apart from the PDKs' deck
-   configurations; extraction, LVS and fill named by `PdkInfo`, and moved to
-   `ledare/toolbox/extraction`, `lvs` and `fill`; `ledare/toolbox/drc`, the
-   alias of the runner and Ledare's DRC logic, DRC's run kept two actions, the
-   decks' run and its adaptation; the tools' part of `Verification` out of
-   `pdk.proto`; the extraction's result as a typed message, and its readers on
-   it, the extracted module keeping its SPICE text until step 6
-   ([The extraction's result](#the-extractions-result)). The fill tool's
-   interface is what [fill_under_parents.md](done/fill_under_parents.md) builds,
-   which is built first. Reruns DRC, LVS, extraction and fill, every reader of
-   an extraction, and the deck compilations. No simulation, where the decks keep
-   their bytes, as the step moves no model, kernel or path of a solver action.
+3. **The layout tools (done: #118, #129, #132, #134, #133, #137, #159, 3.8).**
+   The DRC package's runner apart from the PDKs' deck configurations (`decks` on
+   `drc_tool` beside its existing judge-only `config`, merged in #159 ahead of
+   step 2's 2.18 because nothing in 3.7 needed 2.18 first); extraction, LVS and
+   fill named by `PdkInfo` (`ledare_layout_tool` with closed `kind`, replacing
+   step 1's `PdkInfo.physical_verification` and `fill_files`), and moved to
+   `ledare/toolbox/extraction`, `lvs` (with `LedareReferenceNetlist` moved from
+   `block_layout` into `layout_lvs`) and `fill`; `ledare/toolbox/drc`, holding
+   the runner alias, `drc_adapt` and `drc_tool`, while `DrcReport` and
+   `drc_actions` stay in the framework and DRC's run stays two actions in
+   `signoff_reports.bzl`; the extraction's result as a typed `ledare.Extraction`
+   message (`ledare/circuit/extraction.proto`, passed to the deck compiler via
+   `Annotated.extraction` in `compile.proto`), with the block under test, deck
+   compiler, runner probes and symmetry check on it so symmetry no longer links
+   the extraction crate. Two departures from the original sketch:
+   - **3.4 re-scoped (#137):** the extraction crate moved to
+     `ledare/toolbox/extraction` and the DUT's remaining text readers switched
+     to the typed message, while `ExternalSpice` and the extracted module's
+     SPICE text stay in the circuit until step 6 because testbench names hash
+     the circuit text (removing it would rerun every post-layout simulation) and
+     `circuit.proto` is linked by extraction, LVS and every sign-off report
+     ([The extraction's result](#the-extractions-result)).
+   - **`Verification`'s dead tool fields stay in `pdk.proto` until step 4.3b:**
+     stripping them changes the compiled descriptor's bytes (~13,200 non-runfile
+     actions, every layout drawing among them), so they leave together with
+     `Simulation` in step 4.3b (one rerun for both), held equal to the tools'
+     configurations by `descriptor_agreement_test` in
+     `ledare/toolbox/{extraction,lvs,fill}`. Their readers outside the tools
+     move to the tools' configuration before the strip: `extraction_check.py`'s
+     `descriptor_config` (it feeds the mirror calibration's
+     `LedareFixtureInputs`), and `lvs_check.py`'s `descriptor_config`, the
+     fallback that `//framework_tests/private:stick_draw_report -- --check` and
+     the stick tests reach. The fill tool's interface is what
+     [fill_under_parents.md](done/fill_under_parents.md) builds, which was built
+     first. Reran DRC, LVS, extraction and fill (one tool per PR, byte-identical
+     outputs), every reader of an extraction, and the deck compilations, with no
+     simulation rerun. Before-and-after counts are in
+     [Step 3 measurements](#step-3-measurements).
 4. **The ngspice simulator as a package, behind `PdkInfo`.** The deck compiler,
    the merge tool, the kernel and the models' rules move to
    `ledare/toolbox/ngspice`, and `Simulation`, the cell devices and the models'
@@ -1523,9 +1592,10 @@ Steps 4 to 6 are written on Arrow's results.
    which compile their decks in their own processes. These depend on the
    toolbox's ngspice package, not on a PDK's package, which `ledare` uses from
    tests alone from step 1 on. The test that the framework doesn't depend on the
-   toolbox names the spec's conditions and the symmetry calibration, framework
-   code, as its two exceptions, and step 6 removes them. The layout pool
-   planners are no exception: they are the toolbox's own from step 2
+   toolbox names the symmetry calibration, framework code, as its one exception
+   (#158), and step 6 removes it; the spec's conditions read the simulator's
+   configuration in a framework format and need none. The layout pool planners
+   are no exception: they are the toolbox's own from step 2
    ([The dependency test](#the-dependency-test)), one toolbox package depending
    on another, and they keep the compiler's interface until step 6. The mend of
    the solver's wiring landed separately (#89): `LedareRemoveStaleResults` reads
@@ -1552,7 +1622,7 @@ Steps 4 to 6 are written on Arrow's results.
    writing their units and the read-back into the session's directory; the map
    of model sets in the merge's, the providers' and the readers' places; the
    runner and the sign-off checks' pools on them, the in-process callers too,
-   and step 4's two exceptions gone; and the extracted module without its SPICE
+   and step 4's one exception gone; and the extracted module without its SPICE
    text, which step 3 kept ([The extraction's result](#the-extractions-result)).
    It waited for [measurement_api.md](done/measurement_api.md)'s steps 7 and 8,
    which have since left one deck compiler, so it waits only for steps 4 and 5.
@@ -1561,6 +1631,45 @@ Steps 4 to 6 are written on Arrow's results.
    step holds its sessions' members, its decks and its decoded results to what
    they were, not its requests' bytes. Its interfaces, formats, reruns and gate
    are [Step 6 in detail](#step-6-in-detail)'s.
+
+## Step 3 measurements
+
+Target and action counts over `//...` and `aquery deps(//...)`, counted before
+step 3 at `origin/main` `fb37a1c97` (step 2.8 merged) and after step 3.7 at
+`origin/main` `4e6f156b1` (step 3.1–3.7, step 2.9–2.14, 2.15a and 2.17, and step
+4.1–4.3a merged, with 2.15b and 2.16 waiting on #125; solver actions
+`LedareSimulate` are `map_directory` templates expanded at execution and are not
+counted by `aquery`):
+
+| What | Before (`fb37a1c97`) | After (`4e6f156b1`) |
+| -- | -- | -- |
+| Targets of `//...` (`bazel query //... --output=label_kind`) | 41,102 | 43,428 |
+| Top-level targets analysed by `aquery deps(//...)` | 18,928 | 19,857 |
+| `block_layout` / `layout_extraction` / `layout_lvs` / `layout_gds` targets | 255 / 253 / 253 / 255 | 270 / 267 / 267 / 266 |
+| `signoff_reports` targets (each runs DRC where its PDK lists it) | 274 | 295 |
+| `layout_drc` (DRC variants fixture) / `_drc_check` (DRC package's own) | 1 / 3 | 1 / 3 |
+| `LedareExtract` | 255 | 267 |
+| `LedareLvs` | 253 | 264 |
+| `LedareReferenceNetlist` (moved from `block_layout` into `layout_lvs` in #132) | 303 | 264 |
+| `LedareFill` / `LedareFillMirrored` | 303 / 303 | 318 / 318 |
+| `LedareDrc` / `LedareDrcAdapt` / `DrcCheck` / `LedareDrcFixture` | 270 / 270 / 3 / 1 | 283 / 283 / 3 / 1 |
+| `LedareMeasurementCompile` (total: post-layout / before layout) | 1,055 (416 / 639) | 1,091 (432 / 659) |
+| `LedarePlan` / `LedareMerge` | 3,636 / 3,636 | 3,779 / 3,779 |
+| Readers of `*_extracted.spice` | `LedareBlockUnderTest` 228, `LedareSymmetryReadings` 257, `LedarePlan` 1,031 (symmetry), 12 `RunfilesTree`, 1 `Genrule` | 0 `Ledare*` actions (1 `Genrule`, 14 `PythonZipper`, 15 `RunfilesTree`; 30 total) |
+| Readers of block `*_extraction.binpb` (excluding PDK `ExtractionConfig` inputs of `LedareExtract`) | — | `LedareBlockUnderTest` 236, `LedareSymmetryReadings` 268, `LedarePlan` 1,079, 1 `RunfilesTree` (1,584 total) |
+| Readers of `block_under_test.binpb` (before and after layout) | `LedareRunnerPlan` 544, `LedareRunnerExtract` 543, `LedareRunnerReport` 544, `LedareRunnerAdvance` 273, `LedareFigureRequests` 23, bench views 40 | `LedareRunnerPlan` 562, `LedareRunnerExtract` 561, `LedareRunnerReport` 561, `LedareRunnerAdvance` 291, `LedareFigureRequests` 23, bench views 40, 1 `PythonZipper`, 1 `RunfilesTree` (2,040 total) |
+| Readers of `*_lvs_report.binpb` | `LedareBlockUnderTest` 228, `LedareSignoffData` 14, `LedareSweepTable` 6, 685 `RunfilesTree` | `LedareBlockUnderTest` 236, `LedareSignoffData` 14, `LedareSweepTable` 7, 15 `PythonZipper`, 722 `RunfilesTree` (994 total) |
+| Readers of the PDKs' compiled descriptors (`gf180mcuD.binpb`, `sky130A.binpb`) | 18,345 total (~12,900 excl. `RunfilesTree`, `PythonZipper`, `PdkNames`: `LedareLayout` 303, `Stick*` 648, `Script*` 174, 317 subcell templates, `LedarePlan` 2,444, `LedareBlockUnderTest` 544, `LedareModels` 16, ...) | 18,711 total (13,204 excl. `RunfilesTree` 2,341, `PythonZipper` 1,275, `PdkNames` 1,891: `LedareLayout` 321, `Stick*` 690, `Script*` 182, 337 subcell templates, `LedarePlan` 2,551, `LedareBlockUnderTest` 562, `LedareModels` 16, ...) |
+
+Overall target and action counts grew between `fb37a1c97` and `4e6f156b1` from
+other PRs landing in parallel (step 2.9–2.17, step 4.1–4.3a, and new
+fixtures/blocks), while step 3's structural shifts are directly visible:
+`LedareReferenceNetlist` dropped from 303 (equal to `LedareFill`, inside
+`block_layout`) to 264 (equal to `LedareLvs`, inside `layout_lvs`, 54 fewer than
+`LedareFill`'s 318); all `Ledare*` readers of `*_extracted.spice` dropped from
+1,516 to 0 as they moved onto `*_extraction.binpb` (1,583 `Ledare*` actions);
+and descriptor readers remain at 13,204 non-runfile/lint actions until step 4.3b
+strips the retained dead `Verification` tool fields together with `Simulation`.
 
 ## Step 2's toolbox split
 
@@ -1704,11 +1813,12 @@ layout's tests of the extraction (`//ledare/layout:extraction_fingers_test` to
 fixture PDKs and tools of `//ledare/tests/pdk_packages_test`, `ledare/signoff`'s
 conformance tests and fixture pools, the agreement tests, and every test that
 uses a real PDK, whose package uses the toolbox
-([The user's decisions](#the-users-decisions), 13). Step 4 names two exceptions,
-the spec's conditions and the symmetry calibration, framework code that reads
-the ngspice simulator's configuration or links its compiler. The layout pools'
-planners link the compiler too, but they are the toolbox's own from 2.13, one
-toolbox package depending on another.
+([The user's decisions](#the-users-decisions), 13). Step 4 names one exception,
+the symmetry calibration, framework code that links the ngspice simulator's
+compiler (#158). The spec's conditions read the simulator's configuration in a
+framework format and need none. The layout pools' planners link the compiler
+too, but they are the toolbox's own from 2.13, one toolbox package depending on
+another.
 
 ### The moves
 
@@ -3047,13 +3157,13 @@ PDK's solve program:
 ### What planning reads of the simulator
 
 Step 4 leaves three of Ledare's planners reading the ngspice package's
-configuration or linking its compiler: the spec's conditions and the symmetry
-calibration, framework code and the dependency test's two exceptions, and the
-toolbox's layout pool planners, which link the compiler as one toolbox package
-links another. And the spec report reads the documented matching of
-`Pdk.simulation.mismatch_cells` (`record_chosen` in
-`ledare/spec/runner/report.rs`). Step 6 gives each what it reads in Ledare's
-format:
+configuration or linking its compiler: the spec's conditions, which read the
+simulator's configuration in a framework format; the symmetry calibration,
+framework code and the dependency test's one exception; and the toolbox's layout
+pool planners, which link the compiler as one toolbox package links another. And
+the spec report reads the documented matching of `Pdk.simulation.mismatch_cells`
+(`record_chosen` in `ledare/spec/runner/report.rs`). Step 6 gives each what it
+reads in Ledare's format:
 
 - **A session's samples, the simulator's corners and the matching that its
   models add.** `ledare_pdk` writes, from its simulator's attributes, a small

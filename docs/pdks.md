@@ -246,8 +246,10 @@ and refused on other shapes) takes a `drc_config` target (from
 compiled `drc.Decks` proto, optional `output_kinds`, own decks, PDK root marker,
 and the PDK files the decks read, which the DRC runner reads via `--config`,
 `--output-kinds`, `--pdk-root`, and `--package-root`; `config` stays judge-only
-(the PDK's compiled `drc.Decks` proto, verified by the sign-off judge), so
-changing `config` never reruns DRC. A `memory_mb` other than 0, 512 or 1024
+(the PDK's compiled `drc.Decks` proto, verified by the sign-off judge), so a
+file that only `config` carries can change without rerunning DRC. The bundled
+PDKs pass the same compiled decks through both, so an edit of their
+`decks.txtpb` reruns DRC and the judge. A `memory_mb` other than 0, 512 or 1024
 fails that tool's runs alone, in each block's sign-off reports. Entries that
 name one configured tool share one run of it, whatever their order in `checks`.
 
@@ -426,7 +428,10 @@ fill tools on `ledare_pdk` through the optional `extraction`, `lvs`, and `fill`
 attributes (exposed as `PdkInfo.extraction`, `PdkInfo.lvs`, and `PdkInfo.fill`).
 A circuit-only PDK needs none of them; a layout rule (`block_layout`,
 `layout_lvs`, or `layout_extraction`) on a PDK that omits the tool of its kind
-fails at analysis, naming the PDK and the missing kind.
+fails at analysis, naming the PDK and the missing kind. DRC is declared as a
+check tool (`drc_tool` in `@ledare//ledare/toolbox/drc:defs.bzl`, wrapping
+`ledare_check_tool(shape = "drc")`) and attached to the PDK's `checks` list
+([below](#the-drc-tools-configuration)).
 
 Each layout tool is a `ledare_layout_tool` target (loaded from
 `@ledare//ledare:pdk.bzl`, returning `PdkLayoutToolInfo`), closed by `kind`
@@ -452,19 +457,20 @@ Each layout tool is a `ledare_layout_tool` target (loaded from
   Bazel action metadata.
 
 A layout tool's executables are built for the tool target's execution platform,
-while the layout's own actions run them on the layout target's. Leave
-`exec_compatible_with` unset on a `ledare_layout_tool` target, so that both are
-the default execution platform; a build on more than one kind of execution
-platform isn't supported yet.
+while the layout's own actions run them on the layout target's.
+`ledare_layout_tool` refuses `exec_compatible_with` at analysis, so that both
+stay on the default execution platform; a build on more than one kind of
+execution platform isn't supported yet.
 
 Ledare's toolbox provides thin macros wrapping its bundled executables so a PDK
 package passes only its PDK files and tool configuration:
 
-| Macro | Package | Kind | Purpose |
+| Macro | Package | Kind / shape | Purpose |
 | -- | -- | -- | -- |
-| `magic_extraction` | `@ledare//ledare/toolbox/extraction:defs.bzl` | `extraction` | Wraps Ledare's Magic parasitic extraction executable and Magic, with the tool's configuration, `config` |
-| `netgen_lvs` | `@ledare//ledare/toolbox/lvs:defs.bzl` | `lvs` | Wraps Ledare's reference-netlist writer, Magic + netgen LVS executable, Magic, and netgen, with the tool's configuration, `config` |
-| `pdk_fill` | `@ledare//ledare/toolbox/fill:defs.bzl` | `fill` | Wraps Ledare's fill and mirrored-fill executables, KLayout, and Magic, with the tool's configuration, `config` |
+| `magic_extraction` | `@ledare//ledare/toolbox/extraction:defs.bzl` | `extraction` (`ledare_layout_tool`) | Wraps Ledare's Magic parasitic extraction executable and Magic, with the tool's configuration, `config` |
+| `netgen_lvs` | `@ledare//ledare/toolbox/lvs:defs.bzl` | `lvs` (`ledare_layout_tool`) | Wraps Ledare's reference-netlist writer, Magic + netgen LVS executable, Magic, and netgen, with the tool's configuration, `config` |
+| `pdk_fill` | `@ledare//ledare/toolbox/fill:defs.bzl` | `fill` (`ledare_layout_tool`) | Wraps Ledare's fill and mirrored-fill executables, KLayout, and Magic, with the tool's configuration, `config` |
+| `drc_tool` | `@ledare//ledare/toolbox/drc:defs.bzl` | `drc` (`ledare_check_tool`) | Wraps the PDK-independent DRC runner and Ledare's report adapter, with `decks` (`drc_config`, read by the runner) and judge-only `config` (compiled `drc.Decks`) |
 
 Example declaration in a PDK package:
 
@@ -623,6 +629,36 @@ klayout {
   PDK's package.
 - Fill policy (`layers`, `marks`, `mirrored`, `reading`) stays in the PDK
   descriptor (`Verification.fill`).
+
+### The DRC tool's configuration
+
+Unlike extraction, LVS, and fill, DRC is a PDK-listed sign-off check tool
+(`ledare_check_tool(shape = "drc")`), wrapped by `drc_tool` in
+`@ledare//ledare/toolbox/drc:defs.bzl` and referenced by `ledare_check` entries
+(such as `drc` and `antenna`) on `ledare_pdk.checks`:
+
+```starlark
+load("@ledare//ledare/toolbox/drc:defs.bzl", "drc_tool")
+
+drc_tool(
+    name = "drc_tool",
+    config = ["//third_party/drc/my_pdk:decks"],
+    decks = "//third_party/drc/my_pdk:drc_config",
+)
+```
+
+- **`decks`** (required for `shape = "drc"`): a `drc_config` target
+  (`@ledare//third_party/drc:defs.bzl`, returning `DrcConfigInfo`) bundling the
+  compiled `drc.Decks` proto, optional output-kinds table, package-owned decks,
+  PDK root marker, and only the PDK files the decks read. The PDK-independent
+  DRC runner (`@ledare//ledare/toolbox/drc:drc_program`, aliasing
+  `@ledare//third_party/drc:check`) reads `decks` via `--config`,
+  `--output-kinds`, `--pdk-root`, and `--package-root`.
+- **`config`**: the judge's configuration (the PDK's compiled `drc.Decks` proto,
+  read by `<block>_<pdk>_signoff`, not passed to the DRC runner by this
+  attribute). A file that only `config` carries can change without rerunning
+  DRC. The bundled PDKs pass the same compiled `decks.txtpb` through both
+  attributes, so an edit of it reruns DRC and the judge.
 
 ## Simulator
 

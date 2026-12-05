@@ -489,7 +489,16 @@ that. [Details](decisions/pdks_and_tools.md#estimates).
 
 **Tools and PDKs are pinned and hermetic.** Simulation, DRC and LVS use the same
 PDK files; host tools and machine-local paths cannot define a build's result.
-[Details](decisions/pdks_and_tools.md).
+Each PDK names its layout tools (`extraction`, `lvs`, and `fill` via
+`ledare_layout_tool` / `PdkLayoutToolInfo`, closed by `kind`, refusing
+`exec_compatible_with` at analysis, wrapped by `magic_extraction`, `netgen_lvs`,
+and `pdk_fill` in `ledare/toolbox/{extraction,lvs,fill}` with their own
+`ExtractionConfig`, `LvsConfig`, and `FillConfig` files), its DRC check tool
+(`drc_tool` in `ledare/toolbox/drc`, with `decks` taking a
+`third_party/drc/<pdk>:drc_config` for the PDK-independent runner separately
+from judge-only `config`), and its simulator (`ledare_simulator` /
+`PdkSimulatorInfo`, wrapped by `ngspice_simulator` in `ledare/toolbox/ngspice`)
+on `ledare_pdk`. [Details](decisions/pdks_and_tools.md).
 
 ## Layout
 
@@ -517,25 +526,26 @@ of it, so an edit of a subcell that changes neither reruns none of them.
 [a diagram's](decisions/routing.md#stick-diagrams).
 
 **A block carries its own fill, and a parent routes over a block on `m1` to
-`m5`, where the block's fill gives way to its metal.** The PDK's own generator
-fills each block's cell; its extraction reads the fill as floating metal, and
-every check and post-layout spec includes it. Marks over the box keep a parent's
-fill and a chip's off it. A placed block's fill gives way to the metal that its
-placers draw over it on the metals that blocks route on, in a fill cell of the
-placement's own, which the top's fill cell places, and the extraction refuses a
-fill square that touches its conductor; the parent's sign-off table lists the
-squares that each placement gave up. `finish` refuses a parent's shape over a
-block's fill on the other layers that the PDK fills, diffusion, poly and
-sky130A's li. Where the PDK's rules cap the top plate over one merged bottom
-plate (gf180mcuD's MIMTM.11; sky130A has none), `finish` merges the bottom
-plate's metal of the whole layout, its placed blocks' with it, as the deck does,
-and refuses a piece whose top plate passes the cap, naming the blocks that it
-joins. The lowering reads a row of cells' cells' own shapes on `m1` to `m5` as
-objects of their own, with their spaces, of their own net the decks' space
-alone, and holds no routing off a cell's fill; a row's own tracks may complete
-over it. No block leaves a layer open: every block has its fill and its marks on
-every layer that the PDK fills, and a block states nothing for its parents.
-[Details](decisions/layout_library.md#composition);
+`m5`, where the block's fill gives way to its metal.** The PDK's own generator,
+configured on the PDK's fill tool (`PdkInfo.fill`, `FillConfig`; fill policy
+stays in the descriptor), fills each block's cell; its extraction reads the fill
+as floating metal, and every check and post-layout spec includes it. Marks over
+the box keep a parent's fill and a chip's off it. A placed block's fill gives
+way to the metal that its placers draw over it on the metals that blocks route
+on, in a fill cell of the placement's own, which the top's fill cell places, and
+the extraction refuses a fill square that touches its conductor; the parent's
+sign-off table lists the squares that each placement gave up. `finish` refuses a
+parent's shape over a block's fill on the other layers that the PDK fills,
+diffusion, poly and sky130A's li. Where the PDK's rules cap the top plate over
+one merged bottom plate (gf180mcuD's MIMTM.11; sky130A has none), `finish`
+merges the bottom plate's metal of the whole layout, its placed blocks' with it,
+as the deck does, and refuses a piece whose top plate passes the cap, naming the
+blocks that it joins. The lowering reads a row of cells' cells' own shapes on
+`m1` to `m5` as objects of their own, with their spaces, of their own net the
+decks' space alone, and holds no routing off a cell's fill; a row's own tracks
+may complete over it. No block leaves a layer open: every block has its fill and
+its marks on every layer that the PDK fills, and a block states nothing for its
+parents. [Details](decisions/layout_library.md#composition);
 [the plates'](decisions/layout_library.md#resistors-capacitors-and-diodes);
 [the lowering's](decisions/routing.md#the-lowering);
 [the extraction's](decisions/signoff.md#extraction).
@@ -623,13 +633,17 @@ in `BUILD.bazel` is held equal to the file's unfinishing processes.
 [Details](decisions/signoff.md#reports-and-their-tests);
 [declines and overrides](decisions/blocks.md#all-blocks).
 
-**Every layout is checked by signoff DRC and LVS.** DRC runs in
+**Every layout is checked by signoff DRC and LVS.** DRC runs the PDK's
+configured `drc_tool` (`decks` for the PDK-independent runner, separate from
+judge-only `config`, plus `ledare/toolbox/drc:drc_adapt`) in
 `:<block>_<pdk>_signoff_reports` (`--output_groups=drc`) and is judged by
 `:<block>_<pdk>_signoff` (`//blocks:signoff_tests --test_filter=drc`); LVS runs
-and is judged as Ledare's own invariant (`:<block>_<pdk>_lvs`,
-`//blocks:lvs_tests`). Post-layout results require passing LVS for the layout
-from which they were extracted; simulation alone cannot establish that the
-circuit is the intended one. [Details](decisions/signoff.md#post-layout-specs).
+the PDK's configured `lvs` tool (`PdkInfo.lvs`: reference netlist writer plus
+Magic/netgen comparison) and is judged as Ledare's own invariant
+(`:<block>_<pdk>_lvs`, `//blocks:lvs_tests`). Post-layout results require
+passing LVS for the layout from which they were extracted; simulation alone
+cannot establish that the circuit is the intended one.
+[Details](decisions/signoff.md#post-layout-specs).
 
 **A layout's wires and cuts are held to the PDK's electromigration limits**, and
 to Ledare's estimates of those that its source leaves out, at the DC states and
@@ -676,6 +690,11 @@ gives.
 [a stick diagram's](decisions/routing.md#stick-diagrams).
 
 **The extracted netlist retains schematic net names and wiring parasitics.**
+Extraction runs the PDK's configured `extraction` tool (`PdkInfo.extraction`,
+`ExtractionConfig`) and writes a typed `ledare.Extraction` result
+(`<name>_extraction.binpb`, read by the post-layout block under test, deck
+compiler, runner, and symmetry check, beside its SPICE text until step 6).
 Benches probe the circuit alike before and after layout; extraction retains
 coupling capacitance and wire resistance.
-[Details](decisions/signoff.md#net-names).
+[Details](decisions/signoff.md#net-names);
+[extraction](decisions/signoff.md#extraction).
