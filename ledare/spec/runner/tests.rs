@@ -1589,7 +1589,10 @@ fn a_check_that_defers_the_layout_leaves_its_tests_to_the_check_after_layout() {
     // A test that `unsimulated` leaves out waits for no check.
     assert_eq!(
         names(&["gradients"], true),
-        Ok((strings(&["response", "open", "mismatch"]), strings(&["area"])))
+        Ok((
+            strings(&["response", "open", "mismatch"]),
+            strings(&["area"])
+        ))
     );
     // Every test left to the check after layout is no error ...
     let area = spec_format::read_spec(&spec_text(

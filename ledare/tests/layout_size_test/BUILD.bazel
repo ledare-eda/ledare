@@ -108,7 +108,11 @@ py_test(
 no_layout_actions_test(
     name = "measured_prelayout_actions_test",
     size = "small",
-    expected = ["LedareBlockUnderTest", "LedareRunnerPlan", "LedareRunnerReport"],
+    expected = [
+        "LedareBlockUnderTest",
+        "LedareRunnerPlan",
+        "LedareRunnerReport",
+    ],
     targets = [
         ":measured_gf180mcuD",
         ":measured_gf180mcuD_arguments",
@@ -183,6 +187,7 @@ rules_for_tests.exceptions_extract(
 
 rules_for_tests.block_parameters(
     name = "gapped_pinned_gf180mcuD_parameters",
+    out = "gapped_pinned_gf180mcuD_parameters.binpb",
     descriptors = ":gapped_parameters_descriptors",
     file = pdk_parameters_files(
         name = "gapped_pinned_pdk_parameters",
@@ -190,7 +195,6 @@ rules_for_tests.block_parameters(
         fields = {"l": "device.core.min_length"},
     )["gf180mcuD"],
     message = "ledare.tests.GappedParameters",
-    out = "gapped_pinned_gf180mcuD_parameters.binpb",
     pdk = "gf180mcuD",
     source = "//ledare/tests/layout_size_test:gapped_pinned on gf180mcuD",
 )
@@ -229,7 +233,11 @@ py_test(
 no_layout_actions_test(
     name = "gapped_pinned_prelayout_actions_test",
     size = "small",
-    expected = ["LedareBlockUnderTest", "LedareRunnerPlan", "LedareRunnerReport"],
+    expected = [
+        "LedareBlockUnderTest",
+        "LedareRunnerPlan",
+        "LedareRunnerReport",
+    ],
     targets = [
         ":gapped_pinned_gf180mcuD_report",
         ":gapped_pinned_gf180mcuD_report_text_test",

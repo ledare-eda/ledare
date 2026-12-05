@@ -58,6 +58,9 @@ extraction.""",
     fields = {
         "block_under_test": """The File of what the block's Python wrote of
 it, a binary `BlockUnderTest` (ledare/spec/dut).""",
+        "defers_layout": """Whether the pool left the tests that need the
+block's drawn layout to the check after layout, which its reports leave too
+(the runner's `--defer-layout`, `defers_layout`).""",
         "extracted": """The File of every call's extraction, a binary
 `Responses`, by its id.""",
         "first": """The first round's calls, each type's File of binary
@@ -72,9 +75,6 @@ simulation's probes when decoding results.""",
         "tests": """The tests that the pool planned alone, each as a report
 names it, `test_<name>`, which its reports report alone (the runner's
 `--test`), or none of a pool of every test.""",
-        "defers_layout": """Whether the pool left the tests that need the
-block's drawn layout to the check after layout, which its reports leave too
-(the runner's `--defer-layout`, `defers_layout`).""",
     },
 )
 

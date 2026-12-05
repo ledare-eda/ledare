@@ -181,7 +181,9 @@ class DatasheetTest(unittest.TestCase):
         )
         # Without the report after layout, its row from the labels.
         text = datasheet.render([schematic])
-        self.assertIn("| area | area | Unchecked: left to the check after layout |", text)
+        self.assertIn(
+            "| area | area | Unchecked: left to the check after layout |", text
+        )
         self.assertIn(
             "Unchecked before layout: the check before layout reads none of the "
             "block's layout, so it leaves the tests that need the drawn layout to "

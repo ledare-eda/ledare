@@ -6,6 +6,4 @@
 
 # The gap between the tap's rail and the row, pinned at none: no room for the
 # drain's track between them, so the layout can't be drawn.
-gap {
-  nm: 0
-}
+gap { nm: 0 }

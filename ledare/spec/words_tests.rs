@@ -600,8 +600,10 @@ fn a_test_left_to_the_check_after_layout_is_a_line_of_its_own() {
     }];
     assert_eq!(
         describe_left_to_layout(&before),
-        ["test_area is left to the check after layout: it reads the drawn cell's size, \
-          layout().area or layout().width"]
+        [
+            "test_area is left to the check after layout: it reads the drawn cell's size, \
+          layout().area or layout().width"
+        ]
     );
     let mut lines = Vec::new();
     let printed = print_summary(&before, &Listed::new(), &HashMap::new(), &mut |line| {

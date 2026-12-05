@@ -28,8 +28,8 @@ mod _runner {
     use pyo3::types::PyBytes;
     use spec_format::model::{Spec, measure};
     use spec_format::{
-        COUPLING, FileDescriptorSet, LAYOUT, LAYOUT_SIZE, MeasurementType,
-        expectation_expressions, read_spec, tree,
+        COUPLING, FileDescriptorSet, LAYOUT, LAYOUT_SIZE, MeasurementType, expectation_expressions,
+        read_spec, tree,
     };
     use spec_runner::BlockUnderTest;
     use spec_runner::load::{Block, Loaded, Text, loaded};
@@ -109,11 +109,7 @@ mod _runner {
                     None => {}
                 }
             }
-            for expression in test
-                .expectations
-                .iter()
-                .flat_map(expectation_expressions)
-            {
+            for expression in test.expectations.iter().flat_map(expectation_expressions) {
                 let converted = tree(expression, true)
                     .map_err(|errors| lines(errors.into_iter().map(|(_, why)| why).collect()))?;
                 for (found, _) in converted.names() {

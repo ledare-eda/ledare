@@ -323,7 +323,11 @@ pub(crate) fn left_to_layout(before: &SpecReport) -> Option<Sentence> {
         "Before layout, {} {} for the check after layout, as {} the drawn layout",
         and(&tests),
         if tests.len() > 1 { "wait" } else { "waits" },
-        if tests.len() > 1 { "they need" } else { "it needs" },
+        if tests.len() > 1 {
+            "they need"
+        } else {
+            "it needs"
+        },
     )))
 }
 

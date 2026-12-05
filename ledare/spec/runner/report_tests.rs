@@ -2593,7 +2593,10 @@ fn a_check_that_defers_the_layout_names_the_tests_that_it_leaves_in_every_shard(
         judged.measurements
     );
     assert!(
-        judged.errors.iter().any(|error| error.test == "test_slopes"),
+        judged
+            .errors
+            .iter()
+            .any(|error| error.test == "test_slopes"),
         "{:?}",
         judged.errors
     );
