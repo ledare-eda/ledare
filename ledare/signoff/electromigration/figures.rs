@@ -28,13 +28,26 @@ const LANES: usize = 4;
 /// How many figures of a current each row has (figures.py's `FIGURES`).
 pub const FIGURES: usize = 4;
 
-/// Relative peak-separation margin, row-scale margin, and directional-average
-/// difference threshold used by [`over_periods_checked`] to flag rows whose
-/// grouped-solve peak direction cannot be certified immune to solver/readout
-/// rounding.
+/// Relative peak-separation margin, row-scale margin, directional-average
+/// difference threshold, and dead-stub ratio threshold used by
+/// [`over_periods_checked`] to flag rows whose grouped-solve peak direction
+/// cannot be certified immune to solver/readout rounding.
 const GROUPED_PEAK_REL_MARGIN: f64 = 1e-5;
 const GROUPED_PEAK_SCALE_MARGIN: f64 = 1e-10;
-const GROUPED_DIRECTION_DIFF_REL: f64 = 1e-12;
+const GROUPED_DIRECTION_DIFF_REL: f64 = 1e-14;
+const GROUPED_DEAD_STUB_REL: f64 = 1e-12;
+const GROUPED_SCALE_LIMIT_RATIO: f64 = 1e-3;
+
+/// Per-row parameters for certifying grouped bidirectional peak direction in
+/// [`over_periods_checked`].
+#[derive(Clone, Copy, Debug)]
+pub struct PeakCert {
+    /// Conservative upper bound on the row's `L1` response across original
+    /// regions (`unit * here_count`).
+    pub row_scale: f64,
+    /// Bidirectional limit of this row (`> 0.0` when finite).
+    pub bi_limit: f64,
+}
 
 /// Twice a dot product's relative error bound per term, the unit roundoff
 /// (figures.py's `_ROUNDING`).
@@ -205,23 +218,23 @@ pub fn over_periods(response: Matrix<'_>, periods: &[Period<'_>]) -> Vec<Vec<f64
 }
 
 /// As [`over_periods`], also certifying grouped peak direction for each row
-/// whose `peak_scales[row]` is `Some(row_scale)` and setting `uncertain[row]`
-/// to `true` whenever any period has non-finite peaks or distinct directional
-/// averages whose positive and negative peaks are close enough that
-/// grouped-vs-ungrouped rounding could flip the higher-peak direction.
+/// whose `peak_certs[row]` is `Some(cert)` and setting `uncertain[row]` to
+/// `true` whenever any period has non-finite peaks, extreme cancellation
+/// relative to `cert.bi_limit`, or distinct directional averages whose positive
+/// and negative peaks are not separated beyond solver/readout rounding.
 pub fn over_periods_checked(
     response: Matrix<'_>,
     periods: &[Period<'_>],
-    peak_scales: &[Option<f64>],
+    peak_certs: &[Option<PeakCert>],
     uncertain: &mut [bool],
 ) -> Vec<Vec<f64>> {
-    assert_eq!(peak_scales.len(), response.rows);
+    assert_eq!(peak_certs.len(), response.rows);
     assert_eq!(uncertain.len(), response.rows);
     over_periods_core(
         response,
         periods,
         &mut Seen::default(),
-        Some((peak_scales, uncertain)),
+        Some((peak_certs, uncertain)),
     )
 }
 
@@ -245,7 +258,7 @@ fn over_periods_core(
     response: Matrix<'_>,
     periods: &[Period<'_>],
     seen: &mut Seen,
-    certify: Option<(&[Option<f64>], &mut [bool])>,
+    certify: Option<(&[Option<PeakCert>], &mut [bool])>,
 ) -> Vec<Vec<f64>> {
     if periods.is_empty() {
         return Vec::new();
@@ -281,29 +294,44 @@ fn is_grouped_peak_uncertain(
     bottom: f64,
     up: f64,
     down: f64,
-    row_scale: f64,
+    cert: PeakCert,
+    part_l1: f64,
     largest: f64,
 ) -> bool {
     if !top.is_finite()
         || !bottom.is_finite()
         || !up.is_finite()
         || !down.is_finite()
-        || !row_scale.is_finite()
+        || !cert.row_scale.is_finite()
+        || !part_l1.is_finite()
         || !largest.is_finite()
     {
         return true;
     }
-    let scale = row_scale * largest;
+    let scale = (cert.row_scale * largest).max(part_l1);
     if !scale.is_finite() {
         return true;
     }
-    let dir_scale = maximum(up, down).max(scale);
-    if (up - down).abs() <= GROUPED_DIRECTION_DIFF_REL * dir_scale {
-        return false;
-    }
     let peak = maximum(top, -bottom);
     let margin = GROUPED_PEAK_REL_MARGIN * peak + GROUPED_PEAK_SCALE_MARGIN * scale;
-    !margin.is_finite() || (top + bottom).abs() <= margin
+    if !margin.is_finite() {
+        return true;
+    }
+    // Only allow symmetric-direction or dead-stub shortcuts when the scale
+    // rounding margin itself is tiny compared to the row's bidirectional limit;
+    // large-scale cancellation must not mask an `up` vs `down` limit crossing.
+    let scale_small_vs_limit = cert.bi_limit.is_finite()
+        && cert.bi_limit > 0.0
+        && GROUPED_PEAK_SCALE_MARGIN * scale <= GROUPED_SCALE_LIMIT_RATIO * cert.bi_limit;
+    if scale_small_vs_limit {
+        let dir_max = maximum(up, down);
+        if dir_max <= GROUPED_DEAD_STUB_REL * cert.bi_limit
+            || (up - down).abs() <= GROUPED_DIRECTION_DIFF_REL * dir_max
+        {
+            return false;
+        }
+    }
+    (top + bottom).abs() <= margin
 }
 
 /// The figures of each distinct period (figures.py's `_integrated`), each
@@ -314,7 +342,7 @@ fn integrated(
     response: Matrix<'_>,
     periods: &[Period<'_>],
     seen: &mut Seen,
-    mut certify: Option<(&[Option<f64>], &mut [bool])>,
+    mut certify: Option<(&[Option<PeakCert>], &mut [bool])>,
 ) -> Vec<Vec<f64>> {
     let (rows, regions) = (response.rows, response.columns);
     let row_of = |r: usize| &response.values[r * regions..(r + 1) * regions];
@@ -401,11 +429,13 @@ fn integrated(
                 } else {
                     higher(part, &w_row, current, (top, bottom), largest, seen)
                 };
-                if let Some((peak_scales, uncertain)) = certify.as_mut()
-                    && let Some(row_scale) = peak_scales[first + lane]
-                    && is_grouped_peak_uncertain(top, bottom, up, down, row_scale, largest)
+                if let Some((peak_certs, uncertain)) = certify.as_mut()
+                    && let Some(cert) = peak_certs[first + lane]
                 {
-                    uncertain[first + lane] = true;
+                    let part_l1: f64 = part.iter().zip(&largest_of).map(|(c, w)| c.abs() * w).sum();
+                    if is_grouped_peak_uncertain(top, bottom, up, down, cert, part_l1, largest) {
+                        uncertain[first + lane] = true;
+                    }
                 }
                 figures.extend([
                     mean.abs(),

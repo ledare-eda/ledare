@@ -46,8 +46,8 @@ pub use crate::diagonal_groups::MOST_GROUPING_STEPS;
 use crate::diagonal_groups::{DiagSeg, group_diagonals};
 use crate::exact::next_up_pos;
 use crate::figures::{
-    FIGURES, Period, over_periods, over_periods_checked, period_carried, period_carried_indexed,
-    period_carried_weighted,
+    FIGURES, PeakCert, Period, over_periods, over_periods_checked, period_carried,
+    period_carried_indexed, period_carried_weighted,
 };
 use crate::mesh::{Axis, Span, StaticBvh, world_rect_sym_key};
 use crate::solve::{self, Factored};
@@ -1623,10 +1623,32 @@ pub(crate) fn response_bytes_per_row(regions_count: usize, n_act: usize) -> usiz
 
 /// Concatenated `sections ++ cuts` tile height aligned to `figures.rs`'s
 /// `LANES = 4` SIMD lane grouping (floor 4, capped to `total_rows`).
+#[cfg(test)]
 pub(crate) fn response_tile_rows(
     total_rows: usize,
     regions_count: usize,
     n_act: usize,
+    max_tile: Option<usize>,
+) -> usize {
+    response_tile_rows_with_budget(
+        total_rows,
+        regions_count,
+        n_act,
+        0,
+        RESPONSE_BUDGET_BYTES,
+        max_tile,
+    )
+}
+
+/// As [`response_tile_rows`], accepting additional per-row metadata bytes and
+/// an explicit remaining byte budget (used for grouped peak certification
+/// metadata and fallback recomputation while `found` stays live).
+pub(crate) fn response_tile_rows_with_budget(
+    total_rows: usize,
+    regions_count: usize,
+    n_act: usize,
+    extra_bytes_per_row: usize,
+    budget_bytes: usize,
     max_tile: Option<usize>,
 ) -> usize {
     if total_rows == 0 {
@@ -1635,8 +1657,10 @@ pub(crate) fn response_tile_rows(
     if let Some(cap) = max_tile {
         return ((cap / 4) * 4).max(4).min(total_rows);
     }
-    let bytes_per_row = response_bytes_per_row(regions_count, n_act);
-    let budget_rows = RESPONSE_BUDGET_BYTES / bytes_per_row;
+    let bytes_per_row = response_bytes_per_row(regions_count, n_act)
+        .saturating_add(extra_bytes_per_row)
+        .max(1);
+    let budget_rows = budget_bytes / bytes_per_row;
     if total_rows <= budget_rows {
         total_rows
     } else {
@@ -2156,15 +2180,15 @@ fn build_switching_basis(
     })
 }
 
-/// Per-row bidirectional peak certification scale for tile `r0..r1`:
-/// `Some(unit * here_count)` for rows with a finite bidirectional limit, and
-/// `None` where the bidirectional figure does not apply.
-fn tile_peak_scales(
+/// Per-row bidirectional peak certification parameters for tile `r0..r1`:
+/// `Some(PeakCert { row_scale: unit * here_count, bi_limit })` for rows where
+/// the bidirectional figure applies, and `None` otherwise.
+fn tile_peak_certs(
     run: &ExitRun<'_>,
     r0: usize,
     r1: usize,
     here_count: usize,
-) -> Vec<Option<f64>> {
+) -> Vec<Option<PeakCert>> {
     let n_sec = run.network.sections.len();
     let count = here_count as f64;
     (r0..r1)
@@ -2181,14 +2205,60 @@ fn tile_peak_scales(
                     run.net.units.per_cut[cut_idx],
                 )
             };
-            (!bi_limit.is_nan()).then_some(unit * count)
+            (!bi_limit.is_nan()).then_some(PeakCert {
+                row_scale: unit * count,
+                bi_limit,
+            })
         })
         .collect()
 }
 
+/// Solves `dedup` and scatters unit-scaled readout values for contiguous tile
+/// rows `r0..r0 + tile_rows` into `tile_buf` (`tile_rows × regions_count`).
+#[allow(clippy::too_many_arguments)]
+fn fill_response_tile<'a>(
+    run: &ExitRun<'_>,
+    solved: &Solved,
+    dedup: &Deduplicated,
+    col_entries: impl Fn(usize) -> &'a [(usize, f64)],
+    r0: usize,
+    tile_rows: usize,
+    regions_count: usize,
+    tile_buf: &mut [f64],
+) -> Result<(), Refused> {
+    let n_sec = run.network.sections.len();
+    solved.solve_chunks_sparse(
+        dedup,
+        &run.feeds.nodes,
+        col_entries,
+        run.options.solve_chunk,
+        |k_range, pot_chunk| -> Result<(), Refused> {
+            for (local, k) in k_range.enumerate() {
+                let cols = &dedup.cols_of_kept[k];
+                for row_in_tile in 0..tile_rows {
+                    let global_row = r0 + row_in_tile;
+                    let val = if global_row < n_sec {
+                        solved.read_section(pot_chunk, global_row, local)
+                            * run.net.units.per_section[global_row]
+                    } else {
+                        let cut_idx = global_row - n_sec;
+                        solved.read_cut(pot_chunk, cut_idx, local) * run.net.units.per_cut[cut_idx]
+                    };
+                    let row_offset = row_in_tile * regions_count;
+                    for &c in cols {
+                        tile_buf[row_offset + c] = val;
+                    }
+                }
+            }
+            Ok(())
+        },
+    )
+}
+
 /// Recomputes switching figures using the original ungrouped regions for the
 /// subset of tile rows (`uncertain_local`) whose grouped peak direction was not
-/// certified, patching `found` in place before `record_tile_figures` runs.
+/// certified, tiling strictly inside `fallback_budget` and patching `found` in
+/// place before `record_tile_figures` runs.
 #[allow(clippy::too_many_arguments)]
 fn refine_uncertain_rows(
     run: &ExitRun<'_>,
@@ -2197,6 +2267,7 @@ fn refine_uncertain_rows(
     r0: usize,
     uncertain_local: &[usize],
     all_within: &[i64],
+    fallback_budget: usize,
     ungrouped_dedup: &mut Option<Deduplicated>,
     found: &mut [Vec<f64>],
 ) -> Result<(), Refused> {
@@ -2207,10 +2278,12 @@ fn refine_uncertain_rows(
     });
     solved.validate_rhs_sparse(dedup, &run.feeds.nodes, col_entries)?;
     let n_sec = run.network.sections.len();
-    let chunk_rows = response_tile_rows(
+    let chunk_rows = response_tile_rows_with_budget(
         uncertain_local.len(),
         here_count,
         run.comp.active.len(),
+        0,
+        fallback_budget,
         run.options.response_tile,
     );
     let resp_elems = chunk_rows
@@ -2266,6 +2339,74 @@ fn refine_uncertain_rows(
     Ok(())
 }
 
+/// Integrates one grouped response tile with peak-direction certification and,
+/// if any row is uncertified, releases `response` before tiling ungrouped
+/// fallback recomputation strictly inside `RESPONSE_BUDGET_BYTES`.
+#[allow(clippy::too_many_arguments)]
+fn eval_grouped_tile(
+    run: &ExitRun<'_>,
+    solved: &Solved,
+    ats: &Ats<'_>,
+    r0: usize,
+    r1: usize,
+    within: &[i64],
+    all_within: &[i64],
+    full_projection: Option<(&[i64], &[usize])>,
+    response: &mut Vec<f64>,
+    needed: usize,
+    ungrouped_dedup: &mut Option<Deduplicated>,
+) -> Result<Vec<Vec<f64>>, Refused> {
+    let tile_rows = r1 - r0;
+    let (mut found, uncertain_local) = {
+        let peak_certs = tile_peak_certs(run, r0, r1, all_within.len());
+        let mut uncertain = vec![false; tile_rows];
+        let found = figures_over(
+            &response[..needed],
+            &run.comp.active,
+            within,
+            ats,
+            full_projection,
+            Some((&peak_certs, &mut uncertain)),
+        )?;
+        let uncertain_local: Vec<usize> = uncertain
+            .iter()
+            .enumerate()
+            .filter_map(|(idx, &flag)| flag.then_some(idx))
+            .collect();
+        (found, uncertain_local)
+    };
+    if !uncertain_local.is_empty() {
+        // Release the outer grouped response buffer before allocating the
+        // fallback buffer so both are never live simultaneously, and deduct
+        // live `found` + index bytes from the response cap.
+        response.clear();
+        response.shrink_to_fit();
+        let live_bytes = found
+            .iter()
+            .map(Vec::capacity)
+            .sum::<usize>()
+            .saturating_mul(std::mem::size_of::<f64>())
+            .saturating_add(
+                uncertain_local
+                    .capacity()
+                    .saturating_mul(std::mem::size_of::<usize>()),
+            );
+        let fallback_budget = RESPONSE_BUDGET_BYTES.saturating_sub(live_bytes);
+        refine_uncertain_rows(
+            run,
+            solved,
+            ats,
+            r0,
+            &uncertain_local,
+            all_within,
+            fallback_budget,
+            ungrouped_dedup,
+            &mut found,
+        )?;
+    }
+    Ok(found)
+}
+
 fn measure_exit_switching(
     run: &ExitRun<'_>,
     solved: &Solved,
@@ -2290,8 +2431,7 @@ fn measure_exit_switching(
     let within: &[i64] = basis.map_or(&all_within, |b| &b.rep_regions);
     let full_projection = basis.map(|b| (all_within.as_slice(), b.rep_indices.as_slice()));
     let n_sec = run.network.sections.len();
-    let n_cut = run.network.cuts.len();
-    let total_rows = n_sec + n_cut;
+    let total_rows = n_sec + run.network.cuts.len();
     if total_rows == 0 {
         solved.solve_chunks_sparse(
             &dedup,
@@ -2309,23 +2449,23 @@ fn measure_exit_switching(
         return Ok(());
     }
     solved.validate_rhs_sparse(&dedup, &run.feeds.nodes, col_entries)?;
-    let tile_height = response_tile_rows(
+    let cert_extra_bytes = if basis.is_some() {
+        std::mem::size_of::<Option<PeakCert>>() + std::mem::size_of::<bool>()
+    } else {
+        0
+    };
+    let tile_height = response_tile_rows_with_budget(
         total_rows,
         regions_count,
         run.comp.active.len(),
+        cert_extra_bytes,
+        RESPONSE_BUDGET_BYTES,
         run.options.response_tile,
     );
     let resp_elems = tile_height
         .checked_mul(regions_count)
         .ok_or_else(|| Raised::Memory("response tile buffer size overflow".to_string()))?;
     let mut response = Vec::new();
-    response.try_reserve_exact(resp_elems).map_err(|_| {
-        Raised::Memory(format!(
-            "Unable to allocate {} bytes for response tile ({tile_height} x {regions_count})",
-            resp_elems.saturating_mul(std::mem::size_of::<f64>())
-        ))
-    })?;
-    response.resize(resp_elems, 0.0);
     let first_by = worst.by.len() as i64;
     for period in &run.comp.active {
         worst
@@ -2337,75 +2477,54 @@ fn measure_exit_switching(
     while r0 < total_rows {
         let r1 = (r0 + tile_height).min(total_rows);
         let tile_rows = r1 - r0;
-        let tile_buf = &mut response[..tile_rows * regions_count];
-        solved.solve_chunks_sparse(
+        let needed = tile_rows * regions_count;
+        if response.capacity() < needed {
+            let reserve = resp_elems.max(needed);
+            response
+                .try_reserve_exact(reserve - response.len())
+                .map_err(|_| {
+                    Raised::Memory(format!(
+                        "Unable to allocate {} bytes for response tile ({tile_height} x {regions_count})",
+                        reserve.saturating_mul(std::mem::size_of::<f64>())
+                    ))
+                })?;
+        }
+        response.resize(needed, 0.0);
+        fill_response_tile(
+            run,
+            solved,
             &dedup,
-            &run.feeds.nodes,
             col_entries,
-            run.options.solve_chunk,
-            |k_range, pot_chunk| -> Result<(), Refused> {
-                for (local, k) in k_range.enumerate() {
-                    let cols = &dedup.cols_of_kept[k];
-                    for row_in_tile in 0..tile_rows {
-                        let global_row = r0 + row_in_tile;
-                        let val = if global_row < n_sec {
-                            solved.read_section(pot_chunk, global_row, local)
-                                * run.net.units.per_section[global_row]
-                        } else {
-                            let cut_idx = global_row - n_sec;
-                            solved.read_cut(pot_chunk, cut_idx, local)
-                                * run.net.units.per_cut[cut_idx]
-                        };
-                        let row_offset = row_in_tile * regions_count;
-                        for &c in cols {
-                            tile_buf[row_offset + c] = val;
-                        }
-                    }
-                }
-                Ok(())
-            },
+            r0,
+            tile_rows,
+            regions_count,
+            &mut response[..needed],
         )?;
-        let mut found = if basis.is_some() {
-            let peak_scales = tile_peak_scales(run, r0, r1, all_within.len());
-            let mut uncertain = vec![false; tile_rows];
-            let mut found = figures_over(
-                tile_buf,
+        let found = if basis.is_some() {
+            eval_grouped_tile(
+                run,
+                solved,
+                ats,
+                r0,
+                r1,
+                within,
+                &all_within,
+                full_projection,
+                &mut response,
+                needed,
+                &mut ungrouped_dedup,
+            )?
+        } else {
+            figures_over(
+                &response[..needed],
                 &run.comp.active,
                 within,
                 ats,
-                full_projection,
-                Some((&peak_scales, &mut uncertain)),
-            )?;
-            let uncertain_local: Vec<usize> = uncertain
-                .iter()
-                .enumerate()
-                .filter_map(|(idx, &flag)| flag.then_some(idx))
-                .collect();
-            if !uncertain_local.is_empty() {
-                refine_uncertain_rows(
-                    run,
-                    solved,
-                    ats,
-                    r0,
-                    &uncertain_local,
-                    &all_within,
-                    &mut ungrouped_dedup,
-                    &mut found,
-                )?;
-            }
-            found
-        } else {
-            figures_over(tile_buf, &run.comp.active, within, ats, None, None)?
+                None,
+                None,
+            )?
         };
-        record_tile_figures(
-            std::mem::take(&mut found),
-            r0,
-            r1,
-            n_sec,
-            first_by,
-            run.net,
-            worst,
-        )?;
+        record_tile_figures(found, r0, r1, n_sec, first_by, run.net, worst)?;
         r0 = r1;
     }
     Ok(())
@@ -2564,7 +2683,7 @@ fn figures_over(
     here: &[i64],
     ats: &Ats<'_>,
     full_projection: Option<(&[i64], &[usize])>,
-    mut certify: Option<(&[Option<f64>], &mut [bool])>,
+    mut certify: Option<(&[Option<PeakCert>], &mut [bool])>,
 ) -> Result<Vec<Vec<f64>>, Raised> {
     let regions = here.len();
     if active.iter().any(|found| found.points == 0) {

@@ -5801,19 +5801,22 @@ falling back to exact-order `figures::period_carried_indexed` over the
 already-loaded compact waveforms whenever `most` is non-finite or lies within
 `[0.5 * FLOOR, 2 * FLOOR]` so rounding cannot flip the 1 pA net cutoff or skip
 `no_pin`. In `measure_exit_switching`, `figures::over_periods_checked` certifies
-grouped peak directions for rows with a bidirectional limit and falls back to
-the original ungrouped solve for any row whose directional averages differ and
-whose positive and negative peaks are not separated beyond solver/readout
-rounding, patching those rows before recording into `Worst`. Components without
-any group of size at least two stay on the exact ungrouped fast path, and
-`no_pin` remains on the original regions. *Rejected:* grouping `State::Derived`
-alone (breaks bit-for-bit `State::Held == State::Derived` parity); grouping
-without peak-direction certification (combined-response rounding can break a
-peak tie and flip a bidirectional verdict); weighted multiplication alone at the
-1 pA cutoff (can drop a net and skip `no_pin`); representative reads for
-arbitrary `Derive` readers without opt-in (can reorder storage-order errors);
-grouping by approximate waveform similarity; and grouping `no_pin` balance
-checks (already O(times) memory via 16-region streaming chunks).
+grouped peak directions for rows with a bidirectional limit (checking peak
+separation against both peak magnitude and `(row_scale * largest).max(part_l1)`
+without letting large cancellation scales skip fallback when directional
+averages differ) and falls back to the original ungrouped solve for any
+uncertified row, dropping the outer grouped response buffer and deducting live
+figure bytes from `RESPONSE_BUDGET_BYTES` before tiling fallback recomputation
+and patching those rows before recording into `Worst`. Components without any
+group of size at least two stay on the exact ungrouped fast path, and `no_pin`
+remains on the original regions. *Rejected:* grouping `State::Derived` alone
+(breaks bit-for-bit `State::Held == State::Derived` parity); grouping without
+peak-direction certification (combined-response rounding can break a peak tie
+and flip a bidirectional verdict); weighted multiplication alone at the 1 pA
+cutoff (can drop a net and skip `no_pin`); representative reads for arbitrary
+`Derive` readers without opt-in (can reorder storage-order errors); grouping by
+approximate waveform similarity; and grouping `no_pin` balance checks (already
+O(times) memory via 16-region streaming chunks).
 
 **A current that reverses is held as the PDK's source holds it, by the figures
 that the descriptor gives; on SKY130, which gives no bidirectional figure, each

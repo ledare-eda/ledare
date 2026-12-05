@@ -999,7 +999,7 @@ fn over_periods_checked_flags_near_tie_and_certifies_clear_or_symmetric_rows() {
     // Grouped coefficient 5000.0 vs singleton 1e6/600 with opposing waveforms
     // `[1, 1, 0, 0, 0]` and `[0, 0, -3, -3, 0]`: nearly tied peaks with
     // distinct directional averages must be flagged uncertain, while a clear
-    // asymmetric row and a symmetric sine-like row stay certified.
+    // asymmetric row and a row without a bidirectional limit stay certified.
     let times = [0.0, 5.0, 6.0, 8.0, 10.0];
     let w = [1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, -3.0, -3.0, 0.0];
     let r = 1e6 / 600.0;
@@ -1008,13 +1008,56 @@ fn over_periods_checked_flags_near_tie_and_certifies_clear_or_symmetric_rows() {
         6000.0, r, // row 1: clear positive peak -> certified
         5000.0, r, // row 2: no bidirectional limit (None) -> skipped / certified
     ];
-    let scales = [Some(4.0 * r), Some(4.0 * r), None];
+    let certs = [
+        Some(PeakCert {
+            row_scale: 4.0 * r,
+            bi_limit: 1.0,
+        }),
+        Some(PeakCert {
+            row_scale: 4.0 * r,
+            bi_limit: 1.0,
+        }),
+        None,
+    ];
     let mut uncertain = [false; 3];
     let _ = over_periods_checked(
         matrix(&resp, 2),
         &[period_of(&w, &times)],
-        &scales,
+        &certs,
         &mut uncertain,
     );
     assert_eq!(uncertain, [true, false, false]);
+
+    // Large-scale cancellation case: huge `row_scale * largest` (1e13) must
+    // NOT mask an `up = 1.3125 > 1.0` vs `down = 0.8125 < 1.0` limit crossing!
+    let scale = 0.5e-3;
+    let w_cancel = [
+        scale,
+        scale,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        -3.0 * scale,
+        -3.0 * scale,
+        0.0,
+    ];
+    let resp_cancel = [5000.0, r];
+    let certs_cancel = [Some(PeakCert {
+        row_scale: 1e16, // huge scale relative to `up - down = 0.5`
+        bi_limit: 1.0,
+    })];
+    let mut uncertain_cancel = [false; 1];
+    let _ = over_periods_checked(
+        matrix(&resp_cancel, 2),
+        &[period_of(&w_cancel, &times)],
+        &certs_cancel,
+        &mut uncertain_cancel,
+    );
+    assert_eq!(
+        uncertain_cancel,
+        [true],
+        "large cancellation scale must never skip peak-direction fallback"
+    );
 }

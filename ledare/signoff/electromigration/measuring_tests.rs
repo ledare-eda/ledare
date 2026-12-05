@@ -7327,7 +7327,7 @@ fn switching_rhs_grouping_certifies_peak_ties_floor_cutoff_and_custom_derive_err
         3.0,
     )
     .expect("ungrouped peak-tie");
-    let (tie_grp, tie_grp_probs) = measure_states_with_groups(
+    let (tie_grp, tie_grp_probs) = measure_states_with_options_and_groups(
         &tie_cell,
         &[],
         &tie_rules,
@@ -7336,9 +7336,14 @@ fn switching_rhs_grouping_certifies_peak_ties_floor_cutoff_and_custom_derive_err
         &tie_ref,
         MeshSize::UNIT,
         3.0,
+        NetworkBudgets::streaming(),
+        SolveOptions {
+            solve_chunk: Some(1),
+            response_tile: Some(4),
+        },
         Some(&tie_groups),
     )
-    .expect("grouped peak-tie");
+    .expect("grouped peak-tie tiled");
     assert_eq!(tie_grp_probs, tie_base_probs);
     let m1_base = tie_base[0]
         .layers
@@ -7367,6 +7372,22 @@ fn switching_rhs_grouping_certifies_peak_ties_floor_cutoff_and_custom_derive_err
         gw.value_ma.to_bits(),
         bw.value_ma.to_bits(),
         "certified fallback must match ungrouped bidirectional figure bit-for-bit"
+    );
+
+    // Verify `response_tile_rows_with_budget` shrinks fallback chunk height
+    // when live outer `found` bytes reduce the remaining response budget.
+    let big_full =
+        response_tile_rows_with_budget(100_000, 1_024, 4, 0, RESPONSE_BUDGET_BYTES, None);
+    let big_quarter =
+        response_tile_rows_with_budget(100_000, 1_024, 4, 0, RESPONSE_BUDGET_BYTES / 4, None);
+    let tight_rows = response_tile_rows_with_budget(10_000, 1_024, 1, 0, 1024, None);
+    assert!(
+        big_quarter < big_full,
+        "reduced remaining budget must shrink fallback chunk rows ({big_quarter} vs {big_full})"
+    );
+    assert_eq!(
+        tight_rows, 4,
+        "minimum LANES=4 floor when budget is exhausted"
     );
 
     // 2. 1 pA `FLOOR` cutoff on an unpinned net with 6 identical regions of
