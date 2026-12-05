@@ -472,49 +472,6 @@ impl Stream {
 }
 
 #[test]
-fn the_search_across_finds_every_interval_that_reaches_into_a_span() {
-    // Intervals of every length, from none to past 2^40, and spans
-    // anywhere: each that starts before the span's end and ends after its
-    // start is found, once.
-    let mut stream = Stream(3);
-    for _ in 0..200 {
-        let count = stream.below(60);
-        let intervals: Vec<(i128, i128)> = (0..count)
-            .map(|_| {
-                let lo = i128::from(stream.below(20_000) - 10_000);
-                let length = match stream.below(4) {
-                    0 => 0,
-                    1 => i128::from(stream.below(50)),
-                    2 => i128::from(stream.below(5_000)),
-                    _ => 1 << (20 + stream.below(21)),
-                };
-                (lo, lo + length)
-            })
-            .collect();
-        let index = Across::of(
-            intervals
-                .iter()
-                .map(|&(a, b)| (i64::try_from(a).unwrap(), i64::try_from(b).unwrap())),
-        );
-        for _ in 0..20 {
-            let lo = i128::from(stream.below(24_000) - 12_000);
-            let hi = lo + i128::from(stream.below(3_000));
-            let mut found = Vec::new();
-            index.within(lo, hi, |k| found.push(k));
-            found.sort_unstable();
-            let mut unique = found.clone();
-            unique.dedup();
-            assert_eq!(found, unique, "found twice");
-            for (k, &(a, b)) in intervals.iter().enumerate() {
-                if a < hi && b > lo {
-                    assert!(found.contains(&k), "{k} {a}..{b} reaches {lo}..{hi}");
-                }
-            }
-        }
-    }
-}
-
-#[test]
 fn the_search_across_asks_what_reading_every_pair_asks() {
     // Two sides of shapes on each PDK's layers, its capacitors' plates and
     // fill exclusion among them, narrow and as wide as a row, near the

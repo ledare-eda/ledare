@@ -863,3 +863,61 @@ fn the_union_area_of_lengths_of_64_bits_is_past_64_bits() {
     let side = 1 << 62;
     assert_eq!(union_area(&[r(0, 0, side, side)]), Some(1i128 << 124));
 }
+
+/// A deterministic stream of numbers, for the intervals that a test
+/// generates.
+struct Stream(u64);
+
+impl Stream {
+    /// The next number from 0 up to `n`, not `n`.
+    fn below(&mut self, n: i64) -> i64 {
+        self.0 = self
+            .0
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        i64::try_from((self.0 >> 33) % u64::try_from(n).unwrap()).unwrap()
+    }
+}
+
+#[test]
+fn the_intervals_find_every_interval_that_reaches_into_a_span() {
+    // Intervals of every length, from none to past 2^40, and spans
+    // anywhere: each that starts before the span's end and ends after its
+    // start is found, once.
+    let mut stream = Stream(3);
+    for _ in 0..200 {
+        let count = stream.below(60);
+        let intervals: Vec<(i128, i128)> = (0..count)
+            .map(|_| {
+                let lo = i128::from(stream.below(20_000) - 10_000);
+                let length = match stream.below(4) {
+                    0 => 0,
+                    1 => i128::from(stream.below(50)),
+                    2 => i128::from(stream.below(5_000)),
+                    _ => 1 << (20 + stream.below(21)),
+                };
+                (lo, lo + length)
+            })
+            .collect();
+        let index = Intervals::of(
+            intervals
+                .iter()
+                .map(|&(a, b)| (i64::try_from(a).unwrap(), i64::try_from(b).unwrap())),
+        );
+        for _ in 0..20 {
+            let lo = i128::from(stream.below(24_000) - 12_000);
+            let hi = lo + i128::from(stream.below(3_000));
+            let mut found = Vec::new();
+            index.within(lo, hi, |k| found.push(k));
+            found.sort_unstable();
+            let mut unique = found.clone();
+            unique.dedup();
+            assert_eq!(found, unique, "found twice");
+            for (k, &(a, b)) in intervals.iter().enumerate() {
+                if a < hi && b > lo {
+                    assert!(found.contains(&k), "{k} {a}..{b} reaches {lo}..{hi}");
+                }
+            }
+        }
+    }
+}

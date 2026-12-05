@@ -892,3 +892,548 @@ fn an_obstacle_clears_as_the_pythons_did_on_every_mirrored_case() {
     }
     assert_eq!(cases, 5_062_176);
 }
+
+/// [`apart`] as it read every pair of the two sides' obstacles: the
+/// reference that the search is held to.
+#[allow(clippy::too_many_arguments)]
+fn apart_every_pair(
+    tech: &Tech,
+    first: &[Shape<'_>],
+    second: &[Shape<'_>],
+    least: LeastRows,
+    up: bool,
+    joined: &dyn Fn(usize, usize) -> bool,
+    first_floors: &[i64],
+    second_floors: &[i64],
+) -> Result<i64, Error> {
+    // A rectangle's ends along the way that `second` moves, and across it.
+    let along = |r: &Rect| -> (i128, i128) {
+        if up {
+            (i128::from(r.y0), i128::from(r.y1))
+        } else {
+            (i128::from(r.x0), i128::from(r.x1))
+        }
+    };
+    let across = |r: &Rect| -> (i128, i128) {
+        if up {
+            (i128::from(r.x0), i128::from(r.x1))
+        } else {
+            (i128::from(r.y0), i128::from(r.y1))
+        }
+    };
+    let (left, right) = (first, second);
+    // The right's obstacles by layer, the layers in the order of their
+    // first obstacle, as Python's dict kept them.
+    let mut by_layer: Vec<(&str, Vec<Obstacle<'_>>)> = Vec::new();
+    for o in obstacles_of(tech, right, least)? {
+        let o = floored(o, second_floors);
+        match by_layer.iter_mut().find(|(layer, _)| *layer == o.layer) {
+            Some((_, obstacles)) => obstacles.push(o),
+            None => by_layer.push((o.layer, vec![o])),
+        }
+    }
+    // Each left layer's space to each of the right's, as `layer_space`
+    // gives it, found once.
+    let mut spaces: Vec<(&str, Vec<i64>)> = Vec::new();
+    let mut need: i128 = 0;
+    for o in obstacles_of(tech, left, least)? {
+        let o = floored(o, first_floors);
+        let a = o.rect;
+        let at = match spaces.iter().position(|(layer, _)| *layer == o.layer) {
+            Some(at) => at,
+            None => {
+                let found = by_layer
+                    .iter()
+                    .map(|(layer, _)| layer_space(tech, o.layer, layer))
+                    .collect::<Result<Vec<_>, _>>()?;
+                spaces.push((o.layer, found));
+                spaces.len() - 1
+            }
+        };
+        for ((layer, obstacles), &between) in by_layer.iter().zip(&spaces[at].1) {
+            let same = *layer == o.layer;
+            if between == 0 && !same {
+                continue;
+            }
+            for other in obstacles {
+                if joined(o.of, other.of) {
+                    continue;
+                }
+                if o.plate || other.plate {
+                    if !same || (o.plate && other.plate) {
+                        continue;
+                    }
+                    let (projection, metal) = if o.plate { (&o, other) } else { (other, &o) };
+                    if !projection.clears(&metal.rect, 0) {
+                        need = need.max(along(&a).1 - along(&other.rect).0);
+                    }
+                    continue;
+                }
+                let space = if same {
+                    between.max(o.space).max(other.space)
+                } else {
+                    between
+                };
+                if space == 0 {
+                    continue;
+                }
+                let b = other.rect;
+                let space = i128::from(space);
+                let (a0, a1) = across(&a);
+                let (b0, b1) = across(&b);
+                if b0 < a1 + space && a0 < b1 + space {
+                    need = need.max(along(&a).1 + space - along(&b).0);
+                }
+            }
+        }
+    }
+    i64::try_from(need).map_err(|_| Error::Overflow)
+}
+
+/// A deterministic stream of numbers, for the shapes that a test
+/// generates.
+struct Stream(u64);
+
+impl Stream {
+    /// The next number from 0 up to `n`, not `n`.
+    fn below(&mut self, n: i64) -> i64 {
+        self.0 = self
+            .0
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        i64::try_from((self.0 >> 33) % u64::try_from(n).unwrap()).unwrap()
+    }
+}
+
+/// `shapes` turned, x for y: a case one above the other, side by side.
+fn turned<'a>(shapes: &[Shape<'a>]) -> Vec<Shape<'a>> {
+    shapes
+        .iter()
+        .map(|s| Shape {
+            layer: s.layer,
+            rect: Rect::new(s.rect.y0, s.rect.x0, s.rect.y1, s.rect.x1),
+            net: s.net,
+        })
+        .collect()
+}
+
+#[test]
+fn the_search_asks_what_reading_every_pair_asks() {
+    // Two sides of shapes on each PDK's layers, its capacitors' plates,
+    // whose projections stand on their no-straddle layers, and its fill
+    // exclusion among them, narrow and as wide as a row, near the other
+    // side and far from it, either way, some of them joined and some held
+    // to a floor: each asks for the move that reading every pair asked
+    // for.
+    for pdk in ["gf180mcuD", "sky130A"] {
+        let tech = if pdk == "sky130A" {
+            sky130(|_| {})
+        } else {
+            gf180(|_| {})
+        };
+        let layout = &tech.pdk().layout;
+        let mut layers: Vec<String> = layout
+            .layers
+            .iter()
+            .filter(|l| tech.is_metal(&l.name) || tech.is_cut(&l.name))
+            .map(|l| l.name.clone())
+            .collect();
+        for c in &layout.capacitors {
+            layers.push(c.plate.clone());
+            layers.push(c.bottom.clone());
+            layers.extend(c.no_straddle.iter().cloned());
+        }
+        if !layout.fill_exclusion.is_empty() {
+            layers.push(layout.fill_exclusion.clone());
+        }
+        for extra in ["poly", "diff", "tap", "nwell", "nplus", "pplus"] {
+            if tech.layer(extra).is_ok() {
+                layers.push(extra.to_string());
+            }
+        }
+        let mut stream = Stream(11);
+        let (mut asked, mut projected) = (0, 0);
+        for case in 0..300 {
+            let side = |stream: &mut Stream, from: i64| -> Vec<Shape<'_>> {
+                (0..stream.below(40))
+                    .map(|_| {
+                        let layer = &layers[usize::try_from(
+                            stream.below(i64::try_from(layers.len()).unwrap()),
+                        )
+                        .unwrap()];
+                        let wide = match stream.below(5) {
+                            0 => 5 * (1 + stream.below(100)),
+                            1 => 5 * (1 + stream.below(20_000)),
+                            _ => 5 * (1 + stream.below(1_000)),
+                        };
+                        let tall = 5 * (1 + stream.below(800));
+                        let x0 = 5 * (stream.below(8_000) - 4_000);
+                        let y0 = from + 5 * stream.below(1_500);
+                        shape(layer, x0, y0, x0 + wide, y0 + tall, "n")
+                    })
+                    .collect()
+            };
+            let floors = |stream: &mut Stream, shapes: &[Shape<'_>]| -> Vec<i64> {
+                let count = stream.below(i64::try_from(shapes.len()).unwrap() + 1);
+                (0..count)
+                    .map(|_| match stream.below(3) {
+                        0 => 5 * stream.below(600),
+                        _ => 0,
+                    })
+                    .collect()
+            };
+            let first = side(&mut stream, -7_500);
+            // The second side's shapes from 10 um below the first's top to
+            // as far above it.
+            let from = 5 * stream.below(4_000) - 10_000;
+            let second = side(&mut stream, from);
+            let (first_floors, second_floors) =
+                (floors(&mut stream, &first), floors(&mut stream, &second));
+            let seed = usize::try_from(stream.below(5)).unwrap();
+            let joined =
+                move |i: usize, j: usize| seed > 0 && (i * 31 + j * 17 + seed).is_multiple_of(7);
+            projected += usize::from(
+                !plate_obstacles(&tech, &first).is_empty()
+                    && !plate_obstacles(&tech, &second).is_empty(),
+            );
+            for up in [true, false] {
+                let (first, second) = if up {
+                    (first.clone(), second.clone())
+                } else {
+                    (turned(&first), turned(&second))
+                };
+                let least = LeastRows::default();
+                let found = apart(
+                    &tech,
+                    &first,
+                    &second,
+                    least,
+                    up,
+                    &joined,
+                    &first_floors,
+                    &second_floors,
+                );
+                let every = apart_every_pair(
+                    &tech,
+                    &first,
+                    &second,
+                    least,
+                    up,
+                    &joined,
+                    &first_floors,
+                    &second_floors,
+                );
+                assert_eq!(found, every, "{pdk} case {case} up {up}");
+                asked += usize::from(matches!(found, Ok(n) if n > 0));
+            }
+        }
+        assert!(asked > 200, "{pdk}: {asked} asked for a move");
+        // Only a PDK whose capacitors name no-straddle layers has
+        // projections: sky130A's does, gf180mcuD's none.
+        let straddled = layout.capacitors.iter().any(|c| !c.no_straddle.is_empty());
+        assert_eq!(straddled, pdk == "sky130A", "{pdk}");
+        assert_eq!(
+            projected > 50,
+            straddled,
+            "{pdk}: {projected} with projections"
+        );
+    }
+}
+
+#[test]
+fn the_search_asks_what_reading_every_pair_asks_at_the_edges() {
+    // Shapes one above the other, each case's move as both ask it: at
+    // m1's space exactly and a nm nearer, up and across; a shape whose
+    // ends run backwards across, below and above; shapes across the whole
+    // of 64 bits; a shape under a top plate's edge, and one the most past
+    // it; a far shape whose floor reaches; and a move past 64 bits, which
+    // both refuse. Side by side, each case turned, the same.
+    let tech = sky130(|_| {});
+    let least = LeastRows::default();
+    let s = layer_space(&tech, "m1", "m1").expect("m1's space");
+    let m1 = |x0: i64, y0: i64, x1: i64, y1: i64| shape("m1", x0, y0, x1, y1, "n");
+    let lower = m1(0, 0, 500, 500);
+    type Side<'a> = Vec<Shape<'a>>;
+    type Floors = (Vec<i64>, Vec<i64>);
+    // A case's shapes below and above, their floors, and the move asked
+    // up, or none where it is refused.
+    type Case<'a> = (Side<'a>, Side<'a>, Floors, Option<i64>);
+    let none: Floors = (vec![], vec![]);
+    let cases: Vec<Case<'_>> = vec![
+        // Up: the space apart, and a nm nearer.
+        (
+            vec![lower],
+            vec![m1(0, 500 + s, 500, 1000 + s)],
+            none.clone(),
+            Some(0),
+        ),
+        (
+            vec![lower],
+            vec![m1(0, 499 + s, 500, 1000 + s)],
+            none.clone(),
+            Some(1),
+        ),
+        // Across: the space apart, which faces nothing, and a nm nearer.
+        (
+            vec![lower],
+            vec![m1(500 + s, 500, 900 + s, 1000)],
+            none.clone(),
+            Some(0),
+        ),
+        (
+            vec![lower],
+            vec![m1(499 + s, 500, 900 + s, 1000)],
+            none.clone(),
+            Some(s),
+        ),
+        // Ends across that run backwards, above and below.
+        (
+            vec![lower],
+            vec![m1(400, 500, 100, 1000)],
+            none.clone(),
+            Some(s),
+        ),
+        (
+            vec![m1(500, 0, 0, 500)],
+            vec![m1(100, 500, 400, 1000)],
+            none.clone(),
+            Some(if 100 < s { s } else { 0 }),
+        ),
+        // Across the whole of 64 bits, either way: a shape that wide is
+        // wide metal by neither side, 500 nm.
+        (
+            vec![m1(i64::MIN, 0, i64::MAX, 500)],
+            vec![
+                m1(i64::MIN, 500, i64::MIN + 10, 1000),
+                m1(i64::MAX - 10, 500, i64::MAX, 1000),
+            ],
+            none.clone(),
+            Some(s),
+        ),
+        (
+            vec![
+                m1(i64::MIN, 0, i64::MIN + 10, 500),
+                m1(i64::MAX - 10, 0, i64::MAX, 500),
+            ],
+            vec![m1(i64::MIN, 500, i64::MAX, 1000)],
+            none.clone(),
+            Some(s),
+        ),
+        // A shape on a top plate's no-straddle layer, under the plate's
+        // edge, moves wholly past it, whichever side the plate is on; one
+        // that starts where the plate ends moves nowhere.
+        (
+            vec![shape("capm", 0, 0, 1000, 1000, "top")],
+            vec![shape("m2", 400, 900, 500, 1500, "w")],
+            none.clone(),
+            Some(100),
+        ),
+        (
+            vec![shape("m2", 400, 0, 500, 600, "w")],
+            vec![shape("capm", 0, 500, 1000, 1500, "top")],
+            none.clone(),
+            Some(100),
+        ),
+        (
+            vec![shape("capm", 0, 0, 1000, 1000, "top")],
+            vec![shape("m2", 400, 1000, 500, 1500, "w")],
+            none.clone(),
+            Some(0),
+        ),
+        // A shape far below the others whose floor reaches the shape
+        // above, and one a nm short of it.
+        (
+            vec![m1(0, -5000, 500, -4500), lower],
+            vec![m1(0, 500 + s, 500, 1000 + s)],
+            (vec![5000 + s + 1], vec![]),
+            Some(1),
+        ),
+        (
+            vec![m1(0, -5000, 500, -4500), lower],
+            vec![m1(0, 500 + s, 500, 1000 + s)],
+            (vec![5000 + s], vec![]),
+            Some(0),
+        ),
+        // A move past 64 bits.
+        (
+            vec![m1(0, i64::MAX - 500, 500, i64::MAX)],
+            vec![m1(0, i64::MIN, 500, i64::MIN + 500)],
+            none.clone(),
+            None,
+        ),
+    ];
+    let unjoined = |_: usize, _: usize| false;
+    for (k, (first, second, floors, asked)) in cases.iter().enumerate() {
+        for up in [true, false] {
+            let (first, second) = if up {
+                (first.clone(), second.clone())
+            } else {
+                (turned(first), turned(second))
+            };
+            let found = apart(
+                &tech, &first, &second, least, up, &unjoined, &floors.0, &floors.1,
+            );
+            let every = apart_every_pair(
+                &tech, &first, &second, least, up, &unjoined, &floors.0, &floors.1,
+            );
+            assert_eq!(found, every, "case {k} up {up}");
+            assert_eq!(found.ok(), *asked, "case {k} up {up}");
+        }
+    }
+}
+
+#[test]
+fn a_layer_that_the_descriptor_lacks_is_refused_however_far_its_shape_stands() {
+    // A shape of a layer that the descriptor lacks, on each side, as far
+    // from the other side as any: both readings refuse it, in the same
+    // words, though no pair of the search reads it; and the second side's
+    // first, whose obstacles are made first.
+    let tech = sky130(|_| {});
+    let least = LeastRows::default();
+    let unjoined = |_: usize, _: usize| false;
+    let first = [
+        shape("m1", 0, 0, 500, 500, "n"),
+        shape("nowhere", 0, -1_000_000, 500, -999_000, "n"),
+    ];
+    let second = [
+        shape("m1", 0, 1000, 500, 1500, "n"),
+        shape("elsewhere", 0, 2_000_000, 500, 2_001_000, "n"),
+    ];
+    for up in [true, false] {
+        let found = apart(&tech, &first, &second, least, up, &unjoined, &[], &[]);
+        let every = apart_every_pair(&tech, &first, &second, least, up, &unjoined, &[], &[]);
+        assert_eq!(found, every, "up {up}");
+        assert_eq!(
+            found,
+            Err(Error::Rules("sky130A has no layer 'elsewhere'".to_string())),
+            "up {up}"
+        );
+        let found = apart(&tech, &first, &second[..1], least, up, &unjoined, &[], &[]);
+        let every = apart_every_pair(&tech, &first, &second[..1], least, up, &unjoined, &[], &[]);
+        assert_eq!(found, every, "up {up}");
+        assert_eq!(
+            found,
+            Err(Error::Rules("sky130A has no layer 'nowhere'".to_string())),
+            "up {up}"
+        );
+    }
+    // And a layer that only the space between two layers is read of: a
+    // top plate's projection onto a no-straddle layer that the descriptor
+    // lacks is an obstacle that no rule is read for until its layer's
+    // space to the other side's is, which both readings refuse, the plates
+    // as far apart as any.
+    let straddled = sky130(|pdk| {
+        let layout = pdk.layout.get_or_insert_default();
+        layout.capacitors[0].no_straddle.push("nowhere".to_string());
+    });
+    let plates = |from: i64| [shape("capm", 0, from, 1000, from + 1000, "top")];
+    let (first, second) = (plates(0), plates(5_000_000));
+    assert!(obstacles_of(&straddled, &first, least).is_ok());
+    for up in [true, false] {
+        let (first, second) = if up {
+            (first.to_vec(), second.to_vec())
+        } else {
+            (turned(&first), turned(&second))
+        };
+        let found = apart(&straddled, &first, &second, least, up, &unjoined, &[], &[]);
+        let every = apart_every_pair(&straddled, &first, &second, least, up, &unjoined, &[], &[]);
+        assert_eq!(found, every, "up {up}");
+        assert_eq!(
+            found,
+            Err(Error::Rules("sky130A has no layer 'nowhere'".to_string())),
+            "up {up}"
+        );
+    }
+}
+
+#[test]
+fn shapes_of_no_space_ask_for_no_move_wherever_they_stand() {
+    // Two squares of a layer that keeps no space, one on the other or
+    // across its edge: no move, as reading every pair asked for none of a
+    // space of 0. So of a layer, and of a cut, whose space the descriptor
+    // gives below 0: an obstacle's space is at least 0, and two of one
+    // layer keep the most of their own and their layer's.
+    let least = LeastRows::default();
+    let unjoined = |_: usize, _: usize| false;
+    let spaced = |layer: &str, space: i64| {
+        sky130(|pdk| {
+            let layout = pdk.layout.get_or_insert_default();
+            for l in layout.layers.iter_mut().filter(|l| l.name == layer) {
+                l.min_space_nm = space;
+            }
+            for c in layout.cuts.iter_mut().filter(|c| c.name == layer) {
+                c.space_nm = space;
+            }
+        })
+    };
+    let square = |layer: &'static str, x0: i64| [shape(layer, x0, 0, x0 + 100, 100, "n")];
+    // The tech, the layer and its space there.
+    let cases = [
+        (spaced("poly", 0), "poly", 0),
+        (spaced("poly", -30), "poly", -30),
+        (spaced("mcon", 0), "mcon", 0),
+        (spaced("mcon", -30), "mcon", -30),
+    ];
+    for (k, (tech, layer, space)) in cases.iter().enumerate() {
+        assert_eq!(layer_space(tech, layer, layer), Ok(*space), "case {k}");
+        for start in [0, 60, 99, -99] {
+            for up in [true, false] {
+                let (first, second) = (square(layer, 0), square(layer, start));
+                let (first, second) = if up {
+                    (first.to_vec(), second.to_vec())
+                } else {
+                    (turned(&first), turned(&second))
+                };
+                let found = apart(tech, &first, &second, least, up, &unjoined, &[], &[]);
+                let every = apart_every_pair(tech, &first, &second, least, up, &unjoined, &[], &[]);
+                assert_eq!(found, every, "case {k} at {start} up {up}");
+                assert_eq!(found, Ok(0), "case {k} at {start} up {up}");
+            }
+        }
+    }
+}
+
+#[test]
+fn two_arrays_one_above_the_other_read_the_pairs_at_their_seam_alone() {
+    // Two arrays of forty by forty squares of m1, one 100 nm above the
+    // other: the search asks `joined` of the pairs that it reads, each
+    // square of the lower array's top row with the one above it, where
+    // reading every pair asked it of 1600 times 1600; and beside each
+    // other, turned, the same. The move is as reading every pair asks it.
+    let tech = sky130(|_| {});
+    let least = LeastRows::default();
+    let s = layer_space(&tech, "m1", "m1").expect("m1's space");
+    let array = |from: i64| -> Vec<Shape<'static>> {
+        (0..40)
+            .flat_map(|row| {
+                (0..40).map(move |column| {
+                    let (x, y) = (400 * column, from + 400 * row);
+                    shape("m1", x, y, x + 100, y + 100, "n")
+                })
+            })
+            .collect()
+    };
+    // The lower array's top row ends at 15.7 um.
+    let (lower, upper) = (array(0), array(15_800));
+    for up in [true, false] {
+        let (first, second) = if up {
+            (lower.clone(), upper.clone())
+        } else {
+            (turned(&lower), turned(&upper))
+        };
+        let read = std::cell::Cell::new(0usize);
+        let counted = |_: usize, _: usize| {
+            read.set(read.get() + 1);
+            false
+        };
+        let found = apart(&tech, &first, &second, least, up, &counted, &[], &[]);
+        assert_eq!(read.get(), 40, "pairs read, up {up}");
+        let unjoined = |_: usize, _: usize| false;
+        let every = apart_every_pair(&tech, &first, &second, least, up, &unjoined, &[], &[]);
+        assert_eq!(found, every, "up {up}");
+        // The upper array's bottom row stands 100 nm above the lower's
+        // top row: m1's space less that.
+        assert!(s > 100, "m1's space, {s}");
+        assert_eq!(found, Ok(s - 100), "up {up}");
+    }
+}
