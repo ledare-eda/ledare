@@ -45,7 +45,7 @@ use crate::Index;
 pub use crate::diagonal_groups::MOST_GROUPING_STEPS;
 use crate::diagonal_groups::{DiagSeg, group_diagonals};
 use crate::exact::next_up_pos;
-use crate::figures::{FIGURES, Period, over_periods, period_carried};
+use crate::figures::{FIGURES, Period, over_periods, period_carried, period_carried_weighted};
 use crate::mesh::{Axis, Span, StaticBvh, world_rect_sym_key};
 use crate::solve::{self, Factored};
 use crate::worst::{self, Kept, Matrix, Named, Names};
@@ -99,6 +99,61 @@ const NO_PIN_CHUNK: usize = 16;
 pub struct SolveOptions {
     pub solve_chunk: Option<usize>,
     pub response_tile: Option<usize>,
+}
+
+/// Regions guaranteed to carry identical entering currents, gross magnitudes,
+/// left-out currents, and waveform errors across every state (both
+/// [`State::Held`] and [`State::Derived`]).
+///
+/// Maps each grouped region ID to a canonical group identifier; only groups
+/// containing at least two regions are stored. Unmapped regions stay ungrouped.
+/// Callers must only group regions whose waveforms are identical by
+/// construction (as `check.rs::region_groups_of` derives from identical ordered
+/// `(device, terminal, part, parts)` inlet signatures).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RegionGroups {
+    group_of: HashMap<i64, usize>,
+}
+
+impl RegionGroups {
+    /// Builds a [`RegionGroups`] from an explicit sequence of region groups,
+    /// discarding empty and singleton groups and ignoring any region already
+    /// assigned to an earlier group.
+    pub fn from_groups<I, G>(groups: I) -> Self
+    where
+        I: IntoIterator<Item = G>,
+        G: IntoIterator<Item = i64>,
+    {
+        let mut group_of = HashMap::new();
+        let mut next_id = 0usize;
+        for group in groups {
+            let mut seen = HashSet::new();
+            let mut members = Vec::new();
+            for region in group {
+                if !group_of.contains_key(&region) && seen.insert(region) {
+                    members.push(region);
+                }
+            }
+            if members.len() >= 2 {
+                let id = next_id;
+                next_id += 1;
+                for region in members {
+                    group_of.insert(region, id);
+                }
+            }
+        }
+        Self { group_of }
+    }
+
+    /// Returns `true` when no regions are grouped.
+    pub fn is_empty(&self) -> bool {
+        self.group_of.is_empty()
+    }
+
+    /// Returns the group identifier for `region`, or `None` if ungrouped.
+    pub fn group_of(&self, region: i64) -> Option<usize> {
+        self.group_of.get(&region).copied()
+    }
 }
 
 /// What enters a cell's regions at a DC state or over an activity's period
@@ -970,7 +1025,35 @@ pub fn measure_states(
     size: MeshSize,
     aspect: f64,
 ) -> Result<(Vec<NetCurrent>, Vec<String>), Refused> {
-    measure_states_with_budgets(
+    measure_states_with_groups(
+        cell,
+        held,
+        rules,
+        tech,
+        temperature_c,
+        states,
+        size,
+        aspect,
+        None,
+    )
+}
+
+/// As [`measure_states`], using `groups` to collapse switching regions whose
+/// waveforms are identical by construction into one combined right-hand side
+/// basis column per group and reading only one representative region per group.
+#[allow(clippy::too_many_arguments)]
+pub fn measure_states_with_groups(
+    cell: &Cell,
+    held: &[(String, String)],
+    rules: &Rules,
+    tech: &Tech,
+    temperature_c: f64,
+    states: &[State<'_>],
+    size: MeshSize,
+    aspect: f64,
+    groups: Option<&RegionGroups>,
+) -> Result<(Vec<NetCurrent>, Vec<String>), Refused> {
+    measure_states_with_options_and_groups(
         cell,
         held,
         rules,
@@ -980,9 +1063,12 @@ pub fn measure_states(
         size,
         aspect,
         NetworkBudgets::streaming(),
+        SolveOptions::default(),
+        groups,
     )
 }
 
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn measure_states_with_budgets(
     cell: &Cell,
@@ -995,7 +1081,7 @@ pub(crate) fn measure_states_with_budgets(
     aspect: f64,
     budgets: NetworkBudgets,
 ) -> Result<(Vec<NetCurrent>, Vec<String>), Refused> {
-    measure_states_with_options(
+    measure_states_with_options_and_groups(
         cell,
         held,
         rules,
@@ -1006,9 +1092,11 @@ pub(crate) fn measure_states_with_budgets(
         aspect,
         budgets,
         SolveOptions::default(),
+        None,
     )
 }
 
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn measure_states_with_options(
     cell: &Cell,
@@ -1021,6 +1109,35 @@ pub(crate) fn measure_states_with_options(
     aspect: f64,
     budgets: NetworkBudgets,
     options: SolveOptions,
+) -> Result<(Vec<NetCurrent>, Vec<String>), Refused> {
+    measure_states_with_options_and_groups(
+        cell,
+        held,
+        rules,
+        tech,
+        temperature_c,
+        states,
+        size,
+        aspect,
+        budgets,
+        options,
+        None,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn measure_states_with_options_and_groups(
+    cell: &Cell,
+    held: &[(String, String)],
+    rules: &Rules,
+    tech: &Tech,
+    temperature_c: f64,
+    states: &[State<'_>],
+    size: MeshSize,
+    aspect: f64,
+    budgets: NetworkBudgets,
+    options: SolveOptions,
+    groups: Option<&RegionGroups>,
 ) -> Result<(Vec<NetCurrent>, Vec<String>), Refused> {
     let has_switching = states.iter().any(|at| !at.is_dc());
     let mut layer_sections: HashMap<String, LayerSections> = HashMap::new();
@@ -1091,8 +1208,14 @@ pub(crate) fn measure_states_with_options(
                 )));
             }
             contacted.extend(network.contacts.iter().map(|&(r, _)| r));
-            let Some((amperes, worst)) =
-                measure_net(&network, &mut reading, &ats, &mut net_problems, options)?
+            let Some((amperes, worst)) = measure_net(
+                &network,
+                &mut reading,
+                &ats,
+                &mut net_problems,
+                options,
+                groups,
+            )?
             else {
                 return Ok(());
             };
@@ -1356,6 +1479,30 @@ fn carried_over_flat(
     Ok(period_carried(times, matrix(values, regions, times.len())))
 }
 
+/// Weighted equivalent of [`carried_over_flat`] for grouped representative
+/// waveforms (`multiplicities.len() × width`).
+fn carried_over_flat_weighted(
+    times: &[f64],
+    multiplicities: &[usize],
+    width: usize,
+    values: &[f64],
+) -> Result<(f64, f64), Raised> {
+    if multiplicities.is_empty() {
+        return Ok((0.0, 0.0));
+    }
+    if times.is_empty() || width != times.len() {
+        return Err(Raised::Value(format!(
+            "currents of {width} times at {} times",
+            times.len()
+        )));
+    }
+    Ok(period_carried_weighted(
+        times,
+        matrix(values, multiplicities.len(), times.len()),
+        multiplicities,
+    ))
+}
+
 /// figures.py's `period_carried` of `w`, a row of each region's currents
 /// at each of `times`, as its wrapper refused what the crate doesn't take.
 #[cfg(test)]
@@ -1454,11 +1601,89 @@ pub(crate) fn response_tile_rows(
     }
 }
 
+/// Partition of a net's regions into canonical representative regions when
+/// [`RegionGroups`] collapses at least two regions on that net.
+struct WaveGrouping {
+    reps: Vec<i64>,
+    multiplicities: Vec<usize>,
+    group_of_index: Vec<usize>,
+}
+
+fn wave_grouping(regions: &[i64], groups: Option<&RegionGroups>) -> Option<WaveGrouping> {
+    let groups = groups.filter(|g| !g.is_empty())?;
+    let mut reps = Vec::new();
+    let mut multiplicities = Vec::new();
+    let mut group_of_index = Vec::with_capacity(regions.len());
+    let mut by_group_id: HashMap<usize, usize> = HashMap::new();
+    let mut merged = false;
+    for &r in regions {
+        if let Some(gid) = groups.group_of(r) {
+            if let Some(&g) = by_group_id.get(&gid) {
+                multiplicities[g] += 1;
+                group_of_index.push(g);
+                merged = true;
+            } else {
+                let g = reps.len();
+                by_group_id.insert(gid, g);
+                reps.push(r);
+                multiplicities.push(1);
+                group_of_index.push(g);
+            }
+        } else {
+            let g = reps.len();
+            reps.push(r);
+            multiplicities.push(1);
+            group_of_index.push(g);
+        }
+    }
+    merged.then_some(WaveGrouping {
+        reps,
+        multiplicities,
+        group_of_index,
+    })
+}
+
 /// Reads each switching activity's flat current wave and records its carried
 /// bounds and per-region nonzero activity mask before dropping the waveform.
-fn collect_switching_waves(ats: &Ats<'_>, regions: &[i64]) -> Result<Vec<Switching>, Refused> {
+///
+/// When `groups` collapses at least two regions of `regions`, only one
+/// representative region per group is read and weighted by its multiplicity in
+/// [`period_carried_weighted`].
+fn collect_switching_waves(
+    ats: &Ats<'_>,
+    regions: &[i64],
+    groups: Option<&RegionGroups>,
+) -> Result<Vec<Switching>, Refused> {
+    let grouping = wave_grouping(regions, groups);
     let mut waves: Vec<Switching> = Vec::with_capacity(ats.switching.len());
     for &i in ats.switching {
+        if let Some(ref grouping) = grouping {
+            if let State::Held(at) = ats.states[i] {
+                let width = at.times.as_deref().unwrap_or(&[]).len();
+                validate_by_region(regions, width, |_, r| ats.amperes[i].get(&r).copied())?;
+                validate_by_region(regions, width, |_, r| at.gross.get(&r).map(Vec::as_slice))?;
+            }
+            let (times, flat) = wave_currents_only(ats, i, &grouping.reps)?;
+            let points = times.len();
+            let width = flat.len().checked_div(grouping.reps.len()).unwrap_or(0);
+            let carried =
+                carried_over_flat_weighted(&times, &grouping.multiplicities, width, &flat);
+            let rep_switched: Vec<bool> = (0..grouping.reps.len())
+                .map(|g| flat[g * width..(g + 1) * width].iter().any(|&v| v != 0.0))
+                .collect();
+            let switched = grouping
+                .group_of_index
+                .iter()
+                .map(|&g| rep_switched[g])
+                .collect();
+            waves.push(Switching {
+                i,
+                points,
+                carried,
+                switched,
+            });
+            continue;
+        }
         let (times, flat) = wave_currents_only(ats, i, regions)?;
         let points = times.len();
         let width = flat.len().checked_div(regions.len()).unwrap_or(0);
@@ -1754,21 +1979,142 @@ fn record_tile_figures(
     Ok(())
 }
 
+/// Combined sparse right-hand side columns for a switching component whose
+/// identically-fed regions have been collapsed by [`RegionGroups`].
+struct SwitchingBasis {
+    rep_regions: Vec<i64>,
+    basis_shares: Vec<Vec<(usize, f64)>>,
+}
+
+fn component_share_col(feeds: &Feeds, member: &[bool], k: usize) -> Vec<(usize, f64)> {
+    feeds.region_shares[k]
+        .iter()
+        .copied()
+        .filter(|&(n, _)| member[feeds.nodes[n] as usize])
+        .collect()
+}
+
+fn combine_group_shares(
+    feeds: &Feeds,
+    member: &[bool],
+    members: &[usize],
+) -> Option<Vec<(usize, f64)>> {
+    let mut per_node: HashMap<usize, f64> = HashMap::new();
+    for &k in members {
+        for &(n, share) in &feeds.region_shares[k] {
+            if !member[feeds.nodes[n] as usize] {
+                continue;
+            }
+            if !share.is_finite() {
+                return None;
+            }
+            let sum = per_node.entry(n).or_insert(0.0);
+            *sum += share;
+            if !sum.is_finite() {
+                return None;
+            }
+        }
+    }
+    let mut combined: Vec<(usize, f64)> = per_node.into_iter().collect();
+    combined.sort_unstable_by_key(|&(n, _)| n);
+    Some(combined)
+}
+
+/// Combines sparse feed-share columns of a switching component's regions
+/// (`comp.here`) that belong to the same [`RegionGroups`] group.
+///
+/// Returns `None` when `groups` does not collapse at least two regions on this
+/// component, keeping callers on the exact ungrouped fast path. Any group with
+/// a non-finite share on this component, or whose summed node share overflows
+/// to non-finite, stays ungrouped so `Solved::validate_rhs_sparse` observes the
+/// original non-finite entries.
+fn build_switching_basis(
+    feeds: &Feeds,
+    comp: &ComponentFeeds<'_>,
+    groups: Option<&RegionGroups>,
+) -> Option<SwitchingBasis> {
+    let groups = groups.filter(|g| !g.is_empty())?;
+    let mut members_by_group: HashMap<usize, Vec<usize>> = HashMap::new();
+    let mut order: Vec<(Option<usize>, usize)> = Vec::with_capacity(comp.here.len());
+    let mut any_merged = false;
+    for &k in &comp.here {
+        let region = feeds.regions[k];
+        if let Some(gid) = groups.group_of(region) {
+            let entry = members_by_group.entry(gid).or_insert_with(|| {
+                order.push((Some(gid), k));
+                Vec::new()
+            });
+            entry.push(k);
+            if entry.len() == 2 {
+                any_merged = true;
+            }
+        } else {
+            order.push((None, k));
+        }
+    }
+    if !any_merged {
+        return None;
+    }
+    let mut rep_regions = Vec::with_capacity(order.len());
+    let mut basis_shares = Vec::with_capacity(order.len());
+    let mut merged_any_column = false;
+    for (gid, first_k) in order {
+        let Some(gid) = gid else {
+            rep_regions.push(feeds.regions[first_k]);
+            basis_shares.push(component_share_col(feeds, &comp.member, first_k));
+            continue;
+        };
+        let members = &members_by_group[&gid];
+        if members.len() < 2 {
+            rep_regions.push(feeds.regions[first_k]);
+            basis_shares.push(component_share_col(feeds, &comp.member, first_k));
+            continue;
+        }
+        if let Some(combined) = combine_group_shares(feeds, &comp.member, members) {
+            rep_regions.push(feeds.regions[first_k]);
+            basis_shares.push(combined);
+            merged_any_column = true;
+        } else {
+            for &k in members {
+                rep_regions.push(feeds.regions[k]);
+                basis_shares.push(component_share_col(feeds, &comp.member, k));
+            }
+        }
+    }
+    merged_any_column.then_some(SwitchingBasis {
+        rep_regions,
+        basis_shares,
+    })
+}
+
 fn measure_exit_switching(
     run: &ExitRun<'_>,
     solved: &Solved,
     ats: &Ats<'_>,
+    basis: Option<&SwitchingBasis>,
     worst: &mut Worst,
 ) -> Result<(), Refused> {
-    let regions_count = run.comp.here.len();
-    let col_entries = |c: usize| run.feeds.region_shares[run.comp.here[c]].as_slice();
+    let regions_count = basis.map_or(run.comp.here.len(), |b| b.rep_regions.len());
+    let col_entries = |c: usize| -> &[(usize, f64)] {
+        match basis {
+            Some(b) => b.basis_shares[c].as_slice(),
+            None => run.feeds.region_shares[run.comp.here[c]].as_slice(),
+        }
+    };
     let dedup = solved.deduplicate_sparse(&run.feeds.nodes, regions_count, col_entries);
-    let within: Vec<i64> = run
-        .comp
-        .here
-        .iter()
-        .map(|&k| run.feeds.regions[k])
-        .collect();
+    let ungrouped_within: Vec<i64>;
+    let within: &[i64] = match basis {
+        Some(b) => &b.rep_regions,
+        None => {
+            ungrouped_within = run
+                .comp
+                .here
+                .iter()
+                .map(|&k| run.feeds.regions[k])
+                .collect();
+            &ungrouped_within
+        }
+    };
     let n_sec = run.network.sections.len();
     let n_cut = run.network.cuts.len();
     let total_rows = n_sec + n_cut;
@@ -1780,7 +2126,7 @@ fn measure_exit_switching(
             run.options.solve_chunk,
             |_, _| Ok::<(), Refused>(()),
         )?;
-        let _ = figures_over(&[], &run.comp.active, &within, ats)?;
+        let _ = figures_over(&[], &run.comp.active, within, ats)?;
         for period in &run.comp.active {
             worst
                 .by
@@ -1844,7 +2190,7 @@ fn measure_exit_switching(
                 Ok(())
             },
         )?;
-        let found = figures_over(tile_buf, &run.comp.active, &within, ats)?;
+        let found = figures_over(tile_buf, &run.comp.active, within, ats)?;
         record_tile_figures(found, r0, r1, n_sec, first_by, run.net, worst)?;
         r0 = r1;
     }
@@ -1860,6 +2206,7 @@ fn measure_net(
     ats: &Ats<'_>,
     problems: &mut Vec<String>,
     options: SolveOptions,
+    groups: Option<&RegionGroups>,
 ) -> Result<Option<(f64, Worst)>, Refused> {
     let (states, dc) = (ats.states, ats.dc);
     let feeds = Feeds::of(network);
@@ -1871,7 +2218,7 @@ fn measure_net(
     // single flat current buffer without materializing `gross` or `left_out`,
     // kept of it what it carries and which regions it enters, and dropped;
     // what reading a wave refuses stops it before what it carries is judged.
-    let waves = collect_switching_waves(ats, regions)?;
+    let waves = collect_switching_waves(ats, regions, groups)?;
     let (amperes, most) = net_carried_bounds(&into, dc.len(), &waves)?;
     if network.a.is_empty() || most < FLOOR {
         return Ok(None);
@@ -1893,6 +2240,11 @@ fn measure_net(
         }
         let leaving =
             resolve_component_exits(network, &feeds, &comp, ats, &into, &sizes, problems)?;
+        let basis = if !comp.active.is_empty() {
+            build_switching_basis(&feeds, &comp, groups)
+        } else {
+            None
+        };
         for (resistances, named) in RESISTANCES {
             let conductances = conductances(network, reading.tech, resistances, None)?;
             for exit in &leaving {
@@ -1912,7 +2264,7 @@ fn measure_net(
                     measure_exit_dc(&run, &solved, dc, &into, &mut worst)?;
                 }
                 if !comp.active.is_empty() {
-                    measure_exit_switching(&run, &solved, ats, &mut worst)?;
+                    measure_exit_switching(&run, &solved, ats, basis.as_ref(), &mut worst)?;
                 }
             }
         }

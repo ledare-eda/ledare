@@ -118,6 +118,50 @@ pub fn period_carried(times: &[f64], w: Matrix<'_>) -> (f64, f64) {
     (total / (times[times.len() - 1] - times[0]), most)
 }
 
+/// What a net carries over an activity's period, of what enters each group of
+/// identically-fed regions at each of `times` (`w`, one row per group) weighted
+/// by each group's region multiplicity (`multiplicities`).
+///
+/// Every region in a group carries the exact same signed current at every
+/// sample, so weighting `v` by its multiplicity preserves every original
+/// region's contribution into `entering` (`v > 0.0`) or `leaving` (`v < 0.0`)
+/// without cancelling opposing regions.
+pub fn period_carried_weighted(
+    times: &[f64],
+    w: Matrix<'_>,
+    multiplicities: &[usize],
+) -> (f64, f64) {
+    assert_eq!(
+        w.rows,
+        multiplicities.len(),
+        "multiplicities length must match waveform rows"
+    );
+    if w.rows == 0 || multiplicities.iter().all(|&m| m == 0) {
+        return (0.0, 0.0);
+    }
+    let each: Vec<f64> = (0..w.columns)
+        .map(|t| {
+            let (mut entering, mut leaving) = (0.0, 0.0);
+            for (k, &mult) in multiplicities.iter().enumerate() {
+                if mult == 0 {
+                    continue;
+                }
+                let v = w.values[k * w.columns + t];
+                if v > 0.0 {
+                    entering += (mult as f64) * v;
+                } else if v < 0.0 {
+                    leaving += (mult as f64) * v;
+                }
+            }
+            maximum(entering, -leaving)
+        })
+        .collect();
+    let weights = trapezoid(times);
+    let total: f64 = each.iter().zip(&weights).map(|(e, w)| e * w).sum();
+    let most = each.iter().copied().fold(f64::NEG_INFINITY, maximum);
+    (total / (times[times.len() - 1] - times[0]), most)
+}
+
 /// `over_periods`, its tests' record of what it did apart (`Seen`).
 pub fn over_periods(response: Matrix<'_>, periods: &[Period<'_>]) -> Vec<Vec<f64>> {
     over_periods_seen(response, periods, &mut Seen::default())

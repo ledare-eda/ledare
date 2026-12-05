@@ -5742,14 +5742,15 @@ against 0.49 s on the folded cascode's largest call, likely as each of its
 temporaries was a fresh allocation the size of every row's currents).
 
 **Transient-current integration integrates a period once where another repeats
-its sampled currents and its times exactly, and samples each row's current from
-every region's own currents.** figures.rs's `over_periods` finds the periods
-whose currents and times are equal bit for bit, integrates each of them once,
-and gives each period its figures in the original order, so equal figures still
-name the earliest condition. Each cross-section's or cut's current is sampled at
-each time from its response to each region and that region's current, a
-coefficient of 0 of finite currents adding nothing, and integrated step by step
-as linear between times; no regions are grouped. Which way a current peaks
+its sampled currents and its times exactly, and compares peaks in exact
+arithmetic on every response column it receives.** figures.rs's `over_periods`
+finds the periods whose currents and times are equal bit for bit, integrates
+each of them once, and gives each period its figures in the original order, so
+equal figures still name the earliest condition. Each cross-section's or cut's
+current is sampled at each time from the response columns passed to
+`over_periods` and their corresponding currents, a coefficient of 0 of finite
+currents adding nothing, and integrated step by step as linear between times;
+`over_periods` itself performs no region grouping. Which way a current peaks
 higher is exact arithmetic's answer (figures.rs's `higher`), so that rounding
 can't choose the direction (macOS's Accelerate and OpenBLAS rounded the Python's
 product differently, and swapped a test's nearly equal peaks): peaks apart by
@@ -5758,14 +5759,52 @@ its terms' own, which is 0 where none is, and nearer ones are summed exactly
 where either could peak. A bound of every term at the period's largest current
 alone, which a cross-section carrying little or nothing beside a large current
 never clears, had the buck stage's planning sum exactly at nearly every row and
-time, for an hour. The original regions also determine what the net carries and
-whether its currents balance. *Rejected:* periods alike within a tolerance
-(nearby currents may put a wire on opposite sides of its limit); regions of a
-common waveform added in an RMS quadratic form, as the Python did (it saved
-dense arithmetic, but regrouping can swap nearly equal peaks, choosing a
-direction whose average is much smaller and hiding an over-limit wire); grouping
-the feeds before counting what a net carries (that count needs each region's
-contribution, even where its waveform repeats another's).
+time, for an hour. What a net carries counts every original region's
+contribution, and `no_pin` checks KCL balance on the original regions.
+*Rejected:* periods alike within a tolerance (nearby currents may put a wire on
+opposite sides of its limit); regions of a common waveform added in an RMS
+quadratic form inside `figures.rs`, as the Python did (summing already-solved
+response rows in floating point can swap nearly equal peaks, choosing a
+direction whose average is much smaller and hiding an over-limit wire); merging
+opposing-sign feeds before counting what a net carries (that count needs every
+region's unsigned contribution).
+
+**Switching solves collapse regions with identical ordered inlet signatures into
+one combined right-hand side basis column per group before solving.** In
+`check.rs::measure`, `region_groups_of(&Inlets)` groups regions that share the
+exact same non-empty ordered sequence of `(device, terminal, part, parts)`
+inlets (requiring finite `part`, finite nonzero `parts`, finite `part / parts`,
+and bitwise equality of `part` and `parts`), such as equal-area plates of one
+MIM capacitor, fingers of one MOSFET, or strips of one resistor. Because both
+`entering_of` (`State::Held`) and `StoredEntering` (`State::Derived`) evaluate
+each inlet solely from `(device, terminal, part, parts)` and device-level quiet
+status in `inlets` order, regions with the same signature carry bit-for-bit
+identical `amperes`, `gross`, and `left_out` waveforms in every state. Passing
+one `RegionGroups` built from `Inlets` into
+`measuring::measure_states_with_groups` gives both `State::Held` and
+`State::Derived` identical grouping, preserving exact bit-for-bit
+held-vs-derived report equality. For each switching component,
+`build_switching_basis` combines each multi-region group's component-local feed
+shares into one sorted sparse right-hand side column `b_group = Σ b_c` (falling
+back to ungrouped singletons for any group with a non-finite share or a summed
+overflow so `Solved::validate_rhs_sparse` observes the original non-finite
+entries), and `collect_switching_waves` and `figures_over` read only one
+representative region per group (counting every original region's same-sign
+contribution via `figures::period_carried_weighted` and keeping `State::Held`
+broadcast validation over all regions). Components without any group of size at
+least two stay on the exact ungrouped fast path, and `no_pin` remains on the
+original regions. Because linear superposition solves `G v = Σ b_c` directly in
+one back-substitution rather than summing separate solves, multi-unit switching
+nets avoid `O(units)` redundant back-substitutions, Arrow reads, response-tile
+memory, and integration work (e.g., 64× fewer switching columns on a 1,024-unit
+16-device MIM array and 2.1×–4.6× faster `buck_stage` sign-off) while agreeing
+with ungrouped solves to solver rounding (`<= 1.5e-12` absolute across all
+switching blocks, zero winner or verdict changes). *Rejected:* grouping
+`State::Derived` alone (breaks bit-for-bit `State::Held == State::Derived`
+parity); grouping by approximate waveform similarity or across distinct
+proportionality factors (can alter cancellation or omit error precedence on
+mismatched scales); and grouping `no_pin` balance checks (already O(times)
+memory via 16-region streaming chunks).
 
 **A current that reverses is held as the PDK's source holds it, by the figures
 that the descriptor gives; on SKY130, which gives no bidirectional figure, each

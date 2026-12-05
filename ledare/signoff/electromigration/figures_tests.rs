@@ -920,3 +920,59 @@ fn single_period_fast_path_matches_multi_period_bit_for_bit() {
         dup[0].iter().map(|v| v.to_bits()).collect::<Vec<_>>()
     );
 }
+
+/// Weighted `period_carried_weighted` matches `period_carried` on expanded
+/// repeated rows across power-of-two and odd multiplicities, handles zero
+/// multiplicities without `0 * inf -> NaN`, and preserves empty/NaN behavior.
+#[test]
+fn period_carried_weighted_matches_repeated_rows() {
+    let times = [0.0, 1.0, 3.0, 4.0];
+    let g0 = [1.25, -0.5, 2.0, -1.0];
+    let g1 = [-0.75, 1.5, -0.25, 0.5];
+    let g2 = [0.0, 0.0, 0.0, 0.0];
+    let mults = [4usize, 3, 2];
+    let mut expanded = Vec::new();
+    for (row, &m) in [g0, g1, g2].iter().zip(&mults) {
+        for _ in 0..m {
+            expanded.extend_from_slice(row);
+        }
+    }
+    let compact: Vec<f64> = [g0, g1, g2].into_iter().flatten().collect();
+    let expected = period_carried(&times, matrix(&expanded, times.len()));
+    let got = period_carried_weighted(&times, matrix(&compact, times.len()), &mults);
+    assert!(
+        allclose(&[got.0, got.1], &[expected.0, expected.1], 1e-14, 0.0),
+        "weighted={got:?} expected={expected:?}"
+    );
+
+    // Multiplicity 0 skips rows cleanly even when a row holds infinity, and
+    // NaN samples are ignored just as `period_carried` ignores them.
+    let with_special = [
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+        f64::NAN,
+        1.0,
+        2.0,
+        -3.0,
+        f64::NAN,
+        4.0,
+    ];
+    let got_special = period_carried_weighted(&times, matrix(&with_special, times.len()), &[0, 2]);
+    let exp_special = period_carried(
+        &times,
+        matrix(
+            &[2.0, -3.0, f64::NAN, 4.0, 2.0, -3.0, f64::NAN, 4.0],
+            times.len(),
+        ),
+    );
+    assert_eq!(got_special.0.to_bits(), exp_special.0.to_bits());
+    assert_eq!(got_special.1.to_bits(), exp_special.1.to_bits());
+    assert_eq!(
+        period_carried_weighted(&times, matrix(&[], times.len()), &[]),
+        (0.0, 0.0)
+    );
+    assert_eq!(
+        period_carried_weighted(&times, matrix(&g0, times.len()), &[0]),
+        (0.0, 0.0)
+    );
+}
