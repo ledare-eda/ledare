@@ -1851,7 +1851,7 @@ fn a_driver_chains_copies_of_the_block_by_a_logic_gates_ports() {
         [
             "bench:4:9: pin `inp` of `DUT` is on no net: connect it with a wire, a label, or a port flag",
             "bench:4:9: pin `out` of `DUT` is on no net: connect it with a wire, a label, or a port flag",
-            "bench:5:9: XDRIVER chains copies of the block under test by a logic gate's ports, a, y, vdd and vss, and the block's are inp, out, vdd and vss",
+            "bench:5:9: XDRIVER chains copies of the block under test by a logic gate's ports, its inputs, y, vdd and vss, and the block's are inp, out, vdd and vss",
             "bench:11:9: wire for net `a` names `DUT.a`, but `DUT` has no pin `a` (its pins are `inp`, `out`, `vdd`, `vss`)",
             "bench:21:9: label for net `y` names `DUT.y`, but `DUT` has no pin `y` (its pins are `inp`, `out`, `vdd`, `vss`)",
         ]
@@ -1943,6 +1943,120 @@ fn a_driver_chains_copies_of_the_block_by_a_logic_gates_ports() {
         let found = read_bench(&driven(gate)).expect_err("it doesn't read");
         assert_eq!(rendered(&found, &driven(gate), ""), [why], "{gate}");
     }
+}
+
+#[test]
+fn a_driver_chains_a_gate_of_several_inputs_through_the_one_that_it_names() {
+    // A NAND's copies chained through a, the driver's pins the gate's
+    // ports, so that the fixture holds the copies' b as it holds the
+    // block's, on one net.
+    let nand = |b: &str| {
+        Schema::new(
+            descriptors(),
+            "ledare.format_test.TestParameters",
+            "ledare.format_test.TestRequirements",
+            "ledare.Condition",
+            types(),
+            &["a", "b", "y", "vdd", "vss"].map(String::from),
+        )
+        .expect("a NAND's schema")
+        .with_port_kinds(
+            [
+                ("a", "INPUT", "SIGNAL"),
+                ("b", b, "SIGNAL"),
+                ("y", "OUTPUT", "SIGNAL"),
+                ("vdd", "INOUT", "SUPPLY"),
+                ("vss", "INOUT", "GROUND"),
+            ]
+            .map(|(name, direction, role)| {
+                (name.to_string(), direction.to_string(), role.to_string())
+            }),
+        )
+    };
+    // Each b on the supply, `held` its labels; the copies chained through
+    // `cycled` drive the block's input of that name.
+    let held = |driver: &str, held: &str| {
+        driven(driver).replace(
+            "        label(\"y\", at = \"DUT.y\"),",
+            &format!("        label(\"y\", at = \"DUT.y\"),\n{held}"),
+        )
+    };
+    let both =
+        "        label(\"vdd\", at = \"XDRIVER.b\"),\n        label(\"vdd\", at = \"DUT.b\"),";
+    let text = held("driver(dut(), input = \"a\", at = (16, 10))", both);
+    let bench = read_bench(&text).expect("it reads");
+    crate::print_tests::round_trips_bench(&bench);
+    assert_eq!(check_bench(&bench, &nand("INPUT")), Vec::new());
+    let Some(element::Kind::Driver(driver)) = &bench.fixtures[0].elements[1].kind else {
+        panic!("XDRIVER is a driver");
+    };
+    assert_eq!(
+        driver.input.as_option().map(|input| input.name.as_str()),
+        Some("a")
+    );
+    // The copies' b left open is a pin on no net, as the block's would be.
+    let open = held(
+        "driver(dut(), input = \"a\", at = (16, 10))",
+        "        label(\"vdd\", at = \"DUT.b\"),",
+    );
+    assert_eq!(
+        rendered(
+            &check_bench(&read_bench(&open).expect("it reads"), &nand("INPUT")),
+            &open,
+            ""
+        ),
+        [
+            "bench:5:9: pin `b` of `XDRIVER` is on no net: connect it with a wire, a label, or a port flag"
+        ]
+    );
+    // Refused: no input named of a gate of two; one that the gate lacks;
+    // its output; and a port that isn't an input, where the schema carries
+    // its direction.
+    for (driver, schema_b, why) in [
+        (
+            "driver(dut(), at = (16, 10))",
+            "INPUT",
+            "bench:5:9: XDRIVER chains copies of the block under test through one input, and the block's inputs are a and b: name the one that the copies chain, as input = \"a\"",
+        ),
+        (
+            "driver(dut(), input = \"c\", at = (16, 10))",
+            "INPUT",
+            "bench:5:9: XDRIVER chains copies of the block under test through c, which isn't among the block's inputs, a and b",
+        ),
+        (
+            "driver(dut(), input = \"vdd\", at = (16, 10))",
+            "INPUT",
+            "bench:5:9: XDRIVER chains copies of the block under test through vdd, which is a logic gate's supply: its copies chain through one of its inputs, a and b",
+        ),
+        (
+            "driver(dut(), input = \"a\", at = (16, 10))",
+            "OUTPUT",
+            "bench:5:9: XDRIVER chains copies of the block under test as a logic gate, a an input, b an input, y an output, vdd a supply and vss a ground, and its b is an output",
+        ),
+    ] {
+        let text = held(driver, both);
+        let bench = read_bench(&text).expect("it reads");
+        assert_eq!(
+            rendered(&check_bench(&bench, &nand(schema_b)), &text, ""),
+            [why],
+            "{driver}"
+        );
+    }
+    // A gate of one input may name it, and nothing else.
+    let inverter = driven("driver(dut(), input = \"a\", at = (16, 10))");
+    let read = read_bench(&inverter).expect("it reads");
+    crate::print_tests::round_trips_bench(&read);
+    // The input is a string, one of the gate's.
+    let found = read_bench(&driven("driver(dut(), input = [\"a\"], at = (16, 10))"))
+        .expect_err("it doesn't read");
+    assert_eq!(
+        rendered(
+            &found,
+            &driven("driver(dut(), input = [\"a\"], at = (16, 10))"),
+            ""
+        ),
+        ["bench:5:42: input, an input of the gate, is a string, as \"...\""]
+    );
 }
 
 #[test]

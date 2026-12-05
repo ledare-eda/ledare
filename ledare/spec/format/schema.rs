@@ -282,7 +282,7 @@ impl Schema {
     /// This schema with each port's direction and role, by its name, as
     /// the block's circuit states them, by circuit.proto's names, `INPUT`
     /// and `SIGNAL`, to which the checker holds a driver's gate's ports
-    /// (`DRIVER_INTERFACE`); without them it holds their names alone.
+    /// (`chained_input`); without them it holds their names alone.
     pub fn with_port_kinds(
         mut self,
         kinds: impl IntoIterator<Item = (String, String, String)>,

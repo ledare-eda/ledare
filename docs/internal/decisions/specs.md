@@ -3498,22 +3498,23 @@ Python bench refused).
 
 **A logic block's driver is an element of its fixture,
 `driver(dut(), at = (x, y))`, a chain of `COPIES` copies of the block under
-test, the logic gate whose pins it has, `a`, `y`, `vdd` and `vss`, the first
-copy's input and the last one's output; the runner builds the chain as a module
-of its own, `logic_driver_<hash>`, as `Netlist.build` builds one, which the
-fixture places once; and the count is the framework's, four.** The inverter's
-and the buffer's activities drive their input from copies of the gate that it
-drives ("A logic block's activity drives its input from gates, ..."), which
-their Python benches placed as one module, `XDRIVER`, so that the testbench
-places the block's module once, as the electromigration and voltage checks
-require. That chain is the framework's already, by that decision, so the format
-states it in a word of its own, built at the inverter's port: the runner's
-testbench builder makes the chain (ledare/spec/runner, `testbench`), a spec of
-data's hooks place the block at each copy, as at the block under test
+test, the logic gate whose pins it has, an inverter's `a`, `y`, `vdd` and `vss`,
+the first copy's input and the last one's output; the runner builds the chain as
+a module of its own, `logic_driver_<hash>`, as `Netlist.build` builds one, which
+the fixture places once; and the count is the framework's, four.** The
+inverter's and the buffer's activities drive their input from copies of the gate
+that it drives ("A logic block's activity drives its input from gates, ..."),
+which their Python benches placed as one module, `XDRIVER`, so that the
+testbench places the block's module once, as the electromigration and voltage
+checks require. That chain is the framework's already, by that decision, so the
+format states it in a word of its own, built at the inverter's port: the
+runner's testbench builder makes the chain (ledare/spec/runner, `testbench`), a
+spec of data's hooks place the block at each copy, as at the block under test
 (`data_spec._placed`), and an activity of a driven inverter is the testbench
 that `Netlist.build` draws to the byte (`//ledare/spec:data_spec_test`). The
 checker refuses a driver of a block whose ports aren't a logic gate's interface,
-`a` an input, `y` an output, `vdd` a supply and `vss` a ground, by their
+its inputs, `y` an output, `vdd` a supply and `vss` a ground ("A driver of a
+gate of several inputs names the input that its copies chain, ..."), by their
 directions and roles, which the runner's schema carries of the block's circuit
 (`Schema::with_port_kinds`), as a gate of those names whose `a` is its output
 would chain backwards; and the runner's builder refuses the same. A driver's
@@ -3529,10 +3530,10 @@ its schematic's; the runner chains the child's module, refusing a child that the
 block doesn't place; and a spec of data's hooks place the child at each copy by
 its module, the first by its name of children of one module, which are one
 circuit, as a sweep's variant of the buffer whose stages are alike makes them. A
-fixture connects the driver's pins (`a`, `y`, `vdd`, `vss`) to nets with `wires`
-and `labels`, so the bench's source drives the chain's input on the net
-`insource`, which the Python benches named `in_source` until the inverter's
-port. *Rejected:* a bench's own module,
+fixture connects the driver's pins (its gate's ports, an inverter's `a`, `y`,
+`vdd`, `vss`) to nets with `wires` and `labels`, so the bench's source drives
+the chain's input on the net `insource`, which the Python benches named
+`in_source` until the inverter's port. *Rejected:* a bench's own module,
 `block(ports = ..., elements = {...}, wires = [...], labels = [...])`, its
 copies placed (more general, but larger: ports and their roles, its own checks,
 naming and nesting, which no block needs before fixtures that a program
@@ -3542,6 +3543,70 @@ more than once, `dut()` can't name a child, and the requests would not be the
 Python's); the count a keyword (four is the decision's rule, not each fixture's
 choice); leaving the logic blocks in Python until fixtures that a program
 generates (no other reason keeps them there).
+
+**A driver of a gate of several inputs names the input that its copies chain,
+`driver(dut(), input = "a")`, and its pins are its gate's ports, so that the
+fixture holds each copy's other inputs as it holds the block's, on one net; a
+gate of one input names none, and its chain is the module that it was (decided
+by the user, 2026-12-05).** A NAND2's or a NOR2's activity cycles one input and
+holds the others, as a downstream library of logic cells found when the driver
+refused every gate whose ports weren't an inverter's: its cells' activities took
+a source's ramp of 100 ps in the driver's place, the stimulus that "A logic
+block's activity drives its input from gates, ..." rejects. Each copy held so is
+the gate in its activity's state, a fanout of one through the input that the
+activity cycles, so that decision's rule holds unchanged: the block's own code
+or its child's, no dependency, four copies, whose even number keeps the input's
+sense whatever the gate. The chain's module has the gate's ports, its inputs in
+their order, then `y`, `vdd` and `vss` (`spec_format::driver_pins`): the chained
+input the first copy's, `y` the last one's, and each other input every copy's,
+on the chain's port of its name. So the fixture states where an input is held
+once, for the block and for the copies that drive it, a wire or a label as any
+pin's, `wire("held", ["VHELD.p", "XDRIVER.b"])` and
+`label("held", at = "DUT.b")`, on a source or a rail; a copies' input left open
+is a pin on no net, which the fixture's check refuses, as the block's would be;
+and `XDRIVER.b` is the copies' `b`, where pins of the driver's own, `a` and `y`
+whatever the gate, would have fed the source's edge at `a` into the copies' `b`.
+The checker and the runner hold a driver alike (`spec_format::chained_input`): a
+gate's ports are an output `y`, a supply `vdd`, a ground `vss` and inputs, every
+other port, each by its direction and role where the schema carries them; the
+named input is one of them; and a gate of several that names none is refused
+with what to write, `input = "a"`. A gate of one input may name it, to the same
+chain. An inverter's chain has the ports, the nets and the instances that it
+had, byte for byte, so its module's name and its testbench are unchanged
+(runner_test, `an_inverters_chain_is_the_module_that_it_was`;
+`//ledare/spec:data_spec_test`). A fixture's picture draws the driver as a
+triangle of its gate's inputs ("A fixture's picture uses `.schi`'s grid, ...").
+Where the caller has no circuit of the gate, the spec's hooks, or the checker of
+a child whose ports its schema lacks, or the gate's ports aren't a gate's, which
+the driver's own check refuses, the driver's pins are those that the fixture's
+wires and labels name of it (`element_pins`), so that one fault is one message.
+`//ledare/tests/gate_driver_test` simulates a NAND2 driven through each input,
+which times its delays only where the chain passes the source's edge; measured
+on the downstream NAND2 and NOR2 on gf180mcuD, at their worst corners (a probe,
+outside git): the NAND2's output forward-biases its PMOS's drain junction by
+0.197 V from the bench's 20 ps edges, 0.096 V from the 100 ps ramp and 0.069 V
+from four copies, against a figure of 0.1 V; the NOR2's series node by 0.57 V,
+0.24 V and 0.15 V; and the copies kick the block's own input past the supply, by
+0.10 V and 0.19 V, which an ideal source, a ramp's too, holds at the rails. A
+gate whose output no one input drives combinationally, a flip-flop's clock, has
+no chain of its copies; its activity keeps the bench's edges until a decision
+says what drives it. *Rejected:* the held inputs as the driver's keywords,
+`high = ["b"]` and `low = ["b"]`, on the chain's own rails, its pins `a`, `y`,
+`vdd` and `vss` whatever the gate, as this change first had it (where an input
+is held would be written twice, a keyword for the copies and a wire for the
+block, which nothing holds alike; the chained input would be the one left
+unnamed; and the pin `a` would feed whichever input that is);
+`held = {"b": "vdd"}` (the same, and a dict of strings that name pins as
+values); the levels inferred from the gate (no port states which level enables
+it); the gate's output and rails found by their ports' kinds, of any name (a
+second rule beside the names', for a schema that carries no kinds; no gate here
+names them otherwise); the driver drawn as its gate's own symbol (a child's
+symbol isn't the fixture's to draw, and an inverter's picture would change);
+another block as a driver, the library's inverter (each of the block's actions
+would depend on that block's code, as for the comparators' clocks in "A logic
+block's activity drives its input from gates, ..."); a ramp on the ideal source
+(rejected there, a figure of the bench's that still holds its node at the
+rails).
 
 **A source states its AC drive's phase as `ac_phase`, an angle, beside its
 magnitude, `ac`, which the runner gives circuit.proto's `ac_phase_degrees` in
@@ -3566,18 +3631,19 @@ checks, SVG/PNG renderers and helper tools (`bench_places`, `bench_shift`) as
 A fixture passes `check_nets_rule = false` (testbenches allow single-pin labeled
 nets for probing) and `ground_net = Some(ground)` (so ground labels render with
 the ground symbol and refuse `side`), draws `dut()` with the block's symbol or
-`default_box`, draws `driver(...)` as a 6×6 triangle of `a`, `y`, `vdd` and
-`vss`, and writes each ideal element's value expression as the `.bench` file
-writes it because one fixture picture serves every condition. Both `check_bench`
-and `testbench::built` resolve connectivity through
-`schematic_geometry::resolve_connectivity` without symbols or picture checks,
-producing the exact same canonical testbench `Package` bytes as the deleted
-ASCII path. *Rejected:* keeping legacy ASCII `drawing` fixtures once all benches
-moved to geometry (two representations and the deleted ASCII drawing parser in
-`spec_format` and `spec_runner`); a bench-specific diagram syntax or separate
-renderer (splits rules and maintenance from `.schi`); requiring a block symbol
-to simulate (Python-generated blocks have no `.schi` symbol and rely on
-`default_box` for pictures only).
+`default_box`, draws `driver(...)` as a triangle of its gate's pins, its inputs
+down the left, named where there are several, and `y`, `vdd` and `vss`, an
+inverter's 6×6 as it was (`driver_symbol`), and writes each ideal element's
+value expression as the `.bench` file writes it because one fixture picture
+serves every condition. Both `check_bench` and `testbench::built` resolve
+connectivity through `schematic_geometry::resolve_connectivity` without symbols
+or picture checks, producing the exact same canonical testbench `Package` bytes
+as the deleted ASCII path. *Rejected:* keeping legacy ASCII `drawing` fixtures
+once all benches moved to geometry (two representations and the deleted ASCII
+drawing parser in `spec_format` and `spec_runner`); a bench-specific diagram
+syntax or separate renderer (splits rules and maintenance from `.schi`);
+requiring a block symbol to simulate (Python-generated blocks have no `.schi`
+symbol and rely on `default_box` for pictures only).
 
 **The format grows by additions, each a field or a word that a port adds when it
 needs it, and no port makes the two changes that would break it: reading a list

@@ -70,7 +70,7 @@ use crate::model::{
     source,
 };
 use crate::names::RENAMED;
-use crate::roles::{Binds, DRIVER_INTERFACE, DRIVER_PINS, ElementKind, Role, port_words};
+use crate::roles::{Binds, ElementKind, Role, chained_input};
 use crate::schema::{
     Across, FieldType, Integer, Schema, Typed, field_names, field_type, is_required,
     read_condition, read_path,
@@ -2575,9 +2575,10 @@ impl Checker<'_> {
                 );
             }
             // Its copies of the block under test are chained by a logic
-            // gate's ports, which the block's are to be, and as its
+            // gate's ports, which the block's are to be, through its one
+            // input or the one that the driver names, and as its
             // interface, each by its direction and role, where the schema
-            // carries them.
+            // carries them (`chained_input`).
             Some(element::Kind::Driver(driver)) => {
                 let child = driver
                     .gate
@@ -2622,46 +2623,15 @@ impl Checker<'_> {
                             .collect(),
                     )
                 };
-                let mut sorted: Vec<&str> = ports.iter().map(String::as_str).collect();
-                sorted.sort_unstable();
-                let mut pins = DRIVER_PINS;
-                pins.sort_unstable();
-                if sorted != pins {
-                    self.error(
-                        file,
-                        at(&element.place),
-                        format!(
-                            "{name} chains copies of {gate} by a logic gate's ports, {}, and {owner} are {}",
-                            listed(&DRIVER_PINS),
-                            listed(&ports)
-                        ),
-                    );
-                    return;
-                }
-                let otherwise: Vec<String> = DRIVER_INTERFACE
-                    .iter()
-                    .filter_map(|(pin, direction, role)| {
-                        let (is, as_): &(String, String) = kinds.get(*pin)?;
-                        (is != direction || as_ != role)
-                            .then(|| format!("its {pin} is {}", port_words(is, as_)))
-                    })
-                    .collect();
-                if !otherwise.is_empty() {
-                    let interface: Vec<String> = DRIVER_INTERFACE
-                        .iter()
-                        .map(|(pin, direction, role)| {
-                            format!("{pin} {}", port_words(direction, role))
-                        })
-                        .collect();
-                    self.error(
-                        file,
-                        at(&element.place),
-                        format!(
-                            "{name} chains copies of {gate} as a logic gate, {}, and {}",
-                            listed(&interface),
-                            listed(&otherwise)
-                        ),
-                    );
+                if let Err(why) = chained_input(
+                    name,
+                    &gate,
+                    &owner,
+                    &ports,
+                    &kinds,
+                    driver.input.as_option().map(|input| input.name.as_str()),
+                ) {
+                    self.error(file, at(&element.place), why);
                 }
             }
             // A child of the block under test is a driver's gate alone, as
@@ -2684,7 +2654,18 @@ impl Checker<'_> {
     /// `schematic_geometry::resolve_connectivity`, with pinless-net, SPICE
     /// ground-name, and case-collision checking.
     fn geometry(&mut self, fixture: &Fixture) -> Option<BTreeSet<String>> {
-        let input = crate::geometry::connectivity_input(fixture, &self.schema.ports);
+        // A driver's pins are its gate's ports: the block's, or a child's
+        // where the schema carries the block's children; of a child that
+        // it doesn't, those that the fixture names, which the runner holds.
+        let schema = self.schema;
+        let gates = |child: &str| -> Option<Vec<String>> {
+            if child.is_empty() {
+                return Some(schema.ports.clone());
+            }
+            let ports = schema.children.as_ref()?.get(child)?;
+            Some(ports.iter().map(|(port, _, _)| port.clone()).collect())
+        };
+        let input = crate::geometry::connectivity_input(fixture, &self.schema.ports, &gates);
         let connectivity = match schematic_geometry::resolve_connectivity(&input) {
             Ok(connectivity) => connectivity,
             Err(errors) => {

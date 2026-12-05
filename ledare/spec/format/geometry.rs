@@ -21,7 +21,7 @@ use crate::model::{
 };
 use crate::print::{canonical_expression, print_bench};
 use crate::read::read_bench;
-use crate::roles::{DRIVER_PINS, ElementKind};
+use crate::roles::{ElementKind, driver_pins, gate_named};
 use crate::transient;
 
 /// Axis along which [`shift_bench`] moves coordinates.
@@ -314,16 +314,19 @@ pub(crate) fn validate_fixture_nets(
     errors
 }
 
-/// Resolves a geometry `fixture`'s connectivity against `dut_ports` through
-/// `schematic_geometry::resolve_connectivity` and validates all fixture-level
-/// net rules (no pinless nets, no reserved SPICE ground collision, no
-/// case-only net collisions, and optionally that `fixture.ground` is present).
+/// Resolves a geometry `fixture`'s connectivity against `dut_ports` and its
+/// drivers' gates' ports (`gates`, as [`connectivity_input`] takes them)
+/// through `schematic_geometry::resolve_connectivity` and validates all
+/// fixture-level net rules (no pinless nets, no reserved SPICE ground
+/// collision, no case-only net collisions, and optionally that
+/// `fixture.ground` is present).
 pub fn resolve_geometry_fixture(
     fixture: &Fixture,
     dut_ports: &[String],
+    gates: &dyn Fn(&str) -> Option<Vec<String>>,
     check_ground_present: bool,
 ) -> Result<sg::Connectivity, Vec<Diagnostic>> {
-    let input = connectivity_input(fixture, dut_ports);
+    let input = connectivity_input(fixture, dut_ports, gates);
     let conn =
         sg::resolve_connectivity(&input).map_err(|errs| map_geometry_errors(errs, fixture))?;
     let errors = validate_fixture_nets(fixture, &conn.pin_nets, check_ground_present);
@@ -333,23 +336,53 @@ pub fn resolve_geometry_fixture(
     Ok(conn)
 }
 
+/// The pins of `elem`, an element of `fixture`: the block under test's
+/// `dut_ports`; a driver's, its gate's ports in a driver's order
+/// (`driver_pins`), which `gates` gives by the gate's child's name, `""` the
+/// block under test itself, or, where it knows none or they aren't a logic
+/// gate's, which the checker and the runner refuse of the driver itself,
+/// those that the fixture's wires and labels name of it; and an ideal
+/// element's own.
+fn element_pins(
+    fixture: &Fixture,
+    elem: &Element,
+    dut_ports: &[String],
+    gates: &dyn Fn(&str) -> Option<Vec<String>>,
+) -> Vec<String> {
+    match &elem.kind {
+        Some(element::Kind::Dut(_)) => dut_ports.to_vec(),
+        Some(element::Kind::Driver(driver)) => {
+            let child = driver
+                .gate
+                .as_option()
+                .map_or("", |gate| gate.child.as_str());
+            let ports = gates(child)
+                .filter(|ports| gate_named(ports))
+                .unwrap_or_else(|| infer_pins(fixture, &[&elem.name]));
+            driver_pins(&ports)
+        }
+        _ => element_kind(elem)
+            .map(|kind| kind.pins().iter().map(|p| (*p).to_string()).collect())
+            .unwrap_or_default(),
+    }
+}
+
 /// Builds a [`sg::ConnectivityInput`] for a geometry `fixture` given the block
-/// under test's `dut_ports`.
-pub fn connectivity_input(fixture: &Fixture, dut_ports: &[String]) -> sg::ConnectivityInput {
+/// under test's `dut_ports` and `gates`, the ports of a driver's gate by its
+/// child's name, `""` the block under test itself, or none where the caller
+/// has no circuit of it, whose pins are then those that the fixture names.
+pub fn connectivity_input(
+    fixture: &Fixture,
+    dut_ports: &[String],
+    gates: &dyn Fn(&str) -> Option<Vec<String>>,
+) -> sg::ConnectivityInput {
     let parts = fixture
         .elements
         .iter()
-        .map(|elem| {
-            let pins = match element_kind(elem) {
-                Some(ElementKind::Dut) => dut_ports.to_vec(),
-                Some(other) => other.pins().iter().map(|p| (*p).to_string()).collect(),
-                None => Vec::new(),
-            };
-            sg::ConnectivityPart {
-                name: elem.name.clone(),
-                pins,
-                source: place_to_span(&elem.place),
-            }
+        .map(|elem| sg::ConnectivityPart {
+            name: elem.name.clone(),
+            pins: element_pins(fixture, elem, dut_ports, gates),
+            source: place_to_span(&elem.place),
         })
         .collect();
     sg::ConnectivityInput {
@@ -366,17 +399,23 @@ pub fn connectivity_input(fixture: &Fixture, dut_ports: &[String]) -> sg::Connec
 /// Infers the block under test's pin names from `fixture`'s wires and labels
 /// when no circuit schema is available (used by `hooks_spec`).
 pub fn infer_dut_ports(fixture: &Fixture) -> Vec<String> {
-    let dut_names: BTreeSet<&str> = fixture
+    let dut_names: Vec<&str> = fixture
         .elements
         .iter()
         .filter(|e| matches!(element_kind(e), Some(ElementKind::Dut)))
         .map(|e| e.name.as_str())
         .collect();
+    infer_pins(fixture, &dut_names)
+}
+
+/// The pins that `fixture`'s wires and labels name of the elements `names`,
+/// sorted.
+fn infer_pins(fixture: &Fixture, names: &[&str]) -> Vec<String> {
     let mut pins = BTreeSet::new();
     for wire in &fixture.wires {
         for step in &wire.steps {
             if let Some(wire_step::Kind::Pin(pin)) = &step.kind
-                && dut_names.contains(pin.part.as_str())
+                && names.contains(&pin.part.as_str())
             {
                 pins.insert(pin.pin.clone());
             }
@@ -384,7 +423,7 @@ pub fn infer_dut_ports(fixture: &Fixture) -> Vec<String> {
     }
     for label in &fixture.labels {
         if let Some(label::At::Pin(pin)) = &label.at
-            && dut_names.contains(pin.part.as_str())
+            && names.contains(&pin.part.as_str())
         {
             pins.insert(pin.pin.clone());
         }
@@ -399,7 +438,13 @@ pub fn infer_dut_ports(fixture: &Fixture) -> Vec<String> {
 /// deterministic order.
 pub fn strip_fixture_geometry(fixture: &mut Fixture) -> Result<(), Vec<Diagnostic>> {
     let dut_ports = infer_dut_ports(fixture);
-    let conn = resolve_geometry_fixture(fixture, &dut_ports, true)?;
+    let conn = resolve_geometry_fixture(fixture, &dut_ports, &|_| None, true)?;
+    // Each element's pins, a driver's those that the fixture names of it.
+    let pins: Vec<Vec<String>> = fixture
+        .elements
+        .iter()
+        .map(|elem| element_pins(fixture, elem, &dut_ports, &|_| None))
+        .collect();
 
     let mut by_part: BTreeMap<&str, BTreeMap<&str, &str>> = BTreeMap::new();
     for (part_name, pins) in &conn.pin_nets {
@@ -410,7 +455,7 @@ pub fn strip_fixture_geometry(fixture: &mut Fixture) -> Result<(), Vec<Diagnosti
     }
 
     let mut labels = Vec::new();
-    for elem in &mut fixture.elements {
+    for (elem, pin_names) in fixture.elements.iter_mut().zip(pins) {
         elem.at = MessageField::some(GridPoint {
             x: 0,
             y: 0,
@@ -421,11 +466,6 @@ pub fn strip_fixture_geometry(fixture: &mut Fixture) -> Result<(), Vec<Diagnosti
         elem.turn = 0;
         elem.doc.clear();
 
-        let pin_names: Vec<String> = match element_kind(elem) {
-            Some(ElementKind::Dut) => dut_ports.clone(),
-            Some(other) => other.pins().iter().map(|p| (*p).to_string()).collect(),
-            None => Vec::new(),
-        };
         if let Some(pin_map) = by_part.get(elem.name.as_str()) {
             for pin in pin_names {
                 if let Some(&net) = pin_map.get(pin.as_str()) {
@@ -452,27 +492,35 @@ pub fn strip_fixture_geometry(fixture: &mut Fixture) -> Result<(), Vec<Diagnosti
     Ok(())
 }
 
-/// Built-in triangle symbol for `driver(...)`: pins `a` (left), `y` (right),
-/// `vdd` (top), `vss` (bottom), inside a 6×6 outline marked `4×`.
-pub fn driver_symbol() -> symbol_proto::Symbol {
-    let ports = vec![
-        sg::PortSpec::new("a", sg::PortDirection::Input, sg::PortRole::Signal),
+/// Built-in triangle symbol for `driver(...)` of a gate whose inputs are
+/// `inputs`: its inputs down the left, `y` (right), `vdd` (top) and `vss`
+/// (bottom), inside an outline marked `4×`, 6×6 or as tall as its inputs
+/// need; the inputs named where there are several, to tell them apart.
+pub fn driver_symbol(inputs: &[String]) -> symbol_proto::Symbol {
+    let mut ports: Vec<sg::PortSpec> = inputs
+        .iter()
+        .map(|input| sg::PortSpec::new(input, sg::PortDirection::Input, sg::PortRole::Signal))
+        .collect();
+    ports.extend([
         sg::PortSpec::new("y", sg::PortDirection::Output, sg::PortRole::Signal),
         sg::PortSpec::new("vdd", sg::PortDirection::Inout, sg::PortRole::Supply),
         sg::PortSpec::new("vss", sg::PortDirection::Inout, sg::PortRole::Ground),
-    ];
+    ]);
     let mut names = BTreeMap::new();
-    names.insert("a".to_string(), String::new());
+    if let [input] = inputs {
+        names.insert(input.clone(), String::new());
+    }
     names.insert("y".to_string(), String::new());
     names.insert("vdd".to_string(), String::new());
     names.insert("vss".to_string(), String::new());
+    let height = (2 * i32::try_from(inputs.len()).unwrap_or(i32::MAX / 4) + 2).max(6);
     let spec = sg::OutlineSpec {
         kind: sg::OutlineKind::Triangle,
-        left: vec![Some("a".to_string())],
+        left: inputs.iter().cloned().map(Some).collect(),
         right: vec![Some("y".to_string())],
         top: vec![Some("vdd".to_string())],
         bottom: vec![Some("vss".to_string())],
-        size: Some((6, 6)),
+        size: Some((6, height)),
         names,
         label: Some("4×".to_string()),
         art: None,
@@ -536,6 +584,17 @@ fn gate_module_name(package: &Package, child: &str) -> Result<String, String> {
         .ok_or_else(|| format!("the block under test places no child `{child}`"))
 }
 
+/// The names of the ports of `package`'s module `name`, in its order; none
+/// of a module that it lacks.
+fn module_ports(package: &Package, name: &str) -> Vec<String> {
+    package
+        .modules
+        .iter()
+        .find(|m| m.name == name)
+        .map(|m| m.ports.iter().map(|p| p.name.clone()).collect())
+        .unwrap_or_default()
+}
+
 fn build_part_inputs(
     fixture: &Fixture,
     package: &Package,
@@ -561,7 +620,6 @@ fn build_part_inputs(
                 .collect::<Vec<_>>()
         })?,
     };
-    let drv_symbol = driver_symbol();
     let mut parts = Vec::with_capacity(fixture.elements.len());
     let mut errors = Vec::new();
     for elem in &fixture.elements {
@@ -602,12 +660,38 @@ fn build_part_inputs(
                         continue;
                     }
                 };
+                // Its pins, the gate's ports, and its triangle, of the
+                // gate's inputs: an inverter's is the symbol `bench:driver`.
+                let pins = driver_pins(&module_ports(package, &gate_mod));
+                let inputs: Vec<String> = pins
+                    .iter()
+                    .filter(|pin| !["y", "vdd", "vss"].contains(&pin.as_str()))
+                    .cloned()
+                    .collect();
+                if !gate_named(&pins) {
+                    errors.push(Diagnostic::new(
+                        File::Bench,
+                        At::of(&elem.place),
+                        format!(
+                            "{}: a driver chains copies of a logic gate by its ports, its inputs, y, vdd and vss, and {}'s are {}",
+                            elem.name,
+                            display_module_name(&gate_mod),
+                            crate::diagnostic::listed(&module_ports(package, &gate_mod))
+                        ),
+                    ));
+                    continue;
+                }
+                let symbol_id = if inputs == ["a"] {
+                    "bench:driver".to_string()
+                } else {
+                    format!("bench:driver:{}", inputs.join(","))
+                };
                 parts.push(sg::PartInput {
                     name: elem.name.clone(),
                     kind: sg::PartKind::Instance,
-                    symbol_id: Some("bench:driver".to_string()),
-                    symbol: Some(drv_symbol.clone()),
-                    expected_ports: Some(DRIVER_PINS.iter().map(|p| (*p).to_string()).collect()),
+                    symbol_id: Some(symbol_id),
+                    symbol: Some(driver_symbol(&inputs)),
+                    expected_ports: Some(pins),
                     at,
                     flip: elem.flip,
                     turn: elem.turn,

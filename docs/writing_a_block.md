@@ -745,8 +745,12 @@ The notes below say what each part of a spec states
   between the bench's ideal source and the input, a fixture's element
   `driver(dut())`, as the inverter's `cycling` places it, or of a child of the
   block that the input drives, `driver(dut("X1"))`, as the buffer's places its
-  first stage's; the tests' benches keep their ideal edges, from which their
-  limits are stated.
+  first stage's. A gate of several inputs names the input that the activity
+  cycles, through which its copies are chained, `driver(dut(), input = "a")`,
+  and its fixture holds each copy's other inputs with the block's own, on one
+  net, at the level where the cycled input decides the output: a NAND2's `b`
+  high, a NOR2's low ([bench_format.md](bench_format.md#fixtures)). The tests'
+  benches keep their ideal edges, from which their limits are stated.
 
 - A block whose schematic has a differential pair at its inputs, two input ports
   that its symmetric or mirrored pairs map to each other, on the gates of a

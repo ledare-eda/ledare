@@ -1250,7 +1250,8 @@ fn element(element: &Element) -> P {
             vec![expression(&passive.value)],
             Keywords::new(),
         ),
-        // Its gate, the block under test, or a child of it by its name.
+        // Its gate, the block under test, or a child of it by its name, and
+        // the input that its copies chain, where it names one.
         Some(element::Kind::Driver(driver)) => {
             let child = driver
                 .gate
@@ -1264,7 +1265,10 @@ fn element(element: &Element) -> P {
             (
                 "driver",
                 vec![call("dut", named, Vec::new())],
-                Keywords::new(),
+                Keywords::new().some(
+                    "input",
+                    driver.input.as_option().map(|input| string(&input.name)),
+                ),
             )
         }
         None => return P::Text("None".to_string()),

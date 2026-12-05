@@ -1,0 +1,20 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+// The parameters of the fixture gate whose activity copies of itself drive
+// through one of its two inputs: nand2.schi.star's NAND.
+
+edition = "2023";
+
+package ledare.tests.gate_driver_test;
+
+import "ledare/units.proto";
+
+message Nand2Parameters {
+  // Each NMOS's width, the two in series from y to vss.
+  ledare.Length wn = 1 [features.field_presence = LEGACY_REQUIRED];
+  // Each PMOS's width, the two in parallel from vdd to y.
+  ledare.Length wp = 2 [features.field_presence = LEGACY_REQUIRED];
+  // Every transistor's length.
+  ledare.Length l = 3 [features.field_presence = LEGACY_REQUIRED];
+}

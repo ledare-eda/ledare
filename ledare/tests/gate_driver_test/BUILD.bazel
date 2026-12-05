@@ -1,0 +1,67 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("//ledare:ledare.bzl", "ledare_verification")
+load("//ledare/tests:fixtures.bzl", "fixture_block")
+load("//LICENSES:lint.bzl", "license_check")
+
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_testonly = True,
+)
+
+# A gate of several inputs whose bench drives each from copies of the gate,
+# `driver(dut(), input = "a")` (decisions/specs.md, "A driver of a gate of
+# several inputs names the input that its copies chain, ..."): a NAND of two
+# inputs, a script's, without a layout, on one PDK. Its spec's test times the
+# gate's delays from each input, which the runner's chain drives through
+# four copies with their other input held on the fixture's net, so that the
+# test simulates what the format's and the runner's own tests build of
+# packages written by hand: a chain through an input of either name, of a
+# real circuit's ports, that switches. Its activities are the same
+# fixtures', so that the children test and the spec's hooks read them.
+#
+# Sizes: nand2_gf180mcuD, the spec's test, is small, two transients of 10 ns
+# at one condition, 5 s on 2026-12-05.
+proto_library(
+    name = "gate_driver_proto",
+    srcs = ["gate_driver.proto"],
+    deps = ["//ledare:units_proto"],
+)
+
+py_proto_library(
+    name = "gate_driver_py_pb2",
+    deps = [":gate_driver_proto"],
+)
+
+ledare_verification(
+    name = "nand2_verification",
+    bench = "nand2.bench",
+    measurements = ["//ledare/spec/measurements/library:propagation_delay"],
+    parameters_message = "ledare.tests.gate_driver_test.Nand2Parameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "nand2.spec",
+    deps = [
+        ":gate_driver_proto",
+        "//ledare:parameters_proto",
+    ],
+)
+
+fixture_block(
+    name = "nand2",
+    parameters = {
+        "gf180mcuD": {
+            "l": {"um": 0.28},
+            "wn": {"um": 1.0},
+            "wp": {"um": 2.0},
+        },
+    },
+    parameters_message = "ledare.tests.gate_driver_test.Nand2Parameters",
+    schematic = "nand2.schi.star",
+    verification = ":nand2_verification",
+    deps = [":gate_driver_py_pb2"],
+)
+
+license_check(name = "license_query")

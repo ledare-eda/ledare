@@ -83,7 +83,7 @@ pub use geometry::{
 pub use names::keyed_read;
 pub use print::{WIDTH, canonical_expression, format, print_bench, print_spec};
 pub use read::{MOST_LENGTH, MOST_NESTING, MOST_OPERATORS, read_bench, read_spec};
-pub use roles::{Binds, DRIVER_INTERFACE, DRIVER_PINS, ElementKind, ROLES, Role, port_words, role};
+pub use roles::{Binds, ElementKind, ROLES, Role, chained_input, driver_pins, port_words, role};
 pub use schema::{
     ELEMENT_NAME, FieldType, Integer, LENGTH, MeasurementType, NANOMETRES, PortKinds, Schema,
     TypeRole, field_type, is_nanometres, named_elements,

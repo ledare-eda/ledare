@@ -354,7 +354,7 @@ fn checker_validates_geometry_connectivity_and_spice_ground() {
     );
     let errs = render_errors(
         &pinless_wire,
-        resolve_geometry_fixture(&bench.fixtures[0], &ports, true).unwrap_err(),
+        resolve_geometry_fixture(&bench.fixtures[0], &ports, &|_| None, true).unwrap_err(),
     );
     assert!(
         errs.iter().any(|e| e.contains("on no element pin")),

@@ -302,11 +302,13 @@ follower = fixture(
   draw as the ground symbol and take no `side`.
 - **Symbols and displayed values:** `dut()` draws with the block's declared
   `Symbol` (or Ledare's default port box when the block has no schematic
-  symbol); `driver(...)` draws as a 6×6 triangle of pins `a` (left), `y`
-  (right), `vdd` (top) and `vss` (bottom); and `vsource`, `isource`, `resistor`,
-  `capacitor` and `inductor` draw with Ledare's built-in ideal symbols. Because
-  one fixture serves every condition, each ideal element displays its value as
-  the `.bench` file writes it (for example `condition().vdd`, `r().load`).
+  symbol); `driver(...)` draws as a triangle of its gate's pins, its inputs down
+  the left, named where there are several, `y` (right), `vdd` (top) and `vss`
+  (bottom), 6×6 of a gate of one or two inputs and two steps taller for each
+  further one; and `vsource`, `isource`, `resistor`, `capacitor` and `inductor`
+  draw with Ledare's built-in ideal symbols. Because one fixture serves every
+  condition, each ideal element displays its value as the `.bench` file writes
+  it (for example `condition().vdd`, `r().load`).
 - **Checking, rendering and tools:**
   - `bazel test //<pkg>:<block>_bench_scenes_test` (and
     `bazel build //<pkg>:<block>_<pdk>_bench_scenes`) validates every fixture's
@@ -392,8 +394,15 @@ follower = fixture(
   `a` and `b`, in ohm, F and H; and `driver(dut())`, the chain of four copies of
   the block under test, a logic gate, or of a child of it by its instance's
   name, `driver(dut("X1"))`, which a driver's gate alone names, that drives a
-  logic block's input in its activity, pins `a`, `y`, `vdd` and `vss`, a module
-  of its own that the runner builds. The entries' order is the netlist's.
+  logic block's input in its activity, a module of its own that the runner
+  builds. Its pins are its gate's ports, an inverter's `a`, `y`, `vdd` and
+  `vss`: the first copy's input and the last one's output `y`. A gate of several
+  inputs names the one that its copies chain, `driver(dut(), input = "a")`, each
+  copy's `y` driving the next one's `a`; each other input is every copy's, a pin
+  of the driver that the fixture holds as it holds the block's, on one net:
+  `wire("held", ["VHELD.p", "XDRIVER.b"])` and `label("held", at = "DUT.b")`. A
+  gate's ports are its inputs, an output `y`, a supply `vdd` and a ground `vss`.
+  The entries' order is the netlist's.
 - `ground` is a net of the fixture, the circuit's ground.
 - Values read the condition (`condition().vdd`, `condition().temperature`,
   `condition().supply_scale`) and its axes of the block's own

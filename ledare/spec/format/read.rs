@@ -1447,8 +1447,16 @@ impl<'t> Reader<'t> {
             );
             const PASSIVE: Signature =
                 entry(1, 1, &[("at", false), ("flip", false), ("turn", false)]);
-            const DRIVER: Signature =
-                entry(1, 1, &[("at", false), ("flip", false), ("turn", false)]);
+            const DRIVER: Signature = entry(
+                1,
+                1,
+                &[
+                    ("input", false),
+                    ("at", false),
+                    ("flip", false),
+                    ("turn", false),
+                ],
+            );
             let signature = match kind {
                 ElementKind::Dut => &DUT,
                 ElementKind::VoltageSource | ElementKind::CurrentSource => &SOURCE,
@@ -1507,7 +1515,7 @@ impl<'t> Reader<'t> {
                     })
                 }
                 ElementKind::Driver => self
-                    .gate(bound.positional[0], &name)
+                    .gate(&bound, &name)
                     .map(|driver| element::Kind::Driver(Box::new(driver))),
             };
             match read {
@@ -1530,22 +1538,28 @@ impl<'t> Reader<'t> {
         ok.then_some(elements)
     }
 
-    /// A driver's gate, whose copies drive the element `name`'s output:
-    /// the block under test, `dut()`, or a child of it by its instance's
-    /// name, `dut("X1")`.
-    fn gate(&mut self, expr: &Py, name: &str) -> Option<Driver> {
+    /// A driver, whose copies of its gate drive the element `name`'s
+    /// output: the block under test, `dut()`, or a child of it by its
+    /// instance's name, `dut("X1")`; and the input of the gate that its
+    /// copies chain, `input = "a"`, where it names one.
+    fn gate(&mut self, driver: &Bound, name: &str) -> Option<Driver> {
         const GATE: Signature = signature(0, 1, &[]);
-        let (call, _) = self.call_of(expr, &["dut"], &format!("{name}'s gate"))?;
+        let (call, _) = self.call_of(driver.positional[0], &["dut"], &format!("{name}'s gate"))?;
         let bound = self.bind(call, &GATE)?;
         let child = match bound.positional.first() {
             Some(child) => self.string(child, "a child's name")?.0,
             None => String::new(),
+        };
+        let input = match driver.keyword("input") {
+            Some(input) => Some(self.reference(input, "input, an input of the gate,")?),
+            None => None,
         };
         Some(Driver {
             gate: MessageField::some(Dut {
                 child,
                 ..Default::default()
             }),
+            input: input.into(),
             ..Default::default()
         })
     }
