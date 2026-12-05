@@ -193,8 +193,10 @@ drawn so, or plain by choice, that
 have a gradient test, `test_gradient` (see "Gradients across the die" in
 [writing_a_block.md](../docs/writing_a_block.md#gradients-across-the-die)): the
 offset, or the mirror bank's ratios, per unit of a linear gradient of each, each
-polarity's own, worst over the direction, at the nominal condition, before and
-after layout. The Miller OTA, which came after the step, has none yet; nor has
+polarity's own, worst over the direction, at the nominal condition, after
+layout: the check before layout reads none of the layout, whose fingers' places
+the gradients shift, and leaves the test to the check after layout. The Miller
+OTA, which came after the step, has none yet; nor has
 the current mirror, whose `M2 M1 M2` puts both transistors' centroids in the
 middle of its row, but which the step didn't list: it has no use, so its limits
 bound only what a search may add (see "Area and power"), and a gradient test, as
@@ -212,8 +214,9 @@ draw and of the other one (the plain picture where the block draws common
 centroids, the quad where it draws a plain pair), sky130A / gf180mcuD; a µm is a
 µV of offset per mV/mm, and the mirror bank's figures are in ppm of a ratio's
 weight, and the current DAC's in µLSB of its signed DNL/INL entries. Each
-block's README has the figures before layout, each polarity's part and what each
-picture costs. The double tail's quad column is the rows engine's layout's,
+block's README has the figures before layout, of the schematic at its drawn
+fingers' places, which its spec checks measured until they left the test to the
+check after layout, each polarity's part and what each picture costs. The double tail's quad column is the rows engine's layout's,
 since removed, the preamplifier's plain pair a scratch layout of the rows
 engine's, which drew the block until a picture replaced it, and the current
 DAC's grouped sources its rows engine's layout's alternative, removed with it.
