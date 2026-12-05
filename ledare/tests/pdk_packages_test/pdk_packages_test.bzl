@@ -347,8 +347,10 @@ _EXPECTED_POOL_TOOL_TRAITS = {
         reads_signoff = False,
     ),
     "electromigration": struct(
-        answers_set = "electromigration",
+        answers_set = "",
         circuit_mode = False,
+        config_attr = "expected_electromigration_config",
+        estimates_attr = "expected_electromigration_estimates",
         memory_mb = 1024,
         mnemonic = "LedareElectromigrationReport",
         plans_pool = "electromigration",
@@ -378,8 +380,9 @@ _EXPECTED_POOL_TOOL_TRAITS = {
         reads_signoff = False,
     ),
     "hot_carriers": struct(
-        answers_set = "hot_carriers",
+        answers_set = "",
         circuit_mode = True,
+        config_attr = "expected_hot_carriers_config",
         memory_mb = 512,
         mnemonic = "LedareHotCarriersReport",
         plans_pool = "",
@@ -478,7 +481,10 @@ _TOOLS_AGREEMENT_ATTRS = {
     "expected_diode_bias_config": attr.label_list(allow_files = True),
     "expected_drc_config": attr.label_list(allow_files = True),
     "expected_drc_decks": attr.label(providers = [DrcConfigInfo]),
+    "expected_electromigration_config": attr.label_list(allow_files = True),
+    "expected_electromigration_estimates": attr.string_list(),
     "expected_high_voltage_wells_config": attr.label_list(allow_files = True),
+    "expected_hot_carriers_config": attr.label_list(allow_files = True),
     "expected_narrow_poly_config": attr.label_list(allow_files = True),
     "expected_poly_currents_config": attr.label_list(allow_files = True),
     "expected_preferred_resistor_currents_config": attr.label_list(allow_files = True),
@@ -511,7 +517,7 @@ _TOOLS_AGREEMENT_ATTRS = {
     ),
     "_expected_electromigration_report": attr.label(
         cfg = "exec",
-        default = "//ledare/signoff/electromigration:electromigration_report",
+        default = "//ledare/toolbox/signoff:electromigration_report",
         executable = True,
     ),
     "_expected_high_voltage_wells_report": attr.label(
@@ -521,7 +527,7 @@ _TOOLS_AGREEMENT_ATTRS = {
     ),
     "_expected_hot_carriers_report": attr.label(
         cfg = "exec",
-        default = "//ledare/signoff/hot_carriers:hot_carriers_report",
+        default = "//ledare/toolbox/signoff:hot_carriers_report",
         executable = True,
     ),
     "_expected_narrow_poly_report": attr.label(
@@ -736,6 +742,22 @@ def _pdk_tools_agreement_errors(ctx, info):
 
             # Each real PDK's pool tools read the readings of their entry's key.
             _check_eq(errors, "%s readings" % check.key, check.key, tool.readings)
+
+            # A tool that fills its configuration for each block, with its
+            # own estimates after the planned ones (2.16).
+            estimates_attr = getattr(exp, "estimates_attr", None)
+            _check_eq(
+                errors,
+                "%s block_filler" % check.key,
+                estimates_attr != None,
+                tool.block_filler != None,
+            )
+            _check_eq(
+                errors,
+                "%s estimates" % check.key,
+                getattr(ctx.attr, estimates_attr) if estimates_attr else [],
+                [est.name for est in tool.estimates],
+            )
             config_attr = getattr(exp, "config_attr", None)
             if config_attr:
                 _check_eq(

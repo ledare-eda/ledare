@@ -648,7 +648,7 @@ class TakenAsBaseTest(unittest.TestCase):
         decode fails, as protobuf's FromString refused the whole file before
         the Python measured anything."""
         package = inverter_spec().dut.package
-        unread = PoolReadings(spec=True, read=False)
+        unread = PoolReadings(spec=True, read=False, kind="diode_bias")
         unread.declared.states.add(name="held")
 
         def report(readings: bytes) -> bytes:

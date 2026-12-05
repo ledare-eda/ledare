@@ -236,16 +236,30 @@ def _answers(fixture: PoolFixture, answers: str) -> bytes | Path:
     return answers_files.path(fixture.pdk.name, answers)
 
 
+def _of_kind(readings: Message, hazard: str) -> Message:
+    """`readings` of the kind of the check of `hazard`, its key, as the
+    readings action writes each check's file and the check's program holds
+    it to its own (readings.proto's `PoolReadings.kind`, the hot carrier
+    check's `HotCarriersReadings.kind`): a fixture's readings, which serve
+    each check whose program reads them alike, the resistor currents' and
+    their guideline's, or recorded before readings stated their kind."""
+    found = type(readings)()
+    found.CopyFrom(readings)
+    setattr(found, "kind", hazard)
+    return found
+
+
 def invocation(
     hazard: str, fixture: PoolFixture, program: Program
 ) -> tuple[list[str], dict[str, bytes | Path]]:
     """The command line and the files that `pool_report` runs `program`,
     the program of the check of `hazard`, with of `fixture`, as its action
-    runs it (resistor_currents_report.rs's command line), on the PDK's
-    answers file of the pool's programs (answers_files.py) where it reads
-    them (`Program.pool_answers`): of a fixture whose readings defer their
-    parts, each part that the program reads told deferred
-    (`--<part>-part=deferred`, `Program.parts`)."""
+    runs it (resistor_currents_report.rs's command line), its readings of
+    the check's kind (`_of_kind`), on the PDK's answers file of the pool's
+    programs (answers_files.py) where it reads them (`Program.pool_answers`):
+    of a fixture whose readings defer their parts, each part that the
+    program reads told deferred (`--<part>-part=deferred`,
+    `Program.parts`)."""
     arguments = [
         "report",
         *(["--cells={cells}"] if program.cells else []),
@@ -260,7 +274,9 @@ def invocation(
     inputs: dict[str, bytes | Path] = {
         "circuit": fixture.circuit.SerializeToString(),
         "descriptor": fixture.pdk.descriptor.SerializeToString(),
-        "readings": fixture.readings.SerializeToString(deterministic=True),
+        "readings": _of_kind(fixture.readings, hazard).SerializeToString(
+            deterministic=True
+        ),
     }
     if program.pool_answers:
         inputs["pool_answers"] = answers_files.path(fixture.pdk.name, "pool")

@@ -73,21 +73,23 @@ pool_actions_test = analysistest.make(
 
 # Each check that reads the pool, by its key in ledare.bzl's _POOL_CHECKS:
 # its report action's mnemonic, a run of the block's sign-off reports, and
-# the answers file that it reads that holds what the block takes, the pool's
-# programs' but of the electromigration check, whose own holds it. The
+# the file that it reads that holds what the block takes, by its name's end:
+# the pool's programs' answers, but of the electromigration check, whose own
+# configuration of the block holds it, which its tool's filler writes
+# (proposals/pdk_packages.md, "Step 2's toolbox split", 2.16). The
 # electromigration check's planner, a Rust program of its own, one for every
-# block, plans the pool, which its rule names. Each report reads the answers
+# block, plans the pool, which its rule names. Each report reads the files
 # that the block's own report reads, so that it builds as the block's does.
 _CHECKS = {
-    "diode_bias": ("LedareDiodeBiasReport", "pool"),
-    "electromigration": ("LedareElectromigrationReport", "electromigration"),
-    "high_voltage_wells": ("LedareHighVoltageWellsReport", "pool"),
-    "hot_carriers": ("LedareHotCarriersReport", "pool"),
-    "narrow_poly": ("LedareNarrowPolyReport", "pool"),
-    "poly_currents": ("LedarePolyCurrentsReport", "pool"),
-    "preferred_resistor_currents": ("LedarePreferredResistorCurrentsReport", "pool"),
-    "resistor_currents": ("LedareResistorCurrentsReport", "pool"),
-    "voltages": ("LedareVoltagesReport", "pool"),
+    "diode_bias": ("LedareDiodeBiasReport", "pool_answers"),
+    "electromigration": ("LedareElectromigrationReport", "electromigration_config"),
+    "high_voltage_wells": ("LedareHighVoltageWellsReport", "pool_answers"),
+    "hot_carriers": ("LedareHotCarriersReport", "pool_answers"),
+    "narrow_poly": ("LedareNarrowPolyReport", "pool_answers"),
+    "poly_currents": ("LedarePolyCurrentsReport", "pool_answers"),
+    "preferred_resistor_currents": ("LedarePreferredResistorCurrentsReport", "pool_answers"),
+    "resistor_currents": ("LedareResistorCurrentsReport", "pool_answers"),
+    "voltages": ("LedareVoltagesReport", "pool_answers"),
 }
 
 # What no report is given: the pools' plans, the block's code and its spec,
@@ -151,9 +153,10 @@ def pool_estimates_tests(name, of, pdk, exceptions, absent):
     carrier check's pool of channels, `name_channels`, the pools' readings,
     `name_readings`, and its sign-off reports, `name_signoff_reports`, whose
     runs are each check's report, by the checks' programs, and the
-    electromigration check's answers, `name_electromigration_answers.binpb`,
+    electromigration check's configuration of the block,
+    `name_electromigration_config.binpb`, which its tool's filler writes,
     then test that
-    each answers action reads its extraction's file of what the planning
+    each answers or configuration action reads its extraction's file of what the planning
     reads on `pdk`, which holds the names and values of what it takes
     (`taken_estimates_test`), and no other of the extraction's files, nor
     the exceptions file; that the planning, the readings and the reports
@@ -168,7 +171,7 @@ def pool_estimates_tests(name, of, pdk, exceptions, absent):
     plan nor the block's code, and of the pools the results directories
     whose plots its readings name alone (`_RESULTS`); and that no action has
     an argument with any
-    of `absent`, its reasons: `name_<answers>_answers_test`,
+    of `absent`, its reasons: `name_pool_answers_test`, `name_electromigration_config_test`,
     `name_pool_test`, `name_pool_files_test`, `name_channels_test`,
     `name_channels_files_test`, `name_readings_test` and
     `name_<check>_report_test`.
@@ -235,14 +238,17 @@ def pool_estimates_tests(name, of, pdk, exceptions, absent):
         readings = ":" + readings,
         tags = ["manual"],
     )
-    for answers, target in (("pool", name + "_pool_answers"), ("electromigration", reports)):
+    for filled, mnemonic, target in (
+        ("pool_answers", "LedareAnswers", name + "_pool_answers"),
+        ("electromigration_config", "LedareElectromigrationConfig", reports),
+    ):
         pool_actions_test(
-            name = "%s_%s_answers_test" % (name, answers),
+            name = "%s_%s_test" % (name, filled),
             absent = absent,
             absent_inputs = unread,
             containing = ["--taken-estimates=", "/" + taken],
             estimate_inputs = [taken],
-            mnemonic = "LedareAnswers",
+            mnemonic = mnemonic,
             target_under_test = ":" + target,
         )
 
@@ -334,13 +340,13 @@ def pool_estimates_tests(name, of, pdk, exceptions, absent):
         mnemonic = "LedarePoolReadings",
         target_under_test = ":" + readings,
     )
-    for check, (mnemonic, answers) in _CHECKS.items():
+    for check, (mnemonic, filled) in _CHECKS.items():
         pool_actions_test(
             name = "%s_%s_report_test" % (name, check),
             absent = absent + _READ_ELSEWHERE + [flag for flag in _ALL_RESULTS if flag not in _RESULTS[check]],
             absent_inputs = unread,
             containing = [
-                "%s_%s_answers.binpb" % (name, answers),
+                "%s_%s.binpb" % (name, filled),
                 "%s_%s_readings.binpb" % (name, check),
             ] + _RESULTS[check],
             mnemonic = mnemonic,

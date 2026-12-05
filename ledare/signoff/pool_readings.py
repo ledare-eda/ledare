@@ -159,9 +159,11 @@ def base(
     without one), but the pool's part: what the spec declares and refuses,
     the conditions of its use apart from the PDK's limits (`use_of`), and,
     where the check reads them, the block under test and its children's
-    targets, of `children`."""
+    targets, of `children`; and the readings' kind, `check`, but of the hot
+    carrier check, whose own readings (`HotCarriersReadings`) state it
+    (`of_spec`), as the readings action writes them."""
     reads = _reads(check)
-    found = PoolReadings(spec=spec is not None)
+    found = PoolReadings(spec=spec is not None, kind="" if reads.channels else check)
     if spec is None:
         return found
     found.declared.CopyFrom(declared_part(type(spec), reads.steering))
@@ -297,7 +299,9 @@ def of_spec(
         assert spec is not None
         return _given(channels)(spec, conditions())
 
-    return ChannelReadings(HotCarriersReadings(pool=found), part, of_channels)
+    return ChannelReadings(
+        HotCarriersReadings(pool=found, kind=check), part, of_channels
+    )
 
 
 def _given(read: T | None) -> T:

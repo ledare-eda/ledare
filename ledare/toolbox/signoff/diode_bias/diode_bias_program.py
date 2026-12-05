@@ -57,5 +57,6 @@ def measure(given: pool.Given) -> diode_bias_report_pb2.DiodeBiasReport:
                 diode_bias.SerializeToString(),
                 voltages_config.SerializeToString(),
             ),
+            kind="diode_bias",
         )
     )

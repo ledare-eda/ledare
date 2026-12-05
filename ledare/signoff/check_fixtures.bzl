@@ -66,7 +66,8 @@ def check_fixtures(
         pooled_cells = {},
         pool_reports = {},
         messages = {},
-        golden_spdx = None):
+        golden_spdx = None,
+        visibility = ["//visibility:private"]):
     """A check's fixtures, with their generator's test and their reports'.
 
     The fixtures of the check `check`, its package's name, which the
@@ -127,6 +128,10 @@ def check_fixtures(
         hazards' types swapped fail the build.
       golden_spdx: Optional label of a `golden_spdx_header` target whose
         notice is written into each report golden.
+      visibility: the genrule's visibility, the package's own by default,
+        or with the packages whose tests read the fixtures too, as the
+        electromigration check's crate's tests read its program's fixtures
+        from the framework's package (//ledare/signoff/electromigration).
     """
     package = native.package_name()
     outs = ["fixtures/%s_%s.%s.binpb" % (case, pdk, part) for case, pdks in drawn.items() for pdk in pdks for part in _DRAWN]
@@ -154,9 +159,10 @@ def check_fixtures(
             "$(OUTS)",
         ]),
         tools = [generator],
-        # The package's own: `testonly` alone lets any test-only target
-        # depend on a fixture, a block's sign-off report among them.
-        visibility = ["//visibility:private"],
+        # The package's own unless given: `testonly` alone lets any
+        # test-only target depend on a fixture, a block's sign-off report
+        # among them.
+        visibility = visibility,
     )
 
     # The generator is an action's program, so it may contain no test's

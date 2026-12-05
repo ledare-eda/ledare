@@ -106,7 +106,6 @@ from ledare.signoff import (
 )
 from ledare.signoff.drc import klayout_report
 from ledare.signoff.electromigration.at import At
-from ledare.signoff.electromigration.check import measure_target
 from ledare.signoff.electromigration.inverters import inverter_spec
 from ledare.signoff.electromigration.limits import limits_of
 from ledare.signoff.hazards import hazards
@@ -118,6 +117,7 @@ from ledare.signoff.resistor_currents import resistor_currents_report_pb2
 from ledare.signoff.voltages import voltages_report_pb2
 from ledare.spec.conditions import Condition
 from ledare.toolbox.drc import drc_check
+from ledare.toolbox.signoff.electromigration.check import measure_target
 from ledare.toolbox.signoff.poly_currents import poly_currents
 
 PDK = ""

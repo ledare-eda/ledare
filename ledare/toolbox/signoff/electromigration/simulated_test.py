@@ -29,7 +29,6 @@ from python.runfiles import runfiles
 from ledare.runfiles import own_path
 from ledare.signoff import fixture_pools, reports_pb2
 from ledare.signoff.electromigration.at import At
-from ledare.signoff.electromigration.check import measure_target
 from ledare.signoff.electromigration.entering import Waveforms
 from ledare.signoff.electromigration.inverter_pools import POOLS
 from ledare.signoff.electromigration.testing import (
@@ -41,6 +40,7 @@ from ledare.signoff.electromigration.testing import (
 from ledare.signoff.electromigration.use import conditions_of
 from ledare.signoff.readings import Readings
 from ledare.signoff.readings_pb2 import PoolReadings
+from ledare.toolbox.signoff.electromigration.check import measure_target
 
 TARGET = "//t:inverter"
 
@@ -93,7 +93,7 @@ def _recorded_midway() -> Readings:
     them in process (operating_point.py's `device_currents`), recorded
     (ledare/signoff/record_python.py)."""
     location = own_path(
-        "ledare/signoff/electromigration/testdata/"
+        "ledare/toolbox/signoff/electromigration/testdata/"
         "simulated_midway_gf180mcuD.readings.txtpb"
     )
     files = runfiles.Create()

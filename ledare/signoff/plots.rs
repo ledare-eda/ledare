@@ -750,35 +750,44 @@ impl Period<'_> {
 }
 
 /// The field numbers of a `PoolReadings`' readings, its currents' and its
-/// voltages', and of a `HotCarriersReadings`' pool's part and channels.
+/// voltages', and its kind, and of a `HotCarriersReadings`' pool's part,
+/// channels and kind.
 const CURRENTS: u64 = 6;
 const VOLTAGES: u64 = 7;
+const KIND: u64 = 12;
 const HOT_POOL: u64 = 1;
 const HOT_CHANNELS: u64 = 2;
+const HOT_KIND: u64 = 5;
 
 /// The readings `bytes`, a check's file, a `HotCarriersReadings` where
 /// `hot_carriers`, else a `PoolReadings`, with each period that names its
 /// plot's rows (`Stored`) held whole in its place, read of `plots`, the
-/// pools' results that they name (`Period::cycled`), and every other byte as
-/// it is: the file as the readings action would have written it before
-/// periods named their rows, which the Python that reads a file's readings
-/// is given (the fixtures' recordings and their tests, the framework's
-/// baselines). What reading a plot raised, or bytes of no message.
+/// pools' results that they name (`Period::cycled`), its kind left out
+/// (`PoolReadings.kind`, `HotCarriersReadings.kind`), and every other byte
+/// as it is: the file as the readings action would have written it before
+/// periods named their rows and before it stated its kind, which the Python
+/// that reads a file's readings is given (the fixtures' recordings and their
+/// tests, the framework's baselines), whose recordings predate both, and
+/// which no report program reads. What reading a plot raised, or bytes of
+/// no message.
 pub fn resolved(bytes: &[u8], hot_carriers: bool, plots: &Plots) -> Result<Vec<u8>, Raised> {
     if hot_carriers {
         rewritten(bytes, |number, value, out| match number {
             HOT_POOL => {
-                let pool = rewritten(value, |number, value, out| {
-                    held_reading(number, value, out, plots, Pool::Pool, &[CURRENTS, VOLTAGES])
+                let pool = rewritten(value, |number, value, out| match number {
+                    KIND => Ok(true),
+                    _ => held_reading(number, value, out, plots, Pool::Pool, &[CURRENTS, VOLTAGES]),
                 })?;
                 field(HOT_POOL, &pool, out);
                 Ok(true)
             }
+            HOT_KIND => Ok(true),
             _ => held_reading(number, value, out, plots, Pool::Channels, &[HOT_CHANNELS]),
         })
     } else {
-        rewritten(bytes, |number, value, out| {
-            held_reading(number, value, out, plots, Pool::Pool, &[CURRENTS, VOLTAGES])
+        rewritten(bytes, |number, value, out| match number {
+            KIND => Ok(true),
+            _ => held_reading(number, value, out, plots, Pool::Pool, &[CURRENTS, VOLTAGES]),
         })
     }
 }

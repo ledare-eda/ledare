@@ -204,7 +204,8 @@ class ReadingsTest(unittest.TestCase):
         plans nothing, and each check's readings are the Python's of an
         empty pool, which its action wrote of what the spec declares and of
         its use alone (`pool_readings.base`), the hot carrier check's in its
-        own readings, without the pool's part."""
+        own readings, without the pool's part; their kind left out, as the
+        pools' targets resolve them (resolved_readings.rs)."""
         spec = POOLS["logic_200"].spec(GF180)
         found = fixture_pools.every_reading(_PACKAGE, "logic_200_gf180mcuD_pool")
         checks = sorted(pool_readings.READERS)
@@ -212,6 +213,7 @@ class ReadingsTest(unittest.TestCase):
         for check in checks:
             with self.subTest(check=check):
                 expected = pool_readings.base(spec, TARGET, GF180.name, check)
+                expected.ClearField("kind")
                 whole = (
                     HotCarriersReadings(pool=expected)
                     if pool_readings.READERS[check].channels

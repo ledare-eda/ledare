@@ -554,6 +554,9 @@ check_fixtures(
         for cases in _REPORTED.values()
         for case in cases
     },
+    # The kind refusal's test, which runs each family's program on its
+    # fixtures (//ledare/toolbox/signoff:kind_refusal_test).
+    visibility = ["//ledare/toolbox/signoff:__pkg__"],
 )
 
 # The programs' reports of the fixtures, each held to what

@@ -24,7 +24,7 @@ use hot_carriers_report_rust_proto::ledare::{HotCarrierFinding, HotCarriersRepor
 use signoff_fixtures::{bytes, circuit, pool_report};
 use signoff_hot_carriers::{HAZARD, stated};
 
-const PACKAGE: &str = "ledare/signoff/hot_carriers";
+const PACKAGE: &str = "ledare/toolbox/signoff/hot_carriers";
 
 /// Ledare's estimates of the figures, which the PDK's answers file fills.
 const ESTIMATES: [&str; 2] = ["estimated_hot_carriers", "estimated_hot_carriers_current"];

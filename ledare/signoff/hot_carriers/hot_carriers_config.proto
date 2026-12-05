@@ -1,0 +1,29 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+// The hot carrier check tool's compiled configuration: the PDK's own answer
+// to the hazard (`HotCarriers`), that answer filled from the PDK package's
+// estimates, and each fill's record in the order of the fill. Read by the
+// hot carrier check in place of the `hot_carriers` answers set, and by the
+// sign-off table from 2.18 (proposals/pdk_packages.md, "Step 2's toolbox
+// split", 2.16). The PDK's sign-off catalogue keeps its copy of the answer
+// until 2.18, which the toolbox's agreement test holds this one to.
+
+syntax = "proto3";
+
+package ledare;
+
+import "ledare/pdk/estimated_figure.proto";
+import "ledare/pdk/signoff.proto";
+
+message HotCarriersConfig {
+  // The PDK's own answer to the hazard, before any estimate fills what it
+  // leaves unchecked (as the catalogue's `hot_carriers` holds it).
+  HotCarriers own = 1;
+  // `own` with what it leaves unchecked filled from the PDK package's
+  // estimates (as `SignoffAnswers.answers.hot_carriers` held it).
+  HotCarriers answers = 2;
+  // Each fill's record, in the order of the estimates, with `held = 0`
+  // (as `SignoffAnswers.fills` held it).
+  repeated EstimatedFigure fills = 3;
+}

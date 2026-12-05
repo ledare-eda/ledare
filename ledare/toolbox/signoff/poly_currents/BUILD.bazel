@@ -412,7 +412,7 @@ rust_test(
     crate = ":poly_currents_rust",
     # The cells that the electromigration check's generator draws, whose
     # poly the crate's measuring is tested on.
-    data = ["//ledare/signoff/electromigration:poly_fixtures"],
+    data = ["//ledare/toolbox/signoff/electromigration:poly_fixtures"],
     edition = RUST_EDITION,
     deps = [
         "//ledare/signoff:fixture_reading_rust",
@@ -568,6 +568,7 @@ py_test(
         "//ledare/signoff:pool_readings",
         "//ledare/signoff:programs",
         "//ledare/signoff:readings",
+        "//ledare/signoff:readings_py_pb2",
         "//ledare/signoff/electromigration:at",
         "//ledare/signoff/electromigration:inverter_pools",
         "//ledare/signoff/electromigration:testing",

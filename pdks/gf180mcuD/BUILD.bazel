@@ -22,8 +22,10 @@ load(
     "//ledare/toolbox/signoff:tools.bzl",
     "channel_pool",
     "diode_bias_tool",
+    "electromigration_config",
     "electromigration_pool",
     "electromigration_tool",
+    "hot_carriers_config",
     "hot_carriers_tool",
     "narrow_poly_tool",
     "poly_currents_config",
@@ -51,8 +53,10 @@ exports_files(
         "gf180mcuD.txtpb",
         "gf180mcuD_cell_devices.txtpb",
         "gf180mcuD_diode_bias.txtpb",
+        "gf180mcuD_electromigration.txtpb",
         "gf180mcuD_estimates.txtpb",
         "gf180mcuD_fill.txtpb",
+        "gf180mcuD_hot_carriers.txtpb",
         "gf180mcuD_lvs.txtpb",
         "gf180mcuD_narrow_poly.txtpb",
         "gf180mcuD_poly_currents.txtpb",
@@ -413,9 +417,19 @@ signoff_tool(
     estimates = _ESTIMATE_TARGETS,
 )
 
+# The electromigration check's limits, a copy of the descriptor's, which
+# keeps its own until 2.18, as a pool's identity hashes the descriptor; the
+# tool fills them for each block, from the estimates that the pool's
+# planning reads, as the block takes them, and then from its own
+# (proposals/pdk_packages.md, "Step 2's toolbox split", 2.16).
+electromigration_config(
+    name = "gf180mcuD_electromigration_config",
+    src = "gf180mcuD_electromigration.txtpb",
+)
+
 electromigration_tool(
     name = "electromigration_tool",
-    config = [":gf180mcuD_electromigration_answers"],
+    config = [":gf180mcuD_electromigration_config"],
 )
 
 voltages_config(
@@ -470,9 +484,18 @@ narrow_poly_tool(
     config = [":gf180mcuD_narrow_poly_config"],
 )
 
+hot_carriers_config(
+    name = "gf180mcuD_hot_carriers_config",
+    src = "gf180mcuD_hot_carriers.txtpb",
+    estimates = [
+        ":estimated_hot_carriers",
+        ":estimated_hot_carriers_current",
+    ],
+)
+
 hot_carriers_tool(
     name = "hot_carriers_tool",
-    config = [":gf180mcuD_hot_carriers_answers"],
+    config = [":gf180mcuD_hot_carriers_config"],
 )
 
 binary_proto(

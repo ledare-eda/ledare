@@ -7,11 +7,8 @@ load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
-load("//ledare:dependency_test.bzl", "no_target_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
-load("//ledare/signoff:check_fixtures.bzl", "check_fixtures")
 load("//ledare/signoff:fixture_pools.bzl", "fixture_spec", "signoff_fixture_pools", "signoff_pool_inputs")
-load("//ledare/signoff:program.bzl", "exec_program")
 load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 
@@ -35,6 +32,37 @@ buffa_rust_library(
     name = "electromigration_report_rust_proto",
     proto = ":electromigration_report_proto",
     deps = ["//ledare/pdk:estimated_figure_rust_proto"],
+)
+
+# The electromigration check tool's configuration of a block, the PDK's
+# limits filled from its package's estimates as the block takes them, which
+# the toolbox's filler writes and the check's program reads
+# (ledare/toolbox/signoff/electromigration), a format of the framework's, as
+# the sign-off table reads each run's configuration from 2.18.
+proto_library(
+    name = "electromigration_config_proto",
+    srcs = ["electromigration_config.proto"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//ledare/pdk:descriptor_answers_proto",
+        "//ledare/pdk:estimated_figure_proto",
+        "//ledare/pdk:pdk_proto",
+    ],
+)
+
+py_proto_library(
+    name = "electromigration_config_py_pb2",
+    deps = [":electromigration_config_proto"],
+)
+
+buffa_rust_library(
+    name = "electromigration_config_rust_proto",
+    proto = ":electromigration_config_proto",
+    deps = [
+        "//ledare/pdk:descriptor_answers_rust_proto",
+        "//ledare/pdk:estimated_figure_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+    ],
 )
 
 proto_library(
@@ -95,6 +123,7 @@ rust_library(
     edition = RUST_EDITION,
     visibility = [
         "//ledare/signoff/matching:__pkg__",
+        "//ledare/toolbox/signoff/electromigration:__pkg__",
         "//ledare/toolbox/signoff/poly_currents:__pkg__",
     ],
     deps = [
@@ -263,6 +292,7 @@ rust_library(
     rustc_flags = ["-Coverflow-checks=on"],
     visibility = [
         "//ledare/signoff/matching:__pkg__",
+        "//ledare/toolbox/signoff/electromigration:__pkg__",
         "//ledare/toolbox/signoff/poly_currents:__pkg__",
     ],
     deps = [
@@ -298,7 +328,7 @@ rust_test(
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
-    data = [":fixtures"],
+    data = ["//ledare/toolbox/signoff/electromigration:fixtures"],
     edition = RUST_EDITION,
     deps = [
         ":check_rust",
@@ -330,7 +360,7 @@ rust_test(
     crate = ":check_rust",
     # The drawn cells that the crate's measuring is tested on, and the
     # judge's summary of what it measures.
-    data = [":fixtures"],
+    data = ["//ledare/toolbox/signoff/electromigration:fixtures"],
     edition = RUST_EDITION,
     deps = [
         ":electromigration_reading_rust",
@@ -357,7 +387,7 @@ rust_test(
     ],
     crate = ":check_rust",
     crate_features = ["memory_test"],
-    data = [":fixtures"],
+    data = ["//ledare/toolbox/signoff/electromigration:fixtures"],
     edition = RUST_EDITION,
     deps = [
         ":electromigration_reading_rust",
@@ -365,34 +395,6 @@ rust_test(
         "//ledare/sim/waveforms:reader",
         "//ledare/sim/waveforms:writer",
     ],
-)
-
-# The check's program (electromigration_report.rs), which a block's
-# `:<block>_<pdk>_electromigration_report` action runs, given the PDK's
-# descriptor, as main.py was (proposals/done/layout_in_rust.md, step 16g).
-rust_binary(
-    name = "electromigration_report",
-    srcs = ["electromigration_report.rs"],
-    crate_root = "electromigration_report.rs",
-    edition = RUST_EDITION,
-    rustc_flags = ["-Coverflow-checks=on"],
-    visibility = ["//visibility:public"],
-    deps = [
-        ":check_rust",
-        "//ledare/circuit:circuit_rust_proto",
-        "//ledare/layout/model:tech_rust",
-        "//ledare/pdk:descriptor_answers_rust_proto",
-        "//ledare/signoff:pool_program_rust",
-        "//ledare/signoff:readings_rust",
-        "@crates//:buffa",
-    ],
-)
-
-# The program as its action builds it, which a sweep and a test run
-# (ledare/signoff/program.bzl).
-exec_program(
-    name = "electromigration_report_program",
-    program = ":electromigration_report",
 )
 
 # A cell read flat, and where each device's terminals enter its nets
@@ -478,43 +480,6 @@ py_library(
     srcs = ["at.py"],
 )
 
-# The current in a layout's wires and cuts at its block's DC states and
-# over its activities' periods, against the PDK's limits: the check's
-# parts, a module each (see __init__.py).
-py_library(
-    name = "electromigration",
-    srcs = ["check.py"],
-    # The check's program, which `check.measure_target` runs.
-    data = [":electromigration_report_program"],
-    visibility = ["//visibility:public"],
-    deps = [
-        ":at",
-        ":electromigration_report_py_pb2",
-        ":limits",
-        "//ledare:child",
-        "//ledare:requirements",
-        "//ledare:runfiles",
-        "//ledare/circuit",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout:cells",
-        "//ledare/layout:fingers",
-        "//ledare/layout:names",
-        "//ledare/pdk",
-        "//ledare/pdk:check_estimates",
-        "//ledare/pdk:descriptor_answers",
-        "//ledare/pdk:descriptor_answers_py_pb2",
-        "//ledare/pdk:planned_estimates",
-        "//ledare/quantity",
-        "//ledare/schematic",
-        "//ledare/signoff:pool",
-        "//ledare/signoff:pool_program",
-        "//ledare/signoff:readings",
-        "//ledare/spec",
-        "@pypi//numpy",
-        "@pypi//scipy",
-    ],
-)
-
 # The electromigration test's verdict in Rust, the crate
 # `electromigration_reading` (electromigration_reading.rs), a judge's
 # (proposals/done/layout_in_rust.md, step 16i), which marks a report as the
@@ -546,7 +511,7 @@ rust_test(
     crate = ":electromigration_reading_rust",
     # The check's fixtures' reports that the tests judge.
     data = [
-        "fixtures/%s.electromigration_report.binpb" % fixture
+        "//ledare/toolbox/signoff/electromigration:fixtures/%s.electromigration_report.binpb" % fixture
         for fixture in [
             "bare_gf180mcuD",
             "bare_idle_gf180mcuD",
@@ -693,7 +658,7 @@ py_test(
     srcs = ["shapes_test.py"],
     python_version = PYTHON_VERSION,
     deps = [
-        ":electromigration",
+        ":entering",
         ":testing",
         "//ledare:units",
         "//ledare/layout:cells",
@@ -709,7 +674,7 @@ py_test(
     python_version = PYTHON_VERSION,
     deps = [
         ":at",
-        ":electromigration",
+        ":entering",
         ":testing",
         "//ledare:parameters_py_pb2",
         "//ledare:units",
@@ -751,48 +716,15 @@ rust_test(
         module = "ledare.signoff.electromigration.inverter_pools",
         pdk = "gf180mcuD",
         spec = fixture_spec(spec),
+        # The check's program's test of them, the toolbox's
+        # (simulated_test.py).
+        visibility = ["//ledare/toolbox/signoff/electromigration:__pkg__"],
     )
     for case, spec in [
         ("biased", "inverter_biased"),
         ("logic", "inverter_logic"),
     ]
 ]
-
-# A DC state's and an activity's currents and voltages, as their pools'
-# targets read them, with the check's report and its test of them.
-py_test(
-    name = "simulated_test",
-    # Small: it reads its pools' readings.
-    size = "small",
-    srcs = ["simulated_test.py"],
-    # The pools' readings; the tests' program, which judges the activity's
-    # report as the target's test does; and the Python's operating point's
-    # currents, recorded.
-    data = [
-        "testdata/simulated_midway_gf180mcuD.readings.txtpb",
-        ":biased_gf180mcuD_pool",
-        ":logic_gf180mcuD_pool",
-        "//ledare/signoff/reading_tests:reading",
-    ],
-    python_version = PYTHON_VERSION,
-    deps = [
-        ":at",
-        ":electromigration",
-        ":entering",
-        ":inverter_pools",
-        ":testing",
-        ":use",
-        "//ledare:runfiles",
-        "//ledare/signoff:fixture_pools",
-        "//ledare/signoff:readings",
-        "//ledare/signoff:readings_py_pb2",
-        "//ledare/signoff:reports_py_pb2",
-        "//pdks/gf180mcuD:gf180mcuD_library",
-        "//third_party/python:protobuf",
-        "@pypi//numpy",
-        "@rules_python//python/runfiles",
-    ],
-)
 
 # The limits filled from estimates of Ledare's own, which cover a use or
 # don't, as a block takes them (limits_test.py).
@@ -813,313 +745,6 @@ py_test(
     ],
 )
 
-# The check's fixtures (electromigration_fixtures.py): the cells, circuits
-# and readings that its program reads, and the reports that it writes of
-# them, run as its action runs it.
-py_binary(
-    name = "electromigration_fixtures",
-    testonly = True,
-    main_module = "ledare.signoff.electromigration.electromigration_fixtures",
-    python_version = PYTHON_VERSION,
-    visibility = ["//visibility:private"],
-    deps = [":electromigration_fixtures_library"],
-)
-
-py_library(
-    name = "electromigration_fixtures_library",
-    testonly = True,
-    srcs = ["electromigration_fixtures.py"],
-    visibility = ["//visibility:private"],
-    deps = [
-        ":at",
-        ":electromigration",
-        ":electromigration_report_py_pb2",
-        ":entering",
-        ":inverters",
-        ":limits",
-        ":testing_py_pb2",
-        "//ledare:child",
-        "//ledare:parameters_py_pb2",
-        "//ledare:units",
-        "//ledare:units_py_pb2",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout:cells",
-        "//ledare/layout/devices",
-        "//ledare/pdk",
-        # The processes' descriptors, not their models, as the generator
-        # simulates nothing.
-        "//pdks/gf180mcuD:gf180mcuD_descriptor",
-        "//ledare/pdk:pdk_py_pb2",
-        "//pdks/sky130A:sky130A_descriptor",
-        "//ledare/schematic",
-        "//ledare/schematic/procedural:testing",
-        "//ledare/signoff:fixture_files",
-        "//ledare/signoff:placed_rows",
-        "//ledare/signoff:pool_readings",
-        "//ledare/signoff:readings",
-        "//ledare/signoff:readings_py_pb2",
-        "//ledare/signoff/fixture_specs",
-        "//ledare/spec",
-        "//ledare/pdk:testing",
-    ],
-)
-
-# The fixtures whose reports the program writes.
-_REPORTED = [
-    "inverter",
-    "inverter_over",
-    "logic",
-    "idle",
-    "no_spec",
-    "bare",
-    "bare_idle",
-    "estimated",
-    "estimated_covered",
-    "declined",
-    "no_way_out",
-    "hot",
-    "no_lifetime",
-    "corners",
-    "chain",
-    "chain_over",
-    "chain_over_stage",
-    "pair_steered",
-    "pair_idle",
-]
-
-# The readings of what a spec declares, of the pair's circuit, which the
-# Rust test reads the steering of.
-_DECLARED = [
-    "steered",
-    "slewing",
-    "one_way",
-    "wrong",
-    "balanced",
-    "biased",
-]
-
-# The PDKs of each pool fixture: gf180mcuD, and of the inverter sky130A too,
-# of its spec, whose use is hotter than its limits.
-_POOLED = {
-    case: [
-        "gf180mcuD",
-        "sky130A",
-    ] if case == "inverter" else ["gf180mcuD"]
-    for case in _REPORTED + _DECLARED
-}
-
-# The cells drawn, with their circuits and descriptors, that the crate's
-# tests measure at currents of their own (check_tests.rs): two capacitors
-# on one bottom plate, the chain's stages oriented every way, two levels of
-# chains, the inverter drawn on sky130A, and a capacitor's plates; a poly
-# resistor, whose heads the poly checks' tests measure
-# (poly_currents_tests.rs); and the cells whose currents' inlets the
-# crate's entering cases find (entering_cases_tests.rs): a resistor whose
-# body is on vss, a parent of passives, a placed finger, a placed diode
-# and protection diodes, with a diode's circuit alone.
-_DRAWN = [
-    "body_resistor",
-    "capacitors",
-    "chains",
-    "diode_parent",
-    "passives_parent",
-    "placed_finger",
-    "plates",
-    "protection",
-    "resistor",
-] + [
-    "oriented_%d%s" % (rotation, mirrored)
-    for rotation in (0, 90, 180, 270)
-    for mirrored in ("", "_mirrored")
-]
-
-check_fixtures(
-    name = "fixtures",
-    check = "electromigration",
-    # The circuits alone: those whose differential pairs check_tests.rs
-    # finds, and the diode's, which entering_cases_tests.rs draws no cell of.
-    circuits = {
-        "diode": ["gf180mcuD"],
-        "one_sided": ["gf180mcuD"],
-        "placed_pair": ["gf180mcuD"],
-    },
-    drawn = {case: ["gf180mcuD"] for case in _DRAWN} | {"drawn_inverter": ["sky130A"]},
-    generator = ":electromigration_fixtures",
-    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
-    messages = {"electromigration": "ledare.ElectromigrationReport"},
-    pool_reports = {
-        "electromigration": [
-            "%s_%s" % (case, pdk)
-            for case in _REPORTED
-            for pdk in _POOLED[case]
-        ],
-    },
-    pooled = _POOLED,
-    pooled_cells = {case: _POOLED[case] for case in _REPORTED},
-)
-
-# The fixtures that the poly checks' tests read (poly_currents_tests.rs):
-# the drawn resistor, and the inverter with its readings, the package's
-# own otherwise.
-filegroup(
-    name = "poly_fixtures",
-    testonly = True,
-    srcs = [
-        "fixtures/inverter_gf180mcuD.cells.binpb",
-        "fixtures/inverter_gf180mcuD.circuit.binpb",
-        "fixtures/inverter_gf180mcuD.descriptor.binpb",
-        "fixtures/inverter_gf180mcuD.readings.binpb",
-        "fixtures/resistor_gf180mcuD.cells.binpb",
-        "fixtures/resistor_gf180mcuD.circuit.binpb",
-        "fixtures/resistor_gf180mcuD.descriptor.binpb",
-    ],
-    visibility = ["//ledare/toolbox/signoff/poly_currents:__pkg__"],
-)
-
-# The fixture that the fixtures' reader's own test reads
-# (ledare/signoff/fixture_reading_tests.rs): the capacitor's plates, the
-# package's own otherwise.
-filegroup(
-    name = "reading_fixtures",
-    testonly = True,
-    srcs = [
-        "fixtures/plates_gf180mcuD.cells.binpb",
-        "fixtures/plates_gf180mcuD.circuit.binpb",
-        "fixtures/plates_gf180mcuD.descriptor.binpb",
-    ],
-    visibility = ["//ledare/signoff:__pkg__"],
-)
-
-# The steering of the fixtures' circuits and readings, of the crate's
-# `differential_inputs`, `steering_problem` and `steered_splits`, held to
-# what check_test.py held them to through the extension.
-rust_test(
-    name = "electromigration_fixtures_test",
-    size = "small",
-    srcs = ["electromigration_fixtures_test.rs"],
-    args = ["--test-threads=1"],
-    data = [":fixtures"],
-    edition = RUST_EDITION,
-    deps = [
-        ":check_rust",
-        ":electromigration_report_rust_proto",
-        "//ledare/circuit:circuit_rust_proto",
-        "//ledare/signoff:fixture_reading_rust",
-        "//ledare/signoff:readings_rust",
-        "//ledare/signoff:readings_rust_proto",
-    ],
-)
-
-# The check as a target's action runs it: its program's reports of the
-# fixtures and the inputs that they are written of, and the check run in
-# process as a sweep runs it. How its test judges them is
-# electromigration_reading_rust_test's.
-py_test(
-    name = "check_test",
-    # Small: 2 s on a quiet machine, 6 s at a load near 40.
-    size = "small",
-    srcs = ["check_test.py"],
-    data = [":fixtures"],
-    python_version = PYTHON_VERSION,
-    deps = [
-        ":at",
-        ":electromigration",
-        ":electromigration_fixtures_library",
-        ":electromigration_report_py_pb2",
-        ":entering",
-        ":limits",
-        ":testing",
-        ":use",
-        "//ledare:child",
-        "//ledare:runfiles",
-        "//ledare:units",
-        "//ledare/layout:cell_py_pb2",
-        "//ledare/layout:cells",
-        "//ledare/signoff:pool_readings",
-        "//ledare/signoff:readings",
-        "//ledare/spec",
-        "@rules_python//python/runfiles",
-    ],
-)
-
-# The command line, from files as a target's arguments name them, the
-# pool's planner's and the readings' program's, Rust's, as their actions
-# run them. Its plan writes the inverter's requests, whose decks name
-# gf180mcuD's models; nothing is simulated.
-py_test(
-    name = "electromigration_report_test",
-    # Small: 1.2 s on a quiet machine.
-    size = "small",
-    srcs = ["electromigration_report_test.py"],
-    # The pool's planner and the readings' program, the toolbox's, which it
-    # runs.
-    data = [
-        "//ledare/toolbox/signoff:electromigration_planner",
-        "//ledare/toolbox/signoff:pool_readings",
-    ],
-    python_version = PYTHON_VERSION,
-    deps = [
-        ":electromigration",
-        ":limits",
-        ":testing",
-        ":testing_py_pb2",
-        "//ledare:exceptions_py_pb2",
-        "//ledare:runfiles",
-        "//ledare:taken_estimates",
-        "//ledare:units",
-        "//ledare/layout:cells",
-        "//ledare/pdk",
-        "//ledare/pdk:answers_files",
-        "//ledare/pdk:answers_tool",
-        "//ledare/pdk:descriptor_answers",
-        "//ledare/pdk:pdk_py_pb2",
-        "//ledare/pdk:stress_estimates",
-        "//ledare/pdk:testing",
-        "//ledare/quantity",
-        "//ledare/signoff:programs",
-        "//ledare/signoff:reports_py_pb2",
-        "//ledare/signoff/fixture_specs",
-        "//ledare/signoff/reading_tests:processes",
-        "//ledare/spec:preparation_py_pb2",
-        "//pdks/gf180mcuD:gf180mcuD_estimated_diffusion_stress_coefficients",
-        "//pdks/gf180mcuD:gf180mcuD_library",
-        "//pdks/sky130A:sky130A_estimated_electromigration_at_125c",
-        "//pdks/sky130A:sky130A_estimated_licon_electromigration",
-        "//pdks/sky130A:sky130A_library",
-        "//third_party/python:protobuf",
-        "@rules_python//python/runfiles",
-    ],
-)
-
-# The programs that the pool's actions run, Rust's, its planner and the
-# readings', link none of the report's crates, its check's nor its
-# network's, so that an edit of the report reruns no plan or readings
-# (proposals/done/layout_in_rust.md, steps 16b and 16c); the report's
-# program links both, so that the test can tell.
-_REPORT_CRATES = [
-    ":check_rust",
-    ":network_rust",
-]
-
-no_target_test(
-    name = "pool_programs_crates_test",
-    size = "small",
-    forbidden = _REPORT_CRATES,
-    programs = [
-        "//ledare/toolbox/signoff:electromigration_planner",
-        "//ledare/toolbox/signoff:pool_readings",
-    ],
-    why = "The electromigration check's planner and the pool's readings' program are programs of their own, apart from its report's, so that an edit of the report reruns no plan or readings (proposals/done/layout_in_rust.md, steps 16b and 16c)",
-)
-
-no_target_test(
-    name = "pool_programs_crates_found_test",
-    size = "small",
-    expected = True,
-    forbidden = _REPORT_CRATES,
-    programs = [":electromigration_report"],
-)
-
 license_check(name = "license_query")
 
 # The package's Rust sources, which //ledare/signoff:pool_checks_passive_corner_test
@@ -1129,36 +754,4 @@ filegroup(
     testonly = True,
     srcs = glob(["**/*.rs"]),
     visibility = ["//ledare/signoff:__pkg__"],
-)
-
-# The check treats the conditions that differ only in their passive corner
-# alike, its program run on a fixture at one condition at each passive
-# corner (passive_corners_test.rs, //ledare/signoff:passive_corner_reports).
-rust_test(
-    name = "passive_corners_test",
-    size = "small",
-    srcs = ["passive_corners_test.rs"],
-    # One thread, as every test uses one CPU unless it declares more
-    # (decisions/netlists_and_simulation.md).
-    args = ["--test-threads=1"],
-    data = [
-        ":electromigration_report_program",
-        ":fixtures",
-        "//pdks/gf180mcuD:gf180mcuD_electromigration_answers",
-    ],
-    edition = RUST_EDITION,
-    env = {
-        "ELECTROMIGRATION_PROGRAM": "$(rlocationpath :electromigration_report_program)",
-        "FIXTURES": "$(rlocationpaths :fixtures)",
-        "GF180MCUD_ELECTROMIGRATION_ANSWERS": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_electromigration_answers)",
-    },
-    deps = [
-        ":electromigration_report_rust_proto",
-        "//ledare/signoff:passive_corner_reports",
-    ],
-)
-
-exports_files(
-    ["testdata/electromigration_pool_reports_golden.txtpb"],
-    visibility = ["//ledare/signoff/judge:__pkg__"],
 )

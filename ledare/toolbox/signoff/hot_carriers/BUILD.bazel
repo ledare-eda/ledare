@@ -1,0 +1,710 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare:dependency_test.bzl", "no_dependency_test", "no_target_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
+load("//ledare:pdk.bzl", "ledare_check", "ledare_estimate")
+load("//ledare/signoff:check_fixtures.bzl", "check_fixtures")
+load("//ledare/signoff:fixture_pools.bzl", "signoff_fixture_recordings", "signoff_pool_inputs")
+load("//ledare/signoff:program.bzl", "exec_program")
+load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
+load("//ledare/toolbox/signoff:check_config_test.bzl", "pdk_check_tool_config")
+load("//ledare/toolbox/signoff:check_program.bzl", "check_program")
+load("//ledare/toolbox/signoff:tools.bzl", "hot_carriers_config", "hot_carriers_tool")
+load("//LICENSES:lint.bzl", "license_check")
+load("//tools/buffa:defs.bzl", "buffa_rust_library")
+load("//tools/proto:binary_proto.bzl", "binary_proto")
+
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare:internal"],
+)
+
+exports_files(["config.bzl"])
+
+# Fills a PDK's `ledare.HotCarriers` from its `ledare_estimate` read parts
+# into a `ledare.HotCarriersConfig` binary proto (`hot_carriers_config` in
+# config.bzl; proposals/pdk_packages.md, "Step 2's toolbox split", 2.16).
+rust_binary(
+    name = "fill_hot_carriers",
+    srcs = ["fill_hot_carriers.rs"],
+    crate_root = "fill_hot_carriers.rs",
+    edition = RUST_EDITION,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//ledare:build_decode_rust",
+        "//ledare/pdk:estimate_part_rust_proto",
+        "//ledare/pdk:estimated_figure_rust_proto",
+        "//ledare/pdk:estimates_rust",
+        "//ledare/pdk:estimates_rust_proto",
+        "//ledare/pdk:signoff_rust_proto",
+        "//ledare/signoff/command",
+        "//ledare/signoff/hot_carriers:hot_carriers_config_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+rust_test(
+    name = "fill_hot_carriers_test",
+    size = "small",
+    args = ["--test-threads=1"],
+    crate = ":fill_hot_carriers",
+    edition = RUST_EDITION,
+    deps = [
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/quantity:quantity_rust_proto",
+    ],
+)
+
+# Holds the Rust `fill_hot_carriers` binary to exact raw-byte and refusal
+# parity with Python `check_estimates.filled`, on both PDKs' answers and
+# estimates and on made-up ones.
+py_test(
+    name = "fill_hot_carriers_parity_test",
+    size = "small",
+    srcs = ["fill_hot_carriers_parity_test.py"],
+    data = [
+        ":fill_hot_carriers",
+        "//pdks/gf180mcuD:gf180mcuD_estimated_hot_carriers_current_read_binpb",
+        "//pdks/gf180mcuD:gf180mcuD_estimated_hot_carriers_read_binpb",
+        "//pdks/gf180mcuD:gf180mcuD_hot_carriers_config",
+        "//pdks/gf180mcuD:gf180mcuD_signoff_binpb",
+        "//pdks/sky130A:sky130A_estimated_hot_carriers_current_read_binpb",
+        "//pdks/sky130A:sky130A_estimated_hot_carriers_read_binpb",
+        "//pdks/sky130A:sky130A_hot_carriers_config",
+        "//pdks/sky130A:sky130A_signoff_binpb",
+    ],
+    env = {
+        "FILL_HOT_CARRIERS": "$(rlocationpath :fill_hot_carriers)",
+        "GF180MCUD_CONFIG": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_hot_carriers_config)",
+        "GF180MCUD_EST_CURRENT": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_estimated_hot_carriers_current_read_binpb)",
+        "GF180MCUD_EST_DRAIN": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_estimated_hot_carriers_read_binpb)",
+        "GF180MCUD_SIGNOFF": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_signoff_binpb)",
+        "SKY130A_CONFIG": "$(rlocationpath //pdks/sky130A:sky130A_hot_carriers_config)",
+        "SKY130A_EST_CURRENT": "$(rlocationpath //pdks/sky130A:sky130A_estimated_hot_carriers_current_read_binpb)",
+        "SKY130A_EST_DRAIN": "$(rlocationpath //pdks/sky130A:sky130A_estimated_hot_carriers_read_binpb)",
+        "SKY130A_SIGNOFF": "$(rlocationpath //pdks/sky130A:sky130A_signoff_binpb)",
+    },
+    python_version = PYTHON_VERSION,
+    deps = [
+        "//ledare/pdk:check_estimates",
+        "//ledare/pdk:estimated_figure_py_pb2",
+        "//ledare/pdk:estimates_py_pb2",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:signoff_py_pb2",
+        "//ledare/quantity:quantity_py_pb2",
+        "//ledare/signoff/hot_carriers:hot_carriers_config_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The `hot_carriers_config` and `hot_carriers_tool` example of
+# `docs/pdks.md`, built, which the doc example test holds the snippet to.
+binary_proto(
+    name = "my_pdk_estimated_hot_carriers_read_binpb",
+    testonly = True,
+    src = "testdata/my_pdk_estimated_hot_carriers_read.txtpb",
+    out = "my_pdk_estimated_hot_carriers_read.binpb",
+    message = "ledare.PdkEstimate",
+    proto = "//ledare/pdk:estimates_proto",
+)
+
+ledare_estimate(
+    name = "estimated_hot_carriers",
+    testonly = True,
+    file = ":my_pdk_estimated_hot_carriers_read_binpb",
+    fills = "signoff",
+    readers = ["hot_carriers"],
+    unit = "of the most V_DS",
+)
+
+hot_carriers_config(
+    name = "my_pdk_hot_carriers_config",
+    testonly = True,
+    src = "testdata/my_pdk_hot_carriers.txtpb",
+    estimates = [":estimated_hot_carriers"],
+)
+
+hot_carriers_tool(
+    name = "hot_carriers_tool",
+    testonly = True,
+    config = [":my_pdk_hot_carriers_config"],
+)
+
+ledare_check(
+    name = "hot_carriers",
+    testonly = True,
+    basis = "guideline",
+    circuit_mode = True,
+    opt_out = True,
+    opt_out_follows = "electromigration",
+    shortfall_uses_figure = True,
+    title = "Hot carriers",
+    tool = ":hot_carriers_tool",
+)
+
+# An estimate of another hazard, which the configuration refuses at
+# analysis, as its filler fills the hot carriers' answer alone.
+ledare_estimate(
+    name = "estimated_well_bias",
+    testonly = True,
+    file = ":my_pdk_estimated_hot_carriers_read_binpb",
+    fills = "signoff",
+    readers = ["well_bias"],
+)
+
+hot_carriers_config(
+    name = "foreign_estimate_config",
+    testonly = True,
+    src = "testdata/my_pdk_hot_carriers.txtpb",
+    estimates = [":estimated_well_bias"],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "foreign_estimate_refused_test",
+    message = "answers \"well_bias\", not \"hot_carriers\"",
+    target_under_test = ":foreign_estimate_config",
+)
+
+py_test(
+    name = "hot_carriers_doc_example_test",
+    size = "small",
+    srcs = ["hot_carriers_doc_example_test.py"],
+    data = [
+        "BUILD.bazel",
+        ":my_pdk_hot_carriers_config",
+        "//docs:pdks.md",
+    ],
+    env = {
+        "DOC_EXAMPLE_BINPB": "$(rlocationpath :my_pdk_hot_carriers_config)",
+        "HOT_CARRIERS_BUILD": "$(rlocationpath BUILD.bazel)",
+        "PDKS_DOC": "$(rlocationpath //docs:pdks.md)",
+    },
+    python_version = PYTHON_VERSION,
+    deps = [
+        "//ledare/signoff/hot_carriers:hot_carriers_config_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The channels that a sweep read in process, as the check's program reads
+# them apart from its readings (hot_carriers_program.py's `channels_file`).
+proto_library(
+    name = "channels_part_proto",
+    srcs = ["channels_part.proto"],
+)
+
+py_proto_library(
+    name = "channels_part_py_pb2",
+    deps = [":channels_part_proto"],
+)
+
+buffa_rust_library(
+    name = "channels_part_rust_proto",
+    proto = ":channels_part_proto",
+)
+
+# The check's measuring in Rust, the crate `signoff_hot_carriers`
+# (hot_carriers.rs, channels.rs, its readings' channels, and nd.rs, a
+# period's arrays as NumPy's), which its program runs: each MOSFET at its
+# class's least length against Ledare's figures of GF180MCU's 14.1.4.1 a,
+# b and e, a guideline, at the DC states and over the activities that the
+# electromigration check's pool simulates.
+rust_library(
+    name = "hot_carriers_rust",
+    srcs = [
+        "channels.rs",
+        "hot_carriers.rs",
+        "hot_carriers_memory_tests.rs",
+        "hot_carriers_stored_tests.rs",
+        "hot_carriers_tests.rs",
+        "nd.rs",
+    ],
+    crate_name = "signoff_hot_carriers",
+    crate_root = "hot_carriers.rs",
+    edition = RUST_EDITION,
+    visibility = ["//visibility:private"],
+    deps = [
+        ":channels_part_rust_proto",
+        "//ledare:literals_rust",
+        "//ledare:python_format_rust",
+        "//ledare/circuit:circuit_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout/model:tech_rust",
+        "//ledare/pdk:estimated_figure_rust_proto",
+        "//ledare/pdk:figures_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:signoff_rust_proto",
+        "//ledare/quantity:quantity_rust",
+        "//ledare/quantity:quantity_rust_proto",
+        "//ledare/signoff:holding_rust",
+        "//ledare/signoff:items_rust",
+        "//ledare/signoff:python_int_rust",
+        "//ledare/signoff:readings_rust",
+        "//ledare/signoff:readings_rust_proto",
+        "//ledare/signoff/hot_carriers:channel_readings_rust_proto",
+        "//ledare/signoff/hot_carriers:hot_carriers_report_rust_proto",
+        "//ledare/signoff/voltages:devices_rust",
+        "//third_party/numpy:signoff_numpy",
+        "@crates//:buffa",
+    ],
+)
+
+# The crate's parts, and its measuring on plain data, each MOSFET's
+# findings against both PDKs' descriptors and their figures filled from
+# Ledare's estimates, as the check's program reads them (`--config`), as
+# the build compiles and fills them.
+rust_test(
+    name = "hot_carriers_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":hot_carriers_rust",
+    data = [
+        "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+        "//pdks/gf180mcuD:gf180mcuD_hot_carriers_config",
+        "//pdks/sky130A:sky130A_descriptor_binpb",
+        "//pdks/sky130A:sky130A_hot_carriers_config",
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "GF180MCUD_CONFIG": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_hot_carriers_config)",
+        "GF180MCUD_DESCRIPTOR": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)",
+        "SKY130A_CONFIG": "$(rlocationpath //pdks/sky130A:sky130A_hot_carriers_config)",
+        "SKY130A_DESCRIPTOR": "$(rlocationpath //pdks/sky130A:sky130A_descriptor_binpb)",
+    },
+    deps = [
+        "//ledare/signoff/hot_carriers:hot_carriers_config_rust_proto",
+        "//ledare/sim/waveforms:reader",
+        "//ledare/sim/waveforms:writer",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# What the frontier allocates of channels' periods that name their plots'
+# rows, of one period and of 24 (hot_carriers_memory_tests.rs), counted by
+# an allocator of its own, the whole binary's: one thread, as it counts the
+# harness's too.
+rust_test(
+    name = "hot_carriers_memory_test",
+    size = "small",
+    args = [
+        "--test-threads=1",
+        "::memory::",
+    ],
+    crate = ":hot_carriers_rust",
+    crate_features = ["memory_test"],
+    data = [
+        "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+        "//pdks/gf180mcuD:gf180mcuD_hot_carriers_config",
+        "//pdks/sky130A:sky130A_descriptor_binpb",
+        "//pdks/sky130A:sky130A_hot_carriers_config",
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "GF180MCUD_CONFIG": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_hot_carriers_config)",
+        "GF180MCUD_DESCRIPTOR": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)",
+        "SKY130A_CONFIG": "$(rlocationpath //pdks/sky130A:sky130A_hot_carriers_config)",
+        "SKY130A_DESCRIPTOR": "$(rlocationpath //pdks/sky130A:sky130A_descriptor_binpb)",
+    },
+    deps = [
+        "//ledare/signoff/hot_carriers:hot_carriers_config_rust_proto",
+        "//ledare/sim/waveforms:reader",
+        "//ledare/sim/waveforms:writer",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# The hot carrier check's program, of blocks'
+# `<block>_<pdk>_hot_carriers_report` actions (ledare/signoff_reports.bzl),
+# one for every block and PDK, reading the tool's configuration.
+rust_binary(
+    name = "hot_carriers_report_binary",
+    srcs = ["hot_carriers_report.rs"],
+    crate_root = "hot_carriers_report.rs",
+    edition = RUST_EDITION,
+    visibility = ["//visibility:private"],
+    deps = [
+        ":hot_carriers_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/pdk:descriptor_answers_rust_proto",
+        "//ledare/pdk:estimated_figure_rust_proto",
+        "//ledare/pdk:signoff_rust_proto",
+        "//ledare/signoff:pool_program_rust",
+        "//ledare/signoff:readings_rust",
+        "//ledare/signoff/hot_carriers:channel_readings_rust_proto",
+        "//ledare/signoff/hot_carriers:hot_carriers_config_rust_proto",
+        "//ledare/toolbox/signoff:pool_config_rust",
+        "@crates//:buffa",
+    ],
+)
+
+check_program(
+    name = "hot_carriers_report",
+    program = ":hot_carriers_report_binary",
+    readings = "hot_carriers",
+    visibility = ["//visibility:public"],
+)
+
+# The program as its action builds it, which a sweep and a test run
+# (ledare/signoff/program.bzl).
+exec_program(
+    name = "hot_carriers_report_program",
+    program = ":hot_carriers_report",
+)
+
+# The program as a sweep and a test measure a block with it, run as a
+# process on the files that its action reads.
+py_library(
+    name = "hot_carriers_program",
+    srcs = ["hot_carriers_program.py"],
+    data = [":hot_carriers_report_program"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":channels_part_py_pb2",
+        "//ledare:runfiles",
+        "//ledare/pdk",
+        "//ledare/pdk:check_estimates",
+        "//ledare/pdk:estimates_py_pb2",
+        "//ledare/pdk:signoff",
+        "//ledare/pdk:signoff_py_pb2",
+        "//ledare/signoff:channel_values",
+        "//ledare/signoff:pool",
+        "//ledare/signoff:pool_measuring",
+        "//ledare/signoff:pool_program",
+        "//ledare/signoff/electromigration:at",
+        "//ledare/signoff/hot_carriers:channel_readings",
+        "//ledare/signoff/hot_carriers:channel_readings_py_pb2",
+        "//ledare/signoff/hot_carriers:hot_carriers_config_py_pb2",
+        "//ledare/signoff/hot_carriers:hot_carriers_report_py_pb2",
+        "@pypi//numpy",
+    ],
+)
+
+# The hot carriers' fixtures, a circuit whose modules state aging-critical
+# devices, and the readings of the cycling inverter of the electromigration
+# check's tests on gf180mcuD, made up or simulated in process, and of a
+# block of no MOSFET, and the program's reports of them
+# (hot_carriers_fixtures.py), which the generator writes running the
+# program as its action does.
+py_binary(
+    name = "hot_carriers_fixtures",
+    testonly = True,
+    main_module = "ledare.toolbox.signoff.hot_carriers.hot_carriers_fixtures",
+    python_version = PYTHON_VERSION,
+    visibility = ["//visibility:private"],
+    deps = [":hot_carriers_fixtures_library"],
+)
+
+# The generator's cases and programs, which hot_carriers_test.py reads the
+# deferred cases' command lines of.
+py_library(
+    name = "hot_carriers_fixtures_library",
+    testonly = True,
+    srcs = ["hot_carriers_fixtures.py"],
+    # The readings that the fixtures' pools simulated, recorded
+    # (recordings.py), which it reads in their place.
+    data = glob(["testdata/*.readings.txtpb"]),
+    visibility = ["//visibility:private"],
+    deps = [
+        ":hot_carriers_program",
+        "//ledare:units",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:check_estimates",
+        # gf180mcuD's descriptor, not its models, as the generator
+        # simulates nothing: the fixtures' pools simulate (fixture_pools.bzl).
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "//pdks/gf180mcuD:gf180mcuD_signoff",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:signoff",
+        "//ledare/pdk:signoff_py_pb2",
+        "//ledare/pdk:testing",
+        "//ledare/schematic",
+        "//ledare/signoff:channel_values",
+        "//ledare/signoff:fixture_files",
+        "//ledare/signoff:flat_devices",
+        "//ledare/signoff:pool_inputs",
+        "//ledare/signoff:pool_program",
+        "//ledare/signoff:pool_readings",
+        "//ledare/signoff:readings",
+        "//ledare/signoff:recordings",
+        "//ledare/signoff/electromigration:at",
+        "//ledare/signoff/electromigration:entering",
+        "//ledare/signoff/electromigration:inverters",
+        "//ledare/signoff/hot_carriers:channel_readings",
+        "//ledare/signoff/hot_carriers:channel_readings_py_pb2",
+        "//ledare/signoff/hot_carriers:hot_carriers_config_py_pb2",
+        "//ledare/spec",
+        "//ledare/toolbox/signoff:config_files",
+        "@pypi//numpy",
+    ],
+)
+
+# The generator of what the simulated fixtures' pools are planned of
+# (pool_inputs.py); their pools, by the pool rules that a block's are, and
+# their readings; their recorder, run by hand on x86; and the test that holds
+# each recording to them (fixture_pools.bzl).
+signoff_pool_inputs(
+    library = ":hot_carriers_fixtures_library",
+    deps = ["//pdks/gf180mcuD:gf180mcuD_descriptor"],
+)
+
+signoff_fixture_recordings(
+    name = "hot_carriers_recordings_test",
+    block = "//t",
+    cases = {
+        "simulated": {
+            "pdks": ["gf180mcuD"],
+            "spec": "inverter_logic",
+        },
+    },
+    check = "hot_carriers",
+    module = "ledare.toolbox.signoff.hot_carriers.hot_carriers_fixtures",
+)
+
+# The fixtures of the program's reports, each on gf180mcuD, as
+# hot_carriers_test.py measured them.
+_REPORTED = [
+    "bare",
+    "bare_unanswered",
+    "made_up",
+    "simulated",
+    "stated",
+    "unanswered",
+    "unfilled",
+]
+
+check_fixtures(
+    name = "fixtures",
+    check = "hot_carriers",
+    # The circuit whose stated devices the Rust test finds.
+    circuits = {"parent": ["gf180mcuD"]},
+    generator = ":hot_carriers_fixtures",
+    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    messages = {"hot_carriers": "ledare.HotCarriersReport"},
+    pool_reports = {
+        "hot_carriers": ["%s_gf180mcuD" % case for case in _REPORTED],
+    },
+    pooled = {case: ["gf180mcuD"] for case in _REPORTED},
+    # The kind refusal's test, which runs each family's program on its
+    # fixtures (//ledare/toolbox/signoff:kind_refusal_test).
+    visibility = ["//ledare/toolbox/signoff:__pkg__"],
+)
+
+# The stated devices of the circuit and the program's reports of the
+# fixtures, each held to what hot_carriers_test.py held the check to in
+# process.
+rust_test(
+    name = "hot_carriers_fixtures_test",
+    size = "small",
+    srcs = ["hot_carriers_fixtures_test.rs"],
+    args = ["--test-threads=1"],
+    data = [":fixtures"],
+    edition = RUST_EDITION,
+    deps = [
+        ":hot_carriers_rust",
+        "//ledare/signoff:fixture_reading_rust",
+        "//ledare/signoff/hot_carriers:channel_readings_rust_proto",
+        "//ledare/signoff/hot_carriers:hot_carriers_report_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+# Ledare's estimates on both PDKs, a block's own statement of an
+# aging-critical device, and the check's program as a sweep runs it, of
+# readings built in process: the report of what a file can hold the
+# program's of the readings' file, and what reading the pools or making
+# the estimates' records raises. Small: a few seconds.
+py_test(
+    name = "hot_carriers_test",
+    size = "small",
+    srcs = ["hot_carriers_test.py"],
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":hot_carriers_fixtures_library",
+        ":hot_carriers_program",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:check_estimates",
+        "//ledare/pdk:signoff",
+        "//ledare/pdk:signoff_py_pb2",
+        "//ledare/pdk:testing",
+        "//ledare/quantity",
+        "//ledare/schematic",
+        "//ledare/signoff:channel_values",
+        "//ledare/signoff:fixture_files",
+        "//ledare/signoff:flat_devices",
+        "//ledare/signoff:pool_program",
+        "//ledare/signoff:pool_readings",
+        "//ledare/signoff:readings",
+        "//ledare/signoff:readings_py_pb2",
+        "//ledare/signoff/electromigration:at",
+        "//ledare/signoff/electromigration:testing",
+        "//ledare/signoff/hot_carriers:channel_readings",
+        "//ledare/signoff/hot_carriers:channel_readings_py_pb2",
+        "//ledare/signoff/hot_carriers:hot_carriers_report_py_pb2",
+        "//ledare/spec",
+        "//ledare/toolbox/signoff:config_files",
+        "//pdks/gf180mcuD:gf180mcuD_estimated_hot_carriers",
+        "//pdks/gf180mcuD:gf180mcuD_estimated_hot_carriers_current",
+        "//pdks/gf180mcuD:gf180mcuD_library",
+        "//pdks/gf180mcuD:gf180mcuD_signoff",
+        "//pdks/sky130A:sky130A_estimated_hot_carriers",
+        "//pdks/sky130A:sky130A_estimated_hot_carriers_current",
+        "//pdks/sky130A:sky130A_library",
+        "//pdks/sky130A:sky130A_signoff",
+        "//third_party/python:protobuf",
+        "@pypi//numpy",
+    ],
+)
+
+# The programs that the pools' actions run, Rust's, its planner of the pool
+# of channels and the readings', link none of the report's crate, so that an
+# edit of the report reruns no plan or readings
+# (proposals/done/layout_in_rust.md, steps 16b and 16c); the report's
+# program links it, so that the test can tell.
+no_target_test(
+    name = "pool_programs_crates_test",
+    size = "small",
+    forbidden = [":hot_carriers_rust"],
+    programs = [
+        "//ledare/toolbox/signoff:channel_planner",
+        "//ledare/toolbox/signoff:pool_readings",
+    ],
+    why = "The hot carrier check's planner and the pool's readings' program are programs of their own, apart from its report's, so that an edit of the report reruns no plan or readings (proposals/done/layout_in_rust.md, steps 16b and 16c)",
+)
+
+no_target_test(
+    name = "pool_programs_crates_found_test",
+    size = "small",
+    expected = True,
+    forbidden = [":hot_carriers_rust"],
+    programs = [":hot_carriers_report"],
+)
+
+_PROGRAMS = [
+    ":fill_hot_carriers",
+    ":hot_carriers_report",
+]
+
+# Nor any PDK file, copy of its models, layout drawing code, or block file.
+no_dependency_test(
+    name = "hot_carriers_check_imports_test",
+    size = "small",
+    forbidden_directories = ["blocks/"],
+    forbidden_pdks = "//ledare/tests:all_pdks",
+    forbidden_suffixes = [
+        ".stk",
+        ".stk.star",
+    ],
+    forbidden_targets = [
+        "//ledare/layout/procedural:script",
+        "//ledare/layout/routing/lowering",
+        "//ledare/layout/routing/lowering/program:lower",
+        "//ledare/layout/stick:diagram",
+    ],
+    programs = _PROGRAMS,
+    why = "The hot carrier check's programs read what a layout's action drew and draw nothing: they depend on no PDK file nor copy of the models, nor on the drawing or any block's layout file (decisions/blocks.md, \"A block's layout code is apart from its other code, ...\")",
+)
+
+pdk_check_tool_config(
+    name = "gf180mcuD_tool_config",
+    testonly = True,
+    check = "hot_carriers",
+    pdk = "//pdks/gf180mcuD",
+)
+
+pdk_check_tool_config(
+    name = "sky130A_tool_config",
+    testonly = True,
+    check = "hot_carriers",
+    pdk = "//pdks/sky130A",
+)
+
+# Holds each PDK's `hot_carriers` tool configuration, its own answer, equal
+# to its catalogue's `hot_carriers`, and its filled answer and fills to the
+# table's answers of the hazard, until 2.18 drops the catalogue's copy.
+rust_test(
+    name = "config_agreement_test",
+    size = "small",
+    srcs = ["config_agreement_test.rs"],
+    args = ["--test-threads=1"],
+    data = [
+        ":gf180mcuD_tool_config",
+        ":sky130A_tool_config",
+        "//pdks/gf180mcuD:gf180mcuD_signoff_binpb",
+        "//pdks/gf180mcuD:gf180mcuD_table_answers",
+        "//pdks/sky130A:sky130A_signoff_binpb",
+        "//pdks/sky130A:sky130A_table_answers",
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "GF180MCUD_CONFIG": "$(rlocationpath :gf180mcuD_tool_config)",
+        "GF180MCUD_SIGNOFF": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_signoff_binpb)",
+        "GF180MCUD_TABLE_ANSWERS": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_table_answers)",
+        "SKY130A_CONFIG": "$(rlocationpath :sky130A_tool_config)",
+        "SKY130A_SIGNOFF": "$(rlocationpath //pdks/sky130A:sky130A_signoff_binpb)",
+        "SKY130A_TABLE_ANSWERS": "$(rlocationpath //pdks/sky130A:sky130A_table_answers)",
+    },
+    deps = [
+        "//ledare/pdk:signoff_answers_rust_proto",
+        "//ledare/pdk:signoff_rust_proto",
+        "//ledare/signoff/hot_carriers:hot_carriers_config_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+license_check(name = "license_query")
+
+# The package's Rust sources, which //ledare/signoff:pool_checks_passive_corner_test
+# holds to naming no passive corner.
+filegroup(
+    name = "rust_sources",
+    testonly = True,
+    srcs = glob(["*.rs"]),
+    visibility = ["//ledare/signoff:__pkg__"],
+)
+
+# The check treats the conditions that differ only in their passive corner
+# alike, its program run on a fixture at one condition at each passive
+# corner (passive_corners_test.rs, //ledare/signoff:passive_corner_reports).
+rust_test(
+    name = "passive_corners_test",
+    size = "small",
+    srcs = ["passive_corners_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
+        ":fixtures",
+        ":hot_carriers_report_program",
+        "//pdks/gf180mcuD:gf180mcuD_hot_carriers_config",
+        "//pdks/gf180mcuD:gf180mcuD_pool_answers",
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "FIXTURES": "$(rlocationpaths :fixtures)",
+        "GF180MCUD_HOT_CARRIERS_CONFIG": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_hot_carriers_config)",
+        "GF180MCUD_POOL_ANSWERS": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_pool_answers)",
+        "HOT_CARRIERS_PROGRAM": "$(rlocationpath :hot_carriers_report_program)",
+    },
+    deps = [
+        "//ledare/signoff:passive_corner_reports",
+        "//ledare/signoff/hot_carriers:hot_carriers_report_rust_proto",
+    ],
+)
+
+exports_files(
+    ["testdata/hot_carriers_pool_reports_golden.txtpb"],
+    visibility = ["//ledare/signoff/judge:__pkg__"],
+)

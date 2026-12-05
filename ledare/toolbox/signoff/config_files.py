@@ -61,3 +61,14 @@ def narrow_poly(pdk: str) -> Path:
     """`pdk`'s compiled `PolyCurrentsConfig` for `narrow_poly`
     (`<pdk>_narrow_poly_config.binpb`)."""
     return _path(pdk, "narrow_poly_config")
+
+
+def hot_carriers(pdk: str) -> Path:
+    """`pdk`'s compiled `HotCarriersConfig` (`<pdk>_hot_carriers_config.binpb`)."""
+    return _path(pdk, "hot_carriers_config")
+
+
+def electromigration(pdk: str) -> Path:
+    """`pdk`'s compiled `Electromigration`, the limits that the tool fills for
+    each block (`<pdk>_electromigration_config.binpb`)."""
+    return _path(pdk, "electromigration_config")

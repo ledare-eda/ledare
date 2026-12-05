@@ -1,0 +1,765 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("@rules_python//python:py_binary.bzl", "py_binary")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_test")
+load("//ledare:dependency_test.bzl", "no_dependency_test", "no_target_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
+load("//ledare:pdk.bzl", "ledare_check", "ledare_estimate")
+load("//ledare/signoff:check_fixtures.bzl", "check_fixtures")
+load("//ledare/signoff:program.bzl", "exec_program")
+load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
+load("//ledare/toolbox/signoff:check_config_test.bzl", "pdk_check_tool_config")
+load("//ledare/toolbox/signoff:check_program.bzl", "check_program")
+load("//ledare/toolbox/signoff:tools.bzl", "electromigration_config", "electromigration_tool")
+load("//LICENSES:lint.bzl", "license_check")
+load("//tools/proto:binary_proto.bzl", "binary_proto")
+load(":testing.bzl", "pdk_electromigration_config")
+
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare:internal"],
+)
+
+exports_files(["config.bzl"])
+
+# Fills a block's electromigration check configuration: the PDK's limits,
+# `electromigration_config`'s, from the planned estimates as the block takes
+# them, then the tool's own, into a `ledare.ElectromigrationConfig` binary
+# proto, which a block's sign-off reports run as the tool's `block_filler`
+# (proposals/pdk_packages.md, "Step 2's toolbox split", 2.16).
+rust_binary(
+    name = "fill_electromigration",
+    srcs = [
+        "fill_electromigration.rs",
+        "fill_electromigration_tests.rs",
+    ],
+    crate_root = "fill_electromigration.rs",
+    edition = RUST_EDITION,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//ledare:build_decode_rust",
+        "//ledare:exceptions_rust_proto",
+        "//ledare:python_format_rust",
+        "//ledare/pdk:descriptor_answers_rust_proto",
+        "//ledare/pdk:estimate_part_rust_proto",
+        "//ledare/pdk:estimated_figure_rust_proto",
+        "//ledare/pdk:estimates_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/quantity:quantity_rust",
+        "//ledare/quantity:quantity_rust_proto",
+        "//ledare/signoff/command",
+        "//ledare/signoff/electromigration:electromigration_config_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+rust_test(
+    name = "fill_electromigration_test",
+    size = "small",
+    args = ["--test-threads=1"],
+    crate = ":fill_electromigration",
+    edition = RUST_EDITION,
+)
+
+# Holds the Rust `fill_electromigration` binary to answers.py, which wrote
+# each block's `electromigration` answers file before 2.16, of both PDKs'
+# limits and estimates as a block takes them, and in its refusals' words.
+py_test(
+    name = "fill_electromigration_parity_test",
+    size = "small",
+    srcs = ["fill_electromigration_parity_test.py"],
+    data = [
+        ":fill_electromigration",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+        "//pdks/gf180mcuD:gf180mcuD_electromigration_config",
+        "//pdks/sky130A:sky130A_descriptor_binpb",
+        "//pdks/sky130A:sky130A_electromigration_config",
+        "//pdks/sky130A:sky130A_estimated_electromigration_at_125c_read_binpb",
+        "//pdks/sky130A:sky130A_estimated_licon_electromigration_read_binpb",
+    ],
+    env = {
+        "FILL_ELECTROMIGRATION": "$(rlocationpath :fill_electromigration)",
+        "GF180MCUD_CONFIG": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_electromigration_config)",
+        "GF180MCUD_DESCRIPTOR": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)",
+        "SKY130A_CONFIG": "$(rlocationpath //pdks/sky130A:sky130A_electromigration_config)",
+        "SKY130A_DESCRIPTOR": "$(rlocationpath //pdks/sky130A:sky130A_descriptor_binpb)",
+        "SKY130A_EST_COLUMN": "$(rlocationpath //pdks/sky130A:sky130A_estimated_electromigration_at_125c_read_binpb)",
+        "SKY130A_EST_LICON": "$(rlocationpath //pdks/sky130A:sky130A_estimated_licon_electromigration_read_binpb)",
+    },
+    python_version = PYTHON_VERSION,
+    deps = [
+        "//ledare:taken_estimates",
+        "//ledare/pdk:answers_tool",
+        "//ledare/pdk:descriptor_answers_py_pb2",
+        "//ledare/pdk:estimate_part_py_pb2",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/quantity:quantity_py_pb2",
+        "//ledare/signoff/electromigration:electromigration_config_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# Each PDK's electromigration configuration filled as a block that takes
+# every planned estimate has it, which the agreement test holds to the
+# table's answers and the passive corners' test reads.
+[
+    pdk_electromigration_config(
+        name = "%s_filled_config" % pdk,
+        testonly = True,
+        pdk = "//pdks/%s" % pdk,
+    )
+    for pdk in [
+        "gf180mcuD",
+        "sky130A",
+    ]
+]
+
+pdk_check_tool_config(
+    name = "gf180mcuD_tool_config",
+    testonly = True,
+    check = "electromigration",
+    pdk = "//pdks/gf180mcuD",
+)
+
+pdk_check_tool_config(
+    name = "sky130A_tool_config",
+    testonly = True,
+    check = "electromigration",
+    pdk = "//pdks/sky130A",
+)
+
+# Holds each PDK's `electromigration` tool configuration equal to its
+# descriptor's `signoff.electromigration`, and its limits as the filler
+# fills them for a block that takes every estimate to the table's answers,
+# until 2.18 drops the descriptor's copy.
+rust_test(
+    name = "config_agreement_test",
+    size = "small",
+    srcs = ["config_agreement_test.rs"],
+    args = ["--test-threads=1"],
+    data = [
+        ":gf180mcuD_filled_config",
+        ":gf180mcuD_tool_config",
+        ":sky130A_filled_config",
+        ":sky130A_tool_config",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+        "//pdks/gf180mcuD:gf180mcuD_table_answers",
+        "//pdks/sky130A:sky130A_descriptor_binpb",
+        "//pdks/sky130A:sky130A_table_answers",
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "GF180MCUD_DESCRIPTOR": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)",
+        "GF180MCUD_FILLED_CONFIG": "$(rlocationpath :gf180mcuD_filled_config)",
+        "GF180MCUD_TABLE_ANSWERS": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_table_answers)",
+        "GF180MCUD_TOOL_CONFIG": "$(rlocationpath :gf180mcuD_tool_config)",
+        "SKY130A_DESCRIPTOR": "$(rlocationpath //pdks/sky130A:sky130A_descriptor_binpb)",
+        "SKY130A_FILLED_CONFIG": "$(rlocationpath :sky130A_filled_config)",
+        "SKY130A_TABLE_ANSWERS": "$(rlocationpath //pdks/sky130A:sky130A_table_answers)",
+        "SKY130A_TOOL_CONFIG": "$(rlocationpath :sky130A_tool_config)",
+    },
+    deps = [
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:signoff_answers_rust_proto",
+        "//ledare/signoff/electromigration:electromigration_config_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# The `electromigration_config` and `electromigration_tool` example of
+# `docs/pdks.md`, built, which the doc example test holds the snippet to.
+binary_proto(
+    name = "my_pdk_estimated_licon_electromigration_read_binpb",
+    testonly = True,
+    src = "testdata/my_pdk_estimated_licon_electromigration_read.txtpb",
+    out = "my_pdk_estimated_licon_electromigration_read.binpb",
+    message = "ledare.PdkEstimate",
+    proto = "//ledare/pdk:estimates_proto",
+)
+
+ledare_estimate(
+    name = "estimated_licon_electromigration",
+    testonly = True,
+    file = ":my_pdk_estimated_licon_electromigration_read_binpb",
+    fills = "signoff",
+    readers = ["electromigration"],
+    unit = "mA a contact",
+)
+
+electromigration_config(
+    name = "my_pdk_electromigration_config",
+    testonly = True,
+    src = "testdata/my_pdk_electromigration.txtpb",
+)
+
+electromigration_tool(
+    name = "electromigration_tool",
+    testonly = True,
+    config = [":my_pdk_electromigration_config"],
+    estimates = [":estimated_licon_electromigration"],
+)
+
+ledare_check(
+    name = "electromigration",
+    testonly = True,
+    opt_out = True,
+    shortfall_uses_figure = True,
+    title = "Electromigration",
+    tool = ":electromigration_tool",
+)
+
+py_test(
+    name = "electromigration_doc_example_test",
+    size = "small",
+    srcs = ["electromigration_doc_example_test.py"],
+    data = [
+        "BUILD.bazel",
+        ":my_pdk_electromigration_config",
+        "//docs:pdks.md",
+    ],
+    env = {
+        "DOC_EXAMPLE_BINPB": "$(rlocationpath :my_pdk_electromigration_config)",
+        "ELECTROMIGRATION_BUILD": "$(rlocationpath BUILD.bazel)",
+        "PDKS_DOC": "$(rlocationpath //docs:pdks.md)",
+    },
+    python_version = PYTHON_VERSION,
+    deps = [
+        "//ledare/pdk:pdk_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# A tool whose estimates a pool's planning reads, which the block filler
+# takes from the pool's entry, as the block takes them, refused at analysis.
+ledare_estimate(
+    name = "estimated_planned_column",
+    testonly = True,
+    file = ":my_pdk_estimated_licon_electromigration_read_binpb",
+    fills = "signoff",
+    plans = True,
+    readers = ["electromigration"],
+    unit = "times the 90 °C limits",
+)
+
+electromigration_tool(
+    name = "planned_estimate_tool",
+    testonly = True,
+    config = [":my_pdk_electromigration_config"],
+    estimates = [":estimated_planned_column"],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "planned_estimate_tool_refused_test",
+    message = "is one that a pool's planning reads",
+    target_under_test = ":planned_estimate_tool",
+)
+
+# The check's program (electromigration_report.rs), which a block's
+# `:<block>_<pdk>_electromigration_report` action runs, given the PDK's
+# descriptor and the tool's configuration of the block, as main.py was
+# (proposals/done/layout_in_rust.md, step 16g). Its logic, the crate
+# `signoff_electromigration`, is the framework's, which the matching check
+# shares (//ledare/signoff/electromigration:check_rust).
+rust_binary(
+    name = "electromigration_report_binary",
+    srcs = ["electromigration_report.rs"],
+    crate_root = "electromigration_report.rs",
+    edition = RUST_EDITION,
+    rustc_flags = ["-Coverflow-checks=on"],
+    visibility = ["//visibility:private"],
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout/model:tech_rust",
+        "//ledare/pdk:descriptor_answers_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/signoff:pool_program_rust",
+        "//ledare/signoff:readings_rust",
+        "//ledare/signoff/electromigration:check_rust",
+        "//ledare/signoff/electromigration:electromigration_config_rust_proto",
+        "//ledare/toolbox/signoff:pool_config_rust",
+        "@crates//:buffa",
+    ],
+)
+
+check_program(
+    name = "electromigration_report",
+    program = ":electromigration_report_binary",
+    readings = "electromigration",
+    visibility = ["//visibility:public"],
+)
+
+# The program as its action builds it, which a sweep and a test run
+# (ledare/signoff/program.bzl).
+exec_program(
+    name = "electromigration_report_program",
+    program = ":electromigration_report",
+)
+
+# The check's Python front, which runs its program as a process on the files
+# that its action reads, as a sweep and a test measure a block with it
+# (check.py).
+py_library(
+    name = "electromigration_program",
+    srcs = ["check.py"],
+    # The check's program, which `check.measure_target` runs.
+    data = [":electromigration_report_program"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//ledare:child",
+        "//ledare:requirements",
+        "//ledare:runfiles",
+        "//ledare/circuit",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/layout:fingers",
+        "//ledare/layout:names",
+        "//ledare/pdk",
+        "//ledare/pdk:check_estimates",
+        "//ledare/pdk:descriptor_answers",
+        "//ledare/pdk:descriptor_answers_py_pb2",
+        "//ledare/pdk:planned_estimates",
+        "//ledare/quantity",
+        "//ledare/schematic",
+        "//ledare/signoff:pool",
+        "//ledare/signoff:pool_program",
+        "//ledare/signoff:readings",
+        "//ledare/signoff/electromigration:at",
+        "//ledare/signoff/electromigration:electromigration_config_py_pb2",
+        "//ledare/signoff/electromigration:electromigration_report_py_pb2",
+        "//ledare/signoff/electromigration:entering",
+        "//ledare/signoff/electromigration:limits",
+        "//ledare/spec",
+        "@pypi//numpy",
+        "@pypi//scipy",
+    ],
+)
+
+# The check's fixtures (electromigration_fixtures.py): the cells, circuits
+# and readings that its program reads, and the reports that it writes of
+# them, run as its action runs it, which the crate's own tests read too
+# (//ledare/signoff/electromigration).
+py_binary(
+    name = "electromigration_fixtures",
+    testonly = True,
+    main_module = "ledare.toolbox.signoff.electromigration.electromigration_fixtures",
+    python_version = PYTHON_VERSION,
+    visibility = ["//visibility:private"],
+    deps = [":electromigration_fixtures_library"],
+)
+
+py_library(
+    name = "electromigration_fixtures_library",
+    testonly = True,
+    srcs = ["electromigration_fixtures.py"],
+    visibility = ["//visibility:private"],
+    deps = [
+        ":electromigration_program",
+        "//ledare:child",
+        "//ledare:parameters_py_pb2",
+        "//ledare:units",
+        "//ledare:units_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/layout/devices",
+        "//ledare/pdk",
+        # The processes' descriptors, not their models, as the generator
+        # simulates nothing.
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "//ledare/pdk:pdk_py_pb2",
+        "//pdks/sky130A:sky130A_descriptor",
+        "//ledare/schematic",
+        "//ledare/schematic/procedural:testing",
+        "//ledare/signoff:fixture_files",
+        "//ledare/signoff:placed_rows",
+        "//ledare/signoff:pool_readings",
+        "//ledare/signoff:readings",
+        "//ledare/signoff:readings_py_pb2",
+        "//ledare/signoff/electromigration:at",
+        "//ledare/signoff/electromigration:electromigration_report_py_pb2",
+        "//ledare/signoff/electromigration:entering",
+        "//ledare/signoff/electromigration:inverters",
+        "//ledare/signoff/electromigration:limits",
+        "//ledare/signoff/electromigration:testing_py_pb2",
+        "//ledare/signoff/fixture_specs",
+        "//ledare/spec",
+        "//ledare/pdk:testing",
+    ],
+)
+
+# The fixtures whose reports the program writes.
+_REPORTED = [
+    "inverter",
+    "inverter_over",
+    "logic",
+    "idle",
+    "no_spec",
+    "bare",
+    "bare_idle",
+    "estimated",
+    "estimated_covered",
+    "declined",
+    "no_way_out",
+    "hot",
+    "no_lifetime",
+    "corners",
+    "chain",
+    "chain_over",
+    "chain_over_stage",
+    "pair_steered",
+    "pair_idle",
+]
+
+# The readings of what a spec declares, of the pair's circuit, which the
+# Rust test reads the steering of.
+_DECLARED = [
+    "steered",
+    "slewing",
+    "one_way",
+    "wrong",
+    "balanced",
+    "biased",
+]
+
+# The PDKs of each pool fixture: gf180mcuD, and of the inverter sky130A too,
+# of its spec, whose use is hotter than its limits.
+_POOLED = {
+    case: [
+        "gf180mcuD",
+        "sky130A",
+    ] if case == "inverter" else ["gf180mcuD"]
+    for case in _REPORTED + _DECLARED
+}
+
+# The cells drawn, with their circuits and descriptors, that the crate's
+# tests measure at currents of their own (check_tests.rs): two capacitors
+# on one bottom plate, the chain's stages oriented every way, two levels of
+# chains, the inverter drawn on sky130A, and a capacitor's plates; a poly
+# resistor, whose heads the poly checks' tests measure
+# (poly_currents_tests.rs); and the cells whose currents' inlets the
+# crate's entering cases find (entering_cases_tests.rs): a resistor whose
+# body is on vss, a parent of passives, a placed finger, a placed diode
+# and protection diodes, with a diode's circuit alone.
+_DRAWN = [
+    "body_resistor",
+    "capacitors",
+    "chains",
+    "diode_parent",
+    "passives_parent",
+    "placed_finger",
+    "plates",
+    "protection",
+    "resistor",
+] + [
+    "oriented_%d%s" % (rotation, mirrored)
+    for rotation in (0, 90, 180, 270)
+    for mirrored in ("", "_mirrored")
+]
+
+check_fixtures(
+    name = "fixtures",
+    check = "electromigration",
+    # The circuits alone: those whose differential pairs check_tests.rs
+    # finds, and the diode's, which entering_cases_tests.rs draws no cell of.
+    circuits = {
+        "diode": ["gf180mcuD"],
+        "one_sided": ["gf180mcuD"],
+        "placed_pair": ["gf180mcuD"],
+    },
+    drawn = {case: ["gf180mcuD"] for case in _DRAWN} | {"drawn_inverter": ["sky130A"]},
+    generator = ":electromigration_fixtures",
+    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    messages = {"electromigration": "ledare.ElectromigrationReport"},
+    pool_reports = {
+        "electromigration": [
+            "%s_%s" % (case, pdk)
+            for case in _REPORTED
+            for pdk in _POOLED[case]
+        ],
+    },
+    pooled = _POOLED,
+    pooled_cells = {case: _POOLED[case] for case in _REPORTED},
+    # The crate's own tests, which stay the framework's beside the crate,
+    # read the cells, circuits and reports too, and the kind refusal's test
+    # runs the program on them.
+    visibility = [
+        "//ledare/signoff/electromigration:__pkg__",
+        "//ledare/toolbox/signoff:__pkg__",
+    ],
+)
+
+# The fixtures that the poly checks' tests read (poly_currents_tests.rs):
+# the drawn resistor, and the inverter with its readings, the package's
+# own otherwise.
+filegroup(
+    name = "poly_fixtures",
+    testonly = True,
+    srcs = [
+        "fixtures/inverter_gf180mcuD.cells.binpb",
+        "fixtures/inverter_gf180mcuD.circuit.binpb",
+        "fixtures/inverter_gf180mcuD.descriptor.binpb",
+        "fixtures/inverter_gf180mcuD.readings.binpb",
+        "fixtures/resistor_gf180mcuD.cells.binpb",
+        "fixtures/resistor_gf180mcuD.circuit.binpb",
+        "fixtures/resistor_gf180mcuD.descriptor.binpb",
+    ],
+    visibility = ["//ledare/toolbox/signoff:__subpackages__"],
+)
+
+# The fixture that the fixtures' reader's own test reads
+# (ledare/signoff/fixture_reading_tests.rs): the capacitor's plates, the
+# package's own otherwise.
+filegroup(
+    name = "reading_fixtures",
+    testonly = True,
+    srcs = [
+        "fixtures/plates_gf180mcuD.cells.binpb",
+        "fixtures/plates_gf180mcuD.circuit.binpb",
+        "fixtures/plates_gf180mcuD.descriptor.binpb",
+    ],
+    visibility = ["//ledare/signoff:__pkg__"],
+)
+
+# The steering of the fixtures' circuits and readings, of the crate's
+# `differential_inputs`, `steering_problem` and `steered_splits`, held to
+# what check_test.py held them to through the extension.
+rust_test(
+    name = "electromigration_fixtures_test",
+    size = "small",
+    srcs = ["electromigration_fixtures_test.rs"],
+    args = ["--test-threads=1"],
+    data = [":fixtures"],
+    edition = RUST_EDITION,
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/signoff:fixture_reading_rust",
+        "//ledare/signoff:readings_rust",
+        "//ledare/signoff:readings_rust_proto",
+        "//ledare/signoff/electromigration:check_rust",
+        "//ledare/signoff/electromigration:electromigration_report_rust_proto",
+    ],
+)
+
+# The check as a target's action runs it: its program's reports of the
+# fixtures and the inputs that they are written of, and the check run in
+# process as a sweep runs it. How its test judges them is
+# electromigration_reading_rust_test's.
+py_test(
+    name = "check_test",
+    # Small: 2 s on a quiet machine, 6 s at a load near 40.
+    size = "small",
+    srcs = ["check_test.py"],
+    data = [":fixtures"],
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":electromigration_fixtures_library",
+        ":electromigration_program",
+        "//ledare:child",
+        "//ledare:runfiles",
+        "//ledare:units",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/signoff:pool_readings",
+        "//ledare/signoff:readings",
+        "//ledare/signoff/electromigration:at",
+        "//ledare/signoff/electromigration:electromigration_report_py_pb2",
+        "//ledare/signoff/electromigration:entering",
+        "//ledare/signoff/electromigration:limits",
+        "//ledare/signoff/electromigration:testing",
+        "//ledare/signoff/electromigration:use",
+        "//ledare/spec",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The command line, from files as a target's arguments name them, the
+# pool's planner's and the readings' program's, Rust's, as their actions
+# run them, and the tool's filler's. Its plan writes the inverter's
+# requests, whose decks name gf180mcuD's models; nothing is simulated.
+py_test(
+    name = "electromigration_report_test",
+    # Small: 1.2 s on a quiet machine.
+    size = "small",
+    srcs = ["electromigration_report_test.py"],
+    # The pool's planner and the readings' program, the toolbox's, which it
+    # runs, and the tool's filler.
+    data = [
+        ":fill_electromigration",
+        "//ledare/toolbox/signoff:electromigration_planner",
+        "//ledare/toolbox/signoff:pool_readings",
+        "//pdks/sky130A:sky130A_electromigration_config",
+    ],
+    env = {
+        "FILL_ELECTROMIGRATION": "$(rlocationpath :fill_electromigration)",
+    },
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":electromigration_program",
+        "//ledare:exceptions_py_pb2",
+        "//ledare:runfiles",
+        "//ledare:taken_estimates",
+        "//ledare:units",
+        "//ledare/layout:cells",
+        "//ledare/pdk",
+        "//ledare/pdk:answers_files",
+        "//ledare/pdk:descriptor_answers",
+        "//ledare/pdk:descriptor_answers_py_pb2",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:stress_estimates",
+        "//ledare/pdk:testing",
+        "//ledare/quantity",
+        "//ledare/signoff:programs",
+        "//ledare/signoff:reports_py_pb2",
+        "//ledare/signoff/electromigration:electromigration_config_py_pb2",
+        "//ledare/signoff/electromigration:limits",
+        "//ledare/signoff/electromigration:testing",
+        "//ledare/signoff/electromigration:testing_py_pb2",
+        "//ledare/signoff/fixture_specs",
+        "//ledare/signoff/reading_tests:processes",
+        "//ledare/spec:preparation_py_pb2",
+        "//pdks/gf180mcuD:gf180mcuD_estimated_diffusion_stress_coefficients",
+        "//pdks/gf180mcuD:gf180mcuD_library",
+        "//pdks/sky130A:sky130A_estimated_electromigration_at_125c",
+        "//pdks/sky130A:sky130A_estimated_licon_electromigration",
+        "//pdks/sky130A:sky130A_library",
+        "//third_party/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# A DC state's and an activity's currents and voltages, as their pools'
+# targets read them, with the check's report and its test of them.
+py_test(
+    name = "simulated_test",
+    # Small: it reads its pools' readings.
+    size = "small",
+    srcs = ["simulated_test.py"],
+    # The pools' readings; the tests' program, which judges the activity's
+    # report as the target's test does; and the Python's operating point's
+    # currents, recorded.
+    data = [
+        "testdata/simulated_midway_gf180mcuD.readings.txtpb",
+        "//ledare/signoff/electromigration:biased_gf180mcuD_pool",
+        "//ledare/signoff/electromigration:logic_gf180mcuD_pool",
+        "//ledare/signoff/reading_tests:reading",
+    ],
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":electromigration_program",
+        "//ledare:runfiles",
+        "//ledare/signoff:fixture_pools",
+        "//ledare/signoff:readings",
+        "//ledare/signoff:readings_py_pb2",
+        "//ledare/signoff:reports_py_pb2",
+        "//ledare/signoff/electromigration:at",
+        "//ledare/signoff/electromigration:entering",
+        "//ledare/signoff/electromigration:inverter_pools",
+        "//ledare/signoff/electromigration:testing",
+        "//ledare/signoff/electromigration:use",
+        "//pdks/gf180mcuD:gf180mcuD_library",
+        "//third_party/python:protobuf",
+        "@pypi//numpy",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The programs that the pool's actions run, Rust's, its planner and the
+# readings', link none of the report's crates, its check's nor its
+# network's, so that an edit of the report reruns no plan or readings
+# (proposals/done/layout_in_rust.md, steps 16b and 16c); the report's
+# program links both, so that the test can tell.
+_REPORT_CRATES = [
+    "//ledare/signoff/electromigration:check_rust",
+    "//ledare/signoff/electromigration:network_rust",
+]
+
+no_target_test(
+    name = "pool_programs_crates_test",
+    size = "small",
+    forbidden = _REPORT_CRATES,
+    programs = [
+        "//ledare/toolbox/signoff:electromigration_planner",
+        "//ledare/toolbox/signoff:pool_readings",
+    ],
+    why = "The electromigration check's planner and the pool's readings' program are programs of their own, apart from its report's, so that an edit of the report reruns no plan or readings (proposals/done/layout_in_rust.md, steps 16b and 16c)",
+)
+
+no_target_test(
+    name = "pool_programs_crates_found_test",
+    size = "small",
+    expected = True,
+    forbidden = _REPORT_CRATES,
+    programs = [":electromigration_report"],
+)
+
+_PROGRAMS = [
+    ":electromigration_report",
+    ":fill_electromigration",
+]
+
+# Nor any PDK file, copy of its models, layout drawing code, or block file.
+no_dependency_test(
+    name = "electromigration_check_imports_test",
+    size = "small",
+    forbidden_directories = ["blocks/"],
+    forbidden_pdks = "//ledare/tests:all_pdks",
+    forbidden_suffixes = [
+        ".stk",
+        ".stk.star",
+    ],
+    forbidden_targets = [
+        "//ledare/layout/procedural:script",
+        "//ledare/layout/routing/lowering",
+        "//ledare/layout/routing/lowering/program:lower",
+        "//ledare/layout/stick:diagram",
+    ],
+    programs = _PROGRAMS,
+    why = "The electromigration check's programs read what a layout's action drew and draw nothing: they depend on no PDK file nor copy of the models, nor on the drawing or any block's layout file (decisions/blocks.md, \"A block's layout code is apart from its other code, ...\")",
+)
+
+license_check(name = "license_query")
+
+# The package's Rust sources, which //ledare/signoff:pool_checks_passive_corner_test
+# holds to naming no passive corner.
+filegroup(
+    name = "rust_sources",
+    testonly = True,
+    srcs = glob(["*.rs"]),
+    visibility = ["//ledare/signoff:__pkg__"],
+)
+
+# The check treats the conditions that differ only in their passive corner
+# alike, its program run on a fixture at one condition at each passive
+# corner (passive_corners_test.rs, //ledare/signoff:passive_corner_reports).
+rust_test(
+    name = "passive_corners_test",
+    size = "small",
+    srcs = ["passive_corners_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
+        ":electromigration_report_program",
+        ":fixtures",
+        ":gf180mcuD_filled_config",
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "ELECTROMIGRATION_PROGRAM": "$(rlocationpath :electromigration_report_program)",
+        "FIXTURES": "$(rlocationpaths :fixtures)",
+        "GF180MCUD_ELECTROMIGRATION_CONFIG": "$(rlocationpath :gf180mcuD_filled_config)",
+    },
+    deps = [
+        "//ledare/signoff:passive_corner_reports",
+        "//ledare/signoff/electromigration:electromigration_report_rust_proto",
+    ],
+)
+
+exports_files(
+    ["testdata/electromigration_pool_reports_golden.txtpb"],
+    visibility = ["//ledare/signoff/judge:__pkg__"],
+)

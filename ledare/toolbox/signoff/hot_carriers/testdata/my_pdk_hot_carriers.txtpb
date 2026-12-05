@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/pdk/signoff.proto
+# proto-message: ledare.HotCarriers
+#
+# The `hot_carriers_config` example of docs/pdks.md
+# (`hot_carriers_doc_example_test`): a guideline whose V_DS the PDK leaves
+# to an estimate and whose current it gives.
+
+source: "The example's design manual"
+guideline: true
+limits {
+  drain {
+    unchecked {
+      reason: "The example's manual gives no V_DS at which a FET is stressed"
+    }
+  }
+  current { per_square { value: 100 unit: "nA" } }
+}

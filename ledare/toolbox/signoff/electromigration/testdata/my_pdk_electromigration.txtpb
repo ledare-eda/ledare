@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/pdk/pdk.proto
+# proto-message: ledare.Electromigration
+#
+# The `electromigration_config` example of docs/pdks.md
+# (`electromigration_doc_example_test`): a metal and a via at 90 °C, and a
+# contact that the source leaves unlimited, which an estimate limits.
+
+source: "The example's tech LEF, at 90 C"
+limits {
+  columns {
+    temperature { value: 90 unit: "degC" }
+    limits {
+      layer: "m1"
+      unidirectional { value: 1 unit: "mA/um" }
+    }
+    limits {
+      layer: "via"
+      unidirectional { value: 0.2 unit: "mA" }
+    }
+  }
+  unlimited: "licon"
+}

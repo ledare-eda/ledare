@@ -17,7 +17,7 @@ fn the_electromigration_check_treats_passive_corners_alike() {
         ("inverter", "gf180mcuD"),
         Reads {
             cells: true,
-            answers: Some(runfile("GF180MCUD_ELECTROMIGRATION_ANSWERS")),
+            configs: vec![runfile("GF180MCUD_ELECTROMIGRATION_CONFIG")],
             ..Reads::default()
         },
         "electromigration",

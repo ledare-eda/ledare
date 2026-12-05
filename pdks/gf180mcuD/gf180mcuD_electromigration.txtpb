@@ -1,0 +1,321 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
+# proto-file: ledare/pdk/pdk.proto
+# proto-message: ledare.Electromigration
+#
+# The electromigration check's configuration for gf180mcuD: the PDK's limits,
+# which the tool fills for each block from the PDK package's estimates
+# (`electromigration_tool`). A copy of `signoff.electromigration` in
+# `gf180mcuD.txtpb`, which keeps its own, as a pool's identity hashes the
+# descriptor, held equal to it until 2.18 drops the descriptor's
+# (config_agreement_test of //ledare/toolbox/signoff/electromigration).
+
+source: "GF180MCU design manual, 14.2: Tables 14.3 and 14.4"
+limits {
+  columns {
+    temperature { value: 85 unit: "degC" }
+    # Table 14.3: Metal 1 to Top Metal - 1 (m1 to m4), and MetalTop 11 kA,
+    # gf180mcuD's Metal5.
+    limits {
+      layer: "m1"
+      unidirectional { value: 2.09 unit: "mA/um" }
+      bidirectional { value: 3.14 unit: "mA/um" }
+    }
+    limits {
+      layer: "m2"
+      unidirectional { value: 2.09 unit: "mA/um" }
+      bidirectional { value: 3.14 unit: "mA/um" }
+    }
+    limits {
+      layer: "m3"
+      unidirectional { value: 2.09 unit: "mA/um" }
+      bidirectional { value: 3.14 unit: "mA/um" }
+    }
+    limits {
+      layer: "m4"
+      unidirectional { value: 2.09 unit: "mA/um" }
+      bidirectional { value: 3.14 unit: "mA/um" }
+    }
+    limits {
+      layer: "m5"
+      unidirectional { value: 4.5 unit: "mA/um" }
+      bidirectional { value: 7 unit: "mA/um" }
+    }
+    # Table 14.4: the COMP contact (on diffusion and taps), the POLY2
+    # contact, and Via1 to Via4, 0.26 um, as the table's Via1/2/3/4/5; the
+    # top plate's vias of MIM capacitors are Via4s (41/0).
+    limits {
+      layer: "contact"
+      below: "poly"
+      unidirectional { value: 0.43 unit: "mA" }
+      bidirectional { value: 0.65 unit: "mA" }
+    }
+    limits {
+      layer: "contact"
+      unidirectional { value: 0.58 unit: "mA" }
+      bidirectional { value: 0.87 unit: "mA" }
+    }
+    limits {
+      layer: "via1"
+      unidirectional { value: 0.58 unit: "mA" }
+      bidirectional { value: 0.87 unit: "mA" }
+    }
+    limits {
+      layer: "via2"
+      unidirectional { value: 0.58 unit: "mA" }
+      bidirectional { value: 0.87 unit: "mA" }
+    }
+    limits {
+      layer: "via3"
+      unidirectional { value: 0.58 unit: "mA" }
+      bidirectional { value: 0.87 unit: "mA" }
+    }
+    limits {
+      layer: "via4"
+      unidirectional { value: 0.58 unit: "mA" }
+      bidirectional { value: 0.87 unit: "mA" }
+    }
+    limits {
+      layer: "capm_via"
+      unidirectional { value: 0.58 unit: "mA" }
+      bidirectional { value: 0.87 unit: "mA" }
+    }
+  }
+  columns {
+    temperature { value: 110 unit: "degC" }
+    limits {
+      layer: "m1"
+      unidirectional { value: 1 unit: "mA/um" }
+      bidirectional { value: 1.5 unit: "mA/um" }
+    }
+    limits {
+      layer: "m2"
+      unidirectional { value: 1 unit: "mA/um" }
+      bidirectional { value: 1.5 unit: "mA/um" }
+    }
+    limits {
+      layer: "m3"
+      unidirectional { value: 1 unit: "mA/um" }
+      bidirectional { value: 1.5 unit: "mA/um" }
+    }
+    limits {
+      layer: "m4"
+      unidirectional { value: 1 unit: "mA/um" }
+      bidirectional { value: 1.5 unit: "mA/um" }
+    }
+    limits {
+      layer: "m5"
+      unidirectional { value: 2.2 unit: "mA/um" }
+      bidirectional { value: 3 unit: "mA/um" }
+    }
+    limits {
+      layer: "contact"
+      below: "poly"
+      unidirectional { value: 0.21 unit: "mA" }
+      bidirectional { value: 0.3 unit: "mA" }
+    }
+    limits {
+      layer: "contact"
+      unidirectional { value: 0.28 unit: "mA" }
+      bidirectional { value: 0.42 unit: "mA" }
+    }
+    limits {
+      layer: "via1"
+      unidirectional { value: 0.28 unit: "mA" }
+      bidirectional { value: 0.42 unit: "mA" }
+    }
+    limits {
+      layer: "via2"
+      unidirectional { value: 0.28 unit: "mA" }
+      bidirectional { value: 0.42 unit: "mA" }
+    }
+    limits {
+      layer: "via3"
+      unidirectional { value: 0.28 unit: "mA" }
+      bidirectional { value: 0.42 unit: "mA" }
+    }
+    limits {
+      layer: "via4"
+      unidirectional { value: 0.28 unit: "mA" }
+      bidirectional { value: 0.42 unit: "mA" }
+    }
+    limits {
+      layer: "capm_via"
+      unidirectional { value: 0.28 unit: "mA" }
+      bidirectional { value: 0.42 unit: "mA" }
+    }
+  }
+  columns {
+    temperature { value: 125 unit: "degC" }
+    limits {
+      layer: "m1"
+      unidirectional { value: 0.67 unit: "mA/um" }
+      bidirectional { value: 1 unit: "mA/um" }
+    }
+    limits {
+      layer: "m2"
+      unidirectional { value: 0.67 unit: "mA/um" }
+      bidirectional { value: 1 unit: "mA/um" }
+    }
+    limits {
+      layer: "m3"
+      unidirectional { value: 0.67 unit: "mA/um" }
+      bidirectional { value: 1 unit: "mA/um" }
+    }
+    limits {
+      layer: "m4"
+      unidirectional { value: 0.67 unit: "mA/um" }
+      bidirectional { value: 1 unit: "mA/um" }
+    }
+    limits {
+      layer: "m5"
+      unidirectional { value: 1.5 unit: "mA/um" }
+      bidirectional { value: 2.2 unit: "mA/um" }
+    }
+    limits {
+      layer: "contact"
+      below: "poly"
+      unidirectional { value: 0.14 unit: "mA" }
+      bidirectional { value: 0.21 unit: "mA" }
+    }
+    limits {
+      layer: "contact"
+      unidirectional { value: 0.18 unit: "mA" }
+      bidirectional { value: 0.28 unit: "mA" }
+    }
+    limits {
+      layer: "via1"
+      unidirectional { value: 0.18 unit: "mA" }
+      bidirectional { value: 0.28 unit: "mA" }
+    }
+    limits {
+      layer: "via2"
+      unidirectional { value: 0.18 unit: "mA" }
+      bidirectional { value: 0.28 unit: "mA" }
+    }
+    limits {
+      layer: "via3"
+      unidirectional { value: 0.18 unit: "mA" }
+      bidirectional { value: 0.28 unit: "mA" }
+    }
+    limits {
+      layer: "via4"
+      unidirectional { value: 0.18 unit: "mA" }
+      bidirectional { value: 0.28 unit: "mA" }
+    }
+    limits {
+      layer: "capm_via"
+      unidirectional { value: 0.18 unit: "mA" }
+      bidirectional { value: 0.28 unit: "mA" }
+    }
+  }
+  # The top plate of MIM capacitors (FuseTop), which the manual's tables
+  # don't name.
+  unlimited: "capm"
+
+  # The resistances of the pinned PDK's Magic tech file
+  # (gf180mcuD/libs.tech/magic/gf180mcuD.tech, extract style ngspice): its
+  # default variant, (hrhc) and (hrlc) for the high corner, and (lrhc) and
+  # (lrlc) for the low. The low variants give every contact and via 0 ohms,
+  # which reads as no lower bound given, while their metals, 76 mohm a
+  # square against 90, are a corner, so each cut's low is its typical
+  # value.
+  resistances {
+    layer: "m1"
+    typical { value: 0.090 unit: "ohm" }
+    high { value: 0.104 unit: "ohm" }
+    low { value: 0.076 unit: "ohm" }
+  }
+  resistances {
+    layer: "m2"
+    typical { value: 0.090 unit: "ohm" }
+    high { value: 0.104 unit: "ohm" }
+    low { value: 0.076 unit: "ohm" }
+  }
+  resistances {
+    layer: "m3"
+    typical { value: 0.090 unit: "ohm" }
+    high { value: 0.104 unit: "ohm" }
+    low { value: 0.076 unit: "ohm" }
+  }
+  resistances {
+    layer: "m4"
+    typical { value: 0.090 unit: "ohm" }
+    high { value: 0.104 unit: "ohm" }
+    low { value: 0.076 unit: "ohm" }
+  }
+  resistances {
+    layer: "m5"
+    typical { value: 0.040 unit: "ohm" }
+    high { value: 0.049 unit: "ohm" }
+    low { value: 0.031 unit: "ohm" }
+  }
+  # The MIM capacitor's top plate is among Metal4's types there (allm4).
+  resistances {
+    layer: "capm"
+    typical { value: 0.090 unit: "ohm" }
+    high { value: 0.104 unit: "ohm" }
+    low { value: 0.076 unit: "ohm" }
+  }
+  # The contacts on n-diffusion and n-taps (ndc, nsc), on p-diffusion and
+  # p-taps (pdc, psc), and on poly (pc).
+  resistances {
+    layer: "contact"
+    implant: "nplus"
+    typical { value: 6.3 unit: "ohm" }
+    high { value: 15 unit: "ohm" }
+    low { value: 6.3 unit: "ohm" }
+  }
+  resistances {
+    layer: "contact"
+    implant: "pplus"
+    typical { value: 5.2 unit: "ohm" }
+    high { value: 15 unit: "ohm" }
+    low { value: 5.2 unit: "ohm" }
+  }
+  # On poly, GF's M1-Poly (salicided) contact, 5.9 ohms, at most 15
+  # (analog electrical specification, General Specification 2), which
+  # the parasitic extraction's copy of the tech file has
+  # (third_party/pdk/gf180mcu_magic_extraction.patch), where the pinned
+  # file's
+  # was 8.0.
+  resistances {
+    layer: "contact"
+    below: "poly"
+    typical { value: 5.9 unit: "ohm" }
+    high { value: 15 unit: "ohm" }
+    low { value: 5.9 unit: "ohm" }
+  }
+  resistances {
+    layer: "via1"
+    typical { value: 4.5 unit: "ohm" }
+    high { value: 15 unit: "ohm" }
+    low { value: 4.5 unit: "ohm" }
+  }
+  resistances {
+    layer: "via2"
+    typical { value: 4.5 unit: "ohm" }
+    high { value: 15 unit: "ohm" }
+    low { value: 4.5 unit: "ohm" }
+  }
+  resistances {
+    layer: "via3"
+    typical { value: 4.5 unit: "ohm" }
+    high { value: 15 unit: "ohm" }
+    low { value: 4.5 unit: "ohm" }
+  }
+  resistances {
+    layer: "via4"
+    typical { value: 4.5 unit: "ohm" }
+    high { value: 15 unit: "ohm" }
+    low { value: 4.5 unit: "ohm" }
+  }
+  # mimcc.
+  resistances {
+    layer: "capm_via"
+    typical { value: 4.5 unit: "ohm" }
+    high { value: 15 unit: "ohm" }
+    low { value: 4.5 unit: "ohm" }
+  }
+}

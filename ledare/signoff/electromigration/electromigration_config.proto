@@ -1,0 +1,41 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+// The electromigration check tool's compiled configuration of a block: the
+// PDK's own limits (`Electromigration`), as its package's file of the tool
+// holds them, a copy of its descriptor's, those limits filled from the PDK
+// package's estimates, first the planned ones, those that the pool's
+// planning reads, as the block takes them, then the tool's own, each fill's
+// record in the order of the fill, and of each planned estimate what the
+// block takes of it. The tool's filler writes it for each block, as the
+// `electromigration` answers set's file was, and the check reads it in
+// place of that file (proposals/pdk_packages.md, "Step 2's toolbox split",
+// 2.16). It imports nothing of signoff.proto, as the check loads no
+// sign-off file. The descriptor keeps its copy of the limits until 2.18, as
+// a pool's identity hashes the descriptor, which the toolbox's agreement
+// test holds the tool's file to.
+
+syntax = "proto3";
+
+package ledare;
+
+import "ledare/pdk/descriptor_answers.proto";
+import "ledare/pdk/estimated_figure.proto";
+import "ledare/pdk/pdk.proto";
+
+message ElectromigrationConfig {
+  // The PDK's own limits, before any estimate fills what they leave out
+  // (as the descriptor's `signoff.electromigration` holds them).
+  Electromigration own = 1;
+  // `own` filled from the estimates as the block takes them (as
+  // `DescriptorAnswers.answers.electromigration` held them).
+  Electromigration answers = 2;
+  // Each fill's record, in the order of the fill, with `held = 0` (as
+  // `DescriptorAnswers.fills` held them).
+  repeated EstimatedFigure fills = 3;
+  // Each planned estimate, a column above the PDK's hottest, in the order
+  // of their names: whether the block declines it, and its derating or the
+  // temperatures that it then leaves uncovered (as
+  // `DescriptorAnswers.planned` held them).
+  repeated PlannedColumn planned = 4;
+}

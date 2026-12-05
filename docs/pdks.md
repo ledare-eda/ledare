@@ -25,11 +25,12 @@ PDK's compiled files through its `PdkInfo` provider.
 > filter naming no listed key passes). A check that a PDK leaves unimplemented,
 > or doesn't list, has no run and no report; a sweep's entry of its key says its
 > status. The `voltages`, `diode_bias`, `high_voltage_wells`,
-> `resistor_currents`, `preferred_resistor_currents`, `poly_currents`, and
-> `narrow_poly` report programs read their per-tool configurations via
-> `--config`, and so does the sign-off program (`signoff_tool`); remaining
-> report programs still read the PDK's sign-off catalogue until their families
-> move.
+> `resistor_currents`, `preferred_resistor_currents`, `poly_currents`,
+> `narrow_poly`, `hot_carriers`, and `electromigration` report programs read
+> their per-tool configurations via `--config`, and so does the sign-off program
+> (`signoff_tool`); the electromigration check's is filled for each block. Each
+> pool check's readings file states its kind, the check's key, and every pool
+> check's program refuses a file whose kind is missing or another check's.
 
 Ledare's own invariants—shorts, opens and floating conductors (`Layout.finish`),
 LVS (`lvs`), geometric matching (`matching`), electrical symmetry and matched
@@ -47,8 +48,11 @@ load("@ledare//ledare:pdk.bzl", "ledare_check", "ledare_estimate", "ledare_pdk")
 load(
     "@ledare//ledare/toolbox/signoff:tools.bzl",
     "channel_pool",
+    "electromigration_config",
     "electromigration_pool",
     "electromigration_tool",
+    "hot_carriers_config",
+    "hot_carriers_tool",
     "poly_currents_config",
     "poly_currents_tool",
     "resistor_currents_config",
@@ -65,9 +69,15 @@ signoff_tool(
     estimates = [":estimated_well_bias"],
 )
 
+electromigration_config(
+    name = "my_pdk_electromigration_config",
+    src = "my_pdk_electromigration.txtpb",
+)
+
 electromigration_tool(
     name = "electromigration_tool",
-    config = [":my_pdk_electromigration_answers"],
+    config = [":my_pdk_electromigration_config"],
+    estimates = [":estimated_licon_electromigration"],
 )
 
 voltages_config(
@@ -101,6 +111,17 @@ poly_currents_config(
 poly_currents_tool(
     name = "poly_currents_tool",
     config = [":my_pdk_poly_currents_config"],
+)
+
+hot_carriers_config(
+    name = "my_pdk_hot_carriers_config",
+    src = "my_pdk_hot_carriers.txtpb",
+    estimates = [":estimated_hot_carriers"],
+)
+
+hot_carriers_tool(
+    name = "hot_carriers_tool",
+    config = [":my_pdk_hot_carriers_config"],
 )
 
 electromigration_pool(
@@ -167,6 +188,17 @@ ledare_check(
 )
 
 ledare_check(
+    name = "hot_carriers",
+    basis = "guideline",
+    circuit_mode = True,
+    opt_out = True,
+    opt_out_follows = "electromigration",
+    shortfall_uses_figure = True,
+    title = "Hot carriers",
+    tool = ":hot_carriers_tool",
+)
+
+ledare_check(
     name = "aging",
     title = "Aging",
     unimplemented_reason = "The foundry publishes no aging model",
@@ -182,6 +214,7 @@ ledare_pdk(
         ":voltages",
         ":resistor_currents",
         ":poly_currents",
+        ":hot_carriers",
         ":aging",
     ],
     pools = [
@@ -256,27 +289,39 @@ or 1024, and circuit-mode variants), input traits (`reads_cells`,
 `reads_circuit`, `reads_children`, `reads_periods`, `reads_signoff`,
 `answers_set`, `reads_pools`, `plans_pool`), of a `"pool_check"` the readings
 that its program reads (`readings`, required: one of the pools' readings, and of
-one of Ledare's programs its own, stated on toolbox programs via
-`PdkCheckProgramInfo`), and any `config` files carried on the tool. For
-`"pool_check"` tools that carry neither `reads_signoff` nor `answers_set`
+a program that states its own, as every toolbox program does via
+`PdkCheckProgramInfo`, that one), and any `config` files carried on the tool. A
+program that states no readings, as a wrapper of a toolbox program, is held at
+its run instead: each readings file states its kind, the check's key, and every
+pool check's program refuses a file whose kind is missing or another check's.
+For `"pool_check"` tools that carry neither `reads_signoff` nor `answers_set`
 (`voltages_tool`, `diode_bias_tool`, `high_voltage_wells_tool`,
 `resistor_currents_tool`, `preferred_resistor_currents_tool`,
-`poly_currents_tool`, and `narrow_poly_tool`), the report action passes each
-file in `config` via `--config` in declaration order. A `"signoff"` tool's
-report actions read its one `config` file, the sign-off program's configuration
-(below), via `--config`. So changing either kind of tool's `config` reruns its
-reports. For `"drc"`, `decks` (required for `"drc"` and refused on other shapes)
-takes a `drc_config` target (from `@ledare//third_party/drc:defs.bzl`, providing
-`DrcConfigInfo`) bundling the compiled `drc.Decks` proto, optional
-`output_kinds`, own decks, PDK root marker, and the PDK files the decks read,
-which the DRC runner reads via `--config`, `--output-kinds`, `--pdk-root`, and
-`--package-root`; `config` stays judge-only (the PDK's compiled `drc.Decks`
-proto, verified by the sign-off judge), so a file that only `config` carries can
-change without rerunning DRC. The bundled PDKs pass the same compiled decks
-through both, so an edit of their `decks.txtpb` reruns DRC and the judge. A
-`memory_mb` other than 0, 512 or 1024 fails that tool's runs alone, in each
-block's sign-off reports. Entries that name one configured tool share one run of
-it, whatever their order in `checks`.
+`poly_currents_tool`, `narrow_poly_tool`, and `hot_carriers_tool`), the report
+action passes each file in `config` via `--config` in declaration order. A
+`"pool_check"` tool that plans its pool may name a `block_filler`, as
+`electromigration_tool` does, with `estimates` that answer its `readings` and
+that no pool's planning reads: a block's sign-off reports then run the filler
+once a block, with `--pdk`, `--config` of each of `config`, `--planned` of each
+estimate of the pool's entry, `--estimate` of each of `estimates`,
+`--taken-estimates` of what the block takes of the planned ones, and `--out`,
+and pass its output via `--config` in place of `config`: beside the run's
+report, `<block>_<pdk>_<readings>_config.binpb` of the run whose report keeps
+the family's own path, and `<target>/<key>/config.binpb` of any other tool that
+reads the same readings. A `"signoff"` tool's report actions read its one
+`config` file, the sign-off program's configuration (below), via `--config`. So
+changing either kind of tool's `config` reruns its reports. For `"drc"`, `decks`
+(required for `"drc"` and refused on other shapes) takes a `drc_config` target
+(from `@ledare//third_party/drc:defs.bzl`, providing `DrcConfigInfo`) bundling
+the compiled `drc.Decks` proto, optional `output_kinds`, own decks, PDK root
+marker, and the PDK files the decks read, which the DRC runner reads via
+`--config`, `--output-kinds`, `--pdk-root`, and `--package-root`; `config` stays
+judge-only (the PDK's compiled `drc.Decks` proto, verified by the sign-off
+judge), so a file that only `config` carries can change without rerunning DRC.
+The bundled PDKs pass the same compiled decks through both, so an edit of their
+`decks.txtpb` reruns DRC and the judge. A `memory_mb` other than 0, 512 or 1024
+fails that tool's runs alone, in each block's sign-off reports. Entries that
+name one configured tool share one run of it, whatever their order in `checks`.
 
 `ledare_pool` declares a layout simulation pool's `kind`, optional
 `opt_out_key`, `figures` files, declared `estimates`, its `planner` and, of an
@@ -305,7 +350,8 @@ estimates:
 | Macro | Shape / kind | Purpose |
 | -- | -- | -- |
 | `signoff_tool` | `signoff` | Wraps the geometric and circuit sign-off program; fills its configuration (`config`, below) from the PDK's `estimates` |
-| `electromigration_tool` | `pool_check` | Wraps the wire and cut current report program; plans the `electromigration` pool |
+| `electromigration_config` | rule | Compiles a PDK's `ledare.Electromigration` textproto (or `.binpb`), its limits, for `electromigration_tool`'s `config` |
+| `electromigration_tool` | `pool_check` | Wraps the wire and cut current report program; plans the `electromigration` pool; fills its `config` for each block from the estimates that the pool's planning reads, as the block takes them, then from its own `estimates` |
 | `voltages_config` | rule | Compiles a PDK's `ledare.Voltages` config filled with its `ledare_estimate` targets into a `ledare.VoltagesConfig` binary proto |
 | `voltages_tool` | `pool_check` | Wraps the device terminal voltages report program; pass the PDK's compiled `ledare.VoltagesConfig` in `config` |
 | `resistor_currents_config` | rule | Compiles a PDK's `ledare.ResistorCurrents` textproto (or `.binpb`) and fills it from `estimates` for `hazard` (`resistor_currents` or `preferred_resistor_currents`) into a binary proto for `resistor_currents_tool` or `preferred_resistor_currents_tool` |
@@ -315,7 +361,8 @@ estimates:
 | `poly_currents_config` | rule | Compiles a PDK's `ledare.PolyCurrents` textproto (or `.binpb`) and `ledare.LayerResistance` poly resistance textproto (or `.binpb`) and fills unchecked figures from `estimates` for `hazard` (`poly_currents` or `narrow_poly`) into a `ledare.PolyCurrentsConfig` binary proto |
 | `poly_currents_tool` | `pool_check` | Wraps the non-resistor poly DC current density report program; pass the PDK's compiled `ledare.PolyCurrentsConfig` in `config` |
 | `narrow_poly_tool` | `pool_check` | Wraps the narrow poly width and DC drop report program; pass the PDK's compiled `ledare.PolyCurrentsConfig` in `config` |
-| `hot_carriers_tool` | `pool_check` | Wraps the least-length MOSFET hot-carriers report program (reads `electromigration` and `channel` pools) |
+| `hot_carriers_config` | rule | Compiles a PDK's `ledare.HotCarriers` textproto (or `.binpb`) and fills it from `estimates` into a `ledare.HotCarriersConfig` binary proto |
+| `hot_carriers_tool` | `pool_check` | Wraps the least-length MOSFET hot-carriers report program (reads `electromigration` and `channel` pools); pass the PDK's compiled `ledare.HotCarriersConfig` in `config` |
 | `diode_bias_tool` | `pool_check` | Wraps the reverse-biased diode report program; pass `[<pdk>_diode_bias_binpb, <pdk>_voltages_config]` in `config` |
 | `electromigration_pool` | `electromigration` | Declares the electromigration layout simulation pool with the toolbox's planner and readings program, and its opt-out key |
 | `channel_pool` | `channel` | Declares the channel-current simulation pool with the toolbox's planner |

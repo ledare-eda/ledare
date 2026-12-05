@@ -200,7 +200,7 @@ def _resistors(hazard: str) -> fixture_files.Case:
             # An answer of no figures: a DC state of no current, so that the
             # check reads the answer.
             states[At("held", condition.describe())] = rest
-        readings = PoolReadings(spec=True, dut=block.package, read=True)
+        readings = PoolReadings(spec=True, dut=block.package, read=True, kind=hazard)
         for at in states:
             readings.declared.states.add(name=at.state)
         readings.declared.no_activity = "the fixture's resistors, held at DC"
@@ -240,7 +240,9 @@ def _high_voltage_well(name: str) -> PoolFixture:
         cell = Cell("t")
         cell.add("nwell", Rect(0, 0, 1000, 1000))
         package, held = circuit_pb2.Package(top="t"), {}
-    readings = PoolReadings(spec=True, dut=package, read=True)
+    readings = PoolReadings(
+        spec=True, dut=package, read=True, kind="high_voltage_wells"
+    )
     readings.declared.states.add(name=state.state)
     readings.declared.no_activity = "the fixture's well, held at DC"
     readings.use.temperature_c = _CELSIUS
@@ -340,7 +342,7 @@ def _voltage_readings(
 ) -> PoolReadings:
     """`block`'s readings of `states` and `periods`, at `condition`, its
     use's one, at `_CELSIUS`, each declared."""
-    readings = PoolReadings(spec=True, dut=block.package, read=True)
+    readings = PoolReadings(spec=True, dut=block.package, read=True, kind=_VOLTAGES)
     for at in states:
         readings.declared.states.add(name=at.state)
     for at in periods:

@@ -7,9 +7,10 @@ Rust program (hot_carriers_report.rs), the program of a block's
 `:<block>_<pdk>_hot_carriers_report` action, writes, run as a process on
 the files that its action reads (signoff/pool_program.py): its readings,
 which hold the electromigration check's pool's readings and the check's
-own pool of channels, and the PDK's answers of the check filled from
-Ledare's estimates, as the action's answers file keeps them
-(ledare/pdk/signoff_answers.py). Of readings built in process, each pool's
+own pool of channels, and the tool's configuration, the PDK's answer of
+the check filled from the PDK package's estimates, as the action's
+configuration file keeps it (hot_carriers_config.proto,
+`hot_carriers_config`). Of readings built in process, each pool's
 part is given apart, read where the check reads it, the channels after the
 pool's. Its test, `:<block>_<pdk>_hot_carriers`, is
 ledare/signoff/reading.py's `hot_carriers`, with hot_carriers_reading.py's
@@ -26,7 +27,6 @@ from ledare import runfiles as ledare_runfiles
 from ledare.pdk import (
     check_estimates,
     estimates_pb2,
-    signoff_answers_pb2,
     signoff_pb2,
 )
 from ledare.pdk import pdk as pdk_lib
@@ -34,9 +34,10 @@ from ledare.pdk import signoff as signoff_lib
 from ledare.signoff import pool, pool_measuring, pool_program
 from ledare.signoff.channel_values import Channels
 from ledare.signoff.electromigration.at import At
-from ledare.signoff.hot_carriers import hot_carriers_report_pb2
+from ledare.signoff.hot_carriers import hot_carriers_config_pb2, hot_carriers_report_pb2
 from ledare.signoff.hot_carriers.channel_readings import ChannelReadings
-from ledare.signoff.hot_carriers.channels_part_pb2 import ChannelsPart
+from ledare.signoff.hot_carriers.channel_readings_pb2 import HotCarriersReadings
+from ledare.toolbox.signoff.hot_carriers.channels_part_pb2 import ChannelsPart
 
 # The hazard, its field of `Signoff`, which names the check in
 # `known_violations` and `unchecked` too.
@@ -49,7 +50,7 @@ REPORTED = pool_measuring.ERRORS
 
 # The program, in the runfiles, as its action builds it.
 PROGRAM = ledare_runfiles.own_path(
-    "ledare/signoff/hot_carriers/hot_carriers_report_program"
+    "ledare/toolbox/signoff/hot_carriers/hot_carriers_report_program"
 )
 
 # The type of the report that the program writes, which its callers read it
@@ -117,35 +118,50 @@ def _channels(
     return reading
 
 
+def _of_kind(message: HotCarriersReadings) -> bytes:
+    """`message`, the check's readings, of its kind, as the readings action
+    writes the check's file and the program holds it to its own
+    (`HotCarriersReadings.kind`), whatever kind they state."""
+    found = HotCarriersReadings()
+    found.CopyFrom(message)
+    found.kind = HAZARD
+    return found.SerializeToString()
+
+
 def _recorded(
+    own: signoff_pb2.HotCarriers,
     filled: check_estimates.Filled[signoff_pb2.Signoff],
 ) -> tuple[bytes, dict[int, Exception]]:
-    """`filled` as its answers file keeps it, each fill's record made, and
-    each that couldn't be with what making it raised, which the program
-    raises where its check asks for that record, as the Python made each
-    only there (pool_program.py's `recorded`)."""
+    """`filled` as the tool's configuration file keeps it, of the PDK's own
+    answer `own`, each fill's record made, and each that couldn't be with
+    what making it raised, which the program raises where its check asks
+    for that record, as the Python made each only there (pool_program.py's
+    `recorded`)."""
     records, unmade = pool_program.recorded(filled.fills)
-    found = signoff_answers_pb2.SignoffAnswers(answers=filled.answers, fills=records)
+    found = hot_carriers_config_pb2.HotCarriersConfig(
+        own=own, answers=filled.answers.hot_carriers, fills=records
+    )
     return found.SerializeToString(), unmade
 
 
 def measure(given: pool.Given) -> hot_carriers_report_pb2.HotCarriersReport:
     """The check's function of what it measures from: the report of the
     block's MOSFETs at their least lengths, against the PDK's answer filled
-    from Ledare's estimates, as the program writes it: as the PDK's answers
-    file of the check keeps the catalogue (`given.answers`), as its action
-    reads it, read first, as the Python read it, or, where a sweep or a
-    test gives none, filled here (`check_estimates.filled`), each fill's
-    record made where the check asks for it (`_recorded`)."""
-    answers = given.answers.read_bytes() if given.answers is not None else None
+    from Ledare's estimates, as the program writes it: as the tool's
+    configuration file keeps it (`given.answers`, a `HotCarriersConfig`),
+    as its action reads it, read first, as the Python read it, or, where a
+    sweep or a test gives none, filled here (`check_estimates.filled`),
+    each fill's record made where the check asks for it (`_recorded`)."""
+    config = given.answers.read_bytes() if given.answers is not None else None
     filled = None
-    if answers is not None:
-        # Its errors first, as signoff_answers.py's `read` raised them.
-        signoff_answers_pb2.SignoffAnswers.FromString(answers)
+    own = None
+    if config is not None:
+        # Its errors first, as the answers' reader raised them.
+        hot_carriers_config_pb2.HotCarriersConfig.FromString(config)
     else:
-        filled = check_estimates.filled(
-            signoff_lib.load(given.pdk), estimated(given.pdk)
-        )
+        catalogue = signoff_lib.load(given.pdk)
+        own = catalogue.hot_carriers
+        filled = check_estimates.filled(catalogue, estimated(given.pdk))
     readings = given.readings
     if not isinstance(readings, ChannelReadings):
         raise ValueError(
@@ -154,15 +170,17 @@ def measure(given: pool.Given) -> hot_carriers_report_pb2.HotCarriersReport:
         )
     unrecorded: dict[int, Exception] = {}
     if filled is not None:
-        answers, unrecorded = _recorded(filled)
+        assert own is not None
+        config, unrecorded = _recorded(own, filled)
+    assert config is not None
     return REPORT.FromString(
         pool_program.run(
             PROGRAM,
             given,
             None,
             REPORTED,
-            answers=answers,
-            message=readings.channel_message.SerializeToString,
+            configs=(config,),
+            message=lambda: _of_kind(readings.channel_message),
             channels=_channels(readings),
             unrecorded=unrecorded,
         )

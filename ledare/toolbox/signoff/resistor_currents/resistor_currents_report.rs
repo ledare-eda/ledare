@@ -39,7 +39,7 @@ use signoff_pool_program::{
 use signoff_readings::{Class, Plots, PoolReadings, Raised, Readings};
 use signoff_resistor_currents::{Fault, Late};
 use signoff_rust_proto::ledare::ResistorCurrents;
-use toolbox_pool_config::arguments_with_config;
+use toolbox_pool_config::{arguments_with_config, held_kind};
 
 /// The hazard that this program holds, `resistor_currents` or
 /// `preferred_resistor_currents`.
@@ -82,6 +82,8 @@ fn report(given: &Arguments, config_path: &Path, plots: &Plots) -> Result<(), Ra
     let package: Package = message(&given.circuit)?;
     let limits = limited(pdk, &message::<DescriptorAnswers>(&given.pool_answers)?)?;
     let readings: PoolReadings = message(&given.readings)?;
+    // Readings of the check's own kind alone (`held_kind`).
+    held_kind(HAZARD, &readings.kind)?;
     let answer: ResistorCurrents = message(config_path)?;
     // The pool's part, read where the check reads it, as the Python read
     // it there and nowhere else.

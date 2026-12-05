@@ -34,11 +34,11 @@ use circuit_rust_proto::ledare::module::Body;
 use circuit_rust_proto::ledare::{
     AgingCritical, Device, Instance, Intent, Module, Netlist, intent,
 };
+use hot_carriers_config_rust_proto::ledare::HotCarriersConfig;
 use readings_rust_proto::ledare::pool_readings::reading::Measured;
 use readings_rust_proto::ledare::pool_readings::{
     Cycled, CycledDevice, CycledTerminal, Held, HeldDevice, Reading,
 };
-use signoff_answers_rust_proto::ledare::SignoffAnswers;
 
 fn mosfet(finger_width_nm: i64, fingers: i32, length_nm: i64) -> Mosfet {
     Mosfet {
@@ -1039,14 +1039,14 @@ fn descriptor(pdk: &str) -> Pdk {
 }
 
 /// `pdk`'s figures of the hazard, its answer filled from Ledare's
-/// estimates, as the check's program reads them (`--answers`,
-/// ledare/pdk/answers.bzl's "hot_carriers"), which ledare/pdk/answers_test.py
-/// holds to the fill that hot_carriers_test.py made in process
+/// estimates, as the check's program reads them (`--config`, the tool's
+/// `hot_carriers_config`), which fill_hot_carriers_parity_test.py holds to
+/// the fill that hot_carriers_test.py made in process
 /// (`check_estimates.filled` of `hot_carriers_program.estimated`, its
 /// `_filled(pdk).answers.hot_carriers.limits`).
 fn limits(pdk: &str) -> HotCarrierFigures {
-    let answers: SignoffAnswers = read(&format!("{}_ANSWERS", pdk.to_uppercase()));
-    match &answers.answers.hot_carriers.answer {
+    let config: HotCarriersConfig = read(&format!("{}_CONFIG", pdk.to_uppercase()));
+    match &config.answers.answer {
         Some(Answer::Limits(limits)) => (**limits).clone(),
         other => panic!("{pdk}'s figures, not {other:?}"),
     }

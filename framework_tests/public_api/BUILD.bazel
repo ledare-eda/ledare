@@ -22,7 +22,11 @@ load("//ledare/toolbox/ngspice:defs.bzl", "ngspice_simulator")
 load(
     "//ledare/toolbox/signoff:tools.bzl",
     "channel_pool",
+    "electromigration_config",
     "electromigration_pool",
+    "electromigration_tool",
+    "hot_carriers_config",
+    "hot_carriers_tool",
     "narrow_poly_tool",
     "poly_currents_config",
     "poly_currents_tool",
@@ -237,6 +241,32 @@ narrow_poly_tool(
     config = [":public_narrow_poly_config"],
 )
 
+hot_carriers_config(
+    name = "public_hot_carriers_config",
+    testonly = True,
+    src = "public_hot_carriers.txtpb",
+    estimates = ["//pdks/gf180mcuD:estimated_hot_carriers"],
+)
+
+hot_carriers_tool(
+    name = "public_hot_carriers_tool",
+    testonly = True,
+    config = [":public_hot_carriers_config"],
+)
+
+electromigration_config(
+    name = "public_electromigration_config",
+    testonly = True,
+    src = "public_electromigration.txtpb",
+)
+
+electromigration_tool(
+    name = "public_electromigration_tool",
+    testonly = True,
+    config = [":public_electromigration_config"],
+    estimates = ["//pdks/sky130A:estimated_licon_electromigration"],
+)
+
 electromigration_pool(
     name = "public_electromigration_pool",
     testonly = True,
@@ -280,7 +310,11 @@ build_test(
     targets = [
         ":public_channel_pool",
         ":public_drc_tool",
+        ":public_electromigration_config",
         ":public_electromigration_pool",
+        ":public_electromigration_tool",
+        ":public_hot_carriers_config",
+        ":public_hot_carriers_tool",
         ":public_magic_extraction",
         ":public_narrow_poly_config",
         ":public_narrow_poly_tool",

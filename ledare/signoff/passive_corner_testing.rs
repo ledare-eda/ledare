@@ -39,13 +39,18 @@ pub const AT: &str = "<the condition>";
 /// A check's program and a fixture of it: the program's path; its command
 /// line beside its readings and its report (`report` and each
 /// `--<flag>=<value>`, as its action gives them); the fixture's readings,
-/// as its generator wrote them, the hot carrier check's of its own kind
-/// (`hot`); and a directory of the test's own to write in.
+/// as its generator wrote them, the hot carrier check's of its own message
+/// (`hot`); the check's key, the kind of readings that its program reads
+/// (readings.proto's `PoolReadings.kind`), which the readings that it is
+/// given state, as the readings action writes each check's file and
+/// fixture_files.py's `invocation` gives a fixture's, which may serve more
+/// than one check; and a directory of the test's own to write in.
 pub struct Check {
     pub program: PathBuf,
     pub arguments: Vec<String>,
     pub readings: PathBuf,
     pub hot: bool,
+    pub kind: String,
     pub scratch: PathBuf,
 }
 
@@ -162,11 +167,16 @@ pub fn at_each_passive_corner<R: Message + Default + Debug>(
                 HotCarriersReadings {
                     pool: MessageField::some(at),
                     channels,
+                    kind: check.kind.clone(),
                     ..found.clone()
                 }
                 .encode_to_vec()
             }
-            None => at.encode_to_vec(),
+            None => PoolReadings {
+                kind: check.kind.clone(),
+                ..at
+            }
+            .encode_to_vec(),
         };
         assert!(kept > 0, "the fixture reads nothing at {}", first.described);
         found.push((
@@ -243,7 +253,8 @@ pub struct Reads {
 /// The check of the program at `program` on the fixture `case` on `pdk`,
 /// `<case>_<pdk>`, of the generator's files that the environment's
 /// `variable` gives, of a block `//t`, as fixture_files.py's `invocation`
-/// runs it, reading `reads`; its scratch directory `name`.
+/// runs it, reading `reads`; `name`, the check's key, its kind of readings
+/// and its scratch directory.
 pub fn on_fixture(
     program: PathBuf,
     variable: &str,
@@ -279,6 +290,7 @@ pub fn on_fixture(
         arguments,
         readings: file("readings"),
         hot: false,
+        kind: name.to_string(),
         scratch: scratch(name),
     }
 }

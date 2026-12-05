@@ -1659,7 +1659,7 @@ layout_action_test(
         "--block=//ledare/tests/known_failure_test:mismatched",
     ],
     environment = SINGLE_CPU_ENV,
-    executable = "ledare/signoff/electromigration/electromigration_report",
+    executable = "ledare/toolbox/signoff/electromigration/electromigration_report",
     files = [
         "--simulation-mismatch-results=ledare/sim/sessions/solve/mismatch_results#2",
         "--simulation-results=ledare/sim/sessions/solve/results#2",
@@ -2109,10 +2109,10 @@ layout_action_test(
         "--block=//ledare/tests/known_failure_test:mismatched",
     ],
     environment = SINGLE_CPU_ENV,
-    executable = "ledare/signoff/hot_carriers/hot_carriers_report",
+    executable = "ledare/toolbox/signoff/hot_carriers/hot_carriers_report",
     files = ["--channel-results=ledare/sim/sessions/solve/results#1"],
     input_targets = {
-        "--answers": pdk_answers_target("gf180mcuD", "hot_carriers"),
+        "--config": PDK_TARGETS["gf180mcuD"].hot_carriers_config,
         "--descriptor": PDK_TARGETS["gf180mcuD"].descriptor_binpb,
     },
     inputs = {
@@ -2371,7 +2371,7 @@ layout_action_test(
         "--block=//ledare/tests/known_failure_test:mismatched",
     ],
     environment = SINGLE_CPU_ENV,
-    executable = "ledare/signoff/electromigration/electromigration_report",
+    executable = "ledare/toolbox/signoff/electromigration/electromigration_report",
     files = [
         "--simulation-mismatch-results=ledare/sim/sessions/solve/mismatch_results#2",
         "--simulation-results=ledare/sim/sessions/solve/results#2",
@@ -2395,7 +2395,8 @@ layout_action_test(
 # pool's programs, which every pool check but the electromigration check reads,
 # declare each of the six runs of those that gf180mcuD's list answers by a tool
 # from an action that fails, and DRC's, the sign-off checks', the
-# electromigration check's and its answers' actions as the block's own do.
+# electromigration check's and its configuration's actions as the block's own
+# do.
 rules_for_tests.signoff_reports(
     name = "mismatched_faulted_signoff_reports",
     testonly = True,
@@ -2410,9 +2411,9 @@ signoff_fault_test(
     name = "signoff_fault_test",
     faults = 6,
     runs = [
-        "LedareAnswers",
         "LedareDrc",
         "LedareDrcAdapt",
+        "LedareElectromigrationConfig",
         "LedareElectromigrationReport",
         "LedareSignoff",
     ],
@@ -2547,7 +2548,7 @@ layout_action_test(
         "--block=//ledare/tests/known_failure_test:mismatched_parent",
     ],
     environment = SINGLE_CPU_ENV,
-    executable = "ledare/signoff/electromigration/electromigration_report",
+    executable = "ledare/toolbox/signoff/electromigration/electromigration_report",
     files = [
         "--simulation-mismatch-results=ledare/sim/sessions/solve/mismatch_results#2",
         "--simulation-results=ledare/sim/sessions/solve/results#2",

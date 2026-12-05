@@ -5,10 +5,14 @@
 it (`measure_target`): its Rust program (electromigration_report.rs, of the
 crate `signoff_electromigration`'s check.rs), run as a process on the files
 that its action reads (signoff/pool_program.py), as a sweep measures a
-block with it (proposals/done/layout_in_rust.md, step 16g), on the answers of the
-PDK's limits that it is given (`answers`), which the check's fixtures are
-measured by too (electromigration_fixtures.py, step 16j). Its test's verdict
-is electromigration_reading.rs's, which no action's program contains."""
+block with it (proposals/done/layout_in_rust.md, step 16g), on the tool's
+configuration of the block that it is given (`config`), the PDK's limits
+filled from its estimates as the block takes them, which the check's
+fixtures are measured by too (electromigration_fixtures.py, step 16j), and
+which the tool's filler writes for a block's action
+(fill_electromigration.rs; proposals/pdk_packages.md, "Step 2's toolbox
+split", 2.16). Its test's verdict is electromigration_reading.rs's, which no
+action's program contains."""
 
 from __future__ import annotations
 
@@ -26,14 +30,17 @@ from ledare.pdk import (
 from ledare.pdk import pdk as pdk_lib
 from ledare.requirements import RequirementError
 from ledare.signoff import pool, pool_program
-from ledare.signoff.electromigration import electromigration_report_pb2
+from ledare.signoff.electromigration import (
+    electromigration_config_pb2,
+    electromigration_report_pb2,
+)
 from ledare.signoff.electromigration.limits import Limits
 from ledare.signoff.electromigration.shapes import ElectromigrationError
 from ledare.signoff.readings import Readings
 
 # The program, in the runfiles, as its action builds it.
 PROGRAM = ledare_runfiles.own_path(
-    "ledare/signoff/electromigration/electromigration_report_program"
+    "ledare/toolbox/signoff/electromigration/electromigration_report_program"
 )
 
 # What reading the pool in process raises that the check reports, its
@@ -46,11 +53,10 @@ REPORTED = (ElectromigrationError, FingerError, RequirementError, TechError)
 def answers(
     pdk: pdk_lib.Pdk, limits: Limits | None = None
 ) -> descriptor_answers_pb2.DescriptorAnswers:
-    """The answers of the PDK's limits that the check's program reads, in
-    place of its action's answers file (ledare/pdk/answers.bzl): `pdk`'s
+    """The answers of the PDK's limits as the block takes them: `pdk`'s
     own, unfilled, or, given `limits`, the PDK's filled from Ledare's
     estimates, with their deratings and the columns that the block
-    declines."""
+    declines, as the `electromigration` answers set's file held them."""
     if limits is None:
         own = check_estimates.Filled(pdk.descriptor.signoff, ())
         taken = planned_estimates.Taken(own, {}, {})
@@ -59,6 +65,23 @@ def answers(
             limits.filled, dict(limits.deratings), dict(limits.declined)
         )
     return descriptor_answers.record(taken)
+
+
+def config(
+    pdk: pdk_lib.Pdk, limits: Limits | None = None
+) -> electromigration_config_pb2.ElectromigrationConfig:
+    """The tool's configuration of the block that the check's program
+    reads, in place of its action's, which the tool's filler writes
+    (fill_electromigration.rs): the PDK's own limits, `pdk`'s, and those
+    limits as the block takes them (`answers`), with each fill's record and
+    what it takes of each planned estimate."""
+    taken = answers(pdk, limits)
+    return electromigration_config_pb2.ElectromigrationConfig(
+        own=pdk.descriptor.signoff.electromigration,
+        answers=taken.answers.electromigration,
+        fills=taken.fills,
+        planned=taken.planned,
+    )
 
 
 def measure_target(
@@ -96,8 +119,9 @@ def measure_target(
             None,
             REPORTED,
             cells=True,
-            answers=answers(tech.pdk, limits).SerializeToString(),
+            configs=(config(tech.pdk, limits).SerializeToString(),),
             limits=True,
             in_process=in_process,
+            kind="electromigration",
         )
     )

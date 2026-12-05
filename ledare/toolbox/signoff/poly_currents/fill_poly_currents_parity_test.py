@@ -242,8 +242,13 @@ def _run_report(
         load_block(p, GF180), GF180, p, requirements=Use(lifetime=lifetime(90))
     )
     cell = _resistor_cell(spec.dut)
+    # The readings of the check of the program's hazard, of its kind, as the
+    # readings action writes each check's file.
+    hazard = (
+        "narrow_poly" if program == narrow_poly_program.PROGRAM else "poly_currents"
+    )
     readings = pool_readings.of_spec(
-        spec, "//t", "gf180mcuD", "poly_currents", currents=_made_up_currents
+        spec, "//t", "gf180mcuD", hazard, currents=_made_up_currents
     ).complete()
     found = programs.run(
         program,

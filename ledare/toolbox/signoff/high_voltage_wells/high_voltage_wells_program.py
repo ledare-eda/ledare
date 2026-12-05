@@ -51,5 +51,6 @@ def measure(given: pool.Given) -> high_voltage_wells_report_pb2.HighVoltageWells
             pool_measuring.ERRORS,
             cells=True,
             configs=(answer.SerializeToString(),),
+            kind=HAZARD,
         )
     )

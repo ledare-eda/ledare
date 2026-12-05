@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/pdk/pdk.proto
+# proto-message: ledare.Electromigration
+
+# An electromigration configuration of a package outside Ledare, which
+# `electromigration_config` compiles through the public rule alone, as a
+# downstream PDK's would be.
+source: "public API test electromigration limits"
+limits {
+  columns {
+    temperature { value: 90 unit: "degC" }
+    limits {
+      layer: "m1"
+      unidirectional { value: 1 unit: "mA/um" }
+    }
+  }
+  unlimited: "licon"
+}

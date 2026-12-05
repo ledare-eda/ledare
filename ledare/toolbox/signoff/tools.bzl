@@ -19,6 +19,8 @@ their guideline's 24 MB and the diode bias's 5 MB.
 """
 
 load("//ledare:pdk.bzl", "ledare_check_tool", "ledare_pool")
+load("//ledare/toolbox/signoff/electromigration:config.bzl", _electromigration_config = "electromigration_config")
+load("//ledare/toolbox/signoff/hot_carriers:config.bzl", _hot_carriers_config = "hot_carriers_config")
 load("//ledare/toolbox/signoff/poly_currents:config.bzl", _poly_currents_config = "poly_currents_config")
 load("//ledare/toolbox/signoff/program:config.bzl", "signoff_tool_config")
 load("//ledare/toolbox/signoff/resistor_currents:config.bzl", _resistor_currents_config = "resistor_currents_config")
@@ -27,6 +29,8 @@ load("//ledare/toolbox/signoff/voltages:config.bzl", _voltages_config = "voltage
 visibility("public")
 
 poly_currents_config = _poly_currents_config
+electromigration_config = _electromigration_config
+hot_carriers_config = _hot_carriers_config
 resistor_currents_config = _resistor_currents_config
 voltages_config = _voltages_config
 
@@ -73,8 +77,24 @@ def signoff_tool(name, config, descriptor, estimates = [], **kwargs):
         **kwargs
     )
 
-def electromigration_tool(name, config = [], **kwargs):
-    """Declares the toolbox electromigration check tool (`shape = "pool_check"`)."""
+def electromigration_tool(name, config = [], estimates = [], **kwargs):
+    """Declares the toolbox electromigration check tool (`shape = "pool_check"`).
+
+    Its `config` is the PDK's limits, `electromigration_config`'s compiled
+    `ledare.Electromigration`, which the tool's filler fills for each block
+    (`block_filler`, `fill_electromigration`): from the estimates that the
+    electromigration pool's planning reads, as the block takes them, then
+    from `estimates`, the PDK package's `ledare_estimate` targets of what the
+    limits leave out that no pool's planning reads (proposals/pdk_packages.md,
+    "Step 2's toolbox split", 2.16).
+
+    Args:
+      name: The tool's target name.
+      config: The PDK's compiled `ledare.Electromigration`, one file.
+      estimates: The PDK package's `ledare_estimate` targets that fill the
+        limits after the planned ones.
+      **kwargs: `ledare_check_tool`'s common attributes.
+    """
     ledare_check_tool(
         name = name,
         shape = "pool_check",
@@ -111,8 +131,9 @@ def electromigration_tool(name, config = [], **kwargs):
         reads_circuit = True,
         reads_children = True,
         reads_periods = True,
-        answers_set = "electromigration",
+        block_filler = Label("//ledare/toolbox/signoff/electromigration:fill_electromigration"),
         config = config,
+        estimates = estimates,
         **kwargs
     )
 
@@ -223,7 +244,7 @@ def narrow_poly_tool(name, config = [], **kwargs):
     )
 
 def hot_carriers_tool(name, config = [], **kwargs):
-    """Declares the toolbox hot carriers check tool (`shape = "pool_check"`)."""
+    """Declares the toolbox hot carriers check tool (`shape = "pool_check"`); pass the PDK's compiled `ledare.HotCarriersConfig` (`hot_carriers_config`) in `config`."""
     ledare_check_tool(
         name = name,
         shape = "pool_check",
@@ -245,7 +266,6 @@ def hot_carriers_tool(name, config = [], **kwargs):
         memory_mb = 512,
         reads_pools = ["electromigration", "channel"],
         reads_circuit = True,
-        answers_set = "hot_carriers",
         circuit_mode = True,
         config = config,
         **kwargs

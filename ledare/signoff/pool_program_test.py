@@ -1006,7 +1006,9 @@ class SharingTest(unittest.TestCase):
 
     def test_deferred_readings_written_once(self) -> None:
         """Two checks of a spec that declares nothing, which read no pool:
-        their readings without the pool's part written once, and removed."""
+        their readings without the pool's part written once of each check's
+        kind (`PoolReadings.kind`), as the readings action writes each
+        check's file, and removed."""
         package, message = _block(diode=True)
         message.ClearField("declared")
 
@@ -1023,7 +1025,10 @@ class SharingTest(unittest.TestCase):
                     "declares no DC state",
                     program.measure(_given(package, readings)).unchecked,
                 )
-        self.assertEqual([p.name for p in written], ["readings_0.binpb"])
+        self.assertEqual(
+            [p.name for p in written],
+            ["readings_diode_bias_0.binpb", "readings_voltages_1.binpb"],
+        )
         self.assertEqual(set(root.iterdir()), before)
 
     def test_readings_written_once_for_the_checks_given_them(self) -> None:
@@ -1039,9 +1044,15 @@ class SharingTest(unittest.TestCase):
         self.assertEqual([f.item for f in diode.findings], ["D1"])
         self.assertEqual(voltages.error, "")
         # The readings without the pool's part, of the diode bias's first
-        # run, and the part apart, each once, for both.
+        # run, of its kind, the part apart, once for both, and the readings
+        # of the voltage check's kind.
         self.assertEqual(
-            [p.name for p in written], ["readings_0.binpb", "pool_1.binpb"]
+            [p.name for p in written],
+            [
+                "readings_diode_bias_0.binpb",
+                "pool_1.binpb",
+                "readings_voltages_2.binpb",
+            ],
         )
         self.assertEqual(set(root.iterdir()), before)
 

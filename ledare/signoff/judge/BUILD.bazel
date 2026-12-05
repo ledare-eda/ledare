@@ -137,7 +137,7 @@ binary_proto(
 binary_proto(
     name = "electromigration_pool_reports_golden_binpb",
     testonly = True,
-    src = "//ledare/signoff/electromigration:testdata/electromigration_pool_reports_golden.txtpb",
+    src = "//ledare/toolbox/signoff/electromigration:testdata/electromigration_pool_reports_golden.txtpb",
     out = "electromigration_pool_reports_golden.binpb",
     message = "ledare.ReportGoldens",
     proto = "//ledare/signoff:report_golden_proto",
@@ -146,7 +146,7 @@ binary_proto(
 binary_proto(
     name = "hot_carriers_pool_reports_golden_binpb",
     testonly = True,
-    src = "//ledare/signoff/hot_carriers:testdata/hot_carriers_pool_reports_golden.txtpb",
+    src = "//ledare/toolbox/signoff/hot_carriers:testdata/hot_carriers_pool_reports_golden.txtpb",
     out = "hot_carriers_pool_reports_golden.binpb",
     message = "ledare.ReportGoldens",
     proto = "//ledare/signoff:report_golden_proto",

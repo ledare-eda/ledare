@@ -37,7 +37,7 @@ use signoff_pool_program::{
 use signoff_readings::{Class, Plots, PoolReadings, Raised, Readings};
 use signoff_rust_proto::ledare::DiodeBias;
 use signoff_voltages::{Filled, Late, Terminals};
-use toolbox_pool_config::arguments_with_config;
+use toolbox_pool_config::{arguments_with_config, held_kind};
 use voltages_config_rust_proto::ledare::VoltagesConfig;
 
 /// What the program takes beside what every pool check's does and `--config`.
@@ -79,6 +79,8 @@ fn report(
     let package: Package = message(&given.circuit)?;
     let limits = limited(pdk, &message::<DescriptorAnswers>(&given.pool_answers)?)?;
     let readings: PoolReadings = message(&given.readings)?;
+    // Readings of the check's own kind alone (`held_kind`).
+    held_kind("diode_bias", &readings.kind)?;
     let answer: DiodeBias = message(diode_bias_path)?;
     let voltages: VoltagesConfig = message(voltages_path)?;
     let empty = pdk_rust_proto::ledare::Voltages::default();

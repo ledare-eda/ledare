@@ -38,7 +38,7 @@ use signoff_readings::{At, Failure};
 use tech::Tech;
 
 /// The package whose fixtures these are.
-const FIXTURES: &str = "ledare/signoff/electromigration";
+const FIXTURES: &str = "ledare/toolbox/signoff/electromigration";
 
 /// A milliampere, in amperes.
 const MA: f64 = 1e-3;

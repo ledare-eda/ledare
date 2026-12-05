@@ -17,8 +17,8 @@ fn the_hot_carrier_check_treats_passive_corners_alike() {
             "FIXTURES",
             ("made_up", "gf180mcuD"),
             Reads {
-                answers: Some(runfile("GF180MCUD_HOT_CARRIERS_ANSWERS")),
                 pool_answers: Some(runfile("GF180MCUD_POOL_ANSWERS")),
+                configs: vec![runfile("GF180MCUD_HOT_CARRIERS_CONFIG")],
                 ..Reads::default()
             },
             "hot_carriers",

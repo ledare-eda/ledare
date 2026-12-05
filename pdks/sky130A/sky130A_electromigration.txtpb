@@ -1,0 +1,189 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
+# proto-file: ledare/pdk/pdk.proto
+# proto-message: ledare.Electromigration
+#
+# The electromigration check's configuration for sky130A: the PDK's limits,
+# which the tool fills for each block from the PDK package's estimates
+# (`electromigration_tool`). A copy of `signoff.electromigration` in
+# `sky130A.txtpb`, which keeps its own, as a pool's identity hashes the
+# descriptor, held equal to it until 2.18 drops the descriptor's
+# (config_agreement_test of //ledare/toolbox/signoff/electromigration).
+
+source: "SKY130's standard cells' tech LEF, sky130_fd_sc_hd__nom.tlef, at 90 C"
+limits {
+  columns {
+    temperature { value: 90 unit: "degC" }
+    # met1 to met5, per um of drawn width.
+    limits {
+      layer: "m1"
+      unidirectional { value: 2.8 unit: "mA/um" }
+      rms { value: 6.1 unit: "mA/um" }
+    }
+    limits {
+      layer: "m2"
+      unidirectional { value: 2.8 unit: "mA/um" }
+      rms { value: 6.1 unit: "mA/um" }
+    }
+    limits {
+      layer: "m3"
+      unidirectional { value: 6.8 unit: "mA/um" }
+      rms { value: 14.9 unit: "mA/um" }
+    }
+    limits {
+      layer: "m4"
+      unidirectional { value: 6.8 unit: "mA/um" }
+      rms { value: 14.9 unit: "mA/um" }
+    }
+    limits {
+      layer: "m5"
+      unidirectional { value: 10.17 unit: "mA/um" }
+      rms { value: 22.34 unit: "mA/um" }
+    }
+    # mcon, via (via1), via2, via3 and via4, per cut; the top plate's vias
+    # of MIM capacitors are drawn on via3's layer (70/44), with its figure.
+    limits {
+      layer: "mcon"
+      unidirectional { value: 0.36 unit: "mA" }
+    }
+    limits {
+      layer: "via1"
+      unidirectional { value: 0.29 unit: "mA" }
+    }
+    limits {
+      layer: "via2"
+      unidirectional { value: 0.48 unit: "mA" }
+    }
+    limits {
+      layer: "via3"
+      unidirectional { value: 0.48 unit: "mA" }
+    }
+    limits {
+      layer: "via4"
+      unidirectional { value: 2.49 unit: "mA" }
+    }
+    limits {
+      layer: "capm_via"
+      unidirectional { value: 0.48 unit: "mA" }
+    }
+  }
+  # Which the LEF doesn't limit: li1 and licon have no current density
+  # there, and the MIM capacitor's top plate isn't one of its layers.
+  unlimited: [ "li", "contact", "capm" ]
+
+  resistances {
+    layer: "li"
+    typical { value: 12.8 unit: "ohm" }
+    high { value: 17.0 unit: "ohm" }
+    low { value: 10.5 unit: "ohm" }
+  }
+  resistances {
+    layer: "m1"
+    typical { value: 0.125 unit: "ohm" }
+    high { value: 0.145 unit: "ohm" }
+    low { value: 0.105 unit: "ohm" }
+  }
+  resistances {
+    layer: "m2"
+    typical { value: 0.125 unit: "ohm" }
+    high { value: 0.145 unit: "ohm" }
+    low { value: 0.105 unit: "ohm" }
+  }
+  resistances {
+    layer: "m3"
+    typical { value: 0.047 unit: "ohm" }
+    high { value: 0.056 unit: "ohm" }
+    low { value: 0.038 unit: "ohm" }
+  }
+  resistances {
+    layer: "m4"
+    typical { value: 0.047 unit: "ohm" }
+    high { value: 0.056 unit: "ohm" }
+    low { value: 0.038 unit: "ohm" }
+  }
+  resistances {
+    layer: "m5"
+    typical { value: 0.029 unit: "ohm" }
+    high { value: 0.036 unit: "ohm" }
+    low { value: 0.021 unit: "ohm" }
+  }
+  # The tech file has no resistance of the MIM top plate (mimcap is in none
+  # of its `resist` lines). SkyWater's device details give RSCAPM, "MiM top
+  # plate sheet resistance", 5.8 ohms a square nominal, from 4.8 (LSL) to
+  # 6.8 (USL), in the MiM capacitors' electrical specs
+  # (google/skywater-pdk, docs/rules/device-details/cap_mim/
+  # cap_mim-table0.rst), the typical, low and high here.
+  resistances {
+    layer: "capm"
+    typical { value: 5.8 unit: "ohm" }
+    high { value: 6.8 unit: "ohm" }
+    low { value: 4.8 unit: "ohm" }
+  }
+  # The contacts on n-diffusion and n-taps (ndc, nsc), on p-diffusion and
+  # p-taps (pdc, psc), and on poly (pc), to li: the models' (rcn, rcp and
+  # rcp1 in r+c/res_typical__cap_typical.spice, res_high__cap_high.spice
+  # and res_low__cap_low.spice), which the parasitic extraction's copy of
+  # the tech file has (third_party/pdk/sky130_magic_extraction.patch), where
+  # the pinned file's were 185, 585 and 152 typical.
+  resistances {
+    layer: "contact"
+    implant: "nplus"
+    typical { value: 182 unit: "ohm" }
+    high { value: 296.1 unit: "ohm" }
+    low { value: 103.6 unit: "ohm" }
+  }
+  resistances {
+    layer: "contact"
+    implant: "pplus"
+    typical { value: 600 unit: "ohm" }
+    high { value: 789 unit: "ohm" }
+    low { value: 411 unit: "ohm" }
+  }
+  resistances {
+    layer: "contact"
+    below: "poly"
+    typical { value: 145.28 unit: "ohm" }
+    high { value: 213.88 unit: "ohm" }
+    low { value: 61.28 unit: "ohm" }
+  }
+  resistances {
+    layer: "mcon"
+    typical { value: 9.3 unit: "ohm" }
+    high { value: 23 unit: "ohm" }
+    low { value: 1.6 unit: "ohm" }
+  }
+  # m2c.
+  resistances {
+    layer: "via1"
+    typical { value: 4.5 unit: "ohm" }
+    high { value: 15 unit: "ohm" }
+    low { value: 2.0 unit: "ohm" }
+  }
+  # m3c.
+  resistances {
+    layer: "via2"
+    typical { value: 3.41 unit: "ohm" }
+    high { value: 8.0 unit: "ohm" }
+    low { value: 0.5 unit: "ohm" }
+  }
+  resistances {
+    layer: "via3"
+    typical { value: 3.41 unit: "ohm" }
+    high { value: 8.0 unit: "ohm" }
+    low { value: 0.5 unit: "ohm" }
+  }
+  resistances {
+    layer: "via4"
+    typical { value: 0.38 unit: "ohm" }
+    high { value: 0.891 unit: "ohm" }
+    low { value: 0.012 unit: "ohm" }
+  }
+  # mimcc, the top plate's via3.
+  resistances {
+    layer: "capm_via"
+    typical { value: 4.5 unit: "ohm" }
+    high { value: 15 unit: "ohm" }
+    low { value: 2.0 unit: "ohm" }
+  }
+}
