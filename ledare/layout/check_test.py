@@ -1466,7 +1466,7 @@ ext2spice -o small.spice small
                 self.magic, self.pdk, path, self.directory / workdir
             ).read_text()
             return sorted(
-                (words[0][0], external_spice.number(words[3], -15))
+                (words[0][0], external_spice.number(words[3]))
                 for line in spice.splitlines()
                 for words in [line.split()]
                 if len(words) >= 4 and words[0][0] in "RC"

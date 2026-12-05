@@ -313,13 +313,14 @@ by card, by parameter and by value:
   µm², 0.36 µm by 0.26 µm, is `93.59999f`, an area over about 100 µm² is in
   nano, a width or perimeter over about 100 µm in milli, and a capacitance over
   about 100 pF in nano, over 100 nF in micro and over 100 µF in milli, so each
-  of those positions takes all five, as ngspice reads them alike in both of its
-  readings. Its `k` and `G`, which values of 1000 and more take, are refused, as
-  no size, area or capacitance of a layout reaches them. The grammar took `u`
-  and `p` alone until a downstream block of 0.36 µm transistors sharing their
-  diffusion failed extraction on its `as`. An R card's is at least 1 mΩ, Magic's
-  least as the extraction sets it, as ngspice raises a resistance below 1e-12 Ω
-  to it. Ledare's own reduction of an extraction's floating nodes omits a new
+  of those positions takes all five, as both of ngspice's readings scale each by
+  the same power of ten (they may differ in a double's last bits, below). Its
+  `k` and `G`, which values of 1000 and more take, are refused, as no size, area
+  or capacitance of a layout reaches them. The grammar took `u` and `p` alone
+  until a downstream block of 0.36 µm transistors sharing their diffusion failed
+  extraction on its `as`. An R card's is at least 1 mΩ, Magic's least as the
+  extraction sets it, as ngspice raises a resistance below 1e-12 Ω to it.
+  Ledare's own reduction of an extraction's floating nodes omits a new
   capacitance under 1e-21 F when both nodes already appear on other cards and
   otherwise writes it as 0, as Ledare's patch of Magic's writer writes one, so
   that it writes within the grammar that Magic's text keeps to (signoff.md, "A

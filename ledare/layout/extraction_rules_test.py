@@ -1021,17 +1021,21 @@ class ExtractionRulesTest(unittest.TestCase):
                 drain, source = _net(device[1]), _net(device[3])
                 with self.subTest(width=width, placing=placing):
                     self.assertAlmostEqual(
-                        float(values["nrd"]), squares[drain], places=5
+                        external_spice.number(values["nrd"]), squares[drain], places=5
                     )
                     self.assertAlmostEqual(
-                        float(values["nrs"]), squares[source], places=5
+                        external_spice.number(values["nrs"]), squares[source], places=5
                     )
                     # The source is the low side, sa's.
                     self.assertAlmostEqual(
-                        float(values["sa"]) * unit, depths[source] * 1e-9, places=12
+                        external_spice.number(values["sa"]) * unit,
+                        depths[source] * 1e-9,
+                        places=12,
                     )
                     self.assertAlmostEqual(
-                        float(values["sb"]) * unit, depths[drain] * 1e-9, places=12
+                        external_spice.number(values["sb"]) * unit,
+                        depths[drain] * 1e-9,
+                        places=12,
                     )
 
     def test_resistor_bodies(self) -> None:
@@ -1045,7 +1049,7 @@ class ExtractionRulesTest(unittest.TestCase):
             spice = self.fixtures.resistor(name, length)
             (device,) = _devices(spice)
             parameters = dict(word.split("=") for word in device if "=" in word)
-            extracted = float(parameters[descriptor.spice.length])
+            extracted = external_spice.number(parameters[descriptor.spice.length])
             unit = self.pdk.descriptor.simulation.length_unit_m
             width = descriptor.fixed_width_nm or descriptor.min_width_nm
             body = value_in(descriptor.sheet_resistance, "ohm/sq") * length / width
