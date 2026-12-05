@@ -1,0 +1,28 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/pdk/estimates.proto
+# proto-message: ledare.PdkEstimate
+#
+# Synthetic sign-off estimate filling `preferred_resistor_currents` at 0.5 mA/um
+# (`fill_resistor_currents_parity_test`).
+
+name: "estimated_preferred_resistor_currents"
+phrase: "preferred resistor current density"
+missing: "Synthetic PDK states no preferred resistor current density"
+basis: OTHER_PDK_FIGURE
+firmness: ROUGH
+source: "Another PDK's preferred poly resistor current"
+signoff {
+  preferred_resistor_currents {
+    source: "Another PDK's preferred poly resistor current"
+    guideline: true
+    limits {
+      kind: PREFERRED_USE
+      resistors {
+        device_class: "poly_high"
+        at_most { value: 0.5 unit: "mA/um" }
+      }
+    }
+  }
+}

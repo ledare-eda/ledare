@@ -439,6 +439,7 @@ resistor_currents_tool(
 resistor_currents_config(
     name = "sky130A_preferred_resistor_currents_config",
     src = "sky130A_preferred_resistor_currents.txtpb",
+    hazard = "preferred_resistor_currents",
 )
 
 preferred_resistor_currents_tool(

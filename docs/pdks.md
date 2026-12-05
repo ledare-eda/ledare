@@ -270,7 +270,7 @@ estimates:
 | `electromigration_tool` | `pool_check` | Wraps the wire and cut current report program; plans the `electromigration` pool |
 | `voltages_config` | rule | Compiles a PDK's `ledare.Voltages` config filled with its `ledare_estimate` targets into a `ledare.VoltagesConfig` binary proto |
 | `voltages_tool` | `pool_check` | Wraps the device terminal voltages report program; pass the PDK's compiled `ledare.VoltagesConfig` in `config` |
-| `resistor_currents_config` | rule | Compiles a PDK's `ledare.ResistorCurrents` textproto into a binary proto for `resistor_currents_tool` or `preferred_resistor_currents_tool` |
+| `resistor_currents_config` | rule | Compiles a PDK's `ledare.ResistorCurrents` textproto (or `.binpb`) and fills it from `estimates` for `hazard` (`resistor_currents` or `preferred_resistor_currents`) into a binary proto for `resistor_currents_tool` or `preferred_resistor_currents_tool` |
 | `resistor_currents_tool` | `pool_check` | Wraps the resistor DC current density report program; pass the PDK's compiled `ledare.ResistorCurrents` in `config` |
 | `preferred_resistor_currents_tool` | `pool_check` | Wraps the preferred resistor DC current density report program; pass the PDK's compiled `ledare.ResistorCurrents` in `config` |
 | `high_voltage_wells_tool` | `pool_check` | Wraps the high-voltage well marker report program; pass the PDK's compiled `ledare.HighVoltageWells` in `config` |

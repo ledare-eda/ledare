@@ -186,6 +186,13 @@ resistor_currents_config(
     src = "public_resistor_currents.txtpb",
 )
 
+resistor_currents_config(
+    name = "public_preferred_resistor_currents_config",
+    testonly = True,
+    src = "public_resistor_currents.txtpb",
+    hazard = "preferred_resistor_currents",
+)
+
 resistor_currents_tool(
     name = "public_resistor_currents_tool",
     testonly = True,
@@ -195,7 +202,7 @@ resistor_currents_tool(
 preferred_resistor_currents_tool(
     name = "public_preferred_resistor_currents_tool",
     testonly = True,
-    config = [":public_resistor_currents_config"],
+    config = [":public_preferred_resistor_currents_config"],
 )
 
 electromigration_pool(
@@ -237,6 +244,7 @@ build_test(
         ":public_magic_extraction",
         ":public_netgen_lvs",
         ":public_pdk_fill",
+        ":public_preferred_resistor_currents_config",
         ":public_preferred_resistor_currents_tool",
         ":public_resistor_currents_config",
         ":public_resistor_currents_tool",
