@@ -465,7 +465,23 @@ pub fn problems(module: &Module) -> Vec<String> {
             Some(device::Kind::CurrentSource(source)) => {
                 pwl_problems(&at, source.value.as_option(), &mut found);
             }
-            _ => {}
+            // An ideal value within its rule, and the kinds that no
+            // fixture's element makes: the PDK's devices, which the block
+            // under test places, and the controlled sources and the switch,
+            // which no bench element states yet.
+            Some(
+                device::Kind::IdealResistor(_)
+                | device::Kind::IdealCapacitor(_)
+                | device::Kind::IdealInductor(_)
+                | device::Kind::Mosfet(_)
+                | device::Kind::PdkResistor(_)
+                | device::Kind::PdkCapacitor(_)
+                | device::Kind::PdkDiode(_)
+                | device::Kind::Vcvs(_)
+                | device::Kind::Vccs(_)
+                | device::Kind::Switch(_),
+            )
+            | None => {}
         }
     }
     found

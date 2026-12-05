@@ -95,7 +95,19 @@ fn units(inputs: &Inputs) -> BTreeMap<String, Whole> {
                     count: i64::from(m.fingers) * i64::from(m.multiplier),
                     word: "fingers",
                 },
-                _ => return None,
+                Some(
+                    device::Kind::PdkResistor(_)
+                    | device::Kind::PdkDiode(_)
+                    | device::Kind::IdealResistor(_)
+                    | device::Kind::IdealCapacitor(_)
+                    | device::Kind::IdealInductor(_)
+                    | device::Kind::VoltageSource(_)
+                    | device::Kind::CurrentSource(_)
+                    | device::Kind::Vcvs(_)
+                    | device::Kind::Vccs(_)
+                    | device::Kind::Switch(_),
+                )
+                | None => return None,
             };
             Some((d.name.clone(), whole))
         })

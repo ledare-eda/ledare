@@ -698,7 +698,18 @@ fn reference_inlets_of(
                         format!("a diode from {} to {}", net(&diode.a), net(&diode.c)),
                     );
                 }
-                _ => {}
+                Some(
+                    device::Kind::Mosfet(_)
+                    | device::Kind::IdealResistor(_)
+                    | device::Kind::IdealCapacitor(_)
+                    | device::Kind::IdealInductor(_)
+                    | device::Kind::VoltageSource(_)
+                    | device::Kind::CurrentSource(_)
+                    | device::Kind::Vcvs(_)
+                    | device::Kind::Vccs(_)
+                    | device::Kind::Switch(_),
+                )
+                | None => {}
             }
         }
     }
@@ -1392,7 +1403,19 @@ fn reference_passive_units(
                         },
                     );
                 }
-                _ => {}
+                Some(
+                    device::Kind::Mosfet(_)
+                    | device::Kind::PdkDiode(_)
+                    | device::Kind::IdealResistor(_)
+                    | device::Kind::IdealCapacitor(_)
+                    | device::Kind::IdealInductor(_)
+                    | device::Kind::VoltageSource(_)
+                    | device::Kind::CurrentSource(_)
+                    | device::Kind::Vcvs(_)
+                    | device::Kind::Vccs(_)
+                    | device::Kind::Switch(_),
+                )
+                | None => {}
             }
         }
         let mut pools = make_pools(&resistors);
@@ -1722,7 +1745,17 @@ fn reference_per_sibling_read(
                         Some(device::Kind::PdkResistor(r)) => vec![&r.a, &r.b, &r.body],
                         Some(device::Kind::PdkCapacitor(c)) => vec![&c.a, &c.b],
                         Some(device::Kind::PdkDiode(di)) => vec![&di.a, &di.c],
-                        _ => Vec::new(),
+                        Some(
+                            device::Kind::IdealResistor(_)
+                            | device::Kind::IdealCapacitor(_)
+                            | device::Kind::IdealInductor(_)
+                            | device::Kind::VoltageSource(_)
+                            | device::Kind::CurrentSource(_)
+                            | device::Kind::Vcvs(_)
+                            | device::Kind::Vccs(_)
+                            | device::Kind::Switch(_),
+                        )
+                        | None => Vec::new(),
                     };
                     for net in term_nets {
                         ends.insert((path.clone(), net.clone()), flat_nets.net(path, net));

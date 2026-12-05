@@ -663,7 +663,17 @@ fn circuit_of(circuit: &Module) -> CircuitDevices {
                     },
                 );
             }
-            _ => {}
+            Some(
+                device::Kind::IdealResistor(_)
+                | device::Kind::IdealCapacitor(_)
+                | device::Kind::IdealInductor(_)
+                | device::Kind::VoltageSource(_)
+                | device::Kind::CurrentSource(_)
+                | device::Kind::Vcvs(_)
+                | device::Kind::Vccs(_)
+                | device::Kind::Switch(_),
+            )
+            | None => {}
         }
     }
     (devices, resistors, capacitors, diodes)

@@ -506,7 +506,17 @@ fn measured_kind(kind: Option<DeviceKind>) -> &'static str {
         Some(DeviceKind::Mosfet) => "mosfet",
         Some(DeviceKind::PdkResistor) => "resistor",
         Some(DeviceKind::PdkCapacitor) => "capacitor",
-        Some(other) => other.name(),
+        Some(
+            other @ (DeviceKind::PdkDiode
+            | DeviceKind::IdealResistor
+            | DeviceKind::IdealCapacitor
+            | DeviceKind::IdealInductor
+            | DeviceKind::VoltageSource
+            | DeviceKind::CurrentSource
+            | DeviceKind::Vcvs
+            | DeviceKind::Vccs
+            | DeviceKind::Switch),
+        ) => other.name(),
         None => "",
     }
 }

@@ -9,8 +9,9 @@
 # ohm to 1e15 ohm, an off resistance at least twice the on one, a threshold
 # within 1e6 V of 0 either way, a width from 1e-9 V to 1e6 V and at least
 # 1e-9 of the threshold's magnitude; values that aren't finite, one and all
-# four, and a switch of no values; and a switch in a manufacturable module.
-# Not valid.
+# four, and a switch of no values; and a switch in a manufacturable module,
+# and a switch and a vcvs in a module of a kind that names none, which is
+# refused for its kind. Not valid.
 
 top: "switches"
 modules {
@@ -281,6 +282,35 @@ modules {
         threshold: 1
         width: 0.1
       }
+    }
+  }
+}
+# A module of a kind that names none, which would hold ideal elements as no
+# manufacturable module's rule reads it: refused for its kind.
+modules {
+  name: "unknown"
+  kind: 99
+  ports { name: "a" direction: INPUT role: SIGNAL }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "a"
+    nets: "vss"
+    devices {
+      name: "Sunknown"
+      switch {
+        a: "a"
+        b: "vss"
+        cp: "a"
+        cn: "vss"
+        on: 1000
+        off: 1e12
+        threshold: 1
+        width: 0.1
+      }
+    }
+    devices {
+      name: "Eunknown"
+      vcvs { p: "a" n: "vss" cp: "a" cn: "vss" gain: 2 }
     }
   }
 }

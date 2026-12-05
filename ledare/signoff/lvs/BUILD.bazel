@@ -69,6 +69,7 @@ py_proto_library(
         python_version = PYTHON_VERSION,
         deps = [
             ":foundry_lvs_py_pb2",
+            "//ledare/circuit",
             "//ledare/layout:cell_py_pb2",
             "//ledare/layout:cells",
             "//ledare/layout:gds",

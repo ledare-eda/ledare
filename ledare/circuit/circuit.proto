@@ -337,7 +337,10 @@ message Vccs {
 //
 // It has no state, no charge and no noise. Each simulator's compiler writes
 // this law in its own words. `on` and `off` are in ohms, `threshold` and
-// `width` in volts; none has a default. The validators hold each finite,
+// `width` in volts. A value that isn't set is 0, as proto3 reads it: a
+// threshold of 0 V is a switch's like any other, where an `on`, `off` or
+// `width` of 0 is refused; the bench format requires all four values to be
+// written, so that none has a default. The validators hold each finite,
 // `on` and `off` within 1 µΩ to 1e15 Ω, `off` at least twice `on`, the
 // threshold within 1 MV of 0, and `width` within 1 nV to 1 MV and at least
 // 1e-9 of the threshold's magnitude (docs/internal/decisions/

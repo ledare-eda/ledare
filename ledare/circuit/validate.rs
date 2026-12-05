@@ -121,9 +121,10 @@ fn check_geometry(place: &str, values: &[(&str, i64)], problems: &mut Vec<String
 /// The bounds of a switch's values (circuit.proto's `Switch`): its
 /// resistances in ohms, its threshold's distance from 0 and its width in
 /// volts, and its width at least this fraction of its threshold's
-/// magnitude, outside which ngspice's lowering of it is known to fail
-/// (decisions/netlists_and_simulation.md, "A switch's law and its values'
-/// bounds are the circuit's, ..."): validate.py's `_SWITCH_...`.
+/// magnitude: conservative bounds, past which ngspice's deck of a switch was
+/// measured to go wrong (decisions/netlists_and_simulation.md, "A switch's
+/// law and its values' bounds are the circuit's, ..."): validate.py's
+/// `_SWITCH_...`.
 const SWITCH_LEAST_OHMS: f64 = 1e-6;
 const SWITCH_MOST_OHMS: f64 = 1e15;
 const SWITCH_MOST_THRESHOLD: f64 = 1e6;
@@ -1292,8 +1293,17 @@ pub fn problems(package: &Package) -> Result<Vec<String>, Unsupported> {
                 quoted(name)
             ));
         }
-        if module.kind == module::Kind::KIND_UNSPECIFIED {
-            found.push(format!("{name}: kind is unspecified"));
+        match module.kind.as_known() {
+            Some(module::Kind::KIND_UNSPECIFIED) => {
+                found.push(format!("{name}: kind is unspecified"));
+            }
+            Some(module::Kind::MANUFACTURABLE | module::Kind::TESTBENCH) => {}
+            // A number of no kind would hold ideal elements, which only a
+            // testbench may, as a manufacturable module's rules pass it by.
+            None => found.push(format!(
+                "{name}: kind {} names no module kind",
+                module.kind.to_i32()
+            )),
         }
         for duplicate in duplicates(module.ports.iter().map(|port| port.name.as_str())) {
             found.push(format!(

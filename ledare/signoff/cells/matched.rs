@@ -669,10 +669,23 @@ impl Cells {
                     .devices
                     .iter()
                     .filter(|d| {
-                        matches!(
-                            d.kind,
-                            Some(device::Kind::Mosfet(_) | device::Kind::PdkResistor(_))
-                        ) && members.contains(d.name.as_str())
+                        let drawn = match &d.kind {
+                            Some(device::Kind::Mosfet(_) | device::Kind::PdkResistor(_)) => true,
+                            Some(
+                                device::Kind::PdkCapacitor(_)
+                                | device::Kind::PdkDiode(_)
+                                | device::Kind::IdealResistor(_)
+                                | device::Kind::IdealCapacitor(_)
+                                | device::Kind::IdealInductor(_)
+                                | device::Kind::VoltageSource(_)
+                                | device::Kind::CurrentSource(_)
+                                | device::Kind::Vcvs(_)
+                                | device::Kind::Vccs(_)
+                                | device::Kind::Switch(_),
+                            )
+                            | None => false,
+                        };
+                        drawn && members.contains(d.name.as_str())
                     })
                     .map(|d| d.name.as_str())
                     .collect();

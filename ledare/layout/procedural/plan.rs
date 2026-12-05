@@ -814,7 +814,17 @@ impl Circuit {
                     Some(device::Kind::PdkResistor(r)) => ("a resistor", vec![&r.a, &r.b, &r.body]),
                     Some(device::Kind::PdkCapacitor(c)) => ("a capacitor", vec![&c.a, &c.b]),
                     Some(device::Kind::PdkDiode(x)) => ("a diode", vec![&x.a, &x.c]),
-                    _ => ("an ideal element", Vec::new()),
+                    Some(
+                        device::Kind::IdealResistor(_)
+                        | device::Kind::IdealCapacitor(_)
+                        | device::Kind::IdealInductor(_)
+                        | device::Kind::VoltageSource(_)
+                        | device::Kind::CurrentSource(_)
+                        | device::Kind::Vcvs(_)
+                        | device::Kind::Vccs(_)
+                        | device::Kind::Switch(_),
+                    )
+                    | None => ("an ideal element", Vec::new()),
                 };
                 let capacitor = match &d.kind {
                     Some(device::Kind::PdkCapacitor(c)) => Some(cuts::Capacitor {

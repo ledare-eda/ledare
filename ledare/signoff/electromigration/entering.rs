@@ -780,7 +780,18 @@ fn collect_passives<'m>(
                     let words = format!("a diode from {} to {}", net(&diode.a), net(&diode.c));
                     passives.insert(name, words);
                 }
-                _ => {}
+                Some(
+                    device::Kind::Mosfet(_)
+                    | device::Kind::IdealResistor(_)
+                    | device::Kind::IdealCapacitor(_)
+                    | device::Kind::IdealInductor(_)
+                    | device::Kind::VoltageSource(_)
+                    | device::Kind::CurrentSource(_)
+                    | device::Kind::Vcvs(_)
+                    | device::Kind::Vccs(_)
+                    | device::Kind::Switch(_),
+                )
+                | None => {}
             }
         }
     }

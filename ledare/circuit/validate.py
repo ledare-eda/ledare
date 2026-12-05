@@ -70,9 +70,10 @@ def _check_geometry(where: str, values: dict[str, int], problems: list[str]) -> 
 
 # A switch's values' bounds (circuit.proto's `Switch`): its resistances in
 # ohms, its threshold's distance from 0 and its width in volts, and its width
-# at least this fraction of its threshold's magnitude, outside which ngspice's
-# lowering of it is known to fail (decisions/netlists_and_simulation.md, "A
-# switch's law and its values' bounds are the circuit's, ...").
+# at least this fraction of its threshold's magnitude: conservative bounds,
+# past which ngspice's deck of a switch was measured to go wrong
+# (decisions/netlists_and_simulation.md, "A switch's law and its values'
+# bounds are the circuit's, ...").
 _SWITCH_LEAST_OHMS = 1e-6
 _SWITCH_MOST_OHMS = 1e15
 _SWITCH_MOST_THRESHOLD = 1e6
@@ -748,6 +749,10 @@ def problems(package: circuit_pb2.Package) -> list[str]:
             )
         if module.kind == circuit_pb2.Module.KIND_UNSPECIFIED:
             found.append(f"{module.name}: kind is unspecified")
+        elif module.kind not in circuit_pb2.Module.Kind.values():
+            # A number of no kind would hold ideal elements, which only a
+            # testbench may, as a manufacturable module's rules pass it by.
+            found.append(f"{module.name}: kind {module.kind} names no module kind")
         for duplicate in _duplicates(port.name for port in module.ports):
             found.append(
                 f"{module.name}: port {spelled(duplicate)} is declared more than once"

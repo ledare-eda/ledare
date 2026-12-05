@@ -256,7 +256,7 @@ noise decks, and transient storage live in
 [ledare/toolbox/ngspice/docs/decisions.md](../../../ledare/toolbox/ngspice/docs/decisions.md#the-simulator).
 
 **A switch's law and its values' bounds are the circuit's, so that what a
-fixture's switch is doesn't depend on a simulator's lowering of it.**
+fixture's switch is doesn't depend on a simulator's deck compilation of it.**
 circuit.proto's `Switch`, an ideal element of a testbench as `Vcvs` is, has pins
 `a`, `b`, `cp` and `cn` and four values, none defaulted: its resistance from `a`
 to `b` is `on` where `v(cp, cn)` is at least `threshold + width / 2`, `off`
@@ -269,18 +269,21 @@ held equal by the parity cases) refuse it outside a testbench, and refuse, each
 naming the device: a value that isn't finite; a resistance outside 1e-6 Ω to
 1e15 Ω; an `off` less than twice `on`; a threshold more than 1e6 V from 0; and a
 `width` outside 1e-9 V to 1e6 V or below 1e-9 of the threshold's magnitude. The
-bounds are where ngspice's lowering of the law is measured to fail without a
-word (an `exp` that stops at 1e99, a band that its threshold absorbs, a slope
-that the difference of two close logarithms loses), not a promise that every
-value within them is realised to an accuracy; that accuracy is the netlister's
-to state and hold by a test. The measurements, of the cubic beside a clamped
-line, a quintic, two `tanh` and ngspice's own `S` switch, and of the card at the
-bounds' corners, are in
+bounds are conservative, not measured edges of failure: four cases outside them
+were measured to go wrong in ngspice without a word (an `exp` that stops at
+1e99, a band that its threshold absorbs, a band too wide to have a slope, and a
+slope that the difference of two close logarithms loses), and cases at the
+bounds' corners and drawn within them were measured to hold. Nor are they a
+promise that every value within them is realised to an accuracy: that accuracy
+is the netlister's to state and hold by a test, and a simulator's compiler that
+can't hold a switch to it refuses the switch at deck compilation, naming it. The
+measurements, of the cubic beside a clamped line, a quintic, two `tanh` and
+ngspice's own `S` switch, and of the card at the bounds' corners, are in
 [fixture_switches.md](../../proposals/fixture_switches.md) ("The transition's
 law" and "The card at its values' bounds").
 
-Until the netlister writes the switch (that proposal's step 2), the ngspice
-compiler refuses a deck with one, naming the device. The switch is no
+Until the netlister writes the switch (that proposal's step 2), the ngspice deck
+compilation refuses a deck with one, naming the device. The switch is no
 independent source, so a simulation's drive of one is refused as a drive of a
 `vcvs` is; it is never a path of the floating-gate check, which reads
 manufacturable modules alone; a metered copy of an activity's testbench copies

@@ -768,3 +768,20 @@ fn a_switchs_values_that_arent_finite_are_refused_before_its_bounds() {
         ]
     );
 }
+
+#[test]
+fn a_module_of_a_kind_that_names_none_is_refused() {
+    let mut unknown = module(
+        "unknown",
+        vec![port("a", port::Role::SIGNAL)],
+        &[],
+        vec![],
+        vec![],
+        vec![],
+    );
+    unknown.kind = buffa::EnumValue::from(99);
+    assert_eq!(
+        problems_of(vec![unknown]),
+        ["unknown: kind 99 names no module kind"]
+    );
+}

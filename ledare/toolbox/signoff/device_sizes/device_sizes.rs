@@ -125,7 +125,16 @@ pub fn findings(
             }
             // An ideal element, which only a testbench module holds, of no
             // class of the PDK's.
-            Some(_) => continue,
+            Some(
+                device::Kind::IdealResistor(_)
+                | device::Kind::IdealCapacitor(_)
+                | device::Kind::IdealInductor(_)
+                | device::Kind::VoltageSource(_)
+                | device::Kind::CurrentSource(_)
+                | device::Kind::Vcvs(_)
+                | device::Kind::Vccs(_)
+                | device::Kind::Switch(_),
+            ) => continue,
             None => {
                 return Err(Error::Sizes(format!(
                     "{item} is a device of kind None, whose sizes the check doesn't know"
