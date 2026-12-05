@@ -6107,34 +6107,43 @@ width in m and the area in m^2, which the block under test carries
 (dut/block.py's `layout_size`), and which a spec limits like any other figure:
 `at_most(layout().area, r().max_area, label = "area")` (see "A measurement gives
 its figures as quantities, ..."). The margin is then in the report, the sweep's
-table and the datasheet, where a search sees it as it sees the others. A spec
-check reads the cell that the block's layout action drew (`name_<pdk>_layout`,
-which writes the layout's cells as data beside its GDS) rather than drawing the
-layout again: the check and the planning of its simulations take the cells as an
-input of their actions, and the runner makes the cell from them the first time a
-test asks, once, for its size or its fingers' places (see "A block under test
-carries the places of its fingers, ..."); it parses the cells when it starts, to
-check that they are the block's schematic's module, but tests that don't measure
-the layout don't wait for the cell to be built from them. A sweep's variants are
-checked by their own layout actions, as a block is; a sweep without layout,
-which draws none, measures no area. The tests before and after layout both
-measure it, as their layout is the same cell, so a block whose layout outgrows
-its limit fails its spec test without waiting for DRC, LVS and extraction. The
-cost is that every spec check of a block with a layout depends on its layout
-action, the check before layout and its planning too, whether or not a test
-measures the layout: a layout that can't be drawn (a `LayoutError`) fails its
-layout action, and with it every check that reads it, the golden, matching and
-spec checks and their planning, which fail to build, the action's error saying
-whose layout it is; in a sweep, a layout that doesn't fit a variant's sizes
-fails the tests that measure it. The gain is in the good case, which is the
-usual one: a layout is drawn once, in its action, not again in every check and
-planning action that measures it, each of which took half a minute for the
-folded cascode, whose picture derived its gaps in 40 lowerings then (19 since
-Commit b4b63650e). `ledare/tests/layout_size_test` checks that `ledare_block`
-gives the layout's cells to both tests. The datasheet and the sweep's table
-raise a prefix to the power of its unit's first symbol, which the prefix belongs
-to, so that 4.3e-10 m^2 reads 430 µm^2 and 1e-4 A/V^2 reads 100 µA/V^2.
-*Rejected:* the runner drawing the layout in the test's process, with the layout
+table and the datasheet, where a search sees it as it sees the others. The spec
+check after layout reads the cell that the block's layout action drew
+(`name_<pdk>_layout`, which writes the layout's cells as data beside its GDS)
+rather than drawing the layout again: the check and the planning of its
+simulations take the cells as an input of their actions, and the runner makes
+the cell from them the first time a test asks, once, for its size or its
+fingers' places (see "A block under test carries the places of its fingers,
+..."); it parses the cells when it starts, to check that they are the block's
+schematic's module, but tests that don't measure the layout don't wait for the
+cell to be built from them. The check before layout reads none of the layout,
+and leaves a test that reads the cell's size to the check after layout, which
+alone judges the area ("A spec check before layout reads none of the block's
+layout, ..."): so a block whose layout outgrows its limit fails its spec test
+only after DRC, LVS and extraction, which the check after layout waits for; a
+sweep's variants are checked by their own layout actions, as a block is, and a
+sweep without layout, which draws none, judges no area. A layout that can't be
+drawn (a `LayoutError`) fails its layout action, and with it every check that
+reads it, the golden, matching and sign-off checks and the spec check after
+layout, which fail to build, the action's error saying whose layout it is, but
+not the spec check before layout. A layout is drawn once, in its action, not
+again in every check and planning action that measures it, each of which took
+half a minute for the folded cascode, whose picture derived its gaps in 40
+lowerings then (19 since Commit b4b63650e). `ledare/tests/layout_size_test`
+checks that `ledare_block` gives the layout's cells to the check after layout,
+and none of the layout to the check before it, which builds and passes for a
+block whose layout can't be drawn (`gapped_pinned`). The datasheet and the
+sweep's table raise a prefix to the power of its unit's first symbol, which the
+prefix belongs to, so that 4.3e-10 m^2 reads 430 µm^2 and 1e-4 A/V^2 reads 100
+µA/V^2. *Rejected:* the check before layout reading the cells too, as it did
+until the owner's decision of 2026-12-05 (above: it made every schematic check
+and its planning wait for a draw of minutes, and fail where the layout didn't
+draw, so that two downstream projects, one whose pinned gaps a resizing broke
+and one whose procedural layout didn't draw yet, could check no schematic, and
+built costly workarounds); an area check of the cells alone, before DRC, LVS
+and extraction, beside the check after layout (a third check, which the change
+that took the cells from the check before layout left for later); the runner
+drawing the layout in the test's process, with the layout
 generator that `ledare_block` names, as it did, so that a layout that can't be
 drawn fails only the tests that measure it, and a spec without a test that
 measures the layout doesn't wait for it (each check and planning action that
@@ -6145,9 +6154,7 @@ its layout action reports anyway, running); the checks after layout reading the
 cells, and the check before layout and its planning drawing in process (the same
 draws again, if fewer: the folded cascode's first planning round took 27 s,
 though the 9 of the 17 blocks' specs that have no gradient test planned without
-drawing); measuring area only after layout, from the drawn cell (a layout that
-outgrows its limit would be found only after DRC, LVS and extraction, and the
-in-process sweep's `schematic_only` couldn't screen area); reading the cell's
+drawing); reading the cell's
 size from the GDS (the action writes the same cells as data, which a check reads
 without a GDS reader, with the fingers that the places need); a limit declared
 as data on the spec, which the framework checks (an area is a measurement like

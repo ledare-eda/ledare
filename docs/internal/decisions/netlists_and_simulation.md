@@ -810,12 +810,16 @@ four targets, which `_spec_check` in ledare.bzl makes. `<check>_simulations`
 `spec_pool` declares) plans and simulates from the block's `name`: its
 generator, spec, label, parameter and requirement files on the process, and
 `simulations` schedule, which each round holds to the number of stages that the
-macro declared them by, all from the provider; and for a block with a layout,
-before layout too, from the cells that its layout action drew,
-`name_<pdk>_layout`'s LedareLayoutInfo (`spec_cells`; specs.md, "Area, power and
-delay"). `<check>_report` (`spec_report` in ledare/spec/report.bzl) checks the
-spec from the same provider and the pool, which says how many stages it has and
-gives its block under test and extractions, in its shards' actions. The test, a
+macro declared them by, all from the provider; and after layout, of a block with
+a layout, from the cells that its layout action drew, `name_<pdk>_layout`'s
+LedareLayoutInfo (`spec_cells`; specs.md, "Area, power and delay"). Before
+layout it reads none of the layout, and the runner leaves the tests that need it
+to the check after layout (`--defer-layout`, which the rule gives where the
+block's LedareBlockInfo has a layout and the check no cells; specs.md, "A spec
+check before layout reads none of the block's layout, ..."). `<check>_report`
+(`spec_report` in ledare/spec/report.bzl) checks the spec from the same provider
+and the pool, which says how many stages it has, whether it left those tests
+out, and gives its block under test and extractions, in its shards' actions. The test, a
 py_test of ledare/spec/reading.py, gets the reports' paths in the runfiles,
 `$(rlocationpaths)` of `<check>_report`, as their number, the shards', is chosen
 when BUILD files load. The runner, Rust, plans and reports (specs.md, "The
