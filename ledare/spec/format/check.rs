@@ -2823,17 +2823,7 @@ impl Checker<'_> {
                     field_type @ (FieldType::Real | FieldType::Integer(_)),
                     Some(argument::Value::Expression(expression)),
                 ) => {
-                    if let FieldType::Integer(integer) = field_type {
-                        self.integer(file, expression, name, integer);
-                    } else if let Some(unit) = self.expression(file, expression, &Scope::Bench)
-                        && quantity::of_dimension(&unit, "1").is_err()
-                    {
-                        self.error(
-                            file,
-                            at(&expression.place),
-                            format!("{name} is a number, and this is in {unit}"),
-                        );
-                    }
+                    self.number(file, expression, name, &field_type);
                 }
                 (FieldType::Real, _) => {
                     self.error(
@@ -2897,6 +2887,37 @@ impl Checker<'_> {
                         format!(
                             "{name} is a list of quantities of dimension {dimension}: write it as a list of expressions, as {name} = [q(\"1 {}\")]",
                             if dimension == quantity::ANY { "V" } else { &dimension }
+                        ),
+                    );
+                }
+                (
+                    field_type @ (FieldType::RealList | FieldType::IntegerList(_)),
+                    Some(argument::Value::Expressions(expressions)),
+                ) => {
+                    let each = format!("each of {name}");
+                    for expression in &expressions.values {
+                        self.number(file, expression, &each, &field_type);
+                    }
+                }
+                // An empty list, which reads as one of names, of none.
+                (
+                    FieldType::RealList | FieldType::IntegerList(_),
+                    Some(argument::Value::References(references)),
+                ) if references.names.is_empty() => {}
+                (FieldType::RealList, _) => {
+                    self.error(
+                        file,
+                        value_at,
+                        format!("{name} is a list of numbers, as {name} = [0.5]"),
+                    );
+                }
+                (FieldType::IntegerList(integer), _) => {
+                    self.error(
+                        file,
+                        value_at,
+                        format!(
+                            "{name} is a list of {}s, whole numbers, as {name} = [20]",
+                            integer.type_name()
                         ),
                     );
                 }
@@ -2994,6 +3015,23 @@ impl Checker<'_> {
             measurement: Some(measurement),
             bindings,
             axes,
+        }
+    }
+
+    /// `expression`, the value of `name` or of one of its elements, a number
+    /// of no dimension, whole and in its range where `field_type` is an
+    /// integer's.
+    fn number(&mut self, file: File, expression: &Expression, name: &str, field_type: &FieldType) {
+        if let FieldType::Integer(integer) | FieldType::IntegerList(integer) = *field_type {
+            self.integer(file, expression, name, integer);
+        } else if let Some(unit) = self.expression(file, expression, &Scope::Bench)
+            && quantity::of_dimension(&unit, "1").is_err()
+        {
+            self.error(
+                file,
+                at(&expression.place),
+                format!("{name} is a number, and this is in {unit}"),
+            );
         }
     }
 

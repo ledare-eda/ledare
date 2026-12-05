@@ -92,10 +92,15 @@ message DocParameters {
 
 // A type whose result an expectation of several reads across: a list of
 // quantities, a map of quantities and one of messages, a list of messages
-// and a list of named ones; with a repeated quantity among its parameters.
+// and a list of named ones; with a repeated quantity among its parameters,
+// lists of numbers, which an instance sets, and a list of bools, which it
+// doesn't.
 message SettlingParameters {
   ledare.Source source = 1;
   repeated ledare.Quantity samples = 2 [(ledare.dimension) = "s"];
+  repeated uint32 codes = 3;
+  repeated double weights = 4;
+  repeated bool flags = 5;
 }
 
 message SettlingResult {

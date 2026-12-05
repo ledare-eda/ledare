@@ -400,6 +400,10 @@ pub enum FieldType {
     /// A repeated `ledare.Quantity` of the dimension that it states, if it
     /// does.
     QuantityList(Option<String>),
+    /// A repeated double or float.
+    RealList,
+    /// A repeated integer, each element of its width and signedness.
+    IntegerList(Integer),
     /// A map from strings to messages that aren't quantities, by the
     /// values' full name.
     MessageMap(String),
@@ -429,10 +433,16 @@ impl Integer {
 
     /// Its type's name, with its article: `an int32`, `a uint64`.
     pub fn name(self) -> String {
+        let article = if self.signed { "an" } else { "a" };
+        format!("{article} {}", self.type_name())
+    }
+
+    /// Its type's name: `int32`, `uint64`.
+    pub fn type_name(self) -> String {
         if self.signed {
-            format!("an int{}", self.bits)
+            format!("int{}", self.bits)
         } else {
-            format!("a uint{}", self.bits)
+            format!("uint{}", self.bits)
         }
     }
 
@@ -465,6 +475,24 @@ impl Integer {
     }
 }
 
+/// What a singular field of `scalar` holds.
+fn scalar_type(scalar: ScalarType) -> FieldType {
+    match scalar {
+        ScalarType::Double | ScalarType::Float => FieldType::Real,
+        ScalarType::Bool => FieldType::Bool,
+        ScalarType::String => FieldType::String,
+        ScalarType::Bytes => FieldType::Other("bytes".to_string()),
+        ScalarType::Int32 | ScalarType::Sint32 | ScalarType::Sfixed32 => {
+            FieldType::Integer(Integer::new(true, 32))
+        }
+        ScalarType::Int64 | ScalarType::Sint64 | ScalarType::Sfixed64 => {
+            FieldType::Integer(Integer::new(true, 64))
+        }
+        ScalarType::Uint32 | ScalarType::Fixed32 => FieldType::Integer(Integer::new(false, 32)),
+        ScalarType::Uint64 | ScalarType::Fixed64 => FieldType::Integer(Integer::new(false, 64)),
+    }
+}
+
 /// What `field` of `pool` holds.
 pub fn field_type(pool: &DescriptorPool, field: &FieldDescriptor) -> FieldType {
     let dimension = || {
@@ -478,24 +506,7 @@ pub fn field_type(pool: &DescriptorPool, field: &FieldDescriptor) -> FieldType {
     };
     match field.kind() {
         FieldKind::Singular(kind) => match &kind {
-            SingularKind::Scalar(scalar) => match scalar {
-                ScalarType::Double | ScalarType::Float => FieldType::Real,
-                ScalarType::Bool => FieldType::Bool,
-                ScalarType::String => FieldType::String,
-                ScalarType::Bytes => FieldType::Other("bytes".to_string()),
-                ScalarType::Int32 | ScalarType::Sint32 | ScalarType::Sfixed32 => {
-                    FieldType::Integer(Integer::new(true, 32))
-                }
-                ScalarType::Int64 | ScalarType::Sint64 | ScalarType::Sfixed64 => {
-                    FieldType::Integer(Integer::new(true, 64))
-                }
-                ScalarType::Uint32 | ScalarType::Fixed32 => {
-                    FieldType::Integer(Integer::new(false, 32))
-                }
-                ScalarType::Uint64 | ScalarType::Fixed64 => {
-                    FieldType::Integer(Integer::new(false, 64))
-                }
-            },
+            SingularKind::Scalar(scalar) => scalar_type(*scalar),
             SingularKind::Enum(_) => FieldType::Other("an enum".to_string()),
             SingularKind::Message(_) => {
                 let name = message(&kind).expect("a message field names its message");
@@ -520,7 +531,14 @@ pub fn field_type(pool: &DescriptorPool, field: &FieldDescriptor) -> FieldType {
                 None if name == QUANTITY => FieldType::QuantityList(dimension()),
                 None => FieldType::MessageList(name),
             },
-            None => FieldType::Other("a repeated field".to_string()),
+            None => match kind {
+                SingularKind::Scalar(scalar) => match scalar_type(scalar) {
+                    FieldType::Real => FieldType::RealList,
+                    FieldType::Integer(integer) => FieldType::IntegerList(integer),
+                    _ => FieldType::Other("a repeated field".to_string()),
+                },
+                _ => FieldType::Other("a repeated field".to_string()),
+            },
         },
         FieldKind::Map { key, value } => {
             let string_key = key == ScalarType::String;
@@ -962,6 +980,11 @@ fn walk_path(
             }
             FieldType::Role { .. } => {
                 return Err(format!("{named} is a role, which an expression can't read"));
+            }
+            FieldType::RealList | FieldType::IntegerList(_) => {
+                return Err(format!(
+                    "{named} is a list of numbers, which an expression can't read"
+                ));
             }
             FieldType::Other(what) => {
                 return Err(format!("{named} is {what}, which an expression can't read"));
