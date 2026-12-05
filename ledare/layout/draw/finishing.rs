@@ -859,8 +859,10 @@ impl Finishing<'_, '_> {
         let mut drawn = Vec::new();
         let mut plated = Vec::new();
         for (k, devices) in pools.devices.iter().enumerate() {
-            // A subcell's own drawing counts those that its part names; a
-            // pool of none of them is the rows' check of what it owns.
+            // A subcell's own drawing counts those that its part names, and
+            // a pool of none of them is held to none: a plate of it is one
+            // that its part doesn't own, refused here rather than by its
+            // placer, a level late.
             let owned = devices.iter().any(|d| self.owns(d));
             let expected: i64 = (devices.iter())
                 .map(|d| match self.part() {
@@ -868,36 +870,39 @@ impl Finishing<'_, '_> {
                     Some(part) => units::counted(part, d, pools.multiplier(d)),
                 })
                 .sum();
-            if owned && total[k] != expected {
+            if total[k] != expected {
                 let who = devices.join(" and ");
                 let in_part = devices.iter().any(|d| {
                     self.part()
                         .is_some_and(|p| p.units.iter().any(|u| u.device == *d))
                 });
-                problems.push(if from[k].is_empty() && !in_part && devices.len() == 1 {
-                    format!(
-                        "{who} has {expected} devices in the schematic but {} in the layout",
-                        total[k]
-                    )
-                } else {
-                    let counted_in = if self.part().is_some() {
-                        "the subcell's part"
+                problems.push(
+                    if owned && from[k].is_empty() && !in_part && devices.len() == 1 {
+                        format!(
+                            "{who} has {expected} devices in the schematic but {} in the layout",
+                            total[k]
+                        )
                     } else {
-                        "the schematic"
-                    };
-                    let mut of: Vec<String> = vec![format!("{} of its own shapes'", own[k])];
-                    of.extend(
-                        (from[k].iter()).map(|(name, n)| format!("{n} of the subcell {name}'s")),
-                    );
-                    format!(
-                        "{who} {} {expected} {} in {counted_in} but {} {} in the layout, {}",
-                        if devices.len() == 1 { "has" } else { "have" },
-                        if expected == 1 { "unit" } else { "units" },
-                        total[k],
-                        units::plates_word(total[k]),
-                        of.join(", ")
-                    )
-                });
+                        let counted_in = if self.part().is_some() {
+                            "the subcell's part"
+                        } else {
+                            "the schematic"
+                        };
+                        let mut of: Vec<String> = vec![format!("{} of its own shapes'", own[k])];
+                        of.extend(
+                            (from[k].iter())
+                                .map(|(name, n)| format!("{n} of the subcell {name}'s")),
+                        );
+                        format!(
+                            "{who} {} {expected} {} in {counted_in} but {} {} in the layout, {}",
+                            if devices.len() == 1 { "has" } else { "have" },
+                            if expected == 1 { "unit" } else { "units" },
+                            total[k],
+                            units::plates_word(total[k]),
+                            of.join(", ")
+                        )
+                    },
+                );
             }
             if total[k] > 0 {
                 drawn.push(DrawnUnits {

@@ -2407,51 +2407,53 @@ reads each rectangle as a plate, are refused. The recognition reads a plate
 under every pair of layers that the PDK declares and refuses a pair under which
 it is no capacitor's, so `finish` and the recognition agree only where a PDK
 declares one bottom layer for each plate layer, as both shipped PDKs do. A
-subcell's own drawing writes its count of each in its cell (`Geometry.units`),
-its own shapes' and those that its callees' cells record; a placer reads each
-subcell's record, which names a set of capacitors that a plate can't tell apart
-whole, once, of a count more than none, holds it to the subcell's part's count,
-refusing a difference by the placement's name, and only then adds it to its own;
-and the block holds its sum to the multipliers. The drawing's tally of what it
-drew (the golden drawing's `devices`) takes each capacitor's count from those
-plates, a set of several dealt by their counts in the checked plan, never from
-its rows' patterns or its subcells' parts, so a tally that disagrees with the
-shapes reaches no golden. So a drawing with a plate left out of its shapes is
-refused at its own `finish`, whatever its pattern and its plan say, and a
-subcell whose record is other than its part where it is placed, as a placer is
-given a subcell's part and its cells and nothing else ("A child's layout never
-depends on its parent."). A block's cell records none, as nothing places it as a
-subcell, so that no reader of a block's cells reruns for the record. *Rejected:*
-crediting a subcell with its part's count, as `finish` credited it with a whole
-device (a subcell that draws other than its plan would pass wherever the plan
-sums right); counting a drawing's units by its rows' patterns (a plate left out
-of the shapes would pass wherever the pattern is right); a placer counting its
-subcells' cells' plates itself (each level would count every plate below it
-again, where the record is the count that the subcell's own `finish` held); the
-turned record keeping a device once, at its first turn (a subcell's units of a
-square capacitor at two turns would all stand at the first once placed); and a
-subcell's record keeping only quarter turns (a placement may yet turn an upright
-plate a quarter, which a record that left it out couldn't say). *Rejected:* the
-placement kept to the GDS writer (some fifteen readers of the cells, each silent
-where it missed one); the subcell inlined at `finish`'s start (an ownership
-filter in each check, G13 finishing the subcell's metal, cuts and gates again,
-and its records overwritten by the cell's); its statements merged into the
-cell's (each would cover the other's cuts on its nets, its allowance would be
-reported for the cell's routing, and a via's name would mean two vias);
-ownership inferred from geometry or names, a scope's box or a name made up for a
-cut (a parent's strap or tap within the box, a name spelled like a made-up one,
-or a line both drew, would take the other drawing's statement); its rows'
-records merged into the cell's (they would be drawn again in the wrong frame,
-and the source taps would find its fingers in the cell's rows); a cut that two
-drawings draw kept with both owners (one physical cut, which `_relax`'s records,
-the end pads' outcomes, the redundant cuts' count of a via's cuts and the DMF.5
-reader each key by where it stands: each would have to resolve two owners by
-geometry, and the two drawings' outcomes of one end could disagree); each
-subcell's dummies kept as its own, renamed, as they were (parallel devices on
-the same nets, which the recognition can't tell apart, and LVS merges anyway);
-the recognition taking a finger of identical dummies as any of them (it would
-count each dummy's fingers wrong, and the dummies' check of counts would need a
-rule of its own for them).
+subcell's own drawing holds each such set to its part's count, none for a set
+that its part doesn't name, so a plate of a capacitor outside its part is
+refused where it is drawn, not by its placer a level late, and writes its count
+of each in its cell (`Geometry.units`), its own shapes' and those that its
+callees' cells record; a placer reads each subcell's record, which names a set
+of capacitors that a plate can't tell apart whole, once, of a count more than
+none, holds it to the subcell's part's count, refusing a difference by the
+placement's name, and only then adds it to its own; and the block holds its sum
+to the multipliers. The drawing's tally of what it drew (the golden drawing's
+`devices`) takes each capacitor's count from those plates, a set of several
+dealt by their counts in the checked plan, never from its rows' patterns or its
+subcells' parts, so a tally that disagrees with the shapes reaches no golden. So
+a drawing with a plate left out of its shapes is refused at its own `finish`,
+whatever its pattern and its plan say, and a subcell whose record is other than
+its part where it is placed, as a placer is given a subcell's part and its cells
+and nothing else ("A child's layout never depends on its parent."). A block's
+cell records none, as nothing places it as a subcell, so that no reader of a
+block's cells reruns for the record. *Rejected:* crediting a subcell with its
+part's count, as `finish` credited it with a whole device (a subcell that draws
+other than its plan would pass wherever the plan sums right); counting a
+drawing's units by its rows' patterns (a plate left out of the shapes would pass
+wherever the pattern is right); a placer counting its subcells' cells' plates
+itself (each level would count every plate below it again, where the record is
+the count that the subcell's own `finish` held); the turned record keeping a
+device once, at its first turn (a subcell's units of a square capacitor at two
+turns would all stand at the first once placed); and a subcell's record keeping
+only quarter turns (a placement may yet turn an upright plate a quarter, which a
+record that left it out couldn't say). *Rejected:* the placement kept to the GDS
+writer (some fifteen readers of the cells, each silent where it missed one); the
+subcell inlined at `finish`'s start (an ownership filter in each check, G13
+finishing the subcell's metal, cuts and gates again, and its records overwritten
+by the cell's); its statements merged into the cell's (each would cover the
+other's cuts on its nets, its allowance would be reported for the cell's
+routing, and a via's name would mean two vias); ownership inferred from geometry
+or names, a scope's box or a name made up for a cut (a parent's strap or tap
+within the box, a name spelled like a made-up one, or a line both drew, would
+take the other drawing's statement); its rows' records merged into the cell's
+(they would be drawn again in the wrong frame, and the source taps would find
+its fingers in the cell's rows); a cut that two drawings draw kept with both
+owners (one physical cut, which `_relax`'s records, the end pads' outcomes, the
+redundant cuts' count of a via's cuts and the DMF.5 reader each key by where it
+stands: each would have to resolve two owners by geometry, and the two drawings'
+outcomes of one end could disagree); each subcell's dummies kept as its own,
+renamed, as they were (parallel devices on the same nets, which the recognition
+can't tell apart, and LVS merges anyway); the recognition taking a finger of
+identical dummies as any of them (it would count each dummy's fingers wrong, and
+the dummies' check of counts would need a rule of its own for them).
 
 **Blocks' layouts are made from the parameters their schematic was made from.**
 A block remembers the generator and parameters that made it (`Block.origin`, not
