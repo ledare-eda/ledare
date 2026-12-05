@@ -9355,3 +9355,58 @@ fn reflected_overflow_aspect_refusal_prints_identical_cell_count() {
         }
     }
 }
+
+/// `ExactCoord::span_f64` subtracts rational endpoints exactly in `S384` before
+/// rounding to `f64`, so tiny positive spans whose `i128` cross-products
+/// overflow stay strictly positive and bit-for-bit invariant under reflection.
+#[test]
+fn exact_coord_span_f64_stays_positive_and_reflection_invariant_on_wide_cross_products() {
+    use crate::mesh::coords::ExactCoord;
+
+    // `H = 4_200_105`, `q = 40_001`, `f = H + 2^-40`:
+    // `lo = 3H - 2^-40 - f / q` and `hi = 3H - 2^-40 - (f - 2 * 2^-40) / q`
+    // have exact span `(2 * 2^-40) / q = 2^-39 / 40_001 ~ 4.54736e-17`, while
+    // `hi.num * lo.den` overflows `i128` when reduced denominators differ.
+    let h: i128 = 4_200_105;
+    let q: i128 = 40_001;
+    let scale: i128 = 1i128 << 40;
+    let f_scaled: i128 = h * scale + 1;
+    let base_scaled: i128 = 3 * h * scale - 1;
+    let den_common: i128 = q * scale;
+    let lo_num = base_scaled * q - f_scaled;
+    let hi_num = base_scaled * q - (f_scaled - 2);
+    // Reduce `lo` and `hi` by gcd so `lo.den != hi.den` and `hi.num * lo.den`
+    // overflows `i128`, exercising the `S384` exact subtraction path.
+    let lo = ExactCoord::from_ratio(lo_num, den_common);
+    let hi = ExactCoord::from_ratio(hi_num, den_common);
+    assert_ne!(lo.den, hi.den);
+    assert!(hi.num.checked_mul(lo.den).is_none());
+
+    let span_orig = ExactCoord::span_f64(lo, hi);
+    assert!(
+        span_orig > 0.0,
+        "exact span must remain strictly positive, got {span_orig:e}"
+    );
+    let expected = 2.0_f64.powi(-39) / (q as f64);
+    assert!(
+        (span_orig - expected).abs() <= expected * 1e-15,
+        "span_orig={span_orig:e}, expected={expected:e}"
+    );
+
+    // Reflect both endpoints about `4H` (`x -> 8H - x`): the reflected span
+    // must match bit-for-bit.
+    let eight_h = 8 * h;
+    let r_lo = ExactCoord::from_ratio(eight_h * hi.den - hi.num, hi.den);
+    let r_hi = ExactCoord::from_ratio(eight_h * lo.den - lo.num, lo.den);
+    let span_refl = ExactCoord::span_f64(r_lo, r_hi);
+    assert_eq!(
+        span_orig.to_bits(),
+        span_refl.to_bits(),
+        "reflected span drifted: orig={span_orig:e} vs refl={span_refl:e}"
+    );
+    assert_eq!(
+        ExactCoord::span_f64(hi, lo).to_bits(),
+        (-span_orig).to_bits()
+    );
+    assert_eq!(ExactCoord::span_f64(lo, lo), 0.0);
+}

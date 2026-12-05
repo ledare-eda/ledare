@@ -13,7 +13,7 @@ use std::num::NonZeroU64;
 use geometry::Rect;
 
 use super::strip_bvh::partition_symmetric_f64;
-use crate::exact::S384;
+use crate::exact::{S384, U384};
 use crate::{Amount, Raised};
 
 /// Maximum binary fraction shift `m + p_max` kept in exact scaled `i128`
@@ -443,14 +443,15 @@ impl ExactCoord {
         {
             return python_format::true_divide_wide(num, den);
         }
-        let qa = lo.num.div_euclid(lo.den);
-        let ra = lo.num.rem_euclid(lo.den);
-        let qb = hi.num.div_euclid(hi.den);
-        let rb = hi.num.rem_euclid(hi.den);
-        let int_diff = qb - qa;
-        let frac_diff = python_format::true_divide_wide(rb, hi.den)
-            - python_format::true_divide_wide(ra, lo.den);
-        (int_diff as f64) + frac_diff
+        let bn = S384::from_i128(hi.num).mul(S384::from_i128(lo.den));
+        let an = S384::from_i128(lo.num).mul(S384::from_i128(hi.den));
+        let diff = bn.sub(an);
+        if diff.mag.is_zero() {
+            return 0.0;
+        }
+        let den = U384::from_u128(lo.den as u128).mul(U384::from_u128(hi.den as u128));
+        let mag = U384::div_to_f64(diff.mag, den);
+        if diff.neg { -mag } else { mag }
     }
 }
 

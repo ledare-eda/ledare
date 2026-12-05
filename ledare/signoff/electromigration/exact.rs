@@ -141,8 +141,8 @@ impl U384 {
         out
     }
 
-    /// Exact integer ceiling division `ceil(self / divisor)` for `0 < divisor < 2^383`.
-    pub(crate) fn div_ceil(self, divisor: Self) -> Self {
+    /// Exact integer division `(quotient, remainder)` for `0 < divisor < 2^383`.
+    pub(crate) fn div_rem(self, divisor: Self) -> (Self, Self) {
         debug_assert!(!divisor.is_zero(), "U384 division by zero");
         debug_assert!(divisor.0[5] < (1u64 << 63), "U384 divisor headroom");
         let mut q = Self::ZERO;
@@ -157,10 +157,52 @@ impl U384 {
                 q.0[bit / 64] |= 1u64 << (bit % 64);
             }
         }
-        if !r.is_zero() {
-            q = q.add(Self::ONE);
+        (q, r)
+    }
+
+    /// Exact integer ceiling division `ceil(self / divisor)` for `0 < divisor < 2^383`.
+    pub(crate) fn div_ceil(self, divisor: Self) -> Self {
+        let (q, r) = self.div_rem(divisor);
+        if r.is_zero() { q } else { q.add(Self::ONE) }
+    }
+
+    /// Correctly rounded (round-to-nearest-even) IEEE-754 `f64` quotient
+    /// `num / den` for positive `num, den < 2^255` (normal finite result).
+    pub(crate) fn div_to_f64(num: Self, den: Self) -> f64 {
+        debug_assert!(!den.is_zero(), "U384 division by zero");
+        debug_assert!(num.bit_len() <= 255 && den.bit_len() <= 255);
+        if num.is_zero() {
+            return 0.0;
         }
-        q
+        let mut exp = num.bit_len() as i32 - den.bit_len() as i32;
+        let less = if exp >= 0 {
+            num < den.shl(exp as u32)
+        } else {
+            num.shl((-exp) as u32) < den
+        };
+        if less {
+            exp -= 1;
+        }
+        let shift = 52 - exp;
+        let (a, b) = if shift >= 0 {
+            (num.shl(shift as u32), den)
+        } else {
+            (num, den.shl((-shift) as u32))
+        };
+        let (q_u384, r) = a.div_rem(b);
+        let mut q = q_u384.0[0];
+        match r.shl(1).cmp(&b) {
+            Ordering::Greater => q += 1,
+            Ordering::Equal if (q & 1) != 0 => q += 1,
+            Ordering::Less | Ordering::Equal => {}
+        }
+        if q == (1u64 << 53) {
+            q >>= 1;
+            exp += 1;
+        }
+        let exp_bits = ((exp + 1023) as u64) << 52;
+        let frac_bits = q & ((1u64 << 52) - 1);
+        f64::from_bits(exp_bits | frac_bits)
     }
 
     pub(crate) fn checked_mul(self, other: Self) -> Option<Self> {
