@@ -2835,6 +2835,35 @@ a parameter that a bench can't set (Python callers set every kind, and a bench
 leaves the field at its default); lists of bools and strings, which no type has
 asked for, and a list of strings is a repeated role's.
 
+**Every expression reads an element of a list or a map of quantities of the
+block's parameters or requirements, `r().plates[0]`, `r().plates[-1]`,
+`p().levels["low"]`, wherever it reads `p()` and `r()`, a bench's values, a
+formula and a hook's as a spec's expectation does; the list or the map whole, or
+a range of a list, is several figures, which only an expectation's value of
+several reads.** The ADC's DAC driver drives an array of thirteen plates, each
+with its own capacitance, bottom-plate parasitic and series resistance, which
+its bench's fixtures wire plate by plate and its children's requirements read
+from one list each: held as requirements, the parent's bench reads each plate's
+figure from them, where it had restated the thirteen literals in two fixtures
+and seven calls, which nothing held to the children's. The checker typed such a
+path (`read_path`), the runner walked it (`walk`), and the checker's own word
+for a list read whole was to read `p().steps[0]`, but the expression's reader
+refused it outside a spec's expectation as a subscript: it took a key there of
+`pdk()`, an axis and `schematic()` alone (`holds_own`). A list's position is an
+integer written, from the end where it is negative, as an expectation's is; the
+checker reads no file's values, so it can't hold a position to the list's
+length, and the run refuses a position that the file's list lacks, and a key
+that its map lacks, as it refuses a measure's
+(`//ledare/spec/runner:runner_test`). A measure's map's key stays an
+expectation's, and a bench has no measure. *Rejected:* a field for each plate's
+figure (a block's requirements would be its uses' counts, as a type's parameters
+would be, "A type's repeated quantity parameter is a list of expressions, ...");
+the figures written in the bench (two places, the parent's copy and the list
+that its children read, which nothing holds alike); a computed position,
+`r().plates[k]` of a formula `k` (an index is a table's key, read of an axis
+alone, "A table of cases chosen by an axis of the block's own is a formula,
+...", and a written position is what each element's use states).
+
 **The checker checks a bench and a spec that reads it against the descriptors of
 the block's parameters and requirements and of `ledare.Condition`, against each
 type's description, as `ledare_measurement` makes it (`MeasurementType`: its

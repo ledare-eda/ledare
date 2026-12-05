@@ -27,6 +27,9 @@ message TestParameters {
   Sizes sizes = 5;
   // An exact length, which an expression reads as a quantity of length.
   ledare.Length unit_length = 6;
+  // Figures by name, of which an expression reads one by its key,
+  // `p().levels["low"]`.
+  map<string, ledare.Quantity> levels = 7 [(ledare.dimension) = "V"];
 }
 
 message Sizes {

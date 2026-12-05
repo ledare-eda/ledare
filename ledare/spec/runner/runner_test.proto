@@ -25,6 +25,10 @@ message TestParameters {
 
 message TestRequirements {
   ledare.Quantity load = 1 [(ledare.dimension) = "F"];
+  // A list and a map, of which a bench's value reads an element,
+  // `r().loads[1]`, `r().named_loads["heavy"]`.
+  repeated ledare.Quantity loads = 2 [(ledare.dimension) = "F"];
+  map<string, ledare.Quantity> named_loads = 3 [(ledare.dimension) = "F"];
 }
 
 message ProbeParameters {
