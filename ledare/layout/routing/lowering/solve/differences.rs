@@ -19,10 +19,10 @@
 //! order; `Growing`, which holds `Tied`'s paths between its classes, gives
 //! lengths alone, which no order of relaxing the edges changes. `optimum`
 //! takes the variables and the edges by index, in their order, and its
-//! search breaks a tie of distance by the lower index; the points at the least, which its caller reads, are the
-//! same whichever optimal flow it finds. The cycle check instead receives
-//! variables indexed in sorted-name order by
-//! `Constraints::check_differences`. The indices only identify variables:
+//! search breaks a tie of distance by the lower index; the points at the
+//! least, which its caller reads, are the same whichever optimal flow it
+//! finds. The cycle check instead receives variables indexed in sorted-name
+//! order by `Constraints::check_differences`. The indices only identify variables:
 //! its passes relax edges in input order, which sets the predecessors and
 //! so the cycle that a conflict names. No traversal depends on a hash's
 //! iteration order (decisions.md, "Results are reproducible, ...").

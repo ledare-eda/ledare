@@ -504,7 +504,12 @@ fn random_differences_asked_between_additions_are_those_given_at_once() {
     // time, some an exact reverse of one added before, which ties two
     // variables, some closing a cycle that adds up to more than nothing,
     // with distances asked between them; each distance asked, or the
-    // conflict, is what the differences given all at once give.
+    // conflict, is what the differences given all at once give. Distances
+    // mostly below nothing keep most systems free of a cycle for a good many
+    // steps. An exact reverse that `still_checked` grew rather than finding
+    // the classes again would give the same distances, over a cycle of
+    // nothing between two classes: the classes' merging is
+    // `Tied::new`'s, which no distance shows, and this asks only distances.
     let names = [
         "$zero", "$row.top", "p", "q", "v0", "v1", "v2", "v3", "v4", "v5",
     ];
@@ -521,7 +526,7 @@ fn random_differences_asked_between_additions_are_those_given_at_once() {
             } else {
                 let a = names[numbers.below(names.len())];
                 let b = names[numbers.below(names.len())];
-                (a, b, numbers.below(11) as i64 - 7)
+                (a, b, numbers.below(9) as i64 - 7)
             };
             steps.push(step);
             add(&mut c, step.0, step.1, step.2, &format!("step {k}"));

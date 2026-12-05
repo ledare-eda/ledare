@@ -4354,46 +4354,46 @@ growing them all. Queries that add no edge, as the sides' after the solve, keep
 every path that they ask. *Rejected:* the check and the classes' paths found
 again after every difference added (on the 8-bit `blocks/cdac`, the decide
 pass's completion took 25 to 37 s so, as the machine's load varied, and takes 3
-to 7 s with the paths kept, at the same peak memory, 1.22 GB). The metric
-solve's comes from a deletion filter (drop rows, a chunk at a time, keeping each
-drop where the rest still can't hold), from the smallest group of rows sharing
-variables that can't hold, then the rows that CP-SAT's assumptions single out of
-it (a core: each row enforced by a literal that the solve assumes), all in one
-call of the native solver ("The metric solve runs CP-SAT, ..."), its solves in
-integers, which also catch a contradiction on the grid alone (a free centre
-between two points an odd number of grid steps apart). Every solve of the
-narrowing is so guarded, its own form, in which its first solve finds the core,
-so that each of its solves takes the same path. Only the first solve's rows can
-be in a conflict: the fixed rows of the solves after it (the wire length, the
-extent, the tie-breaks) are the solver's own, and an infeasible verdict there
-stays its fault. The origin is left out at 0, and an equality's two differences
-of one reason are one unit, kept or dropped together: a half kept alone and
-shown as the equality would state more than the conflict needs, and could make
-another row unneeded. The search shares the solve's budget and reports the rows
-narrowed so far where it runs out, and a conflict's sum is found and checked in
-exact integers, so that the report doesn't rest on the solver. Without binaries
-and without a sum, the rows hold over the rationals, as rows that can't hold in
-integers, each of them needed, and can't in rationals either, are an irreducible
-set of a linear system, whose rows add up to nothing in one way only, but for
-its scale, which `certificates::certificate` finds; but they may hold only
-beyond the box that every coordinate stands in, as x >= 2^31 + 1 grid units
-does. So an exact elimination of their variables one at a time, with the box's
-bounds (`certificates::in_the_box`, Fourier-Motzkin, each inequality counting
-the rows that it adds up), tells whether they could hold off the grid within the
-box, which the report then says, or adds the box's bounds that their sum needs
-to them, which the report lists as rows. Where eliminating a variable would
-build more than 4,096 inequalities, which it counts before it builds them, it
-gives up, and the report claims neither: five equalities near the box's top,
-which could hold off the grid within it, took half a minute and hundreds of MiB
-to tell so, outside the solve's budget. *Rejected:* taking a conflict without a
-sum for the grid's, as before (x >= 2^31 + 1 has none, and can't hold off the
-grid in the box either); an exact simplex (more code, for conflicts of a few
-rows); a linear program's IIS, the relaxation's (a grid contradiction has none,
-and it needn't be irreducible in integers), from HiGHS, or from the duals of an
-elastic relaxation, as before (each a linear solver beside CP-SAT, which has no
-duals); a deletion filter one row at a time over the whole solve (a solve per
-row, of thousands); the duals' floating multipliers as the sum (rounding could
-print a sum that doesn't hold); one line per order list
+to 7 s with the paths kept; its peak memory is 1.22 GB either way, commit
+6064cf04d). The metric solve's comes from a deletion filter (drop rows, a chunk
+at a time, keeping each drop where the rest still can't hold), from the smallest
+group of rows sharing variables that can't hold, then the rows that CP-SAT's
+assumptions single out of it (a core: each row enforced by a literal that the
+solve assumes), all in one call of the native solver ("The metric solve runs
+CP-SAT, ..."), its solves in integers, which also catch a contradiction on the
+grid alone (a free centre between two points an odd number of grid steps apart).
+Every solve of the narrowing is so guarded, its own form, in which its first
+solve finds the core, so that each of its solves takes the same path. Only the
+first solve's rows can be in a conflict: the fixed rows of the solves after it
+(the wire length, the extent, the tie-breaks) are the solver's own, and an
+infeasible verdict there stays its fault. The origin is left out at 0, and an
+equality's two differences of one reason are one unit, kept or dropped together:
+a half kept alone and shown as the equality would state more than the conflict
+needs, and could make another row unneeded. The search shares the solve's budget
+and reports the rows narrowed so far where it runs out, and a conflict's sum is
+found and checked in exact integers, so that the report doesn't rest on the
+solver. Without binaries and without a sum, the rows hold over the rationals, as
+rows that can't hold in integers, each of them needed, and can't in rationals
+either, are an irreducible set of a linear system, whose rows add up to nothing
+in one way only, but for its scale, which `certificates::certificate` finds; but
+they may hold only beyond the box that every coordinate stands in, as x >= 2^31
+\+ 1 grid units does. So an exact elimination of their variables one at a time,
+with the box's bounds (`certificates::in_the_box`, Fourier-Motzkin, each
+inequality counting the rows that it adds up), tells whether they could hold off
+the grid within the box, which the report then says, or adds the box's bounds
+that their sum needs to them, which the report lists as rows. Where eliminating
+a variable would build more than 4,096 inequalities, which it counts before it
+builds them, it gives up, and the report claims neither: five equalities near
+the box's top, which could hold off the grid within it, took half a minute and
+hundreds of MiB to tell so, outside the solve's budget. *Rejected:* taking a
+conflict without a sum for the grid's, as before (x >= 2^31 + 1 has none, and
+can't hold off the grid in the box either); an exact simplex (more code, for
+conflicts of a few rows); a linear program's IIS, the relaxation's (a grid
+contradiction has none, and it needn't be irreducible in integers), from HiGHS,
+or from the duals of an elastic relaxation, as before (each a linear solver
+beside CP-SAT, which has no duals); a deletion filter one row at a time over the
+whole solve (a solve per row, of thousands); the duals' floating multipliers as
+the sum (rounding could print a sum that doesn't hold); one line per order list
 (`crossing_tracks bottom_to_top([...])`) rather than per adjacent pair (which
 pair contradicts is the point); a period of up to 4 (above); up to 32, each
 tried in every pass (on the mirror bank, whose slow cycle a fast one overtakes
