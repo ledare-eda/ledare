@@ -31,8 +31,8 @@ const DIFFUSION: &str = "diff";
 /// The rules that read each part of the cell, which crosses to the crate
 /// only for a cell whose groups ask for one of them (matching_measures.py's
 /// `READS_OTHERS` and the rest).
-const READS_OTHERS: &str = "compactness";
-const READS_UNDER: &str = "no unrelated conductors";
+const READS_OTHERS: &str = matching_measures::COMPACTNESS;
+const READS_UNDER: &str = matching_measures::NO_UNRELATED;
 const READS_CONTACTS: &str = matching_measures::SAME_CONTACTS;
 const READS_WELLS: &str = matching_measures::SAME_WELL_EDGES;
 

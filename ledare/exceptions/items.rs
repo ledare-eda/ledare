@@ -7,15 +7,18 @@
 //! here that checks the textual form of an item as the check's failure names
 //! it. No PDK name appears anywhere in this module.
 
+use circuit_rust_proto::ledare::match_group::Electrical;
+
 /// Function validating the item string for one check key; returns `Some(reason)`
 /// when the item is malformed, or `None` when well-formed.
 pub type ItemValidator = fn(&str) -> Option<String>;
 
 /// The rules of matched groups that the symmetry test checks, which the
 /// matching test doesn't: the drops (a check of their own) and the coupling
-/// (the symmetry check's).
-const DROPS: &str = "same drops";
-const COUPLING: &str = "same coupling";
+/// (the symmetry check's), their properties' names in the crate
+/// `match_properties`.
+const DROPS: &str = match_properties::electrical(Electrical::WIRING_DROP_MATCH).former;
+const COUPLING: &str = match_properties::electrical(Electrical::EQUAL_COUPLING_PER_UNIT).former;
 
 /// How the symmetry test names a parasitic that it compares with its mirror
 /// image's.

@@ -51,10 +51,10 @@ use pdk_rust_proto::ledare::{LayoutRules, Pdk};
 pub const ROUNDING: f64 = 1e-9;
 
 /// GF180MCU's MP.9, the rule of `NON_MINIMUM_SIZE`.
-pub const NON_MINIMUM: &str = "non-minimum size";
+pub const NON_MINIMUM: &str = matching_measures::NON_MINIMUM;
 
 /// GF180MCU's MP.6, the rule of `EQUAL_WIRING`.
-pub const SAME_WIRING: &str = "same wiring";
+pub const SAME_WIRING: &str = matching_measures::SAME_WIRING;
 
 /// Of the largest member's wiring on a net (matching_wiring.py's `WIRING`).
 const WIRING: f64 = 0.10;
@@ -73,7 +73,10 @@ const GATE: &str = "poly";
 /// The rules that weigh a channel's diffusion and the wells near it, which
 /// no rule measures on a strip of another conductor than the gate's
 /// (matching_passives.py's `CHANNEL`).
-const CHANNEL: [&str; 2] = ["same diffusion lengths", "same well edges"];
+const CHANNEL: [&str; 2] = [
+    matching_measures::SAME_DIFFUSION_LENGTHS,
+    matching_measures::SAME_WELL_EDGES,
+];
 
 /// Why the report stopped: its error, in the words that the report keeps,
 /// or what the Python raised, the last line of its traceback.
@@ -198,80 +201,14 @@ fn wiring_fault(failure: WiringFailure) -> Fault {
 }
 
 /// The rule of each geometric intent, by its number in circuit.proto's
-/// `MatchGroup.Geometry` (intents.py's `GEOMETRY`).
+/// `MatchGroup.Geometry`, its name in the crate `match_properties`.
 fn rule_of(property: i32) -> Option<&'static str> {
-    Some(match property {
-        1 => "unit devices",
-        2 => "gate direction",
-        3 => "distance",
-        4 => "current direction",
-        5 => "interdigitation",
-        6 => "dummies",
-        7 => "same diffusion lengths",
-        8 => "same metal",
-        9 => "common centroid",
-        10 => "dispersion",
-        11 => "compactness",
-        12 => "same well edges",
-        13 => "no unrelated conductors",
-        14 => "no MIM above",
-        15 => "non-minimum size",
-        16 => "same well",
-        17 => "same wiring",
-        18 => "same contact positions",
-        _ => return None,
-    })
+    match_properties::geometry_of(property).map(|named| named.former)
 }
-
-/// The presets' intents (intents.py's `MINIMAL`, `MODERATE` and `PRECISE`):
-/// minimal's the first three, the same well and the same contact positions;
-/// moderate's those, the five after the first three, no MIM above, the
-/// non-minimum size and the same wiring; precise's every one.
-const MINIMAL: &[i32] = &[1, 2, 3, 16, 18];
-const MODERATE: &[i32] = &[1, 2, 3, 16, 18, 4, 5, 6, 7, 8, 14, 15, 17];
-const PRECISE: &[i32] = &[
-    1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18,
-];
-const PRESETS: [(&str, &[i32]); 3] = [
-    ("minimal", MINIMAL),
-    ("moderate", MODERATE),
-    ("precise", PRECISE),
-];
 
 /// A display label of a group's geometric intents, `properties`
-/// (intents.py's `geometric_grade`): the preset that it is, or that preset
-/// "without" some of its intents, where the preset nearest the set, by the
-/// intents that it leaves out and adds together, holds it, ties to the
-/// smaller; "custom" otherwise, and of no intent.
-pub fn grade(properties: &[i32]) -> String {
-    let found: BTreeSet<i32> = properties.iter().copied().collect();
-    if found.is_empty() {
-        return "custom".to_string();
-    }
-    let distance = |preset: &[i32]| {
-        let preset: BTreeSet<i32> = preset.iter().copied().collect();
-        found.symmetric_difference(&preset).count()
-    };
-    let mut nearest = PRESETS[0];
-    for candidate in &PRESETS[1..] {
-        if distance(candidate.1) < distance(nearest.1) {
-            nearest = *candidate;
-        }
-    }
-    let (label, preset) = nearest;
-    let preset: BTreeSet<i32> = preset.iter().copied().collect();
-    if !found.is_subset(&preset) {
-        return "custom".to_string();
-    }
-    let left: Vec<&str> = (preset.difference(&found))
-        .filter_map(|&p| rule_of(p))
-        .collect();
-    if left.is_empty() {
-        label.to_string()
-    } else {
-        format!("{label} without {}", in_words(&left))
-    }
-}
+/// (intents.py's `geometric_grade`), the crate `match_properties`'.
+pub use match_properties::grade;
 
 /// `name`'s key by its letters and numbers (matching_rules.py's `natural`).
 fn key(name: &str) -> Vec<NamePart> {

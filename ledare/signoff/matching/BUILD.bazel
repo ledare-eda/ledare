@@ -36,6 +36,8 @@ rust_library(
         "//ledare:listing_rust",
         "//ledare:literals_rust",
         "//ledare:python_format_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/circuit:match_properties_rust",
         "//third_party/cpython:textwrap",
     ],
 )
@@ -134,6 +136,7 @@ rust_library(
     edition = RUST_EDITION,
     deps = [
         "//ledare:python_format_rust",
+        "//ledare/circuit:match_properties_rust",
     ],
 )
 
@@ -242,6 +245,7 @@ rust_library(
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",
+        "//ledare/circuit:match_properties_rust",
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout/model:cell_library_rust",
         "//ledare/layout/model:cell_tree_rust",
@@ -460,6 +464,8 @@ rust_library(
     deps = [
         ":matching_rules_rust",
         "//ledare:python_format_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/circuit:match_properties_rust",
         "//ledare/layout/model:geometry_rust",
         "//ledare/layout/model:tech_rust",
         "//ledare/signoff:exact_rust",

@@ -7,6 +7,14 @@
 
 use super::*;
 
+/// The presets' intents by their numbers (intents.py's `MINIMAL`,
+/// `MODERATE` and `PRECISE`).
+const MINIMAL: &[i32] = &[1, 2, 3, 16, 18];
+const MODERATE: &[i32] = &[1, 2, 3, 16, 18, 4, 5, 6, 7, 8, 14, 15, 17];
+const PRECISE: &[i32] = &[
+    1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18,
+];
+
 #[test]
 fn a_group_is_graded_as_intents_py_grades_it() {
     assert_eq!(grade(&[]), "custom");

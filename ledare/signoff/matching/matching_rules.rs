@@ -11,35 +11,27 @@
 //! "No action's program contains a test's judging code");
 //! matching_rules_test.py holds the two's rules alike. Names are UTF-8 strings.
 
-/// A matched group's level of geometric matching, lowest first (`LEVELS`).
-pub const LEVELS: [&str; 3] = ["minimal", "moderate", "precise"];
+use match_properties::{GEOMETRY, PRESETS, lowest};
 
-/// How a level names the rules that a group is without: "minimal without
-/// same well" (`WITHOUT`).
-pub const WITHOUT: &str = " without ";
+pub use match_properties::{WITHOUT, in_words};
+
+/// A matched group's level of geometric matching, lowest first (`LEVELS`),
+/// the presets' names.
+pub const LEVELS: [&str; 3] = [PRESETS[0].0, PRESETS[1].0, PRESETS[2].0];
 
 /// The rules, in the order they are reported, each with the rank in
-/// `LEVELS` of the lowest level that asks for it (`RULES`).
-pub const RULES: [(&str, usize); 18] = [
-    ("unit devices", 0),
-    ("gate direction", 0),
-    ("distance", 0),
-    ("current direction", 1),
-    ("interdigitation", 1),
-    ("dummies", 1),
-    ("same diffusion lengths", 1),
-    ("same metal", 1),
-    ("common centroid", 2),
-    ("dispersion", 2),
-    ("compactness", 2),
-    ("same well edges", 2),
-    ("no unrelated conductors", 2),
-    ("no MIM above", 1),
-    ("non-minimum size", 1),
-    ("same well", 0),
-    ("same wiring", 1),
-    ("same contact positions", 0),
-];
+/// `LEVELS` of the lowest level that asks for it (`RULES`): each geometric
+/// property's name in the crate `match_properties`, in the order of their
+/// numbers, and its preset.
+pub const RULES: [(&str, usize); 18] = {
+    let mut found = [("", 0); 18];
+    let mut at = 0;
+    while at < GEOMETRY.len() {
+        found[at] = (GEOMETRY[at].former, lowest(GEOMETRY[at].property));
+        at += 1;
+    }
+    found
+};
 
 /// Whether `rule` is one of the check's (`rule in RULES`).
 pub fn is_rule(rule: &str) -> bool {
@@ -186,18 +178,6 @@ pub fn three_digits(value: f64) -> String {
         text.trim_end_matches('0').trim_end_matches('.').to_string()
     } else {
         text
-    }
-}
-
-/// `items` as a list in words: "a", "a and b", "a, b and c" (`in_words`).
-pub fn in_words<S: AsRef<str>>(items: &[S]) -> String {
-    match items {
-        [] => String::new(),
-        [one] => one.as_ref().to_string(),
-        [rest @ .., last] => {
-            let rest: Vec<&str> = rest.iter().map(AsRef::as_ref).collect();
-            format!("{} and {}", rest.join(", "), last.as_ref())
-        }
     }
 }
 

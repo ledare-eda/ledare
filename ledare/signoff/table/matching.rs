@@ -18,6 +18,7 @@
 //! matching_reading.py sets them on table.py's. A guideline's line gets its
 //! basis here, as `_matching_basis_lines` gives it, not in the hazard loop.
 
+use circuit_rust_proto::ledare::match_group::Geometry;
 use estimated_figure_rust_proto::ledare::EstimatedFigure;
 use listing::{Dict, Entry, Taken};
 use matching_reading::{CHECK, apply_known, apply_taking, as_taken, mark_known, rules_of};
@@ -43,7 +44,7 @@ mod tests;
 
 /// The matching rule that a group's waivers of the keep-off concern,
 /// GF180MCU's MP.10 (`_NO_UNRELATED`).
-const NO_UNRELATED: &str = "no unrelated conductors";
+const NO_UNRELATED: &str = match_properties::geometry(Geometry::NO_UNRELATED_CONDUCTORS).former;
 
 /// The reader of Ledare's estimates whose listing the line's are
 /// (`matching_estimates_listing`), as `--estimate-reader` names it.
@@ -65,7 +66,7 @@ pub const CROSSING: &str = "crossing";
 const SIZES: &str = "Non-minimum size";
 
 /// The rule that the non-minimum size is, and that an estimate holds.
-const SIZE_RULE: &str = "non-minimum size";
+const SIZE_RULE: &str = match_properties::geometry(Geometry::NON_MINIMUM_SIZE).former;
 
 /// What the guideline line adds of its scope (`_matching_basis_lines`).
 const SCOPE: &str =
