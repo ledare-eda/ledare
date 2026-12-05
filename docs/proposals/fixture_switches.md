@@ -77,13 +77,23 @@ code that the loop would have converted.
 - **Its values are bounded,** so that every simulator can realise the law and
   none approximates it unseen ([measured](#the-card-at-its-values-bounds)). The
   validators refuse a value that isn't finite, a resistance outside 1 µΩ to 1e15
-  Ω, an `off` below `on`, and a `width` below 1 nV or below 1e-9 of the
-  threshold's magnitude. A simulator's compiler that can't write a switch within
-  those bounds to its law refuses it where it compiles the deck, naming the
-  element. The law is stated so as to round nowhere that it needn't: the place
-  from the band's centre, never from its low end, which a narrow band's
-  threshold would absorb, and the two resistances' logarithms apart, never their
-  ratio's, which can overflow for finite values.
+  Ω, an `off` below `on`, a threshold more than 1 MV from 0, and a `width`
+  outside 1 nV to 1 MV or below 1e-9 of the threshold's magnitude. A simulator's
+  compiler that can't write a switch within those bounds to its law refuses it
+  where it compiles the deck, naming the element.
+- **Its accuracy is its control's.** On the plateaus the switch is `on` or `off`
+  to its arithmetic's rounding. In the band, its place is of a control that is a
+  double, so it is known to the control's rounding over the width, about 2e-16
+  of the control's magnitude over the width, whatever writes the card; and the
+  resistance's logarithm has a slope of at most `1.5 ln(off / on)` in the place.
+  The conductance in the band is the law's to the product of the two: 2 in
+  100,000 at the bounds' worst, a band a billionth of a threshold that is far
+  from 0 and resistances twenty-one decades apart, and below the arithmetic's
+  own rounding, a part in ten billion, for a band of 0.1 V at 3.3 V. The law is
+  stated so as to round nowhere else: the place from the band's centre, never
+  from its low end, which a narrow band's threshold would absorb, and the two
+  resistances' logarithms apart, never their ratio's, which can overflow for
+  finite values.
 - **`vcvs(gain)`** and **`vccs(transconductance)`** have pins `p`, `n`, `cp` and
   `cn`, as parts.py's and circuit.proto's `Vcvs` and `Vccs` have.
 - The control is a net, never a waveform of the element's own. A fixture's
@@ -141,16 +151,24 @@ fixture's own:
 where three things hold, each of which the bench states and none of which the
 elements check:
 
-- **The difference at the sampling edge is at least half the band,** the
-  difference that the nodes have there, not the input's nominal one. Then one
-  switch of the pair is `on` and the other `off` exactly. Inside the band the
-  pair's two resistances are both between the two, and the node's level and its
-  speed depend on the difference.
-- **That difference has stood for long enough before the edge** for the pair's
-  node and the first hold to follow it: some time constants of `on` and their
-  capacitances.
-- **The second hold's transfer after the edge is over before the block reads the
-  decision.**
+- **Through the sampling aperture the difference keeps its sign and stays at
+  least half the band from zero,** the difference that the nodes have, not the
+  input's nominal one. The aperture runs until the clock has left the first
+  hold's band, when that hold is off, not until the clock's middle: a difference
+  that reverses while the hold still conducts is the one that is held. With the
+  clock's fall slowed to 20 ms and the input reversed 0.1 ms after its middle,
+  where the difference was 1 mV for a decision of 3.3 V and the first hold stood
+  at 3.3 V, the decision passed on was 27.8 nV. At half the band or more one
+  switch of the pair is `on` and the other `off` exactly; inside it the pair's
+  two resistances are both between the two, and the node's level and its speed
+  depend on the difference.
+- **The aperture starts a settling time before the clock enters that band:** the
+  time that the pair's node and the first hold take to follow the difference,
+  some time constants of `on` and their capacitances.
+- **The level that the second hold passes on is within the block's thresholds
+  from its setup before the block reads it until it has read it.** The transfer
+  takes some time constants after the first hold is off, and the level then
+  stands until the clock's next fall.
 
 Measured on the pair and one hold alone, with the previous decision the opposite
 one, a band of 20 µV, switches of 1 kΩ and a hold capacitor of 100 fF, the level
@@ -209,8 +227,8 @@ simulator.
 Decks and their scripts in the ignored `scratch/fixture_switch/`, on
 `//third_party/ngspice:ngspice` with the decks' options
 (`klu klu_refine=apply klu_refine_kcl=on`) and the requests' `.spiceinit`
-(`set ngbehavior=hsa`). The switch is 1 kΩ and 1 TΩ throughout, ngspice's own
-`S` too.
+(`set ngbehavior=hsa`). The switch is 1 kΩ and 1 TΩ, ngspice's own `S` too, but
+where a table says otherwise.
 
 The refinement's scope, on a floating chain of five 1 mΩ wires behind 500 GΩ,
 whose exact answer is 3.3 V:
@@ -223,23 +241,39 @@ whose exact answer is 3.3 V:
 
 #### The card at its values' bounds
 
-The card's current with 1 V across the switch, against the law's
-(`scratch/fixture_switch/limits.py`):
+The card's current with 1 V across the switch, and its control's
+transconductance, against the law's, at DC and in an AC analysis
+(`scratch/fixture_switch/limits.py`). Over 308 cases at the bounds, four pairs
+of resistances, 1 µΩ and 1e15 Ω among them, in eleven bands from the narrowest
+to the widest at thresholds of 0, ±3.3 V and ±1 MV, with the control at seven
+places, two outside the band, its two ends and three inside:
 
-| Switch | Control | The law's | ngspice's, as a ratio of the law's |
+- on the plateaus the current is the law's within 9e-11;
+- in the band the current is within what the control's rounding allows
+  ([above](#what)) in every case, 0.62 of it at most, and 1.2e-5 from the law's
+  at worst, in a band of 3.3 nV at -3.3 V with 1 µΩ and 1e15 Ω;
+- the transconductance is within what that rounding allows of it too, 0.39 of it
+  at most, is 0 outside the band, and at the band's ends is no more than the
+  rounding's own.
+
+| Switch | Control's place | The law's current | ngspice's, as a ratio of the law's |
 | -- | -- | -- | -- |
 | 1 µΩ and 1e15 Ω, a band of 0.1 V at 1.65 V | on, three quarters, the middle, a quarter, off | 1 MA, 523.3 A, 31.62 µA, 1.911 pA, 1 fA | each within 1e-10 of 1 |
-| 1 kΩ and 1 TΩ, a band of 1 nV at 3.3 V | three quarters, the middle, a quarter | 39.24 µA, 31.62 nA, 25.48 pA | 0.999996, 0.999997, 0.999988 |
-| the same at a threshold of 0 V, a comparator's | three quarters, the middle, a quarter | the same | each within 1e-10 of 1 |
-| `on` of 1e-100 Ω, which the validators refuse | on | 1e100 A | 0.1: ngspice's `exp` returns at most 1e99 |
-| a band of 1e-17 V at 1 V, which they refuse | the middle, its place from the band's low end | 31.62 nA | 0.00003: the low end rounds to the threshold |
+| 1 kΩ and 1 TΩ, the narrowest band at 3.3 V, 3.3 nV | three quarters, the middle, a quarter | 39.24 µA, 31.62 nA, 25.48 pA | 0.999998, 0.999999, 0.999994 |
+| 1 kΩ and 1 TΩ, a band of 1 nV at 0 V, a comparator's | three quarters, the middle, a quarter | the same | each within 1e-10 of 1 |
+| 1 µΩ and 1e15 Ω, a band of 1 µV at 3.3 V | three quarters, the middle, a quarter | 523.3 A, 31.62 µA, 1.911 pA | 0.99999997, 1.00000001, 0.99999998 |
 
-So within the bounds the card is the law to ten digits, but for the narrowest
-band at a threshold far above it, where the control's own value, a double near
-3.3 V, places it in the band to no better than a part in two million, and the
-current is right to five digits. The two refused cases are the review's, each
-wrong without a word, which is why the bounds are the format's and not left to a
-simulator.
+Three cases outside the bounds, which the validators refuse, each wrong without
+a word:
+
+| Switch | What ngspice gives |
+| -- | -- |
+| `on` of 1e-100 Ω, on | a tenth of the law's current: its `exp` returns at most 1e99 |
+| a band of 1e-17 V at 1 V, at its middle, its place taken from the band's low end | 0.00003 of the law's current: the low end rounds to the threshold |
+| a band of 1e155 V, at its middle | the law's current, and no transconductance |
+
+The first two are the second review's and the third the third's. They are why
+the bounds are the format's and not left to a simulator.
 
 #### The transition's law
 
@@ -310,24 +344,27 @@ first period, each of `d0`...`d11` within a tenth of the supply of a rail and
 `eoc` high.
 
 The three conditions [above](#the-loop-around-a-logic-block), read from the
-loop's waveforms at the twelve falling edges of `cmp_clk` that are a
-conversion's trials:
+loop's waveforms over the twelve trials of each of the four runs' four
+conversions, 192 in all, each about the falling edge of `cmp_clk` that samples
+it (`sar_loop.py`'s `margins`):
 
-- **The difference:** the inputs 0.02 LSB from a threshold are 16.11 µV from it
-  nominally. The least `|vin - vdac|` at a trial's edge was 15.875 to 16.352 µV
-  over those eight conversions, outside the half band of 10 µV, and 402.5 µV or
-  more in the other runs. The held input is not the nominal one to better than a
-  few tenths of a microvolt, so a bench's margin is of the difference that its
-  run shows.
-- **Its standing:** in the conversion whose every edge was read, `cmp_clk` is
-  high for 6.5 ns before each trial's edge, and the difference a nanosecond
-  before the edge was within 0.3 µV of the edge's; the time constants are 0.1
-  ns.
-- **The transfer:** at each conversion's closest edge the pair's node and the
-  first hold were at their rail, and over every trial `cmp` came within 1 % of
-  the supply of its rail at most 0.50 ns after the edge. The downstream type's
-  own decisions appear 7 ns after the edge, its `decision_time`, so this loop
-  gives the block its decision earlier than its comparator would.
+- **The aperture:** from 1 ns before `cmp_clk` enters the first hold's band
+  until it has left it, the least difference, signed as at the edge, was 15.861
+  to 16.058 µV in the eight conversions whose inputs are 0.02 LSB from a
+  threshold, nominally 16.11 µV, outside the half band of 10 µV; and 402.5 µV or
+  more in the others. The held input is not the nominal one to better than a few
+  tenths of a microvolt, so a bench's margin is of the difference that its run
+  shows.
+- **The settling before it:** `cmp_clk` was high for 6.47 ns before each trial's
+  edge, where the time constants are 0.1 ns.
+- **The level at the read:** `cmp` was last more than 1 % of the supply from its
+  rail 0.504 ns after the edge's middle at most. The block reads at `clk`'s next
+  rising edge, 31.5 ns after, and over the 2 ns before that, its `cmp_setup`,
+  `cmp` was within a microvolt of its rail.
+
+The downstream type drives each decision 7 ns after the scheduled fall of the
+pulse, its `decision_time`, so this loop gives the block its decision earlier
+than its comparator would.
 
 Not measured: the loop at another corner or at the bench's clock skews, a wrong
 logic's diagnostic, and what the downstream type reads beside the codes: its
@@ -367,7 +404,7 @@ The first cycle's decision time, 469.959 ps on the schematic, and its charge are
 the same in the three variants to six digits, as are the metered deck's RMS
 currents of its tail and of an input device. With ngspice's `S` in the switches'
 place each deck is out of the refinement's scope, rejects 3 time points, and its
-inputs differ from the resistor's by about 3 µV.
+inputs differ from the resistor's by 3 µV at most.
 
 So these decks solve with the switch, and their readings move by at most 3 µV on
 an input at the seven digits read, and not at all in a decision's time or a
@@ -383,9 +420,11 @@ Not measured anywhere: a switch in a Monte Carlo deck.
    law in its comment, and its facts beside `Vcvs`'s in devices.py and
    devices.rs: its pins, and that it is a testbench's. The validators
    (validate.rs and validate.py, with their parity cases) refuse it outside a
-   testbench, and refuse a value that isn't finite, an `on` or a `width` that
-   isn't more than 0 and an `off` below `on`. Every match over a device's kind
-   gains the switch's arm, each saying what it does with one. Today those are in
+   testbench, and hold [its values' bounds](#what): a value that isn't finite, a
+   resistance outside 1 µΩ to 1e15 Ω, an `off` below `on`, a threshold more than
+   1 MV from 0, and a `width` outside 1 nV to 1 MV or below 1e-9 of the
+   threshold's magnitude, each refused. Every match over a device's kind gains
+   the switch's arm, each saying what it does with one. Today those are in
    ledare/circuit (devices, validate, floating, net_names, intents and the
    parity answers), the ngspice compiler (adapt.rs and deck.rs: a switch is no
    cornered passive and no independent source, so a drive of one is refused in
@@ -408,7 +447,10 @@ Not measured anywhere: a switch in a Monte Carlo deck.
    what a switch's line is. Tests on the pinned ngspice hold the switch's
    contract: a deck with one stays in the refinement's scope (beside
    `decks_ngspice_test.py`'s, on ngspice's debug line), an on switch is a
-   resistor in an AC analysis, and it is noiseless.
+   resistor in an AC analysis, it is noiseless, and at the bounds' corners its
+   current and its control's transconductance are the law's within what the
+   control's rounding allows, at DC and in an AC analysis, as
+   [measured here](#the-card-at-its-values-bounds).
 3. **The format:** the three words in roles.rs's `ElementKind` and
    format.proto's `Element`; the reader, the checker (each value's dimension:
    ohm, V, V/V, S) and the printer; walk.rs's walk of a fixture's expressions
@@ -421,11 +463,13 @@ Not measured anywhere: a switch in a Monte Carlo deck.
    switches that a source of its fixture opens in the first reset. Its gate is
    its spec's checks before and after layout, with its Monte Carlo, its offset
    searches and its gradient test, and its six activities' sign-off checks, each
-   figure beside the resistor's: it is adopted where no limit moves, and
-   otherwise the figure that moved is explained before a limit is. Then the
-   elements in bench_format.md, with the switch's contract in each analysis, and
-   the decisions in specs.md and schematics.md. bench_format.md's "What a
-   fixture doesn't model" then shrinks to the behavioural source.
+   figure beside the resistor's, and each activity's last period shown to be
+   periodic with the switch, its nodes' voltages alike at its start and its end,
+   which the metered deck here didn't establish. It is adopted where no limit
+   moves, and otherwise the figure that moved is explained before a limit is.
+   Then the elements in bench_format.md, with the switch's contract in each
+   analysis, and the decisions in specs.md and schematics.md. bench_format.md's
+   "What a fixture doesn't model" then shrinks to the behavioural source.
 
 Steps 1 and 2 change no existing deck: no fixture has the element until step 4.
 
@@ -442,9 +486,10 @@ Steps 1 and 2 change no existing deck: no fixture has the element until step 4.
   Whether its spec's figures move is step 4's gate, not this proposal's finding.
   An activity's last period is to be periodic (specs.md, "A spec's activities
   are what its use sustains at most, ..."): a switch that opens in the first
-  reset is open through every stored period, as the metered deck's was. The
-  folded cascode's and the Miller OTA's `RF` is the feedback of a stage whose
-  step a library type drives and times, a larger change for a second user.
+  reset is open through every stored period, as the metered deck's was, and that
+  the period is then periodic is step 4's to show. The folded cascode's and the
+  Miller OTA's `RF` is the feedback of a stage whose step a library type drives
+  and times, a larger change for a second user.
 - **`off` has no default.** ngspice's own switch's is 1/GMIN, 1 TΩ at its
   default. With 2 pF that is a time constant of 2 s, and 1 GΩ would droop a 1 V
   difference by 0.5 mV in a microsecond, more than half an LSB of 12 bits at 3.3

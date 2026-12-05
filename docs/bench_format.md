@@ -427,12 +427,12 @@ around a logic block. Two forms stand in for one, each with limits:
   bring back 0.5 % of a difference in a microsecond, and the resistance is
   chosen from the droop that the measurement allows. Where the block gives the
   node a path of its own, as a transistor's junction does, neither figure holds.
-  The node's level at DC is where the currents into it balance, and the node
-  returns to that level at the rate of the path's conductance there, which can
-  be far faster than the resistor's. So read the node's level at the operating
-  point, and its droop from a transient in which nothing else moves the node.
-  Neither run simulates the moment of opening, and the open run starts from its
-  own operating point, not from the state in which the other run ends.
+  The node's level at DC is where the currents into it balance, and how fast the
+  node returns to it is the block's to say as much as the resistor's, and can be
+  far faster than the estimate. So read the node's level at the operating point,
+  and its droop from a transient in which nothing else moves the node. Neither
+  run simulates the moment of opening, and the open run starts from its own
+  operating point, not from the state in which the other run ends.
 - **A loop through a neighbour:** a type of the block's own drives the
   independent source on the block's input, with `drive(...)`
   ([measurement_types.md](measurement_types.md), "Drives"), with the decisions
