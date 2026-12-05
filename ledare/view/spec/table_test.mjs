@@ -746,6 +746,51 @@ test("an unsimulated line shows 'unsimulated' with its reason on hover while oth
   );
 });
 
+test("a line whose test the check before layout left out, as it needs the drawn layout, says 'after layout' beside a check after layout, else 'needs layout'", async () => {
+  const data = JSON.parse(JSON.stringify(RESULTS));
+  const area = data.results.s.lines.find(
+    (l) => l.t === "area" && l.l === "area",
+  );
+  Object.assign(area, { k: 0, p: 0, w: -1, n: 0, f: 0, c: [{}] });
+  data.results.s.lt = ["area"];
+  const dom = await load(specView("a", "", false, data));
+  const root = viewOf(dom.window.document, "a");
+  // After layout, its figure, as the check after layout judges it.
+  assert.notEqual(
+    cells(row(root, "area/area"))[3].firstChild.textContent,
+    "after layout",
+  );
+  await click(dom, button(root, "stage", "s"));
+  const areaVal = cells(row(root, "area/area"))[3].firstChild;
+  assert.equal(areaVal.textContent, "after layout");
+  assert.equal(areaVal.className, "dim");
+  assert.equal(
+    areaVal.dataset.tip,
+    "Left to the check after layout, as it needs the drawn layout",
+  );
+  // Another unchecked line stays "not checked".
+  const spread = data.results.s.lines.find(
+    (l) => l.t === "mismatch" && l.l === "spread",
+  );
+  Object.assign(spread, { k: 0, p: 0, w: -1, n: 0, f: 0, c: [{}] });
+
+  // A page of the check before layout alone, which can't tell whether the
+  // target has a check after layout: it promises none.
+  delete data.results.x;
+  const sdom = await load(specView("s", "", false, data));
+  const sroot = viewOf(sdom.window.document, "s");
+  const alone = cells(row(sroot, "area/area"))[3].firstChild;
+  assert.equal(alone.textContent, "needs layout");
+  assert.equal(
+    alone.dataset.tip,
+    "Needs the drawn layout, which a check before layout doesn't read",
+  );
+  assert.equal(
+    cells(row(sroot, "mismatch/spread"))[3].firstChild.textContent,
+    "not checked",
+  );
+});
+
 test("what the results rest on includes a check's curve-budget note once when shared and per stage when distinct", async () => {
   const budgetNote =
     "Some conditions' curves and figures were left out to keep the page small. A check whose data passes 2 MB keeps curves and figures only for each line's worst condition before and after layout, the nominal one, the worst of every grid slice, and the worst at each corner, passive corner, temperature, supply, and swept parameter value.";

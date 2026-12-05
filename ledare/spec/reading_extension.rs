@@ -124,6 +124,17 @@ mod _reading {
         words::describe_supply_cap(&self::report(report)?).map_err(listed)
     }
 
+    /// The cap on the supplies of each PDK of `reports`, its reports'
+    /// capped tests merged, a sentence a PDK whose cap lowers a test's.
+    #[pyfunction]
+    fn describe_supply_caps(reports: Vec<Vec<u8>>) -> PyResult<Vec<String>> {
+        let reports = reports
+            .iter()
+            .map(|found| self::report(found))
+            .collect::<PyResult<Vec<_>>>()?;
+        words::describe_supply_caps(&reports).map_err(listed)
+    }
+
     /// The words of how far a result that rests on `chosen` may be trusted.
     #[pyfunction]
     fn resting(chosen: &[u8]) -> PyResult<String> {

@@ -160,33 +160,115 @@ fn a_block_without_a_layout() {
     assert!(line.joined && line.resting.is_empty() && line.items.is_empty());
 }
 
-/// A test that the check before layout leaves to the check after layout,
-/// which judges it: the line counts it and says so, its rating as the
-/// check after layout gives it; and a check before layout that leaves every
-/// test so is no failure.
-#[test]
-fn a_test_left_to_the_check_after_layout() {
-    let (mut before, mut after) = reports();
-    before[0].left_to_layout = vec![spec_report_rust_proto::ledare::LeftToLayout {
+/// `test_area`, which the check before layout leaves out, as it needs the
+/// drawn layout.
+fn left_area() -> spec_report_rust_proto::ledare::LeftToLayout {
+    spec_report_rust_proto::ledare::LeftToLayout {
         test: "test_area".to_string(),
         labels: vec!["area".to_string()],
         why: "it reads the drawn cell's size, layout().area or layout().width".to_string(),
         ..Default::default()
-    }];
-    let mut area = after[0].measurements[0].clone();
+    }
+}
+
+/// The toy block's reports, the check before layout leaving `test_area`
+/// out, which the check after layout measures beside `delay`, met or not.
+fn reports_left_to_layout(area_passed: bool) -> (Vec<SpecReport>, Vec<SpecReport>) {
+    let (mut before, mut after) = reports();
+    before[0].left_to_layout = vec![left_area()];
+    let mut area = spec(Netlist::EXTRACTED, area_passed).measurements[0].clone();
     area.test = "test_area".to_string();
     area.label = "area".to_string();
     after[0].measurements.push(area);
+    (before, after)
+}
+
+/// A test that the check before layout leaves to the check after layout,
+/// which judges it: the line says what each check judged, and that it
+/// waits, its rating as the check after layout gives it; and a check
+/// before layout that leaves every test so is no failure, nor said to meet
+/// any before layout.
+#[test]
+fn a_test_left_to_the_check_after_layout() {
+    let (mut before, after) = reports_left_to_layout(true);
     let line = spec_line(&before, &after, &none(), true).unwrap();
     assert_eq!(line.rating.as_known(), Some(Rating::OK));
     assert_eq!(
         line.result,
-        "All 2 expectations met, before and after layout. Before layout, `area` waits for the \
-         check after layout, as it needs the drawn layout"
+        "All 2 expectations met after layout, and before it the one that the check before \
+         layout judges. Before layout, `area` waits for the check after layout, as it needs the \
+         drawn layout"
     );
+    // Every test left to it, as of `measured_signoff_table`.
     before[0].measurements.clear();
-    let line = spec_line(&before, &after, &none(), true).unwrap();
+    let mut only_area = after.clone();
+    only_area[0].measurements.remove(0);
+    let line = spec_line(&before, &only_area, &none(), true).unwrap();
     assert_eq!(line.rating.as_known(), Some(Rating::OK), "{}", line.result);
+    assert_eq!(
+        line.result,
+        "Its expectation met after layout. Before layout, `area` waits for the check after \
+         layout, as it needs the drawn layout"
+    );
+    assert!(!line.result.contains("before and after"));
+}
+
+/// A block that lists a shortfall after layout, whose check before layout
+/// leaves a test to the check after layout: what each check judged, not
+/// "All 2 expectations met before layout".
+#[test]
+fn a_listed_shortfall_beside_a_test_left_to_the_check_after_layout() {
+    let (before, after) = reports_left_to_layout(false);
+    let line = spec_line(
+        &before,
+        &after,
+        &listed(&["postlayout|area: area||larger"], &UNFINISHING, &[], &[]),
+        true,
+    )
+    .unwrap();
+    assert_eq!(line.rating.as_known(), Some(Rating::NOT_OK));
+    assert!(
+        line.result.starts_with(
+            "All 2 expectations met after layout but those that it accepts, and before it the \
+             one that the check before layout judges. Accepts `area: area`: larger."
+        ),
+        "{}",
+        line.result
+    );
+}
+
+/// A target without a layout of a block that has one, a sweep's variant
+/// that draws none: nothing judges the tests that its check before layout
+/// leaves out, which leave the line Unchecked, saying so, whatever else it
+/// meets, and neither promises a check after layout nor says "All 0
+/// expectations met" where it judged none.
+#[test]
+fn a_test_that_needs_the_layout_of_a_target_without_one() {
+    let (mut before, after) = reports_left_to_layout(true);
+    let line = spec_line(&before, &after, &none(), false).unwrap();
+    assert_eq!(line.rating.as_known(), Some(Rating::UNCHECKED));
+    assert_eq!(
+        line.result,
+        "The one expectation that it checks met. `area` is unchecked, as it needs the drawn \
+         layout, which this target doesn't draw"
+    );
+    assert!(!line.result.contains("check after layout"));
+    assert!(heading_of(std::slice::from_ref(&line)).contains("1 Unchecked"));
+    // Of every test, as of `kicked_circuit_base_signoff_table`.
+    before[0].measurements.clear();
+    let line = spec_line(&before, &after, &none(), false).unwrap();
+    assert_eq!(line.rating.as_known(), Some(Rating::UNCHECKED));
+    assert_eq!(
+        line.result,
+        "No expectation checked. `area` is unchecked, as it needs the drawn layout, which this \
+         target doesn't draw"
+    );
+    // A failing expectation keeps it Not OK.
+    let failed = vec![spec(Netlist::SCHEMATIC, false)];
+    let mut failed_left = failed.clone();
+    failed_left[0].left_to_layout = vec![left_area()];
+    let line = spec_line(&failed_left, &after, &none(), false).unwrap();
+    assert_eq!(line.rating.as_known(), Some(Rating::NOT_OK));
 }
 
 /// table_test.py's "tests that the spec checks leave out": Unchecked, with
@@ -652,6 +734,50 @@ fn the_capped_supplies() {
     assert_eq!(
         spec_line(&before, &after, &none(), true).unwrap_err(),
         "max() iterable argument is empty"
+    );
+}
+
+/// A test that the check before layout leaves out, capped only after
+/// layout, which runs it: said with the tests that both checks cap, each
+/// once; and alone where the check before layout caps none.
+#[test]
+fn a_test_capped_only_after_layout() {
+    let (mut before, mut after) = reports_left_to_layout(true);
+    let cap = |tests: &[(&str, f64)]| spec_report_rust_proto::ledare::SupplyCap {
+        highest: 1.95,
+        scale: 1.0833333,
+        capped: tests
+            .iter()
+            .map(
+                |(test, stated)| spec_report_rust_proto::ledare::CappedTest {
+                    test: test.to_string(),
+                    stated: vec![*stated],
+                    ..Default::default()
+                },
+            )
+            .collect(),
+        ..Default::default()
+    };
+    before[0].supply_cap = buffa::MessageField::some(cap(&[("test_delay", 1.1)]));
+    after[0].supply_cap =
+        buffa::MessageField::some(cap(&[("test_delay", 1.1), ("test_area", 1.2)]));
+    let line = spec_line(&before, &after, &none(), true).unwrap();
+    assert!(
+        line.result.ends_with(
+            "`delay` and `area` state up to 1.2 of the nominal supply, simulated at 1.083 of it, \
+             1.95 V, the highest that the PDK's voltage figures allow"
+        ),
+        "{}",
+        line.result
+    );
+    before[0].supply_cap = buffa::MessageField::some(cap(&[]));
+    after[0].supply_cap = buffa::MessageField::some(cap(&[("test_area", 1.2)]));
+    let line = spec_line(&before, &after, &none(), true).unwrap();
+    assert!(
+        line.result
+            .ends_with("`area` states up to 1.2 of the nominal supply, simulated at 1.083 of it, 1.95 V, the highest that the PDK's voltage figures allow"),
+        "{}",
+        line.result
     );
 }
 

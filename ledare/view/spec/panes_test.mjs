@@ -278,3 +278,42 @@ test("an unchecked line explains its BUILD.bazel unsimulated reason in spec_view
   await click(bdom, cells(row(broot, "response/gain"))[0]);
   assert.equal(bnote().style.display, "none");
 });
+
+test("a line whose test the check before layout left out, as it needs the drawn layout, says why in its detail, promising a check after layout only beside one", async () => {
+  const data = copied(RESULTS);
+  const area = data.results.s.lines.find(
+    (l) => l.t === "area" && l.l === "area",
+  );
+  Object.assign(area, { k: 0, p: 0, w: -1, n: 0, f: 0, c: [{}] });
+  data.results.s.lt = ["area"];
+  const dom = await load(specView("a", "result:area/area", false, data));
+  const root = viewOf(dom.window.document, "a");
+  const note = () => pane(root).querySelector(".rdetail > p.dim");
+  await click(dom, button(root, "stage", "s"));
+  assert.equal(
+    note().textContent,
+    "Left to the check after layout, which judges it: it needs the drawn layout, which the check before layout doesn't read.",
+  );
+  // Of a report that omits the line, beside the check after layout's,
+  // alike.
+  const omitted = copied(data);
+  omitted.results.s.lines = omitted.results.s.lines.filter(
+    (l) => !(l.t === "area" && l.l === "area"),
+  );
+  const odom = await load(specView("o", "result:area/area", false, omitted));
+  const oroot = viewOf(odom.window.document, "o");
+  await click(odom, button(oroot, "stage", "s"));
+  assert.equal(
+    pane(oroot).querySelector(".rdetail > p.dim").textContent,
+    "Left to the check after layout, which judges it: it needs the drawn layout, which the check before layout doesn't read.",
+  );
+  // A page of the check before layout alone promises no check after layout.
+  const alone = copied(data);
+  delete alone.results.x;
+  const adom = await load(specView("p", "result:area/area", false, alone));
+  const aroot = viewOf(adom.window.document, "p");
+  assert.equal(
+    pane(aroot).querySelector(".rdetail > p.dim").textContent,
+    "Not checked before layout: it needs the drawn layout, which a check before layout doesn't read.",
+  );
+});

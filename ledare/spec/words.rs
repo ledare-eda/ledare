@@ -19,7 +19,7 @@ use measurement_rust_proto::ledare::{Condition, Limit, Measurement};
 use pdk_rust_proto::ledare::voltage_figures;
 use python_format::{format_g, format_general, format_percent, signed, splitlines};
 use spec_report_rust_proto::ledare::spec_report::Netlist;
-use spec_report_rust_proto::ledare::{ChosenMismatch, ExpectationSummary, SpecReport};
+use spec_report_rust_proto::ledare::{ChosenMismatch, ExpectationSummary, SpecReport, SupplyCap};
 
 /// The key of the spec after layout in an exceptions file's `known_violation`.
 pub const POSTLAYOUT: &str = "postlayout";
@@ -212,6 +212,60 @@ pub fn describe_supply_cap(report: &SpecReport) -> Result<Option<String>, Fault>
         cap.source,
         pdk = report.pdk,
     )))
+}
+
+/// The cap on the supplies of `reports`, of one block on one PDK, with the
+/// tests that it lowers in any of them, each once, where first named, in
+/// their order; None where none records a cap. A check before layout
+/// records the tests that it runs, and the check after layout those that
+/// the check before layout leaves to it too (decisions/specs.md, "A spec
+/// check before layout reads none of the block's layout, ..."), so that
+/// the tables say every capped test once.
+pub fn merged_supply_cap<'a>(
+    reports: impl IntoIterator<Item = &'a SpecReport>,
+) -> Option<SupplyCap> {
+    let mut merged: Option<SupplyCap> = None;
+    for report in reports {
+        let Some(cap) = report.supply_cap.as_option() else {
+            continue;
+        };
+        let into = merged.get_or_insert_with(|| SupplyCap {
+            capped: Vec::new(),
+            ..cap.clone()
+        });
+        for test in &cap.capped {
+            if !into.capped.iter().any(|known| known.test == test.test) {
+                into.capped.push(test.clone());
+            }
+        }
+    }
+    merged
+}
+
+/// The cap on the supplies of each PDK of `reports`, in the order that
+/// first names them, of its reports merged (`merged_supply_cap`), as
+/// `describe_supply_cap` says it: one sentence a PDK, None where the cap
+/// lowers no test's supply.
+pub fn describe_supply_caps(reports: &[SpecReport]) -> Result<Vec<String>, Fault> {
+    let mut pdks: Vec<&str> = Vec::new();
+    for report in reports {
+        if !pdks.contains(&report.pdk.as_str()) {
+            pdks.push(&report.pdk);
+        }
+    }
+    let mut said = Vec::new();
+    for pdk in pdks {
+        let Some(cap) = merged_supply_cap(reports.iter().filter(|r| r.pdk == pdk)) else {
+            continue;
+        };
+        let of = SpecReport {
+            pdk: pdk.to_string(),
+            supply_cap: buffa::MessageField::some(cap),
+            ..Default::default()
+        };
+        said.extend(describe_supply_cap(&of)?);
+    }
+    Ok(said)
 }
 
 /// Normalizes a legacy firmness string stored in a report (`"Ledare's [rough]
@@ -654,18 +708,20 @@ pub fn describe_unsimulated(left_out: &[(String, String)]) -> Result<Vec<String>
         .collect()
 }
 
-/// Each test that `report`, of a check before layout, leaves to the check
-/// after layout, as it needs the drawn layout, a line each, as the spec
-/// test prints it and the tables say it: "test_area is left to the check
-/// after layout: it reads the drawn cell's size, layout().area or
-/// layout().width".
+/// Each test that `report`, of a check before layout, leaves out, as it
+/// needs the drawn layout, a line each, as the spec test prints it and the
+/// tables say it: "test_area needs the drawn layout, which a check before
+/// layout doesn't read: it reads the drawn cell's size, layout().area or
+/// layout().width". It promises no check after layout, which a target
+/// that draws no layout, a sweep's variant without layout, lacks: a
+/// reader that knows the target's checks says which judges it.
 pub fn describe_left_to_layout(report: &SpecReport) -> Vec<String> {
     report
         .left_to_layout
         .iter()
         .map(|left| {
             format!(
-                "{} is left to the check after layout: {}",
+                "{} needs the drawn layout, which a check before layout doesn't read: {}",
                 left.test, left.why
             )
         })

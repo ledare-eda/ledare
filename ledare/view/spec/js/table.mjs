@@ -12,6 +12,7 @@ import {
   decibels,
   describeUnsimulated,
   leftToLayout,
+  leftToLayoutWords,
   limitText,
   ordered,
   other,
@@ -477,16 +478,13 @@ export function tableTextOf(row) {
   const text = { limit, unit, value: "", margin: "" };
   if (!view || view.status === "unchecked") {
     const why = stageHasError(row, R.stage) ? "" : unsimulatedOf(row);
-    // A test that the check before layout leaves to the check after layout.
-    const left = !why && leftToLayout(row, R.stage);
+    // A test that the check before layout leaves out, as it needs the
+    // drawn layout.
+    const left = !why && leftToLayout(row, R.stage) && leftToLayoutWords();
     Object.assign(text, {
-      value: why ? "unsimulated" : left ? "after layout" : "not checked",
+      value: why ? "unsimulated" : left ? left.value : "not checked",
       valueClass: "dim",
-      valueTip:
-        why ||
-        (left
-          ? "Left to the check after layout, as it needs the drawn layout"
-          : null),
+      valueTip: why || (left ? left.tip : null),
     });
   } else if (view.status === "error") {
     Object.assign(text, {

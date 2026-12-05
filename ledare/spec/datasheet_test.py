@@ -179,19 +179,20 @@ class DatasheetTest(unittest.TestCase):
             labels=["area"],
             why="it reads the drawn cell's size, layout().area or layout().width",
         )
-        # Without the report after layout, its row from the labels.
+        # Without a report after layout, as of a sweep's variant that draws
+        # no layout, its row from the labels, which nothing judges: no
+        # promise of a check after layout.
         text = datasheet.render([schematic])
+        self.assertIn("| area | area | Unchecked: no layout is drawn |", text)
         self.assertIn(
-            "| area | area | Unchecked: left to the check after layout |", text
-        )
-        self.assertIn(
-            "Unchecked before layout: the check before layout reads none of the "
-            "block's layout, so it leaves the tests that need the drawn layout to "
-            "the check after layout, which judges them: on sky130A, test_area is "
-            "left to the check after layout: it reads the drawn cell's size, "
+            "Unchecked: the check before layout reads none of the block's "
+            "layout, and no layout is drawn, so nothing judges the tests that "
+            "need it: on sky130A, test_area needs the drawn layout, which a "
+            "check before layout doesn't read: it reads the drawn cell's size, "
             "layout().area or layout().width.",
             text,
         )
+        self.assertNotIn("check after layout", text)
         # Beside the figure after layout.
         extracted = spec_report_pb2.SpecReport()
         extracted.CopyFrom(schematic)
@@ -215,6 +216,15 @@ class DatasheetTest(unittest.TestCase):
             "| area | area | Unchecked: left to the check after layout | 430 um^2 ",
             text,
         )
+        self.assertIn(
+            "Unchecked before layout: the check before layout reads none of the "
+            "block's layout, so it leaves the tests that need the drawn layout to "
+            "the check after layout, which judges them: on sky130A, test_area "
+            "needs the drawn layout, which a check before layout doesn't read: it "
+            "reads the drawn cell's size, layout().area or layout().width.",
+            text,
+        )
+        self.assertNotIn("no layout is drawn", text)
 
     def test_it_states_the_cap_on_the_supplies_once_a_pdk(self) -> None:
         """Where the cap lowers a test's supplies, the table says so after
@@ -260,6 +270,18 @@ class DatasheetTest(unittest.TestCase):
         self.assertNotIn("On gf180mcuD", text)
         self.assertIn(stated, datasheet.render([schematic]))
         self.assertNotIn("capped", datasheet.render([uncapped]))
+        # A test that the check before layout leaves out, capped only after
+        # layout, is said in the PDK's one sentence, with the others.
+        text_format.Merge(
+            'supply_cap { capped { test: "test_gradient" stated: 1.2 } }', extracted
+        )
+        text = datasheet.render([schematic, extracted])
+        self.assertEqual(text.count("On sky130A, a supply above"), 1, text)
+        self.assertIn(
+            "delay and static_levels state 1.1 of nominal; gradient states 1.2 "
+            "of nominal.",
+            text,
+        )
 
     def test_it_marks_the_rows_that_rest_on_a_chosen_mismatch(self) -> None:
         """Each row of a test whose samples rest on a mismatch of Ledare's

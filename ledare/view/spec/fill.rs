@@ -174,6 +174,39 @@ pub(crate) fn line_has_error(line: &proto::Line, erred: &[&proto::Problem]) -> b
             .any(|c| !c.measured && !c.error.is_empty() && c.error != NO_MEASUREMENT)
 }
 
+/// What a line of `test_name` says where `results`' check, before layout,
+/// left its test out, as it needs the drawn layout
+/// (`Results.left_to_layout`), its value and why, or None: "after layout"
+/// where `view` holds a check after layout, which judges it; else "needs
+/// layout", promising no check after layout, which a target that draws no
+/// layout lacks, and of which a view before layout alone can't tell
+/// (decisions/specs.md, "A spec check before layout reads none of the
+/// block's layout, ..."). As `js/model.mjs`'s `leftToLayoutWords` says it.
+pub(crate) fn left_to_layout(
+    view: &proto::BenchView,
+    results: &proto::Results,
+    test_name: &str,
+) -> Option<(&'static str, &'static str)> {
+    let left = results
+        .left_to_layout
+        .iter()
+        .any(|test| test == test_name || test.strip_prefix("test_") == Some(test_name));
+    if !left {
+        return None;
+    }
+    Some(if view.extracted.as_option().is_some() {
+        (
+            "after layout",
+            "Left to the check after layout, as it needs the drawn layout",
+        )
+    } else {
+        (
+            "needs layout",
+            "Needs the drawn layout, which a check before layout doesn't read",
+        )
+    })
+}
+
 /// Joins sentences without doubling trailing sentence-ending punctuation.
 fn join_sentences(sentences: &[String]) -> String {
     let mut out = String::new();

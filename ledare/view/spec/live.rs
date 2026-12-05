@@ -501,7 +501,12 @@ pub fn fallback(view: &BenchView) -> Markup {
                     None if !line.checked && !crate::fill::line_has_error(line, &erred) => {
                         match crate::fill::test_unsimulated(view, &line.test) {
                             Some(why) => ("unsimulated".to_string(), Some(why)),
-                            None => (String::new(), None),
+                            // A test that the check before layout left out,
+                            // as it needs the drawn layout.
+                            None => match crate::fill::left_to_layout(view, results, &line.test) {
+                                Some((value, why)) => (value.to_string(), Some(why.to_string())),
+                                None => (String::new(), None),
+                            },
                         }
                     }
                     None => (String::new(), None),

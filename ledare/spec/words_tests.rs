@@ -243,6 +243,47 @@ fn a_cap_groups_its_tests_by_the_scales_that_they_state() {
     assert_eq!(describe_supply_cap(&report), Err(Fault::Index));
 }
 
+/// The reports of a block on a PDK, before and after layout, merged: each
+/// capped test once, where first named, so that a test that only the check
+/// after layout runs, as it needs the drawn layout, is said with the
+/// others, in one sentence of the PDK; none of a report without a cap.
+#[test]
+fn the_caps_of_a_pdks_reports_are_one() {
+    let before = capped_report(vec![capped("test_delay", &[1.1])]);
+    let mut after = capped_report(vec![
+        capped("test_delay", &[1.1]),
+        capped("test_gradient", &[1.2]),
+    ]);
+    after.netlist = Netlist::EXTRACTED.into();
+    let merged = merged_supply_cap([&before, &after]).expect("a cap");
+    assert_eq!(
+        merged
+            .capped
+            .iter()
+            .map(|test| test.test.as_str())
+            .collect::<Vec<_>>(),
+        ["test_delay", "test_gradient"]
+    );
+    assert_eq!(merged.highest, 1.95);
+    assert_eq!(merged_supply_cap([&SpecReport::default()]), None);
+    let mut other = capped_report(vec![capped("test_delay", &[1.1])]);
+    other.pdk = "gf180mcuD".to_owned();
+    assert_eq!(
+        describe_supply_caps(&[before, after, other, SpecReport::default()]),
+        Ok(vec![
+            "On sky130A, a supply above 1.95 V, 1.083 of the core devices' nominal 1.8 V, is \
+             capped there, the highest that sky130A's voltage figures allow them, where its \
+             models of them are valid (the models' bins): delay states 1.1 of nominal; \
+             gradient states 1.2 of nominal."
+                .to_owned(),
+            "On gf180mcuD, a supply above 1.95 V, 1.083 of the core devices' nominal 1.8 V, is \
+             capped there, the highest that gf180mcuD's voltage figures allow them, where its \
+             models of them are valid (the models' bins): delay states 1.1 of nominal."
+                .to_owned(),
+        ])
+    );
+}
+
 fn chosen(estimate: &str) -> ChosenMismatch {
     ChosenMismatch {
         estimate: estimate.to_owned(),
@@ -589,7 +630,7 @@ fn the_summary_is_printed_line_by_line() {
 }
 
 #[test]
-fn a_test_left_to_the_check_after_layout_is_a_line_of_its_own() {
+fn a_test_that_needs_the_drawn_layout_is_a_line_of_its_own() {
     let mut before = report(Netlist::SCHEMATIC);
     before.errors.clear();
     before.left_to_layout = vec![LeftToLayout {
@@ -601,8 +642,8 @@ fn a_test_left_to_the_check_after_layout_is_a_line_of_its_own() {
     assert_eq!(
         describe_left_to_layout(&before),
         [
-            "test_area is left to the check after layout: it reads the drawn cell's size, \
-          layout().area or layout().width"
+            "test_area needs the drawn layout, which a check before layout doesn't read: it \
+             reads the drawn cell's size, layout().area or layout().width"
         ]
     );
     let mut lines = Vec::new();
@@ -613,8 +654,8 @@ fn a_test_left_to_the_check_after_layout_is_a_line_of_its_own() {
     assert_eq!(
         lines.last().map(String::as_str),
         Some(
-            "  UNCHECKED test_area is left to the check after layout: it reads the drawn \
-             cell's size, layout().area or layout().width"
+            "  UNCHECKED test_area needs the drawn layout, which a check before layout \
+             doesn't read: it reads the drawn cell's size, layout().area or layout().width"
         )
     );
     // It fails nothing.

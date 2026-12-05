@@ -12,6 +12,8 @@ import { fillSlots, letGo } from "./embedded.mjs";
 import {
   NO_READOUT,
   chosenRow,
+  leftToLayout,
+  leftToLayoutWords,
   pickOf,
   readoutOf,
   remarks,
@@ -46,7 +48,12 @@ export function saidOf() {
       return note ? { ...none, note } : none;
     }
     const view = row.c;
-    const why = stageHasError(row, R.stage) ? "" : unsimulatedOf(row);
+    const erred = stageHasError(row, R.stage);
+    // Why it has no values: its kind left unsimulated, or its test left
+    // out before layout, as it needs the drawn layout.
+    const why =
+      (erred ? "" : unsimulatedOf(row)) ||
+      (!erred && leftToLayout(row, R.stage) ? leftToLayoutWords().note : "");
     if (!view)
       return {
         ...none,

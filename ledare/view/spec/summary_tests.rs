@@ -286,3 +286,34 @@ fn the_summary_states_unsimulated_reasons_and_marks_matching_unchecked_lines() {
         "spec summary's Tests section should let stage results explain the outcome:\n{errored_text}"
     );
 }
+
+/// A line whose test the check before layout leaves out, as it needs the
+/// drawn layout: the summary says so in place of "not checked", left to the
+/// check after layout where the view holds one, else that it needs the
+/// drawn layout, promising no check after layout.
+#[test]
+fn the_summary_says_why_a_test_left_out_before_layout_is_unchecked() {
+    let alone = summary::render(&made_with(Some(check_leaving_nominal()), None));
+    assert!(
+        alone.contains(
+            "  nominal/level: limit unavailable; worst no value at ; margin ; needs the drawn \
+             layout, which a check before layout doesn't read\n"
+        ),
+        "{alone}"
+    );
+    let beside = summary::render(&made_with(
+        Some(check_leaving_nominal()),
+        Some(check(
+            Netlist::EXTRACTED,
+            "amp_0_extracted",
+            [33.5, 29.0, 32.0],
+        )),
+    ));
+    assert!(
+        beside.contains(
+            "  nominal/level: limit unavailable; worst no value at ; margin ; left to the check \
+             after layout, as it needs the drawn layout\n"
+        ),
+        "{beside}"
+    );
+}

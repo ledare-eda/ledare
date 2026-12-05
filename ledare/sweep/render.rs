@@ -849,13 +849,13 @@ pub fn table(
         }
     );
     let fault = |fault: words::Fault| Error(format!("{fault:?}"));
+    // Each variant's cap, of its checks before and after layout merged, so
+    // that a test that only the check after layout runs, as it needs the
+    // drawn layout, is said with the others.
     let mut capped = Vec::new();
     for variant in &report.variants {
-        for spec_report in [&*variant.schematic, &*variant.extracted] {
-            if let Some(found) = words::describe_supply_cap(spec_report).map_err(fault)? {
-                capped.push(found);
-            }
-        }
+        let checks = [(*variant.schematic).clone(), (*variant.extracted).clone()];
+        capped.extend(words::describe_supply_caps(&checks).map_err(fault)?);
     }
     let capped = once(capped);
     let swept: HashSet<String> = report
@@ -943,8 +943,9 @@ pub fn table(
         lines.push(String::new());
         lines.push(found);
     }
-    // The tests that the checks before layout leave to the checks after
-    // layout, each once, which are no spec errors.
+    // The tests that the checks before layout leave out, as they need the
+    // drawn layout, each once, which are no spec errors: the checks after
+    // layout judge them, or, of a sweep without layout, nothing does.
     let left = once(
         report
             .variants
@@ -955,9 +956,14 @@ pub fn table(
     if !left.is_empty() {
         lines.extend([
             String::new(),
-            "Unchecked before layout: the checks before layout read none of the layout, so they \
-             leave the tests that need the drawn layout to the checks after layout:"
-                .to_owned(),
+            if layout {
+                "Unchecked before layout: the checks before layout read none of the layout, so \
+                 they leave the tests that need the drawn layout to the checks after layout:"
+            } else {
+                "Unchecked: the checks before layout read none of the layout, and the sweep draws \
+                 none, so nothing judges the tests that need the drawn layout:"
+            }
+            .to_owned(),
         ]);
         lines.extend(left);
     }

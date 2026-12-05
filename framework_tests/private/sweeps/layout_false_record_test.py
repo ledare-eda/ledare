@@ -5,8 +5,9 @@
 (`ledare_sweep`'s `layout = False`; proposals/done/bazel_sweeps.md, step 1): its
 spec check before layout, which reads none of the layout, as every block's,
 measures each test as the block's own check before layout does, and leaves
-`test_area`, which reads `layout().area`, to a check after layout, which the
-table names below it, with no error; its circuit-only sign-off is the
+out `test_area`, which reads `layout().area`, with no error: the table names
+it below it, unchecked, as the sweep draws no layout and so has no check
+after layout to judge it; its circuit-only sign-off is the
 circuit's sign-off and the checks beside the electromigration check's pool
 that read no cells; and its table has their columns, `signoff` and `volts`,
 and none of a layout's checks nor of the area.
@@ -15,7 +16,7 @@ With `--selected`, of the sweep that runs a verification of its own, a spec
 of the inverter's tests that read no cells, all but `test_area`
 (`ledare_sweep`'s `verification`), or that names those tests alone
 (`ledare_sweep`'s `tests`, the runner's `--test`): its report has no error at
-all and leaves no test to a check after layout, and the table names none."""
+all and leaves no test out, and the table names none."""
 
 from __future__ import annotations
 
@@ -120,19 +121,20 @@ class LayoutFalseRecordTest(unittest.TestCase):
             [error.test for error in self.block.errors if error.test != _AREA], []
         )
 
-    def test_the_area_is_left_to_the_check_after_layout(self) -> None:
+    def test_the_area_is_left_out_and_unchecked(self) -> None:
         """`test_area` reads `layout().area`, which the check before layout
-        reads none of: it leaves the test to the check after layout, with no
-        error and no measurement of it, as the block's own check before
-        layout does, and the table names it below it, among no spec errors;
-        the selected spec has no `test_area`, and leaves nothing."""
+        reads none of: it leaves the test out, with no error and no
+        measurement of it, as the block's own check before layout does, and
+        the table names it below it, among no spec errors, as unchecked,
+        promising no check after layout, which the sweep doesn't have; the
+        selected spec has no `test_area`, and leaves nothing."""
         swept = self.variant.schematic
         self.assertEqual(list(swept.errors), [])
         self.assertNotIn(_AREA, [found.test for found in swept.measurements])
         self.assertNotIn("Spec errors:", self.table)
         if _ARGS.selected:
             self.assertEqual(list(swept.left_to_layout), [])
-            self.assertNotIn("Unchecked before layout", self.table)
+            self.assertNotIn("Unchecked", self.table)
             return
         self.assertEqual(
             [(left.test, list(left.labels)) for left in swept.left_to_layout],
@@ -142,12 +144,15 @@ class LayoutFalseRecordTest(unittest.TestCase):
             _texts(list(swept.left_to_layout)), _texts(list(self.block.left_to_layout))
         )
         self.assertIn(
-            "\nUnchecked before layout: the checks before layout read none of the "
-            "layout, so they leave the tests that need the drawn layout to the "
-            "checks after layout:\n  test_area is left to the check after layout: "
-            "it reads the drawn cell's size, layout().area or layout().width",
+            "\nUnchecked: the checks before layout read none of the layout, and "
+            "the sweep draws none, so nothing judges the tests that need the drawn "
+            "layout:\n  test_area needs the drawn layout, which a check before "
+            "layout doesn't read: it reads the drawn cell's size, layout().area or "
+            "layout().width",
             self.table,
         )
+        self.assertNotIn("check after layout", self.table)
+        self.assertNotIn("checks after layout", self.table)
 
     def test_the_circuit_only_signoff(self) -> None:
         """The circuit's sign-off: the checks that read the circuit alone,

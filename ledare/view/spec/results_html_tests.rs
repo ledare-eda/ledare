@@ -1892,3 +1892,51 @@ spec(
         );
     }
 }
+
+/// A test that the check before layout leaves out, as it needs the drawn
+/// layout (`SpecReport.left_to_layout`): the results name it and say why in
+/// their notes; the page's data lists it by its name (`lt`); and the static
+/// page's Worst cell says "needs layout" where the view holds no check
+/// after layout, promising none, as the script does, but "after layout"
+/// beside one, which judges it.
+#[test]
+fn a_test_left_out_before_layout() {
+    let view = made_with(Some(check_leaving_nominal()), None);
+    let before = view.schematic.as_option().expect("before layout");
+    assert_eq!(before.left_to_layout, ["test_nominal"]);
+    assert!(
+        before.notes.iter().any(|note| note
+            == "test_nominal needs the drawn layout, which a check before layout doesn't read: \
+                it reads the drawn cell's size, layout().area or layout().width"),
+        "{:?}",
+        before.notes
+    );
+    let level = before
+        .lines
+        .iter()
+        .find(|line| line.test == "nominal" && line.label == "level")
+        .expect("nominal/level");
+    assert!(!level.checked);
+    let page = html::render(&view, &html::Options::default(), true, "results");
+    assert!(page.contains(",\"lt\":[\"nominal\"]"), "{page}");
+    let alone = crate::live::fallback(&view).into_string();
+    assert!(
+        alone.contains(
+            "<td class=\"line\">level</td><td></td><td class=\"n judged\" title=\"Needs the drawn \
+             layout, which a check before layout doesn't read\">needs layout</td>"
+        ),
+        "{alone}"
+    );
+    // A check without it lists none.
+    let plain = made_with(
+        Some(check(Netlist::SCHEMATIC, "amp_0", [34.0, 31.0, 33.0])),
+        None,
+    );
+    let plain_page = html::render(&plain, &html::Options::default(), true, "results");
+    assert!(!plain_page.contains("\"lt\":"));
+    assert!(
+        !crate::live::fallback(&plain)
+            .into_string()
+            .contains("needs layout")
+    );
+}
