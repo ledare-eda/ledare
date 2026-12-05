@@ -183,6 +183,7 @@ rust_library(
     name = "proofs_rust",
     srcs = [
         "proofs.rs",
+        "proofs_declared_tests.rs",
         "proofs_tests.rs",
         "//ledare/layout/routing/lowering/testing:request_testing.rs",
     ],

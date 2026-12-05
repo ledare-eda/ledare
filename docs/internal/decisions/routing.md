@@ -5222,52 +5222,75 @@ were before it is their cells', what it makes of them its own (passes_tests.rs's
 `a_routed_plate_that_makes_a_stub_drawn_before_wide_keeps_its_space`); and
 `finish` refuses what other metal makes, a cell's or direct drawing's
 (layout_library.md, "Every shape has a net, ..."; layout_test.py's
-`WideStubsTest`). No drawing of Ledare's or a block's moved with it. *Rejected:*
-every shape of a wide piece at the piece's width on every layer, before the
-solve and in the proof (sky130A's decks hold a stub's metal within the halo
-alone, and the widths fixture WIDE on sky130A, whose switch's m1 source straps
-join its 3.1 um rail, could no longer be drawn: each strap was asked 0.28 um
-from the drains' and the gate's m1 beside it along its length); a piece by the
-net, every shape of a net on the layer at its widest (it holds metal that the
-graph doesn't join wide, which the decks don't); a footprint split at the halo,
-before the solve (where the wide shape will stand, and so where the halo ends,
-depends on the solve, which today's orders, of whole rectangles, can't say; a
-symbolic halo is left to a later change); the PDK's own decks' 3.005 um on
-sky130A (the sign-off deck is the DRC package's, which holds 3.000 wide); the
-wide space from an object of every layer (it stands for no metal of any width,
-and its rows' shapes, which the proof measures, are the metal there); a bound's
-space from its rectangle's width (a bound is a name for what it holds, no
-metal); each shape's space by its own width (a narrow stub of a wide plate at
-the edge would ask the layer's space, where MT.2b holds the stub as wide, which
-its piece is); the seam's table's space of the routing's own metal whatever the
-cells' metal's width, which the bound kept until the DAC comparator's diagram (a
-cell's narrow pin or tap at its edge asked the wide metal's space, m3's 0.4 um
-and m1's and m2's 0.28 on sky130A, so that the via that joins the arrays' `vss`
-pins to the comparator's ground rail, at the rail's middle 0.40 um above the
-arrays where the meet pins them, stood 10 to 150 nm short of the bound, as near
-as the Python placed it and DRC passed, where the decks hold a wide metal's
-space of wide metal alone, and an abutting cell's margin reads wide metal by
-pieces too, `stacking::asking_more`; two cells apart across a seam, side by side
-or stacked, still keep the seam's table's space whatever their widths,
-`seams::clearance`); a cutoff at the layer's drawn space (a relaxed drawn space
-past the least, as gf180mcuD's m5 at 510 nm over its least 460, would drop a
-space between the two, which no order keeps from a layerless bound: a 12 um
-plate 100 nm within asks 500); the table's space whatever the metal's place (a
-wide shape deep inside a cell would keep the routing off at every edge); a space
-for each side of the bound (`Object` holds one space for each layer, and the
-nearest edge's is the most that any side asks); the bound's spaces for the
-orders by each pair of a cell's layer and the routing's (the space by the
-routing's layer holds what an order keeps from the bound's edge, the largest
-over the cells' layers over-spacing a route by what a layer further in would
-allow, which is safe; the pairs themselves, the bound's `crosses`, serve the
-proof, which measures the cells' own shapes); the lowering's orders reading the
-seam's table for a row of cells' objects (the lowering never looks inside a
-cell, so it knows no inset, and it would take the rows crate for a dependency);
-the seam's space of a cut against itself (an ordinary gf180mcuD via4 would keep
-a top plate's cuts' 0.5 um, and the cells' cuts the proof and the arrays' rule
-hold); the child's shapes as the orders' items (they are the instances', drawn
-once in the child's cell: "A row of cells places ..." rejects them among the
-rows').
+`WideStubsTest`). No drawing of Ledare's or a block's moved with it. The
+completion and the proof read an object, or a shape drawn before the routing,
+against the routing's shapes of the layers that it asks of alone, which the
+routing's shapes by layer give (`proofs::ByLayer`): an object those of the
+layers that it keeps a space on, its spaces read once for each layer
+(`Object::space_on`) and it made a shape once for each, a cell's shape those
+that its bound's `crosses` give its layer, and a shape drawn before those of its
+GDS layer that its holder stands for; each pair that is read is asked what it
+was, in the order in which reading every object or shape against every routing
+shape asked it, so that each answer and refusal is that reading's; a routing
+shape is placed once, the first time that a pair asks or else for the wide
+metal, and the rules' space by which the proof pairs shapes is asked once of
+each two layers (`proofs::facing`) (proofs_declared_tests.rs and
+open_orders_tests.rs hold the readings to copies of reading every pair, over
+generated objects and shapes, with failures, and count the pairs read). A layout
+that places blocks has an object and a shape drawn before the routing for each
+of their shapes, few of which ask anything of most routing shapes: a downstream
+capacitor array of sixteen leaves, some 250,000 shapes, spent most of its
+drawing request's 23 s reading those pairs, and making the words of a width's
+refusal for each pair that the proof held apart (`placing::wide_space_of` makes
+them only where it refuses); it takes 8.3 s, its first request 20 s where it
+took 23, both answers byte for byte the same. *Rejected:* an index of the
+objects by place, as the holders' (`graph_order::Holders`), which would read
+only the near (the proof asks `one` and `apart` of every pair of a layer, far or
+near, and either may answer, record or refuse); every shape of a wide piece at
+the piece's width on every layer, before the solve and in the proof (sky130A's
+decks hold a stub's metal within the halo alone, and the widths fixture WIDE on
+sky130A, whose switch's m1 source straps join its 3.1 um rail, could no longer
+be drawn: each strap was asked 0.28 um from the drains' and the gate's m1 beside
+it along its length); a piece by the net, every shape of a net on the layer at
+its widest (it holds metal that the graph doesn't join wide, which the decks
+don't); a footprint split at the halo, before the solve (where the wide shape
+will stand, and so where the halo ends, depends on the solve, which today's
+orders, of whole rectangles, can't say; a symbolic halo is left to a later
+change); the PDK's own decks' 3.005 um on sky130A (the sign-off deck is the DRC
+package's, which holds 3.000 wide); the wide space from an object of every layer
+(it stands for no metal of any width, and its rows' shapes, which the proof
+measures, are the metal there); a bound's space from its rectangle's width (a
+bound is a name for what it holds, no metal); each shape's space by its own
+width (a narrow stub of a wide plate at the edge would ask the layer's space,
+where MT.2b holds the stub as wide, which its piece is); the seam's table's
+space of the routing's own metal whatever the cells' metal's width, which the
+bound kept until the DAC comparator's diagram (a cell's narrow pin or tap at its
+edge asked the wide metal's space, m3's 0.4 um and m1's and m2's 0.28 on
+sky130A, so that the via that joins the arrays' `vss` pins to the comparator's
+ground rail, at the rail's middle 0.40 um above the arrays where the meet pins
+them, stood 10 to 150 nm short of the bound, as near as the Python placed it and
+DRC passed, where the decks hold a wide metal's space of wide metal alone, and
+an abutting cell's margin reads wide metal by pieces too,
+`stacking::asking_more`; two cells apart across a seam, side by side or stacked,
+still keep the seam's table's space whatever their widths, `seams::clearance`);
+a cutoff at the layer's drawn space (a relaxed drawn space past the least, as
+gf180mcuD's m5 at 510 nm over its least 460, would drop a space between the two,
+which no order keeps from a layerless bound: a 12 um plate 100 nm within asks
+500); the table's space whatever the metal's place (a wide shape deep inside a
+cell would keep the routing off at every edge); a space for each side of the
+bound (`Object` holds one space for each layer, and the nearest edge's is the
+most that any side asks); the bound's spaces for the orders by each pair of a
+cell's layer and the routing's (the space by the routing's layer holds what an
+order keeps from the bound's edge, the largest over the cells' layers
+over-spacing a route by what a layer further in would allow, which is safe; the
+pairs themselves, the bound's `crosses`, serve the proof, which measures the
+cells' own shapes); the lowering's orders reading the seam's table for a row of
+cells' objects (the lowering never looks inside a cell, so it knows no inset,
+and it would take the rows crate for a dependency); the seam's space of a cut
+against itself (an ordinary gf180mcuD via4 would keep a top plate's cuts' 0.5
+um, and the cells' cuts the proof and the arrays' rule hold); the child's shapes
+as the orders' items (they are the instances', drawn once in the child's cell:
+"A row of cells places ..." rejects them among the rows').
 
 **The proof holds a MIM capacitor's bottom plate as its decks grow it from every
 routed shape of the plate's layer and every room of an end pad on it, whatever

@@ -461,3 +461,41 @@ fn a_piece_reads_its_widest_metal_where_the_decks_read_pieces() {
         assert_eq!(read, expected, "{layer}");
     }
 }
+
+#[test]
+fn a_metals_words_are_made_only_where_its_refusal_says_them() {
+    // A width that 64 bits hold: the space as `wide_space` gives it, and
+    // no words made. Past them: the refusal in `wide_space`'s words.
+    let tech = tech("sky130A");
+    let made = std::cell::Cell::new(0);
+    let what = || {
+        made.set(made.get() + 1);
+        "w's m4".to_string()
+    };
+    for width in [0, 2_995, 3_000, i128::from(i64::MAX)] {
+        assert_eq!(
+            wide_space_of(&tech, "m4", width, what),
+            wide_space(&tech, "m4", width, "w's m4"),
+            "{width}"
+        );
+    }
+    assert_eq!(made.get(), 0);
+    let past = i128::from(i64::MAX) + 1;
+    assert_eq!(
+        wide_space_of(&tech, "m4", past, what),
+        Err(Wider::Layout(format!(
+            "w's m4: {past} nm wide, past the 64 bits in which the rules take a width"
+        )))
+    );
+    assert_eq!(made.get(), 1);
+    assert_eq!(
+        wide_space_of(&tech, "m4", past, what),
+        wide_space(&tech, "m4", past, "w's m4")
+    );
+    // A layer that the rules lack: their error, no words made.
+    assert_eq!(
+        wide_space_of(&tech, "nothing", 100, what),
+        wide_space(&tech, "nothing", 100, "w's m4")
+    );
+    assert_eq!(made.get(), 2);
+}

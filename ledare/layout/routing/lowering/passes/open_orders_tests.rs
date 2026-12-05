@@ -1722,3 +1722,300 @@ fn a_pair_with_a_relation_left_is_stated_or_chosen_and_never_reported() {
         }
     }
 }
+
+thread_local! {
+    /// What `kept_spaces` reads, each reading counted: an object's spaces
+    /// on a layer of the routing's, a pair of an object and a routing
+    /// shape, and an object joined to the routing's shapes made.
+    static KEPT: std::cell::Cell<(usize, usize, usize)> =
+        const { std::cell::Cell::new((0, 0, 0)) };
+}
+
+/// Counts an object's spaces read on a layer (`kept_spaces`).
+pub(super) fn count_spaces() {
+    KEPT.with(|k| k.set((k.get().0 + 1, k.get().1, k.get().2)));
+}
+
+/// Counts a pair of an object and a routing shape read (`kept_spaces`).
+pub(super) fn count_pair() {
+    KEPT.with(|k| k.set((k.get().0, k.get().1 + 1, k.get().2)));
+}
+
+/// Counts an object made joined to the routing's shapes (`kept_spaces`).
+pub(super) fn count_joined() {
+    KEPT.with(|k| k.set((k.get().0, k.get().1, k.get().2 + 1)));
+}
+
+/// `Object::space_from` as it read its spaces for each shape: the
+/// reference's.
+fn space_from_each(o: &Object, layer: &str, net: &str) -> Option<i64> {
+    if !o.net.is_empty()
+        && o.net == net
+        && let Some(&nm) = o.net_spaces.get(layer)
+    {
+        return Some(nm);
+    }
+    o.spaces.get(layer).copied()
+}
+
+/// [`kept_spaces`] as `order_candidates` read every object against every
+/// routing shape, its loop as it was: the reference that it is held to.
+fn kept_spaces_of_every_pair<E>(
+    objects: &Ordered<String, Object>,
+    extents: &Ordered<String, Vec<Footprint>>,
+    object_joints: &Ordered<String, BTreeSet<String>>,
+    routing: &[Footprint],
+    one: &dyn Fn(&Footprint, &Footprint) -> bool,
+    mut offer: impl FnMut(&Footprint, &Footprint, i64) -> Result<(), E>,
+) -> Result<(), E> {
+    for (name, o) in objects.iter() {
+        if o.no_layers || o.spaces.iter().all(|(_, &nm)| nm <= 0) {
+            continue;
+        }
+        let Some([object]) = extents.get(name.as_str()).map(Vec::as_slice) else {
+            continue;
+        };
+        for a in routing {
+            let Some(space) = space_from_each(o, &a.layer, &a.net) else {
+                continue;
+            };
+            // An object that the route joins, as a cell's pin's metal on a
+            // layer that it leaves open is joined to a via that lands on the
+            // pin, keeps nothing from it, as the proof takes the two as one
+            // conductor; another of the route's net keeps its space.
+            let mut joined = object.clone();
+            joined.net = o.net.clone();
+            if let Some(joints) = object_joints.get(name.as_str()) {
+                joined.joins = joints.clone();
+            }
+            if space > 0 && a.owner != *name && !one(a, &joined) {
+                offer(a, object, space)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// What `kept_spaces` is given.
+#[derive(Default)]
+struct KeptCase {
+    objects: Ordered<String, Object>,
+    extents: Ordered<String, Vec<Footprint>>,
+    object_joints: Ordered<String, BTreeSet<String>>,
+    routing: Vec<Footprint>,
+    /// The call of `offer`, counted from 0, that fails, if any.
+    failing: Option<usize>,
+}
+
+type KeptReading = fn(
+    &Ordered<String, Object>,
+    &Ordered<String, Vec<Footprint>>,
+    &Ordered<String, BTreeSet<String>>,
+    &[Footprint],
+    &dyn Fn(&Footprint, &Footprint) -> bool,
+    &mut dyn FnMut(&Footprint, &Footprint, i64) -> Result<(), String>,
+) -> Result<(), String>;
+
+/// Each pair that `one` was asked of, with the second's net and joints,
+/// each that `offer` was given, with the space, and the answer, of
+/// `reading` on `case`.
+type KeptRead = (
+    Vec<(String, String, String, BTreeSet<String>)>,
+    Vec<(String, String, i64)>,
+    Result<(), String>,
+);
+
+fn kept_read(reading: KeptReading, case: &KeptCase) -> KeptRead {
+    let ones = std::cell::RefCell::new(Vec::new());
+    let one = |a: &Footprint, b: &Footprint| {
+        ones.borrow_mut().push((
+            a.owner.clone(),
+            b.owner.clone(),
+            b.net.clone(),
+            b.joins.clone(),
+        ));
+        let mut h: u64 = 1_469_598_103_934_665_603;
+        for byte in [&a.owner, &b.owner, &a.layer]
+            .iter()
+            .flat_map(|s| s.bytes().chain([0]))
+        {
+            h = (h ^ u64::from(byte)).wrapping_mul(1_099_511_628_211);
+        }
+        h.is_multiple_of(3) || a.joins.iter().any(|j| b.joins.contains(j))
+    };
+    let mut offers = Vec::new();
+    let mut offer = |a: &Footprint, b: &Footprint, space: i64| {
+        if case.failing == Some(offers.len()) {
+            return Err(format!("offer {}", offers.len()));
+        }
+        offers.push((a.owner.clone(), b.owner.clone(), space));
+        Ok(())
+    };
+    let answer = reading(
+        &case.objects,
+        &case.extents,
+        &case.object_joints,
+        &case.routing,
+        &one,
+        &mut offer,
+    );
+    (ones.into_inner(), offers, answer)
+}
+
+fn kept_new(
+    objects: &Ordered<String, Object>,
+    extents: &Ordered<String, Vec<Footprint>>,
+    object_joints: &Ordered<String, BTreeSet<String>>,
+    routing: &[Footprint],
+    one: &dyn Fn(&Footprint, &Footprint) -> bool,
+    offer: &mut dyn FnMut(&Footprint, &Footprint, i64) -> Result<(), String>,
+) -> Result<(), String> {
+    kept_spaces(objects, extents, object_joints, routing, one, offer)
+}
+
+fn kept_old(
+    objects: &Ordered<String, Object>,
+    extents: &Ordered<String, Vec<Footprint>>,
+    object_joints: &Ordered<String, BTreeSet<String>>,
+    routing: &[Footprint],
+    one: &dyn Fn(&Footprint, &Footprint) -> bool,
+    offer: &mut dyn FnMut(&Footprint, &Footprint, i64) -> Result<(), String>,
+) -> Result<(), String> {
+    kept_spaces_of_every_pair(objects, extents, object_joints, routing, one, offer)
+}
+
+/// A footprint of `owner` fixed at `x` on `layer`, of `net`, joined to
+/// `joins`.
+fn kept_box(owner: &str, layer: &str, net: &str, x: i64, joins: &[&str]) -> Footprint {
+    let mut f = placing::fixed(
+        owner,
+        &Shape::new(layer, Rect::new(x, 0, x + 100, 100), net),
+    );
+    f.joins = joins.iter().map(|j| j.to_string()).collect();
+    f
+}
+
+#[test]
+fn the_kept_spaces_are_those_that_reading_every_pair_kept() {
+    // Generated objects of spaces by layer and by net, of one footprint, of
+    // none and of two, some joined, against routing shapes of their
+    // layers, of their nets and of none, some their own; and now and then
+    // an offer that fails: each pair that `one` is asked of, with the
+    // object as it is joined, each offer, and the answer are the
+    // reference's.
+    let layers = ["m1", "m2", "m3", "via1"];
+    let nets = ["a", "b", ""];
+    let mut seed: u64 = 11;
+    let mut below = |n: usize| {
+        seed = seed
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        usize::try_from((seed >> 33) % u64::try_from(n).unwrap()).unwrap()
+    };
+    let (mut offered, mut failed) = (0, 0);
+    for case_number in 0..500 {
+        let mut case = KeptCase::default();
+        let n_objects = below(10);
+        for k in 0..n_objects {
+            let name = format!("o{k}");
+            let mut o = Object::of(Rect::new(0, 0, 100, 100));
+            o.net = nets[below(3)].to_string();
+            o.no_layers = below(10) == 0;
+            for _ in 0..below(4) {
+                o.spaces
+                    .insert(layers[below(4)].to_string(), [-5, 0, 100, 300][below(4)]);
+            }
+            for _ in 0..below(3) {
+                o.net_spaces
+                    .insert(layers[below(4)].to_string(), [0, 40, 200][below(3)]);
+            }
+            let x = i64::try_from(below(10_000)).unwrap();
+            let extent = match below(8) {
+                0 => Vec::new(),
+                1 => vec![kept_box(&name, "m1", "", x, &[]); 2],
+                _ => vec![kept_box(&name, layers[below(4)], "", x, &[])],
+            };
+            case.extents.insert(name.clone(), extent);
+            if below(3) == 0 {
+                case.object_joints
+                    .insert(name.clone(), ["j0".to_string()].into_iter().collect());
+            }
+            case.objects.insert(name, o);
+        }
+        for i in 0..below(40) {
+            let owner = if n_objects > 0 && below(8) == 0 {
+                format!("o{}", below(n_objects))
+            } else {
+                format!("f{i}")
+            };
+            let joins: &[&str] = [&[][..], &["j0"][..]][below(2)];
+            case.routing.push(kept_box(
+                &owner,
+                layers[below(4)],
+                nets[below(3)],
+                i64::try_from(below(10_000)).unwrap(),
+                joins,
+            ));
+        }
+        if below(4) == 0 {
+            case.failing = Some(below(10));
+        }
+        let new = kept_read(kept_new, &case);
+        let old = kept_read(kept_old, &case);
+        offered += new.1.len();
+        failed += usize::from(new.2.is_err());
+        assert_eq!(new, old, "case {case_number}");
+    }
+    assert!(offered > 1_000 && failed > 20, "{offered} {failed}");
+}
+
+#[test]
+fn kept_spaces_reads_each_objects_spaces_once_for_each_layer() {
+    // 300 objects that keep 100 nm on m1, of a routing of 40 m1 shapes among
+    // 1,000 on 5 layers: each object's spaces are read for each of the 5
+    // layers, 1,500 readings where reading every pair read 300,000, each
+    // object reads the 40 m1 shapes, and each is joined to the routing's
+    // shapes once, where it was for each of the 40 pairs; each pair is
+    // offered but the one in three that `one` takes. One more, of the
+    // routing's net, keeps 100 nm on m2 from other nets and 0 from its
+    // own: it reads the 240 m2 shapes, and is joined for none, as each asks
+    // it nothing.
+    let mut case = KeptCase::default();
+    for k in 0..300 {
+        let name = format!("o{k}");
+        let mut o = Object::of(Rect::new(0, 0, 100, 100));
+        o.spaces.insert("m1".into(), 100);
+        case.extents
+            .insert(name.clone(), vec![kept_box(&name, "m1", "", -1_000, &[])]);
+        case.objects.insert(name, o);
+    }
+    let mut quiet = Object::of(Rect::new(0, 0, 100, 100));
+    quiet.net = "a".into();
+    quiet.spaces.insert("m2".into(), 100);
+    quiet.net_spaces.insert("m2".into(), 0);
+    case.extents.insert(
+        "quiet".into(),
+        vec![kept_box("quiet", "m2", "", -1_000, &[])],
+    );
+    case.objects.insert("quiet".into(), quiet);
+    let layers = ["m1", "m2", "m3", "m4", "via1"];
+    for i in 0..1_000 {
+        let layer = if i % 25 == 0 { "m1" } else { layers[1 + i % 4] };
+        case.routing
+            .push(kept_box(&format!("f{i}"), layer, "a", 0, &[]));
+    }
+    KEPT.with(|k| k.set((0, 0, 0)));
+    let (ones, offers, answer) = kept_read(kept_new, &case);
+    let m2 = case.routing.iter().filter(|f| f.layer == "m2").count();
+    assert_eq!(m2, 240);
+    assert_eq!(
+        KEPT.with(std::cell::Cell::get),
+        (301 * 5, 300 * 40 + 240, 300)
+    );
+    assert_eq!(ones.len(), 300 * 40);
+    assert!(
+        answer.is_ok() && offers.len() > 300 * 20,
+        "{}",
+        offers.len()
+    );
+}

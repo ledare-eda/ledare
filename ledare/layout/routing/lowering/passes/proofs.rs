@@ -1648,7 +1648,11 @@ pub fn one_conductor(
 /// or, given `second`, each of `first` with each of `second`. Only those on
 /// one layer, or on two that the rules keep a space between, a MIM top
 /// plate's from a cut on its plate cut's GDS layer too
-/// (`spacing::shapes_space`).
+/// (`spacing::shapes_space`), which is asked once of each two layers, in
+/// the order of the first shape of the second on its layer, so that a
+/// refusal is the one that asking it of each shape met first: the shapes
+/// drawn before the routing, of a layout that places blocks, are many, on
+/// few layers.
 pub fn facing(
     tech: &Tech,
     first: &[Footprint],
@@ -1658,15 +1662,21 @@ pub fn facing(
     let mut layers: BTreeSet<&str> = BTreeSet::new();
     layers.extend(first.iter().map(|f| f.layer.as_str()));
     layers.extend(others.iter().map(|f| f.layer.as_str()));
+    let layered = ByLayer::of(others);
     let mut facing: HashMap<&str, Vec<usize>> = HashMap::new();
     for layer in layers {
-        let mut found = Vec::new();
-        for (i, f) in others.iter().enumerate() {
-            if f.layer == layer || spacing::shapes_space(tech, layer, &f.layer)? != 0 {
-                found.push(i);
+        let mut kept = Vec::new();
+        for (l, &other) in layered.names.iter().enumerate() {
+            let faces = other == layer || {
+                #[cfg(test)]
+                declared_tests::count(|c| c.spaces_between += 1);
+                spacing::shapes_space(tech, layer, other)? != 0
+            };
+            if faces {
+                kept.push(l);
             }
         }
-        facing.insert(layer, found);
+        facing.insert(layer, layered.on(&kept).into_owned());
     }
     let mut pairs = Vec::new();
     for (i, a) in first.iter().enumerate() {
@@ -2155,6 +2165,57 @@ fn deck_plates_lacked<S: Solver + Clone>(
 pub type Apart<'a> =
     dyn FnMut(&Footprint, &Footprint, i64, &Rect, &Rect) -> Result<bool, Failed> + 'a;
 
+/// Footprints by layer (`ByLayer`): each layer that one of them is on, in
+/// the order of the first on it (`names`), the place of each footprint's
+/// layer there (`of`), and the footprints on each, by their places in turn
+/// (`on`). A reading of objects or of the shapes drawn before the routing
+/// against the routing's shapes reads only those on the layers that it asks
+/// of, in their order, where most ask of few.
+pub struct ByLayer<'a> {
+    pub names: Vec<&'a str>,
+    pub of: Vec<usize>,
+    each: Vec<Vec<usize>>,
+}
+
+impl<'a> ByLayer<'a> {
+    /// `footprints` by layer.
+    pub fn of(footprints: &'a [Footprint]) -> ByLayer<'a> {
+        let mut places: HashMap<&str, usize> = HashMap::new();
+        let mut layered = ByLayer {
+            names: Vec::new(),
+            of: Vec::with_capacity(footprints.len()),
+            each: Vec::new(),
+        };
+        for (i, f) in footprints.iter().enumerate() {
+            let l = *places.entry(f.layer.as_str()).or_insert_with(|| {
+                layered.names.push(&f.layer);
+                layered.each.push(Vec::new());
+                layered.names.len() - 1
+            });
+            layered.of.push(l);
+            layered.each[l].push(i);
+        }
+        layered
+    }
+
+    /// The places of the footprints on the layers at `layers`, each layer
+    /// given once, in the footprints' order.
+    pub fn on(&self, layers: &[usize]) -> std::borrow::Cow<'_, [usize]> {
+        match layers {
+            [] => std::borrow::Cow::Borrowed(&[]),
+            [l] => std::borrow::Cow::Borrowed(&self.each[*l]),
+            _ => {
+                let mut on: Vec<usize> = layers
+                    .iter()
+                    .flat_map(|&l| self.each[l].iter().copied())
+                    .collect();
+                on.sort_unstable();
+                std::borrow::Cow::Owned(on)
+            }
+        }
+    }
+}
+
 /// Whether `r` and `s` stand `gap` apart along x or along y, as drawn.
 pub fn apart_drawn(r: &Rect, s: &Rect, gap: i64) -> bool {
     let w = i128::from;
@@ -2237,31 +2298,67 @@ pub fn declared(
             }),
         ));
     };
+    // Each pair is read in the order in which every object and every shape
+    // was, each lacking what it did: the routing's shapes by layer (`ByLayer`)
+    // give an object those of the layers that it keeps a space on, a cell's
+    // shape those that its row's bound or its holder asks of, and the rest,
+    // which ask nothing before any call that could fail or answer, are
+    // never read. A routing shape is where the solve put it once, the first
+    // time that a pair asks, or else for the wide metal (`at`, the same
+    // answer for the same shape).
+    let layered = ByLayer::of(footprints);
+    let placed: Vec<OnceCell<Shape>> = vec![OnceCell::new(); footprints.len()];
+    let at_routed = |i: usize| placed_once(&placed, footprints, at, i).map(|s| s.rect);
     for (name, o) in objects.iter() {
         if o.no_layers || o.spaces.iter().all(|(_, &nm)| nm <= 0) {
             continue;
         }
-        for a in footprints {
-            let Some(space) = o.space_from(&a.layer, &a.net) else {
+        // Its spaces on each layer of the routing's, read once
+        // (`Object::space_on`).
+        let spaces: Vec<lowered_rows::SpaceOn> = layered
+            .names
+            .iter()
+            .map(|layer| {
+                #[cfg(test)]
+                declared_tests::count(|c| c.spaces += 1);
+                o.space_on(layer)
+            })
+            .collect();
+        let keeping: Vec<usize> = (0..spaces.len()).filter(|&l| spaces[l].any()).collect();
+        if keeping.is_empty() {
+            continue;
+        }
+        // The object as a shape on each layer, made when a pair first asks.
+        let held: Vec<OnceCell<Footprint>> = vec![OnceCell::new(); spaces.len()];
+        for &i in layered.on(&keeping).iter() {
+            let a = &footprints[i];
+            #[cfg(test)]
+            declared_tests::count(|c| c.objects += 1);
+            let Some(space) = spaces[layered.of[i]].from(&a.net) else {
                 continue;
             };
             if space <= 0 || a.owner == *name {
                 continue;
             }
-            let mut b = placing::fixed(name, &Shape::new(&a.layer, o.rect, &o.net));
-            if let Some(joints) = object_joints.get(name.as_str()) {
-                b.joins = joints.clone();
-            }
-            if one(a, &b) {
+            let b = held[layered.of[i]].get_or_init(|| {
+                #[cfg(test)]
+                declared_tests::count(|c| c.held += 1);
+                let mut b = placing::fixed(name, &Shape::new(&a.layer, o.rect, &o.net));
+                if let Some(joints) = object_joints.get(name.as_str()) {
+                    b.joins = joints.clone();
+                }
+                b
+            });
+            if one(a, b) {
                 continue;
             }
-            let r = at(a).map_err(Failed::Layout)?.rect;
+            let r = at_routed(i)?;
             // Inside a bound, the cells' own shapes answer (`crosses`).
             if o.net.is_empty() && r.overlaps(&o.rect) {
                 continue;
             }
-            if !apart(a, &b, space, &r, &o.rect)? {
-                lack(&mut found, a, &b, space);
+            if !apart(a, b, space, &r, &o.rect)? {
+                lack(&mut found, a, b, space);
             }
         }
     }
@@ -2276,27 +2373,60 @@ pub fn declared(
         .map(|b| at(b).map_err(Failed::Layout))
         .collect::<Result<_, Failed>>()?;
     let piece = pieces(&drawn_base);
+    // The layers of the shapes drawn before, each numbered once.
+    let mut base_layers: BTreeMap<&str, usize> = BTreeMap::new();
+    let base_layer: Vec<usize> = base
+        .iter()
+        .map(|b| {
+            let next = base_layers.len();
+            *base_layers.entry(b.layer.as_str()).or_insert(next)
+        })
+        .collect();
+    let mut base_names: Vec<&str> = vec![""; base_layers.len()];
+    for (&layer, &k) in &base_layers {
+        base_names[k] = layer;
+    }
     for (name, o) in objects.iter() {
         if o.crosses.is_empty() || o.row.is_empty() {
             continue;
         }
+        // Of a cell's shape on each layer, the routing's shapes, in their
+        // order, that the seam's spaces hold it from, each at the first
+        // space that `crosses` gives between the two layers; made when a
+        // shape of the layer first asks.
+        let crossing: Vec<OnceCell<Vec<(usize, i64)>>> = vec![OnceCell::new(); base_names.len()];
+        let crossing_of = |k: usize| {
+            crossing[k].get_or_init(|| {
+                #[cfg(test)]
+                declared_tests::count(|c| c.lists += 1);
+                let by: Vec<Option<i64>> = layered
+                    .names
+                    .iter()
+                    .map(|layer| {
+                        o.crosses
+                            .iter()
+                            .find(|(l, other, _)| l == base_names[k] && other == layer)
+                            .map(|&(_, _, nm)| nm)
+                    })
+                    .collect();
+                (0..footprints.len())
+                    .filter_map(|i| by[layered.of[i]].map(|nm| (i, nm)))
+                    .collect()
+            })
+        };
         for (j, b) in base.iter().enumerate() {
             if owned.get(j).and_then(|r| r.as_deref()) != Some(o.row.as_str()) {
                 continue;
             }
             let s = drawn_base[j].rect;
-            for a in footprints {
-                let Some((_, _, nm)) = o
-                    .crosses
-                    .iter()
-                    .find(|(l, other, _)| *l == b.layer && *other == a.layer)
-                else {
-                    continue;
-                };
+            for &(i, nm) in crossing_of(base_layer[j]) {
+                let (a, nm) = (&footprints[i], &nm);
+                #[cfg(test)]
+                declared_tests::count(|c| c.crossing += 1);
                 if a.owner == *name || one(a, b) {
                     continue;
                 }
-                let r = at(a).map_err(Failed::Layout)?.rect;
+                let r = at_routed(i)?;
                 let encloses = tech.is_conductor(&a.layer)
                     && drawn_base.iter().enumerate().any(|(k, m)| {
                         m.layer == a.layer
@@ -2333,9 +2463,8 @@ pub fn declared(
     // Two shapes drawn before the routing are their cells' to keep apart,
     // but where the routing makes them a stub and other metal, which it
     // keeps as drawn too.
-    let routed: Vec<Shape> = footprints
-        .iter()
-        .map(|f| at(f).map_err(Failed::Layout))
+    let routed: Vec<Shape> = (0..footprints.len())
+        .map(|i| placed_once(&placed, footprints, at, i).cloned())
         .collect::<Result<_, Failed>>()?;
     let views: Vec<spacing::Shape> = routed
         .iter()
@@ -2413,30 +2542,59 @@ pub fn declared(
             lack(&mut found, a, b, stub.space);
         }
     }
-    for b in base {
+    // Of a shape drawn before on each layer, the routing's layers of its
+    // GDS layer but its own.
+    let aliased: Vec<Vec<usize>> = base_names
+        .iter()
+        .map(|&b| {
+            (0..layered.names.len())
+                .filter(|&l| layered.names[l] != b && same_gds(tech, layered.names[l], b))
+                .collect()
+        })
+        .collect();
+    for (j, b) in base.iter().enumerate() {
         let Some(holder) = objects.get(b.owner.as_str()) else {
             continue;
         };
-        for a in footprints {
-            if a.layer == b.layer
-                || !holder.layers.contains(&a.layer)
-                || !same_gds(tech, &a.layer, &b.layer)
-                || (a.net == b.net && one(a, b))
-            {
+        let held: Vec<usize> = aliased[base_layer[j]]
+            .iter()
+            .copied()
+            .filter(|&l| holder.layers.iter().any(|h| h == layered.names[l]))
+            .collect();
+        for &i in layered.on(&held).iter() {
+            let a = &footprints[i];
+            #[cfg(test)]
+            declared_tests::count(|c| c.aliased += 1);
+            if a.net == b.net && one(a, b) {
                 continue;
             }
             let gap = spacing::layer_space(tech, &a.layer, &a.layer)?
                 .max(spacing::layer_space(tech, &b.layer, &b.layer)?);
-            let (r, s) = (
-                at(a).map_err(Failed::Layout)?.rect,
-                at(b).map_err(Failed::Layout)?.rect,
-            );
+            // Both where `routed` and `drawn_base` placed them.
+            let (r, s) = (routed[i].rect, drawn_base[j].rect);
             if !apart(a, b, gap, &r, &s)? {
                 lack(&mut found, a, b, gap);
             }
         }
     }
     Ok(found)
+}
+
+/// `footprints[i]` where the solve put it (`at`), placed the first time that
+/// it is asked and kept in `placed` for every later asking: `at` gives the
+/// same shape for the same footprint, and a failure is met the first time,
+/// as it was where each asking placed it.
+fn placed_once<'p>(
+    placed: &'p [OnceCell<Shape>],
+    footprints: &[Footprint],
+    at: At,
+    i: usize,
+) -> Result<&'p Shape, Failed> {
+    if let Some(shape) = placed[i].get() {
+        return Ok(shape);
+    }
+    let shape = at(&footprints[i]).map_err(Failed::Layout)?;
+    Ok(placed[i].get_or_init(|| shape))
 }
 
 /// Each of `base_shapes`, a shape drawn before the routing, as a footprint
@@ -2664,6 +2822,8 @@ fn unfilled(
         at(b).map_err(Failed::Layout)?.rect,
     );
     let what = |f: &Footprint, rect: &Rect| {
+        #[cfg(test)]
+        declared_tests::count(|c| c.labels += 1);
         format!(
             "the proof of {} and {}: {}'s {} {rect}",
             a.owner, b.owner, f.owner, f.layer
@@ -2671,17 +2831,17 @@ fn unfilled(
     };
     let space = tech
         .space(layer, None)?
-        .max(placing::wide_space(
+        .max(placing::wide_space_of(
             tech,
             layer,
             placing::narrowest(&r),
-            &what(a, &r),
+            || what(a, &r),
         )?)
-        .max(placing::wide_space(
+        .max(placing::wide_space_of(
             tech,
             layer,
             placing::narrowest(&s),
-            &what(b, &s),
+            || what(b, &s),
         )?);
     let Some(found) = placing::facing_gap(&r, &s, space) else {
         return Ok(Vec::new());
@@ -2812,23 +2972,25 @@ pub fn check_separation<S: Solver + Clone>(
         gap = 0;
     } else if a.layer == b.layer && tech.is_conductor(&a.layer) {
         let what = |f: &Footprint, rect: &Rect| {
+            #[cfg(test)]
+            declared_tests::count(|c| c.labels += 1);
             format!(
                 "the proof of {} and {}: {}'s {} {rect}",
                 a.owner, b.owner, f.owner, f.layer
             )
         };
         gap = gap
-            .max(placing::wide_space(
+            .max(placing::wide_space_of(
                 tech,
                 &a.layer,
                 placing::narrowest(&r),
-                &what(a, &r),
+                || what(a, &r),
             )?)
-            .max(placing::wide_space(
+            .max(placing::wide_space_of(
                 tech,
                 &b.layer,
                 placing::narrowest(&s),
-                &what(b, &s),
+                || what(b, &s),
             )?);
     }
     // What the gap that the proof needs is of, which its lack says.
@@ -3053,3 +3215,7 @@ fn targets_drawn(
 #[cfg(test)]
 #[path = "proofs_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "proofs_declared_tests.rs"]
+mod declared_tests;
