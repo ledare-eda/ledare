@@ -2835,26 +2835,36 @@ a parameter that a bench can't set (Python callers set every kind, and a bench
 leaves the field at its default); lists of bools and strings, which no type has
 asked for, and a list of strings is a repeated role's.
 
-**Every expression reads an element of a list or a map of quantities of the
-block's parameters or requirements, `r().plates[0]`, `r().plates[-1]`,
-`p().levels["low"]`, wherever it reads `p()` and `r()`, a bench's values, a
-formula and a hook's as a spec's expectation does; the list or the map whole, or
-a range of a list, is several figures, which only an expectation's value of
-several reads.** The ADC's DAC driver drives an array of thirteen plates, each
-with its own capacitance, bottom-plate parasitic and series resistance, which
-its bench's fixtures wire plate by plate and its children's requirements read
-from one list each: held as requirements, the parent's bench reads each plate's
-figure from them, where it had restated the thirteen literals in two fixtures
-and seven calls, which nothing held to the children's. The checker typed such a
-path (`read_path`), the runner walked it (`walk`), and the checker's own word
-for a list read whole was to read `p().steps[0]`, but the expression's reader
-refused it outside a spec's expectation as a subscript: it took a key there of
-`pdk()`, an axis and `schematic()` alone (`holds_own`). A list's position is an
-integer written, from the end where it is negative, as an expectation's is; the
-checker reads no file's values, so it can't hold a position to the list's
-length, and the run refuses a position that the file's list lacks, and a key
-that its map lacks, as it refuses a measure's
-(`//ledare/spec/runner:runner_test`). A measure's map's key stays an
+**Every expression reads an element of a list or a map of quantities or exact
+lengths of the block's parameters or requirements, `r().plates[0]`,
+`r().plates[-1]`, `p().levels["low"]`, wherever it reads `p()` and `r()`, a
+bench's values, a formula and a hook's as a spec's expectation does; one element
+alone, as the list or the map whole, or a range of a list, is refused in every
+expression, an expectation's value of several too, which reads across a
+measure's collections and the layout's coupling alone.** The ADC's DAC driver
+drives an array of thirteen plates, each with its own capacitance, bottom-plate
+parasitic and series resistance, which its bench's fixtures wire plate by plate
+and its children's requirements read from one list each: held as requirements,
+the parent's bench reads each plate's figure from them, where it had restated
+the thirteen literals in two fixtures and seven calls, which nothing held to the
+children's. The checker typed such a path (`read_path`), the runner walked it
+(`walk`), and the checker's own word for a list read whole was to read
+`p().steps[0]`, but the expression's reader refused it outside a spec's
+expectation as a subscript: it took a key there of `pdk()`, an axis and
+`schematic()` alone (`holds_own`). A list's position is an integer written, from
+the end where it is negative, as an expectation's is; the checker reads no
+file's values, so it can't hold a position to the list's length, and the run
+refuses a position that the file's list lacks, and a key that its map lacks, as
+it refuses a measure's (`//ledare/spec/runner:runner_test`). An element of exact
+lengths reads as a singular one does ("An exact length, a field of
+`ledare.Length`, reads as a quantity of length in nm, ..."), in the checker and
+the runner alike, and its fields are refused. Since a key is any string, the
+values and units that an expression's evaluation reads are keyed by their paths'
+parts, not by their parts joined with dots, which two paths whose keys hold `].`
+and `.[` would join alike, `r().groups["a"].levels["b].levels.[c"]` and
+`r().groups["a].levels.[b"].levels["c"]`, each reading the other's value (the
+quantity crate's `Units` and `Values` of a map by `Vec<String>`; the checker,
+the formulas, the runner and the results view). A measure's map's key stays an
 expectation's, and a bench has no measure. *Rejected:* a field for each plate's
 figure (a block's requirements would be its uses' counts, as a type's parameters
 would be, "A type's repeated quantity parameter is a list of expressions, ...");

@@ -30,6 +30,9 @@ message TestParameters {
   // Figures by name, of which an expression reads one by its key,
   // `p().levels["low"]`.
   map<string, ledare.Quantity> levels = 7 [(ledare.dimension) = "V"];
+  // Exact lengths, each of which an expression reads whole as a quantity
+  // of length, `p().lengths[0]`.
+  repeated ledare.Length lengths = 8;
 }
 
 message Sizes {

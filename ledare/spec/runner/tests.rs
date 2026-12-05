@@ -795,6 +795,67 @@ fn a_testbench_is_built_as_netlist_build_builds_one() {
     assert_eq!(load.farads, 1e-12);
 }
 
+/// The block's requirements with lists and maps of loads: `loads` of 1 pF,
+/// 2 pF and 3 pF, the first and the last stated in pF; `named_loads`, a
+/// heavy one of 5 pF; and `load_groups`, whose two loads, 1 pF and 2 pF,
+/// lie at paths whose parts joined by dots would be one,
+/// `load_groups["a"].loads["b].loads.[c"]` and
+/// `load_groups["a].loads.[b"].loads["c"]`; and `lengths`, of 100 nm and
+/// 0.25 um.
+pub(crate) fn listed_requirements(pool: &Arc<DescriptorPool>) -> DynamicMessage {
+    let loads = [(1.0, "pF"), (2e-12, "F"), (3.0, "pF")]
+        .map(|(value, unit)| quantity(pool, value, unit))
+        .to_vec();
+    let map = |entries: Vec<(&str, Field)>| {
+        Field::Map(MapValue::from_entries(
+            entries
+                .into_iter()
+                .map(|(key, value)| (MapKey::String(key.to_string()), value))
+                .collect(),
+        ))
+    };
+    let group = |key: &str, farads: f64| {
+        Field::Message(message(
+            pool,
+            "ledare.runner_test.LoadGroup",
+            vec![("loads", map(vec![(key, quantity(pool, farads, "F"))]))],
+        ))
+    };
+    message(
+        pool,
+        REQUIREMENTS,
+        vec![
+            ("loads", Field::List(loads)),
+            (
+                "named_loads",
+                map(vec![("heavy", quantity(pool, 5.0, "pF"))]),
+            ),
+            (
+                "load_groups",
+                map(vec![
+                    ("a", group("b].loads.[c", 1e-12)),
+                    ("a].loads.[b", group("c", 2e-12)),
+                ]),
+            ),
+            (
+                "lengths",
+                Field::List(vec![
+                    Field::Message(message(
+                        pool,
+                        "ledare.Length",
+                        vec![("nm", Field::I64(100))],
+                    )),
+                    Field::Message(message(
+                        pool,
+                        "ledare.Length",
+                        vec![("um", Field::F64(0.25))],
+                    )),
+                ]),
+            ),
+        ],
+    )
+}
+
 #[test]
 fn a_testbench_reads_an_element_of_a_list_of_the_blocks() {
     // The requirements' loads, of which CL reads one by its position, from
@@ -802,18 +863,7 @@ fn a_testbench_reads_an_element_of_a_list_of_the_blocks() {
     // and its named loads, of which CL reads one by its key.
     let pool = pool();
     let parameters = message(&pool, PARAMETERS, vec![]);
-    let loads = [(1.0, "pF"), (2e-12, "F"), (3.0, "pF")]
-        .map(|(value, unit)| quantity(&pool, value, unit))
-        .to_vec();
-    let named_loads = Field::Map(MapValue::from_entries(vec![(
-        MapKey::String("heavy".to_string()),
-        quantity(&pool, 5.0, "pF"),
-    )]));
-    let requirements = message(
-        &pool,
-        REQUIREMENTS,
-        vec![("loads", Field::List(loads)), ("named_loads", named_loads)],
-    );
+    let requirements = listed_requirements(&pool);
     let messages = Messages::decode(
         pool.clone(),
         PARAMETERS,
@@ -838,6 +888,16 @@ fn a_testbench_reads_an_element_of_a_list_of_the_blocks() {
         1e-12 + 2e-12
     );
     assert_eq!(farads("capacitor(r().named_loads[\"heavy\"])"), 5e-12);
+    // Two paths whose parts joined by dots would be one each read their
+    // own load.
+    let a = r#"r().load_groups["a"].loads["b].loads.[c"]"#;
+    let b = r#"r().load_groups["a].loads.[b"].loads["c"]"#;
+    assert_eq!(farads(&format!("capacitor({a})")), 1e-12);
+    assert_eq!(farads(&format!("capacitor({b})")), 2e-12);
+    assert_eq!(farads(&format!("capacitor({a} + {b})")), 1e-12 + 2e-12);
+    // An exact length, read whole in its whole nanometres.
+    assert_eq!(farads(r#"capacitor(r().lengths[0] * q("1 F/m"))"#), 1e-7);
+    assert_eq!(farads(r#"capacitor(r().lengths[-1] * q("1 F/m"))"#), 2.5e-7);
     // A position that the file's list hasn't, which the checker, reading
     // no file, can't refuse.
     for (load, element) in [
@@ -850,6 +910,17 @@ fn a_testbench_reads_an_element_of_a_list_of_the_blocks() {
             "{load}: {why}"
         );
     }
+    let why = follower_given(
+        r#"capacitor(r().lengths[0].nm * q("1 F"))"#,
+        &at,
+        &dut(),
+        &messages,
+    )
+    .expect_err("a field of a length");
+    assert!(
+        why.contains("r().lengths[0] is a length, which has no fields"),
+        "{why}"
+    );
     let why = follower_given(
         "capacitor(r().named_loads[\"light\"])",
         &at,

@@ -924,9 +924,16 @@ fn walk_path(
                         rest = &after[1..];
                     }
                     None => {
-                        across("a map of messages", "[\"...\"].field", &named)?;
+                        if value == LENGTH {
+                            across("a map of lengths", "[\"...\"]", &named)?;
+                        } else {
+                            across("a map of messages", "[\"...\"].field", &named)?;
+                        }
                         rest = after;
                     }
+                }
+                if value == LENGTH {
+                    return element_length(&named, key.is_some(), rest, crossed);
                 }
             }
             FieldType::MessageList(element) => {
@@ -942,8 +949,15 @@ fn walk_path(
                     named = format!("{named}[{index}]");
                     rest = &after[1..];
                 } else {
-                    across("a list of messages", "[0].field", &named)?;
+                    if element == LENGTH {
+                        across("a list of lengths", "[0]", &named)?;
+                    } else {
+                        across("a list of messages", "[0].field", &named)?;
+                    }
                     rest = if slice.is_some() { &after[1..] } else { after };
+                }
+                if element == LENGTH {
+                    return element_length(&named, index.is_some(), rest, crossed);
                 }
             }
             FieldType::Message(name) if name == LENGTH => {
@@ -991,6 +1005,33 @@ fn walk_path(
             }
         }
     }
+}
+
+/// An element of a list or a map of exact lengths, read whole as a quantity
+/// of length, as a singular exact length is, where nothing of the path is
+/// left after it (`rest`): `named` names the element where `one` says that
+/// the path reads one, else the collection that it reads across.
+fn element_length(
+    named: &str,
+    one: bool,
+    rest: &[String],
+    crossed: Option<Crossed>,
+) -> Result<Reading, String> {
+    if !rest.is_empty() {
+        let what = if one {
+            "a length, which an expression reads whole"
+        } else {
+            "a list or a map of lengths, each of which an expression reads whole"
+        };
+        return Err(format!("{named} is {what}, as a quantity of length"));
+    }
+    Ok(Reading {
+        unit: "m".to_string(),
+        keyed: None,
+        number: false,
+        crossed,
+        condition: false,
+    })
 }
 
 /// Whether `field` of `message` is required: `LEGACY_REQUIRED` by its own

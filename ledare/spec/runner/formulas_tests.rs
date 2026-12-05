@@ -17,10 +17,10 @@ use spec_format::Values;
 use crate::conditions::Condition;
 use crate::evaluation::{Evaluation, Recorded};
 use crate::figures::Extracted;
-use crate::hooks_tests::loading;
+use crate::hooks_tests::{loading, loading_of};
 use crate::protocol;
 use crate::scope::{Scope, evaluated};
-use crate::tests::{BENCH, condition, pdk, pool, spec_text};
+use crate::tests::{BENCH, condition, listed_requirements, pdk, pool, spec_text};
 
 /// A spec of `formulas` at its top whose one test expects `expression` at
 /// most itself.
@@ -304,6 +304,55 @@ fn a_literal_formula_reads_as_its_literal_inside_a_statistic() {
         let expected = expected.unwrap_or_else(|why| panic!("{without}: {why:#?}"));
         assert!(!expected.1, "{without} records an error");
         assert_eq!(found, Ok(expected), "{with}\nrecords as\n{without}");
+    }
+}
+
+#[test]
+fn a_formula_and_an_expectation_read_an_element_of_the_blocks_lists_and_maps() {
+    // Of the requirements' lists and maps (`listed_requirements`), a
+    // formula of an element records what the element in place records, and
+    // two paths whose parts joined by dots would be one each read their own
+    // load.
+    let requirements = listed_requirements(&pool());
+    let records = |spec: &str| -> Vec<(f64, String)> {
+        let loaded = loading_of(BENCH, spec, &requirements).expect("the spec checks");
+        let responses = protocol::Responses::default();
+        let extracted = Extracted::new(pool(), &responses).expect("no extractions");
+        let evaluation = Evaluation {
+            spec_file: "test.spec",
+            formulas: &loaded.spec_formulas,
+            messages: &loaded.messages,
+            block: &loaded.block,
+            extracted: &extracted,
+        };
+        let at = Condition::default();
+        let vdd = at.vdd(&pdk()).expect("a supply");
+        let found = evaluation.test(&loaded.spec.tests[0], 0, &at, vdd);
+        assert_eq!(found.error, None, "{spec}");
+        found
+            .measurements
+            .iter()
+            .map(|measurement| (measurement.value, measurement.unit.clone()))
+            .collect()
+    };
+    let a = r#"r().load_groups["a"].loads["b].loads.[c"]"#;
+    let b = r#"r().load_groups["a].loads.[b"].loads["c"]"#;
+    for (element, value, unit) in [
+        ("r().loads[1]", 2e-12, "F"),
+        ("r().loads[-1]", 3.0, "pF"),
+        (r#"r().named_loads["heavy"]"#, 5.0, "pF"),
+        (a, 1e-12, "F"),
+        (b, 2e-12, "F"),
+        (&format!("{a} + {b}"), 1e-12 + 2e-12, "F"),
+        ("r().lengths[-1]", 250.0, "nm"),
+    ] {
+        let in_place = records(&spec_of("", element));
+        assert_eq!(in_place, [(value, unit.to_string())], "{element}");
+        assert_eq!(
+            records(&spec_of(&format!("f = {element}"), "f")),
+            in_place,
+            "{element}"
+        );
     }
 }
 

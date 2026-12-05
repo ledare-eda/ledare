@@ -405,13 +405,14 @@ follower = fixture(
   `condition().supply_scale`) and its axes of the block's own
   (`condition()["iin"]`, [below](#axes-of-the-blocks-own)), the block's
   parameters and requirements, `p().x` and `r().x`, and the bench's formulas. An
-  element of a list of quantities of the parameters or requirements is read by
-  its position, from 0 and from the end where it is negative, `r().plates[0]`,
-  `r().plates[-1]`, and of a map by its key, `p().levels["low"]`. A value reads
-  one element: the list or the map whole, or a range of a list, is several
-  figures, which only a spec's expectation reads. The checker types the element
-  in its field's dimension, and the run refuses a position that the file's list
-  lacks, or a key that its map lacks.
+  element of a list of quantities or exact lengths of the parameters or
+  requirements is read by its position, from 0 and from the end where it is
+  negative, `r().plates[0]`, `r().plates[-1]`, and of a map by its key,
+  `p().levels["low"]`. Every expression, a spec's expectation's too, reads one
+  element of them: the list or the map whole, or a range of a list, is refused.
+  The checker types the element in its field's dimension, an exact length as a
+  quantity of length ([below](#a-spec)), and the run refuses a position that the
+  file's list lacks, or a key that its map lacks.
 - A fixture may take parameters of its own, each labelled with its name and
   stating its dimension, which its values read by name,
   `parameters = [common_mode := parameter("V")]`, and a use gives:
@@ -691,11 +692,11 @@ spec(
   netlist. It reads a MOSFET by its device's name and its multiplier, a number,
   `schematic().mosfets["M3"].multiplier`; a name that the schematic lacks, and
   any other field or device, is refused.
-- An exact length, a block's `ledare.Length`, as `p().unit_length`, is a
-  quantity of length in nm, its whole nanometres. A length over a length is a
-  ratio of them, `m/m`, never a number, so a strip's squares,
-  `p().unit_length / width`, times a sheet resistance in `ohm/sq` is a
-  resistance in `ohm`.
+- An exact length, a block's `ledare.Length`, as `p().unit_length`, or an
+  element of a list or a map of them, `p().unit_lengths[0]`, is a quantity of
+  length in nm, its whole nanometres. A length over a length is a ratio of them,
+  `m/m`, never a number, so a strip's squares, `p().unit_length / width`, times
+  a sheet resistance in `ohm/sq` is a resistance in `ohm`.
 - A ratio of two quantities of one dimension is in that ratio's unit, the
   divider's output over its supply in `V/V`, never `1`, and so is a requirement
   on it; a ratio of counts, a number, is stated in it where a ratio is held to

@@ -9,7 +9,7 @@
 //! it.
 
 use buffa::MessageField;
-use buffa_descriptor::reflect::Value as Field;
+use buffa_descriptor::reflect::{DynamicMessage, Value as Field};
 use spec_format::read_bench;
 
 use crate::compile;
@@ -68,6 +68,22 @@ fn hooked_with(bench: &str, spec: &str) -> Loaded {
 /// reason that they don't read or check.
 pub(crate) fn loading(bench: &str, spec: &str) -> Result<Loaded, Vec<String>> {
     let pool = pool();
+    let requirements = message(
+        &pool,
+        REQUIREMENTS,
+        vec![("load", quantity(&pool, 1e-12, "F"))],
+    );
+    loading_of(bench, spec, &requirements)
+}
+
+/// `bench` and `spec`, loaded as `loading` loads them, of the block's
+/// `requirements`.
+pub(crate) fn loading_of(
+    bench: &str,
+    spec: &str,
+    requirements: &DynamicMessage,
+) -> Result<Loaded, Vec<String>> {
+    let pool = pool();
     let parameters = message(
         &pool,
         PARAMETERS,
@@ -75,11 +91,6 @@ pub(crate) fn loading(bench: &str, spec: &str) -> Result<Loaded, Vec<String>> {
             ("bias_current", quantity(&pool, 20.0, "uA")),
             ("fraction", Field::F64(0.25)),
         ],
-    );
-    let requirements = message(
-        &pool,
-        REQUIREMENTS,
-        vec![("load", quantity(&pool, 1e-12, "F"))],
     );
     loaded(
         Text {

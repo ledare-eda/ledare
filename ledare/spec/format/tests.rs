@@ -1199,6 +1199,7 @@ fn a_bench_and_a_formula_read_an_element_of_a_list_of_the_blocks() {
         "p().steps[-1]",
         "p().steps[2] / 2",
         "p().levels[\"low\"]",
+        "p().lengths[0] * q(\"1 V/m\")",
     ] {
         assert_eq!(
             bench_with(level, &format!("vsource({read},")),
@@ -1245,6 +1246,14 @@ fn a_bench_and_a_formula_read_an_element_of_a_list_of_the_blocks() {
         (
             "p().levels[0]",
             "bench:6:24: p().levels is a map, which is read by its key, a string, as p().levels[\"VDD\"], and has no order of its own to read a position or a range of",
+        ),
+        (
+            "p().lengths[0].nm * q(\"1 V\")",
+            "bench:6:24: p().lengths[0] is a length, which an expression reads whole, as a quantity of length",
+        ),
+        (
+            "p().lengths * q(\"1 V/m\")",
+            "bench:6:24: p().lengths is a list of lengths, of which an expression reads one, as p().lengths[0]",
         ),
         (
             "p().sizes[0]",

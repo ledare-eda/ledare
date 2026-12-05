@@ -868,11 +868,11 @@ struct TypedExpression {
     constant: bool,
     fixed: bool,
     tree: quantity::evaluator::Expr<Location>,
-    numbers: BTreeSet<String>,
-    estimates: BTreeMap<String, Option<At>>,
+    numbers: BTreeSet<Vec<String>>,
+    estimates: BTreeMap<Vec<String>, Option<At>>,
     sigma: bool,
     process: Option<&'static str>,
-    constants: BTreeMap<String, Value>,
+    constants: BTreeMap<Vec<String>, Value>,
 }
 
 impl TypedExpression {
@@ -1004,16 +1004,16 @@ impl Checker<'_> {
                     self.read_axes(file, expression::at(expression, location), &named);
                     fixed &= named.fixed || named.number || named.constant.is_some();
                     if named.number {
-                        numbers.insert(path.join("."));
+                        numbers.insert(path.to_vec());
                     }
                     process = process.or(named.process);
                     match named.constant {
                         Some(value) => {
-                            constants.insert(path.join("."), value);
+                            constants.insert(path.to_vec(), value);
                         }
                         None => constant = false,
                     }
-                    units.insert(path.join("."), named.unit);
+                    units.insert(path.to_vec(), named.unit);
                 }
                 Err(why) => {
                     resolved = false;
@@ -1033,10 +1033,10 @@ impl Checker<'_> {
             match self.statistic(file, expression, read, scope) {
                 Some(unit) => {
                     if read.statistic.population == Population::MonteCarlo {
-                        estimates.insert(read.marker.clone(), read.at);
+                        estimates.insert(vec![read.marker.clone()], read.at);
                     }
                     sigma |= read.statistic.name == "sigma";
-                    units.insert(read.marker.clone(), unit);
+                    units.insert(vec![read.marker.clone()], unit);
                 }
                 None => resolved = false,
             }
@@ -1113,7 +1113,7 @@ impl Checker<'_> {
     ) -> Option<(String, bool, bool)> {
         let typed = self.checked(file, expression, scope)?;
         let unit = typed.checked.unit().to_string();
-        let estimates: BTreeSet<String> = typed.estimates.keys().cloned().collect();
+        let estimates: BTreeSet<Vec<String>> = typed.estimates.keys().cloned().collect();
         match analysis(&typed.tree, &estimates, &typed.numbers) {
             Err((location, why)) => {
                 self.error(file, expression::at(expression, &location), why);
@@ -1994,9 +1994,9 @@ impl Checker<'_> {
                 Ok(named) => {
                     self.read_axes(file, at, &named);
                     if named.number {
-                        numbers.insert(path.join("."));
+                        numbers.insert(path.to_vec());
                     }
-                    units.insert(path.join("."), named.unit);
+                    units.insert(path.to_vec(), named.unit);
                 }
                 Err(why) => {
                     resolved = false;

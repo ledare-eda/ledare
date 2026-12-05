@@ -754,7 +754,7 @@ impl<'f> Values<'f> {
     ) -> Found {
         let file = self.file;
         let entry = &self.formulas.entries[at];
-        let mut values: BTreeMap<String, Value> = BTreeMap::new();
+        let mut values: BTreeMap<Vec<String>, Value> = BTreeMap::new();
         let mut numbers = BTreeSet::new();
         for (path, location) in names(tree) {
             let read = match self.formulas.index(&path[0]) {
@@ -771,11 +771,11 @@ impl<'f> Values<'f> {
             };
             let (value, number) = read?;
             if number {
-                numbers.insert(path.join("."));
+                numbers.insert(path.to_vec());
             }
-            values.insert(path.join("."), value);
+            values.insert(path.to_vec(), value);
         }
-        let units: BTreeMap<String, String> = values
+        let units: BTreeMap<Vec<String>, String> = values
             .iter()
             .map(|(name, value)| (name.clone(), value.unit.clone()))
             .collect();
