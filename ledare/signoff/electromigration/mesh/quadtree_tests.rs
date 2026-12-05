@@ -5374,10 +5374,10 @@ fn feature_preparation_deduplicates_and_meters_twin_rail_gap_faces() {
     );
 }
 
-/// Pin-`Face` isolation corner probing on an L-shape, staircase clipping limit
-/// precedence (`Cells` vs `Work`), tagged `WorldRectBvh` piece assignment, and
-/// `build_piece_union` caller budgets must all stay invariant under rotations
-/// and reflections.
+/// Pin-`Face` isolation corner probing on an L-shape, staircase clipping
+/// refusal enforcement, tagged `WorldRectBvh` piece assignment, and
+/// `build_piece_union` caller budgets must stay consistent under rotations and
+/// reflections.
 #[test]
 fn d4_invariance_isolation_probe_staircase_limits_piece_assign_and_union_budget() {
     let d4_rect = |r: Rect, span: i64, op: usize| -> Rect {
@@ -7928,7 +7928,7 @@ fn ortho_budget_precedence_is_d4_invariant_under_transposition() {
 /// sequential leaf clipping stops immediately once cumulative leaf cells exceed
 /// the shared cell cap.
 #[test]
-fn leaf_clipping_charges_strip_prep_and_bucket_caps_retained_plans() {
+fn leaf_clipping_charges_strip_prep_and_caps_cumulative_cells() {
     // 1. 3 x 3 square leaf with middle face [1, 0, 2, 3], no pins, max_subrects = 1:
     //    sweep work budgets from 0..=200 and verify Work refusal always precedes
     //    Cells(3) whenever remaining work cannot pay for strip endpoint lookups.

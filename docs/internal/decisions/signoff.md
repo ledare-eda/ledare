@@ -5349,17 +5349,18 @@ and 270° concave corners) under explicit pre-allocation budgets
   aspect-division counting and plan materialization (`2 * subs.count()`) before
   inspecting subrectangles or allocating plans; it counts each leaf's cells
   directly over compressed `OccupiedSlices` against the remaining cell cap
-  (`most - confirmed_cells`), stops immediately on cap overflow (and refuses
-  subdivision counts exceeding `u32::MAX` with `ClipWork` before plan
-  construction) before materializing that leaf's `SubRectPlan` vector, then
-  precharges cell emission, full rank-partitioned `LocalCellBvh` construction
-  (`symmetric_bvh_build_steps`, also used by `SpecialTree::build` and
-  active-face `LocalRectBvh::build`), face sweeps, two-axis boundary-run
-  sorting, and combined per-line face sorting against `MOST_CLIP_WORK`
-  (`1 << 30`, reporting `MeshMemoryError::ClipWork` with the active limit for
-  both initial `Unbounded` clipping under `MOST_QUADTREE_NODES`—also reporting
-  the enforced `most.min(MOST_QUADTREE_NODES)` effective cell cap on overflow in
-  both standalone and network refusals—and final mesh clipping under
+  (`most - confirmed_cells`), stops immediately on cap overflow (and, when the
+  leaf's cells fit the caller's cap, refuses axis subdivision counts exceeding
+  `u32::MAX` with `ClipWork` before plan construction) before materializing that
+  leaf's `SubRectPlan` vector, then precharges cell emission, full
+  rank-partitioned `LocalCellBvh` construction (`symmetric_bvh_build_steps`,
+  also used by `SpecialTree::build` and active-face `LocalRectBvh::build`), face
+  sweeps, two-axis boundary-run sorting, and combined per-line face sorting
+  against `MOST_CLIP_WORK` (`1 << 30`, reporting `MeshMemoryError::ClipWork`
+  with the active limit for both initial `Unbounded` clipping under
+  `MOST_QUADTREE_NODES`—also reporting the enforced
+  `most.min(MOST_QUADTREE_NODES)` effective cell cap on overflow in both
+  standalone and network refusals—and final mesh clipping under
   `MOST_CLIP_WORK`) before allocating emitted cells or sorting; empty nodes
   disjoint from `U` are discarded immediately via the smaller of
   `H_strips`/`V_strips`. Also, per-layer piece-index `WorldRectBvh` (backing cut
