@@ -21,7 +21,7 @@ use super::strip_bvh::{
 use super::union_sweep::{BoundarySegment, PieceUnion};
 use super::{MeshError, MeshMemoryError};
 use crate::Raised;
-use crate::exact::{S384, U384};
+use crate::exact::{S384, U384, symmetric_bvh_build_steps};
 
 /// Local metal width factor: a node of side `H > h_fine` refines whenever
 /// `w_local(Q) < W_FACTOR * H`.
@@ -32,6 +32,10 @@ pub(crate) const QUADTREE_COARSE_LOG2: u8 = 3;
 
 /// Hard pre-allocation cap on quadtree nodes visited/allocated for one piece.
 pub const MOST_QUADTREE_NODES: usize = 1 << 25;
+
+/// Maximum work budget for piece feature preparation (strip, concave, pin, and
+/// boundary range-index construction).
+pub(crate) const MOST_FEATURE_WORK: usize = 1 << 29;
 
 /// Optional test override shifting the piece-local quadtree root anchor in
 /// exact quarter-nanometre steps for isolated discretization anchor-shift
@@ -222,8 +226,7 @@ fn feature_clamp_window(
 
 #[allow(clippy::too_many_arguments)]
 fn feature_budget_err(bound: Rect, shapes_count: usize, cuts_count: usize) -> MeshError {
-    MeshError::Memory(MeshMemoryError::QuadtreeNodes {
-        nodes: MOST_QUADTREE_NODES + 1,
+    MeshError::Memory(MeshMemoryError::FeatureWork {
         bound,
         shapes: shapes_count,
         cuts: cuts_count,
@@ -479,7 +482,7 @@ pub(crate) fn build_piece_features(
     coarse_log2: u8,
     shapes_count: usize,
 ) -> Result<PieceFeatures, MeshError> {
-    let mut work_left = MOST_QUADTREE_NODES;
+    let mut work_left = MOST_FEATURE_WORK;
     let mut index_slots_left = MOST_BOUNDARY_INDEX_ENTRIES;
     build_piece_features_with_budgets(
         union,
@@ -626,24 +629,15 @@ fn charge_feature_setup_work(
         + union.concave.se_out.len()
         + union.concave.sw_out.len()
         + union.concave.ne_out.len();
-    let setup_work = union
-        .h_strips
-        .len()
-        .saturating_add(union.v_strips.len())
-        .saturating_add(sort_step_cost(union.h_strips.len()))
-        .saturating_add(sort_step_cost(union.v_strips.len()))
+    let setup_work = symmetric_bvh_build_steps(union.h_strips.len())
+        .saturating_add(symmetric_bvh_build_steps(union.v_strips.len()))
         .saturating_add(union.v_edges.len())
         .saturating_add(union.h_edges.len())
         .saturating_add(concave_count)
-        .saturating_add(sort_step_cost(concave_count));
+        .saturating_add(symmetric_bvh_build_steps(concave_count));
     if setup_work > *work_left {
         *work_left = 0;
-        return Err(MeshError::Memory(MeshMemoryError::QuadtreeNodes {
-            nodes: MOST_QUADTREE_NODES.saturating_add(1),
-            bound,
-            shapes: shapes_count,
-            cuts: cuts_count,
-        }));
+        return Err(feature_budget_err(bound, shapes_count, cuts_count));
     }
     *work_left -= setup_work;
     Ok(())
@@ -752,9 +746,7 @@ pub(crate) fn build_piece_features_with_budgets(
         cuts_count,
     )?;
 
-    let finalize_work = pins
-        .len()
-        .saturating_add(sort_step_cost(pins.len()))
+    let finalize_work = symmetric_bvh_build_steps(pins.len())
         .saturating_add(x_crit_int.len())
         .saturating_add(y_crit_int.len())
         .saturating_add(sort_step_cost(x_crit_int.len()))
@@ -1646,9 +1638,19 @@ fn isolate_pin_faces_quadtree(
         .saturating_add(frame.p_bound)
         .saturating_add(2)
         .min(119);
+    charge_isolation_work(
+        work_left,
+        sort_step_cost(pairs.len()).saturating_add(pairs.len()),
+        features,
+    )?;
     let mut active_faces: Vec<usize> = pairs.iter().map(|&(_, fi)| fi).collect();
     active_faces.sort_unstable();
     active_faces.dedup();
+    charge_isolation_work(
+        work_left,
+        symmetric_bvh_build_steps(active_faces.len()),
+        features,
+    )?;
     let active_face_bvh = LocalRectBvh::build(
         active_faces
             .iter()
@@ -2216,9 +2218,19 @@ fn isolate_no_size_pin_faces(
     if pairs.is_empty() {
         return Ok(boxes);
     }
+    charge_isolation_work(
+        work_left,
+        sort_step_cost(pairs.len()).saturating_add(pairs.len()),
+        features,
+    )?;
     let mut active_faces: Vec<usize> = pairs.iter().map(|&(_, fi)| fi).collect();
     active_faces.sort_unstable();
     active_faces.dedup();
+    charge_isolation_work(
+        work_left,
+        symmetric_bvh_build_steps(active_faces.len()),
+        features,
+    )?;
     let active_face_bvh = LocalRectBvh::build(
         active_faces
             .iter()

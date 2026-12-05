@@ -238,7 +238,7 @@ fn exhausted_step_budget_fails_collect_specials_and_finalize() {
     let many_pins: HashMap<usize, Vec<(i128, i128)>> =
         HashMap::from([(nodes.find(0), vec![(0, 0); 1024])]);
     let mut pin_budget = DiagonalBudget {
-        steps_left: raw.mesh.cells.len() * 2
+        steps_left: raw.mesh.cells.len() * 3
             + crate::mesh::strip_bvh::sort_step_cost(raw.mesh.cells.len())
             + 16,
         ..DiagonalBudget::default()
@@ -254,6 +254,42 @@ fn exhausted_step_budget_fails_collect_specials_and_finalize() {
         ),
         Err(Raised::Memory(msg)) if msg.contains("steps")
     ));
+
+    // A piece of `N` cells merged into one single cut root with no pins and
+    // `N + 1` steps must refuse before scanning all `N` cells for bounds, and
+    // succeed at `2 * N + 1` with zero steps remaining.
+    let n_cells = raw.mesh.cells.len();
+    assert!(n_cells >= 16);
+    let single_cut = HashSet::from([0usize]);
+    for short in [n_cells + 1, 2 * n_cells] {
+        let mut b = DiagonalBudget {
+            steps_left: short,
+            ..DiagonalBudget::default()
+        };
+        assert!(
+            matches!(
+                collect_specials(&raw.mesh, 0, &mut |_| 0, &single_cut, &empty_pins, &mut b),
+                Err(Raised::Memory(msg)) if msg.contains("steps")
+            ),
+            "steps_left={short} must refuse before scanning {n_cells} special-root cells"
+        );
+    }
+    let mut exact_single = DiagonalBudget {
+        steps_left: 2 * n_cells + 1,
+        ..DiagonalBudget::default()
+    };
+    let specials = collect_specials(
+        &raw.mesh,
+        0,
+        &mut |_| 0,
+        &single_cut,
+        &empty_pins,
+        &mut exact_single,
+    )
+    .expect("2*N + 1 covers grouping, 1-root sort, and N cell bound scans");
+    assert_eq!(specials.len(), 1);
+    assert_eq!(specials[0].cells.len(), n_cells);
+    assert_eq!(exact_single.steps_left, 0);
 }
 
 /// Poly diagonal boundary-end weights charge `faces_left` cleanly and fail

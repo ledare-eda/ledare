@@ -5113,16 +5113,18 @@ and 270° concave corners) under explicit pre-allocation budgets
   otherwise selects a canonical `D_4` orientation via stack-only zero-allocation
   lockstep `O(log E)`-metered boundary-edge comparison before running a single
   discovery pass against the caller's `DiagonalBudget`. Feature preparation
-  (`build_piece_features`) charges `D_4`-invariant strip-BVH, edge, concave,
-  `O(N log N)` bottom-up-merged range-index construction, pin-BVH, and
-  critical-coordinate sort work to `MOST_QUADTREE_NODES` before allocating,
+  (`build_piece_features`) charges `D_4`-invariant full rank-partitioned BVH
+  construction (`symmetric_bvh_build_steps` for strip, concave, and pin BVHs),
+  edge, `O(N log N)` bottom-up-merged range-index construction, and
+  critical-coordinate sort work against `MOST_FEATURE_WORK` (`1 << 29`,
+  reporting `MeshMemoryError::FeatureWork` on exhaustion) before allocating,
   deduplicates piece-overlapping cuts, faces, and pin exits before querying
   level-by-level BFS strip-BVH overlaps (picking the smaller of
   `H_strips`/`V_strips` or querying both on ties), and pre-budgets all compact
   `u32`-indexed range-segment trees (`BoundaryBvh`: `v_clip_edges`,
   `h_clip_edges`, `cut_left_edges`, `cut_right_edges`, `cut_bottom_edges`,
   `cut_top_edges`, `v_face_edges`, `h_face_edges`) against both
-  `MOST_BOUNDARY_INDEX_ENTRIES` and `MOST_QUADTREE_NODES` before allocating.
+  `MOST_BOUNDARY_INDEX_ENTRIES` and `MOST_FEATURE_WORK` before allocating.
   Pre-allocation cell lower bounds sum strip areas and compute ceilings in exact
   `U384` integer arithmetic, retaining exact `U384` values inside
   `MeshMemoryError::Cells` (`CellCount::Exact`) so preflight decisions and
@@ -5153,14 +5155,17 @@ and 270° concave corners) under explicit pre-allocation budgets
   buffered plans once remaining bucket headroom is exhausted so combined live
   plans never exceed the shared cell cap), deducts both succeeded and failed
   retry-share work from the bucket's remaining budget, refuses immediately if
-  per-leaf share fails to grow, and precharges cell emission, full
-  `D_4`-symmetric rank-partitioned `LocalCellBvh` construction
-  (`symmetric_bvh_build_steps`, also used by `SpecialTree::build`), face sweeps,
+  per-leaf share fails to grow, charges plan packing
+  (`leaves.len() + total_subrects`) before allocating the packed `kept` vector,
+  and precharges cell emission, full `D_4`-symmetric rank-partitioned
+  `LocalCellBvh` construction (`symmetric_bvh_build_steps`, also used by
+  `SpecialTree::build` and active-face `LocalRectBvh::build`), face sweeps,
   two-axis boundary-run sorting, and combined per-line face sorting against
-  `MOST_CLIP_WORK` (`1 << 30`, reporting `MeshMemoryError::ClipWork` on
-  exhaustion rather than quadtree-node overflow) before allocating emitted cells
-  or sorting; empty nodes disjoint from `U` are discarded immediately via the
-  smaller of `H_strips`/`V_strips`. Intersecting nodes with `H > h_fine`
+  `MOST_CLIP_WORK` (`1 << 30`, reporting `MeshMemoryError::ClipWork` with the
+  active limit for both initial `Unbounded` clipping under `MOST_QUADTREE_NODES`
+  and final mesh clipping under `MOST_CLIP_WORK`) before allocating emitted
+  cells or sorting; empty nodes disjoint from `U` are discarded immediately via
+  the smaller of `H_strips`/`V_strips`. Intersecting nodes with `H > h_fine`
   subdivide when `H > h_coarse = 2^K * h_fine`, when `w_local(Q) < W_FACTOR * H`
   (queried symmetrically from `H_strips` and `V_strips` BVHs annotated with
   subtree minimum strip width), or within fixed physical halos: `h_fine` around
@@ -5219,19 +5224,19 @@ and 270° concave corners) under explicit pre-allocation budgets
   `∂B_k`, `∂F_k`, and pin coordinates) are extracted piece-wide on the final
   electrical root graph after `cuts`, `faces`, and `pin` under two-pass
   `D_4`-invariant `OrthoBudget` accounting (precharging `RootGraph::build`
-  against `OrthoBudget` and `collect_specials` cell/root sorting against
-  `DiagonalBudget` before allocating either adjacency structure, charging
-  per-line chain scans, natural interior-chord binary searches, critical chord
-  iterations, and collinear line-face lookups/scans while evaluating all X and Y
-  natural runs and critical chords under normalized step exhaustion, dropping
-  retained sections, witnesses, and both axes' clean-chord maps immediately if
-  combined faces exceed `faces_left`, charging combined section faces once
-  across both axes before evaluating `poly` `SectionEnds` piece-wide and moving
-  end weights into single-variant sections without extra clones). Chords
-  straddled geometrically by any merged cut or pin cell are skipped regardless
-  of which side of the chord that cell's center lies on, avoiding KCL-violating
-  partial chords or perimeter wrapping around a cut and relying on clean
-  flanking `∂B` chords instead. Symmetric center ties form
+  against `OrthoBudget` and `collect_specials` cell grouping, special-cell bound
+  scans, and root sorting against `DiagonalBudget` before allocating either
+  adjacency structure, charging per-line chain scans, natural interior-chord
+  binary searches, critical chord iterations, and collinear line-face
+  lookups/scans while evaluating all X and Y natural runs and critical chords
+  under normalized step exhaustion, dropping retained sections, witnesses, and
+  both axes' clean-chord maps immediately if combined faces exceed `faces_left`,
+  charging combined section faces once across both axes before evaluating `poly`
+  `SectionEnds` piece-wide and moving end weights into single-variant sections
+  without extra clones). Chords straddled geometrically by any merged cut or pin
+  cell are skipped regardless of which side of the chord that cell's center lies
+  on, avoiding KCL-violating partial chords or perimeter wrapping around a cut
+  and relying on clean flanking `∂B` chords instead. Symmetric center ties form
   reflection-equivariant whole-cut pairs `{C_L, C_H}` (collapsed to `C_L` on
   non-`poly` layers only when every reassigned root is source-free and
   `faces(C_H) - faces(C_L) == ±∂_G(R)`, while charging `max(|C_L|, |C_H|)` faces

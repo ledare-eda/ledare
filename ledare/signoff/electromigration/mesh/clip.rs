@@ -635,7 +635,12 @@ pub(crate) fn initial_no_size_subrects(
             shapes: features.shapes_count,
             cuts: features.cuts_count,
         }),
-        ClipLimit::Work => isolation_budget_err(features),
+        ClipLimit::Work => MeshError::Memory(MeshMemoryError::ClipWork {
+            limit: MOST_QUADTREE_NODES,
+            bound: features.bound,
+            shapes: features.shapes_count,
+            cuts: features.cuts_count,
+        }),
     };
     let sh = space.scale_shift;
     let q = [0, 0, space.width << sh, space.height << sh];
@@ -653,6 +658,7 @@ fn isolation_budget_err(features: &PieceFeatures) -> MeshError {
 
 fn clip_work_err(features: &PieceFeatures) -> MeshError {
     MeshError::Memory(MeshMemoryError::ClipWork {
+        limit: MOST_CLIP_WORK,
         bound: features.bound,
         shapes: features.shapes_count,
         cuts: features.cuts_count,
@@ -1258,7 +1264,13 @@ fn collect_kept_subrects(
             &mut per_leaf,
         )?;
     }
-    let mut kept = Vec::with_capacity(qt.leaves.len());
+    let total_subrects: usize = per_leaf.iter().map(Vec::len).sum();
+    charge_clip_work(
+        work_left,
+        qt.leaves.len().saturating_add(total_subrects),
+        features,
+    )?;
+    let mut kept = Vec::with_capacity(total_subrects);
     let mut first_cell = 0usize;
     for plans in per_leaf {
         for plan in plans {

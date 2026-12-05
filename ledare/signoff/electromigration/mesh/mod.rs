@@ -29,7 +29,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use geometry::Rect;
 
-use self::clip::{FaceGeom, MOST_CLIP_WORK, clip_and_build_mesh};
+use self::clip::{FaceGeom, clip_and_build_mesh};
 pub use self::coords::MeshSize;
 use self::coords::{CoordSpace, ExactCoord, LineKey, LocalCell, LocalCellBvh};
 pub(crate) use self::coords::{Dyadic, ExactWorldCoord};
@@ -37,10 +37,10 @@ use self::discovery::{DiagonalCut, find_diagonals_from_union};
 pub(crate) use self::ortho::{BuiltOrthoSection, OrthoBudget, RootGraph, extract_ortho_sections};
 pub use self::ortho::{MOST_ORTHO_STEPS, MOST_SECTION_FACES};
 use self::quadtree::validate_aspect;
-pub use self::quadtree::{MOST_QUADTREE_NODES, RootAnchorOverride};
 pub(crate) use self::quadtree::{
-    PieceFeatures, QUADTREE_COARSE_LOG2, build_piece_features, build_quadtree,
+    MOST_FEATURE_WORK, PieceFeatures, QUADTREE_COARSE_LOG2, build_piece_features, build_quadtree,
 };
+pub use self::quadtree::{MOST_QUADTREE_NODES, RootAnchorOverride};
 pub(crate) use self::strip_bvh::{WorldRectBvh, partition_symmetric_i128, world_rect_sym_key};
 #[cfg(test)]
 pub(crate) use self::union_sweep::canonical_min_feature_nm;
@@ -338,7 +338,13 @@ pub(crate) enum MeshMemoryError {
         shapes: usize,
         cuts: usize,
     },
+    FeatureWork {
+        bound: Rect,
+        shapes: usize,
+        cuts: usize,
+    },
     ClipWork {
+        limit: usize,
         bound: Rect,
         shapes: usize,
         cuts: usize,
@@ -372,12 +378,21 @@ impl MeshMemoryError {
                 "more than {MOST_QUADTREE_NODES} quadtree nodes in a mesh \
                  (needed at least {nodes}) on piece {bound} ({shapes} shapes, {cuts} cuts)"
             ),
-            Self::ClipWork {
+            Self::FeatureWork {
                 bound,
                 shapes,
                 cuts,
             } => format!(
-                "more than {MOST_CLIP_WORK} steps clipping and building a mesh \
+                "more than {MOST_FEATURE_WORK} steps preparing mesh features \
+                 on piece {bound} ({shapes} shapes, {cuts} cuts)"
+            ),
+            Self::ClipWork {
+                limit,
+                bound,
+                shapes,
+                cuts,
+            } => format!(
+                "more than {limit} steps clipping and building a mesh \
                  on piece {bound} ({shapes} shapes, {cuts} cuts)"
             ),
             Self::Cells {
@@ -1012,7 +1027,9 @@ pub(crate) fn collect_specials(
     pins_by_root: &HashMap<usize, Vec<(i128, i128)>>,
     budget: &mut DiagonalBudget,
 ) -> Result<Vec<SpecialNode>, Raised> {
-    budget.take_steps(mesh.cells.len())?;
+    // Charge both the cell-grouping pass and the bounded disjoint scan of all
+    // special roots' cells for `centered_f64_box`/`exact_bounds` up front.
+    budget.take_steps(mesh.cells.len().saturating_mul(2))?;
     let mut by_root: HashMap<usize, Vec<usize>> = HashMap::new();
     for k in 0..mesh.cells.len() {
         let root = root_of(first + k);

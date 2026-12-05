@@ -5300,7 +5300,7 @@ fn feature_preparation_deduplicates_and_meters_twin_rail_gap_faces() {
     // 1,000 duplicate copies of the same gap face must deduplicate before
     // probing strips so work stays tiny.
     let dup_faces = vec![gap_face; 1_000];
-    let mut dup_work = 200_000usize;
+    let mut dup_work = super::MOST_FEATURE_WORK;
     let mut dup_slots = crate::mesh::strip_bvh::MOST_BOUNDARY_INDEX_ENTRIES;
     let f_dup = super::build_piece_features_with_budgets(
         &union,
@@ -5315,7 +5315,7 @@ fn feature_preparation_deduplicates_and_meters_twin_rail_gap_faces() {
     )
     .expect("deduplicated gap faces stay within budget");
     assert_eq!(f_dup.raw_faces.len(), 1);
-    let dup_spent = 200_000 - dup_work;
+    let dup_spent = super::MOST_FEATURE_WORK - dup_work;
 
     // 500 distinct gap faces are metered against `work_left` and refuse
     // cleanly when the work cap is tight.
@@ -5337,7 +5337,7 @@ fn feature_preparation_deduplicates_and_meters_twin_rail_gap_faces() {
         matches!(
             err,
             Err(crate::mesh::MeshError::Memory(
-                crate::mesh::MeshMemoryError::QuadtreeNodes { .. }
+                crate::mesh::MeshMemoryError::FeatureWork { .. }
             ))
         ),
         "distinct gap faces under tight feature work cap must refuse cleanly"
@@ -5431,9 +5431,7 @@ fn d4_invariance_isolation_probe_staircase_limits_piece_assign_and_union_budget(
             .expect_err("staircase exceeds cap=3");
         let kind = match err {
             crate::mesh::MeshError::Memory(crate::mesh::MeshMemoryError::Cells { .. }) => 1,
-            crate::mesh::MeshError::Memory(crate::mesh::MeshMemoryError::QuadtreeNodes {
-                ..
-            }) => 2,
+            crate::mesh::MeshError::Memory(crate::mesh::MeshMemoryError::ClipWork { .. }) => 2,
             _ => 3,
         };
         (kind, work)
@@ -6329,7 +6327,7 @@ fn build_piece_features_charges_input_len_before_scanning_or_reserving() {
             &mut zero_slots,
         ),
         Err(crate::mesh::MeshError::Memory(
-            crate::mesh::MeshMemoryError::QuadtreeNodes { .. }
+            crate::mesh::MeshMemoryError::FeatureWork { .. }
         ))
     ));
     assert_eq!(zero_work, 0);
@@ -6356,7 +6354,7 @@ fn build_piece_features_charges_input_len_before_scanning_or_reserving() {
             matches!(
                 err,
                 Err(crate::mesh::MeshError::Memory(
-                    crate::mesh::MeshMemoryError::QuadtreeNodes { .. }
+                    crate::mesh::MeshMemoryError::FeatureWork { .. }
                 ))
             ),
             "expected immediate feature work-budget refusal"
@@ -7244,10 +7242,11 @@ fn clip_leaf_bucket_charges_failed_attempt_work_and_stays_d4_invariant() {
     assert_eq!(clipped_l.mesh.cells.len(), clipped_r.mesh.cells.len());
     let emit_cost =
         crate::mesh::clip::mesh_emission_work_cost(clipped_l.mesh.cells.len(), subs_total);
+    let pack_cost = qt.leaves.len() + subs_total;
     assert_eq!(wl, wr);
     assert_eq!(
         generous - wl,
-        order_cost + c_cheap + c_expensive + emit_cost
+        order_cost + c_cheap + c_expensive + pack_cost + emit_cost
     );
 }
 
@@ -7262,9 +7261,10 @@ fn build_piece_features_meters_range_index_setup_and_query_bounds() {
     let faces: Vec<Rect> = (0..n as i64)
         .map(|k| rect(10 + k * 20, 10 + k * 20, 20 + k * 20, 20 + k * 20))
         .collect();
-    // Exact work spent by setup + face filtering + strip overlap queries alone:
-    // `6 + 3 * n + sort_step_cost(n)` leaves 0 work before range-index setup.
-    let mut work = 6 + 3 * n + super::sort_step_cost(n);
+    // Exact work spent by setup (`symmetric_bvh_build_steps(1) * 2 + 4 = 10`)
+    // plus face filtering + strip overlap queries alone leaves 0 work before
+    // range-index setup.
+    let mut work = 10 + 3 * n + super::sort_step_cost(n);
     let mut slots = crate::mesh::strip_bvh::MOST_BOUNDARY_INDEX_ENTRIES;
     let res = super::build_piece_features_with_budgets(
         &union,
@@ -7281,7 +7281,7 @@ fn build_piece_features_meters_range_index_setup_and_query_bounds() {
         matches!(
             res,
             Err(crate::mesh::MeshError::Memory(
-                crate::mesh::MeshMemoryError::QuadtreeNodes { .. }
+                crate::mesh::MeshMemoryError::FeatureWork { .. }
             ))
         ),
         "feature setup must refuse before unpaid range-index construction and sorting"
@@ -8038,7 +8038,9 @@ fn clip_and_build_mesh_precharges_emission_bvh_and_line_sorts() {
         .expect("single subrect");
         assert_eq!(subs.len(), 1);
         let raw_plan_work = super::sort_step_cost(1).max(1) + (100_000 - leaf_w);
-        let plan_work = raw_plan_work + 2 * subs.len();
+        let leaf_plan_work = raw_plan_work + 2 * subs.len();
+        let pack_work = qt.leaves.len() + subs.len();
+        let plan_work = leaf_plan_work + pack_work;
         let emit_work = crate::mesh::clip::mesh_emission_work_cost(n, 1);
 
         // Independent lower bound on actual `LocalCellBvh::build` item visits
@@ -8053,12 +8055,15 @@ fn clip_and_build_mesh_precharges_emission_bvh_and_line_sorts() {
             "n={n}: emit_work={emit_work} below independent visit bound {indep_min_emit}"
         );
 
-        // Raw-clip-only work (before streamed count/plan debit), planning-only
-        // work, under-charged emission work (including 578 / indep_min_emit /
-        // emit_work - 1) must all refuse with `ClipWork` (not `QuadtreeNodes`).
+        // Raw-clip-only work (before streamed count/plan debit), leaf-only work
+        // (before `collect_kept_subrects` packs `kept`), planning-only work,
+        // and under-charged emission work must all refuse with `ClipWork`
+        // (not `QuadtreeNodes`).
         for short_work in [
             raw_plan_work,
             raw_plan_work + 1,
+            leaf_plan_work,
+            leaf_plan_work + pack_work - 1,
             plan_work,
             plan_work + 578,
             plan_work + indep_min_emit,
@@ -8675,4 +8680,121 @@ fn finalize_sections_refuses_exhausted_ortho_budget_before_root_graph_alloc() {
             "steps={steps}: expected < 4096 B on upfront refusal, got {peak} B"
         );
     }
+}
+
+/// Feature preparation must charge full `symmetric_bvh_build_steps` for pin,
+/// strip, and concave BVHs, and initial `Unbounded` clipping work exhaustion
+/// must report `ClipWork` against `MOST_QUADTREE_NODES` rather than claiming a
+/// quadtree-node overflow.
+#[test]
+fn feature_bvhs_charge_symmetric_build_and_unbounded_clip_reports_clip_work() {
+    // 1. `64 x 2` nm bar with 32 pins at doubled coords `(4i + 1, 1)` adds no
+    //    integer critical coordinates; `Point2dBvh::build` still performs five
+    //    balanced partition levels (>= 929 item visits excluding median
+    //    selection and leaf writes).
+    let bar = [rect(0, 0, 64, 2)];
+    let bar_union = build_piece_union(&bar, &mut DiagonalBudget::default()).expect("bar union");
+    let pins: Vec<(i128, i128)> = (0..32i128).map(|i| (4 * i + 1, 1)).collect();
+
+    let mut w_no_pins = super::MOST_FEATURE_WORK;
+    let mut s0 = crate::mesh::strip_bvh::MOST_BOUNDARY_INDEX_ENTRIES;
+    super::build_piece_features_with_budgets(
+        &bar_union,
+        &[],
+        &[],
+        &[],
+        dyadic_int(2),
+        3,
+        1,
+        &mut w_no_pins,
+        &mut s0,
+    )
+    .expect("bar without pins");
+    let spent_no_pins = super::MOST_FEATURE_WORK - w_no_pins;
+
+    let mut w_pins = super::MOST_FEATURE_WORK;
+    let mut s1 = crate::mesh::strip_bvh::MOST_BOUNDARY_INDEX_ENTRIES;
+    super::build_piece_features_with_budgets(
+        &bar_union,
+        &[],
+        &[],
+        &pins,
+        dyadic_int(2),
+        3,
+        1,
+        &mut w_pins,
+        &mut s1,
+    )
+    .expect("bar with 32 pins");
+    let spent_with_pins = super::MOST_FEATURE_WORK - w_pins;
+    let pin_delta = spent_with_pins - spent_no_pins;
+    assert!(
+        pin_delta >= crate::exact::symmetric_bvh_build_steps(32),
+        "32-pin feature delta={pin_delta} below symmetric_bvh_build_steps(32)={}",
+        crate::exact::symmetric_bvh_build_steps(32)
+    );
+    assert!(
+        pin_delta > 2_000,
+        "pin_delta={pin_delta} must dominate 929+ visits"
+    );
+
+    // Refusal at `spent_with_pins - 1` reports `FeatureWork`, never `QuadtreeNodes`.
+    let mut w_short = spent_with_pins - 1;
+    let mut s2 = crate::mesh::strip_bvh::MOST_BOUNDARY_INDEX_ENTRIES;
+    match super::build_piece_features_with_budgets(
+        &bar_union,
+        &[],
+        &[],
+        &pins,
+        dyadic_int(2),
+        3,
+        1,
+        &mut w_short,
+        &mut s2,
+    ) {
+        Err(crate::mesh::MeshError::Memory(
+            err @ crate::mesh::MeshMemoryError::FeatureWork { .. },
+        )) => {
+            let msg = err.format_standalone();
+            assert!(msg.contains(&super::MOST_FEATURE_WORK.to_string()), "{msg}");
+            assert!(!msg.contains("quadtree nodes"), "{msg}");
+        }
+        Err(other) => panic!("expected FeatureWork refusal, got {other:?}"),
+        Ok(_) => panic!("expected FeatureWork refusal, got Ok"),
+    }
+    assert_eq!(w_short, 0);
+
+    // 2. Single rectangle on the `Unbounded` path with zero initial clipping
+    //    work must report `ClipWork { limit: MOST_QUADTREE_NODES }`, never
+    //    `QuadtreeNodes`.
+    let unit = [rect(0, 0, 4, 4)];
+    let unit_union = build_piece_union(&unit, &mut DiagonalBudget::default()).expect("unit union");
+    let unit_feat =
+        build_piece_features(&unit_union, &[], &[], &[], None, 3, 1).expect("unit feat");
+    let mut zero_w = 0usize;
+    match super::build_quadtree_with_isolation_work(
+        &unit_union,
+        &unit_feat,
+        None,
+        3.0,
+        MOST_CELLS,
+        3,
+        None,
+        &mut zero_w,
+    ) {
+        Err(crate::mesh::MeshError::Memory(
+            err @ crate::mesh::MeshMemoryError::ClipWork { limit, .. },
+        )) => {
+            assert_eq!(limit, super::MOST_QUADTREE_NODES);
+            let msg = err.format_standalone();
+            assert!(
+                msg.contains(&super::MOST_QUADTREE_NODES.to_string()),
+                "{msg}"
+            );
+            assert!(!msg.contains("quadtree nodes"), "{msg}");
+        }
+        Err(other) => panic!("expected ClipWork refusal on Unbounded zero work, got {other:?}"),
+        Ok(_) => panic!("expected ClipWork refusal on Unbounded zero work, got Ok"),
+    }
+    assert_eq!(zero_w, 0);
 }

@@ -1676,12 +1676,12 @@ fn map_piece_mesh_error<'a>(
     match err {
         MeshError::Raised(raised) => raised,
         MeshError::Memory(mem) => match mem {
-            MeshMemoryError::QuadtreeNodes { .. } | MeshMemoryError::ClipWork { .. } => {
-                Raised::Memory(format!(
-                    "net {net}, layer {layer}: {}",
-                    mem.format_standalone()
-                ))
-            }
+            MeshMemoryError::QuadtreeNodes { .. }
+            | MeshMemoryError::FeatureWork { .. }
+            | MeshMemoryError::ClipWork { .. } => Raised::Memory(format!(
+                "net {net}, layer {layer}: {}",
+                mem.format_standalone()
+            )),
             MeshMemoryError::Cells {
                 counted,
                 leaves,
