@@ -21,6 +21,7 @@ load("//ledare/toolbox/ngspice/models:models.bzl", "pdk_models")
 load(
     "//ledare/toolbox/signoff:tools.bzl",
     "channel_pool",
+    "diode_bias_config",
     "diode_bias_tool",
     "electromigration_config",
     "electromigration_pool",
@@ -556,7 +557,7 @@ binary_proto(
     proto = "//ledare/pdk:signoff_proto",
 )
 
-check_config(
+diode_bias_config(
     name = "sky130A_diode_bias_config",
     src = ":sky130A_diode_bias_binpb",
 )

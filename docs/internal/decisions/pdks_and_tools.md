@@ -2460,7 +2460,10 @@ must agree, and `ledare_check_tool` and `ledare_pdk` refuse any mismatch at
 analysis.** Five toolbox configuration rules (`voltages_config`,
 `resistor_currents_config`, `poly_currents_config`, `hot_carriers_config`,
 `signoff_tool_config`) fill their configurations from their own `estimates`
-attributes; `electromigration_config` compiles the PDK's base electromigration
+attributes; `diode_bias_config` forwards a compiled `ledare.DiodeBias` `.binpb`
+unchanged while declaring the `diode_bias` hazard (`estimates = []`) so
+`diode_bias_tool` combines two hazard-declaring configs (`diode_bias` and
+`voltages`); `electromigration_config` compiles the PDK's base electromigration
 limits alone, while `electromigration_tool`'s `block_filler` (`_block_config` in
 `ledare/signoff_reports.bzl`) fills each block's configuration from the planned
 pool's `estimates` and the tool's own `estimates` attribute. Together these
@@ -2474,21 +2477,28 @@ wrong hazard (such as a `narrow_poly` config to `poly_currents_tool`). Each
 toolbox configuration rule therefore returns `PdkCheckConfigInfo`
 (`ledare/pdk_checks.bzl`, re-exported from `ledare/pdk.bzl`) stating the
 `ledare.Signoff` `hazards` it fills and the `PdkEstimateInfo` `estimates` it
-took, and a plain configuration file that fills no hazard says so explicitly via
-a named `check_config(name = ..., src = ..., hazards = [])` target (forwarding
-`src` unchanged without adding an action, and refusing any `src` that already
-provides `PdkCheckConfigInfo` so a config rule's output cannot be relabelled).
-Each toolbox `pool_check` and `signoff` report program states the `hazards` its
-configuration answers on `PdkCheckProgramInfo` (`check_program` in
+took, and a hazard-free program's plain configuration file says so explicitly
+via a named `check_config(name = ..., src = ..., hazards = [])` target
+(forwarding `src` unchanged without adding an action, and refusing any `src`
+that already provides `PdkCheckConfigInfo` so a config rule's output cannot be
+relabelled). Each toolbox `pool_check` and `signoff` report program states the
+`hazards` its configuration answers on `PdkCheckProgramInfo` (`check_program` in
 `ledare/toolbox/signoff/check_program.bzl`, forwarded through `exec_program`,
 with `signoff_report` forwarding `:signoff`'s `FilesToRunProvider` directly so
-report action keys stay unchanged). For `signoff` and `pool_check` tools
-(leaving DRC's estimate-free judge `config` out), `ledare_check_tool` requires
-`program` to provide `PdkCheckProgramInfo`, requires every `config` target to
-provide `PdkCheckConfigInfo`, requires the union of their `hazards` to equal the
-program's `PdkCheckProgramInfo.hazards`, and gathers their `estimates` alongside
-any `block_filler`'s `readings` hazard and `tool.estimates` onto
-`PdkCheckToolInfo` (`config_hazards`, `config_estimates`).
+report action keys stay unchanged). `PdkCheckProgramInfo` stays public so a
+downstream PDK's custom program can state its own readings and hazards; the
+program's stated hazards are trusted and a custom program is responsible for
+stating them truly, as this check guards against honest omissions rather than a
+PDK that deliberately misstates its own program. For `signoff` and `pool_check`
+tools (leaving DRC's estimate-free judge `config` out), `ledare_check_tool`
+requires `program` to provide `PdkCheckProgramInfo`, requires any
+`block_filler`'s `readings` hazard to be among `program`'s `hazards`, requires
+every `config` target to provide `PdkCheckConfigInfo`, refuses any empty-hazard
+`config` on a program that answers hazards (so a `filegroup`-wrapped config
+cannot hide behind `check_config` beside a real config), requires every
+`config`'s `hazards` to be a subset of the program's `hazards` and their union
+to equal them, and gathers their `estimates` alongside any `block_filler`'s
+`tool.estimates` onto `PdkCheckToolInfo` (`config_hazards`, `config_estimates`).
 `validate_pdk_checks_and_pools` in `ledare_pdk` then holds both directions
 across every distinct listed tool: every `fills = "signoff"` estimate declared
 on `ledare_pdk` must be taken by every listed tool whose `config_hazards`

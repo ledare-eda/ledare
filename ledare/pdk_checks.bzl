@@ -668,14 +668,37 @@ def _ledare_check_tool_impl(ctx):
         if program_info.runner != None:
             runner = program_info.runner
         expected_hazards = sorted(program_info.hazards)
+        expected_hazards_set = {hazard: True for hazard in expected_hazards}
+        if ctx.attr.block_filler != None and readings not in expected_hazards_set:
+            fail("%s: `block_filler` fills hazard %r, which program %s does not answer (%r)" % (
+                ctx.label,
+                readings,
+                program_info.program,
+                expected_hazards,
+            ))
         for target in ctx.attr.config:
             if PdkCheckConfigInfo not in target:
-                fail("%s: `config` target %s does not provide `PdkCheckConfigInfo`; use a toolbox configuration rule (for example `voltages_config`, `resistor_currents_config`, `poly_currents_config`, `hot_carriers_config`, `electromigration_config`, or `signoff_tool`), or `check_config` for a configuration file that fills no hazard" % (
+                fail("%s: `config` target %s does not provide `PdkCheckConfigInfo`; use a toolbox configuration rule (for example `voltages_config`, `diode_bias_config`, `resistor_currents_config`, `poly_currents_config`, `hot_carriers_config`, `electromigration_config`, or `signoff_tool`), or `check_config` for a configuration file that fills no hazard" % (
                     ctx.label,
                     target.label,
                 ))
             cfg = target[PdkCheckConfigInfo]
+            if expected_hazards and not cfg.hazards:
+                fail("%s: `config` target %s declares no hazards, but program %s answers %r (every config of a hazard-answering program must come from a configuration rule declaring hazards)" % (
+                    ctx.label,
+                    target.label,
+                    program_info.program,
+                    expected_hazards,
+                ))
             for hazard in cfg.hazards:
+                if hazard not in expected_hazards_set:
+                    fail("%s: `config` target %s fills hazard %r, which program %s does not answer (%r)" % (
+                        ctx.label,
+                        target.label,
+                        hazard,
+                        program_info.program,
+                        expected_hazards,
+                    ))
                 config_hazards[hazard] = True
             for est in cfg.estimates:
                 if est.fills != "signoff":
@@ -704,7 +727,6 @@ def _ledare_check_tool_impl(ctx):
                 expected_hazards,
             ))
         if ctx.attr.block_filler != None:
-            config_hazards[readings] = True
             for est in estimates:
                 existing = config_estimates_by_name.get(est.name)
                 if existing != None and existing.label != est.label:

@@ -6294,7 +6294,7 @@ voltages_tool(
 
 fails_to_build_test(
     name = "check_config_on_hazard_tool_refused_test",
-    message = '@@//ledare/tests/pdk_packages_test:check_config_bypass_voltages_tool: `config` fills hazards [], but program @@//ledare/toolbox/signoff/voltages:voltages_report answers ["voltages"]',
+    message = '@@//ledare/tests/pdk_packages_test:check_config_bypass_voltages_tool: `config` target @@//ledare/tests/pdk_packages_test:fixture_high_voltage_wells_check_config declares no hazards, but program @@//ledare/toolbox/signoff/voltages:voltages_report answers ["voltages"]',
     target_under_test = ":check_config_bypass_voltages_tool",
 )
 
@@ -6317,7 +6317,7 @@ poly_currents_tool(
 
 fails_to_build_test(
     name = "wrong_hazard_config_refused_test",
-    message = '@@//ledare/tests/pdk_packages_test:wrong_hazard_poly_currents_tool: `config` fills hazards ["narrow_poly"], but program @@//ledare/toolbox/signoff/poly_currents:poly_currents_report answers ["poly_currents"]',
+    message = '@@//ledare/tests/pdk_packages_test:wrong_hazard_poly_currents_tool: `config` target @@//ledare/tests/pdk_packages_test:wrong_hazard_narrow_poly_config fills hazard "narrow_poly", which program @@//ledare/toolbox/signoff/poly_currents:poly_currents_report does not answer (["poly_currents"])',
     target_under_test = ":wrong_hazard_poly_currents_tool",
 )
 
@@ -6352,7 +6352,7 @@ ledare_check_tool(
 
 fails_to_build_test(
     name = "direct_tool_empty_hazard_config_refused_test",
-    message = '@@//ledare/tests/pdk_packages_test:direct_poly_currents_empty_hazard_config_tool: `config` fills hazards [], but program @@//ledare/toolbox/signoff/poly_currents:poly_currents_report answers ["poly_currents"]',
+    message = '@@//ledare/tests/pdk_packages_test:direct_poly_currents_empty_hazard_config_tool: `config` target @@//ledare/tests/pdk_packages_test:fixture_high_voltage_wells_check_config declares no hazards, but program @@//ledare/toolbox/signoff/poly_currents:poly_currents_report answers ["poly_currents"]',
     target_under_test = ":direct_poly_currents_empty_hazard_config_tool",
 )
 
@@ -6372,7 +6372,7 @@ ledare_check_tool(
 
 fails_to_build_test(
     name = "direct_tool_wrong_hazard_config_refused_test",
-    message = '@@//ledare/tests/pdk_packages_test:direct_poly_currents_wrong_hazard_config_tool: `config` fills hazards ["narrow_poly"], but program @@//ledare/toolbox/signoff/poly_currents:poly_currents_report answers ["poly_currents"]',
+    message = '@@//ledare/tests/pdk_packages_test:direct_poly_currents_wrong_hazard_config_tool: `config` target @@//ledare/tests/pdk_packages_test:wrong_hazard_narrow_poly_config fills hazard "narrow_poly", which program @@//ledare/toolbox/signoff/poly_currents:poly_currents_report does not answer (["poly_currents"])',
     target_under_test = ":direct_poly_currents_wrong_hazard_config_tool",
 )
 
@@ -6452,6 +6452,85 @@ pdk_list_provider_test(
     expected_checks = ["poly_currents"],
     expected_pools = ["electromigration"],
     target_under_test = ":direct_poly_currents_correct_pdk",
+)
+
+# 20h. Empty-hazard configs refused on hazard-answering programs (even via a
+# one-file `filegroup` wrapped in `check_config`, alone or beside a real
+# config), and `block_filler` refused when its `readings` hazard is not
+# answered by its program.
+filegroup(
+    name = "filegroup_wrapped_poly_currents_config",
+    srcs = ["//pdks/sky130A:sky130A_poly_currents_config"],
+    tags = ["manual"],
+)
+
+check_config(
+    name = "check_config_around_filegroup_poly_currents",
+    src = ":filegroup_wrapped_poly_currents_config",
+    hazards = [],
+    tags = ["manual"],
+)
+
+poly_currents_tool(
+    name = "filegroup_check_config_alone_tool",
+    config = [":check_config_around_filegroup_poly_currents"],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "filegroup_check_config_alone_refused_test",
+    message = '@@//ledare/tests/pdk_packages_test:filegroup_check_config_alone_tool: `config` target @@//ledare/tests/pdk_packages_test:check_config_around_filegroup_poly_currents declares no hazards, but program @@//ledare/toolbox/signoff/poly_currents:poly_currents_report answers ["poly_currents"]',
+    target_under_test = ":filegroup_check_config_alone_tool",
+)
+
+poly_currents_tool(
+    name = "filegroup_check_config_beside_real_tool",
+    config = [
+        "//pdks/sky130A:sky130A_poly_currents_config",
+        ":check_config_around_filegroup_poly_currents",
+    ],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "filegroup_check_config_beside_real_refused_test",
+    message = '@@//ledare/tests/pdk_packages_test:filegroup_check_config_beside_real_tool: `config` target @@//ledare/tests/pdk_packages_test:check_config_around_filegroup_poly_currents declares no hazards, but program @@//ledare/toolbox/signoff/poly_currents:poly_currents_report answers ["poly_currents"]',
+    target_under_test = ":filegroup_check_config_beside_real_tool",
+)
+
+ledare_check_tool(
+    name = "block_filler_on_hazard_free_program_tool",
+    block_filler = "//ledare/toolbox/signoff/electromigration:fill_electromigration",
+    config = [":fixture_high_voltage_wells_check_config"],
+    memory_mb = 512,
+    mnemonic = "LedareHighVoltageWellsReport",
+    plans_pool = "electromigration",
+    program = "//ledare/toolbox/signoff:high_voltage_wells_report",
+    readings = "high_voltage_wells",
+    reads_cells = True,
+    reads_circuit = True,
+    reads_periods = True,
+    reads_pools = ["electromigration"],
+    shape = "pool_check",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "block_filler_unanswered_hazard_refused_test",
+    message = '@@//ledare/tests/pdk_packages_test:block_filler_on_hazard_free_program_tool: `block_filler` fills hazard "high_voltage_wells", which program @@//ledare/toolbox/signoff/high_voltage_wells:high_voltage_wells_report does not answer ([])',
+    target_under_test = ":block_filler_on_hazard_free_program_tool",
+)
+
+diode_bias_tool(
+    name = "diode_bias_missing_voltages_config_tool",
+    config = ["//pdks/sky130A:sky130A_diode_bias_config"],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "diode_bias_missing_voltages_config_refused_test",
+    message = '@@//ledare/tests/pdk_packages_test:diode_bias_missing_voltages_config_tool: `config` fills hazards ["diode_bias"], but program @@//ledare/toolbox/signoff/diode_bias:diode_bias_report answers ["diode_bias", "voltages"]',
+    target_under_test = ":diode_bias_missing_voltages_config_tool",
 )
 
 license_check(name = "license_query")
