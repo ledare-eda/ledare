@@ -4,12 +4,15 @@
 """End-to-end planner-to-report test of per-device current attribution in the
 symmetry test's drops on real Magic-extracted netlists and real PDK descriptors.
 
-    parallel_resistor_drops_test <pdk>|<circuit>|<extracted>|<readings>|<report> ...
+    parallel_resistor_drops_test <pdk>|<circuit>|<descriptor>|<extracted>|<readings>|<report> ...
 """
 
 from __future__ import annotations
 
+import os
+import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -85,13 +88,39 @@ def _solve_potentials(
     return out
 
 
+def _strip_cards(
+    readings: symmetry_readings_pb2.SymmetryReadings,
+    removed_names: set[str],
+) -> symmetry_readings_pb2.SymmetryReadings:
+    """Returns a copy of `readings` with extracted SPICE cards in `removed_names` removed."""
+    stripped = symmetry_readings_pb2.SymmetryReadings()
+    stripped.CopyFrom(readings)
+    kept = [
+        item
+        for item in stripped.netlist.body
+        if not (
+            item.HasField("card")
+            and item.card.words
+            and item.card.words[0] in removed_names
+        )
+    ]
+    del stripped.netlist.body[:]
+    stripped.netlist.body.extend(kept)
+    return stripped
+
+
 class ParallelResistorDropsTest(unittest.TestCase):
     def test_report_drops_follow_each_parallel_resistors_own_current(self) -> None:
         seen: list[str] = []
         for argument in sys.argv[1:]:
-            pdk_name, circuit_loc, extracted_loc, readings_loc, report_loc = (
-                argument.split("|")
-            )
+            (
+                pdk_name,
+                circuit_loc,
+                _descriptor_loc,
+                extracted_loc,
+                readings_loc,
+                report_loc,
+            ) = argument.split("|")
             seen.append(pdk_name)
             with self.subTest(pdk=pdk_name):
                 pdk = pdk_testing.load(pdk_name)
@@ -253,6 +282,102 @@ class ParallelResistorDropsTest(unittest.TestCase):
                 equal_delta = abs(v_equal[m1_tail_node] - v_equal[m2_tail_node])
                 self.assertGreater(reported_delta, 10e-6)
                 self.assertGreater(reported_delta, 3.0 * equal_delta)
+
+        self.assertEqual(sorted(seen), sorted(_PDKS))
+
+    def test_missing_parallel_resistor_cards_are_refused(self) -> None:
+        symmetry_report = _runfile(os.environ["SYMMETRY_REPORT"])
+        seen: list[str] = []
+        for argument in sys.argv[1:]:
+            (
+                pdk_name,
+                circuit_loc,
+                descriptor_loc,
+                extracted_loc,
+                readings_loc,
+                _report_loc,
+            ) = argument.split("|")
+            seen.append(pdk_name)
+            with self.subTest(pdk=pdk_name):
+                pdk = pdk_testing.load(pdk_name)
+                circuit_path = _runfile(circuit_loc)
+                descriptor_path = _runfile(descriptor_loc)
+                package = circuit_pb2.Package.FromString(circuit_path.read_bytes())
+                spice_text = _runfile(extracted_loc).read_text()
+                readings = symmetry_readings_pb2.SymmetryReadings.FromString(
+                    _runfile(readings_loc).read_bytes()
+                )
+                parsed = external_spice.parse(
+                    package.top,
+                    spice_text,
+                    external_spice.vocabulary(pdk.descriptor),
+                )
+                extracted_cells = {
+                    c.extracted_cell: c.cell
+                    for c in pdk.descriptor.capacitor_classes
+                    if c.extracted_cell
+                }
+                resistor_cards = [
+                    dev.name
+                    for dev, cands in names.matched(parsed, package, extracted_cells)
+                    if sorted(c.name for c in cands) == ["XX1.R", "XX2.R"]
+                ]
+                self.assertEqual(len(resistor_cards), 2)
+
+                with tempfile.TemporaryDirectory() as tmp:
+                    tmp_path = Path(tmp)
+                    # Removing one card from the parallel group must refuse via MirrorError.
+                    one_missing = _strip_cards(readings, {resistor_cards[0]})
+                    one_path = tmp_path / "one_missing.binpb"
+                    one_path.write_bytes(one_missing.SerializeToString())
+                    res_one = subprocess.run(
+                        [
+                            str(symmetry_report),
+                            "report",
+                            f"--circuit={circuit_path}",
+                            f"--pdk={pdk_name}",
+                            f"--descriptor={descriptor_path}",
+                            f"--readings={one_path}",
+                            f"--report={tmp_path / 'one_report.binpb'}",
+                        ],
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                    self.assertEqual(res_one.returncode, 1, res_one.stderr)
+                    self.assertIn(
+                        "ledare.signoff.symmetry.mirror.MirrorError:",
+                        res_one.stderr,
+                    )
+                    self.assertIn("tail: cannot attribute XX1.R+XX2.R:", res_one.stderr)
+                    self.assertIn("0 in the extracted netlist", res_one.stderr)
+
+                    # Removing both cards from the parallel group must also refuse via MirrorError.
+                    both_missing = _strip_cards(readings, set(resistor_cards))
+                    both_path = tmp_path / "both_missing.binpb"
+                    both_path.write_bytes(both_missing.SerializeToString())
+                    res_both = subprocess.run(
+                        [
+                            str(symmetry_report),
+                            "report",
+                            f"--circuit={circuit_path}",
+                            f"--pdk={pdk_name}",
+                            f"--descriptor={descriptor_path}",
+                            f"--readings={both_path}",
+                            f"--report={tmp_path / 'both_report.binpb'}",
+                        ],
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                    self.assertEqual(res_both.returncode, 1, res_both.stderr)
+                    self.assertIn(
+                        "ledare.signoff.symmetry.mirror.MirrorError: "
+                        "tail: cannot attribute XX1.R+XX2.R: "
+                        "XX1.R, XX2.R have 2 units in the schematic, "
+                        "but 0 in the extracted netlist",
+                        res_both.stderr,
+                    )
 
         self.assertEqual(sorted(seen), sorted(_PDKS))
 

@@ -17,11 +17,13 @@
 //!   of one member need no dimensions and keep equal shares; if a single
 //!   member's multiple extracted cards carry differing dimensions, attribution
 //!   is refused loudly rather than guessed with a simplified model.
-//! - **Unattributable cards** (missing, partial, or non-positive sizes where
-//!   parallel passives must be told apart; unknown PDK cell; mixed sized and
-//!   unsized cards; unmatched size or capacitor plate order; or a sub-pool
-//!   whose extracted card count disagrees with its schematic multiplier sum)
-//!   are refused loudly via `MirrorError` when drops solve a net they sit on.
+//! - **Unattributable or missing passives** (missing, partial, or non-positive
+//!   sizes where parallel passives must be told apart; unknown PDK cell; mixed
+//!   sized and unsized cards; unmatched size or capacitor plate order; a
+//!   sub-pool whose extracted card count disagrees with its schematic
+//!   multiplier sum; or a schematic parallel passive group with zero extracted
+//!   cards) are refused loudly via `MirrorError` when drops solve a net they
+//!   sit on.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
@@ -146,6 +148,15 @@ fn um(nm: i64) -> String {
 pub(crate) struct CardAllocation {
     pub(crate) members: HashSet<String>,
     pub(crate) copies: usize,
+}
+
+/// Result of attributing extracted cards against a schematic package: one
+/// per-card allocation (or deferred error) aligned with `cards`, plus deferred
+/// per-net errors for any schematic parallel passive group with zero extracted
+/// cards.
+pub(crate) struct Allocation {
+    pub(crate) cards: Vec<Result<CardAllocation, Rc<str>>>,
+    pub(crate) net_errors: HashMap<String, Rc<str>>,
 }
 
 /// Schematic device metadata in the flat netlist.
@@ -496,13 +507,15 @@ fn device_info(
     }
 }
 
-/// Computes the per-card current allocation (or a deferred refusal reason) for every
-/// extracted card matched in `cards`.
+/// Computes the per-card current allocation (or deferred refusal reason) for
+/// every extracted card matched in `cards`, and validates every schematic
+/// parallel passive group (including groups with zero matched extracted cards,
+/// whose errors are deferred by flat net until drops solve one of their nets).
 pub(crate) fn allocate_cards(
     cards: &[ExtractedCard<'_>],
     package: &Package,
     sizing: &Sizing,
-) -> Result<Vec<Result<CardAllocation, Rc<str>>>, Raised> {
+) -> Result<Allocation, Raised> {
     let schematic = schematic_info(package)?;
     let mut by_group: Vec<(&str, Vec<usize>)> = Vec::new();
     let mut group_at: HashMap<&str, usize> = HashMap::new();
@@ -513,6 +526,54 @@ pub(crate) fn allocate_cards(
         });
         by_group[slot].1.push(idx);
     }
+
+    // Seed validation from the schematic's own parallel groups (the exact pool
+    // keys that `net_names::matched` uses) so a parallel passive group with zero
+    // extracted cards is still caught and deferred to every flat net it sits on.
+    let (mosfets, diodes) = (names::mosfet_cells(package), names::diode_cells(package));
+    let mut schematic_groups: HashMap<names::Key, Vec<names::Device>> = HashMap::new();
+    for device in names::schematic_devices(package)? {
+        schematic_groups
+            .entry(device.key(&mosfets, &diodes))
+            .or_default()
+            .push(device);
+    }
+    let mut missing_groups: BTreeMap<String, (Vec<String>, BTreeSet<String>)> = BTreeMap::new();
+    for mut devices in schematic_groups.into_values() {
+        if devices.len() <= 1 {
+            continue;
+        }
+        devices.sort_by(|a, b| a.name.cmp(&b.name));
+        let members: Vec<String> = devices.iter().map(|d| d.name.clone()).collect();
+        let group_name = members.join("+");
+        if group_at.contains_key(group_name.as_str()) {
+            continue;
+        }
+        // MOSFETs and diodes keep the prior behavior unchanged.
+        let all_non_passive = members.iter().all(|m| {
+            schematic.get(m).is_some_and(|info| {
+                !matches!(info.kind, DeviceKind::Resistor | DeviceKind::Capacitor)
+            })
+        });
+        if all_non_passive {
+            continue;
+        }
+        let nets: BTreeSet<String> = devices
+            .iter()
+            .flat_map(|d| d.nets.iter().take(3).cloned())
+            .collect();
+        missing_groups.insert(group_name, (members, nets));
+    }
+
+    let mut net_errors: HashMap<String, Rc<str>> = HashMap::new();
+    for (group_name, (members, nets)) in missing_groups {
+        let reason: Rc<str> =
+            missing_parallel_group_error(&group_name, &members, &schematic).into();
+        for net in nets {
+            net_errors.entry(net).or_insert_with(|| Rc::clone(&reason));
+        }
+    }
+
     let mut out: Vec<Option<Result<CardAllocation, Rc<str>>>> = vec![None; cards.len()];
     for (group_name, indices) in by_group {
         match attribute_group(group_name, &indices, cards, &schematic, sizing) {
@@ -529,10 +590,49 @@ pub(crate) fn allocate_cards(
             }
         }
     }
-    Ok(out
-        .into_iter()
-        .map(|slot| slot.expect("every card belongs to one group"))
-        .collect())
+    Ok(Allocation {
+        cards: out
+            .into_iter()
+            .map(|slot| slot.expect("every card belongs to one group"))
+            .collect(),
+        net_errors,
+    })
+}
+
+/// Builds the deferred refusal message for a schematic parallel passive group
+/// that has zero matched cards in the extracted netlist.
+fn missing_parallel_group_error(
+    group_name: &str,
+    members: &[String],
+    schematic: &HashMap<String, SchematicInfo>,
+) -> String {
+    let mut kinds: Vec<DeviceKind> = Vec::with_capacity(members.len());
+    let mut expected: usize = 0;
+    for m in members {
+        let Some(info) = schematic.get(m) else {
+            return format!("cannot attribute {group_name}: schematic has no device {m}");
+        };
+        kinds.push(info.kind);
+        if info.multiplier <= 0 {
+            return format!(
+                "cannot attribute {group_name}: {m} has non-positive multiplier {}",
+                info.multiplier
+            );
+        }
+        let Some(sum) = expected.checked_add(info.multiplier as usize) else {
+            return format!("cannot attribute {group_name}: multiplier sum overflow");
+        };
+        expected = sum;
+    }
+    if kinds.iter().any(|&k| k != kinds[0]) {
+        return format!("cannot attribute {group_name}: parallel devices have mixed device kinds");
+    }
+    let unit_word = if expected == 1 { "unit" } else { "units" };
+    format!(
+        "cannot attribute {group_name}: {} have {expected} {unit_word} in the schematic, \
+         but 0 in the extracted netlist",
+        members.join(", ")
+    )
 }
 
 /// Computes per-card attribution for one `net_names::matched` group (a single device or `A+B`).

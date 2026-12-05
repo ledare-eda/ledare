@@ -3588,35 +3588,41 @@ by `groups::compare_groups` from the PDK descriptor's `ResistorClass` /
 `CapacitorClass` `SpiceGeometry` and `Simulation.length_unit_m`, including
 `sky130A` fixed-width resistors) scopes this attribution strictly to PDK
 resistors and PDK capacitors; MOSFETs and diodes keep the prior equal-share
-allocation unchanged. For parallel passives (`A+B`), `allocate_cards` partitions
-schematic members into sub-pools by whole-nanometer `(width, length)` and, for
-capacitors, ordered flat `(top, bottom)` plate nets, verifies that each
-sub-pool's extracted card count equals the sum of its members' schematic
-multipliers (as `ledare/layout/places.py` does), and injects each sub-pool's own
-simulated operating-point current across its own extracted cards with direct
+allocation unchanged. For parallel passives (`A+B`), `allocate_cards` seeds
+validation from the schematic's parallel passive groups on the flat nets (using
+the same pool keys as `net_names::matched`), partitions each group's schematic
+members into sub-pools by whole-nanometer `(width, length)` and, for capacitors,
+ordered flat `(top, bottom)` plate nets, verifies that each sub-pool's extracted
+card count equals the sum of its members' schematic multipliers (as
+`ledare/layout/places.py` does), and injects each sub-pool's own simulated
+operating-point current across its own extracted cards with direct
 `amperes / copies` division, preserving bit-identical reports for uniform-unit
 layouts. Dimensions are required for parallel passive sets (`A+B`) whenever a
 PDK length scale is configured or schematic sizes differ (unsized cards are
 accepted only for a singleton passive card, for all-unsized cards of a single
-schematic passive, or for parallel passives with uniform/unset sizes in an
-unconfigured-PDK unit fixture). Cards that cannot be attributed (missing,
-partial, or non-positive size parameters where dimensions are required; mixed
-sized and unsized cards; unknown cells; cards whose size or plate order matches
-no schematic sub-pool; a parallel sub-pool whose extracted card count disagrees
-with the sum of its members' schematic multipliers; or multiple cards of a
-single schematic passive whose extracted sizes differ) are refused via
-`MirrorError` when drops solve a net they sit on, rather than guessed with a
-simplified model or silently averaged. *Rejected:* equal shares across all
-extracted cards of an `A+B` passive group, as before (wrong drops whenever
-parallel resistors or leaking MIM capacitors carry unequal DC currents);
-model-based splitting (such as `W/L` conductance or `W*L` area weights) across
-unequal cards of one device or across parallel members (ignores resistor end and
-contact resistance, capacitor perimeter capacitance, diode perimeter and
-tunnelling terms, and MOSFET short-channel behavior, and discards each member's
-simulated operating-point current); changing MOSFET or diode allocation
-alongside passives (kept unchanged); omitting the sub-pool card-count check
-against schematic multipliers (silently mis-scales shares if extraction drops or
-merges a parallel unit); modifying `ledare/circuit/net_names.rs` to carry card
+schematic passive, or for parallel passives with at least one card and
+uniform/unset sizes in an unconfigured-PDK unit fixture). Unattributable or
+missing passives (partial, malformed, or non-positive size parameters on any
+multi-card passive; missing sizes or unknown PDK cells on parallel passives
+where dimensions are required; mixed sized and unsized cards; cards whose size
+or plate order matches no schematic sub-pool; a parallel sub-pool whose
+extracted card count disagrees with the sum of its members' schematic
+multipliers; a schematic parallel passive group with zero extracted cards; or
+multiple cards of a single schematic passive whose extracted sizes differ) are
+refused via `MirrorError` when drops solve a net they sit on, rather than
+guessed with a simplified model or silently dropped. *Rejected:* equal shares
+across all extracted cards of an `A+B` passive group, as before (wrong drops
+whenever parallel resistors or leaking MIM capacitors carry unequal DC
+currents); model-based splitting (such as `W/L` conductance or `W*L` area
+weights) across unequal cards of one device or across parallel members (ignores
+resistor end and contact resistance, diode perimeter and tunnelling terms, and
+MOSFET short-channel behavior, bakes PDK-specific model assumptions into the
+check, and discards each member's simulated operating-point current); changing
+MOSFET or diode allocation alongside passives (kept unchanged); omitting the
+sub-pool card-count check against schematic multipliers or seeding validation
+only from matched extracted cards (silently mis-scales shares if extraction
+drops or merges a parallel unit, or drops the group's entire current if all of
+its cards are missing); modifying `ledare/circuit/net_names.rs` to carry card
 geometry (its crate is linked by extraction, which would rerun every block's
 extraction); silent fallback to equal shares on missing or mismatched card sizes
 (hides attribution bugs as plausible drops); and pooling passives in parallel

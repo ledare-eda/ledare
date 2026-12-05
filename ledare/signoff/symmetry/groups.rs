@@ -624,6 +624,7 @@ struct Context<'a> {
     ports: HashSet<&'a str>,
     mirrors: Mirrors,
     terminals: HashMap<String, Vec<OnNet>>,
+    net_errors: HashMap<String, Rc<str>>,
     capacitances: HashMap<BTreeSet<String>, f64>,
     networks: HashMap<String, Vec<Resistor>>,
     calibrated: &'a Calibrated,
@@ -658,6 +659,9 @@ impl Context<'_> {
         net: &str,
         at: &OperatingPoint,
     ) -> Result<(&[OnNet], HashMap<String, f64>), Raised> {
+        if let Some(why) = self.net_errors.get(net) {
+            return Err(Raised::new(MIRROR_ERROR, format!("{net}: {why}")));
+        }
         let on_net = self
             .terminals
             .get(net)
@@ -1158,11 +1162,11 @@ pub fn compare_groups(
     let known = names::flat_nets(package)?;
     let sizing = Sizing::of(pdk);
     let extracted = compare::extracted_cards(cards, package, &sizing.extracted_cells)?;
-    let allocations = allocation::allocate_cards(&extracted, package, &sizing)?;
+    let allocated = allocation::allocate_cards(&extracted, package, &sizing)?;
     let mut seen: HashSet<String> = HashSet::new();
     let mut order: Vec<String> = Vec::new();
     let mut terminals: HashMap<String, Vec<OnNet>> = HashMap::new();
-    for (card, card_alloc) in extracted.into_iter().zip(allocations) {
+    for (card, card_alloc) in extracted.into_iter().zip(allocated.cards) {
         if seen.insert(card.name.clone()) {
             order.push(card.name.clone());
         }
@@ -1200,6 +1204,7 @@ pub fn compare_groups(
         ports,
         mirrors,
         terminals,
+        net_errors: allocated.net_errors,
         capacitances,
         networks,
         calibrated,

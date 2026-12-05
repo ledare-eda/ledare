@@ -290,8 +290,9 @@ reader of a passive taking those in parallel right. They don't:
   capacitors to its own schematic device's simulated operating-point current by
   whole-nanometer size (and ordered flat plate nets for capacitors), verifying
   each sub-pool's card count against its members' schematic multipliers and
-  refusing unattributable cards or unequal cards of one device
-  (`ledare/signoff/symmetry/allocation.rs`; MOSFETs and diodes unchanged).
+  refusing unattributable cards, missing parallel passive groups, or unequal
+  cards of one device (`ledare/signoff/symmetry/allocation.rs`; MOSFETs and
+  diodes unchanged).
 - **The matched cuts' reader isolates a resistor's strips within its cell by
   opposite-end heads, local end nets, `(width, length)`, and distinguishing
   `BODY`/`STRIP` markers** (`ledare/signoff/cells/matched.rs`,

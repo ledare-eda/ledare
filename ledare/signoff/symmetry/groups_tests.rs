@@ -2138,3 +2138,120 @@ fn unattributable_cards_are_refused_loudly() {
         "{unrelated:?}"
     );
 }
+
+#[test]
+fn missing_parallel_passive_group_is_refused_loudly() {
+    let gf = gf180_pdk();
+    let expect_mirror = |res: Result<MemberComparison, Raised>, needle: &str| {
+        let err = res.expect_err("expected MirrorError");
+        assert_eq!(err.class, MIRROR_ERROR, "unexpected error: {err:?}");
+        assert!(
+            err.words.contains(needle),
+            "expected {needle:?} in {:?}",
+            err.words
+        );
+    };
+
+    // 1. Parallel resistors on `tail` with both extracted cards missing.
+    expect_mirror(
+        pdk_tail_drops(
+            &gf,
+            true,
+            vec![
+                sized_resistor("R1", ["tail", "vss", "vss"], "ppolyf_u_1k", 1000, 4000, 1),
+                sized_resistor("R2", ["tail", "vss", "vss"], "ppolyf_u_1k", 1000, 20000, 1),
+            ],
+            &[
+                "XM1 outp inp tail.m1 vss nfet_03v3 w=2u l=1u",
+                "XM2 outn inn tail.m2 vss nfet_03v3 w=2u l=1u",
+                "R_m1 tail tail.m1 10",
+                "R_m2 tail tail.m2 10",
+            ],
+            1e-3,
+            &[
+                ("R1", &[("a", 5e-3), ("b", -5e-3)]),
+                ("R2", &[("a", 1e-3), ("b", -1e-3)]),
+            ],
+        ),
+        "tail: cannot attribute R1+R2: R1, R2 have 2 units in the schematic, but 0 in the extracted netlist",
+    );
+
+    // 2. Parallel MIM capacitors on `tail` (including back-to-back) with both cards missing.
+    expect_mirror(
+        pdk_tail_drops(
+            &gf,
+            true,
+            vec![
+                sized_capacitor("C1", "tail", "vss", "cap_mim_2f0fF", 5000, 5000, 1),
+                sized_capacitor("C2", "vss", "tail", "cap_mim_2f0fF", 10000, 10000, 1),
+            ],
+            &[
+                "XM1 outp inp tail.m1 vss nfet_03v3 w=2u l=1u",
+                "XM2 outn inn tail.m2 vss nfet_03v3 w=2u l=1u",
+                "R_m1 tail tail.m1 1000",
+                "R_m2 tail tail.m2 1000",
+            ],
+            1e-6,
+            &[
+                ("C1", &[("a", 1e-9), ("b", -1e-9)]),
+                ("C2", &[("a", -4e-9), ("b", 4e-9)]),
+            ],
+        ),
+        "tail: cannot attribute C1+C2: C1, C2 have 2 units in the schematic, but 0 in the extracted netlist",
+    );
+
+    // 3. Deferred refusal: wholly missing parallel resistors on an unsolved net
+    // (`outp`, `vss`) do not break drops solved on `tail`.
+    let deferred = pdk_tail_drops(
+        &gf,
+        true,
+        vec![
+            sized_resistor("R1", ["outp", "vss", "vss"], "ppolyf_u_1k", 1000, 4000, 1),
+            sized_resistor("R2", ["outp", "vss", "vss"], "ppolyf_u_1k", 1000, 20000, 1),
+        ],
+        &[
+            "XM1 outp inp tail.m1 vss nfet_03v3 w=2u l=1u",
+            "XM2 outn inn tail.m2 vss nfet_03v3 w=2u l=1u",
+            "R_m1 tail tail.m1 5",
+            "R_m2 tail tail.m2 9",
+        ],
+        1e-3,
+        &[
+            ("R1", &[("a", 5e-3), ("b", -5e-3)]),
+            ("R2", &[("a", 1e-3), ("b", -1e-3)]),
+        ],
+    )
+    .unwrap();
+    assert!(
+        (deferred.value - 5e-3).abs() < 1e-12 && (deferred.other_value - 9e-3).abs() < 1e-12,
+        "{deferred:?}"
+    );
+
+    // 4. Parallel MOSFETs on `tail` with both cards missing stay untouched (MOSFETs
+    // keep prior behavior unchanged).
+    let mosfet_missing = pdk_tail_drops(
+        &gf,
+        true,
+        vec![
+            sized_mosfet("M3", "tail", "vdd", "vss", "nfet_03v3", 1000, 500),
+            sized_mosfet("M4", "tail", "vdd", "vss", "nfet_03v3", 4000, 500),
+        ],
+        &[
+            "XM1 outp inp tail.m1 vss nfet_03v3 w=2u l=1u",
+            "XM2 outn inn tail.m2 vss nfet_03v3 w=2u l=1u",
+            "R_m1 tail tail.m1 5",
+            "R_m2 tail tail.m2 9",
+        ],
+        1e-3,
+        &[
+            ("M3", &[("d", 1e-3), ("s", -1e-3)]),
+            ("M4", &[("d", 4e-3), ("s", -4e-3)]),
+        ],
+    )
+    .unwrap();
+    assert!(
+        (mosfet_missing.value - 5e-3).abs() < 1e-12
+            && (mosfet_missing.other_value - 9e-3).abs() < 1e-12,
+        "{mosfet_missing:?}"
+    );
+}
