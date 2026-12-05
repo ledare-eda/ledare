@@ -305,10 +305,12 @@ that no pool's planning reads: a block's sign-off reports then run the filler
 once a block, with `--pdk`, `--config` of each of `config`, `--planned` of each
 estimate of the pool's entry, `--estimate` of each of `estimates`,
 `--taken-estimates` of what the block takes of the planned ones, and `--out`,
-and pass its output, `<block>_<pdk>_<readings>_config.binpb`, via `--config` in
-place of `config`. A `"signoff"` tool's report actions read its one `config`
-file, the sign-off program's configuration (below), via `--config`. So changing
-either kind of tool's `config` reruns its reports. For `"drc"`, `decks`
+and pass its output via `--config` in place of `config`: beside the run's
+report, `<block>_<pdk>_<readings>_config.binpb` of the run whose report keeps
+the family's own path, and `<target>/<key>/config.binpb` of any other tool that
+reads the same readings. A `"signoff"` tool's report actions read its one
+`config` file, the sign-off program's configuration (below), via `--config`. So
+changing either kind of tool's `config` reruns its reports. For `"drc"`, `decks`
 (required for `"drc"` and refused on other shapes) takes a `drc_config` target
 (from `@ledare//third_party/drc:defs.bzl`, providing `DrcConfigInfo`) bundling
 the compiled `drc.Decks` proto, optional `output_kinds`, own decks, PDK root

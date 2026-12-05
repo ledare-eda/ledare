@@ -1996,9 +1996,12 @@ The order: 2.13, 2.14 and 2.17 when each is ready, on trains without #125; then
      `PoolReadings` and `HotCarriersReadings`, their other fields keeping their
      encoding. The readings' program fills it, and a family's program refuses a
      file whose kind is missing or another's. The formats' code is linked by
-     every program that plans a pool or reads readings, and by the judge and the
-     sweep table, so the PR that adds it reruns once: every `LedarePlan` (3,731,
-     the symmetry pools' 2,306 among them), `LedarePoolReadings` 290,
+     every program that plans a sign-off pool or reads readings, and by the
+     judge and the sweep table, so the PR that adds it reruns once: the sign-off
+     pools' `LedarePlan`s (2,512 at 2.16's gate, of the symmetry,
+     electromigration and channel pools), not the spec and post-layout pools',
+     whose planner links no readings format (their 1,231 plans at the gate's
+     first run stayed cached), `LedarePoolReadings` 290,
      `LedareSymmetryReadings` 271, `LedareSymmetryReport` 261,
      `LedareMatchingReport` 261, `LedareResolvedReadings` 119,
      `LedareSweepTable` 18, every pool report (2,178), the 279 sign-off tests

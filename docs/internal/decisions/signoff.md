@@ -976,25 +976,28 @@ readings leave it out (signoff/plots.rs's `resolved`): they are the file as the
 readings action wrote it before periods named their rows, for the Python that
 holds readings to recordings that predate both, and no report program reads
 them, so that their bytes, and their readers', stay. Adding the field reran
-once, on purpose, every program that links the readings' format code, every
-pool's planning, the readings, the symmetry and matching reports, the resolved
-readings and the sweep tables among them, which simulated nothing and kept every
-report's bytes, as every plan's requests kept theirs (proposals/pdk_packages.md,
-The user's decisions, 06). *Rejected:* a field that neither format declares,
-which a message of the toolbox's would decode, written family by family (the
-readings would rerun in three more PRs, and the framework's format would carry a
-number that it doesn't own, which a reader that decodes and encodes it again
-keeps or drops as its library does, and which a later field could take unless
-the format reserved it, changing its code as this does); the tool's `readings`
-alone, by a map of Ledare's programs (`_LEDARE_POOL_PROGRAMS`,
-ledare/pdk_checks.bzl, which held the unmoved programs' readings until 2.16),
-which a wrapper of a program hides; a message of each check's readings (every
-reader and test of them would change, for a guard that one field gives); the
-readings program's stating no kind of a check whose file is its own message, the
-hot carrier check's (a program of another family would still refuse it only
-where the messages' wire types collide); and the resolved readings keeping the
-kind (their 119 actions' outputs and every test that holds them to a recording
-would change for a field that no reader of them reads).
+once, on purpose, every program that links the readings' format code: the
+sign-off pools' planning (the symmetry, electromigration and channel pools',
+2,512 plans at 2.16's gate), the readings, the symmetry and matching reports,
+the resolved readings and the sweep tables among them, which simulated nothing
+and kept every report's bytes, as every plan's requests kept theirs
+(proposals/pdk_packages.md, The user's decisions, 06). The spec and post-layout
+pools' planner links no readings format, so their plans (1,231 at the gate's
+first run) didn't rerun. *Rejected:* a field that neither format declares, which
+a message of the toolbox's would decode, written family by family (the readings
+would rerun in three more PRs, and the framework's format would carry a number
+that it doesn't own, which a reader that decodes and encodes it again keeps or
+drops as its library does, and which a later field could take unless the format
+reserved it, changing its code as this does); the tool's `readings` alone, by a
+map of Ledare's programs (`_LEDARE_POOL_PROGRAMS`, ledare/pdk_checks.bzl, which
+held the unmoved programs' readings until 2.16), which a wrapper of a program
+hides; a message of each check's readings (every reader and test of them would
+change, for a guard that one field gives); the readings program's stating no
+kind of a check whose file is its own message, the hot carrier check's (a
+program of another family would still refuse it only where the messages' wire
+types collide); and the resolved readings keeping the kind (their 119 actions'
+outputs and every test that holds them to a recording would change for a field
+that no reader of them reads).
 
 **The sign-off pool reader spools its three readings sequences of the
 activities' periods to anonymous temporary files beside its declared outputs so

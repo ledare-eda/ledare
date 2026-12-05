@@ -971,15 +971,17 @@ filling its configuration, `electromigration_config`'s compiled
 the `"electromigration"` set's file was: its `block_filler`
 (`//ledare/toolbox/signoff/electromigration:fill_electromigration`, in Rust,
 parity-tested against answers.py), which a block's sign-off reports run once a
-block (`<block>_<pdk>_electromigration_config.binpb`,
-`LedareElectromigrationConfig`), fills it from the estimates that the pool's
-planning reads, its entry's, as the block takes them, then from the tool's own
-`estimates`, sky130A's licon figures, writing `ledare.ElectromigrationConfig`,
-so that its run keeps compiling one of each block's (proposals/pdk_packages.md,
-"Step 2's toolbox split", 2.16); `ledare_check_tool` holds a `block_filler` to a
-`pool_check` that plans its pool and its `estimates` to fill `"signoff"`, answer
-its `readings` and plan nothing; with `voltages_config` filling a PDK's
-`ledare.Voltages` file from its `ledare.EstimatePart` files in Rust
+block (`<block>_<pdk>_electromigration_config.binpb`, or of another run of the
+family `<target>/<key>/config.binpb`, beside the run's report, so that two such
+tools' files don't meet; `LedareElectromigrationConfig`), fills it from the
+estimates that the pool's planning reads, its entry's, as the block takes them,
+then from the tool's own `estimates`, sky130A's licon figures, writing
+`ledare.ElectromigrationConfig`, so that its run keeps compiling one of each
+block's (proposals/pdk_packages.md, "Step 2's toolbox split", 2.16);
+`ledare_check_tool` holds a `block_filler` to a `pool_check` that plans its pool
+and its `estimates` to fill `"signoff"`, answer its `readings` and plan nothing;
+with `voltages_config` filling a PDK's `ledare.Voltages` file from its
+`ledare.EstimatePart` files in Rust
 (`//ledare/toolbox/signoff/voltages:fill_voltages`, writing
 `ledare.VoltagesConfig`) and replacing the `"voltages"` `ANSWERS` set, and
 `resistor_currents_config` compiling a PDK's `ledare.ResistorCurrents` textproto

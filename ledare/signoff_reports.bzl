@@ -199,16 +199,21 @@ def _signoff_run(ctx, tool, drawn, stem, circuit_only):
     )
     return struct(report = report, files = None, outputs = [report])
 
-def _block_config(ctx, tool, family, info, pdk, pdk_info, prefix):
+def _block_config(ctx, tool, info, pdk, pdk_info, family, stem):
     """The block's own configuration of `tool`, which its `block_filler` fills.
 
-    `<prefix>_<family>_config.binpb`: the tool's `config` filled from the
-    estimates that the planning of the pool that the tool plans reads, its
-    entry's, as the block takes them, which its extraction's file of them
-    gives, then from the tool's own `estimates`, each in their names' order,
-    as the electromigration check's answers file was compiled for each block
-    before (proposals/pdk_packages.md, "Step 2's toolbox split", 2.16). Why
-    not, in words, where the PDK lists no pool of the tool's kind.
+    `<stem>config.binpb`, of the run's own stem, beside its report: of the
+    family's run whose report keeps today's paths
+    `<prefix>_<family>_config.binpb`, and of any other run of the family
+    `<target>/<key>/config.binpb`, so that two tools that read one family's
+    readings, each filling its configuration, don't write one file. The
+    tool's `config` filled from the estimates that the planning of the pool
+    that the tool plans reads, its entry's, as the block takes them, which
+    its extraction's file of them gives, then from the tool's own
+    `estimates`, each in their names' order, as the electromigration check's
+    answers file was compiled for each block before (proposals/pdk_packages.md,
+    "Step 2's toolbox split", 2.16). Why not, in words, where the PDK lists no
+    pool of the tool's kind.
     """
     pools = [pool for pool in pdk_info.pools if pool.kind == tool.plans_pool]
     if not pools:
@@ -223,7 +228,7 @@ def _block_config(ctx, tool, family, info, pdk, pdk_info, prefix):
     config = tool.config.to_list()
     taken = info.estimates[pdk]["planned"]
     taken_files = [taken] if taken else []
-    out = ctx.actions.declare_file("%s_%s_config.binpb" % (prefix, family))
+    out = ctx.actions.declare_file(stem + "config.binpb")
     single_cpu_action(
         ctx,
         runner = tool.block_filler,
@@ -240,7 +245,7 @@ def _block_config(ctx, tool, family, info, pdk, pdk_info, prefix):
     )
     return out
 
-def _pool_check_run(ctx, tool, family, info, found, pdk, prefix, stem):
+def _pool_check_run(ctx, tool, family, info, found, pdk, stem):
     """A pool check's action, with `_pool_report`'s command line and output.
 
     Of the check that reads the readings of `family`, its tool's `readings`,
@@ -297,7 +302,7 @@ def _pool_check_run(ctx, tool, family, info, found, pdk, prefix, stem):
     # `--config`, in the tool's declared order; one whose tool fills it for
     # each block, the block's own (`_block_config`).
     if tool.block_filler:
-        filled = _block_config(ctx, tool, family, info, pdk, pdk_info, prefix)
+        filled = _block_config(ctx, tool, info, pdk, pdk_info, family, stem)
         if type(filled) == "string":
             return refuse(filled)
         config_files = [filled]
@@ -458,7 +463,7 @@ def _signoff_reports_impl(ctx):
         elif tool.shape == "signoff":
             made = _signoff_run(ctx, tool, found.drawn, stem, circuit_only)
         else:
-            made = _pool_check_run(ctx, tool, family, info, found, pdk, prefix, stem)
+            made = _pool_check_run(ctx, tool, family, info, found, pdk, stem)
         run = struct(
             tool = tool.label,
             shape = tool.shape,
