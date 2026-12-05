@@ -64,8 +64,8 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 keep_off: vec![],
                 capacitor_bases: Bases::default(),
                 least_spaces: vec![],
-                deck_plates: vec![],
-                plate_metal: vec![],
+                deck_plates: DeckPlates::default(),
+                plate_metal: PlateMetal::default(),
             },
             vec![],
             s("m2", 5000, 2000, 5280, 12000, "a"),
@@ -90,8 +90,8 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 }],
                 capacitor_bases: Bases::default(),
                 least_spaces: vec![],
-                deck_plates: vec![],
-                plate_metal: vec![],
+                deck_plates: DeckPlates::default(),
+                plate_metal: PlateMetal::default(),
             },
             vec![],
             s("m2", 5000, 2000, 5280, 12000, "a"),
@@ -116,8 +116,8 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 }],
                 capacitor_bases: Bases::default(),
                 least_spaces: vec![],
-                deck_plates: vec![],
-                plate_metal: vec![],
+                deck_plates: DeckPlates::default(),
+                plate_metal: PlateMetal::default(),
             },
             vec![],
             s("m2", 5000, 2000, 5280, 12000, "a"),
@@ -139,8 +139,8 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 keep_off: vec![],
                 capacitor_bases: Bases::default(),
                 least_spaces: vec![],
-                deck_plates: vec![],
-                plate_metal: vec![],
+                deck_plates: DeckPlates::default(),
+                plate_metal: PlateMetal::default(),
             },
             vec![],
             s("m2", 19720, 2000, 20000, 12000, "a"),
@@ -162,8 +162,8 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 keep_off: vec![],
                 capacitor_bases: Bases::default(),
                 least_spaces: vec![],
-                deck_plates: vec![],
-                plate_metal: vec![],
+                deck_plates: DeckPlates::default(),
+                plate_metal: PlateMetal::default(),
             },
             vec![],
             s("m2", 19640, 2000, 19920, 12000, "a"),
@@ -185,8 +185,8 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 keep_off: vec![],
                 capacitor_bases: Bases::default(),
                 least_spaces: vec![],
-                deck_plates: vec![],
-                plate_metal: vec![],
+                deck_plates: DeckPlates::default(),
+                plate_metal: PlateMetal::default(),
             },
             vec![],
             s("m2", 19640, 2000, 19920, 12000, "a"),
@@ -213,8 +213,8 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 keep_off: vec![],
                 capacitor_bases: Bases::default(),
                 least_spaces: vec![],
-                deck_plates: vec![],
-                plate_metal: vec![],
+                deck_plates: DeckPlates::default(),
+                plate_metal: PlateMetal::default(),
             },
             vec![],
             s("m2", 5000, 2000, 5280, 12000, "a"),
@@ -236,8 +236,8 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 keep_off: vec![],
                 capacitor_bases: Bases::default(),
                 least_spaces: vec![],
-                deck_plates: vec![],
-                plate_metal: vec![],
+                deck_plates: DeckPlates::default(),
+                plate_metal: PlateMetal::default(),
             },
             vec![s("m2", 5590, 2000, 5870, 12000, "b")],
             s("m2", 5000, 2000, 5280, 12000, "a"),
@@ -259,8 +259,8 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 keep_off: vec![],
                 capacitor_bases: Bases::default(),
                 least_spaces: vec![],
-                deck_plates: vec![],
-                plate_metal: vec![],
+                deck_plates: DeckPlates::default(),
+                plate_metal: PlateMetal::default(),
             },
             vec![s("via1", 5300, 5000, 5560, 5260, "c")],
             s("m2", 5000, 2000, 5280, 12000, "a"),
@@ -282,8 +282,8 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 keep_off: vec![],
                 capacitor_bases: Bases::default(),
                 least_spaces: vec![],
-                deck_plates: vec![],
-                plate_metal: vec![],
+                deck_plates: DeckPlates::default(),
+                plate_metal: PlateMetal::default(),
             },
             vec![
                 s("via1", 5300, 5000, 5560, 5260, "c"),
@@ -308,8 +308,8 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 keep_off: vec![],
                 capacitor_bases: Bases::default(),
                 least_spaces: vec![],
-                deck_plates: vec![],
-                plate_metal: vec![],
+                deck_plates: DeckPlates::default(),
+                plate_metal: PlateMetal::default(),
             },
             vec![s("m2", 5280, 11900, 5910, 12600, "a")],
             s("m2", 5000, 2000, 5280, 12000, "a"),
@@ -331,8 +331,8 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 keep_off: vec![],
                 capacitor_bases: Bases::default(),
                 least_spaces: vec![],
-                deck_plates: vec![],
-                plate_metal: vec![],
+                deck_plates: DeckPlates::default(),
+                plate_metal: PlateMetal::default(),
             },
             vec![s("m2", 5410, 4000, 5690, 9000, "a")],
             s("m2", 5000, 2000, 5280, 12000, "a"),
@@ -354,8 +354,8 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 keep_off: vec![],
                 capacitor_bases: Bases::default(),
                 least_spaces: vec![],
-                deck_plates: vec![],
-                plate_metal: vec![],
+                deck_plates: DeckPlates::default(),
+                plate_metal: PlateMetal::default(),
             },
             vec![s("m2", 5410, 4000, 5690, 9000, "a")],
             s("m2", 5000, 2000, 5280, 12000, "a"),
@@ -377,8 +377,8 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 keep_off: vec![],
                 capacitor_bases: Bases::default(),
                 least_spaces: vec![],
-                deck_plates: vec![],
-                plate_metal: vec![],
+                deck_plates: DeckPlates::default(),
+                plate_metal: PlateMetal::default(),
             },
             vec![s("m2", 5630, 2000, 5910, 12000, "b")],
             s("m2", 5000, 2000, 5280, 12000, "a"),
@@ -400,8 +400,8 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 keep_off: vec![],
                 capacitor_bases: Bases::default(),
                 least_spaces: vec![],
-                deck_plates: vec![],
-                plate_metal: vec![],
+                deck_plates: DeckPlates::default(),
+                plate_metal: PlateMetal::default(),
             },
             vec![s("m2", 5605, 2000, 5885, 12000, "b")],
             s("m2", 5000, 2000, 5280, 12000, "a"),
@@ -429,8 +429,8 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                     why: "why".into(),
                     at: vec![],
                 }],
-                deck_plates: vec![],
-                plate_metal: vec![],
+                deck_plates: DeckPlates::default(),
+                plate_metal: PlateMetal::default(),
             },
             vec![s("m2", 5605, 2000, 5885, 12000, "b")],
             s("m2", 5000, 2000, 5280, 12000, "a"),
@@ -455,8 +455,8 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                     1200,
                 )]),
                 least_spaces: vec![],
-                deck_plates: vec![],
-                plate_metal: vec![],
+                deck_plates: DeckPlates::default(),
+                plate_metal: PlateMetal::default(),
             },
             vec![s("m2", 5630, 2000, 5910, 12000, "b")],
             s("m2", 5000, 2000, 5280, 12000, "a"),
@@ -485,11 +485,13 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                         (r(-600, -600, 5600, 5600), r(-1060, -1060, 6060, 6060)),
                         (r(5600, 2400, 6060, 2680), r(-1060, -1060, 6060, 6060)),
                     ],
-                }],
+                }]
+                .into(),
                 plate_metal: vec![
                     s("m4", -600, -600, 5600, 5600, "bot"),
                     s("m4", 5600, 2400, 6060, 2680, "bot"),
-                ],
+                ]
+                .into(),
             },
             vec![
                 s("capm", 0, 0, 5000, 5000, "top"),
@@ -516,8 +518,8 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 keep_off: vec![],
                 capacitor_bases: Bases::default(),
                 least_spaces: vec![],
-                deck_plates: vec![],
-                plate_metal: vec![],
+                deck_plates: DeckPlates::default(),
+                plate_metal: PlateMetal::default(),
             },
             vec![
                 s("m1", 3300, 1000, 3440, 9000, "b"),
@@ -542,8 +544,8 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 keep_off: vec![],
                 capacitor_bases: Bases::default(),
                 least_spaces: vec![],
-                deck_plates: vec![],
-                plate_metal: vec![],
+                deck_plates: DeckPlates::default(),
+                plate_metal: PlateMetal::default(),
             },
             vec![s("m1", 1400, 0, 4400, 3000, "b")],
             s("m1", 1000, 1000, 1140, 9000, "a"),
@@ -565,8 +567,8 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 keep_off: vec![],
                 capacitor_bases: Bases::default(),
                 least_spaces: vec![],
-                deck_plates: vec![],
-                plate_metal: vec![],
+                deck_plates: DeckPlates::default(),
+                plate_metal: PlateMetal::default(),
             },
             vec![s("m1", 1400, 0, 4390, 3000, "b")],
             s("m1", 1000, 1000, 1140, 9000, "a"),
@@ -612,8 +614,8 @@ fn stated_room() -> Room {
             why: "why".into(),
             at: vec![],
         }],
-        deck_plates: vec![],
-        plate_metal: vec![],
+        deck_plates: DeckPlates::default(),
+        plate_metal: PlateMetal::default(),
     }
 }
 
@@ -677,11 +679,13 @@ fn plate() -> (Room, Near) {
                 (r(-600, -600, 5600, 5600), r(-1060, -1060, 6060, 6060)),
                 (r(5600, 2400, 6060, 2680), r(-1060, -1060, 6060, 6060)),
             ],
-        }],
+        }]
+        .into(),
         plate_metal: vec![
             s("m4", -600, -600, 5600, 5600, "bot"),
             s("m4", 5600, 2400, 6060, 2680, "bot"),
-        ],
+        ]
+        .into(),
     };
     let drawn = near(vec![
         s("capm", 0, 0, 5000, 5000, "top"),
@@ -967,8 +971,8 @@ fn room_of_plates(tech: &Tech, shapes: &[Kept]) -> Room {
         keep_off: vec![],
         capacitor_bases: Bases::default(),
         least_spaces: vec![],
-        deck_plates,
-        plate_metal,
+        deck_plates: deck_plates.into(),
+        plate_metal: plate_metal.into(),
     }
 }
 
@@ -1148,4 +1152,652 @@ fn a_plates_reaches_are_each_once_in_the_order_of_its_parts() {
     assert_eq!(plate(&[b, a, b, c, a]).reaches(), [b, a, c]);
     assert_eq!(plate(&[c, b, a]).reaches(), [c, b, a]);
     assert_eq!(plate(&[]).reaches(), []);
+}
+
+/// [`near_plate`] as it read every plate, and every shape drawn near the
+/// plates for each of their reaches: the reference that the plates' and
+/// the metal's indices are held to, as it was but for reading the plates
+/// as a slice.
+fn near_plate_reading_every_plate(
+    tech: &Tech,
+    room: &Room,
+    layer: &str,
+    rects: &[Rect],
+    near: &Near,
+) -> Result<bool, Failure> {
+    for plate in room.deck_plates.iter() {
+        if plate.layer != layer {
+            continue;
+        }
+        let space = plate.space;
+        for reach in plate.reaches() {
+            let regions: Vec<Rect> = plate
+                .parts
+                .iter()
+                .filter(|(_, r)| *r == reach)
+                .map(|(part, _)| *part)
+                .collect();
+            // The reach grown by the space where a shape of the layer asks
+            // for it, as Python grew it for each such shape.
+            let mut existing: Vec<Rect> = Vec::new();
+            for s in room.plate_metal.iter().filter(|s| s.layer == layer) {
+                if s.rect.overlaps(&grown(&reach, space)?) && !existing.contains(&s.rect) {
+                    existing.push(s.rect);
+                }
+            }
+            for s in near.near(&[layer], &reach, space) {
+                if !existing.contains(&s.rect) {
+                    existing.push(s.rect);
+                }
+            }
+            let pool: Vec<(Rect, Option<usize>)> = rects
+                .iter()
+                .enumerate()
+                .map(|(i, r)| (*r, Some(i)))
+                .chain(existing.iter().map(|r| (*r, None)))
+                .collect();
+            let (grown_regions, grows) = grow(&reach, &regions, &pool, |i| (layer, rects[i]));
+            if plate_pairs(
+                &reach,
+                space,
+                tech.grid(),
+                &pool,
+                &grown_regions,
+                &grows,
+                |_| true,
+            )? {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
+}
+
+/// A deterministic stream of numbers, for the plates, metal and additions
+/// that a test generates.
+struct Stream(u64);
+
+impl Stream {
+    /// The next number from 0 up to `n`, not `n`.
+    fn below(&mut self, n: i64) -> i64 {
+        self.0 = self
+            .0
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        i64::try_from((self.0 >> 33) % u64::try_from(n).unwrap()).unwrap()
+    }
+
+    /// One of `items`.
+    fn pick<T: Copy>(&mut self, items: &[T]) -> T {
+        items[usize::try_from(self.below(i64::try_from(items.len()).unwrap())).unwrap()]
+    }
+
+    /// A rectangle about (`x`, `y`) of sides up to `most`, some of them of
+    /// no width or height and some running backwards.
+    fn rect(&mut self, x: i64, y: i64, most: i64) -> Rect {
+        let side = |stream: &mut Stream| match stream.below(10) {
+            0 => 0,
+            1 => -1 - stream.below(300),
+            _ => 1 + stream.below(most),
+        };
+        let (w, h) = (side(self), side(self));
+        let (x0, y0) = (
+            x + self.below(most) - most / 2,
+            y + self.below(most) - most / 2,
+        );
+        Rect::new(x0, y0, x0 + w, y0 + h)
+    }
+}
+
+/// A room of `plates` and `metal`, that and nothing else.
+fn plates_room(plates: Vec<Plate>, metal: Vec<Kept>) -> Room {
+    Room {
+        bbox: r(-50_000, -50_000, 250_000, 250_000),
+        least: LeastRows::default(),
+        pins: vec![],
+        abutting: vec![],
+        allowed: vec![],
+        separations: vec![],
+        keep_off: vec![],
+        capacitor_bases: Bases::default(),
+        least_spaces: vec![],
+        deck_plates: plates.into(),
+        plate_metal: metal.into(),
+    }
+}
+
+#[test]
+fn near_plate_finds_what_reading_every_plate_finds() {
+    // Plates of m4 and m3, of a reach or two each, their parts mostly
+    // within their reaches and some past them, some of no width and some
+    // running backwards, at spaces of 1.2 and 0.6 um, 0 and below 0; the
+    // metal drawn near them, of their parts and of others, on m4, m3 and
+    // m2, and the shapes drawn, alike; and additions beside a part or
+    // anywhere: each reading of each layer gives what reading every plate
+    // gives, its refusal too.
+    let gf = tech("GF180MCUD");
+    let mut stream = Stream(7);
+    let mut outcomes: BTreeMap<String, usize> = BTreeMap::new();
+    for _ in 0..400 {
+        let mut plates = Vec::new();
+        let mut parts: Vec<Rect> = Vec::new();
+        for _ in 0..stream.below(6) {
+            let layer = stream.pick(&["m4", "m4", "m3"]);
+            let space = stream.pick(&[1200, 1200, 1200, 600, 0, -1200]);
+            let reaches: Vec<Rect> = (0..1 + stream.below(2))
+                .map(|_| {
+                    let (x, y) = (stream.below(16_000) - 8000, stream.below(16_000) - 8000);
+                    stream.rect(x, y, 7000)
+                })
+                .collect();
+            let mut held = Vec::new();
+            for _ in 0..1 + stream.below(4) {
+                let reach = stream.pick(&reaches);
+                let part = if stream.below(5) > 0 && reach.x0 < reach.x1 && reach.y0 < reach.y1 {
+                    let x0 = reach.x0 + stream.below(reach.x1 - reach.x0);
+                    let y0 = reach.y0 + stream.below(reach.y1 - reach.y0);
+                    let x1 = x0 + 1 + stream.below(reach.x1 - x0);
+                    let y1 = y0 + 1 + stream.below(reach.y1 - y0);
+                    Rect::new(x0, y0, x1, y1)
+                } else {
+                    stream.rect(reach.x0, reach.y0, 9000)
+                };
+                parts.push(part);
+                held.push((part, reach));
+            }
+            plates.push(Plate {
+                layer: layer.into(),
+                space,
+                parts: held,
+            });
+        }
+        // About a part, where there is one, or anywhere.
+        let about = |stream: &mut Stream, parts: &[Rect]| -> (i64, i64) {
+            if parts.is_empty() || stream.below(3) == 0 {
+                (stream.below(20_000) - 10_000, stream.below(20_000) - 10_000)
+            } else {
+                let p = stream.pick(parts);
+                (stream.pick(&[p.x0, p.x1]), stream.pick(&[p.y0, p.y1]))
+            }
+        };
+        let mut metal = Vec::new();
+        for k in 0..stream.below(25) {
+            let layer = stream.pick(&["m4", "m4", "m3", "m2"]);
+            let rect = if !parts.is_empty() && stream.below(4) == 0 {
+                stream.pick(&parts)
+            } else {
+                let (x, y) = about(&mut stream, &parts);
+                stream.rect(x, y, 3000)
+            };
+            metal.push(Kept {
+                layer: layer.into(),
+                rect,
+                net: format!("n{}", k % 3),
+                relaxed_strip: false,
+            });
+        }
+        let mut drawn = Near::new();
+        for k in 0..stream.below(15) {
+            let shape = if !metal.is_empty() && stream.below(2) == 0 {
+                stream.pick(&(0..metal.len()).collect::<Vec<_>>())
+            } else {
+                usize::MAX
+            };
+            drawn.add(if shape == usize::MAX {
+                let (x, y) = about(&mut stream, &parts);
+                Kept {
+                    layer: stream.pick(&["m4", "m3"]).into(),
+                    rect: stream.rect(x, y, 3000),
+                    net: format!("d{k}"),
+                    relaxed_strip: false,
+                }
+            } else {
+                metal[shape].clone()
+            });
+        }
+        let rects: Vec<Rect> = (0..1 + stream.below(3))
+            .map(|_| {
+                let (x, y) = about(&mut stream, &parts);
+                stream.rect(x, y, 2600)
+            })
+            .collect();
+        let room = plates_room(plates, metal);
+        for layer in ["m4", "m3", "m5"] {
+            let found = near_plate(&gf, &room, layer, &rects, &drawn);
+            let expected = near_plate_reading_every_plate(&gf, &room, layer, &rects, &drawn);
+            assert_eq!(found, expected, "{layer} {rects:?} {room:?}");
+            let outcome = match expected {
+                Ok(near) => format!("{near}"),
+                Err(failure) => format!("{failure:?}").chars().take(5).collect(),
+            };
+            *outcomes.entry(outcome).or_default() += 1;
+        }
+    }
+    // Each answer, and each refusal, comes often.
+    for outcome in ["true", "false", "Empty"] {
+        assert!(
+            outcomes.get(outcome).copied().unwrap_or(0) >= 20,
+            "{outcomes:?}"
+        );
+    }
+}
+
+/// A plate of m4 at 1.2 um whose reach, 5 um square, holds one part, and
+/// another part that runs past the reach to x = 7 um.
+fn past_its_reach() -> (Room, Near) {
+    let reach = r(0, 0, 5000, 5000);
+    let parts = [r(1000, 1000, 4000, 4000), r(4000, 2000, 7000, 2500)];
+    let room = plates_room(
+        vec![Plate {
+            layer: "m4".into(),
+            space: 1200,
+            parts: parts.iter().map(|&part| (part, reach)).collect(),
+        }],
+        parts
+            .iter()
+            .map(|p| s("m4", p.x0, p.y0, p.x1, p.y1, "bot"))
+            .collect(),
+    );
+    let drawn = near(
+        parts
+            .iter()
+            .map(|p| s("m4", p.x0, p.y0, p.x1, p.y1, "bot"))
+            .collect(),
+    );
+    (room, drawn)
+}
+
+#[test]
+fn near_plate_reads_the_bounds_of_a_reach_and_its_parts_at_the_space() {
+    // An addition right of the part that runs past the reach stands
+    // within the space of the plate 1 nm nearer than the space, and not at
+    // the space, across and corner to corner, though it stands far from
+    // the reach itself; one below the part's end likewise; one on the part
+    // outside the reach faces the plate within it 1 um off; one within the
+    // reach near the other part's corner stands within the space; and
+    // none reads on another layer.
+    let gf = tech("GF180MCUD");
+    let (room, drawn) = past_its_reach();
+    for (rect, expected) in [
+        (r(8200, 2000, 8400, 2400), false),
+        (r(8199, 2000, 8400, 2400), true),
+        (r(7849, 3349, 8000, 3500), false),
+        (r(7848, 3348, 8000, 3500), true),
+        (r(7000, -1200, 7400, 800), false),
+        (r(7000, -1200, 7400, 801), true),
+        (r(6000, 2500, 7000, 3699), true),
+        (r(4500, 4500, 4600, 4600), true),
+    ] {
+        let rects = [rect];
+        let found = near_plate(&gf, &room, "m4", &rects, &drawn);
+        assert_eq!(
+            found,
+            near_plate_reading_every_plate(&gf, &room, "m4", &rects, &drawn),
+            "{rect:?}"
+        );
+        assert_eq!(found, Ok(expected), "{rect:?}");
+        assert_eq!(near_plate(&gf, &room, "m3", &rects, &drawn), Ok(false));
+    }
+}
+
+/// gf180mcuD's rules, a plate of `layer` whose reach runs backwards by
+/// more than twice its space, so that the reach grown by its space is
+/// empty, a part of it, at x = 20 um, and a plate of m4 that an addition
+/// 1199 nm right of its part breaks.
+fn backwards(layer: &str) -> (Plate, Plate, Rect) {
+    let empty = Plate {
+        layer: layer.into(),
+        space: 1200,
+        parts: vec![(r(20_000, 0, 20_500, 100), r(30_000, 0, 20_000, 5000))],
+    };
+    let broken = Plate {
+        layer: "m4".into(),
+        space: 1200,
+        parts: vec![(r(1000, 1000, 4000, 4000), r(0, 0, 5000, 5000))],
+    };
+    (empty, broken, r(5199, 2000, 5300, 2400))
+}
+
+#[test]
+fn a_reach_that_grows_empty_refuses_where_it_comes_where_its_layer_has_metal() {
+    // The reach grown by the space is made where the layer has metal drawn
+    // near the plates, read near the addition or not: before a plate that
+    // the addition breaks it refuses, after it the plate answers; without
+    // the layer's metal, or on another layer, it is never made, and a
+    // reading near it reads on; and one past 64 bits refuses alike.
+    let gf = tech("GF180MCUD");
+    let (empty, broken, addition) = backwards("m4");
+    let (other, _, _) = backwards("m3");
+    let metal = || vec![s("m4", 1000, 1000, 4000, 4000, "bot")];
+    let unmetalled = || vec![s("m3", 1000, 1000, 4000, 4000, "bot")];
+    let far = r(-9000, 2000, -8800, 2400);
+    let beside_it = r(20_600, 0, 20_800, 100);
+    let past = Plate {
+        layer: "m4".into(),
+        space: 1200,
+        parts: vec![(
+            r(i64::MAX - 100, 0, i64::MAX - 50, 100),
+            r(i64::MAX - 100, 0, i64::MAX - 10, 100),
+        )],
+    };
+    let refused = Err(Failure::Empty(Empty(r(28_800, -1200, 21_200, 6200))));
+    for (plates, metal, rect, expected) in [
+        (
+            vec![empty.clone(), broken.clone()],
+            metal(),
+            addition,
+            refused.clone(),
+        ),
+        (
+            vec![empty.clone(), broken.clone()],
+            unmetalled(),
+            addition,
+            Ok(true),
+        ),
+        (
+            vec![broken.clone(), empty.clone()],
+            metal(),
+            addition,
+            Ok(true),
+        ),
+        (
+            vec![broken.clone(), empty.clone()],
+            metal(),
+            far,
+            refused.clone(),
+        ),
+        (
+            vec![other.clone(), broken.clone()],
+            metal(),
+            addition,
+            Ok(true),
+        ),
+        (vec![empty.clone()], unmetalled(), beside_it, Ok(true)),
+        (vec![empty.clone()], metal(), beside_it, refused.clone()),
+        (vec![empty.clone()], unmetalled(), far, Ok(false)),
+        (
+            vec![past.clone(), broken.clone()],
+            metal(),
+            addition,
+            Err(Failure::Past64Bits),
+        ),
+        (
+            vec![broken.clone(), past.clone()],
+            metal(),
+            addition,
+            Ok(true),
+        ),
+    ] {
+        let room = plates_room(plates, metal);
+        let rects = [rect];
+        let drawn = Near::new();
+        let found = near_plate(&gf, &room, "m4", &rects, &drawn);
+        assert_eq!(
+            found,
+            near_plate_reading_every_plate(&gf, &room, "m4", &rects, &drawn),
+            "{rect:?} {room:?}"
+        );
+        assert_eq!(found, expected, "{rect:?} {room:?}");
+    }
+}
+
+/// 400 units of gf180mcuD's MIM capacitor, 5 um square on a 10 um pitch,
+/// each its bottom plate's part within its reach, 0.46 um past it, the
+/// part the metal drawn near it.
+fn array() -> (Room, Near) {
+    let mut plates = Vec::new();
+    let mut metal = Vec::new();
+    for i in 0..20 {
+        for j in 0..20 {
+            let (x, y) = (10_000 * i, 10_000 * j);
+            plates.push(Plate {
+                layer: "m4".into(),
+                space: 1200,
+                parts: vec![(
+                    r(x, y, x + 5000, y + 5000),
+                    r(x - 460, y - 460, x + 5460, y + 5460),
+                )],
+            });
+            metal.push(s("m4", x, y, x + 5000, y + 5000, &format!("bot{i}_{j}")));
+        }
+    }
+    let drawn = near(metal.clone());
+    (plates_room(plates, metal), drawn)
+}
+
+#[test]
+fn near_plate_reads_only_the_plates_and_metal_about_its_additions() {
+    // An addition 1199 nm right of a unit amid 400 reads the reaches of
+    // its column, which the plates' index gives, up to its own unit's, the
+    // eighth, which it breaks, and reads whole only that one; it reads the
+    // metal of that column. One midway between
+    // two columns reads the reaches of the column before it, which the
+    // index gives as it may, and none whole, and two there read each of
+    // those reaches once. The reading
+    // of every plate read all 400 reaches whole each time, and every
+    // shape for each.
+    let gf = tech("GF180MCUD");
+    let (room, drawn) = array();
+    assert_eq!((room.deck_plates.len(), room.plate_metal.len()), (400, 400));
+    let (x, y) = (70_000, 70_000);
+    for (rects, expected, read, grown, metal) in [
+        (
+            vec![r(x + 6199, y + 2000, x + 6400, y + 2400)],
+            true,
+            8,
+            1,
+            20,
+        ),
+        (
+            vec![r(x + 7400, y + 2000, x + 7600, y + 2400)],
+            false,
+            20,
+            0,
+            0,
+        ),
+        (
+            vec![
+                r(x + 7400, y + 2000, x + 7600, y + 2400),
+                r(x + 7400, y + 3000, x + 7600, y + 3400),
+            ],
+            false,
+            20,
+            0,
+            0,
+        ),
+    ] {
+        let reference = near_plate_reading_every_plate(&gf, &room, "m4", &rects, &drawn);
+        for counter in [&REACHES_READ, &REACHES_GROWN, &METAL_READ] {
+            counter.with(|read| read.set(0));
+        }
+        let found = near_plate(&gf, &room, "m4", &rects, &drawn);
+        let counted =
+            [&REACHES_READ, &REACHES_GROWN, &METAL_READ].map(|c| c.with(std::cell::Cell::get));
+        assert_eq!(
+            (found, reference),
+            (Ok(expected), Ok(expected)),
+            "{rects:?}"
+        );
+        assert_eq!(counted, [read, grown, metal], "{rects:?}");
+    }
+    // A copy of the room reads alike.
+    let copy = room.clone();
+    let rects = [r(x + 6199, y + 2000, x + 6400, y + 2400)];
+    assert_eq!(near_plate(&gf, &copy, "m4", &rects, &drawn), Ok(true));
+}
+
+#[test]
+fn the_metals_index_gives_a_layers_shapes_over_a_window_in_their_order() {
+    // Shapes of m4, m3 and m2, some of one rectangle, some of no width and
+    // some running backwards, and windows about them: the index gives the
+    // rectangles of a layer's shapes that overlap a window, each as often
+    // as it is drawn, in the order drawn, as a filter of every shape does;
+    // and at the edges, a window that ends where a shape starts and a nm
+    // past it, and the whole of 64 bits.
+    let mut stream = Stream(3);
+    let every = |metal: &PlateMetal, layer: &str, window: &Rect| -> Vec<Rect> {
+        (metal.iter())
+            .filter(|s| s.layer == layer && s.rect.overlaps(window))
+            .map(|s| s.rect)
+            .collect()
+    };
+    for _ in 0..300 {
+        let mut shapes: Vec<Kept> = Vec::new();
+        for k in 0..stream.below(40) {
+            let rect = if !shapes.is_empty() && stream.below(5) == 0 {
+                shapes[usize::try_from(stream.below(i64::try_from(shapes.len()).unwrap())).unwrap()]
+                    .rect
+            } else {
+                stream.rect(0, 0, 8000)
+            };
+            shapes.push(Kept {
+                layer: stream.pick(&["m4", "m4", "m3", "m2"]).into(),
+                rect,
+                net: format!("n{k}"),
+                relaxed_strip: false,
+            });
+        }
+        let metal = PlateMetal::from(shapes);
+        for _ in 0..20 {
+            let window = stream.rect(0, 0, 9000);
+            for layer in ["m4", "m3", "m5"] {
+                assert_eq!(
+                    metal.overlapping(layer, &window),
+                    every(&metal, layer, &window),
+                    "{layer} {window:?}"
+                );
+            }
+        }
+    }
+    let metal = PlateMetal::from(vec![
+        s("m4", 0, 0, 1000, 1000, "a"),
+        s("m4", i64::MIN, -5, i64::MAX, 5, "b"),
+        s("m4", 0, 0, 1000, 1000, "c"),
+    ]);
+    for window in [
+        r(-1000, 0, 0, 1000),
+        r(-1000, 0, 1, 1000),
+        r(1000, 0, 2000, 1000),
+        r(999, 0, 2000, 1000),
+        r(i64::MIN, i64::MIN, i64::MAX, i64::MAX),
+        r(i64::MAX - 1, 0, i64::MAX, 1),
+    ] {
+        assert_eq!(
+            metal.overlapping("m4", &window),
+            every(&metal, "m4", &window),
+            "{window:?}"
+        );
+    }
+}
+
+/// A plate of m4 at `space` of one part within its reach.
+fn one_plate(space: i64, part: Rect, reach: Rect) -> Room {
+    plates_room(
+        vec![Plate {
+            layer: "m4".into(),
+            space,
+            parts: vec![(part, reach)],
+        }],
+        vec![],
+    )
+}
+
+#[test]
+fn near_plate_reads_the_reaches_at_the_edges_of_its_index() {
+    // A space below 0 is its size to the index as to the distance; an
+    // addition 1199 nm left of the bounds, which the index's span reaches
+    // at its upper end; one 1199 nm right of bounds 2^12 - 1 nm wide, at
+    // its lower end, where a class's bound is 2^12; each stands within the
+    // space of the plate, as reading every plate finds.
+    let gf = tech("GF180MCUD");
+    let drawn = Near::new();
+    for (room, rect) in [
+        (
+            one_plate(-1200, r(1000, 1000, 4000, 4000), r(0, 0, 5000, 5000)),
+            r(-200, 2000, -100, 2400),
+        ),
+        (
+            one_plate(1200, r(0, 1000, 4000, 4000), r(0, 0, 5000, 5000)),
+            r(-1400, 2000, -1199, 2400),
+        ),
+        (
+            one_plate(1200, r(0, 1000, 4095, 4000), r(0, 0, 4095, 5000)),
+            r(5294, 2000, 5500, 2400),
+        ),
+    ] {
+        let rects = [rect];
+        let found = near_plate(&gf, &room, "m4", &rects, &drawn);
+        assert_eq!(
+            found,
+            near_plate_reading_every_plate(&gf, &room, "m4", &rects, &drawn),
+            "{rect:?}"
+        );
+        assert_eq!(found, Ok(true), "{rect:?}");
+    }
+}
+
+#[test]
+fn near_plate_of_no_addition_finds_nothing_but_a_reach_that_grows_empty() {
+    // No addition is near no plate; but where a reach grows empty and its
+    // layer has metal near the plates, the reading refuses, as reading
+    // every plate grew each reach.
+    let gf = tech("GF180MCUD");
+    let (empty, broken, _) = backwards("m4");
+    let metal = || vec![s("m4", 1000, 1000, 4000, 4000, "bot")];
+    let unmetalled = || vec![s("m3", 1000, 1000, 4000, 4000, "bot")];
+    let refused = Err(Failure::Empty(Empty(r(28_800, -1200, 21_200, 6200))));
+    for (plates, metal, expected) in [
+        (
+            vec![empty.clone(), broken.clone()],
+            metal(),
+            refused.clone(),
+        ),
+        (
+            vec![broken.clone(), empty.clone()],
+            metal(),
+            refused.clone(),
+        ),
+        (vec![empty.clone(), broken.clone()], unmetalled(), Ok(false)),
+        (vec![broken.clone()], metal(), Ok(false)),
+        (vec![broken.clone()], unmetalled(), Ok(false)),
+        (vec![], metal(), Ok(false)),
+    ] {
+        let room = plates_room(plates, metal);
+        let drawn = near(room.plate_metal.to_vec());
+        let found = near_plate(&gf, &room, "m4", &[], &drawn);
+        assert_eq!(
+            found,
+            near_plate_reading_every_plate(&gf, &room, "m4", &[], &drawn),
+            "{room:?}"
+        );
+        assert_eq!(found, expected, "{room:?}");
+    }
+}
+
+#[test]
+fn the_plates_and_metal_are_kept_when_a_reading_first_asks() {
+    // A room keeps neither the plates' reaches nor the metal by layer
+    // until `near_plate` asks: a room that no reading asks of, as the end
+    // caps' or one that only `plate_breaks` reads, keeps nothing; nor does
+    // a copy, which keeps its own when asked.
+    let gf = tech("GF180MCUD");
+    let (room, drawn) = array();
+    assert!(room.deck_plates.layers.get().is_none());
+    assert!(room.plate_metal.layers.get().is_none());
+    let added = [Metal {
+        layer: "m4",
+        rect: r(6199, 2000, 6400, 2400),
+        net: "o",
+    }];
+    assert_eq!(plate_breaks(&gf, &room, &added), Ok(vec![0]));
+    assert!(room.deck_plates.layers.get().is_none());
+    assert!(room.plate_metal.layers.get().is_none());
+    let rects = [r(6199, 2000, 6400, 2400)];
+    assert_eq!(near_plate(&gf, &room, "m4", &rects, &drawn), Ok(true));
+    assert!(room.deck_plates.layers.get().is_some());
+    assert!(room.plate_metal.layers.get().is_some());
+    let copy = room.clone();
+    assert!(copy.deck_plates.layers.get().is_none());
+    assert!(copy.plate_metal.layers.get().is_none());
+    assert_eq!(near_plate(&gf, &copy, "m4", &rects, &drawn), Ok(true));
 }

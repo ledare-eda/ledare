@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use buffa::Message;
 use pdk_rust_proto::ledare::Pdk;
 
-use relaxed_room::Bases;
+use relaxed_room::{Bases, DeckPlates, PlateMetal};
 
 use super::*;
 
@@ -163,8 +163,8 @@ fn room(bbox: Rect) -> Room {
         keep_off: vec![],
         capacitor_bases: Bases::default(),
         least_spaces: vec![],
-        deck_plates: vec![],
-        plate_metal: vec![],
+        deck_plates: DeckPlates::default(),
+        plate_metal: PlateMetal::default(),
     }
 }
 
@@ -295,12 +295,14 @@ fn the_pass_widens_each_scene_as_the_old_python_did() {
             (r(-600, -600, 5600, 5600), r(-1060, -1060, 6060, 6060)),
             (r(5600, 2400, 6060, 2680), r(-1060, -1060, 6060, 6060)),
         ],
-    }];
+    }]
+    .into();
     plate.room.plate_metal = vec![
         kept("m4", r(-600, -600, 5600, 5600), "bot"),
         kept("m4", r(5600, 2400, 6060, 2680), "bot"),
         kept("m4", r(7255, 2800, 7655, 4800), "o"),
-    ];
+    ]
+    .into();
     let cases: Vec<(&str, Scene, Widths)> = vec![
         (
             "a mirrored pair",
@@ -1221,12 +1223,12 @@ fn the_decks_grown_plate_keeps_its_space_from_its_own_net() {
     for (plates, expected) in [(vec![], true), (grown.clone(), false)] {
         let mut room = room(bbox);
         room.capacitor_bases = capacitor_bases(&gf, &shapes);
-        room.deck_plates = plates;
+        room.deck_plates = plates.into();
         let others: Vec<Shape> = shapes.iter().filter(|s| **s != line).cloned().collect();
         assert_eq!(has_room(&line, &others, &room), expected);
     }
     let mut room = room(bbox);
-    room.deck_plates = grown;
+    room.deck_plates = grown.into();
     let others: Vec<Shape> = shapes.iter().filter(|s| **s != leg).cloned().collect();
     assert!(has_room(&leg, &others, &room));
 }
@@ -1333,8 +1335,8 @@ fn widened_beside_plate(extra: &[(Rect, &str)]) -> Vec<Shape> {
     let mut scene = Scene::of(shapes.clone(), bbox);
     scene.room.capacitor_bases = capacitor_bases(&gf, &plain);
     let (plates, metal) = grown_plates(&gf, &plain);
-    scene.room.deck_plates = plates;
-    scene.room.plate_metal = metal;
+    scene.room.deck_plates = plates.into();
+    scene.room.plate_metal = metal.into();
     let found = scene.widths(&gf);
     let mut m4: Vec<Shape> = plain.into_iter().filter(|s| s.layer == "m4").collect();
     for w in &found.widened {

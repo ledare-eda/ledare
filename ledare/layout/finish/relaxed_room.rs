@@ -19,9 +19,10 @@
 //! a rectangle or an argument past 64 bits is the error that Python's
 //! `Rect` or the rules raised there (`Failure`).
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::cell::OnceCell;
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-use geometry::{Empty, Rect, Side};
+use geometry::{Empty, Intervals, Rect, Side};
 use statements::Relaxation;
 use tech::{Error, LeastRows, Tech};
 
@@ -122,6 +123,277 @@ impl Plate {
     }
 }
 
+#[cfg(test)]
+thread_local! {
+    /// The reaches that the plates' index gave `near_plate`, those of them
+    /// that it read whole, and the shapes drawn near the plates that the
+    /// metal's index gave it, on this thread, which the tests count to hold
+    /// a reading to the plates and the metal about its additions.
+    pub(crate) static REACHES_READ: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    pub(crate) static REACHES_GROWN: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    pub(crate) static METAL_READ: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Counts a reading of `counter` (`REACHES_READ`, `REACHES_GROWN`,
+/// `METAL_READ`).
+#[cfg(test)]
+fn count(counter: &'static std::thread::LocalKey<std::cell::Cell<usize>>) {
+    counter.with(|read| read.set(read.get() + 1));
+}
+
+/// A reach of a plate, as `near_plate` reads it: the plate's parts within
+/// it, the capacitor's space, the reach grown by the space, or why that
+/// fails, and the bounds of the reach and its parts, which hold every
+/// region of the plate there (`grow`).
+#[derive(Clone, Debug)]
+struct Reach {
+    reach: Rect,
+    parts: Vec<Rect>,
+    space: i64,
+    window: Result<Rect, Failure>,
+    hull: Rect,
+}
+
+impl Reach {
+    /// Whether any of `rects` can stand in a pair that breaks the plate's
+    /// space within the reach (`plate_pairs`): one nearer than the space to
+    /// the bounds of the reach and its parts. Every region of the plate
+    /// there, a part or a piece of metal within the reach, lies within
+    /// those bounds, so it stands from an addition at least as far as they
+    /// do along each axis. An addition that overlaps the reach, and so may
+    /// grow the plate, stands at no distance from them, nearer than any
+    /// space but 0, of which no pair is nearer. So where none is nearer, no
+    /// addition overlaps the reach, no region owes one, and a pair owes only
+    /// its piece's own addition, which stands too far from every region: no
+    /// pair breaks the space, as the whole reading finds.
+    fn reached_by(&self, rects: &[Rect]) -> bool {
+        rects.iter().any(|r| {
+            let (dx, dy) = offsets(r, &self.hull);
+            nearer(dx, dy, self.space.into())
+        })
+    }
+}
+
+/// The reaches of a layer's plates, in the order of the plates and of each
+/// one's reaches, with their bounds across x (`geometry::Intervals`), and
+/// the first whose window fails, with why.
+struct LayerReaches {
+    reaches: Vec<Reach>,
+    xs: Intervals,
+    /// The largest of their spaces, as a distance.
+    most: i128,
+    failure: Option<(usize, Failure)>,
+}
+
+/// The MIM capacitors' bottom plates as their decks grow them
+/// (`Room::deck_plates`), in the order given, which reads as a slice of
+/// them, kept with each layer's reaches (`LayerReaches`) when a reading
+/// first asks, so that a reading of additions of a layer reads the reaches
+/// near them alone, and a room that no reading asks of keeps nothing.
+pub struct DeckPlates {
+    plates: Vec<Plate>,
+    layers: OnceCell<BTreeMap<String, LayerReaches>>,
+}
+
+impl DeckPlates {
+    /// Each layer's reaches, kept when first asked for.
+    fn layers(&self) -> &BTreeMap<String, LayerReaches> {
+        self.layers.get_or_init(|| {
+            let mut by_layer: BTreeMap<String, Vec<Reach>> = BTreeMap::new();
+            for plate in &self.plates {
+                // Its reaches, each once, in the order of its parts, as
+                // `Plate::reaches` gives them, each with its parts in their
+                // order.
+                let mut at: HashMap<Rect, usize> = HashMap::new();
+                let mut reaches: Vec<(Rect, Vec<Rect>)> = Vec::new();
+                for (part, reach) in &plate.parts {
+                    match at.get(reach) {
+                        Some(&k) => reaches[k].1.push(*part),
+                        None => {
+                            at.insert(*reach, reaches.len());
+                            reaches.push((*reach, vec![*part]));
+                        }
+                    }
+                }
+                if !by_layer.contains_key(&plate.layer) {
+                    by_layer.insert(plate.layer.clone(), Vec::new());
+                }
+                let held = by_layer.get_mut(&plate.layer).expect("the layer's reaches");
+                for (reach, parts) in reaches {
+                    let hull = parts.iter().fold(reach, |h, p| {
+                        Rect::new(
+                            h.x0.min(p.x0),
+                            h.y0.min(p.y0),
+                            h.x1.max(p.x1),
+                            h.y1.max(p.y1),
+                        )
+                    });
+                    held.push(Reach {
+                        reach,
+                        parts,
+                        space: plate.space,
+                        window: grown(&reach, plate.space),
+                        hull,
+                    });
+                }
+            }
+            by_layer
+                .into_iter()
+                .map(|(layer, reaches)| {
+                    let xs = Intervals::of(reaches.iter().map(|r| (r.hull.x0, r.hull.x1)));
+                    let failure = (reaches.iter().enumerate())
+                        .find_map(|(k, r)| r.window.clone().err().map(|failure| (k, failure)));
+                    let most = (reaches.iter())
+                        .map(|r| i128::from(r.space.unsigned_abs()))
+                        .max()
+                        .unwrap_or(0);
+                    let held = LayerReaches {
+                        reaches,
+                        xs,
+                        most,
+                        failure,
+                    };
+                    (layer, held)
+                })
+                .collect()
+        })
+    }
+}
+
+impl From<Vec<Plate>> for DeckPlates {
+    fn from(plates: Vec<Plate>) -> DeckPlates {
+        DeckPlates {
+            plates,
+            layers: OnceCell::new(),
+        }
+    }
+}
+
+impl Default for DeckPlates {
+    fn default() -> DeckPlates {
+        DeckPlates::from(Vec::new())
+    }
+}
+
+impl Clone for DeckPlates {
+    fn clone(&self) -> DeckPlates {
+        DeckPlates::from(self.plates.clone())
+    }
+}
+
+impl std::fmt::Debug for DeckPlates {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.plates.fmt(f)
+    }
+}
+
+impl std::ops::Deref for DeckPlates {
+    type Target = [Plate];
+
+    fn deref(&self) -> &[Plate] {
+        &self.plates
+    }
+}
+
+/// A layer's shapes of the metal drawn near the plates, their rectangles in
+/// their order, with their ends across x (`geometry::Intervals`).
+struct LayerMetal {
+    rects: Vec<Rect>,
+    xs: Intervals,
+}
+
+/// The metal drawn on and near the MIM capacitors' bottom plates
+/// (`Room::plate_metal`), in the order given, which reads as a slice of
+/// it, kept by layer (`LayerMetal`) when a reading first asks, so that a
+/// reach reads only the shapes of its layer that reach into its window,
+/// and a room that no reading asks of keeps nothing.
+pub struct PlateMetal {
+    shapes: Vec<Kept>,
+    layers: OnceCell<BTreeMap<String, LayerMetal>>,
+}
+
+impl PlateMetal {
+    /// Each layer's shapes, kept when first asked for.
+    fn layers(&self) -> &BTreeMap<String, LayerMetal> {
+        self.layers.get_or_init(|| {
+            let mut by_layer: BTreeMap<String, Vec<Rect>> = BTreeMap::new();
+            for shape in &self.shapes {
+                match by_layer.get_mut(&shape.layer) {
+                    Some(rects) => rects.push(shape.rect),
+                    None => {
+                        by_layer.insert(shape.layer.clone(), vec![shape.rect]);
+                    }
+                }
+            }
+            by_layer
+                .into_iter()
+                .map(|(layer, rects)| {
+                    let xs = Intervals::of(rects.iter().map(|r| (r.x0, r.x1)));
+                    (layer, LayerMetal { rects, xs })
+                })
+                .collect()
+        })
+    }
+
+    /// Whether any shape is of `layer`.
+    fn has(&self, layer: &str) -> bool {
+        self.layers().contains_key(layer)
+    }
+
+    /// The rectangles of the shapes of `layer` that overlap `window`, in
+    /// their order.
+    fn overlapping(&self, layer: &str, window: &Rect) -> Vec<Rect> {
+        let Some(metal) = self.layers().get(layer) else {
+            return Vec::new();
+        };
+        let mut found: Vec<usize> = Vec::new();
+        metal.xs.within(window.x0.into(), window.x1.into(), |k| {
+            #[cfg(test)]
+            count(&METAL_READ);
+            if metal.rects[k].overlaps(window) {
+                found.push(k);
+            }
+        });
+        found.sort_unstable();
+        found.into_iter().map(|k| metal.rects[k]).collect()
+    }
+}
+
+impl From<Vec<Kept>> for PlateMetal {
+    fn from(shapes: Vec<Kept>) -> PlateMetal {
+        PlateMetal {
+            shapes,
+            layers: OnceCell::new(),
+        }
+    }
+}
+
+impl Default for PlateMetal {
+    fn default() -> PlateMetal {
+        PlateMetal::from(Vec::new())
+    }
+}
+
+impl Clone for PlateMetal {
+    fn clone(&self) -> PlateMetal {
+        PlateMetal::from(self.shapes.clone())
+    }
+}
+
+impl std::fmt::Debug for PlateMetal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.shapes.fmt(f)
+    }
+}
+
+impl std::ops::Deref for PlateMetal {
+    type Target = [Kept];
+
+    fn deref(&self) -> &[Kept] {
+        &self.shapes
+    }
+}
+
 /// What G13's added metal keeps clear of besides the shapes near it
 /// (the old relaxed_rules.py's `Room`): the cell's box, the layout's own option of
 /// the rows' figures kept at the least (`least`, the rules' `least_rows` as
@@ -144,8 +416,8 @@ pub struct Room {
     pub keep_off: Vec<KeepOff>,
     pub capacitor_bases: Bases,
     pub least_spaces: Vec<Relaxation>,
-    pub deck_plates: Vec<Plate>,
-    pub plate_metal: Vec<Kept>,
+    pub deck_plates: DeckPlates,
+    pub plate_metal: PlateMetal,
 }
 
 thread_local! {
@@ -1068,6 +1340,16 @@ fn plate_pairs(
 /// the plate is its parts and the metal within the reach that touches
 /// them, transitively, of `rects` and of `near` and of the metal drawn
 /// before (`Room::plate_metal`).
+///
+/// It reads the reaches of the layer's plates in their order, as each
+/// plate's reaches come, but only those that an addition can stand in a
+/// pair in (`Reach::reached_by`), which the plates' index gives among
+/// others; the rest find nothing. The reach grown by the space fails,
+/// where it does, only where the layer has metal drawn near the plates, as
+/// the whole reading grew it for each such shape: so the first reach of
+/// the layer that fails, read or not, fails the reading where it comes.
+/// The metal drawn near the plates is that of the layer that overlaps the
+/// grown reach, in its order, which its index gives among others.
 pub fn near_plate(
     tech: &Tech,
     room: &Room,
@@ -1075,50 +1357,74 @@ pub fn near_plate(
     rects: &[Rect],
     near: &Near,
 ) -> Result<bool, Failure> {
-    for plate in &room.deck_plates {
-        if plate.layer != layer {
+    let Some(plates) = room.deck_plates.layers().get(layer) else {
+        return Ok(false);
+    };
+    let has_metal = room.plate_metal.has(layer);
+    let failure = plates.failure.as_ref().filter(|_| has_metal);
+    let mut candidates: Vec<usize> = Vec::new();
+    for r in rects {
+        // Every reach whose bounds stand nearer than its space along x,
+        // which the largest space covers, and perhaps others.
+        plates.xs.within(
+            i128::from(r.x0) - plates.most,
+            i128::from(r.x1) + plates.most,
+            |k| candidates.push(k),
+        );
+    }
+    candidates.sort_unstable();
+    candidates.dedup();
+    for k in candidates {
+        if let Some((at, failure)) = failure
+            && k >= *at
+        {
+            return Err(failure.clone());
+        }
+        #[cfg(test)]
+        count(&REACHES_READ);
+        let held = &plates.reaches[k];
+        if !held.reached_by(rects) {
             continue;
         }
-        let space = plate.space;
-        for reach in plate.reaches() {
-            let regions: Vec<Rect> = plate
-                .parts
-                .iter()
-                .filter(|(_, r)| *r == reach)
-                .map(|(part, _)| *part)
-                .collect();
-            // The reach grown by the space where a shape of the layer asks
-            // for it, as Python grew it for each such shape.
-            let mut existing: Vec<Rect> = Vec::new();
-            for s in room.plate_metal.iter().filter(|s| s.layer == layer) {
-                if s.rect.overlaps(&grown(&reach, space)?) && !existing.contains(&s.rect) {
-                    existing.push(s.rect);
+        #[cfg(test)]
+        count(&REACHES_GROWN);
+        let (reach, space) = (held.reach, held.space);
+        let mut existing: Vec<Rect> = Vec::new();
+        let mut seen: HashSet<Rect> = HashSet::new();
+        if has_metal {
+            let window = held.window.clone()?;
+            for rect in room.plate_metal.overlapping(layer, &window) {
+                if seen.insert(rect) {
+                    existing.push(rect);
                 }
-            }
-            for s in near.near(&[layer], &reach, space) {
-                if !existing.contains(&s.rect) {
-                    existing.push(s.rect);
-                }
-            }
-            let pool: Vec<(Rect, Option<usize>)> = rects
-                .iter()
-                .enumerate()
-                .map(|(i, r)| (*r, Some(i)))
-                .chain(existing.iter().map(|r| (*r, None)))
-                .collect();
-            let (grown_regions, grows) = grow(&reach, &regions, &pool, |i| (layer, rects[i]));
-            if plate_pairs(
-                &reach,
-                space,
-                tech.grid(),
-                &pool,
-                &grown_regions,
-                &grows,
-                |_| true,
-            )? {
-                return Ok(true);
             }
         }
+        for s in near.near(&[layer], &reach, space) {
+            if seen.insert(s.rect) {
+                existing.push(s.rect);
+            }
+        }
+        let pool: Vec<(Rect, Option<usize>)> = rects
+            .iter()
+            .enumerate()
+            .map(|(i, r)| (*r, Some(i)))
+            .chain(existing.iter().map(|r| (*r, None)))
+            .collect();
+        let (grown_regions, grows) = grow(&reach, &held.parts, &pool, |i| (layer, rects[i]));
+        if plate_pairs(
+            &reach,
+            space,
+            tech.grid(),
+            &pool,
+            &grown_regions,
+            &grows,
+            |_| true,
+        )? {
+            return Ok(true);
+        }
+    }
+    if let Some((_, failure)) = failure {
+        return Err(failure.clone());
     }
     Ok(false)
 }
@@ -1134,7 +1440,7 @@ pub fn near_plate(
 pub fn plate_breaks(tech: &Tech, room: &Room, added: &[Metal<'_>]) -> Result<Vec<usize>, Failure> {
     let mut broken: BTreeSet<usize> = BTreeSet::new();
     let grid = tech.grid();
-    for plate in &room.deck_plates {
+    for plate in room.deck_plates.iter() {
         let (layer, space) = (plate.layer.as_str(), plate.space);
         for reach in plate.reaches() {
             let window = grown(&reach, space)?;

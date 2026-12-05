@@ -1226,7 +1226,19 @@ the plate as grown by what earlier rounds added, by the other proposal's strips
 in a round's conflict check, and by the other pad or fill of two that a reading
 keeps (`CONTESTED_PAD`), with the metal drawn near the plate
 (`Room.plate_metal`), so that the conflict check, which reads its proposals
-alone, reads it too. That check comes after every other, a fill's too, so that
+alone, reads it too. It reads only the reaches whose bounds, with their parts,
+which hold every region of the plate there, an addition stands nearer than the
+space to, as no pair at another reach can break it, found among plates kept by
+layer with those bounds across x (`DeckPlates`), and of the metal drawn near the
+plate the shapes of its layer over the reach grown by the space (`PlateMetal`,
+`geometry::Intervals`), each in its order; a reach whose growing fails refuses
+where it comes, read or not, as before. Reading every plate and every such shape
+for each addition cost a downstream capacitor array of sixteen leaves, some
+1,000 plates, two fifths of its drawing step's own time; that step, its lowering
+answered from a capture, takes 13.7 s where it took 24.0, its drawing byte for
+byte the same (relaxed_room_tests.rs holds `near_plate` to a copy of the reading
+of every plate, over generated plates and at the edges, and counts the reaches
+and shapes it reads). That check comes after every other, a fill's too, so that
 what else stops an addition keeps its words. A pad, fill or strip so withheld
 says why ("the MIM plate's space"), so that DMF.5's or G13's finding stands,
 explained, rather than a DRC error: the end pads that G13 read at a via of two

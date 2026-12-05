@@ -9,7 +9,7 @@
 use buffa::Message;
 use pdk_rust_proto::ledare::Pdk;
 
-use relaxed_room::Bases;
+use relaxed_room::{Bases, DeckPlates, PlateMetal};
 
 use super::*;
 
@@ -55,8 +55,8 @@ fn room(bbox: Rect) -> Room {
         keep_off: vec![],
         capacitor_bases: Bases::default(),
         least_spaces: vec![],
-        deck_plates: vec![],
-        plate_metal: vec![],
+        deck_plates: DeckPlates::default(),
+        plate_metal: PlateMetal::default(),
     }
 }
 
@@ -238,7 +238,8 @@ fn a_gate_and_the_plates_space_stop_the_fill_last() {
             layer: "m4".into(),
             space: 1200,
             parts: vec![(r(-600, -1600, 5600, 4600), r(-1060, -2060, 6060, 5060))],
-        }],
+        }]
+        .into(),
         ..room(r(-5000, -5000, 12000, 10000))
     };
     let shapes = vec![
@@ -604,7 +605,8 @@ fn a_fills_plate_reason_comes_after_its_gate() {
                     .map(|(_, part, reach)| (*part, *reach))
                     .collect(),
             })
-            .collect();
+            .collect::<Vec<_>>()
+            .into();
         assert_eq!(
             fill_of(&room, std::slice::from_ref(&pad), &shapes),
             (vec![], why.to_string()),
