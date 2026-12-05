@@ -25,6 +25,7 @@ PdkSimulatorInfo = provider(
         "compile": "DefaultInfo.files_to_run of the deck compiler executable (in exec configuration).",
         "config": "Compiled `ledare.Simulation` `.binpb` File, the simulator's configuration (ledare/pdk/simulation.proto), or None.",
         "estimates": "Sorted list of `PdkEstimateInfo` providers (`fills` in `\"mismatch\"`, `\"stress\"`) declared on `ledare_simulator.estimates`, ordered by estimate name.",
+        "facts": "Compiled `ledare.SimulatorFacts` `.binpb` File, what Ledare's planning reads of the simulator (ledare/pdk/simulator_facts.proto), or None.",
         "kind": "Closed simulator kind: `\"ngspice\"`.",
         "label": "Canonical Label of the `ledare_simulator` target.",
         "merge": "DefaultInfo.files_to_run of the stage merge executable (in exec configuration).",
@@ -62,6 +63,8 @@ def _ledare_simulator_impl(ctx):
             fail("%s: kind \"ngspice\" requires `cell_devices`" % ctx.label)
         if ctx.attr.config == None:
             fail("%s: kind \"ngspice\" requires `config`, its `ledare.Simulation`" % ctx.label)
+        if ctx.attr.facts == None:
+            fail("%s: kind \"ngspice\" requires `facts`, its `ledare.SimulatorFacts`" % ctx.label)
 
     cell_devices = _compile_or_keep(
         ctx,
@@ -76,6 +79,14 @@ def _ledare_simulator_impl(ctx):
         ctx.label.name + "_simulation.binpb",
         "ledare.Simulation",
         ctx.attr._simulation_proto,
+    )
+
+    facts = _compile_or_keep(
+        ctx,
+        ctx.file.facts,
+        ctx.label.name + "_simulator_facts.binpb",
+        "ledare.SimulatorFacts",
+        ctx.attr._simulator_facts_proto,
     )
 
     estimates_by_name = {}
@@ -103,7 +114,7 @@ def _ledare_simulator_impl(ctx):
     )
 
     default_files = (
-        [f for f in (cell_devices, config, ctx.file.models, ctx.file.mismatch_models) if f != None] +
+        [f for f in (cell_devices, config, facts, ctx.file.models, ctx.file.mismatch_models) if f != None] +
         estimate_files
     )
 
@@ -114,6 +125,7 @@ def _ledare_simulator_impl(ctx):
             compile = ctx.attr.compile[DefaultInfo].files_to_run,
             config = config,
             estimates = estimates,
+            facts = facts,
             kind = kind,
             label = ctx.label,
             merge = ctx.attr.merge[DefaultInfo].files_to_run,
@@ -133,7 +145,9 @@ The interface is closed by `kind` (`ngspice`), carrying the simulator's compile,
 merge and solve executables (in exec configuration), ordinary and mismatch model
 sets (`models` and `mismatch_models`), compiled cell devices (`cell_devices`),
 its configuration (`config`, a `ledare.Simulation`, which the descriptor held
-until step 4 of proposals/pdk_packages.md), and mismatch/stress
+until step 4 of proposals/pdk_packages.md), what Ledare's planning reads of it
+(`facts`, a `ledare.SimulatorFacts`, which the simulator's package writes of
+its configuration, as `ngspice_simulator` does), and mismatch/stress
 `ledare_estimate` targets (`estimates`).
 """,
     attrs = {
@@ -154,6 +168,10 @@ until step 4 of proposals/pdk_packages.md), and mismatch/stress
         "estimates": attr.label_list(
             providers = [PdkEstimateInfo],
             doc = "The PDK's mismatch and stress `ledare_estimate` targets (`fills` in `\"mismatch\"`, `\"stress\"`).",
+        ),
+        "facts": attr.label(
+            allow_single_file = [".txtpb", ".binpb"],
+            doc = "What Ledare's planning reads of the simulator (`ledare.SimulatorFacts`, ledare/pdk/simulator_facts.proto), `.txtpb` or `.binpb`, which the simulator's package writes of its configuration, as `ngspice_simulator` does (required for `kind = \"ngspice\"`).",
         ),
         "kind": attr.string(
             mandatory = True,
@@ -187,6 +205,10 @@ until step 4 of proposals/pdk_packages.md), and mismatch/stress
         ),
         "_simulation_proto": attr.label(
             default = "//ledare/pdk:simulation_proto",
+            providers = [ProtoInfo],
+        ),
+        "_simulator_facts_proto": attr.label(
+            default = "//ledare/pdk:simulator_facts_proto",
             providers = [ProtoInfo],
         ),
     },

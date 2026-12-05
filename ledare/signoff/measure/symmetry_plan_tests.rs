@@ -194,7 +194,7 @@ fn requests_are_deduplicated_and_comparisons_are_unchanged() {
     };
     calibration_part(&reduced, &mut readings);
     let report =
-        signoff_symmetry::report::report(&bank, &pdk, &pdk.simulation, &readings, None).unwrap();
+        signoff_symmetry::report::report(&bank, &pdk, &found.sizes, &readings, None).unwrap();
     let held: Vec<(String, f64, f64)> = report
         .groups
         .iter()
@@ -1057,7 +1057,7 @@ fn planner_report(
             .push(((item.unit.encode_to_vec(), item.amperes), 5e-3));
     }
     calibration_part(&reduced, &mut readings);
-    signoff_symmetry::report::report(bank, &pdk, &pdk.simulation, &readings, None)
+    signoff_symmetry::report::report(bank, &pdk, &found.sizes, &readings, None)
         .map_err(crate::of_symmetry)
 }
 

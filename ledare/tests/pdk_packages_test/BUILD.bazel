@@ -5611,6 +5611,7 @@ pdk_simulator_agreement_test(
     expected_all_estimates = PDK_ESTIMATES["sky130A"],
     expected_cell_devices = "//pdks/sky130A:sky130A_cell_devices_binpb",
     expected_config = "//pdks/sky130A:sky130A_simulation_binpb",
+    expected_facts = "//pdks/sky130A:ngspice_facts",
     expected_mismatch_models = "//pdks/sky130A:sky130A_mismatch_models",
     expected_models = "//pdks/sky130A:sky130A_models",
     expected_simulator_estimates = [],
@@ -5623,6 +5624,7 @@ pdk_simulator_agreement_test(
     expected_all_estimates = PDK_ESTIMATES["gf180mcuD"],
     expected_cell_devices = "//pdks/gf180mcuD:gf180mcuD_cell_devices_binpb",
     expected_config = "//pdks/gf180mcuD:gf180mcuD_simulation_binpb",
+    expected_facts = "//pdks/gf180mcuD:ngspice_facts",
     expected_mismatch_models = "//pdks/gf180mcuD:gf180mcuD_mismatch_models",
     expected_models = "//pdks/gf180mcuD:gf180mcuD_models",
     expected_simulator_estimates = [
@@ -5658,6 +5660,7 @@ ledare_simulator(
         "//pdks/gf180mcuD:estimated_diffusion_stress",
         "//pdks/gf180mcuD:estimated_resistor_mismatch",
     ],
+    facts = "//pdks/sky130A:ngspice_facts",
     kind = "ngspice",
     merge = ":fixture_merge_bin",
     mismatch_models = "//pdks/sky130A:sky130A_mismatch_models",
@@ -5671,6 +5674,7 @@ ledare_simulator(
     cell_devices = "parameters.txtpb",
     compile = ":fixture_compile_bin",
     config = "simulation.txtpb",
+    facts = "simulator_facts.txtpb",
     kind = "ngspice",
     merge = ":fixture_merge_bin",
     mismatch_models = "//pdks/sky130A:sky130A_mismatch_models",
@@ -5909,6 +5913,7 @@ ledare_simulator(
     cell_devices = "//pdks/sky130A:sky130A_cell_devices_binpb",
     compile = ":fixture_compile_bin",
     config = "//pdks/sky130A:sky130A_simulation_binpb",
+    facts = "//pdks/sky130A:ngspice_facts",
     kind = "ngspice",
     merge = ":fixture_merge_bin",
     mismatch_models = "//pdks/sky130A:sky130A_mismatch_models",
@@ -5927,6 +5932,7 @@ ledare_simulator(
     cell_devices = "//pdks/sky130A:sky130A_cell_devices_binpb",
     compile = ":fixture_compile_bin",
     config = "//pdks/sky130A:sky130A_simulation_binpb",
+    facts = "//pdks/sky130A:ngspice_facts",
     kind = "ngspice",
     merge = ":fixture_merge_bin",
     models = "//pdks/sky130A:sky130A_models",
@@ -5944,6 +5950,7 @@ ledare_simulator(
     name = "simulator_missing_cell_devices",
     compile = ":fixture_compile_bin",
     config = "//pdks/sky130A:sky130A_simulation_binpb",
+    facts = "//pdks/sky130A:ngspice_facts",
     kind = "ngspice",
     merge = ":fixture_merge_bin",
     mismatch_models = "//pdks/sky130A:sky130A_mismatch_models",
@@ -5962,6 +5969,7 @@ ledare_simulator(
     name = "simulator_missing_config",
     cell_devices = "//pdks/sky130A:sky130A_cell_devices_binpb",
     compile = ":fixture_compile_bin",
+    facts = "//pdks/sky130A:ngspice_facts",
     kind = "ngspice",
     merge = ":fixture_merge_bin",
     mismatch_models = "//pdks/sky130A:sky130A_mismatch_models",
@@ -5977,11 +5985,31 @@ fails_to_build_test(
 )
 
 ledare_simulator(
+    name = "simulator_missing_facts",
+    cell_devices = "//pdks/sky130A:sky130A_cell_devices_binpb",
+    compile = ":fixture_compile_bin",
+    config = "//pdks/sky130A:sky130A_simulation_binpb",
+    kind = "ngspice",
+    merge = ":fixture_merge_bin",
+    mismatch_models = "//pdks/sky130A:sky130A_mismatch_models",
+    models = "//pdks/sky130A:sky130A_models",
+    solve = ":fixture_solve_bin",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "simulator_missing_facts_refused_test",
+    message = 'kind "ngspice" requires `facts`',
+    target_under_test = ":simulator_missing_facts",
+)
+
+ledare_simulator(
     name = "simulator_signoff_estimate",
     cell_devices = "//pdks/sky130A:sky130A_cell_devices_binpb",
     compile = ":fixture_compile_bin",
     config = "//pdks/sky130A:sky130A_simulation_binpb",
     estimates = ["//pdks/sky130A:estimated_well_bias"],
+    facts = "//pdks/sky130A:ngspice_facts",
     kind = "ngspice",
     merge = ":fixture_merge_bin",
     mismatch_models = "//pdks/sky130A:sky130A_mismatch_models",
@@ -6015,6 +6043,7 @@ ledare_simulator(
         "//pdks/gf180mcuD:estimated_resistor_mismatch",
         ":dup_resistor_mismatch_estimate",
     ],
+    facts = "//pdks/gf180mcuD:ngspice_facts",
     kind = "ngspice",
     merge = ":fixture_merge_bin",
     mismatch_models = "//pdks/gf180mcuD:gf180mcuD_mismatch_models",

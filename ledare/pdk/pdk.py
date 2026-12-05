@@ -4,8 +4,10 @@
 """PDK descriptors (ledare/pdk/pdk.proto) and access to PDK files.
 
 Block code uses `Pdk` to get devices by class. Only the framework's simulation
-and physical verification code uses `root`, which locates the PDK's files, and
-`simulation_of`, the simulator's configuration (ledare/pdk/simulation.proto).
+and physical verification code uses `root`, which locates the PDK's files,
+`simulation_of`, the simulator's configuration (ledare/pdk/simulation.proto),
+and `simulator_facts_of`, what Ledare's planning reads of the simulator
+(ledare/pdk/simulator_facts.proto).
 A PDK's answers to what sign-off checks beyond its descriptor's, which only
 checks and tests read, are signoff.py's.
 """
@@ -20,7 +22,7 @@ from python.runfiles import runfiles
 from ledare import parameters_pb2, units, units_pb2
 from ledare.circuit import circuit_pb2
 from ledare.literals import spelled
-from ledare.pdk import manifest_pb2, pdk_pb2, simulation_pb2
+from ledare.pdk import manifest_pb2, pdk_pb2, simulation_pb2, simulator_facts_pb2
 from ledare.quantity import quantity
 from ledare.schematic import parts
 
@@ -47,6 +49,11 @@ class Pdk:
     # The simulator's configuration, where it is given, else loaded from the
     # manifest on first use (`simulation_of`).
     _simulation: simulation_pb2.Simulation | None = field(
+        default=None, repr=False, compare=False, hash=False
+    )
+    # What Ledare's planning reads of the simulator, loaded from the
+    # manifest on first use (`simulator_facts_of`).
+    _facts: simulator_facts_pb2.SimulatorFacts | None = field(
         default=None, repr=False, compare=False, hash=False
     )
 
@@ -378,6 +385,27 @@ def simulation_of(pdk: Pdk) -> simulation_pb2.Simulation:
         path = _resolve_manifest_path(manifest, manifest.simulation, "simulation")
         given = simulation_pb2.Simulation.FromString(path.read_bytes())
         object.__setattr__(pdk, "_simulation", given)
+    return given
+
+
+def simulator_facts_of(pdk: Pdk) -> simulator_facts_pb2.SimulatorFacts:
+    """What Ledare's planning reads of `pdk`'s simulator
+    (ledare/pdk/simulator_facts.proto, `PdkInfo.simulator.facts`): its
+    samples a session, its corners, its added mismatch and the cells whose
+    mismatch its models draw, add or restore, which its manifest names,
+    loaded on first use, so that a program that reads none of it needs no
+    such file among its inputs.
+
+    For framework code only: block code must not read files.
+    """
+    given = pdk._facts
+    if given is None:
+        manifest = manifest_of(pdk)
+        path = _resolve_manifest_path(
+            manifest, manifest.simulator_facts, "simulator_facts"
+        )
+        given = simulator_facts_pb2.SimulatorFacts.FromString(path.read_bytes())
+        object.__setattr__(pdk, "_facts", given)
     return given
 
 

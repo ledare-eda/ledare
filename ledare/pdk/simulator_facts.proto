@@ -1,0 +1,58 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+// What Ledare's planning reads of a PDK's simulator, apart from the
+// simulator's own configuration (proposals/pdk_packages.md, "What planning
+// reads of the simulator"): how many Monte Carlo samples it simulates in a
+// session, its corners, the cells whose mismatch its models add and with
+// what coefficient, and the cells whose mismatch its models draw, add or
+// restore. A file of the simulator's, which `ledare_simulator(facts = ...)`
+// takes (`PdkInfo.simulator.facts`) and the PDK's manifest names
+// (`PdkManifest.simulator_facts`). The ngspice simulator's package writes it
+// from its configuration, `ledare.Simulation`, by a program of its own
+// (ledare/toolbox/ngspice/facts), so that a fact is stated once
+// (decisions/pdks_and_tools.md, "What Ledare's planning reads of a
+// simulator is `SimulatorFacts`, ...").
+//
+// Its messages are nested, as `ledare.AddedMismatch` names the ngspice
+// configuration's own message in the same package.
+
+syntax = "proto3";
+
+package ledare;
+
+import "ledare/quantity/quantity.proto";
+
+message SimulatorFacts {
+  // How many Monte Carlo samples the simulator simulates in a session, its
+  // batches' base size; 1 where it batches none.
+  uint32 samples = 1;
+
+  // Its MOSFETs' corners, each with its passive corners, by name, in the
+  // order of its configuration.
+  repeated Corner corners = 2;
+
+  // The cells whose mismatch its models add from the PDK's documented
+  // matching, each with the coefficient that they deal, in the order of its
+  // configuration.
+  repeated Added added = 3;
+
+  // The cells whose mismatch the simulator's models draw, add or restore,
+  // in the order of its configuration.
+  repeated string mismatch_cells = 4;
+
+  // A MOSFET corner, with the corners of the resistors and capacitors that
+  // a deck may take at it.
+  message Corner {
+    string name = 1;
+    repeated string passive_corners = 2;
+  }
+
+  // A cell whose mismatch the simulator's models add.
+  message Added {
+    string cell = 1;
+    // A unit's relative standard deviation times the square root of its
+    // area.
+    ledare.Quantity coefficient = 2 [(ledare.dimension) = "%*um"];
+  }
+}

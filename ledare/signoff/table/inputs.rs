@@ -46,7 +46,7 @@ use report_rust_proto::ledare::SignoffReport;
 use resistor_currents_report_rust_proto::ledare::ResistorCurrentsReport;
 use signoff_rust_proto::ledare::MatchingFigures;
 use signoff_tool_rust_proto::ledare::SignoffToolConfig;
-use simulation_rust_proto::ledare::Simulation;
+use simulator_facts_rust_proto::ledare::SimulatorFacts;
 use spec_report_rust_proto::ledare::SpecReport;
 use symmetry_report_rust_proto::ledare::SymmetryReport;
 use voltages_report_rust_proto::ledare::VoltagesReport;
@@ -222,8 +222,9 @@ pub struct ProcessInputs {
     pub pdk: String,
     /// The PDK's descriptor.
     pub descriptor: Pdk,
-    /// The PDK's simulator's configuration, empty where it names none.
-    pub simulation: Simulation,
+    /// What Ledare's planning reads of the PDK's simulator, empty where it
+    /// names none.
+    pub facts: SimulatorFacts,
     /// The PDK's compiled check and pool list (`PdkInfo.list`).
     pub list: PdkList,
     /// The configurations whose figures and sources the lines quote, each
@@ -252,7 +253,7 @@ impl Default for ProcessInputs {
         ProcessInputs {
             pdk: String::new(),
             descriptor: Pdk::default(),
-            simulation: Simulation::default(),
+            facts: SimulatorFacts::default(),
             list: PdkList::default(),
             signoff_tool: SignoffToolConfig::default(),
             drc_judge: DrcJudgeConfig::default(),
@@ -620,10 +621,10 @@ pub fn read_process(
             descriptor.name, process.pdk
         ));
     }
-    let simulation: Simulation = match &process.simulation {
+    let facts: SimulatorFacts = match &process.facts {
         Some(rlocation) => decoded(&bytes_of(&located(rlocation, find))?)
-            .map_err(|error| format!("{rlocation} is no Simulation: {error}"))?,
-        None => Simulation::default(),
+            .map_err(|error| format!("{rlocation} is no SimulatorFacts: {error}"))?,
+        None => SimulatorFacts::default(),
     };
     let signoff_tool: SignoffToolConfig =
         configuration(process.config("signoff"), "SignoffToolConfig", find)?;
@@ -667,7 +668,7 @@ pub fn read_process(
         declines,
         pdk: process.pdk.clone(),
         descriptor,
-        simulation,
+        facts,
         list,
         signoff_tool,
         drc_judge,

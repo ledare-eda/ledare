@@ -27,10 +27,9 @@ use circuit_rust_proto::ledare::{
     Device, MatchGroup, Mosfet, Package, device, intent, match_group::Electrical, module::Body,
 };
 use pdk_rust_proto::ledare::Pdk;
-use simulation_rust_proto::ledare::Simulation;
 
 use crate::Raised;
-use crate::allocation::{self, Sizing};
+use crate::allocation::{self, Sizes, Sizing};
 use crate::calibration::{Calibrated, OperatingPoint, PassiveUnit, Units};
 use crate::cards::Card;
 use crate::compare::{self, Mirrors};
@@ -1083,12 +1082,13 @@ fn passive_coupling(
 /// Compares the members of each matched group of `package`'s top module by
 /// its explicit electrical intents, in the extracted netlist's `cards`, on
 /// the nets that they share, at the readings' calibration `calibrated`,
-/// reading extracted card sizes and cell mappings from `pdk`.
+/// reading the extracted passives' sizes of `sizes`, the extraction's typed
+/// result's, and cell mappings from `pdk`.
 pub fn compare_groups(
     cards: &[Card<'_>],
     package: &Package,
     pdk: &Pdk,
-    simulation: &Simulation,
+    sizes: &Sizes,
     calibrated: &Calibrated,
 ) -> Result<Vec<GroupComparison>, Raised> {
     let found = groups(package)?;
@@ -1110,7 +1110,7 @@ pub fn compare_groups(
     let ports: HashSet<&str> = top.ports.iter().map(|p| p.name.as_str()).collect();
     let mirrors = Mirrors::of(package)?;
     let known = names::flat_nets(package)?;
-    let sizing = Sizing::of(pdk, simulation);
+    let sizing = Sizing::of(pdk, sizes);
     let extracted = compare::extracted_cards(cards, package, &sizing.extracted_cells)?;
     let allocated = allocation::allocate_cards(&extracted, package, &sizing)?;
     let mut seen: HashSet<String> = HashSet::new();

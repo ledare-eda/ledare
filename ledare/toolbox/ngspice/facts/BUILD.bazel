@@ -1,0 +1,81 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare:dependency_test.bzl", "no_dependency_test")
+load("//ledare:language_versions.bzl", "RUST_EDITION")
+load("//LICENSES:lint.bzl", "license_check")
+
+# What Ledare's planning reads of the ngspice simulator, its
+# `ledare.SimulatorFacts` (ledare/pdk/simulator_facts.proto), which
+# `ngspice_simulator` (../defs.bzl) writes of its configuration by this
+# package's program, so that each fact is stated once, in the configuration
+# (decisions/pdks_and_tools.md, "What Ledare's planning reads of a simulator
+# is `SimulatorFacts`, ...").
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare:internal"],
+)
+
+rust_library(
+    name = "facts",
+    srcs = [
+        "facts.rs",
+        "facts_tests.rs",
+    ],
+    crate_name = "simulator_facts",
+    edition = RUST_EDITION,
+    deps = [
+        "//ledare/pdk:simulation_rust_proto",
+        "//ledare/pdk:simulator_facts_rust_proto",
+    ],
+)
+
+rust_test(
+    name = "facts_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":facts",
+    edition = RUST_EDITION,
+    deps = [
+        "//ledare/quantity:quantity_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+# The program of `ngspice_simulator`'s action, which a PDK's package in
+# another module runs too.
+rust_binary(
+    name = "simulator_facts",
+    srcs = ["facts_main.rs"],
+    edition = RUST_EDITION,
+    visibility = ["//visibility:public"],
+    deps = [
+        ":facts",
+        "//ledare:build_decode_rust",
+        "//ledare/pdk:simulation_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+rust_test(
+    name = "simulator_facts_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":simulator_facts",
+    edition = RUST_EDITION,
+)
+
+no_dependency_test(
+    name = "simulator_facts_no_python_test",
+    size = "small",
+    forbidden_suffixes = [".py"],
+    programs = [":simulator_facts"],
+    why = "The simulator's facts are written in Rust, with no Python on the build path.",
+)
+
+license_check(name = "license_query")

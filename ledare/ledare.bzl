@@ -12,7 +12,7 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:runfiles.bzl", _rlocationpath = "rlocationpath")
-load("//ledare/layout:layout.bzl", "LedareCellsInfo", "LedareCircuitInfo", "LedareLayoutInfo", "LedareLvsInfo", "block_layout", "layout_extraction", "layout_gds", "layout_lvs", "layout_process", "layout_view")
+load("//ledare/layout:layout.bzl", "LedareCellsInfo", "LedareCircuitInfo", "LedareExtractionInfo", "LedareLayoutInfo", "LedareLvsInfo", "block_layout", "extraction_result", "layout_extraction", "layout_gds", "layout_lvs", "layout_process", "layout_view")
 load("//ledare/lint:pdk_names.bzl", "BLOCK_CODE")
 load("//ledare/schematic/procedural:script.bzl", "FINISH", "GENERATOR_FILE_ATTRS", "SCHEMATIC_KINDS", "generator_file_action", "generator_identity_action", "schematic_kind", "schematic_problems", "schematic_stem", "script_circuit_actions")
 load("//ledare/signoff/table:table.bzl", "signoff_table_binary", "signoff_table_consistency_test")
@@ -8118,18 +8118,13 @@ def _symmetry_report_impl(ctx):
     readings = ctx.file.readings
     descriptor = layout.pdk_info.descriptor
 
-    # The PDK's `ledare.Simulation`, in whose unit of length the extracted
-    # cards in the readings state the passives' sizes that the drops share
-    # currents by: the extraction tool's, which wrote them, the simulator's
-    # too where the PDK has one (decisions/pdks_and_tools.md, "`Simulation`
-    # is a file of its own, ...").
-    if layout.pdk_info.extraction == None:
-        fail("%s: PDK %s (%s) names no `extraction` tool, whose `ledare.Simulation` the symmetry report reads" % (
-            ctx.label,
-            layout.pdk_info.name,
-            layout.pdk_info.label,
-        ))
-    simulation = layout.pdk_info.extraction.simulation
+    # The layout's extraction's typed result, whose passives' sizes in whole
+    # nanometres the drops share currents by (extraction.proto's
+    # `Device.size`), which the extraction measured in its own unit of
+    # length, so that the report reads no setting of the simulator's
+    # (decisions/netlists_and_simulation.md, "Code that reads an extracted
+    # netlist reads its typed result, ...").
+    extraction = extraction_result(ctx.label, layout, ctx.attr.extraction[LedareExtractionInfo])
     single_cpu_action(
         ctx,
         runner = ctx.attr.runner[DefaultInfo].files_to_run,
@@ -8138,11 +8133,11 @@ def _symmetry_report_impl(ctx):
             "--circuit=" + layout.circuit.path,
             "--pdk=" + layout.pdk,
             "--descriptor=" + descriptor.path,
-            "--simulation=" + simulation.path,
+            "--extraction=" + extraction.path,
             "--readings=" + readings.path,
             "--report=" + report.path,
         ],
-        inputs = [layout.circuit, descriptor, simulation, readings],
+        inputs = [layout.circuit, descriptor, extraction, readings],
         outputs = [report],
         mnemonic = "LedareSymmetryReport",
         progress_message = "Comparing the parasitics of %{label}",
@@ -8154,12 +8149,14 @@ def _symmetry_report_impl(ctx):
 # ledare/signoff/symmetry/symmetry_report.rs, one program for every block
 # and PDK, which carries none of the block's code): of the layout's circuit
 # and process, from its LedareLayoutInfo, the PDK's descriptor from its
-# PdkInfo, and its readings (`_symmetry_readings`), whose cards it reads in
-# place of the extracted netlist; not what the block lists, which its test
-# reads.
+# PdkInfo, the extraction's typed result, whose passives' sizes it reads,
+# and its readings (`_symmetry_readings`), whose cards it reads in place of
+# the extracted netlist; not what the block lists, which its test reads.
 _symmetry_report = rule(
     implementation = _symmetry_report_impl,
     attrs = {
+        # The layout's `name_<pdk>_extraction`, which must be of the layout.
+        "extraction": attr.label(mandatory = True, providers = [LedareExtractionInfo]),
         # The block's `name_<pdk>_layout`.
         "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
         # The block's `name_<pdk>_symmetry_readings`.
@@ -9166,6 +9163,7 @@ def _layout_checks(name, block, pdk, test_tags = [], layout_manual = False):
     _symmetry_report(
         name = symmetry + "_report",
         testonly = True,
+        extraction = extraction,
         layout = layout,
         readings = ":" + symmetry + "_readings",
         runner = Label("//ledare/signoff/symmetry:symmetry_report"),
@@ -10850,13 +10848,13 @@ def _signoff_table_arguments_impl(ctx):
         args.append("--process=" + pdk)
         pdk_info = info.pdks[pdk]
 
-        # The PDK's descriptor, its simulator's configuration, whose cells
-        # with modelled mismatch a spec-held guideline's line reads, and its
-        # matching configuration (`ledare_matching_config`), whose figures
-        # the matching lines read.
+        # The PDK's descriptor, what Ledare's planning reads of its simulator,
+        # whose cells with modelled mismatch a spec-held guideline's line
+        # reads, and its matching configuration (`ledare_matching_config`),
+        # whose figures the matching lines read.
         pdk_files = [("--descriptor", pdk_info.descriptor)]
         if pdk_info.simulator:
-            pdk_files.append(("--simulation", pdk_info.simulator.config))
+            pdk_files.append(("--simulator-facts", pdk_info.simulator.facts))
         if pdk_info.matching:
             pdk_files.append(("--matching-config", pdk_info.matching))
         for flag, file in pdk_files:

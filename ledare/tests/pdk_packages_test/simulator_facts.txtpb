@@ -1,0 +1,10 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/pdk/simulator_facts.proto
+# proto-message: ledare.SimulatorFacts
+#
+# What Ledare's planning reads of a simulator, as a textproto, which
+# `ledare_simulator` compiles (`simulator_txtpb_cell_devices_compiled_test`).
+
+samples: 1

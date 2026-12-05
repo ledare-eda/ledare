@@ -120,7 +120,7 @@ class Condition:
 
     @property
     def _session_size(self) -> int:
-        return pdk_lib.simulation_of(self.pdk).monte_carlo_session or 1
+        return pdk_lib.simulator_facts_of(self.pdk).samples or 1
 
     @property
     def monte_carlo_session(self) -> tuple[int, int]:

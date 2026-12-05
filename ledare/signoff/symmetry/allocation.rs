@@ -5,38 +5,38 @@
 //! scoped to PDK resistors and PDK capacitors (MOSFETs and diodes keep the
 //! prior equal-share allocation unchanged):
 //!
-//! - **Parallel schematic passives (`A+B`):** on a configured PDK (or whenever
-//!   schematic sizes differ), each extracted card's whole-nanometer geometry is
-//!   read from its SPICE parameters per the PDK descriptor, in the netlists'
-//!   unit of length of the PDK's `ledare.Simulation` (and, for a
-//!   capacitor, its ordered flat plate nets `(top, bottom)`). Cards are matched
-//!   to their schematic sub-pool, each sub-pool's card count is verified
-//!   against the sum of its members' schematic multipliers, and each card takes
-//!   an equal share (`amperes / count`) of its own sub-pool's simulated
-//!   operating-point current(s).
+//! - **Parallel schematic passives (`A+B`):** each extracted card's
+//!   whole-nanometer size is the extraction's typed result's, which the
+//!   extraction measured in its own unit of length (extraction.proto's
+//!   `Device.size`, `Sizes`), by the card's name (and, for a capacitor, its
+//!   ordered flat plate nets `(top, bottom)`). Cards are matched to their
+//!   schematic sub-pool, each sub-pool's card count is verified against the
+//!   sum of its members' schematic multipliers, and each card takes an equal
+//!   share (`amperes / count`) of its own sub-pool's simulated operating-point
+//!   current(s).
 //! - **Single schematic passive:** a singleton card or multiple unsized cards
 //!   of one member need no dimensions and keep equal shares; if a single
 //!   member's multiple extracted cards carry differing dimensions, attribution
 //!   is refused loudly rather than guessed with a simplified model.
-//! - **Unattributable or missing passives** (missing, partial, or non-positive
-//!   sizes where parallel passives must be told apart; unknown PDK cell; mixed
-//!   sized and unsized cards; unmatched size or capacitor plate order; a
-//!   sub-pool whose extracted card count disagrees with its schematic
-//!   multiplier sum; or a schematic parallel passive group with zero extracted
-//!   cards) are refused loudly via `MirrorError` when drops solve a net they
-//!   sit on.
+//! - **Unattributable or missing passives** (a card without a size where
+//!   parallel passives must be told apart, as of an extracted netlist without
+//!   a typed result; mixed sized and unsized cards; unmatched size or
+//!   capacitor plate order; a sub-pool whose extracted card count disagrees
+//!   with its schematic multiplier sum; or a schematic parallel passive group
+//!   with zero extracted cards) are refused loudly via `MirrorError` when
+//!   drops solve a net they sit on.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 
 use circuit::devices;
 use circuit_rust_proto::ledare::{Device as ProtoDevice, Module, Package, device, module::Body};
-use net_names::{self as names, Card as _, LEVELS};
+use extraction_rust_proto::ledare::Extraction;
+use extraction_rust_proto::ledare::extraction::card;
+use net_names::{self as names, LEVELS};
 use pdk_rust_proto::ledare::Pdk;
-use simulation_rust_proto::ledare::Simulation;
 
 use crate::Raised;
-use crate::cards::Card;
 use crate::compare::ExtractedCard;
 
 /// The kind of a layout device. Only PDK resistors and PDK capacitors are
@@ -49,77 +49,50 @@ enum DeviceKind {
     Diode,
 }
 
-/// Geometry specification of a PDK resistor class.
-#[derive(Clone, Debug)]
-struct ResistorSpec {
-    width_param: String,
-    length_param: String,
-    fixed_width_nm: i64,
+/// Each extracted passive's width and length in whole nanometres, by its
+/// card's name, as an extraction's typed result gives them (`sizes`).
+pub type Sizes = HashMap<String, (i64, i64)>;
+
+/// The sizes of `extraction`'s devices that have one (extraction.proto's
+/// `Device.size`, which the extraction writes of each PDK resistor and
+/// capacitor in its own unit of length), by their cards' names.
+#[must_use]
+pub fn sizes(extraction: &Extraction) -> Sizes {
+    (extraction.cards.iter())
+        .filter_map(|found| match &found.element {
+            Some(card::Element::Device(device)) => (device.size.as_option())
+                .map(|size| (found.name.clone(), (size.width_nm, size.length_nm))),
+            _ => None,
+        })
+        .collect()
 }
 
-/// Geometry specification of a PDK capacitor class.
+/// The extracted cells of a PDK and its extracted passives' sizes, which the
+/// attribution reads.
 #[derive(Clone, Debug)]
-struct CapacitorSpec {
-    width_param: String,
-    length_param: String,
-}
-
-/// How extracted passive cards of a PDK carry device sizes, derived from its
-/// descriptor and its `ledare.Simulation`.
-#[derive(Clone, Debug, Default)]
-pub(crate) struct Sizing {
+pub(crate) struct Sizing<'a> {
     pub(crate) extracted_cells: HashMap<String, String>,
-    length_unit_m: f64,
-    resistors: HashMap<String, ResistorSpec>,
-    capacitors: HashMap<String, CapacitorSpec>,
+    sizes: &'a Sizes,
 }
 
-impl Sizing {
-    /// Extracts passive SPICE card geometry rules and extracted-cell mappings
-    /// from `pdk`, its sizes in the netlists' unit of length of `simulation`,
-    /// the PDK's `ledare.Simulation` (decisions/pdks_and_tools.md,
-    /// "`Simulation` is a file of its own, ...").
-    pub(crate) fn of(pdk: &Pdk, simulation: &Simulation) -> Sizing {
-        let extracted_cells = crate::report::extracted_cells(pdk);
-        let resistors = pdk
-            .resistor_classes
-            .iter()
-            .map(|r| {
-                (
-                    r.cell.clone(),
-                    ResistorSpec {
-                        width_param: r.spice.width.to_ascii_lowercase(),
-                        length_param: r.spice.length.to_ascii_lowercase(),
-                        fixed_width_nm: r.fixed_width_nm,
-                    },
-                )
-            })
-            .collect();
-        let capacitors = pdk
-            .capacitor_classes
-            .iter()
-            .map(|c| {
-                (
-                    c.cell.clone(),
-                    CapacitorSpec {
-                        width_param: c.spice.width.to_ascii_lowercase(),
-                        length_param: c.spice.length.to_ascii_lowercase(),
-                    },
-                )
-            })
-            .collect();
+impl<'a> Sizing<'a> {
+    /// The extracted-cell mappings of `pdk` and the passives' sizes of
+    /// `sizes`, the extraction's typed result's.
+    pub(crate) fn of(pdk: &Pdk, sizes: &'a Sizes) -> Sizing<'a> {
         Sizing {
-            extracted_cells,
-            length_unit_m: simulation.length_unit_m,
-            resistors,
-            capacitors,
+            extracted_cells: crate::report::extracted_cells(pdk),
+            sizes,
         }
     }
 
-    /// Whether a real PDK length scale is configured (false for an empty test
-    /// `Simulation::default()`).
-    fn is_configured(&self) -> bool {
-        self.length_unit_m > 0.0 && self.length_unit_m.is_finite()
+    /// The size of the extracted card named `card`, where the typed result
+    /// gives one.
+    fn size(&self, card: &str) -> Option<DeviceSize> {
+        let &(width_nm, length_nm) = self.sizes.get(card)?;
+        Some(DeviceSize {
+            width_nm,
+            length_nm,
+        })
     }
 }
 
@@ -199,130 +172,6 @@ impl SubPoolKey {
             } => format!("plates ({a}, {b})"),
             SubPoolKey::Resistor(Some(sz)) => sz.describe(),
             SubPoolKey::Resistor(None) => "no size".to_string(),
-        }
-    }
-}
-
-/// Result of reading one extracted passive card's geometry from its SPICE parameters.
-#[derive(Clone, Debug)]
-enum CardSize {
-    Known(DeviceSize),
-    /// The card has no size parameters (e.g. a synthetic test netlist omitting geometry).
-    Missing(Vec<String>),
-    /// The PDK descriptor has no class spec for this cell (e.g. `Pdk::default()` or unknown cell).
-    NoSpec,
-    /// A size parameter is present but malformed, non-positive, or only partially specified.
-    Malformed(String),
-}
-
-/// Parses a SPICE length parameter (in `length_unit_m` meters) to whole nm (rounded half to even).
-fn parse_length_nm(raw: &str, length_unit_m: f64) -> Option<i64> {
-    let read = names::number(raw, 0).ok()?;
-    let scaled = read * length_unit_m * 1e9;
-    if !scaled.is_finite() || scaled <= 0.0 {
-        return None;
-    }
-    let rounded = scaled.round_ties_even();
-    if rounded < 1.0 || rounded >= (i64::MAX as f64) {
-        return None;
-    }
-    Some(rounded as i64)
-}
-
-/// Reads all `name=value` parameters from `card`, lowercasing ASCII names (last wins).
-fn card_parameters<'a>(card: &'a Card<'a>) -> HashMap<String, &'a str> {
-    let mut params = HashMap::new();
-    for word in card.words() {
-        if let Some((name, value)) = word.split_once('=') {
-            params.insert(name.to_ascii_lowercase(), value);
-        }
-    }
-    params
-}
-
-/// Reads an extracted passive card's size according to `sizing` and its schematic device `kind`.
-fn read_card_size(
-    card: &Card<'_>,
-    schematic_cell: &str,
-    kind: DeviceKind,
-    sizing: &Sizing,
-) -> CardSize {
-    if !sizing.is_configured() {
-        return CardSize::NoSpec;
-    }
-    let params = card_parameters(card);
-    let unit_m = sizing.length_unit_m;
-    match kind {
-        DeviceKind::Resistor => {
-            let Some(spec) = sizing.resistors.get(schematic_cell) else {
-                return CardSize::NoSpec;
-            };
-            read_dims(
-                &params,
-                &spec.width_param,
-                &spec.length_param,
-                spec.fixed_width_nm,
-                unit_m,
-            )
-        }
-        DeviceKind::Capacitor => {
-            let Some(spec) = sizing.capacitors.get(schematic_cell) else {
-                return CardSize::NoSpec;
-            };
-            read_dims(&params, &spec.width_param, &spec.length_param, 0, unit_m)
-        }
-        DeviceKind::Mosfet | DeviceKind::Diode => CardSize::NoSpec,
-    }
-}
-
-/// Reads width and length parameters (supporting a fixed resistor width when `width_param` is empty).
-fn read_dims(
-    params: &HashMap<String, &str>,
-    width_param: &str,
-    length_param: &str,
-    fixed_width_nm: i64,
-    unit_m: f64,
-) -> CardSize {
-    if length_param.is_empty() {
-        return CardSize::Malformed(
-            "device class declares no length parameter in the PDK descriptor".to_string(),
-        );
-    }
-    if width_param.is_empty() && fixed_width_nm <= 0 {
-        return CardSize::Malformed(
-            "device class declares neither width parameter nor fixed width in the PDK descriptor"
-                .to_string(),
-        );
-    }
-    let raw_l = params.get(length_param).copied();
-    if width_param.is_empty() {
-        return match raw_l {
-            None => CardSize::Missing(vec![length_param.to_string()]),
-            Some(l) => match parse_length_nm(l, unit_m) {
-                Some(length_nm) => CardSize::Known(DeviceSize {
-                    width_nm: fixed_width_nm,
-                    length_nm,
-                }),
-                None => CardSize::Malformed(format!("has unreadable {length_param}={l}")),
-            },
-        };
-    }
-    let raw_w = params.get(width_param).copied();
-    match (raw_w, raw_l) {
-        (None, None) => CardSize::Missing(vec![width_param.to_string(), length_param.to_string()]),
-        (Some(_), None) => CardSize::Malformed(format!("has no {length_param}")),
-        (None, Some(_)) => CardSize::Malformed(format!("has no {width_param}")),
-        (Some(w), Some(l)) => {
-            let Some(width_nm) = parse_length_nm(w, unit_m) else {
-                return CardSize::Malformed(format!("has unreadable {width_param}={w}"));
-            };
-            let Some(length_nm) = parse_length_nm(l, unit_m) else {
-                return CardSize::Malformed(format!("has unreadable {length_param}={l}"));
-            };
-            CardSize::Known(DeviceSize {
-                width_nm,
-                length_nm,
-            })
         }
     }
 }
@@ -520,7 +369,7 @@ fn device_info(
 /// parallel passive group (including groups with zero matched extracted cards,
 /// whose errors are deferred by flat net until drops solve one of their nets).
 pub(crate) fn allocate_cards(
-    cards: &[ExtractedCard<'_>],
+    cards: &[ExtractedCard],
     package: &Package,
     sizing: &Sizing,
 ) -> Result<Allocation, Raised> {
@@ -647,7 +496,7 @@ fn missing_parallel_group_error(
 fn attribute_group(
     group_name: &str,
     indices: &[usize],
-    cards: &[ExtractedCard<'_>],
+    cards: &[ExtractedCard],
     schematic: &HashMap<String, SchematicInfo>,
     sizing: &Sizing,
 ) -> Result<Vec<CardAllocation>, String> {
@@ -690,37 +539,18 @@ fn attribute_group(
     }
 
     let schematic_cell = &cards[indices[0]].extracted.cell;
-    let mut parsed_sizes: Vec<CardSize> = Vec::with_capacity(indices.len());
-    for &idx in indices {
-        let size = read_card_size(cards[idx].card, schematic_cell, kind, sizing);
-        if let CardSize::Malformed(why) = &size {
-            return Err(format!(
-                "cannot attribute {group_name}: extracted card {} ({schematic_cell}) {why}",
-                cards[idx].extracted.name
-            ));
-        }
-        parsed_sizes.push(size);
-    }
+    let parsed_sizes: Vec<Option<DeviceSize>> = (indices.iter())
+        .map(|&idx| sizing.size(&cards[idx].extracted.name))
+        .collect();
 
-    let known_count = parsed_sizes
-        .iter()
-        .filter(|s| matches!(s, CardSize::Known(_)))
-        .count();
+    let known_count = parsed_sizes.iter().filter(|s| s.is_some()).count();
     if known_count > 0 && known_count < parsed_sizes.len() {
         let missing = indices
             .iter()
             .zip(&parsed_sizes)
-            .find_map(|(&idx, s)| match s {
-                CardSize::Missing(fields) => Some(format!(
-                    "{} has no {}",
-                    cards[idx].extracted.name,
-                    fields.join(" or ")
-                )),
-                CardSize::NoSpec => Some(format!(
-                    "{} ({schematic_cell}) has no geometry spec",
-                    cards[idx].extracted.name
-                )),
-                CardSize::Known(_) | CardSize::Malformed(_) => None,
+            .find_map(|(&idx, s)| {
+                s.is_none()
+                    .then(|| format!("{} has no size", cards[idx].extracted.name))
             })
             .unwrap_or_default();
         return Err(format!(
@@ -734,13 +564,7 @@ fn attribute_group(
     if members.len() == 1 {
         let single: HashSet<String> = [members[0].clone()].into();
         if known_count == parsed_sizes.len() {
-            let distinct: BTreeSet<DeviceSize> = parsed_sizes
-                .iter()
-                .map(|s| match *s {
-                    CardSize::Known(sz) => sz,
-                    _ => unreachable!("all cards have known sizes"),
-                })
-                .collect();
+            let distinct: BTreeSet<DeviceSize> = parsed_sizes.iter().flatten().copied().collect();
             if distinct.len() > 1 {
                 let listed: Vec<String> = distinct.into_iter().map(DeviceSize::describe).collect();
                 return Err(format!(
@@ -762,10 +586,8 @@ fn attribute_group(
     // Parallel schematic passives (A+B): partition schematic members into
     // distinguishable sub-pools by size and, for capacitors, ordered flat plate nets.
     let mut subpools: BTreeMap<SubPoolKey, Vec<String>> = BTreeMap::new();
-    let mut distinct_sizes: HashSet<Option<DeviceSize>> = HashSet::new();
     for m in members {
         let info = &schematic[m];
-        distinct_sizes.insert(info.size);
         let key = match kind {
             DeviceKind::Capacitor => {
                 let Some(ends) = info.cap_ends.clone() else {
@@ -783,34 +605,15 @@ fn attribute_group(
         };
         subpools.entry(key).or_default().push(m.clone());
     }
-    let sizes_differ = distinct_sizes.len() > 1;
 
-    // Cards without readable sizes.
+    // Cards without sizes, which parallel passives can't be told apart
+    // without, whether or not the schematic's sizes differ.
     if known_count == 0 {
-        if sizes_differ || sizing.is_configured() {
-            let detail = match &parsed_sizes[0] {
-                CardSize::Missing(fields) => format!(
-                    "extracted card {} ({schematic_cell}) has no {}",
-                    cards[indices[0]].extracted.name,
-                    fields.join(" or ")
-                ),
-                CardSize::NoSpec => format!(
-                    "cell {schematic_cell} of extracted card {} has no geometry specification in the PDK",
-                    cards[indices[0]].extracted.name
-                ),
-                CardSize::Known(_) | CardSize::Malformed(_) => unreachable!(),
-            };
-            return Err(format!("cannot attribute {group_name}: {detail}"));
-        }
-        // Unconfigured PDK (synthetic unit tests with `Pdk::default()` and uniform/unset sizes).
-        let all: HashSet<String> = members.iter().cloned().collect();
-        return Ok(vec![
-            CardAllocation {
-                members: all,
-                copies: indices.len(),
-            };
-            indices.len()
-        ]);
+        return Err(format!(
+            "cannot attribute {group_name}: extracted card {} ({schematic_cell}) has no size \
+             in the extraction's typed result",
+            cards[indices[0]].extracted.name
+        ));
     }
 
     if let Some(missing) = members.iter().find(|m| schematic[*m].size.is_none()) {
@@ -819,13 +622,7 @@ fn attribute_group(
         ));
     }
 
-    let sizes: Vec<DeviceSize> = parsed_sizes
-        .into_iter()
-        .map(|s| match s {
-            CardSize::Known(sz) => sz,
-            _ => unreachable!("all cards have known sizes"),
-        })
-        .collect();
+    let sizes: Vec<DeviceSize> = parsed_sizes.into_iter().flatten().collect();
 
     assign_subpools(
         group_name, indices, cards, schematic, &subpools, kind, &sizes,
@@ -838,7 +635,7 @@ fn attribute_group(
 fn assign_subpools(
     group_name: &str,
     indices: &[usize],
-    cards: &[ExtractedCard<'_>],
+    cards: &[ExtractedCard],
     schematic: &HashMap<String, SchematicInfo>,
     subpools: &BTreeMap<SubPoolKey, Vec<String>>,
     kind: DeviceKind,
@@ -910,7 +707,7 @@ fn assign_subpools(
     Ok(allocations.into_iter().map(Option::unwrap).collect())
 }
 
-fn card_cap_ends(card: &ExtractedCard<'_>, group_name: &str) -> Result<(String, String), String> {
+fn card_cap_ends(card: &ExtractedCard, group_name: &str) -> Result<(String, String), String> {
     match card.extracted.nets.as_slice() {
         [a, b] => Ok((a.clone(), b.clone())),
         other => Err(format!(

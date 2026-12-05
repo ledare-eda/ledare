@@ -4,7 +4,7 @@
 """End-to-end planner-to-report test of per-device current attribution in the
 symmetry test's drops on real Magic-extracted netlists and real PDK descriptors.
 
-    parallel_resistor_drops_test <pdk>|<circuit>|<descriptor>|<extracted>|<readings>|<report> ...
+    parallel_resistor_drops_test <pdk>|<circuit>|<descriptor>|<extracted>|<extraction>|<readings>|<report> ...
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ from pathlib import Path
 import numpy as np
 from python.runfiles import runfiles
 
-from ledare.circuit import circuit_pb2, external_spice
+from ledare.circuit import circuit_pb2, external_spice, extraction_pb2
 from ledare.layout import names
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import testing as pdk_testing
@@ -119,6 +119,7 @@ class ParallelResistorDropsTest(unittest.TestCase):
                 circuit_loc,
                 _descriptor_loc,
                 extracted_loc,
+                extraction_loc,
                 readings_loc,
                 report_loc,
             ) = argument.split("|")
@@ -129,6 +130,15 @@ class ParallelResistorDropsTest(unittest.TestCase):
                     _runfile(circuit_loc).read_bytes()
                 )
                 spice_text = _runfile(extracted_loc).read_text()
+                extraction = extraction_pb2.Extraction.FromString(
+                    _runfile(extraction_loc).read_bytes()
+                )
+                sizes = {
+                    card.name: (card.device.size.width_nm, card.device.size.length_nm)
+                    for card in extraction.cards
+                    if card.WhichOneof("element") == "device"
+                    and card.device.HasField("size")
+                }
                 readings = symmetry_readings_pb2.SymmetryReadings.FromString(
                     _runfile(readings_loc).read_bytes()
                 )
@@ -184,6 +194,14 @@ class ParallelResistorDropsTest(unittest.TestCase):
                         else:
                             self.assertNotIn("w", params)
                         l_nm = _length_nm(params[length_param], length_unit_m)
+                        # The size that the extraction's typed result gives
+                        # the card, which the report reads, is its text's.
+                        w_nm = (
+                            _length_nm(params[width_param], length_unit_m)
+                            if width_param
+                            else res_spec.fixed_width_nm
+                        )
+                        self.assertEqual(sizes[dev.name], (w_nm, l_nm))
                         # Find the card's node on `tail` (pin 0 or pin 1).
                         tail_nodes = [
                             node
@@ -295,6 +313,7 @@ class ParallelResistorDropsTest(unittest.TestCase):
                 circuit_loc,
                 descriptor_loc,
                 extracted_loc,
+                extraction_loc,
                 readings_loc,
                 _report_loc,
             ) = argument.split("|")
@@ -325,14 +344,11 @@ class ParallelResistorDropsTest(unittest.TestCase):
                 ]
                 self.assertEqual(len(resistor_cards), 2)
 
+                # The extraction's typed result, whose passives' sizes the
+                # report's action gives it.
+                extraction_path = _runfile(extraction_loc)
                 with tempfile.TemporaryDirectory() as tmp:
                     tmp_path = Path(tmp)
-                    # The PDK's `ledare.Simulation`, which the report's
-                    # action gives it beside the descriptor.
-                    simulation_path = tmp_path / "simulation.binpb"
-                    simulation_path.write_bytes(
-                        pdk_lib.simulation_of(pdk).SerializeToString()
-                    )
                     # Removing one card from the parallel group must refuse via MirrorError.
                     one_missing = _strip_cards(readings, {resistor_cards[0]})
                     one_path = tmp_path / "one_missing.binpb"
@@ -344,7 +360,7 @@ class ParallelResistorDropsTest(unittest.TestCase):
                             f"--circuit={circuit_path}",
                             f"--pdk={pdk_name}",
                             f"--descriptor={descriptor_path}",
-                            f"--simulation={simulation_path}",
+                            f"--extraction={extraction_path}",
                             f"--readings={one_path}",
                             f"--report={tmp_path / 'one_report.binpb'}",
                         ],
@@ -371,7 +387,7 @@ class ParallelResistorDropsTest(unittest.TestCase):
                             f"--circuit={circuit_path}",
                             f"--pdk={pdk_name}",
                             f"--descriptor={descriptor_path}",
-                            f"--simulation={simulation_path}",
+                            f"--extraction={extraction_path}",
                             f"--readings={both_path}",
                             f"--report={tmp_path / 'both_report.binpb'}",
                         ],
@@ -390,7 +406,13 @@ class ParallelResistorDropsTest(unittest.TestCase):
 
         self.assertEqual(sorted(seen), sorted(_PDKS))
 
-    def test_missing_simulation_flag_is_refused(self) -> None:
+    def test_parallel_resistors_without_their_typed_sizes_are_refused(
+        self,
+    ) -> None:
+        """Without the extraction's typed result, as of readings of a
+        netlist of text, the parallel resistors have no sizes to tell them
+        apart by, and both programs refuse their drops, where #178 refused a
+        command line without the simulator's configuration."""
         symmetry_report = _runfile(os.environ["SYMMETRY_REPORT"])
         group_lines = _runfile(os.environ["GROUP_LINES"])
         seen: list[str] = []
@@ -400,6 +422,7 @@ class ParallelResistorDropsTest(unittest.TestCase):
                 circuit_loc,
                 descriptor_loc,
                 _extracted_loc,
+                _extraction_loc,
                 readings_loc,
                 _report_loc,
             ) = argument.split("|")
@@ -409,6 +432,8 @@ class ParallelResistorDropsTest(unittest.TestCase):
                 descriptor_path = _runfile(descriptor_loc)
                 readings_path = _runfile(readings_loc)
                 out_path = Path(tmp) / "report.binpb"
+                refused = "tail: cannot attribute XX1.R+XX2.R: extracted card "
+                unsized = "has no size in the extraction's typed result"
 
                 res_report = subprocess.run(
                     [
@@ -424,8 +449,12 @@ class ParallelResistorDropsTest(unittest.TestCase):
                     text=True,
                     check=False,
                 )
-                self.assertEqual(res_report.returncode, 2, res_report.stderr)
-                self.assertIn("missing --simulation", res_report.stderr)
+                self.assertEqual(res_report.returncode, 1, res_report.stderr)
+                self.assertIn(
+                    "ledare.signoff.symmetry.mirror.MirrorError: " + refused,
+                    res_report.stderr,
+                )
+                self.assertIn(unsized, res_report.stderr)
 
                 res_lines = subprocess.run(
                     [
@@ -436,10 +465,20 @@ class ParallelResistorDropsTest(unittest.TestCase):
                     ],
                     capture_output=True,
                     text=True,
-                    check=False,
+                    check=True,
                 )
-                self.assertEqual(res_lines.returncode, 2, res_lines.stderr)
-                self.assertIn("missing --simulation", res_lines.stderr)
+                (error,) = [
+                    line
+                    for line in res_lines.stdout.splitlines()
+                    if line.startswith("ERR ")
+                ]
+                _, class_name, words = error.split(" ")
+                self.assertEqual(
+                    class_name, "ledare.signoff.symmetry.mirror.MirrorError"
+                )
+                said = bytes.fromhex(words).decode()
+                self.assertIn(refused, said)
+                self.assertIn(unsized, said)
 
         self.assertEqual(sorted(seen), sorted(_PDKS))
 

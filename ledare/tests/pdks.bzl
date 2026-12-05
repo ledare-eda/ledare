@@ -107,6 +107,7 @@ PDK_TARGETS = {
         signoff_tool_config = "//pdks/gf180mcuD:signoff_tool_config",
         simulation_binpb = "//pdks/gf180mcuD:gf180mcuD_simulation_binpb",
         simulator = "//pdks/gf180mcuD:ngspice",
+        simulator_facts = "//pdks/gf180mcuD:ngspice_facts",
         stress_coefficients = {
             "estimated_diffusion_stress": "//pdks/gf180mcuD:gf180mcuD_estimated_diffusion_stress_coefficients",
         },
@@ -222,6 +223,7 @@ PDK_TARGETS = {
         signoff_tool_config = "//pdks/sky130A:signoff_tool_config",
         simulation_binpb = "//pdks/sky130A:sky130A_simulation_binpb",
         simulator = "//pdks/sky130A:ngspice",
+        simulator_facts = "//pdks/sky130A:ngspice_facts",
         stress_coefficients = {},
         stress_coefficients_binpb = {},
         voltages_config = "//pdks/sky130A:sky130A_voltages_config",

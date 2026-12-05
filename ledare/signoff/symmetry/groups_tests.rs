@@ -348,7 +348,7 @@ fn a_pair_s_group_is_compared_as_mirror_py_compares_it() {
         &cards(&read),
         &pair(&[&["M2", "M1"], &["X1"]]),
         &Pdk::default(),
-        &Simulation::default(),
+        &Sizes::new(),
         &uncalibrated,
     )
     .unwrap();
@@ -404,7 +404,7 @@ fn a_pair_s_group_is_compared_as_mirror_py_compares_it() {
         &cards(&read),
         &pair(&[&["M1", "M2"]]),
         &Pdk::default(),
-        &Simulation::default(),
+        &Sizes::new(),
         &calibrated,
     )
     .unwrap();
@@ -439,7 +439,7 @@ fn a_pair_s_group_is_compared_as_mirror_py_compares_it() {
         &cards(&read),
         &pair(&[&["M1", "M2"]]),
         &Pdk::default(),
-        &Simulation::default(),
+        &Sizes::new(),
         &off,
     )
     .unwrap_err();
@@ -583,7 +583,7 @@ fn drops_of(
         &cards(&netlist),
         &package,
         &Pdk::default(),
-        &Simulation::default(),
+        &Sizes::new(),
         &calibrated_at(&names, amperes, per_finger),
     )?;
     Ok(found[0].rules[0].clone())
@@ -692,6 +692,25 @@ fn netlist_of(lines: &[&str]) -> Netlist {
     }
 }
 
+/// The width and the length of the synthetic `rcell` and `ccell` passives,
+/// which their schematic devices and their extracted cards share
+/// (`synthetic_sizes`).
+const SYNTHETIC_NM: i64 = 1000;
+
+/// The sizes that the extraction's typed result gives the synthetic passives
+/// of `read`, each `rcell` and `ccell` card's: `SYNTHETIC_NM` by
+/// `SYNTHETIC_NM`.
+fn synthetic_sizes(read: &Netlist) -> Sizes {
+    (cards(read).iter())
+        .filter_map(|card| {
+            let words = net_names::Card::words(card);
+            let cell = words.iter().rev().find(|word| !word.contains('='))?;
+            matches!(cell.as_str(), "rcell" | "ccell")
+                .then(|| (words[0].clone(), (SYNTHETIC_NM, SYNTHETIC_NM)))
+        })
+        .collect()
+}
+
 fn resistor_device(name: &str, a: &str, b: &str, body: &str) -> Device {
     Device {
         name: name.to_string(),
@@ -700,6 +719,8 @@ fn resistor_device(name: &str, a: &str, b: &str, body: &str) -> Device {
             b: b.into(),
             body: body.into(),
             cell: "rcell".into(),
+            width_nm: SYNTHETIC_NM,
+            length_nm: SYNTHETIC_NM,
             multiplier: 1,
             ..Default::default()
         }))),
@@ -714,6 +735,8 @@ fn capacitor_device(name: &str, a: &str, b: &str) -> Device {
             a: a.into(),
             b: b.into(),
             cell: "ccell".into(),
+            width_nm: SYNTHETIC_NM,
+            length_nm: SYNTHETIC_NM,
             multiplier: 1,
             ..Default::default()
         }))),
@@ -806,7 +829,7 @@ fn tail_drops(
         &cards(&read),
         &package,
         &Pdk::default(),
-        &Simulation::default(),
+        &synthetic_sizes(&read),
         &calibrated,
     )
     .unwrap();
@@ -994,7 +1017,8 @@ fn cross_instance_swapped_parallel_resistors_add_currents() {
         &[
             "XM1 outp inp tail.m1 vss nfet w=1",
             "XM2 outn inn tail.m2 vss nfet w=1",
-            "XR tail.m1 vss vss rcell",
+            "XR1 tail.m1 vss vss rcell",
+            "XR2 tail.m1 vss vss rcell",
             "R_1 tail tail.m1 10",
             "R_2 tail tail.m2 10",
         ],
@@ -1003,8 +1027,9 @@ fn cross_instance_swapped_parallel_resistors_add_currents() {
             ("XX2.R1", &[("a", -1e-3), ("b", 1e-3)]),
         ],
     );
-    // XX1.R1.a (+1 mA) + XX2.R1.b (+1 mA) = 2 mA drawn at tail.m1 alongside
-    // M1.s (-1 mA) -> -10 mV at tail.m1 vs +10 mV at tail.m2.
+    // XX1.R1.a (+1 mA) + XX2.R1.b (+1 mA) = 2 mA drawn at tail.m1, each card
+    // of the two, which their sizes can't tell apart, a half of it,
+    // alongside M1.s (-1 mA) -> -10 mV at tail.m1 vs +10 mV at tail.m2.
     assert!(
         (found.value - (-10e-3)).abs() < 1e-12 && (found.other_value - 10e-3).abs() < 1e-12,
         "{found:?}"
@@ -1024,7 +1049,8 @@ fn back_to_back_parallel_capacitors_with_dc_leakage_add_currents() {
         &[
             "XM1 outp inp tail.m1 vss nfet w=1",
             "XM2 outn inn tail.m2 vss nfet w=1",
-            "XC tail.m1 vss ccell",
+            "XC1 tail.m1 vss ccell",
+            "XC2 vss tail.m1 ccell",
             "R_1 tail tail.m1 10",
             "R_2 tail tail.m2 10",
         ],
@@ -1033,20 +1059,77 @@ fn back_to_back_parallel_capacitors_with_dc_leakage_add_currents() {
             ("C2", &[("a", -1e-3), ("b", 1e-3)]),
         ],
     );
-    // C1.a (+1 mA) + C2.b (+1 mA) = 2 mA leakage drawn at tail.m1 alongside
-    // M1.s (-1 mA) -> -10 mV at tail.m1 vs +10 mV at tail.m2.
+    // C1.a (+1 mA) on XC1 + C2.b (+1 mA) on XC2, each card by its plates'
+    // order, = 2 mA leakage drawn at tail.m1 alongside M1.s (-1 mA) -> -10
+    // mV at tail.m1 vs +10 mV at tail.m2.
     assert!(
         (found.value - (-10e-3)).abs() < 1e-12 && (found.other_value - 10e-3).abs() < 1e-12,
         "{found:?}"
     );
 }
 
-/// A test PDK: its descriptor and its `ledare.Simulation`, whose unit of
-/// length the extracted cards state the passives' sizes in; it derefs to
-/// the descriptor.
+/// A test PDK: its descriptor and its netlists' unit of length, in metres,
+/// which the extracted cards state the passives' sizes in; it derefs to the
+/// descriptor.
 struct TestPdk {
     descriptor: Pdk,
-    simulation: Simulation,
+    length_unit_m: f64,
+}
+
+/// The sizes that the extraction's typed result gives the passives of
+/// `read`, the readings' netlist, on `pdk`, by their cards' names: each PDK
+/// resistor's and capacitor's width and length parameters, as its class
+/// names them (a fixed width its class's), in `pdk`'s unit of length, in
+/// whole nanometres, rounded half to even, as the extraction measures them
+/// (ledare/toolbox/extraction/sizes.rs, which these tests stand in for).
+fn sizes_of(pdk: &TestPdk, read: &Netlist) -> Sizes {
+    let mut geometry: HashMap<&str, (String, String, i64)> = HashMap::new();
+    for r in &pdk.resistor_classes {
+        let spice = r.spice.as_option().cloned().unwrap_or_default();
+        geometry.insert(
+            &r.cell,
+            (
+                spice.width.to_lowercase(),
+                spice.length.to_lowercase(),
+                r.fixed_width_nm,
+            ),
+        );
+    }
+    for c in &pdk.capacitor_classes {
+        let spice = c.spice.as_option().cloned().unwrap_or_default();
+        let found = (spice.width.to_lowercase(), spice.length.to_lowercase(), 0);
+        geometry.insert(&c.cell, found.clone());
+        geometry.insert(&c.extracted_cell, found);
+    }
+    let nm = |value: &str| -> Option<i64> {
+        let read = net_names::number(value, 0).ok()? * pdk.length_unit_m * 1e9;
+        let rounded = read.round_ties_even();
+        (rounded >= 1.0).then_some(rounded as i64)
+    };
+    let mut found = Sizes::new();
+    for card in cards(read) {
+        let words = net_names::Card::words(&card);
+        let parameters: HashMap<String, &str> = (words.iter())
+            .filter_map(|word| word.split_once('='))
+            .map(|(name, value)| (name.to_lowercase(), value))
+            .collect();
+        let Some(cell) = words.iter().rev().find(|word| !word.contains('=')) else {
+            continue;
+        };
+        let Some((width, length, fixed)) = geometry.get(cell.as_str()) else {
+            continue;
+        };
+        let width_nm = if width.is_empty() {
+            (*fixed > 0).then_some(*fixed)
+        } else {
+            parameters.get(width).and_then(|value| nm(value))
+        };
+        let length_nm = parameters.get(length).and_then(|value| nm(value));
+        if let (Some(width_nm), Some(length_nm)) = (width_nm, length_nm) {
+            found.insert(words[0].clone(), (width_nm, length_nm));
+        }
+    }
+    found
 }
 
 impl std::ops::Deref for TestPdk {
@@ -1065,10 +1148,7 @@ impl std::ops::DerefMut for TestPdk {
 
 fn gf180_pdk() -> TestPdk {
     TestPdk {
-        simulation: Simulation {
-            length_unit_m: 1.0,
-            ..Default::default()
-        },
+        length_unit_m: 1.0,
         descriptor: Pdk {
             name: "gf180mcuD".into(),
             device_classes: vec![DeviceClass {
@@ -1121,10 +1201,7 @@ fn gf180_pdk() -> TestPdk {
 
 fn sky130_pdk() -> TestPdk {
     TestPdk {
-        simulation: Simulation {
-            length_unit_m: 1e-6,
-            ..Default::default()
-        },
+        length_unit_m: 1e-6,
         descriptor: Pdk {
             name: "sky130A".into(),
             device_classes: vec![DeviceClass {
@@ -1322,7 +1399,13 @@ fn pdk_tail_drops(
         ..Default::default()
     };
     let read = netlist_of(lines);
-    let found = compare_groups(&cards(&read), &package, pdk, &pdk.simulation, &calibrated)?;
+    let found = compare_groups(
+        &cards(&read),
+        &package,
+        pdk,
+        &sizes_of(pdk, &read),
+        &calibrated,
+    )?;
     Ok(found[0].rules[0].comparisons[0].clone())
 }
 
@@ -1779,7 +1862,7 @@ fn unattributable_cards_are_refused_loudly() {
         );
     };
 
-    // 1. Unsized-card boundary on a configured PDK:
+    // 1. Unsized-card boundary:
     //    - A singleton passive card needs no dimensions.
     //    - Multiple unsized cards of one schematic passive need no dimensions.
     //    - Parallel passives (same size or different sizes) require dimensions.
@@ -1860,7 +1943,7 @@ fn unattributable_cards_are_refused_loudly() {
                 ("R2", &[("a", 1e-3), ("b", -1e-3)]),
             ],
         ),
-        "has no r_width or r_length",
+        "extracted card XR1 (ppolyf_u_1k) has no size in the extraction's typed result",
     );
     expect_mirror(
         pdk_tail_drops(
@@ -1884,10 +1967,12 @@ fn unattributable_cards_are_refused_loudly() {
                 ("R2", &[("a", 2e-3), ("b", -2e-3)]),
             ],
         ),
-        "has no r_width or r_length",
+        "extracted card XR1 (ppolyf_u_1k) has no size in the extraction's typed result",
     );
 
-    // 2. Malformed / zero / partial size parameter on a multi-card or parallel passive.
+    // 2. A card that the extraction gave no size, of a zero or a partial size
+    // parameter, beside one that it sized, on a multi-card or parallel
+    // passive.
     expect_mirror(
         pdk_tail_drops(
             &gf,
@@ -1910,7 +1995,7 @@ fn unattributable_cards_are_refused_loudly() {
                 ("R2", &[("a", 2e-3), ("b", -2e-3)]),
             ],
         ),
-        "unreadable r_width=0u",
+        "some extracted cards have sizes and others do not (XR1 has no size)",
     );
     expect_mirror(
         pdk_tail_drops(
@@ -1935,10 +2020,11 @@ fn unattributable_cards_are_refused_loudly() {
             1e-3,
             &[("R1", &[("a", 2e-3), ("b", -2e-3)])],
         ),
-        "has no r_length",
+        "some extracted cards have sizes and others do not (XR1a has no size)",
     );
 
-    // 3. Unknown cell on a configured PDK for parallel passives.
+    // 3. A cell of no PDK class, which the extraction sizes none of, for
+    // parallel passives.
     expect_mirror(
         pdk_tail_drops(
             &gf,
@@ -1961,7 +2047,7 @@ fn unattributable_cards_are_refused_loudly() {
                 ("R2", &[("a", 2e-3), ("b", -2e-3)]),
             ],
         ),
-        "no geometry specification in the PDK",
+        "extracted card XR1 (mystery_res) has no size in the extraction's typed result",
     );
 
     // 4. Extracted card size matches no schematic member.

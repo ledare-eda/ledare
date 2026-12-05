@@ -6,14 +6,17 @@
 //! check.py's `symmetry-report` was (proposals/done/layout_in_rust.md, step 16h):
 //!
 //!     symmetry_report report --circuit=<path> --pdk=gf180mcuD
-//!         --descriptor=<path> --simulation=<path> --readings=<path>
+//!         --descriptor=<path> [--extraction=<path>] --readings=<path>
 //!         --report=<path>
 //!
-//! It reads the PDK's descriptor and its `ledare.Simulation`, in whose unit
-//! of length the extracted cards state the passives' sizes that the drops
-//! attribute currents by, which its action gives, so that the
+//! It reads the PDK's descriptor, which its action gives, so that the
 //! program, which every block's action of every PDK runs, carries none;
-//! the circuit that the block's layout action drew; and the check's
+//! the block's extraction's typed result (`--extraction`), whose passives'
+//! sizes in whole nanometres the drops attribute currents by
+//! (extraction.proto's `Device.size`), so that it reads no setting of the
+//! simulator's, where it is given (a fixture's netlist of text has none,
+//! and parallel passives without their sizes are refused); the circuit
+//! that the block's layout action drew; and the check's
 //! readings (symmetry_readings.proto), the extracted netlist's cards among
 //! them, so that it carries no SPICE parser; and writes the report that
 //! the crate `signoff_symmetry` assembles (`report`), binary, whether or
@@ -45,10 +48,10 @@ use buffa::Message;
 use calibration_asked_rust_proto::ledare::CalibrationAsked;
 use calibration_asked_rust_proto::ledare::calibration_asked::{Request, request};
 use circuit_rust_proto::ledare::Package;
+use extraction_rust_proto::ledare::Extraction;
 use signoff_command::{Help, Option_, Program, Refused, Stored, Style, parse_with};
 use signoff_pool_program::{Arguments, DEFERRED, descriptor, failed, message, write};
 use signoff_symmetry::calibration::{Asked, Asking, InProcess, PassiveUnit};
-use simulation_rust_proto::ledare::Simulation;
 use symmetry_readings_rust_proto::ledare::SymmetryReadings;
 use symmetry_readings_rust_proto::ledare::symmetry_readings::{Sigma, Unit};
 
@@ -65,16 +68,17 @@ const STYLE: Style = Style {
 };
 
 /// `report`'s options: the circuit, the PDK by its name, a text, not
-/// empty, and its descriptor's file, the readings and where the report
-/// goes; and the calibration's answers so far and where its next requests
-/// go, together. The files paths.
+/// empty, and its descriptor's file, the block's extraction's typed result
+/// where it has one, the readings and where the report goes; and the
+/// calibration's answers so far and where its next requests go, together.
+/// The files paths.
 fn options(_: &str) -> Vec<Option_> {
     let path = |name: &'static str, required: bool| Option_::stored(name, required).path();
     vec![
         path("--circuit", true),
         Option_::stored("--pdk", true).nonempty(),
         path("--descriptor", true),
-        path("--simulation", true),
+        path("--extraction", false),
         path("--readings", true),
         path("--report", true),
         path("--calibration", false).together("calibration"),
@@ -90,7 +94,7 @@ struct Given {
     circuit: PathBuf,
     pdk: String,
     descriptor: PathBuf,
-    simulation: PathBuf,
+    extraction: Option<PathBuf>,
     readings: PathBuf,
     report: PathBuf,
     calibration: Option<PathBuf>,
@@ -106,7 +110,7 @@ fn arguments(argv: &[OsString]) -> Result<Given, Refused> {
         circuit: path("--circuit").unwrap_or_default(),
         pdk: given.one("--pdk").to_string(),
         descriptor: path("--descriptor").unwrap_or_default(),
-        simulation: path("--simulation").unwrap_or_default(),
+        extraction: path("--extraction"),
         readings: path("--readings").unwrap_or_default(),
         report: path("--report").unwrap_or_default(),
         calibration: path("--calibration"),
@@ -196,7 +200,13 @@ fn report(given: &Given) -> Result<Ended, String> {
         ..Default::default()
     };
     let pdk = descriptor(&named).map_err(|raised| failed(&raised))?;
-    let simulation: Simulation = message(&given.simulation).map_err(|raised| failed(&raised))?;
+    let sizes = match &given.extraction {
+        Some(path) => {
+            let extraction: Extraction = message(path).map_err(|raised| failed(&raised))?;
+            signoff_symmetry::sizes(&extraction)
+        }
+        None => signoff_symmetry::Sizes::new(),
+    };
     let package: Package = message(&given.circuit).map_err(|raised| failed(&raised))?;
     let readings: SymmetryReadings = message(&given.readings).map_err(|raised| failed(&raised))?;
     let in_process = match (&given.calibration, &given.asked) {
@@ -216,7 +226,7 @@ fn report(given: &Given) -> Result<Ended, String> {
     let found = signoff_symmetry::report::report(
         &package,
         &pdk,
-        &simulation,
+        &sizes,
         &readings,
         in_process.as_ref().map(|(given, _)| given),
     );
@@ -268,7 +278,7 @@ mod tests {
     }
 
     const USAGE: &str = "usage: symmetry_report report --circuit=CIRCUIT --pdk=PDK \
-                         --descriptor=DESCRIPTOR --simulation=SIMULATION --readings=READINGS \
+                         --descriptor=DESCRIPTOR [--extraction=EXTRACTION] --readings=READINGS \
                          --report=REPORT [--calibration=CALIBRATION --asked=ASKED]\n";
 
     /// The two lines of a refused command line, its usage and why.
@@ -285,7 +295,7 @@ mod tests {
         "--circuit=c",
         "--pdk=p",
         "--descriptor=d",
-        "--simulation=s",
+        "--extraction=x",
         "--readings=r",
         "--report=o",
     ];
@@ -299,7 +309,7 @@ mod tests {
                 circuit: PathBuf::from("c"),
                 pdk: "p".to_string(),
                 descriptor: PathBuf::from("d"),
-                simulation: PathBuf::from("s"),
+                extraction: Some(PathBuf::from("x")),
                 readings: PathBuf::from("r"),
                 report: PathBuf::from("o"),
                 calibration: None,
@@ -325,7 +335,16 @@ mod tests {
         );
         assert_eq!(
             why(&argv(&["report", "--pdk=p"])),
-            error("missing --circuit, --descriptor, --simulation, --readings, --report")
+            error("missing --circuit, --descriptor, --readings, --report")
+        );
+        // A fixture's netlist of text has no typed result.
+        let without = [&FILES[..4], &FILES[5..]].concat();
+        assert_eq!(arguments(&argv(&without)).unwrap().extraction, None);
+        // `--simulation`, which gave the netlists' unit of length until the
+        // extraction's typed result gave the passives' sizes, is refused.
+        assert_eq!(
+            why(&argv(&[&without[..], &["--simulation=s"]].concat())),
+            error("unexpected option \"--simulation\"")
         );
         assert_eq!(
             why(&argv(&[&FILES[..], &["--asked=a"]].concat())),

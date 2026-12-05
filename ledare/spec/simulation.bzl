@@ -1216,10 +1216,12 @@ def _runner_first(ctx, info, of_data, pdk, cells, name):
     mismatch_names = sorted([e.name for e in pdk_info.estimates if e.fills == "mismatch"])
     stress_names = sorted([e.name for e in pdk_info.estimates if e.fills == "stress"])
 
-    # The manifest names the simulator's configuration, which the block
-    # under test copies beside the descriptor (`BlockUnderTest.simulation`).
+    # The manifest names the simulator's configuration and what Ledare's
+    # planning reads of the simulator, which the block under test copies
+    # beside the descriptor (`BlockUnderTest.simulation` and `facts`), and
+    # whose cells with modelled mismatch its places read.
     pdk_inputs = (
-        [pdk_info.manifest, pdk_info.descriptor, pdk_info.simulator.config] +
+        [pdk_info.manifest, pdk_info.descriptor, pdk_info.simulator.config, pdk_info.simulator.facts] +
         [
             e.file
             for e in sorted(pdk_info.estimates, key = lambda e: e.name)

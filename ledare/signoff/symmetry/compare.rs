@@ -404,24 +404,24 @@ fn device_labels(
 
 /// One extracted device card matched to one or more schematic devices: its
 /// combined name (`M1a+M1b`), sorted schematic member names, matched extracted
-/// device (with cell mapped through `cells`), original SPICE card, and its
-/// terminals (excluding a MOSFET's bulk).
-pub(crate) struct ExtractedCard<'a> {
+/// device (with cell mapped through `cells`, its name the card's, by which
+/// the extraction's typed result gives its size), and its terminals
+/// (excluding a MOSFET's bulk).
+pub(crate) struct ExtractedCard {
     pub(crate) name: String,
     pub(crate) members: Vec<String>,
     pub(crate) extracted: names::Device,
-    pub(crate) card: &'a Card<'a>,
     pub(crate) terminals: Vec<Terminal>,
 }
 
 /// Matches extracted device cards against `package` (identical to
-/// `net_names::matched`, preserving each original `Card` for geometry reads)
-/// and resolves per-member terminal labels on every non-bulk pin.
-pub(crate) fn extracted_cards<'a>(
-    cards: &'a [Card<'a>],
+/// `net_names::matched`) and resolves per-member terminal labels on every
+/// non-bulk pin.
+pub(crate) fn extracted_cards(
+    cards: &[Card<'_>],
     package: &Package,
     cells: &HashMap<String, String>,
-) -> Result<Vec<ExtractedCard<'a>>, Raised> {
+) -> Result<Vec<ExtractedCard>, Raised> {
     let (mosfets, diodes) = (names::mosfet_cells(package), names::diode_cells(package));
     let mut grouped: HashMap<names::Key, Vec<names::Device>> = HashMap::new();
     for device in names::schematic_devices(package)? {
@@ -439,24 +439,21 @@ pub(crate) fn extracted_cards<'a>(
         .iter()
         .flat_map(|kind| devices::facts(*kind).extracted_prefixes.chars())
         .collect();
-    let mut extracted_all: Vec<(&'a Card<'a>, names::Device)> = Vec::new();
+    let mut extracted_all: Vec<names::Device> = Vec::new();
     for card in cards {
         if !prefixes.contains(&card.kind()?) {
             continue;
         }
         let nodes = card.nodes();
-        extracted_all.push((
-            card,
-            names::Device {
-                name: card.name()?.to_string(),
-                cell: card.value()?.to_string(),
-                nets: nodes.iter().map(|n| names::net(n, &nets)).collect(),
-                nodes: nodes.iter().map(|n| n.to_string()).collect(),
-            },
-        ));
+        extracted_all.push(names::Device {
+            name: card.name()?.to_string(),
+            cell: card.value()?.to_string(),
+            nets: nodes.iter().map(|n| names::net(n, &nets)).collect(),
+            nodes: nodes.iter().map(|n| n.to_string()).collect(),
+        });
     }
     let mut found = Vec::new();
-    for (card, mut extracted) in extracted_all {
+    for mut extracted in extracted_all {
         if let Some(cell) = cells.get(&extracted.cell) {
             extracted.cell = cell.clone();
         }
@@ -496,7 +493,6 @@ pub(crate) fn extracted_cards<'a>(
             name,
             members,
             extracted,
-            card,
             terminals,
         });
     }
