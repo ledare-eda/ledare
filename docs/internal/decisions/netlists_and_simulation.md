@@ -819,11 +819,11 @@ block's LedareBlockInfo has a layout and the check no cells; specs.md, "A spec
 check before layout reads none of the block's layout, ..."). `<check>_report`
 (`spec_report` in ledare/spec/report.bzl) checks the spec from the same provider
 and the pool, which says how many stages it has, whether it left those tests
-out, and gives its block under test and extractions, in its shards' actions. The test, a
-py_test of ledare/spec/reading.py, gets the reports' paths in the runfiles,
-`$(rlocationpaths)` of `<check>_report`, as their number, the shards', is chosen
-when BUILD files load. The runner, Rust, plans and reports (specs.md, "The
-runner"), each type's program answers its calls with its plans
+out, and gives its block under test and extractions, in its shards' actions. The
+test, a py_test of ledare/spec/reading.py, gets the reports' paths in the
+runfiles, `$(rlocationpaths)` of `<check>_report`, as their number, the shards',
+is chosen when BUILD files load. The runner, Rust, plans and reports (specs.md,
+"The runner"), each type's program answers its calls with its plans
 (`LedareMeasurementCalls`), and the pool's Rust deck compiler action
 (`LedareMeasurementCompile`, `//ledare/toolbox/ngspice/compile:compile_rust`,
 per type and round) compiles those plans (`--plans`) against round 0's

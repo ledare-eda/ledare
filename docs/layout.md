@@ -192,9 +192,11 @@ A parent of the block lists them too, in its own exceptions file, as its cells
 hold them.
 
 **What fails** is reported at the diagram's places, and fails the action, so
-nothing that reads the layout builds. The front end's diagnostics and the
-expansion's refusals are the programs', each at its line with carets under its
-place:
+nothing that reads the layout builds. The spec check before layout reads none of
+the layout, so `:<block>_<pdk>` still builds and runs on the schematic, leaving
+the tests that need the drawn layout, its area's and its gradients', to the
+check after layout. The front end's diagnostics and the expansion's refusals are
+the programs', each at its line with carets under its place:
 
 ```text
 @ledare//ledare/tests/stick_block_test:drawn: its stick diagram fails in the variant:
