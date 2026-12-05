@@ -52,9 +52,10 @@ const EXPECTED_CHECKS: [(&str, &[&str]); 35] = [
 ];
 
 /// `finish`'s records, in base's order.
-const EXPECTED_RECORDS: [&str; 18] = [
+const EXPECTED_RECORDS: [&str; 19] = [
     "named_dummies",
     "turned",
+    "units",
     "single_cuts",
     "guard_rings",
     "tap_rows",

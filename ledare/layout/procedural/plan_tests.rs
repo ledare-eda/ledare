@@ -743,3 +743,214 @@ def layout():
         "subcell refusal must not offer `images`: {message}"
     );
 }
+
+// ---- A capacitor drawn in part ----
+
+/// The fixtures' inputs of `text` with capacitors that rows of capacitor
+/// units draw in part beside C0, each 5 um square but CL, 5 by 8 um: CA, of
+/// 4 units from outp to vss; CB, of 2 from mid to vss; CC, of 1 from mid to
+/// bias, so that mid is CB's and CC's alone; and CL, of 2 from outn to vss.
+fn units_inputs(text: &str) -> crate::Inputs {
+    use circuit_rust_proto::ledare::{Device, PdkCapacitor, device, module};
+    let mut package = crate::testing::package();
+    let top = package.top.clone();
+    let block = (package.modules.iter_mut())
+        .find(|m| m.name == top)
+        .expect("the block's module");
+    let Some(module::Body::Netlist(netlist)) = &mut block.body else {
+        panic!("the block's netlist");
+    };
+    let template = netlist
+        .devices
+        .iter()
+        .find_map(|d| match &d.kind {
+            Some(device::Kind::PdkCapacitor(c)) if d.name == "C0" => Some(c.as_ref().clone()),
+            _ => None,
+        })
+        .expect("C0");
+    for (name, a, b, length_nm, multiplier) in [
+        ("CA", "outp", "vss", 5000, 4),
+        ("CB", "mid", "vss", 5000, 2),
+        ("CC", "mid", "bias", 5000, 1),
+        ("CL", "outn", "vss", 8000, 2),
+    ] {
+        netlist.devices.push(Device {
+            name: name.to_string(),
+            kind: Some(device::Kind::PdkCapacitor(Box::new(PdkCapacitor {
+                a: a.to_string(),
+                b: b.to_string(),
+                length_nm,
+                multiplier,
+                ..template.clone()
+            }))),
+            ..Default::default()
+        });
+    }
+    netlist.nets.push("mid".to_string());
+    crate::Inputs::new(
+        NAME,
+        text.to_string(),
+        crate::testing::parameters(),
+        package,
+        crate::testing::pdk(),
+    )
+    .expect("the inputs")
+}
+
+/// A script whose subcell `s` draws `s`'s units and places `t`, which
+/// draws `t`'s, and whose own layout draws the fixtures' devices, `own`'s
+/// units, CL's two units turned as `turned` says, and places `s` and `u`,
+/// which draws `u`'s units.
+fn tiles(t: &str, s: &str, u: &str, own: &str, turned: &str) -> String {
+    format!(
+        r#"def t():
+    """Units of `t`'s."""
+    place_rows([capacitor_units("t", "{t}", legs = "down")])
+
+def s():
+    """Units of `s`'s, over `t`."""
+    place_rows([capacitor_units("s", "{s}", legs = "down"), cells("ts", t)])
+
+def u():
+    """Units of `u`'s."""
+    place_rows([capacitor_units("u", "{u}", legs = "down")])
+
+def layout():
+    """The fixtures' devices, units of its own, `s` and `u`."""
+    place_rows([
+        rail("top", "vdd"),
+        row("loads", "M3 M4", sd = "down"),
+        row("pair", "M1 M2", sd = "up"),
+        row("tail", "M0", sd = "up"),
+        resistors("bias", "R0 R1 R2"),
+        capacitors("cap", "C0", contacts = "left"),
+        capacitor_units("own", "{own}", legs = "down"{turned}),
+        cells("ss", s),
+        cells("us", u),
+    ])
+"#
+    )
+}
+
+/// The plan of `text` with [`units_inputs`], at a depth of 2, each
+/// subcell's level, part and units a line, or each error rendered at its
+/// place.
+fn units_shown(text: &str) -> String {
+    match plan(&units_inputs(text).with_depth(2)) {
+        Ok(plan) => plan
+            .subcells
+            .iter()
+            .map(|(level, part)| {
+                let units: Vec<String> = (part.units.iter())
+                    .map(|u| format!("{} {}", u.device, u.count))
+                    .collect();
+                format!(
+                    "{level} {}: devices {:?}, units {units:?}, ports {:?}\n",
+                    part.name, part.devices, part.ports
+                )
+            })
+            .collect(),
+        Err(diagnostics) => diagnostics
+            .iter()
+            .map(|diagnostic| diagnostic.render(NAME, text))
+            .collect(),
+    }
+}
+
+#[test]
+fn a_part_counts_the_units_that_its_subtree_draws_of_a_capacitor_in_part() {
+    // CA's four units, one each in the block's own layout, `s`, its callee
+    // `t` and `u`; CB's two, one in `s` and one in `t`, whole in `s`'s
+    // subtree, so that mid, which CB and CC alone join, crosses `t`'s cut
+    // and not `s`'s.
+    assert_eq!(
+        units_shown(&tiles("CA CB", "CA CB CC", "CA", "CA CL CL", "")),
+        "2 t: devices [\"CA\", \"CB\"], units [\"CA 1\", \"CB 1\"], ports [\"mid\", \"outp\", \
+         \"vss\"]\n\
+         1 s: devices [\"CA\", \"CB\", \"CC\"], units [\"CA 2\"], ports [\"bias\", \"outp\", \
+         \"vss\"]\n\
+         1 u: devices [\"CA\"], units [\"CA 1\"], ports [\"outp\", \"vss\"]\n"
+    );
+}
+
+#[test]
+fn the_plan_refuses_units_in_part_that_sum_to_other_than_the_multiplier() {
+    let text = tiles("CA CB", "CA CA CB CC", "CA", "CA CL CL", "");
+    assert_eq!(
+        units_shown(&text).lines().next().unwrap_or_default(),
+        "test.stk.star:13:5: \"CA\" has 4 units in the schematic, but the layouts that draw it \
+         in rows of capacitor units draw 5 between them, 1 in the block's own layout, 1 in the \
+         subcell `t`, 2 in the subcell `s`, 1 in the subcell `u`: a capacitor drawn in part \
+         draws as many units in all as its multiplier"
+    );
+}
+
+#[test]
+fn the_plan_refuses_a_capacitor_that_isnt_square_turned_a_quarter_in_one_layout_alone() {
+    // CL's units in the block's own layout turned a quarter, and in `u`
+    // upright.
+    let text = tiles(
+        "CA CB",
+        "CA CB CC",
+        "CA CL",
+        "CA CL",
+        ", turned = {\"CL\": 90}",
+    );
+    assert_eq!(
+        units_shown(&text).lines().next().unwrap_or_default(),
+        "test.stk.star:11:17: \"CL\" isn't square, but its units in the block's own layout stand \
+         turned a quarter in the block's frame and those in the subcell `u` don't, each layout's \
+         rows' turn composed with the turns of the rows of cells that place it: turn them alike, \
+         a quarter and three quarters alike, as LVS compares one width and one length for all of \
+         a capacitor's units"
+    );
+    // Turned alike, three quarters in `u`.
+    let text = tiles(
+        "CA CB",
+        "CA CB CC",
+        "CA CL",
+        "CA CL",
+        ", turned = {\"CL\": 90}",
+    )
+    .replace(
+        "capacitor_units(\"u\", \"CA CL\", legs = \"down\")",
+        "capacitor_units(\"u\", \"CA CL\", legs = \"down\", turned = {\"CL\": 270})",
+    );
+    assert!(
+        units_shown(&text).starts_with("2 t:"),
+        "{}",
+        units_shown(&text)
+    );
+}
+
+#[test]
+fn the_plan_refuses_a_capacitor_in_a_row_of_its_own_and_in_units_elsewhere() {
+    let text = tiles("CA CB", "CA CB CC", "CA", "CL CL", "").replace(
+        "capacitors(\"cap\", \"C0\", contacts = \"left\"),",
+        "capacitors(\"cap\", \"C0\", contacts = \"left\"),\n        capacitors(\"whole\", \"CA\", \
+         contacts = \"left\"),",
+    );
+    assert_eq!(
+        units_shown(&text).lines().next().unwrap_or_default(),
+        "test.stk.star:3:17: \"CA\" is drawn by a row of its own in the block's own layout, and \
+         the subcell `t` draws units of it in rows of capacitor units: a capacitor that a row of \
+         its own draws is whole, in one layout, and only one that rows of capacitor units alone \
+         draw stands in part in several, each some of its units"
+    );
+}
+
+#[test]
+fn a_subcells_run_refuses_a_net_of_a_capacitor_in_part_that_it_doesnt_export() {
+    let text = tiles("CA CB", "CA CB CC", "CA", "CA CL CL", "");
+    let plan = plan(&units_inputs(&text).with_depth(2)).expect("the plan");
+    let (_, part) = (plan.subcells.iter())
+        .find(|(_, part)| part.name == "t")
+        .expect("t's part");
+    let inputs = units_inputs(&text).with_depth(2).of_subcell(part.clone());
+    assert_eq!(
+        ran(&inputs, &text),
+        "test.stk.star:1:5: \"mid\" crosses the cut of the subcell `t`, as \"CB\", of whose 2 \
+         units it draws 1, the rest standing outside it, joins it: the subcell exports it \
+         (`export`), and it doesn't"
+    );
+}

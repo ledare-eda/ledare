@@ -19,7 +19,7 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use buffa::Message;
-use cell_rust_proto::ledare::{Geometry, Placement, cell};
+use cell_rust_proto::ledare::{DrawnUnits, Geometry, Placement, cell};
 use cell_tree::Tree;
 use circuit_rust_proto::ledare::{Device, Module, device, intent, module, port};
 use draw_inputs::{Failure, Inputs, raised};
@@ -41,6 +41,8 @@ mod records;
 mod relaxed;
 #[path = "finishing_techniques.rs"]
 mod techniques_checks;
+#[path = "finishing_units.rs"]
+mod units;
 
 #[cfg(test)]
 #[path = "finishing_tests.rs"]
@@ -303,6 +305,8 @@ fn with_finishing<T>(
         cells,
         pad_passes: None,
         clearance_checks: 0,
+        drawn_units: Vec::new(),
+        plated: Vec::new(),
     };
     run(&mut steps)
 }
@@ -376,6 +380,17 @@ pub struct Finishing<'a, 't> {
     pub(crate) pad_passes: Option<Vec<PadPass>>,
     /// How many frames `stated_techniques` checked with `uncleared_rows`.
     pub(crate) clearance_checks: usize,
+    /// The top plates of the module's capacitors that the drawing draws,
+    /// its own and its subcells' records, each pool of capacitors that a
+    /// plate can't tell apart with its count, as `fingers` counted them,
+    /// which a subcell's own drawing records in its cell (`Geometry.units`).
+    drawn_units: Vec<DrawnUnits>,
+    /// Each of those capacitors with the units that it draws, a pool's
+    /// plates dealt to its capacitors by their counts in the drawing's plan,
+    /// as `fingers` checked them: what the drawing's tally of devices
+    /// (`Own::drawn`) holds of them, for the golden drawing, in place of its
+    /// rows' patterns' and its subcells' parts'.
+    plated: Vec<(String, i64)>,
 }
 
 impl Finishing<'_, '_> {
@@ -698,8 +713,18 @@ impl Finishing<'_, '_> {
         problems
     }
 
-    fn fingers(&self) -> Vec<String> {
+    /// Each device of the module that the cell draws other than its count
+    /// of: a MOSFET's fingers, a resistor's or a diode's as its rows drew
+    /// them, a MIM capacitor's units by the top plates that it draws
+    /// ([`Finishing::capacitor_units`]); and each that it draws and a
+    /// subcell's own drawing's part doesn't own.
+    fn fingers(&mut self) -> Vec<String> {
         let mut problems = Vec::new();
+        let inputs: &Inputs = self.inputs;
+        let rules = inputs.tech.pdk().layout.as_option().unwrap_or_else(|| {
+            <pdk_rust_proto::ledare::LayoutRules as buffa::DefaultInstance>::default_instance()
+        });
+        let pools = units::Pools::of(self.module, rules);
         let drawn_of = &self.drawing.own.drawn;
         for device in devices(self.module) {
             let mut drawn = drawn_of.get(&device.name).copied().unwrap_or(0);
@@ -711,6 +736,10 @@ impl Finishing<'_, '_> {
                         self.cell_name()
                     ));
                 }
+                continue;
+            }
+            // Counted by the top plates that the cell draws, below.
+            if pools.holds(&device.name) {
                 continue;
             }
             let expected = fingers_of(device);
@@ -729,7 +758,171 @@ impl Finishing<'_, '_> {
                 ));
             }
         }
+        let (found, drawn, plated) = self.capacitor_units(&pools);
+        problems.extend(found);
+        self.drawn_units = drawn;
+        self.plated = plated;
         problems
+    }
+
+    /// What the cell draws of each pool of `pools`, the module's capacitors
+    /// that a top plate can't tell apart: the top plates among its own
+    /// shapes, and what each subcell that it places records in its cell
+    /// (`Geometry.units`), which its own `finish` counted, each held to the
+    /// subcell's part's count, by the subcell's name; the sum held to the
+    /// cell's own count, the block's multipliers or a subcell's part's.
+    /// A subcell's record is of a pool whole, its capacitors as the pool
+    /// holds them, once, of a count more than none. The problems; each
+    /// pool's sum where it is more than none, which a subcell's own drawing
+    /// records; and each capacitor's units, its pool's sum dealt by the
+    /// capacitors' counts in the plan, which the checks held the sum to.
+    #[allow(clippy::type_complexity)]
+    fn capacitor_units(
+        &self,
+        pools: &units::Pools<'_>,
+    ) -> (Vec<String>, Vec<DrawnUnits>, Vec<(String, i64)>) {
+        let mut problems = Vec::new();
+        // The plates that the drawing's own rows turn a quarter, read in
+        // their capacitors' frames, as the recognition reads them by the
+        // turn that the cell records. A failure here is the `turned`
+        // record's too, which raises it.
+        let turned: BTreeSet<Rect> = (self.turned_devices().unwrap_or_default().iter())
+            .filter(|t| t.rotation % 180 != 0)
+            .flat_map(|t| t.plates.iter().map(|r| cell_tree::rect(Some(r))))
+            .collect();
+        let (own, joined) = pools.plates(&self.drawing.cell.shapes, &turned);
+        problems.extend(joined);
+        let mut total = own.clone();
+        // Each pool's plates that each subcell records, by its name.
+        let mut from: Vec<Vec<(&str, i64)>> = vec![Vec::new(); pools.devices.len()];
+        let mut subcells: Vec<&Placed> = self.placed.iter().filter(|p| p.subcell()).collect();
+        subcells.sort_by(|a, b| a.name.cmp(&b.name));
+        for p in subcells {
+            let Some(part) = p.part else { continue };
+            let mut recorded = vec![0_i64; pools.devices.len()];
+            let mut seen = vec![false; pools.devices.len()];
+            for entry in &p.tree.geometry(0).units {
+                let named = entry.devices.join(" and ");
+                let pool = (entry.devices.first().and_then(|d| pools.pool(d))).filter(|&k| {
+                    entry
+                        .devices
+                        .iter()
+                        .map(String::as_str)
+                        .eq(pools.devices[k].iter().copied())
+                });
+                let Some(k) = pool else {
+                    problems.push(format!(
+                        "the subcell {}'s cell records top plates of {named}, which aren't the \
+                         module's MIM capacitors that a top plate can't tell apart, each such \
+                         set whole",
+                        p.name
+                    ));
+                    continue;
+                };
+                if entry.count <= 0 || seen[k] {
+                    problems.push(format!(
+                        "the subcell {}'s cell records {} {} of {named}{}: a subcell's cell \
+                         records each set of capacitors that it draws plates of once, of a \
+                         count more than none",
+                        p.name,
+                        entry.count,
+                        units::plates_word(entry.count),
+                        if seen[k] { " again" } else { "" }
+                    ));
+                    continue;
+                }
+                seen[k] = true;
+                recorded[k] = entry.count;
+            }
+            for (k, devices) in pools.devices.iter().enumerate() {
+                let planned: i64 = (devices.iter())
+                    .map(|d| units::counted(part, d, pools.multiplier(d)))
+                    .sum();
+                if recorded[k] != planned {
+                    problems.push(format!(
+                        "the subcell {}'s cell records {} {} of {}, but its part counts {planned} \
+                         {}: a placer credits a subcell with the units that its own `finish` \
+                         counted, held to its plan",
+                        p.name,
+                        recorded[k],
+                        units::plates_word(recorded[k]),
+                        devices.join(" and "),
+                        if planned == 1 { "unit" } else { "units" }
+                    ));
+                }
+                if recorded[k] != 0 {
+                    from[k].push((p.name.as_str(), recorded[k]));
+                    total[k] = total[k].saturating_add(recorded[k]);
+                }
+            }
+        }
+        let mut drawn = Vec::new();
+        let mut plated = Vec::new();
+        for (k, devices) in pools.devices.iter().enumerate() {
+            // A subcell's own drawing counts those that its part names; a
+            // pool of none of them is the rows' check of what it owns.
+            let owned = devices.iter().any(|d| self.owns(d));
+            let expected: i64 = (devices.iter())
+                .map(|d| match self.part() {
+                    None => pools.multiplier(d),
+                    Some(part) => units::counted(part, d, pools.multiplier(d)),
+                })
+                .sum();
+            if owned && total[k] != expected {
+                let who = devices.join(" and ");
+                let in_part = devices.iter().any(|d| {
+                    self.part()
+                        .is_some_and(|p| p.units.iter().any(|u| u.device == *d))
+                });
+                problems.push(if from[k].is_empty() && !in_part && devices.len() == 1 {
+                    format!(
+                        "{who} has {expected} devices in the schematic but {} in the layout",
+                        total[k]
+                    )
+                } else {
+                    let counted_in = if self.part().is_some() {
+                        "the subcell's part"
+                    } else {
+                        "the schematic"
+                    };
+                    let mut of: Vec<String> = vec![format!("{} of its own shapes'", own[k])];
+                    of.extend(
+                        (from[k].iter()).map(|(name, n)| format!("{n} of the subcell {name}'s")),
+                    );
+                    format!(
+                        "{who} {} {expected} {} in {counted_in} but {} {} in the layout, {}",
+                        if devices.len() == 1 { "has" } else { "have" },
+                        if expected == 1 { "unit" } else { "units" },
+                        total[k],
+                        units::plates_word(total[k]),
+                        of.join(", ")
+                    )
+                });
+            }
+            if total[k] > 0 {
+                drawn.push(DrawnUnits {
+                    devices: devices.iter().map(|d| (*d).to_string()).collect(),
+                    count: total[k],
+                    ..Default::default()
+                });
+            }
+            // The pool's plates dealt to its capacitors: a pool of one all
+            // of them, one of several by their counts in the plan, which
+            // the checks above held the plates to.
+            for d in devices.iter() {
+                let units = match devices.len() {
+                    1 => total[k],
+                    _ => match self.part() {
+                        None => pools.multiplier(d),
+                        Some(part) => units::counted(part, d, pools.multiplier(d)),
+                    },
+                };
+                if units > 0 {
+                    plated.push(((*d).to_string(), units));
+                }
+            }
+        }
+        (problems, drawn, plated)
     }
 
     fn pins_on_metal(&self) -> Vec<String> {
@@ -1180,6 +1373,8 @@ fn record_steps(
         cells: Vec::new(),
         pad_passes: None,
         clearance_checks: 0,
+        drawn_units: Vec::new(),
+        plated: Vec::new(),
     };
     for step in record_names {
         steps.record(step).map_err(|stop| match stop {

@@ -103,6 +103,9 @@ fn placed(request: &message::PlaceRequest) -> Result<Placement, Failure> {
                 .collect()
         })
         .unwrap_or_default();
+    let units: BTreeMap<String, i64> = (request.units.iter())
+        .map(|u| (u.device.clone(), u.count))
+        .collect();
     let given = Given {
         tech: &tech,
         least,
@@ -123,6 +126,7 @@ fn placed(request: &message::PlaceRequest) -> Result<Placement, Failure> {
         single: &request.single,
         rows,
         fill_groups: &fill_groups,
+        units: &units,
     };
     let rail_widths: Vec<(String, Value)> = request
         .rail_widths

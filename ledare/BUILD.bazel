@@ -850,6 +850,7 @@ _PROTO_MODULES = {
     "ledare.tests.pdk_parameters_pb2": "//ledare/tests:pdk_parameters_py_pb2",
     "ledare.tests.requirements_files_test.required_pb2": "//ledare/tests/requirements_files_test:required_py_pb2",
     "ledare.tests.segment_fixture.segments_pb2": "//ledare/tests/segment_fixture:segments_py_pb2",
+    "ledare.tests.tiled_array_test.tiled_pb2": "//ledare/tests/tiled_array_test:tiled_py_pb2",
     "ledare.tests.transient_figures_test.kicked_pb2": "//ledare/tests/transient_figures_test:kicked_py_pb2",
     "ledare.tests.turned_passives_test.turned_rc_pb2": "//ledare/tests/turned_passives_test:turned_rc_py_pb2",
     "ledare.tests.variant_test.sized_pb2": "//ledare/tests/variant_test:sized_py_pb2",

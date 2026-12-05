@@ -1099,6 +1099,9 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
         request.cells = inputs.cells().to_vec();
         request.modules = rows_inputs::modules(inputs.package(), inputs.module());
         request.subcells = inputs.subcells().to_vec();
+        // Of a capacitor drawn in part, the units that this layout's own
+        // rows are to draw, as its part and its subcells' count them.
+        request.units = rows_inputs::own_units(inputs.module(), inputs.part(), &request.subcells);
         let stated_meets = recorder.meets.clone();
         drop(framed);
         drop(recorder);

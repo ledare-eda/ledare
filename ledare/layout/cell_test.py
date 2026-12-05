@@ -2179,6 +2179,10 @@ def _reference_from_library(library: cell_pb2.Library) -> Cell:
                 )
                 for s in proto.geometry.partial_same_metal
             ]
+            cell.units = [
+                cell_module.DrawnUnitsRecord(tuple(u.devices), u.count)
+                for u in proto.geometry.units
+            ]
             cell.gaps_alike = [_gaps_alike_record(s) for s in proto.geometry.gaps_alike]
             cell.least_widths = [
                 _relaxation_record(s) for s in proto.geometry.least_widths
@@ -2355,12 +2359,12 @@ class LibraryTest(unittest.TestCase):
         def moved_dummies(file: Any) -> None:
             (geometry,) = [m for m in file.message_type if m.name == "Geometry"]
             (dummies,) = [f for f in geometry.field if f.name == "dummies"]
-            dummies.number = 26
+            dummies.number = 30
 
         def drawn_after(file: Any) -> None:
             (geometry,) = [m for m in file.message_type if m.name == "Geometry"]
             (pins,) = [f for f in geometry.field if f.name == "pins"]
-            pins.number = 27
+            pins.number = 31
 
         def zigzag_rect(file: Any) -> None:
             (rect,) = [m for m in file.message_type if m.name == "Rect"]
@@ -2383,8 +2387,8 @@ class LibraryTest(unittest.TestCase):
                 optional_scope,
                 "Shape.scope has presence, which the encoder never writes",
             ),
-            (moved_dummies, "Geometry.dummies is numbered 26, not 4"),
-            (drawn_after, "Geometry.pins is numbered 27, not 3"),
+            (moved_dummies, "Geometry.dummies is numbered 30, not 4"),
+            (drawn_after, "Geometry.pins is numbered 31, not 3"),
             (zigzag_rect, "Shape.rect is a ledare.ZigzagRect, not a ledare.Rect"),
             (
                 grown_source,

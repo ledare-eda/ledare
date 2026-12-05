@@ -229,6 +229,17 @@ class TurnedDeviceRecord:
 
 
 @dataclass(frozen=True)
+class DrawnUnitsRecord:
+    """The top plates that a subcell's finished drawing draws of capacitors
+    that a plate can't tell apart, as its cell records them (cell.proto's
+    `DrawnUnits`): the capacitors, sorted, and how many plates, which its
+    placer holds to its part and credits it with."""
+
+    devices: tuple[str, ...]
+    count: int
+
+
+@dataclass(frozen=True)
 class RelaxationStatement:
     """A block's scoped reason for keeping a G13 minimum: by nets and
     layers, and, for a `no_end_pads` that names the routing's vias, by
@@ -373,6 +384,9 @@ class Cell(CellBase):
         # group, and those of the subcells that it flattened (see
         # cell.proto).
         self.partial_same_metal: list[PartialSameMetalStatement] = []
+        # A subcell's own drawing's top plates of the block's capacitors,
+        # which its placer credits it with (see cell.proto).
+        self.units: list[DrawnUnitsRecord] = []
         # The gaps between the rows held equal, each statement with its gaps
         # as they stand and its reason (see cell.proto).
         self.gaps_alike: list[GapsAlikeStatement] = []
@@ -471,6 +485,8 @@ class Cell(CellBase):
                     cell_pb2.SameMetalGroup(members=group) for group in partial.eligible
                 ],
             )
+        for drawn in self.units:
+            geometry.units.add(devices=drawn.devices, count=drawn.count)
         geometry.gaps_alike.extend(_gaps_alike_proto(held) for held in self.gaps_alike)
         geometry.least_widths.extend(_relaxation_proto(s) for s in self.least_widths)
         geometry.no_end_pads.extend(_relaxation_proto(s) for s in self.no_end_pads)
@@ -570,6 +586,9 @@ class Cell(CellBase):
                 tuple(tuple(g.members) for g in s.eligible),
             )
             for s in geometry.partial_same_metal
+        ]
+        self.units = [
+            DrawnUnitsRecord(tuple(u.devices), u.count) for u in geometry.units
         ]
         self.gaps_alike = [_gaps_alike_record(s) for s in geometry.gaps_alike]
         self.least_widths = [_relaxation_record(s) for s in geometry.least_widths]

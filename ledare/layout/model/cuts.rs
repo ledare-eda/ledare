@@ -233,6 +233,11 @@ pub struct Tree<S> {
     /// The devices and instances of the block's circuit, by name, each with
     /// what it is, in words, as "a MOSFET" or "an instance of a block".
     pub devices: BTreeMap<String, String>,
+    /// The capacitors of the block's circuit that rows of capacitor units
+    /// may draw, by name, each with what the rules read of it: those that
+    /// several layouts draw in part are held to it ([`Capacitor`]). Stick's
+    /// front end gives none, as no diagram draws rows of units.
+    pub capacitors: BTreeMap<String, Capacitor>,
     /// The circuit's pairs of devices or instances, symmetric and mirrored,
     /// each as declared, in the order declared: the schematic's, which no
     /// cut owns, as a pair split between two cuts is no one cut's.
@@ -254,15 +259,50 @@ pub struct Drawing<S> {
     /// stands: the block's own layout's whole, or a subcell's name where it
     /// is defined, a diagram's `def` or a script's.
     pub at: S,
-    /// The devices that its own rows draw, of transistors and passives, each
-    /// at its row, in the order of its rows.
+    /// The devices that its own rows draw whole, of transistors and
+    /// passives, each at its row, in the order of its rows: every one but
+    /// those of its rows of capacitor units (`units`).
     pub devices: Vec<Item<S>>,
+    /// The capacitors that its own rows of capacitor units draw, each with
+    /// the units that they hold of it, at the first row that holds one, in
+    /// the order of its rows: a capacitor may stand in part in several
+    /// layouts, each its own count of its units (docs/procedural_layouts.md,
+    /// "Subcells").
+    pub units: Vec<Units<S>>,
     /// The instances that its own rows of cells place, each at its row, in
     /// the order of its rows.
     pub instances: Vec<Item<S>>,
     /// The subcells that it calls, each at the row of cells that places it,
     /// in the order of its rows.
     pub calls: Vec<Call<S>>,
+}
+
+/// A capacitor that a layout's own rows of capacitor units draw
+/// ([`Drawing::units`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Units<S> {
+    /// The capacitor.
+    pub name: String,
+    /// The units of it that the layout's rows hold, every row's together.
+    pub count: i64,
+    /// Whether its rows turn its units a quarter, in the layout's own
+    /// frame, as the first row that holds one turns them: the rows'
+    /// placement holds a layout's rows of a capacitor that isn't square to
+    /// one turn.
+    pub quarter: bool,
+    /// The first row that holds one.
+    pub at: S,
+}
+
+/// What the rules read of a capacitor of the block's circuit
+/// ([`Tree::capacitors`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Capacitor {
+    /// Its multiplier, its units in all.
+    pub multiplier: i64,
+    /// Whether its width is its length, so that a unit turned a quarter is
+    /// of its size as LVS compares it.
+    pub square: bool,
 }
 
 /// A row of cells that places a subcell: its call.
@@ -367,8 +407,9 @@ impl<S> Cut<S> {
 
 impl<S> Tree<S> {
     /// What the subcell `index` of [`Tree::subcells`] owns: the devices and
-    /// instances that its own rows draw, and those that the subcells that it
-    /// calls own, at every level.
+    /// instances that its own rows draw, a capacitor of which they draw some
+    /// units among them, and those that the subcells that it calls own, at
+    /// every level.
     pub fn owns(&self, index: usize) -> BTreeSet<&str> {
         let mut found = BTreeSet::new();
         let mut seen = BTreeSet::new();
@@ -383,7 +424,8 @@ impl<S> Tree<S> {
                     .devices
                     .iter()
                     .chain(&drawing.instances)
-                    .map(|item| item.name.as_str()),
+                    .map(|item| item.name.as_str())
+                    .chain(drawing.units.iter().map(|u| u.name.as_str())),
             );
             pending.extend(
                 drawing
@@ -445,11 +487,20 @@ impl<S: Clone> Tree<S> {
     ///   subcells ([`Tree::has_subcells`]), one that none draws at the
     ///   block's layout (proposals/done/stick_hierarchy.md, "What a subcell is
     ///   drawn and checked against"). A layout without subcells leaves that
-    ///   to `Layout.finish`, which counts the devices that the cell draws;
+    ///   to `Layout.finish`, which counts the devices that the cell draws.
+    ///   But a capacitor that rows of capacitor units draw may stand in part
+    ///   in several layouts ([`Drawing::units`]), and is refused where a
+    ///   row of its own draws it in one of them;
+    /// - a capacitor drawn in part in rows of units, by several layouts or
+    ///   by a subcell alone short of its multiplier, has, between the
+    ///   layouts that draw it so, as many units as its multiplier, and of
+    ///   one that isn't square, every layout's units stand turned a quarter
+    ///   in the block's frame, or none, each layout's turn composed with its
+    ///   placements' ([`Tree::capacitors`]);
     /// - no pair of the schematic's, symmetric or mirrored, is split between
     ///   two layouts, which the rows' placement, checking each layout's rows
     ///   alone, wouldn't see, a subcell and one that it calls among them, as
-    ///   each is solved apart;
+    ///   each is solved apart: a member drawn in part by several is split;
     /// - a subcell is named as no device or instance of the block's circuit,
     ///   as its row places it as an instance of its name, which the
     ///   placement, the drawing and the flatten would take for the
@@ -464,7 +515,8 @@ impl<S: Clone> Tree<S> {
     /// - a subcell states no `pins_at`, as its pins are its placer's to
     ///   join, at no edge of the block's, and it waives, by
     ///   `allow_unrelated_conductors`, only a matched group that it draws
-    ///   whole itself: a group that several layouts draw, a subcell and one
+    ///   whole itself, every unit of every member in its own rows: a group
+    ///   that several layouts draw, a member's units among them, a subcell and one
     ///   that it calls among them, is the block's own layout's to waive, as
     ///   the block's cell is where matching measures it, but a placed
     ///   block's group, named by its members' paths, which the block draws
@@ -520,30 +572,59 @@ impl<S: Clone> Tree<S> {
         let drawings: Vec<&Drawing<S>> = std::iter::once(&self.block)
             .chain(self.subcells.iter().map(|s| &s.drawing))
             .collect();
+        // Whether the layout `k` draws `name` in rows of capacitor units.
+        let in_units = |k: usize, name: &str| drawings[k].units.iter().any(|u| u.name == name);
         // Each device and instance, the layout that draws it first and its
-        // row.
+        // row; each layout that draws it, in the layouts' order, as a
+        // capacitor that rows of capacitor units draw may stand in part in
+        // several; and where each layout draws it first.
         let mut owner: BTreeMap<&str, (usize, &S)> = BTreeMap::new();
+        let mut drawers: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+        let mut rows: BTreeMap<(&str, usize), &S> = BTreeMap::new();
         for (k, drawing) in drawings.iter().enumerate() {
-            for (what, list) in [("draws", &drawing.devices), ("places", &drawing.instances)] {
-                for item in list {
-                    match owner.get(item.name.as_str()) {
-                        Some(&(first, _)) if first != k => {
-                            if scope.planned() {
-                                found.push(Refusal::new(
-                                    item.at.clone(),
-                                    format!(
-                                        "{:?} is drawn by {} too: the block's layout and its \
-                                         subcells draw each device and place each instance once \
-                                         between them, and {} {what} it here",
-                                        item.name, names[first], names[k]
-                                    ),
-                                ));
-                            }
+            let items = (drawing.devices.iter())
+                .map(|i| ("draws", i.name.as_str(), &i.at, false))
+                .chain(
+                    (drawing.units.iter())
+                        .map(|u| ("draws units of", u.name.as_str(), &u.at, true)),
+                )
+                .chain(
+                    (drawing.instances.iter()).map(|i| ("places", i.name.as_str(), &i.at, false)),
+                );
+            for (what, name, at, units) in items {
+                let drawn = drawers.entry(name).or_default();
+                if !drawn.contains(&k) {
+                    drawn.push(k);
+                }
+                rows.entry((name, k)).or_insert(at);
+                match owner.get(name) {
+                    Some(&(first, _)) if first != k => {
+                        if !scope.planned() || (units && in_units(first, name)) {
+                            continue;
                         }
-                        Some(_) => {}
-                        None => {
-                            owner.insert(item.name.as_str(), (k, &item.at));
-                        }
+                        let message = if units || in_units(first, name) {
+                            let (whole, part) = if units { (first, k) } else { (k, first) };
+                            format!(
+                                "{name:?} is drawn by a row of its own in {}, and {} draws units \
+                                 of it in rows of capacitor units: a capacitor that a row of its \
+                                 own draws is whole, in one {layout}, and only one that rows of \
+                                 capacitor units alone draw stands in part in several, each some \
+                                 of its units",
+                                names[whole], names[part]
+                            )
+                        } else {
+                            format!(
+                                "{name:?} is drawn by {} too: the block's layout and its subcells \
+                                 draw each device and place each instance once between them, and \
+                                 {} {what} it here",
+                                names[first], names[k]
+                            )
+                        };
+                        found.push(Refusal::new(at.clone(), message));
+                    }
+                    Some(_) => {}
+                    None => {
+                        owner.insert(name, (k, at));
                     }
                 }
             }
@@ -570,25 +651,36 @@ impl<S: Clone> Tree<S> {
                 }
             }
         }
+        if scope.planned() {
+            found.extend(self.units_refused(&drawings, &names, layout));
+        }
         for (a, b) in self.pairs.iter().filter(|_| scope.planned()) {
-            let (Some(&(x, at_a)), Some(&(y, at_b))) =
-                (owner.get(a.as_str()), owner.get(b.as_str()))
-            else {
+            // Every layout that draws a member, whole or some of its
+            // units, in the layouts' order.
+            let mut layouts: Vec<usize> = [a, b]
+                .iter()
+                .filter_map(|member| drawers.get(member.as_str()))
+                .flatten()
+                .copied()
+                .collect();
+            layouts.sort_unstable();
+            layouts.dedup();
+            let (Some(&x), Some(&y)) = (layouts.first(), layouts.get(1)) else {
                 continue;
             };
-            if x == y {
-                continue;
-            }
             // At the row of the later layout's.
-            let at = if y > x { at_b } else { at_a };
+            let at = rows
+                .get(&(b.as_str(), y))
+                .or_else(|| rows.get(&(a.as_str(), y)))
+                .copied()
+                .expect("a layout of a member draws it at a row");
             found.push(Refusal::new(
                 at.clone(),
                 format!(
                     "the pair {a:?} and {b:?} is split between {} and {}: a pair stands in one \
                      {layout}, about its axis, as no statement holds a point of one solve \
                      against one of another",
-                    names[x.min(y)],
-                    names[x.max(y)]
+                    names[x], names[y]
                 ),
             ));
         }
@@ -642,7 +734,7 @@ impl<S: Clone> Tree<S> {
                 ));
             }
             if scope.ran(index) {
-                found.extend(self.statements_refused(cut, k, &owner, &names, words));
+                found.extend(self.statements_refused(cut, k, &drawers, &names, words));
             }
         }
         // A subcell turned a quarter, in a row of cells of the block's own
@@ -730,6 +822,117 @@ impl<S: Clone> Tree<S> {
         found
     }
 
+    /// The turn of each of `drawings`, the block's own layout's first, then
+    /// each subcell's, in its block's frame, in degrees, 0 to 270: each
+    /// subcell's row's turn of it composed with its placer's, from the
+    /// block's own layout down; a mirror turns no quarter.
+    fn turns(&self, drawings: &[&Drawing<S>]) -> Vec<i64> {
+        let mut turns = vec![0; drawings.len()];
+        let mut pending = vec![0];
+        let mut seen = BTreeSet::new();
+        while let Some(k) = pending.pop() {
+            if !seen.insert(k) {
+                continue;
+            }
+            for call in &drawings[k].calls {
+                if let Some(j) = self.subcells.iter().position(|s| s.name == call.subcell) {
+                    turns[j + 1] = (turns[k] + call.turn).rem_euclid(360);
+                    pending.push(j + 1);
+                }
+            }
+        }
+        turns
+    }
+
+    /// What the rules refuse of the capacitors that `drawings`, the block's
+    /// own layout's first, then each subcell's, named `names`, draw in part
+    /// in rows of capacitor units, several layouts some units each or a
+    /// subcell alone fewer than all, each refusal in the words of a front
+    /// end that calls a layout `layout`, in the capacitors' order:
+    ///
+    /// - their units, every layout's count together, other than the
+    ///   capacitor's multiplier, at the block's own layout, naming each
+    ///   layout's count, as no one layout's rows see the others';
+    /// - of a capacitor that isn't square, units that stand turned a
+    ///   quarter in one layout and not in another, each layout's rows' turn
+    ///   composed with its placements' (a quarter and three quarters
+    ///   agree), at the row of the later layout, as LVS compares one width
+    ///   and one length for all of a capacitor's units.
+    ///
+    /// A capacitor that one layout alone draws so, the block's own or a
+    /// subcell's every unit of it or more, is its rows' placement's to
+    /// count, as a layout without subcells's is.
+    fn units_refused(
+        &self,
+        drawings: &[&Drawing<S>],
+        names: &[String],
+        layout: &str,
+    ) -> Vec<Refusal<S>> {
+        let mut found = Vec::new();
+        let turns = self.turns(drawings);
+        for (name, capacitor) in &self.capacitors {
+            let drawn: Vec<(usize, &Units<S>)> = (drawings.iter().enumerate())
+                .filter_map(|(k, d)| d.units.iter().find(|u| u.name == *name).map(|u| (k, u)))
+                .collect();
+            let sum: i64 = drawn.iter().map(|(_, u)| u.count).sum();
+            // In part where several layouts draw it, or a subcell alone
+            // draws fewer units than its multiplier.
+            let alone = match drawn.as_slice() {
+                [(k, _)] => *k == 0 || sum >= capacitor.multiplier,
+                _ => false,
+            };
+            if drawn.is_empty() || alone {
+                continue;
+            }
+            if sum != capacitor.multiplier {
+                let counts: Vec<String> = (drawn.iter())
+                    .map(|&(k, u)| format!("{} in {}", u.count, names[k]))
+                    .collect();
+                found.push(Refusal::new(
+                    self.block.at.clone(),
+                    format!(
+                        "{name:?} has {} {} in the schematic, but the {layout}s that draw it in \
+                         rows of capacitor units draw {sum} between them, {}: a capacitor drawn \
+                         in part draws as many units in all as its multiplier",
+                        capacitor.multiplier,
+                        if capacitor.multiplier == 1 {
+                            "unit"
+                        } else {
+                            "units"
+                        },
+                        counts.join(", ")
+                    ),
+                ));
+            }
+            if capacitor.square {
+                continue;
+            }
+            // Whether each layout's units stand turned a quarter in the
+            // block's frame.
+            let standing = |&(k, u): &(usize, &Units<S>)| u.quarter != (turns[k] % 180 == 90);
+            let Some(first) = drawn.first() else { continue };
+            if let Some(other) = drawn.iter().find(|d| standing(d) != standing(first)) {
+                let (quarter, upright) = if standing(first) {
+                    (first.0, other.0)
+                } else {
+                    (other.0, first.0)
+                };
+                found.push(Refusal::new(
+                    other.1.at.clone(),
+                    format!(
+                        "{name:?} isn't square, but its units in {} stand turned a quarter in the \
+                         block's frame and those in {} don't, each {layout}'s rows' turn \
+                         composed with the turns of the rows of cells that place it: turn them \
+                         alike, a quarter and three quarters alike, as LVS compares one width \
+                         and one length for all of a capacitor's units",
+                        names[quarter], names[upright]
+                    ),
+                ));
+            }
+        }
+        found
+    }
+
     /// What the rules refuse of `cut`'s exports, in the words of `words`:
     /// each net that crosses its cut and that it neither pins nor passes
     /// through, at the subcell, then each pin of a net that crosses none, at
@@ -785,15 +988,16 @@ impl<S: Clone> Tree<S> {
     }
 
     /// What the rules refuse of `cut`'s statements, the layout numbered `k`
-    /// of the tree's, after the block's own layout's, of which `owner` holds
-    /// the layout that draws each device and `names` each layout's name, in
-    /// the words of `words`: a `pins_at`, and a waiver of a group that it
-    /// doesn't draw whole itself, each at its call.
+    /// of the tree's, after the block's own layout's, of which `drawers`
+    /// holds the layouts that draw each device, whole or some of its units,
+    /// and `names` each layout's name, in the words of `words`: a `pins_at`,
+    /// and a waiver of a group that it doesn't draw whole itself, every unit
+    /// of every member, each at its call.
     fn statements_refused(
         &self,
         cut: &Cut<S>,
         k: usize,
-        owner: &BTreeMap<&str, (usize, &S)>,
+        drawers: &BTreeMap<&str, Vec<usize>>,
         names: &[String],
         words: Words,
     ) -> Vec<Refusal<S>> {
@@ -820,16 +1024,16 @@ impl<S: Clone> Tree<S> {
                 Statement::Waiver { members, at } => {
                     let mut members = members.clone();
                     members.sort();
-                    // A member that another layout draws, a subcell that
-                    // this one calls among them, whose drawing its waiver
-                    // doesn't cover.
+                    // A member that another layout draws, whole or some of
+                    // its units, a subcell that this one calls among them,
+                    // whose drawing its waiver doesn't cover.
                     let other = members
                         .iter()
-                        .find(|d| owner.get(d.as_str()).map(|&(o, _)| o) != Some(k));
+                        .find(|d| drawers.get(d.as_str()).map(Vec::as_slice) != Some(&[k]));
                     if let Some(other) = other {
-                        let by = owner
-                            .get(other.as_str())
-                            .map_or(format!("no {layout}"), |&(o, _)| names[o].clone());
+                        let by = (drawers.get(other.as_str()).into_iter().flatten())
+                            .find(|&&o| o != k)
+                            .map_or(format!("no {layout}"), |&o| names[o].clone());
                         found.push(Refusal::new(
                             at.clone(),
                             format!(

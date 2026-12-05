@@ -1,0 +1,62 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+target: "tiled"
+
+unchecked {
+  check: "electromigration"
+  why: "unbiased MIM capacitors: its spec declares no DC state and no activity"
+}
+
+unchecked {
+  check: "drops"
+  why: "unbiased MIM capacitors: its spec declares no DC state and no activity"
+}
+
+known_violation {
+  check: "matching"
+  pdk: "gf180mcuD"
+  why: "each tile's fill exclusion stays under DE.3's 15000 um^2, and DE.4 "
+       "keeps 20 um between two exclusions, past Ledare's 5 um compactness "
+       "tolerance"
+  item { name: "C0/C1/C2/C3/C4/C5/C6/C7/CD: compactness" }
+}
+
+known_violation {
+  check: "matching"
+  pdk: "gf180mcuD"
+  why: "the fixture's tiles draw each bit in bands of rows, C0 in the top "
+       "tile and CD in the bottom one, with no surrounding dummy units, so "
+       "interdigitation, common centroid, dispersion and dummies fall short"
+  item { name: "C0/C1/C2/C3/C4/C5/C6/C7/CD: interdigitation" }
+  item { name: "C0/C1/C2/C3/C4/C5/C6/C7/CD: common centroid" }
+  item { name: "C0/C1/C2/C3/C4/C5/C6/C7/CD: dispersion" }
+  item { name: "C0/C1/C2/C3/C4/C5/C6/C7/CD: dummies" }
+}
+
+known_violation {
+  check: "matching"
+  pdk: "gf180mcuD"
+  why: "each row's top plates are chained left to the tile's top-plate "
+       "column, so the wiring resistance per plate varies across the 16 "
+       "columns and the four tiles"
+  item { name: "C0/C1/C2/C3/C4/C5/C6/C7/CD: same wiring" }
+}
+
+guideline_decline {
+  check: "matching"
+  pdk: "gf180mcuD"
+  why: "the units are gf180mcuD's smallest 5 um x 5 um MIM plate"
+  item { name: "C0/C1/C2/C3/C4/C5/C6/C7/CD: non-minimum size" }
+}
+
+known_violation {
+  check: "symmetry"
+  pdk: "gf180mcuD"
+  why: "the fixture's band rows' routing does not equalize the bottom plates' "
+       "coupling per unit to the top plates across the 9 bits"
+  item { name: "C0/C1/C2/C3/C4/C5/C6/C7/CD: same coupling" }
+}

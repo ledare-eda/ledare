@@ -299,6 +299,9 @@ pub fn place(inputs: &Inputs<'_>, read: Read, carried: Carried) -> Result<Placem
         request.modules = rows_inputs::modules(package, module);
     }
     request.subcells = carried.subcells;
+    // Of a capacitor drawn in part, the units that this layout's own rows
+    // are to draw, as its part and its subcells' count them.
+    request.units = rows_inputs::own_units(module, inputs.part, &request.subcells);
     let none = Declarations::default();
     let declared = request.declarations.as_option().unwrap_or(&none);
     let placed = match rows::messages::place(&request).result {

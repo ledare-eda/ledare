@@ -155,11 +155,15 @@ message Geometry {
   // Edges are the cell's own, before a parent turns it.
   repeated Port.Edge abutting = 21;
   // The devices of the cell's module whose drawing the cell turns a
-  // quarter, each once, in the cell's own frame (a passive row's
-  // `turned`): a MIM capacitor or a resistor, by its name,
-  // with its drawing's turn and mirror. A subcell's own drawing's cell
-  // records each that it draws, whatever its turn, which the flatten
-  // composes with its placement (layout/subcells.py). Magic reads a MIM capacitor's
+  // quarter, in the cell's own frame (a passive row's `turned`): a MIM
+  // capacitor or a resistor, by its name, with its drawing's turn and
+  // mirror, one record for each turn and mirror that its units stand at,
+  // keyed by (device, rotation, mirror), each with the top plates that
+  // stand so, as a capacitor's units may stand turned unalike. A subcell's
+  // own drawing's cell records each that it draws, whatever its turn,
+  // which each flatten composes with its placement, uniting the plates of
+  // the records that then share a device, turn and mirror
+  // (layout/subcells.py; draw/finishing_records.rs). Magic reads a MIM capacitor's
   // width along x, so LVS, which compares the cell in this frame, takes
   // the device's width and length swapped (dummies.py's `drawn`); and the
   // flat extraction composes the turn with the placements above the cell,
@@ -189,6 +193,25 @@ message Geometry {
   // "none" too. Held by a subcell's cell, and by its placer's once the
   // flatten moves it there, with the path of the drawing that stated it.
   repeated PartialSameMetal partial_same_metal = 25;
+  // Of a subcell's own drawing's cell, the top plates of the block's MIM
+  // capacitors that its finished drawing draws, its own shapes' and those
+  // that the subcells that it places record, as its `finish` counted them
+  // (decisions/layout_library.md, "A layout flattens each subcell of its
+  // stick diagram as `finish`'s last step, ..."): each set of capacitors
+  // that a top plate can't tell apart, of one cell, plates' nets in order
+  // and size, with its count, sorted by its devices. Its placer holds each
+  // to the subcell's part's count of those capacitors, and credits the
+  // subcell with it. None in a block's cell, which nothing places as a
+  // subcell.
+  repeated DrawnUnits units = 26;
+}
+
+// The top plates that a subcell's finished drawing draws of capacitors that
+// a plate can't tell apart (`Geometry.units`): the capacitors, sorted, and
+// how many plates.
+message DrawnUnits {
+  repeated string devices = 1;
+  int64 count = 2;
 }
 
 // A subcell's statement of the same metal over part of a matched group

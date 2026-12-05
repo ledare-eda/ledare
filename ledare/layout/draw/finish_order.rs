@@ -175,6 +175,7 @@ pub const CHECKS: &[(Step, When)] = &[
 pub const RECORDS: &[Step] = &[
     Step("named_dummies"),
     Step("turned"),
+    Step("units"),
     Step("single_cuts"),
     Step("guard_rings"),
     Step("tap_rows"),

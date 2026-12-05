@@ -26,6 +26,7 @@ fn drawing(
     Drawing {
         at,
         devices: items(devices),
+        units: Vec::new(),
         instances: items(instances),
         calls: calls
             .iter()
@@ -64,6 +65,7 @@ fn tree(block: Drawing<At>, subcells: Vec<Cut<At>>) -> Tree<At> {
     Tree {
         has_subcells: true,
         devices,
+        capacitors: BTreeMap::new(),
         pairs: Vec::new(),
         block,
         subcells,
@@ -1209,4 +1211,275 @@ fn a_subcell_among_other_cells_stands_alone_where_it_has_an_axis_or_draws_a_pair
             ),
         ]
     );
+}
+
+// ---- A capacitor drawn in part ----
+
+/// `drawing` with `units`, each a capacitor's name, the units that its rows
+/// hold, whether they turn them a quarter, and its first row.
+fn with_units(mut drawing: Drawing<At>, units: &[(&str, i64, bool, At)]) -> Drawing<At> {
+    drawing.units = units
+        .iter()
+        .map(|&(name, count, quarter, at)| Units {
+            name: name.to_string(),
+            count,
+            quarter,
+            at,
+        })
+        .collect();
+    drawing
+}
+
+/// A tree whose circuit has the capacitor C of `multiplier` units, square
+/// where `square` says, beside what its layouts draw.
+fn with_capacitor(mut tree: Tree<At>, multiplier: i64, square: bool) -> Tree<At> {
+    tree.devices
+        .insert("C".to_string(), "a capacitor".to_string());
+    tree.capacitors
+        .insert("C".to_string(), Capacitor { multiplier, square });
+    tree
+}
+
+/// The block draws 1 unit of C, a subcell `s` 1 and its callee `t` 1, and
+/// a sibling `u` 1: the four units of a capacitor of four.
+fn nested_units(counts: [i64; 4]) -> Tree<At> {
+    let [block, s, t, u] = counts;
+    with_capacitor(
+        tree(
+            with_units(
+                drawing(
+                    "layout",
+                    &[("M1", "row M1")],
+                    &[],
+                    &[("s", "row s", 0), ("u", "row u", 0)],
+                ),
+                &[("C", block, false, "layout's units")],
+            ),
+            vec![
+                cut(
+                    "s",
+                    with_units(
+                        drawing("def s", &[], &[], &[("t", "row t", 0)]),
+                        &[("C", s, false, "s's units")],
+                    ),
+                ),
+                cut(
+                    "t",
+                    with_units(
+                        drawing("def t", &[], &[], &[]),
+                        &[("C", t, false, "t's units")],
+                    ),
+                ),
+                cut(
+                    "u",
+                    with_units(
+                        drawing("def u", &[], &[], &[]),
+                        &[("C", u, false, "u's units")],
+                    ),
+                ),
+            ],
+        ),
+        4,
+        false,
+    )
+}
+
+#[test]
+fn a_capacitor_in_rows_of_units_stands_in_part_in_several_layouts_that_sum_to_its_multiplier() {
+    assert_eq!(refusals(&nested_units([1, 1, 1, 1])), []);
+    // Each subcell owns what its own rows draw of it, and what its callees
+    // do.
+    let tree = nested_units([1, 1, 1, 1]);
+    assert!(tree.owns(0).contains("C"));
+    assert!(tree.owns(1).contains("C"));
+}
+
+#[test]
+fn a_capacitors_units_that_sum_to_other_than_its_multiplier_are_refused_naming_each_layout() {
+    assert_eq!(
+        refusals(&nested_units([1, 2, 1, 1])),
+        [(
+            "layout",
+            "\"C\" has 4 units in the schematic, but the diagrams that draw it in rows of \
+             capacitor units draw 5 between them, 1 in the block's own layout, 2 in the subcell \
+             `s`, 1 in the subcell `t`, 1 in the subcell `u`: a capacitor drawn in part draws as \
+             many units in all as its multiplier"
+                .to_string()
+        )]
+    );
+    // Too few too, the block drawing none of its own.
+    let mut tree = nested_units([1, 1, 1, 1]);
+    tree.block.units.clear();
+    assert_eq!(places(&tree), ["layout"]);
+}
+
+#[test]
+fn a_subcell_that_alone_draws_fewer_units_than_the_multiplier_draws_it_in_part() {
+    // `s` alone draws 3 of C's 4 units.
+    let mut tree = nested_units([0, 3, 0, 0]);
+    tree.block.units.clear();
+    tree.subcells[1].drawing.units.clear();
+    tree.subcells[2].drawing.units.clear();
+    assert_eq!(places(&tree), ["layout"]);
+    // All of them, or more, are its rows' placement's to count.
+    tree.subcells[0].drawing.units[0].count = 5;
+    assert_eq!(refusals(&tree), []);
+}
+
+#[test]
+fn a_capacitor_that_the_blocks_own_layout_alone_draws_in_units_is_its_rows_to_count() {
+    let tree = with_capacitor(
+        tree(
+            with_units(
+                drawing("layout", &[], &[], &[]),
+                &[("C", 3, false, "layout's units")],
+            ),
+            Vec::new(),
+        ),
+        4,
+        false,
+    );
+    assert_eq!(refusals(&tree), []);
+}
+
+#[test]
+fn a_capacitor_in_a_row_of_its_own_and_in_units_elsewhere_is_refused_naming_both() {
+    let mut tree = nested_units([1, 1, 1, 1]);
+    // The subcell `u` draws C whole, in a row of its own, rather than in
+    // units.
+    tree.subcells[2].drawing.units.clear();
+    tree.subcells[2].drawing.devices = items(&[("C", "u's capacitor")]);
+    let refused = refusals(&tree);
+    assert!(
+        refused.contains(&(
+            "u's capacitor",
+            "\"C\" is drawn by a row of its own in the subcell `u`, and the block's own layout \
+             draws units of it in rows of capacitor units: a capacitor that a row of its own \
+             draws is whole, in one diagram, and only one that rows of capacitor units alone \
+             draw stands in part in several, each some of its units"
+                .to_string()
+        )),
+        "{refused:?}"
+    );
+    // The other way round: the block draws it whole, a subcell in units.
+    let mut tree = nested_units([0, 4, 0, 0]);
+    tree.block.units.clear();
+    tree.block.devices = items(&[("M1", "row M1"), ("C", "layout's capacitor")]);
+    tree.subcells[1].drawing.units.clear();
+    tree.subcells[2].drawing.units.clear();
+    assert_eq!(
+        refusals(&tree),
+        [(
+            "s's units",
+            "\"C\" is drawn by a row of its own in the block's own layout, and the subcell `s` \
+             draws units of it in rows of capacitor units: a capacitor that a row of its own \
+             draws is whole, in one diagram, and only one that rows of capacitor units alone \
+             draw stands in part in several, each some of its units"
+                .to_string()
+        )]
+    );
+}
+
+/// `nested_units` of a capacitor that isn't square, `s`'s and `u`'s rows
+/// turning their units a quarter where `quarters` says, `s` placed turned
+/// `turn`.
+fn turned_units(quarters: [bool; 4], turn: i64) -> Tree<At> {
+    let mut tree = nested_units([1, 1, 1, 1]);
+    tree.capacitors.get_mut("C").expect("C").square = false;
+    tree.block.units[0].quarter = quarters[0];
+    for (k, quarter) in quarters[1..].iter().enumerate() {
+        tree.subcells[k].drawing.units[0].quarter = *quarter;
+    }
+    tree.block.calls[0].turn = turn;
+    tree
+}
+
+#[test]
+fn a_capacitor_that_isnt_square_stands_one_quarter_turn_parity_across_its_layouts() {
+    // Upright everywhere; and a quarter everywhere.
+    assert_eq!(refusals(&turned_units([false; 4], 0)), []);
+    assert_eq!(refusals(&turned_units([true; 4], 180)), []);
+    // `s` turned a quarter, and its callee `t` with it, their units upright
+    // in their own frames, the block's and `u`'s a quarter in theirs: all
+    // stand turned a quarter, a quarter and three quarters alike.
+    assert_eq!(refusals(&turned_units([true, false, false, true], 90)), []);
+    assert_eq!(refusals(&turned_units([true, false, false, true], 270)), []);
+    // `u` upright while the others stand turned.
+    assert_eq!(
+        refusals(&turned_units([true, false, false, false], 90)),
+        [(
+            "u's units",
+            "\"C\" isn't square, but its units in the block's own layout stand turned a quarter \
+             in the block's frame and those in the subcell `u` don't, each diagram's rows' turn \
+             composed with the turns of the rows of cells that place it: turn them alike, a \
+             quarter and three quarters alike, as LVS compares one width and one length for all \
+             of a capacitor's units"
+                .to_string()
+        )]
+    );
+    // A square one stands at any turns.
+    let mut tree = turned_units([true, false, false, false], 90);
+    tree.capacitors.get_mut("C").expect("C").square = true;
+    assert_eq!(refusals(&tree), []);
+}
+
+#[test]
+fn a_pair_whose_member_stands_in_part_in_several_layouts_is_split() {
+    // C's units in `s` and `t` and its image D in `s`'s rows alone.
+    let mut tree = nested_units([0, 3, 1, 0]);
+    tree.block.units.clear();
+    tree.subcells[2].drawing.units.clear();
+    tree.subcells[0].drawing.devices = items(&[("D", "s's D")]);
+    tree.devices
+        .insert("D".to_string(), "a capacitor".to_string());
+    tree.pairs = vec![pair("C", "D")];
+    assert_eq!(
+        refusals(&tree),
+        [(
+            "t's units",
+            "the pair \"C\" and \"D\" is split between the subcell `s` and the subcell `t`: a \
+             pair stands in one diagram, about its axis, as no statement holds a point of one \
+             solve against one of another"
+                .to_string()
+        )]
+    );
+}
+
+#[test]
+fn a_subcell_waives_a_group_only_where_its_own_rows_draw_every_unit_of_every_member() {
+    let waiving = |tree: &mut Tree<At>, k: usize, members: &[&str]| {
+        tree.subcells[k].statements = vec![Statement::Waiver {
+            members: members.iter().map(|m| m.to_string()).collect(),
+            at: "waiver",
+        }];
+    };
+    // `t` draws one unit of C, its placer `s` another: `t`'s waiver of C's
+    // group is refused, and so is `s`'s, which holds C through its callee.
+    let mut tree = nested_units([0, 3, 1, 0]);
+    tree.block.units.clear();
+    tree.subcells[2].drawing.units.clear();
+    waiving(&mut tree, 1, &["C"]);
+    assert_eq!(
+        refusals(&tree),
+        [(
+            "waiver",
+            "`allow_unrelated_conductors` in the subcell `t` waives a matched group whose \"C\" \
+             the subcell `s` draws: a group that several diagrams draw is waived by the block's \
+             own layout alone, as matching measures it on the block's cell, and a subcell's \
+             waiver covers its own drawing"
+                .to_string()
+        )]
+    );
+    let mut tree = nested_units([0, 3, 1, 0]);
+    tree.block.units.clear();
+    tree.subcells[2].drawing.units.clear();
+    waiving(&mut tree, 0, &["C"]);
+    assert_eq!(places(&tree), ["waiver"]);
+    // Every unit in `s`'s own rows: its waiver stands.
+    let mut tree = nested_units([0, 4, 0, 0]);
+    tree.block.units.clear();
+    tree.subcells[1].drawing.units.clear();
+    tree.subcells[2].drawing.units.clear();
+    waiving(&mut tree, 0, &["C"]);
+    assert_eq!(refusals(&tree), []);
 }

@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+target: "turned"
+
+unchecked {
+  check: "electromigration"
+  why: "a fixture of capacitors' units turned in tiles, which simulates "
+       "nothing: it has no spec, and so no DC state and no activity"
+}

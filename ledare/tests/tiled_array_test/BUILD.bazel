@@ -1,0 +1,160 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
+load("//ledare:ledare.bzl", "ledare_verification")
+load("//ledare/tests:fixtures.bzl", "fixture_block")
+load("//LICENSES:lint.bzl", "license_check")
+
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_testonly = True,
+)
+
+# Ledare's fixtures of MIM capacitors that subcells draw in part, some units
+# of a capacitor each (docs/proposals/parallel_passives.md, step 3a): an
+# 8-bit array, one capacitor a bit, drawn in four tiles, each under a fill
+# exclusion of its own.
+
+proto_library(
+    name = "tiled_proto",
+    srcs = ["tiled.proto"],
+    deps = ["//ledare:units_proto"],
+)
+
+py_proto_library(
+    name = "tiled_py_pb2",
+    # For ledare's proto_names_test, which holds every Ledare proto in
+    # one descriptor pool.
+    visibility = ["//ledare:__pkg__"],
+    deps = [":tiled_proto"],
+)
+
+ledare_verification(
+    name = "tiled_verification",
+    bench = "tiled.bench",
+    measurements = ["//ledare/spec/measurements/library:low_pass_response"],
+    parameters_message = "ledare.tests.tiled_array_test.TiledParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "tiled.spec",
+    deps = [
+        ":tiled_proto",
+        "//ledare:parameters_proto",
+    ],
+)
+
+# The 8-bit array in four tiles, each a subcell of its 64 units under one
+# `exclude_fill`, in a column 20 um apart, through DRC, LVS, the matching and
+# symmetry tests and its spec after layout, nominal and with Monte Carlo
+# samples, on gf180mcuD (tiled.stk.star). Its tests use `fixture_block`'s own
+# sizes and timeouts.
+fixture_block(
+    name = "tiled",
+    exceptions = "tiled_exceptions.txtpb",
+    layout = "tiled.stk.star",
+    parameters = {
+        "gf180mcuD": {
+            "unit_length": {"um": 5},
+            "unit_width": {"um": 5},
+        },
+    },
+    parameters_message = "ledare.tests.tiled_array_test.TiledParameters",
+    schematic = "tiled.schi.star",
+    verification = ":tiled_verification",
+    deps = [":tiled_py_pb2"],
+)
+
+# CA, of four units, one drawn by the block's own layout, one by a subcell,
+# one by that subcell's callee and one by a sibling, at a `subcell_depth` of
+# 2, through DRC and LVS on gf180mcuD (nested.stk.star).
+fixture_block(
+    name = "nested",
+    exceptions = "nested_exceptions.txtpb",
+    layout = "nested.stk.star",
+    parameters = {
+        "gf180mcuD": {
+            "unit_length": {"um": 5},
+            "unit_width": {"um": 5},
+        },
+    },
+    parameters_message = "ledare.tests.tiled_array_test.TiledParameters",
+    schematic = "nested.schi.star",
+    subcell_depth = 2,
+    deps = [":tiled_py_pb2"],
+)
+
+# Capacitors' units standing turned in tiles, at a `subcell_depth` of 2,
+# through DRC and LVS on gf180mcuD (turned.stk.star): CL, 5 um by 8 um, a
+# quarter turned in one tile and three quarters in another; CS, square, at
+# the four turns in four tiles; CQ a quarter turned in two tiles; CU upright in a subcell that a wrapper turns a
+# quarter; and CN a quarter turned in a subcell that a wrapper turns a quarter.
+fixture_block(
+    name = "turned",
+    exceptions = "turned_exceptions.txtpb",
+    layout = "turned.stk.star",
+    parameters = {
+        "gf180mcuD": {
+            "unit_length": {"um": 8},
+            "unit_width": {"um": 5},
+        },
+    },
+    parameters_message = "ledare.tests.tiled_array_test.TiledParameters",
+    schematic = "turned.schi.star",
+    subcell_depth = 2,
+    deps = [":tiled_py_pb2"],
+)
+
+# Reads what the tiled array's build wrote: each tile's part and cell, the
+# block's cell and its matching report (tiled_test.py). Small (short
+# timeout): it reads a few built files.
+py_test(
+    name = "tiled_test",
+    size = "small",
+    timeout = "short",
+    srcs = ["tiled_test.py"],
+    args = [
+        "--cells=$(rlocationpath :tiled_gf180mcuD_cells.binpb)",
+        "--matching=$(rlocationpath :tiled_gf180mcuD_matching_report)",
+        "$(rlocationpaths :tiled_gf180mcuD_layout_script)",
+    ],
+    data = [
+        ":tiled_gf180mcuD_cells.binpb",
+        ":tiled_gf180mcuD_layout_script",
+        ":tiled_gf180mcuD_matching_report",
+    ],
+    python_version = PYTHON_VERSION,
+    deps = [
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout/model:part_py_pb2",
+        "//ledare/signoff/matching:matching_report_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# Reads what the turned fixture's build wrote: its cell's record of the
+# plates that stand turned a quarter and its extraction's cards
+# (turned_test.py). Small (short timeout): it reads two built files.
+py_test(
+    name = "turned_test",
+    size = "small",
+    timeout = "short",
+    srcs = ["turned_test.py"],
+    args = [
+        "--cells=$(rlocationpath :turned_gf180mcuD_cells.binpb)",
+        "--extracted=$(rlocationpath :turned_gf180mcuD_extracted.spice)",
+    ],
+    data = [
+        ":turned_gf180mcuD_cells.binpb",
+        ":turned_gf180mcuD_extracted.spice",
+    ],
+    python_version = PYTHON_VERSION,
+    deps = [
+        "//ledare/layout:cell_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+license_check(name = "license_query")

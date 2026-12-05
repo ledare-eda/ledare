@@ -190,6 +190,7 @@ mod rows_of_cells {
             single: &[],
             rows: (0xce11, PLACED.fetch_add(1, Ordering::Relaxed)),
             fill_groups: &[],
+            units: &BTreeMap::new(),
         };
         place(&given)
     }
@@ -1615,6 +1616,7 @@ mod rows_of_a_diode {
             single: &[],
             rows: (0xd10de, rows.len() as u64),
             fill_groups: &[],
+            units: &BTreeMap::new(),
         };
         super::place(&given, rows, &[], None, &[], &[], &[])
     }

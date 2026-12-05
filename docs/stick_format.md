@@ -280,7 +280,10 @@ layout(
   of `vss` in a subcell crosses its cut so, as `vss` is a port of the block, and
   so does a net that the subcell's devices alone join where the block's own
   layout draws a tap rail of it. Moving a cut changes neither the netlist nor a
-  device's name.
+  device's name. No diagram draws rows of capacitor units, so a diagram's
+  subcell owns each device whole; a script's subcell may draw some units of a
+  capacitor, which its part counts
+  ([procedural_layouts.md, Subcells](procedural_layouts.md#subcells)).
 - **In each variant** ([Each variant checks](#each-variant-checks)), each
   subcell of the call tree there, those that the block's layout calls and those
   that they call, is resolved in its own scope, its `when`s by its own formulas,

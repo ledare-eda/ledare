@@ -262,6 +262,11 @@ pub struct Given<'a> {
     /// rows' fill exclusions keep none where no row of cells stands between
     /// them ([`fill_groups`]).
     pub fill_groups: &'a [FillGroup],
+    /// Of each capacitor that the layout and its subcells draw in part, the
+    /// units that the layout's own rows of capacitor units are to draw
+    /// (`PlaceRequest.units`): [`units_counted`] holds them to these, and
+    /// to its multiplier a capacitor that isn't here.
+    pub units: &'a BTreeMap<String, i64>,
 }
 
 /// Why the rows can't be placed: the rows' own problems of one frame's
@@ -1636,10 +1641,12 @@ fn units_row(given: &Given<'_>, declaration: &CapacitorUnits) -> Placing<(Drawin
 }
 
 /// Refuse rows of capacitor units, `rows`, whose units of a capacitor are
-/// not as many as its multiplier, together, or that turn a capacitor that
-/// isn't square a quarter in one row and not in another, as LVS compares
-/// one width and one length for all of a capacitor's units, which a unit
-/// turned a quarter has swapped; `what` naming the frame's call.
+/// not as many as its multiplier, together, or, of one that the layout and
+/// its subcells draw in part, as its own count (`Given::units`); or that
+/// turn a capacitor that isn't square a quarter in one row and not in
+/// another, as LVS compares one width and one length for all of a
+/// capacitor's units, which a unit turned a quarter has swapped; `what`
+/// naming the frame's call.
 fn units_counted(given: &Given<'_>, rows: &[&CapacitorUnits], what: &str) -> Placing<()> {
     let mut drawn: BTreeMap<String, (usize, Vec<String>)> = BTreeMap::new();
     for row in rows {
@@ -1651,12 +1658,21 @@ fn units_counted(given: &Given<'_>, rows: &[&CapacitorUnits], what: &str) -> Pla
     }
     for (n, (count, named)) in &drawn {
         let multiplier = given.capacitors[n].multiplier;
-        if i64::try_from(*count).expect("units within 64 bits") != multiplier {
-            return refused(format!(
-                "{what} draws {count} {} of {n} in rows {}, but the schematic's {n} has {multiplier}",
-                if *count == 1 { "unit" } else { "units" },
-                named.join(", ")
-            ));
+        let own = given.units.get(n).copied();
+        if i64::try_from(*count).expect("units within 64 bits") != own.unwrap_or(multiplier) {
+            let units = if *count == 1 { "unit" } else { "units" };
+            let rows = named.join(", ");
+            return refused(match own {
+                None => format!(
+                    "{what} draws {count} {units} of {n} in rows {rows}, but the schematic's {n} \
+                     has {multiplier}"
+                ),
+                Some(own) => format!(
+                    "{what} draws {count} {units} of {n} in rows {rows}, but its own rows draw \
+                     {own} of the schematic's {multiplier}, as the plan counts them, its \
+                     subcells the rest"
+                ),
+            });
         }
     }
     for n in drawn.keys() {
@@ -1675,6 +1691,33 @@ fn units_counted(given: &Given<'_>, rows: &[&CapacitorUnits], what: &str) -> Pla
                  its units",
                 q.name.repr(),
                 u.name.repr()
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Refuse a layout whose rows, `rows`, every frame's, draw none of a
+/// capacitor that the layout and its subcells draw in part and its own rows
+/// are to draw some of (`Given::units`), `what` naming its call: a frame's
+/// rows draw a capacitor's units or none, as a capacitor's units stand in
+/// one frame, so the count of each frame's rows is held where they draw
+/// some ([`units_counted`]) and the units that none draws here, of the
+/// whole layout.
+fn units_missing(given: &Given<'_>, rows: &[&Native], what: &str) -> Placing<()> {
+    let drawn: BTreeSet<String> = (rows.iter())
+        .filter_map(|r| match r {
+            Native::CapacitorUnits(u) => Some(u.names()),
+            _ => None,
+        })
+        .flatten()
+        .collect();
+    for (n, own) in given.units {
+        if *own != 0 && !drawn.contains(n) {
+            let multiplier = given.capacitors.get(n).map_or(0, |c| c.multiplier);
+            return refused(format!(
+                "{what} draws no unit of {n}, but its own rows draw {own} of the schematic's \
+                 {multiplier}, as the plan counts them, its subcells the rest"
             ));
         }
     }
@@ -2535,6 +2578,7 @@ pub fn place(
     meets: &[Meet],
     images: &[RowImage],
 ) -> Placing<Placement> {
+    units_missing(given, &rows.iter().collect::<Vec<_>>(), "place_rows")?;
     owned(place_frame(
         given,
         rows,
@@ -4021,6 +4065,9 @@ fn frames_placed(
     if apart.is_some_and(|apart| apart.len() != stated.len()) {
         return refused("place_frames is placed again with one gap between each two frames");
     }
+    // The units that no frame's rows draw, of the whole layout's count.
+    let every: Vec<&Native> = frames.iter().flat_map(|f| &f.rows).collect();
+    units_missing(given, &every, "place_frames")?;
     let mut placed: Vec<Placement> = Vec::with_capacity(frames.len());
     for (k, f) in frames.iter().enumerate() {
         let own: Vec<(String, Value)> = rail_widths

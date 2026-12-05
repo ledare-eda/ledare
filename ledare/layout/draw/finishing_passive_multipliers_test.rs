@@ -9,9 +9,10 @@
 //!   an RC schematic, leaving `C` undrawn) is refused;
 //! - a multi-unit capacitor drawn only in part (`capacitor_units("units",
 //!   "C C", legs = "down")` placed with real shapes, fill exclusion, and
-//!   native pins, changing only the recorded drawn count of `C` from 2 to 1)
-//!   is refused with that problem alone, while leaving the real count of 2
-//!   finishes cleanly.
+//!   native pins, one of its top plates left out of the cell's shapes) is
+//!   refused with that problem alone, while the whole drawing finishes
+//!   cleanly, its rows' tally of `C` changed or not, as `finish` counts a
+//!   capacitor's units by its top plates.
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -23,17 +24,19 @@ use buffa_descriptor::generated::descriptor::{
     DescriptorProto, FileDescriptorProto, FileDescriptorSet,
 };
 use buffa_descriptor::reflect::DynamicMessage;
-use cell_rust_proto::ledare::{Pin, Rect, Shape, shape};
+use cell_rust_proto::ledare::{DrawnUnits, Library, Pin, Rect, Shape, cell, shape};
 use child_cells::Children;
 use circuit_rust_proto::ledare::{
     Device, Module, Netlist, Package, PdkCapacitor, PdkResistor, Port, device, module, port,
 };
 use draw_inputs::{Inputs, Source};
 use draw_rows::{Drawing, FillExclusion};
+use golden_rust_proto::ledare::Drawing as GoldenDrawing;
+use part_rust_proto::ledare::stick::{Part, Units};
 use pdk_rust_proto::ledare::Pdk;
 use placement_rust_proto::ledare::rows::{
-    CapacitorUnits, Declarations, DeclaredFrame, DeclaredRow, FillGroup, Resistors, Value,
-    declared_row, value,
+    CapacitorUnits, Declarations, DeclaredFrame, DeclaredRow, FillGroup, Instances, Resistors,
+    Subcell, Value, declared_row, value,
 };
 use statements_rust_proto::ledare::Statements;
 use tech::Tech;
@@ -148,16 +151,18 @@ fn place_and_pin(
     package: Package,
     declarations: Declarations,
     fill_exclusions: Vec<FillExclusion>,
+    part: Option<Part>,
+    subcells: Vec<Subcell>,
 ) -> (Inputs, Drawing) {
     let mut inputs = Inputs {
         source: Source::Script(PathBuf::from("passives.stk.star")),
-        part: None,
+        part,
         message: "Empty".into(),
         parameters: empty_parameters(),
         tech,
         package,
         children: Children::new([]),
-        subcells: Vec::new(),
+        subcells: subcells.clone(),
         declarations,
         statements: Statements::default(),
     };
@@ -169,10 +174,13 @@ fn place_and_pin(
             tech: &inputs.tech,
             declarations: &inputs.declarations,
             statements: &inputs.statements,
-            part: None,
+            part: inputs.part.as_ref(),
             form: rows_placing::Form::Script,
         },
-        rows_placing::Carried::default(),
+        rows_placing::Carried {
+            subcells,
+            ..Default::default()
+        },
     )
     .expect("place real passive rows");
     let rows_msg = placed_rows
@@ -261,15 +269,50 @@ fn rc_placed(block: &str) -> (Inputs, Drawing) {
         }],
         ..Default::default()
     };
-    place_and_pin(block, tech, package, declarations, Vec::new())
+    place_and_pin(
+        block,
+        tech,
+        package,
+        declarations,
+        Vec::new(),
+        None,
+        Vec::new(),
+    )
 }
 
 /// Real placed `capacitor_units("units", "C C", legs = "down")` on `units`
 /// (`C` 5 um x 5 um, multiplier 2), with merged fill exclusion and pins on the
 /// real placed `top` and `bottom` terminal shapes.
 fn units_placed(block: &str) -> (Inputs, Drawing) {
+    units_drawn(block, 2, 2, None, Vec::new())
+}
+
+/// Real placed `capacitor_units("units", ...)` of `places` units of `C`, of
+/// `multiplier` units in the schematic, as the drawing of `part`, a
+/// subcell's own, where given, whose plan counts its units, else as the
+/// block's own, given `subcells` to place; its units' pads joined over them
+/// and their feet by a trunk below them, so that `connectivity` passes.
+fn units_drawn(
+    block: &str,
+    multiplier: i32,
+    places: usize,
+    part: Option<Part>,
+    subcells: Vec<Subcell>,
+) -> (Inputs, Drawing) {
+    units_sized(block, multiplier, places, part, subcells, (5_000, 5_000))
+}
+
+/// [`units_drawn`] of a capacitor `width` by `length`, in nm.
+fn units_sized(
+    block: &str,
+    multiplier: i32,
+    places: usize,
+    part: Option<Part>,
+    subcells: Vec<Subcell>,
+    (width, length): (i64, i64),
+) -> (Inputs, Drawing) {
     let tech = gf180_tech();
-    let c = gf180_capacitor(&tech, "top", "bottom", 5_000, 5_000, 2);
+    let c = gf180_capacitor(&tech, "top", "bottom", width, length, multiplier);
     let module = Module {
         name: "units".into(),
         kind: EnumValue::from(module::Kind::MANUFACTURABLE),
@@ -293,20 +336,34 @@ fn units_placed(block: &str) -> (Inputs, Drawing) {
         modules: vec![module],
         ..Default::default()
     };
+    // The row of units, and a row of cells of each subcell below it.
+    let mut rows = vec![DeclaredRow {
+        row: Some(declared_row::Row::CapacitorUnits(Box::new(
+            CapacitorUnits {
+                places: vec!["C".into(); places],
+                name: str_value("units"),
+                legs: str_value("down"),
+                source: Some("units.stk.star:2".into()),
+                ..Default::default()
+            },
+        ))),
+        ..Default::default()
+    }];
+    for given in &subcells {
+        let name = given.part.as_option().expect("a part").name.clone();
+        rows.push(DeclaredRow {
+            row: Some(declared_row::Row::Instances(Box::new(Instances {
+                left: vec![name.clone()],
+                name: str_value(&format!("cells_{name}")),
+                source: Some("units.stk.star:3".into()),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        });
+    }
     let declarations = Declarations {
         frames: vec![DeclaredFrame {
-            rows: vec![DeclaredRow {
-                row: Some(declared_row::Row::CapacitorUnits(Box::new(
-                    CapacitorUnits {
-                        places: vec!["C".into(), "C".into()],
-                        name: str_value("units"),
-                        legs: str_value("down"),
-                        source: Some("units.stk.star:2".into()),
-                        ..Default::default()
-                    },
-                ))),
-                ..Default::default()
-            }],
+            rows,
             ..Default::default()
         }],
         fill_groups: vec![FillGroup {
@@ -325,6 +382,8 @@ fn units_placed(block: &str) -> (Inputs, Drawing) {
             rows: vec!["units".into()],
             why: "an array, whose units' exclusions merge".into(),
         }],
+        part,
+        subcells,
     );
     // Join the two units' top-plate pads on m5 directly, and join their
     // bottom-plate feet on m4 via a trunk clear of the bottom plates' spacing,
@@ -355,33 +414,39 @@ fn units_placed(block: &str) -> (Inputs, Drawing) {
             ..Default::default()
         });
     };
-    let top0 = pin_shape("units.C.a.0");
-    let top1 = pin_shape("units.C.a.1");
-    let tr0 = top0.rect.as_option().expect("top 0 rect");
-    let tr1 = top1.rect.as_option().expect("top 1 rect");
+    let tops: Vec<&Shape> = (0..places)
+        .map(|k| pin_shape(&format!("units.C.a.{k}")))
+        .collect();
+    let bounding = |rects: &[&Rect]| Rect {
+        x0: rects.iter().map(|r| r.x0).min().expect("a rect"),
+        y0: rects.iter().map(|r| r.y0).min().expect("a rect"),
+        x1: rects.iter().map(|r| r.x1).max().expect("a rect"),
+        y1: rects.iter().map(|r| r.y1).max().expect("a rect"),
+        ..Default::default()
+    };
+    let top_rects: Vec<&Rect> = (tops.iter())
+        .map(|t| t.rect.as_option().expect("a top pad's rect"))
+        .collect();
     push_bar(
         &mut drawing.cell.shapes,
-        &top0.layer,
-        &top0.net,
-        Rect {
-            x0: tr0.x0.min(tr1.x0),
-            y0: tr0.y0.min(tr1.y0),
-            x1: tr0.x1.max(tr1.x1),
-            y1: tr0.y1.max(tr1.y1),
-            ..Default::default()
-        },
+        &tops[0].layer,
+        &tops[0].net,
+        bounding(&top_rects),
     );
-    let bot0 = pin_shape("units.C.b.0");
-    let bot1 = pin_shape("units.C.b.1");
-    let br0 = bot0.rect.as_option().expect("bottom 0 rect");
-    let br1 = bot1.rect.as_option().expect("bottom 1 rect");
-    let trunk_y1 = br0.y0.min(br1.y0) - 300;
-    let trunk_y0 = trunk_y1 - (br0.y1 - br0.y0);
-    for br in [br0, br1] {
+    let feet: Vec<&Shape> = (0..places)
+        .map(|k| pin_shape(&format!("units.C.b.{k}")))
+        .collect();
+    let foot_rects: Vec<&Rect> = (feet.iter())
+        .map(|f| f.rect.as_option().expect("a foot's rect"))
+        .collect();
+    let (layer, net) = (feet[0].layer.clone(), feet[0].net.clone());
+    let trunk_y1 = foot_rects.iter().map(|r| r.y0).min().expect("a foot") - 300;
+    let trunk_y0 = trunk_y1 - (foot_rects[0].y1 - foot_rects[0].y0);
+    for br in &foot_rects {
         push_bar(
             &mut drawing.cell.shapes,
-            &bot0.layer,
-            &bot0.net,
+            &layer,
+            &net,
             Rect {
                 x0: br.x0,
                 y0: trunk_y0,
@@ -391,19 +456,118 @@ fn units_placed(block: &str) -> (Inputs, Drawing) {
             },
         );
     }
+    let span = bounding(&foot_rects);
     push_bar(
         &mut drawing.cell.shapes,
-        &bot0.layer,
-        &bot0.net,
+        &layer,
+        &net,
         Rect {
-            x0: br0.x0.min(br1.x0),
+            x0: span.x0,
             y0: trunk_y0,
-            x1: br0.x1.max(br1.x1),
+            x1: span.x1,
             y1: trunk_y1,
             ..Default::default()
         },
     );
     (inputs, drawing)
+}
+
+/// The part of a subcell `name` that draws `count` of C's units, which
+/// stands in part, and places `subcells`.
+fn tile_part(name: &str, count: i64, subcells: &[&str]) -> Part {
+    Part {
+        name: name.into(),
+        devices: vec!["C".into()],
+        subcells: subcells.iter().map(|s| (*s).to_string()).collect(),
+        ports: vec!["bottom".into(), "top".into()],
+        units: vec![Units {
+            device: "C".into(),
+            count,
+            ..Default::default()
+        }],
+        ..Default::default()
+    }
+}
+
+/// The problems of `checked`'s refusal of a capacitor's count, its
+/// subcells' records' and its own, each its line: those of the fill's
+/// exclusions, which a test of the counts places too near, left out.
+fn counted_problems(checked: &draw_finishing::Checked) -> Vec<String> {
+    problems_of(checked)
+        .into_iter()
+        .filter(|p| !p.starts_with("the ndmy that"))
+        .collect()
+}
+
+/// The problems of `checked`'s refusal, each its line.
+fn problems_of(checked: &draw_finishing::Checked) -> Vec<String> {
+    let refusal = checked.refusal.as_deref().expect("expected refusal");
+    refusal
+        .split("\n\n")
+        .next()
+        .unwrap_or_default()
+        .lines()
+        .skip(1)
+        .map(|line| line.trim().to_string())
+        .collect()
+}
+
+/// The cells that `checked` wrote, read.
+fn written_cells(checked: &draw_finishing::Checked) -> Library {
+    let written = checked.written.as_ref().expect("written files");
+    let (_, bytes) = (written.files.iter())
+        .find(|(flag, _)| *flag == "--cells")
+        .expect("the cells");
+    Library::decode_from_slice(bytes).expect("a Library")
+}
+
+/// The geometry of `library`'s top cell.
+fn top_geometry(library: &mut Library) -> &mut cell_rust_proto::ledare::Geometry {
+    let top = library.top.clone();
+    let cell = (library.cells.iter_mut())
+        .find(|c| c.name == top)
+        .expect("the top cell");
+    match &mut cell.body {
+        Some(cell::Body::Geometry(geometry)) => geometry,
+        _ => panic!("a geometry"),
+    }
+}
+
+/// The finished cells of a subcell `name` that draws `places` of C's units
+/// of 4 and whose part counts `count`, its record of its top plates set to
+/// `recorded`.
+fn tile_cells(name: &str, places: usize, count: i64, recorded: i64) -> (Part, Library) {
+    tile_recorded(name, places, count, |units| units[0].count = recorded)
+}
+
+/// The finished cells of a subcell `name` that draws `places` of C's units
+/// of 4 and whose part counts `count`, its record of its top plates as
+/// `doctor` leaves it.
+fn tile_recorded(
+    name: &str,
+    places: usize,
+    count: i64,
+    doctor: impl FnOnce(&mut Vec<DrawnUnits>),
+) -> (Part, Library) {
+    let part = tile_part(name, count, &[]);
+    let (mut inputs, mut drawing) = units_drawn(name, 4, places, Some(part.clone()), Vec::new());
+    let (checked, failure) = draw_finishing::checked(&mut drawing, &mut inputs);
+    assert!(failure.is_none(), "unexpected failure: {failure:?}");
+    assert_eq!(checked.refusal, None, "{checked:?}");
+    let mut cells = written_cells(&checked);
+    let units = &mut top_geometry(&mut cells).units;
+    assert_eq!(units.len(), 1, "{units:?}");
+    doctor(units);
+    (part, cells)
+}
+
+/// The subcell of `part`, drawn as `cells`, as a drawing is given it.
+fn subcell(part: &Part, cells: &Library) -> Subcell {
+    Subcell {
+        part: MessageField::some(part.clone()),
+        cells: MessageField::some(cells.clone()),
+        ..Default::default()
+    }
 }
 
 #[test]
@@ -444,11 +608,33 @@ fn a_capacitor_drawn_in_part_is_refused() {
     );
     assert_eq!(ok_checked.terminal, "freeze");
 
-    // Change only the recorded drawn count of C from 2 to 1 on the real placed
-    // state: refused with that single problem alone.
+    // The rows' tally is no evidence: a tally of 1 where the cell draws two
+    // top plates of C finishes, as `finish` counts the plates, and the
+    // golden drawing holds the plates' 2, not the tally's 1.
+    let (mut inputs, mut drawing) = units_placed("units_tally");
+    drawing.own.drawn.insert("C".into(), 1);
+    let (checked, failure) = draw_finishing::checked(&mut drawing, &mut inputs);
+    assert!(failure.is_none(), "unexpected failure: {failure:?}");
+    assert_eq!(checked.refusal, None, "{checked:?}");
+    let written = checked.written.as_ref().expect("written files");
+    let (_, golden) = (written.files.iter())
+        .find(|(flag, _)| *flag == "--drawing")
+        .expect("the golden drawing");
+    let golden = GoldenDrawing::decode_from_slice(golden).expect("a Drawing");
+    let published: Vec<(&str, i32)> = (golden.devices.iter())
+        .map(|d| (d.device.as_str(), d.count))
+        .collect();
+    assert_eq!(published, [("C", 2)]);
+
+    // One top plate of C left out of the cell's shapes, its rows' tally
+    // and the schematic agreeing: refused with that single problem alone.
     let (mut inputs, mut drawing) = units_placed("units_part");
     assert_eq!(drawing.own.drawn.get("C"), Some(&2));
-    drawing.own.drawn.insert("C".into(), 1);
+    let plate = inputs.tech.pdk().layout.capacitors[0].plate.clone();
+    let first = (drawing.cell.shapes.iter())
+        .position(|s| s.layer == plate)
+        .expect("a top plate");
+    drawing.cell.shapes.remove(first);
     let (checked, failure) = draw_finishing::checked(&mut drawing, &mut inputs);
     assert!(failure.is_none(), "unexpected failure: {failure:?}");
     assert_eq!(checked.terminal, "refuse");
@@ -463,5 +649,332 @@ fn a_capacitor_drawn_in_part_is_refused() {
     assert_eq!(
         problems,
         vec!["  C has 2 devices in the schematic but 1 in the layout"]
+    );
+}
+
+#[test]
+fn a_subcells_drawing_with_a_plate_left_out_is_refused_at_its_own_finish() {
+    // A tile of 2 of C's 4 units, whose part counts 2: it finishes and
+    // records its two top plates.
+    let (mut inputs, mut drawing) =
+        units_drawn("tile", 4, 2, Some(tile_part("tile", 2, &[])), Vec::new());
+    let (checked, failure) = draw_finishing::checked(&mut drawing, &mut inputs);
+    assert!(failure.is_none(), "unexpected failure: {failure:?}");
+    assert_eq!(checked.refusal, None, "{checked:?}");
+    let units: Vec<(Vec<String>, i64)> = (top_geometry(&mut written_cells(&checked)).units)
+        .iter()
+        .map(|u| (u.devices.clone(), u.count))
+        .collect();
+    assert_eq!(units, [(vec!["C".to_string()], 2)]);
+
+    // One of its plates left out of its shapes, its rows' pattern and its
+    // plan agreeing: refused there.
+    let (mut inputs, mut drawing) =
+        units_drawn("tile", 4, 2, Some(tile_part("tile", 2, &[])), Vec::new());
+    assert_eq!(drawing.own.drawn.get("C"), Some(&2));
+    let plate = inputs.tech.pdk().layout.capacitors[0].plate.clone();
+    let first = (drawing.cell.shapes.iter())
+        .position(|s| s.layer == plate)
+        .expect("a top plate");
+    drawing.cell.shapes.remove(first);
+    let (checked, failure) = draw_finishing::checked(&mut drawing, &mut inputs);
+    assert!(failure.is_none(), "unexpected failure: {failure:?}");
+    assert_eq!(
+        problems_of(&checked),
+        [
+            "C has 2 units in the subcell's part but 1 top plate in the layout, 1 of its own \
+          shapes'"
+        ]
+    );
+}
+
+#[test]
+fn a_placer_holds_a_subcells_record_of_its_plates_to_its_part() {
+    // The block draws 2 of C's 4 units, and places a tile whose part counts
+    // the other 2: the plan sums to the multiplier. Its cell recording 2, it
+    // finishes, crediting the tile with its record.
+    let (part, cells) = tile_cells("tile", 2, 2, 2);
+    let (mut inputs, mut drawing) = units_drawn("block", 4, 2, None, vec![subcell(&part, &cells)]);
+    let (checked, failure) = draw_finishing::checked(&mut drawing, &mut inputs);
+    assert!(failure.is_none(), "unexpected failure: {failure:?}");
+    let refused = checked.refusal.as_deref().unwrap_or_default();
+    assert!(
+        !refused.contains("C has") && !refused.contains("records"),
+        "{refused}"
+    );
+
+    // Its cell recording 1, though its part counts 2: refused by the
+    // placement's name, and the block's count short.
+    let (part, cells) = tile_cells("tile", 2, 2, 1);
+    let (mut inputs, mut drawing) = units_drawn("block", 4, 2, None, vec![subcell(&part, &cells)]);
+    let (checked, failure) = draw_finishing::checked(&mut drawing, &mut inputs);
+    assert!(failure.is_none(), "unexpected failure: {failure:?}");
+    assert_eq!(
+        counted_problems(&checked),
+        [
+            "the subcell tile's cell records 1 top plate of C, but its part counts 2 units: a \
+             placer credits a subcell with the units that its own `finish` counted, held to its \
+             plan",
+            "C has 4 units in the schematic but 3 top plates in the layout, 2 of its own \
+             shapes', 1 of the subcell tile's",
+        ]
+    );
+}
+
+#[test]
+fn a_subcell_holds_its_callees_record_one_level_down() {
+    // `outer` draws 1 of C's 4 units and places `tile`, which draws 1 and
+    // records 2: `outer`'s own `finish` refuses it.
+    let (part, cells) = tile_cells("tile", 1, 1, 2);
+    let (mut inputs, mut drawing) = units_drawn(
+        "outer",
+        4,
+        1,
+        Some(tile_part("outer", 2, &["tile"])),
+        vec![subcell(&part, &cells)],
+    );
+    let (checked, failure) = draw_finishing::checked(&mut drawing, &mut inputs);
+    assert!(failure.is_none(), "unexpected failure: {failure:?}");
+    assert_eq!(
+        counted_problems(&checked),
+        [
+            "the subcell tile's cell records 2 top plates of C, but its part counts 1 unit: a \
+             placer credits a subcell with the units that its own `finish` counted, held to its \
+             plan",
+            "C has 2 units in the subcell's part but 3 top plates in the layout, 1 of its own \
+             shapes', 2 of the subcell tile's",
+        ]
+    );
+}
+
+#[test]
+fn a_subcells_record_is_of_a_pool_whole_once_and_of_a_count() {
+    // The block draws 2 of C's 4 units and places a tile whose part counts
+    // the other 2, its record doctored each way.
+    let refusals = |doctor: fn(&mut Vec<DrawnUnits>)| {
+        let (part, cells) = tile_recorded("tile", 2, 2, doctor);
+        let (mut inputs, mut drawing) =
+            units_drawn("block", 4, 2, None, vec![subcell(&part, &cells)]);
+        let (checked, failure) = draw_finishing::checked(&mut drawing, &mut inputs);
+        assert!(failure.is_none(), "unexpected failure: {failure:?}");
+        counted_problems(&checked)
+    };
+    // A device that is none of the pool's beside C.
+    let found = refusals(|units| units[0].devices.push("unknown".into()));
+    assert_eq!(
+        found[0],
+        "the subcell tile's cell records top plates of C and unknown, which aren't the module's \
+         MIM capacitors that a top plate can't tell apart, each such set whole"
+    );
+    // The pool twice.
+    let found = refusals(|units| units.push(units[0].clone()));
+    assert_eq!(
+        found[0],
+        "the subcell tile's cell records 2 top plates of C again: a subcell's cell records each \
+         set of capacitors that it draws plates of once, of a count more than none"
+    );
+    // A count of none.
+    let found = refusals(|units| units[0].count = 0);
+    assert_eq!(
+        found[0],
+        "the subcell tile's cell records 0 top plates of C: a subcell's cell records each set of \
+         capacitors that it draws plates of once, of a count more than none"
+    );
+}
+
+#[test]
+fn a_copy_of_a_plate_stands_for_no_missing_one() {
+    // A tile of 2 of C's 4 units with one top plate replaced by a copy of
+    // the other: one plate, refused at its own `finish`.
+    let (mut inputs, mut drawing) =
+        units_drawn("tile", 4, 2, Some(tile_part("tile", 2, &[])), Vec::new());
+    let plate = inputs.tech.pdk().layout.capacitors[0].plate.clone();
+    let at: Vec<usize> = (drawing.cell.shapes.iter().enumerate())
+        .filter(|(_, s)| s.layer == plate)
+        .map(|(k, _)| k)
+        .collect();
+    drawing.cell.shapes[at[1]] = drawing.cell.shapes[at[0]].clone();
+    let (checked, failure) = draw_finishing::checked(&mut drawing, &mut inputs);
+    assert!(failure.is_none(), "unexpected failure: {failure:?}");
+    assert_eq!(
+        counted_problems(&checked),
+        [
+            "C has 2 units in the subcell's part but 1 top plate in the layout, 1 of its own \
+          shapes'"
+        ]
+    );
+}
+
+#[test]
+fn plates_that_touch_along_an_edge_are_refused_at_finish() {
+    // Two units' top plates moved edge to edge, over one bottom plate under
+    // a marker of both: one plate 10 um long, which the recognition would
+    // read as two rectangles of C's size.
+    let (mut inputs, mut drawing) = units_placed("touching");
+    let layout = inputs.tech.pdk().layout.capacitors[0].clone();
+    let mut plates: Vec<(usize, Rect)> = (drawing.cell.shapes.iter().enumerate())
+        .filter(|(_, s)| s.layer == layout.plate)
+        .map(|(k, s)| (k, s.rect.as_option().expect("a plate's rect").clone()))
+        .collect();
+    plates.sort_by_key(|(_, r)| r.x0);
+    let (left, (k, right)) = (plates[0].1.clone(), plates[1].clone());
+    let moved = left.x1 - right.x0;
+    let right = Rect {
+        x0: right.x0 + moved,
+        x1: right.x1 + moved,
+        ..right
+    };
+    drawing.cell.shapes[k].rect = MessageField::some(right.clone());
+    let within = |r: &Rect| {
+        [&left, &right]
+            .iter()
+            .any(|p| p.x0 <= r.x0 && r.x1 <= p.x1 && p.y0 <= r.y0 && r.y1 <= p.y1)
+    };
+    drawing.cell.shapes.retain(|s| {
+        s.layer != layout.plate_cut || within(s.rect.as_option().expect("a cut's rect"))
+    });
+    let joined = Rect {
+        x0: left.x0,
+        y0: left.y0,
+        x1: right.x1,
+        y1: right.y1,
+        ..Default::default()
+    };
+    drawing.cell.shapes.push(Shape {
+        layer: layout.bottom.clone(),
+        net: "bottom".into(),
+        rect: MessageField::some(Rect {
+            x0: joined.x0 - 600,
+            y0: joined.y0 - 600,
+            x1: joined.x1 + 600,
+            y1: joined.y1 + 600,
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    drawing.cell.shapes.retain(|s| s.layer != "cap_mk");
+    drawing.cell.shapes.push(Shape {
+        layer: "cap_mk".into(),
+        rect: MessageField::some(joined),
+        ..Default::default()
+    });
+    let (checked, failure) = draw_finishing::checked(&mut drawing, &mut inputs);
+    assert!(failure.is_none(), "unexpected failure: {failure:?}");
+    let found = counted_problems(&checked);
+    assert!(
+        found.iter().any(
+            |p| p.contains("touch along an edge: one plate, which `finish` would count as two")
+        ),
+        "{found:?}"
+    );
+}
+
+#[test]
+fn a_plate_is_its_capacitors_by_its_size_in_its_own_frame() {
+    // Two upright plates 5 um across and 8 along, where the schematic has a
+    // dummy C of that size and a dummy D of 8 um by 5, on one net: both
+    // C's, as the recognition reads them, so D is short and C over.
+    let (mut inputs, mut drawing) = units_sized("framed", 2, 2, None, Vec::new(), (5_000, 8_000));
+    let Some(module::Body::Netlist(netlist)) = &mut inputs.package.modules[0].body else {
+        panic!("the module's netlist");
+    };
+    let Some(device::Kind::PdkCapacitor(c)) = &mut netlist.devices[0].kind else {
+        panic!("C");
+    };
+    c.multiplier = 1;
+    let mut d = c.as_ref().clone();
+    (d.width_nm, d.length_nm) = (d.length_nm, d.width_nm);
+    netlist.devices.push(Device {
+        name: "D".into(),
+        kind: Some(device::Kind::PdkCapacitor(Box::new(d))),
+        ..Default::default()
+    });
+    for device in &mut netlist.devices {
+        if let Some(device::Kind::PdkCapacitor(c)) = &mut device.kind {
+            c.b = "top".into();
+        }
+    }
+    inputs.package.modules[0].ports.retain(|p| p.name == "top");
+    for shape in &mut drawing.cell.shapes {
+        if shape.net == "bottom" {
+            shape.net = "top".into();
+        }
+    }
+    drawing.cell.pins.retain(|p| p.net == "top");
+    let (checked, failure) = draw_finishing::checked(&mut drawing, &mut inputs);
+    assert!(failure.is_none(), "unexpected failure: {failure:?}");
+    assert_eq!(
+        counted_problems(&checked),
+        [
+            "C has 1 devices in the schematic but 2 in the layout",
+            "D has 1 devices in the schematic but 0 in the layout"
+        ]
+    );
+}
+
+#[test]
+fn a_bridge_between_two_plates_is_refused_at_finish() {
+    // The two units' top plates joined by a rectangle on their layer and
+    // net across the space between them, over one bottom plate under a
+    // marker of all three: one plate, of no unit's size, which the plates
+    // alone would count as C's two units.
+    let (mut inputs, mut drawing) = units_placed("bridged");
+    let layout = inputs.tech.pdk().layout.capacitors[0].clone();
+    let mut plates: Vec<Rect> = (drawing.cell.shapes.iter())
+        .filter(|s| s.layer == layout.plate)
+        .map(|s| s.rect.as_option().expect("a plate's rect").clone())
+        .collect();
+    plates.sort_by_key(|r| r.x0);
+    let [left, right] = plates.as_slice() else {
+        panic!("two plates: {plates:?}");
+    };
+    assert_eq!((left.y0, left.y1), (right.y0, right.y1));
+    let bridge = Rect {
+        x0: left.x1,
+        x1: right.x0,
+        ..left.clone()
+    };
+    drawing.cell.shapes.push(Shape {
+        layer: layout.plate.clone(),
+        net: "top".into(),
+        rect: MessageField::some(bridge),
+        ..Default::default()
+    });
+    let joined = Rect {
+        x0: left.x0,
+        x1: right.x1,
+        ..left.clone()
+    };
+    drawing.cell.shapes.push(Shape {
+        layer: layout.bottom.clone(),
+        net: "bottom".into(),
+        rect: MessageField::some(Rect {
+            x0: joined.x0 - 600,
+            y0: joined.y0 - 600,
+            x1: joined.x1 + 600,
+            y1: joined.y1 + 600,
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    drawing.cell.shapes.retain(|s| s.layer != "cap_mk");
+    drawing.cell.shapes.push(Shape {
+        layer: "cap_mk".into(),
+        rect: MessageField::some(joined),
+        ..Default::default()
+    });
+    let (checked, failure) = draw_finishing::checked(&mut drawing, &mut inputs);
+    assert!(failure.is_none(), "unexpected failure: {failure:?}");
+    let found = counted_problems(&checked);
+    assert_eq!(
+        found
+            .iter()
+            .filter(|p| p.contains(
+                "touch along an edge: one plate of another size, which `finish` would count as \
+                 a unit"
+            ))
+            .count(),
+        2,
+        "{found:?}"
     );
 }

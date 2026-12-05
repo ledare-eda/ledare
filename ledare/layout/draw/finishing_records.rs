@@ -544,6 +544,29 @@ pub(crate) fn turned_moved(
     Ok(turned)
 }
 
+/// `records`, a cell's records of its passives' turns, with each of
+/// `added` united with the record of its device, turn and mirror, its
+/// plates added, sorted, each once; or added after them where none is
+/// (`_united`).
+pub(crate) fn united(records: &mut Vec<TurnedDevice>, added: Vec<TurnedDevice>) {
+    for record in added {
+        let same = records.iter_mut().find(|held| {
+            held.device == record.device
+                && held.rotation == record.rotation
+                && held.mirror == record.mirror
+        });
+        match same {
+            Some(held) => {
+                let key = |r: &cell_rust_proto::ledare::Rect| (r.x0, r.y0, r.x1, r.y1);
+                held.plates.extend(record.plates);
+                held.plates.sort_by_key(key);
+                held.plates.dedup_by_key(|r| key(r));
+            }
+            None => records.push(record),
+        }
+    }
+}
+
 /// A subcell's outcome of an end pad where its placement `t` stands it, of
 /// its path `path` in the placer (`_end_pad_outcome`): its direction as the
 /// placer reads it, turned with a quarter turn, its cut where `t` puts it,
@@ -674,6 +697,21 @@ impl<'t> Finishing<'_, 't> {
             "turned" => {
                 let found = self.turned_devices()?;
                 self.drawing.cell.turned = found;
+                Ok(())
+            }
+            // A subcell's own drawing's top plates of the block's
+            // capacitors, which its placer credits it with; none in a
+            // block's cell, which nothing places as a subcell.
+            "units" => {
+                if self.part().is_some() {
+                    self.drawing.cell.units = self.drawn_units.clone();
+                }
+                // The tally of what the drawing drew of each capacitor that
+                // `fingers` counted by its plates, its own and its
+                // subcells' records, rather than its rows' patterns.
+                for (device, count) in self.plated.clone() {
+                    self.drawing.own.drawn.insert(device, count);
+                }
                 Ok(())
             }
             "single_cuts" => {
@@ -849,10 +887,11 @@ impl<'t> Finishing<'_, 't> {
     }
 
     /// The MIM capacitors and resistors whose drawing the layout turns a
-    /// quarter, each once, in the order drawn, with the top plates of a
-    /// capacitor's units that are turned; in a subcell's drawing every one
-    /// that it draws, whatever its turn (`_turned_devices`).
-    fn turned_devices(&self) -> Result<Vec<TurnedDevice>, Stop> {
+    /// quarter, each once for each turn that its drawing stands at, in the
+    /// order drawn, with the top plates of a capacitor's units that stand at
+    /// it; in a subcell's drawing every one that it draws, at every turn,
+    /// none among them (`_turned_devices`).
+    pub(crate) fn turned_devices(&self) -> Result<Vec<TurnedDevice>, Stop> {
         let Some(view) = RowsView::of(self)? else {
             return Ok(Vec::new());
         };
@@ -867,12 +906,11 @@ impl<'t> Finishing<'_, 't> {
             .map(|c| c.plate.as_str())
             .collect();
         let every = self.part().is_some();
-        // Each device's first turn, in the order turned, and every plate
-        // of its, as the Python's dicts held them.
+        // Each device's turns, in the order turned, and its plates at each.
         let mut turns: Vec<(String, i64, Vec<Rect>)> = Vec::new();
-        let mut at: HashMap<String, usize> = HashMap::new();
+        let mut at: HashMap<(String, i64), usize> = HashMap::new();
         let mut turn = |name: &str, rotation: i64, own: Vec<Rect>| {
-            let k = *at.entry(name.to_string()).or_insert_with(|| {
+            let k = *at.entry((name.to_string(), rotation)).or_insert_with(|| {
                 turns.push((name.to_string(), rotation, Vec::new()));
                 turns.len() - 1
             });
@@ -1256,7 +1294,9 @@ impl<'t> Finishing<'_, 't> {
     /// passed, in their names' order (subcells.py's `flatten`); its
     /// instance removed, however the flatten ends; then what each one's
     /// drawing drew of each device that its part owns counted as drawn
-    /// (`_Finishing.flatten`).
+    /// (`_Finishing.flatten`): a device whole, all of it, but a MIM
+    /// capacitor that `fingers` counted by its plates, which the `units`
+    /// record put in the tally from the plates and the subcells' records.
     fn flatten(&mut self) -> Result<(), Stop> {
         let subcells: Vec<usize> = (0..self.placed.len())
             .filter(|&k| self.placed[k].subcell())
@@ -1342,6 +1382,11 @@ impl<'t> Finishing<'_, 't> {
                 continue;
             };
             for device in &part.devices {
+                // A capacitor that `fingers` counted by its plates, the
+                // subcells' records among them, is in the tally already.
+                if self.plated.iter().any(|(d, _)| d == device) {
+                    continue;
+                }
                 let drawn = by_name
                     .get(device.as_str())
                     .map(|d| fingers_of(d))
@@ -1458,7 +1503,9 @@ impl<'t> Finishing<'_, 't> {
         }
         // Its records of its passives' turns, composed with its placement:
         // kept in a cell that is a subcell itself, and else where turned a
-        // quarter.
+        // quarter; each united with the cell's of its device, turn and
+        // mirror, as a capacitor drawn in part may stand in several
+        // drawings.
         let turned =
             turned_moved(&sub.turned, &t, self.drawing.cell.subcell).map_err(|unmoved| {
                 match unmoved {
@@ -1468,7 +1515,7 @@ impl<'t> Finishing<'_, 't> {
                     Unmoved::Overflow => self.overflow(),
                 }
             })?;
-        self.drawing.cell.turned.extend(turned);
+        united(&mut self.drawing.cell.turned, turned);
         // G13's findings, each line where it stands, of its drawing's scope;
         // and its outcomes, each line where it stands.
         let mut lines = Vec::with_capacity(sub.g13_lines.len());
