@@ -172,7 +172,8 @@ def _has_fillable_oneof(descriptor: Descriptor) -> bool:
 class EstimatesTest(unittest.TestCase):
     def test_estimate_answer_fields_match_signoff_catalogue(self) -> None:
         """`ESTIMATE_ANSWER_FIELDS` in `ledare/pdk_checks.bzl` equals the
-        sorted set of `ledare.Signoff` catalogue fields fillable by
+        sorted set of the fields of an estimate's figures (`ledare.Signoff`)
+        fillable by
         `check_estimates.filled` (every hazard outside `check_estimates.DRAWN`,
         plus non-hazard fields with a fillable answer oneof such as
         `matching`)."""
@@ -450,7 +451,7 @@ class EstimatesTest(unittest.TestCase):
         each a figure that the PDK answers unchecked; and all fill it
         together."""
         for name in PDKS:
-            catalogue = signoff_lib.load(pdk_testing.load(name))
+            catalogue = signoff_lib.answers(pdk_testing.load(name))
             entries = self._list_entries(name)
             found = [e for e in self.loaded(name) if e.WhichOneof("fills") == "signoff"]
             for estimate in found:
@@ -603,7 +604,7 @@ class EstimatesTest(unittest.TestCase):
         covered."""
         for name in PDKS:
             entries = self._list_entries(name)
-            catalogue = signoff_lib.load(pdk_testing.load(name))
+            catalogue = signoff_lib.answers(pdk_testing.load(name))
             for estimate in self.loaded(name):
                 if estimate.WhichOneof("fills") != "signoff":
                     continue

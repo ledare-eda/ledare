@@ -7,21 +7,23 @@
 //! 16g):
 //!
 //!     matching_report report --pdk=<pdk> --descriptor=<path>
-//!         --signoff=<path> --cells=<path> --circuit=<path>
-//!         [--tested=<path> ...] [--origins=<path>] --answers=<path>
-//!         --report=<path>
+//!         --cells=<path> --circuit=<path> [--tested=<path> ...]
+//!         [--origins=<path>] [--config=<path>] --report=<path>
 //!
-//! It reads the PDK's descriptor and its sign-off file, which its action
-//! gives, so that the program, which every block's action of every PDK
-//! runs, carries none; the cells that the block's layout action drew and
-//! the circuit beside them, of whose top module the cells must be; each
-//! `--tested`, the cells that a placed block's own layout action drew,
-//! which its own matching test checks; `--origins`, whose code each module
-//! that the block places is (matching_origins.proto); and `--answers`, the
-//! PDK's catalogue filled from Ledare's estimates of the check's figures,
-//! whose `matching.sizes` the non-minimum size holds the groups to. It
-//! writes the report that the crate `matching_check` makes (report.rs),
-//! binary, whether or not the layout passes, as matching.py wrote it.
+//! It reads the PDK's descriptor, which its action gives, so that the
+//! program, which every block's action of every PDK runs, carries none; the
+//! cells that the block's layout action drew and the circuit beside them,
+//! of whose top module the cells must be; each `--tested`, the cells that a
+//! placed block's own layout action drew, which its own matching test
+//! checks; `--origins`, whose code each module that the block places is
+//! (matching_origins.proto); and `--config`, the PDK's matching
+//! configuration (matching_config.proto, `PdkInfo.matching`): its figures
+//! filled from Ledare's estimates, whose `matching.sizes` the non-minimum
+//! size holds the groups to, the fill's records, and poly's resistance, by
+//! which the same wiring meshes a net's poly; none of them where the PDK
+//! gives no configuration. It writes the report that the crate
+//! `matching_check` makes (report.rs), binary, whether or not the layout
+//! passes, as matching.py wrote it.
 //!
 //! Without `--origins` and `--tested`, as a sweep runs it, which doesn't
 //! read which cells blocks' tests draw, nor whose code the modules are,
@@ -43,14 +45,13 @@ use buffa::Message;
 use cell_tree::Tree;
 use circuit_rust_proto::ledare::Package;
 use matching_check::{Fault, Given, line, report, sizes_of};
+use matching_config_rust_proto::ledare::MatchingConfig;
 use matching_origins_rust_proto::ledare::MatchingOrigins;
 use pdk_rust_proto::ledare::Pdk;
 use quantity_rust_proto::ledare::Quantity;
-use signoff_answers_rust_proto::ledare::SignoffAnswers;
 use signoff_command::{Help, Option_, Program, Refused, Stored, Style, parse_with};
 use signoff_pool_program::{decoded, failed, missing_descriptor, read, refused_cells, write};
 use signoff_readings::{Class, Raised};
-use signoff_rust_proto::ledare::Signoff;
 use signoff_rust_proto::ledare::matched_sizes::Answer;
 
 /// The program's command and its options.
@@ -67,20 +68,19 @@ const STYLE: Style = Style {
 };
 
 /// `report`'s options: the PDK by its name, a text, not empty, and its
-/// descriptor's and sign-off files; the cells and the circuit; each
-/// `--tested`; `--origins`; the answers and where the report goes; the
-/// files paths.
+/// descriptor; the cells and the circuit; each `--tested`; `--origins`; the
+/// PDK's matching configuration and where the report goes; the files
+/// paths.
 fn options(_: &str) -> Vec<Option_> {
     let path = |name: &'static str, required: bool| Option_::stored(name, required).path();
     vec![
         Option_::stored("--pdk", true).nonempty(),
         path("--descriptor", true),
-        path("--signoff", true),
         path("--cells", true),
         path("--circuit", true),
         Option_::appended("--tested").path(),
         path("--origins", false),
-        path("--answers", true),
+        path("--config", false),
         path("--report", true),
     ]
 }
@@ -90,12 +90,11 @@ fn options(_: &str) -> Vec<Option_> {
 struct Arguments {
     pdk: String,
     descriptor: PathBuf,
-    signoff: PathBuf,
     cells: PathBuf,
     circuit: PathBuf,
     tested: Vec<PathBuf>,
     origins: Option<PathBuf>,
-    answers: PathBuf,
+    config: Option<PathBuf>,
     report: PathBuf,
 }
 
@@ -107,7 +106,6 @@ fn arguments(argv: &[OsString]) -> Result<Arguments, Refused> {
     Ok(Arguments {
         pdk: given.one("--pdk").to_string(),
         descriptor: path("--descriptor"),
-        signoff: path("--signoff"),
         cells: path("--cells"),
         circuit: path("--circuit"),
         tested: given
@@ -116,7 +114,7 @@ fn arguments(argv: &[OsString]) -> Result<Arguments, Refused> {
             .map(PathBuf::from)
             .collect(),
         origins: given.path("--origins").map(PathBuf::from),
-        answers: path("--answers"),
+        config: given.path("--config").map(PathBuf::from),
         report: path("--report"),
     })
 }
@@ -171,13 +169,11 @@ fn cells(path: &std::path::Path) -> Result<Tree, String> {
 }
 
 /// Poly's typical resistance per square on the PDK, in ohms, by which the
-/// same wiring meshes a net's poly: its sign-off file's
-/// (`Signoff.poly_resistance`), the file taken whole as signoff.py's
-/// `load` took it; None where it gives none (matching.py's `poly_ohms`).
-fn poly_ohms(pdk: &Pdk, path: &std::path::Path) -> Result<Option<f64>, Fault> {
-    let signoff: Signoff = message(path).map_err(Fault::Raised)?;
-    signoff_file::whole(pdk, &signoff).map_err(|r| Fault::Raised(raised(r)))?;
-    let given = signoff
+/// same wiring meshes a net's poly: its matching configuration's
+/// (`MatchingConfig.poly_resistance`); None where it gives none (matching.py's
+/// `poly_ohms`).
+fn poly_ohms(config: &MatchingConfig) -> Result<Option<f64>, Fault> {
+    let given = config
         .poly_resistance
         .as_option()
         .cloned()
@@ -211,15 +207,17 @@ fn run(given: &Arguments) -> Result<(), String> {
             ),
         ));
     }
-    let answers: SignoffAnswers = message(&given.answers)?;
-    let filled = answers.answers.as_option().cloned().unwrap_or_default();
-    let matching = filled.matching.as_option().cloned().unwrap_or_default();
+    let config: MatchingConfig = match &given.config {
+        Some(path) => message(path)?,
+        None => MatchingConfig::default(),
+    };
+    let matching = config.matching.as_option().cloned().unwrap_or_default();
     let multiple = match matching.sizes.as_option().and_then(|s| s.answer.as_ref()) {
         Some(Answer::LeastMultiple(multiple)) => Some(*multiple),
         _ => None,
     };
     let sizes = sizes_of(&pdk, multiple);
-    let estimated = (answers.fills.iter())
+    let estimated = (config.fills.iter())
         .filter(|fill| fill.hazard == "matching")
         .cloned()
         .collect();
@@ -253,7 +251,7 @@ fn run(given: &Arguments) -> Result<(), String> {
         tested,
         foreign,
     };
-    let found = report(&tree, &made, || poly_ohms(&pdk, &given.signoff))?;
+    let found = report(&tree, &made, || poly_ohms(&config))?;
     write(&given.report, &found.encode_to_vec()).map_err(raised)
 }
 
@@ -304,8 +302,8 @@ mod tests {
     }
 
     const USAGE: &str = "usage: matching_report report --pdk=PDK --descriptor=DESCRIPTOR \
-                         --signoff=SIGNOFF --cells=CELLS --circuit=CIRCUIT [--tested=TESTED] \
-                         [--origins=ORIGINS] --answers=ANSWERS --report=REPORT\n";
+                         --cells=CELLS --circuit=CIRCUIT [--tested=TESTED] \
+                         [--origins=ORIGINS] [--config=CONFIG] --report=REPORT\n";
 
     fn refused(words: &[&str]) -> String {
         arguments(&argv(words)).unwrap_err().printed()
@@ -317,12 +315,11 @@ mod tests {
             "report",
             "--pdk=gf180mcuD",
             "--descriptor=d.binpb",
-            "--signoff=s.binpb",
             "--cells=c.binpb",
             "--circuit=p.binpb",
             "--tested=a.binpb",
             "--tested=b.binpb",
-            "--answers=a",
+            "--config=a",
             "--report=r",
         ];
         let found = arguments(&argv(&given)).unwrap();
@@ -333,7 +330,7 @@ mod tests {
         for (words, why) in [
             (
                 vec!["report", "--pdk=p"],
-                "missing --descriptor, --signoff, --cells, --circuit, --answers, --report",
+                "missing --descriptor, --cells, --circuit, --report",
             ),
             ([&given[..], &["--pdk=q"]].concat(), "--pdk given twice"),
             (
@@ -371,13 +368,12 @@ mod tests {
             &b"report"[..],
             b"--pdk=gf180mcuD",
             b"--descriptor=d\xff",
-            b"--signoff=s",
             b"--cells=c",
             b"--circuit=p",
             b"--tested=a\xfe",
             b"--tested=b\xfd",
             b"--origins=o\xfc",
-            b"--answers=a",
+            b"--config=a",
             b"--report=r\xfb",
         ]
         .map(bytes);

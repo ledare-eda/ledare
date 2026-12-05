@@ -251,7 +251,7 @@ def _measured(
         signoff = None
         if answer is not None:
             signoff = signoff_pb2.Signoff()
-            signoff.CopyFrom(signoff_lib.file_of(pdk))
+            signoff.CopyFrom(signoff_lib.answers(pdk))
             signoff.diode_bias.CopyFrom(answer)
         return PoolFixture(made.dut.package, pdk, readings, signoff, target=TARGET)
 

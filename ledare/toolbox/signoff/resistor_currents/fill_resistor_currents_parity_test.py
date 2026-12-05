@@ -310,21 +310,20 @@ class FillResistorCurrentsParityTest(unittest.TestCase):
             "preferred_resistor_currents", _limits(ma_per_um=0.1, guideline=True), []
         )
 
-    def test_bundled_pdks_unestimated_configs_match_python_and_catalogue(self) -> None:
-        for hazard, signoff_var, config_var in (
-            ("resistor_currents", "GF180MCUD_SIGNOFF", "GF180MCUD_RC_CONFIG"),
-            ("resistor_currents", "SKY130A_SIGNOFF", "SKY130A_RC_CONFIG"),
+    def test_bundled_pdks_unestimated_configs_match_python_and_their_own(self) -> None:
+        for hazard, own_var, config_var in (
+            ("resistor_currents", "GF180MCUD_RC_OWN", "GF180MCUD_RC_CONFIG"),
+            ("resistor_currents", "SKY130A_RC_OWN", "SKY130A_RC_CONFIG"),
             (
                 "preferred_resistor_currents",
-                "SKY130A_SIGNOFF",
+                "SKY130A_PRC_OWN",
                 "SKY130A_PRC_CONFIG",
             ),
         ):
             with self.subTest(config=config_var):
-                signoff = signoff_pb2.Signoff.FromString(
-                    _rlocation(signoff_var).read_bytes()
+                own = signoff_pb2.ResistorCurrents.FromString(
+                    _rlocation(own_var).read_bytes()
                 )
-                own = getattr(signoff, hazard)
                 expected = self._assert_same_success(hazard, own, [])
                 self.assertEqual(_rlocation(config_var).read_bytes(), expected)
 

@@ -4,7 +4,7 @@
 //! Unit tests for the sign-off judge: filter semantics, argument parsing,
 //! JUnit XML schema validation (via `roxmltree`), every entry kind
 //! (`Tool` across DRC/signoff/pool shapes, `Unimplemented`, `SpecHeld`),
-//! `--config` DRC deck verification, optional `PdkManifest.signoff`,
+//! `--decks` DRC deck verification, the optional DRC judge configuration,
 //! circuit-only mode, opt-outs (including absent devices and missing reports),
 //! estimate ownership scoping, and decision 22 (unlisted filter key).
 
@@ -28,6 +28,7 @@ use exceptions_rust_proto::ledare::{
     GuidelineDeclines, GuidelineOutput,
 };
 use holds_rust_proto::ledare::Holds;
+use judge_config_rust_proto::ledare::{DeckHazard, DrcJudgeConfig};
 use list_rust_proto::ledare::{
     CheckBasis, CheckEntry, CheckTool, CheckToolShape, PdkList, SpecHeldCheck, UnimplementedCheck,
     check_entry::Kind as CheckKind,
@@ -36,15 +37,16 @@ use manifest_rust_proto::ledare::{PdkManifest, pdk_manifest::PathKind};
 use pdk_rust_proto::ledare::{DeckRules, LayoutRules, Pdk};
 use report_rust_proto::ledare::{SignoffError, SignoffFinding, SignoffReport, UncheckedHazard};
 use resistor_currents_report_rust_proto::ledare::ResistorCurrentsReport;
-use signoff_rust_proto::ledare::{
-    Hazard, PackageGuidelines, Signoff, hazard::Answer as HazardAnswer,
-};
+use signoff_rust_proto::ledare::PackageGuidelines;
 use voltages_report_rust_proto::ledare::VoltagesReport;
 
 use super::*;
 use crate::arguments::{ParseFailure, parse_slice};
 use crate::filter::Filter;
 use crate::junit::{Case, CaseOutcome, Suite};
+
+/// The toy PDK's DRC tool's judge configuration (`Workspace::write_toy_pdk`).
+const TOY_JUDGE: &str = "_main/pdks/toy/drc_tool_judge.binpb";
 
 fn directory(name: &str) -> PathBuf {
     let root = std::env::var_os("TEST_TMPDIR").map_or_else(std::env::temp_dir, PathBuf::from);
@@ -107,42 +109,44 @@ impl Workspace {
         self.write_bytes(rlocation, &msg.encode_to_vec())
     }
 
+    /// Writes the toy PDK's manifest, and returns its rlocation; with
+    /// `with_judge`, also its DRC tool's judge configuration (`TOY_JUDGE`):
+    /// the antenna by `antenna_deck`'s `antenna_rules` where the deck is
+    /// given, and `package_guidelines`.
     fn write_toy_pdk(
         &mut self,
         antenna_deck: i32,
         antenna_rules: &[&str],
         package_guidelines: PackageGuidelines,
-        include_signoff: bool,
+        with_judge: bool,
     ) -> String {
         let desc = Pdk {
             name: "toy".into(),
             ..Default::default()
         };
         let desc_rloc = self.write_proto("_main/pdks/toy/toy.binpb", &desc);
-        let signoff_rloc = if include_signoff {
-            let mut signoff = Signoff::default();
+        if with_judge {
+            let mut judge = DrcJudgeConfig::default();
             if antenna_deck != 0 {
-                *signoff.antenna.get_or_insert_default() = Hazard {
-                    answer: Some(HazardAnswer::Deck(Box::new(DeckRules {
+                judge.hazards.push(DeckHazard {
+                    key: "antenna".into(),
+                    deck: MessageField::some(DeckRules {
                         deck: antenna_deck.into(),
                         rules: antenna_rules.iter().map(|s| (*s).to_owned()).collect(),
                         ..Default::default()
-                    }))),
+                    }),
                     ..Default::default()
-                };
+                });
             }
-            *signoff.package_guidelines.get_or_insert_default() = package_guidelines;
-            self.write_proto("_main/pdks/toy/toy_signoff.binpb", &signoff)
-        } else {
-            String::new()
-        };
+            *judge.package_guidelines.get_or_insert_default() = package_guidelines;
+            self.write_proto(TOY_JUDGE, &judge);
+        }
         self.write_proto(
             "_main/pdks/toy/toy_manifest.binpb",
             &PdkManifest {
                 name: "toy".into(),
                 path_kind: PathKind::RLOCATION_PATH.into(),
                 descriptor: desc_rloc,
-                signoff: signoff_rloc,
                 ..Default::default()
             },
         )
@@ -321,7 +325,8 @@ fn arguments_parse_expansion_and_refusals() {
         "--owns-estimate=estimated_contact_resistance",
         "--entry=drc",
         "--report=_main/drc.binpb",
-        "--config=_main/decks.binpb",
+        "--decks=_main/decks.binpb",
+        "--config=_main/judge.binpb",
     ]
     .iter()
     .map(|s| (*s).to_owned())
@@ -334,8 +339,12 @@ fn arguments_parse_expansion_and_refusals() {
         vec!["estimated_contact_resistance"]
     );
     assert_eq!(
+        parsed.entry("drc").unwrap().decks.as_deref(),
+        Some("_main/decks.binpb")
+    );
+    assert_eq!(
         parsed.entry("drc").unwrap().config,
-        vec!["_main/decks.binpb"]
+        vec!["_main/judge.binpb"]
     );
 
     // Refusals: missing required, entry flags before --entry (including global
@@ -560,8 +569,8 @@ fn unimplemented_spec_held_circuit_only_and_decision_22() {
 }
 
 // =========================================================================
-// 3. DRC: split by key, --config deck validation (Finding 1),
-//    optional PdkManifest.signoff (Finding 2), guidelines, count integrity
+// 3. DRC: split by key, --decks deck validation (Finding 1), the optional
+//    judge configuration (Finding 2), guidelines, count integrity
 // =========================================================================
 
 #[test]
@@ -569,7 +578,7 @@ fn drc_config_deck_validation_missing_and_mismatched_options() {
     let mut ws = Workspace::new("drc_config");
     // Antenna answered by OWN deck (mirroring sky130A's split).
     let manifest_rloc = ws.write_toy_pdk(
-        catalogue::OWN,
+        signoff_configs::OWN,
         &[".poly.1"],
         PackageGuidelines::default(),
         true,
@@ -639,7 +648,7 @@ fn drc_config_deck_validation_missing_and_mismatched_options() {
             cell: "inv".into(),
             pdk: "toy".into(),
             decks: vec![DrcDeck {
-                kind: catalogue::OWN.into(),
+                kind: signoff_configs::OWN.into(),
                 deck: "own.drc".into(),
                 ..Default::default()
             }],
@@ -654,10 +663,12 @@ fn drc_config_deck_validation_missing_and_mismatched_options() {
             format!("--pdk-manifest={manifest_rloc}"),
             "--entry=drc".into(),
             format!("--report={only_own}"),
-            format!("--config={decks_rloc}"),
+            format!("--decks={decks_rloc}"),
+            format!("--config={TOY_JUDGE}"),
             "--entry=antenna".into(),
             format!("--report={only_own}"),
-            format!("--config={decks_rloc}"),
+            format!("--decks={decks_rloc}"),
+            format!("--config={TOY_JUDGE}"),
         ],
         None,
         Some(&xml1),
@@ -682,13 +693,13 @@ fn drc_config_deck_validation_missing_and_mismatched_options() {
             pdk: "toy".into(),
             decks: vec![
                 DrcDeck {
-                    kind: catalogue::KLAYOUT_DRC.into(),
+                    kind: signoff_configs::KLAYOUT_DRC.into(),
                     deck: "main_mr.drc".into(),
                     options: vec!["feol=false".into(), "beol=true".into()],
                     ..Default::default()
                 },
                 DrcDeck {
-                    kind: catalogue::OWN.into(),
+                    kind: signoff_configs::OWN.into(),
                     deck: "own.drc".into(),
                     ..Default::default()
                 },
@@ -704,10 +715,12 @@ fn drc_config_deck_validation_missing_and_mismatched_options() {
             format!("--pdk-manifest={manifest_rloc}"),
             "--entry=drc".into(),
             format!("--report={bad_opts}"),
-            format!("--config={decks_rloc}"),
+            format!("--decks={decks_rloc}"),
+            format!("--config={TOY_JUDGE}"),
             "--entry=antenna".into(),
             format!("--report={bad_opts}"),
-            format!("--config={decks_rloc}"),
+            format!("--decks={decks_rloc}"),
+            format!("--config={TOY_JUDGE}"),
         ],
         None,
         Some(&xml2),
@@ -726,13 +739,13 @@ fn drc_config_deck_validation_missing_and_mismatched_options() {
             pdk: "toy".into(),
             decks: vec![
                 DrcDeck {
-                    kind: catalogue::KLAYOUT_DRC.into(),
+                    kind: signoff_configs::KLAYOUT_DRC.into(),
                     deck: "main_mr.drc".into(),
                     options: vec!["feol=true".into(), "beol=true".into()],
                     ..Default::default()
                 },
                 DrcDeck {
-                    kind: catalogue::OWN.into(),
+                    kind: signoff_configs::OWN.into(),
                     deck: "own.drc".into(),
                     ..Default::default()
                 },
@@ -747,10 +760,12 @@ fn drc_config_deck_validation_missing_and_mismatched_options() {
             format!("--pdk-manifest={manifest_rloc}"),
             "--entry=drc".into(),
             format!("--report={full}"),
-            format!("--config={decks_rloc}"),
+            format!("--decks={decks_rloc}"),
+            format!("--config={TOY_JUDGE}"),
             "--entry=antenna".into(),
             format!("--report={full}"),
-            format!("--config={decks_rloc}"),
+            format!("--decks={decks_rloc}"),
+            format!("--config={TOY_JUDGE}"),
         ],
         None,
         None,
@@ -760,7 +775,7 @@ fn drc_config_deck_validation_missing_and_mismatched_options() {
     // 4. Missing WHOLE deck (magic_antenna) fails ONLY antenna, not drc.
     let mut ws2 = Workspace::new("drc_whole_antenna");
     let m2 = ws2.write_toy_pdk(
-        catalogue::MAGIC_ANTENNA,
+        signoff_configs::MAGIC_ANTENNA,
         &[],
         PackageGuidelines::default(),
         true,
@@ -807,7 +822,7 @@ fn drc_config_deck_validation_missing_and_mismatched_options() {
             cell: "inv".into(),
             pdk: "toy".into(),
             decks: vec![DrcDeck {
-                kind: catalogue::KLAYOUT_DRC.into(),
+                kind: signoff_configs::KLAYOUT_DRC.into(),
                 deck: "main.drc".into(),
                 ..Default::default()
             }],
@@ -822,10 +837,12 @@ fn drc_config_deck_validation_missing_and_mismatched_options() {
             format!("--pdk-manifest={m2}"),
             "--entry=drc".into(),
             format!("--report={rep2}"),
-            format!("--config={cfg2}"),
+            format!("--decks={cfg2}"),
+            format!("--config={TOY_JUDGE}"),
             "--entry=antenna".into(),
             format!("--report={rep2}"),
-            format!("--config={cfg2}"),
+            format!("--decks={cfg2}"),
+            format!("--config={TOY_JUDGE}"),
         ],
         None,
         Some(&xml3),
@@ -836,7 +853,7 @@ fn drc_config_deck_validation_missing_and_mismatched_options() {
     assert_eq!(c3[1].1, "failure");
     assert!(c3[1].2.as_deref().unwrap().contains("antennacheck"));
 
-    // 5. Item 1: Omitted --config and empty drc.Decks protobuf both fail clearly.
+    // 5. Item 1: Omitted --decks and empty drc.Decks protobuf both fail clearly.
     let xml_no_cfg = ws.dir.join("no_cfg.xml");
     let (status, _, _) = ws.run_judge(
         &[
@@ -859,7 +876,7 @@ fn drc_config_deck_validation_missing_and_mismatched_options() {
             .2
             .as_deref()
             .unwrap()
-            .contains("requires --config")
+            .contains("requires --decks")
     );
 
     let empty_cfg = ws.write_proto(
@@ -877,10 +894,12 @@ fn drc_config_deck_validation_missing_and_mismatched_options() {
             format!("--pdk-manifest={manifest_rloc}"),
             "--entry=drc".into(),
             format!("--report={only_own}"),
-            format!("--config={empty_cfg}"),
+            format!("--decks={empty_cfg}"),
+            format!("--config={TOY_JUDGE}"),
             "--entry=antenna".into(),
             format!("--report={only_own}"),
-            format!("--config={empty_cfg}"),
+            format!("--decks={empty_cfg}"),
+            format!("--config={TOY_JUDGE}"),
         ],
         None,
         Some(&xml_empty_cfg),
@@ -916,9 +935,10 @@ fn toy_single_deck_config(ws: &mut Workspace) -> String {
 }
 
 #[test]
-fn drc_works_when_pdk_manifest_omits_signoff_file() {
-    // Finding 2: PdkManifest.signoff unset must not fail generic DRC.
-    let mut ws = Workspace::new("drc_no_signoff");
+fn drc_works_without_a_judge_configuration() {
+    // Finding 2: a DRC tool that names no judge configuration, of a PDK
+    // whose list answers nothing but `drc` by it, must not fail generic DRC.
+    let mut ws = Workspace::new("drc_no_judge");
     let manifest_rloc = ws.write_toy_pdk(0, &[], PackageGuidelines::default(), false);
     let decks_rloc = toy_single_deck_config(&mut ws);
     let list_rloc = ws.write_proto(
@@ -935,7 +955,7 @@ fn drc_works_when_pdk_manifest_omits_signoff_file() {
             cell: "inv".into(),
             pdk: "toy".into(),
             decks: vec![DrcDeck {
-                kind: catalogue::KLAYOUT_DRC.into(),
+                kind: signoff_configs::KLAYOUT_DRC.into(),
                 deck: "toy.drc".into(),
                 ..Default::default()
             }],
@@ -949,7 +969,7 @@ fn drc_works_when_pdk_manifest_omits_signoff_file() {
             format!("--pdk-manifest={manifest_rloc}"),
             "--entry=drc".into(),
             format!("--report={report_rloc}"),
-            format!("--config={decks_rloc}"),
+            format!("--decks={decks_rloc}"),
         ],
         None,
         None,
@@ -961,7 +981,7 @@ fn drc_works_when_pdk_manifest_omits_signoff_file() {
 fn antenna_only_pdk_catches_drc_report_count_mismatch() {
     let mut ws = Workspace::new("drc_ant_only");
     let manifest_rloc = ws.write_toy_pdk(
-        catalogue::KLAYOUT_DRC,
+        signoff_configs::KLAYOUT_DRC,
         &["ANT.1"],
         PackageGuidelines::default(),
         true,
@@ -982,7 +1002,7 @@ fn antenna_only_pdk_catches_drc_report_count_mismatch() {
             pdk: "toy".into(),
             violations: 99,
             decks: vec![DrcDeck {
-                kind: catalogue::KLAYOUT_DRC.into(),
+                kind: signoff_configs::KLAYOUT_DRC.into(),
                 deck: "toy.drc".into(),
                 violations: 0,
                 ..Default::default()
@@ -997,7 +1017,8 @@ fn antenna_only_pdk_catches_drc_report_count_mismatch() {
             format!("--pdk-manifest={manifest_rloc}"),
             "--entry=antenna".into(),
             format!("--report={mismatched}"),
-            format!("--config={decks_rloc}"),
+            format!("--decks={decks_rloc}"),
+            format!("--config={TOY_JUDGE}"),
         ],
         None,
         None,
@@ -1086,7 +1107,7 @@ fn circuit_only_preserves_unimplemented_and_spec_held_skip_reasons() {
 fn split_drc_and_antenna_runs_catch_antenna_report_count_mismatch() {
     let mut ws = Workspace::new("split_drc_antenna_count");
     let manifest_rloc = ws.write_toy_pdk(
-        catalogue::MAGIC_ANTENNA,
+        signoff_configs::MAGIC_ANTENNA,
         &[],
         PackageGuidelines::default(),
         true,
@@ -1125,7 +1146,7 @@ fn split_drc_and_antenna_runs_catch_antenna_report_count_mismatch() {
             pdk: "toy".into(),
             violations: 0,
             decks: vec![DrcDeck {
-                kind: catalogue::KLAYOUT_DRC.into(),
+                kind: signoff_configs::KLAYOUT_DRC.into(),
                 deck: "toy.drc".into(),
                 violations: 0,
                 ..Default::default()
@@ -1141,7 +1162,7 @@ fn split_drc_and_antenna_runs_catch_antenna_report_count_mismatch() {
             pdk: "toy".into(),
             violations: 99,
             decks: vec![DrcDeck {
-                kind: catalogue::MAGIC_ANTENNA.into(),
+                kind: signoff_configs::MAGIC_ANTENNA.into(),
                 deck: "antennacheck".into(),
                 options: vec!["style=drc(full)".into()],
                 violations: 0,
@@ -1157,10 +1178,12 @@ fn split_drc_and_antenna_runs_catch_antenna_report_count_mismatch() {
         format!("--pdk-manifest={manifest_rloc}"),
         "--entry=drc".into(),
         format!("--report={clean_drc}"),
-        format!("--config={drc_decks}"),
+        format!("--decks={drc_decks}"),
+        format!("--config={TOY_JUDGE}"),
         "--entry=antenna".into(),
         format!("--report={bad_antenna}"),
-        format!("--config={antenna_decks}"),
+        format!("--decks={antenna_decks}"),
+        format!("--config={TOY_JUDGE}"),
     ];
 
     // Unfiltered: clean `drc` passes, corrupt separate `antenna` fails.
@@ -1206,7 +1229,7 @@ fn split_drc_and_antenna_runs_catch_antenna_report_count_mismatch() {
 fn shared_drc_and_antenna_run_reports_its_count_mismatch_once() {
     let mut ws = Workspace::new("shared_drc_antenna_count");
     let manifest_rloc = ws.write_toy_pdk(
-        catalogue::MAGIC_ANTENNA,
+        signoff_configs::MAGIC_ANTENNA,
         &[],
         PackageGuidelines::default(),
         true,
@@ -1247,13 +1270,13 @@ fn shared_drc_and_antenna_run_reports_its_count_mismatch_once() {
             violations: 99,
             decks: vec![
                 DrcDeck {
-                    kind: catalogue::KLAYOUT_DRC.into(),
+                    kind: signoff_configs::KLAYOUT_DRC.into(),
                     deck: "toy.drc".into(),
                     violations: 0,
                     ..Default::default()
                 },
                 DrcDeck {
-                    kind: catalogue::MAGIC_ANTENNA.into(),
+                    kind: signoff_configs::MAGIC_ANTENNA.into(),
                     deck: "antennacheck".into(),
                     options: vec!["style=drc(full)".into()],
                     violations: 0,
@@ -1271,8 +1294,10 @@ fn shared_drc_and_antenna_run_reports_its_count_mismatch_once() {
     for key in ["drc", "antenna"] {
         argv.push(format!("--entry={key}"));
         argv.push(format!("--report={shared}"));
-        argv.push(format!("--config={drc_decks}"));
-        argv.push(format!("--config={antenna_decks}"));
+        argv.push(format!("--decks={drc_decks}"));
+        argv.push(format!("--config={TOY_JUDGE}"));
+        argv.push(format!("--decks={antenna_decks}"));
+        argv.push(format!("--config={TOY_JUDGE}"));
     }
     let mismatch = "the report counts 99 violation(s), but its decks' rules 0";
 
@@ -1322,7 +1347,7 @@ fn drc_fails_when_g13_needs_signoff_report_and_none_provided() {
             cell: "inv".into(),
             pdk: "toy".into(),
             decks: vec![DrcDeck {
-                kind: catalogue::KLAYOUT_DRC.into(),
+                kind: signoff_configs::KLAYOUT_DRC.into(),
                 deck: "toy.drc".into(),
                 ..Default::default()
             }],
@@ -1365,7 +1390,8 @@ fn drc_fails_when_g13_needs_signoff_report_and_none_provided() {
             format!("--pdk-manifest={plain_manifest}"),
             "--entry=drc".into(),
             format!("--report={clean_drc}"),
-            format!("--config={decks_rloc}"),
+            format!("--decks={decks_rloc}"),
+            format!("--config={TOY_JUDGE}"),
             format!("--listed-guidelines={g13_decline}"),
         ],
         None,
@@ -1400,9 +1426,9 @@ fn drc_fails_when_g13_needs_signoff_report_and_none_provided() {
             ..Default::default()
         },
     );
-    let g13_signoff = ws.write_proto(
-        "_main/pdks/toy_g13/toy_signoff.binpb",
-        &Signoff {
+    let g13_judge = ws.write_proto(
+        "_main/pdks/toy_g13/drc_tool_judge.binpb",
+        &DrcJudgeConfig {
             package_guidelines: MessageField::some(PackageGuidelines {
                 relaxed_widths: vec!["DFM.2".into()],
                 ..Default::default()
@@ -1416,7 +1442,6 @@ fn drc_fails_when_g13_needs_signoff_report_and_none_provided() {
             name: "toy".into(),
             path_kind: PathKind::RLOCATION_PATH.into(),
             descriptor: g13_desc,
-            signoff: g13_signoff,
             ..Default::default()
         },
     );
@@ -1429,7 +1454,8 @@ fn drc_fails_when_g13_needs_signoff_report_and_none_provided() {
             format!("--pdk-manifest={g13_manifest}"),
             "--entry=drc".into(),
             format!("--report={clean_drc}"),
-            format!("--config={decks_rloc}"),
+            format!("--decks={decks_rloc}"),
+            format!("--config={g13_judge}"),
         ],
         None,
         Some(&xml2),
@@ -1458,7 +1484,8 @@ fn drc_fails_when_g13_needs_signoff_report_and_none_provided() {
             format!("--pdk-manifest={g13_manifest}"),
             "--entry=drc".into(),
             format!("--report={clean_drc}"),
-            format!("--config={decks_rloc}"),
+            format!("--decks={decks_rloc}"),
+            format!("--config={g13_judge}"),
             format!("--signoff-report={clean_signoff}"),
         ],
         None,
@@ -1493,7 +1520,7 @@ fn pdk_mismatch_across_list_manifest_config_and_reports_fails() {
             cell: "inv".into(),
             pdk: "toy".into(),
             decks: vec![DrcDeck {
-                kind: catalogue::KLAYOUT_DRC.into(),
+                kind: signoff_configs::KLAYOUT_DRC.into(),
                 deck: "toy.drc".into(),
                 ..Default::default()
             }],
@@ -1527,7 +1554,8 @@ fn pdk_mismatch_across_list_manifest_config_and_reports_fails() {
             format!("--pdk-manifest={toy_manifest}"),
             "--entry=drc".into(),
             format!("--report={toy_drc}"),
-            format!("--config={toy_decks}"),
+            format!("--decks={toy_decks}"),
+            format!("--config={TOY_JUDGE}"),
         ],
         None,
         None,
@@ -1606,7 +1634,7 @@ fn signoff_split_unreported_and_scoped_estimate_ownership() {
             cell: "inv".into(),
             pdk: "toy".into(),
             decks: vec![DrcDeck {
-                kind: catalogue::KLAYOUT_DRC.into(),
+                kind: signoff_configs::KLAYOUT_DRC.into(),
                 deck: "toy.drc".into(),
                 ..Default::default()
             }],
@@ -1677,7 +1705,8 @@ fn signoff_split_unreported_and_scoped_estimate_ownership() {
             format!("--pdk-manifest={manifest_rloc}"),
             "--entry=drc".into(),
             format!("--report={drc_rloc}"),
-            format!("--config={decks_rloc}"),
+            format!("--decks={decks_rloc}"),
+            format!("--config={TOY_JUDGE}"),
             "--entry=well_bias".into(),
             format!("--report={signoff_rloc}"),
             format!("--estimates=toy|{est_rloc}"),
@@ -1723,7 +1752,8 @@ fn signoff_split_unreported_and_scoped_estimate_ownership() {
             format!("--pdk-manifest={manifest_rloc}"),
             "--entry=drc".into(),
             format!("--report={drc_rloc}"),
-            format!("--config={decks_rloc}"),
+            format!("--decks={decks_rloc}"),
+            format!("--config={TOY_JUDGE}"),
             format!("--estimates=toy|{est_rloc}"),
         ],
         Some("drc"),
@@ -1852,7 +1882,7 @@ fn signoff_split_unreported_and_scoped_estimate_ownership() {
 fn signoff_refuses_doubly_claimed_report_estimate() {
     let mut ws = Workspace::new("doubly_claimed_report_estimate");
     let manifest_rloc = ws.write_toy_pdk(
-        catalogue::KLAYOUT_DRC,
+        signoff_configs::KLAYOUT_DRC,
         &[],
         PackageGuidelines::default(),
         true,

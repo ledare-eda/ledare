@@ -4,8 +4,7 @@
 # proto-file: ledare/pdk/signoff.proto
 # proto-message: ledare.DiodeBias
 #
-# Diode bias check configuration for gf180mcuD. Held equal to `diode_bias` in
-# `gf180mcuD_signoff.txtpb` until 2.18 drops the catalogue's copy.
+# Diode bias check configuration for gf180mcuD.
 
 source: "GF180MCU design manual, ANT.16"
 limits { rule: "ANT.16" }

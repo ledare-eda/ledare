@@ -123,24 +123,25 @@ framework-level layout baselines:
 1. Fill in the PDK's descriptor (`ledare/pdk/pdk.proto`) from its signoff rules,
    with the rule names in comments: the `layout` section (`LayoutRules`, with
    the `resistors` and `capacitors` layouts of its resistor and capacitor
-   classes) and `source_drain`; and its answers to every hazard that sign-off
-   checks (`Signoff`): by one of its decks and the rules of it that report the
-   hazard (SKY130's own Table Ig outputs are named individually), by the figures
-   that Ledare's check reads, with their `source`, or as unchecked with the
-   reason ([decisions/pdks_and_tools.md](decisions/pdks_and_tools.md), "Every
-   PDK answers every hazard of `Signoff`: ..."). The descriptor's `signoff`
-   section, a `DescriptorSignoff`, answers those that a program which draws or
-   simulates reads, `tap_distance`, `voltages`, `electromigration` and
-   `matched_cuts` (`IN_DESCRIPTOR` in `pdk.py`), and the PDK's sign-off file,
-   `<pdk>_signoff.txtpb` beside it, a `Signoff` (`ledare/pdk/signoff.proto`)
-   with a library of its own, `:<pdk>_signoff` in `pdks/<pdk>/BUILD.bazel`,
-   every other ([decisions/pdks_and_tools.md](decisions/pdks_and_tools.md), "A
-   sign-off answer is in a file that only its readers load, ..."). Programs load
-   both compiled, `<pdk>.binpb` and `<pdk>_signoff.binpb`
-   (`:<pdk>_descriptor_binpb` and `:<pdk>_signoff_binpb` in `pdks/<pdk>/`), so a
-   file that doesn't parse fails at its compile, naming the line. Its layout
-   rules are whole nanometers (`*_nm`), and its other figures quantities in the
-   units that its sources state them, `nominal_supply { value: 1.8 unit: "V" }`,
+   classes) and `source_drain`; and its answers to the hazards that the programs
+   which draw or simulate read, in its `signoff` section, a `DescriptorSignoff`:
+   `tap_distance`, `voltages`, `electromigration` and `matched_cuts`
+   (`IN_DESCRIPTOR` in `pdk.py`). Every other answer of the PDK's is in the
+   configuration of the tool that checks it, beside the descriptor: by one of
+   its decks and the rules of it that report the hazard in the DRC tool's judge
+   configuration, `<pdk>_drc_judge.txtpb` (SKY130's own Table Ig outputs are
+   named individually), by the figures that Ledare's check reads, with their
+   `source`, in its tool's, as `<pdk>_signoff_tool.txtpb`, or as unimplemented
+   in the PDK's list, with the reason
+   ([decisions/pdks_and_tools.md](decisions/pdks_and_tools.md), "A PDK answers
+   each check that its list names, ..." and "A sign-off answer is in a file that
+   only its readers load, ..."); and the matching invariant's figures in
+   `<pdk>_matching.txtpb` (`ledare_matching_config`). Programs load the
+   descriptor compiled, `<pdk>.binpb` (`:<pdk>_descriptor_binpb` in
+   `pdks/<pdk>/`), and each tool its configuration compiled, so a file that
+   doesn't parse fails at its compile, naming the line. Its layout rules are
+   whole nanometers (`*_nm`), and its other figures quantities in the units that
+   its sources state them, `nominal_supply { value: 1.8 unit: "V" }`,
    `density { value: 2.0 unit: "fF/um^2" }`, each of the dimension that its
    field states, which `//ledare/pdk:pdk_files_test` checks
    ([decisions/pdks_and_tools.md](decisions/pdks_and_tools.md), "A PDK's figures
@@ -166,14 +167,14 @@ framework-level layout baselines:
    `{ value: 0.18 unit: "mA" }`, which `Tech` holds to its layer's kind; the
    layers that no source limits (`unlimited`); and each conductor's and cut's
    resistance, typical, high and low, `typical { value: 0.09 unit: "ohm" }`.
-   `ledare/signoff`'s `pdk_catalogues_test` names each hazard that a descriptor
-   leaves unanswered, and `tech_test`'s `DescriptorTest` requires
-   electromigration limits, without which the electromigration test fails (see
-   [layout.md, Checks](../layout.md#checks)). Its `simulation` section gives
-   each MOSFET corner the sections of its models' own library, and with each the
-   sections of every corner of the resistors and capacitors
-   (`Corner.passive_corners`), which `pdk_test` and the conformance suite
-   (`//ledare/pdk:conformance_<pdk>`) check
+   `ledare/signoff`'s `judge_configs_test` names each deck answer of a judge
+   configuration that the package doesn't back, and `tech_test`'s
+   `DescriptorTest` requires electromigration limits, without which the
+   electromigration test fails (see [layout.md, Checks](../layout.md#checks)).
+   Its `simulation` section gives each MOSFET corner the sections of its models'
+   own library, and with each the sections of every corner of the resistors and
+   capacitors (`Corner.passive_corners`), which `pdk_test` and the conformance
+   suite (`//ledare/pdk:conformance_<pdk>`) check
    ([decisions/pdks_and_tools.md](decisions/pdks_and_tools.md), "Corners vary
    MOSFETs only; ..."). A file of its own, `<pdk>_cell_devices.txtpb`, lists the
    devices that ngspice builds of each cell of its classes that is a subcircuit,

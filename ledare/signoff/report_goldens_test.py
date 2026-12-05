@@ -7,7 +7,7 @@ wrote passes on the same input, NaNs of any sign and payload among its
 figures, as protobuf's text format writes every NaN alike; a field of the
 report that the runner doesn't classify is refused, so that what it holds
 is never left out of a part unseen; the hazards and records that a
-package names are the catalogue's and the report's; and a report of
+package names are the sign-off program's and the report's; and a report of
 another type, a pool check's program's, is held whole, in the field of the
 type that its hazard's reports are of, a field that its schema doesn't
 name refused, so that one golden file holds the reports of several checks'
@@ -175,12 +175,15 @@ class ClassifiedTest(unittest.TestCase):
 
 
 class SelectorsTest(unittest.TestCase):
-    def test_a_hazard_that_isnt_the_catalogues_is_refused(self) -> None:
-        """`left_out`, a field of the catalogue that is no hazard, and a
-        name that is no field of it."""
-        for hazard in ("left_out", "matching", "no_such_hazard"):
+    def test_a_hazard_that_the_program_doesnt_check_is_refused(self) -> None:
+        """`fills`, a field of the sign-off tool's configuration that is no
+        hazard, a hazard that another check's program checks, and a name
+        that is no field of it."""
+        for hazard in ("fills", "resistor_currents", "no_such_hazard"):
             with self.subTest(hazard=hazard):
-                with self.assertRaisesRegex(ValueError, "no hazard of the catalogue"):
+                with self.assertRaisesRegex(
+                    ValueError, "no hazard that the sign-off program checks"
+                ):
                     report_goldens.part(report_pb2.SignoffReport(), [hazard], [])
 
     def test_a_record_that_isnt_the_reports_is_refused(self) -> None:

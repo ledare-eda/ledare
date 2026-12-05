@@ -39,7 +39,7 @@ mod tests;
 
 use crate::arguments::{EntryArgs, ParseFailure, ParsedArgs};
 pub use crate::common::EntryVerdict;
-use crate::common::{CatalogueCache, decoded_full};
+use crate::common::{DescriptorCache, decoded_full};
 use crate::drc::DrcRunCache;
 use crate::filter::Filter;
 use crate::junit::{Case, CaseOutcome, Suite};
@@ -126,9 +126,9 @@ pub fn judge_list(
 ) -> Result<Suite, Raised> {
     validate_entries(pdk_list, args)?;
 
-    let mut catalogues = CatalogueCache::default();
+    let mut descriptors = DescriptorCache::default();
     if let Some(manifest) = args.global.pdk_manifest.as_deref() {
-        catalogues.get_for_pdk(manifest, &pdk_list.name)?;
+        descriptors.get_for_pdk(manifest, &pdk_list.name)?;
     }
     let mut drc_cache = DrcRunCache::default();
     let mut signoff_cache = SignoffRunCache::default();
@@ -198,7 +198,7 @@ pub fn judge_list(
                     args,
                     &mut drc_cache,
                     &mut signoff_cache,
-                    &mut catalogues,
+                    &mut descriptors,
                     outputs,
                     out,
                 );
@@ -266,7 +266,7 @@ fn judge_tool_entry(
     all_args: &ParsedArgs,
     drc_cache: &mut DrcRunCache,
     signoff_cache: &mut SignoffRunCache,
-    catalogues: &mut CatalogueCache,
+    descriptors: &mut DescriptorCache,
     outputs: &Path,
     out: &mut dyn Write,
 ) -> Result<EntryVerdict, Raised> {
@@ -278,7 +278,7 @@ fn judge_tool_entry(
             entry_args,
             all_args,
             drc_cache,
-            catalogues,
+            descriptors,
             outputs,
             out,
         ),
@@ -289,7 +289,7 @@ fn judge_tool_entry(
             entry_args,
             all_args,
             signoff_cache,
-            catalogues,
+            descriptors,
             outputs,
             out,
         ),

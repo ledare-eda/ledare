@@ -644,8 +644,8 @@ layout_action_test(
     executable = "ledare/signoff/matching/matching_report",
     files = ["--tested=ledare/tests/script_layout_test/drawn_gf180mcuD_cells.binpb"],
     input_targets = {
+        "--config": PDK_TARGETS["gf180mcuD"].matching_config,
         "--descriptor": PDK_TARGETS["gf180mcuD"].descriptor_binpb,
-        "--signoff": PDK_TARGETS["gf180mcuD"].signoff_binpb,
     },
     inputs = {
         "--cells": "ledare/tests/script_layout_test/placing_gf180mcuD_cells.binpb",

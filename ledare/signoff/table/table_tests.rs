@@ -161,7 +161,7 @@ fn data_mode_writes_protobuf_only_and_reads_exec_paths() {
         std::fs::copy(&src, &dst).expect("copied");
         dst
     };
-    let answers = copy_rf("SKY130A_ANSWERS", "answers.binpb");
+    let matching = copy_rf("SKY130A_MATCHING", "matching.binpb");
     let sky_list = copy_rf("SKY130A_LIST", "sky130A_list.binpb");
     let gf_list = copy_rf("GF180MCUD_LIST", "gf180mcuD_list.binpb");
     let sky = pdk_file("sky130A");
@@ -176,16 +176,16 @@ fn data_mode_writes_protobuf_only_and_reads_exec_paths() {
              --list=gf180mcuD|{}\n\
              --list=sky130A|{}\n\
              --process=gf180mcuD\n\
-             --answers={}\n\
+             --matching-config={}\n\
              --descriptor={}\n\
              --process=sky130A\n\
-             --answers={}\n\
+             --matching-config={}\n\
              --descriptor={}\n",
             rel(&gf_list),
             rel(&sky_list),
-            rel(&answers),
+            rel(&matching),
             rel(&gf),
-            rel(&answers),
+            rel(&matching),
             rel(&sky),
         ),
     )
@@ -267,10 +267,10 @@ fn data_mode_writes_protobuf_only_and_reads_exec_paths() {
              --layout\n\
              --list=sky130A|{}\n\
              --process=sky130A\n\
-             --answers={}\n\
+             --matching-config={}\n\
              --descriptor={}\n",
             rel(&sky_list),
-            rel(&answers),
+            rel(&matching),
             rel(&sky),
         ),
     )
@@ -329,8 +329,28 @@ fn only_process_introduction_follows_kept_pdk_lines() {
         std::fs::copy(&src, &dst).expect("copied");
         dst
     };
-    let sky_answers = copy_env("SKY130A_ANSWERS", "sky130A_answers.binpb");
-    let gf_answers = copy_env("GF180MCUD_ANSWERS", "gf180mcuD_answers.binpb");
+    let configs = |pdk: &str| -> Vec<(String, PathBuf)> {
+        let at = if pdk == "gf180mcuD" {
+            "GF180MCUD"
+        } else {
+            "SKY130A"
+        };
+        ["SIGNOFF_TOOL", "DRC_JUDGE", "ELECTROMIGRATION", "MATCHING"]
+            .iter()
+            .map(|kind| {
+                let flag = match *kind {
+                    "SIGNOFF_TOOL" => "--config=signoff|",
+                    "DRC_JUDGE" => "--config=drc|",
+                    "ELECTROMIGRATION" => "--config=electromigration|",
+                    _ => "--matching-config=",
+                };
+                let path = copy_env(&format!("{at}_{kind}"), &format!("{pdk}_{kind}.binpb"));
+                (flag.to_string(), path)
+            })
+            .collect()
+    };
+    let sky_answers = configs("sky130A");
+    let gf_answers = configs("gf180mcuD");
     let sky_list = copy_env("SKY130A_LIST", "sky130A_list.binpb");
     let gf_list = copy_env("GF180MCUD_LIST", "gf180mcuD_list.binpb");
 
@@ -342,7 +362,7 @@ fn only_process_introduction_follows_kept_pdk_lines() {
     let drc_dir = at.join("drc_files");
     std::fs::create_dir_all(&drc_dir).expect("drc_files");
 
-    let process_flags = |pdk: &str, answers_path: &Path| {
+    let process_flags = |pdk: &str, configs: &[(String, PathBuf)]| {
         let cell = "toy".to_string();
         let desc = write_msg(
             &format!("{pdk}_desc.binpb"),
@@ -543,9 +563,11 @@ fn only_process_introduction_follows_kept_pdk_lines() {
         );
         let mut lines = vec![
             format!("--process={pdk}"),
-            format!("--answers={}", answers_path.display()),
             format!("--descriptor={}", desc.display()),
         ];
+        for (flag, path) in configs {
+            lines.push(format!("{flag}{}", path.display()));
+        }
         for (check, path) in reports {
             lines.push(format!("--report={check}|{}", path.display()));
         }

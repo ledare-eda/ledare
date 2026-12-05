@@ -86,13 +86,13 @@ from ledare.signoff.placed_rows import PlacedRows
 from ledare.toolbox.signoff.program import measuring
 
 # The tests' rule: gf180mcuD's answer, by 14.3.4 item 3.
-ITEM_3 = signoff_lib.load(pdk_testing.load("gf180mcuD")).source_tap_distance
+ITEM_3 = signoff_lib.answers(pdk_testing.load("gf180mcuD")).source_tap_distance
 
 
 def _rules(pdk: pdk_lib.Pdk) -> signoff_pb2.Signoff:
     """`pdk`'s catalogue of answers, its source taps' the tests' `ITEM_3`."""
     answers = signoff_pb2.Signoff()
-    answers.CopyFrom(signoff_lib.load(pdk))
+    answers.CopyFrom(signoff_lib.answers(pdk))
     answers.source_tap_distance.CopyFrom(ITEM_3)
     return answers
 

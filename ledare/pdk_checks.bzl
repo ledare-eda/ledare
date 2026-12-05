@@ -90,9 +90,11 @@ CHECK_TOOL_SHAPES = ["drc", "signoff", "pool_check"]
 
 ESTIMATE_FILLS = ["mismatch", "stress", "signoff"]
 
-# The `ledare.Signoff` catalogue fields that `check_estimates.filled` can fill
-# from `fills = "signoff"` estimates: every field of `ledare.Signoff`
-# (`ledare/pdk/signoff.proto`) outside `check_estimates.DRAWN` whose message
+# The fields of an estimate's figures (`PdkEstimate.signoff`, a `ledare.Signoff`,
+# the catalogue's message, which stays the estimates' format until step 6) that
+# `check_estimates.filled` can fill from `fills = "signoff"` estimates: every
+# field of `ledare.Signoff` (`ledare/pdk/signoff.proto`) outside
+# `check_estimates.DRAWN` whose message
 # (directly or through a singular sub-message, such as `matching.sizes`) holds
 # an `answer` or `figure` oneof. Held in exact sync with the proto descriptor
 # by `//ledare/pdk:estimates_test`.
@@ -256,7 +258,6 @@ PdkCheckToolInfo = provider(
         "adapter": "DefaultInfo.files_to_run of the second-stage adapter executable (`shape = \"drc\"`), or None.",
         "adapter_mnemonic": "Bazel action mnemonic for the adapter action, or empty string.",
         "adapter_progress_message": "Bazel progress message for the adapter action, or empty string.",
-        "answers_set": "Transitional `ANSWERS` set name for block-specific planned answers, or empty string.",
         "block_filler": "Of a `pool_check` that plans its pool, DefaultInfo.files_to_run of the program that fills the tool's `config` for each block, which a block's sign-off reports run and give the run's output in place of `config`; None otherwise.",
         "circuit_mnemonic": "Bazel action mnemonic for circuit-only mode, or empty string.",
         "circuit_mode": "Whether this tool can run on a schematic circuit without a layout.",
@@ -278,7 +279,6 @@ PdkCheckToolInfo = provider(
         "reads_circuit": "Whether this tool reads the block's circuit.",
         "reads_periods": "Whether this `pool_check` reads activities' period plots from the pool's results.",
         "reads_pools": "List of pool kinds (subset of `POOL_KINDS`) whose readings this tool reads.",
-        "reads_signoff": "Transitional: whether this `pool_check` reads the PDK's compiled `Signoff` file.",
         "shape": "Tool shape: one of `\"drc\"`, `\"signoff\"`, or `\"pool_check\"`.",
     },
 )
@@ -516,7 +516,6 @@ def _ledare_check_tool_impl(ctx):
         ctx.attr.circuit_progress_message,
         allow_empty = True,
     )
-    answers_set = _check_text(ctx.label, "answers_set", ctx.attr.answers_set, allow_empty = True)
     readings = _check_text(ctx.label, "readings", ctx.attr.readings, allow_empty = True)
 
     reads_pools = _check_unique_list(ctx.label, "reads_pools", ctx.attr.reads_pools, allowed = POOL_KINDS)
@@ -535,12 +534,8 @@ def _ledare_check_tool_impl(ctx):
             fail("%s: shape \"drc\" cannot set `plans_pool`" % ctx.label)
         if ctx.attr.reads_periods:
             fail("%s: shape \"drc\" cannot set `reads_periods`" % ctx.label)
-        if ctx.attr.reads_signoff:
-            fail("%s: shape \"drc\" cannot set `reads_signoff`" % ctx.label)
         if ctx.attr.circuit_mode or circuit_mnemonic or circuit_progress_message:
             fail("%s: shape \"drc\" does not support `circuit_mode`" % ctx.label)
-        if answers_set:
-            fail("%s: shape \"drc\" cannot set `answers_set`" % ctx.label)
         if readings:
             fail("%s: shape \"drc\" cannot set `readings`" % ctx.label)
     elif shape == "signoff":
@@ -554,8 +549,6 @@ def _ledare_check_tool_impl(ctx):
             fail("%s: shape \"signoff\" cannot set `plans_pool`" % ctx.label)
         if ctx.attr.reads_periods:
             fail("%s: shape \"signoff\" cannot set `reads_periods`" % ctx.label)
-        if ctx.attr.reads_signoff:
-            fail("%s: shape \"signoff\" cannot set `reads_signoff`" % ctx.label)
         if (circuit_mnemonic or circuit_progress_message) and not ctx.attr.circuit_mode:
             fail("%s: `circuit_mnemonic` and `circuit_progress_message` require `circuit_mode = True`" % ctx.label)
         if readings:
@@ -744,7 +737,6 @@ def _ledare_check_tool_impl(ctx):
             adapter = ctx.attr.adapter[DefaultInfo].files_to_run if ctx.attr.adapter != None else None,
             adapter_mnemonic = adapter_mnemonic,
             adapter_progress_message = adapter_progress_message,
-            answers_set = answers_set,
             block_filler = ctx.attr.block_filler[DefaultInfo].files_to_run if ctx.attr.block_filler != None else None,
             circuit_mnemonic = circuit_mnemonic,
             circuit_mode = ctx.attr.circuit_mode,
@@ -765,7 +757,6 @@ def _ledare_check_tool_impl(ctx):
             reads_circuit = ctx.attr.reads_circuit,
             reads_periods = ctx.attr.reads_periods,
             reads_pools = reads_pools,
-            reads_signoff = ctx.attr.reads_signoff,
             readings = readings,
             shape = shape,
         ),
@@ -791,9 +782,6 @@ shapes: `drc`, `signoff`, and `pool_check`.
         "adapter_progress_message": attr.string(
             doc = "Bazel progress message for the `adapter` action (`shape = \"drc\"` only).",
         ),
-        "answers_set": attr.string(
-            doc = "Transitional `ANSWERS` set name for per-block planned answers, if any.",
-        ),
         "block_filler": attr.label(
             executable = True,
             cfg = "exec",
@@ -811,7 +799,7 @@ shapes: `drc`, `signoff`, and `pool_check`.
         ),
         "config": attr.label_list(
             allow_files = True,
-            doc = "Configuration files (figures, rules, or compiled answers) read by this tool.",
+            doc = "Configuration files read by this tool's program, or, of a `drc` tool, by its judge alone: its figures or rules, compiled.",
         ),
         "decks": attr.label(
             providers = [DrcConfigInfo],
@@ -863,10 +851,6 @@ shapes: `drc`, `signoff`, and `pool_check`.
         ),
         "reads_pools": attr.string_list(
             doc = "Pool kinds (`electromigration`, `channel`) whose readings this tool reads (`shape = \"pool_check\"` only).",
-        ),
-        "reads_signoff": attr.bool(
-            default = False,
-            doc = "Transitional: whether this `pool_check` reads the PDK's compiled `Signoff` file directly.",
         ),
         "shape": attr.string(
             mandatory = True,
@@ -1613,7 +1597,7 @@ def validate_pdk_checks_and_pools(ctx, checks, pools, estimates):
 
     # A planned estimate that no pool names would be in no block's answers
     # file of the pools' programs, which their entries' estimates fill
-    # (`pool_answers_inputs` in ledare/pdk/answers.bzl), though a block may
+    # (`planned_estimate_files` in ledare/pool_answers.bzl), though a block may
     # decline or override it, as one that the planning reads.
     named = {name: True for pool in pools for name in pool.estimates}
     for est in estimates:

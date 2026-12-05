@@ -74,22 +74,18 @@ py_test(
         "//pdks/gf180mcuD:gf180mcuD_estimated_hot_carriers_current_read_binpb",
         "//pdks/gf180mcuD:gf180mcuD_estimated_hot_carriers_read_binpb",
         "//pdks/gf180mcuD:gf180mcuD_hot_carriers_config",
-        "//pdks/gf180mcuD:gf180mcuD_signoff_binpb",
         "//pdks/sky130A:sky130A_estimated_hot_carriers_current_read_binpb",
         "//pdks/sky130A:sky130A_estimated_hot_carriers_read_binpb",
         "//pdks/sky130A:sky130A_hot_carriers_config",
-        "//pdks/sky130A:sky130A_signoff_binpb",
     ],
     env = {
         "FILL_HOT_CARRIERS": "$(rlocationpath :fill_hot_carriers)",
         "GF180MCUD_CONFIG": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_hot_carriers_config)",
         "GF180MCUD_EST_CURRENT": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_estimated_hot_carriers_current_read_binpb)",
         "GF180MCUD_EST_DRAIN": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_estimated_hot_carriers_read_binpb)",
-        "GF180MCUD_SIGNOFF": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_signoff_binpb)",
         "SKY130A_CONFIG": "$(rlocationpath //pdks/sky130A:sky130A_hot_carriers_config)",
         "SKY130A_EST_CURRENT": "$(rlocationpath //pdks/sky130A:sky130A_estimated_hot_carriers_current_read_binpb)",
         "SKY130A_EST_DRAIN": "$(rlocationpath //pdks/sky130A:sky130A_estimated_hot_carriers_read_binpb)",
-        "SKY130A_SIGNOFF": "$(rlocationpath //pdks/sky130A:sky130A_signoff_binpb)",
     },
     python_version = PYTHON_VERSION,
     deps = [
@@ -370,6 +366,7 @@ exec_program(
 # process on the files that its action reads.
 py_library(
     name = "hot_carriers_program",
+    testonly = True,
     srcs = ["hot_carriers_program.py"],
     data = [":hot_carriers_report_program"],
     visibility = ["//visibility:public"],
@@ -633,40 +630,6 @@ pdk_check_tool_config(
     testonly = True,
     check = "hot_carriers",
     pdk = "//pdks/sky130A",
-)
-
-# Holds each PDK's `hot_carriers` tool configuration, its own answer, equal
-# to its catalogue's `hot_carriers`, and its filled answer and fills to the
-# table's answers of the hazard, until 2.18 drops the catalogue's copy.
-rust_test(
-    name = "config_agreement_test",
-    size = "small",
-    srcs = ["config_agreement_test.rs"],
-    args = ["--test-threads=1"],
-    data = [
-        ":gf180mcuD_tool_config",
-        ":sky130A_tool_config",
-        "//pdks/gf180mcuD:gf180mcuD_signoff_binpb",
-        "//pdks/gf180mcuD:gf180mcuD_table_answers",
-        "//pdks/sky130A:sky130A_signoff_binpb",
-        "//pdks/sky130A:sky130A_table_answers",
-    ],
-    edition = RUST_EDITION,
-    env = {
-        "GF180MCUD_CONFIG": "$(rlocationpath :gf180mcuD_tool_config)",
-        "GF180MCUD_SIGNOFF": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_signoff_binpb)",
-        "GF180MCUD_TABLE_ANSWERS": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_table_answers)",
-        "SKY130A_CONFIG": "$(rlocationpath :sky130A_tool_config)",
-        "SKY130A_SIGNOFF": "$(rlocationpath //pdks/sky130A:sky130A_signoff_binpb)",
-        "SKY130A_TABLE_ANSWERS": "$(rlocationpath //pdks/sky130A:sky130A_table_answers)",
-    },
-    deps = [
-        "//ledare/pdk:signoff_answers_rust_proto",
-        "//ledare/pdk:signoff_rust_proto",
-        "//ledare/signoff/hot_carriers:hot_carriers_config_rust_proto",
-        "@crates//:buffa",
-        "@rules_rust//rust/runfiles",
-    ],
 )
 
 license_check(name = "license_query")

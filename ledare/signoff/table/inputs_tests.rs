@@ -233,21 +233,25 @@ fn exec_paths_are_located_without_runfiles() {
     assert_eq!(reports.drc.expect("DRC's").cell, "exec_cell");
 }
 
-/// A block of a process: its descriptor, its answers and its PDK list
-/// given, and what else `arguments` give.
+/// A block of a process: its descriptor, its matching configuration and
+/// its PDK list given, and what else `arguments` give.
 fn block_of_list(at: &Path, list: &PdkList, arguments: &[&str]) -> (Block, Process) {
     let descriptor = Pdk {
         name: "sky130A".to_string(),
         ..Default::default()
     };
     let descriptor = written(at, "sky130A.binpb", &descriptor);
-    let answers = written(at, "answers.binpb", &SignoffAnswers::default());
+    let matching = written(
+        at,
+        "matching_config.binpb",
+        &matching_config_rust_proto::ledare::MatchingConfig::default(),
+    );
     let list_path = written(at, "sky130A_list.binpb", list);
     let mut argv: Vec<String> = vec![format!("--list=sky130A|{list_path}")];
     argv.extend(arguments.iter().map(|a| a.to_string()));
     argv.extend([
         "--process=sky130A".to_string(),
-        format!("--answers={answers}"),
+        format!("--matching-config={matching}"),
         format!("--descriptor={descriptor}"),
     ]);
     let (_, block) = parse(&argv).expect("parsed");
@@ -471,7 +475,7 @@ fn what_the_block_takes_of_ledares_estimates() {
 }
 
 /// The Rust table's own files: each process's PDK list, descriptor, and
-/// answers.
+/// matching configuration, whose figures are none where it is empty.
 #[test]
 fn the_rust_tables_own_files() {
     let at = directory("own");
@@ -479,7 +483,9 @@ fn the_rust_tables_own_files() {
     let inputs = read_process(&block, &process, &nothing).expect("read");
     assert_eq!(inputs.list.name, "sky130A");
     assert_eq!(inputs.descriptor.name, "sky130A");
-    assert_eq!(inputs.answers, Signoff::default());
+    assert_eq!(inputs.matching, MatchingFigures::default());
+    assert_eq!(inputs.signoff_tool, SignoffToolConfig::default());
+    assert_eq!(inputs.drc_judge, DrcJudgeConfig::default());
 
     let mut no_list = block.clone();
     no_list.lists.clear();
@@ -525,15 +531,11 @@ fn the_rust_tables_own_files() {
             process.descriptor.as_deref().expect("given")
         ))
     );
+    // A PDK that declares no matching configuration: its figures none.
     let mut bare = process.clone();
-    bare.answers = None;
-    assert_eq!(
-        read_process(&block, &bare, &nothing),
-        Err(
-            "--process=sky130A has no --answers: the Rust table's file of arguments gives it"
-                .to_string()
-        )
-    );
+    bare.matching = None;
+    let unmatched = read_process(&block, &bare, &nothing).expect("read");
+    assert_eq!(unmatched.matching, MatchingFigures::default());
 }
 
 /// The first refusal of a process, in table.py's order: what the block

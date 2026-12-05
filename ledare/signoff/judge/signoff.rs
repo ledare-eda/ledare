@@ -17,7 +17,7 @@ use std::path::Path;
 
 use answers_program::drc::known_from;
 use answers_program::signoff::{
-    judge_report, read_signoff_report, slice_report, write_signoff_report,
+    judge_report, read_signoff_config, read_signoff_report, slice_report, write_signoff_report,
 };
 use list_rust_proto::ledare::{
     CheckBasis, CheckEntry, CheckToolShape, EstimateFills, PdkList, check_entry::Kind as CheckKind,
@@ -28,7 +28,7 @@ use tests_program::files::{Raised, listing_failure, print, print_problems, reade
 
 use crate::arguments::{EntryArgs, ParsedArgs};
 use crate::common::{
-    CatalogueCache, EntryVerdict, check_pdk, missing_report_problem, opt_out_skip_reason,
+    DescriptorCache, EntryVerdict, check_pdk, missing_report_problem, opt_out_skip_reason,
     taken_from,
 };
 
@@ -227,7 +227,7 @@ pub(crate) fn judge_signoff_entry(
     entry_args: Option<&EntryArgs>,
     all_args: &ParsedArgs,
     signoff_cache: &mut SignoffRunCache,
-    catalogues: &mut CatalogueCache,
+    descriptors: &mut DescriptorCache,
     outputs: &Path,
     out: &mut dyn Write,
 ) -> Result<EntryVerdict, Raised> {
@@ -323,19 +323,33 @@ pub(crate) fn judge_signoff_entry(
         None => Taken::default(),
     };
 
+    // The PDK's manifest, held to the list's PDK; and the sign-off tool's
+    // configuration, whose hazards' sources the summary names.
     let manifest_rlocation = entry_args
         .and_then(|a| a.pdk_manifest.as_deref())
         .or(all_args.global.pdk_manifest.as_deref());
-    let catalogue_ref = match manifest_rlocation {
-        Some(manifest) => Some(&catalogues.get_for_pdk(manifest, expected_pdk)?.catalogue),
-        None => None,
+    if let Some(manifest) = manifest_rlocation {
+        descriptors.get_for_pdk(manifest, expected_pdk)?;
+    }
+    let config = match entry_args.map(|a| a.config.as_slice()).unwrap_or(&[]) {
+        [] => None,
+        [one] => Some(read_signoff_config(one)?),
+        many => {
+            return Err(Raised::new(
+                "ValueError",
+                format!(
+                    "{key}: the sign-off tool has one configuration (ledare.SignoffToolConfig), got {}",
+                    many.join(", ")
+                ),
+            ));
+        }
     };
     let is_guideline = entry.basis.as_known() == Some(CheckBasis::CHECK_BASIS_GUIDELINE);
     let problems = judge_report(
         &mut sub_report,
         &sub_taken,
         &known,
-        catalogue_ref,
+        config.as_ref(),
         Some((key, &entry.source, is_guideline)),
         out,
     )?;

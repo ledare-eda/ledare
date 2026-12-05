@@ -5,9 +5,9 @@
 
 Reads `LedareBlockInfo` and `LedareSignoffReportsInfo`, emits the judge's
 section-based arguments file (`ledare/signoff/judge/arguments.rs`), and gathers
-the PDK list, PDK manifest files, reports, DRC deck configurations, extracted
-exceptions, guideline declines, transient figures, and estimate reasons into
-runfiles.
+the PDK list, PDK manifest files, reports, the DRC run's decks and its judge
+configuration, the sign-off tool's configuration, extracted exceptions,
+guideline declines, transient figures, and estimate reasons into runfiles.
 """
 
 load(":block_info.bzl", "LedareBlockInfo", "check_process")
@@ -52,8 +52,6 @@ def _signoff_arguments_impl(ctx):
         args.append("--pdk-manifest=" + rlocationpath(ctx, pdk_info.runfiles_manifest))
         files.append(pdk_info.runfiles_manifest)
         files.append(pdk_info.descriptor)
-        if pdk_info.signoff:
-            files.append(pdk_info.signoff)
     if reports.circuit_only:
         args.append("--circuit-only")
 
@@ -118,6 +116,13 @@ def _signoff_arguments_impl(ctx):
             if run.files:
                 args.append("--files=" + rlocationpath(ctx, run.files))
                 files.append(run.files)
+
+            # The decks that the run read, to which the judge holds the
+            # report, and its judge-only configuration: what the decks'
+            # rules mean.
+            if run.decks:
+                args.append("--decks=" + rlocationpath(ctx, run.decks))
+                files.append(run.decks)
             for cfg in run.config.to_list():
                 args.append("--config=" + rlocationpath(ctx, cfg))
                 files.append(cfg)
@@ -133,6 +138,11 @@ def _signoff_arguments_impl(ctx):
                     args.append("--signoff-report=" + rlocationpath(ctx, signoff_run.report))
                     files.append(signoff_run.report)
         elif shape == "signoff":
+            # The sign-off tool's configuration, filled, whose hazards'
+            # sources the judge's summary names.
+            for cfg in run.config.to_list():
+                args.append("--config=" + rlocationpath(ctx, cfg))
+                files.append(cfg)
             listed_file = by_check.get(key)
             if listed_file:
                 args.append("--listed=%s|%s" % (key, rlocationpath(ctx, listed_file)))
@@ -178,9 +188,9 @@ def _signoff_arguments_impl(ctx):
 # The sign-off judge's arguments (`//ledare/signoff/judge`), a file of them,
 # one per line, read as `@<rlocation>`: the PDK's compiled `PdkList`, the block
 # label, the PDK manifest, `--circuit-only` when judging a circuit-only run,
-# and one `--entry=<key>` section per listed tool entry with its report, config,
-# extracted exceptions, child exceptions, guideline declines, transient figures,
-# and estimate reasons.
+# and one `--entry=<key>` section per listed tool entry with its report, its
+# run's configuration (and of DRC its decks), extracted exceptions, child
+# exceptions, guideline declines, transient figures, and estimate reasons.
 signoff_arguments = rule(
     implementation = _signoff_arguments_impl,
     attrs = {

@@ -48,7 +48,7 @@ class StripErrorTest(unittest.TestCase):
             words.startswith(f"{library.top}: its matched resistors' strips"), words
         )
         pdk = pdk_testing.load("gf180mcuD")
-        answers = signoff_lib.load(pdk)
+        answers = signoff_lib.answers(pdk)
         answers.matched_cuts.Clear()
         answers.matched_cuts.limits.SetInParent()
         with self.assertRaises(ValueError) as raised:

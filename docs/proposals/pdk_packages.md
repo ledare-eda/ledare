@@ -31,14 +31,16 @@ attribution fixture and its guarantee in words (#126), and `ledare_estimate`
 (#116), which are done. The toolbox moves (planners and each check family with
 its per-tool configuration, split as
 [Step 2's toolbox split](#step-2s-toolbox-split) maps them: 2.13 #141, 2.14
-#148, 2.15a #153, and 2.17 #150 merged; 2.15b/2.16, 2.18 catalogue removal, and
-2.19 Gate M's custom PDK follow in order). Step 3 is done (#118 3.1
-`ledare_layout_tool`/`PdkInfo`, #129 3.2 typed extraction, #132 3.5 LVS, #134
-3.6 fill, #133 3.3 typed extraction readers, #137 3.4 re-scoped extraction crate
-move with SPICE text kept until step 6, #159 3.7 PDK-independent DRC runner and
-`ledare/toolbox/drc`, and 3.8 docs, measurements and `exec_compatible_with`
-refusal; see [Step 3 measurements](#step-3-measurements)). Step 4 is done (#154
-4.1 `ledare_simulator` and `PdkInfo.simulator`, #155 4.2 solve program to
+#148, 2.15a #153, 2.15b #163, 2.16 #167 and 2.17 #150 merged, and 2.18, the
+catalogue's removal, with each of its readers given its own configuration first
+([What 2.18 gives a home first](#step-2s-toolbox-split)); 2.19 Gate M's custom
+PDK follows). Step 3 is done (#118 3.1 `ledare_layout_tool`/`PdkInfo`, #129 3.2
+typed extraction, #132 3.5 LVS, #134 3.6 fill, #133 3.3 typed extraction
+readers, #137 3.4 re-scoped extraction crate move with SPICE text kept until
+step 6, #159 3.7 PDK-independent DRC runner and `ledare/toolbox/drc`, and 3.8
+docs, measurements and `exec_compatible_with` refusal; see
+[Step 3 measurements](#step-3-measurements)). Step 4 is done (#154 4.1
+`ledare_simulator` and `PdkInfo.simulator`, #155 4.2 solve program to
 `ledare/toolbox/ngspice/solver` — the one full simulation rerun, byte-identical
 results, #158 4.3a deck compiler, merge, and models' rules to
 `ledare/toolbox/ngspice`, #172 4.3b the descriptor strip — `Simulation` a file
@@ -2051,6 +2053,23 @@ each its input before it deletes them:
   identity, and so reruns every layout pool's planning, readings and reports: a
   change of its own, which simulates nothing where the requests keep their
   bytes.
+
+2.18 gave them their homes: the matching report and test read the matching
+configuration on `ledare_pdk.matching` (`ledare_matching_config`, filled by the
+Rust `fill_matching`, held to `check_estimates.filled` by a parity test); the
+DRC tool's antenna rules and the package's guidelines are its judge
+configuration (`drc_tool(judge = ...)`, `DrcJudgeConfig`), which the DRC run
+doesn't read; the table reads each run's configuration and the matching
+configuration; the sign-off test reads each run's configuration (`--config`, the
+DRC run's `--decks`); the sign-off tool's unchecked projection stays, held by
+its agreement test to the PDK's list and the tools' own answers; `left_out` is
+each list entry's words and `spec_held_guidelines` the list's entries held by
+the block's spec; and the hazard-breaking fixture is a macro that each PDK's
+package calls for the checks that its list names (`hazard_conformance_test`).
+`PdkManifest.signoff` is no longer written, its field kept in the schema, as
+dropping it would rebuild every program that links the manifest and rerun their
+actions. `Signoff` stays the format of an estimate's figures until step 6
+renames it.
 
 ### #125 and the order
 

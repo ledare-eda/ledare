@@ -1905,7 +1905,7 @@ def _layout_pool(ctx, schedule, answers_flag, of, kind):
         # limits filled from Ledare's estimates, as the block takes those
         # that the planning reads, a column of the limits above the PDK's
         # hottest, which changes which temperatures they cover
-        # (ledare/pdk/answers.bzl).
+        # (ledare/pool_answers.bzl).
         files = signoff_pdk_files(planned.pdk_info) + planned.files + [
             (answers_flag, answers_file),
         ],

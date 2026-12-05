@@ -113,7 +113,7 @@ def _answered(
 ) -> signoff_pb2.Signoff:
     """`pdk`'s sign-off file, `answer` its answer to `hazard`."""
     found = signoff_pb2.Signoff()
-    found.CopyFrom(signoff_lib.file_of(pdk))
+    found.CopyFrom(signoff_lib.answers(pdk))
     getattr(found, hazard).CopyFrom(answer)
     return found
 
@@ -248,7 +248,7 @@ def _config(hazard: str) -> Callable[[PoolFixture], Sequence[bytes | Path]]:
             return (reader(fixture.pdk.name),)
         except FileNotFoundError:
             return (
-                getattr(signoff_lib.file_of(fixture.pdk), hazard).SerializeToString(),
+                getattr(signoff_lib.answers(fixture.pdk), hazard).SerializeToString(),
             )
 
     return configs

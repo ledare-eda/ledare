@@ -2,8 +2,10 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """Validates every PDK's compiled binary protos (`<pdk>.binpb`,
-`<pdk>_signoff.binpb`, `<pdk>_cell_devices.binpb`, `<pdk>_estimates.binpb` and
-its split `<pdk>_<name>.binpb` parts).
+`<pdk>_cell_devices.binpb`, `<pdk>_estimates.binpb` and its split
+`<pdk>_<name>.binpb` parts, and the configurations of its checks that the
+build compiles: the sign-off tool's own, the high-voltage wells' and the
+matching configuration).
 
 The build compiles every PDK textproto with `//tools/proto:binary_proto`, which
 checks protobuf syntax, types and descriptor-pool rules with no Python on the
@@ -13,10 +15,9 @@ compiled binaries:
 1. Every `ledare.Quantity` has both its value and its unit, and a unit of its
    field's declared `(ledare.dimension)` (`quantity.check`).
 2. Conditionally required figures (`_REQUIRED`) are present wherever their
-   enclosing message is set, e.g. `high_voltage_wells.limits.above` on
-   `ledare.Signoff`.
-3. A PDK's sign-off file (`ledare.Signoff`) answers no hazard that belongs to
-   the descriptor (`ledare.DescriptorSignoff`).
+   enclosing message is set, e.g. `high_voltage_wells.limits.above` of an
+   estimate's figures (`ledare.Signoff`) or `limits.above` of the high-voltage
+   wells' configuration (`ledare.HighVoltageWells`).
 """
 
 from __future__ import annotations
@@ -34,6 +35,7 @@ from ledare.pdk import (
     estimates_pb2,
     pdk_pb2,
     signoff_pb2,
+    signoff_tool_pb2,
 )
 from ledare.pdk import (
     pdk as pdk_lib,
@@ -43,6 +45,7 @@ from ledare.pdk import (
 )
 from ledare.quantity import quantity
 from ledare.runfiles import own_path
+from ledare.signoff.matching import matching_config_pb2
 
 # Of each message, by its full name, the figures that an answer of it requires
 # where it sets the field before them: a quantity has presence, so that one
@@ -50,12 +53,8 @@ from ledare.runfiles import own_path
 # after layouts are drawn.
 _REQUIRED: dict[str, tuple[tuple[str, ...], ...]] = {
     "ledare.Signoff": (("high_voltage_wells", "limits", "above"),),
+    "ledare.HighVoltageWells": (("limits", "above"),),
 }
-
-
-def _descriptor(signoff: str) -> str:
-    """The descriptor beside the sign-off file at path `signoff`."""
-    return Path(signoff).name.removesuffix("_signoff.txtpb") + ".txtpb"
 
 
 def _missing_required(message: Message, source: str, prefix: str = "") -> list[str]:
@@ -86,22 +85,6 @@ def _missing_required(message: Message, source: str, prefix: str = "") -> list[s
     elif isinstance(message, estimates_pb2.PdkEstimate):
         if message.HasField("signoff"):
             found.extend(_missing_required(message.signoff, source, "signoff"))
-    return found
-
-
-def _misplaced_hazards(message: signoff_pb2.Signoff, source: str) -> list[str]:
-    """Each hazard that `message`, a sign-off file's `Signoff`, answers though
-    the descriptor (`DescriptorSignoff`) holds it."""
-    held = pdk_pb2.DescriptorSignoff.DESCRIPTOR
-    assert held is not None
-    found: list[str] = []
-    for field, _ in message.ListFields():
-        if field.name not in held.fields_by_name:
-            continue
-        found.append(
-            f"{source}: answers {field.name}, which programs that draw or "
-            f"simulate read: answer it in {_descriptor(source)}"
-        )
     return found
 
 
@@ -191,8 +174,6 @@ def validate(message: Message, source: str) -> list[str]:
     problems.extend(_missing_required(message, source))
     if isinstance(message, pdk_pb2.Pdk):
         problems.extend(_layout_problems(message, source))
-    if isinstance(message, signoff_pb2.Signoff):
-        problems.extend(_misplaced_hazards(message, source))
     return problems
 
 
@@ -224,16 +205,30 @@ class CompiledPdkFilesTest(unittest.TestCase):
                 self.assertEqual(descriptor.name, pdk)
                 self.assertEqual(validate(descriptor, f"pdks/{pdk}/{pdk}.txtpb"), [])
 
-    def test_signoff_files_are_valid(self) -> None:
+    def test_check_configurations_are_valid(self) -> None:
         for pdk in _pdks():
             with self.subTest(pdk=pdk):
-                answers = _read_binpb(
-                    own_path(f"pdks/{pdk}/{pdk}_signoff.binpb"),
-                    signoff_pb2.Signoff(),
+                tool = _read_binpb(
+                    own_path(f"pdks/{pdk}/signoff_tool_config_own.binpb"),
+                    signoff_tool_pb2.SignoffToolConfig(),
                 )
                 self.assertEqual(
-                    validate(answers, f"pdks/{pdk}/{pdk}_signoff.txtpb"), []
+                    validate(tool, f"pdks/{pdk}/{pdk}_signoff_tool.txtpb"), []
                 )
+                matching = _read_binpb(
+                    own_path(f"pdks/{pdk}/matching_config.binpb"),
+                    matching_config_pb2.MatchingConfig(),
+                )
+                self.assertEqual(
+                    validate(matching, f"pdks/{pdk}/{pdk}_matching.txtpb"), []
+                )
+        wells = _read_binpb(
+            own_path("pdks/sky130A/sky130A_high_voltage_wells.binpb"),
+            signoff_pb2.HighVoltageWells(),
+        )
+        self.assertEqual(
+            validate(wells, "pdks/sky130A/sky130A_high_voltage_wells.txtpb"), []
+        )
 
     def test_cell_devices_files_are_valid(self) -> None:
         for pdk in _pdks():
@@ -301,8 +296,8 @@ class ValidatorTest(unittest.TestCase):
                 )
                 self.assertIn(wrong, problems[0])
 
-    def test_a_signoff_files_figures_are_checked(self) -> None:
-        source = "ledare/pdk/toy_signoff.txtpb"
+    def test_an_estimate_s_hazard_figures_are_checked(self) -> None:
+        source = "ledare/pdk/toy_estimate.txtpb"
         bad = text_format.Parse(
             "resistor_currents {\n  limits {\n    resistors {\n"
             '      device_class: "poly"\n'
@@ -338,7 +333,7 @@ class ValidatorTest(unittest.TestCase):
     def test_an_answer_without_a_figure_it_requires_fails(self) -> None:
         """The high-voltage wells' limits without the voltage that they name
         fail validation, rather than the check once it measures."""
-        source = "ledare/pdk/toy_signoff.txtpb"
+        source = "ledare/pdk/toy_estimate.txtpb"
         rule = 'high_voltage_wells {\n  limits { well: "nwell" %s}\n}\n'
         missing = text_format.Parse(rule % "", signoff_pb2.Signoff())
         self.assertEqual(
@@ -349,28 +344,6 @@ class ValidatorTest(unittest.TestCase):
             rule % 'above { value: 1.8 unit: "V" } ', signoff_pb2.Signoff()
         )
         self.assertEqual(validate(present, source), [])
-
-    def test_a_misplaced_hazard_in_signoff_names_descriptor(self) -> None:
-        """A sign-off file answering a hazard that programs which draw or
-        simulate read fails, naming the descriptor file."""
-        source = "ledare/pdk/toy_signoff.txtpb"
-        misplaced = text_format.Parse(
-            'aging { unchecked { reason: "toy\'s" } }\n'
-            'voltages { unchecked { reason: "toy\'s" } }\n',
-            signoff_pb2.Signoff(),
-        )
-        self.assertEqual(
-            validate(misplaced, source),
-            [
-                f"{source}: answers voltages, which programs that draw or "
-                "simulate read: answer it in toy.txtpb"
-            ],
-        )
-        valid = text_format.Parse(
-            'aging { unchecked { reason: "toy\'s" } }\n',
-            signoff_pb2.Signoff(),
-        )
-        self.assertEqual(validate(valid, source), [])
 
     def test_cell_devices_validates_cleanly(self) -> None:
         devices = text_format.Parse(

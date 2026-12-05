@@ -1,17 +1,19 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Shared protobuf decoding, PDK catalogue caching, PDK identity checks, and
+//! Shared protobuf decoding, PDK descriptor caching, PDK identity checks, and
 //! outcome types used by the DRC, sign-off, and pool-check judges.
 
 use std::collections::HashMap;
 
-use answers_program::drc::{LoadedCatalogue, load_catalogue};
+use answers_program::drc::{LoadedDescriptor, load_descriptor};
 use buffa::Message;
 use listing::Taken;
 use tests_program::files::{Raised, listing_failure, reader};
 
-/// Compiled FileDescriptorSet for `ledare.PdkList` and `drc.Decks`.
+/// Compiled FileDescriptorSet for `ledare.PdkList`, `drc.Decks`, and the
+/// runs' configurations that the judge reads (`ledare.DrcJudgeConfig`,
+/// `ledare.SignoffToolConfig`).
 pub(crate) static DESCRIPTORS: &[u8] = include_bytes!(env!("JUDGE_REPORT_DESCRIPTORS"));
 
 /// Structured verdict produced by judging a single entry.
@@ -53,22 +55,22 @@ pub(crate) fn decoded_full<M: Message + Default>(
     build_decode::decode(&filtered).map_err(|_| err())
 }
 
-/// Cached PDK catalogues keyed by manifest rlocation, reusing
-/// `answers_program::drc::load_catalogue` once per manifest and verifying that
-/// both the manifest and its descriptor match `PdkList.name`.
+/// Cached PDK descriptors keyed by manifest rlocation, reusing
+/// `answers_program::drc::load_descriptor` once per manifest and verifying
+/// that both the manifest and its descriptor match `PdkList.name`.
 #[derive(Default)]
-pub(crate) struct CatalogueCache {
-    loaded: HashMap<String, LoadedCatalogue>,
+pub(crate) struct DescriptorCache {
+    loaded: HashMap<String, LoadedDescriptor>,
 }
 
-impl CatalogueCache {
+impl DescriptorCache {
     pub(crate) fn get_for_pdk(
         &mut self,
         manifest_rlocation: &str,
         expected_pdk: &str,
-    ) -> Result<&LoadedCatalogue, Raised> {
+    ) -> Result<&LoadedDescriptor, Raised> {
         if !self.loaded.contains_key(manifest_rlocation) {
-            let loaded = load_catalogue(manifest_rlocation)?;
+            let loaded = load_descriptor(manifest_rlocation)?;
             check_pdk(
                 expected_pdk,
                 &loaded.manifest_pdk,
@@ -84,7 +86,7 @@ impl CatalogueCache {
         Ok(self
             .loaded
             .get(manifest_rlocation)
-            .expect("inserted catalogue"))
+            .expect("inserted descriptor"))
     }
 }
 

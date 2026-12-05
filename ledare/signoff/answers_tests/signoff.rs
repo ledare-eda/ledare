@@ -3,10 +3,10 @@
 
 //! The sign-off test, as answers_reading.py's `check_signoff` judged its
 //! report: the report of the sign-off checks' action, by what the target
-//! lists for each hazard of the catalogue that the action's checks answer,
-//! and by what it takes of Ledare's estimates, with the sources of the
-//! report's PDK's answers, its descriptor's and its sign-off file's, read as
-//! the DRC test reads them (`drc::catalogue_of`).
+//! lists for each hazard that the action's checks answer, and by what it
+//! takes of Ledare's estimates, with the sources of the report's PDK's
+//! answers, of the sign-off tool's configuration (`--config`, a
+//! `ledare.SignoffToolConfig`).
 
 use std::io::Write;
 use std::path::Path;
@@ -14,13 +14,15 @@ use std::path::Path;
 use answers_reading::{
     Known, apply_taken, describe_finding, estimated, signoff_problems, signoff_summary, source_line,
 };
-use buffa_descriptor::reflect::DynamicMessage;
 use listing::{Dict, Taken};
 use report_rust_proto::ledare::SignoffReport;
+use signoff_tool_rust_proto::ledare::SignoffToolConfig;
 use tests_program::command::Arguments;
-use tests_program::files::{Raised, print, print_problems, read_report, taken, write_report};
+use tests_program::files::{
+    Raised, bytes_of, print, print_problems, read_report, runfile, taken, write_report,
+};
 
-use crate::drc::{DESCRIPTORS, answers_raised, catalogue_of, known_of};
+use crate::drc::{DESCRIPTORS, answers_raised, known_of};
 
 #[cfg(test)]
 #[path = "signoff_tests.rs"]
@@ -46,6 +48,23 @@ pub fn write_signoff_report(
     out: &mut dyn Write,
 ) -> Result<(), Raised> {
     write_report(DESCRIPTORS, report, "SignoffReport", path, out)
+}
+
+/// The sign-off tool's configuration at `rlocation`, of its known fields
+/// alone.
+pub fn read_signoff_config(rlocation: &str) -> Result<SignoffToolConfig, Raised> {
+    let bytes = bytes_of(&runfile(rlocation)?)?;
+    let known = report_files::known_fields(DESCRIPTORS, "ledare.SignoffToolConfig", &bytes)
+        .map_err(|_| undecoded())?;
+    build_decode::decode(&known).map_err(|_| undecoded())
+}
+
+/// The DecodeError of bytes that aren't a `ledare.SignoffToolConfig`.
+fn undecoded() -> Raised {
+    Raised::new(
+        "google.protobuf.message.DecodeError",
+        "Error parsing message with type 'ledare.SignoffToolConfig'",
+    )
 }
 
 /// Slices a shared `SignoffReport` down to the records belonging to `hazard`.
@@ -100,15 +119,15 @@ pub fn slice_report(report: &SignoffReport, hazard: &str) -> SignoffReport {
 /// Applies `taken` to `report`, prints the summary and estimated lines to `out`,
 /// and returns all sign-off problems (without printing the failure banner).
 ///
-/// When `catalogue` is `Some`, prints `answers_reading::signoff_summary`
-/// (identical to today's `answers_reading signoff`). When `None` (a single
-/// hazard judged without a PDK manifest), prints that hazard's lines using
-/// `fallback_source` `(source, is_guideline)`.
+/// When `config` is `Some`, the sign-off tool's configuration, prints
+/// `answers_reading::signoff_summary` (identical to `answers_reading
+/// signoff`). When `None` (a single hazard judged without it), prints that
+/// hazard's lines using `fallback_source` `(source, is_guideline)`.
 pub fn judge_report(
     report: &mut SignoffReport,
     taken: &Taken,
     known: &Known,
-    catalogue: Option<&DynamicMessage>,
+    config: Option<&SignoffToolConfig>,
     fallback_source: Option<(&str, &str, bool)>,
     out: &mut dyn Write,
 ) -> Result<Vec<String>, Raised> {
@@ -127,8 +146,8 @@ pub fn judge_report(
         .filter(|e| taken.declined.contains(&e.estimate))
         .map(|e| e.hazard.as_str())
         .collect();
-    if let Some(catalogue) = catalogue {
-        print(out, &signoff_summary(report, known, catalogue, &declined))?;
+    if let Some(config) = config {
+        print(out, &signoff_summary(report, known, config, &declined))?;
     } else {
         for error in &report.errors {
             print(
@@ -175,8 +194,9 @@ pub fn judge_report(
 }
 
 /// The sign-off test (`check_signoff`): the report read; what the target
-/// takes of Ledare's estimates on its PDK; the PDK's catalogue; what the
-/// target lists for each of its hazards; the report written to the outputs
+/// takes of Ledare's estimates on its PDK; the sign-off tool's
+/// configuration; what the target lists for each of its hazards; the report
+/// written to the outputs
 /// as the action wrote it; its findings held as the target takes the
 /// estimates (`apply_taken`), what that raises raised after the report is
 /// written; the summary and each estimated figure printed; and what fails
@@ -184,14 +204,14 @@ pub fn judge_report(
 pub fn signoff(args: &Arguments, outputs: &Path, out: &mut dyn Write) -> Result<bool, Raised> {
     let mut report = read_signoff_report(args.one("--report"))?;
     let taken = taken(args, &report.pdk)?;
-    let (catalogue, _) = catalogue_of(args.one("--pdk-manifest"))?;
-    let hazards: Vec<&str> = catalogue::hazards(&catalogue)
+    let config = read_signoff_config(args.one("--config"))?;
+    let hazards: Vec<&str> = signoff_configs::signoff_hazards(&config)
         .iter()
         .map(|(hazard, _)| *hazard)
         .collect();
     let known = known_of(args, &hazards)?;
     write_signoff_report(&report, &outputs.join("signoff_report.txtpb"), out)?;
-    let problems = judge_report(&mut report, &taken, &known, Some(&catalogue), None, out)?;
+    let problems = judge_report(&mut report, &taken, &known, Some(&config), None, out)?;
     print_problems(out, "The sign-off check fails:", &problems)?;
     Ok(problems.is_empty())
 }

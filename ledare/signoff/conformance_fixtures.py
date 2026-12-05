@@ -158,7 +158,7 @@ def _resistors(hazard: str) -> fixture_files.Case:
 
     def case(name: str) -> PoolFixture:
         pdk = pdk_testing.load(name)
-        answer = getattr(signoff_lib.load(pdk), hazard)
+        answer = getattr(signoff_lib.answers(pdk), hazard)
         netlist = Netlist()
         for k, resistor_class in enumerate(pdk.descriptor.resistor_classes):
             resistor = pdk.resistor_class(resistor_class.name).resistor(
@@ -224,7 +224,7 @@ def _high_voltage_well(name: str) -> PoolFixture:
     answer, and a DC state of no device, so that the check's report says
     how the PDK answers it."""
     pdk = pdk_testing.load(name)
-    answer = signoff_lib.load(pdk).high_voltage_wells
+    answer = signoff_lib.answers(pdk).high_voltage_wells
     limits = answer.WhichOneof("answer") == "limits"
     condition = Condition(
         pdk=pdk,
@@ -512,7 +512,7 @@ def _hv_wells_configs(fixture: PoolFixture) -> Sequence[bytes | Path]:
         return (config_files.high_voltage_wells(fixture.pdk.name),)
     except FileNotFoundError:
         return (
-            signoff_lib.file_of(fixture.pdk).high_voltage_wells.SerializeToString(),
+            signoff_lib.answers(fixture.pdk).high_voltage_wells.SerializeToString(),
         )
 
 
@@ -532,7 +532,7 @@ def _resistor_currents_configs(
             return (reader(fixture.pdk.name),)
         except FileNotFoundError:
             return (
-                getattr(signoff_lib.file_of(fixture.pdk), hazard).SerializeToString(),
+                getattr(signoff_lib.answers(fixture.pdk), hazard).SerializeToString(),
             )
 
     return configs

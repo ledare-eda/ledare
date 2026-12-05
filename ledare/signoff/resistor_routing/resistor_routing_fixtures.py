@@ -60,7 +60,7 @@ def _held(pdk: Pdk) -> signoff_pb2.Signoff | None:
     if pdk.name != "gf180mcuD":
         return None
     answers = signoff_pb2.Signoff()
-    answers.CopyFrom(signoff_lib.load(pdk))
+    answers.CopyFrom(signoff_lib.answers(pdk))
     answers.routing_over_resistors.Clear()
     answers.routing_over_resistors.limits.classes.append("poly_high")
     answers.routing_over_resistors.source = "a test's"

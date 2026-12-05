@@ -9,15 +9,12 @@
 //! guideline's through `as_guideline`, then `Slot::line`.
 
 use std::collections::BTreeSet;
-use std::path::PathBuf;
 
-use buffa::Message;
 use estimated_figure_rust_proto::ledare::EstimatedFigure;
 use listing::{Dict, Entry, Taken};
 use report_rust_proto::ledare::{
     SignoffError, SignoffFinding, SignoffReport, StatedMatchedCuts, StatedSingleCuts,
 };
-use signoff_rust_proto::ledare::Signoff;
 use signoff_table_rust_proto::ledare::signoff::table::{
     Acceptance, Basis, Family, HeldEstimate, Rating, held_estimate, resting, sentence::Of as Says,
 };
@@ -27,49 +24,41 @@ use super::*;
 use crate::arguments::{Block, Estimate};
 use crate::inputs::ProcessInputs;
 use crate::lines::{Composed, Slot, as_guideline, slots};
+use crate::pool_shared::testing::{configured, entry, pdk_list, signoff_tool, signoff_unchecked};
 
 /// The checks whose listed shortfall marks the block unfinished
 /// (`_UNFINISHING`).
 const UNFINISHING: [&str; 4] = ["antenna", "drc", "postlayout", "tap_distance"];
 
-/// A PDK's answers of the table's set, its catalogue's bytes.
-fn catalogue_bytes(pdk: &str) -> Vec<u8> {
-    let variable = match pdk {
-        "gf180mcuD" => "GF180MCUD_ANSWERS",
-        _ => "SKY130A_ANSWERS",
-    };
-    let rlocation = std::env::var(variable).expect("set");
-    let path: PathBuf = runfiles::Runfiles::create()
-        .expect("the test's runfiles")
-        .rlocation(&rlocation)
-        .expect("in the runfiles");
-    let filled = signoff_answers_rust_proto::ledare::SignoffAnswers::decode_from_slice(
-        &std::fs::read(path).expect("read"),
-    )
-    .expect("decoded");
-    filled
-        .answers
-        .as_option()
-        .cloned()
-        .expect("a catalogue")
-        .encode_to_vec()
-}
-
 /// A hazard's answer on `pdk`: how it answers, its source, whether it is a
-/// guideline, and its reason where it is unchecked.
+/// guideline, and its reason where it is unchecked: of the sign-off tool's
+/// configuration, filled, of a hazard that the sign-off program checks, and
+/// else of the PDK's list, of an entry that it lists unimplemented.
 fn answer(pdk: &str, hazard: &str) -> (String, String, bool, String) {
-    let catalogue = catalogue::read(&catalogue_bytes(pdk)).expect("a catalogue");
-    let (_, found) = catalogue::hazards(&catalogue)
-        .into_iter()
-        .find(|(name, _)| *name == hazard)
-        .expect("a hazard");
-    let found = found.expect("answered");
-    let (source, guideline) = catalogue::source_of(&found);
-    let how = found
-        .member
-        .map(|m| m.name().to_string())
-        .unwrap_or_default();
-    (how, source.to_string(), guideline, unchecked_reason(&found))
+    let config = signoff_tool(pdk);
+    if let Some(found) = signoff_configs::signoff_answer(&config, hazard) {
+        let reason = signoff_unchecked(&config, hazard);
+        let how = match (&reason, found.answered) {
+            (Some(_), _) => "unchecked",
+            (None, true) => "limits",
+            (None, false) => "",
+        };
+        return (
+            how.to_string(),
+            found.source.to_string(),
+            found.guideline,
+            reason.unwrap_or_default(),
+        );
+    }
+    match entry(pdk, hazard).kind {
+        Some(list_rust_proto::ledare::check_entry::Kind::Unimplemented(unimplemented)) => (
+            "unchecked".to_string(),
+            String::new(),
+            false,
+            unimplemented.reason.clone(),
+        ),
+        other => panic!("{pdk}'s {hazard}: {other:?}"),
+    }
 }
 
 /// What a block lists, `<check>|<item>|<at_most>|<why>` (`_listed`), with
@@ -814,8 +803,7 @@ fn taking(declined: &[&str], overridden: &[(&str, &str, f64)]) -> Taken {
 fn estimated_line(hazard: &str, found: &SignoffReport, taken: Taken) -> Line {
     let line = line_of("sky130A", hazard, found, &listed(&[], false, taken));
     let line = if answer("sky130A", hazard).2 {
-        let answers = Signoff::decode_from_slice(&catalogue_bytes("sky130A")).expect("decoded");
-        as_guideline(hazard, &answers, line).expect("a guideline's")
+        as_guideline(hazard, &signoff_tool("sky130A"), line).expect("a guideline's")
     } else {
         line
     };
@@ -1081,14 +1069,14 @@ fn what_table_py_raises_is_refused() {
 /// line (MR 12's) doesn't fail.
 #[test]
 fn the_family_s_slots() {
-    let bytes = catalogue_bytes("gf180mcuD");
-    let mut on = ProcessInputs {
-        pdk: "gf180mcuD".into(),
-        list: crate::lines::whole_table_tests::pdk_list("GF180MCUD_LIST"),
-        answers: Signoff::decode_from_slice(&bytes).expect("decoded"),
-        answers_bytes: bytes,
-        ..ProcessInputs::default()
-    };
+    let mut on = configured(
+        "gf180mcuD",
+        ProcessInputs {
+            pdk: "gf180mcuD".into(),
+            list: pdk_list("gf180mcuD"),
+            ..ProcessInputs::default()
+        },
+    );
     let reports = &mut on.reports;
     reports.drc = Some(Default::default());
     reports.lvs = Some(Default::default());

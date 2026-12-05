@@ -66,7 +66,7 @@ from ledare.signoff import fixture_files, placed_rows
 from ledare.signoff.fixture_files import Fixture
 
 # The tests' rules: gf180mcuD's answer, by 14.3.4 items 4 and 5.
-RULES = signoff_lib.load(pdk_testing.load("gf180mcuD")).guard_rings
+RULES = signoff_lib.answers(pdk_testing.load("gf180mcuD")).guard_rings
 
 
 def _block(pdk: pdk_lib.Pdk, fingers: int = 2) -> Block:
@@ -346,7 +346,7 @@ def _flattened(block: Block, cell: Cell, turn: Transform) -> Cell:
 def _rules(pdk: pdk_lib.Pdk) -> signoff_pb2.Signoff:
     """`pdk`'s catalogue of answers, its guard rings' the tests' `RULES`."""
     answers = signoff_pb2.Signoff()
-    answers.CopyFrom(signoff_lib.load(pdk))
+    answers.CopyFrom(signoff_lib.answers(pdk))
     answers.guard_rings.CopyFrom(RULES)
     return answers
 

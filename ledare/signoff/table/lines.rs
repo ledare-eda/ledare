@@ -4,8 +4,8 @@
 //! The table's lines on a process, in table.py's order (`lines`): DRC, LVS,
 //! matching and its guidance, symmetry, the drops and the gaps held equal,
 //! the blocks' fill that gave way under its metal, of a block with a layout, or
-//! a line that it has none; each hazard of the
-//! catalogue in its order, the voltages' five rows in the voltages' place;
+//! a line that it has none; each entry of the PDK's list in its order, the
+//! voltages' five rows in the voltages' place;
 //! the spec, or a line that the block has none; then, of a block with a
 //! layout, the guideline deck's outputs, G13's lines, the rows' and the
 //! guidelines that only a spec's limit holds.
@@ -26,18 +26,18 @@
 //! name are table.py's (`need`), at its places, so that the first refusal
 //! is the Python's.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
-use catalogue::{Answer, hazards, read as read_catalogue, source_of};
 use list_rust_proto::ledare::{
     CheckBasis, CheckOmission, CheckToolShape, PdkList, SpecHeldPurposeKind, SpecHeldPurposeSource,
     check_entry::Kind as CheckKind,
 };
 use rules_rust_proto::drc::{GuidelinePurpose, PurposeAttribution, PurposeSource};
-use signoff_rust_proto::ledare::{Omission, Signoff, SpecHeldGuideline};
+use signoff_rust_proto::ledare::{Omission, SpecHeldGuideline};
 use signoff_table_rust_proto::ledare::signoff::table::{
     Basis, Family, Item, Line, Purpose, Rating, UnimplementedEntry,
 };
+use signoff_tool_rust_proto::ledare::SignoffToolConfig;
 
 use crate::arguments::Block;
 use crate::deck_guidelines::{intent_scope, package_guidelines, package_of, scoped};
@@ -292,11 +292,11 @@ fn own(hazard: &str, block: &Block, inputs: &ProcessInputs) -> Result<Option<Lin
     Ok(Some(match hazard {
         "electromigration" => {
             let report = need(&reports.electromigration, "electromigration")?;
-            let answer = &inputs.answers.electromigration;
+            let limits = &inputs.electromigration;
             electromigration_line(
                 report,
-                &answer.source,
-                answer.guideline,
+                &limits.source,
+                limits.guideline,
                 &inputs.listed,
                 block,
             )?
@@ -372,18 +372,22 @@ const PURPOSES: [(&str, &[&str]); 14] = [
     ("routing_over_resistors", &["electrical performance"]),
 ];
 
-/// The line of `hazard`, whose answer in `answers` makes it a guideline
-/// (`answer.guideline`), as table.py's `lines` makes every hazard's line
-/// so, whichever family composed it: in the Guidelines part, and its
-/// purposes after its "What checked it", "<by>; for <purposes>", or "For
-/// <purposes>" capitalized as Python's `str.capitalize` writes it where it
-/// has none, a purpose not stated as it is; its purposes the answer's own
-/// of contact coverage where it gives any (`_purposes`), else `PURPOSES`'.
-/// Its Not OK is made Not followed by `Slot::line`, which takes every
-/// guideline's so. Refused where `_purposes` raises, or of words that
+/// The line of `hazard`, whose basis in the PDK's list is a guideline, as
+/// table.py's `lines` makes every hazard's line so, whichever family
+/// composed it: in the Guidelines part, and its purposes after its "What
+/// checked it", "<by>; for <purposes>", or "For <purposes>" capitalized as
+/// Python's `str.capitalize` writes it where it has none, a purpose not
+/// stated as it is; its purposes the sign-off tool's configuration's own of
+/// contact coverage, `config`'s, where it gives any (`_purposes`), else
+/// `PURPOSES`'. Its Not OK is made Not followed by `Slot::line`, which takes
+/// every guideline's so. Refused where `_purposes` raises, or of words that
 /// `capitalize` doesn't write.
-pub fn as_guideline(hazard: &str, answers: &Signoff, mut line: Line) -> Result<Line, String> {
-    let (purpose, structure) = match answers.contact_coverage.as_option() {
+pub fn as_guideline(
+    hazard: &str,
+    config: &SignoffToolConfig,
+    mut line: Line,
+) -> Result<Line, String> {
+    let (purpose, structure) = match config.contact_coverage.as_option() {
         Some(coverage) if hazard == "contact_coverage" && !coverage.purposes.is_empty() => {
             purposes(&coverage.purposes)?
         }
@@ -431,10 +435,6 @@ fn titled_voltage_line(mut line: Line, check_title: &str) -> Line {
 pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String> {
     let reports = &inputs.reports;
     let mut found: Vec<Slot> = Vec::new();
-    let catalogue = read_catalogue(&inputs.answers_bytes)
-        .ok_or("the PDK's answers don't decode as its catalogue")?;
-    let answers_by_key: HashMap<&str, Option<Answer<'_>>> =
-        hazards(&catalogue).into_iter().collect();
     let listed_tool_keys: HashSet<&str> = inputs
         .list
         .checks
@@ -442,11 +442,11 @@ pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String>
         .filter(|entry| matches!(entry.kind, Some(CheckKind::Tool(_))))
         .map(|entry| entry.key.as_str())
         .collect();
-    // Keep full catalogue deck ownership through classification so rules owned
-    // by a decked hazard that the PDK's list omits (such as `antenna`) do not
-    // fall back onto `drc`; findings of omitted checks are dropped by simply
-    // emitting no slot for them.
-    let decked = catalogue::decked(&catalogue);
+    // Every hazard that the DRC tool's judge configuration answers by a
+    // deck owns its rules through classification, so that rules of a decked
+    // hazard that the PDK's list omits do not fall back onto `drc`; findings
+    // of omitted checks are dropped by simply emitting no slot for them.
+    let decked = signoff_configs::decked(&inputs.drc_judge);
     let drc_first = inputs
         .list
         .checks
@@ -479,7 +479,7 @@ pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String>
                 line.check = entry.title.clone();
             }
             if entry.basis.as_known() == Some(CheckBasis::CHECK_BASIS_GUIDELINE) {
-                line = as_guideline(&entry.key, &inputs.answers, line)?;
+                line = as_guideline(&entry.key, &inputs.signoff_tool, line)?;
             }
             found.push(Slot::line(line));
         }
@@ -489,7 +489,7 @@ pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String>
         let matching_omissions = matching_omissions_from_list(&inputs.list);
         for line in matching_lines_with_list(
             matching,
-            &inputs.answers,
+            &inputs.matching,
             &matching_omissions,
             &inputs.list.guideline_matching_rules,
             &inputs.listed,
@@ -519,7 +519,6 @@ pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String>
             continue;
         }
         let is_guideline = entry.basis.as_known() == Some(CheckBasis::CHECK_BASIS_GUIDELINE);
-        let answer = answers_by_key.get(hazard).and_then(|a| a.as_ref());
         let mut line = match &entry.kind {
             Some(CheckKind::SpecHeld(_)) => continue,
             Some(CheckKind::Unimplemented(_)) => {
@@ -566,7 +565,7 @@ pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String>
                     for line in voltages_lines(report, block, &inputs.listed, circuit)? {
                         let mut line = titled_voltage_line(line, &entry.title);
                         if is_guideline {
-                            line = as_guideline(hazard, &inputs.answers, line)?;
+                            line = as_guideline(hazard, &inputs.signoff_tool, line)?;
                         }
                         found.push(Slot::line(line));
                     }
@@ -579,15 +578,19 @@ pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String>
                         }
                         Some(CheckToolShape::CHECK_TOOL_SHAPE_DRC) => {
                             let drc = need(&reports.drc, "drc")?;
-                            let answer = answer.ok_or("a deck's hazard without an answer")?;
-                            deck_line(hazard, answer, drc, &decked, &inputs.listed, &verdict)?
+                            let source = signoff_configs::deck_source(&inputs.drc_judge, hazard)
+                                .ok_or("a deck's hazard without an answer")?;
+                            deck_line(hazard, source, drc, &decked, &inputs.listed, &verdict)?
                         }
                         Some(CheckToolShape::CHECK_TOOL_SHAPE_SIGNOFF) => {
-                            if answer.and_then(|a| a.member).is_none() {
+                            let answer =
+                                signoff_configs::signoff_answer(&inputs.signoff_tool, hazard);
+                            if !answer.is_some_and(|a| a.answered) {
                                 unanswered_by_descriptor(hazard)?
                             } else {
                                 let report = need(&reports.signoff, "signoff")?;
-                                let (source, guideline) = answer.map_or(("", false), source_of);
+                                let (source, guideline) =
+                                    answer.map_or(("", false), |a| (a.source, a.guideline));
                                 signoff_line(
                                     hazard,
                                     source,
@@ -608,7 +611,7 @@ pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String>
             line.check = entry.title.clone();
         }
         if is_guideline {
-            line = as_guideline(hazard, &inputs.answers, line)?;
+            line = as_guideline(hazard, &inputs.signoff_tool, line)?;
         }
         found.push(Slot::line(line));
     }
@@ -627,7 +630,7 @@ pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String>
 
     if block.layout {
         let accepted = inputs.declines.clone()?;
-        let package = package_of(&inputs.answers);
+        let package = package_of(&inputs.drc_judge);
         if listed_tool_keys.contains("matched_cuts")
             && let (Some(drc), Some(signoff)) = (reports.drc.as_ref(), reports.signoff.as_ref())
             && let Some(scope) = intent_scope(drc, signoff, &package.matched)?

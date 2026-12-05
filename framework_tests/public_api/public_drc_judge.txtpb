@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/signoff/drc/judge_config.proto
+# proto-message: ledare.DrcJudgeConfig
+
+# A DRC tool's judge configuration of a package outside `//ledare:internal`,
+# which `drc_tool`'s `judge` compiles: the antenna, by two of the deck's
+# rules, and a guideline that Ledare's checks judge.
+hazards {
+  key: "antenna"
+  deck {
+    deck: KLAYOUT_DRC
+    rules: [ "ANT.1", "ANT.8" ]
+  }
+  source: "GF180MCU design manual, 8.0"
+}
+package_guidelines {
+  matched_cuts { cut: "contact" layer: "m1" guideline: "CO.6iii" }
+}

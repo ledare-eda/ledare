@@ -476,12 +476,16 @@ pub(crate) mod testing {
     use std::path::PathBuf;
 
     use buffa::Message;
+    use list_rust_proto::ledare::{
+        CheckBasis, CheckEntry, PdkList, check_entry::Kind as CheckKind,
+    };
     use listing::{Entry, Taken};
-    use signoff_rust_proto::ledare::Signoff;
+    use matching_config_rust_proto::ledare::MatchingConfig;
     use signoff_table_rust_proto::ledare::signoff::table::Line;
+    use signoff_tool_rust_proto::ledare::SignoffToolConfig;
 
     use crate::arguments::{Block, Estimate};
-    use crate::inputs::Listed;
+    use crate::inputs::{Listed, ProcessInputs};
 
     /// The checks whose listed shortfall marks the block unfinished
     /// (`_UNFINISHING`).
@@ -577,56 +581,100 @@ pub(crate) mod testing {
         }
     }
 
-    /// A PDK's answers of the table's set, its catalogue's bytes.
-    pub fn catalogue_bytes(pdk: &str) -> Vec<u8> {
-        let variable = match pdk {
-            "gf180mcuD" => "GF180MCUD_ANSWERS",
-            _ => "SKY130A_ANSWERS",
-        };
-        let rlocation = std::env::var(variable).expect("set");
+    /// The file of the runfiles that the environment's `variable` names,
+    /// decoded as a `T`.
+    pub fn read<T: Message + Default>(variable: &str) -> T {
+        let rlocation = std::env::var(variable).unwrap_or_else(|_| panic!("{variable} set"));
         let path: PathBuf = runfiles::Runfiles::create()
             .expect("the test's runfiles")
             .rlocation(&rlocation)
             .expect("in the runfiles");
-        let filled = build_decode::decode::<signoff_answers_rust_proto::ledare::SignoffAnswers>(
-            &std::fs::read(path).expect("read"),
-        )
-        .expect("decoded");
-        filled
-            .answers
-            .as_option()
-            .cloned()
-            .expect("a catalogue")
-            .encode_to_vec()
+        build_decode::decode::<T>(&std::fs::read(path).expect("read")).expect("decoded")
     }
 
-    /// A PDK's answers of the table's set.
-    pub fn answers(pdk: &str) -> Signoff {
-        build_decode::decode::<Signoff>(&catalogue_bytes(pdk)).expect("decoded")
+    /// The prefix of `pdk`'s variables in the test's environment.
+    fn prefix(pdk: &str) -> &'static str {
+        match pdk {
+            "gf180mcuD" => "GF180MCUD",
+            _ => "SKY130A",
+        }
     }
 
-    /// A hazard's answer on `pdk`: how it answers, its source and whether it
-    /// is a guideline.
-    pub fn answer(pdk: &str, hazard: &str) -> (String, String, bool) {
-        let catalogue = catalogue::read(&catalogue_bytes(pdk)).expect("a catalogue");
-        let (_, found) = catalogue::hazards(&catalogue)
+    /// `pdk`'s compiled list.
+    pub fn pdk_list(pdk: &str) -> PdkList {
+        read(&format!("{}_LIST", prefix(pdk)))
+    }
+
+    /// `pdk`'s sign-off tool's configuration, filled, as its run reads it.
+    pub fn signoff_tool(pdk: &str) -> SignoffToolConfig {
+        read(&format!("{}_SIGNOFF_TOOL", prefix(pdk)))
+    }
+
+    /// The reason of the sign-off tool's own answer of `key`, where it answers
+    /// it unchecked whole.
+    pub fn signoff_unchecked(config: &SignoffToolConfig, key: &str) -> Option<String> {
+        use signoff_rust_proto::ledare as s;
+        macro_rules! of {
+            ($field:ident, $module:ident) => {
+                match &config.$field.answer {
+                    Some(s::$module::Answer::Unchecked(u)) => Some(u.reason.clone()),
+                    _ => None,
+                }
+            };
+        }
+        match key {
+            "well_bias" => of!(well_bias, well_bias),
+            "tap_contacts" => of!(tap_contacts, tap_contacts),
+            "contact_coverage" => of!(contact_coverage, contact_coverage),
+            "redundant_cuts" => of!(redundant_cuts, redundant_cuts),
+            "device_sizes" => of!(device_sizes, device_sizes),
+            "mos_capacitor_area" => of!(mos_capacitor_area, mos_capacitor_area),
+            "speed_critical_fanout" => of!(speed_critical_fanout, speed_critical_fanout),
+            "butted_taps" => of!(butted_taps, butted_taps),
+            "guard_rings" => of!(guard_rings, guard_rings),
+            "routing_over_resistors" => of!(routing_over_resistors, routing_over_resistors),
+            "u_shaped_diffusion" => of!(u_shaped_diffusion, u_shaped_diffusion),
+            "source_tap_distance" => of!(source_tap_distance, source_tap_distance),
+            _ => None,
+        }
+    }
+
+    /// The inputs of `pdk` with the configurations that its lines quote, of
+    /// its build: the sign-off tool's, filled, the DRC tool's judge
+    /// configuration, the electromigration tool's limits and the matching
+    /// figures, filled.
+    pub fn configured(pdk: &str, inputs: ProcessInputs) -> ProcessInputs {
+        let matching: MatchingConfig = read(&format!("{}_MATCHING", prefix(pdk)));
+        ProcessInputs {
+            signoff_tool: signoff_tool(pdk),
+            drc_judge: read(&format!("{}_DRC_JUDGE", prefix(pdk))),
+            electromigration: read(&format!("{}_ELECTROMIGRATION", prefix(pdk))),
+            matching: matching.matching.as_option().cloned().unwrap_or_default(),
+            ..inputs
+        }
+    }
+
+    /// The entry of `key` of `pdk`'s list.
+    pub fn entry(pdk: &str, key: &str) -> CheckEntry {
+        pdk_list(pdk)
+            .checks
             .into_iter()
-            .find(|(name, _)| *name == hazard)
-            .expect("a hazard");
-        let found = found.expect("answered");
-        let (source, guideline) = catalogue::source_of(&found);
-        let how = found
-            .member
-            .map(|m| m.name().to_string())
-            .unwrap_or_default();
-        (how, source.to_string(), guideline)
+            .find(|entry| entry.key == key)
+            .unwrap_or_else(|| panic!("{pdk} lists {key}"))
+    }
+
+    /// Whether `pdk` lists `key` as unimplemented.
+    pub fn unimplemented(pdk: &str, key: &str) -> bool {
+        matches!(entry(pdk, key).kind, Some(CheckKind::Unimplemented(_)))
     }
 
     /// `hazard`'s line as the hazard loop takes it (table.py's `lines`): a
     /// guideline's basis and purposes, and its Not OK Not followed.
     pub fn as_listed(pdk: &str, hazard: &str, line: Line) -> Line {
-        let line = if answer(pdk, hazard).2 {
-            crate::lines::as_guideline(hazard, &answers(pdk), line).expect("a guideline's")
+        let guideline =
+            entry(pdk, hazard).basis.as_known() == Some(CheckBasis::CHECK_BASIS_GUIDELINE);
+        let line = if guideline {
+            crate::lines::as_guideline(hazard, &signoff_tool(pdk), line).expect("a guideline's")
         } else {
             line
         };

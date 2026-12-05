@@ -531,7 +531,7 @@ judging_libraries(
         ":listing_rust",
         "//ledare/signoff:answers_reading_rust",
         "//ledare/signoff:argument_files_rust",
-        "//ledare/signoff:catalogue_rust",
+        "//ledare/signoff:configs_rust",
         "//ledare/signoff:layout_reading_rust",
         "//ledare/signoff:pool_reading_rust",
         "//ledare/signoff:report_files_rust",

@@ -1,0 +1,46 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
+# proto-file: ledare/signoff/drc/judge_config.proto
+# proto-message: ledare.DrcJudgeConfig
+
+# What sky130A's DRC decks, in the package's configuration
+# (`third_party/drc/sky130A/decks.txtpb`), mean to Ledare's judging: the DRC
+# tool's judge-only configuration (`drc_tool`'s `judge`), which the sign-off
+# test and the sign-off table read and the DRC run doesn't, so that an edit of
+# it reruns no DRC.
+
+# SkyWater's Table Ig and EGAR condition (rules/antenna.html), checked
+# by the package's own KLayout deck. The pAntennaShort exemption and
+# diode credit are applied within these outputs.
+hazards {
+  key: "antenna"
+  deck {
+    deck: OWN
+    rules: [
+      ".poly.1",
+      ".licon.1",
+      ".li.1",
+      ".mcon.1",
+      ".met1.1",
+      ".via.1",
+      ".met2.1",
+      ".via2.1",
+      ".met3.1",
+      "via3.1",
+      "met4.1",
+      "via4.1",
+      "met5.1"
+    ]
+  }
+}
+
+# The DRC package's guideline IDs that Ledare's checks judge in its
+# guideline deck's place, which the DRC test and the sign-off table leave
+# to them: x.18's single cuts by what a block states of its nets. None
+# for the matched cuts: no deck of the package codes TCONOVLP
+# (third_party/drc/sky130A/rules.txtpb: its own deck implements none of it, and
+# KLayout's ct.4 holds li over mcon at the periphery rules' 0), so the
+# matched cuts' check alone holds it, and no deck's findings are compared
+# with its own.
+package_guidelines { redundant_cuts: "x.18" }

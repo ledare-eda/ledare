@@ -1,0 +1,34 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
+# proto-file: ledare/pdk/signoff.proto
+# proto-message: ledare.MatchingFigures
+
+# gf180mcuD's figures of Ledare's matching invariant, which
+# `ledare_matching_config` (ledare/pdk_matching.bzl) fills from the PDK
+# package's estimates of `matching` into the matching configuration that the
+# matching report and the sign-off table read (`ledare_pdk`'s `matching`).
+
+# GF180MCU MP.9 (§10.6.2) gives a minimum-size multiple of 2 or 3 for
+# matched devices. Ledare applies the lower multiple to each class's
+# minimum L and W at moderate matching and above (decided 2026-10-30).
+# GF180MCU MP.13, DFM.10 (§5.2), G.MIM and G.MIMTM also inform the
+# same-well, contact-position and MIM-overlap checks on every PDK.
+# These intents are named here for the sign-off table.
+guideline_rules {
+  name: "no MIM above"
+  source: "GF180MCU design manual, G.MIM and G.MIMTM"
+}
+guideline_rules {
+  name: "same well"
+  source: "GF180MCU design manual, 10.6.2 (MP.13)"
+}
+guideline_rules {
+  name: "same contact positions"
+  source: "GF180MCU design manual, 5.2 (DFM.10)"
+}
+sizes {
+  source: "GF180MCU design manual, 10.6.2 (MP.9)"
+  guideline: true
+  least_multiple: 2
+}

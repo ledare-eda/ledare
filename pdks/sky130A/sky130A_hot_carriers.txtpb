@@ -4,11 +4,8 @@
 # proto-file: ledare/pdk/signoff.proto
 # proto-message: ledare.HotCarriers
 #
-# The hot carrier check's configuration for sky130A: the PDK's answer to
-# the hazard, which `hot_carriers_config` fills from the PDK package's
-# estimates. Held equal to `hot_carriers` in `sky130A_signoff.txtpb` until
-# 2.18 drops the catalogue's copy (config_agreement_test of
-# //ledare/toolbox/signoff/hot_carriers).
+# The hot carrier check's configuration for sky130A: the PDK's answer to the
+# hazard, which `hot_carriers_config` fills from the PDK package's estimates.
 
 unchecked {
   reason: "SkyWater's published rules state no guideline on a least-length "

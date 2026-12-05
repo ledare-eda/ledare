@@ -23,7 +23,8 @@ programs of several checks, each of its own type. A sign-off report's part
 (`part`) is read by the report's own structure: its cell and PDK; of each
 list whose messages name a hazard (the findings, the unchecked hazards, the
 errors, the estimates) and of the hazards that ran (`checked`), those of
-the package's hazards, `--hazard`, each one of the catalogue's; and the
+the package's hazards, `--hazard`, each one that the sign-off program
+checks, a hazard of its tool's configuration (`SignoffToolConfig`); and the
 records that the package's checks write, each a field of the report named
 by `--record`, one of `RECORDS`, whole. A field of the report that is none
 of these is refused (`classified`), so that what a check's new field holds
@@ -63,8 +64,7 @@ from google.protobuf.descriptor import Descriptor, FieldDescriptor
 from google.protobuf.message import Message
 from python.runfiles import runfiles
 
-from ledare.pdk import signoff_pb2
-from ledare.signoff import hazards as hazards_lib
+from ledare.pdk import signoff_tool_pb2
 from ledare.signoff import report_golden_pb2, report_pb2
 
 # Updates every golden file at once: a copy of
@@ -220,16 +220,24 @@ def part(
     """The part of `report` that the checks of `hazards` write: its cell
     and PDK; of each list whose messages name a hazard, and of `checked`,
     those of `hazards`, in their order; and each record of `records`,
-    whole. Raises ValueError for a hazard that isn't one of the catalogue's
-    (`hazards.hazards`), a record that isn't one of `RECORDS`, and a field
-    of the report that `classified` doesn't place."""
+    whole. Raises ValueError for a hazard that the sign-off program doesn't
+    check, a field of its tool's configuration whose message has an
+    `answer`, a record that isn't one of `RECORDS`, and a field of the
+    report that `classified` doesn't place."""
     report_descriptor = report_pb2.SignoffReport.DESCRIPTOR
     assert report_descriptor is not None
     kinds = classified(report_descriptor)
-    catalogue = {name for name, _ in hazards_lib.hazards(signoff_pb2.Signoff())}
+    tool = signoff_tool_pb2.SignoffToolConfig.DESCRIPTOR
+    assert tool is not None
+    checked = {
+        field.name
+        for field in tool.fields
+        if field.message_type is not None
+        and "answer" in field.message_type.oneofs_by_name
+    }
     for hazard in hazards:
-        if hazard not in catalogue:
-            raise ValueError(f"{hazard} is no hazard of the catalogue")
+        if hazard not in checked:
+            raise ValueError(f"{hazard} is no hazard that the sign-off program checks")
     for record in records:
         if record not in RECORDS:
             raise ValueError(f"{record} is no record of the report")

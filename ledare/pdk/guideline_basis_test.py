@@ -1,22 +1,28 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""The BUILD-time guideline map agrees with descriptors and ledger kinds,
-and the guideline IDs that Ledare's checks judge are the ledger's."""
+"""The BUILD-time guideline map agrees with the PDK's tools' configurations
+and the descriptor, and with the ledger's kinds, and the guideline IDs that
+Ledare's checks judge are the ledger's."""
 
 from __future__ import annotations
 
 import os
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 from google.protobuf import text_format
 from google.protobuf.message import Message
 from python.runfiles import runfiles
 
-from ledare.pdk import estimates_pb2, pdk_pb2, signoff_pb2
+from ledare.pdk import estimates_pb2, list_pb2, pdk_pb2, signoff_pb2, signoff_tool_pb2
 from ledare.quantity import quantity
 from ledare.runfiles import own_path
+from ledare.signoff.drc import judge_config_pb2
+from ledare.signoff.hot_carriers import hot_carriers_config_pb2
+from ledare.signoff.matching import matching_config_pb2
+from ledare.signoff.poly_currents import poly_currents_config_pb2
 from third_party.drc import rules_pb2 as drc
 
 
@@ -45,9 +51,91 @@ def _purpose_basis(attribution: drc.PurposeAttribution) -> tuple[int, int, str]:
     return attribution.purpose, attribution.source, attribution.reason
 
 
-def _answers(pdk: str) -> tuple[signoff_pb2.Signoff, pdk_pb2.Pdk]:
-    answers = _parsed(f"pdks/{pdk}/{pdk}_signoff.binpb", signoff_pb2.Signoff())
+def _exists(name: str) -> bool:
+    files = runfiles.Create()
+    path = files.Rlocation(own_path(name)) if files is not None else None
+    return path is not None and Path(path).exists()
+
+
+def _purpose(purpose: int, source: int, reason: str) -> drc.PurposeAttribution:
+    """A spec-held entry's purpose of the PDK's list, as the ledger states
+    one (`PurposeAttribution`), by its names."""
+    return drc.PurposeAttribution(
+        purpose=drc.GuidelinePurpose.Value(
+            list_pb2.SpecHeldPurposeKind.Name(purpose)
+            .removeprefix("SPEC_HELD_PURPOSE_")
+            .lower()
+        ),
+        source=drc.PurposeSource.Value(
+            list_pb2.SpecHeldPurposeSource.Name(source)
+            .removeprefix("SPEC_HELD_PURPOSE_SOURCE_")
+            .lower()
+        ),
+        reason=reason,
+    )
+
+
+def _answers(pdk: str) -> tuple[SimpleNamespace, pdk_pb2.Pdk]:
+    """What `pdk`'s tools' configurations answer of each hazard, as the PDK
+    gives them, with an estimate that fills one whole or a guideline's mark
+    filled over them, as the table reads them: the sign-off tool's own, the
+    hot carriers', the poly checks', the preferred resistor currents' and the
+    diode bias's; the matching figures; the guidelines that Ledare's checks
+    judge, of the DRC tool's judge configuration; and the guidelines that the
+    block's spec holds, of the PDK's list."""
     descriptor = _parsed(f"pdks/{pdk}/{pdk}.binpb", pdk_pb2.Pdk())
+    tool = _parsed(
+        f"pdks/{pdk}/signoff_tool_config_own.binpb",
+        signoff_tool_pb2.SignoffToolConfig(),
+    )
+    described = signoff_tool_pb2.SignoffToolConfig.DESCRIPTOR
+    assert described is not None
+    answers = SimpleNamespace(
+        **{
+            field.name: getattr(tool, field.name)
+            for field in described.fields
+            if field.message_type is not None
+            and "answer" in field.message_type.oneofs_by_name
+        }
+    )
+    answers.hot_carriers = _parsed(
+        f"pdks/{pdk}/{pdk}_hot_carriers_config.binpb",
+        hot_carriers_config_pb2.HotCarriersConfig(),
+    ).own
+    answers.narrow_poly = _parsed(
+        f"pdks/{pdk}/{pdk}_narrow_poly_config.binpb",
+        poly_currents_config_pb2.PolyCurrentsConfig(),
+    ).own
+    preferred = f"pdks/{pdk}/{pdk}_preferred_resistor_currents_config.binpb"
+    answers.preferred_resistor_currents = (
+        _parsed(preferred, signoff_pb2.ResistorCurrents())
+        if _exists(preferred)
+        else signoff_pb2.ResistorCurrents()
+    )
+    answers.diode_bias = _parsed(
+        f"pdks/{pdk}/{pdk}_diode_bias.binpb", signoff_pb2.DiodeBias()
+    )
+    answers.matching = _parsed(
+        f"pdks/{pdk}/matching_config.binpb", matching_config_pb2.MatchingConfig()
+    ).matching
+    answers.package_guidelines = _parsed(
+        f"pdks/{pdk}/drc_tool_judge.binpb", judge_config_pb2.DrcJudgeConfig()
+    ).package_guidelines
+    listed = _parsed(f"pdks/{pdk}/{pdk}_list.binpb", list_pb2.PdkList())
+    answers.spec_held_guidelines = [
+        SimpleNamespace(
+            title=entry.title,
+            source=entry.spec_held.source,
+            ledger_key=entry.spec_held.ledger_key,
+            holds=entry.spec_held.holds,
+            purposes=[
+                _purpose(item.purpose, item.source, item.reason)
+                for item in entry.spec_held.purposes
+            ],
+        )
+        for entry in listed.checks
+        if entry.WhichOneof("kind") == "spec_held"
+    ]
     estimates = _parsed(f"pdks/{pdk}/{pdk}_estimates.binpb", estimates_pb2.Estimates())
     for estimate in estimates.estimates:
         if estimate.HasField("signoff"):
@@ -194,9 +282,10 @@ class GuidelineBasisTest(unittest.TestCase):
                                 )
 
     def test_spec_held_guidelines_are_the_ledgers(self) -> None:
-        """Each guideline that only a spec's limit holds is a guideline of
-        the PDK's ledger, by its key, with the ledger's purposes, which its
-        line names, and what of a spec holds it."""
+        """Each guideline that only a spec's limit holds, an entry of the
+        PDK's list held by the block's spec, is a guideline of the PDK's
+        ledger, by its key, with the ledger's purposes, which its line names,
+        and what of a spec holds it."""
         for pdk in ("gf180mcuD", "sky130A"):
             answers, _ = _answers(pdk)
             ledger = text_format.Parse(
@@ -207,9 +296,13 @@ class GuidelineBasisTest(unittest.TestCase):
                 with self.subTest(pdk=pdk, guideline=guideline.title):
                     entry = entries[guideline.ledger_key]
                     self.assertEqual(entry.kind, drc.guideline)
+                    # The list's entry states its purposes by kind, stated
+                    # and read, not in the ledger's order.
                     self.assertEqual(
-                        [_purpose_basis(item) for item in guideline.purposes],
-                        [_purpose_basis(item) for item in entry.purpose_attributions],
+                        sorted(_purpose_basis(item) for item in guideline.purposes),
+                        sorted(
+                            _purpose_basis(item) for item in entry.purpose_attributions
+                        ),
                     )
                     self.assertTrue(guideline.title and guideline.source)
                     # Of a kind that a spec states (`Holds`), not unset.

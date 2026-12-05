@@ -4,9 +4,7 @@
 # proto-file: ledare/pdk/signoff.proto
 # proto-message: ledare.ResistorCurrents
 #
-# Preferred resistor currents check configuration for sky130A. Held equal to
-# `preferred_resistor_currents` in `sky130A_signoff.txtpb` until 2.18 drops
-# the catalogue's copy.
+# Preferred resistor currents check configuration for sky130A.
 
 source: "SkyWater's device details, res_high_po: its preferred use"
 guideline: true

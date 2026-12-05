@@ -165,6 +165,22 @@ build_test(
     for case in ("dir", "file")
 ]
 
+# Each bundled PDK's own answers of the resistor currents' tools, compiled and
+# unfilled, which the parity test fills.
+[
+    filegroup(
+        name = "%s_%s_own" % (pdk, hazard),
+        testonly = True,
+        srcs = ["//pdks/%s:%s_%s_config" % (pdk, pdk, hazard)],
+        output_group = "own",
+    )
+    for pdk, hazard in (
+        ("gf180mcuD", "resistor_currents"),
+        ("sky130A", "preferred_resistor_currents"),
+        ("sky130A", "resistor_currents"),
+    )
+]
+
 # Holds the Rust `fill_resistor_currents` binary and `resistor_currents_config`
 # rule to exact raw-byte merge and refusal parity with Python
 # `check_estimates.filled`, and checks both report programs measure against the
@@ -179,11 +195,12 @@ py_test(
         ":estimated_resistor_currents_config",
         ":estimated_resistor_currents_read_binpb",
         ":fill_resistor_currents",
+        ":gf180mcuD_resistor_currents_own",
+        ":sky130A_preferred_resistor_currents_own",
+        ":sky130A_resistor_currents_own",
         "//pdks/gf180mcuD:gf180mcuD_resistor_currents_config",
-        "//pdks/gf180mcuD:gf180mcuD_signoff_binpb",
         "//pdks/sky130A:sky130A_preferred_resistor_currents_config",
         "//pdks/sky130A:sky130A_resistor_currents_config",
-        "//pdks/sky130A:sky130A_signoff_binpb",
     ],
     env = {
         "EST_PRC_CONFIG": "$(rlocationpath :estimated_preferred_resistor_currents_config)",
@@ -192,10 +209,11 @@ py_test(
         "EST_RC_READ": "$(rlocationpath :estimated_resistor_currents_read_binpb)",
         "FILL_RESISTOR_CURRENTS": "$(rlocationpath :fill_resistor_currents)",
         "GF180MCUD_RC_CONFIG": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_resistor_currents_config)",
-        "GF180MCUD_SIGNOFF": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_signoff_binpb)",
+        "GF180MCUD_RC_OWN": "$(rlocationpath :gf180mcuD_resistor_currents_own)",
         "SKY130A_PRC_CONFIG": "$(rlocationpath //pdks/sky130A:sky130A_preferred_resistor_currents_config)",
+        "SKY130A_PRC_OWN": "$(rlocationpath :sky130A_preferred_resistor_currents_own)",
         "SKY130A_RC_CONFIG": "$(rlocationpath //pdks/sky130A:sky130A_resistor_currents_config)",
-        "SKY130A_SIGNOFF": "$(rlocationpath //pdks/sky130A:sky130A_signoff_binpb)",
+        "SKY130A_RC_OWN": "$(rlocationpath :sky130A_resistor_currents_own)",
     },
     python_version = PYTHON_VERSION,
     deps = [
@@ -307,8 +325,8 @@ rust_library(
 )
 
 # The crate's measuring on plain data, against both PDKs' figures, read from
-# their compiled `ResistorCurrents` tool configurations (and gf180mcuD's
-# sign-off catalogue for its unchecked guideline), plus gf180mcuD's descriptor.
+# their compiled `ResistorCurrents` tool configurations (and gf180mcuD's list
+# for the guideline that nothing checks there), plus gf180mcuD's descriptor.
 rust_test(
     name = "resistor_currents_rust_test",
     size = "small",
@@ -319,19 +337,20 @@ rust_test(
     data = [
         "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
         "//pdks/gf180mcuD:gf180mcuD_resistor_currents_config",
-        "//pdks/gf180mcuD:gf180mcuD_signoff_binpb",
+        "//pdks/gf180mcuD:list",
         "//pdks/sky130A:sky130A_preferred_resistor_currents_config",
         "//pdks/sky130A:sky130A_resistor_currents_config",
     ],
     edition = RUST_EDITION,
     env = {
         "GF180MCUD_DESCRIPTOR": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)",
+        "GF180MCUD_LIST": "$(rlocationpath //pdks/gf180mcuD:list)",
         "GF180MCUD_RESISTOR_CURRENTS_CONFIG": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_resistor_currents_config)",
-        "GF180MCUD_SIGNOFF": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_signoff_binpb)",
         "SKY130A_PREFERRED_RESISTOR_CURRENTS_CONFIG": "$(rlocationpath //pdks/sky130A:sky130A_preferred_resistor_currents_config)",
         "SKY130A_RESISTOR_CURRENTS_CONFIG": "$(rlocationpath //pdks/sky130A:sky130A_resistor_currents_config)",
     },
     deps = [
+        "//ledare/pdk:list_rust_proto",
         "//ledare/signoff:readings_rust_proto",
         "@crates//:buffa",
         "@rules_rust//rust/runfiles",
@@ -425,6 +444,7 @@ exec_program(
 # processes on the files that their actions read.
 py_library(
     name = "resistor_currents_program",
+    testonly = True,
     srcs = ["resistor_currents_program.py"],
     data = [":resistor_currents_report_program"],
     visibility = ["//visibility:public"],
@@ -440,6 +460,7 @@ py_library(
 
 py_library(
     name = "preferred_resistor_currents_program",
+    testonly = True,
     srcs = ["preferred_resistor_currents_program.py"],
     data = [":preferred_resistor_currents_report_program"],
     visibility = ["//visibility:public"],
@@ -622,36 +643,6 @@ pdk_check_tool_config(
     testonly = True,
     check = "preferred_resistor_currents",
     pdk = "//pdks/sky130A",
-)
-
-# Holds each PDK's `resistor_currents` and `preferred_resistor_currents` tool
-# configs equal to its sign-off catalogue's fields until 2.18 drops the
-# catalogue's copy.
-rust_test(
-    name = "config_agreement_test",
-    size = "small",
-    srcs = ["config_agreement_test.rs"],
-    args = ["--test-threads=1"],
-    data = [
-        ":gf180mcuD_resistor_currents_tool_config",
-        ":sky130A_preferred_resistor_currents_tool_config",
-        ":sky130A_resistor_currents_tool_config",
-        "//pdks/gf180mcuD:gf180mcuD_signoff_binpb",
-        "//pdks/sky130A:sky130A_signoff_binpb",
-    ],
-    edition = RUST_EDITION,
-    env = {
-        "GF180MCUD_RESISTOR_CURRENTS_CONFIG": "$(rlocationpath :gf180mcuD_resistor_currents_tool_config)",
-        "GF180MCUD_SIGNOFF": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_signoff_binpb)",
-        "SKY130A_PREFERRED_RESISTOR_CURRENTS_CONFIG": "$(rlocationpath :sky130A_preferred_resistor_currents_tool_config)",
-        "SKY130A_RESISTOR_CURRENTS_CONFIG": "$(rlocationpath :sky130A_resistor_currents_tool_config)",
-        "SKY130A_SIGNOFF": "$(rlocationpath //pdks/sky130A:sky130A_signoff_binpb)",
-    },
-    deps = [
-        "//ledare/pdk:signoff_rust_proto",
-        "@crates//:buffa",
-        "@rules_rust//rust/runfiles",
-    ],
 )
 
 _PROGRAMS = [

@@ -4,9 +4,9 @@
 # proto-file: ledare/pdk/estimates.proto
 # proto-message: ledare.PdkEstimate
 
-# Read-part fixture for a sign-off estimate filling a catalogue field
-# (`preferred_resistor_currents`, unchecked on gf180mcuD) that no dedicated
-# `ANSWERS` set selects, only the `table` answers set.
+# Read-part fixture for a sign-off estimate of an estimate's figures' field
+# (`preferred_resistor_currents`, unchecked on gf180mcuD) whose check no tool's
+# configuration of gf180mcuD fills, as nothing checks it there.
 
 name: "estimated_preferred_resistor_currents"
 phrase: "preferred resistor current"

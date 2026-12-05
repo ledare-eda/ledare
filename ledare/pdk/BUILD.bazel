@@ -17,7 +17,6 @@ load(
     "PDKS",
     "PDK_ESTIMATES",
     "PDK_TARGETS",
-    "pdk_answers_target",
     "pdk_estimate",
     "pdk_target",
     "test_estimates_of",
@@ -25,7 +24,6 @@ load(
 load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
-load(":answers.bzl", "ANSWERS")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
@@ -43,14 +41,23 @@ py_test(
     srcs = ["guideline_basis_test.py"],
     data = [
         "//ledare/tests:pdk_guidelines",
-        "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
-        "//pdks/gf180mcuD:gf180mcuD_estimates_all_binpb",
-        "//pdks/gf180mcuD:gf180mcuD_signoff_binpb",
-        "//pdks/sky130A:sky130A_descriptor_binpb",
-        "//pdks/sky130A:sky130A_estimates_all_binpb",
-        "//pdks/sky130A:sky130A_signoff_binpb",
+        "//pdks/sky130A:sky130A_preferred_resistor_currents_config",
         "//third_party/drc/gf180mcuD:rules.txtpb",
         "//third_party/drc/sky130A:rules.txtpb",
+    ] + [
+        "//pdks/%s:%s" % (pdk, target)
+        for pdk in ("gf180mcuD", "sky130A")
+        for target in (
+            pdk + "_descriptor_binpb",
+            pdk + "_diode_bias_binpb",
+            pdk + "_estimates_all_binpb",
+            pdk + "_hot_carriers_config",
+            pdk + "_narrow_poly_config",
+            "drc_tool_judge",
+            "list",
+            "matching_config",
+            "signoff_tool_own",
+        )
     ],
     env = {
         "PDK_GUIDELINES": "$(rlocationpath //ledare/tests:pdk_guidelines)",
@@ -58,10 +65,16 @@ py_test(
     python_version = PYTHON_VERSION,
     deps = [
         ":estimates_py_pb2",
+        ":list_py_pb2",
         ":pdk_py_pb2",
         ":signoff_py_pb2",
+        ":signoff_tool_py_pb2",
         "//ledare:runfiles",
         "//ledare/quantity",
+        "//ledare/signoff/drc:judge_config_py_pb2",
+        "//ledare/signoff/hot_carriers:hot_carriers_config_py_pb2",
+        "//ledare/signoff/matching:matching_config_py_pb2",
+        "//ledare/signoff/poly_currents:poly_currents_config_py_pb2",
         "//third_party/drc:rules_py_pb2",
         "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
@@ -283,7 +296,6 @@ py_test(
         ":pdk",
         ":pdk_py_pb2",
         ":section_files",
-        ":signoff",
         ":signoff_py_pb2",
         ":simulation_py_pb2",
         ":testing",
@@ -295,7 +307,6 @@ py_test(
         "//pdks/gf180mcuD:gf180mcuD_model_sources",
         "//pdks/sky130A:sky130A_library",
         "//pdks/sky130A:sky130A_model_sources",
-        "//pdks/sky130A:sky130A_signoff",
         "//third_party/python:protobuf",
     ],
 )
@@ -475,25 +486,32 @@ no_dependency_test(
     ],
 )
 
-# A PDK's whole catalogue, its descriptor's answers with its sign-off
-# file's, for the checks and tests that read it, through `<pdk>_signoff`.
+# The configurations of a bundled PDK's sign-off checks that Ledare's tests
+# read, through `//pdks/<pdk>:<pdk>_signoff`.
 py_library(
     name = "signoff",
+    testonly = True,
     srcs = ["signoff.py"],
     deps = [
+        ":list_py_pb2",
         ":pdk",
-        ":pdk_py_pb2",
         ":signoff_py_pb2",
+        ":signoff_tool_py_pb2",
         "//ledare:runfiles",
+        "//ledare/signoff/drc:judge_config_py_pb2",
+        "//ledare/signoff/hot_carriers:hot_carriers_config_py_pb2",
+        "//ledare/signoff/matching:matching_config_py_pb2",
+        "//ledare/signoff/poly_currents:poly_currents_config_py_pb2",
+        "//third_party/drc:rules_py_pb2",
+        "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )
 
-# Validates every PDK's compiled binary protos (quantity dimensions and
-# presence, conditionally required figures such as
-# `high_voltage_wells.limits.above`, and no descriptor hazards in
-# `<pdk>_signoff.txtpb`), plus unit tests of the validator on synthetic
-# inputs.
+# Validates every PDK's compiled binary protos and its checks'
+# configurations (quantity dimensions and presence, and conditionally
+# required figures such as `high_voltage_wells.limits.above`), plus unit
+# tests of the validator on synthetic inputs.
 py_test(
     name = "pdk_files_test",
     size = "small",
@@ -506,9 +524,12 @@ py_test(
             "descriptor_binpb",
             "estimates_all_binpb",
             "estimates_binpb",
-            "signoff_binpb",
+            "matching_config",
         )
-    ],
+    ] + [
+        "//pdks/%s:signoff_tool_own" % pdk
+        for pdk in PDKS
+    ] + ["//pdks/sky130A:sky130A_high_voltage_wells_binpb"],
     env = {"PDKS": " ".join(sorted(PDKS))},
     python_version = PYTHON_VERSION,
     deps = [
@@ -517,9 +538,11 @@ py_test(
         ":pdk",
         ":pdk_py_pb2",
         ":signoff_py_pb2",
+        ":signoff_tool_py_pb2",
         ":testing",
         "//ledare:runfiles",
         "//ledare/quantity",
+        "//ledare/signoff/matching:matching_config_py_pb2",
         "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
@@ -1242,36 +1265,6 @@ py_library(
     ],
 )
 
-# A PDK's answers filled from Ledare's estimates that a set of checks'
-# programs reads, as a file of each PDK and set (answers.bzl's `ANSWERS`),
-# which an action writes and they read in place of filling them: the whole
-# catalogue, of the programs that load the PDK's sign-off file, and the
-# descriptor's answers, which import nothing of signoff.proto, of those
-# that don't (decisions/pdks_and_tools.md, "A check's figure that the PDK
-# leaves out is filled from Ledare's estimate ...").
-proto_library(
-    name = "signoff_answers_proto",
-    srcs = ["signoff_answers.proto"],
-    deps = [
-        ":estimated_figure_proto",
-        ":signoff_proto",
-    ],
-)
-
-py_proto_library(
-    name = "signoff_answers_py_pb2",
-    deps = [":signoff_answers_proto"],
-)
-
-buffa_rust_library(
-    name = "signoff_answers_rust_proto",
-    proto = ":signoff_answers_proto",
-    deps = [
-        ":estimated_figure_rust_proto",
-        ":signoff_rust_proto",
-    ],
-)
-
 # The sign-off tool's configuration (signoff_tool.proto): the fourteen
 # hazards that the toolbox's sign-off program checks, of each PDK's own file
 # filled from its estimates (answers.py), and what its report carries of the
@@ -1329,17 +1322,6 @@ buffa_rust_library(
     ],
 )
 
-# What the catalogue's readers read of their file.
-py_library(
-    name = "signoff_answers",
-    srcs = ["signoff_answers.py"],
-    deps = [
-        ":check_estimates",
-        ":signoff_answers_py_pb2",
-        ":signoff_py_pb2",
-    ],
-)
-
 # What the descriptor's answers' readers read of their file.
 py_library(
     name = "descriptor_answers",
@@ -1352,7 +1334,9 @@ py_library(
     ],
 )
 
-# The answers action's program (answers.bzl).
+# The program of the two fills that stay Python (answers.py): the layout
+# pools' answers (ledare/pool_answers.bzl) and the sign-off tool's
+# configuration (ledare/toolbox/signoff/program/config.bzl).
 py_binary(
     name = "answers_tool",
     srcs = ["answers.py"],
@@ -1365,27 +1349,29 @@ py_binary(
         ":estimates_py_pb2",
         ":pdk_py_pb2",
         ":planned_estimates",
-        ":signoff",
-        ":signoff_answers",
-        ":signoff_py_pb2",
         ":signoff_tool_py_pb2",
         "//ledare:taken_estimates",
     ],
 )
 
-# Each file the fill that its readers made in their processes before, read
-# back, its fills in their order; a block's decline and override of a
-# column that the pool's planning reads, as its planning took them; and
-# what the program refuses.
+# The files that answers.py fills, each the fill that its readers made in
+# their processes before, read back, its fills in their order; a block's
+# decline and override of a column that the pool's planning reads, as its
+# planning took them; and what the program refuses.
 py_test(
     name = "answers_test",
     size = "small",
     srcs = ["answers_test.py"],
     data = [
-        pdk_answers_target(pdk, answers)
+        PDK_TARGETS[pdk].answers["pool"]
         for pdk in PDKS
-        for answers in ANSWERS
-    ] + [PDK_TARGETS[pdk].descriptor_binpb for pdk in PDKS],
+    ] + [PDK_TARGETS[pdk].descriptor_binpb for pdk in PDKS] + [
+        PDK_TARGETS[pdk].signoff_tool_config
+        for pdk in PDKS
+    ] + [
+        "//pdks/%s:signoff_tool_own" % pdk
+        for pdk in PDKS
+    ],
     python_version = PYTHON_VERSION,
     deps = [
         ":answers_tool",
@@ -1397,8 +1383,7 @@ py_test(
         ":list_py_pb2",
         ":pdk",
         ":planned_estimates",
-        ":signoff",
-        ":signoff_answers",
+        ":signoff_tool_py_pb2",
         ":testing",
         "//ledare:runfiles",
         "//ledare:taken_estimates",
@@ -1407,19 +1392,18 @@ py_test(
         pdk_estimate(pdk, name)
         for pdk in PDKS
         for name in test_estimates_of(pdk, "signoff")
-    ] + [PDK_TARGETS[pdk].signoff_lib for pdk in PDKS],
+    ],
 )
 
-# Each PDK's answers files, where a test that runs a check's command line
-# finds them (answers_files.py).
+# Each PDK's pools' answers, where a test that runs a pool check's command
+# line finds them (answers_files.py).
 py_library(
     name = "answers_files",
     testonly = True,
     srcs = ["answers_files.py"],
     data = [
-        pdk_answers_target(pdk, answers)
+        PDK_TARGETS[pdk].answers["pool"]
         for pdk in PDKS
-        for answers in ANSWERS
     ],
     deps = [
         "//ledare:runfiles",

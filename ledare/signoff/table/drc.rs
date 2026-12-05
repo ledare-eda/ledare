@@ -18,9 +18,9 @@
 use std::collections::HashMap;
 
 use answers_reading::{DRC, Decked, DrcFinding, Items, Known, Raised, describe_antenna};
-use catalogue::{Answer, WHOLE, source_of};
 use drc_report_rust_proto::ledare::{DrcDeck, DrcReport};
-use signoff_rust_proto::ledare::{Omission, Signoff};
+use signoff_configs::WHOLE;
+use signoff_rust_proto::ledare::Omission;
 use signoff_table_rust_proto::ledare::signoff::table::{
     Box as BoxNm, CheckedBy, Deck, Family, Item, LeftOut, Line, Place, Rating, Sentence,
     left_out::Whose,
@@ -39,9 +39,9 @@ mod tests;
 /// deck" of a kind that it doesn't name.
 pub fn tool(kind: i32) -> &'static str {
     match kind {
-        catalogue::MAGIC_DRC | catalogue::MAGIC_ANTENNA => "Magic's",
-        catalogue::KLAYOUT_DRC => "KLayout's",
-        catalogue::OWN => "the DRC package's",
+        signoff_configs::MAGIC_DRC | signoff_configs::MAGIC_ANTENNA => "Magic's",
+        signoff_configs::KLAYOUT_DRC => "KLayout's",
+        signoff_configs::OWN => "the DRC package's",
         _ => "The deck",
     }
 }
@@ -83,7 +83,8 @@ fn items(listed: &Listed, key: &str) -> Items {
 }
 
 /// What fails `report` by what the block lists for `drc` and for each
-/// hazard that a deck of the catalogue answers, `decked`, by key, as the
+/// hazard that a deck answers, of the DRC tool's judge configuration,
+/// `decked`, by key, as the
 /// DRC test judges it, with `rules`, every rule that a deck checked
 /// (`drc_verdict`); refused where the test raises, in its words.
 pub fn drc_verdict(
@@ -425,22 +426,7 @@ fn composed(mut made: Line, result: String) -> Line {
 /// DRC (`drc_line`): the decks that ran, but those of a hazard alone
 /// (`WHOLE`), and the rules of no hazard that a deck answers, by the DRC
 /// test's `verdict` (`drc_verdict`), with what the decks as they ran leave
-/// out, as the PDK's answers say (`LeftOut.drc`).
-pub fn drc_line(
-    report: &DrcReport,
-    decked: &Decked<'_>,
-    answers: &Signoff,
-    listed: &Listed,
-    verdict: &[(String, Vec<String>)],
-) -> Result<Line, String> {
-    let omissions = answers
-        .left_out
-        .as_option()
-        .map_or(&[][..], |left| left.drc.as_slice());
-    drc_line_with_omissions(report, decked, omissions, listed, verdict)
-}
-
-/// DRC (`drc_line`), taking its PDK omissions directly (from `PdkList`).
+/// out, as the PDK's list says of its `drc` entry (`left_out`).
 pub fn drc_line_with_omissions(
     report: &DrcReport,
     decked: &Decked<'_>,
@@ -482,14 +468,16 @@ pub fn drc_line_with_omissions(
     ))
 }
 
-/// A hazard that a deck answers (`answer.deck`), as DRC's action ran it
-/// (`deck_line`): the deck, a deck of the hazard alone with its options,
-/// another by the rules of it that report the hazard, and the rules that
-/// the answer claims that fail, by the DRC test's `verdict`. Its items are
-/// the failing rules and each antenna violation of its decks.
+/// A hazard that a deck answers (`DeckHazard.deck` of the DRC tool's judge
+/// configuration), as DRC's action ran it (`deck_line`): the deck, a deck of
+/// the hazard alone with its options, another by the rules of it that report
+/// the hazard, its source and whether that states a guideline (`source`),
+/// and the rules that the configuration claims that fail, by the DRC test's
+/// `verdict`. Its items are the failing rules and each antenna violation of
+/// its decks.
 pub fn deck_line(
     hazard: &str,
-    answer: &Answer<'_>,
+    source: (&str, bool),
     report: &DrcReport,
     decked: &Decked<'_>,
     listed: &Listed,
@@ -534,7 +522,7 @@ pub fn deck_line(
             .collect::<Vec<_>>()
             .join("; ")
     };
-    let (source, guideline) = source_of(answer);
+    let (source, guideline) = source;
     let mut sources = Vec::new();
     if !source.is_empty() {
         let (words, structure) = qualified(source, guideline);

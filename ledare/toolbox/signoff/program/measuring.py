@@ -6,13 +6,14 @@ alone, measured by the action's program, `signoff` in Rust
 (ledare/toolbox/signoff/program), run as a process on files
 (`programs.run`), for the checks' tests and fixtures
 (proposals/done/layout_in_rust.md, step 15g6b): the same report as the action
-writes, by the answers that a caller gives, by default the PDK's whole
-catalogue with Ledare's estimates filled in (`checked_answers`). The fill
-stays Python (ledare/pdk/check_estimates.py); the program reads it as the
-sign-off tool's configuration keeps it (`tool_config`,
-ledare/pdk/signoff_tool.proto), its fourteen hazards' answers and what the
-report carries of the rest of the catalogue, as the action's configuration
-holds the PDK's (proposals/pdk_packages.md, "Step 2's toolbox split", 2.17).
+writes, by the answers that a caller gives, by default each hazard's answer
+of the PDK's files (`signoff.answers`) with Ledare's estimates filled in
+(`checked_answers`). The fill stays Python (ledare/pdk/check_estimates.py);
+the program reads it as the sign-off tool's configuration keeps it
+(`tool_config`, ledare/pdk/signoff_tool.proto), its fourteen hazards'
+answers and what the report carries of the rest, as the action's
+configuration holds the PDK's (proposals/pdk_packages.md, "Step 2's toolbox
+split", 2.17).
 
 An error that the program raised is raised here as its Python class, with
 its words, as main.py raised it in process, in main.py's order: where the
@@ -39,7 +40,7 @@ from ledare.pdk import (
 )
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
-from ledare.signoff import hazards, programs, report_pb2
+from ledare.signoff import programs, report_pb2
 
 # The action's program, as the action builds it, in the runfiles of what
 # depends on this module.
@@ -56,19 +57,29 @@ TOOL_HAZARDS = tuple(
     if field.message_type is not None and "answer" in field.message_type.oneofs_by_name
 )
 
+# The hazards of an estimate's figures (`Signoff`), in its order: each field
+# of it whose message has an `answer`.
+_FIGURES = signoff_pb2.Signoff.DESCRIPTOR
+assert _FIGURES is not None
+HAZARDS = tuple(
+    field.name
+    for field in _FIGURES.fields
+    if field.message_type is not None and "answer" in field.message_type.oneofs_by_name
+)
+
 
 def checked_answers(
     pdk: pdk_lib.Pdk, estimated: Sequence[estimates_pb2.PdkEstimate] | None = None
 ) -> check_estimates.Filled[signoff_pb2.Signoff]:
-    """`pdk`'s whole catalogue (`signoff.load`) with each figure of the
-    checks' that it leaves out filled from `estimated`, by default the PDK
-    package's estimates of them, each from its library
-    (`check_estimates.filled`), as the `signoff` answers set holds it."""
+    """Each hazard's answer of `pdk`'s files (`signoff.answers`) with each
+    figure of the checks' that it leaves out filled from `estimated`, by
+    default the PDK package's estimates of them, each from its library
+    (`check_estimates.filled`), as the sign-off tool's fill fills them."""
     if estimated is None:
         estimated = check_estimates.load(
             pdk, check_estimates.SIGNOFF_ANSWERS, estimates_pb2.PdkEstimate
         )
-    return check_estimates.filled(signoff_lib.load(pdk), estimated)
+    return check_estimates.filled(signoff_lib.answers(pdk), estimated)
 
 
 # Each fill whose record its estimate's words don't make, by its hazard,
@@ -80,18 +91,21 @@ def tool_config(
     answers: signoff_pb2.Signoff,
     fills: Sequence[estimated_figure_pb2.EstimatedFigure],
 ) -> signoff_tool_pb2.SignoffToolConfig:
-    """The sign-off tool's configuration of `answers`, a whole catalogue
+    """The sign-off tool's configuration of `answers`, every hazard's answer
     filled, and `fills`, its fill's records, as the program reads it: the
     program's hazards' answers (`TOOL_HAZARDS`), the package's matched cuts'
     guidelines, every hazard that `answers` answers as unchecked, with its
-    reason, in the catalogue's order, and the records."""
+    reason, in their order (`HAZARDS`), and the records."""
     config = signoff_tool_pb2.SignoffToolConfig()
     for hazard in TOOL_HAZARDS:
         if answers.HasField(hazard):
             getattr(config, hazard).CopyFrom(getattr(answers, hazard))
     config.matched_cut_guidelines.extend(answers.package_guidelines.matched_cuts)
-    for hazard, answer in hazards.hazards(answers):
-        if answer is not None and answer.WhichOneof("answer") == "unchecked":
+    for hazard in HAZARDS:
+        if not answers.HasField(hazard):
+            continue
+        answer = getattr(answers, hazard)
+        if answer.WhichOneof("answer") == "unchecked":
             config.unchecked.add(hazard=hazard, reason=answer.unchecked.reason)
     config.fills.extend(fills)
     return config
@@ -130,7 +144,7 @@ def _recorded(
     found: report_pb2.SignoffReport, refused: _Refused
 ) -> report_pb2.SignoffReport:
     """`found`, or the error of the first fill whose record wasn't made of a
-    hazard whose check ran, checked or errored, in the catalogue's order, as
+    hazard whose check ran, checked or errored, in their order, as
     main.py's `record_estimated` raised it."""
     ran = {*found.checked, *(error.hazard for error in found.errors)}
     descriptor = signoff_pb2.Signoff.DESCRIPTOR
@@ -191,10 +205,10 @@ def measure(
 ) -> report_pb2.SignoffReport:
     """The sign-off report of the cells of `library`, a layout's, whose
     circuit is `package`, on `pdk`, as the action's program writes it
-    (`signoff report`): by `answers`, by default the PDK's whole catalogue,
-    with each figure that it leaves out filled from `estimated`, by default
-    Ledare's estimates (`checked_answers`); or by `filled`, the catalogue
-    filled already, as an answers set keeps it. The device sizes
+    (`signoff report`): by `answers`, by default each hazard's answer of the
+    PDK's files, with each figure that it leaves out filled from
+    `estimated`, by default Ledare's estimates (`checked_answers`); or by
+    `filled`, the answers filled already. The device sizes
     hold a transistor to `bins`, by default the bins of the PDK's models."""
     cells = {
         "cells": library.SerializeToString(),
@@ -230,7 +244,7 @@ def measure_circuit(
     alone, as the action's program writes it (`signoff circuit`), for a
     sweep that draws no layout: the well bias, the device sizes, the MOS
     capacitors' gate area and the speed-critical fanout, by `answers`, by
-    default the PDK's whole catalogue with Ledare's estimates
+    default each hazard's answer of the PDK's files with Ledare's estimates
     (`checked_answers`), with every hazard that the PDK answers as
     unchecked."""
     if answers is None:

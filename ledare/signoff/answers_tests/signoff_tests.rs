@@ -15,11 +15,7 @@ use exceptions_rust_proto::ledare::{
     CheckExceptions, EstimateReasons, ExtractedEstimateDecline, ExtractedEstimateFigure,
     ExtractedEstimateOverride, ExtractedItem,
 };
-use manifest_rust_proto::ledare::PdkManifest;
-use manifest_rust_proto::ledare::pdk_manifest::PathKind;
-use pdk_rust_proto::ledare::Pdk;
 use report_rust_proto::ledare::SignoffFinding;
-use signoff_rust_proto::ledare::Signoff;
 
 use super::*;
 
@@ -33,8 +29,9 @@ fn directory(name: &str) -> PathBuf {
 }
 
 /// The test of `report`, on the PDK `toy`, of `extra` arguments, its
-/// runfiles of `at`'s manifest alone: its verdict, what it printed, and the
-/// report it wrote to its outputs.
+/// runfiles of `at`'s manifest alone, with the sign-off tool's configuration
+/// of no answer: its verdict, what it printed, and the report it wrote to its
+/// outputs.
 fn judged(
     at: &Path,
     report: &SignoffReport,
@@ -46,27 +43,8 @@ fn judged(
     };
     let manifest = [
         write(
-            "_main-pdks-toy-toy_manifest.binpb",
-            PdkManifest {
-                name: "toy".into(),
-                path_kind: PathKind::RLOCATION_PATH.into(),
-                descriptor: "_main/pdks/toy/toy.binpb".into(),
-                signoff: "_main/pdks/toy/toy_signoff.binpb".into(),
-                ..Default::default()
-            }
-            .encode_to_vec(),
-        ),
-        write(
-            "_main-pdks-toy-toy.binpb",
-            Pdk {
-                name: "toy".into(),
-                ..Default::default()
-            }
-            .encode_to_vec(),
-        ),
-        write(
-            "_main-pdks-toy-toy_signoff.binpb",
-            Signoff::default().encode_to_vec(),
+            "_main-pdks-toy-signoff_tool_config.binpb",
+            SignoffToolConfig::default().encode_to_vec(),
         ),
         write("_main-report.binpb", report.encode_to_vec()),
     ]
@@ -75,7 +53,7 @@ fn judged(
     let mut argv: Vec<String> = vec![
         "signoff".into(),
         "--report=_main/report.binpb".into(),
-        "--pdk-manifest=_main/pdks/toy/toy_manifest.binpb".into(),
+        "--config=_main/pdks/toy/signoff_tool_config.binpb".into(),
     ];
     argv.extend(extra.iter().map(|arg| arg.to_string()));
     let args = tests_program::command::parse(crate::PROG, crate::ANSWERS, &argv).unwrap();
@@ -282,7 +260,7 @@ fn the_program_runs_the_signoff_test() {
     let argv: Vec<std::ffi::OsString> = [
         "signoff",
         "--report=_main/report.binpb",
-        "--pdk-manifest=_main/pdks/toy/toy_manifest.binpb",
+        "--config=_main/pdks/toy/signoff_tool_config.binpb",
     ]
     .iter()
     .map(Into::into)

@@ -1,0 +1,81 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
+# proto-file: ledare/signoff/drc/judge_config.proto
+# proto-message: ledare.DrcJudgeConfig
+
+# What gf180mcuD's DRC decks, in the package's configuration
+# (`third_party/drc/gf180mcuD/decks.txtpb`), mean to Ledare's judging: the DRC
+# tool's judge-only configuration (`drc_tool`'s `judge`), which the sign-off
+# test and the sign-off table read and the DRC run doesn't, so that an edit of
+# it reruns no DRC.
+
+# The signoff deck's antenna.rb, which `decks=all,-density` keeps: the
+# design manual's 8.0, ANT.1 to ANT.15, with ANT.16's credit of the
+# diffusion on a gate's net, in categories of its own, as a gf180mcuD DRC
+# test's report names them. ANT.1 (Poly2) and ANT.8 (contacts), which
+# ANT.16 doesn't credit; ANT.2 to ANT.6 (Metal1 to Metal5) and ANT.9 to
+# ANT.12 (Via1 to Via4), credited for thin gates (ANT.16_i_) and for
+# thick ones (ANT.16_ii_); and ANT.14 and ANT.15, a MIM top plate's, on
+# Metal4, Metal5, Via3 and Via4 with MIM option B (ANT.16_iii_). As the
+# DRC package's patches fix it (third_party/drc/README.md), the deck credits the
+# diffusion on the net and not an n-well's area, as the manual does, and
+# keeps the MIM's plates apart, so that on five metals the plate's Metal4
+# and Via3 categories report nothing.
+hazards {
+  key: "antenna"
+  deck {
+    deck: KLAYOUT_DRC
+    rules: [
+      "ANT.1",
+      "ANT.8",
+      "ANT.16_i_ANT.2",
+      "ANT.16_i_ANT.3",
+      "ANT.16_i_ANT.4",
+      "ANT.16_i_ANT.5",
+      "ANT.16_i_ANT.6",
+      "ANT.16_i_ANT.9",
+      "ANT.16_i_ANT.10",
+      "ANT.16_i_ANT.11",
+      "ANT.16_i_ANT.12",
+      "ANT.16_ii_ANT.2",
+      "ANT.16_ii_ANT.3",
+      "ANT.16_ii_ANT.4",
+      "ANT.16_ii_ANT.5",
+      "ANT.16_ii_ANT.6",
+      "ANT.16_ii_ANT.9",
+      "ANT.16_ii_ANT.10",
+      "ANT.16_ii_ANT.11",
+      "ANT.16_ii_ANT.12",
+      "ANT.16_iii_ANT.14_M4_MIMB",
+      "ANT.16_iii_ANT.14_M5_MIMB",
+      "ANT.16_iii_ANT.15_V3_MIMB",
+      "ANT.16_iii_ANT.15_V4_MIMB"
+    ]
+  }
+}
+
+# The DRC package's guideline IDs that Ledare's checks judge in its
+# guideline deck's place, which the DRC test and the sign-off table leave
+# to them: CO.6iii and Vn.3iii and Vn.4iii by matching intent (decision
+# 15), each cut by its conductor, and DMF.3's single cuts by what a block
+# states of its nets. And the two that G13 answers, whose findings the
+# DRC test and the sign-off table read with what the block states and what
+# G13 recorded: DFM.2's parallel least-width lines, which a `least_widths`
+# statement covers, and DMF.5's end landings of narrow lines, by their
+# provenance, the blocker that the end-pad pass recorded on a generated
+# one (GF180MCU design manual, 5.3 item 2, DFM.2 and DMF.5).
+package_guidelines {
+  matched_cuts { cut: "contact" layer: "m1" guideline: "CO.6iii" }
+  matched_cuts { cut: "via1" layer: "m1" guideline: "V1.3iii" }
+  matched_cuts { cut: "via1" layer: "m2" guideline: "V1.4iii" }
+  matched_cuts { cut: "via2" layer: "m2" guideline: "V2.3iii" }
+  matched_cuts { cut: "via2" layer: "m3" guideline: "V2.4iii" }
+  matched_cuts { cut: "via3" layer: "m3" guideline: "V3.3iii" }
+  matched_cuts { cut: "via3" layer: "m4" guideline: "V3.4iii" }
+  matched_cuts { cut: "via4" layer: "m4" guideline: "V4.3iii" }
+  matched_cuts { cut: "via4" layer: "m5" guideline: "V4.4iii" }
+  redundant_cuts: "DMF.3"
+  relaxed_widths: "DFM.2"
+  end_pads: "DMF.5"
+}

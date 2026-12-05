@@ -71,7 +71,7 @@ def _filled(pdk: pdk_lib.Pdk) -> check_estimates.Filled[signoff_pb2.Signoff]:
     """`pdk`'s answers filled from Ledare's estimates, as the action fills
     them."""
     return check_estimates.filled(
-        signoff_lib.load(pdk), hot_carriers_program.estimated(pdk)
+        signoff_lib.answers(pdk), hot_carriers_program.estimated(pdk)
     )
 
 
@@ -82,7 +82,7 @@ class PartsTest(unittest.TestCase):
         each figure unchecked, sky130A the whole hazard."""
         for pdk in (GF180, SKY130):
             with self.subTest(pdk=pdk.name):
-                own = signoff_lib.load(pdk).hot_carriers
+                own = signoff_lib.answers(pdk).hot_carriers
                 filled = _filled(pdk)
                 answer = filled.answers.hot_carriers
                 self.assertTrue(answer.guideline)

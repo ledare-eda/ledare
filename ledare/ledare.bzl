@@ -14,7 +14,6 @@ load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:runfiles.bzl", _rlocationpath = "rlocationpath")
 load("//ledare/layout:layout.bzl", "LedareCellsInfo", "LedareCircuitInfo", "LedareLayoutInfo", "LedareLvsInfo", "block_layout", "layout_extraction", "layout_gds", "layout_lvs", "layout_process", "layout_view")
 load("//ledare/lint:pdk_names.bzl", "BLOCK_CODE")
-load("//ledare/pdk:answers.bzl", "ANSWERS", "ANSWERS_TOOL_ATTR", "answers_action_files", "answers_inputs_from_pdk", "pool_answers_inputs")
 load("//ledare/schematic/procedural:script.bzl", "FINISH", "GENERATOR_FILE_ATTRS", "SCHEMATIC_KINDS", "generator_file_action", "generator_identity_action", "schematic_kind", "schematic_problems", "schematic_stem", "script_circuit_actions")
 load("//ledare/signoff/table:table.bzl", "signoff_table_binary", "signoff_table_consistency_test")
 load("//ledare/spec:report.bzl", "spec_report")
@@ -29,6 +28,7 @@ load(":layout_file.bzl", "layout_problem")
 load(":listing.bzl", "ESTIMATE_KINDS", "LINE_BREAKS", "check_unsimulated", "unsimulated_arguments", "unsimulated_words")
 load(":pdk.bzl", _PdkInfo = "PdkInfo", _PdkSetInfo = "PdkSetInfo", _ledare_pdk = "ledare_pdk", _ledare_pdk_render = "ledare_pdk_render")
 load(":pdk_checks.bzl", "INVARIANT_CHECKS", "POOL_READINGS", "POOL_READINGS_POOLS")
+load(":pool_answers.bzl", "POOL_ANSWERS_TOOL_ATTR", "planned_estimate_files", "pool_answers_action")
 load(":proto_sets.bzl", "ProtoSetsInfo", "proto_sets")
 load(":signoff_reports.bzl", "LedareReadingsInfo", "LedareSignoffReportsInfo", "signoff_report", "signoff_reports", "signoff_runs")
 load(":signoff_test.bzl", "signoff_arguments")
@@ -8189,8 +8189,10 @@ def _matching_report_impl(ctx):
     check_process(info, pdk)
     pdk_info = info.pdks[pdk]
     descriptor = pdk_info.descriptor
-    signoff = pdk_info.signoff
-    answers = pdk_info.answers["matching"]
+
+    # The PDK's matching configuration (`ledare_matching_config`): its
+    # figures filled from its estimates, and poly's resistance.
+    config = [pdk_info.matching] if pdk_info.matching else []
 
     # The block's layout, which its layout action drew: the check reads its
     # cells and the circuit beside them rather than drawing it.
@@ -8211,7 +8213,6 @@ def _matching_report_impl(ctx):
             "report",
             "--pdk=" + pdk,
             "--descriptor=" + descriptor.path,
-            "--signoff=" + signoff.path,
             "--cells=" + drawn.cells.path,
             "--circuit=" + drawn.circuit.path,
         ] + [
@@ -8219,10 +8220,13 @@ def _matching_report_impl(ctx):
             for file in tested
         ] + [
             "--origins=" + ctx.file.origins.path,
-            "--answers=" + answers.path,
+        ] + [
+            "--config=" + file.path
+            for file in config
+        ] + [
             "--report=" + report.path,
         ],
-        inputs = depset([descriptor, signoff, drawn.cells, drawn.circuit, ctx.file.origins, answers] + tested).to_list(),
+        inputs = depset([descriptor, drawn.cells, drawn.circuit, ctx.file.origins] + config + tested).to_list(),
         outputs = [report],
         mnemonic = "LedareMatchingReport",
         progress_message = "Measuring the matched groups of %{label}",
@@ -8232,8 +8236,9 @@ def _matching_report_impl(ctx):
 # The matching check's report, `<name>.binpb`, a build action that
 # writes it whether or not the layout passes (`report` of
 # ledare/signoff/matching/matching_report.rs, one program for every block
-# and PDK, which carries no block's code, given the PDK's descriptor and
-# sign-off file, whose poly's resistance its wiring reads): as `--cells`
+# and PDK, which carries no block's code, given the PDK's descriptor and its
+# matching configuration, whose figures the groups are held to and whose
+# poly's resistance its wiring reads): as `--cells`
 # and `--circuit`, the cells that the block's
 # layout action drew and the circuit beside them, from its
 # LedareLayoutInfo, which the check reads rather than drawing the layout;
@@ -8807,30 +8812,23 @@ def _planned_answers_impl(ctx):
     pdk = ctx.attr.pdk
     check_process(info, pdk)
     pdk_info = info.pdks[pdk]
-    if ctx.attr.answers_set == "pool":
-        if not pdk_info.pools:
-            return [DefaultInfo(files = depset())]
-
-        # The pools' planning reads the estimates that their entries list.
-        inputs = pool_answers_inputs(pdk_info)
-    else:
-        inputs = answers_inputs_from_pdk(pdk_info, ctx.attr.answers_set)
+    if not pdk_info.pools:
+        return [DefaultInfo(files = depset())]
     out = ctx.actions.declare_file(ctx.label.name + ".binpb")
-    answers_action_files(
+
+    # The pools' planning reads the estimates that their entries list.
+    pool_answers_action(
         ctx,
         out,
-        descriptor = inputs.descriptor,
-        signoff = inputs.signoff,
-        estimates = inputs.estimates,
-        planned = inputs.planned,
+        descriptor = pdk_info.descriptor,
+        planned = planned_estimate_files(pdk_info),
         taken = info.estimates[pdk]["planned"],
     )
     return [DefaultInfo(files = depset([out]))]
 
-# The PDK's answers file of a set of readers that reads the estimates that
-# the pool's planning reads (`planned` in ANSWERS, ledare/pdk/answers.bzl),
-# of the `pool` set those that the PDK's pool entries list
-# (`pool_answers_inputs`), as the block takes them, `<name>.binpb`, the
+# The pools' answers (ledare/pool_answers.bzl): the PDK's descriptor's
+# sign-off figures filled from the estimates that the PDK's pool entries list
+# (`planned_estimate_files`), as the block takes them, `<name>.binpb`, the
 # block's own, which an action
 # compiles from its extraction's file of what it takes of those estimates,
 # without why (`planned` of `ESTIMATE_KINDS` in ledare/listing.bzl), so that
@@ -8842,31 +8840,28 @@ def _planned_answers_impl(ctx):
 # a rule can't read the extraction's file when it chooses, and choosing by
 # whether the block has exceptions would rerun its pools when it gained its
 # first, so neither a path nor a byte of what its pools read depends on it.
-# The pool's programs' set, `name_<pdk>_pool_answers`; the sign-off
-# reports compile the electromigration check's set themselves
-# (`signoff_reports`, ledare/signoff_reports.bzl).
+# The pools' answers, `name_<pdk>_pool_answers`; the sign-off reports fill
+# the electromigration check's configuration themselves, by its tool's
+# `block_filler` (`signoff_reports`, ledare/signoff_reports.bzl).
 _planned_answers = rule(
     implementation = _planned_answers_impl,
-    attrs = dict(ANSWERS_TOOL_ATTR, **{
-        "answers_set": attr.string(mandatory = True, values = sorted(ANSWERS)),
+    attrs = dict(POOL_ANSWERS_TOOL_ATTR, **{
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
         "pdk": attr.string(mandatory = True),
     }),
 )
 
-def _block_answers(name, block, pdk, answers):
-    """The block's `_planned_answers` of `answers`' set on `pdk`, `name`.
+def _block_answers(name, block, pdk):
+    """The block's pools' answers on `pdk`, `name` (`_planned_answers`).
 
     Args:
       name: The target.
       block: The block's `name`.
       pdk: The process.
-      answers: A key of ANSWERS whose `planned` is set.
     """
     _planned_answers(
         name = name,
         testonly = True,
-        answers_set = answers,
         block = block,
         pdk = pdk,
         tags = ["manual"],
@@ -9095,7 +9090,7 @@ def _layout_checks(name, block, pdk, test_tags = []):
     # the pool's planning reads as the block takes them
     # (`_planned_answers`); the sign-off reports compile the
     # electromigration check's own.
-    _block_answers(name + "_pool_answers", block, pdk, "pool")
+    _block_answers(name + "_pool_answers", block, pdk)
 
     # Planned by the electromigration check's planner, a Rust program apart
     # from its report's, one for every block and PDK
@@ -9256,7 +9251,7 @@ def _circuit_checks(name, block, pdk, test_tags = []):
         tags = ["manual"],
         visibility = private,
     )
-    _block_answers(name + "_pool_answers", block, pdk, "pool")
+    _block_answers(name + "_pool_answers", block, pdk)
     electromigration_pool(name = name + "_electromigration_simulations", **pools)
     channel_pool(name = name + "_hot_carriers_simulations", **pools)
     _pool_readings(
@@ -10619,6 +10614,13 @@ def _compiled_reports(ctx, check, reports):
         binaries.append(binary)
     return binaries
 
+# The report families whose runs' configurations the sign-off table reads:
+# what DRC's decks' rules mean (`ledare.DrcJudgeConfig`), the sign-off
+# tool's hazards filled (`ledare.SignoffToolConfig`), and the electromigration
+# check's limits (`ledare.Electromigration`), whose source and basis its line
+# quotes (ledare/signoff/table/inputs.rs).
+_TABLE_CONFIGS = ("drc", "electromigration", "signoff")
+
 _SignoffArgumentsInfo = provider(
     doc = "A sign-off table or data arguments file and the files that its paths name.",
     fields = {
@@ -10658,12 +10660,15 @@ def _signoff_table_arguments_impl(ctx):
         args.append("--process=" + pdk)
         pdk_info = info.pdks[pdk]
 
-        # The PDK's answers as the table's set fills them, its descriptor,
-        # and its simulator's configuration, whose cells with modelled
-        # mismatch a spec-held guideline's line reads.
-        pdk_files = [("--answers", pdk_info.answers["table"]), ("--descriptor", pdk_info.descriptor)]
+        # The PDK's descriptor, its simulator's configuration, whose cells
+        # with modelled mismatch a spec-held guideline's line reads, and its
+        # matching configuration (`ledare_matching_config`), whose figures
+        # the matching lines read.
+        pdk_files = [("--descriptor", pdk_info.descriptor)]
         if pdk_info.simulator:
             pdk_files.append(("--simulation", pdk_info.simulator.config))
+        if pdk_info.matching:
+            pdk_files.append(("--matching-config", pdk_info.matching))
         for flag, file in pdk_files:
             args.append("%s=%s" % (flag, path_of(ctx, file)))
             files.append(file)
@@ -10687,6 +10692,15 @@ def _signoff_table_arguments_impl(ctx):
                     if family == "drc" and run.files:
                         args.append("--report=drc_files|" + path_of(ctx, run.files))
                         files.append(run.files)
+
+                    # The run's configuration, of the families whose
+                    # configuration the lines read: the DRC judge's, the
+                    # sign-off tool's filled and the electromigration
+                    # tool's limits (`_TABLE_CONFIGS`).
+                    if family in _TABLE_CONFIGS:
+                        for config in run.config.to_list():
+                            args.append("--config=%s|%s" % (family, path_of(ctx, config)))
+                            files.append(config)
                 continue
             if LedareLvsInfo in target:
                 found = [target[LedareLvsInfo].report]
@@ -10742,8 +10756,10 @@ def _signoff_table_arguments_impl(ctx):
 # order, titles, omissions, unimplemented reasons and spec-held guidelines),
 # and each estimate of a check's figures and each of their readers
 # (`--estimate`, `--estimate-reader`); then, on each of its processes, the
-# PDK's answers of the table's set and its descriptor (`--answers`,
-# `--descriptor`), every check's report there, the spec's shards compiled to
+# PDK's descriptor and matching configuration (`--descriptor`,
+# `--matching-config`), every check's report there with the configuration of
+# the runs whose configurations its lines read (`--config`), the spec's
+# shards compiled to
 # binary (`_compiled_reports`), the circuit that its layout drew and its
 # extracted exceptions, guideline declines, transient figures and what it
 # takes of Ledare's estimates, with why (`--estimates`), from its

@@ -24,7 +24,6 @@ use readings_rust_proto::ledare::pool_readings::{
     Cycled, CycledDevice, CycledTerminal, Declared, Held, HeldDevice, Reading, State,
 };
 use signoff_readings::Dict;
-use signoff_rust_proto::ledare::Signoff;
 
 fn resistor(width_nm: i64, multiplier: i32) -> PdkResistor {
     PdkResistor {
@@ -63,21 +62,38 @@ fn read<M: Message>(variable: &str) -> M {
 
 /// `pdk`'s answer to `hazard`, `resistor_currents` or
 /// `preferred_resistor_currents`, read from its compiled `ResistorCurrents`
-/// tool configuration where the PDK declares the tool, or from its sign-off
-/// catalogue where it answers the guideline unchecked (`gf180mcuD`).
+/// tool configuration where the PDK declares the tool, or, where its list
+/// says that nothing checks the guideline (`gf180mcuD`), unchecked with the
+/// list's reason.
 fn answer(pdk: &str, hazard: &str) -> ResistorCurrents {
     let prefix = pdk.to_uppercase();
     let var = format!("{prefix}_{}_CONFIG", hazard.to_uppercase());
     if std::env::var_os(&var).is_some() {
         return read(&var);
     }
-    let signoff: Signoff = read(&format!("{prefix}_SIGNOFF"));
-    let found = if hazard == PREFERRED_RESISTOR_CURRENTS {
-        signoff.preferred_resistor_currents
-    } else {
-        signoff.resistor_currents
-    };
-    found.as_option().cloned().unwrap_or_default()
+    let list: list_rust_proto::ledare::PdkList = read(&format!("{prefix}_LIST"));
+    let reason = list
+        .checks
+        .iter()
+        .find(|entry| entry.key == hazard)
+        .and_then(|entry| match &entry.kind {
+            Some(list_rust_proto::ledare::check_entry::Kind::Unimplemented(found)) => {
+                Some(found.reason.clone())
+            }
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("{pdk} lists {hazard} unimplemented"));
+    ResistorCurrents {
+        answer: Some(
+            signoff_rust_proto::ledare::resistor_currents::Answer::Unchecked(Box::new(
+                pdk_rust_proto::ledare::Unchecked {
+                    reason,
+                    ..Default::default()
+                },
+            )),
+        ),
+        ..Default::default()
+    }
 }
 
 /// The figures of `answer`, an answer by them.
