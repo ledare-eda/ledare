@@ -26,6 +26,9 @@
 //! --answers=<rlocation>          after --process: the PDK's answers of the
 //!                                table's set, a SignoffAnswers
 //! --descriptor=<rlocation>       after --process: the PDK's descriptor
+//! --simulation=<rlocation>       after --process: the PDK's simulator's
+//!                                configuration, a Simulation, where it
+//!                                names a simulator
 //! --data=<path>                  where to write the table's data, its
 //!                                `SignoffTable`, binary, a path taken as
 //!                                `--output` is
@@ -73,7 +76,7 @@ pub struct Estimate {
 /// runfiles; what the block lists there (`--listed`, `--listed-guidelines`,
 /// `--transient-figures`), and what it takes of Ledare's estimates there, its
 /// extraction's file of them (`--estimates`); and, the Rust table's own, the
-/// PDK's answers and descriptor.
+/// PDK's answers, descriptor and simulator's configuration.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Process {
     pub pdk: String,
@@ -84,6 +87,7 @@ pub struct Process {
     pub estimates: Vec<String>,
     pub answers: Option<String>,
     pub descriptor: Option<String>,
+    pub simulation: Option<String>,
 }
 
 impl Process {
@@ -204,7 +208,7 @@ impl Block {
 }
 
 /// The flags that name a process's file, which come after `--process`.
-const PROCESS_FLAGS: [&str; 7] = [
+const PROCESS_FLAGS: [&str; 8] = [
     "--report",
     "--listed",
     "--listed-guidelines",
@@ -212,6 +216,7 @@ const PROCESS_FLAGS: [&str; 7] = [
     "--estimates",
     "--answers",
     "--descriptor",
+    "--simulation",
 ];
 
 /// The options and the block that `argv` give, its files of arguments read
@@ -307,10 +312,10 @@ fn of_process(
         "--transient-figures" => process.transient_figures.push(value.to_string()),
         "--estimates" => process.estimates.push(value.to_string()),
         _ => {
-            let given = if name == "--answers" {
-                &mut process.answers
-            } else {
-                &mut process.descriptor
+            let given = match name {
+                "--answers" => &mut process.answers,
+                "--simulation" => &mut process.simulation,
+                _ => &mut process.descriptor,
             };
             if given.is_some() {
                 return Err(format!(

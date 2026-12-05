@@ -99,7 +99,7 @@ import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
-from ledare.pdk import pdk_pb2
+from ledare.pdk import pdk as pdk_lib
 
 _NAME = re.compile(r"[RCXD][A-Za-z0-9_]*")
 _CELL = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
@@ -158,30 +158,32 @@ class Vocabulary:
     models: Mapping[str, frozenset[str]]
 
 
-def vocabulary(pdk: pdk_pb2.Pdk | None) -> Vocabulary:
-    """The cells and the parameters of the descriptor `pdk`'s classes, as an
-    extracted netlist writes them: each MOSFET class's cells with
-    `Simulation.mosfet_parameters`, each resistor's cell and each
+def vocabulary(pdk: pdk_lib.Pdk | None) -> Vocabulary:
+    """The cells and the parameters of `pdk`'s descriptor's classes, as an
+    extracted netlist writes them: each MOSFET class's cells with the
+    simulator's configuration's `mosfet_parameters` (`pdk.simulation_of`,
+    ledare/pdk/simulation.proto), each resistor's cell and each
     capacitor's, and its extracted cell, with their `SpiceGeometry`'s
     width and length, and each diode's cell with its `DiodeSpice`'s area
     and perimeter, a subcircuit's or a model's. None without a PDK."""
     if pdk is None:
         return Vocabulary({}, {})
+    mosfets = frozenset(pdk_lib.simulation_of(pdk).mosfet_parameters)
+    descriptor = pdk.descriptor
     subcircuits: dict[str, frozenset[str]] = {}
     models: dict[str, frozenset[str]] = {}
-    mosfets = frozenset(pdk.simulation.mosfet_parameters)
-    for device_class in pdk.device_classes:
+    for device_class in descriptor.device_classes:
         for mosfet in (device_class.nmos, device_class.pmos):
             subcircuits[mosfet.cell] = mosfets
-    for resistor in pdk.resistor_classes:
+    for resistor in descriptor.resistor_classes:
         subcircuits[resistor.cell] = _named(resistor.spice.width, resistor.spice.length)
-    for capacitor in pdk.capacitor_classes:
+    for capacitor in descriptor.capacitor_classes:
         for cell in (capacitor.cell, capacitor.extracted_cell):
             if cell:
                 subcircuits[cell] = _named(
                     capacitor.spice.width, capacitor.spice.length
                 )
-    for diode in pdk.diode_classes:
+    for diode in descriptor.diode_classes:
         cells = subcircuits if diode.spice.subcircuit else models
         cells[diode.cell] = _named(diode.spice.area, diode.spice.perimeter)
     for cell, parameters in [*subcircuits.items(), *models.items()]:

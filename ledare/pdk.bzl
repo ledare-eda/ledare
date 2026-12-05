@@ -158,6 +158,7 @@ def _write_manifest(
         models,
         mismatch_models,
         layer_properties,
+        simulation,
         estimate_read_files,
         stress_coefficients):
     out = ctx.actions.declare_file(ctx.label.name + suffix + ".binpb")
@@ -174,6 +175,7 @@ def _write_manifest(
         ("models_root", models),
         ("mismatch_models_root", mismatch_models),
         ("layer_properties", layer_properties),
+        ("simulation", simulation),
     ]:
         if file != None:
             lines.append("%s: %s" % (field_name, _textproto_str(path_of(file))))
@@ -259,6 +261,7 @@ def _ledare_pdk_impl(ctx):
     cell_devices = simulator.cell_devices if simulator != None else None
     models = simulator.models if simulator != None else None
     mismatch_models = simulator.mismatch_models if simulator != None else None
+    simulation = simulator.config if simulator != None else None
 
     estimates_by_name = {}
     for target in ctx.attr.estimates:
@@ -373,6 +376,7 @@ def _ledare_pdk_impl(ctx):
         models,
         mismatch_models,
         layer_properties_file,
+        simulation,
         estimate_read_files,
         stress_coefficients,
     )
@@ -390,6 +394,7 @@ def _ledare_pdk_impl(ctx):
         models,
         mismatch_models,
         layer_properties_file,
+        simulation,
         estimate_read_files,
         stress_coefficients,
     )

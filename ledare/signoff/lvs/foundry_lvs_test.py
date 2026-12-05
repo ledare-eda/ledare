@@ -513,7 +513,7 @@ class FoundryLvsTest(unittest.TestCase):
             options[variant.option.key] = variant.option.value
         matched, netlist = self._deck(directory, layout, cell.name, schematic, options)
         spice = directory / "circuit.spice"
-        spice.write_text(subcircuits(block.package, self.pdk.descriptor))
+        spice.write_text(subcircuits(block.package, self.pdk))
         lvs = lvs_check.lvs_report(
             self.magic, self.netgen, self.pdk, layout, spice, directory / "lvs"
         )

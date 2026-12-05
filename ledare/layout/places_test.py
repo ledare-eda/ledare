@@ -168,9 +168,7 @@ def _extracted(
 def _parsed(pdk: Pdk, spice: str) -> Spice:
     """`spice`, an extracted netlist, as the grammar parses it with the
     cells of `pdk`'s classes."""
-    return external_spice.parse(
-        "pair", spice, external_spice.vocabulary(pdk.descriptor)
-    )
+    return external_spice.parse("pair", spice, external_spice.vocabulary(pdk))
 
 
 class DrawnTest(unittest.TestCase):
@@ -602,9 +600,7 @@ def _passive_spice(
     """An extracted subcircuit of `cards` on `pins`, parsed with `pdk`'s
     vocabulary."""
     text = "\n".join([f".subckt {name} {' '.join(pins)}", *cards, f".ends {name}"])
-    return external_spice.parse(
-        name, text + "\n", external_spice.vocabulary(pdk.descriptor)
-    )
+    return external_spice.parse(name, text + "\n", external_spice.vocabulary(pdk))
 
 
 def _cap_card(
@@ -613,7 +609,7 @@ def _cap_card(
     """An extracted MIM capacitor card in `pdk`'s syntax."""
     cap = pdk.capacitor_class("mim").descriptor
     cell = cap.extracted_cell or cap.cell
-    suffix = "u" if pdk.descriptor.simulation.length_unit_m == 1 else ""
+    suffix = "u" if pdk_lib.simulation_of(pdk).length_unit_m == 1 else ""
     return (
         f"{instance} {top} {bottom} {cell} "
         f"{cap.spice.width}={w_um:g}{suffix} {cap.spice.length}={l_um:g}{suffix}"
@@ -632,7 +628,7 @@ def _res_card(
 ) -> str:
     """An extracted resistor card of `class_name` in `pdk`'s syntax."""
     res = pdk.resistor_class(class_name).descriptor
-    suffix = "u" if pdk.descriptor.simulation.length_unit_m == 1 else ""
+    suffix = "u" if pdk_lib.simulation_of(pdk).length_unit_m == 1 else ""
     params: list[str] = []
     if res.spice.width:
         width = (res.min_width_nm / 1000) if w_um is None else w_um
@@ -995,7 +991,7 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
             with self.subTest(pdk=pdk.name):
                 cap_cls = pdk.capacitor_class("mim")
                 spec = cap_cls.descriptor
-                unit_m = pdk.descriptor.simulation.length_unit_m
+                unit_m = pdk_lib.simulation_of(pdk).length_unit_m
                 suffix = "u" if unit_m == 1 else ""
                 extracted_cell = spec.extracted_cell or spec.cell
 
@@ -1173,7 +1169,7 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
                     + "\n"
                 )
                 parsed = external_spice.parse(
-                    ext_name, ext_text, external_spice.vocabulary(pdk.descriptor)
+                    ext_name, ext_text, external_spice.vocabulary(pdk)
                 )
                 dealt_units = places.units(parsed, schematic.package, pdk, ())
                 self.assertEqual(
@@ -1197,9 +1193,7 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
                 pre_bench = make_bench(schematic)
                 before_ids = {
                     unit
-                    for draw in netlister_testing.dealt(
-                        pre_bench.package, pdk.descriptor
-                    )
+                    for draw in netlister_testing.dealt(pre_bench.package, pdk)
                     for unit in draw
                 }
                 mm_params = {
@@ -1207,7 +1201,7 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
                         *c.parameters,
                         *([c.added.parameter] if c.HasField("added") else []),
                     ]
-                    for c in pdk.descriptor.simulation.mismatch_cells
+                    for c in pdk_lib.simulation_of(pdk).mismatch_cells
                 }
                 after_ids = {
                     f"DUT/{u.device}#{u.index}:{param}"
@@ -1230,7 +1224,7 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
                     units=Units(lambda: dealt_units),
                     stress_scale=(
                         0.0
-                        if pdk.descriptor.simulation.HasField("stress_subcircuits")
+                        if pdk_lib.simulation_of(pdk).HasField("stress_subcircuits")
                         else None
                     ),
                 )

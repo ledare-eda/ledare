@@ -1199,7 +1199,7 @@ py_library(
     deps = [
         ":dummies",
         "//ledare/circuit:circuit_py_pb2",
-        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk",
         "//ledare/toolbox/ngspice/compile:subcircuits",
     ],
 )
@@ -1479,10 +1479,10 @@ py_library(
         # eda.py's ToolError, which the program writes a tool's failure as,
         # for signoff/programs.py to raise again.
         ":eda",
+        ":magic_testing",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
         "//ledare/signoff:programs",
-        "//ledare/toolbox/extraction:config_py_pb2",
     ],
 )
 
@@ -2335,6 +2335,7 @@ signoff_pool_inputs(
             "//ledare/circuit:external_spice",
             "//ledare/layout/draw:draw_placed_py_pb2",
             "//ledare/pdk",
+            "//ledare/pdk:simulation_py_pb2",
             "//ledare/signoff:fixture_pools",
             "//ledare/signoff:hazard_fixtures",
             "//ledare/signoff:reports_py_pb2",

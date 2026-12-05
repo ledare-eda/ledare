@@ -345,7 +345,7 @@ def _simulated(
             for probe in bound_probes(parameters)
         }
     )
-    view = fixture_view(fixture, _PDK.descriptor, probes)
+    view = fixture_view(fixture, _PDK, probes)
     path = program(own_path(f"ledare/spec/measurements/library/{kind}_program"))
     plan_requests = protocol_pb2.Requests(
         views={"fixture": view},
@@ -860,7 +860,7 @@ class LibraryTest(unittest.TestCase):
             max_step=Quantity(value=1e-12, unit="s"),
         )
         fixture = fixture_proto(_cycled())
-        view = fixture_view(fixture, _PDK.descriptor)
+        view = fixture_view(fixture, _PDK)
         path = program(
             own_path("ledare/spec/measurements/library/energy_per_cycle_program")
         )
@@ -1001,7 +1001,7 @@ class LibraryTest(unittest.TestCase):
         rise, fall = _SETTLING_S / 2, _SETTLING_S / 2 + 2 * _SETTLING_S
         planned = SwitchedCapacitorStep().plan(
             step(_SETTLING_S),
-            Fixture(fixture_view(fixture_proto(_stepped()), _PDK.descriptor)),
+            Fixture(fixture_view(fixture_proto(_stepped()), _PDK)),
         )
         assert isinstance(planned, Simulation)
         (driven,) = planned.drives
@@ -1725,7 +1725,7 @@ def _decoded(
             simulation.session,
             Path(directory),
             fixture,
-            _PDK.descriptor,
+            _PDK,
             simulation.probes,
         )
 

@@ -162,7 +162,7 @@ C0 y vss 1f
         ):
             bench.add(name, dut, a=f"a{name}", y=f"y{name}", vdd="vdd", vss="gnd")
         package = bench.build("bench", [ground("gnd")]).package
-        text = netlister_testing.circuit(package, self.pdk.descriptor)
+        text = netlister_testing.circuit(package, self.pdk)
         self.assertEqual(text.count(f".subckt {self.schematic.name} "), 1)
         self.assertEqual(text.count(f".subckt {self.schematic.name}_extracted "), 1)
         # Without the renaming, the netlist would define the subcircuit twice.
@@ -170,7 +170,7 @@ C0 y vss 1f
             if module.WhichOneof("body") == "external_spice":
                 module.external_spice.subckt = self.schematic.name
         with self.assertRaisesRegex(ValueError, "are both subcircuit"):
-            netlister_testing.circuit(package, self.pdk.descriptor)
+            netlister_testing.circuit(package, self.pdk)
 
     def test_ends_is_renamed(self) -> None:
         spice = self.spice.replace(".ends\n", f".ends {self.schematic.name}\n")

@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use buffa::{EnumValue, Message, MessageField};
+use calibration_rust_proto::ledare::{CalibrationBatch, CalibrationPlan, CalibrationState};
 use gate_rust_proto::ledare::spec::gate::{
     ExecutionLog, MismatchMember, Pool, PoolKind, PoolListing, RequestDigest, SimulateAction, Stage,
 };
@@ -25,15 +26,16 @@ use session_proto::ledare::sim::{Output as ProstOutput, SessionRequest as ProstS
 
 use crate::cli::{Action, Context, DEFAULT_TIMEOUT_SECS, MAX_TIMEOUT_SECS, execute, parse_args};
 use crate::{
-    AllowDealtMismatch, AllowIdentityChanges, BepFile, DEFAULT_SCOPE, DOWNLOAD_REGEX, EXCLUDE_TAG,
-    IdentityChange, PairingPoolArtifacts, PlanDiff, PoolKindDiff, PoolLocation, RequestChange,
-    RequestDiff, UNLISTED_ASPECT, UNLISTED_MARKER_FILENAME, UNLISTED_OUTPUT_GROUP,
-    analyze_mismatch_member, compare_listings, decode_listing_binpb, file_uri_to_path,
-    format_listing, inspect_pool, inspect_pool_pairing, load_listing, normalize_label,
-    normalize_request_arg_path, parse_build_events, parse_build_events_pairing,
-    parse_execution_log, parse_listing, parse_query_label_kind, plan_without_identity_sha256,
-    pool_output_prefix, query_expression, sha256_hex, stage_request_names,
-    stage_results_query_expression, unmerge_and_authenticate_combined_mismatch, validate_listing,
+    AllowDealtMismatch, AllowIdentityChanges, BepFile, BoundPlanDiff, CALIBRATION_STATE,
+    DEFAULT_SCOPE, DOWNLOAD_REGEX, EXCLUDE_TAG, IdentityChange, PairingPoolArtifacts, PlanDiff,
+    PoolKindDiff, PoolLocation, RequestChange, RequestDiff, UNLISTED_ASPECT,
+    UNLISTED_MARKER_FILENAME, UNLISTED_OUTPUT_GROUP, analyze_mismatch_member, compare_listings,
+    decode_listing_binpb, file_uri_to_path, format_listing, inspect_pool, inspect_pool_pairing,
+    load_listing, normalize_label, normalize_request_arg_path, parse_build_events,
+    parse_build_events_pairing, parse_execution_log, parse_listing, parse_query_label_kind,
+    plan_without_bound_identity_sha256, plan_without_identity_sha256, pool_output_prefix,
+    query_expression, sha256_hex, stage_request_names, stage_results_query_expression,
+    unmerge_and_authenticate_combined_mismatch, validate_listing,
 };
 
 struct TestDir(PathBuf);
@@ -3050,6 +3052,8 @@ fn pairing_combined_reordering_remerge_auth_and_carried_forward_prefix() {
         .clone();
     bad_s1_plan.combined[0].shared_outputs.reverse();
     bad_prefix.pools[0].stages[1].plan_sha256 = sha256_hex(&bad_s1_plan.encode_to_vec());
+    bad_prefix.pools[0].stages[1].unbound_plan_sha256 =
+        plan_without_bound_identity_sha256(&bad_s1_plan);
     bad_prefix.pools[0].stages[1].plan = MessageField::some(bad_s1_plan);
     let prefix_err = compare_listings(
         &listing_b,
@@ -3113,6 +3117,7 @@ fn pairing_deterministic_bytes_full_plan_checks() {
         let mut plan = mutated.pools[0].stages[1].plan.as_option().unwrap().clone();
         f(&mut plan);
         mutated.pools[0].stages[1].plan_sha256 = sha256_hex(&plan.encode_to_vec());
+        mutated.pools[0].stages[1].unbound_plan_sha256 = plan_without_bound_identity_sha256(&plan);
         mutated.pools[0].stages[1].plan = MessageField::some(plan);
         mutated
     };
@@ -5857,4 +5862,191 @@ exit 9
         );
         assert!(!workdir.join(output).exists(), "{args:?}");
     }
+}
+
+/// A symmetry pool's invocation whose state is a calibration of `samples`
+/// samples, its plan bound to `identity_digest` and its batch to
+/// `plan_digest`.
+fn calibration_invocation(
+    identity_digest: &[u8],
+    plan_digest: &[u8],
+    samples: u32,
+) -> PreparedInvocation {
+    let state = CalibrationState {
+        phase: 3,
+        plan: MessageField::some(CalibrationPlan {
+            identity_digest: identity_digest.to_vec(),
+            samples,
+            ..Default::default()
+        }),
+        batch: MessageField::some(CalibrationBatch {
+            plan_digest: plan_digest.to_vec(),
+            batch_count: 1,
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    PreparedInvocation {
+        id: "symmetry/0".to_string(),
+        state: MessageField::some(WorkflowState {
+            type_name: CALIBRATION_STATE.to_string(),
+            payload: state.encode_to_vec(),
+            ..Default::default()
+        }),
+        complete: true,
+        stages: 1,
+        ..Default::default()
+    }
+}
+
+/// An invocation of another type than a calibration whose state's bytes
+/// are a calibration's, bound to `identity_digest`.
+fn other_invocation(identity_digest: &[u8]) -> PreparedInvocation {
+    let mut other = calibration_invocation(identity_digest, b"digest", 1);
+    other.id = "other/0".to_string();
+    other.state.get_or_insert_default().type_name = "operating_point".to_string();
+    other
+}
+
+/// A plan of the calibration of `samples` samples, bound to
+/// `identity_digest` and `plan_digest`, beside an invocation of another
+/// type (`other_invocation`).
+fn calibration_plan(identity_digest: &[u8], plan_digest: &[u8], samples: u32) -> Preparation {
+    let calibration = calibration_invocation(identity_digest, plan_digest, samples);
+    sample_plan(
+        "identity",
+        &[],
+        &[],
+        vec![],
+        vec![calibration, other_invocation(b"identity")],
+    )
+}
+
+#[test]
+fn unbound_plan_digest_ignores_only_what_binds_a_calibration_to_its_identity() {
+    let plan = calibration_plan(b"identity a", b"digest a", 8);
+    let mut renamed = plan.clone();
+    renamed.identity = "another identity".to_string();
+    assert_eq!(
+        plan_without_bound_identity_sha256(&plan),
+        plan_without_bound_identity_sha256(&renamed)
+    );
+    // Rebound: the calibration's identity digest and its plan's digest.
+    let rebound = calibration_plan(b"identity b", b"digest b", 8);
+    assert_ne!(
+        plan_without_identity_sha256(&plan),
+        plan_without_identity_sha256(&rebound)
+    );
+    assert_eq!(
+        plan_without_bound_identity_sha256(&plan),
+        plan_without_bound_identity_sha256(&rebound)
+    );
+    // Another calibration, and a state of another type of the same bytes.
+    let resampled = calibration_plan(b"identity a", b"digest a", 9);
+    assert_ne!(
+        plan_without_bound_identity_sha256(&plan),
+        plan_without_bound_identity_sha256(&resampled)
+    );
+    let mut other_rebound = plan.clone();
+    other_rebound.invocations[1] = other_invocation(b"another identity");
+    assert_ne!(
+        plan_without_bound_identity_sha256(&plan),
+        plan_without_bound_identity_sha256(&other_rebound)
+    );
+    // A calibration state that doesn't decode, its plan longer than its
+    // bytes, is kept as it is.
+    let mut garbled = plan.clone();
+    garbled.invocations[0].state.get_or_insert_default().payload = vec![0x12, 0x05, 0x01];
+    let mut garbled_too = garbled.clone();
+    garbled_too.identity.clear();
+    assert_eq!(
+        plan_without_bound_identity_sha256(&garbled),
+        sha256_hex(&garbled_too.encode_to_vec())
+    );
+}
+
+#[test]
+fn compare_listings_reports_plans_that_differ_only_where_they_bind_identity_apart() {
+    let stage = |identity: &str, plan: &str, unbound: &str| Stage {
+        unbound_plan_sha256: unbound.to_string(),
+        ..make_stage(0, identity, plan, &[("r.binpb", "h")], &[])
+    };
+    let pool = |identity: &str, plan: &str, unbound: &str| {
+        listing_of(vec![make_pool(
+            "//blocks/b:b_symmetry_simulations",
+            PoolKind::SYMMETRY_SIMULATIONS,
+            vec![stage(identity, plan, unbound)],
+        )])
+    };
+    let before = pool("old", "bound-old", "unbound");
+    let after = pool("new", "bound-new", "unbound");
+    let none = AllowIdentityChanges::none();
+    let signoff = allow_scopes(&["signoff"]);
+
+    // Rebound with its identity: allowed with the identity's change alone.
+    let strict = compare_listings(&before, &after, &none, &AllowDealtMismatch::none()).unwrap();
+    assert!(!strict.passed());
+    assert!(strict.plan_diffs.is_empty());
+    assert_eq!(
+        strict.bound_plan_diffs,
+        vec![BoundPlanDiff {
+            pool: "//blocks/b:b_symmetry_simulations".to_string(),
+            stage: 0,
+            before: "bound-old".to_string(),
+            after: "bound-new".to_string(),
+            allowed: false,
+        }]
+    );
+    let allowed = compare_listings(&before, &after, &signoff, &AllowDealtMismatch::none()).unwrap();
+    assert!(allowed.passed());
+    assert!(allowed.bound_plan_diffs[0].allowed);
+    assert_eq!(
+        allowed.format_report(),
+        "plan changed only where it binds its pool's identity (allowed): \
+         //blocks/b:b_symmetry_simulations stage_0: bound-old -> bound-new\n\
+         identity changed (allowed): //blocks/b:b_symmetry_simulations \
+         (symmetry_simulations): old -> new\n\
+         Summary: 0 pool, 0 kind, 0 stage, 0 request, 0 plan, 1 identity difference(s) \
+         (1 allowed, 0 disallowed), 1 identity-bound plan difference(s) (1 allowed, 0 \
+         disallowed).\n"
+    );
+
+    // Rebound though its identity is the same: never allowed.
+    let same_identity = pool("old", "bound-new", "unbound");
+    let unmoved = compare_listings(
+        &before,
+        &same_identity,
+        &signoff,
+        &AllowDealtMismatch::none(),
+    )
+    .unwrap();
+    assert!(!unmoved.passed());
+    assert!(unmoved.identity_changes.is_empty());
+    assert_eq!(unmoved.bound_plan_diffs.len(), 1);
+    assert!(!unmoved.bound_plan_diffs[0].allowed);
+
+    // Another plan, or a listing written before the unbound digest: a plan
+    // difference.
+    for other in [
+        pool("new", "bound-new", "another"),
+        pool("new", "bound-new", ""),
+    ] {
+        let found =
+            compare_listings(&before, &other, &signoff, &AllowDealtMismatch::none()).unwrap();
+        assert!(!found.passed());
+        assert!(found.bound_plan_diffs.is_empty());
+        assert_eq!(found.plan_diffs.len(), 1);
+    }
+    let old = pool("old", "bound-old", "");
+    let found = compare_listings(&old, &after, &signoff, &AllowDealtMismatch::none()).unwrap();
+    assert_eq!(found.plan_diffs.len(), 1);
+
+    // The unbound digest round-trips through the text listing.
+    let text = format_listing(&after);
+    assert!(
+        text.contains("    unbound_plan_sha256: \"unbound\"\n"),
+        "{text}"
+    );
+    assert_eq!(parse_listing(&text).unwrap(), after);
+    assert!(!format_listing(&old).contains("unbound_plan_sha256"));
 }

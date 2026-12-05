@@ -1,15 +1,15 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The devices that ngspice builds of each subcircuit cell of a PDK's
-// classes, a fact that only the deck compiler reads
-// (ledare/sim/compile/deck.rs, `load_cell_devices`): every deck's capture of the
-// operating point names their noise by them (docs/simulations.md, "What
-// every simulation keeps of its operating point"). It is a file of its own
-// per PDK, `<pdk>_cell_devices.txtpb`, apart from the descriptor, which
-// layout, DRC, LVS and extraction read, so that an edit of it reruns none
-// of them (decisions/pdks_and_tools.md, "The devices that ngspice builds of
-// each subcircuit cell are a file of their own per PDK, ...").
+// The devices that ngspice builds of each subcircuit cell of a PDK's classes, a
+// fact that only the deck compiler reads
+// (ledare/toolbox/ngspice/compile/deck.rs, `load_cell_devices`): every deck's
+// capture of the operating point names their noise by them
+// (docs/simulations.md, "What every simulation keeps of its operating point").
+// It is a file of its own per PDK, `<pdk>_cell_devices.txtpb`, apart from the
+// descriptor, which layout, DRC, LVS and extraction read, so that an edit of it
+// reruns none of them (decisions/pdks_and_tools.md, "The devices that ngspice
+// builds of each subcircuit cell are a file of their own per PDK, ...").
 // ledare/pdk/cell_devices_test.py holds each to what ngspice builds.
 
 syntax = "proto3";

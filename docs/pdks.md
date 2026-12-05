@@ -719,11 +719,11 @@ klayout {
 }
 ```
 
-- **`klayout`** or **`magic`**: the PDK's fill generator (`ledare.KlayoutFill`
-  or `ledare.MagicFill`). Its paths (`klayout.script` or `magic.tech`) are
-  relative to `PDK_ROOT`; empty, absolute, and `..` paths are refused. Name the
-  PDK's generator files by label in the tool's `files`; never copy them into the
-  PDK's package.
+- **`klayout`** or **`magic`**: the PDK's fill generator
+  (`ledare.toolbox.fill.KlayoutFill` or `ledare.toolbox.fill.MagicFill`). Its
+  paths (`klayout.script` or `magic.tech`) are relative to `PDK_ROOT`; empty,
+  absolute, and `..` paths are refused. Name the PDK's generator files by label
+  in the tool's `files`; never copy them into the PDK's package.
 - Fill policy (`layers`, `marks`, `mirrored`, `reading`) stays in the PDK
   descriptor (`Verification.fill`).
 
@@ -786,7 +786,20 @@ A simulator is a `ledare_simulator` target (loaded from
   changes that file's path in its manifest, and its readers rerun once. To keep
   the path, compile it with `binary_proto` in the PDK's package under the old
   name and pass the `.binpb`.
-- **`config`**: simulator configuration files (currently empty).
+- **`config`**: the simulator's configuration, a `ledare.Simulation`
+  (`@ledare//ledare/pdk:simulation.proto`), as `.txtpb` (compiled to binary
+  under the simulator target's name, `<simulator>_simulation.binpb`) or `.binpb`
+  (required for `kind = "ngspice"`), exposed as `PdkInfo.simulator.config` and
+  named by the PDK's manifest. It holds how the simulator reads the PDK's
+  models: the model files and their libraries' sections at each corner, the
+  cells' parameters and forms, the netlists' unit of length, the cells whose
+  mismatch Ledare's copy of the models adds or restores, and how many Monte
+  Carlo samples a session takes. The facts about the models that aren't the
+  simulator's (`nominal_temperature`, `diffusion_stress` and
+  `diffusion_sheet_resistance`) stay in the descriptor, which the layout and its
+  checks read, so that an edit of the configuration reruns no drawing, DRC or
+  fill. Name the PDK's model files by their paths under its root; never copy
+  model text into the configuration or the PDK's package.
 - **`estimates`**: the PDK's `"mismatch"` and `"stress"` `ledare_estimate`
   targets (`"signoff"` estimates are refused here). `ledare_pdk` gathers them
   alongside `ledare_pdk.estimates` into `PdkInfo.estimates` (ordered by name)
@@ -801,15 +814,25 @@ platform isn't supported yet.
 Ledare's toolbox provides `ngspice_simulator` in
 `@ledare//ledare/toolbox/ngspice:defs.bzl`, wrapping the bundled `:compile`,
 `:merge`, and `:kernel` executables so a PDK package passes only its model sets,
-cell devices, and mismatch/stress estimates:
+cell devices, configuration, and mismatch/stress estimates:
 
 ```starlark
 load("@ledare//ledare:pdk.bzl", "ledare_pdk")
 load("@ledare//ledare/toolbox/ngspice:defs.bzl", "ngspice_simulator")
+load("@ledare//tools/proto:binary_proto.bzl", "binary_proto")
+
+binary_proto(
+    name = "my_pdk_simulation_binpb",
+    src = "my_pdk_simulation.txtpb",
+    out = "my_pdk_simulation.binpb",
+    message = "ledare.Simulation",
+    proto = "@ledare//ledare/pdk:simulation_proto",
+)
 
 ngspice_simulator(
     name = "ngspice",
     cell_devices = ":my_pdk_cell_devices_binpb",
+    config = ":my_pdk_simulation_binpb",
     estimates = [
         ":estimated_diffusion_stress",
         ":estimated_resistor_mismatch",

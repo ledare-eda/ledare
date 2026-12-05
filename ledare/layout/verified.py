@@ -69,7 +69,7 @@ def extract_verified(
         reference_netlist.netlist(
             schematic.package,
             dummies or {},
-            pdk.descriptor,
+            pdk,
             turned.by_module(cells) if cells is not None else None,
         )
     )

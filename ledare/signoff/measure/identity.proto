@@ -32,6 +32,11 @@ message PoolIdentity {
   string block = 2;
   // The PDK's descriptor, `ledare.Pdk`'s bytes, as the planner reads it.
   bytes pdk = 3;
+  // The PDK's simulator's configuration, `ledare.Simulation`'s bytes
+  // (ledare/pdk/simulation.proto), as the planner reads it, by which it
+  // compiles its decks: which the descriptor held until step 4 of
+  // proposals/pdk_packages.md.
+  bytes simulation = 16;
   // The circuit that the block's layout action drew, `ledare.Package`'s
   // bytes.
   bytes circuit = 4;

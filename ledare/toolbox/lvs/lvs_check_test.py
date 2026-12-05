@@ -6,7 +6,7 @@ run as a process in the wrapper's own runfiles, by fake tools: a tool's
 failure raised as eda.py's ToolError, which this test doesn't import, so
 that only the wrapper's dependency gives it; the caller's PDK's descriptor
 read, not the stock one; Magic's rc file and netgen's setup file read from
-`LvsConfig` rather than `Pdk.verification`; a non-UTF-8 path refused before
+`LvsConfig`, the PDK's LVS tool's where none is given; a non-UTF-8 path refused before
 Magic runs; the paths resolved as Python resolved them; and, as the action
 runs the program, its temporary directory the owner's alone and its tools'
 logs printed as Python read them."""
@@ -21,6 +21,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from ledare.layout import magic_testing
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.signoff import programs
@@ -122,14 +123,10 @@ class LvsCheckTest(unittest.TestCase):
         self.assertTrue(altered.properties_match)
         self.assertEqual(list(altered.unlike_sizes), [])
 
-    def test_config_is_read_instead_of_descriptor_verification(self) -> None:
-        """Magic's rc file and netgen's setup come from `LvsConfig`, ignoring
-        the descriptor's `verification` fields."""
-        descriptor = type(self.pdk.descriptor)()
-        descriptor.CopyFrom(self.pdk.descriptor)
-        descriptor.verification.magicrc = "bogus/descriptor.magicrc"
-        descriptor.verification.netgen_setup = "bogus/descriptor_setup.tcl"
-        pdk = dataclasses.replace(self.pdk, descriptor=descriptor)
+    def test_config_names_the_tools_files(self) -> None:
+        """Magic's rc file and netgen's setup come from the given
+        `LvsConfig`."""
+        pdk = self.pdk
         config = config_pb2.LvsConfig(
             magicrc="custom/tool.magicrc",
             netgen_setup="custom/tool_setup.tcl",
@@ -148,13 +145,12 @@ class LvsCheckTest(unittest.TestCase):
         pdk_root = pdk_lib.root(pdk)
         magic_args = (self.root / "magic_args").read_text().splitlines()
         self.assertIn(str(pdk_root / "custom/tool.magicrc"), magic_args)
-        self.assertNotIn(str(pdk_root / "bogus/descriptor.magicrc"), magic_args)
         netgen_args = (self.root / "netgen_args").read_text().splitlines()
         self.assertIn(str(pdk_root / "custom/tool_setup.tcl"), netgen_args)
-        self.assertNotIn(str(pdk_root / "bogus/descriptor_setup.tcl"), netgen_args)
 
-    def test_default_config_uses_descriptor_copy(self) -> None:
-        """When `config` is omitted, `lvs_check` uses `descriptor_config(pdk)`."""
+    def test_default_config_is_the_pdk_lvs_tools(self) -> None:
+        """When `config` is omitted, `lvs_check` uses the PDK's LVS tool's
+        configuration (`PdkInfo.lvs.config`, `magic_testing.lvs_config`)."""
         report = lvs_check.lvs_report(
             self._magic(_netlist(1)),
             self.netgen,
@@ -166,7 +162,7 @@ class LvsCheckTest(unittest.TestCase):
         self.assertTrue(report.netlists_match)
         self.assertTrue(report.properties_match)
         pdk_root = pdk_lib.root(self.pdk)
-        expected = lvs_check.descriptor_config(self.pdk)
+        expected = magic_testing.lvs_config(self.pdk)
         magic_args = (self.root / "magic_args").read_text().splitlines()
         self.assertIn(str(pdk_root / expected.magicrc), magic_args)
         netgen_args = (self.root / "netgen_args").read_text().splitlines()

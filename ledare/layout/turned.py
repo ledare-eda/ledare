@@ -11,7 +11,7 @@ it turns (cell.proto's `Geometry.turned`). Magic reads a MIM capacitor's
 width along x, so it reads such a capacitor's width and length swapped:
 
 * LVS compares each cell in its own frame, a placed cell by itself
-  (signoff/lvs/lvs.rs), so its reference states each capacitor that
+  (ledare/toolbox/lvs/lvs.rs), so its reference states each capacitor that
   the cell itself turns a quarter swapped (`swap`, which dummies.py's
   `drawn` applies to each module by `by_module`), whatever turns the
   placements above it give it.
@@ -32,7 +32,7 @@ extraction changes it.
 The functions are the crate `turned` (devices/turned.rs), which the Rust
 that makes the reference netlist and the extraction calls: `swap` for the
 reference (devices/dummies.rs), `standing` and `intended` for the
-extraction (layout/extraction). Of them this module calls one through
+extraction (ledare/toolbox/extraction). Of them this module calls one through
 ledare.layout._core (proposals/done/layout_in_rust.md, step 3): `by_module`,
 which every drawing calls. It takes exactly what it states, `library` a
 cell_pb2 `Library`, not a subclass or another message; anything else is a

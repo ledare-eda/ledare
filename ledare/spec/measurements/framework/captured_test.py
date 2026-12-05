@@ -767,9 +767,7 @@ class CaptureTest(unittest.TestCase):
                 with open(path, "rb") as file:
                     cells = cell_devices_pb2.CellDevices.FromString(file.read())
                 self.assertEqual(
-                    netlister_testing.devices(
-                        _bench(pdk).package, pdk.descriptor, cells
-                    ),
+                    netlister_testing.devices(_bench(pdk).package, pdk, cells),
                     _DEVICES[name],
                 )
 

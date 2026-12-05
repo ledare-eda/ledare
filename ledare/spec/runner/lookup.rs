@@ -16,6 +16,7 @@ use external_spice::Vocabulary;
 use pdk_rust_proto::ledare::Pdk;
 pub use sim_compile_probed::{Probed, probed};
 use sim_compile_probed::{extraction_nodes, probed_with, spice_nodes};
+use simulation_rust_proto::ledare::Simulation;
 
 use crate::compile;
 use crate::protocol::{self, response::Outcome};
@@ -167,7 +168,7 @@ pub fn insert_view_probe(view: &mut protocol::FixtureView, probe: protocol::Prob
 /// in `probes` resolved (deduplicated and sorted by `path`).
 pub fn fixture_view(
     fixture: &compile::Fixture,
-    pdk: Option<&Pdk>,
+    pdk: Option<(&Pdk, &Simulation)>,
     probes: &[String],
 ) -> Result<protocol::FixtureView, String> {
     let mut view = base_fixture_view(fixture)?;
@@ -242,7 +243,7 @@ impl Lookup {
     /// `probes`.
     pub fn for_fixture(
         fixture: &compile::Fixture,
-        pdk: Option<&Pdk>,
+        pdk: Option<(&Pdk, &Simulation)>,
         probes: &[String],
     ) -> Result<Lookup, String> {
         let package = fixture
@@ -314,7 +315,7 @@ impl LookupCache {
         type_name: &str,
         fixture_name: &str,
         fixture: &compile::Fixture,
-        pdk: Option<&Pdk>,
+        pdk: Option<(&Pdk, &Simulation)>,
         probe: &str,
     ) -> Result<ResolvedProbe, String> {
         let probe_key = (
@@ -369,7 +370,7 @@ impl LookupCache {
         type_name: &str,
         fixture_name: &str,
         fixture: &compile::Fixture,
-        pdk: Option<&Pdk>,
+        pdk: Option<(&Pdk, &Simulation)>,
         probes: &[String],
     ) -> Result<Lookup, String> {
         let package = fixture

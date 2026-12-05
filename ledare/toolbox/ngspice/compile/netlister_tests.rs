@@ -10,15 +10,32 @@ use circuit_rust_proto::ledare::{
     PdkResistor, Polarity as CircuitPolarity, Port, SourceValue, VoltageSource, device, module,
     port,
 };
-use pdk_rust_proto::ledare::{Pdk, mismatch_cell};
+use pdk_rust_proto::ledare::Pdk;
+use simulation_rust_proto::ledare::Simulation;
+use simulation_rust_proto::ledare::mismatch_cell;
 
 use crate::gradient::{Gradient, Parameter, Place, Polarity};
 use crate::mismatch::{Dealer, Estimated, Unit};
 use crate::netlister::{self, CircuitContext, load_cell_devices};
+use crate::process::Process;
 use crate::spice_writer::SpiceCache;
 use crate::stress::{Mosfets, Stressed};
 
-fn load_pdk(env_var: &str) -> Pdk {
+/// The PDK whose descriptor the variable `env_var` names, `<PDK>_PDK`,
+/// with its simulator's configuration, which `<PDK>_SIMULATION` names.
+fn load_pdk(env_var: &str) -> Process {
+    let simulation = env_var.replace("_PDK", "_SIMULATION");
+    Process::new(load_descriptor(env_var), load_simulation(&simulation))
+}
+
+fn load_simulation(env_var: &str) -> Simulation {
+    let r = runfiles::Runfiles::create().expect("runfiles");
+    let path = runfiles::rlocation!(r, std::env::var(env_var).expect("env")).expect("path");
+    Simulation::decode_from_slice(&std::fs::read(path).expect("read simulation"))
+        .expect("decode simulation")
+}
+
+fn load_descriptor(env_var: &str) -> Pdk {
     let r = runfiles::Runfiles::create().expect("runfiles");
     let path = runfiles::rlocation!(r, std::env::var(env_var).expect("env")).expect("path");
     Pdk::decode_from_slice(&std::fs::read(path).expect("read pdk")).expect("decode pdk")
@@ -965,7 +982,6 @@ fn extracted_mc_units_stress_and_extracted_capacitor_cell() {
     let mut quiet = gf.clone();
     quiet
         .simulation
-        .get_or_insert_default()
         .mismatch_cells
         .retain(|c| !matches!(c.form, Some(mismatch_cell::Form::Added(_))));
     assert_eq!(

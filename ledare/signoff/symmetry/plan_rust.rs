@@ -123,13 +123,20 @@ const EXCEEDED: &str = "symmetry calibration exceeded its allocated stages";
 /// its catalog, then the stage after the previous one.
 fn plan(given: &Given) -> Result<(), Fault> {
     let files = &given.files;
-    let (pdk, pdk_bytes) = calibration_files::pdk(files)?;
+    let (pdk, pdk_bytes, simulation_bytes) = calibration_files::pdk(files)?;
     let (package, circuit) = calibration_files::circuit(files)?;
     let (spice, unnamed, extraction) = calibration_files::extracted(files)?;
     if let Some(problem) = unnamed {
         return Err(value_error(problem));
     }
-    let found = calibration_files::given(files, pdk_bytes, circuit, &spice, extraction)?;
+    let found = calibration_files::given(
+        files,
+        pdk_bytes,
+        simulation_bytes,
+        circuit,
+        &spice,
+        extraction,
+    )?;
     let calibration = Calibration::new(&found, pdk.clone(), package, spice)?;
     let previous: Option<Preparation> = match &given.previous {
         Some(path) => Some(decoded(&calibration_files::read(path)?)?),

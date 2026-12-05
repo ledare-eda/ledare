@@ -17,6 +17,7 @@ use circuit_rust_proto::ledare::{Module, Package, module};
 use external_spice::{Spice, Vocabulary};
 use extraction_rust_proto::ledare::Extraction;
 use pdk_rust_proto::ledare::Pdk;
+use simulation_rust_proto::ledare::Simulation;
 
 /// The net that a probe's path names inside an instance of a testbench
 /// (`probed`): the instances that hold it, outermost first, its name inside
@@ -267,9 +268,14 @@ where
 }
 
 /// The net inside an instance of `package` that `probe` names by its path of
-/// instances, on `pdk` (for parsing external SPICE modules). decode_test.py
-/// and pool_views_test.py hold it to the Python walk's recorded answers.
-pub fn probed(package: &Package, probe: &str, pdk: Option<&Pdk>) -> Result<Probed, String> {
+/// instances, on `pdk`, a descriptor with its simulator's configuration (for
+/// parsing external SPICE modules). decode_test.py and pool_views_test.py
+/// hold it to the Python walk's recorded answers.
+pub fn probed(
+    package: &Package,
+    probe: &str,
+    pdk: Option<(&Pdk, &Simulation)>,
+) -> Result<Probed, String> {
     let vocabulary = external_spice::vocabulary(pdk)?;
     probed_with(package, probe, |module, spice| {
         spice_nodes(module, spice, &vocabulary)

@@ -34,9 +34,7 @@ _PDK = pdk_testing.load("gf180mcuD")
 
 
 def _parsed(spice: str) -> external_spice.Spice:
-    return external_spice.parse(
-        "fixture", spice, external_spice.vocabulary(_PDK.descriptor)
-    )
+    return external_spice.parse("fixture", spice, external_spice.vocabulary(_PDK))
 
 
 _SPICE = """* ledare: extracted from the GDS with sha256 abc

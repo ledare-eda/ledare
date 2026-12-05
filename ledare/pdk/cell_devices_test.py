@@ -41,7 +41,7 @@ def _extracted(pdk: pdk_lib.Pdk) -> Block | None:
     """A module of SPICE text with an X card of each capacitor class's
     `extracted_cell`, of the class's least size; None where no class has
     one."""
-    simulation = pdk.descriptor.simulation
+    simulation = pdk_lib.simulation_of(pdk)
     cards = []
     for k, c in enumerate(pdk.descriptor.capacitor_classes):
         if not c.extracted_cell:

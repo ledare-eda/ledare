@@ -55,7 +55,7 @@ class ReferenceNetlistTest(unittest.TestCase):
                     reference_netlist.netlist(
                         package,
                         by_module,
-                        pdk_testing.load(pdk_name).descriptor,
+                        pdk_testing.load(pdk_name),
                         turned.by_module(library),
                     ),
                 )

@@ -24,6 +24,7 @@ use external_spice_probe_rust_proto::ledare::{
     spice_probe_number, spice_probe_reading,
 };
 use pdk_rust_proto::ledare::Pdk;
+use simulation_rust_proto::ledare::Simulation;
 
 /// The text of the file at `path` as a reader of an extracted netlist reads
 /// it, as Python's `Path.read_text` does and eda.rs's `read_text`: UTF-8,
@@ -51,6 +52,7 @@ fn listed(
 fn run() -> Result<(), String> {
     let mut cases: Option<PathBuf> = None;
     let mut descriptor: Option<PathBuf> = None;
+    let mut simulation: Option<PathBuf> = None;
     let mut out: Option<PathBuf> = None;
     for argument in std::env::args_os().skip(1) {
         let given = argument.to_string_lossy().into_owned();
@@ -60,6 +62,7 @@ fn run() -> Result<(), String> {
         let slot = match name {
             "--cases" => &mut cases,
             "--descriptor" => &mut descriptor,
+            "--simulation" => &mut simulation,
             "--out" => &mut out,
             _ => return Err(format!("unrecognized argument: {given}")),
         };
@@ -71,14 +74,17 @@ fn run() -> Result<(), String> {
     let probe =
         build_decode::decode::<SpiceProbe>(&read(cases.as_ref().ok_or("--cases is required")?)?)
             .map_err(|error| format!("the cases: {error}"))?;
-    let pdk = match &descriptor {
-        Some(path) => Some(
+    let pdk = match (&descriptor, &simulation) {
+        (Some(path), Some(configuration)) => Some((
             build_decode::decode::<Pdk>(&read(path)?)
                 .map_err(|error| format!("the descriptor: {error}"))?,
-        ),
-        None => None,
+            build_decode::decode::<Simulation>(&read(configuration)?)
+                .map_err(|error| format!("the simulator's configuration: {error}"))?,
+        )),
+        (None, None) => None,
+        _ => return Err("--descriptor goes with --simulation".to_string()),
     };
-    let found = vocabulary(pdk.as_ref());
+    let found = vocabulary(pdk.as_ref().map(|(pdk, simulation)| (pdk, simulation)));
     let cells = found.clone().unwrap_or_default();
     let mut readings = SpiceProbeReadings {
         vocabulary: MessageField::some(match &found {

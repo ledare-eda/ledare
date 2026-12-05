@@ -50,7 +50,7 @@ from ledare.layout.geometry import Rect
 from ledare.layout.tech import Tech
 from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import pdk as pdk_lib
-from ledare.pdk import pdk_pb2
+from ledare.pdk import pdk_pb2, simulation_pb2
 from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
 from ledare.schematic import parts
@@ -379,7 +379,7 @@ def _parsed(pdk: pdk_lib.Pdk, spice: str) -> external_spice.Spice:
     with the names that Magic made up, where the extraction couldn't name a
     net."""
     return external_spice.parse(
-        "extracted", spice, external_spice.vocabulary(pdk.descriptor), generated=True
+        "extracted", spice, external_spice.vocabulary(pdk), generated=True
     )
 
 
@@ -472,7 +472,7 @@ class CheckTest(unittest.TestCase):
         return report
 
     def _reference(self, block: Block) -> str:
-        text = subcircuits(block.package, self.pdk.descriptor)
+        text = subcircuits(block.package, self.pdk)
         return text.replace(block.name, self.block.name)
 
     def _drc(self, gds: Path) -> reports_pb2.DrcReport:
@@ -759,7 +759,7 @@ class CheckTest(unittest.TestCase):
         # at the estimate's own scale, as a spec check gives an extracted
         # block that takes it: the netlister refuses an extracted finger
         # without a scale.
-        if self.pdk.descriptor.simulation.HasField("stress_subcircuits"):
+        if pdk_lib.simulation_of(self.pdk).HasField("stress_subcircuits"):
             dut = replace(dut, stress_scale=1.0)
         (condition,) = nominal.resolve(self.pdk)
         bench = Netlist(kind=circuit_pb2.Module.TESTBENCH)
@@ -1099,7 +1099,7 @@ ext2spice -o small.spice small
             sorted([block.name, *modules]),
         )
         reference = self.directory / "chain_reference.spice"
-        reference.write_text(subcircuits(block.package, self.pdk.descriptor))
+        reference.write_text(subcircuits(block.package, self.pdk))
         result = lvs_check.lvs_report(
             self.magic, self.netgen, self.pdk, gds, reference, self.directory / "lvs"
         )
@@ -1118,9 +1118,7 @@ ext2spice -o small.spice small
         netlist.add("X2", x2, a="a", y="y", vss="vss")
         wrong = netlist.build("chain", [inp("a"), out("y"), ground("vss")])
         reference.write_text(
-            subcircuits(wrong.package, self.pdk.descriptor).replace(
-                wrong.name, block.name
-            )
+            subcircuits(wrong.package, self.pdk).replace(wrong.name, block.name)
         )
         result = lvs_check.lvs_report(
             self.magic,
@@ -1269,7 +1267,7 @@ ext2spice -o small.spice small
         block = chain(testing.parameters(self.pdk.name), self.pdk)
         gds = self._write(self._chain_cell(), "chains.gds")
         reference = self.directory / "chains_reference.spice"
-        reference.write_text(subcircuits(block.package, self.pdk.descriptor))
+        reference.write_text(subcircuits(block.package, self.pdk))
         result = lvs_check.lvs_report(
             self.magic, self.netgen, self.pdk, gds, reference, self.directory / "lvs"
         )
@@ -1293,7 +1291,7 @@ ext2spice -o small.spice small
         block = _pair(self.pdk)
         gds = self._write(_pair_layout(block, self.pdk), "pair.gds")
         reference = self.directory / "pair_reference.spice"
-        reference.write_text(subcircuits(block.package, self.pdk.descriptor))
+        reference.write_text(subcircuits(block.package, self.pdk))
         result = lvs_check.lvs_report(
             self.magic, self.netgen, self.pdk, gds, reference, self.directory / "lvs"
         )
@@ -1508,7 +1506,7 @@ ext2spice -o small.spice small
             self.magic, self.pdk, gds, self.directory / "pex"
         )
         layout = _junctions(spice.read_text())
-        schematic = _junctions(subcircuits(block.package, self.pdk.descriptor))
+        schematic = _junctions(subcircuits(block.package, self.pdk))
         self.assertEqual(sorted(layout), sorted(schematic))
         for net, (area, perimeter) in schematic.items():
             self.assertGreater(area, 0)
@@ -1530,8 +1528,8 @@ ext2spice -o small.spice small
     def test_lvs_finds_a_different_connection(self) -> None:
         # The MOSFET's card, an X card where the PDK's models make each a
         # subcircuit, else an M card.
-        form = self.pdk.descriptor.simulation.mosfet_form
-        letter = "X" if form == pdk_pb2.Simulation.SUBCIRCUIT else "M"
+        form = pdk_lib.simulation_of(self.pdk).mosfet_form
+        letter = "X" if form == simulation_pb2.Simulation.SUBCIRCUIT else "M"
         name = letter + self.block.module.netlist.devices[0].name
         reference = self._reference(self.block).replace(
             f"{name} d g s s", f"{name} g d s s"

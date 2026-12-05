@@ -65,7 +65,9 @@ use std::path::{Component, Path, PathBuf};
 
 use cell_rust_proto::ledare::{Cell, Geometry, Library as Cells, cell};
 use circuit_rust_proto::ledare::{Package, module};
-use config_rust_proto::ledare::toolbox::fill::{FillConfig, fill_config as generator};
+use config_rust_proto::ledare::toolbox::fill::{
+    FillConfig, KlayoutFill, MagicFill, fill_config as generator,
+};
 use fill_mirrored_rust_proto::ledare::fill::{FillMirrored, MirroredLayer};
 use fill_removed_rust_proto::ledare::fill::{FillRemoved, LayerCount, PlacedFill};
 use gds::{
@@ -73,7 +75,7 @@ use gds::{
     Units,
 };
 use gdstk_repetition::Repetition;
-use pdk_rust_proto::ledare::{Fill, FillLayer, KlayoutFill, MagicFill, Pdk};
+use pdk_rust_proto::ledare::{Fill, FillLayer, Pdk};
 
 mod mirrored;
 mod pruned;

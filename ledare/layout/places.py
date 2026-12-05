@@ -46,6 +46,7 @@ from ledare.circuit.external_spice import Spice
 from ledare.layout import dummies, extracted_marks, fingers, names
 from ledare.layout.cell import Cell
 from ledare.layout.fingers import Finger
+from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.schematic import Block
 from ledare.sim.gradient import Place, Places, Polarity
@@ -360,7 +361,7 @@ def units(
     lacks its class's width or length, has no candidate matching its plates'
     order or size, or a pool has another number of cards than its
     multipliers' sum."""
-    simulation = pdk.descriptor.simulation
+    simulation = pdk_lib.simulation_of(pdk)
     varying = {c.cell for c in simulation.mismatch_cells} | set(estimated)
     found: list[Unit] = []
     fingers: dict[str, list[Place]] = defaultdict(list)
@@ -578,7 +579,7 @@ def attach(
         return external_spice.parse(
             dut.module.name,
             dut.module.external_spice.spice,
-            external_spice.vocabulary(pdk.descriptor),
+            external_spice.vocabulary(pdk),
         )
 
     def find() -> Sequence[Place]:

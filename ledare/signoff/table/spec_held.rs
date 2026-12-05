@@ -27,13 +27,13 @@ use circuit_rust_proto::ledare::__buffa::oneof::{device::Kind as DeviceKind, mod
 use circuit_rust_proto::ledare::Package;
 use circuit_rust_proto::ledare::port::Role;
 use holds_rust_proto::ledare::Holds;
-use pdk_rust_proto::ledare::Pdk;
 use reading::words::{describe_condition, item};
 use signoff_rust_proto::ledare::SpecHeldGuideline;
 use signoff_table_rust_proto::ledare::signoff::table::{
     Acceptance, AcceptedItem, Basis, CheckedBy, EstimateNote, Family, Item, Line, Note, Rating,
     Sentence, Source, estimate_note, note::Kind as NoteKind,
 };
+use simulation_rust_proto::ledare::Simulation;
 use spec_report_rust_proto::ledare::spec_report::Netlist;
 use spec_report_rust_proto::ledare::{ChosenMismatch, SpecReport};
 
@@ -193,7 +193,7 @@ type Key = (String, String);
 pub fn spec_held_lines(
     guidelines: &[SpecHeldGuideline],
     circuit: &Package,
-    descriptor: &Pdk,
+    simulation: &Simulation,
     before: &[SpecReport],
     after: &[SpecReport],
     listed: &Listed,
@@ -213,7 +213,7 @@ pub fn spec_held_lines(
                 if classes.is_empty() {
                     continue;
                 }
-                resistor_size_line(guideline, &classes, descriptor, &checked, listed)?
+                resistor_size_line(guideline, &classes, simulation, &checked, listed)?
             }
             Some(Holds::SUPPLY_WIRING) => {
                 let ports = supplies(circuit)?;
@@ -635,12 +635,13 @@ fn guideline_line(
 /// `checked` that states `holds=RESISTOR_SIZE` and whose test's samples
 /// vary a class, those that the reports' `chosen` names where Ledare deals
 /// its mismatch, and every test where the PDK's models draw it
-/// (`descriptor`'s `mismatch_cells`); complete before and after layout, or
+/// (`simulation`'s `mismatch_cells`, the simulator's configuration's);
+/// complete before and after layout, or
 /// the line says why not.
 fn resistor_size_line(
     guideline: &SpecHeldGuideline,
     classes: &BTreeMap<String, String>,
-    descriptor: &Pdk,
+    simulation: &Simulation,
     checked: &Checked,
     listed: &Listed,
 ) -> Result<Line, String> {
@@ -660,11 +661,9 @@ fn resistor_size_line(
             chosen.insert(found.cell.as_str(), found);
         }
     }
-    let drawn: HashSet<&str> = descriptor
-        .simulation
-        .as_option()
-        .map(|s| s.mismatch_cells.iter().map(|c| c.cell.as_str()).collect())
-        .unwrap_or_default();
+    let drawn: HashSet<&str> = (simulation.mismatch_cells.iter())
+        .map(|c| c.cell.as_str())
+        .collect();
     let (spreads, mixed) = holding(kind, checked);
     let mut holding_of: Vec<(&str, BTreeSet<Key>)> = Vec::new();
     let mut declined: Vec<&ChosenMismatch> = Vec::new();

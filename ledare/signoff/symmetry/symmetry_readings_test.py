@@ -75,7 +75,7 @@ class NetlistTest(unittest.TestCase):
     def test_the_netlist_through_its_file(self) -> None:
         """The `Spice` that the readings record, read back, is the one that
         `parse` gave, and writes the text again."""
-        parsed = parse("dut", _EXTRACTED, vocabulary(GF180.descriptor))
+        parsed = parse("dut", _EXTRACTED, vocabulary(GF180))
         found = Message(netlist=netlist_part(parsed))
         read_back = SymmetryReadings(Message.FromString(found.SerializeToString()))
         self.assertEqual(read_back.spice, parsed)
@@ -180,7 +180,7 @@ class CalibrationTest(unittest.TestCase):
     def test_in_process(self) -> None:
         """A sweep's readings, of the netlist parsed and its spec, give the
         operating point and the units that it gives them."""
-        parsed = parse("dut", _EXTRACTED, vocabulary(GF180.descriptor))
+        parsed = parse("dut", _EXTRACTED, vocabulary(GF180))
         operating = mirror.OperatingPoint({}, lambda unit, amperes: 1e-3)
         readings = in_process(parsed, _Declaring, operating, None)
         self.assertIs(readings.operating, operating)

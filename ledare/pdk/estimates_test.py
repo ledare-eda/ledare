@@ -383,7 +383,7 @@ class EstimatesTest(unittest.TestCase):
                 if estimate.WhichOneof("fills") != "stress":
                     continue
                 with self.subTest(pdk=name, estimate=estimate.name):
-                    self.assertFalse(pdk.descriptor.simulation.diffusion_stress)
+                    self.assertFalse(pdk.descriptor.diffusion_stress)
                     found = stress_estimates.cells(
                         pdk, {estimate.name: estimate.stress}
                     )
@@ -760,7 +760,8 @@ class EstimatesTest(unittest.TestCase):
         for name in PDKS:
             pdk = pdk_testing.load(name)
             descriptor = pdk.descriptor
-            listed = {c.cell.lower() for c in descriptor.simulation.mismatch_cells}
+            simulation = pdk_lib.simulation_of(pdk)
+            listed = {c.cell.lower() for c in simulation.mismatch_cells}
             classes = {cell.lower() for cell in class_cells(descriptor)}
             files = model_files(pdk_lib.root(pdk), name)
             for estimate in self.loaded(name):
@@ -773,7 +774,7 @@ class EstimatesTest(unittest.TestCase):
                     self.assertGreater(value_in(form.coefficient, "%*um"), 0)
                     self.assertTrue(form.parameter and form.parallel and form.area)
                     defined = 0
-                    behaviour = model_cards.ngbehavior(descriptor.simulation.spiceinit)
+                    behaviour = model_cards.ngbehavior(simulation.spiceinit)
                     for path in files:
                         text = path.read_text(errors="replace")
                         found = len(_definitions(text, form.cell))

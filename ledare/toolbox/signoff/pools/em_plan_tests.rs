@@ -47,7 +47,7 @@ use super::{
 };
 use crate::layout_pool::{Catalog, Entry, Measure, Measuring, Pooled};
 use crate::pools_testing::{
-    Fixed, Scratch, gf180, given, operating_point, runfile, runfile_path, write_result,
+    Fixed, Scratch, gf180_process, given, operating_point, runfile, runfile_path, write_result,
 };
 use crate::testing::{
     analysis, bench, dc, fed, ground, inout, instance, mirror, module, nested, package, port,
@@ -789,7 +789,7 @@ fn interpolated(x: f64, xs: &[f64], ys: &[f64]) -> f64 {
 /// each session held to its read-back of the stress): each simulation's
 /// analyses.
 fn simulated(simulations: Vec<Simulation>, name: &str) -> Vec<Vec<Analysis>> {
-    let pdk = gf180();
+    let pdk = gf180_process();
     let coefficients: EstimatePart =
         decoded(&runfile("GF180MCUD_STRESS_COEFFICIENTS")).expect("the coefficients");
     let cells = Cells(Some(

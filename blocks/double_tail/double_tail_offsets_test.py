@@ -27,6 +27,7 @@ from ledare import block as block_lib
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
 from ledare.parallel import map_conditions
+from ledare.pdk import simulation_pb2
 from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.runfiles import own_path
@@ -388,6 +389,7 @@ class OnFixtureOfTest(unittest.TestCase):
                 fixtures={"src_tb": self._fixture("src_tb", [src_dut])},
                 calls=[protocol_pb2.CompileCall(id="src_call", fixture="src_tb")],
             ),
+            simulation=simulation_pb2.Simulation(),
         )
         dest_req = data_run.PlannedCalls(
             requests=protocol_pb2.Requests(
@@ -404,6 +406,7 @@ class OnFixtureOfTest(unittest.TestCase):
                 fixtures={"dst_tb": self._fixture("dst_tb", [dst_dut, dst_child])},
                 calls=[protocol_pb2.CompileCall(id="dst_call", fixture="dst_tb")],
             ),
+            simulation=simulation_pb2.Simulation(),
         )
         moved = bench_calls.on_fixture_of(source_req, dest_req)
         self.assertEqual(
@@ -431,6 +434,7 @@ class OnFixtureOfTest(unittest.TestCase):
                 fixtures={"empty_tb": self._fixture("empty_tb", [empty_dut])},
                 calls=[protocol_pb2.CompileCall(id="empty_call", fixture="empty_tb")],
             ),
+            simulation=simulation_pb2.Simulation(),
         )
         with self.assertRaisesRegex(
             ProtocolError, "has no instance 'X1' or net 'X1.mid'"

@@ -30,7 +30,6 @@ use buffa::{EnumValue, MessageField};
 use calibration_rust_proto::ledare::calibration_plan::Calibration as Requested;
 use calibration_rust_proto::ledare::{CalibrationBatch, CalibrationPlan};
 use circuit_rust_proto::ledare::{Device, Mosfet, Package, PdkCapacitor, Polarity, device};
-use pdk_rust_proto::ledare::Pdk;
 use preparation_rust_proto::ledare::spec::PreparedInvocation;
 use quantity_rust_proto::ledare::Quantity;
 use spec_decode::results::Results;
@@ -39,6 +38,7 @@ use crate::symmetry_plan::{Calibration, Catalog, identity_digest, measured};
 use crate::symmetry_readings::{Reduced, reduce};
 use crate::symmetry_testing::{Fixed, block, package, pdk, poly, runfile, unit_of_member};
 use estimate_part_rust_proto::ledare::EstimatePart;
+use signoff_prepared::Process;
 use signoff_prepared::{Cells, Fault, Stage, cells, data_of, decoded, plan_stage};
 
 /// The chi-square quantiles of 99 degrees at 0.05 % and 99.95 %.
@@ -76,7 +76,7 @@ struct Simulated {
 /// the stage of the samples, and the coefficients of its estimates of each
 /// finger's stress that the sessions are held to.
 struct Staged {
-    pdk: Pdk,
+    pdk: Process,
     dut: Package,
     plan: CalibrationPlan,
     stage: Stage,
@@ -167,7 +167,7 @@ fn kernel(request: &Path, output: &Path, models: &Path) -> Output {
 /// What a unit's samples ran as: as it was planned (`staged`), and its
 /// results' directory.
 struct Ran {
-    pdk: Pdk,
+    pdk: Process,
     dut: Package,
     plan: CalibrationPlan,
     invocation: PreparedInvocation,

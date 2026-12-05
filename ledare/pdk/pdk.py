@@ -4,9 +4,10 @@
 """PDK descriptors (ledare/pdk/pdk.proto) and access to PDK files.
 
 Block code uses `Pdk` to get devices by class. Only the framework's simulation
-and physical verification code uses `root`, which locates the PDK's files. A PDK's
-answers to what sign-off checks beyond its descriptor's, which only checks
-and tests read, are signoff.py's.
+and physical verification code uses `root`, which locates the PDK's files, and
+`simulation_of`, the simulator's configuration (ledare/pdk/simulation.proto).
+A PDK's answers to what sign-off checks beyond its descriptor's, which only
+checks and tests read, are signoff.py's.
 """
 
 from __future__ import annotations
@@ -19,7 +20,7 @@ from python.runfiles import runfiles
 from ledare import parameters_pb2, units, units_pb2
 from ledare.circuit import circuit_pb2
 from ledare.literals import spelled
-from ledare.pdk import manifest_pb2, pdk_pb2
+from ledare.pdk import manifest_pb2, pdk_pb2, simulation_pb2
 from ledare.quantity import quantity
 from ledare.schematic import parts
 
@@ -41,6 +42,11 @@ class Pdk:
 
     descriptor: pdk_pb2.Pdk
     _manifest: manifest_pb2.PdkManifest | None = field(
+        default=None, repr=False, compare=False, hash=False
+    )
+    # The simulator's configuration, where it is given, else loaded from the
+    # manifest on first use (`simulation_of`).
+    _simulation: simulation_pb2.Simulation | None = field(
         default=None, repr=False, compare=False, hash=False
     )
 
@@ -348,6 +354,33 @@ def cell_devices_path(pdk: Pdk) -> Path:
     return _resolve_manifest_path(manifest, manifest.cell_devices, "cell_devices")
 
 
+def with_simulation(
+    descriptor: pdk_pb2.Pdk, simulation: simulation_pb2.Simulation
+) -> Pdk:
+    """A PDK of `descriptor` and `simulation`, its simulator's configuration,
+    without a manifest: of what a program was given, as the runner's
+    files give them, or of a test's own."""
+    return Pdk(descriptor, _simulation=simulation)
+
+
+def simulation_of(pdk: Pdk) -> simulation_pb2.Simulation:
+    """The simulator's configuration of `pdk` (ledare/pdk/simulation.proto,
+    `PdkInfo.simulator.config`), which its descriptor held until step 4 of
+    proposals/pdk_packages.md: the one that `pdk` was made with, else the
+    one that its manifest names, loaded on first use, so that a program that
+    reads none of it needs no such file among its inputs.
+
+    For framework code only: block code must not read files.
+    """
+    given = pdk._simulation
+    if given is None:
+        manifest = manifest_of(pdk)
+        path = _resolve_manifest_path(manifest, manifest.simulation, "simulation")
+        given = simulation_pb2.Simulation.FromString(path.read_bytes())
+        object.__setattr__(pdk, "_simulation", given)
+    return given
+
+
 def layer_properties_path(pdk: Pdk) -> Path:
     """The KLayout layer properties (`.lyp`) file for `pdk`.
 
@@ -396,7 +429,8 @@ def root(pdk: Pdk) -> Path:
 def models_root(pdk: Pdk) -> Path:
     """The directory holding the copy of the PDK's models that simulations
     include, laid out as `root`: the PDK's model files, with each section
-    of their libraries in a file of its own (ledare/pdk/sections.py).
+    of their libraries in a file of its own
+    (ledare/toolbox/ngspice/models/sections.py).
 
     For framework code only: block code must not read files.
     """
@@ -413,7 +447,7 @@ def mismatch_root(pdk: Pdk) -> Path:
     """The directory holding the copy of the PDK's models that Monte Carlo
     samples simulate with, laid out as `models_root`: the cells that vary
     also take their mismatch from each instance
-    (ledare/pdk/mismatch_models.py).
+    (ledare/toolbox/ngspice/models/mismatch_models.py).
 
     For framework code only: block code must not read files.
     """

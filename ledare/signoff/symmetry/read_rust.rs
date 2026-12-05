@@ -92,13 +92,20 @@ fn arguments(argv: &[OsString]) -> Result<Given, Refused> {
 /// its catalog, the pool's plan, then the readings (`written`).
 fn read(given: &Given) -> Result<(), Fault> {
     let files = &given.files;
-    let (pdk, pdk_bytes) = calibration_files::pdk(files)?;
+    let (pdk, pdk_bytes, simulation_bytes) = calibration_files::pdk(files)?;
     let (spice, unnamed, extraction) = calibration_files::extracted(files)?;
     if let Some(problem) = unnamed {
         return Err(value_error(format!("{UNNAMED}{problem}")));
     }
     let (package, circuit) = calibration_files::circuit(files)?;
-    let found = calibration_files::given(files, pdk_bytes, circuit, &spice, extraction)?;
+    let found = calibration_files::given(
+        files,
+        pdk_bytes,
+        simulation_bytes,
+        circuit,
+        &spice,
+        extraction,
+    )?;
     let calibration = Calibration::new(&found, pdk.clone(), package, spice)?;
     let planned: Preparation = decoded(&calibration_files::read(&given.manifest)?)?;
     // SAFETY: the results' directories that the command line names are the

@@ -357,7 +357,7 @@ class DecoderParityTest(unittest.TestCase):
             compiled.session,
             raw_session,
             fixture,
-            _PDK.descriptor,
+            _PDK,
             compiled.probes,
         )
         decoded_results = results_of([decoded_sim], WorkflowState()).sessions[0]
@@ -413,9 +413,7 @@ class DecoderParityTest(unittest.TestCase):
             Simulation(analyses=(Tran(50e-9, 1e-6),)),
         )
         raw_session, waveforms = _simulated(self, compiled.request)
-        decoded_sim = simulation_result(
-            compiled.session, raw_session, fixture, _PDK.descriptor
-        )
+        decoded_sim = simulation_result(compiled.session, raw_session, fixture, _PDK)
         (analysis_msg,) = decoded_sim.analyses
         self.assertEqual(analysis_msg.ground, "vss")
         self.assertNotIn("vss", [n.name for n in analysis_msg.voltages])
@@ -472,7 +470,7 @@ class DecoderParityTest(unittest.TestCase):
             compiled.session,
             raw_session,
             fixture,
-            _PDK.descriptor,
+            _PDK,
             compiled.probes,
         )
         decoded_results = results_of([decoded_sim], WorkflowState()).sessions[0]
@@ -482,7 +480,7 @@ class DecoderParityTest(unittest.TestCase):
         ):
             want = _Want(waveforms[f"{compiled.session.seed}_{index}.raw"])
             for path, expected in resolved.items():
-                found = rust_probed(bench.package, path, _PDK.descriptor)
+                found = rust_probed(bench.package, path, _PDK)
                 self.assertEqual(found, expected)
                 _assert_same_array(
                     self,
@@ -575,12 +573,10 @@ class DecoderParityTest(unittest.TestCase):
             for path, want in expected.items():
                 with self.subTest(bench=bench.name, path=path):
                     if isinstance(want, Probed):
-                        self.assertEqual(
-                            rust_probed(bench.package, path, _PDK.descriptor), want
-                        )
+                        self.assertEqual(rust_probed(bench.package, path, _PDK), want)
                         continue
                     with self.assertRaises(ProtocolError) as raised:
-                        rust_probed(bench.package, path, _PDK.descriptor)
+                        rust_probed(bench.package, path, _PDK)
                     self.assertEqual(str(raised.exception), want)
 
     def test_search_advances_and_extractions_read_the_plots_bits(self) -> None:
@@ -665,7 +661,7 @@ class DecoderParityTest(unittest.TestCase):
         (condition,) = nominal.resolve(_PDK)
         planned_calls = data_run.PlannedCalls(
             requests=protocol_pb2.Requests(
-                views={"bench": fixture_view(fixture, _PDK.descriptor)},
+                views={"bench": fixture_view(fixture, _PDK)},
                 requests=[
                     protocol_pb2.Request(
                         id="search",
@@ -690,6 +686,7 @@ class DecoderParityTest(unittest.TestCase):
                     )
                 ],
             ),
+            simulation=pdk_lib.simulation_of(_PDK),
         )
         answered = data_run.answered_alone(_RecordingSearch, planned_calls, _PDK)
         self.assertEqual(answered["search"].WhichOneof("outcome"), "result", answered)
@@ -765,7 +762,7 @@ class DecoderParityTest(unittest.TestCase):
         # `KeyError` when reading that unprobed net.
         saved_session, saved_raw = _simulated(self, compiled.request)
         decoded_saved = simulation_result(
-            compiled.session, saved_session, fixture, _PDK.descriptor
+            compiled.session, saved_session, fixture, _PDK
         )
         (got_saved,) = results_of([decoded_saved], WorkflowState()).sessions[0]
         raw_saved = saved_raw["0_0.raw"]
@@ -801,9 +798,7 @@ class DecoderParityTest(unittest.TestCase):
         with self.assertRaisesRegex(
             ProtocolError, f"has no vector 'v\\({long_net}\\)'"
         ):
-            simulation_result(
-                compiled.session, missing_session, fixture, _PDK.descriptor
-            )
+            simulation_result(compiled.session, missing_session, fixture, _PDK)
 
     def test_case_insensitive_reads_and_probe_boundary(self) -> None:
         """`_DecodedResult` reads nets, sources and probes case-insensitively,
@@ -823,7 +818,7 @@ class DecoderParityTest(unittest.TestCase):
             compiled.session,
             raw_session,
             fixture,
-            _PDK.descriptor,
+            _PDK,
             compiled.probes,
         )
         (got,) = results_of([decoded_sim], WorkflowState()).sessions[0]
@@ -1073,7 +1068,7 @@ class DecoderParityTest(unittest.TestCase):
         fixture = fixture_proto(bench)
         view = fixture_view(
             fixture,
-            _PDK.descriptor,
+            _PDK,
             ("DUT.X1.X2.tail", "DUT.mid", "DUT.X1.R1.b", "DUT.mid"),
         )
         self.assertEqual(list(view.nets), list(bench.module.netlist.nets))
@@ -1093,9 +1088,9 @@ class DecoderParityTest(unittest.TestCase):
             ],
         )
         with self.assertRaisesRegex(ProtocolError, "has no net"):
-            fixture_view(fixture, _PDK.descriptor, ("DUT.no_such_net",))
+            fixture_view(fixture, _PDK, ("DUT.no_such_net",))
         with self.assertRaisesRegex(ProtocolError, "is a port"):
-            fixture_view(fixture, _PDK.descriptor, ("DUT.a",))
+            fixture_view(fixture, _PDK, ("DUT.a",))
 
 
 if __name__ == "__main__":

@@ -24,14 +24,14 @@ use expectations::values::Given;
 use measurement_rust_proto::ledare::{Measurement, limit};
 use pdk_rust_proto::ledare::voltage_figures::Kind;
 use pdk_rust_proto::ledare::{
-    AddedMismatch, CapacitorClass, MismatchCell, Pdk, ResistorClass, Simulation, VoltageFigure,
-    mismatch_cell, voltage_figure, voltages,
+    CapacitorClass, Pdk, ResistorClass, VoltageFigure, voltage_figure, voltages,
 };
 use preparation_rust_proto::ledare::spec::{
     Preparation, PreparedInvocation, PreparedSession, StressedModule, StressedSession,
 };
 use quantity_rust_proto::ledare::Quantity;
 use session_testing::write_session;
+use simulation_rust_proto::ledare::{AddedMismatch, MismatchCell, Simulation, mismatch_cell};
 use spec_format::model::Test;
 use spec_report_rust_proto::ledare::{ChosenMismatch, ChosenStress, SpecReport};
 
@@ -1578,8 +1578,7 @@ fn chosen(estimate: &str, cell: &str, declined: bool, own: f64) -> ChosenMismatc
     }
 }
 
-/// The tests' PDK with resistor and capacitor classes, and a cell whose
-/// mismatch the copy of the models adds.
+/// The tests' PDK with resistor and capacitor classes.
 fn classed() -> Pdk {
     Pdk {
         resistor_classes: vec![
@@ -1599,18 +1598,23 @@ fn classed() -> Pdk {
             cell: "cap_c".to_string(),
             ..Default::default()
         }],
-        simulation: MessageField::some(Simulation {
-            mismatch_cells: vec![MismatchCell {
-                cell: "cap_c".to_string(),
-                form: Some(mismatch_cell::Form::Added(Box::new(AddedMismatch {
-                    coefficient: MessageField::some(q(1.0, "%*um")),
-                    ..Default::default()
-                }))),
-                ..Default::default()
-            }],
-            ..Default::default()
-        }),
         ..pdk()
+    }
+}
+
+/// The simulator's configuration of the tests' PDK, with a cell whose
+/// mismatch the copy of the models adds.
+fn classed_simulation() -> Simulation {
+    Simulation {
+        mismatch_cells: vec![MismatchCell {
+            cell: "cap_c".to_string(),
+            form: Some(mismatch_cell::Form::Added(Box::new(AddedMismatch {
+                coefficient: MessageField::some(q(1.0, "%*um")),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
     }
 }
 
@@ -1634,6 +1638,7 @@ fn the_chosen_mismatches_are_those_that_samples_deal_or_the_block_chooses() {
     };
     let block = BlockUnderTest {
         pdk: MessageField::some(classed()),
+        simulation: MessageField::some(classed_simulation()),
         mismatches: vec![
             chosen("est_a", "res_a", false, 0.0),
             chosen("est_b", "res_b", true, 0.0),
@@ -1910,6 +1915,7 @@ fn the_chosen_mismatches_are_these_records_of_the_same_plan() {
         crate::report::record_chosen(
             &mut found,
             block.pdk.as_option().expect("a PDK"),
+            &block.simulation,
             plan,
             &block.mismatches,
         )

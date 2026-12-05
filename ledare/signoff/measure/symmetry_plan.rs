@@ -51,9 +51,11 @@ use signoff_measure::identity::{PoolIdentity, digest, pool_identity};
 use signoff_measure::transform::{
     current_probes, held_devices, passive_analyses, passive_bench, unit_bench,
 };
+use signoff_prepared::Process;
 use signoff_symmetry::calibration::Request;
 use signoff_symmetry::{groups, report};
 use sim_compile_probed::{extraction_ports, same_cards};
+use simulation_rust_proto::ledare::Simulation as SimulatorConfig;
 use symmetry_readings_rust_proto::ledare::SymmetryReadings;
 use symmetry_readings_rust_proto::ledare::symmetry_readings::{
     Card, Item, Netlist, Terminals as Recorded, item,
@@ -125,33 +127,37 @@ pub fn nominal() -> compile::Condition {
     }
 }
 
-/// The number of seeds in a calibration's session on `pdk`: at least
-/// `CHUNK` where the PDK batches Monte Carlo, its own number where it's
-/// larger, and 1 where it doesn't batch (operating_point.py's
+/// The number of seeds in a calibration's session on the PDK whose
+/// simulator's configuration is `simulation`: at least `CHUNK` where the
+/// PDK batches Monte Carlo, its own number where it's larger, and 1 where
+/// it doesn't batch (operating_point.py's
 /// `_CalibrationCondition._session_size`).
-pub fn session_size(pdk: &Pdk) -> u32 {
-    let size = u32::try_from(pdk.simulation.monte_carlo_session)
+pub fn session_size(simulation: &SimulatorConfig) -> u32 {
+    let size = u32::try_from(simulation.monte_carlo_session)
         .unwrap_or(0)
         .max(1);
     if size > 1 { size.max(CHUNK) } else { 1 }
 }
 
 /// The seeds of the session that simulates the Monte Carlo sample `sample`,
-/// from 1, on `pdk`: its chunk of `session_size`, complete, so that a later
-/// population of fewer samples reuses its sessions.
-pub fn session_seeds(pdk: &Pdk, sample: u32) -> Vec<u32> {
-    let size = session_size(pdk);
+/// from 1, on the PDK whose simulator's configuration is `simulation`: its
+/// chunk of `session_size`, complete, so that a later population of fewer
+/// samples reuses its sessions.
+pub fn session_seeds(simulation: &SimulatorConfig, sample: u32) -> Vec<u32> {
+    let size = session_size(simulation);
     let first = (sample - 1) / size * size + 1;
     (first..first + size).collect()
 }
 
-/// What binds a calibration's plan to the PDK, the laid-out circuit and the
-/// extracted netlist: the SHA-256 of each one's bytes, each after its
-/// length, 8 bytes big-endian (calibration.py's `identity`).
-pub fn identity_digest(pdk: &Pdk, package: &Package, spice: &str) -> Vec<u8> {
+/// What binds a calibration's plan to the PDK, its descriptor and its
+/// simulator's configuration, the laid-out circuit and the extracted
+/// netlist: the SHA-256 of each one's bytes, each after its length, 8 bytes
+/// big-endian (calibration.py's `identity`).
+pub fn identity_digest(pdk: &Process, package: &Package, spice: &str) -> Vec<u8> {
     let mut hasher = Sha256::new();
     for data in [
-        pdk.encode_to_vec(),
+        pdk.descriptor.encode_to_vec(),
+        pdk.simulation.encode_to_vec(),
         package.encode_to_vec(),
         spice.as_bytes().to_vec(),
     ] {
@@ -280,6 +286,7 @@ pub(crate) fn estimate_error(error: estimates::Error) -> Fault {
 pub struct Given {
     pub block: String,
     pub pdk: Vec<u8>,
+    pub simulation: Vec<u8>,
     pub circuit: Vec<u8>,
     pub extracted: String,
     pub extraction: Option<Extraction>,
@@ -303,7 +310,8 @@ pub enum Catalog {
 /// The symmetry test's calibration of a block (calibration.py's
 /// `_CalibrationBench`, as plan.py builds it).
 pub struct Calibration {
-    pub pdk: Pdk,
+    /// The PDK's descriptor with its simulator's configuration.
+    pub pdk: Process,
     pub package: Package,
     pub spice: String,
     /// Of a block, its extraction's cards, of which `spice` is the card
@@ -342,7 +350,7 @@ pub struct Calibration {
 /// pool's identity, which binds the text, is of, and none of a pin that the
 /// schematic hasn't.
 fn validated_cards(
-    pdk: &Pdk,
+    pdk: &Process,
     package: &Package,
     spice: &str,
     extraction: &Extraction,
@@ -352,7 +360,7 @@ fn validated_cards(
         .ok_or_else(|| value_error(format!("the circuit has no module {}", package.top)))?;
     extraction_ports(top, extraction).map_err(value_error)?;
     let cards = extraction_cards::spice(extraction).map_err(|found| value_error(found.0))?;
-    let vocabulary = external_spice::vocabulary(Some(pdk)).map_err(value_error)?;
+    let vocabulary = external_spice::vocabulary(Some(pdk.parts())).map_err(value_error)?;
     let parsed = external_spice::parse(&package.top, spice, &vocabulary, false)
         .map_err(|error| raised(Class::SpiceError, error.0))?;
     same_cards(&package.top, &cards, &parsed).map_err(value_error)?;
@@ -404,7 +412,7 @@ impl Calibration {
     /// alone, and read.py refused the others' later.
     pub fn new(
         given: &Given,
-        pdk: Pdk,
+        pdk: Process,
         package: Package,
         spice: String,
     ) -> Result<Calibration, Fault> {
@@ -423,7 +431,7 @@ impl Calibration {
     /// `samples` Monte Carlo samples of each unit.
     pub fn of(
         given: &Given,
-        pdk: Pdk,
+        pdk: Process,
         package: Package,
         spice: String,
         hooks: Option<Box<dyn HooksSource>>,
@@ -457,6 +465,7 @@ impl Calibration {
             kind: EnumValue::from(pool_identity::Kind::SYMMETRY),
             block: given.block.clone(),
             pdk: given.pdk.clone(),
+            simulation: given.simulation.clone(),
             circuit: given.circuit.clone(),
             spec: given.spec.clone(),
             parameters: given.parameters.clone(),
@@ -558,7 +567,7 @@ impl Calibration {
         if let Some(cards) = &self.cards {
             return Ok(netlist_part(cards));
         }
-        let vocabulary = external_spice::vocabulary(Some(&self.pdk)).map_err(value_error)?;
+        let vocabulary = external_spice::vocabulary(Some(self.pdk.parts())).map_err(value_error)?;
         let parsed = external_spice::parse(&self.package.top, &self.spice, &vocabulary, false)
             .map_err(|error| raised(Class::SpiceError, error.0))?;
         Ok(netlist_part(&parsed))
@@ -638,6 +647,7 @@ impl Calibration {
                     };
                     let resting = estimates::resting_of_cell(
                         &self.pdk,
+                        &self.pdk.simulation,
                         &cell,
                         &self.estimated,
                         &self.declined,
@@ -713,7 +723,7 @@ impl Calibration {
                         sample,
                         mismatch: true,
                         estimated: estimated.clone(),
-                        session_seeds: session_seeds(&self.pdk, sample),
+                        session_seeds: session_seeds(&self.pdk.simulation, sample),
                         ..nominal()
                     },
                     plan: analysed(analyses.clone(), Vec::new()),

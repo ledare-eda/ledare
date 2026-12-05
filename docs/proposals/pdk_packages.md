@@ -41,9 +41,11 @@ refusal; see [Step 3 measurements](#step-3-measurements)). Step 4 is in
 progress: 4.1 (#154, `ledare_simulator` and `PdkInfo.simulator`), 4.2 (#155,
 solve program to `ledare/toolbox/ngspice/solver`), and 4.3a (#158, deck
 compiler, merge, and models' rules to `ledare/toolbox/ngspice`) are merged; 4.3b
-(the descriptor strip removing `Simulation` and `Verification`'s dead tool
-fields together) waits on 2.18. Revised on 2026-12-01 after an independent
-review, which found readers of a PDK's facts that the design had given no place
+(the descriptor strip: `Simulation` a file of its own,
+`pdks/<pdk>/<pdk>_simulation.txtpb`, the ngspice simulator's `config`, and
+`Verification`'s dead tool fields removed, in one rerun without a simulation)
+follows them. Revised on 2026-12-01 after an independent review, which found
+readers of a PDK's facts that the design had given no place
 ([What crosses the boundary today](#what-crosses-the-boundary-today)).
 
 Revised again on 2026-12-03, as three pieces of work have landed since:

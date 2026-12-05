@@ -198,6 +198,12 @@ rust_test(
         )
         for pdk in _PDKS
     ] + [
+        "--simulation=%s=$(rlocationpath %s)" % (
+            pdk,
+            PDK_TARGETS[pdk].simulation_binpb,
+        )
+        for pdk in _PDKS
+    ] + [
         "$(rlocationpath %s)" % file
         for pair in _EXTRACTIONS
         for file in (
@@ -206,6 +212,9 @@ rust_test(
         )
     ],
     data = [":gds_layouts"] + [PDK_TARGETS[pdk].descriptor_binpb for pdk in _PDKS] + [
+        PDK_TARGETS[pdk].simulation_binpb
+        for pdk in _PDKS
+    ] + [
         file
         for pair in _EXTRACTIONS
         for file in (
@@ -221,6 +230,7 @@ rust_test(
         "//ledare/circuit:extraction_cards_rust",
         "//ledare/circuit:extraction_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:simulation_rust_proto",
         "@crates//:buffa",
         "@rules_rust//rust/runfiles",
     ],

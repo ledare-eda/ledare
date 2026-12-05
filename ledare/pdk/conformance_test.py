@@ -83,6 +83,7 @@ from ledare.pdk import (
     model_bins,
     pdk_pb2,
     section_files,
+    simulation_pb2,
     stress_estimates,
 )
 from ledare.pdk import pdk as pdk_lib
@@ -164,10 +165,10 @@ def _compiled(
 
 def _corner_sections(
     pdk: pdk_lib.Pdk, corner: str, passive_corner: str
-) -> tuple[pdk_pb2.Corner, pdk_pb2.PassiveCorner]:
+) -> tuple[simulation_pb2.Corner, simulation_pb2.PassiveCorner]:
     """The descriptor's MOSFET corner `corner` and its passive corner
     `passive_corner`, whose sections a deck includes in that order."""
-    (mosfets,) = [c for c in pdk.descriptor.simulation.corners if c.name == corner]
+    (mosfets,) = [c for c in pdk_lib.simulation_of(pdk).corners if c.name == corner]
     (passives,) = [c for c in mosfets.passive_corners if c.name == passive_corner]
     return mosfets, passives
 
@@ -499,30 +500,29 @@ def _drawn(condition: Condition) -> Condition:
     PDK's models' own agauss, in the netlist's order, not dealt by Ledare:
     the deck compiler deals a sample's mismatch wherever it has mismatch
     (`Condition.mismatch`), so the sample has process variation alone, of
-    a copy of the descriptor whose parameters of process
+    a copy of the simulator's configuration whose parameters of process
     (`Simulation.process_params`) are those that draw its mismatch and its
     process, in that order, as a sample's of both draw them; its deck is
     the same as of the sample but for the dealing. And on a PDK whose
     subcircuits take the scale of Ledare's estimate of each finger's
-    stress, by its descriptor without it (`Simulation.stress_subcircuits`),
+    stress, by its configuration without it (`Simulation.stress_subcircuits`),
     as no read-back of what ngspice simulated can tell those draws from the
     stress, which these benches' schematic instances, without sa and sb,
     take none of (ledare/toolbox/ngspice/compile/readback.rs). The models that it
     simulates with are the PDK's, and its netlist the same."""
-    descriptor = pdk_pb2.Pdk()
-    descriptor.CopyFrom(condition.pdk.descriptor)
-    simulation = descriptor.simulation
+    simulation = simulation_pb2.Simulation()
+    simulation.CopyFrom(pdk_lib.simulation_of(condition.pdk))
     params = [
         *(simulation.mismatch_params if condition.mismatch else ()),
         *(simulation.process_params if condition.process else ()),
     ]
-    drawing = [pdk_pb2.Param(name=p.name, value=p.value) for p in params]
+    drawing = [simulation_pb2.Param(name=p.name, value=p.value) for p in params]
     del simulation.process_params[:]
     simulation.process_params.extend(drawing)
     simulation.ClearField("stress_subcircuits")
     return replace(
         condition,
-        pdk=replace(condition.pdk, descriptor=descriptor),
+        pdk=replace(condition.pdk, _simulation=simulation),
         mismatch=False,
         process=True,
     )
@@ -611,12 +611,12 @@ def _finger_current(
     extracted finger (`Block.stress_scale`): 0, the models without it, by
     default, as the netlister refuses an extracted finger without one."""
     core = pdk.device_class("core")
-    simulation = pdk.descriptor.simulation
+    simulation = pdk_lib.simulation_of(pdk)
     unit = 1e-9 / simulation.length_unit_m
     w, l = 4 * core.min_width_nm * unit, 2 * core.min_length_nm * unit
     lengths = f" sa={sa_nm * unit:.6g} sb={sa_nm * unit:.6g}" if sa_nm else ""
     squares = f" nrs={nrs:.6g}" if nrs else ""
-    prefix = "M" if simulation.mosfet_form == pdk_pb2.Simulation.MODEL else "X"
+    prefix = "M" if simulation.mosfet_form == simulation_pb2.Simulation.MODEL else "X"
     spice = (
         ".subckt finger d g s b\n"
         f"{prefix}0 d g s b {cell} w={w:.6g} l={l:.6g}{lengths}{squares}\n"
@@ -1115,7 +1115,7 @@ class ConformanceTest(unittest.TestCase):
         draws vary it not at all."""
         runs = _dealt_runs(self.pdk.name)
         capacitor = self.pdk.capacitor_class("mim").descriptor
-        cells = self.pdk.descriptor.simulation.mismatch_cells
+        cells = pdk_lib.simulation_of(self.pdk).mismatch_cells
         added = {c.cell: c.added for c in cells if c.HasField("added")}
         # A unit's coefficient, in % um, and the parameter by whose name its
         # units are dealt, of each resistor cell whose mismatch the copy
@@ -1285,7 +1285,7 @@ class ConformanceTest(unittest.TestCase):
         self.assertEqual(
             [p.session.mismatch_models for p in planned], [False] * 26 + [True]
         )
-        simulation = pdk.descriptor.simulation
+        simulation = pdk_lib.simulation_of(pdk)
         ngspice, environment = kernel.ngspice()
         # Each request, and whether it loads its sections from the libraries.
         cases: list[tuple[session_pb2.SessionRequest, bool]] = []
@@ -1384,7 +1384,7 @@ class ConformanceTest(unittest.TestCase):
             short = currents[(polarity, cell, 300)] / off - 1
             long = currents[(polarity, cell, 30_000)] / off - 1
             with self.subTest(cell=cell):
-                if not self.pdk.descriptor.simulation.diffusion_stress:
+                if not self.pdk.descriptor.diffusion_stress:
                     self.assertAlmostEqual(short, 0, delta=1e-9)
                     self.assertAlmostEqual(long, 0, delta=1e-9)
                     continue
@@ -1408,7 +1408,7 @@ class ConformanceTest(unittest.TestCase):
         if not cells:
             self.assertEqual(estimated, [])
             self.assertFalse(
-                self.pdk.descriptor.simulation.HasField("stress_subcircuits")
+                pdk_lib.simulation_of(self.pdk).HasField("stress_subcircuits")
             )
             return
         condition = _nominal(self.pdk)
@@ -1468,9 +1468,7 @@ class ConformanceTest(unittest.TestCase):
             cases,
         )
         currents = dict(zip(cases, found))
-        rsh = value_in(
-            self.pdk.descriptor.simulation.diffusion_sheet_resistance, "ohm/sq"
-        )
+        rsh = value_in(self.pdk.descriptor.diffusion_sheet_resistance, "ohm/sq")
         self.assertGreater(rsh, 0)
         for polarity, cell, _ in cases[::2]:
             with self.subTest(cell=cell):

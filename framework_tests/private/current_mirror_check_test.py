@@ -52,7 +52,7 @@ class MirrorCheckTest(unittest.TestCase):
         gds.write(case.cell, Tech(pdk), drawing)
         spice.write_text(
             reference_netlist.netlist(
-                case.block.package, dummies.by_module(case.cell), pdk.descriptor
+                case.block.package, dummies.by_module(case.cell), pdk
             )
         )
         drc = drc_check.drc_report(pdk, drawing, directory / "drc")

@@ -334,11 +334,14 @@ def signoff_pdk_files(pdk_info):
       pdk_info: The process's `PdkInfo` provider.
 
     Returns:
-      A list of (flag, File) pairs: its descriptor (`--descriptor`), then
-      each of its stress coefficients (`--stress-coefficients`), sorted by
-      estimate name.
+      A list of (flag, File) pairs: its descriptor (`--descriptor`), its
+      simulator's configuration (`--simulation`, `PdkInfo.simulator.config`),
+      by which the programs compile their decks and read an extracted
+      netlist's cards, where the PDK names a simulator, then each of its
+      stress coefficients (`--stress-coefficients`), sorted by estimate name.
     """
-    return [("--descriptor", pdk_info.descriptor)] + [
+    simulation = [("--simulation", pdk_info.simulator.config)] if pdk_info.simulator else []
+    return [("--descriptor", pdk_info.descriptor)] + simulation + [
         ("--stress-coefficients", pdk_info.stress_coefficients[name])
         for name in sorted(pdk_info.stress_coefficients)
     ]
@@ -1068,8 +1071,10 @@ def _compiled(ctx, found, compile_inputs, plans, path, pdk_info, subset = False)
       compile_inputs: The File of the type's first round's `CompileInputs`.
       plans: The File of the type's program's plan responses for this round.
       path: The compiled responses' path in the rule's outputs.
-      pdk_info: The process's `PdkInfo` provider, whose `simulator.compile`
-        and `simulator.cell_devices` compile the decks.
+      pdk_info: The process's `PdkInfo` provider, whose `simulator.compile`,
+        `simulator.cell_devices` and `simulator.config` (the simulator's
+        configuration, which the compiler takes as an input of its own,
+        `--simulation`, not through the compile inputs) compile the decks.
       subset: Whether `plans` may hold a subset of `compile_inputs`'s calls
         (True for advance rounds after round 0; False for round 0's 1:1 join).
 
@@ -1080,6 +1085,7 @@ def _compiled(ctx, found, compile_inputs, plans, path, pdk_info, subset = False)
     compiled = ctx.actions.declare_file(path)
     compiler = simulator.compile
     cell_devices = simulator.cell_devices
+    simulation = simulator.config
     single_cpu_action(
         ctx,
         runner = ctx.attr._answer[DefaultInfo].files_to_run,
@@ -1090,8 +1096,9 @@ def _compiled(ctx, found, compile_inputs, plans, path, pdk_info, subset = False)
             "--responses=" + compiled.path,
             "--read-back=show",
             "--cell-devices=" + cell_devices.path,
+            "--simulation=" + simulation.path,
         ] + (["--subset"] if subset else []),
-        inputs = [compile_inputs, plans, cell_devices],
+        inputs = [compile_inputs, plans, cell_devices, simulation],
         outputs = [compiled],
         tools = [compiler],
         mnemonic = "LedareMeasurementCompile",
@@ -1187,8 +1194,11 @@ def _runner_first(ctx, info, of_data, pdk, cells, name):
     pdk_info = info.pdks[pdk]
     mismatch_names = sorted([e.name for e in pdk_info.estimates if e.fills == "mismatch"])
     stress_names = sorted([e.name for e in pdk_info.estimates if e.fills == "stress"])
+
+    # The manifest names the simulator's configuration, which the block
+    # under test copies beside the descriptor (`BlockUnderTest.simulation`).
     pdk_inputs = (
-        [pdk_info.manifest, pdk_info.descriptor] +
+        [pdk_info.manifest, pdk_info.descriptor, pdk_info.simulator.config] +
         [
             e.file
             for e in sorted(pdk_info.estimates, key = lambda e: e.name)

@@ -21,6 +21,7 @@ use preparation_rust_proto::ledare::spec::{
 use session_buffa_proto::ledare::sim::{Output, SessionRequest};
 use session_testing::write_session;
 use sha2::{Digest, Sha256};
+use simulation_rust_proto::ledare::Simulation;
 use spec_format::{FileDescriptorSet, MeasurementType};
 
 use crate::compile;
@@ -373,8 +374,15 @@ fn a_search_advances_until_it_is_done_and_no_further_than_its_stages() {
     let previous = merged(&round);
     let plans = stage_plans(1, &stage1_responses);
     let (directory, mut found) = results("advance", &previous);
-    let calls =
-        advances(&previous, &first, &plans, &mut found, &BTreeMap::new()).expect("advances");
+    let calls = advances(
+        &previous,
+        &first,
+        &plans,
+        &mut found,
+        &BTreeMap::new(),
+        &Simulation::default(),
+    )
+    .expect("advances");
     assert_eq!(calls.keys().collect::<Vec<_>>(), ["scan"]);
     let scan = &calls["scan"];
     assert_eq!(scan.views["bench_tt"].ground, "gnd");
@@ -555,8 +563,15 @@ fn each_call_is_extracted_or_refused_with_why() {
     // The second probe's result is missing.
     let mut missing = plan.clone();
     missing.invocations[2].sessions[0].digest = "f".repeat(64);
-    let (calls, refused) =
-        extractions(&missing, &first, &plans, &mut found, &BTreeMap::new()).expect("extractions");
+    let (calls, refused) = extractions(
+        &missing,
+        &first,
+        &plans,
+        &mut found,
+        &BTreeMap::new(),
+        &Simulation::default(),
+    )
+    .expect("extractions");
     assert_eq!(calls["probe"].requests.len(), 1);
     assert_eq!(calls["probe"].views["bench_tt"].ground, "gnd");
     assert_eq!(calls["scan"].views["bench_tt"].ground, "gnd");
@@ -658,8 +673,15 @@ fn a_result_that_the_filesystem_fails_to_give_fails_the_extraction() {
     assert!(matches!(found.result(&digest, false), Err(Unread::Io(_))));
     // SAFETY: the test's own directories, which nothing else writes while it reads them.
     let mut found = unsafe { Results::new(vec![directory.clone()], Vec::new(), &plan.combined) };
-    let why = extractions(&plan, &first, &plans, &mut found, &BTreeMap::new())
-        .expect_err("the action fails, refusing no call");
+    let why = extractions(
+        &plan,
+        &first,
+        &plans,
+        &mut found,
+        &BTreeMap::new(),
+        &Simulation::default(),
+    )
+    .expect_err("the action fails, refusing no call");
     assert!(
         why.starts_with(&format!("t/0/a/0: {}: ", path.display())),
         "{why}"
@@ -676,8 +698,15 @@ fn a_result_that_the_filesystem_fails_to_give_fails_the_extraction() {
         // SAFETY: the test's own directories, which nothing else writes while it reads them.
         let mut found =
             unsafe { Results::new(vec![directory.clone()], Vec::new(), &plan.combined) };
-        let why = extractions(&plan, &first, &plans, &mut found, &BTreeMap::new())
-            .expect_err("the action fails, refusing no call");
+        let why = extractions(
+            &plan,
+            &first,
+            &plans,
+            &mut found,
+            &BTreeMap::new(),
+            &Simulation::default(),
+        )
+        .expect_err("the action fails, refusing no call");
         assert!(
             why.starts_with(&format!("t/0/s/0: {}: ", path.display())),
             "{why}"

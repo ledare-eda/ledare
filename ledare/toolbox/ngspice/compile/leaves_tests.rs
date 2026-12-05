@@ -10,11 +10,13 @@ use std::collections::HashSet;
 
 use buffa::MessageField;
 use compile_rust_proto::ledare::sim as compile;
-use pdk_rust_proto::ledare::{DeviceClass, MosfetCell, Pdk, Simulation, StressSubcircuits};
+use pdk_rust_proto::ledare::{DeviceClass, MosfetCell, Pdk};
 use quantity_rust_proto::ledare::Quantity;
 use session_buffa_proto::ledare::sim::Output;
+use simulation_rust_proto::ledare::{Simulation, StressSubcircuits};
 
 use crate::gradient::{self, Gradient, Parameter, Place, Polarity, Shifted};
+use crate::process::Process;
 use crate::readback::{self, NEGATED, PARAMETERS, Source, Written};
 use crate::stress::{self, Coefficients, MOBILITY, Mosfets, PARAMETER, Stressed, THRESHOLD};
 
@@ -44,7 +46,7 @@ fn quantity(value: f64, unit: &str) -> Quantity {
     }
 }
 
-fn gf180_pdk(with_stress_subcircuits: bool) -> Pdk {
+fn gf180_pdk(with_stress_subcircuits: bool) -> Process {
     let mut simulation = Simulation {
         mosfet_parameters: vec![
             "w".into(),
@@ -61,7 +63,7 @@ fn gf180_pdk(with_stress_subcircuits: bool) -> Pdk {
     if with_stress_subcircuits {
         simulation.stress_subcircuits = MessageField::some(StressSubcircuits::default());
     }
-    Pdk {
+    let descriptor = Pdk {
         name: "gf180mcuD".into(),
         device_classes: vec![
             DeviceClass {
@@ -89,14 +91,14 @@ fn gf180_pdk(with_stress_subcircuits: bool) -> Pdk {
                 ..Default::default()
             },
         ],
-        simulation: MessageField::some(simulation),
         ..Default::default()
-    }
+    };
+    Process::new(descriptor, simulation)
 }
 
 fn parse_gf180(text: &str) -> external_spice::Spice {
     let pdk = gf180_pdk(true);
-    let vocab = external_spice::vocabulary(Some(&pdk)).expect("valid vocabulary");
+    let vocab = external_spice::vocabulary(Some(pdk.parts())).expect("valid vocabulary");
     external_spice::parse("c", text, &vocab, false).expect("valid external spice")
 }
 
@@ -761,7 +763,7 @@ fn apply_stress_and_count_mosfets_match_spice_writer() {
                 X1 y a vdd vdd pfet_03v3 w=2e-6 l=2.8e-7 sa=0 sb=4.4e-7\n\
                 R0 a y 2.0\n\
                 .ends inverter\n";
-    let vocab = external_spice::vocabulary(Some(&pdk)).unwrap();
+    let vocab = external_spice::vocabulary(Some(pdk.parts())).unwrap();
     let spice = external_spice::parse("inverter", text, &vocab, false).unwrap();
 
     // count_mosfets: 2 MOSFET X cards, only X0 has sa > 0 && sb > 0 && nf == 1.
@@ -972,7 +974,7 @@ fn stress_apply_distinguishes_positive_and_negative_zero_scale() {
     let text = ".subckt dut a y\n\
                 X0 y a a a nfet_03v3 w=1e-6 l=2.8e-7 sa=3e-7 sb=4.4e-7\n\
                 .ends dut\n";
-    let vocab = external_spice::vocabulary(Some(&pdk)).unwrap();
+    let vocab = external_spice::vocabulary(Some(pdk.parts())).unwrap();
     let spice = external_spice::parse("dut", text, &vocab, false).unwrap();
 
     for (scale, expected_param, expected_bits) in [

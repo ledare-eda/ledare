@@ -23,8 +23,8 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use fill_testing::{
-    Box4, CountTools, Drawn, Plan, Rect, descriptor, filled, filled_all, filled_and_counted,
-    gds_layer as layer, holder, nm, nm_box, polygons,
+    Box4, CountTools, Drawn, Plan, Rect, descriptor, fill_config, filled, filled_all,
+    filled_and_counted, gds_layer as layer, holder, nm, nm_box, polygons,
 };
 use pdk_rust_proto::ledare::{FillBoundary, Pdk};
 
@@ -1254,12 +1254,10 @@ fn counting_failure_does_not_block_the_filled_gds() {
     // 7) Unflagged layout: runs no generator even when tools are missing.
     // In every case `fill_program` still writes the valid filled GDS.
     let pdk = descriptor();
-    let is_klayout = pdk
-        .verification
-        .fill
-        .generator
-        .as_ref()
-        .is_some_and(|g| matches!(g, pdk_rust_proto::ledare::fill::Generator::Klayout(_)));
+    let is_klayout = matches!(
+        fill_config().generator,
+        Some(config_rust_proto::ledare::toolbox::fill::fill_config::Generator::Klayout(_))
+    );
     let expected_reason = if is_klayout {
         "KLayout exited unsuccessfully"
     } else {

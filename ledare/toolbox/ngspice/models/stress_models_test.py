@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import unittest
 
-from ledare.pdk import estimate_part_pb2, pdk_pb2
+from ledare.pdk import estimate_part_pb2, pdk_pb2, simulation_pb2
 from ledare.quantity.quantity import Quantity
 from ledare.sim import stress
 from ledare.toolbox.ngspice.models import model_cards, stress_models
@@ -52,16 +52,21 @@ def _library(*subcircuits: str, section: str = "fets") -> str:
 
 def _descriptor() -> pdk_pb2.Pdk:
     descriptor = pdk_pb2.Pdk()
-    descriptor.simulation.length_unit_m = 1
-    stated = descriptor.simulation.stress_subcircuits
-    stated.section.file = "pdk/lib.spice"
-    stated.section.section = "fets"
-    stated.delvto = _DELVTO
-    stated.mulu0 = _MULU0
     core = descriptor.device_classes.add(name="core")
     core.nmos.cell = "nf"
     core.pmos.cell = "pf"
     return descriptor
+
+
+def _simulation() -> simulation_pb2.Simulation:
+    simulation = simulation_pb2.Simulation()
+    simulation.length_unit_m = 1
+    stated = simulation.stress_subcircuits
+    stated.section.file = "pdk/lib.spice"
+    stated.section.section = "fets"
+    stated.delvto = _DELVTO
+    stated.mulu0 = _MULU0
+    return simulation
 
 
 def _estimate(*classes: tuple[str, str]) -> estimate_part_pb2.EstimatePart:
@@ -86,11 +91,10 @@ _BESIDE = {"plus.spice": "* plus\n.param plus=1\n", "more.spice": "+ delvto=0.05
 
 def _stressed(
     text: str,
-    descriptor: pdk_pb2.Pdk | None = None,
     estimate: estimate_part_pb2.EstimatePart | None = None,
 ) -> str:
     stressing = stress_models.Stressing.of(
-        descriptor or _descriptor(), [estimate or _estimate()]
+        _descriptor(), _simulation(), [estimate or _estimate()]
     )
     assert stressing is not None
     found = stressing.stressed(
@@ -132,7 +136,9 @@ class StressModelsTest(unittest.TestCase):
         self.assertEqual(lines[:6], text.split("\n")[:6])
 
     def test_other_files_are_not_the_library(self) -> None:
-        stressing = stress_models.Stressing.of(_descriptor(), [_estimate()])
+        stressing = stress_models.Stressing.of(
+            _descriptor(), _simulation(), [_estimate()]
+        )
         assert stressing is not None
         self.assertIsNone(
             stressing.stressed("pdk/other.spice", model_cards.read_text("* other\n"))
@@ -248,19 +254,21 @@ class StressModelsTest(unittest.TestCase):
                 with self.assertRaisesRegex(stress_models.StressModelsError, message):
                     _stressed(text, estimate=estimate)
 
-    def test_the_descriptor_and_the_estimates_go_together(self) -> None:
-        bare = pdk_pb2.Pdk()
-        self.assertIsNone(stress_models.Stressing.of(bare, []))
+    def test_the_configuration_and_the_estimates_go_together(self) -> None:
+        bare = simulation_pb2.Simulation()
+        self.assertIsNone(stress_models.Stressing.of(_descriptor(), bare, []))
         with self.assertRaisesRegex(stress_models.StressModelsError, "names no"):
-            stress_models.Stressing.of(bare, [_estimate()])
+            stress_models.Stressing.of(_descriptor(), bare, [_estimate()])
         with self.assertRaisesRegex(stress_models.StressModelsError, "there are 0"):
-            stress_models.Stressing.of(_descriptor(), [])
+            stress_models.Stressing.of(_descriptor(), _simulation(), [])
         with self.assertRaisesRegex(stress_models.StressModelsError, "there are 2"):
-            stress_models.Stressing.of(_descriptor(), [_estimate(), _estimate()])
-        unstated = _descriptor()
-        unstated.simulation.stress_subcircuits.ClearField("mulu0")
+            stress_models.Stressing.of(
+                _descriptor(), _simulation(), [_estimate(), _estimate()]
+            )
+        unstated = _simulation()
+        unstated.stress_subcircuits.ClearField("mulu0")
         with self.assertRaisesRegex(stress_models.StressModelsError, "needs its"):
-            stress_models.Stressing.of(unstated, [_estimate()])
+            stress_models.Stressing.of(_descriptor(), unstated, [_estimate()])
 
 
 if __name__ == "__main__":

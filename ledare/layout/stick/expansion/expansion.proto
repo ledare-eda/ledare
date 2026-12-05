@@ -67,7 +67,7 @@ message Expanded {
   Freed freed = 7;
   // Whether the layout asks for its fill to be mirrored across the drawn box's
   // middle row as well as across its axis, copied to `Cell.top_to_bottom` once
-  // the graph is lowered (ledare/layout/fill/fill.rs, mirrored.rs): set where
+  // the graph is lowered (ledare/toolbox/fill/fill.rs, mirrored.rs): set where
   // a stick diagram of one frame has a `mirror_y` without `within`, or where a
   // procedural script calls `top_to_bottom()`. Suits a drawing that is its own
   // image top to bottom or by a half turn; nothing checks the drawing against

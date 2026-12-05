@@ -273,7 +273,7 @@ def _capacitance(spice: str, net: str, other: str | None = None) -> float:
     parsed = external_spice.parse(
         "extracted",
         spice,
-        external_spice.vocabulary(pdk_testing.load(PDK).descriptor),
+        external_spice.vocabulary(pdk_testing.load(PDK)),
         generated=True,
     )
     return sum(
@@ -996,7 +996,7 @@ class ExtractionRulesTest(unittest.TestCase):
         enclosure = self.fixtures.tech.enclosure("diff", "contact")
         gap = (self.pdk.descriptor.source_drain.shared_nm - cut.size_nm) // 2
         extra = _DRAIN_GAPS_NM[0]
-        unit = self.pdk.descriptor.simulation.length_unit_m
+        unit = pdk_lib.simulation_of(self.pdk).length_unit_m
         odd = self.fixtures.widths()[0]
         for width in (odd, odd - cut.size_nm - cut.space_nm):
             count = (width - 2 * enclosure.sides - cut.size_nm) // (
@@ -1050,7 +1050,7 @@ class ExtractionRulesTest(unittest.TestCase):
             (device,) = _devices(spice)
             parameters = dict(word.split("=") for word in device if "=" in word)
             extracted = external_spice.number(parameters[descriptor.spice.length])
-            unit = self.pdk.descriptor.simulation.length_unit_m
+            unit = pdk_lib.simulation_of(self.pdk).length_unit_m
             width = descriptor.fixed_width_nm or descriptor.min_width_nm
             body = value_in(descriptor.sheet_resistance, "ohm/sq") * length / width
             wiring = max(_to_terminal(spice, end, k) for k, end in ((1, "a"), (2, "b")))

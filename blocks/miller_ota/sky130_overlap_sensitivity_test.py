@@ -22,7 +22,7 @@ def _parsed(*lines: str) -> external_spice.Spice:
     cards = [line for line in lines if not line.startswith("*")]
     text = "\n".join([*marks, ".subckt ota n out", *cards, ".ends", ""])
     pdk = pdk_testing.load("sky130A")
-    return external_spice.parse("ota", text, external_spice.vocabulary(pdk.descriptor))
+    return external_spice.parse("ota", text, external_spice.vocabulary(pdk))
 
 
 class OverlapSensitivityTest(unittest.TestCase):

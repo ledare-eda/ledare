@@ -82,6 +82,7 @@ py_library(
         "//ledare/circuit",
         "//ledare/pdk:estimate_part_py_pb2",
         "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:simulation_py_pb2",
         "//ledare/quantity",
     ],
 )
@@ -93,6 +94,7 @@ py_library(
         ":model_cards",
         "//ledare/pdk:estimate_part_py_pb2",
         "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:simulation_py_pb2",
         "//ledare/quantity",
         "//ledare/sim:stress",
     ],
@@ -107,6 +109,7 @@ py_test(
         ":stress_models",
         "//ledare/pdk:estimate_part_py_pb2",
         "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:simulation_py_pb2",
         "//ledare/quantity",
         "//ledare/sim:stress",
     ],
@@ -127,6 +130,7 @@ py_test(
         ":stress_models",
         "//ledare/pdk:estimate_part_py_pb2",
         "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:simulation_py_pb2",
         "//ledare/quantity",
         "//ledare/sim:kernel_lib",
         "//ledare/sim:stress",
@@ -147,6 +151,7 @@ py_binary(
         "//ledare/pdk:estimate_part_py_pb2",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:section_files",
+        "//ledare/pdk:simulation_py_pb2",
         "//third_party/python:protobuf",
     ],
 )
@@ -161,6 +166,7 @@ py_test(
         ":models_tool",
         "//ledare/pdk:estimates_py_pb2",
         "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:simulation_py_pb2",
         "//ledare/quantity",
         "//third_party/python:protobuf",
     ],
@@ -193,6 +199,7 @@ py_binary(
         "//ledare/pdk:model_bins_py_pb2",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:section_files",
+        "//ledare/pdk:simulation_py_pb2",
         "//third_party/python:protobuf",
     ],
 )
@@ -211,6 +218,7 @@ py_test(
         "//ledare/pdk:model_bins",
         "//ledare/pdk:model_bins_py_pb2",
         "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:simulation_py_pb2",
     ],
 )
 

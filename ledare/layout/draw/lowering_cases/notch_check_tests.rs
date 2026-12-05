@@ -9,7 +9,8 @@
 //! - DRC by the DRC package's program (drc_cases' `violations_of`);
 //! - LVS's netlist written by the reference netlist's program
 //!   (`//ledare/toolbox/lvs:reference_netlist`), of the circuit as the drawing drew
-//!   it, with the flags and descriptor of layout.bzl's `_reference_netlist`
+//!   it, with the flags, descriptor and simulator's configuration of
+//!   layout.bzl's `_reference_netlist`
 //!   action, as production writes every SPICE netlist by that one writer,
 //!   whichever program drew the layout;
 //! - LVS by its program (`//ledare/toolbox/lvs:lvs_program report`), with
@@ -124,6 +125,10 @@ fn the_filled_notches_pass_drc_and_lvs() {
                 format!(
                     "--pdk-descriptor={}",
                     runfile(&pdk.to_uppercase()).display()
+                ),
+                format!(
+                    "--simulation={}",
+                    runfile(&format!("{}_SIMULATION", pdk.to_uppercase())).display()
                 ),
                 format!("--spice={}", netlist.display()),
             ],

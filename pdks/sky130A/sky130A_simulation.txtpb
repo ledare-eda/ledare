@@ -1,0 +1,205 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
+# proto-file: ledare/pdk/simulation.proto
+# proto-message: ledare.Simulation
+#
+# The ngspice simulator's configuration for sky130A, which
+# `ngspice_simulator(config = ...)` takes: the files and sections of the
+# PDK's models that a deck includes, how its netlists write the PDK's
+# cells, and how Ledare's copies of the models deal their mismatch and
+# write its estimate of the stress. Paths are relative to the PDK's root.
+# The descriptor, sky130A.txtpb, keeps the facts about the models that stay
+# the PDK's (decisions/pdks_and_tools.md, "`Simulation` is a file of its
+# own, ...").
+
+mosfet_form: SUBCIRCUIT
+length_unit_m: 1e-6
+# SKY130's library pairs each MOSFET corner with each corner of its
+# resistors and capacitors in a section of its own, which includes the
+# MOSFET corner's files in corners/ and the passive corner's in r+c/,
+# and has no section of either alone: "ff_hl" is ff's MOSFETs with high
+# resistance and low capacitance, "ff" ff's with typical ones, "hl" the
+# typical MOSFETs' with hl's. So each passive corner of a MOSFET corner
+# is the section of the two, and the MOSFET corner has no section of its
+# own. Each r+c/ file sets the resistors and the capacitors together,
+# with the metals' resistances and widths: "hh" takes the metals'
+# resistances 70 % of the way to their extreme (met1 0.139 ohm a square
+# in r+c/res_high__cap_high.spice, against 0.125 typical and 0.145 in
+# "hl"), and "hl" all of the way. The high-resistance poly resistors'
+# spread is the same in both, but generic poly (53.52 against 55.80 ohm
+# a square), its contacts and the diffusion and well resistances differ.
+#
+# SKY130 names its mixed MOSFET corners PMOS first: its "fs" sections
+# have a slow NMOS and a fast PMOS (checked by conformance_test).
+# Ledare's names are NMOS first, as in GF180MCU, so they map to the
+# opposite sections.
+corners {
+  name: "ff"
+  passive_corners {
+    name: "hh"
+    libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "ff_hh" }
+  }
+  passive_corners {
+    name: "hl"
+    libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "ff_hl" }
+  }
+  passive_corners {
+    name: "lh"
+    libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "ff_lh" }
+  }
+  passive_corners {
+    name: "ll"
+    libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "ff_ll" }
+  }
+  passive_corners {
+    name: "tt"
+    libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "ff" }
+  }
+}
+corners {
+  name: "fs"
+  passive_corners {
+    name: "hh"
+    libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "sf_hh" }
+  }
+  passive_corners {
+    name: "hl"
+    libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "sf_hl" }
+  }
+  passive_corners {
+    name: "lh"
+    libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "sf_lh" }
+  }
+  passive_corners {
+    name: "ll"
+    libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "sf_ll" }
+  }
+  passive_corners {
+    name: "tt"
+    libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "sf" }
+  }
+}
+corners {
+  name: "sf"
+  passive_corners {
+    name: "hh"
+    libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "fs_hh" }
+  }
+  passive_corners {
+    name: "hl"
+    libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "fs_hl" }
+  }
+  passive_corners {
+    name: "lh"
+    libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "fs_lh" }
+  }
+  passive_corners {
+    name: "ll"
+    libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "fs_ll" }
+  }
+  passive_corners {
+    name: "tt"
+    libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "fs" }
+  }
+}
+corners {
+  name: "ss"
+  passive_corners {
+    name: "hh"
+    libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "ss_hh" }
+  }
+  passive_corners {
+    name: "hl"
+    libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "ss_hl" }
+  }
+  passive_corners {
+    name: "lh"
+    libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "ss_lh" }
+  }
+  passive_corners {
+    name: "ll"
+    libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "ss_ll" }
+  }
+  passive_corners {
+    name: "tt"
+    libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "ss" }
+  }
+}
+corners {
+  name: "tt"
+  passive_corners {
+    name: "hh"
+    libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "hh" }
+  }
+  passive_corners {
+    name: "hl"
+    libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "hl" }
+  }
+  passive_corners {
+    name: "lh"
+    libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "lh" }
+  }
+  passive_corners {
+    name: "ll"
+    libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "ll" }
+  }
+  passive_corners {
+    name: "tt"
+    libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "tt" }
+  }
+}
+mismatch_params { name: "mc_mm_switch" value: "1" }
+process_params { name: "mc_pr_switch" value: "1" }
+# Scales mismatch for parallel devices (m).
+mosfet_parallel_param: "mult"
+# What an extracted netlist's MOSFET may carry: Magic's w, l, ad, as, pd
+# and ps, and the extraction's nrd, nrs, sa and sb.
+mosfet_parameters: [
+  "w",
+  "l",
+  "ad",
+  "as",
+  "pd",
+  "ps",
+  "nrd",
+  "nrs",
+  "sa",
+  "sb"
+]
+# As the PDK's xschem examples recommend.
+spiceinit: "set ngbehavior=hsa"
+# With nf > 1, ngspice selects a model bin by total width but evaluates it
+# per finger: currents can be off by an order of magnitude, or the model
+# check fails ("Dsub is negative").
+fingers_as_devices: true
+# Loading the models takes about 1 s; mc_source takes milliseconds.
+monte_carlo_session: 8
+# The random parameters of each cell that varies, in its definitions
+# (in every bin of a MOSFET's; the NMOS draws nfactor only in some of its
+# files, not its corners'), which the copy of the models for Monte Carlo
+# samples takes from each instance.
+mismatch_cells {
+  cell: "sky130_fd_pr__nfet_01v8"
+  parameters: [ "nfactor", "toxe", "voff", "vth0" ]
+}
+mismatch_cells {
+  cell: "sky130_fd_pr__pfet_01v8"
+  parameters: [ "nfactor", "toxe", "voff", "vth0" ]
+}
+mismatch_cells {
+  cell: "sky130_fd_pr__nfet_g5v0d10v5"
+  parameters: [ "nfactor", "toxe", "voff", "vth0" ]
+}
+mismatch_cells {
+  cell: "sky130_fd_pr__pfet_g5v0d10v5"
+  parameters: [ "nfactor", "toxe", "voff", "vth0" ]
+}
+mismatch_cells {
+  cell: "sky130_fd_pr__res_high_po_0p35"
+  parameters: [ "res_match", "rend" ]
+}
+mismatch_cells {
+  cell: "sky130_fd_pr__cap_mim_m3_1"
+  parameters: [ "czero" ]
+}

@@ -42,6 +42,11 @@ use signoff_measure::extract::{Analysis, Mapped, Unreadable, session_analyses, s
 use signoff_readings::{Class, Failure, Raised};
 use sim_compile::adapt::{self, ExtractedFixture};
 use sim_compile::deck;
+/// The PDK as the deck compiler compiles on it, its descriptor with its
+/// simulator's configuration, re-exported so that the symmetry calibration's
+/// crates name it through this one, their one edge to the toolbox
+/// (ledare/lint/pdk_names.bzl's `_TOOLBOX_EXCEPTIONS`).
+pub use sim_compile::process::Process;
 use sim_compile::readback::Source;
 use sim_compile::spice_writer::SpiceCache;
 use spec_decode::results::{Results, SessionFiles, Unread};
@@ -447,10 +452,11 @@ fn workflow(type_name: &str, state: Vec<u8>) -> WorkflowState {
     }
 }
 
-/// The deck compiler of a stage's simulations on its PDK: each fixture
-/// extracted once, and its netlists' SPICE text kept between them.
+/// The deck compiler of a stage's simulations on its PDK, its descriptor
+/// with its simulator's configuration: each fixture extracted once, and its
+/// netlists' SPICE text kept between them.
 struct Compiler<'p> {
-    pdk: &'p Pdk,
+    pdk: &'p Process,
     extracted: HashMap<Vec<u8>, ExtractedFixture>,
     cache: SpiceCache,
 }
@@ -482,7 +488,8 @@ impl Compiler<'_> {
 }
 
 /// The plan of a stage of `catalog`'s measurements, of the pool of
-/// `identity` on `pdk`, after `previous`, the merged plan of the stage
+/// `identity` on `pdk`, its descriptor with its simulator's configuration,
+/// after `previous`, the merged plan of the stage
 /// before, whose results `results` reads, each session held to what it read
 /// back by `cells`, or None for the first stage; each measurement allowed
 /// `stages` stages (preparation.py's `plan_stage`). It carries the requests
@@ -492,7 +499,7 @@ impl Compiler<'_> {
 pub fn plan_stage(
     catalog: &dyn Measurement,
     identity: &str,
-    pdk: &Pdk,
+    pdk: &Process,
     previous: Option<&Preparation>,
     results: &mut Results,
     cells: &Cells,

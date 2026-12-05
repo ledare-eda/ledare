@@ -139,7 +139,7 @@ class TurnedPassivesTest(unittest.TestCase):
             reference_netlist.netlist(
                 block.package,
                 dummies.by_module(cell),
-                self.pdk.descriptor,
+                self.pdk,
                 turned={block.name: own},
             )
         )
@@ -154,9 +154,7 @@ class TurnedPassivesTest(unittest.TestCase):
             block.package,
             cells=cell.library(self.pdk.name),
         )
-        spice = parse(
-            block.name, extracted.read_text(), vocabulary(self.pdk.descriptor)
-        )
+        spice = parse(block.name, extracted.read_text(), vocabulary(self.pdk))
         return report, list(spice.cards)
 
     def test_every_resistor_extracts_at_its_size_at_every_turn(self) -> None:
@@ -280,7 +278,7 @@ class TurnedPassivesTest(unittest.TestCase):
                     ("untold", None),
                 )
             )
-        vocabulary_ = vocabulary(self.pdk.descriptor)
+        vocabulary_ = vocabulary(self.pdk)
         width, length = self._size(
             list(parse(block.name, told, vocabulary_).cards), cell_name
         )
@@ -393,7 +391,7 @@ def layout():
         mim = self.pdk.capacitor_class("mim")
         spice = mim.descriptor.spice
         cell_name = mim.descriptor.extracted_cell or mim.descriptor.cell
-        unit_m = self.pdk.descriptor.simulation.length_unit_m
+        unit_m = pdk_lib.simulation_of(self.pdk).length_unit_m
         for c2 in ((6, 9), (8, 5)):
             with self.subTest(c2=c2):
                 netlist = Netlist()

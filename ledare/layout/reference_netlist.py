@@ -15,17 +15,18 @@ from __future__ import annotations
 
 from ledare.circuit import circuit_pb2
 from ledare.layout.dummies import ByModule, TurnedByModule, drawn
-from ledare.pdk import pdk_pb2
+from ledare.pdk import pdk as pdk_lib
 from ledare.toolbox.ngspice.compile.subcircuits import subcircuits
 
 
 def netlist(
     package: circuit_pb2.Package,
     dummies: ByModule,
-    pdk: pdk_pb2.Pdk,
+    pdk: pdk_lib.Pdk,
     turned: TurnedByModule | None = None,
 ) -> str:
-    """The reference netlist that LVS compares a layout with: every module
+    """The reference netlist that LVS compares a layout with, on `pdk`, its
+    descriptor and its simulator's configuration: every module
     of `package` as a subcircuit, with its cell's `dummies` and its turned
     capacitors (see `dummies.drawn`), by the deck compiler's writer of SPICE,
     as a layout's action writes it (`//ledare/toolbox/lvs:reference_netlist`)."""

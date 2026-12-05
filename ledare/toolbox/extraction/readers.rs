@@ -14,6 +14,7 @@ use circuit::devices;
 use external_spice::{Card as Parsed, Spice};
 use net_names::{Card, Raised};
 use pdk_rust_proto::ledare::Pdk;
+use simulation_rust_proto::ledare::Simulation;
 
 /// `line`'s words, as Python's `str.split()` parts them: at runs of
 /// whitespace, none empty.
@@ -456,9 +457,10 @@ pub fn plate_points(
     res_ext: &str,
     um_per_unit: f64,
     pdk: &Pdk,
+    simulation: &Simulation,
 ) -> Result<HashMap<String, (i64, i64)>, Raised> {
     let geometry = capacitor_cells(pdk);
-    let unit = pdk.simulation.length_unit_m;
+    let unit = simulation.length_unit_m;
     // A capacitor's `device` line: its words and its cell, none of another
     // line; read with its corner, in nm, line by line, as Python's generator
     // read them.

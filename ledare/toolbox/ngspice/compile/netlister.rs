@@ -19,7 +19,9 @@ use cell_devices_rust_proto::ledare::CellDevices;
 use circuit_rust_proto::ledare::{Module, Package, device, module};
 use external_spice::Spice;
 use ledare_literals::quoted;
-use pdk_rust_proto::ledare::{Pdk, mismatch_cell};
+use simulation_rust_proto::ledare::mismatch_cell;
+
+use crate::process::Process;
 
 use crate::gradient::{Gradient, Place};
 use crate::mismatch::{self, Dealer, Estimated, Unit};
@@ -45,7 +47,7 @@ pub struct Mismatch<'a> {
 impl<'a> Mismatch<'a> {
     pub fn new(
         dealer: &'a mut Dealer,
-        pdk: &Pdk,
+        pdk: &Process,
         units: &'a HashMap<String, Vec<Unit>>,
         estimated: &[Estimated],
     ) -> Result<Self, String> {
@@ -668,7 +670,7 @@ pub fn load_cell_devices(proto: &CellDevices) -> HashMap<String, Vec<String>> {
 pub fn lines_devices(
     module: &Module,
     lines: &[String],
-    pdk: Option<&Pdk>,
+    pdk: Option<&Process>,
     cache: Option<&mut SpiceCache>,
 ) -> Result<Vec<(String, String)>, String> {
     if let Some(module::Body::ExternalSpice(ext)) = &module.body {
@@ -833,7 +835,7 @@ pub struct CircuitContext<'a> {
 /// module.
 pub fn circuit(
     package: &Package,
-    pdk: Option<&Pdk>,
+    pdk: Option<&Process>,
     ctx: &mut CircuitContext<'_>,
 ) -> Result<String, String> {
     let mut package = package.clone();

@@ -65,6 +65,7 @@ exports_files(
         "gf180mcuD_resistor_currents.txtpb",
         "gf180mcuD_signoff.txtpb",
         "gf180mcuD_signoff_tool.txtpb",
+        "gf180mcuD_simulation.txtpb",
         "gf180mcuD_voltages.txtpb",
     ],
     visibility = ["//visibility:private"],
@@ -103,6 +104,18 @@ binary_proto(
     out = "gf180mcuD_signoff.binpb",
     message = "ledare.Signoff",
     proto = "//ledare/pdk:signoff_proto",
+)
+
+# The ngspice simulator's configuration (ledare/pdk/simulation.proto), which
+# the descriptor held until step 4 of proposals/pdk_packages.md, so that an
+# edit of it reruns no layout drawing (decisions/pdks_and_tools.md,
+# "`Simulation` is a file of its own, ...").
+binary_proto(
+    name = "gf180mcuD_simulation_binpb",
+    src = "gf180mcuD_simulation.txtpb",
+    out = "gf180mcuD_simulation.binpb",
+    message = "ledare.Simulation",
+    proto = "//ledare/pdk:simulation_proto",
 )
 
 binary_proto(
@@ -295,6 +308,7 @@ _SIGNOFF_ESTIMATE_TARGETS = [
         mismatch = mismatch,
         models = "@gf180mcu//:gf180mcuD_simulation",
         root = "@gf180mcu//:PDK_ROOT",
+        simulation = ":gf180mcuD_simulation_binpb",
         stress = [
             ":gf180mcuD_" + name + "_coefficients.binpb"
             for name in _STRESS_ESTIMATES
@@ -312,11 +326,13 @@ pdk_model_bins(
     out = "gf180mcuD_model_bins.binpb",
     descriptor = ":gf180mcuD_descriptor_binpb",
     models = ":gf180mcuD_models",
+    simulation = ":gf180mcuD_simulation_binpb",
 )
 
 ngspice_simulator(
     name = "ngspice",
     cell_devices = ":gf180mcuD_cell_devices_binpb",
+    config = ":gf180mcuD_simulation_binpb",
     estimates = _SIMULATOR_ESTIMATE_TARGETS,
     mismatch_models = ":gf180mcuD_mismatch_models",
     models = ":gf180mcuD_models",
@@ -893,6 +909,7 @@ py_library(
     testonly = True,
     data = [
         ":descriptor",
+        ":gf180mcuD_simulation_binpb",
         ":list",
         ":runfiles_manifest",
     ],
@@ -901,7 +918,10 @@ py_library(
 py_library(
     name = "gf180mcuD_descriptor",
     testonly = True,
-    data = [":gf180mcuD_descriptor_binpb"],
+    data = [
+        ":gf180mcuD_descriptor_binpb",
+        ":gf180mcuD_simulation_binpb",
+    ],
     deps = ["//ledare/pdk"],
 )
 

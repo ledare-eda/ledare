@@ -207,9 +207,7 @@ class CapacitorsCheckTest(unittest.TestCase):
         self.assertEqual(drc.violations, 0, drc)
         spice = directory / "schematic.spice"
         spice.write_text(
-            reference_netlist.netlist(
-                block.package, dummies.by_module(cell), pdk.descriptor
-            )
+            reference_netlist.netlist(block.package, dummies.by_module(cell), pdk)
         )
         lvs = lvs_check.lvs_report(
             runfile(MAGIC),

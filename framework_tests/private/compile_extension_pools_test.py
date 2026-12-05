@@ -28,6 +28,7 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
+from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
 from ledare.spec.measurements import protocol_pb2
@@ -129,6 +130,15 @@ class CompileExtensionPoolsSmokeTest(unittest.TestCase):
                         needs_cd = _compile.needs_cell_devices(plans_bytes)
                         self.assertEqual(needs_cd, type_name == "output_noise")
 
+                        # The PDK's simulator's configuration, which every
+                        # entry point compiles on beside the inputs'
+                        # descriptor.
+                        simulation_bytes = pdk_lib.simulation_of(
+                            pdk_testing.load(expected_pdk)
+                        ).SerializeToString(deterministic=True)
+                        simulation_path = Path(temporary, "simulation.binpb")
+                        simulation_path.write_bytes(simulation_bytes)
+
                         # 1. Standalone `:compile_rust` CLI output.
                         if out_path.exists():
                             out_path.unlink()
@@ -138,6 +148,7 @@ class CompileExtensionPoolsSmokeTest(unittest.TestCase):
                                 f"--inputs={inputs_path}",
                                 f"--plans={plans_path}",
                                 f"--responses={out_path}",
+                                f"--simulation={simulation_path}",
                                 "--read-back=show",
                                 f"--cell-devices={cd_path}",
                             ],
@@ -194,6 +205,7 @@ class CompileExtensionPoolsSmokeTest(unittest.TestCase):
                             plans_bytes,
                             read_back="show",
                             cell_devices=cd_bytes if needs_cd else None,
+                            simulation=simulation_bytes,
                             subset=False,
                         )
                         self.assertEqual(_digest(direct_bytes), cli_summary)
@@ -213,6 +225,7 @@ class CompileExtensionPoolsSmokeTest(unittest.TestCase):
                                     plans_bytes,
                                     read_back="show",
                                     cell_devices=None,
+                                    simulation=simulation_bytes,
                                     subset=False,
                                 )
                             self.assertEqual(str(err.exception), expected_err)

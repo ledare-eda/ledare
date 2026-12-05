@@ -37,7 +37,8 @@ from unittest import mock
 from python.runfiles import runfiles
 
 from ledare.circuit import circuit_pb2
-from ledare.pdk import cell_devices_pb2
+from ledare.pdk import cell_devices_pb2, simulation_pb2
+from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import Pdk
 from ledare.quantity.quantity import Quantity
@@ -148,6 +149,24 @@ def _params() -> AmplifierOffsetParameters:
     return AmplifierOffsetParameters(inp=Net(name="inp"), held=Net(name="out"))
 
 
+def _simulation(compile_inputs: bytes) -> simulation_pb2.Simulation | None:
+    """The simulator's configuration of the PDK that `compile_inputs` name,
+    of the two PDKs' own, which the compiler takes beside them; None of
+    inputs that name no PDK, or that don't decode."""
+    try:
+        name = _compile.pdk_name(compile_inputs)
+    except ValueError:
+        return None
+    by_name = {pdk.name: pdk for pdk in (_GF, _SKY)}
+    return pdk_lib.simulation_of(by_name[name]) if name in by_name else None
+
+
+def _simulation_bytes(compile_inputs: bytes) -> bytes | None:
+    """`_simulation`, serialized, as the extension takes it."""
+    found = _simulation(compile_inputs)
+    return found.SerializeToString(deterministic=True) if found is not None else None
+
+
 def _cli_compile_rust(
     inputs_bytes: bytes,
     plans_bytes: bytes,
@@ -162,8 +181,10 @@ def _cli_compile_rust(
         inputs_file = Path(temporary, "inputs.binpb")
         plans_file = Path(temporary, "plans.binpb")
         out_file = Path(temporary, "responses.binpb")
+        simulation_file = Path(temporary, "simulation.binpb")
         inputs_file.write_bytes(inputs_bytes)
         plans_file.write_bytes(plans_bytes)
+        simulation_file.write_bytes(_simulation_bytes(inputs_bytes) or b"")
         argv = [
             str(binary),
             f"--inputs={inputs_file}",
@@ -171,6 +192,7 @@ def _cli_compile_rust(
             f"--responses={out_file}",
             f"--read-back={read_back}",
             f"--cell-devices={cd_path}",
+            f"--simulation={simulation_file}",
         ]
         if subset:
             argv.append("--subset")
@@ -240,7 +262,7 @@ class CompileExtensionParityTest(unittest.TestCase):
         (base,) = nominal.resolve(_GF)
         fixture_msg = fixture_proto(bench)
         requests = protocol_pb2.Requests(
-            views={"bench": fixture_view(fixture_msg, _GF.descriptor)},
+            views={"bench": fixture_view(fixture_msg, _GF)},
             requests=[
                 protocol_pb2.Request(
                     id="amp",
@@ -273,13 +295,17 @@ class CompileExtensionParityTest(unittest.TestCase):
         self.assertFalse(_compile.needs_cell_devices(plans_bytes))
         self.assertEqual(_compile.pdk_name(inputs_bytes), "gf180mcuD")
 
-        ext_bytes = _compile.compile_bytes(inputs_bytes, plans_bytes)
+        ext_bytes = _compile.compile_bytes(
+            inputs_bytes, plans_bytes, simulation=_simulation_bytes(inputs_bytes)
+        )
         self.assertEqual(ext_bytes, cli_bytes)
 
         with mock.patch.object(
             runfiles, "Create", side_effect=AssertionError("must not touch runfiles")
         ):
-            wrapper_bytes = compile_rust.compile_bytes(inputs_bytes, plans_bytes)
+            wrapper_bytes = compile_rust.compile_bytes(
+                inputs_bytes, plans_bytes, simulation=_simulation(inputs_bytes)
+            )
         self.assertEqual(wrapper_bytes, cli_bytes)
 
     def test_full_analysis_and_condition_matrix_matches_cli_byte_for_byte(self) -> None:
@@ -335,7 +361,7 @@ class CompileExtensionParityTest(unittest.TestCase):
             ("mc", mc_condition, (Simulation((Op(),)),)),
             ("gradient", grad_condition, (Simulation((Op(),)),)),
         ]
-        view = fixture_view(fixture_msg, _GF.descriptor, ("XDIV.mid",))
+        view = fixture_view(fixture_msg, _GF, ("XDIV.mid",))
         gf_cd_path = found_program(_GF_CELL_DEVICES)
         gf_cd_bytes = gf_cd_path.read_bytes()
 
@@ -380,6 +406,7 @@ class CompileExtensionParityTest(unittest.TestCase):
                     inputs_bytes,
                     plans_bytes,
                     cell_devices=gf_cd_bytes if is_noise else None,
+                    simulation=_simulation_bytes(inputs_bytes),
                 )
                 self.assertEqual(ext_bytes, cli_bytes)
 
@@ -392,7 +419,9 @@ class CompileExtensionParityTest(unittest.TestCase):
                         side_effect=AssertionError("must not touch runfiles"),
                     ):
                         got_bytes = compile_rust.compile_bytes(
-                            inputs_bytes, plans_bytes
+                            inputs_bytes,
+                            plans_bytes,
+                            simulation=_simulation(inputs_bytes),
                         )
                 else:
                     got_bytes = compile_rust.compile_bytes(
@@ -426,9 +455,17 @@ class CompileExtensionParityTest(unittest.TestCase):
         pl_b = plans_op.SerializeToString(deterministic=True)
         rc, cli_show, stderr = _cli_compile_rust(in_b, pl_b, read_back="show")
         self.assertEqual(rc, 0, stderr)
-        self.assertEqual(_compile.compile_bytes(in_b, pl_b, read_back="show"), cli_show)
         self.assertEqual(
-            compile_rust.compile_bytes(in_b, pl_b, read_back="show"), cli_show
+            _compile.compile_bytes(
+                in_b, pl_b, read_back="show", simulation=_simulation_bytes(in_b)
+            ),
+            cli_show,
+        )
+        self.assertEqual(
+            compile_rust.compile_bytes(
+                in_b, pl_b, read_back="show", simulation=_simulation(in_b)
+            ),
+            cli_show,
         )
         rc_bad, _, stderr_bad = _cli_compile_rust(in_b, pl_b, read_back="unknown_rb")
         self.assertEqual(rc_bad, 1)
@@ -436,18 +473,22 @@ class CompileExtensionParityTest(unittest.TestCase):
         with self.assertRaisesRegex(
             ValueError, "unknown read-back source 'unknown_rb'"
         ):
-            _compile.compile_bytes(in_b, pl_b, read_back="unknown_rb")
+            _compile.compile_bytes(
+                in_b, pl_b, read_back="unknown_rb", simulation=_simulation_bytes(in_b)
+            )
         with self.assertRaisesRegex(
             ProtocolError, "unknown read-back source 'unknown_rb'"
         ):
-            compile_rust.compile_bytes(in_b, pl_b, read_back="unknown_rb")
+            compile_rust.compile_bytes(
+                in_b, pl_b, read_back="unknown_rb", simulation=_simulation(in_b)
+            )
 
     def test_sky130_noise_lazy_runfiles_matches_cli_byte_for_byte(self) -> None:
         bench = _testbench(_SKY)
         fixture_msg = fixture_proto(bench)
         (base,) = nominal.resolve(_SKY)
         requests = protocol_pb2.Requests(
-            views={"bench": fixture_view(fixture_msg, _SKY.descriptor)},
+            views={"bench": fixture_view(fixture_msg, _SKY)},
             requests=[
                 protocol_pb2.Request(
                     id="sky_noise",
@@ -487,13 +528,18 @@ class CompileExtensionParityTest(unittest.TestCase):
         # Direct extension call with cell_devices=None refuses loudly instead of
         # silently omitting noise totals.
         with self.assertRaisesRegex(ValueError, "cell_devices"):
-            _compile.compile_bytes(inputs_bytes, plans_bytes, cell_devices=None)
+            _compile.compile_bytes(
+                inputs_bytes,
+                plans_bytes,
+                cell_devices=None,
+                simulation=_simulation_bytes(inputs_bytes),
+            )
 
     def test_two_stage_search_plan_and_advance_done_match_cli_bytes(self) -> None:
         bench = _testbench(_GF)
         fixture_msg = fixture_proto(bench)
         (base,) = nominal.resolve(_GF)
-        view = fixture_view(fixture_msg, _GF.descriptor)
+        view = fixture_view(fixture_msg, _GF)
         compile_inputs = protocol_pb2.CompileInputs(
             pdk=_GF.descriptor,
             fixtures={"bench": fixture_msg},
@@ -520,7 +566,12 @@ class CompileExtensionParityTest(unittest.TestCase):
         plans0_bytes = plans0.SerializeToString(deterministic=True)
         rc, cli0, stderr = _cli_compile_rust(inputs_bytes, plans0_bytes)
         self.assertEqual(rc, 0, stderr)
-        self.assertEqual(_compile.compile_bytes(inputs_bytes, plans0_bytes), cli0)
+        self.assertEqual(
+            _compile.compile_bytes(
+                inputs_bytes, plans0_bytes, simulation=_simulation_bytes(inputs_bytes)
+            ),
+            cli0,
+        )
 
         req1 = protocol_pb2.Requests(
             views={"bench": view},
@@ -541,7 +592,13 @@ class CompileExtensionParityTest(unittest.TestCase):
         rc, cli1, stderr = _cli_compile_rust(inputs_bytes, plans1_bytes, subset=True)
         self.assertEqual(rc, 0, stderr)
         self.assertEqual(
-            _compile.compile_bytes(inputs_bytes, plans1_bytes, subset=True), cli1
+            _compile.compile_bytes(
+                inputs_bytes,
+                plans1_bytes,
+                subset=True,
+                simulation=_simulation_bytes(inputs_bytes),
+            ),
+            cli1,
         )
 
     def test_explicit_cell_devices_forms_match_cli_bytes(self) -> None:
@@ -549,7 +606,7 @@ class CompileExtensionParityTest(unittest.TestCase):
         fixture_msg = fixture_proto(bench)
         (base,) = nominal.resolve(_GF)
         requests = protocol_pb2.Requests(
-            views={"bench": fixture_view(fixture_msg, _GF.descriptor)},
+            views={"bench": fixture_view(fixture_msg, _GF)},
             requests=[
                 protocol_pb2.Request(
                     id="n",
@@ -612,7 +669,10 @@ class CompileExtensionParityTest(unittest.TestCase):
                 ):
                     with self.subTest(form=label):
                         got = compile_rust.compile_bytes(
-                            inputs_bytes, plans_bytes, cell_devices=arg
+                            inputs_bytes,
+                            plans_bytes,
+                            cell_devices=arg,
+                            simulation=_simulation(inputs_bytes),
                         )
                         self.assertEqual(got, cli_bytes)
                         parsed = protocol_pb2.Responses.FromString(got)
@@ -624,13 +684,19 @@ class CompileExtensionParityTest(unittest.TestCase):
                 # Explicit empty cell_devices ({} or b"") succeeds without runfiles.
                 self.assertEqual(
                     compile_rust.compile_bytes(
-                        inputs_bytes, plans_bytes, cell_devices=b""
+                        inputs_bytes,
+                        plans_bytes,
+                        cell_devices=b"",
+                        simulation=_simulation(inputs_bytes),
                     ),
                     cli_empty,
                 )
                 self.assertEqual(
                     compile_rust.compile_bytes(
-                        inputs_bytes, plans_bytes, cell_devices={}
+                        inputs_bytes,
+                        plans_bytes,
+                        cell_devices={},
+                        simulation=_simulation(inputs_bytes),
                     ),
                     cli_empty,
                 )
@@ -748,11 +814,15 @@ class CompileExtensionPairingIsolationAndRefusalsTest(unittest.TestCase):
                 self.assertIn(expected_msg, stderr)
 
                 with self.assertRaises(ValueError) as ext_ctx:
-                    _compile.compile_bytes(in_b, pl_b, subset=subset)
+                    _compile.compile_bytes(
+                        in_b, pl_b, subset=subset, simulation=_simulation_bytes(in_b)
+                    )
                 self.assertIn(expected_msg, str(ext_ctx.exception))
 
                 with self.assertRaises(ProtocolError) as wrap_ctx:
-                    compile_rust.compile_bytes(in_b, pl_b, subset=subset)
+                    compile_rust.compile_bytes(
+                        in_b, pl_b, subset=subset, simulation=_simulation(in_b)
+                    )
                 self.assertIn(expected_msg, str(wrap_ctx.exception))
 
         # subset=True accepts both strict subsets and empty plans, matching CLI.
@@ -766,10 +836,16 @@ class CompileExtensionPairingIsolationAndRefusalsTest(unittest.TestCase):
                 rc, cli_bytes, stderr = _cli_compile_rust(ci_ab, pl_b, subset=True)
                 self.assertEqual(rc, 0, stderr)
                 self.assertEqual(
-                    _compile.compile_bytes(ci_ab, pl_b, subset=True), cli_bytes
+                    _compile.compile_bytes(
+                        ci_ab, pl_b, subset=True, simulation=_simulation_bytes(ci_ab)
+                    ),
+                    cli_bytes,
                 )
                 self.assertEqual(
-                    compile_rust.compile_bytes(ci_ab, pl_b, subset=True), cli_bytes
+                    compile_rust.compile_bytes(
+                        ci_ab, pl_b, subset=True, simulation=_simulation(ci_ab)
+                    ),
+                    cli_bytes,
                 )
 
     def test_passthrough_and_per_call_error_isolation_match_cli_bytes(self) -> None:
@@ -837,8 +913,14 @@ class CompileExtensionPairingIsolationAndRefusalsTest(unittest.TestCase):
         pl_b = plans.SerializeToString(deterministic=True)
         rc, cli_bytes, stderr = _cli_compile_rust(in_b, pl_b)
         self.assertEqual(rc, 0, stderr)
-        self.assertEqual(_compile.compile_bytes(in_b, pl_b), cli_bytes)
-        self.assertEqual(compile_rust.compile_bytes(in_b, pl_b), cli_bytes)
+        self.assertEqual(
+            _compile.compile_bytes(in_b, pl_b, simulation=_simulation_bytes(in_b)),
+            cli_bytes,
+        )
+        self.assertEqual(
+            compile_rust.compile_bytes(in_b, pl_b, simulation=_simulation(in_b)),
+            cli_bytes,
+        )
 
         # Noise plan with no PDK in CompileInputs skips runfiles and isolates
         # "compile inputs name no PDK" in Response.error, matching CLI.
@@ -882,7 +964,9 @@ class CompileExtensionPairingIsolationAndRefusalsTest(unittest.TestCase):
             "Create",
             side_effect=AssertionError("no PDK must not touch runfiles"),
         ):
-            got_no_pdk = compile_rust.compile_bytes(in_no_pdk, pl_noise_b)
+            got_no_pdk = compile_rust.compile_bytes(
+                in_no_pdk, pl_noise_b, simulation=_simulation(in_no_pdk)
+            )
         self.assertEqual(got_no_pdk, cli_no_pdk)
         self.assertIn(
             "compile inputs name no PDK",
@@ -892,25 +976,33 @@ class CompileExtensionPairingIsolationAndRefusalsTest(unittest.TestCase):
     def test_upfront_refusals_for_read_back_and_corrupt_bytes(self) -> None:
         empty = b""
         with self.assertRaises(ValueError):
-            _compile.compile_bytes(empty, empty, read_back="bogus")
+            _compile.compile_bytes(
+                empty, empty, read_back="bogus", simulation=_simulation_bytes(empty)
+            )
         with self.assertRaises(ProtocolError):
-            compile_rust.compile_bytes(empty, empty, read_back="bogus")
+            compile_rust.compile_bytes(
+                empty, empty, read_back="bogus", simulation=_simulation(empty)
+            )
 
         corrupt = b"\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\x01"
         with self.assertRaises(ValueError):
-            _compile.compile_bytes(corrupt, empty)
+            _compile.compile_bytes(
+                corrupt, empty, simulation=_simulation_bytes(corrupt)
+            )
         with self.assertRaises(ValueError):
-            _compile.compile_bytes(empty, corrupt)
+            _compile.compile_bytes(empty, corrupt, simulation=_simulation_bytes(empty))
         with self.assertRaises(ValueError):
-            _compile.compile_bytes(empty, empty, cell_devices=corrupt)
+            _compile.compile_bytes(
+                empty, empty, cell_devices=corrupt, simulation=_simulation_bytes(empty)
+            )
         with self.assertRaises(ValueError):
             _compile.needs_cell_devices(corrupt)
         with self.assertRaises(ValueError):
             _compile.pdk_name(corrupt)
         with self.assertRaises(ProtocolError):
-            compile_rust.compile_bytes(corrupt, empty)
+            compile_rust.compile_bytes(corrupt, empty, simulation=_simulation(corrupt))
         with self.assertRaises(ProtocolError):
-            compile_rust.compile_bytes(empty, corrupt)
+            compile_rust.compile_bytes(empty, corrupt, simulation=_simulation(empty))
 
 
 if __name__ == "__main__":

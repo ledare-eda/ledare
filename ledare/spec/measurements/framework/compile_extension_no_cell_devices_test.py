@@ -115,7 +115,7 @@ class CompileExtensionNoCellDevicesTest(unittest.TestCase):
         (base,) = nominal.resolve(_GF)
         params = AmplifierOffsetParameters(inp=Net(name="inp"), held=Net(name="out"))
         requests = protocol_pb2.Requests(
-            views={"bench": fixture_view(fixture_msg, _GF.descriptor)},
+            views={"bench": fixture_view(fixture_msg, _GF)},
             requests=[
                 protocol_pb2.Request(
                     id="c",
@@ -178,6 +178,7 @@ class CompileExtensionNoCellDevicesTest(unittest.TestCase):
             ci_noise,
             plans_noise,
             cell_devices={core.descriptor.nmos.cell: ("m_explicit",)},
+            pdk=_GF,
         )
         self.assertEqual(
             compiled_explicit.responses[0].WhichOneof("outcome"), "planned"

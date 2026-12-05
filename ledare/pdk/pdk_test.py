@@ -22,6 +22,7 @@ from ledare.pdk import (
     section_files,
     signoff,
     signoff_pb2,
+    simulation_pb2,
 )
 from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import value_in
@@ -38,16 +39,15 @@ _OTHER_MODELS = "libs.tech/xyce"
 class DescriptorTest(unittest.TestCase):
     def test_lists_are_sorted(self) -> None:
         for name in _PDKS:
-            descriptor = pdk_testing.load(name).descriptor
+            loaded = pdk_testing.load(name)
+            descriptor = loaded.descriptor
+            simulation = pdk.simulation_of(loaded)
             for field in (
                 [c.name for c in descriptor.device_classes],
                 [c.name for c in descriptor.resistor_classes],
                 [c.name for c in descriptor.capacitor_classes],
-                [c.name for c in descriptor.simulation.corners],
-                *(
-                    [p.name for p in c.passive_corners]
-                    for c in descriptor.simulation.corners
-                ),
+                [c.name for c in simulation.corners],
+                *([p.name for p in c.passive_corners] for c in simulation.corners),
             ):
                 with self.subTest(pdk=name, field=field):
                     self.assertEqual(field, sorted(field))
@@ -58,7 +58,7 @@ class DescriptorTest(unittest.TestCase):
         `conditions.passive_corners()` names."""
         for name in _PDKS:
             loaded = pdk_testing.load(name)
-            corners = loaded.descriptor.simulation.corners
+            corners = pdk.simulation_of(loaded).corners
             self.assertEqual([c.name for c in corners], sorted(conditions.ALL_CORNERS))
             for corner in corners:
                 with self.subTest(pdk=name, corner=corner.name):
@@ -71,8 +71,8 @@ class DescriptorTest(unittest.TestCase):
     def test_library_sections_are_files_of_the_copies(self) -> None:
         for name in _PDKS:
             loaded = pdk_testing.load(name)
-            simulation = loaded.descriptor.simulation
-            libraries: list[pdk_pb2.LibSection] = list(simulation.always)
+            simulation = pdk.simulation_of(loaded)
+            libraries: list[simulation_pb2.LibSection] = list(simulation.always)
             for corner in simulation.corners:
                 libraries.extend(corner.libs)
                 for passives in corner.passive_corners:
@@ -116,15 +116,15 @@ class DescriptorTest(unittest.TestCase):
     ) -> None:
         """A mismatch that the copy of the models puts back is what the
         PDK's other models draw, as `Restored.expression` writes it, its
-        pair's coefficient the descriptor's figure: GF180MCU's Xyce models
-        give ppolyf_u `mis_r='agauss(0,var_r,1)'`,
+        pair's coefficient the figure of the simulator's configuration:
+        GF180MCU's Xyce models give ppolyf_u `mis_r='agauss(0,var_r,1)'`,
         `var_r='0.7071*par_r*1e-06/par_sqrtarea'`,
         `par_sqrtarea='sqrt(par*(r_l)*(r_w))'` and `par_r=0.021` on its
         .subckt line, so that a release that changes the figure or the form
         there fails here, while its ngspice models keep their 0."""
         for name in _PDKS:
             loaded = pdk_testing.load(name)
-            simulation = loaded.descriptor.simulation
+            simulation = pdk.simulation_of(loaded)
             for cell in simulation.mismatch_cells:
                 if not cell.HasField("restored"):
                     continue
@@ -202,14 +202,6 @@ class DescriptorTest(unittest.TestCase):
         )
         sky = pdk_testing.load("sky130A").descriptor.layout.intervening_rows
         self.assertEqual(list(sky.markers), [])
-
-    def test_verification_files_exist(self) -> None:
-        for name in _PDKS:
-            loaded = pdk_testing.load(name)
-            root = pdk.root(loaded)
-            verification = loaded.descriptor.verification
-            self.assertTrue((root / verification.magicrc).is_file())
-            self.assertTrue((root / verification.netgen_setup).is_file())
 
     def test_every_resistor_class_states_its_thermal_noise_with_source(self) -> None:
         for name in _PDKS:

@@ -151,7 +151,7 @@ def _synthetic_shown(
         analyses=[_transient_result(t, vin, vout, output)]
     )
     fixture = fixture_proto(_gates())
-    view = fixture_view(fixture, _PDK.descriptor)
+    view = fixture_view(fixture, _PDK)
     path = program(library_program("propagation_delay"))
     (extracted,) = run(
         path,

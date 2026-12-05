@@ -88,7 +88,8 @@ fn lower(values: impl Iterator<Item = f64>, unit: &str) -> Result<f64, Fault> {
 }
 
 /// The calibration of `plan` and its `batches`, each sample's difference,
-/// of the circuit `package` laid out on the PDK of `pdk` and extracted as
+/// of the circuit `package` laid out on the PDK of `pdk`, its descriptor with
+/// its simulator's configuration, and extracted as
 /// `spice`, reduced (calibration.py's `reduce`): held first to be of them,
 /// every sample of every unit there once, in the batch that owns its
 /// session, then each unit's population reduced in sample order, a
@@ -97,7 +98,7 @@ fn lower(values: impl Iterator<Item = f64>, unit: &str) -> Result<f64, Fault> {
 pub fn reduce(
     plan: &CalibrationPlan,
     batches: &[CalibrationBatch],
-    pdk: &pdk_rust_proto::ledare::Pdk,
+    pdk: &signoff_prepared::Process,
     package: &Package,
     spice: &str,
 ) -> Result<Reduced, Fault> {
@@ -111,7 +112,7 @@ pub fn reduce(
     }
     let count = batches[0].batch_count;
     let digest = plan_digest(plan);
-    let size = session_size(pdk);
+    let size = session_size(&pdk.simulation);
     let sessions = plan.samples.div_ceil(size);
     let units = plan.calibrations.len();
     let mut seen = std::collections::BTreeSet::new();

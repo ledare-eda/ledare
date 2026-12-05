@@ -159,6 +159,7 @@ rust_library(
         "//ledare/pdk:estimate_part_rust_proto",
         "//ledare/pdk:estimates_rust",
         "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:simulation_rust_proto",
         "//ledare/signoff:readings_rust",
         "//ledare/sim/compile:compile_rust_proto",
         "//ledare/sim/compile:session_buffa_proto",
@@ -183,12 +184,16 @@ rust_test(
     crate = ":prepared_rust",
     data = [
         "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+        "//pdks/gf180mcuD:gf180mcuD_simulation_binpb",
         "//pdks/sky130A:sky130A_descriptor_binpb",
+        "//pdks/sky130A:sky130A_simulation_binpb",
     ],
     edition = RUST_EDITION,
     env = {
         "GF180MCUD_DESCRIPTOR": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)",
+        "GF180MCUD_SIMULATION": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_simulation_binpb)",
         "SKY130A_DESCRIPTOR": "$(rlocationpath //pdks/sky130A:sky130A_descriptor_binpb)",
+        "SKY130A_SIMULATION": "$(rlocationpath //pdks/sky130A:sky130A_simulation_binpb)",
     },
     deps = [
         "//ledare/circuit:circuit_rust_proto",
@@ -234,6 +239,7 @@ rust_library(
         "//ledare/pdk:estimate_part_rust_proto",
         "//ledare/pdk:estimates_rust",
         "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:simulation_rust_proto",
         "//ledare/quantity:quantity_rust_proto",
         "//ledare/signoff:readings_rust",
         "//ledare/signoff/symmetry:calibration_rust_proto",
@@ -253,7 +259,9 @@ rust_library(
 _SYMMETRY_MEASURE_TEST_DATA = {
     "GF180MCUD_DESCRIPTOR": "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
     "GF180MCUD_ESTIMATED_RESISTOR_MISMATCH": "//pdks/gf180mcuD:gf180mcuD_estimated_resistor_mismatch_read_binpb",
+    "GF180MCUD_SIMULATION": "//pdks/gf180mcuD:gf180mcuD_simulation_binpb",
     "SKY130A_DESCRIPTOR": "//pdks/sky130A:sky130A_descriptor_binpb",
+    "SKY130A_SIMULATION": "//pdks/sky130A:sky130A_simulation_binpb",
 }
 
 _SYMMETRY_MEASURE_TEST_DEPS = [

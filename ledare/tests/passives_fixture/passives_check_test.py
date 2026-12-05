@@ -158,7 +158,7 @@ class PassivesCheckTest(unittest.TestCase):
         path = directory / f"{name}.gds"
         gds.write(cell, Tech(self.pdk), path)
         spice = directory / f"{name}.spice"
-        spice.write_text(subcircuits(block.package, self.pdk.descriptor))
+        spice.write_text(subcircuits(block.package, self.pdk))
         drc = drc_check.drc_report(self.pdk, path, directory / "drc")
         self.assertEqual(drc.violations, 0, f"{name}: {drc}")
         lvs = lvs_check.lvs_report(
@@ -319,9 +319,7 @@ class PassivesCheckTest(unittest.TestCase):
         netlist of `block` writes, in its units."""
         (written,) = [
             _sizes(line)
-            for line in subcircuits(block.package, self.pdk.descriptor)
-            .lower()
-            .splitlines()
+            for line in subcircuits(block.package, self.pdk).lower().splitlines()
             if cell in line
         ]
         return written

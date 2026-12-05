@@ -1,0 +1,10 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/pdk/simulation.proto
+# proto-message: ledare.Simulation
+#
+# A simulator's configuration as a textproto, which `ledare_simulator`
+# compiles (`simulator_txtpb_cell_devices_compiled_test`).
+
+mosfet_form: SUBCIRCUIT length_unit_m: 1e-6

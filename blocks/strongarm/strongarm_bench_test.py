@@ -124,6 +124,7 @@ class ThresholdStepTest(unittest.TestCase):
                 (response,) = compile_responses(
                     given.compile_inputs,
                     program.respond(DecisionThreshold(), given.requests),
+                    simulation=given.simulation,
                 ).responses
                 (simulation,) = response.planned.simulations
                 self.assertEqual(list(simulation.session.commands), [transient])

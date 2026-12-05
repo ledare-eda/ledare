@@ -21,6 +21,7 @@ mod _compile {
     use pyo3::types::PyBytes;
     use sim_compile::deck;
     use sim_compile::readback;
+    use simulation_rust_proto::ledare::Simulation;
 
     fn refused(why: impl Into<String>) -> PyErr {
         PyValueError::new_err(why.into())
@@ -33,22 +34,25 @@ mod _compile {
     /// Compiles `plans` (serialized `ledare.measurements.Responses`) against
     /// `compile_inputs` (serialized `ledare.measurements.CompileInputs`) into
     /// serialized `ledare.measurements.Responses`, using `read_back` (`"show"`)
-    /// and optional `cell_devices` (serialized `ledare.CellDevices`, required
+    /// optional `cell_devices` (serialized `ledare.CellDevices`, required
     /// when any planned simulation contains a `Noise` analysis and
-    /// `compile_inputs` names a PDK). Set `subset=True` for rounds after round
-    /// 0.
+    /// `compile_inputs` names a PDK), and `simulation` (serialized
+    /// `ledare.Simulation`, the PDK's simulator's configuration, required
+    /// where `compile_inputs` names a PDK). Set `subset=True` for rounds
+    /// after round 0.
     ///
     /// Raises `ValueError` on invalid `read_back`, undecodable protobufs,
     /// invalid call-id pairing, or missing `cell_devices` for a `Noise` plan.
     /// Per-call compilation errors are isolated in `Response.error`.
     #[pyfunction]
-    #[pyo3(signature = (compile_inputs, plans, *, read_back="show", cell_devices=None, subset=false))]
+    #[pyo3(signature = (compile_inputs, plans, *, read_back="show", cell_devices=None, simulation=None, subset=false))]
     fn compile_bytes<'py>(
         py: Python<'py>,
         compile_inputs: &[u8],
         plans: &[u8],
         read_back: &str,
         cell_devices: Option<&[u8]>,
+        simulation: Option<&[u8]>,
         subset: bool,
     ) -> PyResult<Bound<'py, PyBytes>> {
         let (chunks, total_len) = py
@@ -56,12 +60,16 @@ mod _compile {
                 let source = readback::named(read_back)?;
                 let loaded_cell_devices = cell_devices.map(deck::load_cell_devices).transpose()?;
                 let decoded_inputs = decode_msg::<CompileInputs>(compile_inputs, "CompileInputs")?;
+                let decoded_simulation = simulation
+                    .map(|bytes| decode_msg::<Simulation>(bytes, "Simulation"))
+                    .transpose()?;
                 let decoded_plans = decode_msg::<Responses>(plans, "Responses")?;
 
                 let mut chunks: Vec<Vec<u8>> = Vec::with_capacity(decoded_plans.responses.len());
                 let mut total_len: usize = 0;
                 match compile_each(
                     &decoded_inputs,
+                    decoded_simulation.as_ref(),
                     &decoded_plans,
                     source,
                     loaded_cell_devices.as_ref(),

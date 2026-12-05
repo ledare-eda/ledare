@@ -88,6 +88,15 @@ message Stage {
   // Authenticated records for every mismatch member digest active or introduced
   // in this stage, sorted by `digest` (empty when the stage has none).
   repeated MismatchMember mismatch_members = 7;
+  // SHA-256 hex digest of the canonical encoding of the decoded Preparation
+  // with Preparation.identity cleared and, in every invocation's
+  // `ledare.CalibrationState`, the fields that bind a symmetry pool's plan to
+  // what its identity is of cleared too: the plan's `identity_digest` and the
+  // batch's `plan_digest`, a digest of the plan. Equal on both sides where a
+  // stage's `plan_sha256` differs, the plans differ only where they bind the
+  // pool's identity, which `compare` reports apart. Empty in a listing
+  // written before it.
+  string unbound_plan_sha256 = 8;
 }
 
 message RequestDigest {

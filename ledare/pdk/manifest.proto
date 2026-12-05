@@ -63,6 +63,11 @@ message PdkManifest {
 
   // KLayout layer properties (`.lyp`) file, or empty if absent.
   string layer_properties = 12;
+
+  // Compiled `ledare.Simulation` `.binpb`, the simulator's configuration
+  // (`PdkInfo.simulator.config`, ledare/pdk/simulation.proto), or empty if
+  // the PDK names no simulator.
+  string simulation = 13;
 }
 
 // A test-only map from PDK short name to its `RLOCATION_PATH` manifest's

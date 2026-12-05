@@ -13,7 +13,7 @@ from pathlib import Path
 
 from google.protobuf import text_format
 
-from ledare.pdk import estimates_pb2, pdk_pb2
+from ledare.pdk import estimates_pb2, pdk_pb2, simulation_pb2
 from ledare.quantity.quantity import Quantity
 from ledare.toolbox.ngspice.models import mismatch_models, model_cards
 from ledare.toolbox.ngspice.models.mismatch_models import (
@@ -266,8 +266,10 @@ class TransformTest(unittest.TestCase):
 
     def test_an_added_mismatch_names_its_parameters(self) -> None:
         with self.assertRaisesRegex(MismatchModelsError, "mim's added mismatch"):
-            Added.of("mim", pdk_pb2.AddedMismatch(parameter="c_c0", area="c_area"), 1)
-        whole = pdk_pb2.AddedMismatch(
+            Added.of(
+                "mim", simulation_pb2.AddedMismatch(parameter="c_c0", area="c_area"), 1
+            )
+        whole = simulation_pb2.AddedMismatch(
             parameter="c_c0",
             area="c_area",
             parallel="par",
@@ -354,9 +356,11 @@ class TransformTest(unittest.TestCase):
     def test_a_restored_mismatch_names_its_parameters(self) -> None:
         with self.assertRaisesRegex(MismatchModelsError, "poly's restored mismatch"):
             Restored.of(
-                "poly", pdk_pb2.RestoredMismatch(parameter="mis_r", parallel="par"), 1
+                "poly",
+                simulation_pb2.RestoredMismatch(parameter="mis_r", parallel="par"),
+                1,
             )
-        whole = pdk_pb2.RestoredMismatch(
+        whole = simulation_pb2.RestoredMismatch(
             parameter="mis_r",
             area=["r_l", "r_w"],
             parallel="par",
@@ -367,24 +371,26 @@ class TransformTest(unittest.TestCase):
             restored = Restored.of("poly", whole, unit_m)
             self.assertEqual(restored.pair_um, 0.021)
             self.assertAlmostEqual(restored.um, um)
-        descriptor = pdk_pb2.Pdk()
-        descriptor.simulation.length_unit_m = 1
-        descriptor.simulation.mismatch_cells.add(cell="poly").restored.CopyFrom(whole)
-        self.assertEqual(Dealing.of(descriptor).added, {"poly": _RESTORED})
+        simulation = simulation_pb2.Simulation()
+        simulation.length_unit_m = 1
+        simulation.mismatch_cells.add(cell="poly").restored.CopyFrom(whole)
+        self.assertEqual(
+            Dealing.of(pdk_pb2.Pdk(), simulation).added, {"poly": _RESTORED}
+        )
 
     def test_an_estimate_of_a_listed_cell_is_an_error(self) -> None:
         """The PDK's own mismatch wins: an estimate fills only what it
         leaves out."""
-        descriptor = pdk_pb2.Pdk()
-        descriptor.simulation.mismatch_cells.add(cell="res", parameters=["mis_r"])
+        simulation = simulation_pb2.Simulation()
+        simulation.mismatch_cells.add(cell="res", parameters=["mis_r"])
         with self.assertRaisesRegex(MismatchModelsError, "the PDK's own wins"):
-            Dealing.of(descriptor, [_ESTIMATE])
+            Dealing.of(pdk_pb2.Pdk(), simulation, [_ESTIMATE])
         # Also one whose mismatch the copy puts back.
-        descriptor = pdk_pb2.Pdk()
-        descriptor.simulation.length_unit_m = 1
-        restored = descriptor.simulation.mismatch_cells.add(cell="res").restored
+        simulation = simulation_pb2.Simulation()
+        simulation.length_unit_m = 1
+        restored = simulation.mismatch_cells.add(cell="res").restored
         restored.CopyFrom(
-            pdk_pb2.RestoredMismatch(
+            simulation_pb2.RestoredMismatch(
                 parameter="mis_r",
                 area=["r_l"],
                 parallel="par",
@@ -392,8 +398,8 @@ class TransformTest(unittest.TestCase):
             )
         )
         with self.assertRaisesRegex(MismatchModelsError, "the PDK's own wins"):
-            Dealing.of(descriptor, [_ESTIMATE])
-        dealing = Dealing.of(pdk_pb2.Pdk(), [_ESTIMATE])
+            Dealing.of(pdk_pb2.Pdk(), simulation, [_ESTIMATE])
+        dealing = Dealing.of(pdk_pb2.Pdk(), simulation_pb2.Simulation(), [_ESTIMATE])
         self.assertEqual(dealing.cells, {"res": []})
         self.assertEqual(
             dealing.added["res"], Added("r_rsh0", ("r_l", "r_w"), "par", None)
@@ -430,16 +436,16 @@ class TransformTest(unittest.TestCase):
     def test_the_cell_that_magic_extracts_a_capacitor_as_varies_alike(self) -> None:
         descriptor = """
 capacitor_classes { name: "mim" cell: "mim" extracted_cell: "mim_extracted" }
-simulation {
-  length_unit_m: 1
-  mismatch_cells {
-    cell: "mim"
-    added {
-      parameter: "c_c0"
-      area: "c_area"
-      parallel: "par"
-      coefficient { value: 5.27 unit: "%*um" }
-    }
+"""
+        simulation = """
+length_unit_m: 1
+mismatch_cells {
+  cell: "mim"
+  added {
+    parameter: "c_c0"
+    area: "c_area"
+    parallel: "par"
+    coefficient { value: 5.27 unit: "%*um" }
   }
 }
 """
@@ -451,14 +457,21 @@ simulation {
             (spice / "models.spice").write_text(
                 _MIM + _MIM.replace("mim", "mim_extracted")
             )
-            # As the descriptor's compile writes it (`//tools/proto:binary_proto`).
+            # As the descriptor's and the simulator's configuration's
+            # compiles write them (`//tools/proto:binary_proto`).
             (Path(directory) / "pdk.binpb").write_bytes(
                 text_format.Parse(descriptor, pdk_pb2.Pdk()).SerializeToString()
+            )
+            (Path(directory) / "simulation.binpb").write_bytes(
+                text_format.Parse(
+                    simulation, simulation_pb2.Simulation()
+                ).SerializeToString()
             )
             output = Path(directory) / "out"
             main(
                 [
                     f"--descriptor={directory}/pdk.binpb",
+                    f"--simulation={directory}/simulation.binpb",
                     f"--root={root}",
                     "--variant=pdk",
                     f"--output={output}",

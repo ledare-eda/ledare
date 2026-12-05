@@ -16,14 +16,17 @@ use std::process::ExitCode;
 
 use circuit_rust_proto::ledare::Package;
 use pdk_rust_proto::ledare::Pdk;
+use simulation_rust_proto::ledare::Simulation;
 
 fn run() -> Result<String, String> {
     let mut circuit = None;
     let mut pdk = None;
+    let mut simulation = None;
     for argument in std::env::args().skip(1) {
         match argument.split_once('=') {
             Some(("--circuit", path)) => circuit = Some(path.to_string()),
             Some(("--pdk", path)) => pdk = Some(path.to_string()),
+            Some(("--simulation", path)) => simulation = Some(path.to_string()),
             _ => return Err(format!("{argument}: unknown argument")),
         }
     }
@@ -35,6 +38,8 @@ fn run() -> Result<String, String> {
         .map_err(|error| format!("--circuit: {error}"))?;
     let pdk = build_decode::decode::<Pdk>(&read(pdk, "--pdk")?)
         .map_err(|error| format!("--pdk: {error}"))?;
+    let simulation = build_decode::decode::<Simulation>(&read(simulation, "--simulation")?)
+        .map_err(|error| format!("--simulation: {error}"))?;
     let mut out = String::new();
     for module in &circuit.modules {
         let devices = match &module.body {
@@ -44,7 +49,8 @@ fn run() -> Result<String, String> {
             _ => &[],
         };
         for device in devices {
-            let card = bench_view::fill::card(device, &pdk).unwrap_or_else(|| "-".to_string());
+            let card = bench_view::fill::card(device, &pdk, &simulation)
+                .unwrap_or_else(|| "-".to_string());
             out.push_str(&format!("{} {} {card}\n", module.name, device.name));
         }
     }

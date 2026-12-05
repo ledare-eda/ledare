@@ -239,7 +239,7 @@ def coupling(
         else external_spice.parse(
             dut.module.name,
             dut.module.external_spice.spice,
-            external_spice.vocabulary(pdk.descriptor),
+            external_spice.vocabulary(pdk),
         )
     )
     capacitances = parasitics.capacitances(spice, names.flat_nets(source.package))
@@ -348,6 +348,7 @@ def block_under_test(
         run_cases(found_cases, report)
     found = dut_pb2.BlockUnderTest(
         pdk=pdk.descriptor,
+        simulation=pdk_lib.simulation_of(pdk),
         dut=fixture_proto(dut),
         parameters=parameters.SerializeToString(deterministic=True),
         requirements=requirements.SerializeToString(deterministic=True),

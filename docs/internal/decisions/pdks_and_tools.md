@@ -393,8 +393,9 @@ stage with the ngspice simulator's deck compiler, which
 each allowed to reach `ledare/toolbox/ngspice/compile` and nothing else of the
 toolbox; a target that depends on one of them is held to the rule
 (`//ledare/lint:pdk_names_refuses_toolbox_dep_through_exception_test`). The
-spec's conditions need none: they read the descriptor's `Simulation`, a
-framework format. A reader can run the rule's query:
+spec's conditions need none: they read the simulator's configuration,
+`ledare.Simulation`, a framework format until step 6 ("`Simulation` is a file of
+its own, ..."). A reader can run the rule's query:
 `attr(testonly, 0, kind(rule, //ledare/... - //ledare/toolbox/...)) intersect rdeps(//ledare/..., //ledare/toolbox/...)`,
 which gives the exception's four targets and `manual` fixtures that fail to
 build by design. *Rejected:* the framework's private defaults of the pools'
@@ -588,20 +589,23 @@ typed result, ..."), LVS's programs (`lvs_program` and `reference_netlist`) are
 the toolbox's own binaries since step 3.5 (signoff.md, "LVS is Magic extraction
 and netgen."), and fill's programs (`fill_program` and `fill_mirrored_program`)
 are the toolbox's own binaries since step 3.6 (layout_library.md, "A block
-carries its own fill, ..."). Until step 4.3b strips `Verification`'s dead tool
+carries its own fill, ..."). Step 4.3b stripped `Verification`'s dead tool
 fields (`magicrc`, `netgen_setup`, `extraction_magicrc`, and `fill`'s
-`klayout`/`magic` generator) from `pdk.proto`, `descriptor_agreement_test` in
-`ledare/toolbox/{extraction,lvs,fill}` holds each retained field equal to its
-tool's configuration. *Rejected:* keeping private fixed tool attributes on the
-layout rules (couples the framework to toolbox targets and prevents a PDK from
-naming its own tools); Bazel toolchain resolution (`proposals/pdk_packages.md`,
-decision 1: `ledare_pdk` returning `PdkInfo` supports per-target multi-PDK
-builds without global flags); defining an open layout-tool CLI interface in step
-3.1 (today's three programs have distinct command lines, and keeping them
-unchanged avoids reruns until each tool moves onto its own configuration);
-documenting "leave `exec_compatible_with` unset" without enforcing it at
-analysis (leaves a silent mixed-fleet mismatch where an explicit refusal costs
-no reruns).
+`klayout`/`magic` generator) from `pdk.proto`, reserving their numbers, with the
+`descriptor_agreement_test`s that held them equal to the tools' configurations
+until then; `KlayoutFill` and `MagicFill` are the fill's configuration's own
+messages (`ledare/toolbox/fill/config.proto`), their fields' numbers kept, and
+the extraction check's and LVS check's last readers of the descriptor's files
+read the tools' configurations (`extraction_check.py`, `lvs_check.py`).
+*Rejected:* keeping private fixed tool attributes on the layout rules (couples
+the framework to toolbox targets and prevents a PDK from naming its own tools);
+Bazel toolchain resolution (`proposals/pdk_packages.md`, decision 1:
+`ledare_pdk` returning `PdkInfo` supports per-target multi-PDK builds without
+global flags); defining an open layout-tool CLI interface in step 3.1 (today's
+three programs have distinct command lines, and keeping them unchanged avoids
+reruns until each tool moves onto its own configuration); documenting "leave
+`exec_compatible_with` unset" without enforcing it at analysis (leaves a silent
+mixed-fleet mismatch where an explicit refusal costs no reruns).
 
 **A PDK names its simulator: a closed kind whose compile, merge and solve
 programs and model sets the pool rules take from `PdkInfo`
@@ -611,23 +615,23 @@ programs and model sets the pool rules take from `PdkInfo`
 carrying `compile`, `merge`, and `solve` executables (`cfg = "exec"`), ordinary
 and mismatch model sets (`models` and `mismatch_models`, keeping the two roles
 distinct), compiled subcircuit cell devices (`cell_devices`, `.txtpb` or
-`.binpb`), `config` (empty until step 4.3b moves simulator configuration out of
-the descriptor), and the PDK's mismatch and stress `ledare_estimate` targets
-(`estimates`, refusing `"signoff"` estimates and duplicates). `ledare_pdk` takes
-an optional `simulator` attribute (`PdkInfo.simulator`) in place of its removed
-`models`, `mismatch_models`, and `cell_devices` attributes: it fills
-`PdkInfo.models`, `PdkInfo.mismatch_models`, `PdkInfo.cell_devices`, and
-`PdkInfo.stress_coefficients` from the simulator so existing readers need not
-change, gathers `simulator.estimates` with `ledare_pdk.estimates` in sorted-name
-order while refusing duplicates across the two, and keeps `PdkInfo.installed`,
-the compiled list file, and both manifests byte-identical. The toolbox package
-`ledare/toolbox/ngspice` provides the `ngspice_simulator` macro (`defs.bzl`) and
-public aliases `:compile`, `:merge`, and `:kernel` pointing at today's targets
-so executable paths, command lines, inputs, outputs, and `actionKey`s remain
-unchanged (until step 4.2 moved the kernel to the toolbox's own
-`//ledare/toolbox/ngspice/solver:kernel`, rerunning every solver action once;
-netlists_and_simulation.md, "A solver action runs the kernel alone, ..."; and
-step 4.3a the compile and merge programs to its own
+`.binpb`), `config` (the PDK's `ledare.Simulation`, compiled, since step 4.3b:
+"`Simulation` is a file of its own, ..."), and the PDK's mismatch and stress
+`ledare_estimate` targets (`estimates`, refusing `"signoff"` estimates and
+duplicates). `ledare_pdk` takes an optional `simulator` attribute
+(`PdkInfo.simulator`) in place of its removed `models`, `mismatch_models`, and
+`cell_devices` attributes: it fills `PdkInfo.models`, `PdkInfo.mismatch_models`,
+`PdkInfo.cell_devices`, and `PdkInfo.stress_coefficients` from the simulator so
+existing readers need not change, gathers `simulator.estimates` with
+`ledare_pdk.estimates` in sorted-name order while refusing duplicates across the
+two, and keeps `PdkInfo.installed`, the compiled list file, and both manifests
+byte-identical. The toolbox package `ledare/toolbox/ngspice` provides the
+`ngspice_simulator` macro (`defs.bzl`) and public aliases `:compile`, `:merge`,
+and `:kernel` pointing at today's targets so executable paths, command lines,
+inputs, outputs, and `actionKey`s remain unchanged (until step 4.2 moved the
+kernel to the toolbox's own `//ledare/toolbox/ngspice/solver:kernel`, rerunning
+every solver action once; netlists_and_simulation.md, "A solver action runs the
+kernel alone, ..."; and step 4.3a the compile and merge programs to its own
 `//ledare/toolbox/ngspice/compile:compile_rust` and
 `//ledare/toolbox/ngspice/merge:preparation_merge`, and the models' rules,
 `pdk_models` and `pdk_model_bins`, to `//ledare/toolbox/ngspice/models`,
@@ -647,6 +651,49 @@ defining an open simulator interface in step 4.1 (keeping today's closed
 `ngspice` interface and command lines avoids simulation reruns while the
 framework switches onto `PdkInfo.simulator` ahead of moving the programs in
 steps 4.2 and 4.3a).
+
+**`Simulation` is a file of its own, the ngspice simulator's configuration, in a
+framework format until step 6 splits it (proposals/pdk_packages.md, step
+4.3b).** The message leaves the descriptor as it was, its fields' numbers and
+its package kept, in `ledare/pdk/simulation.proto`, which pdk.proto doesn't
+import; the descriptor reserves its field 7. Each PDK's package states it in
+`pdks/<pdk>/<pdk>_simulation.txtpb`, which `binary_proto` compiles and
+`ngspice_simulator(config = ...)` takes as `PdkInfo.simulator.config`, and the
+PDK's manifest names it (`PdkManifest.simulation`). It holds what the
+descriptor's `Simulation` stated and nothing else: no model text, which stays in
+the PDK's tree and Ledare's copies of it. Three facts about the models that any
+simulator's reader may need are the PDK's, not the simulator's, and move to the
+descriptor's top level: `nominal_temperature`, `diffusion_stress` and
+`diffusion_sheet_resistance` (the section "How the descriptor is tied to
+ngspice" of the proposal). Its readers read the file, each passed it by the rule
+that runs it: the spec's conditions and the places of a block's fingers
+(`conditions.py`, `places.py`, through `pdk.simulation_of`, which loads it from
+the manifest on first use); the deck compiler, an input of its own
+(`--simulation`), not a part of `CompileInputs.pdk`, so that the compile's
+inputs stay the framework's; the runner's figures and report, from the
+`BlockUnderTest` that the DUT writes (`simulation`); the spec view (`fill.rs`'s
+cards) and the sign-off table (`spec_held.rs`'s drawn mismatch), each by
+`--simulation`; Ledare's estimates' resting words (`estimates.py`,
+`estimates.rs`); the grammar of external SPICE (`external_spice`'s vocabulary
+takes the descriptor and the configuration); the extraction's and LVS's reading
+of sizes in the netlists' unit of length (`length_unit_m`); and the layout and
+symmetry pools, whose identities bind its bytes beside the descriptor's
+(`PoolIdentity.simulation`, and the calibration's `identity_digest`). A spec
+pool's identity is the hash of its first round's calls and compile inputs, which
+no longer carry it; the plan names the sessions that the compile writes with it
+by their digests. The drawing, DRC and fill, which read the descriptor, no
+longer read it, so that an edit of it reruns none of them; the extraction and
+LVS, which read its unit of length, rerun with what simulates. The same change
+stripped `Verification`'s tool fields, which the tools' configurations replaced
+in step 3 ("A PDK names its layout tools: ..."). *Rejected:* a format of the
+toolbox's, `ledare/toolbox/ngspice` owning the message (the framework reads
+seven of its facts until step 6 gives each a neutral form, the conditions'
+corners and samples per session, the DUT's places, the estimates' cells, the
+spec view's cards, the table's drawn mismatch and the extraction's and LVS's
+unit of length, each an exception to "Ledare's non-test code names no PDK or PDK
+package, ..."); keeping it in the descriptor until step 6 (every edit of a
+simulator's setting would keep rerunning every layout and sign-off of the PDK,
+and step 6 would rerun them all again to move it).
 
 **DRC, LVS and extraction depend on the PDK's files that their tools read, not
 on the PDK's whole tree, nor on Ledare's copies of its models.** DRC reads the
@@ -1996,28 +2043,39 @@ and makes a call, where it wouldn't consider a gap at all. An estimate fills
 only what the PDK leaves out, a figure that it answers unchecked or data that
 its models lack; the estimates' test fails one of what the PDK gives, and the
 copy of the models fails to build where the models come to draw a mismatch of a
-cell that the descriptor doesn't list (netlists_and_simulation.md, "A cell whose
-models draw no mismatch gets one from the PDK's documented matching, or, where
-it documents none, from Ledare's estimate"), so that the change that brings the
-PDK's figure into its files retires the estimate in the same change. An estimate
-loosens no figure that Ledare holds, and fills no figure by which drawing reads,
-so that no layout depends on one, nor on a block's decline of one or its own
-figure in its place, each with a reason (blocks.md, "A block declines one of
-Ledare's estimates ..."). Ledare's readings of a figure that a PDK's files
-publish, as the MIM capacitor's matching on gf180mcuD, stay the PDK's answers,
-in the descriptor, as the user decided on 2026-10-31, and the results that rest
-on one name it as Ledare's reading. G13's width, the low end of GF180MCU 5.3
-item 2's 10 % to 20 %, is such a reading, in the descriptor on the same ground
-(`relaxed_line_width_percent`), which drawing reads, and the sign-off names it
-as Ledare's (layout_library.md, "A finished cell draws G13's wider metal lines
-and cut end pads by default ..."). *Rejected:* each estimate in the descriptor
-or the sign-off file, marked as Ledare's (the user's words; a mark is easier to
-miss than a file of its own, and an edit of the descriptor reruns every program
-of both PDKs); estimates in `blocks`, as `blocks/process.py` states the
-gradients (Ledare's copy of the models and its checks read an estimate, and
-ledare never depends on blocks; the gradients are a budget of the design, where
-an estimate is of the PDK); one file for every PDK (an estimate fills one PDK's
-gap, which that PDK's update retires).
+cell that the simulator's configuration doesn't list
+(netlists_and_simulation.md, "A cell whose models draw no mismatch gets one from
+the PDK's documented matching, or, where it documents none, from Ledare's
+estimate"), so that the change that brings the PDK's figure into its files
+retires the estimate in the same change. An estimate loosens no figure that
+Ledare holds, and fills no figure by which drawing reads, so that no layout
+depends on one, nor on a block's decline of one or its own figure in its place,
+each with a reason (blocks.md, "A block declines one of Ledare's estimates
+..."). The estimates of mismatch and stress are the simulator's, as what they
+fill is in its configuration: they are declared on the simulator
+(`ledare_simulator.estimates`, which refuses a sign-off estimate), the copy of
+the models and the deck compiler read them with the configuration's cells
+(`mismatch_cells`, `stress_subcircuits`), and an estimate's resting words read
+the configuration's cells (`estimates.py`'s `resting`), so that a PDK whose
+simulator is another needs none of them; the sign-off's estimates stay
+`ledare_pdk.estimates`', apart from any simulator. Ledare's readings of a figure
+that a PDK's files publish, as the MIM capacitor's matching on gf180mcuD, stay
+the PDK's answers, as the user decided on 2026-10-31, in the simulator's
+configuration where the simulator reads them (the MIM's `mismatch_cells` entry,
+in the descriptor until step 4.3b: "`Simulation` is a file of its own, ..."),
+and the results that rest on one name it as Ledare's reading. G13's width, the
+low end of GF180MCU 5.3 item 2's 10 % to 20 %, is such a reading, in the
+descriptor on the same ground (`relaxed_line_width_percent`), which drawing
+reads, and the sign-off names it as Ledare's (layout_library.md, "A finished
+cell draws G13's wider metal lines and cut end pads by default ...").
+*Rejected:* each estimate in the descriptor or the sign-off file, marked as
+Ledare's (the user's words; a mark is easier to miss than a file of its own, and
+an edit of the descriptor reruns every program of both PDKs); estimates in
+`blocks`, as `blocks/process.py` states the gradients (Ledare's copy of the
+models and its checks read an estimate, and ledare never depends on blocks; the
+gradients are a budget of the design, where an estimate is of the PDK); one file
+for every PDK (an estimate fills one PDK's gap, which that PDK's update
+retires).
 
 **A figure that a PDK's own other models and its model document give is the
 PDK's, though the models that Ledare simulates leave it out without a stated
@@ -2031,14 +2089,15 @@ for pplus_u/npolyf_u/ppolyf_u/nplus_u"; its ngspice models set that mismatch to
 in the PDK's own files and model document, for the devices that it names, as
 Ledare takes the MIM's matching from GF's electrical specification and the
 voltage figures and electromigration limits from its design manual, not from its
-ngspice models. So gf180mcuD's descriptor holds it, for ppolyf_u, its `poly_p`,
-with its source and a comment that the ngspice port's 0 has no reason that is
-known, and the copy of the models puts it back (netlists_and_simulation.md, "A
-cell whose models set to 0 a mismatch that the PDK's other models draw ...");
-ppolyf_u_1k, which GF's model document marks N, keeps Ledare's estimate.
-*Rejected* (decision 1's (b)): what counts is what the models that Ledare
-simulates draw, the Xyce figures an estimate's basis, the same PDK's figure (it
-would name as Ledare's a figure that GF publishes for the device).
+ngspice models. So gf180mcuD's simulator's configuration holds it (its
+descriptor until step 4.3b), for ppolyf_u, its `poly_p`, with its source and a
+comment that the ngspice port's 0 has no reason that is known, and the copy of
+the models puts it back (netlists_and_simulation.md, "A cell whose models set to
+0 a mismatch that the PDK's other models draw ..."); ppolyf_u_1k, which GF's
+model document marks N, keeps Ledare's estimate. *Rejected* (decision 1's (b)):
+what counts is what the models that Ledare simulates draw, the Xyce figures an
+estimate's basis, the same PDK's figure (it would name as Ledare's a figure that
+GF publishes for the device).
 
 **Each estimate says what the PDK publishes of it, what it rests on, a basis of
 a kind that the results quote, and how firm it is, in one of two words, "the PDK

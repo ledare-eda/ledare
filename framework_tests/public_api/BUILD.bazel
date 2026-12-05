@@ -301,6 +301,7 @@ ngspice_simulator(
     name = "public_ngspice_simulator",
     testonly = True,
     cell_devices = "//pdks/gf180mcuD:gf180mcuD_cell_devices_binpb",
+    config = "//pdks/gf180mcuD:gf180mcuD_simulation_binpb",
     mismatch_models = "//pdks/gf180mcuD:gf180mcuD_mismatch_models",
     models = "//pdks/gf180mcuD:gf180mcuD_models",
 )

@@ -4,7 +4,8 @@
 //! The crate's tests' fixtures: a block's spec's hooks given by hand
 //! (`Fixed`), of signoff_measure's current mirror, fed in its testbench
 //! (testing.rs's `fed`); and gf180mcuD's pool's answers, with its
-//! descriptor (stage_testing.rs's `gf180`), with which a pool is planned
+//! descriptor and simulator's configuration (stage_testing.rs's
+//! `gf180_process`), with which a pool is planned
 //! (`given`). The stages' fixtures that signoff_prepared's tests share,
 //! stage_testing.rs's, are here too.
 
@@ -20,15 +21,16 @@ use spec_fixtures::compile;
 
 use crate::layout_pool::Given;
 pub use crate::stage_testing::{
-    Scratch, gf180, operating_point, runfile, runfile_path, write_result,
+    Scratch, gf180_process, operating_point, runfile, runfile_path, write_result,
 };
 use crate::testing::{fed, mirror};
+use sim_compile::process::Process;
 
-/// gf180mcuD's descriptor without the passive corners `missing` beside its
-/// MOSFET corner "tt", as a PDK that lacks them.
-pub fn gf180_without(missing: &[&str]) -> pdk_rust_proto::ledare::Pdk {
-    let mut pdk = gf180();
-    for corner in &mut pdk.simulation.get_or_insert_default().corners {
+/// gf180mcuD without the passive corners `missing` beside its MOSFET
+/// corner "tt" in its simulator's configuration, as a PDK that lacks them.
+pub fn gf180_without(missing: &[&str]) -> Process {
+    let mut pdk = gf180_process();
+    for corner in &mut pdk.simulation.corners {
         if corner.name == "tt" {
             corner
                 .passive_corners
@@ -144,11 +146,12 @@ impl HooksSource for Fixed {
 /// with its pool's answers, of the first `max_conditions` conditions of its
 /// use; its spec's files, which `Fixed` stands for, none.
 pub fn given(max_conditions: Option<usize>) -> Given {
-    let pdk = gf180();
+    let pdk = gf180_process();
     let answers = answers();
     Given {
         block: "//t:mirror".to_string(),
-        pdk_bytes: pdk.encode_to_vec(),
+        pdk_bytes: pdk.descriptor.encode_to_vec(),
+        simulation_bytes: pdk.simulation.encode_to_vec(),
         pdk,
         circuit_bytes: mirror().encode_to_vec(),
         circuit: mirror(),

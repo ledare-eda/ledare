@@ -25,6 +25,7 @@ use buffa::{Message, MessageField};
 use pdk_rust_proto::ledare::Pdk;
 use preparation_rust_proto::ledare::spec::{Preparation, PreparedInvocation};
 use sha2::{Digest, Sha256};
+use simulation_rust_proto::ledare::Simulation;
 use spec_format::MeasurementType;
 
 use crate::compile;
@@ -47,14 +48,14 @@ pub struct First {
 }
 
 /// `inputs` without the typed results of its fixtures' extracted modules
-/// (`Annotated.extraction`), and without an annotation that holds nothing
-/// else, which a pool's identity binds in their place: each such module's
-/// text is what the module's decks are of, as the deck compiler compiles an
-/// extraction's cards only where they are the cards that the grammar parses
-/// of the text, of the module's ports (ledare/sim/compile/extracted.rs,
-/// spice_writer.rs's `SpiceCache`), so that a pool's plans are the bytes
-/// that they were before the extraction was typed (proposals/pdk_packages.md,
-/// step 3).
+/// (`Annotated.extraction`), and without an annotation that holds nothing else,
+/// which a pool's identity binds in their place: each such module's text is
+/// what the module's decks are of, as the deck compiler compiles an
+/// extraction's cards only where they are the cards that the grammar parses of
+/// the text, of the module's ports
+/// (ledare/toolbox/ngspice/compile/extracted.rs, spice_writer.rs's
+/// `SpiceCache`), so that a pool's plans are the bytes that they were before
+/// the extraction was typed (proposals/pdk_packages.md, step 3).
 fn without_extractions(inputs: &protocol::CompileInputs) -> Cow<'_, protocol::CompileInputs> {
     let extracted = |fixture: &compile::Fixture| {
         (fixture.annotated.iter()).any(|annotated| annotated.extraction.is_set())
@@ -209,16 +210,17 @@ impl First {
 /// The decoded results of `invocation`'s last stage's sessions, each held
 /// first to what it read back of each finger's stress, by `cells`, as
 /// `data_of` holds them, and each plot read from its Arrow file and decoded
-/// using the simulation's
-/// fixture and planned probes (`plans`); or why they can't be given, in
-/// `data_of`'s words: the data's, or the machine's, which no call's refusal
-/// may hold.
+/// using the simulation's fixture and planned probes (`plans`), on the PDK
+/// with `simulation`, its simulator's configuration, by which an extracted
+/// module's cards parse; or why they can't be given, in `data_of`'s words:
+/// the data's, or the machine's, which no call's refusal may hold.
 pub fn stage_results(
     invocation: &PreparedInvocation,
     first: &First,
     plans: &StagePlans,
     results: &mut Results,
     cells: &BTreeMap<String, Coefficients>,
+    simulation: &Simulation,
     lookups: &mut LookupCache,
 ) -> Result<Vec<protocol::SimulationResult>, Unread> {
     let (type_name, fixture_name, fixture, pdk) =
@@ -257,7 +259,13 @@ pub fn stage_results(
             }
         }
         let lookup = lookups
-            .lookup(type_name, fixture_name, fixture, pdk, probes)
+            .lookup(
+                type_name,
+                fixture_name,
+                fixture,
+                pdk.map(|pdk| (pdk, simulation)),
+                probes,
+            )
             .map_err(Unread::Data)?;
         found.push(simulation_result(session, &result, &lookup)?);
     }
@@ -276,14 +284,23 @@ pub fn advances(
     plans: &StagePlans,
     results: &mut Results,
     cells: &BTreeMap<String, Coefficients>,
+    simulation: &Simulation,
 ) -> Result<BTreeMap<String, protocol::Requests>, String> {
     let mut calls = BTreeMap::new();
     let mut lookups = LookupCache::new();
     for invocation in previous.invocations.iter().filter(|i| !i.complete) {
         let advance = protocol::Advance {
             state: invocation.state.clone(),
-            results: stage_results(invocation, first, plans, results, cells, &mut lookups)
-                .map_err(|why| why.to_string())?,
+            results: stage_results(
+                invocation,
+                first,
+                plans,
+                results,
+                cells,
+                simulation,
+                &mut lookups,
+            )
+            .map_err(|why| why.to_string())?,
             stage: invocation.stages,
             ..Default::default()
         };
@@ -534,6 +551,7 @@ pub fn extractions(
     plans: &StagePlans,
     results: &mut Results,
     cells: &BTreeMap<String, Coefficients>,
+    simulation: &Simulation,
 ) -> Result<(BTreeMap<String, protocol::Requests>, protocol::Responses), String> {
     let mut calls = BTreeMap::new();
     let mut refused = protocol::Responses::default();
@@ -542,7 +560,15 @@ pub fn extractions(
         if !invocation.complete {
             return Err(format!("{}: {EXCEEDED}", invocation.id));
         }
-        match stage_results(invocation, first, plans, results, cells, &mut lookups) {
+        match stage_results(
+            invocation,
+            first,
+            plans,
+            results,
+            cells,
+            simulation,
+            &mut lookups,
+        ) {
             Ok(found) => {
                 let state = MessageField::from(
                     invocation

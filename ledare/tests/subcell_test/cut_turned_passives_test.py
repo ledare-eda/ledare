@@ -33,7 +33,7 @@ from python.runfiles import runfiles
 
 from ledare.circuit import external_spice
 from ledare.layout import cell_pb2
-from ledare.pdk import pdk_pb2
+from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.signoff.lvs import lvs_report_pb2
 
@@ -54,30 +54,30 @@ def _runfile(rlocation: str) -> Path:
     return Path(located)
 
 
-def _class(pdk: pdk_pb2.Pdk, device: str) -> tuple[set[str], tuple[str, ...]]:
+def _class(pdk: pdk_lib.Pdk, device: str) -> tuple[set[str], tuple[str, ...]]:
     """The cells that `device`'s card may name, its class's or the cell that
     Magic extracts a capacitor as, and the names of the parameters that
     give its width and length, or a resistor's length alone."""
     kind, name, _ = _DEVICES[device]
     if kind == "capacitor":
-        (capacitor,) = [c for c in pdk.capacitor_classes if c.name == name]
+        (capacitor,) = [c for c in pdk.descriptor.capacitor_classes if c.name == name]
         return (
             {capacitor.cell, capacitor.extracted_cell or capacitor.cell},
             (capacitor.spice.width, capacitor.spice.length),
         )
-    (resistor,) = [c for c in pdk.resistor_classes if c.name == name]
+    (resistor,) = [c for c in pdk.descriptor.resistor_classes if c.name == name]
     return {resistor.cell}, (resistor.spice.length,)
 
 
 def _um(
-    pdk: pdk_pb2.Pdk, parameters: dict[str, str], names: tuple[str, ...]
+    pdk: pdk_lib.Pdk, parameters: dict[str, str], names: tuple[str, ...]
 ) -> tuple[float, ...]:
     """The figures that `parameters` give by `names`, in um."""
-    um = pdk.simulation.length_unit_m * 1e6
+    um = pdk_lib.simulation_of(pdk).length_unit_m * 1e6
     return tuple(round(external_spice.number(parameters[n]) * um, 6) for n in names)
 
 
-def _stated(pdk: pdk_pb2.Pdk, reference: str, device: str) -> tuple[float, ...]:
+def _stated(pdk: pdk_lib.Pdk, reference: str, device: str) -> tuple[float, ...]:
     """`device`'s figures in the netlist that LVS compares the layout with,
     of its own card, `X<device>`, of its class's cell on its terminals'
     nodes."""
@@ -94,7 +94,7 @@ def _stated(pdk: pdk_pb2.Pdk, reference: str, device: str) -> tuple[float, ...]:
     return _um(pdk, parameters, names)
 
 
-def _extracted(pdk: pdk_pb2.Pdk, path: Path, device: str) -> tuple[float, ...]:
+def _extracted(pdk: pdk_lib.Pdk, path: Path, device: str) -> tuple[float, ...]:
     """`device`'s figures in the flat extraction at `path`, parsed by the
     grammar: of its one card of its class's cell, or the cell that Magic
     extracts a capacitor as, on its terminals' nodes, a Magic node's suffix
@@ -150,19 +150,19 @@ class CutTurnedPassivesTest(unittest.TestCase):
                     ),
                     [("C1", 270, True), ("R1", 90, True)],
                 )
-                descriptor = pdk_testing.load(pdk).descriptor
+                loaded = pdk_testing.load(pdk)
                 stated = _runfile(reference).read_text()
-                self.assertEqual(_stated(descriptor, stated, "C1"), (8.0, 5.0))
-                self.assertEqual(_stated(descriptor, stated, "C2"), (5.0, 8.0))
-                self.assertEqual(_stated(descriptor, stated, "R1"), (4.0,))
+                self.assertEqual(_stated(loaded, stated, "C1"), (8.0, 5.0))
+                self.assertEqual(_stated(loaded, stated, "C2"), (5.0, 8.0))
+                self.assertEqual(_stated(loaded, stated, "R1"), (4.0,))
                 lvs = lvs_report_pb2.LvsReport.FromString(_runfile(report).read_bytes())
                 self.assertTrue(lvs.netlists_match)
                 self.assertTrue(lvs.properties_match)
                 self.assertEqual(list(lvs.unlike_sizes), [])
                 path = _runfile(extracted)
-                self.assertEqual(_extracted(descriptor, path, "C1"), (5.0, 8.0))
-                self.assertEqual(_extracted(descriptor, path, "C2"), (5.0, 8.0))
-                self.assertEqual(_extracted(descriptor, path, "R1"), (4.0,))
+                self.assertEqual(_extracted(loaded, path, "C1"), (5.0, 8.0))
+                self.assertEqual(_extracted(loaded, path, "C2"), (5.0, 8.0))
+                self.assertEqual(_extracted(loaded, path, "R1"), (4.0,))
         self.assertEqual(sorted(seen), ["gf180mcuD", "sky130A"])
 
 

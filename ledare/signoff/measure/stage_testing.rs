@@ -12,6 +12,8 @@ use std::path::Path;
 
 use buffa::Message;
 use pdk_rust_proto::ledare::Pdk;
+use sim_compile::process::Process;
+use simulation_rust_proto::ledare::Simulation;
 
 use crate::testing::raw;
 
@@ -30,6 +32,14 @@ pub fn runfile(variable: &str) -> Vec<u8> {
 /// gf180mcuD's descriptor.
 pub fn gf180() -> Pdk {
     Pdk::decode_from_slice(&runfile("GF180MCUD_DESCRIPTOR")).expect("the descriptor")
+}
+
+/// gf180mcuD as the deck compiler compiles on it: its descriptor with its
+/// simulator's configuration.
+pub fn gf180_process() -> Process {
+    let simulation = Simulation::decode_from_slice(&runfile("GF180MCUD_SIMULATION"))
+        .expect("the simulator's configuration");
+    Process::new(gf180(), simulation)
 }
 
 /// The result of the request `digest` in `directory`, as the solver writes

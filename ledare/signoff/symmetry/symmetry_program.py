@@ -172,9 +172,7 @@ def _readings(
     the operating point's currents and voltages, where there is one, the
     spreads to be asked."""
     mirror.symmetric(schematic)
-    parsed = external_spice.parse(
-        schematic.top, spice, external_spice.vocabulary(pdk.descriptor)
-    )
+    parsed = external_spice.parse(schematic.top, spice, external_spice.vocabulary(pdk))
     readings = in_process(parsed, spec_class, operating, None).message
     if operating is not None:
         calibration_part(

@@ -507,9 +507,7 @@ def _check_drc_and_lvs(name: str, pdk: pdks.Pdk, block: Block, cell: Cell) -> No
     assert drc.violations == 0, f"{name} on {PDK} failed DRC:\n{drc}"
     spice = directory / "schematic.spice"
     spice.write_text(
-        reference_netlist.netlist(
-            block.package, dummies.by_module(cell), pdk.descriptor
-        )
+        reference_netlist.netlist(block.package, dummies.by_module(cell), pdk)
     )
     lvs = lvs_check.lvs_report(
         _runfile(MAGIC),

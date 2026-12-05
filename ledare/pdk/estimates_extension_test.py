@@ -22,6 +22,7 @@ from ledare.pdk import (
     estimate_part_pb2,
     estimates,
     pdk_pb2,
+    simulation_pb2,
     stress_estimates,
 )
 from ledare.pdk import pdk as pdk_lib
@@ -69,10 +70,9 @@ LOADED_WORDS = (
 
 
 def _pdk(length_unit_m: float) -> pdk_lib.Pdk:
-    return pdk_lib.Pdk(
-        pdk_pb2.Pdk(
-            name="test", simulation=pdk_pb2.Simulation(length_unit_m=length_unit_m)
-        )
+    return pdk_lib.with_simulation(
+        pdk_pb2.Pdk(name="test"),
+        simulation_pb2.Simulation(length_unit_m=length_unit_m),
     )
 
 
@@ -308,7 +308,7 @@ class DealtTest(unittest.TestCase):
             ),
         ):
             with self.subTest(
-                words=words, unit=pdk.descriptor.simulation.length_unit_m
+                words=words, unit=pdk_lib.simulation_of(pdk).length_unit_m
             ):
                 with self.assertRaises(ValueError) as raised:
                     estimates.dealt(pdk, estimated)
@@ -328,21 +328,21 @@ class RestingTest(unittest.TestCase):
         takes it; of Ledare's reading of the PDK's documented matching where
         the PDK adds the cell's mismatch, by its capacitor class; and none
         where the models deal it."""
-        pdk = pdk_lib.Pdk(
+        pdk = pdk_lib.with_simulation(
             pdk_pb2.Pdk(
                 name="test",
                 capacitor_classes=[pdk_pb2.CapacitorClass(name="mim", cell="cap_mim")],
-                simulation=pdk_pb2.Simulation(
-                    mismatch_cells=[
-                        pdk_pb2.MismatchCell(
-                            cell="CAP_MIM", added=pdk_pb2.AddedMismatch()
-                        ),
-                        pdk_pb2.MismatchCell(
-                            cell="ppolyf_u", restored=pdk_pb2.RestoredMismatch()
-                        ),
-                    ]
-                ),
-            )
+            ),
+            simulation_pb2.Simulation(
+                mismatch_cells=[
+                    simulation_pb2.MismatchCell(
+                        cell="CAP_MIM", added=simulation_pb2.AddedMismatch()
+                    ),
+                    simulation_pb2.MismatchCell(
+                        cell="ppolyf_u", restored=simulation_pb2.RestoredMismatch()
+                    ),
+                ]
+            ),
         )
         name = "estimated_resistor_mismatch"
         for cell, declined, overrides, words in (

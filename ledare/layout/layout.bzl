@@ -1136,6 +1136,22 @@ def _require_layout_tool(ctx, pdk_info, kind):
         ))
     return tool
 
+def _require_simulation(ctx, pdk_info, what):
+    """Returns the PDK's simulator's configuration, failing where it has none.
+
+    The configuration is a `ledare.Simulation` (`PdkInfo.simulator.config`),
+    by which `what` reads the netlists' unit of length and writes the PDK's
+    cells as the netlists do; the check fails at analysis where the PDK names
+    no simulator."""
+    if pdk_info.simulator == None:
+        fail("%s: PDK %s (%s) names no simulator, whose configuration %s reads; set `simulator` on `ledare_pdk`" % (
+            ctx.label,
+            pdk_info.name,
+            pdk_info.label,
+            what,
+        ))
+    return pdk_info.simulator.config
+
 def _block_layout_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
     pdk = ctx.attr.pdk
@@ -1265,20 +1281,22 @@ def _edit_action(ctx, info, pdk, descriptor, parameters_file, made, edited):
         progress_message = "Editing the layout of %{label} by its fixture's own program",
     )
 
-def _reference_netlist(ctx, descriptor, drawn_circuit, spice, lvs_tool):
+def _reference_netlist(ctx, descriptor, simulation, drawn_circuit, spice, lvs_tool):
     """The action that writes LVS's netlist of the circuit as drawn.
 
     So that one writer of SPICE writes it, whichever program drew the layout
-    (ledare/toolbox/lvs/reference_netlist.rs).
+    (ledare/toolbox/lvs/reference_netlist.rs), by the PDK's simulator's
+    configuration, `simulation`, by which the netlists write its cells.
     """
     ctx.actions.run(
         executable = lvs_tool.reference_netlist_program,
         arguments = [
             "--circuit=" + drawn_circuit.path,
             "--pdk-descriptor=" + descriptor.path,
+            "--simulation=" + simulation.path,
             "--spice=" + spice.path,
         ],
-        inputs = [drawn_circuit, descriptor],
+        inputs = [drawn_circuit, descriptor, simulation],
         outputs = [spice],
         mnemonic = lvs_tool.reference_netlist_mnemonic,
         progress_message = lvs_tool.reference_netlist_progress_message or "Writing the netlist that LVS compares the layout of %{label} with",
@@ -1558,10 +1576,11 @@ def _layout_lvs_impl(ctx):
 
     # `ledare_layout_tool` holds an LVS tool to one file of configuration.
     config = lvs_tool.config.to_list()[0]
+    simulation = _require_simulation(ctx, pdk_info, "LVS")
     spice = ctx.outputs.spice
     report = ctx.outputs.report
     netgen_report = ctx.outputs.netgen_report
-    _reference_netlist(ctx, pdk_info.descriptor, layout.drawn_circuit, spice, lvs_tool)
+    _reference_netlist(ctx, pdk_info.descriptor, simulation, layout.drawn_circuit, spice, lvs_tool)
     ctx.actions.run(
         executable = lvs_tool.program,
         tools = [magic, netgen],
@@ -1570,6 +1589,7 @@ def _layout_lvs_impl(ctx):
             "--gds=" + layout.gds.path,
             "--spice=" + spice.path,
             "--descriptor=" + pdk_info.descriptor.path,
+            "--simulation=" + simulation.path,
             "--pdk-root=" + pdk_info.root.dirname,
             "--config=" + config.path,
             "--magic=" + magic.executable.path,
@@ -1578,7 +1598,7 @@ def _layout_lvs_impl(ctx):
             "--netgen_report=" + netgen_report.path,
         ],
         inputs = depset(
-            [layout.gds, spice, pdk_info.descriptor, pdk_info.root, config],
+            [layout.gds, spice, pdk_info.descriptor, simulation, pdk_info.root, config],
             transitive = [lvs_tool.files],
         ),
         outputs = [report, netgen_report],
@@ -1625,6 +1645,7 @@ def _layout_extraction_impl(ctx):
     # `ledare_layout_tool` holds an extraction tool to one file of
     # configuration.
     config = extraction_tool.config.to_list()[0]
+    simulation = _require_simulation(ctx, pdk_info, "the extraction")
     extracted = ctx.outputs.extracted
     extraction = ctx.actions.declare_file(ctx.label.name + ".binpb")
     ctx.actions.run(
@@ -1635,6 +1656,7 @@ def _layout_extraction_impl(ctx):
             "--cells=" + layout.cells.path,
             "--circuit=" + layout.circuit.path,
             "--descriptor=" + pdk_info.descriptor.path,
+            "--simulation=" + simulation.path,
             "--pdk-root=" + pdk_info.root.dirname,
             "--config=" + config.path,
             "--magic=" + magic.executable.path,
@@ -1642,7 +1664,7 @@ def _layout_extraction_impl(ctx):
             "--extraction=" + extraction.path,
         ],
         inputs = depset(
-            [layout.gds, layout.cells, layout.circuit, pdk_info.descriptor, pdk_info.root, config],
+            [layout.gds, layout.cells, layout.circuit, pdk_info.descriptor, simulation, pdk_info.root, config],
             transitive = [extraction_tool.files],
         ),
         outputs = [extracted, extraction],

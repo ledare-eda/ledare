@@ -74,8 +74,14 @@ _PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 #   session by its request's digest and `shared` offset, both of which cover
 #   the deck. The planned operating_point requests and the hooks' spec kept
 #   their bytes.
+# - `_EXPECTED_MANIFEST_SHA256` was recorded again when the descriptor's
+#   `Simulation` became the simulator's configuration, a file of its own
+#   (pdk_packages step 4.3b): `First::identity` hashes `CompileInputs`, whose
+#   PDK descriptor lost the field, into the manifest's identity, while the plan
+#   without its identity, every simulation request, the planned operating_point
+#   requests and the hooks' spec kept their bytes.
 _EXPECTED_MANIFEST_SHA256 = (
-    "0aa4001fabf11945da5fc6c7bcb2f0770964ac6a606d58780f0b8325345a66d5"
+    "68fd5372ba59324661d837019fd3dd2b52b6ea8a07b9765a9bc38a1b59de8d98"
 )
 _EXPECTED_OPERATING_POINT_REQUESTS_SHA256 = (
     "7bfa0dc5d2a7edbc021fbc48c7c698222ae604229d67643e97deef2a5141a1c9"

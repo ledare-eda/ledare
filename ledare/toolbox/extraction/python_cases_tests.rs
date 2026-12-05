@@ -20,6 +20,7 @@ use python_cases_rust_proto::ledare::toolbox::extraction::{
     Netlist, PythonCases, Raised as Recorded,
 };
 use sha2::{Digest, Sha256};
+use simulation_rust_proto::ledare::Simulation;
 
 use crate::diffusions::{self, Failure, Shapes};
 use crate::flat::{self, FillLayers};
@@ -46,10 +47,18 @@ fn descriptor(name: &str) -> Pdk {
     Pdk::decode_from_slice(&runfile(&name.to_uppercase())).expect("the descriptor decodes")
 }
 
+/// The ngspice simulator's configuration of the PDK `name`.
+fn simulation(name: &str) -> Simulation {
+    let variable = format!("{}_SIMULATION", name.to_uppercase());
+    Simulation::decode_from_slice(&runfile(&variable)).expect("the configuration decodes")
+}
+
 /// `netlist` parsed as the extraction parsed it.
 fn parsed(netlist: &Netlist) -> Spice {
-    let pdk = (!netlist.pdk.is_empty()).then(|| descriptor(&netlist.pdk));
-    let vocabulary = external_spice::vocabulary(pdk.as_ref()).expect("the vocabulary");
+    let pdk =
+        (!netlist.pdk.is_empty()).then(|| (descriptor(&netlist.pdk), simulation(&netlist.pdk)));
+    let vocabulary =
+        external_spice::vocabulary(pdk.as_ref().map(|(d, s)| (d, s))).expect("the vocabulary");
     external_spice::parse(
         &netlist.module,
         &netlist.text,
@@ -356,6 +365,7 @@ fn the_plates_are_pythons() {
             &case.res_ext,
             case.um_per_unit,
             &pdk,
+            &simulation(&case.pdk),
         );
         let expected: HashMap<String, (i64, i64)> = (case.plates.iter())
             .map(|p| (p.name.clone(), (p.x, p.y)))

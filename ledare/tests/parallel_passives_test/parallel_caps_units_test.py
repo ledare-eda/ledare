@@ -19,6 +19,7 @@ from python.runfiles import runfiles
 
 from ledare.circuit import circuit_pb2, external_spice
 from ledare.layout import places
+from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.schematic.schematic import Block, Netlist, ground
 from ledare.signoff.matching import matching_report_pb2
@@ -61,14 +62,14 @@ class ParallelCapsUnitsTest(unittest.TestCase):
                 before = {
                     unit
                     for draw in netlister_testing.dealt(
-                        bench.build("units", [ground("gnd")]).package, pdk.descriptor
+                        bench.build("units", [ground("gnd")]).package, pdk
                     )
                     for unit in draw
                 }
                 parsed = external_spice.parse(
                     package.top,
                     _runfile(extracted_loc).read_text(),
-                    external_spice.vocabulary(pdk.descriptor),
+                    external_spice.vocabulary(pdk),
                 )
                 dealt = places.units(parsed, package, pdk, ())
                 self.assertEqual(len(dealt), 4)
@@ -87,7 +88,7 @@ class ParallelCapsUnitsTest(unittest.TestCase):
                         *c.parameters,
                         *([c.added.parameter] if c.HasField("added") else []),
                     ]
-                    for c in pdk.descriptor.simulation.mismatch_cells
+                    for c in pdk_lib.simulation_of(pdk).mismatch_cells
                 }
                 after = {
                     f"DUT/{u.device}#{u.index}:{param}"

@@ -184,6 +184,7 @@ _CALIBRATION_PROGRAM_DEPS = [
     "//ledare/circuit:extraction_cards_rust",
     "//ledare/circuit:extraction_rust_proto",
     "//ledare/pdk:pdk_rust_proto",
+    "//ledare/pdk:simulation_rust_proto",
     "//ledare/signoff:pool_program_rust",
     "//ledare/signoff:readings_rust",
     "//ledare/pdk:estimate_part_rust_proto",
@@ -215,9 +216,15 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":plan_rust",
-    data = ["//pdks/gf180mcuD:gf180mcuD_descriptor_binpb"],
+    data = [
+        "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+        "//pdks/gf180mcuD:gf180mcuD_simulation_binpb",
+    ],
     edition = RUST_EDITION,
-    env = {"GF180MCUD_DESCRIPTOR": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)"},
+    env = {
+        "GF180MCUD_DESCRIPTOR": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)",
+        "GF180MCUD_SIMULATION": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_simulation_binpb)",
+    },
     deps = ["@rules_rust//rust/runfiles"],
 )
 
@@ -241,9 +248,15 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":read_rust",
-    data = ["//pdks/gf180mcuD:gf180mcuD_descriptor_binpb"],
+    data = [
+        "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+        "//pdks/gf180mcuD:gf180mcuD_simulation_binpb",
+    ],
     edition = RUST_EDITION,
-    env = {"GF180MCUD_DESCRIPTOR": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)"},
+    env = {
+        "GF180MCUD_DESCRIPTOR": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)",
+        "GF180MCUD_SIMULATION": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_simulation_binpb)",
+    },
     deps = ["@rules_rust//rust/runfiles"],
 )
 

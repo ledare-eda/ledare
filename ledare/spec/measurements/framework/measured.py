@@ -70,7 +70,7 @@ def _call(
     compiler."""
     path = kind if "/" in kind else library_program(kind)
     fixture = fixture_proto(testbench)
-    view = fixture_view(fixture, pdk.descriptor, probes)
+    view = fixture_view(fixture, pdk, probes)
     requests = protocol_pb2.Requests(
         views={_FIXTURE: view},
         requests=[request],
@@ -154,7 +154,7 @@ def simulated(
         planned,
         fixture,
         pdk,
-        pdk.descriptor,
+        pdk,
         fixture.testbench.top,
         execute=execute,
         timeout=timeout,

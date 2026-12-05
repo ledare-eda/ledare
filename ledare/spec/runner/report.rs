@@ -19,8 +19,9 @@ use std::path::Path;
 
 use buffa::MessageField;
 use pdk_rust_proto::ledare::Pdk;
-use pdk_rust_proto::ledare::mismatch_cell::Form;
 use preparation_rust_proto::ledare::spec::Preparation;
+use simulation_rust_proto::ledare::Simulation;
+use simulation_rust_proto::ledare::mismatch_cell::Form;
 use spec_format::Formulas;
 use spec_format::model::{Spec, Test};
 use spec_report_rust_proto::ledare::{CappedTest, ChosenMismatch, SpecReport, TestError};
@@ -141,7 +142,13 @@ pub fn report(
         .errors
         .retain(|error| kept.contains(error.test.as_str()));
     record_supply_cap(&mut report, pdk, &tests, &formulas, check.spec_file)?;
-    record_chosen(&mut report, pdk, check.plan, &block.mismatches)?;
+    record_chosen(
+        &mut report,
+        pdk,
+        &block.simulation,
+        check.plan,
+        &block.mismatches,
+    )?;
     record_netlisted_stress(&mut report, check.plan);
     record_read_back(&mut report, check.plan, results, cells)?;
     let evaluation = Evaluation {
@@ -233,12 +240,14 @@ fn device_class(pdk: &Pdk, cell: &str) -> Result<String, String> {
 /// that the check loaded, sorted by name, as `dut` wrote their records,
 /// that a sample dealt, or that the block declines or overrides though no
 /// sample has a unit of it; then each cell whose mismatch the copy of the
-/// models adds, by cell; each with the tests whose samples have one, as a
-/// report names them, `test_<name>`, where the plan's ids name the spec's
+/// models adds, by cell, as `simulation`, the PDK's simulator's
+/// configuration, lists it; each with the tests whose samples have one, as
+/// a report names them, `test_<name>`, where the plan's ids name the spec's
 /// tests.
 pub(crate) fn record_chosen(
     report: &mut SpecReport,
     pdk: &Pdk,
+    simulation: &Simulation,
     plan: &Preparation,
     mismatches: &[ChosenMismatch],
 ) -> Result<(), String> {
@@ -275,20 +284,18 @@ pub(crate) fn record_chosen(
         report.chosen.push(chosen);
     }
     let mut added = BTreeMap::new();
-    for cell in pdk
-        .simulation
-        .as_option()
-        .map(|simulation| simulation.mismatch_cells.as_slice())
-        .unwrap_or_default()
-    {
+    for cell in &simulation.mismatch_cells {
         if let Some(Form::Added(found)) = &cell.form {
             added.insert(cell.cell.as_str(), found);
         }
     }
     for (cell, tests) in &by_added {
-        let found = added
-            .get(cell)
-            .ok_or_else(|| format!("{}'s descriptor adds no mismatch of {cell}", pdk.name))?;
+        let found = added.get(cell).ok_or_else(|| {
+            format!(
+                "{}'s simulator's configuration adds no mismatch of {cell}",
+                pdk.name
+            )
+        })?;
         let coefficient = found.coefficient.as_option().ok_or_else(|| {
             format!(
                 "{}'s added mismatch of {cell} states no coefficient",

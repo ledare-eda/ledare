@@ -183,7 +183,7 @@ def _block(name: str, pins: list[str], cards: list[str]) -> Block:
 def _models(pdk: pdk_lib.Pdk) -> str:
     """The lines that include Ledare's copy of `pdk`'s models, at its typical
     corners, with its diodes'."""
-    simulation = pdk.descriptor.simulation
+    simulation = pdk_lib.simulation_of(pdk)
     root = pdk_lib.models_root(pdk)
     (typical,) = [c for c in simulation.corners if c.name == "tt"]
     files = [
@@ -216,7 +216,7 @@ def _deck(
     package = bench.build("bench", [ground("gnd")]).package
     circuit = netlister_testing.circuit(
         package,
-        pdk.descriptor if pdk is not None else None,
+        pdk,
         stress_scales=None if scale is None else {dut.name: scale},
     )
     head = _models(pdk) if pdk is not None else ""
@@ -242,10 +242,10 @@ def _refused(module: str, cards: list[str], pdk: pdk_lib.Pdk | None) -> str:
     try:
         netlister_testing.circuit(
             _deck_package(_block(module, ["a", "b"], cards)),
-            pdk.descriptor if pdk is not None else None,
+            pdk,
             stress_scales={module: 1.0}
             if pdk is not None
-            and pdk.descriptor.simulation.HasField("stress_subcircuits")
+            and pdk_lib.simulation_of(pdk).HasField("stress_subcircuits")
             else None,
         )
     except ValueError as error:
@@ -462,7 +462,7 @@ class VocabularyTest(unittest.TestCase):
         `passives`' parameters doubled in a card of its own, which changes
         the device that it names; a diode's, a subcircuit's or a model's,
         at its D device, to the bit."""
-        vocabulary = external_spice.vocabulary(pdk.descriptor)
+        vocabulary = external_spice.vocabulary(pdk)
         self.assertEqual(
             set(vocabulary.subcircuits) - set(passives),
             {
@@ -477,7 +477,7 @@ class VocabularyTest(unittest.TestCase):
         cards: list[str] = []
         checks: list[tuple[str, str, float]] = []
         changed: list[tuple[str, str]] = []
-        unit = pdk.descriptor.simulation.length_unit_m
+        unit = pdk_lib.simulation_of(pdk).length_unit_m
         powers = {"ad": 2, "as": 2, "nrd": 0, "nrs": 0}
         # Each MOSFET cell's least length, in the netlists' unit, at which
         # a bin of its models takes it.
@@ -552,7 +552,7 @@ class VocabularyTest(unittest.TestCase):
                     (f"@d.xdut.d{index}[{parameter}]", parameter, _evaluated(value))
                 )
         scale = (
-            1.0 if pdk.descriptor.simulation.HasField("stress_subcircuits") else None
+            1.0 if pdk_lib.simulation_of(pdk).HasField("stress_subcircuits") else None
         )
         vectors = [vector for vector, _, _ in checks]
         vectors += [vector for pair in changed for vector in pair]

@@ -28,6 +28,7 @@ from typing import Any, TypeVar
 from google.protobuf.message import Message
 
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import simulation_pb2
 from ledare.quantity.quantity import value_in
 from ledare.sim import kernel
 from ledare.sim.compile import compile_pb2
@@ -123,6 +124,9 @@ class PlannedCalls:
 
     requests: protocol_pb2.Requests
     compile_inputs: protocol_pb2.CompileInputs
+    # The PDK's simulator's configuration, of the block under test, by
+    # which the decoder parses an extracted fixture's cards.
+    simulation: simulation_pb2.Simulation
 
 
 def _runner_of(
@@ -168,6 +172,7 @@ def calls(
             planned[name] = PlannedCalls(
                 requests=requests,
                 compile_inputs=protocol_pb2.CompileInputs.FromString(raw_inputs[name]),
+                simulation=block.simulation,
             )
     return planned
 
@@ -228,7 +233,7 @@ def answered_alone(
             response.planned.simulations,
             compile_inputs.fixtures[request.fixture],
             pdk,
-            compile_inputs.pdk if compile_inputs.HasField("pdk") else None,
+            pdk if compile_inputs.HasField("pdk") else None,
             response.id,
             execute=kernel.execute,
             timeout=timeout,
@@ -354,6 +359,7 @@ def call(
             },
             calls=[compile_call],
         ),
+        simulation=planned_type.simulation,
     )
 
 
@@ -396,7 +402,11 @@ def with_parameters(planned_calls: PlannedCalls, parameters: Message) -> Planned
     request.parameters.CopyFrom(pack(parameters))
     compile_inputs = planned_calls.compile_inputs
     if request.fixture in compile_inputs.fixtures:
-        pdk = compile_inputs.pdk if compile_inputs.HasField("pdk") else None
+        pdk = (
+            pdk_lib.with_simulation(compile_inputs.pdk, planned_calls.simulation)
+            if compile_inputs.HasField("pdk")
+            else None
+        )
         changed.views[request.fixture].CopyFrom(
             fixture_view(
                 compile_inputs.fixtures[request.fixture],
@@ -404,7 +414,11 @@ def with_parameters(planned_calls: PlannedCalls, parameters: Message) -> Planned
                 bound_probes(parameters),
             )
         )
-    return PlannedCalls(requests=changed, compile_inputs=compile_inputs)
+    return PlannedCalls(
+        requests=changed,
+        compile_inputs=compile_inputs,
+        simulation=planned_calls.simulation,
+    )
 
 
 def measured(

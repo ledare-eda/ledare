@@ -44,7 +44,7 @@ py_library(
 py_library(
     name = "external_spice",
     srcs = ["external_spice.py"],
-    deps = ["//ledare/pdk:pdk_py_pb2"],
+    deps = ["//ledare/pdk"],
 )
 
 # The grammar in Rust (external_spice.rs, proposals/done/layout_in_rust.md, step
@@ -63,6 +63,7 @@ rust_library(
         "//ledare:literals_rust",
         "//ledare:python_format_rust",
         "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:simulation_rust_proto",
     ],
 )
 
@@ -210,6 +211,7 @@ rust_binary(
         ":external_spice_rust",
         "//ledare:build_decode_rust",
         "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:simulation_rust_proto",
         "@crates//:buffa",
     ],
 )
@@ -258,6 +260,7 @@ py_test(
         ":external_spice_parity",
         "//ledare:runfiles",
         "//ledare/pdk",
+        "//ledare/pdk:simulation_py_pb2",
         "//ledare/pdk:testing",
         "@rules_python//python/runfiles",
     ],
@@ -271,7 +274,7 @@ py_test(
     deps = [
         ":external_spice",
         "//ledare/pdk",
-        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:simulation_py_pb2",
         "//ledare/pdk:testing",
         "//pdks/gf180mcuD:gf180mcuD_descriptor",
         "//pdks/sky130A:sky130A_descriptor",

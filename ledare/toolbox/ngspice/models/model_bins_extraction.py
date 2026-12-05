@@ -11,8 +11,8 @@ is in the repository and an edit that changes none of them reruns nothing
 that reads them (decisions/pdks_and_tools.md, "A program reads the part of
 a PDK's file that it needs, ...").
 
-    model_bins --descriptor=<pdk>.binpb --models=<the copy's directory>
-        --output=<pdk>_model_bins.binpb
+    model_bins --descriptor=<pdk>.binpb --simulation=<pdk>_simulation.binpb
+        --models=<the copy's directory> --output=<pdk>_model_bins.binpb
 
 It reads what each simulation that the descriptor sets up includes: its
 `includes`, and the file of each of its `always` sections and of each
@@ -74,7 +74,7 @@ from dataclasses import dataclass, field
 from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal, InvalidOperation
 from pathlib import Path
 
-from ledare.pdk import model_bins_pb2, pdk_pb2, section_files
+from ledare.pdk import model_bins_pb2, pdk_pb2, section_files, simulation_pb2
 from ledare.toolbox.ngspice.models import model_cards
 
 
@@ -385,17 +385,18 @@ def _held(least: Decimal, most: Decimal, below: bool) -> tuple[int, int]:
 
 @dataclass(frozen=True)
 class Behaviour:
-    """How ngspice reads and bins the descriptor's simulations: in HSPICE or
-    Spectre compatibility (`compatible`), as its `spiceinit`'s
-    `ngbehavior` sets it; the `wnflag` that its `spiceinit` sets, or None;
-    and whether the netlists write each finger as a device."""
+    """How ngspice reads and bins the PDK's simulations, as its simulator's
+    configuration has it: in HSPICE or Spectre compatibility (`compatible`),
+    as its `spiceinit`'s `ngbehavior` sets it; the `wnflag` that its
+    `spiceinit` sets, or None; and whether the netlists write each finger as
+    a device."""
 
     compatible: bool
     wnflag: Decimal | None
     fingers_as_devices: bool
 
     @staticmethod
-    def of(simulation: pdk_pb2.Simulation) -> Behaviour:
+    def of(simulation: simulation_pb2.Simulation) -> Behaviour:
         """`simulation`'s, which Ledare reads as ngspice does (inpcompat.c):
         "hs" or "spe" in `ngbehavior` selects compatibility, but "ps",
         PSpice's, cancels "hs" unless "spe" cancels it. Raises a BinsError
@@ -482,13 +483,15 @@ def bins(unit: _Unit, cell: str, how: Behaviour) -> model_bins_pb2.CellBins:
     raise BinsError(f"{cell}: no model of the PDK's defines {model}")
 
 
-def simulations(simulation: pdk_pb2.Simulation) -> list[tuple[str, list[str]]]:
+def simulations(
+    simulation: simulation_pb2.Simulation,
+) -> list[tuple[str, list[str]]]:
     """Each simulation that `simulation` sets up, by its corner and passive
     corner, "ff/hl", with the files of the copy that it includes: the
     includes, and the files of the sections that every corner loads and of
     its MOSFET corner's and passive corner's."""
 
-    def files(libs: Iterable[pdk_pb2.LibSection]) -> list[str]:
+    def files(libs: Iterable[simulation_pb2.LibSection]) -> list[str]:
         return [section_files.section_file(lib.file, lib.section) for lib in libs]
 
     common = [*simulation.includes, *files(simulation.always)]
@@ -501,10 +504,12 @@ def simulations(simulation: pdk_pb2.Simulation) -> list[tuple[str, list[str]]]:
     return found
 
 
-def extract(descriptor: pdk_pb2.Pdk, models: Path) -> model_bins_pb2.ModelBins:
+def extract(
+    descriptor: pdk_pb2.Pdk, simulation: simulation_pb2.Simulation, models: Path
+) -> model_bins_pb2.ModelBins:
     """The bins of each MOSFET cell of `descriptor`'s device classes, in
-    `models`, Ledare's copy of its models (the module's docstring)."""
-    simulation = descriptor.simulation
+    `models`, Ledare's copy of its models, as `simulation`, the simulator's
+    configuration, loads them (the module's docstring)."""
     how = Behaviour.of(simulation)
     reader = Reader(models, model_cards.ngbehavior(simulation.spiceinit))
     cells = sorted(
@@ -536,12 +541,16 @@ def extract(descriptor: pdk_pb2.Pdk, models: Path) -> model_bins_pb2.ModelBins:
 def main(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--descriptor", required=True)
+    parser.add_argument("--simulation", required=True)
     parser.add_argument("--models", required=True)
     parser.add_argument("--output", required=True)
     args = parser.parse_args(argv)
     descriptor = pdk_pb2.Pdk.FromString(Path(args.descriptor).read_bytes())
+    simulation = simulation_pb2.Simulation.FromString(
+        Path(args.simulation).read_bytes()
+    )
     try:
-        found = extract(descriptor, Path(args.models))
+        found = extract(descriptor, simulation, Path(args.models))
     except BinsError as error:
         print(f"{descriptor.name}'s model bins: {error}", file=sys.stderr)
         return 1

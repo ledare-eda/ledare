@@ -17,7 +17,6 @@ use calibration_rust_proto::ledare::calibration_plan::Calibration as Requested;
 use calibration_rust_proto::ledare::{CalibrationBatch, CalibrationPlan, CalibrationState};
 use circuit_rust_proto::ledare::match_group::Electrical;
 use circuit_rust_proto::ledare::{Device, Mosfet, Package, PdkResistor, device};
-use pdk_rust_proto::ledare::Pdk;
 use preparation_rust_proto::ledare::spec::{Preparation, PreparedInvocation, WorkflowState};
 use spec_decode::results::Results;
 use symmetry_readings_rust_proto::ledare::SymmetryReadings;
@@ -32,11 +31,12 @@ use crate::symmetry_testing::{
     Hooks, a_sample_a_session, array, bank, given, lower, operating_point, pdk, unit_of_member,
     words,
 };
+use signoff_prepared::Process;
 use signoff_prepared::{Cells, Fault, Measurement};
 
 /// calibration_test.py's plan of the bank on `pdk`: one unit at 5 uA, 19
 /// samples, its operating point measured.
-fn bank_plan(pdk: &Pdk) -> (Package, String, CalibrationPlan) {
+fn bank_plan(pdk: &Process) -> (Package, String, CalibrationPlan) {
     let (bank, spice) = bank(pdk);
     let plan = CalibrationPlan {
         identity_digest: identity_digest(pdk, &bank, &spice),
@@ -493,7 +493,7 @@ C2 y vss 1.2e-05f
 #[test]
 fn the_netlist_as_the_readings_record_it() {
     let pdk = pdk("gf180mcuD");
-    let vocabulary = external_spice::vocabulary(Some(&pdk)).unwrap();
+    let vocabulary = external_spice::vocabulary(Some(pdk.parts())).unwrap();
     let parsed = external_spice::parse("dut", EXTRACTED, &vocabulary, false).unwrap();
     let found = netlist_part(&parsed);
     assert_eq!(found.subckt, "dut");

@@ -43,6 +43,7 @@ use report_rust_proto::ledare::SignoffReport;
 use resistor_currents_report_rust_proto::ledare::ResistorCurrentsReport;
 use signoff_answers_rust_proto::ledare::SignoffAnswers;
 use signoff_rust_proto::ledare::Signoff;
+use simulation_rust_proto::ledare::Simulation;
 use spec_report_rust_proto::ledare::SpecReport;
 use symmetry_report_rust_proto::ledare::SymmetryReport;
 use voltages_report_rust_proto::ledare::VoltagesReport;
@@ -218,6 +219,8 @@ pub struct ProcessInputs {
     pub pdk: String,
     /// The PDK's descriptor.
     pub descriptor: Pdk,
+    /// The PDK's simulator's configuration, empty where it names none.
+    pub simulation: Simulation,
     /// The PDK's compiled check and pool list (`PdkInfo.list`).
     pub list: PdkList,
     /// Its whole catalogue, filled from every estimate of a check's figures
@@ -238,6 +241,7 @@ impl Default for ProcessInputs {
         ProcessInputs {
             pdk: String::new(),
             descriptor: Pdk::default(),
+            simulation: Simulation::default(),
             list: PdkList::default(),
             answers: Signoff::default(),
             answers_bytes: Vec::new(),
@@ -589,6 +593,11 @@ pub fn read_process(
             descriptor.name, process.pdk
         ));
     }
+    let simulation: Simulation = match &process.simulation {
+        Some(rlocation) => decoded(&bytes_of(&located(rlocation, find))?)
+            .map_err(|error| format!("{rlocation} is no Simulation: {error}"))?,
+        None => Simulation::default(),
+    };
     let rlocation = given(process, &process.answers, "--answers")?;
     let filled: SignoffAnswers = decoded(&bytes_of(&located(rlocation, find))?)
         .map_err(|error| format!("{rlocation} is no SignoffAnswers: {error}"))?;
@@ -624,6 +633,7 @@ pub fn read_process(
         declines,
         pdk: process.pdk.clone(),
         descriptor,
+        simulation,
         list,
         answers,
         answers_bytes,

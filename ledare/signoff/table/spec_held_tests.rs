@@ -11,9 +11,9 @@ use circuit_rust_proto::ledare::{
 };
 use measurement_rust_proto::ledare::__buffa::oneof::limit::Kind as LimitKind;
 use measurement_rust_proto::ledare::{Condition, Limit, Measurement, Sampled};
-use pdk_rust_proto::ledare::{MismatchCell, Simulation};
 use quantity_rust_proto::ledare::Quantity;
 use rules_rust_proto::drc::{GuidelinePurpose, PurposeAttribution, PurposeSource};
+use simulation_rust_proto::ledare::{MismatchCell, Simulation};
 use spec_report_rust_proto::ledare::TestError;
 
 use super::*;
@@ -45,17 +45,15 @@ fn guidelines() -> Vec<SpecHeldGuideline> {
     ]
 }
 
-/// table_test.py's `_DESCRIPTOR`: its models draw `drawn_res`'s mismatch.
-fn descriptor() -> Pdk {
-    Pdk {
-        simulation: MessageField::some(Simulation {
-            mismatch_cells: vec![MismatchCell {
-                cell: "drawn_res".to_string(),
-                parameters: vec!["rsh".to_string()],
-                ..Default::default()
-            }],
+/// table_test.py's `_DESCRIPTOR`, now the simulator's configuration: its
+/// models draw `drawn_res`'s mismatch.
+fn simulation() -> Simulation {
+    Simulation {
+        mismatch_cells: vec![MismatchCell {
+            cell: "drawn_res".to_string(),
+            parameters: vec!["rsh".to_string()],
             ..Default::default()
-        }),
+        }],
         ..Default::default()
     }
 }
@@ -270,7 +268,7 @@ fn lines_of(
     spec_held_lines(
         &guidelines(),
         circuit,
-        &descriptor(),
+        &simulation(),
         &reports.0,
         &reports.1,
         listed,
@@ -789,13 +787,13 @@ fn the_guidelines_heading_counts_them() {
             ..Default::default()
         });
     }
-    on.descriptor.simulation = MessageField::some(Simulation {
+    on.simulation = Simulation {
         mismatch_cells: vec![MismatchCell {
             cell: "sky130_fd_pr__res_high_po_0p35".to_string(),
             ..Default::default()
         }],
         ..Default::default()
-    });
+    };
     on.reports.circuit = Some(circuit(
         &[("poly_high", "sky130_fd_pr__res_high_po_0p35")],
         &["vdd", "vss"],
@@ -857,7 +855,7 @@ fn its_refusals() {
         spec_held_lines(
             &nothing,
             &estimated(),
-            &descriptor(),
+            &simulation(),
             &reports.0,
             &reports.1,
             &plain(),
@@ -874,7 +872,7 @@ fn its_refusals() {
         spec_held_lines(
             guidelines,
             circuit,
-            &descriptor(),
+            &simulation(),
             &reports.0,
             &reports.1,
             listed,
@@ -1041,7 +1039,7 @@ fn a_cached_module_counts_its_nesting() {
         spec_held_lines(
             &size,
             &chain(1099),
-            &descriptor(),
+            &simulation(),
             &reports.0,
             &reports.1,
             &plain(),

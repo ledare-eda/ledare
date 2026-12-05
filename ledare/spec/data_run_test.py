@@ -244,7 +244,9 @@ class DataRunTest(unittest.TestCase):
         parameters.voltages.append(Net(name="y"))
         changed_requests.requests[0].parameters.CopyFrom(pack(parameters))
         changed = data_run.PlannedCalls(
-            requests=changed_requests, compile_inputs=planned.compile_inputs
+            requests=changed_requests,
+            compile_inputs=planned.compile_inputs,
+            simulation=planned.simulation,
         )
         voltages = unpack(
             data_run.answered_alone(OperatingPoint, changed, self.pdk)[

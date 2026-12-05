@@ -25,29 +25,46 @@ mod _netlister {
     use sim_compile::deck::load_cell_devices;
     use sim_compile::mismatch::Dealer;
     use sim_compile::netlister::{CircuitContext, circuit as rust_circuit};
+    use sim_compile::process::Process;
+    use simulation_rust_proto::ledare::Simulation;
 
     /// The SPICE text of `package`, a `ledare.Package`'s bytes, on the PDK
-    /// whose descriptor `pdk` holds, a `ledare.Pdk`'s bytes, or none, each
+    /// whose descriptor `pdk` holds, a `ledare.Pdk`'s bytes, with its
+    /// simulator's configuration, `simulation`, a `ledare.Simulation`'s
+    /// bytes, or on none, each
     /// module of `stress_scales` at its scale of Ledare's estimate of each
     /// finger's stress; with `deal`, as a Monte Carlo sample's, and each
     /// draw's units; with `cell_devices`, a `ledare.CellDevices`' bytes, the
     /// devices that ngspice builds of it, by the names that it gives them.
     #[pyfunction]
-    #[pyo3(signature = (package, pdk, *, deal = false, cell_devices = None, stress_scales = None))]
+    #[pyo3(signature = (package, pdk, simulation = None, *, deal = false, cell_devices = None, stress_scales = None))]
     fn circuit(
         package: &[u8],
         pdk: Option<&[u8]>,
+        simulation: Option<&[u8]>,
         deal: bool,
         cell_devices: Option<&[u8]>,
         stress_scales: Option<HashMap<String, f64>>,
     ) -> PyResult<(String, Vec<Vec<String>>, Vec<String>)> {
         let package = Package::decode_from_slice(package)
             .map_err(|e| PyValueError::new_err(format!("the circuit doesn't decode: {e}")))?;
-        let pdk = match pdk {
-            Some(bytes) => Some(Pdk::decode_from_slice(bytes).map_err(|e| {
-                PyValueError::new_err(format!("the PDK's descriptor doesn't decode: {e}"))
-            })?),
-            None => None,
+        let pdk = match (pdk, simulation) {
+            (Some(pdk), Some(simulation)) => Some(Process::new(
+                Pdk::decode_from_slice(pdk).map_err(|e| {
+                    PyValueError::new_err(format!("the PDK's descriptor doesn't decode: {e}"))
+                })?,
+                Simulation::decode_from_slice(simulation).map_err(|e| {
+                    PyValueError::new_err(format!(
+                        "the PDK's simulator's configuration doesn't decode: {e}"
+                    ))
+                })?,
+            )),
+            (None, None) => None,
+            _ => {
+                return Err(PyValueError::new_err(
+                    "a PDK's descriptor goes with its simulator's configuration",
+                ));
+            }
         };
         let cells = match cell_devices {
             Some(bytes) => Some(load_cell_devices(bytes).map_err(PyValueError::new_err)?),

@@ -13,11 +13,12 @@ A deck of a PDK whose MOSFET subcircuits take the scale
 every BSIM4 instance that ngspice built, by its flattened name, with its
 model and its w, l, sa, sb, nf, delvto and mulu0 as ngspice has them, by the
 lines and outputs that the deck compiler writes and declares of a source
-(ledare/sim/compile/readback.rs): ngspice's own listing of them, `show m`,
-after `set show_exact`, which prints each name whole and each value exactly
-(third_party/ngspice/show_exact.patch). Of a Monte Carlo sample that deals
-mismatch, the deck then reads the circuit again with every dealt value
-negated (`ledare_sign`, ledare/sim/mismatch.py) and reads it back once more:
+(ledare/toolbox/ngspice/compile/readback.rs): ngspice's own listing of
+them, `show m`, after `set show_exact`, which prints each name whole and
+each value exactly (third_party/ngspice/show_exact.patch). Of a Monte Carlo
+sample that deals mismatch, the deck then reads the circuit again with every
+dealt value negated (`ledare_sign`, ledare/sim/mismatch.py) and reads it
+back once more:
 the PDK's subcircuits add each finger's mismatch to the same delvto and
 mulu0 that carry the stress, so the mean of the two reads is the stress
 alone, to rounding, whatever the PDK's coefficients of the mismatch are, and

@@ -341,7 +341,7 @@ class DummySwitchesCheckTest(unittest.TestCase):
                 spice = files / "schematic.spice"
                 spice.write_text(
                     reference_netlist.netlist(
-                        block.package, dummies.by_module(cell), pdk.descriptor
+                        block.package, dummies.by_module(cell), pdk
                     )
                 )
                 lvs = lvs_check.lvs_report(

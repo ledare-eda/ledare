@@ -78,9 +78,7 @@ class CrossingsCheckTest(unittest.TestCase):
         self.assertEqual(drc.violations, 0, drc)
         drawn = dummies.by_module(cell)
         spice = directory / "schematic.spice"
-        spice.write_text(
-            reference_netlist.netlist(block.package, drawn, pdk.descriptor)
-        )
+        spice.write_text(reference_netlist.netlist(block.package, drawn, pdk))
         lvs = lvs_check.lvs_report(
             runfile(MAGIC),
             runfile(NETGEN),

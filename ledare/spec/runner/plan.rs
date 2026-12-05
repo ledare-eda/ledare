@@ -299,7 +299,7 @@ impl Planner<'_> {
                 &measurement.name,
                 &fixture_name,
                 &testbench,
-                Some(pdk),
+                Some((pdk, &check.block.simulation)),
                 probe,
             )?;
             resolved_probes.push(protocol::Probe {

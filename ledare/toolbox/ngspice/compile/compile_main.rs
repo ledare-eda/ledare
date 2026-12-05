@@ -10,10 +10,14 @@
 //! `--help`, prefix abbreviations, and repeated options):
 //!
 //!     compile_rust --inputs=<path> --plans=<path> --responses=<path> \
-//!                  --read-back=<name> --cell-devices=<path> [--subset]
+//!                  --read-back=<name> --cell-devices=<path> \
+//!                  --simulation=<path> [--subset]
 //!
-//! Validates CLI arguments, `--read-back`, `--cell-devices`, `--inputs`,
-//! `--plans`, and strict call-id pairing upfront (exiting 1 on CLI, framing,
+//! `--simulation` is the PDK's simulator's configuration, a binary
+//! `ledare.Simulation` (`PdkInfo.simulator.config`), which the compiler takes
+//! as an input of its own, beside the descriptor that `--inputs` names.
+//! Validates CLI arguments, `--read-back`, `--cell-devices`, `--simulation`,
+//! `--inputs`, `--plans`, and strict call-id pairing upfront (exiting 1 on CLI, framing,
 //! pairing, or I/O errors), delegates protocol compilation to
 //! `compile_protocol`, and streams each compiled `Response` directly to
 //! `--responses` so peak RSS stays bounded even on >1 GiB response files.
@@ -29,10 +33,11 @@ use lexopt::Arg;
 use protocol_rust_proto::ledare::measurements::{CompileInputs, Responses};
 use sim_compile::deck;
 use sim_compile::readback;
+use simulation_rust_proto::ledare::Simulation;
 
 const USAGE: &str = "\
 usage: compile_rust --inputs=<path> --plans=<path> --responses=<path> \
---read-back=<name> --cell-devices=<path> [--subset]";
+--read-back=<name> --cell-devices=<path> --simulation=<path> [--subset]";
 
 #[derive(Debug, PartialEq, Eq)]
 struct CliArgs {
@@ -41,6 +46,7 @@ struct CliArgs {
     responses: PathBuf,
     read_back: String,
     cell_devices: PathBuf,
+    simulation: PathBuf,
     subset: bool,
 }
 
@@ -51,6 +57,7 @@ fn parse_args(argv: &[OsString]) -> Result<CliArgs, String> {
     let mut responses: Option<PathBuf> = None;
     let mut read_back: Option<String> = None;
     let mut cell_devices: Option<PathBuf> = None;
+    let mut simulation: Option<PathBuf> = None;
     let mut subset = false;
 
     loop {
@@ -105,6 +112,13 @@ fn parse_args(argv: &[OsString]) -> Result<CliArgs, String> {
                     let val = parser.value().map_err(|e| format!("{e}\n{USAGE}"))?;
                     cell_devices = Some(PathBuf::from(val));
                 }
+                "simulation" => {
+                    if simulation.is_some() {
+                        return Err(format!("duplicate option --simulation\n{USAGE}"));
+                    }
+                    let val = parser.value().map_err(|e| format!("{e}\n{USAGE}"))?;
+                    simulation = Some(PathBuf::from(val));
+                }
                 "subset" => {
                     if parser.optional_value().is_some() {
                         return Err(format!("--subset takes no value\n{USAGE}"));
@@ -144,6 +158,9 @@ fn parse_args(argv: &[OsString]) -> Result<CliArgs, String> {
     if cell_devices.is_none() {
         missing.push("--cell-devices");
     }
+    if simulation.is_none() {
+        missing.push("--simulation");
+    }
     if !missing.is_empty() {
         return Err(format!(
             "the following arguments are required: {}\n{USAGE}",
@@ -157,6 +174,7 @@ fn parse_args(argv: &[OsString]) -> Result<CliArgs, String> {
         responses: responses.expect("checked"),
         read_back: read_back.expect("checked"),
         cell_devices: cell_devices.expect("checked"),
+        simulation: simulation.expect("checked"),
         subset,
     })
 }
@@ -168,6 +186,10 @@ fn run(argv: &[OsString]) -> Result<(), String> {
     let cell_devices_bytes = fs::read(&args.cell_devices)
         .map_err(|e| format!("read --cell-devices {:?}: {e}", args.cell_devices))?;
     let cell_devices = deck::load_cell_devices(&cell_devices_bytes)?;
+    let simulation_bytes = fs::read(&args.simulation)
+        .map_err(|e| format!("read --simulation {:?}: {e}", args.simulation))?;
+    let simulation = build_decode::decode::<Simulation>(&simulation_bytes)
+        .map_err(|e| format!("decode --simulation {:?}: {e}", args.simulation))?;
 
     let inputs_bytes =
         fs::read(&args.inputs).map_err(|e| format!("read --inputs {:?}: {e}", args.inputs))?;
@@ -190,6 +212,7 @@ fn run(argv: &[OsString]) -> Result<(), String> {
     let mut writer = BufWriter::with_capacity(1 << 20, out_file);
     let result = compile_each(
         &compile_inputs,
+        Some(&simulation),
         &plans,
         read_back,
         Some(&cell_devices),
@@ -245,6 +268,7 @@ mod tests {
             "--responses=out.binpb",
             "--read-back=show",
             "--cell-devices=cd.binpb",
+            "--simulation=sim.binpb",
         ]))
         .expect("valid flags");
         assert_eq!(
@@ -255,6 +279,7 @@ mod tests {
                 responses: PathBuf::from("out.binpb"),
                 read_back: "show".to_string(),
                 cell_devices: PathBuf::from("cd.binpb"),
+                simulation: PathBuf::from("sim.binpb"),
                 subset: false,
             }
         );
@@ -270,6 +295,8 @@ mod tests {
             "show",
             "--cell-devices",
             "cd.binpb",
+            "--simulation",
+            "sim.binpb",
             "--subset",
         ]))
         .expect("space-separated + --subset");
@@ -283,6 +310,7 @@ mod tests {
                 "--responses=c",
                 "--read-back=show",
                 "--cell-devices=d",
+                "--simulation=s",
                 "--subset=true",
             ]))
             .is_err()
@@ -294,6 +322,7 @@ mod tests {
                 "--responses=c",
                 "--read-back=show",
                 "--cell-devices=d",
+                "--simulation=s",
                 "--bogus=1",
             ]))
             .is_err()
@@ -305,6 +334,7 @@ mod tests {
                 "--responses=c",
                 "--read-back=show",
                 "--cell-devices=d",
+                "--simulation=s",
                 "-x",
             ]))
             .is_err()
@@ -316,6 +346,7 @@ mod tests {
                 "--responses=c",
                 "--read-back=show",
                 "--cell-devices=d",
+                "--simulation=s",
                 "extra_positional",
             ]))
             .is_err()
@@ -328,6 +359,7 @@ mod tests {
                 "--responses=c",
                 "--read-back=show",
                 "--cell-devices=d",
+                "--simulation=s",
             ]))
             .is_err()
         );
@@ -338,6 +370,7 @@ mod tests {
                 "--responses=c",
                 "--read-back=show",
                 "--cell-devices=d",
+                "--simulation=s",
                 "--",
             ]))
             .is_err()
@@ -358,6 +391,8 @@ mod tests {
         fs::create_dir_all(&base).expect("create temp dir");
         let cell_devices = base.join("cell_devices.binpb");
         fs::write(&cell_devices, b"").expect("write empty cell_devices");
+        let simulation = base.join("simulation.binpb");
+        fs::write(&simulation, b"").expect("write empty simulation");
 
         for (case, inputs, plans, expected_err) in [
             (
@@ -412,6 +447,7 @@ mod tests {
                 OsString::from(format!("--responses={}", out_path.display())),
                 OsString::from("--read-back=show"),
                 OsString::from(format!("--cell-devices={}", cell_devices.display())),
+                OsString::from(format!("--simulation={}", simulation.display())),
             ])
             .expect_err(case);
             assert_eq!(err, expected_err, "{case}");

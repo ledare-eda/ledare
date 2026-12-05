@@ -210,7 +210,7 @@ class ExtractionDevicesTest(unittest.TestCase):
             yield c.name, plates
 
     def test_the_parasitic_extraction_has_lvs_devices(self) -> None:
-        unit = self.pdk.descriptor.simulation.length_unit_m
+        unit = pdk_lib.simulation_of(self.pdk).length_unit_m
         mosfets = frozenset(
             cell
             for c in self.pdk.descriptor.device_classes

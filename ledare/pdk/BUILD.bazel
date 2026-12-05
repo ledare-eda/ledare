@@ -142,6 +142,30 @@ buffa_rust_library(
     proto = ":cell_devices_proto",
 )
 
+# The ngspice simulator's configuration, `<pdk>_simulation.txtpb`, which was
+# the descriptor's `simulation` until step 4 of proposals/pdk_packages.md: a
+# file of its own, which `ngspice_simulator(config = ...)` takes, so that an
+# edit of it reruns its readers alone, no layout drawing. A format of
+# Ledare's own until step 6 splits it, as the framework reads it too
+# (decisions/pdks_and_tools.md, "`Simulation` is a file of its own, ...").
+proto_library(
+    name = "simulation_proto",
+    srcs = ["simulation.proto"],
+    visibility = ["//visibility:public"],
+    deps = ["//ledare/quantity:quantity_proto"],
+)
+
+py_proto_library(
+    name = "simulation_py_pb2",
+    deps = [":simulation_proto"],
+)
+
+buffa_rust_library(
+    name = "simulation_rust_proto",
+    proto = ":simulation_proto",
+    deps = ["//ledare/quantity:quantity_rust_proto"],
+)
+
 proto_library(
     name = "manifest_proto",
     srcs = ["manifest.proto"],
@@ -241,6 +265,7 @@ py_library(
         "//ledare:units_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:simulation_py_pb2",
         "//ledare/quantity",
         "//ledare/schematic:parts",
         "//third_party/python:protobuf",
@@ -260,6 +285,7 @@ py_test(
         ":section_files",
         ":signoff",
         ":signoff_py_pb2",
+        ":simulation_py_pb2",
         ":testing",
         "//ledare:units",
         "//ledare/quantity",
@@ -666,6 +692,7 @@ rust_library(
     deps = [
         ":estimate_part_rust_proto",
         ":pdk_rust_proto",
+        ":simulation_rust_proto",
         "//ledare:build_decode_rust",
         "//ledare:literals_rust",
         "//ledare:python_format_rust",
@@ -700,6 +727,7 @@ pyo3_module(
         ":estimate_part_rust_proto",
         ":estimates_rust",
         ":pdk_rust_proto",
+        ":simulation_rust_proto",
         "//ledare:build_decode_rust",
         "@crates//:buffa",
     ],
@@ -716,6 +744,7 @@ py_test(
         ":estimates_extension",
         ":pdk",
         ":pdk_py_pb2",
+        ":simulation_py_pb2",
         ":stress_estimates",
         "//ledare/quantity",
         "//ledare/sim:mismatch",
@@ -921,6 +950,7 @@ py_test(
         ":pdk",
         ":pdk_py_pb2",
         ":section_files",
+        ":simulation_py_pb2",
         ":stress_estimates",
         ":testing",
         "//ledare/circuit:circuit_py_pb2",
@@ -956,6 +986,7 @@ py_test(
         ":pdk",
         ":pdk_py_pb2",
         ":section_files",
+        ":simulation_py_pb2",
         ":stress_estimates",
         ":testing",
         "//ledare/circuit:circuit_py_pb2",
@@ -1040,6 +1071,7 @@ py_test(
         ":pdk",
         ":pdk_py_pb2",
         ":section_files",
+        ":simulation_py_pb2",
         ":testing",
         "@rules_python//python/runfiles",
     ] + [PDK_TARGETS[pdk].library for pdk in PDKS],
@@ -1085,6 +1117,7 @@ py_test(
             ":pdk",
             ":pdk_py_pb2",
             ":section_files",
+            ":simulation_py_pb2",
             ":stress_estimates",
             ":testing",
             "//ledare:parallel",

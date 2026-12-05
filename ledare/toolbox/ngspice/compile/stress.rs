@@ -7,9 +7,9 @@
 
 use std::collections::HashSet;
 
+use crate::process::Process;
 use external_spice::Spice;
 use ledare_literals::quoted;
-use pdk_rust_proto::ledare::Pdk;
 
 /// The instance parameter of each MOSFET subcircuit carrying Ledare's stress
 /// estimate (`ledare/sim/stress.py`'s `PARAMETER`).
@@ -136,7 +136,7 @@ pub struct Mosfets {
 }
 
 /// The cells of `pdk`'s MOSFET classes, in lower case (`_class_cells`).
-pub fn class_cells(pdk: &Pdk) -> HashSet<String> {
+pub fn class_cells(pdk: &Process) -> HashSet<String> {
     let mut cells = HashSet::new();
     for device_class in &pdk.device_classes {
         cells.insert(device_class.nmos.cell.to_lowercase());
@@ -153,7 +153,7 @@ pub fn apply_stress(
     module: &str,
     spice: &Spice,
     cards: &mut [Vec<String>],
-    pdk: Option<&Pdk>,
+    pdk: Option<&Process>,
     scale: Option<f64>,
     written: Option<&mut Vec<Stressed>>,
 ) -> Result<(), String> {
@@ -228,7 +228,7 @@ pub fn apply_stress(
 /// `pdk`'s MOSFET classes, and those of them whose `sa` and `sb` are above 0
 /// and whose `nf` (defaulting to 1 when omitted) is
 /// 1.
-pub fn count_mosfets(spice: &Spice, pdk: Option<&Pdk>) -> Result<Mosfets, String> {
+pub fn count_mosfets(spice: &Spice, pdk: Option<&Process>) -> Result<Mosfets, String> {
     let cells = pdk.map(class_cells).unwrap_or_default();
     let mut instances = 0usize;
     let mut fingers = 0usize;

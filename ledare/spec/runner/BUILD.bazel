@@ -64,6 +64,7 @@ buffa_rust_library(
     deps = [
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:simulation_rust_proto",
         "//ledare/quantity:quantity_rust_proto",
         "//ledare/sim/compile:compile_rust_proto",
         "//ledare/spec:spec_report_rust_proto",
@@ -134,6 +135,7 @@ rust_library(
         "//ledare/circuit:external_spice_rust",
         "//ledare/circuit:extraction_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:simulation_rust_proto",
         "//ledare/sim:raw_plot",
         "//ledare/sim/compile:compile_rust_proto",
         "//ledare/sim/compile:probed",
@@ -186,6 +188,7 @@ rust_library(
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:simulation_rust_proto",
         "//ledare/quantity:from_python",
         "//ledare/quantity:quantity_rust",
         "//ledare/quantity:quantity_rust_proto",

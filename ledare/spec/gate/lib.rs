@@ -7,7 +7,10 @@
 //! In strict mode (`list`), for each selected pool the listing decodes every
 //! stage's merged `stage_<n>.binpb` (`ledare.spec.Preparation`), writes
 //! `Preparation.identity` on its own line apart from the SHA-256 of the decoded
-//! plan without its identity, and hashes every file in `requests_<n>` and
+//! plan without its identity, and the SHA-256 of the plan without what binds
+//! it to its identity either (`plan_without_bound_identity_sha256`), so that
+//! `compare` reports a plan that differs only there apart from other
+//! differences, and hashes every file in `requests_<n>` and
 //! `mismatch_requests_<n>` named by that merged plan. It never scans a
 //! directory in `bazel-bin`, so stale files left by earlier builds cannot enter
 //! the listing.
@@ -33,6 +36,7 @@ use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 
 use buffa::{EnumValue, Enumeration, Message, MessageField};
+use calibration_rust_proto::ledare::CalibrationState;
 use gate_rust_proto::ledare::spec::gate::{
     ExecutionLog, MismatchMember, Pool, PoolKind, PoolListing, RequestDigest, SimulateAction, Stage,
 };
@@ -1823,6 +1827,46 @@ pub fn plan_without_identity_sha256(plan: &Preparation) -> String {
     sha256_hex(&stripped.encode_to_vec())
 }
 
+/// The type name of a symmetry pool's state (ledare/signoff/symmetry/
+/// calibration.proto), whose plan carries a digest of what the pool's
+/// identity is of, the PDK, the circuit and the extracted netlist, and
+/// whose batch carries a digest of that plan.
+pub const CALIBRATION_STATE: &str = "ledare.CalibrationState";
+
+/// `plan` without what binds it to its pool's identity: `Preparation.identity`,
+/// and in each invocation's `ledare.CalibrationState`, the plan's
+/// `identity_digest` and the batch's `plan_digest`, each cleared, the state
+/// encoded again. A state that doesn't decode is kept as it is.
+pub fn plan_without_bound_identity(plan: &Preparation) -> Preparation {
+    let mut stripped = plan.clone();
+    stripped.identity.clear();
+    for invocation in &mut stripped.invocations {
+        let Some(state) = invocation.state.as_option_mut() else {
+            continue;
+        };
+        if state.type_name != CALIBRATION_STATE {
+            continue;
+        }
+        let Ok(mut calibration) = build_decode::decode::<CalibrationState>(&state.payload) else {
+            continue;
+        };
+        if let Some(found) = calibration.plan.as_option_mut() {
+            found.identity_digest.clear();
+        }
+        if let Some(batch) = calibration.batch.as_option_mut() {
+            batch.plan_digest.clear();
+        }
+        state.payload = calibration.encode_to_vec();
+    }
+    stripped
+}
+
+/// Computes the SHA-256 of the canonical encoding of `plan` without what
+/// binds it to its pool's identity (`plan_without_bound_identity`).
+pub fn plan_without_bound_identity_sha256(plan: &Preparation) -> String {
+    sha256_hex(&plan_without_bound_identity(plan).encode_to_vec())
+}
+
 /// Computes the exact sorted file names written to `requests_<n>` and
 /// `mismatch_requests_<n>` for the stage whose merged plan is `current`, given
 /// the prior stage's merged plan `previous` (`None` for stage 0).
@@ -2160,6 +2204,7 @@ pub fn inspect_pool(
             stage: Some(stage),
             identity: plan.identity.clone(),
             plan_sha256: plan_without_identity_sha256(&plan),
+            unbound_plan_sha256: plan_without_bound_identity_sha256(&plan),
             requests,
             mismatch_requests,
             ..Default::default()
@@ -2841,11 +2886,13 @@ pub fn inspect_pool_pairing(
         let mut stripped_plan = plan.clone();
         stripped_plan.identity.clear();
         let plan_sha256 = sha256_hex(&stripped_plan.encode_to_vec());
+        let unbound_plan_sha256 = plan_without_bound_identity_sha256(&stripped_plan);
 
         stages.push(Stage {
             stage: Some(stage),
             identity,
             plan_sha256,
+            unbound_plan_sha256,
             requests: stage_requests,
             mismatch_requests: stage_mismatch_requests,
             plan: MessageField::some(stripped_plan),
@@ -2883,9 +2930,9 @@ fn escape_textproto_str(s: &str) -> String {
 }
 
 /// Formats `listing` as deterministic, sorted protobuf textproto
-/// (`ledare.spec.gate.PoolListing`). Each stage's `identity` and `plan_sha256`
-/// appear on their own lines, followed by sorted `requests` and
-/// `mismatch_requests`.
+/// (`ledare.spec.gate.PoolListing`). Each stage's `identity`, `plan_sha256`
+/// and, where it has one, `unbound_plan_sha256` appear on their own lines,
+/// followed by sorted `requests` and `mismatch_requests`.
 pub fn format_listing(listing: &PoolListing) -> String {
     let mut out = String::from(
         "# proto-file: ledare/spec/gate/gate.proto\n\
@@ -2917,6 +2964,13 @@ pub fn format_listing(listing: &PoolListing) -> String {
                 "    plan_sha256: \"{}\"",
                 escape_textproto_str(&stage.plan_sha256)
             );
+            if !stage.unbound_plan_sha256.is_empty() {
+                let _ = writeln!(
+                    out,
+                    "    unbound_plan_sha256: \"{}\"",
+                    escape_textproto_str(&stage.unbound_plan_sha256)
+                );
+            }
             let mut requests: Vec<&RequestDigest> = stage.requests.iter().collect();
             requests.sort_by(|a, b| a.name.cmp(&b.name));
             for req in requests {
@@ -3226,6 +3280,7 @@ impl<'a> TextprotoParser<'a> {
         let mut stage_num: Option<u32> = None;
         let mut identity: Option<String> = None;
         let mut plan_sha256: Option<String> = None;
+        let mut unbound_plan_sha256: Option<String> = None;
         let mut requests = Vec::new();
         let mut mismatch_requests = Vec::new();
         let mut seen_requests = BTreeSet::new();
@@ -3253,6 +3308,13 @@ impl<'a> TextprotoParser<'a> {
                     let value = self.parse_string()?;
                     if plan_sha256.replace(value).is_some() {
                         return Err(self.err("duplicate 'plan_sha256' field"));
+                    }
+                }
+                "unbound_plan_sha256" => {
+                    self.expect_byte(b':')?;
+                    let value = self.parse_string()?;
+                    if unbound_plan_sha256.replace(value).is_some() {
+                        return Err(self.err("duplicate 'unbound_plan_sha256' field"));
                     }
                 }
                 "requests" => {
@@ -3284,6 +3346,7 @@ impl<'a> TextprotoParser<'a> {
             stage: Some(stage),
             identity: identity.unwrap_or_default(),
             plan_sha256,
+            unbound_plan_sha256: unbound_plan_sha256.unwrap_or_default(),
             requests,
             mismatch_requests,
             ..Default::default()
@@ -3356,6 +3419,19 @@ pub struct PlanDiff {
     pub stage: u32,
     pub before: String,
     pub after: String,
+}
+
+/// One stage whose decoded plan differed apart from `Preparation.identity`
+/// only where it binds its pool's identity (`plan_without_bound_identity`):
+/// allowed where the pool's identity changed and `--allow-identity-changes`
+/// allows the change.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BoundPlanDiff {
+    pub pool: String,
+    pub stage: u32,
+    pub before: String,
+    pub after: String,
+    pub allowed: bool,
 }
 
 /// A pool whose Bazel rule kind changed between two listings.
@@ -3586,6 +3662,15 @@ fn validate_pairing_pool<'a>(pool: &'a Pool) -> Result<ValidatedPairingPool<'a>,
                 stage.plan_sha256
             ));
         }
+        if !stage.unbound_plan_sha256.is_empty() {
+            let actual_unbound = plan_without_bound_identity_sha256(plan);
+            if actual_unbound != stage.unbound_plan_sha256 {
+                return Err(format!(
+                    "{stage_tag}: embedded Stage.plan's unbound SHA-256 {actual_unbound} differs from unbound_plan_sha256 {}",
+                    stage.unbound_plan_sha256
+                ));
+            }
+        }
 
         // Validate carried-forward `combined` prefix and request inventory on
         // this side independently.
@@ -3781,6 +3866,7 @@ pub struct Comparison {
     pub stages_added: Vec<(String, u32)>,
     pub request_diffs: Vec<RequestDiff>,
     pub plan_diffs: Vec<PlanDiff>,
+    pub bound_plan_diffs: Vec<BoundPlanDiff>,
     pub identity_changes: Vec<IdentityChange>,
     pub pairing_diffs: Vec<String>,
     pub dealt_mismatch_changes: Vec<DealtMismatchSummary>,
@@ -3790,7 +3876,8 @@ pub struct Comparison {
 impl Comparison {
     /// Whether the comparison passes the solver gate: no pool, kind, stage,
     /// request, non-identity plan, pairing, or execution-log differences, and
-    /// every pool-wide identity change is permitted by `--allow-identity-changes`.
+    /// every pool-wide identity change, and every plan difference only where
+    /// a plan binds it, is permitted by `--allow-identity-changes`.
     pub fn passed(&self) -> bool {
         self.pools_removed.is_empty()
             && self.pools_added.is_empty()
@@ -3799,6 +3886,7 @@ impl Comparison {
             && self.stages_added.is_empty()
             && self.request_diffs.is_empty()
             && self.plan_diffs.is_empty()
+            && self.bound_plan_diffs.iter().all(|diff| diff.allowed)
             && self.pairing_diffs.is_empty()
             && self.identity_changes.iter().all(|change| change.allowed)
             && self.execution_log.as_ref().is_none_or(|log| log.passed())
@@ -3816,6 +3904,7 @@ impl Comparison {
             && self.stages_added.is_empty()
             && self.request_diffs.is_empty()
             && self.plan_diffs.is_empty()
+            && self.bound_plan_diffs.is_empty()
             && self.pairing_diffs.is_empty()
             && self.identity_changes.is_empty()
             && self.dealt_mismatch_changes.is_empty()
@@ -3896,6 +3985,18 @@ impl Comparison {
             let _ = writeln!(
                 out,
                 "plan changed: {} stage_{}: {} -> {}",
+                diff.pool, diff.stage, diff.before, diff.after
+            );
+        }
+        for diff in &self.bound_plan_diffs {
+            let tag = if diff.allowed {
+                "plan changed only where it binds its pool's identity (allowed)"
+            } else {
+                "plan changed only where it binds its pool's identity"
+            };
+            let _ = writeln!(
+                out,
+                "{tag}: {} stage_{}: {} -> {}",
                 diff.pool, diff.stage, diff.before, diff.after
             );
         }
@@ -3985,9 +4086,19 @@ impl Comparison {
                 self.dealt_mismatch_changes.len()
             )
         };
+        let bound_note = if self.bound_plan_diffs.is_empty() {
+            String::new()
+        } else {
+            let allowed = self.bound_plan_diffs.iter().filter(|d| d.allowed).count();
+            format!(
+                ", {} identity-bound plan difference(s) ({allowed} allowed, {} disallowed)",
+                self.bound_plan_diffs.len(),
+                self.bound_plan_diffs.len() - allowed
+            )
+        };
         let _ = writeln!(
             out,
-            "Summary: {pool_diffs} pool, {} kind, {stage_diffs} stage, {} request, {} plan, {} identity difference(s){id_note}{pairing_note}.",
+            "Summary: {pool_diffs} pool, {} kind, {stage_diffs} stage, {} request, {} plan, {} identity difference(s){id_note}{bound_note}{pairing_note}.",
             self.kind_diffs.len(),
             self.request_diffs.len(),
             self.plan_diffs.len(),
@@ -4568,12 +4679,24 @@ fn compare_pairing_pool(
         let b_bytes = b_norm.encode_to_vec();
         let a_bytes = a_norm.encode_to_vec();
         if b_bytes != a_bytes {
-            cmp.plan_diffs.push(PlanDiff {
-                pool: label.to_string(),
-                stage: s as u32,
-                before: sha256_hex(&b_bytes),
-                after: sha256_hex(&a_bytes),
-            });
+            let bound_only = plan_without_bound_identity(&b_norm).encode_to_vec()
+                == plan_without_bound_identity(&a_norm).encode_to_vec();
+            if bound_only {
+                cmp.bound_plan_diffs.push(BoundPlanDiff {
+                    pool: label.to_string(),
+                    stage: s as u32,
+                    before: sha256_hex(&b_bytes),
+                    after: sha256_hex(&a_bytes),
+                    allowed: false,
+                });
+            } else {
+                cmp.plan_diffs.push(PlanDiff {
+                    pool: label.to_string(),
+                    stage: s as u32,
+                    before: sha256_hex(&b_bytes),
+                    after: sha256_hex(&a_bytes),
+                });
+            }
         }
     }
 
@@ -4831,6 +4954,7 @@ pub fn compare_listings(
         stages_added: Vec::new(),
         request_diffs: Vec::new(),
         plan_diffs: Vec::new(),
+        bound_plan_diffs: Vec::new(),
         identity_changes: Vec::new(),
         pairing_diffs: Vec::new(),
         dealt_mismatch_changes: Vec::new(),
@@ -4930,12 +5054,27 @@ pub fn compare_listings(
                 );
 
                 if b_stage.plan_sha256 != a_stage.plan_sha256 {
-                    cmp.plan_diffs.push(PlanDiff {
-                        pool: label.to_string(),
-                        stage: stage_num,
-                        before: b_stage.plan_sha256.clone(),
-                        after: a_stage.plan_sha256.clone(),
-                    });
+                    // Both listings unbind a stage's plan of its pool's
+                    // identity (a listing written before records no
+                    // unbound digest), and the unbound plans agree.
+                    let bound_only = !b_stage.unbound_plan_sha256.is_empty()
+                        && b_stage.unbound_plan_sha256 == a_stage.unbound_plan_sha256;
+                    if bound_only {
+                        cmp.bound_plan_diffs.push(BoundPlanDiff {
+                            pool: label.to_string(),
+                            stage: stage_num,
+                            before: b_stage.plan_sha256.clone(),
+                            after: a_stage.plan_sha256.clone(),
+                            allowed: false,
+                        });
+                    } else {
+                        cmp.plan_diffs.push(PlanDiff {
+                            pool: label.to_string(),
+                            stage: stage_num,
+                            before: b_stage.plan_sha256.clone(),
+                            after: a_stage.plan_sha256.clone(),
+                        });
+                    }
                 }
             }
         }
@@ -4959,6 +5098,13 @@ pub fn compare_listings(
                 after: a_id.clone(),
                 allowed,
             });
+            // A plan that differs only where it binds the pool's identity
+            // is allowed with the identity's change, and only with it.
+            for diff in &mut cmp.bound_plan_diffs {
+                if diff.pool == label {
+                    diff.allowed = allowed;
+                }
+            }
         }
     }
 

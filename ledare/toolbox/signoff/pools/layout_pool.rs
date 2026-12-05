@@ -39,7 +39,9 @@ use signoff_prepared::{
     read, value_error, write_requests,
 };
 use signoff_readings::{Class, Condition, Failure, Raised};
+use sim_compile::process::Process;
 use sim_compile::{adapt, deck};
+use simulation_rust_proto::ledare::Simulation as SimulatorConfig;
 use spec_decode::results::Results;
 use std::collections::BTreeMap;
 use tech::Tech;
@@ -68,7 +70,8 @@ pub(crate) fn value_error_class(class: Class) -> bool {
 }
 
 /// What a pool of a check of a layout is planned of, its action's files:
-/// the block's target, as errors name it; the PDK's descriptor, compiled;
+/// the block's target, as errors name it; the PDK's descriptor, compiled,
+/// with its simulator's configuration, by which the pool's decks compile;
 /// the circuit that the block's layout action drew; the block's spec of
 /// data's hooks, `ledare.spec.DataSpec`, none of a block without a spec;
 /// its parameters and its use's requirements; the PDK's answers file of
@@ -80,8 +83,9 @@ pub(crate) fn value_error_class(class: Class) -> bool {
 /// message is kept with its bytes, as its identity binds them.
 pub struct Given {
     pub block: String,
-    pub pdk: Pdk,
+    pub pdk: Process,
     pub pdk_bytes: Vec<u8>,
+    pub simulation_bytes: Vec<u8>,
     pub circuit: Package,
     pub circuit_bytes: Vec<u8>,
     pub spec: Option<(DataSpec, Vec<u8>)>,
@@ -99,6 +103,7 @@ pub struct Paths {
     pub block: String,
     pub pdk: String,
     pub descriptor: PathBuf,
+    pub simulation: PathBuf,
     pub circuit: PathBuf,
     pub spec: Option<PathBuf>,
     pub parameters: PathBuf,
@@ -120,6 +125,8 @@ impl Given {
                 &paths.pdk,
             )));
         }
+        let simulation_bytes = read(&paths.simulation)?;
+        let simulation: SimulatorConfig = decoded(&simulation_bytes)?;
         let circuit_bytes = read(&paths.circuit)?;
         let circuit = decoded(&circuit_bytes)?;
         let spec = match &paths.spec {
@@ -146,8 +153,9 @@ impl Given {
         };
         Ok(Given {
             block: paths.block.clone(),
-            pdk,
+            pdk: Process::new(pdk, simulation),
             pdk_bytes,
+            simulation_bytes,
             circuit,
             circuit_bytes,
             spec,
@@ -195,6 +203,7 @@ impl Given {
             kind: buffa::EnumValue::from(kind),
             block: self.block.clone(),
             pdk: self.pdk_bytes.clone(),
+            simulation: self.simulation_bytes.clone(),
             circuit: self.circuit_bytes.clone(),
             spec: self.spec.as_ref().map(|(_, bytes)| bytes.clone()),
             parameters: self.parameters.clone(),
@@ -215,7 +224,7 @@ impl Given {
         };
         Ok(Some(DataSpecHooks::new(
             spec.clone(),
-            self.pdk.clone(),
+            self.pdk.descriptor.clone(),
             self.circuit.clone(),
             self.parameters.clone(),
             self.requirements.clone().unwrap_or_default(),
@@ -233,7 +242,7 @@ impl Given {
     /// pool's answers, as the pool's planning holds a use's temperature to
     /// them (limits.py's `limited`, and `Tech`).
     pub fn tech(&self) -> Result<Tech, Fault> {
-        let limits = signoff_pool_program::limited(self.pdk.clone(), &self.answers)?;
+        let limits = signoff_pool_program::limited(self.pdk.descriptor.clone(), &self.answers)?;
         Tech::new(limits.pdk).map_err(|error| match signoff_readings::tech_failure(error) {
             Failure::Reported(words) => Fault::Raised(Raised::new(Class::TechError, words)),
             Failure::Raised(raised) => Fault::Raised(raised),
@@ -409,7 +418,7 @@ pub fn place_no_pdk_passive(simulations: &[Simulation]) -> bool {
 /// it compiles: its MOSFET corner and its passive corner among the PDK's
 /// (`deck::corner_sections`), which it looks up before it takes the typical
 /// passive corner's sections for a package without a PDK passive.
-pub fn held_to_pdk(condition: &Condition, pdk: &Pdk) -> bool {
+pub fn held_to_pdk(condition: &Condition, pdk: &Process) -> bool {
     let Ok(found) = adapt::condition_of(&condition_proto(condition)) else {
         return false;
     };
@@ -452,7 +461,7 @@ pub fn held_to_pdk(condition: &Condition, pdk: &Pdk) -> bool {
 pub fn pooled(
     logical: Vec<Entry>,
     mut first: impl FnMut(&Entry) -> Result<Vec<Simulation>, Fault>,
-    pdk: &Pdk,
+    pdk: &Process,
 ) -> Pooled {
     let keys: Vec<Grouped> = logical.iter().map(grouped_by).collect();
     let mut members: HashMap<&Grouped, Vec<usize>> = HashMap::new();
@@ -680,6 +689,7 @@ impl Flags {
             block: self.required("block")?.to_string(),
             pdk: self.required("pdk")?.to_string(),
             descriptor: PathBuf::from(self.required("descriptor")?),
+            simulation: PathBuf::from(self.required("simulation")?),
             circuit: PathBuf::from(self.required("circuit")?),
             spec: path("spec-file")?,
             parameters: PathBuf::from(self.required("parameters-file")?),
@@ -697,10 +707,11 @@ impl Flags {
 
 /// What a pool's files and its readings' action take of a pool's files:
 /// the flags of `Flags::paths`, but its answers'.
-pub const POOL_FLAGS: [&str; 9] = [
+pub const POOL_FLAGS: [&str; 10] = [
     "block",
     "pdk",
     "descriptor",
+    "simulation",
     "circuit",
     "spec-file",
     "parameters-file",

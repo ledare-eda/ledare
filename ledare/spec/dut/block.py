@@ -373,7 +373,7 @@ def record_resting(
             for e, _ in stress_uses(dut, pdk, stressed, declined, overrides, extracted)
         )
     elif mosfets:
-        if pdk.descriptor.simulation.diffusion_stress:
+        if pdk.descriptor.diffusion_stress:
             report.resting.append(WITHOUT_STRESS)
         report.resting.extend(
             f"without {estimates_lib.FIRMNESS[e.firmness]} of the {e.phrase}"
@@ -406,7 +406,7 @@ def stress_uses(
         else external_spice.parse(
             module.name,
             module.external_spice.spice,
-            external_spice.vocabulary(pdk.descriptor),
+            external_spice.vocabulary(pdk),
         )
     )
     found = []
