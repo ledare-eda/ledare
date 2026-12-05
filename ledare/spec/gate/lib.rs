@@ -36,7 +36,7 @@ use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 
 use buffa::{EnumValue, Enumeration, Message, MessageField};
-use calibration_rust_proto::ledare::CalibrationState;
+use calibration_rust_proto::ledare::{CalibrationPlan, CalibrationState};
 use gate_rust_proto::ledare::spec::gate::{
     ExecutionLog, MismatchMember, Pool, PoolKind, PoolListing, RequestDigest, SimulateAction, Stage,
 };
@@ -1833,60 +1833,102 @@ pub fn plan_without_identity_sha256(plan: &Preparation) -> String {
 /// whose batch carries a digest of that plan.
 pub const CALIBRATION_STATE: &str = "ledare.CalibrationState";
 
-/// The bytes of the length-delimited field `number` of the message `data`,
-/// its last where it repeats, as protobuf's wire format has them; None of a
-/// message without it, and an error of bytes that aren't a message's.
-fn raw_field(data: &[u8], number: u64) -> Result<Option<&[u8]>, String> {
-    fn varint(data: &[u8], at: &mut usize) -> Result<u64, String> {
-        let mut value = 0u64;
-        for shift in (0..64).step_by(7) {
-            let byte = *data.get(*at).ok_or("a varint runs past the message")?;
-            *at += 1;
-            value |= u64::from(byte & 0x7f) << shift;
-            if byte & 0x80 == 0 {
-                return Ok(value);
-            }
+/// The order in which upb's deterministic encoding writes two string map keys:
+/// by their bytes as far as the shorter goes, and the longer first where one
+/// is a proper prefix of the other (matching `signoff_prepared::upb_maps::upb_order`).
+fn upb_order(a: &str, b: &str) -> std::cmp::Ordering {
+    let common = a.len().min(b.len());
+    a.as_bytes()[..common]
+        .cmp(&b.as_bytes()[..common])
+        .then_with(|| b.len().cmp(&a.len()))
+}
+
+/// Encodes `plan` in the exact canonical bytes hashed by
+/// `ledare/signoff/measure/symmetry_plan.rs::plan_bytes` (which
+/// `symmetry_readings.rs::reduce` checks via `plan_digest`): fields 1-6 in
+/// field-number order, with map entries sorted in upb's deterministic order
+/// (`upb_order`), not `BTreeMap` lexicographical order.
+fn calibration_plan_bytes(plan: &CalibrationPlan) -> Vec<u8> {
+    fn varint(mut value: u64, out: &mut Vec<u8>) {
+        while value >= 0x80 {
+            out.push((value as u8) | 0x80);
+            value >>= 7;
         }
-        Err("a varint longer than 10 bytes".to_string())
+        out.push(value as u8);
     }
-    let mut found = None;
-    let mut at = 0;
-    while at < data.len() {
-        let key = varint(data, &mut at)?;
-        let skip = match key & 7 {
-            0 => {
-                varint(data, &mut at)?;
-                0
-            }
-            1 => 8,
-            5 => 4,
-            2 => {
-                let length = usize::try_from(varint(data, &mut at)?)
-                    .map_err(|_| "a field longer than memory".to_string())?;
-                if key >> 3 == number {
-                    let end = at.checked_add(length).filter(|end| *end <= data.len());
-                    found = Some(&data[at..end.ok_or("a field runs past the message")?]);
-                }
-                length
-            }
-            other => return Err(format!("wire type {other}")),
-        };
-        at = at
-            .checked_add(skip)
-            .filter(|end| *end <= data.len())
-            .ok_or("a field runs past the message")?;
+    fn delimited(number: u32, bytes: &[u8], out: &mut Vec<u8>) {
+        varint(u64::from(number << 3 | 2), out);
+        varint(bytes.len() as u64, out);
+        out.extend_from_slice(bytes);
     }
-    Ok(found)
+    fn double(number: u32, value: f64, out: &mut Vec<u8>) {
+        varint(u64::from(number << 3 | 1), out);
+        out.extend_from_slice(&value.to_le_bytes());
+    }
+    fn map<V>(
+        number: u32,
+        entries: &BTreeMap<String, V>,
+        mut value: impl FnMut(&V, &mut Vec<u8>),
+        out: &mut Vec<u8>,
+    ) {
+        let mut ordered: Vec<(&String, &V)> = entries.iter().collect();
+        ordered.sort_by(|(a, _), (b, _)| upb_order(a, b));
+        for (key, found) in ordered {
+            let mut entry = Vec::new();
+            delimited(1, key.as_bytes(), &mut entry);
+            value(found, &mut entry);
+            delimited(number, &entry, out);
+        }
+    }
+
+    let mut found = Vec::new();
+    if !plan.identity_digest.is_empty() {
+        delimited(1, &plan.identity_digest, &mut found);
+    }
+    if plan.samples != 0 {
+        varint(2 << 3, &mut found);
+        varint(u64::from(plan.samples), &mut found);
+    }
+    if plan.has_operating_point {
+        varint(3 << 3, &mut found);
+        varint(1, &mut found);
+    }
+    let terminals = |values: &BTreeMap<String, f64>, entry: &mut Vec<u8>| {
+        let mut value = Vec::new();
+        map(1, values, |v, e| double(2, *v, e), &mut value);
+        delimited(2, &value, entry);
+    };
+    map(
+        4,
+        &plan.currents,
+        |found, entry| terminals(&found.amperes, entry),
+        &mut found,
+    );
+    for item in &plan.calibrations {
+        delimited(5, &item.encode_to_vec(), &mut found);
+    }
+    map(
+        6,
+        &plan.voltages,
+        |found, entry| terminals(&found.volts, entry),
+        &mut found,
+    );
+    found
+}
+
+/// Computes the SHA-256 digest of `plan` as `symmetry_readings.rs::reduce`
+/// (`symmetry_plan::plan_digest`) does.
+fn calibration_plan_digest(plan: &CalibrationPlan) -> Vec<u8> {
+    Sha256::digest(calibration_plan_bytes(plan)).to_vec()
 }
 
 /// `plan` without what binds it to its pool's identity: `Preparation.identity`,
 /// and in each invocation's `ledare.CalibrationState`, the plan's
 /// `identity_digest` and the batch's `plan_digest`, each cleared, the state
 /// encoded again. A state that doesn't decode is kept as it is. Refused: a
-/// batch whose `plan_digest` isn't its own plan's, the SHA-256 of the plan's
-/// bytes as the state holds them (symmetry_plan.rs's `plan_digest`), which
-/// the symmetry readings refuse ("calibration batch belongs to another
-/// plan"), so that a rebound plan beside a stale batch isn't taken for one
+/// batch whose `plan_digest` isn't its merged decoded plan's digest
+/// (`symmetry_plan.rs`'s `plan_digest`, checked by `symmetry_readings.rs`'s
+/// `reduce`), so that a rebound plan beside a stale batch isn't taken for one
 /// that differs only in its identity.
 pub fn plan_without_bound_identity(plan: &Preparation) -> Result<Preparation, String> {
     let mut stripped = plan.clone();
@@ -1901,18 +1943,13 @@ pub fn plan_without_bound_identity(plan: &Preparation) -> Result<Preparation, St
         let Ok(mut calibration) = build_decode::decode::<CalibrationState>(&state.payload) else {
             continue;
         };
-        if let Some(batch) = calibration.batch.as_option() {
-            let plan_bytes = raw_field(&state.payload, 2)
-                .map_err(|err| {
-                    format!("invocation {}: its calibration state: {err}", invocation.id)
-                })?
-                .unwrap_or_default();
-            if batch.plan_digest.as_slice() != Sha256::digest(plan_bytes).as_slice() {
-                return Err(format!(
-                    "invocation {}: its calibration batch's plan_digest isn't its plan's: a batch of another plan",
-                    invocation.id
-                ));
-            }
+        if let Some(batch) = calibration.batch.as_option()
+            && batch.plan_digest.as_slice() != calibration_plan_digest(&calibration.plan).as_slice()
+        {
+            return Err(format!(
+                "invocation {}: its calibration batch's plan_digest isn't its plan's: a batch of another plan",
+                invocation.id
+            ));
         }
         if let Some(found) = calibration.plan.as_option_mut() {
             found.identity_digest.clear();
@@ -3585,6 +3622,9 @@ pub fn is_pairing_listing(listing: &PoolListing) -> bool {
 ///   identity changes alike in every plan of the pool);
 /// - `Stage.plan` must either be present on every stage (a pairing listing) or
 ///   absent on every stage (a strict listing), never partially populated;
+/// - every embedded `Stage.plan`'s symmetry calibration batches must match
+///   their own merged embedded plan's digest (re-checked directly from the
+///   embedded plan rather than trusting recorded hashes);
 /// - if `execution_log` is present, its `invocation_id` must match the
 ///   listing's non-empty `invocation_id` and its `queried_pools` must match
 ///   the listing's pool inventory.
@@ -3614,8 +3654,10 @@ pub fn validate_listing(listing: &PoolListing) -> Result<(), String> {
             if stages.insert(num, stage).is_some() {
                 return Err(format!("{}: duplicate stage {num}", pool.label));
             }
-            if stage.plan.as_option().is_some() {
+            if let Some(plan) = stage.plan.as_option() {
                 any_plan = true;
+                plan_without_bound_identity(plan)
+                    .map_err(|err| format!("{} stage_{num}: {err}", pool.label))?;
             } else {
                 any_missing_plan = true;
             }

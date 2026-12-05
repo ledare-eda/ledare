@@ -10,7 +10,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use buffa::{EnumValue, Message, MessageField};
+use calibration_rust_proto::ledare::calibration_plan::{TerminalCurrents, TerminalVoltages};
 use calibration_rust_proto::ledare::{CalibrationBatch, CalibrationPlan, CalibrationState};
+use circuit_rust_proto::ledare::Package;
 use gate_rust_proto::ledare::spec::gate::{
     ExecutionLog, MismatchMember, Pool, PoolKind, PoolListing, RequestDigest, SimulateAction, Stage,
 };
@@ -5988,6 +5990,287 @@ fn a_calibration_batch_of_another_plan_is_refused() {
         listed,
         format!("//blocks/b:b_symmetry_simulations stage_0: {refused}")
     );
+}
+
+/// An older pairing listing (with embedded `Stage.plan`, even with no recorded
+/// `unbound_plan_sha256` or with arbitrary recorded hashes) holding a stale
+/// symmetry calibration batch must be refused by `validate_listing` and by
+/// `compare_listings` — even when compared with itself in strict or pairing mode.
+#[test]
+fn compare_refuses_a_stale_calibration_batch_compared_with_itself() {
+    let previous = calibration_invocation(b"identity a", 8, None);
+    let state = build_decode::decode::<CalibrationState>(&previous.state.payload).unwrap();
+    let stale_digest = state.batch.plan_digest.clone();
+
+    let mut stale_plan = calibration_plan(b"identity b", 8);
+    stale_plan.identity.clear();
+    stale_plan.invocations[0] = calibration_invocation(b"identity b", 8, Some(&stale_digest));
+    let stale_plan_sha = sha256_hex(&stale_plan.encode_to_vec());
+
+    let mut valid_plan = calibration_plan(b"identity b", 8);
+    valid_plan.identity.clear();
+    let valid_plan_sha = sha256_hex(&valid_plan.encode_to_vec());
+    let valid_unbound_sha = plan_without_bound_identity_sha256(&valid_plan).unwrap();
+
+    let make_listing = |plan: Preparation, plan_sha: &str, unbound_sha: &str| {
+        let stage = Stage {
+            stage: Some(0),
+            identity: "id-sym".to_string(),
+            plan_sha256: plan_sha.to_string(),
+            unbound_plan_sha256: unbound_sha.to_string(),
+            plan: MessageField::some(plan),
+            ..Default::default()
+        };
+        let pool = make_pool(
+            "//blocks/b:b_symmetry_simulations",
+            PoolKind::SYMMETRY_SIMULATIONS,
+            vec![stage],
+        );
+        make_pairing_listing(vec![pool], "inv-stale", vec![])
+    };
+
+    // Valid listing compares cleanly with itself in both modes.
+    let valid = make_listing(valid_plan, &valid_plan_sha, &valid_unbound_sha);
+    validate_listing(&valid).unwrap();
+    assert!(
+        compare_listings(
+            &valid,
+            &valid,
+            &AllowIdentityChanges::none(),
+            &AllowDealtMismatch::none(),
+        )
+        .unwrap()
+        .passed()
+    );
+    assert!(
+        compare_listings(
+            &valid,
+            &valid,
+            &AllowIdentityChanges::none(),
+            &allow_dealt(&["symmetry"]),
+        )
+        .unwrap()
+        .passed()
+    );
+
+    // Crafted older listing (unbound_plan_sha256 empty) and listing with a
+    // recorded unbound_plan_sha256: both refused when compared with themselves.
+    for recorded_unbound in ["", valid_unbound_sha.as_str()] {
+        let stale = make_listing(stale_plan.clone(), &stale_plan_sha, recorded_unbound);
+        let err = validate_listing(&stale).unwrap_err();
+        assert!(
+            err.contains(
+                "//blocks/b:b_symmetry_simulations stage_0: invocation symmetry/0: \
+                 its calibration batch's plan_digest isn't its plan's: a batch of another plan"
+            ),
+            "{err}"
+        );
+        let strict_err = compare_listings(
+            &stale,
+            &stale,
+            &AllowIdentityChanges::none(),
+            &AllowDealtMismatch::none(),
+        )
+        .unwrap_err();
+        assert!(
+            strict_err.contains("a batch of another plan"),
+            "{strict_err}"
+        );
+        let pairing_err = compare_listings(
+            &stale,
+            &stale,
+            &AllowIdentityChanges::none(),
+            &allow_dealt(&["symmetry"]),
+        )
+        .unwrap_err();
+        assert!(
+            pairing_err.contains("a batch of another plan"),
+            "{pairing_err}"
+        );
+    }
+}
+
+/// Protobuf merges repeated occurrences of singular message field 2 (`plan`) in
+/// `CalibrationState`. The gate must hash the merged decoded plan in the exact
+/// canonical form (`symmetry_plan::plan_digest`, including upb map key order)
+/// that `symmetry_readings::reduce` checks, so the gate and the symmetry reader
+/// agree on split `plan` fields and prefix-colliding map keys.
+#[test]
+fn calibration_batch_digest_hashes_merged_plan_as_symmetry_reader_does() {
+    use signoff_prepared::Process;
+    use symmetry_measure::symmetry_plan::{
+        calibration_state, identity_digest, plan_digest as reader_plan_digest,
+    };
+    use symmetry_measure::symmetry_readings::reduce;
+
+    fn append_delimited(field_number: u32, payload: &[u8], out: &mut Vec<u8>) {
+        fn push_varint(mut v: u64, out: &mut Vec<u8>) {
+            while v >= 0x80 {
+                out.push((v as u8) | 0x80);
+                v >>= 7;
+            }
+            out.push(v as u8);
+        }
+        push_varint(u64::from(field_number << 3 | 2), out);
+        push_varint(payload.len() as u64, out);
+        out.extend_from_slice(payload);
+    }
+
+    let process = Process::default();
+    let package = Package::default();
+    let spice = "";
+    let expected_identity = identity_digest(&process, &package, spice);
+
+    // First `plan` occurrence: samples, operating point, and prefix-colliding
+    // map keys ("b" vs "body", "g" vs "gate", "d" vs "drain") where upb order
+    // differs from BTreeMap lexicographical order.
+    let mut currents = BTreeMap::new();
+    currents.insert(
+        "b".to_string(),
+        TerminalCurrents {
+            amperes: BTreeMap::from([("g".to_string(), 1e-6), ("gate".to_string(), 2e-6)]),
+            ..Default::default()
+        },
+    );
+    currents.insert(
+        "body".to_string(),
+        TerminalCurrents {
+            amperes: BTreeMap::from([("g".to_string(), 3e-6), ("gate".to_string(), 4e-6)]),
+            ..Default::default()
+        },
+    );
+    let mut voltages = BTreeMap::new();
+    voltages.insert(
+        "d".to_string(),
+        TerminalVoltages {
+            volts: BTreeMap::from([("s".to_string(), 0.5), ("source".to_string(), 0.6)]),
+            ..Default::default()
+        },
+    );
+    voltages.insert(
+        "drain".to_string(),
+        TerminalVoltages {
+            volts: BTreeMap::from([("s".to_string(), 0.7), ("source".to_string(), 0.8)]),
+            ..Default::default()
+        },
+    );
+    let first_plan = CalibrationPlan {
+        samples: 2,
+        has_operating_point: true,
+        currents,
+        voltages,
+        ..Default::default()
+    };
+    // Second `plan` occurrence: sets only `identity_digest`.
+    let second_plan = CalibrationPlan {
+        identity_digest: expected_identity.clone(),
+        ..Default::default()
+    };
+    let first_bytes = first_plan.encode_to_vec();
+    let second_bytes = second_plan.encode_to_vec();
+
+    let state_with_two_plans = |batch_digest: Vec<u8>| -> (Preparation, WorkflowState) {
+        let mut raw = vec![1 << 3, 3]; // phase = 3
+        append_delimited(2, &first_bytes, &mut raw);
+        append_delimited(2, &second_bytes, &mut raw);
+        let batch = CalibrationBatch {
+            plan_digest: batch_digest,
+            batch_index: 0,
+            batch_count: 1,
+            ..Default::default()
+        };
+        append_delimited(3, &batch.encode_to_vec(), &mut raw);
+        let wf = WorkflowState {
+            type_name: CALIBRATION_STATE.to_string(),
+            payload: raw,
+            ..Default::default()
+        };
+        let inv = PreparedInvocation {
+            id: "symmetry/0".to_string(),
+            state: MessageField::some(wf.clone()),
+            complete: true,
+            stages: 1,
+            ..Default::default()
+        };
+        let prep = sample_plan("identity", &[], &[], vec![], vec![inv]);
+        (prep, wf)
+    };
+
+    // Decode the merged plan through the symmetry reader's own decoder.
+    let (_, probe_wf) = state_with_two_plans(Vec::new());
+    let merged_state = calibration_state(&probe_wf).unwrap();
+    let merged_plan = merged_state.plan.as_option().unwrap();
+    assert_eq!(merged_plan.samples, 2);
+    assert_eq!(merged_plan.identity_digest, expected_identity);
+    assert_eq!(merged_plan.currents.len(), 2);
+    assert_eq!(merged_plan.voltages.len(), 2);
+
+    let second_only_digest = <sha2::Sha256 as sha2::Digest>::digest(&second_bytes).to_vec();
+    let buffa_order_digest =
+        <sha2::Sha256 as sha2::Digest>::digest(merged_plan.encode_to_vec()).to_vec();
+    let reader_digest = reader_plan_digest(merged_plan);
+    assert_ne!(buffa_order_digest, reader_digest);
+
+    // 1. Batch hashed against only the second `plan` occurrence: both gate and reader refuse.
+    let (partial_prep, partial_wf) = state_with_two_plans(second_only_digest);
+    assert!(
+        plan_without_bound_identity_sha256(&partial_prep)
+            .unwrap_err()
+            .contains("a batch of another plan")
+    );
+    let partial_state = calibration_state(&partial_wf).unwrap();
+    let partial_err = reduce(
+        &partial_state.plan,
+        std::slice::from_ref(partial_state.batch.as_option().unwrap()),
+        &process,
+        &package,
+        spice,
+    )
+    .unwrap_err();
+    assert!(
+        partial_err
+            .to_string()
+            .contains("calibration batch belongs to another plan"),
+        "{partial_err}"
+    );
+
+    // 2. Batch hashed against buffa BTreeMap order (wrong for prefix-colliding keys):
+    //    both gate and reader refuse.
+    let (buffa_prep, buffa_wf) = state_with_two_plans(buffa_order_digest);
+    assert!(
+        plan_without_bound_identity_sha256(&buffa_prep)
+            .unwrap_err()
+            .contains("a batch of another plan")
+    );
+    let buffa_state = calibration_state(&buffa_wf).unwrap();
+    let buffa_err = reduce(
+        &buffa_state.plan,
+        std::slice::from_ref(buffa_state.batch.as_option().unwrap()),
+        &process,
+        &package,
+        spice,
+    )
+    .unwrap_err();
+    assert!(
+        buffa_err
+            .to_string()
+            .contains("calibration batch belongs to another plan"),
+        "{buffa_err}"
+    );
+
+    // 3. Batch hashed against the merged plan's canonical digest (`plan_digest`):
+    //    both gate and reader accept.
+    let (merged_prep, merged_wf) = state_with_two_plans(reader_digest);
+    assert!(plan_without_bound_identity_sha256(&merged_prep).is_ok());
+    let decoded_merged = calibration_state(&merged_wf).unwrap();
+    reduce(
+        &decoded_merged.plan,
+        std::slice::from_ref(decoded_merged.batch.as_option().unwrap()),
+        &process,
+        &package,
+        spice,
+    )
+    .unwrap();
 }
 
 #[test]
