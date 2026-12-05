@@ -142,7 +142,7 @@ py_library(
 
 alias(
     name = "signoff_report",
-    actual = "//ledare/toolbox/signoff/program:signoff",
+    actual = "//ledare/toolbox/signoff/program:signoff_report",
 )
 
 alias(

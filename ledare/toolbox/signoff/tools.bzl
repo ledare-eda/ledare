@@ -22,7 +22,7 @@ load("//ledare:pdk.bzl", "ledare_check_tool", "ledare_pool")
 load("//ledare/toolbox/signoff/electromigration:config.bzl", _electromigration_config = "electromigration_config")
 load("//ledare/toolbox/signoff/hot_carriers:config.bzl", _hot_carriers_config = "hot_carriers_config")
 load("//ledare/toolbox/signoff/poly_currents:config.bzl", _poly_currents_config = "poly_currents_config")
-load("//ledare/toolbox/signoff/program:config.bzl", "SIGNOFF_TOOL_HAZARDS", "signoff_tool_config")
+load("//ledare/toolbox/signoff/program:config.bzl", "signoff_tool_config")
 load("//ledare/toolbox/signoff/resistor_currents:config.bzl", _resistor_currents_config = "resistor_currents_config")
 load("//ledare/toolbox/signoff/voltages:config.bzl", _voltages_config = "voltages_config")
 
@@ -74,7 +74,6 @@ def signoff_tool(name, config, descriptor, estimates = [], **kwargs):
         reads_cells = True,
         reads_circuit = True,
         config = [":" + name + "_config"],
-        hazards = SIGNOFF_TOOL_HAZARDS,
         **kwargs
     )
 
@@ -135,7 +134,6 @@ def electromigration_tool(name, config = [], estimates = [], **kwargs):
         block_filler = Label("//ledare/toolbox/signoff/electromigration:fill_electromigration"),
         config = config,
         estimates = estimates,
-        hazards = ["electromigration"],
         **kwargs
     )
 
@@ -154,7 +152,6 @@ def voltages_tool(name, config = [], **kwargs):
         reads_periods = True,
         circuit_mode = True,
         config = config,
-        hazards = ["voltages"],
         **kwargs
     )
 
@@ -173,7 +170,6 @@ def resistor_currents_tool(name, config = [], **kwargs):
         reads_periods = True,
         circuit_mode = True,
         config = config,
-        hazards = ["resistor_currents"],
         **kwargs
     )
 
@@ -192,7 +188,6 @@ def preferred_resistor_currents_tool(name, config = [], **kwargs):
         reads_periods = True,
         circuit_mode = True,
         config = config,
-        hazards = ["preferred_resistor_currents"],
         **kwargs
     )
 
@@ -211,7 +206,6 @@ def high_voltage_wells_tool(name, config = [], **kwargs):
         reads_circuit = True,
         reads_periods = True,
         config = config,
-        hazards = [],
         **kwargs
     )
 
@@ -229,7 +223,6 @@ def poly_currents_tool(name, config = [], **kwargs):
         reads_cells = True,
         reads_circuit = True,
         config = config,
-        hazards = ["poly_currents"],
         **kwargs
     )
 
@@ -247,7 +240,6 @@ def narrow_poly_tool(name, config = [], **kwargs):
         reads_cells = True,
         reads_circuit = True,
         config = config,
-        hazards = ["narrow_poly"],
         **kwargs
     )
 
@@ -276,7 +268,6 @@ def hot_carriers_tool(name, config = [], **kwargs):
         reads_circuit = True,
         circuit_mode = True,
         config = config,
-        hazards = ["hot_carriers"],
         **kwargs
     )
 
@@ -295,7 +286,6 @@ def diode_bias_tool(name, config = [], **kwargs):
         reads_periods = True,
         circuit_mode = True,
         config = config,
-        hazards = ["voltages"],
         **kwargs
     )
 

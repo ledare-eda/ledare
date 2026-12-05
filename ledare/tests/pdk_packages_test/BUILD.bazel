@@ -48,6 +48,7 @@ load(
     "checks_metadata_file",
     "direct_answers_action_test",
     "dut_action_excludes_pdk_list_test",
+    "fixture_check_program",
     "fixture_pool_program",
     "layout_tool_action_test",
     "pdk_default_runfiles_test",
@@ -848,12 +849,31 @@ ledare_check_tool(
     shape = "drc",
 )
 
+fixture_check_program(
+    name = "fixture_signoff_program",
+)
+
+fixture_check_program(
+    name = "fixture_em_program",
+    readings = "electromigration",
+)
+
+fixture_check_program(
+    name = "fixture_voltages_program",
+    readings = "voltages",
+)
+
+fixture_check_program(
+    name = "fixture_hot_carriers_program",
+    readings = "hot_carriers",
+)
+
 ledare_check_tool(
     name = "fixture_signoff_tool",
     circuit_mnemonic = "LedareCircuitSignoff",
     circuit_mode = True,
     mnemonic = "LedareSignoff",
-    program = ":fixture_tool_bin",
+    program = ":fixture_signoff_program",
     reads_cells = True,
     reads_circuit = True,
     shape = "signoff",
@@ -865,7 +885,7 @@ ledare_check_tool(
     memory_mb = 1024,
     mnemonic = "LedareElectromigrationReport",
     plans_pool = "electromigration",
-    program = ":fixture_tool_bin",
+    program = ":fixture_em_program",
     readings = "electromigration",
     reads_cells = True,
     reads_children = True,
@@ -880,7 +900,7 @@ ledare_check_tool(
     circuit_mode = True,
     memory_mb = 512,
     mnemonic = "LedareVoltagesReport",
-    program = ":fixture_tool_bin",
+    program = ":fixture_voltages_program",
     readings = "voltages",
     reads_circuit = True,
     reads_periods = True,
@@ -893,7 +913,7 @@ ledare_check_tool(
     circuit_mode = True,
     memory_mb = 512,
     mnemonic = "LedareHotCarriersReport",
-    program = ":fixture_tool_bin",
+    program = ":fixture_hot_carriers_program",
     readings = "hot_carriers",
     reads_circuit = True,
     reads_pools = [
@@ -1572,7 +1592,7 @@ ledare_check_tool(
     memory_mb = 1024,
     mnemonic = "LedareElectromigrationReport",
     plans_pool = "electromigration",
-    program = ":fixture_tool_bin",
+    program = ":fixture_em_program",
     readings = "electromigration",
     reads_cells = True,
     reads_circuit = True,
@@ -2417,7 +2437,7 @@ ledare_check_tool(
     circuit_mode = True,
     memory_mb = 768,
     mnemonic = "LedareVoltagesReport",
-    program = "//ledare/toolbox/signoff:voltages_report",
+    program = ":fixture_voltages_program",
     progress_message = "Measuring the voltages across the devices of %{label}",
     readings = "voltages",
     reads_circuit = True,
@@ -2511,7 +2531,6 @@ ledare_check_tool(
     block_filler = "//ledare/toolbox/signoff/electromigration:fill_electromigration",
     config = ["//pdks/sky130A:sky130A_electromigration_config"],
     estimates = ["//pdks/sky130A:estimated_licon_electromigration"],
-    hazards = ["electromigration"],
     memory_mb = 1024,
     mnemonic = "LedareElectromigrationReport",
     plans_pool = "channel",
@@ -6275,12 +6294,13 @@ voltages_tool(
 
 fails_to_build_test(
     name = "check_config_on_hazard_tool_refused_test",
-    message = '@@//ledare/tests/pdk_packages_test:check_config_bypass_voltages_tool: `config` fills hazards [], but this tool answers ["voltages"]',
+    message = '@@//ledare/tests/pdk_packages_test:check_config_bypass_voltages_tool: `config` fills hazards [], but program @@//ledare/toolbox/signoff/voltages:voltages_report answers ["voltages"]',
     target_under_test = ":check_config_bypass_voltages_tool",
 )
 
-# 20f. Tool hazard vs config hazard mismatch (P2): a `poly_currents_tool`
-# refuses a `poly_currents_config(hazard = "narrow_poly")`, naming both.
+# 20f. Tool hazard vs config hazard mismatch: `poly_currents_tool` refuses
+# `poly_currents_config(hazard = "narrow_poly")`, naming the tool, the
+# config's hazards, and the program's hazards.
 poly_currents_config(
     name = "wrong_hazard_narrow_poly_config",
     src = "//ledare/toolbox/signoff/poly_currents:testdata/my_pdk_poly_currents.txtpb",
@@ -6297,8 +6317,141 @@ poly_currents_tool(
 
 fails_to_build_test(
     name = "wrong_hazard_config_refused_test",
-    message = '@@//ledare/tests/pdk_packages_test:wrong_hazard_poly_currents_tool: `config` fills hazards ["narrow_poly"], but this tool answers ["poly_currents"]',
+    message = '@@//ledare/tests/pdk_packages_test:wrong_hazard_poly_currents_tool: `config` fills hazards ["narrow_poly"], but program @@//ledare/toolbox/signoff/poly_currents:poly_currents_report answers ["poly_currents"]',
     target_under_test = ":wrong_hazard_poly_currents_tool",
+)
+
+# 20g. Program-owned hazards through direct `ledare_check_tool` and
+# `check_config` refusal of a `PdkCheckConfigInfo`-providing `src`.
+check_config(
+    name = "check_config_wrapping_config_rule",
+    src = "//pdks/sky130A:sky130A_poly_currents_config",
+    hazards = [],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "check_config_wrapping_config_rule_refused_test",
+    message = "@@//ledare/tests/pdk_packages_test:check_config_wrapping_config_rule: `check_config` wraps a plain file that fills no hazard, not @@//pdks/sky130A:sky130A_poly_currents_config which already provides `PdkCheckConfigInfo`",
+    target_under_test = ":check_config_wrapping_config_rule",
+)
+
+ledare_check_tool(
+    name = "direct_poly_currents_empty_hazard_config_tool",
+    config = [":fixture_high_voltage_wells_check_config"],
+    memory_mb = 1024,
+    mnemonic = "LedarePolyCurrentsReport",
+    program = "//ledare/toolbox/signoff:poly_currents_report",
+    readings = "poly_currents",
+    reads_cells = True,
+    reads_circuit = True,
+    reads_pools = ["electromigration"],
+    shape = "pool_check",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "direct_tool_empty_hazard_config_refused_test",
+    message = '@@//ledare/tests/pdk_packages_test:direct_poly_currents_empty_hazard_config_tool: `config` fills hazards [], but program @@//ledare/toolbox/signoff/poly_currents:poly_currents_report answers ["poly_currents"]',
+    target_under_test = ":direct_poly_currents_empty_hazard_config_tool",
+)
+
+ledare_check_tool(
+    name = "direct_poly_currents_wrong_hazard_config_tool",
+    config = [":wrong_hazard_narrow_poly_config"],
+    memory_mb = 1024,
+    mnemonic = "LedarePolyCurrentsReport",
+    program = "//ledare/toolbox/signoff:poly_currents_report",
+    readings = "poly_currents",
+    reads_cells = True,
+    reads_circuit = True,
+    reads_pools = ["electromigration"],
+    shape = "pool_check",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "direct_tool_wrong_hazard_config_refused_test",
+    message = '@@//ledare/tests/pdk_packages_test:direct_poly_currents_wrong_hazard_config_tool: `config` fills hazards ["narrow_poly"], but program @@//ledare/toolbox/signoff/poly_currents:poly_currents_report answers ["poly_currents"]',
+    target_under_test = ":direct_poly_currents_wrong_hazard_config_tool",
+)
+
+ledare_check_tool(
+    name = "program_without_provider_pool_tool",
+    mnemonic = "LedarePolyCurrentsReport",
+    program = ":fixture_tool_bin",
+    readings = "poly_currents",
+    reads_cells = True,
+    reads_circuit = True,
+    reads_pools = ["electromigration"],
+    shape = "pool_check",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "program_without_provider_pool_refused_test",
+    message = "@@//ledare/tests/pdk_packages_test:program_without_provider_pool_tool: `program` @@//ledare/tests/pdk_packages_test:fixture_tool_bin does not provide `PdkCheckProgramInfo`",
+    target_under_test = ":program_without_provider_pool_tool",
+)
+
+ledare_check_tool(
+    name = "program_without_provider_signoff_tool",
+    mnemonic = "LedareSignoff",
+    program = ":fixture_tool_bin",
+    reads_cells = True,
+    reads_circuit = True,
+    shape = "signoff",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "program_without_provider_signoff_refused_test",
+    message = "@@//ledare/tests/pdk_packages_test:program_without_provider_signoff_tool: `program` @@//ledare/tests/pdk_packages_test:fixture_tool_bin does not provide `PdkCheckProgramInfo`",
+    target_under_test = ":program_without_provider_signoff_tool",
+)
+
+ledare_check_tool(
+    name = "direct_poly_currents_correct_config_tool",
+    config = ["//pdks/sky130A:sky130A_poly_currents_config"],
+    memory_mb = 1024,
+    mnemonic = "LedarePolyCurrentsReport",
+    program = "//ledare/toolbox/signoff:poly_currents_report",
+    readings = "poly_currents",
+    reads_cells = True,
+    reads_circuit = True,
+    reads_pools = ["electromigration"],
+    shape = "pool_check",
+    tags = ["manual"],
+)
+
+ledare_check(
+    name = "direct_poly_currents_correct_check",
+    key = "poly_currents",
+    opt_out = True,
+    opt_out_follows = "electromigration",
+    tags = ["manual"],
+    title = "Poly currents",
+    tool = ":direct_poly_currents_correct_config_tool",
+)
+
+ledare_pdk(
+    name = "direct_poly_currents_correct_pdk",
+    checks = [":direct_poly_currents_correct_check"],
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    estimates = [
+        "//pdks/sky130A:estimated_electromigration_at_125c",
+        "//pdks/sky130A:estimated_poly_currents",
+    ],
+    pdk_name = "sky130A",
+    pools = ["//pdks/sky130A:electromigration_pool"],
+    tags = ["manual"],
+)
+
+pdk_list_provider_test(
+    name = "direct_tool_correct_config_accepted_test",
+    expected_checks = ["poly_currents"],
+    expected_pools = ["electromigration"],
+    target_under_test = ":direct_poly_currents_correct_pdk",
 )
 
 license_check(name = "license_query")

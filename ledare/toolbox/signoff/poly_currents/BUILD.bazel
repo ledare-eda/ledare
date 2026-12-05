@@ -456,6 +456,7 @@ rust_test(
         ),
         check_program(
             name = hazard + "_report",
+            hazards = [hazard],
             program = ":" + hazard + "_report_binary",
             readings = hazard,
             visibility = ["//visibility:public"],

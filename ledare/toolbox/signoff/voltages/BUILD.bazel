@@ -242,6 +242,7 @@ rust_binary(
 
 check_program(
     name = "voltages_report",
+    hazards = ["voltages"],
     program = ":voltages_report_binary",
     readings = "voltages",
     visibility = ["//visibility:public"],

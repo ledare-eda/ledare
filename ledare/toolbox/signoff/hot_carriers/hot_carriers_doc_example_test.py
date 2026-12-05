@@ -48,10 +48,10 @@ def _calls(source: str, function: str) -> list[dict[str, object]]:
     return found
 
 
-def _loads_by_module(source: str) -> dict[str, dict[str, str]]:
-    """Maps each exact `load(module, ...)` label to `{local_name: exported_symbol}`."""
+def _load_entries(source: str) -> list[tuple[str, str, str]]:
+    """Every `(module, local_name, exported_symbol)` entry across all `load()` calls."""
     tree = ast.parse(re.sub(r"^\s*\.\.\.\s*$", "", source, flags=re.MULTILINE))
-    found: dict[str, dict[str, str]] = {}
+    entries: list[tuple[str, str, str]] = []
     for node in tree.body:
         call = node.value if isinstance(node, ast.Expr) else None
         if (
@@ -63,19 +63,26 @@ def _loads_by_module(source: str) -> dict[str, dict[str, str]]:
             module = ast.literal_eval(call.args[0])
             if not isinstance(module, str):
                 raise AssertionError(f"non-string load() module: {module!r}")
-            symbols = found.setdefault(module, {})
             for arg in call.args[1:]:
                 sym = ast.literal_eval(arg)
                 if not isinstance(sym, str):
                     raise AssertionError(f"non-string load() symbol: {sym!r}")
-                symbols[sym] = sym
+                entries.append((module, sym, sym))
             for kw in call.keywords:
                 if kw.arg is None:
                     raise AssertionError("unexpected **kwargs in load()")
                 sym = ast.literal_eval(kw.value)
                 if not isinstance(sym, str):
                     raise AssertionError(f"non-string load() alias: {sym!r}")
-                symbols[kw.arg] = sym
+                entries.append((module, kw.arg, sym))
+    return entries
+
+
+def _loads_by_module(entries: list[tuple[str, str, str]]) -> dict[str, dict[str, str]]:
+    """Maps each `load()` module label to `{local_name: exported_symbol}`."""
+    found: dict[str, dict[str, str]] = {}
+    for module, local, exported in entries:
+        found.setdefault(module, {})[local] = exported
     return found
 
 
@@ -109,21 +116,21 @@ def _validate(
 ) -> None:
     blocks = _STARLARK.findall(doc)
     snippet = next(block for block in blocks if "hot_carriers_config(" in block)
-    doc_loads = _loads_by_module(snippet)
+    doc_load_entries = _load_entries(snippet)
     exports_by_module = {
         _TOOLS: _exported_symbols(tools_bzl),
         _PDK: _exported_symbols(pdk_bzl),
     }
-    for mod, symbols in doc_loads.items():
+    for mod, local, exported in doc_load_entries:
         test.assertIn(
             mod, exports_by_module, f"docs/pdks.md loads unexpected module {mod!r}"
         )
-        for local, exported in symbols.items():
-            test.assertIn(
-                exported,
-                exports_by_module[mod],
-                f"docs/pdks.md loads unknown symbol {exported!r} (as {local!r}) from {mod}",
-            )
+        test.assertIn(
+            exported,
+            exports_by_module[mod],
+            f"docs/pdks.md loads unknown symbol {exported!r} (as {local!r}) from {mod}",
+        )
+    doc_loads = _loads_by_module(doc_load_entries)
     test.assertIn(_TOOLS, doc_loads)
     test.assertIn(_PDK, doc_loads)
     test.assertEqual(
@@ -222,6 +229,26 @@ class HotCarriersDocExampleTest(unittest.TestCase):
         ):
             with self.subTest(mutation=new):
                 broken = doc.replace(old, new, 1)
+                self.assertNotEqual(broken, doc)
+                with self.assertRaises(AssertionError):
+                    _validate(self, broken, build, tools_bzl, pdk_bzl)
+
+    def test_overwritten_alias_in_later_load_is_caught(self) -> None:
+        doc = _rlocation("PDKS_DOC").read_text(encoding="utf-8")
+        build = _rlocation("HOT_CARRIERS_BUILD").read_text(encoding="utf-8")
+        tools_bzl = _rlocation("TOOLS_BZL").read_text(encoding="utf-8")
+        pdk_bzl = _rlocation("PDK_BZL").read_text(encoding="utf-8")
+        anchor = 'load("@ledare//ledare:pdk.bzl",'
+        for mod, valid_sym in (
+            (_TOOLS, "hot_carriers_config"),
+            (_PDK, "ledare_pdk"),
+        ):
+            with self.subTest(module=mod):
+                extra = (
+                    f'load("{mod}", ignored = "does_not_exist")\n'
+                    f'load("{mod}", ignored = "{valid_sym}")\n'
+                )
+                broken = doc.replace(anchor, extra + anchor, 1)
                 self.assertNotEqual(broken, doc)
                 with self.assertRaises(AssertionError):
                     _validate(self, broken, build, tools_bzl, pdk_bzl)

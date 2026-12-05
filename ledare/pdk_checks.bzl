@@ -208,6 +208,13 @@ plain file that fills no hazard) and read by `ledare_check_tool` so
 )
 
 def _check_config_impl(ctx):
+    if PdkCheckConfigInfo in ctx.attr.src:
+        fail("%s: `check_config` wraps a plain file that fills no hazard, not %s which already provides `PdkCheckConfigInfo` (hazards %r); pass %s directly to `ledare_check_tool`" % (
+            ctx.label,
+            ctx.attr.src.label,
+            ctx.attr.src[PdkCheckConfigInfo].hazards,
+            ctx.attr.src.label,
+        ))
     if ctx.attr.hazards:
         fail("%s: `check_config` wraps a configuration file that fills no hazard; `hazards` must be empty, got %r (use a toolbox configuration rule for a configuration that fills a hazard)" % (
             ctx.label,
@@ -636,16 +643,31 @@ def _ledare_check_tool_impl(ctx):
     # (`PdkCheckConfigInfo`) and `block_filler`, so `ledare_pdk` can hold
     # every listed tool's estimates equal to the PDK's.
     # For `signoff` and `pool_check` tools (whose configurations hold sign-off
-    # answers), every `config` target must provide `PdkCheckConfigInfo`, and
-    # the union of their declared `hazards` must match the tool's own `hazards`.
-    # DRC's judge `config` holds no sign-off estimates and is left out.
-    expected_hazards = _check_unique_list(ctx.label, "hazards", ctx.attr.hazards, sort = True)
+    # answers), the program must provide `PdkCheckProgramInfo` stating the
+    # hazards its configuration answers, every `config` target must provide
+    # `PdkCheckConfigInfo`, and the union of their declared `hazards` must
+    # equal the program's `hazards`. DRC's judge `config` holds no sign-off
+    # estimates and is left out.
     config_hazards = {}
     config_estimates_by_name = {}
-    if shape == "drc":
-        if expected_hazards:
-            fail("%s: `hazards` is only valid for shape \"signoff\" or \"pool_check\", not \"drc\"" % ctx.label)
-    else:
+    runner = ctx.attr.program[DefaultInfo].files_to_run
+    if shape != "drc":
+        if PdkCheckProgramInfo not in ctx.attr.program:
+            fail("%s: `program` %s does not provide `PdkCheckProgramInfo`; a %r tool's program must state the hazards its configuration answers (use a toolbox report program, as in ledare/toolbox/signoff/tools.bzl)" % (
+                ctx.label,
+                ctx.attr.program.label,
+                shape,
+            ))
+        program_info = ctx.attr.program[PdkCheckProgramInfo]
+        if shape == "signoff" and program_info.readings:
+            fail("%s: shape \"signoff\" cannot use pool-check program %s (reads %r)" % (
+                ctx.label,
+                program_info.program,
+                program_info.readings,
+            ))
+        if program_info.runner != None:
+            runner = program_info.runner
+        expected_hazards = sorted(program_info.hazards)
         for target in ctx.attr.config:
             if PdkCheckConfigInfo not in target:
                 fail("%s: `config` target %s does not provide `PdkCheckConfigInfo`; use a toolbox configuration rule (for example `voltages_config`, `resistor_currents_config`, `poly_currents_config`, `hot_carriers_config`, `electromigration_config`, or `signoff_tool`), or `check_config` for a configuration file that fills no hazard" % (
@@ -675,9 +697,10 @@ def _ledare_check_tool_impl(ctx):
                 config_estimates_by_name[est.name] = est
         actual_hazards = sorted(config_hazards)
         if actual_hazards != expected_hazards:
-            fail("%s: `config` fills hazards %r, but this tool answers %r" % (
+            fail("%s: `config` fills hazards %r, but program %s answers %r" % (
                 ctx.label,
                 actual_hazards,
+                program_info.program,
                 expected_hazards,
             ))
         if ctx.attr.block_filler != None:
@@ -713,7 +736,7 @@ def _ledare_check_tool_impl(ctx):
             memory_mb = ctx.attr.memory_mb,
             mnemonic = mnemonic,
             plans_pool = plans_pool,
-            program = ctx.attr.program[DefaultInfo].files_to_run,
+            program = runner,
             progress_message = progress_message,
             reads_cells = ctx.attr.reads_cells,
             reads_children = ctx.attr.reads_children,
@@ -775,9 +798,6 @@ shapes: `drc`, `signoff`, and `pool_check`.
         "estimates": attr.label_list(
             providers = [PdkEstimateInfo],
             doc = "Of a tool with a `block_filler`: the PDK package's `ledare_estimate` targets that fill its configuration after the planned ones of its pool, each filling `\"signoff\"`, answering the tool's `readings` and read by no pool's planning.",
-        ),
-        "hazards": attr.string_list(
-            doc = "The `ledare.Signoff` hazard names (`answers` values) that this tool's `config` fills (`shape` `\"signoff\"` or `\"pool_check\"` only; must match the union of its `config` targets' `PdkCheckConfigInfo.hazards`).",
         ),
         "memory_mb": attr.int(
             default = 0,

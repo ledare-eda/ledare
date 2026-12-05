@@ -366,6 +366,7 @@ rust_binary(
 
 check_program(
     name = "resistor_currents_report",
+    hazards = ["resistor_currents"],
     program = ":resistor_currents_report_binary",
     readings = "resistor_currents",
     visibility = ["//visibility:public"],
@@ -407,6 +408,7 @@ rust_binary(
 
 check_program(
     name = "preferred_resistor_currents_report",
+    hazards = ["preferred_resistor_currents"],
     program = ":preferred_resistor_currents_report_binary",
     readings = "preferred_resistor_currents",
     visibility = ["//visibility:public"],

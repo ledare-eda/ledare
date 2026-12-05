@@ -359,7 +359,6 @@ ledare_check_tool(
     name = "greedy_voltages_tool",
     circuit_mode = True,
     config = [":fixture_voltages_config"],
-    hazards = ["voltages"],
     memory_mb = 768,
     mnemonic = "LedareVoltagesReport",
     program = "//ledare/toolbox/signoff:voltages_report",

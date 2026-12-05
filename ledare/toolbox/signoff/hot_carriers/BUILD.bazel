@@ -353,6 +353,7 @@ rust_binary(
 
 check_program(
     name = "hot_carriers_report",
+    hazards = ["hot_carriers"],
     program = ":hot_carriers_report_binary",
     readings = "hot_carriers",
     visibility = ["//visibility:public"],

@@ -58,10 +58,10 @@ def _calls_by_func(source: str, func_name: str) -> list[dict[str, object]]:
     return found
 
 
-def _loads_by_module(source: str) -> dict[str, dict[str, str]]:
-    """Maps each exact `load(module, ...)` label to `{local_name: exported_symbol}`."""
+def _load_entries(source: str) -> list[tuple[str, str, str]]:
+    """Every `(module, local_name, exported_symbol)` entry across all `load()` calls."""
     tree = _parse_starlark(source)
-    found: dict[str, dict[str, str]] = {}
+    entries: list[tuple[str, str, str]] = []
     for node in tree.body:
         if (
             isinstance(node, ast.Expr)
@@ -73,19 +73,26 @@ def _loads_by_module(source: str) -> dict[str, dict[str, str]]:
             module = ast.literal_eval(node.value.args[0])
             if not isinstance(module, str):
                 raise AssertionError(f"non-string load() module: {module!r}")
-            symbols = found.setdefault(module, {})
             for arg in node.value.args[1:]:
                 sym = ast.literal_eval(arg)
                 if not isinstance(sym, str):
                     raise AssertionError(f"non-string load() symbol: {sym!r}")
-                symbols[sym] = sym
+                entries.append((module, sym, sym))
             for kw in node.value.keywords:
                 if kw.arg is None:
                     raise AssertionError("unexpected **kwargs in load()")
                 sym = ast.literal_eval(kw.value)
                 if not isinstance(sym, str):
                     raise AssertionError(f"non-string load() alias: {sym!r}")
-                symbols[kw.arg] = sym
+                entries.append((module, kw.arg, sym))
+    return entries
+
+
+def _loads_by_module(entries: list[tuple[str, str, str]]) -> dict[str, dict[str, str]]:
+    """Maps each `load()` module label to `{local_name: exported_symbol}`."""
+    found: dict[str, dict[str, str]] = {}
+    for module, local, exported in entries:
+        found.setdefault(module, {})[local] = exported
     return found
 
 
@@ -157,8 +164,8 @@ def _validate_doc_example(
         f"expected resistor_currents example in one Starlark block, found {len(example_blocks)}",
     )
 
-    doc_loads = _loads_by_module(example_blocks[0])
-    build_loads = _loads_by_module(build_text)
+    doc_load_entries = _load_entries(example_blocks[0])
+    build_loads = _loads_by_module(_load_entries(build_text))
 
     doc_tools_mod = "@ledare//ledare/toolbox/signoff:tools.bzl"
     doc_pdk_mod = "@ledare//ledare:pdk.bzl"
@@ -168,18 +175,18 @@ def _validate_doc_example(
         doc_tools_mod: _exported_symbols(tools_bzl_text),
         doc_pdk_mod: _exported_symbols(pdk_bzl_text),
     }
-    for mod, symbols in doc_loads.items():
+    for mod, local, exported in doc_load_entries:
         test.assertIn(
             mod,
             exports_by_module,
             f"docs/pdks.md loads unexpected module {mod!r}",
         )
-        for local, exported in symbols.items():
-            test.assertIn(
-                exported,
-                exports_by_module[mod],
-                f"docs/pdks.md loads unknown symbol {exported!r} (as {local!r}) from {mod}",
-            )
+        test.assertIn(
+            exported,
+            exports_by_module[mod],
+            f"docs/pdks.md loads unknown symbol {exported!r} (as {local!r}) from {mod}",
+        )
+    doc_loads = _loads_by_module(doc_load_entries)
     test.assertIn(
         doc_tools_mod, doc_loads, f"docs/pdks.md missing load() of {doc_tools_mod}"
     )
@@ -348,6 +355,28 @@ class ResistorCurrentsDocExampleTest(unittest.TestCase):
         ):
             with self.subTest(mutation=new):
                 broken = doc_text.replace(old, new, 1)
+                self.assertNotEqual(broken, doc_text)
+                with self.assertRaises(AssertionError):
+                    _validate_doc_example(
+                        self, broken, build_text, tools_bzl_text, pdk_bzl_text
+                    )
+
+    def test_overwritten_alias_in_later_load_is_caught(self) -> None:
+        doc_text = _rlocation("PDKS_DOC").read_text(encoding="utf-8")
+        build_text = _rlocation("RESISTOR_CURRENTS_BUILD").read_text(encoding="utf-8")
+        tools_bzl_text = _rlocation("TOOLS_BZL").read_text(encoding="utf-8")
+        pdk_bzl_text = _rlocation("PDK_BZL").read_text(encoding="utf-8")
+        anchor = 'load("@ledare//ledare:pdk.bzl",'
+        for mod, valid_sym in (
+            ("@ledare//ledare/toolbox/signoff:tools.bzl", "resistor_currents_config"),
+            ("@ledare//ledare:pdk.bzl", "ledare_pdk"),
+        ):
+            with self.subTest(module=mod):
+                extra = (
+                    f'load("{mod}", ignored = "does_not_exist")\n'
+                    f'load("{mod}", ignored = "{valid_sym}")\n'
+                )
+                broken = doc_text.replace(anchor, extra + anchor, 1)
                 self.assertNotEqual(broken, doc_text)
                 with self.assertRaises(AssertionError):
                     _validate_doc_example(

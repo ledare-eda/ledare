@@ -112,6 +112,7 @@ rust_binary(
 
 check_program(
     name = "diode_bias_report",
+    hazards = ["voltages"],
     program = ":diode_bias_report_binary",
     readings = "diode_bias",
     visibility = ["//visibility:public"],

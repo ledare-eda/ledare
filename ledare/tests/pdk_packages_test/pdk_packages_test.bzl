@@ -7,7 +7,7 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//ledare:block_info.bzl", "LedareBlockInfo")
 load("//ledare:listing.bzl", "CHECKS")
 load("//ledare:pdk.bzl", "PdkInfo", "PdkSimulatorInfo")
-load("//ledare:pdk_checks.bzl", "PdkPoolProgramInfo")
+load("//ledare:pdk_checks.bzl", "PdkCheckProgramInfo", "PdkPoolProgramInfo")
 load("//ledare:signoff_reports.bzl", "LedareReadingsInfo")
 load("//ledare/spec:simulation.bzl", "SimulationsInfo", "sessions_info_for_tests")
 load("//ledare/spec/gate:unlisted.bzl", "unlisted_pool")
@@ -698,11 +698,15 @@ def _pdk_tools_agreement_errors(ctx, info):
                 "Checking the circuit of %{label} for what sign-off checks without a layout",
                 tool.circuit_progress_message,
             )
+            expected_signoff_prog = ctx.attr._expected_signoff_report
+            expected_signoff_exe = (
+                expected_signoff_prog[PdkCheckProgramInfo].runner.executable if PdkCheckProgramInfo in expected_signoff_prog and expected_signoff_prog[PdkCheckProgramInfo].runner != None else ctx.executable._expected_signoff_report
+            )
             _check_executable(
                 errors,
                 "%s program" % check.key,
                 tool.program,
-                ctx.executable._expected_signoff_report,
+                expected_signoff_exe,
             )
             _check_eq(errors, "%s reads_cells" % check.key, True, tool.reads_cells)
             _check_eq(errors, "%s reads_circuit" % check.key, True, tool.reads_circuit)
@@ -1298,6 +1302,31 @@ fixture_pool_program = rule(
     attrs = {
         "plans": attr.string(),
         "reads": attr.string_list(),
+    },
+    executable = True,
+)
+
+def _fixture_check_program_impl(ctx):
+    executable = ctx.actions.declare_file(ctx.label.name + ".sh")
+    ctx.actions.write(executable, "#!/bin/sh\nexit 1\n", is_executable = True)
+    return [
+        DefaultInfo(executable = executable),
+        PdkCheckProgramInfo(
+            hazards = sorted(ctx.attr.hazards),
+            program = ctx.label,
+            readings = ctx.attr.readings,
+            runner = None,
+        ),
+    ]
+
+# A synthetic check report program stating `PdkCheckProgramInfo`, analogous to
+# `fixture_pool_program`, for analysis-only `ledare_check_tool` fixtures; it
+# runs nothing.
+fixture_check_program = rule(
+    implementation = _fixture_check_program_impl,
+    attrs = {
+        "hazards": attr.string_list(),
+        "readings": attr.string(),
     },
     executable = True,
 )

@@ -292,6 +292,7 @@ rust_binary(
 
 check_program(
     name = "electromigration_report",
+    hazards = ["electromigration"],
     program = ":electromigration_report_binary",
     readings = "electromigration",
     visibility = ["//visibility:public"],
