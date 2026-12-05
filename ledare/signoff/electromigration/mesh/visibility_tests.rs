@@ -200,7 +200,7 @@ fn sparse_l_rail_tabs_do_not_scan_empty_grid() {
         .unwrap_or_else(|e| panic!("sparse L-rail mode {mode:?} failed: {e:?}"));
         assert!(raw.diagonals.is_empty(), "mode {mode:?}");
         assert!(
-            budget.steps_left > MOST_DIAGONAL_STEPS * 9 / 10,
+            budget.steps_left > MOST_DIAGONAL_STEPS * 4 / 5,
             "mode {mode:?} spent too many steps on sparse grid: {} left",
             budget.steps_left
         );
@@ -232,7 +232,7 @@ fn sparse_l_rail_tabs_do_not_scan_empty_grid() {
             .collect();
         assert_eq!(spans, vec![(0, 50, 50, 0)], "mode {mode:?}");
         assert!(
-            budget.steps_left > MOST_DIAGONAL_STEPS * 9 / 10,
+            budget.steps_left > MOST_DIAGONAL_STEPS * 4 / 5,
             "mode {mode:?} spent too many steps with diagonal: {} left",
             budget.steps_left
         );
@@ -297,7 +297,7 @@ fn sparse_l_rail_tabs_do_not_scan_empty_grid() {
     .expect("subdivided sparse L-rail");
     assert!(sub_raw.diagonals.is_empty());
     assert!(
-        sub_budget.steps_left > MOST_DIAGONAL_STEPS * 9 / 10,
+        sub_budget.steps_left > MOST_DIAGONAL_STEPS * 4 / 5,
         "subdivided sparse L-rail spent too many steps: {} left",
         sub_budget.steps_left
     );
@@ -367,7 +367,7 @@ fn sparse_inverted_l_rail_does_not_exhaust_diagonal_budget() {
         .unwrap_or_else(|e| panic!("inverted-L n=4100 mode {mode:?} failed: {e:?}"));
         assert!(raw.diagonals.is_empty(), "n=4100 mode {mode:?}");
         assert!(
-            budget.steps_left > MOST_DIAGONAL_STEPS * 9 / 10,
+            budget.steps_left > MOST_DIAGONAL_STEPS * 4 / 5,
             "n=4100 mode {mode:?} spent too many steps: {} left",
             budget.steps_left
         );
@@ -528,7 +528,7 @@ fn sparse_corridor_with_sources_and_bottleneck_does_not_exhaust_budget() {
         .unwrap_or_else(|e| panic!("corridor mode {mode:?} failed: {e:?}"));
         assert!(raw.diagonals.is_empty(), "corridor mode {mode:?}");
         assert!(
-            budget.steps_left > MOST_DIAGONAL_STEPS * 9 / 10,
+            budget.steps_left > MOST_DIAGONAL_STEPS * 4 / 5,
             "corridor mode {mode:?} spent too many steps: {} left",
             budget.steps_left
         );

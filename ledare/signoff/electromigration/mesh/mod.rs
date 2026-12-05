@@ -503,6 +503,15 @@ pub struct Run {
 }
 
 impl Run {
+    /// Constructs a cross-section run with no piece-local exact coordinate override.
+    pub fn new(span: Span, faces: Vec<(usize, i8)>) -> Self {
+        Self {
+            span,
+            faces,
+            exact_at: None,
+        }
+    }
+
     /// Returns this run's cross-section span.
     pub fn span(&self) -> Span {
         self.span

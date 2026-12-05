@@ -5093,7 +5093,8 @@ and 270° concave corners) under explicit pre-allocation budgets
   predicates) and order-independent sort work accounting, keeping tree
   structure, visited-node counts, and budget refusals symmetric across rotations
   and reflections. `build_piece_union` runs both horizontal and transposed
-  vertical union sweeps against the caller's single `DiagonalBudget` (never
+  vertical union sweeps, single-sort boundary-edge extraction, and smaller-axis
+  concave-corner extraction against the caller's single `DiagonalBudget` (never
   exceeding `1x` caller work, charging event endpoint lookups before reserving
   event storage, checking minimum sweep entry charges before allocating the
   transposed copy, normalizing step exhaustion so refusal details stay invariant
@@ -5101,32 +5102,40 @@ and 270° concave corners) under explicit pre-allocation budgets
   union for degenerate zero-area inputs so standalone `meshed` returns an empty
   zero-cell mesh after size and aspect validation while deduplicating and
   metering standalone cut-to-cell attachment against `MOST_ENTRIES` with
-  `D_4`-invariant visit precedence over contact caps), merging each `y`-level's
-  `+1` and `-1` intervals into disjoint query spans, querying exact
-  uncovered-run counts in `O(log N)` from segment-tree run summaries and
-  charging their emission cost before traversing subtrees or growing flip
-  buffers, so buried shapes and bridged comb teeth perform zero unpaid
-  traversal. Feature preparation (`build_piece_features`) charges
-  `D_4`-invariant strip-BVH, edge, and concave setup work before building
-  `StripBvh` or collecting critical coordinates, deduplicates piece-overlapping
-  cuts, faces, and pin exits before querying level-by-level BFS strip-BVH
-  overlaps (picking the smaller of `H_strips`/`V_strips` or querying both on
-  ties) under `MOST_QUADTREE_NODES`, and pre-budgets all compact `u32`-indexed
-  range-segment trees (`BoundaryBvh`: `v_clip_edges`, `h_clip_edges`,
-  `cut_left_edges`, `cut_right_edges`, `cut_bottom_edges`, `cut_top_edges`,
-  `v_face_edges`, `h_face_edges`) against `MOST_BOUNDARY_INDEX_ENTRIES` before
+  `D_4`-invariant visit precedence over contact caps via an inline-stack visit
+  counter), merging each `y`-level's `+1` and `-1` intervals into disjoint query
+  spans, querying exact uncovered-run counts in `O(log N)` from segment-tree run
+  summaries and charging their emission cost before traversing subtrees or
+  growing flip buffers, so buried shapes and bridged comb teeth perform zero
+  unpaid traversal. Diagonal candidate discovery (`find_diagonals_from_union`)
+  exits in `O(1)` when `PieceUnion::concave` contains no opposing corner pair
+  and otherwise selects a canonical `D_4` orientation via zero-allocation
+  lockstep boundary-edge comparison before running a single discovery pass
+  against the caller's `DiagonalBudget`. Feature preparation
+  (`build_piece_features`) charges `D_4`-invariant strip-BVH, edge, concave,
+  range-index construction, pin-BVH, and critical-coordinate sort work to
+  `MOST_QUADTREE_NODES` before allocating, deduplicates piece-overlapping cuts,
+  faces, and pin exits before querying level-by-level BFS strip-BVH overlaps
+  (picking the smaller of `H_strips`/`V_strips` or querying both on ties), and
+  pre-budgets all compact `u32`-indexed range-segment trees (`BoundaryBvh`:
+  `v_clip_edges`, `h_clip_edges`, `cut_left_edges`, `cut_right_edges`,
+  `cut_bottom_edges`, `cut_top_edges`, `v_face_edges`, `h_face_edges`) against
+  both `MOST_BOUNDARY_INDEX_ENTRIES` and `MOST_QUADTREE_NODES` before
   allocating. Top-down quadtree refinement, pin-exit refinement, multi-pin
-  bisection, pin-`Face` isolation, and 2:1 balancing meter every `StripBvh`,
-  `Point2dBvh`, and `BoundaryBvh` query against `MOST_QUADTREE_NODES` using
-  level-by-level `D_4`-symmetric BFS and `D_4`-invariant `O(log^2 N)` range-tree
-  work bounds; empty nodes disjoint from `U` are discarded immediately via the
-  smaller of `H_strips`/`V_strips`. Intersecting nodes with `H > h_fine`
-  subdivide when `H > h_coarse = 2^K * h_fine`, when `w_local(Q) < W_FACTOR * H`
-  (queried symmetrically from `H_strips` and `V_strips` BVHs annotated with
-  subtree minimum strip width), or within fixed physical halos: `h_fine` around
-  pin exits and concave union corners, size-adaptive `h_cut(B)` around
-  cut-footprint exteriors queried via four directed level-indexed orthogonal
-  range-segment trees (`cut_{left,right,bottom,top}_edges`, proving
+  bisection, pin-`Face` isolation, and wave-synchronous 2:1 balancing meter
+  every `StripBvh`, `Point2dBvh`, and `BoundaryBvh` query against
+  `MOST_QUADTREE_NODES` using level-by-level `D_4`-symmetric BFS and exact
+  `D_4`-invariant `O(log^2 N)` range-tree query bounds, while bucketed leaf
+  clipping deducts both succeeded and failed retry-share work from the bucket's
+  remaining budget and refuses immediately if per-leaf share fails to grow;
+  empty nodes disjoint from `U` are discarded immediately via the smaller of
+  `H_strips`/`V_strips`. Intersecting nodes with `H > h_fine` subdivide when
+  `H > h_coarse = 2^K * h_fine`, when `w_local(Q) < W_FACTOR * H` (queried
+  symmetrically from `H_strips` and `V_strips` BVHs annotated with subtree
+  minimum strip width), or within fixed physical halos: `h_fine` around pin
+  exits and concave union corners, size-adaptive `h_cut(B)` around cut-footprint
+  exteriors queried via four directed level-indexed orthogonal range-segment
+  trees (`cut_{left,right,bottom,top}_edges`, proving
   `R ∩ (Q ± h_cut) != ∅ ∧ ¬(R ⊇ Q)` in worst-case `O(log^2 N)` even across
   alternating cuts spanning an empty gap while excluding cut interiors in
   `O(log^2 N)`), and size-adaptive `h_face(F)` along `∂F` queried via

@@ -102,8 +102,8 @@ fn diagonal_exact_integer_endpoints_past_2_to_53() {
     ];
     let mut budget = DiagonalBudget::default();
     let union = build_piece_union(&piece, &mut budget).expect("piece union");
-    let raw_diags = crate::mesh::discovery::find_diagonals_from_h_strips(
-        &union.h_strips,
+    let raw_diags = crate::mesh::discovery::find_diagonals_from_union(
+        &union,
         LayerSections::KeepAllDiagonals,
         &mut budget,
     )
@@ -745,9 +745,11 @@ fn union_sweep_charges_uncovered_runs_before_collecting_and_refuses_transpose_in
     );
 
     // 2. Single-rectangle tight budgets must never spend more than `1x` caller
-    //    budget or reserve the event vector before charging endpoint lookups.
+    //    budget, never reserve the event vector before charging endpoint
+    //    lookups, and refuse before boundary-edge construction once both
+    //    sweeps exhaust a 40-step caller budget.
     let unit = [rect(0, 0, 10, 10)];
-    for cap in [0usize, 4, 20] {
+    for cap in [0usize, 4, 20, 40] {
         let mut b = DiagonalBudget {
             steps_left: cap,
             ..DiagonalBudget::default()
@@ -759,10 +761,11 @@ fn union_sweep_charges_uncovered_runs_before_collecting_and_refuses_transpose_in
         assert_eq!(b.steps_left, 0, "exhausted union budget must drain to 0");
     }
 
-    // 3. Both abutting-square and asymmetric-buried pieces must produce
+    // 3. Abutting-square, asymmetric-buried, L-shape, and rotated T-shape
+    //    pieces (including boundary edges and concave corners) must produce
     //    bit-for-bit identical refusal messages and remaining budgets across
     //    all 8 `D_4` orientations (rotations, reflections, transpositions) for
-    //    every cap `0..=exact` (including cap 30 and cap 99).
+    //    every cap `0..=exact`.
     let d4_rect = |r: Rect, op: u8| -> Rect {
         let mut pts = [(r.x0, r.y0), (r.x1, r.y1)];
         for (x, y) in &mut pts {
@@ -782,9 +785,13 @@ fn union_sweep_charges_uncovered_runs_before_collecting_and_refuses_transpose_in
     };
     let horiz = [rect(0, 0, 1, 1), rect(1, 0, 2, 1)];
     let asym_buried = [rect(0, 0, 6, 6), rect(1, 1, 2, 2), rect(5, 4, 6, 5)];
+    let l_shape = [rect(0, 0, 2, 1), rect(0, 1, 1, 2)];
+    let t_shape = [rect(0, 0, 2, 4), rect(2, 1, 4, 3)];
     for (name, base) in [
         ("abutting_pair", horiz.as_slice()),
         ("asym_buried", asym_buried.as_slice()),
+        ("l_shape", l_shape.as_slice()),
+        ("t_shape", t_shape.as_slice()),
     ] {
         let mut b_base = DiagonalBudget::default();
         let start = b_base.steps_left;

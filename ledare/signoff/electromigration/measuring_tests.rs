@@ -6346,3 +6346,97 @@ fn wire_grouping_preserves_exact_longitudinal_coord_past_2_53() {
     let edit_groups = wires(&edit_net, &[0, 1, 2], &edit_drawn).expect("wires");
     assert_eq!(edit_groups, vec![vec![0, 2], vec![1]]);
 }
+
+#[test]
+fn hand_constructed_sections_preserve_sub_ulp_reflection_symmetry_and_run_new() {
+    let p54 = 2.0_f64.powi(-54);
+    let p55 = 2.0_f64.powi(-55);
+    assert!(LongCoord::from_f64(-p54) < LongCoord::from_f64(-p55));
+    assert!(LongCoord::from_f64(-p55) < LongCoord::from_f64(0.0));
+    assert!(LongCoord::from_f64(0.0) < LongCoord::from_f64(p55));
+    assert!(LongCoord::from_f64(p55) < LongCoord::from_f64(p54));
+
+    // Exact cross-variant ordering (`Exact`, `FloatBits`, `OneMinusFloatBits`),
+    // including the Sterbenz boundary `1 - 2^-53` vs `2^-54`.
+    let one_m53 = 1.0_f64 - 2.0_f64.powi(-53);
+    assert!(
+        LongFrac::FloatBits(one_m53.to_bits()) < LongFrac::OneMinusFloatBits(p54.to_bits()),
+        "1 - 2^-53 must compare strictly less than 1 - 2^-54"
+    );
+    assert_eq!(
+        LongFrac::FloatBits(one_m53.to_bits()),
+        LongFrac::OneMinusFloatBits(2.0_f64.powi(-53).to_bits())
+    );
+    assert_eq!(
+        LongCoord::from_f64(-3.25),
+        LongCoord {
+            floor: -4,
+            frac: LongFrac::Exact { rem: 3, den: 4 },
+        }
+    );
+    assert!(LongCoord::from_f64(-f64::MIN_POSITIVE) < LongCoord::from_f64(0.0));
+    assert!(LongCoord::from_f64(-f64::from_bits(1)) < LongCoord::from_f64(0.0));
+
+    // Two `Section::new` spans at `-2^-54` and `-2^-55` stay distinct and
+    // unjoined with empty drawn metal, matching their reflections `+2^-54` and
+    // `+2^-55` (and matching spans supplied via `set_span`).
+    let empty_cell = Cell::default();
+    for (a, b) in [(-p54, -p55), (p54, p55)] {
+        let s0 = Section::new(
+            "m1",
+            Span::Axis {
+                axis: Axis::X,
+                at: a,
+                low: 0,
+                high: 1,
+            },
+        );
+        let mut s1 = Section::new(
+            "m1",
+            Span::Axis {
+                axis: Axis::X,
+                at: 99.0,
+                low: 0,
+                high: 1,
+            },
+        );
+        s1.set_span(Span::Axis {
+            axis: Axis::X,
+            at: b,
+            low: 0,
+            high: 1,
+        });
+        let net = Network {
+            net: "a".to_string(),
+            shapes: vec![("m1".to_string(), Vec::new())],
+            sections: vec![s0, s1],
+            ..Default::default()
+        };
+        let drawn = Drawn::of(&net, &empty_cell, &[]);
+        let groups = wires(&net, &[0, 1], &drawn).expect("wires");
+        assert_eq!(
+            groups.len(),
+            2,
+            "sections at {a:e} and {b:e} must remain distinct"
+        );
+    }
+
+    // Public `Run::new` constructs a run cleanly and `set_span` updates it.
+    let initial_span = Span::Axis {
+        axis: Axis::X,
+        at: 1.5,
+        low: 0,
+        high: 4,
+    };
+    let mut run = crate::mesh::Run::new(initial_span, vec![(0, 1)]);
+    assert_eq!(run.span(), initial_span);
+    assert_eq!(run.faces, vec![(0, 1)]);
+    let next_span = Span::Axis {
+        axis: Axis::Y,
+        at: -p54,
+        low: 0,
+        high: 4,
+    };
+    run.set_span(next_span);
+    assert_eq!(run.span(), next_span);
+}

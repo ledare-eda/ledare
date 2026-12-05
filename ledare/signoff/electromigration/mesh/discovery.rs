@@ -1,20 +1,21 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Candidate diagonal cross-section discovery directly from the exact
-//! canonical horizontal strip decomposition `H_strips`, using heavy-light
-//! corridor compression and exact `ShadowEnvelope` strict-interior visibility.
+//! Candidate diagonal cross-section discovery directly from exact canonical
+//! piece union geometry, using zero-allocation `D_4` canonicalization,
+//! heavy-light corridor compression, and exact `ShadowEnvelope` strict-interior
+//! visibility under the caller's single [`DiagonalBudget`].
 
 use geometry::Rect;
 
 use super::strip_bvh::sort_step_cost;
-use super::union_sweep::PieceUnion;
+use super::union_sweep::{BoundarySegment, PieceConcaveCorners, PieceUnion};
 use super::visibility::{Concave, TrapezoidMap, has_staggered_pair};
 use super::{DiagonalBudget, LayerSections};
 use crate::Raised;
 
 /// One strictly visible opposing concave-corner diagonal candidate `(x0, y0) -> (x1, y1)`
-/// (`x0 < x1`, `y0 != y1`) discovered directly from `H_strips`.
+/// (`x0 < x1`, `y0 != y1`) discovered directly from canonical union strips.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct DiagonalCut {
     pub(crate) x0: i64,
@@ -82,124 +83,13 @@ fn emit_from_data(
         )?;
     }
     budget.take_steps(sort_step_cost(found.len()))?;
-    found.sort_unstable_by_key(|a| (a.x0, a.y0, a.x1, a.y1));
     Ok(found)
 }
 
-fn reflect_x_strips(strips: &[Rect]) -> (Vec<Rect>, i128) {
-    let min_x = strips.iter().map(|r| r.x0).min().unwrap_or(0);
-    let max_x = strips.iter().map(|r| r.x1).max().unwrap_or(0);
-    let sum = i128::from(min_x) + i128::from(max_x);
-    let mut out: Vec<Rect> = strips
-        .iter()
-        .map(|r| Rect {
-            x0: (sum - i128::from(r.x1)) as i64,
-            y0: r.y0,
-            x1: (sum - i128::from(r.x0)) as i64,
-            y1: r.y1,
-        })
-        .collect();
-    out.sort_unstable_by_key(|r| (r.y0, r.x0));
-    (out, sum)
-}
-
-fn reflect_x_diagonals(diags: &mut [DiagonalCut], sum: i128) {
-    for d in diags.iter_mut() {
-        *d = DiagonalCut {
-            x0: (sum - i128::from(d.x1)) as i64,
-            y0: d.y1,
-            x1: (sum - i128::from(d.x0)) as i64,
-            y1: d.y0,
-            rising: !d.rising,
-        };
-    }
-    diags.sort_unstable_by_key(|a| (a.x0, a.y0, a.x1, a.y1));
-}
-
-fn err_tie_key(err: &Raised) -> (u8, &str) {
-    match err {
-        Raised::Memory(msg) => (0, msg.as_str()),
-        Raised::Overflow(msg) => (1, msg.as_str()),
-        Raised::Value(msg) => (2, msg.as_str()),
-        Raised::Electromigration(msg) => (3, msg.as_str()),
-        Raised::Assertion(msg) => (4, msg.as_str()),
-        Raised::Index(msg) => (5, msg.as_str()),
-        Raised::ZeroDivision(msg) => (6, msg.as_str()),
-        Raised::Key(_) => (7, ""),
-    }
-}
-
-fn select_tighter_refusal(
-    b_a: DiagonalBudget,
-    ea: Raised,
-    b_b: DiagonalBudget,
-    eb: Raised,
-    budget: &mut DiagonalBudget,
-) -> Raised {
-    let key_a = (b_a.raw_diagonals_left, b_a.steps_left, err_tie_key(&ea));
-    let key_b = (b_b.raw_diagonals_left, b_b.steps_left, err_tie_key(&eb));
-    if key_a <= key_b {
-        *budget = b_a;
-        ea
-    } else {
-        *budget = b_b;
-        eb
-    }
-}
-
-/// Minimum initial step charge of `emit_from_data` on the X-reflected
-/// `TrapezoidMap` (matching `build_reachability_dag`'s first charge), checked
-/// before allocating or sorting reflected strips.
-fn min_reflected_emit_steps(
-    data: &super::visibility::StripVisibilityData,
-    has_rising: bool,
-) -> usize {
-    let (first_left, first_right) = if has_rising {
-        (data.corners.ne_out.len(), data.corners.sw_out.len())
-    } else {
-        (data.corners.se_out.len(), data.corners.nw_out.len())
-    };
-    data.traps
-        .trap_count()
-        .saturating_mul(4)
-        .saturating_add(data.traps.portal_count().saturating_mul(2))
-        .saturating_add(first_left)
-        .saturating_add(first_right)
-}
-
-fn emit_reflected(
+fn find_diagonals_canonical(
     h_strips: &[Rect],
-    data: &super::visibility::StripVisibilityData,
-    has_falling: bool,
-    has_rising: bool,
-    budget: &mut DiagonalBudget,
-) -> Result<(Vec<DiagonalCut>, i128), Raised> {
-    let min_steps = min_reflected_emit_steps(data, has_rising);
-    if budget.steps_left < min_steps {
-        budget.take_steps(min_steps)?;
-    }
-    let (reflected, sum) = reflect_x_strips(h_strips);
-    let mut scratch = DiagonalBudget {
-        steps_left: usize::MAX,
-        ..DiagonalBudget::default()
-    };
-    let ref_data = TrapezoidMap::from_h_strips(&reflected, &mut scratch)?;
-    let diags = emit_from_data(&ref_data, has_rising, has_falling, budget)?;
-    Ok((diags, sum))
-}
-
-/// Discovers all strictly visible opposing concave-corner diagonal candidates
-/// directly from canonical `H_strips` (without allocating any Cartesian grid),
-/// canonicalizing X-reflection direction so step budgets stay invariant under
-/// both X- and Y-reflections.
-pub(super) fn find_diagonals_from_h_strips(
-    h_strips: &[Rect],
-    sections: LayerSections,
     budget: &mut DiagonalBudget,
 ) -> Result<Vec<DiagonalCut>, Raised> {
-    if !sections.has_sections() || h_strips.len() < 2 {
-        return Ok(Vec::new());
-    }
     let data = TrapezoidMap::from_h_strips(h_strips, budget)?;
     if data.gx.len() < 3 || data.gy.len() < 3 {
         return Ok(Vec::new());
@@ -210,90 +100,378 @@ pub(super) fn find_diagonals_from_h_strips(
     if !has_falling && !has_rising {
         return Ok(Vec::new());
     }
+    emit_from_data(&data, has_falling, has_rising, budget)
+}
 
-    let l_key = (
-        data.corners.nw_out.len() + data.corners.sw_out.len(),
-        data.corners.nw_out.len().max(data.corners.sw_out.len()),
-    );
-    let r_key = (
-        data.corners.ne_out.len() + data.corners.se_out.len(),
-        data.corners.ne_out.len().max(data.corners.se_out.len()),
-    );
-    match l_key.cmp(&r_key) {
-        std::cmp::Ordering::Less => emit_from_data(&data, has_falling, has_rising, budget),
-        std::cmp::Ordering::Greater => {
-            let (mut diags, sum) =
-                emit_reflected(h_strips, &data, has_falling, has_rising, budget)?;
-            reflect_x_diagonals(&mut diags, sum);
-            Ok(diags)
+/// Element of `D_4` acting on a piece bounding box `[0, W] × [0, H]`:
+/// optional transpose `(x, y) -> (y, x)` followed by optional X and Y flips.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct D4Sym {
+    transpose: bool,
+    flip_x: bool,
+    flip_y: bool,
+}
+
+type EdgeKey = (i128, i128, i128, bool);
+
+/// Zero-allocation sorted iterator over a transformed canonical boundary edge
+/// slice under `(flip_at, flip_perp)` in ascending `(at, lo, hi, pos)` order.
+struct TransformedEdgeIter<'a> {
+    segs: &'a [BoundarySegment],
+    at_origin: i64,
+    at_span: i128,
+    perp_origin: i64,
+    perp_span: i128,
+    flip_at: bool,
+    flip_perp: bool,
+    run_start: usize,
+    run_end: usize,
+    cur: usize,
+}
+
+impl<'a> TransformedEdgeIter<'a> {
+    fn new(
+        segs: &'a [BoundarySegment],
+        at_origin: i64,
+        at_span: i128,
+        perp_origin: i64,
+        perp_span: i128,
+        flip_at: bool,
+        flip_perp: bool,
+    ) -> Self {
+        let n = segs.len();
+        let (run_start, run_end, cur) = if flip_at { (n, n, n) } else { (0, 0, 0) };
+        Self {
+            segs,
+            at_origin,
+            at_span,
+            perp_origin,
+            perp_span,
+            flip_at,
+            flip_perp,
+            run_start,
+            run_end,
+            cur,
         }
-        std::cmp::Ordering::Equal => {
-            let mut b_a = *budget;
-            let mut b_b = *budget;
-            let res_a = emit_from_data(&data, has_falling, has_rising, &mut b_a);
-            let res_b =
-                emit_reflected(h_strips, &data, has_falling, has_rising, &mut b_b).map(|(d, _)| d);
-            match (res_a, res_b) {
-                (Ok(diags), Ok(_)) => {
-                    budget.steps_left = b_a.steps_left.min(b_b.steps_left);
-                    budget.raw_diagonals_left = b_a.raw_diagonals_left.min(b_b.raw_diagonals_left);
-                    Ok(diags)
+    }
+
+    fn map_seg(&self, s: BoundarySegment) -> EdgeKey {
+        let at_local = i128::from(s.at) - i128::from(self.at_origin);
+        let lo_local = i128::from(s.lo) - i128::from(self.perp_origin);
+        let hi_local = i128::from(s.hi) - i128::from(self.perp_origin);
+        let (at, pos) = if self.flip_at {
+            (self.at_span - at_local, !s.positive_inside)
+        } else {
+            (at_local, s.positive_inside)
+        };
+        let (lo, hi) = if self.flip_perp {
+            (self.perp_span - hi_local, self.perp_span - lo_local)
+        } else {
+            (lo_local, hi_local)
+        };
+        (at, lo, hi, pos)
+    }
+
+    fn next(&mut self) -> Option<EdgeKey> {
+        match (self.flip_at, self.flip_perp) {
+            (false, false) => {
+                if self.cur >= self.segs.len() {
+                    return None;
                 }
-                (Err(e), Ok(_)) => {
-                    *budget = b_a;
-                    Err(e)
+                let s = self.segs[self.cur];
+                self.cur += 1;
+                Some(self.map_seg(s))
+            }
+            (true, true) => {
+                if self.cur == 0 {
+                    return None;
                 }
-                (Ok(_), Err(e)) => {
-                    *budget = b_b;
-                    Err(e)
+                self.cur -= 1;
+                Some(self.map_seg(self.segs[self.cur]))
+            }
+            (false, true) => {
+                if self.cur == self.run_start {
+                    if self.run_end >= self.segs.len() {
+                        return None;
+                    }
+                    self.run_start = self.run_end;
+                    let at = self.segs[self.run_start].at;
+                    let mut end = self.run_start + 1;
+                    while end < self.segs.len() && self.segs[end].at == at {
+                        end += 1;
+                    }
+                    self.run_end = end;
+                    self.cur = end;
                 }
-                (Err(ea), Err(eb)) => Err(select_tighter_refusal(b_a, ea, b_b, eb, budget)),
+                self.cur -= 1;
+                Some(self.map_seg(self.segs[self.cur]))
+            }
+            (true, false) => {
+                if self.cur == self.run_end {
+                    if self.run_start == 0 {
+                        return None;
+                    }
+                    self.run_end = self.run_start;
+                    let at = self.segs[self.run_end - 1].at;
+                    let mut start = self.run_end - 1;
+                    while start > 0 && self.segs[start - 1].at == at {
+                        start -= 1;
+                    }
+                    self.run_start = start;
+                    self.cur = start;
+                }
+                let idx = self.cur;
+                self.cur += 1;
+                Some(self.map_seg(self.segs[idx]))
             }
         }
     }
 }
 
-fn transpose_strips(strips: &[Rect]) -> Vec<Rect> {
-    let mut out: Vec<Rect> = strips
-        .iter()
-        .map(|r| Rect {
-            x0: r.y0,
-            y0: r.x0,
-            x1: r.y1,
-            y1: r.x1,
-        })
-        .collect();
-    out.sort_unstable_by_key(|r| (r.y0, r.x0));
-    out
+struct TransformedUnionEdges<'a> {
+    first: TransformedEdgeIter<'a>,
+    second: TransformedEdgeIter<'a>,
 }
 
-fn transpose_diagonals(diags: &mut [DiagonalCut]) {
-    for d in diags.iter_mut() {
-        if d.rising {
-            *d = DiagonalCut {
-                x0: d.y0,
-                y0: d.x0,
-                x1: d.y1,
-                y1: d.x1,
-                rising: true,
-            };
+impl<'a> TransformedUnionEdges<'a> {
+    fn next(&mut self) -> Option<EdgeKey> {
+        self.first.next().or_else(|| self.second.next())
+    }
+}
+
+impl D4Sym {
+    fn dims(self, w: i128, h: i128) -> (i128, i128) {
+        if self.transpose { (h, w) } else { (w, h) }
+    }
+
+    fn l_key(self, c: &PieceConcaveCorners) -> (usize, usize) {
+        let (mut nw, mut se, mut sw, mut ne) = (
+            c.nw_out.len(),
+            c.se_out.len(),
+            c.sw_out.len(),
+            c.ne_out.len(),
+        );
+        if self.transpose {
+            std::mem::swap(&mut nw, &mut se);
+        }
+        if self.flip_x {
+            std::mem::swap(&mut nw, &mut ne);
+            std::mem::swap(&mut sw, &mut se);
+        }
+        if self.flip_y {
+            std::mem::swap(&mut nw, &mut sw);
+            std::mem::swap(&mut ne, &mut se);
+        }
+        (nw + sw, nw.max(sw))
+    }
+
+    fn primary_key(self, union: &PieceUnion) -> ((usize, usize), i128, i128, usize, usize) {
+        let w = i128::from(union.bound.x1) - i128::from(union.bound.x0);
+        let h = i128::from(union.bound.y1) - i128::from(union.bound.y0);
+        let (wc, hc) = self.dims(w, h);
+        let (v_len, h_len) = if self.transpose {
+            (union.h_edges.len(), union.v_edges.len())
         } else {
-            *d = DiagonalCut {
-                x0: d.y1,
-                y0: d.x1,
-                x1: d.y0,
-                y1: d.x0,
-                rising: false,
-            };
+            (union.v_edges.len(), union.h_edges.len())
+        };
+        (self.l_key(&union.concave), wc, hc, v_len, h_len)
+    }
+
+    fn edge_iter<'a>(self, union: &'a PieceUnion) -> TransformedUnionEdges<'a> {
+        let bx0 = union.bound.x0;
+        let by0 = union.bound.y0;
+        let w = i128::from(union.bound.x1) - i128::from(bx0);
+        let h = i128::from(union.bound.y1) - i128::from(by0);
+        if !self.transpose {
+            TransformedUnionEdges {
+                first: TransformedEdgeIter::new(
+                    &union.v_edges,
+                    bx0,
+                    w,
+                    by0,
+                    h,
+                    self.flip_x,
+                    self.flip_y,
+                ),
+                second: TransformedEdgeIter::new(
+                    &union.h_edges,
+                    by0,
+                    h,
+                    bx0,
+                    w,
+                    self.flip_y,
+                    self.flip_x,
+                ),
+            }
+        } else {
+            TransformedUnionEdges {
+                first: TransformedEdgeIter::new(
+                    &union.h_edges,
+                    by0,
+                    h,
+                    bx0,
+                    w,
+                    self.flip_x,
+                    self.flip_y,
+                ),
+                second: TransformedEdgeIter::new(
+                    &union.v_edges,
+                    bx0,
+                    w,
+                    by0,
+                    h,
+                    self.flip_y,
+                    self.flip_x,
+                ),
+            }
         }
     }
-    diags.sort_unstable_by_key(|a| (a.x0, a.y0, a.x1, a.y1));
+
+    fn transform_strips(self, union: &PieceUnion) -> Vec<Rect> {
+        let bx0 = i128::from(union.bound.x0);
+        let by0 = i128::from(union.bound.y0);
+        let w = i128::from(union.bound.x1) - bx0;
+        let h = i128::from(union.bound.y1) - by0;
+        let (wc, hc) = self.dims(w, h);
+        let base_x = -(wc - i128::from(i64::MAX)).max(0);
+        let base_y = -(hc - i128::from(i64::MAX)).max(0);
+        let src = if self.transpose {
+            &union.v_strips
+        } else {
+            &union.h_strips
+        };
+        let mut out = Vec::with_capacity(src.len());
+        for r in src {
+            let (lx0, ly0, lx1, ly1) = (
+                i128::from(r.x0) - bx0,
+                i128::from(r.y0) - by0,
+                i128::from(r.x1) - bx0,
+                i128::from(r.y1) - by0,
+            );
+            let (u0, v0, u1, v1) = if self.transpose {
+                (ly0, lx0, ly1, lx1)
+            } else {
+                (lx0, ly0, lx1, ly1)
+            };
+            let (x0, x1) = if self.flip_x {
+                (wc - u1, wc - u0)
+            } else {
+                (u0, u1)
+            };
+            let (y0, y1) = if self.flip_y {
+                (hc - v1, hc - v0)
+            } else {
+                (v0, v1)
+            };
+            out.push(Rect {
+                x0: (x0 + base_x) as i64,
+                y0: (y0 + base_y) as i64,
+                x1: (x1 + base_x) as i64,
+                y1: (y1 + base_y) as i64,
+            });
+        }
+        out.sort_unstable_by_key(|r| (r.y0, r.x0));
+        out
+    }
+
+    fn invert_point(self, x: i64, y: i64, bound: Rect) -> (i64, i64) {
+        let bx0 = i128::from(bound.x0);
+        let by0 = i128::from(bound.y0);
+        let w = i128::from(bound.x1) - bx0;
+        let h = i128::from(bound.y1) - by0;
+        let (wc, hc) = self.dims(w, h);
+        let base_x = -(wc - i128::from(i64::MAX)).max(0);
+        let base_y = -(hc - i128::from(i64::MAX)).max(0);
+        let xp = i128::from(x) - base_x;
+        let yp = i128::from(y) - base_y;
+        let u = if self.flip_x { wc - xp } else { xp };
+        let v = if self.flip_y { hc - yp } else { yp };
+        let (lx, ly) = if self.transpose { (v, u) } else { (u, v) };
+        ((bx0 + lx) as i64, (by0 + ly) as i64)
+    }
+
+    fn invert_diagonals(self, diags: &mut [DiagonalCut], bound: Rect) {
+        for d in diags.iter_mut() {
+            let p = self.invert_point(d.x0, d.y0, bound);
+            let q = self.invert_point(d.x1, d.y1, bound);
+            let ((x0, y0), (x1, y1)) = if p.0 < q.0 { (p, q) } else { (q, p) };
+            *d = DiagonalCut {
+                x0,
+                y0,
+                x1,
+                y1,
+                rising: y1 > y0,
+            };
+        }
+        diags.sort_unstable_by_key(|a| (a.x0, a.y0, a.x1, a.y1));
+    }
+}
+
+fn select_canonical_symmetry(
+    union: &PieceUnion,
+    budget: &mut DiagonalBudget,
+) -> Result<D4Sym, Raised> {
+    let mut candidates = [D4Sym {
+        transpose: false,
+        flip_x: false,
+        flip_y: false,
+    }; 8];
+    let mut n_cand = 0usize;
+    let allow_h = union.h_strips.len() <= union.v_strips.len();
+    let allow_v = union.v_strips.len() <= union.h_strips.len();
+    for transpose in [false, true] {
+        if (!transpose && !allow_h) || (transpose && !allow_v) {
+            continue;
+        }
+        for flip_x in [false, true] {
+            for flip_y in [false, true] {
+                candidates[n_cand] = D4Sym {
+                    transpose,
+                    flip_x,
+                    flip_y,
+                };
+                n_cand += 1;
+            }
+        }
+    }
+    let min_key = candidates[..n_cand]
+        .iter()
+        .map(|g| g.primary_key(union))
+        .min()
+        .expect("at least four D4 candidates");
+    let mut active: Vec<(D4Sym, TransformedUnionEdges<'_>)> = Vec::with_capacity(n_cand);
+    for &g in &candidates[..n_cand] {
+        if g.primary_key(union) == min_key {
+            active.push((g, g.edge_iter(union)));
+        }
+    }
+    while active.len() > 1 {
+        budget.take_steps(active.len())?;
+        let mut elems = [None; 8];
+        for (i, (_, iter)) in active.iter_mut().enumerate() {
+            elems[i] = iter.next();
+        }
+        let Some(min_elem) = elems[..active.len()].iter().copied().flatten().min() else {
+            break;
+        };
+        let mut write = 0usize;
+        for (i, &elem) in elems.iter().enumerate().take(active.len()) {
+            if elem == Some(min_elem) {
+                if write != i {
+                    active.swap(write, i);
+                }
+                write += 1;
+            }
+        }
+        active.truncate(write);
+    }
+    Ok(active[0].0)
 }
 
 /// Discovers all strictly visible opposing concave-corner diagonal candidates
-/// from `union`, selecting the smaller of `H_strips` / `V_strips` (and
-/// evaluating both symmetrically on equal strip counts) so discovery cost and
-/// budget refusals stay invariant under transposition and `D_4` symmetries.
+/// from `union`, canonicalizing to a unique `D_4` orientation via lockstep
+/// boundary comparison before running a single discovery pass against the
+/// caller's `budget`.
 pub(super) fn find_diagonals_from_union(
     union: &PieceUnion,
     sections: LayerSections,
@@ -302,44 +480,17 @@ pub(super) fn find_diagonals_from_union(
     if !sections.has_sections() || union.h_strips.len() < 2 || union.v_strips.len() < 2 {
         return Ok(Vec::new());
     }
-    match union.h_strips.len().cmp(&union.v_strips.len()) {
-        std::cmp::Ordering::Less => find_diagonals_from_h_strips(&union.h_strips, sections, budget),
-        std::cmp::Ordering::Greater => {
-            let min_steps = union.v_strips.len().saturating_mul(4);
-            if budget.steps_left < min_steps {
-                budget.take_steps(min_steps)?;
-            }
-            let v_as_h = transpose_strips(&union.v_strips);
-            let mut diags = find_diagonals_from_h_strips(&v_as_h, sections, budget)?;
-            transpose_diagonals(&mut diags);
-            Ok(diags)
-        }
-        std::cmp::Ordering::Equal => {
-            let min_steps = union.h_strips.len().saturating_mul(4);
-            if budget.steps_left < min_steps {
-                budget.take_steps(min_steps)?;
-            }
-            let mut b_h = *budget;
-            let mut b_v = *budget;
-            let res_h = find_diagonals_from_h_strips(&union.h_strips, sections, &mut b_h);
-            let v_as_h = transpose_strips(&union.v_strips);
-            let res_v = find_diagonals_from_h_strips(&v_as_h, sections, &mut b_v);
-            match (res_h, res_v) {
-                (Ok(diags), Ok(_)) => {
-                    budget.steps_left = b_h.steps_left.min(b_v.steps_left);
-                    budget.raw_diagonals_left = b_h.raw_diagonals_left.min(b_v.raw_diagonals_left);
-                    Ok(diags)
-                }
-                (Err(e), Ok(_)) => {
-                    *budget = b_h;
-                    Err(e)
-                }
-                (Ok(_), Err(e)) => {
-                    *budget = b_v;
-                    Err(e)
-                }
-                (Err(eh), Err(ev)) => Err(select_tighter_refusal(b_h, eh, b_v, ev, budget)),
-            }
-        }
+    let c = &union.concave;
+    let has_opposing = (!c.nw_out.is_empty() && !c.se_out.is_empty())
+        || (!c.sw_out.is_empty() && !c.ne_out.is_empty());
+    if !has_opposing {
+        return Ok(Vec::new());
     }
+    let sym = select_canonical_symmetry(union, budget)?;
+    let m = union.h_strips.len().min(union.v_strips.len());
+    budget.take_steps(m.saturating_add(sort_step_cost(m)))?;
+    let canon_h = sym.transform_strips(union);
+    let mut diags = find_diagonals_canonical(&canon_h, budget)?;
+    sym.invert_diagonals(&mut diags, union.bound);
+    Ok(diags)
 }

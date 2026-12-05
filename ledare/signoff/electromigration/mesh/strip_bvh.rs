@@ -1372,14 +1372,21 @@ fn merge_collinear_segs(mut segs: Vec<(i128, i128, i128)>) -> Vec<SegItem> {
 }
 
 impl BoundaryBvh {
-    /// Worst-case `D_4`-invariant query work bound (`sum depth^2` across
-    /// active levels strictly below `max_level_exclusive`).
+    /// Worst-case `D_4`-invariant query work bound across active levels
+    /// strictly below `max_level_exclusive`, covering both endpoint binary
+    /// searches (`2 * (d + 1)`), canonical decomposition (`4 * d`), and
+    /// per-canonical-node perpendicular binary searches (`2 * d * (d + 1)`).
     pub(crate) fn any_query_work_bound(&self, max_level_exclusive: u8) -> usize {
         let mut work = 0usize;
         for (lvl, tree) in &self.levels {
             if *lvl < max_level_exclusive && !tree.segs.is_empty() {
                 let d = tree.depth.max(1);
-                work = work.saturating_add(d.saturating_mul(d));
+                let level_work = d
+                    .saturating_mul(d)
+                    .saturating_mul(2)
+                    .saturating_add(d.saturating_mul(8))
+                    .saturating_add(2);
+                work = work.saturating_add(level_work);
             }
         }
         work
@@ -1387,27 +1394,37 @@ impl BoundaryBvh {
 
     /// Builds a pair of `BoundaryBvh` trees (vertical + horizontal) after
     /// merging collinear segments and checking their combined exact slot
-    /// demand against `slots_left` before allocating either tree.
+    /// demand against both `slots_left` and `work_left` before allocating
+    /// either tree.
     pub(crate) fn build_merged_pair_budgeted(
         v_segs: Vec<(i128, i128, i128)>,
         h_segs: Vec<(i128, i128, i128)>,
         slots_left: &mut usize,
+        work_left: &mut usize,
     ) -> Result<(Self, Self), ()> {
         let vm = merge_collinear_segs(v_segs);
         let hm = merge_collinear_segs(h_segs);
         let Some((ve, vh)) = seg_level_tree_exact_sizes(vm.len(), true) else {
             *slots_left = 0;
+            *work_left = 0;
             return Err(());
         };
         let Some((he, hh)) = seg_level_tree_exact_sizes(hm.len(), true) else {
             *slots_left = 0;
+            *work_left = 0;
             return Err(());
         };
         let needed = ve.saturating_add(vh).saturating_add(he).saturating_add(hh);
-        if needed > *slots_left {
-            *slots_left = 0;
+        if needed > *slots_left || needed > *work_left {
+            if needed > *slots_left {
+                *slots_left = 0;
+            }
+            if needed > *work_left {
+                *work_left = 0;
+            }
             return Err(());
         }
+        *work_left -= needed;
         let v_bvh = if vm.is_empty() {
             Self::default()
         } else {
@@ -1447,10 +1464,12 @@ impl BoundaryBvh {
     /// Builds `K` level-indexed `BoundaryBvh` trees from piece-local
     /// `(at, lo, hi, target_level)` segment sets, merging collinear overlapping
     /// or touching segments per `(target_level, at)` and checking their combined
-    /// exact slot demand against `slots_left` before allocating any tree.
+    /// exact slot demand against both `slots_left` and `work_left` before
+    /// allocating any tree.
     pub(crate) fn build_merged_with_levels_many_budgeted<const K: usize>(
         sets: [Vec<(i128, i128, i128, u8)>; K],
         slots_left: &mut usize,
+        work_left: &mut usize,
     ) -> Result<[Self; K], ()> {
         let mut prepared: Vec<Vec<(u8, Vec<SegItem>)>> = Vec::with_capacity(K);
         let mut needed = 0usize;
@@ -1471,11 +1490,17 @@ impl BoundaryBvh {
                     let Some((e_len, h_len)) = seg_level_tree_exact_sizes(merged.len(), false)
                     else {
                         *slots_left = 0;
+                        *work_left = 0;
                         return Err(());
                     };
                     needed = needed.saturating_add(e_len.saturating_add(h_len));
-                    if needed > *slots_left {
-                        *slots_left = 0;
+                    if needed > *slots_left || needed > *work_left {
+                        if needed > *slots_left {
+                            *slots_left = 0;
+                        }
+                        if needed > *work_left {
+                            *work_left = 0;
+                        }
                         return Err(());
                     }
                     merged_groups.push((lvl, merged));
@@ -1483,6 +1508,7 @@ impl BoundaryBvh {
             }
             prepared.push(merged_groups);
         }
+        *work_left -= needed;
         let mut out: [Self; K] = std::array::from_fn(|_| Self::default());
         for (slot, merged_groups) in out.iter_mut().zip(prepared) {
             let mut levels = Vec::with_capacity(merged_groups.len());

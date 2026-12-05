@@ -14,7 +14,7 @@ use geometry::Rect;
 use super::DiagonalBudget;
 use super::strip_bvh::sort_step_cost;
 use crate::Raised;
-use crate::exact::{binary_search_steps, sort_budgeted_by};
+use crate::exact::binary_search_steps;
 
 #[derive(Clone, Copy)]
 struct CoverNode {
@@ -557,53 +557,10 @@ pub(crate) struct PieceUnion {
     pub(crate) least_piece: i128,
 }
 
-fn merge_boundary_segments(
-    mut segs: Vec<BoundarySegment>,
-    budget: &mut DiagonalBudget,
-) -> Result<Vec<BoundarySegment>, Raised> {
-    if segs.is_empty() {
-        return Ok(segs);
+fn collect_and_merge_boundary_edges(strips: &[Rect], vertical: bool) -> Vec<BoundarySegment> {
+    if strips.is_empty() {
+        return Vec::new();
     }
-    sort_budgeted_by(
-        &mut segs,
-        |a, b| {
-            a.at.cmp(&b.at)
-                .then_with(|| a.positive_inside.cmp(&b.positive_inside))
-                .then_with(|| a.lo.cmp(&b.lo))
-                .then_with(|| a.hi.cmp(&b.hi))
-        },
-        || budget.take_step(),
-    )?;
-    budget.take_steps(segs.len())?;
-    let mut write = 0usize;
-    for idx in 0..segs.len() {
-        let cur = segs[idx];
-        if write > 0 {
-            let prev = &mut segs[write - 1];
-            if prev.at == cur.at && prev.positive_inside == cur.positive_inside && prev.hi == cur.lo
-            {
-                prev.hi = cur.hi;
-                continue;
-            }
-        }
-        segs[write] = cur;
-        write += 1;
-    }
-    segs.truncate(write);
-    sort_budgeted_by(
-        &mut segs,
-        |a, b| a.at.cmp(&b.at).then_with(|| a.lo.cmp(&b.lo)),
-        || budget.take_step(),
-    )?;
-    Ok(segs)
-}
-
-fn collect_boundary_edges_from_strips(
-    strips: &[Rect],
-    vertical: bool,
-    budget: &mut DiagonalBudget,
-) -> Result<Vec<BoundarySegment>, Raised> {
-    budget.take_steps(strips.len().saturating_mul(2))?;
     let mut segs = Vec::with_capacity(strips.len().saturating_mul(2));
     for r in strips {
         if vertical {
@@ -634,25 +591,45 @@ fn collect_boundary_edges_from_strips(
             });
         }
     }
-    merge_boundary_segments(segs, budget)
+    // Canonical union boundary segments at the same `at` have disjoint open
+    // interiors, so touching collinear segments with identical `positive_inside`
+    // are immediately adjacent in `(at, lo, hi, positive_inside)` order.
+    segs.sort_unstable_by(|a, b| {
+        a.at.cmp(&b.at)
+            .then_with(|| a.lo.cmp(&b.lo))
+            .then_with(|| a.hi.cmp(&b.hi))
+            .then_with(|| a.positive_inside.cmp(&b.positive_inside))
+    });
+    let mut write = 0usize;
+    for idx in 0..segs.len() {
+        let cur = segs[idx];
+        if write > 0 {
+            let prev = &mut segs[write - 1];
+            if prev.at == cur.at && prev.positive_inside == cur.positive_inside && prev.hi == cur.lo
+            {
+                prev.hi = cur.hi;
+                continue;
+            }
+        }
+        segs[write] = cur;
+        write += 1;
+    }
+    segs.truncate(write);
+    segs
 }
 
-fn collect_concave_corners_from_h_strips(
-    h_strips: &[Rect],
-    budget: &mut DiagonalBudget,
-) -> Result<PieceConcaveCorners, Raised> {
-    if h_strips.len() < 2 {
-        return Ok(PieceConcaveCorners::default());
+fn collect_concave_corners_unsorted(strips: &[Rect]) -> PieceConcaveCorners {
+    if strips.len() < 2 {
+        return PieceConcaveCorners::default();
     }
-    budget.take_steps(h_strips.len().saturating_mul(2))?;
-    let mut starts: Vec<(i64, i64, i64)> = Vec::with_capacity(h_strips.len());
-    let mut ends: Vec<(i64, i64, i64)> = Vec::with_capacity(h_strips.len());
-    for r in h_strips {
+    let mut starts: Vec<(i64, i64, i64)> = Vec::with_capacity(strips.len());
+    let mut ends: Vec<(i64, i64, i64)> = Vec::with_capacity(strips.len());
+    for r in strips {
         starts.push((r.y0, r.x0, r.x1));
         ends.push((r.y1, r.x0, r.x1));
     }
-    sort_budgeted_by(&mut starts, Ord::cmp, || budget.take_step())?;
-    sort_budgeted_by(&mut ends, Ord::cmp, || budget.take_step())?;
+    debug_assert!(starts.windows(2).all(|w| w[0] <= w[1]));
+    ends.sort_unstable();
 
     let mut corners = PieceConcaveCorners::default();
     let (mut si, mut ei) = (0usize, 0usize);
@@ -678,7 +655,6 @@ fn collect_concave_corners_from_h_strips(
         }
         let upper = &starts[s_start..si];
         let lower = &ends[e_start..ei];
-        budget.take_steps(upper.len().saturating_add(lower.len()))?;
         let (mut ui, mut li) = (0usize, 0usize);
         while ui < upper.len() && li < lower.len() {
             let (_, ux0, ux1) = upper[ui];
@@ -711,15 +687,83 @@ fn collect_concave_corners_from_h_strips(
             }
         }
     }
-    for list in [
-        &mut corners.nw_out,
-        &mut corners.se_out,
-        &mut corners.sw_out,
-        &mut corners.ne_out,
-    ] {
-        sort_budgeted_by(list, Ord::cmp, || budget.take_step())?;
+    corners
+}
+
+fn build_boundary_edges_budgeted(
+    h_strips: &[Rect],
+    v_strips: &[Rect],
+    budget: &mut DiagonalBudget,
+) -> Result<(Vec<BoundarySegment>, Vec<BoundarySegment>), Raised> {
+    let nh2 = h_strips.len().saturating_mul(2);
+    let nv2 = v_strips.len().saturating_mul(2);
+    let total = nh2
+        .saturating_mul(2)
+        .saturating_add(sort_step_cost(nh2))
+        .saturating_add(nv2.saturating_mul(2))
+        .saturating_add(sort_step_cost(nv2));
+    if budget.steps_left < total {
+        return Err(budget.exhaust_steps());
     }
-    Ok(corners)
+    budget.steps_left -= total;
+    let v_edges = collect_and_merge_boundary_edges(h_strips, true);
+    let h_edges = collect_and_merge_boundary_edges(v_strips, false);
+    Ok((v_edges, h_edges))
+}
+
+fn build_concave_corners_budgeted(
+    h_strips: &[Rect],
+    v_strips: &[Rect],
+    budget: &mut DiagonalBudget,
+) -> Result<PieceConcaveCorners, Raised> {
+    if h_strips.len() < 2 || v_strips.len() < 2 {
+        return Ok(PieceConcaveCorners::default());
+    }
+    let use_h = h_strips.len() <= v_strips.len();
+    let m = h_strips.len().min(v_strips.len());
+    let prep = m.saturating_mul(4).saturating_add(sort_step_cost(m));
+    if budget.steps_left < prep {
+        return Err(budget.exhaust_steps());
+    }
+    budget.steps_left -= prep;
+    let mut concave = if use_h {
+        collect_concave_corners_unsorted(h_strips)
+    } else {
+        let transposed_v: Vec<Rect> = v_strips
+            .iter()
+            .map(|r| Rect {
+                x0: r.y0,
+                y0: r.x0,
+                x1: r.y1,
+                y1: r.x1,
+            })
+            .collect();
+        let mut c = collect_concave_corners_unsorted(&transposed_v);
+        for list in [&mut c.nw_out, &mut c.se_out, &mut c.sw_out, &mut c.ne_out] {
+            for p in list.iter_mut() {
+                std::mem::swap(&mut p.x, &mut p.y);
+            }
+        }
+        std::mem::swap(&mut c.nw_out, &mut c.se_out);
+        c
+    };
+    let corner_sort = sort_step_cost(concave.nw_out.len())
+        .saturating_add(sort_step_cost(concave.se_out.len()))
+        .saturating_add(sort_step_cost(concave.sw_out.len()))
+        .saturating_add(sort_step_cost(concave.ne_out.len()));
+    if budget.steps_left < corner_sort {
+        return Err(budget.exhaust_steps());
+    }
+    budget.steps_left -= corner_sort;
+    for list in [
+        &mut concave.nw_out,
+        &mut concave.se_out,
+        &mut concave.sw_out,
+        &mut concave.ne_out,
+    ] {
+        list.sort_unstable();
+    }
+    Ok(concave)
 }
 
 fn build_sorted_axis_strips(
@@ -811,10 +855,8 @@ pub(crate) fn build_piece_union(
         .min()
         .unwrap_or(min_h);
     let least_piece = min_h.min(min_v);
-    let mut aux_budget = DiagonalBudget::default();
-    let v_edges = collect_boundary_edges_from_strips(&h_strips, true, &mut aux_budget)?;
-    let h_edges = collect_boundary_edges_from_strips(&v_strips, false, &mut aux_budget)?;
-    let concave = collect_concave_corners_from_h_strips(&h_strips, &mut aux_budget)?;
+    let (v_edges, h_edges) = build_boundary_edges_budgeted(&h_strips, &v_strips, budget)?;
+    let concave = build_concave_corners_budgeted(&h_strips, &v_strips, budget)?;
     Ok(PieceUnion {
         bound,
         h_strips,

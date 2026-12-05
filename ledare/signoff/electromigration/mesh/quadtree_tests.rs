@@ -5235,7 +5235,7 @@ fn feature_preparation_deduplicates_and_meters_twin_rail_gap_faces() {
     // 1,000 duplicate copies of the same gap face must deduplicate before
     // probing strips so work stays tiny.
     let dup_faces = vec![gap_face; 1_000];
-    let mut dup_work = 50_000usize;
+    let mut dup_work = 200_000usize;
     let mut dup_slots = crate::mesh::strip_bvh::MOST_BOUNDARY_INDEX_ENTRIES;
     let f_dup = super::build_piece_features_with_budgets(
         &union,
@@ -5250,7 +5250,7 @@ fn feature_preparation_deduplicates_and_meters_twin_rail_gap_faces() {
     )
     .expect("deduplicated gap faces stay within budget");
     assert_eq!(f_dup.raw_faces.len(), 1);
-    let dup_spent = 50_000 - dup_work;
+    let dup_spent = 200_000 - dup_work;
 
     // 500 distinct gap faces are metered against `work_left` and refuse
     // cleanly when the work cap is tight.
@@ -6592,18 +6592,29 @@ fn diagonal_discovery_budget_is_d4_and_transpose_invariant() {
     let z_shape = [rect(0, 0, 4, 2), rect(2, 2, 6, 4)];
     // 3. Asymmetric 4/3-strip piece with visible diagonals.
     let asym_4_3 = [rect(0, 0, 2, 6), rect(2, 2, 4, 8), rect(4, 4, 8, 6)];
-    // 4. Asymmetric equal-strip piece (`|H| == |V| == 3`) exercising equal-strip
-    //    refusal tie-breaking (including tight budget 86).
+    // 4. Asymmetric equal-strip piece (`|H| == |V| == 3`) with no opposing pairs.
     let eq_3 = [rect(0, 0, 3, 1), rect(0, 1, 1, 2), rect(0, 2, 2, 3)];
-    // 5. Equal-strip piece (`|H| == |V| == 3`) with a visible diagonal.
+    // 5. L-shape (`|H| == |V| == 2`, 1 concave corner, 0 opposing pairs).
+    let l_shape = [rect(0, 0, 2, 1), rect(0, 1, 1, 2)];
+    // 6. Equal-strip piece (`|H| == |V| == 3`) with a visible diagonal.
     let eq_3_diag = [rect(0, 0, 2, 2), rect(1, 1, 3, 3)];
+    // 7. Asymmetric equal-strip piece (`|H| == |V| == 4`) with opposing corners
+    //    and non-trivial lockstep `D_4` canonicalization.
+    let asym_eq_diag = [
+        rect(0, 0, 2, 2),
+        rect(1, 1, 4, 3),
+        rect(3, 2, 5, 5),
+        rect(4, 0, 5, 2),
+    ];
 
     for (name, base, expect_equal_strips) in [
         ("t_shape", t_shape.as_slice(), false),
         ("z_shape", z_shape.as_slice(), false),
         ("asym_4_3", asym_4_3.as_slice(), false),
         ("eq_3", eq_3.as_slice(), true),
+        ("l_shape", l_shape.as_slice(), true),
         ("eq_3_diag", eq_3_diag.as_slice(), true),
+        ("asym_eq_diag", asym_eq_diag.as_slice(), false),
     ] {
         let mut baseline_steps = None;
         let mut baseline_diag_count = None;
@@ -6697,18 +6708,21 @@ fn diagonal_discovery_budget_is_d4_and_transpose_invariant() {
 #[test]
 fn zero_budget_refuses_before_transpose_and_zero_area_rects_mesh_empty() {
     // 1. Zero step budget refuses cleanly in both `build_piece_union` and
-    //    `find_diagonals_from_union` on H > V (3 H-strips vs 2 V-strips) and
-    //    H == V shapes.
-    let v_smaller = [rect(0, 0, 2, 4), rect(2, 1, 4, 3)];
+    //    `find_diagonals_from_union` on opposing-corner pieces with H > V
+    //    (3 H-strips vs 2 V-strips) and H == V (3 H-strips vs 3 V-strips),
+    //    while non-opposing shapes (like an L-shape) return `Ok(vec![])` in
+    //    zero steps even under tight budgets (e.g. 0 or 25).
+    let z_v_smaller = [rect(0, 0, 2, 4), rect(2, 2, 4, 6)];
     let mut b0 = DiagonalBudget {
         steps_left: 0,
         ..DiagonalBudget::default()
     };
     assert!(matches!(
-        build_piece_union(&v_smaller, &mut b0),
+        build_piece_union(&z_v_smaller, &mut b0),
         Err(Raised::Memory(_))
     ));
-    let union_v_lt_h = build_piece_union(&v_smaller, &mut DiagonalBudget::default()).expect("u");
+    let union_v_lt_h =
+        build_piece_union(&z_v_smaller, &mut DiagonalBudget::default()).expect("z union");
     assert!(union_v_lt_h.h_strips.len() > union_v_lt_h.v_strips.len());
     let mut b1 = DiagonalBudget {
         steps_left: 0,
@@ -6723,8 +6737,8 @@ fn zero_budget_refuses_before_transpose_and_zero_area_rects_mesh_empty() {
         Err(Raised::Memory(_))
     ));
 
-    let eq_3 = [rect(0, 0, 3, 1), rect(0, 1, 1, 2), rect(0, 2, 2, 3)];
-    let union_eq = build_piece_union(&eq_3, &mut DiagonalBudget::default()).expect("eq");
+    let eq_3_diag = [rect(0, 0, 2, 2), rect(1, 1, 3, 3)];
+    let union_eq = build_piece_union(&eq_3_diag, &mut DiagonalBudget::default()).expect("eq diag");
     assert_eq!(union_eq.h_strips.len(), union_eq.v_strips.len());
     let mut b2 = DiagonalBudget {
         steps_left: 0,
@@ -6738,6 +6752,23 @@ fn zero_budget_refuses_before_transpose_and_zero_area_rects_mesh_empty() {
         ),
         Err(Raised::Memory(_))
     ));
+
+    let l_shape = [rect(0, 0, 2, 1), rect(0, 1, 1, 2)];
+    let union_l = build_piece_union(&l_shape, &mut DiagonalBudget::default()).expect("l");
+    for cap in [0usize, 25] {
+        let mut bl = DiagonalBudget {
+            steps_left: cap,
+            ..DiagonalBudget::default()
+        };
+        let diags = crate::mesh::discovery::find_diagonals_from_union(
+            &union_l,
+            LayerSections::KeepAllDiagonals,
+            &mut bl,
+        )
+        .expect("L-shape has no opposing concave corners");
+        assert!(diags.is_empty());
+        assert_eq!(bl.steps_left, cap);
+    }
 
     // 2. Zero-width, zero-height, and empty inputs return empty 0-cell meshes
     //    in standalone `meshed()` while keeping size-before-aspect validation.
@@ -6880,4 +6911,274 @@ fn standalone_meshed_deduplicates_and_meters_cut_attachment() {
         ))
     ));
     assert_eq!(tight_work, 0);
+
+    // 5. `LocalCellBvh::count_overlapping_visits_budgeted` (inline DFS stack)
+    //    matches `collect_overlapping_budgeted` remaining visit counts on both
+    //    single-leaf and multi-level meshes, including exact exhaustion.
+    for (piece, sz, query) in [
+        (
+            vec![rect(0, 0, 8, 8)],
+            MeshSize::Unbounded,
+            [0.0, 0.0, 8.0, 8.0],
+        ),
+        (
+            vec![rect(0, 0, 64, 64)],
+            MeshSize::int(4),
+            [4.0, 4.0, 40.0, 40.0],
+        ),
+    ] {
+        let m = meshed(&piece, sz, 3.0, &[], MOST_CELLS).expect("bvh parity mesh");
+        let q = [
+            m.space.world_f64_to_centered_f64(query[0], true),
+            m.space.world_f64_to_centered_f64(query[1], false),
+            m.space.world_f64_to_centered_f64(query[2], true),
+            m.space.world_f64_to_centered_f64(query[3], false),
+        ];
+        let mut full_v = 100_000usize;
+        let mut hits = Vec::new();
+        m.cell_bvh
+            .collect_overlapping_budgeted(&q, &mut hits, &mut full_v)
+            .expect("full collect");
+        let exact_v = 100_000 - full_v;
+        let mut count_v = 100_000usize;
+        assert!(
+            m.cell_bvh
+                .count_overlapping_visits_budgeted(&q, &mut count_v)
+        );
+        assert_eq!(100_000 - count_v, exact_v);
+        if exact_v > 0 {
+            let mut short_v = exact_v - 1;
+            assert!(
+                !m.cell_bvh
+                    .count_overlapping_visits_budgeted(&q, &mut short_v)
+            );
+            assert_eq!(short_v, 0);
+        }
+    }
+}
+
+/// Wave-synchronous 2:1 balancing must spend identical work and produce
+/// identical accept/refuse decisions across all 8 `D_4` symmetries even when
+/// only one of four fine leaves along a coarse neighbor's edge crosses `U`.
+#[test]
+fn balance_2_to_1_budget_is_d4_invariant_on_partially_crossing_coarse_edge() {
+    let d4_rect = |r: Rect, op: u8| -> Rect {
+        let mut pts = [(r.x0, r.y0), (r.x1, r.y1)];
+        for (x, y) in &mut pts {
+            if (op & 4) != 0 {
+                *x = 8 - *x;
+            }
+            for _ in 0..(op & 3) {
+                (*x, *y) = (8 - *y, *x);
+            }
+        }
+        rect(
+            pts[0].0.min(pts[1].0),
+            pts[0].1.min(pts[1].1),
+            pts[0].0.max(pts[1].0),
+            pts[0].1.max(pts[1].1),
+        )
+    };
+    let d4_key = |(d, gx, gy): super::QtKey, op: u8| -> super::QtKey {
+        let n = 1u128 << d;
+        let (mut x, mut y) = (gx, gy);
+        if (op & 4) != 0 {
+            x = n - 1 - x;
+        }
+        for _ in 0..(op & 3) {
+            (x, y) = (n - 1 - y, x);
+        }
+        (d, x, y)
+    };
+
+    let base_rects = [rect(0, 0, 4, 4), rect(4, 0, 8, 1), rect(0, 4, 1, 8)];
+    let mut base_leaves: Vec<super::QtKey> = Vec::new();
+    for gx in 0..4u128 {
+        for gy in 0..4u128 {
+            base_leaves.push((3, gx, gy));
+        }
+    }
+    base_leaves.push((1, 1, 0));
+    base_leaves.push((1, 0, 1));
+
+    let make_case = |op: u8| {
+        let tr: Vec<Rect> = base_rects.iter().map(|&r| d4_rect(r, op)).collect();
+        let union = build_piece_union(&tr, &mut DiagonalBudget::default()).expect("union");
+        let features =
+            build_piece_features(&union, &[], &[], &[], dyadic_int(1), 3, tr.len()).expect("feat");
+        let frame =
+            super::QuadtreeFrame::new(union.bound, dyadic_int(1).unwrap(), 3, None).expect("frame");
+        let mut leaves: Vec<super::QtKey> = base_leaves.iter().map(|&k| d4_key(k, op)).collect();
+        leaves.sort_unstable();
+        (frame, features, leaves)
+    };
+
+    let (frame0, feat0, leaves0) = make_case(0);
+    let mut full_work = super::MOST_QUADTREE_NODES;
+    let mut alloc0 = leaves0.len();
+    let balanced0 =
+        super::balance_2_to_1(&frame0, leaves0, &feat0, &mut alloc0, &mut full_work).expect("bal");
+    let exact = super::MOST_QUADTREE_NODES - full_work;
+    assert!(exact > 0);
+    assert!(balanced0.len() > base_leaves.len());
+
+    for cap in 0..=exact {
+        let mut baseline: Option<(Result<usize, String>, usize)> = None;
+        for op in 0..8u8 {
+            let (frame, feat, leaves) = make_case(op);
+            let mut work = cap;
+            let mut alloc = leaves.len();
+            let res = super::balance_2_to_1(&frame, leaves, &feat, &mut alloc, &mut work);
+            let key = (
+                res.as_ref().map(Vec::len).map_err(|e| format!("{e:?}")),
+                work,
+            );
+            if cap == exact {
+                assert!(key.0.is_ok(), "exact cap {exact} refused at op={op}");
+            } else {
+                assert!(key.0.is_err(), "cap {cap} < {exact} accepted at op={op}");
+            }
+            match &baseline {
+                None => baseline = Some(key),
+                Some(exp) => assert_eq!(
+                    &key, exp,
+                    "balance_2_to_1 outcome drifted at cap={cap}, op={op}"
+                ),
+            }
+        }
+    }
+}
+
+/// Bucketed leaf clipping must charge work spent by failed retry attempts
+/// against the bucket's remaining budget so total executed work never exceeds
+/// the caller's budget, while staying `D_4`-invariant across mirrored leaves.
+#[test]
+fn clip_leaf_bucket_charges_failed_attempt_work_and_stays_d4_invariant() {
+    let rect_piece = [rect(0, 0, 16, 8)];
+    let face_left = [rect(1, 1, 7, 7), rect(2, 2, 6, 6), rect(3, 3, 5, 5)];
+    let face_right = [rect(9, 1, 15, 7), rect(10, 2, 14, 6), rect(11, 3, 13, 5)];
+    let union = build_piece_union(&rect_piece, &mut DiagonalBudget::default()).expect("union");
+    let feat_left =
+        build_piece_features(&union, &[], &face_left, &[], dyadic_int(8), 3, 1).expect("feat L");
+    let feat_right =
+        build_piece_features(&union, &[], &face_right, &[], dyadic_int(8), 3, 1).expect("feat R");
+
+    let space = super::CoordSpace::new_exact(union.bound, 1);
+    let sh = space.scale_shift;
+    let leaf_l = [0, 0, 8i128 << sh, 8i128 << sh];
+    let leaf_r = [8i128 << sh, 0, 16i128 << sh, 8i128 << sh];
+
+    // Measure individual single-leaf clipping costs (expensive left vs cheap right).
+    let single_cost = |leaf: [i128; 4], feat: &super::PieceFeatures| -> usize {
+        let mut w = super::MOST_QUADTREE_NODES;
+        crate::mesh::clip::clip_leaf_exact_subrects_for_test(
+            leaf,
+            sh,
+            feat,
+            true,
+            Some(1024),
+            &mut w,
+        )
+        .expect("single leaf clip");
+        super::MOST_QUADTREE_NODES - w
+    };
+    let c_expensive = single_cost(leaf_l, &feat_left);
+    let c_cheap = single_cost(leaf_r, &feat_left);
+    assert!(
+        c_expensive > c_cheap,
+        "expected left leaf ({c_expensive}) to cost more than right leaf ({c_cheap})"
+    );
+
+    let qt = super::BuiltQuadtree {
+        space,
+        h_fine: dyadic_int(8),
+        aspect: 3.0,
+        leaves: vec![leaf_l, leaf_r],
+        odd_pin_x_flanks: Vec::new(),
+        odd_pin_y_flanks: Vec::new(),
+    };
+    let order_cost = super::sort_step_cost(2).max(2);
+    // Giving `order_cost + c_cheap + c_expensive` fails the expensive leaf on
+    // pass 1 (share = (c_cheap + c_expensive) / 2 < c_expensive); because pass
+    // 1's failed share is deducted, total work cannot overspend via retry.
+    let tight_budget = order_cost + c_cheap + c_expensive;
+    let mut w_tight = tight_budget;
+    assert!(
+        matches!(
+            crate::mesh::clip::clip_and_build_mesh_with_work(
+                &qt,
+                &feat_left,
+                1024,
+                false,
+                &mut w_tight,
+            ),
+            Err(crate::mesh::MeshError::Memory(
+                crate::mesh::MeshMemoryError::QuadtreeNodes { .. }
+            ))
+        ),
+        "bucket must refuse rather than discarding failed attempt work and overspending"
+    );
+    assert_eq!(w_tight, 0);
+
+    // Passing budget and remaining work match bit-for-bit across mirrored faces.
+    let generous = order_cost + 2 * c_expensive;
+    let (mut wl, mut wr) = (generous, generous);
+    crate::mesh::clip::clip_and_build_mesh_with_work(&qt, &feat_left, 1024, false, &mut wl)
+        .expect("left generous");
+    crate::mesh::clip::clip_and_build_mesh_with_work(&qt, &feat_right, 1024, false, &mut wr)
+        .expect("right generous");
+    assert_eq!(wl, wr);
+    assert_eq!(generous - wl, order_cost + c_cheap + c_expensive);
+}
+
+/// Feature preparation must charge range-index construction and critical-axis
+/// sorting to `work_left`, and `BoundaryBvh::any_query_work_bound` must cover
+/// endpoint and perpendicular binary searches even on a single-segment level.
+#[test]
+fn build_piece_features_meters_range_index_setup_and_query_bounds() {
+    let plate = [rect(0, 0, 1000, 1000)];
+    let union = build_piece_union(&plate, &mut DiagonalBudget::default()).expect("plate union");
+    let n = 32usize;
+    let faces: Vec<Rect> = (0..n as i64)
+        .map(|k| rect(10 + k * 20, 10 + k * 20, 20 + k * 20, 20 + k * 20))
+        .collect();
+    // Exact work spent by setup + face filtering + strip overlap queries alone:
+    // `6 + 3 * n + sort_step_cost(n)` leaves 0 work before range-index setup.
+    let mut work = 6 + 3 * n + super::sort_step_cost(n);
+    let mut slots = crate::mesh::strip_bvh::MOST_BOUNDARY_INDEX_ENTRIES;
+    let res = super::build_piece_features_with_budgets(
+        &union,
+        &[],
+        &faces,
+        &[],
+        dyadic_int(10),
+        3,
+        1,
+        &mut work,
+        &mut slots,
+    );
+    assert!(
+        matches!(
+            res,
+            Err(crate::mesh::MeshError::Memory(
+                crate::mesh::MeshMemoryError::QuadtreeNodes { .. }
+            ))
+        ),
+        "feature setup must refuse before unpaid range-index construction and sorting"
+    );
+    assert_eq!(work, 0);
+
+    // Single-segment level query work bound strictly dominates 2 endpoint
+    // searches + 1 canonical node + 1 perpendicular search (>= 4).
+    let mut b_slots = 1024usize;
+    let bvh = crate::mesh::strip_bvh::BoundaryBvh::build_merged_budgeted(
+        vec![(10, 0, 100)],
+        &mut b_slots,
+    )
+    .expect("1-seg bvh");
+    assert!(
+        bvh.any_query_work_bound(1) >= 4,
+        "1-segment level bound must dominate endpoint + perpendicular searches, got {}",
+        bvh.any_query_work_bound(1)
+    );
 }

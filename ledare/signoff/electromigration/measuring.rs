@@ -4131,12 +4131,14 @@ struct Strip {
 
 /// Fractional offset in `[0, 1)` for [`LongCoord`]: either an exact reduced
 /// rational `rem / den` (`0 <= rem < den`, `1 <= den <= i128::MAX as u128`)
-/// from meshed geometry, or a positive IEEE-754 `f64` fraction in `(0.0, 1.0)`
-/// for hand-constructed `Section` values without exact coordinates.
+/// from meshed geometry, a positive IEEE-754 `f64` fraction `f ∈ (0.0, 1.0)`,
+/// or an exact complement `1.0 - f ∈ (0.0, 1.0)` preserving full precision for
+/// negative floats near integers (such as `-2^-54` vs `-2^-55`).
 #[derive(Clone, Copy, Debug)]
 enum LongFrac {
     Exact { rem: u128, den: u128 },
     FloatBits(u64),
+    OneMinusFloatBits(u64),
 }
 
 fn cmp_exact_and_float_frac(rem: u128, den: u128, frac_bits: u64) -> std::cmp::Ordering {
@@ -4172,6 +4174,29 @@ fn cmp_exact_and_float_frac(rem: u128, den: u128, frac_bits: u64) -> std::cmp::O
     }
 }
 
+/// Exact comparison of `f(a)` against `1 - f(b)` for `f(a), f(b) ∈ (0, 1)`,
+/// i.e. `f(a) + f(b) <=> 1`. When one operand lies in `(0.5, 1.0)`, `1.0 - big`
+/// is exact in IEEE-754 `f64` by Sterbenz's lemma.
+fn cmp_float_and_one_minus_float(a_bits: u64, b_bits: u64) -> std::cmp::Ordering {
+    let half = 0.5_f64.to_bits();
+    if a_bits <= half && b_bits <= half {
+        if a_bits == half && b_bits == half {
+            return std::cmp::Ordering::Equal;
+        }
+        return std::cmp::Ordering::Less;
+    }
+    if a_bits >= half && b_bits >= half {
+        return std::cmp::Ordering::Greater;
+    }
+    let (small_bits, big_bits) = if a_bits < b_bits {
+        (a_bits, b_bits)
+    } else {
+        (b_bits, a_bits)
+    };
+    let complement_bits = (1.0_f64 - f64::from_bits(big_bits)).to_bits();
+    small_bits.cmp(&complement_bits)
+}
+
 impl PartialEq for LongFrac {
     fn eq(&self, other: &Self) -> bool {
         self.cmp(other) == std::cmp::Ordering::Equal
@@ -4193,11 +4218,30 @@ impl Ord for LongFrac {
                 crate::mesh::ExactWorldCoord::cmp_frac(ra, da, rb, db)
             }
             (Self::FloatBits(a), Self::FloatBits(b)) => a.cmp(&b),
+            (Self::OneMinusFloatBits(a), Self::OneMinusFloatBits(b)) => b.cmp(&a),
             (Self::Exact { rem, den }, Self::FloatBits(bits)) => {
                 cmp_exact_and_float_frac(rem, den, bits)
             }
             (Self::FloatBits(bits), Self::Exact { rem, den }) => {
                 cmp_exact_and_float_frac(rem, den, bits).reverse()
+            }
+            (Self::Exact { rem, den }, Self::OneMinusFloatBits(bits)) => {
+                if rem == 0 {
+                    std::cmp::Ordering::Less
+                } else {
+                    cmp_exact_and_float_frac(den - rem, den, bits).reverse()
+                }
+            }
+            (Self::OneMinusFloatBits(bits), Self::Exact { rem, den }) => {
+                if rem == 0 {
+                    std::cmp::Ordering::Greater
+                } else {
+                    cmp_exact_and_float_frac(den - rem, den, bits)
+                }
+            }
+            (Self::FloatBits(a), Self::OneMinusFloatBits(b)) => cmp_float_and_one_minus_float(a, b),
+            (Self::OneMinusFloatBits(a), Self::FloatBits(b)) => {
+                cmp_float_and_one_minus_float(b, a).reverse()
             }
         }
     }
@@ -4221,7 +4265,7 @@ impl LongCoord {
 
     const MAX: Self = Self {
         floor: i128::MAX,
-        frac: LongFrac::FloatBits(1.0_f64.to_bits() - 1),
+        frac: LongFrac::OneMinusFloatBits(1),
     };
 
     fn from_i64(v: i64) -> Self {
@@ -4261,19 +4305,32 @@ impl LongCoord {
                 floor: clamped as i128,
                 frac: LongFrac::Exact { rem: 0, den: 1 },
             }
-        } else {
+        } else if v >= 0.0 {
             let fl = v.floor();
             let frac = v - fl;
             let frac = if frac <= 0.0 {
                 LongFrac::Exact { rem: 0, den: 1 }
-            } else if frac >= 1.0 {
-                LongFrac::FloatBits(1.0_f64.to_bits() - 1)
             } else {
                 LongFrac::FloatBits(frac.to_bits())
             };
             Self {
                 floor: fl as i128,
                 frac,
+            }
+        } else {
+            let u = -v;
+            let u_fl = u.floor();
+            let neg_frac = u - u_fl;
+            if neg_frac <= 0.0 {
+                Self {
+                    floor: -(u_fl as i128),
+                    frac: LongFrac::Exact { rem: 0, den: 1 },
+                }
+            } else {
+                Self {
+                    floor: -(u_fl as i128) - 1,
+                    frac: LongFrac::OneMinusFloatBits(neg_frac.to_bits()),
+                }
             }
         }
     }

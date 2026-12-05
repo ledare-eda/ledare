@@ -933,32 +933,40 @@ fn clip_leaf_bucket(
 ) -> Result<(), MeshError> {
     let mut pending: Vec<usize> = bucket.to_vec();
     let mut logical_rem = *work_left;
+    let mut prev_share = 0usize;
     loop {
         let r = pending.len();
         let share = logical_rem / r;
+        if prev_share > 0 && share <= prev_share {
+            *work_left = 0;
+            return Err(isolation_budget_err(features));
+        }
         let rem_cells = most.saturating_sub(*confirmed_cells);
         let mut next_pending = Vec::new();
         let mut raised_err: Option<Raised> = None;
         let mut max_cells_err: Option<f64> = None;
         let mut pass_done_cells = 0usize;
-        let mut pass_done_spent = 0usize;
+        let mut pass_total_spent = 0usize;
         for &li in &pending {
             let mut w = share;
             match clip_one_leaf(qt.leaves[li], qt, features, rem_cells, &mut w) {
                 Ok((plans, cells)) => {
                     pass_done_cells = pass_done_cells.saturating_add(cells);
-                    pass_done_spent = pass_done_spent.saturating_add(share - w);
+                    pass_total_spent = pass_total_spent.saturating_add(share - w);
                     per_leaf[li] = plans;
                 }
                 Err(LeafClipErr::Raised(e)) => {
+                    pass_total_spent = pass_total_spent.saturating_add(share - w);
                     if raised_err.is_none() {
                         raised_err = Some(e);
                     }
                 }
                 Err(LeafClipErr::Cells(extra)) => {
+                    pass_total_spent = pass_total_spent.saturating_add(share - w);
                     max_cells_err = Some(max_cells_err.map_or(extra, |m: f64| m.max(extra)));
                 }
                 Err(LeafClipErr::Work) => {
+                    pass_total_spent = pass_total_spent.saturating_add(share);
                     next_pending.push(li);
                 }
             }
@@ -989,7 +997,7 @@ fn clip_leaf_bucket(
             }));
         }
         *confirmed_cells = next_confirmed;
-        logical_rem = logical_rem.saturating_sub(pass_done_spent);
+        logical_rem = logical_rem.saturating_sub(pass_total_spent);
         if next_pending.is_empty() {
             *work_left = logical_rem;
             return Ok(());
@@ -998,6 +1006,7 @@ fn clip_leaf_bucket(
             *work_left = 0;
             return Err(isolation_budget_err(features));
         }
+        prev_share = share;
         pending = next_pending;
     }
 }

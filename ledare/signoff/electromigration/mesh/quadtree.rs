@@ -341,6 +341,21 @@ fn collect_feature_rects(
     Ok(entries)
 }
 
+fn charge_feature_work(
+    work_left: &mut usize,
+    amount: usize,
+    bound: Rect,
+    shapes_count: usize,
+    cuts_count: usize,
+) -> Result<(), MeshError> {
+    if amount > *work_left {
+        *work_left = 0;
+        return Err(feature_budget_err(bound, shapes_count, cuts_count));
+    }
+    *work_left -= amount;
+    Ok(())
+}
+
 #[allow(clippy::too_many_arguments)]
 fn build_clip_boundaries(
     v_edges: &[BoundarySegment],
@@ -349,14 +364,21 @@ fn build_clip_boundaries(
     face_entries: &[(LocalIRect, u8)],
     origin: (i64, i64),
     slots_left: &mut usize,
+    work_left: &mut usize,
     bound: Rect,
     shapes_count: usize,
     cuts_count: usize,
 ) -> Result<(BoundaryBvh, BoundaryBvh), MeshError> {
-    let mut v_segs =
-        Vec::with_capacity(v_edges.len() + 2 * (cut_entries.len() + face_entries.len()));
-    let mut h_segs =
-        Vec::with_capacity(h_edges.len() + 2 * (cut_entries.len() + face_entries.len()));
+    let extra = (cut_entries.len().saturating_add(face_entries.len())).saturating_mul(2);
+    let nv = v_edges.len().saturating_add(extra);
+    let nh = h_edges.len().saturating_add(extra);
+    let prep_work = nv
+        .saturating_add(nh)
+        .saturating_add(sort_step_cost(nv))
+        .saturating_add(sort_step_cost(nh));
+    charge_feature_work(work_left, prep_work, bound, shapes_count, cuts_count)?;
+    let mut v_segs = Vec::with_capacity(nv);
+    let mut h_segs = Vec::with_capacity(nh);
     for s in v_edges {
         v_segs.push((
             i128::from(s.at) - i128::from(origin.0),
@@ -378,18 +400,24 @@ fn build_clip_boundaries(
         h_segs.push((r.y1, r.x0, r.x1));
     }
     let map_err = |()| feature_budget_err(bound, shapes_count, cuts_count);
-    BoundaryBvh::build_merged_pair_budgeted(v_segs, h_segs, slots_left).map_err(map_err)
+    BoundaryBvh::build_merged_pair_budgeted(v_segs, h_segs, slots_left, work_left).map_err(map_err)
 }
 
 fn build_face_edge_bvhs(
     face_entries: &[(LocalIRect, u8)],
     slots_left: &mut usize,
+    work_left: &mut usize,
     bound: Rect,
     shapes_count: usize,
     cuts_count: usize,
 ) -> Result<(BoundaryBvh, BoundaryBvh), MeshError> {
-    let mut v_segs = Vec::with_capacity(face_entries.len().saturating_mul(2));
-    let mut h_segs = Vec::with_capacity(face_entries.len().saturating_mul(2));
+    let nf2 = face_entries.len().saturating_mul(2);
+    let prep_work = nf2
+        .saturating_mul(2)
+        .saturating_add(sort_step_cost(nf2).saturating_mul(2));
+    charge_feature_work(work_left, prep_work, bound, shapes_count, cuts_count)?;
+    let mut v_segs = Vec::with_capacity(nf2);
+    let mut h_segs = Vec::with_capacity(nf2);
     for &(r, lvl) in face_entries {
         v_segs.push((r.x0, r.y0, r.y1, lvl));
         v_segs.push((r.x1, r.y0, r.y1, lvl));
@@ -397,20 +425,28 @@ fn build_face_edge_bvhs(
         h_segs.push((r.y1, r.x0, r.x1, lvl));
     }
     let map_err = |()| feature_budget_err(bound, shapes_count, cuts_count);
-    let [v_bvh, h_bvh] =
-        BoundaryBvh::build_merged_with_levels_many_budgeted([v_segs, h_segs], slots_left)
-            .map_err(map_err)?;
+    let [v_bvh, h_bvh] = BoundaryBvh::build_merged_with_levels_many_budgeted(
+        [v_segs, h_segs],
+        slots_left,
+        work_left,
+    )
+    .map_err(map_err)?;
     Ok((v_bvh, h_bvh))
 }
 
 fn build_cut_edge_bvhs(
     cut_entries: &[(LocalIRect, u8)],
     slots_left: &mut usize,
+    work_left: &mut usize,
     bound: Rect,
     shapes_count: usize,
     cuts_count: usize,
 ) -> Result<[BoundaryBvh; 4], MeshError> {
     let cap = cut_entries.len();
+    let prep_work = cap
+        .saturating_mul(4)
+        .saturating_add(sort_step_cost(cap).saturating_mul(4));
+    charge_feature_work(work_left, prep_work, bound, shapes_count, cuts_count)?;
     let mut left_segs = Vec::with_capacity(cap);
     let mut right_segs = Vec::with_capacity(cap);
     let mut bottom_segs = Vec::with_capacity(cap);
@@ -425,6 +461,7 @@ fn build_cut_edge_bvhs(
     BoundaryBvh::build_merged_with_levels_many_budgeted(
         [left_segs, right_segs, bottom_segs, top_segs],
         slots_left,
+        work_left,
     )
     .map_err(map_err)
 }
@@ -533,6 +570,7 @@ fn build_feature_boundary_indexes(
     face_entries: &[(LocalIRect, u8)],
     origin: (i64, i64),
     slots_left: &mut usize,
+    work_left: &mut usize,
     bound: Rect,
     shapes_count: usize,
     cuts_count: usize,
@@ -544,14 +582,27 @@ fn build_feature_boundary_indexes(
         face_entries,
         origin,
         slots_left,
+        work_left,
         bound,
         shapes_count,
         cuts_count,
     )?;
-    let [cut_left, cut_right, cut_bottom, cut_top] =
-        build_cut_edge_bvhs(cut_entries, slots_left, bound, shapes_count, cuts_count)?;
-    let (v_face, h_face) =
-        build_face_edge_bvhs(face_entries, slots_left, bound, shapes_count, cuts_count)?;
+    let [cut_left, cut_right, cut_bottom, cut_top] = build_cut_edge_bvhs(
+        cut_entries,
+        slots_left,
+        work_left,
+        bound,
+        shapes_count,
+        cuts_count,
+    )?;
+    let (v_face, h_face) = build_face_edge_bvhs(
+        face_entries,
+        slots_left,
+        work_left,
+        bound,
+        shapes_count,
+        cuts_count,
+    )?;
     Ok(FeatureBoundaryIndexes {
         v_clip,
         h_clip,
@@ -671,6 +722,7 @@ pub(crate) fn build_piece_features_with_budgets(
         &face_entries,
         origin,
         index_slots_left,
+        work_left,
         bound,
         shapes_count,
         cuts_count,
@@ -699,6 +751,15 @@ pub(crate) fn build_piece_features_with_budgets(
         shapes_count,
         cuts_count,
     )?;
+
+    let finalize_work = pins
+        .len()
+        .saturating_add(sort_step_cost(pins.len()))
+        .saturating_add(x_crit_int.len())
+        .saturating_add(y_crit_int.len())
+        .saturating_add(sort_step_cost(x_crit_int.len()))
+        .saturating_add(sort_step_cost(y_crit_int.len()));
+    charge_feature_work(work_left, finalize_work, bound, shapes_count, cuts_count)?;
 
     x_crit_int.sort_unstable();
     x_crit_int.dedup();
@@ -1580,7 +1641,9 @@ fn edge_crosses_u(
 
 /// Bottom-up 2:1 face-neighbor balance ripple pass: ensures every pair of
 /// leaves sharing a positive-length segment strictly inside `U` differs by at
-/// most one quadtree level (`H_a / H_b ∈ {1/2, 1, 2}`).
+/// most one quadtree level (`H_a / H_b ∈ {1/2, 1, 2}`). Each depth level probes
+/// against an unmodified leaf snapshot before applying deduplicated coarse
+/// splits so visit counts and refusal thresholds stay `D_4`-invariant.
 fn balance_2_to_1(
     frame: &QuadtreeFrame,
     leaves: Vec<QtKey>,
@@ -1601,6 +1664,7 @@ fn balance_2_to_1(
     for d in (2..=max_d).rev() {
         let limit = 1u128 << d;
         let current = std::mem::take(&mut by_depth[d]);
+        let mut triggered_d1: HashSet<(u128, u128)> = HashSet::new();
         for key in current {
             if !leaf_set.contains(&key) {
                 continue;
@@ -1614,36 +1678,50 @@ fn balance_2_to_1(
             ];
             for (dir, opt) in neighbors {
                 let Some((ngx, ngy)) = opt else { continue };
-                let mut found_ad: Option<u32> = None;
-                for ad in (0..=kd - 2).rev() {
+                let has_coarse = (0..=kd - 2).rev().any(|ad| {
                     let shift = kd - ad;
-                    if leaf_set.contains(&(ad, ngx >> shift, ngy >> shift)) {
-                        found_ad = Some(ad);
-                        break;
-                    }
-                }
-                let Some(mut ad) = found_ad else { continue };
-                if !edge_crosses_u(frame, key, dir, features, work_left)? {
+                    leaf_set.contains(&(ad, ngx >> shift, ngy >> shift))
+                });
+                if !has_coarse {
                     continue;
                 }
-                while ad <= kd - 2 {
-                    let shift = kd - ad;
-                    let coarse = (ad, ngx >> shift, ngy >> shift);
-                    if !leaf_set.remove(&coarse) {
-                        break;
-                    }
-                    let cd = ad + 1;
-                    for (ix, iy) in [(0u128, 0u128), (1, 0), (0, 1), (1, 1)] {
-                        let (cx, cy) = ((coarse.1 << 1) | ix, (coarse.2 << 1) | iy);
-                        if frame.overlaps_u(cd, cx, cy, features, work_left)? {
-                            charge_nodes(allocated, 1, features)?;
-                            let child = (cd, cx, cy);
-                            leaf_set.insert(child);
-                            by_depth[cd as usize].push(child);
-                        }
-                    }
-                    ad = cd;
+                if edge_crosses_u(frame, key, dir, features, work_left)? {
+                    triggered_d1.insert((ngx >> 1, ngy >> 1));
                 }
+            }
+        }
+        if triggered_d1.is_empty() {
+            continue;
+        }
+        for split_d in 0..=(d - 2) {
+            let shift = (d - 1) - split_d;
+            let mut to_split: HashSet<QtKey> = HashSet::new();
+            for &(px, py) in &triggered_d1 {
+                let coarse = (split_d as u32, px >> shift, py >> shift);
+                if leaf_set.contains(&coarse) {
+                    to_split.insert(coarse);
+                }
+            }
+            if to_split.is_empty() {
+                continue;
+            }
+            let cd = (split_d + 1) as u32;
+            let mut new_children = Vec::with_capacity(to_split.len().saturating_mul(4));
+            for &coarse in &to_split {
+                for (ix, iy) in [(0u128, 0u128), (1, 0), (0, 1), (1, 1)] {
+                    let (cx, cy) = ((coarse.1 << 1) | ix, (coarse.2 << 1) | iy);
+                    if frame.overlaps_u(cd, cx, cy, features, work_left)? {
+                        new_children.push((cd, cx, cy));
+                    }
+                }
+            }
+            charge_nodes(allocated, new_children.len(), features)?;
+            for coarse in to_split {
+                leaf_set.remove(&coarse);
+            }
+            for child in new_children {
+                leaf_set.insert(child);
+                by_depth[cd as usize].push(child);
             }
         }
     }

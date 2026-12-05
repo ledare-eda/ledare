@@ -1349,8 +1349,9 @@ impl LocalCellBvh {
     }
 
     /// Visit-only counterpart of [`Self::collect_overlapping_budgeted`]: charges
-    /// the exact same BFS traversal and leaf candidate inspection costs against
-    /// `visits_left` without allocating or collecting cell indices.
+    /// the exact same node traversal and leaf candidate inspection costs against
+    /// `visits_left` using an inline DFS stack (zero heap allocations up to tree
+    /// depth 128, spilling to the heap only beyond depth 128).
     pub(crate) fn count_overlapping_visits_budgeted(
         &self,
         query: &[f64; 4],
@@ -1363,42 +1364,64 @@ impl LocalCellBvh {
             return false;
         }
         *visits_left -= 1;
-        let mut level = vec![0usize];
-        while !level.is_empty() {
-            let mut leaf_extra = 0usize;
-            let mut next_count = 0usize;
-            for &idx in &level {
-                let node = &self.nodes[idx];
-                if !f64_boxes_overlap(&node.bbox, query) {
-                    continue;
-                }
-                if node.is_leaf {
-                    leaf_extra = leaf_extra.saturating_add((node.len as usize).saturating_sub(1));
+        let root = &self.nodes[0];
+        if !f64_boxes_overlap(&root.bbox, query) {
+            return true;
+        }
+        if root.is_leaf {
+            let extra = (root.len as usize).saturating_sub(1);
+            if extra > *visits_left {
+                *visits_left = 0;
+                return false;
+            }
+            *visits_left -= extra;
+            return true;
+        }
+        let mut inline_stack = [(0usize, 0u32); 128];
+        let mut inline_len = 1usize;
+        let mut overflow_stack: Vec<(usize, u32)> = Vec::new();
+        while inline_len > 0 || !overflow_stack.is_empty() {
+            let (idx, child_off) = if let Some(top) = overflow_stack.last_mut() {
+                let cur = *top;
+                top.1 += 1;
+                cur
+            } else {
+                let top = &mut inline_stack[inline_len - 1];
+                let cur = *top;
+                top.1 += 1;
+                cur
+            };
+            let parent = &self.nodes[idx];
+            if child_off >= parent.len {
+                if !overflow_stack.is_empty() {
+                    overflow_stack.pop();
                 } else {
-                    next_count = next_count.saturating_add(node.len as usize);
+                    inline_len -= 1;
                 }
+                continue;
             }
-            if leaf_extra > *visits_left {
-                *visits_left = 0;
+            if *visits_left == 0 {
                 return false;
             }
-            *visits_left -= leaf_extra;
-            if next_count == 0 {
-                break;
+            *visits_left -= 1;
+            let child_idx = self.child_pool[(parent.start + child_off) as usize];
+            let child = &self.nodes[child_idx];
+            if !f64_boxes_overlap(&child.bbox, query) {
+                continue;
             }
-            if next_count > *visits_left {
-                *visits_left = 0;
-                return false;
-            }
-            *visits_left -= next_count;
-            let mut next = Vec::with_capacity(next_count);
-            for &idx in &level {
-                let node = &self.nodes[idx];
-                if !node.is_leaf && f64_boxes_overlap(&node.bbox, query) {
-                    self.push_children(node, &mut next);
+            if child.is_leaf {
+                let extra = (child.len as usize).saturating_sub(1);
+                if extra > *visits_left {
+                    *visits_left = 0;
+                    return false;
                 }
+                *visits_left -= extra;
+            } else if inline_len < inline_stack.len() && overflow_stack.is_empty() {
+                inline_stack[inline_len] = (child_idx, 0);
+                inline_len += 1;
+            } else {
+                overflow_stack.push((child_idx, 0));
             }
-            level = next;
         }
         true
     }
