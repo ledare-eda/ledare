@@ -2213,16 +2213,17 @@ fn tile_peak_certs(
         .collect()
 }
 
-/// Solves `dedup` and scatters unit-scaled readout values for contiguous tile
-/// rows `r0..r0 + tile_rows` into `tile_buf` (`tile_rows × regions_count`).
+/// Solves `dedup` and scatters unit-scaled readout values for `out_rows` output
+/// rows (mapped to global section/cut indices by `global_row_at`) into
+/// `tile_buf` (`out_rows × regions_count`).
 #[allow(clippy::too_many_arguments)]
-fn fill_response_tile<'a>(
+fn fill_response_rows<'a>(
     run: &ExitRun<'_>,
     solved: &Solved,
     dedup: &Deduplicated,
     col_entries: impl Fn(usize) -> &'a [(usize, f64)],
-    r0: usize,
-    tile_rows: usize,
+    out_rows: usize,
+    global_row_at: impl Fn(usize) -> usize,
     regions_count: usize,
     tile_buf: &mut [f64],
 ) -> Result<(), Refused> {
@@ -2235,8 +2236,8 @@ fn fill_response_tile<'a>(
         |k_range, pot_chunk| -> Result<(), Refused> {
             for (local, k) in k_range.enumerate() {
                 let cols = &dedup.cols_of_kept[k];
-                for row_in_tile in 0..tile_rows {
-                    let global_row = r0 + row_in_tile;
+                for out_row in 0..out_rows {
+                    let global_row = global_row_at(out_row);
                     let val = if global_row < n_sec {
                         solved.read_section(pot_chunk, global_row, local)
                             * run.net.units.per_section[global_row]
@@ -2244,7 +2245,7 @@ fn fill_response_tile<'a>(
                         let cut_idx = global_row - n_sec;
                         solved.read_cut(pot_chunk, cut_idx, local) * run.net.units.per_cut[cut_idx]
                     };
-                    let row_offset = row_in_tile * regions_count;
+                    let row_offset = out_row * regions_count;
                     for &c in cols {
                         tile_buf[row_offset + c] = val;
                     }
@@ -2276,8 +2277,6 @@ fn refine_uncertain_rows(
     let dedup = ungrouped_dedup.get_or_insert_with(|| {
         solved.deduplicate_sparse(&run.feeds.nodes, here_count, col_entries)
     });
-    solved.validate_rhs_sparse(dedup, &run.feeds.nodes, col_entries)?;
-    let n_sec = run.network.sections.len();
     let chunk_rows = response_tile_rows_with_budget(
         uncertain_local.len(),
         here_count,
@@ -2300,32 +2299,15 @@ fn refine_uncertain_rows(
     for subset in uncertain_local.chunks(chunk_rows) {
         let sub_rows = subset.len();
         let sub_buf = &mut response[..sub_rows * here_count];
-        solved.solve_chunks_sparse(
+        fill_response_rows(
+            run,
+            solved,
             dedup,
-            &run.feeds.nodes,
             col_entries,
-            run.options.solve_chunk,
-            |k_range, pot_chunk| -> Result<(), Refused> {
-                for (local, k) in k_range.enumerate() {
-                    let cols = &dedup.cols_of_kept[k];
-                    for (out_row, &row_in_tile) in subset.iter().enumerate() {
-                        let global_row = r0 + row_in_tile;
-                        let val = if global_row < n_sec {
-                            solved.read_section(pot_chunk, global_row, local)
-                                * run.net.units.per_section[global_row]
-                        } else {
-                            let cut_idx = global_row - n_sec;
-                            solved.read_cut(pot_chunk, cut_idx, local)
-                                * run.net.units.per_cut[cut_idx]
-                        };
-                        let row_offset = out_row * here_count;
-                        for &c in cols {
-                            sub_buf[row_offset + c] = val;
-                        }
-                    }
-                }
-                Ok(())
-            },
+            sub_rows,
+            |out_row| r0 + subset[out_row],
+            here_count,
+            sub_buf,
         )?;
         let exact_found = figures_over(sub_buf, &run.comp.active, all_within, ats, None, None)?;
         for (dst, src) in found.iter_mut().zip(exact_found) {
@@ -2490,13 +2472,13 @@ fn measure_exit_switching(
                 })?;
         }
         response.resize(needed, 0.0);
-        fill_response_tile(
+        fill_response_rows(
             run,
             solved,
             &dedup,
             col_entries,
-            r0,
             tile_rows,
+            |out_row| r0 + out_row,
             regions_count,
             &mut response[..needed],
         )?;
