@@ -787,11 +787,13 @@ fn union_sweep_charges_uncovered_runs_before_collecting_and_refuses_transpose_in
     let asym_buried = [rect(0, 0, 6, 6), rect(1, 1, 2, 2), rect(5, 4, 6, 5)];
     let l_shape = [rect(0, 0, 2, 1), rect(0, 1, 1, 2)];
     let t_shape = [rect(0, 0, 2, 4), rect(2, 1, 4, 3)];
+    let seam_pair = [rect(0, 0, 2, 1), rect(1, 1, 3, 2)];
     for (name, base) in [
         ("abutting_pair", horiz.as_slice()),
         ("asym_buried", asym_buried.as_slice()),
         ("l_shape", l_shape.as_slice()),
         ("t_shape", t_shape.as_slice()),
+        ("seam_pair", seam_pair.as_slice()),
     ] {
         let mut b_base = DiagonalBudget::default();
         let start = b_base.steps_left;

@@ -97,6 +97,28 @@ impl U384 {
         acc
     }
 
+    /// Exact integer ceiling division `ceil(self / divisor)` for `0 < divisor < 2^383`.
+    pub(crate) fn div_ceil(self, divisor: Self) -> Self {
+        debug_assert!(!divisor.is_zero(), "U384 division by zero");
+        debug_assert!(divisor.0[5] < (1u64 << 63), "U384 divisor headroom");
+        let mut q = Self::ZERO;
+        let mut r = Self::ZERO;
+        for bit in (0..384).rev() {
+            r = r.shl(1);
+            if ((self.0[bit / 64] >> (bit % 64)) & 1) != 0 {
+                r.0[0] |= 1;
+            }
+            if r >= divisor {
+                r = r.sub(divisor);
+                q.0[bit / 64] |= 1u64 << (bit % 64);
+            }
+        }
+        if !r.is_zero() {
+            q = q.add(Self::ONE);
+        }
+        q
+    }
+
     pub(crate) fn mul(self, other: Self) -> Self {
         let mut out = [0u64; 6];
         for i in 0..6 {

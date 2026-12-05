@@ -323,26 +323,35 @@ fn process_y_level(
     removed: &mut Vec<(usize, usize)>,
     budget: &mut DiagonalBudget,
 ) -> Result<(), Raised> {
-    let mut ev_cost = 0usize;
+    let mut ev_pass_cost = 0usize;
     for &(_, _, i0, i1) in plus.iter().chain(minus) {
         let span = i1 - i0;
         let step = if span == nx {
             1
         } else if span == 1 {
-            depth
+            depth.saturating_add(1)
         } else {
-            depth.saturating_mul(2)
+            depth.saturating_mul(4)
         };
-        ev_cost = ev_cost.saturating_add(step);
+        ev_pass_cost = ev_pass_cost.saturating_add(step);
     }
-    budget.take_steps(ev_cost)?;
+    // Single-sided levels execute one count pass and one update pass (2x);
+    // two-sided levels execute both count passes and up to three update passes
+    // (apply, undo for pre-level collection, reapply: 4x combined).
+    let passes = if !plus.is_empty() && !minus.is_empty() {
+        4usize
+    } else {
+        2usize
+    };
+    budget.take_steps(ev_pass_cost.saturating_mul(passes))?;
 
     merge_sorted_intervals(plus, q_plus);
     merge_sorted_intervals(minus, q_minus);
     let added_runs = count_uncovered_intervals(tree, nx, q_plus);
+    let run_unit = depth.saturating_mul(4);
 
     if minus.is_empty() {
-        budget.take_steps(added_runs.saturating_mul(depth))?;
+        budget.take_steps(added_runs.saturating_mul(run_unit))?;
         if added_runs > 0 {
             collect_uncovered_intervals(tree, nx, q_plus, added);
         }
@@ -357,7 +366,7 @@ fn process_y_level(
             cover_increment(tree, 1, 0, nx, i0, i1, -1);
         }
         let removed_runs = count_uncovered_intervals(tree, nx, q_minus);
-        budget.take_steps(removed_runs.saturating_mul(depth))?;
+        budget.take_steps(removed_runs.saturating_mul(run_unit))?;
         if removed_runs > 0 {
             collect_uncovered_intervals(tree, nx, q_minus, removed);
         }
@@ -374,7 +383,7 @@ fn process_y_level(
     let removed_runs = count_uncovered_intervals(tree, nx, q_minus);
     let run_cost = added_runs
         .saturating_add(removed_runs)
-        .saturating_mul(depth);
+        .saturating_mul(run_unit);
     budget.take_steps(run_cost)?;
     if removed_runs > 0 {
         collect_uncovered_intervals(tree, nx, q_minus, removed);

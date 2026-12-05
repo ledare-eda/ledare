@@ -3033,7 +3033,7 @@ fn pin_face_isolation_handles_many_separated_pins_and_faces_without_quadratic_sc
                 .expect("bar union");
         let features = build_piece_features(&union, &[], &face_rects, &pin_pts, h_fine, 1, 0)
             .expect("features");
-        let cap = 2_000_000usize;
+        let cap = 4_000_000usize;
         let mut work_left = cap;
         let qt = super::build_quadtree_with_isolation_work(
             &union,
@@ -3062,7 +3062,7 @@ fn pin_face_isolation_handles_many_separated_pins_and_faces_without_quadratic_sc
             "h_fine={h_fine:?}: expected near-linear scaling (< 2.5x), got {work_1k} -> {work_2k} ({ratio:.2}x)"
         );
         assert!(
-            work_2k < 1_500_000,
+            work_2k < 3_500_000,
             "h_fine={h_fine:?}: expected total work < 1_500_000 (vs >= 4M quadratic), got {work_2k}"
         );
     }
@@ -3548,6 +3548,70 @@ fn collapsed_diagonal_tie_budget_is_reflection_invariant() {
             "cap={cap}: reflection diagonal budget mismatch"
         );
         assert_eq!(res_a, cap == used_orig);
+    }
+
+    // Retaining both variants on `poly` (`|D_L| = 3`, `|D_H| = 2`) must charge
+    // combined diagonal count before combined face count so reflection never
+    // flips which budget refuses (`diagonals_left = 1, faces_left = 2` refuses
+    // on diagonal count in both orientations; `diagonals_left = 2, faces_left = 2`
+    // refuses on combined 5 face entries in both orientations).
+    for (diag_cap, face_cap, expected_substr) in [
+        (
+            1usize,
+            2usize,
+            "diagonal cross-sections (needed 2, 1 remaining)",
+        ),
+        (2usize, 2usize, "face entries (needed 5, 2 remaining)"),
+    ] {
+        let mut ba = DiagonalBudget {
+            diagonals_left: diag_cap,
+            faces_left: face_cap,
+            ..DiagonalBudget::default()
+        };
+        let mut bb = DiagonalBudget {
+            diagonals_left: diag_cap,
+            faces_left: face_cap,
+            ..DiagonalBudget::default()
+        };
+        let ea = match raw_orig.finalize_sections(
+            "poly",
+            "a",
+            0,
+            &mut |n| n,
+            &empty_cuts,
+            &empty_pins,
+            &empty_faces,
+            LayerSections::KeepAllDiagonals,
+            None,
+            &mut OrthoBudget::default(),
+            &mut ba,
+        ) {
+            Err(e) => e,
+            Ok(_) => panic!("poly tight budget must refuse"),
+        };
+        let eb = match raw_flip.finalize_sections(
+            "poly",
+            "a",
+            0,
+            &mut |n| n,
+            &empty_cuts,
+            &empty_pins,
+            &empty_faces,
+            LayerSections::KeepAllDiagonals,
+            None,
+            &mut OrthoBudget::default(),
+            &mut bb,
+        ) {
+            Err(e) => e,
+            Ok(_) => panic!("reflected poly tight budget must refuse"),
+        };
+        assert_eq!(format!("{ea:?}"), format!("{eb:?}"));
+        assert_eq!(ba.diagonals_left, bb.diagonals_left);
+        assert_eq!(ba.faces_left, bb.faces_left);
+        assert!(
+            matches!(ea, Raised::Memory(ref msg) if msg.contains(expected_substr)),
+            "expected {expected_substr:?}, got {ea:?}"
+        );
     }
 }
 
@@ -7065,6 +7129,33 @@ fn balance_2_to_1_budget_is_d4_invariant_on_partially_crossing_coarse_edge() {
             crate::mesh::MeshMemoryError::QuadtreeNodes { .. }
         ))
     ));
+
+    // A complete uniform depth-2 `4 × 4` leaf grid must refuse immediately at
+    // `work_left = 0` before building `leaf_set` or scanning neighbors.
+    let sq = [rect(0, 0, 4, 4)];
+    let sq_union = build_piece_union(&sq, &mut DiagonalBudget::default()).expect("sq union");
+    let sq_feat =
+        build_piece_features(&sq_union, &[], &[], &[], dyadic_int(1), 3, 1).expect("sq feat");
+    let sq_frame =
+        super::QuadtreeFrame::new(sq_union.bound, dyadic_int(1).unwrap(), 3, None).expect("frame");
+    let uniform_d2: Vec<super::QtKey> = (0..4u128)
+        .flat_map(|gx| (0..4u128).map(move |gy| (2, gx, gy)))
+        .collect();
+    let mut zero_work = 0usize;
+    let mut alloc_u = uniform_d2.len();
+    assert!(matches!(
+        super::balance_2_to_1(
+            &sq_frame,
+            uniform_d2,
+            &sq_feat,
+            &mut alloc_u,
+            &mut zero_work
+        ),
+        Err(crate::mesh::MeshError::Memory(
+            crate::mesh::MeshMemoryError::QuadtreeNodes { .. }
+        ))
+    ));
+    assert_eq!(zero_work, 0);
 }
 
 /// Bucketed leaf clipping must charge work spent by failed retry attempts
@@ -7200,6 +7291,20 @@ fn build_piece_features_meters_range_index_setup_and_query_bounds() {
         bvh.any_query_work_bound(1)
     );
 
+    // A 1-segment boundary miss executes two endpoint binary searches, so
+    // `work_left = 1` must refuse before probing while `work_left = 2` fits.
+    let mut miss_out = Vec::new();
+    let mut miss_w1 = 1usize;
+    assert!(
+        !bvh.collect_vertical_in_scaled_budgeted(0, 0, 4, 5, 0, &mut miss_out, &mut miss_w1),
+        "1-segment miss must refuse with work_left=1 before running two endpoint searches"
+    );
+    assert_eq!(miss_w1, 0);
+    let mut miss_w2 = 2usize;
+    assert!(bvh.collect_vertical_in_scaled_budgeted(0, 0, 4, 5, 0, &mut miss_out, &mut miss_w2));
+    assert!(miss_out.is_empty());
+    assert_eq!(miss_w2, 0);
+
     // Bottom-up O(N log N) merge construction in `BoundaryBvh` preserves exact
     // perpendicular ordering on arbitrarily permuted segment coordinates.
     let mut perm_segs = Vec::new();
@@ -7334,4 +7439,49 @@ fn strip_cell_lower_bound_is_d4_invariant_past_2_to_53() {
             ),
         }
     }
+
+    // Exact integer `div_ceil` avoids overstating the reported lower bound when
+    // `lhs` exceeds 53 bits before division: `96 × (24 × (2^51 - 2))` at
+    // `h_fine = 3`, `K = 3` has exact bound `2^53 - 8` (not `2^53 - 7`).
+    let exact_h = 24i64 * ((1i64 << 51) - 2);
+    let tall = [rect(0, 0, 96, exact_h)];
+    let tall_union = build_piece_union(&tall, &mut DiagonalBudget::default()).expect("tall union");
+    let expected_lb = ((1u64 << 53) - 8) as f64;
+    let cap = (1usize << 53) - 9;
+    let got_lb = super::strip_cell_lower_bound_exceeds(&tall_union, dyadic_int(3).unwrap(), 3, cap);
+    assert_eq!(got_lb, Some(expected_lb));
+}
+
+/// Unbounded (`MeshSize::Unbounded`) multi-pin bisection must check the
+/// combined post-split cell count before reserving the replacement buffer,
+/// reporting the exact same over-cap count under X-reflection.
+#[test]
+fn unbounded_pin_bisection_cell_refusal_is_reflection_invariant() {
+    let orig = [rect(0, 0, 1, 2), rect(1, 0, 4, 1)];
+    let pins_orig: Vec<(i128, i128)> = vec![(0, 1), (1, 1), (3, 1), (4, 1)];
+    let refl: Vec<Rect> = orig
+        .iter()
+        .map(|r| rect(4 - r.x1, r.y0, 4 - r.x0, r.y1))
+        .collect();
+    let pins_refl: Vec<(i128, i128)> = pins_orig.iter().map(|&(x2, y2)| (8 - x2, y2)).collect();
+
+    let run = |rects: &[Rect], pins: &[(i128, i128)]| {
+        let union = build_piece_union(rects, &mut DiagonalBudget::default()).expect("union");
+        let feat =
+            build_piece_features(&union, &[], &[], pins, None, 3, rects.len()).expect("feat");
+        match super::build_quadtree(&union, &feat, None, 3.0, 3, 3, None) {
+            Err(crate::mesh::MeshError::Memory(crate::mesh::MeshMemoryError::Cells {
+                most,
+                counted,
+                leaves,
+                ..
+            })) => (most, counted, leaves),
+            Err(other) => panic!("expected Cells refusal, got {other:?}"),
+            Ok(_) => panic!("expected Cells refusal, got Ok"),
+        }
+    };
+    let res_orig = run(&orig, &pins_orig);
+    let res_refl = run(&refl, &pins_refl);
+    assert_eq!(res_orig, (3, 7.0, 7));
+    assert_eq!(res_orig, res_refl);
 }

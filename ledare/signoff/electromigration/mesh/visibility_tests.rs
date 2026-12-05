@@ -684,7 +684,7 @@ fn left_shadowed_blocker_corridor_prunes_in_polylog_steps() {
         .unwrap_or_else(|e| panic!("corridor(15_000, 400) failed in {mode:?}: {e:?}"));
         assert!(raw.diagonals.is_empty(), "mode {mode:?}");
         assert!(
-            budget.steps_left > MOST_DIAGONAL_STEPS * 2 / 3,
+            budget.steps_left > MOST_DIAGONAL_STEPS / 2,
             "corridor(15_000, 400) spent too many steps in {mode:?}: {} left",
             budget.steps_left
         );

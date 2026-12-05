@@ -194,18 +194,20 @@ impl DiagonalBudget {
         Ok(())
     }
 
-    pub(super) fn take_diagonal(&mut self) -> Result<(), Raised> {
-        if self.diagonals_left == 0 {
+    pub(super) fn take_diagonals(&mut self, count: usize) -> Result<(), Raised> {
+        if count > self.diagonals_left {
+            let remaining = self.diagonals_left;
             self.exceeded = Some(DiagonalRefusal {
                 kind: DiagonalLimitKind::Diagonals,
-                needed: 1,
-                remaining: 0,
+                needed: count,
+                remaining,
             });
             return Err(Raised::Memory(format!(
-                "more than {MOST_DIAGONALS} diagonal cross-sections (needed 1, 0 remaining)"
+                "more than {MOST_DIAGONALS} diagonal cross-sections \
+                 (needed {count}, {remaining} remaining)"
             )));
         }
-        self.diagonals_left -= 1;
+        self.diagonals_left -= count;
         Ok(())
     }
 

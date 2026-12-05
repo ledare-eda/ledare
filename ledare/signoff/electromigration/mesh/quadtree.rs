@@ -831,7 +831,7 @@ fn strip_cell_lower_bound_exceeds(
     if lhs <= rhs {
         return None;
     }
-    let mut counted = (lhs.to_f64() / den.to_f64()).ceil();
+    let mut counted = lhs.div_ceil(den).to_f64();
     if counted <= most as f64 {
         counted = (most as f64).next_up();
     }
@@ -1657,6 +1657,14 @@ fn edge_crosses_u(
     }
 }
 
+fn leaf_balance_scan_cost(depth: u32) -> usize {
+    if depth >= 2 {
+        1usize.saturating_add((depth as usize - 1).saturating_mul(4))
+    } else {
+        1
+    }
+}
+
 /// Bottom-up 2:1 face-neighbor balance ripple pass: ensures every pair of
 /// leaves sharing a positive-length segment strictly inside `U` differs by at
 /// most one quadtree level (`H_a / H_b ∈ {1/2, 1, 2}`). Each depth level probes
@@ -1673,6 +1681,10 @@ fn balance_2_to_1(
     if max_d < 2 {
         return Ok(leaves);
     }
+    let init_work: usize = leaves.iter().fold(0usize, |acc, k| {
+        acc.saturating_add(leaf_balance_scan_cost(k.0))
+    });
+    charge_isolation_work(work_left, init_work, features)?;
     let mut leaf_set: HashSet<QtKey> = leaves.iter().copied().collect();
     let mut by_depth: Vec<Vec<QtKey>> = vec![Vec::new(); max_d + 1];
     for &k in &leaves {
@@ -1755,6 +1767,11 @@ fn balance_2_to_1(
                     }
                 }
             }
+            charge_isolation_work(
+                work_left,
+                found_children.saturating_mul(leaf_balance_scan_cost(cd)),
+                features,
+            )?;
             charge_nodes(allocated, found_children, features)?;
             for coarse in to_split {
                 leaf_set.remove(&coarse);
@@ -1766,6 +1783,10 @@ fn balance_2_to_1(
         }
     }
 
+    let final_work = leaf_set
+        .len()
+        .saturating_add(sort_step_cost(leaf_set.len()));
+    charge_isolation_work(work_left, final_work, features)?;
     let mut out: Vec<QtKey> = leaf_set.into_iter().collect();
     out.sort_unstable();
     Ok(out)
@@ -1864,6 +1885,10 @@ fn ensure_even_span_slots(
     Ok(())
 }
 
+fn symmetric_split_count(b: LeafBox) -> usize {
+    if b[2] - b[0] == b[3] - b[1] { 4 } else { 2 }
+}
+
 fn symmetric_split_box(b: LeafBox) -> Vec<LeafBox> {
     let [x0, y0, x1, y1] = b;
     let w = x1 - x0;
@@ -1952,19 +1977,23 @@ fn bisect_no_size_multi_pins(
         if to_split.is_empty() {
             return Ok(boxes);
         }
+        let total_kids: usize = to_split.iter().fold(0usize, |acc, &idx| {
+            acc.saturating_add(symmetric_split_count(boxes[idx]))
+        });
+        let next_live = boxes
+            .len()
+            .saturating_sub(to_split.len())
+            .saturating_add(total_kids);
+        check_no_size_live_cells(next_live, most, features)?;
+        charge_nodes(allocated, total_kids, features)?;
         for &idx in &to_split {
             ensure_even_span(&mut boxes, space, idx).map_err(MeshError::Raised)?;
         }
         let split_set: HashSet<usize> = to_split.into_iter().collect();
-        let mut live = boxes.len();
-        let mut next_boxes = Vec::with_capacity(boxes.len() + split_set.len() * 3);
+        let mut next_boxes = Vec::with_capacity(next_live);
         for (idx, b) in boxes.into_iter().enumerate() {
             if split_set.contains(&idx) {
-                let kids = symmetric_split_box(b);
-                live = live - 1 + kids.len();
-                check_no_size_live_cells(live, most, features)?;
-                charge_nodes(allocated, kids.len(), features)?;
-                next_boxes.extend(kids);
+                next_boxes.extend(symmetric_split_box(b));
             } else {
                 next_boxes.push(b);
             }
@@ -1986,6 +2015,19 @@ fn split_marked_no_size_slots(
     allocated: &mut usize,
     work_left: &mut usize,
 ) -> Result<(), MeshError> {
+    let mut live_to_split = 0usize;
+    let mut total_kids = 0usize;
+    for &idx in marked {
+        if let Some(b) = slots[idx] {
+            live_to_split += 1;
+            total_kids = total_kids.saturating_add(symmetric_split_count(b));
+        }
+    }
+    let next_live = live_boxes
+        .saturating_sub(live_to_split)
+        .saturating_add(total_kids);
+    check_no_size_live_cells(next_live, most, features)?;
+    charge_nodes(allocated, total_kids, features)?;
     for &idx in marked {
         ensure_even_span_slots(slots, space, idx).map_err(MeshError::Raised)?;
     }
@@ -1999,9 +2041,6 @@ fn split_marked_no_size_slots(
             affected_faces.extend(fids);
         }
         let kids = symmetric_split_box(b);
-        *live_boxes = *live_boxes - 1 + kids.len();
-        check_no_size_live_cells(*live_boxes, most, features)?;
-        charge_nodes(allocated, kids.len(), features)?;
         let mut child_ids = Vec::with_capacity(kids.len());
         for kb in kids {
             let cid = slots.len();
@@ -2010,6 +2049,7 @@ fn split_marked_no_size_slots(
         }
         replacement.insert(idx, child_ids);
     }
+    *live_boxes = next_live;
     for fi in affected_faces {
         let face = features.raw_faces[fi];
         let Some(touching) = face_boxes.get_mut(&fi) else {

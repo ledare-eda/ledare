@@ -681,9 +681,13 @@ impl RawMesh {
         if emit_variants.is_empty() {
             return Ok(());
         }
-        for (faces, face_charge) in &emit_variants {
-            budget.take_diagonal()?;
-            budget.take_faces(*face_charge)?;
+        let total_diags = emit_variants.len();
+        let total_faces: usize = emit_variants
+            .iter()
+            .fold(0usize, |acc, (_, c)| acc.saturating_add(*c));
+        budget.take_diagonals(total_diags)?;
+        budget.take_faces(total_faces)?;
+        for (faces, _) in &emit_variants {
             validate_diagonal_faces(layer, net, &self.mesh, graph, diag, faces)?;
         }
         let (low_end, high_end) = if layer == "poly" {

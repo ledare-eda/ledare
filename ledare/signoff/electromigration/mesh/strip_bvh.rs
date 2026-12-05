@@ -11,7 +11,7 @@ use geometry::Rect;
 
 use super::coords::{ExactCoord, LineKey};
 use crate::Raised;
-use crate::exact::S384;
+use crate::exact::{S384, binary_search_steps};
 use crate::footprint::OverlapBudgetExceeded;
 
 /// Order-independent `O(n log n)` upper-bound step charge for sorting `n`
@@ -1330,7 +1330,8 @@ impl SegLevelTree {
             return true;
         }
         debug_assert!(!self.hi_trees.is_empty());
-        if !charge_budget(work_left, self.depth) {
+        let endpoint_cost = binary_search_steps(self.segs.len()).saturating_mul(2);
+        if !charge_budget(work_left, endpoint_cost) {
             return false;
         }
         if at_lo_gt >= at_hi_le {

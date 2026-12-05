@@ -5122,18 +5122,20 @@ and 270° concave corners) under explicit pre-allocation budgets
   `h_clip_edges`, `cut_left_edges`, `cut_right_edges`, `cut_bottom_edges`,
   `cut_top_edges`, `v_face_edges`, `h_face_edges`) against both
   `MOST_BOUNDARY_INDEX_ENTRIES` and `MOST_QUADTREE_NODES` before allocating.
-  Pre-allocation cell lower bounds sum strip areas in exact `U384` arithmetic
-  for `D_4`-invariant preflight decisions. Top-down quadtree refinement,
-  pin-exit refinement, multi-pin bisection, pin-`Face` isolation, and
-  wave-synchronous 2:1 balancing (checking remaining work and node capacity
-  before reserving split-child buffers) meter every `StripBvh`, `Point2dBvh`,
-  and `BoundaryBvh` query against `MOST_QUADTREE_NODES` using level-by-level
-  `D_4`-symmetric BFS and exact `D_4`-invariant `O(log^2 N)` range-tree query
-  bounds, while bucketed leaf clipping deducts both succeeded and failed
-  retry-share work from the bucket's remaining budget and refuses immediately if
-  per-leaf share fails to grow; empty nodes disjoint from `U` are discarded
-  immediately via the smaller of `H_strips`/`V_strips`. Intersecting nodes with
-  `H > h_fine` subdivide when `H > h_coarse = 2^K * h_fine`, when
+  Pre-allocation cell lower bounds sum strip areas and compute ceilings in exact
+  `U384` integer arithmetic for `D_4`-invariant preflight decisions and reported
+  counts. Top-down quadtree refinement, pin-exit refinement, multi-pin bisection
+  (checking combined post-split cell counts before reserving replacement
+  buffers), pin-`Face` isolation, and wave-synchronous 2:1 balancing (metering
+  leaf-index setup, neighbor scans, final sorting, and remaining work/node
+  capacity before reserving split-child buffers) meter every `StripBvh`,
+  `Point2dBvh`, and `BoundaryBvh` query against `MOST_QUADTREE_NODES` using
+  level-by-level `D_4`-symmetric BFS and exact `D_4`-invariant `O(log^2 N)`
+  range-tree query bounds, while bucketed leaf clipping deducts both succeeded
+  and failed retry-share work from the bucket's remaining budget and refuses
+  immediately if per-leaf share fails to grow; empty nodes disjoint from `U` are
+  discarded immediately via the smaller of `H_strips`/`V_strips`. Intersecting
+  nodes with `H > h_fine` subdivide when `H > h_coarse = 2^K * h_fine`, when
   `w_local(Q) < W_FACTOR * H` (queried symmetrically from `H_strips` and
   `V_strips` BVHs annotated with subtree minimum strip width), or within fixed
   physical halos: `h_fine` around pin exits and concave union corners,
