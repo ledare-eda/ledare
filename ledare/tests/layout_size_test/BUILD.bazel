@@ -3,7 +3,8 @@
 
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
-load("//ledare:ledare.bzl", "ledare_block", "ledare_verification")
+load("//ledare:layout_actions_test.bzl", "no_layout_actions_test")
+load("//ledare:ledare.bzl", "ledare_block", "ledare_verification", "rules_for_tests")
 load("//ledare:spec_check_test.bzl", "spec_measures_nothing_report_test", "spec_measures_nothing_test")
 load("//ledare/sweep:sweep.bzl", "ledare_sweep")
 load("//ledare/tests:pdk_parameters.bzl", "pdk_parameters_files")
@@ -29,11 +30,14 @@ ledare_verification(
 )
 
 # A block whose spec measures its layout, for testing that `ledare_block`
-# gives the cells that its layout action drew to its spec tests before and
-# after layout: without them, `layout().area` has nothing to read, and both
-# tests fail. Its spec measures nothing else, so its bench instantiates no
-# type, and its checks plan no simulation (decisions/specs.md, "A spec of
-# data that measures nothing plans no simulation, ...").
+# gives the cells that its layout action drew to its spec test after layout,
+# without which `layout().area` has nothing to read, and none of its layout
+# to its spec test before layout, which leaves the area's test to the check
+# after layout and passes saying so (decisions/specs.md, "A spec check before
+# layout reads none of the block's layout, ..."). Its spec measures nothing
+# else, so its bench instantiates no type, and its checks plan no simulation
+# (decisions/specs.md, "A spec of data that measures nothing plans no
+# simulation, ...").
 ledare_block(
     name = "measured",
     exceptions = "measured_exceptions.txtpb",
@@ -95,5 +99,142 @@ py_test(
     )
     for check in ("", "_postlayout")
 ]
+
+# The spec check before layout reads none of the block's layout: its test,
+# its reports, their simulations, its arguments and its reports' text test
+# reach no action of a layout, its checks' or of anything after it, at any
+# depth, so that a layout that can't be drawn, or that takes minutes to,
+# keeps none of them from building and holds none of them up.
+no_layout_actions_test(
+    name = "measured_prelayout_actions_test",
+    size = "small",
+    expected = ["LedareBlockUnderTest", "LedareRunnerPlan", "LedareRunnerReport"],
+    targets = [
+        ":measured_gf180mcuD",
+        ":measured_gf180mcuD_arguments",
+        ":measured_gf180mcuD_report",
+        ":measured_gf180mcuD_report_text_test",
+        ":measured_gf180mcuD_simulations",
+    ],
+)
+
+# measured's transistor, whose stick diagram pins the gap between its tap's
+# rail and its row where its parameters give one (gapped.stk): at the block's
+# own parameters, none, and it draws; at its sweep's variant's, 0, which
+# leaves no room for the drain's track between them, and its layout can't be
+# drawn. Its spec, measured's, reads the cell's area alone.
+ledare_verification(
+    name = "gapped_verification",
+    bench = "measured.bench",
+    parameters_message = "ledare.tests.GappedParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "measured.spec",
+    deps = [
+        "//ledare:parameters_proto",
+        "//ledare/spec:measurement_proto",
+        "//ledare/tests:pdk_parameters_proto",
+    ],
+)
+
+ledare_block(
+    name = "gapped",
+    exceptions = "gapped_exceptions.txtpb",
+    layout = "gapped.stk",
+    parameters_files = pdk_parameters_files(
+        name = "gapped_pdk_parameters",
+        fields = {"l": "device.core.min_length"},
+        pdks = ["gf180mcuD"],
+    ),
+    parameters_message = "ledare.tests.GappedParameters",
+    pdks = PDKS,
+    schematic = "gapped.schi.star",
+    verification = ":gapped_verification",
+    deps = [
+        "//ledare/quantity",
+        "//ledare/tests:pdk_parameters_py_pb2",
+    ],
+)
+
+# The block at parameters whose layout can't be drawn, its gap pinned at
+# none (gapped_pinned.txtpb): drawn, it fails, "More room between the rows
+# would let them all hold, at the least these, which the diagram pins nearer:
+# ... exact_gap(s_rail, m1, p().gap): 515 nm at the least (placed 160)". Of
+# its targets, those of a variant that no wildcard builds, as a variant's
+# layout would fail them: its `name` and its spec check before layout, with
+# its spec test, which build, read none of its layout, and pass, leaving the
+# area's test to the check after layout (the downstream reports of a stick
+# diagram whose pinned gaps a resizing broke, and of a procedural layout that
+# didn't draw yet, whose schematics' spec checks failed with their layouts).
+rules_for_tests.facts(
+    name = "gapped_pinned_facts",
+    exceptions = "@@//ledare/tests/layout_size_test:gapped_pinned_exceptions.txtpb",
+    has_layout = True,
+    has_spec = True,
+    pdks = {"gf180mcuD": PDKS["gf180mcuD"]},
+    processes = ["gf180mcuD"],
+    target = "gapped_pinned",
+)
+
+rules_for_tests.exceptions_extract(
+    name = "gapped_pinned_exceptions_extract",
+    exceptions = "gapped_pinned_exceptions.txtpb",
+    facts = ":gapped_pinned_facts",
+)
+
+rules_for_tests.block_parameters(
+    name = "gapped_pinned_gf180mcuD_parameters",
+    descriptors = ":gapped_parameters_descriptors",
+    file = pdk_parameters_files(
+        name = "gapped_pinned_pdk_parameters",
+        base = {"gf180mcuD": "gapped_pinned.txtpb"},
+        fields = {"l": "device.core.min_length"},
+    )["gf180mcuD"],
+    message = "ledare.tests.GappedParameters",
+    out = "gapped_pinned_gf180mcuD_parameters.binpb",
+    pdk = "gf180mcuD",
+    source = "//ledare/tests/layout_size_test:gapped_pinned on gf180mcuD",
+)
+
+rules_for_tests.block(
+    name = "gapped_pinned",
+    block = "//ledare/tests/layout_size_test:gapped_pinned",
+    exceptions = ":gapped_pinned_exceptions_extract",
+    facts = ":gapped_pinned_facts",
+    parameters_files = {"gf180mcuD": ":gapped_pinned_gf180mcuD_parameters"},
+    processes = ["gf180mcuD"],
+    requirements_files = {"gf180mcuD": ":gapped_gf180mcuD_requirements"},
+    deps = [":gapped"],
+)
+
+rules_for_tests.spec_check_report(
+    name = "gapped_pinned_gf180mcuD",
+    block = ":gapped_pinned",
+    pdk = "gf180mcuD",
+    schematic = ":gapped_schematic",
+    shard_count = 1,
+)
+
+# Its spec test, as `ledare_block` makes it: it passes, printing that the
+# area's test is left to the check after layout.
+py_test(
+    name = "gapped_pinned_gf180mcuD_test",
+    size = "small",
+    args = ["$(rlocationpaths :gapped_pinned_gf180mcuD_report)"],
+    data = [":gapped_pinned_gf180mcuD_report"],
+    main_module = "ledare.spec.reading",
+    python_version = PYTHON_VERSION,
+    deps = ["//ledare/spec:reading"],
+)
+
+no_layout_actions_test(
+    name = "gapped_pinned_prelayout_actions_test",
+    size = "small",
+    expected = ["LedareBlockUnderTest", "LedareRunnerPlan", "LedareRunnerReport"],
+    targets = [
+        ":gapped_pinned_gf180mcuD_report",
+        ":gapped_pinned_gf180mcuD_report_text_test",
+        ":gapped_pinned_gf180mcuD_test",
+    ],
+)
 
 license_check(name = "license_query")

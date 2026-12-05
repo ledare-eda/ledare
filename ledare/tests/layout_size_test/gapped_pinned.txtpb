@@ -1,0 +1,11 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/tests/pdk_parameters.proto
+# proto-message: ledare.tests.GappedParameters
+
+# The gap between the tap's rail and the row, pinned at none: no room for the
+# drain's track between them, so the layout can't be drawn.
+gap {
+  nm: 0
+}
