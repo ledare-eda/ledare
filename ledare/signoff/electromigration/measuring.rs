@@ -541,13 +541,20 @@ pub fn exits(network: &Network, member: &[bool]) -> Result<Vec<Exit>, Raised> {
     Ok(found)
 }
 
-/// Minimum per-layer shape count and query count before `Drawn` builds a
-/// `StaticBvh` for `crossed`/`holder`. Passing wire layers report only one
-/// worst section (`holder` + `crossed` = 2 queries), so staying linear through
-/// the first 4 queries avoids `O(n log n)` build cost and `O(n)` storage on
-/// worst-only layers while multi-section failing and poly layers amortize it.
+/// Minimum per-layer shape count before `Drawn` can justify building a
+/// `StaticBvh` for `crossed`/`holder`.
 const DRAWN_BVH_MIN_SHAPES: usize = 32;
-const DRAWN_BVH_MIN_QUERIES: usize = 4;
+
+/// Minimum `crossed`/`holder` query count for a layer of `shapes` rectangles
+/// before building an `O(n log n)` `StaticBvh` (with `O(n)` storage) beats
+/// linear scans.
+fn min_queries_for_bvh(shapes: usize) -> usize {
+    if shapes < DRAWN_BVH_MIN_SHAPES {
+        return usize::MAX;
+    }
+    let log2_ceil = (usize::BITS - shapes.saturating_sub(1).leading_zeros()) as usize;
+    (log2_ceil * 4).max(20)
+}
 
 /// A net's shapes as the report names them: each layer's rectangles, and
 /// which instance one level down holds each (`Flat.held`); and which holds
@@ -560,18 +567,8 @@ struct DrawnLayer {
 }
 
 impl DrawnLayer {
-    fn bvh_if_amortized(&self) -> Option<&StaticBvh<Rect, usize>> {
-        if self.rects.len() < DRAWN_BVH_MIN_SHAPES {
-            return None;
-        }
-        if let Some(tree) = self.bvh.get() {
-            return Some(tree);
-        }
-        let seen = self.queries.fetch_add(1, Ordering::Relaxed) + 1;
-        if seen <= DRAWN_BVH_MIN_QUERIES {
-            return None;
-        }
-        Some(self.bvh.get_or_init(|| {
+    fn ensure_bvh(&self) -> &StaticBvh<Rect, usize> {
+        self.bvh.get_or_init(|| {
             StaticBvh::build_i128(
                 self.rects
                     .iter()
@@ -589,7 +586,22 @@ impl DrawnLayer {
                 |it| world_rect_sym_key(&it.0),
                 |it| it.1,
             )
-        }))
+        })
+    }
+
+    fn bvh_if_amortized(&self) -> Option<&StaticBvh<Rect, usize>> {
+        if let Some(tree) = self.bvh.get() {
+            return Some(tree);
+        }
+        let threshold = min_queries_for_bvh(self.rects.len());
+        if threshold == usize::MAX {
+            return None;
+        }
+        let seen = self.queries.fetch_add(1, Ordering::Relaxed) + 1;
+        if seen < threshold {
+            return None;
+        }
+        Some(self.ensure_bvh())
     }
 }
 
@@ -636,6 +648,19 @@ impl<'a> Drawn<'a> {
     /// The net's drawn shapes on `layer`.
     pub fn rects(&self, layer: &str) -> &[Rect] {
         self.shapes.get(layer).map_or(&[], |l| l.rects.as_slice())
+    }
+
+    /// Advises `Drawn` of how many `crossed`/`holder` queries are about to run
+    /// on `layer`, building the layer's `StaticBvh` upfront when
+    /// `planned_queries` amortizes the `O(n log n)` build and `O(n)` storage
+    /// for that layer's shape count.
+    pub fn prepare_layer(&self, layer: &str, planned_queries: usize) {
+        let Some(drawn_layer) = self.shapes.get(layer) else {
+            return;
+        };
+        if planned_queries >= min_queries_for_bvh(drawn_layer.rects.len()) {
+            drawn_layer.ensure_bvh();
+        }
     }
 
     #[cfg(test)]
@@ -3159,7 +3184,6 @@ fn layers(
             layer,
             ..Default::default()
         };
-        measured.worst = report.section(named, k, zero).into();
         let over: Vec<usize> = ks
             .iter()
             .copied()
@@ -3185,6 +3209,8 @@ fn layers(
             keyed[named] = s.key[judged];
         }
         let places: Vec<usize> = worsts.iter().map(|(n, _)| *n).collect();
+        drawn.prepare_layer(&measured.layer, 2usize.saturating_mul(1 + places.len()));
+        measured.worst = report.section(named, k, zero).into();
         for n in ordered(&places, &keyed, 0.0) {
             let judged = worsts[place[&n]].1;
             measured.over.push(report.section(n, judged, zero));

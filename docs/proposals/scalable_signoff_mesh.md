@@ -1658,34 +1658,38 @@ Stage 3:
 
 ### 3.8 `Index`, `wires()`, and `Drawn` scaling
 
-Both `network.rs:251` and `measuring.rs:1944` (`wires()`) use the fixed
-`BUCKET = 2000` nm inclusive hash grid (`MOST_ENTRIES = 1 << 24`). Because
-`Index::squares` (`network.rs:257`) includes both `x0.div_euclid(2000)` and
-`x1.div_euclid(2000)`, an aligned `1 mm × 1 mm` square spans
-`501 × 501 = 251,001` entries—so 64 such boxes fit (`16,064,064 < 2^24`), while
-67 trip `MOST_ENTRIES`. Replacing `Index` in both `network.rs` and
-`measuring.rs::wires` with the lightweight static 2D BVH already built for Stage
-3 removes the quadratic bucket-entry hazard on millimetre-scale rings, plates,
-and buses.
+At the `334c78472` baseline, both `network.rs:251` and `measuring.rs:1944`
+(`wires()`) used the fixed `BUCKET = 2000` nm inclusive hash grid
+(`MOST_ENTRIES = 1 << 24`). Because `Index::squares` (`network.rs:257`) included
+both `x0.div_euclid(2000)` and `x1.div_euclid(2000)`, an aligned `1 mm × 1 mm`
+square spanned `501 × 501 = 251,001` entries—so 64 such boxes fit
+(`16,064,064 < 2^24`), while 67 tripped `MOST_ENTRIES`.
 
-Additionally, two remaining scans in `measuring.rs` must be accounted for
-accurately when substantiating runtime on large arrays:
+At that baseline, two additional scans in `measuring.rs` had to be accounted for
+when substantiating runtime on large arrays:
 
-- **`wires()` axis-run active-list scan (`measuring.rs:1977-1997`):** Scales as
+- **`wires()` axis-run active-list scan (`measuring.rs:1977-1997`):** Scaled as
   `O(|over| * active_runs)` for over-limit EM sections (zero work on passing
-  layers, and `O(|poly_sections| * active_runs)` in `poly.rs`). Even with an
-  interval index over active runs, many overlapping spans along one axis can
-  still yield up to quadratically many candidate pairs before `covered()`
-  filters them—so worst-case runtime remains output/overlap-sensitive on heavily
-  failing layers, while passing layers pay zero cost.
-- **`Drawn::holder` / `Drawn::crossed` (`measuring.rs:482-501`):** Currently
-  linearly scans `drawn.rects(&section.layer)` per reported section. Indexing
-  `Drawn.shapes` with the Stage-3 2D BVH improves query cost to
+  layers, and `O(|poly_sections| * active_runs)` in `poly.rs`).
+- **`Drawn::holder` / `Drawn::crossed` (`measuring.rs:482-501`):** Linearly
+  scanned `drawn.rects(&section.layer)` per reported section. Indexing
+  `Drawn.shapes` with the Stage-3 2D BVH improves multi-section query cost to
   **`O(visited_nodes + tested_candidates)`** (sublinear on typical axis-aligned
   and localized queries, though still `O(N)` worst-case for a long diagonal
   skimming a staircase of disjoint bounding boxes—for example
   `[10i, 10i + 1] × [10i + 2, 10i + 3]` above `y = x`, which visits `Θ(N)` BVH
   nodes with `k = 0`).
+
+*Implemented state:* Production `wires()` moved to the
+`O((N + R) log M log^2 N)` `WireSweepIndex` sweep-line in Stage 3a. In Stage 3b,
+`Index` in `network.rs` uses a lazy `D_4`-symmetric `StaticBvh<Rect, usize>`
+(removing the throwaway per-net bucket map in `index_members` and metering
+`Builder::implant` lookups via level-atomic BFS), and `Drawn::crossed` /
+`Drawn::holder` in `measuring.rs` use layer size and planned query count
+(`Drawn::prepare_layer`, with an `O(log n)` query threshold
+`max(4 * ceil(log2(n)), 20)` for layers of `>= 32` shapes) so worst-only and
+few-row layers stay allocation-free linear while multi-section failing and poly
+layers amortize a per-layer `StaticBvh<Rect, usize>`.
 
 ## Steps
 

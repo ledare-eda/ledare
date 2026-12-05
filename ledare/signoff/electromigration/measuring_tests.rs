@@ -6512,8 +6512,7 @@ fn drawn_bvh_matches_linear_crossed_and_holder_across_axis_diagonal_and_large_la
         ("X0".into(), "n0".into()),
     ];
     // Pad with distant disjoint shapes so the layer crosses the BVH shape
-    // threshold (`>= 32`), exercising the linear path on the first 4 queries
-    // and the BVH path across all remaining queries (and a full second pass).
+    // threshold (`>= 32`), allowing both fresh linear and BVH-prepared checks.
     let mut raw_rects = raw_rects;
     let mut owners = owners;
     for i in 0..32i64 {
@@ -6543,7 +6542,6 @@ fn drawn_bvh_matches_linear_crossed_and_holder_across_axis_diagonal_and_large_la
         shapes: vec![("m1".to_string(), ks.clone())],
         ..Default::default()
     };
-    let drawn = Drawn::of(&net, &cell, &owners);
     let make_sec = |span: Span| Section::new("m1", span);
     let sections = [
         // Axis::X on shared edge x = 100 (hits 0, 1, 2, 3 -> multiple owners)
@@ -6610,28 +6608,48 @@ fn drawn_bvh_matches_linear_crossed_and_holder_across_axis_diagonal_and_large_la
             y1: 110,
         }),
     ];
-    // Two full passes verify every section on both the initial linear path and
-    // the amortized BVH path once built.
-    for _pass in 0..2 {
-        for sec in &sections {
-            assert_eq!(
-                drawn.crossed(sec),
-                linear_crossed(&raw_rects, sec),
-                "crossed mismatch for {:?}",
-                sec.span
-            );
-            assert_eq!(
-                drawn.holder(sec),
-                linear_holder(&raw_rects, &ks, &owners, sec),
-                "holder mismatch for {:?}",
-                sec.span
-            );
-        }
+    // Test every section on a fresh unindexed `Drawn` (linear path) AND on a
+    // BVH-prepared `Drawn` (indexed path) so every axis and diagonal branch
+    // exercises both implementations.
+    let prepared = Drawn::of(&net, &cell, &owners);
+    prepared.prepare_layer("m1", usize::MAX);
+    assert!(prepared.has_bvh("m1"));
+    for sec in &sections {
+        let linear = Drawn::of(&net, &cell, &owners);
+        let expected_crossed = linear_crossed(&raw_rects, sec);
+        let expected_holder = linear_holder(&raw_rects, &ks, &owners, sec);
+        assert_eq!(
+            linear.crossed(sec),
+            expected_crossed,
+            "linear crossed mismatch for {:?}",
+            sec.span
+        );
+        assert_eq!(
+            linear.holder(sec),
+            expected_holder,
+            "linear holder mismatch for {:?}",
+            sec.span
+        );
+        assert!(
+            !linear.has_bvh("m1"),
+            "single-section linear queries must not build a BVH"
+        );
+        assert_eq!(
+            prepared.crossed(sec),
+            expected_crossed,
+            "BVH crossed mismatch for {:?}",
+            sec.span
+        );
+        assert_eq!(
+            prepared.holder(sec),
+            expected_holder,
+            "BVH holder mismatch for {:?}",
+            sec.span
+        );
     }
-    assert!(drawn.has_bvh("m1"));
 
     // 2. Exact > 2^53 nm longitudinal coordinate preservation (verified on both
-    //    linear and amortized BVH paths).
+    //    linear and indexed BVH paths).
     let base: i64 = (1i64 << 54) + 1;
     let mut hi_rects: Vec<Rect> = vec![
         Rect {
@@ -6674,7 +6692,6 @@ fn drawn_bvh_matches_linear_crossed_and_holder_across_axis_diagonal_and_large_la
         shapes: vec![("m1".to_string(), (0..hi_rects.len()).collect())],
         ..Default::default()
     };
-    let hi_drawn = Drawn::of(&hi_net, &hi_cell, &hi_owners);
     let mut sec_exact = Section::new(
         "m1",
         Span::Axis {
@@ -6689,14 +6706,20 @@ fn drawn_bvh_matches_linear_crossed_and_holder_across_axis_diagonal_and_large_la
         rem: 0,
         den: 1,
     });
-    for _ in 0..3 {
-        assert_eq!(hi_drawn.crossed(&sec_exact), vec![hi_rects[0]]);
-        assert_eq!(hi_drawn.holder(&sec_exact), hi_owners[0]);
-    }
-    assert!(hi_drawn.has_bvh("m1"));
+    let hi_linear = Drawn::of(&hi_net, &hi_cell, &hi_owners);
+    assert_eq!(hi_linear.crossed(&sec_exact), vec![hi_rects[0]]);
+    assert_eq!(hi_linear.holder(&sec_exact), hi_owners[0]);
+    assert!(!hi_linear.has_bvh("m1"));
+    let hi_prepared = Drawn::of(&hi_net, &hi_cell, &hi_owners);
+    hi_prepared.prepare_layer("m1", usize::MAX);
+    assert!(hi_prepared.has_bvh("m1"));
+    assert_eq!(hi_prepared.crossed(&sec_exact), vec![hi_rects[0]]);
+    assert_eq!(hi_prepared.holder(&sec_exact), hi_owners[0]);
 
-    // 3. Large layer scaling: 4,096 disjoint shapes stay BVH-free through a
-    //    worst-only report (first 4 queries) and build once amortized.
+    // 3. Large layer scaling (4,096 shapes, threshold = 4 * 12 = 48 queries):
+    //    - Worst + 2 failing runs (6 planned queries) stays BVH-free.
+    //    - Planned multi-section workload builds upfront before query 1.
+    //    - Unprepared caller transitions cleanly once query count reaches 48.
     let n = 4_096usize;
     let large_rects: Vec<Rect> = (0..n)
         .map(|i| {
@@ -6727,7 +6750,34 @@ fn drawn_bvh_matches_linear_crossed_and_holder_across_axis_diagonal_and_large_la
         shapes: vec![("m1".to_string(), (0..n).collect())],
         ..Default::default()
     };
+    let few_rows = Drawn::of(&large_net, &large_cell, &large_owners);
+    few_rows.prepare_layer("m1", 6);
+    assert!(!few_rows.has_bvh("m1"));
+    for (i, &expected_rect) in large_rects.iter().take(3).enumerate() {
+        let sec = make_sec(Span::Axis {
+            axis: Axis::X,
+            at: (expected_rect.x0 + 20) as f64,
+            low: 0,
+            high: 40,
+        });
+        assert_eq!(few_rows.crossed(&sec), vec![expected_rect]);
+        assert_eq!(few_rows.holder(&sec), large_owners[i]);
+    }
+    assert!(
+        !few_rows.has_bvh("m1"),
+        "worst + 2 failing runs on 4,096 shapes must not build a BVH"
+    );
+
+    let many_rows = Drawn::of(&large_net, &large_cell, &large_owners);
+    many_rows.prepare_layer("m1", n * 2);
+    assert!(
+        many_rows.has_bvh("m1"),
+        "planned multi-section workload must build BVH upfront"
+    );
+
     let large_drawn = Drawn::of(&large_net, &large_cell, &large_owners);
+    let threshold = min_queries_for_bvh(n);
+    assert_eq!(threshold, 48);
     for (i, &expected_rect) in large_rects.iter().enumerate() {
         let sec = make_sec(Span::Axis {
             axis: Axis::X,
@@ -6737,15 +6787,16 @@ fn drawn_bvh_matches_linear_crossed_and_holder_across_axis_diagonal_and_large_la
         });
         assert_eq!(large_drawn.crossed(&sec), vec![expected_rect]);
         assert_eq!(large_drawn.holder(&sec), large_owners[i]);
-        if i < 2 {
+        let done_queries = (i + 1) * 2;
+        if done_queries < threshold {
             assert!(
                 !large_drawn.has_bvh("m1"),
-                "worst-only queries must not build a BVH (iteration {i})"
+                "below-threshold queries must stay linear (after {done_queries} queries)"
             );
-        } else if i == 2 {
+        } else if done_queries == threshold {
             assert!(
                 large_drawn.has_bvh("m1"),
-                "amortized multi-section queries must build the BVH"
+                "reaching threshold ({threshold}) must build the BVH"
             );
         }
     }

@@ -802,6 +802,17 @@ impl<'a> Net<'a> {
         let drops = &measurement.drops;
         let zero = section.names.zero();
         let drop_zero = drops.names.zero();
+        let carrying_groups = (poly_runs.groups.iter())
+            .filter(|group| {
+                group.iter().any(|&k| {
+                    let s = &network.sections[k];
+                    section.key[k] >= 0.0 && section.value[k] * s.length() / 1e6 >= FLOOR
+                })
+            })
+            .count();
+        poly_runs
+            .drawn
+            .prepare_layer("poly", carrying_groups.saturating_mul(2));
         for (i, group) in poly_runs.groups.iter().enumerate() {
             let carrying: Vec<usize> = (group.iter().copied())
                 .filter(|&k| {
