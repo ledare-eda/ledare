@@ -15,8 +15,9 @@ exports_files(["defs.bzl"])
 
 # Public toolbox aliases for Ledare's ngspice simulator executables. Exporting
 # them here keeps the underlying targets inside `//ledare:internal`. The solve
-# program, the kernel, is the toolbox's own (step 4.2); the compile and merge
-# programs keep their executable paths until step 4.3a moves them.
+# program, the kernel (solver/, step 4.2), the compile program, the deck
+# compiler (compile/), and the merge (merge/, step 4.3a) are the toolbox's
+# own; so are the rules and tools that copy the PDKs' models (models/).
 alias(
     name = "kernel",
     actual = "//ledare/toolbox/ngspice/solver:kernel",
@@ -24,12 +25,12 @@ alias(
 
 alias(
     name = "compile",
-    actual = "//ledare/spec/measurements/framework:compile_rust",
+    actual = "//ledare/toolbox/ngspice/compile:compile_rust",
 )
 
 alias(
     name = "merge",
-    actual = "//ledare/spec/merge:preparation_merge",
+    actual = "//ledare/toolbox/ngspice/merge:preparation_merge",
 )
 
 # The kernel's files and its runfiles', which every solver action's key

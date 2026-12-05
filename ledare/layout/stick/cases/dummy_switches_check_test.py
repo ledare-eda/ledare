@@ -39,7 +39,7 @@ import gdstk
 from python.runfiles import runfiles
 
 from ledare.circuit import circuit_pb2, external_spice
-from ledare.layout import dummies, extraction_check, gds
+from ledare.layout import dummies, extraction_check, gds, reference_netlist
 from ledare.layout.cell import Cell
 from ledare.layout.stick.cases import fixture_goldens
 from ledare.layout.stick.cases.fixture_goldens import Fixture
@@ -340,7 +340,7 @@ class DummySwitchesCheckTest(unittest.TestCase):
                 self.assertEqual(drc.violations, 0, drc)
                 spice = files / "schematic.spice"
                 spice.write_text(
-                    dummies.netlist(
+                    reference_netlist.netlist(
                         block.package, dummies.by_module(cell), pdk.descriptor
                     )
                 )

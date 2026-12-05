@@ -18,7 +18,7 @@ from ledare.pdk import testing as pdk_testing
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground, inp, out, supply
 from ledare.signoff import reports_pb2
-from ledare.sim.compile import netlister_testing
+from ledare.toolbox.ngspice.compile import netlister_testing
 
 
 def _schematic(pdk: pdk_lib.Pdk) -> Block:

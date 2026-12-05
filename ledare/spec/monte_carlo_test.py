@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """Monte Carlo simulation through conditions, on GF180MCU (fast to
-simulate): each sample compiled by the deck compiler (ledare/sim/compile)
+simulate): each sample compiled by the deck compiler (ledare/toolbox/ngspice/compile)
 in its session, and simulated by the solver."""
 
 from __future__ import annotations

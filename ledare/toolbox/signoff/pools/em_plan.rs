@@ -178,7 +178,7 @@ pub fn period(hooks: &dyn HooksSource, name: &str, condition: &Condition) -> Res
 /// steps, stopping where it stops, of steps of at most its greatest where
 /// it states one, by the trapezoidal rule, read from the period's start
 /// where that is above 0, from which the deck compiler stores it
-/// (`Tran.read_from`, ledare/sim/compile/stored.rs). It solves on SPARSE
+/// (`Tran.read_from`, ledare/toolbox/ngspice/compile/stored.rs). It solves on SPARSE
 /// (`Tran.solver`): the metered testbench joins every device's terminals
 /// through 0 V sources, whose currents KLU, the decks' solver, doesn't
 /// solve to the simulator's tolerance (decisions/netlists_and_simulation.md,

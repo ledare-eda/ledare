@@ -31,7 +31,7 @@ from ledare.sim import kernel, session_pb2, session_testing
 from ledare.spec import preparation_pb2, recorded_plans
 
 _TOOL = own_path("ledare/spec/merge/preparation_plan")
-_MERGE = own_path("ledare/spec/merge/preparation_merge")
+_MERGE = own_path("ledare/toolbox/ngspice/merge/preparation_merge")
 _STAGES = 2
 
 # A planner that writes its arguments, a line each, into the file that

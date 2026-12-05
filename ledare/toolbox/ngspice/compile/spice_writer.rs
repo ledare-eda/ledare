@@ -1,0 +1,1284 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! Writes a circuit's modules (`circuit.proto`) as SPICE: `Names`, exact
+//! half-to-even diffusion geometry, `SourceValue` formatting, exhaustive
+//! device-kind writing (`spice_name`, `device_line`, `mosfet_line`,
+//! `finger_lines`, `device_units`), bounded per-batch [`SpiceCache`] for
+//! extracted SPICE (`parsed`, `check_subckt`, `check_nets`,
+//! `shift_external_spice`), full [`module_lines`], and package-wide
+//! manufacturable [`subcircuits`], a layout's reference netlist's
+//! (ledare/toolbox/lvs/reference_netlist.rs).
+
+use std::cmp::Ordering;
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::Arc;
+
+use circuit::devices::{self, Kind};
+use circuit_rust_proto::ledare::{
+    self as circuit_pb, Device, Module, Mosfet, Netlist, Package, PdkDiode, SourceValue, device,
+    module, port, source_value,
+};
+use external_spice::{Spice, Vocabulary};
+use ledare_literals::quoted;
+use pdk_rust_proto::ledare::{DiodeSpice, Pdk, Simulation, SourceDrain, SpiceGeometry, simulation};
+
+use crate::extracted::Extracted;
+use crate::gradient::{self, Gradient, Parameter, Place, Polarity, Shifted};
+use crate::probed::same_cards;
+use crate::stress::{self, Mosfets, Stressed};
+
+/// What a netlist of a Monte Carlo sample writes of its devices' random values,
+/// which the netlister deals.
+pub trait Sample {
+    /// The instance parameters of `cell`'s random values for the units
+    /// `indices` of `device`, a path of instances; `""` for a cell that
+    /// doesn't vary.
+    fn params(&mut self, cell: &str, device: &str, indices: &[i32]) -> Result<String, String>;
+
+    /// Writes on each of `cards`, the words of `spice`'s element cards, that
+    /// is a unit its random values; `prefix` is the path of the module's
+    /// instance.
+    fn deal(
+        &mut self,
+        module: &str,
+        spice: &Spice,
+        cards: &mut [Vec<String>],
+        prefix: &str,
+    ) -> Result<(), String>;
+}
+
+/// Unused SPICE identifiers, allocated in order, ignoring
+/// case.
+#[derive(Clone, Debug, Default)]
+pub struct Names {
+    used: HashSet<String>,
+}
+
+impl Names {
+    pub fn new<'a>(used: impl IntoIterator<Item = &'a str>) -> Self {
+        Self {
+            used: used.into_iter().map(str::to_lowercase).collect(),
+        }
+    }
+
+    /// Allocates `base` if unused (case-insensitively), else `base_1`,
+    /// `base_2`, ...
+    pub fn alloc(&mut self, base: &str) -> String {
+        let mut name = base.to_string();
+        let mut suffix: usize = 0;
+        while self.used.contains(&name.to_lowercase()) {
+            suffix += 1;
+            name = format!("{base}_{suffix}");
+        }
+        self.used.insert(name.to_lowercase());
+        name
+    }
+}
+
+/// Shift a finger with unused names for its gate and voltage
+/// source.
+pub(crate) fn shifted_with_names(
+    gradient: &Gradient,
+    place: &Place,
+    instance: &str,
+    nodes: [&str; 4],
+    net_names: &mut Names,
+    instance_names: &mut Names,
+) -> Shifted {
+    if gradient.parameter == Parameter::Threshold && place.polarity == gradient.polarity {
+        let gate = net_names.alloc(&format!("{instance}_gradient_gate"));
+        let source = instance_names.alloc(&format!("V{instance}_gradient"));
+        return gradient::shifted(gradient, place, instance, nodes, Some(&gate), Some(&source));
+    }
+    gradient::shifted(gradient, place, instance, nodes, None, None)
+}
+
+/// Exact round-half-to-even (`round(Fraction(num, den))`) over unsigned
+/// 128-bit integers without floating-point or overflow on `2 * remainder`.
+pub fn round_half_to_even_u128(num: u128, den: u128) -> u128 {
+    assert!(den > 0, "denominator must be positive");
+    let q = num / den;
+    let r = num % den;
+    let diff = den - r;
+    if r > diff || (r == diff && (q & 1) == 1) {
+        q + 1
+    } else {
+        q
+    }
+}
+
+/// Signed exact round-half-to-even (`round(Fraction(num, den))`).
+pub fn round_half_to_even_i128(num: i128, den: i128) -> i128 {
+    assert!(den != 0, "denominator must be nonzero");
+    let neg = (num < 0) ^ (den < 0);
+    let mag = round_half_to_even_u128(num.unsigned_abs(), den.unsigned_abs());
+    let mag_i128 = i128::try_from(mag).expect("rounded magnitude fits in i128");
+    if neg { -mag_i128 } else { mag_i128 }
+}
+
+/// `nm` nanometers as exact decimal micrometers, e.g. `420 -> "0.42"`.
+/// With `places = 6`, square nanometers as square
+/// micrometers.
+pub fn micrometers(nm: i128, places: u32) -> String {
+    let sign = if nm < 0 { "-" } else { "" };
+    let scale = 10u128.pow(places);
+    let mag = nm.unsigned_abs();
+    let whole = mag / scale;
+    let fraction = mag % scale;
+    if fraction == 0 {
+        return format!("{sign}{whole}");
+    }
+    let width = places as usize;
+    let frac = format!("{fraction:0width$}");
+    let trimmed = frac.trim_end_matches('0');
+    format!("{sign}{whole}.{trimmed}")
+}
+
+/// A device dimension in the unit the PDK's models expect (`_length`).
+pub fn length(nm: i128, simulation: &Simulation) -> Result<String, String> {
+    if simulation.length_unit_m == 1e-6 {
+        Ok(micrometers(nm, 3))
+    } else if simulation.length_unit_m == 1.0 {
+        Ok(format!("{}u", micrometers(nm, 3)))
+    } else {
+        Err(format!(
+            "unsupported length unit {} m",
+            ledare_literals::float(simulation.length_unit_m)
+        ))
+    }
+}
+
+/// An area `num / den` (nm²), rounded half-to-even to whole square nanometers,
+/// in the square of the unit the PDK's models expect (`_area`).
+pub fn area(num: i128, den: i128, simulation: &Simulation) -> Result<String, String> {
+    let text = micrometers(round_half_to_even_i128(num, den), 6);
+    if simulation.length_unit_m == 1e-6 {
+        Ok(text)
+    } else if simulation.length_unit_m == 1.0 {
+        Ok(format!("{text}p"))
+    } else {
+        Err(format!(
+            "unsupported length unit {} m",
+            ledare_literals::float(simulation.length_unit_m)
+        ))
+    }
+}
+
+/// Area and perimeter (nm², nm) of drain (`"d"`) and source (`"s"`) junctions.
+pub type Junctions = [(&'static str, (i128, i128)); 2];
+
+/// The area and perimeter (nm², nm) of the drain (`"d"`) and source (`"s"`)
+/// diffusion of all of `m`'s fingers and multipliers in one row, returned in
+/// Python dict insertion order: drain first, source second (`_source_drain`).
+pub fn source_drain(m: &Mosfet, geometry: &SourceDrain) -> Result<Junctions, String> {
+    if geometry.end_nm == 0 {
+        return Err("the PDK has no source and drain geometry".to_string());
+    }
+    let shared = i128::from(geometry.shared_nm);
+    let end = i128::from(geometry.end_nm);
+    let width = i128::from(m.finger_width_nm);
+    let gates = i128::from(m.fingers) * i128::from(m.multiplier);
+    let (d_inner, d_ends, s_inner, s_ends) = if gates < 0 {
+        (0, 0, 0, 0)
+    } else if gates == 0 {
+        (0, 0, 0, 1)
+    } else if gates % 2 == 0 {
+        (gates / 2, 0, gates / 2 - 1, 2)
+    } else {
+        (gates / 2, 1, gates / 2, 1)
+    };
+    let calc = |inner: i128, ends: i128| {
+        (
+            width * (shared * inner + end * ends),
+            2 * inner * (width + shared) + 2 * ends * (width + end),
+        )
+    };
+    Ok([("d", calc(d_inner, d_ends)), ("s", calc(s_inner, s_ends))])
+}
+
+/// Formats a [`SourceValue`] as SPICE text (`_source_value`).
+pub fn source_value(value: &SourceValue) -> String {
+    let mut parts = vec![format!("DC {}", ledare_literals::float(value.dc))];
+    if value.ac_magnitude != 0.0 {
+        parts.push(format!(
+            "AC {} {}",
+            ledare_literals::float(value.ac_magnitude),
+            ledare_literals::float(value.ac_phase_degrees),
+        ));
+    }
+    match &value.transient {
+        Some(source_value::Transient::Pulse(p)) => {
+            let nums = [
+                p.initial, p.pulsed, p.delay_s, p.rise_s, p.fall_s, p.width_s, p.period_s,
+            ];
+            let body = nums
+                .into_iter()
+                .map(ledare_literals::float)
+                .collect::<Vec<_>>()
+                .join(" ");
+            parts.push(format!("PULSE({body})"));
+        }
+        Some(source_value::Transient::Sine(s)) => {
+            let nums = [
+                s.offset,
+                s.amplitude,
+                s.frequency_hz,
+                s.delay_s,
+                s.damping_per_s,
+            ];
+            let body = nums
+                .into_iter()
+                .map(ledare_literals::float)
+                .collect::<Vec<_>>()
+                .join(" ");
+            parts.push(format!("SIN({body})"));
+        }
+        Some(source_value::Transient::Pwl(pwl)) => {
+            let body = pwl
+                .points
+                .iter()
+                .map(|pt| {
+                    format!(
+                        "{} {}",
+                        ledare_literals::float(pt.time_s),
+                        ledare_literals::float(pt.value)
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join(" ");
+            parts.push(format!("PWL({body})"));
+        }
+        None => {}
+    }
+    parts.join(" ")
+}
+
+fn device_kind(device: &Device) -> Result<Kind, String> {
+    devices::kind(device).ok_or_else(|| format!("device {} has no kind", quoted(&device.name)))
+}
+
+fn spice_prefix(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Mosfet => "M",
+        Kind::PdkResistor | Kind::PdkCapacitor => "X",
+        Kind::PdkDiode => "D",
+        Kind::IdealResistor => "R",
+        Kind::IdealCapacitor => "C",
+        Kind::IdealInductor => "L",
+        Kind::VoltageSource => "V",
+        Kind::CurrentSource => "I",
+        Kind::Vcvs => "E",
+        Kind::Vccs => "G",
+    }
+}
+
+fn diode_spice<'a>(diode: &PdkDiode, pdk: Option<&'a Pdk>) -> Result<&'a DiodeSpice, String> {
+    let pdk = pdk.ok_or_else(|| format!("diode {} needs a PDK", diode.cell))?;
+    pdk.diode_classes
+        .iter()
+        .find(|c| c.cell == diode.cell)
+        .map(|c| &*c.spice)
+        .ok_or_else(|| format!("{} has no diode cell {}", pdk.name, diode.cell))
+}
+
+/// The SPICE name of a device, e.g. `"XMP"` for MOSFET `MP` in
+/// SKY130. Matches [`Kind`] exhaustively.
+pub fn spice_name(device: &Device, pdk: Option<&Pdk>) -> Result<String, String> {
+    let kind = device_kind(device)?;
+    let prefix = match kind {
+        Kind::Mosfet => {
+            let pdk = pdk.ok_or_else(|| format!("device {} needs a PDK", device.name))?;
+            let subcircuit =
+                pdk.simulation.mosfet_form.as_known() == Some(simulation::MosfetForm::SUBCIRCUIT);
+            if subcircuit { "X" } else { spice_prefix(kind) }
+        }
+        Kind::PdkDiode => {
+            let Some(device::Kind::PdkDiode(diode)) = &device.kind else {
+                unreachable!("device_kind returned PdkDiode");
+            };
+            if diode_spice(diode, pdk)?.subcircuit {
+                "X"
+            } else {
+                spice_prefix(kind)
+            }
+        }
+        Kind::PdkResistor
+        | Kind::PdkCapacitor
+        | Kind::IdealResistor
+        | Kind::IdealCapacitor
+        | Kind::IdealInductor
+        | Kind::VoltageSource
+        | Kind::CurrentSource
+        | Kind::Vcvs
+        | Kind::Vccs => spice_prefix(kind),
+    };
+    Ok(format!("{prefix}{}", device.name))
+}
+
+/// The SPICE line of MOSFET `m` as instance `name` on `nets` (`_mosfet_line`).
+pub fn mosfet_line(
+    name: &str,
+    nets: &str,
+    m: &Mosfet,
+    pdk: &Pdk,
+    one_finger: bool,
+    scale: f64,
+) -> Result<String, String> {
+    let simulation = &*pdk.simulation;
+    let finger_width = i128::from(m.finger_width_nm);
+    let m_fingers = i128::from(m.fingers);
+    let m_mult = i128::from(m.multiplier);
+    let (width, fingers, multiplier, share) = if one_finger {
+        (finger_width, 1, 1, m_fingers * m_mult)
+    } else if simulation.fingers_as_devices {
+        let total = m_fingers * m_mult;
+        (finger_width, 1, total, total)
+    } else {
+        (finger_width * m_fingers, m_fingers, m_mult, m_mult)
+    };
+    if share <= 0 {
+        return Err(format!("MOSFET {name} has non-positive share {share}"));
+    }
+    let count = if scale == 1.0 {
+        multiplier.to_string()
+    } else {
+        ledare_literals::float((multiplier as f64) * scale)
+    };
+    let mut line = format!(
+        "{name} {nets} {} w={} l={} nf={fingers} m={count}",
+        m.cell,
+        length(width, simulation)?,
+        length(i128::from(m.length_nm), simulation)?,
+    );
+    for (terminal, (sd_area, sd_perimeter)) in source_drain(m, &pdk.source_drain)? {
+        let a = area(sd_area, share, simulation)?;
+        let p = length(round_half_to_even_i128(sd_perimeter, share), simulation)?;
+        line.push_str(&format!(" a{terminal}={a} p{terminal}={p}"));
+    }
+    if !simulation.mosfet_parallel_param.is_empty() {
+        line.push_str(&format!(
+            " {}={multiplier}",
+            simulation.mosfet_parallel_param
+        ));
+    }
+    Ok(line)
+}
+
+/// MOSFET `device` written a finger at a time, shifted by `gradient`
+/// (`_finger_lines`).
+#[allow(clippy::too_many_arguments)]
+pub fn finger_lines<'s>(
+    device: &Device,
+    net: &HashMap<String, String>,
+    pdk: &Pdk,
+    places: &[&Place],
+    gradient: &Gradient,
+    net_names: &mut Names,
+    instance_names: &mut Names,
+    mut mismatch: Option<&mut (dyn Sample + 's)>,
+    identity: &str,
+) -> Result<Vec<String>, String> {
+    let Some(device::Kind::Mosfet(m)) = &device.kind else {
+        return Err(format!("device {} is not a MOSFET", device.name));
+    };
+    let count = i64::from(m.fingers) * i64::from(m.multiplier);
+    if i64::try_from(places.len()).ok() != Some(count) {
+        return Err(format!(
+            "{} has {count} fingers in the schematic, but {} places",
+            device.name,
+            places.len(),
+        ));
+    }
+    let polarity = if m.polarity.as_known() == Some(circuit_pb::Polarity::PMOS) {
+        Polarity::Pmos
+    } else {
+        Polarity::Nmos
+    };
+    if places.iter().any(|p| p.polarity != polarity) {
+        return Err(format!(
+            "{} is {}, but not its places",
+            device.name,
+            polarity.upper(),
+        ));
+    }
+    let name = spice_name(device, Some(pdk))?;
+    let lookup = |k: &str| {
+        net.get(k)
+            .map(String::as_str)
+            .ok_or_else(|| format!("unknown net {}", quoted(k)))
+    };
+    let nodes = [lookup(&m.d)?, lookup(&m.g)?, lookup(&m.s)?, lookup(&m.b)?];
+    let mut sorted: Vec<&Place> = places.to_vec();
+    sorted.sort_by(|a, b| {
+        a.y.partial_cmp(&b.y)
+            .unwrap_or(Ordering::Equal)
+            .then_with(|| a.x.partial_cmp(&b.x).unwrap_or(Ordering::Equal))
+    });
+    let mut lines = Vec::new();
+    for (index, place) in sorted.into_iter().enumerate() {
+        let finger = instance_names.alloc(&format!("{name}_f{index}"));
+        let shifted =
+            shifted_with_names(gradient, place, &finger, nodes, net_names, instance_names);
+        let shifted_nets = shifted.nodes.join(" ");
+        let mut line = mosfet_line(&finger, &shifted_nets, m, pdk, true, shifted.scale)?;
+        if let Some(sample) = mismatch.as_deref_mut() {
+            let idx =
+                i32::try_from(index).map_err(|_| format!("finger index overflow: {index}"))?;
+            line.push_str(&sample.params(&m.cell, identity, &[idx])?);
+        }
+        lines.push(line);
+        lines.extend(shifted.lines);
+    }
+    Ok(lines)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn passive_line(
+    name: &str,
+    nets: &str,
+    cell: &str,
+    width_nm: i64,
+    length_nm: i64,
+    multiplier: i32,
+    spice: &SpiceGeometry,
+    simulation: &Simulation,
+) -> Result<String, String> {
+    let mut line = format!("{name} {nets} {cell}");
+    if !spice.width.is_empty() {
+        line.push_str(&format!(
+            " {}={}",
+            spice.width,
+            length(i128::from(width_nm), simulation)?
+        ));
+    }
+    line.push_str(&format!(
+        " {}={}",
+        spice.length,
+        length(i128::from(length_nm), simulation)?
+    ));
+    line.push_str(&format!(" m={multiplier}"));
+    if !spice.parallel.is_empty() {
+        line.push_str(&format!(" {}={multiplier}", spice.parallel));
+    }
+    Ok(line)
+}
+
+/// The SPICE line for one device of a netlist module (`_device_line`).
+/// Matches [`Kind`] exhaustively with no `_` arm.
+pub fn device_line(
+    device: &Device,
+    net: &HashMap<String, String>,
+    pdk: Option<&Pdk>,
+) -> Result<String, String> {
+    let kind = device_kind(device)?;
+    let name = spice_name(device, pdk)?;
+    let terminals = devices::terminals(device).map_err(|e| e.to_string())?;
+    let mut net_parts = Vec::with_capacity(terminals.len());
+    for (_, terminal_net) in terminals {
+        let mapped = net
+            .get(terminal_net)
+            .ok_or_else(|| format!("unknown net {}", quoted(terminal_net)))?;
+        net_parts.push(mapped.as_str());
+    }
+    let nets = net_parts.join(" ");
+    let Some(value) = &device.kind else {
+        unreachable!("device_kind checked device.kind");
+    };
+    match kind {
+        Kind::Mosfet => {
+            let pdk = pdk.ok_or_else(|| format!("device {} needs a PDK", device.name))?;
+            let device::Kind::Mosfet(m) = value else {
+                unreachable!()
+            };
+            mosfet_line(&name, &nets, m, pdk, false, 1.0)
+        }
+        Kind::PdkResistor => {
+            let pdk = pdk.ok_or_else(|| format!("device {} needs a PDK", device.name))?;
+            let device::Kind::PdkResistor(r) = value else {
+                unreachable!()
+            };
+            let spice = pdk
+                .resistor_classes
+                .iter()
+                .find(|c| c.cell == r.cell)
+                .map(|c| &*c.spice)
+                .ok_or_else(|| format!("{} has no pdk_resistor cell {}", pdk.name, r.cell))?;
+            passive_line(
+                &name,
+                &nets,
+                &r.cell,
+                r.width_nm,
+                r.length_nm,
+                r.multiplier,
+                spice,
+                &pdk.simulation,
+            )
+        }
+        Kind::PdkCapacitor => {
+            let pdk = pdk.ok_or_else(|| format!("device {} needs a PDK", device.name))?;
+            let device::Kind::PdkCapacitor(c) = value else {
+                unreachable!()
+            };
+            let spice = pdk
+                .capacitor_classes
+                .iter()
+                .find(|cl| cl.cell == c.cell)
+                .map(|cl| &*cl.spice)
+                .ok_or_else(|| format!("{} has no pdk_capacitor cell {}", pdk.name, c.cell))?;
+            passive_line(
+                &name,
+                &nets,
+                &c.cell,
+                c.width_nm,
+                c.length_nm,
+                c.multiplier,
+                spice,
+                &pdk.simulation,
+            )
+        }
+        Kind::PdkDiode => {
+            let device::Kind::PdkDiode(diode) = value else {
+                unreachable!()
+            };
+            let spice = diode_spice(diode, pdk)?;
+            let pdk = pdk.expect("diode_spice requires a PDK");
+            let area_nm2 = i128::from(diode.width_nm) * i128::from(diode.length_nm);
+            let perim_nm = 2 * (i128::from(diode.width_nm) + i128::from(diode.length_nm));
+            Ok(format!(
+                "{name} {nets} {} {}={} {}={}",
+                diode.cell,
+                spice.area,
+                area(area_nm2, 1, &pdk.simulation)?,
+                spice.perimeter,
+                length(perim_nm, &pdk.simulation)?,
+            ))
+        }
+        Kind::IdealResistor => {
+            let device::Kind::IdealResistor(r) = value else {
+                unreachable!()
+            };
+            Ok(format!("{name} {nets} {}", ledare_literals::float(r.ohms)))
+        }
+        Kind::IdealCapacitor => {
+            let device::Kind::IdealCapacitor(c) = value else {
+                unreachable!()
+            };
+            Ok(format!(
+                "{name} {nets} {}",
+                ledare_literals::float(c.farads)
+            ))
+        }
+        Kind::IdealInductor => {
+            let device::Kind::IdealInductor(l) = value else {
+                unreachable!()
+            };
+            Ok(format!(
+                "{name} {nets} {}",
+                ledare_literals::float(l.henries)
+            ))
+        }
+        Kind::VoltageSource => {
+            let device::Kind::VoltageSource(v) = value else {
+                unreachable!()
+            };
+            Ok(format!("{name} {nets} {}", source_value(&v.value)))
+        }
+        Kind::CurrentSource => {
+            let device::Kind::CurrentSource(i) = value else {
+                unreachable!()
+            };
+            Ok(format!("{name} {nets} {}", source_value(&i.value)))
+        }
+        Kind::Vcvs => {
+            let device::Kind::Vcvs(e) = value else {
+                unreachable!()
+            };
+            Ok(format!("{name} {nets} {}", ledare_literals::float(e.gain)))
+        }
+        Kind::Vccs => {
+            let device::Kind::Vccs(g) = value else {
+                unreachable!()
+            };
+            Ok(format!(
+                "{name} {nets} {}",
+                ledare_literals::float(g.siemens)
+            ))
+        }
+    }
+}
+
+/// The cell of `device` and its number of units for Monte Carlo mismatch
+/// dealing. Matches [`Kind`] exhaustively.
+pub fn device_units(device: &Device) -> Result<Option<(String, usize)>, String> {
+    let kind = device_kind(device)?;
+    let Some(value) = &device.kind else {
+        unreachable!("device_kind checked device.kind");
+    };
+    match kind {
+        Kind::Mosfet => {
+            let device::Kind::Mosfet(m) = value else {
+                unreachable!()
+            };
+            let count = (i64::from(m.fingers) * i64::from(m.multiplier)).max(0) as usize;
+            Ok(Some((m.cell.clone(), count)))
+        }
+        Kind::PdkResistor => {
+            let device::Kind::PdkResistor(r) = value else {
+                unreachable!()
+            };
+            Ok(Some((r.cell.clone(), r.multiplier.max(0) as usize)))
+        }
+        Kind::PdkCapacitor => {
+            let device::Kind::PdkCapacitor(c) = value else {
+                unreachable!()
+            };
+            Ok(Some((c.cell.clone(), c.multiplier.max(0) as usize)))
+        }
+        Kind::PdkDiode
+        | Kind::IdealResistor
+        | Kind::IdealCapacitor
+        | Kind::IdealInductor
+        | Kind::VoltageSource
+        | Kind::CurrentSource
+        | Kind::Vcvs
+        | Kind::Vccs => Ok(None),
+    }
+}
+
+pub(crate) fn check_case_insensitive<'a>(
+    where_: &str,
+    names: impl IntoIterator<Item = &'a str>,
+) -> Result<(), String> {
+    let mut seen: HashMap<String, &'a str> = HashMap::new();
+    for name in names {
+        let other = *seen.entry(name.to_lowercase()).or_insert(name);
+        if other != name {
+            return Err(format!(
+                "{where_}: {} and {} differ only in case, which SPICE does not distinguish",
+                quoted(other),
+                quoted(name),
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// The SPICE subcircuit of each module, by module name (`subckt_names`).
+pub fn subckt_names(package: &Package) -> Result<HashMap<String, String>, String> {
+    let mut order: Vec<&str> = Vec::with_capacity(package.modules.len());
+    let mut subckts: HashMap<String, String> = HashMap::with_capacity(package.modules.len());
+    for m in &package.modules {
+        let subckt = match &m.body {
+            Some(module::Body::ExternalSpice(ext)) => ext.subckt.as_str(),
+            _ => m.name.as_str(),
+        };
+        if !subckts.contains_key(&m.name) {
+            order.push(m.name.as_str());
+        }
+        subckts.insert(m.name.clone(), subckt.to_string());
+    }
+    let mut seen: HashMap<String, &str> = HashMap::new();
+    for module_name in order {
+        let subckt = &subckts[module_name];
+        let other = *seen.entry(subckt.to_lowercase()).or_insert(module_name);
+        if other != module_name {
+            return Err(format!(
+                "modules {other} and {module_name} are both subcircuit {}, or \
+                 differ only in case, which SPICE does not distinguish",
+                quoted(subckt),
+            ));
+        }
+    }
+    Ok(subckts)
+}
+
+/// Checks that ngspice reads `subckt` as written (`_check_subckt`).
+pub fn check_subckt(module: &str, subckt: &str) -> Result<(), String> {
+    if let Some(reserved) = external_spice::reserved_subcircuit(subckt) {
+        return Err(format!(
+            "{module}: its subcircuit is named {}, {reserved}; rename it",
+            quoted(subckt),
+        ));
+    }
+    Ok(())
+}
+
+/// Checks that ngspice reads each net in `nets` as a net of `module`'s own
+/// (`_check_nets`): none named `temper` in any case, and none with a `.` whose
+/// prefix matches an `X`/`x` instance line in `lines`.
+pub fn check_nets<'a>(
+    module: &str,
+    nets: impl IntoIterator<Item = &'a str>,
+    lines: &[String],
+) -> Result<(), String> {
+    let mut calls: HashMap<String, &str> = HashMap::new();
+    for line in lines {
+        if (line.starts_with('X') || line.starts_with('x'))
+            && let Some(first) = line.split_whitespace().next()
+        {
+            calls.insert(first.to_lowercase(), first);
+        }
+    }
+    for name in nets {
+        if name.eq_ignore_ascii_case("temper") {
+            return Err(format!(
+                "{module}: ngspice crashes on a net named {}, which it reads \
+                 as an expression's temperature; rename it",
+                quoted(name),
+            ));
+        }
+        if let Some((first, _)) = name.split_once('.')
+            && let Some(call) = calls.get(&first.to_lowercase())
+        {
+            return Err(format!(
+                "{module}: the net {} is named as a node inside {call}, \
+                 which ngspice would join it to; rename it",
+                quoted(name),
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Default capacity of [`SpiceCache`]: how many modules of SPICE text a
+/// batch keeps parsed.
+pub const DEFAULT_CACHE_CAPACITY: usize = 16;
+
+fn fnv1a_pair(module: &str, spice: &str) -> u64 {
+    let mut hash: u64 = 0xcbf29ce484222325;
+    for byte in module
+        .as_bytes()
+        .iter()
+        .chain(std::iter::once(&0u8))
+        .chain(spice.as_bytes().iter())
+    {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x100000001b3);
+    }
+    hash
+}
+
+struct CacheEntry {
+    text_hash: u64,
+    module: String,
+    spice: String,
+    vocab: Vocabulary,
+    parsed: Arc<Spice>,
+}
+
+/// Bounded per-batch LRU cache of parsed [`external_spice::Spice`] modules,
+/// keyed on `(module, spice, vocabulary(pdk))`. Replaces Python's module-global
+/// `_PARSED` without global mutable state.
+///
+/// The cards of a fixture's extracted modules, of their blocks' extractions
+/// ([`SpiceCache::extracted`]), it gives where they are the cards that the
+/// grammar parses of their text, which is the card writer's text of them
+/// (ledare/toolbox/ngspice/compile/extracted.rs), so that every reader of an extracted
+/// module's cards reads the message's, and refuses where they aren't.
+pub struct SpiceCache {
+    capacity: usize,
+    entries: VecDeque<CacheEntry>,
+    extracted: HashMap<String, Arc<Extracted>>,
+    hits: usize,
+    misses: usize,
+}
+
+impl Default for SpiceCache {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl SpiceCache {
+    pub fn new() -> Self {
+        Self::with_capacity(DEFAULT_CACHE_CAPACITY)
+    }
+
+    pub fn with_capacity(capacity: usize) -> Self {
+        Self {
+            capacity,
+            entries: VecDeque::with_capacity(capacity),
+            extracted: HashMap::new(),
+            hits: 0,
+            misses: 0,
+        }
+    }
+
+    /// Gives the cards of `found`, a fixture's extracted modules by name
+    /// (`ExtractedFixture::extracted`), of a module whose text is the text of
+    /// its cards, where they are the cards that the grammar parses of it,
+    /// until the next fixture's.
+    pub fn extracted(&mut self, found: &HashMap<String, Arc<Extracted>>) {
+        self.extracted.clone_from(found);
+    }
+
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    pub fn hits(&self) -> usize {
+        self.hits
+    }
+
+    pub fn misses(&self) -> usize {
+        self.misses
+    }
+
+    /// Parses `spice` for `module` under `pdk`'s vocabulary, returning a
+    /// cached [`Arc<Spice>`] on hit. Parse errors are never cached. Of an
+    /// extracted module whose text `spice` is ([`SpiceCache::extracted`]),
+    /// its extraction's cards, where they are the cards that the grammar
+    /// parses of the text, as a pool's identity binds the text
+    /// (ledare/spec/runner/rounds.rs, `without_extractions`); refused, naming
+    /// the module, where they aren't, as where a card of the extraction is a
+    /// comment line that the text writes as a card's line.
+    pub fn get_or_parse(
+        &mut self,
+        module: &str,
+        spice: &str,
+        pdk: Option<&Pdk>,
+    ) -> Result<Arc<Spice>, String> {
+        let parsed = self.parse(module, spice, pdk)?;
+        let Some(found) = (self.extracted.get(module)).filter(|found| found.text == spice) else {
+            return Ok(parsed);
+        };
+        if Arc::ptr_eq(&parsed, &found.spice) {
+            return Ok(parsed);
+        }
+        same_cards(module, &found.spice, &parsed)?;
+        let cards = Arc::clone(&found.spice);
+        // The parse's entry keeps the extraction's cards, the same, so that
+        // the next reader's are held to them by their pointers.
+        if let Some(entry) = self.entries.back_mut()
+            && Arc::ptr_eq(&entry.parsed, &parsed)
+        {
+            entry.parsed = Arc::clone(&cards);
+        }
+        Ok(cards)
+    }
+
+    /// The text `spice` of `module` parsed under `pdk`'s vocabulary, of the
+    /// cache where it holds it, its entry the last used.
+    fn parse(
+        &mut self,
+        module: &str,
+        spice: &str,
+        pdk: Option<&Pdk>,
+    ) -> Result<Arc<Spice>, String> {
+        let vocab = external_spice::vocabulary(pdk)?;
+        let text_hash = fnv1a_pair(module, spice);
+        if let Some(pos) = self.entries.iter().position(|e| {
+            e.text_hash == text_hash && e.module == module && e.spice == spice && e.vocab == vocab
+        }) {
+            self.hits += 1;
+            let entry = self.entries.remove(pos).expect("position in bounds");
+            let found = Arc::clone(&entry.parsed);
+            self.entries.push_back(entry);
+            return Ok(found);
+        }
+        self.misses += 1;
+        let result = Arc::new(
+            external_spice::parse(module, spice, &vocab, false).map_err(|e| e.to_string())?,
+        );
+        if self.capacity > 0 {
+            self.entries.push_back(CacheEntry {
+                text_hash,
+                module: module.to_string(),
+                spice: spice.to_string(),
+                vocab,
+                parsed: Arc::clone(&result),
+            });
+            while self.entries.len() > self.capacity {
+                self.entries.pop_front();
+            }
+        }
+        Ok(result)
+    }
+}
+
+/// Parses `spice` for `module` with `pdk`'s vocabulary, consulting `cache` if
+/// provided.
+pub fn parsed(
+    module: &str,
+    spice: &str,
+    pdk: Option<&Pdk>,
+    cache: Option<&mut SpiceCache>,
+) -> Result<Arc<Spice>, String> {
+    if let Some(cache) = cache {
+        return cache.get_or_parse(module, spice, pdk);
+    }
+    let vocab = external_spice::vocabulary(pdk)?;
+    let parsed = external_spice::parse(module, spice, &vocab, false).map_err(|e| e.to_string())?;
+    Ok(Arc::new(parsed))
+}
+
+/// Shifts each finger card of an extracted [`Spice`] module by
+/// `gradient`.
+pub fn shift_external_spice(
+    module: &str,
+    spice: &Spice,
+    cards: &mut [Vec<String>],
+    after: &mut HashMap<usize, Vec<String>>,
+    fingers: &[Place],
+    gradient: &Gradient,
+) -> Result<(), String> {
+    let mut by_instance: HashMap<&str, &Place> =
+        fingers.iter().map(|p| (p.instance.as_str(), p)).collect();
+    let used = || {
+        std::iter::once(spice.subckt.as_str())
+            .chain(spice.pins.iter().map(String::as_str))
+            .chain(
+                spice
+                    .cards()
+                    .flat_map(|c| c.words.iter().map(String::as_str)),
+            )
+    };
+    let mut net_names = Names::new(used());
+    let mut instance_names = Names::new(used());
+    for (index, card) in spice.cards().enumerate() {
+        let Some(name) = card.name() else {
+            continue;
+        };
+        let Some(place) = by_instance.remove(name) else {
+            continue;
+        };
+        let nodes = card.nodes();
+        if !name.starts_with('X') || nodes.len() != 4 {
+            return Err(format!(
+                "{module}: line {}: {name} is no MOSFET's instance",
+                card.line,
+            ));
+        }
+        let shifted = shifted_with_names(
+            gradient,
+            place,
+            name,
+            [nodes[0], nodes[1], nodes[2], nodes[3]],
+            &mut net_names,
+            &mut instance_names,
+        );
+        let mut new_words = Vec::with_capacity(cards[index].len() + 1);
+        new_words.push(name.to_string());
+        new_words.extend(shifted.nodes);
+        if cards[index].len() > 5 {
+            new_words.extend_from_slice(&cards[index][5..]);
+        }
+        if shifted.scale != 1.0 {
+            new_words.push(format!("m={}", ledare_literals::float(shifted.scale)));
+        }
+        cards[index] = new_words;
+        after.insert(index, shifted.lines);
+    }
+    if !by_instance.is_empty() {
+        let mut missing: Vec<&str> = by_instance.keys().copied().collect();
+        missing.sort_unstable();
+        return Err(format!(
+            "{module} has no device {}, which have places",
+            missing.join(", "),
+        ));
+    }
+    Ok(())
+}
+
+/// Optional per-module context for [`module_lines`].
+#[derive(Default)]
+pub struct ModuleLinesContext<'a> {
+    pub fingers: Option<&'a [Place]>,
+    pub gradient: Option<&'a Gradient>,
+    pub mismatch: Option<&'a mut dyn Sample>,
+    pub path: &'a str,
+    pub stress_scale: Option<f64>,
+    pub stressed: Option<&'a mut Vec<Stressed>>,
+    pub counted: Option<&'a mut HashMap<String, Mosfets>>,
+    pub cache: Option<&'a mut SpiceCache>,
+}
+
+/// The SPICE lines of `module`.
+pub fn module_lines(
+    module: &Module,
+    pdk: Option<&Pdk>,
+    ports: &HashMap<String, Vec<String>>,
+    subckts: &HashMap<String, String>,
+    top: bool,
+    ctx: &mut ModuleLinesContext<'_>,
+) -> Result<Vec<String>, String> {
+    let prefix = if ctx.path.is_empty() {
+        String::new()
+    } else {
+        format!("{}/", ctx.path)
+    };
+    if let Some(module::Body::ExternalSpice(ext)) = &module.body {
+        if top {
+            return Err("the top module cannot be external SPICE".to_string());
+        }
+        let spice = parsed(&module.name, &ext.spice, pdk, ctx.cache.as_deref_mut())?;
+        check_subckt(&module.name, &spice.subckt)?;
+        if spice.subckt != ext.subckt {
+            return Err(format!(
+                "{}'s text defines {}, not its subcircuit, {}",
+                module.name, spice.subckt, ext.subckt,
+            ));
+        }
+        let mut cards: Vec<Vec<String>> = spice.cards().map(|c| c.words.clone()).collect();
+        let mut after: HashMap<usize, Vec<String>> = HashMap::new();
+        stress::apply_stress(
+            &module.name,
+            &spice,
+            &mut cards,
+            pdk,
+            ctx.stress_scale,
+            ctx.stressed.as_deref_mut(),
+        )?;
+        if let Some(counted) = ctx.counted.as_deref_mut() {
+            counted.insert(module.name.clone(), stress::count_mosfets(&spice, pdk)?);
+        }
+        if let (Some(fingers), Some(gradient)) = (ctx.fingers, ctx.gradient) {
+            shift_external_spice(
+                &module.name,
+                &spice,
+                &mut cards,
+                &mut after,
+                fingers,
+                gradient,
+            )?;
+        }
+        if let Some(mismatch) = ctx.mismatch.as_deref_mut() {
+            mismatch.deal(&module.name, &spice, &mut cards, &prefix)?;
+        }
+        let raw = spice.lines(Some(&cards));
+        let (header, rest) = raw.split_first().expect("spice.lines has header");
+        let (ends, body) = rest.split_last().expect("spice.lines has .ends");
+        let mut out = Vec::with_capacity(raw.len() + after.values().map(Vec::len).sum::<usize>());
+        out.push(header.clone());
+        for (index, card_line) in body.iter().enumerate() {
+            out.push(card_line.clone());
+            if let Some(extra) = after.get(&index) {
+                out.extend(extra.iter().cloned());
+            }
+        }
+        out.push(ends.clone());
+        return Ok(out);
+    }
+
+    let empty_netlist = Netlist::default();
+    let netlist = match &module.body {
+        Some(module::Body::Netlist(n)) => n,
+        _ => &empty_netlist,
+    };
+    check_case_insensitive(&module.name, netlist.nets.iter().map(String::as_str))?;
+    check_case_insensitive(
+        &module.name,
+        netlist
+            .instances
+            .iter()
+            .map(|i| i.name.as_str())
+            .chain(netlist.devices.iter().map(|d| d.name.as_str())),
+    )?;
+    let mut net: HashMap<String, String> = netlist
+        .nets
+        .iter()
+        .map(|n| (n.clone(), n.clone()))
+        .collect();
+    let grounds: Vec<&str> = module
+        .ports
+        .iter()
+        .filter(|p| p.role.as_known() == Some(port::Role::GROUND))
+        .map(|p| p.name.as_str())
+        .collect();
+    for name in &netlist.nets {
+        let lower = name.to_lowercase();
+        if (lower == "gnd" || lower == "0") && !(top && grounds.contains(&name.as_str())) {
+            return Err(format!(
+                "{}: SPICE treats a net named {} as global ground; rename it (e.g. vss)",
+                module.name,
+                quoted(name),
+            ));
+        }
+    }
+    let mut lines = Vec::new();
+    if top {
+        if module.kind.as_known() != Some(module::Kind::TESTBENCH) {
+            return Err(format!("top module {} is not a testbench", module.name));
+        }
+        if grounds.len() != 1 {
+            return Err(format!(
+                "testbench {} must have one GROUND port",
+                module.name
+            ));
+        }
+        net.insert(grounds[0].to_string(), "0".to_string());
+        lines.push(format!("* testbench {}", module.name));
+    } else {
+        check_subckt(&module.name, &module.name)?;
+        let port_list = module
+            .ports
+            .iter()
+            .map(|p| p.name.as_str())
+            .collect::<Vec<_>>()
+            .join(" ");
+        lines.push(format!(".subckt {} {port_list}", module.name));
+    }
+    for instance in &netlist.instances {
+        let connections: HashMap<&str, &str> = instance
+            .connections
+            .iter()
+            .map(|c| (c.port.as_str(), c.net.as_str()))
+            .collect();
+        let mod_ports = ports
+            .get(&instance.module)
+            .ok_or_else(|| format!("unknown module {}", quoted(&instance.module)))?;
+        let subckt = subckts
+            .get(&instance.module)
+            .ok_or_else(|| format!("unknown subcircuit for module {}", quoted(&instance.module)))?;
+        let mut conn_nets = Vec::with_capacity(mod_ports.len());
+        for port_name in mod_ports {
+            let wire = connections.get(port_name.as_str()).ok_or_else(|| {
+                format!(
+                    "instance {} missing connection for port {}",
+                    instance.name,
+                    quoted(port_name)
+                )
+            })?;
+            let mapped = net
+                .get(*wire)
+                .ok_or_else(|| format!("unknown net {}", quoted(wire)))?;
+            conn_nets.push(mapped.as_str());
+        }
+        lines.push(format!(
+            "X{} {} {subckt}",
+            instance.name,
+            conn_nets.join(" ")
+        ));
+    }
+    let mut by_device: HashMap<&str, Vec<&Place>> = HashMap::new();
+    for place in ctx.fingers.unwrap_or(&[]) {
+        by_device
+            .entry(place.device.as_str())
+            .or_default()
+            .push(place);
+    }
+    let mut net_names = Names::new(net.values().map(String::as_str));
+    let mut used_instances = Vec::with_capacity(netlist.instances.len() + netlist.devices.len());
+    for i in &netlist.instances {
+        used_instances.push(format!("X{}", i.name));
+    }
+    for d in &netlist.devices {
+        used_instances.push(spice_name(d, pdk)?);
+    }
+    let mut instance_names = Names::new(used_instances.iter().map(String::as_str));
+    let mut mosfets = 0usize;
+    for device in &netlist.devices {
+        let identity = format!("{prefix}{}", device.name);
+        let is_mosfet = matches!(device.kind, Some(device::Kind::Mosfet(_)));
+        if let (Some(_), Some(gradient)) = (ctx.fingers, ctx.gradient)
+            && is_mosfet
+        {
+            let pdk = pdk.ok_or_else(|| format!("device {} needs a PDK", device.name))?;
+            let places = by_device.remove(device.name.as_str()).unwrap_or_default();
+            mosfets += places.len();
+            lines.extend(finger_lines(
+                device,
+                &net,
+                pdk,
+                &places,
+                gradient,
+                &mut net_names,
+                &mut instance_names,
+                ctx.mismatch.as_deref_mut(),
+                &identity,
+            )?);
+            continue;
+        }
+        if is_mosfet {
+            mosfets += 1;
+        }
+        let mut line = device_line(device, &net, pdk)?;
+        if let (Some(mismatch), Some((cell, count))) =
+            (ctx.mismatch.as_deref_mut(), device_units(device)?)
+        {
+            let count_i32 =
+                i32::try_from(count).map_err(|_| format!("unit count overflow: {count}"))?;
+            let indices: Vec<i32> = (0..count_i32).collect();
+            line.push_str(&mismatch.params(&cell, &identity, &indices)?);
+        }
+        lines.push(line);
+    }
+    if !by_device.is_empty() {
+        let mut missing: Vec<&str> = by_device.keys().copied().collect();
+        missing.sort_unstable();
+        return Err(format!(
+            "{} has no MOSFET {}, which have places",
+            module.name,
+            missing.join(", "),
+        ));
+    }
+    check_nets(
+        &module.name,
+        netlist.nets.iter().map(|n| net[n].as_str()),
+        &lines,
+    )?;
+    if let Some(counted) = ctx.counted.as_deref_mut() {
+        counted.insert(
+            module.name.clone(),
+            Mosfets {
+                instances: mosfets,
+                fingers: 0,
+            },
+        );
+    }
+    if !top {
+        lines.push(format!(".ends {}", module.name));
+    }
+    Ok(lines)
+}
+
+/// The SPICE text of every module of a package as a
+/// subcircuit.
+pub fn subcircuits(
+    package: &Package,
+    pdk: &Pdk,
+    mut cache: Option<&mut SpiceCache>,
+) -> Result<String, String> {
+    let ideal: Vec<&str> = package
+        .modules
+        .iter()
+        .filter(|m| m.kind.as_known() != Some(module::Kind::MANUFACTURABLE))
+        .map(|m| m.name.as_str())
+        .collect();
+    if !ideal.is_empty() {
+        return Err(format!("{} cannot be manufactured", ideal.join(", ")));
+    }
+    let ports: HashMap<String, Vec<String>> = package
+        .modules
+        .iter()
+        .map(|m| {
+            (
+                m.name.clone(),
+                m.ports.iter().map(|p| p.name.clone()).collect(),
+            )
+        })
+        .collect();
+    let subckts = subckt_names(package)?;
+    let mut lines = Vec::new();
+    for module in &package.modules {
+        let mut ctx = ModuleLinesContext {
+            cache: cache.as_deref_mut(),
+            ..Default::default()
+        };
+        lines.extend(module_lines(
+            module,
+            Some(pdk),
+            &ports,
+            &subckts,
+            false,
+            &mut ctx,
+        )?);
+        lines.push(String::new());
+    }
+    Ok(lines.join("\n"))
+}

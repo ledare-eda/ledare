@@ -14,13 +14,13 @@ from typing import Any, cast
 
 from ledare import units
 from ledare.circuit import circuit_pb2
-from ledare.layout import dummies
+from ledare.layout import dummies, reference_netlist
 from ledare.layout.cell import Cell
 from ledare.layout.geometry import Rect
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.schematic.schematic import Block, Netlist, ground, inout, inp
-from ledare.sim.compile.subcircuits import subcircuits
+from ledare.toolbox.ngspice.compile.subcircuits import subcircuits
 
 
 def _stack(pdk: pdk_lib.Pdk) -> Block:
@@ -97,14 +97,14 @@ class DummiesTest(unittest.TestCase):
         )
         original = next(m for m in self.block.package.modules if m.name == self.leaf)
         self.assertEqual(len(original.netlist.devices), 2)
-        spice = dummies.netlist(
+        spice = reference_netlist.netlist(
             self.block.package, dummies.by_module(self._cells()), self.pdk.descriptor
         )
         dummy = next(line for line in spice.splitlines() if "dummy1" in line)
         self.assertRegex(dummy, r"^Xdummy1 d s d s ")
         # Without dummies, the schematic's netlist.
         self.assertEqual(
-            dummies.netlist(self.block.package, {}, self.pdk.descriptor),
+            reference_netlist.netlist(self.block.package, {}, self.pdk.descriptor),
             subcircuits(self.block.package, self.pdk.descriptor),
         )
 

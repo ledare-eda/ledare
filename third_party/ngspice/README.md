@@ -247,9 +247,9 @@ does. They would make good upstream reports; not reported.
 
 `@ngspice//:cards` ([`cards.c`](cards.c)) is ngspice's own reader of a deck's
 cards, which Ledare's copies of the PDKs' models and its extraction of their
-model bins read the PDKs' model text with (ledare/pdk/model_cards.py), so that
-what they edit and read is what ngspice reads, rather than an imitation of its
-reading:
+model bins read the PDKs' model text with
+(ledare/toolbox/ngspice/models/model_cards.py), so that what they edit and read
+is what ngspice reads, rather than an imitation of its reading:
 
 ```bash
 cards [--ngbehavior=<mode>] [--file=<path>]... [--kind=<prefix>]... <deck> <output>

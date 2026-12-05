@@ -33,7 +33,7 @@ a descriptor, the netlister or the PDK's models broke once:
   mismatch that it draws, and a device written a finger at a time must be
   the device.
 * Dealt mismatch: Ledare deals each device's random values by its identity
-  (ledare/sim/compile/mismatch.rs), into a copy of the models that takes them
+  (ledare/toolbox/ngspice/compile/mismatch.rs), into a copy of the models that takes them
   from each instance. A cell that the descriptor doesn't list would draw
   from ngspice's sequence again; the copy must vary as the PDK's models
   do, and a cell whose mismatch it adds, puts back, or Ledare estimates,
@@ -44,7 +44,7 @@ a descriptor, the netlister or the PDK's models broke once:
   "bizarre units"; a diode written the other way round, or at another
   scale, conducts reversed or at another capacitance.
 * Library sections: a deck includes each section from a file of its own
-  (ledare/pdk/sections.py), as `.lib` made ngspice read the whole
+  (ledare/toolbox/ngspice/models/sections.py), as `.lib` made ngspice read the whole
   library; it must simulate as the PDK's library does.
 * Stress: the extraction writes each finger's sa and sb, its diffusion's
   length on each side of its gate, in the netlists' unit of length, as
@@ -55,7 +55,7 @@ a descriptor, the netlister or the PDK's models broke once:
   where Ledare's copies of the models hold its estimate, at the scale that
   the netlister writes on the finger's instance.
 
-Each simulation is compiled by the deck compiler (ledare/sim/compile) and
+Each simulation is compiled by the deck compiler (ledare/toolbox/ngspice/compile) and
 simulated by the solver, as a pool's are (measured.py, `analysed`).
 
 Run for each PDK: conformance_test.py <pdk name>.
@@ -447,7 +447,7 @@ _NORMAL = statistics.NormalDist()
 def _dealt(seed: int, units: Sequence[str]) -> float:
     """The standard normal value that Monte Carlo sample `seed` deals a
     device of `units`, each "<path of instances>#<index>:<parameter>", as
-    the deck compiler deals it (ledare/sim/compile/mismatch.rs), computed
+    the deck compiler deals it (ledare/toolbox/ngspice/compile/mismatch.rs), computed
     here, the test's own, as ledare/sim/mismatch.py did until step 8 of
     proposals/done/measurement_api.md: each unit's value the inverse normal of a
     52-bit uniform value, half a step from either end, of a BLAKE2b hash of
@@ -507,7 +507,7 @@ def _drawn(condition: Condition) -> Condition:
     stress, by its descriptor without it (`Simulation.stress_subcircuits`),
     as no read-back of what ngspice simulated can tell those draws from the
     stress, which these benches' schematic instances, without sa and sb,
-    take none of (ledare/sim/compile/readback.rs). The models that it
+    take none of (ledare/toolbox/ngspice/compile/readback.rs). The models that it
     simulates with are the PDK's, and its netlist the same."""
     descriptor = pdk_pb2.Pdk()
     descriptor.CopyFrom(condition.pdk.descriptor)
@@ -878,7 +878,7 @@ class ConformanceTest(unittest.TestCase):
         resistor and an ideal capacitor, simulates the same, to the bit, at
         every passive corner of every MOSFET corner: no MOSFET's model
         reads a passive corner's parameters, so its deck takes the typical
-        passive corner's sections (ledare/sim/compile/deck.rs,
+        passive corner's sections (ledare/toolbox/ngspice/compile/deck.rs,
         `pdk_passives`), which
         this checks by simulating its deck with each passive corner's
         sections in their place. A PDK whose MOSFETs read them fails here."""
@@ -1324,7 +1324,7 @@ class ConformanceTest(unittest.TestCase):
 
         def plots(k: int) -> dict[str, bytes]:
             # Not the read-back of what ngspice simulated of Ledare's
-            # estimate of the stress (ledare/sim/compile/readback.rs), whose
+            # estimate of the stress (ledare/toolbox/ngspice/compile/readback.rs), whose
             # copies' delvto adds the stress's 0 to the mismatch's draw
             # times 0, which the PDK's libraries leave -0 where it draws
             # below 0.

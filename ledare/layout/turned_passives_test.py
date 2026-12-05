@@ -30,7 +30,13 @@ from python.runfiles import runfiles
 
 from ledare import units
 from ledare.circuit.external_spice import Card, number, parse, vocabulary
-from ledare.layout import dummies, extraction_check, gds, placed_rows_testing
+from ledare.layout import (
+    dummies,
+    extraction_check,
+    gds,
+    placed_rows_testing,
+    reference_netlist,
+)
 from ledare.layout.cell import Cell
 from ledare.layout.errors import LayoutError
 from ledare.layout.geometry import Rect
@@ -130,7 +136,7 @@ class TurnedPassivesTest(unittest.TestCase):
         own = frozenset(t.device for t in cell.turned) if turned is None else turned
         reference = work / "reference.spice"
         reference.write_text(
-            dummies.netlist(
+            reference_netlist.netlist(
                 block.package,
                 dummies.by_module(cell),
                 self.pdk.descriptor,

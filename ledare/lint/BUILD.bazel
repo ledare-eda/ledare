@@ -684,6 +684,15 @@ py_library(
     tags = ["manual"],
 )
 
+# The exception's targets alone may reach the toolbox: a framework target
+# that depends on the symmetry calibration's planner is held to the rule.
+py_library(
+    name = "toolbox_dep_fixture_through_exception",
+    srcs = ["testdata/names_no_pdk.py"],
+    data = ["//ledare/signoff/symmetry:plan_rust"],
+    tags = ["manual"],
+)
+
 py_library(
     name = "toolbox_dep_fixture_testonly",
     testonly = True,
@@ -700,6 +709,11 @@ pdk_names_refuses_toolbox_dep_test(
 pdk_names_refuses_toolbox_dep_test(
     name = "pdk_names_refuses_transitive_toolbox_dep_test",
     target_under_test = ":toolbox_dep_fixture_transitive",
+)
+
+pdk_names_refuses_toolbox_dep_test(
+    name = "pdk_names_refuses_toolbox_dep_through_exception_test",
+    target_under_test = ":toolbox_dep_fixture_through_exception",
 )
 
 pdk_names_refuses_toolbox_dep_unset_test(

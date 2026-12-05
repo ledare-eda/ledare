@@ -133,7 +133,7 @@ py_test(
         "//ledare/pdk:testing",
         "//ledare/schematic",
         "//ledare/signoff/matching:matching_report_py_pb2",
-        "//ledare/sim/compile:netlister_testing",
+        "//ledare/toolbox/ngspice/compile:netlister_testing",
         "//pdks/gf180mcuD:gf180mcuD_descriptor",
         "//pdks/sky130A:sky130A_descriptor",
         "@rules_python//python/runfiles",

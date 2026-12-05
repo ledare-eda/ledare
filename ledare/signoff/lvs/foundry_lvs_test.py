@@ -56,8 +56,8 @@ from ledare.schematic.schematic import (
 )
 from ledare.signoff import placed_rows
 from ledare.signoff.lvs import foundry_lvs_pb2
-from ledare.sim.compile.subcircuits import subcircuits
 from ledare.toolbox.lvs import lvs_check
+from ledare.toolbox.ngspice.compile.subcircuits import subcircuits
 
 PDK = ""
 FIXTURES = ""

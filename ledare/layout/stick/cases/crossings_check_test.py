@@ -30,7 +30,13 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from ledare.layout import dummies, extracted_marks, extraction_check, gds
+from ledare.layout import (
+    dummies,
+    extracted_marks,
+    extraction_check,
+    gds,
+    reference_netlist,
+)
 from ledare.layout.stick.cases import fixture_goldens
 from ledare.layout.tech import Tech
 from ledare.signoff.drc import drc_check
@@ -72,7 +78,9 @@ class CrossingsCheckTest(unittest.TestCase):
         self.assertEqual(drc.violations, 0, drc)
         drawn = dummies.by_module(cell)
         spice = directory / "schematic.spice"
-        spice.write_text(dummies.netlist(block.package, drawn, pdk.descriptor))
+        spice.write_text(
+            reference_netlist.netlist(block.package, drawn, pdk.descriptor)
+        )
         lvs = lvs_check.lvs_report(
             runfile(MAGIC),
             runfile(NETGEN),

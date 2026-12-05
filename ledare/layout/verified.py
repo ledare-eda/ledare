@@ -15,7 +15,13 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from ledare.layout import cell_pb2, extracted, extraction_check, turned
+from ledare.layout import (
+    cell_pb2,
+    extracted,
+    extraction_check,
+    reference_netlist,
+    turned,
+)
 from ledare.layout import dummies as dummies_lib
 from ledare.parallel import map_conditions
 from ledare.pdk import pdk as pdk_lib
@@ -60,7 +66,7 @@ def extract_verified(
     workdir.mkdir(parents=True, exist_ok=True)
     spice = workdir / "schematic.spice"
     spice.write_text(
-        dummies_lib.netlist(
+        reference_netlist.netlist(
             schematic.package,
             dummies or {},
             pdk.descriptor,

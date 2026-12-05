@@ -30,14 +30,21 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ledare.circuit import external_spice
-from ledare.layout import dummies, extracted_marks, extraction_check, gds, names
+from ledare.layout import (
+    dummies,
+    extracted_marks,
+    extraction_check,
+    gds,
+    names,
+    reference_netlist,
+)
 from ledare.layout.stick.cases import fixture_goldens
 from ledare.layout.tech import Tech
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.schematic import Block
 from ledare.signoff.drc import drc_check
-from ledare.sim.compile.subcircuits import subcircuits
 from ledare.toolbox.lvs import lvs_check
+from ledare.toolbox.ngspice.compile.subcircuits import subcircuits
 
 PDK = MAGIC = NETGEN = ""
 
@@ -177,7 +184,7 @@ class DiodesCheckTest(unittest.TestCase):
                 self.assertEqual(drc.violations, 0, drc)
                 spice = directory / "schematic.spice"
                 spice.write_text(
-                    dummies.netlist(
+                    reference_netlist.netlist(
                         block.package, dummies.by_module(cell), pdk.descriptor
                     )
                 )

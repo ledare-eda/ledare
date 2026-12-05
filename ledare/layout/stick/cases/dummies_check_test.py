@@ -25,7 +25,7 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from ledare.layout import dummies, gds
+from ledare.layout import dummies, gds, reference_netlist
 from ledare.layout.stick.cases import fixture_goldens
 from ledare.layout.tech import Tech
 from ledare.signoff.drc import drc_check
@@ -65,7 +65,7 @@ class DummiesCheckTest(unittest.TestCase):
                 self.assertEqual(drc.violations, 0, drc)
                 spice = directory / "schematic.spice"
                 spice.write_text(
-                    dummies.netlist(
+                    reference_netlist.netlist(
                         block.package, dummies.by_module(cell), pdk.descriptor
                     )
                 )

@@ -1,0 +1,74 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
+load("//LICENSES:lint.bzl", "license_check")
+
+# The ngspice simulator's merge (proposals/pdk_packages.md, "The simulator",
+# step 4): a stage's plan merged and its requests grouped into solver
+# sessions, those whose decks share every line but their testbenches' own
+# sources' DC values in one. The planning tool, which copies a round whose
+# work is done, stays the framework's (`//ledare/spec/merge`).
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare:internal"],
+)
+
+rust_library(
+    name = "merge",
+    srcs = [
+        "lib.rs",
+        "tests.rs",
+    ],
+    crate_name = "preparation_merge",
+    edition = RUST_EDITION,
+    deps = [
+        "//ledare/sim:session_rust_proto",
+        "//ledare/spec/merge:preparation_rust_proto",
+        "@crates//:sha2",
+        "@rrprd//:prost",
+    ],
+)
+
+rust_test(
+    name = "merge_test_rust",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":merge",
+    edition = RUST_EDITION,
+)
+
+# Merges a stage's plan and makes its sessions (simulation.bzl's
+# `LedareMerge`): the ngspice simulator's merge program
+# (`//ledare/toolbox/ngspice:merge`).
+rust_binary(
+    name = "preparation_merge",
+    srcs = ["main.rs"],
+    edition = RUST_EDITION,
+    deps = [
+        ":merge",
+        "@rrprd//:prost",
+    ],
+)
+
+# That the tool writes the bytes that the Python merging that it replaced
+# wrote, and fails where it failed.
+py_test(
+    name = "merge_test",
+    size = "small",
+    srcs = ["merge_test.py"],
+    data = [":preparation_merge"],
+    python_version = PYTHON_VERSION,
+    deps = [
+        "//ledare/sim:kernel_lib",
+        "//ledare/sim:session_py_pb2",
+        "//ledare/spec:preparation_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+license_check(name = "license_query")

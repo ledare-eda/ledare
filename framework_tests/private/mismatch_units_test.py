@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """That a real block's Monte Carlo samples deal the same units before and
-after layout (ledare/sim/compile/mismatch.rs): the identities that the
+after layout (ledare/toolbox/ngspice/compile/mismatch.rs): the identities that the
 deck compiler's netlist of the schematic deals, by the devices' paths of
 instances, are those that the units of its drawn fingers have
 (`places.units`), by the paths
@@ -40,7 +40,7 @@ from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick import diagram
 from ledare.pdk import testing as pdk_testing
 from ledare.schematic.schematic import Netlist, ground
-from ledare.sim.compile import netlister_testing
+from ledare.toolbox.ngspice.compile import netlister_testing
 
 BUFFER = block_lib.load("//blocks/buffer:buffer")
 PREAMP = block_lib.load("//blocks/preamp:preamp")

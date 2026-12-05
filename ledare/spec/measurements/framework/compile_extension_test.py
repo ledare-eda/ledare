@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """Parity and lazy-runfiles tests for the Rust `_compile` PyO3 extension
-(`//ledare/spec/measurements/framework:compile_extension`) and its thin Python
-wrapper (`compile_rust.py`, `:compile_rust_library`, proposals/done/measurement_api.md
-Step 4i):
+(`//ledare/toolbox/ngspice/compile:compile_extension`) and its thin Python
+wrapper (`compile_rust.py`, `:compile_rust_library`,
+proposals/done/measurement_api.md Step 4i):
 
 - Byte-for-byte equality of `_compile.compile_bytes` and
   `compile_rust.compile_bytes` against the standalone `:compile_rust` CLI across
@@ -50,7 +50,7 @@ from ledare.sim.mismatch import Estimated, Unit, Units
 from ledare.spec.conditions import Condition, nominal
 from ledare.spec.measurement_pb2 import NamedValue
 from ledare.spec.measurements import program, protocol_pb2
-from ledare.spec.measurements.framework import _compile, compile_rust
+from ledare.spec.measurements.framework import compile_rust
 from ledare.spec.measurements.framework.decode import fixture_view
 from ledare.spec.measurements.framework.protocol import condition_proto, fixture_proto
 from ledare.spec.measurements.harness import program as found_program
@@ -79,10 +79,11 @@ from ledare.spec.measurements.protocol import (
     state_proto,
 )
 from ledare.spec.measurements.roles_pb2 import Net
+from ledare.toolbox.ngspice.compile import _compile
 
 _GF = pdk_testing.load("gf180mcuD")
 _SKY = pdk_testing.load("sky130A")
-_COMPILER_RUST = own_path("ledare/spec/measurements/framework/compile_rust")
+_COMPILER_RUST = own_path("ledare/toolbox/ngspice/compile/compile_rust")
 _GF_CELL_DEVICES = own_path("pdks/gf180mcuD/gf180mcuD_cell_devices.binpb")
 _SKY_CELL_DEVICES = own_path("pdks/sky130A/sky130A_cell_devices.binpb")
 

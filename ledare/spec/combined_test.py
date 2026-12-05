@@ -2,9 +2,10 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """Solver sessions of several requests, as merging makes them
-(ledare/spec/merge): which requests share one, and that each request's
-results are the same in it, to the bit, as alone, Monte Carlo samples'
-too. The requests are the deck compiler's (ledare/sim/compile), each of a
+(ledare/toolbox/ngspice/merge): which requests share one, and that each
+request's results are the same in it, to the bit, as alone, Monte Carlo
+samples' too. The requests are the deck compiler's
+(ledare/toolbox/ngspice/compile), each of a
 simulation of a testbench at a condition, as a pool's are."""
 
 from __future__ import annotations
@@ -154,7 +155,7 @@ def _outputs(
     return found
 
 
-_MERGE = own_path("ledare/spec/merge/preparation_merge")
+_MERGE = own_path("ledare/toolbox/ngspice/merge/preparation_merge")
 
 
 @functools.cache

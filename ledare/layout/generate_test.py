@@ -25,7 +25,14 @@ from google.protobuf.message import Message
 from ledare import block as block_lib
 from ledare import units
 from ledare.circuit import circuit_pb2
-from ledare.layout import block_golden, cell_pb2, dummies, golden_pb2, turned
+from ledare.layout import (
+    block_golden,
+    cell_pb2,
+    dummies,
+    golden_pb2,
+    reference_netlist,
+    turned,
+)
 from ledare.layout.cell import Cell, from_library
 from ledare.layout.child_cells import Drawer
 from ledare.layout.drawers.diagram_drawer import DiagramLayout, DrawnLayout
@@ -95,8 +102,9 @@ class GenerateTest(unittest.TestCase):
 
     def test_lvss_netlist_is_the_one_of_the_layout_drawn(self) -> None:
         """LVS's netlist, which an action of its own writes of the circuit
-        as the draw step drew it (ledare/sim/reference_netlist.rs), is the
-        reference netlist of the layout drawn in process (`dummies.netlist`),
+        as the draw step drew it (ledare/toolbox/lvs/reference_netlist.rs), is
+        the reference netlist of the layout drawn in process
+        (`reference_netlist.netlist`),
         byte for byte: of the shared chain, its stages' dummies among it."""
         for pdk_name in testing.PDKS:
             pdk = pdk_testing.load(pdk_name)
@@ -105,7 +113,7 @@ class GenerateTest(unittest.TestCase):
                 library = drawn.cell.library(pdk.name)
                 self.assertEqual(
                     testing.built("chain", pdk_name).spice.read_text(),
-                    dummies.netlist(
+                    reference_netlist.netlist(
                         drawn.schematic.package,
                         dummies.by_module(drawn.cell),
                         pdk.descriptor,

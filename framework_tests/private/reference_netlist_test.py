@@ -3,7 +3,8 @@
 
 """LVS's netlist of a layout whose cells report a dummy, as the layout's
 action of its own writes it of the circuit as drawn
-(ledare/sim/reference_netlist.rs), against `dummies.netlist` of the cells
+(ledare/toolbox/lvs/reference_netlist.rs), against
+`reference_netlist.netlist` of the cells
 and the circuit that the layout's drawing wrote: the current DAC at five
 bits, whose cells report a dummy on each PDK. Ledare's shared chain reports
 none, so that a writer that dropped the dummies passed generate_test.py
@@ -17,7 +18,7 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ledare.circuit import circuit_pb2
-from ledare.layout import cell_pb2, dummies, turned
+from ledare.layout import cell_pb2, dummies, reference_netlist, turned
 from ledare.layout.cell import from_library
 from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
@@ -51,7 +52,7 @@ class ReferenceNetlistTest(unittest.TestCase):
                 )
                 self.assertEqual(
                     spice,
-                    dummies.netlist(
+                    reference_netlist.netlist(
                         package,
                         by_module,
                         pdk_testing.load(pdk_name).descriptor,

@@ -100,7 +100,8 @@ pub const SOLVER_OUTPUT_PREFIX: &str = "ledare/sim/sessions/solve/";
 
 /// The name of a session's result in the session's directory,
 /// `results/<digest>/` or `mismatch_results/<digest>/` of the solver
-/// target's outputs (ledare/sim/solver), beside its plots' Arrow files.
+/// target's outputs (ledare/toolbox/ngspice/solver), beside its plots'
+/// Arrow files.
 const SESSION_RESULT: &str = "session.binpb";
 
 /// What a file of a session's directory under the solver target's
@@ -137,7 +138,7 @@ fn session_file(child: &str) -> Option<SessionFile<'_>> {
 /// `mismatch_requests_<n>`), while leaving waveform result blobs undownloaded.
 pub const DOWNLOAD_REGEX: &str = r".*/(stage_[0-9]+\.binpb|(mismatch_)?requests_[0-9]+(/.*)?)$";
 
-/// How every simulator deck ends (`ledare/spec/merge/lib.rs`).
+/// How every simulator deck ends (`ledare/toolbox/ngspice/merge/lib.rs`).
 const DECK_END: &str = ".endc\n.end\n";
 
 /// Builds the `bazel query` expression for `patterns`: all simulation pools by
@@ -1826,10 +1827,11 @@ pub fn plan_without_identity_sha256(plan: &Preparation) -> String {
 /// `mismatch_requests_<n>` for the stage whose merged plan is `current`, given
 /// the prior stage's merged plan `previous` (`None` for stage 0).
 ///
-/// Mirrors `ledare/spec/merge/lib.rs::merge`: every digest newly added to
-/// `seen_requests` / `seen_mismatch_requests` in this stage was emitted either
-/// as a solo `<digest>.binpb` or as part of a new `CombinedSession` entry
-/// appended to `combined`, written under `<combined.digest>.binpb`.
+/// Mirrors `ledare/toolbox/ngspice/merge/lib.rs::merge`: every digest newly
+/// added to `seen_requests` / `seen_mismatch_requests` in this stage was
+/// emitted either as a solo `<digest>.binpb` or as part of a new
+/// `CombinedSession` entry appended to `combined`, written under
+/// `<combined.digest>.binpb`.
 pub fn stage_request_names(
     previous: Option<&Preparation>,
     current: &Preparation,
@@ -4031,7 +4033,8 @@ fn record_bijection(
 }
 
 /// Checks that a raw stage-of-entry `combined` slice is in the exact order
-/// that `preparation_merge::merge` writes (`ledare/spec/merge/lib.rs:496-528`):
+/// that `preparation_merge::merge` writes
+/// (`ledare/toolbox/ngspice/merge/lib.rs`):
 /// each `CombinedSession` has at least two strictly ascending `members`,
 /// `mismatch_models == false` entries precede `mismatch_models == true`
 /// entries, member digests are disjoint within each `(stage, mismatch_models)`

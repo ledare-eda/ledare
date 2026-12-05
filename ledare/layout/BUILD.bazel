@@ -952,6 +952,7 @@ py_test(
         ":dummies",
         ":errors",
         ":golden_py_pb2",
+        ":reference_netlist",
         ":turned",
         "//ledare:units",
         "//ledare/circuit:circuit_py_pb2",
@@ -1166,8 +1167,24 @@ py_library(
         ":cells",
         ":core_extension",
         "//ledare/circuit:circuit_py_pb2",
+    ],
+)
+
+# The reference netlist that LVS compares a layout with, written in a test's
+# or a tool's process (reference_netlist.py): apart from `:dummies`, whose
+# drawing the block under test loads, as it links the ngspice simulator's
+# deck compiler, which only testonly targets of the framework may depend on
+# (decisions/pdks_and_tools.md, "Ledare's non-test code names no PDK or PDK
+# package, ...").
+py_library(
+    name = "reference_netlist",
+    testonly = True,
+    srcs = ["reference_netlist.py"],
+    deps = [
+        ":dummies",
+        "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk:pdk_py_pb2",
-        "//ledare/sim/compile:subcircuits",
+        "//ledare/toolbox/ngspice/compile:subcircuits",
     ],
 )
 
@@ -1179,12 +1196,13 @@ py_test(
     deps = [
         ":cells",
         ":dummies",
+        ":reference_netlist",
         "//ledare:units",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:testing",
         "//ledare/schematic",
-        "//ledare/sim/compile:subcircuits",
+        "//ledare/toolbox/ngspice/compile:subcircuits",
         "//pdks/gf180mcuD:gf180mcuD_descriptor",
     ],
 )
@@ -1274,7 +1292,7 @@ py_test(
         "//ledare/schematic",
         "//ledare/schematic:parts",
         "//ledare/signoff:reports_py_pb2",
-        "//ledare/sim/compile:netlister_testing",
+        "//ledare/toolbox/ngspice/compile:netlister_testing",
         "//pdks/sky130A:sky130A_descriptor",
     ],
 )
@@ -1363,7 +1381,7 @@ _NOT_DRC = [
 _NOT_EXTRACT = [
     "ledare/layout/cell.py",
     "ledare/layout/dummies.py",
-    "ledare/sim/compile/subcircuits.py",
+    "ledare/toolbox/ngspice/compile/subcircuits.py",
 ]
 
 _NOT_LVS = _NOT_EXTRACT + [
@@ -1461,6 +1479,7 @@ py_library(
         ":dummies",
         ":extracted",
         ":extraction_check",
+        ":reference_netlist",
         ":turned",
         "//ledare:parallel",
         "//ledare/pdk",
@@ -1700,11 +1719,11 @@ py_test(
         "//ledare/sim:gradient",
         "//ledare/sim:kernel_lib",
         "//ledare/sim:mismatch",
-        "//ledare/sim/compile:netlister_testing",
         "//ledare/spec:conditions",
         "//ledare/spec/measurements",
         "//ledare/spec/measurements/framework:measured",
         "//ledare/spec/measurements/framework:protocol",
+        "//ledare/toolbox/ngspice/compile:netlister_testing",
         "//pdks/gf180mcuD:gf180mcuD_descriptor",
         "//pdks/gf180mcuD:gf180mcuD_library",
         "//pdks/sky130A:sky130A_descriptor",
@@ -1931,6 +1950,7 @@ py_test(
             ":extraction_check",
             ":gds",
             ":placed_rows_testing",
+            ":reference_netlist",
             ":turned",
             "//ledare:runfiles",
             "//ledare:units",
@@ -2324,7 +2344,6 @@ signoff_pool_inputs(
             "//ledare/signoff:programs",
             "//ledare/signoff/drc:drc_check",
             "//ledare/signoff/lvs:lvs_report_py_pb2",
-            "//ledare/sim/compile:subcircuits",
             "//ledare/spec",
             "//ledare/spec/measurements",
             "//ledare/spec/measurements/framework:measured",
@@ -2332,6 +2351,7 @@ signoff_pool_inputs(
             "//ledare/tests/chain_fixture:stage",
             "//ledare/tests/chain_fixture:testing",
             "//ledare/toolbox/lvs:lvs_check",
+            "//ledare/toolbox/ngspice/compile:subcircuits",
             "//third_party/python:protobuf",
             "@pypi//gdstk",
             "@pypi//numpy",

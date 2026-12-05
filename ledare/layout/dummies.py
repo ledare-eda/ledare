@@ -13,7 +13,8 @@ the schematic's are told of them:
 
 * LVS compares the layout with the circuit as drawn (`drawn`): the
   schematic's, each module's netlist with the dummies of its cell added
-  (`netlist`, the reference netlist that netgen reads), and each MIM
+  (the reference netlist that netgen reads, reference_netlist.py's
+  `netlist` in a test's process), and each MIM
   capacitor that its cell turns a quarter with its width and length
   swapped, as Magic reads them in the cell's frame (the crate `turned`'s
   `swap`, devices/turned.rs). LVS then
@@ -49,8 +50,6 @@ from __future__ import annotations
 from ledare.circuit import circuit_pb2
 from ledare.layout import _core
 from ledare.layout.cell import Cell
-from ledare.pdk import pdk_pb2
-from ledare.sim.compile.subcircuits import subcircuits
 
 # Each module's dummies, by the module's name: its cell's.
 ByModule = dict[str, list[circuit_pb2.Device]]
@@ -85,16 +84,3 @@ def drawn(
     hasn't, by the modules' names, or of a dummy named as a device or an
     instance of its module."""
     return _core.dummies_drawn(package, dummies, turned)
-
-
-def netlist(
-    package: circuit_pb2.Package,
-    dummies: ByModule,
-    pdk: pdk_pb2.Pdk,
-    turned: TurnedByModule | None = None,
-) -> str:
-    """The reference netlist that LVS compares a layout with: every module
-    of `package` as a subcircuit, with its cell's `dummies` and its turned
-    capacitors (see `drawn`), by the deck compiler's writer of SPICE, as a
-    layout's action writes it (`//ledare/sim:reference_netlist`)."""
-    return subcircuits(drawn(package, dummies, turned), pdk)

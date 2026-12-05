@@ -79,12 +79,12 @@ from ledare.signoff.symmetry import (
     symmetry_readings,
     symmetry_report_pb2,
 )
-from ledare.sim.compile.subcircuits import subcircuits
 from ledare.spec.conditions import nominal
 from ledare.spec.measurements.framework.measured import analysed
 from ledare.spec.measurements.measurement_type import Op
 from ledare.tests.chain_fixture import testing
 from ledare.toolbox.lvs import lvs_check
+from ledare.toolbox.ngspice.compile.subcircuits import subcircuits
 from third_party.drc import check as drc_program
 from third_party.drc import report_pb2, rules_pb2
 from third_party.drc.resources import configuration

@@ -683,7 +683,7 @@ arborium_crate.from_specs(
 )
 use_repo(arborium_crate, "arborium_crates")
 
-# BLAKE2b hashing for ledare/sim/compile's Monte Carlo mismatch dealing
+# BLAKE2b hashing for ledare/toolbox/ngspice/compile's Monte Carlo mismatch dealing
 # (proposals/done/measurement_api.md, Decided 4), in a crate repository of its own
 # so its digest/cpufeatures features never alter `@crates` or invalidate
 # `//ledare/toolbox/ngspice/solver:kernel`.

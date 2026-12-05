@@ -157,19 +157,20 @@ a test generates from the interpreter, and translate none of its code:
   from what they find, none of KLayout's source read; held to KLayout's recorded
   answers but where KLayout's arithmetic parts from the exact, each such case
   named in its tests.
-- ledare/sim/compile/mismatch.rs, `normal_inv_cdf`: the standard normal quantile
-  function written anew in pure Rust from the published three-region minimax
-  rational-approximation method and `PPND16` coefficient tables of Michael J.
-  Wichura, "Algorithm AS 241: The Percentage Points of the Normal Distribution,"
-  *Applied Statistics* 37(3), 1988, pp. 477–484; none of the paper's printed
-  Fortran listing or CPython's `statistics.NormalDist.inv_cdf` translated.
-- ledare/sim/compile/mismatch.rs, `exact_sum`: correctly rounded floating-point
-  summation written anew in pure Rust from the published adaptive floating-point
-  expansion algorithms (`Two-Sum`, `Grow-Expansion`, `Compress`) of Jonathan R.
-  Shewchuk, "Adaptive Precision Floating-Point Arithmetic and Fast Robust
-  Geometric Predicates," *Discrete & Computational Geometry* 18(3), 1997, pp.
-  305–363, with exact IEEE-754 round-to-nearest-even extraction; none of
-  CPython's `math_fsum` translated.
+- ledare/toolbox/ngspice/compile/mismatch.rs, `normal_inv_cdf`: the standard
+  normal quantile function written anew in pure Rust from the published
+  three-region minimax rational-approximation method and `PPND16` coefficient
+  tables of Michael J. Wichura, "Algorithm AS 241: The Percentage Points of the
+  Normal Distribution," *Applied Statistics* 37(3), 1988, pp. 477–484; none of
+  the paper's printed Fortran listing or CPython's
+  `statistics.NormalDist.inv_cdf` translated.
+- ledare/toolbox/ngspice/compile/mismatch.rs, `exact_sum`: correctly rounded
+  floating-point summation written anew in pure Rust from the published adaptive
+  floating-point expansion algorithms (`Two-Sum`, `Grow-Expansion`, `Compress`)
+  of Jonathan R. Shewchuk, "Adaptive Precision Floating-Point Arithmetic and
+  Fast Robust Geometric Predicates," *Discrete & Computational Geometry* 18(3),
+  1997, pp. 305–363, with exact IEEE-754 round-to-nearest-even extraction; none
+  of CPython's `math_fsum` translated.
 - ledare/signoff/measure/symmetry_plan.rs, `text`: a file's text as CPython's
   `Path.read_text` reads it, UTF-8 with its universal newlines, and the words of
   its `UnicodeDecodeError`, written anew from what the codec is observed to

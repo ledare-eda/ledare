@@ -130,7 +130,11 @@ rust_test(
 # check's calibration share (proposals/done/measurement_api.md, step 7): the
 # stages' transitions and plans, a plan held to its pool, its sessions read
 # and held to their read-back of the stress, and a map's bytes in upb's
-# order (upb_maps.rs).
+# order (upb_maps.rs). It links the ngspice simulator's deck compiler
+# (`//ledare/toolbox/ngspice/compile`), which it compiles each stage with:
+# with the symmetry calibration that reaches it, the dependency test's one
+# exception until step 6 of proposals/pdk_packages.md
+# (ledare/lint/pdk_names.bzl).
 rust_library(
     name = "prepared_rust",
     srcs = [
@@ -154,13 +158,13 @@ rust_library(
         "//ledare/pdk:estimates_rust",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/signoff:readings_rust",
-        "//ledare/sim/compile",
         "//ledare/sim/compile:compile_rust_proto",
         "//ledare/sim/compile:session_buffa_proto",
-        "//ledare/spec/measurements/framework:prepared_session",
         "//ledare/spec/runner",
         "//ledare/spec/runner:decode",
         "//ledare/spec/runner:preparation_rust_proto",
+        "//ledare/toolbox/ngspice/compile",
+        "//ledare/toolbox/ngspice/compile:prepared_session",
         "@crates//:buffa",
     ],
 )

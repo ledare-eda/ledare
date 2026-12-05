@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """Tests Ledare's estimate of a finger's stress, as its copies of a PDK's
-models write it into a MOSFET subcircuit (ledare/pdk/stress_models.py,
+models write it into a MOSFET subcircuit (ledare/toolbox/ngspice/models/stress_models.py,
 ledare/sim/stress.py), against BSIM4's own, which sky130A's cards have.
 
 A core finger simulated with SKY130's cards at a diffusion length moves,
@@ -38,14 +38,8 @@ from collections.abc import Iterator, Mapping
 from pathlib import Path
 
 from ledare.circuit import circuit_pb2
-from ledare.pdk import (
-    model_cards,
-    pdk_pb2,
-    section_files,
-    stress_estimates,
-    stress_models,
-)
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import pdk_pb2, section_files, stress_estimates
 from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import value_in
 from ledare.schematic import parts
@@ -55,6 +49,7 @@ from ledare.sim.gradient import Polarity
 from ledare.spec.conditions import Condition, nominal
 from ledare.spec.measurements.framework.measured import analysed
 from ledare.spec.measurements.measurement_type import Op
+from ledare.toolbox.ngspice.models import model_cards, stress_models
 
 # The other length, the estimate's reference here, and the lengths that
 # move a finger against it, a short one and a long one, in nm.
