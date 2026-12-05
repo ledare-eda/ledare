@@ -246,6 +246,44 @@ fn tied_paths_kept_stay_bounded_as_a_chain_grows() {
 }
 
 #[test]
+fn an_edge_that_would_grow_the_paths_kept_past_the_bound_drops_them() {
+    // 2200 variables, each before a hub, asked from, so that 2200 paths
+    // are kept, and a chain of 2200 more: an edge from the hub into the
+    // chain would grow each path by the whole chain, past the bound, so
+    // it drops them as it is added, and the distances stay the longest.
+    let count = 2200;
+    let sources: Vec<String> = (0..count).map(|i| format!("s{i}")).collect();
+    let chain: Vec<String> = (0..count).map(|i| format!("c{i}")).collect();
+    let hub = "hub".to_string();
+    let mut edges: Vec<(String, String, i64)> = sources
+        .iter()
+        .map(|s| (s.clone(), hub.clone(), 1))
+        .collect();
+    edges.extend((0..count - 1).map(|i| (chain[i].clone(), chain[i + 1].clone(), 1)));
+    let mut tied = Tied::new(&edges);
+    for source in &sources {
+        assert_eq!(tied.distance(source, &hub, false), Some(1));
+    }
+    assert_eq!(tied.classes.kept(), 2 * count);
+    tied.grow(&hub, &chain[0], 1);
+    let bound = KEPT_PER_CLASS * tied.classes.len() + KEPT_LEAST;
+    assert!(
+        tied.classes.kept() <= bound,
+        "{} past {bound}",
+        tied.classes.kept()
+    );
+    let last = &chain[count - 1];
+    assert_eq!(
+        tied.distance(&sources[0], last, false),
+        Some(count as i128 + 1)
+    );
+    assert_eq!(
+        tied.distance(&sources[count - 1], last, true),
+        Some(count as i128 + 1)
+    );
+}
+
+#[test]
 fn tied_class_paths_keep_sums_wider_than_an_edge() {
     let edges = [
         ("a", "b", i64::MAX),

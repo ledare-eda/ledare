@@ -34,6 +34,7 @@
 //! distances lower; the crate's overflow checks make anything past that
 //! panic rather than wrap.
 
+use std::cell::RefCell;
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BinaryHeap, HashMap, HashSet, VecDeque};
 use std::hash::Hash;
@@ -152,7 +153,7 @@ impl<K: Clone + Eq + Hash + Ord> Tied<K> {
                 between.push((p, q, x + i128::from(d) - y));
             }
         }
-        tied.classes.grow_wide(between);
+        tied.classes.grow_wide(between, usize::MAX);
         tied
     }
 
@@ -165,11 +166,12 @@ impl<K: Clone + Eq + Hash + Ord> Tied<K> {
         let (p, x) = self.at.get(a).cloned().unwrap_or((a.clone(), 0));
         let (q, y) = self.at.get(b).cloned().unwrap_or((b.clone(), 0));
         if p != q {
-            if self.classes.kept() > KEPT_PER_CLASS * self.classes.len() + KEPT_LEAST {
+            let bound = KEPT_PER_CLASS * self.classes.len() + KEPT_LEAST;
+            if self.classes.kept() > bound {
                 self.classes.forget();
             }
             self.classes
-                .grow_wide([(p, q, x + i128::from(distance) - y)]);
+                .grow_wide([(p, q, x + i128::from(distance) - y)], bound);
         }
     }
 
@@ -256,6 +258,19 @@ pub struct Growing<K> {
     // leaves.
     from: BTreeMap<usize, HashMap<usize, i128>>,
     to: BTreeMap<usize, HashMap<usize, i128>>,
+    // What a search keeps of each variable as it goes, by its index
+    // (`reached`), left empty between searches.
+    scratch: RefCell<Scratch>,
+}
+
+/// What `reached` keeps of each variable, by its index, as it searches:
+/// its path's length so far and whether it waits to be relaxed. Kept
+/// between searches, each of which empties what it filled, so that a
+/// search sets only the variables that it reaches.
+#[derive(Clone, Debug, Default)]
+struct Scratch {
+    lengths: Vec<Option<i128>>,
+    queued: Vec<bool>,
 }
 
 impl<K: Clone + Eq + Hash> Growing<K> {
@@ -272,6 +287,7 @@ impl<K: Clone + Eq + Hash> Growing<K> {
             places: HashMap::new(),
             from: BTreeMap::new(),
             to: BTreeMap::new(),
+            scratch: RefCell::default(),
         };
         growing.grow(edges);
         growing
@@ -291,12 +307,16 @@ impl<K: Clone + Eq + Hash> Growing<K> {
             edges
                 .into_iter()
                 .map(|(b, a, d)| (b.clone(), a.clone(), i128::from(d))),
+            usize::MAX,
         );
     }
 
     /// `grow`, of edges whose distances, as the paths between `Tied`'s
-    /// classes add them up, may pass 64 bits.
-    fn grow_wide(&mut self, edges: impl IntoIterator<Item = (K, K, i128)>) {
+    /// classes add them up, may pass 64 bits; the paths kept grown by at
+    /// most `work` relaxations in all, each edge out of a variable whose
+    /// path grew, past which every path kept is dropped instead (`forget`),
+    /// the edges held all the same.
+    fn grow_wide(&mut self, edges: impl IntoIterator<Item = (K, K, i128)>, mut work: usize) {
         let mut grown: Vec<(usize, usize, i128)> = Vec::new();
         for (before, after, distance) in edges {
             let (b, a) = (self.at(&before), self.at(&after));
@@ -317,12 +337,16 @@ impl<K: Clone + Eq + Hash> Growing<K> {
         }
         // Every edge is in place before any path grows, so that a path
         // grown through one changed edge goes on through the others.
+        let mut held = true;
         for paths in self.from.values_mut() {
-            lengthen(paths, grown.iter().copied(), &self.out);
+            held = held && lengthen(paths, grown.iter().copied(), &self.out, &mut work);
         }
         for paths in self.to.values_mut() {
             let changed = grown.iter().map(|&(b, a, d)| (a, b, d));
-            lengthen(paths, changed, &self.into);
+            held = held && lengthen(paths, changed, &self.into, &mut work);
+        }
+        if !held {
+            self.forget();
         }
     }
 
@@ -335,13 +359,20 @@ impl<K: Clone + Eq + Hash> Growing<K> {
             // A variable of no edge reaches itself alone.
             return (before == after).then_some(0);
         };
+        let scratch = &self.scratch;
         if anchor {
             let into = &self.into;
-            let paths = self.to.entry(a).or_insert_with(|| reached(a, into));
+            let paths = self
+                .to
+                .entry(a)
+                .or_insert_with(|| reached(a, into, &mut scratch.borrow_mut()));
             paths.get(&b).copied()
         } else {
             let out = &self.out;
-            let paths = self.from.entry(b).or_insert_with(|| reached(b, out));
+            let paths = self
+                .from
+                .entry(b)
+                .or_insert_with(|| reached(b, out, &mut scratch.borrow_mut()));
             paths.get(&a).copied()
         }
     }
@@ -358,10 +389,11 @@ impl<K: Clone + Eq + Hash> Growing<K> {
         if let Some(paths) = self.to.get(&a) {
             return paths.get(&b).copied();
         }
+        let mut scratch = self.scratch.borrow_mut();
         if anchor {
-            reached(a, &self.into).get(&b).copied()
+            reached(a, &self.into, &mut scratch).get(&b).copied()
         } else {
-            reached(b, &self.out).get(&a).copied()
+            reached(b, &self.out, &mut scratch).get(&a).copied()
         }
     }
 
@@ -400,15 +432,24 @@ impl<K: Clone + Eq + Hash> Growing<K> {
 
 /// The longest paths from the variable `start` along `edges`, each
 /// variable's edges by its index, by the index of the variable that each
-/// reaches: relaxed as `relax` relaxes them, by each variable's index
-/// rather than by hashing it, and kept of the variables reached alone, so
-/// that a path of one component doesn't keep the rest.
-fn reached(start: usize, edges: &[Vec<(usize, i128)>]) -> HashMap<usize, i128> {
-    let mut lengths: Vec<Option<i128>> = vec![None; edges.len()];
+/// reaches: relaxed as `relax` relaxes them, by each variable's index in
+/// `scratch` rather than by hashing it, and kept of the variables reached
+/// alone, so that a path of one component doesn't keep the rest. It sets
+/// only the variables that it reaches in `scratch`, and empties them
+/// again, so that a search of a small component costs no more than it.
+fn reached(
+    start: usize,
+    edges: &[Vec<(usize, i128)>],
+    scratch: &mut Scratch,
+) -> HashMap<usize, i128> {
+    if scratch.lengths.len() < edges.len() {
+        scratch.lengths.resize(edges.len(), None);
+        scratch.queued.resize(edges.len(), false);
+    }
+    let Scratch { lengths, queued } = scratch;
     lengths[start] = Some(0);
     let mut reached = vec![start];
     let mut queue = VecDeque::from([start]);
-    let mut queued = vec![false; edges.len()];
     queued[start] = true;
     while let Some(before) = queue.pop_front() {
         queued[before] = false;
@@ -429,7 +470,10 @@ fn reached(start: usize, edges: &[Vec<(usize, i128)>]) -> HashMap<usize, i128> {
     }
     reached
         .into_iter()
-        .map(|at| (at, lengths[at].expect("a reached variable has a path")))
+        .map(|at| {
+            let length = lengths[at].take().expect("a reached variable has a path");
+            (at, length)
+        })
         .collect()
 }
 
@@ -437,12 +481,14 @@ fn reached(start: usize, edges: &[Vec<(usize, i128)>]) -> HashMap<usize, i128> {
 /// the edges `changed`, each `(before, after, distance)`, which are in
 /// `edges` already, added or with their distances grown: each that
 /// lengthens the path to its `after`, or reaches it first, from a path to
-/// its `before`, and then on from there.
+/// its `before`, and then on from there; false, the paths part grown,
+/// where that takes more relaxations than `work` has left.
 fn lengthen(
     paths: &mut HashMap<usize, i128>,
     changed: impl Iterator<Item = (usize, usize, i128)>,
     edges: &[Vec<(usize, i128)>],
-) {
+    work: &mut usize,
+) -> bool {
     let mut queue = VecDeque::new();
     let mut queued = HashSet::new();
     for (before, after, distance) in changed {
@@ -457,7 +503,7 @@ fn lengthen(
             }
         }
     }
-    relax(paths, queue, edges);
+    relax(paths, queue, edges, work)
 }
 
 /// Relaxes the edges out of each variable in `queue`, whose paths grew, as
@@ -465,12 +511,14 @@ fn lengthen(
 /// adds up to more than nothing, the queue goes through each variable at
 /// most once in each of at most as many passes as there are variables
 /// (Bellman-Ford's bound), so that one past that many is such a cycle,
-/// which its caller checked that the edges don't have.
+/// which its caller checked that the edges don't have. Each edge relaxed
+/// takes one of `work`; false, the paths part relaxed, where none is left.
 fn relax(
     paths: &mut HashMap<usize, i128>,
     mut queue: VecDeque<usize>,
     edges: &[Vec<(usize, i128)>],
-) {
+    work: &mut usize,
+) -> bool {
     let mut queued: HashSet<usize> = queue.iter().copied().collect();
     let mut left = edges
         .len()
@@ -483,6 +531,10 @@ fn relax(
         queued.remove(&before);
         let base = *paths.get(&before).expect("a queued variable has a path");
         for &(after, distance) in &edges[before] {
+            let Some(left) = work.checked_sub(1) else {
+                return false;
+            };
+            *work = left;
             let length = base + distance;
             if paths.get(&after).is_none_or(|&known| known < length) {
                 paths.insert(after, length);
@@ -492,6 +544,7 @@ fn relax(
             }
         }
     }
+    true
 }
 
 /// What a linear objective's least over differences is (`optimum`): the
@@ -630,7 +683,7 @@ pub fn least_holding(
         let (before, after, distance) = edges[k];
         adjacency[after].push((before, -i128::from(distance)));
     }
-    let paths = reached(zero, &adjacency);
+    let paths = reached(zero, &adjacency, &mut Scratch::default());
     (0..variables).map(|v| paths.get(&v).copied()).collect()
 }
 
@@ -666,7 +719,8 @@ impl<'e> Flow<'e> {
             adjacency[before].push((after, i128::from(distance)));
         }
         let mut paths: HashMap<usize, i128> = (0..variables).map(|v| (v, 0)).collect();
-        relax(&mut paths, (0..variables).collect(), &adjacency);
+        let mut work = usize::MAX;
+        relax(&mut paths, (0..variables).collect(), &adjacency, &mut work);
         let point = (0..variables).map(|v| paths[&v]).collect();
         Flow {
             edges,

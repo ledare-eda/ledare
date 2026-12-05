@@ -454,19 +454,30 @@ fn a_cycle_closed_through_a_pinned_variable_is_found_as_given_all_at_once() {
     // given all at once.
     let steps: [(&str, &str, i64); 4] =
         [("p", "a", -10), ("a", "b", 5), ("b", "p", 0), ("p", "a", 0)];
-    let mut c = constraints(1, &[("p", 10)]);
-    for (k, &(a, b, d)) in steps.iter().enumerate() {
-        add(&mut c, a, b, d, &format!("step {k}"));
-        assert!(c.distance("a", "b").is_ok() || k == 3);
-        assert!(c.distance("a", "$zero").is_ok() || k == 3);
+    // Asked, between steps, the path back itself, kept, or only a
+    // variable's distance to itself, which keeps none, so that the path
+    // back is searched once.
+    for warm in [true, false] {
+        let mut c = constraints(1, &[("p", 10)]);
+        for (k, &(a, b, d)) in steps.iter().enumerate() {
+            add(&mut c, a, b, d, &format!("step {k}"));
+            if k < 3 {
+                if warm {
+                    assert!(c.distance("a", "b").is_ok());
+                    assert!(c.distance("a", "$zero").is_ok());
+                } else {
+                    assert_eq!(c.distance("b", "b"), Ok(Some(0)));
+                }
+            }
+        }
+        let mut fresh = constraints(1, &[("p", 10)]);
+        for (k, &(a, b, d)) in steps.iter().enumerate() {
+            add(&mut fresh, a, b, d, &format!("step {k}"));
+        }
+        let found = c.distance("a", "b");
+        assert!(found.is_err(), "{warm}: {found:?}");
+        assert_eq!(found, fresh.distance("a", "b"), "{warm}");
     }
-    let mut fresh = constraints(1, &[("p", 10)]);
-    for (k, &(a, b, d)) in steps.iter().enumerate() {
-        add(&mut fresh, a, b, d, &format!("step {k}"));
-    }
-    let found = c.distance("a", "b");
-    assert!(found.is_err(), "{found:?}");
-    assert_eq!(found, fresh.distance("a", "b"));
 }
 
 #[test]
