@@ -408,29 +408,41 @@ follower = fixture(
 
 #### What a fixture doesn't model
 
-A fixture's elements are linear and the same throughout a simulation: none
-changes its conductance during a transient, and none is controlled by a net's
-voltage. There is no switch, no controlled source and no behavioural source. So
-a fixture can't hold a neighbour of the block that switches or decides, as a
-sampling switch that opens, or a comparator and a DAC around a logic block. Two
-forms stand in for one:
+A fixture has no switch and no dependent source among its elements. Only the
+block under test and a `driver(...)`'s gates change their conductance with a
+voltage, only an independent source follows a waveform, and no element's value
+is a function of a net's voltage or of time. So a fixture can't hold a neighbour
+of the block that switches or decides, as a sampling switch that opens, or a
+comparator and a DAC around a logic block. Two forms stand in for one, each with
+limits:
 
 - **A node that is driven, then left to itself:** a resistor whose value is a
   parameter of its fixture, measured once at the switch's on resistance and once
-  at a resistance whose time constant with the node's capacitance is far longer
-  than the transient, `testbench(sampled, resistance = q("1 kohm"))` and
-  `testbench(sampled, resistance = q("100e6 ohm"))`. The large resistor gives
-  the node its level at DC and leaves it to itself in the transient. Neither run
+  at a large resistance, `testbench(sampled, resistance = q("1 kohm"))` and
+  `testbench(sampled, resistance = q("100e6 ohm"))`. The large resistor is no
+  open circuit. It gives the node a path at DC, and in the transient it still
+  carries a current, which moves the node toward the resistor's other end with
+  the time constant of the resistor and the node's capacitance: 100 megohm and 2
+  pF bring back 0.5 % of a difference in a microsecond. Choose the resistance
+  from the droop that the measurement allows. Where the block gives the node a
+  DC path of its own, as a transistor's junction does, the node's level at DC is
+  the two paths' divider, so read it at the operating point. Neither run
   simulates the moment of opening, and the open run starts from its own
   operating point, not from the state in which the other run ends.
-- **A loop through a neighbour:** a type of the block's own drives the block's
-  input with the decisions that the ideal neighbour would make if the block were
-  right ([measurement_types.md](measurement_types.md), "Drives"), and its
-  `extract` checks, at each decision's time, that the neighbour, given what the
-  block's simulated outputs present then, decides what was driven. Where every
-  decision agrees, the run is the closed loop's, as the circuit is
-  deterministic. Where one disagrees, the result says where the run left the
-  loop, not what the loop would have done after it. A search of several stages
+- **A loop through a neighbour:** a type of the block's own drives the
+  independent source on the block's input, with `drive(...)`
+  ([measurement_types.md](measurement_types.md), "Drives"), with the decisions
+  that the ideal neighbour would make if the block were right. Its `extract`
+  then checks, at each time at which the neighbour would sample, that the
+  neighbour, given what the block's simulated outputs present then, decides what
+  was driven. Agreement makes the run the closed loop's only so far as the
+  driven waveform is the neighbour's own: the run starts in the loop's initial
+  state, each decision is checked at the simulated edge that clocks the
+  neighbour, not at a nominal time, and it reaches the block's input after the
+  delay and with the edge that the neighbour would give it, which the type's
+  parameters state. Where a decision disagrees, the result says where the run
+  left the loop, not what the loop would have done after it. A search of several
+  stages
   ([measurement_types.md](measurement_types.md#a-search-of-several-stages)) can
   drive each stage from the last one's results instead.
 
