@@ -7417,13 +7417,13 @@ fn strip_cell_lower_bound_is_d4_invariant_past_2_to_53() {
     };
     let dyadic = dyadic_int(1).unwrap();
     let most = 1usize << 53;
-    let mut baseline: Option<Option<Option<u64>>> = None;
+    let mut baseline: Option<super::StripCellLowerBound> = None;
     for op in 0..8u8 {
         let tr: Vec<Rect> = base.iter().map(|&r| d4_rect(r, op)).collect();
         let union = build_piece_union(&tr, &mut DiagonalBudget::default()).expect("union");
-        let got = super::strip_cell_lower_bound_exceeds(&union, dyadic, 3, most);
+        let got = super::check_strip_cell_lower_bound(&union, dyadic, 3, most);
         assert!(
-            matches!(got, Some(Some(v)) if v > most as u64),
+            matches!(got, super::StripCellLowerBound::Exceeds(v) if v > most as u64),
             "op={op}: exact bound 2^53 + 1 + 1/64 must exceed 2^53, got {got:?}"
         );
         match baseline {
@@ -7440,8 +7440,8 @@ fn strip_cell_lower_bound_is_d4_invariant_past_2_to_53() {
     let tall_union = build_piece_union(&tall, &mut DiagonalBudget::default()).expect("tall union");
     let expected_lb = (1u64 << 53) - 8;
     let cap = (1usize << 53) - 9;
-    let got_lb = super::strip_cell_lower_bound_exceeds(&tall_union, dyadic_int(3).unwrap(), 3, cap);
-    assert_eq!(got_lb, Some(Some(expected_lb)));
+    let got_lb = super::check_strip_cell_lower_bound(&tall_union, dyadic_int(3).unwrap(), 3, cap);
+    assert_eq!(got_lb, super::StripCellLowerBound::Exceeds(expected_lb));
 }
 
 /// Unbounded (`MeshSize::Unbounded`) multi-pin bisection must check the
@@ -7783,12 +7783,11 @@ fn strip_cell_lower_bound_preserves_exact_integer_past_2_to_53() {
     let piece = [rect(0, 0, 1, target as i64)];
     let union = build_piece_union(&piece, &mut DiagonalBudget::default()).expect("union");
     let dyadic = dyadic_int(1).expect("unit dyadic");
-    let lb = super::strip_cell_lower_bound_exceeds(&union, dyadic, 3, (1u64 << 53) as usize)
-        .expect("strip lower bound must exceed 2^53");
-    assert_eq!(lb, Some(target));
+    let lb = super::check_strip_cell_lower_bound(&union, dyadic, 3, (1u64 << 53) as usize);
+    assert_eq!(lb, super::StripCellLowerBound::Exceeds(target));
     let err = crate::mesh::MeshMemoryError::Cells {
         most: (1u64 << 53) as usize,
-        counted: lb,
+        counted: Some(target),
         leaves: 0,
         bound: union.bound,
         shapes: 1,
@@ -7801,16 +7800,15 @@ fn strip_cell_lower_bound_preserves_exact_integer_past_2_to_53() {
         err.format_standalone()
     );
 
-    // A lower bound exceeding `u64::MAX` degrades cleanly to `None`
+    // A lower bound reaching `2^64` degrades cleanly to `ExceedsU64`
     // (`"at least 2^64 cells"`).
     let wide = [rect(0, 0, 1i64 << 40, 1i64 << 40)];
     let wide_union = build_piece_union(&wide, &mut DiagonalBudget::default()).expect("wide");
-    let huge = super::strip_cell_lower_bound_exceeds(&wide_union, dyadic, 3, MOST_CELLS)
-        .expect("2^74 must exceed MOST_CELLS");
-    assert_eq!(huge, None);
+    let huge = super::check_strip_cell_lower_bound(&wide_union, dyadic, 3, MOST_CELLS);
+    assert_eq!(huge, super::StripCellLowerBound::ExceedsU64);
     let huge_err = crate::mesh::MeshMemoryError::Cells {
         most: MOST_CELLS,
-        counted: huge,
+        counted: None,
         leaves: 0,
         bound: wide_union.bound,
         shapes: 1,
