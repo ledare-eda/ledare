@@ -18,6 +18,7 @@
 //! matching_reading.py sets them on table.py's. A guideline's line gets its
 //! basis here, as `_matching_basis_lines` gives it, not in the hazard loop.
 
+use circuit_rust_proto::ledare::match_group::Geometry;
 use estimated_figure_rust_proto::ledare::EstimatedFigure;
 use listing::{Dict, Entry, Taken};
 use matching_reading::{CHECK, apply_known, apply_taking, as_taken, mark_known, rules_of};
@@ -43,7 +44,8 @@ mod tests;
 
 /// The matching rule that a group's waivers of the keep-off concern,
 /// GF180MCU's MP.10 (`_NO_UNRELATED`).
-const NO_UNRELATED: &str = "no unrelated conductors";
+pub(crate) const NO_UNRELATED: &str =
+    match_properties::geometry(Geometry::NO_UNRELATED_CONDUCTORS).word;
 
 /// The reader of Ledare's estimates whose listing the line's are
 /// (`matching_estimates_listing`), as `--estimate-reader` names it.
@@ -65,7 +67,7 @@ pub const CROSSING: &str = "crossing";
 const SIZES: &str = "Non-minimum size";
 
 /// The rule that the non-minimum size is, and that an estimate holds.
-const SIZE_RULE: &str = "non-minimum size";
+const SIZE_RULE: &str = match_properties::geometry(Geometry::NON_MINIMUM_SIZE).word;
 
 /// What the guideline line adds of its scope (`_matching_basis_lines`).
 const SCOPE: &str =
@@ -261,8 +263,8 @@ fn left_sentence(omitted: &Omitted) -> Sentence {
     }
 }
 
-/// A listed item, "M2/M1: dummies", as the report names its group's rule,
-/// "M1/M2: dummies": its group's name normalized as the test reads it
+/// A listed item, "M2/M1: end_dummies", as the report names its group's
+/// rule, "M1/M2: end_dummies": its group's name normalized as the test reads it
 /// (`matching_rules::normal_name`); None of one that isn't a group and a
 /// rule.
 pub(crate) fn normal_item(item: &str) -> Option<String> {
@@ -303,7 +305,7 @@ fn holds(quantity: &str, limit: f64, unchecked: &str) -> bool {
 /// its bound.
 type Listings = Dict<(String, Option<f64>)>;
 
-/// Each group's rules as items, "M1/M2: dummies" each (`RULE`), with what
+/// Each group's rules as items, "M1/M2: end_dummies" each (`RULE`), with what
 /// the report measured of it, and each drawing's conductors over or under
 /// it (`CROSSING`); a group that isn't checked an item of its own, with why
 /// (`GROUP`). A figure holds a rule as `holds` says; its ratio is to that
@@ -407,9 +409,10 @@ fn items(report: &MatchingReport, listings: &Listings) -> Vec<Item> {
 
 /// The notes of the rules that `groups` fall short of as in their holders'
 /// cells by themselves (`Group.inner`), one of each holder in the order
-/// that its first group comes, "`X1:M1/M2` (dummies) falls short as in X1's
-/// cell by itself, which its block's own test checks", as table.py's
-/// `matching_line` words them: the line's words of them, and the gate's.
+/// that its first group comes, "`X1:M1/M2` (end dummies) falls short as in
+/// X1's cell by itself, which its block's own test checks", each rule by
+/// its label (`label`), as table.py's `matching_line` words them: the
+/// line's words of them, and the gate's.
 /// The holder is the first instance of the group's path (X1 of
 /// "X1/X3:M1/M2").
 pub fn inner_notes(groups: &[Group]) -> Vec<String> {
@@ -418,7 +421,8 @@ pub fn inner_notes(groups: &[Group]) -> Vec<String> {
         let name = group.name.as_str();
         let path = name.split_once(':').map_or(name, |(path, _)| path);
         let holder = path.split_once('/').map_or(path, |(first, _)| first);
-        let words = format!("{} ({})", code(name), and(&group.inner));
+        let rules: Vec<&str> = group.inner.iter().map(|rule| label(rule)).collect();
+        let words = format!("{} ({})", code(name), and(&rules));
         match inner.iter_mut().find(|(h, _)| *h == holder) {
             Some((_, found)) => found.push(words),
             None => inner.push((holder, vec![words])),
@@ -434,6 +438,12 @@ pub fn inner_notes(groups: &[Group]) -> Vec<String> {
             )
         })
         .collect()
+}
+
+/// A rule in prose, its label: "end dummies" of `end_dummies`, as a level's
+/// label names it; a rule that names no property itself.
+pub(crate) fn label(rule: &str) -> &str {
+    match_properties::label_of(rule).unwrap_or(rule)
 }
 
 /// The drawing whose conductors a crossing's item is of: its place's, ""
@@ -518,7 +528,7 @@ pub fn matching_line(
     let held_by: Vec<(&str, &EstimatedFigure)> = estimated
         .items
         .iter()
-        .map(|(_, e)| (SIZE_RULE, e))
+        .map(|(_, e)| (label(SIZE_RULE), e))
         .collect();
     let mut given_sentences = Vec::new();
     for (name, e) in &estimated.items {
@@ -576,7 +586,7 @@ pub fn matching_line(
         ..CheckedBy::default()
     };
     for (name, e) in &estimated.items {
-        let mut found = held(e, SIZE_RULE, &taken);
+        let mut found = held(e, label(SIZE_RULE), &taken);
         found.ledares = vec![Figure {
             name: String::new(),
             value: limits.get(name).copied().unwrap_or(0.0),
@@ -1066,7 +1076,8 @@ pub fn problems_of_line(line: &Line) -> Vec<String> {
                     .any(|i| i.role == RULE && i.over && i.item == named && i.quantity == *rule);
                 if !over {
                     found.push(format!(
-                        "its group `{}` falls short of {rule} as in its holder's cell, of no over rule",
+                        "its group `{}` falls short of `{rule}` as in its holder's cell, of no over \
+                         rule",
                         group.name
                     ));
                 }
@@ -1237,7 +1248,7 @@ fn estimate_problems(line: &Line, by: &CheckedBy) -> Vec<String> {
     let mut found = Vec::new();
     for held in &by.estimates {
         let one = matches!(held.ledares.as_slice(), [figure] if figure.name.is_empty());
-        if held.holds != SIZE_RULE || held.unit != "times the least" || !one {
+        if held.holds != label(SIZE_RULE) || held.unit != "times the least" || !one {
             found.push(format!("its estimate {} isn't of the sizes", held.estimate));
         }
         let short = line

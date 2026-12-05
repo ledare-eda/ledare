@@ -22,21 +22,21 @@ known_violation {
   check: "matching"
   pdk: "gf180mcuD"
   why: "a test of known mismatches: the pair's halves side by side"
-  item { name: "M2/M1: common centroid" }
+  item { name: "M2/M1: common_centroid" }
 }
 
 known_violation {
   check: "matching"
   pdk: "gf180mcuD"
   why: "the pair shares its source, between its halves"
-  item { name: "M2/M1: current direction" }
+  item { name: "M2/M1: current_direction" }
 }
 
 known_violation {
   check: "matching"
   pdk: "gf180mcuD"
   why: "nothing beside the row's ends"
-  item { name: "M2/M1: dummies" }
+  item { name: "M2/M1: end_dummies" }
 }
 
 known_violation {
@@ -51,14 +51,14 @@ known_violation {
   pdk: "gf180mcuD"
   why: "side by side, the halves' drains couple unalike to the source they "
        "share"
-  item { name: "M2/M1: same coupling" }
+  item { name: "M2/M1: equal_coupling_per_unit" }
 }
 
 guideline_decline {
   check: "matching"
   pdk: "gf180mcuD"
   why: "a test of known mismatches at the least length"
-  item { name: "M2/M1: non-minimum size" }
+  item { name: "M2/M1: non_minimum_size" }
 }
 
 guideline_decline {

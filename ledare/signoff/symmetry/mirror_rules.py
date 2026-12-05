@@ -19,12 +19,13 @@ from collections.abc import Iterable
 from ledare.circuit import circuit_pb2
 
 # The parasitic rules of matched groups, by the name that reports give
-# them, with the explicit proto intents that ask for them. A target lists
-# the coupling's shortfalls under `symmetry` in its `known_violations`,
-# "M1/M2: same coupling", and the drops', a check of their own, under
-# `drops`, by group, "M1/M2".
-DROPS = "same drops"
-COUPLING = "same coupling"
+# them, their intents' words (ledare/circuit/match_properties.rs), with the
+# explicit proto intents that ask for them. A target lists the coupling's
+# shortfalls under `symmetry` in its `known_violations`,
+# "M1/M2: equal_coupling_per_unit", and the drops', a check of their own,
+# under `drops`, by group, "M1/M2".
+DROPS = "wiring_drop_match"
+COUPLING = "equal_coupling_per_unit"
 RULES = {
     DROPS: circuit_pb2.MatchGroup.WIRING_DROP_MATCH,
     COUPLING: circuit_pb2.MatchGroup.EQUAL_COUPLING_PER_UNIT,

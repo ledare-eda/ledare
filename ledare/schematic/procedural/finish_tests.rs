@@ -214,8 +214,9 @@ fn an_intent_that_its_words_refuse_at_its_place() {
     let words = script(&declarations(parts(), vec![minimal_match(&["dummies"])]));
     assert!(
         words.starts_with(&format!(
-            "{PATH}:7:1: minimal_match: `without` names `dummies`, which is no geometric intent: \
-             they are unit_devices, gate_direction, "
+            "{PATH}:7:1: minimal_match: `without` names `dummies`, which is no geometric intent \
+             but the matching report's former name for `end_dummies`: write `end_dummies`; they \
+             are unit_devices, gate_direction, "
         )),
         "{words}"
     );

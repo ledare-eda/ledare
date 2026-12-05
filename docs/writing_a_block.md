@@ -1570,19 +1570,19 @@ mismatch as the block takes them. The moderate and precise helpers emit those
 requirements by default. It reads two checks from the target's exceptions file
 (below): `symmetry`, a parasitic that differs from its mirror image's, as the
 report names it, `capacitance between M1.d and vss`, and a group's coupling,
-`M0/M1/M2: same coupling`; and `drops`, a group whose drops fall short, or whose
-members are off at the typical state, `M1/M2`. A mirrored capacitance comparison
-is always named by the lexicographically first of the two net pairs, even when
-that side is `0 fF` and has no capacitor card in the extracted netlist; if a
-`known_violation` entry lists the mirror-image name, the symmetry test fails and
-names the canonical comparison to copy in its place. It passes if exactly those
-fall short, each with why (`known_violation` with `check: "symmetry"` or
-`"drops"`). The drops are a check of their own, as they alone read a DC state: a
-block whose spec declares none, and whose groups ask for them, names them in an
-`unchecked` entry once (`check: "drops"`), which the test requires there and
-refuses where the spec declares a DC state or no group asks for the drops, and
-it reports them unchecked. Without symmetric or mirrored pairs, or matched
-groups, it passes trivially.
+`M0/M1/M2: equal_coupling_per_unit`; and `drops`, a group whose drops fall
+short, or whose members are off at the typical state, `M1/M2`. A mirrored
+capacitance comparison is always named by the lexicographically first of the two
+net pairs, even when that side is `0 fF` and has no capacitor card in the
+extracted netlist; if a `known_violation` entry lists the mirror-image name, the
+symmetry test fails and names the canonical comparison to copy in its place. It
+passes if exactly those fall short, each with why (`known_violation` with
+`check: "symmetry"` or `"drops"`). The drops are a check of their own, as they
+alone read a DC state: a block whose spec declares none, and whose groups ask
+for them, names them in an `unchecked` entry once (`check: "drops"`), which the
+test requires there and refuses where the spec declares a DC state or no group
+asks for the drops, and it reports them unchecked. Without symmetric or mirrored
+pairs, or matched groups, it passes trivially.
 
 The electromigration test holds the current in the layout's wires and cuts, at
 each DC state and over each activity's period that the spec declares, simulated
@@ -1840,11 +1840,11 @@ fall short of the PDK's least against its channels, `substrate` or
 `contact_coverage`, a net and a layer whose shapes run further without a contact
 than the PDK allows, `vdd: diff`, `vss: li`, the last three of which the
 sign-off test reads, all of which hold a figure; `matching`, a group and a
-geometric rule, `M1/M2: dummies`; `symmetry`, a parasitic or a group's coupling;
-`drops`, a group, `M1/M2`; `drc`, a rule of DRC's decks as the DRC test prints
-it, its name in its deck's report (`M1.1`) or Magic's description of it;
-`antenna`, a hazard that a deck answers, which DRC's action runs too, a rule in
-the same form, which the DRC test tells from DRC's own by the PDK's answer
+geometric rule, `M1/M2: end_dummies`; `symmetry`, a parasitic or a group's
+coupling; `drops`, a group, `M1/M2`; `drc`, a rule of DRC's decks as the DRC
+test prints it, its name in its deck's report (`M1.1`) or Magic's description of
+it; `antenna`, a hazard that a deck answers, which DRC's action runs too, a rule
+in the same form, which the DRC test tells from DRC's own by the PDK's answer
 (`ANT.16_i_ANT.2` on gf180mcuD, `.met1.1` on sky130A); `postlayout`, a test of
 the spec and an expectation, `delay: energy`, as the qualification table names
 its rows, which falls short after layout at any of its conditions; `well_bias`,
@@ -2141,21 +2141,21 @@ known_violation {
   pdk: "sky130A"
   why: "a plain pair: the quad decides too slowly (README.md)"
   item { name: "M1/M2: interdigitation" }
-  item { name: "M1/M2: common centroid" }
+  item { name: "M1/M2: common_centroid" }
 }
 
 known_violation {
   check: "matching"
   pdk: "sky130A"
   why: "the pair's row ends on the tail: its dummies' gates would be routed (README.md)"
-  item { name: "M1/M2: dummies" }
+  item { name: "M1/M2: end_dummies" }
 }
 
 known_violation {
   check: "matching"
   pdk: "sky130A"
   why: "the clock's and vdd's columns run over the pair's gates"
-  item { name: "M1/M2: no unrelated conductors" }
+  item { name: "M1/M2: no_unrelated_conductors" }
 }
 
 unchecked {
@@ -2165,20 +2165,23 @@ unchecked {
 ```
 
 A group is named by its members joined by `/`, in any order, and a group of a
-block placed in this one by its instance's path, `X1:M1/M2: same metal`; the
-matching test reads the rules of `RULES` in
-`ledare/signoff/matching/matching_rules.py`, under `matching`, and the symmetry
-test the coupling, `M1/M2: same coupling`, under `symmetry`, and the drops, by
-group, `M1/M2`, under `drops`, of the block's own groups (`RULES` in
-`ledare/signoff/symmetry/mirror.py`); every entry needs a reason. Each test then
-passes if the items that it reads that fall short are exactly those listed, and
-names any other one that does, and any listed one that doesn't, by its item as
-the exceptions file takes it, so copy it from the failure. They aren't tagged
-manual: the group's other rules, and the other groups, stay checked, so that a
-change that draws the pair otherwise is still caught. A reason says why this
-group falls short of this rule, as the StrongARM's and the double tail's
-exceptions files do: a missing dummy at a row's end, which the block can put
-there with `row(..., dummies=1)` (see "Dummies" in
+block placed in this one by its instance's path,
+`X1:M1/M2: equal_metal_coverage`; a rule by its intent's word, the word that
+`without` and `electrical` take
+([intents.md](intents.md#matching-helpers-and-overrides)). The matching test
+reads the geometric rules under `matching`, and the symmetry test the coupling,
+`M1/M2: equal_coupling_per_unit`, under `symmetry`, and the drops, by group,
+`M1/M2`, under `drops`, of the block's own groups; every entry needs a reason.
+The exceptions file's validation refuses a rule that names no intent, and names
+the word for a report's former name for one (`dummies` for `end_dummies`). Each
+test then passes if the items that it reads that fall short are exactly those
+listed, and names any other one that does, and any listed one that doesn't, by
+its item as the exceptions file takes it, so copy it from the failure. They
+aren't tagged manual: the group's other rules, and the other groups, stay
+checked, so that a change that draws the pair otherwise is still caught. A
+reason says why this group falls short of this rule, as the StrongARM's and the
+double tail's exceptions files do: a missing dummy at a row's end, which the
+block can put there with `row(..., dummies=1)` (see "Dummies" in
 [layout.md](layout.md#dummies)), or one at the axis, where the two sides' nets
 differ, which dummies at the row's ends don't reach, is fixed differently.
 

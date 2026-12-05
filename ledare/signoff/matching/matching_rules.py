@@ -28,28 +28,40 @@ LEVELS: tuple[Level, ...] = ("minimal", "moderate", "precise")
 # same well" (circuit/intents.py's `geometric_grade`).
 WITHOUT = " without "
 
+# Each rule is its intent's word (ledare/circuit/match_properties.rs).
 RULES: dict[str, Level] = {
-    "unit devices": "minimal",
-    "gate direction": "minimal",
-    "distance": "minimal",
-    "current direction": "moderate",
+    "unit_devices": "minimal",
+    "gate_direction": "minimal",
+    "proximity": "minimal",
+    "current_direction": "moderate",
     "interdigitation": "moderate",
-    "dummies": "moderate",
-    "same diffusion lengths": "moderate",
-    "same metal": "moderate",
-    "common centroid": "precise",
-    "dispersion": "precise",
-    "compactness": "precise",
-    "same well edges": "precise",
-    "no unrelated conductors": "precise",
+    "end_dummies": "moderate",
+    "equal_diffusion_lengths": "moderate",
+    "equal_metal_coverage": "moderate",
+    "common_centroid": "precise",
+    "equal_second_moments": "precise",
+    "compact_placement": "precise",
+    "equal_well_edges": "precise",
+    "no_unrelated_conductors": "precise",
     # Moderate's and minimal's too, last, as their intents' numbers are,
     # which order a group's rules (circuit/canonical.py).
-    "no MIM above": "moderate",
-    "non-minimum size": "moderate",
-    "same well": "minimal",
-    "same wiring": "moderate",
-    "same contact positions": "minimal",
+    "no_mim_above": "moderate",
+    "non_minimum_size": "moderate",
+    "same_well": "minimal",
+    "equal_wiring": "moderate",
+    "same_contact_positions": "minimal",
 }
+
+# The rules that read otherwise in prose than with spaces for their
+# underscores (`label`).
+_READABLE = {"no_mim_above": "no MIM above", "non_minimum_size": "non-minimum size"}
+
+
+def label(rule: str) -> str:
+    """A rule in prose, as a level's label names it: "same well" of
+    `same_well`, but "no MIM above" and "non-minimum size"
+    (ledare/circuit/match_properties.rs's labels)."""
+    return _READABLE.get(rule, rule.replace("_", " "))
 
 
 def level_rules(level: Level) -> list[str]:
@@ -100,7 +112,11 @@ def meets(
         if not all(passed.get(rule, False) for rule in rules if rule not in left):
             break
         lacks = [rule for rule in rules if rule in left]
-        found = f"{candidate}{WITHOUT}{in_words(lacks)}" if lacks else candidate
+        found = (
+            f"{candidate}{WITHOUT}{in_words([label(r) for r in lacks])}"
+            if lacks
+            else candidate
+        )
     return found
 
 

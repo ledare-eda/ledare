@@ -25,12 +25,12 @@ known_violation {
        "the end they share: each member, one unit, carries its current one "
        "way, its neighbours the other"
   item {
-    name: "R0/R1/R2/R3: current direction"
+    name: "R0/R1/R2/R3: current_direction"
     target: "voltage_divider_units2_2"
     target: "voltage_divider_units2_2_procedural"
   }
   item {
-    name: "R0/R1/R2: current direction"
+    name: "R0/R1/R2: current_direction"
     target: "voltage_divider"
     target: "voltage_divider_procedural"
   }
@@ -41,12 +41,12 @@ known_violation {
   why: "the row has no dummy strips at its ends, which would be resistors of "
        "the schematic (layout_coverage.md, \"Dummy resistors\")"
   item {
-    name: "R0/R1/R2/R3: dummies"
+    name: "R0/R1/R2/R3: end_dummies"
     target: "voltage_divider_units2_2"
     target: "voltage_divider_units2_2_procedural"
   }
   item {
-    name: "R0/R1/R2: dummies"
+    name: "R0/R1/R2: end_dummies"
     target: "voltage_divider"
     target: "voltage_divider_procedural"
   }
@@ -76,12 +76,12 @@ guideline_decline {
   why: "the units are 1 um wide, poly_high's least, half MP.9's twice it; "
        "units 2 um wide, of the same resistance, would be twice as long, 12 um"
   item {
-    name: "R0/R1/R2/R3: non-minimum size"
+    name: "R0/R1/R2/R3: non_minimum_size"
     target: "voltage_divider_units2_2"
     target: "voltage_divider_units2_2_procedural"
   }
   item {
-    name: "R0/R1/R2: non-minimum size"
+    name: "R0/R1/R2: non_minimum_size"
     target: "voltage_divider"
     target: "voltage_divider_procedural"
   }
@@ -95,12 +95,12 @@ guideline_decline {
        "SKY130 publishes res_high_po in five widths, 0.35, 0.69, 1.41, 2.85 "
        "and 5.73 um, of which the descriptor offers only the 0.35 um class"
   item {
-    name: "R0/R1/R2/R3: non-minimum size"
+    name: "R0/R1/R2/R3: non_minimum_size"
     target: "voltage_divider_units2_2"
     target: "voltage_divider_units2_2_procedural"
   }
   item {
-    name: "R0/R1/R2: non-minimum size"
+    name: "R0/R1/R2: non_minimum_size"
     target: "voltage_divider"
     target: "voltage_divider_procedural"
   }

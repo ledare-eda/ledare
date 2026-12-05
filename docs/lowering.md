@@ -384,15 +384,15 @@ group's whole finished coverage, the block's own metal among it:
 
 The members are one of the schematic's matched groups that asks for the same
 metal, and `coverage = "none"` is how it holds: no shape that the lowering
-draws, on a conductor that the matching test's same metal reads (`li`, the
-metals and a MIM capacitor's top plate), of any net, stands over a member's
-gate, each of its fingers' channels among the shapes drawn before the lowering
-(`statements::gates`). A shape that the differences keep off a gate already
-needs nothing. For another, the lowering adds a choice, which the metric solve
-makes as it chooses coordinates: a column that the differences hold across a row
-of the members' gates stands beside them or between two where it fits; a track
-that they hold along it, below or above them; any other shape on one side of
-each gate. A choice is a disjunction of options, each differences
+draws, on a conductor that the matching test's `equal_metal_coverage` reads
+(`li`, the metals and a MIM capacitor's top plate), of any net, stands over a
+member's gate, each of its fingers' channels among the shapes drawn before the
+lowering (`statements::gates`). A shape that the differences keep off a gate
+already needs nothing. For another, the lowering adds a choice, which the metric
+solve makes as it chooses coordinates: a column that the differences hold across
+a row of the members' gates stands beside them or between two where it fits; a
+track that they hold along it, below or above them; any other shape on one side
+of each gate. A choice is a disjunction of options, each differences
 (`Constraints::one_of`): a binary for each option relaxes its rows where it is
 0, and their sum is at least one. The binaries break no tie; the coordinates,
 each minimised in the graph's order, decide them. Once solved, each choice is

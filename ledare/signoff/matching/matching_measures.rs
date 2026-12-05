@@ -20,6 +20,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::hash::Hash;
 
+use circuit_rust_proto::ledare::match_group::Geometry;
 use geometry::{Rect, Within};
 use num_bigint::BigUint;
 use num_traits::Zero;
@@ -79,25 +80,33 @@ pub const UNDER_METALS: [&str; 3] = ["diff", "tap", "poly"];
 /// A MIM capacitor's top plate (`MIM`).
 pub const MIM: &str = "capm";
 
-pub const UNIT_DEVICES: &str = "unit devices";
-pub const GATE_DIRECTION: &str = "gate direction";
-pub const DISTANCE: &str = "distance";
-pub const SAME_WELL: &str = "same well";
-pub const SAME_CONTACTS: &str = "same contact positions";
-pub const CURRENT_DIRECTION: &str = "current direction";
-pub const INTERDIGITATION_RULE: &str = "interdigitation";
-pub const DUMMIES: &str = "dummies";
-pub const SAME_DIFFUSION_LENGTHS: &str = "same diffusion lengths";
-pub const SAME_METAL: &str = "same metal";
-pub const NO_MIM: &str = "no MIM above";
-pub const NON_MINIMUM: &str = "non-minimum size";
-pub const COMMON_CENTROID: &str = "common centroid";
-pub const DISPERSION_RULE: &str = "dispersion";
-pub const COMPACTNESS: &str = "compactness";
-pub const SAME_WELL_EDGES: &str = "same well edges";
-pub const NO_UNRELATED: &str = "no unrelated conductors";
+/// The rule of the geometric property `property`: its word in the crate
+/// `match_properties`, by which the report and a target's exceptions file
+/// name it.
+const fn rule_name(property: Geometry) -> &'static str {
+    match_properties::geometry(property).word
+}
+
+/// Each rule's name, its property's in the crate `match_properties`.
+pub const UNIT_DEVICES: &str = rule_name(Geometry::UNIT_DEVICES);
+pub const GATE_DIRECTION: &str = rule_name(Geometry::GATE_DIRECTION);
+pub const DISTANCE: &str = rule_name(Geometry::PROXIMITY);
+pub const SAME_WELL: &str = rule_name(Geometry::SAME_WELL);
+pub const SAME_CONTACTS: &str = rule_name(Geometry::SAME_CONTACT_POSITIONS);
+pub const CURRENT_DIRECTION: &str = rule_name(Geometry::CURRENT_DIRECTION);
+pub const INTERDIGITATION_RULE: &str = rule_name(Geometry::INTERDIGITATION);
+pub const DUMMIES: &str = rule_name(Geometry::END_DUMMIES);
+pub const SAME_DIFFUSION_LENGTHS: &str = rule_name(Geometry::EQUAL_DIFFUSION_LENGTHS);
+pub const SAME_METAL: &str = rule_name(Geometry::EQUAL_METAL_COVERAGE);
+pub const NO_MIM: &str = rule_name(Geometry::NO_MIM_ABOVE);
+pub const NON_MINIMUM: &str = rule_name(Geometry::NON_MINIMUM_SIZE);
+pub const COMMON_CENTROID: &str = rule_name(Geometry::COMMON_CENTROID);
+pub const DISPERSION_RULE: &str = rule_name(Geometry::EQUAL_SECOND_MOMENTS);
+pub const COMPACTNESS: &str = rule_name(Geometry::COMPACT_PLACEMENT);
+pub const SAME_WELL_EDGES: &str = rule_name(Geometry::EQUAL_WELL_EDGES);
+pub const NO_UNRELATED: &str = rule_name(Geometry::NO_UNRELATED_CONDUCTORS);
 /// The same wiring's rule, measured apart (wiring.rs).
-pub const SAME_WIRING: &str = "same wiring";
+pub const SAME_WIRING: &str = rule_name(Geometry::EQUAL_WIRING);
 
 /// The way a gate runs, fingers.py's `Direction`: "x" or "y".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]

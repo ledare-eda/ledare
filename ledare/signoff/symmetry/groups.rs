@@ -24,9 +24,7 @@ use std::rc::Rc;
 use circuit::devices::{self, Kind};
 use circuit::electrical::Comparison as Quantity;
 use circuit_rust_proto::ledare::{
-    Device, MatchGroup, Mosfet, Package, device, intent,
-    match_group::{Electrical, Geometry},
-    module::Body,
+    Device, MatchGroup, Mosfet, Package, device, intent, match_group::Electrical, module::Body,
 };
 use pdk_rust_proto::ledare::Pdk;
 use simulation_rust_proto::ledare::Simulation;
@@ -45,9 +43,10 @@ use net_names as names;
 pub(crate) mod tests;
 
 /// The rules' names, as reports and known violations name them
-/// (mirror_rules.py's).
-pub const DROPS: &str = "same drops";
-pub const COUPLING: &str = "same coupling";
+/// (mirror_rules.py's), their properties' words in the crate
+/// `match_properties`.
+pub const DROPS: &str = match_properties::electrical(Electrical::WIRING_DROP_MATCH).word;
+pub const COUPLING: &str = match_properties::electrical(Electrical::EQUAL_COUPLING_PER_UNIT).word;
 
 /// Two members' drops may differ by this fraction of the random spread of
 /// their gate voltages' difference, or of their values'.
@@ -223,87 +222,11 @@ pub fn in_order(members: &[String]) -> Vec<String> {
     keyed.into_iter().map(|(_, m)| m.to_string()).collect()
 }
 
-/// The geometric properties and their display names, in `GEOMETRY`'s
-/// order (ledare/circuit/intents.py).
-const GEOMETRY: [(Geometry, &str); 18] = [
-    (Geometry::UNIT_DEVICES, "unit devices"),
-    (Geometry::GATE_DIRECTION, "gate direction"),
-    (Geometry::PROXIMITY, "distance"),
-    (Geometry::CURRENT_DIRECTION, "current direction"),
-    (Geometry::INTERDIGITATION, "interdigitation"),
-    (Geometry::END_DUMMIES, "dummies"),
-    (Geometry::EQUAL_DIFFUSION_LENGTHS, "same diffusion lengths"),
-    (Geometry::EQUAL_METAL_COVERAGE, "same metal"),
-    (Geometry::COMMON_CENTROID, "common centroid"),
-    (Geometry::EQUAL_SECOND_MOMENTS, "dispersion"),
-    (Geometry::COMPACT_PLACEMENT, "compactness"),
-    (Geometry::EQUAL_WELL_EDGES, "same well edges"),
-    (Geometry::NO_UNRELATED_CONDUCTORS, "no unrelated conductors"),
-    (Geometry::NO_MIM_ABOVE, "no MIM above"),
-    (Geometry::NON_MINIMUM_SIZE, "non-minimum size"),
-    (Geometry::SAME_WELL, "same well"),
-    (Geometry::EQUAL_WIRING, "same wiring"),
-    (Geometry::SAME_CONTACT_POSITIONS, "same contact positions"),
-];
-
-/// The presets, smallest first, each its properties (intents.py's
-/// `PRESETS`): minimal's the first three, the same well and the same
-/// contact positions; moderate's those, the five after the first three, no
-/// MIM above, the non-minimum size and the same wiring; precise's all.
-fn presets() -> [(&'static str, BTreeSet<i32>); 3] {
-    let at = |k: usize| GEOMETRY[k].0 as i32;
-    let minimal: BTreeSet<i32> = [
-        at(0),
-        at(1),
-        at(2),
-        Geometry::SAME_WELL as i32,
-        Geometry::SAME_CONTACT_POSITIONS as i32,
-    ]
-    .into();
-    let mut moderate = minimal.clone();
-    moderate.extend((3..8).map(at));
-    moderate.extend([
-        Geometry::NO_MIM_ABOVE as i32,
-        Geometry::NON_MINIMUM_SIZE as i32,
-        Geometry::EQUAL_WIRING as i32,
-    ]);
-    let precise: BTreeSet<i32> = GEOMETRY.iter().map(|(g, _)| *g as i32).collect();
-    [
-        ("minimal", minimal),
-        ("moderate", moderate),
-        ("precise", precise),
-    ]
-}
-
 /// A display label of a group's geometric intents (intents.py's
-/// `geometric_grade`): the nearest preset that holds them, less those that
-/// it leaves out, or "custom".
+/// `geometric_grade`), the crate `match_properties`': the nearest preset
+/// that holds them, less those that it leaves out, or "custom".
 pub fn geometric_grade(properties: &[i32]) -> String {
-    let found: BTreeSet<i32> = properties.iter().copied().collect();
-    if found.is_empty() {
-        return "custom".to_string();
-    }
-    let presets = presets();
-    let distance = |preset: &BTreeSet<i32>| found.symmetric_difference(preset).count();
-    let (label, preset) = presets
-        .iter()
-        .min_by_key(|(_, preset)| distance(preset))
-        .expect("three presets");
-    if !found.is_subset(preset) {
-        return "custom".to_string();
-    }
-    let name = |p: i32| {
-        GEOMETRY
-            .iter()
-            .find(|(g, _)| *g as i32 == p)
-            .map_or("", |(_, name)| name)
-    };
-    let left: Vec<&str> = preset.difference(&found).map(|&p| name(p)).collect();
-    match left.as_slice() {
-        [] => label.to_string(),
-        [one] => format!("{label} without {one}"),
-        [rest @ .., last] => format!("{label} without {} and {last}", rest.join(", ")),
-    }
+    match_properties::grade(properties)
 }
 
 /// The kinds of device whose groups the check compares.

@@ -49,13 +49,13 @@ variants {
   matching {
     groups {
       name: "M1/M2"
-      rules { rule: "distance" passed: true }
-      rules { rule: "dummies" }
+      rules { rule: "proximity" passed: true }
+      rules { rule: "end_dummies" }
     }
     groups {
       name: "X1:M1/M2"
-      rules { rule: "dummies" inner: true }
-      rules { rule: "same metal" }
+      rules { rule: "end_dummies" inner: true }
+      rules { rule: "equal_metal_coverage" }
     }
     groups { name: "R1/R2" unchecked: "resistors" }
   }
@@ -117,7 +117,7 @@ variants {
       group: "M1/M2"
       level: "moderate"
       rules {
-        rule: "same drops"
+        rule: "wiring_drop_match"
         compared: 2
         shortfalls { net: "vss" }
       }

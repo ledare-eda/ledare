@@ -53,6 +53,7 @@ rust_library(
         "SIGNOFF_VIEW_SCRIPT": "$(execpath :signoff_view_bundle)",
     },
     deps = [
+        "//ledare/circuit:match_properties_rust",
         "//ledare/signoff/table:signoff_table_rust_proto",
         "//ledare/view/common:view_common",
         "//ledare/view/common/fold:view_fold",

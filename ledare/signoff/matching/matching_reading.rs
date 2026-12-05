@@ -19,6 +19,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use circuit_rust_proto::ledare::match_group::{Electrical, Geometry};
 use listing::{Dict, Taken};
 use matching_report_rust_proto::ledare::{
     MatchingGroup as Group, MatchingReport as Report, MatchingRule as Rule,
@@ -32,19 +33,26 @@ pub const CHECK: &str = "matching";
 /// The rules of matched groups that the symmetry test checks, by the check
 /// that lists them (`_PARASITIC`).
 fn parasitic(rule: &str) -> Option<&'static str> {
-    match rule {
-        "same coupling" => Some("symmetry"),
-        "same drops" => Some("drops"),
-        _ => None,
+    if rule == COUPLING {
+        Some("symmetry")
+    } else if rule == DROPS {
+        Some("drops")
+    } else {
+        None
     }
 }
 
+/// The rules of matched groups that the symmetry test checks: the drops'
+/// and the coupling's, their words in the crate `match_properties`.
+const DROPS: &str = match_properties::electrical(Electrical::WIRING_DROP_MATCH).word;
+const COUPLING: &str = match_properties::electrical(Electrical::EQUAL_COUPLING_PER_UNIT).word;
+
 /// The rules whose figure an estimate may give, each a least that a
 /// group's value must reach (`_LEAST`).
-const LEAST: [&str; 1] = ["non-minimum size"];
+const LEAST: [&str; 1] = [match_properties::geometry(Geometry::NON_MINIMUM_SIZE).word];
 
 /// How `known_violations` names a group's rule for the check (`item`):
-/// "M1/M2: dummies".
+/// "M1/M2: end_dummies".
 pub fn item(group: &str, rule: &str) -> String {
     format!("{group}: {rule}")
 }

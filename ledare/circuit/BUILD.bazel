@@ -320,6 +320,35 @@ buffa_rust_library(
     proto = ":circuit_proto",
 )
 
+# The names of a matched group's properties, stated once, the crate
+# `match_properties`: each property's word, its label and its reports'
+# former name, the presets and a set's label, which the schematic's words,
+# the matching and symmetry checks, their tables and view, the exceptions
+# file's validation and the matching configuration's filler read
+# (decisions/signoff.md, "The matching and symmetry checks name a group's
+# rule by its intent word, ..."). On the circuit's messages alone.
+rust_library(
+    name = "match_properties_rust",
+    srcs = [
+        "match_properties.rs",
+        "match_properties_tests.rs",
+    ],
+    crate_name = "match_properties",
+    edition = RUST_EDITION,
+    deps = [":circuit_rust_proto"],
+)
+
+rust_test(
+    name = "match_properties_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":match_properties_rust",
+    edition = RUST_EDITION,
+    deps = ["@crates//:buffa"],
+)
+
 # The images of a block's nets under its schematic's pairs, which the finish
 # writes beside its circuit (`ledare/circuit/images.rs`), for Stick's checks,
 # and Python's helper (`net_images.py`) for tools and parity tests.

@@ -148,7 +148,7 @@ message MatchingRule {
   // block placed at sizes that no test of its own draws, is this layout's.
   bool inner = 7;
   // Why the block falls short of the rule on purpose, from its target's
-  // known_violations for `matching`, "M1/M2: dummies"; empty if they don't
+  // known_violations for `matching`, "M1/M2: end_dummies"; empty if they don't
   // list it. The test marks it: empty in the report action's.
   string known = 8;
   // The estimate whose figure holds it, where it is one of Ledare's

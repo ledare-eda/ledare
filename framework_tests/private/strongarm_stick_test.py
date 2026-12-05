@@ -15,7 +15,7 @@ and its four tracks' the variant strongarm_four_tracks's:
   layers;
 - `clear(pair)` refused at its place by the front end, as the clock's
   columns rise within the pair's ends, as the picture's `expand` refused
-  it, the pair's shortfall of "no unrelated conductors" on sky130A;
+  it, the pair's shortfall of "no_unrelated_conductors" on sky130A;
 - the clock's metal kept twice each layer's least spacing from the
   outputs', which the block stated until its dummy switches, stated on the
   diagram: it holds in the drawn cell, and the rows widen for it;
@@ -178,7 +178,7 @@ class StrongArmRowsTest(unittest.TestCase):
                 )
 
     def test_its_clock_over_the_pair_breaks_clear(self) -> None:
-        # The pair's matching shortfall, "no unrelated conductors" on
+        # The pair's matching shortfall, "no_unrelated_conductors" on
         # sky130A (the block's BUILD.bazel): the clock's columns rise from
         # the tail's gate within the pair's ends to the jog, so the front
         # end refuses `clear(pair)` at their places, on either PDK, as the

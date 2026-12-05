@@ -2132,10 +2132,10 @@ block's cut or its own via lands on the block's line, and the block had no room;
 a statement of the cell's explains only an end that the cell's own metal alone
 draws. It keeps pads alike across the cell's own mirror images and matched
 groups alone: on a block's port that the cell's symmetry doesn't pair, it may
-pad one side of the block's matched pair. Matching may not see that pad: "same
-metal" sees it only over a member's gate, "same wiring" weighs resistance, which
-a stub off the current path barely moves, and no matching rule weighs its
-coupling, which extraction and post-layout simulation do.
+pad one side of the block's matched pair. Matching may not see that pad:
+`equal_metal_coverage` sees it only over a member's gate, `equal_wiring` weighs
+resistance, which a stub off the current path barely moves, and no matching rule
+weighs its coupling, which extraction and post-layout simulation do.
 
 Before the end pads, on a PDK whose descriptor gives the figure
 (`relaxed_enclosure_percent`, gf180mcuD's 10 %, GF180MCU 5.3 item 3), the same
@@ -2559,11 +2559,11 @@ block's layout action drew, as the golden test reads its Drawing, so it takes
 about a second however long the layout takes to draw, without PDK files or
 extraction:
 
-| Level | Rules (`RULES` in `ledare/signoff/matching/matching_rules.py`) |
+| Level | Rules, by their intents' words (`ledare/circuit/match_properties.rs`) |
 | -- | -- |
-| minimal | unit devices (one channel width and length), gate direction, distance (members joined by fingers within 20 um of each other), same well (every finger's channel in one connected n-well, the n-well shapes that overlap or touch, or every one in none, none across a well's edge, GF180MCU's MP.13), same contact positions (each member's sources' and drains' contacts, apart: their number equal, and their offset from the middle of its gates' width, widest stretch without one and nearest and farthest distances from the gate within 10 nm, compared as whole distributions per unit, GF180MCU's DFM.10) |
-| moderate | also: current direction (the same fraction of each member's sources on the left), interdigitation (centroids within 0.4 of the group's extent of each other), dummies (a gate beside every finger on both sides, in its diffusion: another member's, a schematic dummy's or one that the cell reports), same diffusion lengths (within 2 %), same metal (within 1 % of the gate area, layer by layer), no MIM above (none of any member's gate area under a MIM capacitor's top plate, GF180MCU's G.MIM), non-minimum size (every finger's L and W at least the PDK's multiple of its class's least, GF180MCU's MP.9, twice, where the PDK's sign-off file states it, and on sky130A by Ledare's rough estimate, MP.9's twice), same wiring (each member's wiring to each net that the members share, its resistance per unit to the net's pins, or to its other devices on a net without one, within 10 % of the largest member's, GF180MCU's MP.6) |
-| precise | also: common centroid (within 10 nm), dispersion (equal second moments, within 5 %), compactness (nothing else in the group's array, no gap over 5 um in a row or between rows), same well edges (within 0.01 plus 2 % of the largest), no unrelated conductors (at most 1 % of each member's gate area over or under other nets' metal, poly or diffusion, GF180MCU's MP.10) |
+| minimal | `unit_devices` (one channel width and length), `gate_direction`, `proximity` (members joined by fingers within 20 um of each other), `same_well` (every finger's channel in one connected n-well, the n-well shapes that overlap or touch, or every one in none, none across a well's edge, GF180MCU's MP.13), `same_contact_positions` (each member's sources' and drains' contacts, apart: their number equal, and their offset from the middle of its gates' width, widest stretch without one and nearest and farthest distances from the gate within 10 nm, compared as whole distributions per unit, GF180MCU's DFM.10) |
+| moderate | also: `current_direction` (the same fraction of each member's sources on the left), `interdigitation` (centroids within 0.4 of the group's extent of each other), `end_dummies` (a gate beside every finger on both sides, in its diffusion: another member's, a schematic dummy's or one that the cell reports), `equal_diffusion_lengths` (within 2 %), `equal_metal_coverage` (within 1 % of the gate area, layer by layer), `no_mim_above` (none of any member's gate area under a MIM capacitor's top plate, GF180MCU's G.MIM), `non_minimum_size` (every finger's L and W at least the PDK's multiple of its class's least, GF180MCU's MP.9, twice, where the PDK's sign-off file states it, and on sky130A by Ledare's rough estimate, MP.9's twice), `equal_wiring` (each member's wiring to each net that the members share, its resistance per unit to the net's pins, or to its other devices on a net without one, within 10 % of the largest member's, GF180MCU's MP.6) |
+| precise | also: `common_centroid` (within 10 nm), `equal_second_moments` (within 5 %), `compact_placement` (nothing else in the group's array, no gap over 5 um in a row or between rows), `equal_well_edges` (within 0.01 plus 2 % of the largest), `no_unrelated_conductors` (at most 1 % of each member's gate area over or under other nets' metal, poly or diffusion, GF180MCU's MP.10) |
 
 Members are compared per unit, finger for finger, so a ratioed mirror is
 compared as a pair of one size is. The groups of the blocks placed in the cell
@@ -2601,7 +2601,7 @@ drawn side by side that is to match precisely:
 
 ```text
 Matching of mismatched_78dcbfe8c50d on gf180mcuD: 1 of 1 groups fall short of their level
-  M1/M2 (precise): meets minimal; current direction: sources on the left: 0 of
+  M1/M2 (precise): meets minimal; current_direction: sources on the left: 0 of
     M1's 1 finger and 1 of M2's 1, 100 % apart (limit 0 %), known: the pair
     shares its source, between its halves; interdigitation: centroids 0.8 um
     apart along x, 1.00 of the group's extent there (0.8 um) (limit 0.4),
@@ -2613,32 +2613,34 @@ line, as `mismatched_parent_gf180mcuD_matching`'s, which places that pair under
 wires across its gates, `b`'s over M1's, shows:
 
 ```text
-  X1:M1/M2 (precise): meets minimal; same metal: m4 over 35.9 % of M2's gate
-    area and 32.1 % of M1's (limit 1 %), known: the parent's wires cross the
-    pair's gates by unequal shares, and the block states no same metal; no
-    unrelated conductors: 27.7 % of M1's gate area under m4 of b (limit 1 %),
-    known: a test of what a parent adds: the wire of b across M1's gate; as in
-    X1's cell by itself, which its block's own test checks: current direction,
-    interdigitation, dummies, common centroid and non-minimum size
+  X1:M1/M2 (precise): meets minimal; equal_metal_coverage: m4 over 35.9 % of
+    M2's gate area and 32.1 % of M1's (limit 1 %), known: the parent's wires
+    cross the pair's gates by unequal shares, and the block states no same
+    metal; no_unrelated_conductors: 27.7 % of M1's gate area under m4 of b
+    (limit 1 %), known: a test of what a parent adds: the wire of b across M1's
+    gate; as in X1's cell by itself, which its block's own test checks:
+    current_direction, interdigitation, end_dummies, common_centroid and
+    non_minimum_size
 ```
 
 Its report (a `MatchingReport`) has every rule's value, limit and verdict, and
 the highest level that each group meets. A layout that falls short on purpose,
 such as a pair drawn side by side because a quad is too slow, lists the rules in
 its block's exceptions file, by PDK, each a group and a rule,
-`M1/M2: common centroid`, with why (`known_violation` or `guideline_decline`
-under `matching`; see [writing_a_block.md](writing_a_block.md#build)); the test
-passes if the rules that fall short are exactly those, so a group's other rules
-stay checked. The groups' electrical properties are the symmetry test's
+`M1/M2: common_centroid`, by the rule's word as the test names it, with why
+(`known_violation` or `guideline_decline` under `matching`; see
+[writing_a_block.md](writing_a_block.md#build)); the test passes if the rules
+that fall short are exactly those, so a group's other rules stay checked. The
+groups' electrical properties are the symmetry test's
 (`:<block>_<pdk>_symmetry`, `ledare/signoff/symmetry/mirror.py`): in the
 extracted netlist, the members' drops in the wiring at the operating point that
 the spec names (`moderate_match` and `precise_match` ask for them by default),
 and their drains' coupling to the nets that they share, where the pairs don't
 compare it (`precise_match`'s default); the exceptions file lists a coupling
-that falls short under `symmetry`, `M1/M2: same coupling`, and a group whose
-drops do under `drops`, `M1/M2`, and the symmetry test reads them. A block whose
-spec declares no DC state names `drops` in its exceptions file's `unchecked`, as
-the drops have nothing to read.
+that falls short under `symmetry`, `M1/M2: equal_coupling_per_unit`, and a group
+whose drops do under `drops`, `M1/M2`, and the symmetry test reads them. A block
+whose spec declares no DC state names `drops` in its exceptions file's
+`unchecked`, as the drops have nothing to read.
 
 The electromigration check, `<block>_<pdk>_electromigration_report.binpb`
 (`ledare/signoff/electromigration`), also reads the cells that the layout action

@@ -169,6 +169,14 @@ pub fn filled(
     own: &MatchingFigures,
     estimated: &[PdkEstimate],
 ) -> Result<(MatchingFigures, Vec<EstimatedFigure>), String> {
+    // A guideline rule is named by its intent's word, as the report names
+    // the rule: a stale name would match none, and quietly leave the
+    // guideline among the rules.
+    for rule in &own.guideline_rules {
+        if let Some(problem) = match_properties::matching_rule_problem(&rule.name) {
+            return Err(format!("the PDK's guideline_rules {problem}"));
+        }
+    }
     let mut found = own.clone();
     let mut fills: Vec<(&PdkEstimate, &str)> = Vec::new();
     let mut sizes_by: Option<&PdkEstimate> = None;
@@ -430,6 +438,26 @@ mod tests {
             sizes: MessageField::some(sizes),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn the_pdks_guideline_rules_are_named_by_their_words() {
+        let own = |name: &str| MatchingFigures {
+            guideline_rules: vec![MatchingGuidelineRule {
+                name: name.to_string(),
+                source: "GF180MCU design manual, 10.6.2 (MP.13)".to_string(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        assert!(config(&own("same_well"), None, &[]).is_ok());
+        assert_eq!(
+            config(&own("same well"), None, &[]).err().as_deref(),
+            Some(
+                "the PDK's guideline_rules names `same well`, which is no matching rule's name: \
+                 a rule is named by its intent's word, `same_well`"
+            )
+        );
     }
 
     #[test]

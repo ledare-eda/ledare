@@ -30,7 +30,7 @@ from ledare.signoff import reports_pb2
 from ledare.signoff.matching import judged_testing, matching_program
 
 # The same wiring, and a MIM capacitor's top plate.
-SAME_WIRING = "same wiring"
+SAME_WIRING = "equal_wiring"
 MIM = "capm"
 
 # The strips' width and length, and the space between them: twice
@@ -175,33 +175,33 @@ class ResistorsTest(unittest.TestCase):
         self.assertEqual(
             [r.rule for r in group.rules],
             [
-                "unit devices",
-                "gate direction",
-                "distance",
-                "current direction",
+                "unit_devices",
+                "gate_direction",
+                "proximity",
+                "current_direction",
                 "interdigitation",
-                "dummies",
-                "same diffusion lengths",
-                "same metal",
-                "no MIM above",
-                "non-minimum size",
-                "same well",
-                "same wiring",
-                "same contact positions",
+                "end_dummies",
+                "equal_diffusion_lengths",
+                "equal_metal_coverage",
+                "no_mim_above",
+                "non_minimum_size",
+                "same_well",
+                "equal_wiring",
+                "same_contact_positions",
             ],
         )
         inapplicable = {r.rule: r.inapplicable for r in group.rules if r.inapplicable}
         self.assertEqual(
-            list(inapplicable), ["same diffusion lengths", "same contact positions"]
+            list(inapplicable), ["equal_diffusion_lengths", "same_contact_positions"]
         )
         self.assertTrue(all(r.passed for r in group.rules))
         rules = {r.rule: r for r in group.rules}
         self.assertEqual(
-            rules["unit devices"].detail, "every strip 2 x 5 um, each head of 1 cut"
+            rules["unit_devices"].detail, "every strip 2 x 5 um, each head of 1 cut"
         )
-        self.assertEqual(rules["same well"].detail, "every strip in no n-well")
+        self.assertEqual(rules["same_well"].detail, "every strip in no n-well")
         self.assertEqual(
-            rules["current direction"].detail,
+            rules["current_direction"].detail,
             "terminal a below: 0 of R1's 2 strips and 0 of R2's 2, 0 % apart",
         )
 
@@ -212,14 +212,14 @@ class ResistorsTest(unittest.TestCase):
         cell = Cell(block.name)
         strip(cell, 0, "p", "n1")
         strip(cell, 3000, "p", "n2", width=1800)
-        rule = _rules(block, cell, self.pdk)["unit devices"]
+        rule = _rules(block, cell, self.pdk)["unit_devices"]
         self.assertFalse(rule.passed)
         self.assertAlmostEqual(rule.value, 0.2)
         self.assertIn("strips of 2 sizes", rule.detail)
         cell = Cell(block.name)
         strip(cell, 0, "p", "n1")
         strip(cell, 3000, "p", "n2", cuts=(1, 2))
-        rule = _rules(block, cell, self.pdk)["unit devices"]
+        rule = _rules(block, cell, self.pdk)["unit_devices"]
         self.assertFalse(rule.passed)
         self.assertIn(
             "heads of 2 kinds, by their cuts: 1 and 2 (1 of R2); 1 and 1 (1 of R1)",
@@ -250,37 +250,37 @@ class ResistorsTest(unittest.TestCase):
         ):
             with self.subTest(wells=wells):
                 found = rules(*wells)
-                self.assertTrue(found["same well"].passed)
-                self.assertEqual(found["same well"].detail, "every strip in one n-well")
+                self.assertTrue(found["same_well"].passed)
+                self.assertEqual(found["same_well"].detail, "every strip in one n-well")
         # Two wells 0.1 um apart, between R2's strips.
         found = rules(Rect(-1000, -2000, 8500, 7000), Rect(8600, -2000, 18000, 7000))
-        self.assertFalse(found["same well"].passed)
-        self.assertEqual(found["same well"].value, 2)
+        self.assertFalse(found["same_well"].passed)
+        self.assertEqual(found["same_well"].value, 2)
         self.assertEqual(
-            found["same well"].detail,
+            found["same_well"].detail,
             "strips in 2 n-wells: 2 in one (1 of R1 and 1 of R2), 2 in another (1 "
             "of R1 and 1 of R2)",
         )
         # A well's edge across R1's left strip.
         found = rules(Rect(4000, -2000, 18000, 7000))
-        self.assertFalse(found["same well"].passed)
-        self.assertEqual(found["same well"].value, 1)
+        self.assertFalse(found["same_well"].passed)
+        self.assertEqual(found["same_well"].value, 1)
         self.assertEqual(
-            found["same well"].detail,
+            found["same_well"].detail,
             "strips in an n-well: 1 of R1 and 2 of R2; across an n-well's edge: 1 "
             "of R1",
         )
-        self.assertTrue(found["unit devices"].passed)
+        self.assertTrue(found["unit_devices"].passed)
         # A well under the right half of the row, its edge between strips.
         found = rules(Rect(8500, -2000, 18000, 7000))
-        self.assertFalse(found["same well"].passed)
-        self.assertEqual(found["same well"].value, 2)
+        self.assertFalse(found["same_well"].passed)
+        self.assertEqual(found["same_well"].value, 2)
         self.assertEqual(
-            found["same well"].detail,
+            found["same_well"].detail,
             "strips in an n-well: 1 of R1 and 1 of R2; in no n-well: 1 of R1 and 1 "
             "of R2",
         )
-        self.assertTrue(found["unit devices"].passed)
+        self.assertTrue(found["unit_devices"].passed)
 
     def test_same_well_is_listed_apart_from_unit_devices(self) -> None:
         """A block lists the same well as a rule of its own: listed so, the
@@ -304,14 +304,14 @@ class ResistorsTest(unittest.TestCase):
             )
             return judged.printed_problems(expected)
 
-        self.assertEqual(problems("same well", []), [])
+        self.assertEqual(problems("same_well", []), [])
         expected = [
-            "known_violations lists R1/R2: unit devices for matching, which "
+            "known_violations lists R1/R2: unit_devices for matching, which "
             "R1/R2 meets: remove it from the list",
-            "R1/R2: same well falls short, which known_violations doesn't list "
+            "R1/R2: same_well falls short, which known_violations doesn't list "
             "for matching on gf180mcuD",
         ]
-        self.assertEqual(problems("unit devices", expected), expected)
+        self.assertEqual(problems("unit_devices", expected), expected)
 
     def test_gate_direction(self) -> None:
         """A strip whose current runs along x, beside one along y."""
@@ -321,7 +321,7 @@ class ResistorsTest(unittest.TestCase):
         cell.add("resistor", Rect(4000, 0, 4000 + LENGTH, WIDTH))
         cell.add("poly", Rect(3000, 0, 4000, WIDTH), "n2")
         cell.add("poly", Rect(4000 + LENGTH, 0, 5000 + LENGTH, WIDTH), "p")
-        rule = _rules(block, cell, self.pdk)["gate direction"]
+        rule = _rules(block, cell, self.pdk)["gate_direction"]
         self.assertFalse(rule.passed)
         self.assertEqual(rule.value, 1)
         self.assertEqual(rule.detail, "currents along y: 1 of R1; along x: 1 of R2")
@@ -332,7 +332,7 @@ class ResistorsTest(unittest.TestCase):
             cell = Cell(block.name)
             strip(cell, 0, "p", "n1")
             strip(cell, WIDTH + gap, "p", "n2")
-            rule = _rules(block, cell, self.pdk)["distance"]
+            rule = _rules(block, cell, self.pdk)["proximity"]
             self.assertEqual(rule.passed, passed)
             self.assertEqual(rule.value, gap / 1000)
         self.assertEqual(rule.detail, "their nearest strips 25 um apart")
@@ -342,7 +342,7 @@ class ResistorsTest(unittest.TestCase):
         ends on one net, carries none."""
         block = _resistors(self.pdk, dummies=2)
         rules = _rules(block, self._cell(block, "DABBAD", flipped=("R2",)), self.pdk)
-        rule = rules["current direction"]
+        rule = rules["current_direction"]
         self.assertFalse(rule.passed)
         self.assertEqual(rule.value, 100)
         self.assertEqual(
@@ -350,21 +350,29 @@ class ResistorsTest(unittest.TestCase):
             "terminal a below: 0 of R1's 2 strips and 2 of R2's 2, 100 % apart",
         )
         rules = _rules(block, self._cell(block, "DABBAD", flipped=("RD",)), self.pdk)
-        self.assertTrue(rules["current direction"].passed)
+        self.assertTrue(rules["current_direction"].passed)
 
     def test_interdigitation_common_centroid_and_dispersion(self) -> None:
         """ABBA interdigitates on a common centroid, but spreads A further
         than B; ABBA over BAAB spreads them alike; AABB spreads them alike,
         side by side."""
         block = _resistors(self.pdk, precise=True)
-        names = ("interdigitation", "common centroid", "dispersion")
+        names = ("interdigitation", "common_centroid", "equal_second_moments")
         self.assertEqual(
             _verdicts(block, self._cell(block, "AABB"), self.pdk, names),
-            {"interdigitation": False, "common centroid": False, "dispersion": True},
+            {
+                "interdigitation": False,
+                "common_centroid": False,
+                "equal_second_moments": True,
+            },
         )
         self.assertEqual(
             _verdicts(block, self._cell(block, "ABBA"), self.pdk, names),
-            {"interdigitation": True, "common centroid": True, "dispersion": False},
+            {
+                "interdigitation": True,
+                "common_centroid": True,
+                "equal_second_moments": False,
+            },
         )
         block = _resistors(self.pdk, precise=True, multiplier=4)
         cell = Cell(block.name)
@@ -379,7 +387,7 @@ class ResistorsTest(unittest.TestCase):
         there gives it one, but not one further than the group's own
         strips are apart, nor one of another length."""
         block = _resistors(self.pdk, dummies=2)
-        rule = _rules(block, self._cell(block, "DABBAD"), self.pdk)["dummies"]
+        rule = _rules(block, self._cell(block, "DABBAD"), self.pdk)["end_dummies"]
         self.assertTrue(rule.passed)
         self.assertEqual(
             rule.detail,
@@ -387,17 +395,17 @@ class ResistorsTest(unittest.TestCase):
             "group's widest gap between its strips",
         )
         bare = _resistors(self.pdk)
-        rule = _rules(bare, self._cell(bare, "ABBA"), self.pdk)["dummies"]
+        rule = _rules(bare, self._cell(bare, "ABBA"), self.pdk)["end_dummies"]
         self.assertFalse(rule.passed)
         self.assertEqual(rule.value, 2)
         self.assertIn(": 2 of R1's 2 strips", rule.detail)
-        rule = _rules(block, self._cell(block, "D ABBA D"), self.pdk)["dummies"]
+        rule = _rules(block, self._cell(block, "D ABBA D"), self.pdk)["end_dummies"]
         self.assertFalse(rule.passed)
         cell = Cell(block.name)
         row(cell, " ABBA ")
         strip(cell, 0, "vss", "vss", length=LENGTH - 1000)
         strip(cell, 5 * (WIDTH + SPACE), "vss", "vss", length=LENGTH - 1000)
-        self.assertFalse(_rules(block, cell, self.pdk)["dummies"].passed)
+        self.assertFalse(_rules(block, cell, self.pdk)["end_dummies"].passed)
 
     def test_dummies_of_strips_end_to_end(self) -> None:
         """Strips end to end face none of the group's own on their long
@@ -410,7 +418,7 @@ class ResistorsTest(unittest.TestCase):
             strip(cell, 0, a, b, y=y)
             for x in (-WIDTH - SPACE, WIDTH + SPACE):
                 strip(cell, x, "vss", "vss", y=y)
-        rule = _rules(block, cell, self.pdk)["dummies"]
+        rule = _rules(block, cell, self.pdk)["end_dummies"]
         self.assertTrue(rule.passed, rule.detail)
         self.assertIn("within 3 um", rule.detail)
 
@@ -425,22 +433,22 @@ class ResistorsTest(unittest.TestCase):
             row(cell, "AB")
             for layer, rect, net in shapes:
                 cell.add(layer, rect, net)
-            names = ("same metal", "no unrelated conductors")
+            names = ("equal_metal_coverage", "no_unrelated_conductors")
             return _verdicts(block, cell, self.pdk, names)
 
         self.assertEqual(
             with_metal(),
-            {"same metal": True, "no unrelated conductors": True},
+            {"equal_metal_coverage": True, "no_unrelated_conductors": True},
         )
         # p, both members' terminal, over R1's strip alone.
         self.assertEqual(
             with_metal(("m2", Rect(0, 1000, WIDTH, 2000), "p")),
-            {"same metal": False, "no unrelated conductors": True},
+            {"equal_metal_coverage": False, "no_unrelated_conductors": True},
         )
         # x, across both alike.
         self.assertEqual(
             with_metal(("m2", Rect(-500, 1000, 6000, 2000), "x")),
-            {"same metal": True, "no unrelated conductors": False},
+            {"equal_metal_coverage": True, "no_unrelated_conductors": False},
         )
         # Another net's diffusion under both, which GF180MCU's MP.10 names
         # with metal and poly; the strips' body's own, vss, isn't unrelated.
@@ -448,14 +456,14 @@ class ResistorsTest(unittest.TestCase):
             with self.subTest(diffusion=net):
                 self.assertEqual(
                     with_metal(("diff", Rect(-500, 1000, 6000, 2000), net)),
-                    {"same metal": True, "no unrelated conductors": passed},
+                    {"equal_metal_coverage": True, "no_unrelated_conductors": passed},
                 )
         block = _resistors(self.pdk, precise=True, multiplier=1, mim=True)
         cell = Cell(block.name)
         row(cell, "AB")
         cell.add(MIM, Rect(-500, 1000, 4500, 6000), "c")
         cell.add("m4", Rect(-1100, 400, 5100, 6600), "d")
-        rule = _rules(block, cell, self.pdk)["no MIM above"]
+        rule = _rules(block, cell, self.pdk)["no_mim_above"]
         self.assertFalse(rule.passed)
         self.assertEqual(rule.value, 80)
         self.assertEqual(
@@ -472,7 +480,7 @@ class ResistorsTest(unittest.TestCase):
         cell = Cell(block.name)
         strip(cell, 0, "p", "n1", width=1000)
         strip(cell, 2000, "p", "n2", width=1000)
-        rule = _rules(block, cell, self.pdk)["non-minimum size"]
+        rule = _rules(block, cell, self.pdk)["non_minimum_size"]
         self.assertFalse(rule.passed)
         self.assertEqual((rule.value, rule.limit), (1, 2))
         self.assertEqual(
@@ -484,7 +492,7 @@ class ResistorsTest(unittest.TestCase):
         cell = Cell(block.name)
         strip(cell, 0, "p", "n1", width=350)
         strip(cell, 1000, "p", "n2", width=350)
-        rule = _rules(block, cell, sky130)["non-minimum size"]
+        rule = _rules(block, cell, sky130)["non_minimum_size"]
         self.assertFalse(rule.passed)
         self.assertEqual(
             rule.detail,
@@ -496,13 +504,13 @@ class ResistorsTest(unittest.TestCase):
         """Another device's strip, or a transistor's finger, in the group's
         array, or a gap wider than 5 um in it, but not a dummy."""
         block = _resistors(self.pdk, precise=True, dummies=1)
-        names = ("compactness",)
+        names = ("compact_placement",)
         self.assertEqual(
             _verdicts(block, self._cell(block, "ABDBA"), self.pdk, names),
-            {"compactness": True},
+            {"compact_placement": True},
         )
         block = _resistors(self.pdk, precise=True, other=True)
-        rule = _rules(block, self._cell(block, "ABXBA"), self.pdk)["compactness"]
+        rule = _rules(block, self._cell(block, "ABXBA"), self.pdk)["compact_placement"]
         self.assertFalse(rule.passed)
         self.assertEqual(
             rule.detail,
@@ -510,7 +518,7 @@ class ResistorsTest(unittest.TestCase):
             "between rows",
         )
         block = _resistors(self.pdk, precise=True)
-        rule = _rules(block, self._cell(block, "AB  BA"), self.pdk)["compactness"]
+        rule = _rules(block, self._cell(block, "AB  BA"), self.pdk)["compact_placement"]
         self.assertFalse(rule.passed)
         self.assertEqual(rule.value, 7)
 
@@ -552,7 +560,7 @@ class ResistorsTest(unittest.TestCase):
                 else:
                     self.assertEqual(
                         group.unchecked,
-                        "its members are resistors of diff, whose same diffusion "
+                        "its members are resistors of diff, whose equal diffusion "
                         "lengths no rule measures on a strip",
                     )
 
@@ -576,7 +584,7 @@ class ResistorsTest(unittest.TestCase):
         cell.add("diff", Rect(3600, 2000, 4100, 3000))
         cell.add("diff", Rect(4100, 2000, 4700, 3000), "vss")
         cell.add("poly", Rect(3600, 1700, 4100, 3300), "g")
-        rule = _rules(block, cell, self.pdk)["compactness"]
+        rule = _rules(block, cell, self.pdk)["compact_placement"]
         self.assertFalse(rule.passed)
         self.assertTrue(rule.detail.startswith("M1's fingers in the group's array"))
 
@@ -636,26 +644,26 @@ class CapacitorsTest(unittest.TestCase):
         self.assertEqual(
             [r.rule for r in group.rules if r.inapplicable],
             [
-                "gate direction",
-                "current direction",
-                "same diffusion lengths",
-                "same well edges",
-                "no MIM above",
-                "same well",
-                "same contact positions",
+                "gate_direction",
+                "current_direction",
+                "equal_diffusion_lengths",
+                "equal_well_edges",
+                "no_mim_above",
+                "same_well",
+                "same_contact_positions",
             ],
         )
         rules = {r.rule: r for r in group.rules}
         self.assertEqual(
-            rules["same well"].detail,
+            rules["same_well"].detail,
             "doesn't apply: a MIM's plates are metal, with no well of their own",
         )
         self.assertEqual(
-            rules["current direction"].detail,
+            rules["current_direction"].detail,
             "doesn't apply: a capacitor's current crosses its dielectric, the same "
             "way in every plate",
         )
-        self.assertEqual(rules["unit devices"].detail, "every plate 10 x 10 um")
+        self.assertEqual(rules["unit_devices"].detail, "every plate 10 x 10 um")
 
     def test_listing_a_rule_that_doesnt_apply(self) -> None:
         block = _capacitors(self.pdk, dummies=12)
@@ -664,12 +672,12 @@ class CapacitorsTest(unittest.TestCase):
         cell.freeze()
         report = matching_program.report(cell, block.package, self.pdk)
         report = judged_testing.judged(
-            report, {"C1/C2": {"current direction": "why"}}, status=1
+            report, {"C1/C2": {"current_direction": "why"}}, status=1
         ).report
         self.assertEqual(
             list(report.unknown),
             [
-                "C1/C2: current direction for matching, which doesn't apply to "
+                "C1/C2: current_direction for matching, which doesn't apply to "
                 "C1/C2: a capacitor's current crosses its dielectric, the same way "
                 "in every plate"
             ],
@@ -686,18 +694,18 @@ class CapacitorsTest(unittest.TestCase):
         report = matching_program.report(cell, block.package, self.pdk)
         (group,) = report.groups
         self.assertEqual(group.meets, "precise")
-        (rule,) = [r for r in group.rules if r.rule == "same well"]
+        (rule,) = [r for r in group.rules if r.rule == "same_well"]
         self.assertTrue(rule.passed)
         self.assertEqual(
             rule.inapplicable, "a MIM's plates are metal, with no well of their own"
         )
         report = judged_testing.judged(
-            report, {"C1/C2": {"same well": "why"}}, status=1
+            report, {"C1/C2": {"same_well": "why"}}, status=1
         ).report
         self.assertEqual(
             list(report.unknown),
             [
-                "C1/C2: same well for matching, which doesn't apply to C1/C2: a "
+                "C1/C2: same_well for matching, which doesn't apply to C1/C2: a "
                 "MIM's plates are metal, with no well of their own"
             ],
         )
@@ -709,7 +717,7 @@ class CapacitorsTest(unittest.TestCase):
         block = _capacitors(self.pdk, dummies=4)
         cell = Cell(block.name)
         array(cell, ["DABD", "DBAD"])
-        rule = _rules(block, cell, self.pdk)["dummies"]
+        rule = _rules(block, cell, self.pdk)["end_dummies"]
         self.assertFalse(rule.passed)
         self.assertEqual(rule.value, 4)
 
@@ -727,7 +735,7 @@ class CapacitorsTest(unittest.TestCase):
         cell.add("m4", Rect(-600, -600, 10600, 12600), "b1")
         cell.add("capm", Rect(14000, 0, 26000, 10000), "top")
         cell.add("m4", Rect(13400, -600, 26600, 10600), "b2")
-        rule = _rules(block, cell, self.pdk)["unit devices"]
+        rule = _rules(block, cell, self.pdk)["unit_devices"]
         self.assertFalse(rule.passed)
         self.assertEqual(
             rule.detail,
@@ -773,7 +781,7 @@ class CapacitorsTest(unittest.TestCase):
                         k * 20000, 0, turn
                     )
                 subcells.flatten(cell, block.module)
-                rule = _rules(block, cell, self.pdk)["unit devices"]
+                rule = _rules(block, cell, self.pdk)["unit_devices"]
                 self.assertEqual((rule.passed, rule.detail), (passed, sizes))
 
     def test_metal_over_and_under_the_plates(self) -> None:
@@ -786,7 +794,7 @@ class CapacitorsTest(unittest.TestCase):
             array(cell, ["DDDD", "DABD", "DBAD", "DDDD"])
             for layer, rect, net in shapes:
                 cell.add(layer, rect, net)
-            return _rules(block, cell, self.pdk)["same metal"].passed
+            return _rules(block, cell, self.pdk)["equal_metal_coverage"].passed
 
         # Over the lower left A plate alone.
         a = Rect(PITCH, PITCH, PITCH + 10000, PITCH + 5000)
@@ -799,7 +807,7 @@ class CapacitorsTest(unittest.TestCase):
         block = _capacitors(self.pdk, dummies=1)
         cell = Cell(block.name)
         array(cell, ["ADB", "BA"])
-        rule = _rules(block, cell, self.pdk)["compactness"]
+        rule = _rules(block, cell, self.pdk)["compact_placement"]
         self.assertTrue(rule.detail.startswith("nothing else in the group's array"))
         netlist = Netlist()
         mim = self.pdk.capacitor_class("mim")
@@ -817,7 +825,7 @@ class CapacitorsTest(unittest.TestCase):
         # others'.
         cell.add("capm", Rect(10800, 10800, 11200, 11200), "x")
         cell.add("m4", Rect(10700, 10700, 11300, 11300), "y")
-        rule = _rules(other, cell, self.pdk)["compactness"]
+        rule = _rules(other, cell, self.pdk)["compact_placement"]
         self.assertFalse(rule.passed)
         self.assertTrue(rule.detail.startswith("CX's plates in the group's array"))
         block = _capacitors(self.pdk)
@@ -828,7 +836,7 @@ class CapacitorsTest(unittest.TestCase):
                 x, y = c * PITCH, r * (10000 + 6000)
                 cell.add("capm", Rect(x, y, x + 10000, y + 10000), top)
                 cell.add("m4", Rect(x - 600, y - 600, x + 10600, y + 10600), bottom)
-        rule = _rules(block, cell, self.pdk)["compactness"]
+        rule = _rules(block, cell, self.pdk)["compact_placement"]
         self.assertFalse(rule.passed)
         self.assertEqual(rule.value, 6)
 
@@ -844,7 +852,7 @@ class CapacitorsTest(unittest.TestCase):
             array(cell, ["DDDD", "DABD", "DBAD", "DDDD"])
             for layer, rect, net in shapes:
                 cell.add(layer, rect, net)
-            return _rules(block, cell, self.pdk)["no unrelated conductors"]
+            return _rules(block, cell, self.pdk)["no_unrelated_conductors"]
 
         across = Rect(PITCH, PITCH + 2000, 3 * PITCH, PITCH + 3000)
         self.assertTrue(unrelated(("m5", across, "top")).passed)
@@ -864,7 +872,7 @@ class CapacitorsTest(unittest.TestCase):
         block = _capacitors(self.pdk, size=5000)
         cell = Cell(block.name)
         array(cell, ["AB", "BA"], size=5000)
-        rule = _rules(block, cell, self.pdk)["non-minimum size"]
+        rule = _rules(block, cell, self.pdk)["non_minimum_size"]
         self.assertFalse(rule.passed)
         self.assertEqual((rule.value, rule.limit), (1, 2))
 
@@ -1098,9 +1106,9 @@ class PlacedTest(unittest.TestCase):
         (group,) = report.groups
         self.assertEqual(group.name, "X1:R1/R2")
         rules = {r.rule: r for r in group.rules}
-        self.assertFalse(rules["same metal"].passed)
-        self.assertFalse(rules["same metal"].inner)
-        for rule in ("dummies", "interdigitation"):
+        self.assertFalse(rules["equal_metal_coverage"].passed)
+        self.assertFalse(rules["equal_metal_coverage"].inner)
+        for rule in ("end_dummies", "interdigitation"):
             self.assertFalse(rules[rule].passed)
             self.assertTrue(rules[rule].inner)
 

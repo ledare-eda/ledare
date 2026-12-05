@@ -567,14 +567,14 @@ The quad meets every rule of its level: its centroids coincide, its second
 moments are equal, a dummy stands at each end of each row, and no metal of a net
 that isn't its members' own stands over its gates, which the diagram keeps clear
 of it (`clear`), its rows 2.88 µm apart, where the picture's stood 3.355 µm
-apart ("compactness", at most 5 µm). At the former 64 µm input width, `vss`'s
-and the tail's columns over it covered 18.3 % of each member's gate area alike
-("same metal"; 23.3 % in the rows engine's layout). The rows engine's layout
-fell short of "no unrelated metal": its columns of the quad's inputs and outputs
-crossed it, 10.6 % of each member's gate area under the other member's, which
-its BUILD file listed then. The loads' row keeps each load's three strips
-together and has no dummy strips at its ends, so R1/R2 falls short of the
-interdigitation, its centroids 0.60 of the row's extent apart, and of the
+apart (`compact_placement`, at most 5 µm). At the former 64 µm input width,
+`vss`'s and the tail's columns over it covered 18.3 % of each member's gate area
+alike (`equal_metal_coverage`; 23.3 % in the rows engine's layout). The rows
+engine's layout fell short of "no unrelated metal": its columns of the quad's
+inputs and outputs crossed it, 10.6 % of each member's gate area under the other
+member's, which its BUILD file listed then. The loads' row keeps each load's
+three strips together and has no dummy strips at its ends, so R1/R2 falls short
+of the interdigitation, its centroids 0.60 of the row's extent apart, and of the
 dummies; its strips, 0.35 µm wide, the one width of SKY130's five of res_high_po
 that the descriptor offers, fall short of the non-minimum size by Ledare's
 estimate, twice it. Its exceptions file lists each, with why. The electrical

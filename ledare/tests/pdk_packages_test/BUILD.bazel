@@ -274,7 +274,7 @@ ledare_pdk(
     ],
     descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
     estimates = ["//pdks/gf180mcuD:estimated_resistor_mismatch"],
-    guideline_matching_rules = ["same well"],
+    guideline_matching_rules = ["same_well"],
     pdk_name = "gf180mcuD",
 )
 
@@ -286,7 +286,7 @@ ledare_pdk(
     ],
     descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
     estimates = [":pdk_b_estimated_hot_carriers"],
-    guideline_matching_rules = ["no MIM above"],
+    guideline_matching_rules = ["no_mim_above"],
     pdk_name = "gf180mcuD",
 )
 
@@ -1054,7 +1054,7 @@ ledare_pdk(
     matching_left_out_guidelines = {
         "MP.12": "states no threshold: held by the block's own figures",
         "MP.3, MP.4, MP.7, MP.8 and MP.10": "state no threshold: held to Ledare's own tolerances",
-        "MP.6": "states no threshold: held by same wiring",
+        "MP.6": "states no threshold: held by equal wiring",
     },
     pdk_name = "gf180mcuD",
     pools = [

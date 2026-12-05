@@ -285,9 +285,9 @@ pair of widths in the row that faces one net, and states no "never"); sharing at
 any widths without a mark (it would change the double tail's input row on both
 PDKs and its NMOS latch's on sky130A, the folded cascode's cascode rows on
 gf180mcuD, the StrongARM's PMOS row on gf180mcuD, and the size variants of the
-double tail and of the StrongARM; and it wouldn't lift the double tail's "M1/M2:
-dummies" or the StrongARM's "M5/M6: dummies", the matched device being the
-wider); a figure for poly.7 and DF.6 in the descriptors (an edit of a
+double tail and of the StrongARM; and it wouldn't lift the double tail's
+`M1/M2: end_dummies` or the StrongARM's `M5/M6: end_dummies`, the matched device
+being the wider); a figure for poly.7 and DF.6 in the descriptors (an edit of a
 descriptor's value reruns every layout, spec check, LVS and extraction on both
 PDKs, proposals/framework_feedback.md, "An edit to a PDK's descriptor ..."),
 where a diffusion's end already keeps them; a step at the least distance from
@@ -1623,8 +1623,8 @@ an axis where the halves' nets differ (the StrongARM's NMOS latch, a quad of a
 finger a place), and beside a neighbour of another width (the double tail's pair
 beside its tail), which a `~` between them doesn't change for the wider, whose
 diffusion the rule takes to end at the step. A block lists those in its
-`known_violations`, under `matching` (`M3/M4: dummies`). And dummies cost area:
-with a dummy at each end of every row (a scratch probe on the blocks'
+`known_violations`, under `matching` (`M3/M4: end_dummies`). And dummies cost
+area: with a dummy at each end of every row (a scratch probe on the blocks'
 parameters, under the rows engine), the current mirror's row, which ends on
 `vss`, met the dummies rule and brought its diffusion lengths from 68 to 30 %
 apart on SKY130 (−5.8 % to −1.5 % of the ratio, by proposals/done/matching.md's

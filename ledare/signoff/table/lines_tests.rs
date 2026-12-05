@@ -665,7 +665,7 @@ fn list_controls_order_title_and_omissions() {
             members: vec!["M1".to_string(), "M2".to_string()],
             level: "precise".to_string(),
             rules: vec![MatchingRule {
-                rule: "dummies".to_string(),
+                rule: "end_dummies".to_string(),
                 passed: true,
                 ..Default::default()
             }],
@@ -1160,12 +1160,12 @@ fn list_guideline_matching_rules_drives_matching_split() {
     use signoff_table_rust_proto::ledare::signoff::table::SignoffTable;
 
     // 1. sky130A's matching figures have no `guideline_rules`; adding
-    // `"same well"` to `PdkList.guideline_matching_rules` moves `"same well"`
+    // `"same_well"` to `PdkList.guideline_matching_rules` moves `"same_well"`
     // onto `Matching guidance` (`Basis::GUIDELINE`, `Rating::NOT_FOLLOWED`).
     let mut on = inputs("sky130A");
     on.pdk = "sky130A".to_string();
     on.matching.sizes.get_or_insert_default().guideline = false;
-    on.list.guideline_matching_rules = vec!["same well".to_string()];
+    on.list.guideline_matching_rules = vec!["same_well".to_string()];
     on.reports.matching = Some(MatchingReport {
         cell: "toy".to_string(),
         pdk: "sky130A".to_string(),
@@ -1175,12 +1175,12 @@ fn list_guideline_matching_rules_drives_matching_split() {
             level: "precise".to_string(),
             rules: vec![
                 MatchingRule {
-                    rule: "dummies".to_string(),
+                    rule: "end_dummies".to_string(),
                     passed: true,
                     ..Default::default()
                 },
                 MatchingRule {
-                    rule: "same well".to_string(),
+                    rule: "same_well".to_string(),
                     passed: false,
                     ..Default::default()
                 },
@@ -1191,7 +1191,7 @@ fn list_guideline_matching_rules_drives_matching_split() {
     });
     let mut entries = Dict::new();
     entries.set(
-        "M1/M2: same well",
+        "M1/M2: same_well",
         Entry {
             why: "split wells by design".to_string(),
             at_most: None,
@@ -1230,9 +1230,9 @@ fn list_guideline_matching_rules_drives_matching_split() {
     };
     assert_eq!(crate::gate::consistent(&table), Vec::<String>::new());
 
-    // 2. gf180mcuD's matching figures list `"same well"` in `guideline_rules`;
+    // 2. gf180mcuD's matching figures list `"same_well"` in `guideline_rules`;
     // clearing `PdkList.guideline_matching_rules` (and non-minimum size /
-    // matching guideline omissions) keeps `"same well"` on `Matching` (Rules).
+    // matching guideline omissions) keeps `"same_well"` on `Matching` (Rules).
     let mut gf = inputs("gf180mcuD");
     gf.pdk = "gf180mcuD".to_string();
     gf.list.guideline_matching_rules.clear();
@@ -1246,7 +1246,7 @@ fn list_guideline_matching_rules_drives_matching_split() {
             members: vec!["M1".to_string(), "M2".to_string()],
             level: "precise".to_string(),
             rules: vec![MatchingRule {
-                rule: "same well".to_string(),
+                rule: "same_well".to_string(),
                 passed: false,
                 ..Default::default()
             }],
@@ -1256,7 +1256,7 @@ fn list_guideline_matching_rules_drives_matching_split() {
     });
     let mut gf_entries = Dict::new();
     gf_entries.set(
-        "M1/M2: same well",
+        "M1/M2: same_well",
         Entry {
             why: "rule violation accepted".to_string(),
             at_most: None,

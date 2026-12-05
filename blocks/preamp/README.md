@@ -408,7 +408,7 @@ dummies there (`row(..., dummies=1)`, step 6 of
 dummy at each end of every row the quad and the loads would meet the dummies
 rule, but the quad's rows end on `tail` and the tail mirror's on `ibias`, so
 their dummies' gates, on `vss`, would need routing to `vss` that the diagram
-doesn't draw. The quad meets "no unrelated conductors": the outputs' columns
+doesn't draw. The quad meets `no_unrelated_conductors`: the outputs' columns
 that end at their crossing stand beside its rows, and no other net's conductor
 covers its gates (the picture's cell left the edges of the outputs' pins over
 0.47 % of each member's gate area). Its same metal is the outputs' `m2` over

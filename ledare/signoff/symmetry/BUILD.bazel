@@ -120,6 +120,7 @@ rust_library(
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",
+        "//ledare/circuit:match_properties_rust",
         "//ledare/circuit:net_names_rust",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/pdk:simulation_rust_proto",

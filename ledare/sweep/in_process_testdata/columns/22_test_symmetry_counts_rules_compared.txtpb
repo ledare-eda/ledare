@@ -11,6 +11,6 @@ name: "v"
 symmetry {
   groups {
     group: "M1/M2"
-    rules { rule: "same drops" compared: 2 }
+    rules { rule: "wiring_drop_match" compared: 2 }
   }
 }

@@ -29,7 +29,7 @@ known_violation {
        "side and M0 and the dummy LSB in the block's rows above them, so the "
        "members' centroids stand apart, 854 um along x on gf180mcuD and 822 "
        "um on sky130A, where the block's diagram stands them on one point"
-  item { name: "M0/M1/M2/M3/M4/M5/M6: common centroid" }
+  item { name: "M0/M1/M2/M3/M4/M5/M6: common_centroid" }
 }
 
 known_violation {
@@ -49,7 +49,7 @@ known_violation {
        "members, the bits' switches among the group's fingers, its widest "
        "gaps 22.4 um in a row and 8.62 um between rows on gf180mcuD and "
        "19.6 and 6.04 um on sky130A"
-  item { name: "M0/M1/M2/M3/M4/M5/M6: compactness" }
+  item { name: "M0/M1/M2/M3/M4/M5/M6: compact_placement" }
 }
 
 known_violation {
@@ -57,7 +57,7 @@ known_violation {
   pdk: "gf180mcuD"
   why: "neighbouring slices' sources stand a slice's pins and its row's ends "
        "apart: M1's and M2's nearest fingers 22.4 um apart"
-  item { name: "M0/M1/M2/M3/M4/M5/M6: distance" }
+  item { name: "M0/M1/M2/M3/M4/M5/M6: proximity" }
 }
 
 known_violation {
@@ -65,7 +65,7 @@ known_violation {
   why: "each bit's switches stand in its own slice, beside its source, and "
        "MD in the block's row above them: MD's and MFp's nearest fingers 266 "
        "um apart on gf180mcuD and 262 um on sky130A"
-  item { name: "MAn/MAp/MBn/MBp/MCn/MCp/MD/MEn/MEp/MFn/MFp: distance" }
+  item { name: "MAn/MAp/MBn/MBp/MCn/MCp/MD/MEn/MEp/MFn/MFp: proximity" }
 }
 
 # What the block's diagram falls short of too, for the same cause, at other
@@ -77,7 +77,7 @@ known_violation {
        "its end fingers' doesn't: 1/(SA + L/2) + 1/(SB + L/2) from 0.0151 "
        "per um for M5 to 0.0912 for M1 on gf180mcuD, 148 % apart, and alike "
        "on sky130A; the block's diagram lists the item for its outer pairs"
-  item { name: "M0/M1/M2/M3/M4/M5/M6: same diffusion lengths" }
+  item { name: "M0/M1/M2/M3/M4/M5/M6: equal_diffusion_lengths" }
 }
 
 known_violation {
@@ -86,7 +86,7 @@ known_violation {
        "moments differ by 335 % of the group's mean squared distance from "
        "its centroid on gf180mcuD and 332 % on sky130A; the block's diagram "
        "lists the item for its centre and outer fingers"
-  item { name: "M0/M1/M2/M3/M4/M5/M6: dispersion" }
+  item { name: "M0/M1/M2/M3/M4/M5/M6: equal_second_moments" }
 }
 
 known_violation {
@@ -99,7 +99,7 @@ known_violation {
        "of the largest apart, and on sky130A 36.4 to 525 ohms, 93.1 %; no "
        "current crosses the gates, and the block's diagram lists the item "
        "too"
-  item { name: "M0/M1/M2/M3/M4/M5/M6: same wiring" }
+  item { name: "M0/M1/M2/M3/M4/M5/M6: equal_wiring" }
 }
 
 known_violation {
@@ -113,7 +113,7 @@ known_violation {
        "keeps its own drain's metal on it: the collectors' escape pads and "
        "the drain column's foot of each bit, xd's of the block's, m2 over "
        "3.84 % of M1's gate area to 11 % of M6's"
-  item { name: "M0/M1/M2/M3/M4/M5/M6: same metal" }
+  item { name: "M0/M1/M2/M3/M4/M5/M6: equal_metal_coverage" }
 }
 
 known_violation {
@@ -127,7 +127,7 @@ known_violation {
        "xd 0.4326 fF, over 4, 0.149 fF apart against 0.0143; the block's "
        "diagram lists the item too, its worst its drains' coupling to vss, "
        "not to ibias"
-  item { name: "M0/M1/M2/M3/M4/M5/M6: same coupling" }
+  item { name: "M0/M1/M2/M3/M4/M5/M6: equal_coupling_per_unit" }
 }
 
 known_violation {
@@ -143,7 +143,7 @@ known_violation {
        "check leaving out M0, whose drain is ibias itself; the block's "
        "diagram lists the item too, its worst its drains' coupling to vss, "
        "1.664 fF, not to ibias"
-  item { name: "M0/M1/M2/M3/M4/M5/M6: same coupling" }
+  item { name: "M0/M1/M2/M3/M4/M5/M6: equal_coupling_per_unit" }
 }
 
 # The switches whose sources, off their body, stand further from their tap

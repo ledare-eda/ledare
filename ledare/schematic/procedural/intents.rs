@@ -260,10 +260,35 @@ fn words(groups: &[GroupWord], separator: &str) -> String {
         .join(separator)
 }
 
+/// What a refusal of `name`, which is none of `groups`' words, says to
+/// write instead, before it lists them: the word that it means, where it
+/// spells one of them otherwise, "end dummies", or is the name by which a
+/// report named one before it took the word, "dummies"
+/// (`match_properties::meant`), ": write `end_dummies`;"; else ":".
+fn instead(name: &str, groups: &[GroupWord]) -> String {
+    let Some(word) = match_properties::meant(name) else {
+        return ":".to_string();
+    };
+    if !groups.iter().any(|group| group.word == word) {
+        return ":".to_string();
+    }
+    if match_properties::spelt(name).is_some() {
+        return format!(": write `{word}`;");
+    }
+    let report = if match_properties::is_geometric(word) {
+        "matching"
+    } else {
+        "symmetry"
+    };
+    format!(" but the {report} report's former name for `{word}`: write `{word}`;")
+}
+
 /// The intents of the matching helper `helper` that `value` states:
 /// the Python finish's `_preset`. Refuses a name of `without` that is no geometric
 /// intent and one of `electrical` that is no electrical intent, in that
-/// order, each at the first, and then as `_match` refuses.
+/// order, each at the first, naming the word that it means where it spells
+/// one otherwise or is a report's former name for one (`instead`), and then
+/// as `_match` refuses.
 fn preset(helper: &Helper, value: &Preset) -> Result<Vec<Sourced>, Refused> {
     let word = helper.word;
     let (geometric, electrical) = GROUP_WORDS.split_at(GEOMETRIC);
@@ -271,7 +296,8 @@ fn preset(helper: &Helper, value: &Preset) -> Result<Vec<Sourced>, Refused> {
     for name in &value.without {
         let Some(found) = geometric.iter().find(|known| known.word == name.as_str()) else {
             return Err(Refused::Script(format!(
-                "{word}: `without` names `{name}`, which is no geometric intent: they are {}",
+                "{word}: `without` names `{name}`, which is no geometric intent{} they are {}",
+                instead(name, geometric),
                 words(geometric, ", ")
             )));
         };
@@ -289,8 +315,9 @@ fn preset(helper: &Helper, value: &Preset) -> Result<Vec<Sourced>, Refused> {
                 let Some(found) = electrical.iter().find(|known| known.word == name.as_str())
                 else {
                     return Err(Refused::Script(format!(
-                        "{word}: `electrical` names `{name}`, which is no electrical intent: \
+                        "{word}: `electrical` names `{name}`, which is no electrical intent{} \
                          they are {}",
+                        instead(name, electrical),
                         words(electrical, " and ")
                     )));
                 };

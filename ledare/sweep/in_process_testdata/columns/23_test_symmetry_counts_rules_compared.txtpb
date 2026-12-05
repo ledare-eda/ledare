@@ -12,20 +12,20 @@ symmetry {
   groups {
     group: "M0/M1/M2"
     rules {
-      rule: "same drops"
+      rule: "wiring_drop_match"
       compared: 4
       shortfalls { net: "vss" }
       shortfalls { net: "ibias" }
     }
     rules {
-      rule: "same coupling"
+      rule: "equal_coupling_per_unit"
       compared: 2
       shortfalls { net: "ibias" }
     }
   }
   groups {
     group: "M1/M2"
-    rules { rule: "same drops" compared: 2 }
-    rules { rule: "same coupling" }
+    rules { rule: "wiring_drop_match" compared: 2 }
+    rules { rule: "equal_coupling_per_unit" }
   }
 }

@@ -1078,6 +1078,16 @@ fn display_tables_pass_unknown_words_through_and_rich_text_handles_unmatched_bac
     assert_eq!(display_statement("future_tag"), "future_tag");
     assert_eq!(display_role("mirror comparison"), "mirror comparison");
     assert_eq!(display_role("future_role"), "future_role");
+    // A matched group's rule, its intent word, reads as its label; any
+    // other quantity as `display_statement` reads it.
+    assert_eq!(display_quantity("end_dummies"), "end dummies");
+    assert_eq!(display_quantity("no_mim_above"), "no MIM above");
+    assert_eq!(
+        display_quantity("equal_coupling_per_unit"),
+        "equal coupling per unit"
+    );
+    assert_eq!(display_quantity("known_violation"), "known violation");
+    assert_eq!(display_quantity("V_GS"), "V_GS");
 
     let rich = RichText::parse("No `nwell` on `unclosed");
     assert_eq!(rich.0.len(), 3);
@@ -1749,9 +1759,9 @@ fn spec_held_acceptance_resistor_peak_crossing_and_accepted_item_notes() {
         Basis::RULE,
         Rating::NOT_OK,
         vec![Item {
-            item: "X1:M1/M2: no unrelated conductors".to_owned(),
+            item: "X1:M1/M2: no_unrelated_conductors".to_owned(),
             role: "crossing".to_owned(),
-            quantity: "no unrelated conductors".to_owned(),
+            quantity: "no_unrelated_conductors".to_owned(),
             held: false,
             value: 27.68,
             unit: "%".to_owned(),
@@ -1762,7 +1772,7 @@ fn spec_held_acceptance_resistor_peak_crossing_and_accepted_item_notes() {
             ..Item::default()
         }],
         vec![
-            note_sentence("`X1:M1/M2` (dummies) falls short as in X1's cell by itself"),
+            note_sentence("`X1:M1/M2` (end dummies) falls short as in X1's cell by itself"),
             Sentence {
                 words: "Accepts no_matched_enclosures of X1 (4 cuts of 2 devices): tight pitch"
                     .to_owned(),
@@ -1802,7 +1812,7 @@ fn spec_held_acceptance_resistor_peak_crossing_and_accepted_item_notes() {
         groups: vec![Group {
             name: "X1:M1/M2".to_owned(),
             level: "precise".to_owned(),
-            inner: vec!["dummies".to_owned()],
+            inner: vec!["end_dummies".to_owned()],
             ..Group::default()
         }],
         ..CheckedBy::default()

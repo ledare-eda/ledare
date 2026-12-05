@@ -410,9 +410,9 @@ _COMMON_HEALTHY_CHECKS = [
         extraction = "//pdks/gf180mcuD:extraction",
         fill = "//pdks/gf180mcuD:fill",
         guideline_matching_rules = [
-            "no MIM above",
-            "same contact positions",
-            "same well",
+            "no_mim_above",
+            "same_contact_positions",
+            "same_well",
         ],
         installed = ["@gf180mcu//:gf180mcuD"],
         layer_properties = ["//pdks/gf180mcuD:gf180mcuD_klayout_layer_files"],

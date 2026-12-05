@@ -77,15 +77,30 @@ words:
 minimal_match(["M8", "M5", "M7"], without = ["same_well"])
 ```
 
-This emits minimal's unit devices, gate direction and distance, but not the same
-well: the Miller OTA's bias mirror, whose M7 needs its mirror's units, drawn one
-way and near them, but not its n-well. A word that isn't one of the preset's
-geometric intents, or one that leaves out all of them, is an error. Reports and
-the sign-off table label such a group by its set of intents, however the block
-wrote it: "minimal without same well", the preset nearest the set, counting what
-it leaves out and what it adds, less what it leaves out. A set that adds to its
-nearest preset, as `minimal_match` with `common_centroid` beside it, reads
-"custom"; ties go to the smaller preset.
+This emits minimal's `unit_devices`, `gate_direction`, `proximity` and
+`same_contact_positions`, but not `same_well`: the Miller OTA's bias mirror,
+whose M7 needs its mirror's units, drawn one way and near them, but not its
+n-well. A word that isn't one of the preset's geometric intents, or one that
+leaves out all of them, is an error, which names the word where the name spells
+one otherwise (`end dummies`) or is a report's former name for one (`dummies`).
+Reports and the sign-off table label such a group by its set of intents, however
+the block wrote it: "minimal without same well", the preset nearest the set,
+counting what it leaves out and what it adds, less what it leaves out. A set
+that adds to its nearest preset, as `minimal_match` with `common_centroid`
+beside it, reads "custom"; ties go to the smaller preset.
+
+The checks name each rule by its intent's word, the same word that `without` and
+`electrical` take: the matching and symmetry reports, the tests' output
+(`M1/M2: end_dummies falls short`) and the sign-off table's items, and a
+target's `known_violations` items, `M1/M2: end_dummies`. Where a rule's name
+stands in a sentence, as in a level's label, it is the word in prose, its
+underscores spaces: "minimal without same well", "precise without equal well
+edges"; `no_mim_above` reads "no MIM above" and `non_minimum_size` "non-minimum
+size". So a rule that a report says falls short is listed by the name that the
+report gives it, and a geometric one is left out with `without` by that name
+too; an electrical one is left out by naming the others in `electrical`, as
+`precise_match(..., electrical = ["wiring_drop_match"])` leaves out
+`equal_coupling_per_unit`.
 
 Every other declaration still applies. For example, `parasitic_symmetry()` still
 requires capacitance equality under the mirror mapping even when a preset omits
@@ -234,7 +249,7 @@ nothing to read, and the block's target says so once, in its exceptions file:
 `unchecked { check: "drops" why: "..." }`; a group whose drops fall short, or
 whose members are off at the typical state, is listed by group under `drops` in
 its `known_violation` entries, and a shortfall of the coupling as
-`M1/M2: same coupling` under `symmetry`.
+`M1/M2: equal_coupling_per_unit` under `symmetry`.
 
 A child's intents remain part of its module. Geometric matching checks continue
 to examine placed children in their parent environment. Electrical group checks
@@ -499,8 +514,8 @@ and `sources`. `block.describe_intents()` prints that same inventory:
 
 ```text
 structural: M1/M2: symmetry (from Symmetric)
-geometric: M1/M2: common centroid (from precise_match)
-electrical: M1/M2: same drops (from precise_match)
+geometric: M1/M2: common_centroid (from precise_match)
+electrical: M1/M2: wiring_drop_match (from precise_match)
 ```
 
 The actual inventory includes every effective intent, not just these example

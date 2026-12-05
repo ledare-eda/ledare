@@ -209,11 +209,11 @@ fn names_and_grades_are_python_s() {
         (vec![1, 2, 3, 16, 18], "minimal"),
         (
             vec![1, 2, 3, 16, 18, 4, 5, 6, 7, 8, 14, 15],
-            "moderate without same wiring",
+            "moderate without equal wiring",
         ),
         (
             vec![1, 16],
-            "minimal without gate direction, distance and same contact positions",
+            "minimal without gate direction, proximity and same contact positions",
         ),
         ((1..=18).collect(), "precise"),
         (vec![9], "custom"),

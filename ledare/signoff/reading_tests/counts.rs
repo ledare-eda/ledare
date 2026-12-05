@@ -29,11 +29,11 @@
 //!   figure (`diode_bias`);
 //! - of its `symmetry` column, each parasitic rule of a matched group that
 //!   the check measured (`layout_reading::measured_rules`) and that falls
-//!   short, "M1/M2: same coupling", and whether any that it measured
+//!   short, "M1/M2: equal_coupling_per_unit", and whether any that it measured
 //!   compared two members (`Shortfalls.compared`);
 //! - of its `matching` column, each rule that a group that the check
-//!   measured falls short of (`matching_reading::shortfalls`), "M1/M2:
-//!   dummies".
+//!   measured falls short of (`matching_reading::shortfalls`),
+//!   "M1/M2: end_dummies".
 //!
 //! The sign-off report's, which the answers' code judges, the answers
 //! program counts (`answers_reading counts`), which this program doesn't

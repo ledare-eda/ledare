@@ -233,7 +233,7 @@ What comes now and what waits:
 | -- | -- | -- | -- |
 | Built | 1. Typed net classifications, the coupling measure that a spec reads as `layout().coupling`, the mirror bank and the double tail declaring theirs and bounding the weighted sum against regressions | the 7 findings and commit 09d0bf6fe; the spike's extraction gives each aggressor's coupling, such as `outd`'s 6.26 and 9.56 fF to `ibias`, and in the double tail the outputs', `fn`'s and `fp`'s unequal couplings to the inputs, which the symmetry test can't see | the extraction; the double tail's kickback |
 | Built | 2. `Shield` of columns, its rule and its check from the cell; the mirror bank chose it, and its picture states it | the spike: the shield takes 46 % (GF180MCU) and 30 % (SKY130) of `ibias`'s coupling to `outd` in no area, and 39 % and 30 % of what layout adds to the kick | `layout().coupling`, which ranks it and fails no layout; the mirror bank's step test (step 6) |
-| Built | 3. `Spacing` of columns | the mirror bank's ten pitches preserve `same metal` at 0.875 % on GF180MCU, versus 4.375 % with a shield, while reducing the bias kick from 7.115 to 5.800 mV with unchanged area | `finish` checks the metal gap; the bank's replay selected it until commit 815ed4e94 removed it; production adoption remains a separate sweep choice |
+| Built | 3. `Spacing` of columns | the mirror bank's ten pitches preserve `equal_metal_coverage` at 0.875 % on GF180MCU, versus 4.375 % with a shield, while reducing the bias kick from 7.115 to 5.800 mV with unchanged area | `finish` checks the metal gap; the bank's replay selected it until commit 815ed4e94 removed it; production adoption remains a separate sweep choice |
 | Built | 4. Deterministic column-placement priority from the classifications | sensitive units first, unclassified units next, aggressors last; the existing kind/reach/name order breaks ties | an ordinary completed Plan, editable through `with_columns`; shields and spacing remain explicit choices |
 | Gated | 5. Spacing and shields of tracks | a block where tracks carry a share of the coupling that a bench sees (the double tail's tracks on SKY130 carry about a fifth of `fn`'s coupling to `clkb`, alike on both sides) | raw shapes, as the capacitor array draws them |
 | Built in part | 6. The mirror bank's step bench and nominal regression check; the application limit remains gated | the bank README's finding 3 (until commit 815ed4e94); the standalone DAC now supplies separate array evidence | the bank still needs a use that maps its voltage steps, receiver load, source impedance and sampling-error allocation into its step test; the DAC opens groups proposal's steps 6 to 8, but does not instantiate the bank |
@@ -1253,7 +1253,7 @@ What each technique has of concepts.md's four things, once its steps are done:
 | Technique | When | Statement | Rule | Check from the cell | Reward |
 | -- | -- | -- | -- | -- | -- |
 | Shield columns | built (2) | `shield(...)` | the columns' x, the shield's columns | `m3` of the shield either side | the mirror bank's step test (6, now built with nominal regression ceilings; −39 % of what layout adds to the kick in the spike); a DAC's sampling budget remains gated |
-| Spacing of columns | built (3) | `spacing(...)` | the columns' x | the nets' `m3` apart | the mirror bank: smaller kick and faster recovery without the shield's new `same metal` shortfall; the double tail's edge/crossing choices still do more there |
+| Spacing of columns | built (3) | `spacing(...)` | the columns' x | the nets' `m3` apart | the mirror bank: smaller kick and faster recovery without the shield's new `equal_metal_coverage` shortfall; the double tail's edge/crossing choices still do more there |
 | Column priority from classifications | built (4) | the declaration and editable `Stack.columns` | deterministic completion; the existing column placer draws the result | existing validation and physical checks; priority adds no geometric guarantee | the ordinary Spec evaluates each layout |
 | Spacing and shields of tracks | gated (5) |  |  |  |  |
 | Another layer, a plane | rejected |  |  |  | none: a plane buys nothing as Magic extracts it |
@@ -1297,12 +1297,12 @@ built, not the smallest coupling in isolation. The mirror bank's rows-engine
 layout supplied one on GF180MCU. With the nominal step bench, ten pitches of
 spacing reduced the worst bias kick from 7.115 to 5.800 mV and 1 % recovery from
 77.75 to 64.75 ns, with the same 2166.66 µm² area. The added shield reached
-5.422 mV and 60.55 ns, but raised the bank's geometric `same metal` difference
-from 0.875 to 4.375 % of gate area, beyond its unchanged 1 % limit. Moving the
-existing ground columns instead of adding guards gave the same geometric
-shortfall. The spacing variant kept the unshielded baseline's four geometric
-shortfalls; the shield added a fifth, recorded when step 2 adopted it. This
-comparison added no matching exception and changed no production default or
+5.422 mV and 60.55 ns, but raised the bank's geometric `equal_metal_coverage`
+difference from 0.875 to 4.375 % of gate area, beyond its unchanged 1 % limit.
+Moving the existing ground columns instead of adding guards gave the same
+geometric shortfall. The spacing variant kept the unshielded baseline's four
+geometric shortfalls; the shield added a fifth, recorded when step 2 adopted it.
+This comparison added no matching exception and changed no production default or
 limit.
 
 The existing clear group drew the baseline cell because all these column nets
@@ -1426,12 +1426,12 @@ post-layout results.
 
 Grounded flanks and displaced columns increase unequal gate-metal coverage: on
 GF180MCU, 7 % over M0, 4.81 % over M4 and 2.62 % over M1/M2/M3. This adds a
-`same metal` geometric shortfall, explicitly recorded in `known_violations` and
-the README. It is a deliberate tradeoff for measured coupling and settling, not
-a claim that electrical specs model metal-induced stress. Other matching
-requirements and all numerical regression limits stay in force. The bank's
-README recorded the measurements until its picture replaced the rows engine's
-layout; the picture keeps the shield
+`equal_metal_coverage` geometric shortfall, explicitly recorded in
+`known_violations` and the README. It is a deliberate tradeoff for measured
+coupling and settling, not a claim that electrical specs model metal-induced
+stress. Other matching requirements and all numerical regression limits stay in
+force. The bank's README recorded the measurements until its picture replaced
+the rows engine's layout; the picture keeps the shield
 ([its README](../../blocks/mirror_bank/README.md#the-shield)).
 
 ### Step 3 as built

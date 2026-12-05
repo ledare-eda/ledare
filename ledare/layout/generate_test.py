@@ -180,11 +180,11 @@ class GenerateTest(unittest.TestCase):
                 self.assertEqual(
                     [r.rule for r in group.rules],
                     [
-                        "unit devices",
-                        "gate direction",
-                        "distance",
-                        "same well",
-                        "same contact positions",
+                        "unit_devices",
+                        "gate_direction",
+                        "proximity",
+                        "same_well",
+                        "same_contact_positions",
                     ],
                 )
             with self.subTest(pdk=pdk_name, layout="chain"):

@@ -15,7 +15,8 @@ package(
 # properties the finish reads: their tables, their constructors of the
 # declarations' messages, and the matches that give each intent and each
 # device's kind its word (proposals/done/schematic_format.md, "The words,
-# shared"). On the declarations' and the circuit's protos alone.
+# shared"). On the declarations' and the circuit's protos, and the names of
+# a matched group's properties (`match_properties`), alone.
 rust_library(
     name = "schematic_words",
     srcs = [
@@ -40,6 +41,7 @@ rust_library(
     deps = [
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust_proto",
+        "//ledare/circuit:match_properties_rust",
         "//ledare/schematic/procedural:declarations_rust_proto",
         "@crates//:buffa",
     ],
