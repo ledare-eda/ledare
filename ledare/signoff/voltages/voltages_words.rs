@@ -26,7 +26,7 @@ use voltages_report_rust_proto::ledare::{
     VoltageCause, VoltageFinding as Finding, VoltagesReport as Report,
 };
 
-use super::{CHECK, List, NoKind, cause, given_figure, holds_transients, python_sort};
+use super::{CHECK, List, NoKind, applied_figure, cause, holds_transients, python_sort};
 
 /// What the check reads at the declared states and activities.
 pub const READS: &str = "its devices' terminals' voltages";
@@ -741,9 +741,16 @@ pub fn known_issues(
             ));
             continue;
         }
-        if !at(report, k).stated.is_empty() {
+        if each(report, &ALL)
+            .into_iter()
+            .map(|k| at(report, k))
+            .any(|f| f.item == *listed && !f.stated.is_empty())
+        {
             // The block states it, so its forward bias is the block's and no
-            // entry accepts anything of it: it is not marked known.
+            // entry accepts anything of it: it is not marked known. Any of
+            // the item's findings may carry the statement, a DC state's or a
+            // period's, where the item's worst is another's within its
+            // tolerance, which the statement doesn't mark.
             problems.push((
                 listed.clone(),
                 format!(
@@ -1386,7 +1393,7 @@ pub fn least_figures(report: &Report, taken: &Taken) -> Result<Least, Raised> {
         if (f.over || f.transient_figure.is_set())
             && holds_transients(f)?
             && f.ratio.is_finite()
-            && given_figure(f, taken).is_none()
+            && applied_figure(f, taken).is_none()
         {
             match by_class.iter_mut().find(|(c, _)| *c == f.device_class) {
                 Some((_, found)) => found.push(f),

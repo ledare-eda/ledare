@@ -115,6 +115,52 @@ fn an_own_figure_holds_each_finding_again() {
 }
 
 #[test]
+fn a_refused_own_figure_leaves_the_transients_figure_holding() {
+    let mut figures = Dict::new();
+    figures.set(
+        "core",
+        TransientFigure {
+            peak: 1.3,
+            duty: 0.05,
+            why: "brief".to_string(),
+        },
+    );
+    let transient_met = |held: &Held| {
+        held.events
+            .iter()
+            .any(|e| matches!(e, Event::Transient { met: true, .. }))
+    };
+    // The estimate's own figure, refused, holds nothing: the finding stays
+    // the estimate's, which the class's figure for its transients holds, as
+    // without the override.
+    let held = hold(&report(), &own("core: nmos", 1.0), &figures);
+    let messages: Vec<&str> = held.issues.iter().map(|i| i.message.as_str()).collect();
+    assert_eq!(
+        messages,
+        [
+            "the target gives e's own figure of 'core: nmos', 1 V, on gf180mcuD: a block \
+             overrides an estimate with a figure of its own, or takes it"
+        ]
+    );
+    assert!(
+        !held.events.iter().any(|e| matches!(e, Event::Held { .. })),
+        "{:?}",
+        held.events
+    );
+    assert!(transient_met(&held), "{:?}", held.events);
+    assert_eq!(held.figure_problems, Vec::<String>::new());
+    assert_eq!(
+        hold(&report(), &Taken::default(), &figures).events,
+        held.events
+    );
+    // A figure of the block's own that holds it leaves the transients'
+    // figure none of it.
+    let held = hold(&report(), &own("core: nmos", 1.1), &figures);
+    assert!(held.issues.is_empty(), "{:?}", held.issues);
+    assert!(!transient_met(&held), "{:?}", held.events);
+}
+
+#[test]
 fn a_transient_meets_its_class_s_own_figure() {
     let mut figures = Dict::new();
     figures.set(
@@ -1267,6 +1313,42 @@ fn an_item_s_entry_of_a_stated_junction_is_refused_unmarked() {
         assert!(report.terminals[0].known.is_empty());
         assert_eq!(report.terminals[0].stated, "a pad's");
     }
+}
+
+#[test]
+fn an_item_s_entry_of_a_stated_junction_is_refused_by_any_of_its_findings() {
+    // The junction's DC finding is over its figure, which the statement
+    // makes the block's; its transient is further, within its tolerance, so
+    // not over and not marked by the statement, and is the item's worst.
+    let mut measured = forward(0.301, true);
+    measured.terminals[0].beyond_v = 0.301;
+    let mut transient = measured.terminals[0].clone();
+    transient.volts = 0.305;
+    transient.ratio = 0.305 / 0.3;
+    transient.beyond_v = 0.295;
+    transient.over = false;
+    measured.transients.push(transient);
+    let (mut report, held) = held_report(&measured, &Taken::default(), &Dict::new());
+    assert_eq!(held_problems(&held), Vec::<String>::new());
+    assert_eq!(report.terminals[0].stated, "a pad's");
+    assert_eq!(report.transients.last().unwrap().stated, "");
+    let listed = entries_of(&[("M1: forward V_DB", "a test's", Some(1.5))]);
+    let mut marks = Vec::new();
+    let words = judge(&mut report, TARGET, "", &listed, &mut marks).unwrap();
+    assert_eq!(
+        words,
+        [
+            "known_violations lists M1: forward V_DB, which the block states forward-biased \
+             (ForwardBiased), so that its forward bias past its figure is the block's and \
+             needs no entry on sky130A: remove it from the list"
+        ]
+    );
+    assert!(
+        !marks.iter().any(|m| matches!(m, Mark::Known { .. })),
+        "{marks:?}"
+    );
+    assert!(report.terminals[0].known.is_empty());
+    assert!(report.transients.last().unwrap().known.is_empty());
 }
 
 #[test]

@@ -164,6 +164,15 @@ pub fn given_figure(finding: &Finding, taken: &Taken) -> Option<f64> {
         .copied()
 }
 
+/// The block's own figure that holds `finding` in place of its estimate's,
+/// as `as_taken` applied it to a held report (`applied_figure`): none of a
+/// figure that `taken` gives and `as_taken` refused, the estimate's own,
+/// which holds nothing, so that the finding stays the estimate's for every
+/// reader, the transients' figures and the sign-off table among them.
+pub fn applied_figure(finding: &Finding, taken: &Taken) -> Option<f64> {
+    given_figure(finding, taken).filter(|_| finding.own_figure)
+}
+
 /// What puts `finding` over its figure (`cause`): a junction's forward
 /// bias, by its device's polarity, or "overshoot"; `NoKind` of a forward
 /// bias of another kind, whose KeyError the Python raised.
@@ -388,7 +397,8 @@ pub fn own_figures(
         let Some(figure) = figures.get(&finding.device_class) else {
             continue;
         };
-        if !finding.over || !holds_transients(finding)? || given_figure(finding, taken).is_some() {
+        if !finding.over || !holds_transients(finding)? || applied_figure(finding, taken).is_some()
+        {
             continue;
         }
         let peak = held_by(

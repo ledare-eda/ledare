@@ -2125,6 +2125,32 @@ fn an_estimate_error_shared_by_quantities_appears_once_on_its_row() {
         "Fails: the target gives estimated_forward_bias's own figure of 'core: nmos', 0.3 V, on \
          gf180mcuD: a block overrides an estimate with a figure of its own, or takes it"
     );
+    // The refused figure holds nothing: the row is checked by the estimate,
+    // as its failure says, not by the block's own figure.
+    assert!(
+        line.by.contains("by the PDK package's rough estimate"),
+        "{}",
+        line.by
+    );
+    assert!(!line.by.contains("the block's own figure"), "{}", line.by);
+    // A figure of the block's own that holds the row's items is said so.
+    let mut taken = Taken::default();
+    taken
+        .overridden
+        .set("estimated_forward_bias", "the block's claim".to_string());
+    let mut own = Dict::new();
+    own.set("core: nmos", 0.35);
+    taken.figures.set("estimated_forward_bias", own);
+    let line = voltages_lines(&report, &forward_block(), &listed(&[], taken), None)
+        .unwrap()
+        .into_iter()
+        .find(|line| line.part == "junctions")
+        .unwrap();
+    assert!(
+        line.by.contains("by the block's own figure, in place of"),
+        "{}",
+        line.by
+    );
 }
 
 /// table_test.py's "a whole voltage error fails every applicable row": of

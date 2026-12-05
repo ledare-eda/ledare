@@ -6252,15 +6252,21 @@ and whether a statement is stale:
   help. Each says to remove the entry as well as to take a way out, as the entry
   is stale once the junction is stated or within the block's own figure, and
   would fail the next run; an item's entry that stays beside its junction's
-  statement is refused so too, unmarked, as the statement makes the forward bias
-  the block's and leaves an entry nothing to accept (the entry of a stale
-  statement's item, the evidence that the bench lacks, is read before it and
-  stays accepted). A node that covers nothing keeps "puts no item over its
-  figure". An override that gives the estimate's own figure is refused and holds
-  nothing, so that the finding stays the estimate's and its failure says so, not
-  "the block's own figure" (`own_figure` unset, which a decline clears too).
-  What the failure suggests to list (`to_list`) is its statement as the
-  schematic's sources write it,
+  statement is refused so too, unmarked, by any of the item's findings that
+  carries the statement, a DC state's or a period's (the item's worst may be
+  another's within its tolerance, which the statement doesn't mark), as the
+  statement makes the forward bias the block's and leaves an entry nothing to
+  accept (the entry of a stale statement's item, the evidence that the bench
+  lacks, is read before it and stays accepted). A node that covers nothing keeps
+  "puts no item over its figure". An override that gives the estimate's own
+  figure is refused and holds nothing, so that the finding stays the estimate's
+  for every reader of the held report (`applied_figure`, the figure that `taken`
+  gives where `own_figure` marks it applied, which a decline clears): its
+  failure names the estimate, not "the block's own figure", the sign-off table's
+  row is checked by the estimate, and the class's figure for its transients
+  still holds it and is suggested for it, where each read the override as given
+  and so disagreed with the failure. What the failure suggests to list
+  (`to_list`) is its statement as the schematic's sources write it,
   `forward_biased(device, terminal, why = "<why>")` (schematics.md, "A block
   states the junctions that its circuit may forward-bias as intents, ..."),
   under a header of its own, a placed block's device in its own module, never a

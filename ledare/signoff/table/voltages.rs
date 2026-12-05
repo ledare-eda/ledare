@@ -35,8 +35,9 @@ use signoff_table_rust_proto::ledare::signoff::table::{
     left_out::Whose, note::Kind as NoteKind, resting, sentence::Of as Says,
 };
 use voltages_reading::{
-    CHECK, CauseAt, List, NoKind, READS, Raised, SUBJECT, TransientFigure, apply_held, at, cause,
-    coverage, figure_of, given_figure, hold, judged, kind, known_issues, node_entry, percent,
+    CHECK, CauseAt, List, NoKind, READS, Raised, SUBJECT, TransientFigure, applied_figure,
+    apply_held, at, cause, coverage, figure_of, hold, judged, kind, known_issues, node_entry,
+    percent,
 };
 use voltages_report_rust_proto::ledare::{VoltageFinding as Finding, VoltagesReport as Report};
 
@@ -436,7 +437,7 @@ pub fn voltages_line(
         found
             .iter()
             .filter(|f| {
-                !f.estimate.is_empty() && f.over && given_figure(f, &row).is_some() == given
+                !f.estimate.is_empty() && f.over && applied_figure(f, &row).is_some() == given
             })
             .map(|f| f.estimate.as_str())
             .collect()
@@ -461,7 +462,7 @@ pub fn voltages_line(
             .iter()
             .copied()
             .filter(|f| f.estimate == name)
-            .partition(|f| given_figure(f, &row).is_some());
+            .partition(|f| applied_figure(f, &row).is_some());
         let declined = row.declined.contains(name);
         if !theirs.is_empty() && !declined {
             let (label, coded) = quantities_of(&theirs, !ours.is_empty());
