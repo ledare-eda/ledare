@@ -1181,8 +1181,9 @@ solver action's key holds its request's bytes, the set of models that it reads,
 the solve program's closure, its environment and its command line, whose paths
 path mapping maps: no pool, stage, block or package
 ([netlists_and_simulation.md](../internal/decisions/netlists_and_simulation.md),
-"A solver session is keyed by its request: ..." and "A solver action runs the
-kernel alone, ...").
+"A solver session is keyed by its request: ...", and
+[ledare/toolbox/ngspice/docs/decisions.md](../../ledare/toolbox/ngspice/docs/decisions.md),
+"A solver action runs the kernel alone, ...").
 
 **The solve program behind `sessions_solve`.** The solver target's template
 (`_solve` in `ledare/spec/simulation.bzl`) runs, for each request of a round's
@@ -1650,7 +1651,15 @@ results.
      stripping `Simulation` and `Verification`'s tool fields changes the
      compiled descriptor's bytes and every layout/symmetry pool's identity (and
      `CompileInputs`' bytes), rerunning every reader of the descriptor once with
-     byte-identical outputs and zero simulations.
+     zero simulations: drawn GDS, filled GDS, extraction, LVS, compile outputs,
+     merged requests, readings, reports, sign-off tables, and sweep outputs
+     (plus the model directories and model bins) stayed byte-identical, while
+     pool plans changed in their bound identity only (in #172's final gate at
+     `5aa47196f`, 1,088 identity changes across 1,443 pools — 218 spec, 301
+     electromigration, 287 channel, 282 symmetry — and 112 identity-bound
+     symmetry calibration plans, with zero request, stage, or plain-plan
+     differences; two layout test goldens embedding the descriptor and
+     `bench_geometry_test`'s pinned manifest SHA-256 updated).
 
    Remaining follow-ups from step 4:
 
@@ -1745,15 +1754,17 @@ strips the retained dead `Verification` tool fields together with `Simulation`.
 ## Step 4 measurements
 
 Measured counts across step 4's five PRs on the shared x86 machine
-(`--local_resources=cpu=8`, one output base per gate):
+(`--local_resources=cpu=8`, one output base per gate).
+`LedareRemoveStaleResults` is a local uncached action (`no-cache`) that runs on
+every clean build and is listed separately from cached build reruns:
 
-| PR | Scope | `LedareSimulate` executed | Other `Ledare*` / build reruns | Byte-identity gate |
-| -- | -- | -: | -- | -- |
-| 4.1 (#154) | `ledare_simulator`, `PdkInfo.simulator`, toolbox aliases | 0 (13,034 cache hits) | 0 changed `actionKey`s across `LedareMeasurementCompile` (1,085), `LedareMerge` (3,737), `LedarePlan` (3,737), `LedareModels` (16), `LedareModelBins` (8), `LedareRemoveStaleResults` (4,680) | 6/6 PDK manifests & lists, 62/62 tables identical; Gate M & attribution fixture passed |
-| 4.2 (#155) | Solve program (`kernel`) moved to `ledare/toolbox/ngspice/solver` (solo train) | **10,850 distinct sessions executed** of 13,029 `LedareSimulate` (2,009 hits + 170 deduplicated via path mapping) in **2,193 s (36 min 33 s)** at 8 CPUs, critical path 2,145 s (round 1 at `bc0555843`); round 2 at `a9c3aa3ec` executed 4 newly added sessions + 13,033 hits from round 1's moved-kernel cache | 0 other `Ledare*` or `Runner*` actions | Round 1: **222,406 files** (111,203 results in 13,034 sessions) byte-identical. Round 2: **223,006 files** (**111,503 results** in 13,042 sessions: 13,042 `session.binpb`, 98,461 `.arrow`) byte-identical; `pool_gate` (1,390 pools, 3,715 stages, 13,123 requests) & 62/62 tables identical; `sharing_test`, Gate M & attribution fixture passed |
-| 4.3a (#158) | Deck compiler, merge, and models' rules moved to `ledare/toolbox/ngspice` (solo train) | 0 | **9,935 `Ledare*` actions** (9,529 executed, 406 hits from the four-block pre-check / pre-gate build): `LedareMeasurementCompile` 1,089, `LedarePlan` 3,725, `LedareMerge` 3,725, `LedareBlockUnderTest` 561, `LedareSymmetryReadings` 270, `LedarePoolReadings` 289, `LedareReferenceNetlist` 264, `LedareModels` 8, `LedareModelBins` 4; plus 1 `Genrule` (`chosen_records_files`); 0 `Runner*` | **171,811 output files** across every `Ledare*` and `Genrule` spawn byte-identical; `pool_gate` (1,407 pools, 3,760 stages, 13,142 requests, after #157) & 62/62 tables identical; Gate M passed |
-| 4.3b (#172) | Descriptor strip: `Simulation` to `ledare/pdk/simulation.proto` and `<pdk>_simulation.txtpb`; `Verification` tool fields stripped (solo train) | 0 (in `//...`, `bazel test //...`, and merge train 671) | **8,920 actions executed + 15,438 disk-cache hits** (24,358 spawns) in the gate's `//...` build against `37afab05d` (all descriptor readers: layouts, fills, DRC, LVS, extractions, plans, compiles, merges, readings, reports, views); on merge train 671: 0 `LedareSimulate`, 0 `LedareMerge`, 82 `LedareLayout` with byte-identical drawings | Four-block firewall (16 GDS, 8 extractions, 8 extracted SPICE, 16 LVS/netgen reports, 8 `layout.spice`, 4 model dirs & bins) byte-identical; across `//...`, compile (29,820), merged requests (13,233), readings (2,529), reports (5,376), tables (853), sweeps (2,968), spec extractions (572), and #170's `parallel_resistor_drops_test` (570) byte-identical; `pool_gate` (1,443 pools, 3,856 stages, 13,258 requests): 0 request/stage/plain-plan diffs (1,088 identity changes, 112 identity-bound symmetry plans); Gate M & attribution fixture passed |
-| 4.4 | Docs, ngspice decisions moved to `ledare/toolbox/ngspice/docs/decisions.md`, status & step 6 updates | 0 | 0 `Ledare*` actions (docs and lint actions only) | `//tools/lint:markdown_links`, `format.check`, `//docs/...`, and `bazel test //...` pass |
+| PR | Scope | `LedareSimulate` executed | Other `Ledare*` / build reruns | Local uncached `LedareRemoveStaleResults` | Byte-identity gate |
+| -- | -- | -: | -- | -- | -- |
+| 4.1 (#154) | `ledare_simulator`, `PdkInfo.simulator`, toolbox aliases | 0 (13,034 cache hits) | 0 `linux-sandbox` executions; 0 changed `actionKey`s across `LedareMeasurementCompile` (1,085), `LedareMerge` (3,737), `LedarePlan` (3,737), `LedareModels` (16), `LedareModelBins` (8), `LedareRemoveStaleResults` (4,680) | 4,618 executed (`bazel clean && bazel build //...`) | 6/6 PDK manifests & lists, 62/62 tables identical; Gate M & attribution fixture passed |
+| 4.2 (#155) | Solve program (`kernel`) moved to `ledare/toolbox/ngspice/solver` (solo train) | **10,850 distinct sessions executed** of 13,029 `LedareSimulate` (2,009 hits + 170 deduplicated via path mapping) in **2,193 s (36 min 33 s)** at 8 CPUs, critical path 2,145 s (round 1 at `bc0555843`); round 2 at `a9c3aa3ec` executed 4 newly added sessions + 13,033 hits from round 1's moved-kernel cache | 0 other `Ledare*` or `Runner*` actions | 0 in PR builds (same server, unchanged inputs; 44 in round 2 parent build) | Round 1: **222,406 files** (111,203 results in 13,034 sessions) byte-identical. Round 2: **223,006 files** (**111,503 results** in 13,042 sessions: 13,042 `session.binpb`, 98,461 `.arrow`) byte-identical; `pool_gate` (1,390 pools, 3,715 stages, 13,123 requests) & 62/62 tables identical; `sharing_test`, Gate M & attribution fixture passed |
+| 4.3a (#158) | Deck compiler, merge, and models' rules moved to `ledare/toolbox/ngspice` (solo train) | 0 | **9,935 `Ledare*` actions** (9,529 executed, 406 hits from the four-block pre-check / pre-gate build): `LedareMeasurementCompile` 1,089, `LedarePlan` 3,725, `LedareMerge` 3,725, `LedareBlockUnderTest` 561, `LedareSymmetryReadings` 270, `LedarePoolReadings` 289, `LedareReferenceNetlist` 264, `LedareModels` 8, `LedareModelBins` 4; plus 1 `Genrule` (`chosen_records_files`); 0 `Runner*` | 0 (same server) | **171,811 output files** across every `Ledare*` and `Genrule` spawn byte-identical; `pool_gate` (1,407 pools, 3,760 stages, 13,142 requests, after #157) & 62/62 tables identical; Gate M passed |
+| 4.3b (#172) | Descriptor strip: `Simulation` to `ledare/pdk/simulation.proto` and `<pdk>_simulation.txtpb`; `Verification` tool fields stripped (solo train) | 0 (in `//...`, `bazel test //...`, and merge train 671) | **8,920 actions executed + 15,438 disk-cache hits** (24,358 spawns) in the gate's `//...` build against `37afab05d` (all descriptor readers: layouts, fills, DRC, LVS, extractions, plans, compiles, merges, readings, reports, views); on merge train 671: 0 `LedareSimulate`, 0 `LedareMerge`, 82 `LedareLayout` with byte-identical drawings | Covered in the gate's same-server build | Four-block firewall (16 GDS, 8 extractions, 8 extracted SPICE, 16 LVS/netgen reports, 8 `layout.spice`, 4 model dirs & bins) byte-identical; across `//...`, compile (29,820), merged requests (13,233), readings (2,529), reports (5,376), tables (853), sweeps (2,968), spec extractions (572), and #170's `parallel_resistor_drops_test` (570) byte-identical; `pool_gate` (1,443 pools, 3,856 stages, 13,258 requests): 0 request/stage/plain-plan diffs (plans changed in bound identity only: 1,088 identity changes, 112 identity-bound symmetry plans); Gate M & attribution fixture passed |
+| 4.4 (#177) | Docs, ngspice decisions moved to `ledare/toolbox/ngspice/docs/decisions.md`, status & step 6 updates | 0 (13,158 cache hits) | 0 `Ledare*` sandboxed actions (docs and lint actions only: 1 `ExtractDocTextproto` in `bazel clean && bazel build //...`, plus `MarkdownLinks`, `//docs:public_docs_manifest`, `//docs:agents_md_test`, and 6 doc-reading tests) | 4,778 executed (`bazel clean && bazel build //...`) | `//tools/lint:markdown_links`, `format.check`, `//docs/...`, and `bazel test //...` pass |
 
 ## Step 2's toolbox split
 
@@ -3344,23 +3355,36 @@ SPICE-card readers:
   - `corners`: the layout pools' planner
     (`ledare/toolbox/signoff/pools/layout_pool.rs`) holds a condition to them
     where it calls `deck::corner_sections`.
-  - `added`: the spec report (`ledare/spec/runner/report.rs`) and `estimates.rs`
-    (`resting_of_cell`) quote each coefficient and cell where they read
-    `Simulation.mismatch_cells`'s `added` today. The cell's class stays the
-    descriptor's (`device_class` in `report.rs`).
+  - `added`: `record_chosen` in the spec report (`ledare/spec/runner/report.rs`)
+    reads and reports each cell's `added` coefficient (the cell's class stays
+    the descriptor's, `device_class` in `report.rs`). `resting_of_cell` in
+    `ledare/pdk/estimates.rs` (called by the symmetry planner in
+    `ledare/signoff/measure/symmetry_plan.rs`) only checks for `Form::Added` and
+    returns the documented-matching wording without reading the coefficient.
   - `mismatch_cells`: `places.py` (`varying`) and `spec_held.rs` (`drawn`) read
     the cells with modelled mismatch here instead of from `ledare.Simulation`.
 
 - **Physical units and typed extraction remove `length_unit_m` and
-  `external_spice` from framework readers.** A block's choice of an estimate is
-  in physical units ([The simulations' format](#the-simulations-format)), so
-  neither `estimates.py` nor `symmetry_plan.rs` converts it by `length_unit_m`.
-  Dropping SPICE text from extracted circuits in step 6 removes `external_spice`
-  (`mosfet_parameters`, and `probed.rs` / `lookup.rs`'s `Simulation` parameter)
-  and lets `places.py` (`_card_size`) and #170's `allocation.rs`
-  (`symmetry_report.rs`, `groups.rs`, `report.rs`, `group_lines.rs`) read
-  physical nanometer passive sizes directly from the typed `ledare.Extraction`
-  message instead of converting SPICE cards by `length_unit_m`.
+  `external_spice` from framework readers (planned for step 6).** A block's
+  choice of an estimate is in physical units
+  ([The simulations' format](#the-simulations-format)), so neither
+  `estimates.py` nor `symmetry_plan.rs` converts it by `length_unit_m`. Today
+  `ledare/circuit/extraction.proto` still stores extracted device parameters as
+  PDK-named strings (`Device.parameters`), which `places.py` (`_card_size`) and
+  #170's `ledare/signoff/symmetry/allocation.rs` convert with
+  `Simulation.length_unit_m`. The plan for step 6 is:
+
+  - the extraction tool writes each passive's and device's dimensions as typed
+    fields in nanometers on `ledare.Extraction`, converting with the card facts'
+    unit of length when it writes `ledare.Extraction`;
+  - `places.py` (`_card_size`) and #170's `allocation.rs` (`symmetry_report.rs`,
+    `groups.rs`, `report.rs`, `group_lines.rs`) read those typed nanometer
+    fields and no longer read the simulator's configuration;
+  - a device whose dimension is missing or not positive is refused, as #170's
+    allocation refuses one today;
+  - dropping SPICE text from extracted circuits removes `external_spice`
+    (`mosfet_parameters`, and `probed.rs` / `lookup.rs`'s `Simulation`
+    parameter).
 
 - **Ledare's own operating-point names remove `mosfet_form` from the spec
   views.** Once step 6's solve program renames operating-point device outputs to
@@ -3528,16 +3552,19 @@ Besides the decisions that
 [What it changes of the decisions](#what-it-changes-of-the-decisions) lists of
 step 6, it rewrites these of
 [netlists_and_simulation.md](../internal/decisions/netlists_and_simulation.md):
+"ngspice's raw plots are read by the solver's kernel, ..." (the readers find a
+column by Ledare's identity, and a member's results by the index); "Bench
+measurements declare solver work before checks run." and "A spec check's
+simulations and reports are rules ..." (the PDK's compile program,
+`LedareCompile`); "A planning round whose previous plan has every invocation
+complete is copied ..." (an empty file of simulations); and "Stale results are
+removed ..." (a pair of directories a set, the removal reading each set's link).
+It also rewrites these of
+[ledare/toolbox/ngspice/docs/decisions.md](../../ledare/toolbox/ngspice/docs/decisions.md):
 "Every simulation keeps an operating point once a request and seed, ..." (its
-listing is `Devices`, its names Ledare's); "ngspice's raw plots are read by the
-solver's kernel, ..." (the readers find a column by Ledare's identity, and a
-member's results by the index); "Bench measurements declare solver work before
-checks run.", "The deck compiler is the crate `sim_compile` ...", "Merging is a
-Rust program, ..." and "A spec check's simulations and reports are rules ..."
-(the PDK's compile program, `LedareCompile`); "A planning round whose previous
-plan has every invocation complete is copied ..." (an empty file of
-simulations); and "Stale results are removed ..." (a pair of directories a set,
-the removal reading each set's link).
+listing is `Devices`, its names Ledare's); and "The deck compiler is the crate
+`sim_compile` ..." and "Merging is a Rust program, ..." (the PDK's compile
+program, `LedareCompile`).
 
 ### What reruns, and what is held equal
 
@@ -3868,13 +3895,13 @@ Each entry is rewritten by the step that changes it, not by this proposal.
 | [netlists_and_simulation.md](../internal/decisions/netlists_and_simulation.md), "A pool's stages are declared by the number that its block or its variant states: ..." | Stands. The toolbox's layout pools are declared for every PDK, and plan nothing where the PDK lists none | 2 |
 | "What a PDK doesn't publish, Ledare estimates ..." | The estimates are the PDK package's, targets of its own, and results name them so | 2, 4 |
 | netlists_and_simulation.md, "A solver session is keyed by its request: ..." | The solver target runs the PDK's solve program, with the two roles of models at step 4, and a pair of directories for each set of models that its simulator names at step 6 | 4, 6 |
-| "A solver action runs the kernel alone, ..." | Runs the PDK's solve program alone, the kernel the ngspice simulator's | 4, 6 |
+| [ledare/toolbox/ngspice/docs/decisions.md](../../ledare/toolbox/ngspice/docs/decisions.md), "A solver action runs the kernel alone, ..." | Runs the PDK's solve program alone, the kernel the ngspice simulator's (moved from `netlists_and_simulation.md` in step 4.4) | 4, 6 |
 | "Stale results are removed from a pool's results' directories by a workaround ..." | The removal and the solver read one artifact of a round's requests | 4 |
 | "Ledare writes the external SPICE that ngspice reads, ..." | The ngspice simulator's. The circuit holds structured devices | 3, 6 |
 | "A simulated series is an Arrow IPC file, ..." | The solve program writes it, its columns named by Ledare's names from the request's table | 6 |
 | "What holds Ledare's estimate of each finger's stress is what ngspice simulated: ..." | The ngspice simulator computes it and writes it into the results; the runner still refuses a round on it and the report keeps it, as a record that Ledare doesn't interpret | 6 |
 | [specs.md](../internal/decisions/specs.md), "The runner plans a spec check as calls on its types' programs: ..." | The deck compilation and the merge are the PDK's compile program, given a stage's simulations and returning their sessions | 6 |
-| netlists_and_simulation.md, "Requests that differ only in their testbenches' own sources' DC values ..." | The PDK's compile program decides what shares a session; this rule becomes the ngspice simulator's, which keeps it | 4, 6 |
+| [ledare/toolbox/ngspice/docs/decisions.md](../../ledare/toolbox/ngspice/docs/decisions.md), "Requests that differ only in their testbenches' own sources' DC values ..." | The PDK's compile program decides what shares a session; this rule becomes the ngspice simulator's, which keeps it (moved from `netlists_and_simulation.md` in step 4.4) | 4, 6 |
 | "Results are reproducible, including mismatch and extraction." | Stands, and becomes part of the simulator's contract, which conformance holds | 6 |
 
 The area entries that these summarize, in

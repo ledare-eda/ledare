@@ -326,10 +326,10 @@ Requests of a stage whose testbenches differ only in their own sources' DC
 values, of operating points and AC analyses alone, simulate in one session, and
 a Monte Carlo chunk simulates seed by seed. Each pool takes its compile, merge,
 and solve programs, its ordinary and mismatch model sets (`models` and
-`mismatch_models`), and its `<pdk>_simulation.txtpb` configuration from its
-PDK's `ledare_simulator` (`PdkInfo.simulator`, [pdks.md](pdks.md#simulator)) —
-for the bundled `ngspice_simulator` in
-`@ledare//ledare/toolbox/ngspice:defs.bzl`,
+`mismatch_models`), and its `ledare.Simulation` configuration (`config`, from
+`<pdk>_simulation.txtpb` or its compiled `.binpb`) from its PDK's
+`ledare_simulator` (`PdkInfo.simulator`, [pdks.md](pdks.md#simulator)) — for the
+bundled `ngspice_simulator` in `@ledare//ledare/toolbox/ngspice:defs.bzl`,
 `@ledare//ledare/toolbox/ngspice:compile`, `:merge`, and `:kernel`. Solver
 actions depend only on their request, the simulator's model set for that role,
 and the simulator's solve program (for ngspice, the solver kernel and pinned

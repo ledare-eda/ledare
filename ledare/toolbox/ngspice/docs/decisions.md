@@ -17,12 +17,13 @@ how to select entries and follow references.
 
 ## Netlists
 
-**MOSFET width is stored per finger.** The circuit's `finger_width_nm` is the
-width of one finger, which is what layout draws and keeps every finger on the
-grid. In SPICE netlists for both SKY130 and GF180MCU, `w` is the *total* width:
-netgen matches two extracted 2 µm fingers against `w=4 nf=2`, and reports
-property errors for `w=2 nf=2`. The netlister writes `w = finger width × nf`
-(but see the next entry for SKY130's fingers).
+**The netlister writes MOSFET width as total width, `w = finger width × nf`.**
+The circuit stores MOSFET width per finger (`finger_width_nm`;
+[schematics.md](../../../../docs/internal/decisions/schematics.md#circuits-and-drawings),
+"MOSFET width is stored per finger."). In SPICE netlists for both SKY130 and
+GF180MCU, `w` is the *total* width: netgen matches two extracted 2 µm fingers
+against `w=4 nf=2`, and reports property errors for `w=2 nf=2`. The netlister
+writes `w = finger width × nf` (but see the next entry for SKY130's fingers).
 
 **SKY130 fingers are simulated as parallel devices.** With `nf > 1`, ngspice
 picks a SKY130 model bin by total width but evaluates it per finger: `w=8 nf=2`

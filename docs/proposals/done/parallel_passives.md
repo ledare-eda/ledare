@@ -212,7 +212,7 @@ fixture's annotation asks for the units whatever the test
   one unit's draw. The decision already ranks a passive's units by the netlist's
   order, "as the netlist gives no place of them", since "a device's units are
   alike and in parallel, so their order matters to their own values only"
-  ([netlists_and_simulation.md](../../internal/decisions/netlists_and_simulation.md#the-simulator),
+  ([ledare/toolbox/ngspice/docs/decisions.md](../../../ledare/toolbox/ngspice/docs/decisions.md#the-simulator),
   "Mismatch is dealt by device: ...").
 - **Tied-end dummies are refused today.** Two capacitors or resistors of a cell
   that varies, with both ends on one net, are two candidates of each card,
@@ -894,7 +894,7 @@ Each entry is rewritten by the step that changes it, not by this proposal.
 | Entry | Change | Step |
 | -- | -- | -- |
 | [signoff.md](../../internal/decisions/signoff.md#the-matching-test), "A group of resistors or of capacitors is measured by the same rules, ..." | Stands; adds why passives in parallel in one module stay refused, and that the refusal says what to write | 3a |
-| [netlists_and_simulation.md](../../internal/decisions/netlists_and_simulation.md#the-simulator), "Mismatch is dealt by device: ..." | A passive's units are ranked in the netlist among those of its pool, of its size and, of a capacitor, its ends' order; what dealing keeps is the set of draws; "ranking a resistor's or capacitor's units by place" stays rejected | 1 |
+| [ledare/toolbox/ngspice/docs/decisions.md](../../../ledare/toolbox/ngspice/docs/decisions.md#the-simulator), "Mismatch is dealt by device: ..." | A passive's units are ranked in the netlist among those of its pool, of its size and, of a capacitor, its ends' order; what dealing keeps is the set of draws; "ranking a resistor's or capacitor's units by place" stays rejected | 1 |
 | [signoff.md](../../internal/decisions/signoff.md#net-names), "Extraction checks the labels against the schematic." | Stands: devices in parallel on the same nets are one | 1 |
 | [layout_library.md](../../internal/decisions/layout_library.md#resistors-capacitors-and-diodes), "MIM capacitors keep the foundry's fill out from under them." | "Splitting the NDMY of a capacitor larger than DE.3 allows" is no longer rejected: a block has one; the descriptor states the limit and `finish` holds it | 2 |
 | [layout_library.md](../../internal/decisions/layout_library.md#resistors-capacitors-and-diodes), "A block states where the foundry's fill is kept out, ..." | A statement names passive rows; a capacitor's rows may be in several; a statement's area holds no exclusion that another states or that a block it doesn't name states | 2 |
