@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use buffa::{Message, MessageField};
 use buffa_descriptor::DescriptorPool;
-use buffa_descriptor::reflect::{DynamicMessage, ReflectMessage, Value as Field};
+use buffa_descriptor::reflect::{DynamicMessage, MapKey, MapValue, ReflectMessage, Value as Field};
 use circuit_rust_proto::ledare::{
     Connection, Device, IdealResistor, Instance, Module, Mosfet, Netlist, Package, PiecewiseLinear,
     Port, Pulse, SourceValue, device, module, piecewise_linear, port, source_value,
@@ -698,8 +698,17 @@ fn follower_around(
     at: &Condition,
     dut: &compile::Fixture,
 ) -> Result<compile::Fixture, String> {
-    let pool = pool();
-    let messages = messages(&pool);
+    follower_given(load, at, dut, &messages(&pool()))
+}
+
+/// The follower's testbench at `at` around `dut`, its load CL the element
+/// `load`, of the block's parameters and requirements `messages`.
+fn follower_given(
+    load: &str,
+    at: &Condition,
+    dut: &compile::Fixture,
+    messages: &Messages,
+) -> Result<compile::Fixture, String> {
     let given = r#""CL": capacitor(r().load, at = (28, 14))"#;
     assert!(BENCH.contains(given));
     let placed = format!(
@@ -712,7 +721,7 @@ fn follower_around(
     let formulas = no_formulas();
     let values = Values::new(&formulas, "test.bench");
     let scope = Scope {
-        messages: &messages,
+        messages,
         condition: at,
         vdd: at.vdd(&pdk()).expect("a supply"),
         local: &none,
@@ -781,6 +790,74 @@ fn a_testbench_is_built_as_netlist_build_builds_one() {
         panic!("CL is no capacitor");
     };
     assert_eq!(load.farads, 1e-12);
+}
+
+#[test]
+fn a_testbench_reads_an_element_of_a_list_of_the_blocks() {
+    // The requirements' loads, of which CL reads one by its position, from
+    // the end where it is negative, in the unit that the file states it in,
+    // and its named loads, of which CL reads one by its key.
+    let pool = pool();
+    let parameters = message(&pool, PARAMETERS, vec![]);
+    let loads = [(1.0, "pF"), (2e-12, "F"), (3.0, "pF")]
+        .map(|(value, unit)| quantity(&pool, value, unit))
+        .to_vec();
+    let named_loads = Field::Map(MapValue::from_entries(vec![(
+        MapKey::String("heavy".to_string()),
+        quantity(&pool, 5.0, "pF"),
+    )]));
+    let requirements = message(
+        &pool,
+        REQUIREMENTS,
+        vec![("loads", Field::List(loads)), ("named_loads", named_loads)],
+    );
+    let messages = Messages::decode(
+        pool.clone(),
+        PARAMETERS,
+        &parameters.encode_to_vec(),
+        REQUIREMENTS,
+        &requirements.encode_to_vec(),
+    )
+    .expect("the messages");
+    let at = condition("tt", 1.0);
+    let farads = |load: &str| {
+        let found = follower_given(load, &at, &dut(), &messages).expect(load);
+        let top = &found.testbench.as_option().expect("a package").modules[1];
+        let Some(device::Kind::IdealCapacitor(load)) = &netlist(top).devices[0].kind else {
+            panic!("CL is no capacitor");
+        };
+        load.farads
+    };
+    assert_eq!(farads("capacitor(r().loads[1])"), 2e-12);
+    assert_eq!(farads("capacitor(r().loads[-1])"), 3e-12);
+    assert_eq!(
+        farads("capacitor(r().loads[0] + r().loads[1])"),
+        1e-12 + 2e-12
+    );
+    assert_eq!(farads("capacitor(r().named_loads[\"heavy\"])"), 5e-12);
+    // A position that the file's list hasn't, which the checker, reading
+    // no file, can't refuse.
+    for (load, element) in [
+        ("capacitor(r().loads[3])", 3),
+        ("capacitor(r().loads[-4])", -4),
+    ] {
+        let why = follower_given(load, &at, &dut(), &messages).expect_err(load);
+        assert!(
+            why.contains(&format!("r().loads has no element [{element}]: it has 3")),
+            "{load}: {why}"
+        );
+    }
+    let why = follower_given(
+        "capacitor(r().named_loads[\"light\"])",
+        &at,
+        &dut(),
+        &messages,
+    )
+    .expect_err("a key that the map lacks");
+    assert!(
+        why.contains("r().named_loads[\"light\"] isn't set"),
+        "{why}"
+    );
 }
 
 #[test]
