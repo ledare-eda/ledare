@@ -468,8 +468,8 @@ amplifier_swing --requests=<file> --responses=<file>
   runner with top-module nets, ground, voltage sources and resolved probes), and
   its response the simulations planned as data (`Planned.plans`), compiling
   nothing, and of a search its state. The PDK's simulator's deck compiler (the
-  ngspice simulator's `@ledare//ledare/toolbox/ngspice/compile:compile_rust`,
-  compile_main.rs, and its PyO3 extension `:compile_extension` /
+  ngspice simulator's `@ledare//ledare/toolbox/ngspice:compile`,
+  compile_main.rs, and its PyO3 extension `compile_extension` /
   `compile_rust.py` for sweeps and `measured.py`, sharing `compile_protocol.rs`
   over the crate `sim_compile`) compiles those plans (`--plans`) against the
   runner's separate `CompileInputs` file (`--inputs`, holding the PDK, full
