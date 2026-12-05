@@ -25,7 +25,7 @@ use circuit_rust_proto::ledare::{Module, Package, device, module, port};
 use descriptor_answers_rust_proto::ledare::DescriptorAnswers;
 use electromigration_report_rust_proto::ledare::{ElectromigrationReport, SteeredSplit};
 use em_network::entering::{self, Finger, Inlets, Read};
-use em_network::measuring::{self, Derive, Derived, Entering, FLOOR, State};
+use em_network::measuring::{self, Derive, Derived, Entering, FLOOR, RegionGroups, State};
 use em_network::{
     Cell, CutRule, Face, MESH_ASPECT, MESH_SIZE, Name, Pin, Raised as Built, Rules, Shape,
 };
@@ -810,6 +810,59 @@ fn python_float(value: f64) -> String {
     }
 }
 
+/// Groups regions that receive the exact same ordered sequence of
+/// `(device, terminal, part, parts)` inlets (with finite `part`, finite
+/// nonzero `parts`, and finite `part / parts`).
+///
+/// Any two regions with the same non-empty inlet signature receive bit-for-bit
+/// identical `amperes`, `gross`, and `left_out` waveforms (and identical
+/// terminal lookup / read outcomes) in both [`entering_of`] (`State::Held`)
+/// and [`StoredEntering`] (`State::Derived`).
+pub(crate) fn region_groups_of(inlets: &Inlets) -> RegionGroups {
+    type Signature<'a> = Vec<(&'a str, &'a str, u64, u64)>;
+    let mut by_region: HashMap<i64, Option<Signature<'_>>> = HashMap::new();
+    let mut region_order: Vec<i64> = Vec::new();
+    for inlet in &inlets.inlets {
+        let entry = by_region.entry(inlet.region).or_insert_with(|| {
+            region_order.push(inlet.region);
+            Some(Vec::new())
+        });
+        let Some(sig) = entry.as_mut() else {
+            continue;
+        };
+        let part = as_float(inlet.part);
+        let parts = as_float(inlet.parts);
+        if !part.is_finite() || !parts.is_finite() || parts == 0.0 || !(part / parts).is_finite() {
+            *entry = None;
+            continue;
+        }
+        sig.push((
+            inlet.device.as_str(),
+            inlet.terminal.as_str(),
+            part.to_bits(),
+            parts.to_bits(),
+        ));
+    }
+    let mut groups_by_sig: HashMap<Signature<'_>, usize> = HashMap::new();
+    let mut groups: Vec<Vec<i64>> = Vec::new();
+    for region in region_order {
+        let Some(Some(sig)) = by_region.remove(&region) else {
+            continue;
+        };
+        if sig.is_empty() {
+            continue;
+        }
+        if let Some(&idx) = groups_by_sig.get(&sig) {
+            groups[idx].push(region);
+        } else {
+            let idx = groups.len();
+            groups_by_sig.insert(sig, idx);
+            groups.push(vec![region]);
+        }
+    }
+    RegionGroups::from_groups(groups)
+}
+
 /// measure.py's `measure`: the cell flat, its inlets, what enters its
 /// regions at each of `currents`, and the measuring of it, at a junction of
 /// `temperature_c`; the report's figures and the problems.
@@ -820,6 +873,7 @@ fn measure(
 ) -> Result<(ElectromigrationReport, Vec<String>), Failure> {
     let flat = Flat::of(check.tree, check.package)?;
     let found = inlets(check.tree, check.package, check.pdk, &flat, false)?;
+    let groups = region_groups_of(&found);
     // Each state held, or of a period that names its plot's rows, read
     // where it is measured, in the readings' order, the first refused
     // stopping it.
@@ -847,7 +901,7 @@ fn measure(
             }
         })
         .collect();
-    measure_entering(check, &flat, temperature_c, &states)
+    measure_entering(check, &flat, temperature_c, &states, Some(&groups))
 }
 
 /// What enters a cell's regions over an activity's period that names its
@@ -1081,6 +1135,10 @@ impl Derive for StoredEntering<'_> {
         Rc::as_ptr(&self.stored) as usize
     }
 
+    fn representative_reads_preserve_errors(&self) -> bool {
+        true
+    }
+
     fn amperes_flat(&self, regions: &[i64]) -> Result<(Vec<f64>, Vec<f64>), Built> {
         let wanted: HashMap<i64, usize> =
             (regions.iter().enumerate()).map(|(k, r)| (*r, k)).collect();
@@ -1165,6 +1223,7 @@ fn measure_entering(
     flat: &Flat,
     temperature_c: f64,
     states: &[State<'_>],
+    groups: Option<&RegionGroups>,
 ) -> Result<(ElectromigrationReport, Vec<String>), Failure> {
     let tech = check.tech;
     let column = tech.limit_column(temperature_c).map_err(tech_failure)?;
@@ -1203,7 +1262,7 @@ fn measure_entering(
     };
     let cell = cell_of(flat, check.pdk, &[])?;
     let rules = rules(tech, &flat.shapes, false)?;
-    let (nets, problems) = measuring::measure_states(
+    let (nets, problems) = measuring::measure_states_with_groups(
         &cell,
         &flat.held,
         &rules,
@@ -1212,6 +1271,7 @@ fn measure_entering(
         states,
         MESH_SIZE,
         MESH_ASPECT,
+        groups,
     )
     .map_err(refused)?;
     report.nets = nets;

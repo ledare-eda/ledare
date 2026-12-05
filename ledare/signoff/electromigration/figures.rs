@@ -28,6 +28,35 @@ const LANES: usize = 4;
 /// How many figures of a current each row has (figures.py's `FIGURES`).
 pub const FIGURES: usize = 4;
 
+/// Relative peak-separation margin for [`over_periods_checked`]: rows whose
+/// positive and negative peaks are closer than this fraction of peak magnitude
+/// fall back to the ungrouped solve when directional averages differ.
+const GROUPED_PEAK_REL_MARGIN: f64 = 1e-5;
+/// Scale-based peak-separation margin multiplied by `(row_scale * largest).max(part_l1)`
+/// to catch cancellation rows whose peak is much smaller than individual terms.
+const GROUPED_PEAK_SCALE_MARGIN: f64 = 1e-10;
+/// Relative directional-average difference below which `up` and `down` are
+/// treated as symmetric (when `GROUPED_SCALE_LIMIT_RATIO` also holds).
+const GROUPED_DIRECTION_DIFF_REL: f64 = 1e-14;
+/// Maximum ratio of `max(up, down)` to `bi_limit` treated as a dead stub
+/// (when `GROUPED_SCALE_LIMIT_RATIO` also holds).
+const GROUPED_DEAD_STUB_REL: f64 = 1e-12;
+/// Maximum ratio of `GROUPED_PEAK_SCALE_MARGIN * scale` to `bi_limit` allowed
+/// before disabling the dead-stub and symmetric-direction shortcuts so large
+/// cancellation cannot mask a limit crossing.
+const GROUPED_SCALE_LIMIT_RATIO: f64 = 1e-3;
+
+/// Per-row parameters for certifying grouped bidirectional peak direction in
+/// [`over_periods_checked`].
+#[derive(Clone, Copy, Debug)]
+pub struct PeakCert {
+    /// Conservative upper bound on the row's `L1` response across original
+    /// regions (`unit * here_count`).
+    pub row_scale: f64,
+    /// Bidirectional limit of this row (`> 0.0` when finite).
+    pub bi_limit: f64,
+}
+
 /// Twice a dot product's relative error bound per term, the unit roundoff
 /// (figures.py's `_ROUNDING`).
 const ROUNDING: f64 = 2.0 * f64::EPSILON;
@@ -118,9 +147,103 @@ pub fn period_carried(times: &[f64], w: Matrix<'_>) -> (f64, f64) {
     (total / (times[times.len() - 1] - times[0]), most)
 }
 
+/// What a net carries over an activity's period, of what enters each group of
+/// identically-fed regions at each of `times` (`w`, one row per group) weighted
+/// by each group's region multiplicity (`multiplicities`).
+///
+/// Every region in a group carries the exact same signed current at every
+/// sample, so weighting `v` by its multiplicity preserves every original
+/// region's contribution into `entering` (`v > 0.0`) or `leaving` (`v < 0.0`)
+/// without cancelling opposing regions.
+pub fn period_carried_weighted(
+    times: &[f64],
+    w: Matrix<'_>,
+    multiplicities: &[usize],
+) -> (f64, f64) {
+    assert_eq!(
+        w.rows,
+        multiplicities.len(),
+        "multiplicities length must match waveform rows"
+    );
+    if w.rows == 0 || multiplicities.iter().all(|&m| m == 0) {
+        return (0.0, 0.0);
+    }
+    let each: Vec<f64> = (0..w.columns)
+        .map(|t| {
+            let (mut entering, mut leaving) = (0.0, 0.0);
+            for (k, &mult) in multiplicities.iter().enumerate() {
+                if mult == 0 {
+                    continue;
+                }
+                let v = w.values[k * w.columns + t];
+                if v > 0.0 {
+                    entering += (mult as f64) * v;
+                } else if v < 0.0 {
+                    leaving += (mult as f64) * v;
+                }
+            }
+            maximum(entering, -leaving)
+        })
+        .collect();
+    let weights = trapezoid(times);
+    let total: f64 = each.iter().zip(&weights).map(|(e, w)| e * w).sum();
+    let most = each.iter().copied().fold(f64::NEG_INFINITY, maximum);
+    (total / (times[times.len() - 1] - times[0]), most)
+}
+
+/// Exact-order equivalent of [`period_carried`] over a compact grouped waveform
+/// matrix (`w`, one row per group), iterating `group_of_index` in the original
+/// region order so floating-point summation order matches `period_carried`
+/// bit-for-bit without materializing repeated rows.
+pub fn period_carried_indexed(
+    times: &[f64],
+    w: Matrix<'_>,
+    group_of_index: &[usize],
+) -> (f64, f64) {
+    if group_of_index.is_empty() {
+        return (0.0, 0.0);
+    }
+    let each: Vec<f64> = (0..w.columns)
+        .map(|t| {
+            let (mut entering, mut leaving) = (0.0, 0.0);
+            for &g in group_of_index {
+                let v = w.values[g * w.columns + t];
+                entering += if v > 0.0 { v } else { 0.0 };
+                leaving += if v < 0.0 { v } else { 0.0 };
+            }
+            maximum(entering, -leaving)
+        })
+        .collect();
+    let weights = trapezoid(times);
+    let total: f64 = each.iter().zip(&weights).map(|(e, w)| e * w).sum();
+    let most = each.iter().copied().fold(f64::NEG_INFINITY, maximum);
+    (total / (times[times.len() - 1] - times[0]), most)
+}
+
 /// `over_periods`, its tests' record of what it did apart (`Seen`).
 pub fn over_periods(response: Matrix<'_>, periods: &[Period<'_>]) -> Vec<Vec<f64>> {
     over_periods_seen(response, periods, &mut Seen::default())
+}
+
+/// As [`over_periods`], also certifying grouped peak direction for each row
+/// whose `peak_certs[row]` is `Some(cert)` and setting `uncertain[row]` to
+/// `true` whenever any period has non-finite peaks, extreme cancellation
+/// relative to `cert.bi_limit`, or distinct directional averages whose positive
+/// and negative peaks are not separated beyond solver/readout rounding.
+pub fn over_periods_checked(
+    response: Matrix<'_>,
+    periods: &[Period<'_>],
+    peak_certs: &[Option<PeakCert>],
+    uncertain: &mut [bool],
+) -> Vec<Vec<f64>> {
+    assert_eq!(peak_certs.len(), response.rows);
+    assert_eq!(uncertain.len(), response.rows);
+    over_periods_core(
+        response,
+        periods,
+        &mut Seen::default(),
+        Some((peak_certs, uncertain)),
+    )
 }
 
 /// The `FIGURES` of the current through each cross-section or cut,
@@ -136,6 +259,15 @@ pub fn over_periods_seen(
     periods: &[Period<'_>],
     seen: &mut Seen,
 ) -> Vec<Vec<f64>> {
+    over_periods_core(response, periods, seen, None)
+}
+
+fn over_periods_core(
+    response: Matrix<'_>,
+    periods: &[Period<'_>],
+    seen: &mut Seen,
+    certify: Option<(&[Option<PeakCert>], &mut [bool])>,
+) -> Vec<Vec<f64>> {
     if periods.is_empty() {
         return Vec::new();
     }
@@ -143,7 +275,7 @@ pub fn over_periods_seen(
         return periods.iter().map(|_| Vec::new()).collect();
     }
     if periods.len() == 1 {
-        return integrated(response, periods, seen);
+        return integrated(response, periods, seen, certify);
     }
     // The first of each exactly equal period, and each period's first.
     let mut first: HashMap<(usize, Vec<u64>, Vec<u64>), usize> = HashMap::new();
@@ -161,15 +293,65 @@ pub fn over_periods_seen(
         });
         inverse.push(at);
     }
-    let found = integrated(response, &distinct, seen);
+    let found = integrated(response, &distinct, seen, certify);
     inverse.into_iter().map(|k| found[k].clone()).collect()
+}
+
+fn is_grouped_peak_uncertain(
+    top: f64,
+    bottom: f64,
+    up: f64,
+    down: f64,
+    cert: PeakCert,
+    part_l1: f64,
+    largest: f64,
+) -> bool {
+    if !top.is_finite()
+        || !bottom.is_finite()
+        || !up.is_finite()
+        || !down.is_finite()
+        || !cert.row_scale.is_finite()
+        || !part_l1.is_finite()
+        || !largest.is_finite()
+    {
+        return true;
+    }
+    let scale = (cert.row_scale * largest).max(part_l1);
+    if !scale.is_finite() {
+        return true;
+    }
+    let peak = maximum(top, -bottom);
+    let margin = GROUPED_PEAK_REL_MARGIN * peak + GROUPED_PEAK_SCALE_MARGIN * scale;
+    if !margin.is_finite() {
+        return true;
+    }
+    // Only allow symmetric-direction or dead-stub shortcuts when the scale
+    // rounding margin itself is tiny compared to the row's bidirectional limit;
+    // large-scale cancellation must not mask an `up` vs `down` limit crossing.
+    let scale_small_vs_limit = cert.bi_limit.is_finite()
+        && cert.bi_limit > 0.0
+        && GROUPED_PEAK_SCALE_MARGIN * scale <= GROUPED_SCALE_LIMIT_RATIO * cert.bi_limit;
+    if scale_small_vs_limit {
+        let dir_max = maximum(up, down);
+        if dir_max <= GROUPED_DEAD_STUB_REL * cert.bi_limit
+            || (up - down).abs() <= GROUPED_DIRECTION_DIFF_REL * dir_max
+        {
+            return false;
+        }
+    }
+    (top + bottom).abs() <= margin
 }
 
 /// The figures of each distinct period (figures.py's `_integrated`), each
 /// of a row's sampled currents: its time average, its size less what the
 /// trapezoid rule overstates where it changes sign, and its square, each
 /// integrated step by step as linear between times.
-fn integrated(response: Matrix<'_>, periods: &[Period<'_>], seen: &mut Seen) -> Vec<Vec<f64>> {
+fn integrated(
+    response: Matrix<'_>,
+    periods: &[Period<'_>],
+    seen: &mut Seen,
+    mut certify: Option<(&[Option<PeakCert>], &mut [bool])>,
+) -> Vec<Vec<f64>> {
     let (rows, regions) = (response.rows, response.columns);
     let row_of = |r: usize| &response.values[r * regions..(r + 1) * regions];
     let mut found = Vec::with_capacity(periods.len());
@@ -255,6 +437,14 @@ fn integrated(response: Matrix<'_>, periods: &[Period<'_>], seen: &mut Seen) -> 
                 } else {
                     higher(part, &w_row, current, (top, bottom), largest, seen)
                 };
+                if let Some((peak_certs, uncertain)) = certify.as_mut()
+                    && let Some(cert) = peak_certs[first + lane]
+                {
+                    let part_l1: f64 = part.iter().zip(&largest_of).map(|(c, w)| c.abs() * w).sum();
+                    if is_grouped_peak_uncertain(top, bottom, up, down, cert, part_l1, largest) {
+                        uncertain[first + lane] = true;
+                    }
+                }
                 figures.extend([
                     mean.abs(),
                     if higher { up } else { down },

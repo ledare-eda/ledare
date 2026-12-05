@@ -2708,9 +2708,9 @@ exec_program(
 
 # Synthetic 1,024-unit GF180MCU MIM array scaling test verifying emitted cell
 # counts (`top` < 250,000, full cell < 500,000), `electromigration_report` peak
-# RSS (< 1 GiB), and `matching_report` peak RSS (< 1 GiB). Medium: 50.8 s alone
-# and 54.1 s alongside `network_rust_test` at low load; four times its time
-# exceeds small's 60 s and fits medium's 300 s
+# RSS (< 1 GiB), and `matching_report` peak RSS (< 1 GiB). Medium: 12.0 s alone
+# and 32.8 s alongside the sign-off and framework suites at low load; four times
+# its parallel time exceeds small's 60 s and fits medium's 300 s
 # (decisions/netlists_and_simulation.md, "Test sizes").
 rust_test(
     name = "mim_array_scaling_test",

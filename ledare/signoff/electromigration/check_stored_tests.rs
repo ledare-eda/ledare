@@ -387,6 +387,68 @@ fn stored_entering_amperes_flat_edge_cases_and_parity() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+#[test]
+fn region_groups_of_groups_only_identical_valid_ordered_signatures() {
+    let inlet = |device: &str,
+                 terminal: &str,
+                 region: i64,
+                 part: em_network::Amount,
+                 parts: em_network::Amount| {
+        em_network::entering::Inlet {
+            device: device.to_string(),
+            terminal: terminal.to_string(),
+            region,
+            part,
+            parts,
+        }
+    };
+    let f = em_network::Amount::Float;
+    let i = em_network::Amount::Int;
+    let inlets = em_network::entering::Inlets {
+        inlets: vec![
+            // Regions 1 and 2: identical single-inlet signature (int 1/4 == float 1.0/4.0).
+            inlet("M1", "d", 1, i(1), i(4)),
+            inlet("M1", "d", 2, f(1.0), f(4.0)),
+            // Region 3: different share -> not grouped with 1, 2.
+            inlet("M1", "d", 3, i(2), i(4)),
+            // Regions 4 and 5: identical two-inlet ordered signature.
+            inlet("M1", "d", 4, i(1), i(2)),
+            inlet("M2", "s", 4, i(1), i(2)),
+            inlet("M1", "d", 5, i(1), i(2)),
+            inlet("M2", "s", 5, i(1), i(2)),
+            // Region 6: same two inlets in reversed order -> not grouped with 4, 5.
+            inlet("M2", "s", 6, i(1), i(2)),
+            inlet("M1", "d", 6, i(1), i(2)),
+            // Regions 7 and 8: -0.0 vs +0.0 part bits stay distinct.
+            inlet("C0", "a", 7, f(0.0), f(1.0)),
+            inlet("C0", "a", 8, f(-0.0), f(1.0)),
+            // Regions 9 and 10: zero `parts` poisons both -> ungrouped.
+            inlet("C1", "a", 9, f(1.0), f(0.0)),
+            inlet("C1", "a", 10, f(1.0), f(0.0)),
+            // Regions 11 and 12: second inlet overflows `part / parts` -> poisons whole region.
+            inlet("C2", "a", 11, f(1.0), f(2.0)),
+            inlet("C2", "b", 11, f(f64::MAX), f(1e-300)),
+            inlet("C2", "a", 12, f(1.0), f(2.0)),
+            inlet("C2", "b", 12, f(f64::MAX), f(1e-300)),
+        ],
+        ..Default::default()
+    };
+    let groups = region_groups_of(&inlets);
+    assert_eq!(groups.group_of(1), groups.group_of(2));
+    assert!(groups.group_of(1).is_some());
+    assert_eq!(groups.group_of(3), None);
+    assert_eq!(groups.group_of(4), groups.group_of(5));
+    assert!(groups.group_of(4).is_some());
+    assert_ne!(groups.group_of(1), groups.group_of(4));
+    assert_eq!(groups.group_of(6), None);
+    assert_eq!(groups.group_of(7), None);
+    assert_eq!(groups.group_of(8), None);
+    assert_eq!(groups.group_of(9), None);
+    assert_eq!(groups.group_of(10), None);
+    assert_eq!(groups.group_of(11), None);
+    assert_eq!(groups.group_of(12), None);
+}
+
 #[cfg(feature = "memory_test")]
 #[path = "check_memory_tests.rs"]
 mod memory;

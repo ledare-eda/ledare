@@ -902,7 +902,7 @@ fn a_period_s_currents_refused() {
         switched: vec![false],
     };
     assert_eq!(
-        figures_over(&[1.0], &[&period], &[0], &ats),
+        figures_over(&[1.0], &[&period], &[0], &ats, None, None),
         Err(Raised::Index(
             "index -1 is out of bounds for axis 0 with size 0".to_string()
         ))
@@ -6850,4 +6850,679 @@ fn drawn_bvh_matches_linear_crossed_and_holder_across_axis_diagonal_and_large_la
             );
         }
     }
+}
+
+#[test]
+fn region_groups_from_groups_filters_singletons_duplicates_and_overlaps() {
+    let empty = RegionGroups::from_groups([vec![], vec![7], vec![7, 7]]);
+    assert!(empty.is_empty());
+    assert_eq!(empty.group_of(7), None);
+
+    let groups = RegionGroups::from_groups([
+        vec![10, 20, 10, 30],
+        vec![20, 40], // 20 already assigned -> leaves singleton 40, discarded
+        vec![50, 60],
+    ]);
+    assert!(!groups.is_empty());
+    assert_eq!(groups.group_of(10), groups.group_of(20));
+    assert_eq!(groups.group_of(10), groups.group_of(30));
+    assert_eq!(groups.group_of(40), None);
+    assert_eq!(groups.group_of(50), groups.group_of(60));
+    assert_ne!(groups.group_of(10), groups.group_of(50));
+}
+
+/// Proportional switching RHS grouping matches ungrouped measuring across:
+/// - two multi-region groups (including regions sharing a feed node and
+///   separate feed nodes) plus an ungrouped region on one component,
+/// - a second disconnected component on the same net,
+/// - forced chunking (`solve_chunk = Some(1)`) and tiling (`response_tile = Some(4)`),
+/// - an all-grounded (`size == 0`) component, and
+/// - a spying [`Derive`] implementation verifying only one representative region
+///   per group is ever read while matching `State::Held` bit-for-bit.
+#[test]
+fn switching_rhs_grouping_matches_ungrouped_and_reads_representatives_only() {
+    use std::cell::RefCell;
+
+    struct SpyDerived {
+        times: Vec<f64>,
+        entered: Vec<i64>,
+        by_region: HashMap<i64, Vec<f64>>,
+        calls: RefCell<Vec<Vec<i64>>>,
+    }
+
+    impl Derive for SpyDerived {
+        fn state(&self) -> &str {
+            "sw"
+        }
+        fn condition(&self) -> &str {
+            "tt"
+        }
+        fn points(&self) -> usize {
+            self.times.len()
+        }
+        fn times(&self) -> Result<Vec<f64>, Raised> {
+            Ok(self.times.clone())
+        }
+        fn entered(&self) -> &[i64] {
+            &self.entered
+        }
+        fn regions(&self, regions: &[i64]) -> Result<Derived, Raised> {
+            self.calls.borrow_mut().push(regions.to_vec());
+            let amperes: Vec<Option<Vec<f64>>> = regions
+                .iter()
+                .map(|r| self.by_region.get(r).cloned())
+                .collect();
+            let gross: Vec<Option<Vec<f64>>> = amperes
+                .iter()
+                .map(|row| row.as_ref().map(|v| v.iter().map(|x| x.abs()).collect()))
+                .collect();
+            let left_out = vec![None; regions.len()];
+            Ok(Derived {
+                amperes,
+                gross,
+                left_out,
+            })
+        }
+        fn key(&self) -> usize {
+            1
+        }
+        fn representative_reads_preserve_errors(&self) -> bool {
+            true
+        }
+    }
+
+    let tech = Tech::new(gf180()).expect("gf180mcuD");
+    // Component 1: m1 bus x=0..16000, y=0..600 with pin at right end.
+    //   - Group A: 4 regions (c1[0..4]), with c1[0] and c1[1] sharing the
+    //     leftmost contact neighborhood and c1[2], c1[3] spaced along the bus.
+    //   - Group B: 2 regions (c1[4], c1[5]) along the bus.
+    //   - Ungrouped: region c1[6] near the middle.
+    // Component 2 (disconnected, same net `a`): m1 bus x=0..6000, y=4000..4600
+    //   with pin at right end and Group A regions (c2[0], c2[1]) + Group B (c2[2]).
+    let mut sketch = Sketch::default();
+    let c1: Vec<i64> = [
+        (0, 400),
+        (500, 900),
+        (2000, 2400),
+        (4000, 4400),
+        (6000, 6400),
+        (8000, 8400),
+        (10000, 10400),
+    ]
+    .iter()
+    .map(|&(x0, x1)| sketch.diffusion("a", rect(x0, 100, x1, 500)))
+    .collect();
+    let c2: Vec<i64> = [(0, 400), (1600, 2000), (3200, 3600)]
+        .iter()
+        .map(|&(x0, x1)| sketch.diffusion("a", rect(x0, 4100, x1, 4500)))
+        .collect();
+    sketch.add("m1", rect(0, 0, 16000, 600), "a");
+    sketch.add("m1", rect(0, 4000, 6000, 4600), "a");
+    sketch.pin("a", "m1", rect(15400, 0, 16000, 600));
+    sketch.pin("a", "m1", rect(5400, 4000, 6000, 4600));
+    let cell = sketch.cell();
+    let rules = rules_of(&tech, &cell);
+
+    let times = vec![0.0, 1e-9, 2e-9, 3e-9, 4e-9];
+    let wave_a = vec![0.4 * MA, -0.3 * MA, 0.5 * MA, -0.2 * MA, 0.4 * MA];
+    let wave_b = vec![-0.25 * MA, 0.35 * MA, -0.15 * MA, 0.45 * MA, -0.25 * MA];
+    let wave_u = vec![0.1 * MA, 0.2 * MA, -0.6 * MA, 0.3 * MA, 0.1 * MA];
+
+    let entries: Vec<(i64, Vec<f64>)> = vec![
+        (c1[0], wave_a.clone()),
+        (c1[1], wave_a.clone()),
+        (c1[2], wave_a.clone()),
+        (c1[3], wave_a.clone()),
+        (c1[4], wave_b.clone()),
+        (c1[5], wave_b.clone()),
+        (c1[6], wave_u.clone()),
+        (c2[0], wave_a.clone()),
+        (c2[1], wave_a.clone()),
+        (c2[2], wave_b.clone()),
+    ];
+    let mut sw = entering(Some(times.clone()), &entries);
+    sw.state = "sw".to_string();
+    sw.condition = "tt".to_string();
+
+    let groups = RegionGroups::from_groups([
+        vec![c1[0], c1[1], c1[2], c1[3], c2[0], c2[1]],
+        vec![c1[4], c1[5], c2[2]],
+    ]);
+
+    let held_ref = [State::Held(&sw)];
+    let (base_nets, base_probs) = measure_states_with_options_and_groups(
+        &cell,
+        &[],
+        &rules,
+        &tech,
+        125.0,
+        &held_ref,
+        MeshSize::UNIT,
+        3.0,
+        NetworkBudgets::streaming(),
+        SolveOptions::default(),
+        None,
+    )
+    .expect("ungrouped baseline");
+    let (grp_nets, grp_probs) = measure_states_with_options_and_groups(
+        &cell,
+        &[],
+        &rules,
+        &tech,
+        125.0,
+        &held_ref,
+        MeshSize::UNIT,
+        3.0,
+        NetworkBudgets::streaming(),
+        SolveOptions {
+            solve_chunk: Some(1),
+            response_tile: Some(4),
+        },
+        Some(&groups),
+    )
+    .expect("grouped chunked/tiled");
+
+    assert!(base_probs.is_empty(), "{base_probs:?}");
+    assert_eq!(grp_probs, base_probs);
+    assert_eq!(grp_nets.len(), 1);
+    assert_eq!(grp_nets.len(), base_nets.len());
+    for (gn, bn) in grp_nets.iter().zip(&base_nets) {
+        assert_eq!(gn.net, bn.net);
+        let rel_amp = (gn.amperes - bn.amperes).abs() / bn.amperes.abs().max(1e-30);
+        assert!(
+            rel_amp < 1e-12,
+            "amperes mismatch: {} vs {}",
+            gn.amperes,
+            bn.amperes
+        );
+        assert_eq!(gn.layers.len(), bn.layers.len());
+        for (gl, bl) in gn.layers.iter().zip(&bn.layers) {
+            assert_eq!(gl.layer, bl.layer);
+            assert_eq!(gl.over.len(), bl.over.len());
+            let gw = gl.worst.as_option().expect("worst");
+            let bw = bl.worst.as_option().expect("worst");
+            assert_eq!(gw.figure, bw.figure);
+            assert_eq!(gw.state, bw.state);
+            assert_eq!(gw.resistances, bw.resistances);
+            assert_eq!(gw.exit, bw.exit);
+            let rel_v = (gw.value_ma - bw.value_ma).abs() / bw.value_ma.abs().max(1e-30);
+            assert!(
+                rel_v < 1e-12,
+                "{}:{} value mismatch: {} vs {}",
+                gn.net,
+                gl.layer,
+                gw.value_ma,
+                bw.value_ma
+            );
+        }
+    }
+
+    // Derived spy: must only request representative regions (3 on net-wide
+    // collect, 3 on comp 1, 2 on comp 2), and must match State::Held grouped
+    // bit-for-bit!
+    let spy = SpyDerived {
+        times,
+        entered: entries.iter().map(|(r, _)| *r).collect(),
+        by_region: entries.into_iter().collect(),
+        calls: RefCell::new(Vec::new()),
+    };
+    let derived_ref = [State::Derived(&spy)];
+    let (der_nets, der_probs) = measure_states_with_groups(
+        &cell,
+        &[],
+        &rules,
+        &tech,
+        125.0,
+        &derived_ref,
+        MeshSize::UNIT,
+        3.0,
+        Some(&groups),
+    )
+    .expect("derived grouped");
+    let (held_grp_default, held_grp_probs) = measure_states_with_groups(
+        &cell,
+        &[],
+        &rules,
+        &tech,
+        125.0,
+        &held_ref,
+        MeshSize::UNIT,
+        3.0,
+        Some(&groups),
+    )
+    .expect("held grouped default");
+    assert_eq!(
+        der_nets, held_grp_default,
+        "State::Derived and State::Held must match bit-for-bit"
+    );
+    assert_eq!(der_probs, held_grp_probs);
+    let calls = spy.calls.borrow();
+    assert!(!calls.is_empty());
+    // Net-wide collect sees reps [c1[0], c1[4], c1[6]] (3 instead of 10).
+    let expected_net_reps = vec![c1[0], c1[4], c1[6]];
+    let expected_c2_reps = vec![c2[0], c2[2]];
+    assert_eq!(calls[0], expected_net_reps);
+    for call in calls.iter().skip(1) {
+        assert!(
+            *call == expected_net_reps || *call == expected_c2_reps,
+            "expected only component representative regions, got {call:?}"
+        );
+    }
+
+    // All-grounded (`size == 0`) exit with grouped regions.
+    let mut g_sketch = Sketch::default();
+    let gr0 = g_sketch.diffusion("a", rect(0, 0, 360, 360));
+    let gr1 = g_sketch.diffusion("a", rect(0, 0, 360, 360));
+    g_sketch.add("m1", rect(0, 0, 360, 360), "a");
+    g_sketch.add("via1", rect(65, 65, 295, 295), "a");
+    g_sketch.add("m2", rect(0, 0, 360, 360), "a");
+    g_sketch.pin("a", "m1", rect(0, 0, 360, 360));
+    g_sketch.pin("a", "m2", rect(0, 0, 360, 360));
+    let grounded = g_sketch.cell();
+    let g_rules = rules_of(&tech, &grounded);
+    let mut g_sw = entering(
+        Some(vec![0.0, 1e-9, 2e-9]),
+        &[(gr0, vec![MA, -MA, MA]), (gr1, vec![MA, -MA, MA])],
+    );
+    g_sw.state = "sw".to_string();
+    let g_groups = RegionGroups::from_groups([vec![gr0, gr1]]);
+    let g_ref = [State::Held(&g_sw)];
+    let g_base = measure_states(
+        &grounded,
+        &[],
+        &g_rules,
+        &tech,
+        125.0,
+        &g_ref,
+        MeshSize::UNIT,
+        3.0,
+    )
+    .expect("grounded ungrouped");
+    let g_got = measure_states_with_groups(
+        &grounded,
+        &[],
+        &g_rules,
+        &tech,
+        125.0,
+        &g_ref,
+        MeshSize::UNIT,
+        3.0,
+        Some(&g_groups),
+    )
+    .expect("grounded grouped");
+    assert_eq!(g_got, g_base);
+}
+
+/// Non-finite or overflowing combined shares fall back cleanly without
+/// reordering interleaved regions, and `State::Held` broadcast validation still
+/// checks non-representative members with `amperes`-before-`gross` precedence.
+#[test]
+fn switching_rhs_grouping_nonfinite_share_fallback_and_held_validation() {
+    // 1. Any non-finite share on a component causes `build_switching_basis` to
+    //    return `None`, preserving exact ungrouped column order and first
+    //    offending RHS index/row/value (even with interleaved [10, 20, 30, 40, 50]).
+    let feeds_nan = Feeds::from_dense(
+        vec![0, 1],
+        vec![10, 20, 30, 40, 50],
+        vec![
+            vec![0.5, f64::INFINITY, f64::NAN, 0.5, 0.5],
+            vec![0.5, 0.0, 0.0, 0.5, 0.5],
+        ],
+    );
+    let comp_interleaved = ComponentFeeds {
+        member: vec![true, true],
+        ons: vec![0, 1],
+        dc_here: Vec::new(),
+        here: vec![0, 1, 2, 3, 4],
+        share: HashMap::new(),
+        active: Vec::new(),
+    };
+    let interleaved_groups = RegionGroups::from_groups([vec![10, 30], vec![40, 50]]);
+    assert!(
+        build_switching_basis(&feeds_nan, &comp_interleaved, Some(&interleaved_groups)).is_none(),
+        "any non-finite share on the component must keep exact ungrouped RHS order"
+    );
+
+    // Interleaved finite sum overflow on `[10, 30]` while `[40, 50]` merges
+    // must keep `[10, 20, 30]` in exact original order (`30` after `20`).
+    let feeds_interleaved_ovf = Feeds::from_dense(
+        vec![0, 1],
+        vec![10, 20, 30, 40, 50],
+        vec![
+            vec![f64::MAX, 0.25, f64::MAX, 0.5, 0.5],
+            vec![0.0, 0.75, 0.0, 0.5, 0.5],
+        ],
+    );
+    let basis_ovf = build_switching_basis(
+        &feeds_interleaved_ovf,
+        &comp_interleaved,
+        Some(&interleaved_groups),
+    )
+    .expect("finite group [40, 50] still collapses while [10, 30] falls back in place");
+    assert_eq!(basis_ovf.rep_regions, vec![10, 20, 30, 40]);
+    assert_eq!(basis_ovf.rep_indices, vec![0, 1, 2, 3]);
+    assert_eq!(basis_ovf.basis_shares[3], vec![(0, 1.0), (1, 1.0)]);
+
+    // Sum overflow on the only group returns None (full fallback to ungrouped).
+    let feeds_ovf = Feeds::from_dense(vec![0], vec![10, 20], vec![vec![f64::MAX, f64::MAX]]);
+    let comp_ovf = ComponentFeeds {
+        member: vec![true],
+        ons: vec![0],
+        dc_here: Vec::new(),
+        here: vec![0, 1],
+        share: HashMap::new(),
+        active: Vec::new(),
+    };
+    let pair_groups = RegionGroups::from_groups([vec![10, 20]]);
+    assert!(
+        build_switching_basis(&feeds_ovf, &comp_ovf, Some(&pair_groups)).is_none(),
+        "overflowing sum on sole group must fall back to ungrouped"
+    );
+
+    // 2. `State::Held` broadcast validation catches malformed non-representative
+    //    `amperes` before representative `gross`, matching ungrouped precedence.
+    let tech = Tech::new(gf180()).expect("gf180mcuD");
+    let mut sketch = Sketch::default();
+    let r0 = sketch.diffusion("a", rect(0, 0, 400, 400));
+    let r1 = sketch.diffusion("a", rect(1000, 0, 1400, 400));
+    sketch.add("m1", rect(0, 0, 3000, 400), "a");
+    sketch.pin("a", "m1", rect(2600, 0, 3000, 400));
+    let cell = sketch.cell();
+    let rules = rules_of(&tech, &cell);
+    let mut bad = entering(
+        Some(vec![0.0, 1e-9, 2e-9]),
+        &[
+            (r0, vec![MA, -MA, MA]),
+            (r1, vec![MA, -MA, MA, MA]), // bad length 4 on non-representative region r1
+        ],
+    );
+    bad.gross.insert(r0, vec![MA, MA]); // bad length 2 on representative region r0
+    let refs = [State::Held(&bad)];
+    let err_base = measure_states(&cell, &[], &rules, &tech, 125.0, &refs, MeshSize::UNIT, 3.0)
+        .expect_err("ungrouped must fail on region r1 amperes");
+    let pair = RegionGroups::from_groups([vec![r0, r1]]);
+    let err_grouped = measure_states_with_groups(
+        &cell,
+        &[],
+        &rules,
+        &tech,
+        125.0,
+        &refs,
+        MeshSize::UNIT,
+        3.0,
+        Some(&pair),
+    )
+    .expect_err("grouped must fail identically on region r1 amperes");
+    assert_eq!(format!("{err_grouped:?}"), format!("{err_base:?}"));
+    assert!(
+        matches!(&err_grouped, Refused::Raised(Raised::Value(msg)) if msg.contains("(4,)")),
+        "expected amperes (4,) precedence before gross (2,), got {err_grouped:?}"
+    );
+}
+
+/// Regression tests for the three subtle boundary conditions of switching RHS
+/// grouping:
+/// 1. Peak-direction certification fallback: a 600 nm m1 wire fed at one end
+///    by 3 grouped regions (`[1, 1, 0, 0, 0]`) and 1 singleton (`[0, 0, -3, -3, 0]`)
+///    at times `[0, 5, 6, 8, 10]` ties in exact ungrouped arithmetic (`3 * fl(1e6/600)`),
+///    whereas the grouped response rounds to `5000.0 < 3 * fl(1e6/600)`. Peak
+///    certification must fall back to ungrouped for that row and keep the exact
+///    positive-direction bidirectional figure and over-limit verdict.
+/// 2. 1 pA `FLOOR` cutoff: 6 identical regions carrying `1.6666666666666665e-13 A`
+///    sum to `1e-12 A >= FLOOR` sequentially while `6.0 * v` rounds below `FLOOR`.
+///    Exact-order fallback near `FLOOR` keeps the unpinned net active so `no_pin`
+///    still flags the imbalance.
+/// 3. Custom `Derive` with default `representative_reads_preserve_errors() == false`
+///    receives full uncollapsed region slices, preserving storage-order error
+///    precedence `[30, 20, 10]` when `[10, 30]` are grouped.
+#[test]
+fn switching_rhs_grouping_certifies_peak_ties_floor_cutoff_and_custom_derive_errors() {
+    let tech = Tech::new(gf180()).expect("gf180mcuD");
+
+    // 1. Exact peak-tie bidirectional verdict regression on a 600 nm m1 wire:
+    //    four non-overlapping diffusions on a wide left pad (`2000 nm` wide so
+    //    the pad carries lower current density than the bottleneck) feeding a
+    //    single `600 nm` wide m1 bottleneck wire to the pin at its right end.
+    //    Every cross-section of the `600 nm` wire carries the sum of all four
+    //    regions (`r = 1e6 / 600`), so `3 * fl(1e6 / 600) > 5000.0`.
+    let mut tie_sketch = Sketch::default();
+    let mut tie_regs = Vec::new();
+    for (x0, y0) in [(100, -700), (100, 100), (100, 900), (700, 100)] {
+        tie_regs.push(tie_sketch.diffusion("a", rect(x0, y0, x0 + 400, y0 + 400)));
+    }
+    tie_sketch.add("m1", rect(0, -800, 1200, 1400), "a");
+    tie_sketch.add("m1", rect(1200, 0, 4200, 600), "a");
+    tie_sketch.pin("a", "m1", rect(3600, 0, 4200, 600));
+    let tie_cell = tie_sketch.cell();
+    let tie_rules = rules_of(&tech, &tie_cell);
+    // Scale currents so peak on the 600 nm bottleneck is 2.5 mA/um:
+    // positive-direction average is 1.3125 mA/um (> 1.0 bidirectional limit,
+    // over-limit), while negative-direction average is 0.8125 mA/um (< 1.0,
+    // which would hide the violation if grouped rounding flipped the peak),
+    // and steady time average is 0.50 mA/um (< 0.67 steady limit).
+    let scale = 0.5 * MA;
+    let pos_wave = vec![scale, scale, 0.0, 0.0, 0.0];
+    let neg_wave = vec![0.0, 0.0, -3.0 * scale, -3.0 * scale, 0.0];
+    let tie_times = vec![0.0, 5e-9, 6e-9, 8e-9, 10e-9];
+    let mut tie_sw = entering(
+        Some(tie_times),
+        &[
+            (tie_regs[0], pos_wave.clone()),
+            (tie_regs[1], pos_wave.clone()),
+            (tie_regs[2], pos_wave),
+            (tie_regs[3], neg_wave),
+        ],
+    );
+    tie_sw.state = "sw".to_string();
+    let tie_groups = RegionGroups::from_groups([vec![tie_regs[0], tie_regs[1], tie_regs[2]]]);
+    let tie_ref = [State::Held(&tie_sw)];
+    let (tie_base, tie_base_probs) = measure_states(
+        &tie_cell,
+        &[],
+        &tie_rules,
+        &tech,
+        125.0,
+        &tie_ref,
+        MeshSize::UNIT,
+        3.0,
+    )
+    .expect("ungrouped peak-tie");
+    let (tie_grp, tie_grp_probs) = measure_states_with_options_and_groups(
+        &tie_cell,
+        &[],
+        &tie_rules,
+        &tech,
+        125.0,
+        &tie_ref,
+        MeshSize::UNIT,
+        3.0,
+        NetworkBudgets::streaming(),
+        SolveOptions {
+            solve_chunk: Some(1),
+            response_tile: Some(4),
+        },
+        Some(&tie_groups),
+    )
+    .expect("grouped peak-tie tiled");
+    assert_eq!(tie_grp_probs, tie_base_probs);
+    let m1_base = tie_base[0]
+        .layers
+        .iter()
+        .find(|l| l.layer == "m1")
+        .expect("m1 base");
+    let m1_grp = tie_grp[0]
+        .layers
+        .iter()
+        .find(|l| l.layer == "m1")
+        .expect("m1 grouped");
+    let bw = m1_base.worst.as_option().expect("base worst");
+    let gw = m1_grp.worst.as_option().expect("grouped worst");
+    assert_eq!(bw.figure, "bidirectional");
+    assert_eq!(gw.figure, "bidirectional");
+    assert!(
+        !m1_base.over.is_empty(),
+        "base must be over bidirectional limit"
+    );
+    assert_eq!(
+        m1_grp.over.len(),
+        m1_base.over.len(),
+        "grouped fallback must keep the exact over-limit bidirectional verdict"
+    );
+    assert_eq!(
+        gw.value_ma.to_bits(),
+        bw.value_ma.to_bits(),
+        "certified fallback must match ungrouped bidirectional figure bit-for-bit"
+    );
+
+    // Verify `response_tile_rows_with_budget` shrinks fallback chunk height
+    // when live outer `found` bytes reduce the remaining response budget.
+    let big_full =
+        response_tile_rows_with_budget(100_000, 1_024, 4, 0, RESPONSE_BUDGET_BYTES, None);
+    let big_quarter =
+        response_tile_rows_with_budget(100_000, 1_024, 4, 0, RESPONSE_BUDGET_BYTES / 4, None);
+    let tight_rows = response_tile_rows_with_budget(10_000, 1_024, 1, 0, 1024, None);
+    assert!(
+        big_quarter < big_full,
+        "reduced remaining budget must shrink fallback chunk rows ({big_quarter} vs {big_full})"
+    );
+    assert_eq!(
+        tight_rows, 4,
+        "minimum LANES=4 floor when budget is exhausted"
+    );
+
+    // 2. 1 pA `FLOOR` cutoff on an unpinned net with 6 identical regions of
+    //    `1.6666666666666665e-13 A` (`6.0 * v < 1e-12`, sequential sum == 1e-12).
+    let mut floor_sketch = Sketch::default();
+    let floor_regs: Vec<i64> = (0..6)
+        .map(|i| floor_sketch.diffusion("a", rect(i * 600, 0, i * 600 + 400, 400)))
+        .collect();
+    floor_sketch.add("m1", rect(0, 0, 3600, 400), "a");
+    // No pin -> `no_pin` must flag the 1 pA imbalance when net is kept.
+    let floor_cell = floor_sketch.cell();
+    let floor_rules = rules_of(&tech, &floor_cell);
+    let v = 1.666_666_666_666_666_5e-13_f64;
+    let floor_entries: Vec<(i64, Vec<f64>)> = floor_regs.iter().map(|&r| (r, vec![v, v])).collect();
+    let mut floor_sw = entering(Some(vec![0.0, 1e-9]), &floor_entries);
+    floor_sw.state = "sw".to_string();
+    let floor_groups = RegionGroups::from_groups([floor_regs]);
+    let floor_ref = [State::Held(&floor_sw)];
+    let (floor_base_nets, floor_base_probs) = measure_states(
+        &floor_cell,
+        &[],
+        &floor_rules,
+        &tech,
+        125.0,
+        &floor_ref,
+        MeshSize::UNIT,
+        3.0,
+    )
+    .expect("ungrouped floor cutoff");
+    let (floor_grp_nets, floor_grp_probs) = measure_states_with_groups(
+        &floor_cell,
+        &[],
+        &floor_rules,
+        &tech,
+        125.0,
+        &floor_ref,
+        MeshSize::UNIT,
+        3.0,
+        Some(&floor_groups),
+    )
+    .expect("grouped floor cutoff");
+    assert_eq!(floor_base_nets.len(), 1);
+    assert_eq!(
+        floor_grp_nets.len(),
+        1,
+        "net must not be dropped at 1 pA cutoff"
+    );
+    assert!(
+        !floor_base_probs.is_empty(),
+        "unpinned net must report no_pin imbalance"
+    );
+    assert_eq!(floor_grp_probs, floor_base_probs);
+
+    // 3. Custom `Derive` without `representative_reads_preserve_errors()` opt-in:
+    //    scans requested regions in storage order `[r2, r1, r0]`, raising Error A
+    //    on `r0`/`r2` and Error B on `r1`. Grouping `[r0, r2]` keeps full slices
+    //    for non-opt-in `Derive`, preserving Error A.
+    struct StorageOrderDerive {
+        r0: i64,
+        r1: i64,
+        r2: i64,
+    }
+    impl Derive for StorageOrderDerive {
+        fn state(&self) -> &str {
+            "sw"
+        }
+        fn condition(&self) -> &str {
+            "tt"
+        }
+        fn points(&self) -> usize {
+            2
+        }
+        fn times(&self) -> Result<Vec<f64>, Raised> {
+            Ok(vec![0.0, 1e-9])
+        }
+        fn entered(&self) -> &[i64] {
+            &[]
+        }
+        fn regions(&self, regions: &[i64]) -> Result<Derived, Raised> {
+            for &stored in &[self.r2, self.r1, self.r0] {
+                if regions.contains(&stored) {
+                    if stored == self.r1 {
+                        return Err(Raised::Value("error B".to_string()));
+                    }
+                    return Err(Raised::Value("error A".to_string()));
+                }
+            }
+            Ok(Derived::default())
+        }
+        fn key(&self) -> usize {
+            99
+        }
+    }
+
+    let mut der_sketch = Sketch::default();
+    let d0 = der_sketch.diffusion("a", rect(0, 0, 400, 400));
+    let d1 = der_sketch.diffusion("a", rect(1000, 0, 1400, 400));
+    let d2 = der_sketch.diffusion("a", rect(2000, 0, 2400, 400));
+    der_sketch.add("m1", rect(0, 0, 3400, 400), "a");
+    der_sketch.pin("a", "m1", rect(3000, 0, 3400, 400));
+    let der_cell = der_sketch.cell();
+    let der_rules = rules_of(&tech, &der_cell);
+    let custom = StorageOrderDerive {
+        r0: d0,
+        r1: d1,
+        r2: d2,
+    };
+    let der_groups = RegionGroups::from_groups([vec![d0, d2]]);
+    let der_ref = [State::Derived(&custom)];
+    let err_base = measure_states(
+        &der_cell,
+        &[],
+        &der_rules,
+        &tech,
+        125.0,
+        &der_ref,
+        MeshSize::UNIT,
+        3.0,
+    )
+    .expect_err("ungrouped custom Derive must fail");
+    let err_grp = measure_states_with_groups(
+        &der_cell,
+        &[],
+        &der_rules,
+        &tech,
+        125.0,
+        &der_ref,
+        MeshSize::UNIT,
+        3.0,
+        Some(&der_groups),
+    )
+    .expect_err("grouped non-opt-in Derive must fail identically");
+    assert_eq!(format!("{err_grp:?}"), format!("{err_base:?}"));
+    assert!(
+        matches!(&err_grp, Refused::Raised(Raised::Value(msg)) if msg == "error A"),
+        "expected storage-order error A, got {err_grp:?}"
+    );
 }

@@ -920,3 +920,144 @@ fn single_period_fast_path_matches_multi_period_bit_for_bit() {
         dup[0].iter().map(|v| v.to_bits()).collect::<Vec<_>>()
     );
 }
+
+/// Weighted `period_carried_weighted` matches `period_carried` on expanded
+/// repeated rows across power-of-two and odd multiplicities, handles zero
+/// multiplicities without `0 * inf -> NaN`, and preserves empty/NaN behavior.
+#[test]
+fn period_carried_weighted_matches_repeated_rows() {
+    let times = [0.0, 1.0, 3.0, 4.0];
+    let g0 = [1.25, -0.5, 2.0, -1.0];
+    let g1 = [-0.75, 1.5, -0.25, 0.5];
+    let g2 = [0.0, 0.0, 0.0, 0.0];
+    let mults = [4usize, 3, 2];
+    let mut expanded = Vec::new();
+    for (row, &m) in [g0, g1, g2].iter().zip(&mults) {
+        for _ in 0..m {
+            expanded.extend_from_slice(row);
+        }
+    }
+    let compact: Vec<f64> = [g0, g1, g2].into_iter().flatten().collect();
+    let expected = period_carried(&times, matrix(&expanded, times.len()));
+    let got = period_carried_weighted(&times, matrix(&compact, times.len()), &mults);
+    assert!(
+        allclose(&[got.0, got.1], &[expected.0, expected.1], 1e-14, 0.0),
+        "weighted={got:?} expected={expected:?}"
+    );
+
+    // Multiplicity 0 skips rows cleanly even when a row holds infinity, and
+    // NaN samples are ignored just as `period_carried` ignores them.
+    let with_special = [
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+        f64::NAN,
+        1.0,
+        2.0,
+        -3.0,
+        f64::NAN,
+        4.0,
+    ];
+    let got_special = period_carried_weighted(&times, matrix(&with_special, times.len()), &[0, 2]);
+    let exp_special = period_carried(
+        &times,
+        matrix(
+            &[2.0, -3.0, f64::NAN, 4.0, 2.0, -3.0, f64::NAN, 4.0],
+            times.len(),
+        ),
+    );
+    assert_eq!(got_special.0.to_bits(), exp_special.0.to_bits());
+    assert_eq!(got_special.1.to_bits(), exp_special.1.to_bits());
+    assert_eq!(
+        period_carried_weighted(&times, matrix(&[], times.len()), &[]),
+        (0.0, 0.0)
+    );
+    assert_eq!(
+        period_carried_weighted(&times, matrix(&g0, times.len()), &[0]),
+        (0.0, 0.0)
+    );
+
+    // Exact-order `period_carried_indexed` matches `period_carried` bit-for-bit
+    // even at the 1 pA cutoff where `6.0 * v` rounds below 1e-12 while six
+    // sequential additions reach 1e-12.
+    let v = 1.666_666_666_666_666_5e-13_f64;
+    let t2 = [0.0, 1.0];
+    let rep = [v, v];
+    let six_expanded = [v; 12];
+    let seq = period_carried(&t2, matrix(&six_expanded, 2));
+    let weighted = period_carried_weighted(&t2, matrix(&rep, 2), &[6]);
+    let indexed = period_carried_indexed(&t2, matrix(&rep, 2), &[0; 6]);
+    assert!(
+        seq.1 >= 1e-12 && weighted.1 < 1e-12,
+        "seq={seq:?} weighted={weighted:?}"
+    );
+    assert_eq!(indexed.0.to_bits(), seq.0.to_bits());
+    assert_eq!(indexed.1.to_bits(), seq.1.to_bits());
+}
+
+#[test]
+fn over_periods_checked_flags_near_tie_and_certifies_clear_or_symmetric_rows() {
+    // Grouped coefficient 5000.0 vs singleton 1e6/600 with opposing waveforms
+    // `[1, 1, 0, 0, 0]` and `[0, 0, -3, -3, 0]`: nearly tied peaks with
+    // distinct directional averages must be flagged uncertain, while a clear
+    // asymmetric row and a row without a bidirectional limit stay certified.
+    let times = [0.0, 5.0, 6.0, 8.0, 10.0];
+    let w = [1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, -3.0, -3.0, 0.0];
+    let r = 1e6 / 600.0;
+    let resp = [
+        5000.0, r, // row 0: near-tie peak with distinct up vs down -> uncertain
+        6000.0, r, // row 1: clear positive peak -> certified
+        5000.0, r, // row 2: no bidirectional limit (None) -> skipped / certified
+    ];
+    let certs = [
+        Some(PeakCert {
+            row_scale: 4.0 * r,
+            bi_limit: 1.0,
+        }),
+        Some(PeakCert {
+            row_scale: 4.0 * r,
+            bi_limit: 1.0,
+        }),
+        None,
+    ];
+    let mut uncertain = [false; 3];
+    let _ = over_periods_checked(
+        matrix(&resp, 2),
+        &[period_of(&w, &times)],
+        &certs,
+        &mut uncertain,
+    );
+    assert_eq!(uncertain, [true, false, false]);
+
+    // Large-scale cancellation case: huge `row_scale * largest` (1e13) must
+    // NOT mask an `up = 1.3125 > 1.0` vs `down = 0.8125 < 1.0` limit crossing!
+    let scale = 0.5e-3;
+    let w_cancel = [
+        scale,
+        scale,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        -3.0 * scale,
+        -3.0 * scale,
+        0.0,
+    ];
+    let resp_cancel = [5000.0, r];
+    let certs_cancel = [Some(PeakCert {
+        row_scale: 1e16, // huge scale relative to `up - down = 0.5`
+        bi_limit: 1.0,
+    })];
+    let mut uncertain_cancel = [false; 1];
+    let _ = over_periods_checked(
+        matrix(&resp_cancel, 2),
+        &[period_of(&w_cancel, &times)],
+        &certs_cancel,
+        &mut uncertain_cancel,
+    );
+    assert_eq!(
+        uncertain_cancel,
+        [true],
+        "large cancellation scale must never skip peak-direction fallback"
+    );
+}

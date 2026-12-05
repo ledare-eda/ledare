@@ -45,7 +45,10 @@ use crate::Index;
 pub use crate::diagonal_groups::MOST_GROUPING_STEPS;
 use crate::diagonal_groups::{DiagSeg, group_diagonals};
 use crate::exact::next_up_pos;
-use crate::figures::{FIGURES, Period, over_periods, period_carried};
+use crate::figures::{
+    FIGURES, PeakCert, Period, over_periods, over_periods_checked, period_carried,
+    period_carried_indexed, period_carried_weighted,
+};
 use crate::mesh::{Axis, Span, StaticBvh, world_rect_sym_key};
 use crate::solve::{self, Factored};
 use crate::worst::{self, Kept, Matrix, Named, Names};
@@ -101,6 +104,63 @@ pub struct SolveOptions {
     pub response_tile: Option<usize>,
 }
 
+/// Regions guaranteed to carry identical entering currents, gross magnitudes,
+/// and left-out currents across every state (both [`State::Held`] and
+/// [`State::Derived`]).
+///
+/// Maps each grouped region ID to a canonical group identifier; only groups
+/// containing at least two regions are stored. Unmapped regions stay ungrouped.
+/// Callers must only group regions whose waveforms are identical by
+/// construction (as `check.rs::region_groups_of` derives from identical ordered
+/// `(device, terminal, part, parts)` inlet signatures). [`State::Derived`]
+/// readers only receive collapsed representative region slices when they opt in
+/// via [`Derive::representative_reads_preserve_errors`].
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RegionGroups {
+    group_of: HashMap<i64, usize>,
+}
+
+impl RegionGroups {
+    /// Builds a [`RegionGroups`] from an explicit sequence of region groups,
+    /// discarding empty and singleton groups and ignoring any region already
+    /// assigned to an earlier group.
+    pub fn from_groups<I, G>(groups: I) -> Self
+    where
+        I: IntoIterator<Item = G>,
+        G: IntoIterator<Item = i64>,
+    {
+        let mut group_of = HashMap::new();
+        let mut next_id = 0usize;
+        for group in groups {
+            let mut seen = HashSet::new();
+            let mut members = Vec::new();
+            for region in group {
+                if !group_of.contains_key(&region) && seen.insert(region) {
+                    members.push(region);
+                }
+            }
+            if members.len() >= 2 {
+                let id = next_id;
+                next_id += 1;
+                for region in members {
+                    group_of.insert(region, id);
+                }
+            }
+        }
+        Self { group_of }
+    }
+
+    /// Returns `true` when no regions are grouped.
+    pub fn is_empty(&self) -> bool {
+        self.group_of.is_empty()
+    }
+
+    /// Returns the group identifier for `region`, or `None` if ungrouped.
+    pub fn group_of(&self, region: i64) -> Option<usize> {
+        self.group_of.get(&region).copied()
+    }
+}
+
 /// What enters a cell's regions at a DC state or over an activity's period
 /// (entering.py's `Entering`), at a condition: by region, in the order
 /// first entered, each region's current one value at a DC state, or one
@@ -145,6 +205,18 @@ pub trait Derive {
     fn entered(&self) -> &[i64];
     fn regions(&self, regions: &[i64]) -> Result<Derived, Raised>;
     fn key(&self) -> usize;
+
+    /// Whether reading a single representative region from each group in
+    /// [`RegionGroups`] preserves batch validation and error precedence for
+    /// every member of that group.
+    ///
+    /// Defaults to `false`, so custom [`Derive`] implementations receive full
+    /// uncollapsed region slices unless they explicitly opt in (as
+    /// `check.rs::StoredEntering` does after scanning and validating all
+    /// terminals against the immutable plot).
+    fn representative_reads_preserve_errors(&self) -> bool {
+        false
+    }
 
     /// Returns `(times, flat_amperes)` for `regions` in a single flat
     /// `regions.len() * points` buffer while preserving `wave()`'s exact
@@ -970,7 +1042,35 @@ pub fn measure_states(
     size: MeshSize,
     aspect: f64,
 ) -> Result<(Vec<NetCurrent>, Vec<String>), Refused> {
-    measure_states_with_budgets(
+    measure_states_with_groups(
+        cell,
+        held,
+        rules,
+        tech,
+        temperature_c,
+        states,
+        size,
+        aspect,
+        None,
+    )
+}
+
+/// As [`measure_states`], using `groups` to collapse switching regions whose
+/// waveforms are identical by construction into one combined right-hand side
+/// basis column per group and reading only one representative region per group.
+#[allow(clippy::too_many_arguments)]
+pub fn measure_states_with_groups(
+    cell: &Cell,
+    held: &[(String, String)],
+    rules: &Rules,
+    tech: &Tech,
+    temperature_c: f64,
+    states: &[State<'_>],
+    size: MeshSize,
+    aspect: f64,
+    groups: Option<&RegionGroups>,
+) -> Result<(Vec<NetCurrent>, Vec<String>), Refused> {
+    measure_states_with_options_and_groups(
         cell,
         held,
         rules,
@@ -980,9 +1080,12 @@ pub fn measure_states(
         size,
         aspect,
         NetworkBudgets::streaming(),
+        SolveOptions::default(),
+        groups,
     )
 }
 
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn measure_states_with_budgets(
     cell: &Cell,
@@ -995,7 +1098,7 @@ pub(crate) fn measure_states_with_budgets(
     aspect: f64,
     budgets: NetworkBudgets,
 ) -> Result<(Vec<NetCurrent>, Vec<String>), Refused> {
-    measure_states_with_options(
+    measure_states_with_options_and_groups(
         cell,
         held,
         rules,
@@ -1006,9 +1109,11 @@ pub(crate) fn measure_states_with_budgets(
         aspect,
         budgets,
         SolveOptions::default(),
+        None,
     )
 }
 
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn measure_states_with_options(
     cell: &Cell,
@@ -1021,6 +1126,35 @@ pub(crate) fn measure_states_with_options(
     aspect: f64,
     budgets: NetworkBudgets,
     options: SolveOptions,
+) -> Result<(Vec<NetCurrent>, Vec<String>), Refused> {
+    measure_states_with_options_and_groups(
+        cell,
+        held,
+        rules,
+        tech,
+        temperature_c,
+        states,
+        size,
+        aspect,
+        budgets,
+        options,
+        None,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn measure_states_with_options_and_groups(
+    cell: &Cell,
+    held: &[(String, String)],
+    rules: &Rules,
+    tech: &Tech,
+    temperature_c: f64,
+    states: &[State<'_>],
+    size: MeshSize,
+    aspect: f64,
+    budgets: NetworkBudgets,
+    options: SolveOptions,
+    groups: Option<&RegionGroups>,
 ) -> Result<(Vec<NetCurrent>, Vec<String>), Refused> {
     let has_switching = states.iter().any(|at| !at.is_dc());
     let mut layer_sections: HashMap<String, LayerSections> = HashMap::new();
@@ -1091,8 +1225,14 @@ pub(crate) fn measure_states_with_options(
                 )));
             }
             contacted.extend(network.contacts.iter().map(|&(r, _)| r));
-            let Some((amperes, worst)) =
-                measure_net(&network, &mut reading, &ats, &mut net_problems, options)?
+            let Some((amperes, worst)) = measure_net(
+                &network,
+                &mut reading,
+                &ats,
+                &mut net_problems,
+                options,
+                groups,
+            )?
             else {
                 return Ok(());
             };
@@ -1356,6 +1496,56 @@ fn carried_over_flat(
     Ok(period_carried(times, matrix(values, regions, times.len())))
 }
 
+/// Weighted equivalent of [`carried_over_flat`] for grouped representative
+/// waveforms (`multiplicities.len() × width`).
+fn carried_over_flat_weighted(
+    times: &[f64],
+    multiplicities: &[usize],
+    width: usize,
+    values: &[f64],
+) -> Result<(f64, f64), Raised> {
+    if multiplicities.is_empty() {
+        return Ok((0.0, 0.0));
+    }
+    if times.is_empty() || width != times.len() {
+        return Err(Raised::Value(format!(
+            "currents of {width} times at {} times",
+            times.len()
+        )));
+    }
+    Ok(period_carried_weighted(
+        times,
+        matrix(values, multiplicities.len(), times.len()),
+        multiplicities,
+    ))
+}
+
+/// Exact-order equivalent of [`carried_over_flat`] over a compact grouped
+/// waveform matrix (`reps × width`), summing `group_of_index` in original
+/// region order near `FLOOR` so rounding cannot flip the 1 pA net cutoff.
+fn carried_over_flat_indexed(
+    times: &[f64],
+    reps: usize,
+    group_of_index: &[usize],
+    width: usize,
+    values: &[f64],
+) -> Result<(f64, f64), Raised> {
+    if group_of_index.is_empty() {
+        return Ok((0.0, 0.0));
+    }
+    if times.is_empty() || width != times.len() {
+        return Err(Raised::Value(format!(
+            "currents of {width} times at {} times",
+            times.len()
+        )));
+    }
+    Ok(period_carried_indexed(
+        times,
+        matrix(values, reps, times.len()),
+        group_of_index,
+    ))
+}
+
 /// figures.py's `period_carried` of `w`, a row of each region's currents
 /// at each of `times`, as its wrapper refused what the crate doesn't take.
 #[cfg(test)]
@@ -1433,10 +1623,32 @@ pub(crate) fn response_bytes_per_row(regions_count: usize, n_act: usize) -> usiz
 
 /// Concatenated `sections ++ cuts` tile height aligned to `figures.rs`'s
 /// `LANES = 4` SIMD lane grouping (floor 4, capped to `total_rows`).
+#[cfg(test)]
 pub(crate) fn response_tile_rows(
     total_rows: usize,
     regions_count: usize,
     n_act: usize,
+    max_tile: Option<usize>,
+) -> usize {
+    response_tile_rows_with_budget(
+        total_rows,
+        regions_count,
+        n_act,
+        0,
+        RESPONSE_BUDGET_BYTES,
+        max_tile,
+    )
+}
+
+/// As [`response_tile_rows`], accepting additional per-row metadata bytes and
+/// an explicit remaining byte budget (used for grouped peak certification
+/// metadata and fallback recomputation while `found` stays live).
+pub(crate) fn response_tile_rows_with_budget(
+    total_rows: usize,
+    regions_count: usize,
+    n_act: usize,
+    extra_bytes_per_row: usize,
+    budget_bytes: usize,
     max_tile: Option<usize>,
 ) -> usize {
     if total_rows == 0 {
@@ -1445,8 +1657,10 @@ pub(crate) fn response_tile_rows(
     if let Some(cap) = max_tile {
         return ((cap / 4) * 4).max(4).min(total_rows);
     }
-    let bytes_per_row = response_bytes_per_row(regions_count, n_act);
-    let budget_rows = RESPONSE_BUDGET_BYTES / bytes_per_row;
+    let bytes_per_row = response_bytes_per_row(regions_count, n_act)
+        .saturating_add(extra_bytes_per_row)
+        .max(1);
+    let budget_rows = budget_bytes / bytes_per_row;
     if total_rows <= budget_rows {
         total_rows
     } else {
@@ -1454,11 +1668,104 @@ pub(crate) fn response_tile_rows(
     }
 }
 
+/// Partition of a net's regions into canonical representative regions when
+/// [`RegionGroups`] collapses at least two regions on that net.
+struct WaveGrouping {
+    reps: Vec<i64>,
+    multiplicities: Vec<usize>,
+    group_of_index: Vec<usize>,
+}
+
+fn wave_grouping(regions: &[i64], groups: Option<&RegionGroups>) -> Option<WaveGrouping> {
+    let groups = groups.filter(|g| !g.is_empty())?;
+    let mut reps = Vec::new();
+    let mut multiplicities = Vec::new();
+    let mut group_of_index = Vec::with_capacity(regions.len());
+    let mut by_group_id: HashMap<usize, usize> = HashMap::new();
+    let mut merged = false;
+    for &r in regions {
+        if let Some(gid) = groups.group_of(r) {
+            if let Some(&g) = by_group_id.get(&gid) {
+                multiplicities[g] += 1;
+                group_of_index.push(g);
+                merged = true;
+            } else {
+                let g = reps.len();
+                by_group_id.insert(gid, g);
+                reps.push(r);
+                multiplicities.push(1);
+                group_of_index.push(g);
+            }
+        } else {
+            let g = reps.len();
+            reps.push(r);
+            multiplicities.push(1);
+            group_of_index.push(g);
+        }
+    }
+    merged.then_some(WaveGrouping {
+        reps,
+        multiplicities,
+        group_of_index,
+    })
+}
+
 /// Reads each switching activity's flat current wave and records its carried
 /// bounds and per-region nonzero activity mask before dropping the waveform.
-fn collect_switching_waves(ats: &Ats<'_>, regions: &[i64]) -> Result<Vec<Switching>, Refused> {
+///
+/// When `groups` collapses at least two regions of `regions` and the state
+/// allows representative-only reads (`State::Held`, after validating all
+/// original regions, or `State::Derived` with
+/// [`Derive::representative_reads_preserve_errors`]), only one representative
+/// region per group is read and weighted by its multiplicity in
+/// [`period_carried_weighted`], falling back to exact-order
+/// [`period_carried_indexed`] whenever `most` lies near [`FLOOR`].
+fn collect_switching_waves(
+    ats: &Ats<'_>,
+    regions: &[i64],
+    groups: Option<&RegionGroups>,
+) -> Result<Vec<Switching>, Refused> {
+    let grouping = wave_grouping(regions, groups);
     let mut waves: Vec<Switching> = Vec::with_capacity(ats.switching.len());
     for &i in ats.switching {
+        let allow_rep = match ats.states[i] {
+            State::Held(_) => true,
+            State::Derived(at) => at.representative_reads_preserve_errors(),
+        };
+        if allow_rep && let Some(ref grouping) = grouping {
+            if let State::Held(at) = ats.states[i] {
+                let width = at.times.as_deref().unwrap_or(&[]).len();
+                validate_by_region(regions, width, |_, r| ats.amperes[i].get(&r).copied())?;
+                validate_by_region(regions, width, |_, r| at.gross.get(&r).map(Vec::as_slice))?;
+            }
+            let (times, flat) = wave_currents_only(ats, i, &grouping.reps)?;
+            let points = times.len();
+            let reps = grouping.reps.len();
+            let width = flat.len().checked_div(reps).unwrap_or(0);
+            let mut carried =
+                carried_over_flat_weighted(&times, &grouping.multiplicities, width, &flat);
+            if let Ok((_, most)) = carried
+                && (!most.is_finite() || (0.5 * FLOOR..=2.0 * FLOOR).contains(&most))
+            {
+                carried =
+                    carried_over_flat_indexed(&times, reps, &grouping.group_of_index, width, &flat);
+            }
+            let rep_switched: Vec<bool> = (0..reps)
+                .map(|g| flat[g * width..(g + 1) * width].iter().any(|&v| v != 0.0))
+                .collect();
+            let switched = grouping
+                .group_of_index
+                .iter()
+                .map(|&g| rep_switched[g])
+                .collect();
+            waves.push(Switching {
+                i,
+                points,
+                carried,
+                switched,
+            });
+            continue;
+        }
         let (times, flat) = wave_currents_only(ats, i, regions)?;
         let points = times.len();
         let width = flat.len().checked_div(regions.len()).unwrap_or(0);
@@ -1754,78 +2061,254 @@ fn record_tile_figures(
     Ok(())
 }
 
-fn measure_exit_switching(
+/// Combined sparse right-hand side columns for a switching component whose
+/// identically-fed regions have been collapsed by [`RegionGroups`].
+struct SwitchingBasis {
+    rep_regions: Vec<i64>,
+    /// Index into `comp.here` of each representative in `rep_regions`, used
+    /// when a custom [`Derive`] does not opt into representative-only reads.
+    rep_indices: Vec<usize>,
+    basis_shares: Vec<Vec<(usize, f64)>>,
+}
+
+fn component_share_col(feeds: &Feeds, member: &[bool], k: usize) -> Vec<(usize, f64)> {
+    feeds.region_shares[k]
+        .iter()
+        .copied()
+        .filter(|&(n, _)| member[feeds.nodes[n] as usize])
+        .collect()
+}
+
+fn combine_group_shares(
+    feeds: &Feeds,
+    member: &[bool],
+    members: &[usize],
+) -> Option<Vec<(usize, f64)>> {
+    let mut per_node: HashMap<usize, f64> = HashMap::new();
+    for &k in members {
+        for &(n, share) in &feeds.region_shares[k] {
+            if !member[feeds.nodes[n] as usize] {
+                continue;
+            }
+            if !share.is_finite() {
+                return None;
+            }
+            let sum = per_node.entry(n).or_insert(0.0);
+            *sum += share;
+            if !sum.is_finite() {
+                return None;
+            }
+        }
+    }
+    let mut combined: Vec<(usize, f64)> = per_node.into_iter().collect();
+    combined.sort_unstable_by_key(|&(n, _)| n);
+    Some(combined)
+}
+
+/// Combines sparse feed-share columns of a switching component's regions
+/// (`comp.here`) that belong to the same [`RegionGroups`] group.
+///
+/// Returns `None` when `groups` does not collapse at least two regions on this
+/// component, or when any region on this component has a non-finite share
+/// (preserving exact ungrouped column indices and error precedence in
+/// `Solved::validate_rhs_sparse`). Any group whose finite share sum overflows
+/// stays ungrouped in its original `comp.here` order.
+fn build_switching_basis(
+    feeds: &Feeds,
+    comp: &ComponentFeeds<'_>,
+    groups: Option<&RegionGroups>,
+) -> Option<SwitchingBasis> {
+    let groups = groups.filter(|g| !g.is_empty())?;
+    let mut members_by_group: HashMap<usize, Vec<usize>> = HashMap::new();
+    let mut any_multi = false;
+    for &k in &comp.here {
+        if feeds.region_shares[k]
+            .iter()
+            .any(|&(n, share)| comp.member[feeds.nodes[n] as usize] && !share.is_finite())
+        {
+            return None;
+        }
+        if let Some(gid) = groups.group_of(feeds.regions[k]) {
+            let entry = members_by_group.entry(gid).or_default();
+            entry.push(k);
+            if entry.len() == 2 {
+                any_multi = true;
+            }
+        }
+    }
+    if !any_multi {
+        return None;
+    }
+    let mut combined_by_group: HashMap<usize, Option<Vec<(usize, f64)>>> = HashMap::new();
+    for (gid, members) in &members_by_group {
+        if members.len() >= 2
+            && let Some(combined) = combine_group_shares(feeds, &comp.member, members)
+        {
+            combined_by_group.insert(*gid, Some(combined));
+        }
+    }
+    if combined_by_group.is_empty() {
+        return None;
+    }
+    let mut rep_regions = Vec::with_capacity(comp.here.len());
+    let mut rep_indices = Vec::with_capacity(comp.here.len());
+    let mut basis_shares = Vec::with_capacity(comp.here.len());
+    for (idx, &k) in comp.here.iter().enumerate() {
+        let region = feeds.regions[k];
+        match groups
+            .group_of(region)
+            .and_then(|gid| combined_by_group.get_mut(&gid))
+        {
+            Some(slot) => {
+                if let Some(combined) = slot.take() {
+                    rep_regions.push(region);
+                    rep_indices.push(idx);
+                    basis_shares.push(combined);
+                }
+            }
+            None => {
+                rep_regions.push(region);
+                rep_indices.push(idx);
+                basis_shares.push(component_share_col(feeds, &comp.member, k));
+            }
+        }
+    }
+    Some(SwitchingBasis {
+        rep_regions,
+        rep_indices,
+        basis_shares,
+    })
+}
+
+/// Per-row bidirectional peak certification parameters for tile `r0..r1`:
+/// `Some(PeakCert { row_scale: unit * here_count, bi_limit })` for rows where
+/// the bidirectional figure applies, and `None` otherwise.
+fn tile_peak_certs(
+    run: &ExitRun<'_>,
+    r0: usize,
+    r1: usize,
+    here_count: usize,
+) -> Vec<Option<PeakCert>> {
+    let n_sec = run.network.sections.len();
+    let count = here_count as f64;
+    (r0..r1)
+        .map(|global_row| {
+            let (bi_limit, unit) = if global_row < n_sec {
+                (
+                    run.net.section_limits[global_row * FIGURES + 1],
+                    run.net.units.per_section[global_row],
+                )
+            } else {
+                let cut_idx = global_row - n_sec;
+                (
+                    run.net.cut_limits[cut_idx * FIGURES + 1],
+                    run.net.units.per_cut[cut_idx],
+                )
+            };
+            (!bi_limit.is_nan()).then_some(PeakCert {
+                row_scale: unit * count,
+                bi_limit,
+            })
+        })
+        .collect()
+}
+
+/// Solves `dedup` and scatters unit-scaled readout values for contiguous tile
+/// rows `r0..r0 + tile_rows` into `tile_buf` (`tile_rows × regions_count`).
+#[allow(clippy::too_many_arguments)]
+fn fill_response_tile<'a>(
+    run: &ExitRun<'_>,
+    solved: &Solved,
+    dedup: &Deduplicated,
+    col_entries: impl Fn(usize) -> &'a [(usize, f64)],
+    r0: usize,
+    tile_rows: usize,
+    regions_count: usize,
+    tile_buf: &mut [f64],
+) -> Result<(), Refused> {
+    let n_sec = run.network.sections.len();
+    solved.solve_chunks_sparse(
+        dedup,
+        &run.feeds.nodes,
+        col_entries,
+        run.options.solve_chunk,
+        |k_range, pot_chunk| -> Result<(), Refused> {
+            for (local, k) in k_range.enumerate() {
+                let cols = &dedup.cols_of_kept[k];
+                for row_in_tile in 0..tile_rows {
+                    let global_row = r0 + row_in_tile;
+                    let val = if global_row < n_sec {
+                        solved.read_section(pot_chunk, global_row, local)
+                            * run.net.units.per_section[global_row]
+                    } else {
+                        let cut_idx = global_row - n_sec;
+                        solved.read_cut(pot_chunk, cut_idx, local) * run.net.units.per_cut[cut_idx]
+                    };
+                    let row_offset = row_in_tile * regions_count;
+                    for &c in cols {
+                        tile_buf[row_offset + c] = val;
+                    }
+                }
+            }
+            Ok(())
+        },
+    )
+}
+
+/// Recomputes switching figures using the original ungrouped regions for the
+/// subset of tile rows (`uncertain_local`) whose grouped peak direction was not
+/// certified, tiling strictly inside `fallback_budget` and patching `found` in
+/// place before `record_tile_figures` runs.
+#[allow(clippy::too_many_arguments)]
+fn refine_uncertain_rows(
     run: &ExitRun<'_>,
     solved: &Solved,
     ats: &Ats<'_>,
-    worst: &mut Worst,
+    r0: usize,
+    uncertain_local: &[usize],
+    all_within: &[i64],
+    fallback_budget: usize,
+    ungrouped_dedup: &mut Option<Deduplicated>,
+    found: &mut [Vec<f64>],
 ) -> Result<(), Refused> {
-    let regions_count = run.comp.here.len();
+    let here_count = run.comp.here.len();
     let col_entries = |c: usize| run.feeds.region_shares[run.comp.here[c]].as_slice();
-    let dedup = solved.deduplicate_sparse(&run.feeds.nodes, regions_count, col_entries);
-    let within: Vec<i64> = run
-        .comp
-        .here
-        .iter()
-        .map(|&k| run.feeds.regions[k])
-        .collect();
+    let dedup = ungrouped_dedup.get_or_insert_with(|| {
+        solved.deduplicate_sparse(&run.feeds.nodes, here_count, col_entries)
+    });
+    solved.validate_rhs_sparse(dedup, &run.feeds.nodes, col_entries)?;
     let n_sec = run.network.sections.len();
-    let n_cut = run.network.cuts.len();
-    let total_rows = n_sec + n_cut;
-    if total_rows == 0 {
-        solved.solve_chunks_sparse(
-            &dedup,
-            &run.feeds.nodes,
-            col_entries,
-            run.options.solve_chunk,
-            |_, _| Ok::<(), Refused>(()),
-        )?;
-        let _ = figures_over(&[], &run.comp.active, &within, ats)?;
-        for period in &run.comp.active {
-            worst
-                .by
-                .extend((0..FIGURES).map(|f| (period.i, run.named, run.exit_name.to_string(), f)));
-        }
-        return Ok(());
-    }
-    solved.validate_rhs_sparse(&dedup, &run.feeds.nodes, col_entries)?;
-    let tile_height = response_tile_rows(
-        total_rows,
-        regions_count,
+    let chunk_rows = response_tile_rows_with_budget(
+        uncertain_local.len(),
+        here_count,
         run.comp.active.len(),
+        0,
+        fallback_budget,
         run.options.response_tile,
     );
-    let resp_elems = tile_height
-        .checked_mul(regions_count)
-        .ok_or_else(|| Raised::Memory("response tile buffer size overflow".to_string()))?;
+    let resp_elems = chunk_rows
+        .checked_mul(here_count)
+        .ok_or_else(|| Raised::Memory("ungrouped fallback buffer size overflow".to_string()))?;
     let mut response = Vec::new();
     response.try_reserve_exact(resp_elems).map_err(|_| {
         Raised::Memory(format!(
-            "Unable to allocate {} bytes for response tile ({tile_height} x {regions_count})",
+            "Unable to allocate {} bytes for ungrouped fallback ({chunk_rows} x {here_count})",
             resp_elems.saturating_mul(std::mem::size_of::<f64>())
         ))
     })?;
     response.resize(resp_elems, 0.0);
-    let first_by = worst.by.len() as i64;
-    for period in &run.comp.active {
-        worst
-            .by
-            .extend((0..FIGURES).map(|f| (period.i, run.named, run.exit_name.to_string(), f)));
-    }
-    let mut r0 = 0usize;
-    while r0 < total_rows {
-        let r1 = (r0 + tile_height).min(total_rows);
-        let tile_rows = r1 - r0;
-        let tile_buf = &mut response[..tile_rows * regions_count];
+    for subset in uncertain_local.chunks(chunk_rows) {
+        let sub_rows = subset.len();
+        let sub_buf = &mut response[..sub_rows * here_count];
         solved.solve_chunks_sparse(
-            &dedup,
+            dedup,
             &run.feeds.nodes,
             col_entries,
             run.options.solve_chunk,
             |k_range, pot_chunk| -> Result<(), Refused> {
                 for (local, k) in k_range.enumerate() {
                     let cols = &dedup.cols_of_kept[k];
-                    for row_in_tile in 0..tile_rows {
+                    for (out_row, &row_in_tile) in subset.iter().enumerate() {
                         let global_row = r0 + row_in_tile;
                         let val = if global_row < n_sec {
                             solved.read_section(pot_chunk, global_row, local)
@@ -1835,16 +2318,212 @@ fn measure_exit_switching(
                             solved.read_cut(pot_chunk, cut_idx, local)
                                 * run.net.units.per_cut[cut_idx]
                         };
-                        let row_offset = row_in_tile * regions_count;
+                        let row_offset = out_row * here_count;
                         for &c in cols {
-                            tile_buf[row_offset + c] = val;
+                            sub_buf[row_offset + c] = val;
                         }
                     }
                 }
                 Ok(())
             },
         )?;
-        let found = figures_over(tile_buf, &run.comp.active, &within, ats)?;
+        let exact_found = figures_over(sub_buf, &run.comp.active, all_within, ats, None, None)?;
+        for (dst, src) in found.iter_mut().zip(exact_found) {
+            for (out_row, &row_in_tile) in subset.iter().enumerate() {
+                let dst_off = row_in_tile * FIGURES;
+                let src_off = out_row * FIGURES;
+                dst[dst_off..dst_off + FIGURES].copy_from_slice(&src[src_off..src_off + FIGURES]);
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Integrates one grouped response tile with peak-direction certification and,
+/// if any row is uncertified, releases `response` before tiling ungrouped
+/// fallback recomputation strictly inside `RESPONSE_BUDGET_BYTES`.
+#[allow(clippy::too_many_arguments)]
+fn eval_grouped_tile(
+    run: &ExitRun<'_>,
+    solved: &Solved,
+    ats: &Ats<'_>,
+    r0: usize,
+    r1: usize,
+    within: &[i64],
+    all_within: &[i64],
+    full_projection: Option<(&[i64], &[usize])>,
+    response: &mut Vec<f64>,
+    needed: usize,
+    ungrouped_dedup: &mut Option<Deduplicated>,
+) -> Result<Vec<Vec<f64>>, Refused> {
+    let tile_rows = r1 - r0;
+    let (mut found, uncertain_local) = {
+        let peak_certs = tile_peak_certs(run, r0, r1, all_within.len());
+        let mut uncertain = vec![false; tile_rows];
+        let found = figures_over(
+            &response[..needed],
+            &run.comp.active,
+            within,
+            ats,
+            full_projection,
+            Some((&peak_certs, &mut uncertain)),
+        )?;
+        let uncertain_local: Vec<usize> = uncertain
+            .iter()
+            .enumerate()
+            .filter_map(|(idx, &flag)| flag.then_some(idx))
+            .collect();
+        (found, uncertain_local)
+    };
+    if !uncertain_local.is_empty() {
+        // Release the outer grouped response buffer before allocating the
+        // fallback buffer so both are never live simultaneously, and deduct
+        // live `found` + index bytes from the response cap.
+        response.clear();
+        response.shrink_to_fit();
+        let live_bytes = found
+            .iter()
+            .map(Vec::capacity)
+            .sum::<usize>()
+            .saturating_mul(std::mem::size_of::<f64>())
+            .saturating_add(
+                uncertain_local
+                    .capacity()
+                    .saturating_mul(std::mem::size_of::<usize>()),
+            );
+        let fallback_budget = RESPONSE_BUDGET_BYTES.saturating_sub(live_bytes);
+        refine_uncertain_rows(
+            run,
+            solved,
+            ats,
+            r0,
+            &uncertain_local,
+            all_within,
+            fallback_budget,
+            ungrouped_dedup,
+            &mut found,
+        )?;
+    }
+    Ok(found)
+}
+
+fn measure_exit_switching(
+    run: &ExitRun<'_>,
+    solved: &Solved,
+    ats: &Ats<'_>,
+    basis: Option<&SwitchingBasis>,
+    worst: &mut Worst,
+) -> Result<(), Refused> {
+    let regions_count = basis.map_or(run.comp.here.len(), |b| b.rep_regions.len());
+    let col_entries = |c: usize| -> &[(usize, f64)] {
+        match basis {
+            Some(b) => b.basis_shares[c].as_slice(),
+            None => run.feeds.region_shares[run.comp.here[c]].as_slice(),
+        }
+    };
+    let dedup = solved.deduplicate_sparse(&run.feeds.nodes, regions_count, col_entries);
+    let all_within: Vec<i64> = run
+        .comp
+        .here
+        .iter()
+        .map(|&k| run.feeds.regions[k])
+        .collect();
+    let within: &[i64] = basis.map_or(&all_within, |b| &b.rep_regions);
+    let full_projection = basis.map(|b| (all_within.as_slice(), b.rep_indices.as_slice()));
+    let n_sec = run.network.sections.len();
+    let total_rows = n_sec + run.network.cuts.len();
+    if total_rows == 0 {
+        solved.solve_chunks_sparse(
+            &dedup,
+            &run.feeds.nodes,
+            col_entries,
+            run.options.solve_chunk,
+            |_, _| Ok::<(), Refused>(()),
+        )?;
+        let _ = figures_over(&[], &run.comp.active, within, ats, full_projection, None)?;
+        for period in &run.comp.active {
+            worst
+                .by
+                .extend((0..FIGURES).map(|f| (period.i, run.named, run.exit_name.to_string(), f)));
+        }
+        return Ok(());
+    }
+    solved.validate_rhs_sparse(&dedup, &run.feeds.nodes, col_entries)?;
+    let cert_extra_bytes = if basis.is_some() {
+        std::mem::size_of::<Option<PeakCert>>() + std::mem::size_of::<bool>()
+    } else {
+        0
+    };
+    let tile_height = response_tile_rows_with_budget(
+        total_rows,
+        regions_count,
+        run.comp.active.len(),
+        cert_extra_bytes,
+        RESPONSE_BUDGET_BYTES,
+        run.options.response_tile,
+    );
+    let resp_elems = tile_height
+        .checked_mul(regions_count)
+        .ok_or_else(|| Raised::Memory("response tile buffer size overflow".to_string()))?;
+    let mut response = Vec::new();
+    let first_by = worst.by.len() as i64;
+    for period in &run.comp.active {
+        worst
+            .by
+            .extend((0..FIGURES).map(|f| (period.i, run.named, run.exit_name.to_string(), f)));
+    }
+    let mut ungrouped_dedup: Option<Deduplicated> = None;
+    let mut r0 = 0usize;
+    while r0 < total_rows {
+        let r1 = (r0 + tile_height).min(total_rows);
+        let tile_rows = r1 - r0;
+        let needed = tile_rows * regions_count;
+        if response.capacity() < needed {
+            let reserve = resp_elems.max(needed);
+            response
+                .try_reserve_exact(reserve - response.len())
+                .map_err(|_| {
+                    Raised::Memory(format!(
+                        "Unable to allocate {} bytes for response tile ({tile_height} x {regions_count})",
+                        reserve.saturating_mul(std::mem::size_of::<f64>())
+                    ))
+                })?;
+        }
+        response.resize(needed, 0.0);
+        fill_response_tile(
+            run,
+            solved,
+            &dedup,
+            col_entries,
+            r0,
+            tile_rows,
+            regions_count,
+            &mut response[..needed],
+        )?;
+        let found = if basis.is_some() {
+            eval_grouped_tile(
+                run,
+                solved,
+                ats,
+                r0,
+                r1,
+                within,
+                &all_within,
+                full_projection,
+                &mut response,
+                needed,
+                &mut ungrouped_dedup,
+            )?
+        } else {
+            figures_over(
+                &response[..needed],
+                &run.comp.active,
+                within,
+                ats,
+                None,
+                None,
+            )?
+        };
         record_tile_figures(found, r0, r1, n_sec, first_by, run.net, worst)?;
         r0 = r1;
     }
@@ -1860,6 +2539,7 @@ fn measure_net(
     ats: &Ats<'_>,
     problems: &mut Vec<String>,
     options: SolveOptions,
+    groups: Option<&RegionGroups>,
 ) -> Result<Option<(f64, Worst)>, Refused> {
     let (states, dc) = (ats.states, ats.dc);
     let feeds = Feeds::of(network);
@@ -1871,7 +2551,7 @@ fn measure_net(
     // single flat current buffer without materializing `gross` or `left_out`,
     // kept of it what it carries and which regions it enters, and dropped;
     // what reading a wave refuses stops it before what it carries is judged.
-    let waves = collect_switching_waves(ats, regions)?;
+    let waves = collect_switching_waves(ats, regions, groups)?;
     let (amperes, most) = net_carried_bounds(&into, dc.len(), &waves)?;
     if network.a.is_empty() || most < FLOOR {
         return Ok(None);
@@ -1893,6 +2573,11 @@ fn measure_net(
         }
         let leaving =
             resolve_component_exits(network, &feeds, &comp, ats, &into, &sizes, problems)?;
+        let basis = if !comp.active.is_empty() {
+            build_switching_basis(&feeds, &comp, groups)
+        } else {
+            None
+        };
         for (resistances, named) in RESISTANCES {
             let conductances = conductances(network, reading.tech, resistances, None)?;
             for exit in &leaving {
@@ -1912,7 +2597,7 @@ fn measure_net(
                     measure_exit_dc(&run, &solved, dc, &into, &mut worst)?;
                 }
                 if !comp.active.is_empty() {
-                    measure_exit_switching(&run, &solved, ats, &mut worst)?;
+                    measure_exit_switching(&run, &solved, ats, basis.as_ref(), &mut worst)?;
                 }
             }
         }
@@ -1962,6 +2647,27 @@ fn prepare_net_measurement(
     Ok((net, worst))
 }
 
+fn wave_for_figures<'s>(
+    ats: &Ats<'s>,
+    i: usize,
+    here: &[i64],
+    full_projection: Option<(&[i64], &[usize])>,
+) -> Result<(std::borrow::Cow<'s, [f64]>, Vec<f64>), Raised> {
+    if let State::Derived(at) = ats.states[i]
+        && !at.representative_reads_preserve_errors()
+        && let Some((all_regions, rep_indices)) = full_projection
+    {
+        let (times, full_flat) = wave_currents_only(ats, i, all_regions)?;
+        let width = full_flat.len().checked_div(all_regions.len()).unwrap_or(0);
+        let mut flat = Vec::with_capacity(rep_indices.len().saturating_mul(width));
+        for &idx in rep_indices {
+            flat.extend_from_slice(&full_flat[idx * width..(idx + 1) * width]);
+        }
+        return Ok((times, flat));
+    }
+    wave_currents_only(ats, i, here)
+}
+
 /// The figures over each of `active`'s periods of the rows of `response`,
 /// a row each of a column for each of `here`, the regions that `active`'s
 /// currents enter (figures.py's `over_periods`, as its wrapper refused a
@@ -1976,6 +2682,8 @@ fn figures_over(
     active: &[&Switching],
     here: &[i64],
     ats: &Ats<'_>,
+    full_projection: Option<(&[i64], &[usize])>,
+    mut certify: Option<(&[Option<PeakCert>], &mut [bool])>,
 ) -> Result<Vec<Vec<f64>>, Raised> {
     let regions = here.len();
     if active.iter().any(|found| found.points == 0) {
@@ -1996,7 +2704,7 @@ fn figures_over(
         .collect();
     if !held.is_empty() {
         let waves: Vec<(std::borrow::Cow<'_, [f64]>, Vec<f64>)> = (held.iter())
-            .map(|&k| wave_currents_only(ats, active[k].i, here))
+            .map(|&k| wave_for_figures(ats, active[k].i, here, full_projection))
             .collect::<Result<Vec<_>, Raised>>()?;
         let periods: Vec<Period<'_>> = (waves.iter())
             .map(|(times, values)| Period {
@@ -2008,7 +2716,13 @@ fn figures_over(
                 times,
             })
             .collect();
-        for (&k, figures) in held.iter().zip(over_periods(response, &periods)) {
+        let results = match certify.as_mut() {
+            Some((peak_scales, uncertain)) => {
+                over_periods_checked(response, &periods, peak_scales, uncertain)
+            }
+            None => over_periods(response, &periods),
+        };
+        for (&k, figures) in held.iter().zip(results) {
             found[k] = Some(figures);
         }
     }
@@ -2023,15 +2737,18 @@ fn figures_over(
             found[k] = Some(figures.clone());
             continue;
         }
-        let (times, values) = wave_currents_only(ats, period.i, here)?;
+        let (times, values) = wave_for_figures(ats, period.i, here, full_projection)?;
         let width = values.len().checked_div(regions).unwrap_or(0);
-        let mut integrated = over_periods(
-            response,
-            &[Period {
-                w: matrix(&values, regions, width),
-                times: &times,
-            }],
-        );
+        let one = [Period {
+            w: matrix(&values, regions, width),
+            times: &times,
+        }];
+        let mut integrated = match certify.as_mut() {
+            Some((peak_scales, uncertain)) => {
+                over_periods_checked(response, &one, peak_scales, uncertain)
+            }
+            None => over_periods(response, &one),
+        };
         let figures = integrated.pop().unwrap_or_default();
         by_key.insert(key, figures.clone());
         found[k] = Some(figures);
