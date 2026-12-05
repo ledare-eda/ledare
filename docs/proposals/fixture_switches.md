@@ -245,8 +245,8 @@ needn't:
   kΩ gave 1.56 times the law's transconductance.
 
 What the eleven digits cost the width's and the logarithms' numbers is the
-card's arithmetic, which stayed within the 1e-8 [above](#what) in the cases
-measured.
+card's arithmetic, which the 1e-8 allowance [above](#what) covers in the
+combined check.
 
 The law is circuit.proto's, stated on the device's message, and each simulator's
 compiler writes it in its own words, so that the law is not one simulator's.
@@ -351,13 +351,13 @@ with a clamp at each end (`clamp`), the cubic above (`cubic`), the quintic
 `10 s^3 - 15 s^4 + 6 s^5`, and a `tanh` scaled to be within 3.4e-4 of its ends
 at the band's ends (`tanh4`) or closer (`tanh8`); and ngspice's `S` beside them.
 
-- **Where the control is a source,** the laws differ only where its edge is
-  slow. A 100 kHz sine tracked into 2 pF and held, the control's edge 10 ps, 100
-  ps and 10 ns and the band 0.1, 1 and 3 V: `clamp`, `cubic` and `tanh4` hold
-  within about 0.02 mV of each other where the edge is 10 ps or 100 ps. Where it
-  is 10 ns, the law sets when in the edge the switch opens, and they differ by
-  0.3 mV at a band of 1 V and 1.9 mV at 3 V. None rejects a time point; `S`
-  rejects 3 to 5.
+- **With a source driving the control,** `clamp`, `cubic` and `tanh4` agree
+  closely on the fast edges tested. A 100 kHz sine tracked into 2 pF and held,
+  the control's edge 10 ps, 100 ps and 10 ns and the band 0.1, 1 and 3 V:
+  `clamp`, `cubic` and `tanh4` hold within about 0.02 mV of each other where the
+  edge is 10 ps or 100 ps. Where it is 10 ns, the law sets when in the edge the
+  switch opens, and they differ by 0.3 mV at a band of 1 V and 1.9 mV at 3 V.
+  None rejects a time point; `S` rejects 3 to 5.
 
 - **A `tanh` that isn't scaled is wrong.** One that is 0.12 and 0.88 at the
   band's ends holds 2.0086 V for 2.0212 V with a band of 3 V: its switch is 7.9
@@ -465,21 +465,24 @@ last cycle.
 
 | Deck | Variant | `inp`, `inn` | Decision's time | Supply's charge | Accepted, rejected |
 | -- | -- | -- | -- | -- | -- |
-| Schematic | 100 MΩ | 1.651895, 1.646899 V | 456.530 ps | 489.2613 fC | 2,086, 0 |
-|  | switch, open from 1 ns | 1.651894, 1.646898 V | 456.530 ps | 489.2613 fC | 2,092, 0 |
-|  | switch, open from 2.5 ns, as the clock rises | 1.651894, 1.646897 V | 456.530 ps | 489.2613 fC | 2,086, 0 |
-| Extracted | 100 MΩ | 1.651864, 1.646867 V | 616.380 ps | 553.2418 fC | 2,086, 0 |
-|  | switch, open from 1 ns | 1.651863, 1.646866 V | 616.380 ps | 553.2418 fC | 2,092, 0 |
-|  | switch, open from 2.5 ns | 1.651862, 1.646864 V | 616.380 ps | 553.2418 fC | 2,086, 0 |
-| Metered, SPARSE | 100 MΩ | 2.900903, 2.905899 V | 422.188 ps | 595.9483 fC | 832, 0 |
-|  | switch, open from 1 ns | 2.900902, 2.905898 V | 422.188 ps | 595.9483 fC | 838, 0 |
-|  | switch, open from 2.5 ns | 2.900902, 2.905899 V | 422.188 ps | 595.9483 fC | 832, 0 |
+| Schematic | 100 MΩ | 1.651895, 1.646899 V | 456.5 ps | 489.2613 fC | 2,086, 0 |
+|  | switch, control starts falling at 1 ns | 1.651894, 1.646898 V | 456.5 ps | 489.2613 fC | 2,092, 0 |
+|  | switch, control starts falling at 2.5 ns, as the clock rises | 1.651894, 1.646897 V | 456.5 ps | 489.2613 fC | 2,086, 0 |
+| Extracted | 100 MΩ | 1.651864, 1.646867 V | 616.4 ps | 553.2418 fC | 2,086, 0 |
+|  | switch, control starts falling at 1 ns | 1.651863, 1.646866 V | 616.4 ps | 553.2418 fC | 2,092, 0 |
+|  | switch, control starts falling at 2.5 ns | 1.651862, 1.646864 V | 616.4 ps | 553.2418 fC | 2,086, 0 |
+| Metered, SPARSE | 100 MΩ | 2.900903, 2.905899 V | 422.2 ps | 595.9483 fC | 832, 0 |
+|  | switch, control starts falling at 1 ns | 2.900902, 2.905898 V | 422.2 ps | 595.9483 fC | 838, 0 |
+|  | switch, control starts falling at 2.5 ns | 2.900902, 2.905899 V | 422.2 ps | 595.9483 fC | 832, 0 |
 
-The first cycle's decision time, 469.959 ps on the schematic, and its charge are
-the same in the three variants to six digits, as are the metered deck's RMS
-currents of its tail and of an input device. With ngspice's `S` in the switches'
-place each deck is out of the refinement's scope, rejects 3 time points, and its
-inputs differ from the resistor's by 3 µV at most at the seven digits read.
+A decision's time is given to four digits, as the script takes it from a
+crossing that ngspice has already rounded; the three variants' times are the
+same to six. The first cycle's decision time, 470.0 ps on the schematic, and its
+charge are the same in the three variants to six digits too, as are the metered
+deck's RMS currents of its tail and of an input device. With ngspice's `S` in
+the switches' place each deck is out of the refinement's scope, rejects 3 time
+points, and its inputs differ from the resistor's by 3 µV at most at the seven
+digits read.
 
 So these decks solve with the switch, and their readings move by at most 3 µV on
 an input at the seven digits read, and not at all in a decision's time or a
