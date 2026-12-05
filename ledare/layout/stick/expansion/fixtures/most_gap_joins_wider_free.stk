@@ -1,0 +1,52 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(roof, pair, low, ground),
+                tail_col := column("tail", layer = "m3"),
+                right_end(roof, pair, low, ground),
+            ],
+            rows = [
+                roof := rail("vss"),
+                pair := row("M1 M2", sd = "down"),
+                low := row(
+                    "MA MB",
+                    above = [
+                        t := track(
+                            wire("tail", contacts(pair, "tail"), tail_join := via(tail_col)),
+                        ),
+                    ],
+                    sd = "down",
+                ),
+                ground := rail("vss", contacts(low, "vss")),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(crown, high, axis, base),
+                axis_link := column("vss", layer = "m3"),
+                right_end(crown, high, axis, base),
+            ],
+            rows = [
+                crown := rail("vss"),
+                high := row("MC MD", sd = "up"),
+                axis := rail("vss", axis_join := via(axis_link)),
+                base := row("M9", sd = "down"),
+            ],
+        ),
+    ],
+    align = "top",
+    statements = [
+        exact_gap(roof, pair, 0, why = "the pair as near its tap as the rules let it"),
+        exact_gap(high, axis, 5000, why = "the axis rail far below the next frame's track"),
+        most_gap(
+            tail_join,
+            axis_join,
+            500,
+            why = "a bound that only a wider gap between pair and low meets",
+        ),
+    ],
+)

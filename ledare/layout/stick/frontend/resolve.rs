@@ -2750,6 +2750,20 @@ impl<'a> Builder<'a> {
             }
             K::MostGap { a, b, length } => {
                 let length = self.value(length)??;
+                for r in [a, b] {
+                    if self.joins.contains_key(&r.name) {
+                        self.fail(
+                            r.range,
+                            format!(
+                                "`{}` is a strap's landing on a rail, which the rail's end \
+                                 holds: `most_gap` bounds a labelled via on the rail, \
+                                 `v := via(column)` in its list",
+                                r.name
+                            ),
+                        );
+                        return None;
+                    }
+                }
                 let x = self.reference(a);
                 let y = self.reference(b);
                 StatementKind::MostGap {

@@ -1486,20 +1486,50 @@ impl<'a> Expander<'a> {
     }
 
     /// Each `most_gap(a, b, length)` as the graph's distance (graph.proto's
-    /// `Distance`): what stands for each column, its run's piece, whose x is
-    /// its centre line's, or where it has none its join, a via, a junction
-    /// or a row of cells' pin that it stands on, held at most `length` nm
-    /// apart across x by their points, named and labelled by the
-    /// statement's text, which the lowering's reasons quote (stick_format.md,
-    /// "Stating a choice"); refused at the statement where a column is one
-    /// that a continued upright rail parts into runs, which has no one
-    /// centre line.
+    /// `Distance`): of two columns, what stands for each, its run's piece,
+    /// whose x is its centre line's, or where it has none its join, a via, a
+    /// junction or a row of cells' pin that it stands on, held at most
+    /// `length` nm apart across x by their points; of two joins, the front
+    /// end's labelled vias, what stands for each (`join_item`), held at most
+    /// `length` nm apart up and down (`Distance.across_y`); named and
+    /// labelled by the statement's text, which the lowering's reasons quote
+    /// (stick_format.md, "Stating a choice"); refused at the statement where
+    /// a column is one that a continued upright rail parts into runs, which
+    /// has no one centre line. The front end refuses a column and a join.
     pub(super) fn distances(&mut self) {
         let variant = self.variant;
         for statement in &variant.statements {
             let StatementKind::MostGap { a, b, length } = statement.kind else {
                 continue;
             };
+            let joins = [a, b]
+                .iter()
+                .all(|&id| matches!(variant.thing(id).def, Def::Via(_)));
+            if joins {
+                let (first, second) = (self.join_item(a), self.join_item(b));
+                for (join, item) in [(a, &first), (b, &second)] {
+                    if item.is_none() {
+                        let message = format!(
+                            "the expansion makes nothing of {} that a distance holds, a via, a \
+                             junction or a pin where its column meets its line: a fault of the \
+                             expansion's",
+                            variant.name(join)
+                        );
+                        self.fail(statement.range, message);
+                    }
+                }
+                let (Some(first), Some(second)) = (first, second) else {
+                    continue;
+                };
+                let what = format!(
+                    "the bound of {} and {} at most {length} nm apart up and down, as the \
+                     statement writes it",
+                    variant.name(a),
+                    variant.name(b)
+                );
+                self.distance(statement, first, second, length, true, what);
+                continue;
+            }
             // A column that a continued rail parts into runs, each standing
             // where its rail does, has no one centre line for the bound.
             let parted: Vec<Id> = [a, b]
@@ -1533,25 +1563,60 @@ impl<'a> Expander<'a> {
             let (Some(first), Some(second)) = (first, second) else {
                 continue;
             };
-            let name = statement.text.clone();
-            if !self.claim(&name, statement.range) {
-                continue;
-            }
-            self.graph.distances.push(Distance {
-                name: name.clone(),
-                first,
-                second,
-                most: length,
-                label: statement.text.clone(),
-                ..Default::default()
-            });
             let what = format!(
                 "the bound of {} and {} at most {length} nm apart, as the statement writes it",
                 variant.name(a),
                 variant.name(b)
             );
-            self.distances.push(origin(&name, statement.range, what));
+            self.distance(statement, first, second, length, false, what);
         }
+    }
+
+    /// The graph's distance of `first` and `second` that `statement` states,
+    /// at most `length` nm apart, across y where `across_y`, named and
+    /// labelled by its text, with its provenance `what`; once, as a name is
+    /// claimed once.
+    fn distance(
+        &mut self,
+        statement: &Statement,
+        first: String,
+        second: String,
+        length: i64,
+        across_y: bool,
+        what: String,
+    ) {
+        let name = statement.text.clone();
+        if !self.claim(&name, statement.range) {
+            return;
+        }
+        self.graph.distances.push(Distance {
+            name: name.clone(),
+            first,
+            second,
+            most: length,
+            label: statement.text.clone(),
+            across_y,
+            ..Default::default()
+        });
+        self.distances.push(origin(&name, statement.range, what));
+    }
+
+    /// What stands for the join `via`, a labelled via of the front end's,
+    /// in a distance up and down: its station, the node where its column
+    /// meets its line (`parts`), a via, a junction where the column is on
+    /// the line's own metal, or a row of cells' pin that the column stands
+    /// on on its own metal, whose point the distance holds, the pin's within
+    /// its terminal, from its row's offset; `None` where it has none.
+    fn join_item(&self, via: Id) -> Option<String> {
+        let (nodes, _) = self.parts(via);
+        nodes.into_iter().find(|name| {
+            self.graph.nodes.iter().any(|n| match &n.kind {
+                Some(node::Kind::Via(v)) => v.name == *name,
+                Some(node::Kind::Junction(j)) => j.name == *name,
+                Some(node::Kind::Pin(p)) => p.name == *name,
+                _ => false,
+            })
+        })
     }
 
     /// What stands for `column` in a distance: its run's first piece, a

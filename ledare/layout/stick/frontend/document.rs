@@ -905,12 +905,13 @@ pub enum StatementKind {
         length: Formula<Option<types::Int>>,
     },
     /// `most_gap(a, b, length)`: two columns' centre lines at most a length
-    /// apart.
+    /// apart across x, or two joins' points at most a length apart up and
+    /// down.
     MostGap {
-        /// One column.
-        a: Ref<kinds::Column>,
+        /// One column, or one join.
+        a: Ref<kinds::Gapped>,
         /// The other.
-        b: Ref<kinds::Column>,
+        b: Ref<kinds::Gapped>,
         /// The most, in nm; `None` removes the statement.
         length: Formula<Option<types::Int>>,
     },
@@ -1014,6 +1015,12 @@ pub mod kinds {
         const KINDS: &'static [Kind];
         /// The signature's name of them.
         const NAME: &'static str;
+
+        /// What to write instead of a thing of `kind`, which the position
+        /// doesn't take, where the position says it.
+        fn advice(_kind: Kind) -> Option<&'static str> {
+            None
+        }
     }
 
     macro_rules! ref_kind {
@@ -1071,6 +1078,40 @@ pub mod kinds {
     ref_kind!(
         /// A strap's join by name.
         ColumnOrRail, "Column | Rail", [Column, Rail]);
+
+    /// What `most_gap` names: two columns, held near each other across x,
+    /// or two joins, labelled vias, held near each other up and down; of a
+    /// track, a wire, a rail or a join on contacts or gate straps, it says
+    /// what to write.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub enum Gapped {}
+
+    impl RefKind for Gapped {
+        const KINDS: &'static [Kind] = &[Kind::Column, Kind::Via];
+        const NAME: &'static str = "Column | Via";
+
+        fn advice(kind: Kind) -> Option<&'static str> {
+            match kind {
+                Kind::Track => Some(
+                    "a track has no one height, each of its wires taking its own, so `most_gap` \
+                     bounds a join on it, labelled in its wire's list, `j := via(column)`",
+                ),
+                Kind::Wire => Some(
+                    "`most_gap` bounds a join on it, labelled in its list, `j := via(column)`, \
+                     the point that the bound holds",
+                ),
+                Kind::Rail => Some(
+                    "`most_gap` bounds a labelled via on the rail, `v := via(column)` in its \
+                     list",
+                ),
+                Kind::Join => Some(
+                    "a join on contacts or gate straps stands at each of them, so `most_gap` \
+                     bounds a labelled via",
+                ),
+                _ => None,
+            }
+        }
+    }
     ref_kind!(
         /// What a column's `pin = [a, b]` names.
         TrackOrRail, "Track | Rail", [Track, Rail]);

@@ -7885,6 +7885,1427 @@ provenance:
   row.ground: most_gap_free.stk:29:17: the bound of `ground`, as the rows place it
   metal.ground.vss: most_gap_free.stk:29:17: the metal on "vss" of `ground`, as the rows place it
 
+== most_gap_joins.stk
+nodes:
+  pin pair.tail.sd.4 source pair.tail.sd.4 native_area auto
+  via t.tail/pair.tail.sd.4.via m1 to m2
+  pin pair.tail.sd.5 source pair.tail.sd.5 native_area auto
+  via t.tail/pair.tail.sd.5.via m1 to m2
+  pin pair.tail.sd.6 source pair.tail.sd.6 native_area auto
+  via t.tail/pair.tail.sd.6.via m1 to m2
+  via tail_join m2 to m3
+  pin low.vss.sd.3 source low.vss.sd.3 native_area auto
+  pin ground/low.vss.sd.3 source ground.rail native_area off
+  pin low.vss.sd.4 source low.vss.sd.4 native_area auto
+  pin ground/low.vss.sd.4 source ground.rail native_area off
+  pin low.vss.sd.5 source low.vss.sd.5 native_area auto
+  pin ground/low.vss.sd.5 source ground.rail native_area off
+  pin ground_join.pin source ground.rail native_area off
+  via ground_join m1 to m3 at ground_join.pin
+segments:
+  t.tail/pair.tail.sd.4.escape on m1: pair.tail.sd.4 down to t.tail/pair.tail.sd.4.via
+  t.tail/pair.tail.sd.5.escape on m1: pair.tail.sd.5 down to t.tail/pair.tail.sd.5.via
+  t.tail/pair.tail.sd.6.escape on m1: pair.tail.sd.6 down to t.tail/pair.tail.sd.6.via
+  t.tail/pair.tail.sd.4-pair.tail.sd.5 on m2: t.tail/pair.tail.sd.4.via right to t.tail/pair.tail.sd.5.via
+  t.tail/pair.tail.sd.5-pair.tail.sd.6 on m2: t.tail/pair.tail.sd.5.via right to t.tail/pair.tail.sd.6.via
+  t.tail/pair.tail.sd.6-tail_col on m2: t.tail/pair.tail.sd.6.via right to tail_join
+  ground/low.vss.sd.3.strap on m1: low.vss.sd.3 down to ground/low.vss.sd.3
+  ground/low.vss.sd.4.strap on m1: low.vss.sd.4 down to ground/low.vss.sd.4
+  ground/low.vss.sd.5.strap on m1: low.vss.sd.5 down to ground/low.vss.sd.5
+accesses:
+  t.tail/pair.tail.sd.4 of pair.tail.sd.4 at t.tail/pair.tail.sd.4.via down, envelope [t.tail/pair.tail.sd.4.via, t.tail/pair.tail.sd.5.via, t.tail/pair.tail.sd.6.via]
+  t.tail/pair.tail.sd.5 of pair.tail.sd.5 at t.tail/pair.tail.sd.5.via down, envelope [t.tail/pair.tail.sd.4.via, t.tail/pair.tail.sd.5.via, t.tail/pair.tail.sd.6.via]
+  t.tail/pair.tail.sd.6 of pair.tail.sd.6 at t.tail/pair.tail.sd.6.via down, envelope [t.tail/pair.tail.sd.4.via, t.tail/pair.tail.sd.5.via, t.tail/pair.tail.sd.6.via]
+orders:
+  above(pair, t)/row.pair/t.tail/pair.tail.sd.4-pair.tail.sd.5: row.pair above t.tail/pair.tail.sd.4-pair.tail.sd.5, own, labelled above(pair, t)
+  above(t, ground)/t.tail/pair.tail.sd.4-pair.tail.sd.5/row.ground: t.tail/pair.tail.sd.4-pair.tail.sd.5 above row.ground, own, labelled above(t, ground)
+withins:
+  left_end(ground), link, right_end(ground)/ground_join: ground_join within native.ground.rail, by its points, labelled left_end(ground), link, right_end(ground)
+distances:
+  most_gap(tail_join, ground_join, most, why = "the join on the track near the ground rail"): tail_join and ground_join at most 3500 nm apart up and down, labelled most_gap(tail_join, ground_join, most, why = "the join on the track near the ground rail")
+provenance:
+  pair.tail.sd.4: most_gap_joins.stk:21:42: one of `pair`'s contacts of "tail"
+  t.tail/pair.tail.sd.4.via: most_gap_joins.stk:21:42: the via of the wire of "tail" on `t` over one of `pair`'s contacts of "tail"
+  pair.tail.sd.5: most_gap_joins.stk:21:42: one of `pair`'s contacts of "tail"
+  t.tail/pair.tail.sd.5.via: most_gap_joins.stk:21:42: the via of the wire of "tail" on `t` over one of `pair`'s contacts of "tail"
+  pair.tail.sd.6: most_gap_joins.stk:21:42: one of `pair`'s contacts of "tail"
+  t.tail/pair.tail.sd.6.via: most_gap_joins.stk:21:42: the via of the wire of "tail" on `t` over one of `pair`'s contacts of "tail"
+  tail_join: most_gap_joins.stk:21:66: the via where `tail_col` joins the wire of "tail" on `t`
+  low.vss.sd.3: most_gap_joins.stk:26:39: one of `low`'s contacts of "vss"
+  ground/low.vss.sd.3: most_gap_joins.stk:26:39: the pin of `ground` where one of `low`'s contacts of "vss" is strapped to it
+  low.vss.sd.4: most_gap_joins.stk:26:39: one of `low`'s contacts of "vss"
+  ground/low.vss.sd.4: most_gap_joins.stk:26:39: the pin of `ground` where one of `low`'s contacts of "vss" is strapped to it
+  low.vss.sd.5: most_gap_joins.stk:26:39: one of `low`'s contacts of "vss"
+  ground/low.vss.sd.5: most_gap_joins.stk:26:39: the pin of `ground` where one of `low`'s contacts of "vss" is strapped to it
+  ground_join.pin: most_gap_joins.stk:26:61: the pin of `ground` where `link` lands on `ground`
+  ground_join: most_gap_joins.stk:26:61: the via where `link` lands on `ground`
+  t.tail/pair.tail.sd.4.escape: most_gap_joins.stk:21:42: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t`
+  t.tail/pair.tail.sd.5.escape: most_gap_joins.stk:21:42: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t`
+  t.tail/pair.tail.sd.6.escape: most_gap_joins.stk:21:42: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t`
+  t.tail/pair.tail.sd.4-pair.tail.sd.5: most_gap_joins.stk:21:29: a piece of the wire of "tail" on `t`
+  t.tail/pair.tail.sd.5-pair.tail.sd.6: most_gap_joins.stk:21:29: a piece of the wire of "tail" on `t`
+  t.tail/pair.tail.sd.6-tail_col: most_gap_joins.stk:21:29: a piece of the wire of "tail" on `t`
+  ground/low.vss.sd.3.strap: most_gap_joins.stk:26:39: the strap on m1 from one of `low`'s contacts of "vss" to `ground`
+  ground/low.vss.sd.4.strap: most_gap_joins.stk:26:39: the strap on m1 from one of `low`'s contacts of "vss" to `ground`
+  ground/low.vss.sd.5.strap: most_gap_joins.stk:26:39: the strap on m1 from one of `low`'s contacts of "vss" to `ground`
+  t.tail/pair.tail.sd.4: most_gap_joins.stk:21:42: the access from the wire of "tail" on `t` to one of `pair`'s contacts of "tail"
+  t.tail/pair.tail.sd.5: most_gap_joins.stk:21:42: the access from the wire of "tail" on `t` to one of `pair`'s contacts of "tail"
+  t.tail/pair.tail.sd.6: most_gap_joins.stk:21:42: the access from the wire of "tail" on `t` to one of `pair`'s contacts of "tail"
+  above(pair, t)/row.pair/t.tail/pair.tail.sd.4-pair.tail.sd.5: most_gap_joins.stk:20:25: the order of `t` below `pair`, the nearest band above its row `low`
+  above(t, ground)/t.tail/pair.tail.sd.4-pair.tail.sd.5/row.ground: most_gap_joins.stk:20:25: the order of `t` above `ground`, the nearest band below its row `low`
+  left_end(ground), link, right_end(ground)/ground_join: most_gap_joins.stk:12:17: the hold of `link` within the width of `ground`, as `columns` writes it between the band's ends
+  most_gap(tail_join, ground_join, most, why = "the join on the track near the ground rail"): most_gap_joins.stk:32:9: the bound of `tail_join` and `ground_join` at most 3500 nm apart up and down, as the statement writes it
+  native.pair.inn.gate.0: most_gap_joins.stk:16:17: the support of one of `pair`'s gate straps of "inn", as the rows place it
+  native.pair.inp.gate.1: most_gap_joins.stk:16:17: the support of one of `pair`'s gate straps of "inp", as the rows place it
+  native.pair.outn.sd.2: most_gap_joins.stk:16:17: the support of one of `pair`'s contacts of "outn", as the rows place it
+  native.pair.outp.sd.3: most_gap_joins.stk:16:17: the support of one of `pair`'s contacts of "outp", as the rows place it
+  native.pair.tail.sd.4: most_gap_joins.stk:16:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  native.pair.tail.sd.5: most_gap_joins.stk:16:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  native.pair.tail.sd.6: most_gap_joins.stk:16:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  row.pair: most_gap_joins.stk:16:17: the bound of `pair`, as the rows place it
+  metal.pair.inn: most_gap_joins.stk:16:17: the metal on "inn" of `pair`, as the rows place it
+  metal.pair.inp: most_gap_joins.stk:16:17: the metal on "inp" of `pair`, as the rows place it
+  metal.pair.outn: most_gap_joins.stk:16:17: the metal on "outn" of `pair`, as the rows place it
+  metal.pair.outp: most_gap_joins.stk:16:17: the metal on "outp" of `pair`, as the rows place it
+  metal.pair.tail: most_gap_joins.stk:16:17: the metal on "tail" of `pair`, as the rows place it
+  native.low.bias.gate.0: most_gap_joins.stk:17:17: the support of one of `low`'s gate straps of "bias", as the rows place it
+  native.low.outn.sd.1: most_gap_joins.stk:17:17: the support of one of `low`'s contacts of "outn", as the rows place it
+  native.low.outp.sd.2: most_gap_joins.stk:17:17: the support of one of `low`'s contacts of "outp", as the rows place it
+  native.low.vss.sd.3: most_gap_joins.stk:17:17: the support of one of `low`'s contacts of "vss", as the rows place it
+  native.low.vss.sd.4: most_gap_joins.stk:17:17: the support of one of `low`'s contacts of "vss", as the rows place it
+  native.low.vss.sd.5: most_gap_joins.stk:17:17: the support of one of `low`'s contacts of "vss", as the rows place it
+  row.low: most_gap_joins.stk:17:17: the bound of `low`, as the rows place it
+  metal.low.bias: most_gap_joins.stk:17:17: the metal on "bias" of `low`, as the rows place it
+  metal.low.outn: most_gap_joins.stk:17:17: the metal on "outn" of `low`, as the rows place it
+  metal.low.outp: most_gap_joins.stk:17:17: the metal on "outp" of `low`, as the rows place it
+  metal.low.vss: most_gap_joins.stk:17:17: the metal on "vss" of `low`, as the rows place it
+  native.ground.rail: most_gap_joins.stk:26:17: the rail of `ground`, as the rows place it
+  row.ground: most_gap_joins.stk:26:17: the bound of `ground`, as the rows place it
+  metal.ground.vss: most_gap_joins.stk:26:17: the metal on "vss" of `ground`, as the rows place it
+
+== most_gap_joins_conflict.stk
+nodes:
+  pin pair.tail.sd.4 source pair.tail.sd.4 native_area auto
+  via t.tail/pair.tail.sd.4.via m1 to m2
+  pin pair.tail.sd.5 source pair.tail.sd.5 native_area auto
+  via t.tail/pair.tail.sd.5.via m1 to m2
+  pin pair.tail.sd.6 source pair.tail.sd.6 native_area auto
+  via t.tail/pair.tail.sd.6.via m1 to m2
+  via tail_join m2 to m3
+  pin low.vss.sd.3 source low.vss.sd.3 native_area auto
+  pin ground/low.vss.sd.3 source ground.rail native_area off
+  pin low.vss.sd.4 source low.vss.sd.4 native_area auto
+  pin ground/low.vss.sd.4 source ground.rail native_area off
+  pin low.vss.sd.5 source low.vss.sd.5 native_area auto
+  pin ground/low.vss.sd.5 source ground.rail native_area off
+  pin ground_join.pin source ground.rail native_area off
+  via ground_join m1 to m3 at ground_join.pin
+segments:
+  t.tail/pair.tail.sd.4.escape on m1: pair.tail.sd.4 down to t.tail/pair.tail.sd.4.via
+  t.tail/pair.tail.sd.5.escape on m1: pair.tail.sd.5 down to t.tail/pair.tail.sd.5.via
+  t.tail/pair.tail.sd.6.escape on m1: pair.tail.sd.6 down to t.tail/pair.tail.sd.6.via
+  t.tail/pair.tail.sd.4-pair.tail.sd.5 on m2: t.tail/pair.tail.sd.4.via right to t.tail/pair.tail.sd.5.via
+  t.tail/pair.tail.sd.5-pair.tail.sd.6 on m2: t.tail/pair.tail.sd.5.via right to t.tail/pair.tail.sd.6.via
+  t.tail/pair.tail.sd.6-tail_col on m2: t.tail/pair.tail.sd.6.via right to tail_join
+  ground/low.vss.sd.3.strap on m1: low.vss.sd.3 down to ground/low.vss.sd.3
+  ground/low.vss.sd.4.strap on m1: low.vss.sd.4 down to ground/low.vss.sd.4
+  ground/low.vss.sd.5.strap on m1: low.vss.sd.5 down to ground/low.vss.sd.5
+accesses:
+  t.tail/pair.tail.sd.4 of pair.tail.sd.4 at t.tail/pair.tail.sd.4.via down, envelope [t.tail/pair.tail.sd.4.via, t.tail/pair.tail.sd.5.via, t.tail/pair.tail.sd.6.via]
+  t.tail/pair.tail.sd.5 of pair.tail.sd.5 at t.tail/pair.tail.sd.5.via down, envelope [t.tail/pair.tail.sd.4.via, t.tail/pair.tail.sd.5.via, t.tail/pair.tail.sd.6.via]
+  t.tail/pair.tail.sd.6 of pair.tail.sd.6 at t.tail/pair.tail.sd.6.via down, envelope [t.tail/pair.tail.sd.4.via, t.tail/pair.tail.sd.5.via, t.tail/pair.tail.sd.6.via]
+orders:
+  above(pair, t)/row.pair/t.tail/pair.tail.sd.4-pair.tail.sd.5: row.pair above t.tail/pair.tail.sd.4-pair.tail.sd.5, own, labelled above(pair, t)
+  above(t, ground)/t.tail/pair.tail.sd.4-pair.tail.sd.5/row.ground: t.tail/pair.tail.sd.4-pair.tail.sd.5 above row.ground, own, labelled above(t, ground)
+withins:
+  left_end(ground), link, right_end(ground)/ground_join: ground_join within native.ground.rail, by its points, labelled left_end(ground), link, right_end(ground)
+distances:
+  most_gap(tail_join, ground_join, 200, why = "nearer than the row between them allows"): tail_join and ground_join at most 200 nm apart up and down, labelled most_gap(tail_join, ground_join, 200, why = "nearer than the row between them allows")
+provenance:
+  pair.tail.sd.4: most_gap_joins_conflict.stk:19:42: one of `pair`'s contacts of "tail"
+  t.tail/pair.tail.sd.4.via: most_gap_joins_conflict.stk:19:42: the via of the wire of "tail" on `t` over one of `pair`'s contacts of "tail"
+  pair.tail.sd.5: most_gap_joins_conflict.stk:19:42: one of `pair`'s contacts of "tail"
+  t.tail/pair.tail.sd.5.via: most_gap_joins_conflict.stk:19:42: the via of the wire of "tail" on `t` over one of `pair`'s contacts of "tail"
+  pair.tail.sd.6: most_gap_joins_conflict.stk:19:42: one of `pair`'s contacts of "tail"
+  t.tail/pair.tail.sd.6.via: most_gap_joins_conflict.stk:19:42: the via of the wire of "tail" on `t` over one of `pair`'s contacts of "tail"
+  tail_join: most_gap_joins_conflict.stk:19:66: the via where `tail_col` joins the wire of "tail" on `t`
+  low.vss.sd.3: most_gap_joins_conflict.stk:24:39: one of `low`'s contacts of "vss"
+  ground/low.vss.sd.3: most_gap_joins_conflict.stk:24:39: the pin of `ground` where one of `low`'s contacts of "vss" is strapped to it
+  low.vss.sd.4: most_gap_joins_conflict.stk:24:39: one of `low`'s contacts of "vss"
+  ground/low.vss.sd.4: most_gap_joins_conflict.stk:24:39: the pin of `ground` where one of `low`'s contacts of "vss" is strapped to it
+  low.vss.sd.5: most_gap_joins_conflict.stk:24:39: one of `low`'s contacts of "vss"
+  ground/low.vss.sd.5: most_gap_joins_conflict.stk:24:39: the pin of `ground` where one of `low`'s contacts of "vss" is strapped to it
+  ground_join.pin: most_gap_joins_conflict.stk:24:61: the pin of `ground` where `link` lands on `ground`
+  ground_join: most_gap_joins_conflict.stk:24:61: the via where `link` lands on `ground`
+  t.tail/pair.tail.sd.4.escape: most_gap_joins_conflict.stk:19:42: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t`
+  t.tail/pair.tail.sd.5.escape: most_gap_joins_conflict.stk:19:42: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t`
+  t.tail/pair.tail.sd.6.escape: most_gap_joins_conflict.stk:19:42: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t`
+  t.tail/pair.tail.sd.4-pair.tail.sd.5: most_gap_joins_conflict.stk:19:29: a piece of the wire of "tail" on `t`
+  t.tail/pair.tail.sd.5-pair.tail.sd.6: most_gap_joins_conflict.stk:19:29: a piece of the wire of "tail" on `t`
+  t.tail/pair.tail.sd.6-tail_col: most_gap_joins_conflict.stk:19:29: a piece of the wire of "tail" on `t`
+  ground/low.vss.sd.3.strap: most_gap_joins_conflict.stk:24:39: the strap on m1 from one of `low`'s contacts of "vss" to `ground`
+  ground/low.vss.sd.4.strap: most_gap_joins_conflict.stk:24:39: the strap on m1 from one of `low`'s contacts of "vss" to `ground`
+  ground/low.vss.sd.5.strap: most_gap_joins_conflict.stk:24:39: the strap on m1 from one of `low`'s contacts of "vss" to `ground`
+  t.tail/pair.tail.sd.4: most_gap_joins_conflict.stk:19:42: the access from the wire of "tail" on `t` to one of `pair`'s contacts of "tail"
+  t.tail/pair.tail.sd.5: most_gap_joins_conflict.stk:19:42: the access from the wire of "tail" on `t` to one of `pair`'s contacts of "tail"
+  t.tail/pair.tail.sd.6: most_gap_joins_conflict.stk:19:42: the access from the wire of "tail" on `t` to one of `pair`'s contacts of "tail"
+  above(pair, t)/row.pair/t.tail/pair.tail.sd.4-pair.tail.sd.5: most_gap_joins_conflict.stk:18:25: the order of `t` below `pair`, the nearest band above its row `low`
+  above(t, ground)/t.tail/pair.tail.sd.4-pair.tail.sd.5/row.ground: most_gap_joins_conflict.stk:18:25: the order of `t` above `ground`, the nearest band below its row `low`
+  left_end(ground), link, right_end(ground)/ground_join: most_gap_joins_conflict.stk:10:17: the hold of `link` within the width of `ground`, as `columns` writes it between the band's ends
+  most_gap(tail_join, ground_join, 200, why = "nearer than the row between them allows"): most_gap_joins_conflict.stk:30:9: the bound of `tail_join` and `ground_join` at most 200 nm apart up and down, as the statement writes it
+  native.pair.inn.gate.0: most_gap_joins_conflict.stk:14:17: the support of one of `pair`'s gate straps of "inn", as the rows place it
+  native.pair.inp.gate.1: most_gap_joins_conflict.stk:14:17: the support of one of `pair`'s gate straps of "inp", as the rows place it
+  native.pair.outn.sd.2: most_gap_joins_conflict.stk:14:17: the support of one of `pair`'s contacts of "outn", as the rows place it
+  native.pair.outp.sd.3: most_gap_joins_conflict.stk:14:17: the support of one of `pair`'s contacts of "outp", as the rows place it
+  native.pair.tail.sd.4: most_gap_joins_conflict.stk:14:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  native.pair.tail.sd.5: most_gap_joins_conflict.stk:14:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  native.pair.tail.sd.6: most_gap_joins_conflict.stk:14:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  row.pair: most_gap_joins_conflict.stk:14:17: the bound of `pair`, as the rows place it
+  metal.pair.inn: most_gap_joins_conflict.stk:14:17: the metal on "inn" of `pair`, as the rows place it
+  metal.pair.inp: most_gap_joins_conflict.stk:14:17: the metal on "inp" of `pair`, as the rows place it
+  metal.pair.outn: most_gap_joins_conflict.stk:14:17: the metal on "outn" of `pair`, as the rows place it
+  metal.pair.outp: most_gap_joins_conflict.stk:14:17: the metal on "outp" of `pair`, as the rows place it
+  metal.pair.tail: most_gap_joins_conflict.stk:14:17: the metal on "tail" of `pair`, as the rows place it
+  native.low.bias.gate.0: most_gap_joins_conflict.stk:15:17: the support of one of `low`'s gate straps of "bias", as the rows place it
+  native.low.outn.sd.1: most_gap_joins_conflict.stk:15:17: the support of one of `low`'s contacts of "outn", as the rows place it
+  native.low.outp.sd.2: most_gap_joins_conflict.stk:15:17: the support of one of `low`'s contacts of "outp", as the rows place it
+  native.low.vss.sd.3: most_gap_joins_conflict.stk:15:17: the support of one of `low`'s contacts of "vss", as the rows place it
+  native.low.vss.sd.4: most_gap_joins_conflict.stk:15:17: the support of one of `low`'s contacts of "vss", as the rows place it
+  native.low.vss.sd.5: most_gap_joins_conflict.stk:15:17: the support of one of `low`'s contacts of "vss", as the rows place it
+  row.low: most_gap_joins_conflict.stk:15:17: the bound of `low`, as the rows place it
+  metal.low.bias: most_gap_joins_conflict.stk:15:17: the metal on "bias" of `low`, as the rows place it
+  metal.low.outn: most_gap_joins_conflict.stk:15:17: the metal on "outn" of `low`, as the rows place it
+  metal.low.outp: most_gap_joins_conflict.stk:15:17: the metal on "outp" of `low`, as the rows place it
+  metal.low.vss: most_gap_joins_conflict.stk:15:17: the metal on "vss" of `low`, as the rows place it
+  native.ground.rail: most_gap_joins_conflict.stk:24:17: the rail of `ground`, as the rows place it
+  row.ground: most_gap_joins_conflict.stk:24:17: the bound of `ground`, as the rows place it
+  metal.ground.vss: most_gap_joins_conflict.stk:24:17: the metal on "vss" of `ground`, as the rows place it
+
+== most_gap_joins_frames.stk
+nodes:
+  pin pair.tail.sd.4 source pair.tail.sd.4 native_area auto
+  via t.tail/pair.tail.sd.4.via m1 to m2
+  pin pair.tail.sd.5 source pair.tail.sd.5 native_area auto
+  via t.tail/pair.tail.sd.5.via m1 to m2
+  pin pair.tail.sd.6 source pair.tail.sd.6 native_area auto
+  via t.tail/pair.tail.sd.6.via m1 to m2
+  via tail_join m2 to m3
+  pin low.vss.sd.3 source low.vss.sd.3 native_area auto
+  pin ground/low.vss.sd.3 source ground.rail native_area off
+  pin low.vss.sd.4 source low.vss.sd.4 native_area auto
+  pin ground/low.vss.sd.4 source ground.rail native_area off
+  pin low.vss.sd.5 source low.vss.sd.5 native_area auto
+  pin ground/low.vss.sd.5 source ground.rail native_area off
+  pin axis_join.pin source axis.rail native_area off
+  via axis_join m1 to m3 at axis_join.pin
+segments:
+  t.tail/pair.tail.sd.4.escape on m1: pair.tail.sd.4 down to t.tail/pair.tail.sd.4.via
+  t.tail/pair.tail.sd.5.escape on m1: pair.tail.sd.5 down to t.tail/pair.tail.sd.5.via
+  t.tail/pair.tail.sd.6.escape on m1: pair.tail.sd.6 down to t.tail/pair.tail.sd.6.via
+  t.tail/pair.tail.sd.4-pair.tail.sd.5 on m2: t.tail/pair.tail.sd.4.via right to t.tail/pair.tail.sd.5.via
+  t.tail/pair.tail.sd.5-pair.tail.sd.6 on m2: t.tail/pair.tail.sd.5.via right to t.tail/pair.tail.sd.6.via
+  t.tail/pair.tail.sd.6-tail_col on m2: t.tail/pair.tail.sd.6.via right to tail_join
+  ground/low.vss.sd.3.strap on m1: low.vss.sd.3 down to ground/low.vss.sd.3
+  ground/low.vss.sd.4.strap on m1: low.vss.sd.4 down to ground/low.vss.sd.4
+  ground/low.vss.sd.5.strap on m1: low.vss.sd.5 down to ground/low.vss.sd.5
+accesses:
+  t.tail/pair.tail.sd.4 of pair.tail.sd.4 at t.tail/pair.tail.sd.4.via down, envelope [t.tail/pair.tail.sd.4.via, t.tail/pair.tail.sd.5.via, t.tail/pair.tail.sd.6.via]
+  t.tail/pair.tail.sd.5 of pair.tail.sd.5 at t.tail/pair.tail.sd.5.via down, envelope [t.tail/pair.tail.sd.4.via, t.tail/pair.tail.sd.5.via, t.tail/pair.tail.sd.6.via]
+  t.tail/pair.tail.sd.6 of pair.tail.sd.6 at t.tail/pair.tail.sd.6.via down, envelope [t.tail/pair.tail.sd.4.via, t.tail/pair.tail.sd.5.via, t.tail/pair.tail.sd.6.via]
+orders:
+  above(pair, t)/row.pair/t.tail/pair.tail.sd.4-pair.tail.sd.5: row.pair above t.tail/pair.tail.sd.4-pair.tail.sd.5, own, labelled above(pair, t)
+  above(t, ground)/t.tail/pair.tail.sd.4-pair.tail.sd.5/row.ground: t.tail/pair.tail.sd.4-pair.tail.sd.5 above row.ground, own, labelled above(t, ground)
+withins:
+  left_end(axis), axis_link, right_end(axis)/axis_join: axis_join within native.axis.rail, by its points, labelled left_end(axis), axis_link, right_end(axis)
+distances:
+  most_gap(tail_join, axis_join, 500, why = "the join on the track near the next frame's axis rail"): tail_join and axis_join at most 500 nm apart up and down, labelled most_gap(tail_join, axis_join, 500, why = "the join on the track near the next frame's axis rail")
+provenance:
+  pair.tail.sd.4: most_gap_joins_frames.stk:19:42: one of `pair`'s contacts of "tail"
+  t.tail/pair.tail.sd.4.via: most_gap_joins_frames.stk:19:42: the via of the wire of "tail" on `t` over one of `pair`'s contacts of "tail"
+  pair.tail.sd.5: most_gap_joins_frames.stk:19:42: one of `pair`'s contacts of "tail"
+  t.tail/pair.tail.sd.5.via: most_gap_joins_frames.stk:19:42: the via of the wire of "tail" on `t` over one of `pair`'s contacts of "tail"
+  pair.tail.sd.6: most_gap_joins_frames.stk:19:42: one of `pair`'s contacts of "tail"
+  t.tail/pair.tail.sd.6.via: most_gap_joins_frames.stk:19:42: the via of the wire of "tail" on `t` over one of `pair`'s contacts of "tail"
+  tail_join: most_gap_joins_frames.stk:19:66: the via where `tail_col` joins the wire of "tail" on `t`
+  low.vss.sd.3: most_gap_joins_frames.stk:24:39: one of `low`'s contacts of "vss"
+  ground/low.vss.sd.3: most_gap_joins_frames.stk:24:39: the pin of `ground` where one of `low`'s contacts of "vss" is strapped to it
+  low.vss.sd.4: most_gap_joins_frames.stk:24:39: one of `low`'s contacts of "vss"
+  ground/low.vss.sd.4: most_gap_joins_frames.stk:24:39: the pin of `ground` where one of `low`'s contacts of "vss" is strapped to it
+  low.vss.sd.5: most_gap_joins_frames.stk:24:39: one of `low`'s contacts of "vss"
+  ground/low.vss.sd.5: most_gap_joins_frames.stk:24:39: the pin of `ground` where one of `low`'s contacts of "vss" is strapped to it
+  axis_join.pin: most_gap_joins_frames.stk:35:37: the pin of `axis` where `axis_link` lands on `axis`
+  axis_join: most_gap_joins_frames.stk:35:37: the via where `axis_link` lands on `axis`
+  t.tail/pair.tail.sd.4.escape: most_gap_joins_frames.stk:19:42: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t`
+  t.tail/pair.tail.sd.5.escape: most_gap_joins_frames.stk:19:42: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t`
+  t.tail/pair.tail.sd.6.escape: most_gap_joins_frames.stk:19:42: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t`
+  t.tail/pair.tail.sd.4-pair.tail.sd.5: most_gap_joins_frames.stk:19:29: a piece of the wire of "tail" on `t`
+  t.tail/pair.tail.sd.5-pair.tail.sd.6: most_gap_joins_frames.stk:19:29: a piece of the wire of "tail" on `t`
+  t.tail/pair.tail.sd.6-tail_col: most_gap_joins_frames.stk:19:29: a piece of the wire of "tail" on `t`
+  ground/low.vss.sd.3.strap: most_gap_joins_frames.stk:24:39: the strap on m1 from one of `low`'s contacts of "vss" to `ground`
+  ground/low.vss.sd.4.strap: most_gap_joins_frames.stk:24:39: the strap on m1 from one of `low`'s contacts of "vss" to `ground`
+  ground/low.vss.sd.5.strap: most_gap_joins_frames.stk:24:39: the strap on m1 from one of `low`'s contacts of "vss" to `ground`
+  t.tail/pair.tail.sd.4: most_gap_joins_frames.stk:19:42: the access from the wire of "tail" on `t` to one of `pair`'s contacts of "tail"
+  t.tail/pair.tail.sd.5: most_gap_joins_frames.stk:19:42: the access from the wire of "tail" on `t` to one of `pair`'s contacts of "tail"
+  t.tail/pair.tail.sd.6: most_gap_joins_frames.stk:19:42: the access from the wire of "tail" on `t` to one of `pair`'s contacts of "tail"
+  above(pair, t)/row.pair/t.tail/pair.tail.sd.4-pair.tail.sd.5: most_gap_joins_frames.stk:18:25: the order of `t` below `pair`, the nearest band above its row `low`
+  above(t, ground)/t.tail/pair.tail.sd.4-pair.tail.sd.5/row.ground: most_gap_joins_frames.stk:18:25: the order of `t` above `ground`, the nearest band below its row `low`
+  left_end(axis), axis_link, right_end(axis)/axis_join: most_gap_joins_frames.stk:30:17: the hold of `axis_link` within the width of `axis`, as `columns` writes it between the band's ends
+  most_gap(tail_join, axis_join, 500, why = "the join on the track near the next frame's axis rail"): most_gap_joins_frames.stk:49:9: the bound of `tail_join` and `axis_join` at most 500 nm apart up and down, as the statement writes it
+  native.roof.rail: most_gap_joins_frames.stk:13:17: the rail of `roof`, as the rows place it
+  row.roof: most_gap_joins_frames.stk:13:17: the bound of `roof`, as the rows place it
+  metal.roof.vss: most_gap_joins_frames.stk:13:17: the metal on "vss" of `roof`, as the rows place it
+  native.pair.inn.gate.0: most_gap_joins_frames.stk:14:17: the support of one of `pair`'s gate straps of "inn", as the rows place it
+  native.pair.inp.gate.1: most_gap_joins_frames.stk:14:17: the support of one of `pair`'s gate straps of "inp", as the rows place it
+  native.pair.outn.sd.2: most_gap_joins_frames.stk:14:17: the support of one of `pair`'s contacts of "outn", as the rows place it
+  native.pair.outp.sd.3: most_gap_joins_frames.stk:14:17: the support of one of `pair`'s contacts of "outp", as the rows place it
+  native.pair.tail.sd.4: most_gap_joins_frames.stk:14:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  native.pair.tail.sd.5: most_gap_joins_frames.stk:14:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  native.pair.tail.sd.6: most_gap_joins_frames.stk:14:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  row.pair: most_gap_joins_frames.stk:14:17: the bound of `pair`, as the rows place it
+  metal.pair.inn: most_gap_joins_frames.stk:14:17: the metal on "inn" of `pair`, as the rows place it
+  metal.pair.inp: most_gap_joins_frames.stk:14:17: the metal on "inp" of `pair`, as the rows place it
+  metal.pair.outn: most_gap_joins_frames.stk:14:17: the metal on "outn" of `pair`, as the rows place it
+  metal.pair.outp: most_gap_joins_frames.stk:14:17: the metal on "outp" of `pair`, as the rows place it
+  metal.pair.tail: most_gap_joins_frames.stk:14:17: the metal on "tail" of `pair`, as the rows place it
+  native.low.bias.gate.0: most_gap_joins_frames.stk:15:17: the support of one of `low`'s gate straps of "bias", as the rows place it
+  native.low.outn.sd.1: most_gap_joins_frames.stk:15:17: the support of one of `low`'s contacts of "outn", as the rows place it
+  native.low.outp.sd.2: most_gap_joins_frames.stk:15:17: the support of one of `low`'s contacts of "outp", as the rows place it
+  native.low.vss.sd.3: most_gap_joins_frames.stk:15:17: the support of one of `low`'s contacts of "vss", as the rows place it
+  native.low.vss.sd.4: most_gap_joins_frames.stk:15:17: the support of one of `low`'s contacts of "vss", as the rows place it
+  native.low.vss.sd.5: most_gap_joins_frames.stk:15:17: the support of one of `low`'s contacts of "vss", as the rows place it
+  row.low: most_gap_joins_frames.stk:15:17: the bound of `low`, as the rows place it
+  metal.low.bias: most_gap_joins_frames.stk:15:17: the metal on "bias" of `low`, as the rows place it
+  metal.low.outn: most_gap_joins_frames.stk:15:17: the metal on "outn" of `low`, as the rows place it
+  metal.low.outp: most_gap_joins_frames.stk:15:17: the metal on "outp" of `low`, as the rows place it
+  metal.low.vss: most_gap_joins_frames.stk:15:17: the metal on "vss" of `low`, as the rows place it
+  native.ground.rail: most_gap_joins_frames.stk:24:17: the rail of `ground`, as the rows place it
+  row.ground: most_gap_joins_frames.stk:24:17: the bound of `ground`, as the rows place it
+  metal.ground.vss: most_gap_joins_frames.stk:24:17: the metal on "vss" of `ground`, as the rows place it
+  native.high.bias.gate.0: most_gap_joins_frames.stk:34:17: the support of one of `high`'s gate straps of "bias", as the rows place it
+  native.high.outn.sd.1: most_gap_joins_frames.stk:34:17: the support of one of `high`'s contacts of "outn", as the rows place it
+  native.high.outp.sd.2: most_gap_joins_frames.stk:34:17: the support of one of `high`'s contacts of "outp", as the rows place it
+  native.high.vss.sd.3: most_gap_joins_frames.stk:34:17: the support of one of `high`'s contacts of "vss", as the rows place it
+  native.high.vss.sd.4: most_gap_joins_frames.stk:34:17: the support of one of `high`'s contacts of "vss", as the rows place it
+  native.high.vss.sd.5: most_gap_joins_frames.stk:34:17: the support of one of `high`'s contacts of "vss", as the rows place it
+  row.high: most_gap_joins_frames.stk:34:17: the bound of `high`, as the rows place it
+  metal.high.bias: most_gap_joins_frames.stk:34:17: the metal on "bias" of `high`, as the rows place it
+  metal.high.outn: most_gap_joins_frames.stk:34:17: the metal on "outn" of `high`, as the rows place it
+  metal.high.outp: most_gap_joins_frames.stk:34:17: the metal on "outp" of `high`, as the rows place it
+  metal.high.vss: most_gap_joins_frames.stk:34:17: the metal on "vss" of `high`, as the rows place it
+  native.axis.rail: most_gap_joins_frames.stk:35:17: the rail of `axis`, as the rows place it
+  row.axis: most_gap_joins_frames.stk:35:17: the bound of `axis`, as the rows place it
+  metal.axis.vss: most_gap_joins_frames.stk:35:17: the metal on "vss" of `axis`, as the rows place it
+  native.base.bias.gate.0: most_gap_joins_frames.stk:36:17: the support of one of `base`'s gate straps of "bias", as the rows place it
+  native.base.tail.sd.1: most_gap_joins_frames.stk:36:17: the support of one of `base`'s contacts of "tail", as the rows place it
+  native.base.vss.sd.2: most_gap_joins_frames.stk:36:17: the support of one of `base`'s contacts of "vss", as the rows place it
+  row.base: most_gap_joins_frames.stk:36:17: the bound of `base`, as the rows place it
+  metal.base.bias: most_gap_joins_frames.stk:36:17: the metal on "bias" of `base`, as the rows place it
+  metal.base.tail: most_gap_joins_frames.stk:36:17: the metal on "tail" of `base`, as the rows place it
+  metal.base.vss: most_gap_joins_frames.stk:36:17: the metal on "vss" of `base`, as the rows place it
+
+== most_gap_joins_frames_none.stk
+nodes:
+  pin pair.tail.sd.4 source pair.tail.sd.4 native_area auto
+  via t.tail/pair.tail.sd.4.via m1 to m2
+  pin pair.tail.sd.5 source pair.tail.sd.5 native_area auto
+  via t.tail/pair.tail.sd.5.via m1 to m2
+  pin pair.tail.sd.6 source pair.tail.sd.6 native_area auto
+  via t.tail/pair.tail.sd.6.via m1 to m2
+  via tail_join m2 to m3
+  pin low.vss.sd.3 source low.vss.sd.3 native_area auto
+  pin ground/low.vss.sd.3 source ground.rail native_area off
+  pin low.vss.sd.4 source low.vss.sd.4 native_area auto
+  pin ground/low.vss.sd.4 source ground.rail native_area off
+  pin low.vss.sd.5 source low.vss.sd.5 native_area auto
+  pin ground/low.vss.sd.5 source ground.rail native_area off
+  pin axis_join.pin source axis.rail native_area off
+  via axis_join m1 to m3 at axis_join.pin
+segments:
+  t.tail/pair.tail.sd.4.escape on m1: pair.tail.sd.4 down to t.tail/pair.tail.sd.4.via
+  t.tail/pair.tail.sd.5.escape on m1: pair.tail.sd.5 down to t.tail/pair.tail.sd.5.via
+  t.tail/pair.tail.sd.6.escape on m1: pair.tail.sd.6 down to t.tail/pair.tail.sd.6.via
+  t.tail/pair.tail.sd.4-pair.tail.sd.5 on m2: t.tail/pair.tail.sd.4.via right to t.tail/pair.tail.sd.5.via
+  t.tail/pair.tail.sd.5-pair.tail.sd.6 on m2: t.tail/pair.tail.sd.5.via right to t.tail/pair.tail.sd.6.via
+  t.tail/pair.tail.sd.6-tail_col on m2: t.tail/pair.tail.sd.6.via right to tail_join
+  ground/low.vss.sd.3.strap on m1: low.vss.sd.3 down to ground/low.vss.sd.3
+  ground/low.vss.sd.4.strap on m1: low.vss.sd.4 down to ground/low.vss.sd.4
+  ground/low.vss.sd.5.strap on m1: low.vss.sd.5 down to ground/low.vss.sd.5
+accesses:
+  t.tail/pair.tail.sd.4 of pair.tail.sd.4 at t.tail/pair.tail.sd.4.via down, envelope [t.tail/pair.tail.sd.4.via, t.tail/pair.tail.sd.5.via, t.tail/pair.tail.sd.6.via]
+  t.tail/pair.tail.sd.5 of pair.tail.sd.5 at t.tail/pair.tail.sd.5.via down, envelope [t.tail/pair.tail.sd.4.via, t.tail/pair.tail.sd.5.via, t.tail/pair.tail.sd.6.via]
+  t.tail/pair.tail.sd.6 of pair.tail.sd.6 at t.tail/pair.tail.sd.6.via down, envelope [t.tail/pair.tail.sd.4.via, t.tail/pair.tail.sd.5.via, t.tail/pair.tail.sd.6.via]
+orders:
+  above(pair, t)/row.pair/t.tail/pair.tail.sd.4-pair.tail.sd.5: row.pair above t.tail/pair.tail.sd.4-pair.tail.sd.5, own, labelled above(pair, t)
+  above(t, ground)/t.tail/pair.tail.sd.4-pair.tail.sd.5/row.ground: t.tail/pair.tail.sd.4-pair.tail.sd.5 above row.ground, own, labelled above(t, ground)
+withins:
+  left_end(axis), axis_link, right_end(axis)/axis_join: axis_join within native.axis.rail, by its points, labelled left_end(axis), axis_link, right_end(axis)
+provenance:
+  pair.tail.sd.4: most_gap_joins_frames_none.stk:19:42: one of `pair`'s contacts of "tail"
+  t.tail/pair.tail.sd.4.via: most_gap_joins_frames_none.stk:19:42: the via of the wire of "tail" on `t` over one of `pair`'s contacts of "tail"
+  pair.tail.sd.5: most_gap_joins_frames_none.stk:19:42: one of `pair`'s contacts of "tail"
+  t.tail/pair.tail.sd.5.via: most_gap_joins_frames_none.stk:19:42: the via of the wire of "tail" on `t` over one of `pair`'s contacts of "tail"
+  pair.tail.sd.6: most_gap_joins_frames_none.stk:19:42: one of `pair`'s contacts of "tail"
+  t.tail/pair.tail.sd.6.via: most_gap_joins_frames_none.stk:19:42: the via of the wire of "tail" on `t` over one of `pair`'s contacts of "tail"
+  tail_join: most_gap_joins_frames_none.stk:19:66: the via where `tail_col` joins the wire of "tail" on `t`
+  low.vss.sd.3: most_gap_joins_frames_none.stk:24:39: one of `low`'s contacts of "vss"
+  ground/low.vss.sd.3: most_gap_joins_frames_none.stk:24:39: the pin of `ground` where one of `low`'s contacts of "vss" is strapped to it
+  low.vss.sd.4: most_gap_joins_frames_none.stk:24:39: one of `low`'s contacts of "vss"
+  ground/low.vss.sd.4: most_gap_joins_frames_none.stk:24:39: the pin of `ground` where one of `low`'s contacts of "vss" is strapped to it
+  low.vss.sd.5: most_gap_joins_frames_none.stk:24:39: one of `low`'s contacts of "vss"
+  ground/low.vss.sd.5: most_gap_joins_frames_none.stk:24:39: the pin of `ground` where one of `low`'s contacts of "vss" is strapped to it
+  axis_join.pin: most_gap_joins_frames_none.stk:35:37: the pin of `axis` where `axis_link` lands on `axis`
+  axis_join: most_gap_joins_frames_none.stk:35:37: the via where `axis_link` lands on `axis`
+  t.tail/pair.tail.sd.4.escape: most_gap_joins_frames_none.stk:19:42: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t`
+  t.tail/pair.tail.sd.5.escape: most_gap_joins_frames_none.stk:19:42: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t`
+  t.tail/pair.tail.sd.6.escape: most_gap_joins_frames_none.stk:19:42: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t`
+  t.tail/pair.tail.sd.4-pair.tail.sd.5: most_gap_joins_frames_none.stk:19:29: a piece of the wire of "tail" on `t`
+  t.tail/pair.tail.sd.5-pair.tail.sd.6: most_gap_joins_frames_none.stk:19:29: a piece of the wire of "tail" on `t`
+  t.tail/pair.tail.sd.6-tail_col: most_gap_joins_frames_none.stk:19:29: a piece of the wire of "tail" on `t`
+  ground/low.vss.sd.3.strap: most_gap_joins_frames_none.stk:24:39: the strap on m1 from one of `low`'s contacts of "vss" to `ground`
+  ground/low.vss.sd.4.strap: most_gap_joins_frames_none.stk:24:39: the strap on m1 from one of `low`'s contacts of "vss" to `ground`
+  ground/low.vss.sd.5.strap: most_gap_joins_frames_none.stk:24:39: the strap on m1 from one of `low`'s contacts of "vss" to `ground`
+  t.tail/pair.tail.sd.4: most_gap_joins_frames_none.stk:19:42: the access from the wire of "tail" on `t` to one of `pair`'s contacts of "tail"
+  t.tail/pair.tail.sd.5: most_gap_joins_frames_none.stk:19:42: the access from the wire of "tail" on `t` to one of `pair`'s contacts of "tail"
+  t.tail/pair.tail.sd.6: most_gap_joins_frames_none.stk:19:42: the access from the wire of "tail" on `t` to one of `pair`'s contacts of "tail"
+  above(pair, t)/row.pair/t.tail/pair.tail.sd.4-pair.tail.sd.5: most_gap_joins_frames_none.stk:18:25: the order of `t` below `pair`, the nearest band above its row `low`
+  above(t, ground)/t.tail/pair.tail.sd.4-pair.tail.sd.5/row.ground: most_gap_joins_frames_none.stk:18:25: the order of `t` above `ground`, the nearest band below its row `low`
+  left_end(axis), axis_link, right_end(axis)/axis_join: most_gap_joins_frames_none.stk:30:17: the hold of `axis_link` within the width of `axis`, as `columns` writes it between the band's ends
+  native.roof.rail: most_gap_joins_frames_none.stk:13:17: the rail of `roof`, as the rows place it
+  row.roof: most_gap_joins_frames_none.stk:13:17: the bound of `roof`, as the rows place it
+  metal.roof.vss: most_gap_joins_frames_none.stk:13:17: the metal on "vss" of `roof`, as the rows place it
+  native.pair.inn.gate.0: most_gap_joins_frames_none.stk:14:17: the support of one of `pair`'s gate straps of "inn", as the rows place it
+  native.pair.inp.gate.1: most_gap_joins_frames_none.stk:14:17: the support of one of `pair`'s gate straps of "inp", as the rows place it
+  native.pair.outn.sd.2: most_gap_joins_frames_none.stk:14:17: the support of one of `pair`'s contacts of "outn", as the rows place it
+  native.pair.outp.sd.3: most_gap_joins_frames_none.stk:14:17: the support of one of `pair`'s contacts of "outp", as the rows place it
+  native.pair.tail.sd.4: most_gap_joins_frames_none.stk:14:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  native.pair.tail.sd.5: most_gap_joins_frames_none.stk:14:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  native.pair.tail.sd.6: most_gap_joins_frames_none.stk:14:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  row.pair: most_gap_joins_frames_none.stk:14:17: the bound of `pair`, as the rows place it
+  metal.pair.inn: most_gap_joins_frames_none.stk:14:17: the metal on "inn" of `pair`, as the rows place it
+  metal.pair.inp: most_gap_joins_frames_none.stk:14:17: the metal on "inp" of `pair`, as the rows place it
+  metal.pair.outn: most_gap_joins_frames_none.stk:14:17: the metal on "outn" of `pair`, as the rows place it
+  metal.pair.outp: most_gap_joins_frames_none.stk:14:17: the metal on "outp" of `pair`, as the rows place it
+  metal.pair.tail: most_gap_joins_frames_none.stk:14:17: the metal on "tail" of `pair`, as the rows place it
+  native.low.bias.gate.0: most_gap_joins_frames_none.stk:15:17: the support of one of `low`'s gate straps of "bias", as the rows place it
+  native.low.outn.sd.1: most_gap_joins_frames_none.stk:15:17: the support of one of `low`'s contacts of "outn", as the rows place it
+  native.low.outp.sd.2: most_gap_joins_frames_none.stk:15:17: the support of one of `low`'s contacts of "outp", as the rows place it
+  native.low.vss.sd.3: most_gap_joins_frames_none.stk:15:17: the support of one of `low`'s contacts of "vss", as the rows place it
+  native.low.vss.sd.4: most_gap_joins_frames_none.stk:15:17: the support of one of `low`'s contacts of "vss", as the rows place it
+  native.low.vss.sd.5: most_gap_joins_frames_none.stk:15:17: the support of one of `low`'s contacts of "vss", as the rows place it
+  row.low: most_gap_joins_frames_none.stk:15:17: the bound of `low`, as the rows place it
+  metal.low.bias: most_gap_joins_frames_none.stk:15:17: the metal on "bias" of `low`, as the rows place it
+  metal.low.outn: most_gap_joins_frames_none.stk:15:17: the metal on "outn" of `low`, as the rows place it
+  metal.low.outp: most_gap_joins_frames_none.stk:15:17: the metal on "outp" of `low`, as the rows place it
+  metal.low.vss: most_gap_joins_frames_none.stk:15:17: the metal on "vss" of `low`, as the rows place it
+  native.ground.rail: most_gap_joins_frames_none.stk:24:17: the rail of `ground`, as the rows place it
+  row.ground: most_gap_joins_frames_none.stk:24:17: the bound of `ground`, as the rows place it
+  metal.ground.vss: most_gap_joins_frames_none.stk:24:17: the metal on "vss" of `ground`, as the rows place it
+  native.high.bias.gate.0: most_gap_joins_frames_none.stk:34:17: the support of one of `high`'s gate straps of "bias", as the rows place it
+  native.high.outn.sd.1: most_gap_joins_frames_none.stk:34:17: the support of one of `high`'s contacts of "outn", as the rows place it
+  native.high.outp.sd.2: most_gap_joins_frames_none.stk:34:17: the support of one of `high`'s contacts of "outp", as the rows place it
+  native.high.vss.sd.3: most_gap_joins_frames_none.stk:34:17: the support of one of `high`'s contacts of "vss", as the rows place it
+  native.high.vss.sd.4: most_gap_joins_frames_none.stk:34:17: the support of one of `high`'s contacts of "vss", as the rows place it
+  native.high.vss.sd.5: most_gap_joins_frames_none.stk:34:17: the support of one of `high`'s contacts of "vss", as the rows place it
+  row.high: most_gap_joins_frames_none.stk:34:17: the bound of `high`, as the rows place it
+  metal.high.bias: most_gap_joins_frames_none.stk:34:17: the metal on "bias" of `high`, as the rows place it
+  metal.high.outn: most_gap_joins_frames_none.stk:34:17: the metal on "outn" of `high`, as the rows place it
+  metal.high.outp: most_gap_joins_frames_none.stk:34:17: the metal on "outp" of `high`, as the rows place it
+  metal.high.vss: most_gap_joins_frames_none.stk:34:17: the metal on "vss" of `high`, as the rows place it
+  native.axis.rail: most_gap_joins_frames_none.stk:35:17: the rail of `axis`, as the rows place it
+  row.axis: most_gap_joins_frames_none.stk:35:17: the bound of `axis`, as the rows place it
+  metal.axis.vss: most_gap_joins_frames_none.stk:35:17: the metal on "vss" of `axis`, as the rows place it
+  native.base.bias.gate.0: most_gap_joins_frames_none.stk:36:17: the support of one of `base`'s gate straps of "bias", as the rows place it
+  native.base.tail.sd.1: most_gap_joins_frames_none.stk:36:17: the support of one of `base`'s contacts of "tail", as the rows place it
+  native.base.vss.sd.2: most_gap_joins_frames_none.stk:36:17: the support of one of `base`'s contacts of "vss", as the rows place it
+  row.base: most_gap_joins_frames_none.stk:36:17: the bound of `base`, as the rows place it
+  metal.base.bias: most_gap_joins_frames_none.stk:36:17: the metal on "bias" of `base`, as the rows place it
+  metal.base.tail: most_gap_joins_frames_none.stk:36:17: the metal on "tail" of `base`, as the rows place it
+  metal.base.vss: most_gap_joins_frames_none.stk:36:17: the metal on "vss" of `base`, as the rows place it
+
+== most_gap_joins_loose.stk
+nodes:
+  pin pair.tail.sd.4 source pair.tail.sd.4 native_area auto
+  via t.tail/pair.tail.sd.4.via m1 to m2
+  pin pair.tail.sd.5 source pair.tail.sd.5 native_area auto
+  via t.tail/pair.tail.sd.5.via m1 to m2
+  pin pair.tail.sd.6 source pair.tail.sd.6 native_area auto
+  via t.tail/pair.tail.sd.6.via m1 to m2
+  via tail_join m2 to m3
+  pin low.vss.sd.3 source low.vss.sd.3 native_area auto
+  pin ground/low.vss.sd.3 source ground.rail native_area off
+  pin low.vss.sd.4 source low.vss.sd.4 native_area auto
+  pin ground/low.vss.sd.4 source ground.rail native_area off
+  pin low.vss.sd.5 source low.vss.sd.5 native_area auto
+  pin ground/low.vss.sd.5 source ground.rail native_area off
+  pin ground_join.pin source ground.rail native_area off
+  via ground_join m1 to m3 at ground_join.pin
+segments:
+  t.tail/pair.tail.sd.4.escape on m1: pair.tail.sd.4 down to t.tail/pair.tail.sd.4.via
+  t.tail/pair.tail.sd.5.escape on m1: pair.tail.sd.5 down to t.tail/pair.tail.sd.5.via
+  t.tail/pair.tail.sd.6.escape on m1: pair.tail.sd.6 down to t.tail/pair.tail.sd.6.via
+  t.tail/pair.tail.sd.4-pair.tail.sd.5 on m2: t.tail/pair.tail.sd.4.via right to t.tail/pair.tail.sd.5.via
+  t.tail/pair.tail.sd.5-pair.tail.sd.6 on m2: t.tail/pair.tail.sd.5.via right to t.tail/pair.tail.sd.6.via
+  t.tail/pair.tail.sd.6-tail_col on m2: t.tail/pair.tail.sd.6.via right to tail_join
+  ground/low.vss.sd.3.strap on m1: low.vss.sd.3 down to ground/low.vss.sd.3
+  ground/low.vss.sd.4.strap on m1: low.vss.sd.4 down to ground/low.vss.sd.4
+  ground/low.vss.sd.5.strap on m1: low.vss.sd.5 down to ground/low.vss.sd.5
+accesses:
+  t.tail/pair.tail.sd.4 of pair.tail.sd.4 at t.tail/pair.tail.sd.4.via down, envelope [t.tail/pair.tail.sd.4.via, t.tail/pair.tail.sd.5.via, t.tail/pair.tail.sd.6.via]
+  t.tail/pair.tail.sd.5 of pair.tail.sd.5 at t.tail/pair.tail.sd.5.via down, envelope [t.tail/pair.tail.sd.4.via, t.tail/pair.tail.sd.5.via, t.tail/pair.tail.sd.6.via]
+  t.tail/pair.tail.sd.6 of pair.tail.sd.6 at t.tail/pair.tail.sd.6.via down, envelope [t.tail/pair.tail.sd.4.via, t.tail/pair.tail.sd.5.via, t.tail/pair.tail.sd.6.via]
+orders:
+  above(pair, t)/row.pair/t.tail/pair.tail.sd.4-pair.tail.sd.5: row.pair above t.tail/pair.tail.sd.4-pair.tail.sd.5, own, labelled above(pair, t)
+  above(t, ground)/t.tail/pair.tail.sd.4-pair.tail.sd.5/row.ground: t.tail/pair.tail.sd.4-pair.tail.sd.5 above row.ground, own, labelled above(t, ground)
+withins:
+  left_end(ground), link, right_end(ground)/ground_join: ground_join within native.ground.rail, by its points, labelled left_end(ground), link, right_end(ground)
+distances:
+  most_gap(tail_join, ground_join, 100000, why = "a bound that the free drawing meets"): tail_join and ground_join at most 100000 nm apart up and down, labelled most_gap(tail_join, ground_join, 100000, why = "a bound that the free drawing meets")
+provenance:
+  pair.tail.sd.4: most_gap_joins_loose.stk:19:42: one of `pair`'s contacts of "tail"
+  t.tail/pair.tail.sd.4.via: most_gap_joins_loose.stk:19:42: the via of the wire of "tail" on `t` over one of `pair`'s contacts of "tail"
+  pair.tail.sd.5: most_gap_joins_loose.stk:19:42: one of `pair`'s contacts of "tail"
+  t.tail/pair.tail.sd.5.via: most_gap_joins_loose.stk:19:42: the via of the wire of "tail" on `t` over one of `pair`'s contacts of "tail"
+  pair.tail.sd.6: most_gap_joins_loose.stk:19:42: one of `pair`'s contacts of "tail"
+  t.tail/pair.tail.sd.6.via: most_gap_joins_loose.stk:19:42: the via of the wire of "tail" on `t` over one of `pair`'s contacts of "tail"
+  tail_join: most_gap_joins_loose.stk:19:66: the via where `tail_col` joins the wire of "tail" on `t`
+  low.vss.sd.3: most_gap_joins_loose.stk:24:39: one of `low`'s contacts of "vss"
+  ground/low.vss.sd.3: most_gap_joins_loose.stk:24:39: the pin of `ground` where one of `low`'s contacts of "vss" is strapped to it
+  low.vss.sd.4: most_gap_joins_loose.stk:24:39: one of `low`'s contacts of "vss"
+  ground/low.vss.sd.4: most_gap_joins_loose.stk:24:39: the pin of `ground` where one of `low`'s contacts of "vss" is strapped to it
+  low.vss.sd.5: most_gap_joins_loose.stk:24:39: one of `low`'s contacts of "vss"
+  ground/low.vss.sd.5: most_gap_joins_loose.stk:24:39: the pin of `ground` where one of `low`'s contacts of "vss" is strapped to it
+  ground_join.pin: most_gap_joins_loose.stk:24:61: the pin of `ground` where `link` lands on `ground`
+  ground_join: most_gap_joins_loose.stk:24:61: the via where `link` lands on `ground`
+  t.tail/pair.tail.sd.4.escape: most_gap_joins_loose.stk:19:42: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t`
+  t.tail/pair.tail.sd.5.escape: most_gap_joins_loose.stk:19:42: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t`
+  t.tail/pair.tail.sd.6.escape: most_gap_joins_loose.stk:19:42: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t`
+  t.tail/pair.tail.sd.4-pair.tail.sd.5: most_gap_joins_loose.stk:19:29: a piece of the wire of "tail" on `t`
+  t.tail/pair.tail.sd.5-pair.tail.sd.6: most_gap_joins_loose.stk:19:29: a piece of the wire of "tail" on `t`
+  t.tail/pair.tail.sd.6-tail_col: most_gap_joins_loose.stk:19:29: a piece of the wire of "tail" on `t`
+  ground/low.vss.sd.3.strap: most_gap_joins_loose.stk:24:39: the strap on m1 from one of `low`'s contacts of "vss" to `ground`
+  ground/low.vss.sd.4.strap: most_gap_joins_loose.stk:24:39: the strap on m1 from one of `low`'s contacts of "vss" to `ground`
+  ground/low.vss.sd.5.strap: most_gap_joins_loose.stk:24:39: the strap on m1 from one of `low`'s contacts of "vss" to `ground`
+  t.tail/pair.tail.sd.4: most_gap_joins_loose.stk:19:42: the access from the wire of "tail" on `t` to one of `pair`'s contacts of "tail"
+  t.tail/pair.tail.sd.5: most_gap_joins_loose.stk:19:42: the access from the wire of "tail" on `t` to one of `pair`'s contacts of "tail"
+  t.tail/pair.tail.sd.6: most_gap_joins_loose.stk:19:42: the access from the wire of "tail" on `t` to one of `pair`'s contacts of "tail"
+  above(pair, t)/row.pair/t.tail/pair.tail.sd.4-pair.tail.sd.5: most_gap_joins_loose.stk:18:25: the order of `t` below `pair`, the nearest band above its row `low`
+  above(t, ground)/t.tail/pair.tail.sd.4-pair.tail.sd.5/row.ground: most_gap_joins_loose.stk:18:25: the order of `t` above `ground`, the nearest band below its row `low`
+  left_end(ground), link, right_end(ground)/ground_join: most_gap_joins_loose.stk:10:17: the hold of `link` within the width of `ground`, as `columns` writes it between the band's ends
+  most_gap(tail_join, ground_join, 100000, why = "a bound that the free drawing meets"): most_gap_joins_loose.stk:30:9: the bound of `tail_join` and `ground_join` at most 100000 nm apart up and down, as the statement writes it
+  native.pair.inn.gate.0: most_gap_joins_loose.stk:14:17: the support of one of `pair`'s gate straps of "inn", as the rows place it
+  native.pair.inp.gate.1: most_gap_joins_loose.stk:14:17: the support of one of `pair`'s gate straps of "inp", as the rows place it
+  native.pair.outn.sd.2: most_gap_joins_loose.stk:14:17: the support of one of `pair`'s contacts of "outn", as the rows place it
+  native.pair.outp.sd.3: most_gap_joins_loose.stk:14:17: the support of one of `pair`'s contacts of "outp", as the rows place it
+  native.pair.tail.sd.4: most_gap_joins_loose.stk:14:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  native.pair.tail.sd.5: most_gap_joins_loose.stk:14:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  native.pair.tail.sd.6: most_gap_joins_loose.stk:14:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  row.pair: most_gap_joins_loose.stk:14:17: the bound of `pair`, as the rows place it
+  metal.pair.inn: most_gap_joins_loose.stk:14:17: the metal on "inn" of `pair`, as the rows place it
+  metal.pair.inp: most_gap_joins_loose.stk:14:17: the metal on "inp" of `pair`, as the rows place it
+  metal.pair.outn: most_gap_joins_loose.stk:14:17: the metal on "outn" of `pair`, as the rows place it
+  metal.pair.outp: most_gap_joins_loose.stk:14:17: the metal on "outp" of `pair`, as the rows place it
+  metal.pair.tail: most_gap_joins_loose.stk:14:17: the metal on "tail" of `pair`, as the rows place it
+  native.low.bias.gate.0: most_gap_joins_loose.stk:15:17: the support of one of `low`'s gate straps of "bias", as the rows place it
+  native.low.outn.sd.1: most_gap_joins_loose.stk:15:17: the support of one of `low`'s contacts of "outn", as the rows place it
+  native.low.outp.sd.2: most_gap_joins_loose.stk:15:17: the support of one of `low`'s contacts of "outp", as the rows place it
+  native.low.vss.sd.3: most_gap_joins_loose.stk:15:17: the support of one of `low`'s contacts of "vss", as the rows place it
+  native.low.vss.sd.4: most_gap_joins_loose.stk:15:17: the support of one of `low`'s contacts of "vss", as the rows place it
+  native.low.vss.sd.5: most_gap_joins_loose.stk:15:17: the support of one of `low`'s contacts of "vss", as the rows place it
+  row.low: most_gap_joins_loose.stk:15:17: the bound of `low`, as the rows place it
+  metal.low.bias: most_gap_joins_loose.stk:15:17: the metal on "bias" of `low`, as the rows place it
+  metal.low.outn: most_gap_joins_loose.stk:15:17: the metal on "outn" of `low`, as the rows place it
+  metal.low.outp: most_gap_joins_loose.stk:15:17: the metal on "outp" of `low`, as the rows place it
+  metal.low.vss: most_gap_joins_loose.stk:15:17: the metal on "vss" of `low`, as the rows place it
+  native.ground.rail: most_gap_joins_loose.stk:24:17: the rail of `ground`, as the rows place it
+  row.ground: most_gap_joins_loose.stk:24:17: the bound of `ground`, as the rows place it
+  metal.ground.vss: most_gap_joins_loose.stk:24:17: the metal on "vss" of `ground`, as the rows place it
+
+== most_gap_joins_mirrored.stk
+nodes:
+  via top_join m1 to m3
+  pin top.right_end source top.rail native_area off
+  pin upper.tail.sd.1 source upper.tail.sd.1 native_area auto
+  via t_upper.tail/upper.tail.sd.1.via m1 to m2
+  via upper_join m2 to m3 on t_upper.tail/upper.tail.sd.1.via t_upper.tail/upper.tail.sd.1.via
+  pin lower.tail.sd.1 source lower.tail.sd.1 native_area auto
+  via t_lower.tail/lower.tail.sd.1.via m1 to m2
+  via tail_col@t_lower m2 to m3 on t_lower.tail/lower.tail.sd.1.via t_lower.tail/lower.tail.sd.1.via
+  via vss_col@bottom m1 to m3
+  pin bottom.right_end source bottom.rail native_area off
+segments:
+  tail_col/t_lower-t_upper on m3: tail_col@t_lower up to upper_join
+  vss_col/bottom-top on m3: vss_col@bottom up to top_join
+  top/right_end-vss_col on m1: top.right_end right to top_join, continues
+  t_upper.tail/upper.tail.sd.1.escape on m1: upper.tail.sd.1 up to t_upper.tail/upper.tail.sd.1.via
+  t_lower.tail/lower.tail.sd.1.escape on m1: lower.tail.sd.1 down to t_lower.tail/lower.tail.sd.1.via
+  bottom/right_end-vss_col on m1: bottom.right_end right to vss_col@bottom, continues
+accesses:
+  t_upper.tail/upper.tail.sd.1 of upper.tail.sd.1 at t_upper.tail/upper.tail.sd.1.via up, envelope [t_upper.tail/upper.tail.sd.1.via]
+  t_lower.tail/lower.tail.sd.1 of lower.tail.sd.1 at t_lower.tail/lower.tail.sd.1.via down, envelope [t_lower.tail/lower.tail.sd.1.via]
+orders:
+  left_of(tail_col, vss_col)/tail_col/t_lower-t_upper/vss_col/bottom-top: tail_col/t_lower-t_upper left of vss_col/bottom-top on m3, own, labelled left_of(tail_col, vss_col)
+  above(t_upper, t_lower)/t_upper.tail/upper.tail.sd.1.via/t_lower.tail/lower.tail.sd.1.via: t_upper.tail/upper.tail.sd.1.via above t_lower.tail/lower.tail.sd.1.via on m2, own, labelled above(t_upper, t_lower)
+  left_of(upper, vss_col)/row.upper/vss_col/bottom-top: row.upper left of vss_col/bottom-top, own, labelled left_of(upper, vss_col)
+  left_of(lower, vss_col)/row.lower/vss_col/bottom-top: row.lower left of vss_col/bottom-top, own, labelled left_of(lower, vss_col)
+  above(top, t_upper)/native.top.rail/t_upper.tail/upper.tail.sd.1.via: native.top.rail above t_upper.tail/upper.tail.sd.1.via, own, labelled above(top, t_upper)
+  above(t_upper, upper)/t_upper.tail/upper.tail.sd.1.via/row.upper: t_upper.tail/upper.tail.sd.1.via above row.upper, own, labelled above(t_upper, upper)
+  above(lower, t_lower)/row.lower/t_lower.tail/lower.tail.sd.1.via: row.lower above t_lower.tail/lower.tail.sd.1.via, own, labelled above(lower, t_lower)
+  above(t_lower, bottom)/t_lower.tail/lower.tail.sd.1.via/native.bottom.rail: t_lower.tail/lower.tail.sd.1.via above native.bottom.rail, own, labelled above(t_lower, bottom)
+correspondences:
+  mirror_y(): mirror_y about upper.tail.sd.1, lower.tail.sd.1
+    top_join ~ vss_col@bottom
+    upper_join ~ tail_col@t_lower
+    t_upper.tail/upper.tail.sd.1.via ~ t_lower.tail/lower.tail.sd.1.via
+withins:
+  left_end(upper), tail_col, right_end(upper)/tail_col/t_lower-t_upper: tail_col/t_lower-t_upper within row.upper, by its points, labelled left_end(upper), tail_col, right_end(upper)
+  left_end(lower), tail_col, right_end(lower)/tail_col/t_lower-t_upper: tail_col/t_lower-t_upper within row.lower, by its points, labelled left_end(lower), tail_col, right_end(lower)
+distances:
+  most_gap(upper_join, top_join, 800, why = "the upper join near the top rail, and its image near the bottom one"): upper_join and top_join at most 800 nm apart up and down, labelled most_gap(upper_join, top_join, 800, why = "the upper join near the top rail, and its image near the bottom one")
+statements:
+  alike top-upper, lower-bottom: the diagram's symmetry statements keep the gaps each other's images
+top to bottom: asks for fill mirrored across the middle row
+provenance:
+  top_join: most_gap_joins_mirrored.stk:14:36: the via where `vss_col` lands on `top`
+  top.right_end: most_gap_joins_mirrored.stk:14:17: the pin at `top`'s right end
+  upper.tail.sd.1: most_gap_joins_mirrored.stk:16:35: one of `upper`'s contacts of "tail"
+  t_upper.tail/upper.tail.sd.1.via: most_gap_joins_mirrored.stk:16:35: the via of the wire of "tail" on `t_upper` over one of `upper`'s contacts of "tail"
+  upper_join: most_gap_joins_mirrored.stk:16:60: the landing of `tail_col` on the wire of "tail" on `t_upper` among the sets in its brackets
+  lower.tail.sd.1: most_gap_joins_mirrored.stk:20:48: one of `lower`'s contacts of "tail"
+  t_lower.tail/lower.tail.sd.1.via: most_gap_joins_mirrored.stk:20:48: the via of the wire of "tail" on `t_lower` over one of `lower`'s contacts of "tail"
+  tail_col@t_lower: most_gap_joins_mirrored.stk:20:73: the landing of `tail_col` on the wire of "tail" on `t_lower` among the sets in its brackets
+  vss_col@bottom: most_gap_joins_mirrored.stk:21:39: the via where `vss_col` lands on `bottom`
+  bottom.right_end: most_gap_joins_mirrored.stk:21:17: the pin at `bottom`'s right end
+  tail_col/t_lower-t_upper: most_gap_joins_mirrored.stk:9:17: a piece of `tail_col`
+  vss_col/bottom-top: most_gap_joins_mirrored.stk:11:17: a piece of `vss_col`
+  top/right_end-vss_col: most_gap_joins_mirrored.stk:14:17: `top`'s metal taken on beyond its right end
+  t_upper.tail/upper.tail.sd.1.escape: most_gap_joins_mirrored.stk:16:35: the escape from one of `upper`'s contacts of "tail" to the wire of "tail" on `t_upper`
+  t_lower.tail/lower.tail.sd.1.escape: most_gap_joins_mirrored.stk:20:48: the escape from one of `lower`'s contacts of "tail" to the wire of "tail" on `t_lower`
+  bottom/right_end-vss_col: most_gap_joins_mirrored.stk:21:17: `bottom`'s metal taken on beyond its right end
+  t_upper.tail/upper.tail.sd.1: most_gap_joins_mirrored.stk:16:35: the access from the wire of "tail" on `t_upper` to one of `upper`'s contacts of "tail"
+  t_lower.tail/lower.tail.sd.1: most_gap_joins_mirrored.stk:20:48: the access from the wire of "tail" on `t_lower` to one of `lower`'s contacts of "tail"
+  left_of(tail_col, vss_col)/tail_col/t_lower-t_upper/vss_col/bottom-top: most_gap_joins_mirrored.stk:11:17: the order of `tail_col` left of `vss_col`, as `columns` writes them and their metal on m3 overlaps in height
+  above(t_upper, t_lower)/t_upper.tail/upper.tail.sd.1.via/t_lower.tail/lower.tail.sd.1.via: most_gap_joins_mirrored.stk:20:17: the order of `t_upper` above `t_lower`, as the frame's lines write them and both have wires on m2
+  left_of(upper, vss_col)/row.upper/vss_col/bottom-top: most_gap_joins_mirrored.stk:11:17: the order of `vss_col` right of the right end of `upper`, as `columns` writes them
+  left_of(lower, vss_col)/row.lower/vss_col/bottom-top: most_gap_joins_mirrored.stk:11:17: the order of `vss_col` right of the right end of `lower`, as `columns` writes them
+  above(top, t_upper)/native.top.rail/t_upper.tail/upper.tail.sd.1.via: most_gap_joins_mirrored.stk:15:17: the order of `t_upper` below `top`, the nearest band above it in `rows`
+  above(t_upper, upper)/t_upper.tail/upper.tail.sd.1.via/row.upper: most_gap_joins_mirrored.stk:15:17: the order of `t_upper` above `upper`, the nearest band below it in `rows`
+  above(lower, t_lower)/row.lower/t_lower.tail/lower.tail.sd.1.via: most_gap_joins_mirrored.stk:20:17: the order of `t_lower` below `lower`, the nearest band above it in `rows`
+  above(t_lower, bottom)/t_lower.tail/lower.tail.sd.1.via/native.bottom.rail: most_gap_joins_mirrored.stk:20:17: the order of `t_lower` above `bottom`, the nearest band below it in `rows`
+  mirror_y(): most_gap_joins_mirrored.stk:24:17: the correspondence of a mirror_y
+  left_end(upper), tail_col, right_end(upper)/tail_col/t_lower-t_upper: most_gap_joins_mirrored.stk:9:17: the hold of `tail_col` within the width of `upper`, as `columns` writes it between the band's ends
+  left_end(lower), tail_col, right_end(lower)/tail_col/t_lower-t_upper: most_gap_joins_mirrored.stk:9:17: the hold of `tail_col` within the width of `lower`, as `columns` writes it between the band's ends
+  most_gap(upper_join, top_join, 800, why = "the upper join near the top rail, and its image near the bottom one"): most_gap_joins_mirrored.stk:31:9: the bound of `upper_join` and `top_join` at most 800 nm apart up and down, as the statement writes it
+  native.top.rail: most_gap_joins_mirrored.stk:14:17: the rail of `top`, as the rows place it
+  row.top: most_gap_joins_mirrored.stk:14:17: the bound of `top`, as the rows place it
+  metal.top.vss: most_gap_joins_mirrored.stk:14:17: the metal on "vss" of `top`, as the rows place it
+  native.upper.bias.gate.0: most_gap_joins_mirrored.stk:18:17: the support of one of `upper`'s gate straps of "bias", as the rows place it
+  native.upper.tail.sd.1: most_gap_joins_mirrored.stk:18:17: the support of one of `upper`'s contacts of "tail", as the rows place it
+  native.upper.vss.sd.2: most_gap_joins_mirrored.stk:18:17: the support of one of `upper`'s contacts of "vss", as the rows place it
+  row.upper: most_gap_joins_mirrored.stk:18:17: the bound of `upper`, as the rows place it
+  metal.upper.bias: most_gap_joins_mirrored.stk:18:17: the metal on "bias" of `upper`, as the rows place it
+  metal.upper.tail: most_gap_joins_mirrored.stk:18:17: the metal on "tail" of `upper`, as the rows place it
+  metal.upper.vss: most_gap_joins_mirrored.stk:18:17: the metal on "vss" of `upper`, as the rows place it
+  native.lower.bias.gate.0: most_gap_joins_mirrored.stk:19:17: the support of one of `lower`'s gate straps of "bias", as the rows place it
+  native.lower.tail.sd.1: most_gap_joins_mirrored.stk:19:17: the support of one of `lower`'s contacts of "tail", as the rows place it
+  native.lower.vss.sd.2: most_gap_joins_mirrored.stk:19:17: the support of one of `lower`'s contacts of "vss", as the rows place it
+  row.lower: most_gap_joins_mirrored.stk:19:17: the bound of `lower`, as the rows place it
+  metal.lower.bias: most_gap_joins_mirrored.stk:19:17: the metal on "bias" of `lower`, as the rows place it
+  metal.lower.tail: most_gap_joins_mirrored.stk:19:17: the metal on "tail" of `lower`, as the rows place it
+  metal.lower.vss: most_gap_joins_mirrored.stk:19:17: the metal on "vss" of `lower`, as the rows place it
+  native.bottom.rail: most_gap_joins_mirrored.stk:21:17: the rail of `bottom`, as the rows place it
+  row.bottom: most_gap_joins_mirrored.stk:21:17: the bound of `bottom`, as the rows place it
+  metal.bottom.vss: most_gap_joins_mirrored.stk:21:17: the metal on "vss" of `bottom`, as the rows place it
+
+== most_gap_joins_mirrored_none.stk
+nodes:
+  via top_join m1 to m3
+  pin top.right_end source top.rail native_area off
+  pin upper.tail.sd.1 source upper.tail.sd.1 native_area auto
+  via t_upper.tail/upper.tail.sd.1.via m1 to m2
+  via upper_join m2 to m3 on t_upper.tail/upper.tail.sd.1.via t_upper.tail/upper.tail.sd.1.via
+  pin lower.tail.sd.1 source lower.tail.sd.1 native_area auto
+  via t_lower.tail/lower.tail.sd.1.via m1 to m2
+  via tail_col@t_lower m2 to m3 on t_lower.tail/lower.tail.sd.1.via t_lower.tail/lower.tail.sd.1.via
+  via vss_col@bottom m1 to m3
+  pin bottom.right_end source bottom.rail native_area off
+segments:
+  tail_col/t_lower-t_upper on m3: tail_col@t_lower up to upper_join
+  vss_col/bottom-top on m3: vss_col@bottom up to top_join
+  top/right_end-vss_col on m1: top.right_end right to top_join, continues
+  t_upper.tail/upper.tail.sd.1.escape on m1: upper.tail.sd.1 up to t_upper.tail/upper.tail.sd.1.via
+  t_lower.tail/lower.tail.sd.1.escape on m1: lower.tail.sd.1 down to t_lower.tail/lower.tail.sd.1.via
+  bottom/right_end-vss_col on m1: bottom.right_end right to vss_col@bottom, continues
+accesses:
+  t_upper.tail/upper.tail.sd.1 of upper.tail.sd.1 at t_upper.tail/upper.tail.sd.1.via up, envelope [t_upper.tail/upper.tail.sd.1.via]
+  t_lower.tail/lower.tail.sd.1 of lower.tail.sd.1 at t_lower.tail/lower.tail.sd.1.via down, envelope [t_lower.tail/lower.tail.sd.1.via]
+orders:
+  left_of(tail_col, vss_col)/tail_col/t_lower-t_upper/vss_col/bottom-top: tail_col/t_lower-t_upper left of vss_col/bottom-top on m3, own, labelled left_of(tail_col, vss_col)
+  above(t_upper, t_lower)/t_upper.tail/upper.tail.sd.1.via/t_lower.tail/lower.tail.sd.1.via: t_upper.tail/upper.tail.sd.1.via above t_lower.tail/lower.tail.sd.1.via on m2, own, labelled above(t_upper, t_lower)
+  left_of(upper, vss_col)/row.upper/vss_col/bottom-top: row.upper left of vss_col/bottom-top, own, labelled left_of(upper, vss_col)
+  left_of(lower, vss_col)/row.lower/vss_col/bottom-top: row.lower left of vss_col/bottom-top, own, labelled left_of(lower, vss_col)
+  above(top, t_upper)/native.top.rail/t_upper.tail/upper.tail.sd.1.via: native.top.rail above t_upper.tail/upper.tail.sd.1.via, own, labelled above(top, t_upper)
+  above(t_upper, upper)/t_upper.tail/upper.tail.sd.1.via/row.upper: t_upper.tail/upper.tail.sd.1.via above row.upper, own, labelled above(t_upper, upper)
+  above(lower, t_lower)/row.lower/t_lower.tail/lower.tail.sd.1.via: row.lower above t_lower.tail/lower.tail.sd.1.via, own, labelled above(lower, t_lower)
+  above(t_lower, bottom)/t_lower.tail/lower.tail.sd.1.via/native.bottom.rail: t_lower.tail/lower.tail.sd.1.via above native.bottom.rail, own, labelled above(t_lower, bottom)
+correspondences:
+  mirror_y(): mirror_y about upper.tail.sd.1, lower.tail.sd.1
+    top_join ~ vss_col@bottom
+    upper_join ~ tail_col@t_lower
+    t_upper.tail/upper.tail.sd.1.via ~ t_lower.tail/lower.tail.sd.1.via
+withins:
+  left_end(upper), tail_col, right_end(upper)/tail_col/t_lower-t_upper: tail_col/t_lower-t_upper within row.upper, by its points, labelled left_end(upper), tail_col, right_end(upper)
+  left_end(lower), tail_col, right_end(lower)/tail_col/t_lower-t_upper: tail_col/t_lower-t_upper within row.lower, by its points, labelled left_end(lower), tail_col, right_end(lower)
+statements:
+  alike top-upper, lower-bottom: the diagram's symmetry statements keep the gaps each other's images
+top to bottom: asks for fill mirrored across the middle row
+provenance:
+  top_join: most_gap_joins_mirrored_none.stk:14:36: the via where `vss_col` lands on `top`
+  top.right_end: most_gap_joins_mirrored_none.stk:14:17: the pin at `top`'s right end
+  upper.tail.sd.1: most_gap_joins_mirrored_none.stk:16:35: one of `upper`'s contacts of "tail"
+  t_upper.tail/upper.tail.sd.1.via: most_gap_joins_mirrored_none.stk:16:35: the via of the wire of "tail" on `t_upper` over one of `upper`'s contacts of "tail"
+  upper_join: most_gap_joins_mirrored_none.stk:16:60: the landing of `tail_col` on the wire of "tail" on `t_upper` among the sets in its brackets
+  lower.tail.sd.1: most_gap_joins_mirrored_none.stk:20:48: one of `lower`'s contacts of "tail"
+  t_lower.tail/lower.tail.sd.1.via: most_gap_joins_mirrored_none.stk:20:48: the via of the wire of "tail" on `t_lower` over one of `lower`'s contacts of "tail"
+  tail_col@t_lower: most_gap_joins_mirrored_none.stk:20:73: the landing of `tail_col` on the wire of "tail" on `t_lower` among the sets in its brackets
+  vss_col@bottom: most_gap_joins_mirrored_none.stk:21:39: the via where `vss_col` lands on `bottom`
+  bottom.right_end: most_gap_joins_mirrored_none.stk:21:17: the pin at `bottom`'s right end
+  tail_col/t_lower-t_upper: most_gap_joins_mirrored_none.stk:9:17: a piece of `tail_col`
+  vss_col/bottom-top: most_gap_joins_mirrored_none.stk:11:17: a piece of `vss_col`
+  top/right_end-vss_col: most_gap_joins_mirrored_none.stk:14:17: `top`'s metal taken on beyond its right end
+  t_upper.tail/upper.tail.sd.1.escape: most_gap_joins_mirrored_none.stk:16:35: the escape from one of `upper`'s contacts of "tail" to the wire of "tail" on `t_upper`
+  t_lower.tail/lower.tail.sd.1.escape: most_gap_joins_mirrored_none.stk:20:48: the escape from one of `lower`'s contacts of "tail" to the wire of "tail" on `t_lower`
+  bottom/right_end-vss_col: most_gap_joins_mirrored_none.stk:21:17: `bottom`'s metal taken on beyond its right end
+  t_upper.tail/upper.tail.sd.1: most_gap_joins_mirrored_none.stk:16:35: the access from the wire of "tail" on `t_upper` to one of `upper`'s contacts of "tail"
+  t_lower.tail/lower.tail.sd.1: most_gap_joins_mirrored_none.stk:20:48: the access from the wire of "tail" on `t_lower` to one of `lower`'s contacts of "tail"
+  left_of(tail_col, vss_col)/tail_col/t_lower-t_upper/vss_col/bottom-top: most_gap_joins_mirrored_none.stk:11:17: the order of `tail_col` left of `vss_col`, as `columns` writes them and their metal on m3 overlaps in height
+  above(t_upper, t_lower)/t_upper.tail/upper.tail.sd.1.via/t_lower.tail/lower.tail.sd.1.via: most_gap_joins_mirrored_none.stk:20:17: the order of `t_upper` above `t_lower`, as the frame's lines write them and both have wires on m2
+  left_of(upper, vss_col)/row.upper/vss_col/bottom-top: most_gap_joins_mirrored_none.stk:11:17: the order of `vss_col` right of the right end of `upper`, as `columns` writes them
+  left_of(lower, vss_col)/row.lower/vss_col/bottom-top: most_gap_joins_mirrored_none.stk:11:17: the order of `vss_col` right of the right end of `lower`, as `columns` writes them
+  above(top, t_upper)/native.top.rail/t_upper.tail/upper.tail.sd.1.via: most_gap_joins_mirrored_none.stk:15:17: the order of `t_upper` below `top`, the nearest band above it in `rows`
+  above(t_upper, upper)/t_upper.tail/upper.tail.sd.1.via/row.upper: most_gap_joins_mirrored_none.stk:15:17: the order of `t_upper` above `upper`, the nearest band below it in `rows`
+  above(lower, t_lower)/row.lower/t_lower.tail/lower.tail.sd.1.via: most_gap_joins_mirrored_none.stk:20:17: the order of `t_lower` below `lower`, the nearest band above it in `rows`
+  above(t_lower, bottom)/t_lower.tail/lower.tail.sd.1.via/native.bottom.rail: most_gap_joins_mirrored_none.stk:20:17: the order of `t_lower` above `bottom`, the nearest band below it in `rows`
+  mirror_y(): most_gap_joins_mirrored_none.stk:24:17: the correspondence of a mirror_y
+  left_end(upper), tail_col, right_end(upper)/tail_col/t_lower-t_upper: most_gap_joins_mirrored_none.stk:9:17: the hold of `tail_col` within the width of `upper`, as `columns` writes it between the band's ends
+  left_end(lower), tail_col, right_end(lower)/tail_col/t_lower-t_upper: most_gap_joins_mirrored_none.stk:9:17: the hold of `tail_col` within the width of `lower`, as `columns` writes it between the band's ends
+  native.top.rail: most_gap_joins_mirrored_none.stk:14:17: the rail of `top`, as the rows place it
+  row.top: most_gap_joins_mirrored_none.stk:14:17: the bound of `top`, as the rows place it
+  metal.top.vss: most_gap_joins_mirrored_none.stk:14:17: the metal on "vss" of `top`, as the rows place it
+  native.upper.bias.gate.0: most_gap_joins_mirrored_none.stk:18:17: the support of one of `upper`'s gate straps of "bias", as the rows place it
+  native.upper.tail.sd.1: most_gap_joins_mirrored_none.stk:18:17: the support of one of `upper`'s contacts of "tail", as the rows place it
+  native.upper.vss.sd.2: most_gap_joins_mirrored_none.stk:18:17: the support of one of `upper`'s contacts of "vss", as the rows place it
+  row.upper: most_gap_joins_mirrored_none.stk:18:17: the bound of `upper`, as the rows place it
+  metal.upper.bias: most_gap_joins_mirrored_none.stk:18:17: the metal on "bias" of `upper`, as the rows place it
+  metal.upper.tail: most_gap_joins_mirrored_none.stk:18:17: the metal on "tail" of `upper`, as the rows place it
+  metal.upper.vss: most_gap_joins_mirrored_none.stk:18:17: the metal on "vss" of `upper`, as the rows place it
+  native.lower.bias.gate.0: most_gap_joins_mirrored_none.stk:19:17: the support of one of `lower`'s gate straps of "bias", as the rows place it
+  native.lower.tail.sd.1: most_gap_joins_mirrored_none.stk:19:17: the support of one of `lower`'s contacts of "tail", as the rows place it
+  native.lower.vss.sd.2: most_gap_joins_mirrored_none.stk:19:17: the support of one of `lower`'s contacts of "vss", as the rows place it
+  row.lower: most_gap_joins_mirrored_none.stk:19:17: the bound of `lower`, as the rows place it
+  metal.lower.bias: most_gap_joins_mirrored_none.stk:19:17: the metal on "bias" of `lower`, as the rows place it
+  metal.lower.tail: most_gap_joins_mirrored_none.stk:19:17: the metal on "tail" of `lower`, as the rows place it
+  metal.lower.vss: most_gap_joins_mirrored_none.stk:19:17: the metal on "vss" of `lower`, as the rows place it
+  native.bottom.rail: most_gap_joins_mirrored_none.stk:21:17: the rail of `bottom`, as the rows place it
+  row.bottom: most_gap_joins_mirrored_none.stk:21:17: the bound of `bottom`, as the rows place it
+  metal.bottom.vss: most_gap_joins_mirrored_none.stk:21:17: the metal on "vss" of `bottom`, as the rows place it
+
+== most_gap_joins_narrower.stk
+nodes:
+  pin low.outp.sd.2 source low.outp.sd.2 native_area auto
+  via t.outp/low.outp.sd.2.via m1 to m2
+  via out_join m2 to m3
+  pin low.vss.sd.3 source low.vss.sd.3 native_area auto
+  pin ground/low.vss.sd.3 source ground.rail native_area off
+  pin low.vss.sd.4 source low.vss.sd.4 native_area auto
+  pin ground/low.vss.sd.4 source ground.rail native_area off
+  pin low.vss.sd.5 source low.vss.sd.5 native_area auto
+  pin ground/low.vss.sd.5 source ground.rail native_area off
+  pin axis_join.pin source axis.rail native_area off
+  via axis_join m1 to m3 at axis_join.pin
+segments:
+  t.outp/low.outp.sd.2.escape on m1: low.outp.sd.2 down to t.outp/low.outp.sd.2.via
+  t.outp/low.outp.sd.2-out_col on m2: t.outp/low.outp.sd.2.via right to out_join
+  ground/low.vss.sd.3.strap on m1: low.vss.sd.3 down to ground/low.vss.sd.3
+  ground/low.vss.sd.4.strap on m1: low.vss.sd.4 down to ground/low.vss.sd.4
+  ground/low.vss.sd.5.strap on m1: low.vss.sd.5 down to ground/low.vss.sd.5
+accesses:
+  t.outp/low.outp.sd.2 of low.outp.sd.2 at t.outp/low.outp.sd.2.via down, envelope [t.outp/low.outp.sd.2.via]
+orders:
+  above(pair, t)/row.pair/t.outp/low.outp.sd.2-out_col: row.pair above t.outp/low.outp.sd.2-out_col, own, labelled above(pair, t)
+  above(t, ground)/t.outp/low.outp.sd.2-out_col/row.ground: t.outp/low.outp.sd.2-out_col above row.ground, own, labelled above(t, ground)
+withins:
+  left_end(axis), axis_link, right_end(axis)/axis_join: axis_join within native.axis.rail, by its points, labelled left_end(axis), axis_link, right_end(axis)
+distances:
+  most_gap(out_join, axis_join, 500, why = "a bound that only a narrower gap between pair and low meets"): out_join and axis_join at most 500 nm apart up and down, labelled most_gap(out_join, axis_join, 500, why = "a bound that only a narrower gap between pair and low meets")
+provenance:
+  low.outp.sd.2: most_gap_joins_narrower.stk:18:49: one of `low`'s contacts of "outp"
+  t.outp/low.outp.sd.2.via: most_gap_joins_narrower.stk:18:49: the via of the wire of "outp" on `t` over one of `low`'s contacts of "outp"
+  out_join: most_gap_joins_narrower.stk:18:72: the via where `out_col` joins the wire of "outp" on `t`
+  low.vss.sd.3: most_gap_joins_narrower.stk:22:39: one of `low`'s contacts of "vss"
+  ground/low.vss.sd.3: most_gap_joins_narrower.stk:22:39: the pin of `ground` where one of `low`'s contacts of "vss" is strapped to it
+  low.vss.sd.4: most_gap_joins_narrower.stk:22:39: one of `low`'s contacts of "vss"
+  ground/low.vss.sd.4: most_gap_joins_narrower.stk:22:39: the pin of `ground` where one of `low`'s contacts of "vss" is strapped to it
+  low.vss.sd.5: most_gap_joins_narrower.stk:22:39: one of `low`'s contacts of "vss"
+  ground/low.vss.sd.5: most_gap_joins_narrower.stk:22:39: the pin of `ground` where one of `low`'s contacts of "vss" is strapped to it
+  axis_join.pin: most_gap_joins_narrower.stk:32:37: the pin of `axis` where `axis_link` lands on `axis`
+  axis_join: most_gap_joins_narrower.stk:32:37: the via where `axis_link` lands on `axis`
+  t.outp/low.outp.sd.2.escape: most_gap_joins_narrower.stk:18:49: the escape from one of `low`'s contacts of "outp" to the wire of "outp" on `t`
+  t.outp/low.outp.sd.2-out_col: most_gap_joins_narrower.stk:18:36: a piece of the wire of "outp" on `t`
+  ground/low.vss.sd.3.strap: most_gap_joins_narrower.stk:22:39: the strap on m1 from one of `low`'s contacts of "vss" to `ground`
+  ground/low.vss.sd.4.strap: most_gap_joins_narrower.stk:22:39: the strap on m1 from one of `low`'s contacts of "vss" to `ground`
+  ground/low.vss.sd.5.strap: most_gap_joins_narrower.stk:22:39: the strap on m1 from one of `low`'s contacts of "vss" to `ground`
+  t.outp/low.outp.sd.2: most_gap_joins_narrower.stk:18:49: the access from the wire of "outp" on `t` to one of `low`'s contacts of "outp"
+  above(pair, t)/row.pair/t.outp/low.outp.sd.2-out_col: most_gap_joins_narrower.stk:18:25: the order of `t` below `pair`, the nearest band above its row `low`
+  above(t, ground)/t.outp/low.outp.sd.2-out_col/row.ground: most_gap_joins_narrower.stk:18:25: the order of `t` above `ground`, the nearest band below its row `low`
+  left_end(axis), axis_link, right_end(axis)/axis_join: most_gap_joins_narrower.stk:28:17: the hold of `axis_link` within the width of `axis`, as `columns` writes it between the band's ends
+  most_gap(out_join, axis_join, 500, why = "a bound that only a narrower gap between pair and low meets"): most_gap_joins_narrower.stk:41:9: the bound of `out_join` and `axis_join` at most 500 nm apart up and down, as the statement writes it
+  native.roof.rail: most_gap_joins_narrower.stk:13:17: the rail of `roof`, as the rows place it
+  row.roof: most_gap_joins_narrower.stk:13:17: the bound of `roof`, as the rows place it
+  metal.roof.vss: most_gap_joins_narrower.stk:13:17: the metal on "vss" of `roof`, as the rows place it
+  native.pair.inn.gate.0: most_gap_joins_narrower.stk:14:17: the support of one of `pair`'s gate straps of "inn", as the rows place it
+  native.pair.inp.gate.1: most_gap_joins_narrower.stk:14:17: the support of one of `pair`'s gate straps of "inp", as the rows place it
+  native.pair.outn.sd.2: most_gap_joins_narrower.stk:14:17: the support of one of `pair`'s contacts of "outn", as the rows place it
+  native.pair.outp.sd.3: most_gap_joins_narrower.stk:14:17: the support of one of `pair`'s contacts of "outp", as the rows place it
+  native.pair.tail.sd.4: most_gap_joins_narrower.stk:14:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  native.pair.tail.sd.5: most_gap_joins_narrower.stk:14:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  native.pair.tail.sd.6: most_gap_joins_narrower.stk:14:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  row.pair: most_gap_joins_narrower.stk:14:17: the bound of `pair`, as the rows place it
+  metal.pair.inn: most_gap_joins_narrower.stk:14:17: the metal on "inn" of `pair`, as the rows place it
+  metal.pair.inp: most_gap_joins_narrower.stk:14:17: the metal on "inp" of `pair`, as the rows place it
+  metal.pair.outn: most_gap_joins_narrower.stk:14:17: the metal on "outn" of `pair`, as the rows place it
+  metal.pair.outp: most_gap_joins_narrower.stk:14:17: the metal on "outp" of `pair`, as the rows place it
+  metal.pair.tail: most_gap_joins_narrower.stk:14:17: the metal on "tail" of `pair`, as the rows place it
+  native.low.bias.gate.0: most_gap_joins_narrower.stk:15:17: the support of one of `low`'s gate straps of "bias", as the rows place it
+  native.low.outn.sd.1: most_gap_joins_narrower.stk:15:17: the support of one of `low`'s contacts of "outn", as the rows place it
+  native.low.outp.sd.2: most_gap_joins_narrower.stk:15:17: the support of one of `low`'s contacts of "outp", as the rows place it
+  native.low.vss.sd.3: most_gap_joins_narrower.stk:15:17: the support of one of `low`'s contacts of "vss", as the rows place it
+  native.low.vss.sd.4: most_gap_joins_narrower.stk:15:17: the support of one of `low`'s contacts of "vss", as the rows place it
+  native.low.vss.sd.5: most_gap_joins_narrower.stk:15:17: the support of one of `low`'s contacts of "vss", as the rows place it
+  row.low: most_gap_joins_narrower.stk:15:17: the bound of `low`, as the rows place it
+  metal.low.bias: most_gap_joins_narrower.stk:15:17: the metal on "bias" of `low`, as the rows place it
+  metal.low.outn: most_gap_joins_narrower.stk:15:17: the metal on "outn" of `low`, as the rows place it
+  metal.low.outp: most_gap_joins_narrower.stk:15:17: the metal on "outp" of `low`, as the rows place it
+  metal.low.vss: most_gap_joins_narrower.stk:15:17: the metal on "vss" of `low`, as the rows place it
+  native.ground.rail: most_gap_joins_narrower.stk:22:17: the rail of `ground`, as the rows place it
+  row.ground: most_gap_joins_narrower.stk:22:17: the bound of `ground`, as the rows place it
+  metal.ground.vss: most_gap_joins_narrower.stk:22:17: the metal on "vss" of `ground`, as the rows place it
+  native.axis.rail: most_gap_joins_narrower.stk:32:17: the rail of `axis`, as the rows place it
+  row.axis: most_gap_joins_narrower.stk:32:17: the bound of `axis`, as the rows place it
+  metal.axis.vss: most_gap_joins_narrower.stk:32:17: the metal on "vss" of `axis`, as the rows place it
+  native.high.bias.gate.0: most_gap_joins_narrower.stk:33:17: the support of one of `high`'s gate straps of "bias", as the rows place it
+  native.high.outn.sd.1: most_gap_joins_narrower.stk:33:17: the support of one of `high`'s contacts of "outn", as the rows place it
+  native.high.outp.sd.2: most_gap_joins_narrower.stk:33:17: the support of one of `high`'s contacts of "outp", as the rows place it
+  native.high.vss.sd.3: most_gap_joins_narrower.stk:33:17: the support of one of `high`'s contacts of "vss", as the rows place it
+  native.high.vss.sd.4: most_gap_joins_narrower.stk:33:17: the support of one of `high`'s contacts of "vss", as the rows place it
+  native.high.vss.sd.5: most_gap_joins_narrower.stk:33:17: the support of one of `high`'s contacts of "vss", as the rows place it
+  row.high: most_gap_joins_narrower.stk:33:17: the bound of `high`, as the rows place it
+  metal.high.bias: most_gap_joins_narrower.stk:33:17: the metal on "bias" of `high`, as the rows place it
+  metal.high.outn: most_gap_joins_narrower.stk:33:17: the metal on "outn" of `high`, as the rows place it
+  metal.high.outp: most_gap_joins_narrower.stk:33:17: the metal on "outp" of `high`, as the rows place it
+  metal.high.vss: most_gap_joins_narrower.stk:33:17: the metal on "vss" of `high`, as the rows place it
+  native.base.bias.gate.0: most_gap_joins_narrower.stk:34:17: the support of one of `base`'s gate straps of "bias", as the rows place it
+  native.base.tail.sd.1: most_gap_joins_narrower.stk:34:17: the support of one of `base`'s contacts of "tail", as the rows place it
+  native.base.vss.sd.2: most_gap_joins_narrower.stk:34:17: the support of one of `base`'s contacts of "vss", as the rows place it
+  row.base: most_gap_joins_narrower.stk:34:17: the bound of `base`, as the rows place it
+  metal.base.bias: most_gap_joins_narrower.stk:34:17: the metal on "bias" of `base`, as the rows place it
+  metal.base.tail: most_gap_joins_narrower.stk:34:17: the metal on "tail" of `base`, as the rows place it
+  metal.base.vss: most_gap_joins_narrower.stk:34:17: the metal on "vss" of `base`, as the rows place it
+
+== most_gap_joins_none.stk
+nodes:
+  pin pair.tail.sd.4 source pair.tail.sd.4 native_area auto
+  via t.tail/pair.tail.sd.4.via m1 to m2
+  pin pair.tail.sd.5 source pair.tail.sd.5 native_area auto
+  via t.tail/pair.tail.sd.5.via m1 to m2
+  pin pair.tail.sd.6 source pair.tail.sd.6 native_area auto
+  via t.tail/pair.tail.sd.6.via m1 to m2
+  via tail_join m2 to m3
+  pin low.vss.sd.3 source low.vss.sd.3 native_area auto
+  pin ground/low.vss.sd.3 source ground.rail native_area off
+  pin low.vss.sd.4 source low.vss.sd.4 native_area auto
+  pin ground/low.vss.sd.4 source ground.rail native_area off
+  pin low.vss.sd.5 source low.vss.sd.5 native_area auto
+  pin ground/low.vss.sd.5 source ground.rail native_area off
+  pin ground_join.pin source ground.rail native_area off
+  via ground_join m1 to m3 at ground_join.pin
+segments:
+  t.tail/pair.tail.sd.4.escape on m1: pair.tail.sd.4 down to t.tail/pair.tail.sd.4.via
+  t.tail/pair.tail.sd.5.escape on m1: pair.tail.sd.5 down to t.tail/pair.tail.sd.5.via
+  t.tail/pair.tail.sd.6.escape on m1: pair.tail.sd.6 down to t.tail/pair.tail.sd.6.via
+  t.tail/pair.tail.sd.4-pair.tail.sd.5 on m2: t.tail/pair.tail.sd.4.via right to t.tail/pair.tail.sd.5.via
+  t.tail/pair.tail.sd.5-pair.tail.sd.6 on m2: t.tail/pair.tail.sd.5.via right to t.tail/pair.tail.sd.6.via
+  t.tail/pair.tail.sd.6-tail_col on m2: t.tail/pair.tail.sd.6.via right to tail_join
+  ground/low.vss.sd.3.strap on m1: low.vss.sd.3 down to ground/low.vss.sd.3
+  ground/low.vss.sd.4.strap on m1: low.vss.sd.4 down to ground/low.vss.sd.4
+  ground/low.vss.sd.5.strap on m1: low.vss.sd.5 down to ground/low.vss.sd.5
+accesses:
+  t.tail/pair.tail.sd.4 of pair.tail.sd.4 at t.tail/pair.tail.sd.4.via down, envelope [t.tail/pair.tail.sd.4.via, t.tail/pair.tail.sd.5.via, t.tail/pair.tail.sd.6.via]
+  t.tail/pair.tail.sd.5 of pair.tail.sd.5 at t.tail/pair.tail.sd.5.via down, envelope [t.tail/pair.tail.sd.4.via, t.tail/pair.tail.sd.5.via, t.tail/pair.tail.sd.6.via]
+  t.tail/pair.tail.sd.6 of pair.tail.sd.6 at t.tail/pair.tail.sd.6.via down, envelope [t.tail/pair.tail.sd.4.via, t.tail/pair.tail.sd.5.via, t.tail/pair.tail.sd.6.via]
+orders:
+  above(pair, t)/row.pair/t.tail/pair.tail.sd.4-pair.tail.sd.5: row.pair above t.tail/pair.tail.sd.4-pair.tail.sd.5, own, labelled above(pair, t)
+  above(t, ground)/t.tail/pair.tail.sd.4-pair.tail.sd.5/row.ground: t.tail/pair.tail.sd.4-pair.tail.sd.5 above row.ground, own, labelled above(t, ground)
+withins:
+  left_end(ground), link, right_end(ground)/ground_join: ground_join within native.ground.rail, by its points, labelled left_end(ground), link, right_end(ground)
+provenance:
+  pair.tail.sd.4: most_gap_joins_none.stk:19:42: one of `pair`'s contacts of "tail"
+  t.tail/pair.tail.sd.4.via: most_gap_joins_none.stk:19:42: the via of the wire of "tail" on `t` over one of `pair`'s contacts of "tail"
+  pair.tail.sd.5: most_gap_joins_none.stk:19:42: one of `pair`'s contacts of "tail"
+  t.tail/pair.tail.sd.5.via: most_gap_joins_none.stk:19:42: the via of the wire of "tail" on `t` over one of `pair`'s contacts of "tail"
+  pair.tail.sd.6: most_gap_joins_none.stk:19:42: one of `pair`'s contacts of "tail"
+  t.tail/pair.tail.sd.6.via: most_gap_joins_none.stk:19:42: the via of the wire of "tail" on `t` over one of `pair`'s contacts of "tail"
+  tail_join: most_gap_joins_none.stk:19:66: the via where `tail_col` joins the wire of "tail" on `t`
+  low.vss.sd.3: most_gap_joins_none.stk:24:39: one of `low`'s contacts of "vss"
+  ground/low.vss.sd.3: most_gap_joins_none.stk:24:39: the pin of `ground` where one of `low`'s contacts of "vss" is strapped to it
+  low.vss.sd.4: most_gap_joins_none.stk:24:39: one of `low`'s contacts of "vss"
+  ground/low.vss.sd.4: most_gap_joins_none.stk:24:39: the pin of `ground` where one of `low`'s contacts of "vss" is strapped to it
+  low.vss.sd.5: most_gap_joins_none.stk:24:39: one of `low`'s contacts of "vss"
+  ground/low.vss.sd.5: most_gap_joins_none.stk:24:39: the pin of `ground` where one of `low`'s contacts of "vss" is strapped to it
+  ground_join.pin: most_gap_joins_none.stk:24:61: the pin of `ground` where `link` lands on `ground`
+  ground_join: most_gap_joins_none.stk:24:61: the via where `link` lands on `ground`
+  t.tail/pair.tail.sd.4.escape: most_gap_joins_none.stk:19:42: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t`
+  t.tail/pair.tail.sd.5.escape: most_gap_joins_none.stk:19:42: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t`
+  t.tail/pair.tail.sd.6.escape: most_gap_joins_none.stk:19:42: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t`
+  t.tail/pair.tail.sd.4-pair.tail.sd.5: most_gap_joins_none.stk:19:29: a piece of the wire of "tail" on `t`
+  t.tail/pair.tail.sd.5-pair.tail.sd.6: most_gap_joins_none.stk:19:29: a piece of the wire of "tail" on `t`
+  t.tail/pair.tail.sd.6-tail_col: most_gap_joins_none.stk:19:29: a piece of the wire of "tail" on `t`
+  ground/low.vss.sd.3.strap: most_gap_joins_none.stk:24:39: the strap on m1 from one of `low`'s contacts of "vss" to `ground`
+  ground/low.vss.sd.4.strap: most_gap_joins_none.stk:24:39: the strap on m1 from one of `low`'s contacts of "vss" to `ground`
+  ground/low.vss.sd.5.strap: most_gap_joins_none.stk:24:39: the strap on m1 from one of `low`'s contacts of "vss" to `ground`
+  t.tail/pair.tail.sd.4: most_gap_joins_none.stk:19:42: the access from the wire of "tail" on `t` to one of `pair`'s contacts of "tail"
+  t.tail/pair.tail.sd.5: most_gap_joins_none.stk:19:42: the access from the wire of "tail" on `t` to one of `pair`'s contacts of "tail"
+  t.tail/pair.tail.sd.6: most_gap_joins_none.stk:19:42: the access from the wire of "tail" on `t` to one of `pair`'s contacts of "tail"
+  above(pair, t)/row.pair/t.tail/pair.tail.sd.4-pair.tail.sd.5: most_gap_joins_none.stk:18:25: the order of `t` below `pair`, the nearest band above its row `low`
+  above(t, ground)/t.tail/pair.tail.sd.4-pair.tail.sd.5/row.ground: most_gap_joins_none.stk:18:25: the order of `t` above `ground`, the nearest band below its row `low`
+  left_end(ground), link, right_end(ground)/ground_join: most_gap_joins_none.stk:10:17: the hold of `link` within the width of `ground`, as `columns` writes it between the band's ends
+  native.pair.inn.gate.0: most_gap_joins_none.stk:14:17: the support of one of `pair`'s gate straps of "inn", as the rows place it
+  native.pair.inp.gate.1: most_gap_joins_none.stk:14:17: the support of one of `pair`'s gate straps of "inp", as the rows place it
+  native.pair.outn.sd.2: most_gap_joins_none.stk:14:17: the support of one of `pair`'s contacts of "outn", as the rows place it
+  native.pair.outp.sd.3: most_gap_joins_none.stk:14:17: the support of one of `pair`'s contacts of "outp", as the rows place it
+  native.pair.tail.sd.4: most_gap_joins_none.stk:14:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  native.pair.tail.sd.5: most_gap_joins_none.stk:14:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  native.pair.tail.sd.6: most_gap_joins_none.stk:14:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  row.pair: most_gap_joins_none.stk:14:17: the bound of `pair`, as the rows place it
+  metal.pair.inn: most_gap_joins_none.stk:14:17: the metal on "inn" of `pair`, as the rows place it
+  metal.pair.inp: most_gap_joins_none.stk:14:17: the metal on "inp" of `pair`, as the rows place it
+  metal.pair.outn: most_gap_joins_none.stk:14:17: the metal on "outn" of `pair`, as the rows place it
+  metal.pair.outp: most_gap_joins_none.stk:14:17: the metal on "outp" of `pair`, as the rows place it
+  metal.pair.tail: most_gap_joins_none.stk:14:17: the metal on "tail" of `pair`, as the rows place it
+  native.low.bias.gate.0: most_gap_joins_none.stk:15:17: the support of one of `low`'s gate straps of "bias", as the rows place it
+  native.low.outn.sd.1: most_gap_joins_none.stk:15:17: the support of one of `low`'s contacts of "outn", as the rows place it
+  native.low.outp.sd.2: most_gap_joins_none.stk:15:17: the support of one of `low`'s contacts of "outp", as the rows place it
+  native.low.vss.sd.3: most_gap_joins_none.stk:15:17: the support of one of `low`'s contacts of "vss", as the rows place it
+  native.low.vss.sd.4: most_gap_joins_none.stk:15:17: the support of one of `low`'s contacts of "vss", as the rows place it
+  native.low.vss.sd.5: most_gap_joins_none.stk:15:17: the support of one of `low`'s contacts of "vss", as the rows place it
+  row.low: most_gap_joins_none.stk:15:17: the bound of `low`, as the rows place it
+  metal.low.bias: most_gap_joins_none.stk:15:17: the metal on "bias" of `low`, as the rows place it
+  metal.low.outn: most_gap_joins_none.stk:15:17: the metal on "outn" of `low`, as the rows place it
+  metal.low.outp: most_gap_joins_none.stk:15:17: the metal on "outp" of `low`, as the rows place it
+  metal.low.vss: most_gap_joins_none.stk:15:17: the metal on "vss" of `low`, as the rows place it
+  native.ground.rail: most_gap_joins_none.stk:24:17: the rail of `ground`, as the rows place it
+  row.ground: most_gap_joins_none.stk:24:17: the bound of `ground`, as the rows place it
+  metal.ground.vss: most_gap_joins_none.stk:24:17: the metal on "vss" of `ground`, as the rows place it
+
+== most_gap_joins_wider_free.stk
+nodes:
+  pin pair.tail.sd.4 source pair.tail.sd.4 native_area auto
+  via t.tail/pair.tail.sd.4.via m1 to m2
+  pin pair.tail.sd.5 source pair.tail.sd.5 native_area auto
+  via t.tail/pair.tail.sd.5.via m1 to m2
+  pin pair.tail.sd.6 source pair.tail.sd.6 native_area auto
+  via t.tail/pair.tail.sd.6.via m1 to m2
+  via tail_join m2 to m3
+  pin low.vss.sd.3 source low.vss.sd.3 native_area auto
+  pin ground/low.vss.sd.3 source ground.rail native_area off
+  pin low.vss.sd.4 source low.vss.sd.4 native_area auto
+  pin ground/low.vss.sd.4 source ground.rail native_area off
+  pin low.vss.sd.5 source low.vss.sd.5 native_area auto
+  pin ground/low.vss.sd.5 source ground.rail native_area off
+  pin axis_join.pin source axis.rail native_area off
+  via axis_join m1 to m3 at axis_join.pin
+segments:
+  t.tail/pair.tail.sd.4.escape on m1: pair.tail.sd.4 down to t.tail/pair.tail.sd.4.via
+  t.tail/pair.tail.sd.5.escape on m1: pair.tail.sd.5 down to t.tail/pair.tail.sd.5.via
+  t.tail/pair.tail.sd.6.escape on m1: pair.tail.sd.6 down to t.tail/pair.tail.sd.6.via
+  t.tail/pair.tail.sd.4-pair.tail.sd.5 on m2: t.tail/pair.tail.sd.4.via right to t.tail/pair.tail.sd.5.via
+  t.tail/pair.tail.sd.5-pair.tail.sd.6 on m2: t.tail/pair.tail.sd.5.via right to t.tail/pair.tail.sd.6.via
+  t.tail/pair.tail.sd.6-tail_col on m2: t.tail/pair.tail.sd.6.via right to tail_join
+  ground/low.vss.sd.3.strap on m1: low.vss.sd.3 down to ground/low.vss.sd.3
+  ground/low.vss.sd.4.strap on m1: low.vss.sd.4 down to ground/low.vss.sd.4
+  ground/low.vss.sd.5.strap on m1: low.vss.sd.5 down to ground/low.vss.sd.5
+accesses:
+  t.tail/pair.tail.sd.4 of pair.tail.sd.4 at t.tail/pair.tail.sd.4.via down, envelope [t.tail/pair.tail.sd.4.via, t.tail/pair.tail.sd.5.via, t.tail/pair.tail.sd.6.via]
+  t.tail/pair.tail.sd.5 of pair.tail.sd.5 at t.tail/pair.tail.sd.5.via down, envelope [t.tail/pair.tail.sd.4.via, t.tail/pair.tail.sd.5.via, t.tail/pair.tail.sd.6.via]
+  t.tail/pair.tail.sd.6 of pair.tail.sd.6 at t.tail/pair.tail.sd.6.via down, envelope [t.tail/pair.tail.sd.4.via, t.tail/pair.tail.sd.5.via, t.tail/pair.tail.sd.6.via]
+orders:
+  above(pair, t)/row.pair/t.tail/pair.tail.sd.4-pair.tail.sd.5: row.pair above t.tail/pair.tail.sd.4-pair.tail.sd.5, own, labelled above(pair, t)
+  above(t, ground)/t.tail/pair.tail.sd.4-pair.tail.sd.5/row.ground: t.tail/pair.tail.sd.4-pair.tail.sd.5 above row.ground, own, labelled above(t, ground)
+withins:
+  left_end(axis), axis_link, right_end(axis)/axis_join: axis_join within native.axis.rail, by its points, labelled left_end(axis), axis_link, right_end(axis)
+distances:
+  most_gap(tail_join, axis_join, 500, why = "a bound that only a wider gap between pair and low meets"): tail_join and axis_join at most 500 nm apart up and down, labelled most_gap(tail_join, axis_join, 500, why = "a bound that only a wider gap between pair and low meets")
+provenance:
+  pair.tail.sd.4: most_gap_joins_wider_free.stk:19:42: one of `pair`'s contacts of "tail"
+  t.tail/pair.tail.sd.4.via: most_gap_joins_wider_free.stk:19:42: the via of the wire of "tail" on `t` over one of `pair`'s contacts of "tail"
+  pair.tail.sd.5: most_gap_joins_wider_free.stk:19:42: one of `pair`'s contacts of "tail"
+  t.tail/pair.tail.sd.5.via: most_gap_joins_wider_free.stk:19:42: the via of the wire of "tail" on `t` over one of `pair`'s contacts of "tail"
+  pair.tail.sd.6: most_gap_joins_wider_free.stk:19:42: one of `pair`'s contacts of "tail"
+  t.tail/pair.tail.sd.6.via: most_gap_joins_wider_free.stk:19:42: the via of the wire of "tail" on `t` over one of `pair`'s contacts of "tail"
+  tail_join: most_gap_joins_wider_free.stk:19:66: the via where `tail_col` joins the wire of "tail" on `t`
+  low.vss.sd.3: most_gap_joins_wider_free.stk:24:39: one of `low`'s contacts of "vss"
+  ground/low.vss.sd.3: most_gap_joins_wider_free.stk:24:39: the pin of `ground` where one of `low`'s contacts of "vss" is strapped to it
+  low.vss.sd.4: most_gap_joins_wider_free.stk:24:39: one of `low`'s contacts of "vss"
+  ground/low.vss.sd.4: most_gap_joins_wider_free.stk:24:39: the pin of `ground` where one of `low`'s contacts of "vss" is strapped to it
+  low.vss.sd.5: most_gap_joins_wider_free.stk:24:39: one of `low`'s contacts of "vss"
+  ground/low.vss.sd.5: most_gap_joins_wider_free.stk:24:39: the pin of `ground` where one of `low`'s contacts of "vss" is strapped to it
+  axis_join.pin: most_gap_joins_wider_free.stk:36:37: the pin of `axis` where `axis_link` lands on `axis`
+  axis_join: most_gap_joins_wider_free.stk:36:37: the via where `axis_link` lands on `axis`
+  t.tail/pair.tail.sd.4.escape: most_gap_joins_wider_free.stk:19:42: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t`
+  t.tail/pair.tail.sd.5.escape: most_gap_joins_wider_free.stk:19:42: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t`
+  t.tail/pair.tail.sd.6.escape: most_gap_joins_wider_free.stk:19:42: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t`
+  t.tail/pair.tail.sd.4-pair.tail.sd.5: most_gap_joins_wider_free.stk:19:29: a piece of the wire of "tail" on `t`
+  t.tail/pair.tail.sd.5-pair.tail.sd.6: most_gap_joins_wider_free.stk:19:29: a piece of the wire of "tail" on `t`
+  t.tail/pair.tail.sd.6-tail_col: most_gap_joins_wider_free.stk:19:29: a piece of the wire of "tail" on `t`
+  ground/low.vss.sd.3.strap: most_gap_joins_wider_free.stk:24:39: the strap on m1 from one of `low`'s contacts of "vss" to `ground`
+  ground/low.vss.sd.4.strap: most_gap_joins_wider_free.stk:24:39: the strap on m1 from one of `low`'s contacts of "vss" to `ground`
+  ground/low.vss.sd.5.strap: most_gap_joins_wider_free.stk:24:39: the strap on m1 from one of `low`'s contacts of "vss" to `ground`
+  t.tail/pair.tail.sd.4: most_gap_joins_wider_free.stk:19:42: the access from the wire of "tail" on `t` to one of `pair`'s contacts of "tail"
+  t.tail/pair.tail.sd.5: most_gap_joins_wider_free.stk:19:42: the access from the wire of "tail" on `t` to one of `pair`'s contacts of "tail"
+  t.tail/pair.tail.sd.6: most_gap_joins_wider_free.stk:19:42: the access from the wire of "tail" on `t` to one of `pair`'s contacts of "tail"
+  above(pair, t)/row.pair/t.tail/pair.tail.sd.4-pair.tail.sd.5: most_gap_joins_wider_free.stk:18:25: the order of `t` below `pair`, the nearest band above its row `low`
+  above(t, ground)/t.tail/pair.tail.sd.4-pair.tail.sd.5/row.ground: most_gap_joins_wider_free.stk:18:25: the order of `t` above `ground`, the nearest band below its row `low`
+  left_end(axis), axis_link, right_end(axis)/axis_join: most_gap_joins_wider_free.stk:30:17: the hold of `axis_link` within the width of `axis`, as `columns` writes it between the band's ends
+  most_gap(tail_join, axis_join, 500, why = "a bound that only a wider gap between pair and low meets"): most_gap_joins_wider_free.stk:45:9: the bound of `tail_join` and `axis_join` at most 500 nm apart up and down, as the statement writes it
+  native.roof.rail: most_gap_joins_wider_free.stk:13:17: the rail of `roof`, as the rows place it
+  row.roof: most_gap_joins_wider_free.stk:13:17: the bound of `roof`, as the rows place it
+  metal.roof.vss: most_gap_joins_wider_free.stk:13:17: the metal on "vss" of `roof`, as the rows place it
+  native.pair.inn.gate.0: most_gap_joins_wider_free.stk:14:17: the support of one of `pair`'s gate straps of "inn", as the rows place it
+  native.pair.inp.gate.1: most_gap_joins_wider_free.stk:14:17: the support of one of `pair`'s gate straps of "inp", as the rows place it
+  native.pair.outn.sd.2: most_gap_joins_wider_free.stk:14:17: the support of one of `pair`'s contacts of "outn", as the rows place it
+  native.pair.outp.sd.3: most_gap_joins_wider_free.stk:14:17: the support of one of `pair`'s contacts of "outp", as the rows place it
+  native.pair.tail.sd.4: most_gap_joins_wider_free.stk:14:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  native.pair.tail.sd.5: most_gap_joins_wider_free.stk:14:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  native.pair.tail.sd.6: most_gap_joins_wider_free.stk:14:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  row.pair: most_gap_joins_wider_free.stk:14:17: the bound of `pair`, as the rows place it
+  metal.pair.inn: most_gap_joins_wider_free.stk:14:17: the metal on "inn" of `pair`, as the rows place it
+  metal.pair.inp: most_gap_joins_wider_free.stk:14:17: the metal on "inp" of `pair`, as the rows place it
+  metal.pair.outn: most_gap_joins_wider_free.stk:14:17: the metal on "outn" of `pair`, as the rows place it
+  metal.pair.outp: most_gap_joins_wider_free.stk:14:17: the metal on "outp" of `pair`, as the rows place it
+  metal.pair.tail: most_gap_joins_wider_free.stk:14:17: the metal on "tail" of `pair`, as the rows place it
+  native.low.bias.gate.0: most_gap_joins_wider_free.stk:15:17: the support of one of `low`'s gate straps of "bias", as the rows place it
+  native.low.outn.sd.1: most_gap_joins_wider_free.stk:15:17: the support of one of `low`'s contacts of "outn", as the rows place it
+  native.low.outp.sd.2: most_gap_joins_wider_free.stk:15:17: the support of one of `low`'s contacts of "outp", as the rows place it
+  native.low.vss.sd.3: most_gap_joins_wider_free.stk:15:17: the support of one of `low`'s contacts of "vss", as the rows place it
+  native.low.vss.sd.4: most_gap_joins_wider_free.stk:15:17: the support of one of `low`'s contacts of "vss", as the rows place it
+  native.low.vss.sd.5: most_gap_joins_wider_free.stk:15:17: the support of one of `low`'s contacts of "vss", as the rows place it
+  row.low: most_gap_joins_wider_free.stk:15:17: the bound of `low`, as the rows place it
+  metal.low.bias: most_gap_joins_wider_free.stk:15:17: the metal on "bias" of `low`, as the rows place it
+  metal.low.outn: most_gap_joins_wider_free.stk:15:17: the metal on "outn" of `low`, as the rows place it
+  metal.low.outp: most_gap_joins_wider_free.stk:15:17: the metal on "outp" of `low`, as the rows place it
+  metal.low.vss: most_gap_joins_wider_free.stk:15:17: the metal on "vss" of `low`, as the rows place it
+  native.ground.rail: most_gap_joins_wider_free.stk:24:17: the rail of `ground`, as the rows place it
+  row.ground: most_gap_joins_wider_free.stk:24:17: the bound of `ground`, as the rows place it
+  metal.ground.vss: most_gap_joins_wider_free.stk:24:17: the metal on "vss" of `ground`, as the rows place it
+  native.crown.rail: most_gap_joins_wider_free.stk:34:17: the rail of `crown`, as the rows place it
+  row.crown: most_gap_joins_wider_free.stk:34:17: the bound of `crown`, as the rows place it
+  metal.crown.vss: most_gap_joins_wider_free.stk:34:17: the metal on "vss" of `crown`, as the rows place it
+  native.high.bias.gate.0: most_gap_joins_wider_free.stk:35:17: the support of one of `high`'s gate straps of "bias", as the rows place it
+  native.high.outn.sd.1: most_gap_joins_wider_free.stk:35:17: the support of one of `high`'s contacts of "outn", as the rows place it
+  native.high.outp.sd.2: most_gap_joins_wider_free.stk:35:17: the support of one of `high`'s contacts of "outp", as the rows place it
+  native.high.vss.sd.3: most_gap_joins_wider_free.stk:35:17: the support of one of `high`'s contacts of "vss", as the rows place it
+  native.high.vss.sd.4: most_gap_joins_wider_free.stk:35:17: the support of one of `high`'s contacts of "vss", as the rows place it
+  native.high.vss.sd.5: most_gap_joins_wider_free.stk:35:17: the support of one of `high`'s contacts of "vss", as the rows place it
+  row.high: most_gap_joins_wider_free.stk:35:17: the bound of `high`, as the rows place it
+  metal.high.bias: most_gap_joins_wider_free.stk:35:17: the metal on "bias" of `high`, as the rows place it
+  metal.high.outn: most_gap_joins_wider_free.stk:35:17: the metal on "outn" of `high`, as the rows place it
+  metal.high.outp: most_gap_joins_wider_free.stk:35:17: the metal on "outp" of `high`, as the rows place it
+  metal.high.vss: most_gap_joins_wider_free.stk:35:17: the metal on "vss" of `high`, as the rows place it
+  native.axis.rail: most_gap_joins_wider_free.stk:36:17: the rail of `axis`, as the rows place it
+  row.axis: most_gap_joins_wider_free.stk:36:17: the bound of `axis`, as the rows place it
+  metal.axis.vss: most_gap_joins_wider_free.stk:36:17: the metal on "vss" of `axis`, as the rows place it
+  native.base.bias.gate.0: most_gap_joins_wider_free.stk:37:17: the support of one of `base`'s gate straps of "bias", as the rows place it
+  native.base.tail.sd.1: most_gap_joins_wider_free.stk:37:17: the support of one of `base`'s contacts of "tail", as the rows place it
+  native.base.vss.sd.2: most_gap_joins_wider_free.stk:37:17: the support of one of `base`'s contacts of "vss", as the rows place it
+  row.base: most_gap_joins_wider_free.stk:37:17: the bound of `base`, as the rows place it
+  metal.base.bias: most_gap_joins_wider_free.stk:37:17: the metal on "bias" of `base`, as the rows place it
+  metal.base.tail: most_gap_joins_wider_free.stk:37:17: the metal on "tail" of `base`, as the rows place it
+  metal.base.vss: most_gap_joins_wider_free.stk:37:17: the metal on "vss" of `base`, as the rows place it
+
+== most_gap_joins_wider_pinned.stk
+nodes:
+  pin pair.tail.sd.4 source pair.tail.sd.4 native_area auto
+  via t.tail/pair.tail.sd.4.via m1 to m2
+  pin pair.tail.sd.5 source pair.tail.sd.5 native_area auto
+  via t.tail/pair.tail.sd.5.via m1 to m2
+  pin pair.tail.sd.6 source pair.tail.sd.6 native_area auto
+  via t.tail/pair.tail.sd.6.via m1 to m2
+  via tail_join m2 to m3
+  pin low.vss.sd.3 source low.vss.sd.3 native_area auto
+  pin ground/low.vss.sd.3 source ground.rail native_area off
+  pin low.vss.sd.4 source low.vss.sd.4 native_area auto
+  pin ground/low.vss.sd.4 source ground.rail native_area off
+  pin low.vss.sd.5 source low.vss.sd.5 native_area auto
+  pin ground/low.vss.sd.5 source ground.rail native_area off
+  pin axis_join.pin source axis.rail native_area off
+  via axis_join m1 to m3 at axis_join.pin
+segments:
+  t.tail/pair.tail.sd.4.escape on m1: pair.tail.sd.4 down to t.tail/pair.tail.sd.4.via
+  t.tail/pair.tail.sd.5.escape on m1: pair.tail.sd.5 down to t.tail/pair.tail.sd.5.via
+  t.tail/pair.tail.sd.6.escape on m1: pair.tail.sd.6 down to t.tail/pair.tail.sd.6.via
+  t.tail/pair.tail.sd.4-pair.tail.sd.5 on m2: t.tail/pair.tail.sd.4.via right to t.tail/pair.tail.sd.5.via
+  t.tail/pair.tail.sd.5-pair.tail.sd.6 on m2: t.tail/pair.tail.sd.5.via right to t.tail/pair.tail.sd.6.via
+  t.tail/pair.tail.sd.6-tail_col on m2: t.tail/pair.tail.sd.6.via right to tail_join
+  ground/low.vss.sd.3.strap on m1: low.vss.sd.3 down to ground/low.vss.sd.3
+  ground/low.vss.sd.4.strap on m1: low.vss.sd.4 down to ground/low.vss.sd.4
+  ground/low.vss.sd.5.strap on m1: low.vss.sd.5 down to ground/low.vss.sd.5
+accesses:
+  t.tail/pair.tail.sd.4 of pair.tail.sd.4 at t.tail/pair.tail.sd.4.via down, envelope [t.tail/pair.tail.sd.4.via, t.tail/pair.tail.sd.5.via, t.tail/pair.tail.sd.6.via]
+  t.tail/pair.tail.sd.5 of pair.tail.sd.5 at t.tail/pair.tail.sd.5.via down, envelope [t.tail/pair.tail.sd.4.via, t.tail/pair.tail.sd.5.via, t.tail/pair.tail.sd.6.via]
+  t.tail/pair.tail.sd.6 of pair.tail.sd.6 at t.tail/pair.tail.sd.6.via down, envelope [t.tail/pair.tail.sd.4.via, t.tail/pair.tail.sd.5.via, t.tail/pair.tail.sd.6.via]
+orders:
+  above(pair, t)/row.pair/t.tail/pair.tail.sd.4-pair.tail.sd.5: row.pair above t.tail/pair.tail.sd.4-pair.tail.sd.5, own, labelled above(pair, t)
+  above(t, ground)/t.tail/pair.tail.sd.4-pair.tail.sd.5/row.ground: t.tail/pair.tail.sd.4-pair.tail.sd.5 above row.ground, own, labelled above(t, ground)
+withins:
+  left_end(axis), axis_link, right_end(axis)/axis_join: axis_join within native.axis.rail, by its points, labelled left_end(axis), axis_link, right_end(axis)
+distances:
+  most_gap(tail_join, axis_join, 500, why = "a bound that only a wider gap between pair and low meets"): tail_join and axis_join at most 500 nm apart up and down, labelled most_gap(tail_join, axis_join, 500, why = "a bound that only a wider gap between pair and low meets")
+provenance:
+  pair.tail.sd.4: most_gap_joins_wider_pinned.stk:19:42: one of `pair`'s contacts of "tail"
+  t.tail/pair.tail.sd.4.via: most_gap_joins_wider_pinned.stk:19:42: the via of the wire of "tail" on `t` over one of `pair`'s contacts of "tail"
+  pair.tail.sd.5: most_gap_joins_wider_pinned.stk:19:42: one of `pair`'s contacts of "tail"
+  t.tail/pair.tail.sd.5.via: most_gap_joins_wider_pinned.stk:19:42: the via of the wire of "tail" on `t` over one of `pair`'s contacts of "tail"
+  pair.tail.sd.6: most_gap_joins_wider_pinned.stk:19:42: one of `pair`'s contacts of "tail"
+  t.tail/pair.tail.sd.6.via: most_gap_joins_wider_pinned.stk:19:42: the via of the wire of "tail" on `t` over one of `pair`'s contacts of "tail"
+  tail_join: most_gap_joins_wider_pinned.stk:19:66: the via where `tail_col` joins the wire of "tail" on `t`
+  low.vss.sd.3: most_gap_joins_wider_pinned.stk:24:39: one of `low`'s contacts of "vss"
+  ground/low.vss.sd.3: most_gap_joins_wider_pinned.stk:24:39: the pin of `ground` where one of `low`'s contacts of "vss" is strapped to it
+  low.vss.sd.4: most_gap_joins_wider_pinned.stk:24:39: one of `low`'s contacts of "vss"
+  ground/low.vss.sd.4: most_gap_joins_wider_pinned.stk:24:39: the pin of `ground` where one of `low`'s contacts of "vss" is strapped to it
+  low.vss.sd.5: most_gap_joins_wider_pinned.stk:24:39: one of `low`'s contacts of "vss"
+  ground/low.vss.sd.5: most_gap_joins_wider_pinned.stk:24:39: the pin of `ground` where one of `low`'s contacts of "vss" is strapped to it
+  axis_join.pin: most_gap_joins_wider_pinned.stk:36:37: the pin of `axis` where `axis_link` lands on `axis`
+  axis_join: most_gap_joins_wider_pinned.stk:36:37: the via where `axis_link` lands on `axis`
+  t.tail/pair.tail.sd.4.escape: most_gap_joins_wider_pinned.stk:19:42: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t`
+  t.tail/pair.tail.sd.5.escape: most_gap_joins_wider_pinned.stk:19:42: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t`
+  t.tail/pair.tail.sd.6.escape: most_gap_joins_wider_pinned.stk:19:42: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t`
+  t.tail/pair.tail.sd.4-pair.tail.sd.5: most_gap_joins_wider_pinned.stk:19:29: a piece of the wire of "tail" on `t`
+  t.tail/pair.tail.sd.5-pair.tail.sd.6: most_gap_joins_wider_pinned.stk:19:29: a piece of the wire of "tail" on `t`
+  t.tail/pair.tail.sd.6-tail_col: most_gap_joins_wider_pinned.stk:19:29: a piece of the wire of "tail" on `t`
+  ground/low.vss.sd.3.strap: most_gap_joins_wider_pinned.stk:24:39: the strap on m1 from one of `low`'s contacts of "vss" to `ground`
+  ground/low.vss.sd.4.strap: most_gap_joins_wider_pinned.stk:24:39: the strap on m1 from one of `low`'s contacts of "vss" to `ground`
+  ground/low.vss.sd.5.strap: most_gap_joins_wider_pinned.stk:24:39: the strap on m1 from one of `low`'s contacts of "vss" to `ground`
+  t.tail/pair.tail.sd.4: most_gap_joins_wider_pinned.stk:19:42: the access from the wire of "tail" on `t` to one of `pair`'s contacts of "tail"
+  t.tail/pair.tail.sd.5: most_gap_joins_wider_pinned.stk:19:42: the access from the wire of "tail" on `t` to one of `pair`'s contacts of "tail"
+  t.tail/pair.tail.sd.6: most_gap_joins_wider_pinned.stk:19:42: the access from the wire of "tail" on `t` to one of `pair`'s contacts of "tail"
+  above(pair, t)/row.pair/t.tail/pair.tail.sd.4-pair.tail.sd.5: most_gap_joins_wider_pinned.stk:18:25: the order of `t` below `pair`, the nearest band above its row `low`
+  above(t, ground)/t.tail/pair.tail.sd.4-pair.tail.sd.5/row.ground: most_gap_joins_wider_pinned.stk:18:25: the order of `t` above `ground`, the nearest band below its row `low`
+  left_end(axis), axis_link, right_end(axis)/axis_join: most_gap_joins_wider_pinned.stk:30:17: the hold of `axis_link` within the width of `axis`, as `columns` writes it between the band's ends
+  most_gap(tail_join, axis_join, 500, why = "a bound that only a wider gap between pair and low meets"): most_gap_joins_wider_pinned.stk:46:9: the bound of `tail_join` and `axis_join` at most 500 nm apart up and down, as the statement writes it
+  native.roof.rail: most_gap_joins_wider_pinned.stk:13:17: the rail of `roof`, as the rows place it
+  row.roof: most_gap_joins_wider_pinned.stk:13:17: the bound of `roof`, as the rows place it
+  metal.roof.vss: most_gap_joins_wider_pinned.stk:13:17: the metal on "vss" of `roof`, as the rows place it
+  native.pair.inn.gate.0: most_gap_joins_wider_pinned.stk:14:17: the support of one of `pair`'s gate straps of "inn", as the rows place it
+  native.pair.inp.gate.1: most_gap_joins_wider_pinned.stk:14:17: the support of one of `pair`'s gate straps of "inp", as the rows place it
+  native.pair.outn.sd.2: most_gap_joins_wider_pinned.stk:14:17: the support of one of `pair`'s contacts of "outn", as the rows place it
+  native.pair.outp.sd.3: most_gap_joins_wider_pinned.stk:14:17: the support of one of `pair`'s contacts of "outp", as the rows place it
+  native.pair.tail.sd.4: most_gap_joins_wider_pinned.stk:14:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  native.pair.tail.sd.5: most_gap_joins_wider_pinned.stk:14:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  native.pair.tail.sd.6: most_gap_joins_wider_pinned.stk:14:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  row.pair: most_gap_joins_wider_pinned.stk:14:17: the bound of `pair`, as the rows place it
+  metal.pair.inn: most_gap_joins_wider_pinned.stk:14:17: the metal on "inn" of `pair`, as the rows place it
+  metal.pair.inp: most_gap_joins_wider_pinned.stk:14:17: the metal on "inp" of `pair`, as the rows place it
+  metal.pair.outn: most_gap_joins_wider_pinned.stk:14:17: the metal on "outn" of `pair`, as the rows place it
+  metal.pair.outp: most_gap_joins_wider_pinned.stk:14:17: the metal on "outp" of `pair`, as the rows place it
+  metal.pair.tail: most_gap_joins_wider_pinned.stk:14:17: the metal on "tail" of `pair`, as the rows place it
+  native.low.bias.gate.0: most_gap_joins_wider_pinned.stk:15:17: the support of one of `low`'s gate straps of "bias", as the rows place it
+  native.low.outn.sd.1: most_gap_joins_wider_pinned.stk:15:17: the support of one of `low`'s contacts of "outn", as the rows place it
+  native.low.outp.sd.2: most_gap_joins_wider_pinned.stk:15:17: the support of one of `low`'s contacts of "outp", as the rows place it
+  native.low.vss.sd.3: most_gap_joins_wider_pinned.stk:15:17: the support of one of `low`'s contacts of "vss", as the rows place it
+  native.low.vss.sd.4: most_gap_joins_wider_pinned.stk:15:17: the support of one of `low`'s contacts of "vss", as the rows place it
+  native.low.vss.sd.5: most_gap_joins_wider_pinned.stk:15:17: the support of one of `low`'s contacts of "vss", as the rows place it
+  row.low: most_gap_joins_wider_pinned.stk:15:17: the bound of `low`, as the rows place it
+  metal.low.bias: most_gap_joins_wider_pinned.stk:15:17: the metal on "bias" of `low`, as the rows place it
+  metal.low.outn: most_gap_joins_wider_pinned.stk:15:17: the metal on "outn" of `low`, as the rows place it
+  metal.low.outp: most_gap_joins_wider_pinned.stk:15:17: the metal on "outp" of `low`, as the rows place it
+  metal.low.vss: most_gap_joins_wider_pinned.stk:15:17: the metal on "vss" of `low`, as the rows place it
+  native.ground.rail: most_gap_joins_wider_pinned.stk:24:17: the rail of `ground`, as the rows place it
+  row.ground: most_gap_joins_wider_pinned.stk:24:17: the bound of `ground`, as the rows place it
+  metal.ground.vss: most_gap_joins_wider_pinned.stk:24:17: the metal on "vss" of `ground`, as the rows place it
+  native.crown.rail: most_gap_joins_wider_pinned.stk:34:17: the rail of `crown`, as the rows place it
+  row.crown: most_gap_joins_wider_pinned.stk:34:17: the bound of `crown`, as the rows place it
+  metal.crown.vss: most_gap_joins_wider_pinned.stk:34:17: the metal on "vss" of `crown`, as the rows place it
+  native.high.bias.gate.0: most_gap_joins_wider_pinned.stk:35:17: the support of one of `high`'s gate straps of "bias", as the rows place it
+  native.high.outn.sd.1: most_gap_joins_wider_pinned.stk:35:17: the support of one of `high`'s contacts of "outn", as the rows place it
+  native.high.outp.sd.2: most_gap_joins_wider_pinned.stk:35:17: the support of one of `high`'s contacts of "outp", as the rows place it
+  native.high.vss.sd.3: most_gap_joins_wider_pinned.stk:35:17: the support of one of `high`'s contacts of "vss", as the rows place it
+  native.high.vss.sd.4: most_gap_joins_wider_pinned.stk:35:17: the support of one of `high`'s contacts of "vss", as the rows place it
+  native.high.vss.sd.5: most_gap_joins_wider_pinned.stk:35:17: the support of one of `high`'s contacts of "vss", as the rows place it
+  row.high: most_gap_joins_wider_pinned.stk:35:17: the bound of `high`, as the rows place it
+  metal.high.bias: most_gap_joins_wider_pinned.stk:35:17: the metal on "bias" of `high`, as the rows place it
+  metal.high.outn: most_gap_joins_wider_pinned.stk:35:17: the metal on "outn" of `high`, as the rows place it
+  metal.high.outp: most_gap_joins_wider_pinned.stk:35:17: the metal on "outp" of `high`, as the rows place it
+  metal.high.vss: most_gap_joins_wider_pinned.stk:35:17: the metal on "vss" of `high`, as the rows place it
+  native.axis.rail: most_gap_joins_wider_pinned.stk:36:17: the rail of `axis`, as the rows place it
+  row.axis: most_gap_joins_wider_pinned.stk:36:17: the bound of `axis`, as the rows place it
+  metal.axis.vss: most_gap_joins_wider_pinned.stk:36:17: the metal on "vss" of `axis`, as the rows place it
+  native.base.bias.gate.0: most_gap_joins_wider_pinned.stk:37:17: the support of one of `base`'s gate straps of "bias", as the rows place it
+  native.base.tail.sd.1: most_gap_joins_wider_pinned.stk:37:17: the support of one of `base`'s contacts of "tail", as the rows place it
+  native.base.vss.sd.2: most_gap_joins_wider_pinned.stk:37:17: the support of one of `base`'s contacts of "vss", as the rows place it
+  row.base: most_gap_joins_wider_pinned.stk:37:17: the bound of `base`, as the rows place it
+  metal.base.bias: most_gap_joins_wider_pinned.stk:37:17: the metal on "bias" of `base`, as the rows place it
+  metal.base.tail: most_gap_joins_wider_pinned.stk:37:17: the metal on "tail" of `base`, as the rows place it
+  metal.base.vss: most_gap_joins_wider_pinned.stk:37:17: the metal on "vss" of `base`, as the rows place it
+
+== most_gap_joins_wider_room.stk
+nodes:
+  pin pair.tail.sd.4 source pair.tail.sd.4 native_area auto
+  via t.tail/pair.tail.sd.4.via m1 to m2
+  pin pair.tail.sd.5 source pair.tail.sd.5 native_area auto
+  via t.tail/pair.tail.sd.5.via m1 to m2
+  pin pair.tail.sd.6 source pair.tail.sd.6 native_area auto
+  via t.tail/pair.tail.sd.6.via m1 to m2
+  via tail_join m2 to m3
+  pin low.vss.sd.3 source low.vss.sd.3 native_area auto
+  pin ground/low.vss.sd.3 source ground.rail native_area off
+  pin low.vss.sd.4 source low.vss.sd.4 native_area auto
+  pin ground/low.vss.sd.4 source ground.rail native_area off
+  pin low.vss.sd.5 source low.vss.sd.5 native_area auto
+  pin ground/low.vss.sd.5 source ground.rail native_area off
+  pin axis_join.pin source axis.rail native_area off
+  via axis_join m1 to m3 at axis_join.pin
+segments:
+  t.tail/pair.tail.sd.4.escape on m1: pair.tail.sd.4 down to t.tail/pair.tail.sd.4.via
+  t.tail/pair.tail.sd.5.escape on m1: pair.tail.sd.5 down to t.tail/pair.tail.sd.5.via
+  t.tail/pair.tail.sd.6.escape on m1: pair.tail.sd.6 down to t.tail/pair.tail.sd.6.via
+  t.tail/pair.tail.sd.4-pair.tail.sd.5 on m2: t.tail/pair.tail.sd.4.via right to t.tail/pair.tail.sd.5.via
+  t.tail/pair.tail.sd.5-pair.tail.sd.6 on m2: t.tail/pair.tail.sd.5.via right to t.tail/pair.tail.sd.6.via
+  t.tail/pair.tail.sd.6-tail_col on m2: t.tail/pair.tail.sd.6.via right to tail_join
+  ground/low.vss.sd.3.strap on m1: low.vss.sd.3 down to ground/low.vss.sd.3
+  ground/low.vss.sd.4.strap on m1: low.vss.sd.4 down to ground/low.vss.sd.4
+  ground/low.vss.sd.5.strap on m1: low.vss.sd.5 down to ground/low.vss.sd.5
+accesses:
+  t.tail/pair.tail.sd.4 of pair.tail.sd.4 at t.tail/pair.tail.sd.4.via down, envelope [t.tail/pair.tail.sd.4.via, t.tail/pair.tail.sd.5.via, t.tail/pair.tail.sd.6.via]
+  t.tail/pair.tail.sd.5 of pair.tail.sd.5 at t.tail/pair.tail.sd.5.via down, envelope [t.tail/pair.tail.sd.4.via, t.tail/pair.tail.sd.5.via, t.tail/pair.tail.sd.6.via]
+  t.tail/pair.tail.sd.6 of pair.tail.sd.6 at t.tail/pair.tail.sd.6.via down, envelope [t.tail/pair.tail.sd.4.via, t.tail/pair.tail.sd.5.via, t.tail/pair.tail.sd.6.via]
+orders:
+  above(pair, t)/row.pair/t.tail/pair.tail.sd.4-pair.tail.sd.5: row.pair above t.tail/pair.tail.sd.4-pair.tail.sd.5, own, labelled above(pair, t)
+  above(t, ground)/t.tail/pair.tail.sd.4-pair.tail.sd.5/row.ground: t.tail/pair.tail.sd.4-pair.tail.sd.5 above row.ground, own, labelled above(t, ground)
+withins:
+  left_end(axis), axis_link, right_end(axis)/axis_join: axis_join within native.axis.rail, by its points, labelled left_end(axis), axis_link, right_end(axis)
+distances:
+  most_gap(tail_join, axis_join, 500, why = "a bound that only a wider gap between pair and low meets"): tail_join and axis_join at most 500 nm apart up and down, labelled most_gap(tail_join, axis_join, 500, why = "a bound that only a wider gap between pair and low meets")
+provenance:
+  pair.tail.sd.4: most_gap_joins_wider_room.stk:21:42: one of `pair`'s contacts of "tail"
+  t.tail/pair.tail.sd.4.via: most_gap_joins_wider_room.stk:21:42: the via of the wire of "tail" on `t` over one of `pair`'s contacts of "tail"
+  pair.tail.sd.5: most_gap_joins_wider_room.stk:21:42: one of `pair`'s contacts of "tail"
+  t.tail/pair.tail.sd.5.via: most_gap_joins_wider_room.stk:21:42: the via of the wire of "tail" on `t` over one of `pair`'s contacts of "tail"
+  pair.tail.sd.6: most_gap_joins_wider_room.stk:21:42: one of `pair`'s contacts of "tail"
+  t.tail/pair.tail.sd.6.via: most_gap_joins_wider_room.stk:21:42: the via of the wire of "tail" on `t` over one of `pair`'s contacts of "tail"
+  tail_join: most_gap_joins_wider_room.stk:21:66: the via where `tail_col` joins the wire of "tail" on `t`
+  low.vss.sd.3: most_gap_joins_wider_room.stk:26:39: one of `low`'s contacts of "vss"
+  ground/low.vss.sd.3: most_gap_joins_wider_room.stk:26:39: the pin of `ground` where one of `low`'s contacts of "vss" is strapped to it
+  low.vss.sd.4: most_gap_joins_wider_room.stk:26:39: one of `low`'s contacts of "vss"
+  ground/low.vss.sd.4: most_gap_joins_wider_room.stk:26:39: the pin of `ground` where one of `low`'s contacts of "vss" is strapped to it
+  low.vss.sd.5: most_gap_joins_wider_room.stk:26:39: one of `low`'s contacts of "vss"
+  ground/low.vss.sd.5: most_gap_joins_wider_room.stk:26:39: the pin of `ground` where one of `low`'s contacts of "vss" is strapped to it
+  axis_join.pin: most_gap_joins_wider_room.stk:38:37: the pin of `axis` where `axis_link` lands on `axis`
+  axis_join: most_gap_joins_wider_room.stk:38:37: the via where `axis_link` lands on `axis`
+  t.tail/pair.tail.sd.4.escape: most_gap_joins_wider_room.stk:21:42: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t`
+  t.tail/pair.tail.sd.5.escape: most_gap_joins_wider_room.stk:21:42: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t`
+  t.tail/pair.tail.sd.6.escape: most_gap_joins_wider_room.stk:21:42: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t`
+  t.tail/pair.tail.sd.4-pair.tail.sd.5: most_gap_joins_wider_room.stk:21:29: a piece of the wire of "tail" on `t`
+  t.tail/pair.tail.sd.5-pair.tail.sd.6: most_gap_joins_wider_room.stk:21:29: a piece of the wire of "tail" on `t`
+  t.tail/pair.tail.sd.6-tail_col: most_gap_joins_wider_room.stk:21:29: a piece of the wire of "tail" on `t`
+  ground/low.vss.sd.3.strap: most_gap_joins_wider_room.stk:26:39: the strap on m1 from one of `low`'s contacts of "vss" to `ground`
+  ground/low.vss.sd.4.strap: most_gap_joins_wider_room.stk:26:39: the strap on m1 from one of `low`'s contacts of "vss" to `ground`
+  ground/low.vss.sd.5.strap: most_gap_joins_wider_room.stk:26:39: the strap on m1 from one of `low`'s contacts of "vss" to `ground`
+  t.tail/pair.tail.sd.4: most_gap_joins_wider_room.stk:21:42: the access from the wire of "tail" on `t` to one of `pair`'s contacts of "tail"
+  t.tail/pair.tail.sd.5: most_gap_joins_wider_room.stk:21:42: the access from the wire of "tail" on `t` to one of `pair`'s contacts of "tail"
+  t.tail/pair.tail.sd.6: most_gap_joins_wider_room.stk:21:42: the access from the wire of "tail" on `t` to one of `pair`'s contacts of "tail"
+  above(pair, t)/row.pair/t.tail/pair.tail.sd.4-pair.tail.sd.5: most_gap_joins_wider_room.stk:20:25: the order of `t` below `pair`, the nearest band above its row `low`
+  above(t, ground)/t.tail/pair.tail.sd.4-pair.tail.sd.5/row.ground: most_gap_joins_wider_room.stk:20:25: the order of `t` above `ground`, the nearest band below its row `low`
+  left_end(axis), axis_link, right_end(axis)/axis_join: most_gap_joins_wider_room.stk:32:17: the hold of `axis_link` within the width of `axis`, as `columns` writes it between the band's ends
+  most_gap(tail_join, axis_join, 500, why = "a bound that only a wider gap between pair and low meets"): most_gap_joins_wider_room.stk:48:9: the bound of `tail_join` and `axis_join` at most 500 nm apart up and down, as the statement writes it
+  native.roof.rail: most_gap_joins_wider_room.stk:15:17: the rail of `roof`, as the rows place it
+  row.roof: most_gap_joins_wider_room.stk:15:17: the bound of `roof`, as the rows place it
+  metal.roof.vss: most_gap_joins_wider_room.stk:15:17: the metal on "vss" of `roof`, as the rows place it
+  native.pair.inn.gate.0: most_gap_joins_wider_room.stk:16:17: the support of one of `pair`'s gate straps of "inn", as the rows place it
+  native.pair.inp.gate.1: most_gap_joins_wider_room.stk:16:17: the support of one of `pair`'s gate straps of "inp", as the rows place it
+  native.pair.outn.sd.2: most_gap_joins_wider_room.stk:16:17: the support of one of `pair`'s contacts of "outn", as the rows place it
+  native.pair.outp.sd.3: most_gap_joins_wider_room.stk:16:17: the support of one of `pair`'s contacts of "outp", as the rows place it
+  native.pair.tail.sd.4: most_gap_joins_wider_room.stk:16:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  native.pair.tail.sd.5: most_gap_joins_wider_room.stk:16:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  native.pair.tail.sd.6: most_gap_joins_wider_room.stk:16:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  row.pair: most_gap_joins_wider_room.stk:16:17: the bound of `pair`, as the rows place it
+  metal.pair.inn: most_gap_joins_wider_room.stk:16:17: the metal on "inn" of `pair`, as the rows place it
+  metal.pair.inp: most_gap_joins_wider_room.stk:16:17: the metal on "inp" of `pair`, as the rows place it
+  metal.pair.outn: most_gap_joins_wider_room.stk:16:17: the metal on "outn" of `pair`, as the rows place it
+  metal.pair.outp: most_gap_joins_wider_room.stk:16:17: the metal on "outp" of `pair`, as the rows place it
+  metal.pair.tail: most_gap_joins_wider_room.stk:16:17: the metal on "tail" of `pair`, as the rows place it
+  native.low.bias.gate.0: most_gap_joins_wider_room.stk:17:17: the support of one of `low`'s gate straps of "bias", as the rows place it
+  native.low.outn.sd.1: most_gap_joins_wider_room.stk:17:17: the support of one of `low`'s contacts of "outn", as the rows place it
+  native.low.outp.sd.2: most_gap_joins_wider_room.stk:17:17: the support of one of `low`'s contacts of "outp", as the rows place it
+  native.low.vss.sd.3: most_gap_joins_wider_room.stk:17:17: the support of one of `low`'s contacts of "vss", as the rows place it
+  native.low.vss.sd.4: most_gap_joins_wider_room.stk:17:17: the support of one of `low`'s contacts of "vss", as the rows place it
+  native.low.vss.sd.5: most_gap_joins_wider_room.stk:17:17: the support of one of `low`'s contacts of "vss", as the rows place it
+  row.low: most_gap_joins_wider_room.stk:17:17: the bound of `low`, as the rows place it
+  metal.low.bias: most_gap_joins_wider_room.stk:17:17: the metal on "bias" of `low`, as the rows place it
+  metal.low.outn: most_gap_joins_wider_room.stk:17:17: the metal on "outn" of `low`, as the rows place it
+  metal.low.outp: most_gap_joins_wider_room.stk:17:17: the metal on "outp" of `low`, as the rows place it
+  metal.low.vss: most_gap_joins_wider_room.stk:17:17: the metal on "vss" of `low`, as the rows place it
+  native.ground.rail: most_gap_joins_wider_room.stk:26:17: the rail of `ground`, as the rows place it
+  row.ground: most_gap_joins_wider_room.stk:26:17: the bound of `ground`, as the rows place it
+  metal.ground.vss: most_gap_joins_wider_room.stk:26:17: the metal on "vss" of `ground`, as the rows place it
+  native.crown.rail: most_gap_joins_wider_room.stk:36:17: the rail of `crown`, as the rows place it
+  row.crown: most_gap_joins_wider_room.stk:36:17: the bound of `crown`, as the rows place it
+  metal.crown.vss: most_gap_joins_wider_room.stk:36:17: the metal on "vss" of `crown`, as the rows place it
+  native.high.bias.gate.0: most_gap_joins_wider_room.stk:37:17: the support of one of `high`'s gate straps of "bias", as the rows place it
+  native.high.outn.sd.1: most_gap_joins_wider_room.stk:37:17: the support of one of `high`'s contacts of "outn", as the rows place it
+  native.high.outp.sd.2: most_gap_joins_wider_room.stk:37:17: the support of one of `high`'s contacts of "outp", as the rows place it
+  native.high.vss.sd.3: most_gap_joins_wider_room.stk:37:17: the support of one of `high`'s contacts of "vss", as the rows place it
+  native.high.vss.sd.4: most_gap_joins_wider_room.stk:37:17: the support of one of `high`'s contacts of "vss", as the rows place it
+  native.high.vss.sd.5: most_gap_joins_wider_room.stk:37:17: the support of one of `high`'s contacts of "vss", as the rows place it
+  row.high: most_gap_joins_wider_room.stk:37:17: the bound of `high`, as the rows place it
+  metal.high.bias: most_gap_joins_wider_room.stk:37:17: the metal on "bias" of `high`, as the rows place it
+  metal.high.outn: most_gap_joins_wider_room.stk:37:17: the metal on "outn" of `high`, as the rows place it
+  metal.high.outp: most_gap_joins_wider_room.stk:37:17: the metal on "outp" of `high`, as the rows place it
+  metal.high.vss: most_gap_joins_wider_room.stk:37:17: the metal on "vss" of `high`, as the rows place it
+  native.axis.rail: most_gap_joins_wider_room.stk:38:17: the rail of `axis`, as the rows place it
+  row.axis: most_gap_joins_wider_room.stk:38:17: the bound of `axis`, as the rows place it
+  metal.axis.vss: most_gap_joins_wider_room.stk:38:17: the metal on "vss" of `axis`, as the rows place it
+  native.base.bias.gate.0: most_gap_joins_wider_room.stk:39:17: the support of one of `base`'s gate straps of "bias", as the rows place it
+  native.base.tail.sd.1: most_gap_joins_wider_room.stk:39:17: the support of one of `base`'s contacts of "tail", as the rows place it
+  native.base.vss.sd.2: most_gap_joins_wider_room.stk:39:17: the support of one of `base`'s contacts of "vss", as the rows place it
+  row.base: most_gap_joins_wider_room.stk:39:17: the bound of `base`, as the rows place it
+  metal.base.bias: most_gap_joins_wider_room.stk:39:17: the metal on "bias" of `base`, as the rows place it
+  metal.base.tail: most_gap_joins_wider_room.stk:39:17: the metal on "tail" of `base`, as the rows place it
+  metal.base.vss: most_gap_joins_wider_room.stk:39:17: the metal on "vss" of `base`, as the rows place it
+
+== most_gap_joins_wider_short.stk
+nodes:
+  pin pair.tail.sd.4 source pair.tail.sd.4 native_area auto
+  via t.tail/pair.tail.sd.4.via m1 to m2
+  pin pair.tail.sd.5 source pair.tail.sd.5 native_area auto
+  via t.tail/pair.tail.sd.5.via m1 to m2
+  pin pair.tail.sd.6 source pair.tail.sd.6 native_area auto
+  via t.tail/pair.tail.sd.6.via m1 to m2
+  via tail_join m2 to m3
+  pin low.vss.sd.3 source low.vss.sd.3 native_area auto
+  pin ground/low.vss.sd.3 source ground.rail native_area off
+  pin low.vss.sd.4 source low.vss.sd.4 native_area auto
+  pin ground/low.vss.sd.4 source ground.rail native_area off
+  pin low.vss.sd.5 source low.vss.sd.5 native_area auto
+  pin ground/low.vss.sd.5 source ground.rail native_area off
+  pin axis_join.pin source axis.rail native_area off
+  via axis_join m1 to m3 at axis_join.pin
+segments:
+  t.tail/pair.tail.sd.4.escape on m1: pair.tail.sd.4 down to t.tail/pair.tail.sd.4.via
+  t.tail/pair.tail.sd.5.escape on m1: pair.tail.sd.5 down to t.tail/pair.tail.sd.5.via
+  t.tail/pair.tail.sd.6.escape on m1: pair.tail.sd.6 down to t.tail/pair.tail.sd.6.via
+  t.tail/pair.tail.sd.4-pair.tail.sd.5 on m2: t.tail/pair.tail.sd.4.via right to t.tail/pair.tail.sd.5.via
+  t.tail/pair.tail.sd.5-pair.tail.sd.6 on m2: t.tail/pair.tail.sd.5.via right to t.tail/pair.tail.sd.6.via
+  t.tail/pair.tail.sd.6-tail_col on m2: t.tail/pair.tail.sd.6.via right to tail_join
+  ground/low.vss.sd.3.strap on m1: low.vss.sd.3 down to ground/low.vss.sd.3
+  ground/low.vss.sd.4.strap on m1: low.vss.sd.4 down to ground/low.vss.sd.4
+  ground/low.vss.sd.5.strap on m1: low.vss.sd.5 down to ground/low.vss.sd.5
+accesses:
+  t.tail/pair.tail.sd.4 of pair.tail.sd.4 at t.tail/pair.tail.sd.4.via down, envelope [t.tail/pair.tail.sd.4.via, t.tail/pair.tail.sd.5.via, t.tail/pair.tail.sd.6.via]
+  t.tail/pair.tail.sd.5 of pair.tail.sd.5 at t.tail/pair.tail.sd.5.via down, envelope [t.tail/pair.tail.sd.4.via, t.tail/pair.tail.sd.5.via, t.tail/pair.tail.sd.6.via]
+  t.tail/pair.tail.sd.6 of pair.tail.sd.6 at t.tail/pair.tail.sd.6.via down, envelope [t.tail/pair.tail.sd.4.via, t.tail/pair.tail.sd.5.via, t.tail/pair.tail.sd.6.via]
+orders:
+  above(pair, t)/row.pair/t.tail/pair.tail.sd.4-pair.tail.sd.5: row.pair above t.tail/pair.tail.sd.4-pair.tail.sd.5, own, labelled above(pair, t)
+  above(t, ground)/t.tail/pair.tail.sd.4-pair.tail.sd.5/row.ground: t.tail/pair.tail.sd.4-pair.tail.sd.5 above row.ground, own, labelled above(t, ground)
+withins:
+  left_end(axis), axis_link, right_end(axis)/axis_join: axis_join within native.axis.rail, by its points, labelled left_end(axis), axis_link, right_end(axis)
+distances:
+  most_gap(tail_join, axis_join, 500, why = "a bound that only a wider gap between pair and low meets"): tail_join and axis_join at most 500 nm apart up and down, labelled most_gap(tail_join, axis_join, 500, why = "a bound that only a wider gap between pair and low meets")
+provenance:
+  pair.tail.sd.4: most_gap_joins_wider_short.stk:21:42: one of `pair`'s contacts of "tail"
+  t.tail/pair.tail.sd.4.via: most_gap_joins_wider_short.stk:21:42: the via of the wire of "tail" on `t` over one of `pair`'s contacts of "tail"
+  pair.tail.sd.5: most_gap_joins_wider_short.stk:21:42: one of `pair`'s contacts of "tail"
+  t.tail/pair.tail.sd.5.via: most_gap_joins_wider_short.stk:21:42: the via of the wire of "tail" on `t` over one of `pair`'s contacts of "tail"
+  pair.tail.sd.6: most_gap_joins_wider_short.stk:21:42: one of `pair`'s contacts of "tail"
+  t.tail/pair.tail.sd.6.via: most_gap_joins_wider_short.stk:21:42: the via of the wire of "tail" on `t` over one of `pair`'s contacts of "tail"
+  tail_join: most_gap_joins_wider_short.stk:21:66: the via where `tail_col` joins the wire of "tail" on `t`
+  low.vss.sd.3: most_gap_joins_wider_short.stk:26:39: one of `low`'s contacts of "vss"
+  ground/low.vss.sd.3: most_gap_joins_wider_short.stk:26:39: the pin of `ground` where one of `low`'s contacts of "vss" is strapped to it
+  low.vss.sd.4: most_gap_joins_wider_short.stk:26:39: one of `low`'s contacts of "vss"
+  ground/low.vss.sd.4: most_gap_joins_wider_short.stk:26:39: the pin of `ground` where one of `low`'s contacts of "vss" is strapped to it
+  low.vss.sd.5: most_gap_joins_wider_short.stk:26:39: one of `low`'s contacts of "vss"
+  ground/low.vss.sd.5: most_gap_joins_wider_short.stk:26:39: the pin of `ground` where one of `low`'s contacts of "vss" is strapped to it
+  axis_join.pin: most_gap_joins_wider_short.stk:38:37: the pin of `axis` where `axis_link` lands on `axis`
+  axis_join: most_gap_joins_wider_short.stk:38:37: the via where `axis_link` lands on `axis`
+  t.tail/pair.tail.sd.4.escape: most_gap_joins_wider_short.stk:21:42: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t`
+  t.tail/pair.tail.sd.5.escape: most_gap_joins_wider_short.stk:21:42: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t`
+  t.tail/pair.tail.sd.6.escape: most_gap_joins_wider_short.stk:21:42: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t`
+  t.tail/pair.tail.sd.4-pair.tail.sd.5: most_gap_joins_wider_short.stk:21:29: a piece of the wire of "tail" on `t`
+  t.tail/pair.tail.sd.5-pair.tail.sd.6: most_gap_joins_wider_short.stk:21:29: a piece of the wire of "tail" on `t`
+  t.tail/pair.tail.sd.6-tail_col: most_gap_joins_wider_short.stk:21:29: a piece of the wire of "tail" on `t`
+  ground/low.vss.sd.3.strap: most_gap_joins_wider_short.stk:26:39: the strap on m1 from one of `low`'s contacts of "vss" to `ground`
+  ground/low.vss.sd.4.strap: most_gap_joins_wider_short.stk:26:39: the strap on m1 from one of `low`'s contacts of "vss" to `ground`
+  ground/low.vss.sd.5.strap: most_gap_joins_wider_short.stk:26:39: the strap on m1 from one of `low`'s contacts of "vss" to `ground`
+  t.tail/pair.tail.sd.4: most_gap_joins_wider_short.stk:21:42: the access from the wire of "tail" on `t` to one of `pair`'s contacts of "tail"
+  t.tail/pair.tail.sd.5: most_gap_joins_wider_short.stk:21:42: the access from the wire of "tail" on `t` to one of `pair`'s contacts of "tail"
+  t.tail/pair.tail.sd.6: most_gap_joins_wider_short.stk:21:42: the access from the wire of "tail" on `t` to one of `pair`'s contacts of "tail"
+  above(pair, t)/row.pair/t.tail/pair.tail.sd.4-pair.tail.sd.5: most_gap_joins_wider_short.stk:20:25: the order of `t` below `pair`, the nearest band above its row `low`
+  above(t, ground)/t.tail/pair.tail.sd.4-pair.tail.sd.5/row.ground: most_gap_joins_wider_short.stk:20:25: the order of `t` above `ground`, the nearest band below its row `low`
+  left_end(axis), axis_link, right_end(axis)/axis_join: most_gap_joins_wider_short.stk:32:17: the hold of `axis_link` within the width of `axis`, as `columns` writes it between the band's ends
+  most_gap(tail_join, axis_join, 500, why = "a bound that only a wider gap between pair and low meets"): most_gap_joins_wider_short.stk:48:9: the bound of `tail_join` and `axis_join` at most 500 nm apart up and down, as the statement writes it
+  native.roof.rail: most_gap_joins_wider_short.stk:15:17: the rail of `roof`, as the rows place it
+  row.roof: most_gap_joins_wider_short.stk:15:17: the bound of `roof`, as the rows place it
+  metal.roof.vss: most_gap_joins_wider_short.stk:15:17: the metal on "vss" of `roof`, as the rows place it
+  native.pair.inn.gate.0: most_gap_joins_wider_short.stk:16:17: the support of one of `pair`'s gate straps of "inn", as the rows place it
+  native.pair.inp.gate.1: most_gap_joins_wider_short.stk:16:17: the support of one of `pair`'s gate straps of "inp", as the rows place it
+  native.pair.outn.sd.2: most_gap_joins_wider_short.stk:16:17: the support of one of `pair`'s contacts of "outn", as the rows place it
+  native.pair.outp.sd.3: most_gap_joins_wider_short.stk:16:17: the support of one of `pair`'s contacts of "outp", as the rows place it
+  native.pair.tail.sd.4: most_gap_joins_wider_short.stk:16:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  native.pair.tail.sd.5: most_gap_joins_wider_short.stk:16:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  native.pair.tail.sd.6: most_gap_joins_wider_short.stk:16:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  row.pair: most_gap_joins_wider_short.stk:16:17: the bound of `pair`, as the rows place it
+  metal.pair.inn: most_gap_joins_wider_short.stk:16:17: the metal on "inn" of `pair`, as the rows place it
+  metal.pair.inp: most_gap_joins_wider_short.stk:16:17: the metal on "inp" of `pair`, as the rows place it
+  metal.pair.outn: most_gap_joins_wider_short.stk:16:17: the metal on "outn" of `pair`, as the rows place it
+  metal.pair.outp: most_gap_joins_wider_short.stk:16:17: the metal on "outp" of `pair`, as the rows place it
+  metal.pair.tail: most_gap_joins_wider_short.stk:16:17: the metal on "tail" of `pair`, as the rows place it
+  native.low.bias.gate.0: most_gap_joins_wider_short.stk:17:17: the support of one of `low`'s gate straps of "bias", as the rows place it
+  native.low.outn.sd.1: most_gap_joins_wider_short.stk:17:17: the support of one of `low`'s contacts of "outn", as the rows place it
+  native.low.outp.sd.2: most_gap_joins_wider_short.stk:17:17: the support of one of `low`'s contacts of "outp", as the rows place it
+  native.low.vss.sd.3: most_gap_joins_wider_short.stk:17:17: the support of one of `low`'s contacts of "vss", as the rows place it
+  native.low.vss.sd.4: most_gap_joins_wider_short.stk:17:17: the support of one of `low`'s contacts of "vss", as the rows place it
+  native.low.vss.sd.5: most_gap_joins_wider_short.stk:17:17: the support of one of `low`'s contacts of "vss", as the rows place it
+  row.low: most_gap_joins_wider_short.stk:17:17: the bound of `low`, as the rows place it
+  metal.low.bias: most_gap_joins_wider_short.stk:17:17: the metal on "bias" of `low`, as the rows place it
+  metal.low.outn: most_gap_joins_wider_short.stk:17:17: the metal on "outn" of `low`, as the rows place it
+  metal.low.outp: most_gap_joins_wider_short.stk:17:17: the metal on "outp" of `low`, as the rows place it
+  metal.low.vss: most_gap_joins_wider_short.stk:17:17: the metal on "vss" of `low`, as the rows place it
+  native.ground.rail: most_gap_joins_wider_short.stk:26:17: the rail of `ground`, as the rows place it
+  row.ground: most_gap_joins_wider_short.stk:26:17: the bound of `ground`, as the rows place it
+  metal.ground.vss: most_gap_joins_wider_short.stk:26:17: the metal on "vss" of `ground`, as the rows place it
+  native.crown.rail: most_gap_joins_wider_short.stk:36:17: the rail of `crown`, as the rows place it
+  row.crown: most_gap_joins_wider_short.stk:36:17: the bound of `crown`, as the rows place it
+  metal.crown.vss: most_gap_joins_wider_short.stk:36:17: the metal on "vss" of `crown`, as the rows place it
+  native.high.bias.gate.0: most_gap_joins_wider_short.stk:37:17: the support of one of `high`'s gate straps of "bias", as the rows place it
+  native.high.outn.sd.1: most_gap_joins_wider_short.stk:37:17: the support of one of `high`'s contacts of "outn", as the rows place it
+  native.high.outp.sd.2: most_gap_joins_wider_short.stk:37:17: the support of one of `high`'s contacts of "outp", as the rows place it
+  native.high.vss.sd.3: most_gap_joins_wider_short.stk:37:17: the support of one of `high`'s contacts of "vss", as the rows place it
+  native.high.vss.sd.4: most_gap_joins_wider_short.stk:37:17: the support of one of `high`'s contacts of "vss", as the rows place it
+  native.high.vss.sd.5: most_gap_joins_wider_short.stk:37:17: the support of one of `high`'s contacts of "vss", as the rows place it
+  row.high: most_gap_joins_wider_short.stk:37:17: the bound of `high`, as the rows place it
+  metal.high.bias: most_gap_joins_wider_short.stk:37:17: the metal on "bias" of `high`, as the rows place it
+  metal.high.outn: most_gap_joins_wider_short.stk:37:17: the metal on "outn" of `high`, as the rows place it
+  metal.high.outp: most_gap_joins_wider_short.stk:37:17: the metal on "outp" of `high`, as the rows place it
+  metal.high.vss: most_gap_joins_wider_short.stk:37:17: the metal on "vss" of `high`, as the rows place it
+  native.axis.rail: most_gap_joins_wider_short.stk:38:17: the rail of `axis`, as the rows place it
+  row.axis: most_gap_joins_wider_short.stk:38:17: the bound of `axis`, as the rows place it
+  metal.axis.vss: most_gap_joins_wider_short.stk:38:17: the metal on "vss" of `axis`, as the rows place it
+  native.base.bias.gate.0: most_gap_joins_wider_short.stk:39:17: the support of one of `base`'s gate straps of "bias", as the rows place it
+  native.base.tail.sd.1: most_gap_joins_wider_short.stk:39:17: the support of one of `base`'s contacts of "tail", as the rows place it
+  native.base.vss.sd.2: most_gap_joins_wider_short.stk:39:17: the support of one of `base`'s contacts of "vss", as the rows place it
+  row.base: most_gap_joins_wider_short.stk:39:17: the bound of `base`, as the rows place it
+  metal.base.bias: most_gap_joins_wider_short.stk:39:17: the metal on "bias" of `base`, as the rows place it
+  metal.base.tail: most_gap_joins_wider_short.stk:39:17: the metal on "tail" of `base`, as the rows place it
+  metal.base.vss: most_gap_joins_wider_short.stk:39:17: the metal on "vss" of `base`, as the rows place it
+
 == most_gap_loose.stk
 nodes:
   boundary outp_step.top on m2 side TOP

@@ -1,0 +1,27 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, ground),
+                c := column("tail", layer = "m3"),
+                v := column("vss", layer = "m3"),
+                right_end(pair, ground),
+            ],
+            rows = [
+                pair := row("M1 M2", sd = "down"),
+                t := track(w := wire("tail", tails := contacts(pair, "tail"), c_t := via(c))),
+                ground := rail("vss", v_ground := via(v)),
+            ],
+        ),
+    ],
+    statements = [
+        most_gap(t, v_ground, 1000, why = "a track"),
+        most_gap(w, v_ground, 1000, why = "a wire"),
+        most_gap(c_t, ground, 1000, why = "a rail by its name"),
+        most_gap(tails, v_ground, 1000, why = "a join on contacts"),
+        most_gap(pair, v_ground, 1000, why = "a row"),
+    ],
+)

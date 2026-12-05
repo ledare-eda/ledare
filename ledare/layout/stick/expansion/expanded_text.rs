@@ -243,9 +243,10 @@ pub fn describe(expanded: &Expanded, file: &str, text: &str) -> String {
     if !graph.distances.is_empty() {
         out.push_str("distances:\n");
         for d in &graph.distances {
+            let across = if d.across_y { " up and down" } else { "" };
             let _ = writeln!(
                 out,
-                "  {}: {} and {} at most {} nm apart, labelled {}",
+                "  {}: {} and {} at most {} nm apart{across}, labelled {}",
                 d.name, d.first, d.second, d.most, d.label
             );
         }

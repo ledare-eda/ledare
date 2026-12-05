@@ -210,6 +210,9 @@ struct Reference {
     range: Span,
     kinds: &'static [Kind],
     allowed: &'static str,
+    /// What to write instead of a thing of a kind that it doesn't take
+    /// (`RefKind::advice`).
+    advice: fn(Kind) -> Option<&'static str>,
 }
 
 /// A subcell's scope, while the reader reads its `def`: its own formulas,
@@ -988,6 +991,7 @@ impl<'t> Reader<'t> {
                 range,
                 kinds: K::KINDS,
                 allowed: K::NAME,
+                advice: K::advice,
             });
         }
         Ref::new(name.to_string(), range)
@@ -1050,8 +1054,10 @@ impl<'t> Reader<'t> {
                 Some(kind) => self.error(
                     reference.range,
                     format!(
-                        "`{}` is a {kind}, and this position takes a {}",
-                        reference.name, reference.allowed
+                        "`{}` is a {kind}, and this position takes a {}{}",
+                        reference.name,
+                        reference.allowed,
+                        (reference.advice)(*kind).map_or(String::new(), |a| format!(": {a}"))
                     ),
                 ),
                 None if formula_names.contains(reference.name.as_str()) => self.error(

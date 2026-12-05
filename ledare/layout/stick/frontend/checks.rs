@@ -4037,8 +4037,13 @@ impl<'a> Checker<'a> {
     }
 
     /// `most_gap(a, b, length)` (stick_format.md, "Stating a choice"): two
-    /// columns, not one twice, of one frame, at least 0 nm apart, and no
-    /// nearer than two columns can stand where it is plain that they can't:
+    /// columns, across x, or two joins, labelled vias, up and down, never a
+    /// column and a join, nor one thing twice, at least 0 nm apart. Two
+    /// joins may be of two frames, as an `above` orders them, whose heights
+    /// the lowering's one solve relates; their pads are the lowering's, so a
+    /// bound that shapes contest is its to judge. Two columns are of one
+    /// frame, and no nearer than two columns can stand where it is plain
+    /// that they can't:
     /// of two nets, on one layer, each drawing a vertical run there, as a
     /// column whose height spans two lines or an edge does, and the two runs
     /// overlapping in height, they stand at least the layer's least space
@@ -4047,16 +4052,44 @@ impl<'a> Checker<'a> {
     /// only lands at one line draws no run, only its via's pads, whose
     /// figures are the lowering's, so the check leaves it to the lowering.
     fn most_gap(&mut self, a: Id, b: Id, length: i64, range: Span) {
+        let column = |id: Id| matches!(self.v.thing(id).def, Def::Column(_));
         if a == b {
+            let things = if column(a) { "columns" } else { "joins" };
             self.fail(
                 range,
                 format!(
                     "this `most_gap` names {} twice, where it bounds the distance between two \
-                     columns",
+                     {things}",
                     self.name(a)
                 ),
             );
             return;
+        }
+        match (column(a), column(b)) {
+            (true, true) => {}
+            (false, false) => {
+                if length < 0 {
+                    self.fail(
+                        range,
+                        format!("this `most_gap` is {length} nm: a distance is at least 0 nm"),
+                    );
+                }
+                return;
+            }
+            (first, _) => {
+                let (c, j) = if first { (a, b) } else { (b, a) };
+                self.fail(
+                    range,
+                    format!(
+                        "this `most_gap` names a column, {}, and a join, {}: it holds two \
+                         columns' centre lines near each other across x, or two joins' points up \
+                         and down, so it names two columns or two labelled joins",
+                        self.name(c),
+                        self.name(j)
+                    ),
+                );
+                return;
+            }
         }
         let (Some(&(fa, _)), Some(&(fb, _))) = (self.ix.column.get(&a), self.ix.column.get(&b))
         else {

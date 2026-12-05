@@ -1,0 +1,48 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(roof, pair, low, ground),
+                out_col := column("outp", layer = "m3"),
+                right_end(roof, pair, low, ground),
+            ],
+            rows = [
+                roof := rail("vss"),
+                pair := row("M1 M2", sd = "down"),
+                low := row(
+                    "MA MB",
+                    below = [
+                        t := track(wire("outp", contacts(low, "outp"), out_join := via(out_col))),
+                    ],
+                    sd = "down",
+                ),
+                ground := rail("vss", contacts(low, "vss")),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(axis, high, base),
+                axis_link := column("vss", layer = "m3"),
+                right_end(axis, high, base),
+            ],
+            rows = [
+                axis := rail("vss", axis_join := via(axis_link)),
+                high := row("MC MD", sd = "up"),
+                base := row("M9", sd = "down"),
+            ],
+        ),
+    ],
+    align = "top",
+    statements = [
+        exact_gap(pair, low, 5000, why = "a gap pinned wider than the bound lets it stand"),
+        most_gap(
+            out_join,
+            axis_join,
+            500,
+            why = "a bound that only a narrower gap between pair and low meets",
+        ),
+    ],
+)

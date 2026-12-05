@@ -1,0 +1,36 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, ground),
+                c := column("tail", layer = "m3"),
+                v := column("vss", layer = "m3"),
+                right_end(pair, ground),
+            ],
+            rows = [
+                pair := row("M1 M2", sd = "down"),
+                t := track(wire("tail", contacts(pair, "tail"), c_t := via(c))),
+                ground := rail("vss", v_ground := via(v)),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(roof, tail),
+                w := column("vss", layer = "m3"),
+                right_end(roof, tail),
+            ],
+            rows = [
+                roof := rail("vss", w_roof := via(w)),
+                tail := row("M0", sd = "up"),
+            ],
+        ),
+    ],
+    statements = [
+        most_gap(c_t, v_ground, 4000, why = "two joins of one frame, up and down"),
+        most_gap(c_t, w_roof, 4000, why = "two joins of two frames, up and down"),
+        most_gap(c_t, v_ground, None, why = "no bound in this variant"),
+    ],
+)

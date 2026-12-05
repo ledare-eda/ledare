@@ -334,7 +334,7 @@ a gap widen, the lowering widens it as far as a distance needs, and where it
 pins the gap, the error's room says how wide the gap must be. A distance that
 only a narrower gap than the rows stand at would meet raises `ConstraintError`
 whatever the gaps, as no room narrows a gap below where it is placed; its rows
-name the distance.
+name the distance and the gap's floor.
 
 A spacing keeps two sets of nets further apart than the rules do, a statement of
 the layout's, `spacing(["clk"], ["outp", "outn"], times = 2)`, or the graph's
@@ -973,15 +973,15 @@ that pin it. Every discrete choice can be stated exactly: a via's room for its
 cuts and its axis, an order, a pad's side, a gap's mode; a via's group follows
 from the IR by a fixed rule, which a statement of its room takes it out of.
 Coordinates are the solve's to derive under the objective, bounded by statements
-(`spacing`, `width`, `least_spaces`, `at_least`, `same_metal`, the keep-off),
-and never stated as values; a pinned gap and a stated width are dimensions of
-the placement and of a wire, not coordinates. A via's room for its cuts, one for
-the via across its stack, is what is chosen and stated; the cuts drawn are a
-realization after the solve, as many as its shapes then hold, which may be more,
-and the objective counts the connections that the vias' rooms make by one cut,
-never the realization's cuts. Every connection that the drawn layout makes by
-one cut, among those that hold a cut that the lowering draws, is one that it
-counted, but those at vias whose one cut's room a statement gives
+(`spacing`, `width`, `least_spaces`, `at_least`, `same_metal`, `most_gap`, the
+keep-off), and never stated as values; a pinned gap and a stated width are
+dimensions of the placement and of a wire, not coordinates. A via's room for its
+cuts, one for the via across its stack, is what is chosen and stated; the cuts
+drawn are a realization after the solve, as many as its shapes then hold, which
+may be more, and the objective counts the connections that the vias' rooms make
+by one cut, never the realization's cuts. Every connection that the drawn layout
+makes by one cut, among those that hold a cut that the lowering draws, is one
+that it counted, but those at vias whose one cut's room a statement gives
 (`single_cuts`); the connections that the snapshot already holds, as a directly
 drawn cut's, are the sign-off's redundant cuts check's. Which choices are open
 is the IR's: pinning a whole choice at the value that the solve chose (a group's
@@ -1004,7 +1004,7 @@ the problem.
 | Other keep-outs | none | `same_metal(devices, coverage = "none")`, `clear(row)` / `clear(first, last)` (in a script, `clear(first, last = ...)`), `shield(net, by = ...)`, `spacing(a, b, times = ...)` |
 | Spaces between nets | Ledare's relaxed space | `least_spaces(nets = [...], layers = [...], why = ...)`, `spacing(a, b, times = ...)` |
 | Wire widths | the least | `width(nets, nm, layers = [...])` |
-| Coordinates | the objective's within their bounds | none as values: the IR states no coordinate, and statements bound them |
+| Coordinates | the objective's within their bounds | none as values: the IR states no coordinate, and statements bound them, `most_gap` two columns' x, or two joins' heights, at most a distance apart (the graph's `Distance`) |
 
 The orders that a graph leaves out, a diagram's or a script's, are completed in
 the solve by the IR's rule, of which neither states anything: where two objects
