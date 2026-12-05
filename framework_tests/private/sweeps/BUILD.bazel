@@ -75,8 +75,8 @@ sweep_tests_manual_test(
 
 # The inverter at its own parameters on gf180mcuD, drawing no layout
 # (`layout = False`; proposals/done/bazel_sweeps.md, step 1): its spec check
-# before layout, planned without the layout's cells, and its circuit-only
-# sign-off.
+# before layout, which reads none of the layout, as every check before layout,
+# and its circuit-only sign-off.
 ledare_sweep(
     name = "circuit_only",
     block = "//blocks/inverter",
@@ -87,8 +87,9 @@ ledare_sweep(
 
 # Its record and its table: the spec's tests that read no cells measured as
 # the block's own check before layout measures them; `test_area`, which
-# reads `layout().area`, the runner's error, listed under the table, which
-# has no column of a layout's checks nor of the area; the circuit's
+# reads `layout().area`, left out with no error, named under the table as
+# unchecked, as the sweep draws no layout, which has no column of a layout's
+# checks nor of the area; the circuit's
 # sign-off and the checks beside the electromigration check's pool that
 # read no cells, and none that read them. Small: it reads the build's
 # outputs.

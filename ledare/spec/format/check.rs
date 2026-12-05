@@ -1661,7 +1661,7 @@ impl Checker<'_> {
             }
             LAYOUT if formula => {
                 return Err(Some(format!(
-                    "a formula reads no {LAYOUT}: an expectation reads it in place, so that what a test reads of the layout, which a sweep draws for it, stands in the test"
+                    "a formula reads no {LAYOUT}: an expectation reads it in place, so that what a test reads of the drawn layout, which only the check after layout reads, stands in the test"
                 )));
             }
             LAYOUT if test && rest.first().map(String::as_str) == Some(COUPLING) => {

@@ -385,8 +385,8 @@ screening: no variant has a layout, fill, DRC, LVS, extraction or spec check
 after layout, and nothing of it draws. Each variant's spec check before layout
 reads none of the layout, as every block's does, so it leaves a test that needs
 the drawn layout, as the inverter's `test_area`, which reads `layout().area`, or
-a test of `gradients(...)`, to a check after layout, which the variant doesn't
-have: the table names those tests below it, Unchecked, and no column holds their
+a test of `gradients(...)`, out: the variant has no check after layout to judge
+them, so the table names them below it, Unchecked, and no column holds their
 figures. Keep the layout to judge them. Each variant has a circuit-only sign-off
 of its circuit from its schematic, the runs of
 `<name>_<variant>_<pdk>_circuit_signoff_reports` (judged by
@@ -407,8 +407,8 @@ alone. The inverter on gf180mcuD at its parameters:
 variant  signoff  volts  delay   energy  energy_budget  output_high  output_low  peak_gain  switching_threshold
 base     ok       2      64.5ps  169fJ   170fJ          3.63V        485nV       13.4V/V    1.3V
 
-Unchecked before layout: the checks before layout read none of the layout, so they leave the tests that need the drawn layout to the checks after layout:
-  test_area is left to the check after layout: it reads the drawn cell's size, layout().area or layout().width
+Unchecked: the checks before layout read none of the layout, and the sweep draws none, so nothing judges the tests that need the drawn layout:
+  test_area needs the drawn layout, which a check before layout doesn't read: it reads the drawn cell's size, layout().area or layout().width
 ```
 
 ## Children

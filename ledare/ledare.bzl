@@ -2593,7 +2593,9 @@ _verification_view = rule(
     implementation = _bench_view_impl,
     attrs = _VIEW_ATTRS | {
         # The layout's view of a block with a layout, its
-        # `name_<pdk>_gds_view`, whose fragment the page holds.
+        # `name_<pdk>_gds_view`, whose fragment the page after layout holds;
+        # none of the page before layout alone, which reads none of the
+        # layout, as its check doesn't.
         "layout_view": attr.label(),
         "postlayout_report": attr.label(),
         "postlayout_simulations": attr.label(providers = [RunnerPoolInfo, SimulationsInfo]),
@@ -4121,6 +4123,12 @@ def _spec_check(name, block, schematic, pdk, shard_count, layout = None, extract
     Returns:
       The label of its reports, `<name>_report`.
     """
+
+    # A block's own check before layout reads none of its layout: only a
+    # test's own check of a block under test of its own reads its cells
+    # before layout (`rules_for_tests.spec_check_report`).
+    if layout and not extraction:
+        fail("%s: a block's spec check before layout reads none of its layout, so it takes no `layout` (%s) without `extraction` (decisions/specs.md, \"A spec check before layout reads none of the block's layout, ...\")" % (name, layout))
     report = _spec_check_report(name, block, schematic, pdk, shard_count, layout, extraction, lvs, process_libraries, test_tags, stages, tests)
     _spec_arguments(
         name = name + "_arguments",
@@ -5633,11 +5641,13 @@ def _ledare_variant_impl(
         estimates = None,
         stages_argument = "",
         tests = None,
+        layout_manual = False,
         **kwargs):
     # A macro that inherits attributes takes the others as `kwargs`, of
     # which `_sweep_variant` has none (it states every one of
     # `ledare_variant`'s). `sweep`, `layout`, `estimates`,
-    # `stages_argument` and `tests` are `_sweep_variant`'s alone.
+    # `stages_argument`, `tests` and `layout_manual` are `_sweep_variant`'s
+    # alone.
     if kwargs:
         fail("%s: no variant takes %s" % (name, ", ".join(sorted(kwargs))))
 
@@ -5860,6 +5870,7 @@ def _ledare_variant_impl(
         # none, which its `_block` holds to its block's (`_stated_stages`).
         stages = simulation_stages or DEFAULT_STAGES,
         tests = tests or [],
+        layout_manual = bool(layout_manual),
     )
 
 ledare_variant = macro(
@@ -6115,6 +6126,14 @@ whose tests are tagged `manual`; it declares no suite of a check.""",
 check before layout, which reads no layout's cells, and the circuit-only
 sign-off, and none of the layout's targets (`_block_checks`' `drawn`).""",
             default = True,
+            configurable = False,
+        ),
+        "layout_manual": attr.bool(
+            doc = """Whether every target of the variant that reads its drawn
+layout is `manual`, as its tests are, so that no wildcard builds it: of a
+test's sweep whose variant's layout can't be drawn (`rules_for_tests.sweep`'s
+`layout_manual`; `_block_checks`' `layout_manual`). False of every
+`ledare_sweep`'s.""",
             configurable = False,
         ),
         "stages_argument": attr.string(
@@ -6895,6 +6914,7 @@ def _ledare_sweep_impl(
         own_stand_ins = None,
         checks = None,
         placements = None,
+        layout_manual = None,
         **kwargs):
     # A macro that inherits attributes takes the others as `kwargs`, of
     # which `_sweep_with_stand_ins` has none.
@@ -7035,6 +7055,7 @@ def _ledare_sweep_impl(
             inherit_estimates = True,
             layout = layout,
             layout_golden = None,
+            layout_manual = bool(layout_manual),
             parameters_files = {pdk: ":%s_%s" % (values, pdk)},
             processes = [],
             requirements_files = {},
@@ -7551,6 +7572,17 @@ alone; every attribute of `ledare_sweep`'s stated.""",
             doc = "The checks that it makes entries of, as a sweep without a layout has its spec check before layout alone; all where empty.",
             configurable = False,
         ),
+        "layout_manual": attr.bool(
+            doc = """Whether every target of its variants that reads their
+drawn layout is `manual`, as their tests are: their layouts' build targets and
+their tables' binaries, which then have no launchers, so that no wildcard
+builds them, nor `//ledare/tables:render`. Of a test's sweep whose variant's
+layout can't be drawn, whose spec check before layout, which reads none of the
+layout, the test holds to build and pass all the same (decisions/specs.md, "A
+spec check before layout reads none of the block's layout, ..."); a
+`ledare_sweep`'s targets build under a wildcard, as docs/sweeps.md says.""",
+            configurable = False,
+        ),
         "own_stand_ins": attr.string_keyed_label_dict(
             doc = "Dict from a variant to a target that its manifest lists as one of the variant's own.",
             configurable = False,
@@ -7693,7 +7725,7 @@ _lvs_arguments = rule(
     },
 )
 
-def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, unsimulated = [], test_tags = [], testonly = None):
+def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, unsimulated = [], test_tags = [], testonly = None, manual = False):
     """A block's layout on `pdk`, what checks it, and its GDS for others.
 
     The layout's rule reads the layout, a diagram or a script, and the
@@ -7725,7 +7757,13 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
         (`_block_checks`).
       testonly: True where its targets are `testonly`, a sweep's variant's
         (`_block_checks`), or None for the package's default.
+      manual: Whether its build targets that a wildcard would build are
+        `manual` too, of a test's sweep's variant whose layout can't be
+        drawn (`_block_checks`' `layout_manual`).
     """
+
+    # What its build targets that a wildcard would build are tagged.
+    built_tags = ["manual"] if manual else []
 
     # The layout's targets are private to the package: elsewhere, a layout is
     # only used through name_<pdk>_gds, which fails to build, printing the
@@ -7753,6 +7791,7 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
         # beside its parameters, as Stick's programs read it.
         parameters_binary = ":" + name + "_parameters_binary",
         schematic_circuit = ":" + name + "_schematic_circuit",
+        tags = built_tags,
         visibility = private,
     )
 
@@ -7766,6 +7805,7 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
         testonly = testonly,
         srcs = [layout],
         output_group = "stick",
+        tags = built_tags,
         visibility = private,
     )
 
@@ -7783,6 +7823,7 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
         testonly = testonly,
         srcs = [layout],
         output_group = "choices",
+        tags = built_tags,
         visibility = _package_default(),
     )
 
@@ -7822,6 +7863,7 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
         testonly = testonly,
         srcs = [layout],
         output_group = "layout_script",
+        tags = built_tags,
         visibility = private,
     )
 
@@ -7834,6 +7876,7 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
         testonly = True,
         srcs = [layout],
         output_group = "gds",
+        tags = built_tags,
         visibility = [Label("//framework_tests/private:__pkg__")] + _private(),
     )
 
@@ -7846,6 +7889,7 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
         spice = name + ".spice",
         report = name + "_lvs_report.binpb",
         netgen_report = name + "_lvs.report",
+        tags = built_tags,
         visibility = private,
     )
 
@@ -7857,6 +7901,7 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
         testonly = testonly,
         layout = layout,
         extracted = name + "_extracted.spice",
+        tags = built_tags,
         visibility = [Label("//framework_tests/private:__pkg__")] + private,
     )
 
@@ -7906,7 +7951,7 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
         validations = [block],
         without_spec = not spec,
         # Not built by `bazel build //...`, only by what needs it.
-        tags = ["manual"] if unfinished_exceptions or unsimulated or not spec else [],
+        tags = ["manual"] if unfinished_exceptions or unsimulated or not spec or manual else [],
         visibility = _package_default(),
     )
 
@@ -9763,7 +9808,8 @@ def _block_checks(
         drawn = True,
         testonly = None,
         stages = DEFAULT_STAGES,
-        tests = []):
+        tests = [],
+        layout_manual = False):
     """Every check of a block, its sweep and its description.
 
     And its parameters in binary and its circuit from its schematic alone,
@@ -9846,10 +9892,19 @@ def _block_checks(
       tests: The tests that its spec checks plan and report alone,
         `test_<name>`, or none for every test: a sweep's variant's, whose
         sweep states its `tests`; with `manual`.
+      layout_manual: Whether every target that reads its drawn layout is
+        `manual`, as its tests are, its layout's build targets and its
+        tables' binaries, which then have no launcher, so that no wildcard
+        builds them: of a test's sweep's variant whose layout can't be drawn
+        (`rules_for_tests.sweep`'s `layout_manual`), whose spec check before
+        layout a test holds to build and pass all the same; with `manual`
+        and `drawn`.
     """
 
     # What its tests are tagged beside each one's check's tag.
     test_tags = ["manual"] if manual else []
+    if layout_manual and not (manual and layout and drawn):
+        fail("%s: only a test's sweep's variant that draws its layout tags the layout's targets manual" % name)
     if not manual:
         _check_suites(name)
     if not drawn and not manual:
@@ -10140,14 +10195,18 @@ def _block_checks(
             signoff_reports[pdk + "|spec"] = reports[-1]
 
             # Its results before layout as a page, beside its bench and spec;
-            # of a block without a layout, its `_verification_view` too, which has no
-            # results after layout to show beside them.
+            # of a block without a check after layout, its
+            # `_verification_view` too, which has no results after layout to
+            # show beside them. Without the layout's view: it reads none of
+            # the layout, as the check that it shows doesn't, so that it
+            # builds where the layout doesn't draw, and a line that needs the
+            # drawn layout says so (decisions/specs.md, "A spec check before
+            # layout reads none of the block's layout, ...").
             _verification_view(
                 name = name + "_" + pdk + "_prelayout_verification_view",
                 schematic_report = ":%s_%s_report" % (name, pdk),
                 schematic_simulations = ":%s_%s_simulations" % (name, pdk),
                 suffix = "_prelayout_verification_view",
-                layout_view = ":%s_%s_gds_view" % (name, pdk) if draws else None,
                 **_view_attributes(name, block, pdk, "prelayout_verification_view")
             )
             if not draws:
@@ -10214,6 +10273,7 @@ def _block_checks(
             unsimulated = sorted(unsimulated),
             test_tags = test_tags,
             testonly = testonly,
+            manual = layout_manual,
         )
         _layout_checks(
             name = name + "_" + pdk,
@@ -10378,11 +10438,11 @@ def _block_checks(
     # The datasheet of its spec's reports, for every block and variant with
     # a spec.
     if spec:
-        _qualification_table(name, block, reports)
+        _qualification_table(name, block, reports, layout_manual = layout_manual)
 
     # What a foundry's sign-off asks of the block, check by check, on each
     # process, for every block and variant.
-    _signoff_table(name, block, signoff_reports, test_tags, drawn = drawn)
+    _signoff_table(name, block, signoff_reports, test_tags, drawn = drawn, layout_manual = layout_manual)
 
     # The sign-off view's data and view per PDK (`name_<pdk>_signoff_data`,
     # `name_<pdk>_signoff_view`, manual).
@@ -10425,7 +10485,7 @@ _qualification_arguments = rule(
     },
 )
 
-def _qualification_table(name, block, reports):
+def _qualification_table(name, block, reports, layout_manual = False):
     """The binary that renders a block's qualification table, and its launcher.
 
     The binary, `name_qualification_table`, prints the datasheet of the
@@ -10446,6 +10506,9 @@ def _qualification_table(name, block, reports):
       block: The block's `name` (`name_library` for an unfinished block),
         which returns its LedareBlockInfo.
       reports: The labels of the block's checks' reports.
+      layout_manual: Whether the binary is `manual` and has no launcher, as
+        `_signoff_table`'s, of a test's sweep's variant whose layout can't
+        be drawn, whose report after layout the table reads.
     """
     package = native.package_name()
     binary = name + "_qualification_table"
@@ -10467,8 +10530,11 @@ def _qualification_table(name, block, reports):
         args = [target, reasons] + ["$(rlocationpaths %s)" % report for report in reports],
         data = [":" + arguments] + reports,
         deps = [Label("//ledare/spec:qualification")],
+        tags = ["manual"] if layout_manual else [],
         visibility = _package_default(),
     )
+    if layout_manual:
+        return
     ledare_table(
         name = binary + "_launcher",
         testonly = True,
@@ -10789,7 +10855,7 @@ _signoff_table_arguments = rule(
     },
 )
 
-def _signoff_table(name, block, reports, test_tags = [], drawn = True):
+def _signoff_table(name, block, reports, test_tags = [], drawn = True, layout_manual = False):
     """The binary that renders a block's sign-off table, its launcher and its test.
 
     The binary, `name_signoff_table`, prints the sign-off table of the
@@ -10823,6 +10889,11 @@ def _signoff_table(name, block, reports, test_tags = [], drawn = True):
       drawn: Whether a block with a layout draws it (`_block_checks`'
         `drawn`): False of a sweep's variant without layout, whose table
         has no layout's lines.
+      layout_manual: Whether the binary is `manual` and has no launcher, of
+        a test's sweep's variant whose layout can't be drawn
+        (`_block_checks`' `layout_manual`), as the table reads its layout's
+        reports, so that no wildcard builds it, nor `//ledare/tables:render`,
+        which finds launchers by their tag, manual or not.
     """
     package = native.package_name()
     binary = name + "_signoff_table"
@@ -10841,15 +10912,17 @@ def _signoff_table(name, block, reports, test_tags = [], drawn = True):
         testonly = True,
         arguments = ":" + binary + "_arguments",
         target = target,
+        tags = ["manual"] if layout_manual else [],
         visibility = _package_default(),
     )
-    ledare_table(
-        name = binary + "_launcher",
-        testonly = True,
-        writer = ":" + binary,
-        path = name + "_signoff.md",
-        visibility = _private(),
-    )
+    if not layout_manual:
+        ledare_table(
+            name = binary + "_launcher",
+            testonly = True,
+            writer = ":" + binary,
+            path = name + "_signoff.md",
+            visibility = _private(),
+        )
     signoff_table_consistency_test(
         name = binary + "_consistency_test",
         size = "small",

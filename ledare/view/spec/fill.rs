@@ -10,7 +10,7 @@
 //!
 //! The block under test is the circuit from the block's schematic alone, as
 //! `<block>_<pdk>_schematic_circuit` writes it, in place of what a check's
-//! `dut` program writes, which reads the layout's cell: its ports, children
+//! `dut` program writes, which after layout reads the layout's cell: its ports, children
 //! and MOSFETs are what the checker and `schematic()` read of it. So the view
 //! gives nothing that reads the layout (`layout().area`) or the gradients
 //! that every spec assumes (`process()`), which only that program carries.
