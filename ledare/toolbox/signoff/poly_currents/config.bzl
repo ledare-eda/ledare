@@ -15,12 +15,23 @@ _HAZARDS = [
     "narrow_poly",
 ]
 
-def _intermediate_file(ctx, out_rel, stem):
-    """Declares an intermediate `.binpb` path that cannot collide with `out`."""
-    prefix = "_" + ctx.label.name
-    if out_rel == prefix or out_rel == ("%s/%s.binpb" % (prefix, stem)):
-        prefix = prefix + "_compiled"
-    return ctx.actions.declare_file("%s/%s.binpb" % (prefix, stem))
+def _intermediate_file(ctx, stem):
+    """Declares an intermediate `.binpb` in `_<name>/`, which `out` may not use."""
+    return ctx.actions.declare_file("_%s/%s.binpb" % (ctx.label.name, stem))
+
+def _check_out(ctx):
+    """Refuses an `out` that is `_<name>` or lies in that directory.
+
+    The rule's intermediates are there. The attribute's own package-relative
+    path is compared, so the check holds in another module too.
+    """
+    reserved = "_" + ctx.label.name
+    if ctx.attr.out == reserved or ctx.attr.out.startswith(reserved + "/"):
+        fail("%s: `out` %r is in %r, which holds the rule's intermediate files; name another" % (
+            ctx.label,
+            ctx.attr.out,
+            reserved + "/",
+        ))
 
 def _poly_currents_config_impl(ctx):
     hazard = ctx.attr.hazard
@@ -41,13 +52,12 @@ def _poly_currents_config_impl(ctx):
                 hint,
             ))
 
+    _check_out(ctx)
     out = ctx.actions.declare_file(ctx.attr.out or (ctx.label.name + ".binpb"))
-    pkg_prefix = ctx.label.package + "/" if ctx.label.package else ""
-    out_rel = out.short_path.removeprefix(pkg_prefix)
 
     own = ctx.file.src
     if own.extension == "txtpb":
-        compiled = _intermediate_file(ctx, out_rel, "own")
+        compiled = _intermediate_file(ctx, "own")
         binary_proto_action(
             ctx,
             src = own,
@@ -59,7 +69,7 @@ def _poly_currents_config_impl(ctx):
 
     resistance = ctx.file.poly_resistance
     if resistance.extension == "txtpb":
-        compiled = _intermediate_file(ctx, out_rel, "poly_resistance")
+        compiled = _intermediate_file(ctx, "poly_resistance")
         binary_proto_action(
             ctx,
             src = resistance,

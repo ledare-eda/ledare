@@ -126,9 +126,9 @@ fails_to_build_test(
     target_under_test = ":mismatched_hazard_estimate_config",
 )
 
-# Regression test that `out = "<name>_own.binpb"` (and the intermediate path
-# itself) never collides with `resistor_currents_config`'s compiled `.txtpb`
-# intermediate (#153 follow-up).
+# `out = "<name>_own.binpb"` doesn't collide with `resistor_currents_config`'s
+# compiled `.txtpb` intermediate, which is in `_<name>/` (#153 follow-up); an
+# `out` that is `_<name>` or in it is refused.
 resistor_currents_config(
     name = "custom_out_collision",
     testonly = True,
@@ -136,20 +136,33 @@ resistor_currents_config(
     out = "custom_out_collision_own.binpb",
 )
 
-resistor_currents_config(
-    name = "custom_out_subdir_collision",
-    testonly = True,
-    src = "testdata/my_pdk_resistor_currents.txtpb",
-    out = "_custom_out_subdir_collision/own.binpb",
-)
-
 build_test(
     name = "config_out_no_collision_test",
-    targets = [
-        ":custom_out_collision",
-        ":custom_out_subdir_collision",
-    ],
+    targets = [":custom_out_collision"],
 )
+
+[
+    resistor_currents_config(
+        name = "custom_out_in_intermediates_" + case,
+        testonly = True,
+        src = "testdata/my_pdk_resistor_currents.txtpb",
+        out = out,
+        tags = ["manual"],
+    )
+    for case, out in (
+        ("dir", "_custom_out_in_intermediates_dir"),
+        ("file", "_custom_out_in_intermediates_file/own.binpb"),
+    )
+]
+
+[
+    fails_to_build_test(
+        name = "config_out_in_intermediates_%s_refused_test" % case,
+        message = "holds the rule's intermediate files",
+        target_under_test = ":custom_out_in_intermediates_" + case,
+    )
+    for case in ("dir", "file")
+]
 
 # Holds the Rust `fill_resistor_currents` binary and `resistor_currents_config`
 # rule to exact raw-byte merge and refusal parity with Python
