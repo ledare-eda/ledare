@@ -4326,7 +4326,25 @@ objects that the reason names, so that `draw` can say where a diagram draws each
 that shows the contradiction. A constraint that lowering adds needs both, as a
 report would otherwise name it without saying where to look. The difference
 solve's conflict is the cycle that Bellman-Ford's predecessors lead to, which a
-simple positive cycle makes irreducible at no cost. The predecessors are those
+simple positive cycle makes irreducible at no cost. A difference added to
+differences already checked, as the completion states its orders one at a time,
+is checked by the longest path back across it, which the paths kept between the
+tied classes give, or a search of them that keeps nothing, and the kept paths
+then grow by it (`Constraints::still_checked`, `Tied::grow`). One that could
+close such a cycle, or that makes a tie, an edge back by as much as one held,
+drops the check and the classes, which are found again, on all of the
+differences, where next asked, so that the conflict is the cycle that the whole
+check finds. The searches back, the paths' growth and each path kept looked at
+for each edge added take, between two buildings of the classes, at most a bound
+of the classes' count of relaxations, past which the check and the classes are
+found again where next asked, as after every difference before, so that no run
+of additions costs much more than finding them again does; and where the paths
+kept hold more entries than that bound, an edge added drops them, found again as
+asked, rather than growing them all. Queries that add no edge, as the sides'
+after the solve, keep every path that they ask. *Rejected:* the check and the
+classes' paths found again after every difference added (on the 8-bit
+`blocks/cdac`, the decide pass's completion took 25 to 37 s so, as the machine's
+load varied, and takes 3 to 7 s with the paths kept). The predecessors are those
 that all its passes, one per variable, would leave, as `draw` turns the orders
 that a conflict names and another cycle could draw another layout: the check
 stops once its passes repeat, with a period of up to 32 passes, where the rest
