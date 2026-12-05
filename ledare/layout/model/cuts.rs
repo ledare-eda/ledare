@@ -668,6 +668,45 @@ impl<S: Clone> Tree<S> {
             let (Some(&x), Some(&y)) = (layouts.first(), layouts.get(1)) else {
                 continue;
             };
+            // A pair whose members rows of capacitor units alone draw, in
+            // every layout that draws either, stands in tiles: each layout
+            // draws as many units of one member as of the other, and the
+            // rows' pairs check holds each to picture the pair about its
+            // axis (rows/inputs.rs).
+            let whole = |k: usize| {
+                (drawings[k].devices.iter()).any(|d| d.name == a.as_str() || d.name == b.as_str())
+            };
+            if !layouts.iter().any(|&k| whole(k)) {
+                let count = |k: usize, member: &str| -> i64 {
+                    (drawings[k].units.iter())
+                        .filter(|u| u.name == member)
+                        .map(|u| u.count)
+                        .sum()
+                };
+                for &k in &layouts {
+                    let (m, n) = (count(k, a), count(k, b));
+                    if m == n {
+                        continue;
+                    }
+                    let at = rows
+                        .get(&(a.as_str(), k))
+                        .or_else(|| rows.get(&(b.as_str(), k)))
+                        .copied()
+                        .expect("a layout of a member draws it at a row");
+                    found.push(Refusal::new(
+                        at.clone(),
+                        format!(
+                            "{} draws {m} {} of {a:?} and {n} of {b:?}, a pair of the schematic's \
+                             that several {layout}s draw: each {layout} that draws units of a \
+                             pair's member draws as many of the other, its mirrored rows of \
+                             units and its tiles picturing the pair about its axis",
+                            names[k],
+                            if m == 1 { "unit" } else { "units" }
+                        ),
+                    ));
+                }
+                continue;
+            }
             // At the row of the later layout's.
             let at = rows
                 .get(&(b.as_str(), y))

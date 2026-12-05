@@ -1445,6 +1445,63 @@ fn a_pair_whose_member_stands_in_part_in_several_layouts_is_split() {
     );
 }
 
+/// C and its image D, four units each, drawn in tiles: `s` draws `s_units`
+/// of each, its callee `t` `t_units`, each with an axis.
+fn paired_tiles(s_units: (i64, i64), t_units: (i64, i64)) -> Tree<At> {
+    let mut tree = nested_units([0, s_units.0, t_units.0, 0]);
+    tree.block.units.clear();
+    tree.subcells[2].drawing.units.clear();
+    tree.subcells[0]
+        .drawing
+        .units
+        .push(units("D", s_units.1, "s's D units"));
+    tree.subcells[1]
+        .drawing
+        .units
+        .push(units("D", t_units.1, "t's D units"));
+    tree.devices
+        .insert("D".to_string(), "a capacitor".to_string());
+    tree.capacitors.insert(
+        "D".to_string(),
+        Capacitor {
+            multiplier: s_units.1 + t_units.1,
+            square: false,
+        },
+    );
+    tree.pairs = vec![pair("C", "D")];
+    for k in [0, 1] {
+        tree.subcells[k].axis = true;
+    }
+    tree
+}
+
+fn units(name: &str, count: i64, at: At) -> Units<At> {
+    Units {
+        name: name.to_string(),
+        count,
+        quarter: false,
+        at,
+    }
+}
+
+#[test]
+fn a_pair_stands_in_tiles_each_drawing_as_many_units_of_each_member() {
+    // `s` and `t` draw two units of C and two of D each: no split.
+    assert_eq!(refusals(&paired_tiles((2, 2), (2, 2))), []);
+    // `t` draws two of C and one of D: refused at `t`'s row of C's units.
+    assert_eq!(
+        refusals(&paired_tiles((2, 2), (2, 1))),
+        [(
+            "t's units",
+            "the subcell `t` draws 2 units of \"C\" and 1 of \"D\", a pair of the schematic's \
+             that several diagrams draw: each diagram that draws units of a pair's member draws \
+             as many of the other, its mirrored rows of units and its tiles picturing the pair \
+             about its axis"
+                .to_string()
+        )]
+    );
+}
+
 #[test]
 fn a_subcell_waives_a_group_only_where_its_own_rows_draw_every_unit_of_every_member() {
     let waiving = |tree: &mut Tree<At>, k: usize, members: &[&str]| {

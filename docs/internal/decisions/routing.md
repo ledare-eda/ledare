@@ -2262,53 +2262,78 @@ that the circuit lacks. The pairs' check reads it as transparent too
 (`rows_inputs::check_pairs_among`): its row draws what its part owns, each pair
 of it mirrored where its part has an axis, and a part without one that owns a
 device of a pair is refused, whatever its own rows' check found of rows without
-an axis, which checks no common centroid row. A subcell's own rows are placed of
-the block's whole circuit and checked against its whole symmetry, its part being
-a cut of it, not a circuit, but not of the block's stated pins
-(`place_rows --part`). Its drawing holds the subcell's cell where the rows put
-it through `finish`'s checks, and flattens it last (layout_library.md, "A layout
-holds each subcell of its stick diagram placed through `finish`'s checks, ...",
-and "A layout flattens each subcell of its stick diagram as `finish`'s last
-step, ..."). *Rejected:* the placements in placed.proto's `Row` (the lowering
-never looks inside a cell, and its input holds nothing that only the placement's
-caller reads: proposals/done/rows_in_rust.md, "Not chosen"); a subcell's nets
-named after it, `<def>/<net>`, as a block's private nets are (they are the
-block's own, which its wires join outside the subcell); a circuit of the
-subcell's own in the request (a part is a cut, never a circuit, and the instance
-and module that the placement makes of it are the request's alone); a subcell's
-axis by a module's pairs (it has no module; its part says whether its rows have
-a real axis); the cells' shapes among the rows', as a passive row's are (a cell
-is drawn once, in its own cell, which the parent places; the drawing step would
-draw them again in the parent's); a bound that stands for every layer, as an
-object of no layers does (a parent's wire couldn't pass over a block on the
-routing's metals, as the buffer's joins pass over the inverters' `m3` and `m4`),
-and a bound of no layers as empty `layers` (every layer to the lowering, a
-keep-out of the whole row) or as no bound (an order that names the row would
-name nothing); a cut read as an object only where a cell named it (a cut between
-two metals that a cell read as objects would be in neither its bound nor its
-objects); a box of each net's metal on the routing's metals, as a passive row's
-`metal.<row>.<net>` (an L-shaped wire's box would keep the routing off where
-nothing is drawn); only the arrays' space between two cells' cuts (a cluster at
-the ordinary space within the reach of another cell's array joins it, and its
-cuts are then held to the arrays' space, at which no cell drew them); the array
-rule in `spacing::clearance` (`Layout.side_by_side`, until the proposal's step 9
-deleted it, would have moved the blocks that parents in Python placed); an
-object's wide metal by the merged metal in `spacing` (its other callers'
-layouts, Python's `Layout.side_by_side` goldens among them then, would have
-moved) or by the merged metal's own width (a reading of its own, which could
-fall short of the decks'), or by each cell's widest shape (wide metal of several
-rectangles would read as narrow); the arrays' reach wherever two cells' cuts
-face (two facing pairs of cuts, which can't make an array, would stand 385 nm
-apart where 310 nm holds); one check at the ordinary place (the move that it
-asks for can make an array on another layer, its cuts then under the arrays'
-space); the decks' closing modelled (a reading of the cores of its own, which
-could fall short of the decks' wherever it read them otherwise, for a few
-nanometres on clusters that cells rarely draw); finding a cell by its generator
-and parameters, as `Layout.instance` did (a diagram's chain has neither, and the
-module names the cell); a pin's net as the child's own port (the routing joins
-the layout's nets); `turned` as a proto map (its entries' order is no message's,
-where a mapping is a repeated field of entries in its order, as placed.proto
-keeps them).
+an axis, which checks no common centroid row. A pair that a subcell draws in
+part, some units of a member (proposals/parallel_passives.md, step 3b), it is
+credited with where its part states that it pictures the pair about its axis
+(`Part.pictured`, the plan's): its own rows that draw units of a member are
+mirrored rows of units, which its own rows' check holds to the pair, and each
+callee that draws units of either pictures it, alone in its row of cells and
+turned no quarter, one of the two at least. Once a subcell that a drawing places
+draws units of a pair's member, every contribution in the drawing pictures the
+pair about the one axis at the drawing's x = 0, each refused naming it: each
+such subcell, by its part; each row of capacitor units that draws units of a
+member, mirrored; and no such row that `images` pictures top to bottom, about an
+axis across the frame, the refusal naming the subcell too. Where no subcell
+draws units of a member, any one row that pictures the pair answers for all, as
+before. The call tree holds that each drawing that draws units of one member
+draws as many of the other ("The rules that hold a call tree of subcells
+together are one crate's, ..."), and the rows' refusal in a subcell's run names
+the subcell, as one function draws several tiles (`tile(g)`) whose source lines
+don't tell them apart. *Rejected:* crediting a subcell that draws a pair in
+part, as one that draws it whole, by owning both members (a placer would trust a
+tile's own rows' check, which reads nothing of the placer's other contributions,
+and the plan's statement is one record that every placer reads); `images` beside
+a tile (the rows' axis across the frame and a tile's at the drawing's x = 0 are
+two axes, whose evidence adds up to no one picture of the pair); a pair whose
+members stand in two tiles, and tiles in a grid about one axis (two subcells are
+two solves, and nothing holds a point of one against one of the other: the
+proposal's "Left for later"). A subcell's own rows are placed of the block's
+whole circuit and checked against its whole symmetry, its part being a cut of
+it, not a circuit, but not of the block's stated pins (`place_rows --part`). Its
+drawing holds the subcell's cell where the rows put it through `finish`'s
+checks, and flattens it last (layout_library.md, "A layout holds each subcell of
+its stick diagram placed through `finish`'s checks, ...", and "A layout flattens
+each subcell of its stick diagram as `finish`'s last step, ..."). *Rejected:*
+the placements in placed.proto's `Row` (the lowering never looks inside a cell,
+and its input holds nothing that only the placement's caller reads:
+proposals/done/rows_in_rust.md, "Not chosen"); a subcell's nets named after it,
+`<def>/<net>`, as a block's private nets are (they are the block's own, which
+its wires join outside the subcell); a circuit of the subcell's own in the
+request (a part is a cut, never a circuit, and the instance and module that the
+placement makes of it are the request's alone); a subcell's axis by a module's
+pairs (it has no module; its part says whether its rows have a real axis); the
+cells' shapes among the rows', as a passive row's are (a cell is drawn once, in
+its own cell, which the parent places; the drawing step would draw them again in
+the parent's); a bound that stands for every layer, as an object of no layers
+does (a parent's wire couldn't pass over a block on the routing's metals, as the
+buffer's joins pass over the inverters' `m3` and `m4`), and a bound of no layers
+as empty `layers` (every layer to the lowering, a keep-out of the whole row) or
+as no bound (an order that names the row would name nothing); a cut read as an
+object only where a cell named it (a cut between two metals that a cell read as
+objects would be in neither its bound nor its objects); a box of each net's
+metal on the routing's metals, as a passive row's `metal.<row>.<net>` (an
+L-shaped wire's box would keep the routing off where nothing is drawn); only the
+arrays' space between two cells' cuts (a cluster at the ordinary space within
+the reach of another cell's array joins it, and its cuts are then held to the
+arrays' space, at which no cell drew them); the array rule in
+`spacing::clearance` (`Layout.side_by_side`, until the proposal's step 9 deleted
+it, would have moved the blocks that parents in Python placed); an object's wide
+metal by the merged metal in `spacing` (its other callers' layouts, Python's
+`Layout.side_by_side` goldens among them then, would have moved) or by the
+merged metal's own width (a reading of its own, which could fall short of the
+decks'), or by each cell's widest shape (wide metal of several rectangles would
+read as narrow); the arrays' reach wherever two cells' cuts face (two facing
+pairs of cuts, which can't make an array, would stand 385 nm apart where 310 nm
+holds); one check at the ordinary place (the move that it asks for can make an
+array on another layer, its cuts then under the arrays' space); the decks'
+closing modelled (a reading of the cores of its own, which could fall short of
+the decks' wherever it read them otherwise, for a few nanometres on clusters
+that cells rarely draw); finding a cell by its generator and parameters, as
+`Layout.instance` did (a diagram's chain has neither, and the module names the
+cell); a pin's net as the child's own port (the routing joins the layout's
+nets); `turned` as a proto map (its entries' order is no message's, where a
+mapping is a repeated field of entries in its order, as placed.proto keeps
+them).
 
 **A row of cells records the matched groups of the blocks that it places, each
 MOSFET member with its gates, and every channel that its cells draw, by
@@ -8255,18 +8280,22 @@ function that a row of cells places, ...", under Procedural layouts).
   capacitor units draws one unit of a capacitor ..."), and `finish` counts what
   each drawing drew by its plates, a subcell's held to its part where it is
   placed (layout_library.md, "A layout flattens each subcell of its stick
-  diagram as `finish`'s last step, ..."). A pair whose member stands in part in
-  several drawings is split, refused as a pair split between two drawings, until
-  a part states the pairs that it pictures about its axis (the proposal's step
-  3b). *Rejected:* crediting a subcell with its part's count, or with its rows'
-  patterns' (a subcell that draws other than its plan would pass wherever the
-  plan sums right, and one with a plate left out of its shapes wherever its
-  pattern is right); a part that lists a capacitor drawn in part as a device
-  that it owns whole (a net that only the units of one capacitor in two subcells
-  join would cross no cut, silently); a capacitor a tile in the schematic, a
-  device per tile (the schematic would follow the layout, and the decisions that
-  reject a device per unit reject it); the sum checked by each drawing's rows'
-  placement (no drawing's rows see another's count).
+  diagram as `finish`'s last step, ..."). A pair whose members rows of units
+  alone draw, in several drawings, stands in tiles (the proposal's step 3b):
+  each drawing that draws units of one member draws as many of the other,
+  refused at its row otherwise, naming both counts, as the rows hold each
+  drawing to picture the pair about its axis ("A row of cells places the
+  schematic's instances as the cells that their ..."); any other pair, one of a
+  member that a row of its own draws among them, stays in one drawing, refused
+  as split otherwise. *Rejected:* crediting a subcell with its part's count, or
+  with its rows' patterns' (a subcell that draws other than its plan would pass
+  wherever the plan sums right, and one with a plate left out of its shapes
+  wherever its pattern is right); a part that lists a capacitor drawn in part as
+  a device that it owns whole (a net that only the units of one capacitor in two
+  subcells join would cross no cut, silently); a capacitor a tile in the
+  schematic, a device per tile (the schematic would follow the layout, and the
+  decisions that reject a device per unit reject it); the sum checked by each
+  drawing's rows' placement (no drawing's rows see another's count).
 - **Waivers of a matched group across a cut.** A group that several diagrams
   draw is the block's own layout's to waive (`allow_unrelated_conductors`), as
   matching measures it on the block's cell; a subcell waives only a group that

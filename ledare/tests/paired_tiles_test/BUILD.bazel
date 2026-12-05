@@ -1,0 +1,139 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
+load("//ledare:ledare.bzl", "ledare_exceptions")
+load("//ledare/tests:fixtures.bzl", "fixture_block")
+load("//LICENSES:lint.bzl", "license_check")
+
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_testonly = True,
+)
+
+# A symmetric pair of MIM capacitors drawn in two tiles, each a subcell that
+# draws one unit of each member about its axis (docs/proposals/
+# parallel_passives.md, step 3b), on gf180mcuD: the tiles in a column of the
+# block's own layout (`paired`), and in a subcell that the block places
+# (`paired_through`), each through DRC, LVS, matching and symmetry; and the
+# drawings that the rows refuse, drawn by the build's programs in
+# refusals_test.
+
+proto_library(
+    name = "paired_proto",
+    srcs = ["paired.proto"],
+    deps = ["//ledare:units_proto"],
+)
+
+py_proto_library(
+    name = "paired_py_pb2",
+    # For ledare's proto_names_test, which holds every Ledare proto in
+    # one descriptor pool.
+    visibility = ["//ledare:__pkg__"],
+    deps = [":paired_proto"],
+)
+
+ledare_exceptions(
+    name = "paired_shared_exceptions",
+    src = "paired_exceptions.txtpb",
+    targets = [
+        ":paired",
+        ":paired_through",
+    ],
+)
+
+_UNIT = {
+    "unit_length": {"um": 5},
+    "unit_width": {"um": 5},
+}
+
+fixture_block(
+    name = "paired",
+    exceptions = ":paired_shared_exceptions",
+    layout = "paired.stk.star",
+    parameters = {"gf180mcuD": _UNIT},
+    parameters_message = "ledare.tests.paired_tiles_test.PairedParameters",
+    schematic = "paired.schi.star",
+    deps = [":paired_py_pb2"],
+)
+
+fixture_block(
+    name = "paired_through",
+    exceptions = ":paired_shared_exceptions",
+    layout = "paired.stk.star",
+    parameters = {"gf180mcuD": _UNIT | {"through": True}},
+    parameters_message = "ledare.tests.paired_tiles_test.PairedParameters",
+    schematic = "paired.schi.star",
+    subcell_depth = 2,
+    deps = [":paired_py_pb2"],
+)
+
+# The pair's parasitics compared and matched in both drawings, read from
+# their built reports. Small: it reads built outputs.
+py_test(
+    name = "symmetry_test",
+    size = "small",
+    timeout = "short",
+    srcs = ["symmetry_test.py"],
+    args = [
+        "--%s=%s|$(rlocationpath :%s_gf180mcuD%s)" % (flag, fixture, fixture, suffix)
+        for fixture in ("paired", "paired_through")
+        for flag, suffix in (
+            ("circuit", "_schematic_circuit.binpb"),
+            ("symmetry", "_symmetry_report"),
+        )
+    ],
+    data = [
+        ":%s_gf180mcuD%s" % (fixture, suffix)
+        for fixture in ("paired", "paired_through")
+        for suffix in ("_schematic_circuit.binpb", "_symmetry_report")
+    ],
+    python_version = PYTHON_VERSION,
+    deps = [
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/signoff/symmetry:symmetry_report_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# refusals.stk.star's cases, each drawn in the test's process by the
+# build's programs and refused. Small: each case stops at the plan or at
+# the rows, after at most one tile's drawing.
+py_test(
+    name = "refusals_test",
+    size = "small",
+    timeout = "moderate",
+    srcs = ["refusals_test.py"],
+    args = [
+        "--host=$(rlocationpath //ledare/layout/procedural:script_layout)",
+        "--draw=$(rlocationpath //ledare/layout/draw:draw_for_tests)",
+        "--descriptors=$(rlocationpath :paired_parameters_descriptors)",
+        "--script=$(rlocationpath refusals.stk.star)",
+        "--parameters=$(rlocationpath :paired_gf180mcuD_parameters.binpb)",
+    ],
+    data = [
+        "refusals.stk.star",
+        ":paired_gf180mcuD_parameters.binpb",
+        ":paired_parameters_descriptors",
+        "//ledare/layout/draw:draw_for_tests",
+        "//ledare/layout/procedural:script_layout",
+    ],
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":paired_py_pb2",
+        "//ledare/layout/drawers:diagram_drawer",
+        "//ledare/layout/drawers:script_drawer",
+        "//ledare/layout/procedural:script",
+        "//ledare/layout/stick:diagram",
+        "//ledare/pdk",
+        "//ledare/pdk:testing",
+        "//ledare/schematic/procedural:testing",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+license_check(name = "license_query")

@@ -444,6 +444,9 @@ pub fn check_pairs_for(
     // refused, as the placement refuses it, and so is one that draws a
     // member of a pair, whose place against the block's axis its row keeps
     // (`instances::Subcell::alone`). Any other stands among a row's cells.
+    // Of a pair that it draws in part, some units of a member, it mirrors
+    // those that its part states it pictures (`Part.pictured`), which every
+    // drawing that draws units of a member does ([`unpictured`]).
     if !parts.is_empty() {
         let pairs = symmetry::pairs(module)?;
         let mirrors = symmetry::mirrored(module)?;
@@ -475,7 +478,7 @@ pub fn check_pairs_for(
                     continue;
                 };
                 for (a, b) in pairs.iter().chain(&mirrors) {
-                    if owns(part, a) && owns(part, b) {
+                    if pictures(part, a, b) {
                         pictured
                             .entry(a.clone())
                             .or_insert((b.clone(), cells.len() + k));
@@ -504,6 +507,22 @@ pub fn check_pairs_for(
             &format!("{}: {text}", row.code()),
         )
     };
+    // Where a subcell draws units of a pair's member, every contribution
+    // pictures the pair about the one axis, which a row's pictured partner
+    // no longer stands for.
+    if !parts.is_empty() {
+        let (pairs, mirrors) = (symmetry::pairs(module)?, symmetry::mirrored(module)?);
+        let kinds = [(&pairs, "pairs"), (&mirrors, "mirrors")];
+        let imaged = imaged_rows(&frames, &rows, cells.len());
+        let problems: Vec<String> =
+            unpictured(&kinds, &parts, &passive, &listed, cells.len(), &imaged)
+                .into_iter()
+                .map(|(k, text)| at(k, &text))
+                .collect();
+        if !problems.is_empty() {
+            return Err(Failure::Rows(problems.join("; ")));
+        }
+    }
     // The capacitors pictured by mirrored rows of capacitor units and by
     // frames' symmetry statements, checked together so that every unit of a
     // capacitor has units of one capacitor as its images across every row
@@ -1063,24 +1082,7 @@ fn capacitor_images(
     listed: &[Native],
     cells: usize,
 ) -> Result<StatementPairs, RowProblems> {
-    // Each row's number in `listed`, by its number in `rows`: the rows of
-    // transistors and taps first, then the passive rows and the rows of
-    // cells.
-    let mut numbers: Vec<Option<usize>> = Vec::with_capacity(rows.len());
-    let (mut cell, mut other) = (0, 0);
-    for row in rows {
-        numbers.push(match row {
-            Native::Cell(_) => {
-                cell += 1;
-                Some(cell - 1)
-            }
-            Native::Other(_) => None,
-            _ => {
-                other += 1;
-                Some(cells + other - 1)
-            }
-        });
-    }
+    let numbers = listed_numbers(rows, cells);
     let mut pairs: Vec<(usize, usize, bool)> = Vec::new();
     let mut start = 0;
     for frame in frames {
@@ -1456,6 +1458,170 @@ fn owns(part: &Part, name: &str) -> bool {
         .iter()
         .chain(&part.instances)
         .any(|d| d == name)
+}
+
+/// Whether the subtree of `part` draws some units of the capacitor `name`
+/// and not all (`Part.units`).
+fn in_part(part: &Part, name: &str) -> bool {
+    part.units.iter().any(|u| u.device == name)
+}
+
+/// Whether a subcell of `part`, standing alone on its row's axis, pictures
+/// the pair `a` and `b` about it for its placer: one that draws units of a
+/// member where its part states that it pictures the pair
+/// (`Part.pictured`), its own rows' check and its callees' having held each
+/// of its contributions to it; and any other where it owns both members, as
+/// its own rows' check held them to the schematic's.
+fn pictures(part: &Part, a: &str, b: &str) -> bool {
+    if in_part(part, a) || in_part(part, b) {
+        [a, b].iter().all(|m| part.pictured.iter().any(|p| p == m))
+    } else {
+        owns(part, a) && owns(part, b)
+    }
+}
+
+/// Each row's number in `listed`, by its number in `rows`, the frames'
+/// rows in turn, of which `cells` rows of transistors and taps stand first
+/// in `listed`, then the passive rows and the rows of cells; None for a row
+/// that `listed` hasn't.
+fn listed_numbers(rows: &[Native], cells: usize) -> Vec<Option<usize>> {
+    let (mut cell, mut other) = (0, 0);
+    rows.iter()
+        .map(|row| match row {
+            Native::Cell(_) => {
+                cell += 1;
+                Some(cell - 1)
+            }
+            Native::Other(_) => None,
+            _ => {
+                other += 1;
+                Some(cells + other - 1)
+            }
+        })
+        .collect()
+}
+
+/// The numbers in `listed` of the rows that a frame's symmetry statement
+/// pictures top to bottom (`DeclaredFrame.images`, `images` in a script), of
+/// `frames`, whose rows are `rows` in turn, `cells` rows of transistors and
+/// taps first in `listed`.
+fn imaged_rows(
+    frames: &[&message::DeclaredFrame],
+    rows: &[Native],
+    cells: usize,
+) -> BTreeSet<usize> {
+    let numbers = listed_numbers(rows, cells);
+    let mut found = BTreeSet::new();
+    let mut start = 0;
+    for frame in frames {
+        for image in &frame.images {
+            for row in [image.a as usize, image.b as usize] {
+                if row < frame.rows.len()
+                    && let Some(k) = numbers[start + row]
+                {
+                    found.insert(k);
+                }
+            }
+        }
+        start += frame.rows.len();
+    }
+    found
+}
+
+/// Of each pair of `kinds`' (the schematic's symmetric pairs and its
+/// mirrored ones, each with its verb) that a subcell placed by `passive`'s
+/// rows of cells draws in part, some units of a member, each contribution
+/// to it that doesn't picture it about the drawing's one axis, at its
+/// x = 0, as each does once a subcell draws units of a member
+/// (proposals/parallel_passives.md, step 3b): each with the number of its
+/// row in `listed`, after `cells` rows of transistors and taps, and what is
+/// wrong. A placed subcell that draws units of a member and whose part
+/// doesn't picture the pair ([`pictures`]); a row of capacitor units that
+/// draws units of a member and that a frame's symmetry statement pictures
+/// top to bottom, about another axis, of `imaged`, naming the subcell; and
+/// one without an axis of its own. Where no subcell draws units of a
+/// member, any one row that pictures the pair answers for all, as before.
+fn unpictured(
+    kinds: &[(&Map, &str)],
+    parts: &BTreeMap<&str, &Part>,
+    passive: &[&Native],
+    listed: &[Native],
+    cells: usize,
+    imaged: &BTreeSet<usize>,
+) -> RowProblems {
+    let mut found: RowProblems = Vec::new();
+    for (pairs, verb) in kinds {
+        for (a, b) in pairs.iter().filter(|(a, b)| a < b) {
+            let members = [a.as_str(), b.as_str()];
+            // Each subcell placed here that draws units of a member, with
+            // the number of its row of cells in `listed`.
+            let tiles: Vec<(usize, &Part)> = (passive.iter().enumerate())
+                .filter_map(|(k, row)| match row {
+                    Native::Instances(instances) => Some((cells + k, instances.names())),
+                    _ => None,
+                })
+                .flat_map(|(k, names)| names.into_iter().map(move |name| (k, name)))
+                .filter_map(|(k, name)| parts.get(name.as_str()).map(|part| (k, *part)))
+                .filter(|(_, part)| members.iter().any(|m| in_part(part, m)))
+                .collect();
+            let Some(&(_, tile)) = tiles.first() else {
+                continue;
+            };
+            for &(k, part) in &tiles {
+                if pictures(part, a, b) {
+                    continue;
+                }
+                let member = if in_part(part, a) { a } else { b };
+                found.push((
+                    k,
+                    format!(
+                        "the schematic {verb} {a} with {b}, and the subcell {} draws units of \
+                         {member} but doesn't picture the pair about its axis, at its x = 0: a \
+                         subcell that draws units of a pair's member pictures the pair, each of \
+                         its own rows that draws units of either a mirrored row of units (`|`), \
+                         and each subcell that it places that draws units of either picturing \
+                         it, alone in its row of cells and turned no quarter",
+                        part.name
+                    ),
+                ));
+            }
+            for (j, row) in listed.iter().enumerate() {
+                let Native::CapacitorUnits(units) = row else {
+                    continue;
+                };
+                let names = units.names();
+                let Some(member) = members.iter().find(|m| names.iter().any(|n| n == *m)) else {
+                    continue;
+                };
+                let rule = "where a subcell draws units of a pair's member, every row that draws \
+                            units of either pictures the pair about that one axis, a mirrored \
+                            row of units (`|`), their units opposite each other";
+                if imaged.contains(&j) {
+                    found.push((
+                        j,
+                        format!(
+                            "`images` pictures {member} top to bottom, about an axis across its \
+                             frame, but the subcell {} pictures the pair {a} and {b} about its \
+                             axis, at its x = 0, on the row's: {rule}, and no statement pairs \
+                             its rows top to bottom",
+                            tile.name
+                        ),
+                    ));
+                } else if units.right.is_none() {
+                    found.push((
+                        j,
+                        format!(
+                            "{member} is in a row without an axis, but the subcell {} pictures \
+                             the pair {a} and {b} about its axis, at its x = 0, on the row's: \
+                             {rule}",
+                            tile.name
+                        ),
+                    ));
+                }
+            }
+        }
+    }
+    found
 }
 
 /// The pairs that the rows mirror, `pair` among them, which with the
