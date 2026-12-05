@@ -17,7 +17,8 @@ from pathlib import Path
 import gdstk
 
 from third_party.drc import report_pb2, runner
-from third_party.drc.resources import Resources, configuration
+from third_party.drc.resources import Resources
+from third_party.drc.sky130A import pdk_resources
 
 
 def _markers(rules: Iterable[report_pb2.Rule]) -> Counter[tuple[str, str]]:
@@ -45,13 +46,14 @@ def main() -> None:
     files.sort()
     if not files:
         raise ValueError(f"no SKY130 block GDS below {args.gds_root}")
-    config = configuration("sky130A")
-    current = Resources.for_pdk(config.pdk)
+    config = pdk_resources.configuration()
+    current = pdk_resources.resources()
     baseline = Resources(
         current.pdk_root,
         current.magic,
         current.klayout,
         args.baseline_package_root,
+        current.output_kinds,
     )
     own = next(d for d in config.decks if d.id == "own")
     totals: Counter[str] = Counter()

@@ -9,18 +9,44 @@ import os
 import shlex
 import tempfile
 import unittest
-from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
 import gdstk
 
 from third_party.drc import decks_pb2, report_pb2, runner
-from third_party.drc.resources import Resources, configuration
+from third_party.drc.resources import Resources
 
 _XML = """<report-database><top-cell>metal</top-cell><categories>
 <category><name>width</name><description>width</description></category>
 </categories><items/></report-database>"""
+
+_SYNTHETIC_TECH = """planes
+ active
+ metal1
+end
+types
+ active poly
+ metal1 m1
+ metal1 m1c
+end
+contact
+ m1c poly m1
+end
+aliases
+end
+drc
+ style drc variants (full)
+ width m1 140 "Metal1 width < %d (m1.1)"
+end
+extract
+ style ngspice variants ()
+ planeorder active 1
+ planeorder metal1 2
+ antenna m1 surface 400 none
+ antenna m1c surface 400 none
+end
+"""
 
 
 class FakeToolsTest(unittest.TestCase):
@@ -28,10 +54,15 @@ class FakeToolsTest(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.directory = Path(temporary.name)
+        self.pdk_root = self.directory / "pdk"
+        magic_dir = self.pdk_root / "sample_pdk/libs.tech/magic"
+        magic_dir.mkdir(parents=True)
+        (magic_dir / "sample_pdk.magicrc").write_text("# fake magicrc\n")
+        (magic_dir / "sample_pdk.tech").write_text(_SYNTHETIC_TECH)
         self.gds = self.directory / "input.gds"
         library = gdstk.Library()
         library.new_cell("metal").add(
-            gdstk.rectangle((0, 0), (2, 2), layer=68, datatype=20)
+            gdstk.rectangle((0, 0), (2, 2), layer=1, datatype=0)
         )
         library.write_gds(str(self.gds))
         self.serial = 0
@@ -53,34 +84,39 @@ env > environment.log
             + body
         )
         script.chmod(0o755)
-        resources = replace(Resources.for_pdk(config.pdk), magic=script, klayout=script)
+        resources = Resources(
+            pdk_root=self.pdk_root,
+            magic=script,
+            klayout=script,
+            package_root=self.directory,
+        )
         return runner.check(config, self.gds, "metal", work, resources), work
 
-    def _config(self, kind: str, pdk: str = "sky130A") -> decks_pb2.Decks:
-        full = configuration(pdk)
-        if kind in ("magic_drc", "magic_antenna"):
-            deck = decks_pb2.Deck(id=kind)
-            if kind == "magic_drc":
-                setup = deck.magic_drc.setup
-                deck.magic_drc.style = "drc(full)"
-                deck.magic_drc.mask_hints.append("RPM")
-                deck.magic_drc.euclidean = True
-            else:
-                setup = deck.magic_antenna.setup
-                deck.magic_antenna.style = "ngspice()"
-            setup.magicrc = "sky130A/libs.tech/magic/sky130A.magicrc"
-            setup.tech = "sky130A/libs.tech/magic/sky130A.tech"
-            return decks_pb2.Decks(pdk=pdk, decks=[deck])
-        return decks_pb2.Decks(
-            pdk=pdk,
-            decks=[
-                next(deck for deck in full.decks if deck.WhichOneof("runner") == kind)
-            ],
-        )
+    def _config(
+        self, kind: str, variables: dict[str, str] | None = None
+    ) -> decks_pb2.Decks:
+        deck = decks_pb2.Deck(id=kind)
+        if kind == "magic_drc":
+            setup = deck.magic_drc.setup
+            deck.magic_drc.style = "drc(full)"
+            deck.magic_drc.mask_hints.append("RPM")
+            deck.magic_drc.euclidean = True
+            setup.magicrc = "sample_pdk/libs.tech/magic/sample_pdk.magicrc"
+            setup.tech = "sample_pdk/libs.tech/magic/sample_pdk.tech"
+        elif kind == "magic_antenna":
+            setup = deck.magic_antenna.setup
+            deck.magic_antenna.style = "ngspice()"
+            setup.magicrc = "sample_pdk/libs.tech/magic/sample_pdk.magicrc"
+            setup.tech = "sample_pdk/libs.tech/magic/sample_pdk.tech"
+        else:
+            deck.klayout_drc.deck = "sample_pdk/libs.tech/klayout/drc/main.drc"
+            for name, value in (variables or {"feol": "true", "beol": "true"}).items():
+                deck.klayout_drc.variables.add(name=name, value=value)
+        return decks_pb2.Decks(pdk="sample_pdk", decks=[deck])
 
     def _magic(self, *lines: str, tech: str | None = None) -> str:
         setup = self._config("magic_drc").decks[0].magic_drc.setup
-        path = tech or str(Resources.for_pdk("sky130A").pdk_root / setup.tech)
+        path = tech or str(self.pdk_root / setup.tech)
         output = ["DRC_PACKAGE TECH " + path, "DRC_PACKAGE CELL metal", *lines]
         return "printf '%s\\n' " + " ".join(shlex.quote(line) for line in output) + "\n"
 
@@ -237,21 +273,13 @@ ERRORS
 
     def test_klayout_receives_configured_switches(self) -> None:
         cases = [
-            (
-                "sky130A",
-                {"feol": "true", "beol": "true", "offgrid": "true", "seal": "false"},
-            ),
-            (
-                "sky130A",
-                {"feol": "false", "beol": "false", "offgrid": "false", "seal": "true"},
-            ),
-            ("gf180mcuD", {"variant": "D", "decks": "all,-density"}),
-            ("gf180mcuD", {"variant": "C", "decks": "all,-density"}),
+            {"feol": "true", "beol": "true", "offgrid": "true", "seal": "false"},
+            {"feol": "false", "beol": "false", "offgrid": "false", "seal": "true"},
+            {"variant": "D", "decks": "all,-density"},
+            {"variant": "C", "decks": "all,-density"},
         ]
-        for pdk, expected in cases:
-            config = self._config("klayout_drc", pdk)
-            for variable in config.decks[0].klayout_drc.variables:
-                variable.value = expected.get(variable.name, variable.value)
+        for expected in cases:
+            config = self._config("klayout_drc", expected)
             report, work = self._run(config, self._klayout())
             arguments = (work / "klayout_drc/command.log").read_text().splitlines()
             for name, value in expected.items():

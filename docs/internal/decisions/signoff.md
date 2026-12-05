@@ -25,10 +25,11 @@ to select entries and follow references.
 
 **Finished-block checks live in `ledare/signoff`, one Bazel package per check
 with several files, and the toolbox's programs that a PDK names in
-`ledare/toolbox/signoff`; drawing, extraction and drawing-time checks stay in
-`ledare/layout`.** Shared sign-off code and single-file checks stay at signoff's
-top level. A program that a PDK's tool or pool entry names is the toolbox's,
-with its own crates, its fixtures and its tests: a check's program in
+`ledare/toolbox/signoff` (with DRC's runner alias, report adapter, and
+`drc_tool` in `ledare/toolbox/drc`); drawing, extraction and drawing-time checks
+stay in `ledare/layout`.** Shared sign-off code and single-file checks stay at
+signoff's top level. A program that a PDK's tool or pool entry names is the
+toolbox's, with its own crates, its fixtures and its tests: a check's program in
 `ledare/toolbox/signoff/<check>`, and the layout pools' planners, their
 readings' program and their crate, `signoff_layout_pools`, in
 `ledare/toolbox/signoff/pools`. The sign-off program of the fourteen hazards of
@@ -165,19 +166,20 @@ variants), running `//ledare/signoff/judge` over `signoff_arguments`
 `--owns-estimate` ownership for shared `estimates_signoff.binpb`, including
 layout-only owners in circuit-only mode), transient figures, and DRC deck
 configurations (`drc_tool.config`, wired to `//third_party/drc/<pdk>:decks` on
-each real PDK). The judge writes one JUnit case per entry of the PDK's list
-(marking unimplemented and spec-held entries skipped with their reason per
-decision 27), prints what the reports say, writes them as textproto to its
-undeclared outputs with KLayout's `drc/drc.lyrdb`, and honours
-`--test_filter=<key>` (a filter naming no listed key passes per decision 22).
-Ledare's own invariants (`lvs`, `symmetry`, `matching`) keep their own report
-and test targets (`name_<pdk>_<check>`, small, reading their reports and writing
-textproto and netgen's report to their undeclared outputs). So a check runs
-once, for its test and for whatever else reads its report: the sign-off table
-("Ledare renders every block's and variant's sign-off table, ..."), a parent's
-test that reads its children's (framework_feedback.md). A test judges as the
-check in a test did, so making a check an action changes no verdict. As of a
-spec check, `bazel build` of a test runs its check. A sweep's variants are
+each real PDK; separate from `drc_tool.decks`, which carries the runner's
+`drc_config` so editing judge config reruns no DRC). The judge writes one JUnit
+case per entry of the PDK's list (marking unimplemented and spec-held entries
+skipped with their reason per decision 27), prints what the reports say, writes
+them as textproto to its undeclared outputs with KLayout's `drc/drc.lyrdb`, and
+honours `--test_filter=<key>` (a filter naming no listed key passes per decision
+22). Ledare's own invariants (`lvs`, `symmetry`, `matching`) keep their own
+report and test targets (`name_<pdk>_<check>`, small, reading their reports and
+writing textproto and netgen's report to their undeclared outputs). So a check
+runs once, for its test and for whatever else reads its report: the sign-off
+table ("Ledare renders every block's and variant's sign-off table, ..."), a
+parent's test that reads its children's (framework_feedback.md). A test judges
+as the check in a test did, so making a check an action changes no verdict. As
+of a spec check, `bazel build` of a test runs its check. A sweep's variants are
 checked by their own targets, the block's actions of each check, whose reports
 its table reads (specs.md, "Sweeps run the block's own spec, ..."); the
 in-process sweep, whose variants had no targets, called the functions that the
@@ -258,9 +260,10 @@ for every other. Their verdicts are their judges' crates'
 crates' DRC's and the sign-off checks', each other check's `*_reading` crate's,
 and signoff/pool_reading.rs's, which the tests of the checks that read the
 electromigration check's pool share), crates that no action's program depends
-on: DRC's actions run the DRC package's `//third_party/drc:check` and the
-adapter signoff/drc/adapt.rs, LVS's signoff/lvs/lvs_main.rs, the sign-off
-checks' Rust program toolbox/signoff/program, the symmetry check's
+on: DRC's actions run the DRC package's `//third_party/drc:check` (via
+`//ledare/toolbox/drc:drc_program`) and the adapter toolbox/drc/adapt.rs, LVS's
+toolbox/lvs/lvs_main.rs, the sign-off checks' Rust program
+toolbox/signoff/program, the symmetry check's
 signoff/symmetry/symmetry_report.rs, the matching check's
 signoff/matching/matching_report.rs, the electromigration check's
 signoff/electromigration/electromigration_report.rs, the voltage check's
@@ -701,15 +704,15 @@ measurement.proto's, which spec_report.proto imports, so that a field of the
 report, as `ChosenMismatch`'s, reruns no layout and no check of one (commit
 9b1205e30), and block code carries neither, as it carries no spec library. Each
 check's program loads its own report alone and holds no other check's code:
-DRC's actions run the DRC package's `//third_party/drc:check` and the adapter
-signoff/drc/adapt.rs, LVS's signoff/lvs/lvs_main.rs, of its crate
-signoff/lvs/lvs.rs, the symmetry check's signoff/symmetry/symmetry_report.rs,
-the matching check's signoff/matching/matching_report.rs, the electromigration
-check's its package's signoff/electromigration/electromigration_report.rs, the
-voltage check's toolbox/signoff/voltages/voltages_report.rs, the resistor
-current check's and its guideline's
-toolbox/signoff/resistor_currents/resistor_currents_report.rs, each of its
-hazard, the high-voltage wells'
+DRC's actions run the DRC package's `//third_party/drc:check` (via
+`//ledare/toolbox/drc:drc_program`) and the adapter toolbox/drc/adapt.rs, LVS's
+toolbox/lvs/lvs_main.rs, of its crate toolbox/lvs/lvs.rs, the symmetry check's
+signoff/symmetry/symmetry_report.rs, the matching check's
+signoff/matching/matching_report.rs, the electromigration check's its package's
+signoff/electromigration/electromigration_report.rs, the voltage check's
+toolbox/signoff/voltages/voltages_report.rs, the resistor current check's and
+its guideline's toolbox/signoff/resistor_currents/resistor_currents_report.rs,
+each of its hazard, the high-voltage wells'
 toolbox/signoff/high_voltage_wells/high_voltage_wells_report.rs, the poly
 current check's and narrow poly's signoff/poly_currents/poly_currents_report.rs,
 each of its hazard, and the hot carrier check's
@@ -1567,25 +1570,36 @@ second for a block. A layout passes if it passes every deck; a test checks that
 narrow implants fail on both PDKs. The package's own deck now codes NPC's 0.1 µm
 enclosure of poly contacts (licon.15); the descriptor's drawing rule keeps the
 NPC that Ledare draws at that figure. Magic still extracts and does LVS on both.
-*Rejected:* checking implant rules only in Python over layout tests' specimens
-(blocks' layouts would go unchecked). The package's decks now check every block
-layout, including their own PDK-specific readings of rules missing from the
-supplied decks.
+Each PDK's `drc_config` target (`//third_party/drc/<pdk>:drc_config`) bundles
+its compiled decks, output kinds, own decks, PDK root marker and only the PDK
+files those decks read; `drc_tool` (`ledare/toolbox/drc/defs.bzl`) passes it in
+`decks` (separately from judge-only `config`, so editing judge config reruns no
+DRC) to the PDK-independent runner (`//third_party/drc:check` via
+`//ledare/toolbox/drc:drc_program`). *Rejected:* checking implant rules only in
+Python over layout tests' specimens (blocks' layouts would go unchecked);
+bundling runner decks inside `drc_tool.config` (editing judge-only config would
+rerun DRC). The package's decks now check every block layout, including their
+own PDK-specific readings of rules missing from the supplied decks.
 
 **DRC of a layout is two actions: the DRC package's run of its decks
-(`//third_party/drc:check`), and Ledare's adapting of its report with the cells
-(`drc_adapt`, signoff/drc/adapter.rs).** The run is the package's own program,
-its top the GDS's one (third_party/drc/docs/decisions.md), so its native
-databases keep the package's names, `klayout_drc.lyrdb`; the adapter writes
-Ledare's DrcReport, as drc_check.py's `adapt` did
+(`//third_party/drc:check`, aliased at `//ledare/toolbox/drc:drc_program`), and
+Ledare's adapting of its report with the cells
+(`//ledare/toolbox/drc:drc_adapt`, toolbox/drc/adapter.rs).** The run is the
+package's own program, its top the GDS's one
+(third_party/drc/docs/decisions.md), taking the PDK's `drc_config`
+(`drc_tool.decks`) via `--config`, `--output-kinds`, `--pdk-root` and
+`--package-root`, so its native databases keep the package's names,
+`klayout_drc.lyrdb`; the adapter writes Ledare's DrcReport (whose proto stays in
+the framework at `ledare/signoff/drc`, with `drc_actions` in
+`ledare/layout/layout.bzl`), as `toolbox/drc/drc_check.py`'s `adapt` did
 (proposals/done/layout_in_rust.md, step 15i), and publishes the databases in
 Ledare's names, `drc.lyrdb`, which the DRC test and the table read. An edit of
 the adapter reruns it alone, never the decks. The tests run the decks in process
-and the adapter as a process (drc_check.py's `drc_report`), as the in-process
-sweep did. *Rejected:* one action, which reran every block's decks on any edit
-of Ledare's reading of their report; a run program of Ledare's calling the
-package's runner, which kept Ledare's Python in the build's path; the layout's
-top written to a file for the package's rule to read, glue for nothing.
+and the adapter as a process (`toolbox/drc/drc_check.py`'s `drc_report`), as the
+in-process sweep did. *Rejected:* one action, which reran every block's decks on
+any edit of Ledare's reading of their report; a run program of Ledare's calling
+the package's runner, which kept Ledare's Python in the build's path; the
+layout's top written to a file for the package's rule to read, glue for nothing.
 
 **KLayout DRC leaves out the density rules, and counts the report's items.**
 GF180MCU's density rules (COMP, Poly2 and metal coverage: `DCF.1b`, `DCF.1d`,

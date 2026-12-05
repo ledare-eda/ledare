@@ -18,7 +18,8 @@ from google.protobuf import text_format
 
 from third_party.drc import runner
 from third_party.drc.gf180mcuD import library_findings_pb2 as findings_pb2
-from third_party.drc.resources import Resources, configuration, locate_package
+from third_party.drc.gf180mcuD import pdk_resources
+from third_party.drc.resources import locate_package
 
 
 def main() -> None:
@@ -38,9 +39,9 @@ def main() -> None:
     files = {path.name: path for root in args.roots for path in root.rglob("*.gds")}
     if set(files) != {cell.file for cell in old.cells}:
         raise ValueError("standard-cell GDS inventory differs from the pinned findings")
-    config = configuration("gf180mcuD")
+    config = pdk_resources.configuration()
     decks = [deck for deck in config.decks if deck.id in ("own", "guidelines")]
-    resources = Resources.for_pdk(config.pdk)
+    resources = pdk_resources.resources()
     counts: Counter[str] = Counter()
     with tempfile.TemporaryDirectory(prefix="gf-stdcell-drc-") as temporary:
         for index, cell in enumerate(old.cells):

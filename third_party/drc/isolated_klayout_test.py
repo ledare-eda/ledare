@@ -26,9 +26,7 @@ class IsolatedKlayoutTest(unittest.TestCase):
         # Exercise literal quoting in paths as well as variable values.
         self.directory = Path(temporary.name) / "quoted ' #{literal}"
         self.directory.mkdir()
-        self.resources = dataclasses.replace(
-            Resources.for_pdk("sky130A"), package_root=self.directory
-        )
+        self.resources = Resources.pinned(package_root=self.directory)
         library = gdstk.Library()
         skip = library.new_cell("skip_named_child")
         keep = library.new_cell("keep_named_child")

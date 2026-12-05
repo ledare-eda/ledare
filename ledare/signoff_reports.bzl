@@ -109,9 +109,9 @@ def _memory(tool):
 def _drc_run(ctx, tool, layout, stem):
     """DRC's two actions (`drc_actions`), with today's outputs.
 
-    The DRC package's run of its decks and Ledare's adaptation of its
+    The DRC package's run of `tool.decks` and Ledare's adaptation of its
     report, `<stem>report.binpb` and `<stem>files`, which read none of the
-    tool's configuration, as what a deck's rules mean is the judge's.
+    tool's judge-only `config`, as what a deck's rules mean is the judge's.
     """
     report = ctx.actions.declare_file(stem + "report.binpb")
     files = ctx.actions.declare_directory(stem + "files")
@@ -123,6 +123,7 @@ def _drc_run(ctx, tool, layout, stem):
         files,
         runner = tool.program,
         adapter = tool.adapter,
+        decks = tool.decks,
         mnemonic = tool.mnemonic,
         progress_message = tool.progress_message,
         adapter_mnemonic = tool.adapter_mnemonic,

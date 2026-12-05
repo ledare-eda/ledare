@@ -21,10 +21,39 @@ from pathlib import Path
 import gdstk
 
 from third_party.drc import decks_pb2, report_pb2, rules_pb2, runner
-from third_party.drc.resources import Resources, configuration, locate
+from third_party.drc.resources import Resources, load_configuration, locate
 
 PDK = sys.argv.pop(1)
 CHECK = sys.argv.pop(1)
+CONFIG = sys.argv.pop(1)
+OUTPUT_KINDS = sys.argv.pop(1)
+PDK_ROOT = sys.argv.pop(1)
+OWN = sys.argv.pop(1)
+
+
+def _configuration() -> decks_pb2.Decks:
+    return load_configuration(locate(CONFIG))
+
+
+def _resources() -> Resources:
+    return Resources.pinned(
+        locate(PDK_ROOT).parent,
+        package_root=locate(OWN).parent.parent,
+        output_kinds=locate(OUTPUT_KINDS),
+    )
+
+
+def _check_config_args() -> list[str]:
+    return [
+        "--config",
+        str(locate(CONFIG)),
+        "--output-kinds",
+        str(locate(OUTPUT_KINDS)),
+        "--pdk-root",
+        str(locate(PDK_ROOT).parent),
+        "--package-root",
+        str(locate(OWN).parent.parent),
+    ]
 
 
 def magic_drc_config() -> decks_pb2.Decks:
@@ -104,10 +133,10 @@ class RunnerTest(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.directory = Path(temporary.name)
-        self.resources = Resources.for_pdk(PDK)
+        self.resources = _resources()
 
     def test_clean_and_narrow_metal(self) -> None:
-        config = configuration(PDK)
+        config = _configuration()
         inventories: list[list[tuple[str, str]]] = []
         for label, width in (("clean", 2), ("narrow", 0.1)):
             gds = self.directory / (label + ".gds")
@@ -200,7 +229,7 @@ class RunnerTest(unittest.TestCase):
         width, space = ("M1.1", "M1.2a") if PDK == "gf180mcuD" else ("m2.1", "m2.2")
         gds = self.directory / "variants.gds"
         variants_fixture(gds)
-        deck = next(d for d in configuration(PDK).decks if d.id == "klayout_drc")
+        deck = next(d for d in _configuration().decks if d.id == "klayout_drc")
         config = decks_pb2.Decks(pdk=PDK, decks=[deck])
         deep = runner.check(
             config, gds, "TOP", self.directory / "variants", self.resources
@@ -330,8 +359,7 @@ class RunnerTest(unittest.TestCase):
         metal_fixture(gds, 0.1)
         command = [
             str(locate(CHECK)),
-            "--pdk",
-            PDK,
+            *_check_config_args(),
             "--gds",
             str(gds),
             "--report",
@@ -378,7 +406,7 @@ class RunnerTest(unittest.TestCase):
             guideline = "x.18"
         gds = self.directory / "guide.gds"
         library.write_gds(str(gds))
-        deck = next(d for d in configuration(PDK).decks if d.id == "guidelines")
+        deck = next(d for d in _configuration().decks if d.id == "guidelines")
         config = decks_pb2.Decks(pdk=PDK, decks=[deck])
         report = runner.check(
             config, gds, "guide", self.directory / "guide", self.resources
@@ -400,8 +428,7 @@ class RunnerTest(unittest.TestCase):
         output = self.directory / "guide.binpb"
         command = [
             str(locate(CHECK)),
-            "--pdk",
-            PDK,
+            *_check_config_args(),
             "--gds",
             str(gds),
             "--top",

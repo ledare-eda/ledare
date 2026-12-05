@@ -15,13 +15,21 @@ configuration being changed.
 
 <a id="package-independence"></a>
 
-**The package names no user and depends on no circuit or framework package.**
+**The package names no user and depends on no circuit or framework package, and
+its runner names no PDK.**
 
 Its code, data and documents describe the PDKs, tools and checks. Its targets
 are public, and its independence test reads the source files exported by each
-BUILD file's filegroup. This keeps it usable by any caller. Naming one caller or
-putting the package inside a caller would make that boundary a convention
-instead of a property of the package.
+BUILD file's filegroup. The runner (`//third_party/drc:check`, `:resources`,
+`:runner`, `defs.bzl`) carries only the pinned tools and takes every deck
+configuration, output classification table, own deck and PDK file set as inputs
+(`drc_config` in each PDK's subpackage, passed to `drc_check` or to `:check`).
+Per-PDK tests live in each PDK's subpackage, and cross-PDK tests (coverage
+across ledgers, `upstream_bugs_test`, configuration tests) live in
+`third_party/drc/tests`. This keeps the package usable by any caller and lets
+another PDK reuse the runner without editing it. Naming one caller, putting the
+package inside a caller, or baking PDKs into the runner would make those
+boundaries conventions instead of properties of the package.
 
 **The package adds no patch and runs decks and tools as pinned, but for a patch
 that fixes a reproduced bug in an LVS deck's comparison, or in a DRC deck's
@@ -96,13 +104,21 @@ patch applied where there is one.
 
 **The runner carries, of each PDK's files, only those its decks read.**
 
-`:resources` carries each PDK's root marker, its KLayout DRC decks and, for
-sky130A, whose configuration runs Magic, Magic's setup. The tests that run decks
-over a PDK's device libraries add their GDS through `:device_libraries`. Every
-DRC action and test links its runfiles, and a PDK's tree is thousands of files
-that no deck opens. A deck that reads another of a PDK's files adds that file's
-filegroup (third_party/pdk/ciel.bzl). The whole tree would cost each action that
-linking; a host PDK path would leave the files unpinned.
+`:resources` carries only the pinned tools (Magic and KLayout). Each PDK's
+subpackage defines a `drc_config` target (`//third_party/drc/<pdk>:drc_config`)
+that bundles its compiled deck configuration (`decks.binpb`), output
+classification table (`output_kinds.binpb`), own decks, PDK root marker, and
+only the PDK files its configured decks read—each PDK's KLayout DRC decks
+(neither sky130A nor gf180mcuD configures Magic DRC anymore, so neither carries
+Magic's setup). Callers hand those inputs to the runner through `drc_check`'s
+`config` attribute or `:check`'s `--config`, `--output-kinds`, `--pdk-root` and
+`--package-root` arguments. Tests that run decks over a PDK's device libraries
+add their GDS through that PDK's `:device_libraries`. Every DRC action and test
+links its runfiles, and a PDK's tree is thousands of files that no deck opens. A
+deck that reads another of a PDK's files adds that file's filegroup
+(third_party/pdk/ciel.bzl) to its `drc_config`. The whole tree would cost each
+action that linking; a host PDK path would leave the files unpinned; baking all
+PDKs into `:resources` would force every PDK's files onto callers of another.
 
 **Deck configurations and the data read by tests that run decks reach them as
 compiled binary protos.**

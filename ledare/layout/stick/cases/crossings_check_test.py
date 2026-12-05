@@ -39,8 +39,8 @@ from ledare.layout import (
 )
 from ledare.layout.stick.cases import fixture_goldens
 from ledare.layout.tech import Tech
-from ledare.signoff.drc import drc_check
 from ledare.signoff.symmetry import symmetry_program
+from ledare.toolbox.drc import drc_check
 from ledare.toolbox.lvs import lvs_check
 from third_party.python import sharded_unittest
 

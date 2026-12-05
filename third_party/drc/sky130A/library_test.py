@@ -14,8 +14,8 @@ import unittest
 from pathlib import Path
 
 from third_party.drc import isolated_klayout
-from third_party.drc.resources import Resources, configuration, locate
-from third_party.drc.sky130A import library_checks, library_findings_pb2
+from third_party.drc.resources import locate
+from third_party.drc.sky130A import library_checks, library_findings_pb2, pdk_resources
 
 LIBRARY = sys.argv.pop(1)
 EXPECTATIONS = sys.argv.pop(1)
@@ -30,11 +30,12 @@ if GDS_OVERRIDE:
 class LibraryTest(unittest.TestCase):
     def test_library(self) -> None:
         """Pin every reported place: new errors and vanished findings both fail."""
-        resources = Resources.for_pdk("sky130A")
+        resources = pdk_resources.resources()
         path = (
             locate(GDS_OVERRIDE)
             if GDS_OVERRIDE
-            else resources.pdk_root / f"sky130A/libs.ref/{LIBRARY}/gds/{LIBRARY}.gds"
+            else pdk_resources.pdk_root()
+            / f"sky130A/libs.ref/{LIBRARY}/gds/{LIBRARY}.gds"
         )
         self.assertTrue(path.is_file(), f"pin the {LIBRARY} ciel archive first")
         expected = library_findings_pb2.LibraryFindings.FromString(
@@ -59,7 +60,7 @@ class LibraryTest(unittest.TestCase):
         # after checking the complete inventory above, so no pin is lost.
         decks = [
             deck
-            for deck in configuration("sky130A").decks
+            for deck in pdk_resources.configuration().decks
             if deck.id in ("own", "guidelines")
         ]
         if LIBRARY == "sky130_fd_pr":

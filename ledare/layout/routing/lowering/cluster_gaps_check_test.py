@@ -24,7 +24,7 @@ from ledare.layout.routing.lowering.array_conformance import read_arrays
 from ledare.layout.routing.lowering.cluster_cases import CASES, MISSES
 from ledare.layout.tech import Tech
 from ledare.pdk import testing as pdk_testing
-from ledare.signoff.drc import drc_check
+from ledare.toolbox.drc import drc_check
 
 
 class ClusterGapsCheckTest(unittest.TestCase):

@@ -14,7 +14,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from third_party.drc import runner
-from third_party.drc.resources import Resources, configuration
+from third_party.drc.resources import Resources, load_configuration
 
 
 def _top(gds: Path) -> str:
@@ -33,9 +33,34 @@ def _top(gds: Path) -> str:
     return tops[0]
 
 
+def _caller_path(caller: Path, path: Path) -> Path:
+    """Resolve `path` relative to `caller` without following symlinks."""
+    return Path(os.path.abspath(caller / path))
+
+
 def main(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--pdk", required=True, choices=("sky130A", "gf180mcuD"))
+    parser.add_argument(
+        "--config",
+        required=True,
+        type=Path,
+        help="compiled drc.Decks binary proto naming the PDK and its decks",
+    )
+    parser.add_argument(
+        "--output-kinds",
+        type=Path,
+        help="compiled drc.OutputKinds binary proto classifying deck outputs",
+    )
+    parser.add_argument(
+        "--pdk-root",
+        type=Path,
+        help="directory holding the PDK files named by configured decks",
+    )
+    parser.add_argument(
+        "--package-root",
+        type=Path,
+        help="directory holding package-owned decks named by package_deck",
+    )
     parser.add_argument("--gds", required=True, type=Path)
     parser.add_argument(
         "--top", help="the cell to check; by default, the GDS's one top cell"
@@ -53,6 +78,20 @@ def main(argv: Sequence[str]) -> int:
     args = parser.parse_args(argv)
     # bazel run starts in runfiles; CLI paths are relative to the caller.
     caller = Path(os.environ.get("BUILD_WORKING_DIRECTORY", Path.cwd()))
+    config_path = _caller_path(caller, args.config)
+    output_kinds = (
+        _caller_path(caller, args.output_kinds)
+        if args.output_kinds is not None
+        else None
+    )
+    pdk_root = (
+        _caller_path(caller, args.pdk_root) if args.pdk_root is not None else None
+    )
+    package_root = (
+        _caller_path(caller, args.package_root)
+        if args.package_root is not None
+        else None
+    )
     gds = caller / args.gds
     output = caller / args.report
     if gds.resolve() == output.resolve():
@@ -69,7 +108,7 @@ def main(argv: Sequence[str]) -> int:
     with tempfile.TemporaryDirectory(prefix="drc-") as directory:
         work = Path(directory)
         try:
-            config = configuration(args.pdk)
+            config = load_configuration(config_path)
             if args.decks != "all":
                 selected = [
                     deck
@@ -77,7 +116,7 @@ def main(argv: Sequence[str]) -> int:
                     if (deck.id == "guidelines") == (args.decks == "guidelines")
                 ]
                 if not selected:
-                    raise ValueError(f"{args.pdk} has no {args.decks} deck")
+                    raise ValueError(f"{config.pdk} has no {args.decks} deck")
                 config.ClearField("decks")
                 config.decks.extend(selected)
             top = args.top if args.top is not None else _top(gds)
@@ -86,7 +125,11 @@ def main(argv: Sequence[str]) -> int:
                 gds,
                 top,
                 work,
-                Resources.for_pdk(args.pdk),
+                Resources.pinned(
+                    pdk_root,
+                    package_root=package_root,
+                    output_kinds=output_kinds,
+                ),
             )
         except (runner.ToolError, ValueError, OSError) as error:
             for log in sorted(work.rglob("*.log")):

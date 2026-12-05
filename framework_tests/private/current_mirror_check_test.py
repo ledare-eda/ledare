@@ -25,7 +25,7 @@ from framework_tests.private import current_mirror_case as cases
 from ledare.layout import dummies, gds, reference_netlist, verified
 from ledare.layout.tech import Tech
 from ledare.pdk import testing as pdk_testing
-from ledare.signoff.drc import drc_check
+from ledare.toolbox.drc import drc_check
 from ledare.toolbox.lvs import lvs_check
 
 PDK = MAGIC = NETGEN = ""

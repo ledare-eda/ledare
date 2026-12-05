@@ -16,8 +16,7 @@ from pathlib import Path
 import gdstk
 
 from third_party.drc import runner
-from third_party.drc.resources import Resources, rule_configuration
-from third_party.drc.sky130A import beol_batch
+from third_party.drc.sky130A import beol_batch, pdk_resources
 from third_party.drc.sky130A import fixtures_magic_metal as f
 
 
@@ -26,7 +25,7 @@ class MagicMetalTest(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.directory = Path(temporary.name)
-        resources = Resources.for_pdk("sky130A")
+        resources = pdk_resources.resources()
         assert resources.package_root is not None
         source = resources.package_root / "sky130A"
         destination = self.directory / "sky130A"
@@ -68,7 +67,7 @@ class MagicMetalTest(unittest.TestCase):
             gds, [cell for cell, _, _ in self.cases], rotation=0, mirror=False
         )
         report = runner.check(
-            rule_configuration("sky130A"),
+            pdk_resources.rule_configuration(),
             gds,
             "fixture",
             self.directory / f"run_{self.serial}",
@@ -136,7 +135,9 @@ def measure_blocks(root: Path) -> int:
             )
         )
         deck = next(
-            d.klayout_drc for d in rule_configuration("sky130A").decks if d.id == "own"
+            d.klayout_drc
+            for d in pdk_resources.rule_configuration().decks
+            if d.id == "own"
         )
         names = {
             "capm.3",

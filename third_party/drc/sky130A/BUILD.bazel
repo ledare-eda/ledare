@@ -7,6 +7,8 @@ load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//LICENSES:lint.bzl", "license_check")
+load("//third_party/drc:defs.bzl", "drc_check", "drc_config")
+load("//third_party/drc:defs_test.bzl", "top_test")
 load("//third_party/drc:licenses.bzl", "MAGIC", "SKY130_DECK", "SKY130_LEDGER", "UPSTREAM_BUGS")
 load("//tools/proto:binary_proto.bzl", "binary_proto")
 
@@ -85,6 +87,63 @@ filegroup(
     package_metadata = SKY130_DECK,
 )
 
+drc_config(
+    name = "drc_config",
+    decks = ":decks",
+    output_kinds = ":output_kinds",
+    own_decks = [":own"],
+    package_metadata = SKY130_DECK + ["//third_party/drc:magic_2020"],
+    pdk_files = ["@sky130//:sky130A_klayout_drc"],
+    pdk_root = "@sky130//:PDK_ROOT",
+)
+
+genrule(
+    name = "pdk_resources_paths",
+    testonly = True,
+    srcs = [
+        ":decks",
+        ":output_kinds",
+        ":own.drc",
+        "@sky130//:PDK_ROOT",
+    ],
+    outs = ["pdk_resources_paths.py"],
+    cmd = """cat > $@ <<'PY'
+PATHS = {
+    'root': '$(rlocationpath @sky130//:PDK_ROOT)',
+    'config': '$(rlocationpath :decks)',
+    'output_kinds': '$(rlocationpath :output_kinds)',
+    'own': '$(rlocationpath :own.drc)',
+}
+PY
+""",
+    package_metadata = SKY130_LEDGER,
+)
+
+py_library(
+    name = "pdk_resources",
+    testonly = True,
+    srcs = [
+        "pdk_resources.py",
+        ":pdk_resources_paths",
+    ],
+    data = [":drc_config"],
+    package_metadata = SKY130_DECK + ["//third_party/drc:magic_2020"],
+    deps = [
+        "//third_party/drc:decks_py_pb2",
+        "//third_party/drc:resources",
+    ],
+)
+
+# The PDK's device library GDS, which the tests that run the decks over it
+# read beside the resources, and `drc_config` does not carry.
+py_library(
+    name = "device_libraries",
+    testonly = True,
+    data = ["@sky130//:sky130A_gds"],
+    package_metadata = ["//LICENSES:no_source"],
+    deps = [":pdk_resources"],
+)
+
 filegroup(
     name = "package_files",
     srcs = glob(["**"]),
@@ -92,14 +151,145 @@ filegroup(
 )
 
 py_test(
+    name = "runner_test",
+    # Runs both fixtures through all of this PDK's real tools.
+    size = "medium",
+    srcs = ["//third_party/drc:runner_test.py"],
+    args = [
+        "sky130A",
+        "$(rlocationpath //third_party/drc:check)",
+        "$(rlocationpath :decks)",
+        "$(rlocationpath :output_kinds)",
+        "$(rlocationpath @sky130//:PDK_ROOT)",
+        "$(rlocationpath :own.drc)",
+    ],
+    data = [
+        ":decks",
+        ":output_kinds",
+        ":own.drc",
+        "//third_party/drc:check",
+        "@sky130//:PDK_ROOT",
+        "@sky130//:sky130A_magic",
+    ],
+    main = "//third_party/drc:runner_test.py",
+    package_metadata = SKY130_LEDGER,
+    deps = [
+        ":pdk_resources",
+        "//third_party/drc:decks_py_pb2",
+        "//third_party/drc:report_py_pb2",
+        "//third_party/drc:resources",
+        "//third_party/drc:rules_py_pb2",
+        "//third_party/drc:runner",
+        "@pypi//gdstk",
+    ],
+)
+
+py_binary(
+    name = "action_fixture",
+    testonly = True,
+    srcs = ["action_fixture.py"],
+    deps = ["@pypi//gdstk"],
+)
+
+genrule(
+    name = "action_gds",
+    testonly = True,
+    outs = ["action.gds"],
+    cmd = "$(execpath :action_fixture) $@",
+    package_metadata = ["//LICENSES:no_source"],
+    tools = [":action_fixture"],
+)
+
+drc_check(
+    name = "action_report",
+    testonly = True,
+    config = ":drc_config",
+    gds = ":action_gds",
+    package_metadata = ["//LICENSES:no_source"],
+    top = "metal",
+)
+
+py_test(
+    name = "action_test",
+    size = "small",
+    srcs = ["action_test.py"],
+    args = ["$(rlocationpath :action_report)"],
+    data = [":action_report"],
+    deps = [
+        "//third_party/drc:report_py_pb2",
+        "//third_party/drc:resources",
+    ],
+)
+
+# The action without its top, the GDS's one top cell checked.
+drc_check(
+    name = "action_report_of_its_top",
+    testonly = True,
+    config = ":drc_config",
+    gds = ":action_gds",
+    package_metadata = ["//LICENSES:no_source"],
+)
+
+py_test(
+    name = "action_of_its_top_test",
+    size = "small",
+    srcs = ["action_test.py"],
+    args = ["$(rlocationpath :action_report_of_its_top)"],
+    data = [":action_report_of_its_top"],
+    main = "action_test.py",
+    deps = [
+        "//third_party/drc:report_py_pb2",
+        "//third_party/drc:resources",
+    ],
+)
+
+# A named top passed as given, "" too, which the program refuses, as its
+# rule's callers named it before `top` was optional; and none where it names
+# none. Manual, as its run fails.
+drc_check(
+    name = "action_report_of_an_empty_top",
+    testonly = True,
+    config = ":drc_config",
+    gds = ":action_gds",
+    package_metadata = ["//LICENSES:no_source"],
+    tags = ["manual"],
+    top = "",
+)
+
+top_test(
+    name = "named_top_test",
+    package_metadata = ["//LICENSES:no_source"],
+    target_under_test = ":action_report",
+    tops = ["metal"],
+)
+
+top_test(
+    name = "empty_top_test",
+    package_metadata = ["//LICENSES:no_source"],
+    target_under_test = ":action_report_of_an_empty_top",
+    tops = [""],
+)
+
+top_test(
+    name = "inferred_top_test",
+    package_metadata = ["//LICENSES:no_source"],
+    target_under_test = ":action_report_of_its_top",
+    tops = [],
+)
+
+py_test(
     name = "magic_retirement_test",
     size = "medium",
     srcs = ["magic_retirement_test.py"],
-    data = [":magic_retirement_binpb"],
+    data = [
+        ":magic_retirement_binpb",
+        "@sky130//:sky130A_magic",
+    ],
     package_metadata = MAGIC,
     deps = [
         ":fixtures",
         ":fixtures_antenna",
+        ":pdk_resources",
         "//third_party/drc:decks_py_pb2",
         "//third_party/drc:magic_retirement_py_pb2",
         "//third_party/drc:resources",
@@ -170,7 +360,13 @@ py_test(
     # Runs the configured decks; GF also needs a wrong-DBU inventory fixture.
     size = "medium",
     srcs = ["//third_party/drc:rules_test.py"],
-    args = ["sky130A"],
+    args = [
+        "sky130A",
+        "$(rlocationpath :decks)",
+        "$(rlocationpath :output_kinds)",
+        "$(rlocationpath @sky130//:PDK_ROOT)",
+        "$(rlocationpath :own.drc)",
+    ],
     data = [
         "antenna_test.py",
         "coverage.md",
@@ -207,17 +403,23 @@ py_test(
         "own_magic_varac_test.py",
         "own_magic_x_test.py",
         "own_test.py",
+        ":decks",
+        ":output_kinds",
+        ":own.drc",
         "//third_party/drc:upstream_bugs_binpb",
+        "@sky130//:PDK_ROOT",
     ],
     main = "//third_party/drc:rules_test.py",
     package_metadata = UPSTREAM_BUGS,
     deps = [
-        "//third_party/drc:coverage_lib",
+        ":pdk_resources",
+        "//third_party/drc:decks_py_pb2",
         "//third_party/drc:ledger",
         "//third_party/drc:resources",
         "//third_party/drc:rules_py_pb2",
         "//third_party/drc:runner",
         "//third_party/drc:upstream_bugs_py_pb2",
+        "//third_party/drc/tests:coverage_lib",
         "//third_party/python:protobuf",
         "@pypi//gdstk",
     ],
@@ -256,6 +458,7 @@ py_test(
     srcs = ["guideline_test.py"],
     deps = [
         ":fixtures",
+        ":pdk_resources",
         "//third_party/drc:decks_py_pb2",
         "//third_party/drc:resources",
         "//third_party/drc:rules_py_pb2",
@@ -282,6 +485,7 @@ py_test(
     deps = [
         ":fixtures",
         ":fixtures_deck_feol",
+        ":pdk_resources",
         "//third_party/drc:resources",
         "//third_party/drc:runner",
         "@pypi//gdstk",
@@ -308,6 +512,7 @@ py_test(
     deps = [
         ":beol_batch",
         ":fixtures_deck_beol",
+        ":pdk_resources",
         "//third_party/drc:resources",
         "//third_party/drc:runner",
         "//third_party/python:sharded_unittest",
@@ -340,6 +545,7 @@ py_test(
         ":fixtures",
         ":fixtures_deck_beol",
         ":fixtures_magic_metal",
+        ":pdk_resources",
         "//third_party/drc:report_py_pb2",
         "//third_party/drc:resources",
         "//third_party/drc:runner",
@@ -364,6 +570,7 @@ py_test(
     srcs = ["own_magic_latchup_test.py"],
     deps = [
         ":fixtures_magic_latchup",
+        ":pdk_resources",
         "//third_party/drc:resources",
         "//third_party/drc:runner",
     ],
@@ -395,6 +602,7 @@ py_test(
     srcs = ["own_magic_extra_test.py"],
     deps = [
         ":fixtures_magic_extra",
+        ":pdk_resources",
         "//third_party/drc:resources",
         "//third_party/drc:runner",
         "@pypi//gdstk",
@@ -409,6 +617,7 @@ py_test(
     srcs = ["own_magic_cap2m_test.py"],
     deps = [
         ":fixtures_magic_cap2m",
+        ":pdk_resources",
         "//third_party/drc:resources",
         "//third_party/drc:runner",
     ],
@@ -420,6 +629,7 @@ py_library(
     srcs = ["magic_test_support.py"],
     deps = [
         ":fixtures",
+        ":pdk_resources",
         "//third_party/drc:report_py_pb2",
         "//third_party/drc:resources",
         "//third_party/drc:runner",
@@ -582,6 +792,7 @@ py_test(
     deps = [
         ":fixtures",
         ":fixtures_magic_assumptions",
+        ":pdk_resources",
         "//third_party/drc:report_py_pb2",
         "//third_party/drc:resources",
         "//third_party/drc:runner",
@@ -595,9 +806,10 @@ py_test(
     size = "large",
     srcs = ["own_magic_dnwell_test.py"],
     deps = [
+        ":device_libraries",
         ":fixtures",
         ":fixtures_magic_dnwell",
-        "//third_party/drc:device_libraries",
+        ":pdk_resources",
         "//third_party/drc:resources",
         "//third_party/drc:runner",
         "@pypi//gdstk",
@@ -620,9 +832,10 @@ py_test(
     size = "large",
     srcs = ["own_magic_hvi_test.py"],
     deps = [
+        ":device_libraries",
         ":fixtures",
         ":fixtures_magic_hvi",
-        "//third_party/drc:device_libraries",
+        ":pdk_resources",
         "//third_party/drc:resources",
         "//third_party/drc:runner",
         "@pypi//gdstk",
@@ -645,9 +858,10 @@ py_test(
     size = "large",
     srcs = ["own_magic_varac_test.py"],
     deps = [
+        ":device_libraries",
         ":fixtures",
         ":fixtures_magic_varac",
-        "//third_party/drc:device_libraries",
+        ":pdk_resources",
         "//third_party/drc:resources",
         "//third_party/drc:runner",
         "@pypi//gdstk",
@@ -670,9 +884,10 @@ py_test(
     size = "large",
     srcs = ["own_magic_hvtp_test.py"],
     deps = [
+        ":device_libraries",
         ":fixtures",
         ":fixtures_magic_hvtp",
-        "//third_party/drc:device_libraries",
+        ":pdk_resources",
         "//third_party/drc:resources",
         "//third_party/drc:runner",
         "@pypi//gdstk",
@@ -695,9 +910,10 @@ py_test(
     size = "large",
     srcs = ["own_magic_lvtn_test.py"],
     deps = [
+        ":device_libraries",
         ":fixtures",
         ":fixtures_magic_lvtn",
-        "//third_party/drc:device_libraries",
+        ":pdk_resources",
         "//third_party/drc:resources",
         "//third_party/drc:runner",
         "@pypi//gdstk",
@@ -720,9 +936,10 @@ py_test(
     size = "large",
     srcs = ["own_magic_hvpoly_test.py"],
     deps = [
+        ":device_libraries",
         ":fixtures",
         ":fixtures_magic_hvpoly",
-        "//third_party/drc:device_libraries",
+        ":pdk_resources",
         "//third_party/drc:resources",
         "//third_party/drc:runner",
         "@pypi//klayout",
@@ -744,9 +961,10 @@ py_test(
     size = "large",
     srcs = ["own_magic_hvdifftap_test.py"],
     deps = [
+        ":device_libraries",
         ":fixtures",
         ":fixtures_magic_hvdifftap",
-        "//third_party/drc:device_libraries",
+        ":pdk_resources",
         "//third_party/drc:resources",
         "//third_party/drc:runner",
         "@pypi//klayout",
@@ -768,9 +986,10 @@ py_test(
     size = "large",
     srcs = ["own_magic_denmos_test.py"],
     deps = [
+        ":device_libraries",
         ":fixtures",
         ":fixtures_magic_denmos",
-        "//third_party/drc:device_libraries",
+        ":pdk_resources",
         "//third_party/drc:resources",
         "//third_party/drc:runner",
         "@pypi//klayout",
@@ -792,9 +1011,10 @@ py_test(
     size = "large",
     srcs = ["own_magic_depmos_test.py"],
     deps = [
+        ":device_libraries",
         ":fixtures",
         ":fixtures_magic_depmos",
-        "//third_party/drc:device_libraries",
+        ":pdk_resources",
         "//third_party/drc:resources",
         "//third_party/drc:runner",
         "@pypi//klayout",
@@ -836,9 +1056,10 @@ py_test(
     size = "large",
     srcs = ["own_magic_assumptions_test.py"],
     deps = [
+        ":device_libraries",
         ":fixtures",
         ":fixtures_magic_assumptions",
-        "//third_party/drc:device_libraries",
+        ":pdk_resources",
         "//third_party/drc:resources",
         "//third_party/drc:runner",
         "@pypi//gdstk",
@@ -861,9 +1082,10 @@ py_test(
     size = "large",
     srcs = ["own_magic_pwres_test.py"],
     deps = [
+        ":device_libraries",
         ":fixtures",
         ":fixtures_magic_pwres",
-        "//third_party/drc:device_libraries",
+        ":pdk_resources",
         "//third_party/drc:resources",
         "//third_party/drc:runner",
         "@pypi//gdstk",
@@ -898,9 +1120,10 @@ py_test(
     data = [":own"],
     package_metadata = SKY130_DECK,
     deps = [
+        ":device_libraries",
         ":fixtures",
         ":fixtures_magic_capm",
-        "//third_party/drc:device_libraries",
+        ":pdk_resources",
         "//third_party/drc:resources",
         "//third_party/drc:runner",
         "@pypi//gdstk",
@@ -925,9 +1148,10 @@ py_test(
     data = [":own"],
     package_metadata = SKY130_DECK,
     deps = [
+        ":device_libraries",
         ":fixtures",
         ":fixtures_magic_rpm",
-        "//third_party/drc:device_libraries",
+        ":pdk_resources",
         "//third_party/drc:resources",
         "//third_party/drc:runner",
         "@pypi//gdstk",
@@ -956,6 +1180,7 @@ py_test(
     deps = [
         ":beol_batch",
         ":fixtures_magic_metal",
+        ":pdk_resources",
         "//third_party/drc:resources",
         "//third_party/drc:runner",
         "@pypi//gdstk",
@@ -979,9 +1204,10 @@ py_test(
     data = [":own"],
     package_metadata = SKY130_DECK,
     deps = [
+        ":device_libraries",
         ":fixtures",
         ":fixtures_magic_licon",
-        "//third_party/drc:device_libraries",
+        ":pdk_resources",
         "//third_party/drc:resources",
         "//third_party/drc:runner",
         "@pypi//gdstk",
@@ -1008,6 +1234,7 @@ py_test(
     deps = [
         ":fixtures",
         ":fixtures_magic_li",
+        ":pdk_resources",
         "//third_party/drc:resources",
         "//third_party/drc:runner",
         "@pypi//gdstk",
@@ -1040,6 +1267,7 @@ py_test(
         ":fixtures",
         ":fixtures_magic_assumptions",
         ":fixtures_magic_poly",
+        ":pdk_resources",
         "//third_party/drc:isolated_klayout",
         "//third_party/drc:resources",
         "//third_party/drc:runner",
@@ -1065,9 +1293,10 @@ py_test(
     data = [":own"],
     package_metadata = SKY130_DECK,
     deps = [
+        ":device_libraries",
         ":fixtures",
         ":fixtures_magic_res_high",
-        "//third_party/drc:device_libraries",
+        ":pdk_resources",
         "//third_party/drc:resources",
         "//third_party/drc:runner",
         "@pypi//gdstk",
@@ -1087,6 +1316,7 @@ py_proto_library(
 
 py_binary(
     name = "library_refresh",
+    testonly = True,
     srcs = ["library_refresh.py"],
     data = [
         "sky130_fd_pr_findings.txtpb",
@@ -1095,6 +1325,7 @@ py_binary(
     tags = ["manual"],
     deps = [
         ":library_findings_py_pb2",
+        ":pdk_resources",
         "//third_party/drc:resources",
         "//third_party/drc:runner",
         "//third_party/python:protobuf",
@@ -1104,9 +1335,11 @@ py_binary(
 
 py_binary(
     name = "block_refresh",
+    testonly = True,
     srcs = ["block_refresh.py"],
     tags = ["manual"],
     deps = [
+        ":pdk_resources",
         "//third_party/drc:report_py_pb2",
         "//third_party/drc:resources",
         "//third_party/drc:runner",
@@ -1138,8 +1371,9 @@ py_test(
     srcs = ["library_execution_test.py"],
     data = ["@sky130_hd_cells//:sky130A/libs.ref/sky130_fd_sc_hd/gds/sky130_fd_sc_hd.gds"],
     deps = [
+        ":device_libraries",
         ":library_checks",
-        "//third_party/drc:device_libraries",
+        ":pdk_resources",
         "//third_party/drc:isolated_klayout",
         "//third_party/drc:resources",
         "//third_party/drc:runner",
@@ -1166,9 +1400,10 @@ py_test(
         main = "library_test.py",
         shard_count = 8,
         deps = [
+            ":device_libraries",
             ":library_checks",
             ":library_findings_py_pb2",
-            "//third_party/drc:device_libraries",
+            ":pdk_resources",
             "//third_party/drc:isolated_klayout",
             "//third_party/drc:resources",
             "//third_party/python:protobuf",

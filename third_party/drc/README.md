@@ -11,42 +11,55 @@ google/skywater-pdk@7198cf647113f56041e02abf3eb623692820c5e1.
 
 ## Overview
 
-This package runs the pinned PDKs' decks on a GDS with one top cell. It supports
-`sky130A` and `gf180mcuD`, using Magic and KLayout built by Bazel. It writes a
-binary protobuf report even when the layout breaks rules. A tool failure fails
-the run and produces no report.
+This package runs a PDK's configured DRC decks on a GDS with one top cell, using
+Magic and KLayout built by Bazel. The runner itself names no PDK; this package
+also ships deck configurations, own decks and rule ledgers for `sky130A` and
+`gf180mcuD` in their subpackages. It writes a binary protobuf report even when
+the layout breaks rules. A tool failure fails the run and produces no report.
 
 ## Running a check
 
-Run it from the repository root:
+Build a PDK's `drc_config` inputs (or pass your own) and run `:check` from the
+repository root:
 
 ```sh
 timeout -k 60 -s INT 3600 bazel run //third_party/drc:check -- \
-  --pdk=sky130A --gds=/path/to/layout.gds --top=my_cell \
+  --config=bazel-bin/third_party/drc/sky130A/decks.binpb \
+  --output-kinds=bazel-bin/third_party/drc/sky130A/output_kinds.binpb \
+  --pdk-root=/path/to/pdk_root \
+  --package-root=. \
+  --gds=/path/to/layout.gds --top=my_cell \
   --report=/path/to/report.binpb --files=/path/to/native_reports
 ```
 
-`--top` is optional: without it, the program checks the GDS's one top cell, and
-refuses a GDS of none or of several, exiting with 2 before any deck runs. The
-decks check a GDS of one top cell, whichever `--top` names. `--files` is
-optional. It keeps each KLayout deck's native `.lyrdb` report, named by the
-deck's configuration ID. Paths on the command line are relative to the calling
-directory. A completed check exits with 0, including on violations; a tool or
-input failure exits with 2. Read each reported output's kind and purposes to
-distinguish mandatory-rule findings from guidelines. The CLI prints rule
-violations and guideline findings as separate totals.
+`--config` is the compiled `drc.Decks` binary proto. `--output-kinds` is
+optional and supplies the compiled `drc.OutputKinds` classification table.
+`--pdk-root` is the directory that deck `pdk_relative` paths are resolved
+against (required when any selected deck uses `pdk_relative`). `--package-root`
+is the base directory for `package_relative` paths (default `.`). `--top` is
+optional: without it, the program checks the GDS's one top cell, and refuses a
+GDS of none or of several, exiting with 2 before any deck runs. The decks check
+a GDS of one top cell, whichever `--top` names. `--files` is optional. It keeps
+each KLayout deck's native `.lyrdb` report, named by the deck's configuration
+ID. Paths on the command line are relative to the calling directory. A completed
+check exits with 0, including on violations; a tool or input failure exits with
+2\. Read each reported output's kind and purposes to distinguish mandatory-rule
+findings from guidelines. The CLI prints rule violations and guideline findings
+as separate totals.
 
 On either PDK, `--decks=rules` runs the pinned PDK decks and the package's
 rule-gap deck, while `--decks=guidelines` runs only the package's guideline
 deck. The default `--decks=all` runs all configured decks. Guidelines are
 advice; whether one gates a particular sign-off is the user's choice.
 
-Tools, PDK files and configurations reach the program through Bazel's data and
-runfiles. No host installation or host PDK path is needed. Of a PDK's files,
-`//third_party/drc:resources` carries its root, its KLayout DRC decks and, for
-sky130A, Magic's setup: what the configured decks read. Tests that run the decks
-over a PDK's device libraries depend on `//third_party/drc:device_libraries`,
-which adds the libraries' GDS.
+Tools reach the program through `//third_party/drc:resources` (KLayout and Magic
+alone). Each PDK subpackage exposes a `drc_config` target
+(`//third_party/drc/<pdk>:drc_config`) that bundles its compiled decks, output
+kinds, own decks, PDK root marker and only the PDK files those decks read—its
+KLayout DRC decks. No host installation or host PDK path is needed. Tests that
+run the decks over a PDK's device libraries depend on
+`//third_party/drc/<pdk>:device_libraries`, which adds that PDK's libraries'
+GDS.
 
 ## What runs
 
@@ -216,7 +229,7 @@ row's sentence uses mandatory wording.
 
 The runner doesn't read the ledger. `//third_party/drc/<pdk>:output_kinds`
 compiles it to `output_kinds.binpb`, which holds each mapped output's kind,
-purposes, title and guideline ID and which `//third_party/drc:resources`
+purposes, title and guideline ID and which `//third_party/drc/<pdk>:drc_config`
 carries. An edit of the ledger that changes none of them reruns no check.
 
 Repeated table IDs keep separate source-place keys. A prose rule can use its
@@ -226,7 +239,7 @@ Read [sky130A coverage](sky130A/coverage.md) and
 [gf180mcuD coverage](gf180mcuD/coverage.md). Regenerate both with:
 
 ```sh
-timeout -k 60 -s INT 3600 bazel run //third_party/drc:coverage
+timeout -k 60 -s INT 3600 bazel run //third_party/drc/tests:coverage
 ```
 
 Use `-- --pdk=sky130A` to write one. `--output-dir` selects a directory
@@ -342,15 +355,19 @@ geometry when another configuration selects it. SKY130's configured antenna
 findings are KLayout categories under Table Ig IDs.
 
 Use `//third_party/drc:runner` for
-`runner.check(config, gds, cell, work, resources)`. Load a configuration with
-`resources.configuration(pdk)` and its pinned inputs with
-`Resources.for_pdk(pdk)`. The call returns a `Report`; native files and logs
-stay below `work`. A caller supplies a fresh work directory or keeps it free of
-concurrent runs. `runner.top_cells(gds)` lists a GDS's top cells, as KLayout
-reads its cells and references without their shapes; the runner imports no
-gdstk. `runner.layout_metadata(gds)` reads its database unit in um and top-cell
-names together. A scan of an unchanged GDS can pass that unit as `_klayout`'s
-`dbu_um` argument, so report parsing need not read the GDS after every deck.
+`runner.check(config, gds, cell, work, resources)`. Load a compiled
+configuration with `resources.load_configuration(path)` and construct pinned
+tool inputs with
+`Resources.pinned(pdk_root=..., package_root=..., output_kinds=...)` (each PDK
+subpackage's test-only `pdk_resources` helper provides `configuration()` and
+`pinned_resources()` for its own fixtures). The call returns a `Report`; native
+files and logs stay below `work`. A caller supplies a fresh work directory or
+keeps it free of concurrent runs. `runner.top_cells(gds)` lists a GDS's top
+cells, as KLayout reads its cells and references without their shapes; the
+runner imports no gdstk. `runner.layout_metadata(gds)` reads its database unit
+in um and top-cell names together. A scan of an unchanged GDS can pass that unit
+as `_klayout`'s `dbu_um` argument, so report parsing need not read the GDS after
+every deck.
 
 Tests can use the test-only `//third_party/drc:isolated_klayout` helper to share
 KLayout startup. It forks serial deck jobs from an initialized parent that runs
@@ -378,8 +395,10 @@ without rerunning DRC checks. Tests that run decks also read compiled ledgers,
 findings and retirement records, keeping comment edits from rerunning
 physical-library scans.
 
-Load `drc_check` from `//third_party/drc:defs.bzl` to make a report as a build
-action. Its attributes are `gds`, `pdk` and `top`, which is optional, as the
+Load `drc_config` and `drc_check` from `//third_party/drc:defs.bzl` to bundle a
+PDK's deck configuration and make a report as a build action. `drc_check`'s
+attributes are `gds`, `config` (a `drc_config` target such as
+`//third_party/drc/sky130A:drc_config`) and `top`, which is optional, as the
 program's `--top` is. The default output is `<name>.binpb`; the `native_reports`
 output group holds KLayout reports. The action succeeds on violations so a
 separate test can judge them.

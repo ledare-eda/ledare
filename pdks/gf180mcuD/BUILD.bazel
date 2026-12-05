@@ -11,6 +11,7 @@ load(
     "estimate_part",
     "split_estimates",
 )
+load("//ledare/toolbox/drc:defs.bzl", "drc_tool")
 load("//ledare/toolbox/extraction:defs.bzl", "magic_extraction")
 load("//ledare/toolbox/fill:defs.bzl", "pdk_fill")
 load("//ledare/toolbox/lvs:defs.bzl", "netgen_lvs")
@@ -21,7 +22,6 @@ load(
     "//ledare/toolbox/signoff:tools.bzl",
     "channel_pool",
     "diode_bias_tool",
-    "drc_tool",
     "electromigration_pool",
     "electromigration_tool",
     "hot_carriers_tool",
@@ -393,6 +393,7 @@ pdk_fill(
 drc_tool(
     name = "drc_tool",
     config = ["//third_party/drc/gf180mcuD:decks"],
+    decks = "//third_party/drc/gf180mcuD:drc_config",
 )
 
 # The sign-off tool's own configuration (//ledare/pdk:signoff_tool.proto):

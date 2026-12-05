@@ -15,9 +15,9 @@ import gdstk
 import klayout.db as kdb
 
 from third_party.drc import runner
-from third_party.drc.resources import Resources, rule_configuration
 from third_party.drc.sky130A import fixtures as base
 from third_party.drc.sky130A import fixtures_magic_capm as f
+from third_party.drc.sky130A import pdk_resources
 
 
 class MagicCapmTest(unittest.TestCase):
@@ -25,7 +25,7 @@ class MagicCapmTest(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.directory = Path(temporary.name)
-        resources = Resources.for_pdk("sky130A")
+        resources = pdk_resources.resources()
         assert resources.package_root is not None
         source = resources.package_root / "sky130A"
         destination = self.directory / "sky130A"
@@ -47,7 +47,7 @@ class MagicCapmTest(unittest.TestCase):
         gds = self.directory / f"{self.serial}.gds"
         base.write(gds, cell, rotation, True)
         report = runner.check(
-            rule_configuration("sky130A"),
+            pdk_resources.rule_configuration(),
             gds,
             "fixture",
             self.directory / f"run_{self.serial}",
@@ -103,14 +103,16 @@ class MagicCapmTest(unittest.TestCase):
         stray purpose-layer combinations cannot escape by cell type.
         """
         gds = (
-            self.resources.pdk_root
+            pdk_resources.pdk_root()
             / "sky130A/libs.ref/sky130_fd_pr/gds/sky130_fd_pr.gds"
         )
         self.assertTrue(gds.is_file())
         layout = kdb.Layout()
         layout.read(str(gds))
         deck = next(
-            d.klayout_drc for d in rule_configuration("sky130A").decks if d.id == "own"
+            d.klayout_drc
+            for d in pdk_resources.rule_configuration().decks
+            if d.id == "own"
         )
         found: dict[str, list[str]] = {}
         for cell in sorted(c.name for c in layout.top_cells()):

@@ -1023,14 +1023,19 @@ layout_action_test(
 layout_action_test(
     name = "unfinished_drc_report_test",
     absent = [
+        "--pdk",
         "--top",
         "--cells",
         "--magic",
         "--klayout",
     ],
-    arguments = ["--pdk=gf180mcuD"],
+    arguments = ["--package-root=third_party/drc"],
     environment = SINGLE_CPU_ENV | {"PATH": "/bin:/usr/bin:/usr/local/bin"},
     executable = "third_party/drc/check",
+    input_targets = {
+        "--config": "//third_party/drc/gf180mcuD:decks",
+        "--output-kinds": "//third_party/drc/gf180mcuD:output_kinds",
+    },
     inputs = {
         "--gds": "ledare/tests/known_failure_test/unfinished_gf180mcuD.gds",
     },
@@ -1050,7 +1055,7 @@ layout_action_test(
     name = "unfinished_drc_adapt_test",
     arguments = [],
     environment = SINGLE_CPU_ENV,
-    executable = "ledare/signoff/drc/drc_adapt",
+    executable = "ledare/toolbox/drc/drc_adapt",
     inputs = {
         "--cells": "ledare/tests/known_failure_test/unfinished_gf180mcuD_cells.binpb",
         "--report": "ledare/tests/known_failure_test/unfinished_gf180mcuD_drc_report_run.binpb",

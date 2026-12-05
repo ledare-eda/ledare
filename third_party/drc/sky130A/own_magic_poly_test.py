@@ -17,10 +17,11 @@ from pathlib import Path
 import gdstk
 
 from third_party.drc import isolated_klayout, runner
-from third_party.drc.resources import Resources, rule_configuration, validate
+from third_party.drc.resources import Resources, validate
 from third_party.drc.sky130A import fixtures as base
 from third_party.drc.sky130A import fixtures_magic_assumptions as assumptions
 from third_party.drc.sky130A import fixtures_magic_poly as f
+from third_party.drc.sky130A import pdk_resources
 from third_party.python import sharded_unittest
 
 
@@ -29,7 +30,7 @@ class MagicPolyTest(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.directory = Path(temporary.name)
-        resources = Resources.for_pdk("sky130A")
+        resources = pdk_resources.resources()
         assert resources.package_root is not None
         source = resources.package_root / "sky130A"
         destination = self.directory / "sky130A"
@@ -79,7 +80,7 @@ class MagicPolyTest(unittest.TestCase):
             all(item[2] == resources for item in pending),
             "Separate reduced-deck resource contexts",
         )
-        config = rule_configuration("sky130A")
+        config = pdk_resources.rule_configuration()
         validate(config)
         self.assertTrue(
             all(deck.WhichOneof("runner") == "klayout_drc" for deck in config.decks)
@@ -360,7 +361,9 @@ def measure_blocks(root: Path) -> int:
             )
         )
         deck = next(
-            d.klayout_drc for d in rule_configuration("sky130A").decks if d.id == "own"
+            d.klayout_drc
+            for d in pdk_resources.rule_configuration().decks
+            if d.id == "own"
         )
         names = {
             "capm.3",

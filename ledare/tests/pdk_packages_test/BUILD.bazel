@@ -27,7 +27,7 @@ load("//ledare/spec:simulation.bzl", "channel_pool", "electromigration_pool", "s
 load("//ledare/sweep:sweep.bzl", "ledare_sweep")
 load("//ledare/tests:pdks.bzl", "PDKS", "PDK_ESTIMATES", "PDK_TARGETS")
 load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
-load("//ledare/toolbox/signoff:tools.bzl", "drc_tool")
+load("//ledare/toolbox/drc:defs.bzl", "drc_tool")
 load("//LICENSES:lint.bzl", "license_check")
 load("//tools/proto:binary_proto.bzl", "binary_proto")
 load(
@@ -829,6 +829,7 @@ ledare_check_tool(
     name = "fixture_drc_tool",
     adapter = ":fixture_tool_bin",
     adapter_mnemonic = "LedareDrcAdapt",
+    decks = "//third_party/drc/sky130A:drc_config",
     mnemonic = "LedareDrc",
     program = ":fixture_tool_bin",
     reads_cells = True,
@@ -1850,6 +1851,54 @@ fails_to_build_test(
 )
 
 ledare_check_tool(
+    name = "tool_drc_missing_decks",
+    adapter = ":fixture_tool_bin",
+    adapter_mnemonic = "LedareDrcAdapt",
+    mnemonic = "LedareDrc",
+    program = ":fixture_tool_bin",
+    shape = "drc",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "tool_drc_missing_decks_refused_test",
+    message = "shape \"drc\" requires `decks`",
+    target_under_test = ":tool_drc_missing_decks",
+)
+
+ledare_check_tool(
+    name = "tool_signoff_decks",
+    decks = "//third_party/drc/sky130A:drc_config",
+    mnemonic = "LedareSignoff",
+    program = ":fixture_tool_bin",
+    shape = "signoff",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "tool_signoff_decks_refused_test",
+    message = "shape \"signoff\" cannot set `decks`",
+    target_under_test = ":tool_signoff_decks",
+)
+
+ledare_check_tool(
+    name = "tool_pool_decks",
+    decks = "//third_party/drc/sky130A:drc_config",
+    mnemonic = "LedarePoolReport",
+    program = ":fixture_tool_bin",
+    readings = "voltages",
+    reads_pools = ["electromigration"],
+    shape = "pool_check",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "tool_pool_decks_refused_test",
+    message = "shape \"pool_check\" cannot set `decks`",
+    target_under_test = ":tool_pool_decks",
+)
+
+ledare_check_tool(
     name = "tool_pool_empty_reads_pools",
     mnemonic = "LedarePoolReport",
     program = ":fixture_tool_bin",
@@ -1962,6 +2011,7 @@ pdk_tools_agreement_test(
         "//pdks/sky130A:sky130A_voltages_config",
     ],
     expected_drc_config = ["//third_party/drc/sky130A:decks"],
+    expected_drc_decks = "//third_party/drc/sky130A:drc_config",
     expected_high_voltage_wells_config = ["//pdks/sky130A:sky130A_high_voltage_wells_binpb"],
     expected_preferred_resistor_currents_config = ["//pdks/sky130A:sky130A_preferred_resistor_currents_config"],
     expected_resistor_currents_config = ["//pdks/sky130A:sky130A_resistor_currents_config"],
@@ -1976,6 +2026,7 @@ pdk_tools_agreement_test(
         "//pdks/gf180mcuD:gf180mcuD_voltages_config",
     ],
     expected_drc_config = ["//third_party/drc/gf180mcuD:decks"],
+    expected_drc_decks = "//third_party/drc/gf180mcuD:drc_config",
     expected_resistor_currents_config = ["//pdks/gf180mcuD:gf180mcuD_resistor_currents_config"],
     expected_voltages_config = ["//pdks/gf180mcuD:gf180mcuD_voltages_config"],
     target_under_test = "//pdks/gf180mcuD",
@@ -2061,7 +2112,7 @@ fails_to_build_test(
 ledare_pool(
     name = "unstated_planner_pool",
     kind = "channel",
-    planner = "//ledare/toolbox/signoff:drc_adapt",
+    planner = "//ledare/toolbox/drc:drc_adapt",
     tags = ["manual"],
 )
 
@@ -2268,7 +2319,10 @@ _SKY130A_OTHER_CHECKS = [
 
 # A second configured DRC tool, which answers `density` alone, and an entry
 # that names sky130A's voltage tool under another key.
-drc_tool(name = "density_drc_tool")
+drc_tool(
+    name = "density_drc_tool",
+    decks = "//third_party/drc/sky130A:drc_config",
+)
 
 ledare_check(
     name = "density",
@@ -2286,6 +2340,7 @@ ledare_check(
 # analysis, and DRC's entries of it.
 drc_tool(
     name = "greedy_drc_tool",
+    decks = "//third_party/drc/sky130A:drc_config",
     memory_mb = 768,
 )
 
@@ -2309,7 +2364,10 @@ ledare_check(
 # outputs' names would meet if a run's were its key's and a suffix, and one of
 # two keys, which the list gives in either order.
 [
-    drc_tool(name = name + "_tool")
+    drc_tool(
+        name = name + "_tool",
+        decks = "//third_party/drc/sky130A:drc_config",
+    )
     for name in (
         "secondary_density",
         "secondary_density_report_run",
@@ -2375,6 +2433,7 @@ ledare_check(
 # DRC's entries of it.
 drc_tool(
     name = "negative_drc_tool",
+    decks = "//third_party/drc/sky130A:drc_config",
     memory_mb = -1,
 )
 

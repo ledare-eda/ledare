@@ -1,0 +1,92 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
+load("@rules_python//python:py_binary.bzl", "py_binary")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//LICENSES:lint.bzl", "license_check")
+load("//third_party/drc:licenses.bzl", "GF_LEDGER", "SKY130_LEDGER", "UPSTREAM_BUGS")
+
+package(
+    default_package_metadata = ["//LICENSES:apache_2_0"],
+    default_visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "package_files",
+    srcs = glob(["**"]),
+)
+
+py_library(
+    name = "coverage_lib",
+    srcs = ["coverage.py"],
+    data = [
+        "//third_party/drc/gf180mcuD:not_yet_read_binpb",
+        "//third_party/drc/gf180mcuD:rules_binpb",
+        "//third_party/drc/sky130A:not_yet_read_binpb",
+        "//third_party/drc/sky130A:rules_binpb",
+    ],
+    package_metadata = SKY130_LEDGER + GF_LEDGER[1:],
+    deps = [
+        "//third_party/drc:resources",
+        "//third_party/drc:rules_py_pb2",
+        "//third_party/python:protobuf",
+    ],
+)
+
+py_binary(
+    name = "coverage",
+    srcs = ["coverage.py"],
+    deps = [":coverage_lib"],
+)
+
+py_test(
+    name = "config_test",
+    size = "small",
+    srcs = ["config_test.py"],
+    args = [
+        "$(rlocationpath //third_party/drc/sky130A:decks)",
+        "$(rlocationpath //third_party/drc/gf180mcuD:decks)",
+    ],
+    data = [
+        "//third_party/drc/gf180mcuD:decks",
+        "//third_party/drc/sky130A:decks",
+    ],
+    deps = [
+        "//third_party/drc:resources",
+    ],
+)
+
+py_test(
+    name = "upstream_bugs_test",
+    size = "small",
+    srcs = ["upstream_bugs_test.py"],
+    args = [
+        "$(rlocationpath //third_party/drc:upstream_bugs.txtpb)",
+        "$(rlocationpath @sky130//:PDK_ROOT)",
+        "$(rlocationpath @gf180mcu//:PDK_ROOT)",
+    ],
+    data = [
+        "//third_party/drc:upstream_bugs.txtpb",
+        "@gf180mcu//:PDK_ROOT",
+        "@gf180mcu//:gf180mcuD_klayout_diode_pcells",
+        "@gf180mcu//:gf180mcuD_klayout_drc",
+        "@gf180mcu//:gf180mcuD_klayout_fill",
+        "@gf180mcu//:gf180mcuD_klayout_lvs",
+        "@gf180mcu//:gf180mcuD_klayout_lvs_derivations",
+        "@gf180mcu//:gf180mcuD_magic",
+        "@gf180mcu//:gf180mcuD_simulation",
+        "@sky130//:PDK_ROOT",
+        "@sky130//:sky130A_klayout_drc",
+        "@sky130//:sky130A_klayout_lvs",
+        "@sky130//:sky130A_magic",
+    ],
+    package_metadata = UPSTREAM_BUGS,
+    deps = [
+        "//third_party/drc:resources",
+        "//third_party/drc:upstream_bugs_py_pb2",
+        "//third_party/python:protobuf",
+    ],
+)
+
+license_check(name = "license_query")

@@ -15,8 +15,8 @@ from pathlib import Path
 import klayout.db as kdb
 
 from third_party.drc import runner
-from third_party.drc.gf180mcuD import library_findings_pb2
-from third_party.drc.resources import Resources, configuration, locate
+from third_party.drc.gf180mcuD import library_findings_pb2, pdk_resources
+from third_party.drc.resources import locate
 
 EXPECTATIONS = sys.argv.pop(1)
 
@@ -24,8 +24,8 @@ EXPECTATIONS = sys.argv.pop(1)
 class LibraryTest(unittest.TestCase):
     def test_pinned_devices(self) -> None:
         """Pin the GDS inventory, hashes, tops and every reported place."""
-        resources = Resources.for_pdk("gf180mcuD")
-        directory = resources.pdk_root / "gf180mcuD/libs.ref/gf180mcu_fd_pr/gds"
+        resources = pdk_resources.resources()
+        directory = pdk_resources.pdk_root() / "gf180mcuD/libs.ref/gf180mcu_fd_pr/gds"
         expected = library_findings_pb2.LibraryFindings.FromString(
             locate(EXPECTATIONS).read_bytes()
         )
@@ -33,7 +33,7 @@ class LibraryTest(unittest.TestCase):
             {path.name for path in directory.glob("*.gds")},
             {cell.file for cell in expected.cells},
         )
-        deck = next(d for d in configuration("gf180mcuD").decks if d.id == "own")
+        deck = next(d for d in pdk_resources.configuration().decks if d.id == "own")
         with tempfile.TemporaryDirectory() as temporary:
             for cell in expected.cells:
                 path = directory / cell.file

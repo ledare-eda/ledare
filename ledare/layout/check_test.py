@@ -71,7 +71,6 @@ from ledare.signoff import (
     programs,
     reports_pb2,
 )
-from ledare.signoff.drc import drc_check
 from ledare.signoff.lvs import lvs_report_pb2
 from ledare.signoff.reading_tests import processes
 from ledare.signoff.symmetry import (
@@ -83,11 +82,12 @@ from ledare.spec.conditions import nominal
 from ledare.spec.measurements.framework.measured import analysed
 from ledare.spec.measurements.measurement_type import Op
 from ledare.tests.chain_fixture import testing
+from ledare.toolbox.drc import drc_check
 from ledare.toolbox.lvs import lvs_check
 from ledare.toolbox.ngspice.compile.subcircuits import subcircuits
 from third_party.drc import check as drc_program
 from third_party.drc import report_pb2, rules_pb2
-from third_party.drc.resources import configuration
+from third_party.drc.resources import load_configuration, locate_package
 
 chain = block_lib.load("//ledare/tests/chain_fixture:chain").generator
 chain_stage = block_lib.load("//ledare/tests/chain_fixture:stage").generator
@@ -484,7 +484,12 @@ class CheckTest(unittest.TestCase):
         self.assertEqual((result.cell, result.violations), (self.block.name, 0))
 
     def test_guideline_findings_do_not_enter_drc_gate(self) -> None:
-        configured = {deck.id: deck for deck in configuration(self.pdk.name).decks}
+        configured = {
+            deck.id: deck
+            for deck in load_configuration(
+                locate_package(f"{self.pdk.name}/decks.binpb")
+            ).decks
+        }
         report = report_pb2.Report(
             cell=self.block.name,
             pdk=self.pdk.name,
@@ -552,7 +557,10 @@ class CheckTest(unittest.TestCase):
         ):
             code = drc_program.main(
                 [
-                    f"--pdk={self.pdk.name}",
+                    f"--config={locate_package(f'{self.pdk.name}/decks.binpb')}",
+                    f"--output-kinds={locate_package(f'{self.pdk.name}/output_kinds.binpb')}",
+                    f"--pdk-root={pdk_lib.root(self.pdk)}",
+                    f"--package-root={locate_package(f'{self.pdk.name}/own.drc').parent.parent}",
                     f"--gds={gds}",
                     f"--report={run}",
                     f"--files={run_files}",
@@ -624,7 +632,7 @@ class CheckTest(unittest.TestCase):
         its deck's report where the deck names its rules (KLayout's)."""
         report, files = self._drc_action(self.gds, "clean")
         written = reports_pb2.DrcReport.FromString(report.read_bytes())
-        configured = configuration(self.pdk.name)
+        configured = load_configuration(locate_package(f"{self.pdk.name}/decks.binpb"))
         ids = {deck.id for deck in configured.decks}
         kinds = (
             (pdk_pb2.DeckRules.MAGIC_DRC, "magic_drc"),

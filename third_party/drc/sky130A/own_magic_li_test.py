@@ -12,9 +12,9 @@ from pathlib import Path
 import gdstk
 
 from third_party.drc import runner
-from third_party.drc.resources import Resources, rule_configuration
 from third_party.drc.sky130A import fixtures as base
 from third_party.drc.sky130A import fixtures_magic_li as f
+from third_party.drc.sky130A import pdk_resources
 
 
 class MagicLiTest(unittest.TestCase):
@@ -22,7 +22,7 @@ class MagicLiTest(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.directory = Path(temporary.name)
-        self.resources = Resources.for_pdk("sky130A")
+        self.resources = pdk_resources.resources()
         self.serial = 0
 
     def check(self, cell: gdstk.Cell, expected_pdk: str = "") -> None:
@@ -30,7 +30,7 @@ class MagicLiTest(unittest.TestCase):
         gds = self.directory / f"{self.serial}.gds"
         base.write(gds, cell, 90, True)
         report = runner.check(
-            rule_configuration("sky130A"),
+            pdk_resources.rule_configuration(),
             gds,
             "fixture",
             self.directory / f"run_{self.serial}",

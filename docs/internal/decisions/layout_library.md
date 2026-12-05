@@ -924,7 +924,7 @@ checks (unending churn for behavior no block build depends on).
 - **`answers_reading`'s command line** (`ledare/signoff/answers_tests`; step
   19e): read by the sign-off programs' parser in the tests' programs' style, as
   `reading`'s, its words as its own parser gave them.
-- **`drc_adapt`'s command line** (`ledare/signoff/drc/adapt.rs`; step 19e): read
+- **`drc_adapt`'s command line** (`ledare/toolbox/drc/adapt.rs`; step 19e): read
   by the sign-off programs' parser, of no subcommand and no help, each option
   once, its paths as `OsStr`, and `--run-files` and `--files` together
   (`[--run-files=<dir> --files=<dir>]`).

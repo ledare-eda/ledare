@@ -226,25 +226,30 @@ Every `ledare_check` sets **exactly one** of three entry kinds:
 ## Tool (`ledare_check_tool`) and pool (`ledare_pool`) declarations
 
 `ledare_check_tool` declares a check tool's shape (`"drc"`, `"signoff"`, or
-`"pool_check"`), its executable (`program`, plus `adapter` for `"drc"`), action
-metadata (`mnemonic`, `progress_message`, `memory_mb` of 0, 512 or 1024, and
-circuit-mode variants), input traits (`reads_cells`, `reads_circuit`,
-`reads_children`, `reads_periods`, `reads_signoff`, `answers_set`,
-`reads_pools`, `plans_pool`), of a `"pool_check"` the readings that its program
-reads (`readings`, required: one of the pools' readings, and of one of Ledare's
-programs its own, stated on toolbox programs via `PdkCheckProgramInfo`), and any
-`config` files carried on the tool. For `"pool_check"` tools that carry neither
-`reads_signoff` nor `answers_set` (`voltages_tool`, `diode_bias_tool`,
-`high_voltage_wells_tool`, `resistor_currents_tool`, and
-`preferred_resistor_currents_tool`), the report action passes each file in
-`config` via `--config` in declaration order. A `"signoff"` tool's report
-actions read its one `config` file, the sign-off program's configuration
-(below), via `--config`. So changing either kind of tool's `config` reruns its
-reports. For `"drc"`, the sign-off judge reads `config` (the PDK's compiled
-`drc.Decks` proto) to verify which decks ran, so changing `config` never reruns
-DRC. A `memory_mb` other than 0, 512 or 1024 fails that tool's runs alone, in
-each block's sign-off reports. Entries that name one configured tool share one
-run of it, whatever their order in `checks`.
+`"pool_check"`), its executable (`program`, plus `adapter` and `decks` for
+`"drc"`), action metadata (`mnemonic`, `progress_message`, `memory_mb` of 0, 512
+or 1024, and circuit-mode variants), input traits (`reads_cells`,
+`reads_circuit`, `reads_children`, `reads_periods`, `reads_signoff`,
+`answers_set`, `reads_pools`, `plans_pool`), of a `"pool_check"` the readings
+that its program reads (`readings`, required: one of the pools' readings, and of
+one of Ledare's programs its own, stated on toolbox programs via
+`PdkCheckProgramInfo`), and any `config` files carried on the tool. For
+`"pool_check"` tools that carry neither `reads_signoff` nor `answers_set`
+(`voltages_tool`, `diode_bias_tool`, `high_voltage_wells_tool`,
+`resistor_currents_tool`, and `preferred_resistor_currents_tool`), the report
+action passes each file in `config` via `--config` in declaration order. A
+`"signoff"` tool's report actions read its one `config` file, the sign-off
+program's configuration (below), via `--config`. So changing either kind of
+tool's `config` reruns its reports. For `"drc"`, `decks` (required for `"drc"`
+and refused on other shapes) takes a `drc_config` target (from
+`@ledare//third_party/drc:defs.bzl`, providing `DrcConfigInfo`) bundling the
+compiled `drc.Decks` proto, optional `output_kinds`, own decks, PDK root marker,
+and the PDK files the decks read, which the DRC runner reads via `--config`,
+`--output-kinds`, `--pdk-root`, and `--package-root`; `config` stays judge-only
+(the PDK's compiled `drc.Decks` proto, verified by the sign-off judge), so
+changing `config` never reruns DRC. A `memory_mb` other than 0, 512 or 1024
+fails that tool's runs alone, in each block's sign-off reports. Entries that
+name one configured tool share one run of it, whatever their order in `checks`.
 
 `ledare_pool` declares a layout simulation pool's `kind`, optional
 `opt_out_key`, `figures` files, declared `estimates`, its `planner` and, of an
@@ -258,14 +263,20 @@ refuses a planner of another kind, a program that states nothing, an
 one. Where no block compiles its own answers, as of a test's fixture, the
 planners and the readings program read the pool's one `figures` file.
 
+`@ledare//ledare/toolbox/drc:defs.bzl` wraps `ledare_check_tool(shape = "drc")`
+with Ledare's DRC runner (`//ledare/toolbox/drc:drc_program`, aliasing the
+PDK-independent `@ledare//third_party/drc:check`) and report adapter
+(`//ledare/toolbox/drc:drc_adapt`): pass `decks` (a `drc_config` target from
+`@ledare//third_party/drc:defs.bzl`, read by the runner) and `config` (the
+compiled `drc.Decks` proto, read only by the sign-off judge).
+
 `@ledare//ledare/toolbox/signoff:tools.bzl` wraps `ledare_check_tool` and
-`ledare_pool` with the executables and action traits of Ledare's built-in
+`ledare_pool` with the executables and action traits of Ledare's other built-in
 sign-off programs so a PDK passes only its configuration files and declared
 estimates:
 
 | Macro | Shape / kind | Purpose |
 | -- | -- | -- |
-| `drc_tool` | `drc` | Wraps Ledare's bundled DRC runner and report adapter; pass the PDK's compiled `drc.Decks` proto in `config` for the sign-off judge's deck verification (the bundled runner currently supports only the repository's bundled PDKs) |
 | `signoff_tool` | `signoff` | Wraps the geometric and circuit sign-off program; fills its configuration (`config`, below) from the PDK's `estimates` |
 | `electromigration_tool` | `pool_check` | Wraps the wire and cut current report program; plans the `electromigration` pool |
 | `voltages_config` | rule | Compiles a PDK's `ledare.Voltages` config filled with its `ledare_estimate` targets into a `ledare.VoltagesConfig` binary proto |

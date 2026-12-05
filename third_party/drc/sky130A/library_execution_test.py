@@ -10,24 +10,24 @@ import unittest
 from pathlib import Path
 
 from third_party.drc import isolated_klayout, runner
-from third_party.drc.resources import Resources, configuration, locate
-from third_party.drc.sky130A import library_checks
+from third_party.drc.resources import locate
+from third_party.drc.sky130A import library_checks, pdk_resources
 
 
 class LibraryExecutionTest(unittest.TestCase):
     def test_original_tops_and_both_complete_decks_match_ordinary_executions(
         self,
     ) -> None:
-        resources = Resources.for_pdk("sky130A")
+        resources = pdk_resources.resources()
         decks = [
             deck
-            for deck in configuration("sky130A").decks
+            for deck in pdk_resources.configuration().decks
             if deck.id in ("own", "guidelines")
         ]
         self.assertEqual([deck.id for deck in decks], ["own", "guidelines"])
         inputs = [
             (
-                resources.pdk_root
+                pdk_resources.pdk_root()
                 / "sky130A/libs.ref/sky130_fd_pr/gds/sky130_fd_pr.gds",
                 [library_checks.PR_NPN],
             ),

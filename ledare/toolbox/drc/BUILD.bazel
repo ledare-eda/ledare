@@ -1,0 +1,143 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
+load("//ledare/signoff:program.bzl", "exec_program")
+load("//ledare/tests:pdks.bzl", "PDKS")
+load("//LICENSES:lint.bzl", "license_check")
+
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare:internal"],
+)
+
+exports_files(
+    ["defs.bzl"],
+    visibility = ["//visibility:public"],
+)
+
+# Public toolbox alias for the standalone DRC runner.
+alias(
+    name = "drc_program",
+    actual = "//third_party/drc:check",
+    visibility = ["//visibility:public"],
+)
+
+# DRC's report adapted for Ledare, of the DRC package's report of a run of
+# its decks and the layout's cells, in Rust (adapter.rs,
+# proposals/done/layout_in_rust.md, step 15i).
+rust_library(
+    name = "adapter_rust",
+    srcs = [
+        "adapter.rs",
+        "adapter_tests.rs",
+    ],
+    crate_name = "drc_adapter",
+    crate_root = "adapter.rs",
+    edition = RUST_EDITION,
+    rustc_flags = ["-Coverflow-checks=on"],
+    deps = [
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout/model:cell_tree_rust",
+        "//ledare/layout/model:geometry_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/signoff/drc:drc_report_rust_proto",
+        "//third_party/drc:decks_rust_proto",
+        "//third_party/drc:report_rust_proto",
+        "//third_party/drc:rules_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+rust_test(
+    name = "adapter_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":adapter_rust",
+    edition = RUST_EDITION,
+)
+
+# The program of a layout's DRC report action's adapting step (adapt.rs):
+# the DRC package's report and the layout's cells in, Ledare's report and its
+# published native databases out.
+rust_binary(
+    name = "drc_adapt",
+    srcs = ["adapt.rs"],
+    edition = RUST_EDITION,
+    visibility = ["//visibility:public"],
+    deps = [
+        ":adapter_rust",
+        "//ledare:os_error_rust",
+        "//ledare/layout/model:cell_tree_rust",
+        "//ledare/signoff/command",
+        "//third_party/drc:report_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+# The adapter as the action builds it, optimized, for the Python that runs it
+# as a process, the tests (drc_check.py's `drc_report`).
+exec_program(
+    name = "drc_adapt_program",
+    program = ":drc_adapt",
+)
+
+# DRC of a block's layout as its action checks it, for tests: the package's
+# decks in process, then the action's adapter as a process; without the other
+# checks' code or reports, so that a change to them reruns no DRC.
+py_library(
+    name = "drc_check",
+    testonly = True,
+    srcs = ["drc_check.py"],
+    data = [":drc_adapt_program"] + [
+        "//third_party/drc/%s:drc_config" % pdk
+        for pdk in PDKS
+    ],
+    deps = [
+        "//ledare:runfiles",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/pdk",
+        "//ledare/signoff:programs",
+        "//ledare/signoff/drc:drc_report_py_pb2",
+        "//third_party/drc:report_py_pb2",
+        "//third_party/drc:resources",
+        "//third_party/drc:runner",
+    ],
+)
+
+py_test(
+    name = "drc_check_test",
+    size = "small",
+    srcs = ["drc_check_test.py"],
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":drc_check",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/signoff:programs",
+        "//ledare/signoff/drc:klayout_report",
+        "//third_party/drc:check",
+        "//third_party/drc:report_py_pb2",
+        "//third_party/drc:resources",
+        "//third_party/drc:rules_py_pb2",
+        "//third_party/drc/sky130A:pdk_resources",
+        "@pypi//gdstk",
+    ],
+)
+
+# The wrapper with its own dependencies alone, as a caller that depends on it
+# alone runs it: the errors' classes reach it.
+py_test(
+    name = "drc_check_wrapper_test",
+    size = "small",
+    srcs = ["drc_check_wrapper_test.py"],
+    python_version = PYTHON_VERSION,
+    deps = [":drc_check"],
+)
+
+license_check(name = "license_query")

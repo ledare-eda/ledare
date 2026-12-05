@@ -1,12 +1,12 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""DRC of a layout as its build action checks it, for a sweep and tests: the
-DRC package's configured decks run in process (`runner.check`), then the
-run's report adapted for Ledare by the action's own adapter, the Rust
-program `drc_adapt` (adapter.rs, proposals/done/layout_in_rust.md, step 15i), run
-as a process on files (programs.py). The action itself runs the package's
-program, `//third_party/drc:check`, and the adapter (layout.bzl's `layout_drc`)."""
+"""DRC of a layout as its build action checks it, for tests: the DRC package's
+configured decks run in process (`runner.check`), then the run's report adapted
+for Ledare by the action's own adapter, the Rust program `drc_adapt`
+(adapter.rs, proposals/done/layout_in_rust.md, step 15i), run as a process on
+files (programs.py). The action itself runs the package's program,
+`//third_party/drc:check`, and the adapter (layout.bzl's `drc_actions`)."""
 
 from __future__ import annotations
 
@@ -14,15 +14,16 @@ from pathlib import Path
 
 from ledare import runfiles as ledare_runfiles
 from ledare.layout import cell, cell_pb2
+from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
 from ledare.signoff import programs
 from ledare.signoff.drc import drc_report_pb2
 from third_party.drc import report_pb2, runner
-from third_party.drc.resources import Resources, configuration
+from third_party.drc.resources import Resources, load_configuration, locate_package
 
 # The adapter, as the action builds it, in the runfiles of what depends on
 # this module.
-ADAPTER = ledare_runfiles.own_path("ledare/signoff/drc/drc_adapt_program")
+ADAPTER = ledare_runfiles.own_path("ledare/toolbox/drc/drc_adapt_program")
 
 
 # The module of the cells' refusals, which the adapter raises by its class
@@ -50,7 +51,7 @@ def adapt(
 
 
 def drc_report(
-    pdk: Pdk | str,
+    pdk: Pdk,
     gds: Path,
     workdir: Path,
     cells: Path | None = None,
@@ -59,11 +60,15 @@ def drc_report(
     native files below `workdir`, and adapt their report for Ledare, with
     the layout's cells of the message at `cells`, where given, keeping
     guideline findings separate."""
-    name = pdk if isinstance(pdk, str) else pdk.name
+    name = pdk.name
     tops = runner.top_cells(gds)
     if len(tops) != 1:
         raise ValueError(f"{gds} must have one top cell, got {tops}")
-    found = runner.check(
-        configuration(name), gds, tops[0], workdir, Resources.for_pdk(name)
+    config = load_configuration(locate_package(f"{name}/decks.binpb"))
+    resources = Resources.pinned(
+        pdk_lib.root(pdk),
+        package_root=locate_package(f"{name}/own.drc").parent.parent,
+        output_kinds=locate_package(f"{name}/output_kinds.binpb"),
     )
+    found = runner.check(config, gds, tops[0], workdir, resources)
     return adapt(found, cells.read_bytes() if cells is not None else None)

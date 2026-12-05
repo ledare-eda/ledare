@@ -12,9 +12,9 @@ from pathlib import Path
 import gdstk
 
 from third_party.drc import runner
-from third_party.drc.resources import Resources, rule_configuration
 from third_party.drc.sky130A import fixtures as base
 from third_party.drc.sky130A import fixtures_deck_feol as f
+from third_party.drc.sky130A import pdk_resources
 
 
 class DeckFeolTest(unittest.TestCase):
@@ -37,11 +37,11 @@ class DeckFeolTest(unittest.TestCase):
         gds = self.directory / f"{self.serial}.gds"
         base.write(gds, cell, rotation, mirror)
         report = runner.check(
-            rule_configuration("sky130A"),
+            pdk_resources.rule_configuration(),
             gds,
             "fixture",
             self.directory / str(self.serial),
-            Resources.for_pdk("sky130A"),
+            pdk_resources.resources(),
         )
         actual = {
             deck.configuration.id: {rule.name for rule in deck.rules if rule.violations}

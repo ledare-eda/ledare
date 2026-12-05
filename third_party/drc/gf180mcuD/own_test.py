@@ -14,7 +14,7 @@ import gdstk
 
 from third_party.drc import decks_pb2, report_pb2, runner
 from third_party.drc.gf180mcuD import fixtures as f
-from third_party.drc.resources import Resources, configuration
+from third_party.drc.gf180mcuD import pdk_resources
 from third_party.python import sharded_unittest
 
 
@@ -40,11 +40,11 @@ class OwnTest(unittest.TestCase):
         gds = self.directory / f"{self.serial}.gds"
         f.write(gds, cell, rotation, mirror)
         report = runner.check(
-            configuration("gf180mcuD"),
+            pdk_resources.configuration(),
             gds,
             "fixture",
             self.directory / str(self.serial),
-            Resources.for_pdk("gf180mcuD"),
+            pdk_resources.resources(),
         )
         failures = {
             deck.configuration.id: {
@@ -658,7 +658,7 @@ class OwnTest(unittest.TestCase):
         self.serial += 1
         gds = self.directory / f"{self.serial}.gds"
         f.write(gds, cell)
-        full = configuration("gf180mcuD")
+        full = pdk_resources.configuration()
         own_deck = next(deck for deck in full.decks if deck.id == "own")
         config = decks_pb2.Decks(pdk=full.pdk, decks=[own_deck])
         report = runner.check(
@@ -666,7 +666,7 @@ class OwnTest(unittest.TestCase):
             gds,
             "fixture",
             self.directory / str(self.serial),
-            Resources.for_pdk("gf180mcuD"),
+            pdk_resources.resources(),
         )
         own = next(deck for deck in report.decks if deck.configuration.id == "own")
         found = {item.name for item in own.rules if item.violations}

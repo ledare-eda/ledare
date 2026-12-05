@@ -16,15 +16,16 @@ import gdstk
 
 from third_party.drc import decks_pb2, magic_rules, runner
 from third_party.drc import magic_retirement_pb2 as pb
-from third_party.drc.resources import Resources, configuration, locate_package
+from third_party.drc.resources import locate_package
 from third_party.drc.sky130A import fixtures as base
 from third_party.drc.sky130A import fixtures_antenna as antenna
+from third_party.drc.sky130A import pdk_resources
 
 
 class MagicRetirementTest(unittest.TestCase):
     def test_antenna_section_is_last(self) -> None:
         """The antenna section changes state for every later section."""
-        resources = Resources.for_pdk("sky130A")
+        resources = pdk_resources.resources()
         assert resources.package_root is not None
         source = (resources.package_root / "sky130A/own.drc").read_text()
         includes = list(re.finditer(r"%w\[([^\]]+)\]\.each do \|section\|", source))
@@ -43,7 +44,7 @@ class MagicRetirementTest(unittest.TestCase):
         deck.magic_antenna.setup.tech = "sky130A/libs.tech/magic/sky130A.tech"
         deck.magic_antenna.style = "ngspice()"
         old = decks_pb2.Decks(pdk="sky130A", decks=[deck])
-        resources = Resources.for_pdk("sky130A")
+        resources = pdk_resources.resources()
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
             for label, cell, legacy_fails in (
@@ -66,14 +67,14 @@ class MagicRetirementTest(unittest.TestCase):
         renamed Magic checks, including those in section includes. A runtime
         category inventory catches outputs hidden by deck switches.
         """
-        resources = Resources.for_pdk("sky130A")
+        resources = pdk_resources.resources()
         assert resources.package_root is not None
-        tech = resources.pdk_root / "sky130A/libs.tech/magic/sky130A.tech"
+        tech = pdk_resources.pdk_root() / "sky130A/libs.tech/magic/sky130A.tech"
         data = pb.MagicRetirement.FromString(
             locate_package("sky130A/magic_retirement.binpb").read_bytes(),
         )
         self.assertEqual(
-            data.tech_file, tech.relative_to(resources.pdk_root).as_posix()
+            data.tech_file, tech.relative_to(pdk_resources.pdk_root()).as_posix()
         )
         self.assertEqual(
             hashlib.sha256(tech.read_bytes()).hexdigest(), data.tech_sha256
@@ -83,7 +84,7 @@ class MagicRetirementTest(unittest.TestCase):
         self.assertEqual(
             [
                 (
-                    item.file.relative_to(resources.pdk_root).as_posix(),
+                    item.file.relative_to(pdk_resources.pdk_root()).as_posix(),
                     item.line,
                     item.text,
                     item.message,
@@ -96,7 +97,7 @@ class MagicRetirementTest(unittest.TestCase):
             ],
         )
         antenna_declarations = [
-            (source.relative_to(resources.pdk_root).as_posix(), number, line)
+            (source.relative_to(pdk_resources.pdk_root()).as_posix(), number, line)
             for source, number, line in magic_rules.section_with_lines(tech, "extract")
             if line.startswith("antenna ")
         ]
@@ -108,7 +109,7 @@ class MagicRetirementTest(unittest.TestCase):
             [source.file for source in data.declaration_sources],
             sorted(
                 {
-                    item.file.relative_to(resources.pdk_root).as_posix()
+                    item.file.relative_to(pdk_resources.pdk_root()).as_posix()
                     for item in declarations
                 }
                 | {source for source, _, _ in antenna_declarations}
@@ -116,13 +117,13 @@ class MagicRetirementTest(unittest.TestCase):
         )
         for source in data.declaration_sources:
             with self.subTest(source_file=source.file):
-                path = resources.pdk_root / source.file
+                path = pdk_resources.pdk_root() / source.file
                 self.assertEqual(
                     hashlib.sha256(path.read_bytes()).hexdigest(),
                     source.sha256,
                 )
 
-        config = configuration("sky130A")
+        config = pdk_resources.configuration()
         own = next(deck.klayout_drc for deck in config.decks if deck.id == "own")
         pdk = next(
             deck.klayout_drc for deck in config.decks if deck.id == "klayout_drc"
@@ -166,7 +167,7 @@ class MagicRetirementTest(unittest.TestCase):
                         source = resources.package_root / output.file
                     else:
                         self.assertEqual(output.file, pdk.deck)
-                        source = resources.pdk_root / output.file
+                        source = pdk_resources.pdk_root() / output.file
                     lines = source.read_text().splitlines()
                     self.assertGreater(output.line, 0)
                     self.assertLessEqual(output.line, len(lines))

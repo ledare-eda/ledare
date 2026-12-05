@@ -70,8 +70,31 @@ pub fn violations_of(
     let path = at.join(format!("{name}.gds"));
     std::fs::write(&path, gds).expect("the GDS written");
     let report = at.join("report.binpb");
+    let prefix = tech.pdk().name.to_ascii_uppercase();
+    let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
+    let resolve = |suffix: &str| {
+        let var = format!("{prefix}_{suffix}");
+        let rlocation = std::env::var(&var).unwrap_or_else(|_| panic!("missing env var {var}"));
+        runfiles
+            .rlocation(&rlocation)
+            .unwrap_or_else(|| panic!("missing runfile {rlocation} ({var})"))
+    };
+    let config = resolve("DRC_CONFIG");
+    let output_kinds = resolve("DRC_OUTPUT_KINDS");
+    let pdk_root = resolve("PDK_ROOT")
+        .parent()
+        .expect("PDK_ROOT parent")
+        .to_path_buf();
+    let package_root = resolve("DRC_OWN")
+        .parent()
+        .and_then(Path::parent)
+        .expect("own.drc grandparent")
+        .to_path_buf();
     let ran = std::process::Command::new(program)
-        .arg(format!("--pdk={}", tech.pdk().name))
+        .arg(format!("--config={}", config.display()))
+        .arg(format!("--output-kinds={}", output_kinds.display()))
+        .arg(format!("--pdk-root={}", pdk_root.display()))
+        .arg(format!("--package-root={}", package_root.display()))
         .arg(format!("--gds={}", path.display()))
         .arg(format!("--report={}", report.display()))
         .arg(format!("--files={}", at.join("drc").display()))

@@ -11,6 +11,7 @@ load("//ledare:pdk_checks.bzl", "PdkPoolProgramInfo")
 load("//ledare:signoff_reports.bzl", "LedareReadingsInfo")
 load("//ledare/spec:simulation.bzl", "SimulationsInfo", "sessions_info_for_tests")
 load("//ledare/spec/gate:unlisted.bzl", "unlisted_pool")
+load("//third_party/drc:defs.bzl", "DrcConfigInfo")
 
 def _pdk_validation_wired_impl(ctx):
     env = analysistest.begin(ctx)
@@ -474,6 +475,7 @@ _EXPECTED_POOL_TOOL_TRAITS = {
 _TOOLS_AGREEMENT_ATTRS = {
     "expected_diode_bias_config": attr.label_list(allow_files = True),
     "expected_drc_config": attr.label_list(allow_files = True),
+    "expected_drc_decks": attr.label(providers = [DrcConfigInfo]),
     "expected_high_voltage_wells_config": attr.label_list(allow_files = True),
     "expected_preferred_resistor_currents_config": attr.label_list(allow_files = True),
     "expected_resistor_currents_config": attr.label_list(allow_files = True),
@@ -490,7 +492,7 @@ _TOOLS_AGREEMENT_ATTRS = {
     ),
     "_expected_drc_adapt": attr.label(
         cfg = "exec",
-        default = "//ledare/signoff/drc:drc_adapt",
+        default = "//ledare/toolbox/drc:drc_adapt",
         executable = True,
     ),
     "_expected_drc_check": attr.label(
@@ -659,6 +661,17 @@ def _pdk_tools_agreement_errors(ctx, info):
                 sorted([f.short_path for f in ctx.files.expected_drc_config]),
                 sorted([f.short_path for f in tool.config.to_list()]),
             )
+            if ctx.attr.expected_drc_decks != None:
+                exp_decks = ctx.attr.expected_drc_decks[DrcConfigInfo]
+                _check_eq(errors, "%s decks.decks" % check.key, exp_decks.decks.short_path, tool.decks.decks.short_path)
+                _check_eq(
+                    errors,
+                    "%s decks.output_kinds" % check.key,
+                    exp_decks.output_kinds.short_path if exp_decks.output_kinds != None else None,
+                    tool.decks.output_kinds.short_path if tool.decks.output_kinds != None else None,
+                )
+                _check_eq(errors, "%s decks.pdk_root" % check.key, exp_decks.pdk_root, tool.decks.pdk_root)
+                _check_eq(errors, "%s decks.package_root" % check.key, exp_decks.package_root, tool.decks.package_root)
         elif tool.shape == "signoff":
             _check_eq(errors, "%s mnemonic" % check.key, "LedareSignoff", tool.mnemonic)
             _check_eq(

@@ -23,8 +23,11 @@ from google.protobuf.message import DecodeError
 
 from ledare.layout import cell_pb2
 from ledare.signoff import programs
-from ledare.signoff.drc import drc_check, klayout_report
+from ledare.signoff.drc import klayout_report
+from ledare.toolbox.drc import drc_check
 from third_party.drc import check, report_pb2, rules_pb2
+from third_party.drc.resources import locate
+from third_party.drc.sky130A import pdk_resources as sky130_drc
 
 
 def _landing(x1: int = 260) -> report_pb2.Violation:
@@ -108,7 +111,10 @@ class DatabasesTest(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()):
             status = check.main(
                 [
-                    "--pdk=sky130A",
+                    f"--config={locate(sky130_drc.PATHS['config'])}",
+                    f"--output-kinds={locate(sky130_drc.PATHS['output_kinds'])}",
+                    f"--pdk-root={sky130_drc.pdk_root()}",
+                    f"--package-root={sky130_drc.package_root()}",
                     f"--gds={gds}",
                     f"--report={run}",
                     f"--files={run_files}",

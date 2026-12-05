@@ -12,8 +12,8 @@ from pathlib import Path
 import gdstk
 
 from third_party.drc import decks_pb2, report_pb2, rules_pb2, runner
-from third_party.drc.resources import Resources, configuration
 from third_party.drc.sky130A import fixtures as f
+from third_party.drc.sky130A import pdk_resources
 
 
 class GuidelineTest(unittest.TestCase):
@@ -22,10 +22,10 @@ class GuidelineTest(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.directory = Path(temporary.name)
         self.serial = 0
-        full = configuration("sky130A")
+        full = pdk_resources.configuration()
         deck = next(deck for deck in full.decks if deck.id == "guidelines")
         self.config = decks_pb2.Decks(pdk=full.pdk, decks=[deck])
-        self.resources = Resources.for_pdk(full.pdk)
+        self.resources = pdk_resources.resources()
 
     def report(self, cell: gdstk.Cell) -> report_pb2.Report:
         self.serial += 1

@@ -16,7 +16,7 @@ from pathlib import Path
 import gdstk
 
 from third_party.drc import runner
-from third_party.drc.resources import Resources, configuration
+from third_party.drc.gf180mcuD import pdk_resources
 
 
 def main() -> None:
@@ -34,8 +34,8 @@ def main() -> None:
     files.sort()
     if not files:
         raise ValueError(f"no GF block GDS found below {args.gds_root}")
-    config = configuration("gf180mcuD")
-    resources = Resources.for_pdk(config.pdk)
+    config = pdk_resources.configuration()
+    resources = pdk_resources.resources()
     rows: list[tuple[str, Counter[str], int, int]] = []
     totals: Counter[str] = Counter()
     with tempfile.TemporaryDirectory(prefix="gf-block-guidelines-") as temporary:

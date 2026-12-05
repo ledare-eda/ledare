@@ -40,6 +40,7 @@ package_group(
         "//ledare/signoff/...",
         "//ledare/sweep/...",
         "//ledare/tests/...",
+        "//ledare/toolbox/drc/...",
         "//ledare/toolbox/signoff/...",
         "//scratch/...",
     ],

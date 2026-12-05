@@ -22,7 +22,7 @@ from ledare.layout import corner_cases, gds
 from ledare.layout.cell import Cell
 from ledare.layout.tech import Tech
 from ledare.pdk import testing as pdk_testing
-from ledare.signoff.drc import drc_check
+from ledare.toolbox.drc import drc_check
 
 PDK = ""
 

@@ -13,9 +13,9 @@ from pathlib import Path
 import gdstk
 
 from third_party.drc import report_pb2, runner
-from third_party.drc.resources import Resources, configuration
 from third_party.drc.sky130A import fixtures as f
 from third_party.drc.sky130A import fixtures_magic_assumptions as assumptions
+from third_party.drc.sky130A import pdk_resources
 from third_party.python import sharded_unittest
 
 
@@ -41,11 +41,11 @@ class OwnTest(unittest.TestCase):
         f.write(gds, cell, rotation, mirror, precision)
         try:
             report = runner.check(
-                configuration("sky130A"),
+                pdk_resources.configuration(),
                 gds,
                 "fixture",
                 self.directory / str(self.serial),
-                Resources.for_pdk("sky130A"),
+                pdk_resources.resources(),
             )
         except runner.ToolError as error:
             logs = sorted((self.directory / str(self.serial)).rglob("*.log"))
@@ -561,9 +561,9 @@ class OwnTest(unittest.TestCase):
             )
         gds = self.directory / "independent_sources.gds"
         gdstk.Library().add(*children, parent).write_gds(str(gds))
-        resources = Resources.for_pdk("sky130A")
+        resources = pdk_resources.resources()
         deck = next(
-            d.klayout_drc for d in configuration("sky130A").decks if d.id == "own"
+            d.klayout_drc for d in pdk_resources.configuration().decks if d.id == "own"
         )
         for name, counts in expected.items():
             with self.subTest(top=name):

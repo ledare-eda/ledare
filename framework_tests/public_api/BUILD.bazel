@@ -14,6 +14,7 @@ load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:ledare.bzl", "ledare_verification")
 load("//ledare/layout/golden:spdx.bzl", "golden_spdx_header")
 load("//ledare/spec/measurements:measurement.bzl", "ledare_measurement")
+load("//ledare/toolbox/drc:defs.bzl", "drc_tool")
 load("//ledare/toolbox/extraction:defs.bzl", "magic_extraction")
 load("//ledare/toolbox/fill:defs.bzl", "pdk_fill")
 load("//ledare/toolbox/lvs:defs.bzl", "netgen_lvs")
@@ -21,7 +22,6 @@ load("//ledare/toolbox/ngspice:defs.bzl", "ngspice_simulator")
 load(
     "//ledare/toolbox/signoff:tools.bzl",
     "channel_pool",
-    "drc_tool",
     "electromigration_pool",
     "preferred_resistor_currents_tool",
     "resistor_currents_config",
@@ -168,6 +168,7 @@ build_test(
 drc_tool(
     name = "public_drc_tool",
     testonly = True,
+    decks = "//third_party/drc/gf180mcuD:drc_config",
 )
 
 # Its configuration is a textproto of this package's, which the macro compiles

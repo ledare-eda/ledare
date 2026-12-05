@@ -13,9 +13,11 @@ from pathlib import Path
 from google.protobuf import text_format
 
 from third_party.drc import upstream_bugs_pb2
-from third_party.drc.resources import Resources, locate
+from third_party.drc.resources import locate
 
 BUGS = sys.argv.pop(1)
+SKY130_ROOT = sys.argv.pop(1)
+GF180_ROOT = sys.argv.pop(1)
 
 # Each manual's repository, as sources.bzl pins it: its commit, and the
 # directories and kinds of the tables that a finding may cite.
@@ -45,7 +47,8 @@ class UpstreamBugsTest(unittest.TestCase):
         self.assertTrue(bugs.bugs)
         ids: set[str] = set()
         roots = {
-            pdk: Resources.for_pdk(pdk).pdk_root for pdk in ("sky130A", "gf180mcuD")
+            "sky130A": locate(SKY130_ROOT).parent,
+            "gf180mcuD": locate(GF180_ROOT).parent,
         }
         for bug in bugs.bugs:
             with self.subTest(bug=bug.id):

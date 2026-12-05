@@ -111,7 +111,7 @@ py_test(
         ":notch_fill_case",
         "//ledare/pdk",
         "//ledare/pdk:testing",
-        "//ledare/signoff/drc:drc_check",
+        "//ledare/toolbox/drc:drc_check",
         "//pdks/gf180mcuD:gf180mcuD_physical_verification",
     ],
 )
@@ -157,7 +157,7 @@ py_library(
             ":plate_end_pad_case",
             "//ledare/pdk",
             "//ledare/pdk:testing",
-            "//ledare/signoff/drc:drc_check",
+            "//ledare/toolbox/drc:drc_check",
             "//pdks/gf180mcuD:gf180mcuD_physical_verification",
         ],
     )
@@ -196,7 +196,7 @@ py_library(
             "//ledare/pdk",
             PDK_TARGETS[pdk].physical_verification,
             "//ledare/pdk:testing",
-            "//ledare/signoff/drc:drc_check",
+            "//ledare/toolbox/drc:drc_check",
         ],
     )
     for pdk in [
@@ -1344,7 +1344,7 @@ no_dependency_test(
     forbidden_targets = _NOT_PHYSICAL_VERIFICATION,
     programs = [
         "//third_party/drc:check",
-        "//ledare/signoff/drc:drc_adapt",
+        "//ledare/toolbox/drc:drc_adapt",
         "//ledare/toolbox/extraction:extract_program",
         "//ledare/toolbox/lvs:lvs_program",
     ],
@@ -1398,7 +1398,7 @@ no_dependency_test(
     ],
     programs = [
         "//third_party/drc:check",
-        "//ledare/signoff/drc:drc_adapt",
+        "//ledare/toolbox/drc:drc_adapt",
     ],
     why = "DRC's programs, the DRC package's run of its decks and Ledare's adapter, find the top cell through the DRC package, without gdstk, and the DRC package reads its outputs' classifications from a table compiled from the ledger (third_party/drc/docs/decisions.md, \"The runner reads each output's classification from a table ...\")",
 )
@@ -1440,7 +1440,7 @@ no_dependency_test(
     programs = [
         ":gds",
         ":verified",
-        "//third_party/drc:coverage_lib",
+        "//third_party/drc/tests:coverage_lib",
     ],
 )
 
@@ -1626,7 +1626,7 @@ py_library(
         "//ledare/schematic",
         "//ledare/schematic:parts",
         "//ledare/signoff:reports_py_pb2",
-        "//ledare/signoff/drc:drc_check",
+        "//ledare/toolbox/drc:drc_check",
     ],
 )
 
@@ -1960,8 +1960,8 @@ py_test(
             PDK_TARGETS[pdk].physical_verification,
             "//ledare/pdk:testing",
             "//ledare/schematic",
-            "//ledare/signoff/drc:drc_check",
             "//ledare/signoff/lvs:lvs_report_py_pb2",
+            "//ledare/toolbox/drc:drc_check",
             "//ledare/toolbox/lvs:lvs_check",
             "@rules_python//python/runfiles",
         ],
@@ -2006,7 +2006,7 @@ py_test(
             "//ledare/schematic",
             "//ledare/schematic:parts",
             "//ledare/signoff:reports_py_pb2",
-            "//ledare/signoff/drc:drc_check",
+            "//ledare/toolbox/drc:drc_check",
         ],
     )
     for pdk in [
@@ -2342,7 +2342,6 @@ signoff_pool_inputs(
             "//ledare/schematic:parts",
             "//ledare/schematic/procedural:testing",
             "//ledare/signoff:programs",
-            "//ledare/signoff/drc:drc_check",
             "//ledare/signoff/lvs:lvs_report_py_pb2",
             "//ledare/spec",
             "//ledare/spec/measurements",
@@ -2350,6 +2349,7 @@ signoff_pool_inputs(
             "//ledare/tests/chain_fixture:chain",
             "//ledare/tests/chain_fixture:stage",
             "//ledare/tests/chain_fixture:testing",
+            "//ledare/toolbox/drc:drc_check",
             "//ledare/toolbox/lvs:lvs_check",
             "//ledare/toolbox/ngspice/compile:subcircuits",
             "//third_party/python:protobuf",
