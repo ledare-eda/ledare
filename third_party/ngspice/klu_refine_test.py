@@ -71,10 +71,14 @@ same-mode no-replay stock-compatibility fallback (`fb_inv`, `fb_sing`,
 9. Nonlinear KCL/KVL guard (`klu_refine_kcl=off|on`): `diode.cir`, `rail.cir`,
    hermetic BSIM4v5 non-root trap at `reltol=1e-3`, and `nonfinite_kcl.cir`.
 10. `dc` sweep, `.nodeset`, `.ic`, `rshunt`, `gshunt`, `VCCS`, inductor,
-    runtime toggling & re-source state isolation, unknown-mode rejection for
-    both `klu_refine` and `klu_refine_kcl`, and SPARSE pass-through.
+    runtime toggling & re-source state isolation, the error message for an
+    unknown value of `klu_refine` or `klu_refine_kcl` (ngspice keeps the
+    previous value and carries on), and SPARSE pass-through.
+11. Known limit (v5 review): rounding inside a sum that unhandled loaders
+    write stays in the operator, so `apply` returns `-16/15 V` on a deck where
+    `off` returns the exact `-1 V`.
 
-No test depends on PDK files, so results hold across platforms.
+No test depends on PDK files. The tests have been run on Linux x86_64 only.
 """
 
 from __future__ import annotations
@@ -877,7 +881,11 @@ quit
         # 2. mixed_res.cir: in-scope resistor equivalent (ASRC + DIO + RES)
         #    replacing CSW with a 1/1024 Ohm resistor. Resistor loads after
         #    Diode, so both stock and apply match at -1.5 V with inplace > 0
-        #    and zero fallbacks.
+        #    and zero fallbacks. -1.5 V is wrong for both: the exact answer is
+        #    -1.0 V, and the diode's gmin is rounded away inside the
+        #    device-written sum before any handled stamp loads. The test
+        #    asserts that apply is no worse than stock here, not that it is
+        #    right.
         mixed_res_tmpl = """* In-scope ASRC + Diode + cancelling 1/1024 Ohm resistor
 .options klu gmin=5.6843418860808015e-14 itl2=0 itl6=0 {opt}
 B1 a 0 I=-1024*v(a)
@@ -1420,6 +1428,65 @@ quit
                 self.assertEqual(int(recs_nf[0]["fb_inv"]), 0)
                 self.assertEqual(int(recs_nf[0]["fb_sing"]), 0)
                 self.assertEqual(int(recs_nf[0]["fb_nonfin"]), 1)
+
+    def test_known_limit_rounding_inside_a_device_written_sum(self) -> None:
+        # A known limit, pinned so that it stays documented: `apply` takes the
+        # binary64 sum of the stamps that unhandled loaders write as exact.
+        # DX has both terminals on n, so its stamps +gd, +gd, -gd, -gd
+        # (gd = 256 + 2^-44 S at vd = 0, gmin included) land on (n, n) after
+        # B1's 512 S and cancel exactly: the exact entry is 2^-40 S and
+        # v(n) = -1 V. In binary64 the device-written sum goes 512, 768, 1024,
+        # 768, 512 - 2^-44. Stock then adds R2, a tie that rounds the error
+        # away, and G1, and factors exactly 2^-40. `apply` adds R2 and G1
+        # exactly on top of the rounded sum and factors 2^-40 - 2^-44, so
+        # v(n) = -16/15 V with no fallback and no KCL reject. No single load
+        # pass can detect this, because stock's value is never formed. If
+        # `apply` ever returns -1 V here, the limit stated in the README and
+        # the proposal needs revisiting.
+        limit_tmpl = """* Rounding inside a device-written sum (v5 review)
+.options klu {opt}
+B1 n 0 I=512*V(n)
+DX n n dx off
+R2 n 0 1099511627776
+G1 n 0 n 0 -512
+I1 n 0 9.094947017729282e-13
+.model dx d(is=6.621418753832285)
+.control
+set numdgt=17
+op
+print v(n) @dx[gd] > ./out.txt
+quit
+.endc
+.end
+"""
+        ran_off, out_off = _run_ngspice(limit_tmpl.format(opt="klu_refine=off"))
+        self.assertEqual(ran_off.returncode, 0, ran_off.stdout + ran_off.stderr)
+        vals_off = _printed_values(out_off["out.txt"])
+        if vals_off["@dx[gd]"] != 256.0 + 2.0**-44:
+            self.skipTest(
+                "the deck's cancellation needs gd == 256 + 2^-44 S exactly; "
+                f"this build computes {vals_off['@dx[gd]']!r}"
+            )
+        self.assertAlmostEqual(vals_off["v(n)"], -1.0, delta=1e-12)
+        for kcl in ("off", "on"):
+            with self.subTest(kcl=kcl):
+                ran_app, out_app = _run_ngspice(
+                    limit_tmpl.format(
+                        opt=f"klu_refine=apply klu_refine_kcl={kcl} klu_refine_debug"
+                    )
+                )
+                self.assertEqual(ran_app.returncode, 0, ran_app.stdout + ran_app.stderr)
+                self.assertAlmostEqual(
+                    _printed_values(out_app["out.txt"])["v(n)"],
+                    -16.0 / 15.0,
+                    delta=1e-12,
+                )
+                recs = _parse_klu_refine_lines(ran_app.stderr)
+                self.assertEqual(len(recs), 1, ran_app.stderr)
+                self.assertNotIn("scope", recs[0])
+                self.assertEqual(recs[0]["status"], "ok")
+                for key in ("fb_inv", "fb_sing", "fb_nonfin", "kcl_rejects"):
+                    self.assertEqual(int(recs[0][key]), 0, key)
 
     def test_device_internal_ohmic_branches_without_wire_resistors(self) -> None:
         # 1. dio/dioload.c gspr: two identical reverse-biased diodes (rs=1m),

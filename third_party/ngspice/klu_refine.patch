@@ -16,10 +16,10 @@ accumulation with TwoSum in-place compensation for handled linear conductance
 elements, a single same-mode no-replay stock fallback, and an optional
 nonlinear KCL/KVL convergence check for real DC solves under .options klu:
 
-- .options klu_refine=off|apply (default off; unknown values error with
-  E_BADPARM).
-- .options klu_refine_kcl=off|on (default off; unknown values error with
-  E_BADPARM).
+- .options klu_refine=off|apply (default off; an unknown value prints an
+  error and keeps the previous value).
+- .options klu_refine_kcl=off|on (default off; an unknown value prints an
+  error and keeps the previous value).
 - .options klu_refine_debug (boolean flag, default off; quiet by default).
 
 diff --git a/src/include/ngspice/cktdefs.h b/src/include/ngspice/cktdefs.h
@@ -404,29 +404,29 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 + *   1. Exact (up to double-double precision, ~106 bits): every handled stamp
 + *      enters the linear operator (Ax + comp + F + diagGmin) either kept apart
 + *      in F or added in place to Ax with its Knuth TwoSum rounding error in
-+ *      comp; the matrix factored by KLU is its single rounded value.
++ *      comp; the matrix factored by KLU is its single rounded value. Ax itself
++ *      is taken as exact: rounding among the unhandled loaders' own stamps
++ *      stays in the operator, so a result can be worse than stock's when
++ *      stock's later rounding happens to cancel that error (at most 2^-53 of
++ *      the device-written running value per write).
 + *   2. Proven under a stated premise: on the allowed 14-device list, ASRC
 + *      loads first (when F == 0 everywhere), and Resistor, VCCS, rshunt, and
 + *      CKTdiagGmin load after every device that writes node-to-node entries.
 + *      The only handled stamps that later device stamps can follow are the
-+ *      internal series/body resistances of BSIM4v5, BSIM4v6, and Diode, whose
-+ *      shared external entries are node diagonals with positive F > 0. If
-+ *      every device stamp added to an entry after a kept-apart handled stamp
-+ *      has the same sign as F (which holds for conductances on a node diagonal
-+ *      at a physical operating point, and can fail for a negative differential
-+ *      conductance at an intermediate Newton iterate), then it is added to a
-+ *      running value Ax no larger in magnitude than on stock main.
++ *      internal series/body conductances of BSIM4v5, BSIM4v6, and Diode. If
++ *      the device stamps added to an entry after a kept-apart handled stamp
++ *      all have one sign, Ax moves monotonically, and since the keep check and
++ *      the end-of-load check hold at both ends, |Ax| <= |Ax + F| holds at each
++ *      write: each is added to a running value no larger than on stock main.
++ *      Mixed-sign stamps occur at ordinary operating points (a diode with both
++ *      terminals on one node, a BSIM4 with its gate tied to its source).
 + *   3. Detected, not proven: at each handled stamp and at end-of-load (before
 + *      CKTdiagGmin), invariant_holds_fast checks that Ax and F are finite and
-+ *      |Ax| <= |Ax + F| (computed in double-double precision, with a fast path
-+ *      when Ax == 0, F == 0, or Ax and F share a sign well below overflow). A
-+ *      handled stamp is kept apart in F only when |Ax| <= |Ax + F| holds for
-+ *      the updated F, and is otherwise added in place with TwoSum compensation
-+ *      into comp. Any detector failure triggers the fallback below. Because a
-+ *      single load pass cannot observe individual device writes, this is a
-+ *      detector rather than a proof for cases outside the premise (e.g. a kept
-+ *      F = -1024 followed by unchecked device writes +1024, +2^-43, -512 loses
-+ *      +2^-43 in Ax yet ends at Ax = +512, Ax + F = -512 with |Ax| <= |Ax + F|).
++ *      |Ax| <= |Ax + F|. A handled stamp is kept apart in F only when that
++ *      holds for the updated F, and is otherwise added in place with TwoSum
++ *      compensation into comp. Any failure triggers the fallback below. One
++ *      load pass cannot observe individual device writes (kept F = -1024, then
++ *      +1024, +2^-43, -512 loses +2^-43 yet ends with the check satisfied).
 + *
 + * Single fallback rule (same-mode redo, no CKTload replay / state restore):
 + *   When the detector fails (fb_inv), KLU factorization reports E_SINGULAR

@@ -13,11 +13,22 @@ and is **off by default** (`klu_refine=off`, `klu_refine_kcl=off`). Neither
 compiled decks nor `ledare/sim` nor any block, bench, limit, or golden is
 changed in this PR; the adoption decision follows this study.
 
+A full independent review of v5 approved merging with both options off and found
+one more limit of `klu_refine=apply`, which no single-pass check can remove and
+which this document now states: the patch treats the binary64 sum of the stamps
+that device loaders write as exact, so a rounding error inside that sum stays in
+the factored operator at full weight, where stock's later rounding of the
+handled stamps usually adds to it and occasionally cancels it. `apply` is
+therefore **not** "never worse than `main`" result by result. See
+[the device-sum limit](#limit-rounding-inside-device-written-sums) and the
+[v5 review](#resolution-of-v5-review). The review changed this document, the
+README and comments, and added one test; the patch's code is as reviewed.
+
 v5 addresses every blocking and should-fix finding from the
-[v4 review](#resolution-of-v4-review-1363caa2c) cleanly, narrowing scope to
-examined Ledare device types, replacing the over-broad running-value proof with
-three separate honest statements, fixing iter-1 fallback mode/iteration
-advancement, and measuring full v5 corpus-level cost:
+[v4 review](#resolution-of-v4-review) cleanly, narrowing scope to examined
+Ledare device types, replacing the over-broad running-value proof with three
+separate statements, fixing iter-1 fallback mode/iteration advancement, and
+measuring full v5 corpus-level cost:
 
 - **Setup-time 14-device scope check (`CKTkluRefineCheckScope`):** activates
   refinement only when every instantiated device type in the circuit is on the
@@ -29,9 +40,9 @@ advancement, and measuring full v5 corpus-level cost:
   bit-for-bit and logs `klu_refine: scope=off reason=<name>` once per circuit
   lifetime under `klu_refine_debug`. Removes switch loaders (`swload.c`,
   `cswload.c`) from the patch (`19 -> 17` files).
-- **Three separate honest statements in place of v4's general proof:** separates
-  (1) what is exact up to double-double (~106 bits, demonstrated with
-  `dd-range.cir`), (2) what is proven under a stated same-sign premise on the
+- **Three separate statements in place of v4's general proof:** separates (1)
+  what is exact up to double-double (~106 bits, demonstrated with
+  `dd-range.cir`), (2) what is proven under a stated one-sign premise on the
   14-device load order, and (3) what is detected rather than proven by
   `|Ax| <= |Ax + F|` (citing the v4 reviewer's 3-write counterexample).
 - **Same-mode no-replay fallback redo (`niiter.c`):** when a fallback fires
@@ -70,25 +81,29 @@ iteration the rounding flips from step to step and prevents convergence. After
 PR #91 merged on `main`, such operating points fail honestly instead of silently
 returning the end of a 10 µs transient fallback.
 
-The v1 prototype (`28e8e090d`) established that `119 / 2,154` extracted decks
-(`156` aborted analyses) of a downstream 12-bit SAR ADC failed OP convergence on
-`main`, and that branch-wise refinement eliminated all 119 failures while
-showing transient time steps did not need refinement (`0 / 37.8 M` steps
-affected, because `C / h >> gmin`). v2 scoped refinement to DC solves only and
-added double-double residual evaluation, an acceptance guard, and an always-on
-KCL guard. An independent review of v2 (`6313f25f5`) found two analytic blockers
-(`switch.cir` and `switchdiode.cir`), a missing SPDX header, over-broad device
-loader hunks, an un-gated KCL guard (`overflow.cir`), and harness/attribution
-errors, all fixed in v3 (`1a90d424c`). A partial review of v3 found two further
-blockers — an `A_dev` stamp lost when an unhandled negative conductance
-cancelled a kept-apart switch (`mixed.cir`), and a non-transactional `CKTload`
-replay in `NIiter` — addressed in v4 (`1363caa2c`). A full review of v4 found
-that the end-of-load `|Ax| <= |Ax + F|` check does not prove the absence of
-intermediate running-value loss under arbitrary unchecked writes, that iter-1
-fallback advanced `CKTmode`/`iterno` past `MODEINITJCT` and the `iterno == 1`
-convergence guard, that v4 lacked full corpus-level cost numbers, and that
-arbitrary unexamined ngspice devices should be excluded at setup time — all
-resolved in v5.
+The versions v1 to v5 named below are the successive commits of PR #108. The v1
+prototype established that `119 / 2,154` extracted decks (`156` aborted
+analyses) of a downstream 12-bit SAR ADC failed OP convergence on `main`, and
+that branch-wise refinement eliminated all 119 failures while showing transient
+time steps did not need refinement (`0 / 37.8 M` steps affected, because
+`C / h >> gmin`). v2 scoped refinement to DC solves only and added double-double
+residual evaluation, an acceptance guard, and an always-on KCL guard. An
+independent review of v2 found two analytic blockers (`switch.cir` and
+`switchdiode.cir`), a missing SPDX header, over-broad device loader hunks, an
+un-gated KCL guard (`overflow.cir`), and harness/attribution errors, all fixed
+in v3. A partial review of v3 found two further blockers — an `A_dev` stamp lost
+when an unhandled negative conductance cancelled a kept-apart switch
+(`mixed.cir`), and a non-transactional `CKTload` replay in `NIiter` — addressed
+in v4. A full review of v4 found that the end-of-load `|Ax| <= |Ax + F|` check
+does not prove the absence of intermediate running-value loss under arbitrary
+unchecked writes, that iter-1 fallback advanced `CKTmode`/`iterno` past
+`MODEINITJCT` and the `iterno == 1` convergence guard, that v4 lacked full
+corpus-level cost numbers, and that arbitrary unexamined ngspice devices should
+be excluded at setup time — all resolved in v5. A full review of v5 found an
+in-scope deck on which `apply` is worse than `main` through rounding inside a
+device-written sum, a premise that was wrong as written, and an overstated
+recommendation; those are statements of this document, corrected below without a
+code change.
 
 ## What v5 builds
 
@@ -135,7 +150,7 @@ rejects any `Vsource` instance with `VSRCisPort || VSRCportNum > 0`
 | `17` | `Capacitor` (`C`) | **None** in `MODEDC` (updates `CAPqcap` only) | N/A | Touches zero matrix entries in DC |
 | `18` | `CCCS` (`F`) | Branch-column entries `(pos, contBr)`, `(neg, contBr)` only | No | Disjoint from all node-to-node entries (`F == 0`) |
 | `19` | `CCVS` (`H`) | Branch-row / branch-column entries only | No | Disjoint from all node-to-node entries (`F == 0`) |
-| `22` | `Diode` (`D`) | Nonlinear `gd` first; then `gspr` (`!selfheat`) | Yes (`gspr` after instance `gd`) | Shared external entry is node diagonal `(pos, pos)` with **`F > 0`**; `#posPrime` is instance-private |
+| `22` | `Diode` (`D`) | Nonlinear `gd` first; then `gspr` (`!selfheat`); then the sidewall series conductance `gsprsw` when `rsw != 0` | Yes for `gspr` (after instance `gd`); **no** for `gsprsw`, which the same instance writes into `(pos, pos)` after its kept-apart `gspr` | Shared external entry is node diagonal `(pos, pos)` with **`F > 0`**; `#posPrime` is instance-private. `rsw != 0` is not reachable in the pinned PDKs (rejected by `klu_refine_pdk_cards_test`) |
 | `29` | `Inductor` (`L`) | Branch-row / branch-column `±1` entries only in `MODEDC` | No | Disjoint from all node-to-node entries (`F == 0`) |
 | `30` | `mutual` (`K`) | **None** (`DEVload == NULL`) | N/A | Touches zero matrix entries |
 | `31` | `Isource` (`I`) | **None** (writes `CKTrhs` only) | N/A | Touches zero matrix entries |
@@ -144,6 +159,13 @@ rejects any `Vsource` instance with `VSRCisPort || VSRCportNum > 0`
 | `49` | `VCVS` (`E`) | Branch-row / branch-column entries only | No | Disjoint from all node-to-node entries (`F == 0`) |
 | `50` | `Vsource` (`V`, excluding `VSRCisPort`) | Branch-row / branch-column `±1` entries only | No (`VSRCisPort` excluded at setup) | Disjoint from all node-to-node entries (`F == 0`); RF ports (`±g0` node-to-node) are rejected at setup |
 | — | `rshunt` & `CKTdiagGmin` (`cktload.c`) | Node diagonals after device loop | **Yes** | Runs last; added in double-double |
+
+`F > 0` in the `BSIM4v5`, `BSIM4v6` and `Diode` rows assumes a positive instance
+multiplier `m` and a positive resistance temperature factor. Both hold for every
+card and instance of the pinned PDKs, but neither is enforced: `m` accepts any
+value, and diode `trs1`/`trs2` can make the factor negative, which makes the
+kept-apart conductance negative. Such a stamp is still handled exactly and still
+passes through the keep check and the detector.
 
 **Why `ASRC` is on the allowlist (PDK poly resistors):** Ledare's SPICE
 netlister (`ledare/sim/compile/spice_writer.rs`) never emits `B` cards directly,
@@ -201,26 +223,47 @@ arbitrary devices, v5 separates three statements cleanly:
    to `Ax` with its exact Knuth `TwoSum` rounding error accumulated in `comp`.
    The linear operator is exact up to double-double's ~106-bit significand span
    (and fails cleanly beyond ~106 bits, as demonstrated by `dd-range.cir` across
-   a 180-bit span `2^60, 1, 2^-120`). Independent RHS currents `b` and unhandled
-   nonlinear device Jacobians inside `Ax` still arrive rounded in binary64.
+   a 180-bit span `2^60, 1, 2^-120`). Independent RHS currents `b` and the
+   stamps that unhandled loaders write into `Ax` (nonlinear device Jacobians and
+   `ASRC`) still arrive rounded in binary64, and the patch treats that rounded
+   `Ax` as exact: see
+   [the device-sum limit](#limit-rounding-inside-device-written-sums).
+
 2. **Proven under a stated premise on the 14-device list:** by the `dev.c`
    load-order table above, `ASRC` runs when `F == 0`, `Capacitor`/`mutual`/
    `Isource` write no matrix entries in `MODEDC`, `CCCS`/`CCVS`/`Inductor`/
    `VCVS`/non-port `Vsource` write only branch rows/columns disjoint from `F`,
    and `Resistor`/`VCCS`/`rshunt`/`CKTdiagGmin` run after every device that
    writes node-to-node entries. Therefore the **only** handled stamps that can
-   be followed by later device stamps on the 14-device list are the positive
-   internal series/body resistances of `BSIM4v5`, `BSIM4v6`, and `Diode`, whose
-   shared external entries are node diagonals `(d, d)`, `(s, s)`, `(b, b)`,
-   `(pos, pos)` with `F > 0` (internal nodes `#drain`/`#source`/`#body`/
-   `#posPrime` are instance-private, and each instance stamps its own nonlinear
-   terms before its own series resistances). **Premise:** if every later device
-   stamp added to an entry after a kept-apart handled stamp has the same sign as
-   `F` (which holds for conductances on a node diagonal at a physical operating
-   point, and can fail for negative differential conductance at an intermediate
-   Newton iterate), then the running magnitude `|Ax|` is strictly monotone below
-   `|Ax + F|` throughout the load, so every such later device stamp is added to
-   a running value no larger in magnitude than on `main`.
+   be followed by later device stamps on the 14-device list are the internal
+   series/body conductances of `BSIM4v5`, `BSIM4v6`, and `Diode`, whose shared
+   external entries are node diagonals `(d, d)`, `(s, s)`, `(b, b)`,
+   `(pos, pos)` (internal nodes `#drain`/`#source`/`#body`/`#posPrime` are
+   instance-private, and each instance stamps its own nonlinear terms before its
+   own series resistances, except a diode's unhandled `gsprsw`). **Premise:**
+   the device stamps added to an entry after a kept-apart handled stamp all have
+   one sign. The set `{Ax : |Ax| <= |Ax + F|}` is a half-line (`Ax >= -F/2` for
+   `F > 0`), a one-sign sequence moves `Ax` monotonically, and the keep check
+   and the end-of-load check put both endpoints inside the set. So
+   `|Ax| <= |Ax + F|` holds at every intermediate write, and each later device
+   stamp is added to a running value no larger in magnitude than on `main`.
+
+   The premise is **not** guaranteed, even at a converged, physical operating
+   point. A diode with both terminals on one node writes `+gd, +gd, −gd, −gd` to
+   one diagonal. A BSIM4 instance with gate and source on one node and no source
+   series resistance writes about `−Gm` into that diagonal before its positive
+   source term. A `rbodyMod = 0` body node receives `−gbbs` when impact
+   ionisation outweighs the junction leakage. For such mixed-sign sequences only
+   the two endpoints are checked (statement 3). An excursion that goes
+   undetected has to take the device-written running value across `−F/2` and
+   back within one load; when that value is not negative at the time the stamp
+   is kept, this takes device stamps of the opposite sign that total at least
+   half the kept-apart conductance.
+
+   A no-larger running magnitude bounds the rounding error of each write no
+   worse than on `main`. It does not make the result no worse: see
+   [the device-sum limit](#limit-rounding-inside-device-written-sums).
+
 3. **Detected, not proven (for cases outside that premise):** at each handled
    stamp and at end-of-load (before `CKTdiagGmin`), `invariant_holds_fast`
    checks `|Ax| <= |Ax + F|` (using an exact `invariant_holds_dd` fallback when
@@ -236,6 +279,52 @@ arbitrary devices, v5 separates three statements cleanly:
    running value: as the v4 review showed, a kept-apart `F = -1024` followed by
    unchecked writes `+1024`, `+2^-43`, `-512` loses `+2^-43` in `Ax` yet ends at
    `Ax = +512`, `Ax + F = -512` where `|Ax| <= |Ax + F|` still holds.
+
+#### Limit: rounding inside device-written sums
+
+The operator that the patch factors, and against which it measures residuals, is
+`Ax + comp + F + CKTdiagGmin`, where `Ax` is the binary64 running sum that the
+unhandled loaders wrote. The patch treats `Ax` as exact. A rounding error made
+while the loaders add their own stamps therefore stays in the operator at full
+weight, because nothing rounds after it. Stock carries the same error and then
+adds the handled stamps with further rounding, which normally makes its entry
+worse and occasionally cancels the device error exactly. So `apply` is **not**
+"never worse than `main`" result by result. No single-pass check can see the
+case, because stock's value is never formed, and the GMRES acceptance guard does
+not help, because it compares residuals of the patch's own operator.
+
+The v5 review's deck uses only listed devices, positive diode parameters and
+default options:
+
+```spice
+B1 n 0 I=512*V(n)
+DX n n dx off
+R2 n 0 1099511627776
+G1 n 0 n 0 -512
+I1 n 0 9.094947017729282e-13
+.model dx d(is=6.621418753832285)
+```
+
+`DX` has both terminals on `n`. Its stamps `+gd, +gd, −gd, −gd` with
+`gd = 256 + 2^-44 S` cancel exactly, so `(n, n) = 2^-40 S` and `v(n) = −1 V`. In
+binary64 the device-written sum goes `512 → 768 → 1024 → 768 → 512 − 2^-44`, an
+error of `−2^-44 S`. Stock then adds `R2`: `512 − 2^-44 + 2^-40` is a tie that
+rounds to `512 + 2^-40`, and `G1` leaves exactly `2^-40`, so `main` (KLU and
+SPARSE) returns `−0.99999999999999989 V`. The patch adds `R2` and `G1` exactly
+and factors `2^-40 − 2^-44`: `apply` returns `−1.0666666666666667 V` with and
+without `klu_refine_kcl=on`, with `fb_* = 0` and `kcl_rejects = 0`. In a variant
+with a kept-apart diode `rs` and a negative-`m` diode, GMRES moves a correct
+plain KLU solution from `−1.0000 V` to `−0.9412 V`.
+
+**Size.** The error is the rounding of the device-written sum: per write, at
+most `2^-53` (`1.1e-16`) times the device-written running value on the entry. It
+reaches `gmin = 1e-12 S` only when the conductances that unhandled loaders write
+on a weakly held node approach `1e4 S`; at `1 S` it is `1e-16 S`, four orders of
+magnitude below `gmin`. `main`'s entry carries the same error plus the rounding
+of every handled stamp against the full running value, which is the error this
+patch removes (`2^-53 × G` for a wire conductance `G`, about `1e-13 S` for a
+`1 mΩ` wire). The deck above is pinned as a known limit by
+`test_known_limit_rounding_inside_a_device_written_sum` in `klu_refine_test.py`.
 
 ### Single same-mode no-replay fallback rule
 
@@ -296,18 +385,24 @@ including `KLU_refactor`'s silent 1x1 zero-pivot path):
   preconditioner) writes a candidate back into `CKTrhs` **only** on strict
   Pareto improvement of `(r_eff, z_tol)` computed against `x_best`-fixed
   tolerances, or exact `r_max == 0`. This guarantees published updates never
-  worsen the evaluated compensated residual or preconditioned norm and never
-  publish non-finite values; it does **not** guarantee convergence or a
-  forward-error bound if KLU's preconditioner `M` is severely corrupted by
-  cancellation, nor does it detect roundoff already lost inside `A_dev` or `b`
-  or residuals below `64 * DBL_EPSILON * M_i`.
+  worsen the compensated residual or preconditioned norm **of the patch's own
+  operator** and never publish non-finite values; it does **not** guarantee
+  convergence or a forward-error bound if KLU's preconditioner `M` is severely
+  corrupted by cancellation, nor does it detect roundoff already inside `A_dev`
+  or `b` (so it can move a solution away from the circuit's when `A_dev` carries
+  a rounding error, see
+  [the device-sum limit](#limit-rounding-inside-device-written-sums)) or
+  residuals below `64 * DBL_EPSILON * M_i`.
 - **Separately gated nonlinear KCL/KVL convergence guard
   (`klu_refine_kcl=off|on`, default `off`; `niconv.c`, `niklurefine.c`):**
   active only when both `klu_refine=apply` and `klu_refine_kcl=on` are set, the
-  circuit is in scope, and no fallback has occurred in the current `NIiter` call
-  (unknown values error with `E_BADPARM`). After stock `NIconvTest` passes,
-  `NIkluRefineConvTest` evaluates `F(x_old) = b(x_old) - A_exact(x_old) * x_old`
-  and rejects any non-overridden row exceeding:
+  circuit is in scope, and no fallback has occurred in the current `NIiter`
+  call. An unknown value of either option makes `CKTsetOpt` return `E_BADPARM`;
+  ngspice then prints the error, keeps the option's previous value and carries
+  on with exit status 0, so a deck asking for `klu_refine_kcl=yes` runs without
+  the guard. After stock `NIconvTest` passes, `NIkluRefineConvTest` evaluates
+  `F(x_old) = b(x_old) - A_exact(x_old) * x_old` and rejects any non-overridden
+  row exceeding:
   - **Voltage rows (`SP_VOLTAGE`):**
     `abstol + reltol * row_iohm[i] + 64 * DBL_EPSILON * M_i`, where
     `row_iohm[i]` sums kept-apart handled linear branch currents (`RES`, `VCCS`,
@@ -338,7 +433,7 @@ including `KLU_refactor`'s silent 1x1 zero-pivot path):
 
 ### Patch size by file (v1 vs v2 vs v3 vs v4 vs v5)
 
-| File | v1 (`28e8e090d`) | v2 (`6313f25f5`) | v3 (`1a90d424c`) | v4 (`1363caa2c`) | v5 (current) | v5 rationale |
+| File | v1 | v2 | v3 | v4 | v5 (current) | v5 rationale |
 | -- | -: | -: | -: | -: | -: | -- |
 | `src/include/ngspice/cktdefs.h` | `+33 −0` | `+30 −0` | `+34 −0` | `+38 −0` | `+43 −0` | Add `CKTkluRefineScope*` fields & `CKTkluRefineCheckScope` decl |
 | `src/include/ngspice/optdefs.h` | `+1 −0` | `+2 −0` | `+3 −0` | `+3 −0` | `+3 −0` | `OPT_KLU_REFINE`, `OPT_KLU_REFINE_KCL`, `OPT_KLU_REFINE_DEBUG` |
@@ -425,11 +520,13 @@ passes all 8 test targets (`klu_refine_test` in `3.8 s`,
     `CSwitch`) and matches `off` (`main`) byte-for-byte in binary `.raw`.
   - In-scope resistor equivalents: `overflow_res.cir` (`1/1024 Ω` `RES` at
     `1e306 V`, finite exact `1e306 V`, `kcl_rejects = 0`, `kcl_nonfinite = 0`),
-    `mixed_res.cir` (`ASRC + DIO + 1/1024 Ω RES`, matching `main`'s `−1.5 V`
-    with `inplace > 0`, `fb_* = 0`), and `inplace_twosum` (`B1 = −1024 S`,
-    `G1 = 1 + 2^-52`, `G2 = 1023`, where stock aborts singular and `apply`
-    retains `2^-52` via `TwoSum` into `comp` to recover exact `1.0 V` with
-    `inplace > 0`, `fb_* = 0`).
+    `mixed_res.cir` (`ASRC + DIO + 1/1024 Ω RES`: `apply` equals `main` at
+    `−1.5 V` with `inplace > 0`, `fb_* = 0`; the exact answer is `−1.0 V`, and
+    both are wrong because the diode's `gmin` is rounded away inside the
+    device-written sum before any handled stamp loads), and `inplace_twosum`
+    (`B1 = −1024 S`, `G1 = 1 + 2^-52`, `G2 = 1023`, where stock aborts singular
+    and `apply` retains `2^-52` via `TwoSum` into `comp` to recover exact
+    `1.0 V` with `inplace > 0`, `fb_* = 0`).
   - `dd-range.cir` (v4 review deck, `2^60, 1, 2^-120` — 180-bit span across
     handled VCCSs): explicitly documents double-double's 106-bit significand
     limit (`exact = 1.0 V`, `off = −1.504632769052528e-36 V`, `apply = 2.0 V`,
@@ -489,9 +586,16 @@ passes all 8 test targets (`klu_refine_test` in `3.8 s`,
 - **DC-only isolation, state lifecycle, quiet default, and error handling:**
   verifies `op`/`ac`/`tran ... uic`/`tran`, `dc` sweeps, `.nodeset`, `.ic`,
   `rshunt`, `gshunt`, inductor branch equations, runtime toggling + `reset` +
-  `source` of a second circuit, unknown-mode `E_BADPARM` rejection for both
-  `klu_refine` and `klu_refine_kcl`, quiet stderr without `klu_refine_debug`,
-  and SPARSE pass-through.
+  `source` of a second circuit, the error message for an unknown value of
+  `klu_refine` or `klu_refine_kcl` (the run continues with the previous value),
+  quiet stderr without `klu_refine_debug`, and SPARSE pass-through.
+- **Known limit, pinned
+  (`test_known_limit_rounding_inside_a_device_written_sum`):** the v5 review's
+  deck from [the device-sum limit](#limit-rounding-inside-device-written-sums):
+  `off` returns `−1 V`, `apply` returns `−16/15 V` under both `klu_refine_kcl`
+  settings with no fallback and no KCL reject. The test documents the limit; it
+  fails if `apply` ever stops reproducing it, which would mean the statement
+  above needs revisiting.
 
 ______________________________________________________________________
 
@@ -908,9 +1012,9 @@ substantive report changes.
 
 ______________________________________________________________________
 
-## Review of v1, v2, partial v3, and v4
+## Review of v1, v2, partial v3, v4, and v5
 
-### Resolution of v1 review (`28e8e090d`)
+### Resolution of v1 review
 
 | Review item (v1) | Resolution (v2 -> v3) |
 | -- | -- |
@@ -918,7 +1022,7 @@ ______________________________________________________________________
 | `measure` mode changed load order (`order-active.cir`); `SetExact` duplicated formulas. | Removed `measure`, `measure_solve`, `CKTkluRefineSetExact`, and transient-step refinement (`dctran.c`). |
 | Harness bugs and transient/rail/DC-only gaps. | Rewritten DC-only patch and `klu_refine_study.py`; M5 and M7 validate full waveforms and block specs. |
 
-### Resolution of v2 review (`6313f25f5`)
+### Resolution of v2 review
 
 | Review item (v2) | Resolution in v3 |
 | -- | -- |
@@ -930,11 +1034,11 @@ ______________________________________________________________________
 | **Numerical hygiene:** GCC ignores `#pragma STDC FP_CONTRACT`; unscaled `vec_norm2` could overflow/underflow. | Added `#pragma GCC optimize("fp-contract=off")` and `#error` on `__FAST_MATH__` / unsupported compilers (disassembly verified under Clang and GCC); overflow-safe scaled `vec_norm2` and `vec_dot_scaled`. |
 | **Study harness & document errors:** default `repo` dropped mismatch, allowed empty discovery, used global `min(reltol)` and Python `==`, skipped missing vectors/axes/`no_operating_point`, reused `cost` temp dir, mislabeled elapsed time as CPU, misstated `8/14` PMOS aborts, misattributed `1.271 mV` to KCL guard, ran M6 on `.deck.sp` without `.spiceinit`, and indented an M7 bullet into a code block. | Fixed every issue in `klu_refine_study.py` (merged-plan discovery, mismatch on by default, strict raw-byte parity, per-rawfile tolerances, separate `cost` dirs with exit/output validation, honest elapsed-time labels), re-ran M1–M7 cleanly, isolated `kcl=off` vs `kcl=on`, and corrected all numbers and attributions above. |
 
-### Resolution of partial v3 review (`1a90d424c`)
+### Resolution of partial v3 review
 
-Two independent review runs on v3 at `1a90d424c` were each cut short by their
-provider, so the v3 review was **partial** (further findings may appear in the
-next review round). Every finding raised by both runs was addressed in v4:
+Two independent review runs on v3 were each cut short by their provider, so the
+v3 review was **partial** (further findings may appear in the next review
+round). Every finding raised by both runs was addressed in v4:
 
 | Review item (partial v3) | Resolution in v4 |
 | -- | -- |
@@ -943,20 +1047,48 @@ next review round). Every finding raised by both runs was addressed in v4:
 | **Should-fix (`retry_snap.state0` leak on `CKTload` error; missing non-finite check after fallback; inconsistent `0*x = 1e-15` test framing):** | Removing `retry_snap` eliminates the leak completely; on fallback the subsequent stock iterations pass through stock `NIconvTest` (which rejects non-finite iterates per `op_soundness.patch`); relabeled the `0*x = 1e-15` test explicitly as a stock-compatibility policy test and added tests for all three fallback paths (`fb_inv` via `VCCS`+`VDMOS` and `CSW`+`MOS1`, `fb_sing` linear and nonlinear-diode, and `fb_nonfin` via 1x1 `klu_refactor` zero pivot). |
 | **Other reviewer decks (`dd.cir`, `exact.cir`, `alias.cir`, `hole.cir`, `parity.cir`):** | Ran every deck on `main` and v4 and added all five to `klu_refine_test.py` (`dd.cir` and `exact.cir` recover `1.0 V`, `alias.cir` recovers `52/37 V` to `3e-16 V` vs `main`'s `9e-10 V` error, `hole.cir` preserves `op_soundness.patch` entry-less node rejection, and `parity.cir` verifies default-off parity). |
 
-### Resolution of v4 review (`1363caa2c`)
+### Resolution of v4 review
 
-A full independent review of v4 at `1363caa2c` raised two blocking findings,
-three should-fix items, and one performance/scope observation — every one is
-resolved in v5:
+A full independent review of v4 raised two blocking findings, three should-fix
+items, and one performance/scope observation — every one is resolved in v5:
 
 | Review item (v4) | Resolution in v5 |
 | -- | -- |
-| **Blocking 1 (false running-value proof):** end-of-load `\|Ax\| <= \|Ax + F\|` does not prove intermediate unchecked writes never saw a larger running value (counterexample: kept `F = -1024`, then unchecked writes `+1024`, `+2^-43`, `-512` lose `+2^-43` yet end at `Ax = +512`, `Ax + F = -512`). | Narrowed activation via setup-time 14-device allowlist (`CKTkluRefineCheckScope`, excluding `RFSPICE` `VSRCisPort` and removing `swload.c`/`cswload.c`), published the exact `dev.c` load-order + touched-entries table and PDK poly-resistor `ASRC` accuracy analysis vs `gmin`, and replaced the false general proof with [three separate honest statements](#three-separate-statements-replacing-v4s-general-running-value-claim) (exact up to ~106 bits; proven under stated same-sign premise; `\|Ax\| <= \|Ax + F\|` as detector citing the counterexample). |
+| **Blocking 1 (false running-value proof):** end-of-load `\|Ax\| <= \|Ax + F\|` does not prove intermediate unchecked writes never saw a larger running value (counterexample: kept `F = -1024`, then unchecked writes `+1024`, `+2^-43`, `-512` lose `+2^-43` yet end at `Ax = +512`, `Ax + F = -512`). | Narrowed activation via setup-time 14-device allowlist (`CKTkluRefineCheckScope`, excluding `RFSPICE` `VSRCisPort` and removing `swload.c`/`cswload.c`), published the exact `dev.c` load-order + touched-entries table and PDK poly-resistor `ASRC` accuracy analysis vs `gmin`, and replaced the false general proof with [three separate honest statements](#three-separate-statements-replacing-v4s-general-running-value-claim) (exact up to ~106 bits; proven under a stated premise, restated after the v5 review; `\|Ax\| <= \|Ax + F\|` as detector citing the counterexample). |
 | **Blocking 2 (iter-1 fallback advanced `CKTmode` / `iterno`):** v4's fallback fell through to `iterno > maxIter`, `MODEINITJCT -> MODEINITFLOAT`, and `SWAP`, causing `BSIM4v5 ic=1,3,0` iter-1 fallbacks to skip stock `MODEINITJCT` (`5.76e-9 V` drift, +2 iters) and allowing continuation-call iter-1 fallbacks to pass `iterno > 1` after one stock solve. | Added same-mode redo in `niiter.c`: decrement `iterno`, charge `STATnumIter++`, and `continue` before `iterno > maxIter`, mode transitions, and `SWAP`, keeping `CKTrhsOld`, `CKTmode`, `iterno`, and `ipass` unchanged. Regressed with list-only `BSIM4v5 ic=1,3,0` iter-1 `fb_inv`/`fb_sing` tests (exact 17-digit match to `off`, `totiter = off_totiter + 1`) and continuation-call iter-1 redo (`iters == 2`). Documented explicitly that device limiting state is not restored outside `MODEINITJCT`. |
 | **Should-fix 1 (scope & PDK lowering contract):** `klu_refine_pdk_cards_test` only scanned `.model` text, not what ngspice actually lowers drawable PDK subcircuits into. | Added live contract test `//ledare/pdk:klu_refine_lowering_test`, which reads both compiled `ledare.Pdk` descriptors, instantiates every declared drawable cell (`10` `gf180mcuD` + `8` `sky130A`) against `models_root`, and fails if ngspice's lowering ever triggers `scope=off` or any fallback. |
 | **Should-fix 2 (v4 reviewer decks & list-only fallback tests):** `dd-range.cir` (180-bit span beyond 106-bit double-double), `device-parity.cir` (default-off BSIM4v5/v6/Diode binary `.raw` parity), and fallback tests using off-list `SW`/`CSW`/`MOS1`/`VDMOS`. | Added `dd-range.cir` and `device-parity.cir` to `klu_refine_test.py`, updated earlier switch decks to assert scope-off binary `.raw` parity (`reason=Switch`/`CSwitch`), added in-scope `overflow_res.cir` and `mixed_res.cir`, and rebuilt every `fb_inv`, `fb_sing`, and `fb_nonfin` test purely from the 14 allowed devices. |
 | **Should-fix 3 (corpus-level v4/v5 cost missing; noisy `buck_stage` M4):** v4 quoted v3's `1.096×` / `1.160×` corpus totals despite `+12–19%` single-threaded DC overhead, and `buck_stage` had a host-load spike. | Added `!touched_mark[k]` + same-sign `invariant_holds_fast` fast paths recovering DC-sweep speed (`ota_low_offset sky130A` DC `2.076× -> 2.003×`, `resistor_preamp` `1.454× -> 1.324×`), re-measured all 8 M4 benchmarks cleanly (`buck_stage` `1.010× / 1.013× / 1.016×`), and measured full interleaved quiet v5 corpus-level cost across all `2,154` downstream (`0.990× / 0.994×` `both_ok`, `1.063× / 1.066×` all) and `6,521` repository requests (`1.121×` at `kcl=off`, `1.137×` at `kcl=on`). |
 | **SPDX attribution hygiene:** removing `swload.c`/`cswload.c` also removed `Gordon Jacobs` and `Jon Engelbert` from `klu_refine.patch`'s SPDX header. | Regenerated `klu_refine.patch` cleanly (17 files, zero trailing whitespace) and verified `bazel build --config=lint //tools/lint:licenses`. |
+
+### Resolution of v5 review
+
+A full independent review of v5 gave two verdicts. Merging with both options off
+is **approved**: the off path is unchanged by code reading, and a mixed `op` +
+`dc` + `ac` + `tran` deck (BSIM4v5 with `rbodyMod`, BSIM4v6, diode `rs`,
+controlled sources, `.nodeset`, `gshunt`) gives byte-identical raw files and
+stdout on `main`, on v5 with the options off, and on v5 with
+`klu_refine=off klu_refine_kcl=on klu_refine_debug`. Switching
+`klu_refine=apply klu_refine_kcl=on` on for every compiled deck needs
+**changes**: the statements below were wrong as written. They are corrected in
+this revision; the patch's code is as reviewed.
+
+| Review item (v5) | Resolution |
+| -- | -- |
+| **In-scope deck where `apply` is worse than `main` (reproduced):** `ASRC`, a diode with both terminals on one node, `RES`, `VCCS` and `Isource`; `main` returns `−1 V` (exact), `apply` returns `−16/15 V` with and without `klu_refine_kcl=on`, no fallback, no KCL reject. The device-written sum carries a `−2^-44 S` rounding error that stock's next addition rounds away and that the patch keeps at full weight. Not the premise failing: nothing is kept apart before the diode loads. | Not fixable by a single-pass check, since stock's value is never formed. Stated as [the device-sum limit](#limit-rounding-inside-device-written-sums) with its size, pinned by `test_known_limit_rounding_inside_a_device_written_sum`, and the recommendation no longer claims that `apply` is never worse than `main`. |
+| **Statement 2's premise was wrong as written:** "same sign as `F` … holds for conductances on a node diagonal at a physical operating point" fails at converged operating points (diode with both terminals on one node; BSIM4 with gate and source on one node; `rbodyMod = 0` body node under impact ionisation). Positive `F` is not enforced (negative `m`, diode `trs1`/`trs2`). The diode row omitted the unhandled `gsprsw`. What bounds the running magnitude is that the later writes have one sign. | Statement 2 restated with the one-sign premise, the half-line argument and the three counterexamples; the positivity assumption and `gsprsw` added to the load-order table. |
+| **Recommendation overstated the guarantee:** "without ever publishing a worse residual" and "no later device stamp is added to a larger running magnitude" are both relative to the patch's own operator. `mixed_res` presented `−1.5 V` as a match although the exact answer is `−1.0 V`. | Recommendation rewritten into what holds and what does not; the GMRES bullet names the operator; `mixed_res` is described as both simulators being wrong, in this document and in the test. |
+| **Fallback redo is not transactional:** limiting runs twice from the abandoned iteration's `CKTstate0`. It cannot loop and keeps `maxIter`, `CKTmode`, `ipass` and `CKTrhsOld`. The reviewer's decks with a fallback at iteration 1 and at iteration 2 with a limited diode matched `main` to 12 digits with one extra iteration counted. | Already documented. A multistable circuit, where the different limiting path could select another root, was not tried and is listed under remaining gaps. |
+| **Unknown option values do not abort:** `CKTsetOpt` returns `E_BADPARM`, but ngspice prints the error, keeps the previous value and exits 0, so `klu_refine_kcl=yes` runs without the guard. | Wording corrected here, in the README and in the patch header. A follow-up that sets the options in `deck.rs` should check the spelling against ngspice's debug line, because ngspice will not reject a wrong value. |
+| **Stale or unverifiable text:** README upgrade step 8 named the removed `sw`/`csw` load sections; v1–v4 were cited by commit ids that the rebased branch no longer contains; the BUILD comment said the cards test takes `~0.3 s`; the test docstring said results hold across platforms. | README step 8, the commit ids, the BUILD comment (`3–5 s`) and the docstring (Linux x86_64 only) corrected. |
+
+The review found sound: the scope check on every setup path, the `dev.c` load
+order against the table, device loads outside `CKTload` (`.dc` resistor sweep,
+`.sens`), the `KLUloadDiagGmin` flag, `.nodeset`/`.ic`/`rshunt`/`CKTdiagGmin`
+mirroring, the double-double arithmetic and build flags, the KCL guard's units
+and rows, memory lifetime, and the three test targets. It did not cover a
+multistable circuit for the fallback redo, a high-current stress of the KCL
+guard's `1 pA` floor, a re-run of the two corpora, or macOS arm64.
 
 ______________________________________________________________________
 
@@ -970,24 +1102,34 @@ ______________________________________________________________________
 | **SPARSE solver** (used by `Noise`, non-KLU decks, and PR #111's metered activity transients) | Floating-net chains err even more on SPARSE (`−244.5 mV` vs `+2.64 mV`). | Out of scope unless a SPARSE analysis hits floating-net failures. |
 | **Complex solves (`ac`, `noise`)** | At `w > 0`, `j*w*C >> gmin` except at very low frequency (`w*C <= 1e-11` S). | Leave unpatched unless a low-frequency AC deck triggers cancellation. |
 | **Long `dc` sweeps (`MODEDCTRANCURVE`)** | `ota_low_offset` 401-pt DC sweeps slow down `2.00×–2.18×` on v5 (`resistor_preamp` `1.32×–1.37×`), giving `1.121×` (`kcl=off`) and `1.137×` (`kcl=on`) summed elapsed time over the 6,521-request repository corpus while transient-heavy blocks stay near `1.00×`. | Acceptable for opt-in merge, or a follow-up can gate `MODEDCTRANCURVE` to stall-only refinement or restrict `klu_refine_kcl=on` to `MODEDCOP \| MODETRANOP`. |
-| **Limits of double-double precision, detector, GMRES acceptance, fallback, and KCL guard** | Double-double rounds beyond ~106 bits (`dd-range.cir`); `\|Ax\| <= \|Ax + F\|` is a detector rather than a proof outside the same-sign premise; non-Ledare `ASRC` branches are not deferred; outside `MODEINITJCT` a fallback redo does not restore device limiting state; acceptance cannot recover from a severely corrupted preconditioner `M` or loss already inside `A_dev`/`b`; KCL guard cannot distinguish bistable roots, sub-tolerance residuals, or model zero crossings. | Documented explicitly; both options remain strictly opt-in. |
+| **Rounding inside device-written sums** ([limit](#limit-rounding-inside-device-written-sums)) | `apply` can be worse than `main` when the stamps that unhandled loaders write round among themselves and stock's later rounding happens to cancel that error (review deck: `main` `−1 V`, `apply` `−16/15 V`). Size: `2^-53` times the device-written conductance on the entry, reaching `gmin` near `1e4 S`. | Cannot be detected in one load pass. Adoption rests on the measured results (M1–M7), not on a proof that `apply` is never worse. Pinned as a known limit in `klu_refine_test.py`. |
+| **Limits of double-double precision, detector, GMRES acceptance, fallback, and KCL guard** | Double-double rounds beyond ~106 bits (`dd-range.cir`); `\|Ax\| <= \|Ax + F\|` is a detector rather than a proof outside the one-sign premise, which mixed-sign device stamps break at ordinary operating points; non-Ledare `ASRC` branches are not deferred; outside `MODEINITJCT` a fallback redo does not restore device limiting state, and it has not been tried on a multistable circuit; acceptance cannot recover from a severely corrupted preconditioner `M` or loss already inside `A_dev`/`b`; KCL guard cannot distinguish bistable roots, sub-tolerance residuals, or model zero crossings, and its `1 pA` floor has not been stressed on high-current nets. | Documented explicitly; both options remain strictly opt-in. |
 | **macOS arm64 measurement** | M1–M7 and v5 carry-over/corpus-cost/M4 ran on Linux x86_64 (`klu_refine_test.py` avoids last-bit assertions and `niklurefine.c` enforces contraction-off). | Run `//third_party/ngspice:klu_refine_test`, `//ledare/pdk:klu_refine_lowering_test`, and a spot-check of M4 on macOS CI before enabling globally. |
 | **Ngspice upgrade maintenance** | Carries a 2,868-line patch touching 17 files (`+2,408 −29`, only 3 PDK device loaders, `niiter.c` at `+89 −6` with zero `CKTload` replay). | Keep isolated behind `klu_refine.patch` and consider upstreaming `niklurefine.c` + deferral hooks. |
 
 ### Recommendation
 
-**What v5 guarantees for Ledare's decks — and what it does not attempt:**
+**What holds for Ledare's decks, what does not, and what v5 does not attempt:**
 
-- **Guaranteed for Ledare's decks** (verified across `gf180mcuD` and `sky130A`
-  by `klu_refine_pdk_cards_test`, `klu_refine_lowering_test`, and `0`
-  `scope_off` / `0` fallbacks across all `8,675` downstream and repository
-  requests): every handled linear conductance (`RES`, `VCCS`, `rshunt`,
-  `CKTdiagGmin`, and `BSIM4v5`/`BSIM4v6`/`Diode` internal series/body
-  resistances) enters the DC linear operator exact to ~106 bits (double-double),
-  branch-wise residual evaluation and strict-Pareto GMRES eliminate floating-net
-  and milliohm-rail cancellation on real KLU DC solves without ever publishing a
-  worse residual, and under the same-sign diagonal premise no later device stamp
-  is added to a larger running magnitude than on `main`.
+- **Holds for Ledare's decks** (verified across `gf180mcuD` and `sky130A` by
+  `klu_refine_pdk_cards_test`, `klu_refine_lowering_test`, and `0` `scope_off` /
+  `0` fallbacks across all `8,675` downstream and repository requests): every
+  handled linear conductance (`RES`, `VCCS`, `rshunt`, `CKTdiagGmin`, and
+  `BSIM4v5`/`BSIM4v6`/`Diode` internal series/body resistances) enters the DC
+  linear operator exact to ~106 bits (double-double), and branch-wise residual
+  evaluation with strict-Pareto GMRES never publishes a worse residual of that
+  operator. This removes the floating-net and milliohm-rail cancellation
+  measured in M1–M5.
+- **Does not hold:** `apply` is not guaranteed to be at least as accurate as
+  `main` on every circuit, in scope or not. Rounding inside the sums that
+  unhandled loaders write stays in the operator
+  ([limit](#limit-rounding-inside-device-written-sums)); it is at most `2^-53`
+  times the device-written conductance on the entry, where `main`'s error is
+  that plus the rounding of the handled stamps. A constructed in-scope deck has
+  `main` exact and `apply` `6.7%` off. Reaching `gmin` this way takes
+  device-written conductances near `1e4 S` on a weakly held node, far above what
+  the pinned PDK cells write. The case for adoption is therefore the measured
+  one, M1–M7, and not a proof.
 - **Not attempted:** general-purpose arbitrary-device ngspice support outside
   the 14 examined devices (off-list circuits transparently fall back to
   unmodified stock at setup time), arbitrary-precision accumulation beyond ~106
@@ -997,22 +1139,25 @@ ______________________________________________________________________
 
 1. **Merge v5 opt-in (both `klu_refine=off` and `klu_refine_kcl=off` by
    default):** zero impact on default builds (full test suite and
-   `bazel build --config=lint //...` pass cleanly on the final rebased head),
-   every v1–v4 review blocker is resolved and regressed, v3/v4's M1–M7 results
-   carry over byte-for-byte across all `8,675` requests (`121,896` `.raw` files,
-   `0` scope exclusions, `0` fallbacks), and both PDK model-card and live
-   ngspice lowering coverage are automatically enforced.
+   `bazel build --config=lint //...` pass cleanly on the final rebased head; the
+   v5 review approved this step), every v1–v4 review blocker is resolved and
+   regressed, v3/v4's M1–M7 results carry over byte-for-byte across all `8,675`
+   requests (`121,896` `.raw` files, `0` scope exclusions, `0` fallbacks), and
+   both PDK model-card and live ngspice lowering coverage are automatically
+   enforced.
 2. **Adoption in a separate follow-up PR (after macOS CI verification):** enable
    **both** `klu_refine=apply` and `klu_refine_kcl=on` together in
    `ledare/sim/compile/deck.rs` (and refresh the 13 pinned deck-text, digest,
-   and sign-off recording goldens). Enabling `klu_refine=apply` alone with
-   `klu_refine_kcl=off` fixes all `119` downstream aborts and all driven-rail /
-   `ota_low_offset` OP errors at `1.121×` repo elapsed time, but leaves `4`
-   silent `+32.265 V` BSIM4v5 non-root captures on the downstream preamp (1 more
-   than `main`). Pairing it with `klu_refine_kcl=on` eliminates all `119` aborts
-   **and** all `4` silent `+32.265 V` traps (`0` `> 10 V` excursions across all
-   `2,154` downstream requests and all saved points), eliminates `t=0+` startup
-   current glitches on `power_switch`/`inverter_x3`/`current_dac`, adds only
-   `+1.36%` corpus time over `kcl=off` (`1.137×` vs `main` on the repository
-   corpus, `0.994×` on downstream `both_ok`), and passes `1,560 / 1,560`
-   repository block specs with at most `0.1%` margin movement.
+   and sign-off recording goldens). This is a decision on measured benefit
+   against a bounded, constructed regression (see "Does not hold" above), not on
+   a guarantee. Enabling `klu_refine=apply` alone with `klu_refine_kcl=off`
+   fixes all `119` downstream aborts and all driven-rail / `ota_low_offset` OP
+   errors at `1.121×` repo elapsed time, but leaves `4` silent `+32.265 V`
+   BSIM4v5 non-root captures on the downstream preamp (1 more than `main`).
+   Pairing it with `klu_refine_kcl=on` eliminates all `119` aborts **and** all
+   `4` silent `+32.265 V` traps (`0` `> 10 V` excursions across all `2,154`
+   downstream requests and all saved points), eliminates `t=0+` startup current
+   glitches on `power_switch`/`inverter_x3`/`current_dac`, adds only `+1.36%`
+   corpus time over `kcl=off` (`1.137×` vs `main` on the repository corpus,
+   `0.994×` on downstream `both_ok`), and passes `1,560 / 1,560` repository
+   block specs with at most `0.1%` margin movement.

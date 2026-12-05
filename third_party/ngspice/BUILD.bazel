@@ -90,8 +90,9 @@ py_test(
 # switch parity), reachable PDK device-internal ohmic branches (bsim4v5
 # rbodyMod, bsim4v6 gdpr/gspr, dio rs), independent forced-source two-PMOS
 # grid, DC-only isolation, opt-in nonlinear KCL/KVL guard
-# (`klu_refine_kcl=off|on`), quiet default, unknown-mode rejection, and SPARSE
-# pass-through.
+# (`klu_refine_kcl=off|on`), quiet default, the error message for unknown
+# option values, SPARSE pass-through, and the v5 review's known limit (rounding
+# inside a device-written sum).
 py_test(
     name = "klu_refine_test",
     size = "small",
@@ -108,7 +109,8 @@ py_test(
 # dio) and the explicit allowlist of non-Ledare-drawable sky130A RF/HV/SONOS/
 # special cards. Paired with //ledare/pdk:klu_refine_lowering_test, which
 # instantiates every drawable PDK cell under ngspice to verify live lowering
-# stays inside the examined 14-device allowlist. Measured ~0.3 s on Linux x86_64.
+# stays inside the examined 14-device allowlist. Measured 3 to 5 s uncached on
+# Linux x86_64.
 py_test(
     name = "klu_refine_pdk_cards_test",
     size = "small",
