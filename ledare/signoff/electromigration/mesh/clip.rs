@@ -36,7 +36,11 @@ pub(crate) struct ClippedMesh {
 /// when `long_s > aspect * short_s` (else `1`), using exact `U384` arithmetic
 /// over the exact IEEE-754 binary rational value of `aspect` so lengths past
 /// `2^53` never lose precision before the aspect check.
-fn exact_divisions(long_s: U384, short_s: U384, aspect: f64) -> Result<CellCount, Raised> {
+pub(super) fn exact_divisions(
+    long_s: U384,
+    short_s: U384,
+    aspect: f64,
+) -> Result<CellCount, Raised> {
     if aspect.is_nan() {
         return Err(Raised::Value(
             "cannot convert float NaN to integer".to_string(),

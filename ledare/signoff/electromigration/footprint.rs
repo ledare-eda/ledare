@@ -69,6 +69,23 @@ pub(crate) fn rect_intersection(a: &Rect, b: &Rect) -> Option<Rect> {
     (x0 < x1 && y0 < y1).then_some(Rect { x0, y0, x1, y1 })
 }
 
+/// Conservative orientation-independent upper bound on elementary work of
+/// `exact_union_area_u128` over `m` rectangles (input copy/growth, coordinate
+/// extraction, two sorts of length `2m`, `2m` binary searches, segment-tree
+/// initialization over `4 * 2m` nodes, and `2m` segment-tree updates visiting
+/// at most `4 * binary_search_steps(2m)` nodes each).
+pub(crate) fn union_area_sweep_steps(m: usize) -> usize {
+    if m == 0 {
+        return 0;
+    }
+    let two_m = m.saturating_mul(2);
+    let bs = crate::exact::binary_search_steps(two_m);
+    let sort_2m = crate::exact::sort_step_cost(two_m);
+    m.saturating_mul(24)
+        .saturating_add(sort_2m.saturating_mul(2))
+        .saturating_add(m.saturating_mul(bs.saturating_mul(10)))
+}
+
 /// Exact `O(m log m)` rectilinear union area in `u128` via a segment-tree
 /// sweep-line over compressed `x` coordinates. Never overflows `i64` or `u128`
 /// for any collection of rectangles inside any `i64` `Rect` (since total area
@@ -1144,32 +1161,40 @@ pub(crate) enum ClusterBudgetExceeded {
     BuildWork,
 }
 
-/// Clusters `rects` into connected components under Euclidean rectangle
-/// distance `<= gap as f64` using a bottom-up dual-tree self-join over a
-/// balanced 2D `RectBvh` with lazy union-find root propagation:
-/// - subtrees whose bounding boxes have Euclidean distance `> gap as f64` are
-///   pruned in `O(1)` (exact for all `i64` `gap >= 0` because `Rect::distance`
-///   is monotone under rectangle containment);
-/// - subtrees whose leaves already share a single cluster root prune any
-///   cross-join against a subtree with the same root in `O(1)`.
-///
-/// Validates `rect.checked_grown(gap, gap)` on every rectangle up front
-/// (preserving `Overflow` / `Value` errors), precharges BVH construction work
-/// (`exact::symmetric_bvh_build_steps(rects.len())`) against `build_work_budget`
-/// before allocating or building the BVH, and charges every dual-tree node pair
-/// visit to `visit_budget`.
+/// Validates `rect_at(i).checked_grown(gap, gap)` across `0..len` without
+/// allocating (preserving `Overflow` / `Value` errors ahead of budgets),
+/// precharges both visit and BVH build-work budgets before allocating `Sets` or
+/// copying rectangles, and runs the dual-tree wavefront self-join.
+pub(crate) fn cluster_indexed_rects_within_gap_with_work_budget(
+    len: usize,
+    rect_at: impl Fn(usize) -> Rect,
+    gap: i64,
+    visit_budget: &mut usize,
+    build_work_budget: &mut usize,
+) -> Result<Result<Sets, ClusterBudgetExceeded>, Raised> {
+    cluster_indexed_rects_within_gap_with_builder(
+        len,
+        rect_at,
+        gap,
+        visit_budget,
+        build_work_budget,
+        RectBvh::build,
+    )
+}
+
+#[cfg(test)]
 pub(crate) fn cluster_rects_within_gap_with_work_budget(
     rects: &[Rect],
     gap: i64,
     visit_budget: &mut usize,
     build_work_budget: &mut usize,
 ) -> Result<Result<Sets, ClusterBudgetExceeded>, Raised> {
-    cluster_rects_within_gap_with_builder(
-        rects,
+    cluster_indexed_rects_within_gap_with_work_budget(
+        rects.len(),
+        |i| rects[i],
         gap,
         visit_budget,
         build_work_budget,
-        RectBvh::build,
     )
 }
 
@@ -1185,6 +1210,7 @@ pub(crate) fn cluster_rects_within_gap(
     Ok(cluster_rects_within_gap_with_work_budget(rects, gap, visit_budget, &mut build_work)?.ok())
 }
 
+#[cfg(test)]
 fn cluster_rects_within_gap_with_builder(
     rects: &[Rect],
     gap: i64,
@@ -1192,42 +1218,58 @@ fn cluster_rects_within_gap_with_builder(
     build_work_budget: &mut usize,
     build_bvh: impl FnOnce(Vec<(Rect, usize)>) -> RectBvh,
 ) -> Result<Result<Sets, ClusterBudgetExceeded>, Raised> {
-    let mut arrays = Sets::default();
-    for _ in rects {
-        arrays.add();
-    }
-    if rects.is_empty() {
-        return Ok(Ok(arrays));
-    }
-    for rect in rects {
-        rect.checked_grown(gap, gap)
+    cluster_indexed_rects_within_gap_with_builder(
+        rects.len(),
+        |i| rects[i],
+        gap,
+        visit_budget,
+        build_work_budget,
+        build_bvh,
+    )
+}
+
+fn cluster_indexed_rects_within_gap_with_builder(
+    len: usize,
+    rect_at: impl Fn(usize) -> Rect,
+    gap: i64,
+    visit_budget: &mut usize,
+    build_work_budget: &mut usize,
+    build_bvh: impl FnOnce(Vec<(Rect, usize)>) -> RectBvh,
+) -> Result<Result<Sets, ClusterBudgetExceeded>, Raised> {
+    for i in 0..len {
+        rect_at(i)
+            .checked_grown(gap, gap)
             .ok_or_else(|| Raised::Overflow(PAST_64_BITS.to_string()))?
             .map_err(|empty| Raised::Value(empty.to_string()))?;
     }
-    if gap < 0 || rects.len() == 1 {
+    if len == 0 {
+        return Ok(Ok(Sets::default()));
+    }
+    if gap < 0 || len == 1 {
+        let mut arrays = Sets::default();
+        for _ in 0..len {
+            arrays.add();
+        }
         return Ok(Ok(arrays));
     }
     // Every internal node of the `n`-leaf BVH initiates one charged sibling
     // join, and constructing the BVH takes `symmetric_bvh_build_steps(n)` work.
-    // Check both before allocating or building the BVH.
-    if *visit_budget < rects.len() - 1 {
+    // Check both before allocating `Sets` or copying BVH input rectangles.
+    if *visit_budget < len - 1 {
         *visit_budget = 0;
         return Ok(Err(ClusterBudgetExceeded::Visits));
     }
-    let build_cost = crate::exact::symmetric_bvh_build_steps(rects.len());
+    let build_cost = crate::exact::symmetric_bvh_build_steps(len);
     if *build_work_budget < build_cost {
         *build_work_budget = 0;
         return Ok(Err(ClusterBudgetExceeded::BuildWork));
     }
     *build_work_budget -= build_cost;
-    let bvh = build_bvh(
-        rects
-            .iter()
-            .copied()
-            .enumerate()
-            .map(|(i, r)| (r, i))
-            .collect(),
-    );
+    let mut arrays = Sets::default();
+    for _ in 0..len {
+        arrays.add();
+    }
+    let bvh = build_bvh((0..len).map(|i| (rect_at(i), i)).collect());
     let node_root: Vec<usize> = bvh
         .nodes
         .iter()
@@ -1268,12 +1310,14 @@ fn cluster_rects_within_gap_with_builder(
 /// iff `bound` lies wholly inside the exact rectilinear union of a single
 /// connected metal piece `piece_idx` on the layer (never bridging across empty
 /// space, a notch, a hole, or a second piece), charging BVH node visits to
-/// `visit_budget` and returning `Err(())` iff `visit_budget` is exhausted.
+/// `visit_budget` and multi-rectangle union-sweep work to `sweep_work_budget`,
+/// returning `Err(())` iff either budget is exhausted.
 pub(crate) fn single_piece_containment_budgeted(
     bound: Rect,
     layer_shape_bvh: &RectBvh,
     shape_to_piece: &[usize],
     visit_budget: &mut usize,
+    sweep_work_budget: &mut usize,
 ) -> Result<Option<usize>, ()> {
     struct State {
         target_piece: Option<usize>,
@@ -1321,6 +1365,16 @@ pub(crate) fn single_piece_containment_budgeted(
     if state.whole_single_shape {
         return Ok(Some(piece_idx));
     }
+    let sweep_cap = (*visit_budget).saturating_mul(BVH_BUILD_WORK_PER_VISIT);
+    if *sweep_work_budget > sweep_cap {
+        *sweep_work_budget = sweep_cap;
+    }
+    let sweep_cost = union_area_sweep_steps(state.clipped.len());
+    if *visit_budget == 0 || sweep_cost > *sweep_work_budget {
+        *sweep_work_budget = 0;
+        return Err(());
+    }
+    *sweep_work_budget -= sweep_cost;
     Ok((exact_union_area_u128(&state.clipped) == bound.wide_area()).then_some(piece_idx))
 }
 

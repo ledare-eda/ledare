@@ -1987,3 +1987,136 @@ fn clustering_preserves_distance_cutoff_and_precharges_dense_grid_frontiers() {
     );
     assert_eq!(budget, 0);
 }
+
+/// Compact-cut evaluation charges both exact rectilinear union sweeps
+/// (`single_piece_containment_budgeted` when no single shape covers `bound`,
+/// and `distance_cover` before copying candidate cuts) using the
+/// orientation-independent `union_area_sweep_steps` bound.
+#[test]
+fn compact_cut_evaluation_charges_distance_cover_and_containment_union_sweeps() {
+    // 1. Multi-rectangle containment sweep refuses before `exact_union_area_u128`
+    //    when either remaining visits reach zero or sweep work is insufficient.
+    let left_plate = rect(0, 0, 50, 100);
+    let right_plate = rect(50, 0, 100, 100);
+    let bound = rect(10, 10, 90, 90);
+    let shape_bvh = RectBvh::build_tagged(vec![(left_plate, 0, 0), (right_plate, 1, 0)]);
+    let shape_to_piece = [0usize, 0usize];
+    let sweep_cost = union_area_sweep_steps(2);
+
+    let mut v_tight = 100usize;
+    let mut s_tight = sweep_cost - 1;
+    assert_eq!(
+        single_piece_containment_budgeted(
+            bound,
+            &shape_bvh,
+            &shape_to_piece,
+            &mut v_tight,
+            &mut s_tight,
+        ),
+        Err(())
+    );
+    assert_eq!(s_tight, 0);
+
+    // Exact query visits leaving `visit_budget == 0` must also refuse the sweep.
+    let mut v_probe = 100usize;
+    let mut s_probe = sweep_cost * 4;
+    assert_eq!(
+        single_piece_containment_budgeted(
+            bound,
+            &shape_bvh,
+            &shape_to_piece,
+            &mut v_probe,
+            &mut s_probe,
+        ),
+        Ok(Some(0))
+    );
+    let query_visits = 100 - v_probe;
+    assert_eq!(s_probe, sweep_cost * 3);
+    let mut v_exact = query_visits;
+    let mut s_plenty = sweep_cost * 4;
+    assert_eq!(
+        single_piece_containment_budgeted(
+            bound,
+            &shape_bvh,
+            &shape_to_piece,
+            &mut v_exact,
+            &mut s_plenty,
+        ),
+        Err(())
+    );
+    assert_eq!(v_exact, 0);
+    assert_eq!(s_plenty, 0);
+
+    // 2. 64 x 64 array of 2 nm cuts on 3 nm pitch (1 nm gap) on one solid plate
+    //    with no pins reaches `distance_cover` after just two query visits;
+    //    with `eval_visit_budget = 2` (0 visits left) or `100` (sweep budget
+    //    < `union_area_sweep_steps(4096)`), candidate evaluation breaks before
+    //    copying the 4,096 cuts or running `distance_cover`.
+    let mut shapes = Vec::with_capacity(2 + 64 * 64);
+    shapes.push(shape("m1", rect(0, 0, 250, 250), "a"));
+    shapes.push(shape("m2", rect(0, 0, 250, 250), "a"));
+    for ix in 0..64i64 {
+        for iy in 0..64i64 {
+            let x0 = 10 + ix * 3;
+            let y0 = 10 + iy * 3;
+            shapes.push(shape("via1", rect(x0, y0, x0 + 2, y0 + 2), "a"));
+        }
+    }
+    let test_cell = Cell {
+        shapes,
+        pins: Vec::new(),
+        faces: Vec::new(),
+    };
+    let rules = base_rules(100, 100, 1);
+    let region_of = regions(&test_cell.shapes);
+    let implants = Index::default();
+    let builder = build_builder(
+        &test_cell,
+        &rules,
+        &region_of,
+        &implants,
+        MESH_SIZE,
+        MESH_ASPECT,
+    );
+    assert_eq!(planned_cuts(&builder).len(), 1);
+    assert_eq!(planned_cuts(&builder)[0].shapes.len(), 4096);
+
+    let piece_shapes = vec![(rect(0, 0, 250, 250), 0usize, 0usize)];
+    let layer_shape_bvh = RectBvh::build_tagged(piece_shapes);
+    let layer_pin_bvh = ExactPointBvh::build(&[]);
+    let joining: Vec<usize> = (2..test_cell.shapes.len()).collect();
+    let cover_cost = union_area_sweep_steps(4096);
+    for eval_budget in [
+        2usize,
+        100usize,
+        (cover_cost - 1) / BVH_BUILD_WORK_PER_VISIT,
+    ] {
+        let eval = builder.evaluate_layer_footprint_candidates(
+            1,
+            &[0],
+            &joining,
+            &layer_pin_bvh,
+            &layer_shape_bvh,
+            &[0],
+            eval_budget,
+        );
+        assert!(
+            !eval.candidate_accepted[0],
+            "eval_budget={eval_budget} must reject 4,096-cut sweep before running distance_cover"
+        );
+    }
+    let plenty_budget = cover_cost.div_ceil(BVH_BUILD_WORK_PER_VISIT) + 16;
+    let eval_ok = builder.evaluate_layer_footprint_candidates(
+        1,
+        &[0],
+        &joining,
+        &layer_pin_bvh,
+        &layer_shape_bvh,
+        &[0],
+        plenty_budget,
+    );
+    assert!(
+        eval_ok.candidate_accepted[0],
+        "sufficient sweep budget must accept the 64x64 compact cut array"
+    );
+}

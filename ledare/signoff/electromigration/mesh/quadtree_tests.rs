@@ -9300,9 +9300,34 @@ fn reflected_overflow_aspect_refusal_prints_identical_cell_count() {
         Ok(_) => panic!("expected Cells refusal at most = 1"),
     }
 
-    // Full 384-bit numerator headroom keeps `aspect = 2^-382` exact per axis
-    // (`2^382` -> product `2^764`), and subnormal `f64::from_bits(1)` (`2^-1074`)
-    // produces a cell-budget refusal (`2^2148`) rather than float `Overflow`.
+    // Direct exact 384-bit numerator boundary check: `long_s = 4` (`bit_len = 3`),
+    // `short_s = 12`, `aspect = 2^-381` gives numerator `4 << 381 = 2^383`
+    // (`bit_len = 384 <= 384`), taking the exact division branch and returning
+    // `CellCount::Exact(ceil(2^383 / 12))` = `CellCount::Exact((2^381 + 1) / 3)`.
+    let expected_exact_384 = crate::exact::U384::ONE
+        .shl(383)
+        .div_ceil(crate::exact::U384::from_u64(12));
+    assert_eq!(
+        expected_exact_384.mul(crate::exact::U384::from_u64(3)),
+        crate::exact::U384::ONE
+            .shl(381)
+            .add(crate::exact::U384::ONE)
+    );
+    assert_eq!(
+        crate::mesh::clip::exact_divisions(
+            crate::exact::U384::from_u64(4),
+            crate::exact::U384::from_u64(12),
+            2.0_f64.powi(-381),
+        )
+        .expect("exact 384-bit division"),
+        crate::mesh::CellCount::from_u384(expected_exact_384)
+    );
+
+    // Past 384-bit numerator headroom, the unit square (`scaled side = 4`) at
+    // `aspect = 2^-382` takes the tightened power-of-two `denom_base` lower-bound
+    // branch (`2^382` per axis -> `2^764` product), and subnormal
+    // `f64::from_bits(1)` (`2^-1074`) produces a cell-budget refusal (`2^2148`)
+    // rather than float `Overflow`.
     for (asp, expected_exp) in [(2.0_f64.powi(-382), 764u32), (f64::from_bits(1), 2148u32)] {
         let qt = build_quadtree(&unit_u, &unit_f, None, asp, 1, 3, None).expect("unit qt");
         match crate::mesh::clip_and_build_mesh(&qt, &unit_f, 1, false, false) {

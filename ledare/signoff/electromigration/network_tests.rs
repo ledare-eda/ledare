@@ -3742,7 +3742,10 @@ fn cut_collector_and_planner_precharge_bvh_construction() {
         "m1",
         1,
         cuts.len(),
-        cuts.iter().copied(),
+        cuts.len(),
+        std::iter::from_fn(|| -> Option<(Rect, usize)> {
+            panic!("over-budget PieceCutCollector::new must refuse before polling cut_items");
+        }),
         build_cost - 1,
         MOST_ENTRIES,
     )
@@ -3756,6 +3759,7 @@ fn cut_collector_and_planner_precharge_bvh_construction() {
         "a",
         "m1",
         1,
+        cuts.len(),
         cuts.len(),
         cuts.iter().copied(),
         build_cost,
@@ -3818,4 +3822,153 @@ fn cut_collector_and_planner_precharge_bvh_construction() {
         refusal.contains("BVH build work") && refusal.contains(&max_build_work.to_string()),
         "expected BVH build work refusal reporting {max_build_work}, got: {refusal}"
     );
+}
+
+/// Network cut attachment deduplicates coincident unfootprinted cuts before
+/// querying `Mesh::over_budgeted`, enforces shared visit and cut-cell contact
+/// limits across all planned cuts, and keeps `Visits` vs. `Pairs` refusal
+/// precedence invariant under reflection.
+#[test]
+fn network_cut_attachment_deduplicates_coincident_cuts_and_enforces_budgets() {
+    // 1. 4,000 coincident vias on a fined-meshed plate with a pin exit inside
+    //    the via footprint (rejecting compaction on `m1`): dedup collapses all
+    //    4,000 identical rectangles to 1 query, succeeding cleanly with bounded
+    //    contact work instead of multiplying hits by 4,000.
+    let plate = rect(0, 0, 128, 128);
+    let via_rect = rect(32, 32, 96, 96);
+    let mut shapes = vec![shape("m1", plate, "a"), shape("m2", plate, "a")];
+    for _ in 0..4_000 {
+        shapes.push(shape("via", via_rect, "a"));
+    }
+    let test_cell = Cell {
+        shapes,
+        pins: vec![Pin {
+            net: "a".into(),
+            layer: "m1".into(),
+            rect: rect(60, 60, 62, 62),
+        }],
+        faces: Vec::new(),
+    };
+    let mut fine_rules = rules();
+    fine_rules.min_width_nm.insert("m1".to_string(), 8);
+    fine_rules.min_width_nm.insert("m2".to_string(), 8);
+    let region_of = regions(&test_cell.shapes);
+    let implants = Index::default();
+    let members: Vec<usize> = (0..test_cell.shapes.len()).collect();
+    let pins: Vec<&Pin> = test_cell.pins.iter().collect();
+    let mut cells_left = MOST_CELLS;
+    let mut diag = DiagonalBudget::default();
+    let mut builder = Builder::new(
+        "a",
+        &test_cell,
+        members,
+        &region_of,
+        pins,
+        &fine_rules,
+        &implants,
+        MeshSize::UNIT,
+        MESH_ASPECT,
+        Vec::new(),
+        LayerSections::None,
+        None,
+        &mut cells_left,
+        &mut diag,
+    )
+    .expect("meshing succeeds");
+    assert!(
+        !builder.planned_cuts.as_deref().expect("planned")[0].footprinted_below,
+        "pin exit inside via footprint must reject compaction on m1"
+    );
+    // Contact cap well below `4_000 * 64 = 256_000` still succeeds because the
+    // 4,000 coincident cuts deduplicate to 1 rectangle before querying.
+    builder.cut_contact_limit = 512;
+    let mut cell_budgets = CellBudgets::new(NetworkBudgets::collecting());
+    let mut net_budget = cell_budgets.start_net("a");
+    let net = builder
+        .build_with_budget(&mut net_budget)
+        .expect("coincident vias deduplicate and attach within tight contact limit");
+    assert_eq!(net.cuts.len(), 1);
+    assert_eq!(net.cuts[0].shapes.len(), 4_000);
+
+    // 2. Distinct overlapping vias with a pin rejecting compaction hit both
+    //    `cut_contact_limit` and `cut_visit_limit`, and preserve `Visits` vs.
+    //    `Pairs` precedence across reflection.
+    let make_distinct_cell = |reflect: bool| -> Cell {
+        let map_x = |x: i64| if reflect { 128 - x } else { x };
+        let map_r = |r: Rect| {
+            let x0 = map_x(r.x0);
+            let x1 = map_x(r.x1);
+            rect(x0.min(x1), r.y0, x0.max(x1), r.y1)
+        };
+        let mut s = vec![shape("m1", plate, "a"), shape("m2", plate, "a")];
+        for i in 0..8i64 {
+            s.push(shape("via", map_r(rect(16 + i, 16, 80 + i, 80)), "a"));
+        }
+        Cell {
+            shapes: s,
+            pins: vec![Pin {
+                net: "a".into(),
+                layer: "m1".into(),
+                rect: map_r(rect(40, 40, 42, 42)),
+            }],
+            faces: Vec::new(),
+        }
+    };
+    let run_with_limits = |reflect: bool, v_lim: usize, c_lim: usize| -> Result<(), String> {
+        let c = make_distinct_cell(reflect);
+        let reg = regions(&c.shapes);
+        let imp = Index::default();
+        let mem: Vec<usize> = (0..c.shapes.len()).collect();
+        let ps: Vec<&Pin> = c.pins.iter().collect();
+        let mut cl = MOST_CELLS;
+        let mut dg = DiagonalBudget::default();
+        let mut b = Builder::new(
+            "a",
+            &c,
+            mem,
+            &reg,
+            ps,
+            &fine_rules,
+            &imp,
+            MeshSize::UNIT,
+            MESH_ASPECT,
+            Vec::new(),
+            LayerSections::None,
+            None,
+            &mut cl,
+            &mut dg,
+        )
+        .expect("mesh builds");
+        b.cut_visit_limit = v_lim;
+        b.cut_contact_limit = c_lim;
+        let mut cb = CellBudgets::new(NetworkBudgets::collecting());
+        let mut nb = cb.start_net("a");
+        match b.build_with_budget(&mut nb) {
+            Ok(_) => Ok(()),
+            Err(Raised::Memory(msg)) => Err(msg),
+            Err(other) => panic!("unexpected error: {other:?}"),
+        }
+    };
+    let contacts_err = run_with_limits(false, MOST_ENTRIES, 10)
+        .expect_err("tight contact limit must refuse distinct overlapping vias");
+    assert!(
+        contacts_err.contains("cut-cell contacts") && contacts_err.contains("10 entries"),
+        "{contacts_err}"
+    );
+    let visits_err = run_with_limits(false, 20, MOST_ENTRIES)
+        .expect_err("tight visit limit must refuse cut attachment");
+    assert!(
+        visits_err.contains("spatial visits") && visits_err.contains("20 visits"),
+        "{visits_err}"
+    );
+    // When both caps are exceeded, `Visits` precedence holds identically under
+    // reflection.
+    let both_orig = run_with_limits(false, 50, 10).expect_err("both tight");
+    let both_refl = run_with_limits(true, 50, 10).expect_err("both tight reflected");
+    assert_eq!(
+        both_orig.contains("spatial visits"),
+        both_refl.contains("spatial visits"),
+        "orig={both_orig} vs refl={both_refl}"
+    );
+    assert!(both_orig.contains("spatial visits"), "{both_orig}");
 }
