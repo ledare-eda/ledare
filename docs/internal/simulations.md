@@ -217,18 +217,22 @@ records `LedareSimulate` disk-cache hits too, so verify that every
 `list` finds every `spec_simulations`, `symmetry_simulations`,
 `electromigration_simulations` and `channel_simulations` target by rule kind
 across `//blocks/...`, `//ledare/...` and `//framework_tests/...`, excluding
-negative `fails_to_build_test` fixtures and wiring-only analysis-test fixtures
-under `//ledare/tests/` tagged `no-pool-gate` (real pools are all tagged
-`manual`, so `manual` is never excluded). Elsewhere the tag excludes nothing:
-the pool stays listed and the gate's aspect refuses the tag, so the tag can't
-hide a block's pool. Pass target patterns before `--` to narrow or exclude pools
-(for example `//blocks/ota/...` or `-//ledare/...`), and pass Bazel build flags
-after `--`. `list` enforces its own finite deadline (`--timeout=<seconds>`,
-default `3600`), stopping its Bazel child with `SIGINT` and escalating to
-`SIGKILL` after 60 s; wrap the outer `bazel run` in `timeout -k 60 -s INT <s>`
-as well. It builds with `--remote_download_outputs=minimal`, a
-`--remote_download_regex` that downloads only `stage_<n>.binpb`, `requests_<n>`
-and `mismatch_requests_<n>` (skipping result waveforms), and the aspect
+negative `fails_to_build_test` fixtures and test fixtures under
+`//ledare/tests/` tagged `no-pool-gate` — wiring-only analysis-test fixtures and
+the drawn-layout pools (`postlayout`, `symmetry`, `electromigration` and
+`hot_carriers`) of a `rules_for_tests.sweep` variant with
+`layout_manual = True`, whose layout cannot be drawn by design, while keeping
+its spec pool before layout listed (real pools are all tagged `manual`, so
+`manual` is never excluded). Elsewhere the tag excludes nothing: the pool stays
+listed and the gate's aspect refuses the tag, so the tag can't hide a block's
+pool. Pass target patterns before `--` to narrow or exclude pools (for example
+`//blocks/ota/...` or `-//ledare/...`), and pass Bazel build flags after `--`.
+`list` enforces its own finite deadline (`--timeout=<seconds>`, default `3600`),
+stopping its Bazel child with `SIGINT` and escalating to `SIGKILL` after 60 s;
+wrap the outer `bazel run` in `timeout -k 60 -s INT <s>` as well. It builds with
+`--remote_download_outputs=minimal`, a `--remote_download_regex` that downloads
+only `stage_<n>.binpb`, `requests_<n>` and `mismatch_requests_<n>` (skipping
+result waveforms), and the aspect
 `//ledare/spec/gate:unlisted.bzl%unlisted_pool` with
 `--output_groups=+pool_gate_unlisted`. Layout pools on PDKs that do not list
 their pool kind declare zero actions and set `SimulationsInfo.listed = False`,
