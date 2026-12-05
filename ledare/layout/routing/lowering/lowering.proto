@@ -349,8 +349,11 @@ message Candidates {
   repeated Relations pairs = 2;
   // Those whose every relation the differences rule out before the solve,
   // which no completed order can keep apart, in the graph's order by their
-  // objects' places (`RuledOut`).
-  repeated RuledOut ruled_out = 3;
+  // objects' places, without the rows that rule them out, which the proof
+  // finds of a pair that it lacks (`RuledOutPair`). Field 3 held each with
+  // its rows (`RuledOut`).
+  reserved 3;
+  repeated RuledOutPair ruled_out = 4;
 }
 
 message Relations {
@@ -358,10 +361,18 @@ message Relations {
 }
 
 // A pair of objects whose every relation the differences rule out before the
-// solve (open_orders.rs's `open_orders`): its two objects as the candidates
-// read them, a straight run of several segments by its first, the earlier in
-// the graph's order first; and each relation that the completion offers, in
-// that order, with the differences that rule it out.
+// solve, as the candidates report it (open_orders.rs's `open_orders`): its two
+// objects as the candidates read them, a straight run of several segments by
+// its first, the earlier in the graph's order first; and each relation that the
+// completion offers, in that order.
+message RuledOutPair {
+  repeated string items = 1;
+  repeated ledare.routing.SpatialOrder relations = 2;
+}
+
+// A pair ruled out (`RuledOutPair`) as a proof that lacks it reports it
+// (passes.rs's `explained`): each relation with the differences that rule it
+// out, as the decide pass's completion finds them.
 message RuledOut {
   repeated string items = 1;
   repeated Ruled relations = 2;

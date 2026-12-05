@@ -135,6 +135,7 @@ from ledare.layout.routing.lowering.results import (
     RoomVia,
     Ruled,
     RuledOut,
+    RuledOutPair,
     SideTaken,
     Unproven,
     Work,
@@ -748,10 +749,26 @@ def _discovery_message(discovery: Discovery) -> lowering_pb2.Discovery:
                         )
                         for p in c.pairs
                     ],
-                    ruled_out=[_ruled_out_message(r) for r in c.ruled_out],
+                    ruled_out=[_ruled_out_pair_message(r) for r in c.ruled_out],
                 ),
             )
     return message
+
+
+def _ruled_out_pair_message(pair: RuledOutPair) -> lowering_pb2.RuledOutPair:
+    return lowering_pb2.RuledOutPair(
+        items=pair.items,
+        relations=[graph_messages.order_message(o) for o in pair.relations],
+    )
+
+
+def _ruled_out_pair_of(message: lowering_pb2.RuledOutPair, field: str) -> RuledOutPair:
+    """A pair whose every relation the differences ruled out, as the
+    candidates report it: refused where a relation's order's own
+    conversion refuses it."""
+    return RuledOutPair(
+        tuple(message.items), _orders_of(message.relations, f"{field}.relations")
+    )
 
 
 def _ruled_out_message(ruled_out: RuledOut) -> lowering_pb2.RuledOut:
@@ -767,14 +784,12 @@ def _ruled_out_message(ruled_out: RuledOut) -> lowering_pb2.RuledOut:
     )
 
 
-def _ruled_out_of(
-    message: lowering_pb2.RuledOut, field: str, text: bool = False
-) -> RuledOut:
-    """A pair whose every relation the differences ruled out: refused where
-    a relation's order or its conflict is unset, or where the order's or
-    the conflict's own conversion refuses it; and where an error's text
-    says it (``text``), a conflict whose text can't be written
-    (`_check_text`)."""
+def _ruled_out_of(message: lowering_pb2.RuledOut, field: str) -> RuledOut:
+    """A pair whose every relation the differences ruled out, with the
+    rows that rule out each, as an Unproven carries it: refused where a
+    relation's order or its conflict is unset, where the order's or the
+    conflict's own conversion refuses it, or where the conflict's text,
+    which the error says, can't be written (`_check_text`)."""
     relations: list[Ruled] = []
     for i, r in enumerate(message.relations):
         at = f"{field}.relations[{i}]"
@@ -782,8 +797,7 @@ def _ruled_out_of(
         order = graph_messages.order_of_message(r.order, f"{at}.order")
         required(r, "conflict", at)
         conflict = _conflict_of(r.conflict, f"{at}.conflict")
-        if text:
-            _check_text(conflict, f"{at}.conflict")
+        _check_text(conflict, f"{at}.conflict")
         relations.append(Ruled(order, conflict))
     return RuledOut(tuple(message.items), tuple(relations))
 
@@ -811,7 +825,7 @@ def _found_of(message: lowering_pb2.Found, field: str) -> Found:
                 for i, p in enumerate(given.pairs)
             ),
             tuple(
-                _ruled_out_of(r, f"{field}.candidates.ruled_out[{i}]")
+                _ruled_out_pair_of(r, f"{field}.candidates.ruled_out[{i}]")
                 for i, r in enumerate(given.ruled_out)
             ),
         )
@@ -1585,5 +1599,5 @@ def _unproven_of(message: lowering_pb2.Unproven, field: str) -> Unproven:
     )
     ruled_out = None
     if message.HasField("ruled_out"):
-        ruled_out = _ruled_out_of(message.ruled_out, f"{field}.ruled_out", text=True)
+        ruled_out = _ruled_out_of(message.ruled_out, f"{field}.ruled_out")
     return Unproven(lacking, lacks, message.others, ruled_out)

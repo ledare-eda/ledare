@@ -37,7 +37,8 @@ use num_bigint::{BigInt, BigUint};
 use placed::Gap;
 use results::{
     AccessBound, BoundSide, Choices, Clusters, Crossing, CutChoice, DecidedBounds, DecidedLevels,
-    Decision, Discovery, Drawn, Kept, Objective, Room, RoomMode, RuledOut, SideTaken, Way, Work,
+    Decision, Discovery, Drawn, Kept, Objective, Room, RoomMode, RuledOut, RuledOutPair, SideTaken,
+    Way, Work,
 };
 use shapes::{Edge, Shape};
 use statements_rust_proto::ledare as statement_messages;
@@ -997,7 +998,7 @@ fn discovery_message(discovery: &Discovery) -> lowering::Discovery {
                                 ..Default::default()
                             })
                             .collect(),
-                        ruled_out: c.ruled_out.iter().map(ruled_out_message).collect(),
+                        ruled_out: c.ruled_out.iter().map(ruled_out_pair_message).collect(),
                         ..Default::default()
                     }),
                     None => MessageField::none(),
@@ -1010,9 +1011,19 @@ fn discovery_message(discovery: &Discovery) -> lowering::Discovery {
     }
 }
 
-/// A pair whose every relation the differences ruled out as its message
-/// (`_ruled_out_message`): each relation's conflict's factors are those
-/// that the lowering made, each 1, or that the decoding of a decision held
+/// A pair whose every relation the differences ruled out as the candidates
+/// report it, as its message (`_ruled_out_pair_message`).
+fn ruled_out_pair_message(r: &RuledOutPair) -> lowering::RuledOutPair {
+    lowering::RuledOutPair {
+        items: r.items.clone(),
+        relations: r.relations.iter().map(order_message).collect(),
+        ..Default::default()
+    }
+}
+
+/// A pair whose every relation the differences ruled out, with the rows
+/// that rule out each, as its message (`_ruled_out_message`): each relation's conflict's factors are those
+/// that the lowering made, each 1, or that the decoding of a failure held
 /// to `DIGITS` digits, so that `conflict_message` refuses none of them.
 pub fn ruled_out_message(r: &RuledOut) -> lowering::RuledOut {
     lowering::RuledOut {

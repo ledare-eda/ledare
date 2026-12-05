@@ -46,11 +46,11 @@ use open_orders::held_as_drawn;
 use request::{Drawing, Request, RoomRequest};
 use results::{
     Clusters, Crossing, CutChoice, DecidedBounds, Decision, Discovery, Drawn, Found, Objective,
-    OrderTaken, Room, RuledOut, SideDecided, Work,
+    OrderTaken, Room, RuledOutPair, SideDecided, Work,
 };
 use shapes::Shape;
 use tech::Tech;
-use traces::{Events, Recorder};
+use traces::{Events, Recorder, Untraced};
 use work::Pass;
 
 /// What an entry gives, which the program writes as its result: what a
@@ -274,6 +274,96 @@ pub fn first(
     )?)))
 }
 
+/// What a request's decide pass lowers (`DecidePass`): its request, its
+/// graph with the orders that the layout states, its pins and objects,
+/// each choice every way of its cuts, the gaps held equal and its rules, by
+/// which a failure that its proof lacks a pair ruled out finds the pair's
+/// rows (`explained`); and whether the request gives the pairs ruled out,
+/// in its decision's discovery, rather than this lowering's decide pass
+/// (`given`).
+struct DecidePass<'a> {
+    request: &'a Request,
+    graph: &'a Graph,
+    pins: &'a Ordered<String, Shape>,
+    objects: Option<&'a Ordered<String, Object>>,
+    every: &'a [CutChoice],
+    alike: &'a [Vec<usize>],
+    tech: &'a Tech,
+    given: bool,
+}
+
+/// `error`, where it is an Unproven whose first lack's pair the completion
+/// ruled out, with the rows that rule out each of the pair's relations
+/// (`Unproven.ruled_out`), as the decide pass's completion found them: the
+/// decide pass of `decide` again, to its completion and no further
+/// (`How.explain`), its trace and its work left out (`Recorder::apart`), so
+/// that its rows are the decide pass's whichever pass's proof lacks the
+/// pair, the draw pass's on rows placed again among them, and no lowering
+/// that its proof holds finds them (decisions/routing.md, "Every layout
+/// completes its orders in the lowering's solve, ..."). Refused where
+/// their text can't be written (`assembly::said`). Where the completion
+/// doesn't rule the pair out, a refusal of the request where its decision
+/// gave the pair (`DecidePass.given`), a decision not of its first
+/// request's, and else a fault of the lowering's; any other error as it
+/// is.
+fn explained<S: Solver + Clone>(
+    error: assembly::Error,
+    decide: &DecidePass<'_>,
+    recorder: &Recorder<'_, S>,
+) -> assembly::Error {
+    let assembly::Error::Unproven(mut unproven) = error else {
+        return error;
+    };
+    let Some(lack) = unproven.lacks.first().filter(|l| l.ruled_out).cloned() else {
+        return assembly::Error::Unproven(unproven);
+    };
+    let mut untraced = Untraced;
+    let apart = recorder.apart(&mut untraced);
+    // The decide pass's own (`deciding`), and the pair.
+    let how = How {
+        choices: decide.every,
+        free_gaps: true,
+        alike: decide.alike,
+        completing: true,
+        explain: Some((&lack.first, &lack.second)),
+        ..How::default()
+    };
+    let found = lowered(
+        decide.request,
+        decide.graph,
+        decide.pins,
+        decide.objects,
+        &how,
+        decide.tech,
+        &apart,
+    );
+    match found {
+        Ok(assembly::Lowered::Explained(Some(pair))) => match assembly::said(pair) {
+            Ok(pair) => {
+                unproven.ruled_out = Some(pair);
+                assembly::Error::Unproven(unproven)
+            }
+            Err(error) => error,
+        },
+        Ok(assembly::Lowered::Explained(None)) if decide.given => assembly::Error::Layout(format!(
+            "{}: the decision's discovery reports {} and {} ruled out, which the first \
+                 request's decide pass doesn't rule out: a decision of another request's",
+            decide.request.circuit.name,
+            quoted(&lack.first),
+            quoted(&lack.second)
+        )),
+        Ok(assembly::Lowered::Explained(None)) => {
+            assembly::Error::Metric(metric::Error::Fault(format!(
+                "{} and {}, which the proof takes as ruled out, as the decide pass's completion \
+                 doesn't: a fault of the lowering's, not of the request",
+                lack.first, lack.second
+            )))
+        }
+        Ok(_) => unreachable!("a decide pass that explains ends at its completion"),
+        Err(error) => error,
+    }
+}
+
 /// What `lower_decided` gives: what the decide pass decided, where it
 /// moves a row (`Decided`), or what the lowering drew (`Drawn`).
 enum Decided {
@@ -308,15 +398,27 @@ fn lower_decided<'e, S: Solver + Clone>(
     recorder: &Recorder<'e, S>,
 ) -> Result<Decided, Stopped> {
     let every: Vec<CutChoice> = choices.iter().map(CutChoice::every_way).collect();
+    let decide = DecidePass {
+        request,
+        graph,
+        pins,
+        objects,
+        every: &every,
+        alike,
+        tech,
+        given: false,
+    };
     recorder.pass(Pass::Decide);
     let found = match deciding(
         request, graph, pins, objects, &every, alike, true, false, tech, recorder,
     )
-    .map_err(|error| failed(error, Pass::Decide))?
+    .map_err(|error| failed(explained(error, &decide, recorder), Pass::Decide))?
     {
         assembly::Lowered::Decided(decided) => decided,
         assembly::Lowered::Drawn(drawn) => return Ok(Decided::Drawn(drawn)),
-        assembly::Lowered::Dried(_) | assembly::Lowered::Built(_) => {
+        assembly::Lowered::Dried(_)
+        | assembly::Lowered::Built(_)
+        | assembly::Lowered::Explained(_) => {
             unreachable!("a decide pass that draws nothing")
         }
     };
@@ -347,7 +449,7 @@ fn lower_decided<'e, S: Solver + Clone>(
         tech,
         recorder,
     )
-    .map_err(|error| failed(error, Pass::Draw))?;
+    .map_err(|error| failed(explained(error, &decide, recorder), Pass::Draw))?;
     Ok(Decided::Drawn(Box::new(Drawn {
         discovery: Discovery::default().then(std::slice::from_ref(&found.found)),
         decided: Some(found.levels),
@@ -379,7 +481,7 @@ fn decided_points(graph: &Graph, point: &Ordered<String, i64>) -> Vec<(String, i
 /// The pairs whose every relation the differences ruled out in the last
 /// of `passes` that completed the orders, the decide pass of a lowering
 /// that decided (`ruled_out`); none where none did.
-fn ruled_out(passes: &[Found]) -> &[RuledOut] {
+fn ruled_out(passes: &[Found]) -> &[RuledOutPair] {
     passes
         .iter()
         .rev()
@@ -412,7 +514,7 @@ fn draw_pass<'e, S: Solver + Clone>(
     orders: &[graph_rust_proto::ledare::routing::SpatialOrder],
     clusters: &Clusters,
     crossings: &BTreeSet<Crossing>,
-    ruled: &[RuledOut],
+    ruled: &[RuledOutPair],
     (bounds, sides, point): (&DecidedBounds, &[SideDecided], &Ordered<String, i64>),
     (every, single): (&[CutChoice], &BTreeSet<String>),
     alike: &[Vec<usize>],
@@ -468,7 +570,9 @@ fn draw_pass<'e, S: Solver + Clone>(
                 ..*drawn
             })
         }
-        assembly::Lowered::Dried(_) | assembly::Lowered::Built(_) => {
+        assembly::Lowered::Dried(_)
+        | assembly::Lowered::Built(_)
+        | assembly::Lowered::Explained(_) => {
             unreachable!("a draw pass that draws")
         }
         // A bug's: a draw pass holds every choice at one option, no gap
@@ -538,8 +642,10 @@ fn decision(decided: assembly::Decided, found: &Choices, work: Work) -> Result<D
 /// none of the rows' refused where the draw pass holds it
 /// (`graph_rows::held_bounds`),
 /// the pairs ruled out as the decision's discovery reports them of its last
-/// pass, the decide pass (`ruled_out`), each metric held to `limits`, its
-/// events going to `events`; its connections by one cut checked against the
+/// pass, the decide pass (`ruled_out`), whose rows, of a pair that its
+/// proof lacks, the first request's decide pass finds again (`explained`),
+/// refused where that pass doesn't rule the pair out,
+/// each metric held to `limits`, its events going to `events`; its connections by one cut checked against the
 /// single-cut pass's as the first request's are (`drew_checked`); and what
 /// it drew with the CP-SAT work of the first request's passes, which its
 /// decision carries, and then of its own (`Work::of`), with the decide
@@ -602,7 +708,21 @@ pub fn drawing(
         &tech,
         &recorder,
     )
-    .map_err(|error| failed(error, Pass::Draw))?;
+    .map_err(|error| {
+        // The first request's decide pass, on its rows as it placed them,
+        // where the proof lacks a pair that it ruled out.
+        let decide = DecidePass {
+            request: given,
+            graph: &stated,
+            pins: &given.pins,
+            objects: given.objects.as_ref(),
+            every: &every,
+            alike: &alike,
+            tech: &tech,
+            given: true,
+        };
+        failed(explained(error, &decide, &recorder), Pass::Draw)
+    })?;
     let mut nodes = Ordered::new();
     for n in &stated.nodes {
         nodes.insert(proofs::name(n).to_string(), n.clone());
@@ -966,7 +1086,8 @@ fn single_room<'e>(
         Ok(
             assembly::Lowered::Dried(_)
             | assembly::Lowered::Decided(_)
-            | assembly::Lowered::Drawn(_),
+            | assembly::Lowered::Drawn(_)
+            | assembly::Lowered::Explained(_),
         ) => {
             unreachable!("a single-cut pass that builds only drew")
         }
@@ -981,7 +1102,8 @@ fn single_room<'e>(
         Ok(
             assembly::Lowered::Dried(_)
             | assembly::Lowered::Decided(_)
-            | assembly::Lowered::Drawn(_),
+            | assembly::Lowered::Drawn(_)
+            | assembly::Lowered::Explained(_),
         ) => {
             unreachable!("a single-cut pass that builds only drew")
         }
@@ -1153,7 +1275,8 @@ fn choices_of<'e>(
         assembly::Lowered::Dried(dried) => *dried,
         assembly::Lowered::Built(_)
         | assembly::Lowered::Decided(_)
-        | assembly::Lowered::Drawn(_) => {
+        | assembly::Lowered::Drawn(_)
+        | assembly::Lowered::Explained(_) => {
             unreachable!("a dry lowering that builds no constraints only")
         }
     };
@@ -1288,7 +1411,8 @@ fn discovery_crossings<'e>(
         Ok(
             assembly::Lowered::Dried(_)
             | assembly::Lowered::Decided(_)
-            | assembly::Lowered::Drawn(_),
+            | assembly::Lowered::Drawn(_)
+            | assembly::Lowered::Explained(_),
         ) => {
             unreachable!("a decide pass that builds only drew")
         }
@@ -1321,7 +1445,8 @@ fn build<'e>(
         Ok(
             assembly::Lowered::Dried(_)
             | assembly::Lowered::Decided(_)
-            | assembly::Lowered::Drawn(_),
+            | assembly::Lowered::Drawn(_)
+            | assembly::Lowered::Explained(_),
         ) => {
             unreachable!("a lowering that builds only drew")
         }

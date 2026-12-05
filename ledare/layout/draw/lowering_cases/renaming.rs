@@ -472,34 +472,16 @@ fn clusters_back(clusters: &mut lowering::Clusters, back: &impl Fn(&str) -> Stri
     }
 }
 
-/// `conflict`'s names by `back`: each row's terms' variables, its names
-/// and its source; and the words that name them, each row's reason and why
-/// it stopped, the one place where its names stand among words, which
-/// `back` reads by its tokens there as a failure's words are read.
-fn conflict_back(conflict: &mut lowering::Conflict, back: &impl Fn(&str) -> String) {
-    for row in &mut conflict.rows {
-        for term in &mut row.terms {
-            term.variable = back(&term.variable);
-        }
-        for name in &mut row.names {
-            *name = back(name);
-        }
-        row.source = back(&row.source);
-        row.reason = back(&row.reason);
-    }
-    conflict.stopped = back(&conflict.stopped);
-}
-
 /// `decision`, a first request's, as a renaming's summary holds it
 /// (`Summary::Decided`): its decide pass's point, each coordinate's
 /// variable by `back`, in their order by name, as the decision writes
 /// them in theirs, none merged; and the rest of the decision, each of its
 /// fields that names something of the request's by `back`, field by field:
 /// a choice, a via, a row, a frame, an order's items, name and label, an
-/// owner, a net, a statement, and a conflict's variables, names and words,
-/// its layers and cuts as they stand. Its crossings in their owners'
-/// order, as it writes them in theirs; but for the solver's work, which the
-/// names' order moves, as a drawing's summary holds none.
+/// owner, a net and a statement, its layers and cuts as they stand. Its
+/// crossings in their owners' order, as it writes them in theirs; but for
+/// the solver's work, which the names' order moves, as a drawing's summary
+/// holds none.
 fn decided_seen(decision: &lowering::Decision, back: &impl Fn(&str) -> String) -> Summary {
     let mut d = decision.clone();
     let mut point: Vec<(String, i64)> = std::mem::take(&mut d.point)
@@ -568,13 +550,8 @@ fn decided_seen(decision: &lowering::Decision, back: &impl Fn(&str) -> String) -
                     for item in &mut ruled_out.items {
                         *item = back(item);
                     }
-                    for ruled in &mut ruled_out.relations {
-                        if let Some(order) = ruled.order.as_option_mut() {
-                            order_back(order, back);
-                        }
-                        if let Some(conflict) = ruled.conflict.as_option_mut() {
-                            conflict_back(conflict, back);
-                        }
+                    for order in &mut ruled_out.relations {
+                        order_back(order, back);
                     }
                 }
             }

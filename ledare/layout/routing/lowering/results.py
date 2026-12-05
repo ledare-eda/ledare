@@ -181,7 +181,7 @@ class Lack:
     else "": a fill's lack names the objects whose pads it joins, not the
     shape too near it. And whether its two objects are a pair whose every
     relation the differences ruled out before the solve (``ruled_out``,
-    `RuledOut`), which no completed order can keep apart."""
+    `RuledOutPair`), which no completed order can keep apart."""
 
     first: str
     first_layer: str
@@ -205,14 +205,33 @@ class Ruled:
 
 
 @dataclass(frozen=True)
+class RuledOutPair:
+    """A pair of objects whose every relation the differences rule out
+    before the solve, as the candidates report it (open_orders.rs's
+    `open_orders`): its two objects as the candidates read them, a straight
+    run of several segments by its first, as the proof names its footprint,
+    the earlier in the graph's order first; and each relation that the
+    completion offers, in that order. The rows that rule each relation out
+    are found only where the proof lacks the pair (`RuledOut`): most such
+    pairs the proof holds apart, as an array's neighbours, whose boxes no
+    order keeps apart. Its sequences are tuples, whatever it is given."""
+
+    items: tuple[str, ...]
+    relations: tuple[SpatialOrder, ...]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "items", tuple(self.items))
+        object.__setattr__(self, "relations", tuple(self.relations))
+
+
+@dataclass(frozen=True)
 class RuledOut:
     """A pair of objects whose every relation the differences rule out
-    before the solve (open_orders.rs's `open_orders`): its two objects as
-    the candidates read them, a straight run of several segments by its
-    first, as the proof names its footprint, the earlier in the graph's
-    order first; and each relation that the completion offers, in that
-    order, with the rows that rule it out on all the layers that it names
-    together. No completed order can keep the two apart, but an order of
+    before the solve, as a proof that lacks it reports it (passes.rs's
+    `explained`): the candidates' pair (`RuledOutPair`), each relation with
+    the rows that rule it out on all the layers that it names together, as
+    the decide pass's completion finds them. No completed order can keep the two
+    apart, but an order of
     fewer layers may, and the separation proof may still, of their shapes
     one pair at a time and by every row of the solve
     (decisions/routing.md, "Every layout completes its
@@ -289,12 +308,13 @@ class Candidates:
     graph leaves open (open_orders.rs's `order_candidates`): those of one
     relation, forced, and those of more, each with its relations, as found;
     and those whose every relation the differences rule out before the
-    solve, in the graph's order (``ruled_out``, `RuledOut`). Its sequences
-    are tuples, whatever it is given."""
+    solve, in the graph's order, without the rows that rule them out
+    (``ruled_out``, `RuledOutPair`). Its sequences are tuples, whatever it
+    is given."""
 
     forced: tuple[SpatialOrder, ...] = ()
     pairs: tuple[tuple[SpatialOrder, ...], ...] = ()
-    ruled_out: tuple[RuledOut, ...] = ()
+    ruled_out: tuple[RuledOutPair, ...] = ()
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "forced", tuple(self.forced))

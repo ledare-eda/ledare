@@ -271,12 +271,31 @@ pub fn band_unheld<'a>(crossings: impl IntoIterator<Item = &'a Crossing>) -> Opt
 /// graph leaves open (`Candidates`): those of one relation, forced, and
 /// those of more, each with its relations, as found; and those whose every
 /// relation the differences rule out before the solve, which no completed
-/// order can keep apart, in the graph's order (`ruled_out`).
+/// order can keep apart, in the graph's order (`ruled_out`), without the
+/// rows that rule them out, which the proof finds of a pair that it lacks
+/// (`RuledOutPair`).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Candidates {
     pub forced: Vec<SpatialOrder>,
     pub pairs: Vec<Vec<SpatialOrder>>,
-    pub ruled_out: Vec<RuledOut>,
+    pub ruled_out: Vec<RuledOutPair>,
+}
+
+/// A pair of objects whose every relation the differences rule out before
+/// the solve, as the candidates report it (`RuledOutPair`,
+/// open_orders.rs's `open_orders`): its two objects as the candidates read
+/// them, a straight run of several segments by its first, as the proof
+/// names its footprint, the earlier in the graph's order first; and each
+/// relation that the completion offers, in that order. The rows that rule
+/// each relation out are found only where the proof lacks the pair
+/// (`RuledOut`, passes.rs's `explained`): most such pairs the proof holds
+/// apart, as an array's neighbours, whose boxes no order keeps apart
+/// (decisions/routing.md, "Every layout completes its orders in the
+/// lowering's solve, ...").
+#[derive(Clone, Debug, PartialEq)]
+pub struct RuledOutPair {
+    pub items: Vec<String>,
+    pub relations: Vec<SpatialOrder>,
 }
 
 /// A relation that the differences rule out before the solve (`Ruled`):
@@ -290,12 +309,10 @@ pub struct Ruled {
 }
 
 /// A pair of objects whose every relation the differences rule out before
-/// the solve (`RuledOut`, open_orders.rs's `open_orders`): its two objects
-/// as the candidates read them, a straight run of several segments by its
-/// first, as the proof names its footprint, the earlier in the graph's
-/// order first; and each relation that the completion offers, in that
-/// order, with the rows that rule it out on all the layers that it names
-/// together. A completed order can't keep the two apart, but an order of
+/// the solve, as a proof that lacks it reports it (`RuledOut`): the
+/// candidates' pair (`RuledOutPair`), each relation with the rows that rule
+/// it out on all the layers that it names together, as the decide pass's
+/// completion finds them where the proof asks (passes.rs's `explained`). A completed order can't keep the two apart, but an order of
 /// fewer layers may, and the separation proof may still: it reads each
 /// pair of their shapes, where an order holds all of an object's shapes on
 /// its layers together, and the solve's other rows, where the differences
@@ -310,7 +327,11 @@ pub struct RuledOut {
 /// The pair of `ruled` whose two objects are `first` and `second`, either
 /// way round, as the proof names the objects of two shapes that it lacks
 /// apart (`ruled_pair`); None where none is.
-pub fn ruled_pair<'a>(ruled: &'a [RuledOut], first: &str, second: &str) -> Option<&'a RuledOut> {
+pub fn ruled_pair<'a>(
+    ruled: &'a [RuledOutPair],
+    first: &str,
+    second: &str,
+) -> Option<&'a RuledOutPair> {
     ruled.iter().find(|r| match &r.items[..] {
         [a, b] => (a == first && b == second) || (a == second && b == first),
         _ => false,

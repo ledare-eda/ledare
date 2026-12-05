@@ -36,7 +36,7 @@ use num_bigint::BigInt;
 use placing::{Footprint, PieceWidths, Wide, at};
 use proofs::{facing, one_conductor, proven};
 use request::{Request, Rule};
-use results::{Candidates, Clusters, Ruled, RuledOut, Way};
+use results::{Candidates, Clusters, Ruled, RuledOut, RuledOutPair, Way};
 use routing_ir::{axis, edges, horizontal, labelled, same_order};
 use shapes::Shape;
 use spacings::Asked;
@@ -210,6 +210,16 @@ impl WideRow {
             "",
         )
     }
+}
+
+/// What `open_orders` completes (`Completed`): the orders opened, each pair
+/// that none of its relations is left of, with its relations (`ruled`), and
+/// the rows of the pair that the proof asks for, if any (`explained`).
+#[derive(Debug)]
+struct Completed {
+    opened: Opened,
+    ruled: Vec<Vec<SpatialOrder>>,
+    explained: Option<Vec<Ruled>>,
 }
 
 /// The orders that a picture leaves open, as the solve takes them
@@ -771,10 +781,11 @@ fn order_terms(
 /// add up to 0 >= its distance and the path's, which is positive as the
 /// differences rule it out, and `metric.Conflict.describe` says them as
 /// any conflict whose factors add up to its sum. Found only for a pair
-/// that the open orders report (`open_orders`), so that the common case,
-/// a pair with a relation left, finds no path. Its own row is refused past
-/// the 64 bits in which a row holds its bound (`constraints::row`), where
-/// the report would hold it; each edge's is of 64 bits already.
+/// that a proof lacks (`open_orders`' `explain`), so that the common
+/// cases, a pair with a relation left and a pair that the proof holds
+/// apart, find no path. Its own row is refused past the 64 bits in which
+/// a row holds its bound (`constraints::row`), where the report would hold
+/// it; each edge's is of 64 bits already.
 fn ruling<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
     d: &Wide,
@@ -830,6 +841,33 @@ fn ruling<S: Solver + Clone>(
     })
 }
 
+/// Whether the differences rule out `d`, a difference of a relation
+/// (`rules_out`): that they hold `after - before` below its distance, in
+/// grid units, exact.
+fn rules_out<S: Solver + Clone>(constraints: &mut Constraints<S>, d: &Wide) -> Result<bool, Error> {
+    let grid = i128::from(constraints.grid);
+    let (ua, ub, units) = constraints.unpinned(&d.before, &d.after, d.distance);
+    if ua == ub {
+        return Ok(units > 0);
+    }
+    let back = constraints.distance(&ub, &ua)?;
+    Ok(back.is_some_and(|back| back + units * grid > 0))
+}
+
+/// The first of `found` that the differences rule out (`first_ruled_out`);
+/// None where they rule out none.
+fn first_ruled_out<S: Solver + Clone>(
+    constraints: &mut Constraints<S>,
+    found: &[Wide],
+) -> Result<Option<usize>, Error> {
+    for (k, d) in found.iter().enumerate() {
+        if rules_out(constraints, d)? {
+            return Ok(Some(k));
+        }
+    }
+    Ok(None)
+}
+
 /// The orders of `forced` and of `pairs`' candidates in `constraints`: a
 /// pair's one relation stated, unless the differences rule it out; of a
 /// pair's several relations, those that the differences rule out drop
@@ -837,13 +875,17 @@ fn ruling<S: Solver + Clone>(
 /// stand; more are a choice of the solve's where `choose`, each relation's
 /// rows relaxed by as little as the differences allow where its binary is
 /// 0 (`big` at most), and otherwise left open. And each pair that none of
-/// its relations is left of, forced or of several, with each relation and
-/// the rows that rule it out, by the first of its differences that they
-/// rule out (`ruling`), in the order taken: the pair stays the proof's,
-/// which a metric proof may still hold apart, and which, where it can't,
-/// says what the rows rule out, rather than asking for an order
-/// (decisions/routing.md, "Every layout completes its
-/// orders in the lowering's solve, ...").
+/// its relations is left of, forced or of several, with its relations, in
+/// the order taken: the pair stays the proof's, which a metric proof may
+/// still hold apart, and which, where it can't, says what rows rule each
+/// relation out, rather than asking for an order (decisions/routing.md,
+/// "Every layout completes its orders in the lowering's solve, ..."). Of
+/// the first such pair whose relations `explain` takes, each relation with
+/// those rows, by the first of its differences that the differences rule
+/// out (`ruling`), found as the pair is ruled out: a proof that lacks the
+/// pair asks for them by building the decide pass again (`How.explain`),
+/// so that a pass finds no path of a pair that its proof holds apart, as
+/// it holds most.
 fn open_orders<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
     forced: &[SpatialOrder],
@@ -851,27 +893,10 @@ fn open_orders<S: Solver + Clone>(
     differences: &dyn Fn(&SpatialOrder) -> Result<Vec<Wide>, Error>,
     big: i128,
     choose: bool,
-) -> Result<(Opened, Vec<Vec<Ruled>>), Error> {
+    explain: &dyn Fn(&[SpatialOrder]) -> bool,
+) -> Result<Completed, Error> {
     let grid = i128::from(constraints.grid);
     let units_big = -floor_div_wide(-big, grid);
-    let ruled_out = |constraints: &mut Constraints<S>, d: &Wide| -> Result<bool, Error> {
-        let (ua, ub, units) = constraints.unpinned(&d.before, &d.after, d.distance);
-        if ua == ub {
-            return Ok(units > 0);
-        }
-        let back = constraints.distance(&ub, &ua)?;
-        Ok(back.is_some_and(|back| back + units * grid > 0))
-    };
-    // The first of `found` that the differences rule out.
-    let first_ruled_out =
-        |constraints: &mut Constraints<S>, found: &[Wide]| -> Result<Option<usize>, Error> {
-            for (k, d) in found.iter().enumerate() {
-                if ruled_out(constraints, d)? {
-                    return Ok(Some(k));
-                }
-            }
-            Ok(None)
-        };
     let add = |constraints: &mut Constraints<S>, found: &[Wide]| -> Result<(), Error> {
         for d in found {
             constraints.add(&d.before, &d.after, d.distance, &d.reason, &d.names, "")?;
@@ -879,15 +904,33 @@ fn open_orders<S: Solver + Clone>(
         Ok(())
     };
     let mut opened = Opened::default();
-    let mut ruled: Vec<Vec<Ruled>> = Vec::new();
+    let mut ruled: Vec<Vec<SpatialOrder>> = Vec::new();
+    let mut explained: Option<Vec<Ruled>> = None;
+    // Each relation of `relations`, which the differences rule out, each
+    // by the first of its differences that they rule out, with the rows
+    // that rule it out, where `explain` takes them and none were taken.
+    let mut explaining = |constraints: &mut Constraints<S>,
+                          relations: &[(SpatialOrder, Wide)]|
+     -> Result<(), Error> {
+        let orders: Vec<SpatialOrder> = relations.iter().map(|(o, _)| o.clone()).collect();
+        if explained.is_some() || !explain(&orders) {
+            return Ok(());
+        }
+        let mut found = Vec::new();
+        for (order, d) in relations {
+            found.push(Ruled {
+                order: order.clone(),
+                conflict: ruling(constraints, d)?,
+            });
+        }
+        explained = Some(found);
+        Ok(())
+    };
     for order in forced {
         let found = differences(order)?;
         if let Some(k) = first_ruled_out(constraints, &found)? {
-            let conflict = ruling(constraints, &found[k])?;
-            ruled.push(vec![Ruled {
-                order: order.clone(),
-                conflict,
-            }]);
+            explaining(constraints, &[(order.clone(), found[k].clone())])?;
+            ruled.push(vec![order.clone()]);
             continue;
         }
         add(constraints, &found)?;
@@ -899,13 +942,13 @@ fn open_orders<S: Solver + Clone>(
         let mut holds: Option<&SpatialOrder> = None;
         // Each relation that the differences rule out, with the first of
         // its differences that they rule out.
-        let mut out: Vec<(&SpatialOrder, Wide)> = Vec::new();
+        let mut out: Vec<(SpatialOrder, Wide)> = Vec::new();
         for (k, order) in options.iter().enumerate() {
             let z = format!("$binary.order.{i}.{k}");
             let mut rows_k = Vec::new();
             let found = differences(order)?;
             if let Some(j) = first_ruled_out(constraints, &found)? {
-                out.push((order, found[j].clone()));
+                out.push((order.clone(), found[j].clone()));
                 continue;
             }
             for d in &found {
@@ -943,16 +986,9 @@ fn open_orders<S: Solver + Clone>(
             // Every relation ruled out, none stated since: the differences
             // that ruled each out still do. A pair of no relation, which no
             // candidate is, reports nothing.
-            let mut relations = Vec::new();
-            for (order, d) in out {
-                let conflict = ruling(constraints, &d)?;
-                relations.push(Ruled {
-                    order: order.clone(),
-                    conflict,
-                });
-            }
-            if !relations.is_empty() {
-                ruled.push(relations);
+            if !out.is_empty() {
+                explaining(constraints, &out)?;
+                ruled.push(out.into_iter().map(|(o, _)| o).collect());
             }
         } else if choose {
             opened.rows.extend(rows_of);
@@ -970,7 +1006,11 @@ fn open_orders<S: Solver + Clone>(
             opened.choices.push(taken);
         }
     }
-    Ok((opened, ruled))
+    Ok(Completed {
+        opened,
+        ruled,
+        explained,
+    })
 }
 
 /// What the orders' candidates read of a lowering's (`order_candidates`'
@@ -1446,6 +1486,9 @@ pub struct Opening<'a> {
     pub dry: bool,
     pub joined: &'a Ordered<Pair, BTreeSet<String>>,
     pub object_joints: &'a Ordered<String, BTreeSet<String>>,
+    /// The two objects of a pair whose rows a proof that lacks it asks
+    /// for, as it names them (`How.explain`); none where none does.
+    pub explain: Option<(&'a str, &'a str)>,
 }
 
 /// The orders that the graph leaves open, by the rule that the request
@@ -1457,11 +1500,12 @@ pub struct Opening<'a> {
 /// differences rule out, each by its two objects as the candidates read
 /// them (a run's relation along it may name its last segment, which the
 /// proof's footprint of the run names by its first: `facing_end`), in the
-/// graph's order.
+/// graph's order; and the pair that `given.explain` names, where it is
+/// one of them, with the rows that rule out each of its relations.
 pub fn opened_orders<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
     given: &Opening<'_>,
-) -> Result<(Opened, Vec<String>, Candidates), Error> {
+) -> Result<(Opened, Vec<String>, Candidates, Option<RuledOut>), Error> {
     let (request, graph, tech) = (given.request, given.graph, given.tech);
     let held = held_orders(request, graph, true);
     let mut sources_of: Ordered<String, String> = Ordered::new();
@@ -1576,7 +1620,34 @@ pub fn opened_orders<S: Solver + Clone>(
     let differences = |order: &SpatialOrder| -> Result<Vec<Wide>, Error> {
         Ok(order_differences(spaces, order, &labelled(order, 0))?)
     };
-    let mut ruled: Vec<Vec<Ruled>> = Vec::new();
+    // A run's last segment, by which a relation along it names the run, by
+    // the run's first, which names its footprint.
+    let mut run_of: HashMap<&str, &str> = HashMap::new();
+    for (first, last) in run_ends.iter() {
+        run_of.insert(last.name.as_str(), first.as_str());
+    }
+    // The two objects that the first of `relations` names, as each of the
+    // pair's does, a run by its first segment, in the graph's order.
+    let items_of = |relations: &[SpatialOrder]| -> Vec<String> {
+        let mut items: Vec<String> = relations[0]
+            .items
+            .iter()
+            .map(|i| run_of.get(i.as_str()).map_or(i.clone(), |f| f.to_string()))
+            .collect();
+        items.sort_by_cached_key(|i| places.of(i));
+        items
+    };
+    // The pair that a proof lacks, either way round, whose rows it asks for.
+    let explain = |relations: &[SpatialOrder]| -> bool {
+        given
+            .explain
+            .is_some_and(|(first, second)| match &items_of(relations)[..] {
+                [a, b] => (a == first && b == second) || (a == second && b == first),
+                _ => false,
+            })
+    };
+    let mut ruled: Vec<Vec<SpatialOrder>> = Vec::new();
+    let mut explained: Option<Vec<Ruled>> = None;
     let opened = open_orders(
         constraints,
         &forced,
@@ -1584,9 +1655,16 @@ pub fn opened_orders<S: Solver + Clone>(
         &differences,
         given.big,
         !given.dry,
+        &explain,
     )
-    .and_then(|(opened, found)| {
+    .and_then(|completed| {
+        let Completed {
+            opened,
+            ruled: found,
+            explained: rows,
+        } = completed;
         ruled = found;
+        explained = rows;
         held_open(
             opened,
             &held,
@@ -1613,25 +1691,18 @@ pub fn opened_orders<S: Solver + Clone>(
         }
         constraints.transient(kept, &opened.binaries(), &[]);
     }
-    // A run's last segment, by which a relation along it names the run, by
-    // the run's first, which names its footprint.
-    let mut run_of: HashMap<&str, &str> = HashMap::new();
-    for (first, last) in run_ends.iter() {
-        run_of.insert(last.name.as_str(), first.as_str());
-    }
-    // The two objects that the first relation names, as each of the pair's
-    // does, a run by its first segment, in the graph's order.
-    let mut ruled_out: Vec<RuledOut> = ruled
+    let explained = explained.map(|relations| {
+        let orders: Vec<SpatialOrder> = relations.iter().map(|r| r.order.clone()).collect();
+        RuledOut {
+            items: items_of(&orders),
+            relations,
+        }
+    });
+    let mut ruled_out: Vec<RuledOutPair> = ruled
         .into_iter()
-        .map(|relations| {
-            let mut items: Vec<String> = relations[0]
-                .order
-                .items
-                .iter()
-                .map(|i| run_of.get(i.as_str()).map_or(i.clone(), |f| f.to_string()))
-                .collect();
-            items.sort_by_cached_key(|i| places.of(i));
-            RuledOut { items, relations }
+        .map(|relations| RuledOutPair {
+            items: items_of(&relations),
+            relations,
         })
         .collect();
     ruled_out.sort_by_cached_key(|r| r.items.iter().map(|i| places.of(i)).collect::<Vec<Key>>());
@@ -1640,7 +1711,7 @@ pub fn opened_orders<S: Solver + Clone>(
         pairs: found_pairs,
         ruled_out,
     };
-    Ok((opened, order_ties, found))
+    Ok((opened, order_ties, found, explained))
 }
 
 /// The options of the order that the lowering's solve completes between
