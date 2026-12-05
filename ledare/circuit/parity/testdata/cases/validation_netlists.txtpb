@@ -161,6 +161,19 @@ modules {
       name: "G1"
       vccs { p: "a" n: "vss" cp: "b" cn: "vss" siemens: 1e-3 }
     }
+    devices {
+      name: "S1"
+      switch {
+        a: "a"
+        b: "vss"
+        cp: "b"
+        cn: "vss"
+        on: 1e3
+        off: 1e12
+        threshold: 0.5
+        width: 0.1
+      }
+    }
   }
 }
 # Nets declared twice and names that aren't, the dotted, bracketed and
@@ -362,6 +375,10 @@ modules {
     devices {
       name: "Gideal"
       vccs { p: "a" n: "vss" cp: "b" cn: "vss" }
+    }
+    devices {
+      name: "Sideal"
+      switch { a: "a" b: "vss" cp: "b" cn: "vss" }
     }
   }
 }

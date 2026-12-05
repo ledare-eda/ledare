@@ -33,11 +33,13 @@ import unittest
 from collections import Counter
 from collections.abc import Mapping
 from pathlib import Path
+from typing import assert_never
 
 import gdstk
 from google.protobuf import text_format
 from python.runfiles import runfiles
 
+from ledare.circuit import devices as circuit_devices
 from ledare.layout import cell_pb2, gds
 from ledare.layout.cell import Cell, Shape
 from ledare.layout.devices import passives, primitives
@@ -277,35 +279,48 @@ class FoundryLvsTest(unittest.TestCase):
         module = block.module
         lines = [f".SUBCKT {module.name} {' '.join(p.name for p in module.ports)}"]
         for device in module.netlist.devices:
-            kind = device.WhichOneof("kind")
-            if kind == "mosfet":
-                m = device.mosfet
-                lines.append(
-                    f"M{device.name} {m.d} {m.g} {m.s} {m.b} {m.cell} "
-                    f"W={_um(m.finger_width_nm * m.fingers)} "
-                    f"L={_um(m.length_nm)} M={m.multiplier}"
-                )
-            elif kind == "pdk_resistor":
-                r = device.pdk_resistor
-                lines.append(
-                    f"R{device.name} {r.a} {r.b} {r.body} {r.cell} "
-                    f"W={_um(r.width_nm)} L={_um(r.length_nm)} M={r.multiplier}"
-                )
-            elif kind == "pdk_diode":
-                d = device.pdk_diode
-                area = d.width_nm * d.length_nm / 1e6
-                perimeter = 2 * (d.width_nm + d.length_nm)
-                lines.append(
-                    f"D{device.name} {d.a} {d.c} {d.cell} A={area:g}p "
-                    f"P={_um(perimeter)}"
-                )
-            else:
-                self.assertEqual(kind, "pdk_capacitor", device.name)
-                c = device.pdk_capacitor
-                lines.append(
-                    f"C{device.name} {c.a} {c.b} {c.cell} W={_um(c.width_nm)} "
-                    f"L={_um(c.length_nm)} M={c.multiplier}"
-                )
+            kind = circuit_devices.kind(device)
+            match kind:
+                case "mosfet":
+                    m = device.mosfet
+                    lines.append(
+                        f"M{device.name} {m.d} {m.g} {m.s} {m.b} {m.cell} "
+                        f"W={_um(m.finger_width_nm * m.fingers)} "
+                        f"L={_um(m.length_nm)} M={m.multiplier}"
+                    )
+                case "pdk_resistor":
+                    r = device.pdk_resistor
+                    lines.append(
+                        f"R{device.name} {r.a} {r.b} {r.body} {r.cell} "
+                        f"W={_um(r.width_nm)} L={_um(r.length_nm)} M={r.multiplier}"
+                    )
+                case "pdk_diode":
+                    d = device.pdk_diode
+                    area = d.width_nm * d.length_nm / 1e6
+                    perimeter = 2 * (d.width_nm + d.length_nm)
+                    lines.append(
+                        f"D{device.name} {d.a} {d.c} {d.cell} A={area:g}p "
+                        f"P={_um(perimeter)}"
+                    )
+                case "pdk_capacitor":
+                    c = device.pdk_capacitor
+                    lines.append(
+                        f"C{device.name} {c.a} {c.b} {c.cell} W={_um(c.width_nm)} "
+                        f"L={_um(c.length_nm)} M={c.multiplier}"
+                    )
+                case (
+                    "ideal_resistor"
+                    | "ideal_capacitor"
+                    | "ideal_inductor"
+                    | "voltage_source"
+                    | "current_source"
+                    | "vcvs"
+                    | "vccs"
+                    | "switch"
+                ):
+                    self.fail(f"{device.name}, a {kind}, is no block's device")
+                case _:
+                    assert_never(kind)
         return "\n".join([*lines, ".ENDS", ""])
 
     def _expected(self, block: Block) -> Counter[_Key]:
@@ -314,30 +329,44 @@ class FoundryLvsTest(unittest.TestCase):
         compares as one that keeps them."""
         totals: Counter[_Key] = Counter()
         for device in block.module.netlist.devices:
-            kind = device.WhichOneof("kind")
-            if kind == "mosfet":
-                m = device.mosfet
-                ends, others = frozenset((m.d, m.s)), (m.g, m.b)
-                key = ("M", m.cell, ends, others, f"W at L {m.length_nm}")
-                totals[key] += m.finger_width_nm * m.fingers * m.multiplier
-            elif kind == "pdk_resistor":
-                r = device.pdk_resistor
-                ends, others = frozenset((r.a, r.b)), (r.body,)
-                key = ("R", r.cell, ends, others, f"W at L {r.length_nm}")
-                totals[key] += r.width_nm * r.multiplier
-            elif kind == "pdk_diode":
-                d = device.pdk_diode
-                area = d.width_nm * d.length_nm // 1000
-                perimeter = 2 * (d.width_nm + d.length_nm)
-                totals[("D", d.cell, frozenset(), (d.a, d.c), "A")] += area
-                totals[("D", d.cell, frozenset(), (d.a, d.c), "P")] += perimeter
-            else:
-                c = device.pdk_capacitor
-                ends = frozenset((c.a, c.b))
-                area = c.width_nm * c.length_nm // 1000
-                perimeter = 2 * (c.width_nm + c.length_nm)
-                totals[("C", c.cell, ends, (), "A")] += area * c.multiplier
-                totals[("C", c.cell, ends, (), "P")] += perimeter * c.multiplier
+            kind = circuit_devices.kind(device)
+            match kind:
+                case "mosfet":
+                    m = device.mosfet
+                    ends, others = frozenset((m.d, m.s)), (m.g, m.b)
+                    key = ("M", m.cell, ends, others, f"W at L {m.length_nm}")
+                    totals[key] += m.finger_width_nm * m.fingers * m.multiplier
+                case "pdk_resistor":
+                    r = device.pdk_resistor
+                    ends, others = frozenset((r.a, r.b)), (r.body,)
+                    key = ("R", r.cell, ends, others, f"W at L {r.length_nm}")
+                    totals[key] += r.width_nm * r.multiplier
+                case "pdk_diode":
+                    d = device.pdk_diode
+                    area = d.width_nm * d.length_nm // 1000
+                    perimeter = 2 * (d.width_nm + d.length_nm)
+                    totals[("D", d.cell, frozenset(), (d.a, d.c), "A")] += area
+                    totals[("D", d.cell, frozenset(), (d.a, d.c), "P")] += perimeter
+                case "pdk_capacitor":
+                    c = device.pdk_capacitor
+                    ends = frozenset((c.a, c.b))
+                    area = c.width_nm * c.length_nm // 1000
+                    perimeter = 2 * (c.width_nm + c.length_nm)
+                    totals[("C", c.cell, ends, (), "A")] += area * c.multiplier
+                    totals[("C", c.cell, ends, (), "P")] += perimeter * c.multiplier
+                case (
+                    "ideal_resistor"
+                    | "ideal_capacitor"
+                    | "ideal_inductor"
+                    | "voltage_source"
+                    | "current_source"
+                    | "vcvs"
+                    | "vccs"
+                    | "switch"
+                ):
+                    self.fail(f"{device.name}, a {kind}, is no block's device")
+                case _:
+                    assert_never(kind)
         return totals
 
     def _extracted(self, netlist: str) -> tuple[Counter[_Key], list[str]]:

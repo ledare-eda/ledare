@@ -191,7 +191,8 @@ fn remake(pdk: &Pdk, device: &Device) -> Option<Result<device::Kind, PdkError>> 
         | device::Kind::VoltageSource(_)
         | device::Kind::CurrentSource(_)
         | device::Kind::Vcvs(_)
-        | device::Kind::Vccs(_) => return None,
+        | device::Kind::Vccs(_)
+        | device::Kind::Switch(_) => return None,
     };
     Some(made)
 }

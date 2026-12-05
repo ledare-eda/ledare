@@ -153,7 +153,17 @@ pub fn kind(device: &Device) -> Found<&'static str> {
         Some(device::Kind::PdkResistor(_)) => Ok("resistor"),
         Some(device::Kind::PdkCapacitor(_)) => Ok("capacitor"),
         Some(device::Kind::PdkDiode(_)) => Ok("diode"),
-        _ => Err(no_pdk_device(&device.name)),
+        Some(
+            device::Kind::IdealResistor(_)
+            | device::Kind::IdealCapacitor(_)
+            | device::Kind::IdealInductor(_)
+            | device::Kind::VoltageSource(_)
+            | device::Kind::CurrentSource(_)
+            | device::Kind::Vcvs(_)
+            | device::Kind::Vccs(_)
+            | device::Kind::Switch(_),
+        )
+        | None => Err(no_pdk_device(&device.name)),
     }
 }
 
@@ -164,7 +174,17 @@ pub fn device_class(device: &Device) -> Found<&str> {
         Some(device::Kind::PdkResistor(r)) => Ok(&r.device_class),
         Some(device::Kind::PdkCapacitor(c)) => Ok(&c.device_class),
         Some(device::Kind::PdkDiode(d)) => Ok(&d.device_class),
-        _ => Err(no_pdk_device(&device.name)),
+        Some(
+            device::Kind::IdealResistor(_)
+            | device::Kind::IdealCapacitor(_)
+            | device::Kind::IdealInductor(_)
+            | device::Kind::VoltageSource(_)
+            | device::Kind::CurrentSource(_)
+            | device::Kind::Vcvs(_)
+            | device::Kind::Vccs(_)
+            | device::Kind::Switch(_),
+        )
+        | None => Err(no_pdk_device(&device.name)),
     }
 }
 
@@ -284,7 +304,14 @@ fn quantities_of(of: Kind, name: &str) -> Found<&'static [(&'static str, &'stati
         Kind::Mosfet => Ok(&MOSFET),
         Kind::PdkResistor | Kind::PdkCapacitor => Ok(&PASSIVE),
         Kind::PdkDiode => Ok(&DIODE),
-        _ => Err(no_pdk_device(name)),
+        Kind::IdealResistor
+        | Kind::IdealCapacitor
+        | Kind::IdealInductor
+        | Kind::VoltageSource
+        | Kind::CurrentSource
+        | Kind::Vcvs
+        | Kind::Vccs
+        | Kind::Switch => Err(no_pdk_device(name)),
     }
 }
 
@@ -297,7 +324,14 @@ fn figures_field(of: Kind) -> Option<&'static str> {
         Kind::PdkResistor => Some("resistors"),
         Kind::PdkCapacitor => Some("capacitors"),
         Kind::PdkDiode => Some("diodes"),
-        _ => None,
+        Kind::IdealResistor
+        | Kind::IdealCapacitor
+        | Kind::IdealInductor
+        | Kind::VoltageSource
+        | Kind::CurrentSource
+        | Kind::Vcvs
+        | Kind::Vccs
+        | Kind::Switch => None,
     }
 }
 
@@ -307,7 +341,14 @@ fn supply_bounds(of: Kind, field: &str) -> bool {
     match of {
         Kind::Mosfet => SUPPLY_BOUNDED.contains(&field),
         Kind::PdkResistor | Kind::PdkCapacitor | Kind::PdkDiode => true,
-        _ => false,
+        Kind::IdealResistor
+        | Kind::IdealCapacitor
+        | Kind::IdealInductor
+        | Kind::VoltageSource
+        | Kind::CurrentSource
+        | Kind::Vcvs
+        | Kind::Vccs
+        | Kind::Switch => false,
     }
 }
 
@@ -632,7 +673,14 @@ fn class_figures<'a>(
                 return Ok(ClassFigures::Passive(found));
             }
         }
-        _ => {}
+        Kind::IdealResistor
+        | Kind::IdealCapacitor
+        | Kind::IdealInductor
+        | Kind::VoltageSource
+        | Kind::CurrentSource
+        | Kind::Vcvs
+        | Kind::Vccs
+        | Kind::Switch => {}
     }
     Err(Fault::Voltages(format!(
         "the descriptor gives no voltage figures of class {name}'s {of} (signoff.voltages)"

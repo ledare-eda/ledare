@@ -273,6 +273,7 @@ fn spice_prefix(kind: Kind) -> &'static str {
         Kind::CurrentSource => "I",
         Kind::Vcvs => "E",
         Kind::Vccs => "G",
+        Kind::Switch => "B",
     }
 }
 
@@ -314,7 +315,8 @@ pub fn spice_name(device: &Device, pdk: Option<&Process>) -> Result<String, Stri
         | Kind::VoltageSource
         | Kind::CurrentSource
         | Kind::Vcvs
-        | Kind::Vccs => spice_prefix(kind),
+        | Kind::Vccs
+        | Kind::Switch => spice_prefix(kind),
     };
     Ok(format!("{prefix}{}", device.name))
 }
@@ -608,6 +610,14 @@ pub fn device_line(
                 ledare_literals::float(g.siemens)
             ))
         }
+        // ngspice's own switch is outside the DC refinement's device types,
+        // so a switch is to be a behavioural source of circuit.proto's law
+        // (proposals/fixture_switches.md, "The simulator"), which no deck
+        // carries yet.
+        Kind::Switch => Err(format!(
+            "device {} is a switch, which ngspice decks don't carry yet",
+            quoted(&device.name)
+        )),
     }
 }
 
@@ -645,7 +655,8 @@ pub fn device_units(device: &Device) -> Result<Option<(String, usize)>, String> 
         | Kind::VoltageSource
         | Kind::CurrentSource
         | Kind::Vcvs
-        | Kind::Vccs => Ok(None),
+        | Kind::Vccs
+        | Kind::Switch => Ok(None),
     }
 }
 

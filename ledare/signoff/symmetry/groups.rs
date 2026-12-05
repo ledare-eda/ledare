@@ -262,7 +262,8 @@ fn members<'a>(
         | Kind::VoltageSource
         | Kind::CurrentSource
         | Kind::Vcvs
-        | Kind::Vccs => return None,
+        | Kind::Vccs
+        | Kind::Switch => return None,
     };
     let first = devices::kind(found[0]);
     found
@@ -333,7 +334,19 @@ fn passive(member: &Device) -> ((&str, &str), i32) {
     match &member.kind {
         Some(device::Kind::PdkResistor(r)) => ((&r.a, &r.b), r.multiplier),
         Some(device::Kind::PdkCapacitor(c)) => ((&c.a, &c.b), c.multiplier),
-        _ => unreachable!("a group of resistors or capacitors"),
+        Some(
+            device::Kind::Mosfet(_)
+            | device::Kind::PdkDiode(_)
+            | device::Kind::IdealResistor(_)
+            | device::Kind::IdealCapacitor(_)
+            | device::Kind::IdealInductor(_)
+            | device::Kind::VoltageSource(_)
+            | device::Kind::CurrentSource(_)
+            | device::Kind::Vcvs(_)
+            | device::Kind::Vccs(_)
+            | device::Kind::Switch(_),
+        )
+        | None => unreachable!("a group of resistors or capacitors"),
     }
 }
 
@@ -354,7 +367,19 @@ pub fn unit_of(member: &Device) -> Device {
             c.a.clear();
             c.b.clear();
         }
-        _ => unreachable!("a unit of a resistor or a capacitor"),
+        Some(
+            device::Kind::Mosfet(_)
+            | device::Kind::PdkDiode(_)
+            | device::Kind::IdealResistor(_)
+            | device::Kind::IdealCapacitor(_)
+            | device::Kind::IdealInductor(_)
+            | device::Kind::VoltageSource(_)
+            | device::Kind::CurrentSource(_)
+            | device::Kind::Vcvs(_)
+            | device::Kind::Vccs(_)
+            | device::Kind::Switch(_),
+        )
+        | None => unreachable!("a unit of a resistor or a capacitor"),
     }
     unit
 }

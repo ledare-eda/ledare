@@ -365,6 +365,19 @@ modules {
       name: "G1"
       vccs { p: "a" n: "vss" cp: "a" cn: "vss" }
     }
+    devices {
+      name: "S1"
+      switch {
+        a: "a"
+        b: "vss"
+        cp: "a"
+        cn: "vss"
+        on: 1
+        off: 2
+        threshold: 0
+        width: 1
+      }
+    }
     intents {
       match {
         members: "Rid"
@@ -374,6 +387,7 @@ modules {
         members: "I1"
         members: "E1"
         members: "G1"
+        members: "S1"
         geometry: PROXIMITY
       }
     }

@@ -115,6 +115,10 @@ def _reach(
                 | "vccs"
             ):
                 pass
+            # A switch is a testbench's, and `gates` reads manufacturable
+            # modules alone, which place no testbench: no switch is a path.
+            case "switch":
+                pass
             case _:
                 assert_never(kind)
     for instance in module.netlist.instances:

@@ -157,6 +157,7 @@ message Device {
     CurrentSource current_source = 24;
     Vcvs vcvs = 25;
     Vccs vccs = 26;
+    Switch switch = 27;
   }
 }
 
@@ -322,6 +323,39 @@ message Vccs {
   string cp = 3;
   string cn = 4;
   double siemens = 5;
+}
+
+// Voltage-controlled switch: a resistance from `a` to `b` that its control,
+// v(cp, cn), sets. The resistance is `on` where the control is at least
+// `threshold + width / 2` and `off` where it is at most
+// `threshold - width / 2`. Between them, with
+// s = 1/2 + (v(cp, cn) - threshold) / width, the control's place in the band
+// from 0 to 1, its logarithm goes from ln(off) to ln(on) as 3 s^2 - 2 s^3,
+// whose slope is 0 at both ends:
+//
+//   ln(r) = ln(off) + (ln(on) - ln(off)) * (3 s^2 - 2 s^3).
+//
+// It has no state, no charge and no noise. Each simulator's compiler writes
+// this law in its own words. `on` and `off` are in ohms, `threshold` and
+// `width` in volts. A value that isn't set is 0, as proto3 reads it: a
+// threshold of 0 V is a switch's like any other, where an `on`, `off` or
+// `width` of 0 is refused. The bench format has no `switch` yet; its
+// planned element (docs/proposals/fixture_switches.md, step 3) is to require
+// all four values to be written, so that none has a default. The validators
+// hold each finite, `on` and `off` within 1 µΩ to 1e15 Ω, `off` at least
+// twice `on`, the threshold within 1 MV of 0, and `width` within 1 nV to
+// 1 MV and at least 1e-9 of the threshold's magnitude (docs/internal/decisions/
+// netlists_and_simulation.md, "A switch's law and its values' bounds are the
+// circuit's, ...").
+message Switch {
+  string a = 1;
+  string b = 2;
+  string cp = 3;
+  string cn = 4;
+  double on = 5;
+  double off = 6;
+  double threshold = 7;
+  double width = 8;
 }
 
 // What the schematic says must hold, as its declarations expand into it

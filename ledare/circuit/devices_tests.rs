@@ -4,7 +4,7 @@
 use super::*;
 use circuit_rust_proto::ledare::{
     CurrentSource, IdealCapacitor, IdealInductor, IdealResistor, Mosfet, PdkCapacitor, PdkDiode,
-    PdkResistor, Vccs, Vcvs, VoltageSource,
+    PdkResistor, Switch, Vccs, Vcvs, VoltageSource,
 };
 
 /// A value of each kind, empty, in `Kind::ALL`'s order.
@@ -21,6 +21,7 @@ fn values() -> Vec<device::Kind> {
         CurrentSource::default().into(),
         Vcvs::default().into(),
         Vccs::default().into(),
+        Switch::default().into(),
     ]
 }
 
@@ -47,6 +48,7 @@ fn a_kind_is_named_by_its_field() {
             "current_source",
             "vcvs",
             "vccs",
+            "switch",
         ]
     );
 }
@@ -98,12 +100,12 @@ fn the_ends_are_terminals() {
 }
 
 #[test]
-fn the_ideal_kinds_are_the_last_seven() {
+fn the_ideal_kinds_are_the_last_eight() {
     let ideal: Vec<bool> = Kind::ALL.iter().map(|kind| facts(*kind).ideal).collect();
     assert_eq!(
         ideal,
         [
-            false, false, false, false, true, true, true, true, true, true, true
+            false, false, false, false, true, true, true, true, true, true, true, true
         ]
     );
 }

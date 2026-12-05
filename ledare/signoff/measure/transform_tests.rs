@@ -472,7 +472,19 @@ fn a_passive_bench_drives_each_unit() {
                 c.a = net.to_string();
                 c.b = "gnd".to_string();
             }
-            _ => unreachable!("a passive unit"),
+            Some(
+                device::Kind::Mosfet(_)
+                | device::Kind::PdkDiode(_)
+                | device::Kind::IdealResistor(_)
+                | device::Kind::IdealCapacitor(_)
+                | device::Kind::IdealInductor(_)
+                | device::Kind::VoltageSource(_)
+                | device::Kind::CurrentSource(_)
+                | device::Kind::Vcvs(_)
+                | device::Kind::Vccs(_)
+                | device::Kind::Switch(_),
+            )
+            | None => unreachable!("a passive unit"),
         }
         found
     };

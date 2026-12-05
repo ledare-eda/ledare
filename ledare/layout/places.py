@@ -428,6 +428,7 @@ def units(
                 | "current_source"
                 | "vcvs"
                 | "vccs"
+                | "switch"
                 | None
             ):
                 continue

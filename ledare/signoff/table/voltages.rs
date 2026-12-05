@@ -865,7 +865,8 @@ fn rows_of(kind: &device::Kind) -> &'static [&'static str] {
         | device::Kind::VoltageSource(_)
         | device::Kind::CurrentSource(_)
         | device::Kind::Vcvs(_)
-        | device::Kind::Vccs(_) => &[],
+        | device::Kind::Vccs(_)
+        | device::Kind::Switch(_) => &[],
     }
 }
 

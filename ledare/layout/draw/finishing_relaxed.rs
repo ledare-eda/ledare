@@ -270,7 +270,8 @@ pub(crate) fn matched_nets_of(device: &circuit_rust_proto::ledare::Device) -> Ve
             | Kind::VoltageSource(_)
             | Kind::CurrentSource(_)
             | Kind::Vcvs(_)
-            | Kind::Vccs(_),
+            | Kind::Vccs(_)
+            | Kind::Switch(_),
         )
         | None => Vec::new(),
     }

@@ -1252,7 +1252,18 @@ pub fn fingers_of(device: &Device) -> i64 {
         Some(device::Kind::Mosfet(m)) => i64::from(m.fingers) * i64::from(m.multiplier),
         Some(device::Kind::PdkResistor(r)) => i64::from(r.multiplier),
         Some(device::Kind::PdkCapacitor(c)) => i64::from(c.multiplier),
-        _ => 1,
+        Some(
+            device::Kind::PdkDiode(_)
+            | device::Kind::IdealResistor(_)
+            | device::Kind::IdealCapacitor(_)
+            | device::Kind::IdealInductor(_)
+            | device::Kind::VoltageSource(_)
+            | device::Kind::CurrentSource(_)
+            | device::Kind::Vcvs(_)
+            | device::Kind::Vccs(_)
+            | device::Kind::Switch(_),
+        )
+        | None => 1,
     }
 }
 

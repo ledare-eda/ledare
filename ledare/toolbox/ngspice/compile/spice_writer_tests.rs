@@ -15,7 +15,7 @@ use buffa::{EnumValue, Message, MessageField};
 use circuit_rust_proto::ledare::{
     self as circuit_pb, Connection, CurrentSource, Device, ExternalSpice, IdealCapacitor,
     IdealInductor, IdealResistor, Instance, Module, Mosfet, Netlist, Package, PdkCapacitor,
-    PdkDiode, PdkResistor, PiecewiseLinear, Port, Pulse, Sine, SourceValue, Vccs, Vcvs,
+    PdkDiode, PdkResistor, PiecewiseLinear, Port, Pulse, Sine, SourceValue, Switch, Vccs, Vcvs,
     VoltageSource, device, module, piecewise_linear, port, source_value,
 };
 use external_spice::Spice;
@@ -586,6 +586,30 @@ fn all_device_kinds_mosfets_passives_diodes_and_refusals() {
     assert_eq!(
         device_units(&gf_c).unwrap(),
         Some(("cap_mim_2f0fF".into(), 2))
+    );
+
+    // A switch is named as the behavioural source that it is to be
+    // written as, has no units, and is refused, by its name, until a deck
+    // carries it.
+    let switch = dev(
+        "1",
+        device::Kind::Switch(Box::new(Switch {
+            a: "a".into(),
+            b: "b".into(),
+            cp: "c".into(),
+            cn: "d".into(),
+            on: 1e3,
+            off: 1e12,
+            threshold: 0.5,
+            width: 0.1,
+            ..Default::default()
+        })),
+    );
+    assert_eq!(spice_name(&switch, None).unwrap(), "B1");
+    assert_eq!(device_units(&switch).unwrap(), None);
+    assert_eq!(
+        device_line(&switch, &nets, None).unwrap_err(),
+        "device '1' is a switch, which ngspice decks don't carry yet"
     );
 
     // Refusals: missing kind, missing PDK, unknown cells, non-positive share.

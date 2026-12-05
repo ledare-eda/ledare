@@ -978,7 +978,8 @@ pub fn passive_values(unit: &Device, result: &Analysis) -> Result<(f64, f64), Ra
             | Kind::VoltageSource
             | Kind::CurrentSource
             | Kind::Vcvs
-            | Kind::Vccs => {
+            | Kind::Vccs
+            | Kind::Switch => {
                 return Err(Raised::new(
                     Class::ValueError,
                     format!("{} has no units to compare", kind.name()),

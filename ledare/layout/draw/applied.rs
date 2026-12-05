@@ -1173,7 +1173,22 @@ fn exclude_fill(
             .find(|d| d.name == *member)
             .is_some_and(|d| {
                 use circuit_rust_proto::ledare::device::Kind;
-                matches!(d.kind, Some(Kind::PdkResistor(_) | Kind::PdkCapacitor(_)))
+                match &d.kind {
+                    Some(Kind::PdkResistor(_) | Kind::PdkCapacitor(_)) => true,
+                    Some(
+                        Kind::Mosfet(_)
+                        | Kind::PdkDiode(_)
+                        | Kind::IdealResistor(_)
+                        | Kind::IdealCapacitor(_)
+                        | Kind::IdealInductor(_)
+                        | Kind::VoltageSource(_)
+                        | Kind::CurrentSource(_)
+                        | Kind::Vcvs(_)
+                        | Kind::Vccs(_)
+                        | Kind::Switch(_),
+                    )
+                    | None => false,
+                }
             });
         if !blocks.contains(member) && !sensitive {
             return Err(Failure::Refused(format!(
