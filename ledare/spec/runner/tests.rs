@@ -265,6 +265,125 @@ fn a_driver_chains_a_gate_of_several_inputs_through_the_one_that_it_names() {
 }
 
 #[test]
+fn a_chains_nets_are_named_apart_from_its_gates_ports_in_any_case() {
+    // A gate's input N1 is the net n1 to ngspice, which lowercases its
+    // deck: the chain's first net between copies is named past it.
+    let port = |name: &str, direction: port::Direction, role: port::Role| Port {
+        name: name.to_string(),
+        direction: buffa::EnumValue::from(direction),
+        role: buffa::EnumValue::from(role),
+        ..Default::default()
+    };
+    let gate = Package {
+        top: "nand2".to_string(),
+        modules: vec![Module {
+            name: "nand2".to_string(),
+            kind: buffa::EnumValue::from(module::Kind::MANUFACTURABLE),
+            ports: vec![
+                port("a", port::Direction::INPUT, port::Role::SIGNAL),
+                port("N1", port::Direction::INPUT, port::Role::SIGNAL),
+                port("y", port::Direction::OUTPUT, port::Role::SIGNAL),
+                port("vdd", port::Direction::INOUT, port::Role::SUPPLY),
+                port("vss", port::Direction::INOUT, port::Role::GROUND),
+            ],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let chain = crate::testbench::driver(&gate, "nand2", Some("a")).expect("a chain");
+    let Some(module::Body::Netlist(copies)) = &chain.body else {
+        panic!("a chain of no netlist");
+    };
+    assert_eq!(
+        copies.nets,
+        ["N1", "a", "n1_", "n2", "n3", "vdd", "vss", "y"]
+    );
+    let lowered: std::collections::BTreeSet<String> =
+        copies.nets.iter().map(|net| net.to_lowercase()).collect();
+    assert_eq!(lowered.len(), copies.nets.len());
+}
+
+#[test]
+fn a_testbench_refuses_a_driver_that_names_no_input_before_its_open_pins() {
+    // A NAND's driver of the earlier spelling, `driver(dut())`, its copies'
+    // b left open: the runner says to name the input, as the checker does,
+    // rather than only that b is on no net.
+    let nand = Module {
+        name: "nand2_0123456789ab".to_string(),
+        kind: buffa::EnumValue::from(module::Kind::MANUFACTURABLE),
+        ports: ["a", "b", "y", "vdd", "vss"]
+            .map(|name| Port {
+                name: name.to_string(),
+                ..Default::default()
+            })
+            .to_vec(),
+        body: Some(module::Body::Netlist(Box::default())),
+        ..Default::default()
+    };
+    let dut = compile::Fixture {
+        testbench: MessageField::some(Package {
+            top: nand.name.clone(),
+            modules: vec![nand],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let text = r#"driven = fixture(
+    ground = "vss",
+    elements = {
+        "VDD": vsource(q("1 V"), at = (4, 4)),
+        "VIN": vsource(q("0 V"), at = (4, 14)),
+        "XDRIVER": driver(dut(), at = (16, 10)),
+        "DUT": dut(at = (28, 10)),
+    },
+    wires = [
+        wire("src", ["VIN.p", "XDRIVER.a"]),
+        wire("a", ["XDRIVER.y", x(22), "DUT.a"]),
+    ],
+    labels = [
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "XDRIVER.vdd"),
+        label("vdd", at = "DUT.vdd"),
+        label("vdd", at = "DUT.b"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VIN.n"),
+        label("vss", at = "XDRIVER.vss"),
+        label("vss", at = "DUT.vss"),
+        label("y", at = "DUT.y"),
+    ],
+)
+
+bench(
+    measurements = {
+        "levels": operating_point(driven, voltages = ["y"]),
+    },
+)
+"#;
+    let bench = read_bench(text).expect("the bench reads");
+    let pool = pool();
+    let messages = messages(&pool);
+    let none = BTreeMap::new();
+    let formulas = no_formulas();
+    let values = Values::new(&formulas, "test.bench");
+    let at = condition("tt", 1.0);
+    let scope = Scope {
+        messages: &messages,
+        condition: &at,
+        vdd: 1.0,
+        local: &none,
+        formulas: &values,
+        block: None,
+    };
+    assert_eq!(
+        built(&bench.fixtures[0], &scope, &dut, "test.bench").err(),
+        Some(
+            "test.bench: driven's XDRIVER: a driver chains copies of nand2_0123456789ab through one input, and nand2_0123456789ab's inputs are a and b: name the one that the copies chain, as input = \"a\""
+                .to_string()
+        )
+    );
+}
+
+#[test]
 fn an_inverters_chain_is_the_module_that_it_was() {
     // Its ports a, y, vdd and vss, its copies on a, n1, n2, n3 and y: the
     // chain of a gate of one input, named or not, is one module, so that an

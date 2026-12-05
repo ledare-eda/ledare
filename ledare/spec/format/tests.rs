@@ -2042,6 +2042,62 @@ fn a_driver_chains_a_gate_of_several_inputs_through_the_one_that_it_names() {
             "{driver}"
         );
     }
+    // A child of several inputs, chained through b, its copies' a held:
+    // the checker reads the child's ports from the schema, and the hooks'
+    // stripping of the fixture's geometry keeps the held pin's net.
+    let child_ports = [
+        ("a", "INPUT", "SIGNAL"),
+        ("b", "INPUT", "SIGNAL"),
+        ("y", "OUTPUT", "SIGNAL"),
+        ("vdd", "INOUT", "SUPPLY"),
+        ("vss", "INOUT", "GROUND"),
+    ]
+    .map(|(name, direction, role)| (name.to_string(), direction.to_string(), role.to_string()))
+    .to_vec();
+    let parent = Schema::new(
+        descriptors(),
+        "ledare.format_test.TestParameters",
+        "ledare.format_test.TestRequirements",
+        "ledare.Condition",
+        types(),
+        &["a", "y", "vdd", "vss"].map(String::from),
+    )
+    .expect("a gate's schema")
+    .with_children([("X1".to_string(), child_ports)]);
+    let child = driven("driver(dut(\"X1\"), input = \"b\", at = (16, 10))")
+        .replace(
+            "wire(\"src\", [\"VIN.p\", \"XDRIVER.a\"]),",
+            "wire(\"src\", [\"VIN.p\", \"XDRIVER.b\"]),",
+        )
+        .replace(
+            "        label(\"y\", at = \"DUT.y\"),",
+            "        label(\"y\", at = \"DUT.y\"),\n        label(\"vdd\", at = \"XDRIVER.a\"),",
+        );
+    let read = read_bench(&child).expect("it reads");
+    crate::print_tests::round_trips_bench(&read);
+    assert_eq!(check_bench(&read, &parent), Vec::new());
+    let mut stripped = read.fixtures[0].clone();
+    crate::geometry::strip_fixture_geometry(&mut stripped).expect("it strips");
+    let held: Vec<(&str, &str)> = stripped
+        .labels
+        .iter()
+        .filter_map(|label| match &label.at {
+            Some(crate::model::label::At::Pin(pin)) if pin.part == "XDRIVER" => {
+                Some((pin.pin.as_str(), label.net.as_str()))
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        held,
+        [
+            ("a", "vdd"),
+            ("b", "src"),
+            ("y", "a"),
+            ("vdd", "vdd"),
+            ("vss", "vss")
+        ]
+    );
     // A gate of one input may name it, and nothing else.
     let inverter = driven("driver(dut(), input = \"a\", at = (16, 10))");
     let read = read_bench(&inverter).expect("it reads");

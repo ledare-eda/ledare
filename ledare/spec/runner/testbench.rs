@@ -89,6 +89,28 @@ pub fn built(
     for element in &fixture.elements {
         let _ = kind(element).ok_or_else(|| format!("{name}'s {} has no kind", element.name))?;
     }
+    // Each driver's chain, before the fixture's nets: a gate that it can't
+    // chain, one of several inputs that names none among them, is refused
+    // with what to write, as the checker refuses it, rather than as the
+    // pins that its fixture leaves open.
+    let mut chains_by_element: BTreeMap<String, Module> = BTreeMap::new();
+    for element in &fixture.elements {
+        if let Some(element::Kind::Driver(found)) = &element.kind {
+            let child = found
+                .gate
+                .as_option()
+                .map_or("", |gate| gate.child.as_str());
+            let gate = gate_module(package, child)
+                .map_err(|why| format!("{file}: {name}'s {}: {why}", element.name))?;
+            let chain = driver(
+                package,
+                &gate,
+                found.input.as_option().map(|input| input.name.as_str()),
+            )
+            .map_err(|why| format!("{file}: {name}'s {}: {why}", element.name))?;
+            chains_by_element.insert(element.name.clone(), chain);
+        }
+    }
     // A driver's pins are its gate's ports, the block's or its child's.
     let gates = |child: &str| -> Option<Vec<String>> {
         let gate = gate_module(package, child).ok()?;
@@ -153,19 +175,10 @@ pub fn built(
                     ..Default::default()
                 });
             }
-            Some(element::Kind::Driver(found)) => {
-                let child = found
-                    .gate
-                    .as_option()
-                    .map_or("", |gate| gate.child.as_str());
-                let gate = gate_module(package, child)
-                    .map_err(|why| format!("{file}: {name}'s {}: {why}", element.name))?;
-                let chain = driver(
-                    package,
-                    &gate,
-                    found.input.as_option().map(|input| input.name.as_str()),
-                )
-                .map_err(|why| format!("{file}: {name}'s {}: {why}", element.name))?;
+            Some(element::Kind::Driver(_)) => {
+                let chain = chains_by_element
+                    .remove(&element.name)
+                    .expect("each driver's chain is built before the fixture's nets");
                 let mut connections = Vec::new();
                 for pin in &chain.ports {
                     connections.push(Connection {
@@ -587,10 +600,12 @@ pub fn driver(package: &Package, gate: &str, input: Option<&str>) -> Result<Modu
     )?;
     let pins = spec_format::driver_pins(&ports);
     // The nets between the copies, `n1` to `n3`, each named apart from the
-    // gate's ports, which are the chain's.
+    // gate's ports, which are the chain's, as SPICE reads names, whatever
+    // their case: a port `N1` is the net `n1` to ngspice, which lowercases
+    // its deck.
     let between = |k: usize| {
         let mut net = format!("n{k}");
-        while pins.contains(&net) {
+        while pins.iter().any(|pin| pin.to_lowercase() == net) {
             net.push('_');
         }
         net

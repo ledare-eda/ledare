@@ -3576,26 +3576,32 @@ had, byte for byte, so its module's name and its testbench are unchanged
 (runner_test, `an_inverters_chain_is_the_module_that_it_was`;
 `//ledare/spec:data_spec_test`). A fixture's picture draws the driver as a
 triangle of its gate's inputs ("A fixture's picture uses `.schi`'s grid, ...").
-Where the caller has no circuit of the gate, the spec's hooks, or the checker of
-a child whose ports its schema lacks, or the gate's ports aren't a gate's, which
+In the fixture's connectivity and the hooks' stripping of its geometry, where
+the caller has no circuit of the gate, the spec's hooks, or the checker of a
+child whose ports its schema lacks, or the gate's ports aren't a gate's, which
 the driver's own check refuses, the driver's pins are those that the fixture's
-wires and labels name of it (`element_pins`), so that one fault is one message.
-`//ledare/tests/gate_driver_test` simulates a NAND2 driven through each input,
-which times its delays only where the chain passes the source's edge; measured
-on the downstream NAND2 and NOR2 on gf180mcuD, at their worst corners (a probe,
-outside git): the NAND2's output forward-biases its PMOS's drain junction by
-0.197 V from the bench's 20 ps edges, 0.096 V from the 100 ps ramp and 0.069 V
-from four copies, against a figure of 0.1 V; the NOR2's series node by 0.57 V,
-0.24 V and 0.15 V; and the copies kick the block's own input past the supply, by
-0.10 V and 0.19 V, which an ideal source, a ramp's too, holds at the rails. A
-gate whose output no one input drives combinationally, a flip-flop's clock, has
-no chain of its copies; its activity keeps the bench's edges until a decision
-says what drives it. *Rejected:* the held inputs as the driver's keywords,
-`high = ["b"]` and `low = ["b"]`, on the chain's own rails, its pins `a`, `y`,
-`vdd` and `vss` whatever the gate, as this change first had it (where an input
-is held would be written twice, a keyword for the copies and a wire for the
-block, which nothing holds alike; the chained input would be the one left
-unnamed; and the pin `a` would feed whichever input that is);
+wires and labels name of it (`element_pins`), so that one fault is one message;
+a picture, which draws the gate's pins, refuses such a gate instead. The runner
+builds each driver's chain before it resolves the fixture's nets, so that a gate
+of several inputs that names none is refused with what to write there too,
+rather than as the pins that the fixture leaves open; and it names the nets
+between the copies apart from the gate's ports as SPICE reads them, whatever
+their case. `//ledare/tests/gate_driver_test` simulates a NAND2 driven through
+each input, which times its delays only where the chain passes the source's
+edge; measured on the downstream NAND2 and NOR2 on gf180mcuD, at their worst
+corners (a probe, outside git): the NAND2's output forward-biases its PMOS's
+drain junction by 0.197 V from the bench's 20 ps edges, 0.096 V from the 100 ps
+ramp and 0.069 V from four copies, against a figure of 0.1 V; the NOR2's series
+node by 0.57 V, 0.24 V and 0.15 V; and the copies kick the block's own input
+past the supply, by 0.10 V and 0.19 V, which an ideal source, a ramp's too,
+holds at the rails. A gate whose output no one input drives combinationally, a
+flip-flop's clock, has no chain of its copies; its activity keeps the bench's
+edges until a decision says what drives it. *Rejected:* the held inputs as the
+driver's keywords, `high = ["b"]` and `low = ["b"]`, on the chain's own rails,
+its pins `a`, `y`, `vdd` and `vss` whatever the gate, as this change first had
+it (where an input is held would be written twice, a keyword for the copies and
+a wire for the block, which nothing holds alike; the chained input would be the
+one left unnamed; and the pin `a` would feed whichever input that is);
 `held = {"b": "vdd"}` (the same, and a dict of strings that name pins as
 values); the levels inferred from the gate (no port states which level enables
 it); the gate's output and rails found by their ports' kinds, of any name (a
