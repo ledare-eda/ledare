@@ -3581,7 +3581,9 @@ the caller has no circuit of the gate, the spec's hooks, or the checker of a
 child whose ports its schema lacks, or the gate's ports aren't a gate's, which
 the driver's own check refuses, the driver's pins are those that the fixture's
 wires and labels name of it (`element_pins`), so that one fault is one message;
-a picture, which draws the gate's pins, refuses such a gate instead. The runner
+a picture, which draws the gate's pins, holds the gate as the checker and the
+runner do, by its ports' directions and roles where its circuit states them
+(`chained_input`), and refuses what they refuse rather than draw it. The runner
 builds each driver's chain before it resolves the fixture's nets, so that a gate
 of several inputs that names none is refused with what to write there too,
 rather than as the pins that the fixture leaves open; and it names the nets

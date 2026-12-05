@@ -384,6 +384,143 @@ bench(
 }
 
 #[test]
+fn a_testbench_chains_a_childs_copies_through_the_childs_own_ports() {
+    // A block of ports a, y, vdd and vss whose child X1 is a gate of two
+    // inputs, a and b: `driver(dut("X1"), input = "b")` chains the child's
+    // module by the child's ports, the driver's pins a, b, y, vdd and vss,
+    // its a held where the fixture holds it, not the block's four.
+    let port = |name: &str| Port {
+        name: name.to_string(),
+        direction: buffa::EnumValue::from(match name {
+            "y" => port::Direction::OUTPUT,
+            "vdd" | "vss" => port::Direction::INOUT,
+            _ => port::Direction::INPUT,
+        }),
+        role: buffa::EnumValue::from(match name {
+            "vdd" => port::Role::SUPPLY,
+            "vss" => port::Role::GROUND,
+            _ => port::Role::SIGNAL,
+        }),
+        ..Default::default()
+    };
+    let gate = Module {
+        name: "nand2_0123456789ab".to_string(),
+        kind: buffa::EnumValue::from(module::Kind::MANUFACTURABLE),
+        ports: ["a", "b", "y", "vdd", "vss"].map(port).to_vec(),
+        body: Some(module::Body::Netlist(Box::default())),
+        ..Default::default()
+    };
+    let parent = Module {
+        name: "and2_0123456789ab".to_string(),
+        kind: buffa::EnumValue::from(module::Kind::MANUFACTURABLE),
+        ports: ["a", "y", "vdd", "vss"].map(port).to_vec(),
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            instances: vec![Instance {
+                name: "X1".to_string(),
+                module: gate.name.clone(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let dut = compile::Fixture {
+        testbench: MessageField::some(Package {
+            top: parent.name.clone(),
+            modules: vec![gate, parent],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let text = r#"driven = fixture(
+    ground = "vss",
+    elements = {
+        "VDD": vsource(q("1 V"), at = (4, 4)),
+        "VIN": vsource(q("0 V"), at = (4, 14)),
+        "XDRIVER": driver(dut("X1"), input = "b", at = (16, 10)),
+        "DUT": dut(at = (28, 10)),
+    },
+    wires = [
+        wire("src", ["VIN.p", "XDRIVER.b"]),
+        wire("a", ["XDRIVER.y", x(22), "DUT.a"]),
+    ],
+    labels = [
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "XDRIVER.vdd"),
+        label("vdd", at = "XDRIVER.a"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VIN.n"),
+        label("vss", at = "XDRIVER.vss"),
+        label("vss", at = "DUT.vss"),
+        label("y", at = "DUT.y"),
+    ],
+)
+
+bench(
+    measurements = {
+        "levels": operating_point(driven, voltages = ["y"]),
+    },
+)
+"#;
+    let bench = read_bench(text).expect("the bench reads");
+    let pool = pool();
+    let messages = messages(&pool);
+    let none = BTreeMap::new();
+    let formulas = no_formulas();
+    let values = Values::new(&formulas, "test.bench");
+    let at = condition("tt", 1.0);
+    let scope = Scope {
+        messages: &messages,
+        condition: &at,
+        vdd: 1.0,
+        local: &none,
+        formulas: &values,
+        block: None,
+    };
+    let found = built(&bench.fixtures[0], &scope, &dut, "test.bench").expect("the testbench");
+    let package = found.testbench.as_option().expect("a testbench");
+    let top = package
+        .modules
+        .iter()
+        .find(|found| found.name == package.top)
+        .expect("its top");
+    let placed = netlist(top)
+        .instances
+        .iter()
+        .find(|instance| instance.name == "XDRIVER")
+        .expect("the driver");
+    let pins: Vec<(&str, &str)> = placed
+        .connections
+        .iter()
+        .map(|c| (c.port.as_str(), c.net.as_str()))
+        .collect();
+    assert_eq!(
+        pins,
+        [
+            ("a", "vdd"),
+            ("b", "src"),
+            ("vdd", "vdd"),
+            ("vss", GROUND),
+            ("y", "a")
+        ]
+    );
+    let chain = package
+        .modules
+        .iter()
+        .find(|found| found.name == placed.module)
+        .expect("the chain");
+    let ports: Vec<&str> = chain.ports.iter().map(|p| p.name.as_str()).collect();
+    assert_eq!(ports, ["a", "b", "y", "vdd", "vss"]);
+    assert!(
+        netlist(chain)
+            .instances
+            .iter()
+            .all(|copy| copy.module == "nand2_0123456789ab")
+    );
+}
+
+#[test]
 fn an_inverters_chain_is_the_module_that_it_was() {
     // Its ports a, y, vdd and vss, its copies on a, n1, n2, n3 and y: the
     // chain of a gate of one input, named or not, is one module, so that an

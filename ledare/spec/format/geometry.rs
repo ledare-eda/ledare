@@ -21,7 +21,7 @@ use crate::model::{
 };
 use crate::print::{canonical_expression, print_bench};
 use crate::read::read_bench;
-use crate::roles::{ElementKind, driver_pins, gate_named};
+use crate::roles::{ElementKind, chained_input, driver_pins, gate_named};
 use crate::transient;
 
 /// Axis along which [`shift_bench`] moves coordinates.
@@ -595,6 +595,33 @@ fn module_ports(package: &Package, name: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// The direction and role of each port of `package`'s module `name`, by
+/// its name, as circuit.proto names them, `INPUT` and `SIGNAL`, of each
+/// port whose circuit states both; none of a module that it lacks.
+fn module_port_kinds(package: &Package, name: &str) -> BTreeMap<String, (String, String)> {
+    let Some(module) = package.modules.iter().find(|m| m.name == name) else {
+        return BTreeMap::new();
+    };
+    module
+        .ports
+        .iter()
+        .filter_map(|port| {
+            let direction = port
+                .direction
+                .as_known()
+                .filter(|known| *known != circuit_port::Direction::DIRECTION_UNSPECIFIED)?;
+            let role = port
+                .role
+                .as_known()
+                .filter(|known| *known != circuit_port::Role::ROLE_UNSPECIFIED)?;
+            Some((
+                port.name.clone(),
+                (format!("{direction:?}"), format!("{role:?}")),
+            ))
+        })
+        .collect()
+}
+
 fn build_part_inputs(
     fixture: &Fixture,
     package: &Package,
@@ -660,27 +687,42 @@ fn build_part_inputs(
                         continue;
                     }
                 };
+                // The gate as the checker and the runner hold it, by its
+                // ports' names and, where its circuit states them, their
+                // directions and roles (`chained_input`), so that a picture
+                // draws no driver that they refuse.
+                let ports = module_ports(package, &gate_mod);
+                let kinds = module_port_kinds(package, &gate_mod);
+                let (gate, owner) = if child.is_empty() {
+                    (
+                        "the block under test".to_string(),
+                        "the block's".to_string(),
+                    )
+                } else {
+                    (
+                        format!("the block under test's child {child}"),
+                        format!("{child}'s"),
+                    )
+                };
+                if let Err(why) = chained_input(
+                    &elem.name,
+                    &gate,
+                    &owner,
+                    &ports,
+                    &kinds,
+                    drv.input.as_option().map(|input| input.name.as_str()),
+                ) {
+                    errors.push(Diagnostic::new(File::Bench, At::of(&elem.place), why));
+                    continue;
+                }
                 // Its pins, the gate's ports, and its triangle, of the
                 // gate's inputs: an inverter's is the symbol `bench:driver`.
-                let pins = driver_pins(&module_ports(package, &gate_mod));
+                let pins = driver_pins(&ports);
                 let inputs: Vec<String> = pins
                     .iter()
                     .filter(|pin| !["y", "vdd", "vss"].contains(&pin.as_str()))
                     .cloned()
                     .collect();
-                if !gate_named(&pins) {
-                    errors.push(Diagnostic::new(
-                        File::Bench,
-                        At::of(&elem.place),
-                        format!(
-                            "{}: a driver chains copies of a logic gate by its ports, its inputs, y, vdd and vss, and {}'s are {}",
-                            elem.name,
-                            display_module_name(&gate_mod),
-                            crate::diagnostic::listed(&module_ports(package, &gate_mod))
-                        ),
-                    ));
-                    continue;
-                }
                 let symbol_id = if inputs == ["a"] {
                     "bench:driver".to_string()
                 } else {
