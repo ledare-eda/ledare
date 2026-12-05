@@ -7600,6 +7600,33 @@ fn boundary_bvh_sparse_hit_collection_covers_pruned_siblings() {
         s_spent >= 59,
         "expected >= 59 charged steps covering 31 straddle pops + 28 search ops, got {s_spent}"
     );
+
+    // Zero-hit 2-segment query: 4 endpoint comparisons + 1 canonical pop +
+    // 2 perpendicular partition comparisons + 1 prefix-max check = 8 ops;
+    // 7 work units must refuse and 8 must succeed with 0 left.
+    let mut z_slots = 1_000usize;
+    let mut z_build = 1_000usize;
+    let (v_zero, _) = crate::mesh::strip_bvh::BoundaryBvh::build_merged_pair_budgeted(
+        vec![(1, 0, 1), (2, 0, 1)],
+        Vec::new(),
+        &mut z_slots,
+        &mut z_build,
+    )
+    .expect("zero-hit bvh");
+    let mut z_out = Vec::new();
+    let mut z_work7 = 7usize;
+    assert!(
+        !v_zero.collect_vertical_in_scaled_budgeted(0, 2, 2, 3, 0, &mut z_out, &mut z_work7),
+        "7 work units must refuse 8-op zero-hit query"
+    );
+    assert_eq!(z_work7, 0);
+    let mut z_work8 = 8usize;
+    assert!(
+        v_zero.collect_vertical_in_scaled_budgeted(0, 2, 2, 3, 0, &mut z_out, &mut z_work8),
+        "8 work units must cover zero-hit query including prefix-max check"
+    );
+    assert_eq!(z_work8, 0);
+    assert!(z_out.is_empty());
 }
 
 /// `refine_pin_exit_leaves` must gate allocation on remaining work and node
@@ -7617,12 +7644,13 @@ fn refine_pin_exit_leaves_gates_reservation_on_budgets() {
     let one_root_leaf = vec![(frame.root_depth, 0u128, 0u128)];
 
     // Zero work left refuses immediately before allocating `out`.
+    let one_clone = one_root_leaf.clone();
     let mut allocated_zero_work = super::MOST_QUADTREE_NODES;
     let mut work_zero = 0usize;
     let (res_zero_work, held_zero_work) = crate::tests::peak_of(|| {
         super::refine_pin_exit_leaves(
             &mut frame,
-            one_root_leaf.clone(),
+            one_clone,
             &features,
             &mut allocated_zero_work,
             &mut work_zero,
@@ -7663,6 +7691,54 @@ fn refine_pin_exit_leaves_gates_reservation_on_budgets() {
     assert!(
         held_full_nodes < 128 << 10,
         "full-node pin-exit refinement over-reserved {held_full_nodes} bytes"
+    );
+
+    // N = 1024 leaves (1023 non-root + 1 root) with only 1 work unit left must
+    // refuse before scanning all N leaves or allocating an N-element `out`.
+    let mut many_leaves: Vec<super::QtKey> = (0..1023u128).map(|i| (0u32, i, 0u128)).collect();
+    many_leaves.push((frame.root_depth, 0, 0));
+    let many_for_scan = many_leaves.clone();
+    let mut alloc_scan = 0usize;
+    let mut work_one = 1usize;
+    let (res_scan, held_scan) = crate::tests::peak_of(|| {
+        super::refine_pin_exit_leaves(
+            &mut frame,
+            many_for_scan,
+            &features,
+            &mut alloc_scan,
+            &mut work_one,
+        )
+    });
+    assert!(matches!(
+        res_scan,
+        Err(crate::mesh::MeshError::Memory(
+            crate::mesh::MeshMemoryError::QuadtreeNodes { .. }
+        ))
+    ));
+    assert_eq!(work_one, 0);
+    assert!(
+        held_scan < 4096,
+        "1-work pin-exit refinement allocated {held_scan} bytes on 1024-leaf input"
+    );
+
+    // With rem_nodes = 4 on N = 1024 leaves (1 root leaf refining into 4
+    // children), `reserve_exact` must grow `out` capacity to exact 1027 rather
+    // than doubling to 2048.
+    let mut alloc_rem4 = super::MOST_QUADTREE_NODES - 4;
+    let mut work_rem4 = 100_000usize;
+    let out_rem4 = super::refine_pin_exit_leaves(
+        &mut frame,
+        many_leaves,
+        &features,
+        &mut alloc_rem4,
+        &mut work_rem4,
+    )
+    .expect("rem_nodes=4 succeeds");
+    assert_eq!(out_rem4.len(), 1027);
+    assert_eq!(
+        out_rem4.capacity(),
+        1027,
+        "reserve_exact must not double capacity past exact headroom"
     );
 }
 

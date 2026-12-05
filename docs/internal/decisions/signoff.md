@@ -5127,26 +5127,29 @@ and 270° concave corners) under explicit pre-allocation budgets
   `MeshMemoryError::Cells` (`CellCount::Exact`) so preflight decisions and
   diagnostic counts stay exact past `2^53` and bit-for-bit invariant under
   `D_4`. Top-down quadtree refinement, capacity-gated wave-synchronous pin-exit
-  refinement (reserving only existing leaves before checking work and node
-  headroom), multi-pin bisection (checking combined post-split cell counts
-  before reserving replacement buffers), pin-`Face` isolation, and
-  wave-synchronous 2:1 balancing (metering leaf-index setup, neighbor scans,
-  final sorting, and remaining work/node capacity before reserving split-child
-  buffers) meter every `StripBvh`, `Point2dBvh`, and `BoundaryBvh` query against
-  `MOST_QUADTREE_NODES` using level-by-level `D_4`-symmetric BFS and exact
-  `D_4`-invariant `O(log^2 N)` range-tree query bounds (including pruned-sibling
-  and prefix-boundary pops in `SegLevelTree::collect_in_int_range_budgeted` and
-  all `count`/`collect`/`update` passes across covered union-sweep queries),
-  while bucketed leaf clipping deducts both succeeded and failed retry-share
-  work from the bucket's remaining budget and refuses immediately if per-leaf
-  share fails to grow; empty nodes disjoint from `U` are discarded immediately
-  via the smaller of `H_strips`/`V_strips`. Intersecting nodes with `H > h_fine`
-  subdivide when `H > h_coarse = 2^K * h_fine`, when `w_local(Q) < W_FACTOR * H`
-  (queried symmetrically from `H_strips` and `V_strips` BVHs annotated with
-  subtree minimum strip width), or within fixed physical halos: `h_fine` around
-  pin exits and concave union corners, size-adaptive `h_cut(B)` around
-  cut-footprint exteriors queried via four directed level-indexed orthogonal
-  range-segment trees (`cut_{left,right,bottom,top}_edges`, proving
+  refinement (charging the full leaf scan before inspecting leaves, reserving
+  only existing leaves before checking work and node headroom, and growing child
+  capacity via `reserve_exact`), multi-pin bisection (checking combined
+  post-split cell counts before reserving replacement buffers), pin-`Face`
+  isolation, and wave-synchronous 2:1 balancing (metering leaf-index setup,
+  neighbor scans, final sorting, and remaining work/node capacity before
+  reserving split-child buffers) meter every `StripBvh`, `Point2dBvh`, and
+  `BoundaryBvh` query against `MOST_QUADTREE_NODES` using level-by-level
+  `D_4`-symmetric BFS and exact `D_4`-invariant `O(log^2 N)` range-tree query
+  bounds (including canonical-node discovery, per-node prefix-maximum checks,
+  pruned-sibling and prefix-boundary pops in
+  `SegLevelTree::collect_in_int_range_budgeted`, and event-scan plus
+  `count`/`collect`/`update` passes across union-sweep levels), while bucketed
+  leaf clipping deducts both succeeded and failed retry-share work from the
+  bucket's remaining budget and refuses immediately if per-leaf share fails to
+  grow; empty nodes disjoint from `U` are discarded immediately via the smaller
+  of `H_strips`/`V_strips`. Intersecting nodes with `H > h_fine` subdivide when
+  `H > h_coarse = 2^K * h_fine`, when `w_local(Q) < W_FACTOR * H` (queried
+  symmetrically from `H_strips` and `V_strips` BVHs annotated with subtree
+  minimum strip width), or within fixed physical halos: `h_fine` around pin
+  exits and concave union corners, size-adaptive `h_cut(B)` around cut-footprint
+  exteriors queried via four directed level-indexed orthogonal range-segment
+  trees (`cut_{left,right,bottom,top}_edges`, proving
   `R ∩ (Q ± h_cut) != ∅ ∧ ¬(R ⊇ Q)` in worst-case `O(log^2 N)` even across
   alternating cuts spanning an empty gap while excluding cut interiors in
   `O(log^2 N)`), and size-adaptive `h_face(F)` along `∂F` queried via
@@ -5236,9 +5239,12 @@ and 270° concave corners) under explicit pre-allocation budgets
   the final root graph using line-straddling BVH queries, whole-section
   `{D_L, D_H}` tie handling (charging `max(|D_L|, |D_H|)` on collapsed pairs),
   two-pass piece-wide diagonal and face accounting (evaluating all candidates
-  under normalized step exhaustion, dropping retained faces if either limit is
-  exceeded, checking combined diagonal count before combined face count, and on
-  `poly` charging combined open-port root counts once across all retained
+  under order-independent `sort_step_cost` cut compaction with exact-capacity
+  shrinking and normalized step exhaustion, deferring candidate geometry errors
+  until all candidates' steps fit so step vs. geometry precedence stays
+  piece-wide invariant under reflection, dropping retained faces if either limit
+  is exceeded, checking combined diagonal count before combined face count, and
+  on `poly` charging combined open-port root counts once across all retained
   candidates so refusal kind, deficit, and remaining counters stay
   `D_4`-invariant across disjoint candidates), and conservative KCL pruning
   (`OrthoSplitPruner` over `SourcedTree`—querying only the closed

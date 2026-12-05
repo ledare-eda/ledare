@@ -22,12 +22,13 @@ use super::ortho::{
 use super::ortho_split::OrthoSplitPruner;
 use super::pruning::WitnessIndex;
 use super::quadtree::PieceFeatures;
+use super::strip_bvh::sort_step_cost;
 use super::trees::SpecialTree;
 use super::{
     Axis, BuiltDiagonal, DiagonalBudget, LayerSections, Mesh, RawMesh, Run, Span, SpecialNode,
 };
 use crate::Raised;
-use crate::exact::{sign_side_doubled, sort_budgeted_by};
+use crate::exact::sign_side_doubled;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum OutsideSide {
@@ -105,16 +106,18 @@ fn compact_cut_entries(
     budget: &mut DiagonalBudget,
 ) -> Result<(), Raised> {
     if entries.is_empty() {
+        entries.shrink_to_fit();
         return Ok(());
     }
-    sort_budgeted_by(entries, |a, b| a.0.cmp(&b.0), || budget.take_step())?;
-    budget.take_steps(entries.len())?;
+    let n = entries.len();
+    budget.take_steps(sort_step_cost(n).saturating_add(n))?;
+    entries.sort_unstable_by_key(|&(f, _)| f);
     let mut write = 0usize;
     let mut i = 0usize;
-    while i < entries.len() {
+    while i < n {
         let face = entries[i].0;
         let mut sum = 0i32;
-        while i < entries.len() && entries[i].0 == face {
+        while i < n && entries[i].0 == face {
             sum += i32::from(entries[i].1);
             i += 1;
         }
@@ -124,33 +127,8 @@ fn compact_cut_entries(
         }
     }
     entries.truncate(write);
+    entries.shrink_to_fit();
     Ok(())
-}
-
-struct CutAccumulator {
-    entries: Vec<(usize, i8)>,
-    compact_limit: usize,
-}
-
-impl CutAccumulator {
-    fn new(budget: &DiagonalBudget) -> Self {
-        Self {
-            entries: Vec::new(),
-            compact_limit: budget.faces_left.saturating_mul(4).max(64),
-        }
-    }
-
-    fn add(&mut self, face: usize, change: i8, budget: &mut DiagonalBudget) -> Result<(), Raised> {
-        if change == 0 {
-            return Ok(());
-        }
-        self.entries.push((face, change));
-        if self.entries.len() > self.compact_limit {
-            compact_cut_entries(&mut self.entries, budget)?;
-            self.compact_limit = self.compact_limit.max(self.entries.len().saturating_mul(2));
-        }
-        Ok(())
-    }
 }
 
 struct DiagVariant {
@@ -180,6 +158,7 @@ fn collect_special_flips(
     budget: &mut DiagonalBudget,
 ) -> Result<Vec<(usize, i8)>, Raised> {
     let mut flips: Vec<(usize, i8)> = Vec::new();
+    let mut geom_err: Option<Raised> = None;
     for &idx in touching {
         budget.take_step()?;
         let spec = &specials[idx];
@@ -203,11 +182,16 @@ fn collect_special_flips(
             continue;
         }
         if ambiguous {
-            return Err(Raised::Electromigration(format!(
-                "{}'s {} diagonal cross-section from ({}, {}) to ({}, {}) nm is bridged \
-                 around its concave corner by a shorted node",
-                net, layer, diag.x0, diag.y0, diag.x1, diag.y1
-            )));
+            geom_err.get_or_insert_with(|| {
+                Raised::Electromigration(format!(
+                    "{}'s {} diagonal cross-section from ({}, {}) to ({}, {}) nm is bridged \
+                     around its concave corner by a shorted node",
+                    net, layer, diag.x0, diag.y0, diag.x1, diag.y1
+                ))
+            });
+            flips.clear();
+            flips.shrink_to_fit();
+            continue;
         }
         budget.take_steps(spec.pins.len())?;
         let mut has_low_pin = false;
@@ -221,11 +205,16 @@ fn collect_special_flips(
             }
         }
         if has_low_pin && has_high_pin {
-            return Err(Raised::Electromigration(format!(
-                "{}'s {} diagonal cross-section from ({}, {}) to ({}, {}) nm has pin \
-                 exits on opposite sides merged into one electrical node",
-                net, layer, diag.x0, diag.y0, diag.x1, diag.y1
-            )));
+            geom_err.get_or_insert_with(|| {
+                Raised::Electromigration(format!(
+                    "{}'s {} diagonal cross-section from ({}, {}) to ({}, {}) nm has pin \
+                     exits on opposite sides merged into one electrical node",
+                    net, layer, diag.x0, diag.y0, diag.x1, diag.y1
+                ))
+            });
+            flips.clear();
+            flips.shrink_to_fit();
+            continue;
         }
         let target_side = if has_low_pin {
             -1
@@ -248,15 +237,20 @@ fn collect_special_flips(
             root_side.insert(local_r, target_side);
         }
         budget.take_steps(spec.cells.len())?;
-        for &c in &spec.cells {
-            let (init_side, tied) =
-                cell_init_side(mesh, c, diag, b_rect, tie_side).expect("non-ambiguous");
-            *had_tie |= tied;
-            if init_side != target_side {
-                let delta = (target_side - init_side) / 2;
-                flips.push((c, delta));
+        if geom_err.is_none() {
+            for &c in &spec.cells {
+                let (init_side, tied) =
+                    cell_init_side(mesh, c, diag, b_rect, tie_side).expect("non-ambiguous");
+                *had_tie |= tied;
+                if init_side != target_side {
+                    let delta = (target_side - init_side) / 2;
+                    flips.push((c, delta));
+                }
             }
         }
+    }
+    if let Some(err) = geom_err {
+        return Err(err);
     }
     Ok(flips)
 }
@@ -277,7 +271,7 @@ fn build_diagonal_variant(
 ) -> Result<DiagVariant, Raised> {
     let mut root_side: HashMap<usize, i8> = HashMap::with_capacity(b_cells.len());
     let mut seen_faces: HashSet<usize> = HashSet::new();
-    let mut acc = CutAccumulator::new(budget);
+    let mut entries: Vec<(usize, i8)> = Vec::new();
     let mut had_tie = false;
 
     for &c in b_cells {
@@ -300,7 +294,10 @@ fn build_diagonal_variant(
             };
             had_tie |= ta | tb;
             if sa != sb {
-                acc.add(f, (sb - sa) / 2, budget)?;
+                let change = (sb - sa) / 2;
+                if change != 0 {
+                    entries.push((f, change));
+                }
             }
         }
     }
@@ -322,17 +319,17 @@ fn build_diagonal_variant(
     for &(c, delta) in &flips {
         let incident = graph.cell_faces(c);
         budget.take_steps(incident.len().max(1))?;
+        if delta == 0 {
+            continue;
+        }
         for &f in incident {
-            if mesh.a[f] == c {
-                acc.add(f, -delta, budget)?;
-            } else {
-                acc.add(f, delta, budget)?;
-            }
+            let change = if mesh.a[f] == c { -delta } else { delta };
+            entries.push((f, change));
         }
     }
-    compact_cut_entries(&mut acc.entries, budget)?;
+    compact_cut_entries(&mut entries, budget)?;
     Ok(DiagVariant {
-        faces: acc.entries,
+        faces: entries,
         root_side,
         had_tie,
     })
@@ -809,12 +806,13 @@ impl RawMesh {
         }
 
         let mut pending: Vec<PendingDiagonal<'_>> = Vec::new();
+        let mut geom_err: Option<Raised> = None;
         let mut total_diags = 0usize;
         let mut total_faces = 0usize;
         let mut cands = Vec::new();
         let mut touching = Vec::new();
         for diag in &self.diagonals {
-            let Some(item) = self.evaluate_one_diagonal(
+            let item = match self.evaluate_one_diagonal(
                 layer,
                 net,
                 diag,
@@ -827,9 +825,16 @@ impl RawMesh {
                 &mut cands,
                 &mut touching,
                 budget,
-            )?
-            else {
-                continue;
+            ) {
+                Ok(Some(item)) => item,
+                Ok(None) => continue,
+                Err(err @ Raised::Electromigration(_)) => {
+                    geom_err.get_or_insert(err);
+                    pending.clear();
+                    pending.shrink_to_fit();
+                    continue;
+                }
+                Err(err) => return Err(err),
             };
             let cand_diags = item.variants.len();
             let cand_faces: usize = item
@@ -838,12 +843,18 @@ impl RawMesh {
                 .fold(0usize, |acc, (_, c)| acc.saturating_add(*c));
             total_diags = total_diags.saturating_add(cand_diags);
             total_faces = total_faces.saturating_add(cand_faces);
-            if total_diags > budget.diagonals_left || total_faces > budget.faces_left {
+            if geom_err.is_some()
+                || total_diags > budget.diagonals_left
+                || total_faces > budget.faces_left
+            {
                 pending.clear();
                 pending.shrink_to_fit();
             } else {
                 pending.push(item);
             }
+        }
+        if let Some(err) = geom_err {
+            return Err(err);
         }
         if total_diags > budget.diagonals_left {
             return Err(budget.take_diagonals(total_diags).unwrap_err());

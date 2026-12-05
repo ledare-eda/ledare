@@ -1107,10 +1107,17 @@ fn seg_hit_cost(sub_depth: usize, canon_bound: usize, hit_num: usize) -> usize {
     ancestor_cost.saturating_add(straddle_cost)
 }
 
-/// `D_4`-invariant upper bound on canonical-node discovery (`canonical_nodes`)
-/// and per-canonical-node perpendicular binary-search comparisons across all
-/// canonical nodes covering `count` of `total_segs` segments.
-fn seg_canon_search_cost(depth: usize, total_segs: usize, count: usize, sub_depth: usize) -> usize {
+/// `D_4`-invariant upper bound on canonical-node discovery (`canonical_nodes`),
+/// per-canonical-node perpendicular binary-search comparisons, and
+/// per-canonical-node prefix-maximum checks across all canonical nodes covering
+/// `count` of `total_segs` segments.
+fn seg_canon_search_cost(
+    depth: usize,
+    total_segs: usize,
+    count: usize,
+    sub_depth: usize,
+    canon_bound: usize,
+) -> usize {
     let canon_walk = if count == total_segs {
         1
     } else if count == 1 {
@@ -1130,7 +1137,9 @@ fn seg_canon_search_cost(depth: usize, total_segs: usize, count: usize, sub_dept
             .saturating_mul(sub_depth.saturating_add(1))
             .saturating_add(1)
     };
-    canon_walk.saturating_add(psearch)
+    canon_walk
+        .saturating_add(psearch)
+        .saturating_add(canon_bound)
 }
 
 impl SegLevelTree {
@@ -1382,7 +1391,7 @@ impl SegLevelTree {
         };
         if !charge_budget(
             work_left,
-            seg_canon_search_cost(self.depth, self.segs.len(), count, sub_depth),
+            seg_canon_search_cost(self.depth, self.segs.len(), count, sub_depth, canon_bound),
         ) {
             return false;
         }

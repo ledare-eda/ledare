@@ -323,6 +323,10 @@ fn process_y_level(
     removed: &mut Vec<(usize, usize)>,
     budget: &mut DiagonalBudget,
 ) -> Result<(), Raised> {
+    // Precharge the cost-calculation and interval-merge event scans (2x)
+    // before touching any event on the level.
+    let n_events = plus.len().saturating_add(minus.len());
+    budget.take_steps(n_events.saturating_mul(2))?;
     let mut ev_pass_cost = 0usize;
     for &(_, _, i0, i1) in plus.iter().chain(minus) {
         let span = i1 - i0;

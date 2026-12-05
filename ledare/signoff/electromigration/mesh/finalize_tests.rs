@@ -862,3 +862,252 @@ fn disjoint_diagonal_candidates_budget_precedence_is_reflection_invariant() {
     assert!(p_orig.0.contains("face entries"), "{}", p_orig.0);
     assert_eq!(p_orig, p_refl);
 }
+
+/// Diagonal cut compaction must charge an order-independent worst-case
+/// `sort_step_cost(n) + n` bound (invariant across face-ID permutations and
+/// transposition) and shrink the retained vector to its surviving length so
+/// cancelling scratch entries never accumulate across pending diagonals.
+#[test]
+fn diagonal_compaction_charge_is_order_independent_and_shrinks_capacity() {
+    let run_compact = |mut entries: Vec<(usize, i8)>, cap: usize| {
+        let mut b = DiagonalBudget {
+            steps_left: cap,
+            ..DiagonalBudget::default()
+        };
+        let res = super::compact_cut_entries(&mut entries, &mut b);
+        (res, b.steps_left, entries.len(), entries.capacity())
+    };
+    let a = vec![(2usize, 1i8), (1, 1), (3, 1)];
+    let b = vec![(6usize, 1i8), (5, 1), (0, 1)];
+    let (ra, rem_a, len_a, cap_a) = run_compact(a.clone(), 100);
+    let (rb, rem_b, len_b, cap_b) = run_compact(b.clone(), 100);
+    assert!(ra.is_ok() && rb.is_ok());
+    assert_eq!(rem_a, rem_b);
+    assert_eq!(100 - rem_a, 9);
+    assert_eq!((len_a, cap_a), (3, 3));
+    assert_eq!((len_b, cap_b), (3, 3));
+    // Budget of 8 refuses both permutations identically.
+    assert!(matches!(run_compact(a, 8).0, Err(Raised::Memory(_))));
+    assert!(matches!(run_compact(b, 8).0, Err(Raised::Memory(_))));
+
+    // 31 cancelling pairs + 1 surviving face must shrink backing capacity to 1.
+    let mut cancelling = Vec::with_capacity(63);
+    for f in 0..31usize {
+        cancelling.push((f, 1));
+        cancelling.push((f, -1));
+    }
+    cancelling.push((99, 1));
+    let mut full_b = DiagonalBudget::default();
+    super::compact_cut_entries(&mut cancelling, &mut full_b).expect("compact");
+    assert_eq!(cancelling, vec![(99, 1)]);
+    assert_eq!(
+        cancelling.capacity(),
+        1,
+        "retained diagonal faces must not keep cancelling scratch capacity"
+    );
+
+    // Transposing a 6-cell corner fixture spends identical finalization steps.
+    let corner_orig = [rect(0, 0, 4, 8), rect(2, 2, 6, 10)];
+    let corner_trans: Vec<Rect> = corner_orig
+        .iter()
+        .map(|r| rect(r.y0, r.x0, r.y1, r.x1))
+        .collect();
+    let measure = |piece: &[Rect]| -> usize {
+        let mut disc = DiagonalBudget::default();
+        let raw = meshed_raw_for_test(
+            piece,
+            MeshSize::int(2),
+            3.0,
+            &[],
+            &[],
+            &[],
+            MOST_CELLS,
+            LayerSections::KeepAllDiagonals,
+            &mut disc,
+        )
+        .expect("raw");
+        let mut nodes = Sets::default();
+        for _ in 0..raw.mesh.cells.len() {
+            nodes.add();
+        }
+        let empty_set = HashSet::new();
+        let empty_pins = HashMap::new();
+        let empty_clean = HashMap::new();
+        let graph = super::RootGraph::build(
+            &raw.mesh,
+            0,
+            &mut |n| nodes.find(n),
+            &empty_set,
+            &empty_pins,
+            &empty_set,
+        );
+        let mut fb = DiagonalBudget::default();
+        let start = fb.steps_left;
+        let out = raw
+            .finalize_diagonals_with_graph(
+                "m1",
+                "a",
+                &graph,
+                &[],
+                &[],
+                false,
+                &empty_clean,
+                &empty_clean,
+                LayerSections::KeepAllDiagonals,
+                &mut fb,
+            )
+            .expect("finalize");
+        for d in &out {
+            assert_eq!(d.run.faces.capacity(), d.run.faces.len());
+        }
+        start - fb.steps_left
+    };
+    assert_eq!(measure(&corner_orig), measure(&corner_trans));
+}
+
+/// With one invalid diagonal candidate (opposite-side pins merged into one
+/// electrical node) and one valid disjoint candidate, X-reflection must report
+/// the exact same error category (`Raised::Memory` below the combined step
+/// cost, `Raised::Electromigration` at or above it).
+#[test]
+fn disjoint_invalid_and_valid_diagonals_preserve_error_category_under_reflection() {
+    let orig = [rect(0, 0, 8, 4), rect(4, 2, 26, 6), rect(20, 4, 32, 10)];
+    let refl: Vec<Rect> = orig
+        .iter()
+        .map(|r| rect(32 - r.x1, r.y0, 32 - r.x0, r.y1))
+        .collect();
+
+    let build_case = |piece: &[Rect], reflected: bool| {
+        let mut disc = DiagonalBudget::default();
+        let raw = meshed_raw_for_test(
+            piece,
+            MeshSize::int(2),
+            3.0,
+            &[],
+            &[],
+            &[],
+            MOST_CELLS,
+            LayerSections::KeepAllDiagonals,
+            &mut disc,
+        )
+        .expect("raw");
+        assert_eq!(raw.diagonals.len(), 2);
+        let mut nodes = Sets::default();
+        for _ in 0..raw.mesh.cells.len() {
+            nodes.add();
+        }
+        // Pick the narrow candidate (left in orig, right in refl) and merge all
+        // cells touching its diagonal box into one root carrying pins on both
+        // opposite sides of the diagonal.
+        let target_idx = if reflected { 1 } else { 0 };
+        let d = &raw.diagonals[target_idx];
+        let bx0 = d.x0 as f64;
+        let bx1 = d.x1 as f64;
+        let by0 = d.y0.min(d.y1) as f64;
+        let by1 = d.y0.max(d.y1) as f64;
+        let mut merged: Option<usize> = None;
+        for (i, c) in raw.mesh.cells.iter().enumerate() {
+            if c[2] > bx0 && c[0] < bx1 && c[3] > by0 && c[1] < by1 {
+                match merged {
+                    None => merged = Some(i),
+                    Some(r) => nodes.union(r, i),
+                }
+            }
+        }
+        let root = nodes.find(merged.expect("cells in diagonal box"));
+        let mut pins: HashMap<usize, Vec<(i128, i128)>> = HashMap::new();
+        // Doubled integer coordinates strictly on opposite sides of the diagonal.
+        let low_pt = (2 * i128::from(d.x0) - 2, 2 * i128::from(d.y0.max(d.y1)) + 2);
+        let high_pt = (2 * i128::from(d.x1) + 2, 2 * i128::from(d.y0.min(d.y1)) - 2);
+        let (p1, p2) = if d.rising {
+            (low_pt, high_pt)
+        } else {
+            (
+                (2 * i128::from(d.x0) - 2, 2 * i128::from(d.y0.min(d.y1)) - 2),
+                (2 * i128::from(d.x1) + 2, 2 * i128::from(d.y0.max(d.y1)) + 2),
+            )
+        };
+        pins.insert(root, vec![p1, p2]);
+        let empty_set = HashSet::new();
+        let graph = super::RootGraph::build(
+            &raw.mesh,
+            0,
+            &mut |n| nodes.find(n),
+            &empty_set,
+            &pins,
+            &empty_set,
+        );
+        let mut sb = DiagonalBudget::default();
+        let specials = collect_specials(
+            &raw.mesh,
+            0,
+            &mut |n| nodes.find(n),
+            &empty_set,
+            &pins,
+            &mut sb,
+        )
+        .expect("specials");
+        (raw, graph, specials)
+    };
+
+    let (raw_o, graph_o, spec_o) = build_case(&orig, false);
+    let (raw_r, graph_r, spec_r) = build_case(&refl, true);
+    let empty_clean = HashMap::new();
+
+    let run = |raw: &crate::mesh::RawMesh,
+               graph: &super::RootGraph,
+               specials: &[crate::mesh::SpecialNode],
+               steps: usize|
+     -> (&'static str, usize) {
+        let mut b = DiagonalBudget {
+            steps_left: steps,
+            ..DiagonalBudget::default()
+        };
+        let err = match raw.finalize_diagonals_with_graph(
+            "m1",
+            "a",
+            graph,
+            specials,
+            &[],
+            false,
+            &empty_clean,
+            &empty_clean,
+            LayerSections::KeepAllDiagonals,
+            &mut b,
+        ) {
+            Err(e) => e,
+            Ok(_) => panic!("expected error"),
+        };
+        let kind = match err {
+            Raised::Memory(_) => "memory",
+            Raised::Electromigration(_) => "electromigration",
+            other => panic!("unexpected error: {other:?}"),
+        };
+        (kind, b.steps_left)
+    };
+
+    let (ko_full, rem_o) = run(&raw_o, &graph_o, &spec_o, MOST_DIAGONAL_STEPS);
+    let (kr_full, rem_r) = run(&raw_r, &graph_r, &spec_r, MOST_DIAGONAL_STEPS);
+    assert_eq!(ko_full, "electromigration");
+    assert_eq!(kr_full, "electromigration");
+    let exact_steps = MOST_DIAGONAL_STEPS - rem_o;
+    assert_eq!(
+        exact_steps,
+        MOST_DIAGONAL_STEPS - rem_r,
+        "full combined step count must match under X-reflection"
+    );
+
+    // Sweep caps around the exact combined step count: below `exact_steps`
+    // both orientations must report `memory` with 0 steps remaining; at
+    // `exact_steps` both must report `electromigration`.
+    for cap in [0usize, exact_steps / 2, exact_steps - 1, exact_steps] {
+        let o = run(&raw_o, &graph_o, &spec_o, cap);
+        let r = run(&raw_r, &graph_r, &spec_r, cap);
+        assert_eq!(o, r, "error category drifted under reflection at cap={cap}");
+        if cap < exact_steps {
+            assert_eq!(o, ("memory", 0), "cap={cap} < {exact_steps}");
+        } else {
+            assert_eq!(o, ("electromigration", 0), "cap={cap} == {exact_steps}");
+        }
+    }
+}

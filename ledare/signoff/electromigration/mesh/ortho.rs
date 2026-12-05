@@ -1093,9 +1093,14 @@ pub(crate) fn normalize_weight_map(acc: BTreeMap<i64, f64>, total: f64) -> Vec<(
     if total <= 0.0 {
         return Vec::new();
     }
-    acc.into_iter()
-        .filter_map(|(r, w)| (w > 0.0).then_some((r, w / total)))
-        .collect()
+    let mut out = Vec::with_capacity(acc.len());
+    for (r, w) in acc {
+        if w > 0.0 {
+            out.push((r, w / total));
+        }
+    }
+    out.shrink_to_fit();
+    out
 }
 
 #[allow(clippy::too_many_arguments)]

@@ -1276,9 +1276,14 @@ fn refine_pin_exit_leaves(
     allocated: &mut usize,
     work_left: &mut usize,
 ) -> Result<Vec<QtKey>, MeshError> {
-    if features.pins.is_empty() || frame.root_depth == 0 || frame.root_depth >= 119 {
+    if features.pins.is_empty()
+        || leaves.is_empty()
+        || frame.root_depth == 0
+        || frame.root_depth >= 119
+    {
         return Ok(leaves);
     }
+    charge_isolation_work(work_left, leaves.len(), features)?;
     let root_leaves = leaves.iter().filter(|k| k.0 == frame.root_depth).count();
     if root_leaves == 0 {
         return Ok(leaves);
@@ -1339,7 +1344,7 @@ fn refine_pin_exit_leaves(
             features,
         ));
     }
-    out.reserve(to_refine.len().saturating_mul(4).min(rem_nodes));
+    out.reserve_exact(to_refine.len().saturating_mul(4).min(rem_nodes));
     frame.ensure_depth(target_d).map_err(MeshError::Raised)?;
     let mut found = 0usize;
     for (gx, gy) in to_refine {

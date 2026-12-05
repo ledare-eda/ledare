@@ -900,4 +900,54 @@ fn union_sweep_charges_collection_pass_on_covered_queries() {
         spent >= 105,
         "expected >= 105 charged steps to cover 105 tree-node visits, got {spent}"
     );
+
+    // Buried full-span event `[0, 1] x [1, 2]` while `[0, 1] x [0, 3]` is
+    // active emits no run, yet still executes cost-calc scan, interval merge,
+    // count root visit, and update root visit (4 ops total); 3 steps must refuse.
+    let mut buried_tree = vec![super::UNCOVERED_NODE; 4];
+    super::cover_increment(&mut buried_tree, 1, 0, 1, 0, 1, 1);
+    let buried_ev = [(1i64, 1i32, 0usize, 1usize)];
+    let mut b3 = DiagonalBudget {
+        steps_left: 3,
+        ..DiagonalBudget::default()
+    };
+    assert!(
+        matches!(
+            super::process_y_level(
+                &buried_ev,
+                &[],
+                1,
+                1,
+                &mut buried_tree,
+                &mut q_plus,
+                &mut q_minus,
+                &mut added,
+                &mut removed,
+                &mut b3,
+            ),
+            Err(Raised::Memory(_))
+        ),
+        "3-step budget must refuse 4-op buried event level"
+    );
+    let mut b4 = DiagonalBudget {
+        steps_left: 4,
+        ..DiagonalBudget::default()
+    };
+    added.clear();
+    removed.clear();
+    super::process_y_level(
+        &buried_ev,
+        &[],
+        1,
+        1,
+        &mut buried_tree,
+        &mut q_plus,
+        &mut q_minus,
+        &mut added,
+        &mut removed,
+        &mut b4,
+    )
+    .expect("4-step budget covers buried level");
+    assert_eq!(b4.steps_left, 0);
+    assert!(added.is_empty());
 }
