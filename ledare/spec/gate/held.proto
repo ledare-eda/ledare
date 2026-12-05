@@ -1,0 +1,264 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+// What step 6 of proposals/pdk_packages.md holds equal of the simulation
+// pools across a change of their results' format ("Step 6's gate"), which
+// `pool_gate held` lists and `pool_gate compare-held` compares
+// (docs/internal/simulations.md, "The held-equal listing"). A listing is
+// binary (`.binpb`): of every pool, stage and set, the simulations by their
+// places, the sessions that the stage simulated by their members' keys, and
+// every file of every session, each column of a plot by its identity, which
+// the gate's own resolver gives it (ledare/spec/gate/resolve.rs), and the
+// SHA-256 of its values. No session is named by its request's digest, so
+// that words that name a session hold its members' keys instead.
+
+syntax = "proto3";
+
+package ledare.spec.gate;
+
+import "ledare/spec/gate/gate.proto";
+
+// A listing, its pools in their labels' order. `held` writes each pool as
+// soon as it has listed it, as one `pools` entry after another, so that
+// `compare-held` reads one pool of each side at a time.
+message HeldListing {
+  // The format of the results that it lists: 1, today's (the merged plans'
+  // sessions, `requests_<n>` and `mismatch_requests_<n>`, Arrow version 1,
+  // and ngspice's text outputs in each session's `session.binpb`).
+  uint32 format = 1;
+  repeated HeldPool pools = 2;
+}
+
+message HeldPool {
+  // Its Bazel target's label, and its rule's kind.
+  string label = 1;
+  PoolKind kind = 2;
+  // Its stages, 0 to its last, in order.
+  repeated HeldStage stages = 3;
+  // Its plots' tables: each distinct list of columns of a plot of one role,
+  // with their identities, once, in the order of the first plot that has it.
+  repeated HeldTable tables = 4;
+  // Its listings' devices: each distinct device, but its values, once, in
+  // the order of the first listing that has it.
+  repeated HeldDevice devices = 5;
+}
+
+message HeldStage {
+  optional uint32 stage = 1;
+  // The stage's simulations, by their places: of each invocation that
+  // planned the stage, in the order of the invocations' ids, its
+  // simulations in its order.
+  repeated HeldSimulation simulations = 2;
+  // The sessions that the stage simulated: of each set, `ordinary` and then
+  // `mismatch`, in the order of their first members' keys, as the merge
+  // orders them.
+  repeated HeldSession sessions = 3;
+  // How many calibration batches its merged plan embeds, each held to the
+  // plan as the symmetry pool's readings hold it (`plan_digest`).
+  uint32 calibration_batches = 4;
+}
+
+// A simulation, by its place: its pool, its stage, its invocation and its
+// position among the invocation's simulations of the stage.
+message HeldSimulation {
+  string invocation = 1;
+  uint32 position = 2;
+  // The set of models that it simulates with: `ordinary`, the PDK's own,
+  // or `mismatch`, the copy that deals each device's mismatch.
+  string set = 3;
+  // Its member's key: of format 1, the SHA-256 of the request that the
+  // deck compiler wrote of it (`PreparedSession.digest`).
+  string key = 4;
+  // Its Monte Carlo sample, from 1; 0 of none.
+  uint32 seed = 5;
+  // The simulator's estimates that its results rest on, and the cells whose
+  // mismatch the models add, each in its plan's order.
+  repeated string estimates = 6;
+  repeated string added = 7;
+  // Where its member's session is: the stage whose results hold it and its
+  // position in that stage's `sessions`, and its member's rank among the
+  // session's members.
+  uint32 session_stage = 8;
+  uint32 session = 9;
+  uint32 rank = 10;
+  // What it reads of the session, in the order of its analyses: each
+  // analysis's plot and its noise totals, the operating point captured
+  // after them and its listing, and its seed's read-backs.
+  repeated HeldRead reads = 11;
+  // What its netlist holds that its read-backs are held to; unset where
+  // its deck reads nothing back and its netlist holds no stress.
+  HeldNetlisted netlisted = 12;
+}
+
+// What a file of a session is, apart from what the format names it.
+enum HeldKind {
+  HELD_KIND_UNSPECIFIED = 0;
+  // An analysis's plot.
+  ANALYSIS = 1;
+  // A noise analysis's plot of its totals.
+  NOISE_TOTALS = 2;
+  // The plot of the operating point captured after the analyses.
+  CAPTURE = 3;
+  // The listing of the captured operating point's devices.
+  DEVICES = 4;
+  // A read-back of what the simulator simulated of each finger's stress.
+  READ_BACK = 5;
+}
+
+// Where a file is in its session: what it is, of which member, seed and
+// analysis.
+message HeldPlace {
+  HeldKind kind = 1;
+  uint32 seed = 2;
+  // Of an analysis's plot or its noise totals, the analysis's position.
+  uint32 analysis = 3;
+  // Of a read-back, whether it read the seed's circuit with every dealt
+  // value negated.
+  bool negated = 4;
+  // Written once for every member of a session of several, by the lines
+  // that they share; else its member's own, by its member's rank, 0 of a
+  // session of one.
+  bool shared = 5;
+  uint32 rank = 6;
+}
+
+message HeldRead {
+  HeldPlace place = 1;
+  // The file's name in its session, as its format names it.
+  string file = 2;
+}
+
+// What a member's netlist holds of Ledare's estimate of each finger's
+// stress, which its read-backs are held to (`PreparedSession` and
+// `StressedSession` of format 1).
+message HeldNetlisted {
+  // The source that its deck reads back by; "" where it reads nothing back.
+  string read_back = 1;
+  // Its netlist's MOSFET instances and the fingers that the estimate
+  // applies to.
+  uint32 mosfets = 2;
+  uint32 fingers = 3;
+  // Of its modules of SPICE text, in their order: their MOSFET instances,
+  // those that carry a scale of the estimate, and the scales, each module's
+  // in order.
+  uint32 instances = 4;
+  uint32 scaled = 5;
+  repeated double scales = 6;
+}
+
+message HeldSession {
+  string set = 1;
+  // Its members' keys, in their order.
+  repeated string members = 2;
+  // Of each member, by its rank, every seed that the session simulates of
+  // it, in increasing order.
+  repeated HeldSeeds seeds = 3;
+  // The SHA-256 of its deck, and of its `.spiceinit`'s lines, each followed
+  // by a newline.
+  string deck_sha256 = 4;
+  string spiceinit_sha256 = 5;
+  // The files that its deck writes, by its outputs' names, in order.
+  repeated string outputs = 6;
+  // Every file of it, in the order of `outputs`.
+  repeated HeldFile files = 7;
+}
+
+message HeldSeeds {
+  repeated uint32 seeds = 1;
+}
+
+message HeldTable {
+  // The role of its plots: `op`, `dc`, `ac`, `tran` or `noise`, an
+  // analysis's; `capture`; or `noise_totals`.
+  string role = 1;
+  repeated HeldColumn columns = 2;
+}
+
+// A column of a plot: a vector, or of a complex plot one of its two parts.
+message HeldColumn {
+  // Its vector's identity: its quantity, and its path, the instance cards
+  // from the deck's top level that hold it, outermost first, each by the
+  // card rule, and then its own name inside the innermost.
+  string quantity = 1;
+  repeated string path = 2;
+  // Its kind and its unit, of the quantity.
+  string kind = 3;
+  string unit = 4;
+  // Of a complex plot, `real` or `imaginary`; "" of a real plot.
+  string part = 5;
+  // Its vector's name and kind as its file writes them: of format 1,
+  // ngspice's.
+  string written = 6;
+  string written_kind = 7;
+}
+
+message HeldFile {
+  HeldPlace place = 1;
+  // Its name, as its format names it: of format 1, the deck's output.
+  string name = 2;
+  oneof content {
+    HeldPlot plot = 3;
+    HeldDevices devices = 4;
+    HeldReadBack read_back = 5;
+  }
+}
+
+message HeldPlot {
+  // Its plot's name as its file writes it, and its role.
+  string plot = 1;
+  string role = 2;
+  // Its columns, by its table's position in its pool's `tables`.
+  uint32 table = 3;
+  uint64 points = 4;
+  // Of each column, in order, the SHA-256 of its values, each as the eight
+  // bytes of its bits, little-endian.
+  repeated bytes values = 5;
+}
+
+message HeldDevices {
+  // Whether the capture's solve converged; where not, it has no device.
+  bool solved = 1;
+  // Its devices, in the listing's order, each by its position in its
+  // pool's `devices`, and of each the SHA-256 of its values: of each of its
+  // quantities, a byte 1 and the eight bytes of its bits, little-endian, or
+  // a byte 0 where its kind has none.
+  repeated uint32 devices = 2;
+  repeated bytes values = 3;
+}
+
+message HeldDevice {
+  // The card that the simulator built it of, by its path, and the device
+  // inside the card that a PDK's cell builds, where it builds several; ""
+  // where the card is the device.
+  repeated string card = 1;
+  string piece = 2;
+  // Its card's class: `mosfet`, `resistor`, `capacitor`, `diode`, `source`
+  // or `other`.
+  string class = 3;
+  // The simulator's words for its kind and its model, and for its name.
+  string kind = 4;
+  string model = 5;
+  string written = 6;
+  // Its quantities, in the listing's order.
+  repeated string quantities = 7;
+}
+
+// A read-back's file: what the simulator showed of its MOSFET instances.
+// Its scales and its problems turn on the stress estimate's coefficients,
+// which no file of format 1 that the lister reads holds; it holds what they
+// are a function of instead, with its member's `HeldNetlisted`.
+message HeldReadBack {
+  // Why its text doesn't read, in the words of the runner's `shown`; a
+  // read-back that holds it holds nothing else.
+  string unread = 1;
+  // Its instances, those of them that are BSIM4's, and those of BSIM4's
+  // that the estimate applies to, by their sa, sb and nf.
+  uint64 instances = 2;
+  uint64 bsim4 = 3;
+  uint64 fingers = 4;
+  // The SHA-256 of its instances in its order: of each, its name, its
+  // device and its model, each followed by a newline, and then the eight
+  // bytes of the bits of each of w, l, sa, sb, nf, delvto and mulu0,
+  // little-endian.
+  bytes instances_sha256 = 5;
+}
