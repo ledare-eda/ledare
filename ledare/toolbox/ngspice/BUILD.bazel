@@ -1,10 +1,13 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare/sim:tool_files.bzl", "tool_files")
 load("//LICENSES:lint.bzl", "license_check")
+load("//tools/buffa:defs.bzl", "buffa_rust_library")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
@@ -12,6 +15,30 @@ package(
 )
 
 exports_files(["defs.bzl"])
+
+# The ngspice simulator's step-6 request format (proposals/pdk_packages.md,
+# "The request's table, and the renaming"), beside today's `session.proto`
+# until step 6's switch links it.
+proto_library(
+    name = "request_proto",
+    srcs = ["request.proto"],
+    visibility = ["//ledare:internal"],
+    deps = ["//ledare/sim:vector_proto"],
+)
+
+py_proto_library(
+    name = "request_py_pb2",
+    visibility = ["//ledare:internal"],
+    deps = [":request_proto"],
+)
+
+buffa_rust_library(
+    name = "request_rust_proto",
+    ordered_maps = True,
+    proto = ":request_proto",
+    visibility = ["//ledare:internal"],
+    deps = ["//ledare/sim:vector_rust_proto"],
+)
 
 # Public toolbox aliases for Ledare's ngspice simulator executables. Exporting
 # them here keeps the underlying targets inside `//ledare:internal`. The solve

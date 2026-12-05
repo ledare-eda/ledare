@@ -1,0 +1,34 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+// Ledare's vector identity, kind and unit, carried by a simulator's request
+// table and a stage index's kept-vector bindings
+// (proposals/pdk_packages.md, "The solve program's names, and the results'
+// format").
+
+syntax = "proto3";
+
+package ledare.sim;
+
+// A vector in a simulated plot: its identity (quantity and path of
+// components), its kind, and its unit from Ledare's unit registry
+// (`ledare/quantity`).
+message Vector {
+  // What the vector measures, of lower-case ASCII letters, digits and `_`:
+  // e.g. `voltage`, `current`, `time`, `frequency`, `sweep`,
+  // `channel_current`, `output_noise_spectrum`, `input_noise_spectrum`,
+  // `output_noise_total`, `input_noise_total`, `noise_total`,
+  // `thermal_noise_total`, `flicker_noise_total`, `no_operating_point`, or
+  // `saved_<word>`.
+  string quantity = 1;
+  // The path of components from the deck's top level, outermost first, and
+  // then the net, source or device inside the innermost subcircuit; empty
+  // for a quantity of a whole analysis (`time`, `frequency`, `sweep`, ...).
+  repeated string path = 2;
+  // The vector's kind: `time`, `frequency`, `voltage`, `current`,
+  // `voltage_density` or `none`.
+  string kind = 3;
+  // The vector's unit in Ledare's unit registry (`ledare/quantity`): `s`,
+  // `Hz`, `V`, `A`, `V/Hz^(1/2)` or `1`.
+  string unit = 4;
+}

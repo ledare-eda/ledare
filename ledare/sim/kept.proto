@@ -1,0 +1,21 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+// A device quantity that a simulation keeps at each point of its analyses
+// (proposals/pdk_packages.md, "The simulations' format"). Kept in its own
+// file so `ledare/sim/compile/compile.proto` can import it without cycling
+// through `ledare/sim/simulations.proto`.
+
+syntax = "proto3";
+
+package ledare.sim;
+
+// A quantity of a device that a simulation keeps at each point of its
+// analyses: `channel_current`, a MOSFET's static drain current.
+message Kept {
+  // The device, by its instances from the testbench and then its own
+  // name, as the fixture spells them: `METERED3`, a device of the
+  // metered testbench's own.
+  repeated string device = 1;
+  string quantity = 2;
+}
