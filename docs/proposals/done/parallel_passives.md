@@ -34,10 +34,10 @@ each reviewed by Sol xhigh until it approved:
   stand in several statements; the placement spaces two statements' rows by the
   boxes that `finish` draws, and `finish` refuses a statement whose area
   overlaps or touches another exclusion that it doesn't name, another
-  statement's or a placed block's. Its fixture is an 8-bit array in several
-  statements (`ledare/tests/capacitor_units_test`, `eight_bit`). Frames side by
-  side are spaced by their rows' shapes, a limit older than the step, documented
-  there.
+  statement's, a placed block's or a flattened subcell's. Its fixture is an
+  8-bit array in several statements (`ledare/tests/capacitor_units_test`,
+  `eight_bit`). Frames side by side are spaced by their rows' shapes, a limit
+  older than the step, documented there.
 - **#138 (step 3a, part 1):** a subcell draws some of a capacitor's units:
   `Part.units`; `Geometry.units`, counted from the top plates among a finished
   cell's shapes and held to the part where the subcell is placed; the cut; the
@@ -62,12 +62,13 @@ each reviewed by Sol xhigh until it approved:
 - **This pull request:** this status, and the move to `done/`.
 
 Three fixes from outside the steps righted figures that
-[Where the code stands](#passives-in-parallel-in-the-sign-off-checks) records as
-wrong for resistors in parallel: #121 finds each member's own terminal labels in
-the symmetry test's drops, #123 tells unlike passives' inlets apart by their
-local nets, sizes and markers, and #127 keeps a parallel neighbour's strips out
-of a resistor's matched cuts. The sign-off checks' pooling of passives in
-parallel in one module is still [left for later](#left-for-later).
+[Where the code stands](#passives-in-parallel-in-the-sign-off-checks) originally
+recorded as wrong for resistors in parallel: #121 finds each member's own
+terminal labels in the symmetry test's drops, #123 tells unlike passives' inlets
+apart by their local nets, sizes and markers, and #127 keeps a parallel
+neighbour's strips out of a resistor's matched cuts. The sign-off checks'
+pooling of passives in parallel in one module is still
+[left for later](#left-for-later).
 
 The downstream project can take Ledare at or after #160: a schematic of one
 capacitor a bit, a layout in tiles, each tile a subcell with a fill exclusion of
