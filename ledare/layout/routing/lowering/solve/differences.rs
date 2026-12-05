@@ -83,18 +83,19 @@ pub fn longest<K: Clone + Eq + Hash>(start: &K, edges: &Adjacency<K>) -> Ordered
 /// make no new tie (`grow`), as `Growing` keeps them, so that a caller that
 /// adds a difference at a time, as the completion states its orders, finds
 /// them again only where one does: an edge back by as much as one held,
-/// which `Constraints::add` tells, and where its tie joins two classes.
-/// Between two buildings of its classes, the searches of the path back
+/// completing a pair of edges by exactly as much both ways, which
+/// `Constraints::add` tells, whether or not the two are of one class
+/// already. Between two buildings of its classes, the searches of the path back
 /// across each edge added that no path kept gives (`distance_once`), the
 /// paths kept grown by each, and each path kept looked at for it (`grow`),
 /// take `KEPT_PER_CLASS` relaxations for each class, and `KEPT_LEAST`
-/// more, in all: past that,
-/// it says so, and its caller finds the classes again where next asked, as
-/// it did after every edge added, so that it never does much more between
-/// two of them than finding them again does. And where the paths kept hold
-/// more entries than as many, an edge added drops them, found again as
-/// asked, rather than growing them all; between edges added, as the
-/// sides' queries after the solve ask them, every path asked is kept.
+/// more, in all: past that, it says so, and its caller finds the classes
+/// again where next asked, as it did after every edge added, so that it
+/// never does much more between two of them than finding them again does.
+/// And where the paths kept hold more entries than as many, any edge
+/// added, within a class too, drops them, found again as asked, rather
+/// than growing them all; between edges added, as the sides' queries after
+/// the solve ask them, every path asked is kept.
 #[derive(Clone, Debug)]
 pub struct Tied<K> {
     parent: HashMap<K, K>,
@@ -183,11 +184,14 @@ impl<K: Clone + Eq + Hash + Ord> Tied<K> {
     pub fn grow(&mut self, a: &K, b: &K, distance: i64) -> bool {
         let (p, x) = self.at.get(a).cloned().unwrap_or((a.clone(), 0));
         let (q, y) = self.at.get(b).cloned().unwrap_or((b.clone(), 0));
-        if p == q {
-            return true;
-        }
+        // Before anything else, so that edges added within a class, which
+        // grow no path, drop as many paths asked between them as any edge
+        // does.
         if self.classes.kept() > self.bound() {
             self.classes.forget();
+        }
+        if p == q {
+            return true;
         }
         self.classes
             .grow_wide([(p, q, x + i128::from(distance) - y)], &mut self.work)

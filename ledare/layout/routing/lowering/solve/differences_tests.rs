@@ -378,6 +378,44 @@ fn an_edge_no_longer_than_one_held_between_its_classes_looks_at_no_path() {
 }
 
 #[test]
+fn edges_added_within_a_class_drop_the_paths_kept_past_the_bound_too() {
+    // 2048 variables tied to a hub and a chain of 2048 more into a sink:
+    // edges added between the tied variables, within their class, grow no
+    // path, and each is followed by a path asked from the next variable of
+    // the chain, kept, each a suffix of it; the edges within the class
+    // drop the paths kept past the bound as any edge does, so they don't
+    // keep every suffix.
+    let count = 2048;
+    let tied_names: Vec<String> = (0..count).map(|i| format!("t{i}")).collect();
+    let chain: Vec<String> = (0..count).map(|i| format!("c{i}")).collect();
+    let hub = "hub".to_string();
+    let mut edges: Vec<(String, String, i64)> = Vec::new();
+    for t in &tied_names {
+        edges.push((hub.clone(), t.clone(), 0));
+        edges.push((t.clone(), hub.clone(), 0));
+    }
+    edges.extend((0..count - 1).map(|i| (chain[i].clone(), chain[i + 1].clone(), 1)));
+    let sink = &chain[count - 1];
+    let mut tied = Tied::new(&edges);
+    let bound = KEPT_PER_CLASS * tied.classes.len() + KEPT_LEAST;
+    for i in 0..count - 1 {
+        added(
+            &mut tied,
+            &mut edges,
+            (&tied_names[i], &tied_names[i + 1]),
+            0,
+        );
+        let left = (count - 1 - i) as i128;
+        assert_eq!(tied.distance(&chain[i], sink, false), Some(left));
+        assert!(
+            tied.classes.kept() <= bound + count,
+            "{} past {bound}",
+            tied.classes.kept()
+        );
+    }
+}
+
+#[test]
 fn a_search_back_that_would_take_more_than_the_classes_allow_gives_up() {
     // s before each of 4000 variables, v4000 first, by 2i before vi, and
     // a chain of them by -1: a search from s relaxes the chain again from
