@@ -106,6 +106,39 @@ fn spelt_and_meant_name_the_word_of_another_spelling() {
 }
 
 #[test]
+fn a_pdk_names_a_matching_rule_by_its_word() {
+    assert_eq!(matching_rule_problem("same_well"), None);
+    assert_eq!(
+        matching_rule_problem("same well").as_deref(),
+        Some(
+            "names `same well`, which is no matching rule's name: a rule is named by its \
+             intent's word, `same_well`"
+        )
+    );
+    assert!(
+        matching_rule_problem("no MIM above")
+            .is_some_and(|problem| problem.ends_with("intent's word, `no_mim_above`"))
+    );
+    assert!(
+        matching_rule_problem("compactness")
+            .is_some_and(|problem| problem.ends_with("intent's word, `compact_placement`"))
+    );
+    // An electrical word, or a former name of one, is no matching rule: the
+    // words are listed.
+    let words: Vec<&str> = GEOMETRY.iter().map(|named| named.word).collect();
+    for name in ["wiring_drop_match", "same drops", "closeness"] {
+        assert_eq!(
+            matching_rule_problem(name),
+            Some(format!(
+                "names `{name}`, which is no matching rule's name: a rule is named by its \
+                 intent's word, {}",
+                words.join(", ")
+            ))
+        );
+    }
+}
+
+#[test]
 fn lookups_by_property_and_number() {
     const DUMMIES: &str = geometry(Geometry::END_DUMMIES).word;
     assert_eq!(DUMMIES, "end_dummies");

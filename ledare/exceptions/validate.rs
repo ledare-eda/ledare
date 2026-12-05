@@ -261,6 +261,11 @@ impl PdkChecks {
         }
 
         for rule_name in &list.guideline_matching_rules {
+            // A stale name would match no rule that the report names, and
+            // would quietly put the PDK's guideline among the rules.
+            if let Some(problem) = match_properties::matching_rule_problem(rule_name) {
+                return Err(format!("PdkList guideline_matching_rules {problem}"));
+            }
             checks.guideline_matching_rules.insert(rule_name.clone());
         }
 

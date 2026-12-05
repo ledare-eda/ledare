@@ -234,7 +234,7 @@ rules {
       answer: "Has: the block\'s placement; no rule of placement keeps a MIM off a group\'s gates, and the check finds one there"
     }
     check {
-      answer: "Has: the matching test\'s \"no MIM above\", on transistor and resistor groups. A capacitor group\'s: doesn\'t apply, its members being the MIMs that the guideline keeps circuitry from under"
+      answer: "Has: the matching test\'s `no_mim_above`, on transistor and resistor groups. A capacitor group\'s: doesn\'t apply, its members being the MIMs that the guideline keeps circuitry from under"
       refs { check: "matching" }
     }
     outcome {
@@ -1233,7 +1233,7 @@ rules {
       answer: "Has: `clear` rows and placement, and `same_metal(..., coverage=\"none\")`, which the lowering\'s solve holds, keeping all metal off a transistor group\'s gates (commit 3bfb2c465); no row draws another net\'s poly or diffusion over or under a device, and what crosses a strip or a plate, or stands under a plate, is the block\'s placement and pictures, which the matching test holds, though the lowering keeps no via\'s pads off a matched strip (proposals/framework_feedback.md, \"The lowering keeps no via\'s pads off a matched strip\")"
     }
     check {
-      answer: "Has: the matching test\'s \"no unrelated conductors\" (precise, G4), other nets\' metal, poly and diffusion over or under a group\'s gates, strips and plates, at most 1 % of their area, a tolerance of Ledare\'s own"
+      answer: "Has: the matching test\'s `no_unrelated_conductors` (precise, G4), other nets\' metal, poly and diffusion over or under a group\'s gates, strips and plates, at most 1 % of their area, a tolerance of Ledare\'s own"
       refs { check: "matching" }
     }
     outcome {
@@ -1356,7 +1356,7 @@ rules {
       answer: "Has: the circuit\'s validation (one polarity, cell, finger width and length; a passive\'s cell, width and length: `_unit` and `_check_group`, ledare/circuit/validate.py), the rows, and a row of resistors\' strips and a capacitor\'s plates of one size (passives.py)"
     }
     check {
-      answer: "Has: the validation and \"unit devices\" (minimal): every finger, strip or plate of one size, and a strip\'s heads of the same cuts; the well under them, MP.13\'s \"same well\""
+      answer: "Has: the validation and `unit_devices` (minimal): every finger, strip or plate of one size, and a strip\'s heads of the same cuts; the well under them, MP.13\'s `same_well`"
       refs { check: "matching" }
     }
     outcome { answer: "Has: Monte Carlo" }
@@ -1372,7 +1372,7 @@ rules {
       answer: "Has: the schematic\'s finger size, count and multiplier. Passives: unit strips and unit capacitors (layout_coverage.md)"
     }
     check {
-      answer: "Has: \"unit devices\" (minimal), on fingers, strips and plates"
+      answer: "Has: `unit_devices` (minimal), on fingers, strips and plates"
       refs { check: "matching" }
     }
     outcome { answer: "Has: Monte Carlo; LVS compares sizes" }
@@ -1386,7 +1386,7 @@ rules {
     intent { answer: "Has: groups" }
     technique { answer: "Has: as MP.2a" }
     check {
-      answer: "Has: \"unit devices\" (minimal), on fingers, strips and plates: a member drawn as units of another size than the others\' falls short"
+      answer: "Has: `unit_devices` (minimal), on fingers, strips and plates: a member drawn as units of another size than the others\' falls short"
       refs { check: "matching" }
     }
     outcome { answer: "Has: Monte Carlo" }
@@ -1400,7 +1400,7 @@ rules {
     intent { answer: "Has: groups" }
     technique { answer: "Has: adjacent places, rows and frames" }
     check {
-      answer: "Has: \"distance\" (minimal, within 20 µm) and \"compactness\" (precise), tolerances of Ledare\'s own, as MP.3 states none, on fingers, strips and plates"
+      answer: "Has: `proximity` (minimal, within 20 µm) and `compact_placement` (precise), tolerances of Ledare\'s own, as MP.3 states none, on fingers, strips and plates"
       refs { check: "matching" }
     }
     outcome { answer: "Has: gradients, on transistors\' fingers" }
@@ -1416,7 +1416,7 @@ rules {
       answer: "Has: `row(..., dummies=n)`. Resistors and capacitors: real schematic dummies only (layout_coverage.md, \"Dummy resistors\")"
     }
     check {
-      answer: "Has: \"dummies\" (moderate): a gate beside every finger; an identical strip beside each long side of every strip, and an identical plate beside each side of every plate, as near as the group\'s widest gap between its own, a reach of Ledare\'s own, as MP.4 states none"
+      answer: "Has: `end_dummies` (moderate): a gate beside every finger; an identical strip beside each long side of every strip, and an identical plate beside each side of every plate, as near as the group\'s widest gap between its own, a reach of Ledare\'s own, as MP.4 states none"
       refs { check: "matching" }
     }
     outcome {
@@ -1434,7 +1434,7 @@ rules {
       answer: "Has: rows and frames; the same metal by `same_metal`, which the lowering\'s solve holds, none over a group\'s gates or each member\'s share alike (commit 3bfb2c465, commit 74cea75a0)"
     }
     check {
-      answer: "Has: \"same diffusion lengths\" and \"same metal\" (moderate), \"same well edges\" (precise), to tolerances of Ledare\'s own. Strips and plates: \"same metal\", over them; a channel\'s diffusion lengths and well edges don\'t apply to them"
+      answer: "Has: `equal_diffusion_lengths` and `equal_metal_coverage` (moderate), `equal_well_edges` (precise), to tolerances of Ledare\'s own. Strips and plates: `equal_metal_coverage`, over them; a channel\'s diffusion lengths and well edges don\'t apply to them"
       refs { check: "matching" }
     }
     outcome {
@@ -1452,7 +1452,7 @@ rules {
     }
     technique { answer: "Has: pictures reflect wiring" }
     check {
-      answer: "Has: the matching test\'s \"same wiring\" (moderate, G10), each member\'s wiring to each net that the members share, its drawn widths\' and lengths\' resistance per unit, within 10 % of the largest\'s, a tolerance of Ledare\'s own; and the symmetry test\'s mirrored parasitics, drops and coupling, where declared, what the wiring does; both of transistors, resistors and capacitors, to tolerances of Ledare\'s own (`left_out`)"
+      answer: "Has: the matching test\'s `equal_wiring` (moderate, G10), each member\'s wiring to each net that the members share, its drawn widths\' and lengths\' resistance per unit, within 10 % of the largest\'s, a tolerance of Ledare\'s own; and the symmetry test\'s mirrored parasitics, drops and coupling, where declared, what the wiring does; both of transistors, resistors and capacitors, to tolerances of Ledare\'s own (`left_out`)"
       refs { check: "matching" }
       refs { check: "symmetry" }
     }
@@ -1471,7 +1471,7 @@ rules {
       answer: "Has: one gate direction in the rows; and the current direction as a placement choice, the rows turning a group's places, where it asks for it, among the ways that share diffusion as often, so that each member has the same fraction of its fingers with its source on the left (decisions/rows.md; G11). A plain mirrored pair of an odd number of fingers a side can't be turned to meet it, as the mirror turns each of the image's fingers: an even number each, the schematic's"
     }
     check {
-      answer: "Has: \"gate direction\" (minimal) and \"current direction\" (moderate), tolerances of Ledare\'s own, on fingers and strips, a strip\'s by its heads and its terminal a. Plates: neither applies, as a plate carries no current along it"
+      answer: "Has: `gate_direction` (minimal) and `current_direction` (moderate), tolerances of Ledare\'s own, on fingers and strips, a strip\'s by its heads and its terminal a. Plates: neither applies, as a plate carries no current along it"
       refs { check: "matching" }
     }
     outcome {
@@ -1487,7 +1487,7 @@ rules {
     intent { answer: "Has: groups" }
     technique { answer: "Has: the native rows\' orders (ABBA, ABAB, quads)" }
     check {
-      answer: "Has: \"interdigitation\" (moderate) and \"common centroid\" (precise), tolerances of Ledare\'s own, on fingers, strips and plates"
+      answer: "Has: `interdigitation` (moderate) and `common_centroid` (precise), tolerances of Ledare\'s own, on fingers, strips and plates"
       refs { check: "matching" }
     }
     outcome { answer: "Has: gradients" }
@@ -1501,7 +1501,7 @@ rules {
     intent { answer: "Has: groups from moderate up (`NonMinimumSize`)" }
     technique { answer: "Has: the schematic\'s sizes" }
     check {
-      answer: "Has: \"non-minimum size\", twice the least (decision 20), on fingers, strips and plates, each class\'s least the descriptor\'s; a strip\'s W held too where its class has one width"
+      answer: "Has: `non_minimum_size`, twice the least (decision 20), on fingers, strips and plates, each class\'s least the descriptor\'s; a strip\'s W held too where its class has one width"
       refs { check: "matching" }
     }
     outcome {
@@ -1519,7 +1519,7 @@ rules {
       answer: "Has: `clear` rows, and `same_metal(..., coverage=\"none\")`, as 5.4 item 3\'s; no row draws another net\'s poly or diffusion over or under a device, and what crosses a strip or a plate, or stands under a plate, is the block\'s placement and pictures, which the matching test holds, though the lowering keeps no via\'s pads off a matched strip (proposals/framework_feedback.md, \"The lowering keeps no via\'s pads off a matched strip\")"
     }
     check {
-      answer: "Has: \"no unrelated conductors\" (precise, G4), other nets\' metal, poly and diffusion over or under the gates, strips and plates at most 1 % of their area, a tolerance of Ledare\'s own (`left_out`)"
+      answer: "Has: `no_unrelated_conductors` (precise, G4), other nets\' metal, poly and diffusion over or under the gates, strips and plates at most 1 % of their area, a tolerance of Ledare\'s own (`left_out`)"
       refs { check: "matching" }
     }
     outcome {
@@ -1535,7 +1535,7 @@ rules {
     intent { answer: "Has: groups" }
     technique { answer: "Has: rows and frames" }
     check {
-      answer: "Has: \"compactness\" (precise), a tolerance of Ledare\'s own: another device\'s finger, strip or plate in a group\'s array falls short, of transistors, resistors or capacitors"
+      answer: "Has: `compact_placement` (precise), a tolerance of Ledare\'s own: another device\'s finger, strip or plate in a group\'s array falls short, of transistors, resistors or capacitors"
       refs { check: "matching" }
     }
     outcome { answer: "Has: gradients" }
@@ -1565,7 +1565,7 @@ rules {
       answer: "Has in part: one polarity per group; a PMOS group\'s rows in one frame, which share its n-well; the resistors\' strips in none, as passives.py draws no well under them. Rows in frames apart: No, nothing joins frames\' wells, which the author\'s placement decides, and the check catches frames placed apart"
     }
     check {
-      answer: "Has: \"same well\" (minimal), every finger\'s channel and strip\'s body of every member in one connected n-well, the n-well shapes that overlap or touch, or every one in none, none across an edge, on every PDK. Plates: doesn\'t apply, a MIM\'s plates being metal, with no well of their own. A p-well isolated in a deep n-well, which Ledare doesn\'t draw, isn\'t told from the substrate"
+      answer: "Has: `same_well` (minimal), every finger\'s channel and strip\'s body of every member in one connected n-well, the n-well shapes that overlap or touch, or every one in none, none across an edge, on every PDK. Plates: doesn\'t apply, a MIM\'s plates being metal, with no well of their own. A p-well isolated in a deep n-well, which Ledare doesn\'t draw, isn\'t told from the substrate"
       refs { check: "matching" }
     }
     outcome { answer: "Has: the models\' bodies, as drawn" }
@@ -12103,7 +12103,7 @@ rules {
       answer: "Has: the block\'s placement; no rule of placement keeps a MIM off a group\'s gates, and the check finds one there"
     }
     check {
-      answer: "Has: the matching test\'s \"no MIM above\", on transistor and resistor groups. A capacitor group\'s: doesn\'t apply, its members being the MIMs that the guideline keeps circuitry from under"
+      answer: "Has: the matching test\'s `no_mim_above`, on transistor and resistor groups. A capacitor group\'s: doesn\'t apply, its members being the MIMs that the guideline keeps circuitry from under"
       refs { check: "matching" }
     }
     outcome {
@@ -13254,7 +13254,7 @@ rules {
       answer: "Has: `clear` rows and placement, and `same_metal(..., coverage=\"none\")`, which the lowering\'s solve holds, keeping all metal off a transistor group\'s gates (commit 3bfb2c465); no row draws another net\'s poly or diffusion over or under a device, and what crosses a strip or a plate, or stands under a plate, is the block\'s placement and pictures, which the matching test holds, though the lowering keeps no via\'s pads off a matched strip (proposals/framework_feedback.md, \"The lowering keeps no via\'s pads off a matched strip\")"
     }
     check {
-      answer: "Has: the matching test\'s \"no unrelated conductors\" (precise, G4), other nets\' metal, poly and diffusion over or under a group\'s gates, strips and plates, at most 1 % of their area, a tolerance of Ledare\'s own"
+      answer: "Has: the matching test\'s `no_unrelated_conductors` (precise, G4), other nets\' metal, poly and diffusion over or under a group\'s gates, strips and plates, at most 1 % of their area, a tolerance of Ledare\'s own"
       refs { check: "matching" }
     }
     outcome {
@@ -13388,7 +13388,7 @@ rules {
     intent { answer: "Has: groups from moderate up (`NonMinimumSize`)" }
     technique { answer: "Has: the schematic\'s sizes" }
     check {
-      answer: "Has: the matching test\'s \"non-minimum size\", twice the least, on transistor, resistor and capacitor groups"
+      answer: "Has: the matching test\'s `non_minimum_size`, twice the least, on transistor, resistor and capacitor groups"
       refs { check: "matching" }
     }
     outcome {

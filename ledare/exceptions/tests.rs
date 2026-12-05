@@ -1981,8 +1981,27 @@ fn matching_symmetry_and_drops() {
         );
     }
     // A rule's former name in a report is refused, naming its word, and
-    // where its check isn't the item's, where it is listed.
-    let formers: [(&str, &str, &[&str]); 7] = [
+    // where its check isn't the item's, where it is listed; a placed block's
+    // group's drops and coupling, as neither `drops` nor `symmetry` takes a
+    // placed group, by its own block.
+    let formers: [(&str, &str, &[&str]); 9] = [
+        (
+            "symmetry",
+            "X1:M1/M2: same coupling",
+            &[
+                "`same coupling`, which is the symmetry report's former name for \
+               `equal_coupling_per_unit`, and X1:M1/M2 is a placed block's group, which the \
+               symmetry test compares in its own block, whose own test lists it",
+            ],
+        ),
+        (
+            "matching",
+            "X1:M1/M2: same drops",
+            &[
+                "former name for `wiring_drop_match`, the drops, a check of their own, and \
+               X1:M1/M2 is a placed block's group",
+            ],
+        ),
         (
             "matching",
             "M1/M2: dummies",
@@ -2051,20 +2070,59 @@ fn matching_symmetry_and_drops() {
             parts,
         );
     }
-    // Another spelling of a word names the word; a name of no rule, the
-    // check's rules.
+    // Another spelling of a word names the word, and where it is listed as
+    // the word's item would be; a name of no rule, the check's rules.
+    let spellings: [(&str, &str, &[&str]); 3] = [
+        (
+            "matching",
+            "M1/M2: end dummies",
+            &[
+                "names `end dummies`, which is no rule's name: a rule is named by its intent's \
+               word, `end_dummies`: list \"M1/M2: end_dummies\"",
+            ],
+        ),
+        (
+            "matching",
+            "M1/M2: wiring drop match",
+            &[
+                "names `wiring drop match`, which is no rule's name: a rule is named by its \
+               intent's word, `wiring_drop_match`, the drops, a check of their own: list the \
+               group, M1/M2, under drops",
+            ],
+        ),
+        (
+            "symmetry",
+            "X1:M1/M2: equal coupling per unit",
+            &["`equal_coupling_per_unit`, and X1:M1/M2 is a placed block's group"],
+        ),
+    ];
+    for (check, item, parts) in spellings {
+        assert_one(
+            &problems(&entry_text(
+                "known_violation",
+                check,
+                "gf180mcuD",
+                item,
+                None,
+                WHY,
+            )),
+            parts,
+        );
+    }
+    // A word's item routes a placed block's group's drops to its own block
+    // too, not to this block's `drops`, which refuses it.
     assert_one(
         &problems(&entry_text(
             "known_violation",
             "matching",
             "gf180mcuD",
-            "M1/M2: end dummies",
+            "X1:M1/M2: wiring_drop_match",
             None,
             WHY,
         )),
         &[
-            "names `end dummies`, which is no rule's name: a rule is named by its intent's word, \
-           \"M1/M2: end_dummies\"",
+            "lists `wiring_drop_match`, the drops, a check of their own, and X1:M1/M2 is a placed \
+           block's group",
         ],
     );
     assert_one(
@@ -5436,6 +5494,28 @@ fn cli_writes_estimate_files() {
         let said = String::from_utf8_lossy(&stderr);
         assert!(said.contains(words), "{said}");
     }
+}
+
+/// A PDK's guideline matching rules are words: a stale name, which would
+/// match no rule of the report's and quietly leave the PDK's guideline
+/// among the rules, is refused, naming the word.
+#[test]
+fn a_pdk_list_s_guideline_matching_rules_are_words() {
+    let list = |rule: &str| PdkList {
+        name: "pdk".to_string(),
+        guideline_matching_rules: vec![rule.to_string()],
+        ..Default::default()
+    };
+    assert!(PdkChecks::from_pdk_list(&list("same_well")).is_ok());
+    assert_eq!(
+        PdkChecks::from_pdk_list(&list("same well"))
+            .err()
+            .as_deref(),
+        Some(
+            "PdkList guideline_matching_rules names `same well`, which is no matching rule's \
+             name: a rule is named by its intent's word, `same_well`"
+        )
+    );
 }
 
 #[test]

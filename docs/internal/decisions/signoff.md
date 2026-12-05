@@ -3806,10 +3806,10 @@ which a spec may refuse: where a group asks for them and the spec declares no DC
 state, or the block has no spec, the target names `drops` in `unchecked`, once,
 for every group and PDK. The test requires it there, and refuses it where the
 spec declares a DC state, or no group asks for the drops, so that it can't go
-stale, and reports `same drops: unchecked: <why>`; no group's drops are listed
-then. Its limit: the opt-out is the target's, the same on every PDK, while
-whether a group asks for the drops is decided by each PDK's schematic, so a
-block whose groups asked for them on one PDK only could never pass, the test
+stale, and reports `wiring_drop_match: unchecked: <why>`; no group's drops are
+listed then. Its limit: the opt-out is the target's, the same on every PDK,
+while whether a group asks for the drops is decided by each PDK's schematic, so
+a block whose groups asked for them on one PDK only could never pass, the test
 requiring the opt-out on one PDK and refusing it on the other. No block's groups
 differ so; one that did would need the refusal where no group asks given up, or
 an opt-out by PDK, which `unchecked` isn't, by the user's decision

@@ -96,8 +96,11 @@ target's `known_violations` items, `M1/M2: end_dummies`. Where a rule's name
 stands in a sentence, as in a level's label, it is the word in prose, its
 underscores spaces: "minimal without same well", "precise without equal well
 edges"; `no_mim_above` reads "no MIM above" and `non_minimum_size` "non-minimum
-size". So a rule that a report says falls short is listed, or left out with
-`without`, by the name that the report gives it.
+size". So a rule that a report says falls short is listed by the name that the
+report gives it, and a geometric one is left out with `without` by that name
+too; an electrical one is left out by naming the others in `electrical`, as
+`precise_match(..., electrical = ["wiring_drop_match"])` leaves out
+`equal_coupling_per_unit`.
 
 Every other declaration still applies. For example, `parasitic_symmetry()` still
 requires capacitance equality under the mirror mapping even when a preset omits

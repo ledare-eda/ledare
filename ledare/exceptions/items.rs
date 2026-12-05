@@ -123,48 +123,70 @@ fn group_and_rule(item: &str, check: &str, example: &str) -> Option<String> {
 
 /// Where `rule` of `group`'s, a property's word, is listed where `check`
 /// doesn't hold it: the drops are a check of their own, the coupling the
-/// symmetry check's, and a geometric rule the matching check's; or `None`
-/// where `check` holds it.
+/// symmetry check's, and a geometric rule the matching check's; a placed
+/// block's group's drops and coupling are listed by its own block, as neither
+/// `drops` nor `symmetry` takes a placed group; or `None` where `check` holds
+/// it.
 fn routed(group: &str, rule: &str, check: &str) -> Option<String> {
-    if rule == DROPS {
-        return Some(format!(
-            "the drops, a check of their own: list the group, {group}, under drops"
-        ));
-    }
-    if rule == COUPLING && check == "matching" {
-        return Some("which the symmetry check compares: list it under symmetry".to_string());
-    }
-    if check == "symmetry" && match_properties::is_geometric(rule) {
+    let (what, listed) = if rule == DROPS {
+        (
+            "the drops, a check of their own",
+            format!("list the group, {group}, under drops"),
+        )
+    } else if rule == COUPLING && check == "matching" {
+        (
+            "which the symmetry check compares",
+            "list it under symmetry".to_string(),
+        )
+    } else if check == "symmetry" && match_properties::is_geometric(rule) {
         return Some(
             "a geometric rule, which the matching test measures: list it under matching"
                 .to_string(),
         );
+    } else {
+        return None;
+    };
+    if group.contains(':') {
+        return Some(format!("{what}, and {group} {PLACED}"));
     }
-    None
+    Some(format!("{what}: {listed}"))
 }
 
 /// Why `rule` of `group`'s, which is no property's word, is refused: a
-/// report's former name for one, which names the word, and where `check`
-/// doesn't hold it, where it is listed; another spelling of one, which names
-/// the word; else what the check's rules are.
+/// report's former name for one, or another spelling of one, each of which
+/// names the word and then where it is listed, as a word's item would be
+/// (`routed`, and a placed block's group under symmetry); else what the
+/// check's rules are.
 fn unknown_rule(group: &str, rule: &str, check: &str) -> String {
-    if let Some(word) = match_properties::former(rule) {
+    let meant = if let Some(word) = match_properties::former(rule) {
         let report = if match_properties::is_geometric(word) {
             "matching"
         } else {
             "symmetry"
         };
-        let named =
-            format!("names `{rule}`, which is the {report} report's former name for `{word}`");
-        return match routed(group, word, check) {
-            Some(route) => format!("{named}, {route}"),
-            None => format!(r#"{named}: list "{group}: {word}""#),
-        };
-    }
-    if let Some(word) = match_properties::spelt(rule) {
-        return format!(
-            r#"names `{rule}`, which is no rule's name: a rule is named by its intent's word, "{group}: {word}""#
-        );
+        Some((
+            word,
+            format!("names `{rule}`, which is the {report} report's former name for `{word}`"),
+        ))
+    } else {
+        match_properties::spelt(rule).map(|word| {
+            (
+                word,
+                format!(
+                    "names `{rule}`, which is no rule's name: a rule is named by its intent's \
+                     word, `{word}`"
+                ),
+            )
+        })
+    };
+    if let Some((word, named)) = meant {
+        if let Some(route) = routed(group, word, check) {
+            return format!("{named}, {route}");
+        }
+        if check == "symmetry" && group.contains(':') {
+            return format!("{named}, and {group} {PLACED}");
+        }
+        return format!(r#"{named}: list "{group}: {word}""#);
     }
     let words: Vec<&str> = if check == "matching" {
         match_properties::GEOMETRY.iter().map(|n| n.word).collect()

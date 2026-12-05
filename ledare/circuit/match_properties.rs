@@ -275,6 +275,29 @@ pub fn meant(name: &str) -> Option<&'static str> {
     former(name).or_else(|| spelt(name))
 }
 
+/// What is wrong with `name` where a PDK names a matching rule, as its
+/// guideline rules do, or `None` where it is a geometric property's word:
+/// the word that it means, where it is a report's former name or another
+/// spelling of a geometric one, else the words. A stale name would match
+/// no rule of the report's and change nothing, so it is refused.
+pub fn matching_rule_problem(name: &str) -> Option<String> {
+    if is_geometric(name) {
+        return None;
+    }
+    if let Some(word) = meant(name).filter(|word| is_geometric(word)) {
+        return Some(format!(
+            "names `{name}`, which is no matching rule's name: a rule is named by its intent's \
+             word, `{word}`"
+        ));
+    }
+    let words: Vec<&str> = GEOMETRY.iter().map(|named| named.word).collect();
+    Some(format!(
+        "names `{name}`, which is no matching rule's name: a rule is named by its intent's word, \
+         {}",
+        words.join(", ")
+    ))
+}
+
 /// The minimal preset's geometric intents: proximity's and those before it,
 /// the same well, MP.13's, and the same contact positions, DFM.10's, which
 /// came after precise's (decisions/signoff.md, "Every matched group asks

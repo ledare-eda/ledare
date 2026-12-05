@@ -323,8 +323,8 @@ buffa_rust_library(
 # The names of a matched group's properties, stated once, the crate
 # `match_properties`: each property's word, its label and its reports'
 # former name, the presets and a set's label, which the schematic's words,
-# the matching and symmetry checks, their tables and view, and the
-# exceptions file's validation read
+# the matching and symmetry checks, their tables and view, the exceptions
+# file's validation and the matching configuration's filler read
 # (decisions/signoff.md, "The matching and symmetry checks name a group's
 # rule by its intent word, ..."). On the circuit's messages alone.
 rust_library(
