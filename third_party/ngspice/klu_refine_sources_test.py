@@ -63,8 +63,12 @@ _MACRO_CALL_RE = re.compile(r"\bKLU_REFINE_(ADD|SUB|BRANCH|QUAD)\s*\(")
 # `CSC` member is the same pointer), the circuit's matrix, or a sparse-matrix
 # call. Outside the four macros, a DC-reachable function may name none of them,
 # whatever it then does with it (dereference, index, increment, alias, pass on).
+# A field's name counts wherever it stands, also bare, as a local macro that
+# builds `here->f` from its argument would be given it. The accessors of an
+# instance's model (`RESmodPtr`, `GENmodPtr`) are no matrix pointers.
 _MATRIX_ACCESS_RE = re.compile(
-    r"(?:->|\.)\s*[A-Za-z_]\w*(?:Ptr|ptr|Binding)\w*"
+    r"\b(?![A-Za-z_]\w*modPtr\b)[A-Za-z_]\w*(?:Ptr|Binding)\b"
+    r"|(?:->|\.)\s*[A-Za-z_]\w*(?:Ptr|ptr|Binding)\w*"
     r"|\bCKTmatrix\b"
     r"|\bSMP[A-Za-z]\w*\s*\("
 )
@@ -554,6 +558,7 @@ FOOload(GENmodel *inModel, CKTcircuit *ckt)
                    here->FOOnegPtr[j++], f(x, (y)));
 #endif
     *(ckt->CKTrhs + here->FOOposNode) += i;
+    model = FOOmodPtr(here);
     return OK;
 }
 int
@@ -614,6 +619,14 @@ FOOsetup(SMPmatrix *matrix, GENmodel *inModel, CKTcircuit *ckt, int *states)
             "    KLU_REFINE_ADD(ckt, (*(here->FOOnegPtr) += g, here->FOOposPtr), g);\n"
         )
         self.assertNotEqual(scan(clean.replace(marker, in_pointer + marker)), [])
+        # A local macro that builds the field from a bare name.
+        by_name = "#define STAMP(f, v) (*(here->f) += (v))\n"
+        self.assertNotEqual(
+            scan(
+                by_name + clean.replace(marker, "    STAMP(FOOposPtr, 1.0);\n" + marker)
+            ),
+            [],
+        )
         # A DC loader that calls a function registered in another slot.
         calls_ac = "    FOOacLoad(inModel, ckt);\n"
         self.assertNotEqual(scan(clean.replace(marker, calls_ac + marker)), [])

@@ -1034,20 +1034,23 @@ The correction applies to a circuit whose every device is one of the 14 types
 whose loaders the patch converts (`Vsource` other than an RF port, `Isource`,
 `Resistor`, `Capacitor`, `Inductor`, `Mutual`, `VCVS`, `VCCS`, `CCVS`, `CCCS`,
 `ASRC`, `Diode`, `BSIM4v5`, `BSIM4v6`); any other circuit, and every transient
-step, AC, noise and SPARSE solve, takes ngspice's own path, to the bit. The
-deck's line survives `option sparse` and `option klu`, which set the solver
-alone, and `mc_source` reads it again with the circuit. `decks_ngspice_test.py`
-(of ledare/spec/measurements/framework) asserts on ngspice's own debug line that
-both options took effect, on decks of ideal parts, of each PDK, after a `Noise`,
-after a transient on SPARSE and under `mc_source`, as ngspice ignores an
-option's name that it doesn't know and goes on past a value that it doesn't
-know. Three tests guard the patch's scope: `klu_refine_sources_test` fails if
-the text that a DC load of an in-scope device can reach names a matrix pointer
-outside the patch's macros (it reads text, and proves no write absent),
-`klu_refine_pdk_cards_test` if a pinned model card uses a model version or a
-resistance mode that the patch doesn't cover, and
-`//ledare/pdk:klu_refine_lowering_test` if ngspice lowers a drawable cell to a
-device outside the 14.
+step, AC, noise and SPARSE solve, is solved by ngspice's own code, unchanged. An
+AC analysis's and a transient's results still move where their operating point,
+a DC solve under KLU, is corrected; the operating points of a `Noise` analysis
+and of an activity's metered transient are solved on SPARSE and are not
+corrected. The deck's line survives `option sparse` and `option klu`, which set
+the solver alone, and `mc_source` reads it again with the circuit.
+`decks_ngspice_test.py` (of ledare/spec/measurements/framework) asserts on
+ngspice's own debug line that both options took effect, on decks of ideal parts,
+of each PDK, after a `Noise`, after a transient on SPARSE and under `mc_source`,
+as ngspice ignores an option's name that it doesn't know and goes on past a
+value that it doesn't know. Three tests guard the patch's scope:
+`klu_refine_sources_test` fails if the text that a DC load of an in-scope device
+can reach names a matrix pointer outside the patch's macros (it reads text, so
+it does not prove that no write is left), `klu_refine_pdk_cards_test` if a
+pinned model card uses a model version or a resistance mode that the patch
+doesn't cover, and `//ledare/pdk:klu_refine_lowering_test` if ngspice lowers a
+drawable cell to a device outside the 14.
 
 *Limits:* what a loader computes before it writes, and the right-hand side, are
 still rounded in doubles, so that the correction is not "never worse than

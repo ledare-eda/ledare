@@ -47,9 +47,10 @@ device-written-sum rounding limit and recheck findings directly in code:
   `CKTkluRefineCheckScope` fails closed under `#ifdef USE_OMP`
   (`scope=off reason=USE_OMP`), and
   [`//third_party/ngspice:klu_refine_sources_test`](../../../third_party/ngspice/klu_refine_sources_test.py)
-  statically scans the patched `@ngspice` sources for all 14 in-scope device
-  types and fails if any non-OMP DC load path retains a raw matrix write outside
-  the `KLU_REFINE_*` macros.
+  reads the patched `@ngspice` sources of all 14 in-scope device types and fails
+  if the text that a DC load can reach names a matrix pointer outside the
+  `KLU_REFINE_*` macros. It is a check of text, and does not prove that no write
+  is left.
 - **Debug line echoes `kcl=on|off`:** `NIkluRefineEndIter` now prints `kcl=on`
   or `kcl=off` on each per-`NIiter` debug line (answering the v5 recheck's
   question of how a deck test verifies that `klu_refine_kcl=on` actually took
@@ -1148,7 +1149,7 @@ ______________________________________________________________________
 | **Complex solves (`ac`, `noise`)** | At `w > 0`, `j*w*C >> gmin` except at very low frequency (`w*C <= 1e-11` S). | Leave unpatched unless a low-frequency AC deck triggers cancellation. |
 | **Long `dc` sweeps (`MODEDCTRANCURVE`)** | `ota_low_offset` 401-pt DC sweeps slow down `~2×` on v6 (`resistor_preamp` `~1.35×`), giving `1.142×` (`kcl=off`) and `1.150×` (`kcl=on`) summed elapsed time over the 6,521-request repository corpus while transient-heavy blocks stay near `1.01×–1.05×`. | Acceptable for adoption, or a follow-up can gate `MODEDCTRANCURVE` to stall-only refinement if DC-sweep runtime becomes a bottleneck. |
 | **Non-compensated sources of rounding and solver limits** ([Exactness and limits](#exactness-and-limits)) | Binary64 arithmetic inside a device loader *before* the matrix write, binary64 accumulation into RHS `b` (`CKTrhs`), matrix entry sums spanning >~106 bits (`dd-range.cir`), unrestored `CKTstate0` limiting state on `fb_sing`/`fb_nonfin` redo outside `MODEINITJCT` (not tried on a multistable circuit), severe preconditioner `M` corruption, and KCL guard limits (bistable equilibria, sub-tolerance residuals, compact-model zero crossings, `1 pA` floor not stressed on high-current nets). | Documented explicitly; adoption rests on both the per-write compensation of all in-scope DC matrix entries and the measured results across all `8,675` downstream and repository requests. |
-| **macOS arm64 measurement** | M1–M7 and v6 corpus/cost measurements ran on Linux x86_64 (the last-bit constructions in `klu_refine_test.py` are IEEE-deterministic, the one maths-library-dependent input is guarded by a skip, and `niklurefine.c` enforces contraction-off with 0 FMA instructions verified in disassembly). | Verify `//third_party/ngspice/...` and `//ledare/pdk:klu_refine_lowering_test` on macOS CI. |
+| **macOS arm64 measurement** | M1–M7 and v6 corpus/cost measurements ran on Linux x86_64 (the last-bit constructions in `klu_refine_test.py` are IEEE-deterministic, the one maths-library-dependent input is guarded by a skip, and `niklurefine.c` asks for contraction off by pragma, which is not verified where the compiler fuses by default). | Verify `//third_party/ngspice/...` and `//ledare/pdk:klu_refine_lowering_test` on macOS CI. |
 | **Ngspice upgrade maintenance** | Carries a 3,586-line patch touching 24 files (`+2,626 −320`, mechanical macro wraps in 12 device loaders checked textually by `klu_refine_sources_test`, `niiter.c` at `+81 −6` with zero `CKTload` replay). The patched simulator is no longer the ngspice that a foundry's qualification of ngspice would cover. | Keep isolated behind `klu_refine.patch`. `klu_refine_sources_test` fails on a new upstream matrix write in an in-scope DC loader when the write names a pointer field in the text; the patch still has to be carried across each release. Adopted knowing this, to be revisited before a tapeout (the decision record). |
 
 ### Recommendation

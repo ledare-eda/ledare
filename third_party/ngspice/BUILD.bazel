@@ -95,8 +95,9 @@ py_test(
 # forced-source two-PMOS grid, DC-only isolation, opt-in nonlinear KCL/KVL guard
 # (`klu_refine_kcl=off|on`, echoed as `kcl=off|on` under `klu_refine_debug`),
 # quiet default, the error message for unknown option values, SPARSE
-# pass-through, and the v6 review's known limit (rounding in the right-hand
-# side). Measured 7 s uncached on Linux x86_64.
+# pass-through, and two known limits from review (rounding in the right-hand
+# side, and a rounded matrix that is singular where the exact one is not).
+# Measured 7 s uncached on Linux x86_64.
 py_test(
     name = "klu_refine_test",
     size = "small",
