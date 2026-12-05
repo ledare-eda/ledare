@@ -975,4 +975,46 @@ fn period_carried_weighted_matches_repeated_rows() {
         period_carried_weighted(&times, matrix(&g0, times.len()), &[0]),
         (0.0, 0.0)
     );
+
+    // Exact-order `period_carried_indexed` matches `period_carried` bit-for-bit
+    // even at the 1 pA cutoff where `6.0 * v` rounds below 1e-12 while six
+    // sequential additions reach 1e-12.
+    let v = 1.666_666_666_666_666_5e-13_f64;
+    let t2 = [0.0, 1.0];
+    let rep = [v, v];
+    let six_expanded = [v; 12];
+    let seq = period_carried(&t2, matrix(&six_expanded, 2));
+    let weighted = period_carried_weighted(&t2, matrix(&rep, 2), &[6]);
+    let indexed = period_carried_indexed(&t2, matrix(&rep, 2), &[0; 6]);
+    assert!(
+        seq.1 >= 1e-12 && weighted.1 < 1e-12,
+        "seq={seq:?} weighted={weighted:?}"
+    );
+    assert_eq!(indexed.0.to_bits(), seq.0.to_bits());
+    assert_eq!(indexed.1.to_bits(), seq.1.to_bits());
+}
+
+#[test]
+fn over_periods_checked_flags_near_tie_and_certifies_clear_or_symmetric_rows() {
+    // Grouped coefficient 5000.0 vs singleton 1e6/600 with opposing waveforms
+    // `[1, 1, 0, 0, 0]` and `[0, 0, -3, -3, 0]`: nearly tied peaks with
+    // distinct directional averages must be flagged uncertain, while a clear
+    // asymmetric row and a symmetric sine-like row stay certified.
+    let times = [0.0, 5.0, 6.0, 8.0, 10.0];
+    let w = [1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, -3.0, -3.0, 0.0];
+    let r = 1e6 / 600.0;
+    let resp = [
+        5000.0, r, // row 0: near-tie peak with distinct up vs down -> uncertain
+        6000.0, r, // row 1: clear positive peak -> certified
+        5000.0, r, // row 2: no bidirectional limit (None) -> skipped / certified
+    ];
+    let scales = [Some(4.0 * r), Some(4.0 * r), None];
+    let mut uncertain = [false; 3];
+    let _ = over_periods_checked(
+        matrix(&resp, 2),
+        &[period_of(&w, &times)],
+        &scales,
+        &mut uncertain,
+    );
+    assert_eq!(uncertain, [true, false, false]);
 }

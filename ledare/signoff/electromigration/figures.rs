@@ -28,6 +28,14 @@ const LANES: usize = 4;
 /// How many figures of a current each row has (figures.py's `FIGURES`).
 pub const FIGURES: usize = 4;
 
+/// Relative peak-separation margin, row-scale margin, and directional-average
+/// difference threshold used by [`over_periods_checked`] to flag rows whose
+/// grouped-solve peak direction cannot be certified immune to solver/readout
+/// rounding.
+const GROUPED_PEAK_REL_MARGIN: f64 = 1e-5;
+const GROUPED_PEAK_SCALE_MARGIN: f64 = 1e-10;
+const GROUPED_DIRECTION_DIFF_REL: f64 = 1e-12;
+
 /// Twice a dot product's relative error bound per term, the unit roundoff
 /// (figures.py's `_ROUNDING`).
 const ROUNDING: f64 = 2.0 * f64::EPSILON;
@@ -162,9 +170,59 @@ pub fn period_carried_weighted(
     (total / (times[times.len() - 1] - times[0]), most)
 }
 
+/// Exact-order equivalent of [`period_carried`] over a compact grouped waveform
+/// matrix (`w`, one row per group), iterating `group_of_index` in the original
+/// region order so floating-point summation order matches `period_carried`
+/// bit-for-bit without materializing repeated rows.
+pub fn period_carried_indexed(
+    times: &[f64],
+    w: Matrix<'_>,
+    group_of_index: &[usize],
+) -> (f64, f64) {
+    if group_of_index.is_empty() {
+        return (0.0, 0.0);
+    }
+    let each: Vec<f64> = (0..w.columns)
+        .map(|t| {
+            let (mut entering, mut leaving) = (0.0, 0.0);
+            for &g in group_of_index {
+                let v = w.values[g * w.columns + t];
+                entering += if v > 0.0 { v } else { 0.0 };
+                leaving += if v < 0.0 { v } else { 0.0 };
+            }
+            maximum(entering, -leaving)
+        })
+        .collect();
+    let weights = trapezoid(times);
+    let total: f64 = each.iter().zip(&weights).map(|(e, w)| e * w).sum();
+    let most = each.iter().copied().fold(f64::NEG_INFINITY, maximum);
+    (total / (times[times.len() - 1] - times[0]), most)
+}
+
 /// `over_periods`, its tests' record of what it did apart (`Seen`).
 pub fn over_periods(response: Matrix<'_>, periods: &[Period<'_>]) -> Vec<Vec<f64>> {
     over_periods_seen(response, periods, &mut Seen::default())
+}
+
+/// As [`over_periods`], also certifying grouped peak direction for each row
+/// whose `peak_scales[row]` is `Some(row_scale)` and setting `uncertain[row]`
+/// to `true` whenever any period has non-finite peaks or distinct directional
+/// averages whose positive and negative peaks are close enough that
+/// grouped-vs-ungrouped rounding could flip the higher-peak direction.
+pub fn over_periods_checked(
+    response: Matrix<'_>,
+    periods: &[Period<'_>],
+    peak_scales: &[Option<f64>],
+    uncertain: &mut [bool],
+) -> Vec<Vec<f64>> {
+    assert_eq!(peak_scales.len(), response.rows);
+    assert_eq!(uncertain.len(), response.rows);
+    over_periods_core(
+        response,
+        periods,
+        &mut Seen::default(),
+        Some((peak_scales, uncertain)),
+    )
 }
 
 /// The `FIGURES` of the current through each cross-section or cut,
@@ -180,6 +238,15 @@ pub fn over_periods_seen(
     periods: &[Period<'_>],
     seen: &mut Seen,
 ) -> Vec<Vec<f64>> {
+    over_periods_core(response, periods, seen, None)
+}
+
+fn over_periods_core(
+    response: Matrix<'_>,
+    periods: &[Period<'_>],
+    seen: &mut Seen,
+    certify: Option<(&[Option<f64>], &mut [bool])>,
+) -> Vec<Vec<f64>> {
     if periods.is_empty() {
         return Vec::new();
     }
@@ -187,7 +254,7 @@ pub fn over_periods_seen(
         return periods.iter().map(|_| Vec::new()).collect();
     }
     if periods.len() == 1 {
-        return integrated(response, periods, seen);
+        return integrated(response, periods, seen, certify);
     }
     // The first of each exactly equal period, and each period's first.
     let mut first: HashMap<(usize, Vec<u64>, Vec<u64>), usize> = HashMap::new();
@@ -205,15 +272,50 @@ pub fn over_periods_seen(
         });
         inverse.push(at);
     }
-    let found = integrated(response, &distinct, seen);
+    let found = integrated(response, &distinct, seen, certify);
     inverse.into_iter().map(|k| found[k].clone()).collect()
+}
+
+fn is_grouped_peak_uncertain(
+    top: f64,
+    bottom: f64,
+    up: f64,
+    down: f64,
+    row_scale: f64,
+    largest: f64,
+) -> bool {
+    if !top.is_finite()
+        || !bottom.is_finite()
+        || !up.is_finite()
+        || !down.is_finite()
+        || !row_scale.is_finite()
+        || !largest.is_finite()
+    {
+        return true;
+    }
+    let scale = row_scale * largest;
+    if !scale.is_finite() {
+        return true;
+    }
+    let dir_scale = maximum(up, down).max(scale);
+    if (up - down).abs() <= GROUPED_DIRECTION_DIFF_REL * dir_scale {
+        return false;
+    }
+    let peak = maximum(top, -bottom);
+    let margin = GROUPED_PEAK_REL_MARGIN * peak + GROUPED_PEAK_SCALE_MARGIN * scale;
+    !margin.is_finite() || (top + bottom).abs() <= margin
 }
 
 /// The figures of each distinct period (figures.py's `_integrated`), each
 /// of a row's sampled currents: its time average, its size less what the
 /// trapezoid rule overstates where it changes sign, and its square, each
 /// integrated step by step as linear between times.
-fn integrated(response: Matrix<'_>, periods: &[Period<'_>], seen: &mut Seen) -> Vec<Vec<f64>> {
+fn integrated(
+    response: Matrix<'_>,
+    periods: &[Period<'_>],
+    seen: &mut Seen,
+    mut certify: Option<(&[Option<f64>], &mut [bool])>,
+) -> Vec<Vec<f64>> {
     let (rows, regions) = (response.rows, response.columns);
     let row_of = |r: usize| &response.values[r * regions..(r + 1) * regions];
     let mut found = Vec::with_capacity(periods.len());
@@ -299,6 +401,12 @@ fn integrated(response: Matrix<'_>, periods: &[Period<'_>], seen: &mut Seen) -> 
                 } else {
                     higher(part, &w_row, current, (top, bottom), largest, seen)
                 };
+                if let Some((peak_scales, uncertain)) = certify.as_mut()
+                    && let Some(row_scale) = peak_scales[first + lane]
+                    && is_grouped_peak_uncertain(top, bottom, up, down, row_scale, largest)
+                {
+                    uncertain[first + lane] = true;
+                }
                 figures.extend([
                     mean.abs(),
                     if higher { up } else { down },

@@ -1135,6 +1135,10 @@ impl Derive for StoredEntering<'_> {
         Rc::as_ptr(&self.stored) as usize
     }
 
+    fn representative_reads_preserve_errors(&self) -> bool {
+        true
+    }
+
     fn amperes_flat(&self, regions: &[i64]) -> Result<(Vec<f64>, Vec<f64>), Built> {
         let wanted: HashMap<i64, usize> =
             (regions.iter().enumerate()).map(|(k, r)| (*r, k)).collect();

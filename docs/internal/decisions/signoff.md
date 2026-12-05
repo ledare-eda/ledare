@@ -5770,7 +5770,8 @@ opposing-sign feeds before counting what a net carries (that count needs every
 region's unsigned contribution).
 
 **Switching solves collapse regions with identical ordered inlet signatures into
-one combined right-hand side basis column per group before solving.** In
+one combined right-hand side basis column per group before solving, with
+exact-arithmetic safeguards at cutoff and peak-tie boundaries.** In
 `check.rs::measure`, `region_groups_of(&Inlets)` groups regions that share the
 exact same non-empty ordered sequence of `(device, terminal, part, parts)`
 inlets (requiring finite `part`, finite nonzero `parts`, finite `part / parts`,
@@ -5783,28 +5784,36 @@ identical `amperes`, `gross`, and `left_out` waveforms in every state. Passing
 one `RegionGroups` built from `Inlets` into
 `measuring::measure_states_with_groups` gives both `State::Held` and
 `State::Derived` identical grouping, preserving exact bit-for-bit
-held-vs-derived report equality. For each switching component,
-`build_switching_basis` combines each multi-region group's component-local feed
-shares into one sorted sparse right-hand side column `b_group = Σ b_c` (falling
-back to ungrouped singletons for any group with a non-finite share or a summed
-overflow so `Solved::validate_rhs_sparse` observes the original non-finite
-entries), and `collect_switching_waves` and `figures_over` read only one
-representative region per group (counting every original region's same-sign
-contribution via `figures::period_carried_weighted` and keeping `State::Held`
-broadcast validation over all regions). Components without any group of size at
-least two stay on the exact ungrouped fast path, and `no_pin` remains on the
-original regions. Because linear superposition solves `G v = Σ b_c` directly in
-one back-substitution rather than summing separate solves, multi-unit switching
-nets avoid `O(units)` redundant back-substitutions, Arrow reads, response-tile
-memory, and integration work (e.g., 64× fewer switching columns on a 1,024-unit
-16-device MIM array and 2.1×–4.6× faster `buck_stage` sign-off) while agreeing
-with ungrouped solves to solver rounding (`<= 1.5e-12` absolute across all
-switching blocks, zero winner or verdict changes). *Rejected:* grouping
-`State::Derived` alone (breaks bit-for-bit `State::Held == State::Derived`
-parity); grouping by approximate waveform similarity or across distinct
-proportionality factors (can alter cancellation or omit error precedence on
-mismatched scales); and grouping `no_pin` balance checks (already O(times)
-memory via 16-region streaming chunks).
+held-vs-derived report equality. Representative-only reads for `State::Derived`
+require an explicit opt-in via `Derive::representative_reads_preserve_errors`
+(enabled on `StoredEntering`, whose `of` constructor pre-scans and validates
+every terminal against the immutable plot; custom readers default to `false` and
+receive full uncollapsed region slices so batch validation and error precedence
+stay unchanged). For each switching component, `build_switching_basis` combines
+each multi-region group's component-local feed shares into one sorted sparse
+right-hand side column `b_group = Σ b_c`; any component containing a non-finite
+share stays completely ungrouped so `Solved::validate_rhs_sparse` reports the
+exact original column and row error, and any finite group whose sum overflows
+stays ungrouped in its original `comp.here` order without reordering interleaved
+regions. In `collect_switching_waves`, `figures::period_carried_weighted`
+multiplies each representative's same-sign current by its group multiplicity,
+falling back to exact-order `figures::period_carried_indexed` over the
+already-loaded compact waveforms whenever `most` is non-finite or lies within
+`[0.5 * FLOOR, 2 * FLOOR]` so rounding cannot flip the 1 pA net cutoff or skip
+`no_pin`. In `measure_exit_switching`, `figures::over_periods_checked` certifies
+grouped peak directions for rows with a bidirectional limit and falls back to
+the original ungrouped solve for any row whose directional averages differ and
+whose positive and negative peaks are not separated beyond solver/readout
+rounding, patching those rows before recording into `Worst`. Components without
+any group of size at least two stay on the exact ungrouped fast path, and
+`no_pin` remains on the original regions. *Rejected:* grouping `State::Derived`
+alone (breaks bit-for-bit `State::Held == State::Derived` parity); grouping
+without peak-direction certification (combined-response rounding can break a
+peak tie and flip a bidirectional verdict); weighted multiplication alone at the
+1 pA cutoff (can drop a net and skip `no_pin`); representative reads for
+arbitrary `Derive` readers without opt-in (can reorder storage-order errors);
+grouping by approximate waveform similarity; and grouping `no_pin` balance
+checks (already O(times) memory via 16-region streaming chunks).
 
 **A current that reverses is held as the PDK's source holds it, by the figures
 that the descriptor gives; on SKY130, which gives no bidirectional figure, each
