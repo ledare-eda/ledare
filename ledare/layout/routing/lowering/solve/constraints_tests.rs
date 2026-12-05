@@ -480,6 +480,73 @@ fn a_cycle_closed_through_a_pinned_variable_is_found_as_given_all_at_once() {
     }
 }
 
+/// A seeded generator of numbers, xorshift64.
+struct Seeded(u64);
+
+impl Seeded {
+    fn next(&mut self) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0
+    }
+
+    /// One of `count`, from 0.
+    fn below(&mut self, count: usize) -> usize {
+        (self.next() % count as u64) as usize
+    }
+}
+
+#[test]
+fn random_differences_asked_between_additions_are_those_given_at_once() {
+    // Seeded systems of the origin, a row's offset, two pinned variables
+    // and six others, on a grid of 1 or 2: differences added one at a
+    // time, some an exact reverse of one added before, which ties two
+    // variables, some closing a cycle that adds up to more than nothing,
+    // with distances asked between them; each distance asked, or the
+    // conflict, is what the differences given all at once give. Distances
+    // mostly below nothing keep most systems free of a cycle for a good many
+    // steps. An exact reverse that `still_checked` grew rather than finding
+    // the classes again would give the same distances, over a cycle of
+    // nothing between two classes: the classes' merging is
+    // `Tied::new`'s, which no distance shows, and this asks only distances.
+    let names = [
+        "$zero", "$row.top", "p", "q", "v0", "v1", "v2", "v3", "v4", "v5",
+    ];
+    let pinned = [("p", 3), ("q", -2)];
+    for case in 0..400_u64 {
+        let mut numbers = Seeded(case * 2_654_435_761 + 11);
+        let grid = 1 + (case % 2) as i64;
+        let mut c = constraints(grid, &pinned);
+        let mut steps: Vec<(&str, &str, i64)> = Vec::new();
+        for k in 0..25 {
+            let step = if !steps.is_empty() && numbers.below(6) == 0 {
+                let (a, b, d) = steps[numbers.below(steps.len())];
+                (b, a, -d)
+            } else {
+                let a = names[numbers.below(names.len())];
+                let b = names[numbers.below(names.len())];
+                (a, b, numbers.below(9) as i64 - 7)
+            };
+            steps.push(step);
+            add(&mut c, step.0, step.1, step.2, &format!("step {k}"));
+            let mut fresh = constraints(grid, &pinned);
+            for (j, &(a, b, d)) in steps.iter().enumerate() {
+                add(&mut fresh, a, b, d, &format!("step {j}"));
+            }
+            for _ in 0..3 {
+                let before = names[numbers.below(names.len())];
+                let after = names[numbers.below(names.len())];
+                assert_eq!(
+                    c.distance(before, after),
+                    fresh.distance(before, after),
+                    "case {case}, step {k}: {before} to {after}"
+                );
+            }
+        }
+    }
+}
+
 #[test]
 fn least_with_a_reflection_takes_its_objective_then_each_tie_in_turn() {
     // least takes its objective first, c, then each tie in turn, a, then b.

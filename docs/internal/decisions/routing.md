@@ -4326,25 +4326,7 @@ objects that the reason names, so that `draw` can say where a diagram draws each
 that shows the contradiction. A constraint that lowering adds needs both, as a
 report would otherwise name it without saying where to look. The difference
 solve's conflict is the cycle that Bellman-Ford's predecessors lead to, which a
-simple positive cycle makes irreducible at no cost. A difference added to
-differences already checked, as the completion states its orders one at a time,
-is checked by the longest path back across it, which the paths kept between the
-tied classes give, or a search of them that keeps nothing, and the kept paths
-then grow by it (`Constraints::still_checked`, `Tied::grow`). One that could
-close such a cycle, or that makes a tie, an edge back by as much as one held,
-drops the check and the classes, which are found again, on all of the
-differences, where next asked, so that the conflict is the cycle that the whole
-check finds. The searches back, the paths' growth and each path kept looked at
-for each edge added take, between two buildings of the classes, at most a bound
-of the classes' count of relaxations, past which the check and the classes are
-found again where next asked, as after every difference before, so that no run
-of additions costs much more than finding them again does; and where the paths
-kept hold more entries than that bound, an edge added drops them, found again as
-asked, rather than growing them all. Queries that add no edge, as the sides'
-after the solve, keep every path that they ask. *Rejected:* the check and the
-classes' paths found again after every difference added (on the 8-bit
-`blocks/cdac`, the decide pass's completion took 25 to 37 s so, as the machine's
-load varied, and takes 3 to 7 s with the paths kept). The predecessors are those
+simple positive cycle makes irreducible at no cost. The predecessors are those
 that all its passes, one per variable, would leave, as `draw` turns the orders
 that a conflict names and another cycle could draw another layout: the check
 stops once its passes repeat, with a period of up to 32 passes, where the rest
@@ -4354,46 +4336,64 @@ taken only once none does, and isn't tried again, nor its multiples, before the
 pass at which the first does, which the margins' growth gives: a fault in that
 pass could only mistime the trying. With periods of up to 4, the check ran every
 pass of the folded cascode's contradictions whose period is longer, over a third
-of its draw (commit 2227d3f1e). The metric solve's comes from a deletion filter
-(drop rows, a chunk at a time, keeping each drop where the rest still can't
-hold), from the smallest group of rows sharing variables that can't hold, then
-the rows that CP-SAT's assumptions single out of it (a core: each row enforced
-by a literal that the solve assumes), all in one call of the native solver ("The
-metric solve runs CP-SAT, ..."), its solves in integers, which also catch a
-contradiction on the grid alone (a free centre between two points an odd number
-of grid steps apart). Every solve of the narrowing is so guarded, its own form,
-in which its first solve finds the core, so that each of its solves takes the
-same path. Only the first solve's rows can be in a conflict: the fixed rows of
-the solves after it (the wire length, the extent, the tie-breaks) are the
-solver's own, and an infeasible verdict there stays its fault. The origin is
-left out at 0, and an equality's two differences of one reason are one unit,
-kept or dropped together: a half kept alone and shown as the equality would
-state more than the conflict needs, and could make another row unneeded. The
-search shares the solve's budget and reports the rows narrowed so far where it
-runs out, and a conflict's sum is found and checked in exact integers, so that
-the report doesn't rest on the solver. Without binaries and without a sum, the
-rows hold over the rationals, as rows that can't hold in integers, each of them
-needed, and can't in rationals either, are an irreducible set of a linear
-system, whose rows add up to nothing in one way only, but for its scale, which
-`certificates::certificate` finds; but they may hold only beyond the box that
-every coordinate stands in, as x >= 2^31 + 1 grid units does. So an exact
-elimination of their variables one at a time, with the box's bounds
-(`certificates::in_the_box`, Fourier-Motzkin, each inequality counting the rows
-that it adds up), tells whether they could hold off the grid within the box,
-which the report then says, or adds the box's bounds that their sum needs to
-them, which the report lists as rows. Where eliminating a variable would build
-more than 4,096 inequalities, which it counts before it builds them, it gives
-up, and the report claims neither: five equalities near the box's top, which
-could hold off the grid within it, took half a minute and hundreds of MiB to
-tell so, outside the solve's budget. *Rejected:* taking a conflict without a sum
-for the grid's, as before (x >= 2^31 + 1 has none, and can't hold off the grid
-in the box either); an exact simplex (more code, for conflicts of a few rows); a
-linear program's IIS, the relaxation's (a grid contradiction has none, and it
-needn't be irreducible in integers), from HiGHS, or from the duals of an elastic
-relaxation, as before (each a linear solver beside CP-SAT, which has no duals);
-a deletion filter one row at a time over the whole solve (a solve per row, of
-thousands); the duals' floating multipliers as the sum (rounding could print a
-sum that doesn't hold); one line per order list
+of its draw (commit 2227d3f1e). A difference added to differences already
+checked, as the completion states its orders one at a time, is checked by the
+longest path back across it, which the paths kept between the tied classes give,
+or a search of them that keeps nothing, and the kept paths then grow by it
+(`Constraints::still_checked`, `Tied::grow`). One that could close such a cycle,
+or that makes a tie, an edge back by as much as one held, drops the check and
+the classes, which are found again, on all of the differences, where next asked,
+so that the conflict is the cycle that the whole check finds. The searches back,
+the paths' growth and each path kept looked at for each edge added take, between
+two buildings of the classes, at most a bound of the classes' count of
+relaxations, past which the check and the classes are found again where next
+asked, as after every difference before, so that no run of additions costs much
+more than finding them again does; and where the paths kept hold more entries
+than that bound, an edge added drops them, found again as asked, rather than
+growing them all. Queries that add no edge, as the sides' after the solve, keep
+every path that they ask. *Rejected:* the check and the classes' paths found
+again after every difference added (on the 8-bit `blocks/cdac`, the decide
+pass's completion took 25 to 37 s so, as the machine's load varied, and takes 3
+to 7 s with the paths kept; its peak memory is 1.22 GB either way, commit
+6064cf04d). The metric solve's comes from a deletion filter (drop rows, a chunk
+at a time, keeping each drop where the rest still can't hold), from the smallest
+group of rows sharing variables that can't hold, then the rows that CP-SAT's
+assumptions single out of it (a core: each row enforced by a literal that the
+solve assumes), all in one call of the native solver ("The metric solve runs
+CP-SAT, ..."), its solves in integers, which also catch a contradiction on the
+grid alone (a free centre between two points an odd number of grid steps apart).
+Every solve of the narrowing is so guarded, its own form, in which its first
+solve finds the core, so that each of its solves takes the same path. Only the
+first solve's rows can be in a conflict: the fixed rows of the solves after it
+(the wire length, the extent, the tie-breaks) are the solver's own, and an
+infeasible verdict there stays its fault. The origin is left out at 0, and an
+equality's two differences of one reason are one unit, kept or dropped together:
+a half kept alone and shown as the equality would state more than the conflict
+needs, and could make another row unneeded. The search shares the solve's budget
+and reports the rows narrowed so far where it runs out, and a conflict's sum is
+found and checked in exact integers, so that the report doesn't rest on the
+solver. Without binaries and without a sum, the rows hold over the rationals, as
+rows that can't hold in integers, each of them needed, and can't in rationals
+either, are an irreducible set of a linear system, whose rows add up to nothing
+in one way only, but for its scale, which `certificates::certificate` finds; but
+they may hold only beyond the box that every coordinate stands in, as x >= 2^31
+\+ 1 grid units does. So an exact elimination of their variables one at a time,
+with the box's bounds (`certificates::in_the_box`, Fourier-Motzkin, each
+inequality counting the rows that it adds up), tells whether they could hold off
+the grid within the box, which the report then says, or adds the box's bounds
+that their sum needs to them, which the report lists as rows. Where eliminating
+a variable would build more than 4,096 inequalities, which it counts before it
+builds them, it gives up, and the report claims neither: five equalities near
+the box's top, which could hold off the grid within it, took half a minute and
+hundreds of MiB to tell so, outside the solve's budget. *Rejected:* taking a
+conflict without a sum for the grid's, as before (x >= 2^31 + 1 has none, and
+can't hold off the grid in the box either); an exact simplex (more code, for
+conflicts of a few rows); a linear program's IIS, the relaxation's (a grid
+contradiction has none, and it needn't be irreducible in integers), from HiGHS,
+or from the duals of an elastic relaxation, as before (each a linear solver
+beside CP-SAT, which has no duals); a deletion filter one row at a time over the
+whole solve (a solve per row, of thousands); the duals' floating multipliers as
+the sum (rounding could print a sum that doesn't hold); one line per order list
 (`crossing_tracks bottom_to_top([...])`) rather than per adjacent pair (which
 pair contradicts is the point); a period of up to 4 (above); up to 32, each
 tried in every pass (on the mirror bank, whose slow cycle a fast one overtakes

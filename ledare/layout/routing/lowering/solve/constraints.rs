@@ -604,7 +604,7 @@ impl<S: Solver + Clone> Constraints<S> {
             names: names.to_vec(),
             source: source.into(),
         };
-        let kept = edge.distance;
+        let held = edge.distance;
         match self.edge.get(&(a.clone(), b.clone())) {
             None => {
                 self.edge.insert((a.clone(), b.clone()), self.edges.len());
@@ -614,7 +614,7 @@ impl<S: Solver + Clone> Constraints<S> {
             Some(_) => return Ok(()),
         }
         self.paths.clear();
-        if !self.still_checked(&a, &b, kept) {
+        if !self.still_checked(&a, &b, held) {
             self.tied = None;
             self.differences_checked = false;
         }
@@ -633,9 +633,8 @@ impl<S: Solver + Clone> Constraints<S> {
     /// (`Tied::distance_once`). Where that search, or growing the paths
     /// kept, runs past the work that the classes allow between two
     /// buildings of them, they aren't kept either. Otherwise the check of
-    /// all of the
-    /// differences and their classes are found again where next asked,
-    /// and a cycle that adds up to more is refused there
+    /// all of the differences and their classes are found again where next
+    /// asked, and a cycle that adds up to more is refused there
     /// (`check_differences`), with the cycle that it finds, as of
     /// differences never checked; as they are where no distance was asked
     /// since the check, which keeps no classes to grow.

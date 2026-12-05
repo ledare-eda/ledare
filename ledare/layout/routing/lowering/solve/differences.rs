@@ -17,12 +17,12 @@
 //! `longest` visits outgoing edges in their adjacency's first-encounter
 //! order (`exact::Ordered`), and `Tied` builds its classes in input-edge
 //! order; `Growing`, which holds `Tied`'s paths between its classes, gives
-//! lengths alone, which no order of relaxing the edges changes. `optimum` takes the variables and the edges
-//! by index, in their order, and its search breaks a tie of distance by the
-//! lower index; the points at the least, which its caller reads, are the
-//! same whichever optimal flow it finds. The cycle check instead receives
-//! variables indexed in sorted-name order by
-//! `Constraints::check_differences`. The indices only identify variables:
+//! lengths alone, which no order of relaxing the edges changes. `optimum`
+//! takes the variables and the edges by index, in their order, and its
+//! search breaks a tie of distance by the lower index; the points at the
+//! least, which its caller reads, are the same whichever optimal flow it
+//! finds. The cycle check instead receives variables indexed in sorted-name
+//! order by `Constraints::check_differences`. The indices only identify variables:
 //! its passes relax edges in input order, which sets the predecessors and
 //! so the cycle that a conflict names. No traversal depends on a hash's
 //! iteration order (decisions.md, "Results are reproducible, ...").
@@ -34,7 +34,6 @@
 //! distances lower; the crate's overflow checks make anything past that
 //! panic rather than wrap.
 
-use std::cell::RefCell;
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap, HashSet, VecDeque};
 use std::hash::Hash;
@@ -284,7 +283,7 @@ pub struct Growing<K> {
     to: Kept,
     // What a search keeps of each variable as it goes, by its index
     // (`reached`), left empty between searches.
-    scratch: RefCell<Scratch>,
+    scratch: Scratch,
 }
 
 /// The paths that `Growing` keeps, each by the index of the variable that
@@ -381,7 +380,7 @@ impl<K: Clone + Eq + Hash> Growing<K> {
             places: HashMap::new(),
             from: Kept::default(),
             to: Kept::default(),
-            scratch: RefCell::default(),
+            scratch: Scratch::default(),
         };
         growing.grow(edges);
         growing
@@ -443,7 +442,9 @@ impl<K: Clone + Eq + Hash> Growing<K> {
         // Every edge is in place before any path grows, so that a path
         // grown through one changed edge goes on through the others. Each
         // path kept is visited, and each changed edge looked for in it,
-        // each as much work as a relaxation, even where it grows none.
+        // each as much work as a relaxation, even where it grows none: at
+        // least one for each path visited, which only the return above
+        // for no edge changed spares.
         let probes = (self.from.len() + self.to.len()).saturating_mul(grown.len().max(1));
         let held = match work.checked_sub(probes) {
             None => false,
@@ -475,7 +476,7 @@ impl<K: Clone + Eq + Hash> Growing<K> {
             (&mut self.from, b, a, &self.out)
         };
         if kept.get(start).is_none() {
-            let found = reached(start, edges, &mut self.scratch.borrow_mut(), None);
+            let found = reached(start, edges, &mut self.scratch, None);
             kept.keep(start, found.expect("a search without a bound"));
         }
         kept.get(start).and_then(|paths| paths.get(&end).copied())
@@ -485,7 +486,7 @@ impl<K: Clone + Eq + Hash> Growing<K> {
     /// and else by one found as `distance` finds it, in at most `work`
     /// relaxations, and not kept; None where it takes more.
     fn distance_once(
-        &self,
+        &mut self,
         before: &K,
         after: &K,
         anchor: bool,
@@ -500,15 +501,13 @@ impl<K: Clone + Eq + Hash> Growing<K> {
         if let Some(paths) = self.to.get(a) {
             return Some(paths.get(&b).copied());
         }
-        let mut scratch = self.scratch.borrow_mut();
+        let scratch = &mut self.scratch;
         let found = if anchor {
-            reached(a, &self.into, &mut scratch, Some(work))?
+            reached(a, &self.into, scratch, Some(work))?
                 .get(&b)
                 .copied()
         } else {
-            reached(b, &self.out, &mut scratch, Some(work))?
-                .get(&a)
-                .copied()
+            reached(b, &self.out, scratch, Some(work))?.get(&a).copied()
         };
         Some(found)
     }
