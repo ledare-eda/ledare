@@ -205,11 +205,9 @@ fn report(given: &Given) -> Result<Ended, String> {
         }
         _ => None,
     };
-    let cells = signoff_symmetry::report::extracted_cells(&pdk);
     let found = signoff_symmetry::report::report(
         &package,
-        &pdk.name,
-        &cells,
+        &pdk,
         &readings,
         in_process.as_ref().map(|(given, _)| given),
     );

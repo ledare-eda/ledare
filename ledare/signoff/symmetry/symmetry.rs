@@ -11,6 +11,7 @@
 //! program (symmetry_report.rs) writes of them (`report`).
 //! Each refusal is Python's, by its class and its words (`Raised`).
 
+mod allocation;
 pub mod calibration;
 pub mod cards;
 pub mod compare;

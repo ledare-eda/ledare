@@ -18,6 +18,7 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 
+use circuit::devices;
 use circuit::electrical::{self, Comparison as Kind};
 use circuit::modules::Modules;
 use circuit::symmetry::{self, Failure, Map};
@@ -27,7 +28,7 @@ use crate::Raised;
 use crate::cards::Card;
 use crate::networks;
 use crate::parasitics;
-use net_names::{self as names, LEVELS};
+use net_names::{self as names, Card as _, LEVELS};
 
 #[cfg(test)]
 #[path = "compare_tests.rs"]
@@ -401,30 +402,75 @@ fn device_labels(
     Ok(labels)
 }
 
-/// Each device of the extracted netlist that is a schematic device: the
-/// schematic device's name, and each of its terminals' label, per-member
-/// labels, node and net, but a MOSFET's bulk; devices in parallel, which
-/// can't be told apart, are one, named `M1a+M1b` (`_extracted_terminals`).
-pub fn extracted_terminals(
-    cards: &[Card<'_>],
+/// One extracted device card matched to one or more schematic devices: its
+/// combined name (`M1a+M1b`), sorted schematic member names, matched extracted
+/// device (with cell mapped through `cells`), original SPICE card, and its
+/// terminals (excluding a MOSFET's bulk).
+pub(crate) struct ExtractedCard<'a> {
+    pub(crate) name: String,
+    pub(crate) members: Vec<String>,
+    pub(crate) extracted: names::Device,
+    pub(crate) card: &'a Card<'a>,
+    pub(crate) terminals: Vec<Terminal>,
+}
+
+/// Matches extracted device cards against `package` (identical to
+/// `net_names::matched`, preserving each original `Card` for geometry reads)
+/// and resolves per-member terminal labels on every non-bulk pin.
+pub(crate) fn extracted_cards<'a>(
+    cards: &'a [Card<'a>],
     package: &Package,
     cells: &HashMap<String, String>,
-) -> Result<Vec<(String, Vec<Terminal>)>, Raised> {
-    let mosfets = names::mosfet_cells(package);
-    let diodes = names::diode_cells(package);
+) -> Result<Vec<ExtractedCard<'a>>, Raised> {
+    let (mosfets, diodes) = (names::mosfet_cells(package), names::diode_cells(package));
+    let mut grouped: HashMap<names::Key, Vec<names::Device>> = HashMap::new();
+    for device in names::schematic_devices(package)? {
+        grouped
+            .entry(device.key(&mosfets, &diodes))
+            .or_default()
+            .push(device);
+    }
+    let schematic: HashMap<names::Key, Rc<[names::Device]>> = grouped
+        .into_iter()
+        .map(|(key, group)| (key, Rc::from(group)))
+        .collect();
+    let nets = names::flat_nets(package)?;
+    let prefixes: BTreeSet<char> = devices::Kind::ALL
+        .iter()
+        .flat_map(|kind| devices::facts(*kind).extracted_prefixes.chars())
+        .collect();
+    let mut extracted_all: Vec<(&'a Card<'a>, names::Device)> = Vec::new();
+    for card in cards {
+        if !prefixes.contains(&card.kind()?) {
+            continue;
+        }
+        let nodes = card.nodes();
+        extracted_all.push((
+            card,
+            names::Device {
+                name: card.name()?.to_string(),
+                cell: card.value()?.to_string(),
+                nets: nodes.iter().map(|n| names::net(n, &nets)).collect(),
+                nodes: nodes.iter().map(|n| n.to_string()).collect(),
+            },
+        ));
+    }
     let mut found = Vec::new();
-    for (extracted, devices) in names::matched(cards, package, cells)? {
+    for (card, mut extracted) in extracted_all {
+        if let Some(cell) = cells.get(&extracted.cell) {
+            extracted.cell = cell.clone();
+        }
+        let Some(devices) = schematic.get(&extracted.key(&mosfets, &diodes)) else {
+            continue;
+        };
         let mut by_member: Vec<(&names::Device, Vec<&'static str>)> = devices
             .iter()
             .map(|d| Ok((d, device_labels(&extracted, d, &mosfets, &diodes)?)))
             .collect::<Result<_, Raised>>()?;
         let primary = by_member[0].1.clone();
         by_member.sort_by(|(a, _), (b, _)| a.name.cmp(&b.name));
-        let name = by_member
-            .iter()
-            .map(|(d, _)| d.name.as_str())
-            .collect::<Vec<_>>()
-            .join("+");
+        let members: Vec<String> = by_member.iter().map(|(d, _)| d.name.clone()).collect();
+        let name = members.join("+");
         let terminals = primary
             .iter()
             .enumerate()
@@ -446,9 +492,30 @@ pub fn extracted_terminals(
                 net: net.clone(),
             })
             .collect();
-        found.push((name, terminals));
+        found.push(ExtractedCard {
+            name,
+            members,
+            extracted,
+            card,
+            terminals,
+        });
     }
     Ok(found)
+}
+
+/// Each device of the extracted netlist that is a schematic device: the
+/// schematic device's name, and each of its terminals' label, per-member
+/// labels, node and net, but a MOSFET's bulk; devices in parallel, which
+/// can't be told apart, are one, named `M1a+M1b` (`_extracted_terminals`).
+pub fn extracted_terminals(
+    cards: &[Card<'_>],
+    package: &Package,
+    cells: &HashMap<String, String>,
+) -> Result<Vec<(String, Vec<Terminal>)>, Raised> {
+    Ok(extracted_cards(cards, package, cells)?
+        .into_iter()
+        .map(|card| (card.name, card.terminals))
+        .collect())
 }
 
 /// A terminal as the comparison of resistances names it: its device's name,

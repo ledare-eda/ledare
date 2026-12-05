@@ -25,8 +25,7 @@ use crate::groups::MemberComparison;
 use crate::{calibration, cards, compare, groups};
 
 /// The report of the extracted netlist of `package`'s top module, as
-/// `readings` give it, on the PDK named `pdk`, whose extracted cells are
-/// `cells` (eda.py's `extracted_cells`): its nets' parasitics against
+/// `readings` give it, on `pdk`: its nets' parasitics against
 /// their mirror images', where the circuit has symmetric or mirrored
 /// pairs, and the members of its matched groups by their explicit
 /// electrical intents, at the readings' calibration; and what the spec
@@ -37,14 +36,13 @@ use crate::{calibration, cards, compare, groups};
 /// comparison's, the calibration's, then the groups'.
 pub fn report(
     package: &Package,
-    pdk: &str,
-    cells: &HashMap<String, String>,
+    pdk: &Pdk,
     readings: &SymmetryReadings,
     given: Option<&InProcess>,
 ) -> Result<SymmetryReport, Raised> {
     let mut found = SymmetryReport {
         cell: package.top.clone(),
-        pdk: pdk.to_string(),
+        pdk: pdk.name.clone(),
         symmetric: compare::symmetric(package)?,
         ..Default::default()
     };
@@ -57,8 +55,9 @@ pub fn report(
     }
     let empty = Default::default();
     let read = cards::cards(readings.netlist.as_option().unwrap_or(&empty));
+    let cells = extracted_cells(pdk);
     if found.symmetric {
-        let comparison = compare::compare(&read, package, cells)?;
+        let comparison = compare::compare(&read, package, &cells)?;
         found.compared = count(comparison.compared);
         found.unmirrored = comparison.unmirrored;
         found.mismatches = comparison
@@ -95,7 +94,7 @@ pub fn report(
             })
             .collect();
     }
-    found.groups = compared_groups(&read, package, cells, readings, given)?;
+    found.groups = compared_groups(&read, package, pdk, readings, given)?;
     Ok(found)
 }
 
@@ -112,14 +111,14 @@ pub fn report(
 /// of proposals/done/measurement_api.md.
 pub fn plan_calibrations(
     package: &Package,
-    cells: &HashMap<String, String>,
+    pdk: &Pdk,
     readings: &SymmetryReadings,
 ) -> Result<Vec<Request>, Raised> {
     let collecting = Rc::new(Collecting::default());
     let calibrated = calibration::collecting(readings, &collecting)?;
     let empty = Default::default();
     let read = cards::cards(readings.netlist.as_option().unwrap_or(&empty));
-    groups::compare_groups(&read, package, cells, &calibrated)?;
+    groups::compare_groups(&read, package, pdk, &calibrated)?;
     Ok(collecting.requests())
 }
 
@@ -142,7 +141,7 @@ pub fn extracted_cells(pdk: &Pdk) -> HashMap<String, String> {
 fn compared_groups(
     read: &[cards::Card<'_>],
     package: &Package,
-    cells: &HashMap<String, String>,
+    pdk: &Pdk,
     readings: &SymmetryReadings,
     given: Option<&InProcess>,
 ) -> Result<Vec<GroupParasitics>, Raised> {
@@ -151,7 +150,7 @@ fn compared_groups(
         None => calibration::calibrated(readings)?,
     };
     let mut found = Vec::new();
-    for group in groups::compare_groups(read, package, cells, &calibrated)? {
+    for group in groups::compare_groups(read, package, pdk, &calibrated)? {
         let rules = group
             .rules
             .iter()

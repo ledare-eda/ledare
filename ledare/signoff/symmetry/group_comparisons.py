@@ -94,17 +94,6 @@ class Group:
     not_checked: str
 
 
-def _extracted_cells(pdk: pdk_lib.Pdk) -> dict[str, str]:
-    """The cells that Magic extracts devices of `pdk` as, where they differ
-    from the schematic's (`CapacitorClass.extracted_cell`), and the
-    schematic's."""
-    return {
-        capacitor.extracted_cell: capacitor.cell
-        for capacitor in pdk.descriptor.capacitor_classes
-        if capacitor.extracted_cell
-    }
-
-
 def _unhexed(text: str) -> str:
     return "" if text == "-" else bytes.fromhex(text).decode()
 
@@ -230,17 +219,18 @@ def _lines(
         written.write_bytes(readings)
         circuit = Path(directory) / "circuit.binpb"
         circuit.write_bytes(schematic.SerializeToString())
-        extra: list[str] = []
+        descriptor = Path(directory) / "descriptor.binpb"
+        descriptor.write_bytes(pdk.descriptor.SerializeToString())
+        extra: list[str] = [f"--descriptor={descriptor}"]
         if asked is not None:
             calibration = Path(directory) / "calibration.binpb"
             calibration.write_bytes(asked.SerializeToString())
-            extra = [f"--calibration={calibration}"]
+            extra.append(f"--calibration={calibration}")
         done = subprocess.run(
             [
                 program,
                 str(written),
                 str(circuit),
-                *(f"{k}={v}" for k, v in _extracted_cells(pdk).items()),
                 *extra,
             ],
             capture_output=True,
