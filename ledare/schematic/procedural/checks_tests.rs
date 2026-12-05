@@ -27,6 +27,58 @@ fn a_port_and_a_pin_left_open_on_its_own_net_pass() {
 }
 
 #[test]
+fn names_that_differ_only_in_case_fail_at_the_later_spelling() {
+    let script = "ports([inp(\"en\"), inp(\"a\"), supply(\"vdd\"), ground(\"vss\")])\n\
+                  pmos(\"M1\", \"core\", d = \"eN\", g = \"en\", s = \"vdd\", b = \"vdd\", w = 1000, l = 280)\n\
+                  nmos(\"m1\", \"core\", d = \"eN\", g = \"a\", s = \"vss\", b = \"vss\", w = 1000, l = 280)\n";
+    let lines: Vec<String> = outcome(script)
+        .lines()
+        .filter(|line| line.starts_with("test.schi.star"))
+        .map(String::from)
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            "test.schi.star:2:1: the net `eN`, on `d` of `M1`, differs from the port `en` only \
+             in case, which SPICE does not distinguish: name them apart",
+            "test.schi.star:3:1: the part `m1` differs from the part `M1` only in case, which \
+             SPICE does not distinguish: name them apart",
+        ],
+        "{}",
+        outcome(script)
+    );
+}
+
+#[test]
+fn a_clash_is_at_the_later_spelling_in_the_text_however_late_a_function_runs() {
+    // R1 runs last, from line 6, but stands at line 3, before r1 and R2.
+    let script = concat!(
+        "ports([inp(\"a\"), out(\"b\")])\n",
+        "def helper():\n",
+        "    resistor(\"R1\", \"poly_high\", a = \"en\", b = \"a\", body = \"b\", l = 1)\n",
+        "resistor(\"r1\", \"poly_high\", a = \"eN\", b = \"a\", body = \"b\", l = 1)\n",
+        "resistor(\"R2\", \"poly_high\", a = \"en\", b = \"eN\", body = \"b\", l = 1)\n",
+        "helper()\n",
+    );
+    let lines: Vec<String> = outcome(script)
+        .lines()
+        .filter(|line| line.contains("only in case"))
+        .map(String::from)
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            "test.schi.star:4:1: the net `eN`, on `a` of `r1`, differs from the net `en`, on `a` \
+             of `R1`, only in case, which SPICE does not distinguish: name them apart",
+            "test.schi.star:4:1: the part `r1` differs from the part `R1` only in case, which \
+             SPICE does not distinguish: name them apart",
+        ],
+        "{}",
+        outcome(script)
+    );
+}
+
+#[test]
 fn two_failures_at_one_place_keep_the_pins_order() {
     let script = "ports([inp(\"a\")])\n\
                   resistor(\"R1\", \"poly_high\", a = \"a\", b = \"zz\", body = \"yy\", l = 1)\n\

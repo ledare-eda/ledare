@@ -279,7 +279,8 @@ schematic(
   net (a schematic that leaves a pin open is a script, with `no_connect()`). A
   net that is no port must touch at least two pins, and a port at least one,
   unless it is `no_connect = True`; a mistyped net name is refused naming the
-  module's nearest net.
+  module's nearest net. Two nets, or two parts, whose names differ only in case
+  (`en` and `eN`) are refused, as SPICE reads them as one.
 - **Checks, style notes, and layout conventions:** Picture checks (clearance, no
   wire through symbol interiors, no cross-net touches, no loose ends, every pin
   connected, nets' rule) fail the build on violation. Non-fatal style notes

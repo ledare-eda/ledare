@@ -691,6 +691,25 @@ which holds no statement of what is open on purpose); ports left out of the rule
 (a port that nothing connects would pass unstated, where the Starlark scripts of
 proposals/done/procedural_schematics.md, "Nets", state it as Python does).
 
+**No two of a module's nets, and no two of its parts, differ only in case.**
+ngspice lowercases the deck that it reads, and netgen reads SPICE alike, so `en`
+and `eN` would be one node, and `M1` and `m1` one card; the netlister refused
+them (netlists_and_simulation.md, "Netlists"), but only when a spec simulated
+the block, once a run, naming the module's hash. Names are ASCII (`names.rs`),
+so the fold is ASCII's and exact. A script's host refuses the later spelling in
+the order of the text, at a port's word or the first pin on the net, naming the
+earlier one ("A script's errors stand at its places", below); a drawing refuses
+it at its port, label or wire, the nets in their names' order, and a part at its
+own; validation refuses it in every module, a testbench's too, which SPICE reads
+alike, naming the module, for a module made otherwise and a parent that places
+it. A bench's fixture refuses its own (ledare/spec/format/geometry.rs).
+*Rejected:* names whose case is significant, written to SPICE under an escape
+(every reader of a deck, of a simulation's vectors, of an extracted netlist and
+of LVS would undo it, for nets that a reader would take for one); net names in
+lower case alone (a net of a pin left open is named by its part, `X1.outn`,
+whose name is capitalised); the netlister's check alone (it finds the mistake
+late and nowhere in the script).
+
 **A block's parameters contain the parameters of the blocks inside it, which the
 build fills in from their targets.** A parameter message has fields of the inner
 blocks' parameter types (a buffer's `first` and `second` are

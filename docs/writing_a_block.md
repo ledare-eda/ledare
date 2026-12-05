@@ -354,6 +354,9 @@ description
   so a schematic that must is a script. A port that no pin is on says so, as the
   capacitor array's substrate: `ground("vss", no_connect = True)`. Neither
   changes the circuit. A bench's netlist isn't held to it.
+- No two of a module's nets, and no two of its parts, differ only in case, as
+  `en` and `eN` do: SPICE reads them as one, so the schematic's build refuses
+  them where they are written.
 - A schematic is pure by construction: a file is data, and a script calls only
   what its host gives it, so the build caches the circuit that it makes.
 - Declare schematic requirements in the file's `intents`, a list of the

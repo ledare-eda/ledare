@@ -642,6 +642,51 @@ fn duplicates_come_once_each_in_the_order_of_their_second_coming() {
 }
 
 #[test]
+fn case_clashes_come_once_each_after_the_first_spelling() {
+    assert_eq!(
+        case_clashes(["en", "a", "eN", "en", "EN", "eN", "A"]),
+        [("en", "eN"), ("en", "EN"), ("a", "A")]
+    );
+    // A name twice is a duplicate, not a clash; folding is ASCII's alone.
+    assert_eq!(
+        case_clashes(["a", "a", "\u{fc}", "\u{dc}"]),
+        Vec::<(&str, &str)>::new()
+    );
+}
+
+#[test]
+fn nets_and_parts_that_differ_only_in_case_are_problems() {
+    let found = problems_of(vec![module(
+        "m",
+        vec![
+            port("en", port::Role::SIGNAL),
+            port("a", port::Role::SIGNAL),
+            port("vss", port::Role::GROUND),
+        ],
+        &["eN"],
+        vec![
+            nmos("M1", ["eN", "en", "vss", "vss"]),
+            nmos("m1", ["eN", "a", "vss", "vss"]),
+        ],
+        vec![],
+        vec![],
+    )]);
+    assert!(
+        found.contains(
+            &"m: nets 'en' and 'eN' differ only in case, which SPICE does not distinguish"
+                .to_string()
+        ),
+        "{found:?}"
+    );
+    assert!(
+        found.contains(
+            &"m: 'M1' and 'm1' differ only in case, which SPICE does not distinguish".to_string()
+        ),
+        "{found:?}"
+    );
+}
+
+#[test]
 fn a_gcd_of_positive_terms() {
     assert_eq!(gcd(12, 18), 6);
     assert_eq!(gcd(i64::MAX, i64::MAX), i64::MAX as u64);

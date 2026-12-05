@@ -627,6 +627,35 @@ fn resolve_statements(
                 }
             }
 
+            // Nets that differ only in case, which SPICE reads as one net,
+            // at the later spelling's port, label or wire, or else its first
+            // pin. A `.bench` fixture's are its format's to refuse
+            // (ledare/spec/format/geometry.rs).
+            let mut by_lower: BTreeMap<String, &str> = BTreeMap::new();
+            for &net_name in &all_known_nets {
+                let earlier = *by_lower
+                    .entry(net_name.to_ascii_lowercase())
+                    .or_insert(net_name);
+                if earlier == net_name {
+                    continue;
+                }
+                let (entry, src) = if let Some(&idx) = port_index.get(net_name) {
+                    (EntryKind::Port(idx), ports[idx].source)
+                } else if let Some(&stated) = mentioned_nets.get(net_name) {
+                    stated
+                } else {
+                    let p_idx = net_pins_with_idx[net_name][0].2;
+                    (EntryKind::Part(p_idx), parts[p_idx].source)
+                };
+                errors.push(GeometryError::new(
+                    entry,
+                    src,
+                    format!(
+                        "net `{net_name}` differs from net `{earlier}` only in case, which SPICE does not distinguish: name them apart"
+                    ),
+                ));
+            }
+
             for (idx, port) in ports.iter().enumerate() {
                 let entry = EntryKind::Port(idx);
                 let pins = net_pins_with_idx.get(&port.name);
@@ -684,6 +713,30 @@ fn resolve_statements(
     }
 }
 
+/// Each of `parts`, by its name and source, whose name differs from an
+/// earlier part's only in case, which SPICE reads as one name. Its errors
+/// leave the parts resolved, as each pin is still found by its exact name,
+/// so that the nets' errors come in the same build.
+fn part_case_clashes<'a>(
+    parts: impl IntoIterator<Item = (&'a str, Option<SourceSpan>)>,
+) -> Vec<GeometryError> {
+    let mut first: BTreeMap<String, &str> = BTreeMap::new();
+    let mut errors = Vec::new();
+    for (idx, (name, source)) in parts.into_iter().enumerate() {
+        let earlier = *first.entry(name.to_ascii_lowercase()).or_insert(name);
+        if earlier != name {
+            errors.push(GeometryError::new(
+                EntryKind::Part(idx),
+                source,
+                format!(
+                    "part `{name}` differs from part `{earlier}` only in case, which SPICE does not distinguish: name them apart"
+                ),
+            ));
+        }
+    }
+    errors
+}
+
 /// Validates and resolves electrical connectivity from statements and pin
 /// tables alone, without requiring symbols, transforms, or picture checks.
 pub(crate) fn check_connectivity(
@@ -730,6 +783,12 @@ pub(crate) fn check_connectivity(
     }
 
     let parts_ok = errors.is_empty();
+    errors.extend(part_case_clashes(
+        input
+            .parts
+            .iter()
+            .map(|part| (part.name.as_str(), part.source)),
+    ));
     let stmts = resolve_statements(
         &input.ports,
         &stmt_parts,
@@ -795,6 +854,12 @@ pub(crate) fn check_scene(input: &SceneInput) -> Result<CheckedScene<'_>, Vec<Ge
         }
     };
     let parts_ok = parts.len() == input.parts.len();
+    errors.extend(part_case_clashes(
+        input
+            .parts
+            .iter()
+            .map(|part| (part.name.as_str(), part.source)),
+    ));
 
     let mut pin_lookup: BTreeMap<(&str, &str), (usize, usize)> = BTreeMap::new();
     let mut used_symbols: BTreeMap<String, symbol_proto::Symbol> = BTreeMap::new();
