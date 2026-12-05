@@ -4038,7 +4038,8 @@ impl<'a> Checker<'a> {
 
     /// `most_gap(a, b, length)` (stick_format.md, "Stating a choice"): two
     /// columns, across x, or two joins, labelled vias, up and down, never a
-    /// column and a join, nor one thing twice, at least 0 nm apart. Two
+    /// column and a join, nor one thing twice, at least 0 nm apart, and two
+    /// joins never of one column on one line, which stand at one point. Two
     /// joins may be of two frames, as an `above` orders them, whose heights
     /// the lowering's one solve relates; their pads are the lowering's, so a
     /// bound that shapes contest is its to judge. Two columns are of one
@@ -4068,6 +4069,34 @@ impl<'a> Checker<'a> {
         match (column(a), column(b)) {
             (true, true) => {}
             (false, false) => {
+                // Two joins of one column on one line, a wire's track or a
+                // rail, are one join there, one point.
+                let line = |id: Id| {
+                    let via = self.v.via(id);
+                    let of = via.of?;
+                    let line = match &self.v.thing(of).def {
+                        Def::Wire(wire) => wire.track,
+                        _ => of,
+                    };
+                    Some((via.column, line))
+                };
+                if let (Some(x), Some((column, on))) = (line(a), line(b))
+                    && x == (column, on)
+                {
+                    self.fail(
+                        range,
+                        format!(
+                            "this `most_gap` names {} and {}, two joins of {} on {}, which stand \
+                             at one point, where the column meets the line: it bounds two \
+                             points, so it names joins on two lines",
+                            self.name(a),
+                            self.name(b),
+                            self.name(column),
+                            self.name(on)
+                        ),
+                    );
+                    return;
+                }
                 if length < 0 {
                     self.fail(
                         range,

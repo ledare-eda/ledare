@@ -26,8 +26,8 @@
 //!   two things or more, the graph's nodes and segments and the rows'
 //!   objects (holds.rs), of their own shapes alone where `own`, as Stick's
 //!   expansion orders a column's run.
-//! - `most_gap`: Stick's bound of two things at most a distance apart
-//!   across x, the graph's distance.
+//! - `most_gap`: Stick's bound of two things at most a distance apart,
+//!   along x, or along y where `along = "y"`, the graph's distance.
 //!
 //! Each refuses at its call what `Design`'s method refused, in the host's
 //! words, and what the placed rows lack, naming the nearest; a via's

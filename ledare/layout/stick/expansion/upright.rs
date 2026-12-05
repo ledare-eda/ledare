@@ -254,6 +254,7 @@ impl Expander<'_> {
                     stand.set,
                     variant.name(id)
                 );
+                self.rail_ends.insert(pin.clone(), stand.set.clone());
                 if i == 0 {
                     if !self.claim(&pin, join) {
                         return;

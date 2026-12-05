@@ -241,6 +241,7 @@ pub fn expand_freeing(
         pin_nodes: BTreeMap::new(),
         flush: Vec::new(),
         flush_stations: BTreeMap::new(),
+        rail_ends: BTreeMap::new(),
         columns_made: BTreeMap::new(),
         wires_made: BTreeMap::new(),
         straps_made: Vec::new(),
@@ -439,6 +440,11 @@ pub(crate) struct Expander<'a> {
     flush: Vec<run::Flush>,
     /// Each station that is a cell's pin, by the pin's contact.
     flush_stations: BTreeMap<String, String>,
+    /// The pins at the ends of a cell's rail pin that stands upright, which
+    /// a column continues, each with the rail pin's set in the diagram's
+    /// words: a station there is renamed to one of them, which stands at
+    /// the rail's end, not where the column's join is (upright.rs).
+    rail_ends: BTreeMap<String, String>,
     /// What each column made, which its orders name.
     columns_made: BTreeMap<Id, ColumnMade>,
     /// What each wire's run made, which its orders name.

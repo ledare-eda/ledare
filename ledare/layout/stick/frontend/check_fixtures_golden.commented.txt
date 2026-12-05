@@ -1158,6 +1158,12 @@ most_gap_joins_landing.stk:24:23: `landing` is a strap's landing on a rail, whic
         most_gap(c_t, landing, 1000, why = "a strap's landing on a rail"),
                       ^^^^^^^
 
+== most_gap_joins_one_point.stk
+passes on: 
+most_gap_joins_one_point.stk:23:9: this `most_gap` names `a` and `b`, two joins of `c` on `t`, which stand at one point, where the column meets the line: it bounds two points, so it names joins on two lines (in gf180mcuD, sky130A)
+        most_gap(a, b, 500, why = "two joins of one column on one track"),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
 == most_gap_joins_refused.stk
 passes on: 
 most_gap_joins_refused.stk:21:9: this `most_gap` names `c_t` twice, where it bounds the distance between two joins (in gf180mcuD, sky130A)
@@ -1172,6 +1178,9 @@ most_gap_joins_refused.stk:23:9: this `most_gap` names a column, `c`, and a join
 most_gap_joins_refused.stk:24:9: this `most_gap` is -10 nm: a distance is at least 0 nm (in gf180mcuD, sky130A)
         most_gap(c_t, v_ground, -10, why = "under 0"),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== most_gap_joins_variant_landing.stk
+passes on: gf180mcuD, sky130A
 
 == most_gap_kinds.stk
 doesn't read: most_gap_kinds.stk:21:18: `t` is a track, and this position takes a Column | Via: a track has no one height, each of its wires taking its own, so `most_gap` bounds a join on it, labelled in its wire's list, `j := via(column)`

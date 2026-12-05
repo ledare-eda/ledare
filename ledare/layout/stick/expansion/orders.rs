@@ -1521,6 +1521,48 @@ impl<'a> Expander<'a> {
                 let (Some(first), Some(second)) = (first, second) else {
                     continue;
                 };
+                // A join where its column continues an upright rail pin
+                // stands at the rail's end, which the column runs on from,
+                // and its other end too, so no one point stands for it.
+                let at_ends: Vec<(Id, String)> = [(a, &first), (b, &second)]
+                    .into_iter()
+                    .filter_map(|(join, item)| {
+                        self.rail_ends.get(item).map(|set| (join, set.clone()))
+                    })
+                    .collect();
+                for (join, set) in &at_ends {
+                    let join = *join;
+                    let column = variant.via(join).column;
+                    let message = format!(
+                        "{} joins {} on one of {set}, a cell's rail pin that stands upright, \
+                         which {} continues from its ends, so the graph holds the join at the \
+                         rail's ends, where the column runs on from it, and at no one point \
+                         that `most_gap` could hold up and down: bound a join of {} on a track \
+                         or a tap row's rail",
+                        variant.name(join),
+                        variant.name(column),
+                        variant.name(column),
+                        variant.name(column)
+                    );
+                    self.fail(statement.range, message);
+                }
+                if !at_ends.is_empty() {
+                    continue;
+                }
+                // Two joins of one column on one line are one station, one
+                // point, which a bound can't hold at a distance from itself.
+                if first == second {
+                    let message = format!(
+                        "{} and {} join {} at one place, which the expansion makes one point, \
+                         {first}, so `most_gap` would hold a point at a distance from itself, \
+                         which states nothing: bound joins at two points",
+                        variant.name(a),
+                        variant.name(b),
+                        variant.name(variant.via(a).column)
+                    );
+                    self.fail(statement.range, message);
+                    continue;
+                }
                 let what = format!(
                     "the bound of {} and {} at most {length} nm apart up and down, as the \
                      statement writes it",
@@ -1606,7 +1648,10 @@ impl<'a> Expander<'a> {
     /// meets its line (`parts`), a via, a junction where the column is on
     /// the line's own metal, or a row of cells' pin that the column stands
     /// on on its own metal, whose point the distance holds, the pin's within
-    /// its terminal, from its row's offset; `None` where it has none.
+    /// its terminal, from its row's offset; `None` where it has none. Two
+    /// joins of one column on one line share one station, and a station
+    /// where the column continues an upright rail pin is the pin at the
+    /// rail's end (`rail_ends`), which `distances` refuses.
     fn join_item(&self, via: Id) -> Option<String> {
         let (nodes, _) = self.parts(via);
         nodes.into_iter().find(|name| {

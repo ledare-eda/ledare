@@ -3198,6 +3198,11 @@ refused: cells_upright_most_gap.stk:23:9: `up` continues a cell's rail pin that 
         most_gap(up, c, 2000, why = "a column that an upright rail parts, refused"),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+== cells_upright_most_gap_join.stk
+refused: cells_upright_most_gap_join.stk:23:9: `u` joins `up` on one of `stages`'s pins of "vss", a cell's rail pin that stands upright, which `up` continues from its ends, so the graph holds the join at the rail's ends, where the column runs on from it, and at no one point that `most_gap` could hold up and down: bound a join of `up` on a track or a tap row's rail
+        most_gap(u, other, 1200, why = "a join where a column continues an upright rail"),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
 == cells_vertical.stk
 nodes:
   pin top.X7.l source top.X7.l native_area off
@@ -8805,6 +8810,11 @@ provenance:
   native.ground.rail: most_gap_joins_none.stk:24:17: the rail of `ground`, as the rows place it
   row.ground: most_gap_joins_none.stk:24:17: the bound of `ground`, as the rows place it
   metal.ground.vss: most_gap_joins_none.stk:24:17: the metal on "vss" of `ground`, as the rows place it
+
+== most_gap_joins_one_station.stk
+refused: most_gap_joins_one_station.stk:24:9: `a` and `b` join `c` at one place, which the expansion makes one point, a, so `most_gap` would hold a point at a distance from itself, which states nothing: bound joins at two points
+        most_gap(a, b, 500, why = "a rail's join and a strap's of one column on the rail's line"),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == most_gap_joins_wider_free.stk
 nodes:

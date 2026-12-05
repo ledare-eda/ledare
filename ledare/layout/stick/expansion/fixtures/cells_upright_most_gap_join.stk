@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(stages),
+                up := column("vss", layer = "m1", to = ["top", "bottom"], pin = True),
+                c := column("mid", layer = "m2", to = ["bottom"]),
+                right_end(stages),
+            ],
+            rows = [
+                stages := cells("X2", turned = {"X2": 90}),
+                t := track(wire("mid", other := via(c), layer = "m2", to = ["right"])),
+            ],
+            straps = [
+                strap("vss", [contacts(stages, "vss"), u := via(up)], layer = "m1"),
+            ],
+        ),
+    ],
+    statements = [
+        most_gap(u, other, 1200, why = "a join where a column continues an upright rail"),
+    ],
+)

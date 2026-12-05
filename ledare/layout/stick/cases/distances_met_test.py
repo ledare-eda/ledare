@@ -85,12 +85,18 @@ def with_distances(
     added: Sequence[Distance],
 ) -> Callable[[expansion_pb2.Expanded], expansion_pb2.Expanded]:
     """The edit of an `Expanded` that adds ``added`` to its graph's
-    distances, after its own, as a graph that held them would list them."""
+    distances, after its own, as a graph that held them would list them,
+    each on its own axis."""
 
     def edited(expanded: expansion_pb2.Expanded) -> expansion_pb2.Expanded:
         expanded.graph.distances.extend(
             graph_pb2.Distance(
-                name=d.name, first=d.first, second=d.second, most=d.most, label=d.label
+                name=d.name,
+                first=d.first,
+                second=d.second,
+                most=d.most,
+                label=d.label,
+                across_y=d.across_y,
             )
             for d in added
         )
