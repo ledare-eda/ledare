@@ -37,9 +37,9 @@ rust_test(
     name = "kernel_staging_test",
     size = "small",
     srcs = ["kernel_staging_test.rs"],
-    data = ["//ledare/sim/solver:kernel"],
+    data = ["//ledare/toolbox/ngspice/solver:kernel"],
     edition = RUST_EDITION,
-    env = {"KERNEL_RLOCATION": "$(rlocationpath //ledare/sim/solver:kernel)"},
+    env = {"KERNEL_RLOCATION": "$(rlocationpath //ledare/toolbox/ngspice/solver:kernel)"},
     deps = [
         ":stale_results",
         "//ledare/sim:session_rust_proto",

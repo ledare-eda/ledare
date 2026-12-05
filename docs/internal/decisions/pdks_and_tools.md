@@ -364,8 +364,13 @@ from the estimates that the pool entries name, and `ledare_pdk` refuses a
 planned estimate that no pool names, whose decline by a block would otherwise
 fail the block's answers action, which loads no such estimate. LVS's and the
 extraction's Python fronts, `//ledare/layout:verified` and `:extraction_check`,
-which run the toolbox's programs, are `testonly`, as only tests use them. A
-reader can run the rule's query:
+which run the toolbox's programs, are `testonly`, as only tests use them. So is
+the kernel's in-process adapter, `//ledare/sim:kernel_lib`, which runs the
+ngspice simulator's solve program (`//ledare/toolbox/ngspice/solver:kernel`),
+with its framework users `//ledare/sim:readback`, `//ledare/spec:preparation`
+and `//ledare/spec/measurements/framework:sessions` (step 4.2): only tests and
+other `testonly` targets use them, so they need no exception. A reader can run
+the rule's query:
 `attr(testonly, 0, kind(rule, //ledare/... - //ledare/toolbox/...)) intersect rdeps(//ledare/..., //ledare/toolbox/...)`,
 which gives only `manual` fixtures that fail to build by design. Step 2 lists no
 exceptions; step 4 names the conditions and the symmetry calibration, which read
@@ -576,20 +581,23 @@ the compiled list file, and both manifests byte-identical. The toolbox package
 `ledare/toolbox/ngspice` provides the `ngspice_simulator` macro (`defs.bzl`) and
 public aliases `:compile`, `:merge`, and `:kernel` pointing at today's targets
 so executable paths, command lines, inputs, outputs, and `actionKey`s remain
-unchanged while `POOL_ATTRS` drops `_kernel` and `_merge` (keeping the
-framework's `_plan`) and `_SPEC_POOL_ATTRS` drops `_compiler`; `_planned`,
-`_merged_stage`, and `_compiled` read `pdk_info.simulator`, active pools on a
-PDK without `simulator` fail at analysis naming the PDK (while unlisted layout
-pools still declare zero actions), and `_sharing_round` keeps its own `kernel`
-attribute. Each PDK exposes a public `:ngspice` target so downstream custom PDKs
-can reuse it. *Rejected:* keeping private fixed simulator attributes on the pool
-rules (couples the framework to toolbox targets and prevents a PDK from naming
-its own simulator); Bazel toolchain resolution (`proposals/pdk_packages.md`,
-decision 1: `ledare_pdk` returning `PdkInfo` supports per-target multi-PDK
-builds without global flags); defining an open simulator interface in step 4.1
-(keeping today's closed `ngspice` interface and command lines avoids simulation
-reruns while the framework switches onto `PdkInfo.simulator` ahead of moving the
-programs in steps 4.2 and 4.3a).
+unchanged (until step 4.2 moved the kernel to the toolbox's own
+`//ledare/toolbox/ngspice/solver:kernel`, rerunning every solver action once;
+netlists_and_simulation.md, "A solver action runs the kernel alone, ...") while
+`POOL_ATTRS` drops `_kernel` and `_merge` (keeping the framework's `_plan`) and
+`_SPEC_POOL_ATTRS` drops `_compiler`; `_planned`, `_merged_stage`, and
+`_compiled` read `pdk_info.simulator`, active pools on a PDK without `simulator`
+fail at analysis naming the PDK (while unlisted layout pools still declare zero
+actions), and `_sharing_round` keeps its own `kernel` attribute. Each PDK
+exposes a public `:ngspice` target so downstream custom PDKs can reuse it.
+*Rejected:* keeping private fixed simulator attributes on the pool rules
+(couples the framework to toolbox targets and prevents a PDK from naming its own
+simulator); Bazel toolchain resolution (`proposals/pdk_packages.md`, decision 1:
+`ledare_pdk` returning `PdkInfo` supports per-target multi-PDK builds without
+global flags); defining an open simulator interface in step 4.1 (keeping today's
+closed `ngspice` interface and command lines avoids simulation reruns while the
+framework switches onto `PdkInfo.simulator` ahead of moving the programs in
+steps 4.2 and 4.3a).
 
 **DRC, LVS and extraction depend on the PDK's files that their tools read, not
 on the PDK's whole tree, nor on Ledare's copies of its models.** DRC reads the

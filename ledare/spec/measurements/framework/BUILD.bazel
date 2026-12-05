@@ -218,8 +218,10 @@ no_dependency_test(
 # models that its session takes, held to what ngspice read back of Ledare's
 # estimate of each finger's stress, and decoded (sessions.py), the one way
 # that `data_run.answered_alone` and measured.py simulate a call's plan.
+# Testonly, as only tests simulate in process (//ledare/sim:kernel_lib).
 py_library(
     name = "sessions",
+    testonly = True,
     srcs = ["sessions.py"],
     data = ["//third_party/ngspice"],
     deps = [

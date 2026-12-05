@@ -6,7 +6,7 @@
 //! solver action runs it alone (ledare/spec/simulation.bzl), so its binary
 //! and its runfiles are in every solver action's key, and a change to a
 //! byte of it reruns every simulation of every block
-//! (//ledare/sim:kernel_closure_test pins its closure). Keep it
+//! (//ledare/toolbox/ngspice:kernel_closure_test pins its closure). Keep it
 //! independent of circuits, benches, specs and waveform analysis.
 //!
 //! A session's directory holds its protobuf, `session.binpb` ([`SESSION`]):

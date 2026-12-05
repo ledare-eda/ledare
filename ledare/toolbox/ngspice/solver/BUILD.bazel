@@ -41,10 +41,12 @@ rust_test(
     deps = ["@crates//:libc"],
 )
 
-# The solver kernel, which every solver action runs alone
+# The solver kernel, the ngspice simulator's solve program
+# (//ledare/toolbox/ngspice:kernel), which every solver action runs alone
 # (simulation.bzl's `LedareSimulate`), and `kernel.execute` runs for
 # in-process callers: whatever it holds, which
-# //ledare/sim:kernel_closure_test pins, is in every solver action's key.
+# //ledare/toolbox/ngspice:kernel_closure_test pins, is in every solver
+# action's key, its package and name among it.
 rust_binary(
     name = "kernel",
     srcs = ["main.rs"],

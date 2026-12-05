@@ -9,7 +9,6 @@ load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("@rules_rust_prost//:defs.bzl", "rust_prost_library")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//LICENSES:lint.bzl", "license_check")
-load(":tool_files.bzl", "tool_files")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
@@ -31,44 +30,21 @@ rust_prost_library(
     proto = ":session_proto",
 )
 
-# The kernel's constants, and `execute`, which runs the Rust kernel
-# (ledare/sim/solver) for in-process callers.
+# The kernel's constants, and `execute`, which runs the Rust kernel, the
+# ngspice simulator's solve program (ledare/toolbox/ngspice/solver), for
+# in-process callers. Testonly, as only tests use it, and the kernel is the
+# toolbox's (decisions/pdks_and_tools.md, "Ledare's non-test code names no
+# PDK or PDK package, ...").
 py_library(
     name = "kernel_lib",
+    testonly = True,
     srcs = ["kernel.py"],
-    data = ["//ledare/sim/solver:kernel"],
+    data = ["//ledare/toolbox/ngspice/solver:kernel"],
     deps = [
         ":session_py_pb2",
         "//ledare:runfiles",
         "@rules_python//python/runfiles",
     ],
-)
-
-# The kernel's files and its runfiles', which every solver action's key
-# holds (kernel_closure_test).
-tool_files(
-    name = "kernel_closure",
-    tool = "//ledare/sim/solver:kernel",
-)
-
-# The kernel's dependencies in the build's graph, which hold the writer of
-# plots' Arrow files and none of the reader's (kernel_closure_test).
-genquery(
-    name = "kernel_deps",
-    expression = "deps(//ledare/sim/solver:kernel)",
-    scope = ["//ledare/sim/solver:kernel"],
-)
-
-py_test(
-    name = "kernel_closure_test",
-    size = "small",
-    srcs = ["kernel_closure_test.py"],
-    data = [
-        ":kernel_closure",
-        ":kernel_deps",
-    ],
-    python_version = PYTHON_VERSION,
-    deps = ["@rules_python//python/runfiles"],
 )
 
 # The deadline case waits for its 1 s deadline, and on a loaded machine
@@ -107,9 +83,11 @@ py_library(
 
 # What ngspice simulated of Ledare's estimate of each finger's stress, read
 # back from its state, and the error of a session whose read-back the
-# runner's crate's check refuses (readback.py).
+# runner's crate's check refuses (readback.py). Testonly, as it runs the
+# kernel (`kernel_lib`).
 py_library(
     name = "readback",
+    testonly = True,
     srcs = ["readback.py"],
     deps = [":kernel_lib"],
 )
@@ -135,7 +113,7 @@ py_library(
 
 # ngspice's raw plots read in Rust, for the tools
 # that show what a simulation saved (the spec views' curves). Never the
-# kernel's (//ledare/sim/solver): editing it reruns no solver action
+# kernel's (//ledare/toolbox/ngspice/solver): editing it reruns no solver action
 # (decisions/netlists_and_simulation.md, "ngspice's raw plots are read for
 # the tools by the crate `raw_plot` of ledare/sim, ...").
 rust_library(

@@ -1046,9 +1046,9 @@ and keeps step size `0` valid with stock output. Every compiled deck still emits
 its first analysis so that `optran` turns off stock ngspice's transient fallback
 when a deck is run by hand on an unpatched build (the pinned build differs from
 stock ngspice in the other safeguards below as well). The solver kernel
-(`ledare/sim/solver/lib.rs`) needs no change: it has no log-text check for
-`Note: Transient op started`, because the note can no longer fire, and fails
-these sessions through its existing `reported_error` path.
+(`ledare/toolbox/ngspice/solver/lib.rs`) needs no change: it has no log-text
+check for `Note: Transient op started`, because the note can no longer fire, and
+fails these sessions through its existing `reported_error` path.
 
 `op_soundness.patch` also: (a) checks after `DEVsetup` and `rshunt` allocation
 in `src/spicelib/analysis/cktsetup.c` (before `SMPconvertCOOtoCSC`) that every
@@ -1376,76 +1376,77 @@ action's key holds the kernel's closure (`kernel_closure_test`), so a reader in
 or under the kernel's package would rerun every simulation of every block at
 each edit of it: the kernel links the writer, `waveforms_write`, and keeps the
 checks of a plot's header that the Python kernel made, in its words
-(`plot_header`, ledare/sim/solver), naming each vector in lower case, its kind
-its line's third word, as `raw_plot` and the tests' reader do; it links no map
-and no decoder ("A simulated series is an Arrow IPC file, ..."). The readers,
-each through `spec_decode`'s `SessionFiles` (ledare/spec/runner/results.rs),
-which gives a session's files, of a member of a session of several its own
-outputs without their prefix and the shared ones, copying nothing: the runner's
-decoder (`decode_analysis`, which reads the vectors that it decodes alone, a
-name that a plot repeats its last vector's) for advances, extractions and `Show`
-calls, and through the extension `_decode` for the Python that simulates in
-process; the verification views' curves (ledare/view/spec/curves.rs, the vectors
-by their positions, the x axis the first vector of the first's name); the
-operating point's reader (ledare/sim/op_point.rs, a name's first vector); and
-sign-off's measurements (ledare/signoff/measure/extract.rs): the planners' a
-plot read whole (`raw_plot_of`), and the readings action's an activity's plot
-mapped, the period that it names of its rows read of the map, none copied
-(`session_plots`, `stored_rows`; signoff.md, "A check's readings name an
-activity's period in its result's own plot, ..."), which a check's report reads
-of the same plot. What a plot's file says wrong is the data's, in words that
-name the plot and its request and no path, so that a report or a reading that
-records them is the same wherever it is made; what the filesystem fails to give,
-a file that won't open or map, is the machine's (`Unread::Io`), which fails the
-action. A plot that the reader refuses keeps the class or kind that a raw plot
-that didn't parse had for each reader's callers, so that what a reading records,
-what fails an action and what a report raises again stay as they were, and only
-the words are the Arrow reader's: sign-off's readings record a `RawFileError`,
-the runner's decoder gives `Unread::Data`, and the Python's `_decode` raises a
-`ValueError`. A plot's file of no bytes holds no plot (`Opened::Empty`), as a
-raw file of no bytes held none, and each reader says so in its own words as it
-did: sign-off's an invalid analysis, a `ValueError`; the runner's decoder that
-the result isn't one plot of its analysis; the operating point's reader "0
-plots"; the curves none. Each reader opens a plot where it reaches its analysis,
-as the readers of raw plots decoded the analyses in order, so that the first
-fault found is the one found before: the runner's decoder checks the result's
-request, its analyses and that each output is there, then opens and decodes each
-plot in turn; the curves keep the other analyses' curves of a session whose plot
-doesn't read; the operating point's view reads the listing's mark of a failed
-capture before it opens the plot. A name that a plan, a request or a caller
-gives is joined onto a session's or a pool's directory only where it is one
-entry's name (`results::component`; the merge tool's markers likewise), so that
-no name leads out of it. A plot is read through a map of its file, which is
-sound only while nothing modifies or truncates the file, so that promise is made
-once, where a session's or a pool's directories are given: `SessionFiles::open`,
-`SessionFiles::read` and `Results::new` are `unsafe`, and so is each function of
-a library that takes such directories and ends in a map, up to each program's
-`main`, which says why it holds: the action's inputs, which no build changes
-while it runs (or a test's own directories). `SessionFiles::copying` is safe: it
-reads the protobuf whole into memory, as `read` does, through a loader of both
-that maps nothing and so needs no promise, and each plot of a private copy of
-its file, made as the plot is reached, as `waveforms_dump` makes one: a file of
-mode 0600 in a directory of mode 0700, the file unlinked and the directory
-removed before the plot is copied into it, and refused, with words that say so,
-where either removal fails, so that no other process can name what it maps. That
-rests on an assumption, which it states: the copy's mode excludes other users'
-processes, and a process of the same user that opened the copy while it was
-empty, before the unlink, could still write through what it opened, which no
-file's permissions prevent; the framework trusts the processes of its own user.
-It reads in `read`'s order and holds each plot to the same checks of an Arrow
-file, so that a plot that `read` refuses for what it holds it refuses in the
-same words; what the filesystem fails to give it may fail of in other words, as
-it copies a file where `read` maps it; and, besides, it fails as the machine's
-where it can't make a plot's private copy, as where the system's temporary
-directory can't be written, of a plot that `read` would read. A Python function
-can't be `unsafe`, so the bindings that take a session's or a pool's directories
-(`_decode`, `_runner`) are private to the framework: `_decode` reads of copies
-but where decode.py says that the directory is one that the framework made and
-keeps (its `_Owned`), and the function that the framework offers its callers,
-decode.py's `simulation_result`, says so of an `_Owned` directory alone. Their
-oracle is the tests' own reader, ledare/sim/raw_testing.py, which unpacks each
-value from its offset and assigns a complex value's parts as the file holds
-them: `raw_plot_test` holds `raw_plot` to it bit for bit on ngspice's own plots;
+(`plot_header`, ledare/toolbox/ngspice/solver), naming each vector in lower
+case, its kind its line's third word, as `raw_plot` and the tests' reader do; it
+links no map and no decoder ("A simulated series is an Arrow IPC file, ...").
+The readers, each through `spec_decode`'s `SessionFiles`
+(ledare/spec/runner/results.rs), which gives a session's files, of a member of a
+session of several its own outputs without their prefix and the shared ones,
+copying nothing: the runner's decoder (`decode_analysis`, which reads the
+vectors that it decodes alone, a name that a plot repeats its last vector's) for
+advances, extractions and `Show` calls, and through the extension `_decode` for
+the Python that simulates in process; the verification views' curves
+(ledare/view/spec/curves.rs, the vectors by their positions, the x axis the
+first vector of the first's name); the operating point's reader
+(ledare/sim/op_point.rs, a name's first vector); and sign-off's measurements
+(ledare/signoff/measure/extract.rs): the planners' a plot read whole
+(`raw_plot_of`), and the readings action's an activity's plot mapped, the period
+that it names of its rows read of the map, none copied (`session_plots`,
+`stored_rows`; signoff.md, "A check's readings name an activity's period in its
+result's own plot, ..."), which a check's report reads of the same plot. What a
+plot's file says wrong is the data's, in words that name the plot and its
+request and no path, so that a report or a reading that records them is the same
+wherever it is made; what the filesystem fails to give, a file that won't open
+or map, is the machine's (`Unread::Io`), which fails the action. A plot that the
+reader refuses keeps the class or kind that a raw plot that didn't parse had for
+each reader's callers, so that what a reading records, what fails an action and
+what a report raises again stay as they were, and only the words are the Arrow
+reader's: sign-off's readings record a `RawFileError`, the runner's decoder
+gives `Unread::Data`, and the Python's `_decode` raises a `ValueError`. A plot's
+file of no bytes holds no plot (`Opened::Empty`), as a raw file of no bytes held
+none, and each reader says so in its own words as it did: sign-off's an invalid
+analysis, a `ValueError`; the runner's decoder that the result isn't one plot of
+its analysis; the operating point's reader "0 plots"; the curves none. Each
+reader opens a plot where it reaches its analysis, as the readers of raw plots
+decoded the analyses in order, so that the first fault found is the one found
+before: the runner's decoder checks the result's request, its analyses and that
+each output is there, then opens and decodes each plot in turn; the curves keep
+the other analyses' curves of a session whose plot doesn't read; the operating
+point's view reads the listing's mark of a failed capture before it opens the
+plot. A name that a plan, a request or a caller gives is joined onto a session's
+or a pool's directory only where it is one entry's name (`results::component`;
+the merge tool's markers likewise), so that no name leads out of it. A plot is
+read through a map of its file, which is sound only while nothing modifies or
+truncates the file, so that promise is made once, where a session's or a pool's
+directories are given: `SessionFiles::open`, `SessionFiles::read` and
+`Results::new` are `unsafe`, and so is each function of a library that takes
+such directories and ends in a map, up to each program's `main`, which says why
+it holds: the action's inputs, which no build changes while it runs (or a test's
+own directories). `SessionFiles::copying` is safe: it reads the protobuf whole
+into memory, as `read` does, through a loader of both that maps nothing and so
+needs no promise, and each plot of a private copy of its file, made as the plot
+is reached, as `waveforms_dump` makes one: a file of mode 0600 in a directory of
+mode 0700, the file unlinked and the directory removed before the plot is copied
+into it, and refused, with words that say so, where either removal fails, so
+that no other process can name what it maps. That rests on an assumption, which
+it states: the copy's mode excludes other users' processes, and a process of the
+same user that opened the copy while it was empty, before the unlink, could
+still write through what it opened, which no file's permissions prevent; the
+framework trusts the processes of its own user. It reads in `read`'s order and
+holds each plot to the same checks of an Arrow file, so that a plot that `read`
+refuses for what it holds it refuses in the same words; what the filesystem
+fails to give it may fail of in other words, as it copies a file where `read`
+maps it; and, besides, it fails as the machine's where it can't make a plot's
+private copy, as where the system's temporary directory can't be written, of a
+plot that `read` would read. A Python function can't be `unsafe`, so the
+bindings that take a session's or a pool's directories (`_decode`, `_runner`)
+are private to the framework: `_decode` reads of copies but where decode.py says
+that the directory is one that the framework made and keeps (its `_Owned`), and
+the function that the framework offers its callers, decode.py's
+`simulation_result`, says so of an `_Owned` directory alone. Their oracle is the
+tests' own reader, ledare/sim/raw_testing.py, which unpacks each value from its
+offset and assigns a complex value's parts as the file holds them:
+`raw_plot_test` holds `raw_plot` to it bit for bit on ngspice's own plots;
 solver/kernel_test.py holds each Arrow file that the kernel writes to the raw
 plot that its stand-in for ngspice wrote, bit for bit, signed zeros, infinities
 and NaNs with payloads among them, of real and complex plots, and of a plot that
@@ -1629,12 +1630,12 @@ ledare/sim starts from its files. The messages moved with the crate at step 4
 (proposals/done/measurement_api.md, Decided 6), which changed no byte on the
 wire, as protobuf's encoding holds field numbers, not packages, so no request
 and no pool's identity. The crate is apart from the solver's kernel
-(ledare/sim/solver, session.proto), so that an edit of it reruns the deck
-compilations and the planners, and no solver action unless a request changes ("A
-solver action runs the kernel alone, ..."). *Rejected:* the messages kept in
-protocol.proto (the compiler, and through it sign-off's planners, would depend
-on the measurement protocol); the messages moved before the crate's place was
-decided (two renames had it lived elsewhere).
+(ledare/toolbox/ngspice/solver, session.proto), so that an edit of it reruns the
+deck compilations and the planners, and no solver action unless a request
+changes ("A solver action runs the kernel alone, ..."). *Rejected:* the messages
+kept in protocol.proto (the compiler, and through it sign-off's planners, would
+depend on the measurement protocol); the messages moved before the crate's place
+was decided (two renames had it lived elsewhere).
 
 **The work that writes a session's deck from a plan is the deck compilation: its
 program the deck compiler, its verb "compile", and what is new of it named so,
@@ -1651,22 +1652,32 @@ at once (churn in code that step 8 deleted).
 
 **A solver action runs the kernel alone, a Rust program, which `kernel.execute`
 runs too.** Every solver action runs the PDK simulator's solve program
-(`PdkInfo.simulator.solve`, defaulting via `//ledare/toolbox/ngspice:kernel` to
-`//ledare/sim/solver:kernel`; pdks_and_tools.md, "A PDK names its simulator:
-..."). Every solver action's key holds the kernel's closure, and since sessions
-are keyed by their requests no pool's or stage's path ("A solver session is
-keyed by its request, ..."), so a change to any of it reruns every simulation of
-every block (about 28 CPU-hours at commit 22a235d3c): the kernel's binary
-(ledare/sim/solver, `kernel`), which links the code that prost generates from
+(`PdkInfo.simulator.solve`, by default `//ledare/toolbox/ngspice:kernel`, an
+alias of the toolbox's `//ledare/toolbox/ngspice/solver:kernel`;
+pdks_and_tools.md, "A PDK names its simulator: ..."). Every solver action's key
+holds the kernel's closure, and since sessions are keyed by their requests no
+pool's or stage's path ("A solver session is keyed by its request, ..."), so a
+change to any of it reruns every simulation of every block (about 28 CPU-hours
+at commit 22a235d3c): the kernel's binary (ledare/toolbox/ngspice/solver,
+`kernel`), by its path too, which links the code that prost generates from
 session.proto, prost, sha2, the writer of plots' Arrow files (`waveforms_write`,
 ledare/sim/waveforms) and the 25 crates of `@arrow_crates` that it links, and
 rules_rust's runfiles library, so that an edit of its Rust, of the writer or of
 session.proto (even of a comment, which prost writes into its code), or an
 upgrade of rustc, rules_rust, rules_rust_prost's prost, sha2 or arrow-rs,
 changes its bytes; and ngspice, its launcher and its init file.
-`//ledare/sim:kernel_closure_test` pins the kernel's files and its runfiles'
-repositories (what the binary links is in its bytes, not its runfiles, so no
-test can list it). No Python is in it, so that an upgrade of Python,
+`//ledare/toolbox/ngspice:kernel_closure_test` pins the kernel's files, by their
+paths, and its runfiles' repositories (what the binary links is in its bytes,
+not its runfiles, so no test can list it). The kernel moved there from
+ledare/sim/solver at proposals/pdk_packages.md's step 4.2, which reran every
+solver action once, as its path and its runfiles' are in every key; a session's
+results are the solver target's outputs (//ledare/sim/sessions:solve), which
+didn't move, so they kept their paths, and their bytes: each of the 10,850
+distinct sessions of `//...` that the kernel solves ran again (37 minutes at 8
+CPUs, on the x86 machine whose builds filled the cache, at commit bc0555843),
+and the 222,406 files under the solver target's outputs, 111,203 of them
+results, were byte for byte those of the parent's build, while no reader of a
+result ran again. No Python is in it, so that an upgrade of Python,
 rules_python, the protobuf wheel or Python's runfiles library reruns no
 simulation, and a solver action neither links an interpreter's runfiles nor
 starts one. A session's result is a directory of its own
@@ -1843,7 +1854,11 @@ that a deadline kills the process that the caller started (the kernel works
 after ngspice ends); a `genquery` of the kernel's `deps()` as the pin (it
 doesn't follow toolchains, and it holds rules that never reach the key); any
 line that begins with "error" as ngspice's error (a valid transient of a node
-"error" failed, by the initial solution's line of it).
+"error" failed, by the initial solution's line of it); the kernel kept in
+ledare/sim/solver behind the toolbox's alias until step 6, which reruns every
+simulation anyway (a difference that step 6's gate found could then be the
+move's as well as step 6's own; proposals/pdk_packages.md, step 4 and its
+Acceptance).
 
 **A solver session is keyed by its request: every pool's stage's sessions are
 solved by one target, //ledare/sim/sessions:solve, in a configuration that a

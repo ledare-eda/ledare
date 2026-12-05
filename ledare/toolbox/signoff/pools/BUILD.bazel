@@ -213,7 +213,7 @@ rust_test(
 _LAYOUT_POOLS_PHYSICS_TEST_DATA = _LAYOUT_POOLS_TEST_DATA | {
     "GF180MCUD_MODELS": "//pdks/gf180mcuD:gf180mcuD_models",
     "GF180MCUD_STRESS_COEFFICIENTS": "//pdks/gf180mcuD:gf180mcuD_estimated_diffusion_stress_coefficients_binpb",
-    "KERNEL": "//ledare/sim/solver:kernel",
+    "KERNEL": "//ledare/toolbox/ngspice/solver:kernel",
 }
 
 # An activity's metered transient of a nested block and its bench's own,

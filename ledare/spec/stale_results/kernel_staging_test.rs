@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The name of the directory that the kernel (ledare/sim/solver) writes a
-//! session in, as the kernel's binary takes it, has the form that the
-//! removal of stale results spares (`is_staging`), and the removal spares a
-//! directory of that name in a results' directory: so that this fails where
+//! The name of the directory that the kernel (ledare/toolbox/ngspice/solver)
+//! writes a session in, as the kernel's binary takes it, has the form that
+//! the removal of stale results spares (`is_staging`), and the removal spares
+//! a directory of that name in a results' directory: so that this fails where
 //! either changes apart from the other.
 //!
 //! The kernel says the directory's path where it can't tell the session's
