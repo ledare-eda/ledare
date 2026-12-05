@@ -6,6 +6,7 @@ load("//framework_tests/private/sweeps/attribution:broken.bzl", "broken")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_pdk", "ledare_verification", "rules_for_tests")
 load("//ledare:pdk.bzl", "ledare_check", "ledare_check_tool")
 load("//ledare/pdk:answers.bzl", "ANSWERS")
+load("//ledare/toolbox/signoff:tools.bzl", "signoff_tool", "voltages_config", "voltages_tool")
 load("//LICENSES:lint.bzl", "license_check")
 
 # Sweeps of the inverter whose reports fail by stand-ins, to show how a
@@ -286,10 +287,78 @@ ledare_check(
     unfinished = True,
 )
 
+# Unfilled gf180mcuD sign-off and voltage tools for these minimal fixture PDKs,
+# which declare no estimates (so their configs take none).
+filegroup(
+    name = "gf180_signoff_own",
+    srcs = ["//pdks/gf180mcuD:signoff_tool_config"],
+    output_group = "own",
+    tags = ["manual"],
+)
+
+signoff_tool(
+    name = "fixture_signoff_tool",
+    config = ":gf180_signoff_own",
+    descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+    tags = ["manual"],
+)
+
+ledare_check(
+    name = "fixture_tap_distance",
+    key = "tap_distance",
+    shortfall_uses_figure = True,
+    tags = ["manual"],
+    title = "Tap distance",
+    tool = ":fixture_signoff_tool",
+    unfinished = True,
+)
+
+ledare_check(
+    name = "fixture_well_bias",
+    basis = "guideline",
+    circuit_mode = True,
+    key = "well_bias",
+    tags = ["manual"],
+    title = "Well bias",
+    tool = ":fixture_signoff_tool",
+)
+
+filegroup(
+    name = "gf180_voltages_own",
+    srcs = ["//pdks/gf180mcuD:gf180mcuD_voltages_config"],
+    output_group = "own",
+    tags = ["manual"],
+)
+
+voltages_config(
+    name = "fixture_voltages_config",
+    src = ":gf180_voltages_own",
+    pdk = "gf180mcuD",
+    tags = ["manual"],
+)
+
+voltages_tool(
+    name = "fixture_voltages_tool",
+    config = [":fixture_voltages_config"],
+    tags = ["manual"],
+)
+
+ledare_check(
+    name = "fixture_voltages",
+    circuit_mode = True,
+    key = "voltages",
+    opt_out = True,
+    opt_out_follows = "electromigration",
+    shortfall_uses_figure = True,
+    tags = ["manual"],
+    title = "Voltages",
+    tool = ":fixture_voltages_tool",
+)
+
 ledare_check_tool(
     name = "greedy_voltages_tool",
     circuit_mode = True,
-    config = ["//pdks/gf180mcuD:gf180mcuD_voltages_config"],
+    config = [":fixture_voltages_config"],
     memory_mb = 768,
     mnemonic = "LedareVoltagesReport",
     program = "//ledare/toolbox/signoff:voltages_report",
@@ -332,8 +401,8 @@ _GF180_POOLS = [
 ]
 
 _COMMON_HEALTHY_CHECKS = [
-    "//pdks/gf180mcuD:tap_distance",
-    "//pdks/gf180mcuD:well_bias",
+    ":fixture_tap_distance",
+    ":fixture_well_bias",
     "//pdks/gf180mcuD:electromigration",
     "//pdks/gf180mcuD:resistor_currents",
 ]
@@ -368,7 +437,7 @@ _COMMON_HEALTHY_CHECKS = [
             [
                 ":failing_drc_entry",
                 ":failing_antenna_entry",
-                "//pdks/gf180mcuD:voltages",
+                ":fixture_voltages",
             ] + _COMMON_HEALTHY_CHECKS,
             _GF180_POOLS,
         ),
@@ -391,7 +460,7 @@ _COMMON_HEALTHY_CHECKS = [
             [
                 "//pdks/gf180mcuD:drc",
                 "//pdks/gf180mcuD:antenna",
-                "//pdks/gf180mcuD:voltages",
+                ":fixture_voltages",
                 ":unimplemented_hvw_entry",
             ] + _COMMON_HEALTHY_CHECKS,
             _GF180_POOLS,

@@ -21,6 +21,7 @@ load("//ledare/toolbox/ngspice/models:models.bzl", "pdk_models")
 load(
     "//ledare/toolbox/signoff:tools.bzl",
     "channel_pool",
+    "diode_bias_config",
     "diode_bias_tool",
     "electromigration_config",
     "electromigration_pool",
@@ -506,10 +507,15 @@ binary_proto(
     proto = "//ledare/pdk:signoff_proto",
 )
 
+diode_bias_config(
+    name = "gf180mcuD_diode_bias_config",
+    src = ":gf180mcuD_diode_bias_binpb",
+)
+
 diode_bias_tool(
     name = "diode_bias_tool",
     config = [
-        ":gf180mcuD_diode_bias_binpb",
+        ":gf180mcuD_diode_bias_config",
         ":gf180mcuD_voltages_config",
     ],
 )

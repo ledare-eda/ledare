@@ -258,11 +258,13 @@ py_test(
         ":resistor_currents",
         ":resistor_currents_tool",
         "//docs:pdks.md",
+        "//ledare:pdk.bzl",
         "//ledare/toolbox/signoff:tools.bzl",
     ],
     env = {
         "DOC_EXAMPLE_BINPB": "$(rlocationpath :my_pdk_resistor_currents_config)",
         "PDKS_DOC": "$(rlocationpath //docs:pdks.md)",
+        "PDK_BZL": "$(rlocationpath //ledare:pdk.bzl)",
         "RESISTOR_CURRENTS_BUILD": "$(rlocationpath BUILD.bazel)",
         "TOOLS_BZL": "$(rlocationpath //ledare/toolbox/signoff:tools.bzl)",
     },
@@ -364,6 +366,7 @@ rust_binary(
 
 check_program(
     name = "resistor_currents_report",
+    hazards = ["resistor_currents"],
     program = ":resistor_currents_report_binary",
     readings = "resistor_currents",
     visibility = ["//visibility:public"],
@@ -405,6 +408,7 @@ rust_binary(
 
 check_program(
     name = "preferred_resistor_currents_report",
+    hazards = ["preferred_resistor_currents"],
     program = ":preferred_resistor_currents_report_binary",
     readings = "preferred_resistor_currents",
     visibility = ["//visibility:public"],

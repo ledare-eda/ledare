@@ -220,11 +220,15 @@ py_test(
         "BUILD.bazel",
         ":my_pdk_electromigration_config",
         "//docs:pdks.md",
+        "//ledare:pdk.bzl",
+        "//ledare/toolbox/signoff:tools.bzl",
     ],
     env = {
         "DOC_EXAMPLE_BINPB": "$(rlocationpath :my_pdk_electromigration_config)",
         "ELECTROMIGRATION_BUILD": "$(rlocationpath BUILD.bazel)",
         "PDKS_DOC": "$(rlocationpath //docs:pdks.md)",
+        "PDK_BZL": "$(rlocationpath //ledare:pdk.bzl)",
+        "TOOLS_BZL": "$(rlocationpath //ledare/toolbox/signoff:tools.bzl)",
     },
     python_version = PYTHON_VERSION,
     deps = [
@@ -288,6 +292,7 @@ rust_binary(
 
 check_program(
     name = "electromigration_report",
+    hazards = ["electromigration"],
     program = ":electromigration_report_binary",
     readings = "electromigration",
     visibility = ["//visibility:public"],

@@ -4,13 +4,31 @@
 """Compiles and fills a PDK's voltage check configuration (`ledare.VoltagesConfig`)."""
 
 load("@protobuf//bazel/common:proto_info.bzl", "ProtoInfo")
-load("//ledare:pdk_checks.bzl", "PdkEstimateInfo")
+load("//ledare:pdk_checks.bzl", "PdkCheckConfigInfo", "PdkEstimateInfo")
 load("//ledare:single_cpu.bzl", "single_cpu_action")
 load("//tools/proto:binary_proto.bzl", "BINARY_PROTO_COMPILER", "binary_proto_action")
 
 visibility("public")
 
 def _voltages_config_impl(ctx):
+    estimates = sorted(
+        [target[PdkEstimateInfo] for target in ctx.attr.estimates],
+        key = lambda est: est.name,
+    )
+    seen = {}
+    for est in estimates:
+        if est.fills != "signoff":
+            fail("%s: estimate %r fills %r, not \"signoff\"" % (ctx.label, est.name, est.fills))
+        if est.answers != "voltages":
+            fail("%s: estimate %r answers %r, not \"voltages\"" % (ctx.label, est.name, est.answers))
+        if est.name in seen:
+            fail("%s: estimates lists %r more than once (%s and %s)" % (
+                ctx.label,
+                est.name,
+                seen[est.name].label,
+                est.label,
+            ))
+        seen[est.name] = est
     own = ctx.file.src
     if own.extension == "txtpb":
         compiled = ctx.actions.declare_file(ctx.label.name + "_own.binpb")
@@ -22,10 +40,6 @@ def _voltages_config_impl(ctx):
             descriptor_sets = ctx.attr._pdk_proto[ProtoInfo].transitive_descriptor_sets,
         )
         own = compiled
-    estimates = sorted(
-        [target[PdkEstimateInfo] for target in ctx.attr.estimates],
-        key = lambda est: est.name,
-    )
     estimate_files = [est.file for est in estimates]
     out = ctx.actions.declare_file(ctx.attr.out or (ctx.label.name + ".binpb"))
     single_cpu_action(
@@ -41,7 +55,14 @@ def _voltages_config_impl(ctx):
         mnemonic = "LedareVoltagesConfig",
         progress_message = "Filling the voltage check's configuration for %{label}",
     )
-    return [DefaultInfo(files = depset([out]), runfiles = ctx.runfiles(files = [out]))]
+    return [
+        DefaultInfo(files = depset([out]), runfiles = ctx.runfiles(files = [out])),
+        OutputGroupInfo(own = depset([own])),
+        PdkCheckConfigInfo(
+            estimates = estimates,
+            hazards = ["voltages"],
+        ),
+    ]
 
 voltages_config = rule(
     implementation = _voltages_config_impl,

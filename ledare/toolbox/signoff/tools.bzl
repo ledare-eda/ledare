@@ -19,6 +19,7 @@ their guideline's 24 MB and the diode bias's 5 MB.
 """
 
 load("//ledare:pdk.bzl", "ledare_check_tool", "ledare_pool")
+load("//ledare/toolbox/signoff/diode_bias:config.bzl", _diode_bias_config = "diode_bias_config")
 load("//ledare/toolbox/signoff/electromigration:config.bzl", _electromigration_config = "electromigration_config")
 load("//ledare/toolbox/signoff/hot_carriers:config.bzl", _hot_carriers_config = "hot_carriers_config")
 load("//ledare/toolbox/signoff/poly_currents:config.bzl", _poly_currents_config = "poly_currents_config")
@@ -28,6 +29,7 @@ load("//ledare/toolbox/signoff/voltages:config.bzl", _voltages_config = "voltage
 
 visibility("public")
 
+diode_bias_config = _diode_bias_config
 poly_currents_config = _poly_currents_config
 electromigration_config = _electromigration_config
 hot_carriers_config = _hot_carriers_config

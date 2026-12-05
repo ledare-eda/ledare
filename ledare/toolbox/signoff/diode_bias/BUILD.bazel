@@ -20,6 +20,8 @@ package(
     default_visibility = ["//ledare:internal"],
 )
 
+exports_files(["config.bzl"])
+
 # The diode bias's measuring in Rust, the crate `signoff_diode_bias`
 # (diode_bias.rs), which its program runs.
 rust_library(
@@ -112,6 +114,10 @@ rust_binary(
 
 check_program(
     name = "diode_bias_report",
+    hazards = [
+        "diode_bias",
+        "voltages",
+    ],
     program = ":diode_bias_report_binary",
     readings = "diode_bias",
     visibility = ["//visibility:public"],

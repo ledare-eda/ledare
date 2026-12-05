@@ -18,7 +18,7 @@ load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:layout_check_test.bzl", "check_arguments_test")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions", "ledare_pdk", "ledare_variant", "ledare_verification", "rules_for_tests")
-load("//ledare:pdk.bzl", "ledare_check", "ledare_check_tool", "ledare_estimate", "ledare_layout_tool", "ledare_pool", "ledare_simulator")
+load("//ledare:pdk.bzl", "check_config", "ledare_check", "ledare_check_tool", "ledare_estimate", "ledare_layout_tool", "ledare_pool", "ledare_simulator")
 load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare:values.bzl", "ledare_values")
 load("//ledare/layout:layout.bzl", "block_layout", "layout_extraction", "layout_lvs")
@@ -29,6 +29,17 @@ load("//ledare/sweep:sweep.bzl", "ledare_sweep")
 load("//ledare/tests:pdks.bzl", "PDKS", "PDK_ESTIMATES", "PDK_TARGETS")
 load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
 load("//ledare/toolbox/drc:defs.bzl", "drc_tool")
+load(
+    "//ledare/toolbox/signoff:tools.bzl",
+    "diode_bias_tool",
+    "electromigration_tool",
+    "high_voltage_wells_tool",
+    "poly_currents_config",
+    "poly_currents_tool",
+    "signoff_tool",
+    "voltages_config",
+    "voltages_tool",
+)
 load("//LICENSES:lint.bzl", "license_check")
 load("//tools/proto:binary_proto.bzl", "binary_proto")
 load(
@@ -37,6 +48,7 @@ load(
     "checks_metadata_file",
     "direct_answers_action_test",
     "dut_action_excludes_pdk_list_test",
+    "fixture_check_program",
     "fixture_pool_program",
     "layout_tool_action_test",
     "pdk_default_runfiles_test",
@@ -837,12 +849,31 @@ ledare_check_tool(
     shape = "drc",
 )
 
+fixture_check_program(
+    name = "fixture_signoff_program",
+)
+
+fixture_check_program(
+    name = "fixture_em_program",
+    readings = "electromigration",
+)
+
+fixture_check_program(
+    name = "fixture_voltages_program",
+    readings = "voltages",
+)
+
+fixture_check_program(
+    name = "fixture_hot_carriers_program",
+    readings = "hot_carriers",
+)
+
 ledare_check_tool(
     name = "fixture_signoff_tool",
     circuit_mnemonic = "LedareCircuitSignoff",
     circuit_mode = True,
     mnemonic = "LedareSignoff",
-    program = ":fixture_tool_bin",
+    program = ":fixture_signoff_program",
     reads_cells = True,
     reads_circuit = True,
     shape = "signoff",
@@ -854,7 +885,7 @@ ledare_check_tool(
     memory_mb = 1024,
     mnemonic = "LedareElectromigrationReport",
     plans_pool = "electromigration",
-    program = ":fixture_tool_bin",
+    program = ":fixture_em_program",
     readings = "electromigration",
     reads_cells = True,
     reads_children = True,
@@ -869,7 +900,7 @@ ledare_check_tool(
     circuit_mode = True,
     memory_mb = 512,
     mnemonic = "LedareVoltagesReport",
-    program = ":fixture_tool_bin",
+    program = ":fixture_voltages_program",
     readings = "voltages",
     reads_circuit = True,
     reads_periods = True,
@@ -882,7 +913,7 @@ ledare_check_tool(
     circuit_mode = True,
     memory_mb = 512,
     mnemonic = "LedareHotCarriersReport",
-    program = ":fixture_tool_bin",
+    program = ":fixture_hot_carriers_program",
     readings = "hot_carriers",
     reads_circuit = True,
     reads_pools = [
@@ -1561,7 +1592,7 @@ ledare_check_tool(
     memory_mb = 1024,
     mnemonic = "LedareElectromigrationReport",
     plans_pool = "electromigration",
-    program = ":fixture_tool_bin",
+    program = ":fixture_em_program",
     readings = "electromigration",
     reads_cells = True,
     reads_circuit = True,
@@ -2249,7 +2280,7 @@ ledare_pdk(
         "table": "//pdks/sky130A:sky130A_table_answers",
     },
     checks = [
-        "//pdks/sky130A:tap_distance",
+        ":tap_distance",
         ":hyphen_pdk_esd_clamps",
     ],
     descriptor = "ihp_sg13g2.txtpb",
@@ -2404,10 +2435,9 @@ ledare_check(
 ledare_check_tool(
     name = "greedy_voltages_tool",
     circuit_mode = True,
-    config = ["//pdks/sky130A:sky130A_voltages_config"],
     memory_mb = 768,
     mnemonic = "LedareVoltagesReport",
-    program = "//ledare/toolbox/signoff:voltages_report",
+    program = ":fixture_voltages_program",
     progress_message = "Measuring the voltages across the devices of %{label}",
     readings = "voltages",
     reads_circuit = True,
@@ -2423,6 +2453,72 @@ ledare_check(
     tool = ":greedy_voltages_tool",
 )
 
+# Unfilled sky130A voltage and sign-off tools for partial-list fixtures that
+# omit `voltages` or the `signoff` hazards whose estimates sky130A's full
+# configs take, so their `ledare_pdk` targets take no undeclared estimate.
+filegroup(
+    name = "sky130A_voltages_own",
+    srcs = ["//pdks/sky130A:sky130A_voltages_config"],
+    output_group = "own",
+    tags = ["manual"],
+)
+
+voltages_config(
+    name = "unfilled_sky130A_voltages_config",
+    src = ":sky130A_voltages_own",
+    pdk = "sky130A",
+    tags = ["manual"],
+)
+
+voltages_tool(
+    name = "unfilled_sky130A_voltages_tool",
+    config = [":unfilled_sky130A_voltages_config"],
+    tags = ["manual"],
+)
+
+ledare_check(
+    name = "unfilled_supply_voltage",
+    key = "supply_voltage",
+    tags = ["manual"],
+    title = "Supply voltage",
+    tool = ":unfilled_sky130A_voltages_tool",
+)
+
+diode_bias_tool(
+    name = "unfilled_sky130A_diode_bias_tool",
+    config = [
+        "//pdks/sky130A:sky130A_diode_bias_config",
+        ":unfilled_sky130A_voltages_config",
+    ],
+    tags = ["manual"],
+)
+
+ledare_check(
+    name = "unfilled_diode_bias",
+    circuit_mode = True,
+    key = "diode_bias",
+    opt_out = True,
+    opt_out_follows = "electromigration",
+    tags = ["manual"],
+    title = "Diode bias",
+    tool = ":unfilled_sky130A_diode_bias_tool",
+)
+
+filegroup(
+    name = "sky130A_signoff_tool_own",
+    srcs = ["//pdks/sky130A:signoff_tool_config"],
+    output_group = "own",
+    tags = ["manual"],
+)
+
+signoff_tool(
+    name = "unfilled_sky130A_signoff_tool",
+    testonly = True,
+    config = ":sky130A_signoff_tool_own",
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    tags = ["manual"],
+)
+
 # A second tool that reads the electromigration check's readings and fills
 # its configuration for each block (`block_filler`), planning the channel
 # pool, as no two tools plan one pool: beside sky130A's electromigration
@@ -2434,6 +2530,7 @@ ledare_check_tool(
     name = "channel_planned_electromigration_tool",
     block_filler = "//ledare/toolbox/signoff/electromigration:fill_electromigration",
     config = ["//pdks/sky130A:sky130A_electromigration_config"],
+    estimates = ["//pdks/sky130A:estimated_licon_electromigration"],
     memory_mb = 1024,
     mnemonic = "LedareElectromigrationReport",
     plans_pool = "channel",
@@ -2458,20 +2555,20 @@ ledare_check(
     tool = ":channel_planned_electromigration_tool",
 )
 
-# sky130A's geometric sign-off tool under a key of the PDK's own alone, and
+# An unfilled geometric sign-off tool under a key of the PDK's own alone, and
 # under `voltages`, which names another family's field.
 ledare_check(
     name = "custom_geometry_check",
     key = "custom_geometry",
     title = "Custom geometry",
-    tool = "//pdks/sky130A:signoff_tool",
+    tool = ":unfilled_sky130A_signoff_tool",
 )
 
 ledare_check(
     name = "geometric_voltages_check",
     key = "voltages",
     title = "Voltages",
-    tool = "//pdks/sky130A:signoff_tool",
+    tool = ":unfilled_sky130A_signoff_tool",
 )
 
 # A DRC tool whose memory is negative, which passes its own analysis, and
@@ -2551,7 +2648,7 @@ _RUNS_FIXTURE_CHECKS = {
     "supply_only_pdk": [
         "//pdks/sky130A:drc",
         "//pdks/sky130A:antenna",
-        ":supply_voltage",
+        ":unfilled_supply_voltage",
     ],
 }
 
@@ -2616,6 +2713,8 @@ _FIXTURE_ENTRY_KEYS = {
     ":custom_geometry_check": "custom_geometry",
     ":geometric_voltages_check": "voltages",
     ":greedy_supply_voltage": "supply_voltage",
+    ":unfilled_diode_bias": "diode_bias",
+    ":unfilled_supply_voltage": "supply_voltage",
 }
 
 [
@@ -2661,7 +2760,12 @@ _FIXTURE_ENTRY_KEYS = {
     for name, checks in [
         (
             name,
-            checks + _SKY130A_OTHER_CHECKS,
+            checks + (
+                [
+                    ":unfilled_diode_bias" if check == "//pdks/sky130A:diode_bias" else check
+                    for check in _SKY130A_OTHER_CHECKS
+                ] if name in ("supply_faulted_pdk", "supply_only_pdk") else _SKY130A_OTHER_CHECKS
+            ),
         )
         for name, checks in _RUNS_FIXTURE_CHECKS.items()
     ] + _LONE_RUNS_FIXTURE_CHECKS.items()
@@ -2825,7 +2929,7 @@ sweep_key_entry_projection_test(
     ],
     said = [
         'status: "run"',
-        'tool: "@@//pdks/sky130A:signoff_tool"',
+        'tool: "@@//ledare/tests/pdk_packages_test:unfilled_sky130A_signoff_tool"',
         'field: "signoff"',
     ],
     target_under_test = ":geometric_voltages_voltages_entry",
@@ -2852,9 +2956,9 @@ sweep_key_entry_projection_test(
         unsaid = [] if field else ["field:"],
     )
     for name, report, tool, key, field in (
-        ("supply_only", "supply_only_sky130A_voltages_report.binpb", "@@//pdks/sky130A:voltages_tool", "supply_voltage", "voltages"),
+        ("supply_only", "supply_only_sky130A_voltages_report.binpb", "@@//ledare/tests/pdk_packages_test:unfilled_sky130A_voltages_tool", "supply_voltage", "voltages"),
         ("supply_faulted", "supply_faulted_sky130A_voltages_report.binpb", "@@//ledare/tests/pdk_packages_test:greedy_voltages_tool", "supply_voltage", "voltages"),
-        ("custom_geometry", "custom_geometry_sky130A_signoff_report.binpb", "@@//pdks/sky130A:signoff_tool", "custom_geometry", "signoff"),
+        ("custom_geometry", "custom_geometry_sky130A_signoff_report.binpb", "@@//ledare/tests/pdk_packages_test:unfilled_sky130A_signoff_tool", "custom_geometry", "signoff"),
         ("secondary_supply", "secondary_supply_sky130A_signoff_reports/supply_voltage/report.binpb", "@@//ledare/tests/pdk_packages_test:greedy_voltages_tool", "supply_voltage", ""),
         ("geometric_voltages", "geometric_voltages_sky130A_voltages_report.binpb", "@@//ledare/tests/pdk_packages_test:greedy_voltages_tool", "supply_voltage", "voltages"),
     )
@@ -4606,7 +4710,7 @@ ledare_estimate(
 
 ledare_pdk(
     name = "absent_file_estimate_pdk",
-    checks = ["//pdks/sky130A:well_bias"],
+    checks = [":well_bias"],
     descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
     estimates = [":absent_file_estimate"],
     pdk_name = "sky130A",
@@ -4747,12 +4851,23 @@ ledare_pdk(
         key: "//pdks/sky130A:sky130A_%s_answers" % key
         for key in ANSWERS
     },
-    checks = ["//pdks/sky130A:well_bias"],
+    checks = [
+        "//pdks/sky130A:well_bias",
+        "//pdks/sky130A:tap_contacts",
+        "//pdks/sky130A:mos_capacitor_area",
+        "//pdks/sky130A:speed_critical_fanout",
+    ],
     descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
     estimates = [
         PDK_TARGETS["sky130A"].estimate_targets[estimate]
         for estimate in PDK_ESTIMATES["sky130A"]
-        if _SKY130A_ESTIMATE_READERS[estimate] in ("matching", "well_bias")
+        if _SKY130A_ESTIMATE_READERS[estimate] in (
+            "matching",
+            "mos_capacitor_area",
+            "speed_critical_fanout",
+            "tap_contacts",
+            "well_bias",
+        )
     ],
     extraction = "//pdks/sky130A:extraction",
     fill = "//pdks/sky130A:fill",
@@ -5745,6 +5860,677 @@ fails_to_build_test(
     name = "duplicate_simulator_estimate_pdk_refused_test",
     message = 'estimate "estimated_resistor_mismatch" is listed on both ledare_pdk.estimates',
     target_under_test = ":duplicate_simulator_estimate_pdk",
+)
+
+# 20. Tool configuration estimate agreement: `ledare_pdk` refuses any mismatch
+# between a PDK's declared `fills = "signoff"` estimates and what its listed
+# tools' configurations (and `block_filler` + pool entry for electromigration)
+# take, in both directions, naming PDK, estimate, hazard and tool.
+
+# 20a. Poly currents: PDK declares `estimated_poly_currents`, config omits it;
+# and conversely, config takes `estimated_poly_currents`, PDK omits it.
+filegroup(
+    name = "sky130A_poly_currents_own",
+    srcs = ["//pdks/sky130A:sky130A_poly_currents_config"],
+    output_group = "own",
+    tags = ["manual"],
+)
+
+filegroup(
+    name = "sky130A_poly_resistance_own",
+    srcs = ["//pdks/sky130A:sky130A_poly_currents_config"],
+    output_group = "poly_resistance",
+    tags = ["manual"],
+)
+
+poly_currents_config(
+    name = "unfilled_sky130A_poly_currents_config",
+    src = ":sky130A_poly_currents_own",
+    poly_resistance = ":sky130A_poly_resistance_own",
+    tags = ["manual"],
+)
+
+poly_currents_tool(
+    name = "unfilled_sky130A_poly_currents_tool",
+    config = [":unfilled_sky130A_poly_currents_config"],
+    tags = ["manual"],
+)
+
+ledare_check(
+    name = "unfilled_poly_currents_check",
+    key = "poly_currents",
+    opt_out = True,
+    opt_out_follows = "electromigration",
+    shortfall_uses_figure = True,
+    tags = ["manual"],
+    title = "Poly currents",
+    tool = ":unfilled_sky130A_poly_currents_tool",
+)
+
+ledare_pdk(
+    name = "missing_poly_estimate_pdk",
+    checks = [":unfilled_poly_currents_check"],
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    estimates = [
+        "//pdks/sky130A:estimated_electromigration_at_125c",
+        "//pdks/sky130A:estimated_poly_currents",
+    ],
+    pdk_name = "sky130A",
+    pools = ["//pdks/sky130A:electromigration_pool"],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "missing_poly_estimate_refused_test",
+    message = '@@//ledare/tests/pdk_packages_test:missing_poly_estimate_pdk: estimate "estimated_poly_currents" (@@//pdks/sky130A:estimated_poly_currents) answers "poly_currents", which listed tool @@//ledare/tests/pdk_packages_test:unfilled_sky130A_poly_currents_tool fills, but that tool\'s configuration does not take it',
+    target_under_test = ":missing_poly_estimate_pdk",
+)
+
+ledare_pdk(
+    name = "undeclared_poly_estimate_pdk",
+    checks = ["//pdks/sky130A:poly_currents"],
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    estimates = ["//pdks/sky130A:estimated_electromigration_at_125c"],
+    pdk_name = "sky130A",
+    pools = ["//pdks/sky130A:electromigration_pool"],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "undeclared_poly_estimate_refused_test",
+    message = '@@//ledare/tests/pdk_packages_test:undeclared_poly_estimate_pdk: listed tool @@//pdks/sky130A:poly_currents_tool takes estimate "estimated_poly_currents" (@@//pdks/sky130A:estimated_poly_currents) for hazard "poly_currents", which this PDK does not declare in `estimates`',
+    target_under_test = ":undeclared_poly_estimate_pdk",
+)
+
+# 20b. Electromigration: planned estimates on the pool entry count as taken by
+# the `block_filler` tool without being demanded twice, while non-planned
+# estimates (`estimated_licon_electromigration`) must match in both directions.
+electromigration_tool(
+    name = "unfilled_sky130A_electromigration_tool",
+    config = ["//pdks/sky130A:sky130A_electromigration_config"],
+    tags = ["manual"],
+)
+
+ledare_check(
+    name = "unfilled_electromigration_check",
+    key = "electromigration",
+    opt_out = True,
+    shortfall_uses_figure = True,
+    tags = ["manual"],
+    title = "Electromigration",
+    tool = ":unfilled_sky130A_electromigration_tool",
+)
+
+ledare_pdk(
+    name = "em_planned_only_pdk",
+    checks = [":unfilled_electromigration_check"],
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    estimates = ["//pdks/sky130A:estimated_electromigration_at_125c"],
+    pdk_name = "sky130A",
+    pools = ["//pdks/sky130A:electromigration_pool"],
+    tags = ["manual"],
+)
+
+pdk_list_provider_test(
+    name = "em_planned_estimate_counted_as_taken_test",
+    expected_checks = ["electromigration"],
+    expected_pools = ["electromigration"],
+    target_under_test = ":em_planned_only_pdk",
+)
+
+ledare_pdk(
+    name = "missing_em_estimate_pdk",
+    checks = [":unfilled_electromigration_check"],
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    estimates = [
+        "//pdks/sky130A:estimated_electromigration_at_125c",
+        "//pdks/sky130A:estimated_licon_electromigration",
+    ],
+    pdk_name = "sky130A",
+    pools = ["//pdks/sky130A:electromigration_pool"],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "missing_em_estimate_refused_test",
+    message = '@@//ledare/tests/pdk_packages_test:missing_em_estimate_pdk: estimate "estimated_licon_electromigration" (@@//pdks/sky130A:estimated_licon_electromigration) answers "electromigration", which listed tool @@//ledare/tests/pdk_packages_test:unfilled_sky130A_electromigration_tool fills, but that tool\'s configuration does not take it',
+    target_under_test = ":missing_em_estimate_pdk",
+)
+
+ledare_pdk(
+    name = "undeclared_em_estimate_pdk",
+    checks = ["//pdks/sky130A:electromigration"],
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    estimates = ["//pdks/sky130A:estimated_electromigration_at_125c"],
+    pdk_name = "sky130A",
+    pools = ["//pdks/sky130A:electromigration_pool"],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "undeclared_em_estimate_refused_test",
+    message = '@@//ledare/tests/pdk_packages_test:undeclared_em_estimate_pdk: listed tool @@//pdks/sky130A:electromigration_tool takes estimate "estimated_licon_electromigration" (@@//pdks/sky130A:estimated_licon_electromigration) for hazard "electromigration", which this PDK does not declare in `estimates`',
+    target_under_test = ":undeclared_em_estimate_pdk",
+)
+
+# 20c. Sign-off tool: both directions on a multi-hazard config (`well_bias`).
+ledare_check(
+    name = "unfilled_well_bias_check",
+    basis = "guideline",
+    circuit_mode = True,
+    key = "well_bias",
+    tags = ["manual"],
+    title = "Well bias",
+    tool = ":unfilled_sky130A_signoff_tool",
+)
+
+ledare_pdk(
+    name = "missing_signoff_estimate_pdk",
+    checks = [":unfilled_well_bias_check"],
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    estimates = ["//pdks/sky130A:estimated_well_bias"],
+    pdk_name = "sky130A",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "missing_signoff_estimate_refused_test",
+    message = '@@//ledare/tests/pdk_packages_test:missing_signoff_estimate_pdk: estimate "estimated_well_bias" (@@//pdks/sky130A:estimated_well_bias) answers "well_bias", which listed tool @@//ledare/tests/pdk_packages_test:unfilled_sky130A_signoff_tool fills, but that tool\'s configuration does not take it',
+    target_under_test = ":missing_signoff_estimate_pdk",
+)
+
+signoff_tool(
+    name = "well_bias_only_signoff_tool",
+    testonly = True,
+    config = ":sky130A_signoff_tool_own",
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    estimates = ["//pdks/sky130A:estimated_well_bias"],
+    tags = ["manual"],
+)
+
+ledare_check(
+    name = "well_bias_only_signoff_check",
+    basis = "guideline",
+    circuit_mode = True,
+    key = "well_bias",
+    tags = ["manual"],
+    title = "Well bias",
+    tool = ":well_bias_only_signoff_tool",
+)
+
+ledare_pdk(
+    name = "undeclared_signoff_estimate_pdk",
+    checks = [":well_bias_only_signoff_check"],
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    pdk_name = "sky130A",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "undeclared_signoff_estimate_refused_test",
+    message = '@@//ledare/tests/pdk_packages_test:undeclared_signoff_estimate_pdk: listed tool @@//ledare/tests/pdk_packages_test:well_bias_only_signoff_tool takes estimate "estimated_well_bias" (@@//pdks/sky130A:estimated_well_bias) for hazard "well_bias", which this PDK does not declare in `estimates`',
+    target_under_test = ":undeclared_signoff_estimate_pdk",
+)
+
+# 20d. Voltages: both directions, plus same-name different-target mismatch.
+ledare_check(
+    name = "unfilled_voltages_check",
+    circuit_mode = True,
+    key = "voltages",
+    opt_out = True,
+    opt_out_follows = "electromigration",
+    shortfall_uses_figure = True,
+    tags = ["manual"],
+    title = "Voltages",
+    tool = ":unfilled_sky130A_voltages_tool",
+)
+
+ledare_pdk(
+    name = "missing_voltages_estimate_pdk",
+    checks = [":unfilled_voltages_check"],
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    estimates = [
+        "//pdks/sky130A:estimated_electromigration_at_125c",
+        "//pdks/sky130A:estimated_gate_body_voltage",
+    ],
+    pdk_name = "sky130A",
+    pools = ["//pdks/sky130A:electromigration_pool"],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "missing_voltages_estimate_refused_test",
+    message = '@@//ledare/tests/pdk_packages_test:missing_voltages_estimate_pdk: estimate "estimated_gate_body_voltage" (@@//pdks/sky130A:estimated_gate_body_voltage) answers "voltages", which listed tool @@//ledare/tests/pdk_packages_test:unfilled_sky130A_voltages_tool fills, but that tool\'s configuration does not take it',
+    target_under_test = ":missing_voltages_estimate_pdk",
+)
+
+ledare_pdk(
+    name = "undeclared_voltages_estimate_pdk",
+    checks = ["//pdks/sky130A:voltages"],
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    estimates = ["//pdks/sky130A:estimated_electromigration_at_125c"],
+    pdk_name = "sky130A",
+    pools = ["//pdks/sky130A:electromigration_pool"],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "undeclared_voltages_estimate_refused_test",
+    message = '@@//ledare/tests/pdk_packages_test:undeclared_voltages_estimate_pdk: listed tool @@//pdks/sky130A:voltages_tool takes estimate "estimated_gate_body_voltage" (@@//pdks/sky130A:estimated_gate_body_voltage) for hazard "voltages", which this PDK does not declare in `estimates`',
+    target_under_test = ":undeclared_voltages_estimate_pdk",
+)
+
+ledare_estimate(
+    name = "other_gate_body_voltage_estimate",
+    estimate_name = "estimated_gate_body_voltage",
+    figures = [
+        "core: nmos",
+        "core: pmos",
+        "thick_oxide: nmos",
+        "thick_oxide: pmos",
+    ],
+    file = "//pdks/sky130A:sky130A_estimated_gate_body_voltage_read_binpb",
+    fills = "signoff",
+    readers = ["voltages"],
+    tags = ["manual"],
+    unit = "V",
+)
+
+ledare_pdk(
+    name = "different_target_voltages_estimate_pdk",
+    checks = ["//pdks/sky130A:voltages"],
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    estimates = [
+        "//pdks/sky130A:estimated_electromigration_at_125c",
+        ":other_gate_body_voltage_estimate",
+    ],
+    pdk_name = "sky130A",
+    pools = ["//pdks/sky130A:electromigration_pool"],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "different_target_voltages_estimate_refused_test",
+    message = '@@//ledare/tests/pdk_packages_test:different_target_voltages_estimate_pdk: listed tool @@//pdks/sky130A:voltages_tool takes estimate "estimated_gate_body_voltage" (hazard "voltages") from @@//pdks/sky130A:estimated_gate_body_voltage, but this PDK declares @@//ledare/tests/pdk_packages_test:other_gate_body_voltage_estimate',
+    target_under_test = ":different_target_voltages_estimate_pdk",
+)
+
+# 20e. Provider enforcement on `config` targets (P1): a `filegroup`-wrapped
+# config or raw `.binpb` is refused on `signoff`/`pool_check` tools, an
+# `alias` preserves `PdkCheckConfigInfo` and is accepted, and `check_config`
+# explicitly declares a hazard-free configuration file.
+filegroup(
+    name = "filegroup_wrapped_voltages_config",
+    srcs = ["//pdks/sky130A:sky130A_voltages_config"],
+    tags = ["manual"],
+)
+
+voltages_tool(
+    name = "filegroup_config_voltages_tool",
+    config = [":filegroup_wrapped_voltages_config"],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "filegroup_wrapped_config_refused_test",
+    message = "@@//ledare/tests/pdk_packages_test:filegroup_config_voltages_tool: `config` target @@//ledare/tests/pdk_packages_test:filegroup_wrapped_voltages_config does not provide `PdkCheckConfigInfo`",
+    target_under_test = ":filegroup_config_voltages_tool",
+)
+
+high_voltage_wells_tool(
+    name = "raw_binpb_high_voltage_wells_tool",
+    config = ["//pdks/sky130A:sky130A_high_voltage_wells_binpb"],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "raw_binpb_config_refused_test",
+    message = "@@//ledare/tests/pdk_packages_test:raw_binpb_high_voltage_wells_tool: `config` target @@//pdks/sky130A:sky130A_high_voltage_wells_binpb does not provide `PdkCheckConfigInfo`",
+    target_under_test = ":raw_binpb_high_voltage_wells_tool",
+)
+
+alias(
+    name = "aliased_voltages_config",
+    actual = "//pdks/sky130A:sky130A_voltages_config",
+    tags = ["manual"],
+)
+
+voltages_tool(
+    name = "aliased_config_voltages_tool",
+    config = [":aliased_voltages_config"],
+    tags = ["manual"],
+)
+
+ledare_check(
+    name = "aliased_config_voltages_check",
+    circuit_mode = True,
+    key = "voltages",
+    opt_out = True,
+    opt_out_follows = "electromigration",
+    shortfall_uses_figure = True,
+    tags = ["manual"],
+    title = "Voltages",
+    tool = ":aliased_config_voltages_tool",
+)
+
+ledare_pdk(
+    name = "aliased_config_voltages_pdk",
+    checks = [":aliased_config_voltages_check"],
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    estimates = [
+        "//pdks/sky130A:estimated_electromigration_at_125c",
+        "//pdks/sky130A:estimated_gate_body_voltage",
+    ],
+    pdk_name = "sky130A",
+    pools = ["//pdks/sky130A:electromigration_pool"],
+    tags = ["manual"],
+)
+
+pdk_list_provider_test(
+    name = "aliased_config_accepted_test",
+    expected_checks = ["voltages"],
+    expected_pools = ["electromigration"],
+    target_under_test = ":aliased_config_voltages_pdk",
+)
+
+check_config(
+    name = "fixture_high_voltage_wells_check_config",
+    src = "//pdks/sky130A:sky130A_high_voltage_wells_binpb",
+    hazards = [],
+    tags = ["manual"],
+)
+
+high_voltage_wells_tool(
+    name = "check_config_high_voltage_wells_tool",
+    config = [":fixture_high_voltage_wells_check_config"],
+    tags = ["manual"],
+)
+
+ledare_check(
+    name = "check_config_high_voltage_wells_check",
+    key = "high_voltage_wells",
+    opt_out = True,
+    opt_out_follows = "electromigration",
+    tags = ["manual"],
+    title = "High-voltage wells",
+    tool = ":check_config_high_voltage_wells_tool",
+)
+
+ledare_pdk(
+    name = "check_config_high_voltage_wells_pdk",
+    checks = [":check_config_high_voltage_wells_check"],
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    estimates = ["//pdks/sky130A:estimated_electromigration_at_125c"],
+    pdk_name = "sky130A",
+    pools = ["//pdks/sky130A:electromigration_pool"],
+    tags = ["manual"],
+)
+
+pdk_list_provider_test(
+    name = "check_config_no_hazards_accepted_test",
+    expected_checks = ["high_voltage_wells"],
+    expected_pools = ["electromigration"],
+    target_under_test = ":check_config_high_voltage_wells_pdk",
+)
+
+check_config(
+    name = "check_config_with_hazards",
+    src = "//pdks/sky130A:sky130A_high_voltage_wells_binpb",
+    hazards = ["voltages"],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "check_config_nonempty_hazards_refused_test",
+    message = "@@//ledare/tests/pdk_packages_test:check_config_with_hazards: `check_config` wraps a configuration file that fills no hazard; `hazards` must be empty",
+    target_under_test = ":check_config_with_hazards",
+)
+
+voltages_tool(
+    name = "check_config_bypass_voltages_tool",
+    config = [":fixture_high_voltage_wells_check_config"],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "check_config_on_hazard_tool_refused_test",
+    message = '@@//ledare/tests/pdk_packages_test:check_config_bypass_voltages_tool: `config` target @@//ledare/tests/pdk_packages_test:fixture_high_voltage_wells_check_config declares no hazards, but program @@//ledare/toolbox/signoff/voltages:voltages_report answers ["voltages"]',
+    target_under_test = ":check_config_bypass_voltages_tool",
+)
+
+# 20f. Tool hazard vs config hazard mismatch: `poly_currents_tool` refuses
+# `poly_currents_config(hazard = "narrow_poly")`, naming the tool, the
+# config's hazards, and the program's hazards.
+poly_currents_config(
+    name = "wrong_hazard_narrow_poly_config",
+    src = "//ledare/toolbox/signoff/poly_currents:testdata/my_pdk_poly_currents.txtpb",
+    hazard = "narrow_poly",
+    poly_resistance = "//ledare/toolbox/signoff/poly_currents:testdata/my_pdk_poly_resistance.txtpb",
+    tags = ["manual"],
+)
+
+poly_currents_tool(
+    name = "wrong_hazard_poly_currents_tool",
+    config = [":wrong_hazard_narrow_poly_config"],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "wrong_hazard_config_refused_test",
+    message = '@@//ledare/tests/pdk_packages_test:wrong_hazard_poly_currents_tool: `config` target @@//ledare/tests/pdk_packages_test:wrong_hazard_narrow_poly_config fills hazard "narrow_poly", which program @@//ledare/toolbox/signoff/poly_currents:poly_currents_report does not answer (["poly_currents"])',
+    target_under_test = ":wrong_hazard_poly_currents_tool",
+)
+
+# 20g. Program-owned hazards through direct `ledare_check_tool` and
+# `check_config` refusal of a `PdkCheckConfigInfo`-providing `src`.
+check_config(
+    name = "check_config_wrapping_config_rule",
+    src = "//pdks/sky130A:sky130A_poly_currents_config",
+    hazards = [],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "check_config_wrapping_config_rule_refused_test",
+    message = "@@//ledare/tests/pdk_packages_test:check_config_wrapping_config_rule: `check_config` wraps a plain file that fills no hazard, not @@//pdks/sky130A:sky130A_poly_currents_config which already provides `PdkCheckConfigInfo`",
+    target_under_test = ":check_config_wrapping_config_rule",
+)
+
+ledare_check_tool(
+    name = "direct_poly_currents_empty_hazard_config_tool",
+    config = [":fixture_high_voltage_wells_check_config"],
+    memory_mb = 1024,
+    mnemonic = "LedarePolyCurrentsReport",
+    program = "//ledare/toolbox/signoff:poly_currents_report",
+    readings = "poly_currents",
+    reads_cells = True,
+    reads_circuit = True,
+    reads_pools = ["electromigration"],
+    shape = "pool_check",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "direct_tool_empty_hazard_config_refused_test",
+    message = '@@//ledare/tests/pdk_packages_test:direct_poly_currents_empty_hazard_config_tool: `config` target @@//ledare/tests/pdk_packages_test:fixture_high_voltage_wells_check_config declares no hazards, but program @@//ledare/toolbox/signoff/poly_currents:poly_currents_report answers ["poly_currents"]',
+    target_under_test = ":direct_poly_currents_empty_hazard_config_tool",
+)
+
+ledare_check_tool(
+    name = "direct_poly_currents_wrong_hazard_config_tool",
+    config = [":wrong_hazard_narrow_poly_config"],
+    memory_mb = 1024,
+    mnemonic = "LedarePolyCurrentsReport",
+    program = "//ledare/toolbox/signoff:poly_currents_report",
+    readings = "poly_currents",
+    reads_cells = True,
+    reads_circuit = True,
+    reads_pools = ["electromigration"],
+    shape = "pool_check",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "direct_tool_wrong_hazard_config_refused_test",
+    message = '@@//ledare/tests/pdk_packages_test:direct_poly_currents_wrong_hazard_config_tool: `config` target @@//ledare/tests/pdk_packages_test:wrong_hazard_narrow_poly_config fills hazard "narrow_poly", which program @@//ledare/toolbox/signoff/poly_currents:poly_currents_report does not answer (["poly_currents"])',
+    target_under_test = ":direct_poly_currents_wrong_hazard_config_tool",
+)
+
+ledare_check_tool(
+    name = "program_without_provider_pool_tool",
+    mnemonic = "LedarePolyCurrentsReport",
+    program = ":fixture_tool_bin",
+    readings = "poly_currents",
+    reads_cells = True,
+    reads_circuit = True,
+    reads_pools = ["electromigration"],
+    shape = "pool_check",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "program_without_provider_pool_refused_test",
+    message = "@@//ledare/tests/pdk_packages_test:program_without_provider_pool_tool: `program` @@//ledare/tests/pdk_packages_test:fixture_tool_bin does not provide `PdkCheckProgramInfo`",
+    target_under_test = ":program_without_provider_pool_tool",
+)
+
+ledare_check_tool(
+    name = "program_without_provider_signoff_tool",
+    mnemonic = "LedareSignoff",
+    program = ":fixture_tool_bin",
+    reads_cells = True,
+    reads_circuit = True,
+    shape = "signoff",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "program_without_provider_signoff_refused_test",
+    message = "@@//ledare/tests/pdk_packages_test:program_without_provider_signoff_tool: `program` @@//ledare/tests/pdk_packages_test:fixture_tool_bin does not provide `PdkCheckProgramInfo`",
+    target_under_test = ":program_without_provider_signoff_tool",
+)
+
+ledare_check_tool(
+    name = "direct_poly_currents_correct_config_tool",
+    config = ["//pdks/sky130A:sky130A_poly_currents_config"],
+    memory_mb = 1024,
+    mnemonic = "LedarePolyCurrentsReport",
+    program = "//ledare/toolbox/signoff:poly_currents_report",
+    readings = "poly_currents",
+    reads_cells = True,
+    reads_circuit = True,
+    reads_pools = ["electromigration"],
+    shape = "pool_check",
+    tags = ["manual"],
+)
+
+ledare_check(
+    name = "direct_poly_currents_correct_check",
+    key = "poly_currents",
+    opt_out = True,
+    opt_out_follows = "electromigration",
+    tags = ["manual"],
+    title = "Poly currents",
+    tool = ":direct_poly_currents_correct_config_tool",
+)
+
+ledare_pdk(
+    name = "direct_poly_currents_correct_pdk",
+    checks = [":direct_poly_currents_correct_check"],
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    estimates = [
+        "//pdks/sky130A:estimated_electromigration_at_125c",
+        "//pdks/sky130A:estimated_poly_currents",
+    ],
+    pdk_name = "sky130A",
+    pools = ["//pdks/sky130A:electromigration_pool"],
+    tags = ["manual"],
+)
+
+pdk_list_provider_test(
+    name = "direct_tool_correct_config_accepted_test",
+    expected_checks = ["poly_currents"],
+    expected_pools = ["electromigration"],
+    target_under_test = ":direct_poly_currents_correct_pdk",
+)
+
+# 20h. Empty-hazard configs refused on hazard-answering programs (even via a
+# one-file `filegroup` wrapped in `check_config`, alone or beside a real
+# config), and `block_filler` refused when its `readings` hazard is not
+# answered by its program.
+filegroup(
+    name = "filegroup_wrapped_poly_currents_config",
+    srcs = ["//pdks/sky130A:sky130A_poly_currents_config"],
+    tags = ["manual"],
+)
+
+check_config(
+    name = "check_config_around_filegroup_poly_currents",
+    src = ":filegroup_wrapped_poly_currents_config",
+    hazards = [],
+    tags = ["manual"],
+)
+
+poly_currents_tool(
+    name = "filegroup_check_config_alone_tool",
+    config = [":check_config_around_filegroup_poly_currents"],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "filegroup_check_config_alone_refused_test",
+    message = '@@//ledare/tests/pdk_packages_test:filegroup_check_config_alone_tool: `config` target @@//ledare/tests/pdk_packages_test:check_config_around_filegroup_poly_currents declares no hazards, but program @@//ledare/toolbox/signoff/poly_currents:poly_currents_report answers ["poly_currents"]',
+    target_under_test = ":filegroup_check_config_alone_tool",
+)
+
+poly_currents_tool(
+    name = "filegroup_check_config_beside_real_tool",
+    config = [
+        "//pdks/sky130A:sky130A_poly_currents_config",
+        ":check_config_around_filegroup_poly_currents",
+    ],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "filegroup_check_config_beside_real_refused_test",
+    message = '@@//ledare/tests/pdk_packages_test:filegroup_check_config_beside_real_tool: `config` target @@//ledare/tests/pdk_packages_test:check_config_around_filegroup_poly_currents declares no hazards, but program @@//ledare/toolbox/signoff/poly_currents:poly_currents_report answers ["poly_currents"]',
+    target_under_test = ":filegroup_check_config_beside_real_tool",
+)
+
+ledare_check_tool(
+    name = "block_filler_on_hazard_free_program_tool",
+    block_filler = "//ledare/toolbox/signoff/electromigration:fill_electromigration",
+    config = [":fixture_high_voltage_wells_check_config"],
+    memory_mb = 512,
+    mnemonic = "LedareHighVoltageWellsReport",
+    plans_pool = "electromigration",
+    program = "//ledare/toolbox/signoff:high_voltage_wells_report",
+    readings = "high_voltage_wells",
+    reads_cells = True,
+    reads_circuit = True,
+    reads_periods = True,
+    reads_pools = ["electromigration"],
+    shape = "pool_check",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "block_filler_unanswered_hazard_refused_test",
+    message = '@@//ledare/tests/pdk_packages_test:block_filler_on_hazard_free_program_tool: `block_filler` fills hazard "high_voltage_wells", which program @@//ledare/toolbox/signoff/high_voltage_wells:high_voltage_wells_report does not answer ([])',
+    target_under_test = ":block_filler_on_hazard_free_program_tool",
+)
+
+diode_bias_tool(
+    name = "diode_bias_missing_voltages_config_tool",
+    config = ["//pdks/sky130A:sky130A_diode_bias_config"],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "diode_bias_missing_voltages_config_refused_test",
+    message = '@@//ledare/tests/pdk_packages_test:diode_bias_missing_voltages_config_tool: `config` fills hazards ["diode_bias"], but program @@//ledare/toolbox/signoff/diode_bias:diode_bias_report answers ["diode_bias", "voltages"]',
+    target_under_test = ":diode_bias_missing_voltages_config_tool",
 )
 
 license_check(name = "license_query")

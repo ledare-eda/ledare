@@ -13,11 +13,13 @@ It compiles the textproto itself, as `voltages_config` does, so that a PDK
 package outside Ledare needs none of Ledare's internal schema targets."""
 
 load("@protobuf//bazel/common:proto_info.bzl", "ProtoInfo")
-load("//ledare:pdk_checks.bzl", "PdkEstimateInfo")
+load("//ledare:pdk_checks.bzl", "PdkCheckConfigInfo", "PdkEstimateInfo")
 load("//ledare/pdk:answers.bzl", "ANSWERS_TOOL_ATTR", "SIGNOFF_ANSWERS", "signoff_tool_answers_action")
 load("//tools/proto:binary_proto.bzl", "BINARY_PROTO_COMPILER", "binary_proto_action")
 
 visibility(["//ledare/toolbox/signoff"])
+
+SIGNOFF_TOOL_HAZARDS = sorted(SIGNOFF_ANSWERS)
 
 def _signoff_tool_config_impl(ctx):
     own = ctx.file.config
@@ -45,6 +47,16 @@ def _signoff_tool_config_impl(ctx):
         ],
         key = lambda est: est.name,
     )
+    seen = {}
+    for est in estimates:
+        if est.name in seen:
+            fail("%s: estimates lists %r more than once (%s and %s)" % (
+                ctx.label,
+                est.name,
+                seen[est.name].label,
+                est.label,
+            ))
+        seen[est.name] = est
     out = ctx.actions.declare_file(ctx.label.name + ".binpb")
     signoff_tool_answers_action(
         ctx,
@@ -57,6 +69,10 @@ def _signoff_tool_config_impl(ctx):
         DefaultInfo(files = depset([out]), runfiles = ctx.runfiles(files = [out])),
         # The PDK's own configuration, compiled, unfilled.
         OutputGroupInfo(own = depset([own])),
+        PdkCheckConfigInfo(
+            estimates = estimates,
+            hazards = SIGNOFF_TOOL_HAZARDS,
+        ),
     ]
 
 signoff_tool_config = rule(

@@ -4,7 +4,7 @@
 """Compiles and fills a PDK's poly check configuration (`ledare.PolyCurrentsConfig`)."""
 
 load("@protobuf//bazel/common:proto_info.bzl", "ProtoInfo")
-load("//ledare:pdk_checks.bzl", "PdkEstimateInfo")
+load("//ledare:pdk_checks.bzl", "PdkCheckConfigInfo", "PdkEstimateInfo")
 load("//ledare:single_cpu.bzl", "single_cpu_action")
 load("//tools/proto:binary_proto.bzl", "BINARY_PROTO_COMPILER", "binary_proto_action")
 
@@ -39,6 +39,7 @@ def _poly_currents_config_impl(ctx):
         [target[PdkEstimateInfo] for target in ctx.attr.estimates],
         key = lambda est: est.name,
     )
+    seen = {}
     for est in estimates:
         if est.fills != "signoff":
             fail("%s: estimate %r fills %r, not \"signoff\"" % (ctx.label, est.name, est.fills))
@@ -51,6 +52,14 @@ def _poly_currents_config_impl(ctx):
                 hazard,
                 hint,
             ))
+        if est.name in seen:
+            fail("%s: estimates lists %r more than once (%s and %s)" % (
+                ctx.label,
+                est.name,
+                seen[est.name].label,
+                est.label,
+            ))
+        seen[est.name] = est
 
     _check_out(ctx)
     out = ctx.actions.declare_file(ctx.attr.out or (ctx.label.name + ".binpb"))
@@ -99,6 +108,10 @@ def _poly_currents_config_impl(ctx):
         OutputGroupInfo(
             own = depset([own]),
             poly_resistance = depset([resistance]),
+        ),
+        PdkCheckConfigInfo(
+            estimates = estimates,
+            hazards = [hazard],
         ),
     ]
 

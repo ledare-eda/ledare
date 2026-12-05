@@ -99,6 +99,7 @@ rust_binary(
 
 check_program(
     name = "high_voltage_wells_report",
+    hazards = [],
     program = ":high_voltage_wells_report_binary",
     readings = "high_voltage_wells",
     visibility = ["//visibility:public"],

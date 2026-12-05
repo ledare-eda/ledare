@@ -181,11 +181,15 @@ py_test(
         "BUILD.bazel",
         ":my_pdk_hot_carriers_config",
         "//docs:pdks.md",
+        "//ledare:pdk.bzl",
+        "//ledare/toolbox/signoff:tools.bzl",
     ],
     env = {
         "DOC_EXAMPLE_BINPB": "$(rlocationpath :my_pdk_hot_carriers_config)",
         "HOT_CARRIERS_BUILD": "$(rlocationpath BUILD.bazel)",
         "PDKS_DOC": "$(rlocationpath //docs:pdks.md)",
+        "PDK_BZL": "$(rlocationpath //ledare:pdk.bzl)",
+        "TOOLS_BZL": "$(rlocationpath //ledare/toolbox/signoff:tools.bzl)",
     },
     python_version = PYTHON_VERSION,
     deps = [
@@ -349,6 +353,7 @@ rust_binary(
 
 check_program(
     name = "hot_carriers_report",
+    hazards = ["hot_carriers"],
     program = ":hot_carriers_report_binary",
     readings = "hot_carriers",
     visibility = ["//visibility:public"],

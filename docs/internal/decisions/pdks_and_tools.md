@@ -2455,6 +2455,73 @@ as it stood, the hazard unchecked with its reason corrected (decision 7's other
 alternative); a figure of a conductor's squares (gf180mcuD has no local
 interconnect, and DMF.4 asks nothing of metal).
 
+**A PDK's declared sign-off estimates and its listed check tools' configurations
+must agree, and `ledare_check_tool` and `ledare_pdk` refuse any mismatch at
+analysis.** Five toolbox configuration rules (`voltages_config`,
+`resistor_currents_config`, `poly_currents_config`, `hot_carriers_config`,
+`signoff_tool_config`) fill their configurations from their own `estimates`
+attributes; `diode_bias_config` forwards a compiled `ledare.DiodeBias` `.binpb`
+unchanged while declaring the `diode_bias` hazard (`estimates = []`) so
+`diode_bias_tool` combines two hazard-declaring configs (`diode_bias` and
+`voltages`); `electromigration_config` compiles the PDK's base electromigration
+limits alone, while `electromigration_tool`'s `block_filler` (`_block_config` in
+`ledare/signoff_reports.bzl`) fills each block's configuration from the planned
+pool's `estimates` and the tool's own `estimates` attribute. Together these
+replace the legacy central `ANSWERS` selection from `ledare_pdk.estimates`.
+Without an analysis check, a PDK could declare a `fills = "signoff"` estimate on
+`ledare_pdk` and omit it from that hazard's tool configuration—leaving the check
+silently `unanswered`—wire an estimate into a tool configuration without
+declaring it on `ledare_pdk`, bypass the check by wrapping a configuration in a
+`filegroup` or passing a raw `.binpb`, or pass a configuration built for the
+wrong hazard (such as a `narrow_poly` config to `poly_currents_tool`). Each
+toolbox configuration rule therefore returns `PdkCheckConfigInfo`
+(`ledare/pdk_checks.bzl`, re-exported from `ledare/pdk.bzl`) stating the
+`ledare.Signoff` `hazards` it fills and the `PdkEstimateInfo` `estimates` it
+took, and a hazard-free program's plain configuration file says so explicitly
+via a named `check_config(name = ..., src = ..., hazards = [])` target
+(forwarding `src` unchanged without adding an action, and refusing any `src`
+that already provides `PdkCheckConfigInfo` so a config rule's output cannot be
+relabelled). Each toolbox `pool_check` and `signoff` report program states the
+`hazards` its configuration answers on `PdkCheckProgramInfo` (`check_program` in
+`ledare/toolbox/signoff/check_program.bzl`, forwarded through `exec_program`,
+with `signoff_report` forwarding `:signoff`'s `FilesToRunProvider` directly so
+report action keys stay unchanged). `PdkCheckProgramInfo` stays public so a
+downstream PDK's custom program can state its own readings and hazards; the
+program's stated hazards are trusted and a custom program is responsible for
+stating them truly, as this check guards against honest omissions rather than a
+PDK that deliberately misstates its own program. For `signoff` and `pool_check`
+tools (leaving DRC's estimate-free judge `config` out), `ledare_check_tool`
+requires `program` to provide `PdkCheckProgramInfo`, requires any
+`block_filler`'s `readings` hazard to be among `program`'s `hazards`, requires
+every `config` target to provide `PdkCheckConfigInfo`, refuses any empty-hazard
+`config` on a program that answers hazards (so a `filegroup`-wrapped config
+cannot hide behind `check_config` beside a real config), requires every
+`config`'s `hazards` to be a subset of the program's `hazards` and their union
+to equal them, and gathers their `estimates` alongside any `block_filler`'s
+`tool.estimates` onto `PdkCheckToolInfo` (`config_hazards`, `config_estimates`).
+`validate_pdk_checks_and_pools` in `ledare_pdk` then holds both directions
+across every distinct listed tool: every `fills = "signoff"` estimate declared
+on `ledare_pdk` must be taken by every listed tool whose `config_hazards`
+includes its `answers` (counting a `block_filler` tool's planned pool's
+`estimates` as taken so planned estimates are not demanded twice), and no listed
+tool may take an estimate absent from `ledare_pdk.estimates` or resolved from a
+different `ledare_estimate` target. Any failure names the PDK, the estimate, the
+hazard, and the tool, with no build action rerun. *Rejected:* passing
+`ledare_pdk`'s estimate list down into each tool config at analysis (creates a
+cycle because `ledare_pdk` depends on its checks and tools); silently skipping
+`config` targets without `PdkCheckConfigInfo` (a `filegroup` or raw `.binpb`
+bypassed the check); taking `hazards` from an attribute on `ledare_check_tool`
+instead of `PdkCheckProgramInfo` (a direct `ledare_check_tool` call could omit
+`hazards` or pass the wrong hazard and bypass the check); trusting a config's
+`hazards` without matching the program's `hazards` (a `poly_currents_tool` given
+a `narrow_poly` config left `poly_currents` estimates unchecked); allowing
+`check_config` to wrap a target that already provides `PdkCheckConfigInfo`
+(could strip a filled config's hazards); validating only in per-family agreement
+tests (protects only the bundled PDKs, not downstream PDKs); comparing estimate
+names alone without checking `PdkEstimateInfo.label` (would allow a tool config
+and `ledare_pdk` to point at two different `ledare_estimate` targets sharing one
+`estimate_name`).
+
 **A program reads the part of a PDK's file that it needs, which a build step
 extracts, and the file keeps the form in which people read and write it, rather
 than files split by what each program reads (asked for by the user, 2026-10-31:
