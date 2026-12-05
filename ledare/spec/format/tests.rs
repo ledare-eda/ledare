@@ -2571,6 +2571,52 @@ fn a_repeated_quantity_is_a_list_of_expressions() {
 }
 
 #[test]
+fn a_repeated_number_is_a_list_of_expressions() {
+    let samples = "samples = [q(\"1 ns\"), q(\"2 ns\")]";
+    let with = |new: &str| bench_with(samples, new);
+    for written in [
+        "codes = [0, 2 * 3, 4095]",
+        "codes = []",
+        "weights = [0.5, 1, 2 / 3]",
+        "weights = []",
+    ] {
+        assert_eq!(with(written), Vec::<String>::new(), "{written}");
+    }
+    for (written, why) in [
+        (
+            "codes = [1, 1.5]",
+            "bench:66:66: each of codes is a uint32, a whole number, not 1.5",
+        ),
+        (
+            "codes = [-1]",
+            "bench:66:63: each of codes is a uint32, from 0 to 4294967295, not -1",
+        ),
+        (
+            "codes = [q(\"1 V\")]",
+            "bench:66:63: each of codes is a number, and this is in V",
+        ),
+        (
+            "codes = 3",
+            "bench:66:62: codes is a list of uint32s, whole numbers, as codes = [20]",
+        ),
+        (
+            "weights = [q(\"1 ns\")]",
+            "bench:66:65: each of weights is a number, and this is in ns",
+        ),
+        (
+            "weights = 0.5",
+            "bench:66:64: weights is a list of numbers, as weights = [0.5]",
+        ),
+        (
+            "flags = []",
+            "bench:66:62: flags is a repeated field, which the format doesn't set yet",
+        ),
+    ] {
+        assert_eq!(with(written), [why], "{written}");
+    }
+}
+
+#[test]
 fn a_sources_ac_phase_is_an_angle_of_its_ac_drive() {
     let vin = "\"VIN\": vsource(condition().vdd / 2, ac = q(\"1 V\"), at = (6, 14)),";
     let with = |source: &str| bench_with(vin, source);

@@ -1853,7 +1853,9 @@ impl<'t> Reader<'t> {
     }
 
     /// A type's parameter: a string, a list of strings, a bool, an
-    /// expression or a list of expressions, a repeated quantity's.
+    /// expression or a list of expressions, a repeated quantity's or
+    /// number's; `[]` reads as a list of no strings, which a repeated
+    /// quantity or number takes as none.
     fn argument(&mut self, name: &str, range: TextRange, expr: &Py) -> Option<Argument> {
         let value = match expr {
             Py::StringLiteral(_) => {
