@@ -5584,10 +5584,13 @@ and 270° concave corners) under explicit pre-allocation budgets
   per-net bucket map in `index_members`), and meters diffusion-contact
   `Builder::implant` lookups via level-atomic BFS against `cut_visit_limit`.
   Reported cross-section geometry queries (`Drawn::crossed` and `Drawn::holder`
-  in `measuring.rs`) lazily index each layer's drawn shapes with a
-  `StaticBvh<Rect, usize>`, sorting matched indices in `crossed` to preserve
-  original shape order and short-circuiting `holder` on the second distinct
-  owner without allocating a set.
+  in `measuring.rs`) keep a linear scan for small layers (`< 32` shapes) and
+  worst-only layers (first 4 queries, avoiding `O(n log n)` build cost and
+  `O(n)` index storage on passing layers) and lazily build a per-layer
+  `StaticBvh<Rect, usize>` once a layer receives enough queries to amortize it,
+  sorting matched indices in `crossed` to preserve original shape order and
+  short-circuiting `holder` on the second distinct owner without allocating a
+  set.
 
 *Coarse ceiling and baseline qualification rationale:* `K = 3` (`W_FACTOR = 4`)
 is chosen over `K = 4` for tighter coarsening bounds and smaller root-anchor

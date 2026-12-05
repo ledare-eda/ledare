@@ -33,6 +33,7 @@ use std::collections::hash_map::DefaultHasher;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use electromigration_report_rust_proto::ledare::{LayerCurrent, NetCurrent, WireCurrent};
 use geometry::Rect;
@@ -540,18 +541,37 @@ pub fn exits(network: &Network, member: &[bool]) -> Result<Vec<Exit>, Raised> {
     Ok(found)
 }
 
+/// Minimum per-layer shape count and query count before `Drawn` builds a
+/// `StaticBvh` for `crossed`/`holder`. Passing wire layers report only one
+/// worst section (`holder` + `crossed` = 2 queries), so staying linear through
+/// the first 4 queries avoids `O(n log n)` build cost and `O(n)` storage on
+/// worst-only layers while multi-section failing and poly layers amortize it.
+const DRAWN_BVH_MIN_SHAPES: usize = 32;
+const DRAWN_BVH_MIN_QUERIES: usize = 4;
+
 /// A net's shapes as the report names them: each layer's rectangles, and
 /// which instance one level down holds each (`Flat.held`); and which holds
 /// each of the cell's shapes, `none` for any it doesn't say.
 struct DrawnLayer {
     rects: Vec<Rect>,
     ks: Vec<usize>,
+    queries: AtomicUsize,
     bvh: OnceLock<StaticBvh<Rect, usize>>,
 }
 
 impl DrawnLayer {
-    fn bvh(&self) -> &StaticBvh<Rect, usize> {
-        self.bvh.get_or_init(|| {
+    fn bvh_if_amortized(&self) -> Option<&StaticBvh<Rect, usize>> {
+        if self.rects.len() < DRAWN_BVH_MIN_SHAPES {
+            return None;
+        }
+        if let Some(tree) = self.bvh.get() {
+            return Some(tree);
+        }
+        let seen = self.queries.fetch_add(1, Ordering::Relaxed) + 1;
+        if seen <= DRAWN_BVH_MIN_QUERIES {
+            return None;
+        }
+        Some(self.bvh.get_or_init(|| {
             StaticBvh::build_i128(
                 self.rects
                     .iter()
@@ -569,7 +589,7 @@ impl DrawnLayer {
                 |it| world_rect_sym_key(&it.0),
                 |it| it.1,
             )
-        })
+        }))
     }
 }
 
@@ -597,6 +617,7 @@ impl<'a> Drawn<'a> {
                         DrawnLayer {
                             rects,
                             ks: ks.clone(),
+                            queries: AtomicUsize::new(0),
                             bvh: OnceLock::new(),
                         },
                     )
@@ -617,6 +638,13 @@ impl<'a> Drawn<'a> {
         self.shapes.get(layer).map_or(&[], |l| l.rects.as_slice())
     }
 
+    #[cfg(test)]
+    pub(crate) fn has_bvh(&self, layer: &str) -> bool {
+        self.shapes
+            .get(layer)
+            .is_some_and(|l| l.bvh.get().is_some())
+    }
+
     /// network.py's `crossed`: the drawn shapes that `section` crosses, in the
     /// layer's original shape order.
     pub fn crossed(&self, section: &Section) -> Vec<Rect> {
@@ -626,13 +654,18 @@ impl<'a> Drawn<'a> {
         if layer.rects.is_empty() {
             return Vec::new();
         }
+        let Some(bvh) = layer.bvh_if_amortized() else {
+            return layer
+                .rects
+                .iter()
+                .copied()
+                .filter(|r| crosses(section, r))
+                .collect();
+        };
         let mut indices = Vec::new();
         let mut unlimited = usize::MAX;
-        let _ = layer.bvh().collect_dfs_budgeted(
-            |bbox| crosses(section, bbox),
-            &mut indices,
-            &mut unlimited,
-        );
+        let _ =
+            bvh.collect_dfs_budgeted(|bbox| crosses(section, bbox), &mut indices, &mut unlimited);
         indices.sort_unstable();
         indices.into_iter().map(|i| layer.rects[i]).collect()
     }
@@ -647,26 +680,39 @@ impl<'a> Drawn<'a> {
             return Default::default();
         }
         let mut found: Option<&Holder> = None;
-        let mut no_charge = |_: usize| -> Result<(), ()> { Ok(()) };
-        let res = layer.bvh().for_each_leaf_dfs_with_charge(
-            |bbox| crosses(section, bbox),
-            &mut no_charge,
-            |_, items, _| {
-                for &i in items {
-                    let owner = self.owner(layer.ks[i]);
-                    match found {
-                        None => found = Some(owner),
-                        Some(first) if first == owner => {}
-                        Some(_) => return Err(()),
+        if let Some(bvh) = layer.bvh_if_amortized() {
+            let mut no_charge = |_: usize| -> Result<(), ()> { Ok(()) };
+            let res = bvh.for_each_leaf_dfs_with_charge(
+                |bbox| crosses(section, bbox),
+                &mut no_charge,
+                |_, items, _| {
+                    for &i in items {
+                        let owner = self.owner(layer.ks[i]);
+                        match found {
+                            None => found = Some(owner),
+                            Some(first) if first == owner => {}
+                            Some(_) => return Err(()),
+                        }
                     }
-                }
-                Ok(())
-            },
-        );
-        match (res, found) {
-            (Ok(()), Some(owner)) => owner.clone(),
-            _ => Default::default(),
+                    Ok(())
+                },
+            );
+            return match (res, found) {
+                (Ok(()), Some(owner)) => owner.clone(),
+                _ => Default::default(),
+            };
         }
+        for (r, &k) in layer.rects.iter().zip(&layer.ks) {
+            if crosses(section, r) {
+                let owner = self.owner(k);
+                match found {
+                    None => found = Some(owner),
+                    Some(first) if first == owner => {}
+                    Some(_) => return Default::default(),
+                }
+            }
+        }
+        found.cloned().unwrap_or_default()
     }
 }
 

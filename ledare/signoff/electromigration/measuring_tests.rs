@@ -6511,6 +6511,20 @@ fn drawn_bvh_matches_linear_crossed_and_holder_across_axis_diagonal_and_large_la
         ("X3".into(), "n3".into()),
         ("X0".into(), "n0".into()),
     ];
+    // Pad with distant disjoint shapes so the layer crosses the BVH shape
+    // threshold (`>= 32`), exercising the linear path on the first 4 queries
+    // and the BVH path across all remaining queries (and a full second pass).
+    let mut raw_rects = raw_rects;
+    let mut owners = owners;
+    for i in 0..32i64 {
+        raw_rects.push(Rect {
+            x0: 10_000 + i * 20,
+            y0: 10_000,
+            x1: 10_010 + i * 20,
+            y1: 10_010,
+        });
+        owners.push((format!("PAD{i}"), "pad".into()));
+    }
     let cell = Cell {
         shapes: raw_rects
             .iter()
@@ -6596,24 +6610,30 @@ fn drawn_bvh_matches_linear_crossed_and_holder_across_axis_diagonal_and_large_la
             y1: 110,
         }),
     ];
-    for sec in &sections {
-        assert_eq!(
-            drawn.crossed(sec),
-            linear_crossed(&raw_rects, sec),
-            "crossed mismatch for {:?}",
-            sec.span
-        );
-        assert_eq!(
-            drawn.holder(sec),
-            linear_holder(&raw_rects, &ks, &owners, sec),
-            "holder mismatch for {:?}",
-            sec.span
-        );
+    // Two full passes verify every section on both the initial linear path and
+    // the amortized BVH path once built.
+    for _pass in 0..2 {
+        for sec in &sections {
+            assert_eq!(
+                drawn.crossed(sec),
+                linear_crossed(&raw_rects, sec),
+                "crossed mismatch for {:?}",
+                sec.span
+            );
+            assert_eq!(
+                drawn.holder(sec),
+                linear_holder(&raw_rects, &ks, &owners, sec),
+                "holder mismatch for {:?}",
+                sec.span
+            );
+        }
     }
+    assert!(drawn.has_bvh("m1"));
 
-    // 2. Exact > 2^53 nm longitudinal coordinate preservation.
+    // 2. Exact > 2^53 nm longitudinal coordinate preservation (verified on both
+    //    linear and amortized BVH paths).
     let base: i64 = (1i64 << 54) + 1;
-    let hi_rects = [
+    let mut hi_rects: Vec<Rect> = vec![
         Rect {
             x0: base,
             y0: 0,
@@ -6627,7 +6647,16 @@ fn drawn_bvh_matches_linear_crossed_and_holder_across_axis_diagonal_and_large_la
             y1: 10,
         },
     ];
-    let hi_owners = [("H0".into(), "a".into()), ("H1".into(), "b".into())];
+    let mut hi_owners: Vec<Holder> = vec![("H0".into(), "a".into()), ("H1".into(), "b".into())];
+    for i in 0..32i64 {
+        hi_rects.push(Rect {
+            x0: base + 1_000 + i * 20,
+            y0: 0,
+            x1: base + 1_010 + i * 20,
+            y1: 10,
+        });
+        hi_owners.push((format!("HP{i}"), "p".into()));
+    }
     let hi_cell = Cell {
         shapes: hi_rects
             .iter()
@@ -6642,7 +6671,7 @@ fn drawn_bvh_matches_linear_crossed_and_holder_across_axis_diagonal_and_large_la
     };
     let hi_net = Network {
         net: "a".to_string(),
-        shapes: vec![("m1".to_string(), vec![0, 1])],
+        shapes: vec![("m1".to_string(), (0..hi_rects.len()).collect())],
         ..Default::default()
     };
     let hi_drawn = Drawn::of(&hi_net, &hi_cell, &hi_owners);
@@ -6660,10 +6689,14 @@ fn drawn_bvh_matches_linear_crossed_and_holder_across_axis_diagonal_and_large_la
         rem: 0,
         den: 1,
     });
-    assert_eq!(hi_drawn.crossed(&sec_exact), vec![hi_rects[0]]);
-    assert_eq!(hi_drawn.holder(&sec_exact), hi_owners[0]);
+    for _ in 0..3 {
+        assert_eq!(hi_drawn.crossed(&sec_exact), vec![hi_rects[0]]);
+        assert_eq!(hi_drawn.holder(&sec_exact), hi_owners[0]);
+    }
+    assert!(hi_drawn.has_bvh("m1"));
 
-    // 3. Large layer scaling: 4,096 disjoint shapes × 4,096 queries.
+    // 3. Large layer scaling: 4,096 disjoint shapes stay BVH-free through a
+    //    worst-only report (first 4 queries) and build once amortized.
     let n = 4_096usize;
     let large_rects: Vec<Rect> = (0..n)
         .map(|i| {
@@ -6704,5 +6737,16 @@ fn drawn_bvh_matches_linear_crossed_and_holder_across_axis_diagonal_and_large_la
         });
         assert_eq!(large_drawn.crossed(&sec), vec![expected_rect]);
         assert_eq!(large_drawn.holder(&sec), large_owners[i]);
+        if i < 2 {
+            assert!(
+                !large_drawn.has_bvh("m1"),
+                "worst-only queries must not build a BVH (iteration {i})"
+            );
+        } else if i == 2 {
+            assert!(
+                large_drawn.has_bvh("m1"),
+                "amortized multi-section queries must build the BVH"
+            );
+        }
     }
 }

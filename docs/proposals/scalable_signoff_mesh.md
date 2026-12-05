@@ -27,10 +27,13 @@ handling, sign-symmetric `±∂_G(R)` pruning evaluated over full `{D_L, D_H}` a
 `{C_L, C_H}` pairs (with direct face-sharing witnesses, `MAX_PRUNE_FACES`
 pre-filtering before witness retention/indexing, and orientation-invariant
 `MAX_PRUNE_INDEX_FACES` / incidence / scan pre-checks), Criterion 5 exact
-ordered replay + verdict invariance, and full Criteria 2–7 gating on PR 5. No
-production code has been changed yet; the 1,024-unit cell counts match
-independent integer-coordinate simulations of the exact specified quadtree and
-canonical `∂U`/`∂B_k`/`∂F_k` clipping rules over the concrete fixture geometry.
+ordered replay + verdict invariance, and full Criteria 2–7 gating on PR 5.
+Stages 1–3a have landed on `main` (with all-block qualification and convergence
+measurements under Criteria 2–4); Stage 3b implements the in-tree 1,024-unit
+GF180MCU MIM scaling fixture (measuring `119,230` `top`-net / `452,190`
+full-cell emitted cells against the `119,227` / `452,091` pre-implementation
+integer-coordinate simulations) and lazy `StaticBvh` indexing for `Index` and
+`Drawn.shapes`.
 
 ## What
 
