@@ -1,0 +1,502 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! The gate's resolver on each case that proposals/pdk_packages.md's "Ledare's
+//! names" and "Step 6's gate" list, and on every vector that the pinned
+//! ngspice saves of a synthetic deck with `.options savecurrents_bsim4`, its
+//! models written in the test.
+
+use std::collections::BTreeSet;
+use std::process::Command;
+
+use crate::resolve::{Card, Cells, Deck, Identity, Role, card_ids, is_name, unit};
+
+fn names(items: &[&str]) -> Vec<String> {
+    items.iter().map(|s| (*s).to_string()).collect()
+}
+
+fn identity(quantity: &str, path: &[&str]) -> Identity {
+    Identity {
+        quantity: quantity.to_string(),
+        path: names(path),
+    }
+}
+
+/// The cells of the tests' PDKs: sky130A's MOSFETs, poly resistor and diode,
+/// and gf180mcuD's MOSFET, as their cell devices and descriptors give them.
+fn cells() -> Cells {
+    let mut cells = Cells::default();
+    for (cell, devices, class) in [
+        (
+            "sky130_fd_pr__nfet_01v8",
+            &["msky130_fd_pr__nfet_01v8"][..],
+            "mosfet",
+        ),
+        (
+            "sky130_fd_pr__pfet_01v8",
+            &["msky130_fd_pr__pfet_01v8"][..],
+            "mosfet",
+        ),
+        (
+            "sky130_fd_pr__res_high_po_0p35",
+            &["brend", "brhrpoly_0p35", "c1", "c2"][..],
+            "resistor",
+        ),
+        ("sky130_fd_pr__diode_pw2nd_05v5", &["d0"][..], "diode"),
+        ("nfet_03v3", &["m0"][..], "mosfet"),
+    ] {
+        cells.add_devices(cell, &names(devices)).expect("devices");
+        cells.add_class(cell, class).expect("class");
+    }
+    cells.add_class("diode_nd2ps_03v3", "diode").expect("class");
+    cells
+}
+
+#[test]
+fn a_card_is_its_name_without_its_letter_unless_a_neighbour_gives_the_same() {
+    // A schematic's instances, sources and devices keep their names.
+    assert_eq!(
+        card_ids(&["XDUT", "VVDD", "CCL", "VVIN", "XX1", "XX2"]),
+        names(&["DUT", "VDD", "CL", "VIN", "X1", "X2"])
+    );
+    // gf180mcuD writes the diode D1 `DD1`, beside the instance DD1, `XDD1`.
+    assert_eq!(card_ids(&["XDD1", "DD1"]), names(&["XDD1", "D1"]));
+    // sky130A writes the diode D1 `XD1`, which leaves the instance `DD1`.
+    assert_eq!(card_ids(&["XDD1", "XD1"]), names(&["DD1", "D1"]));
+    // Cards that their letters alone tell apart keep their names.
+    assert_eq!(card_ids(&["Ckeep", "Rkeep"]), names(&["Ckeep", "Rkeep"]));
+    assert_eq!(card_ids(&["X0", "C0", "R0"]), names(&["X0", "C0", "R0"]));
+    assert_eq!(
+        card_ids(&["VX0_gradient", "RX0_gradient", "X0"]),
+        names(&["VX0_gradient", "RX0_gradient", "X0"])
+    );
+    // Case folded: `A` of `XA` is `a` of `Ra`.
+    assert_eq!(card_ids(&["XA", "Ra"]), names(&["XA", "Ra"]));
+    // A name without its letter that is another card's whole name.
+    assert_eq!(card_ids(&["XR1", "R1"]), names(&["XR1", "R1"]));
+    // A name without its letter that is no name of Ledare's.
+    assert_eq!(card_ids(&["X", "R1.2", "VA"]), names(&["X", "R1.2", "A"]));
+    assert!(is_name("_a1") && !is_name("1a") && !is_name("") && !is_name("a.b"));
+}
+
+/// A deck of a block under test, `XDUT`, of two inverters and a load, an
+/// extracted block, `XEXT`, whose node `XX1.mid` is one name, a testbench's
+/// own net `DUT.mid`, and a net `onoise_total`.
+const DECK: &str = "* ledare testbench testbench_0123456789ab
+.options klu
+.include \"@LEDARE_MODELS@/lib.spice\"
+
+.subckt inv a y vdd vss
+XMN y a vss vss sky130_fd_pr__nfet_01v8 w=1 l=0.15
+XMP y a vdd vdd sky130_fd_pr__pfet_01v8 w=2 l=0.15
+.ends inv
+.subckt blk a y vdd vss
+XX1 a mid vdd vss inv
+XX2 mid y vdd vss inv
+Rload y vss 1k
+XR1 y vss vss sky130_fd_pr__res_high_po_0p35 l=3.5
+XDD1 mid vdd vss inv
+XD1 vss mid sky130_fd_pr__diode_pw2nd_05v5 area=1
+.ends blk
+.subckt blk_extracted a y vdd vss
+X0 y.t0 a.t1 vss.t0 vss.t1 sky130_fd_pr__nfet_01v8 w=1 l=0.15
+C0 XX1.mid vss 1f
+R0 XX1.mid y.t0 10
+R1 y.t0 y 0.5
++ tc1=0
+.ends
+* testbench
+XDUT in out vdd 0 blk
+XEXT in out2 vdd 0 blk_extracted
+CCL out 0 1e-12
+RTOP DUT.mid 0 1k
+RNOISE onoise_total 0 1k
+VVDD vdd 0 DC 1.8
+VVIN in 0 DC 0.9 AC 1.0 0.0 PULSE(0 1.8 1n 1n 1n 5n 10n)
+.control
+save v(in) v(out)
+destroy all
+op
+write @LEDARE_OUTPUT@/0_0.raw all
+.endc
+.end
+";
+
+fn resolved(deck: &Deck, role: Role, name: &str) -> Identity {
+    deck.vector(&cells(), role, name)
+        .unwrap_or_else(|e| panic!("{name}: {e}"))
+        .identity
+}
+
+#[test]
+fn a_node_is_found_by_the_instances_that_hold_it() {
+    let deck = Deck::parse(DECK).expect("the deck");
+    // The testbench's own net `DUT.mid` and the net `mid` inside `DUT`.
+    assert_eq!(
+        resolved(&deck, Role::Op, "v(dut.mid)"),
+        identity("voltage", &["DUT.mid"])
+    );
+    assert_eq!(
+        resolved(&deck, Role::Op, "v(xdut.mid)"),
+        identity("voltage", &["DUT", "mid"])
+    );
+    // A net of a nested instance, spelled as the deck spells it.
+    assert_eq!(
+        resolved(&deck, Role::Op, "v(xdut.xx1.y)"),
+        identity("voltage", &["DUT", "X1", "y"])
+    );
+    // An extracted block's node is one component, the body's name of it.
+    assert_eq!(
+        resolved(&deck, Role::Capture, "v(xext.xx1.mid)"),
+        identity("voltage", &["EXT", "XX1.mid"])
+    );
+    // The instance DD1 beside the diode D1 on sky130A, `XD1`: `DD1`.
+    assert_eq!(
+        resolved(&deck, Role::Op, "v(xdut.xdd1.y)"),
+        identity("voltage", &["DUT", "DD1", "y"])
+    );
+    // A testbench's voltage source's current.
+    assert_eq!(
+        resolved(&deck, Role::Op, "i(vvdd)"),
+        identity("current", &["VDD"])
+    );
+    assert_eq!(
+        deck.vector(&cells(), Role::Op, "v(nowhere)").unwrap_err(),
+        "v(nowhere): no node of the deck"
+    );
+}
+
+#[test]
+fn a_node_that_two_paths_name_is_refused() {
+    // A top-level net `xdut.mid`, which ngspice takes for `mid` of `XDUT`.
+    let deck =
+        Deck::parse("* t\n.subckt s a\nR1 a mid 1\n.ends\nXDUT n s\nR2 xdut.mid 0 1\n.end\n")
+            .expect("the deck");
+    let refused = deck.vector(&cells(), Role::Op, "v(xdut.mid)").unwrap_err();
+    assert!(refused.contains("2 nodes of the deck"), "{refused}");
+}
+
+#[test]
+fn a_neighbours_letter_decides_a_card_on_gf180mcud() {
+    // gf180mcuD writes the diode D1 as a model's `DD1`, so that the instance
+    // DD1 keeps its whole name, `XDD1`, and the diode is `D1`.
+    let deck = Deck::parse(
+        "* t\n.subckt inv a y vdd vss\nXMN y a vss vss nfet_03v3 w=1u l=1u\n.ends\n\
+         .subckt blk a vdd vss\nXDD1 a mid vdd vss inv\nDD1 vss mid diode_nd2ps_03v3 area=1p\n.ends\n\
+         XDUT in vdd 0 blk\n.end\n",
+    )
+    .expect("the deck");
+    assert_eq!(
+        resolved(&deck, Role::Op, "v(xdut.xdd1.y)"),
+        identity("voltage", &["DUT", "XDD1", "y"])
+    );
+    assert_eq!(
+        deck.device(&cells(), "d.xdut.dd1").expect("the diode"),
+        Card {
+            card: names(&["DUT", "D1"]),
+            piece: String::new(),
+            class: "diode",
+        }
+    );
+    assert_eq!(
+        deck.device(&cells(), "m.xdut.xdd1.xmn.m0")
+            .expect("the MOSFET"),
+        Card {
+            card: names(&["DUT", "XDD1", "MN"]),
+            piece: String::new(),
+            class: "mosfet",
+        }
+    );
+}
+
+#[test]
+fn onoise_total_is_a_net_or_the_total_by_its_plots_role() {
+    let deck = Deck::parse(DECK).expect("the deck");
+    assert_eq!(
+        resolved(&deck, Role::Op, "v(onoise_total)"),
+        identity("voltage", &["onoise_total"])
+    );
+    assert_eq!(
+        resolved(&deck, Role::Capture, "v(onoise_total)"),
+        identity("voltage", &["onoise_total"])
+    );
+    assert_eq!(
+        resolved(&deck, Role::NoiseTotals, "v(onoise_total)"),
+        identity("output_noise_total", &[])
+    );
+    assert_eq!(
+        resolved(&deck, Role::NoiseTotals, "v(inoise_total)"),
+        identity("input_noise_total", &[])
+    );
+    let mosfet = "onoise_total.m.xdut.xx1.xmn.msky130_fd_pr__nfet_01v8";
+    assert_eq!(
+        resolved(&deck, Role::NoiseTotals, &format!("v({mosfet})")),
+        identity("noise_total", &["DUT", "X1", "MN"])
+    );
+    assert_eq!(
+        resolved(&deck, Role::NoiseTotals, &format!("v({mosfet}.id)")),
+        identity("thermal_noise_total", &["DUT", "X1", "MN"])
+    );
+    assert_eq!(
+        resolved(&deck, Role::NoiseTotals, &format!("v({mosfet}.1overf)")),
+        identity("flicker_noise_total", &["DUT", "X1", "MN"])
+    );
+    assert_eq!(
+        resolved(&deck, Role::NoiseTotals, "v(onoise_total_r.xdut.rload)"),
+        identity("noise_total", &["DUT", "load"])
+    );
+    // A noise analysis's spectra, and an analysis's own vectors.
+    let spectrum = deck
+        .vector(&cells(), Role::Noise, "onoise_spectrum")
+        .expect("the spectrum");
+    assert_eq!(spectrum.identity, identity("output_noise_spectrum", &[]));
+    assert_eq!(
+        (spectrum.kind, unit(spectrum.kind)),
+        ("voltage_density", "V/Hz^(1/2)")
+    );
+    assert_eq!(
+        resolved(&deck, Role::Noise, "inoise_spectrum"),
+        identity("input_noise_spectrum", &[])
+    );
+    assert_eq!(
+        resolved(&deck, Role::Ac, "frequency"),
+        identity("frequency", &[])
+    );
+    assert_eq!(resolved(&deck, Role::Tran, "time"), identity("time", &[]));
+    let sweep = deck
+        .vector(&cells(), Role::Dc, "v(v-sweep)")
+        .expect("the sweep");
+    assert_eq!(
+        (sweep.identity, sweep.kind),
+        (identity("sweep", &[]), "voltage")
+    );
+    assert_eq!(
+        resolved(&deck, Role::Capture, "no_operating_point"),
+        identity("no_operating_point", &[])
+    );
+    // `onoise_spectrum` names no spectrum outside a noise analysis.
+    assert!(deck.vector(&cells(), Role::Op, "onoise_spectrum").is_err());
+}
+
+#[test]
+fn a_device_is_its_card_and_the_cells_device_where_it_builds_several() {
+    let deck = Deck::parse(DECK).expect("the deck");
+    let card = |name: &str| {
+        deck.device(&cells(), name)
+            .unwrap_or_else(|e| panic!("{e}"))
+    };
+    // A MOSFET's cell builds one device: the card is the device.
+    assert_eq!(
+        card("m.xdut.xx2.xmp.msky130_fd_pr__pfet_01v8"),
+        Card {
+            card: names(&["DUT", "X2", "MP"]),
+            piece: String::new(),
+            class: "mosfet",
+        }
+    );
+    // The poly resistor's cell builds several: each is a piece of one card.
+    assert_eq!(
+        card("b.xdut.xr1.brend"),
+        Card {
+            card: names(&["DUT", "R1"]),
+            piece: "brend".to_string(),
+            class: "resistor",
+        }
+    );
+    assert_eq!(card("c.xdut.xr1.c2").path(), names(&["DUT", "R1", "c2"]));
+    // An extracted block's card keeps its name, and a source is its card.
+    assert_eq!(
+        card("m.xext.x0.msky130_fd_pr__nfet_01v8").card,
+        names(&["EXT", "X0"])
+    );
+    assert_eq!(card("vvdd").card, names(&["VDD"]));
+    assert_eq!(card("vvdd").class, "source");
+    assert_eq!(card("rtop").class, "resistor");
+    let refused = deck.device(&cells(), "m.xdut.xx1.xmn.m9").unwrap_err();
+    assert!(refused.contains("builds no device m9"), "{refused}");
+    let refused = deck.device(&cells(), "m.xdut.xm7.m0").unwrap_err();
+    assert!(refused.contains("no instance xm7"), "{refused}");
+}
+
+#[test]
+fn the_currents_that_savecurrents_adds_are_read_by_their_form() {
+    let deck = Deck::parse(DECK).expect("the deck");
+    assert_eq!(
+        resolved(
+            &deck,
+            Role::Tran,
+            "i(@m.xdut.xx1.xmn.msky130_fd_pr__nfet_01v8[id])"
+        ),
+        identity("channel_current", &["DUT", "X1", "MN"])
+    );
+    assert_eq!(
+        resolved(
+            &deck,
+            Role::Tran,
+            "i(@m.xdut.xx1.xmn.msky130_fd_pr__nfet_01v8[igidl])"
+        ),
+        identity("saved_igidl", &["DUT", "X1", "MN"])
+    );
+    assert_eq!(
+        resolved(&deck, Role::Op, "i(@ccl[i])"),
+        identity("saved_i", &["CL"])
+    );
+    assert!(deck.vector(&cells(), Role::Op, "i(@ccl[I-x])").is_err());
+}
+
+#[test]
+fn a_deck_is_read_without_its_title_comments_and_control_section() {
+    let deck = Deck::parse(
+        "XTITLE is no card\n* a comment\n.param a=1\nR1 a b 1 $ end comment\n\
+         .control\nR9 nowhere 0 1\n.endc\n.end\n",
+    )
+    .expect("the deck");
+    assert_eq!(
+        resolved(&deck, Role::Op, "v(a)"),
+        identity("voltage", &["a"])
+    );
+    assert!(deck.vector(&cells(), Role::Op, "v(nowhere)").is_err());
+    assert!(deck.device(&cells(), "xtitle").is_err());
+    assert!(Deck::parse("* t\n.subckt s a\nR1 a 0 1\n").is_err());
+    assert!(Deck::parse("* t\nA1 a b model\n").is_err());
+}
+
+/// The cells of the synthetic library that the ngspice test writes: a MOSFET
+/// cell of one device and a resistor cell of two.
+fn synthetic_cells() -> Cells {
+    let mut cells = Cells::default();
+    cells
+        .add_devices("ncell", &names(&["m0"]))
+        .expect("devices");
+    cells.add_class("ncell", "mosfet").expect("class");
+    cells
+        .add_devices("rcell", &names(&["r1", "r2"]))
+        .expect("devices");
+    cells.add_class("rcell", "resistor").expect("class");
+    cells
+}
+
+/// Each plot's vectors, by its name and its vectors' names, of an ASCII raw
+/// file.
+fn raw_plots(text: &str) -> Vec<(String, Vec<String>)> {
+    let mut plots = Vec::new();
+    let mut lines = text.lines();
+    while let Some(line) = lines.next() {
+        if let Some(name) = line.strip_prefix("Plotname: ") {
+            plots.push((name.to_string(), Vec::new()));
+        } else if line.starts_with("Variables:") {
+            for row in lines.by_ref() {
+                if row.starts_with("Values:") {
+                    break;
+                }
+                let words: Vec<&str> = row.split_whitespace().collect();
+                if let (Some(plot), Some(name)) = (plots.last_mut(), words.get(1)) {
+                    plot.1.push((*name).to_string());
+                }
+            }
+        }
+    }
+    plots
+}
+
+#[test]
+fn the_pinned_ngspice_saves_no_vector_that_the_resolver_cant_name() {
+    let runfiles = runfiles::find_runfiles_dir().expect("the runfiles");
+    let runfiles = std::env::current_dir().expect("a directory").join(runfiles);
+    let ngspice = runfiles.join(env!("NGSPICE_RLOCATION"));
+    let directory = std::env::temp_dir().join(format!("pool-gate-resolve-{}", std::process::id()));
+    std::fs::create_dir_all(&directory).expect("a directory");
+    // Synthetic models and cells, of the test's own words: no PDK's text.
+    std::fs::write(
+        directory.join("cells.lib"),
+        ".model nmod nmos level=14 version=4.5\n.model pmod pmos level=14 version=4.5\n\
+         .model dmod d\n.subckt ncell d g s b\nm0 d g s b nmod w=1u l=1u\n.ends\n\
+         .subckt rcell a b\nr1 a m 1k\nr2 m b 1k\n.ends\n",
+    )
+    .expect("the library");
+    let deck = format!(
+        "* ledare testbench synthetic\n.include \"{}\"\n\
+         .subckt blk a y vdd vss\nXM1 y a vss vss ncell\nMM2 y a vdd vdd pmod w=2u l=1u\n\
+         XR1 y vss rcell\nRload y mid 10k\nRmid mid vss 1k\nCload y vss 1p\nDclamp vss y dmod\n.ends blk\n\
+         XDUT in out vdd 0 blk\nCCL out 0 1p\nRRL out 0 100k\nLL1 out l1 1n\nRL1 l1 0 1k\n\
+         EAMP e1 0 in 0 1\nRE1 e1 0 1k\nGGM g1 0 in 0 1m\nRG1 g1 0 1k\n\
+         VVDD vdd 0 DC 1.8\nVVIN in 0 DC 0.9 PULSE(0 1.8 1n 1n 1n 5n 10n)\nIIB 0 out DC 1u\n\
+         .options savecurrents_bsim4\n.control\nset filetype=ascii\n\
+         save v(in) v(out) v(xDUT.mid) i(VVDD) i(VVIN)\n\
+         op\nwrite {dir}/op.raw all\ntran 1n 20n\nwrite {dir}/tran.raw all\n.endc\n.end\n",
+        directory.join("cells.lib").display(),
+        dir = directory.display(),
+    );
+    std::fs::write(directory.join("deck.cir"), &deck).expect("the deck");
+    let ran = Command::new(&ngspice)
+        .arg("-b")
+        .arg("deck.cir")
+        .current_dir(&directory)
+        .env("RUNFILES_DIR", &runfiles)
+        .env("HOME", &directory)
+        .output()
+        .expect("ngspice runs");
+    assert!(
+        ran.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&ran.stdout),
+        String::from_utf8_lossy(&ran.stderr)
+    );
+    let parsed = Deck::parse(&deck).expect("the deck");
+    let cells = synthetic_cells();
+    let mut found: BTreeSet<Identity> = BTreeSet::new();
+    let mut count = 0usize;
+    for (file, role) in [("op.raw", Role::Op), ("tran.raw", Role::Tran)] {
+        let text = std::fs::read_to_string(directory.join(file)).expect("the raw file");
+        let plots = raw_plots(&text);
+        assert_eq!(plots.len(), 1, "{file}");
+        assert_eq!(Role::of_analysis(&plots[0].0), Some(role), "{file}");
+        for name in &plots[0].1 {
+            let resolved = parsed
+                .vector(&cells, role, name)
+                .unwrap_or_else(|e| panic!("{file}: {e}"));
+            found.insert(resolved.identity);
+            count += 1;
+        }
+    }
+    std::fs::remove_dir_all(&directory).expect("removed");
+    // The MOSFET of a cell and the MOSFET card each have a channel current
+    // and the other currents that the option saves; the other devices'
+    // currents are saved too, each by its card, a diode's `id` among them,
+    // which is no channel current, and a cell's of several devices by each
+    // piece.
+    for path in [&["DUT", "M1"][..], &["DUT", "M2"][..]] {
+        assert!(
+            found.contains(&identity("channel_current", path)),
+            "{found:?}"
+        );
+        let saved = found
+            .iter()
+            .filter(|id| id.path == names(path) && id.quantity.starts_with("saved_"))
+            .count();
+        assert!(saved >= 10, "{path:?}: {saved} saved currents of {found:?}");
+    }
+    for (quantity, path) in [
+        ("saved_i", &["CL"][..]),
+        // `Cload` and `Rload` too, as `Ckeep` and `Rkeep` are.
+        ("saved_i", &["DUT", "Cload"][..]),
+        ("saved_i", &["DUT", "Rload"][..]),
+        ("saved_i", &["DUT", "R1", "r2"][..]),
+        ("saved_id", &["DUT", "clamp"][..]),
+        // `LL1` and `RL1` are told apart by their letters alone.
+        ("saved_i", &["LL1"][..]),
+        ("saved_i", &["RL1"][..]),
+    ] {
+        assert!(
+            found.contains(&identity(quantity, path)),
+            "{quantity} {path:?}: {found:?}"
+        );
+    }
+    assert!(
+        found.contains(&identity("voltage", &["DUT", "mid"])),
+        "{found:?}"
+    );
+    assert!(found.contains(&identity("current", &["VDD"])), "{found:?}");
+    assert!(found.contains(&identity("time", &[])), "{found:?}");
+    assert!(count > found.len() / 2, "{count} vectors");
+}

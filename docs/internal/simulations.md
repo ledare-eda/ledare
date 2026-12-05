@@ -367,6 +367,108 @@ two `list --pairing` passes in one output base: pass 1 warms the local action
 cache from `~/.cache/bazel-disk`, and pass 2 captures a bound `ExecutionLog`
 with 0 `LedareSimulate` entries.
 
+#### The held-equal listing
+
+Step 6 of [pdk_packages.md](../proposals/pdk_packages.md#step-6s-gate) changes
+the format of every result, so its gate holds equal what the format leaves alone
+rather than bytes. `pool_gate held` lists it, and `pool_gate compare-held`
+compares two listings by place. Today the gate lists today's format and compares
+two listings of it; the new format's lister and the comparison of the two
+formats come with step 6's switch.
+
+```sh
+# At each commit, in one output base, which nothing else builds in meanwhile:
+timeout -k 60 -s INT 7200 bazel run //ledare/spec/gate:pool_gate -- \
+  held --timeout=7000 --output=/tmp/held-before.binpb \
+  -- --execution_log_json_file=/tmp/held-exec.json
+
+# Compare the two listings:
+timeout -k 60 -s INT 3600 bazel run //ledare/spec/gate:pool_gate -- \
+  compare-held /tmp/held-before.binpb /tmp/held-after.binpb
+```
+
+`held` queries the pools as `list` does, takes its target patterns and its Bazel
+flags after `--`, and builds them with a `--remote_download_regex` that
+downloads every session's result too, under the solver target's `results` and
+`mismatch_results` (about 9 GB of all pools), and
+`//ledare/spec/gate:pdk_facts`, each PDK's descriptor and cell devices, which
+add no action. It finds each pool's merged plans and requests by its
+`stage_<n>.binpb`, and its sessions' results in its `default` output group,
+which holds every stage's. The listing is a binary
+`ledare.spec.gate.HeldListing`
+([held.proto](../../ledare/spec/gate/held.proto)), written a pool at a time,
+which holds of each pool:
+
+- **Simulations by their places**: of each stage, each simulation by its
+  invocation and its position among the invocation's simulations of the stage,
+  with its set (`ordinary` or `mismatch`), its member's key (today the request's
+  digest), its seed, its estimates and added cells, where its member's session
+  is (its stage, its position there and the member's rank), what its netlist
+  holds of the stress, and each file that it reads, by its place: an analysis's
+  plot or noise totals, the capture, its listing and its read-backs, of its
+  member's own or of the lines that the session's members share, its seed and
+  its analysis.
+- **Members and sessions**: each session that a stage simulated, of each set in
+  turn and in the order of its first member's key, as the merge orders them: its
+  members' keys in order, each member's seeds, its deck's and `.spiceinit`'s
+  SHA-256 and its outputs' names. No session is named by its request's digest,
+  so that words that name a session hold its members' keys.
+- **Every file of every session**, every seed's among them: of a plot, its role
+  and its table, the identity, kind, unit and part of each column, and its name
+  and kind as the file writes them, each distinct table once of the pool, and
+  the SHA-256 of each column's values; of a listing, each device's card, piece,
+  class and words, once of the pool, and the SHA-256 of its values; of a
+  read-back, its instances, those of BSIM4 and the fingers that the stress
+  applies to, and the SHA-256 of its instances, or the words of the runner's
+  `shown` where its text doesn't read.
+
+What today's format holds is read thus:
+
+- **The merged plans.** A stage's merged plan holds its planner's plan whole,
+  its invocations sorted by their ids, so the lister reads it and not
+  `stage_<n>_plan.binpb`. An invocation planned a stage where its `stages` is
+  the stage's number and one. A stage's sessions are those of the requests that
+  it saw first, each set's apart, several sharing one where `combined` says so.
+  Each stage's merged plan is held to its embedded calibration batches as `list`
+  holds it, before anything else of it is read, and its batches counted.
+- **Places of files.** A session's member's own outputs carry `m<rank>_`, and
+  those that its members share are `combined`'s `shared_outputs`. An output's
+  name gives its place: `<seed>_<k>.raw`, `<seed>_<k>_noise.raw`,
+  `<seed>_op.raw`, `<seed>_devices.show`, `stress_<seed>.show` and
+  `stress_<seed>n.show`. A simulation reads its member's files of its seed, held
+  to its plan's analyses, noise analyses and read-back.
+- **Identities.** The gate's own resolver
+  ([resolve.rs](../../ledare/spec/gate/resolve.rs)) gives each of ngspice's
+  names its identity from the session's deck, the plot's role and the PDKs'
+  cells alone, and shares no code with the deck compiler, the probe walk or a
+  compile program's tables. A plot's role is its name's, the capture's and a
+  noise analysis's totals' by their outputs. A node's path is found by the
+  deck's instances from its top level, a node of a scope whole, as an extracted
+  block's `XX1.mid` is one component. A card is named by the card rule with its
+  neighbours' letters. `v(onoise_total)` is the total output noise in a noise
+  analysis's totals and a net's voltage elsewhere. A device's flat name gives
+  its card, and the PDK's cell's device, its piece, where the cell builds
+  several. The currents that `savecurrents_bsim4` saves, `i(@<device>[<word>])`,
+  are a MOSFET's channel current of `id` and `saved_<word>` of any other, a rule
+  of their form that the resolver's tests hold to every vector that the pinned
+  ngspice saves of a synthetic deck. A name that it can't give an identity, two
+  names of one identity in a plot, or a device that the deck doesn't hold fails
+  the listing.
+- **Read-backs' scales and problems** turn on the stress estimate's
+  coefficients, which no file that the lister reads holds. A read-back's entry
+  holds what they are a function of instead, its instances by their SHA-256 and
+  its counts, and each simulation the expectations that its netlist states.
+
+`compare-held` reads one pool of each listing at a time and pairs pools by
+label, stages by number, simulations by place and sessions by their sets and
+their members' keys. Of each pair of simulations it compares the fields above
+and the contents of each file that they read, by its place; of each pair of
+sessions their decks, `.spiceinit`, outputs, members' seeds and every file, by
+its place, its table's columns resolved of each listing's pool. It reports each
+difference, the first 200 in words with the count of the rest, and exits 0 only
+where there is none. It refuses listings of no pool, of another format than
+today's, or whose pools are out of their labels' order.
+
 ### Checking the cache of a block's estimates
 
 What a block takes of the PDK package's estimates reaches its simulations
