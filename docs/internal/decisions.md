@@ -670,15 +670,6 @@ in `BUILD.bazel` is held equal to the file's unfinishing processes.
 [Details](decisions/signoff.md#reports-and-their-tests);
 [declines and overrides](decisions/blocks.md#all-blocks).
 
-**A matched group's rule is named by its intent word, the one that a schematic
-and `without` take, wherever the name is an identifier, and by that word in
-prose where it stands in a sentence.** Reports, the tests' output, the sign-off
-table's items, `known_violations` items (`M1/M2: end_dummies`) and a PDK's
-guideline matching rules use the word; a level's label reads "minimal without
-same well". One crate, `match_properties`, states each property's word, label
-and the reports' former name, which the exceptions file's validation refuses,
-naming the word. [Details](decisions/signoff.md#the-matching-test).
-
 **Every layout is checked by signoff DRC and LVS.** DRC runs the PDK's
 configured `drc_tool` (`decks` for the PDK-independent runner, separate from
 judge-only `config`, plus `ledare/toolbox/drc:drc_adapt`) in
