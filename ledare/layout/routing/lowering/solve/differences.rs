@@ -431,11 +431,16 @@ impl<K: Clone + Eq + Hash> Growing<K> {
             }
             grown.push((b, a, distance));
         }
+        // An edge that changes none, no longer than one held between its
+        // variables, grows no path and looks at none.
+        if grown.is_empty() {
+            return true;
+        }
         // Every edge is in place before any path grows, so that a path
         // grown through one changed edge goes on through the others. Each
-        // changed edge is looked for in each path kept, which takes as
-        // much work as a relaxation, even where it grows none.
-        let probes = (self.from.len() + self.to.len()).saturating_mul(grown.len());
+        // path kept is visited, and each changed edge looked for in it,
+        // each as much work as a relaxation, even where it grows none.
+        let probes = (self.from.len() + self.to.len()).saturating_mul(grown.len().max(1));
         let held = match work.checked_sub(probes) {
             None => false,
             Some(left) => {

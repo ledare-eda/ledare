@@ -312,12 +312,13 @@ fn an_edge_that_would_grow_the_paths_kept_past_the_bound_drops_them() {
 }
 
 #[test]
-fn edges_added_to_many_paths_kept_that_they_grow_none_of_take_the_work_too() {
+fn edges_into_sinks_added_to_many_paths_kept_take_the_work_of_looking_at_each() {
     // 2000 edges apart, each from a variable asked from, so that 2000
-    // paths are kept, each strengthened in turn: each ends where nothing
-    // leads on, so it grows no path, but each path kept is looked at for
-    // each, which runs out of the classes' work, and the classes are
-    // found again rather than looked through 2000 times over.
+    // paths are kept, each strengthened in turn: each lengthens one path
+    // to a variable that nothing leads on from, so that it relaxes
+    // nothing further, but each path kept is looked at for each, which
+    // runs out of the classes' work, and the classes are found again
+    // rather than looked through 2000 times over.
     let count = 2000;
     let names = |i: usize| (format!("a{i}"), format!("b{i}"));
     let mut edges: Vec<(String, String, i64)> = (0..count)
@@ -344,6 +345,36 @@ fn edges_added_to_many_paths_kept_that_they_grow_none_of_take_the_work_too() {
         let (a, b) = names(i);
         assert_eq!(tied.distance(&a, &b, false), Some(2));
     }
+}
+
+#[test]
+fn an_edge_no_longer_than_one_held_between_its_classes_looks_at_no_path() {
+    // a and a2 tied, a 5 before b and a2 1 before it, so that between
+    // their classes b is 5 after; 2000 paths kept, each into b from a
+    // variable before a. a2 to b strengthened to 2, 3 and 4 is no longer
+    // than the 5 held between the classes: it changes no edge between
+    // them, grows no path, looks at none, and takes none of the work.
+    let count = 2000;
+    let mut edges: Vec<(String, String, i64)> = vec![
+        ("a".into(), "a2".into(), 0),
+        ("a2".into(), "a".into(), 0),
+        ("a".into(), "b".into(), 5),
+        ("a2".into(), "b".into(), 1),
+    ];
+    let sources: Vec<String> = (0..count).map(|i| format!("s{i}")).collect();
+    edges.extend(sources.iter().map(|s| (s.clone(), "a".to_string(), 1)));
+    let mut tied = Tied::new(&edges);
+    let b = "b".to_string();
+    for source in &sources {
+        assert_eq!(tied.distance(source, &b, false), Some(6));
+    }
+    let work = tied.work;
+    for distance in [2, 3, 4] {
+        assert!(tied.grow(&"a2".to_string(), &b, distance));
+    }
+    assert_eq!(tied.work, work);
+    assert_eq!(tied.classes.from.len(), count);
+    assert_eq!(tied.distance(&sources[0], &b, false), Some(6));
 }
 
 #[test]
