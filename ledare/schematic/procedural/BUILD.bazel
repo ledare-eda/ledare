@@ -241,7 +241,6 @@ pyo3_module(
         ":declarations_rust_proto",
         ":procedural_finish",
         ":procedural_schematic",
-        "//ledare:build_decode_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/pdk:pdk_classes_rust",
         "//ledare/pdk:pdk_rust_proto",

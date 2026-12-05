@@ -1678,7 +1678,6 @@ rust_binary(
         ":draw_placed_rust_proto",
         ":draw_rows_rust",
         ":draw_state_rust",
-        "//ledare:build_decode_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout:statements_rust_proto",

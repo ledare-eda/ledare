@@ -86,7 +86,6 @@ rust_binary(
     edition = RUST_EDITION,
     deps = [
         ":code_view_library",
-        "//ledare:build_decode_rust",
         "@crates//:libc",
     ],
 )
