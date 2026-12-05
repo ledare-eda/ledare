@@ -1,0 +1,333 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("@ledare//ledare:pdk.bzl", "ledare_check", "ledare_pdk")
+
+# A `ledare_pdk` of this downstream module's own, built over Ledare's gf180mcuD
+# files, tool targets, simulator, pools, and estimates, with its own check list
+# that leaves out `poly_currents`.
+package(default_visibility = ["//visibility:public"])
+
+ledare_check(
+    name = "drc",
+    left_out = {
+        "Density": "isn't checked: its rules are a die's, which fill brings up to their coverage; a block alone can't be held to them",
+    },
+    title = "DRC",
+    tool = "@ledare//pdks/gf180mcuD:drc_tool",
+    unfinished = True,
+)
+
+ledare_check(
+    name = "antenna",
+    title = "Antenna",
+    tool = "@ledare//pdks/gf180mcuD:drc_tool",
+    unfinished = True,
+)
+
+ledare_check(
+    name = "tap_distance",
+    shortfall_uses_figure = True,
+    title = "Tap distance",
+    tool = "@ledare//pdks/gf180mcuD:signoff_tool",
+    unfinished = True,
+)
+
+ledare_check(
+    name = "well_bias",
+    basis = "guideline",
+    circuit_mode = True,
+    title = "Well bias",
+    tool = "@ledare//pdks/gf180mcuD:signoff_tool",
+)
+
+ledare_check(
+    name = "voltages",
+    circuit_mode = True,
+    opt_out = True,
+    opt_out_follows = "electromigration",
+    shortfall_uses_figure = True,
+    title = "Voltages",
+    tool = "@ledare//pdks/gf180mcuD:voltages_tool",
+)
+
+ledare_check(
+    name = "resistor_currents",
+    circuit_mode = True,
+    opt_out = True,
+    opt_out_follows = "electromigration",
+    shortfall_uses_figure = True,
+    title = "Resistor currents",
+    tool = "@ledare//pdks/gf180mcuD:resistor_currents_tool",
+)
+
+ledare_check(
+    name = "preferred_resistor_currents",
+    title = "Preferred resistor currents",
+    unimplemented_reason = "GF180MCU's design manual states no preferred current for its resistors, only PRES.8's and HRES.11's limit of 1 mA per um, which the resistor current line holds",
+)
+
+# `poly_currents` is intentionally left out of this module's PDK list.
+
+ledare_check(
+    name = "narrow_poly",
+    basis = "guideline",
+    opt_out = True,
+    opt_out_follows = "electromigration",
+    shortfall_uses_figure = True,
+    title = "Narrow poly",
+    tool = "@ledare//pdks/gf180mcuD:narrow_poly_tool",
+)
+
+ledare_check(
+    name = "high_voltage_wells",
+    title = "High-voltage wells",
+    unimplemented_reason = "GF180MCU marks 5/6 V wells by their devices, with Dualgate (DV.1 to DV.9, which its deck checks), and states no rule by a well's voltage",
+)
+
+ledare_check(
+    name = "electromigration",
+    opt_out = True,
+    shortfall_uses_figure = True,
+    title = "Electromigration",
+    tool = "@ledare//pdks/gf180mcuD:electromigration_tool",
+)
+
+ledare_check(
+    name = "tap_contacts",
+    basis = "guideline",
+    shortfall_uses_figure = True,
+    title = "Tap contacts",
+    tool = "@ledare//pdks/gf180mcuD:signoff_tool",
+)
+
+ledare_check(
+    name = "contact_coverage",
+    basis = "guideline",
+    shortfall_uses_figure = True,
+    title = "Contact coverage",
+    tool = "@ledare//pdks/gf180mcuD:signoff_tool",
+)
+
+ledare_check(
+    name = "redundant_cuts",
+    basis = "guideline",
+    title = "Redundant cuts",
+    tool = "@ledare//pdks/gf180mcuD:signoff_tool",
+)
+
+ledare_check(
+    name = "matched_cuts",
+    basis = "guideline",
+    shortfall_uses_figure = True,
+    title = "Matched cuts",
+    tool = "@ledare//pdks/gf180mcuD:signoff_tool",
+)
+
+ledare_check(
+    name = "device_sizes",
+    circuit_mode = True,
+    title = "Device sizes",
+    tool = "@ledare//pdks/gf180mcuD:signoff_tool",
+    unfinished = True,
+)
+
+ledare_check(
+    name = "mos_capacitor_area",
+    basis = "guideline",
+    circuit_mode = True,
+    shortfall_uses_figure = True,
+    title = "MOS capacitors' gate area",
+    tool = "@ledare//pdks/gf180mcuD:signoff_tool",
+)
+
+ledare_check(
+    name = "hot_carriers",
+    basis = "guideline",
+    circuit_mode = True,
+    opt_out = True,
+    opt_out_follows = "electromigration",
+    shortfall_uses_figure = True,
+    title = "Hot carriers",
+    tool = "@ledare//pdks/gf180mcuD:hot_carriers_tool",
+)
+
+ledare_check(
+    name = "speed_critical_fanout",
+    basis = "guideline",
+    circuit_mode = True,
+    shortfall_uses_figure = True,
+    title = "Speed-critical fanout",
+    tool = "@ledare//pdks/gf180mcuD:signoff_tool",
+)
+
+ledare_check(
+    name = "butted_taps",
+    basis = "guideline",
+    title = "Butted taps",
+    tool = "@ledare//pdks/gf180mcuD:signoff_tool",
+)
+
+ledare_check(
+    name = "diode_bias",
+    circuit_mode = True,
+    opt_out = True,
+    opt_out_follows = "electromigration",
+    title = "Diode bias",
+    tool = "@ledare//pdks/gf180mcuD:diode_bias_tool",
+)
+
+ledare_check(
+    name = "guard_rings",
+    basis = "guideline",
+    title = "Guard rings",
+    tool = "@ledare//pdks/gf180mcuD:signoff_tool",
+)
+
+ledare_check(
+    name = "routing_over_resistors",
+    title = "Routing over resistors",
+    unimplemented_reason = "GF180MCU asks it of matched resistors alone, in 10.6.2's MP.10 and 5.4 item 3, which the matching test holds by intent",
+)
+
+ledare_check(
+    name = "u_shaped_diffusion",
+    basis = "guideline",
+    title = "U-shaped diffusion",
+    tool = "@ledare//pdks/gf180mcuD:signoff_tool",
+)
+
+ledare_check(
+    name = "source_tap_distance",
+    basis = "guideline",
+    title = "Source's distance to its taps",
+    tool = "@ledare//pdks/gf180mcuD:signoff_tool",
+)
+
+ledare_check(
+    name = "aging",
+    title = "Aging",
+    unimplemented_reason = "GF180MCU gives qualitative advice on hot carriers, BTI and TDDB, citing R-QR-MI-008, which isn't published, and allows a gate excursions above its DC maximum at a duty cycle that TDDB lifetime sets, which it doesn't quantify (14.1), so the voltages hold every time point to the DC maximum; its models don't age",
+)
+
+ledare_check(
+    name = "stress_migration",
+    title = "Stress migration",
+    unimplemented_reason = "GF180MCU publishes no rules for stress migration",
+)
+
+ledare_check(
+    name = "density_gradients",
+    title = "Density gradients",
+    unimplemented_reason = "GF180MCU has no rule for density gradients",
+)
+
+ledare_check(
+    name = "self_heating",
+    title = "Self-heating",
+    unimplemented_reason = "GF180MCU gives no thermal resistances; it states a design range of -40 to 125 C",
+)
+
+ledare_check(
+    name = "substrate_injection",
+    title = "Substrate injection",
+    unimplemented_reason = "GF180MCU publishes no data on injection into the substrate",
+)
+
+ledare_check(
+    name = "top_metal_for_supply_and_ground",
+    basis = "guideline",
+    ledger_key = "drm_05_3.rst:18:prose",
+    source = "GF180MCU design manual, 5.3 item 7",
+    spec_held = "SUPPLY_WIRING",
+    spec_held_reading_purposes = {
+        "manufacturing_yield": "The package assigns manufacturing yield from the DFM guideline context; this entry does not state that purpose.",
+    },
+    title = "Top metal for supply and ground",
+)
+
+ledare_check(
+    name = "resistor_size_for_accuracy",
+    basis = "guideline",
+    ledger_key = "drm_05_4.rst:10:prose",
+    source = "GF180MCU design manual, 5.4 item 4",
+    spec_held = "RESISTOR_SIZE",
+    spec_held_reading_purposes = {
+        "manufacturing_yield": "The package assigns manufacturing yield from the DFM guideline context; this entry does not state that purpose.",
+    },
+    spec_held_stated_purposes = {
+        "electrical_performance": "",
+    },
+    title = "Resistor size for accuracy",
+)
+
+ledare_pdk(
+    name = "gf180mcuD",
+    checks = [
+        ":drc",
+        ":antenna",
+        ":tap_distance",
+        ":well_bias",
+        ":voltages",
+        ":resistor_currents",
+        ":preferred_resistor_currents",
+        # `poly_currents` intentionally omitted.
+        ":narrow_poly",
+        ":high_voltage_wells",
+        ":electromigration",
+        ":tap_contacts",
+        ":contact_coverage",
+        ":redundant_cuts",
+        ":matched_cuts",
+        ":device_sizes",
+        ":mos_capacitor_area",
+        ":hot_carriers",
+        ":speed_critical_fanout",
+        ":butted_taps",
+        ":diode_bias",
+        ":guard_rings",
+        ":routing_over_resistors",
+        ":u_shaped_diffusion",
+        ":source_tap_distance",
+        ":aging",
+        ":stress_migration",
+        ":density_gradients",
+        ":self_heating",
+        ":substrate_injection",
+        ":top_metal_for_supply_and_ground",
+        ":resistor_size_for_accuracy",
+    ],
+    descriptor = "@ledare//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+    estimates = [
+        "@ledare//pdks/gf180mcuD:estimated_contact_coverage",
+        "@ledare//pdks/gf180mcuD:estimated_forward_bias",
+        "@ledare//pdks/gf180mcuD:estimated_hot_carriers",
+        "@ledare//pdks/gf180mcuD:estimated_hot_carriers_current",
+        "@ledare//pdks/gf180mcuD:estimated_mos_capacitor_area",
+        "@ledare//pdks/gf180mcuD:estimated_narrow_poly",
+        "@ledare//pdks/gf180mcuD:estimated_narrow_poly_drop",
+        "@ledare//pdks/gf180mcuD:estimated_poly_resistor_voltage",
+    ],
+    extraction = "@ledare//pdks/gf180mcuD:extraction",
+    fill = "@ledare//pdks/gf180mcuD:fill",
+    guideline_matching_rules = [
+        "no MIM above",
+        "same contact positions",
+        "same well",
+    ],
+    layer_properties = ["@ledare//pdks/gf180mcuD:gf180mcuD_klayout_layer_files"],
+    lvs = "@ledare//pdks/gf180mcuD:lvs",
+    matching = "@ledare//pdks/gf180mcuD:matching_config",
+    matching_left_out_guidelines = {
+        "MP.12": "states no threshold: the symmetry test's same drops hold it, where a group asks for them, to a tenth of its units' random spread, a tolerance of Ledare's own",
+        "MP.3, MP.4, MP.7, MP.8 and MP.10": "state no threshold: the distance, the compactness, the reach of a strip's or a plate's dummies, the gate and the current direction, the interdigitation, the common centroid and no unrelated conductors, other nets' metal, poly or diffusion over or under 1 % of a gate's, a strip's or a plate's area, hold them, to tolerances of Ledare's own",
+        "MP.6": "states no threshold: the same wiring, from moderate up, holds each member's wiring's resistance per unit to the nets that the members share to 10 %, and the symmetry test's mirrored parasitics, drops and coupling, where declared, of transistors, resistors and capacitors, what the wiring does, to tolerances of Ledare's own",
+    },
+    model_bins = "@ledare//pdks/gf180mcuD:gf180mcuD_model_bins_binpb",
+    pools = [
+        "@ledare//pdks/gf180mcuD:electromigration_pool",
+        "@ledare//pdks/gf180mcuD:channel_pool",
+    ],
+    root = "@ledare//pdks/gf180mcuD:root",
+    simulator = "@ledare//pdks/gf180mcuD:ngspice",
+)

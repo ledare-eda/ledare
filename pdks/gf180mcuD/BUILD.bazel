@@ -914,6 +914,16 @@ filegroup(
     output_group = "runfiles_manifest",
 )
 
+# Public alias for the zero-byte PDK_ROOT marker, so another module declaring a
+# `ledare_pdk` over gf180mcuD's files can name it without depending on Ledare's
+# internal `@gf180mcu` repository. Uses `//LICENSES:no_source` because it
+# forwards to an external repository target without local source files.
+alias(
+    name = "root",
+    actual = "@gf180mcu//:PDK_ROOT",
+    package_metadata = ["//LICENSES:no_source"],
+)
+
 py_library(
     name = "test_library",
     testonly = True,

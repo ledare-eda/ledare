@@ -483,6 +483,25 @@ class SourceNotices:
         return sources
 
 
+def _is_external_alias(label: str, rules: Mapping[str, Rule]) -> bool:
+    seen: set[str] = set()
+    pending = [label]
+    while pending:
+        current = pending.pop()
+        if current in seen:
+            continue
+        seen.add(current)
+        rule = rules.get(current)
+        if rule is None or rule.kind != "alias":
+            continue
+        for target in rule.labels("actual"):
+            if target.startswith("@"):
+                return True
+            if target in rules:
+                pending.append(target)
+    return False
+
+
 def check_rule(
     label: str, rules: dict[str, Rule], sources: SourceNotices, license_ids: set[str]
 ) -> None:
@@ -498,6 +517,18 @@ def check_rule(
         return
     expected = first_party_license(label_path(label), sources.defaults)
     if expected:
+        if (
+            rule.kind == "alias"
+            and label_path(label).startswith("pdks/")
+            and _is_external_alias(label, rules)
+        ):
+            if metadata != (NO_SOURCE,):
+                raise ValueError(
+                    "external alias in pdks/ must not claim first-party license "
+                    f'metadata: expected package_metadata = ["{NO_SOURCE}"], '
+                    f"found {list(metadata)}"
+                )
+            return
         if metadata != (expected,):
             raise ValueError(
                 f'expected package_metadata = ["{expected}"], found {list(metadata)}'
