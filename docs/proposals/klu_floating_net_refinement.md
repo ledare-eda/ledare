@@ -978,6 +978,8 @@ What this proves — and what is bounded by corpus coverage:
      (`100%`, including `//framework_tests/...`, `//third_party/ngspice/...`,
      `//ledare/pdk:klu_refine_lowering_test`, `decks_ngspice_test`'s new
      ngspice-report verification test, and all block specs and sign-off checks).
+   - **After rebasing onto later `main`** (which added tests): `6,269 / 6,269`
+     pass, with no golden recorded again.
    - **Exact summary of moved goldens (all x86_64; zero block limits or specs
      changed):**
 
@@ -1159,8 +1161,9 @@ ______________________________________________________________________
    `klu_refine_kcl=on` together in `ledare/toolbox/ngspice/compile/deck.rs`,
    adds `decks_ngspice_test.py` simulator-report verification across PDK, ideal,
    SPARSE-toggle, and `mc_source` decks, refreshes all moved deck-text and x86
-   exact-recording goldens (`6,216 / 6,216` tests passing, `0` block spec or
-   sign-off check failures), and records the decision in
+   exact-recording goldens (`6,269 / 6,269` tests passing after the rebase onto
+   later `main`, `0` block spec or sign-off check failures), and records the
+   decision in
    [netlists_and_simulation.md](../internal/decisions/netlists_and_simulation.md#the-simulator).
    Pairing `klu_refine=apply` with `klu_refine_kcl=on` eliminates all `119`
    downstream aborts **and** all `4` silent `+32.265 V` traps (`0` `> 10 V`
