@@ -248,6 +248,9 @@ check_fixtures(
     },
     pooled = _POOLED,
     pooled_cells = _POOLED,
+    # The kind refusal's test, which runs each family's program on its
+    # fixtures (//ledare/toolbox/signoff:kind_refusal_test).
+    visibility = ["//ledare/toolbox/signoff:__pkg__"],
 )
 
 # The wells of the drawn cells and the program's reports of the fixtures,

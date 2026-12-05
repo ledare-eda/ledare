@@ -105,7 +105,7 @@ from ledare.pdk import testing as pdk_testing
 from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import Block, Netlist, inout
 from ledare.signoff import fixture_files, placed_rows, pool_readings
-from ledare.signoff.electromigration import check, electromigration_report_pb2
+from ledare.signoff.electromigration import electromigration_report_pb2
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.entering import Measured
 from ledare.signoff.electromigration.inverters import (
@@ -134,6 +134,7 @@ from ledare.signoff.readings import Readings
 from ledare.signoff.readings_pb2 import PoolReadings
 from ledare.spec.conditions import Condition
 from ledare.spec.spec import Spec
+from ledare.toolbox.signoff.electromigration import check
 
 # The check that the readings are of, and its hazard.
 _CHECK = "electromigration"
@@ -230,7 +231,7 @@ def _inputs(
 
 
 def _fixture(inputs: Inputs) -> PoolFixture:
-    """The fixture of `inputs`, by their answers (check.py's `answers`): its
+    """The fixture of `inputs`, by their configuration (check.py's `config`): its
     readings whole, as the pool's readings action writes them, or, where
     deferred, without their pool's part."""
     readings = inputs.readings
@@ -241,7 +242,7 @@ def _fixture(inputs: Inputs) -> PoolFixture:
         deferred=inputs.deferred,
         target=inputs.target,
         library=inputs.cell.library(inputs.pdk.name),
-        answers=check.answers(inputs.pdk, inputs.limits),
+        answers=check.config(inputs.pdk, inputs.limits),
     )
 
 
@@ -511,7 +512,9 @@ def _declared(spec_class: type[Spec[Any, Any]]) -> fixture_files.Case:
     def case(name: str) -> PoolFixture:
         pdk = pdk_testing.load(name)
         readings = PoolReadings(
-            spec=True, declared=pool_readings.declared_part(spec_class, steering=True)
+            spec=True,
+            declared=pool_readings.declared_part(spec_class, steering=True),
+            kind=_CHECK,
         )
         package = differential_pair(units.um(2), pdk).package
         return PoolFixture(package, pdk, readings, target=_PAIR)
@@ -871,14 +874,22 @@ CASES: Mapping[str, fixture_files.Case] = {
     },
 }
 
-# The check's program, which reads the layout's cells, and the check's own
-# answers, which hold the limits, in place of the pool's programs'.
+
+def _config(fixture: PoolFixture) -> Sequence[bytes]:
+    """The check's configuration of the fixture's block (`_fixture`)."""
+    assert fixture.answers is not None
+    return (fixture.answers.SerializeToString(),)
+
+
+# The check's program, which reads the layout's cells, and the tool's
+# configuration of the block, which holds the limits, in place of the pool's
+# programs' answers.
 PROGRAMS: Mapping[str, Program] = {
     _CHECK: Program(
         check.PROGRAM,
         signoff=False,
         cells=True,
-        answers="electromigration",
+        configs=_config,
         report=electromigration_report_pb2.ElectromigrationReport,
         pool_answers=False,
     ),

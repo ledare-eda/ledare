@@ -109,6 +109,7 @@ def measuring(
                 cells=True,
                 unrecorded=unrecorded,
                 configs=(config,),
+                kind=hazard,
             )
         )
 

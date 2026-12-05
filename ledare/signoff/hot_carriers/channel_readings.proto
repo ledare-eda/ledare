@@ -37,4 +37,10 @@ message HotCarriersReadings {
   // anything else fails the readings action. "" where nothing did.
   string failure = 3;
   string failure_type = 4;
+
+  // The readings' kind, "hot_carriers", as readings.proto's
+  // `PoolReadings.kind` states each other check's, which the readings
+  // program fills and the hot carrier check's program holds to its own,
+  // refusing a file whose kind is missing or another's; `pool` states none.
+  string kind = 5;
 }

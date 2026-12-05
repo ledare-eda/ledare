@@ -2,22 +2,28 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The electromigration check's program, of a block's
-//! `:<block>_<pdk>_electromigration_report` action (ledare/ledare.bzl),
-//! which main.py was (proposals/done/layout_in_rust.md, step 16g):
+//! `:<block>_<pdk>_electromigration_report` action
+//! (ledare/signoff_reports.bzl), which main.py was
+//! (proposals/done/layout_in_rust.md, step 16g), reading the tool's
+//! configuration of the block in place of the answers since 2.16
+//! (proposals/pdk_packages.md, "Step 2's toolbox split"):
 //!
 //!     electromigration_report report --cells=<path> --circuit=<path>
 //!         --pdk=gf180mcuD --descriptor=<path> --block=<label>
-//!         --answers=<path> --readings=<path> --report=<path>
+//!         --config=<path> --readings=<path> --report=<path>
 //!         [--simulation-results=<path> ...]
 //!         [--simulation-mismatch-results=<path> ...]
 //!         [--pool-part=deferred | --pool=<path>] [--pool-error=<path>]
 //!         [--in-process]
 //!
 //! It reads the cells and the circuit that the block's layout action drew,
-//! its readings of the block's spec and of its pool, the PDK's descriptor,
-//! and the check's answers file, the PDK's electromigration limits filled
-//! from Ledare's estimates as the block takes those that the pool's
-//! planning reads (ledare/pdk/answers.bzl), and writes the report that the
+//! its readings of the block's spec and of its pool, which it refuses where
+//! they state no kind or another check's (`held_kind`), the PDK's
+//! descriptor, and the tool's configuration of the block
+//! (electromigration_config.proto), the PDK's electromigration limits
+//! filled from the PDK package's estimates as the block takes those that
+//! the pool's planning reads (fill_electromigration.rs), and writes the
+//! report that the
 //! crate `signoff_electromigration` measures (check.rs), binary, whether or
 //! not the layout passes, as main.py wrote it: its error names a declined
 //! column above the PDK's hottest that would have covered the use, but of
@@ -28,28 +34,34 @@
 //! the readings action was given them, and of no other plot. What it fails
 //! with it writes to stderr, its class and words, and exits 1 (`fail`).
 
-use buffa::Message;
+use buffa::{Message, MessageField};
 use circuit_rust_proto::ledare::Package;
 use descriptor_answers_rust_proto::ledare::DescriptorAnswers;
+use electromigration_config_rust_proto::ledare::ElectromigrationConfig;
+use pdk_rust_proto::ledare::DescriptorSignoff;
 use signoff_electromigration::{Check, Limits, Measured, currents, measure_target};
 use signoff_pool_program::{
-    Arguments, Pooled, Takes, arguments, cells, descriptor, fail, limited, message, refuse,
-    uncovered, write,
+    Arguments, Pooled, Takes, cells, descriptor, fail, limited, message, refuse, uncovered, write,
 };
 use std::collections::HashMap;
+use std::path::Path;
 use std::rc::Rc;
+use toolbox_pool_config::{arguments_with_config, held_kind};
 
 use signoff_readings::{At, Class, Dict, Failure, Plots, PoolReadings, Raised, Stored};
 
 /// The program's name, as its usage names it.
 const PROGRAM: &str = "electromigration_report";
 
-/// What the program takes beside what every pool check's does: the cells,
-/// and the check's own answers, which hold the limits in place of the pool's
-/// programs'.
+/// The readings that it reads, its tool's `readings`.
+const KIND: &str = "electromigration";
+
+/// What the program takes beside what every pool check's does and
+/// `--config`: the cells, and no answers of the pool's programs, as its
+/// configuration holds the limits in their place.
 const TAKES: Takes = Takes {
     signoff: false,
-    answers: true,
+    answers: false,
     cells: true,
     channels: false,
     records: false,
@@ -59,26 +71,42 @@ const TAKES: Takes = Takes {
 
 fn main() {
     let argv: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
-    let given = match arguments(PROGRAM, &argv, TAKES) {
-        Ok(given) => given,
+    let (given, configs) = match arguments_with_config(PROGRAM, &argv, TAKES, 1) {
+        Ok(parsed) => parsed,
         Err(usage) => refuse(&usage),
     };
     // SAFETY: the results directories that the action gives are its
     // inputs, which no build modifies or truncates while it runs, and what
     // `report` reads of them is gone when it returns.
     let plots = unsafe { signoff_pool_program::plots(&given) };
-    if let Err(raised) = report(&given, &plots) {
+    if let Err(raised) = report(&given, &configs[0], &plots) {
         fail(&raised);
     }
 }
 
-/// What the action writes of `given`'s files, read in main.py's order: the
-/// PDK, its limits of the answers, its rules, the circuit, the cells and
-/// the readings, whose periods are read of `plots`, the pool's results
-/// that they name.
-fn report(given: &Arguments, plots: &Plots) -> Result<(), Raised> {
+/// The tool's configuration of the block as the answers of the
+/// descriptor's limits that the crate reads (`limited`, `Limits::of`):
+/// its limits filled, the fills' records and the planned columns.
+fn answers_of(config: ElectromigrationConfig) -> DescriptorAnswers {
+    DescriptorAnswers {
+        answers: MessageField::some(DescriptorSignoff {
+            electromigration: config.answers,
+            ..Default::default()
+        }),
+        fills: config.fills,
+        planned: config.planned,
+        ..Default::default()
+    }
+}
+
+/// What the action writes of `given`'s files and the tool's configuration
+/// of the block at `config_path`, read in main.py's order: the PDK, its
+/// limits of the configuration, its rules, the circuit, the cells and the
+/// readings, whose periods are read of `plots`, the pool's results that
+/// they name.
+fn report(given: &Arguments, config_path: &Path, plots: &Plots) -> Result<(), Raised> {
     let pdk = descriptor(given)?;
-    let answers: DescriptorAnswers = message(&given.answers)?;
+    let answers = answers_of(message::<ElectromigrationConfig>(config_path)?);
     let limits = limited(pdk, &answers)?;
     let fills = Limits::of(&answers)?;
     // A descriptor whose rules don't read refuses every check, as main.py's
@@ -95,6 +123,8 @@ fn report(given: &Arguments, plots: &Plots) -> Result<(), Raised> {
     let package: Package = message(&given.circuit)?;
     let tree = cells(given, &package)?;
     let readings: PoolReadings = message(&given.readings)?;
+    // Readings of the check's own kind alone (`held_kind`).
+    held_kind(KIND, &readings.kind)?;
     // The pool's part, read where the check reads it, as the Python read
     // it there and nowhere else.
     let pool = || -> Result<Dict<At, Measured>, Failure> {

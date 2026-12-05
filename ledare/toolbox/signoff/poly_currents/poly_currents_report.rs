@@ -34,7 +34,7 @@ use signoff_pool_program::{
     Arguments, Pooled, Takes, cells, descriptor, fail, limited, message, refuse, uncovered, write,
 };
 use signoff_readings::{Failure, PoolReadings, Raised};
-use toolbox_pool_config::arguments_with_config;
+use toolbox_pool_config::{arguments_with_config, held_kind};
 
 /// The hazard that this program holds, its field of `Signoff`.
 const HAZARD: &str = env!("HAZARD");
@@ -74,6 +74,8 @@ fn report(given: &Arguments, config_path: &Path) -> Result<(), Raised> {
     let limits = limited(pdk, &message::<DescriptorAnswers>(&given.pool_answers)?)?;
     let tree = cells(given, &package)?;
     let readings: PoolReadings = message(&given.readings)?;
+    // Readings of the check's own kind alone (`held_kind`).
+    held_kind(HAZARD, &readings.kind)?;
     let config: PolyCurrentsConfig = message(config_path)?;
     let empty_answer = signoff_rust_proto::ledare::PolyCurrents::default();
     let empty_resistance = pdk_rust_proto::ledare::LayerResistance::default();

@@ -394,7 +394,7 @@ class EmptyPoolTest(unittest.TestCase):
         report = voltages_program.measure(_given(spec.dut.package, Readings(found)))
         self.assertIn("its spec declares no DC state and no activity", report.unchecked)
         bare = pool_readings.base(None, TARGET, GF180.name, "voltages")
-        self.assertEqual(bare, PoolReadings(spec=False))
+        self.assertEqual(bare, PoolReadings(spec=False, kind="voltages"))
         report = voltages_program.measure(_given(spec.dut.package, Readings(bare)))
         self.assertEqual(report.unchecked, f"{TARGET} has no spec")
 

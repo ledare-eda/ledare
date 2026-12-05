@@ -404,6 +404,9 @@ check_fixtures(
         ],
     },
     pooled = _REPORTED,
+    # The kind refusal's test, which runs each family's program on its
+    # fixtures (//ledare/toolbox/signoff:kind_refusal_test).
+    visibility = ["//ledare/toolbox/signoff:__pkg__"],
 )
 
 # The crate on what the build writes of Python: the circuit's statements of

@@ -267,7 +267,7 @@ toolbox/lvs/lvs_main.rs, the sign-off checks' Rust program
 toolbox/signoff/program, the symmetry check's
 signoff/symmetry/symmetry_report.rs, the matching check's
 signoff/matching/matching_report.rs, the electromigration check's
-signoff/electromigration/electromigration_report.rs, the voltage check's
+toolbox/signoff/electromigration/electromigration_report.rs, the voltage check's
 toolbox/signoff/voltages/voltages_report.rs, the resistor current check's and
 its guideline's toolbox/signoff/resistor_currents/resistor_currents_report.rs,
 each of its hazard, and the high-voltage wells'
@@ -709,16 +709,17 @@ DRC's actions run the DRC package's `//third_party/drc:check` (via
 `//ledare/toolbox/drc:drc_program`) and the adapter toolbox/drc/adapt.rs, LVS's
 toolbox/lvs/lvs_main.rs, of its crate toolbox/lvs/lvs.rs, the symmetry check's
 signoff/symmetry/symmetry_report.rs, the matching check's
-signoff/matching/matching_report.rs, the electromigration check's its package's
-signoff/electromigration/electromigration_report.rs, the voltage check's
+signoff/matching/matching_report.rs, the electromigration check's
+toolbox/signoff/electromigration/electromigration_report.rs, of its crate
+signoff/electromigration/check.rs, the voltage check's
 toolbox/signoff/voltages/voltages_report.rs, the resistor current check's and
 its guideline's toolbox/signoff/resistor_currents/resistor_currents_report.rs,
 each of its hazard, the high-voltage wells'
 toolbox/signoff/high_voltage_wells/high_voltage_wells_report.rs, the poly
 current check's and narrow poly's
 toolbox/signoff/poly_currents/poly_currents_report.rs, each of its hazard, and
-the hot carrier check's signoff/hot_carriers/hot_carriers_report.rs, and each
-imports its own report's module; their Python wrappers, which run them as
+the hot carrier check's toolbox/signoff/hot_carriers/hot_carriers_report.rs, and
+each imports its own report's module; their Python wrappers, which run them as
 processes for the tests, share signoff/pool.py, which holds what they measure
 from (`Given`), and no check's code. The voltage check reads the
 electromigration check's pool through its readings, which the pool's readings
@@ -944,6 +945,56 @@ the key in the opt-out's failure (two names for one check, where the key is what
 the target writes); the tolerance in one module with the measuring steps (the
 voltage test, which holds a node within its tolerance, would load the checks'
 measuring).
+
+**Each check's readings file states its kind, the check's key, in a typed field
+of the framework's formats, which every pool family's program holds to its own
+and refuses a file whose kind is missing or another check's.** The kind is
+`PoolReadings.kind` (field 12, readings.proto), and of the hot carrier check's
+file, a `HotCarriersReadings`, its own `kind` (field 5, channel_readings.proto),
+its `pool` stating none; their other fields keep their encoding. The readings
+program writes it as each file's last field
+(toolbox/signoff/pools/pool_readings.rs's `Written`), and each program of the
+toolbox's pool families, the voltage check's, the diode bias's, the high-voltage
+wells', the resistor currents' and their guideline's, the poly currents' and
+narrow poly's, the hot carriers' and the electromigration check's, refuses
+another kind right after it decodes the file, a ValueError that fails its action
+and writes no report (`held_kind` in toolbox/signoff/pool_config.rs;
+//ledare/toolbox/signoff:kind_refusal_test) (proposals/pdk_packages.md, "Step
+2's toolbox split", What is left to decide, 2, the user's choice of the review's
+recommendation, landed with 2.16). A program given another check's readings, of
+the same message, would find nothing in them and pass with nothing checked; a
+`pool_check` tool's `readings`, held to what the program states
+(`PdkCheckProgramInfo`), can't catch a wrapper of the program that states
+nothing, which the file's kind does, wherever the program runs. What stands in
+for the readings action states the kind of the check that it runs:
+fixture_files.py's `invocation` and passive_corner_testing.rs's
+`at_each_passive_corner`, of the program's hazard, as one fixture's readings
+serve the resistor currents and their guideline alike, and the poly checks', and
+pool_program.py's `run`, of each family's `kind`, as one set of readings built
+in process serves the diode bias and the voltage checks alike. The resolved
+readings leave it out (signoff/plots.rs's `resolved`): they are the file as the
+readings action wrote it before periods named their rows, for the Python that
+holds readings to recordings that predate both, and no report program reads
+them, so that their bytes, and their readers', stay. Adding the field reran
+once, on purpose, every program that links the readings' format code, every
+pool's planning, the readings, the symmetry and matching reports, the resolved
+readings and the sweep tables among them, which simulated nothing and kept every
+report's bytes, as every plan's requests kept theirs (proposals/pdk_packages.md,
+The user's decisions, 06). *Rejected:* a field that neither format declares,
+which a message of the toolbox's would decode, written family by family (the
+readings would rerun in three more PRs, and the framework's format would carry a
+number that it doesn't own, which a reader that decodes and encodes it again
+keeps or drops as its library does, and which a later field could take unless
+the format reserved it, changing its code as this does); the tool's `readings`
+alone, by a map of Ledare's programs (`_LEDARE_POOL_PROGRAMS`,
+ledare/pdk_checks.bzl, which held the unmoved programs' readings until 2.16),
+which a wrapper of a program hides; a message of each check's readings (every
+reader and test of them would change, for a guard that one field gives); the
+readings program's stating no kind of a check whose file is its own message, the
+hot carrier check's (a program of another family would still refuse it only
+where the messages' wire types collide); and the resolved readings keeping the
+kind (their 119 actions' outputs and every test that holds them to a recording
+would change for a field that no reader of them reads).
 
 **The sign-off pool reader spools its three readings sequences of the
 activities' periods to anonymous temporary files beside its declared outputs so
@@ -5880,9 +5931,10 @@ lists.** A part goes in the module whose idea it is, and no module imports one
 that comes after it, so that each is tested on its own, in `<module>_test.py`,
 on fixtures of Ledare's own (signoff/electromigration/testing.py). A name that
 another module uses is public, and one that only its own uses is private. The
-report action's program, signoff/electromigration/electromigration_report.rs, a
-Rust program (proposals/done/layout_in_rust.md, step 16g), and the pool's
-planner, toolbox/signoff/pools/em_plan.rs, a Rust program too (step 16b;
+report action's program,
+toolbox/signoff/electromigration/electromigration_report.rs, a Rust program
+(proposals/done/layout_in_rust.md, step 16g), and the pool's planner,
+toolbox/signoff/pools/em_plan.rs, a Rust program too (step 16b;
 proposals/done/measurement_api.md, step 7), are apart, so that no action runs a
 module that `signoff/electromigration/__init__.py` imports; so is the test's
 verdict, the crate `electromigration_reading`
@@ -6664,8 +6716,9 @@ shortfall, declines an estimate or overrides it, with why. The check is a
 screen, not a prediction of aging: it reads the static drain current, not the
 substrate current that measures hot carriers. Its action,
 `<block>_<pdk>_hot_carriers_report.binpb` of `:<block>_<pdk>_signoff_reports`
-(the crate ledare/signoff/hot_carriers/hot_carriers.rs; its program
-signoff/hot_carriers/hot_carriers_report.rs), with its test,
+(the crate ledare/toolbox/signoff/hot_carriers/hot_carriers.rs; its program
+toolbox/signoff/hot_carriers/hot_carriers_report.rs, which reads the tool's
+`ledare.HotCarriersConfig` via `--config`), with its test,
 `:<block>_<pdk>_hot_carriers` (signoff/hot_carriers/hot_carriers_reading.rs):
 
 - It reads each MOSFET of every level, flat, as the voltage check holds them, at

@@ -1377,7 +1377,8 @@ pub fn channels(pool: Pool<'_>, hooks: &dyn HooksSource, dut: &Package) -> Resul
 
 /// A check's readings, as its file holds them: what the spec declares and
 /// its use, the block under test, its children, and the pool's part; of the
-/// hot carrier check, its channels too, or what reading them raised.
+/// hot carrier check, its channels too, or what reading them raised; and
+/// its kind, the check's key, which its family's program holds to its own.
 /// Waveform-carrying sequences stay in anonymous spool files (`crate::spool`)
 /// until `write_to` copies them out through a bounded buffer, and the OS
 /// reclaims each spool once every `Written` holding it drops.
@@ -1387,9 +1388,30 @@ pub struct Written {
     children: spool::Bytes,
     part: Part,
     channels: Option<spool::Bytes>,
+    kind: String,
 }
 
+/// The field number of a `PoolReadings`' kind, and of a
+/// `HotCarriersReadings`', each its message's last field.
+const KIND: u32 = 12;
+const HOT_KIND: u32 = 5;
+
 impl Written {
+    /// Its kind, as the file's last field holds it: of the hot carrier
+    /// check's `HotCarriersReadings`, whose `pool` states none, its own;
+    /// else the `PoolReadings`'. After every other field, as protobuf's
+    /// Python writes them deterministically, by their numbers.
+    fn kind_field(&self) -> Vec<u8> {
+        let mut out = Vec::new();
+        let number = if self.channels.is_some() {
+            HOT_KIND
+        } else {
+            KIND
+        };
+        upb_maps::delimited(number, self.kind.as_bytes(), &mut out);
+        out
+    }
+
     /// Its readings of the electromigration check's pool, as protobuf's
     /// Python writes them deterministically, in pieces: fields 1 to 4 of the
     /// spec, the pool's part's up to 8, the children, 9, then its failure,
@@ -1440,7 +1462,7 @@ impl Written {
         for piece in pieces {
             piece.copy_to(out)?;
         }
-        Ok(())
+        out.write_all(&self.kind_field())
     }
 }
 
@@ -1480,6 +1502,7 @@ fn write_readings<'p>(
                 children: spool::Bytes::memory(children_bytes(&children)),
                 part: Part::default(),
                 channels: reads.channels.then(spool::Bytes::default),
+                kind: check.clone(),
             },
         ));
     }

@@ -54,5 +54,6 @@ def measure(given: pool.Given) -> voltages_report_pb2.VoltagesReport:
             unrecorded=unmade,
             records_reported=(),
             configs=(config.SerializeToString(),),
+            kind="voltages",
         )
     )

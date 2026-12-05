@@ -1,0 +1,29 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/pdk/estimates.proto
+# proto-message: ledare.PdkEstimate
+#
+# Synthetic estimate read part of the `electromigration_tool` example in
+# docs/pdks.md (`electromigration_doc_example_test`): a figure of the
+# contact that the example's source leaves unlimited.
+
+name: "estimated_licon_electromigration"
+phrase: "licon current limit"
+missing: "The example's tech LEF gives licon none"
+basis: OTHER_PDK_FIGURE
+firmness: ROUGH
+source: "another PDK's contact limit"
+signoff {
+  electromigration {
+    limits {
+      columns {
+        temperature { value: 90 unit: "degC" }
+        limits {
+          layer: "licon"
+          unidirectional { value: 0.1 unit: "mA" }
+        }
+      }
+    }
+  }
+}

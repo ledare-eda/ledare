@@ -222,7 +222,7 @@ _fixture_readings = rule(
     },
 )
 
-def signoff_fixture_pools(name, generator, module, case, pdk, block, spec, checks, max_conditions = 0):
+def signoff_fixture_pools(name, generator, module, case, pdk, block, spec, checks, max_conditions = 0, visibility = ["//visibility:private"]):
     """A sign-off fixture's pools and the readings of `checks` of them.
 
     The fixture, `<name>_inputs` (`_signoff_fixture`); the electromigration
@@ -232,7 +232,8 @@ def signoff_fixture_pools(name, generator, module, case, pdk, block, spec, check
     `channel_simulations`), by the PDK's answers file of the pool's programs,
     its pool entries' figures;
     and their readings, `<name>`, `<name>/<check>.binpb` of each check. Each
-    test-only, `manual`, and private to the package.
+    test-only, `manual`, and private to the package, but the readings, of
+    `visibility`.
 
     Args:
       name: The readings' name.
@@ -245,6 +246,10 @@ def signoff_fixture_pools(name, generator, module, case, pdk, block, spec, check
       checks: The checks whose readings to write, in order.
       max_conditions: The first that many of the use's conditions, which
         the planners plan and the readings read, every one where 0.
+      visibility: The readings', the package's own by default, or with the
+        packages whose tests read them too, as the electromigration check's
+        program's in the toolbox read the inverter's pools of
+        //ledare/signoff/electromigration.
     """
     fixture = name + "_inputs"
     _signoff_fixture(
@@ -281,7 +286,7 @@ def signoff_fixture_pools(name, generator, module, case, pdk, block, spec, check
         max_conditions = max_conditions,
         simulations = ":%s_simulations" % name,
         tags = ["manual"],
-        visibility = ["//visibility:private"],
+        visibility = visibility,
     )
 
 def signoff_fixture_symmetry(name, generator, module, case, pdk, block, spec, magic = None):

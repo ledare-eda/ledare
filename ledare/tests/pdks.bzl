@@ -16,8 +16,6 @@ visibility([
 PDK_TARGETS = {
     "gf180mcuD": struct(
         answers = {
-            "electromigration": "//pdks/gf180mcuD:gf180mcuD_electromigration_answers",
-            "hot_carriers": "//pdks/gf180mcuD:gf180mcuD_hot_carriers_answers",
             "matching": "//pdks/gf180mcuD:gf180mcuD_matching_answers",
             "poly_currents": "//pdks/gf180mcuD:gf180mcuD_poly_currents_answers",
             "pool": "//pdks/gf180mcuD:gf180mcuD_pool_answers",
@@ -29,6 +27,7 @@ PDK_TARGETS = {
         descriptor_binpb = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
         descriptor_lib = "//pdks/gf180mcuD:gf180mcuD_descriptor",
         diode_bias_config = "//pdks/gf180mcuD:gf180mcuD_diode_bias_binpb",
+        electromigration_config = "//pdks/gf180mcuD:gf180mcuD_electromigration_config",
         estimate_targets = {
             "estimated_contact_coverage": "//pdks/gf180mcuD:estimated_contact_coverage",
             "estimated_diffusion_stress": "//pdks/gf180mcuD:estimated_diffusion_stress",
@@ -84,6 +83,7 @@ PDK_TARGETS = {
         fill = "//pdks/gf180mcuD:fill",
         fill_config = "//pdks/gf180mcuD:gf180mcuD_fill_binpb",
         fill_files = "//pdks/gf180mcuD:gf180mcuD_fill_files",
+        hot_carriers_config = "//pdks/gf180mcuD:gf180mcuD_hot_carriers_config",
         installed = "@gf180mcu//:gf180mcuD",
         klayout_layer_files = "//pdks/gf180mcuD:gf180mcuD_klayout_layer_files",
         klayout_lvs = "//pdks/gf180mcuD:gf180mcuD_klayout_lvs",
@@ -119,8 +119,6 @@ PDK_TARGETS = {
     ),
     "sky130A": struct(
         answers = {
-            "electromigration": "//pdks/sky130A:sky130A_electromigration_answers",
-            "hot_carriers": "//pdks/sky130A:sky130A_hot_carriers_answers",
             "matching": "//pdks/sky130A:sky130A_matching_answers",
             "poly_currents": "//pdks/sky130A:sky130A_poly_currents_answers",
             "pool": "//pdks/sky130A:sky130A_pool_answers",
@@ -132,6 +130,7 @@ PDK_TARGETS = {
         descriptor_binpb = "//pdks/sky130A:sky130A_descriptor_binpb",
         descriptor_lib = "//pdks/sky130A:sky130A_descriptor",
         diode_bias_config = "//pdks/sky130A:sky130A_diode_bias_binpb",
+        electromigration_config = "//pdks/sky130A:sky130A_electromigration_config",
         estimate_targets = {
             "estimated_electromigration_at_125c": "//pdks/sky130A:estimated_electromigration_at_125c",
             "estimated_gate_body_voltage": "//pdks/sky130A:estimated_gate_body_voltage",
@@ -199,6 +198,7 @@ PDK_TARGETS = {
         fill = "//pdks/sky130A:fill",
         fill_config = "//pdks/sky130A:sky130A_fill_binpb",
         fill_files = "//pdks/sky130A:sky130A_fill_files",
+        hot_carriers_config = "//pdks/sky130A:sky130A_hot_carriers_config",
         high_voltage_wells_config = "//pdks/sky130A:sky130A_high_voltage_wells_binpb",
         installed = "@sky130//:sky130A",
         klayout_layer_files = "//pdks/sky130A:sky130A_klayout_layer_files",

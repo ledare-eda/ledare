@@ -368,7 +368,7 @@ fn unstored(k: usize) -> Result<Rc<Stored>, Raised> {
 // having gone (proposals/done/layout_in_rust.md, step 16j).
 
 /// The package whose fixtures these are.
-const FIXTURES: &str = "ledare/signoff/electromigration";
+const FIXTURES: &str = "ledare/toolbox/signoff/electromigration";
 
 /// The typical corner and the nominal supply at 125 °C, as a condition's
 /// description names them (testing.py's `TT`).

@@ -10,7 +10,7 @@ use cell_rust_proto::ledare::cell;
 
 use super::*;
 
-const ELECTROMIGRATION: &str = "ledare/signoff/electromigration";
+const ELECTROMIGRATION: &str = "ledare/toolbox/signoff/electromigration";
 
 /// A drawn fixture is its cells as a tree, the top that its circuit names,
 /// every shape of its top cell as its file holds it, its circuit, and its

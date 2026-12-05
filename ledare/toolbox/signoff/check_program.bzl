@@ -5,9 +5,11 @@
 
 `check_program` gives a pool-check report's Rust binary the provider
 (`PdkCheckProgramInfo`) by which `ledare_check_tool` (`ledare/pdk_checks.bzl`)
-holds a `pool_check` tool's `readings` to what the program reads, replacing
-the program's entry in `_LEDARE_POOL_PROGRAMS` as each family moves into the
-toolbox (proposals/pdk_packages.md, "Step 2's toolbox split", 2.14)."""
+holds a `pool_check` tool's `readings` to what the program reads: every pool
+check's program states it so, as the map of Ledare's unmoved programs went in
+2.16 (proposals/pdk_packages.md, "Step 2's toolbox split", 2.14 and 2.16).
+Each program refuses a readings file of another kind too (`held_kind` in
+pool_config.rs)."""
 
 load("//ledare:pdk_checks.bzl", "POOL_READINGS", "PdkCheckProgramInfo")
 

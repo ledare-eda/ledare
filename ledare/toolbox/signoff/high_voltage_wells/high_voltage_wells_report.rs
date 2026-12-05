@@ -37,7 +37,7 @@ use signoff_pool_program::{
 };
 use signoff_readings::{Class, Plots, PoolReadings, Raised, Readings};
 use signoff_rust_proto::ledare::HighVoltageWells;
-use toolbox_pool_config::arguments_with_config;
+use toolbox_pool_config::{arguments_with_config, held_kind};
 
 /// The program's name, as its usage names it.
 const PROGRAM: &str = "high_voltage_wells_report";
@@ -77,6 +77,8 @@ fn report(given: &Arguments, config_path: &Path, plots: &Plots) -> Result<(), Ra
     let limits = limited(pdk, &message::<DescriptorAnswers>(&given.pool_answers)?)?;
     let tree = cells(given, &package)?;
     let readings: PoolReadings = message(&given.readings)?;
+    // Readings of the check's own kind alone (`held_kind`).
+    held_kind("high_voltage_wells", &readings.kind)?;
     let answer: HighVoltageWells = message(config_path)?;
     // The pool's part, read where the check reads it, as the Python read
     // it there and nowhere else.

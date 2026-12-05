@@ -47,12 +47,13 @@ SIGNOFF_ANSWERS = (
 #   block has a file of its own (`_planned_answers` in ledare/ledare.bzl),
 #   compiled from its extraction's file of what it takes of them, and the
 #   reader's others after them.
+#
+# The voltage check's set went with its family's move into the toolbox (2.14),
+# and the hot carrier and electromigration checks' with theirs (2.16): each
+# reads its tool's own configuration, filled from the PDK package's estimates
+# (`hot_carriers_config`, and the electromigration tool's `block_filler` for
+# each block, of ledare/toolbox/signoff/tools.bzl).
 ANSWERS = {
-    # The electromigration check's report, which holds every figure of the
-    # limits that the PDK package estimates.
-    "electromigration": struct(catalogue = False, answers_fields = ("electromigration",), all_signoff = False, planned = True),
-    # The hot carrier check's report.
-    "hot_carriers": struct(catalogue = True, answers_fields = ("hot_carriers",), all_signoff = False, planned = False),
     # The matching check's.
     "matching": struct(catalogue = True, answers_fields = ("matching",), all_signoff = False, planned = False),
     # Kept only for `signoff_table_rust_test` (`whole_table_tests.rs`, which

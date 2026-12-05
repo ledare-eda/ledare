@@ -23,6 +23,7 @@ channel_readings_test.py's."""
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import os
 import tempfile
 import unittest
@@ -36,7 +37,7 @@ from google.protobuf import text_format
 from google.protobuf.message import DecodeError
 
 from ledare.circuit import circuit_pb2
-from ledare.pdk import answers_files, check_estimates, signoff_pb2
+from ledare.pdk import check_estimates, signoff_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
 from ledare.pdk import testing as pdk_testing
@@ -50,13 +51,17 @@ from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.shapes import ElectromigrationError
 from ledare.signoff.electromigration.testing import LogicSpec, inverter_spec
 from ledare.signoff.flat_devices import flat_devices
-from ledare.signoff.hot_carriers import hot_carriers_fixtures, hot_carriers_program
 from ledare.signoff.hot_carriers import hot_carriers_report_pb2 as report_pb2
 from ledare.signoff.hot_carriers.channel_readings import ChannelReadings
 from ledare.signoff.hot_carriers.channel_readings_pb2 import HotCarriersReadings
 from ledare.signoff.readings_pb2 import PoolReadings
 from ledare.spec.conditions import Condition
 from ledare.spec.spec import Spec
+from ledare.toolbox.signoff import config_files
+from ledare.toolbox.signoff.hot_carriers import (
+    hot_carriers_fixtures,
+    hot_carriers_program,
+)
 
 GF180 = pdk_testing.load("gf180mcuD")
 SKY130 = pdk_testing.load("sky130A")
@@ -286,7 +291,7 @@ class ProgramTest(unittest.TestCase):
         """The program's report of the cycling inverter's readings' file,
         its channels read by `channels`, as the readings action writes it
         where it reads the pools, run as the check's action runs it, not in
-        process, on the PDK's answers file (fixture_files.py's
+        process, on the PDK's tool configuration (fixture_files.py's
         `pool_report`): of readings that a file can hold, the report that
         the program writes in process, where the check reports no error,
         which only the action's words of a declined column change."""
@@ -295,13 +300,7 @@ class ProgramTest(unittest.TestCase):
         return fixture_files.pool_report(
             hot_carriers_program.HAZARD,
             fixture_files.PoolFixture(spec.dut.package, GF180, whole),
-            fixture_files.Program(
-                hot_carriers_program.PROGRAM,
-                signoff=False,
-                answers="hot_carriers",
-                parts=("pool", "channels"),
-                report=hot_carriers_program.REPORT,
-            ),
+            hot_carriers_fixtures.PROGRAMS[hot_carriers_program.HAZARD],
         )
 
     def test_the_channels_given_apart(self) -> None:
@@ -465,9 +464,10 @@ class ProgramTest(unittest.TestCase):
         with self.assertRaisesRegex(IndexError, "^too many indices for array"):
             self._program([], scalar(np.array(0.0)))
 
-    def test_an_answers_file_read_before_the_readings_type(self) -> None:
-        """A sweep's answers file, read first, as the Python's `measure`
-        read it: its errors before that the readings give no channels."""
+    def test_a_configuration_file_read_before_the_readings_type(self) -> None:
+        """A sweep's configuration file, read first, as the Python's
+        `measure` read its answers: its errors before that the readings give
+        no channels."""
         package = circuit_pb2.Package(top="t")
         directory = Path(tempfile.mkdtemp(dir=os.environ.get("TEST_TMPDIR")))
         bad = directory / "bad.binpb"
@@ -493,7 +493,7 @@ class ProgramTest(unittest.TestCase):
             package,
             None,
             signoff_readings.Readings(PoolReadings()),
-            answers_files.path("gf180mcuD", "hot_carriers"),
+            config_files.hot_carriers("gf180mcuD"),
         )
         with self.assertRaisesRegex(ValueError, "reads its channels"):
             hot_carriers_program.measure(given)
@@ -611,19 +611,17 @@ class FixturesTest(unittest.TestCase):
         held = found.whole()
         del held.channels[:]
         base = HotCarriersReadings(
-            pool=pool_readings.base(spec, "//t", GF180.name, "hot_carriers")
+            pool=pool_readings.base(spec, "//t", GF180.name, "hot_carriers"),
+            kind="hot_carriers",
         )
         for readings, parts, words in (
             (held, ("channels",), "reads the channels part of its readings"),
             (base, ("pool", "channels"), "reads the pool part of its readings"),
         ):
             with self.subTest(parts=parts):
-                program = fixture_files.Program(
-                    hot_carriers_program.PROGRAM,
-                    signoff=False,
-                    answers="hot_carriers",
+                program = dataclasses.replace(
+                    hot_carriers_fixtures.PROGRAMS[hot_carriers_program.HAZARD],
                     parts=parts,
-                    report=hot_carriers_program.REPORT,
                 )
                 fixture = fixture_files.PoolFixture(
                     spec.dut.package, GF180, readings, deferred=True

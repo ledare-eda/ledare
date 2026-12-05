@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/pdk/signoff.proto
+# proto-message: ledare.HotCarriers
+
+# A hot carrier configuration of a package outside Ledare, which
+# `hot_carriers_config` compiles and fills through the public rule alone,
+# as a downstream PDK's would be.
+source: "public API test hot carrier guideline"
+guideline: true
+limits {
+  drain { unchecked { reason: "the test's manual gives none" } }
+  current { per_square { value: 100 unit: "nA" } }
+}

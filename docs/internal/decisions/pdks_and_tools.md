@@ -946,17 +946,40 @@ to today's three toolbox shapes (`drc`, `signoff`, and `pool_check`) so that
 folding the per-check targets preserves today's action command lines and disk
 cache hits; a `pool_check` tool states the readings that its program reads
 (`readings`, required), one of those that the pools' readings program writes
-(`POOL_READINGS`) and of one of Ledare's programs, stated on moved toolbox
-programs via `PdkCheckProgramInfo` (`check_program`, forwarded through
-`exec_program`) and on unmoved framework programs by the target that builds its
-executable, its own, by which its run's report is named, so that which entry of
-the tool the list puts first changes no run (signoff.md, "Every check of a
-layout is a build action ..."); moved toolbox pool-check programs (`voltages`,
-`diode_bias`, `high_voltage_wells`, `resistor_currents`, and
-`preferred_resistor_currents`) read their per-tool configuration files via
-`--config` (in the tool's `config` order) in place of `--answers` / `--signoff`
-and `pdk.signoff`, with `voltages_config` filling a PDK's `ledare.Voltages` file
-from its `ledare.EstimatePart` files in Rust
+(`POOL_READINGS`) and, of a program that states its own, that one: every pool
+check's program of the toolbox states it via `PdkCheckProgramInfo`
+(`check_program`, forwarded through `exec_program`), so that the map of Ledare's
+unmoved programs to their readings, `_LEDARE_POOL_PROGRAMS` in
+ledare/pdk_checks.bzl, went with its last entries in step 2's 2.16; a program
+that states none, as a PDK's own wrapper of one, is held at its run, where each
+readings file states its kind and every pool family's program refuses another's
+(signoff.md, "Each check's readings file states its kind, ..."). Its readings
+name its run's report, so that which entry of the tool the list puts first
+changes no run (signoff.md, "Every check of a layout is a build action ...");
+moved toolbox pool-check programs (`voltages`, `diode_bias`,
+`high_voltage_wells`, `resistor_currents`, `preferred_resistor_currents`,
+`poly_currents`, `narrow_poly`, `hot_carriers` and `electromigration`) read
+their per-tool configuration files via `--config` (in the tool's `config` order)
+in place of `--answers` / `--signoff` and `pdk.signoff`, with
+`hot_carriers_config` compiling a PDK's `ledare.HotCarriers` and filling it from
+its estimates in Rust
+(`//ledare/toolbox/signoff/hot_carriers:fill_hot_carriers`, writing
+`ledare.HotCarriersConfig`, parity-tested against `check_estimates.filled`) in
+place of the `"hot_carriers"` `ANSWERS` set, and the electromigration tool
+filling its configuration, `electromigration_config`'s compiled
+`ledare.Electromigration`, a copy of the descriptor's limits, for each block, as
+the `"electromigration"` set's file was: its `block_filler`
+(`//ledare/toolbox/signoff/electromigration:fill_electromigration`, in Rust,
+parity-tested against answers.py), which a block's sign-off reports run once a
+block (`<block>_<pdk>_electromigration_config.binpb`,
+`LedareElectromigrationConfig`), fills it from the estimates that the pool's
+planning reads, its entry's, as the block takes them, then from the tool's own
+`estimates`, sky130A's licon figures, writing `ledare.ElectromigrationConfig`,
+so that its run keeps compiling one of each block's (proposals/pdk_packages.md,
+"Step 2's toolbox split", 2.16); `ledare_check_tool` holds a `block_filler` to a
+`pool_check` that plans its pool and its `estimates` to fill `"signoff"`, answer
+its `readings` and plan nothing; with `voltages_config` filling a PDK's
+`ledare.Voltages` file from its `ledare.EstimatePart` files in Rust
 (`//ledare/toolbox/signoff/voltages:fill_voltages`, writing
 `ledare.VoltagesConfig`) and replacing the `"voltages"` `ANSWERS` set, and
 `resistor_currents_config` compiling a PDK's `ledare.ResistorCurrents` textproto
@@ -966,7 +989,10 @@ either `resistor_currents` or `preferred_resistor_currents`, parity-tested
 against `check_estimates.filled`) without naming Ledare's internal proto
 targets, while `config_agreement_test` in each toolbox family package holds each
 PDK's split configuration equal to its catalogue and table answers until 2.18
-drops the catalogue copies; a tool's `memory_mb` is the block's sign-off
+drops the catalogue copies, the electromigration tool's limits to the
+descriptor's `signoff.electromigration`, which keeps them, as a pool's identity
+hashes the descriptor, and its filling, of a block that takes every planned
+estimate, to the table's answers; a tool's `memory_mb` is the block's sign-off
 reports' to refuse, that run alone; a generic program interface for a PDK's own
 checks, a per-block-and-PDK manifest (which nothing would read yet), and a
 public `checks` attribute on `ledare_sweep` are deferred. During step 2, every
@@ -2213,14 +2239,18 @@ them in their processes before, with the fill's record in its order, which their
 reports name: the catalogue of those that load the sign-off file
 (signoff_answers.proto), the sign-off checks' until step 2's 2.17, whose tool's
 own configuration is filled alike since ("The sign-off program reads its tool's
-own configuration, ..."), the matching check's, the poly checks' and the hot
-carrier check's, and the descriptor's answers of those that don't
-(descriptor_answers.proto, which imports nothing of signoff.proto), the pool's
-programs' and the electromigration report's (the voltage and diode bias checks
-read their own per-tool `ledare.VoltagesConfig` via `voltages_config` since
-2.14); and the sign-off table's, the catalogue filled from every sign-off
-estimate declared by the PDK (`ledare_estimate` with `fills = "signoff"`), which
-the table's binary, the crate `signoff_table`'s, reads as its file (`--answers`;
+own configuration, ..."), the matching check's and the poly checks' (the hot
+carrier check reads its tool's own `ledare.HotCarriersConfig` via
+`hot_carriers_config` since 2.16), and the descriptor's answers of those that
+don't (descriptor_answers.proto, which imports nothing of signoff.proto), the
+pool's programs' (the voltage and diode bias checks read their own per-tool
+`ledare.VoltagesConfig` via `voltages_config` since 2.14, and the
+electromigration check its tool's configuration of the block, which the tool's
+filler writes for each block as the block takes the planned estimates, in Rust,
+`ledare.ElectromigrationConfig`, since 2.16); and the sign-off table's, the
+catalogue filled from every sign-off estimate declared by the PDK
+(`ledare_estimate` with `fills = "signoff"`), which the table's binary, the
+crate `signoff_table`'s, reads as its file (`--answers`;
 proposals/done/signoff_table_in_rust.md, "The answers: a set of the table's
 own"), as the table reads every hazard's answer; table.py filled it so in its
 process (`answers_of`) until the crate replaced it. Each action of those

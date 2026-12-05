@@ -504,7 +504,7 @@ fn an_opt_out_marks_the_report_unchecked() {
 }
 
 /// The package whose fixtures' reports the tests read.
-const FIXTURES: &str = "ledare/signoff/electromigration";
+const FIXTURES: &str = "ledare/toolbox/signoff/electromigration";
 
 /// The check's program's report of the fixture `fixture`, as its action
 /// wrote it (electromigration_fixtures.py).

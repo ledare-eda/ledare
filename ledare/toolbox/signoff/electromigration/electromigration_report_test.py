@@ -7,10 +7,13 @@ verdict on its report (the tests' program, signoff/reading_tests), the
 pool's planner and the readings' program, the toolbox's, run as the pool's
 and the readings' actions run them
 (//ledare/toolbox/signoff:electromigration_planner and :pool_readings), and
-the limits that the answers files give."""
+the limits that the tool's filler gives of the block, as its action runs
+it (fill_electromigration.rs)."""
 
 from __future__ import annotations
 
+import os
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -21,9 +24,9 @@ from python.runfiles import runfiles
 from ledare import exceptions_pb2, taken_estimates, units
 from ledare.layout.tech import Tech, TechError
 from ledare.pdk import (
-    answers,
     answers_files,
     descriptor_answers,
+    descriptor_answers_pb2,
     pdk_pb2,
     stress_estimates,
 )
@@ -31,13 +34,15 @@ from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import value_in
 from ledare.runfiles import own_path
 from ledare.signoff import programs, reports_pb2
-from ledare.signoff.electromigration.check import PROGRAM
+from ledare.signoff.electromigration import electromigration_config_pb2
 from ledare.signoff.electromigration.limits import limited
 from ledare.signoff.electromigration.testing import drawn_inverter, lifetime
 from ledare.signoff.electromigration.testing_pb2 import Use
 from ledare.signoff.fixture_specs import fixture_specs
 from ledare.signoff.reading_tests import processes
 from ledare.spec import preparation_pb2
+from ledare.toolbox.signoff.electromigration import check
+from ledare.toolbox.signoff.electromigration.check import PROGRAM
 
 # The stages of the electromigration check's pool, as its rule schedules
 # them.
@@ -181,7 +186,7 @@ class CommandTest(unittest.TestCase):
                 "--pdk=gf180mcuD",
                 "--descriptor={descriptor}",
                 "--block=//t:inverter",
-                "--answers={answers}",
+                "--config={config}",
                 "--readings={readings}",
                 "--report={report}",
             ],
@@ -190,7 +195,9 @@ class CommandTest(unittest.TestCase):
                 "circuit": self.files.circuit,
                 "descriptor": descriptor
                 or pdk_testing.load("gf180mcuD").descriptor.SerializeToString(),
-                "answers": Path(answers_files.path("gf180mcuD", "electromigration")),
+                "config": check.config(
+                    pdk_testing.load("gf180mcuD")
+                ).SerializeToString(),
                 "readings": read,
             },
             ["report"],
@@ -351,12 +358,11 @@ def _runfile(path: str) -> str:
 
 
 class PlannedLimitsTest(unittest.TestCase):
-    """sky130A's limits as the planning and the report take them, from the
-    answers files that the answers action writes of the block's
-    extraction's file of what it takes of them, the planner's of the column
-    alone and the report's with licon's too:
-    Ledare's column at 125 °C, the block's own derating in its place, or
-    none, where the block declines it."""
+    """sky130A's limits as the report takes them, from the configuration
+    that the tool's filler writes of the block's extraction's file of what
+    it takes of them, of the column alone and with licon's too: Ledare's
+    column at 125 °C, the block's own derating in its place, or none, where
+    the block declines it."""
 
     def _answers(
         self,
@@ -370,9 +376,15 @@ class PlannedLimitsTest(unittest.TestCase):
         taken.write_bytes(
             taken_estimates.message(declined, overrides).SerializeToString()
         )
-        answers.main(
+        files = runfiles.Create()
+        assert files is not None
+        filler = files.Rlocation(os.environ["FILL_ELECTROMIGRATION"])
+        assert filler is not None
+        subprocess.run(
             [
-                f"--descriptor={_runfile('sky130A.binpb')}",
+                filler,
+                "--pdk=sky130A",
+                f"--config={_runfile('sky130A_electromigration_config.binpb')}",
                 f"--planned={_runfile(f'sky130A_{_COLUMN}_read.binpb')}",
                 *(
                     [f"--estimate={_runfile(f'sky130A_{licon}_read.binpb')}"]
@@ -381,8 +393,17 @@ class PlannedLimitsTest(unittest.TestCase):
                 ),
                 f"--taken-estimates={taken}",
                 f"--out={out}",
-            ]
+            ],
+            check=True,
         )
+        config = electromigration_config_pb2.ElectromigrationConfig.FromString(
+            out.read_bytes()
+        )
+        answers = descriptor_answers_pb2.DescriptorAnswers(
+            fills=config.fills, planned=config.planned
+        )
+        answers.answers.electromigration.CopyFrom(config.answers)
+        out.write_bytes(answers.SerializeToString())
         return out
 
     def test_the_column_as_the_block_takes_it(self) -> None:

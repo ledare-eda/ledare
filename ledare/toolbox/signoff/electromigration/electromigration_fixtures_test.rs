@@ -18,7 +18,7 @@ use signoff_electromigration::{
 };
 use signoff_readings::{At, Dict};
 
-const PACKAGE: &str = "ledare/signoff/electromigration";
+const PACKAGE: &str = "ledare/toolbox/signoff/electromigration";
 
 /// The circuit of the fixture `case`, on gf180mcuD.
 fn circuit(case: &str) -> Package {

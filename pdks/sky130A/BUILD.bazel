@@ -22,9 +22,11 @@ load(
     "//ledare/toolbox/signoff:tools.bzl",
     "channel_pool",
     "diode_bias_tool",
+    "electromigration_config",
     "electromigration_pool",
     "electromigration_tool",
     "high_voltage_wells_tool",
+    "hot_carriers_config",
     "hot_carriers_tool",
     "narrow_poly_tool",
     "poly_currents_config",
@@ -53,8 +55,10 @@ exports_files(
         "sky130A.txtpb",
         "sky130A_cell_devices.txtpb",
         "sky130A_diode_bias.txtpb",
+        "sky130A_electromigration.txtpb",
         "sky130A_estimates.txtpb",
         "sky130A_fill.txtpb",
+        "sky130A_hot_carriers.txtpb",
         "sky130A_high_voltage_wells.txtpb",
         "sky130A_lvs.txtpb",
         "sky130A_narrow_poly.txtpb",
@@ -435,9 +439,20 @@ signoff_tool(
     estimates = _ESTIMATE_TARGETS,
 )
 
+# The electromigration check's limits, a copy of the descriptor's, which
+# keeps its own until 2.18, as a pool's identity hashes the descriptor; the
+# tool fills them for each block, from the estimates that the pool's
+# planning reads, as the block takes them, and then from its own
+# (proposals/pdk_packages.md, "Step 2's toolbox split", 2.16).
+electromigration_config(
+    name = "sky130A_electromigration_config",
+    src = "sky130A_electromigration.txtpb",
+)
+
 electromigration_tool(
     name = "electromigration_tool",
-    config = [":sky130A_electromigration_answers"],
+    config = [":sky130A_electromigration_config"],
+    estimates = [":estimated_licon_electromigration"],
 )
 
 voltages_config(
@@ -514,9 +529,18 @@ narrow_poly_tool(
     config = [":sky130A_narrow_poly_config"],
 )
 
+hot_carriers_config(
+    name = "sky130A_hot_carriers_config",
+    src = "sky130A_hot_carriers.txtpb",
+    estimates = [
+        ":estimated_hot_carriers",
+        ":estimated_hot_carriers_current",
+    ],
+)
+
 hot_carriers_tool(
     name = "hot_carriers_tool",
-    config = [":sky130A_hot_carriers_answers"],
+    config = [":sky130A_hot_carriers_config"],
 )
 
 binary_proto(

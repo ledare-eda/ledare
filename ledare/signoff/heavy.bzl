@@ -15,7 +15,7 @@ visibility(INTERNAL)
 
 MEASURING = [
     "ledare/layout/eda.py",
-    "ledare/signoff/electromigration/check.py",
+    "ledare/toolbox/signoff/electromigration/check.py",
     "ledare/signoff/symmetry/mirror.py",
     "ledare/spec/spec.py",
 ]

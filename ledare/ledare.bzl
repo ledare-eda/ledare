@@ -8407,9 +8407,9 @@ _POOL_CHECKS = {
         cells = False,
         children = False,
     ),
+    # Moved to the toolbox in step 2.16
+    # (`//ledare/toolbox/signoff/electromigration`).
     "electromigration": struct(
-        program = Label("//ledare/signoff/electromigration"),
-        binary = Label("//ledare/signoff/electromigration:electromigration_report"),
         plans = True,
         signoff = False,
         cells = True,
@@ -8427,14 +8427,13 @@ _POOL_CHECKS = {
     # Each MOSFET at its class's least length that conducts at a high V_DS,
     # each NMOS at it whose current reverses, and each that the block
     # states aging-critical, a guideline that reads each terminal's current
-    # and voltage.
+    # and voltage. Moved to the toolbox in step 2.16
+    # (`//ledare/toolbox/signoff/hot_carriers`).
     "hot_carriers": struct(
-        program = Label("//ledare/signoff/hot_carriers:hot_carriers_program"),
-        binary = Label("//ledare/signoff/hot_carriers:hot_carriers_report"),
+        module = "ledare.signoff.hot_carriers.hot_carriers_program",
         plans = False,
-        # Its program reads the PDK's answers of the check filled from
-        # Ledare's estimates, its answers file, and no sign-off file, as its
-        # Python's action read none.
+        # Its program reads the tool's configuration and no sign-off file,
+        # as its Python's action read none.
         signoff = False,
         cells = False,
         children = False,

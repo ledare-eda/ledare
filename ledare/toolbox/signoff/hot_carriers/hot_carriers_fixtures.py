@@ -6,8 +6,8 @@ step 16j): a circuit whose modules state aging-critical devices, and the
 readings of the check's program (hot_carriers_report.rs), which reads the
 electromigration check's pool and the check's own pool of channels
 (`HotCarriersReadings`), as hot_carriers_test.py measured them in process
-before the check's Python was deleted, by the PDK's answers file of the
-check, filled from Ledare's estimates as the build writes it, or by one
+before the check's Python was deleted, by the PDK's tool configuration of
+the check, filled from Ledare's estimates as the build writes it, or by one
 made for a case, of which the program writes its reports, as its action
 runs it; which hot_carriers_fixtures_test.rs and the golden test read. Each
 is on gf180mcuD and read by the target "//t".
@@ -22,15 +22,15 @@ cycling (inverters.py's `LogicSpec`), 50 uA through each device's channel
 at 3 V of V_DS, each in its own direction, at each condition (`_made_up`),
 but where named:
 
-- `made_up`: by the PDK's answers file;
+- `made_up`: by the PDK's tool configuration;
 - `stated`: the inverter, its NMOS stated aging-critical;
 - `unanswered`: by answers of the hazard unchecked, of the reason "r",
   its readings without their pools' parts, which the program is told it
   isn't given, so that it is written only where the check reads none of
   them (fixture_files.py's `pool_report`);
 - `bare`, `bare_unanswered`: a block of no MOSFET and no spec, its readings
-  without their pools' parts, by the PDK's answers file and by answers of
-  the hazard unchecked;
+  without their pools' parts, by the PDK's tool configuration and by a
+  configuration of the hazard unchecked;
 - `unfilled`: by the PDK's own answer, unfilled, which leaves each figure
   unchecked;
 - `simulated`: the inverter at its nominal supply, its readings, the DC
@@ -46,13 +46,14 @@ verdict.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from pathlib import Path
 from typing import Any
 
 import numpy as np
 
 from ledare import units
 from ledare.circuit import circuit_pb2
-from ledare.pdk import check_estimates, pdk_pb2, signoff_answers_pb2, signoff_pb2
+from ledare.pdk import check_estimates, pdk_pb2, signoff_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
 from ledare.pdk import testing as pdk_testing
@@ -65,13 +66,15 @@ from ledare.signoff.electromigration.entering import Measured
 from ledare.signoff.electromigration.inverters import LogicSpec, inverter_spec
 from ledare.signoff.fixture_files import Fixture, PoolFixture, Program
 from ledare.signoff.flat_devices import flat_devices
-from ledare.signoff.hot_carriers import hot_carriers_program
+from ledare.signoff.hot_carriers import hot_carriers_config_pb2
 from ledare.signoff.hot_carriers.channel_readings import ChannelReadings
 from ledare.signoff.hot_carriers.channel_readings_pb2 import HotCarriersReadings
 from ledare.signoff.pool_inputs import Pool
 from ledare.signoff.readings import VoltageReadings
 from ledare.spec.conditions import Condition
 from ledare.spec.spec import Spec
+from ledare.toolbox.signoff import config_files
+from ledare.toolbox.signoff.hot_carriers import hot_carriers_program
 
 # The check that the readings are of.
 _CHECK = "hot_carriers"
@@ -160,15 +163,20 @@ def _whole(spec: Spec[Any, Any]) -> HotCarriersReadings:
 
 def _answers(
     filled: check_estimates.Filled[signoff_pb2.Signoff],
-) -> signoff_answers_pb2.SignoffAnswers:
-    """`filled` as the check's answers file keeps it, each fill's record
-    made (hot_carriers_program.py's `_recorded`)."""
+) -> hot_carriers_config_pb2.HotCarriersConfig:
+    """`filled` as the tool's configuration file keeps it, of its own answer
+    unfilled, each fill's record made (hot_carriers_program.py's
+    `_recorded`)."""
     records, unmade = pool_program.recorded(filled.fills)
     assert not unmade, unmade
-    return signoff_answers_pb2.SignoffAnswers(answers=filled.answers, fills=records)
+    return hot_carriers_config_pb2.HotCarriersConfig(
+        own=filled.answers.hot_carriers,
+        answers=filled.answers.hot_carriers,
+        fills=records,
+    )
 
 
-def _unchecked(pdk: pdk_lib.Pdk) -> signoff_answers_pb2.SignoffAnswers:
+def _unchecked(pdk: pdk_lib.Pdk) -> hot_carriers_config_pb2.HotCarriersConfig:
     """The PDK's answers, the hazard answered unchecked of the reason "r",
     of no fills."""
     answers = signoff_lib.load(pdk)
@@ -194,7 +202,7 @@ def _unanswered(name: str) -> PoolFixture:
     pdk = pdk_testing.load(name)
     spec = inverter_spec(cls=LogicSpec, pdk=pdk)
     readings = HotCarriersReadings(
-        pool=pool_readings.base(spec, _TARGET, pdk.name, _CHECK)
+        pool=pool_readings.base(spec, _TARGET, pdk.name, _CHECK), kind=_CHECK
     )
     return PoolFixture(
         spec.dut.package, pdk, readings, deferred=True, answers=_unchecked(pdk)
@@ -212,7 +220,7 @@ def _bare(unanswered: bool) -> fixture_files.Case:
             top="t", modules=[circuit_pb2.Module(name="t", netlist={})]
         )
         readings = HotCarriersReadings(
-            pool=pool_readings.base(None, _TARGET, "", _CHECK)
+            pool=pool_readings.base(None, _TARGET, "", _CHECK), kind=_CHECK
         )
         answers = _unchecked(pdk) if unanswered else None
         return PoolFixture(package, pdk, readings, deferred=True, answers=answers)
@@ -243,7 +251,7 @@ def _simulated(name: str) -> PoolFixture:
 
 
 # The generator's package, whose testdata holds its recordings.
-PACKAGE = "ledare/signoff/hot_carriers"
+PACKAGE = "ledare/toolbox/signoff/hot_carriers"
 
 
 CASES: Mapping[str, fixture_files.Case] = {
@@ -266,13 +274,23 @@ POOLS: Mapping[str, Pool] = {
     "simulated": Pool(_simulated_spec),
 }
 
-# The check's program, which reads the check's own answers file and its
-# own pool's part of the readings after the electromigration check's.
+
+def _config(fixture: PoolFixture) -> Sequence[bytes | Path]:
+    """The check's configuration file: the fixture's own, or the PDK's
+    compiled `HotCarriersConfig`."""
+    if fixture.answers is not None:
+        return (fixture.answers.SerializeToString(),)
+    return (config_files.hot_carriers(fixture.pdk.name),)
+
+
+# The check's program, which reads the tool's compiled `HotCarriersConfig`
+# and its own pool's part of the readings after the electromigration
+# check's.
 PROGRAMS: Mapping[str, Program] = {
     hot_carriers_program.HAZARD: Program(
         hot_carriers_program.PROGRAM,
         signoff=False,
-        answers="hot_carriers",
+        configs=_config,
         parts=("pool", "channels"),
         report=hot_carriers_program.REPORT,
     ),

@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/pdk/estimates.proto
+# proto-message: ledare.PdkEstimate
+#
+# Synthetic estimate read part of the `hot_carriers_config` example in
+# docs/pdks.md (`hot_carriers_doc_example_test`): half of a class's most
+# V_DS.
+
+name: "estimated_hot_carriers"
+phrase: "hot carriers' high V_DS"
+missing: "The example's manual gives no V_DS at which a least-length FET is stressed"
+basis: RULE_OF_THUMB
+firmness: ROUGH
+source: "half of a class's most V_DS"
+signoff { hot_carriers { limits { drain { fraction: 0.5 } } } }

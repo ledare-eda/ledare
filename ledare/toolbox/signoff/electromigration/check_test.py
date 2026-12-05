@@ -30,12 +30,8 @@ from ledare.layout import cell_pb2
 from ledare.layout.tech import Tech
 from ledare.runfiles import own_path
 from ledare.signoff import pool_readings
-from ledare.signoff.electromigration import (
-    electromigration_fixtures as fixtures,
-)
 from ledare.signoff.electromigration import electromigration_report_pb2
 from ledare.signoff.electromigration.at import At
-from ledare.signoff.electromigration.check import measure_target
 from ledare.signoff.electromigration.entering import Measured
 from ledare.signoff.electromigration.testing import (
     GF180,
@@ -47,6 +43,10 @@ from ledare.signoff.electromigration.testing import (
 from ledare.signoff.electromigration.use import conditions_of
 from ledare.spec.conditions import Condition
 from ledare.spec.spec import Spec
+from ledare.toolbox.signoff.electromigration import (
+    electromigration_fixtures as fixtures,
+)
+from ledare.toolbox.signoff.electromigration.check import measure_target
 
 # The inverter's target (electromigration_fixtures.py).
 INVERTER = "//t:inverter"
@@ -63,7 +63,7 @@ NOISE = 1e-7
 def _fixture_file(name: str) -> bytes:
     """The file `name` of the package's fixtures, which the build writes
     (electromigration_fixtures.py)."""
-    rlocation = own_path(f"ledare/signoff/electromigration/fixtures/{name}")
+    rlocation = own_path(f"ledare/toolbox/signoff/electromigration/fixtures/{name}")
     files = runfiles.Create()
     located = files.Rlocation(rlocation) if files is not None else None
     if located is None or not Path(located).exists():

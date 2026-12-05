@@ -2017,6 +2017,11 @@ The order: 2.13, 2.14 and 2.17 when each is ready, on trains without #125; then
    - Recommended, after the review: the typed field, landed with 2.16. Its one
      rerun simulates nothing and is made once on purpose, which decision 6
      allows, and the format stays one that its owner declares whole.
+   - Decided: the typed field, the user's choice of the review's recommendation,
+     landed with 2.16 (signoff.md, "Each check's readings file states its kind,
+     ..."). The resolved readings leave it out, so that their outputs and their
+     readers keep their bytes. Every pool family's program refuses a file of no
+     kind or another's, the poly checks' among them, moved by 2.15b.
 3. **The shared crates.** Recommended: the two electromigration crates and the
    eleven hazards' crates that `cells` links stay the framework's through step
    2, with the electromigration check's logic and those hazards' checks in

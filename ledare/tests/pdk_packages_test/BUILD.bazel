@@ -2013,7 +2013,10 @@ pdk_tools_agreement_test(
     ],
     expected_drc_config = ["//third_party/drc/sky130A:decks"],
     expected_drc_decks = "//third_party/drc/sky130A:drc_config",
+    expected_electromigration_config = ["//pdks/sky130A:sky130A_electromigration_config"],
+    expected_electromigration_estimates = ["estimated_licon_electromigration"],
     expected_high_voltage_wells_config = ["//pdks/sky130A:sky130A_high_voltage_wells_binpb"],
+    expected_hot_carriers_config = ["//pdks/sky130A:sky130A_hot_carriers_config"],
     expected_narrow_poly_config = ["//pdks/sky130A:sky130A_narrow_poly_config"],
     expected_poly_currents_config = ["//pdks/sky130A:sky130A_poly_currents_config"],
     expected_preferred_resistor_currents_config = ["//pdks/sky130A:sky130A_preferred_resistor_currents_config"],
@@ -2030,6 +2033,8 @@ pdk_tools_agreement_test(
     ],
     expected_drc_config = ["//third_party/drc/gf180mcuD:decks"],
     expected_drc_decks = "//third_party/drc/gf180mcuD:drc_config",
+    expected_electromigration_config = ["//pdks/gf180mcuD:gf180mcuD_electromigration_config"],
+    expected_hot_carriers_config = ["//pdks/gf180mcuD:gf180mcuD_hot_carriers_config"],
     expected_narrow_poly_config = ["//pdks/gf180mcuD:gf180mcuD_narrow_poly_config"],
     expected_poly_currents_config = ["//pdks/gf180mcuD:gf180mcuD_poly_currents_config"],
     expected_resistor_currents_config = ["//pdks/gf180mcuD:gf180mcuD_resistor_currents_config"],
@@ -3107,6 +3112,78 @@ fails_to_build_test(
     name = "tool_pool_narrow_poly_foreign_readings_refused_test",
     message = "narrow_poly_report, reads the \"narrow_poly\" readings, not \"poly_currents\"",
     target_under_test = ":tool_pool_narrow_poly_foreign_readings",
+)
+
+# The hot carriers' and the electromigration check's programs, moved in 2.16,
+# each state their readings (`PdkCheckProgramInfo`), as
+# `_LEDARE_POOL_PROGRAMS` went with its last entries.
+[
+    ledare_check_tool(
+        name = "tool_pool_%s_foreign_readings" % program,
+        mnemonic = "LedareFixtureReport",
+        program = "//ledare/toolbox/signoff:%s_report" % program,
+        readings = foreign,
+        reads_circuit = True,
+        reads_pools = ["electromigration"],
+        shape = "pool_check",
+        tags = ["manual"],
+    )
+    for program, foreign in [
+        ("electromigration", "voltages"),
+        ("hot_carriers", "voltages"),
+    ]
+]
+
+[
+    fails_to_build_test(
+        name = "tool_pool_%s_foreign_readings_refused_test" % program,
+        message = "%s_report, reads the \"%s\" readings, not \"%s\"" % (program, program, foreign),
+        target_under_test = ":tool_pool_%s_foreign_readings" % program,
+    )
+    for program, foreign in [
+        ("electromigration", "voltages"),
+        ("hot_carriers", "voltages"),
+    ]
+]
+
+# A tool's configuration is filled for each block only of a pool check that
+# plans its pool, with the estimates of its pool's planning, and its own
+# estimates only where a filler fills it.
+ledare_check_tool(
+    name = "tool_block_filler_without_pool",
+    block_filler = ":fixture_tool_bin",
+    config = ["parameters.txtpb"],
+    mnemonic = "LedareFixtureReport",
+    program = ":fixture_tool_bin",
+    readings = "voltages",
+    reads_circuit = True,
+    reads_pools = ["electromigration"],
+    shape = "pool_check",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "tool_block_filler_without_pool_refused_test",
+    message = "`block_filler` fills the configuration with the estimates of the pool that the tool plans",
+    target_under_test = ":tool_block_filler_without_pool",
+)
+
+ledare_check_tool(
+    name = "tool_estimates_without_filler",
+    estimates = ["//pdks/sky130A:estimated_licon_electromigration"],
+    mnemonic = "LedareFixtureReport",
+    program = ":fixture_tool_bin",
+    readings = "electromigration",
+    reads_circuit = True,
+    reads_pools = ["electromigration"],
+    shape = "pool_check",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "tool_estimates_without_filler_refused_test",
+    message = "`estimates` fill a configuration for each block, which requires `block_filler`",
+    target_under_test = ":tool_estimates_without_filler",
 )
 
 # A pool check's tool states the readings that its program reads.

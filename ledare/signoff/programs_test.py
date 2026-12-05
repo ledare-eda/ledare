@@ -24,6 +24,7 @@ from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import PdkError
 from ledare.runfiles import own_path
 from ledare.signoff import programs
+from ledare.signoff.readings_pb2 import PoolReadings
 from ledare.toolbox.signoff import config_files
 from ledare.toolbox.signoff.voltages import voltages_program
 
@@ -262,14 +263,15 @@ class RunTest(unittest.TestCase):
                     "--pdk=gf180mcuD",
                     "--descriptor={descriptor}",
                     "--block=//t:b",
-                    "--readings={empty}",
+                    "--readings={readings}",
                     f"--pool-answers={answers_files.path('gf180mcuD', 'pool')}",
                     f"--config={config_files.voltages('gf180mcuD')}",
                     f"--report={directory}",
                 ],
                 {
                     "circuit": package.SerializeToString(),
-                    "empty": b"",
+                    # Readings of the program's kind (`PoolReadings.kind`).
+                    "readings": PoolReadings(kind="voltages").SerializeToString(),
                     "descriptor": pdk_testing.load(
                         "gf180mcuD"
                     ).descriptor.SerializeToString(),
@@ -381,7 +383,11 @@ class RunTest(unittest.TestCase):
                         {
                             "circuit": package.SerializeToString(),
                             "descriptor": pdk.descriptor.SerializeToString(),
-                            "readings": b"",
+                            # Readings of the program's kind, which it holds
+                            # to its own before it reads the circuit.
+                            "readings": PoolReadings(
+                                kind="voltages"
+                            ).SerializeToString(),
                         },
                         ["report"],
                     )

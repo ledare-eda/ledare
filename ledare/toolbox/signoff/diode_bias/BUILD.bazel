@@ -290,6 +290,9 @@ check_fixtures(
         ],
     },
     pooled = {case: [pdk] for case, pdk in _REPORTED.items()},
+    # The kind refusal's test, which runs each family's program on its
+    # fixtures (//ledare/toolbox/signoff:kind_refusal_test).
+    visibility = ["//ledare/toolbox/signoff:__pkg__"],
 )
 
 # The diode bias's program and its test's verdict, on the program's reports

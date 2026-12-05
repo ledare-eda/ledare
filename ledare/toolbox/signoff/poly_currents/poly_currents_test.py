@@ -43,6 +43,7 @@ from ledare.signoff import (
     pool_program,
     pool_readings,
     programs,
+    readings_pb2,
 )
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.entering import Measured, Waveforms
@@ -467,13 +468,18 @@ def _run(hazard: str) -> poly_currents_report_pb2.PolyCurrentsReport:
         # Its readings, as its pools' target wrote them by the pool rules
         # that a block's are, written where its action would read them.
         readings = Path(directory) / "readings.binpb"
-        readings.write_bytes(
+        # Of the check's kind, as the readings action writes each check's
+        # file: the pools' target's files are the readings with their
+        # periods held whole, which state none (`PoolReadings.kind`).
+        stated = readings_pb2.PoolReadings.FromString(
             fixture_pools.readings(
                 "ledare/toolbox/signoff/poly_currents",
                 "nominal_90_gf180mcuD_pool",
                 hazard,
             )
         )
+        stated.kind = hazard
+        readings.write_bytes(stated.SerializeToString(deterministic=True))
         config_path = (
             config_files.poly_currents("gf180mcuD")
             if hazard == CURRENTS

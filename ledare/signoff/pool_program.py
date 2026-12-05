@@ -288,6 +288,7 @@ def run(
     limits: bool = False,
     in_process: bool = True,
     configs: Sequence[bytes | Path] = (),
+    kind: str | None = None,
 ) -> bytes:
     """The report's bytes that the program at `name`, a path in the
     runfiles, writes of `given`, the check's answers filled from the PDK
@@ -389,8 +390,17 @@ def run(
                 shared, cell, "cells", lambda: cell._library_bytes(pdk)
             )
         readings = given.readings
+        serialized = message or readings.message.SerializeToString
+        if kind is not None and message is None:
+            stated = type(readings.message)()
+            stated.CopyFrom(readings.message)
+            setattr(stated, "kind", kind)
+            serialized = stated.SerializeToString
         inputs["readings"] = _file(
-            shared, readings, "readings", message or readings.message.SerializeToString
+            shared,
+            readings,
+            "readings" if kind is None else f"readings_{kind}",
+            serialized,
         )
         # The parts apart, in the order that the check reads them: the
         # electromigration check's pool's, then the check's own. The

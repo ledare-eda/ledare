@@ -9,17 +9,18 @@ block's sign-off on a PDK").
 groups its entries into runs, one for each configured tool target that they
 name (the user's decision 21), and declares each run's actions in today's
 shape: the command lines, inputs, outputs and mnemonics that `layout_drc`,
-`layout_signoff`, `circuit_signoff` and `_pool_report` declared, and the
-electromigration check's planned answers that `_planned_answers` declared,
-under today's output names, so that each is the same action as before and a
+`layout_signoff`, `circuit_signoff` and `_pool_report` declared, under
+today's output names, so that each is the same action as before and a
 cache hit (decisions/signoff.md, "Every check of a layout is a build action
 that writes its report, ..."). The sign-off program's runs read the sign-off
-tool's own configuration since 2.17, under the same output names
-(proposals/pdk_packages.md, "Step 2's toolbox split").
+tool's own configuration since 2.17, and the pool checks' runs their tools'
+own since 2.14 to 2.16, the electromigration check's filled for each block
+by its tool's filler, under the same output names (proposals/pdk_packages.md,
+"Step 2's toolbox split").
 """
 
 load("//ledare/layout:layout.bzl", "LedareCircuitInfo", "LedareLayoutInfo", "drc_actions")
-load("//ledare/pdk:answers.bzl", "ANSWERS", "ANSWERS_TOOL_ATTR", "answers_action_files", "answers_inputs_from_pdk")
+load("//ledare/pdk:answers.bzl", "ANSWERS")
 load("//ledare/spec:simulation.bzl", "drawn_or_circuit")
 load(":block_info.bzl", "LedareBlockInfo", "check_process")
 load(":internal.bzl", "INTERNAL")
@@ -198,30 +199,48 @@ def _signoff_run(ctx, tool, drawn, stem, circuit_only):
     )
     return struct(report = report, files = None, outputs = [report])
 
-def _planned_answers(ctx, info, pdk, pdk_info, answers_set, prefix, planned):
-    """The block's own answers file of a planned set, as `_planned_answers` wrote it.
+def _block_config(ctx, tool, family, info, pdk, pdk_info, prefix):
+    """The block's own configuration of `tool`, which its `block_filler` fills.
 
-    `<prefix>_<set>_answers.binpb`, compiled once for every run that reads
-    it from the extraction's file of what the block takes of the estimates
-    that the pool's planning reads.
+    `<prefix>_<family>_config.binpb`: the tool's `config` filled from the
+    estimates that the planning of the pool that the tool plans reads, its
+    entry's, as the block takes them, which its extraction's file of them
+    gives, then from the tool's own `estimates`, each in their names' order,
+    as the electromigration check's answers file was compiled for each block
+    before (proposals/pdk_packages.md, "Step 2's toolbox split", 2.16). Why
+    not, in words, where the PDK lists no pool of the tool's kind.
     """
-    if answers_set in planned:
-        return planned[answers_set]
-    out = ctx.actions.declare_file("%s_%s_answers.binpb" % (prefix, answers_set))
-    inputs = answers_inputs_from_pdk(pdk_info, answers_set)
-    answers_action_files(
+    pools = [pool for pool in pdk_info.pools if pool.kind == tool.plans_pool]
+    if not pools:
+        return "it plans the %s pool, which %s lists none of" % (tool.plans_pool, pdk_info.name)
+    names = {name: True for name in pools[0].estimates}
+    planned = [
+        est.file
+        for est in sorted(pdk_info.estimates, key = lambda est: est.name)
+        if est.name in names
+    ]
+    estimates = [est.file for est in tool.estimates]
+    config = tool.config.to_list()
+    taken = info.estimates[pdk]["planned"]
+    taken_files = [taken] if taken else []
+    out = ctx.actions.declare_file("%s_%s_config.binpb" % (prefix, family))
+    single_cpu_action(
         ctx,
-        out,
-        descriptor = inputs.descriptor,
-        signoff = inputs.signoff,
-        estimates = inputs.estimates,
-        planned = inputs.planned,
-        taken = info.estimates[pdk]["planned"],
+        runner = tool.block_filler,
+        args = ["--pdk=" + pdk_info.name] +
+               ["--config=" + f.path for f in config] +
+               ["--planned=" + f.path for f in planned] +
+               ["--estimate=" + f.path for f in estimates] +
+               ["--taken-estimates=" + f.path for f in taken_files] +
+               ["--out=" + out.path],
+        inputs = config + planned + estimates + taken_files,
+        outputs = [out],
+        mnemonic = "Ledare" + "".join([word.capitalize() for word in family.split("_")]) + "Config",
+        progress_message = "Filling the %s check's configuration of %%{label} from what it takes of the PDK package's estimates" % family.replace("_", " "),
     )
-    planned[answers_set] = out
     return out
 
-def _pool_check_run(ctx, tool, family, info, found, pdk, prefix, stem, planned):
+def _pool_check_run(ctx, tool, family, info, found, pdk, prefix, stem):
     """A pool check's action, with `_pool_report`'s command line and output.
 
     Of the check that reads the readings of `family`, its tool's `readings`,
@@ -246,15 +265,16 @@ def _pool_check_run(ctx, tool, family, info, found, pdk, prefix, stem, planned):
     if not readings:
         return refuse("the pool's readings have no file of %s" % family)
 
-    # The answers files that the check's program reads: its own set's, the
-    # block's own where planning reads it, and the pool's programs', but of
-    # the check that plans the pool.
+    # The answers files that the check's program reads: its own set's, and
+    # the pool's programs', but of the check that plans the pool. A set that
+    # a block's planning fills is no tool's since 2.16: a tool's
+    # `block_filler` fills its configuration for each block (`_block_config`).
     answers = []
     if tool.answers_set:
         if tool.answers_set not in ANSWERS:
             return refuse("its answers' set %r is none of Ledare's (%s)" % (tool.answers_set, ", ".join(sorted(ANSWERS))))
         if ANSWERS[tool.answers_set].planned:
-            answers = [_planned_answers(ctx, info, pdk, pdk_info, tool.answers_set, prefix, planned)]
+            return refuse("its answers' set %r is filled for each block, which a tool's `block_filler` does of its configuration" % tool.answers_set)
         elif tool.answers_set in pdk_info.answers:
             answers = [pdk_info.answers[tool.answers_set]]
         else:
@@ -274,8 +294,15 @@ def _pool_check_run(ctx, tool, family, info, found, pdk, prefix, stem, planned):
 
     # Toolbox checks that no longer use the transitional `answers_set` or
     # `reads_signoff` read their compiled configuration files directly via
-    # `--config`, in the tool's declared order.
-    config_files = [] if tool.answers_set or tool.reads_signoff else tool.config.to_list()
+    # `--config`, in the tool's declared order; one whose tool fills it for
+    # each block, the block's own (`_block_config`).
+    if tool.block_filler:
+        filled = _block_config(ctx, tool, family, info, pdk, pdk_info, prefix)
+        if type(filled) == "string":
+            return refuse(filled)
+        config_files = [filled]
+    else:
+        config_files = [] if tool.answers_set or tool.reads_signoff else tool.config.to_list()
 
     # What the check reads of the block's spec and the pool, its readings,
     # in place of them, and, of a check whose readings hold the activities'
@@ -420,7 +447,6 @@ def _signoff_reports_impl(ctx):
         for key, entry in listed.entries.items()
     }
 
-    planned = {}
     runs = []
     families = {}
 
@@ -432,7 +458,7 @@ def _signoff_reports_impl(ctx):
         elif tool.shape == "signoff":
             made = _signoff_run(ctx, tool, found.drawn, stem, circuit_only)
         else:
-            made = _pool_check_run(ctx, tool, family, info, found, pdk, prefix, stem, planned)
+            made = _pool_check_run(ctx, tool, family, info, found, pdk, prefix, stem)
         run = struct(
             tool = tool.label,
             shape = tool.shape,
@@ -495,7 +521,7 @@ def _signoff_reports_impl(ctx):
 # have a circuit's mode, for the entries that the list answers so.
 signoff_reports = rule(
     implementation = _signoff_reports_impl,
-    attrs = dict(ANSWERS_TOOL_ATTR, **{
+    attrs = {
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
         # The block's `name_<pdk>_schematic_circuit`, in the place of
         # `layout`, of a sweep's variant that draws no layout.
@@ -514,7 +540,7 @@ signoff_reports = rule(
         "prefix": attr.string(mandatory = True),
         # The pools' readings, `name_<pdk>_electromigration_readings`.
         "readings": attr.label(providers = [LedareReadingsInfo]),
-    }),
+    },
 )
 
 def _signoff_report_impl(ctx):

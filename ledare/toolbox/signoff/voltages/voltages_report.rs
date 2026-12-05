@@ -41,7 +41,7 @@ use signoff_pool_program::{
 };
 use signoff_readings::{Class, Plots, PoolReadings, Raised, Readings};
 use signoff_voltages::{Fault, Filled, Late};
-use toolbox_pool_config::arguments_with_config;
+use toolbox_pool_config::{arguments_with_config, held_kind};
 use voltages_config_rust_proto::ledare::VoltagesConfig;
 
 /// What the program takes beside what every pool check's does and `--config`.
@@ -78,6 +78,8 @@ fn report(given: &Arguments, config_path: &Path, plots: &Plots) -> Result<(), Ra
     let package: Package = message(&given.circuit)?;
     let limits = limited(pdk, &message::<DescriptorAnswers>(&given.pool_answers)?)?;
     let readings: PoolReadings = message(&given.readings)?;
+    // Readings of the check's own kind alone (`held_kind`).
+    held_kind("voltages", &readings.kind)?;
     let config: VoltagesConfig = message(config_path)?;
     let empty = pdk_rust_proto::ledare::Voltages::default();
     let filled = Filled {

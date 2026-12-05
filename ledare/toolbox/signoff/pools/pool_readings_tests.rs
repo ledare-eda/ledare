@@ -445,7 +445,7 @@ fn a_dc_state_twice_at_one_condition_is_every_checks_error() {
     };
     assert_eq!(found.len(), READERS.len());
     for ((check, reads), file) in READERS.iter().zip(&found) {
-        let bytes = file.encode();
+        let bytes = unkinded(check, file.encode());
         if *check == "hot_carriers" {
             assert_eq!(
                 HotCarriersReadings::decode_from_slice(&bytes).expect("the hot carriers'"),
@@ -679,7 +679,7 @@ fn readings_with(
         },
         children,
     )?;
-    Ok(found.iter().map(Written::encode).collect())
+    Ok(unkinded_all(&found))
 }
 
 /// What every check's readings have of the mirror's spec, `hooks`', but the
@@ -1026,7 +1026,11 @@ fn a_result_that_the_pool_lacks_is_each_readers_failure() {
             |_| None,
             &BTreeMap::new(),
         )?;
-        Ok(found.iter().map(Written::encode).collect())
+        Ok(found
+            .iter()
+            .zip(&checks)
+            .map(|(written, check)| unkinded(check, written.encode()))
+            .collect())
     };
     let failed = |class: &str, words: &str| PoolReadings {
         read: true,
@@ -1153,7 +1157,7 @@ fn readings_apart(given: &Given, hooks: &Fixed, scratch: &Scratch) -> Vec<Vec<u8
         &targets(&[("XB", "//t:b"), ("XA", "//t:a")]),
     )
     .expect("the readings");
-    found.iter().map(Written::encode).collect()
+    unkinded_all(&found)
 }
 
 /// `readings`, a repeated field of a file's, each period that names its
@@ -1378,7 +1382,7 @@ fn grouping_reports_nothing_where_the_pool_fails_to_bind() {
                 &BTreeMap::new(),
             )
             .expect("the readings");
-            found.iter().map(Written::encode).collect()
+            unkinded_all(&found)
         };
         let found = read(false);
         assert_eq!(found, read(true), "{missing:?}");
@@ -1565,7 +1569,7 @@ fn an_activity_twice_is_the_hot_carrier_checks_alone() {
         &targets(&[("XB", "//t:b"), ("XA", "//t:a")]),
     )
     .expect("the readings");
-    let found: Vec<Vec<u8>> = found.iter().map(Written::encode).collect();
+    let found: Vec<Vec<u8>> = unkinded_all(&found);
     for k in [0, 1, 2, 4, 5, 6, 7, 8] {
         assert_eq!(found[k], whole[k], "{}'s file", READERS[k].0);
     }
@@ -1715,7 +1719,11 @@ impl Program {
         };
         let files = READERS
             .iter()
-            .map(|(check, _)| std::fs::read(self.at(&format!("out/{check}.binpb"))).ok())
+            .map(|(check, _)| {
+                std::fs::read(self.at(&format!("out/{check}.binpb")))
+                    .ok()
+                    .map(|bytes| unkinded(check, bytes))
+            })
             .collect();
         (ran, files)
     }
@@ -1729,6 +1737,33 @@ impl Program {
             .map(|file| file.expect("each check's file"))
             .collect()
     }
+}
+
+/// `bytes`, a check's file as the readings program writes it, without its
+/// last field, its kind, which it holds to `check` (`PoolReadings.kind`, of
+/// the hot carrier check `HotCarriersReadings.kind`), so that the tests
+/// hold the rest of the file as they held it before readings stated their
+/// kind.
+fn unkinded(check: &str, bytes: Vec<u8>) -> Vec<u8> {
+    let number = if check == "hot_carriers" { 5 } else { 12 };
+    let mut kind = Vec::new();
+    signoff_prepared::upb_maps::delimited(number, check.as_bytes(), &mut kind);
+    assert!(
+        bytes.ends_with(&kind),
+        "{check}'s file ends with its kind, field {number}"
+    );
+    bytes[..bytes.len() - kind.len()].to_vec()
+}
+
+/// Each of `found`, the checks' readings in `READERS`' order, as its file
+/// holds it, without its kind (`unkinded`).
+fn unkinded_all(found: &[Written]) -> Vec<Vec<u8>> {
+    assert_eq!(found.len(), READERS.len(), "a file of each check");
+    found
+        .iter()
+        .zip(READERS)
+        .map(|(written, (check, _))| unkinded(check, written.encode()))
+        .collect()
 }
 
 /// The bytes of a message's first field, its tag, its length and its
@@ -2086,14 +2121,18 @@ fn entry_names(directory: &Path) -> Vec<String> {
     found
 }
 
-/// Writes `written` to files inside `directory` using `Written::write_to`
-/// and reads those files back, exercising the file-to-file streaming path.
+/// Writes `written`, the checks' readings in `READERS`' order, to files
+/// inside `directory` using `Written::write_to` and reads those files back,
+/// each without its kind (`unkinded`), exercising the file-to-file streaming
+/// path.
 fn streamed_bytes(written: &[Written], directory: &Path) -> Vec<Vec<u8>> {
     std::fs::create_dir_all(directory).expect("the output directory");
+    assert_eq!(written.len(), READERS.len(), "a file of each check");
     written
         .iter()
+        .zip(READERS)
         .enumerate()
-        .map(|(k, file)| {
+        .map(|(k, (file, (check, _)))| {
             let path = directory.join(format!("check_{k}.binpb"));
             let mut out = std::io::BufWriter::with_capacity(
                 spool::COPY_BUFFER_BYTES,
@@ -2102,7 +2141,7 @@ fn streamed_bytes(written: &[Written], directory: &Path) -> Vec<Vec<u8>> {
             file.write_to(&mut out).expect("stream output");
             std::io::Write::flush(&mut out).expect("flush output");
             drop(out);
-            std::fs::read(&path).expect("read output")
+            unkinded(check, std::fs::read(&path).expect("read output"))
         })
         .collect()
 }
@@ -2292,13 +2331,13 @@ fn spooled_readings_match_in_memory_byte_for_byte() {
         let actual = streamed_bytes(&spooled, &scratch.0.join("out"));
         assert_eq!(actual, expected);
         // `Written::encode` also produces identical bytes.
-        assert_eq!(
-            spooled.iter().map(Written::encode).collect::<Vec<_>>(),
-            expected
-        );
+        assert_eq!(unkinded_all(&spooled), expected);
         drop(spooled);
         assert_eq!(
-            std::fs::read(&collision_path).expect("colliding output survives drop"),
+            unkinded(
+                READERS[1].0,
+                std::fs::read(&collision_path).expect("colliding output survives drop")
+            ),
             expected[1]
         );
     }

@@ -434,7 +434,7 @@ no_dependency_test(
         # The drawing program carries the lowering's program (`lower`).
         "//ledare/layout/draw",
         "//ledare/signoff/symmetry:mirror",
-        "//ledare/signoff/electromigration",
+        "//ledare/toolbox/signoff/electromigration:electromigration_program",
         "//pdks/gf180mcuD:gf180mcuD_library",
         "//pdks/sky130A:sky130A_library",
         "//ledare/spec",
@@ -1149,6 +1149,7 @@ py_test(
     python_version = PYTHON_VERSION,
     deps = [
         ":programs",
+        ":readings_py_pb2",
         "//ledare:runfiles",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
@@ -1537,7 +1538,9 @@ _POOL_CHECK_SOURCES = [":rust_sources"] + [
     "//ledare/toolbox/signoff/%s:rust_sources" % package
     for package in [
         "diode_bias",
+        "electromigration",
         "high_voltage_wells",
+        "hot_carriers",
         "poly_currents",
         "resistor_currents",
         "voltages",
@@ -1650,10 +1653,10 @@ py_library(
 # them the same reruns no report (proposals/done/layout_in_rust.md, step
 # 16c); and the readings' program does link them, so that the test can tell.
 _READING_REPORTS = [
-    "//ledare/signoff/electromigration:electromigration_report",
-    "//ledare/signoff/hot_carriers:hot_carriers_report",
     "//ledare/toolbox/signoff/diode_bias:diode_bias_report",
+    "//ledare/toolbox/signoff/electromigration:electromigration_report",
     "//ledare/toolbox/signoff/high_voltage_wells:high_voltage_wells_report",
+    "//ledare/toolbox/signoff/hot_carriers:hot_carriers_report",
     "//ledare/toolbox/signoff/poly_currents:narrow_poly_report",
     "//ledare/toolbox/signoff/poly_currents:poly_currents_report",
     "//ledare/toolbox/signoff/resistor_currents:preferred_resistor_currents_report",
@@ -2214,7 +2217,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":fixture_reading_rust",
-    data = ["//ledare/signoff/electromigration:reading_fixtures"],
+    data = ["//ledare/toolbox/signoff/electromigration:reading_fixtures"],
     edition = RUST_EDITION,
 )
 
@@ -2570,6 +2573,9 @@ check_fixtures(
         for case in _CONFORMANCE_CASES
         for pdk in PDKS
     ],
+    # The poly checks' fixture, on which the toolbox's test of the programs'
+    # refusal of another check's readings runs them.
+    visibility = ["//ledare/toolbox/signoff:__pkg__"],
 )
 
 # The fixtures of the suite's checks that read simulations, whose Python it
@@ -2640,7 +2646,6 @@ py_library(
             "//ledare/pdk:testing",
             "//ledare/quantity",
             "//ledare/signoff/drc:klayout_report",
-            "//ledare/signoff/electromigration",
             "//ledare/signoff/electromigration:limits",
             "//ledare/signoff/high_voltage_wells:high_voltage_wells_report_py_pb2",
             "//ledare/signoff/lvs:lvs_report_py_pb2",
@@ -2652,6 +2657,7 @@ py_library(
             "//ledare/signoff/voltages:voltages_report_py_pb2",
             "//ledare/spec:conditions",
             "//ledare/toolbox/drc:drc_check",
+            "//ledare/toolbox/signoff/electromigration:electromigration_program",
             "//ledare/toolbox/signoff/poly_currents:poly_currents_constants",
             PDK_TARGETS[pdk].signoff_lib,
             PDK_TARGETS[pdk].physical_verification,

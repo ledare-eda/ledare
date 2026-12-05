@@ -11,8 +11,10 @@ use std::ffi::OsString;
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::PathBuf;
 
+use ledare_literals::quoted;
 use signoff_command::{Help, Option_, Stored, Style, Table, parse_table, refusal_table};
 use signoff_pool_program::{Arguments, Takes, Usage};
+use signoff_readings::{Class, Raised};
 
 const STYLE: Style = Style {
     help: Help::None,
@@ -152,9 +154,58 @@ pub fn arguments_with_config(
     Ok((found, configs))
 }
 
+/// Refuses `found`, the kind that a readings file states
+/// (`PoolReadings.kind`, or of the hot carrier check's file
+/// `HotCarriersReadings.kind`), unless it is `expected`, the readings that
+/// the program reads, its tool's `readings` (proposals/pdk_packages.md,
+/// "Step 2's toolbox split", What is left to decide, 2): a file of another
+/// check's readings, of the same message, would hold nothing that the
+/// program reads, and it would pass with nothing checked, which no tool's
+/// `readings` can stop where a wrapper of the program hides it; a file of
+/// no kind, as one written before readings stated theirs, alike. A
+/// ValueError, which fails the action.
+pub fn held_kind(expected: &str, found: &str) -> Result<(), Raised> {
+    if found == expected {
+        return Ok(());
+    }
+    let words = if found.is_empty() {
+        format!(
+            "the readings state no kind: the program reads the {} check's readings, \
+             which the pools' readings program writes of that kind",
+            quoted(expected)
+        )
+    } else {
+        format!(
+            "the readings are the {} check's, not the {} check's that the program reads",
+            quoted(found),
+            quoted(expected)
+        )
+    };
+    Err(Raised::new(Class::ValueError, words))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn holds_a_readings_files_kind_to_the_programs() {
+        assert_eq!(held_kind("voltages", "voltages"), Ok(()));
+        let missing = held_kind("voltages", "").unwrap_err();
+        assert_eq!(missing.class, Class::ValueError);
+        assert_eq!(
+            missing.words,
+            "the readings state no kind: the program reads the 'voltages' check's readings, \
+             which the pools' readings program writes of that kind"
+        );
+        let other = held_kind("hot_carriers", "electromigration").unwrap_err();
+        assert_eq!(other.class, Class::ValueError);
+        assert_eq!(
+            other.words,
+            "the readings are the 'electromigration' check's, not the 'hot_carriers' check's \
+             that the program reads"
+        );
+    }
 
     fn os(args: &[&str]) -> Vec<OsString> {
         args.iter().map(OsString::from).collect()

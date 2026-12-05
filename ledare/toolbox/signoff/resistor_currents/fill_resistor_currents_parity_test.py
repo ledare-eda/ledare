@@ -167,8 +167,15 @@ def _run_report(
     program: str, config_path: Path
 ) -> resistor_currents_report_pb2.ResistorCurrentsReport:
     spec = loaded_spec(GF180)
+    # The readings of the check of the program's hazard, of its kind, as the
+    # readings action writes each check's file.
+    hazard = (
+        preferred_resistor_currents_program.HAZARD
+        if program == preferred_resistor_currents_program.PROGRAM
+        else resistor_currents_program.HAZARD
+    )
     readings = pool_readings.of_spec(
-        spec, "//t", "gf180mcuD", "resistor_currents", currents=_made_up_currents
+        spec, "//t", "gf180mcuD", hazard, currents=_made_up_currents
     ).complete()
     found = programs.run(
         program,

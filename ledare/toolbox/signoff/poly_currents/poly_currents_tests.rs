@@ -358,7 +358,7 @@ fn many_dc_states_found_in_linear_time() {
 // report, which lists them all.
 
 /// The package whose generator draws the cells.
-const FIXTURES: &str = "ledare/signoff/electromigration";
+const FIXTURES: &str = "ledare/toolbox/signoff/electromigration";
 
 /// The typical corner and the nominal supply at 125 °C, as a condition's
 /// description names them (testing.py's `TT`).

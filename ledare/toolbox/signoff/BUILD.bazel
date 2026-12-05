@@ -24,7 +24,9 @@ exports_files(
 
 # Command-line parsing shared by toolbox pool-check programs that take
 # `--config=<path>` in place of `--answers` and `--signoff`
-# (proposals/pdk_packages.md, "Step 2's toolbox split", 2.14).
+# (proposals/pdk_packages.md, "Step 2's toolbox split", 2.14), and the
+# refusal of a readings file of another kind than the program's
+# (`held_kind`, 2.16).
 rust_library(
     name = "pool_config_rust",
     srcs = ["pool_config.rs"],
@@ -33,7 +35,9 @@ rust_library(
     edition = RUST_EDITION,
     visibility = ["//ledare/toolbox/signoff:__subpackages__"],
     deps = [
+        "//ledare:literals_rust",
         "//ledare/signoff:pool_program_rust",
+        "//ledare/signoff:readings_rust",
         "//ledare/signoff/command",
     ],
 )
@@ -44,6 +48,57 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":pool_config_rust",
     edition = RUST_EDITION,
+)
+
+# Every pool family's program refuses a readings file whose kind is missing
+# or another check's (`held_kind`): each run as its action runs it on a
+# fixture of its check (kind_refusal_test.rs).
+_KIND_REFUSAL_FILES = {
+    "CONFORMANCE_FIXTURES": "//ledare/signoff:conformance_fixture_files",
+    "DIODE_BIAS_FIXTURES": "//ledare/toolbox/signoff/diode_bias:fixtures",
+    "DIODE_BIAS_PROGRAM": "//ledare/toolbox/signoff/diode_bias:diode_bias_report_program",
+    "ELECTROMIGRATION_FIXTURES": "//ledare/toolbox/signoff/electromigration:fixtures",
+    "ELECTROMIGRATION_PROGRAM": "//ledare/toolbox/signoff/electromigration:electromigration_report_program",
+    "GF180MCUD_DIODE_BIAS_CONFIG": "//pdks/gf180mcuD:gf180mcuD_diode_bias_binpb",
+    "GF180MCUD_ELECTROMIGRATION_CONFIG": "//ledare/toolbox/signoff/electromigration:gf180mcuD_filled_config",
+    "GF180MCUD_HOT_CARRIERS_CONFIG": "//pdks/gf180mcuD:gf180mcuD_hot_carriers_config",
+    "GF180MCUD_NARROW_POLY_CONFIG": "//pdks/gf180mcuD:gf180mcuD_narrow_poly_config",
+    "GF180MCUD_POLY_CURRENTS_CONFIG": "//pdks/gf180mcuD:gf180mcuD_poly_currents_config",
+    "GF180MCUD_POOL_ANSWERS": "//pdks/gf180mcuD:gf180mcuD_pool_answers",
+    "GF180MCUD_RESISTOR_CURRENTS_CONFIG": "//pdks/gf180mcuD:gf180mcuD_resistor_currents_config",
+    "GF180MCUD_VOLTAGES_CONFIG": "//pdks/gf180mcuD:gf180mcuD_voltages_config",
+    "HIGH_VOLTAGE_WELLS_FIXTURES": "//ledare/toolbox/signoff/high_voltage_wells:fixtures",
+    "HIGH_VOLTAGE_WELLS_PROGRAM": "//ledare/toolbox/signoff/high_voltage_wells:high_voltage_wells_report_program",
+    "HOT_CARRIERS_FIXTURES": "//ledare/toolbox/signoff/hot_carriers:fixtures",
+    "HOT_CARRIERS_PROGRAM": "//ledare/toolbox/signoff/hot_carriers:hot_carriers_report_program",
+    "NARROW_POLY_PROGRAM": "//ledare/toolbox/signoff/poly_currents:narrow_poly_report_program",
+    "POLY_CURRENTS_PROGRAM": "//ledare/toolbox/signoff/poly_currents:poly_currents_report_program",
+    "PREFERRED_RESISTOR_CURRENTS_PROGRAM": "//ledare/toolbox/signoff/resistor_currents:preferred_resistor_currents_report_program",
+    "RESISTOR_CURRENTS_FIXTURES": "//ledare/toolbox/signoff/resistor_currents:fixtures",
+    "RESISTOR_CURRENTS_PROGRAM": "//ledare/toolbox/signoff/resistor_currents:resistor_currents_report_program",
+    "SKY130A_HIGH_VOLTAGE_WELLS_CONFIG": "//pdks/sky130A:sky130A_high_voltage_wells_binpb",
+    "SKY130A_POOL_ANSWERS": "//pdks/sky130A:sky130A_pool_answers",
+    "VOLTAGES_FIXTURES": "//ledare/toolbox/signoff/voltages:fixtures",
+    "VOLTAGES_PROGRAM": "//ledare/toolbox/signoff/voltages:voltages_report_program",
+}
+
+rust_test(
+    name = "kind_refusal_test",
+    size = "small",
+    srcs = ["kind_refusal_test.rs"],
+    args = ["--test-threads=1"],
+    data = sorted({label: True for label in _KIND_REFUSAL_FILES.values()}),
+    edition = RUST_EDITION,
+    env = {
+        variable: ("$(rlocationpaths %s)" if variable.endswith("_FIXTURES") else "$(rlocationpath %s)") % label
+        for variable, label in _KIND_REFUSAL_FILES.items()
+    },
+    deps = [
+        "//ledare/signoff:passive_corner_reports",
+        "//ledare/signoff:readings_rust_proto",
+        "//ledare/signoff/hot_carriers:channel_readings_rust_proto",
+        "@crates//:buffa",
+    ],
 )
 
 # Each PDK's compiled toolbox check configuration files, where a test that
@@ -63,6 +118,8 @@ py_library(
             "preferred_resistor_currents_config",
             "poly_currents_config",
             "narrow_poly_config",
+            "hot_carriers_config",
+            "electromigration_config",
         )
         if hasattr(targets, field)
     ],
@@ -90,7 +147,7 @@ alias(
 
 alias(
     name = "electromigration_report",
-    actual = "//ledare/signoff/electromigration:electromigration_report",
+    actual = "//ledare/toolbox/signoff/electromigration:electromigration_report",
 )
 
 alias(
@@ -125,7 +182,7 @@ alias(
 
 alias(
     name = "hot_carriers_report",
-    actual = "//ledare/signoff/hot_carriers:hot_carriers_report",
+    actual = "//ledare/toolbox/signoff/hot_carriers:hot_carriers_report",
 )
 
 alias(

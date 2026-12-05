@@ -12,7 +12,7 @@ Re-exported from `//ledare:pdk.bzl` so a PDK package needs one `load`.
 """
 
 load("@protobuf//bazel/common:proto_info.bzl", "ProtoInfo")
-load("//ledare/signoff:program.bzl", "LedareProgramInfo", _PdkCheckProgramInfo = "PdkCheckProgramInfo")
+load("//ledare/signoff:program.bzl", _PdkCheckProgramInfo = "PdkCheckProgramInfo")
 load("//third_party/drc:defs.bzl", "DrcConfigInfo")
 load("//tools/proto:binary_proto.bzl", "binary_proto_action")
 
@@ -129,23 +129,6 @@ ESTIMATE_ANSWER_FIELDS = (
 
 POOL_KINDS = ["electromigration", "channel"]
 
-# Ledare's pool checks' programs still in `ledare/signoff`, by the target that
-# builds each one's executable, and the readings of the pool that each reads.
-# Programs that have moved to `ledare/toolbox/signoff` state their readings on
-# `PdkCheckProgramInfo` (`check_program`) instead; step 2's 2.14 to 2.16 move
-# each remaining family into the toolbox and drop its entry here. A
-# `pool_check` tool around one of them states its readings and no other, as a
-# program given another check's readings, of the same message, would find
-# nothing in them and pass with nothing checked. The program is known through
-# aliases and through Ledare's `exec_program` symlinks (`LedareProgramInfo` /
-# `PdkCheckProgramInfo`); another wrapper of the executable hides it, which
-# only the readings file stating its kind and the program refusing another's
-# would close, at a family's rerun (2.16).
-_LEDARE_POOL_PROGRAMS = {
-    Label("//ledare/signoff/electromigration:electromigration_report"): "electromigration",
-    Label("//ledare/signoff/hot_carriers:hot_carriers_report"): "hot_carriers",
-}
-
 # The readings that the pools' readings program writes, a file of each
 # (`//ledare/toolbox/signoff:pool_readings`, of each key of `_POOL_CHECKS` in
 # ledare/ledare.bzl, which holds them equal) that a tool of the PDK's list
@@ -219,11 +202,13 @@ PdkCheckToolInfo = provider(
         "adapter_mnemonic": "Bazel action mnemonic for the adapter action, or empty string.",
         "adapter_progress_message": "Bazel progress message for the adapter action, or empty string.",
         "answers_set": "Transitional `ANSWERS` set name for block-specific planned answers, or empty string.",
+        "block_filler": "Of a `pool_check` that plans its pool, DefaultInfo.files_to_run of the program that fills the tool's `config` for each block, which a block's sign-off reports run and give the run's output in place of `config`; None otherwise.",
         "circuit_mnemonic": "Bazel action mnemonic for circuit-only mode, or empty string.",
         "circuit_mode": "Whether this tool can run on a schematic circuit without a layout.",
         "circuit_progress_message": "Bazel progress message for circuit-only mode, or empty string.",
         "config": "Depset of configuration Files passed to this tool.",
         "decks": "DrcConfigInfo of the configured DRC decks (`shape = \"drc\"`), or None.",
+        "estimates": "Of a tool with a `block_filler`, the `PdkEstimateInfo`s of the PDK package's estimates that fill its configuration after those that its pool's planning reads, in their names' order; empty otherwise.",
         "label": "Canonical Label of the `ledare_check_tool` target.",
         "memory_mb": "Memory reservation in MB as the tool states it: 512 or 1024, or 0 for the runner's default, 512; a block's sign-off reports fault the run of a tool that states another, so that no other run fails with it.",
         "mnemonic": "Bazel action mnemonic for this tool's primary action.",
@@ -553,18 +538,40 @@ def _ledare_check_tool_impl(ctx):
                     pool,
                     ", ".join(reads_pools),
                 ))
+
+        # The program states the readings that it reads, as each of the
+        # toolbox's does (`check_program`), forwarded through Ledare's
+        # `exec_program`; a program that states none, as a PDK's own wrapper,
+        # is held at its run alone, where every pool family's program
+        # refuses a readings file whose kind is missing or another's
+        # (`PoolReadings.kind`; proposals/pdk_packages.md, "Step 2's toolbox
+        # split", What is left to decide, 2).
         program = ctx.attr.program
         if PdkCheckProgramInfo in program:
             owner = program[PdkCheckProgramInfo].program
             own = program[PdkCheckProgramInfo].readings
-        else:
-            if LedareProgramInfo in program:
-                owner = program[LedareProgramInfo].builder
-            else:
-                owner = program[DefaultInfo].files_to_run.executable.owner
-            own = _LEDARE_POOL_PROGRAMS.get(owner)
-        if own and own != readings:
-            fail("%s: its program, Ledare's %s, reads the %r readings, not %r" % (ctx.label, owner, own, readings))
+            if own != readings:
+                fail("%s: its program, Ledare's %s, reads the %r readings, not %r" % (ctx.label, owner, own, readings))
+
+    # A configuration filled for each block, with the estimates of the pool
+    # that the tool plans as the block takes them, and then the tool's own:
+    # the electromigration check's (proposals/pdk_packages.md, "Step 2's
+    # toolbox split", 2.16).
+    estimates = [target[PdkEstimateInfo] for target in ctx.attr.estimates]
+    if ctx.attr.block_filler != None:
+        if shape != "pool_check" or not plans_pool:
+            fail("%s: `block_filler` fills the configuration with the estimates of the pool that the tool plans: it requires shape \"pool_check\" and `plans_pool`" % ctx.label)
+        if not ctx.files.config:
+            fail("%s: `block_filler` fills the tool's `config`, which is empty" % ctx.label)
+        for est in estimates:
+            if est.fills != "signoff":
+                fail("%s: estimate %r fills %r, not \"signoff\"" % (ctx.label, est.name, est.fills))
+            if est.plans:
+                fail("%s: estimate %r is one that a pool's planning reads, which the block filler takes from the pool's entry, as the block takes it" % (ctx.label, est.name))
+            if est.answers != readings:
+                fail("%s: estimate %r answers %r, not the tool's %r" % (ctx.label, est.name, est.answers, readings))
+    elif estimates:
+        fail("%s: `estimates` fill a configuration for each block, which requires `block_filler`" % ctx.label)
 
     return [
         DefaultInfo(files = depset(ctx.files.config)),
@@ -573,11 +580,13 @@ def _ledare_check_tool_impl(ctx):
             adapter_mnemonic = adapter_mnemonic,
             adapter_progress_message = adapter_progress_message,
             answers_set = answers_set,
+            block_filler = ctx.attr.block_filler[DefaultInfo].files_to_run if ctx.attr.block_filler != None else None,
             circuit_mnemonic = circuit_mnemonic,
             circuit_mode = ctx.attr.circuit_mode,
             circuit_progress_message = circuit_progress_message,
             config = depset(ctx.files.config),
             decks = ctx.attr.decks[DrcConfigInfo] if ctx.attr.decks != None else None,
+            estimates = sorted(estimates, key = lambda est: est.name),
             label = ctx.label,
             memory_mb = ctx.attr.memory_mb,
             mnemonic = mnemonic,
@@ -618,6 +627,11 @@ shapes: `drc`, `signoff`, and `pool_check`.
         "answers_set": attr.string(
             doc = "Transitional `ANSWERS` set name for per-block planned answers, if any.",
         ),
+        "block_filler": attr.label(
+            executable = True,
+            cfg = "exec",
+            doc = "Of a `pool_check` that plans its pool: the program that fills the tool's `config` for each block, which a block's sign-off reports run once a block (`--pdk`, `--config` of each of `config`, `--planned` of each estimate of the pool's entry, `--estimate` of each of `estimates`, `--taken-estimates` of the block's file of what it takes of the planned ones, `--out`) and give the run's output in place of `config`.",
+        ),
         "circuit_mnemonic": attr.string(
             doc = "Bazel action mnemonic for circuit-only mode (`shape = \"signoff\"` with `circuit_mode = True`).",
         ),
@@ -635,6 +649,10 @@ shapes: `drc`, `signoff`, and `pool_check`.
         "decks": attr.label(
             providers = [DrcConfigInfo],
             doc = "DRC deck configuration (`DrcConfigInfo` from `drc_config` in `//third_party/drc:defs.bzl`) read by the runner (required for `shape = \"drc\"`, refused otherwise). Separate from `config`, which only the judge reads.",
+        ),
+        "estimates": attr.label_list(
+            providers = [PdkEstimateInfo],
+            doc = "Of a tool with a `block_filler`: the PDK package's `ledare_estimate` targets that fill its configuration after the planned ones of its pool, each filling `\"signoff\"`, answering the tool's `readings` and read by no pool's planning.",
         ),
         "memory_mb": attr.int(
             default = 0,

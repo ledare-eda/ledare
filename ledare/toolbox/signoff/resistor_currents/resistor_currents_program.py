@@ -60,6 +60,7 @@ def measuring(
                 # pool never raises.
                 pool_measuring.ERRORS,
                 configs=(answer.SerializeToString(),),
+                kind=hazard,
             )
         )
 
