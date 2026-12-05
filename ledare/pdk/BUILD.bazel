@@ -1027,6 +1027,7 @@ py_test(
 # Ledare's simulation model copy (`models_root`) and runs ngspice under
 # `klu_refine=apply klu_refine_debug`. Fails if ngspice lowers any drawable
 # cell to a device type outside the examined 14-device allowlist (`scope=off`).
+# Measured 2 s uncached on Linux x86_64.
 py_test(
     name = "klu_refine_lowering_test",
     size = "small",

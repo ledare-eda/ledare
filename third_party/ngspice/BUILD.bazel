@@ -94,8 +94,9 @@ py_test(
 # branches (bsim4v5 rbodyMod, bsim4v6 gdpr/gspr, dio rs), independent
 # forced-source two-PMOS grid, DC-only isolation, opt-in nonlinear KCL/KVL guard
 # (`klu_refine_kcl=off|on`, echoed as `kcl=off|on` under `klu_refine_debug`),
-# quiet default, the error message for unknown option values, and SPARSE
-# pass-through.
+# quiet default, the error message for unknown option values, SPARSE
+# pass-through, and the v6 review's known limit (rounding in the right-hand
+# side). Measured 7 s uncached on Linux x86_64.
 py_test(
     name = "klu_refine_test",
     size = "small",
@@ -126,11 +127,13 @@ py_test(
     deps = ["@rules_python//python/runfiles"],
 )
 
-# Static source guard over the patched @ngspice sources: fails if any DC load
-# path of any in-scope device type contains a raw matrix write outside
+# Textual source guard over the patched @ngspice sources: fails if the text that
+# a DC load of an in-scope device type can reach names a matrix pointer field, a
+# binding field, the circuit matrix or a sparse-matrix call outside
 # KLU_REFINE_ADD / KLU_REFINE_SUB / KLU_REFINE_BRANCH / KLU_REFINE_QUAD, or if
 # niklurefine.c's scope allowlist diverges from the audited devices or fails to
-# reject USE_OMP.
+# reject USE_OMP. It reads text and does not prove that no write is left.
+# Measured 0.7 s on Linux x86_64.
 py_test(
     name = "klu_refine_sources_test",
     size = "small",

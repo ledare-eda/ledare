@@ -602,7 +602,8 @@ class SolverTest(unittest.TestCase):
         """ngspice ignores unknown option names and prints an error without
         aborting for unknown option values, so check ngspice's own report that
         both `klu_refine=apply` and `klu_refine_kcl=on` took effect on compiled
-        decks — with a PDK, without a PDK, after `option sparse` -> `option klu`
+        decks — of ideal parts and of each PDK's devices (every case includes a
+        PDK's model files), after `option sparse` -> `option klu`
         toggles (`Noise` and SPARSE `Tran`), and across `mc_source` reloads."""
         kv_re = re.compile(r"([a-zA-Z0-9_]+)=([^\s]+)")
 

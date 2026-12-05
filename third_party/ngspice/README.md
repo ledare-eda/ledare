@@ -333,7 +333,10 @@ limit (all three v5 review decks — `6.7%`, `33%`, and `selfshort_xfirst` — a
 before the matrix write, accumulation into the RHS vector `b` (`CKTrhs`), entry
 sums spanning more than ~106 bits (`dd-range.cir`), unrestored device limiting
 state after a fallback redo outside `MODEINITJCT`, and severe preconditioner
-corruption are not eliminated. See the
+corruption are not eliminated. A deck from the v6 review, with ampere-scale
+currents cancelling at a node held by about `1 pS`, has stock exact and `apply`
+11% off through the right-hand side's rounding; it is pinned in
+`klu_refine_test` as a known limit. See the
 [proposal](../../docs/proposals/klu_floating_net_refinement.md#exactness-and-limits).
 
 [`klu_refine_test`](klu_refine_test.py) regresses `klu_refine.patch` across the
@@ -356,10 +359,11 @@ line, `diode.cir`, `rail.cir`, the BSIM4v5 non-root trap, and non-finite stock
 fallback), `dc`/`.nodeset`/`.ic`/`rshunt`/`gshunt`/inductor, runtime toggling &
 re-source state isolation, the error message for unknown option values, and
 SPARSE pass-through. [`klu_refine_sources_test`](klu_refine_sources_test.py)
-statically checks the patched `@ngspice` sources for all 14 in-scope devices and
-fails if any non-OMP DC load path retains a raw matrix write outside the
-`KLU_REFINE_*` macros or if `CKTkluRefineCheckScope` drops the `USE_OMP`
-rejection or diverges from the audited allowlist.
+reads the patched `@ngspice` sources of all 14 in-scope devices and fails if the
+text that a DC load can reach names a matrix pointer field, a binding field, the
+circuit matrix or a sparse-matrix call outside the `KLU_REFINE_*` macros, or if
+`CKTkluRefineCheckScope` drops the `USE_OMP` rejection or diverges from the
+audited allowlist. It reads text and does not prove that no write is left.
 [`klu_refine_pdk_cards_test`](klu_refine_pdk_cards_test.py) scans every `.model`
 card in both pinned PDKs (`gf180mcuD` and `sky130A`) and fails if any card
 outside the explicit allowlist of non-Ledare-drawable `sky130A` RF/HV/SONOS/
@@ -499,7 +503,7 @@ its file's own).
    `bsim4v6`, `cap`, `cccs`, `ccvs`, `dio`, `ind`, `res`, `vccs`, `vcvs`,
    `vsrc`), verify `niklurefine.c` is included in `ngspice.BUILD.bazel` or its
    glob, and run `//third_party/ngspice:klu_refine_sources_test` (which fails if
-   an upstream edit introduces a raw matrix write in any in-scope DC loader),
-   `//third_party/ngspice:klu_refine_test`,
+   an upstream edit adds a matrix write that names a pointer field in an
+   in-scope DC loader), `//third_party/ngspice:klu_refine_test`,
    `//third_party/ngspice:klu_refine_pdk_cards_test`, and
    `//ledare/pdk:klu_refine_lowering_test`.

@@ -9,9 +9,8 @@ Status: **Adopted** on 2026-12-05 on `main` after PR #91
 (`6ad8c462ce37de03a34ff547e1f6125d512c6c9b`, merged, which removed ngspice's
 transient operating-point fallback). The v6 solver patch lives in
 [`third_party/ngspice/klu_refine.patch`](../../third_party/ngspice/klu_refine.patch)
-(landed opt-in in commit `b5128d97e`, keeping `klu_refine=off` and
-`klu_refine_kcl=off` by default in ngspice itself); the adoption commit switches
-every compiled Ledare deck (`ledare/sim/compile/deck.rs`) to
+(`klu_refine=off` and `klu_refine_kcl=off` remain ngspice's own defaults); the
+same PR switches every compiled Ledare deck (`ledare/sim/compile/deck.rs`) to
 `.options klu klu_refine=apply klu_refine_kcl=on`, adds ngspice-report
 verification in
 [`ledare/spec/measurements/framework/decks_ngspice_test.py`](../../ledare/spec/measurements/framework/decks_ngspice_test.py),
@@ -161,12 +160,12 @@ through macros in `src/include/ngspice/cktdefs.h`:
   double-double `comp`; if inactive or declined (e.g. outside `CKTload` during a
   `.dc` resistor sweep or `.sens`, or a ground pointer), the macro executes the
   verbatim stock `*(ptr) += val` / `*(ptr) -= val` statement.
-- `KLU_REFINE_BRANCH(ckt, pp, pn, np, nn, g)` /
-  `KLU_REFINE_QUAD(ckt, p_cp, p_cn, n_cp, n_cn, g)`: unconditionally defers a
-  handled linear conductance quad into normalized double-double `F` and
-  `quads[]` (preserving branch-wise cancellation in `eval_exact_dd` and
-  `row_iohm` for `klu_refine_kcl=on`), falling back to the verbatim stock
-  4-pointer writes when inactive or declined.
+- `KLU_REFINE_BRANCH(ckt, n1, n2, g, p11, p22, p12, p21)` /
+  `KLU_REFINE_QUAD(ckt, pos, neg, cpos, cneg, g, pp, nn, pn, np)`:
+  unconditionally defers a handled linear conductance quad into normalized
+  double-double `F` and `quads[]` (preserving branch-wise cancellation in
+  `eval_exact_dd` and `row_iohm` for `klu_refine_kcl=on`), falling back to the
+  verbatim stock 4-pointer writes when inactive or declined.
 
 | `dev.c` index | Device (`DEVpublic.name`) | Matrix entries stamped in `MODEDC` | v6 handling in DC load path |
 | -: | -- | -- | -- |
@@ -186,11 +185,16 @@ through macros in `src/include/ngspice/cktdefs.h`:
 | `50` | `Vsource` (`V`, excluding `VSRCisPort`) | Branch-row / branch-column `±1` entries | `KLU_REFINE_ADD` / `KLU_REFINE_SUB` (`16` sites in `vsrcload.c`; RF ports rejected at setup) |
 | — | `rshunt` & `CKTdiagGmin` (`cktload.c`) | Node diagonals after device loop | Deferred in double-double (`cktload.c`) |
 
-`//third_party/ngspice:klu_refine_sources_test` parses the patched `@ngspice`
-sources for every device on this list (stripping `#ifdef USE_OMP` blocks and
-`RESacload`) and fails if a single raw matrix write
-(`*here->...Ptr += / -= / =`) or local `Ptr` alias exists anywhere in any
-in-scope DC load path.
+`//third_party/ngspice:klu_refine_sources_test` reads the patched `@ngspice`
+sources of every device on this list. In each device directory it takes every
+`.c` file, less code compiled only under `USE_OMP` and less the bodies of the
+functions that the device's `*init.c` registers in another slot than `.DEVload`
+(AC, pole-zero, noise, sensitivity, setup, binding), and fails if what is left
+names a matrix pointer field, a binding field, the circuit matrix or a
+sparse-matrix call anywhere outside the four macros. It reads text, not the
+program: it cannot see a pointer that reaches a loader some other way (a macro
+that builds the field's name, say), and it trusts each `*init.c` for which
+functions are not DC loaders.
 
 **Why `ASRC` is on the allowlist (PDK poly resistors):** Ledare's SPICE
 netlister (`ledare/sim/compile/spice_writer.rs`) never emits `B` cards directly,
@@ -236,11 +240,14 @@ writes `rounded(Ax + comp + F + CKTdiagGmin)` once into `KLUmatrixAx`.
   in-scope device types enters the linear operator
   `A_exact = (Ax + comp + F + CKTdiagGmin)` without binary64 summation loss up
   to double-double's ~106-bit significand span.
-- Every handled linear conductance quad (`RES`, `VCCS`, `rshunt`, `CKTdiagGmin`,
-  `BSIM4v5` `gdpr`/`gspr` + `rbodyMod`, `BSIM4v6` `gdpr`/`gspr`, `Diode` `gspr`)
-  is additionally stored in `quads[]` so `eval_exact_dd` evaluates
+- Every handled linear conductance quad (`RES`, `VCCS`, `rshunt`, `BSIM4v5`
+  `gdpr`/`gspr` + `rbodyMod`, `BSIM4v6` `gdpr`/`gspr`, `Diode` `gspr`) is
+  additionally stored in `quads[]` so `eval_exact_dd` evaluates
   `g_q * (x_cpos - x_cneg)` branch-wise without common-mode cancellation and
-  `NIkluRefineConvTest` tracks `row_iohm`.
+  `NIkluRefineConvTest` tracks `row_iohm`. `CKTdiagGmin` is not a quad: it is
+  added to `F` at the end of the load and evaluated as a diagonal term. The body
+  resistances of `BSIM4v6` stay inside their loader expressions; the pinned PDK
+  cards keep them off (`klu_refine_pdk_cards_test`).
 - Because every matrix write is compensated directly — independent of load
   order, write signs, or running magnitude — v5's one-sign load-order premise,
   its `|Ax| <= |Ax + F|` detector, `fb_inv`, and its device-written-sum rounding
@@ -265,7 +272,18 @@ writes `rounded(Ax + comp + F + CKTdiagGmin)` once into `KLUmatrixAx`.
    cancel a pre-write expression error by coincidence on a constructed circuit.
 2. **Right-hand side vector `b` (`CKTrhs`):** device RHS currents still
    accumulate in binary64 (`CKTrhs[i] += ...`). Rounding inside `b` is not
-   compensated and enters `r = b - A_exact * x` unchanged.
+   compensated and enters `r = b - A_exact * x` unchanged. The v6 review built a
+   deck of a behavioural source, two controlled sources and three current
+   sources (`512 S` and `−512 S` cancelling, `9·2^-44 S` holding the node,
+   currents of `±1 A` and `9·2^-53 A`) on which `main` returns the exact
+   `−2^-9 V` and `apply` returns `−1.736e-3 V`, 11% off, with no fallback and no
+   KCL reject. The right-hand side rounds `1 + 9·2^-53 − 1` to `8·2^-53`;
+   stock's matrix sum rounds by the same ratio, so the two cancel, where v6
+   makes the matrix exact and keeps the right-hand side's error. In the review's
+   sweep of 289 power-of-two cases `apply` was the worse in 40. It takes
+   ampere-scale currents cancelling at a node held by about `1 pS`. The deck is
+   pinned as a known limit by
+   `test_known_limit_rounding_in_the_right_hand_side`.
 3. **Dynamic range beyond double-double (~106 bits):** entry sums spanning more
    than ~106 bits still lose low bits beyond the second double (demonstrated by
    `dd-range.cir` across the 180-bit span `2^60, 1, 2^-120`, where
@@ -324,12 +342,13 @@ zero-pivot path):
   floating-point contraction is disabled explicitly for both Clang
   (`#pragma STDC FP_CONTRACT OFF`) and GCC
   (`#pragma GCC optimize("fp-contract=off")`), with `#error` under
-  `__FAST_MATH__` or any compiler that cannot guarantee contraction-off.
-  Disassembly (`objdump -d` on `niklurefine.pic.o`) verified **0 FMA
-  instructions** in the built v6 `ngspice` binary (covering both
-  `CKTkluRefineAddEntry` and `eval_exact_dd`). `dd_add` uses full Knuth `TwoSum`
-  (with finite guards) for both summation and renormalization; `eval_exact_dd`
-  evaluates
+  `__FAST_MATH__` or any compiler that cannot guarantee contraction-off. The
+  object file of `niklurefine.c` holds no fused multiply-add on Linux x86_64,
+  which shows little, as that target has none without `-mfma` (the binary as a
+  whole has them only in the statically linked FFTW code). Whether the pragmas
+  hold where the compiler fuses by default, as on macOS arm64, is not verified.
+  `dd_add` uses full Knuth `TwoSum` (with finite guards) for both summation and
+  renormalization; `eval_exact_dd` evaluates
   `r = b - (A_dev + comp) * x - diag(CKTdiagGmin) * x - sum_q g_q * (x_cpos - x_cneg)`
   using Knuth `TwoSum` and Dekker/C99-`fma` `TwoProd` per row (when
   `n_comp == 0`, `ax_dev_lo` is never allocated or read). Plain KLU solutions
@@ -450,8 +469,11 @@ verifying:
   `niklurefine.c`, asserting that `klu_refine_is_allowed_dev` matches the 14
   audited devices, `CKTkluRefineCheckScope` fails closed under `#ifdef USE_OMP`,
   `cktdefs.h` routes `KLU_REFINE_ADD`/`SUB` through `CKTkluRefineAddEntry`, and
-  zero raw `*Ptr` matrix writes or local `Ptr` aliases remain in any non-OMP DC
-  load path (excluding `RESacload`).
+  the DC-reachable text of every in-scope device directory names no matrix
+  pointer field, binding field, circuit matrix or sparse-matrix call outside the
+  four macros (functions registered in another slot than `.DEVload` are left out
+  by name). Its own test injects nine shapes of raw write, a helper function and
+  a second file, and requires each to be reported.
 - **Setup-time device-type scope check (`klu_refine_test.py`):**
   - Off-list devices (`Switch`, `CSwitch`, `Mos1`, `VDMOS`, `BJT`, XSPICE
     `gain`, and `RFSPICE` RF port `Vsource:port`): `apply` produces
@@ -1056,6 +1078,30 @@ an interim doc-only revision and recheck, v6 eliminates the root cause in code:
 | **Unknown option values do not abort; debug line did not show `klu_refine_kcl` (v5 recheck `R3`):** ngspice ignores unknown option names and only prints `Error: unknown klu_refine...` and carries on for unknown values, so a deck test could not verify `klu_refine_kcl=on` took effect. | `NIkluRefineEndIter` now prints **`kcl=on` or `kcl=off`** on every per-`NIiter` debug line (regressed in `klu_refine_test.py`), enabling a deck test in `decks_ngspice_test.py` to assert directly on ngspice's own report that both `klu_refine=apply` and `klu_refine_kcl=on` took effect. |
 | **Stale text & corpus measurements:** | Updated README upgrade step 8 for all 12 loaders + `klu_refine_sources_test`, verified options-off byte parity on `device-parity.cir` + 3 real extracted decks (`12 / 12` `.raw` files), and re-measured v6 vs v5 across all `8,675` requests, forced-reference checks, M4, and quiet corpus cost vs `main`. |
 
+### Resolution of v6 review
+
+A full independent review of v6 and of its adoption found no circuit of the 14
+device types on which `apply` did worse than `main` other than through the
+limits stated under [Exactness and limits](#exactness-and-limits), and judged
+the solver code fit to merge switched on. It required changes to the static
+guard and to the text, made in this revision without a change to the patch's
+code:
+
+| Review item (v6) | Resolution |
+| -- | -- |
+| **The static guard missed 6 of 8 injected raw writes.** Its exclusion of files by the suffix `sload.c` also excluded `resload.c`, `vccsload.c`, `cccsload.c`, `ccvsload.c` and `vcvsload.c` from the whole-file scan; indexed stores, `++` and aliases through another variable passed. A broader scan of the real tree found no raw DC write, so nothing was live. | Guard rewritten: non-DC functions are found by name from each `*init.c`, not by file name, and the remaining text may name no matrix pointer field, binding field, circuit matrix or sparse-matrix call outside the four macros. All eight injections are reported at the injected line. The statements of what it guarantees say that it reads text. |
+| **Right-hand-side limit reproduced:** a deck of `ASRC`, `VCCS` and current sources on which `main` is exact and `apply` is 11% off, with no fallback and no KCL reject. | Stated with its mechanism under limit 2 and pinned by `test_known_limit_rounding_in_the_right_hand_side`. |
+| **Wrong or stale text:** the decision record's description of the KCL guard; `CKTdiagGmin` said to be in `quads[]` and `BSIM4v6` body resistances said to be pulled out; the two macro signatures; "0 FMA instructions in the binary"; commit ids that a squash removes; the deck test's "without a PDK"; a DC sweep's time measured before adoption; "each step refines by GMRES"; corpus results inside the decision entry; three test targets without a measured time. | Corrected here, in the README, the patch's comment block, the BUILD files, the deck test and the decision record. |
+
+The review found sound: the write coverage of all 13 `DEVload` bodies, the
+compensated add and its reset on every abort and fallback path, the
+`.nodeset`/`.ic` overrides, byte parity with `main` on every inactive path, the
+KCL guard on real gf180mcuD and sky130A transistors at each tolerance that
+Ledare uses, gmin and source stepping, and the adoption commit's goldens. It did
+not cover the fallback redo on a multistable circuit, the absolute run time of
+the longest DC-sweep action at about twice its former time, the two corpora, the
+full suite, or macOS.
+
 ______________________________________________________________________
 
 ## What is not covered and recommendation
@@ -1070,7 +1116,7 @@ ______________________________________________________________________
 | **Long `dc` sweeps (`MODEDCTRANCURVE`)** | `ota_low_offset` 401-pt DC sweeps slow down `~2×` on v6 (`resistor_preamp` `~1.35×`), giving `1.142×` (`kcl=off`) and `1.150×` (`kcl=on`) summed elapsed time over the 6,521-request repository corpus while transient-heavy blocks stay near `1.01×–1.05×`. | Acceptable for adoption, or a follow-up can gate `MODEDCTRANCURVE` to stall-only refinement if DC-sweep runtime becomes a bottleneck. |
 | **Non-compensated sources of rounding and solver limits** ([Exactness and limits](#exactness-and-limits)) | Binary64 arithmetic inside a device loader *before* the matrix write, binary64 accumulation into RHS `b` (`CKTrhs`), matrix entry sums spanning >~106 bits (`dd-range.cir`), unrestored `CKTstate0` limiting state on `fb_sing`/`fb_nonfin` redo outside `MODEINITJCT` (not tried on a multistable circuit), severe preconditioner `M` corruption, and KCL guard limits (bistable equilibria, sub-tolerance residuals, compact-model zero crossings, `1 pA` floor not stressed on high-current nets). | Documented explicitly; adoption rests on both the per-write compensation of all in-scope DC matrix entries and the measured results across all `8,675` downstream and repository requests. |
 | **macOS arm64 measurement** | M1–M7 and v6 corpus/cost measurements ran on Linux x86_64 (the last-bit constructions in `klu_refine_test.py` are IEEE-deterministic, the one maths-library-dependent input is guarded by a skip, and `niklurefine.c` enforces contraction-off with 0 FMA instructions verified in disassembly). | Verify `//third_party/ngspice/...` and `//ledare/pdk:klu_refine_lowering_test` on macOS CI. |
-| **Ngspice upgrade maintenance** | Carries a 3,586-line patch touching 24 files (`+2,626 −320`, mechanical macro wraps in 12 device loaders enforced by `klu_refine_sources_test`, `niiter.c` at `+81 −6` with zero `CKTload` replay). | Keep isolated behind `klu_refine.patch`; `klu_refine_sources_test` catches any new upstream raw matrix write automatically during version bumps. |
+| **Ngspice upgrade maintenance** | Carries a 3,586-line patch touching 24 files (`+2,626 −320`, mechanical macro wraps in 12 device loaders checked textually by `klu_refine_sources_test`, `niiter.c` at `+81 −6` with zero `CKTload` replay). The patched simulator is no longer the ngspice that a foundry's qualification of ngspice would cover. | Keep isolated behind `klu_refine.patch`. `klu_refine_sources_test` fails on a new upstream matrix write in an in-scope DC loader when the write names a pointer field in the text; the patch still has to be carried across each release. Adopted knowing this, to be revisited before a tapeout (the decision record). |
 
 ### Recommendation
 
@@ -1102,13 +1148,13 @@ ______________________________________________________________________
   transactional device-state rollback on `NIiter` fallback outside
   `MODEINITJCT`.
 
-1. **Commit 1 (`b5128d97e` — v6 opt-in, both `klu_refine=off` and
-   `klu_refine_kcl=off` by default in ngspice):** zero impact on default ngspice
-   invocations (options-off byte parity verified on `device-parity.cir` and
-   `12 / 12` real extracted `.raw` files), resolves every v1–v5 review item
-   including v5's device-sum rounding limit and `kcl=on|off` diagnostic
-   visibility, and adds static source enforcement via `klu_refine_sources_test`.
-2. **Commit 2 (this commit — adopted):** enables **both** `klu_refine=apply` and
+1. **The patch (v6; both `klu_refine=off` and `klu_refine_kcl=off` remain
+   ngspice's own defaults):** zero impact on default ngspice invocations
+   (options-off byte parity verified on `device-parity.cir` and `12 / 12` real
+   extracted `.raw` files), resolves every v1–v5 review item including v5's
+   device-sum rounding limit and `kcl=on|off` diagnostic visibility, and adds a
+   textual source guard, `klu_refine_sources_test`.
+2. **Adoption, in the same PR:** enables **both** `klu_refine=apply` and
    `klu_refine_kcl=on` together in `ledare/sim/compile/deck.rs`, adds
    `decks_ngspice_test.py` simulator-report verification across PDK, ideal,
    SPARSE-toggle, and `mc_source` decks, refreshes all moved deck-text and x86

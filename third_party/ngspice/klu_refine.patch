@@ -454,11 +454,11 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 + *
 + * What is exact and what is not:
 + *   During an active CKTload:
-+ *   - Handled linear conductance branches (Resistor, VCCS, rshunt,
-+ *     CKTdiagGmin, and BSIM4v5/BSIM4v6/Diode linear internal series/body
-+ *     resistances pulled out of their loader expressions) are kept apart in
-+ *     exact double-double F = (acc_hi, acc_lo) and evaluated branch-wise as
-+ *     g * (v_cpos - v_cneg) via quads[].
++ *   - Handled linear conductance branches (Resistor, VCCS, rshunt, BSIM4v5
++ *     gdpr/gspr and rbodyMod, BSIM4v6 gdpr/gspr, Diode gspr, each pulled out
++ *     of its loader expression) are kept apart in exact double-double
++ *     F = (acc_hi, acc_lo) and evaluated branch-wise as g * (v_cpos - v_cneg)
++ *     via quads[]. CKTdiagGmin joins F at end of load as a diagonal term.
 + *   - Every other matrix write made by an in-scope device loader goes through
 + *     CKTkluRefineAddEntry (compiled here with FP contraction disabled), which
 + *     adds val into KLUmatrixAx[k] and accumulates the exact Knuth TwoSum

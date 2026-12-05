@@ -88,6 +88,10 @@ the single same-mode no-replay stock-compatibility fallback (`fb_sing`,
     unknown value of `klu_refine` or `klu_refine_kcl` (ngspice keeps the
     previous value and carries on), and SPARSE pass-through.
 
+12. Known limit (v6 review): the right-hand side is still summed in binary64,
+    so `apply` returns `-2^-9 * 8/9 V` on a deck where `off` returns the exact
+    `-2^-9 V`.
+
 No test depends on PDK files. The tests have been run on Linux x86_64 only.
 """
 
@@ -1552,6 +1556,59 @@ quit
             self.assertEqual(vals_o_off.keys(), vals_o_app.keys())
             for key, v_off in vals_o_off.items():
                 self.assertAlmostEqual(vals_o_app[key], v_off, delta=1e-11, msg=key)
+
+    def test_known_limit_rounding_in_the_right_hand_side(self) -> None:
+        # A known limit, pinned so that it stays documented: `apply` makes the
+        # matrix exact, but the right-hand side is still summed in binary64.
+        # Here the right-hand side at n is 1 + 9*2^-53 - 1, which rounds to
+        # 8*2^-53. Stock's matrix sum 512 + 9*2^-44 - 512 rounds by the same
+        # ratio, to 8*2^-44, so the two errors cancel and stock returns the
+        # exact -2^-9 V. `apply` factors the exact 9*2^-44 S against the rounded
+        # 8*2^-53 A and returns -2^-9 * 8/9 V, 11% off, with no fallback and no
+        # KCL reject. It takes ampere-scale currents cancelling at a node held
+        # by about 1 pS. If `apply` ever returns -2^-9 V here, the limit stated
+        # in the README and the proposal needs revisiting.
+        limit_tmpl = """* Rounding in the right-hand side (v6 review)
+.options klu {opt}
+B1 n 0 I=512*V(n)
+G1 n 0 n 0 -512
+Gs n 0 n 0 5.115907697472721e-13
+Ib n 0 -1
+Ia n 0 1
+Ic n 0 9.992007221626409e-16
+.control
+set numdgt=17
+op
+print v(n) > ./out.txt
+quit
+.endc
+.end
+"""
+        exact = -(2.0**-9)
+        ran_off, out_off = _run_ngspice(limit_tmpl.format(opt="klu_refine=off"))
+        self.assertEqual(ran_off.returncode, 0, ran_off.stdout + ran_off.stderr)
+        self.assertAlmostEqual(
+            _printed_values(out_off["out.txt"])["v(n)"], exact, delta=1e-15
+        )
+        for kcl in ("off", "on"):
+            with self.subTest(kcl=kcl):
+                ran_app, out_app = _run_ngspice(
+                    limit_tmpl.format(
+                        opt=f"klu_refine=apply klu_refine_kcl={kcl} klu_refine_debug"
+                    )
+                )
+                self.assertEqual(ran_app.returncode, 0, ran_app.stdout + ran_app.stderr)
+                self.assertAlmostEqual(
+                    _printed_values(out_app["out.txt"])["v(n)"],
+                    exact * 8.0 / 9.0,
+                    delta=1e-15,
+                )
+                recs = _parse_klu_refine_lines(ran_app.stderr)
+                self.assertEqual(len(recs), 1, ran_app.stderr)
+                self.assertNotIn("scope", recs[0])
+                self.assertEqual(recs[0]["status"], "ok")
+                for key in ("fb_sing", "fb_nonfin", "kcl_rejects"):
+                    self.assertEqual(int(recs[0][key]), 0, key)
 
     def test_device_internal_ohmic_branches_without_wire_resistors(self) -> None:
         # 1. dio/dioload.c gspr: two identical reverse-biased diodes (rs=1m),

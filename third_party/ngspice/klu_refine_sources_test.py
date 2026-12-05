@@ -8,19 +8,23 @@ Verifies directly against the patched `@ngspice` source tree that:
 1. Every device type allowed by `klu_refine_is_allowed_dev` in
    `src/maths/ni/niklurefine.c` is accounted for in this test's device map, and
    `CKTkluRefineCheckScope` fails closed under `#ifdef USE_OMP`.
-2. In every in-scope device directory, every non-OMP `.DEVload` function (and
-   every non-AC/PZ/noise/sensitivity `.c` file in the directory) contains zero
-   raw matrix writes (`*(...Ptr...) +=`, `-=`, `*=`, `/=`, or `=`) outside the
-   compensated `KLU_REFINE_ADD` / `KLU_REFINE_SUB` / `KLU_REFINE_BRANCH` /
-   `KLU_REFINE_QUAD` calls.
+2. In every in-scope device directory, the text that a DC load can reach
+   names no matrix pointer field (`...Ptr`), binding field (`...Binding`),
+   circuit matrix or sparse-matrix call outside the compensated
+   `KLU_REFINE_ADD` / `KLU_REFINE_SUB` / `KLU_REFINE_BRANCH` /
+   `KLU_REFINE_QUAD` calls. That text is every `.c` file of the directory,
+   less code compiled only under `USE_OMP` and less the bodies of the functions
+   that the device's `*init.c` registers in another slot than `.DEVload`.
 3. In `src/include/ngspice/cktdefs.h`, `KLU_REFINE_ADD` and `KLU_REFINE_SUB`
    route active loads through the out-of-line function `CKTkluRefineAddEntry`
    in `niklurefine.c` (where FP contraction is disabled) and execute the raw
    stock statement when inactive.
 
-This catches any future ngspice upgrade that adds a raw matrix write to an
-in-scope DC loader or extends the scope allowlist without converting the
-loader.
+An ngspice upgrade that adds a write to an in-scope DC loader, or a device
+type to the scope list without converting its loader, fails this test when the
+write names one of those things. It reads text, not the program: it cannot see
+a pointer that reaches a loader some other way, and it trusts each `*init.c`
+for which functions are not DC loaders.
 """
 
 from __future__ import annotations
@@ -51,37 +55,18 @@ _DEV_INFO_TO_DIR: dict[str, str] = {
     "vsrc": "vsrc",
 }
 
-# Files in an in-scope device directory that are NOT DC loaders (AC, pole-zero,
-# noise, sensitivity, setup/bind/parameter/init/truncation/etc.).
-# Note: resload.c contains both RESload (.DEVload) and RESacload (.DEVacLoad),
-# handled explicitly by function extraction below.
-_NON_DC_LOAD_SUFFIXES = (
-    "acld.c",
-    "pzld.c",
-    "noi.c",
-    "noise.c",
-    "sload.c",
-    "sset.c",
-    "sacl.c",
-    "sprt.c",
-    "setup.c",
-    "set.c",
-    "bindCSC.c",
-    "bind.c",
-)
+# The four macros through which a DC loader may reach the matrix.
+_MACRO_CALL_RE = re.compile(r"\bKLU_REFINE_(?:ADD|SUB|BRANCH|QUAD)\s*\(")
 
-# Any dereference assignment targeting a matrix pointer field (`...Ptr`),
-# parenthesized or bare, possibly spanning lines.
-_RAW_PTR_WRITE_RE = re.compile(
-    r"\*\s*(?:\([^;]*?Ptr[^;]*?\)|[A-Za-z_][\w\->.\[\]]*Ptr\b)"
-    r"\s*(?:\+=|-=|\*=|/=|=[^=])",
-    re.S,
-)
-
-# Assigning a matrix pointer field (`here->...Ptr` or `muthere->...Ptr`) to a
-# local pointer variable, which could bypass the raw dereference check.
-_PTR_ALIAS_RE = re.compile(
-    r"(?<![=!<>])=(?!=)\s*[^;{}()\n]*\b(?:here|muthere)->[A-Za-z0-9_]+Ptr\b"
+# Anything else that can reach a matrix entry from device code: a matrix pointer
+# field (`...Ptr`, indexed or not), a KLU binding field (`...Binding`, whose
+# `CSC` member is the same pointer), the circuit's matrix, or a sparse-matrix
+# call. Outside the four macros, a DC-reachable function may name none of them,
+# whatever it then does with it (dereference, index, increment, alias, pass on).
+_MATRIX_ACCESS_RE = re.compile(
+    r"(?:->|\.)\s*[A-Za-z_]\w*(?:Ptr|ptr|Binding)\w*"
+    r"|\bCKTmatrix\b"
+    r"|\bSMP[A-Za-z]\w*\s*\("
 )
 
 
@@ -191,6 +176,148 @@ def _extract_c_function(text: str, func_name: str) -> tuple[int, str]:
     raise AssertionError(f"Unclosed brace in function {func_name}")
 
 
+def _blank(text: str, start: int, end: int) -> str:
+    """Replace text[start:end] with spaces, preserving newlines."""
+    return (
+        text[:start]
+        + "".join("\n" if ch == "\n" else " " for ch in text[start:end])
+        + text[end:]
+    )
+
+
+def _blank_macro_calls(text: str) -> str:
+    """Blank every KLU_REFINE_ADD/SUB/BRANCH/QUAD call, arguments included."""
+    pos = 0
+    while True:
+        m = _MACRO_CALL_RE.search(text, pos)
+        if m is None:
+            return text
+        depth = 0
+        i = m.end() - 1
+        while i < len(text):
+            if text[i] == "(":
+                depth += 1
+            elif text[i] == ")":
+                depth -= 1
+                if depth == 0:
+                    break
+            i += 1
+        assert depth == 0, f"Unclosed macro call at offset {m.start()}"
+        text = _blank(text, m.start(), i + 1)
+        pos = i + 1
+
+
+def _registered_functions(init_text: str) -> list[tuple[str, str]]:
+    """Return (slot, function) for every non-NULL `.DEVslot = function` of an `*init.c`.
+
+    The function is the last identifier of the initializer, which may carry a
+    cast, as `asrcinit.c`'s `.DEVsetup = (int (*)(SMPmatrix *, ...)) ASRCsetup`.
+    """
+    out: list[tuple[str, str]] = []
+    for m in re.finditer(r"\.(DEV\w+)\s*=", init_text):
+        depth = 0
+        end = m.end()
+        while end < len(init_text):
+            ch = init_text[end]
+            if ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+            elif (ch == "," and depth == 0) or ch in "};":
+                break
+            end += 1
+        names = re.findall(r"[A-Za-z_]\w*", init_text[m.end() : end])
+        assert names, f"No initializer for .{m.group(1)}"
+        if names[-1] != "NULL":
+            out.append((m.group(1), names[-1]))
+    return out
+
+
+def _top_level_functions(text: str) -> set[str]:
+    """Return the names of the functions defined at file scope in `text`."""
+    text = re.sub(r"\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])+'", '""', text)
+    names: set[str] = set()
+    depth = 0
+    for i, ch in enumerate(text):
+        if ch == "{":
+            if depth == 0:
+                m = re.search(
+                    r"([A-Za-z_]\w*)\s*\((?:[^;{}()]|\([^;{}()]*\))*\)\s*$",
+                    text[max(0, i - 2000) : i],
+                    re.S,
+                )
+                if m is not None and m.group(1) not in ("if", "for", "while", "switch"):
+                    names.add(m.group(1))
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+    return names
+
+
+def _scan_in_scope_dirs(
+    sources: dict[str, str], dirs: list[str] | None = None
+) -> tuple[list[str], set[str]]:
+    """Return (violations, DEVload functions checked) for the given device directories.
+
+    In each directory every `.c` file is scanned whole, less code compiled only
+    under USE_OMP and less the bodies of the functions that the device's
+    `*init.c` registers in a slot other than `.DEVload` (AC, pole-zero, noise,
+    sensitivity, setup, binding and the like), found by name and not by file
+    name; a file that defines only such functions is skipped whole. A function registered both as `.DEVload` and in another slot, as the
+    linear controlled sources' loaders are, is scanned. What is left, helper
+    functions and file-scope macros included, may reach the matrix only through
+    the four KLU_REFINE_* macros.
+    """
+    violations: list[str] = []
+    checked: set[str] = set()
+    for dev_dir in sorted(set(_DEV_INFO_TO_DIR.values())) if dirs is None else dirs:
+        prefix = f"src/spicelib/devices/{dev_dir}/"
+        dir_files = sorted(
+            rel for rel in sources if rel.startswith(prefix) and rel.endswith(".c")
+        )
+        dc_funcs: set[str] = set()
+        other_funcs: set[str] = set()
+        init_files = [rel for rel in dir_files if rel.endswith("init.c")]
+        assert init_files, f"No *init.c found for {dev_dir}"
+        for rel in init_files:
+            for slot, fn in _registered_functions(_strip_c_comments(sources[rel])):
+                (dc_funcs if slot == "DEVload" else other_funcs).add(fn)
+        assert dc_funcs or dev_dir == "ind", f"No .DEVload entry found for {dev_dir}"
+        other_funcs -= dc_funcs
+        found_dc: set[str] = set()
+        for rel in dir_files:
+            cleaned = _strip_omp_only_blocks(_strip_c_comments(sources[rel]))
+            defined = _top_level_functions(cleaned)
+            if defined and defined <= other_funcs:
+                # Only AC, pole-zero, setup and the like: nothing here, file-scope
+                # macros included, is reachable from a DC load.
+                continue
+            for fn in sorted(dc_funcs):
+                try:
+                    _extract_c_function(cleaned, fn)
+                except AssertionError:
+                    continue
+                found_dc.add(fn)
+                checked.add(f"{rel}:{fn}")
+            for fn in sorted(other_funcs):
+                try:
+                    start_line, body = _extract_c_function(cleaned, fn)
+                except AssertionError:
+                    continue
+                offset = cleaned.index(body)
+                assert cleaned.count("\n", 0, offset) + 1 == start_line
+                cleaned = _blank(cleaned, offset, offset + len(body))
+            cleaned = _blank_macro_calls(cleaned)
+            for m in _MATRIX_ACCESS_RE.finditer(cleaned):
+                lineno = cleaned.count("\n", 0, m.start()) + 1
+                violations.append(f"{rel}:{lineno}: {m.group(0).strip()}")
+        missing = dc_funcs - found_dc
+        assert not missing, (
+            f"Could not locate definition of {sorted(missing)} in {dev_dir}/"
+        )
+    return violations, checked
+
+
 class KluRefineSourcesGuardTest(unittest.TestCase):
     def test_scope_allowlist_and_use_omp_fail_closed(self) -> None:
         files = _source_files()
@@ -226,129 +353,105 @@ class KluRefineSourcesGuardTest(unittest.TestCase):
 
     def test_no_raw_matrix_writes_in_any_in_scope_dc_loader(self) -> None:
         files = _source_files()
-        in_scope_dirs = sorted(set(_DEV_INFO_TO_DIR.values()))
-
-        # 1. Discover every .DEVload function registered by the 14 device types.
-        devload_funcs: list[tuple[str, str]] = []
-        for dev_dir in in_scope_dirs:
-            init_files = sorted(
-                rel
-                for rel in files
-                if rel.startswith(f"src/spicelib/devices/{dev_dir}/")
-                and rel.endswith("init.c")
-            )
-            self.assertTrue(init_files, f"No *init.c found for {dev_dir}")
-            for rel in init_files:
-                txt = _strip_c_comments(files[rel].read_text())
-                matches = re.findall(r"\.DEVload\s*=\s*([A-Za-z_]\w*)", txt)
-                self.assertTrue(matches, f"No .DEVload entry found in {rel}")
-                for fn in matches:
-                    if fn != "NULL":
-                        devload_funcs.append((dev_dir, fn))
-
-        self.assertGreaterEqual(
-            len(devload_funcs),
-            13,
-            f"Expected 13 non-NULL DEVload functions (14 types minus mutual): {devload_funcs}",
+        violations, checked = _scan_in_scope_dirs(
+            {rel: p.read_text() for rel, p in files.items()}
         )
-
-        # 2. Check every .DEVload function body (with USE_OMP-only code stripped)
-        #    for any raw `*(...Ptr...) +=/-=/*=/=/=` write.
-        violations: list[str] = []
-        checked_funcs: set[str] = set()
-        for dev_dir, fn in devload_funcs:
-            dir_files = sorted(
-                rel
-                for rel in files
-                if rel.startswith(f"src/spicelib/devices/{dev_dir}/")
-                and rel.endswith(".c")
-            )
-            found_in: str | None = None
-            for rel in dir_files:
-                raw_text = files[rel].read_text()
-                cleaned = _strip_omp_only_blocks(_strip_c_comments(raw_text))
-                if re.search(rf"\b{re.escape(fn)}\s*\(", cleaned):
-                    try:
-                        start_line, body = _extract_c_function(cleaned, fn)
-                    except AssertionError:
-                        continue
-                    found_in = rel
-                    checked_funcs.add(f"{rel}:{fn}")
-                    for m in _RAW_PTR_WRITE_RE.finditer(body):
-                        ln_no = start_line + body.count("\n", 0, m.start())
-                        violations.append(f"{rel}:{ln_no} ({fn}): {m.group(0).strip()}")
-                    for m in _PTR_ALIAS_RE.finditer(body):
-                        ln_no = start_line + body.count("\n", 0, m.start())
-                        violations.append(
-                            f"{rel}:{ln_no} ({fn} alias): {m.group(0).strip()}"
-                        )
-                    break
-            self.assertIsNotNone(
-                found_in, f"Could not locate definition of {fn} in {dev_dir}/"
-            )
-
-        # 3. Also scan every other non-AC/PZ/noise/sensitivity .c file in each
-        #    in-scope directory (excluding RESacload in resload.c, which is
-        #    .DEVacLoad) so helper functions called by DEVload cannot sneak in a
-        #    raw matrix write.
-        for dev_dir in in_scope_dirs:
-            dir_files = sorted(
-                rel
-                for rel in files
-                if rel.startswith(f"src/spicelib/devices/{dev_dir}/")
-                and rel.endswith(".c")
-            )
-            for rel in dir_files:
-                fname = Path(rel).name
-                if fname.endswith(_NON_DC_LOAD_SUFFIXES):
-                    continue
-                raw_text = files[rel].read_text()
-                cleaned = _strip_omp_only_blocks(_strip_c_comments(raw_text))
-                # Exclude RESacload (registered as .DEVacLoad, not .DEVload).
-                if rel == "src/spicelib/devices/res/resload.c":
-                    ac_start, ac_body = _extract_c_function(cleaned, "RESacload")
-                    ac_lines = set(
-                        range(ac_start, ac_start + len(ac_body.splitlines()))
-                    )
-                else:
-                    ac_lines = set()
-                for m in _RAW_PTR_WRITE_RE.finditer(cleaned):
-                    lineno = cleaned.count("\n", 0, m.start()) + 1
-                    if lineno in ac_lines:
-                        continue
-                    msg = f"{rel}:{lineno}: {m.group(0).strip()}"
-                    if msg not in violations:
-                        violations.append(msg)
-                for m in _PTR_ALIAS_RE.finditer(cleaned):
-                    lineno = cleaned.count("\n", 0, m.start()) + 1
-                    if lineno in ac_lines:
-                        continue
-                    msg = f"{rel}:{lineno} (alias): {m.group(0).strip()}"
-                    if msg not in violations:
-                        violations.append(msg)
-
         self.assertEqual(
             violations,
             [],
-            "Raw matrix writes found in in-scope DC loader paths:\n"
+            "Matrix access outside the KLU_REFINE_* macros in in-scope DC loader paths:\n"
             + "\n".join(violations),
         )
-        # Sanity check: ensure we actually inspected all 13 non-NULL DEVload functions.
-        self.assertEqual(len(checked_funcs), 13, sorted(checked_funcs))
+        # 14 types minus mutual, whose DEVload is NULL.
+        self.assertEqual(len(checked), 13, sorted(checked))
 
-    def test_guard_patterns_catch_synthetic_raw_writes(self) -> None:
-        sample = """\
+    def test_guard_catches_synthetic_raw_writes(self) -> None:
+        init = """SPICEdev FOOinfo = {
+    .DEVload = FOOload,
+    .DEVacLoad = FOOacLoad,
+    .DEVsetup = FOOsetup,
+};
+"""
+        clean = """int
+FOOload(GENmodel *inModel, CKTcircuit *ckt)
+{
 #ifdef USE_OMP
     *(here->FOOposPtr) += 1.0;
 #else
-    KLU_REFINE_ADD(ckt, here->FOOposPtr, 1.0);
+    KLU_REFINE_ADD(ckt, here->FOOposPtr, m * (a + b));
+    KLU_REFINE_SUB(ckt,
+                   here->FOOnegPtr[j++], f(x, (y)));
 #endif
+    *(ckt->CKTrhs + here->FOOposNode) += i;
+    return OK;
+}
+int
+FOOacLoad(GENmodel *inModel, CKTcircuit *ckt)
+{
+    *(here->FOOposPtr) += 1.0;
+    return OK;
+}
+int
+FOOsetup(SMPmatrix *matrix, GENmodel *inModel, CKTcircuit *ckt, int *states)
+{
+    here->FOOposPtr = SMPmakeElt(matrix, here->FOOposNode, here->FOOposNode);
+    return OK;
+}
 """
-        cleaned = _strip_omp_only_blocks(_strip_c_comments(sample))
-        self.assertIsNone(_RAW_PTR_WRITE_RE.search(cleaned))
-        self.assertIsNotNone(_RAW_PTR_WRITE_RE.search("*(here->FOOposPtr) += g;"))
-        self.assertIsNotNone(_RAW_PTR_WRITE_RE.search("*here->FOOposPtr\n -= g;"))
-        self.assertIsNotNone(_PTR_ALIAS_RE.search("double *p = here->FOOposPtr;"))
+
+        def scan(load_c: str) -> list[str]:
+            found, checked = _scan_in_scope_dirs(
+                {
+                    "src/spicelib/devices/foo/fooinit.c": init,
+                    "src/spicelib/devices/foo/fooload.c": load_c,
+                },
+                dirs=["foo"],
+            )
+            self.assertEqual(len(checked), 1, checked)
+            return found
+
+        self.assertEqual(scan(clean), [])
+        marker = "    return OK;\n}\nint\nFOOacLoad"
+        self.assertIn(marker, clean)
+        in_load = [
+            "    *(here->FOOposPtr) += g;\n",
+            "    *here->FOOposPtr\n -= g;\n",
+            "    here->FOOposPtr[0] += g;\n",
+            "    *here->FOOposPtr[0] += 1.0;\n",
+            "    (*(here->FOOposPtr))++;\n",
+            "    q = inst->FOOposPtr; *q += g;\n",
+            "    stamp(here->FOOposPtr, g);\n",
+            "    *(here->FOOposBinding->CSC) += g;\n",
+            "    SMPaddElt(ckt->CKTmatrix, 1, 1, g);\n",
+        ]
+        for line in in_load:
+            with self.subTest(line=line.strip()):
+                self.assertNotEqual(scan(clean.replace(marker, line + marker)), [])
+        helper = "static void foo_helper(FOOinstance *here, double g)\n{ *(here->FOOposPtr) += g; }\n"
+        self.assertNotEqual(scan(helper + clean), [])
+        other_file, checked = _scan_in_scope_dirs(
+            {
+                "src/spicelib/devices/foo/fooinit.c": init,
+                "src/spicelib/devices/foo/fooload.c": clean,
+                "src/spicelib/devices/foo/foohelp.c": helper,
+            },
+            dirs=["foo"],
+        )
+        self.assertNotEqual(other_file, [])
+        # A function registered both as the DC and as the AC loader is still scanned.
+        both = init.replace(".DEVacLoad = FOOacLoad", ".DEVacLoad = FOOload")
+        found, _ = _scan_in_scope_dirs(
+            {
+                "src/spicelib/devices/foo/fooinit.c": both,
+                "src/spicelib/devices/foo/fooload.c": clean.replace(
+                    marker, in_load[0] + marker
+                ),
+            },
+            dirs=["foo"],
+        )
+        self.assertTrue(
+            any("FOOposPtr" in v and "fooload.c" in v for v in found), found
+        )
 
 
 if __name__ == "__main__":

@@ -1002,104 +1002,83 @@ the PDKs' `.spiceinit` (the matrix solver is no PDK's choice, and every deck,
 with a PDK or without, is simulated alike).
 
 **Every deck enables DC KLU residual refinement and nonlinear KCL checking
-(`klu_refine=apply klu_refine_kcl=on`).** When an extracted circuit places
-low-resistance wire branches, controlled conductances, or MOSFET/diode internal
-series/body resistances `G` alongside tiny off-device conductances `g`
-(typically `gmin = 1e-12` S), forming `G + g` in one binary64 matrix entry
-discards `g`'s low bits; inside Newton iteration that rounding flips from step
-to step and prevents convergence or shifts weakly held nets. After PR #91
-removed ngspice's transient operating-point fallback, `119 / 2,154` extracted
-decks (`156` aborted analyses) of a downstream 12-bit SAR ADC failed
-operating-point convergence on `main`, and `3` (`4` under `klu_refine=apply`
-with `klu_refine_kcl=off`) silently accepted a `+32.265 V` BSIM4v5 non-root
-breakdown state. Across Ledare's own `6,553`-request post-layout and sign-off
-corpus, milliohm-rail cancellation shifted `ota_low_offset` (`gf180mcuD`) by
-`1.271 mV` and `buck_stage` (`sky130A`) `i(vvdd)` by `56.5 pA`, while `tranop`
-without the KCL guard left `t=0+` capacitive startup glitches on `power_switch`,
-`inverter_x3`, and `current_dac`.
-
-Every compiled deck (`ledare/sim/compile/deck.rs`) emits
-`.options klu klu_refine=apply klu_refine_kcl=on` on line 2 after its title,
-which `mc_source` re-reads on every Monte Carlo seed and which survives
-`option sparse` / `option klu` toggles (those touch only `TSKkluMODE`, so SPARSE
-analyses ignore refinement and subsequent KLU DC solves resume it).
-`decks_ngspice_test.py` (in `ledare/spec/measurements/framework`) runs ngspice
-on compiled decks (ideal-parts, `gf180mcuD`, `sky130A`, `Noise` followed by
-`Op`, SPARSE `Tran` followed by `Op`, and 2-seed `mc_source`) and asserts on
-ngspice's own debug line (`mode=op status=ok kcl=on`) that both options took
-effect, since ngspice ignores unknown option names and continues past unknown
-values.
-
-The solver mechanism lives in `third_party/ngspice/klu_refine.patch` (off by
-default in ngspice itself, enabled only by decks) and runs on KLU DC solves
-(`MODEDC`) only when every instantiated device is in the 14-device allowlist
-(`Vsource`, `Isource`, `Resistor`, `Capacitor`, `Inductor`, `VCVS`, `VCCS`,
-`CCVS`, `CCCS`, `ASRC`, `Diode`, `BSIM4v5`, `BSIM4v6`, `Mutual`) without
-`RFSPICE` `VSRCisPort` and without `USE_OMP` (failing closed with `scope=off`).
-Every non-OMP DC matrix write in all 12 non-empty in-scope loaders routes
-through `CKTkluRefineAddEntry` (Knuth `TwoSum` into `comp`, compiled with FP
-contraction disabled and zero FMA instructions verified in disassembly) or
-unconditional deferral of handled linear/device ohmic conductances (`RES`,
-`VCCS`, `rshunt`, `CKTdiagGmin`, `BSIM4v5`/`BSIM4v6` `gdpr`/`gspr` and
-`rbodyMod`, and `Diode` `gspr`), enforced statically by
-`//third_party/ngspice:klu_refine_sources_test`, against pinned PDK model cards
-by `//third_party/ngspice:klu_refine_pdk_cards_test`, and against live drawable
-cell lowering by `//ledare/pdk:klu_refine_lowering_test`. Each DC Newton step
-refines KLU's solve by restarted GMRES with double-double branch-wise residual
-evaluation and a strict Pareto acceptance guard; `klu_refine_kcl=on` rejects
-nonlinear KCL residuals on nodes touching deferred branches above the `1 pA`
-floor (falling back to stock `NIconvTest` on non-finite residual or tolerance).
-On `fb_sing` or `fb_nonfin`, `NIiter` keeps `CKTrhsOld`, `CKTmode`, `iterno`,
-and `ipass` unchanged for a same-mode redo without `CKTload` replay and runs the
-remainder of that `NIiter` call on stock KLU. Transient time steps, `ac`,
-`noise`, and SPARSE solves bypass refinement completely.
-
-With both options enabled, all `119 / 2,154` downstream OP failures (`156 -> 0`
-aborts) and all `4` `+32.265 V` traps disappear (`0` `> 10 V` excursions across
-all `2,154` downstream requests), with `0` `scope_off`, `0` fallbacks, and
-`0 / 51,604` single-point plots over per-analysis tolerance across all `8,675`
-downstream and repository requests. Quiet interleaved corpus wall time vs `main`
-is `1.019×` on downstream `both_ok` (`1.097×` all `2,154`, including `main`'s
-`119` early aborts now running to completion) and `1.150×` across the
-`6,521`-request repository corpus (`+0.72%` for `kcl=on` over `kcl=off`;
-transient-heavy blocks stay near `1.01×–1.05×`, DC-sweep-heavy blocks reach
-`1.35×–1.95×`). Across the full repository test suite (`6,216` tests), `0` block
-spec, limit, layout, DRC/LVS, or sign-off checks failed; only
-deck-text/digest/manifest tests and x86 exact-recording goldens moved (refreshed
-in the adoption commit). Full design and measurements are in
+(`klu_refine=apply klu_refine_kcl=on`), by a patch of ngspice that is adopted to
+make switched-capacitor circuits simulable now and is to be revisited before a
+tapeout, by the user's decision of 2026-12-05.** On a net with no DC path,
+ngspice adds the conductance of a wire, or of a transistor's or a diode's series
+resistance, and the `gmin`-sized conductance that holds the net into one double,
+where the smaller is rounded away: the net's voltage comes out wrong, or
+Newton's iteration does not converge. With ngspice's transient operating point
+gone (next entry), 119 of the 2,154 extracted decks of a downstream 12-bit SAR
+ADC failed their operating points on `main`, and 3 reported a node above 32 V
+without an error. `klu_refine.patch` (third_party/ngspice/README.md) sums every
+matrix write of a DC-type load under KLU exactly, in two doubles, factors the
+rounded sum, and corrects KLU's solution against the unrounded equations where
+it is outside tolerance; `klu_refine_kcl=on` has `NIconvTest` also require each
+row's residual within tolerance (a voltage row's is
+`abstol + reltol * I_ohm + 64 eps M`, about 1 pA on a row with no linear branch,
+and a current row's `vntol + reltol * |b| + 64 eps M`; a row that a `.nodeset`
+or an `.ic` overrides is left out), which is what refuses the 32 V state. With
+both, none of the 2,154 decks fails and none exceeds 10 V, and of this
+repository's tests only the decks' text and digests and the recordings that are
+exact to the bit moved (the entry on recording again, below): no block's spec,
+limit or sign-off check failed. Its cost is simulation time, 1.15 times `main`'s
+over the repository's requests and about twice on a long DC sweep, and a patch
+of 3,586 lines over 24 of ngspice's files, the BSIM4 loaders among them, to
+carry across each release of ngspice (README, the upgrade's steps): the patched
+binary is no longer the ngspice that a foundry's qualification of ngspice would
+cover. The design, the reviews and the measurements are in
 [klu_floating_net_refinement.md](../../proposals/klu_floating_net_refinement.md).
 
-*Limits:* Refinement does not remove binary64 rounding inside device loader
-expressions *before* a matrix write, binary64 accumulation into RHS `b`
-(`CKTrhs`), matrix entry sums spanning more than ~106 bits (`dd-range.cir`),
-unrestored `CKTstate0` limiting state on `fb_sing`/`fb_nonfin` redo outside
-`MODEINITJCT`, or severely corrupted preconditioners; it applies only to KLU DC
-solves on the 14-device allowlist without `USE_OMP`.
+The correction applies to a circuit whose every device is one of the 14 types
+whose loaders the patch converts (`Vsource` other than an RF port, `Isource`,
+`Resistor`, `Capacitor`, `Inductor`, `Mutual`, `VCVS`, `VCCS`, `CCVS`, `CCCS`,
+`ASRC`, `Diode`, `BSIM4v5`, `BSIM4v6`); any other circuit, and every transient
+step, AC, noise and SPARSE solve, takes ngspice's own path, to the bit. The
+deck's line survives `option sparse` and `option klu`, which set the solver
+alone, and `mc_source` reads it again with the circuit. `decks_ngspice_test.py`
+(of ledare/spec/measurements/framework) asserts on ngspice's own debug line that
+both options took effect, on decks of ideal parts, of each PDK, after a `Noise`,
+after a transient on SPARSE and under `mc_source`, as ngspice ignores an
+option's name that it doesn't know and goes on past a value that it doesn't
+know. Three tests guard the patch's scope: `klu_refine_sources_test` fails if
+the text that a DC load of an in-scope device can reach names a matrix pointer
+outside the patch's macros (it reads text, and proves no write absent),
+`klu_refine_pdk_cards_test` if a pinned model card uses a model version or a
+resistance mode that the patch doesn't cover, and
+`//ledare/pdk:klu_refine_lowering_test` if ngspice lowers a drawable cell to a
+device outside the 14.
 
-*Rejected:* Leaving refinement off (leaves `119 / 2,154` downstream extracted
-decks failing OP convergence after PR #91, `3` silent `+32.265 V` non-root
-captures, milliohm-rail errors on `ota_low_offset` and `buck_stage`, and `t=0+`
-capacitive startup glitches; enabling `klu_refine=apply` with
-`klu_refine_kcl=off` still leaves `4` silent `+32.265 V` traps and the `t=0+`
-glitches for only `0.72%` corpus savings); branch-equation wires replacing low-R
-parasitic resistors (adds branch unknowns and rows for every extracted wire
-resistor and still misses MOSFET/diode internal `gdpr`/`gspr`/`rbodyMod`
-branches — ablation showed `wires-only` still fails `9 / 2,154` downstream
-decks, `18–19` aborts); externalizing transistor series resistances out of PDK
-models (rewrites PDK models and extracted netlists, breaks PDK fidelity and
-LVS/extraction correspondence, and still needs wire-resistor refinement
-afterward); switching to VACASK 0.3.4 (a separate simulator ecosystem lacking
-Ledare's pinned PDK qualification, `show_exact` readback, mismatch/stress
-plumbing, and sign-off infrastructure); a per-block opt-in (forces every new
-extracted block or downstream design to hit OP failures or silent `+32 V` traps
-first, splits solver behavior across blocks, and misses milliohm-rail and
-`tranop` fixes on blocks that do not abort); waiting on upstream ngspice
-(`klu_refine.patch` is not yet upstreamed, and waiting would leave downstream
-extracted blocks unable to simulate after PR #91 — keeping the patch isolated
-and opt-in in `third_party/ngspice/klu_refine.patch`, guarded by
-`klu_refine_sources_test`, `klu_refine_pdk_cards_test`, and
-`klu_refine_lowering_test`, keeps ngspice upgrades mechanical and leaves a clean
-upstreaming path).
+*Limits:* what a loader computes before it writes, and the right-hand side, are
+still rounded in doubles, so that the correction is not "never worse than
+`main`": a deck of behavioural and controlled sources, with currents of amperes
+cancelling at a node held by 1 pS, has `main` exact and the correction 11 % off
+(klu_refine_test.py pins it). A sum beyond 106 bits loses its low bits. When the
+exact matrix is singular or its solution is not finite, the iteration is
+repeated on ngspice's own path without restoring the devices' limiting state,
+which no multistable circuit has tried. Nothing was run on macOS.
+
+*Rejected:* leaving it off (the 119 decks and the 32 V state, above); the
+correction without the KCL check (4 decks kept the 32 V state); writing each
+extracted wire as a branch equation in the netlist, a 0 V source and a
+current-controlled voltage source, which leaves ngspice as it is (exact on a
+linear reproducer with unpatched ngspice, but 21 of the first 23 of the failing
+decks still failed on it, and with the solve's correction alone 329 of 1,965
+decks failed in their transients, the time step too small on the wires'
+currents, at 2.1 times `main`'s time); writing the transistors' series
+resistance as resistors outside the model, so that the patch need not edit BSIM4
+(all 2,154 decks solved, within 2e-14 A of the patch, but it instantiates the
+foundry's model otherwise than its cards say, and the patch edits those loaders
+for their other writes anyway); another simulator, VACASK 0.3.4 (its matrix is
+the same doubles: 3.3026 V for 3.3 V on the linear reproducer, as ngspice's with
+KLU; it is closer than ngspice on a nonlinear one, 1.65024 V for 1.65 V where
+ngspice gives 1.7485 V, but stops converging with milliohm wires at a current
+tolerance of 1e-13 A, and it runs BSIM4 4.8 in Verilog-A, not the 4.5 and 4.6
+code that these PDKs' cards run on); an option that a block sets (every deck is
+simulated alike, entry above, and a block that set it would make each block that
+contains it need it); waiting for ngspice (its head of 2026-12-02 gives 3.055 V
+on its default solver and 3.3026 V on KLU for the reproducer's 3.3 V, and a
+patch of this size, for 14 device types and KLU alone, is unlikely to be taken).
 
 **The pinned ngspice binary has no transient operating point by construction,
 rejects entry-less circuit equations at setup, rejects non-finite iterates, and
@@ -2163,18 +2142,19 @@ on sky130A as it was, to the bit, and moved gf180mcuD's Monte Carlo figures by
 up to 8e-6 of a value, most below 1e-8, by the reading of `alter`'s number below
 (the merge request that made the change measured them). Transients and DC sweeps
 simulate alone: their pulses scale with the supply, and a long sweep (the
-low-offset OTA's extracted DC sweeps, 51 s each on sky130A) would hold up the
-others. The trade: a session is cached for its group, so that a change to one
-request simulates its group's others again, and a group's membership is the
-stage's, not the request's (proposals/done/electromigration.md, step 9, gives
-the gain). A group has no bound: each operating point adds 12 to 44 ms to its
-session (the current DAC's after layout on sky130A, 0.1 to 0.35 s a transfer of
-eight), so a group of thousands, as a DAC of 256 codes at a corner's supplies
-and outputs would make, would be a session of minutes that holds up its pool and
-simulates whole again on any change; no pool has one, the largest the current
-DAC's 120, its codes at 15 conditions, and a cap, chunking a group's requests in
-their order or bucketing them by their digests, is how to lift it. Later changes
-keep the rule that makes a request's results its own: an operating point's or AC
+low-offset OTA's extracted DC sweeps, 51 s each on sky130A when measured, and
+about twice that since decks enable DC refinement) would hold up the others. The
+trade: a session is cached for its group, so that a change to one request
+simulates its group's others again, and a group's membership is the stage's, not
+the request's (proposals/done/electromigration.md, step 9, gives the gain). A
+group has no bound: each operating point adds 12 to 44 ms to its session (the
+current DAC's after layout on sky130A, 0.1 to 0.35 s a transfer of eight), so a
+group of thousands, as a DAC of 256 codes at a corner's supplies and outputs
+would make, would be a session of minutes that holds up its pool and simulates
+whole again on any change; no pool has one, the largest the current DAC's 120,
+its codes at 15 conditions, and a cap, chunking a group's requests in their
+order or bucketing them by their digests, is how to lift it. Later changes keep
+the rule that makes a request's results its own: an operating point's or AC
 analysis's deck's own lines set every piece of the solver's state that they
 touch, its sources and each analysis's options, and only its testbench's own
 independent sources' DC values leave its netlist; a value or an option that they
