@@ -63,7 +63,7 @@ pub enum Event {
     /// its figure and ratio nought, and not over.
     Declined { list: List, at: usize, why: String },
     /// A finding held again to the target's own figure: its limit, ratio and
-    /// verdict.
+    /// verdict, marked as held to the block's own figure (`own_figure`).
     Held {
         list: List,
         at: usize,
@@ -162,6 +162,15 @@ pub fn given_figure(finding: &Finding, taken: &Taken) -> Option<f64> {
         .get(&finding.estimate)?
         .get(&figure_of(finding))
         .copied()
+}
+
+/// The block's own figure that holds `finding` in place of its estimate's,
+/// as `as_taken` applied it to a held report (`applied_figure`): none of a
+/// figure that `taken` gives and `as_taken` refused, the estimate's own,
+/// which holds nothing, so that the finding stays the estimate's for every
+/// reader, the transients' figures and the sign-off table among them.
+pub fn applied_figure(finding: &Finding, taken: &Taken) -> Option<f64> {
+    given_figure(finding, taken).filter(|_| finding.own_figure)
 }
 
 /// What puts `finding` over its figure (`cause`): a junction's forward
@@ -318,6 +327,7 @@ pub fn as_taken(report: &mut Report, taken: &Taken, events: &mut Vec<Event>) -> 
                 finding.limit_v = 0.0;
                 finding.ratio = 0.0;
                 finding.over = false;
+                finding.own_figure = false;
                 events.push(Event::Declined {
                     list,
                     at,
@@ -341,11 +351,15 @@ pub fn as_taken(report: &mut Report, taken: &Taken, events: &mut Vec<Event>) -> 
                     figure: figure_of(finding),
                     quantity: finding.quantity.clone(),
                 });
+                // The estimate's own figure still holds it: no figure of the
+                // block's does, so it stays the estimate's.
+                continue;
             }
             let holds = held_by(finding.volts, figure, finding.beyond_v);
             finding.limit_v = holds.limit;
             finding.ratio = holds.ratio;
             finding.over = holds.over;
+            finding.own_figure = true;
             events.push(Event::Held {
                 list,
                 at,
@@ -383,7 +397,8 @@ pub fn own_figures(
         let Some(figure) = figures.get(&finding.device_class) else {
             continue;
         };
-        if !finding.over || !holds_transients(finding)? || given_figure(finding, taken).is_some() {
+        if !finding.over || !holds_transients(finding)? || applied_figure(finding, taken).is_some()
+        {
             continue;
         }
         let peak = held_by(
@@ -524,6 +539,7 @@ pub fn apply_held(report: &mut Report, events: &[Event]) {
                 finding.limit_v = 0.0;
                 finding.ratio = 0.0;
                 finding.over = false;
+                finding.own_figure = false;
             }
             Event::Held {
                 list,
@@ -536,6 +552,7 @@ pub fn apply_held(report: &mut Report, events: &[Event]) {
                 finding.limit_v = *limit;
                 finding.ratio = *ratio;
                 finding.over = *over;
+                finding.own_figure = true;
             }
             Event::Transient {
                 at,

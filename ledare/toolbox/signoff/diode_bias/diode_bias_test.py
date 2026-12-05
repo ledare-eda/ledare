@@ -220,7 +220,8 @@ class ReverseBiasedTest(unittest.TestCase):
             self.assertEqual((finding.ratio, finding.unchecked), (0.0, ""))
             self.assertEqual(finding.estimate, "estimated_forward_bias")
             self.assertLess(finding.beyond_v, 0)
-        self.assertEqual((d1.limit_v, d2.limit_v), (0.3, 0.1))
+        # Ledare's estimate, one figure for both junctions.
+        self.assertEqual((d1.limit_v, d2.limit_v), (0.3, 0.3))
         self.assertEqual(
             [(e.figure, e.field, e.held) for e in report.estimated],
             [("core: nmos", "forward_bias", 1), ("core: pmos", "forward_bias", 1)],
@@ -276,7 +277,7 @@ class ForwardBiasedTest(unittest.TestCase):
     def test_only_in_a_transient(self) -> None:
         """The input kicked 0.4 V above the supply half-way into the period,
         within the supplies at the DC state: D2's P+ diffusion 0.4 V above
-        its n-well, over the core PMOS's 0.1 V, at that time."""
+        its n-well, over the core PMOS's 0.3 V, at that time."""
         report = _report("kicked_gf180mcuD")
         d2 = next(f for f in report.findings if f.item == "D2")
         self.assertTrue(d2.over)
@@ -286,7 +287,7 @@ class ForwardBiasedTest(unittest.TestCase):
         (problem,) = _judge(report)
         self.assertIn("D2 is forward-biased beyond its junction's figure", problem)
         self.assertIn(
-            "forward-biased by 0.4 V, over 0.1 V, the forward bias of core: pmos "
+            "forward-biased by 0.4 V, over 0.3 V, the forward bias of core: pmos "
             f"by estimated_forward_bias; cycling at {d2.condition}, 0.5 ns into "
             "its period",
             problem,
@@ -361,7 +362,7 @@ class DeclineTest(unittest.TestCase):
         same = Taken(
             {},
             {"estimated_forward_bias": "its own"},
-            {"estimated_forward_bias": {"core: pmos": 0.1}},
+            {"estimated_forward_bias": {"core: pmos": 0.3}},
         )
         (taken_as_is, _) = _judge(self._over(), taken=same)
         self.assertIn(

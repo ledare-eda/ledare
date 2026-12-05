@@ -209,6 +209,11 @@ message VoltageFinding {
   // for unchecked findings and those held by Ledare's estimates, whose
   // EstimatedFigure keeps their basis and source separately.
   repeated string sources = 25;
+  // Whether the figure that holds it, where one of Ledare's estimates does
+  // (`estimate`), is the block's own, given in an `estimate_override` of its
+  // exceptions file, as its test marks it. Unset of the measurement's own
+  // report and of a finding that the estimate's figure holds.
+  bool own_figure = 26;
 }
 
 // A junction that the block states its circuit may forward-bias.

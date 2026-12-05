@@ -822,19 +822,20 @@ layouts draws one, and the parameters that chose it, `input_pair` and
 As `clk` rises, M3 and M4 turn off, and the charge of their channels and of
 their gates' overlap goes, about half of it, into `fn` and `fp`, which it kicks
 above the supply; as `clkb` rises, M11 kicks `tail2`. A kick forward-biases the
-PMOS junctions on the node past 0.1 V, SKY130's figure and Ledare's rough
-estimate of GF180MCU's: without dummy switches the voltage test found them up to
-0.29 V on gf180mcuD and 0.33 V on sky130A, M9's and M10's sources and M11's
-drain the worst, and listed `fn`, `fp`, `outn`, `outp` and `tail2` for it. A
-dummy switch on each node, its drain and source both there and its gate on the
-other clock, turns on at the same edge and takes about as much back (ledare's
-`DummySwitch`, [intents.md](../../docs/intents.md#dummy-switches)): MD3 and MD4
-on `fn` and `fp`, gated by `clkb`, and MD11 on `tail2`, gated by `clk`, each
-half its switch's width, as a switch's charge splits about evenly between its
-two nodes. With them the worst forward bias is 0.072 V on gf180mcuD, MD3's
-source and M3's drain, and their mirror images', at sf, 125 °C and 1.1 of the
-supply, and 0.075 V on sky130A, MD11's and M11's at fs, 90 °C and 0.9 of it,
-within the figure, and `_EXCURSIONS` lists the nodes' overshoots alone (see
+PMOS junctions on the node past 0.1 V, SKY130's figure and, when the dummies
+were chosen, Ledare's rough estimate of GF180MCU's, which is 0.3 V since
+2026-12-05: without dummy switches the voltage test found them up to 0.29 V on
+gf180mcuD and 0.33 V on sky130A, M9's and M10's sources and M11's drain the
+worst, and listed `fn`, `fp`, `outn`, `outp` and `tail2` for it. A dummy switch
+on each node, its drain and source both there and its gate on the other clock,
+turns on at the same edge and takes about as much back (ledare's `DummySwitch`,
+[intents.md](../../docs/intents.md#dummy-switches)): MD3 and MD4 on `fn` and
+`fp`, gated by `clkb`, and MD11 on `tail2`, gated by `clk`, each half its
+switch's width, as a switch's charge splits about evenly between its two nodes.
+With them the worst forward bias is 0.072 V on gf180mcuD, MD3's source and M3's
+drain, and their mirror images', at sf, 125 °C and 1.1 of the supply, and 0.075
+V on sky130A, MD11's and M11's at fs, 90 °C and 0.9 of it, within the figure,
+and `_EXCURSIONS` lists the nodes' overshoots alone (see
 [Electromigration](#electromigration)).
 
 The parameters choose them, `dummy_switches { precharge: 1/2, tail2: 1/2 }` on
@@ -873,7 +874,7 @@ its extraction:
 
 |  | gf180mcuD, without | with | sky130A, without | with | Limit |
 | -- | -- | -- | -- | -- | -- |
-| Worst PMOS forward bias (the voltage test) | 0.29 V | 0.074 V | 0.33 V | 0.075 V | 0.1 V |
+| Worst PMOS forward bias (the voltage test) | 0.29 V | 0.074 V | 0.33 V | 0.075 V | 0.1 V (gf180mcuD's 0.3 V since 2026-12-05), 0.1 V |
 | Decision time | 602.6 ps | 610.8 ps | 474.7 ps | 493.7 ps | 1.5 ns, 500 ps |
 | Energy per decision | 2.829 pJ | 3.110 pJ | 1.166 pJ | 1.313 pJ | 3.69 pJ, 1.33 pJ |
 | Offset without mismatch | 0.73 mV | 0.58 mV | 0.09 mV | 0.08 mV | ±1 mV |
@@ -915,9 +916,10 @@ at one.
 (`clkb_delay_period_fraction`), and a dummy switch then turns that much apart
 from its switch and takes back less of its charge: in the schematic, at the
 use's highest supply, with both of `clkb`'s edges 1 % late, the forward bias
-reaches 0.114 V on sky130A and 0.133 V on gf180mcuD, over the figure, and 0.5 %
-late, 0.058 and 0.071 V, within it. The spec's late-`clkb` test checks the
-decisions there, not the junctions.
+reaches 0.114 V on sky130A, over its figure, and 0.133 V on gf180mcuD, over the
+0.1 V that held it then and within today's 0.3 V, and 0.5 % late, 0.058 and
+0.071 V, within both. The spec's late-`clkb` test checks the decisions there,
+not the junctions.
 
 Two other layouts were weighed:
 
@@ -996,22 +998,22 @@ on gf180mcuD and 44 on sky130A, every one an overshoot past the devices' DC
 maximum at 1.1 of the supply (1.083 on sky130A) alone: the worst on gf180mcuD
 M5's and M6's gate to source and to bulk and MD3's and MD4's gate to drain and
 to source, 3.702 V, 1.02 of 3.63 V, and on sky130A M5's and M6's gate to drain,
-2.033 V, 1.04 of 1.95 V. No PMOS junction is forward-biased past 0.1 V, SKY130's
-figure and Ledare's rough estimate of GF180MCU's: the worst is 0.072 V on
-gf180mcuD and 0.075 V on sky130A, where without the dummy switches it was 0.29 V
-and 0.33 V (see [Dummy switches](#dummy-switches)). Its exceptions file lists
-the five nodes that put the items there on each PDK, each with a bound for its
-overshoot (`known_violation` under `voltages`), two pairs of mirror images and
-the latch's tail: the latch's outputs `outp` and `outn`, kicked to 3.652 V and
-to −0.057 V on gf180mcuD, 2.0 V and −0.033 V on sky130A, which put 5 items each
-over their figures on gf180mcuD and 9 each on sky130A, and on each 4 more, the
-latch's gates to their drains, between the two, as far in the mirror-image
-activities that kick one or the other, which either covers
-(decisions/signoff.md, "A finding keeps every node that may put it where it is
-worst, ..."); its tail `tail2`, 4 on each, to 3.672 V and 2.02 V; and the input
-stage's outputs `fn` and `fp`, 5 each and 9 each, to 3.702 V and −0.020 V, 2.017
-V and −0.036 V, and on gf180mcuD one more each, M5's and M6's gate to drain,
-between `fn` and `outp` and between `fp` and `outn`. They depend on the
+2.033 V, 1.04 of 1.95 V. No PMOS junction is forward-biased past its figure,
+SKY130's 0.1 V and Ledare's rough estimate of GF180MCU's, 0.3 V: the worst is
+0.072 V on gf180mcuD, 0.24 of it, and 0.075 V on sky130A, where without the
+dummy switches it was 0.29 V and 0.33 V (see [Dummy switches](#dummy-switches)).
+Its exceptions file lists the five nodes that put the items there on each PDK,
+each with a bound for its overshoot (`known_violation` under `voltages`), two
+pairs of mirror images and the latch's tail: the latch's outputs `outp` and
+`outn`, kicked to 3.652 V and to −0.057 V on gf180mcuD, 2.0 V and −0.033 V on
+sky130A, which put 5 items each over their figures on gf180mcuD and 9 each on
+sky130A, and on each 4 more, the latch's gates to their drains, between the two,
+as far in the mirror-image activities that kick one or the other, which either
+covers (decisions/signoff.md, "A finding keeps every node that may put it where
+it is worst, ..."); its tail `tail2`, 4 on each, to 3.672 V and 2.02 V; and the
+input stage's outputs `fn` and `fp`, 5 each and 9 each, to 3.702 V and −0.020 V,
+2.017 V and −0.036 V, and on gf180mcuD one more each, M5's and M6's gate to
+drain, between `fn` and `outp` and between `fp` and `outn`. They depend on the
 activities' ideal clock edges, 2 % of a period, as no use states what drives
 `clk` and `clkb`, and a gate's edge adds items: driven by the buffer, before the
 dummy switches, the clocks gave 38 and 45 (a probe; proposals/done/signoff.md,

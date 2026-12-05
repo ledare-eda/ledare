@@ -30,9 +30,9 @@ Of the program's reports, each by the descriptor's figures alone, unfilled
   on a test's supplies exactly (`conditions.supply_cap`);
 - `gate_body` (sky130A): the same, by answers filled from an estimate of the
   MOSFETs' |V_GB| made up for it;
-- `estimates`: its output 0.2 V above vdd in one DC state and below ground
-  in another, by answers filled from gf180mcuD's estimates of the voltage
-  figures, as the check's program loads them;
+- `estimates`: its output 0.4 V above vdd in one DC state and 0.2 V below
+  ground in another, by answers filled from gf180mcuD's estimates of the
+  voltage figures, as the check's program loads them;
 - `activity`: of an activity alone, its output kicked 0.4 V above the rail;
 - `bare`: a block of no device, read by "//t", its readings without their
   pool's part, which the program is told it isn't given, so that it is
@@ -215,9 +215,9 @@ def _midway(spec: Spec[Any, Any], conditions: Sequence[Condition]) -> VoltageRea
 def _above_below(
     spec: Spec[Any, Any], conditions: Sequence[Condition]
 ) -> VoltageReadings:
-    """The inverter's output 0.2 V above vdd, under the PMOS's n-well, in
+    """The inverter's output 0.4 V above vdd, under the PMOS's n-well, in
     one DC state, and 0.2 V below ground, over the NMOS's substrate, in
-    another."""
+    another: one junction past gf180mcuD's estimated 0.3 V, one within it."""
     return VoltageReadings(
         {
             At(state, c.describe()): {
@@ -225,7 +225,7 @@ def _above_below(
                 "MN": {"d": y, "g": c.vdd / 2, "s": 0.0, "b": 0.0},
             }
             for c in conditions
-            for state, y in (("above", c.vdd + 0.2), ("below", -0.2))
+            for state, y in (("above", c.vdd + 0.4), ("below", -0.2))
         },
         {},
     )

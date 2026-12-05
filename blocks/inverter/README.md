@@ -419,12 +419,13 @@ node takes it past its figure (currently none). On sky130A, with the NMOS 0.84
 listed; with it 1.3 µm wide, `y`, kicked to 2.051 V at ss, 125 °C and 1.083 of
 the supply, forward-biases it by 0.102 V, 1.02 of 0.1 V, within the transient's
 tolerance, so it meets the figure and nothing is listed for it. On gf180mcuD,
-`y` kicked to 3.74 V forward-biases it by 0.107 V, 1.07 of 0.1 V, Ledare's rough
-estimate of a core PMOS's forward bias, which GF180MCU gives no figure of
-(SKY130's range). Less the transient's tolerance at those nodes, 7.4 mV, it is
-0.0994 V, within the figure, so it meets it and nothing is listed for it. The
-test's pool simulates 15 transients a PDK, 8.4 s of CPU each on sky130A before
-Commit 69ae9a662 and 0.27 s on gf180mcuD.
+`y` kicked to 3.74 V forward-biases it by 0.107 V, 0.356 of 0.3 V, Ledare's
+rough estimate of a junction's forward bias, which GF180MCU gives no figure of,
+so nothing is listed for it. Against the estimate's earlier 0.1 V, SKY130's
+range for its core PMOS, it met the figure only within the transient's tolerance
+at those nodes, 7.4 mV, one of the reasons the estimate became 0.3 V on
+2026-12-05. The test's pool simulates 15 transients a PDK, 8.4 s of CPU each on
+sky130A before Commit 69ae9a662 and 0.27 s on gf180mcuD.
 
 ## Sign-off
 
