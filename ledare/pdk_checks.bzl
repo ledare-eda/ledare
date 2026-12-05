@@ -198,11 +198,48 @@ _PURPOSE_PROTO = {
 PdkCheckConfigInfo = provider(
     doc = """The hazards that a check tool's configuration fills and the PDK
 package estimates that filled it, returned by the toolbox's configuration
-rules and read by `ledare_check_tool` so `ledare_pdk` holds each tool's
-estimates equal to the PDK's.""",
+rules (and by `check_config` with empty `hazards` and `estimates` for a
+plain file that fills no hazard) and read by `ledare_check_tool` so
+`ledare_pdk` holds each tool's estimates equal to the PDK's.""",
     fields = {
         "estimates": "Sorted unique list of `PdkEstimateInfo` providers that filled this configuration.",
         "hazards": "Sorted unique list of `ledare.Signoff` hazard names (`answers` values) that this configuration fills.",
+    },
+)
+
+def _check_config_impl(ctx):
+    if ctx.attr.hazards:
+        fail("%s: `check_config` wraps a configuration file that fills no hazard; `hazards` must be empty, got %r (use a toolbox configuration rule for a configuration that fills a hazard)" % (
+            ctx.label,
+            ctx.attr.hazards,
+        ))
+    src = ctx.file.src
+    return [
+        DefaultInfo(files = depset([src]), runfiles = ctx.runfiles(files = [src])),
+        PdkCheckConfigInfo(
+            estimates = [],
+            hazards = [],
+        ),
+    ]
+
+check_config = rule(
+    implementation = _check_config_impl,
+    doc = """Wraps a plain configuration file that fills no sign-off hazard, returning `PdkCheckConfigInfo(hazards = [], estimates = [])`.
+
+Use `check_config` for a `signoff` or `pool_check` tool's `config` target that
+no `ledare_estimate` fills (such as a compiled `ledare.HighVoltageWells` or
+`ledare.DiodeBias` `.binpb`). Forwards `src` unchanged without adding an action.
+""",
+    attrs = {
+        "hazards": attr.string_list(
+            default = [],
+            doc = "Hazards filled by this configuration; must be empty (`[]`).",
+        ),
+        "src": attr.label(
+            allow_single_file = True,
+            mandatory = True,
+            doc = "Configuration file forwarded unchanged to `ledare_check_tool`.",
+        ),
     },
 )
 
@@ -598,44 +635,63 @@ def _ledare_check_tool_impl(ctx):
     # Hazards filled and estimates taken by this tool's `config` targets
     # (`PdkCheckConfigInfo`) and `block_filler`, so `ledare_pdk` can hold
     # every listed tool's estimates equal to the PDK's.
+    # For `signoff` and `pool_check` tools (whose configurations hold sign-off
+    # answers), every `config` target must provide `PdkCheckConfigInfo`, and
+    # the union of their declared `hazards` must match the tool's own `hazards`.
+    # DRC's judge `config` holds no sign-off estimates and is left out.
+    expected_hazards = _check_unique_list(ctx.label, "hazards", ctx.attr.hazards, sort = True)
     config_hazards = {}
     config_estimates_by_name = {}
-    for target in ctx.attr.config:
-        if PdkCheckConfigInfo not in target:
-            continue
-        cfg = target[PdkCheckConfigInfo]
-        for hazard in cfg.hazards:
-            config_hazards[hazard] = True
-        for est in cfg.estimates:
-            if est.fills != "signoff":
-                fail("%s: config %s takes estimate %r (%s) that fills %r, not \"signoff\"" % (
+    if shape == "drc":
+        if expected_hazards:
+            fail("%s: `hazards` is only valid for shape \"signoff\" or \"pool_check\", not \"drc\"" % ctx.label)
+    else:
+        for target in ctx.attr.config:
+            if PdkCheckConfigInfo not in target:
+                fail("%s: `config` target %s does not provide `PdkCheckConfigInfo`; use a toolbox configuration rule (for example `voltages_config`, `resistor_currents_config`, `poly_currents_config`, `hot_carriers_config`, `electromigration_config`, or `signoff_tool`), or `check_config` for a configuration file that fills no hazard" % (
                     ctx.label,
                     target.label,
-                    est.name,
-                    est.label,
-                    est.fills,
                 ))
-            existing = config_estimates_by_name.get(est.name)
-            if existing != None and existing.label != est.label:
-                fail("%s: config targets take estimate %r from more than one target (%s and %s)" % (
-                    ctx.label,
-                    est.name,
-                    existing.label,
-                    est.label,
-                ))
-            config_estimates_by_name[est.name] = est
-    if ctx.attr.block_filler != None:
-        config_hazards[readings] = True
-        for est in estimates:
-            existing = config_estimates_by_name.get(est.name)
-            if existing != None and existing.label != est.label:
-                fail("%s: `estimates` and `config` take estimate %r from more than one target (%s and %s)" % (
-                    ctx.label,
-                    est.name,
-                    existing.label,
-                    est.label,
-                ))
-            config_estimates_by_name[est.name] = est
+            cfg = target[PdkCheckConfigInfo]
+            for hazard in cfg.hazards:
+                config_hazards[hazard] = True
+            for est in cfg.estimates:
+                if est.fills != "signoff":
+                    fail("%s: config %s takes estimate %r (%s) that fills %r, not \"signoff\"" % (
+                        ctx.label,
+                        target.label,
+                        est.name,
+                        est.label,
+                        est.fills,
+                    ))
+                existing = config_estimates_by_name.get(est.name)
+                if existing != None and existing.label != est.label:
+                    fail("%s: config targets take estimate %r from more than one target (%s and %s)" % (
+                        ctx.label,
+                        est.name,
+                        existing.label,
+                        est.label,
+                    ))
+                config_estimates_by_name[est.name] = est
+        actual_hazards = sorted(config_hazards)
+        if actual_hazards != expected_hazards:
+            fail("%s: `config` fills hazards %r, but this tool answers %r" % (
+                ctx.label,
+                actual_hazards,
+                expected_hazards,
+            ))
+        if ctx.attr.block_filler != None:
+            config_hazards[readings] = True
+            for est in estimates:
+                existing = config_estimates_by_name.get(est.name)
+                if existing != None and existing.label != est.label:
+                    fail("%s: `estimates` and `config` take estimate %r from more than one target (%s and %s)" % (
+                        ctx.label,
+                        est.name,
+                        existing.label,
+                        est.label,
+                    ))
+                config_estimates_by_name[est.name] = est
 
     return [
         DefaultInfo(files = depset(ctx.files.config)),
@@ -719,6 +775,9 @@ shapes: `drc`, `signoff`, and `pool_check`.
         "estimates": attr.label_list(
             providers = [PdkEstimateInfo],
             doc = "Of a tool with a `block_filler`: the PDK package's `ledare_estimate` targets that fill its configuration after the planned ones of its pool, each filling `\"signoff\"`, answering the tool's `readings` and read by no pool's planning.",
+        ),
+        "hazards": attr.string_list(
+            doc = "The `ledare.Signoff` hazard names (`answers` values) that this tool's `config` fills (`shape` `\"signoff\"` or `\"pool_check\"` only; must match the union of its `config` targets' `PdkCheckConfigInfo.hazards`).",
         ),
         "memory_mb": attr.int(
             default = 0,

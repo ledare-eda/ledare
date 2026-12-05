@@ -108,6 +108,7 @@ def _validate_doc_example(
     doc_text: str,
     build_text: str,
     tools_bzl_text: str,
+    pdk_bzl_text: str,
 ) -> None:
     blocks = _STARLARK_BLOCK.findall(doc_text)
     doc_configs: list[dict[str, object]] = []
@@ -158,12 +159,27 @@ def _validate_doc_example(
 
     doc_loads = _loads_by_module(example_blocks[0])
     build_loads = _loads_by_module(build_text)
-    tools_exports = _exported_symbols(tools_bzl_text)
 
     doc_tools_mod = "@ledare//ledare/toolbox/signoff:tools.bzl"
     doc_pdk_mod = "@ledare//ledare:pdk.bzl"
     build_tools_mod = "//ledare/toolbox/signoff:tools.bzl"
     build_pdk_mod = "//ledare:pdk.bzl"
+    exports_by_module = {
+        doc_tools_mod: _exported_symbols(tools_bzl_text),
+        doc_pdk_mod: _exported_symbols(pdk_bzl_text),
+    }
+    for mod, symbols in doc_loads.items():
+        test.assertIn(
+            mod,
+            exports_by_module,
+            f"docs/pdks.md loads unexpected module {mod!r}",
+        )
+        for local, exported in symbols.items():
+            test.assertIn(
+                exported,
+                exports_by_module[mod],
+                f"docs/pdks.md loads unknown symbol {exported!r} (as {local!r}) from {mod}",
+            )
     test.assertIn(
         doc_tools_mod, doc_loads, f"docs/pdks.md missing load() of {doc_tools_mod}"
     )
@@ -180,12 +196,6 @@ def _validate_doc_example(
             build_loads.get(build_tools_mod, {}).get(sym),
             sym,
             f"BUILD.bazel must load {sym!r} from {build_tools_mod}",
-        )
-    for local, exported in doc_loads[doc_tools_mod].items():
-        test.assertIn(
-            exported,
-            tools_exports,
-            f"docs/pdks.md loads unknown symbol {exported!r} (as {local!r}) from {doc_tools_mod}",
         )
     for sym in ("ledare_check", "ledare_pdk"):
         test.assertEqual(
@@ -256,7 +266,8 @@ class ResistorCurrentsDocExampleTest(unittest.TestCase):
         doc_text = _rlocation("PDKS_DOC").read_text(encoding="utf-8")
         build_text = _rlocation("RESISTOR_CURRENTS_BUILD").read_text(encoding="utf-8")
         tools_bzl_text = _rlocation("TOOLS_BZL").read_text(encoding="utf-8")
-        _validate_doc_example(self, doc_text, build_text, tools_bzl_text)
+        pdk_bzl_text = _rlocation("PDK_BZL").read_text(encoding="utf-8")
+        _validate_doc_example(self, doc_text, build_text, tools_bzl_text, pdk_bzl_text)
 
         built = signoff_pb2.ResistorCurrents.FromString(
             _rlocation("DOC_EXAMPLE_BINPB").read_bytes()
@@ -274,6 +285,7 @@ class ResistorCurrentsDocExampleTest(unittest.TestCase):
         doc_text = _rlocation("PDKS_DOC").read_text(encoding="utf-8")
         build_text = _rlocation("RESISTOR_CURRENTS_BUILD").read_text(encoding="utf-8")
         tools_bzl_text = _rlocation("TOOLS_BZL").read_text(encoding="utf-8")
+        pdk_bzl_text = _rlocation("PDK_BZL").read_text(encoding="utf-8")
         broken = doc_text.replace(
             'resistor_currents_tool(\n    name = "resistor_currents_tool",',
             'resistor_currents_tool(\n    name = "renamed_resistor_currents_tool",',
@@ -281,12 +293,15 @@ class ResistorCurrentsDocExampleTest(unittest.TestCase):
         )
         self.assertNotEqual(broken, doc_text)
         with self.assertRaises(AssertionError):
-            _validate_doc_example(self, broken, build_text, tools_bzl_text)
+            _validate_doc_example(
+                self, broken, build_text, tools_bzl_text, pdk_bzl_text
+            )
 
     def test_renamed_load_entry_in_snippet_is_caught(self) -> None:
         doc_text = _rlocation("PDKS_DOC").read_text(encoding="utf-8")
         build_text = _rlocation("RESISTOR_CURRENTS_BUILD").read_text(encoding="utf-8")
         tools_bzl_text = _rlocation("TOOLS_BZL").read_text(encoding="utf-8")
+        pdk_bzl_text = _rlocation("PDK_BZL").read_text(encoding="utf-8")
         for old, new in (
             ('"resistor_currents_tool",', '"renamed_resistor_currents_tool",'),
             ('"resistor_currents_config",', '"renamed_resistor_currents_config",'),
@@ -296,12 +311,15 @@ class ResistorCurrentsDocExampleTest(unittest.TestCase):
                 broken = doc_text.replace(old, new, 1)
                 self.assertNotEqual(broken, doc_text)
                 with self.assertRaises(AssertionError):
-                    _validate_doc_example(self, broken, build_text, tools_bzl_text)
+                    _validate_doc_example(
+                        self, broken, build_text, tools_bzl_text, pdk_bzl_text
+                    )
 
     def test_load_without_at_ledare_is_caught(self) -> None:
         doc_text = _rlocation("PDKS_DOC").read_text(encoding="utf-8")
         build_text = _rlocation("RESISTOR_CURRENTS_BUILD").read_text(encoding="utf-8")
         tools_bzl_text = _rlocation("TOOLS_BZL").read_text(encoding="utf-8")
+        pdk_bzl_text = _rlocation("PDK_BZL").read_text(encoding="utf-8")
         for mod in (
             "@ledare//ledare/toolbox/signoff:tools.bzl",
             "@ledare//ledare:pdk.bzl",
@@ -312,12 +330,35 @@ class ResistorCurrentsDocExampleTest(unittest.TestCase):
                 )
                 self.assertNotEqual(broken, doc_text)
                 with self.assertRaises(AssertionError):
-                    _validate_doc_example(self, broken, build_text, tools_bzl_text)
+                    _validate_doc_example(
+                        self, broken, build_text, tools_bzl_text, pdk_bzl_text
+                    )
+
+    def test_nonexistent_loaded_symbol_is_caught(self) -> None:
+        doc_text = _rlocation("PDKS_DOC").read_text(encoding="utf-8")
+        build_text = _rlocation("RESISTOR_CURRENTS_BUILD").read_text(encoding="utf-8")
+        tools_bzl_text = _rlocation("TOOLS_BZL").read_text(encoding="utf-8")
+        pdk_bzl_text = _rlocation("PDK_BZL").read_text(encoding="utf-8")
+        for old, new in (
+            ('"ledare_pdk")', '"ledare_pdk", "does_not_exist")'),
+            (
+                '"resistor_currents_tool",',
+                '"resistor_currents_tool",\n    "does_not_exist",',
+            ),
+        ):
+            with self.subTest(mutation=new):
+                broken = doc_text.replace(old, new, 1)
+                self.assertNotEqual(broken, doc_text)
+                with self.assertRaises(AssertionError):
+                    _validate_doc_example(
+                        self, broken, build_text, tools_bzl_text, pdk_bzl_text
+                    )
 
     def test_wrong_source_directory_is_caught(self) -> None:
         doc_text = _rlocation("PDKS_DOC").read_text(encoding="utf-8")
         build_text = _rlocation("RESISTOR_CURRENTS_BUILD").read_text(encoding="utf-8")
         tools_bzl_text = _rlocation("TOOLS_BZL").read_text(encoding="utf-8")
+        pdk_bzl_text = _rlocation("PDK_BZL").read_text(encoding="utf-8")
         for replacement in (
             'src = "wrong_dir/my_pdk_resistor_currents.txtpb"',
             'src = "testdata/my_pdk_resistor_currents.txtpb"',
@@ -328,7 +369,9 @@ class ResistorCurrentsDocExampleTest(unittest.TestCase):
                 )
                 self.assertNotEqual(broken, doc_text)
                 with self.assertRaises(AssertionError):
-                    _validate_doc_example(self, broken, build_text, tools_bzl_text)
+                    _validate_doc_example(
+                        self, broken, build_text, tools_bzl_text, pdk_bzl_text
+                    )
 
 
 if __name__ == "__main__":

@@ -49,19 +49,49 @@ def _calls(source: str, function: str) -> list[dict[str, object]]:
     return found
 
 
-def _loaded(source: str, bzl: str) -> list[str]:
-    """The names that `source`'s top-level `load(bzl, ...)` loads."""
+def _loads_by_module(source: str) -> dict[str, dict[str, str]]:
+    """Maps each exact `load(module, ...)` label to `{local_name: exported_symbol}`."""
     tree = ast.parse(re.sub(r"^\s*\.\.\.\s*$", "", source, flags=re.MULTILINE))
+    found: dict[str, dict[str, str]] = {}
     for node in tree.body:
         call = node.value if isinstance(node, ast.Expr) else None
         if (
             isinstance(call, ast.Call)
             and isinstance(call.func, ast.Name)
             and call.func.id == "load"
-            and ast.literal_eval(call.args[0]) == bzl
+            and call.args
         ):
-            return [ast.literal_eval(arg) for arg in call.args[1:]]
-    return []
+            module = ast.literal_eval(call.args[0])
+            if not isinstance(module, str):
+                raise AssertionError(f"non-string load() module: {module!r}")
+            symbols = found.setdefault(module, {})
+            for arg in call.args[1:]:
+                sym = ast.literal_eval(arg)
+                if not isinstance(sym, str):
+                    raise AssertionError(f"non-string load() symbol: {sym!r}")
+                symbols[sym] = sym
+            for kw in call.keywords:
+                if kw.arg is None:
+                    raise AssertionError("unexpected **kwargs in load()")
+                sym = ast.literal_eval(kw.value)
+                if not isinstance(sym, str):
+                    raise AssertionError(f"non-string load() alias: {sym!r}")
+                symbols[kw.arg] = sym
+    return found
+
+
+def _exported_symbols(bzl_source: str) -> set[str]:
+    """Top-level public functions and assignments exported by a `.bzl` file."""
+    tree = ast.parse(bzl_source)
+    exported: set[str] = set()
+    for node in tree.body:
+        if isinstance(node, ast.FunctionDef) and not node.name.startswith("_"):
+            exported.add(node.name)
+        elif isinstance(node, ast.Assign):
+            for target in node.targets:
+                if isinstance(target, ast.Name) and not target.id.startswith("_"):
+                    exported.add(target.id)
+    return exported
 
 
 def _one(
@@ -71,13 +101,40 @@ def _one(
     return found[0]
 
 
-def _validate(test: unittest.TestCase, doc: str, build: str) -> None:
+def _validate(
+    test: unittest.TestCase,
+    doc: str,
+    build: str,
+    tools_bzl: str,
+    pdk_bzl: str,
+) -> None:
     blocks = _STARLARK.findall(doc)
     snippet = next(block for block in blocks if "electromigration_config(" in block)
-    test.assertIn("electromigration_config", _loaded(snippet, _TOOLS))
-    test.assertIn("electromigration_tool", _loaded(snippet, _TOOLS))
-    test.assertIn("ledare_check", _loaded(snippet, _PDK))
-    test.assertIn("ledare_pdk", _loaded(snippet, _PDK))
+    doc_loads = _loads_by_module(snippet)
+    exports_by_module = {
+        _TOOLS: _exported_symbols(tools_bzl),
+        _PDK: _exported_symbols(pdk_bzl),
+    }
+    for mod, symbols in doc_loads.items():
+        test.assertIn(
+            mod, exports_by_module, f"docs/pdks.md loads unexpected module {mod!r}"
+        )
+        for local, exported in symbols.items():
+            test.assertIn(
+                exported,
+                exports_by_module[mod],
+                f"docs/pdks.md loads unknown symbol {exported!r} (as {local!r}) from {mod}",
+            )
+    test.assertIn(_TOOLS, doc_loads)
+    test.assertIn(_PDK, doc_loads)
+    test.assertEqual(
+        doc_loads[_TOOLS].get("electromigration_config"), "electromigration_config"
+    )
+    test.assertEqual(
+        doc_loads[_TOOLS].get("electromigration_tool"), "electromigration_tool"
+    )
+    test.assertEqual(doc_loads[_PDK].get("ledare_check"), "ledare_check")
+    test.assertEqual(doc_loads[_PDK].get("ledare_pdk"), "ledare_pdk")
     config = _one(
         test, _calls(snippet, "electromigration_config"), "electromigration_config"
     )
@@ -119,7 +176,9 @@ class ElectromigrationDocExampleTest(unittest.TestCase):
     def test_the_example_is_this_packages_targets(self) -> None:
         doc = _rlocation("PDKS_DOC").read_text(encoding="utf-8")
         build = _rlocation("ELECTROMIGRATION_BUILD").read_text(encoding="utf-8")
-        _validate(self, doc, build)
+        tools_bzl = _rlocation("TOOLS_BZL").read_text(encoding="utf-8")
+        pdk_bzl = _rlocation("PDK_BZL").read_text(encoding="utf-8")
+        _validate(self, doc, build, tools_bzl, pdk_bzl)
         built = pdk_pb2.Electromigration.FromString(
             _rlocation("DOC_EXAMPLE_BINPB").read_bytes()
         )
@@ -131,6 +190,8 @@ class ElectromigrationDocExampleTest(unittest.TestCase):
     def test_a_renamed_tool_or_macro_is_caught(self) -> None:
         doc = _rlocation("PDKS_DOC").read_text(encoding="utf-8")
         build = _rlocation("ELECTROMIGRATION_BUILD").read_text(encoding="utf-8")
+        tools_bzl = _rlocation("TOOLS_BZL").read_text(encoding="utf-8")
+        pdk_bzl = _rlocation("PDK_BZL").read_text(encoding="utf-8")
         for old, new in (
             (
                 'electromigration_tool(\n    name = "electromigration_tool",',
@@ -141,21 +202,43 @@ class ElectromigrationDocExampleTest(unittest.TestCase):
             broken = doc.replace(old, new, 1)
             self.assertNotEqual(broken, doc)
             with self.subTest(old=old), self.assertRaises(AssertionError):
-                _validate(self, broken, build)
+                _validate(self, broken, build, tools_bzl, pdk_bzl)
 
     def test_load_without_at_ledare_is_caught(self) -> None:
         doc = _rlocation("PDKS_DOC").read_text(encoding="utf-8")
         build = _rlocation("ELECTROMIGRATION_BUILD").read_text(encoding="utf-8")
+        tools_bzl = _rlocation("TOOLS_BZL").read_text(encoding="utf-8")
+        pdk_bzl = _rlocation("PDK_BZL").read_text(encoding="utf-8")
         for mod in (_TOOLS, _PDK):
             with self.subTest(module=mod):
                 broken = doc.replace(f'"{mod}"', f'"{mod.removeprefix("@ledare")}"', 1)
                 self.assertNotEqual(broken, doc)
                 with self.assertRaises(AssertionError):
-                    _validate(self, broken, build)
+                    _validate(self, broken, build, tools_bzl, pdk_bzl)
+
+    def test_nonexistent_loaded_symbol_is_caught(self) -> None:
+        doc = _rlocation("PDKS_DOC").read_text(encoding="utf-8")
+        build = _rlocation("ELECTROMIGRATION_BUILD").read_text(encoding="utf-8")
+        tools_bzl = _rlocation("TOOLS_BZL").read_text(encoding="utf-8")
+        pdk_bzl = _rlocation("PDK_BZL").read_text(encoding="utf-8")
+        for old, new in (
+            ('"ledare_pdk")', '"ledare_pdk", "does_not_exist")'),
+            (
+                '"electromigration_tool",',
+                '"electromigration_tool",\n    "does_not_exist",',
+            ),
+        ):
+            with self.subTest(mutation=new):
+                broken = doc.replace(old, new, 1)
+                self.assertNotEqual(broken, doc)
+                with self.assertRaises(AssertionError):
+                    _validate(self, broken, build, tools_bzl, pdk_bzl)
 
     def test_wrong_source_directory_is_caught(self) -> None:
         doc = _rlocation("PDKS_DOC").read_text(encoding="utf-8")
         build = _rlocation("ELECTROMIGRATION_BUILD").read_text(encoding="utf-8")
+        tools_bzl = _rlocation("TOOLS_BZL").read_text(encoding="utf-8")
+        pdk_bzl = _rlocation("PDK_BZL").read_text(encoding="utf-8")
         for replacement in (
             'src = "wrong_dir/my_pdk_electromigration.txtpb"',
             'src = "testdata/my_pdk_electromigration.txtpb"',
@@ -166,7 +249,7 @@ class ElectromigrationDocExampleTest(unittest.TestCase):
                 )
                 self.assertNotEqual(broken, doc)
                 with self.assertRaises(AssertionError):
-                    _validate(self, broken, build)
+                    _validate(self, broken, build, tools_bzl, pdk_bzl)
 
 
 if __name__ == "__main__":

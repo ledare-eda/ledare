@@ -357,13 +357,13 @@ estimates:
 | `resistor_currents_config` | rule | Compiles a PDK's `ledare.ResistorCurrents` textproto (or `.binpb`) and fills it from `estimates` for `hazard` (`resistor_currents` or `preferred_resistor_currents`) into a binary proto for `resistor_currents_tool` or `preferred_resistor_currents_tool` |
 | `resistor_currents_tool` | `pool_check` | Wraps the resistor DC current density report program; pass the PDK's compiled `ledare.ResistorCurrents` in `config` |
 | `preferred_resistor_currents_tool` | `pool_check` | Wraps the preferred resistor DC current density report program; pass the PDK's compiled `ledare.ResistorCurrents` in `config` |
-| `high_voltage_wells_tool` | `pool_check` | Wraps the high-voltage well marker report program; pass the PDK's compiled `ledare.HighVoltageWells` in `config` |
+| `high_voltage_wells_tool` | `pool_check` | Wraps the high-voltage well marker report program; pass `check_config(src = ":<pdk>_high_voltage_wells_binpb")` in `config` |
 | `poly_currents_config` | rule | Compiles a PDK's `ledare.PolyCurrents` textproto (or `.binpb`) and `ledare.LayerResistance` poly resistance textproto (or `.binpb`) and fills unchecked figures from `estimates` for `hazard` (`poly_currents` or `narrow_poly`) into a `ledare.PolyCurrentsConfig` binary proto |
 | `poly_currents_tool` | `pool_check` | Wraps the non-resistor poly DC current density report program; pass the PDK's compiled `ledare.PolyCurrentsConfig` in `config` |
 | `narrow_poly_tool` | `pool_check` | Wraps the narrow poly width and DC drop report program; pass the PDK's compiled `ledare.PolyCurrentsConfig` in `config` |
 | `hot_carriers_config` | rule | Compiles a PDK's `ledare.HotCarriers` textproto (or `.binpb`) and fills it from `estimates` into a `ledare.HotCarriersConfig` binary proto |
 | `hot_carriers_tool` | `pool_check` | Wraps the least-length MOSFET hot-carriers report program (reads `electromigration` and `channel` pools); pass the PDK's compiled `ledare.HotCarriersConfig` in `config` |
-| `diode_bias_tool` | `pool_check` | Wraps the reverse-biased diode report program; pass `[<pdk>_diode_bias_binpb, <pdk>_voltages_config]` in `config` |
+| `diode_bias_tool` | `pool_check` | Wraps the reverse-biased diode report program; pass `[check_config(src = ":<pdk>_diode_bias_binpb"), ":<pdk>_voltages_config"]` in `config` |
 | `electromigration_pool` | `electromigration` | Declares the electromigration layout simulation pool with the toolbox's planner and readings program, and its opt-out key |
 | `channel_pool` | `channel` | Declares the channel-current simulation pool with the toolbox's planner |
 
@@ -410,6 +410,15 @@ At analysis time, `ledare_check_tool` and `ledare_pdk` enforce that:
   `channel` pool's too.
 - A pool's `opt_out_key` is only used as a check's key when that check's tool
   plans that pool.
+- Every `config` target of a `signoff` or `pool_check` tool provides
+  `PdkCheckConfigInfo` (returned by the toolbox's configuration rules, or by
+  `check_config(src = ..., hazards = [])` from `@ledare//ledare:pdk.bzl` for a
+  plain configuration file that fills no hazard, forwarding `src` unchanged). A
+  raw `.binpb` or `filegroup` is refused; an `alias` to a config rule keeps the
+  provider.
+- The union of `PdkCheckConfigInfo.hazards` across a `signoff` or `pool_check`
+  tool's `config` targets matches the tool's `hazards` (set by each toolbox tool
+  macro to the hazards its program answers).
 - Every `fills = "signoff"` estimate declared in `ledare_pdk.estimates` is taken
   by every listed tool whose configuration fills that estimate's hazard
   (`answers`), counting a `block_filler` tool's planned pool's `estimates` as

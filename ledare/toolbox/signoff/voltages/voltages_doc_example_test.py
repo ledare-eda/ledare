@@ -90,10 +90,26 @@ def _loads_by_module(source: str) -> dict[str, dict[str, str]]:
     return found
 
 
+def _exported_symbols(bzl_source: str) -> set[str]:
+    """Top-level public functions and assignments exported by a `.bzl` file."""
+    tree = ast.parse(bzl_source)
+    exported: set[str] = set()
+    for node in tree.body:
+        if isinstance(node, ast.FunctionDef) and not node.name.startswith("_"):
+            exported.add(node.name)
+        elif isinstance(node, ast.Assign):
+            for target in node.targets:
+                if isinstance(target, ast.Name) and not target.id.startswith("_"):
+                    exported.add(target.id)
+    return exported
+
+
 def _validate_doc_example(
     test: unittest.TestCase,
     doc_text: str,
     build_text: str,
+    tools_bzl_text: str,
+    pdk_bzl_text: str,
 ) -> None:
     blocks = _STARLARK_BLOCK.findall(doc_text)
     doc_configs: list[dict[str, object]] = []
@@ -129,6 +145,22 @@ def _validate_doc_example(
     )
 
     doc_loads = _loads_by_module(example_blocks[0])
+    exports_by_module = {
+        _TOOLS_MOD: _exported_symbols(tools_bzl_text),
+        _PDK_MOD: _exported_symbols(pdk_bzl_text),
+    }
+    for mod, symbols in doc_loads.items():
+        test.assertIn(
+            mod,
+            exports_by_module,
+            f"docs/pdks.md loads unexpected module {mod!r}",
+        )
+        for local, exported in symbols.items():
+            test.assertIn(
+                exported,
+                exports_by_module[mod],
+                f"docs/pdks.md loads unknown symbol {exported!r} (as {local!r}) from {mod}",
+            )
     test.assertIn(_TOOLS_MOD, doc_loads, f"docs/pdks.md missing load() of {_TOOLS_MOD}")
     test.assertIn(_PDK_MOD, doc_loads, f"docs/pdks.md missing load() of {_PDK_MOD}")
     for sym in ("voltages_config", "voltages_tool"):
@@ -210,7 +242,9 @@ class VoltagesDocExampleTest(unittest.TestCase):
     def test_pdks_doc_voltages_config_example_matches_built_target(self) -> None:
         doc_text = _rlocation("PDKS_DOC").read_text(encoding="utf-8")
         build_text = _rlocation("VOLTAGES_BUILD").read_text(encoding="utf-8")
-        _validate_doc_example(self, doc_text, build_text)
+        tools_bzl_text = _rlocation("TOOLS_BZL").read_text(encoding="utf-8")
+        pdk_bzl_text = _rlocation("PDK_BZL").read_text(encoding="utf-8")
+        _validate_doc_example(self, doc_text, build_text, tools_bzl_text, pdk_bzl_text)
 
         # And the real voltages_config target actually built and filled both figures.
         built = voltages_config_pb2.VoltagesConfig.FromString(
@@ -227,6 +261,8 @@ class VoltagesDocExampleTest(unittest.TestCase):
     def test_load_without_at_ledare_is_caught(self) -> None:
         doc_text = _rlocation("PDKS_DOC").read_text(encoding="utf-8")
         build_text = _rlocation("VOLTAGES_BUILD").read_text(encoding="utf-8")
+        tools_bzl_text = _rlocation("TOOLS_BZL").read_text(encoding="utf-8")
+        pdk_bzl_text = _rlocation("PDK_BZL").read_text(encoding="utf-8")
         for mod in (_TOOLS_MOD, _PDK_MOD):
             with self.subTest(module=mod):
                 broken = doc_text.replace(
@@ -234,11 +270,32 @@ class VoltagesDocExampleTest(unittest.TestCase):
                 )
                 self.assertNotEqual(broken, doc_text)
                 with self.assertRaises(AssertionError):
-                    _validate_doc_example(self, broken, build_text)
+                    _validate_doc_example(
+                        self, broken, build_text, tools_bzl_text, pdk_bzl_text
+                    )
+
+    def test_nonexistent_loaded_symbol_is_caught(self) -> None:
+        doc_text = _rlocation("PDKS_DOC").read_text(encoding="utf-8")
+        build_text = _rlocation("VOLTAGES_BUILD").read_text(encoding="utf-8")
+        tools_bzl_text = _rlocation("TOOLS_BZL").read_text(encoding="utf-8")
+        pdk_bzl_text = _rlocation("PDK_BZL").read_text(encoding="utf-8")
+        for old, new in (
+            ('"ledare_pdk")', '"ledare_pdk", "does_not_exist")'),
+            ('"voltages_tool",', '"voltages_tool",\n    "does_not_exist",'),
+        ):
+            with self.subTest(mutation=new):
+                broken = doc_text.replace(old, new, 1)
+                self.assertNotEqual(broken, doc_text)
+                with self.assertRaises(AssertionError):
+                    _validate_doc_example(
+                        self, broken, build_text, tools_bzl_text, pdk_bzl_text
+                    )
 
     def test_wrong_source_directory_is_caught(self) -> None:
         doc_text = _rlocation("PDKS_DOC").read_text(encoding="utf-8")
         build_text = _rlocation("VOLTAGES_BUILD").read_text(encoding="utf-8")
+        tools_bzl_text = _rlocation("TOOLS_BZL").read_text(encoding="utf-8")
+        pdk_bzl_text = _rlocation("PDK_BZL").read_text(encoding="utf-8")
         for replacement in (
             'src = "wrong_dir/my_pdk_voltages.txtpb"',
             'src = "testdata/my_pdk_voltages.txtpb"',
@@ -249,7 +306,9 @@ class VoltagesDocExampleTest(unittest.TestCase):
                 )
                 self.assertNotEqual(broken, doc_text)
                 with self.assertRaises(AssertionError):
-                    _validate_doc_example(self, broken, build_text)
+                    _validate_doc_example(
+                        self, broken, build_text, tools_bzl_text, pdk_bzl_text
+                    )
 
 
 if __name__ == "__main__":

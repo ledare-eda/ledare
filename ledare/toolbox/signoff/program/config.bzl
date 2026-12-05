@@ -19,6 +19,8 @@ load("//tools/proto:binary_proto.bzl", "BINARY_PROTO_COMPILER", "binary_proto_ac
 
 visibility(["//ledare/toolbox/signoff"])
 
+SIGNOFF_TOOL_HAZARDS = sorted(SIGNOFF_ANSWERS)
+
 def _signoff_tool_config_impl(ctx):
     own = ctx.file.config
     if own.extension == "txtpb":
@@ -69,7 +71,7 @@ def _signoff_tool_config_impl(ctx):
         OutputGroupInfo(own = depset([own])),
         PdkCheckConfigInfo(
             estimates = estimates,
-            hazards = sorted(SIGNOFF_ANSWERS),
+            hazards = SIGNOFF_TOOL_HAZARDS,
         ),
     ]
 

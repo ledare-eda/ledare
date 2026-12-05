@@ -308,11 +308,13 @@ py_test(
         ":poly_currents",
         ":poly_currents_tool",
         "//docs:pdks.md",
+        "//ledare:pdk.bzl",
         "//ledare/toolbox/signoff:tools.bzl",
     ],
     env = {
         "DOC_EXAMPLE_BINPB": "$(rlocationpath :my_pdk_poly_currents_config)",
         "PDKS_DOC": "$(rlocationpath //docs:pdks.md)",
+        "PDK_BZL": "$(rlocationpath //ledare:pdk.bzl)",
         "POLY_CURRENTS_BUILD": "$(rlocationpath BUILD.bazel)",
         "TOOLS_BZL": "$(rlocationpath //ledare/toolbox/signoff:tools.bzl)",
     },

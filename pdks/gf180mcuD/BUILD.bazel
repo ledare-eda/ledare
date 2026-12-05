@@ -4,7 +4,7 @@
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
-load("//ledare:pdk.bzl", "ledare_check", "ledare_estimate", "ledare_pdk", "ledare_pdk_render")
+load("//ledare:pdk.bzl", "check_config", "ledare_check", "ledare_estimate", "ledare_pdk", "ledare_pdk_render")
 load("//ledare/pdk:answers.bzl", "ANSWERS", "pdk_answers")
 load(
     "//ledare/pdk:estimates.bzl",
@@ -506,10 +506,15 @@ binary_proto(
     proto = "//ledare/pdk:signoff_proto",
 )
 
+check_config(
+    name = "gf180mcuD_diode_bias_config",
+    src = ":gf180mcuD_diode_bias_binpb",
+)
+
 diode_bias_tool(
     name = "diode_bias_tool",
     config = [
-        ":gf180mcuD_diode_bias_binpb",
+        ":gf180mcuD_diode_bias_config",
         ":gf180mcuD_voltages_config",
     ],
 )
