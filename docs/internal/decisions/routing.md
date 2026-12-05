@@ -9713,33 +9713,37 @@ do, and the reading refuses any kind but a column and a via, saying what to
 write of a track, a wire, a rail and a join on contacts or gate straps: a track
 has no one height, each of its wires taking its own; a wire and a rail are
 bounded by a labelled join on them, the point that the design means; a join on a
-set stands at each of its contacts. A band or a frame it refuses by its kind
-alone, as a position that takes no such kind does, as nothing of one is a point.
-`resolve` refuses one join twice, a column and a join, two joins of one column
-on one line, a wire's track or a rail, which stand at one point, the column's
-join there, and a length under 0; a length of `None` removes the statement, as
-across x. The expansion refuses what the text doesn't settle, at the statement:
-two joins that it makes one station, as a rail's join of a column beyond the
-rail's end and a strap's join of it on the rail's line, which would hold a point
-at a distance from itself; and a join where its column continues a cell's rail
-pin that stands upright (upright.rs), whose station becomes the pin at the
-rail's end that the column runs on from, so that no one point stands for the
-join, as a column that such a rail parts is refused across x. It checks no
-figure: the front end knows no pad, and a join draws no run, so a bound that
-shapes contest is the lowering's to judge, the solve's conflict naming the
-label. Ledare's fixtures hold it on both PDKs
-(draw/lowering_cases/most_gap_joins.rs): a join that its pair's contacts stand
-5115 nm above a ground rail's via on gf180mcuD, 4865 on sky130A, held within
-3500 and 2500 nm, stands within them, the least that the row between lets it
-stand being 2490 and 1660 nm, and at 200 nm the bound is the solve's conflict; a
-bound that the free drawing meets draws the same cell; a join and the next
-frame's rail, 1680 and 1760 nm apart free, held within 500 nm; and under
-`mirror_y` the joins' images too. Where only a wider gap between the join's rows
-meets the bound, the free gap widens, to 5370 and 5045 nm, and the pinned one's
-room is 5095 and 4885 nm, the least, at which it draws and a grid step short of
-which it fails, the free one wider by the objective's later levels; where only a
-narrower gap would, the lowering fails whatever the gaps, naming the statement
-and the gap's floor.
+set stands at each of its contacts. Any other band, or a frame, it refuses by
+its kind alone, as a position that takes no such kind does, as nothing of one is
+a point. `resolve` refuses one join twice, a column and a join, two joins of one
+column on one line, a wire's track, a rail or the line that a strap stands on,
+which stand at one point, the column's join there, and a length under 0; a
+length of `None` removes the statement, as across x. The text settles which
+joins are one point: the expansion's station is the column and the line
+(stations.rs), which the front end's index lands each via on
+(`Index::landings`), a strap's on its first rail's line or its first contacts'
+row's, so a rail's join of a column beyond the rail's end and a strap's join of
+it on the rail's line are refused there, as two wires' joins on one track are;
+the expansion holds the same refusal, so that the graph never holds an item at a
+distance from itself. The expansion refuses what the text doesn't settle, at the
+statement: a join where its column continues a cell's rail pin that stands
+upright (upright.rs), whose station becomes the pin at each end of the rail that
+the column runs on from, so that no point of its own stands for the join, as a
+column that such a rail parts is refused across x. It checks no figure: the
+front end knows no pad, and a join draws no run, so a bound that shapes contest
+is the lowering's to judge, the solve's conflict naming the label. Ledare's
+fixtures hold it on both PDKs (draw/lowering_cases/most_gap_joins.rs): a join
+that its pair's contacts stand 5115 nm above a ground rail's via on gf180mcuD,
+4865 on sky130A, held within 3500 and 2500 nm, stands within them, the least
+that the row between lets it stand being 2490 and 1660 nm, and at 200 nm the
+bound is the solve's conflict; a bound that the free drawing meets draws the
+same cell; a join and the next frame's rail, 1680 and 1760 nm apart free, held
+within 500 nm; and under `mirror_y` the joins' images too. Where only a wider
+gap between the join's rows meets the bound, the free gap widens, to 5370 and
+5045 nm, and the pinned one's room is 5095 and 4885 nm, the least, at which it
+draws and a grid step short of which it fails, the free one wider by the
+objective's later levels; where only a narrower gap would, the lowering fails
+whatever the gaps, naming the statement and the gap's floor.
 
 Two joins of two frames are bounded, unlike two columns: `above` orders joins of
 two frames, and the client's anchor is a rail of the frame beside the join's.

@@ -22,6 +22,6 @@ layout(
     ],
     statements = [
         most_gap(a, b, 500, why = "a rail's join and a strap's of one column on the rail's line"),
-        most_gap(tail_join, a, None, why = "tail_join named"),
+        most_gap(tail_join, a, 500, why = "two joins on two lines"),
     ],
 )

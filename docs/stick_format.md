@@ -2561,11 +2561,12 @@ then relates the two frames' heights (see
 or one join twice, is refused, and so is a track, a wire, a rail by its name, a
 join on contacts or gate straps or a strap's landing on a rail, each with what
 to write: a labelled via on it. So are two joins of one column on one line, two
-wires of one track or a rail and a strap on its line, which stand at one point,
-where the column meets the line; and a join where its column continues a cell's
-rail pin that stands upright (see [Rows of cells](#rows-of-cells)), which the
-graph holds at the rail's ends, so that it stands at no one point: bound a join
-of the column on a track or a tap row's rail. As between columns, the bound
+wires of one track, a rail and a strap on its line or two straps on one line,
+which stand at one point, where the column meets the line; and a join where its
+column continues a cell's rail pin that stands upright (see
+[Rows of cells](#rows-of-cells)), which the graph holds at each end of the rail
+that the column runs on from, so that it stands at no point of its own: bound a
+join of the column on a track or a tap row's rail. As between columns, the bound
 keeps nothing apart, and a nearer one than the rules and the written order allow
 is the solve's conflict, a `ConstraintError` whose rows name the statement.
 Where a join stands in a row's lines, the bound holds the gaps between the rows
@@ -2759,11 +2760,10 @@ rows or the drawn cell, as below.
   one column on one line, a length under 0, a strap's landing in the variant,
   and of two columns of different nets the least that they plainly stand apart
   (see [Each variant checks](#each-variant-checks)). The expansion: a column
-  that a continued rail parts into runs, a join where its column continues an
-  upright rail pin, and two joins that it makes one station; the graph's
-  distance of what stands for each, across x of two columns and up and down of
-  two joins. The lowering: the distance in its solve; where it contradicts other
-  relations, the conflict names it.
+  that a continued rail parts into runs and a join where its column continues an
+  upright rail pin; the graph's distance of what stands for each, across x of
+  two columns and up and down of two joins. The lowering: the distance in its
+  solve; where it contradicts other relations, the conflict names it.
 - **`abut(edge, ...)`.** The lowering: it states `abut`, which refuses no edge,
   and keeps each shape's margin from those edges, but what meets a neighbour
   there. `finish`: the margins in the drawn cell.
@@ -3034,10 +3034,11 @@ schematic; a row of cells that calls a subcell places no instance, and its
   columns that a symmetry statement pairs are drawn as wide as each other.
 - **Gaps:** `a` and `b` are neighbours. A `most_gap` names two columns, of one
   frame, or two joins, of any frames, never one of each nor one thing twice, nor
-  two joins of one column on one wire's track or one rail; its length is at
-  least 0 nm, and, of two columns of different nets on one layer that each run
-  there over heights that overlap, at least the layer's least space and half of
-  each one's width, the least that they can stand apart.
+  two joins of one column on one line, a wire's track, a rail or the line that a
+  strap stands on; its length is at least 0 nm, and, of two columns of different
+  nets on one layer that each run there over heights that overlap, at least the
+  layer's least space and half of each one's width, the least that they can
+  stand apart.
 - **Unordered:** a column's `unordered` names bands of its own frame, each one
   whose height the column reaches, as against any other it frees nothing, and no
   rail that the column joins, one that lists it or that a strap joins to it (see

@@ -4069,16 +4069,19 @@ impl<'a> Checker<'a> {
         match (column(a), column(b)) {
             (true, true) => {}
             (false, false) => {
-                // Two joins of one column on one line, a wire's track or a
-                // rail, are one join there, one point.
+                // Two joins of one column on one line, a wire's track, a rail
+                // or the line that a strap stands on, are one join there,
+                // one point: the expansion's station is the column and the
+                // line, as the index lands each via (`Index::landings`).
                 let line = |id: Id| {
-                    let via = self.v.via(id);
-                    let of = via.of?;
-                    let line = match &self.v.thing(of).def {
-                        Def::Wire(wire) => wire.track,
-                        _ => of,
-                    };
-                    Some((via.column, line))
+                    let column = self.v.via(id).column;
+                    self.ix
+                        .landings
+                        .get(&column)
+                        .into_iter()
+                        .flatten()
+                        .find(|(_, landed, _)| *landed == id)
+                        .map(|(line, ..)| (column, *line))
                 };
                 if let (Some(x), Some((column, on))) = (line(a), line(b))
                     && x == (column, on)

@@ -1522,8 +1522,9 @@ impl<'a> Expander<'a> {
                     continue;
                 };
                 // A join where its column continues an upright rail pin
-                // stands at the rail's end, which the column runs on from,
-                // and its other end too, so no one point stands for it.
+                // stands at the rail's end that the column runs on from, at
+                // both where it runs on from both, so no point of its own
+                // stands for it.
                 let at_ends: Vec<(Id, String)> = [(a, &first), (b, &second)]
                     .into_iter()
                     .filter_map(|(join, item)| {
@@ -1535,10 +1536,10 @@ impl<'a> Expander<'a> {
                     let column = variant.via(join).column;
                     let message = format!(
                         "{} joins {} on one of {set}, a cell's rail pin that stands upright, \
-                         which {} continues from its ends, so the graph holds the join at the \
-                         rail's ends, where the column runs on from it, and at no one point \
-                         that `most_gap` could hold up and down: bound a join of {} on a track \
-                         or a tap row's rail",
+                         which {} continues, so the graph holds the join at each end of the \
+                         rail that the column runs on from, and at no point of its own that \
+                         `most_gap` could hold up and down: bound a join of {} on a track or a \
+                         tap row's rail",
                         variant.name(join),
                         variant.name(column),
                         variant.name(column),
@@ -1551,6 +1552,9 @@ impl<'a> Expander<'a> {
                 }
                 // Two joins of one column on one line are one station, one
                 // point, which a bound can't hold at a distance from itself.
+                // The text settles it, so `resolve` refuses them first
+                // (checks.rs, `most_gap`); held here too, so that the graph
+                // never holds an item at a distance from itself.
                 if first == second {
                     let message = format!(
                         "{} and {} join {} at one place, which the expansion makes one point, \

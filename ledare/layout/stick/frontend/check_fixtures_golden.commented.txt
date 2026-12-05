@@ -1158,6 +1158,12 @@ most_gap_joins_landing.stk:24:23: `landing` is a strap's landing on a rail, whic
         most_gap(c_t, landing, 1000, why = "a strap's landing on a rail"),
                       ^^^^^^^
 
+== most_gap_joins_one_line.stk
+passes on: 
+most_gap_joins_one_line.stk:24:9: this `most_gap` names `a` and `b`, two joins of `c` on `ground`, which stand at one point, where the column meets the line: it bounds two points, so it names joins on two lines (in gf180mcuD, sky130A)
+        most_gap(a, b, 500, why = "a rail's join and a strap's of one column on the rail's line"),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
 == most_gap_joins_one_point.stk
 passes on: 
 most_gap_joins_one_point.stk:23:9: this `most_gap` names `a` and `b`, two joins of `c` on `t`, which stand at one point, where the column meets the line: it bounds two points, so it names joins on two lines (in gf180mcuD, sky130A)
