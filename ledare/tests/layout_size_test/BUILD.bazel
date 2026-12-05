@@ -10,6 +10,7 @@ load("//ledare/sweep:sweep.bzl", "ledare_sweep")
 load("//ledare/tests:pdk_parameters.bzl", "pdk_parameters_files")
 load("//ledare/tests:pdks.bzl", "PDKS")
 load("//LICENSES:lint.bzl", "license_check")
+load(":pool_tags_test.bzl", "pool_tag_test")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
@@ -249,5 +250,42 @@ no_layout_actions_test(
         ":gapped_pinned_zero_gap_gf180mcuD_prelayout_verification_view",
     ],
 )
+
+# `layout_manual` tags the variant's drawn-layout simulation pools
+# `no-pool-gate` so `pool_gate` skips them, while leaving its spec pool before
+# layout (and pools of ordinary blocks) untagged and listed.
+[
+    pool_tag_test(
+        name = "gapped_pinned_%s_no_pool_gate_test" % pool_name,
+        checked_target = ":gapped_pinned_zero_gap_gf180mcuD_%s" % suffix,
+        expected = expected,
+        tag = "no-pool-gate",
+        target_under_test = ":gapped_pinned_zero_gap_gf180mcuD_%s" % suffix,
+    )
+    for pool_name, suffix, expected in (
+        ("prelayout", "simulations", False),
+        ("postlayout", "postlayout_simulations", True),
+        ("symmetry", "symmetry_simulations", True),
+        ("electromigration", "electromigration_simulations", True),
+        ("hot_carriers", "hot_carriers_simulations", True),
+    )
+]
+
+[
+    pool_tag_test(
+        name = "gapped_%s_no_pool_gate_absent_test" % pool_name,
+        checked_target = ":gapped_gf180mcuD_%s" % suffix,
+        expected = False,
+        tag = "no-pool-gate",
+        target_under_test = ":gapped_gf180mcuD_%s" % suffix,
+    )
+    for pool_name, suffix in (
+        ("prelayout", "simulations"),
+        ("postlayout", "postlayout_simulations"),
+        ("symmetry", "symmetry_simulations"),
+        ("electromigration", "electromigration_simulations"),
+        ("hot_carriers", "hot_carriers_simulations"),
+    )
+]
 
 license_check(name = "license_query")
