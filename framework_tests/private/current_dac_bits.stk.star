@@ -56,7 +56,7 @@ OUTPUT_WIDTH = _two_cuts("m3", "m4") if pdk() == "gf180mcuD" else PIN_WIDTH
 STATES_NONE = pdk() == "gf180mcuD"
 
 # The gaps that the centroid guard holds pinned
-# (proposals/parallel_passives.md, "The centroid guard"): each slice draws one
+# (proposals/done/parallel_passives.md, "The centroid guard"): each slice draws one
 # source of the sources' precise group and not all of it, so it states every
 # gap between its rows, switches to tap and tap to source; and the block states
 # its gap from the reference row to the slices, as M0 and the dummy LSB stand

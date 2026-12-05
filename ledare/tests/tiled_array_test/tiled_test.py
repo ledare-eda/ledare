@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """Checks the 8-bit capacitor array drawn in four tiles on gf180mcuD
-(docs/proposals/parallel_passives.md, step 3a), from what its build wrote:
+(docs/proposals/done/parallel_passives.md, step 3a), from what its build wrote:
 each tile's part counts the units that it draws of each bit that it draws in
 part and names those that it draws whole; each tile's cell records the top
 plates that its `finish` counted, as many as its part counts; the block's

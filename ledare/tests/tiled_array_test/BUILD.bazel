@@ -15,7 +15,7 @@ package(
 )
 
 # Ledare's fixtures of MIM capacitors that subcells draw in part, some units
-# of a capacitor each (docs/proposals/parallel_passives.md, step 3a): an
+# of a capacitor each (docs/proposals/done/parallel_passives.md, step 3a): an
 # 8-bit array, one capacitor a bit, drawn in four tiles, each under a fill
 # exclusion of its own.
 

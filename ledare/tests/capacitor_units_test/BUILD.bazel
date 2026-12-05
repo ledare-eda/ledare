@@ -560,7 +560,7 @@ py_test(
 # An 8-bit MIM capacitor array (one capacitor per bit, 256 units of 5 um x 5 um)
 # on gf180mcuD in one layout with its 16 rows split across four `exclude_fill`
 # statements so each stays under DE.3's 15,000 um^2 while keeping DE.4's 20 um
-# between groups (docs/proposals/parallel_passives.md, step 2b). Its sign-off
+# between groups (docs/proposals/done/parallel_passives.md, step 2b). Its sign-off
 # tests (`_signoff`, `_lvs`, `_matching`, `_symmetry`) use `fixture_block`'s own
 # sizes and timeouts.
 fixture_block(
@@ -605,7 +605,7 @@ py_test(
 )
 
 # Acceptance tests for row-named `exclude_fill` on gf180mcuD
-# (docs/proposals/parallel_passives.md, step 2b): split capacitor keeping DE.4's
+# (docs/proposals/done/parallel_passives.md, step 2b): split capacitor keeping DE.4's
 # 20 um, interleaved/unnamed-block/side-by-side-frame refusals naming both,
 # rail-between/block-with-passive/spaced-blocks accepted cases through DRC and
 # LVS, and diagram-vs-script exclusion parity (fill_exclusion_rows_test.py).

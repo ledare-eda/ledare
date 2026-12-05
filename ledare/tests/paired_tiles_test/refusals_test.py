@@ -3,7 +3,7 @@
 
 """A symmetric pair of MIM capacitors drawn in part by a tile beside other
 units of it that don't picture it about the block's axis, each refused
-(docs/proposals/parallel_passives.md, step 3b), drawn in the test's process
+(docs/proposals/done/parallel_passives.md, step 3b), drawn in the test's process
 by the build's programs (`ScriptLayout`) from refusals.stk.star's cases on
 gf180mcuD:
 

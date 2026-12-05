@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """Acceptance tests for row-named fill exclusions on gf180mcuD
-(docs/proposals/parallel_passives.md, step 2b):
+(docs/proposals/done/parallel_passives.md, step 2b):
 
 - A single capacitor split across two `exclude_fill` statements keeps 20 um
   (DE.4) between the two groups' rows without a pinned gap — both when
