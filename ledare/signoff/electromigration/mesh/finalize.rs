@@ -740,7 +740,11 @@ impl RawMesh {
         };
         for (faces, _) in emit_variants {
             built.push(BuiltDiagonal {
-                run: Run { span, faces },
+                run: Run {
+                    span,
+                    faces,
+                    exact_at: None,
+                },
                 low_end: low_end.clone(),
                 high_end: high_end.clone(),
             });

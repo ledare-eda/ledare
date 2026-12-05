@@ -276,15 +276,15 @@ fn holders_of_fewer_shapes_than_the_cell_s() {
 /// sorted; a cross-section of no face, Python's ZeroDivisionError.
 #[test]
 fn a_cross_section_s_sides() {
-    let section = Section {
-        layer: POLY.to_string(),
-        span: Span::Axis {
+    let section = Section::new(
+        POLY,
+        Span::Axis {
             axis: Axis::X,
             at: 0.0,
             low: 0,
             high: 1,
         },
-    };
+    );
     let network = Network {
         net: "a".to_string(),
         nodes: 5,

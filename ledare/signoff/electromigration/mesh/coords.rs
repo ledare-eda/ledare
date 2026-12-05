@@ -365,6 +365,68 @@ pub(crate) fn exact_midpoint_side_of_diagonal(
 /// always an exact piece-local rational coordinate.
 pub(crate) type LineKey = ExactCoord;
 
+/// Exact totally ordered world coordinate stored as an exact integer floor plus
+/// a reduced proper rational fraction `rem / den` in `[0, 1)` (`0 <= rem < den`,
+/// `1 <= den <= i128::MAX as u128`), keeping longitudinal section ordering,
+/// wire grouping, and crossing predicates exact past `2^53 nm`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct ExactWorldCoord {
+    pub(crate) floor: i128,
+    pub(crate) rem: u128,
+    pub(crate) den: u128,
+}
+
+#[inline]
+fn u128_mul_wide(a: u128, b: u128) -> (u128, u128) {
+    let a_lo = a as u64 as u128;
+    let a_hi = a >> 64;
+    let b_lo = b as u64 as u128;
+    let b_hi = b >> 64;
+    let ll = a_lo * b_lo;
+    let lh = a_lo * b_hi;
+    let hl = a_hi * b_lo;
+    let hh = a_hi * b_hi;
+    let mid = (ll >> 64) + (lh as u64 as u128) + (hl as u64 as u128);
+    let lo = (ll & u128::from(u64::MAX)) | (mid << 64);
+    let hi = hh + (lh >> 64) + (hl >> 64) + (mid >> 64);
+    (hi, lo)
+}
+
+impl ExactWorldCoord {
+    pub(crate) fn from_line_key(at: LineKey, origin: i64) -> Self {
+        let quot = at.num.div_euclid(at.den);
+        let rem = at.num.rem_euclid(at.den) as u128;
+        let den = if rem == 0 { 1 } else { at.den as u128 };
+        Self {
+            floor: i128::from(origin) + quot,
+            rem,
+            den,
+        }
+    }
+
+    pub(crate) fn cmp_frac(rem_a: u128, den_a: u128, rem_b: u128, den_b: u128) -> Ordering {
+        if rem_a == 0 || rem_b == 0 || den_a == den_b {
+            rem_a.cmp(&rem_b)
+        } else {
+            u128_mul_wide(rem_a, den_b).cmp(&u128_mul_wide(rem_b, den_a))
+        }
+    }
+}
+
+impl PartialOrd for ExactWorldCoord {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for ExactWorldCoord {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.floor
+            .cmp(&other.floor)
+            .then_with(|| Self::cmp_frac(self.rem, self.den, other.rem, other.den))
+    }
+}
+
 impl ExactCoord {
     pub(crate) fn to_centered_in(self, space: &CoordSpace, along_x: bool) -> f64 {
         self.to_centered_f64(if along_x { space.width } else { space.height })

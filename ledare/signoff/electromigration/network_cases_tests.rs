@@ -276,26 +276,28 @@ fn a_cross_section() {
     for at in rects {
         sketch.add("m1", at, "a");
     }
-    let section = |axis, at, low, high| Section {
-        layer: "m1".to_string(),
-        span: Span::Axis {
-            axis,
-            at,
-            low,
-            high,
-        },
+    let section = |axis, at, low, high| {
+        Section::new(
+            "m1",
+            Span::Axis {
+                axis,
+                at,
+                low,
+                high,
+            },
+        )
     };
     let across = section(Axis::X, 500.0, 0, 200);
     let along = section(Axis::Y, 100.0, 0, 1000);
-    let diagonal = Section {
-        layer: "m1".to_string(),
-        span: Span::Diagonal {
+    let diagonal = Section::new(
+        "m1",
+        Span::Diagonal {
             x0: 400,
             y0: 200,
             x1: 600,
             y1: 100,
         },
-    };
+    );
     let network = Network {
         net: "a".to_string(),
         shapes: vec![("m1".to_string(), vec![0, 1, 2, 3])],

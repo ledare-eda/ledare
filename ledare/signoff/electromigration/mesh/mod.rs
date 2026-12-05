@@ -30,6 +30,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use geometry::Rect;
 
 use self::clip::{FaceGeom, clip_and_build_mesh};
+pub(crate) use self::coords::ExactWorldCoord;
 pub use self::coords::MeshSize;
 use self::coords::{CoordSpace, Dyadic, ExactCoord, LineKey, LocalCell, LocalCellBvh};
 use self::discovery::{DiagonalCut, find_diagonals_from_union};
@@ -473,13 +474,50 @@ impl Span {
     }
 }
 
-/// A cross-section's run: its span, and each face with its sign (+1 where
-/// the face's `a -> b` crosses in the section's positive direction, -1 where
-/// `b -> a` does).
+/// A cross-section's run: its span, each face with its sign (+1 where the
+/// face's `a -> b` crosses in the section's positive direction, -1 where
+/// `b -> a` does), and for orthogonal runs its exact world longitudinal
+/// coordinate (avoiding `f64` collapse past `2^53 nm`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Run {
     pub span: Span,
     pub faces: Vec<(usize, i8)>,
+    pub(crate) exact_at: Option<ExactWorldCoord>,
+}
+
+/// Compares two spans using exact longitudinal world coordinates when both
+/// orthogonal runs carry `Some(ExactWorldCoord)`, falling back to
+/// [`Span::cmp_key`].
+pub(crate) fn cmp_span_with_exact(
+    a_span: Span,
+    a_exact: Option<ExactWorldCoord>,
+    b_span: Span,
+    b_exact: Option<ExactWorldCoord>,
+) -> Ordering {
+    if let (
+        Span::Axis {
+            axis: a1,
+            low: l1,
+            high: h1,
+            ..
+        },
+        Span::Axis {
+            axis: a2,
+            low: l2,
+            high: h2,
+            ..
+        },
+        Some(ea),
+        Some(eb),
+    ) = (a_span, b_span, a_exact, b_exact)
+    {
+        return a1
+            .cmp(&a2)
+            .then_with(|| ea.cmp(&eb))
+            .then_with(|| l1.cmp(&l2))
+            .then_with(|| h1.cmp(&h2));
+    }
+    a_span.cmp_key(b_span)
 }
 
 /// The finite-volume mesh of one connected metal piece, storing emitted world
@@ -990,6 +1028,31 @@ pub(crate) fn meshed_with_sections_and_budget(
     with_sections: bool,
     budget: &mut DiagonalBudget,
 ) -> Result<Mesh, Raised> {
+    meshed_with_sections_and_limits(
+        rects,
+        size,
+        aspect,
+        cuts,
+        most,
+        with_sections,
+        budget,
+        crate::MOST_ENTRIES,
+        crate::MOST_ENTRIES,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn meshed_with_sections_and_limits(
+    rects: &[Rect],
+    size: MeshSize,
+    aspect: f64,
+    cuts: &[Rect],
+    most: usize,
+    with_sections: bool,
+    budget: &mut DiagonalBudget,
+    cut_visit_limit: usize,
+    cut_hit_limit: usize,
+) -> Result<Mesh, Raised> {
     let sections = if with_sections {
         LayerSections::CurrentDensity(1.0)
     } else {
@@ -1013,7 +1076,7 @@ pub(crate) fn meshed_with_sections_and_budget(
         MeshError::Memory(mem) => Raised::Memory(mem.format_standalone()),
     })?;
 
-    if with_sections {
+    if with_sections && !raw.mesh.cells.is_empty() {
         let bound = Rect::bounding(rects.iter().copied());
         let counts = PieceMeshCounts::from_mesh(&raw.mesh, raw.leaves).format();
         let enrich = |err: Raised| match (err, bound) {
@@ -1024,13 +1087,48 @@ pub(crate) fn meshed_with_sections_and_budget(
             )),
             (other, _) => other,
         };
+        let mut visits_left = cut_visit_limit;
+        let mut hits_left = cut_hit_limit;
+        let dedup_cost = cuts
+            .len()
+            .saturating_add(strip_bvh::sort_step_cost(cuts.len()));
+        if dedup_cost > visits_left {
+            return Err(enrich(Raised::Memory(format!(
+                "standalone cut attachment: too many spatial visits (more than {cut_visit_limit} \
+                 visits)",
+            ))));
+        }
+        visits_left -= dedup_cost;
+        let mut unique_cuts: Vec<Rect> = cuts
+            .iter()
+            .copied()
+            .filter(|c| c.x0 < c.x1 && c.y0 < c.y1)
+            .collect();
+        unique_cuts.sort_unstable_by_key(|c| (c.x0, c.y0, c.x1, c.y1));
+        unique_cuts.dedup();
         let mut nodes = Sets::default();
         for _ in 0..raw.mesh.cells.len() {
             nodes.add();
         }
         let mut cut_roots = HashSet::new();
-        for cut in cuts {
-            let under = raw.mesh.over(cut);
+        for cut in &unique_cuts {
+            let under = raw
+                .mesh
+                .over_budgeted(cut, &mut visits_left, &mut hits_left)
+                .map_err(|err| match err {
+                    crate::footprint::OverlapBudgetExceeded::Visits => {
+                        enrich(Raised::Memory(format!(
+                            "standalone cut attachment: too many spatial visits (more than \
+                             {cut_visit_limit} visits)",
+                        )))
+                    }
+                    crate::footprint::OverlapBudgetExceeded::Pairs => {
+                        enrich(Raised::Memory(format!(
+                            "standalone cut attachment: too many cut-cell contacts (more than \
+                             {cut_hit_limit} entries)",
+                        )))
+                    }
+                })?;
             if let Some((&first, rest)) = under.split_first() {
                 for &k in rest {
                     nodes.union(first, k);

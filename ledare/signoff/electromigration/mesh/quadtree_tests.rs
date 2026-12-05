@@ -6730,3 +6730,56 @@ fn zero_budget_refuses_before_transpose_and_zero_area_rects_mesh_empty() {
         ));
     }
 }
+
+#[test]
+fn standalone_meshed_deduplicates_and_meters_cut_attachment() {
+    // 1. 4,096 duplicate copies of a full-coverage cut on a 1024 x 1024 nm
+    //    square deduplicate cleanly to a single cut query and match a single
+    //    cut bit-for-bit.
+    let plate = [rect(0, 0, 1024, 1024)];
+    let one_cut = [rect(0, 0, 1024, 1024)];
+    let many_dups = vec![rect(0, 0, 1024, 1024); 4_096];
+    let m_one = meshed(&plate, MeshSize::UNIT, 3.0, &one_cut, MOST_CELLS).expect("single cut");
+    let m_dups = meshed(&plate, MeshSize::UNIT, 3.0, &many_dups, MOST_CELLS).expect("dup cuts");
+    assert_eq!(m_dups.cells, m_one.cells);
+    assert_eq!(m_dups.sections, m_one.sections);
+
+    // 2. Distinct overlapping cuts share cumulative visit and contact limits
+    //    across the standalone attachment loop and refuse with `Raised::Memory`.
+    let distinct_cuts: Vec<Rect> = (0..16).map(|k| rect(k, 0, 1024, 1024)).collect();
+    let mut b_hits = DiagonalBudget::default();
+    let err_hits = crate::mesh::meshed_with_sections_and_limits(
+        &plate,
+        MeshSize::UNIT,
+        3.0,
+        &distinct_cuts,
+        MOST_CELLS,
+        true,
+        &mut b_hits,
+        crate::MOST_ENTRIES,
+        1_000,
+    )
+    .expect_err("tight cut-hit cap must refuse distinct cuts");
+    assert!(
+        matches!(err_hits, Raised::Memory(ref msg) if msg.contains("standalone cut attachment") && msg.contains("cut-cell contacts")),
+        "unexpected hit refusal: {err_hits:?}"
+    );
+
+    let mut b_visits = DiagonalBudget::default();
+    let err_visits = crate::mesh::meshed_with_sections_and_limits(
+        &plate,
+        MeshSize::UNIT,
+        3.0,
+        &distinct_cuts,
+        MOST_CELLS,
+        true,
+        &mut b_visits,
+        10,
+        crate::MOST_ENTRIES,
+    )
+    .expect_err("tight cut-visit cap must refuse before scanning cuts");
+    assert!(
+        matches!(err_visits, Raised::Memory(ref msg) if msg.contains("standalone cut attachment") && msg.contains("spatial visits")),
+        "unexpected visit refusal: {err_visits:?}"
+    );
+}

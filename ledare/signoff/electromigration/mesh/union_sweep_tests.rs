@@ -706,3 +706,83 @@ fn comb_with_many_buried_rects_past_2_to_53_stays_o_n_log_n() {
         );
     }
 }
+
+#[test]
+fn union_sweep_charges_uncovered_runs_before_collecting_and_refuses_transpose_invariantly() {
+    // 1. Staggered teeth bridged by a full-width span: uncovered runs are
+    //    counted in `O(log N)` and charged before collecting or storing flipped
+    //    intervals, while matching exact brute-force strips on full budget.
+    let teeth_and_bridge = [
+        rect(0, 0, 1, 3),
+        rect(2, 0, 3, 3),
+        rect(4, 0, 5, 3),
+        rect(0, 1, 5, 2),
+    ];
+    let mut b_tight = DiagonalBudget {
+        steps_left: 127,
+        ..DiagonalBudget::default()
+    };
+    assert!(
+        matches!(
+            canonical_union_strips(&teeth_and_bridge, &mut b_tight),
+            Err(Raised::Memory(_))
+        ),
+        "tight budget 127 must refuse before collecting bridged gaps"
+    );
+    let mut b_full = DiagonalBudget::default();
+    let strips = canonical_union_strips(&teeth_and_bridge, &mut b_full).expect("full bridge");
+    assert_eq!(
+        strips,
+        vec![
+            rect(0, 0, 1, 1),
+            rect(2, 0, 3, 1),
+            rect(4, 0, 5, 1),
+            rect(0, 1, 5, 2),
+            rect(0, 2, 1, 3),
+            rect(2, 2, 3, 3),
+            rect(4, 2, 5, 3),
+        ]
+    );
+
+    // 2. Transposing two abutting unit squares must produce bit-for-bit
+    //    identical refusal messages and remaining budgets across every cap
+    //    `0..=exact` (including cap 30).
+    let horiz = [rect(0, 0, 1, 1), rect(1, 0, 2, 1)];
+    let vert = [rect(0, 0, 1, 1), rect(0, 1, 1, 2)];
+    let mut b_base = DiagonalBudget::default();
+    let start = b_base.steps_left;
+    build_piece_union(&horiz, &mut b_base).expect("horiz union");
+    let exact = start - b_base.steps_left;
+    let mut b_vert = DiagonalBudget::default();
+    build_piece_union(&vert, &mut b_vert).expect("vert union");
+    assert_eq!(start - b_vert.steps_left, exact);
+
+    for cap in 0..=exact {
+        let mut bh = DiagonalBudget {
+            steps_left: cap,
+            ..DiagonalBudget::default()
+        };
+        let mut bv = DiagonalBudget {
+            steps_left: cap,
+            ..DiagonalBudget::default()
+        };
+        let rh = build_piece_union(&horiz, &mut bh);
+        let rv = build_piece_union(&vert, &mut bv);
+        let kh = (
+            rh.as_ref().map(|_| ()).map_err(|e| format!("{e:?}")),
+            bh.steps_left,
+            bh.raw_diagonals_left,
+        );
+        let kv = (
+            rv.as_ref().map(|_| ()).map_err(|e| format!("{e:?}")),
+            bv.steps_left,
+            bv.raw_diagonals_left,
+        );
+        assert_eq!(kh, kv, "transpose union outcome drifted at cap={cap}");
+        if cap == exact {
+            assert!(kh.0.is_ok(), "exact budget {exact} must succeed");
+        } else {
+            assert!(kh.0.is_err(), "budget {cap} < {exact} must refuse");
+        }
+    }
+}

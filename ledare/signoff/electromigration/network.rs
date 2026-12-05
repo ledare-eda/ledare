@@ -134,9 +134,19 @@ pub struct Cut {
 pub struct Section {
     pub layer: String,
     pub span: Span,
+    pub(crate) exact_at: Option<mesh::ExactWorldCoord>,
 }
 
 impl Section {
+    /// Constructs a cross-section with no piece-local exact coordinate override.
+    pub fn new(layer: impl Into<String>, span: Span) -> Self {
+        Self {
+            layer: layer.into(),
+            span,
+            exact_at: None,
+        }
+    }
+
     /// The length of the cross-section in nm.
     pub fn length(&self) -> f64 {
         self.span.length()
@@ -3547,6 +3557,7 @@ impl NodeNumbers {
 
 struct BuiltSection {
     span: Span,
+    exact_at: Option<mesh::ExactWorldCoord>,
     faces: Vec<(usize, i8)>,
     ends: Option<(WeightedEnd, WeightedEnd)>,
 }
@@ -3570,7 +3581,7 @@ impl AssembledSections {
         diagonal_budget: &mut DiagonalBudget,
     ) -> Result<(), Raised> {
         // Orthogonal sections always precede diagonal sections under
-        // `Span::cmp_key`; keep orthogonal sorting untouched while
+        // `cmp_span_with_exact`; keep orthogonal sorting untouched while
         // budgeting all diagonal section ordering across pieces.
         let mut ortho = Vec::new();
         let mut diags = Vec::new();
@@ -3581,7 +3592,7 @@ impl AssembledSections {
                 ortho.push(item);
             }
         }
-        ortho.sort_by(|x, y| x.span.cmp_key(y.span));
+        ortho.sort_by(|x, y| mesh::cmp_span_with_exact(x.span, x.exact_at, y.span, y.exact_at));
         let mut diag_order: Vec<usize> = (0..diags.len()).collect();
         if diag_order.len() > 1 {
             diagonal_budget.take_steps(diag_order.len())?;
@@ -3610,6 +3621,7 @@ impl AssembledSections {
             self.sections.push(Section {
                 layer: layer.to_string(),
                 span: item.span,
+                exact_at: item.exact_at,
             });
         }
         Ok(())
@@ -3792,6 +3804,7 @@ fn finalize_piece_sections(
         };
         found.push(BuiltSection {
             span: item.run.span,
+            exact_at: item.run.exact_at,
             faces: item
                 .run
                 .faces
@@ -3811,6 +3824,7 @@ fn finalize_piece_sections(
         };
         found.push(BuiltSection {
             span: item.run.span,
+            exact_at: item.run.exact_at,
             faces: item
                 .run
                 .faces

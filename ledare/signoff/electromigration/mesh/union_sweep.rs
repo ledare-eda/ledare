@@ -16,41 +16,52 @@ use super::strip_bvh::sort_step_cost;
 use crate::Raised;
 use crate::exact::{binary_search_steps, sort_budgeted_by};
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy)]
 struct CoverNode {
     cover: u32,
     full: bool,
     any: bool,
+    uncovered_runs: u32,
+    left_uncovered: bool,
+    right_uncovered: bool,
 }
 
-fn cover_collect_uncovered(
-    tree: &[CoverNode],
-    node: usize,
-    l: usize,
-    r: usize,
-    out: &mut Vec<(usize, usize)>,
-) {
-    let cur = tree[node];
-    if cur.full {
-        return;
+const UNCOVERED_NODE: CoverNode = CoverNode {
+    cover: 0,
+    full: false,
+    any: false,
+    uncovered_runs: 1,
+    left_uncovered: true,
+    right_uncovered: true,
+};
+
+#[inline]
+fn pull_cover_node(tree: &mut [CoverNode], node: usize, l: usize, r: usize) {
+    if tree[node].cover > 0 {
+        tree[node].full = true;
+        tree[node].any = true;
+        tree[node].uncovered_runs = 0;
+        tree[node].left_uncovered = false;
+        tree[node].right_uncovered = false;
+    } else if r - l == 1 {
+        tree[node].full = false;
+        tree[node].any = false;
+        tree[node].uncovered_runs = 1;
+        tree[node].left_uncovered = true;
+        tree[node].right_uncovered = true;
+    } else {
+        let left = tree[node * 2];
+        let right = tree[node * 2 + 1];
+        tree[node].full = left.full && right.full;
+        tree[node].any = left.any || right.any;
+        tree[node].left_uncovered = left.left_uncovered;
+        tree[node].right_uncovered = right.right_uncovered;
+        tree[node].uncovered_runs = left.uncovered_runs + right.uncovered_runs
+            - u32::from(left.right_uncovered && right.left_uncovered);
     }
-    if !cur.any {
-        if let Some(last) = out.last_mut()
-            && last.1 == l
-        {
-            last.1 = r;
-        } else {
-            out.push((l, r));
-        }
-        return;
-    }
-    let mid = l + (r - l) / 2;
-    cover_collect_uncovered(tree, node * 2, l, mid, out);
-    cover_collect_uncovered(tree, node * 2 + 1, mid, r, out);
 }
 
-#[allow(clippy::too_many_arguments)]
-fn cover_update(
+fn cover_increment(
     tree: &mut [CoverNode],
     node: usize,
     l: usize,
@@ -58,63 +69,124 @@ fn cover_update(
     ql: usize,
     qr: usize,
     delta: i32,
-    anc_covered: bool,
-    flipped: &mut Vec<(usize, usize)>,
 ) {
     if ql <= l && r <= qr {
         if delta > 0 {
-            if !anc_covered && tree[node].cover == 0 && !tree[node].full {
-                cover_collect_uncovered(tree, node, l, r, flipped);
-            }
             tree[node].cover += 1;
-            tree[node].full = true;
-            tree[node].any = true;
         } else {
             tree[node].cover -= 1;
-            if tree[node].cover > 0 {
-                tree[node].full = true;
-                tree[node].any = true;
-            } else if r - l == 1 {
-                tree[node].full = false;
-                tree[node].any = false;
-            } else {
-                let left = tree[node * 2];
-                let right = tree[node * 2 + 1];
-                tree[node].full = left.full && right.full;
-                tree[node].any = left.any || right.any;
-            }
-            if !anc_covered && tree[node].cover == 0 && !tree[node].full {
-                cover_collect_uncovered(tree, node, l, r, flipped);
-            }
+        }
+        pull_cover_node(tree, node, l, r);
+        return;
+    }
+    let mid = l + (r - l) / 2;
+    if ql < mid {
+        cover_increment(tree, node * 2, l, mid, ql, qr, delta);
+    }
+    if qr > mid {
+        cover_increment(tree, node * 2 + 1, mid, r, ql, qr, delta);
+    }
+    pull_cover_node(tree, node, l, r);
+}
+
+fn cover_count_uncovered(
+    tree: &[CoverNode],
+    node: usize,
+    l: usize,
+    r: usize,
+    ql: usize,
+    qr: usize,
+) -> (usize, bool, bool) {
+    let cur = tree[node];
+    if cur.full {
+        return (0, false, false);
+    }
+    if !cur.any {
+        return (1, true, true);
+    }
+    if ql <= l && r <= qr {
+        return (
+            cur.uncovered_runs as usize,
+            cur.left_uncovered,
+            cur.right_uncovered,
+        );
+    }
+    let mid = l + (r - l) / 2;
+    if qr <= mid {
+        return cover_count_uncovered(tree, node * 2, l, mid, ql, qr);
+    }
+    if ql >= mid {
+        return cover_count_uncovered(tree, node * 2 + 1, mid, r, ql, qr);
+    }
+    let (lr, ll, lr_edge) = cover_count_uncovered(tree, node * 2, l, mid, ql, qr);
+    let (rr, rl_edge, rr_edge) = cover_count_uncovered(tree, node * 2 + 1, mid, r, ql, qr);
+    let merged = lr + rr - usize::from(lr_edge && rl_edge);
+    (merged, ll, rr_edge)
+}
+
+fn cover_collect_uncovered_range(
+    tree: &[CoverNode],
+    node: usize,
+    l: usize,
+    r: usize,
+    ql: usize,
+    qr: usize,
+    out: &mut Vec<(usize, usize)>,
+) {
+    let cur = tree[node];
+    if cur.full {
+        return;
+    }
+    if !cur.any {
+        let a = l.max(ql);
+        let b = r.min(qr);
+        if let Some(last) = out.last_mut()
+            && last.1 == a
+        {
+            last.1 = b;
+        } else {
+            out.push((a, b));
         }
         return;
     }
-    let child_anc = anc_covered || tree[node].cover > 0;
     let mid = l + (r - l) / 2;
     if ql < mid {
-        cover_update(tree, node * 2, l, mid, ql, qr, delta, child_anc, flipped);
+        cover_collect_uncovered_range(tree, node * 2, l, mid, ql, qr, out);
     }
     if qr > mid {
-        cover_update(
-            tree,
-            node * 2 + 1,
-            mid,
-            r,
-            ql,
-            qr,
-            delta,
-            child_anc,
-            flipped,
-        );
+        cover_collect_uncovered_range(tree, node * 2 + 1, mid, r, ql, qr, out);
     }
-    if tree[node].cover > 0 {
-        tree[node].full = true;
-        tree[node].any = true;
-    } else {
-        let left = tree[node * 2];
-        let right = tree[node * 2 + 1];
-        tree[node].full = left.full && right.full;
-        tree[node].any = left.any || right.any;
+}
+
+fn merge_sorted_intervals(events: &[(i64, i32, usize, usize)], out: &mut Vec<(usize, usize)>) {
+    out.clear();
+    for &(_, _, i0, i1) in events {
+        if let Some(last) = out.last_mut()
+            && i0 <= last.1
+        {
+            last.1 = last.1.max(i1);
+        } else {
+            out.push((i0, i1));
+        }
+    }
+}
+
+fn count_uncovered_intervals(tree: &[CoverNode], nx: usize, intervals: &[(usize, usize)]) -> usize {
+    let mut total = 0usize;
+    for &(u0, u1) in intervals {
+        total = total.saturating_add(cover_count_uncovered(tree, 1, 0, nx, u0, u1).0);
+    }
+    total
+}
+
+fn collect_uncovered_intervals(
+    tree: &[CoverNode],
+    nx: usize,
+    intervals: &[(usize, usize)],
+    out: &mut Vec<(usize, usize)>,
+) {
+    for &(u0, u1) in intervals {
+        cover_collect_uncovered_range(tree, 1, 0, nx, u0, u1, out);
     }
 }
 
@@ -155,21 +227,15 @@ fn build_sweep_events(
         events.push((r.y0, 1, i0, i1));
         events.push((r.y1, -1, i0, i1));
     }
-    // Sort by `y` ascending, `+1` before `-1` at equal `y` so abutting or
-    // overlapping entries and exits never spuriously flip coverage. Ordering
-    // `+1` events by ascending `(i0, i1)` and `-1` events by ascending
-    // `(i1, i0)` guarantees that newly covered runs in `added` and newly
-    // uncovered runs in `removed` are emitted in strictly increasing order and
-    // auto-coalesced in `cover_collect_uncovered` without post-sorting.
+    // Sort by `y` ascending, `+1` before `-1` at equal `y`, and ascending
+    // `(i0, i1)` within each sign so interval merging into pairwise-disjoint
+    // non-adjacent query spans runs in a single linear pass.
     budget.take_steps(sort_step_cost(events.len()))?;
     events.sort_unstable_by(|a, b| {
-        a.0.cmp(&b.0).then_with(|| b.1.cmp(&a.1)).then_with(|| {
-            if a.1 > 0 {
-                a.2.cmp(&b.2).then_with(|| a.3.cmp(&b.3))
-            } else {
-                a.3.cmp(&b.3).then_with(|| a.2.cmp(&b.2))
-            }
-        })
+        a.0.cmp(&b.0)
+            .then_with(|| b.1.cmp(&a.1))
+            .then_with(|| a.2.cmp(&b.2))
+            .then_with(|| a.3.cmp(&b.3))
     });
     Ok(Some((ex, events)))
 }
@@ -244,15 +310,102 @@ fn apply_added_runs(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
+fn process_y_level(
+    plus: &[(i64, i32, usize, usize)],
+    minus: &[(i64, i32, usize, usize)],
+    nx: usize,
+    depth: usize,
+    tree: &mut [CoverNode],
+    q_plus: &mut Vec<(usize, usize)>,
+    q_minus: &mut Vec<(usize, usize)>,
+    added: &mut Vec<(usize, usize)>,
+    removed: &mut Vec<(usize, usize)>,
+    budget: &mut DiagonalBudget,
+) -> Result<(), Raised> {
+    let mut ev_cost = 0usize;
+    for &(_, _, i0, i1) in plus.iter().chain(minus) {
+        let span = i1 - i0;
+        let step = if span == nx {
+            1
+        } else if span == 1 {
+            depth
+        } else {
+            depth.saturating_mul(2)
+        };
+        ev_cost = ev_cost.saturating_add(step);
+    }
+    budget.take_steps(ev_cost)?;
+
+    merge_sorted_intervals(plus, q_plus);
+    merge_sorted_intervals(minus, q_minus);
+    let added_runs = count_uncovered_intervals(tree, nx, q_plus);
+
+    if minus.is_empty() {
+        budget.take_steps(added_runs.saturating_mul(depth))?;
+        if added_runs > 0 {
+            collect_uncovered_intervals(tree, nx, q_plus, added);
+        }
+        for &(_, _, i0, i1) in plus {
+            cover_increment(tree, 1, 0, nx, i0, i1, 1);
+        }
+        debug_assert_eq!(added.len(), added_runs);
+        return Ok(());
+    }
+    if plus.is_empty() {
+        for &(_, _, i0, i1) in minus {
+            cover_increment(tree, 1, 0, nx, i0, i1, -1);
+        }
+        let removed_runs = count_uncovered_intervals(tree, nx, q_minus);
+        budget.take_steps(removed_runs.saturating_mul(depth))?;
+        if removed_runs > 0 {
+            collect_uncovered_intervals(tree, nx, q_minus, removed);
+        }
+        debug_assert_eq!(removed.len(), removed_runs);
+        return Ok(());
+    }
+
+    for &(_, _, i0, i1) in plus {
+        cover_increment(tree, 1, 0, nx, i0, i1, 1);
+    }
+    for &(_, _, i0, i1) in minus {
+        cover_increment(tree, 1, 0, nx, i0, i1, -1);
+    }
+    let removed_runs = count_uncovered_intervals(tree, nx, q_minus);
+    let run_cost = added_runs
+        .saturating_add(removed_runs)
+        .saturating_mul(depth);
+    budget.take_steps(run_cost)?;
+    if removed_runs > 0 {
+        collect_uncovered_intervals(tree, nx, q_minus, removed);
+    }
+    if added_runs > 0 {
+        for &(_, _, i0, i1) in minus {
+            cover_increment(tree, 1, 0, nx, i0, i1, 1);
+        }
+        for &(_, _, i0, i1) in plus {
+            cover_increment(tree, 1, 0, nx, i0, i1, -1);
+        }
+        collect_uncovered_intervals(tree, nx, q_plus, added);
+        for &(_, _, i0, i1) in plus {
+            cover_increment(tree, 1, 0, nx, i0, i1, 1);
+        }
+        for &(_, _, i0, i1) in minus {
+            cover_increment(tree, 1, 0, nx, i0, i1, -1);
+        }
+    }
+    debug_assert_eq!(added.len(), added_runs);
+    debug_assert_eq!(removed.len(), removed_runs);
+    Ok(())
+}
+
 /// Computes the exact canonical horizontal trapezoidal decomposition of the
 /// union of `rects` via a budgeted `O((N + S) log N)` incremental y-sweep.
-/// At each distinct `y`, `+1` events run before `-1` events so `added` and
-/// `removed` capture the exact symmetric difference `C_after \ C_before` and
-/// `C_before \ C_after` with zero cancellation, updating only the affected runs
-/// in `active` so buried shapes or persistent comb teeth never rescan unchanged
-/// intervals. Segment-tree and active-set work charges depend only on
-/// reflection-invariant quantities (`nx`, event counts, and coalesced flip
-/// counts) so reflecting across X or Y spends identical budget.
+/// At each distinct `y`, `+1` and `-1` intervals are merged into disjoint
+/// query spans, exact uncovered-run counts are queried in `O(log N)` and
+/// charged against `budget` before traversing or storing flipped runs, and
+/// only affected runs in `active` are updated so buried shapes or persistent
+/// comb teeth never rescan unchanged intervals.
 pub(crate) fn canonical_union_strips(
     rects: &[Rect],
     budget: &mut DiagonalBudget,
@@ -264,9 +417,11 @@ pub(crate) fn canonical_union_strips(
     let tree_size = nx.saturating_mul(4).max(4);
     budget.take_steps(tree_size)?;
     let depth = ((usize::BITS - nx.saturating_sub(1).leading_zeros()) as usize).max(1);
-    let mut tree = vec![CoverNode::default(); tree_size];
+    let mut tree = vec![UNCOVERED_NODE; tree_size];
     // Disjoint, non-adjacent active maximal covered runs `a0 -> (a1, y_start)`.
     let mut active: BTreeMap<usize, (usize, i64)> = BTreeMap::new();
+    let mut q_plus: Vec<(usize, usize)> = Vec::new();
+    let mut q_minus: Vec<(usize, usize)> = Vec::new();
     let mut added: Vec<(usize, usize)> = Vec::new();
     let mut removed: Vec<(usize, usize)> = Vec::new();
     let mut strips: Vec<Rect> = Vec::new();
@@ -274,33 +429,35 @@ pub(crate) fn canonical_union_strips(
     let mut idx = 0usize;
     while idx < events.len() {
         let y_cur = events[idx].0;
-        added.clear();
-        removed.clear();
-        while idx < events.len() && events[idx].0 == y_cur {
-            let (_, delta, i0, i1) = events[idx];
-            let span = i1 - i0;
-            let event_cost = if span == nx {
-                1
-            } else if span == 1 {
-                depth
-            } else {
-                depth.saturating_mul(2)
-            };
-            budget.take_steps(event_cost)?;
-            let flipped = if delta > 0 { &mut added } else { &mut removed };
-            cover_update(&mut tree, 1, 0, nx, i0, i1, delta, false, flipped);
+        let plus_start = idx;
+        while idx < events.len() && events[idx].0 == y_cur && events[idx].1 > 0 {
             idx += 1;
         }
+        let plus_end = idx;
+        let minus_start = idx;
+        while idx < events.len() && events[idx].0 == y_cur {
+            idx += 1;
+        }
+        let minus_end = idx;
+        added.clear();
+        removed.clear();
+        process_y_level(
+            &events[plus_start..plus_end],
+            &events[minus_start..minus_end],
+            nx,
+            depth,
+            &mut tree,
+            &mut q_plus,
+            &mut q_minus,
+            &mut added,
+            &mut removed,
+            budget,
+        )?;
         if added.is_empty() && removed.is_empty() {
             continue;
         }
         debug_assert!(removed.windows(2).all(|w| w[0].1 < w[1].0));
         debug_assert!(added.windows(2).all(|w| w[0].1 < w[1].0));
-        let run_cost = removed
-            .len()
-            .saturating_add(added.len())
-            .saturating_mul(depth);
-        budget.take_steps(run_cost)?;
         apply_removed_runs(&removed, y_cur, &ex, &mut active, &mut strips);
         apply_added_runs(&added, y_cur, &ex, &mut active, &mut strips);
     }
@@ -565,16 +722,75 @@ fn collect_concave_corners_from_h_strips(
     Ok(corners)
 }
 
+fn union_err_tie_key(err: &Raised) -> (u8, &str) {
+    match err {
+        Raised::Memory(msg) => (0, msg.as_str()),
+        Raised::Overflow(msg) => (1, msg.as_str()),
+        Raised::Value(msg) => (2, msg.as_str()),
+        Raised::Electromigration(msg) => (3, msg.as_str()),
+        Raised::Assertion(msg) => (4, msg.as_str()),
+        Raised::Index(msg) => (5, msg.as_str()),
+        Raised::ZeroDivision(msg) => (6, msg.as_str()),
+        Raised::Key(_) => (7, ""),
+    }
+}
+
+fn select_tighter_union_refusal(
+    b_h: DiagonalBudget,
+    eh: Raised,
+    b_v: DiagonalBudget,
+    ev: Raised,
+    budget: &mut DiagonalBudget,
+) -> Raised {
+    let key_h = (
+        b_h.raw_diagonals_left,
+        b_h.steps_left,
+        union_err_tie_key(&eh),
+    );
+    let key_v = (
+        b_v.raw_diagonals_left,
+        b_v.steps_left,
+        union_err_tie_key(&ev),
+    );
+    if key_h <= key_v {
+        *budget = b_h;
+        eh
+    } else {
+        *budget = b_v;
+        ev
+    }
+}
+
+fn build_sorted_axis_strips(
+    rects: &[Rect],
+    budget: &mut DiagonalBudget,
+) -> Result<Vec<Rect>, Raised> {
+    let mut strips = canonical_union_strips(rects, budget)?;
+    if strips.is_empty() {
+        return Ok(strips);
+    }
+    budget
+        .take_steps(sort_step_cost(strips.len()).saturating_add(strips.len().saturating_mul(2)))?;
+    strips.sort_unstable_by(|a, b| a.y0.cmp(&b.y0).then_with(|| a.x0.cmp(&b.x0)));
+    Ok(strips)
+}
+
 /// Builds the exact canonical union geometry (`H_strips`, `V_strips`, `∂U`
 /// boundary edges, 270° concave corners, and per-piece `least_piece`) of one
 /// connected metal piece directly from its drawn rectangles without allocating
-/// any dense Cartesian grid.
+/// any dense Cartesian grid. Evaluates both horizontal and transposed vertical
+/// covers symmetrically so step charges and budget refusal details stay
+/// invariant under transposition.
 pub(crate) fn build_piece_union(
     rects: &[Rect],
     budget: &mut DiagonalBudget,
 ) -> Result<PieceUnion, Raised> {
-    let mut h_strips = canonical_union_strips(rects, budget)?;
-    if h_strips.is_empty() {
+    let min_one = rects.len().saturating_mul(2);
+    if budget.steps_left < min_one {
+        budget.take_steps(min_one)?;
+    }
+    if !rects.iter().any(|r| r.x0 < r.x1 && r.y0 < r.y1) {
+        budget.take_steps(min_one)?;
         let bound = Rect::bounding(rects.iter().copied()).unwrap_or(Rect::new(0, 0, 0, 0));
         return Ok(PieceUnion {
             bound,
@@ -586,22 +802,13 @@ pub(crate) fn build_piece_union(
             least_piece: 0,
         });
     }
-    budget.take_steps(
-        sort_step_cost(h_strips.len()).saturating_add(h_strips.len().saturating_mul(2)),
-    )?;
-    h_strips.sort_unstable_by(|a, b| a.y0.cmp(&b.y0).then_with(|| a.x0.cmp(&b.x0)));
-    let bound = Rect::bounding(h_strips.iter().copied()).expect("non-empty h_strips");
-    let min_h = h_strips
-        .iter()
-        .map(|r| i128::from(r.x1) - i128::from(r.x0))
-        .min()
-        .expect("non-empty h_strips");
-    // Verify the vertical sweep's initial scan charge before allocating the
-    // transposed copy of `rects`.
-    let min_v_scan = rects.len().saturating_mul(2);
-    if budget.steps_left < min_v_scan {
-        budget.take_steps(min_v_scan)?;
+    let min_both = rects.len().saturating_mul(4);
+    if budget.steps_left < min_both {
+        budget.take_steps(min_both)?;
     }
+    let start = budget.steps_left;
+    let mut b_h = *budget;
+    let res_h = build_sorted_axis_strips(rects, &mut b_h);
     let transposed: Vec<Rect> = rects
         .iter()
         .map(|r| Rect {
@@ -611,11 +818,33 @@ pub(crate) fn build_piece_union(
             y1: r.x1,
         })
         .collect();
-    let mut v_strips = canonical_union_strips(&transposed, budget)?;
+    let mut b_v = *budget;
+    let res_v = build_sorted_axis_strips(&transposed, &mut b_v);
     drop(transposed);
-    budget.take_steps(
-        sort_step_cost(v_strips.len()).saturating_add(v_strips.len().saturating_mul(2)),
-    )?;
+    let (h_strips, mut v_strips) = match (res_h, res_v) {
+        (Ok(h), Ok(v)) => {
+            let total = (start - b_h.steps_left).saturating_add(start - b_v.steps_left);
+            budget.take_steps(total)?;
+            (h, v)
+        }
+        (Err(e), Ok(_)) => {
+            *budget = b_h;
+            return Err(e);
+        }
+        (Ok(_), Err(e)) => {
+            *budget = b_v;
+            return Err(e);
+        }
+        (Err(eh), Err(ev)) => {
+            return Err(select_tighter_union_refusal(b_h, eh, b_v, ev, budget));
+        }
+    };
+    let bound = Rect::bounding(h_strips.iter().copied()).expect("non-empty h_strips");
+    let min_h = h_strips
+        .iter()
+        .map(|r| i128::from(r.x1) - i128::from(r.x0))
+        .min()
+        .expect("non-empty h_strips");
     for r in &mut v_strips {
         *r = Rect {
             x0: r.y0,
@@ -624,7 +853,6 @@ pub(crate) fn build_piece_union(
             y1: r.x1,
         };
     }
-    v_strips.sort_unstable_by(|a, b| a.x0.cmp(&b.x0).then_with(|| a.y0.cmp(&b.y0)));
     let min_v = v_strips
         .iter()
         .map(|r| i128::from(r.y1) - i128::from(r.y0))

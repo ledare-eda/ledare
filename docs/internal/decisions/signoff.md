@@ -5070,8 +5070,12 @@ and 270° concave corners) under explicit pre-allocation budgets
   (`contained` using small-to-large merged `ContainedStack`s, `covering`
   retaining the latest matched cover per canonical node, and `overhang_left` /
   `overhang_right` using small-to-large merged Pareto `(at, span)` stacks)
-  charged against `MOST_WIRE_GROUP_OPS` via a closed-form `D_4`-invariant
-  analytical upper bound across both axes before allocating events or segment
+  carrying exact world rational longitudinal coordinates (`ExactWorldCoord` from
+  orthogonal extraction through `Run` and `Section` into wire grouping, section
+  ordering, and `crosses` predicates so translations past `2^53 nm` never
+  collapse distinct chords or alter rectangle filtering) and charged against
+  `MOST_WIRE_GROUP_OPS` via a closed-form `D_4`-invariant analytical upper bound
+  across both axes before allocating union-find structures, events, or segment
   trees, eliminating directional fork retirement and orientation-dependent
   budget drift while keeping wide combs, disjoint islands, C-shapes, alternating
   checkerboards, and staggered stubbed spines sub-quadratic. Connected piece
@@ -5088,17 +5092,19 @@ and 270° concave corners) under explicit pre-allocation budgets
   piece-centered `f64` coordinates (including midpoint-anchored `LocalDiagLine`
   predicates) and order-independent sort work accounting, keeping tree
   structure, visited-node counts, and budget refusals symmetric across rotations
-  and reflections. `build_piece_union` charges both horizontal and transposed
-  vertical union sweeps symmetrically against the caller's `DiagonalBudget`
-  (checking minimum sweep entry charges before allocating the transposed copy
-  and returning an empty union for degenerate zero-area inputs so standalone
-  `meshed` returns an empty zero-cell mesh after size and aspect validation),
-  ordering `+1` events by ascending `(i0, i1)` and `-1` events by ascending
-  `(i1, i0)` so each `y`-level's symmetric-difference flips emit in strictly
-  increasing order and auto-coalesce without post-sorting, and charging
-  reflection-invariant segment-tree and active-run costs derived from `nx`,
-  interval span, event counts, and coalesced run counts rather than midpoint
-  split depths. Feature preparation (`build_piece_features`) deduplicates
+  and reflections. `build_piece_union` evaluates both horizontal and transposed
+  vertical union sweeps symmetrically against copies of the caller's
+  `DiagonalBudget` (checking minimum sweep entry charges before allocating the
+  transposed copy, combining refusals with a total commutative tie-breaker so
+  refusal details stay transpose-invariant, and returning an empty union for
+  degenerate zero-area inputs so standalone `meshed` returns an empty zero-cell
+  mesh after size and aspect validation while deduplicating and metering
+  standalone cut-to-cell attachment against `MOST_ENTRIES`), merging each
+  `y`-level's `+1` and `-1` intervals into disjoint query spans, querying exact
+  uncovered-run counts in `O(log N)` from segment-tree run summaries and
+  charging their emission cost before traversing subtrees or growing flip
+  buffers, so buried shapes and bridged comb teeth perform zero unpaid
+  traversal. Feature preparation (`build_piece_features`) deduplicates
   piece-overlapping cuts, faces, and pin exits before querying level-by-level
   BFS strip-BVH overlaps (picking the smaller of `H_strips`/`V_strips` or
   querying both on ties) under `MOST_QUADTREE_NODES`, and pre-budgets all

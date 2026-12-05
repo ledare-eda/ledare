@@ -620,13 +620,25 @@ fn crosses(section: &Section, rect: &Rect) -> bool {
             at,
             low,
             high,
-        } => (rect.x0 as f64) <= at && at <= (rect.x1 as f64) && rect.y0 < high && low < rect.y1,
+        } => {
+            let at_c = LongCoord::from_section(section, at);
+            LongCoord::from_i64(rect.x0) <= at_c
+                && at_c <= LongCoord::from_i64(rect.x1)
+                && rect.y0 < high
+                && low < rect.y1
+        }
         Span::Axis {
             axis: Axis::Y,
             at,
             low,
             high,
-        } => (rect.y0 as f64) <= at && at <= (rect.y1 as f64) && rect.x0 < high && low < rect.x1,
+        } => {
+            let at_c = LongCoord::from_section(section, at);
+            LongCoord::from_i64(rect.y0) <= at_c
+                && at_c <= LongCoord::from_i64(rect.y1)
+                && rect.x0 < high
+                && low < rect.x1
+        }
         Span::Diagonal {
             x0: ax,
             y0: ay,
@@ -3229,80 +3241,67 @@ fn wires_with_budget_and_remaining(
     drawn: &Drawn<'_>,
     op_budget: usize,
 ) -> Result<(Vec<Vec<usize>>, usize), Raised> {
+    let mut ops_left = op_budget;
+    if ks.len() <= 1 {
+        let groups = ks.iter().map(|&k| vec![k]).collect();
+        return Ok((groups, ops_left));
+    }
+    let layer = &network.sections[ks[0]].layer;
+    charge_wire_ops(&mut ops_left, ks.len(), &network.net, layer)?;
     let mut sets = Sets::default();
     for _ in ks {
         sets.add();
     }
     let sections: Vec<&Section> = ks.iter().map(|&k| &network.sections[k]).collect();
-    let mut ops_left = op_budget;
-    if let Some(first) = sections.first() {
-        let rects = drawn.rects(&first.layer);
-        if sections.len() > 1 {
-            charge_wire_ops(&mut ops_left, sections.len(), &network.net, &first.layer)?;
-            let mut on_x: Vec<AxisSectionEntry> = Vec::new();
-            let mut on_y: Vec<AxisSectionEntry> = Vec::new();
-            for (i, sec) in sections.iter().enumerate() {
-                if let Span::Axis {
-                    axis,
-                    at,
-                    low,
-                    high,
-                } = sec.span
-                    && high > low
-                {
-                    let entry = (i, at, LongCoord::from_f64(at), low, high);
-                    match axis {
-                        Axis::X => on_x.push(entry),
-                        Axis::Y => on_y.push(entry),
-                    }
-                }
-            }
-            let plan_x = plan_axis_sweep(
-                on_x,
-                rects,
-                Axis::X,
-                &mut ops_left,
-                &network.net,
-                &first.layer,
-            )?;
-            let plan_y = plan_axis_sweep(
-                on_y,
-                rects,
-                Axis::Y,
-                &mut ops_left,
-                &network.net,
-                &first.layer,
-            )?;
-            if let Some(plan) = plan_x {
-                group_axis_wires(plan, &mut sets);
-            }
-            if let Some(plan) = plan_y {
-                group_axis_wires(plan, &mut sets);
+    let rects = drawn.rects(layer);
+    let mut on_x: Vec<AxisSectionEntry> = Vec::new();
+    let mut on_y: Vec<AxisSectionEntry> = Vec::new();
+    for (i, sec) in sections.iter().enumerate() {
+        if let Span::Axis {
+            axis,
+            at,
+            low,
+            high,
+        } = sec.span
+            && high > low
+        {
+            let entry = (i, LongCoord::from_section(sec, at), low, high);
+            match axis {
+                Axis::X => on_x.push(entry),
+                Axis::Y => on_y.push(entry),
             }
         }
-        // Intersecting or endpoint-sharing diagonal cross-sections cross the
-        // same stepped corner neck and belong to one wire.
-        let diagonals: Vec<DiagSeg> = (0..sections.len())
-            .filter_map(|i| match sections[i].span {
-                Span::Diagonal { x0, y0, x1, y1 } => {
-                    let ((x0, y0), (x1, y1)) = if (x0, y0) <= (x1, y1) {
-                        ((x0, y0), (x1, y1))
-                    } else {
-                        ((x1, y1), (x0, y0))
-                    };
-                    Some(DiagSeg {
-                        idx: i,
-                        x0,
-                        y0,
-                        x1,
-                        y1,
-                    })
-                }
-                Span::Axis { .. } => None,
-            })
-            .collect();
-        group_diagonals(diagonals, &mut sets)?;
     }
+    let plan_x = plan_axis_sweep(on_x, rects, Axis::X, &mut ops_left, &network.net, layer)?;
+    let plan_y = plan_axis_sweep(on_y, rects, Axis::Y, &mut ops_left, &network.net, layer)?;
+    if let Some(plan) = plan_x {
+        group_axis_wires(plan, &mut sets);
+    }
+    if let Some(plan) = plan_y {
+        group_axis_wires(plan, &mut sets);
+    }
+    // Intersecting or endpoint-sharing diagonal cross-sections cross the
+    // same stepped corner neck and belong to one wire.
+    let diagonals: Vec<DiagSeg> = (0..sections.len())
+        .filter_map(|i| match sections[i].span {
+            Span::Diagonal { x0, y0, x1, y1 } => {
+                let ((x0, y0), (x1, y1)) = if (x0, y0) <= (x1, y1) {
+                    ((x0, y0), (x1, y1))
+                } else {
+                    ((x1, y1), (x0, y0))
+                };
+                Some(DiagSeg {
+                    idx: i,
+                    x0,
+                    y0,
+                    x1,
+                    y1,
+                })
+            }
+            Span::Axis { .. } => None,
+        })
+        .collect();
+    group_diagonals(diagonals, &mut sets)?;
     let mut order: Vec<usize> = Vec::new();
     let mut found: HashMap<usize, Vec<usize>> = HashMap::new();
     for (i, &k) in ks.iter().enumerate() {
@@ -3962,7 +3961,7 @@ fn wire_sort_cost(n: usize) -> usize {
     }
 }
 
-type AxisSectionEntry = (usize, f64, LongCoord, i64, i64);
+type AxisSectionEntry = (usize, LongCoord, i64, i64);
 type AxisRectEvent = (LongCoord, i32, usize, usize);
 type RelevantRect = (LongCoord, LongCoord, i64, i64);
 
@@ -3987,15 +3986,11 @@ fn plan_axis_sweep(
         return Ok(None);
     }
     charge_wire_ops(ops_left, wire_sort_cost(on.len()), net, layer)?;
-    on.sort_by(|a, b| {
-        a.1.partial_cmp(&b.1)
-            .unwrap_or(std::cmp::Ordering::Equal)
-            .then_with(|| a.3.cmp(&b.3))
-    });
-    let min_at = on[0].2;
-    let max_at = on[on.len() - 1].2;
-    let min_low = on.iter().map(|e| e.3).min().unwrap_or(0);
-    let max_high = on.iter().map(|e| e.4).max().unwrap_or(0);
+    on.sort_by(|a, b| a.1.cmp(&b.1).then_with(|| a.2.cmp(&b.2)));
+    let min_at = on[0].1;
+    let max_at = on[on.len() - 1].1;
+    let min_low = on.iter().map(|e| e.2).min().unwrap_or(0);
+    let max_high = on.iter().map(|e| e.3).max().unwrap_or(0);
     let mut relevant: Vec<RelevantRect> = Vec::new();
     if min_at < max_at {
         charge_wire_ops(ops_left, rects.len(), net, layer)?;
@@ -4031,7 +4026,7 @@ fn plan_axis_sweep(
         .saturating_add(relevant.len().saturating_mul(2));
     charge_wire_ops(ops_left, wire_sort_cost(raw_ts), net, layer)?;
     let mut ts: Vec<i64> = Vec::with_capacity(raw_ts);
-    for &(_, _, _, low, high) in &on {
+    for &(_, _, low, high) in &on {
         ts.push(low);
         ts.push(high);
     }
@@ -4082,19 +4077,19 @@ fn group_axis_wires(plan: AxisSweepPlan, sets: &mut Sets) {
     let mut batch_ranges: Vec<(usize, usize, usize)> = Vec::new();
     let (mut ev_idx, mut sec_idx) = (0usize, 0usize);
     while sec_idx < on.len() {
-        let at_l = on[sec_idx].2;
+        let at_l = on[sec_idx].1;
         while ev_idx < events.len() && events[ev_idx].0 < at_l {
             let (pos, delta, j0, j1) = events[ev_idx];
             gap_tree.update(1, 0, m, j0, j1, delta, pos);
             ev_idx += 1;
         }
         let batch_start = sec_idx;
-        while sec_idx < on.len() && on[sec_idx].2 == at_l {
+        while sec_idx < on.len() && on[sec_idx].1 == at_l {
             sec_idx += 1;
         }
         let mut cur_hi = i64::MIN;
         let mut cur_rep = 0usize;
-        for &(section, _, _, low_i, high_i) in &on[batch_start..sec_idx] {
+        for &(section, _, low_i, high_i) in &on[batch_start..sec_idx] {
             if low_i < cur_hi {
                 sets.union(section, cur_rep);
                 if high_i > cur_hi {
@@ -4106,7 +4101,7 @@ fn group_axis_wires(plan: AxisSweepPlan, sets: &mut Sets) {
             }
         }
         batch_ranges.clear();
-        for &(section, _, _, low_i, high_i) in &on[batch_start..sec_idx] {
+        for &(section, _, low_i, high_i) in &on[batch_start..sec_idx] {
             let li = ts.binary_search(&low_i).expect("section low present");
             let hi = ts.binary_search(&high_i).expect("section high present");
             sweep.query_and_union(section, li, hi, &mut gap_tree, sets, &mut canonical);
@@ -4134,59 +4129,151 @@ struct Strip {
     high: i64,
 }
 
+/// Fractional offset in `[0, 1)` for [`LongCoord`]: either an exact reduced
+/// rational `rem / den` (`0 <= rem < den`, `1 <= den <= i128::MAX as u128`)
+/// from meshed geometry, or a positive IEEE-754 `f64` fraction in `(0.0, 1.0)`
+/// for hand-constructed `Section` values without exact coordinates.
+#[derive(Clone, Copy, Debug)]
+enum LongFrac {
+    Exact { rem: u128, den: u128 },
+    FloatBits(u64),
+}
+
+fn cmp_exact_and_float_frac(rem: u128, den: u128, frac_bits: u64) -> std::cmp::Ordering {
+    if frac_bits == 0 {
+        return rem.cmp(&0);
+    }
+    if rem == 0 {
+        return std::cmp::Ordering::Less;
+    }
+    let biased = ((frac_bits >> 52) & 0x7ff) as i32;
+    // Since `rem >= 1` and `den <= i128::MAX < 2^127`, `rem / den > 2^-127`.
+    if biased < 1023 - 127 {
+        return std::cmp::Ordering::Greater;
+    }
+    let exp = biased - 1023;
+    let mant = (1u64 << 52) | (frac_bits & ((1u64 << 52) - 1));
+    let total_bits = (52 - exp) as u32;
+    let mut r = rem;
+    for bit_idx in 1..=total_bits {
+        let doubled = r << 1;
+        let q_bit = u64::from(doubled >= den);
+        r = if q_bit != 0 { doubled - den } else { doubled };
+        let shift = total_bits - bit_idx;
+        let f_bit = if shift < 64 { (mant >> shift) & 1 } else { 0 };
+        if q_bit != f_bit {
+            return q_bit.cmp(&f_bit);
+        }
+    }
+    if r > 0 {
+        std::cmp::Ordering::Greater
+    } else {
+        std::cmp::Ordering::Equal
+    }
+}
+
+impl PartialEq for LongFrac {
+    fn eq(&self, other: &Self) -> bool {
+        self.cmp(other) == std::cmp::Ordering::Equal
+    }
+}
+
+impl Eq for LongFrac {}
+
+impl PartialOrd for LongFrac {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for LongFrac {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        match (*self, *other) {
+            (Self::Exact { rem: ra, den: da }, Self::Exact { rem: rb, den: db }) => {
+                crate::mesh::ExactWorldCoord::cmp_frac(ra, da, rb, db)
+            }
+            (Self::FloatBits(a), Self::FloatBits(b)) => a.cmp(&b),
+            (Self::Exact { rem, den }, Self::FloatBits(bits)) => {
+                cmp_exact_and_float_frac(rem, den, bits)
+            }
+            (Self::FloatBits(bits), Self::Exact { rem, den }) => {
+                cmp_exact_and_float_frac(rem, den, bits).reverse()
+            }
+        }
+    }
+}
+
 /// Exact totally ordered longitudinal coordinate combining an exact `i128`
-/// floor with a non-negative IEEE-754 fractional offset in `[0.0, 1.0)`, so
-/// `Rect` integer edges and `f64` section positions compare without precision
-/// collapse past `2^53`.
+/// floor with a non-negative offset in `[0, 1)`, so `Rect` integer edges and
+/// meshed section coordinates compare without `f64` precision collapse past
+/// `2^53 nm`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 struct LongCoord {
     floor: i128,
-    frac_bits: u64,
+    frac: LongFrac,
 }
 
 impl LongCoord {
     const MIN: Self = Self {
         floor: i128::MIN,
-        frac_bits: 0,
+        frac: LongFrac::Exact { rem: 0, den: 1 },
     };
 
     const MAX: Self = Self {
         floor: i128::MAX,
-        frac_bits: u64::MAX,
+        frac: LongFrac::FloatBits(1.0_f64.to_bits() - 1),
     };
 
     fn from_i64(v: i64) -> Self {
         Self {
             floor: i128::from(v),
-            frac_bits: 0,
+            frac: LongFrac::Exact { rem: 0, den: 1 },
         }
+    }
+
+    fn from_section(section: &Section, at_f64: f64) -> Self {
+        match section.exact_at {
+            Some(exact) => Self {
+                floor: exact.floor,
+                frac: LongFrac::Exact {
+                    rem: exact.rem,
+                    den: exact.den,
+                },
+            },
+            None => Self::from_f64(at_f64),
+        }
+    }
+
+    #[cfg(test)]
+    fn has_frac(self) -> bool {
+        !matches!(self.frac, LongFrac::Exact { rem: 0, .. })
     }
 
     fn from_f64(v: f64) -> Self {
         if v.is_nan() {
             Self {
                 floor: 0,
-                frac_bits: 0,
+                frac: LongFrac::Exact { rem: 0, den: 1 },
             }
         } else if v.abs() >= (1u64 << 52) as f64 {
             let clamped = v.clamp((i128::MIN / 2) as f64, (i128::MAX / 2) as f64);
             Self {
                 floor: clamped as i128,
-                frac_bits: 0,
+                frac: LongFrac::Exact { rem: 0, den: 1 },
             }
         } else {
             let fl = v.floor();
             let frac = v - fl;
-            let frac_bits = if frac <= 0.0 {
-                0
+            let frac = if frac <= 0.0 {
+                LongFrac::Exact { rem: 0, den: 1 }
             } else if frac >= 1.0 {
-                1.0_f64.to_bits() - 1
+                LongFrac::FloatBits(1.0_f64.to_bits() - 1)
             } else {
-                frac.to_bits()
+                LongFrac::FloatBits(frac.to_bits())
             };
             Self {
                 floor: fl as i128,
-                frac_bits,
+                frac,
             }
         }
     }
@@ -4256,7 +4343,7 @@ fn covered(rects: &[Rect], index: &Index, strip: &Strip) -> bool {
     let l_lo = l0.floor.clamp(i128::from(i64::MIN), i128::from(i64::MAX)) as i64;
     let l_hi = l1
         .floor
-        .saturating_add(if l1.frac_bits > 0 { 2 } else { 1 })
+        .saturating_add(if l1.has_frac() { 2 } else { 1 })
         .clamp(i128::from(i64::MIN), i128::from(i64::MAX)) as i64;
     let query = match strip.axis {
         Axis::X => Rect {

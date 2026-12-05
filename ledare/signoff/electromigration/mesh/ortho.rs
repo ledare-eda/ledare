@@ -1218,21 +1218,29 @@ pub(super) fn axis_chord_reported_length(lo_int: i128, hi_int: i128) -> f64 {
     (hi_int - lo_int) as f64
 }
 
-fn make_axis_span(axis: Axis, at: LineKey, lo_int: i128, hi_int: i128, space: &CoordSpace) -> Span {
+fn make_axis_span(
+    axis: Axis,
+    at: LineKey,
+    lo_int: i128,
+    hi_int: i128,
+    space: &CoordSpace,
+) -> (Span, super::ExactWorldCoord) {
     let along_x = axis == Axis::X;
-    let trans_origin = if along_x {
-        space.origin.1
+    let (long_origin, trans_origin) = if along_x {
+        (space.origin.0, space.origin.1)
     } else {
-        space.origin.0
+        (space.origin.1, space.origin.0)
     };
     let low = i64::try_from(i128::from(trans_origin) + lo_int).expect("axis span low in i64");
     let high = i64::try_from(i128::from(trans_origin) + hi_int).expect("axis span high in i64");
-    Span::Axis {
+    let span = Span::Axis {
         axis,
         at: at.to_world_in(space, along_x),
         low,
         high,
-    }
+    };
+    let exact_at = super::ExactWorldCoord::from_line_key(at, long_origin);
+    (span, exact_at)
 }
 
 struct NaturalAxisCoverage {
@@ -1274,7 +1282,7 @@ fn extract_natural_axis_runs(
                 continue;
             }
             budget.take_faces(chain.len())?;
-            let span = make_axis_span(axis, at, lo_int, hi_int, &mesh.space);
+            let (span, exact_at) = make_axis_span(axis, at, lo_int, hi_int, &mesh.space);
             witnesses.record_single(span.length(), &chain);
             full_clean.insert((at, lo_int, hi_int), CleanChordMeta::collinear(at));
             let ends = match poly_min_width_nm {
@@ -1290,7 +1298,11 @@ fn extract_natural_axis_runs(
                 None => None,
             };
             out.push(BuiltOrthoSection {
-                run: Run { span, faces: chain },
+                run: Run {
+                    span,
+                    faces: chain,
+                    exact_at: Some(exact_at),
+                },
                 ends,
             });
         }
@@ -1363,6 +1375,7 @@ fn emit_completed_chord(
     lo_int: i128,
     hi_int: i128,
     span: Span,
+    exact_at: super::ExactWorldCoord,
     var_l: Option<ChordVariant>,
     var_h: Option<ChordVariant>,
     is_poly: bool,
@@ -1388,6 +1401,7 @@ fn emit_completed_chord(
                 run: Run {
                     span,
                     faces: v.faces,
+                    exact_at: Some(exact_at),
                 },
                 ends,
             });
@@ -1414,6 +1428,7 @@ fn emit_completed_chord(
                     run: Run {
                         span,
                         faces: vl.faces,
+                        exact_at: Some(exact_at),
                     },
                     ends,
                 });
@@ -1426,6 +1441,7 @@ fn emit_completed_chord(
                     run: Run {
                         span,
                         faces: vl.faces,
+                        exact_at: Some(exact_at),
                     },
                     ends: None,
                 });
@@ -1442,6 +1458,7 @@ fn emit_completed_chord(
                     run: Run {
                         span,
                         faces: vl.faces,
+                        exact_at: Some(exact_at),
                     },
                     ends: poly_ends.clone(),
                 });
@@ -1449,6 +1466,7 @@ fn emit_completed_chord(
                     run: Run {
                         span,
                         faces: vh.faces,
+                        exact_at: Some(exact_at),
                     },
                     ends: poly_ends,
                 });
@@ -1522,13 +1540,14 @@ fn complete_critical_axis_chords(
                 1,
                 budget,
             )?;
-            let span = make_axis_span(axis, at, lo_int, hi_int, &mesh.space);
+            let (span, exact_at) = make_axis_span(axis, at, lo_int, hi_int, &mesh.space);
             emit_completed_chord(
                 graph,
                 at,
                 lo_int,
                 hi_int,
                 span,
+                exact_at,
                 var_l,
                 var_h,
                 is_poly,
@@ -1654,7 +1673,9 @@ pub(crate) fn extract_ortho_sections(
         &mut sections,
     )?;
 
-    sections.sort_by(|a, b| a.run.span.cmp_key(b.run.span));
+    sections.sort_by(|a, b| {
+        super::cmp_span_with_exact(a.run.span, a.run.exact_at, b.run.span, b.run.exact_at)
+    });
     Ok(ExtractedOrtho {
         sections,
         witnesses: witnesses.families,

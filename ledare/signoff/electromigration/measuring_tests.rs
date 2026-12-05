@@ -73,6 +73,7 @@ fn a_cross_section_s_row_as_scipy_s() {
                     low: 0,
                     high: 1,
                 },
+                exact_at: None,
             };
             2
         ],
@@ -825,6 +826,7 @@ fn a_cut_layer_of_a_wire_layer_s_name_takes_its_place() {
                     low: 0,
                     high: 10,
                 },
+                exact_at: None,
             },
             Section {
                 layer: "y".to_string(),
@@ -834,6 +836,7 @@ fn a_cut_layer_of_a_wire_layer_s_name_takes_its_place() {
                     low: 0,
                     high: 10,
                 },
+                exact_at: None,
             },
         ],
         shapes: vec![("x".to_string(), vec![0])],
@@ -974,6 +977,7 @@ fn the_units_of_cross_sections_and_cuts() {
             low: 0,
             high,
         },
+        exact_at: None,
     };
     let cut = |cuts: usize| crate::Cut {
         layer: "via1".to_string(),
@@ -2557,6 +2561,7 @@ fn crossed_at(mut network: Network, faces: &[i64]) -> Network {
                 low: 0,
                 high: 1000,
             },
+            exact_at: None,
         })
         .collect();
     network.rows = (0..faces.len() as i64).collect();
@@ -3046,6 +3051,7 @@ fn a_signed_crossing_product_applies_negative_signs() {
                 x1: 100,
                 y1: 100,
             },
+            exact_at: None,
         }],
         rows: vec![0, 0],
         columns: vec![0, 1],
@@ -3612,6 +3618,7 @@ fn opposing_staircase_grouping_and_exact_crosses() {
             x1: d,
             y1: d + 1,
         },
+        exact_at: None,
     };
     assert!(crosses(&section, &rect(d - 1, d - 1, d + 1, d)));
     assert!(!crosses(&section, &rect(d, 0, d + 10, d)));
@@ -5699,6 +5706,7 @@ fn over_limit_wire_grouping_handles_many_disjoint_teeth_islands_stubbed_spine_an
             low,
             high,
         },
+        exact_at: None,
     };
 
     // 1. C-shape with interior hole, abutting rectangles, and nested equal-`at` spans.
@@ -5992,6 +6000,7 @@ fn wire_grouping_budget_is_d4_invariant_under_reflection_and_rotation() {
             low,
             high,
         },
+        exact_at: None,
     };
     let d4_point = |x: i64, y: i64, op: u8| -> (i64, i64) {
         let (mut x, mut y) = (x, y);
@@ -6130,4 +6139,168 @@ fn wire_grouping_budget_is_d4_invariant_under_reflection_and_rotation() {
             );
         }
     }
+}
+
+#[test]
+fn wire_grouping_preserves_exact_longitudinal_coord_past_2_53() {
+    let shift: i64 = 1i64 << 54;
+    let exact_sec = |floor: i128, rem: u128, den: u128, low: i64, high: i64| Section {
+        layer: "m1".to_string(),
+        span: Span::Axis {
+            axis: Axis::X,
+            at: (floor as f64) + (rem as f64) / (den as f64),
+            low,
+            high,
+        },
+        exact_at: Some(crate::mesh::ExactWorldCoord { floor, rem, den }),
+    };
+
+    // 1. Two metal bars [-16, 0] and [1, 16] separated by a 1 nm gap with
+    //    sections at x = -1 and x = 1.5: translating by 2^54 nm collapses both
+    //    `f64` `at` coordinates to the same float, yet exact coordinates keep
+    //    them in two separate wires and preserve exact `crosses` predicates.
+    let s_neg1_shifted = exact_sec(i128::from(shift - 1), 0, 1, 0, 4);
+    let s_pos1p5_shifted = exact_sec(i128::from(shift + 1), 1, 2, 0, 4);
+    let Span::Axis { at: at_a, .. } = s_neg1_shifted.span else {
+        unreachable!()
+    };
+    let Span::Axis { at: at_b, .. } = s_pos1p5_shifted.span else {
+        unreachable!()
+    };
+    assert_eq!(at_a, at_b, "f64 coordinates must collide at 2^54 nm");
+
+    for offset in [0i64, shift] {
+        let left_bar = rect(offset - 16, 0, offset, 4);
+        let right_bar = rect(offset + 1, 0, offset + 16, 4);
+        let cell = Cell {
+            shapes: vec![
+                crate::Shape {
+                    layer: "m1".into(),
+                    rect: left_bar,
+                    net: "a".into(),
+                },
+                crate::Shape {
+                    layer: "m1".into(),
+                    rect: right_bar,
+                    net: "a".into(),
+                },
+            ],
+            pins: Vec::new(),
+            faces: Vec::new(),
+        };
+        let sec0 = exact_sec(i128::from(offset - 1), 0, 1, 0, 4);
+        let sec1 = exact_sec(i128::from(offset + 1), 1, 2, 0, 4);
+        assert!(crosses(&sec0, &left_bar) && !crosses(&sec0, &right_bar));
+        assert!(!crosses(&sec1, &left_bar) && crosses(&sec1, &right_bar));
+        let net = Network {
+            net: "a".to_string(),
+            shapes: vec![("m1".to_string(), vec![0, 1])],
+            sections: vec![sec0, sec1],
+            ..Default::default()
+        };
+        let drawn = Drawn::of(&net, &cell, &[]);
+        let groups = wires(&net, &[0, 1], &drawn).expect("wires");
+        assert_eq!(
+            groups,
+            vec![vec![0], vec![1]],
+            "offset={offset}: separated bars must stay in two distinct wires"
+        );
+    }
+
+    // 2. Redundant rectangle ending at x = -7 with sections at x = -7, 2, 11:
+    //    translating by 2^54 nm rounds `2^54 - 7` down to `2^54 - 8` in f64,
+    //    yet exact coordinates exclude the redundant rectangle and spend the
+    //    exact same operation budget at offset 0 and offset 2^54.
+    let mut costs = Vec::new();
+    for offset in [0i64, shift] {
+        let cell = Cell {
+            shapes: vec![
+                crate::Shape {
+                    layer: "m1".into(),
+                    rect: rect(offset - 20, 0, offset - 7, 4),
+                    net: "a".into(),
+                },
+                crate::Shape {
+                    layer: "m1".into(),
+                    rect: rect(offset - 7, 0, offset + 20, 4),
+                    net: "a".into(),
+                },
+            ],
+            pins: Vec::new(),
+            faces: Vec::new(),
+        };
+        let net = Network {
+            net: "a".to_string(),
+            shapes: vec![("m1".to_string(), vec![0, 1])],
+            sections: vec![
+                exact_sec(i128::from(offset - 7), 0, 1, 0, 4),
+                exact_sec(i128::from(offset + 2), 0, 1, 0, 4),
+                exact_sec(i128::from(offset + 11), 0, 1, 0, 4),
+            ],
+            ..Default::default()
+        };
+        let drawn = Drawn::of(&net, &cell, &[]);
+        let (groups, rem) =
+            wires_with_budget_and_remaining(&net, &[0, 1, 2], &drawn, MOST_WIRE_GROUP_OPS)
+                .expect("wires");
+        assert_eq!(groups, vec![vec![0, 1, 2]]);
+        costs.push(MOST_WIRE_GROUP_OPS - rem);
+    }
+    assert_eq!(
+        costs[0], costs[1],
+        "wire-grouping op budget must stay invariant across 2^54 nm translation"
+    );
+
+    // 3. End-to-end meshed network across a 1 nm gap translated by 2^54 nm
+    //    propagates `Run.exact_at -> Section.exact_at -> wires()` without
+    //    merging across the gap.
+    let mut rules = Rules {
+        wires: vec!["m1".to_string()],
+        ..Default::default()
+    };
+    rules.min_width_nm.insert("m1".to_string(), 4);
+    let mut group_counts = Vec::new();
+    for offset in [0i64, shift] {
+        let cell = Cell {
+            shapes: vec![
+                crate::Shape {
+                    layer: "m1".into(),
+                    rect: rect(offset - 16, 0, offset, 4),
+                    net: "a".into(),
+                },
+                crate::Shape {
+                    layer: "m1".into(),
+                    rect: rect(offset + 1, 0, offset + 16, 4),
+                    net: "a".into(),
+                },
+            ],
+            pins: Vec::new(),
+            faces: Vec::new(),
+        };
+        let nets = crate::networks(&cell, &rules, crate::MeshSize::UNIT, 3.0, None)
+            .expect("build shifted bars");
+        let net = &nets[0];
+        let x_ks: Vec<usize> = (0..net.sections.len())
+            .filter(|&k| matches!(net.sections[k].span, Span::Axis { axis: Axis::X, .. }))
+            .collect();
+        assert!(x_ks.len() >= 2);
+        let drawn = Drawn::of(net, &cell, &[]);
+        let groups = wires(net, &x_ks, &drawn).expect("wires");
+        group_counts.push(groups.len());
+    }
+    assert_eq!(group_counts, vec![2, 2]);
+
+    // 4. Zero operation budget refuses immediately before setup allocations.
+    let zero_net = Network {
+        net: "a".to_string(),
+        shapes: vec![("m1".to_string(), Vec::new())],
+        sections: vec![exact_sec(0, 0, 1, 0, 4), exact_sec(10, 0, 1, 0, 4)],
+        ..Default::default()
+    };
+    let zero_cell = Cell::default();
+    let zero_drawn = Drawn::of(&zero_net, &zero_cell, &[]);
+    assert!(matches!(
+        wires_with_budget(&zero_net, &[0, 1], &zero_drawn, 0),
+        Err(Raised::Memory(ref msg)) if msg.contains("operation budget")
+    ));
 }
