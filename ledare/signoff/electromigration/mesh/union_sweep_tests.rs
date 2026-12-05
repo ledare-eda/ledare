@@ -833,3 +833,71 @@ fn union_sweep_charges_uncovered_runs_before_collecting_and_refuses_transpose_in
         }
     }
 }
+
+/// Covered singleton queries on a plus-only level that also emits an uncovered
+/// run still traverse their root-to-leaf paths during `collect_uncovered_intervals`;
+/// `process_y_level` must charge all three passes (`count`, `collect`, `update`)
+/// for every event on the level so total charged work strictly covers actual
+/// tree-node visits.
+#[test]
+fn union_sweep_charges_collection_pass_on_covered_queries() {
+    let mut tree = vec![super::UNCOVERED_NODE; 64];
+    for i in (0..16usize).step_by(2) {
+        super::cover_increment(&mut tree, 1, 0, 16, i, i + 1, 1);
+    }
+    let plus: Vec<(i64, i32, usize, usize)> = [1usize, 4, 6, 8, 10, 12, 14]
+        .into_iter()
+        .map(|i| (1i64, 1i32, i, i + 1))
+        .collect();
+    let mut q_plus = Vec::new();
+    let mut q_minus = Vec::new();
+    let mut added = Vec::new();
+    let mut removed = Vec::new();
+
+    // 7 singleton queries on depth-4 tree visit 5 nodes each in count, collect,
+    // and update passes (105 tree-node visits total); budget 104 must refuse.
+    let mut tight = DiagonalBudget {
+        steps_left: 104,
+        ..DiagonalBudget::default()
+    };
+    assert!(
+        matches!(
+            super::process_y_level(
+                &plus,
+                &[],
+                16,
+                4,
+                &mut tree,
+                &mut q_plus,
+                &mut q_minus,
+                &mut added,
+                &mut removed,
+                &mut tight,
+            ),
+            Err(Raised::Memory(_))
+        ),
+        "104-step budget must refuse 105-visit plus-only level"
+    );
+
+    let mut full = DiagonalBudget::default();
+    let start = full.steps_left;
+    super::process_y_level(
+        &plus,
+        &[],
+        16,
+        4,
+        &mut tree,
+        &mut q_plus,
+        &mut q_minus,
+        &mut added,
+        &mut removed,
+        &mut full,
+    )
+    .expect("full budget");
+    let spent = start - full.steps_left;
+    assert_eq!(added, vec![(1, 2)]);
+    assert!(
+        spent >= 105,
+        "expected >= 105 charged steps to cover 105 tree-node visits, got {spent}"
+    );
+}

@@ -144,15 +144,10 @@ impl CutAccumulator {
         if change == 0 {
             return Ok(());
         }
-        if budget.faces_left == 0 {
-            return Err(budget.refuse_faces(1));
-        }
         self.entries.push((face, change));
         if self.entries.len() > self.compact_limit {
             compact_cut_entries(&mut self.entries, budget)?;
-            if self.entries.len() > budget.faces_left {
-                return Err(budget.refuse_faces(self.entries.len()));
-            }
+            self.compact_limit = self.compact_limit.max(self.entries.len().saturating_mul(2));
         }
         Ok(())
     }
@@ -435,18 +430,16 @@ fn sample_open_port(
     Ok(total)
 }
 
-fn compute_poly_diagonal_ends(
+type SampledPolyEnds = (BTreeMap<i64, f64>, BTreeMap<i64, f64>, f64, f64);
+
+fn sample_poly_diagonal_ends(
     mesh: &Mesh,
     face_geom: &[FaceGeom],
     graph: &RootGraph,
     features: &PieceFeatures,
     diag: &DiagonalCut,
-    copies: usize,
     budget: &mut DiagonalBudget,
-) -> Result<PolyEnds, Raised> {
-    if budget.faces_left == 0 {
-        return Err(budget.refuse_faces(1));
-    }
+) -> Result<SampledPolyEnds, Raised> {
     let y_lo = diag.y0.min(diag.y1);
     let y_hi = diag.y0.max(diag.y1);
     let mut low_acc = BTreeMap::new();
@@ -513,14 +506,7 @@ fn compute_poly_diagonal_ends(
         budget,
     )
     .map_err(|err| normalize_steps(err, budget))?;
-    let total_cost = low_acc
-        .len()
-        .saturating_add(high_acc.len())
-        .saturating_mul(copies);
-    budget.take_faces(total_cost)?;
-    let low = normalize_weight_map(low_acc, low_len);
-    let high = normalize_weight_map(high_acc, high_len);
-    Ok((low, high))
+    Ok((low_acc, high_acc, low_len, high_len))
 }
 
 type SelectedDiagonal = (Vec<(usize, i8)>, usize);
@@ -594,13 +580,19 @@ fn select_diagonal_variants(
     Ok(emit_variants)
 }
 
+struct PendingDiagonal<'a> {
+    diag: &'a DiagonalCut,
+    span: Span,
+    variants: Vec<SelectedDiagonal>,
+}
+
 impl RawMesh {
     #[allow(clippy::too_many_arguments)]
-    fn finalize_one_diagonal(
+    fn evaluate_one_diagonal<'a>(
         &self,
         layer: &str,
         net: &str,
-        diag: &DiagonalCut,
+        diag: &'a DiagonalCut,
         graph: &RootGraph,
         specials: &[SpecialNode],
         special_tree: &SpecialTree,
@@ -610,19 +602,7 @@ impl RawMesh {
         cands: &mut Vec<usize>,
         touching: &mut Vec<usize>,
         budget: &mut DiagonalBudget,
-        built: &mut Vec<BuiltDiagonal>,
-    ) -> Result<(), Raised> {
-        budget.take_step()?;
-        if (diag.x0 as f64) >= (diag.x1 as f64)
-            || (diag.rising && (diag.y0 as f64) >= (diag.y1 as f64))
-            || (!diag.rising && (diag.y0 as f64) <= (diag.y1 as f64))
-        {
-            return Err(Raised::Overflow(
-                "a mesh's diagonal endpoints round to one float, its coordinates \
-                 past what a float holds to the nanometre"
-                    .to_string(),
-            ));
-        }
+    ) -> Result<Option<PendingDiagonal<'a>>, Raised> {
         let b_rect = Rect {
             x0: diag.x0,
             y0: diag.y0.min(diag.y1),
@@ -647,23 +627,30 @@ impl RawMesh {
         if let (Some(sp), Some(mf)) = (split_pruner, multi_factor)
             && sp.prunes(diag, &b_rect, &line, diag_len, mf)
         {
-            return Ok(());
+            return Ok(None);
         }
+        let normalize_steps = |err: Raised, budget: &mut DiagonalBudget| match err {
+            Raised::Memory(_) => budget.exhaust_steps(),
+            other => other,
+        };
         cands.clear();
         self.mesh
             .cell_bvh
             .collect_overlapping_diagonal_line_with_charge(&line, cands, &mut |steps| {
                 budget.take_steps(steps)
-            })?;
+            })
+            .map_err(|err| normalize_steps(err, budget))?;
         let b_cells: Vec<usize> = cands
             .iter()
             .copied()
             .filter(|&c| self.mesh.local_cells[c].overlaps_world_rect(&b_rect, &self.mesh.space))
             .collect();
         touching.clear();
-        special_tree.collect_overlapping_diagonal_line(&line, touching, budget)?;
+        special_tree
+            .collect_overlapping_diagonal_line(&line, touching, budget)
+            .map_err(|err| normalize_steps(err, budget))?;
 
-        let emit_variants = select_diagonal_variants(
+        let variants = select_diagonal_variants(
             layer,
             net,
             &self.mesh,
@@ -677,44 +664,83 @@ impl RawMesh {
             multi_factor,
             diag_len,
             budget,
-        )?;
-        if emit_variants.is_empty() {
-            return Ok(());
+        )
+        .map_err(|err| normalize_steps(err, budget))?;
+        if variants.is_empty() {
+            return Ok(None);
         }
-        let total_diags = emit_variants.len();
-        let total_faces: usize = emit_variants
-            .iter()
-            .fold(0usize, |acc, (_, c)| acc.saturating_add(*c));
-        budget.take_diagonals(total_diags)?;
-        budget.take_faces(total_faces)?;
-        for (faces, _) in &emit_variants {
-            validate_diagonal_faces(layer, net, &self.mesh, graph, diag, faces)?;
+        Ok(Some(PendingDiagonal {
+            diag,
+            span,
+            variants,
+        }))
+    }
+
+    fn assemble_built_diagonals(
+        &self,
+        layer: &str,
+        net: &str,
+        graph: &RootGraph,
+        pending: Vec<PendingDiagonal<'_>>,
+        budget: &mut DiagonalBudget,
+    ) -> Result<Vec<BuiltDiagonal>, Raised> {
+        for item in &pending {
+            for (faces, _) in &item.variants {
+                validate_diagonal_faces(layer, net, &self.mesh, graph, item.diag, faces)?;
+            }
         }
-        let (low_end, high_end) = if layer == "poly" {
-            compute_poly_diagonal_ends(
-                &self.mesh,
-                &self.face_geom,
-                graph,
-                &self.features,
-                diag,
-                emit_variants.len(),
-                budget,
-            )?
-        } else {
-            (Vec::new(), Vec::new())
-        };
-        for (faces, _) in emit_variants {
-            built.push(BuiltDiagonal {
-                run: Run {
-                    span,
-                    faces,
-                    exact_at: None,
-                },
-                low_end: low_end.clone(),
-                high_end: high_end.clone(),
-            });
+        let mut poly_ends: Vec<PolyEnds> = Vec::new();
+        if layer == "poly" && !pending.is_empty() {
+            if budget.faces_left == 0 {
+                return Err(budget.refuse_faces(1));
+            }
+            let mut total_poly_faces = 0usize;
+            for item in &pending {
+                let (low_acc, high_acc, low_len, high_len) = sample_poly_diagonal_ends(
+                    &self.mesh,
+                    &self.face_geom,
+                    graph,
+                    &self.features,
+                    item.diag,
+                    budget,
+                )?;
+                let cand_cost = low_acc
+                    .len()
+                    .saturating_add(high_acc.len())
+                    .saturating_mul(item.variants.len());
+                total_poly_faces = total_poly_faces.saturating_add(cand_cost);
+                if total_poly_faces > budget.faces_left {
+                    poly_ends.clear();
+                    poly_ends.shrink_to_fit();
+                } else {
+                    poly_ends.push((
+                        normalize_weight_map(low_acc, low_len),
+                        normalize_weight_map(high_acc, high_len),
+                    ));
+                }
+            }
+            budget.take_faces(total_poly_faces)?;
         }
-        Ok(())
+        let mut built = Vec::new();
+        for (idx, item) in pending.into_iter().enumerate() {
+            let (low_end, high_end) = if layer == "poly" {
+                poly_ends[idx].clone()
+            } else {
+                (Vec::new(), Vec::new())
+            };
+            for (faces, _) in item.variants {
+                built.push(BuiltDiagonal {
+                    run: Run {
+                        span: item.span,
+                        faces,
+                        exact_at: None,
+                    },
+                    low_end: low_end.clone(),
+                    high_end: high_end.clone(),
+                });
+            }
+        }
+        Ok(built)
     }
 
     /// Finalizes candidate diagonal cross-sections against the final electrical
@@ -768,12 +794,27 @@ impl RawMesh {
             LayerSections::CurrentDensity(f) => Some(f),
             _ => None,
         };
+        budget.take_steps(self.diagonals.len())?;
+        for diag in &self.diagonals {
+            if (diag.x0 as f64) >= (diag.x1 as f64)
+                || (diag.rising && (diag.y0 as f64) >= (diag.y1 as f64))
+                || (!diag.rising && (diag.y0 as f64) <= (diag.y1 as f64))
+            {
+                return Err(Raised::Overflow(
+                    "a mesh's diagonal endpoints round to one float, its coordinates \
+                     past what a float holds to the nanometre"
+                        .to_string(),
+                ));
+            }
+        }
 
-        let mut built = Vec::new();
+        let mut pending: Vec<PendingDiagonal<'_>> = Vec::new();
+        let mut total_diags = 0usize;
+        let mut total_faces = 0usize;
         let mut cands = Vec::new();
         let mut touching = Vec::new();
         for diag in &self.diagonals {
-            self.finalize_one_diagonal(
+            let Some(item) = self.evaluate_one_diagonal(
                 layer,
                 net,
                 diag,
@@ -786,10 +827,33 @@ impl RawMesh {
                 &mut cands,
                 &mut touching,
                 budget,
-                &mut built,
-            )?;
+            )?
+            else {
+                continue;
+            };
+            let cand_diags = item.variants.len();
+            let cand_faces: usize = item
+                .variants
+                .iter()
+                .fold(0usize, |acc, (_, c)| acc.saturating_add(*c));
+            total_diags = total_diags.saturating_add(cand_diags);
+            total_faces = total_faces.saturating_add(cand_faces);
+            if total_diags > budget.diagonals_left || total_faces > budget.faces_left {
+                pending.clear();
+                pending.shrink_to_fit();
+            } else {
+                pending.push(item);
+            }
         }
-        Ok(built)
+        if total_diags > budget.diagonals_left {
+            return Err(budget.take_diagonals(total_diags).unwrap_err());
+        }
+        if total_faces > budget.faces_left {
+            return Err(budget.refuse_faces(total_faces));
+        }
+        budget.take_diagonals(total_diags)?;
+        budget.take_faces(total_faces)?;
+        self.assemble_built_diagonals(layer, net, graph, pending, budget)
     }
 }
 

@@ -3849,7 +3849,7 @@ fn no_size_crossing_strips_refuses_before_quadratic_allocation() {
                 most: 50_000,
                 counted,
                 ..
-            }) if counted > 50_000.0
+            }) if counted.exceeds_usize(50_000)
         ),
         "expected MeshMemoryError::Cells past 50_000 for Unbounded"
     );
@@ -4461,8 +4461,9 @@ fn no_size_comb_refuses_incrementally_at_caller_cell_cap() {
         }) => {
             assert_eq!(m, most);
             assert!(
-                counted > most as f64 && counted <= (most + max_single_strip_cells) as f64,
-                "expected incremental cumulative cell-cap trip in ({most}, {}], got {counted}",
+                counted.exceeds_usize(most)
+                    && !counted.exceeds_usize(most + max_single_strip_cells),
+                "expected incremental cumulative cell-cap trip in ({most}, {}], got {counted:?}",
                 most + max_single_strip_cells
             );
         }
@@ -5735,7 +5736,7 @@ fn clipping_equal_strip_size_tie_preserves_cells_vs_work_precedence_under_d4() {
             };
             let mut saw_work = false;
             let mut saw_cells_or_ok = false;
-            let max_budget = if cap == Some(25) { 600 } else { 260 };
+            let max_budget = if cap == Some(25) { 800 } else { 600 };
             for budget in 0..=max_budget {
                 let base = run_case(0, budget);
                 match base.0 {
@@ -7421,22 +7422,19 @@ fn strip_cell_lower_bound_is_d4_invariant_past_2_to_53() {
     };
     let dyadic = dyadic_int(1).unwrap();
     let most = 1usize << 53;
-    let mut baseline: Option<Option<f64>> = None;
+    let most_u384 = crate::exact::U384::from_u64(most as u64);
+    let mut baseline: Option<Option<crate::exact::U384>> = None;
     for op in 0..8u8 {
         let tr: Vec<Rect> = base.iter().map(|&r| d4_rect(r, op)).collect();
         let union = build_piece_union(&tr, &mut DiagonalBudget::default()).expect("union");
         let got = super::strip_cell_lower_bound_exceeds(&union, dyadic, 3, most);
         assert!(
-            matches!(got, Some(v) if v > most as f64),
+            matches!(got, Some(v) if v > most_u384),
             "op={op}: exact bound 2^53 + 1 + 1/64 must exceed 2^53, got {got:?}"
         );
         match baseline {
             None => baseline = Some(got),
-            Some(exp) => assert_eq!(
-                got.map(f64::to_bits),
-                exp.map(f64::to_bits),
-                "op={op}: lower bound drifted across D_4"
-            ),
+            Some(exp) => assert_eq!(got, exp, "op={op}: lower bound drifted across D_4"),
         }
     }
 
@@ -7446,7 +7444,7 @@ fn strip_cell_lower_bound_is_d4_invariant_past_2_to_53() {
     let exact_h = 24i64 * ((1i64 << 51) - 2);
     let tall = [rect(0, 0, 96, exact_h)];
     let tall_union = build_piece_union(&tall, &mut DiagonalBudget::default()).expect("tall union");
-    let expected_lb = ((1u64 << 53) - 8) as f64;
+    let expected_lb = crate::exact::U384::from_u64((1u64 << 53) - 8);
     let cap = (1usize << 53) - 9;
     let got_lb = super::strip_cell_lower_bound_exceeds(&tall_union, dyadic_int(3).unwrap(), 3, cap);
     assert_eq!(got_lb, Some(expected_lb));
@@ -7482,6 +7480,218 @@ fn unbounded_pin_bisection_cell_refusal_is_reflection_invariant() {
     };
     let res_orig = run(&orig, &pins_orig);
     let res_refl = run(&refl, &pins_refl);
-    assert_eq!(res_orig, (3, 7.0, 7));
+    assert_eq!(res_orig, (3, crate::mesh::CellCount::from_usize(7), 7));
     assert_eq!(res_orig, res_refl);
+}
+
+/// Sparse hits distributed across a 256-segment `BoundaryBvh` level pop pruned
+/// siblings alongside active internal ancestors (`255` `hi_tree` pops for `32`
+/// evenly spaced hits); `collect_vertical_in_scaled_budgeted` must charge
+/// enough work to cover every popped node and remain invariant under reflection.
+#[test]
+fn boundary_bvh_sparse_hit_collection_covers_pruned_siblings() {
+    let build = |reflect: bool| {
+        let segs: Vec<(i128, i128, i128)> = (0..256i128)
+            .map(|i| {
+                let x = if reflect { 255 - i } else { i };
+                let hi = if i % 8 == 0 { 257 } else { 256 };
+                (x, i, hi)
+            })
+            .collect();
+        let mut slots = 100_000usize;
+        let mut build_work = 100_000usize;
+        let (v_bvh, _) = crate::mesh::strip_bvh::BoundaryBvh::build_merged_pair_budgeted(
+            segs,
+            Vec::new(),
+            &mut slots,
+            &mut build_work,
+        )
+        .expect("build sparse-hit bvh");
+        v_bvh
+    };
+    let v_orig = build(false);
+    let v_refl = build(true);
+
+    let mut out_orig = Vec::new();
+    let mut work_orig = 10_000usize;
+    assert!(v_orig.collect_vertical_in_scaled_budgeted(
+        -1,
+        256,
+        256,
+        257,
+        0,
+        &mut out_orig,
+        &mut work_orig,
+    ));
+    let spent_orig = 10_000 - work_orig;
+    assert_eq!(out_orig.len(), 32);
+    assert!(
+        spent_orig >= 283,
+        "expected >= 283 charged steps covering 255 hi_tree pops + searches, got {spent_orig}"
+    );
+
+    let mut out_refl = Vec::new();
+    let mut work_refl = 10_000usize;
+    assert!(v_refl.collect_vertical_in_scaled_budgeted(
+        -1,
+        256,
+        256,
+        257,
+        0,
+        &mut out_refl,
+        &mut work_refl,
+    ));
+    let spent_refl = 10_000 - work_refl;
+    assert_eq!(out_refl.len(), 32);
+    assert_eq!(spent_orig, spent_refl);
+
+    // Budget below the 255 popped nodes must refuse cleanly.
+    let mut tight_out = Vec::new();
+    let mut tight_work = 254usize;
+    assert!(
+        !v_orig.collect_vertical_in_scaled_budgeted(
+            -1,
+            256,
+            256,
+            257,
+            0,
+            &mut tight_out,
+            &mut tight_work,
+        ),
+        "254 work units must refuse 255-pop sparse-hit collection"
+    );
+    assert_eq!(tight_work, 0);
+
+    // Prefix-boundary straddling single hit (`k = 255`, leaf 0 hits and leaf
+    // 255 has `lo = 255 >= qy1` with high `hi = 256 > qy0`) pops 31 `hi_tree`
+    // nodes plus 28 search steps (59 total ops) and must be fully covered.
+    let straddle_segs: Vec<(i128, i128, i128)> = (0..256i128)
+        .map(|i| {
+            if i == 0 || i == 255 {
+                (i, i, 256)
+            } else {
+                (i, i.min(253), 254)
+            }
+        })
+        .collect();
+    let mut s_slots = 100_000usize;
+    let mut s_build = 100_000usize;
+    let (v_straddle, _) = crate::mesh::strip_bvh::BoundaryBvh::build_merged_pair_budgeted(
+        straddle_segs,
+        Vec::new(),
+        &mut s_slots,
+        &mut s_build,
+    )
+    .expect("straddle bvh");
+    let mut s_out = Vec::new();
+    let mut s_work = 10_000usize;
+    assert!(v_straddle.collect_vertical_in_scaled_budgeted(
+        -1,
+        254,
+        256,
+        255,
+        0,
+        &mut s_out,
+        &mut s_work,
+    ));
+    let s_spent = 10_000 - s_work;
+    assert_eq!(s_out, vec![0]);
+    assert!(
+        s_spent >= 59,
+        "expected >= 59 charged steps covering 31 straddle pops + 28 search ops, got {s_spent}"
+    );
+}
+
+/// `refine_pin_exit_leaves` must gate allocation on remaining work and node
+/// budgets rather than reserving `leaves.len() + 4 * pins.len()` up front.
+#[test]
+fn refine_pin_exit_leaves_gates_reservation_on_budgets() {
+    let piece = [rect(0, 0, 8, 8)];
+    let union = build_piece_union(&piece, &mut DiagonalBudget::default()).expect("union");
+    let pins: Vec<(i128, i128)> = (0..4096i128).map(|i| (1, i % 16)).collect();
+    let features =
+        build_piece_features(&union, &[], &[], &pins, dyadic_int(2), 3, 1).expect("features");
+    let mut frame =
+        super::QuadtreeFrame::new(union.bound, dyadic_int(2).expect("d"), 3, None).expect("frame");
+    assert!(frame.root_depth >= 1);
+    let one_root_leaf = vec![(frame.root_depth, 0u128, 0u128)];
+
+    // Zero work left refuses immediately before allocating `out`.
+    let mut allocated_zero_work = super::MOST_QUADTREE_NODES;
+    let mut work_zero = 0usize;
+    let (res_zero_work, held_zero_work) = crate::tests::peak_of(|| {
+        super::refine_pin_exit_leaves(
+            &mut frame,
+            one_root_leaf.clone(),
+            &features,
+            &mut allocated_zero_work,
+            &mut work_zero,
+        )
+    });
+    assert!(matches!(
+        res_zero_work,
+        Err(crate::mesh::MeshError::Memory(
+            crate::mesh::MeshMemoryError::QuadtreeNodes { .. }
+        ))
+    ));
+    assert!(
+        held_zero_work < 4096,
+        "zero-work pin-exit refinement reserved {held_zero_work} bytes for 1 leaf"
+    );
+
+    // Ample work but zero remaining node capacity refuses without reserving
+    // `4 * pins.len()` slots.
+    let mut allocated_full = super::MOST_QUADTREE_NODES;
+    let mut work_ample = 100_000usize;
+    let (res_full_nodes, held_full_nodes) = crate::tests::peak_of(|| {
+        super::refine_pin_exit_leaves(
+            &mut frame,
+            one_root_leaf,
+            &features,
+            &mut allocated_full,
+            &mut work_ample,
+        )
+    });
+    assert!(matches!(
+        res_full_nodes,
+        Err(crate::mesh::MeshError::Memory(
+            crate::mesh::MeshMemoryError::QuadtreeNodes { .. }
+        ))
+    ));
+    // Only `hit` (4096 `usize` = 32 KiB) and 1-leaf `out`/`to_refine` may allocate;
+    // reserving `4 * 4096 * size_of::<QtKey>()` would add ~640 KiB on top.
+    assert!(
+        held_full_nodes < 128 << 10,
+        "full-node pin-exit refinement over-reserved {held_full_nodes} bytes"
+    );
+}
+
+/// Pre-allocation strip cell lower bounds past `2^53` must preserve the exact
+/// integer bound in `MeshMemoryError::Cells` rather than rounding via `f64`
+/// (`2^53 + 1` must report exact `9007199254740993`, not `9007199254740994`).
+#[test]
+fn strip_cell_lower_bound_preserves_exact_integer_past_2_to_53() {
+    let target: u64 = (1u64 << 53) + 1;
+    let piece = [rect(0, 0, 1, target as i64)];
+    let union = build_piece_union(&piece, &mut DiagonalBudget::default()).expect("union");
+    let dyadic = dyadic_int(1).expect("unit dyadic");
+    let lb = super::strip_cell_lower_bound_exceeds(&union, dyadic, 3, (1u64 << 53) as usize)
+        .expect("strip lower bound must exceed 2^53");
+    assert_eq!(lb, crate::exact::U384::from_u64(target));
+    assert_eq!(lb.to_decimal_string(), "9007199254740993");
+
+    let count = crate::mesh::CellCount::from_u384(lb);
+    assert!(count.exceeds_usize((1u64 << 53) as usize));
+    assert!(!count.exceeds_usize(target as usize));
+    assert_eq!(count.format(), "9007199254740993");
+    assert_eq!(count.add_usize(7).format(), "9007199254741000");
+
+    // Verify large multi-limb U384 decimal formatting above u128::MAX.
+    let big = crate::exact::U384::from_u128(1u128 << 100)
+        .mul(crate::exact::U384::from_u128(1u128 << 100));
+    // 2^200 = 1606938044258990275541962092341162602522202993782792835301376
+    assert_eq!(
+        big.to_decimal_string(),
+        "1606938044258990275541962092341162602522202993782792835301376"
+    );
 }

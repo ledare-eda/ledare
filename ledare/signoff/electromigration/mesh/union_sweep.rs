@@ -335,15 +335,11 @@ fn process_y_level(
         };
         ev_pass_cost = ev_pass_cost.saturating_add(step);
     }
-    // Single-sided levels execute one count pass and one update pass (2x);
-    // two-sided levels execute both count passes and up to three update passes
-    // (apply, undo for pre-level collection, reapply: 4x combined).
-    let passes = if !plus.is_empty() && !minus.is_empty() {
-        4usize
-    } else {
-        2usize
-    };
-    budget.take_steps(ev_pass_cost.saturating_mul(passes))?;
+    // Charge the baseline count + apply passes (2x) upfront; when uncovered
+    // runs are present, charge the collection boundary pass (1x single-sided,
+    // or 3x two-sided covering both collections plus undo/reapply) and
+    // per-run interior traversal symmetrically before collecting.
+    budget.take_steps(ev_pass_cost.saturating_mul(2))?;
 
     merge_sorted_intervals(plus, q_plus);
     merge_sorted_intervals(minus, q_minus);
@@ -351,8 +347,9 @@ fn process_y_level(
     let run_unit = depth.saturating_mul(4);
 
     if minus.is_empty() {
-        budget.take_steps(added_runs.saturating_mul(run_unit))?;
         if added_runs > 0 {
+            let extra = ev_pass_cost.saturating_add(added_runs.saturating_mul(run_unit));
+            budget.take_steps(extra)?;
             collect_uncovered_intervals(tree, nx, q_plus, added);
         }
         for &(_, _, i0, i1) in plus {
@@ -366,8 +363,9 @@ fn process_y_level(
             cover_increment(tree, 1, 0, nx, i0, i1, -1);
         }
         let removed_runs = count_uncovered_intervals(tree, nx, q_minus);
-        budget.take_steps(removed_runs.saturating_mul(run_unit))?;
         if removed_runs > 0 {
+            let extra = ev_pass_cost.saturating_add(removed_runs.saturating_mul(run_unit));
+            budget.take_steps(extra)?;
             collect_uncovered_intervals(tree, nx, q_minus, removed);
         }
         debug_assert_eq!(removed.len(), removed_runs);
@@ -381,10 +379,13 @@ fn process_y_level(
         cover_increment(tree, 1, 0, nx, i0, i1, -1);
     }
     let removed_runs = count_uncovered_intervals(tree, nx, q_minus);
-    let run_cost = added_runs
-        .saturating_add(removed_runs)
-        .saturating_mul(run_unit);
-    budget.take_steps(run_cost)?;
+    let total_runs = added_runs.saturating_add(removed_runs);
+    if total_runs > 0 {
+        let extra = ev_pass_cost
+            .saturating_mul(3)
+            .saturating_add(total_runs.saturating_mul(run_unit));
+        budget.take_steps(extra)?;
+    }
     if removed_runs > 0 {
         collect_uncovered_intervals(tree, nx, q_minus, removed);
     }

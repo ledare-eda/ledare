@@ -89,12 +89,36 @@ impl U384 {
         Self(out)
     }
 
-    pub(crate) fn to_f64(self) -> f64 {
-        let mut acc = 0.0f64;
-        for &limb in self.0.iter().rev() {
-            acc = acc * 18446744073709551616.0_f64 + (limb as f64);
+    pub(crate) fn to_u128(self) -> Option<u128> {
+        if self.0[2] == 0 && self.0[3] == 0 && self.0[4] == 0 && self.0[5] == 0 {
+            Some(u128::from(self.0[0]) | (u128::from(self.0[1]) << 64))
+        } else {
+            None
         }
-        acc
+    }
+
+    pub(crate) fn to_decimal_string(self) -> String {
+        if let Some(v) = self.to_u128() {
+            return v.to_string();
+        }
+        const BASE: u128 = 1_000_000_000;
+        let mut cur = self;
+        let mut chunks: Vec<u32> = Vec::new();
+        while !cur.is_zero() {
+            let mut rem = 0u128;
+            for limb in cur.0.iter_mut().rev() {
+                let val = (rem << 64) | u128::from(*limb);
+                *limb = (val / BASE) as u64;
+                rem = val % BASE;
+            }
+            chunks.push(rem as u32);
+        }
+        let mut out = chunks.pop().expect("non-zero").to_string();
+        for chunk in chunks.into_iter().rev() {
+            use std::fmt::Write;
+            let _ = write!(&mut out, "{chunk:09}");
+        }
+        out
     }
 
     /// Exact integer ceiling division `ceil(self / divisor)` for `0 < divisor < 2^383`.

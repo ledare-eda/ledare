@@ -531,7 +531,7 @@ pub(crate) fn initial_no_size_subrects(
     let map_err = |err: ClipLimit| match err {
         ClipLimit::Cells(counted) => MeshError::Memory(MeshMemoryError::Cells {
             most,
-            counted: counted as f64,
+            counted: super::CellCount::from_usize(counted),
             leaves: 0,
             bound: features.bound,
             shapes: features.shapes_count,
@@ -979,7 +979,7 @@ fn clip_leaf_bucket(
             let reported = (*confirmed_cells as f64 + extra).max(next_confirmed as f64);
             return Err(MeshError::Memory(MeshMemoryError::Cells {
                 most,
-                counted: reported,
+                counted: super::CellCount::from_f64(reported),
                 leaves: qt.leaves.len(),
                 bound: features.bound,
                 shapes: features.shapes_count,
@@ -989,7 +989,7 @@ fn clip_leaf_bucket(
         if next_confirmed > most {
             return Err(MeshError::Memory(MeshMemoryError::Cells {
                 most,
-                counted: next_confirmed as f64,
+                counted: super::CellCount::from_usize(next_confirmed),
                 leaves: qt.leaves.len(),
                 bound: features.bound,
                 shapes: features.shapes_count,

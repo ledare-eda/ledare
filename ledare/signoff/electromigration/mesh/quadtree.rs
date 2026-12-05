@@ -806,7 +806,7 @@ fn strip_cell_lower_bound_exceeds(
     dyadic: Dyadic,
     coarse_log2: u8,
     most: usize,
-) -> Option<f64> {
+) -> Option<U384> {
     let mut sum_h = U384::ZERO;
     for r in &union.h_strips {
         let wx = (i128::from(r.x1) - i128::from(r.x0)) as u128;
@@ -831,11 +831,7 @@ fn strip_cell_lower_bound_exceeds(
     if lhs <= rhs {
         return None;
     }
-    let mut counted = lhs.div_ceil(den).to_f64();
-    if counted <= most as f64 {
-        counted = (most as f64).next_up();
-    }
-    Some(counted)
+    Some(lhs.div_ceil(den))
 }
 
 /// Exact scaled-`i128` root coordinate frame for a dyadic `h_fine`, reusing
@@ -1283,8 +1279,17 @@ fn refine_pin_exit_leaves(
     if features.pins.is_empty() || frame.root_depth == 0 || frame.root_depth >= 119 {
         return Ok(leaves);
     }
+    let root_leaves = leaves.iter().filter(|k| k.0 == frame.root_depth).count();
+    if root_leaves == 0 {
+        return Ok(leaves);
+    }
+    if root_leaves > *work_left {
+        *work_left = 0;
+        return Err(node_budget_err(MOST_QUADTREE_NODES + 1, features));
+    }
     let target_d = frame.root_depth + 1;
-    let mut out = Vec::with_capacity(leaves.len() + features.pins.len() * 4);
+    let mut out = Vec::with_capacity(leaves.len());
+    let mut to_refine = Vec::new();
     let mut hit = Vec::new();
     for (d, gx, gy) in leaves {
         if d != frame.root_depth {
@@ -1306,18 +1311,49 @@ fn refine_pin_exit_leaves(
             return Err(node_budget_err(MOST_QUADTREE_NODES + 1, features));
         }
         if !hit.is_empty() {
-            frame.ensure_depth(target_d).map_err(MeshError::Raised)?;
-            for (ix, iy) in [(0u128, 0u128), (1, 0), (0, 1), (1, 1)] {
-                let (cx, cy) = ((gx << 1) | ix, (gy << 1) | iy);
-                if frame.overlaps_u(target_d, cx, cy, features, work_left)? {
-                    charge_nodes(allocated, 1, features)?;
-                    out.push((target_d, cx, cy));
-                }
-            }
+            to_refine.push((gx, gy));
         } else {
             out.push((d, gx, gy));
         }
     }
+    if to_refine.is_empty() {
+        return Ok(out);
+    }
+    let min_per_child = if features.h_bvh.len() == features.v_bvh.len() {
+        2usize
+    } else {
+        1usize
+    };
+    let min_child_work = to_refine
+        .len()
+        .saturating_mul(4)
+        .saturating_mul(min_per_child);
+    if min_child_work > *work_left {
+        *work_left = 0;
+        return Err(node_budget_err(MOST_QUADTREE_NODES + 1, features));
+    }
+    let rem_nodes = MOST_QUADTREE_NODES.saturating_sub(*allocated);
+    if to_refine.len() > rem_nodes {
+        return Err(node_budget_err(
+            allocated.saturating_add(to_refine.len()),
+            features,
+        ));
+    }
+    out.reserve(to_refine.len().saturating_mul(4).min(rem_nodes));
+    frame.ensure_depth(target_d).map_err(MeshError::Raised)?;
+    let mut found = 0usize;
+    for (gx, gy) in to_refine {
+        for (ix, iy) in [(0u128, 0u128), (1, 0), (0, 1), (1, 1)] {
+            let (cx, cy) = ((gx << 1) | ix, (gy << 1) | iy);
+            if frame.overlaps_u(target_d, cx, cy, features, work_left)? {
+                found += 1;
+                if found <= rem_nodes {
+                    out.push((target_d, cx, cy));
+                }
+            }
+        }
+    }
+    charge_nodes(allocated, found, features)?;
     Ok(out)
 }
 
@@ -1330,6 +1366,10 @@ fn bisect_multi_pin_leaves(
 ) -> Result<Vec<QtKey>, MeshError> {
     if features.pins.len() < 2 {
         return Ok(leaves);
+    }
+    if leaves.len() > *work_left {
+        *work_left = 0;
+        return Err(node_budget_err(MOST_QUADTREE_NODES + 1, features));
     }
     let max_depth = frame
         .root_depth
@@ -1930,7 +1970,7 @@ fn check_no_size_live_cells(
     if live > most {
         return Err(MeshError::Memory(MeshMemoryError::Cells {
             most,
-            counted: live as f64,
+            counted: super::CellCount::from_usize(live),
             leaves: live,
             bound: features.bound,
             shapes: features.shapes_count,
@@ -2267,7 +2307,7 @@ fn build_quadtree_with_isolation_work(
     if let Some(lb) = strip_cell_lower_bound_exceeds(union, dyadic, coarse_log2, most) {
         return Err(MeshError::Memory(MeshMemoryError::Cells {
             most,
-            counted: lb,
+            counted: super::CellCount::from_u384(lb),
             leaves: 0,
             bound: features.bound,
             shapes: features.shapes_count,

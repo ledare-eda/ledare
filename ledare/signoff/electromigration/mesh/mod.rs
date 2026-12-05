@@ -235,13 +235,71 @@ impl DiagonalBudget {
 
 /// Formats a non-negative integer-valued float count deterministically: exact
 /// decimal digits up to 2^53, else Ledare's portable `format_g`.
-pub(crate) fn format_float_count(count: f64) -> String {
+fn format_float_count(count: f64) -> String {
     if count.is_finite() && count >= 0.0 && count <= ((1u64 << 53) as f64) {
         (count as u64).to_string()
     } else if count.is_finite() {
         python_format::format_g(count)
     } else {
         "overflow".to_string()
+    }
+}
+
+/// Cell-count lower bound carried by `MeshMemoryError::Cells`, preserving exact
+/// `U384` integer counts past `2^53` alongside floating-point subdivision bounds.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum CellCount {
+    Exact(crate::exact::U384),
+    Approx(f64),
+}
+
+impl CellCount {
+    pub(crate) fn from_usize(v: usize) -> Self {
+        Self::Exact(crate::exact::U384::from_u64(v as u64))
+    }
+
+    pub(crate) fn from_u384(v: crate::exact::U384) -> Self {
+        Self::Exact(v)
+    }
+
+    pub(crate) fn from_f64(v: f64) -> Self {
+        Self::Approx(v)
+    }
+
+    pub(crate) fn exceeds_usize(self, limit: usize) -> bool {
+        match self {
+            Self::Exact(v) => v > crate::exact::U384::from_u64(limit as u64),
+            Self::Approx(v) => v > limit as f64,
+        }
+    }
+
+    pub(crate) fn add_usize(self, used: usize) -> Self {
+        match self {
+            Self::Exact(v) => Self::Exact(v.add(crate::exact::U384::from_u64(used as u64))),
+            Self::Approx(v) => {
+                if v.is_finite() && v >= 0.0 && v <= ((1u64 << 53) as f64) {
+                    Self::Exact(crate::exact::U384::from_u128(used as u128 + v as u128))
+                } else {
+                    Self::Approx(used as f64 + v)
+                }
+            }
+        }
+    }
+
+    pub(crate) fn to_u128_bounded(self) -> Option<u128> {
+        match self {
+            Self::Exact(v) => v.to_u128().filter(|&n| n <= u128::MAX / 2),
+            Self::Approx(v) => {
+                (v.is_finite() && v >= 0.0 && v <= (u128::MAX / 2) as f64).then_some(v as u128)
+            }
+        }
+    }
+
+    pub(crate) fn format(self) -> String {
+        match self {
+            Self::Exact(v) => v.to_decimal_string(),
+            Self::Approx(v) => format_float_count(v),
+        }
     }
 }
 
@@ -282,7 +340,7 @@ pub(crate) enum MeshMemoryError {
     },
     Cells {
         most: usize,
-        counted: f64,
+        counted: CellCount,
         leaves: usize,
         bound: Rect,
         shapes: usize,
@@ -325,7 +383,7 @@ impl MeshMemoryError {
                 format!(
                     "more than {most} cells in a mesh (at least {} cells; {detail}) \
                      on piece {bound} ({shapes} shapes, {cuts} cuts)",
-                    format_float_count(*counted),
+                    counted.format(),
                 )
             }
             Self::Diagonal {

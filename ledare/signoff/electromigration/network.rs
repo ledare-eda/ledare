@@ -35,8 +35,8 @@ pub use mesh::{
     RootAnchorOverride, Span, meshed,
 };
 use mesh::{
-    DiagonalBudget, DiagonalLimitKind, DiagonalRefusal, MeshError, MeshMemoryError, OrthoBudget,
-    PieceMeshCounts, QUADTREE_COARSE_LOG2, RawMesh, format_float_count,
+    CellCount, DiagonalBudget, DiagonalLimitKind, DiagonalRefusal, MeshError, MeshMemoryError,
+    OrthoBudget, PieceMeshCounts, QUADTREE_COARSE_LOG2, RawMesh,
 };
 
 /// The bounds of a mesh's cells (`MESH_SIZE` = unit multiplier of each layer's
@@ -668,14 +668,6 @@ struct NetBudget<'cell, 'src> {
     ortho: OrthoBudget,
 }
 
-fn format_sum_count(used: usize, extra: f64) -> String {
-    if extra.is_finite() && extra >= 0.0 && extra <= ((1u64 << 53) as f64) {
-        (used as u128 + extra as u128).to_string()
-    } else {
-        format_float_count(used as f64 + extra)
-    }
-}
-
 impl<'src> NetBudget<'_, 'src> {
     fn most_cells(&self) -> usize {
         let total_left = self.cell.config.total_cells - self.cell.total_cells_used;
@@ -734,7 +726,12 @@ impl<'src> NetBudget<'_, 'src> {
     /// (descending cell count, then `(net, layer)` ascending tie-break),
     /// combining the bounded completed-net top-3, the current net's top-3
     /// completed layers, and the offending piece's counted cells in O(1) memory.
-    fn top_contributors(&self, offending_net: &str, offending_layer: &str, counted: f64) -> String {
+    fn top_contributors(
+        &self,
+        offending_net: &str,
+        offending_layer: &str,
+        counted: CellCount,
+    ) -> String {
         struct Entry<'a> {
             net: &'a str,
             layer: &'a str,
@@ -779,8 +776,7 @@ impl<'src> NetBudget<'_, 'src> {
                 });
             }
         }
-        if counted.is_finite() && counted >= 0.0 && counted <= (u128::MAX / 2) as f64 {
-            let piece_cells = counted as u128;
+        if let Some(piece_cells) = counted.to_u128_bounded() {
             entries.push(Entry {
                 net: offending_net,
                 layer: offending_layer,
@@ -828,7 +824,7 @@ impl<'src> NetBudget<'_, 'src> {
         bound: Rect,
         shapes: usize,
         cuts: usize,
-        counted: f64,
+        counted: CellCount,
         leaves: usize,
     ) -> String {
         let config = self.cell.config;
@@ -841,9 +837,9 @@ impl<'src> NetBudget<'_, 'src> {
         };
         let piece_desc = format!(
             "on piece {bound} ({shapes} shapes, {cuts} cuts; at least {} cells {leaf_detail})",
-            format_float_count(counted),
+            counted.format(),
         );
-        let total_needed = format_sum_count(total_used, counted);
+        let total_needed = counted.add_usize(total_used).format();
         if !config.streaming {
             let top = self.top_contributors(net, layer, counted);
             return format!(
@@ -855,9 +851,9 @@ impl<'src> NetBudget<'_, 'src> {
         }
         let net_used = self.net_cells_used;
         let net_left = config.net_cells - net_used;
-        let net_needed = format_sum_count(net_used, counted);
-        let exceeded_net = counted > net_left as f64;
-        let exceeded_total = counted > total_left as f64;
+        let net_needed = counted.add_usize(net_used).format();
+        let exceeded_net = counted.exceeds_usize(net_left);
+        let exceeded_total = counted.exceeds_usize(total_left);
         match (exceeded_net, exceeded_total) {
             (true, false) => format!(
                 "net {net}, layer {layer}: per-net mesh limit of {} cells exceeded \

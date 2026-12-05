@@ -722,3 +722,143 @@ fn poly_diagonal_face_budget_refusal_is_reflection_invariant() {
         "reflected poly diagonal face-budget refusal must match bit-for-bit"
     );
 }
+
+/// Reflecting a piece with two disjoint diagonal candidates of unequal face
+/// counts must produce identical refusal kind, message, and remaining budget
+/// counters across both `diagonals_left`-tight and `faces_left`-tight caps on
+/// metal and `poly` layers alike.
+#[test]
+fn disjoint_diagonal_candidates_budget_precedence_is_reflection_invariant() {
+    // Two disjoint corners bridged by a wide horizontal trunk:
+    // - Left corner at x in [0, 8]: narrow step yielding a shorter diagonal.
+    // - Right corner at x in [20, 32]: wider step yielding a longer diagonal
+    //   with strictly more cut faces.
+    let orig = [rect(0, 0, 8, 4), rect(4, 2, 26, 6), rect(20, 4, 32, 10)];
+    let refl: Vec<Rect> = orig
+        .iter()
+        .map(|r| rect(32 - r.x1, r.y0, 32 - r.x0, r.y1))
+        .collect();
+
+    let build_raw_and_graph = |piece: &[Rect]| {
+        let mut disc = DiagonalBudget::default();
+        let raw = meshed_raw_for_test(
+            piece,
+            MeshSize::int(2),
+            3.0,
+            &[],
+            &[],
+            &[],
+            MOST_CELLS,
+            LayerSections::KeepAllDiagonals,
+            &mut disc,
+        )
+        .expect("raw");
+        assert_eq!(raw.diagonals.len(), 2, "expected 2 disjoint candidates");
+        let mut nodes = Sets::default();
+        for _ in 0..raw.mesh.cells.len() {
+            nodes.add();
+        }
+        let empty_set = HashSet::new();
+        let empty_pins = HashMap::new();
+        let graph = super::RootGraph::build(
+            &raw.mesh,
+            0,
+            &mut |n| nodes.find(n),
+            &empty_set,
+            &empty_pins,
+            &empty_set,
+        );
+        (raw, graph)
+    };
+
+    let (raw_orig, graph_orig) = build_raw_and_graph(&orig);
+    let (raw_refl, graph_refl) = build_raw_and_graph(&refl);
+    let empty_clean = HashMap::new();
+
+    // Probe individual face counts on m1 to confirm unequal candidate face counts.
+    let mut probe_b = DiagonalBudget::default();
+    let probe = raw_orig
+        .finalize_diagonals_with_graph(
+            "m1",
+            "a",
+            &graph_orig,
+            &[],
+            &[],
+            false,
+            &empty_clean,
+            &empty_clean,
+            LayerSections::KeepAllDiagonals,
+            &mut probe_b,
+        )
+        .expect("probe");
+    assert_eq!(probe.len(), 2);
+    let f0 = probe[0].run.faces.len();
+    let f1 = probe[1].run.faces.len();
+    let f_small = f0.min(f1);
+    let f_large = f0.max(f1);
+    assert!(
+        f_small < f_large,
+        "fixture must produce unequal candidate face counts, got {f0} vs {f1}"
+    );
+    let m1_total = f_small + f_large;
+
+    let run = |raw: &crate::mesh::RawMesh,
+               graph: &super::RootGraph,
+               layer: &str,
+               diags: usize,
+               faces: usize| {
+        let mut b = DiagonalBudget {
+            diagonals_left: diags,
+            faces_left: faces,
+            ..DiagonalBudget::default()
+        };
+        let err = match raw.finalize_diagonals_with_graph(
+            layer,
+            "a",
+            graph,
+            &[],
+            &[],
+            false,
+            &empty_clean,
+            &empty_clean,
+            LayerSections::KeepAllDiagonals,
+            &mut b,
+        ) {
+            Err(e) => e,
+            Ok(v) => panic!("must refuse, got {} diagonals", v.len()),
+        };
+        (format!("{err:?}"), b.diagonals_left, b.faces_left)
+    };
+
+    // 1. Both diagonal and face caps tight (`diags = 1, faces = f_small`):
+    //    must refuse identically on diagonal count in both orientations.
+    let d_orig = run(&raw_orig, &graph_orig, "m1", 1, f_small);
+    let d_refl = run(&raw_refl, &graph_refl, "m1", 1, f_small);
+    assert!(
+        d_orig.0.contains("diagonal cross-sections"),
+        "expected diagonal refusal, got {}",
+        d_orig.0
+    );
+    assert_eq!(d_orig, d_refl);
+
+    // 2. Diagonals fit (`diags = 2`), faces tight (`faces = f_small`):
+    //    must refuse identically on combined face count in both orientations.
+    let f_orig = run(&raw_orig, &graph_orig, "m1", 2, f_small);
+    let f_refl = run(&raw_refl, &graph_refl, "m1", 2, f_small);
+    assert!(
+        f_orig.0.contains("face entries")
+            && f_orig
+                .0
+                .contains(&format!("needed {m1_total}, {f_small} remaining")),
+        "expected combined face refusal, got {}",
+        f_orig.0
+    );
+    assert_eq!(f_orig, f_refl);
+
+    // 3. On `poly`, combined open-port face refusal across both candidates
+    //    must match identically across reflection.
+    let p_orig = run(&raw_orig, &graph_orig, "poly", 10, m1_total + 1);
+    let p_refl = run(&raw_refl, &graph_refl, "poly", 10, m1_total + 1);
+    assert!(p_orig.0.contains("face entries"), "{}", p_orig.0);
+    assert_eq!(p_orig, p_refl);
+}

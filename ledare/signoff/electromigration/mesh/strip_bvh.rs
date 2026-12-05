@@ -1080,26 +1080,57 @@ fn seg_level_tree_exact_sizes(n: usize, with_collect: bool) -> Option<(usize, us
 }
 
 /// `D_4`-invariant per-hit segment-tree traversal cost for the `hit_num`-th
-/// emitted segment across canonical nodes partitioning `count` `at`-matching
-/// segments (`sub_depth = ceil(log2(count))`). By concavity of `x log(1/x)`,
-/// summing over `hit_num = 1..=H` tightly bounds total `hi_tree` nodes visited
-/// across all canonical nodes regardless of how hits distribute across them.
-fn seg_hit_cost(sub_depth: usize, hit_num: usize) -> usize {
-    let bit_len = (usize::BITS - hit_num.leading_zeros()) as usize;
-    sub_depth.saturating_add(1).saturating_sub(bit_len).max(2)
+/// emitted segment across up to `canon_bound` canonical nodes partitioning
+/// `count` `at`-matching segments (`sub_depth = ceil(log2(count))`). Because
+/// the `hi_tree` sizes sum to `< 2 * count <= 2^(sub_depth + 1)`, Kraft's
+/// inequality embeds them in a tree of height `sub_depth + 1`, so
+/// `2 * max(1, sub_depth + 1 - ceil(log2(t)))` bounds active internal ancestors
+/// and their pruned siblings across all canonical nodes. The first
+/// `canon_bound` hits additionally cover each newly entered canonical node's
+/// root pop and prefix-boundary (`k`-straddling) path (`<= 2 * d_u + 1` where
+/// the `t`-th largest canonical node has height `<= sub_depth - t / 2`).
+fn seg_hit_cost(sub_depth: usize, canon_bound: usize, hit_num: usize) -> usize {
+    let ceil_log = (usize::BITS - (hit_num - 1).leading_zeros()) as usize;
+    let ancestor_cost = sub_depth
+        .saturating_add(1)
+        .saturating_sub(ceil_log)
+        .max(1)
+        .saturating_mul(2);
+    let straddle_cost = if hit_num <= canon_bound {
+        sub_depth
+            .saturating_sub(hit_num / 2)
+            .saturating_mul(2)
+            .saturating_add(1)
+    } else {
+        0
+    };
+    ancestor_cost.saturating_add(straddle_cost)
 }
 
-/// `D_4`-invariant upper bound on perpendicular binary-search comparisons
-/// across all canonical nodes covering `count` `at`-matching segments.
-fn seg_canon_search_cost(depth: usize, count: usize, sub_depth: usize) -> usize {
-    if count <= 2 {
+/// `D_4`-invariant upper bound on canonical-node discovery (`canonical_nodes`)
+/// and per-canonical-node perpendicular binary-search comparisons across all
+/// canonical nodes covering `count` of `total_segs` segments.
+fn seg_canon_search_cost(depth: usize, total_segs: usize, count: usize, sub_depth: usize) -> usize {
+    let canon_walk = if count == total_segs {
+        1
+    } else if count == 1 {
+        depth.saturating_add(1)
+    } else {
+        depth
+            .saturating_mul(2)
+            .saturating_add(sub_depth.saturating_mul(2))
+            .saturating_add(1)
+    };
+    let psearch = if count == total_segs {
+        sub_depth.saturating_add(1)
+    } else if count <= 2 {
         count
     } else {
-        let canon_bound = count.min(depth.saturating_mul(2));
         sub_depth
             .saturating_mul(sub_depth.saturating_add(1))
-            .min(canon_bound.saturating_mul(sub_depth))
-    }
+            .saturating_add(1)
+    };
+    canon_walk.saturating_add(psearch)
 }
 
 impl SegLevelTree {
@@ -1271,10 +1302,10 @@ impl SegLevelTree {
             }
             let node = self.nodes[u];
             let mid = nl + (nr - nl) / 2;
-            if node.right != u32::MAX {
+            if node.right != u32::MAX && mid < idx_hi {
                 stack.push((node.right as usize, mid, nr));
             }
-            if node.left != u32::MAX {
+            if node.left != u32::MAX && idx_lo < mid {
                 stack.push((node.left as usize, nl, mid));
             }
         }
@@ -1344,9 +1375,14 @@ impl SegLevelTree {
         }
         let count = idx_hi - idx_lo;
         let sub_depth = ceil_log2_nonzero(count);
+        let canon_bound = if count == self.segs.len() {
+            1
+        } else {
+            count.min(self.depth.saturating_mul(2).max(1))
+        };
         if !charge_budget(
             work_left,
-            seg_canon_search_cost(self.depth, count, sub_depth),
+            seg_canon_search_cost(self.depth, self.segs.len(), count, sub_depth),
         ) {
             return false;
         }
@@ -1361,27 +1397,30 @@ impl SegLevelTree {
             if k == 0 || self.segs[entries[k - 1].pref_max_seg as usize].hi <= perp_lo_gt {
                 continue;
             }
+            if *work_left < seg_hit_cost(sub_depth, canon_bound, hits + 1) {
+                *work_left = 0;
+                return false;
+            }
             let cap = node.hi_tree_cap as usize;
             let base = node.hi_tree_start as usize;
             stack.clear();
             stack.push((1usize, 0usize, cap));
             while let Some((tu, nl, nr)) = stack.pop() {
-                if nl >= k {
-                    continue;
-                }
                 let hi_idx = self.hi_trees[base + tu];
                 if hi_idx == u32::MAX || self.segs[hi_idx as usize].hi <= perp_lo_gt {
                     continue;
                 }
                 if nl + 1 == nr {
                     hits += 1;
-                    if !charge_budget(work_left, seg_hit_cost(sub_depth, hits)) {
+                    if !charge_budget(work_left, seg_hit_cost(sub_depth, canon_bound, hits)) {
                         return false;
                     }
                     out.push(self.segs[entries[nl].seg_idx as usize].at << sh);
                 } else {
                     let mid = nl + (nr - nl) / 2;
-                    stack.push((tu * 2 + 1, mid, nr));
+                    if mid < k {
+                        stack.push((tu * 2 + 1, mid, nr));
+                    }
                     stack.push((tu * 2, nl, mid));
                 }
             }
