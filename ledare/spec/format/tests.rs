@@ -772,12 +772,18 @@ fn an_expression_converts_where_it_is_read() {
             "bench:6:55: unit \"Vx\": \"Vx\" is no unit of the registry's, nor one with a prefix: a quantity is q of a string of a number, a space and a unit, as q(\"0.95 V\")"
         ]
     );
-    // A map's key, a word's field's too, is a spec's expectation's.
+    // A measure's map's key is a spec's expectation's, and no other name
+    // of the file's has an element; a word's field is read by its key or
+    // its position where it is a map or a list (below).
+    assert_eq!(
+        bench_with("vsource(level,", "vsource(level[\"x\"],"),
+        [
+            "bench:29:24: a subscript is outside an expression of quantities: an expression holds numbers, quantities as q(\"0.95 V\"), names, `+ - * / **`, parentheses and calls of the functions"
+        ]
+    );
     assert_eq!(
         bench_with("capacitor(r().load,", "capacitor(r().load[\"x\"],"),
-        [
-            "bench:7:25: a subscript is outside an expression of quantities: an expression holds numbers, quantities as q(\"0.95 V\"), names, `+ - * / **`, parentheses and calls of the functions"
-        ]
+        ["bench:7:25: r().load is a quantity, no map or list, of which no element is read"]
     );
     // A statistic is a spec's: a bench's expression has none.
     assert_eq!(
@@ -1179,6 +1185,78 @@ fn a_sources_transient_is_a_pwl_of_its_points() {
             "bench:6:76: a pwl's points are a list of (time, value) pairs, as [(q(\"0 s\"), q(\"0 V\")), (q(\"1 ns\"), q(\"1 V\"))]"
         ]
     );
+}
+
+#[test]
+fn a_bench_and_a_formula_read_an_element_of_a_list_of_the_blocks() {
+    // An element of a list of quantities of the block's parameters or
+    // requirements, by its position, from the end where it is negative, or
+    // of a map of them by its key, as a spec's expectation reads one, in a
+    // bench's values and a spec's formulas alike.
+    let level = "vsource(condition().vdd / 2,";
+    for read in [
+        "p().steps[0]",
+        "p().steps[-1]",
+        "p().steps[2] / 2",
+        "p().levels[\"low\"]",
+    ] {
+        assert_eq!(
+            bench_with(level, &format!("vsource({read},")),
+            Vec::<String>::new(),
+            "{read}"
+        );
+    }
+    let spec = SPEC
+        .replace("spec(\n", "last = p().steps[-1]\n\nspec(\n")
+        .replace(
+            "condition().vdd / 2, r().max_offset",
+            "condition().vdd / 2 + last, r().max_offset",
+        );
+    assert_eq!(diagnostics(BENCH, &spec), Vec::<String>::new());
+    // One element, a list's by an integer and a map's by a string: the
+    // collection whole or a range of a list is several, which only an
+    // expectation's value of several reads, and a list has no keys, a map
+    // no positions, nor their elements fields or elements.
+    for (read, error) in [
+        (
+            "p().steps",
+            "bench:6:24: p().steps is a list of quantities, of which an expression reads one, as p().steps[0]",
+        ),
+        (
+            "p().steps[1:]",
+            "bench:6:24: p().steps is a list of quantities, of which an expression reads one, as p().steps[0]",
+        ),
+        (
+            "p().steps[\"a\"]",
+            "bench:6:24: p().steps is a list, which is read by its position, an integer, as p().steps[0], not by a key",
+        ),
+        (
+            "p().steps[0.5]",
+            "bench:6:34: a map is read by its key, a string, as currents[\"VDD\"], and a list by its position, an integer, as error[0], or by a range of them, as cycles[1:]",
+        ),
+        (
+            "p().steps[0][1]",
+            "bench:6:24: p().steps is a list of quantities, each element a quantity, no map or list, of which no element is read",
+        ),
+        (
+            "p().levels",
+            "bench:6:24: p().levels is a map of quantities, of which an expression reads one, as p().levels[\"VDD\"]",
+        ),
+        (
+            "p().levels[0]",
+            "bench:6:24: p().levels is a map, which is read by its key, a string, as p().levels[\"VDD\"], and has no order of its own to read a position or a range of",
+        ),
+        (
+            "p().sizes[0]",
+            "bench:6:24: p().sizes is a message, whose fields an expression reads by name, not by a key or a position: its fields are width",
+        ),
+    ] {
+        assert_eq!(
+            bench_with(level, &format!("vsource({read},")),
+            [error],
+            "{read}"
+        );
+    }
 }
 
 #[test]
