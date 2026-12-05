@@ -74,10 +74,10 @@ message Named {
 message ListedDevice {
   // As ngspice names it in a listing, in lower case.
   string ngspice = 1;
-  // Its card, its piece and its class (`ledare.sim.Device`).
+  // Its card, its piece and its device class (`ledare.sim.Device`).
   repeated string card = 2;
   string piece = 3;
-  string class = 4;
+  string device_class = 4;
 }
 
 message ReadBack {

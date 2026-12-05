@@ -56,6 +56,7 @@ class Step6ProtoTest(unittest.TestCase):
         device = result_pb2.Device(
             card=["DUT", "M1"],
             piece="",
+            device_class="mosfet",
             kind="BSIM4v5",
             model="nfet_03v3",
             values=[
@@ -63,11 +64,10 @@ class Step6ProtoTest(unittest.TestCase):
                 result_pb2.DeviceValue(quantity="vth"),
             ],
         )
-        setattr(device, "class", "mosfet")
         devices = result_pb2.Devices(name="0_devices", solved=True, devices=[device])
         decoded_devices = result_pb2.Devices.FromString(devices.SerializeToString())
         self.assertEqual(decoded_devices, devices)
-        self.assertEqual(getattr(decoded_devices.devices[0], "class"), "mosfet")
+        self.assertEqual(decoded_devices.devices[0].device_class, "mosfet")
         self.assertTrue(decoded_devices.devices[0].values[0].HasField("value"))
         self.assertFalse(decoded_devices.devices[0].values[1].HasField("value"))
 
@@ -128,8 +128,8 @@ class Step6ProtoTest(unittest.TestCase):
             ngspice="m.xdut.xm1.m0",
             card=["DUT", "M1"],
             piece="",
+            device_class="mosfet",
         )
-        setattr(listed, "class", "mosfet")
         req = request_pb2.SessionRequest(
             deck="* deck\n.end\n",
             outputs=[
@@ -167,7 +167,7 @@ class Step6ProtoTest(unittest.TestCase):
         )
         decoded_req = request_pb2.SessionRequest.FromString(req.SerializeToString())
         self.assertEqual(decoded_req, req)
-        self.assertEqual(getattr(decoded_req.devices[0], "class"), "mosfet")
+        self.assertEqual(decoded_req.devices[0].device_class, "mosfet")
 
 
 if __name__ == "__main__":

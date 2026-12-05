@@ -48,19 +48,13 @@ impl ProbedNode {
         self.steps.iter().map(|s| s.instance.as_str()).collect()
     }
 
-    /// The default Ledare path `[instances..., node]`, valid when no instance
-    /// along `steps` was kept whole by a neighbour collision under the card
-    /// rule.
-    #[must_use]
-    pub fn path(&self) -> Vec<String> {
-        let mut out: Vec<String> = self.steps.iter().map(|s| s.instance.clone()).collect();
-        out.push(self.node.clone());
-        out
-    }
-
     /// Resolves the Ledare path by mapping each `(module, instance)` step
     /// through `card` (for example, looking up `X<instance>` in that module's
     /// [`crate::cards::CardNames`]) and appending `self.node`.
+    ///
+    /// A card's component depends on its neighbours' letters under the card
+    /// rule, so callers always supply `card` rather than reading fixture
+    /// instance names directly as path components.
     ///
     /// # Errors
     ///
@@ -75,15 +69,6 @@ impl ProbedNode {
         }
         out.push(self.node.clone());
         Ok(out)
-    }
-
-    /// Builds the voltage [`Identity`] for `role` using [`ProbedNode::path`].
-    ///
-    /// # Errors
-    ///
-    /// Returns [`NameError`] if any path component is empty.
-    pub fn identity(&self, role: Role) -> Result<Identity, NameError> {
-        Identity::voltage(role, self.path())
     }
 
     /// Builds the voltage [`Identity`] for `role` using

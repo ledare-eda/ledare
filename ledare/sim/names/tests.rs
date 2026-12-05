@@ -531,16 +531,18 @@ fn onoise_total_two_roles() {
 
 #[test]
 fn invalid_quantities_and_empty_components_refused() {
-    for bad in ["", "Voltage", "v(out)", "a.b", "a-b", "a[0]", "saved_"] {
-        if bad != "saved_" {
-            assert!(!is_quantity(bad), "{bad:?} should be rejected");
-            assert!(label(bad, &["x"]).is_err(), "{bad:?} should fail label");
-            assert!(
-                Identity::whole(Role::Op, bad).is_err(),
-                "{bad:?} should fail Identity::whole"
-            );
-        }
+    for bad in ["", "Voltage", "v(out)", "a.b", "a-b", "a[0]"] {
+        assert!(!is_quantity(bad), "{bad:?} should be rejected");
+        assert!(label(bad, &["x"]).is_err(), "{bad:?} should fail label");
+        assert!(
+            Identity::whole(Role::Op, bad).is_err(),
+            "{bad:?} should fail Identity::whole"
+        );
     }
+    // `"saved_"` satisfies the syntactic character-set check (`is_quantity`),
+    // but has an empty saved-current suffix so `kind_of_quantity` returns
+    // `None` and `saved_quantity("")` refuses it.
+    assert!(is_quantity("saved_"));
     assert_eq!(kind_of_quantity("saved_"), None);
     assert!(saved_quantity("").is_err());
     assert!(saved_quantity("ID").is_err());
@@ -548,8 +550,93 @@ fn invalid_quantities_and_empty_components_refused() {
 
     assert!(label("voltage", &[""]).is_err());
     assert!(label("voltage", &["DUT", ""]).is_err());
+
+    // `voltage` and `current` require a non-empty path everywhere:
+    // `Identity::voltage`/`current`, `Identity::new`, `Identity::whole`,
+    // `Identity::validate`, `Identity::label`, and `label`.
+    for q in [quantities::VOLTAGE, quantities::CURRENT] {
+        assert!(
+            Identity::new(Role::Op, q, std::iter::empty::<&str>()).is_err(),
+            "Identity::new should refuse empty path for {q}"
+        );
+        assert!(
+            Identity::whole(Role::Op, q).is_err(),
+            "Identity::whole should refuse {q}"
+        );
+        let manual = Identity {
+            role: Role::Op,
+            quantity: q.to_string(),
+            path: vec![],
+        };
+        assert!(
+            manual.validate().is_err(),
+            "Identity::validate should refuse empty path for {q}"
+        );
+        assert!(
+            manual.label().is_err(),
+            "Identity::label should refuse empty path for {q}"
+        );
+        assert!(
+            manual.field_name(None).is_err(),
+            "Identity::field_name should refuse empty path for {q}"
+        );
+        assert!(
+            label(q, &[] as &[&str]).is_err(),
+            "label should refuse empty path for {q}"
+        );
+    }
     assert!(Identity::voltage(Role::Op, std::iter::empty::<&str>()).is_err());
     assert!(Identity::current(Role::Op, std::iter::empty::<&str>()).is_err());
+}
+
+#[test]
+fn non_ascii_names_pinned() {
+    // Quantities are strictly ASCII lower-case letters, digits and `_`, so
+    // non-ASCII quantities are refused everywhere.
+    for bad in ["Ω", "μ", "völ", "id_μ"] {
+        assert!(!is_quantity(bad), "{bad:?} should be rejected");
+        assert!(label(bad, &["DUT"]).is_err());
+        assert!(Identity::whole(Role::Op, bad).is_err());
+        assert!(saved_quantity(bad).is_err());
+    }
+
+    // Card names: `is_ledare_name` is ASCII-only, and `stripped_card_name`
+    // checks byte 0 is an ASCII letter before slicing `&card[1..]`, so a
+    // leading multi-byte UTF-8 character (`Ω1`, `μ1`) returns `None` cleanly
+    // without panicking, and an ASCII letter followed by non-ASCII (`RΩ`,
+    // `Xμ1`) also returns `None` and stays whole under the card rule.
+    for non_ascii in ["Ω1", "ω1", "RΩ", "Xμ1", "mü", "R_μ"] {
+        assert!(!is_ledare_name(non_ascii));
+        assert_eq!(stripped_card_name(non_ascii), None);
+    }
+    assert_eq!(
+        card_components(&["Ω1", "ω1", "RΩ", "Xμ1", "Rμ1", "XΩ1"]).unwrap(),
+        vec!["Ω1", "ω1", "RΩ", "Xμ1", "Rμ1", "XΩ1"]
+    );
+    // ASCII case-folding still catches `RΩ` vs `rΩ`, while non-ASCII case
+    // pairs (`Ω1` vs `ω1`) are not folded.
+    assert!(card_components(&["RΩ", "rΩ"]).is_err());
+
+    // Path escaping and labels iterate UTF-8 `chars()`, preserving non-ASCII
+    // characters untouched while escaping only ASCII `\`, `.`, `(`, `)`, `[`, `]`.
+    assert_eq!(escape_component("R_μ.a(b)[c]"), r"R_μ\.a\(b\)\[c\]");
+    assert_eq!(escape_component("Ω1"), "Ω1");
+    assert_eq!(format_path(&["DUT", "v_μ.1"]), r"DUT.v_μ\.1");
+    assert_eq!(
+        label(quantities::VOLTAGE, &["DUT", "v_μ.1"]).unwrap(),
+        r"v(DUT.v_μ\.1)"
+    );
+    assert_eq!(
+        label(quantities::NOISE_TOTAL, &["DUT", "Ω1"]).unwrap(),
+        "DUT.Ω1[noise_total]"
+    );
+    let id = Identity::voltage(Role::Ac, ["DUT", "Ω1"]).unwrap();
+    assert_eq!(id.label().unwrap(), "v(DUT.Ω1)");
+    assert_eq!(id.field_name(Some(Part::Real)).unwrap(), "real(v(DUT.Ω1))");
+    assert_eq!(
+        id.field_name(Some(Part::Imaginary)).unwrap(),
+        "imag(v(DUT.Ω1))"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -686,22 +773,28 @@ fn dd1_beside_d1_on_both_pdks_cell_vocabularies() {
     assert_eq!(gf_dut_cards.get("XM1"), Some("M1"));
 
     let gf_probed = probed_with(&gf_pkg, "DUT.DD1.mid", |_| unreachable!()).unwrap();
-    let gf_path = gf_probed
-        .path_with(|module, instance| {
-            let table = match module {
-                "tb" => &gf_top_cards,
-                "dut_mod" => &gf_dut_cards,
-                other => return Err(NameError(format!("unknown module {other}"))),
-            };
-            let spice = format!("X{instance}");
-            table
-                .get(&spice)
-                .map(str::to_string)
-                .ok_or_else(|| NameError(format!("missing card {spice}")))
-        })
-        .unwrap();
+    let gf_card = |module: &str, instance: &str| {
+        let table = match module {
+            "tb" => &gf_top_cards,
+            "dut_mod" => &gf_dut_cards,
+            other => return Err(NameError(format!("unknown module {other}"))),
+        };
+        let spice = format!("X{instance}");
+        table
+            .get(&spice)
+            .map(str::to_string)
+            .ok_or_else(|| NameError(format!("missing card {spice}")))
+    };
+    let gf_path = gf_probed.path_with(gf_card).unwrap();
     assert_eq!(gf_path, vec!["DUT", "XDD1", "mid"]);
-    assert_eq!(label("voltage", &gf_path).unwrap(), "v(DUT.XDD1.mid)");
+    assert_eq!(
+        gf_probed
+            .identity_with(Role::Op, gf_card)
+            .unwrap()
+            .label()
+            .unwrap(),
+        "v(DUT.XDD1.mid)"
+    );
 
     // On sky130A's vocabulary: diode D1 lowers to `XD1`, so `XDD1` strips to
     // `DD1` and `XD1` strips to `D1`.
@@ -727,22 +820,28 @@ fn dd1_beside_d1_on_both_pdks_cell_vocabularies() {
     assert_eq!(sky_dut_cards.get("XM1"), Some("M1"));
 
     let sky_probed = probed_with(&sky_pkg, "DUT.DD1.mid", |_| unreachable!()).unwrap();
-    let sky_path = sky_probed
-        .path_with(|module, instance| {
-            let table = match module {
-                "tb" => &sky_top_cards,
-                "dut_mod" => &sky_dut_cards,
-                other => return Err(NameError(format!("unknown module {other}"))),
-            };
-            let spice = format!("X{instance}");
-            table
-                .get(&spice)
-                .map(str::to_string)
-                .ok_or_else(|| NameError(format!("missing card {spice}")))
-        })
-        .unwrap();
+    let sky_card = |module: &str, instance: &str| {
+        let table = match module {
+            "tb" => &sky_top_cards,
+            "dut_mod" => &sky_dut_cards,
+            other => return Err(NameError(format!("unknown module {other}"))),
+        };
+        let spice = format!("X{instance}");
+        table
+            .get(&spice)
+            .map(str::to_string)
+            .ok_or_else(|| NameError(format!("missing card {spice}")))
+    };
+    let sky_path = sky_probed.path_with(sky_card).unwrap();
     assert_eq!(sky_path, vec!["DUT", "DD1", "mid"]);
-    assert_eq!(label("voltage", &sky_path).unwrap(), "v(DUT.DD1.mid)");
+    assert_eq!(
+        sky_probed
+            .identity_with(Role::Op, sky_card)
+            .unwrap()
+            .label()
+            .unwrap(),
+        "v(DUT.DD1.mid)"
+    );
 
     // In a typed card body representing an extracted child with diode card
     // `DD1` (no `XDD1` neighbour), `DD1` also gives `D1`, matching a schematic
@@ -1004,6 +1103,13 @@ fn cell_device_paths_for_both_pdks_vocabularies() {
 // 3. The vocabulary-free probe walk (schematic and typed CardBody)
 // ---------------------------------------------------------------------------
 
+/// Test-only card lookup for fixtures with no neighbour-letter collisions
+/// (production callers always look up `X<instance>` in each module's
+/// `CardNames`, as `dd1_beside_d1_on_both_pdks_cell_vocabularies` does).
+fn uncontested_card(_module: &str, instance: &str) -> Result<String, NameError> {
+    Ok(instance.to_string())
+}
+
 #[test]
 fn probe_walk_extracted_xx1_mid_and_deeper_nodes() {
     let top = netlist_module(
@@ -1055,10 +1161,13 @@ fn probe_walk_extracted_xx1_mid_and_deeper_nodes() {
         }]
     );
     assert_eq!(by_schematic_path.node, "XX1.mid");
-    assert_eq!(by_schematic_path.path(), vec!["DUT", "XX1.mid"]);
+    assert_eq!(
+        by_schematic_path.path_with(uncontested_card).unwrap(),
+        vec!["DUT", "XX1.mid"]
+    );
     assert_eq!(
         by_schematic_path
-            .identity(Role::Op)
+            .identity_with(Role::Op, uncontested_card)
             .unwrap()
             .label()
             .unwrap(),
@@ -1070,10 +1179,13 @@ fn probe_walk_extracted_xx1_mid_and_deeper_nodes() {
     assert_eq!(by_extracted_node.net, "XX1.mid");
     assert_eq!(by_extracted_node.steps, by_schematic_path.steps);
     assert_eq!(by_extracted_node.node, "XX1.mid");
-    assert_eq!(by_extracted_node.path(), vec!["DUT", "XX1.mid"]);
+    assert_eq!(
+        by_extracted_node.path_with(uncontested_card).unwrap(),
+        vec!["DUT", "XX1.mid"]
+    );
     assert_eq!(
         by_extracted_node
-            .identity(Role::Op)
+            .identity_with(Role::Op, uncontested_card)
             .unwrap()
             .label()
             .unwrap(),
@@ -1087,7 +1199,11 @@ fn probe_walk_extracted_xx1_mid_and_deeper_nodes() {
     assert_eq!(deeper.instances(), vec!["DUT"]);
     assert_eq!(deeper.node, "XX1.XY.tail");
     assert_eq!(
-        deeper.identity(Role::Op).unwrap().label().unwrap(),
+        deeper
+            .identity_with(Role::Op, uncontested_card)
+            .unwrap()
+            .label()
+            .unwrap(),
         r"v(DUT.XX1\.XY\.tail)"
     );
 
@@ -1144,9 +1260,12 @@ fn probe_walk_schematic_nested_dotted_bus_and_refusals() {
     let p1 = probed_with(&pkg, "DUT.mid", |_| unreachable!()).unwrap();
     assert_eq!(p1.inside, vec!["DUT"]);
     assert_eq!(p1.net, "mid");
-    assert_eq!(p1.path(), vec!["DUT", "mid"]);
+    assert_eq!(p1.path_with(uncontested_card).unwrap(), vec!["DUT", "mid"]);
     assert_eq!(
-        p1.identity(Role::Op).unwrap().label().unwrap(),
+        p1.identity_with(Role::Op, uncontested_card)
+            .unwrap()
+            .label()
+            .unwrap(),
         "v(DUT.mid)"
     );
 
@@ -1154,9 +1273,15 @@ fn probe_walk_schematic_nested_dotted_bus_and_refusals() {
     let p2 = probed_with(&pkg, "DUT.X1.mid", |_| unreachable!()).unwrap();
     assert_eq!(p2.inside, vec!["DUT", "X1"]);
     assert_eq!(p2.net, "mid");
-    assert_eq!(p2.path(), vec!["DUT", "X1", "mid"]);
     assert_eq!(
-        p2.identity(Role::Op).unwrap().label().unwrap(),
+        p2.path_with(uncontested_card).unwrap(),
+        vec!["DUT", "X1", "mid"]
+    );
+    assert_eq!(
+        p2.identity_with(Role::Op, uncontested_card)
+            .unwrap()
+            .label()
+            .unwrap(),
         "v(DUT.X1.mid)"
     );
 
@@ -1166,14 +1291,20 @@ fn probe_walk_schematic_nested_dotted_bus_and_refusals() {
     assert_eq!(p3.net, "M1.d");
     assert_eq!(p3.node, "M1.d");
     assert_eq!(
-        p3.identity(Role::Op).unwrap().label().unwrap(),
+        p3.identity_with(Role::Op, uncontested_card)
+            .unwrap()
+            .label()
+            .unwrap(),
         r"v(DUT.X1.M1\.d)"
     );
 
     // Bus net: `DUT.X1.d[3]` -> `[DUT, X1, d[3]]` -> `v(DUT.X1.d\[3\])`.
     let p4 = probed_with(&pkg, "DUT.X1.d[3]", |_| unreachable!()).unwrap();
     assert_eq!(
-        p4.identity(Role::Op).unwrap().label().unwrap(),
+        p4.identity_with(Role::Op, uncontested_card)
+            .unwrap()
+            .label()
+            .unwrap(),
         r"v(DUT.X1.d\[3\])"
     );
 
@@ -1212,9 +1343,15 @@ fn probe_walk_schematic_nested_dotted_bus_and_refusals() {
     let p5 = probed_with(&shadowed, "DUT.X1.mid", |_| unreachable!()).unwrap();
     assert_eq!(p5.inside, vec!["DUT"]);
     assert_eq!(p5.net, "X1.mid");
-    assert_eq!(p5.path(), vec!["DUT", "X1.mid"]);
     assert_eq!(
-        p5.identity(Role::Op).unwrap().label().unwrap(),
+        p5.path_with(uncontested_card).unwrap(),
+        vec!["DUT", "X1.mid"]
+    );
+    assert_eq!(
+        p5.identity_with(Role::Op, uncontested_card)
+            .unwrap()
+            .label()
+            .unwrap(),
         r"v(DUT.X1\.mid)"
     );
 
@@ -1304,7 +1441,11 @@ fn probe_walk_schematic_nested_dotted_bus_and_refusals() {
     let bodyless_hit = probed_with_bodies(&bodyless_pkg, "DUT.X1.mid", &card_bodies).unwrap();
     assert_eq!(bodyless_hit.node, "XX1.mid");
     assert_eq!(
-        bodyless_hit.identity(Role::Op).unwrap().label().unwrap(),
+        bodyless_hit
+            .identity_with(Role::Op, uncontested_card)
+            .unwrap()
+            .label()
+            .unwrap(),
         r"v(DUT.XX1\.mid)"
     );
     assert!(
@@ -1386,7 +1527,7 @@ fn new_step6_protos_round_trip_with_buffa() {
         devices: vec![Device {
             card: vec!["DUT".to_string(), "M1".to_string()],
             piece: String::new(),
-            class: "mosfet".to_string(),
+            device_class: "mosfet".to_string(),
             kind: "BSIM4v5".to_string(),
             model: "nfet_03v3".to_string(),
             values: vec![
@@ -1561,7 +1702,7 @@ fn new_step6_protos_round_trip_with_buffa() {
             ngspice: "m.xdut.xm1.m0".to_string(),
             card: vec!["DUT".to_string(), "M1".to_string()],
             piece: String::new(),
-            class: "mosfet".to_string(),
+            device_class: "mosfet".to_string(),
             ..Default::default()
         }],
         read_back: MessageField::some(ReadBack {

@@ -275,8 +275,9 @@ impl Identity {
     ///
     /// # Errors
     ///
-    /// Returns [`NameError`] if `quantity` fails [`is_quantity`] or any
-    /// component in `path` is empty.
+    /// Returns [`NameError`] if `quantity` fails [`is_quantity`], any
+    /// component in `path` is empty, or `quantity` is `"voltage"` or
+    /// `"current"` with an empty `path`.
     pub fn new<S: Into<String>>(
         role: Role,
         quantity: impl Into<String>,
@@ -296,7 +297,8 @@ impl Identity {
     ///
     /// # Errors
     ///
-    /// Returns [`NameError`] if `quantity` fails [`is_quantity`].
+    /// Returns [`NameError`] if `quantity` fails [`is_quantity`] or requires a
+    /// path (`"voltage"` or `"current"`).
     pub fn whole(role: Role, quantity: impl Into<String>) -> Result<Self, NameError> {
         Self::new(role, quantity, std::iter::empty::<String>())
     }
@@ -311,13 +313,7 @@ impl Identity {
         role: Role,
         path: impl IntoIterator<Item = S>,
     ) -> Result<Self, NameError> {
-        let identity = Self::new(role, quantities::VOLTAGE, path)?;
-        if identity.path.is_empty() {
-            return Err(NameError(
-                "a voltage vector's path must have at least one component".to_string(),
-            ));
-        }
-        Ok(identity)
+        Self::new(role, quantities::VOLTAGE, path)
     }
 
     /// Builds a source current identity (`quantity = "current"`).
@@ -330,21 +326,17 @@ impl Identity {
         role: Role,
         path: impl IntoIterator<Item = S>,
     ) -> Result<Self, NameError> {
-        let identity = Self::new(role, quantities::CURRENT, path)?;
-        if identity.path.is_empty() {
-            return Err(NameError(
-                "a current vector's path must have at least one component".to_string(),
-            ));
-        }
-        Ok(identity)
+        Self::new(role, quantities::CURRENT, path)
     }
 
-    /// Checks that `quantity` satisfies [`is_quantity`] and every component in
-    /// `path` is non-empty.
+    /// Checks that `quantity` satisfies [`is_quantity`], every component in
+    /// `path` is non-empty, and `"voltage"` / `"current"` carry a non-empty
+    /// `path`.
     ///
     /// # Errors
     ///
-    /// Returns [`NameError`] on an invalid quantity or empty path component.
+    /// Returns [`NameError`] on an invalid quantity, an empty path component,
+    /// or a `"voltage"` or `"current"` vector without a path.
     pub fn validate(&self) -> Result<(), NameError> {
         if !is_quantity(&self.quantity) {
             return Err(NameError(format!(
@@ -355,6 +347,17 @@ impl Identity {
         if let Some(index) = self.path.iter().position(String::is_empty) {
             return Err(NameError(format!("vector path component {index} is empty")));
         }
+        if self.path.is_empty()
+            && matches!(
+                self.quantity.as_str(),
+                quantities::VOLTAGE | quantities::CURRENT
+            )
+        {
+            return Err(NameError(format!(
+                "a {} vector's path must have at least one component",
+                self.quantity
+            )));
+        }
         Ok(())
     }
 
@@ -364,6 +367,7 @@ impl Identity {
     ///
     /// Returns [`NameError`] if the identity fails [`Identity::validate`].
     pub fn label(&self) -> Result<String, NameError> {
+        self.validate()?;
         label(&self.quantity, &self.path)
     }
 

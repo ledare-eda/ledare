@@ -48,7 +48,8 @@ pub fn format_path<S: AsRef<str>>(path: &[S]) -> String {
 /// # Errors
 ///
 /// Returns [`NameError`] if `quantity` is not a valid quantity name
-/// ([`is_quantity`]) or any path component is empty.
+/// ([`is_quantity`]), any path component is empty, or `quantity` is
+/// `"voltage"` or `"current"` with an empty `path`.
 pub fn label<S: AsRef<str>>(quantity: &str, path: &[S]) -> Result<String, NameError> {
     if !is_quantity(quantity) {
         return Err(NameError(format!(
@@ -59,6 +60,11 @@ pub fn label<S: AsRef<str>>(quantity: &str, path: &[S]) -> Result<String, NameEr
         return Err(NameError(format!("vector path component {index} is empty")));
     }
     if path.is_empty() {
+        if matches!(quantity, quantities::VOLTAGE | quantities::CURRENT) {
+            return Err(NameError(format!(
+                "a {quantity} vector's path must have at least one component"
+            )));
+        }
         return Ok(quantity.to_string());
     }
     let formatted = format_path(path);

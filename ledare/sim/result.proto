@@ -34,7 +34,7 @@ message Device {
   string piece = 2;
   // Its class, Ledare's word, as the circuit or the extraction gives the
   // card: `mosfet`, `resistor`, `capacitor`, `diode`, `source` or `other`.
-  string class = 3;
+  string device_class = 3;
   // The simulator's words for its kind and its model, which a view shows
   // and nothing reads, e.g. `BSIM4v5` and the cell's model name.
   string kind = 4;
