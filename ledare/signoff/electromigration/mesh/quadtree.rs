@@ -15,8 +15,8 @@ use super::coords::{
     CoordSpace, Dyadic, ExactCoord, LineKey, MAX_EXACT_FRAC_BITS, MAX_EXACT_SCALED_MAG,
 };
 use super::strip_bvh::{
-    BoundaryBvh, LocalIRect, LocalRectBvh, MOST_BOUNDARY_INDEX_ENTRIES, Point2dBvh, StripBvh,
-    sort_step_cost,
+    BoundaryBvh, BoundaryIndexLimit, LocalIRect, LocalRectBvh, MOST_BOUNDARY_INDEX_ENTRIES,
+    Point2dBvh, StripBvh, sort_step_cost,
 };
 use super::union_sweep::{BoundarySegment, PieceUnion};
 use super::{MeshError, MeshMemoryError};
@@ -233,6 +233,26 @@ fn feature_budget_err(bound: Rect, shapes_count: usize, cuts_count: usize) -> Me
     })
 }
 
+fn boundary_slots_err(bound: Rect, shapes_count: usize, cuts_count: usize) -> MeshError {
+    MeshError::Memory(MeshMemoryError::BoundaryIndexSlots {
+        bound,
+        shapes: shapes_count,
+        cuts: cuts_count,
+    })
+}
+
+fn map_boundary_index_err(
+    limit: BoundaryIndexLimit,
+    bound: Rect,
+    shapes_count: usize,
+    cuts_count: usize,
+) -> MeshError {
+    match limit {
+        BoundaryIndexLimit::Slots => boundary_slots_err(bound, shapes_count, cuts_count),
+        BoundaryIndexLimit::Work => feature_budget_err(bound, shapes_count, cuts_count),
+    }
+}
+
 fn strip_overlaps_local_budgeted(
     local: LocalIRect,
     h_bvh: &StripBvh,
@@ -402,7 +422,7 @@ fn build_clip_boundaries(
         h_segs.push((r.y0, r.x0, r.x1));
         h_segs.push((r.y1, r.x0, r.x1));
     }
-    let map_err = |()| feature_budget_err(bound, shapes_count, cuts_count);
+    let map_err = |limit| map_boundary_index_err(limit, bound, shapes_count, cuts_count);
     BoundaryBvh::build_merged_pair_budgeted(v_segs, h_segs, slots_left, work_left).map_err(map_err)
 }
 
@@ -427,7 +447,7 @@ fn build_face_edge_bvhs(
         h_segs.push((r.y0, r.x0, r.x1, lvl));
         h_segs.push((r.y1, r.x0, r.x1, lvl));
     }
-    let map_err = |()| feature_budget_err(bound, shapes_count, cuts_count);
+    let map_err = |limit| map_boundary_index_err(limit, bound, shapes_count, cuts_count);
     let [v_bvh, h_bvh] = BoundaryBvh::build_merged_with_levels_many_budgeted(
         [v_segs, h_segs],
         slots_left,
@@ -460,7 +480,7 @@ fn build_cut_edge_bvhs(
         bottom_segs.push((r.y0, r.x0, r.x1, lvl));
         top_segs.push((r.y1, r.x0, r.x1, lvl));
     }
-    let map_err = |()| feature_budget_err(bound, shapes_count, cuts_count);
+    let map_err = |limit| map_boundary_index_err(limit, bound, shapes_count, cuts_count);
     BoundaryBvh::build_merged_with_levels_many_budgeted(
         [left_segs, right_segs, bottom_segs, top_segs],
         slots_left,
@@ -1694,6 +1714,11 @@ fn isolate_pin_faces_quadtree(
         }
     }
 
+    charge_isolation_work(
+        work_left,
+        sort_step_cost(leaves.len()).saturating_add(leaves.len()),
+        features,
+    )?;
     let mut leaf_set: BTreeSet<QtKey> = leaves.into_iter().collect();
     let mut active_pairs = pairs;
     loop {
@@ -1758,6 +1783,7 @@ fn isolate_pin_faces_quadtree(
         active_pairs = next_pairs;
     }
 
+    charge_isolation_work(work_left, leaf_set.len(), features)?;
     Ok(leaf_set.into_iter().collect())
 }
 
@@ -1811,14 +1837,18 @@ fn balance_2_to_1(
     allocated: &mut usize,
     work_left: &mut usize,
 ) -> Result<Vec<QtKey>, MeshError> {
+    if leaves.len() <= 1 {
+        return Ok(leaves);
+    }
+    charge_isolation_work(work_left, leaves.len(), features)?;
     let max_d = leaves.iter().map(|k| k.0).max().unwrap_or(0) as usize;
     if max_d < 2 {
         return Ok(leaves);
     }
-    let init_work: usize = leaves.iter().fold(0usize, |acc, k| {
-        acc.saturating_add(leaf_balance_scan_cost(k.0))
+    let extra_init_work: usize = leaves.iter().fold(0usize, |acc, k| {
+        acc.saturating_add(leaf_balance_scan_cost(k.0) - 1)
     });
-    charge_isolation_work(work_left, init_work, features)?;
+    charge_isolation_work(work_left, extra_init_work, features)?;
     let mut leaf_set: HashSet<QtKey> = leaves.iter().copied().collect();
     let mut by_depth: Vec<Vec<QtKey>> = vec![Vec::new(); max_d + 1];
     for &k in &leaves {
@@ -1953,12 +1983,18 @@ fn collect_odd_pin_flanks(
             return Err(refinement_work_err(features));
         }
         if !hit.is_empty() {
+            charge_isolation_work(work_left, 4, features)?;
             x_flanks.push(ExactCoord::from_scaled(qx0, sh));
             x_flanks.push(ExactCoord::from_scaled(qx1, sh));
             y_flanks.push(ExactCoord::from_scaled(qy0, sh));
             y_flanks.push(ExactCoord::from_scaled(qy1, sh));
         }
     }
+    let sort_work = sort_step_cost(x_flanks.len())
+        .saturating_add(x_flanks.len())
+        .saturating_add(sort_step_cost(y_flanks.len()))
+        .saturating_add(y_flanks.len());
+    charge_isolation_work(work_left, sort_work, features)?;
     x_flanks.sort_unstable();
     x_flanks.dedup();
     y_flanks.sort_unstable();
@@ -2087,6 +2123,7 @@ fn bisect_no_size_multi_pins(
     }
     let mut hit = Vec::new();
     loop {
+        charge_isolation_work(work_left, boxes.len(), features)?;
         let mut to_split: Vec<usize> = Vec::new();
         for (idx, &[x0, y0, x1, y1]) in boxes.iter().enumerate() {
             if !box_can_subdivide([x0, y0, x1, y1], space) {
@@ -2120,6 +2157,7 @@ fn bisect_no_size_multi_pins(
             .saturating_add(total_kids);
         check_no_size_live_cells(next_live, most, features)?;
         charge_nodes(allocated, total_kids, features)?;
+        charge_isolation_work(work_left, next_live, features)?;
         for &idx in &to_split {
             ensure_even_span(&mut boxes, space, idx).map_err(MeshError::Raised)?;
         }
@@ -2162,6 +2200,7 @@ fn split_marked_no_size_slots(
         .saturating_add(total_kids);
     check_no_size_live_cells(next_live, most, features)?;
     charge_nodes(allocated, total_kids, features)?;
+    charge_isolation_work(work_left, total_kids, features)?;
     for &idx in marked {
         ensure_even_span_slots(slots, space, idx).map_err(MeshError::Raised)?;
     }
@@ -2261,6 +2300,7 @@ fn isolate_no_size_pin_faces(
     }
 
     let mut live_boxes = boxes.len();
+    charge_isolation_work(work_left, live_boxes, features)?;
     let mut slots: Vec<Option<LeafBox>> = boxes.into_iter().map(Some).collect();
     let mut active_pairs = pairs;
     loop {
@@ -2309,6 +2349,7 @@ fn isolate_no_size_pin_faces(
             }
         }
         if marked.is_empty() {
+            charge_isolation_work(work_left, slots.len(), features)?;
             return Ok(slots.into_iter().flatten().collect());
         }
         split_marked_no_size_slots(
@@ -2453,6 +2494,7 @@ fn build_quadtree_with_isolation_work(
         isolation_work_left,
     )?;
 
+    charge_isolation_work(isolation_work_left, leaves.len(), features)?;
     let leaf_boxes: Vec<LeafBox> = leaves
         .into_iter()
         .map(|(d, gx, gy)| frame.leaf_box(d, gx, gy))

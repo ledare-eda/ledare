@@ -254,6 +254,8 @@ pub(crate) enum CellCount {
 }
 
 impl CellCount {
+    pub(crate) const ZERO: Self = Self::Exact(crate::exact::U384::ZERO);
+
     pub(crate) fn from_usize(v: usize) -> Self {
         Self::Exact(crate::exact::U384::from_u64(v as u64))
     }
@@ -264,6 +266,69 @@ impl CellCount {
 
     pub(crate) fn from_f64(v: f64) -> Self {
         Self::Approx(v)
+    }
+
+    pub(crate) fn to_f64_approx(self) -> f64 {
+        match self {
+            Self::Exact(v) => v.to_f64(),
+            Self::Approx(v) => v,
+        }
+    }
+
+    pub(crate) fn to_usize_exact(self) -> Option<usize> {
+        match self {
+            Self::Exact(v) => v.to_u128().and_then(|n| usize::try_from(n).ok()),
+            Self::Approx(_) => None,
+        }
+    }
+
+    pub(crate) fn add(self, other: Self) -> Self {
+        match (self, other) {
+            (Self::Exact(a), Self::Exact(b)) => a
+                .checked_add(b)
+                .map_or_else(|| Self::Approx(a.to_f64() + b.to_f64()), Self::Exact),
+            (a, b) => Self::Approx(a.to_f64_approx() + b.to_f64_approx()),
+        }
+    }
+
+    pub(crate) fn mul(self, other: Self) -> Self {
+        match (self, other) {
+            (Self::Exact(a), Self::Exact(b)) => {
+                if a.is_zero() || b.is_zero() {
+                    Self::ZERO
+                } else if a == crate::exact::U384::ONE {
+                    Self::Exact(b)
+                } else if b == crate::exact::U384::ONE {
+                    Self::Exact(a)
+                } else if a.bit_len().saturating_add(b.bit_len()) <= 384 {
+                    Self::Exact(a.mul(b))
+                } else {
+                    Self::Approx(a.to_f64() * b.to_f64())
+                }
+            }
+            (a, b) => Self::Approx(a.to_f64_approx() * b.to_f64_approx()),
+        }
+    }
+
+    pub(crate) fn max(self, other: Self) -> Self {
+        match (self, other) {
+            (Self::Exact(a), Self::Exact(b)) => Self::Exact(a.max(b)),
+            (Self::Exact(a), Self::Approx(b)) => {
+                if b.is_nan() || b <= 0.0 || (b.is_finite() && a.to_f64() >= b) {
+                    Self::Exact(a)
+                } else {
+                    Self::Approx(b)
+                }
+            }
+            (Self::Approx(a), Self::Exact(b)) => {
+                if a.is_nan() || a <= 0.0 || (a.is_finite() && b.to_f64() >= a) {
+                    Self::Exact(b)
+                } else {
+                    Self::Approx(a)
+                }
+            }
+            (Self::Approx(a), Self::Approx(b)) => Self::Approx(a.max(b)),
+        }
     }
 
     pub(crate) fn exceeds_usize(self, limit: usize) -> bool {
@@ -348,6 +413,11 @@ pub(crate) enum MeshMemoryError {
         shapes: usize,
         cuts: usize,
     },
+    BoundaryIndexSlots {
+        bound: Rect,
+        shapes: usize,
+        cuts: usize,
+    },
     ClipWork {
         limit: usize,
         bound: Rect,
@@ -398,6 +468,15 @@ impl MeshMemoryError {
             } => format!(
                 "more than {MOST_FEATURE_WORK} steps preparing mesh features \
                  on piece {bound} ({shapes} shapes, {cuts} cuts)"
+            ),
+            Self::BoundaryIndexSlots {
+                bound,
+                shapes,
+                cuts,
+            } => format!(
+                "more than {} boundary-index slots preparing a mesh \
+                 on piece {bound} ({shapes} shapes, {cuts} cuts)",
+                self::strip_bvh::MOST_BOUNDARY_INDEX_ENTRIES,
             ),
             Self::ClipWork {
                 limit,

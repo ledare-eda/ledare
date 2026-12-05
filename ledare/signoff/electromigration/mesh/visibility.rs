@@ -16,7 +16,6 @@ use super::strip_bvh::sort_step_cost;
 use crate::Raised;
 use crate::exact::{
     Ray, S384, U384, binary_search_steps, bvh_build_steps, cmp_ray, cmp_signed_prod, mul_u65_u65,
-    sort_budgeted_by,
 };
 
 /// A 270° interior concave corner of the exact rectilinear union: its
@@ -189,18 +188,15 @@ impl ShadowEnvelope {
         if lines.is_empty() {
             return Ok(Self::empty(y_ref));
         }
-        sort_budgeted_by(
-            &mut lines,
-            |a, b| {
-                cmp_signed_prod(a.dx, b.dt, b.dx, a.dt).then_with(|| {
-                    a.c_num
-                        .mul_u384(U384::from_u128(b.dt))
-                        .cmp(&b.c_num.mul_u384(U384::from_u128(a.dt)))
-                })
-            },
-            || budget.take_step(),
-        )?;
-        budget.take_steps(lines.len().saturating_mul(2))?;
+        let n = lines.len();
+        budget.take_steps(sort_step_cost(n).saturating_add(n.saturating_mul(2)))?;
+        lines.sort_unstable_by(|a, b| {
+            cmp_signed_prod(a.dx, b.dt, b.dx, a.dt).then_with(|| {
+                a.c_num
+                    .mul_u384(U384::from_u128(b.dt))
+                    .cmp(&b.c_num.mul_u384(U384::from_u128(a.dt)))
+            })
+        });
         let mut env: Vec<ShadowLine> = Vec::with_capacity(lines.len());
         for line in lines {
             if let Some(&last) = env.last()

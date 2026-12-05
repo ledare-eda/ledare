@@ -124,15 +124,6 @@ pub(crate) struct Dyadic {
 }
 
 impl Dyadic {
-    /// Converts `k / 2^m` to `f64` with single rounding.
-    pub(crate) fn to_f64(self) -> f64 {
-        if self.m == 0 {
-            self.k as f64
-        } else {
-            python_format::true_divide_wide(self.k, 1i128 << self.m)
-        }
-    }
-
     /// Maximum halvings below `h_fine` before leaf side drops below `0.5 nm`
     /// (`k / 2^(m + p) < 1/2`), computed in exact integer arithmetic.
     pub(crate) fn p_bound(self) -> u32 {

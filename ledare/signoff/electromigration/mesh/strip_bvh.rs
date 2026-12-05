@@ -14,15 +14,13 @@ use crate::Raised;
 use crate::exact::{S384, binary_search_steps};
 use crate::footprint::OverlapBudgetExceeded;
 
-/// Order-independent `O(n log n)` upper-bound step charge for sorting `n`
-/// elements, ensuring budget exhaustion is invariant under input reflection or
-/// rotation.
-pub(crate) fn sort_step_cost(n: usize) -> usize {
-    if n <= 1 {
-        return 0;
-    }
-    let bits = (usize::BITS - (n - 1).leading_zeros()) as usize;
-    n.saturating_mul(bits)
+pub(crate) use crate::exact::sort_step_cost;
+
+/// Which boundary-index budget limit refused construction.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum BoundaryIndexLimit {
+    Slots,
+    Work,
 }
 
 #[derive(Clone, Copy)]
@@ -1487,42 +1485,53 @@ impl BoundaryBvh {
         h_segs: Vec<(i128, i128, i128)>,
         slots_left: &mut usize,
         work_left: &mut usize,
-    ) -> Result<(Self, Self), ()> {
+    ) -> Result<(Self, Self), BoundaryIndexLimit> {
         let vm = merge_collinear_segs(v_segs);
         let hm = merge_collinear_segs(h_segs);
-        let Some((ve, vh)) = seg_level_tree_exact_sizes(vm.len(), true) else {
-            *slots_left = 0;
-            *work_left = 0;
-            return Err(());
+        let needed = match (
+            seg_level_tree_exact_sizes(vm.len(), true),
+            seg_level_tree_exact_sizes(hm.len(), true),
+        ) {
+            (Some((ve, vh)), Some((he, hh))) => {
+                ve.saturating_add(vh).saturating_add(he).saturating_add(hh)
+            }
+            _ => usize::MAX,
         };
-        let Some((he, hh)) = seg_level_tree_exact_sizes(hm.len(), true) else {
-            *slots_left = 0;
-            *work_left = 0;
-            return Err(());
-        };
-        let needed = ve.saturating_add(vh).saturating_add(he).saturating_add(hh);
         if needed > *slots_left || needed > *work_left {
+            let err = if needed > *slots_left {
+                BoundaryIndexLimit::Slots
+            } else {
+                BoundaryIndexLimit::Work
+            };
             if needed > *slots_left {
                 *slots_left = 0;
             }
             if needed > *work_left {
                 *work_left = 0;
             }
-            return Err(());
+            return Err(err);
         }
         *work_left -= needed;
         let v_bvh = if vm.is_empty() {
             Self::default()
         } else {
             Self {
-                levels: vec![(0, SegLevelTree::build_budgeted(vm, true, slots_left)?)],
+                levels: vec![(
+                    0,
+                    SegLevelTree::build_budgeted(vm, true, slots_left)
+                        .map_err(|()| BoundaryIndexLimit::Slots)?,
+                )],
             }
         };
         let h_bvh = if hm.is_empty() {
             Self::default()
         } else {
             Self {
-                levels: vec![(0, SegLevelTree::build_budgeted(hm, true, slots_left)?)],
+                levels: vec![(
+                    0,
+                    SegLevelTree::build_budgeted(hm, true, slots_left)
+                        .map_err(|()| BoundaryIndexLimit::Slots)?,
+                )],
             }
         };
         Ok((v_bvh, h_bvh))
@@ -1556,7 +1565,7 @@ impl BoundaryBvh {
         sets: [Vec<(i128, i128, i128, u8)>; K],
         slots_left: &mut usize,
         work_left: &mut usize,
-    ) -> Result<[Self; K], ()> {
+    ) -> Result<[Self; K], BoundaryIndexLimit> {
         let mut prepared: Vec<Vec<(u8, Vec<SegItem>)>> = Vec::with_capacity(K);
         let mut needed = 0usize;
         for mut segs in sets {
@@ -1573,26 +1582,28 @@ impl BoundaryBvh {
                 }
                 let merged = merge_collinear_segs(group);
                 if !merged.is_empty() {
-                    let Some((e_len, h_len)) = seg_level_tree_exact_sizes(merged.len(), false)
-                    else {
-                        *slots_left = 0;
-                        *work_left = 0;
-                        return Err(());
+                    needed = match seg_level_tree_exact_sizes(merged.len(), false) {
+                        Some((e_len, h_len)) => needed.saturating_add(e_len.saturating_add(h_len)),
+                        None => usize::MAX,
                     };
-                    needed = needed.saturating_add(e_len.saturating_add(h_len));
-                    if needed > *slots_left || needed > *work_left {
-                        if needed > *slots_left {
-                            *slots_left = 0;
-                        }
-                        if needed > *work_left {
-                            *work_left = 0;
-                        }
-                        return Err(());
-                    }
                     merged_groups.push((lvl, merged));
                 }
             }
             prepared.push(merged_groups);
+        }
+        if needed > *slots_left || needed > *work_left {
+            let err = if needed > *slots_left {
+                BoundaryIndexLimit::Slots
+            } else {
+                BoundaryIndexLimit::Work
+            };
+            if needed > *slots_left {
+                *slots_left = 0;
+            }
+            if needed > *work_left {
+                *work_left = 0;
+            }
+            return Err(err);
         }
         *work_left -= needed;
         let mut out: [Self; K] = std::array::from_fn(|_| Self::default());
@@ -1601,7 +1612,8 @@ impl BoundaryBvh {
             for (lvl, merged) in merged_groups {
                 levels.push((
                     lvl,
-                    SegLevelTree::build_budgeted(merged, false, slots_left)?,
+                    SegLevelTree::build_budgeted(merged, false, slots_left)
+                        .map_err(|()| BoundaryIndexLimit::Slots)?,
                 ));
             }
             *slot = Self { levels };

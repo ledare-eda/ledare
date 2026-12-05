@@ -8868,3 +8868,204 @@ fn feature_bvhs_charge_symmetric_build_and_unbounded_clip_reports_clip_work() {
         Ok(_) => panic!("expected Cells refusal on 6001x6001 grid"),
     }
 }
+
+/// Aspect subdivision evaluates `long > aspect * short` and its ceiling in
+/// exact `U384` arithmetic over IEEE-754 mantissas so lengths past `2^53` nm
+/// (e.g. `(3 * 2^52 + 1) x 2^52` at `aspect = 3.0`) never lose precision and admit
+/// a mesh above `most = 1`.
+#[test]
+fn exact_aspect_subdivision_enforces_cell_cap_past_2_to_53() {
+    let h = 1i64 << 52;
+    let w_over = 3 * h + 1;
+    let w_exact = 3 * h;
+
+    for r in [rect(0, 0, w_over, h), rect(0, 0, h, w_over)] {
+        let union = build_piece_union(&[r], &mut DiagonalBudget::default()).expect("union");
+        let feat = build_piece_features(&union, &[], &[], &[], None, 3, 1).expect("feat");
+        let qt = build_quadtree(&union, &feat, None, 3.0, 1, 3, None).expect("qt");
+        match crate::mesh::clip_and_build_mesh(&qt, &feat, 1, false) {
+            Err(crate::mesh::MeshError::Memory(crate::mesh::MeshMemoryError::Cells {
+                most,
+                counted,
+                ..
+            })) => {
+                assert_eq!(most, 1);
+                assert_eq!(counted, crate::mesh::CellCount::from_usize(2));
+            }
+            Err(other) => panic!("expected exact 2-cell refusal for {r:?}, got {other:?}"),
+            Ok(_) => panic!("must not admit 1-cell budget for {r:?}"),
+        }
+        let mesh = meshed(&[r], MeshSize::Unbounded, 3.0, &[], 2).expect("most=2 succeeds");
+        assert_eq!(mesh.cells.len(), 2, "expected 2 cells for {r:?}");
+    }
+
+    let exact_mesh = meshed(&[rect(0, 0, w_exact, h)], MeshSize::Unbounded, 3.0, &[], 1)
+        .expect("exact 3*2^52 x 2^52 fits in 1 cell");
+    assert_eq!(exact_mesh.cells.len(), 1);
+}
+
+/// Exhausting `MOST_BOUNDARY_INDEX_ENTRIES` while ample `MOST_FEATURE_WORK`
+/// remains must report `MeshMemoryError::BoundaryIndexSlots`, never claiming
+/// feature-work exhaustion; `build_merged_with_levels_many_budgeted` must
+/// attribute `Slots` vs `Work` identically regardless of set ordering.
+#[test]
+fn boundary_index_slot_exhaustion_reports_slot_limit_not_feature_work() {
+    let n = 100_000i64;
+    let sq = [rect(0, 0, 2 * n + 2, 2 * n + 2)];
+    let faces: Vec<Rect> = (0..n)
+        .map(|i| rect(2 * i + 1, 2 * i + 1, 2 * i + 2, 2 * i + 2))
+        .collect();
+    let union = build_piece_union(&sq, &mut DiagonalBudget::default()).expect("sq union");
+    let mut work_left = super::MOST_FEATURE_WORK;
+    let mut slots_left = crate::mesh::strip_bvh::MOST_BOUNDARY_INDEX_ENTRIES;
+    match super::build_piece_features_with_budgets(
+        &union,
+        &[],
+        &faces,
+        &[],
+        None,
+        3,
+        1,
+        &mut work_left,
+        &mut slots_left,
+    ) {
+        Err(crate::mesh::MeshError::Memory(
+            err @ crate::mesh::MeshMemoryError::BoundaryIndexSlots { .. },
+        )) => {
+            let msg = err.format_standalone();
+            assert!(
+                msg.contains(&crate::mesh::strip_bvh::MOST_BOUNDARY_INDEX_ENTRIES.to_string()),
+                "{msg}"
+            );
+            assert!(msg.contains("boundary-index slots"), "{msg}");
+            assert!(
+                !msg.contains(&super::MOST_FEATURE_WORK.to_string()),
+                "{msg}"
+            );
+            assert_eq!(slots_left, 0);
+            assert!(work_left > 0, "ample feature work should remain");
+        }
+        Err(other) => panic!("expected BoundaryIndexSlots, got {other:?}"),
+        Ok(_) => panic!("expected BoundaryIndexSlots refusal on 100k faces"),
+    }
+
+    // Order-invariant `Slots` vs `Work` attribution across unequal level sets.
+    let small: Vec<(i128, i128, i128, u8)> = vec![(1, 0, 10, 0)];
+    let large: Vec<(i128, i128, i128, u8)> = (0..8i128).map(|k| (k * 2, 0, 10, 0)).collect();
+    let mut probe_s = 10_000usize;
+    let mut probe_w = 10_000usize;
+    crate::mesh::strip_bvh::BoundaryBvh::build_merged_with_levels_many_budgeted(
+        [small.clone(), large.clone()],
+        &mut probe_s,
+        &mut probe_w,
+    )
+    .expect("probe pair");
+    let total_needed = 10_000 - probe_s;
+    let mut small_s = 10_000usize;
+    let mut small_w = 10_000usize;
+    crate::mesh::strip_bvh::BoundaryBvh::build_merged_with_levels_many_budgeted(
+        [small.clone()],
+        &mut small_s,
+        &mut small_w,
+    )
+    .expect("probe small");
+    let small_needed = 10_000 - small_s;
+    let large_needed = total_needed - small_needed;
+    assert!(large_needed > small_needed);
+
+    // Choose `slots_left` and `work_left` between `large_needed` and
+    // `total_needed` (with `work_left < large_needed < slots_left < total_needed`):
+    // both `[small, large]` and `[large, small]` must return `Slots`!
+    let mid_work = large_needed - 1;
+    let mid_slots = total_needed - 1;
+    for sets in [
+        [small.clone(), large.clone()],
+        [large.clone(), small.clone()],
+    ] {
+        let mut s = mid_slots;
+        let mut w = mid_work;
+        let res = crate::mesh::strip_bvh::BoundaryBvh::build_merged_with_levels_many_budgeted(
+            sets, &mut s, &mut w,
+        );
+        assert_eq!(
+            res.err(),
+            Some(crate::mesh::strip_bvh::BoundaryIndexLimit::Slots)
+        );
+    }
+}
+
+/// `collect_odd_pin_flanks` charges flank pushes and flank sorting/deduping to
+/// the refinement work budget before mutating or sorting flank vectors.
+#[test]
+fn collect_odd_pin_flanks_charges_pushes_and_sorting_before_allocating() {
+    let unit = [rect(0, 0, 4, 4)];
+    let unit_union = build_piece_union(&unit, &mut DiagonalBudget::default()).expect("unit union");
+    let center_pin = [(4i128, 4i128)];
+    let feat =
+        build_piece_features(&unit_union, &[], &[], &center_pin, None, 3, 1).expect("pin feat");
+    let space = super::CoordSpace::new_exact(unit_union.bound, 2);
+    let mut init_w = super::MOST_QUADTREE_NODES;
+    let init_boxes =
+        crate::mesh::clip::initial_no_size_subrects(&space, &feat, MOST_CELLS, &mut init_w)
+            .expect("initial box");
+    assert_eq!(init_boxes.len(), 1);
+    let init_cost = super::MOST_QUADTREE_NODES - init_w;
+
+    // 1 step covers only the single pin-BVH lookup; flank pushes (4) must
+    // refuse with `RefinementWork` rather than allocating and sorting on zero
+    // remaining work.
+    let mut w_after_query = init_cost + 1;
+    assert!(matches!(
+        super::build_quadtree_with_isolation_work(
+            &unit_union,
+            &feat,
+            None,
+            3.0,
+            MOST_CELLS,
+            3,
+            None,
+            &mut w_after_query,
+        ),
+        Err(crate::mesh::MeshError::Memory(
+            crate::mesh::MeshMemoryError::RefinementWork { .. }
+        ))
+    ));
+    assert_eq!(w_after_query, 0);
+
+    // 1 + 4 steps cover lookup + pushes, leaving 0 before flank sorting/dedup.
+    let mut w_before_sort = init_cost + 5;
+    assert!(matches!(
+        super::build_quadtree_with_isolation_work(
+            &unit_union,
+            &feat,
+            None,
+            3.0,
+            MOST_CELLS,
+            3,
+            None,
+            &mut w_before_sort,
+        ),
+        Err(crate::mesh::MeshError::Memory(
+            crate::mesh::MeshMemoryError::RefinementWork { .. }
+        ))
+    ));
+    assert_eq!(w_before_sort, 0);
+
+    // Exact total: `init_cost + 1 (query) + 4 (flanks) + 2 * (sort_step_cost(2) + 2)`.
+    let exact_flank_work = init_cost + 1 + 4 + 2 * (super::sort_step_cost(2) + 2);
+    let mut w_exact = exact_flank_work;
+    let qt = super::build_quadtree_with_isolation_work(
+        &unit_union,
+        &feat,
+        None,
+        3.0,
+        MOST_CELLS,
+        3,
+        None,
+        &mut w_exact,
+    )
+    .expect("exact flank work succeeds");
+    assert_eq!(w_exact, 0);
+    assert_eq!(qt.odd_pin_x_flanks.len(), 2);
+    assert_eq!(qt.odd_pin_y_flanks.len(), 2);
+}

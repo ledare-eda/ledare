@@ -3175,3 +3175,117 @@ fn compact_cut_fallback_reuses_union_and_never_charges_diagonal_budget_twice() {
         "expected diagonal step refusal at u_cost - 1, got {res_short:?}"
     );
 }
+
+/// When `MeshSize::Unbounded` enforces `most.min(MOST_QUADTREE_NODES)` below
+/// larger configured streaming or collecting cell budgets, the network API must
+/// report the enforced clipping cap (`33554432`) rather than claiming the
+/// unexceeded network limits (`40000000`) were exceeded.
+#[test]
+fn network_unbounded_cell_refusal_reports_enforced_clipping_cap() {
+    let rules = rules();
+    let plate = rect(0, 0, 10_000, 10_000);
+    let faces: Vec<Face> = (0..3_000i64)
+        .map(|i| Face {
+            key: i,
+            plate: 0,
+            layer: "m1".into(),
+            rect: rect(2 * i + 1, 2 * i + 1, 2 * i + 2, 2 * i + 2),
+        })
+        .collect();
+    let cell = Cell {
+        shapes: vec![shape("m1", plate, "a")],
+        pins: Vec::new(),
+        faces,
+    };
+
+    for budgets in [
+        NetworkBudgets {
+            net_cells: 40_000_000,
+            total_cells: 40_000_000,
+            ..NetworkBudgets::streaming()
+        },
+        NetworkBudgets {
+            net_cells: 40_000_000,
+            total_cells: 40_000_000,
+            ..NetworkBudgets::collecting()
+        },
+    ] {
+        let res = each_network_with_budgets(
+            &cell,
+            &rules,
+            MeshSize::Unbounded,
+            3.0,
+            None,
+            LayerSections::KeepAllDiagonals,
+            None,
+            budgets,
+            |_| Ok::<(), std::convert::Infallible>(()),
+        );
+        match res {
+            Err(Stopped::Raised(Raised::Memory(msg))) => {
+                assert!(
+                    msg.contains(&MOST_QUADTREE_NODES.to_string()),
+                    "expected enforced cap {MOST_QUADTREE_NODES}, got: {msg}"
+                );
+                assert!(
+                    msg.contains("36012001"),
+                    "expected exact grid count 36012001, got: {msg}"
+                );
+                assert!(
+                    !msg.contains("40000000"),
+                    "must not blame unexceeded 40000000 budget, got: {msg}"
+                );
+            }
+            other => panic!("expected Memory refusal with enforced cap, got {other:?}"),
+        }
+    }
+}
+
+/// Layer-level diagonal section ordering charges an orientation-invariant
+/// `n + sort_step_cost(n)` step bound so transposing section coordinates never
+/// changes whether `append_layer` fits a tight `DiagonalBudget`.
+#[test]
+fn append_layer_diagonal_sort_budget_is_invariant_under_transposition() {
+    let make_sec = |x0: i64, y0: i64| BuiltSection {
+        span: Span::Diagonal {
+            x0,
+            y0,
+            x1: x0 + 1,
+            y1: y0 + 1,
+        },
+        exact_at: None,
+        faces: vec![(0, 1)],
+        ends: None,
+    };
+    let orig = || vec![make_sec(0, 0), make_sec(100, 200), make_sec(200, 100)];
+    let transposed = || vec![make_sec(0, 0), make_sec(200, 100), make_sec(100, 200)];
+    let exact_steps = 3 + exact::sort_step_cost(3);
+
+    for (label, sections) in [("orig", orig()), ("transposed", transposed())] {
+        let mut out = AssembledSections::default();
+        let mut budget = DiagonalBudget {
+            steps_left: exact_steps,
+            ..DiagonalBudget::default()
+        };
+        out.append_layer("m1", sections, &mut budget)
+            .unwrap_or_else(|e| panic!("{label}: exact budget {exact_steps} failed: {e:?}"));
+        assert_eq!(budget.steps_left, 0, "{label}: exact budget must reach 0");
+    }
+
+    for steps in [5usize, exact_steps - 1] {
+        for (label, sections) in [("orig", orig()), ("transposed", transposed())] {
+            let mut out = AssembledSections::default();
+            let mut budget = DiagonalBudget {
+                steps_left: steps,
+                ..DiagonalBudget::default()
+            };
+            assert!(
+                matches!(
+                    out.append_layer("m1", sections, &mut budget),
+                    Err(Raised::Memory(_))
+                ),
+                "{label}: steps_left={steps} must refuse identically across orientations"
+            );
+        }
+    }
+}

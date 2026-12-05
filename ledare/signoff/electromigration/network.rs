@@ -824,6 +824,7 @@ impl<'src> NetBudget<'_, 'src> {
         bound: Rect,
         shapes: usize,
         cuts: usize,
+        enforced_most: usize,
         counted: CellCount,
         leaves: usize,
     ) -> String {
@@ -839,8 +840,20 @@ impl<'src> NetBudget<'_, 'src> {
             "on piece {bound} ({shapes} shapes, {cuts} cuts; at least {} cells {leaf_detail})",
             counted.format(),
         );
+        if enforced_most < self.most_cells() {
+            return format!(
+                "net {net}, layer {layer}: per-piece mesh limit of {enforced_most} cells \
+                 exceeded {piece_desc}"
+            );
+        }
         let total_needed = counted.add_usize(total_used).format();
         if !config.streaming {
+            if !counted.exceeds_usize(total_left) {
+                return format!(
+                    "net {net}, layer {layer}: per-piece mesh limit of {enforced_most} cells \
+                     exceeded {piece_desc}"
+                );
+            }
             let top = self.top_contributors(net, layer, counted);
             return format!(
                 "net {net}, layer {layer}: the meshes of a cell's nets exceed {} cells \
@@ -870,7 +883,7 @@ impl<'src> NetBudget<'_, 'src> {
                     config.total_cells,
                 )
             }
-            _ => {
+            (true, true) => {
                 let top = self.top_contributors(net, layer, counted);
                 format!(
                     "net {net}, layer {layer}: per-net mesh limit of {} cells (at least \
@@ -880,6 +893,10 @@ impl<'src> NetBudget<'_, 'src> {
                     config.net_cells, config.total_cells,
                 )
             }
+            (false, false) => format!(
+                "net {net}, layer {layer}: per-piece mesh limit of {enforced_most} cells \
+                 exceeded {piece_desc}"
+            ),
         }
     }
 
@@ -1679,19 +1696,20 @@ fn map_piece_mesh_error<'a>(
             MeshMemoryError::QuadtreeNodes { .. }
             | MeshMemoryError::RefinementWork { .. }
             | MeshMemoryError::FeatureWork { .. }
+            | MeshMemoryError::BoundaryIndexSlots { .. }
             | MeshMemoryError::ClipWork { .. } => Raised::Memory(format!(
                 "net {net}, layer {layer}: {}",
                 mem.format_standalone()
             )),
             MeshMemoryError::Cells {
+                most,
                 counted,
                 leaves,
                 bound,
                 shapes,
                 cuts,
-                ..
             } => Raised::Memory(
-                budget.format_cells_refusal(net, layer, bound, shapes, cuts, counted, leaves),
+                budget.format_cells_refusal(net, layer, bound, shapes, cuts, most, counted, leaves),
             ),
             MeshMemoryError::Diagonal {
                 message,
@@ -3682,12 +3700,9 @@ impl AssembledSections {
         ortho.sort_by(|x, y| mesh::cmp_span_with_exact(x.span, x.exact_at, y.span, y.exact_at));
         let mut diag_order: Vec<usize> = (0..diags.len()).collect();
         if diag_order.len() > 1 {
-            diagonal_budget.take_steps(diag_order.len())?;
-            exact::sort_budgeted_by(
-                &mut diag_order,
-                |&a, &b| diags[a].span.cmp_key(diags[b].span),
-                || diagonal_budget.take_step(),
-            )?;
+            let n = diag_order.len();
+            diagonal_budget.take_steps(n.saturating_add(exact::sort_step_cost(n)))?;
+            diag_order.sort_by(|&a, &b| diags[a].span.cmp_key(diags[b].span));
         }
         let mut diag_slots: Vec<Option<BuiltSection>> = diags.into_iter().map(Some).collect();
         let ordered = ortho.into_iter().chain(
@@ -3828,7 +3843,8 @@ fn map_section_end_ortho(
     end: Vec<(i64, f64)>,
     budget: &mut OrthoBudget,
 ) -> Result<WeightedEnd, Raised> {
-    budget.take_steps(end.len())?;
+    let n = end.len();
+    budget.take_steps(n.saturating_add(exact::sort_step_cost(n)))?;
     let mut mapped: Vec<(i64, f64)> = end
         .into_iter()
         .map(|(root, w)| (numbers.number(nodes, root as usize), w))
@@ -3843,12 +3859,13 @@ fn map_section_end_diag(
     end: Vec<(i64, f64)>,
     budget: &mut DiagonalBudget,
 ) -> Result<WeightedEnd, Raised> {
-    budget.take_steps(end.len())?;
+    let n = end.len();
+    budget.take_steps(n.saturating_add(exact::sort_step_cost(n)))?;
     let mut mapped: Vec<(i64, f64)> = end
         .into_iter()
         .map(|(root, w)| (numbers.number(nodes, root as usize), w))
         .collect();
-    exact::sort_budgeted_by(&mut mapped, |a, b| a.0.cmp(&b.0), || budget.take_step())?;
+    mapped.sort_unstable_by_key(|&(n, _)| n);
     Ok(mapped)
 }
 

@@ -5124,10 +5124,14 @@ and 270° concave corners) under explicit pre-allocation budgets
   `u32`-indexed range-segment trees (`BoundaryBvh`: `v_clip_edges`,
   `h_clip_edges`, `cut_left_edges`, `cut_right_edges`, `cut_bottom_edges`,
   `cut_top_edges`, `v_face_edges`, `h_face_edges`) against both
-  `MOST_BOUNDARY_INDEX_ENTRIES` and `MOST_FEATURE_WORK` before allocating.
-  Pre-allocation cell lower bounds sum strip areas and compute ceilings in exact
-  `U384` integer arithmetic, retaining exact `U384` values inside
-  `MeshMemoryError::Cells` (`CellCount::Exact`) so preflight decisions and
+  `MOST_BOUNDARY_INDEX_ENTRIES` and `MOST_FEATURE_WORK` across each
+  `D_4`-symmetric family before allocating (reporting
+  `MeshMemoryError::BoundaryIndexSlots` on slot overflow and
+  `MeshMemoryError::FeatureWork` on work exhaustion). Pre-allocation cell lower
+  bounds and local sliver aspect subdivision evaluate strip areas, exact
+  IEEE-754 aspect ratios, and subdivision ceilings in exact `U384` integer
+  arithmetic, retaining exact `U384` values inside `MeshMemoryError::Cells`
+  (`CellCount::Exact`) so preflight decisions, aspect subdivision, and
   diagnostic counts stay exact past `2^53` and bit-for-bit invariant under
   `D_4`. Top-down quadtree refinement, capacity-gated wave-synchronous pin-exit
   refinement (charging both leaf scans before inspecting leaves or allocating,
@@ -5137,10 +5141,12 @@ and 270° concave corners) under explicit pre-allocation budgets
   nodes), pin-`Face` isolation (precharging `Face`-range and strip endpoint
   binary searches in `leaf_has_unshorted_cell_for_face` and accounting for
   marked-leaf splits as a wave-synchronous group so refusal counters stay
-  invariant under reflection), and wave-synchronous 2:1 balancing (metering
+  invariant under reflection), wave-synchronous 2:1 balancing (metering
   leaf-index setup, neighbor scans, final sorting, and remaining work/node
-  capacity before reserving split-child buffers) meter every `StripBvh`,
-  `Point2dBvh`, and `BoundaryBvh` query against `MOST_QUADTREE_NODES` (reporting
+  capacity before reserving split-child buffers), and odd-pin flank collection
+  (charging flank pushes and flank sorting/deduplication before mutating or
+  sorting flank vectors) meter every `StripBvh`, `Point2dBvh`, and `BoundaryBvh`
+  query against `MOST_QUADTREE_NODES` (reporting
   `MeshMemoryError::RefinementWork` on work exhaustion and reserving
   `MeshMemoryError::QuadtreeNodes` strictly for node-count overflow) using
   level-by-level `D_4`-symmetric BFS and exact `D_4`-invariant `O(log^2 N)`
@@ -5167,16 +5173,21 @@ and 270° concave corners) under explicit pre-allocation budgets
   against `MOST_CLIP_WORK` (`1 << 30`, reporting `MeshMemoryError::ClipWork`
   with the active limit for both initial `Unbounded` clipping under
   `MOST_QUADTREE_NODES`—also reporting the enforced
-  `most.min(MOST_QUADTREE_NODES)` effective cell cap on overflow—and final mesh
-  clipping under `MOST_CLIP_WORK`) before allocating emitted cells or sorting;
-  empty nodes disjoint from `U` are discarded immediately via the smaller of
-  `H_strips`/`V_strips`. Intersecting nodes with `H > h_fine` subdivide when
-  `H > h_coarse = 2^K * h_fine`, when `w_local(Q) < W_FACTOR * H` (queried
-  symmetrically from `H_strips` and `V_strips` BVHs annotated with subtree
-  minimum strip width), or within fixed physical halos: `h_fine` around pin
-  exits and concave union corners, size-adaptive `h_cut(B)` around cut-footprint
-  exteriors queried via four directed level-indexed orthogonal range-segment
-  trees (`cut_{left,right,bottom,top}_edges`, proving
+  `most.min(MOST_QUADTREE_NODES)` effective cell cap on overflow in both
+  standalone and network refusals—and final mesh clipping under
+  `MOST_CLIP_WORK`) before allocating emitted cells or sorting; empty nodes
+  disjoint from `U` are discarded immediately via the smaller of
+  `H_strips`/`V_strips`. Also, layer-level diagonal section ordering, diagonal
+  section-end node remapping, and visibility `ShadowEnvelope` line sorting
+  precharge order-independent `sort_step_cost(n)` bounds so diagonal step
+  refusal stays invariant under `D_4` reflection and transposition. Intersecting
+  nodes with `H > h_fine` subdivide when `H > h_coarse = 2^K * h_fine`, when
+  `w_local(Q) < W_FACTOR * H` (queried symmetrically from `H_strips` and
+  `V_strips` BVHs annotated with subtree minimum strip width), or within fixed
+  physical halos: `h_fine` around pin exits and concave union corners,
+  size-adaptive `h_cut(B)` around cut-footprint exteriors queried via four
+  directed level-indexed orthogonal range-segment trees
+  (`cut_{left,right,bottom,top}_edges`, proving
   `R ∩ (Q ± h_cut) != ∅ ∧ ¬(R ⊇ Q)` in worst-case `O(log^2 N)` even across
   alternating cuts spanning an empty gap while excluding cut interiors in
   `O(log^2 N)`), and size-adaptive `h_face(F)` along `∂F` queried via

@@ -31,6 +31,34 @@ impl U384 {
         self.0 == [0; 6]
     }
 
+    pub(crate) fn checked_add(self, other: Self) -> Option<Self> {
+        let mut out = [0u64; 6];
+        let mut carry = 0u128;
+        for (o, (&a, &b)) in out.iter_mut().zip(self.0.iter().zip(&other.0)) {
+            let s = u128::from(a) + u128::from(b) + carry;
+            *o = s as u64;
+            carry = s >> 64;
+        }
+        (carry == 0).then_some(Self(out))
+    }
+
+    pub(crate) fn bit_len(self) -> u32 {
+        for i in (0..6).rev() {
+            if self.0[i] != 0 {
+                return (i as u32) * 64 + (64 - self.0[i].leading_zeros());
+            }
+        }
+        0
+    }
+
+    pub(crate) fn to_f64(self) -> f64 {
+        let mut out = 0.0f64;
+        for &limb in self.0.iter().rev() {
+            out = out * ((1u128 << 64) as f64) + limb as f64;
+        }
+        out
+    }
+
     pub(crate) fn add(self, other: Self) -> Self {
         let mut out = [0u64; 6];
         let mut carry = 0u128;
@@ -556,6 +584,17 @@ pub(crate) fn sort_budgeted_by<T: Copy>(
         merge_runs(slice, &mut stack, m, &mut buf, &mut cmp, &mut charge)?;
     }
     Ok(())
+}
+
+/// Order-independent `O(n log n)` upper-bound step charge for sorting `n`
+/// elements, ensuring budget exhaustion is invariant under input reflection or
+/// rotation.
+pub(crate) fn sort_step_cost(n: usize) -> usize {
+    if n <= 1 {
+        return 0;
+    }
+    let bits = (usize::BITS - (n - 1).leading_zeros()) as usize;
+    n.saturating_mul(bits)
 }
 
 /// Smallest `f64` strictly greater than positive finite `x` (or `INFINITY`

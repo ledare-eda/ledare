@@ -10,9 +10,9 @@ use std::collections::BTreeMap;
 use super::coords::{CoordSpace, Dyadic, ExactCoord, LineKey, LocalCell, LocalCellBvh};
 use super::quadtree::{BuiltQuadtree, LeafBox, MOST_QUADTREE_NODES, PieceFeatures};
 use super::strip_bvh::sort_step_cost;
-use super::{Axis, Mesh, MeshError, MeshMemoryError};
+use super::{Axis, CellCount, Mesh, MeshError, MeshMemoryError};
 use crate::Raised;
-use crate::exact::binary_search_steps;
+use crate::exact::{U384, binary_search_steps};
 
 /// Piece-local geometric metadata of one emitted FVM face.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -47,29 +47,90 @@ pub(crate) fn ceil_count(value: f64) -> Result<f64, Raised> {
     }
 }
 
-/// Number of aspect-ratio subdivisions along `long` given `short` and `aspect`.
-pub(crate) fn divisions(long: f64, short: f64, aspect: f64) -> Result<f64, Raised> {
-    if long > aspect * short {
-        ceil_count(long / (aspect * short))
+/// Exact aspect-ratio subdivision count `ceil(long_s / (aspect * short_s))`
+/// when `long_s > aspect * short_s` (else `1`), using exact `U384` arithmetic
+/// over the exact IEEE-754 binary rational value of `aspect` so lengths past
+/// `2^53` never lose precision before the aspect check.
+fn exact_divisions(long_s: U384, short_s: U384, aspect: f64) -> Result<CellCount, Raised> {
+    if aspect.is_nan() {
+        return Err(Raised::Value(
+            "cannot convert float NaN to integer".to_string(),
+        ));
+    }
+    if aspect.is_infinite() {
+        return Ok(CellCount::Exact(U384::ONE));
+    }
+    if aspect == 0.0 {
+        return Err(Raised::Overflow(
+            "cannot convert float infinity to integer".to_string(),
+        ));
+    }
+    let bits = aspect.to_bits();
+    let raw_exp = ((bits >> 52) & 0x7ff) as i32;
+    let frac = bits & ((1u64 << 52) - 1);
+    let (raw_mant, raw_e) = if raw_exp == 0 {
+        (frac, -1074)
     } else {
-        Ok(1.0)
+        ((1u64 << 52) | frac, raw_exp - 1075)
+    };
+    let tz = raw_mant.trailing_zeros();
+    let mant = raw_mant >> tz;
+    let exp = raw_e + tz as i32;
+    let denom_base = short_s.mul(U384::from_u64(mant));
+    if exp >= 0 {
+        let sh = exp as u32;
+        if denom_base.bit_len().saturating_add(sh) >= 383 {
+            return Ok(CellCount::Exact(U384::ONE));
+        }
+        let denom = denom_base.shl(sh);
+        if long_s <= denom {
+            Ok(CellCount::Exact(U384::ONE))
+        } else {
+            Ok(CellCount::Exact(long_s.div_ceil(denom)))
+        }
+    } else {
+        let k = (-exp) as u32;
+        if long_s.bit_len().saturating_add(k) < 383 {
+            let num = long_s.shl(k);
+            if num <= denom_base {
+                Ok(CellCount::Exact(U384::ONE))
+            } else {
+                Ok(CellCount::Exact(num.div_ceil(denom_base)))
+            }
+        } else {
+            let ratio = (long_s.to_f64() / short_s.to_f64()) / aspect;
+            Ok(CellCount::from_f64(ceil_count(ratio)?))
+        }
     }
 }
 
-fn subrect_divisions(
-    w: f64,
-    h: f64,
+/// Exact aspect-ratio subdivision counts `(p, q)` for a scaled subrectangle of
+/// integer dimensions `dx / 2^sh` by `dy / 2^sh`.
+fn subrect_divisions_exact(
+    dx: i128,
+    dy: i128,
+    sh: u32,
     h_fine: Option<Dyadic>,
     aspect: f64,
-) -> Result<(f64, f64), Raised> {
-    let (eff_h, eff_w) = match h_fine {
+) -> Result<(CellCount, CellCount), Raised> {
+    let (w_s, h_s, eff_h, eff_w) = match h_fine {
         Some(d) => {
-            let hf = d.to_f64();
-            (h.max(hf), w.max(hf))
+            let common = sh.max(d.m);
+            let w_s = U384::from_u128(dx as u128).shl(common - sh);
+            let h_s = U384::from_u128(dy as u128).shl(common - sh);
+            let hf_s = U384::from_u128(d.k as u128).shl(common - d.m);
+            (w_s, h_s, h_s.max(hf_s), w_s.max(hf_s))
         }
-        None => (h, w),
+        None => {
+            let w_s = U384::from_u128(dx as u128);
+            let h_s = U384::from_u128(dy as u128);
+            (w_s, h_s, h_s, w_s)
+        }
     };
-    Ok((divisions(w, eff_h, aspect)?, divisions(h, eff_w, aspect)?))
+    Ok((
+        exact_divisions(w_s, eff_h, aspect)?,
+        exact_divisions(h_s, eff_w, aspect)?,
+    ))
 }
 
 fn closest_pin_chords(
@@ -754,14 +815,12 @@ fn exact_subrect_has_unshorted(
     if !face.overlaps_scaled(x0, y0, x1, y1, sh) {
         return Ok(false);
     }
-    let w = python_format::true_divide_wide(x1 - x0, 1i128 << sh);
-    let h = python_format::true_divide_wide(y1 - y0, 1i128 << sh);
-    let (pf, qf) = subrect_divisions(w, h, h_fine, aspect)?;
-    let p = (pf as u64).min(u32::MAX as u64) as u32;
-    let qn = (qf as u64).min(u32::MAX as u64) as u32;
-    if p > 2 || qn > 2 {
+    let (pc, qc) = subrect_divisions_exact(x1 - x0, y1 - y0, sh, h_fine, aspect)?;
+    if pc.exceeds_usize(2) || qc.exceeds_usize(2) {
         return Ok(true);
     }
+    let p = pc.to_usize_exact().expect("<= 2") as u32;
+    let qn = qc.to_usize_exact().expect("<= 2") as u32;
     for s in 0..p {
         for t in 0..qn {
             let cell = LocalCell {
@@ -999,7 +1058,7 @@ struct SubRectPlan {
 
 enum LeafClipErr {
     Raised(Raised),
-    Cells(f64),
+    Cells(CellCount),
     Work,
 }
 
@@ -1022,7 +1081,7 @@ fn clip_one_leaf(
     work_left: &mut usize,
 ) -> Result<(Vec<SubRectPlan>, usize), LeafClipErr> {
     let map_clip = |err: ClipLimit| match err {
-        ClipLimit::Cells(extra) => LeafClipErr::Cells(extra as f64),
+        ClipLimit::Cells(extra) => LeafClipErr::Cells(CellCount::from_usize(extra)),
         ClipLimit::Work => LeafClipErr::Work,
     };
     let shift = qt.space.scale_shift;
@@ -1032,29 +1091,38 @@ fn clip_one_leaf(
     // up front so neither pass runs once `work_left` reaches zero and refusal
     // budgets stay invariant to `retain_budget` under `D_4`.
     charge_subrect_work(work_left, subs.count().saturating_mul(2)).map_err(map_clip)?;
-    let mut leaf_cells = 0.0f64;
+    let mut leaf_cells = CellCount::ZERO;
     subs.try_for_each(|sub| {
-        let w = python_format::true_divide_wide(sub[2] - sub[0], 1i128 << shift);
-        let h = python_format::true_divide_wide(sub[3] - sub[1], 1i128 << shift);
-        let (pf, qf) =
-            subrect_divisions(w, h, qt.h_fine, qt.aspect).map_err(LeafClipErr::Raised)?;
-        leaf_cells += pf * qf;
+        let (pc, qc) = subrect_divisions_exact(
+            sub[2] - sub[0],
+            sub[3] - sub[1],
+            shift,
+            qt.h_fine,
+            qt.aspect,
+        )
+        .map_err(LeafClipErr::Raised)?;
+        leaf_cells = leaf_cells.add(pc.mul(qc));
         Ok(())
     })?;
-    if leaf_cells > leaf_cap as f64 {
+    if leaf_cells.exceeds_usize(leaf_cap) {
         return Err(LeafClipErr::Cells(leaf_cells));
     }
-    let cells = leaf_cells as usize;
+    let cells = leaf_cells.to_usize_exact().expect("<= leaf_cap");
     if cells > retain_budget {
         return Ok((Vec::new(), cells));
     }
     let mut plans = Vec::with_capacity(subs.count());
     subs.try_for_each(|sub| {
-        let w = python_format::true_divide_wide(sub[2] - sub[0], 1i128 << shift);
-        let h = python_format::true_divide_wide(sub[3] - sub[1], 1i128 << shift);
-        let (pf, qf) =
-            subrect_divisions(w, h, qt.h_fine, qt.aspect).map_err(LeafClipErr::Raised)?;
-        let (p, qn) = (pf as u32, qf as u32);
+        let (pc, qc) = subrect_divisions_exact(
+            sub[2] - sub[0],
+            sub[3] - sub[1],
+            shift,
+            qt.h_fine,
+            qt.aspect,
+        )
+        .map_err(LeafClipErr::Raised)?;
+        let p = u32::try_from(pc.to_usize_exact().expect("<= leaf_cap")).unwrap_or(u32::MAX);
+        let qn = u32::try_from(qc.to_usize_exact().expect("<= leaf_cap")).unwrap_or(u32::MAX);
         let cell_w = python_format::true_divide_wide(sub[2] - sub[0], i128::from(p) << shift);
         let cell_h = python_format::true_divide_wide(sub[3] - sub[1], i128::from(qn) << shift);
         plans.push(SubRectPlan {
@@ -1096,7 +1164,7 @@ fn clip_leaf_bucket(
         let rem_cells = most.saturating_sub(*confirmed_cells);
         let mut next_pending = Vec::new();
         let mut raised_err: Option<Raised> = None;
-        let mut max_cells_err: Option<f64> = None;
+        let mut max_cells_err: Option<CellCount> = None;
         let mut pass_done_cells = 0usize;
         let mut pass_total_spent = 0usize;
         let mut pass_plans: Vec<(usize, Vec<SubRectPlan>)> = Vec::new();
@@ -1145,7 +1213,7 @@ fn clip_leaf_bucket(
                 }
                 Err(LeafClipErr::Cells(extra)) => {
                     pass_total_spent = pass_total_spent.saturating_add(share - w);
-                    max_cells_err = Some(max_cells_err.map_or(extra, |m: f64| m.max(extra)));
+                    max_cells_err = Some(max_cells_err.map_or(extra, |m| m.max(extra)));
                     pass_plans.clear();
                     pass_plans.shrink_to_fit();
                 }
@@ -1160,10 +1228,12 @@ fn clip_leaf_bucket(
         }
         let next_confirmed = confirmed_cells.saturating_add(pass_done_cells);
         if let Some(extra) = max_cells_err {
-            let reported = (*confirmed_cells as f64 + extra).max(next_confirmed as f64);
+            let reported = extra
+                .add_usize(*confirmed_cells)
+                .max(CellCount::from_usize(next_confirmed));
             return Err(MeshError::Memory(MeshMemoryError::Cells {
                 most,
-                counted: super::CellCount::from_f64(reported),
+                counted: reported,
                 leaves: qt.leaves.len(),
                 bound: features.bound,
                 shapes: features.shapes_count,
