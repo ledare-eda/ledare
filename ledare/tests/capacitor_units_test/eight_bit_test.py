@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """Checks the 8-bit capacitor array fixture's split fill exclusions and matching
-report on gf180mcuD (docs/proposals/parallel_passives.md, step 2b)."""
+report on gf180mcuD (docs/proposals/done/parallel_passives.md, step 2b)."""
 
 import argparse
 import sys

@@ -4524,46 +4524,46 @@ capacitors on the same plates' nets the same way round or two resistors on the
 same two nets (signoff/passive_units.rs), as some readers of a passive still
 take the units of such passives for one device's, so that pooling them in the
 recognition alone would let a block finish on figures that aren't its own
-(proposals/parallel_passives.md, "Passives in parallel in the sign-off checks",
-left for later there): compactness reads a pool's plates by its first device's
-name, hiding its other members' plates in the group's array; the matching test's
-recognition runs only where a group is checked, so a group listed as not checked
-for a member in parallel would switch its refusals off; the same wiring rule's
-inlets, and the electromigration and poly current checks' shares, pool the
-strips or plates of passives of one cell and size on the same local nets; the
-symmetry test's drops give each extracted card of a group an equal share,
-whatever its size; a finding of the routing over resistors is one device's; and
-the recognition reads no marker that tells two resistor classes of one body and
-head layer apart. The matched cuts already tell distinguishable resistors in
-parallel apart and refuse indistinguishable ones, and the electromigration
-inlets separate unlike passives in parallel, by local nets, sizes and markers.
-Its refusal of two capacitors of one cell and size on the same plates' nets the
-same way round says what to write: one capacitor with their multipliers' sum,
-which a layout may draw in several subcells and fill exclusions, unless an
-intent needs the two apart (routing.md, "A subcell's part is a cut of its
-block's circuit, ...", its bullet "A capacitor drawn in part"); of two sizes or
-cells it gives no advice, as one device can't stand for them, and two back to
-back are two devices, recognised. *Rejected:* intents of their own for passives
-(block-facing API, for properties that the existing ones name); the drawing
-code's account of what it drew (the check would trust the code that it checks);
-recognisers of their own in matching and in the electromigration check (two
-readings of one drawing, which disagreed on a strip's heads); the layers in the
-check's code (a bottom plate is `m4` on gf180mcuD and `m3` on sky130A, which the
-descriptor states); recognising passives in a circuit that has none (nothing to
-count, and a stray shape would fail it); leaving a rule that doesn't apply out
-of the report, or reporting it unmeasured (a reader couldn't tell it from one
-that the group doesn't ask for, or from a missing figure, and a listing of it
-would get the wrong error); applicability by the device's kind alone (a
-diffusion resistor would pass the diffusion's rules); MP.13 as one body net in
-the circuit's validation (a guideline as a refusal that reads the schematic, not
-the drawn cell, which a strip across a well's edge would pass); each strip's
-current one way in every member (it refuses GF180MCU's own sample); a reach of
-the dummies from a figure (no source gives one); pooling passives in parallel in
-the recognition and listing a group with such a member as not checked (every
-other reader of a passive would take the pool's units for its first device's);
-refusing a matched group of passives in parallel where the circuit is validated
-(it reaches blocks without a layout, in two validators, and two capacitors in
-parallel beside a symmetric pair of the two state something).
+(proposals/done/parallel_passives.md, "Passives in parallel in the sign-off
+checks", left for later there): compactness reads a pool's plates by its first
+device's name, hiding its other members' plates in the group's array; the
+matching test's recognition runs only where a group is checked, so a group
+listed as not checked for a member in parallel would switch its refusals off;
+the same wiring rule's inlets, and the electromigration and poly current checks'
+shares, pool the strips or plates of passives of one cell and size on the same
+local nets; the symmetry test's drops give each extracted card of a group an
+equal share, whatever its size; a finding of the routing over resistors is one
+device's; and the recognition reads no marker that tells two resistor classes of
+one body and head layer apart. The matched cuts already tell distinguishable
+resistors in parallel apart and refuse indistinguishable ones, and the
+electromigration inlets separate unlike passives in parallel, by local nets,
+sizes and markers. Its refusal of two capacitors of one cell and size on the
+same plates' nets the same way round says what to write: one capacitor with
+their multipliers' sum, which a layout may draw in several subcells and fill
+exclusions, unless an intent needs the two apart (routing.md, "A subcell's part
+is a cut of its block's circuit, ...", its bullet "A capacitor drawn in part");
+of two sizes or cells it gives no advice, as one device can't stand for them,
+and two back to back are two devices, recognised. *Rejected:* intents of their
+own for passives (block-facing API, for properties that the existing ones name);
+the drawing code's account of what it drew (the check would trust the code that
+it checks); recognisers of their own in matching and in the electromigration
+check (two readings of one drawing, which disagreed on a strip's heads); the
+layers in the check's code (a bottom plate is `m4` on gf180mcuD and `m3` on
+sky130A, which the descriptor states); recognising passives in a circuit that
+has none (nothing to count, and a stray shape would fail it); leaving a rule
+that doesn't apply out of the report, or reporting it unmeasured (a reader
+couldn't tell it from one that the group doesn't ask for, or from a missing
+figure, and a listing of it would get the wrong error); applicability by the
+device's kind alone (a diffusion resistor would pass the diffusion's rules);
+MP.13 as one body net in the circuit's validation (a guideline as a refusal that
+reads the schematic, not the drawn cell, which a strip across a well's edge
+would pass); each strip's current one way in every member (it refuses GF180MCU's
+own sample); a reach of the dummies from a figure (no source gives one); pooling
+passives in parallel in the recognition and listing a group with such a member
+as not checked (every other reader of a passive would take the pool's units for
+its first device's); refusing a matched group of passives in parallel where the
+circuit is validated (it reaches blocks without a layout, in two validators, and
+two capacitors in parallel beside a symmetric pair of the two state something).
 
 ## The electromigration test
 

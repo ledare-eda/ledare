@@ -2263,8 +2263,8 @@ that the circuit lacks. The pairs' check reads it as transparent too
 of it mirrored where its part has an axis, and a part without one that owns a
 device of a pair is refused, whatever its own rows' check found of rows without
 an axis, which checks no common centroid row. A pair that a subcell draws in
-part, some units of a member (proposals/parallel_passives.md, step 3b), it is
-credited with where its part states that it pictures the pair about its axis
+part, some units of a member (proposals/done/parallel_passives.md, step 3b), it
+is credited with where its part states that it pictures the pair about its axis
 (`Part.pictured`, the plan's): its own rows that draw units of a member are
 mirrored rows of units, which its own rows' check holds to the pair, and each
 callee that draws units of either pictures it, alone in its row of cells and
@@ -8025,29 +8025,30 @@ check is one implementation (rows/centroids.rs, `placed::centroids`), which the
 expansion and the procedural layouts' host each feed and word: the host after a
 script's run, the gaps that its `alike` statements hold equal moving together,
 as the images that a diagram's statements keep, each refusal at the first
-member's row. A row counts what stands in it (proposals/parallel_passives.md,
-step 3a): a row of transistors its pattern's places, a row of capacitor units
-its units, a row of a capacitor its units, and a row of cells, of a script or a
-diagram, each subcell's subtree's units of each capacitor, its part's count or
-every unit of one that it draws whole, and fingers of each MOSFET that it draws,
-fingers times multiplier, as a MOSFET stands whole in one drawing and the guard
-reads each member's share of its own count; so where a drawing's subtree holds
-every unit of a group, a block or a subcell that places tiles, a gap between its
-rows of tiles that the lowering derives is refused where the members stand on
-its two sides in unequal shares, as between two rows of units. A subcell whose
-subtree holds some of a group's units and not all, a group of capacitors or of
-MOSFETs, states every gap between its rows and places one frame, refused at a
-script's `place_rows` or a diagram's expansion, naming the group, its count and
-the free gaps, the two front ends finding such a group by one calculation of the
-shared guard's (`placed::centroids::partial`) and each wording it at its own
-place: its own guard can't judge such a gap, which moves its rows and every row
-beyond it in its placer, which it doesn't see, and its placer sees it as one
-count; a pinned gap moves nothing. So a tile is pinned, and so is a subcell that
-places tiles of one member where another's stand outside it, as rows of units in
-unequal shares are pinned already; one whose subtree holds none of a group's
-units is as before. So `current_dac_bits`, whose slices each draw one source of
-its sources' precise group, pins each slice's gaps, and its block's gap from the
-reference row to the slices, at the widths that its lowering solved, its drawing
+member's row. A row counts what stands in it
+(proposals/done/parallel_passives.md, step 3a): a row of transistors its
+pattern's places, a row of capacitor units its units, a row of a capacitor its
+units, and a row of cells, of a script or a diagram, each subcell's subtree's
+units of each capacitor, its part's count or every unit of one that it draws
+whole, and fingers of each MOSFET that it draws, fingers times multiplier, as a
+MOSFET stands whole in one drawing and the guard reads each member's share of
+its own count; so where a drawing's subtree holds every unit of a group, a block
+or a subcell that places tiles, a gap between its rows of tiles that the
+lowering derives is refused where the members stand on its two sides in unequal
+shares, as between two rows of units. A subcell whose subtree holds some of a
+group's units and not all, a group of capacitors or of MOSFETs, states every gap
+between its rows and places one frame, refused at a script's `place_rows` or a
+diagram's expansion, naming the group, its count and the free gaps, the two
+front ends finding such a group by one calculation of the shared guard's
+(`placed::centroids::partial`) and each wording it at its own place: its own
+guard can't judge such a gap, which moves its rows and every row beyond it in
+its placer, which it doesn't see, and its placer sees it as one count; a pinned
+gap moves nothing. So a tile is pinned, and so is a subcell that places tiles of
+one member where another's stand outside it, as rows of units in unequal shares
+are pinned already; one whose subtree holds none of a group's units is as
+before. So `current_dac_bits`, whose slices each draw one source of its sources'
+precise group, pins each slice's gaps, and its block's gap from the reference
+row to the slices, at the widths that its lowering solved, its drawing
 unchanged. A group of resistors is left unguarded, across subcells as in one
 drawing: no row of resistors is counted, by the host's guard or Stick's, so a
 group of resistors in rows on two sides of a derived gap passes in one drawing
@@ -8256,51 +8257,51 @@ function that a row of cells places, ...", under Procedural layouts).
   there (`judge_merge`), though the file reads and types whole.
 - **A capacitor drawn in part.** A capacitor that rows of capacitor units draw
   may stand in several drawings of the call tree, each some of its units
-  (proposals/parallel_passives.md, step 3a), as each unit is a top plate on a
-  bottom plate of its own, so that nothing of it is shared between two drawings
-  but its nets; every other device stays whole, in a script and in a diagram,
-  which draws no rows of units. A part names such a capacitor among its devices,
-  as its readers that ask only whether a subcell has a device read it, and
-  counts the units that its subtree draws of it, its own rows' and its callees'
-  parts', where they are fewer than its multiplier (`Part.units`); one that it
-  names without a count it draws whole, and a diagram's parts have none. The
-  capacitor is outside the cut too, as the rest of it stands outside, so both of
-  its nets cross the cut and a subcell that doesn't export one is refused when
-  it runs; a net that it and a device of the subcell's alone join crosses the
-  cut of a callee that draws some of its units, and not the subcell's own where
-  its subtree draws every unit. The tree's checks hold, of each capacitor drawn
-  in part, by several drawings or by a subcell alone short of its multiplier:
-  its units, every drawing's count together, equal to its multiplier, refused at
-  the block's layout, naming each drawing's count, as no drawing's rows see
-  another's; of one that isn't square, every drawing's units turned a quarter in
-  the block's frame, or none, each drawing's rows' turn composed with the rows
-  of cells' turns that place it, a quarter and three quarters agreeing and a
-  quarter and none not, refused at the later drawing's row, as LVS compares one
-  width and one length for all of its units; and none drawn by a row of its own
-  (`capacitors`) in one drawing and in units in another, as such a row draws it
-  whole. A capacitor that one drawing alone draws so, every unit or more, is
-  that drawing's rows' placement's to count, as before. Each drawing's rows hold
-  the units that its own count, the plan's, gives them (rows.md, "A row of
-  capacitor units draws one unit of a capacitor ..."), and `finish` counts what
-  each drawing drew by its plates, a subcell's held to its part where it is
-  placed (layout_library.md, "A layout flattens each subcell of its stick
-  diagram as `finish`'s last step, ..."). A pair whose members rows of units
-  alone draw, in several drawings, stands in tiles (the proposal's step 3b):
-  each drawing that draws units of one member draws as many of the other,
-  refused at its row otherwise, naming both counts, as the rows hold each
-  drawing to picture the pair about its axis ("A row of cells places the
-  schematic's instances as the cells that their ..."); any other pair, one of a
-  member that a drawing draws by a row of its own or places as an instance among
-  them, stays in one drawing, refused as split otherwise. *Rejected:* crediting
-  a subcell with its part's count, or with its rows' patterns' (a subcell that
-  draws other than its plan would pass wherever the plan sums right, and one
-  with a plate left out of its shapes wherever its pattern is right); a part
-  that lists a capacitor drawn in part as a device that it owns whole (a net
-  that only the units of one capacitor in two subcells join would cross no cut,
-  silently); a capacitor a tile in the schematic, a device per tile (the
-  schematic would follow the layout, and the decisions that reject a device per
-  unit reject it); the sum checked by each drawing's rows' placement (no
-  drawing's rows see another's count).
+  (proposals/done/parallel_passives.md, step 3a), as each unit is a top plate on
+  a bottom plate of its own, so that nothing of it is shared between two
+  drawings but its nets; every other device stays whole, in a script and in a
+  diagram, which draws no rows of units. A part names such a capacitor among its
+  devices, as its readers that ask only whether a subcell has a device read it,
+  and counts the units that its subtree draws of it, its own rows' and its
+  callees' parts', where they are fewer than its multiplier (`Part.units`); one
+  that it names without a count it draws whole, and a diagram's parts have none.
+  The capacitor is outside the cut too, as the rest of it stands outside, so
+  both of its nets cross the cut and a subcell that doesn't export one is
+  refused when it runs; a net that it and a device of the subcell's alone join
+  crosses the cut of a callee that draws some of its units, and not the
+  subcell's own where its subtree draws every unit. The tree's checks hold, of
+  each capacitor drawn in part, by several drawings or by a subcell alone short
+  of its multiplier: its units, every drawing's count together, equal to its
+  multiplier, refused at the block's layout, naming each drawing's count, as no
+  drawing's rows see another's; of one that isn't square, every drawing's units
+  turned a quarter in the block's frame, or none, each drawing's rows' turn
+  composed with the rows of cells' turns that place it, a quarter and three
+  quarters agreeing and a quarter and none not, refused at the later drawing's
+  row, as LVS compares one width and one length for all of its units; and none
+  drawn by a row of its own (`capacitors`) in one drawing and in units in
+  another, as such a row draws it whole. A capacitor that one drawing alone
+  draws so, every unit or more, is that drawing's rows' placement's to count, as
+  before. Each drawing's rows hold the units that its own count, the plan's,
+  gives them (rows.md, "A row of capacitor units draws one unit of a capacitor
+  ..."), and `finish` counts what each drawing drew by its plates, a subcell's
+  held to its part where it is placed (layout_library.md, "A layout flattens
+  each subcell of its stick diagram as `finish`'s last step, ..."). A pair whose
+  members rows of units alone draw, in several drawings, stands in tiles (the
+  proposal's step 3b): each drawing that draws units of one member draws as many
+  of the other, refused at its row otherwise, naming both counts, as the rows
+  hold each drawing to picture the pair about its axis ("A row of cells places
+  the schematic's instances as the cells that their ..."); any other pair, one
+  of a member that a drawing draws by a row of its own or places as an instance
+  among them, stays in one drawing, refused as split otherwise. *Rejected:*
+  crediting a subcell with its part's count, or with its rows' patterns' (a
+  subcell that draws other than its plan would pass wherever the plan sums
+  right, and one with a plate left out of its shapes wherever its pattern is
+  right); a part that lists a capacitor drawn in part as a device that it owns
+  whole (a net that only the units of one capacitor in two subcells join would
+  cross no cut, silently); a capacitor a tile in the schematic, a device per
+  tile (the schematic would follow the layout, and the decisions that reject a
+  device per unit reject it); the sum checked by each drawing's rows' placement
+  (no drawing's rows see another's count).
 - **Waivers of a matched group across a cut.** A group that several diagrams
   draw is the block's own layout's to waive (`allow_unrelated_conductors`), as
   matching measures it on the block's cell; a subcell waives only a group that

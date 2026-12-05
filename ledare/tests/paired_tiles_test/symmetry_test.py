@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """The symmetric pair C1 and C2 drawn in two tiles about the block's axis
-(docs/proposals/parallel_passives.md, step 3b), `paired` with the tiles in
+(docs/proposals/done/parallel_passives.md, step 3b), `paired` with the tiles in
 a column of the block's own layout and `paired_through` with them in a
 subcell that the block places, declares `parasitic_symmetry()` and passes
 symmetry on gf180mcuD: its report compares bn's and bp's capacitances to

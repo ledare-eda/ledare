@@ -5,21 +5,65 @@ SPDX-License-Identifier: Apache-2.0
 
 # Proposal: a large capacitor drawn in tiles, and passives in parallel dealt their units after layout
 
-Status: proposed on 2026-12-04, based on `main` at `4835ead63`. Revised after
-Sol xhigh's reviews of `28844bb77` (round 1), `40c490b19` (round 2), `9cd2547af`
-(round 3), `933aba509` (round 4) and `51fb95b65` (round 5), and approved at
-`2d37a1db3` (round 6), whose one remaining note, that the advice to write one
-device asks for one cell, is taken. Rounds 1 to 4 each found the sign-off
-checks' reading of passives in parallel harder than the last revision had it,
-and round 4's revision took that part out ([Left for later](#left-for-later));
-the steps were renumbered then. No production code has been changed.
-[Where the code stands](#where-the-code-stands) is read from the code, in part
-by three read-only audits and the reviews, whose claims were checked against the
-source; nothing was built or run for it ([Risks](#risks), "What reading can't
-show"). The centroid guard was amended on 2026-12-04, after the review of step
-3a's part 2, to cover groups of MOSFETs split across subcells as well as of
-capacitors ([The user's decisions](#the-users-decisions), 5); the approval at
-`2d37a1db3` stands for the rest.
+Status: implemented (proposed 2026-12-04, from a downstream SAR ADC project's
+reports, whose 12-bit MIM array had written each bit as several capacitors in
+parallel; reviewed by Sol xhigh in six rounds and approved at `2d37a1db3`.
+Rounds 1 to 4 each found the sign-off checks' reading of passives in parallel
+harder than the last revision had it, and round 4's revision took that part out
+([Left for later](#left-for-later)). The user decided its open points under
+[The user's decisions](#the-users-decisions)). Built across these pull requests,
+each reviewed by Sol xhigh until it approved:
+
+- **#112:** the proposal.
+- **#119 (step 0):** the public docs say the limits before the work: one
+  `exclude_fill` over a capacitor's rows, DE.3 on gf180mcuD, and which passives
+  in parallel the matching test and the post-layout mapping refuse.
+- **#124 (step 1):** post-layout simulation deals the units of passives in
+  parallel (`ledare/layout/places.py`): it pools the schematic devices that a
+  card can't be told apart among, by cell, plate nets in order and size in whole
+  nm (a resistor by its ends either way round and its body net), and deals each
+  pool's cards in the netlist's order. Its fixture block is two children whose
+  capacitors the parent joins in parallel
+  (`ledare/tests/parallel_passives_test`).
+- **#130 (step 2a):** `LayoutRules.fill_exclusion_limit` (gf180mcuD's DE.3,
+  15,000 µm²) and `finish`'s refusal of a merged exclusion larger than it, with
+  a deck test of DE.3 on shapes that meet at a corner.
+- **#135:** `fill_generators_test` made medium, after #130's train timed it out
+  under load.
+- **#131 (step 2b):** `exclude_fill` names passive rows, so a capacitor may
+  stand in several statements; the placement spaces two statements' rows by the
+  boxes that `finish` draws, and `finish` refuses a statement whose area holds
+  another's. Its fixture is an 8-bit array in several statements
+  (`ledare/tests/capacitor_units_test`, `eight_bit`). Frames side by side are
+  spaced by their rows' shapes, a limit older than the step, documented there.
+- **#138 (step 3a, part 1):** a subcell draws some of a capacitor's units:
+  `Part.units`; `Geometry.units`, counted from the top plates among a finished
+  cell's shapes and held to the part where the subcell is placed; the cut; the
+  call tree's sum and quarter-turn parity; the flatten; the record of turned
+  plates; the waiver. Its fixtures are a tiled 9-bit array through DRC, LVS, the
+  matching and symmetry tests and its spec after layout, and `nested` and
+  `turned` (`ledare/tests/tiled_array_test`).
+- **#144:** amends the centroid guard to cover groups of MOSFETs split across
+  subcells as well as of capacitors, in both front ends, rather than to judge a
+  subcell's free gaps precisely (the user's decision 5).
+- **#139 (step 3a, part 2):** the centroid guard in both front ends, the
+  waiver's drawn cases and the recognition's advice where it refuses two
+  capacitors of one cell and size on the same nets.
+  `framework_tests/private:current_dac_bits` pins three gaps at the widths that
+  its lowering solved, its drawing unchanged.
+- **#156:** step 3a's follow-ups from its approving reviews: a tile held to
+  every pool of capacitors, one shared calculation of a subcell that holds part
+  of a group, and how to solve the DAC's pinned gaps again.
+- **#160 (step 3b):** a paired capacitor in tiles, every drawing that draws
+  units of a member picturing the pair about its axis
+  (`ledare/tests/paired_tiles_test`).
+- **This pull request:** this status, and the move to `done/`.
+
+The downstream project can take Ledare at or after #160: a schematic of one
+capacitor a bit, a layout in tiles, each tile a subcell with a fill exclusion of
+its own. An array past DE.3 lists compactness for the 20 µm between its tiles'
+exclusions in its exceptions file ([Risks](#risks)); whether that space costs
+the array's matching is its spec's to show, and an analog designer's to judge.
 
 ## What
 
@@ -73,14 +117,14 @@ def tile(k):
   `cdac-split-mim-postlayout-units`). Two decisions reject exactly this, "a
   device per unit in the schematic (the schematic would follow the layout, and
   simulate more devices)"
-  ([layout_library.md](../internal/decisions/layout_library.md#resistors-capacitors-and-diodes),
+  ([layout_library.md](../../internal/decisions/layout_library.md#resistors-capacitors-and-diodes),
   "Capacitor arrays place their units one at a time.";
-  [rows.md](../internal/decisions/rows.md#rows), "A row of capacitor units draws
-  one unit of a capacitor of the schematic at each place of its pattern, ..."),
-  and the subcells' own rule is that moving a cut changes neither the netlist
-  nor a device's name
-  ([routing.md](../internal/decisions/routing.md#stick-diagrams), "A subcell's
-  part is a cut of its block's circuit, ...").
+  [rows.md](../../internal/decisions/rows.md#rows), "A row of capacitor units
+  draws one unit of a capacitor of the schematic at each place of its pattern,
+  ..."), and the subcells' own rule is that moving a cut changes neither the
+  netlist nor a device's name
+  ([routing.md](../../internal/decisions/routing.md#stick-diagrams), "A
+  subcell's part is a cut of its block's circuit, ...").
 - **The split then met three refusals.** Post-layout simulation refuses every
   test of the block, the nominal ones too (`cdac-split-mim-postlayout-units`).
   The matching test fails whole, measuring no rule, so no line of the exceptions
@@ -156,7 +200,7 @@ fixture's annotation asks for the units whatever the test
   one unit's draw. The decision already ranks a passive's units by the netlist's
   order, "as the netlist gives no place of them", since "a device's units are
   alike and in parallel, so their order matters to their own values only"
-  ([netlists_and_simulation.md](../internal/decisions/netlists_and_simulation.md#the-simulator),
+  ([netlists_and_simulation.md](../../internal/decisions/netlists_and_simulation.md#the-simulator),
   "Mismatch is dealt by device: ...").
 - **Tied-end dummies are refused today.** Two capacitors or resistors of a cell
   that varies, with both ends on one net, are two candidates of each card,
@@ -262,8 +306,8 @@ round, and reports one of the block's own groups that asks for an electrical
 comparison and has such a member as not compared
 (`ledare/signoff/symmetry/groups.rs`). The sign-off table rates the check's line
 Unsupported where nothing that applies was compared
-([signoff.md](../internal/decisions/signoff.md#the-sign-off-table), "A line of
-the sign-off table is rated ..."; `ledare/signoff/table/symmetry.rs`). Where
+([signoff.md](../../internal/decisions/signoff.md#the-sign-off-table), "A line
+of the sign-off table is rated ..."; `ledare/signoff/table/symmetry.rs`). Where
 another group or a mirrored pair is compared the line can be OK, and still lists
 the group that wasn't.
 
@@ -298,7 +342,7 @@ the group that wasn't.
 - **`finish` holds the exclusion's space on every shape of the layer in the
   finished cell,** its placed blocks' among them, merged as the deck reads the
   layer
-  ([layout_library.md](../internal/decisions/layout_library.md#resistors-capacitors-and-diodes),
+  ([layout_library.md](../../internal/decisions/layout_library.md#resistors-capacitors-and-diodes),
   "A block states where the foundry's fill is kept out, ..."). Shapes that touch
   are one piece to it, so a box that runs into another statement's area, or into
   a block's that it doesn't name, breaks no space and is refused by nothing. It
@@ -313,11 +357,12 @@ the group that wasn't.
 - **Two decisions rejected the split for want of a block that needed it:**
   "splitting the NDMY of a capacitor larger than DE.3 allows (more code for
   capacitors of 30 pF and more, which no block has)"
-  ([layout_library.md](../internal/decisions/layout_library.md#resistors-capacitors-and-diodes),
+  ([layout_library.md](../../internal/decisions/layout_library.md#resistors-capacitors-and-diodes),
   "MIM capacitors keep the foundry's fill out from under them."), and "every
   unit of a capacitor in one `exclude_fill` row by row, as two statements"
-  ([routing.md](../internal/decisions/routing.md#procedural-layouts), "A row of
-  capacitor units is a script's word, ..."). The 12-bit array's MSB is 111.7 pF.
+  ([routing.md](../../internal/decisions/routing.md#procedural-layouts), "A row
+  of capacitor units is a script's word, ..."). The 12-bit array's MSB is 111.7
+  pF.
 - **MIMTM.11 holds where bottom plates are joined on their own metal.** It caps
   the top plate over one merged piece of the bottom plate's metal at 10,000 µm²,
   which `finish` measures already (`ledare/layout/finish/shared_plates.rs`).
@@ -373,10 +418,11 @@ the group that wasn't.
   it skips a group of which a member has no place in the drawing. So neither a
   gap between tiles nor one inside a tile is held by anything before the
   matching test, where the decision holds the check "at every size that the
-  statements do" ([routing.md](../internal/decisions/routing.md#stick-diagrams),
-  "A group in several rows across a derived gap is declared symmetric top to
-  bottom."). A row of cells stands in a layout of one frame: frames side by side
-  refuse it (`ledare/layout/rows/native.rs`).
+  statements do"
+  ([routing.md](../../internal/decisions/routing.md#stick-diagrams), "A group in
+  several rows across a derived gap is declared symmetric top to bottom."). A
+  row of cells stands in a layout of one frame: frames side by side refuse it
+  (`ledare/layout/rows/native.rs`).
 - **A pair in a subcell.** A subcell that draws both members of a pair in a
   mirrored row of units carries that axis at its x = 0, stands alone in its row
   of cells, where the placement stands its x = 0 on the row's axis
@@ -386,9 +432,9 @@ the group that wasn't.
   asks nothing more of a device once any row pictures it. A drawing's own rows
   may picture a pair top to bottom too, by `images`, which is about another
   axis; inside a subcell that is refused
-  ([capacitor_pairs.md](done/capacitor_pairs.md)).
+  ([capacitor_pairs.md](capacitor_pairs.md)).
 - **After the flatten the block is one cell on the block's nets**
-  ([layout_library.md](../internal/decisions/layout_library.md#hierarchy-and-pins),
+  ([layout_library.md](../../internal/decisions/layout_library.md#hierarchy-and-pins),
   "A layout flattens each subcell of its stick diagram as `finish`'s last step,
   ..."), so the matching test's recognition, the electromigration check, LVS and
   the post-layout mapping read one capacitor a bit, as from a layout without
@@ -553,7 +599,7 @@ name for the whole device change:
   whole group through its callees doesn't, as today. A group in tiles is the
   block's own layout's to waive, as a group that several layouts draw is today,
   so a tile's own conductors over its units are no waiver's
-  ([signoff.md](../internal/decisions/signoff.md#the-matching-test), "A
+  ([signoff.md](../../internal/decisions/signoff.md#the-matching-test), "A
   drawing's waiver of a matched group's keep-off covers that drawing's
   conductors alone: ..."). A placed block's group, named by its members' paths,
   is waived as today.
@@ -677,18 +723,19 @@ Each is a merge request or two and leaves `bazel test //...` green. The
 downstream project stays on its pinned Ledare until all have landed, so no step
 keeps a path open for it meanwhile.
 
-- **Step 0: the docs say the limits.** [layout.md](../layout.md#fill-exclusion)
-  and [procedural_layouts.md](../procedural_layouts.md#rows-of-capacitor-units)
+- **Step 0: the docs say the limits.**
+  [layout.md](../../layout.md#fill-exclusion) and
+  [procedural_layouts.md](../../procedural_layouts.md#rows-of-capacitor-units)
   say that one `exclude_fill` draws one shape over its rows, at most DE.3's area
-  on gf180mcuD; [layout_coverage.md](../layout_coverage.md) and
-  [intents.md](../intents.md) say which passives in parallel in one module the
-  matching test refuses, two capacitors on the same plates' nets the same way
-  round and two resistors on the same two nets, that until step 1 post-layout
-  simulation refuses those and more, and that two alike are written as one
-  device. Docs only; each later step rewrites its part.
+  on gf180mcuD; [layout_coverage.md](../../layout_coverage.md) and
+  [intents.md](../../intents.md) say which passives in parallel in one module
+  the matching test refuses, two capacitors on the same plates' nets the same
+  way round and two resistors on the same two nets, that until step 1
+  post-layout simulation refuses those and more, and that two alike are written
+  as one device. Docs only; each later step rewrites its part.
 
 - **Step 1: post-layout units.** `places.py`, its tests, the decision and
-  [simulations.md](../simulations.md). Independent. Gate:
+  [simulations.md](../../simulations.md). Independent. Gate:
   [Acceptance](#acceptance), step 1; every existing block's post-layout decks
   byte-identical.
 
@@ -829,18 +876,18 @@ Each entry is rewritten by the step that changes it, not by this proposal.
 
 | Entry | Change | Step |
 | -- | -- | -- |
-| [signoff.md](../internal/decisions/signoff.md#the-matching-test), "A group of resistors or of capacitors is measured by the same rules, ..." | Stands; adds why passives in parallel in one module stay refused, and that the refusal says what to write | 3a |
-| [netlists_and_simulation.md](../internal/decisions/netlists_and_simulation.md#the-simulator), "Mismatch is dealt by device: ..." | A passive's units are ranked in the netlist among those of its pool, of its size and, of a capacitor, its ends' order; what dealing keeps is the set of draws; "ranking a resistor's or capacitor's units by place" stays rejected | 1 |
-| [signoff.md](../internal/decisions/signoff.md#net-names), "Extraction checks the labels against the schematic." | Stands: devices in parallel on the same nets are one | 1 |
-| [layout_library.md](../internal/decisions/layout_library.md#resistors-capacitors-and-diodes), "MIM capacitors keep the foundry's fill out from under them." | "Splitting the NDMY of a capacitor larger than DE.3 allows" is no longer rejected: a block has one; the descriptor states the limit and `finish` holds it | 2 |
-| [layout_library.md](../internal/decisions/layout_library.md#resistors-capacitors-and-diodes), "A block states where the foundry's fill is kept out, ..." | A statement names passive rows; a capacitor's rows may be in several; a statement's area holds no exclusion that another states or that a block it doesn't name states | 2 |
-| [routing.md](../internal/decisions/routing.md#procedural-layouts), "A row of capacitor units is a script's word, ..." | "Every unit of a capacitor in one `exclude_fill` row by row, as two statements" is no longer rejected | 2 |
-| [routing.md](../internal/decisions/routing.md#stick-diagrams), "A subcell's part is a cut of its block's circuit, ..." | A part counts the units that its subtree draws of a capacitor in rows of units; such a capacitor drawn in part is outside the cut too | 3a |
-| [layout_library.md](../internal/decisions/layout_library.md#hierarchy-and-pins), "A layout flattens each subcell of its stick diagram as `finish`'s last step, ..." | A cell records the plates that `finish` counted of each capacitor, and a placer credits a subcell with that, held to its part; the record of turned plates holds a device once for each turn and mirror | 3a |
-| [rows.md](../internal/decisions/rows.md#rows), "A row of capacitor units draws one unit of a capacitor of the schematic at each place of its pattern, ..." | A drawing's rows hold as many units as its own count; a quarter-turn parity holds across the tree | 3a |
-| [routing.md](../internal/decisions/routing.md#stick-diagrams), "A group in several rows across a derived gap is declared symmetric top to bottom." | In both front ends, the procedural host and Stick's expansion: a row of cells counts its subcells' units of a capacitor and fingers of a MOSFET, and a whole capacitor's row its units; a subcell that holds some of a group's units and not all, a group of capacitors or of MOSFETs, pins its gaps; groups of resistors stay unguarded | 3a |
-| [signoff.md](../internal/decisions/signoff.md#the-matching-test), "A drawing's waiver of a matched group's keep-off covers that drawing's conductors alone: ..." | Stands; a group of which a subcell draws a member in part is several layouts' | 3a |
-| [routing.md](../internal/decisions/routing.md#native-rows-and-frames), "A row of cells places the schematic's instances as the cells that their ..." | A subcell is credited with the pairs that its part pictures about its axis, and every drawing that draws units of a pair's member pictures it so | 3b |
+| [signoff.md](../../internal/decisions/signoff.md#the-matching-test), "A group of resistors or of capacitors is measured by the same rules, ..." | Stands; adds why passives in parallel in one module stay refused, and that the refusal says what to write | 3a |
+| [netlists_and_simulation.md](../../internal/decisions/netlists_and_simulation.md#the-simulator), "Mismatch is dealt by device: ..." | A passive's units are ranked in the netlist among those of its pool, of its size and, of a capacitor, its ends' order; what dealing keeps is the set of draws; "ranking a resistor's or capacitor's units by place" stays rejected | 1 |
+| [signoff.md](../../internal/decisions/signoff.md#net-names), "Extraction checks the labels against the schematic." | Stands: devices in parallel on the same nets are one | 1 |
+| [layout_library.md](../../internal/decisions/layout_library.md#resistors-capacitors-and-diodes), "MIM capacitors keep the foundry's fill out from under them." | "Splitting the NDMY of a capacitor larger than DE.3 allows" is no longer rejected: a block has one; the descriptor states the limit and `finish` holds it | 2 |
+| [layout_library.md](../../internal/decisions/layout_library.md#resistors-capacitors-and-diodes), "A block states where the foundry's fill is kept out, ..." | A statement names passive rows; a capacitor's rows may be in several; a statement's area holds no exclusion that another states or that a block it doesn't name states | 2 |
+| [routing.md](../../internal/decisions/routing.md#procedural-layouts), "A row of capacitor units is a script's word, ..." | "Every unit of a capacitor in one `exclude_fill` row by row, as two statements" is no longer rejected | 2 |
+| [routing.md](../../internal/decisions/routing.md#stick-diagrams), "A subcell's part is a cut of its block's circuit, ..." | A part counts the units that its subtree draws of a capacitor in rows of units; such a capacitor drawn in part is outside the cut too | 3a |
+| [layout_library.md](../../internal/decisions/layout_library.md#hierarchy-and-pins), "A layout flattens each subcell of its stick diagram as `finish`'s last step, ..." | A cell records the plates that `finish` counted of each capacitor, and a placer credits a subcell with that, held to its part; the record of turned plates holds a device once for each turn and mirror | 3a |
+| [rows.md](../../internal/decisions/rows.md#rows), "A row of capacitor units draws one unit of a capacitor of the schematic at each place of its pattern, ..." | A drawing's rows hold as many units as its own count; a quarter-turn parity holds across the tree | 3a |
+| [routing.md](../../internal/decisions/routing.md#stick-diagrams), "A group in several rows across a derived gap is declared symmetric top to bottom." | In both front ends, the procedural host and Stick's expansion: a row of cells counts its subcells' units of a capacitor and fingers of a MOSFET, and a whole capacitor's row its units; a subcell that holds some of a group's units and not all, a group of capacitors or of MOSFETs, pins its gaps; groups of resistors stay unguarded | 3a |
+| [signoff.md](../../internal/decisions/signoff.md#the-matching-test), "A drawing's waiver of a matched group's keep-off covers that drawing's conductors alone: ..." | Stands; a group of which a subcell draws a member in part is several layouts' | 3a |
+| [routing.md](../../internal/decisions/routing.md#native-rows-and-frames), "A row of cells places the schematic's instances as the cells that their ..." | A subcell is credited with the pairs that its part pictures about its axis, and every drawing that draws units of a pair's member pictures it so | 3b |
 
 ## Risks
 

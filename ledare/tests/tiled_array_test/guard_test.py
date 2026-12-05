@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """The centroid guard over tiles, subcells that draw some units of a matched
-group of capacitors (docs/proposals/parallel_passives.md, step 3a), drawn in
+group of capacitors (docs/proposals/done/parallel_passives.md, step 3a), drawn in
 the test's process by the build's programs (`ScriptLayout`) from
 guard.stk.star's cases on gf180mcuD:
 

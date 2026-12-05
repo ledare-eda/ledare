@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """Checks the capacitors' units standing turned in tiles on gf180mcuD
-(docs/proposals/parallel_passives.md, step 3a), from what the turned
+(docs/proposals/done/parallel_passives.md, step 3a), from what the turned
 fixture's build wrote: the block's cell records the plates that stand turned
 a quarter, each device once for each turn, CL's at a quarter and three
 quarters, CQ's two tiles' at one quarter turn in one record, CS's at a
