@@ -446,6 +446,30 @@ fn distances_asked_as_differences_are_added_are_those_of_all_of_them() {
 }
 
 #[test]
+fn a_cycle_closed_through_a_pinned_variable_is_found_as_given_all_at_once() {
+    // p pinned at 10: a after p, b 5 after a, b at most 10 before p, a
+    // cycle through the origin of -5, which strengthening a after p by 10
+    // closes at 5, with no edge back from a to the origin to tell it: the
+    // path back finds it, and the conflict is the one of the differences
+    // given all at once.
+    let steps: [(&str, &str, i64); 4] =
+        [("p", "a", -10), ("a", "b", 5), ("b", "p", 0), ("p", "a", 0)];
+    let mut c = constraints(1, &[("p", 10)]);
+    for (k, &(a, b, d)) in steps.iter().enumerate() {
+        add(&mut c, a, b, d, &format!("step {k}"));
+        assert!(c.distance("a", "b").is_ok() || k == 3);
+        assert!(c.distance("a", "$zero").is_ok() || k == 3);
+    }
+    let mut fresh = constraints(1, &[("p", 10)]);
+    for (k, &(a, b, d)) in steps.iter().enumerate() {
+        add(&mut fresh, a, b, d, &format!("step {k}"));
+    }
+    let found = c.distance("a", "b");
+    assert!(found.is_err(), "{found:?}");
+    assert_eq!(found, fresh.distance("a", "b"));
+}
+
+#[test]
 fn least_with_a_reflection_takes_its_objective_then_each_tie_in_turn() {
     // least takes its objective first, c, then each tie in turn, a, then b.
     // a+b=2c with b>=a>=100 gives c>=100; at c=100 both endpoints

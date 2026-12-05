@@ -79,9 +79,17 @@ pub fn longest<K: Clone + Eq + Hash>(start: &K, edges: &Adjacency<K>) -> Ordered
 /// between two variables is the path between their roots, less the first's
 /// offset and plus the second's. For differences without a positive cycle.
 /// The paths between the classes are kept as differences are added that
-/// tie no two classes (`grow`), as `Growing` keeps them, so that a caller
-/// that adds a difference at a time, as the completion states its orders,
-/// finds them again only where a new tie joins two classes.
+/// make no new tie (`grow`), as `Growing` keeps them, so that a caller that
+/// adds a difference at a time, as the completion states its orders, finds
+/// them again only where one does: an edge back by as much as one held,
+/// which `Constraints::add` tells, and where its tie joins two classes. An
+/// edge added grows every path kept, so where the paths kept hold more
+/// than `KEPT_PER_CLASS` entries for each class and `KEPT_LEAST` more, it
+/// drops them all instead, each found again as asked, as an edge added
+/// dropped them before: paths asked from many variables between edges
+/// added aren't grown, edge after edge, over the whole graph. Between
+/// edges added, as the sides' queries after the solve ask them, every
+/// path asked is kept.
 #[derive(Clone, Debug)]
 pub struct Tied<K> {
     parent: HashMap<K, K>,
@@ -91,6 +99,11 @@ pub struct Tied<K> {
     // The differences between the classes, by their roots.
     classes: Growing<K>,
 }
+
+/// The entries of `Tied`'s kept paths for each of its classes, and how
+/// many more, past which it drops them all.
+const KEPT_PER_CLASS: usize = 64;
+const KEPT_LEAST: usize = 1 << 16;
 
 impl<K: Clone + Eq + Hash + Ord> Tied<K> {
     /// The classes of `edges`, each `(before, after, distance)`, in their
@@ -152,6 +165,9 @@ impl<K: Clone + Eq + Hash + Ord> Tied<K> {
         let (p, x) = self.at.get(a).cloned().unwrap_or((a.clone(), 0));
         let (q, y) = self.at.get(b).cloned().unwrap_or((b.clone(), 0));
         if p != q {
+            if self.classes.kept() > KEPT_PER_CLASS * self.classes.len() + KEPT_LEAST {
+                self.classes.forget();
+            }
             self.classes
                 .grow_wide([(p, q, x + i128::from(distance) - y)]);
         }
@@ -188,6 +204,21 @@ impl<K: Clone + Eq + Hash + Ord> Tied<K> {
         }
         self.classes
             .distance(&p, &q, anchor)
+            .map(|found| found - x + y)
+    }
+
+    /// `distance`, by a path kept where one gives it, and else by a path
+    /// found and not kept (`distance_once`): a caller that asks once, as
+    /// `Constraints::add` asks the path back across each edge, keeps no
+    /// path that it won't ask again.
+    pub fn distance_once(&self, before: &K, after: &K, anchor: bool) -> Option<i128> {
+        let (p, x) = self.at.get(before).cloned().unwrap_or((before.clone(), 0));
+        let (q, y) = self.at.get(after).cloned().unwrap_or((after.clone(), 0));
+        if p == q {
+            return Some(y - x);
+        }
+        self.classes
+            .distance_once(&p, &q, anchor)
             .map(|found| found - x + y)
     }
 }
@@ -313,6 +344,45 @@ impl<K: Clone + Eq + Hash> Growing<K> {
             let paths = self.from.entry(b).or_insert_with(|| reached(b, out));
             paths.get(&a).copied()
         }
+    }
+
+    /// `distance`, by a path kept from `before` or into `after`, either,
+    /// and else by one found as `distance` finds it and not kept.
+    fn distance_once(&self, before: &K, after: &K, anchor: bool) -> Option<i128> {
+        let (Some(&b), Some(&a)) = (self.index.get(before), self.index.get(after)) else {
+            return (before == after).then_some(0);
+        };
+        if let Some(paths) = self.from.get(&b) {
+            return paths.get(&a).copied();
+        }
+        if let Some(paths) = self.to.get(&a) {
+            return paths.get(&b).copied();
+        }
+        if anchor {
+            reached(a, &self.into).get(&b).copied()
+        } else {
+            reached(b, &self.out).get(&a).copied()
+        }
+    }
+
+    /// How many entries the paths kept hold (`kept`).
+    fn kept(&self) -> usize {
+        self.from
+            .values()
+            .chain(self.to.values())
+            .map(HashMap::len)
+            .sum()
+    }
+
+    /// How many variables it indexes (`len`).
+    fn len(&self) -> usize {
+        self.index.len()
+    }
+
+    /// Every path kept dropped (`forget`), each found again as asked.
+    fn forget(&mut self) {
+        self.from.clear();
+        self.to.clear();
     }
 
     /// `name`'s index, a new one, without edges, where it has none.

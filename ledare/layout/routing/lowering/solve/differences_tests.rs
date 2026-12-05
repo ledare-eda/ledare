@@ -205,6 +205,47 @@ fn grown_tied_paths_match_paths_found_again() {
 }
 
 #[test]
+fn tied_paths_kept_stay_bounded_as_a_chain_grows() {
+    // A chain of 1200 edges of -1 into an anchor, each strengthened to 0
+    // from the left, as `Constraints::add` adds it: the path back across
+    // each, asked once, keeps nothing, and the anchor's path, asked after
+    // each, alone is kept. Then each variable asked from and an edge out
+    // of it added: the paths kept, each grown by every edge added, are
+    // dropped past the classes' bound before an edge grows them.
+    let count = 1200;
+    let names: Vec<String> = (0..=count).map(|i| format!("v{i}")).collect();
+    let anchor = &names[count];
+    let edges: Vec<(String, String, i64)> = (0..count)
+        .map(|i| (names[i].clone(), names[i + 1].clone(), -1))
+        .collect();
+    let mut tied = Tied::new(&edges);
+    assert_eq!(
+        tied.distance(&names[0], anchor, true),
+        Some(-(count as i128))
+    );
+    for i in 0..count {
+        let back = tied.distance_once(&names[i + 1], &names[i], false);
+        assert_eq!(back, None, "nothing leads back from v{}", i + 1);
+        tied.grow(&names[i], &names[i + 1], 0);
+        let left = (count - i - 1) as i128;
+        assert_eq!(tied.distance(&names[0], anchor, true), Some(-left));
+        assert!(tied.classes.kept() <= count + 1, "{}", tied.classes.kept());
+    }
+    let mut dropped = 0;
+    for (i, before) in names.iter().enumerate() {
+        assert_eq!(tied.distance(before, anchor, false), Some(0), "v{i}");
+        let kept = tied.classes.kept();
+        tied.grow(before, &format!("w{i}"), 1);
+        let bound = KEPT_PER_CLASS * tied.classes.len() + KEPT_LEAST;
+        if tied.classes.kept() < kept {
+            dropped += 1;
+        }
+        assert!(kept <= bound + 2 * (count + 1), "{kept} past {bound}");
+    }
+    assert!(dropped > 0, "the bound dropped the paths kept");
+}
+
+#[test]
 fn tied_class_paths_keep_sums_wider_than_an_edge() {
     let edges = [
         ("a", "b", i64::MAX),

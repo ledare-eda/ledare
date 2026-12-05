@@ -627,10 +627,15 @@ impl<S: Solver + Clone> Constraints<S> {
     /// path back from `b` to `a` and the edge add up to no more than
     /// nothing, so that it closes no cycle that adds up to more, and the
     /// edge back from `b` to `a`, if any, and it add up to less, so that
-    /// they tie no two variables, which would join two classes. A cycle
-    /// that adds up to more is refused where the check of all of the
-    /// differences finds it (`check_differences`), with the cycle that it
-    /// finds, as of differences never checked.
+    /// they make no tie, which `Tied::new` takes of two such edges by as
+    /// much, whether or not it joins two classes. The path back is asked
+    /// once and kept only where a path kept gives it already
+    /// (`Tied::distance_once`). Otherwise the check of all of the
+    /// differences and their classes are found again where next asked,
+    /// and a cycle that adds up to more is refused there
+    /// (`check_differences`), with the cycle that it finds, as of
+    /// differences never checked; as they are where no distance was asked
+    /// since the check, which keeps no classes to grow.
     fn still_checked(&mut self, a: &str, b: &str, distance: i64) -> bool {
         if !self.differences_checked {
             return false;
@@ -646,7 +651,7 @@ impl<S: Solver + Clone> Constraints<S> {
             return false;
         };
         let (a, b) = (a.to_string(), b.to_string());
-        let back = tied.distance(&b, &a, anchored(&a));
+        let back = tied.distance_once(&b, &a, anchored(&a));
         if back.is_some_and(|back| back + i128::from(distance) > 0) {
             return false;
         }
