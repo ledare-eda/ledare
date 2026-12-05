@@ -222,6 +222,48 @@ fn regions_swept_by_x_are_those_of_every_pair() {
 }
 
 #[test]
+fn regions_scales_to_100k_same_x_abutting_strips_and_disjoint_stacks() {
+    let mut lcg = Lcg(99);
+    for _ in 0..80 {
+        let n = 65 + lcg.below(45);
+        let rects: Vec<Rect> = (0..n).map(|_| lcg.rect(0, 60)).collect();
+        let mut first: Vec<usize> = (0..rects.len()).collect();
+        loop {
+            let mut moved = false;
+            for i in 0..rects.len() {
+                for j in 0..rects.len() {
+                    if rects[i].touches(&rects[j]) && first[j] < first[i] {
+                        first[i] = first[j];
+                        moved = true;
+                    }
+                }
+            }
+            if !moved {
+                break;
+            }
+        }
+        let mut groups: Vec<Vec<usize>> = Vec::new();
+        for i in 0..rects.len() {
+            match groups.iter_mut().find(|g| first[g[0]] == first[i]) {
+                Some(group) => group.push(i),
+                None => groups.push(vec![i]),
+            }
+        }
+        assert_eq!(regions(&rects), groups);
+    }
+
+    let n = 100_000i64;
+    let abutting: Vec<Rect> = (0..n).map(|i| r(0, i, 100, i + 1)).collect();
+    let groups = regions(&abutting);
+    assert_eq!(groups.len(), 1);
+    assert_eq!(groups[0].len(), n as usize);
+
+    let disjoint: Vec<Rect> = (0..n).map(|i| r(0, 2 * i, 100, 2 * i + 1)).collect();
+    let d_groups = regions(&disjoint);
+    assert_eq!(d_groups.len(), n as usize);
+}
+
+#[test]
 fn a_regions_part_is_its_first_rectangle() {
     let wells = Region::new(vec![
         r(200, 0, 300, 100),

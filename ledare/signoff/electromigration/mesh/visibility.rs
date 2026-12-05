@@ -12,6 +12,7 @@ use std::collections::HashMap;
 use geometry::Rect;
 
 use super::DiagonalBudget;
+use super::strip_bvh::sort_step_cost;
 use crate::Raised;
 use crate::exact::{
     Ray, S384, U384, binary_search_steps, bvh_build_steps, cmp_ray, cmp_signed_prod, mul_u65_u65,
@@ -942,11 +943,8 @@ fn collect_strip_portals_and_corners(
         }
     }
     for list in [&mut nw_out, &mut se_out, &mut sw_out, &mut ne_out] {
-        sort_budgeted_by(
-            list,
-            |c1, c2| c1.a.cmp(&c2.a).then_with(|| c1.b.cmp(&c2.b)),
-            || budget.take_step(),
-        )?;
+        budget.take_steps(sort_step_cost(list.len()))?;
+        list.sort_unstable_by(|c1, c2| c1.a.cmp(&c2.a).then_with(|| c1.b.cmp(&c2.b)));
     }
     Ok((
         portals,
@@ -987,9 +985,11 @@ impl TrapezoidMap {
             uy.push(r.y0);
             uy.push(r.y1);
         }
-        sort_budgeted_by(&mut ux, Ord::cmp, || budget.take_step())?;
+        budget.take_steps(sort_step_cost(ux.len()))?;
+        ux.sort_unstable();
         ux.dedup();
-        sort_budgeted_by(&mut uy, Ord::cmp, || budget.take_step())?;
+        budget.take_steps(sort_step_cost(uy.len()))?;
+        uy.sort_unstable();
         uy.dedup();
 
         let gx: Vec<(usize, i128)> = ux
@@ -1020,18 +1020,12 @@ impl TrapezoidMap {
             by_b1.entry(b1).or_default().push(tid);
         }
         for list in by_b0.values_mut() {
-            sort_budgeted_by(
-                list,
-                |&t1, &t2| traps[t1].a0.cmp(&traps[t2].a0),
-                || budget.take_step(),
-            )?;
+            budget.take_steps(sort_step_cost(list.len()))?;
+            list.sort_unstable_by(|&t1, &t2| traps[t1].a0.cmp(&traps[t2].a0));
         }
         for list in by_b1.values_mut() {
-            sort_budgeted_by(
-                list,
-                |&t1, &t2| traps[t1].a0.cmp(&traps[t2].a0),
-                || budget.take_step(),
-            )?;
+            budget.take_steps(sort_step_cost(list.len()))?;
+            list.sort_unstable_by(|&t1, &t2| traps[t1].a0.cmp(&traps[t2].a0));
         }
 
         let (portals, corners) =

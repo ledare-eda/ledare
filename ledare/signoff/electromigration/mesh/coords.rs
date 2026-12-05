@@ -1219,15 +1219,13 @@ impl LocalCellBvh {
     }
 
     /// Budgeted variant of [`Self::collect_overlapping`], charging both BVH
-    /// node visits and emitted cell indices per BFS level before appending or
-    /// materializing the next level, distinguishing spatial visit exhaustion
-    /// from candidate-hit exhaustion.
+    /// node visits and inspected leaf candidates to `visits_left` per BFS level
+    /// before appending or materializing the next level.
     pub(crate) fn collect_overlapping_budgeted(
         &self,
         query: &[f64; 4],
         out: &mut Vec<usize>,
         visits_left: &mut usize,
-        hits_left: &mut usize,
     ) -> Result<(), crate::footprint::OverlapBudgetExceeded> {
         if self.nodes.is_empty() {
             return Ok(());
@@ -1239,6 +1237,7 @@ impl LocalCellBvh {
         let mut level = vec![0usize];
         while !level.is_empty() {
             let mut leaf_hits = 0usize;
+            let mut leaf_extra = 0usize;
             let mut next_count = 0usize;
             for &idx in &level {
                 let node = &self.nodes[idx];
@@ -1246,16 +1245,18 @@ impl LocalCellBvh {
                     continue;
                 }
                 if node.is_leaf {
-                    leaf_hits = leaf_hits.saturating_add(node.len as usize);
+                    let len = node.len as usize;
+                    leaf_hits = leaf_hits.saturating_add(len);
+                    leaf_extra = leaf_extra.saturating_add(len.saturating_sub(1));
                 } else {
                     next_count = next_count.saturating_add(node.len as usize);
                 }
             }
-            if leaf_hits > *hits_left {
-                *hits_left = 0;
-                return Err(crate::footprint::OverlapBudgetExceeded::Pairs);
+            if leaf_extra > *visits_left {
+                *visits_left = 0;
+                return Err(crate::footprint::OverlapBudgetExceeded::Visits);
             }
-            *hits_left -= leaf_hits;
+            *visits_left -= leaf_extra;
             if leaf_hits > 0 {
                 out.reserve(leaf_hits);
                 for &idx in &level {

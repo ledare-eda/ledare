@@ -32,7 +32,7 @@ use geometry::Rect;
 use self::clip::{FaceGeom, clip_and_build_mesh};
 pub use self::coords::MeshSize;
 use self::coords::{CoordSpace, Dyadic, ExactCoord, LineKey, LocalCell, LocalCellBvh};
-use self::discovery::{DiagonalCut, find_diagonals_from_h_strips};
+use self::discovery::{DiagonalCut, find_diagonals_from_union};
 pub(crate) use self::ortho::{BuiltOrthoSection, OrthoBudget, RootGraph, extract_ortho_sections};
 pub use self::ortho::{MOST_ORTHO_STEPS, MOST_SECTION_FACES};
 pub use self::quadtree::{MOST_QUADTREE_NODES, RootAnchorOverride};
@@ -590,8 +590,9 @@ impl Mesh {
             .expect("unlimited at_exact")
     }
 
-    /// Budgeted variant of [`Self::over`], charging both BVH node visits and
-    /// candidate cell hits before filtering exact piece-local overlaps.
+    /// Budgeted variant of [`Self::over`], charging BVH traversal and candidate
+    /// inspection to `visits_left` and charging `hits_left` only for exact
+    /// piece-local overlapping cells.
     pub(crate) fn over_budgeted(
         &self,
         rect: &Rect,
@@ -619,12 +620,17 @@ impl Mesh {
             &[rx0 - pad, ry0 - pad, rx1 + pad, ry1 + pad],
             &mut cands,
             visits_left,
-            hits_left,
         )?;
-        let mut found: Vec<usize> = cands
-            .into_iter()
-            .filter(|&k| self.local_cells[k].overlaps_world_rect(rect, &self.space))
-            .collect();
+        let mut found = Vec::new();
+        for k in cands {
+            if self.local_cells[k].overlaps_world_rect(rect, &self.space) {
+                if *hits_left == 0 {
+                    return Err(crate::footprint::OverlapBudgetExceeded::Pairs);
+                }
+                *hits_left -= 1;
+                found.push(k);
+            }
+        }
         found.sort_unstable();
         Ok(found)
     }
@@ -765,8 +771,8 @@ pub(crate) fn meshed_raw_from_union(
     let leaves = qt.leaves.len();
     let clipped = clip_and_build_mesh(&qt, &features, most, sections.has_sections())?;
 
-    let diagonals = find_diagonals_from_h_strips(&union.h_strips, sections, budget).map_err(
-        |err| match err {
+    let diagonals =
+        find_diagonals_from_union(&union, sections, budget).map_err(|err| match err {
             Raised::Memory(message) => MeshError::Memory(MeshMemoryError::Diagonal {
                 message,
                 bound: union.bound,
@@ -775,8 +781,7 @@ pub(crate) fn meshed_raw_from_union(
                 mesh: Some(PieceMeshCounts::from_mesh(&clipped.mesh, leaves)),
             }),
             other => MeshError::Raised(other),
-        },
-    )?;
+        })?;
 
     Ok(RawMesh {
         mesh: clipped.mesh,

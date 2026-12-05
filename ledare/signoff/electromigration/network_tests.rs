@@ -2841,10 +2841,10 @@ fn attachment_distinguishes_visit_and_contact_budget_refusals() {
         bar_mesh.over_budgeted(&rect(0, 0, 400, 100), &mut v0, &mut h10),
         Err(crate::footprint::OverlapBudgetExceeded::Visits)
     );
-    let mut v10 = 10usize;
+    let mut v100 = 100usize;
     let mut h3 = 3usize;
     assert_eq!(
-        bar_mesh.over_budgeted(&rect(0, 0, 400, 100), &mut v10, &mut h3),
+        bar_mesh.over_budgeted(&rect(0, 0, 400, 100), &mut v100, &mut h3),
         Err(crate::footprint::OverlapBudgetExceeded::Pairs)
     );
 
@@ -2926,4 +2926,73 @@ fn attachment_distinguishes_visit_and_contact_budget_refusals() {
         let expected_hit = query == rect(22, 2, 28, 8);
         assert_eq!(baseline.unwrap().0, expected_hit, "query={query:?}");
     }
+
+    // 6. Edge-touching neighbor cells from the padded BVH query spend only
+    //    the visit budget, never the face-contact budget: two adjacent unit
+    //    cells with a face over only the first succeed at `contact_limit = 1`.
+    let two_cell = Cell {
+        shapes: vec![shape("m1", rect(0, 0, 2, 1), "a")],
+        pins: Vec::new(),
+        faces: vec![Face {
+            key: 1,
+            plate: 0,
+            layer: "m1".into(),
+            rect: rect(0, 0, 1, 1),
+        }],
+    };
+    let mut unit_rules = rules.clone();
+    unit_rules.min_width_nm.insert("m1".to_string(), 1);
+    let region_of_two = regions(&two_cell.shapes);
+    let mut c_left = MOST_CELLS;
+    let mut d_budget = DiagonalBudget::default();
+    let mut b_edge = Builder::new(
+        "a",
+        &two_cell,
+        vec![0],
+        &region_of_two,
+        Vec::new(),
+        &unit_rules,
+        &implants,
+        MeshSize::Unbounded,
+        1.0,
+        two_cell.faces.iter().collect(),
+        LayerSections::None,
+        None,
+        &mut c_left,
+        &mut d_budget,
+    )
+    .expect("two-cell builder");
+    assert_eq!(b_edge.meshes["m1"][0].0.mesh.cells.len(), 2);
+    b_edge.face_visit_limit = 100;
+    b_edge.face_contact_limit = 1;
+    let net_edge = b_edge
+        .build(&mut d_budget)
+        .expect("edge-touching neighbor cell must not spend contact budget");
+    assert_eq!(net_edge.contacts.len(), 1);
+    assert_eq!(net_edge.contacts[0].1.len(), 1);
+
+    // 7. Per-layer minimum-visit pre-check refuses guaranteed over-budget pin
+    //    inputs before allocating per-pin feature tables or owner storage.
+    let wire_layers = vec![("m1", vec![0usize])];
+    let valid_pin = Pin {
+        net: "a".into(),
+        layer: "m1".into(),
+        rect: rect(0, 0, 10, 10),
+    };
+    let five_pins = vec![&valid_pin; 5];
+    assert!(
+        check_layer_feature_visit_minima("a", &wire_layers, &[], &five_pins, 20).is_ok(),
+        "5 valid pins require 20 visits and must fit limit=20"
+    );
+    let Err(Raised::Memory(pre_msg)) =
+        check_layer_feature_visit_minima("a", &wire_layers, &[], &five_pins, 19)
+    else {
+        panic!("5 valid pins (20 minimum visits) must refuse at limit=19");
+    };
+    assert!(
+        pre_msg.contains("piece-pin assignment")
+            && pre_msg.contains("too many spatial visits (more than 19 visits)"),
+        "unexpected pre-check diagnostic: {pre_msg}"
+    );
+    const { assert!((MOST_ENTRIES / 4 + 1) * 4 > MOST_ENTRIES) };
 }

@@ -5061,14 +5061,21 @@ and 270° concave corners) under explicit pre-allocation budgets
   orientation-symmetric multi-pin and pin-`Face` splitting (splitting both axes
   into 4 equal child squares on square ties), and
   `divisions(long, short, aspect)` without the `h_fine` sliver floor.
-  Axis-aligned over-limit wire grouping (`measuring.rs::wires`) replaces
-  pairwise active-run scanning with a worst-case
-  `O((N + R) log M (log M + log N))` longitudinal sweep combining a lazy
-  min-cover `WireGapTree` (tracking each transverse interval's latest `0 -> 1`
-  metal-cover start in `O(log M)` per rectangle event) and a 4-class canonical
-  segment tree (`contained`, `covering`, `overhang_left`, `overhang_right`)
-  budgeted by `MOST_WIRE_GROUP_OPS`, so wide combs, disjoint islands, C-shapes,
-  alternating checkerboards, and staggered stubbed spines stay sub-quadratic.
+  Axis-aligned over-limit wire grouping (`measuring.rs::wires`) computes the
+  exact symmetric connected components of the unbroken-metal transverse-overlap
+  graph in worst-case `O((N + R) log M log^2 N)` time via an exact equal-`at`
+  interval-overlap pass plus a longitudinal sweep combining a lazy min-cover
+  `WireGapTree` (tracking each transverse interval's latest `0 -> 1` metal-cover
+  start in `O(log M)` per rectangle event) and a 4-class canonical segment tree
+  (`contained` using small-to-large merged `ContainedStack`s, `covering`
+  retaining the latest matched cover per canonical node, and `overhang_left` /
+  `overhang_right` using small-to-large merged Pareto `(at, span)` stacks)
+  budgeted by `MOST_WIRE_GROUP_OPS`, eliminating directional fork retirement
+  while keeping wide combs, disjoint islands, C-shapes, alternating
+  checkerboards, and staggered stubbed spines sub-quadratic. Connected piece
+  discovery (`geometry::regions`) uses two symmetric `O(N log N)` sweep-line
+  passes over a lazy-pruned touch segment tree instead of pairwise active-window
+  scanning.
 - *Refinement rules, fixed halos, `D_4`-symmetric BVHs, and 2:1 balancing
   (`W_FACTOR = 4`, `K = 3`):* Every piece-local and per-layer spatial BVH
   (`StripBvh`, `Point2dBvh`, `LocalRectBvh`, `LocalCellBvh`, `SpecialTree`,
@@ -5143,8 +5150,11 @@ and 270° concave corners) under explicit pre-allocation budgets
   level-by-level `any_overlapping_budgeted` checks for pin-rectangle coverage
   and metered `Mesh::at_exact_budgeted` lookups for pin exits, avoiding
   bucket-index scans across broad faces and bounding-box rescans across nested
-  disconnected rings), distinguishing spatial visit exhaustion from face-cell
-  contact exhaustion against `MOST_ENTRIES`.
+  disconnected rings), pre-checking irreducible per-layer assignment visit
+  minima before allocating per-feature index lists or owner maps and charging
+  padded cell-BVH candidate inspection to the spatial visit budget while
+  charging the face-cell contact budget only for exact piece-local overlaps
+  against `MOST_ENTRIES`.
 - *Final-root orthogonal cross-sections and conservative diagonal pruning:*
   Natural collinear edge-to-edge chains and critical-coordinate chords (`∂U`,
   `∂B_k`, `∂F_k`, and pin coordinates) are extracted on the final electrical
@@ -5175,26 +5185,29 @@ and 270° concave corners) under explicit pre-allocation budgets
   boundary-incident cells always win over non-incident cells across empty space
   or under reflection without rescanning hanging neighbors), and charges every
   stored copy of `SectionEnds` (including both variants of a tied `poly`
-  diagonal) to the face budget. Diagonal candidates discovered directly on
-  `H_strips` are finalized on the final root graph using line-straddling BVH
-  queries, whole-section `{D_L, D_H}` tie handling (charging `max(|D_L|, |D_H|)`
-  on collapsed pairs), and conservative KCL pruning (`OrthoSplitPruner` over
-  `SourcedTree`—querying only the closed `[win_lo, win_hi]` window of each
-  candidate split directly from `StripBvh` and checking diagonal corner
-  neighbors against `OutsideSide::Ambiguous` under per-probe caps of
-  `MAX_SPLIT_PROBE_VISITS = 4,096` with no full-line chord cache, summing each
-  chord's exact `Span::Axis::length()`, expanding boundary queries across
-  single-cell source-free straddlers at the split line's endpoints, applying
-  `multi_factor` conservatively across orthogonal-split cutsets, capping per-
-  diagonal `SourcedTree` node and merged-root member inspections at
-  `MAX_SPLIT_MEMBER_VISITS = 4,096`, and gating on orientation-invariant
-  piece-level cardinality pre-checks—and `WitnessIndex` exact `±∂_G(R)`
-  certificates, both strictly isolated from `DiagonalBudget`). Per-layer `Face`
-  and pin-exit assignment maps each feature directly onto its owning pieces via
-  a `D_4`-symmetric tagged `WorldRectBvh` using level-by-level BFS distinct-tag
-  deduplication under `MOST_ENTRIES` visit and pair caps, avoiding quadratic
-  bounding-box scans across nested disconnected rings while keeping refusal
-  thresholds invariant across rotations and reflections.
+  diagonal) to the face budget. Diagonal candidates discovered via
+  `find_diagonals_from_union` (selecting the smaller of `H_strips`/`V_strips`,
+  evaluating both symmetrically on ties, and using order-independent
+  `sort_step_cost` charges so discovery budget stays `D_4`- and
+  transpose-invariant) are finalized on the final root graph using
+  line-straddling BVH queries, whole-section `{D_L, D_H}` tie handling (charging
+  `max(|D_L|, |D_H|)` on collapsed pairs), and conservative KCL pruning
+  (`OrthoSplitPruner` over `SourcedTree`—querying only the closed
+  `[win_lo, win_hi]` window of each candidate split directly from `StripBvh` and
+  checking diagonal corner neighbors against `OutsideSide::Ambiguous` under
+  per-probe caps of `MAX_SPLIT_PROBE_VISITS = 4,096` with no full-line chord
+  cache, summing each chord's exact `Span::Axis::length()`, expanding boundary
+  queries across single-cell source-free straddlers at the split line's
+  endpoints, applying `multi_factor` conservatively across orthogonal-split
+  cutsets, capping per- diagonal `SourcedTree` node and merged-root member
+  inspections at `MAX_SPLIT_MEMBER_VISITS = 4,096`, and gating on
+  orientation-invariant piece-level cardinality pre-checks—and `WitnessIndex`
+  exact `±∂_G(R)` certificates, both strictly isolated from `DiagonalBudget`).
+  Per-layer `Face` and pin-exit assignment maps each feature directly onto its
+  owning pieces via a `D_4`-symmetric tagged `WorldRectBvh` using level-by-level
+  BFS distinct-tag deduplication under `MOST_ENTRIES` visit and pair caps,
+  avoiding quadratic bounding-box scans across nested disconnected rings while
+  keeping refusal thresholds invariant across rotations and reflections.
 
 *Coarse ceiling and baseline qualification rationale:* `K = 3` (`W_FACTOR = 4`)
 is chosen over `K = 4` for tighter coarsening bounds and smaller root-anchor

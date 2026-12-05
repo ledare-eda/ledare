@@ -5612,41 +5612,41 @@ fn over_limit_wire_grouping_handles_many_disjoint_teeth_islands_stubbed_spine_an
             index.add(k, r).expect("index add");
         }
         for axis in [Axis::X, Axis::Y] {
-            let mut on: Vec<(usize, f64, i64, i64)> = (0..sections.len())
+            let on: Vec<(usize, f64, i64, i64)> = (0..sections.len())
                 .filter_map(|i| match sections[i].span {
                     Span::Axis {
                         axis: a,
                         at,
                         low,
                         high,
-                    } if a == axis => Some((i, at, low, high)),
+                    } if a == axis && high > low => Some((i, at, low, high)),
                     _ => None,
                 })
                 .collect();
-            on.sort_by(|a, b| {
-                a.1.partial_cmp(&b.1)
-                    .unwrap_or(std::cmp::Ordering::Equal)
-                    .then_with(|| a.2.cmp(&b.2))
-            });
-            let mut runs: Vec<(usize, f64, i64, i64)> = Vec::new();
-            for (i, at, low_i, high_i) in on {
-                let mut joined = Vec::new();
-                for &(j, last_at, last_low, last_high) in &runs {
-                    let (low, high) = (low_i.max(last_low), high_i.min(last_high));
+            for a in 0..on.len() {
+                for b in (a + 1)..on.len() {
+                    let (i, at_i, low_i, high_i) = on[a];
+                    let (j, at_j, low_j, high_j) = on[b];
+                    let (low, high) = (low_i.max(low_j), high_i.min(high_j));
+                    if high <= low {
+                        continue;
+                    }
+                    let (first, last) = if at_i <= at_j {
+                        (at_i, at_j)
+                    } else {
+                        (at_j, at_i)
+                    };
                     let strip = Strip {
                         axis,
-                        first: last_at,
-                        last: at,
+                        first,
+                        last,
                         low,
                         high,
                     };
-                    if high > low && covered(rects, &index, &strip) {
+                    if covered(rects, &index, &strip) {
                         sets.union(i, j);
-                        joined.push(j);
                     }
                 }
-                runs.retain(|&(j, _, _, _)| !joined.contains(&j));
-                runs.push((i, at, low_i, high_i));
             }
         }
         let mut order = Vec::new();
@@ -5722,22 +5722,110 @@ fn over_limit_wire_grouping_handles_many_disjoint_teeth_islands_stubbed_spine_an
         "C-shape + equal-at nested parity mismatch"
     );
     // Nested equal-`at` spans without metal (`A=[0,10], B=[1,5], C=[6,12]` at x=5):
-    // B joins A and removes A, so C must stay separate from {A, B}.
+    // B overlaps A and C overlaps A, so all three form one wire independent of
+    // Y-reflection or input order.
     let nested_same_at = vec![
         ax(Axis::X, 5.0, 0, 10),
         ax(Axis::X, 5.0, 1, 5),
         ax(Axis::X, 5.0, 6, 12),
     ];
-    assert_eq!(
-        run_sweep(&[], nested_same_at.clone()),
-        vec![vec![0, 1], vec![2]]
-    );
+    assert_eq!(run_sweep(&[], nested_same_at.clone()), vec![vec![0, 1, 2]]);
     assert_eq!(
         run_sweep(&[], nested_same_at.clone()),
         brute_wires(&[], &nested_same_at)
     );
 
-    // 2. 200 randomized multi-axis cases against the brute-force `covered()` oracle.
+    // Fork reflection invariance: `[0,0,3,6] ∪ [3,0,8,2] ∪ [3,4,8,8]` with
+    // `A=(1,[0,6])`, `B=(4,[4,8])`, `C=(7,[0,2])` must form one wire in all 8
+    // `D_4` orientations (never retiring `A` before `C` arrives).
+    let d4_rect = |r: Rect, op: usize| -> Rect {
+        let mut pts = [(r.x0, r.y0), (r.x1, r.y1)];
+        for (x, y) in &mut pts {
+            if op & 4 != 0 {
+                *x = 32 - *x;
+            }
+            for _ in 0..(op & 3) {
+                let (nx, ny) = (32 - *y, *x);
+                *x = nx;
+                *y = ny;
+            }
+        }
+        rect(
+            pts[0].0.min(pts[1].0),
+            pts[0].1.min(pts[1].1),
+            pts[0].0.max(pts[1].0),
+            pts[0].1.max(pts[1].1),
+        )
+    };
+    let d4_sec = |s: &Section, op: usize| -> Section {
+        let Span::Axis {
+            axis,
+            at,
+            low,
+            high,
+        } = s.span
+        else {
+            panic!("axis section");
+        };
+        let (mut ax_cur, mut at_cur, mut lo_cur, mut hi_cur) = (axis, at, low, high);
+        if op & 4 != 0 {
+            match ax_cur {
+                Axis::X => at_cur = 32.0 - at_cur,
+                Axis::Y => {
+                    let (nl, nh) = (32 - hi_cur, 32 - lo_cur);
+                    lo_cur = nl;
+                    hi_cur = nh;
+                }
+            }
+        }
+        for _ in 0..(op & 3) {
+            match ax_cur {
+                Axis::X => {
+                    ax_cur = Axis::Y;
+                    let new_at = at_cur;
+                    let (nl, nh) = (32 - hi_cur, 32 - lo_cur);
+                    at_cur = new_at;
+                    lo_cur = nl;
+                    hi_cur = nh;
+                }
+                Axis::Y => {
+                    ax_cur = Axis::X;
+                    let new_at = 32.0 - at_cur;
+                    at_cur = new_at;
+                }
+            }
+        }
+        ax(ax_cur, at_cur, lo_cur, hi_cur)
+    };
+    let fork_rects = [rect(0, 0, 3, 6), rect(3, 0, 8, 2), rect(3, 4, 8, 8)];
+    let fork_secs = [
+        ax(Axis::X, 1.0, 0, 6),
+        ax(Axis::X, 4.0, 4, 8),
+        ax(Axis::X, 7.0, 0, 2),
+    ];
+    for op in 0..8 {
+        let tr: Vec<Rect> = fork_rects.iter().map(|&r| d4_rect(r, op)).collect();
+        let ts: Vec<Section> = fork_secs.iter().map(|s| d4_sec(s, op)).collect();
+        assert_eq!(
+            run_sweep(&tr, ts),
+            vec![vec![0, 1, 2]],
+            "fork wire grouping drifted under D_4 op={op}"
+        );
+    }
+
+    // Contained narrow bridge surviving a notch on a wider cover:
+    // `R=(1,[2,4])`, `S=(2,[0,8])`, `T=(3,[0,8])` with metal missing on
+    // `[2,3]×[0,2]` connects `R ~ S` and `R ~ T` into one wire.
+    let notch_rects = vec![rect(0, 0, 2, 8), rect(2, 2, 4, 8)];
+    let notch_secs = vec![
+        ax(Axis::X, 1.0, 2, 4),
+        ax(Axis::X, 2.0, 0, 8),
+        ax(Axis::X, 3.0, 0, 8),
+    ];
+    assert_eq!(run_sweep(&notch_rects, notch_secs), vec![vec![0, 1, 2]]);
+
+    // 2. 200 randomized multi-axis cases against the exact symmetric all-pairs
+    //    `covered()` oracle, plus X/Y reflection and 90-degree rotation parity.
     let mut seed: u64 = 0x51A0_9988_7766_5544;
     let mut next_u64 = || -> u64 {
         seed ^= seed << 13;
@@ -5768,11 +5856,21 @@ fn over_limit_wire_grouping_handles_many_disjoint_teeth_islands_stubbed_spine_an
             let hi = lo + 1 + (next_u64() % 10) as i64;
             secs.push(ax(axis, at, lo, hi));
         }
+        let expected = brute_wires(&rects, &secs);
         assert_eq!(
             run_sweep(&rects, secs.clone()),
-            brute_wires(&rects, &secs),
+            expected,
             "randomized wire grouping mismatch on case {case}"
         );
+        for op in [1usize, 4, 6] {
+            let tr: Vec<Rect> = rects.iter().map(|&r| d4_rect(r, op)).collect();
+            let ts: Vec<Section> = secs.iter().map(|s| d4_sec(s, op)).collect();
+            assert_eq!(
+                run_sweep(&tr, ts),
+                expected,
+                "wire grouping drifted under D_4 op={op} on case {case}"
+            );
+        }
     }
 
     // 3. Large adversarial stress geometries (all subquadratic):

@@ -1352,15 +1352,16 @@ struct Builder<'a> {
     rules: &'a Rules,
     implants: &'a Index,
     faces: Vec<&'a Face>,
-    /// Owning piece indices on `faces[fi].layer` for each `fi` in `0..faces.len()`,
-    /// recorded directly during per-layer drawn-shape BVH feature assignment.
-    face_pieces: Vec<Vec<usize>>,
-    /// Whether `pins[pi].rect` overlaps any drawn shape on `pins[pi].layer`,
-    /// recorded during per-layer drawn-shape BVH feature assignment.
-    pin_has_under: Vec<bool>,
+    /// Owning piece indices on `faces[fi].layer` for each `fi` whose face
+    /// overlaps at least one drawn shape, recorded during per-layer drawn-shape
+    /// BVH feature assignment.
+    face_pieces: HashMap<usize, Vec<usize>>,
+    /// Pin indices `pi` whose `pins[pi].rect` overlaps at least one drawn shape
+    /// on `pins[pi].layer`, recorded during per-layer drawn-shape BVH assignment.
+    pin_has_under: HashSet<usize>,
     /// Owning piece indices on `pins[pi].layer` for each of `pins[pi]`'s three
     /// exits, recorded during per-layer drawn-shape BVH feature assignment.
-    pin_exit_pieces: Vec<[Vec<usize>; 3]>,
+    pin_exit_pieces: HashMap<usize, [Vec<usize>; 3]>,
     node_layers: Vec<&'a str>,
     /// The wire layers' member shapes, by layer in the order first found.
     rects: Vec<(&'a str, Vec<usize>)>,
@@ -1520,40 +1521,86 @@ fn index_members<'a>(
     Ok(IndexedMembers { node_layers, rects })
 }
 
-type IndexedPinExit = (usize, usize, (i128, i128));
-
 struct LayerFeatures<'a> {
-    faces: HashMap<&'a str, Vec<(usize, Rect)>>,
-    pin_rects: HashMap<&'a str, Vec<(usize, Rect)>>,
-    pin_exits: HashMap<&'a str, Vec<IndexedPinExit>>,
-    pins: HashMap<&'a str, Vec<(i128, i128)>>,
+    faces: HashMap<&'a str, Vec<usize>>,
+    pins: HashMap<&'a str, Vec<usize>>,
 }
 
-/// Groups all `Face` rectangles (paired with their index in `faces`), `Pin`
-/// rectangles, and exact doubled-integer `Pin` exits by wire layer
+/// Pre-checks the irreducible per-layer spatial visit count required by
+/// `assign_layer_features_to_pieces` (`>= 1` visit per non-empty face and
+/// `>= 3 + [non-empty rect]` visits per pin on each populated wire layer)
+/// before allocating per-layer feature index lists or owner maps.
+fn check_layer_feature_visit_minima(
+    net: &str,
+    wire_layers: &[(&str, Vec<usize>)],
+    faces: &[&Face],
+    pins: &[&Pin],
+    limit: usize,
+) -> Result<(), Raised> {
+    if wire_layers.is_empty() || (faces.is_empty() && pins.is_empty()) {
+        return Ok(());
+    }
+    let mut counts: HashMap<&str, (usize, usize, usize, usize)> =
+        HashMap::with_capacity(wire_layers.len());
+    for (layer, ks) in wire_layers {
+        counts.insert(layer, (ks.len(), 0, 0, 0));
+    }
+    for &f in faces {
+        if let Some(entry) = counts.get_mut(&*f.layer) {
+            entry.1 += 1;
+            if f.rect.x0 < f.rect.x1 && f.rect.y0 < f.rect.y1 {
+                entry.3 = entry.3.saturating_add(1);
+            }
+        }
+    }
+    for &p in pins {
+        if let Some(entry) = counts.get_mut(&*p.layer) {
+            entry.2 += 1;
+            let rect_visit = usize::from(p.rect.x0 < p.rect.x1 && p.rect.y0 < p.rect.y1);
+            entry.3 = entry.3.saturating_add(rect_visit + 3);
+        }
+    }
+    for (layer, _) in wire_layers {
+        let (shape_count, face_count, pin_count, min_visits) = counts[layer];
+        if min_visits > limit {
+            if pin_count > 0 {
+                return Err(Raised::Memory(format!(
+                    "net {net}, layer {layer} ({shape_count} shapes, {pin_count} pins, piece-pin \
+                     assignment): too many spatial visits (more than {limit} visits)",
+                )));
+            }
+            return Err(Raised::Memory(format!(
+                "net {net}, layer {layer} ({shape_count} shapes, {face_count} faces, piece-face \
+                 assignment): too many spatial visits (more than {limit} visits)",
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// Groups indices of `Face`s and `Pin`s lying on populated wire layers
 /// unconditionally (independent of `LayerSections`) so sectionless and
 /// sectioned builds produce identical meshes, cells, faces, contacts, and pins.
-fn group_layer_features<'a>(faces: &[&'a Face], pins: &[&'a Pin]) -> LayerFeatures<'a> {
-    let mut by_face: HashMap<&'a str, Vec<(usize, Rect)>> = HashMap::new();
-    let mut by_pin_rect: HashMap<&'a str, Vec<(usize, Rect)>> = HashMap::new();
-    let mut by_pin_exit: HashMap<&'a str, Vec<IndexedPinExit>> = HashMap::new();
-    let mut by_pin: HashMap<&'a str, Vec<(i128, i128)>> = HashMap::new();
+fn group_layer_features<'a>(
+    wire_layers: &[(&'a str, Vec<usize>)],
+    faces: &[&'a Face],
+    pins: &[&'a Pin],
+) -> LayerFeatures<'a> {
+    let populated: HashSet<&str> = wire_layers.iter().map(|(l, _)| *l).collect();
+    let mut by_face: HashMap<&'a str, Vec<usize>> = HashMap::new();
+    let mut by_pin: HashMap<&'a str, Vec<usize>> = HashMap::new();
     for (fi, &f) in faces.iter().enumerate() {
-        by_face.entry(&*f.layer).or_default().push((fi, f.rect));
+        if populated.contains(&*f.layer) {
+            by_face.entry(&*f.layer).or_default().push(fi);
+        }
     }
     for (pi, &p) in pins.iter().enumerate() {
-        by_pin_rect.entry(&*p.layer).or_default().push((pi, p.rect));
-        let exit_entry = by_pin_exit.entry(&*p.layer).or_default();
-        let pin_entry = by_pin.entry(&*p.layer).or_default();
-        for (ei, (_, exact, _)) in pin_exits(&p.rect).into_iter().enumerate() {
-            exit_entry.push((pi, ei, exact));
-            pin_entry.push(exact);
+        if populated.contains(&*p.layer) {
+            by_pin.entry(&*p.layer).or_default().push(pi);
         }
     }
     LayerFeatures {
         faces: by_face,
-        pin_rects: by_pin_rect,
-        pin_exits: by_pin_exit,
         pins: by_pin,
     }
 }
@@ -1710,16 +1757,17 @@ fn assign_layer_features_to_pieces(
     piece_count: usize,
     shape_count: usize,
     layer_shape_bvh: &mesh::WorldRectBvh,
-    layer_faces: &[(usize, Rect)],
-    layer_pin_rects: &[(usize, Rect)],
-    layer_pin_exits: &[IndexedPinExit],
-    face_pieces: &mut [Vec<usize>],
-    pin_has_under: &mut [bool],
-    pin_exit_pieces: &mut [[Vec<usize>; 3]],
+    faces: &[&Face],
+    pins: &[&Pin],
+    layer_faces: &[usize],
+    layer_pins: &[usize],
+    face_pieces: &mut HashMap<usize, Vec<usize>>,
+    pin_has_under: &mut HashSet<usize>,
+    pin_exit_pieces: &mut HashMap<usize, [Vec<usize>; 3]>,
 ) -> Result<AssignedLayerFeatures, Raised> {
     let mut faces_by_piece: Vec<Vec<Rect>> = vec![Vec::new(); piece_count];
     let mut pins_by_piece: Vec<Vec<(i128, i128)>> = vec![Vec::new(); piece_count];
-    if layer_faces.is_empty() && layer_pin_rects.is_empty() && layer_pin_exits.is_empty() {
+    if layer_faces.is_empty() && layer_pins.is_empty() {
         return Ok(AssignedLayerFeatures {
             faces_by_piece,
             pins_by_piece,
@@ -1731,7 +1779,8 @@ fn assign_layer_features_to_pieces(
     let mut hit_pieces = Vec::new();
     let mut stamp = 0usize;
 
-    for &(fi, face) in layer_faces {
+    for &fi in layer_faces {
+        let face = faces[fi].rect;
         stamp += 1;
         hit_pieces.clear();
         layer_shape_bvh
@@ -1755,55 +1804,72 @@ fn assign_layer_features_to_pieces(
                     layer_faces.len(),
                 )),
             })?;
-        hit_pieces.sort_unstable();
-        for &g_idx in &hit_pieces {
-            faces_by_piece[g_idx].push(face);
+        if !hit_pieces.is_empty() {
+            hit_pieces.sort_unstable();
+            for &g_idx in &hit_pieces {
+                faces_by_piece[g_idx].push(face);
+            }
+            face_pieces.insert(fi, hit_pieces.clone());
         }
-        face_pieces[fi].clone_from(&hit_pieces);
     }
 
-    for &(pi, pin_rect) in layer_pin_rects {
-        pin_has_under[pi] = layer_shape_bvh
+    for &pi in layer_pins {
+        let pin_rect = pins[pi].rect;
+        if layer_shape_bvh
             .any_overlapping_budgeted(&pin_rect, &mut visits_left)
             .map_err(|_| {
                 Raised::Memory(format!(
                     "net {net}, layer {layer} ({shape_count} shapes, {} pins, piece-pin \
                      assignment): too many spatial visits (more than {MOST_ENTRIES} visits)",
-                    layer_pin_rects.len(),
+                    layer_pins.len(),
                 ))
-            })?;
+            })?
+        {
+            pin_has_under.insert(pi);
+        }
     }
 
-    for &(pi, ei, (x2, y2)) in layer_pin_exits {
-        stamp += 1;
-        hit_pieces.clear();
-        layer_shape_bvh
-            .collect_distinct_tags_closed_containing_doubled_budgeted(
-                x2,
-                y2,
-                stamp,
-                &mut tag_stamped,
-                &mut visits_left,
-                &mut pairs_left,
-                &mut hit_pieces,
-            )
-            .map_err(|err| match err {
-                footprint::OverlapBudgetExceeded::Visits => Raised::Memory(format!(
-                    "net {net}, layer {layer} ({shape_count} shapes, {} pin exits, piece-pin \
-                     assignment): too many spatial visits (more than {MOST_ENTRIES} visits)",
-                    layer_pin_exits.len(),
-                )),
-                footprint::OverlapBudgetExceeded::Pairs => Raised::Memory(format!(
-                    "net {net}, layer {layer} ({shape_count} shapes, {} pin exits, piece-pin \
-                     assignment): too many piece-pin hits (more than {MOST_ENTRIES} entries)",
-                    layer_pin_exits.len(),
-                )),
-            })?;
-        hit_pieces.sort_unstable();
-        for &g_idx in &hit_pieces {
-            pins_by_piece[g_idx].push((x2, y2));
+    let exit_count = layer_pins.len().saturating_mul(3);
+    for &pi in layer_pins {
+        let mut exits: [Vec<usize>; 3] = Default::default();
+        let mut any_hit = false;
+        for (ei, (_, (x2, y2), _)) in pin_exits(&pins[pi].rect).into_iter().enumerate() {
+            stamp += 1;
+            hit_pieces.clear();
+            layer_shape_bvh
+                .collect_distinct_tags_closed_containing_doubled_budgeted(
+                    x2,
+                    y2,
+                    stamp,
+                    &mut tag_stamped,
+                    &mut visits_left,
+                    &mut pairs_left,
+                    &mut hit_pieces,
+                )
+                .map_err(|err| match err {
+                    footprint::OverlapBudgetExceeded::Visits => Raised::Memory(format!(
+                        "net {net}, layer {layer} ({shape_count} shapes, {exit_count} pin exits, \
+                         piece-pin assignment): too many spatial visits (more than {MOST_ENTRIES} \
+                         visits)",
+                    )),
+                    footprint::OverlapBudgetExceeded::Pairs => Raised::Memory(format!(
+                        "net {net}, layer {layer} ({shape_count} shapes, {exit_count} pin exits, \
+                         piece-pin assignment): too many piece-pin hits (more than {MOST_ENTRIES} \
+                         entries)",
+                    )),
+                })?;
+            if !hit_pieces.is_empty() {
+                hit_pieces.sort_unstable();
+                for &g_idx in &hit_pieces {
+                    pins_by_piece[g_idx].push((x2, y2));
+                }
+                exits[ei].clone_from(&hit_pieces);
+                any_hit = true;
+            }
         }
-        pin_exit_pieces[pi][ei].clone_from(&hit_pieces);
+        if any_hit {
+            pin_exit_pieces.insert(pi, exits);
+        }
     }
 
     Ok(AssignedLayerFeatures {
@@ -1959,8 +2025,8 @@ impl<'a> Builder<'a> {
     ) -> Result<Builder<'a>, Raised> {
         let shapes = &cell.shapes;
         let indexed = index_members(net, shapes, &members, rules)?;
-        let features = group_layer_features(&faces, &pins);
-        let pin_count = pins.len();
+        check_layer_feature_visit_minima(net, &indexed.rects, &faces, &pins, MOST_ENTRIES)?;
+        let features = group_layer_features(&indexed.rects, &faces, &pins);
         let mut builder = Builder {
             net,
             shapes,
@@ -1969,9 +2035,9 @@ impl<'a> Builder<'a> {
             pins,
             rules,
             implants,
-            face_pieces: vec![Vec::new(); faces.len()],
-            pin_has_under: vec![false; pin_count],
-            pin_exit_pieces: vec![[Vec::new(), Vec::new(), Vec::new()]; pin_count],
+            face_pieces: HashMap::new(),
+            pin_has_under: HashSet::new(),
+            pin_exit_pieces: HashMap::new(),
             faces,
             node_layers: indexed.node_layers,
             rects: Vec::new(),
@@ -2526,20 +2592,9 @@ impl<'a> Builder<'a> {
             })
             .collect();
         let layer_faces = features.faces.get(layer).map(Vec::as_slice).unwrap_or(&[]);
-        let layer_pin_rects = features
-            .pin_rects
-            .get(layer)
-            .map(Vec::as_slice)
-            .unwrap_or(&[]);
-        let layer_pin_exits = features
-            .pin_exits
-            .get(layer)
-            .map(Vec::as_slice)
-            .unwrap_or(&[]);
         let layer_pins = features.pins.get(layer).map(Vec::as_slice).unwrap_or(&[]);
 
-        let need_assign =
-            !layer_faces.is_empty() || !layer_pin_rects.is_empty() || !layer_pin_exits.is_empty();
+        let need_assign = !layer_faces.is_empty() || !layer_pins.is_empty();
         let need_shape_map = !candidate_arrays.is_empty() || need_assign;
         let shape_to_piece = if need_shape_map {
             let mut stp = vec![0usize; piece_rects.len()];
@@ -2567,9 +2622,10 @@ impl<'a> Builder<'a> {
                 groups.len(),
                 piece_rects.len(),
                 &assign_bvh,
+                &self.faces,
+                &self.pins,
                 layer_faces,
-                layer_pin_rects,
-                layer_pin_exits,
+                layer_pins,
                 &mut self.face_pieces,
                 &mut self.pin_has_under,
                 &mut self.pin_exit_pieces,
@@ -2607,7 +2663,15 @@ impl<'a> Builder<'a> {
             );
         }
 
-        let layer_pin_bvh = footprint::ExactPointBvh::build(layer_pins);
+        let layer_pin_coords: Vec<(i128, i128)> = layer_pins
+            .iter()
+            .flat_map(|&pi| {
+                pin_exits(&self.pins[pi].rect)
+                    .into_iter()
+                    .map(|(_, exact, _)| exact)
+            })
+            .collect();
+        let layer_pin_bvh = footprint::ExactPointBvh::build(&layer_pin_coords);
         self.mesh_layer_with_candidates(
             layer,
             &piece_rects,
@@ -3121,7 +3185,7 @@ impl<'a> Builder<'a> {
             let r = face.rect;
             let mut found = Vec::new();
             let layer: &str = &face.layer;
-            let owners = &face_pieces[fi];
+            let owners = face_pieces.get(&fi).map(Vec::as_slice).unwrap_or(&[]);
             let step_cost = owners.len().max(1);
             if step_cost > visits_left {
                 return Err(Raised::Memory(format!(
@@ -3184,12 +3248,14 @@ impl<'a> Builder<'a> {
         let pins = self.pins.clone();
         let pin_has_under = std::mem::take(&mut self.pin_has_under);
         let pin_exit_pieces = std::mem::take(&mut self.pin_exit_pieces);
+        let empty_exits: [Vec<usize>; 3] = Default::default();
         let mut exits = Vec::with_capacity(pins.len());
         for (pi, pin) in pins.iter().enumerate() {
+            let exit_pieces = pin_exit_pieces.get(&pi).unwrap_or(&empty_exits);
             exits.push(self.pin(
                 pin,
-                pin_has_under[pi],
-                &pin_exit_pieces[pi],
+                pin_has_under.contains(&pi),
+                exit_pieces,
                 pins.len(),
                 limit,
                 &mut visits_left,
