@@ -2064,13 +2064,34 @@ fn readers(tests: &[proto::Test], name: &str) -> Vec<proto::Reader> {
     found
 }
 
-/// One figure where `values` agree, else their range.
+/// One figure where `values` agree, else their range: of values in
+/// different units, as a `sweep(...)` axis's or a table's of one dimension
+/// may be, each in the first's unit, where every one converts to it, finite,
+/// else none, as no one figure is them.
 fn ranged(values: &[Value]) -> proto::evaluated::Value {
     let Some(first) = values.first() else {
         return proto::evaluated::Value::Unavailable("no condition".to_string());
     };
-    let same_unit = values.iter().all(|v| v.unit == first.unit);
-    if values.iter().all(|v| v == first) || !same_unit {
+    let mut converted = Vec::with_capacity(values.len());
+    for v in values {
+        if v.unit == first.unit {
+            converted.push(v.clone());
+            continue;
+        }
+        match quantity::convert(v.value, &v.unit, &first.unit) {
+            Ok(value) if value.is_finite() && first.value.is_finite() => {
+                converted.push(Value::new(value, &first.unit));
+            }
+            _ => {
+                return proto::evaluated::Value::Unavailable(format!(
+                    "varies with the condition, in {} and {}, of no one figure in either",
+                    first.unit, v.unit
+                ));
+            }
+        }
+    }
+    let values = converted.as_slice();
+    if values.iter().all(|v| v == first) {
         return proto::evaluated::Value::Fixed(Box::new(figure(first)));
     }
     let low = values

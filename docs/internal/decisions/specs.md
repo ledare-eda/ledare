@@ -3921,24 +3921,43 @@ layout, says "after layout" before layout on a page that holds the check after
 layout, which judges it, and "needs layout" on a page before layout alone, which
 can't tell whether its target has a check after layout (a sweep's variant
 without layout has none), and promises none. Such a line, and any other that its
-check holds nothing of nor any error of its test, takes its limit from its
-expectation where that is one limit at every condition, bounded as the runner
-bounds it (results.rs, `stated_limit`), written as a measured line's limit is
-and, beside the other check's measured line, in that line's unit, so that its
-two stages read alike; a guideline's limit, a functional check, and a bound that
-varies with the condition, that is each key's own or that the view can't
-evaluate keep none, as no one figure is that limit. The limit is set once on the
-line, which the table, the static page and the summary each read, rather than in
-each of them from the spec, which would let them differ. The pages follow the
-layout viewer's fragment rules (layout_library.md, "A GDS file is shown by
-Ledare's unified layout viewer, ..."), and their style and script reach nothing
-of a view that they hold; each fixture's picture is the schematic view of its
-scene alone (schematics.md, "A view of a scene alone, ..."), of which the page
-places a copy where it shows the fixture, a measurement's roles its annotations;
-a net of a fixture that the block's port is on is the block's net of the port's
-name in the page's `ledare:select`, and what a fixture's view selects lights the
-roles that bind it; and a selector names what a page opens with (`--focus`, its
-hash: `results`, a line `test/label` and its condition `test/label@3`,
+check holds nothing of nor any error of its test, states its expectation's limit
+only where the view knows it to be exactly the limit that the runner would
+record of it at every condition, and none elsewhere: a missing limit costs the
+reader a look at the spec, where a wrong one misleads (results.rs,
+`stated_limit`). That is a limit of `at_least`, `at_most`, `between`, `within`
+or `within_relative` whose bounds each evaluate to one finite value at every
+condition, made by the runner's own functions (limits.rs) under the runner's own
+unit rules (recording.rs): a range's bounds in one unit, a tolerance in its
+target's differences, a relative one about a quantity of a true zero and of a
+fraction that converts to a number, a number's unit "1". None is stated of what
+the runner refuses, as an empty range, a negative tolerance or a guideline held
+by a lower bound; of a functional check; nor of a bound that varies with the
+condition, each key's own or one that the view can't evaluate. A bound that
+varies in units of one dimension, as a `sweep(...)` of 500 mV and 1.2 V, is its
+range in the first's unit, never the first value (fill.rs, `ranged`). A limit
+that holds a guideline (`holds`) is its own bound, which `holds` only names
+(signoff.md), and is stated as any other. The line carries the stated limit's
+text, written as a measured line's (`limit_text`), and its bounds
+(`Line.stated_low`, `stated_high`), from which the page's data writes its limit
+in short as a measured line's cells give theirs (results_html.rs,
+`limit_words`), the static page puts its unit in the unit's column, and the
+summary reads the text, so that a row's two stages read alike in each; beside
+the other check's measured line, in that line's unit, where every bound converts
+to it finite, else in its own. The limit is set once on the line, rather than in
+each output from the spec, which would let them differ; and is tested against
+the runner's own record of each shape (results_tests.rs, `stated_alike`). Alone,
+without a measured line, its prefix is its largest bound's, where a measured
+line's is its largest value's. The pages follow the layout viewer's fragment
+rules (layout_library.md, "A GDS file is shown by Ledare's unified layout
+viewer, ..."), and their style and script reach nothing of a view that they
+hold; each fixture's picture is the schematic view of its scene alone
+(schematics.md, "A view of a scene alone, ..."), of which the page places a copy
+where it shows the fixture, a measurement's roles its annotations; a net of a
+fixture that the block's port is on is the block's net of the port's name in the
+page's `ledare:select`, and what a fixture's view selects lights the roles that
+bind it; and a selector names what a page opens with (`--focus`, its hash:
+`results`, a line `test/label` and its condition `test/label@3`,
 `test/label@ss,125` or `test/label@worst`, `test:<test>` its heading open,
 `how:test/label` a line under "How it is measured", and `rest` with "What the
 results rest on" open). There is one view, with results or without: the bench

@@ -1919,21 +1919,22 @@ fn a_test_left_out_before_layout() {
     assert!(!level.checked);
     let page = html::render(&view, &html::Options::default(), true, "results");
     assert!(page.contains(",\"lt\":[\"nominal\"]"), "{page}");
-    // Its limit is the spec's, which the table's Limit column shows, as a
-    // measured line's is written (results.rs, `stated_limit`).
+    // Its limit is the spec's, which the table's Limit column shows, its
+    // unit once, as a measured line's is written (results.rs,
+    // `stated_limit`; results_html.rs, `limit_words`).
     assert!(
         page.contains(
             "{\"t\":\"nominal\",\"l\":\"level\",\"e\":\"level\",\"u\":\"mV\",\"du\":\"mV\",\
-             \"lim\":\"890 mV to 910 mV\",\"w\":-1,"
+             \"lim\":\"890 to 910 mV\",\"w\":-1,"
         ),
         "{page}"
     );
     let alone = crate::live::fallback(&view).into_string();
     assert!(
         alone.contains(
-            "<td class=\"line\">level</td><td>890 mV to 910 mV</td><td class=\"n judged\" \
+            "<td class=\"line\">level</td><td>890 to 910</td><td class=\"n judged\" \
              title=\"Needs the drawn layout, which a check before layout doesn't read\">needs \
-             layout</td>"
+             layout</td><td class=\"n\"></td><td class=\"unit\">mV</td>"
         ),
         "{alone}"
     );

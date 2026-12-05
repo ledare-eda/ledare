@@ -1145,9 +1145,26 @@ fn line_json(
         };
         equal(pair[0].low, pair[1].low) && equal(pair[0].high, pair[1].high)
     });
+    // A line of no measurement, its stated limit's bounds (results.rs,
+    // `stated_limit`), written as a measured line's are, where each
+    // converts to `unit`, finite; else none.
+    let stated = |bound: Option<f64>| -> Option<Option<f64>> {
+        match bound {
+            None => Some(None),
+            Some(b) => converted(b, &line.unit, unit)
+                .filter(|v| v.is_finite())
+                .map(Some),
+        }
+    };
     let limit = match measured.first() {
         Some(cell) if same => limit_words(cell.low.map(value), cell.high.map(value), unit),
         Some(_) => String::new(),
+        None if line.stated_low.is_some() || line.stated_high.is_some() => {
+            match (stated(line.stated_low), stated(line.stated_high)) {
+                (Some(low), Some(high)) => limit_words(low, high, unit),
+                _ => String::new(),
+            }
+        }
         None => display::text(&line.limit),
     };
     let _ = write!(

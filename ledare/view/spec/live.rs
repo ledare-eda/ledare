@@ -469,8 +469,12 @@ pub fn fallback(view: &BenchView) -> Markup {
                     .ok()
                     .and_then(|w| line.cells.get(w))
                     .filter(|c| c.measured);
-                let unit = match (worst, line.unit.as_str()) {
-                    (None, _) | (_, "" | "1" | "deg" | "%") => "",
+                // The unit in its own column, of a measured line or one whose
+                // limit is its expectation's own (results.rs,
+                // `stated_limit`), which reads as a measured line's.
+                let stated = line.stated_low.is_some() || line.stated_high.is_some();
+                let unit = match (worst.is_some() || stated, line.unit.as_str()) {
+                    (false, _) | (_, "" | "1" | "deg" | "%") => "",
                     (_, unit) => unit,
                 };
                 let suffix = format!(" {unit}");

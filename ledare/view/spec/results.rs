@@ -404,63 +404,63 @@ pub(crate) fn limit_text(limit: &Limit, from: &str, unit: &str) -> String {
     }
 }
 
-/// The limit that `e` states, as a measurement records one, and the unit of
-/// its bounds, where it is one limit at every condition: of `at_least`,
-/// `at_most`, `between`, `within` and `within_relative`, each of its bounds
-/// the same at every condition (`Evaluated.fixed`), of two in units that
-/// convert, a tolerance into its target's differences, and bounded as the
-/// runner bounds them (ledare/spec/limits.rs). None of a guideline's limit
-/// (`holds`), of `is_true`, nor of a bound that varies with the condition,
-/// that is each key's own or that the view can't evaluate: no one figure.
+/// The limit that `e` states, and its unit, exactly as the runner records
+/// it of every measurement (ledare/spec/recording.rs, `Stated`), where it
+/// is one limit at every condition: of `at_least`, `at_most`, `between`,
+/// `within` and `within_relative`, each of its bounds the same at every
+/// condition (`Evaluated.fixed`) and finite. Each is made by the runner's
+/// own functions (ledare/spec/limits.rs) under the runner's unit rules: a
+/// range's bounds in one unit, a tolerance in its target's differences
+/// (`difference_unit`, of a level dB, of degC K, else the target's own), a
+/// relative one about a quantity of a true zero and of a fraction that
+/// converts to a number; a number's unit is "1", as the runner's. None
+/// where the runner would refuse it, as of an empty range or a negative
+/// tolerance, or of a limit that holds a guideline (`holds`) and has no
+/// upper bound (`at_least`), which recording refuses; of `is_true`; and of
+/// a bound that varies with the condition, that is each key's own or that
+/// the view can't evaluate: no one figure. A limit that holds a guideline
+/// otherwise is its own bound, which `holds` only names.
 pub(crate) fn stated_limit(e: &proto::Expectation) -> Option<(Limit, String)> {
-    use measurement_rust_proto::ledare::Range;
-    if !e.holds.is_empty() {
-        return None;
-    }
+    use expectations::limits;
     let fixed = |role: &str| -> Option<(f64, &str)> {
         let bound = e.limits.iter().find(|l| l.role == role)?;
         match bound.evaluated.as_option()?.value.as_ref()? {
             proto::evaluated::Value::Fixed(figure) if figure.value.is_finite() => {
-                Some((figure.value, figure.unit.as_str()))
+                // A number is in "1", as the runner's `Figure::quantity`
+                // holds it.
+                let unit = match figure.unit.as_str() {
+                    "" => "1",
+                    unit => unit,
+                };
+                Some((figure.value, unit))
             }
             _ => None,
         }
     };
-    // `value`, of `from`, in `to`: never a number under a unit that it
-    // wasn't converted to.
-    let into = |(value, from): (f64, &str), to: &str| -> Option<f64> {
-        if from == to {
-            return Some(value);
-        }
-        quantity::convert(value, from, to)
-            .ok()
-            .filter(|v| v.is_finite())
-    };
-    let between = |low: f64, high: f64| {
-        limit::Kind::Between(Box::new(Range {
-            low,
-            high,
-            ..Default::default()
-        }))
-    };
-    let (kind, unit) = match e.kind.as_str() {
-        "at_least" => {
+    let (limit, unit) = match e.kind.as_str() {
+        "at_least" if e.holds.is_empty() => {
             let (bound, unit) = fixed("limit")?;
-            (limit::Kind::AtLeast(bound), unit)
+            (limits::at_least(bound), unit)
         }
         "at_most" => {
             let (bound, unit) = fixed("limit")?;
-            (limit::Kind::AtMost(bound), unit)
+            (limits::at_most(bound), unit)
         }
         "between" => {
             let (low, unit) = fixed("low")?;
-            (between(low, into(fixed("high")?, unit)?), unit)
+            let (high, high_unit) = fixed("high")?;
+            if high_unit != unit {
+                return None;
+            }
+            (limits::between(low, high).ok()?, unit)
         }
         "within" => {
             let (target, unit) = fixed("target")?;
-            let differences = quantity::difference_unit(unit).ok()?;
-            let tolerance = into(fixed("tolerance")?, &differences)?;
-            (between(target - tolerance, target + tolerance), unit)
+            let (tolerance, tolerance_unit) = fixed("tolerance")?;
+            if quantity::difference_unit(unit).ok()? != tolerance_unit {
+                return None;
+            }
+            (limits::within(target, tolerance).ok()?, unit)
         }
         "within_relative" => {
             let (target, unit) = fixed("target")?;
@@ -468,44 +468,91 @@ pub(crate) fn stated_limit(e: &proto::Expectation) -> Option<(Limit, String)> {
                 return None;
             }
             let fraction = match fixed("fraction")? {
-                (fraction, "" | "1") => fraction,
-                found => into(found, "1")?,
+                (fraction, "1") => fraction,
+                (fraction, from) => quantity::convert(fraction, from, "1").ok()?,
             };
-            let tolerance = target.abs() * fraction;
-            (between(target - tolerance, target + tolerance), unit)
+            (limits::within_relative(target, fraction).ok()?, unit)
         }
         _ => return None,
     };
-    Some((
-        Limit {
-            kind: Some(kind),
-            ..Default::default()
-        },
-        unit.to_string(),
-    ))
+    let (low, high) = bounds(&limit);
+    if low.into_iter().chain(high).any(|b| !b.is_finite()) {
+        return None;
+    }
+    Some((limit, unit.to_string()))
+}
+
+/// A limit's lower and upper bounds, as a cell holds them.
+fn bounds(limit: &Limit) -> (Option<f64>, Option<f64>) {
+    match &limit.kind {
+        Some(limit::Kind::AtLeast(bound)) => (Some(*bound), None),
+        Some(limit::Kind::AtMost(bound)) => (None, Some(*bound)),
+        Some(limit::Kind::Between(range)) => (Some(range.low), Some(range.high)),
+        None => (None, None),
+    }
+}
+
+/// `limit`'s bounds, of `from`, in `to`, where each converts to a finite
+/// value: never a number under a unit that it wasn't converted to.
+fn bounds_in(limit: &Limit, from: &str, to: &str) -> Option<(Option<f64>, Option<f64>)> {
+    let into = |bound: Option<f64>| -> Option<Option<f64>> {
+        let Some(bound) = bound else {
+            return Some(None);
+        };
+        let value = if from == to {
+            bound
+        } else {
+            quantity::convert(bound, from, to).ok()?
+        };
+        value.is_finite().then_some(Some(value))
+    };
+    let (low, high) = bounds(limit);
+    Some((into(low)?, into(high)?))
 }
 
 /// The unit with the prefix in which a line of `limit`, in `unit`, and of no
 /// measurement is written: that of its largest bound, as `line_unit` writes
 /// a line by its largest value.
 fn stated_unit(limit: &Limit, unit: &str) -> String {
-    let largest = match &limit.kind {
-        Some(limit::Kind::AtLeast(bound) | limit::Kind::AtMost(bound)) => bound.abs(),
-        Some(limit::Kind::Between(range)) => range.low.abs().max(range.high.abs()),
-        None => 0.0,
-    };
+    let (low, high) = bounds(limit);
+    let largest = low
+        .into_iter()
+        .chain(high)
+        .map(f64::abs)
+        .fold(0.0, f64::max);
     if largest == 0.0 || !largest.is_finite() {
         return unit.to_string();
     }
     quantity::with_prefix(largest, unit).1
 }
 
+/// A line's stated limit (`stated_limit`) as the line holds it: its text,
+/// as `limit_text` writes a measured line's, and its bounds, in `unit`,
+/// where each converts to it.
+pub(crate) struct Stated {
+    pub text: String,
+    pub low: Option<f64>,
+    pub high: Option<f64>,
+}
+
+impl Stated {
+    pub(crate) fn of(limit: &Limit, from: &str, unit: &str) -> Option<Stated> {
+        let (low, high) = bounds_in(limit, from, unit)?;
+        Some(Stated {
+            text: limit_text(limit, from, unit),
+            low,
+            high,
+        })
+    }
+}
+
 /// Of each line of one check that the check holds nothing of and whose
 /// limit is its expectation's own (`stated_limit`), its limit and unit
 /// written in the unit of its line in the other check, where that one is
-/// measured in a unit that the limit converts to: so that the two checks of
-/// one line read alike, as the line before layout of a test that needs the
-/// drawn layout and the line after layout that judges it do.
+/// measured in a unit that every bound of the limit converts to, finite:
+/// so that the two checks of one line read alike, as the line before
+/// layout of a test that needs the drawn layout and the line after layout
+/// that judges it do. Else the line keeps its own.
 pub(crate) fn align_stated(
     tests: &[proto::Test],
     before: &mut proto::Results,
@@ -532,10 +579,12 @@ pub(crate) fn align_stated(
             else {
                 continue;
             };
-            if quantity::convert(1.0, &unit, &other.unit).is_err() {
+            let Some(stated) = Stated::of(&limit, &unit, &other.unit) else {
                 continue;
-            }
-            line.limit = limit_text(&limit, &unit, &other.unit);
+            };
+            line.limit = stated.text;
+            line.stated_low = stated.low;
+            line.stated_high = stated.high;
             line.unit = other.unit.clone();
             line.difference_unit = difference_unit(&line.unit);
         }
@@ -1154,11 +1203,15 @@ impl Filler<'_> {
                     }
                 } else {
                     None
-                };
+                }
+                .and_then(|(limit, from)| {
+                    let unit = stated_unit(&limit, &from);
+                    Some((Stated::of(&limit, &from, &unit)?, unit))
+                });
                 let unit = if mixed {
                     String::new()
-                } else if let Some((limit, unit)) = &stated {
-                    stated_unit(limit, unit)
+                } else if let Some((_, unit)) = &stated {
+                    unit.clone()
                 } else {
                     line_unit(&measurements)
                 };
@@ -1250,11 +1303,7 @@ impl Filler<'_> {
                 let limit = summary
                     .and_then(|s| s.worst.as_option())
                     .and_then(|w| w.limit.as_option().map(|l| limit_text(l, &w.unit, &unit)))
-                    .or_else(|| {
-                        stated
-                            .as_ref()
-                            .map(|(limit, from)| limit_text(limit, from, &unit))
-                    })
+                    .or_else(|| stated.as_ref().map(|(stated, _)| stated.text.clone()))
                     .unwrap_or_default();
                 let differences = difference_unit(&unit);
                 let failing = measurements.iter().filter(|m| !m.passed).count();
@@ -1304,6 +1353,8 @@ impl Filler<'_> {
                         Owner::Unowned(why) => why.clone(),
                         Owner::Of(..) => String::new(),
                     },
+                    stated_low: stated.as_ref().and_then(|(s, _)| s.low),
+                    stated_high: stated.as_ref().and_then(|(s, _)| s.high),
                     ..Default::default()
                 });
                 let found = expectation.and_then(|e| {

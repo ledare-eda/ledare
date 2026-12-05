@@ -314,8 +314,11 @@ message Line {
   string label = 2;
   // The limit in short, "≥ 40 dB", at the worst cell; empty where it varies
   // from cell to cell beyond its unit. Of a line that the report holds
-  // nothing of, nor any error of its test, its expectation's, where that is
-  // one limit at every condition (results.rs, `stated_limit`), else empty.
+  // nothing of, nor any error of its test, its expectation's own, written
+  // alike, where the view knows it to be exactly the limit that the runner
+  // would record at every condition (results.rs, `stated_limit`: `at_least`,
+  // `at_most`, `between`, `within` and `within_relative` of fixed, finite
+  // bounds in the units that the runner accepts), else empty.
   string limit = 3;
   bool passed = 4;
   int32 evaluations = 5;
@@ -350,6 +353,13 @@ message Line {
   // write each value in its own unit and take no part in the ranking, and
   // it fails where any evaluation fails. Empty of every other line.
   string mixed = 16;
+  // Of a line whose `limit` is its expectation's own (results.rs,
+  // `stated_limit`), its bounds in `unit`, as a measured cell's `low` and
+  // `high` are, so that the page writes the limit of a line before and
+  // after its measurement alike (results_html.rs, `limit_words`). Unset of
+  // every other line.
+  optional double stated_low = 17;
+  optional double stated_high = 18;
 }
 
 // A measurement at one of its test's conditions, or why there is none.
