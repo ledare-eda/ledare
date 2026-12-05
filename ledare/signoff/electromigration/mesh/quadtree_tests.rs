@@ -3886,7 +3886,7 @@ fn nested_faces_clip_in_near_linear_work_and_attachment_respects_contact_budget(
             None,
         )
         .expect("qt");
-        let start = super::MOST_QUADTREE_NODES;
+        let start = crate::mesh::clip::MOST_CLIP_WORK;
         let mut work_left = start;
         let clipped = crate::mesh::clip::clip_and_build_mesh_with_work(
             &qt,
@@ -3906,7 +3906,7 @@ fn nested_faces_clip_in_near_linear_work_and_attachment_respects_contact_budget(
             matches!(
                 refused,
                 Err(crate::mesh::MeshError::Memory(
-                    crate::mesh::MeshMemoryError::QuadtreeNodes { .. }
+                    crate::mesh::MeshMemoryError::ClipWork { .. }
                 ))
             ),
             "tight clip work budget must refuse cleanly"
@@ -5021,12 +5021,12 @@ fn d4_symmetric_equal_strip_l_clipping_bfs_overlap_and_world_rect_bvh() {
         assert_eq!(features.h_bvh.len(), features.v_bvh.len());
         let qt =
             build_quadtree(&union, &features, dyadic_int(8), 3.0, MOST_CELLS, 3, None).expect("qt");
-        let mut work = super::MOST_QUADTREE_NODES;
+        let mut work = crate::mesh::clip::MOST_CLIP_WORK;
         crate::mesh::clip::clip_and_build_mesh_with_work(
             &qt, &features, MOST_CELLS, false, &mut work,
         )
         .expect("clip");
-        super::MOST_QUADTREE_NODES - work
+        crate::mesh::clip::MOST_CLIP_WORK - work
     };
     let orig_rects = [rect(0, 0, 16, 4), rect(0, 4, 8, 16)];
     let orig_faces = [rect(2, 0, 6, 8)];
@@ -6094,9 +6094,7 @@ fn multi_leaf_clipping_refusal_precedence_is_d4_invariant() {
         };
         let kind = match err {
             crate::mesh::MeshError::Memory(crate::mesh::MeshMemoryError::Cells { .. }) => 1,
-            crate::mesh::MeshError::Memory(crate::mesh::MeshMemoryError::QuadtreeNodes {
-                ..
-            }) => 2,
+            crate::mesh::MeshError::Memory(crate::mesh::MeshMemoryError::ClipWork { .. }) => 2,
             _ => 3,
         };
         (kind, work)
@@ -6217,9 +6215,9 @@ fn collect_kept_subrects_charges_leaf_ordering_before_allocating() {
         assert!(
             matches!(
                 err,
-                crate::mesh::MeshError::Memory(crate::mesh::MeshMemoryError::QuadtreeNodes { .. })
+                crate::mesh::MeshError::Memory(crate::mesh::MeshMemoryError::ClipWork { .. })
             ),
-            "expected QuadtreeNodes refusal at budget={budget}"
+            "expected ClipWork refusal at budget={budget}"
         );
         assert_eq!(work, 0);
     }
@@ -7178,22 +7176,25 @@ fn clip_leaf_bucket_charges_failed_attempt_work_and_stays_d4_invariant() {
     let leaf_l = [0, 0, 8i128 << sh, 8i128 << sh];
     let leaf_r = [8i128 << sh, 0, 16i128 << sh, 8i128 << sh];
 
-    // Measure individual single-leaf clipping costs (expensive left vs cheap right).
-    let single_cost = |leaf: [i128; 4], feat: &super::PieceFeatures| -> usize {
-        let mut w = super::MOST_QUADTREE_NODES;
-        crate::mesh::clip::clip_leaf_exact_subrects_for_test(
-            leaf,
-            sh,
-            feat,
-            true,
-            Some(1024),
-            &mut w,
-        )
-        .expect("single leaf clip");
-        super::MOST_QUADTREE_NODES - w
-    };
-    let c_expensive = single_cost(leaf_l, &feat_left);
-    let c_cheap = single_cost(leaf_r, &feat_left);
+    // Measure individual single-leaf clipping costs (raw clip + streamed
+    // aspect-division count and plan materialization).
+    let single_leaf_cost_and_subs =
+        |leaf: [i128; 4], feat: &super::PieceFeatures| -> (usize, usize) {
+            let mut w = crate::mesh::clip::MOST_CLIP_WORK;
+            let subs = crate::mesh::clip::clip_leaf_exact_subrects_for_test(
+                leaf,
+                sh,
+                feat,
+                true,
+                Some(1024),
+                &mut w,
+            )
+            .expect("single leaf clip");
+            let n_subs = subs.len();
+            ((crate::mesh::clip::MOST_CLIP_WORK - w) + 2 * n_subs, n_subs)
+        };
+    let (c_expensive, subs_l) = single_leaf_cost_and_subs(leaf_l, &feat_left);
+    let (c_cheap, subs_r) = single_leaf_cost_and_subs(leaf_r, &feat_left);
     assert!(
         c_expensive > c_cheap,
         "expected left leaf ({c_expensive}) to cost more than right leaf ({c_cheap})"
@@ -7223,7 +7224,7 @@ fn clip_leaf_bucket_charges_failed_attempt_work_and_stays_d4_invariant() {
                 &mut w_tight,
             ),
             Err(crate::mesh::MeshError::Memory(
-                crate::mesh::MeshMemoryError::QuadtreeNodes { .. }
+                crate::mesh::MeshMemoryError::ClipWork { .. }
             ))
         ),
         "bucket must refuse rather than discarding failed attempt work and overspending"
@@ -7231,21 +7232,8 @@ fn clip_leaf_bucket_charges_failed_attempt_work_and_stays_d4_invariant() {
     assert_eq!(w_tight, 0);
 
     // Passing budget and remaining work match bit-for-bit across mirrored faces.
-    let sub_count = |leaf: [i128; 4], feat: &super::PieceFeatures| -> usize {
-        let mut w = super::MOST_QUADTREE_NODES;
-        crate::mesh::clip::clip_leaf_exact_subrects_for_test(
-            leaf,
-            sh,
-            feat,
-            true,
-            Some(1024),
-            &mut w,
-        )
-        .expect("single leaf subrects")
-        .len()
-    };
-    let subs_total = sub_count(leaf_l, &feat_left) + sub_count(leaf_r, &feat_left);
-    let generous = order_cost + 2 * c_expensive + 10_000;
+    let subs_total = subs_l + subs_r;
+    let generous = order_cost + 2 * c_expensive + 100_000;
     let (mut wl, mut wr) = (generous, generous);
     let clipped_l =
         crate::mesh::clip::clip_and_build_mesh_with_work(&qt, &feat_left, 1024, false, &mut wl)
@@ -8036,7 +8024,8 @@ fn clip_and_build_mesh_precharges_emission_bvh_and_line_sorts() {
             odd_pin_y_flanks: Vec::new(),
         };
 
-        // Measure leaf-planning work alone: order_cost + single-leaf subrect clip.
+        // Measure raw leaf-clip work alone vs leaf-planning work (raw clip +
+        // 2 * subs.len() for streamed aspect counting and plan allocation).
         let mut leaf_w = 100_000usize;
         let subs = crate::mesh::clip::clip_leaf_exact_subrects_for_test(
             leaf,
@@ -8048,27 +8037,81 @@ fn clip_and_build_mesh_precharges_emission_bvh_and_line_sorts() {
         )
         .expect("single subrect");
         assert_eq!(subs.len(), 1);
-        let plan_work = super::sort_step_cost(1).max(1) + (100_000 - leaf_w);
+        let raw_plan_work = super::sort_step_cost(1).max(1) + (100_000 - leaf_w);
+        let plan_work = raw_plan_work + 2 * subs.len();
         let emit_work = crate::mesh::clip::mesh_emission_work_cost(n, 1);
-        assert!(emit_work >= crate::exact::bvh_build_steps(n) + 5 * n);
 
-        // Planning-only work and `plan_work + emit_work - 1` must refuse before
-        // emitting cells or building the BVH.
-        for short_work in [plan_work, plan_work + emit_work - 1] {
+        // Independent lower bound on actual `LocalCellBvh::build` item visits
+        // across bbox, spread, coordinate extraction, bucket count, scratch
+        // copy, and redistribution passes (excluding median selection) plus
+        // cell emission and face sweeps.
+        let depth = (usize::BITS - 1 - n.leading_zeros()) as usize;
+        let indep_bvh_visits = n + depth * (7 * n) + 2 * n;
+        let indep_min_emit = indep_bvh_visits + 5 * n;
+        assert!(
+            emit_work >= indep_min_emit,
+            "n={n}: emit_work={emit_work} below independent visit bound {indep_min_emit}"
+        );
+
+        // Raw-clip-only work (before streamed count/plan debit), planning-only
+        // work, under-charged emission work (including 578 / indep_min_emit /
+        // emit_work - 1) must all refuse with `ClipWork` (not `QuadtreeNodes`).
+        for short_work in [
+            raw_plan_work,
+            raw_plan_work + 1,
+            plan_work,
+            plan_work + 578,
+            plan_work + indep_min_emit,
+            plan_work + emit_work - 1,
+        ] {
             let mut w = short_work;
             let res =
                 crate::mesh::clip::clip_and_build_mesh_with_work(&qt, &features, n, false, &mut w);
-            assert!(
-                matches!(
-                    res,
-                    Err(crate::mesh::MeshError::Memory(
-                        crate::mesh::MeshMemoryError::QuadtreeNodes { .. }
-                    ))
-                ),
-                "n={n} short_work={short_work} must refuse before cell/BVH emission"
-            );
+            match res {
+                Err(crate::mesh::MeshError::Memory(
+                    err @ crate::mesh::MeshMemoryError::ClipWork { .. },
+                )) => {
+                    let msg = err.format_standalone();
+                    assert!(
+                        msg.contains(&crate::mesh::clip::MOST_CLIP_WORK.to_string()),
+                        "expected MOST_CLIP_WORK in diagnostic: {msg}"
+                    );
+                    assert!(
+                        !msg.contains("quadtree nodes"),
+                        "clipping work refusal must not report quadtree nodes: {msg}"
+                    );
+                }
+                Err(other) => {
+                    panic!(
+                        "n={n} short_work={short_work} expected ClipWork refusal, got {other:?}"
+                    );
+                }
+                Ok(_) => {
+                    panic!("n={n} short_work={short_work} unexpectedly succeeded");
+                }
+            }
             assert_eq!(w, 0);
         }
+
+        // Verify `clip_leaf_bucket` itself refuses when only raw-clip work is
+        // supplied (before aspect counting or plan allocation runs).
+        let mut raw_bucket_w = 100_000 - leaf_w;
+        let (raw_bucket_res, raw_retained) =
+            crate::mesh::clip::clip_leaf_bucket_retained_len_for_test(
+                &[0],
+                &qt,
+                &features,
+                n,
+                &mut raw_bucket_w,
+            );
+        assert!(matches!(
+            raw_bucket_res,
+            Err(crate::mesh::MeshError::Memory(
+                crate::mesh::MeshMemoryError::ClipWork { .. }
+            ))
+        ));
+        assert_eq!(raw_retained, 0);
+        assert_eq!(raw_bucket_w, 0);
 
         let mut exact_w = plan_work + emit_work;
         let clipped = crate::mesh::clip::clip_and_build_mesh_with_work(
@@ -8289,6 +8332,64 @@ fn leaf_has_unshorted_cell_for_face_charges_endpoint_lookups() {
     .expect("exact probe");
     assert_eq!(exact_res, full_res);
     assert_eq!(exact_w, 0);
+
+    // Adding distant critical coordinates outside `[0, 0, 4, 4]` must increase
+    // the single-pin `closest_pin_chords` critical-list search debit in
+    // proportion to `2 * (binary_search_steps(x_crit) + binary_search_steps(y_crit))`.
+    let wide_piece = [rect(0, 0, 400, 400)];
+    let mut wide_faces = vec![rect(1, 1, 2, 2)];
+    for k in 0..64i64 {
+        let base = 20 + k * 4;
+        wide_faces.push(rect(base, base, base + 2, base + 2));
+    }
+    let wide_union = build_piece_union(&wide_piece, &mut DiagonalBudget::default()).expect("wide");
+    let wide_features =
+        build_piece_features(&wide_union, &[], &wide_faces, &pins, dyadic_int(4), 3, 1)
+            .expect("wide features");
+    let wide_space = super::CoordSpace::new_exact(wide_union.bound, 1);
+    let wsh = wide_space.scale_shift;
+    let wide_leaf = [0i128, 0, 4i128 << wsh, 4i128 << wsh];
+    let mut wide_w = 100_000usize;
+    let wide_res = crate::mesh::clip::leaf_has_unshorted_cell_for_face(
+        wide_leaf,
+        &wide_space,
+        &wide_features,
+        wide_features.raw_faces[0],
+        wide_features.pins[0],
+        dyadic_int(4),
+        3.0,
+        &mut wide_w,
+    )
+    .expect("wide probe");
+    assert!(!wide_res);
+    let wide_spent = 100_000 - wide_w;
+    let expected_crit_delta = 2
+        * (crate::exact::binary_search_steps(wide_features.x_crit_int.len())
+            + crate::exact::binary_search_steps(wide_features.y_crit_int.len()))
+        - 2 * (crate::exact::binary_search_steps(features.x_crit_int.len())
+            + crate::exact::binary_search_steps(features.y_crit_int.len()));
+    assert!(expected_crit_delta >= 16);
+    assert!(
+        wide_spent >= spent + expected_crit_delta,
+        "wide_spent={wide_spent} missing single-pin critical search delta >= {expected_crit_delta} over spent={spent}"
+    );
+    let mut wide_short = wide_spent - 1;
+    assert!(matches!(
+        crate::mesh::clip::leaf_has_unshorted_cell_for_face(
+            wide_leaf,
+            &wide_space,
+            &wide_features,
+            wide_features.raw_faces[0],
+            wide_features.pins[0],
+            dyadic_int(4),
+            3.0,
+            &mut wide_short,
+        ),
+        Err(crate::mesh::MeshError::Memory(
+            crate::mesh::MeshMemoryError::QuadtreeNodes { .. }
+        ))
+    ));
+    assert_eq!(wide_short, 0);
 }
 
 /// Natural orthogonal extraction must charge per-chord binary searches across
@@ -8510,4 +8611,68 @@ fn split_marked_quadtree_leaves_counters_match_under_reflection() {
     let ok_u = run(upper_left, 20, 4);
     assert_eq!(ok_u.0, Ok(2));
     assert_eq!(ok_u, run(lower_left, 20, 4));
+}
+
+/// `RawMesh::finalize_sections` must debit `RootGraph::build` against
+/// `OrthoBudget` before allocating `RootGraph` or running `collect_specials`,
+/// so an exhausted `OrthoBudget` refuses immediately with zero graph
+/// allocation even when `DiagonalBudget` is ample.
+#[test]
+fn finalize_sections_refuses_exhausted_ortho_budget_before_root_graph_alloc() {
+    let bar = [rect(0, 0, 4096, 4)];
+    let raw = meshed_raw_for_test(
+        &bar,
+        MeshSize::int(2),
+        3.0,
+        &[],
+        &[],
+        &[],
+        MOST_CELLS,
+        LayerSections::KeepAllDiagonals,
+        &mut DiagonalBudget::default(),
+    )
+    .expect("bar raw");
+    assert_eq!(raw.mesh.cells.len(), 4096);
+    let empty_set = std::collections::HashSet::new();
+    let empty_pins = HashMap::new();
+    let graph_cost = RootGraph::build_cost(&raw.mesh);
+
+    for steps in [0usize, graph_cost - 1] {
+        let mut ortho_b = OrthoBudget {
+            steps_left: steps,
+            faces_left: crate::mesh::MOST_SECTION_FACES,
+        };
+        let mut diag_b = DiagonalBudget::default();
+        let (res, peak) = crate::tests::peak_of(|| {
+            raw.finalize_sections(
+                "m1",
+                "a",
+                0,
+                &mut |n| n,
+                &empty_set,
+                &empty_pins,
+                &empty_set,
+                LayerSections::KeepAllDiagonals,
+                None,
+                &mut ortho_b,
+                &mut diag_b,
+            )
+        });
+        assert!(
+            matches!(res, Err(Raised::Memory(_))),
+            "steps={steps} < graph_cost={graph_cost} must refuse before RootGraph::build"
+        );
+        assert_eq!(ortho_b.steps_left, 0);
+        assert_eq!(
+            diag_b.steps_left,
+            crate::mesh::MOST_DIAGONAL_STEPS,
+            "exhausted ortho budget must refuse before debiting diag_budget"
+        );
+        // `RootGraph` for 4096 cells / ~6142 faces allocates > 300 KiB;
+        // refusing up front allocates only the error string (< 4 KiB).
+        assert!(
+            peak < 4096,
+            "steps={steps}: expected < 4096 B on upfront refusal, got {peak} B"
+        );
+    }
 }

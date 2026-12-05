@@ -108,6 +108,17 @@ pub(crate) struct RootGraph {
 }
 
 impl RootGraph {
+    /// `D_4`-invariant work bound for building the piece's cell/root adjacency
+    /// graph (cell numbering, both CSR prefix sums, and both face-degree and
+    /// adjacency-fill passes).
+    pub(crate) fn build_cost(mesh: &Mesh) -> usize {
+        mesh.cells
+            .len()
+            .saturating_mul(3)
+            .saturating_add(mesh.a.len().saturating_mul(4))
+            .max(1)
+    }
+
     pub(crate) fn build(
         mesh: &Mesh,
         first: usize,

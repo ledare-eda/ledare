@@ -121,6 +121,14 @@ fn collect_pin_chords_exact_budgeted(
     if hit.len() != 1 {
         return true;
     }
+    let crit_search = binary_search_steps(features.x_crit_int.len())
+        .saturating_add(binary_search_steps(features.y_crit_int.len()))
+        .saturating_mul(2);
+    if crit_search > *work_left {
+        *work_left = 0;
+        return false;
+    }
+    *work_left -= crit_search;
     let (dx2, dy2) = features.pins[hit[0]];
     let x_lo = q[0].div_euclid(1i128 << sh);
     let x_hi = (q[2] - 1).div_euclid(1i128 << sh) + 1;
@@ -643,7 +651,15 @@ fn isolation_budget_err(features: &PieceFeatures) -> MeshError {
     })
 }
 
-fn charge_clip_work(
+fn clip_work_err(features: &PieceFeatures) -> MeshError {
+    MeshError::Memory(MeshMemoryError::ClipWork {
+        bound: features.bound,
+        shapes: features.shapes_count,
+        cuts: features.cuts_count,
+    })
+}
+
+fn charge_isolation_work(
     work_left: &mut usize,
     cost: usize,
     features: &PieceFeatures,
@@ -651,6 +667,19 @@ fn charge_clip_work(
     if cost > *work_left {
         *work_left = 0;
         return Err(isolation_budget_err(features));
+    }
+    *work_left -= cost;
+    Ok(())
+}
+
+fn charge_clip_work(
+    work_left: &mut usize,
+    cost: usize,
+    features: &PieceFeatures,
+) -> Result<(), MeshError> {
+    if cost > *work_left {
+        *work_left = 0;
+        return Err(clip_work_err(features));
     }
     *work_left -= cost;
     Ok(())
@@ -875,7 +904,7 @@ pub(crate) fn leaf_has_unshorted_cell_for_face(
     let lookup_cost = binary_search_steps(xs.len())
         .saturating_add(binary_search_steps(ys.len()))
         .saturating_mul(2);
-    charge_clip_work(work_left, lookup_cost, features)?;
+    charge_isolation_work(work_left, lookup_cost, features)?;
     let f_ix0 = xs.partition_point(|&x| x <= fx0).saturating_sub(1);
     let f_ix1 = xs.partition_point(|&x| x < fx1).min(nx);
     let f_iy0 = ys.partition_point(|&y| y <= fy0).saturating_sub(1);
@@ -888,7 +917,7 @@ pub(crate) fn leaf_has_unshorted_cell_for_face(
     // Charge all overlapping strip endpoint lookups and corner checks up front
     // so accept/refuse budgets remain invariant to strip order and witness
     // position under D_4.
-    charge_clip_work(
+    charge_isolation_work(
         work_left,
         strips.len().saturating_mul(lookup_cost.saturating_add(4)),
         features,
@@ -994,6 +1023,10 @@ fn clip_one_leaf(
     let shift = qt.space.scale_shift;
     let subs = clip_leaf_exact_subrects_raw(leaf, shift, features, true, Some(leaf_cap), work_left)
         .map_err(map_clip)?;
+    // Charge both streamed aspect-division counting and plan materialization
+    // up front so neither pass runs once `work_left` reaches zero and refusal
+    // budgets stay invariant to `retain_budget` under `D_4`.
+    charge_subrect_work(work_left, subs.count().saturating_mul(2)).map_err(map_clip)?;
     let mut leaf_cells = 0.0f64;
     subs.try_for_each(|sub| {
         let w = python_format::true_divide_wide(sub[2] - sub[0], 1i128 << shift);
@@ -1052,7 +1085,7 @@ fn clip_leaf_bucket(
         let share = logical_rem / r;
         if prev_share > 0 && share <= prev_share {
             *work_left = 0;
-            return Err(isolation_budget_err(features));
+            return Err(clip_work_err(features));
         }
         let rem_cells = most.saturating_sub(*confirmed_cells);
         let mut next_pending = Vec::new();
@@ -1152,7 +1185,7 @@ fn clip_leaf_bucket(
         }
         if next_pending.len() == r {
             *work_left = 0;
-            return Err(isolation_budget_err(features));
+            return Err(clip_work_err(features));
         }
         prev_share = share;
         pending = next_pending;
@@ -1194,7 +1227,7 @@ fn collect_kept_subrects(
     let order_cost = sort_step_cost(qt.leaves.len()).max(qt.leaves.len());
     if order_cost > *work_left {
         *work_left = 0;
-        return Err(isolation_budget_err(features));
+        return Err(clip_work_err(features));
     }
     *work_left -= order_cost;
     let mut order: Vec<((u128, u128, u128, u128), usize)> = qt
@@ -1484,8 +1517,8 @@ fn emit_inter_subrect_faces_axis(
 }
 
 /// Maximum leaf-clipping, cell-emission, BVH, and face-indexing work budget per
-/// piece (`16 * MOST_CELLS`).
-pub(crate) const MOST_CLIP_WORK: usize = 1 << 28;
+/// piece (`64 * MOST_CELLS`).
+pub(crate) const MOST_CLIP_WORK: usize = 1 << 30;
 
 /// Clips all quadtree leaves against canonical `∂U`, `∂B_k`, `∂F_k`, and
 /// single-pin critical chords, applies local aspect subdivision, checks world
@@ -1504,10 +1537,11 @@ pub(crate) fn clip_and_build_mesh(
 }
 
 pub(crate) fn mesh_emission_work_cost(total_cells: usize, subrects: usize) -> usize {
-    // Covers cell emission (`total_cells`), `LocalCellBvh::build`
-    // (`bvh_build_steps(total_cells)`), internal and inter-subrect face sweeps
-    // (`<= 4 * total_cells`), and two-axis inter-subrect boundary sorting.
-    crate::exact::bvh_build_steps(total_cells)
+    // Covers cell emission (`total_cells`), full `LocalCellBvh::build` item
+    // visits and rank partitioning (`symmetric_bvh_build_steps(total_cells)`),
+    // internal and inter-subrect face sweeps (`<= 4 * total_cells`), and
+    // two-axis inter-subrect boundary sorting.
+    crate::exact::symmetric_bvh_build_steps(total_cells)
         .saturating_add(total_cells.saturating_mul(5))
         .saturating_add(sort_step_cost(subrects).saturating_mul(2))
 }

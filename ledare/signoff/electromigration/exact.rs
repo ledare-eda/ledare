@@ -392,6 +392,29 @@ pub(crate) fn bvh_build_steps(n: usize) -> usize {
         .saturating_add(2usize.saturating_mul(n - (1usize << k)))
 }
 
+/// Conservative upper bound on item visits and partition work performed by the
+/// `D_4`-symmetric rank-partitioned BVH builder (`partition_symmetric_*` plus
+/// `group_by_bucket`) over `n` items: `n` initial item setups, `2n` leaf
+/// visits, and `14` item operations per internal visit (`bbox`, spread scan,
+/// up to two axis coordinate extractions, introselect + even-half max scan,
+/// bucket count, scratch copy, and redistribution) across all halving levels
+/// (`bvh_build_steps(n) - n`) plus up to three non-halving coordinate-collapse
+/// levels (`3n` when `n >= 2`).
+pub(crate) fn symmetric_bvh_build_steps(n: usize) -> usize {
+    if n == 0 {
+        return 0;
+    }
+    if n == 1 {
+        return 3;
+    }
+    let internal = bvh_build_steps(n).saturating_sub(n);
+    let collapse_levels = n.saturating_mul(3);
+    internal
+        .saturating_add(collapse_levels)
+        .saturating_mul(14)
+        .saturating_add(n.saturating_mul(3))
+}
+
 /// Merges two adjacent natural runs `stack[idx]` and `stack[idx + 1]` in place,
 /// copying only the shorter run into `buf` and charging `charge()` on every
 /// comparison.

@@ -29,7 +29,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use geometry::Rect;
 
-use self::clip::{FaceGeom, clip_and_build_mesh};
+use self::clip::{FaceGeom, MOST_CLIP_WORK, clip_and_build_mesh};
 pub use self::coords::MeshSize;
 use self::coords::{CoordSpace, ExactCoord, LineKey, LocalCell, LocalCellBvh};
 pub(crate) use self::coords::{Dyadic, ExactWorldCoord};
@@ -338,6 +338,11 @@ pub(crate) enum MeshMemoryError {
         shapes: usize,
         cuts: usize,
     },
+    ClipWork {
+        bound: Rect,
+        shapes: usize,
+        cuts: usize,
+    },
     Cells {
         most: usize,
         counted: CellCount,
@@ -366,6 +371,14 @@ impl MeshMemoryError {
             } => format!(
                 "more than {MOST_QUADTREE_NODES} quadtree nodes in a mesh \
                  (needed at least {nodes}) on piece {bound} ({shapes} shapes, {cuts} cuts)"
+            ),
+            Self::ClipWork {
+                bound,
+                shapes,
+                cuts,
+            } => format!(
+                "more than {MOST_CLIP_WORK} steps clipping and building a mesh \
+                 on piece {bound} ({shapes} shapes, {cuts} cuts)"
             ),
             Self::Cells {
                 most,
@@ -1006,6 +1019,7 @@ pub(crate) fn collect_specials(
         by_root.entry(root).or_default().push(k);
     }
     let mut roots: Vec<usize> = by_root.keys().copied().collect();
+    budget.take_steps(self::strip_bvh::sort_step_cost(roots.len()).saturating_add(roots.len()))?;
     roots.sort_unstable();
     let mut specials = Vec::new();
     for root in roots {
@@ -1072,14 +1086,11 @@ impl RawMesh {
                 diagonals: Vec::new(),
             });
         }
-        let graph = RootGraph::build(
-            &self.mesh,
-            first,
-            root_of,
-            cut_roots,
-            pins_by_root,
-            face_roots,
-        );
+        // Charge `RootGraph::build` to `ortho_budget` and check `collect_specials`
+        // against `diag_budget` before allocating either adjacency structure.
+        ortho_budget
+            .take_steps(RootGraph::build_cost(&self.mesh))
+            .map_err(|_| ortho_budget.exhaust_steps())?;
         let specials = collect_specials(
             &self.mesh,
             first,
@@ -1088,6 +1099,14 @@ impl RawMesh {
             pins_by_root,
             diag_budget,
         )?;
+        let graph = RootGraph::build(
+            &self.mesh,
+            first,
+            root_of,
+            cut_roots,
+            pins_by_root,
+            face_roots,
+        );
         let extracted = extract_ortho_sections(
             &self.mesh,
             &self.face_geom,

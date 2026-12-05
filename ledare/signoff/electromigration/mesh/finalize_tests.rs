@@ -238,7 +238,9 @@ fn exhausted_step_budget_fails_collect_specials_and_finalize() {
     let many_pins: HashMap<usize, Vec<(i128, i128)>> =
         HashMap::from([(nodes.find(0), vec![(0, 0); 1024])]);
     let mut pin_budget = DiagonalBudget {
-        steps_left: raw.mesh.cells.len() * 2 + 16,
+        steps_left: raw.mesh.cells.len() * 2
+            + crate::mesh::strip_bvh::sort_step_cost(raw.mesh.cells.len())
+            + 16,
         ..DiagonalBudget::default()
     };
     assert!(matches!(
