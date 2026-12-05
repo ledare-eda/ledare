@@ -27,7 +27,7 @@ use constraints::Constraints;
 use exact::{Ordered, floor_div_wide};
 use failures::{By, Corner, CornerKind, Lack, Lacking, Unfilled, Unseparated};
 use geometry::{Rect, covered};
-use graph_order::{Places, UNHELD, holder};
+use graph_order::{Holders, Places, UNHELD};
 use graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind;
 use graph_rust_proto::ledare::routing::boundary::Side;
 use graph_rust_proto::ledare::routing::segment::Direction;
@@ -1884,8 +1884,9 @@ pub fn lacks<S: Solver + Clone>(
     };
     let mut base: Vec<Footprint> = Vec::new();
     let mut plates: HashMap<usize, i64> = HashMap::new();
+    let holders = Holders::of(objects, places);
     for (i, shape) in base_shapes.iter().chain(&projected).enumerate() {
-        let mut footprint = placing::fixed(&holder(objects, shape, places), shape);
+        let mut footprint = placing::fixed(holders.holder(shape), shape);
         if i < base_shapes.len() {
             footprint.joins = joints[i].clone();
             if let Some(&space) = bottom.get(&i) {
@@ -2430,7 +2431,7 @@ pub fn declared(
 }
 
 /// Each of `base_shapes`, a shape drawn before the routing, as a footprint
-/// of the object that holds it (`graph_order::holder`), with its `joints`
+/// of the object that holds it (`graph_order::Holders`), with its `joints`
 /// (`base_footprints`), fixed where it stands.
 pub fn base_footprints(
     base_shapes: &[Shape],
@@ -2438,11 +2439,12 @@ pub fn base_footprints(
     objects: &Ordered<String, Object>,
     places: &Places,
 ) -> Vec<Footprint> {
+    let holders = Holders::of(objects, places);
     base_shapes
         .iter()
         .zip(joints)
         .map(|(shape, j)| {
-            let mut f = placing::fixed(&holder(objects, shape, places), shape);
+            let mut f = placing::fixed(holders.holder(shape), shape);
             f.joins = j.clone();
             f
         })

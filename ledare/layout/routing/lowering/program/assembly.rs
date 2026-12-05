@@ -35,7 +35,7 @@ use constraints::{Choice, Chooses, Constraints};
 use exact::Ordered;
 use failures::{ItemKind, OpenChoices, OpenPair, order_kinds};
 use graph_footprints::{Assembled, assembled};
-use graph_order::{Key, Places, UNHELD, holder};
+use graph_order::{Holders, Key, Places, UNHELD};
 use graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind;
 use graph_rust_proto::ledare::routing::{Graph, Node, Segment, SpatialOrder};
 use keep_off::{Before, KeptOff, Moves, classifying, kept_off};
@@ -487,13 +487,14 @@ fn orders_opened<S: Solver + Clone>(
     if how.clustered.is_none() && !how.dry {
         // The cuts drawn before the routing take part, where they move with
         // their rows and frames, by the objects that hold them.
+        let holders = Holders::of(&read.objects, &read.places);
         let before: Vec<(Footprint, Shape)> = read
             .base_shapes
             .iter()
             .filter(|s| read.tech.is_cut(&s.layer))
             .map(|s| {
-                let owner = holder(&read.objects, s, &read.places);
-                (assembled.moving(held_rows, &owner, s), s.clone())
+                let owner = holders.holder(s);
+                (assembled.moving(held_rows, owner, s), s.clone())
             })
             .collect();
         let selection = array_rule::selected(
@@ -1562,12 +1563,13 @@ fn base_footprints<S: Solver + Clone>(
     held_rows: &RowsHeld<'_>,
     assembled: &Assembled<'_, '_, S>,
 ) -> Vec<(Footprint, Shape)> {
+    let holders = Holders::of(&read.objects, &read.places);
     read.base_shapes
         .iter()
         .zip(&assembled.joints)
         .map(|(s, j)| {
-            let owner = holder(&read.objects, s, &read.places);
-            let mut f = assembled.moving(held_rows, &owner, s);
+            let owner = holders.holder(s);
+            let mut f = assembled.moving(held_rows, owner, s);
             f.joins = j.clone();
             (f, s.clone())
         })

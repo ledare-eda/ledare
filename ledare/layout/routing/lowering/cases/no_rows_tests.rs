@@ -11,8 +11,8 @@ use lowering_rust_proto::ledare::lowering;
 /// A via ordered beside an array of cuts drawn before the routing keeps
 /// the array's space from it, where the order once kept the m2 pads' space
 /// and stood the cut within the decks' reach under the array's; an object
-/// of m2 alone would hold none of the cuts (graph_order.rs's `holder`)
-/// (arrays_before_test.py).
+/// of m2 alone would hold none of the cuts (graph_order.rs's
+/// `Holders::holder`) (arrays_before_test.py).
 #[test]
 fn a_via_ordered_beside_an_array_drawn_before_keeps_its_space() {
     let case = arrays_before();
