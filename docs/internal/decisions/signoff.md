@@ -5096,24 +5096,25 @@ and 270° concave corners) under explicit pre-allocation budgets
   vertical union sweeps, single-sort boundary-edge extraction, and smaller-axis
   concave-corner extraction against the caller's single `DiagonalBudget` (never
   exceeding `1x` caller work, charging event endpoint lookups before reserving
-  event storage, checking minimum sweep entry charges before allocating the
-  transposed copy, normalizing step exhaustion so refusal details stay invariant
-  across all eight `D_4` orientations and transpositions, and returning an empty
-  union for degenerate zero-area inputs so standalone `meshed` returns an empty
-  zero-cell mesh after size and aspect validation while deduplicating and
-  metering standalone cut-to-cell attachment against `MOST_ENTRIES` with
-  `D_4`-invariant visit precedence over contact caps via an inline-stack visit
-  counter), merging each `y`-level's `+1` and `-1` intervals into disjoint query
-  spans, querying exact uncovered-run counts in `O(log N)` from segment-tree run
-  summaries and charging their emission cost before traversing subtrees or
-  growing flip buffers, so buried shapes and bridged comb teeth perform zero
-  unpaid traversal. Diagonal candidate discovery (`find_diagonals_from_union`)
-  exits in `O(1)` when `PieceUnion::concave` contains no opposing corner pair
-  and otherwise selects a canonical `D_4` orientation via stack-only
-  zero-allocation lockstep `O(log E)`-metered boundary-edge comparison before
-  running a single discovery pass against the caller's `DiagonalBudget`. Feature
-  preparation (`build_piece_features`) charges `D_4`-invariant strip-BVH, edge,
-  concave, `O(N log N)` bottom-up-merged range-index construction, pin-BVH, and
+  event storage, debiting the transposed copy pass before allocating the
+  transposed copy and charging post-sweep strip scans, normalizing step
+  exhaustion so refusal details stay invariant across all eight `D_4`
+  orientations and transpositions, and returning an empty union for degenerate
+  zero-area inputs so standalone `meshed` returns an empty zero-cell mesh after
+  size and aspect validation while deduplicating and metering standalone
+  cut-to-cell attachment against `MOST_ENTRIES` with `D_4`-invariant visit
+  precedence over contact caps via an inline-stack visit counter), merging each
+  `y`-level's `+1` and `-1` intervals into disjoint query spans, querying exact
+  uncovered-run counts in `O(log N)` from segment-tree run summaries and
+  charging their emission cost before traversing subtrees or growing flip
+  buffers, so buried shapes and bridged comb teeth perform zero unpaid
+  traversal. Diagonal candidate discovery (`find_diagonals_from_union`) exits in
+  `O(1)` when `PieceUnion::concave` contains no opposing corner pair and
+  otherwise selects a canonical `D_4` orientation via stack-only zero-allocation
+  lockstep `O(log E)`-metered boundary-edge comparison before running a single
+  discovery pass against the caller's `DiagonalBudget`. Feature preparation
+  (`build_piece_features`) charges `D_4`-invariant strip-BVH, edge, concave,
+  `O(N log N)` bottom-up-merged range-index construction, pin-BVH, and
   critical-coordinate sort work to `MOST_QUADTREE_NODES` before allocating,
   deduplicates piece-overlapping cuts, faces, and pin exits before querying
   level-by-level BFS strip-BVH overlaps (picking the smaller of
@@ -5129,30 +5130,38 @@ and 270° concave corners) under explicit pre-allocation budgets
   `D_4`. Top-down quadtree refinement, capacity-gated wave-synchronous pin-exit
   refinement (charging both leaf scans before inspecting leaves or allocating,
   reserving only existing leaves before checking work and node headroom, and
-  growing child capacity via `reserve_exact`), multi-pin bisection (checking
-  combined post-split cell counts before reserving replacement buffers),
-  pin-`Face` isolation, and wave-synchronous 2:1 balancing (metering leaf-index
-  setup, neighbor scans, final sorting, and remaining work/node capacity before
-  reserving split-child buffers) meter every `StripBvh`, `Point2dBvh`, and
-  `BoundaryBvh` query against `MOST_QUADTREE_NODES` using level-by-level
-  `D_4`-symmetric BFS and exact `D_4`-invariant `O(log^2 N)` range-tree query
-  bounds (including canonical-node discovery, per-node prefix-maximum checks,
-  pruned-sibling and prefix-boundary pops in
+  growing child capacity via `reserve_exact`), wave-synchronous multi-pin
+  bisection (evaluating each wave's child overlaps before charging combined
+  nodes), pin-`Face` isolation (precharging `Face`-range and strip endpoint
+  binary searches in `leaf_has_unshorted_cell_for_face` and accounting for
+  marked-leaf splits as a wave-synchronous group so refusal counters stay
+  invariant under reflection), and wave-synchronous 2:1 balancing (metering
+  leaf-index setup, neighbor scans, final sorting, and remaining work/node
+  capacity before reserving split-child buffers) meter every `StripBvh`,
+  `Point2dBvh`, and `BoundaryBvh` query against `MOST_QUADTREE_NODES` using
+  level-by-level `D_4`-symmetric BFS and exact `D_4`-invariant `O(log^2 N)`
+  range-tree query bounds (including canonical-node discovery, per-node
+  prefix-maximum checks, pruned-sibling and prefix-boundary pops in
   `SegLevelTree::collect_in_int_range_budgeted`, and level-grouping, event-scan,
   and `count`/`collect`/`update` passes across union-sweep levels), while
   bucketed leaf clipping precharges strip-to-grid endpoint lookups and sorts
-  before allocating strip buffers, buffers leaf plans per pass so combined
-  retained plans never exceed the shared cell cap, deducts both succeeded and
-  failed retry-share work from the bucket's remaining budget, and refuses
-  immediately if per-leaf share fails to grow; empty nodes disjoint from `U` are
-  discarded immediately via the smaller of `H_strips`/`V_strips`. Intersecting
-  nodes with `H > h_fine` subdivide when `H > h_coarse = 2^K * h_fine`, when
-  `w_local(Q) < W_FACTOR * H` (queried symmetrically from `H_strips` and
-  `V_strips` BVHs annotated with subtree minimum strip width), or within fixed
-  physical halos: `h_fine` around pin exits and concave union corners,
-  size-adaptive `h_cut(B)` around cut-footprint exteriors queried via four
-  directed level-indexed orthogonal range-segment trees
-  (`cut_{left,right,bottom,top}_edges`, proving
+  before allocating strip buffers, counts each leaf's cells directly over
+  compressed `OccupiedSlices` against the remaining bucket cap before
+  materializing its `SubRectPlan` vector (clearing buffered plans once remaining
+  bucket headroom is exhausted so combined live plans never exceed the shared
+  cell cap), deducts both succeeded and failed retry-share work from the
+  bucket's remaining budget, refuses immediately if per-leaf share fails to
+  grow, and precharges cell emission, `LocalCellBvh` construction, face sweeps,
+  two-axis boundary-run sorting, and combined per-line face sorting against
+  `MOST_CLIP_WORK` (`1 << 28`) before allocating emitted cells or sorting; empty
+  nodes disjoint from `U` are discarded immediately via the smaller of
+  `H_strips`/`V_strips`. Intersecting nodes with `H > h_fine` subdivide when
+  `H > h_coarse = 2^K * h_fine`, when `w_local(Q) < W_FACTOR * H` (queried
+  symmetrically from `H_strips` and `V_strips` BVHs annotated with subtree
+  minimum strip width), or within fixed physical halos: `h_fine` around pin
+  exits and concave union corners, size-adaptive `h_cut(B)` around cut-footprint
+  exteriors queried via four directed level-indexed orthogonal range-segment
+  trees (`cut_{left,right,bottom,top}_edges`, proving
   `R ∩ (Q ± h_cut) != ∅ ∧ ¬(R ⊇ Q)` in worst-case `O(log^2 N)` even across
   alternating cuts spanning an empty gap while excluding cut interiors in
   `O(log^2 N)`), and size-adaptive `h_face(F)` along `∂F` queried via
@@ -5188,74 +5197,77 @@ and 270° concave corners) under explicit pre-allocation budgets
   precedence stays invariant across all rotations and reflections), emit
   inter-subrectangle faces in a single linear two-pointer sweep (omitting
   `FaceGeom` and line-face maps completely when `LayerSections::None` is
-  requested while emitting identical electrical FVM faces), charge all clipping
-  work against `MOST_QUADTREE_NODES`, and carry exact owning piece indices
-  straight from per-layer drawn-shape `WorldRectBvh` feature assignment into
-  both `Builder::faces` and `Builder::pins` (including `D_4`-invariant
-  level-by-level `any_overlapping_budgeted` checks for pin-rectangle coverage
-  and metered `Mesh::at_exact_budgeted` lookups for pin exits, avoiding
-  bucket-index scans across broad faces and bounding-box rescans across nested
-  disconnected rings), pre-checking irreducible per-layer assignment and
-  net-wide face/pin attachment visit minima before allocating per-feature index
-  lists, meshes, or owner maps and charging padded cell-BVH candidate inspection
-  to the spatial visit budget while charging the face-cell contact budget only
-  for exact piece-local overlaps against `MOST_ENTRIES`.
+  requested while emitting identical electrical FVM faces), charge all clipping,
+  cell-emission, BVH, and face-indexing work against `MOST_CLIP_WORK`, and carry
+  exact owning piece indices straight from per-layer drawn-shape `WorldRectBvh`
+  feature assignment into both `Builder::faces` and `Builder::pins` (including
+  `D_4`-invariant level-by-level `any_overlapping_budgeted` checks for
+  pin-rectangle coverage and metered `Mesh::at_exact_budgeted` lookups for pin
+  exits, avoiding bucket-index scans across broad faces and bounding-box rescans
+  across nested disconnected rings), pre-checking irreducible per-layer
+  assignment and net-wide face/pin attachment visit minima before allocating
+  per-feature index lists, meshes, or owner maps and charging padded cell-BVH
+  candidate inspection to the spatial visit budget while charging the face-cell
+  contact budget only for exact piece-local overlaps against `MOST_ENTRIES`.
 - *Final-root orthogonal cross-sections and conservative diagonal pruning:*
   Natural collinear edge-to-edge chains and critical-coordinate chords (`∂U`,
   `∂B_k`, `∂F_k`, and pin coordinates) are extracted piece-wide on the final
   electrical root graph after `cuts`, `faces`, and `pin` under two-pass
-  `D_4`-invariant `OrthoBudget` accounting (evaluating all X and Y natural runs
+  `D_4`-invariant `OrthoBudget` accounting (charging per-line chain scans,
+  natural interior-chord binary searches, critical chord iterations, and
+  collinear line-face lookups/scans while evaluating all X and Y natural runs
   and critical chords under normalized step exhaustion, dropping retained
-  sections if combined faces exceed `faces_left`, charging combined section
-  faces once across both axes before evaluating `poly` `SectionEnds` piece-wide
-  and moving end weights into single-variant sections without extra clones).
-  Chords straddled geometrically by any merged cut or pin cell are skipped
-  regardless of which side of the chord that cell's center lies on, avoiding
-  KCL-violating partial chords or perimeter wrapping around a cut and relying on
-  clean flanking `∂B` chords instead. Symmetric center ties form
-  reflection-equivariant whole-cut pairs `{C_L, C_H}` (collapsed to `C_L` on
-  non-`poly` layers only when every reassigned root is source-free and
-  `faces(C_H) - faces(C_L) == ±∂_G(R)`, while charging `max(|C_L|, |C_H|)` faces
-  so section-face budget refusal stays reflection-invariant). Fixed-offset
-  `poly` `SectionEnds` sampling computes exact integer-span chord clearances via
-  `StripBvh`, keeps transverse chord endpoints, breakpoints, cell intervals, and
-  neighbor face spans as exact `ExactCoord` (`LineKey`) coordinates (preserving
-  `1 nm` chords even when centered `f64` endpoints collapse on `2^54 + 8`
-  pieces), and evaluates normal-axis cell bounds relative to the chord line `at`
-  against `±d` (so small offsets such as `±0.5 nm` stay distinct and preserve
-  full interpolation precision even on `2^54 nm` pieces), charges every
-  strip-BVH clearance, range-filtered port chord, and merge operation to
-  `OrthoBudget` / `DiagonalBudget`, deduplicates breakpoints by exact `LineKey`
-  equality and activates/expires cells against exact interval bounds `[ya, yb]`
-  with Neumaier compensated length summation (preserving representable `1 nm`
-  intervals on `2^54 nm` bars identically under reflection), classifies active
-  cells by exact interval gap in strict `O(K log K)` via minimum-gap per-role
-  heaps with lazy expiration, caches each strict cell's sorted target-side
-  neighbor faces with a monotonic sweep cursor alongside topological axis-face
-  adjacency checks (so boundary-incident cells always win over non-incident
-  cells across empty space or under reflection without rescanning hanging
-  neighbors), and charges every stored copy of `SectionEnds` (including both
-  variants of a tied `poly` diagonal, charging the combined open-port root count
-  once across all four ports with normalized step exhaustion so face-budget
-  refusal counts stay `D_4`-invariant) to the face budget. Diagonal candidates
-  discovered via `find_diagonals_from_union` (returning in `O(1)` when
-  `PieceUnion::concave` has no opposing corner pair, selecting a canonical `D_4`
-  orientation via a stack-only zero-allocation lockstep `O(log E)`-metered
-  boundary-edge comparison, and running a single discovery pass against the
-  caller's `DiagonalBudget`, while compact-cut fallback reuses the piece's
-  already-built `PieceUnion` without re-charging diagonal work) are finalized
-  piece-wide on the final root graph using line-straddling BVH queries,
-  whole-section `{D_L, D_H}` tie handling (charging `max(|D_L|, |D_H|)` on
-  collapsed pairs), two-pass piece-wide diagonal and face accounting (evaluating
-  all candidates under order-independent `sort_step_cost` cut compaction with
-  exact-capacity shrinking and normalized step exhaustion, deferring candidate
-  geometry errors until all candidates' steps fit so step vs. geometry
-  precedence stays piece-wide invariant under reflection, dropping retained
-  faces if either limit is exceeded, checking combined diagonal count before
-  combined face count, and on `poly` charging combined open-port root counts
-  once across all retained candidates so refusal kind, deficit, and remaining
-  counters stay `D_4`-invariant across disjoint candidates), and conservative
-  KCL pruning (`OrthoSplitPruner` over `SourcedTree`—querying only the closed
+  sections, witnesses, and both axes' clean-chord maps immediately if combined
+  faces exceed `faces_left`, charging combined section faces once across both
+  axes before evaluating `poly` `SectionEnds` piece-wide and moving end weights
+  into single-variant sections without extra clones). Chords straddled
+  geometrically by any merged cut or pin cell are skipped regardless of which
+  side of the chord that cell's center lies on, avoiding KCL-violating partial
+  chords or perimeter wrapping around a cut and relying on clean flanking `∂B`
+  chords instead. Symmetric center ties form reflection-equivariant whole-cut
+  pairs `{C_L, C_H}` (collapsed to `C_L` on non-`poly` layers only when every
+  reassigned root is source-free and `faces(C_H) - faces(C_L) == ±∂_G(R)`, while
+  charging `max(|C_L|, |C_H|)` faces so section-face budget refusal stays
+  reflection-invariant). Fixed-offset `poly` `SectionEnds` sampling computes
+  exact integer-span chord clearances via `StripBvh`, keeps transverse chord
+  endpoints, breakpoints, cell intervals, and neighbor face spans as exact
+  `ExactCoord` (`LineKey`) coordinates (preserving `1 nm` chords even when
+  centered `f64` endpoints collapse on `2^54 + 8` pieces), and evaluates
+  normal-axis cell bounds relative to the chord line `at` against `±d` (so small
+  offsets such as `±0.5 nm` stay distinct and preserve full interpolation
+  precision even on `2^54 nm` pieces), charges every strip-BVH clearance,
+  range-filtered port chord, and merge operation to `OrthoBudget` /
+  `DiagonalBudget`, deduplicates breakpoints by exact `LineKey` equality and
+  activates/expires cells against exact interval bounds `[ya, yb]` with Neumaier
+  compensated length summation (preserving representable `1 nm` intervals on
+  `2^54 nm` bars identically under reflection), classifies active cells by exact
+  interval gap in strict `O(K log K)` via minimum-gap per-role heaps with lazy
+  expiration, caches each strict cell's sorted target-side neighbor faces with a
+  monotonic sweep cursor alongside topological axis-face adjacency checks (so
+  boundary-incident cells always win over non-incident cells across empty space
+  or under reflection without rescanning hanging neighbors), and charges every
+  stored copy of `SectionEnds` (including both variants of a tied `poly`
+  diagonal, charging the combined open-port root count once across all four
+  ports with normalized step exhaustion so face-budget refusal counts stay
+  `D_4`-invariant) to the face budget. Diagonal candidates discovered via
+  `find_diagonals_from_union` (returning in `O(1)` when `PieceUnion::concave`
+  has no opposing corner pair, selecting a canonical `D_4` orientation via a
+  stack-only zero-allocation lockstep `O(log E)`-metered boundary-edge
+  comparison, and running a single discovery pass against the caller's
+  `DiagonalBudget`, while compact-cut fallback reuses the piece's already-built
+  `PieceUnion` without re-charging diagonal work) are finalized piece-wide on
+  the final root graph using line-straddling BVH queries, whole-section
+  `{D_L, D_H}` tie handling (charging `max(|D_L|, |D_H|)` on collapsed pairs),
+  two-pass piece-wide diagonal and face accounting (evaluating all candidates
+  under order-independent `sort_step_cost` cut compaction with exact-capacity
+  shrinking and normalized step exhaustion, deferring candidate geometry errors
+  until all candidates' steps fit so step vs. geometry precedence stays
+  piece-wide invariant under reflection, dropping retained faces if either limit
+  is exceeded, checking combined diagonal count before combined face count, and
+  on `poly` charging combined open-port root counts once across all retained
+  candidates so refusal kind, deficit, and remaining counters stay
+  `D_4`-invariant across disjoint candidates), and conservative KCL pruning
+  (`OrthoSplitPruner` over `SourcedTree`—querying only the closed
   `[win_lo, win_hi]` window of each candidate split directly from `StripBvh` and
   checking diagonal corner neighbors against `OutsideSide::Ambiguous` under
   per-probe caps of `MAX_SPLIT_PROBE_VISITS = 4,096` with no full-line chord

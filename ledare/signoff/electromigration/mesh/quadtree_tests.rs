@@ -7231,14 +7231,36 @@ fn clip_leaf_bucket_charges_failed_attempt_work_and_stays_d4_invariant() {
     assert_eq!(w_tight, 0);
 
     // Passing budget and remaining work match bit-for-bit across mirrored faces.
-    let generous = order_cost + 2 * c_expensive;
+    let sub_count = |leaf: [i128; 4], feat: &super::PieceFeatures| -> usize {
+        let mut w = super::MOST_QUADTREE_NODES;
+        crate::mesh::clip::clip_leaf_exact_subrects_for_test(
+            leaf,
+            sh,
+            feat,
+            true,
+            Some(1024),
+            &mut w,
+        )
+        .expect("single leaf subrects")
+        .len()
+    };
+    let subs_total = sub_count(leaf_l, &feat_left) + sub_count(leaf_r, &feat_left);
+    let generous = order_cost + 2 * c_expensive + 10_000;
     let (mut wl, mut wr) = (generous, generous);
-    crate::mesh::clip::clip_and_build_mesh_with_work(&qt, &feat_left, 1024, false, &mut wl)
-        .expect("left generous");
-    crate::mesh::clip::clip_and_build_mesh_with_work(&qt, &feat_right, 1024, false, &mut wr)
-        .expect("right generous");
+    let clipped_l =
+        crate::mesh::clip::clip_and_build_mesh_with_work(&qt, &feat_left, 1024, false, &mut wl)
+            .expect("left generous");
+    let clipped_r =
+        crate::mesh::clip::clip_and_build_mesh_with_work(&qt, &feat_right, 1024, false, &mut wr)
+            .expect("right generous");
+    assert_eq!(clipped_l.mesh.cells.len(), clipped_r.mesh.cells.len());
+    let emit_cost =
+        crate::mesh::clip::mesh_emission_work_cost(clipped_l.mesh.cells.len(), subs_total);
     assert_eq!(wl, wr);
-    assert_eq!(generous - wl, order_cost + c_cheap + c_expensive);
+    assert_eq!(
+        generous - wl,
+        order_cost + c_cheap + c_expensive + emit_cost
+    );
 }
 
 /// Feature preparation must charge range-index construction and critical-axis
@@ -7989,4 +8011,503 @@ fn leaf_clipping_charges_strip_prep_and_bucket_caps_retained_plans() {
         retained, 0,
         "over-cap bucket must not retain leaf plans in per_leaf"
     );
+}
+
+/// `clip_and_build_mesh_with_work` must precharge cell emission, `LocalCellBvh`
+/// construction, face sweeps, and per-line face sorting from the accepted cell
+/// count before allocating cells or BVH nodes, scaling with aspect-subdivided
+/// cell count and staying invariant under `D_4` transposition.
+#[test]
+fn clip_and_build_mesh_precharges_emission_bvh_and_line_sorts() {
+    for n in [32usize, 256usize] {
+        let piece = [rect(0, 0, (3 * n) as i64, 1)];
+        let union = build_piece_union(&piece, &mut DiagonalBudget::default()).expect("union");
+        let features =
+            build_piece_features(&union, &[], &[], &[], dyadic_int(1), 3, 1).expect("features");
+        let space = super::CoordSpace::new_exact(union.bound, 1);
+        let sh = space.scale_shift;
+        let leaf = [0i128, 0, ((3 * n) as i128) << sh, 1i128 << sh];
+        let qt = super::BuiltQuadtree {
+            space,
+            h_fine: None,
+            aspect: 3.0,
+            leaves: vec![leaf],
+            odd_pin_x_flanks: Vec::new(),
+            odd_pin_y_flanks: Vec::new(),
+        };
+
+        // Measure leaf-planning work alone: order_cost + single-leaf subrect clip.
+        let mut leaf_w = 100_000usize;
+        let subs = crate::mesh::clip::clip_leaf_exact_subrects_for_test(
+            leaf,
+            sh,
+            &features,
+            true,
+            Some(n),
+            &mut leaf_w,
+        )
+        .expect("single subrect");
+        assert_eq!(subs.len(), 1);
+        let plan_work = super::sort_step_cost(1).max(1) + (100_000 - leaf_w);
+        let emit_work = crate::mesh::clip::mesh_emission_work_cost(n, 1);
+        assert!(emit_work >= crate::exact::bvh_build_steps(n) + 5 * n);
+
+        // Planning-only work and `plan_work + emit_work - 1` must refuse before
+        // emitting cells or building the BVH.
+        for short_work in [plan_work, plan_work + emit_work - 1] {
+            let mut w = short_work;
+            let res =
+                crate::mesh::clip::clip_and_build_mesh_with_work(&qt, &features, n, false, &mut w);
+            assert!(
+                matches!(
+                    res,
+                    Err(crate::mesh::MeshError::Memory(
+                        crate::mesh::MeshMemoryError::QuadtreeNodes { .. }
+                    ))
+                ),
+                "n={n} short_work={short_work} must refuse before cell/BVH emission"
+            );
+            assert_eq!(w, 0);
+        }
+
+        let mut exact_w = plan_work + emit_work;
+        let clipped = crate::mesh::clip::clip_and_build_mesh_with_work(
+            &qt,
+            &features,
+            n,
+            false,
+            &mut exact_w,
+        )
+        .expect("exact work");
+        assert_eq!(clipped.mesh.cells.len(), n);
+        assert_eq!(exact_w, 0);
+    }
+
+    // With `record_sections = true`, per-line face sorting adds an exact
+    // D_4-invariant debit across `2 x 64` and `64 x 2`.
+    let run_bar = |transposed: bool, budget: usize| -> (Result<usize, String>, usize) {
+        let piece = if transposed {
+            [rect(0, 0, 128, 4)]
+        } else {
+            [rect(0, 0, 4, 128)]
+        };
+        let union = build_piece_union(&piece, &mut DiagonalBudget::default()).expect("bar union");
+        let features =
+            build_piece_features(&union, &[], &[], &[], dyadic_int(2), 3, 1).expect("bar feat");
+        let qt =
+            build_quadtree(&union, &features, dyadic_int(2), 3.0, 256, 3, None).expect("bar qt");
+        let mut w = budget;
+        let res =
+            crate::mesh::clip::clip_and_build_mesh_with_work(&qt, &features, 256, true, &mut w)
+                .map(|c| c.mesh.cells.len())
+                .map_err(|e| format!("{e:?}"));
+        (res, w)
+    };
+    let (ok0, rem0) = run_bar(false, crate::mesh::clip::MOST_CLIP_WORK);
+    let (ok1, rem1) = run_bar(true, crate::mesh::clip::MOST_CLIP_WORK);
+    assert_eq!(ok0, Ok(128));
+    assert_eq!(ok1, Ok(128));
+    assert_eq!(rem0, rem1);
+    let exact = crate::mesh::clip::MOST_CLIP_WORK - rem0;
+    let (fail0, w0) = run_bar(false, exact - 1);
+    let (fail1, w1) = run_bar(true, exact - 1);
+    assert!(fail0.is_err());
+    assert!(fail1.is_err());
+    assert_eq!(w0, 0);
+    assert_eq!(w1, 0);
+}
+
+/// `clip_leaf_bucket` must check each leaf's cell count against the remaining
+/// bucket capacity before materializing its `SubRectPlan` vector, so two
+/// `M`-plan leaves with `most = M` or `most = M + 1` never hold `2M` live
+/// plans simultaneously.
+#[test]
+fn clip_leaf_bucket_bounds_live_plans_before_next_leaf_allocation() {
+    let half = 1024i64;
+    let pairs = 512i64;
+    let piece = [rect(0, 0, 2 * half, half)];
+    let mut faces = Vec::with_capacity((pairs * 2) as usize);
+    for i in 0..pairs {
+        let x0 = 2 * i + 1;
+        faces.push(rect(x0, 0, x0 + 1, half));
+        let mx0 = 2 * half - (x0 + 1);
+        faces.push(rect(mx0, 0, mx0 + 1, half));
+    }
+    let union = build_piece_union(&piece, &mut DiagonalBudget::default()).expect("union");
+    let features = build_piece_features(&union, &[], &faces, &[], dyadic_int(half as u64), 3, 1)
+        .expect("features");
+    let space = super::CoordSpace::new_exact(union.bound, 1);
+    let sh = space.scale_shift;
+    let leaf_l = [0i128, 0, i128::from(half) << sh, i128::from(half) << sh];
+    let leaf_r = [
+        i128::from(half) << sh,
+        0,
+        i128::from(2 * half) << sh,
+        i128::from(half) << sh,
+    ];
+    let qt = super::BuiltQuadtree {
+        space,
+        h_fine: dyadic_int(half as u64),
+        aspect: 10_000.0,
+        leaves: vec![leaf_l, leaf_r],
+        odd_pin_x_flanks: Vec::new(),
+        odd_pin_y_flanks: Vec::new(),
+    };
+    let mut single_w = crate::mesh::clip::MOST_CLIP_WORK;
+    let per_leaf_plans = crate::mesh::clip::clip_leaf_exact_subrects_for_test(
+        leaf_l,
+        sh,
+        &features,
+        true,
+        Some(4096),
+        &mut single_w,
+    )
+    .expect("single leaf")
+    .len();
+    assert!(
+        per_leaf_plans >= 1000,
+        "expected >= 1000 plans per leaf, got {per_leaf_plans}"
+    );
+    let one_leaf_plan_bytes = per_leaf_plans * crate::mesh::clip::SUBRECT_PLAN_BYTES_FOR_TEST;
+    let bucket = [0usize, 1usize];
+
+    // Measure peak bytes for a single leaf (baseline) vs the two-leaf bucket at
+    // `most = M` and `most = M + 1`: neither over-cap bucket may hold `2M`
+    // materialized `SubRectPlan`s simultaneously.
+    let single_bucket = [0usize];
+    let (single_res, single_peak) = crate::tests::peak_of(|| {
+        let mut w = crate::mesh::clip::MOST_CLIP_WORK;
+        crate::mesh::clip::clip_leaf_bucket_retained_len_for_test(
+            &single_bucket,
+            &qt,
+            &features,
+            per_leaf_plans,
+            &mut w,
+        )
+    });
+    assert!(single_res.0.is_ok());
+    assert_eq!(single_res.1, per_leaf_plans);
+
+    for cap in [per_leaf_plans, per_leaf_plans + 1] {
+        let ((res, retained), peak) = crate::tests::peak_of(|| {
+            let mut w = crate::mesh::clip::MOST_CLIP_WORK;
+            crate::mesh::clip::clip_leaf_bucket_retained_len_for_test(
+                &bucket, &qt, &features, cap, &mut w,
+            )
+        });
+        assert!(
+            matches!(
+                res,
+                Err(crate::mesh::MeshError::Memory(
+                    crate::mesh::MeshMemoryError::Cells { most, counted, .. }
+                )) if most == cap
+                    && counted == crate::mesh::CellCount::from_usize(2 * per_leaf_plans)
+            ),
+            "cap={cap} expected Cells({}), got {res:?}",
+            2 * per_leaf_plans
+        );
+        assert_eq!(retained, 0);
+        // Holding two full `SubRectPlan` vectors would exceed `single_peak +
+        // one_leaf_plan_bytes`; streaming counts before materializing keeps
+        // peak strictly below adding a second leaf's plans.
+        assert!(
+            peak < single_peak + one_leaf_plan_bytes / 2,
+            "cap={cap}: peak={peak} exceeded single_peak={single_peak} + half_leaf={} (one_leaf_plans={one_leaf_plan_bytes})",
+            one_leaf_plan_bytes / 2
+        );
+    }
+}
+
+/// Pin-`Face` isolation's `leaf_has_unshorted_cell_for_face` must precharge
+/// grid endpoint binary searches for both the `Face` range and every selected
+/// strip before running `partition_point`.
+#[test]
+fn leaf_has_unshorted_cell_for_face_charges_endpoint_lookups() {
+    let piece = [rect(0, 0, 4, 4)];
+    let face = [rect(1, 1, 2, 2)];
+    let pins = [(3i128, 3i128)];
+    let union = build_piece_union(&piece, &mut DiagonalBudget::default()).expect("union");
+    let features =
+        build_piece_features(&union, &[], &face, &pins, dyadic_int(4), 3, 1).expect("features");
+    let space = super::CoordSpace::new_exact(union.bound, 1);
+    let sh = space.scale_shift;
+    let leaf = [0i128, 0, 4i128 << sh, 4i128 << sh];
+
+    let mut full_w = 10_000usize;
+    let full_res = crate::mesh::clip::leaf_has_unshorted_cell_for_face(
+        leaf,
+        &space,
+        &features,
+        features.raw_faces[0],
+        features.pins[0],
+        dyadic_int(4),
+        3.0,
+        &mut full_w,
+    )
+    .expect("full probe");
+    let spent = 10_000 - full_w;
+    // With `[1,1,2,2]` and pin `(1.5,1.5)`, `xs` and `ys` each have 5 grid
+    // lines (`binary_search_steps(5) = 3`), so `lookup_cost = 12` plus
+    // `1 * (12 + 4) = 16` strip lookup/corner units = 28 units beyond line and
+    // strip-BVH collection alone.
+    assert!(!full_res, "pin at face center shorts single [1,1,2,2] cell");
+    assert!(
+        spent >= 28,
+        "expected endpoint lookup charges >= 28 units, got {spent}"
+    );
+
+    let mut tight_w = spent - 1;
+    let tight_res = crate::mesh::clip::leaf_has_unshorted_cell_for_face(
+        leaf,
+        &space,
+        &features,
+        features.raw_faces[0],
+        features.pins[0],
+        dyadic_int(4),
+        3.0,
+        &mut tight_w,
+    );
+    assert!(matches!(
+        tight_res,
+        Err(crate::mesh::MeshError::Memory(
+            crate::mesh::MeshMemoryError::QuadtreeNodes { .. }
+        ))
+    ));
+    assert_eq!(tight_w, 0);
+
+    let mut exact_w = spent;
+    let exact_res = crate::mesh::clip::leaf_has_unshorted_cell_for_face(
+        leaf,
+        &space,
+        &features,
+        features.raw_faces[0],
+        features.pins[0],
+        dyadic_int(4),
+        3.0,
+        &mut exact_w,
+    )
+    .expect("exact probe");
+    assert_eq!(exact_res, full_res);
+    assert_eq!(exact_w, 0);
+}
+
+/// Natural orthogonal extraction must charge per-chord binary searches across
+/// multi-tooth combs sharing a mesh line, and critical `collect_chord_cells`
+/// must charge collinear line-face lookups, endpoint searches, and overlap scans.
+#[test]
+fn ortho_chord_lookups_charge_binary_searches_and_collinear_scans() {
+    // 1. Comb with 16 separated teeth crossing the same horizontal mesh line y = 4.
+    let teeth = 16i64;
+    let mut comb = vec![rect(0, 0, teeth * 4, 2)];
+    for k in 0..teeth {
+        comb.push(rect(k * 4, 2, k * 4 + 2, 8));
+    }
+    let raw_comb = meshed_raw_for_test(
+        &comb,
+        MeshSize::int(2),
+        3.0,
+        &[],
+        &[],
+        &[],
+        MOST_CELLS,
+        LayerSections::KeepAllDiagonals,
+        &mut DiagonalBudget::default(),
+    )
+    .expect("comb raw");
+    let empty_set = std::collections::HashSet::new();
+    let empty_pins = HashMap::new();
+    let comb_graph = RootGraph::build(
+        &raw_comb.mesh,
+        0,
+        &mut |n| n,
+        &empty_set,
+        &empty_pins,
+        &empty_set,
+    );
+    let mut full_ob = OrthoBudget::default();
+    let full_start = full_ob.steps_left;
+    crate::mesh::ortho::extract_ortho_sections(
+        &raw_comb.mesh,
+        &raw_comb.face_geom,
+        &raw_comb.x_line_faces,
+        &raw_comb.y_line_faces,
+        &comb_graph,
+        &[],
+        &raw_comb.features,
+        &raw_comb.odd_pin_x_flanks,
+        &raw_comb.odd_pin_y_flanks,
+        0,
+        None,
+        &mut full_ob,
+    )
+    .expect("comb ortho");
+    let exact_comb_steps = full_start - full_ob.steps_left;
+    let y4_faces = raw_comb
+        .y_line_faces
+        .get(&crate::mesh::coords::LineKey::from_int(4))
+        .expect("y=4 faces")
+        .len();
+    assert!(y4_faces >= teeth as usize);
+    let min_expected_y4_lookup =
+        (teeth as usize) * (crate::exact::binary_search_steps(y4_faces) + 1) + 3 * y4_faces;
+    assert!(
+        exact_comb_steps >= min_expected_y4_lookup,
+        "comb steps {exact_comb_steps} below y=4 lookup floor {min_expected_y4_lookup}"
+    );
+    let mut tight_comb = OrthoBudget {
+        steps_left: exact_comb_steps - 1,
+        faces_left: crate::mesh::MOST_SECTION_FACES,
+    };
+    assert!(matches!(
+        crate::mesh::ortho::extract_ortho_sections(
+            &raw_comb.mesh,
+            &raw_comb.face_geom,
+            &raw_comb.x_line_faces,
+            &raw_comb.y_line_faces,
+            &comb_graph,
+            &[],
+            &raw_comb.features,
+            &raw_comb.odd_pin_x_flanks,
+            &raw_comb.odd_pin_y_flanks,
+            0,
+            None,
+            &mut tight_comb,
+        ),
+        Err(Raised::Memory(_))
+    ));
+    assert_eq!(tight_comb.steps_left, 0);
+
+    // 2. Critical `collect_chord_cells` on a 4 x 64 bar with 32 collinear faces
+    //    along `x = 2`: must charge BTreeMap lookup + 2 * binary_search_steps(32)
+    //    + overlap scan (32) beyond BVH traversal alone.
+    let bar = [rect(0, 0, 4, 64)];
+    let raw_bar = meshed_raw_for_test(
+        &bar,
+        MeshSize::int(2),
+        3.0,
+        &[],
+        &[],
+        &[],
+        MOST_CELLS,
+        LayerSections::KeepAllDiagonals,
+        &mut DiagonalBudget::default(),
+    )
+    .expect("bar raw");
+    let at = crate::mesh::coords::LineKey::from_int(2);
+    let on_line_len = raw_bar.x_line_faces.get(&at).expect("x=2 faces").len();
+    assert_eq!(on_line_len, 32);
+
+    let mut bvh_only = OrthoBudget::default();
+    let bvh_start = bvh_only.steps_left;
+    let empty_line_faces = BTreeMap::new();
+    let _ = crate::mesh::ortho::collect_chord_cells(
+        &raw_bar.mesh,
+        &raw_bar.face_geom,
+        &empty_line_faces,
+        Axis::X,
+        at,
+        0,
+        64,
+        &mut bvh_only,
+    )
+    .expect("bvh only");
+    let bvh_steps = bvh_start - bvh_only.steps_left;
+
+    let mut with_faces = OrthoBudget::default();
+    let wf_start = with_faces.steps_left;
+    let cells = crate::mesh::ortho::collect_chord_cells(
+        &raw_bar.mesh,
+        &raw_bar.face_geom,
+        &raw_bar.x_line_faces,
+        Axis::X,
+        at,
+        0,
+        64,
+        &mut with_faces,
+    )
+    .expect("with collinear faces");
+    assert_eq!(cells.len(), 64);
+    let full_steps = wf_start - with_faces.steps_left;
+    let extra_collinear = 2 * crate::exact::binary_search_steps(on_line_len) + on_line_len;
+    assert!(
+        full_steps >= bvh_steps + extra_collinear,
+        "full_steps={full_steps} missing collinear search/scan charge >= {extra_collinear} over bvh_steps={bvh_steps}"
+    );
+
+    let mut short_ob = OrthoBudget {
+        steps_left: full_steps - 1,
+        faces_left: crate::mesh::MOST_SECTION_FACES,
+    };
+    assert!(matches!(
+        crate::mesh::ortho::collect_chord_cells(
+            &raw_bar.mesh,
+            &raw_bar.face_geom,
+            &raw_bar.x_line_faces,
+            Axis::X,
+            at,
+            0,
+            64,
+            &mut short_ob,
+        ),
+        Err(Raised::Memory(_))
+    ));
+}
+
+/// `split_marked_quadtree_leaves` must account for child overlap queries and
+/// node charges as a group so upper-left and y-reflected lower-left marked
+/// leaves produce identical outcomes and final `(allocated, work_left)`
+/// counters for every work and remaining-node budget.
+#[test]
+fn split_marked_quadtree_leaves_counters_match_under_reflection() {
+    let strip = [rect(0, 0, 8, 2)];
+    let union = build_piece_union(&strip, &mut DiagonalBudget::default()).expect("strip union");
+    let features =
+        build_piece_features(&union, &[], &[], &[], dyadic_int(2), 3, 1).expect("strip feat");
+    let run = |leaf: super::QtKey,
+               init_work: usize,
+               rem_nodes: usize|
+     -> (Result<usize, String>, usize, usize) {
+        let mut frame = super::QuadtreeFrame::new(union.bound, dyadic_int(2).expect("d"), 3, None)
+            .expect("frame");
+        let mut leaf_set = std::collections::BTreeSet::from([leaf]);
+        let marked = std::collections::BTreeSet::from([leaf]);
+        let mut face_leaves = HashMap::new();
+        let mut leaf_faces = HashMap::new();
+        let mut allocated = super::MOST_QUADTREE_NODES - rem_nodes;
+        let mut work_left = init_work;
+        let res = super::split_marked_quadtree_leaves(
+            &mut frame,
+            &mut leaf_set,
+            &marked,
+            &mut face_leaves,
+            &mut leaf_faces,
+            &features,
+            &mut allocated,
+            &mut work_left,
+        )
+        .map(|()| leaf_set.len())
+        .map_err(|e| format!("{e:?}"));
+        (res, allocated, work_left)
+    };
+
+    // Upper-left `(1, 0, 1)` visits occupied children first; lower-left
+    // `(1, 0, 0)` (its reflection across `y = 1`) visits empty children first.
+    let upper_left = (1u32, 0u128, 1u128);
+    let lower_left = (1u32, 0u128, 0u128);
+    assert_eq!(run(upper_left, 5, 1), run(lower_left, 5, 1));
+    assert_eq!(run(upper_left, 5, 1).2, 0);
+
+    for rem_nodes in 0..=4usize {
+        for init_work in 0..=20usize {
+            assert_eq!(
+                run(upper_left, init_work, rem_nodes),
+                run(lower_left, init_work, rem_nodes),
+                "reflection mismatch at init_work={init_work}, rem_nodes={rem_nodes}"
+            );
+        }
+    }
+    // Generous budget succeeds identically with 2 occupied children in both.
+    let ok_u = run(upper_left, 20, 4);
+    assert_eq!(ok_u.0, Ok(2));
+    assert_eq!(ok_u, run(lower_left, 20, 4));
 }

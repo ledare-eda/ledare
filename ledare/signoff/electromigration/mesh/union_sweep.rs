@@ -824,7 +824,7 @@ pub(crate) fn build_piece_union(
             least_piece: 0,
         });
     }
-    let min_both = rects.len().saturating_mul(4);
+    let min_both = rects.len().saturating_mul(5);
     if budget.steps_left < min_both {
         return Err(budget.exhaust_steps());
     }
@@ -833,9 +833,12 @@ pub(crate) fn build_piece_union(
         Err(Raised::Memory(_)) => return Err(budget.exhaust_steps()),
         Err(other) => return Err(other),
     };
-    if budget.steps_left < min_one {
+    if budget.steps_left < rects.len().saturating_add(min_one) {
         return Err(budget.exhaust_steps());
     }
+    budget
+        .take_steps(rects.len())
+        .map_err(|_| budget.exhaust_steps())?;
     let transposed: Vec<Rect> = rects
         .iter()
         .map(|r| Rect {
@@ -851,6 +854,9 @@ pub(crate) fn build_piece_union(
         Err(other) => return Err(other),
     };
     drop(transposed);
+    budget
+        .take_steps(h_strips.len().saturating_add(v_strips.len()))
+        .map_err(|_| budget.exhaust_steps())?;
     let bound = Rect::bounding(h_strips.iter().copied()).expect("non-empty h_strips");
     let min_h = h_strips
         .iter()

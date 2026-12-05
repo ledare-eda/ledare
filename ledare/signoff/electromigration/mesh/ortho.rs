@@ -18,6 +18,7 @@ use super::quadtree::PieceFeatures;
 use super::strip_bvh::sort_step_cost;
 use super::{Axis, Mesh, Run, Span, SpecialNode};
 use crate::Raised;
+use crate::exact::binary_search_steps;
 
 /// Maximum orthogonal chord inspection and deformation steps per net.
 pub const MOST_ORTHO_STEPS: usize = 1 << 26;
@@ -1269,11 +1270,6 @@ fn make_axis_span(
     (span, exact_at)
 }
 
-struct NaturalAxisCoverage {
-    covered: HashSet<(LineKey, i128, i128)>,
-    full_clean: HashMap<(LineKey, i128, i128), CleanChordMeta>,
-}
-
 struct PendingPolyOrtho {
     first_section: usize,
     copies: usize,
@@ -1289,16 +1285,22 @@ struct OrthoSectionAccum {
     total_sections: usize,
     sections: Vec<BuiltOrthoSection>,
     poly_chords: Vec<PendingPolyOrtho>,
+    witnesses: WitnessTracker,
+    full_clean_x: HashMap<(LineKey, i128, i128), CleanChordMeta>,
+    full_clean_y: HashMap<(LineKey, i128, i128), CleanChordMeta>,
 }
 
 impl OrthoSectionAccum {
-    fn new(faces_budget: usize) -> Self {
+    fn new(faces_budget: usize, piece_diagonals: usize) -> Self {
         Self {
             faces_budget,
             total_faces: 0,
             total_sections: 0,
             sections: Vec::new(),
             poly_chords: Vec::new(),
+            witnesses: WitnessTracker::new(piece_diagonals),
+            full_clean_x: HashMap::new(),
+            full_clean_y: HashMap::new(),
         }
     }
 
@@ -1311,6 +1313,26 @@ impl OrthoSectionAccum {
         self.sections.shrink_to_fit();
         self.poly_chords.clear();
         self.poly_chords.shrink_to_fit();
+        self.witnesses.families.clear();
+        self.witnesses.families.shrink_to_fit();
+        self.full_clean_x.clear();
+        self.full_clean_x.shrink_to_fit();
+        self.full_clean_y.clear();
+        self.full_clean_y.shrink_to_fit();
+    }
+
+    fn record_clean(&mut self, axis: Axis, key: (LineKey, i128, i128), meta: CleanChordMeta) {
+        if self.over_budget() {
+            return;
+        }
+        match axis {
+            Axis::X => {
+                self.full_clean_x.insert(key, meta);
+            }
+            Axis::Y => {
+                self.full_clean_y.insert(key, meta);
+            }
+        }
     }
 
     fn push_section(
@@ -1318,12 +1340,12 @@ impl OrthoSectionAccum {
         face_cost: usize,
         mut run: Run,
         poly_chord: Option<(Axis, LineKey, i128, i128)>,
-    ) {
+    ) -> bool {
         self.total_faces = self.total_faces.saturating_add(face_cost);
         self.total_sections = self.total_sections.saturating_add(1);
         if self.over_budget() {
             self.drop_retained();
-            return;
+            return false;
         }
         run.faces.shrink_to_fit();
         let first_section = self.sections.len();
@@ -1338,6 +1360,7 @@ impl OrthoSectionAccum {
                 hi_int,
             });
         }
+        true
     }
 
     fn push_pair(
@@ -1346,12 +1369,12 @@ impl OrthoSectionAccum {
         mut run_l: Run,
         mut run_h: Run,
         poly_chord: Option<(Axis, LineKey, i128, i128)>,
-    ) {
+    ) -> bool {
         self.total_faces = self.total_faces.saturating_add(face_cost);
         self.total_sections = self.total_sections.saturating_add(2);
         if self.over_budget() {
             self.drop_retained();
-            return;
+            return false;
         }
         run_l.faces.shrink_to_fit();
         run_h.faces.shrink_to_fit();
@@ -1374,6 +1397,7 @@ impl OrthoSectionAccum {
                 hi_int,
             });
         }
+        true
     }
 }
 
@@ -1387,16 +1411,23 @@ fn extract_natural_axis_runs(
     axis: Axis,
     is_poly: bool,
     budget: &mut OrthoBudget,
-    witnesses: &mut WitnessTracker,
     accum: &mut OrthoSectionAccum,
-) -> Result<NaturalAxisCoverage, Raised> {
+) -> Result<HashSet<(LineKey, i128, i128)>, Raised> {
     let mut covered: HashSet<(LineKey, i128, i128)> = HashSet::new();
-    let mut full_clean: HashMap<(LineKey, i128, i128), CleanChordMeta> = HashMap::new();
     for (&at, faces_on_line) in line_faces {
+        // Charge the disjoint chain traversal plus both passes of `is_root_clean`
+        // across all faces on this line.
         budget
-            .take_steps(faces_on_line.len().max(1))
+            .take_steps(faces_on_line.len().saturating_mul(3).max(1))
             .map_err(|err| normalize_ortho_steps(err, budget))?;
         let chords = interior_chords_at_budgeted(at, axis, features, &mut |n| budget.take_steps(n))
+            .map_err(|err| normalize_ortho_steps(err, budget))?;
+        // Charge each interior chord's `partition_point` lookup in `faces_on_line`.
+        let chord_search = chords
+            .len()
+            .saturating_mul(binary_search_steps(faces_on_line.len()).saturating_add(1));
+        budget
+            .take_steps(chord_search)
             .map_err(|err| normalize_ortho_steps(err, budget))?;
         for (lo_int, hi_int) in chords {
             let lo_key = line_key_from_local_int(lo_int);
@@ -1415,8 +1446,7 @@ fn extract_natural_axis_runs(
             let face_cost = chain.len();
             let (span, exact_at) = make_axis_span(axis, at, lo_int, hi_int, &mesh.space);
             let poly_chord = is_poly.then_some((axis, at, lo_int, hi_int));
-            let was_ok = !accum.over_budget();
-            accum.push_section(
+            if accum.push_section(
                 face_cost,
                 Run {
                     span,
@@ -1424,23 +1454,14 @@ fn extract_natural_axis_runs(
                     exact_at: Some(exact_at),
                 },
                 poly_chord,
-            );
-            if !accum.over_budget() {
+            ) {
                 let faces = &accum.sections.last().expect("pushed").run.faces;
-                witnesses.record_single(span.length(), faces);
-                full_clean.insert((at, lo_int, hi_int), CleanChordMeta::collinear(at));
-            } else if was_ok {
-                witnesses.families.clear();
-                witnesses.families.shrink_to_fit();
-                full_clean.clear();
-                full_clean.shrink_to_fit();
+                accum.witnesses.record_single(span.length(), faces);
+                accum.record_clean(axis, (at, lo_int, hi_int), CleanChordMeta::collinear(at));
             }
         }
     }
-    Ok(NaturalAxisCoverage {
-        covered,
-        full_clean,
-    })
+    Ok(covered)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1478,15 +1499,16 @@ pub(crate) fn collect_chord_cells(
             s_chord.push(c);
         }
     }
+    budget.take_steps(binary_search_steps(line_faces.len()).max(1))?;
     if let Some(on_line) = line_faces.get(&at) {
+        budget.take_steps(binary_search_steps(on_line.len()).saturating_mul(2))?;
         let lo_key = line_key_from_local_int(lo_int);
         let hi_key = line_key_from_local_int(hi_int);
         let start = on_line.partition_point(|&f| face_geom[f].hi <= lo_key);
-        for &f in &on_line[start..] {
-            let fg = face_geom[f];
-            if fg.lo >= hi_key {
-                break;
-            }
+        let end = on_line.partition_point(|&f| face_geom[f].lo < hi_key);
+        let overlap_len = end.saturating_sub(start);
+        budget.take_steps(overlap_len)?;
+        for &f in &on_line[start..start + overlap_len] {
             if seen.insert(mesh.a[f]) {
                 s_chord.push(mesh.a[f]);
             }
@@ -1510,23 +1532,14 @@ fn record_completed_chord(
     var_l: Option<ChordVariant>,
     var_h: Option<ChordVariant>,
     is_poly: bool,
-    witnesses: &mut WitnessTracker,
-    full_clean: &mut HashMap<(LineKey, i128, i128), CleanChordMeta>,
     accum: &mut OrthoSectionAccum,
 ) {
     let poly_chord = is_poly.then_some((axis, at, lo_int, hi_int));
-    let was_ok = !accum.over_budget();
     match (var_l, var_h) {
-        (None, None) => return,
+        (None, None) => {}
         (Some(v), None) | (None, Some(v)) => {
-            if !accum.over_budget() {
-                if let Some(meta) = v.clean_meta {
-                    full_clean.insert((at, lo_int, hi_int), meta);
-                }
-                witnesses.record_single(span.length(), &v.faces);
-            }
             let face_cost = v.faces.len();
-            accum.push_section(
+            if accum.push_section(
                 face_cost,
                 Run {
                     span,
@@ -1534,14 +1547,16 @@ fn record_completed_chord(
                     exact_at: Some(exact_at),
                 },
                 poly_chord,
-            );
+            ) {
+                let faces = &accum.sections.last().expect("pushed").run.faces;
+                accum.witnesses.record_single(span.length(), faces);
+                if let Some(meta) = v.clean_meta {
+                    accum.record_clean(axis, (at, lo_int, hi_int), meta);
+                }
+            }
         }
         (Some(vl), Some(vh)) => {
-            if !accum.over_budget()
-                && let Some(meta) = vl.clean_meta
-            {
-                full_clean.insert((at, lo_int, hi_int), meta);
-            }
+            let clean_meta = vl.clean_meta;
             let reassigned: Vec<usize> = vl
                 .root_side
                 .iter()
@@ -1550,11 +1565,8 @@ fn record_completed_chord(
                 })
                 .collect();
             if reassigned.is_empty() && vl.faces == vh.faces {
-                if !accum.over_budget() {
-                    witnesses.record_single(span.length(), &vl.faces);
-                }
                 let face_cost = vl.faces.len();
-                accum.push_section(
+                if accum.push_section(
                     face_cost,
                     Run {
                         span,
@@ -1562,15 +1574,18 @@ fn record_completed_chord(
                         exact_at: Some(exact_at),
                     },
                     poly_chord,
-                );
-            } else if !is_poly && graph.equals_pm_coboundary(&reassigned, &vh.faces, &vl.faces) {
-                if !accum.over_budget() {
-                    witnesses.record_collapsed(span.length(), &vl.faces, &vh.faces);
+                ) {
+                    let faces = &accum.sections.last().expect("pushed").run.faces;
+                    accum.witnesses.record_single(span.length(), faces);
+                    if let Some(meta) = clean_meta {
+                        accum.record_clean(axis, (at, lo_int, hi_int), meta);
+                    }
                 }
+            } else if !is_poly && graph.equals_pm_coboundary(&reassigned, &vh.faces, &vl.faces) {
                 // Charge the reflection-invariant maximum variant face count so
                 // collapsing `{C_L, C_H}` accepts/refuses identically under reflection.
                 let face_cost = vl.faces.len().max(vh.faces.len());
-                accum.push_section(
+                if accum.push_section(
                     face_cost,
                     Run {
                         span,
@@ -1578,14 +1593,18 @@ fn record_completed_chord(
                         exact_at: Some(exact_at),
                     },
                     None,
-                );
-            } else {
-                if !accum.over_budget() {
-                    witnesses.record_single(span.length(), &vl.faces);
-                    witnesses.record_single(span.length(), &vh.faces);
+                ) {
+                    let faces_l = &accum.sections.last().expect("pushed").run.faces;
+                    accum
+                        .witnesses
+                        .record_collapsed(span.length(), faces_l, &vh.faces);
+                    if let Some(meta) = clean_meta {
+                        accum.record_clean(axis, (at, lo_int, hi_int), meta);
+                    }
                 }
+            } else {
                 let face_cost = vl.faces.len().saturating_add(vh.faces.len());
-                accum.push_pair(
+                if accum.push_pair(
                     face_cost,
                     Run {
                         span,
@@ -1598,15 +1617,18 @@ fn record_completed_chord(
                         exact_at: Some(exact_at),
                     },
                     poly_chord,
-                );
+                ) {
+                    let n = accum.sections.len();
+                    let faces_l = &accum.sections[n - 2].run.faces;
+                    let faces_h = &accum.sections[n - 1].run.faces;
+                    accum.witnesses.record_single(span.length(), faces_l);
+                    accum.witnesses.record_single(span.length(), faces_h);
+                    if let Some(meta) = clean_meta {
+                        accum.record_clean(axis, (at, lo_int, hi_int), meta);
+                    }
+                }
             }
         }
-    }
-    if was_ok && accum.over_budget() {
-        witnesses.families.clear();
-        witnesses.families.shrink_to_fit();
-        full_clean.clear();
-        full_clean.shrink_to_fit();
     }
 }
 
@@ -1623,8 +1645,6 @@ fn complete_critical_axis_chords(
     axis: Axis,
     is_poly: bool,
     budget: &mut OrthoBudget,
-    witnesses: &mut WitnessTracker,
-    full_clean: &mut HashMap<(LineKey, i128, i128), CleanChordMeta>,
     accum: &mut OrthoSectionAccum,
 ) -> Result<(), Raised> {
     for &at in crit_keys {
@@ -1632,6 +1652,9 @@ fn complete_critical_axis_chords(
             .take_steps(1)
             .map_err(|err| normalize_ortho_steps(err, budget))?;
         let chords = interior_chords_at_budgeted(at, axis, features, &mut |n| budget.take_steps(n))
+            .map_err(|err| normalize_ortho_steps(err, budget))?;
+        budget
+            .take_steps(chords.len())
             .map_err(|err| normalize_ortho_steps(err, budget))?;
         for (lo_int, hi_int) in chords {
             if covered.contains(&(at, lo_int, hi_int)) {
@@ -1680,8 +1703,7 @@ fn complete_critical_axis_chords(
             .map_err(|err| normalize_ortho_steps(err, budget))?;
             let (span, exact_at) = make_axis_span(axis, at, lo_int, hi_int, &mesh.space);
             record_completed_chord(
-                graph, axis, at, lo_int, hi_int, span, exact_at, var_l, var_h, is_poly, witnesses,
-                full_clean, accum,
+                graph, axis, at, lo_int, hi_int, span, exact_at, var_l, var_h, is_poly, accum,
             );
         }
     }
@@ -1801,10 +1823,9 @@ pub(crate) fn extract_ortho_sections(
 
     let special_by_local = build_special_local_map(specials, graph);
     let is_poly = poly_min_width_nm.is_some();
-    let mut witnesses = WitnessTracker::new(piece_diagonals);
-    let mut accum = OrthoSectionAccum::new(budget.faces_left);
+    let mut accum = OrthoSectionAccum::new(budget.faces_left, piece_diagonals);
 
-    let nat_x = extract_natural_axis_runs(
+    let covered_x = extract_natural_axis_runs(
         mesh,
         face_geom,
         x_line_faces,
@@ -1813,10 +1834,9 @@ pub(crate) fn extract_ortho_sections(
         Axis::X,
         is_poly,
         budget,
-        &mut witnesses,
         &mut accum,
     )?;
-    let nat_y = extract_natural_axis_runs(
+    let covered_y = extract_natural_axis_runs(
         mesh,
         face_geom,
         y_line_faces,
@@ -1825,20 +1845,11 @@ pub(crate) fn extract_ortho_sections(
         Axis::Y,
         is_poly,
         budget,
-        &mut witnesses,
         &mut accum,
     )?;
 
     let x_crit = sorted_crit_keys(&features.x_crit_int, odd_pin_x_flanks);
     let y_crit = sorted_crit_keys(&features.y_crit_int, odd_pin_y_flanks);
-    let mut full_clean_x = nat_x.full_clean;
-    let mut full_clean_y = nat_y.full_clean;
-    if accum.over_budget() {
-        full_clean_x.clear();
-        full_clean_x.shrink_to_fit();
-        full_clean_y.clear();
-        full_clean_y.shrink_to_fit();
-    }
     complete_critical_axis_chords(
         mesh,
         face_geom,
@@ -1847,12 +1858,10 @@ pub(crate) fn extract_ortho_sections(
         &special_by_local,
         features,
         &x_crit,
-        &nat_x.covered,
+        &covered_x,
         Axis::X,
         is_poly,
         budget,
-        &mut witnesses,
-        &mut full_clean_x,
         &mut accum,
     )?;
     complete_critical_axis_chords(
@@ -1863,12 +1872,10 @@ pub(crate) fn extract_ortho_sections(
         &special_by_local,
         features,
         &y_crit,
-        &nat_y.covered,
+        &covered_y,
         Axis::Y,
         is_poly,
         budget,
-        &mut witnesses,
-        &mut full_clean_y,
         &mut accum,
     )?;
 
@@ -1896,9 +1903,123 @@ pub(crate) fn extract_ortho_sections(
     });
     Ok(ExtractedOrtho {
         sections: accum.sections,
-        witnesses: witnesses.families,
-        witness_overflow: witnesses.overflow,
-        full_clean_x,
-        full_clean_y,
+        witnesses: accum.witnesses.families,
+        witness_overflow: accum.witnesses.overflow,
+        full_clean_x: accum.full_clean_x,
+        full_clean_y: accum.full_clean_y,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Rect;
+    use crate::mesh::{DiagonalBudget, LayerSections, MOST_CELLS, MeshSize, meshed_raw_for_test};
+
+    fn rect(x0: i64, y0: i64, x1: i64, y1: i64) -> Rect {
+        Rect { x0, y0, x1, y1 }
+    }
+
+    /// Overflowing the piece-wide face budget on one axis (whether during
+    /// natural extraction or critical completion) must immediately clear and
+    /// shrink both `full_clean_x` and `full_clean_y` maps together with
+    /// retained sections and witnesses.
+    #[test]
+    fn face_overflow_clears_both_axes_clean_chord_maps_immediately() {
+        let piece = [rect(0, 0, 4, 8)];
+        let raw = meshed_raw_for_test(
+            &piece,
+            MeshSize::int(2),
+            3.0,
+            &[],
+            &[],
+            &[],
+            MOST_CELLS,
+            LayerSections::KeepAllDiagonals,
+            &mut DiagonalBudget::default(),
+        )
+        .expect("raw");
+        let empty_set = HashSet::new();
+        let empty_pins = HashMap::new();
+        let graph = RootGraph::build(
+            &raw.mesh,
+            0,
+            &mut |n| n,
+            &empty_set,
+            &empty_pins,
+            &empty_set,
+        );
+
+        // Natural X has 1 chord of 4 faces (fits `faces_left = 4`), then the
+        // first natural Y chord adds 2 faces (`6 > 4`) and must clear both
+        // `full_clean_x` and `full_clean_y` immediately.
+        let mut budget = OrthoBudget {
+            steps_left: MOST_ORTHO_STEPS,
+            faces_left: 4,
+        };
+        let mut accum = OrthoSectionAccum::new(budget.faces_left, 0);
+        let _cov_x = extract_natural_axis_runs(
+            &raw.mesh,
+            &raw.face_geom,
+            &raw.x_line_faces,
+            &graph,
+            &raw.features,
+            Axis::X,
+            false,
+            &mut budget,
+            &mut accum,
+        )
+        .expect("natural x");
+        assert_eq!(accum.full_clean_x.len(), 1);
+        assert!(accum.full_clean_y.is_empty());
+
+        let _cov_y = extract_natural_axis_runs(
+            &raw.mesh,
+            &raw.face_geom,
+            &raw.y_line_faces,
+            &graph,
+            &raw.features,
+            Axis::Y,
+            false,
+            &mut budget,
+            &mut accum,
+        )
+        .expect("natural y");
+        assert!(accum.over_budget());
+        assert!(accum.full_clean_x.is_empty());
+        assert_eq!(accum.full_clean_x.capacity(), 0);
+        assert!(accum.full_clean_y.is_empty());
+        assert_eq!(accum.full_clean_y.capacity(), 0);
+        assert!(accum.sections.is_empty());
+        assert_eq!(accum.sections.capacity(), 0);
+        assert!(accum.witnesses.families.is_empty());
+        assert_eq!(accum.witnesses.families.capacity(), 0);
+
+        // Critical-path overflow on Y while `full_clean_x` is populated must
+        // likewise clear both axes' clean-chord maps immediately.
+        let mut crit_accum = OrthoSectionAccum::new(1, 0);
+        let dummy_key = (LineKey::from_int(2), 0, 8);
+        crit_accum.record_clean(Axis::X, dummy_key, CleanChordMeta::collinear(dummy_key.0));
+        assert_eq!(crit_accum.full_clean_x.len(), 1);
+        let kept = crit_accum.push_section(
+            2,
+            Run {
+                span: Span::Axis {
+                    axis: Axis::Y,
+                    at: 2.0,
+                    low: 0,
+                    high: 4,
+                },
+                faces: vec![(0, 1), (1, 1)],
+                exact_at: None,
+            },
+            None,
+        );
+        assert!(!kept);
+        assert!(crit_accum.over_budget());
+        assert!(crit_accum.full_clean_x.is_empty());
+        assert_eq!(crit_accum.full_clean_x.capacity(), 0);
+        assert!(crit_accum.full_clean_y.is_empty());
+        assert_eq!(crit_accum.full_clean_y.capacity(), 0);
+    }
 }

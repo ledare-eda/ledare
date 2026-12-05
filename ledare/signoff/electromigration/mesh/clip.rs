@@ -437,17 +437,74 @@ fn emit_occupied_subrects_exact(xs: &[i128], ys: &[i128], occ: OccupiedSlices) -
     out
 }
 
-fn clip_leaf_exact_subrects(
+enum ExactLeafSubrects {
+    Single(LeafBox),
+    Grid {
+        xs: Vec<i128>,
+        ys: Vec<i128>,
+        occ: OccupiedSlices,
+    },
+}
+
+impl ExactLeafSubrects {
+    fn count(&self) -> usize {
+        match self {
+            Self::Single(_) => 1,
+            Self::Grid { occ, .. } => occ.total,
+        }
+    }
+
+    fn needs_plan_sort(&self) -> bool {
+        matches!(self, Self::Grid { occ, .. } if occ.transpose)
+    }
+
+    fn try_for_each<E>(&self, mut f: impl FnMut(LeafBox) -> Result<(), E>) -> Result<(), E> {
+        match self {
+            &Self::Single(q) => f(q),
+            Self::Grid { xs, ys, occ } => {
+                if occ.transpose {
+                    for (&ix, runs) in &occ.slices {
+                        let (x0, x1) = (xs[ix], xs[ix + 1]);
+                        for (&a, &b) in runs {
+                            for iy in a..b {
+                                f([x0, ys[iy], x1, ys[iy + 1]])?;
+                            }
+                        }
+                    }
+                } else {
+                    for (&iy, runs) in &occ.slices {
+                        let (y0, y1) = (ys[iy], ys[iy + 1]);
+                        for (&a, &b) in runs {
+                            for ix in a..b {
+                                f([xs[ix], y0, xs[ix + 1], y1])?;
+                            }
+                        }
+                    }
+                }
+                Ok(())
+            }
+        }
+    }
+
+    fn into_vec(self) -> Vec<LeafBox> {
+        match self {
+            Self::Single(q) => vec![q],
+            Self::Grid { xs, ys, occ } => emit_occupied_subrects_exact(&xs, &ys, occ),
+        }
+    }
+}
+
+fn clip_leaf_exact_subrects_raw(
     q: [i128; 4],
     sh: u32,
     features: &PieceFeatures,
     include_pin_chords: bool,
     max_subrects: Option<usize>,
     work_left: &mut usize,
-) -> Result<Vec<[i128; 4]>, ClipLimit> {
+) -> Result<ExactLeafSubrects, ClipLimit> {
     let (xs, ys) = collect_leaf_grid_lines_exact(q, sh, features, include_pin_chords, work_left)?;
     if xs.len() == 2 && ys.len() == 2 {
-        return Ok(vec![q]);
+        return Ok(ExactLeafSubrects::Single(q));
     }
     let (nx, ny) = (xs.len() - 1, ys.len() - 1);
     let [qx0, qy0, qx1, qy1] = q;
@@ -524,7 +581,19 @@ fn clip_leaf_exact_subrects(
             build_occupied_slices_symmetric(nx, ny, h, v, max_subrects, work_left)?
         }
     };
-    Ok(emit_occupied_subrects_exact(&xs, &ys, occ))
+    Ok(ExactLeafSubrects::Grid { xs, ys, occ })
+}
+
+fn clip_leaf_exact_subrects(
+    q: [i128; 4],
+    sh: u32,
+    features: &PieceFeatures,
+    include_pin_chords: bool,
+    max_subrects: Option<usize>,
+    work_left: &mut usize,
+) -> Result<Vec<[i128; 4]>, ClipLimit> {
+    clip_leaf_exact_subrects_raw(q, sh, features, include_pin_chords, max_subrects, work_left)
+        .map(ExactLeafSubrects::into_vec)
 }
 
 #[cfg(test)]
@@ -803,6 +872,10 @@ pub(crate) fn leaf_has_unshorted_cell_for_face(
     if fx0 >= fx1 || fy0 >= fy1 {
         return Ok(false);
     }
+    let lookup_cost = binary_search_steps(xs.len())
+        .saturating_add(binary_search_steps(ys.len()))
+        .saturating_mul(2);
+    charge_clip_work(work_left, lookup_cost, features)?;
     let f_ix0 = xs.partition_point(|&x| x <= fx0).saturating_sub(1);
     let f_ix1 = xs.partition_point(|&x| x < fx1).min(nx);
     let f_iy0 = ys.partition_point(|&y| y <= fy0).saturating_sub(1);
@@ -812,9 +885,14 @@ pub(crate) fn leaf_has_unshorted_cell_for_face(
     }
     let (strip_bvh, strips) =
         select_probe_strips_exact(fx0, fy0, fx1, fy1, sh, features, work_left)?;
-    // Charge all overlapping strip probes up front so accept/refuse budgets
-    // remain invariant to strip order and witness position under D_4.
-    charge_clip_work(work_left, strips.len(), features)?;
+    // Charge all overlapping strip endpoint lookups and corner checks up front
+    // so accept/refuse budgets remain invariant to strip order and witness
+    // position under D_4.
+    charge_clip_work(
+        work_left,
+        strips.len().saturating_mul(lookup_cost.saturating_add(4)),
+        features,
+    )?;
     for &si in &strips {
         let s = strip_bvh.strip(si);
         let ix0 = xs
@@ -905,7 +983,8 @@ fn clip_one_leaf(
     leaf: LeafBox,
     qt: &BuiltQuadtree,
     features: &PieceFeatures,
-    rem_cells: usize,
+    leaf_cap: usize,
+    retain_budget: usize,
     work_left: &mut usize,
 ) -> Result<(Vec<SubRectPlan>, usize), LeafClipErr> {
     let map_clip = |err: ClipLimit| match err {
@@ -913,33 +992,46 @@ fn clip_one_leaf(
         ClipLimit::Work => LeafClipErr::Work,
     };
     let shift = qt.space.scale_shift;
-    let subs = clip_leaf_exact_subrects(leaf, shift, features, true, Some(rem_cells), work_left)
+    let subs = clip_leaf_exact_subrects_raw(leaf, shift, features, true, Some(leaf_cap), work_left)
         .map_err(map_clip)?;
-    let mut plans = Vec::with_capacity(subs.len());
     let mut leaf_cells = 0.0f64;
-    for sub in subs {
+    subs.try_for_each(|sub| {
         let w = python_format::true_divide_wide(sub[2] - sub[0], 1i128 << shift);
         let h = python_format::true_divide_wide(sub[3] - sub[1], 1i128 << shift);
         let (pf, qf) =
             subrect_divisions(w, h, qt.h_fine, qt.aspect).map_err(LeafClipErr::Raised)?;
         leaf_cells += pf * qf;
-        if leaf_cells <= rem_cells as f64 {
-            let (p, qn) = (pf as u32, qf as u32);
-            let cell_w = python_format::true_divide_wide(sub[2] - sub[0], i128::from(p) << shift);
-            let cell_h = python_format::true_divide_wide(sub[3] - sub[1], i128::from(qn) << shift);
-            plans.push(SubRectPlan {
-                box_geom: sub,
-                p,
-                q: qn,
-                cell_w,
-                cell_h,
-            });
-        }
-    }
-    if leaf_cells > rem_cells as f64 {
+        Ok(())
+    })?;
+    if leaf_cells > leaf_cap as f64 {
         return Err(LeafClipErr::Cells(leaf_cells));
     }
-    Ok((plans, leaf_cells as usize))
+    let cells = leaf_cells as usize;
+    if cells > retain_budget {
+        return Ok((Vec::new(), cells));
+    }
+    let mut plans = Vec::with_capacity(subs.count());
+    subs.try_for_each(|sub| {
+        let w = python_format::true_divide_wide(sub[2] - sub[0], 1i128 << shift);
+        let h = python_format::true_divide_wide(sub[3] - sub[1], 1i128 << shift);
+        let (pf, qf) =
+            subrect_divisions(w, h, qt.h_fine, qt.aspect).map_err(LeafClipErr::Raised)?;
+        let (p, qn) = (pf as u32, qf as u32);
+        let cell_w = python_format::true_divide_wide(sub[2] - sub[0], i128::from(p) << shift);
+        let cell_h = python_format::true_divide_wide(sub[3] - sub[1], i128::from(qn) << shift);
+        plans.push(SubRectPlan {
+            box_geom: sub,
+            p,
+            q: qn,
+            cell_w,
+            cell_h,
+        });
+        Ok(())
+    })?;
+    if subs.needs_plan_sort() {
+        plans.sort_unstable_by_key(|p| (p.box_geom[1], p.box_geom[0]));
+    }
+    Ok((plans, cells))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -970,8 +1062,27 @@ fn clip_leaf_bucket(
         let mut pass_total_spent = 0usize;
         let mut pass_plans: Vec<(usize, Vec<SubRectPlan>)> = Vec::new();
         for &li in &pending {
+            // Every leaf overlaps `U` (>= 1 cell), so once `pass_done_cells`
+            // already reached `rem_cells`, any further leaf exceeds the cap;
+            // drop retained plans before allocating the next leaf's subrects.
+            if pass_done_cells >= rem_cells {
+                pass_plans.clear();
+                pass_plans.shrink_to_fit();
+            }
+            let retain_budget = if raised_err.is_none() && max_cells_err.is_none() {
+                rem_cells.saturating_sub(pass_done_cells)
+            } else {
+                0
+            };
             let mut w = share;
-            match clip_one_leaf(qt.leaves[li], qt, features, rem_cells, &mut w) {
+            match clip_one_leaf(
+                qt.leaves[li],
+                qt,
+                features,
+                rem_cells,
+                retain_budget,
+                &mut w,
+            ) {
                 Ok((plans, cells)) => {
                     pass_done_cells = pass_done_cells.saturating_add(cells);
                     pass_total_spent = pass_total_spent.saturating_add(share - w);
@@ -1047,6 +1158,9 @@ fn clip_leaf_bucket(
         pending = next_pending;
     }
 }
+
+#[cfg(test)]
+pub(crate) const SUBRECT_PLAN_BYTES_FOR_TEST: usize = std::mem::size_of::<SubRectPlan>();
 
 #[cfg(test)]
 pub(crate) fn clip_leaf_bucket_retained_len_for_test(
@@ -1369,6 +1483,10 @@ fn emit_inter_subrect_faces_axis(
     }
 }
 
+/// Maximum leaf-clipping, cell-emission, BVH, and face-indexing work budget per
+/// piece (`16 * MOST_CELLS`).
+pub(crate) const MOST_CLIP_WORK: usize = 1 << 28;
+
 /// Clips all quadtree leaves against canonical `∂U`, `∂B_k`, `∂F_k`, and
 /// single-pin critical chords, applies local aspect subdivision, checks world
 /// `f64` cell edge monotonicity, and builds all internal and inter-leaf FVM
@@ -1381,8 +1499,17 @@ pub(crate) fn clip_and_build_mesh(
     most: usize,
     record_sections: bool,
 ) -> Result<ClippedMesh, MeshError> {
-    let mut work_left = MOST_QUADTREE_NODES;
+    let mut work_left = MOST_CLIP_WORK;
     clip_and_build_mesh_with_work(qt, features, most, record_sections, &mut work_left)
+}
+
+pub(crate) fn mesh_emission_work_cost(total_cells: usize, subrects: usize) -> usize {
+    // Covers cell emission (`total_cells`), `LocalCellBvh::build`
+    // (`bvh_build_steps(total_cells)`), internal and inter-subrect face sweeps
+    // (`<= 4 * total_cells`), and two-axis inter-subrect boundary sorting.
+    crate::exact::bvh_build_steps(total_cells)
+        .saturating_add(total_cells.saturating_mul(5))
+        .saturating_add(sort_step_cost(subrects).saturating_mul(2))
 }
 
 pub(crate) fn clip_and_build_mesh_with_work(
@@ -1393,6 +1520,11 @@ pub(crate) fn clip_and_build_mesh_with_work(
     work_left: &mut usize,
 ) -> Result<ClippedMesh, MeshError> {
     let (kept, total_cells) = collect_kept_subrects(qt, features, most, work_left)?;
+    charge_clip_work(
+        work_left,
+        mesh_emission_work_cost(total_cells, kept.len()),
+        features,
+    )?;
     let (world_cells, local_cells) =
         emit_cells(&kept, total_cells, &qt.space).map_err(MeshError::Raised)?;
     let cell_bvh = LocalCellBvh::build(&local_cells, &qt.space);
@@ -1431,6 +1563,11 @@ pub(crate) fn clip_and_build_mesh_with_work(
             &mut mesh,
             Some((&mut face_geom, &mut y_line_faces)),
         );
+        let line_sort_cost: usize = x_line_faces
+            .values()
+            .chain(y_line_faces.values())
+            .fold(0usize, |acc, v| acc.saturating_add(sort_step_cost(v.len())));
+        charge_clip_work(work_left, line_sort_cost, features)?;
         for faces in x_line_faces.values_mut() {
             faces.sort_unstable_by(|&fa, &fb| face_geom[fa].lo.cmp(&face_geom[fb].lo));
         }

@@ -1372,49 +1372,88 @@ fn bisect_multi_pin_leaves(
     allocated: &mut usize,
     work_left: &mut usize,
 ) -> Result<Vec<QtKey>, MeshError> {
-    if features.pins.len() < 2 {
+    if features.pins.len() < 2 || leaves.is_empty() {
         return Ok(leaves);
-    }
-    if leaves.len() > *work_left {
-        *work_left = 0;
-        return Err(node_budget_err(MOST_QUADTREE_NODES + 1, features));
     }
     let max_depth = frame
         .root_depth
         .saturating_add(frame.p_bound)
         .saturating_add(2)
         .min(119);
-    let mut stack = leaves;
-    let mut out = Vec::with_capacity(stack.len());
+    let min_per_child = if features.h_bvh.len() == features.v_bvh.len() {
+        2usize
+    } else {
+        1usize
+    };
+    let mut current = leaves;
+    let mut out = Vec::new();
     let mut hit = Vec::new();
-    while let Some((d, gx, gy)) = stack.pop() {
-        hit.clear();
-        let [qx0, qy0, qx1, qy1] = frame.leaf_box(d, gx, gy);
-        let sh = frame.space.scale_shift;
-        if !features.pin_bvh.collect_in_closed_scaled_budgeted(
-            qx0,
-            qy0,
-            qx1,
-            qy1,
-            sh - 1,
-            &mut hit,
-            work_left,
-        ) {
+    while !current.is_empty() {
+        if current.len() > *work_left {
+            *work_left = 0;
             return Err(node_budget_err(MOST_QUADTREE_NODES + 1, features));
         }
-        if hit.len() >= 2 && d < max_depth {
+        let mut to_split = Vec::new();
+        for (d, gx, gy) in current {
+            hit.clear();
+            let [qx0, qy0, qx1, qy1] = frame.leaf_box(d, gx, gy);
+            let sh = frame.space.scale_shift;
+            if !features.pin_bvh.collect_in_closed_scaled_budgeted(
+                qx0,
+                qy0,
+                qx1,
+                qy1,
+                sh - 1,
+                &mut hit,
+                work_left,
+            ) {
+                return Err(node_budget_err(MOST_QUADTREE_NODES + 1, features));
+            }
+            if hit.len() >= 2 && d < max_depth {
+                to_split.push((d, gx, gy));
+            } else {
+                out.push((d, gx, gy));
+            }
+        }
+        if to_split.is_empty() {
+            break;
+        }
+        let min_child_work = to_split
+            .len()
+            .saturating_mul(4)
+            .saturating_mul(min_per_child);
+        if min_child_work > *work_left {
+            *work_left = 0;
+            return Err(node_budget_err(MOST_QUADTREE_NODES + 1, features));
+        }
+        let rem_nodes = MOST_QUADTREE_NODES.saturating_sub(*allocated);
+        if to_split.len() > rem_nodes {
+            return Err(node_budget_err(
+                allocated.saturating_add(to_split.len()),
+                features,
+            ));
+        }
+        let max_cd = to_split.iter().map(|k| k.0 + 1).max().unwrap_or(0);
+        frame.ensure_depth(max_cd).map_err(MeshError::Raised)?;
+        let mut next_wave = Vec::with_capacity(to_split.len().saturating_mul(4).min(rem_nodes));
+        let mut found = 0usize;
+        for (d, gx, gy) in to_split {
             let cd = d + 1;
-            frame.ensure_depth(cd).map_err(MeshError::Raised)?;
             for (ix, iy) in [(0u128, 0u128), (1, 0), (0, 1), (1, 1)] {
                 let (cx, cy) = ((gx << 1) | ix, (gy << 1) | iy);
                 if frame.overlaps_u(cd, cx, cy, features, work_left)? {
-                    charge_nodes(allocated, 1, features)?;
-                    stack.push((cd, cx, cy));
+                    found = found.saturating_add(1);
+                    if found <= rem_nodes {
+                        next_wave.push((cd, cx, cy));
+                    } else if !next_wave.is_empty() {
+                        next_wave.clear();
+                        next_wave.shrink_to_fit();
+                    }
                 }
             }
-        } else {
-            out.push((d, gx, gy));
         }
+        charge_nodes(allocated, found, features)?;
+        current = next_wave;
     }
     Ok(out)
 }
@@ -1455,7 +1494,11 @@ fn collect_pin_face_pairs(
         ) {
             return Err(node_budget_err(MOST_QUADTREE_NODES + 1, features));
         }
-        charge_isolation_work(work_left, hit.len(), features)?;
+        charge_isolation_work(
+            work_left,
+            sort_step_cost(hit.len()).saturating_add(hit.len()),
+            features,
+        )?;
         hit.sort_unstable();
         for &pi in &hit {
             pairs.push((features.pins[pi], fi));
@@ -1500,28 +1543,61 @@ fn split_marked_quadtree_leaves(
     allocated: &mut usize,
     work_left: &mut usize,
 ) -> Result<(), MeshError> {
+    if marked.is_empty() {
+        return Ok(());
+    }
+    let min_per_child = if features.h_bvh.len() == features.v_bvh.len() {
+        2usize
+    } else {
+        1usize
+    };
+    let min_child_work = marked.len().saturating_mul(4).saturating_mul(min_per_child);
+    if min_child_work > *work_left {
+        *work_left = 0;
+        return Err(node_budget_err(MOST_QUADTREE_NODES + 1, features));
+    }
+    let rem_nodes = MOST_QUADTREE_NODES.saturating_sub(*allocated);
+    if marked.len() > rem_nodes {
+        return Err(node_budget_err(
+            allocated.saturating_add(marked.len()),
+            features,
+        ));
+    }
     let max_cd = marked.iter().map(|k| k.0 + 1).max().unwrap_or(0);
     frame.ensure_depth(max_cd).map_err(MeshError::Raised)?;
 
     let mut replacement: HashMap<QtKey, Vec<QtKey>> = HashMap::with_capacity(marked.len());
-    let mut affected_faces: BTreeSet<usize> = BTreeSet::new();
+    let mut found_total = 0usize;
     for &k in marked {
+        let cd = k.0 + 1;
+        let mut kids = Vec::new();
+        for (ix, iy) in [(0u128, 0u128), (1, 0), (0, 1), (1, 1)] {
+            let (cx, cy) = ((k.1 << 1) | ix, (k.2 << 1) | iy);
+            if frame.overlaps_u(cd, cx, cy, features, work_left)? {
+                found_total = found_total.saturating_add(1);
+                if found_total <= rem_nodes {
+                    kids.push((cd, cx, cy));
+                }
+            }
+        }
+        if found_total <= rem_nodes {
+            replacement.insert(k, kids);
+        } else if !replacement.is_empty() {
+            replacement.clear();
+            replacement.shrink_to_fit();
+        }
+    }
+    charge_nodes(allocated, found_total, features)?;
+
+    let mut affected_faces: BTreeSet<usize> = BTreeSet::new();
+    for (&k, kids) in &replacement {
         leaf_set.remove(&k);
         if let Some(fids) = leaf_faces.remove(&k) {
             affected_faces.extend(fids);
         }
-        let cd = k.0 + 1;
-        let mut kids = Vec::with_capacity(4);
-        for (ix, iy) in [(0u128, 0u128), (1, 0), (0, 1), (1, 1)] {
-            let (cx, cy) = ((k.1 << 1) | ix, (k.2 << 1) | iy);
-            if frame.overlaps_u(cd, cx, cy, features, work_left)? {
-                charge_nodes(allocated, 1, features)?;
-                let ck = (cd, cx, cy);
-                leaf_set.insert(ck);
-                kids.push(ck);
-            }
+        for &ck in kids {
+            leaf_set.insert(ck);
         }
-        replacement.insert(k, kids);
     }
 
     for fi in affected_faces {

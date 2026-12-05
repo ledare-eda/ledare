@@ -989,3 +989,117 @@ fn union_sweep_charges_collection_pass_on_covered_queries() {
         "repeated-rect budget short of events.len() must refuse before level grouping"
     );
 }
+
+/// `build_piece_union` must charge the transposed input copy before allocating
+/// `transposed` and charge post-sweep strip scans while keeping every refusal
+/// threshold and remaining step count invariant across all eight `D_4`
+/// orientations.
+#[test]
+fn build_piece_union_charges_transpose_copy_and_post_sweep_scans() {
+    let unit = [rect(0, 0, 1, 1)];
+    let mut probe = DiagonalBudget::default();
+    let start = probe.steps_left;
+    let _ = canonical_union_strips(&unit, &mut probe).expect("h sweep");
+    let h_cost = start - probe.steps_left;
+
+    // Leaving exactly `2 * N = 2` units after the horizontal sweep covers the
+    // vertical sweep's minimum event setup but leaves zero room for copying
+    // `transposed`, so `build_piece_union` must refuse and exhaust `steps_left`.
+    let mut b_no_transpose = DiagonalBudget {
+        steps_left: h_cost + 2,
+        ..DiagonalBudget::default()
+    };
+    assert!(
+        matches!(
+            build_piece_union(&unit, &mut b_no_transpose),
+            Err(Raised::Memory(_))
+        ),
+        "h_cost + 2N must refuse before copying transposed input"
+    );
+    assert_eq!(b_no_transpose.steps_left, 0);
+
+    // Leaving room for H sweep + transpose copy + V sweep, short of the
+    // post-sweep `h_strips.len() + v_strips.len()` scan, must also refuse.
+    let mut b_no_post = DiagonalBudget {
+        steps_left: 2 * h_cost + unit.len(),
+        ..DiagonalBudget::default()
+    };
+    assert!(
+        matches!(
+            build_piece_union(&unit, &mut b_no_post),
+            Err(Raised::Memory(_))
+        ),
+        "budget short of post-sweep strip scans must refuse"
+    );
+    assert_eq!(b_no_post.steps_left, 0);
+
+    // Measure full unit-rectangle union cost (includes H sweep, transpose copy,
+    // V sweep, post-sweep strip scans, and boundary/concave extraction).
+    let mut b_full = DiagonalBudget::default();
+    let full_unit_start = b_full.steps_left;
+    let u_full = build_piece_union(&unit, &mut b_full).expect("full unit budget");
+    let exact_unit = full_unit_start - b_full.steps_left;
+    assert_eq!(u_full.h_strips.len(), 1);
+    assert_eq!(u_full.v_strips.len(), 1);
+    assert!(
+        exact_unit >= 2 * h_cost + unit.len() + 2,
+        "expected exact_unit={exact_unit} >= {}",
+        2 * h_cost + unit.len() + 2
+    );
+
+    let mut b_short = DiagonalBudget {
+        steps_left: exact_unit - 1,
+        ..DiagonalBudget::default()
+    };
+    assert!(matches!(
+        build_piece_union(&unit, &mut b_short),
+        Err(Raised::Memory(_))
+    ));
+    assert_eq!(b_short.steps_left, 0);
+
+    let mut b_exact = DiagonalBudget {
+        steps_left: exact_unit,
+        ..DiagonalBudget::default()
+    };
+    let u = build_piece_union(&unit, &mut b_exact).expect("exact unit budget");
+    assert_eq!(u.h_strips.len(), 1);
+    assert_eq!(u.v_strips.len(), 1);
+    assert_eq!(b_exact.steps_left, 0);
+
+    // Sweep every cap on an asymmetric L-shape across all 8 D_4 orientations.
+    let l_shape = [rect(0, 0, 10, 2), rect(0, 2, 3, 7)];
+    let d4 = |op: u8, r: Rect| -> Rect {
+        let (x0, y0, x1, y1) = match op {
+            0 => (r.x0, r.y0, r.x1, r.y1),
+            1 => (-r.x1, r.y0, -r.x0, r.y1),
+            2 => (r.x0, -r.y1, r.x1, -r.y0),
+            3 => (-r.x1, -r.y1, -r.x0, -r.y0),
+            4 => (r.y0, r.x0, r.y1, r.x1),
+            5 => (-r.y1, r.x0, -r.y0, r.x1),
+            6 => (r.y0, -r.x1, r.y1, -r.x0),
+            _ => (-r.y1, -r.x1, -r.y0, -r.x0),
+        };
+        rect(x0, y0, x1, y1)
+    };
+    let run = |op: u8, cap: usize| -> (Result<usize, String>, usize) {
+        let rs: Vec<Rect> = l_shape.iter().map(|&r| d4(op, r)).collect();
+        let mut b = DiagonalBudget {
+            steps_left: cap,
+            ..DiagonalBudget::default()
+        };
+        let res = build_piece_union(&rs, &mut b)
+            .map(|u| u.h_strips.len() + u.v_strips.len())
+            .map_err(|e| format!("{e:?}"));
+        (res, b.steps_left)
+    };
+    let mut full = DiagonalBudget::default();
+    let full_start = full.steps_left;
+    build_piece_union(&l_shape, &mut full).expect("full L");
+    let exact_l = full_start - full.steps_left;
+    for cap in 0..=exact_l {
+        let expected = run(0, cap);
+        for op in 1..8u8 {
+            assert_eq!(run(op, cap), expected, "cap={cap} drifted at D_4 op={op}");
+        }
+    }
+}
