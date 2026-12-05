@@ -33,6 +33,9 @@ SimulationsInfo = provider(
     doc = """A pool's simulations, as the test that reads them names them,
 from its own target, its last round.""",
     fields = {
+        "listed": """Whether the pool is active for its PDK: True for spec,
+symmetry, and listed layout pools; False for a layout pool that the PDK does
+not list (which declares zero actions and produces no stage manifests).""",
         "manifest": """The File of the last planning round's merged plan,
 which binds every result to its measurement (the runner's
 `--simulation-manifest`), or None for a layout pool that the PDK does not list.""",
@@ -845,7 +848,12 @@ def _planned(ctx, round, manifest, requests, pdk_info, runner = None):
         return struct(merged = merged, providers = [
             DefaultInfo(files = depset([merged] + round.results + round.mismatch_results)),
             OutputGroupInfo(gate_artifacts = depset(manifests + request_dirs + mismatch_request_dirs)),
-            SimulationsInfo(manifest = merged, results = round.results, mismatch_results = round.mismatch_results),
+            SimulationsInfo(
+                listed = True,
+                manifest = merged,
+                results = round.results,
+                mismatch_results = round.mismatch_results,
+            ),
         ])
     return struct(merged = merged, providers = [
         DefaultInfo(files = depset([merged])),
@@ -1799,7 +1807,12 @@ def _unlisted_layout_pool(ctx, schedule, of):
         return [
             DefaultInfo(files = depset()),
             OutputGroupInfo(gate_artifacts = depset()),
-            SimulationsInfo(manifest = None, results = [], mismatch_results = []),
+            SimulationsInfo(
+                listed = False,
+                manifest = None,
+                results = [],
+                mismatch_results = [],
+            ),
         ]
     return [
         DefaultInfo(files = depset()),

@@ -10,6 +10,7 @@ load("//ledare:pdk.bzl", "PdkInfo", "PdkSimulatorInfo")
 load("//ledare:pdk_checks.bzl", "PdkPoolProgramInfo")
 load("//ledare:signoff_reports.bzl", "LedareReadingsInfo")
 load("//ledare/spec:simulation.bzl", "SimulationsInfo", "sessions_info_for_tests")
+load("//ledare/spec/gate:unlisted.bzl", "unlisted_pool")
 
 def _pdk_validation_wired_impl(ctx):
     env = analysistest.begin(ctx)
@@ -1134,6 +1135,7 @@ def _unlisted_pool_target_impl(ctx):
     )
     if SimulationsInfo in target:
         sim = target[SimulationsInfo]
+        asserts.equals(env, False, sim.listed, "%s SimulationsInfo.listed must be False" % target.label)
         asserts.equals(env, None, sim.manifest, "%s SimulationsInfo.manifest must be None" % target.label)
         asserts.equals(env, [], sim.results, "%s SimulationsInfo.results must be empty" % target.label)
         asserts.equals(env, [], sim.mismatch_results, "%s SimulationsInfo.mismatch_results must be empty" % target.label)
@@ -1413,3 +1415,81 @@ def _simulator_txtpb_compiled_impl(ctx):
     return analysistest.end(env)
 
 simulator_txtpb_compiled_test = analysistest.make(_simulator_txtpb_compiled_impl)
+
+def _pool_gate_unlisted_signal_impl(ctx):
+    env = analysistest.begin(ctx)
+    pool = ctx.attr.pool
+    sim = pool[SimulationsInfo]
+    asserts.equals(
+        env,
+        ctx.attr.expect_listed,
+        sim.listed,
+        "%s SimulationsInfo.listed" % pool.label,
+    )
+    unlisted_group = getattr(pool[OutputGroupInfo], "pool_gate_unlisted", None)
+    unlisted_files = unlisted_group.to_list() if unlisted_group != None else []
+    if ctx.attr.expect_listed:
+        asserts.equals(
+            env,
+            [],
+            unlisted_files,
+            "%s active pool must not populate pool_gate_unlisted" % pool.label,
+        )
+    else:
+        asserts.equals(
+            env,
+            1,
+            len(unlisted_files),
+            "%s unlisted pool must populate pool_gate_unlisted with one marker" % pool.label,
+        )
+        if unlisted_files:
+            expected_suffix = "/%s/pool_gate_unlisted" % pool.label.name
+            asserts.true(
+                env,
+                unlisted_files[0].short_path.endswith(expected_suffix),
+                "%s marker %s must end with %s" % (pool.label, unlisted_files[0].short_path, expected_suffix),
+            )
+    return analysistest.end(env)
+
+pool_gate_unlisted_signal_test = analysistest.make(
+    _pool_gate_unlisted_signal_impl,
+    attrs = {
+        "expect_listed": attr.bool(mandatory = True),
+        "pool": attr.label(
+            aspects = [unlisted_pool],
+            mandatory = True,
+            providers = [SimulationsInfo],
+        ),
+    },
+)
+
+_TargetTagsInfo = provider(
+    doc = "Carries a target's rule tags for analysis-test assertions.",
+    fields = {"tags": "List of tag strings on the inspected target."},
+)
+
+def _target_tags_aspect_impl(_target, ctx):
+    return [_TargetTagsInfo(tags = list(ctx.rule.attr.tags))]
+
+_target_tags_aspect = aspect(implementation = _target_tags_aspect_impl)
+
+def _target_has_tag_impl(ctx):
+    env = analysistest.begin(ctx)
+    tags = ctx.attr.checked_target[_TargetTagsInfo].tags
+    asserts.true(
+        env,
+        ctx.attr.expected_tag in tags,
+        "%s tags %r must contain %r" % (ctx.attr.checked_target.label, tags, ctx.attr.expected_tag),
+    )
+    return analysistest.end(env)
+
+target_has_tag_test = analysistest.make(
+    _target_has_tag_impl,
+    attrs = {
+        "checked_target": attr.label(
+            aspects = [_target_tags_aspect],
+            mandatory = True,
+        ),
+        "expected_tag": attr.string(mandatory = True),
+    },
+)

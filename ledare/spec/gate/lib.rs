@@ -59,6 +59,29 @@ pub const DEFAULT_SCOPE: &str = "//blocks/... + //ledare/... + //framework_tests
 /// `ledare/spec/simulation.bzl`, never matching by target name.
 pub const POOL_RULE_KIND: &str = "^(spec|symmetry|electromigration|channel)_simulations rule$";
 
+/// Bazel tag excluding wiring-only test fixtures (whose stand-in planners or
+/// mergers are never executed) from `pool_gate` queries. It excludes only
+/// targets under `EXCLUDE_TAG_PACKAGES`; elsewhere the pool stays listed and
+/// `UNLISTED_ASPECT` refuses the tag, so it can't hide a block's pool.
+pub const EXCLUDE_TAG: &str = "no-pool-gate";
+
+/// The label prefix of the packages whose pools `EXCLUDE_TAG` may exclude,
+/// matching `_EXCLUDE_TAG_PACKAGE` in `ledare/spec/gate/unlisted.bzl`.
+pub const EXCLUDE_TAG_PACKAGES: &str = "//ledare/tests/";
+
+/// Starlark aspect passed to `bazel build` so unlisted layout pools
+/// (`SimulationsInfo.listed == False`) declare an explicit BEP output group
+/// (`UNLISTED_OUTPUT_GROUP`) without adding actions to the pool targets.
+pub const UNLISTED_ASPECT: &str = "//ledare/spec/gate:unlisted.bzl%unlisted_pool";
+
+/// Output group populated by `UNLISTED_ASPECT` only for pools whose
+/// `SimulationsInfo.listed` is `False`.
+pub const UNLISTED_OUTPUT_GROUP: &str = "pool_gate_unlisted";
+
+/// Marker filename emitted under `<pool>/` by `UNLISTED_ASPECT` in
+/// `UNLISTED_OUTPUT_GROUP`.
+pub const UNLISTED_MARKER_FILENAME: &str = "pool_gate_unlisted";
+
 /// The rule kind of a pool's stage's results, `<pool>_results_<stage>`
 /// (`ledare/spec/simulation.bzl`, `_stage_results`), whose default outputs
 /// are the solver target's results of the stage's sessions.
@@ -119,11 +142,12 @@ const DECK_END: &str = ".endc\n.end\n";
 
 /// Builds the `bazel query` expression for `patterns`: all simulation pools by
 /// rule kind in the selected scope, minus negative analysis-test targets held
-/// under `fails_to_build_test`.
+/// under `fails_to_build_test` and wiring-only fixtures under
+/// `EXCLUDE_TAG_PACKAGES` tagged `EXCLUDE_TAG` (`no-pool-gate`).
 pub fn query_expression(patterns: &[String]) -> String {
     let scope = scope_expression(patterns);
     format!(
-        r#"kind("{POOL_RULE_KIND}", ({scope})) - deps(kind("fails_to_build_test rule", ({scope})), 1)"#
+        r#"kind("{POOL_RULE_KIND}", ({scope})) - deps(kind("fails_to_build_test rule", ({scope})), 1) - attr(tags, "(^|\[|, ){EXCLUDE_TAG}(\]|,|$)", filter("^(@@)?{EXCLUDE_TAG_PACKAGES}", ({scope})))"#
     )
 }
 
@@ -483,10 +507,21 @@ pub struct PoolLocation {
     pub final_stage: u32,
 }
 
+/// Parsed per-pool stage locations and skipped unlisted pools for strict `list`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BuildEvents {
+    pub pools: BTreeMap<String, PoolLocation>,
+    pub skipped_unlisted: Vec<String>,
+}
+
 #[derive(Default)]
 struct NamedSet {
     child_sets: Vec<String>,
     stage_files: Vec<(String, String)>,
+    unlisted_markers: Vec<String>,
+    /// The set's first file of any name, so that a pool marked unlisted
+    /// is refused for any default output, not only a stage plan.
+    first_file: Option<String>,
 }
 
 struct CompletedTarget {
@@ -494,13 +529,16 @@ struct CompletedTarget {
     default_file_sets: Vec<String>,
 }
 
+struct UnlistedAspectTarget {
+    success: bool,
+    file_sets: Vec<String>,
+}
+
 /// Reads Bazel's `--build_event_json_file` line by line and locates each
-/// built pool's output directory and final stage index from its `default`
-/// output group's `stage_<N>.binpb`.
-pub fn parse_build_events(
-    events_path: &Path,
-    targets: &[String],
-) -> Result<BTreeMap<String, PoolLocation>, String> {
+/// active pool's output directory and final stage index from its `default`
+/// output group's `stage_<N>.binpb`, skipping pools explicitly marked unlisted
+/// by `UNLISTED_ASPECT` (`UNLISTED_OUTPUT_GROUP`).
+pub fn parse_build_events(events_path: &Path, targets: &[String]) -> Result<BuildEvents, String> {
     let wanted: HashSet<&str> = targets.iter().map(|t| normalize_label(t)).collect();
     let file = File::open(events_path)
         .map_err(|err| format!("can't open build events {}: {err}", events_path.display()))?;
@@ -508,6 +546,7 @@ pub fn parse_build_events(
 
     let mut named_sets: HashMap<String, NamedSet> = HashMap::new();
     let mut completed: HashMap<String, CompletedTarget> = HashMap::new();
+    let mut unlisted_aspect: HashMap<String, UnlistedAspectTarget> = HashMap::new();
 
     for (line_no, line) in reader.lines().enumerate() {
         let line = line.map_err(|err| {
@@ -550,25 +589,23 @@ pub fn parse_build_events(
                     let Some(name) = file_val.get("name").and_then(Value::as_str) else {
                         continue;
                     };
+                    if entry.first_file.is_none() {
+                        entry.first_file = Some(name.to_string());
+                    }
                     let basename = name.rsplit('/').next().unwrap_or(name);
                     if parse_stage_filename(basename).is_some()
                         && let Some(uri) = file_val.get("uri").and_then(Value::as_str)
                     {
                         entry.stage_files.push((name.to_string(), uri.to_string()));
+                    } else if basename == UNLISTED_MARKER_FILENAME {
+                        entry.unlisted_markers.push(name.to_string());
                     }
                 }
             }
             named_sets.insert(set_id.to_string(), entry);
         }
         if let Some(tc) = id.get("targetCompleted").and_then(Value::as_object) {
-            // Skip aspect completions (ty, pdk_names, quantity_dimensions, etc.).
-            if tc
-                .get("aspect")
-                .and_then(Value::as_str)
-                .is_some_and(|a| !a.is_empty())
-            {
-                continue;
-            }
+            let aspect = tc.get("aspect").and_then(Value::as_str).unwrap_or("");
             let Some(raw_label) = tc.get("label").and_then(Value::as_str) else {
                 continue;
             };
@@ -581,6 +618,35 @@ pub fn parse_build_events(
                 .and_then(|c| c.get("success"))
                 .and_then(Value::as_bool)
                 .unwrap_or(false);
+            if !aspect.is_empty() {
+                if normalize_label(aspect) != UNLISTED_ASPECT {
+                    continue;
+                }
+                let mut file_sets = Vec::new();
+                if let Some(groups) = comp
+                    .and_then(|c| c.get("outputGroup"))
+                    .and_then(Value::as_array)
+                {
+                    for group in groups {
+                        if group.get("name").and_then(Value::as_str) != Some(UNLISTED_OUTPUT_GROUP)
+                        {
+                            continue;
+                        }
+                        if let Some(refs) = group.get("fileSets").and_then(Value::as_array) {
+                            for r in refs {
+                                if let Some(ref_id) = r.get("id").and_then(Value::as_str) {
+                                    file_sets.push(ref_id.to_string());
+                                }
+                            }
+                        }
+                    }
+                }
+                unlisted_aspect.insert(
+                    label.to_string(),
+                    UnlistedAspectTarget { success, file_sets },
+                );
+                continue;
+            }
             let mut default_file_sets = Vec::new();
             if let Some(groups) = comp
                 .and_then(|c| c.get("outputGroup"))
@@ -610,6 +676,7 @@ pub fn parse_build_events(
     }
 
     let mut locations = BTreeMap::new();
+    let mut skipped_unlisted = BTreeSet::new();
     for raw_target in targets {
         let target = normalize_label(raw_target);
         let Some(done) = completed.get(target) else {
@@ -619,9 +686,39 @@ pub fn parse_build_events(
             return Err(format!("{target}: did not build successfully"));
         }
         let prefix = pool_output_prefix(target)?;
+        let expected_marker = format!("{prefix}{UNLISTED_MARKER_FILENAME}");
+        let is_unlisted = if let Some(asp) = unlisted_aspect.get(target) {
+            if !asp.success {
+                return Err(format!("{target}: {UNLISTED_ASPECT} did not succeed"));
+            }
+            let mut pending: Vec<&str> = asp.file_sets.iter().map(String::as_str).collect();
+            let mut visited: HashSet<&str> = HashSet::new();
+            let mut found_marker = false;
+            while let Some(set_id) = pending.pop() {
+                if !visited.insert(set_id) {
+                    continue;
+                }
+                let Some(set) = named_sets.get(set_id) else {
+                    return Err(format!(
+                        "{target}: missing namedSetOfFiles {set_id:?} in {UNLISTED_OUTPUT_GROUP}"
+                    ));
+                };
+                for child in &set.child_sets {
+                    pending.push(child.as_str());
+                }
+                if set.unlisted_markers.iter().any(|m| m == &expected_marker) {
+                    found_marker = true;
+                }
+            }
+            found_marker
+        } else {
+            false
+        };
+
         let mut pending: Vec<&str> = done.default_file_sets.iter().map(String::as_str).collect();
         let mut visited: HashSet<&str> = HashSet::new();
         let mut matched: BTreeMap<u32, PathBuf> = BTreeMap::new();
+        let mut default_file: Option<&str> = None;
 
         while let Some(set_id) = pending.pop() {
             if !visited.insert(set_id) {
@@ -632,6 +729,9 @@ pub fn parse_build_events(
             };
             for child in &set.child_sets {
                 pending.push(child.as_str());
+            }
+            if default_file.is_none() {
+                default_file = set.first_file.as_deref();
             }
             for (name, uri) in &set.stage_files {
                 let Some(rest) = name.strip_prefix(&prefix) else {
@@ -660,6 +760,18 @@ pub fn parse_build_events(
             }
         }
 
+        if is_unlisted {
+            // An unlisted pool declares no actions, so it has no default
+            // output at all, wherever it lies.
+            if let Some(name) = default_file {
+                return Err(format!(
+                    "{target}: marked unlisted by {UNLISTED_ASPECT} but produced default output {name:?}"
+                ));
+            }
+            skipped_unlisted.insert(target.to_string());
+            continue;
+        }
+
         if matched.len() != 1 {
             return Err(format!(
                 "{target}: expected one stage_<N>.binpb in default outputs, found {}",
@@ -682,7 +794,10 @@ pub fn parse_build_events(
         );
     }
 
-    Ok(locations)
+    Ok(BuildEvents {
+        pools: locations,
+        skipped_unlisted: skipped_unlisted.into_iter().collect(),
+    })
 }
 
 /// One local file reported in Bazel's BEP `namedSetOfFiles`.
@@ -703,11 +818,13 @@ pub struct PairingPoolArtifacts {
     pub default_mismatch_results: BTreeMap<u32, BTreeSet<String>>,
 }
 
-/// Parsed BEP invocation UUID and per-pool artifact inventories for `list --pairing`.
+/// Parsed BEP invocation UUID, per-pool artifact inventories, and skipped
+/// unlisted pools for `list --pairing`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PairingBuildEvents {
     pub invocation_id: String,
     pub pools: BTreeMap<String, PairingPoolArtifacts>,
+    pub skipped_unlisted: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -786,6 +903,10 @@ struct BepRawFile {
 struct PairingNamedSet {
     child_sets: Vec<String>,
     files: Vec<BepRawFile>,
+    /// The set's first file of any name, before `files` keeps only the
+    /// pools' and the solver's, so that a pool marked unlisted is refused
+    /// for any output.
+    first_file: Option<String>,
 }
 
 struct PairingCompletedTarget {
@@ -857,6 +978,7 @@ pub fn parse_build_events_pairing(
     let mut invocation_id: Option<String> = None;
     let mut named_sets: HashMap<String, PairingNamedSet> = HashMap::new();
     let mut completed: HashMap<String, PairingCompletedTarget> = HashMap::new();
+    let mut unlisted_aspect: HashMap<String, UnlistedAspectTarget> = HashMap::new();
     // Each pool's stages' results' targets, by the pool and the stage.
     let mut results_completed: HashMap<String, BTreeMap<u32, PairingCompletedTarget>> =
         HashMap::new();
@@ -910,6 +1032,9 @@ pub fn parse_build_events_pairing(
                 let Some(name) = f.name else {
                     continue;
                 };
+                if entry.first_file.is_none() {
+                    entry.first_file = Some(name.clone());
+                }
                 if matches_any_pool_prefix(&name, &wanted_prefixes)
                     || name.starts_with(SOLVER_OUTPUT_PREFIX)
                 {
@@ -923,13 +1048,31 @@ pub fn parse_build_events_pairing(
             named_sets.insert(set_id, entry);
         }
         if let Some(tc) = id.target_completed {
-            if tc.aspect.as_deref().is_some_and(|a| !a.is_empty()) {
-                continue;
-            }
+            let aspect = tc.aspect.as_deref().unwrap_or("");
             let Some(raw_label) = tc.label else {
                 continue;
             };
             let label = normalize_label(&raw_label);
+            if !aspect.is_empty() {
+                if normalize_label(aspect) != UNLISTED_ASPECT || !wanted.contains(label) {
+                    continue;
+                }
+                let mut success = false;
+                let mut file_sets = Vec::new();
+                if let Some(comp) = event.completed {
+                    success = comp.success;
+                    for group in comp.output_group {
+                        if group.name.as_deref() == Some(UNLISTED_OUTPUT_GROUP) {
+                            file_sets.extend(group.file_sets.into_iter().filter_map(|r| r.id));
+                        }
+                    }
+                }
+                unlisted_aspect.insert(
+                    label.to_string(),
+                    UnlistedAspectTarget { success, file_sets },
+                );
+                continue;
+            }
             // A pool's own, or one of its stages' results' targets.
             let results_of = if wanted.contains(label) {
                 None
@@ -987,6 +1130,7 @@ pub fn parse_build_events_pairing(
     })?;
 
     let mut pools = BTreeMap::new();
+    let mut skipped_unlisted = BTreeSet::new();
     for raw_target in targets {
         let target = normalize_label(raw_target);
         let Some(done) = completed.get(target) else {
@@ -995,12 +1139,99 @@ pub fn parse_build_events_pairing(
         if !done.success {
             return Err(format!("{target}: did not build successfully"));
         }
+        let prefix = pool_output_prefix(target)?;
+        let expected_marker = format!("{prefix}{UNLISTED_MARKER_FILENAME}");
+        let is_unlisted = if let Some(asp) = unlisted_aspect.get(target) {
+            if !asp.success {
+                return Err(format!("{target}: {UNLISTED_ASPECT} did not succeed"));
+            }
+            let mut pending: Vec<&str> = asp.file_sets.iter().map(String::as_str).collect();
+            let mut visited: HashSet<&str> = HashSet::new();
+            let mut found_marker = false;
+            while let Some(set_id) = pending.pop() {
+                if !visited.insert(set_id) {
+                    continue;
+                }
+                let Some(set) = named_sets.get(set_id) else {
+                    return Err(format!(
+                        "{target}: missing namedSetOfFiles {set_id:?} in {UNLISTED_OUTPUT_GROUP}"
+                    ));
+                };
+                for child in &set.child_sets {
+                    pending.push(child.as_str());
+                }
+                if set.files.iter().any(|f| f.name == expected_marker) {
+                    found_marker = true;
+                }
+            }
+            found_marker
+        } else {
+            false
+        };
+
+        if is_unlisted {
+            // Verify that an unlisted pool produced no default, gate_artifacts,
+            // or stage-result outputs at all, wherever they lie: it declares
+            // no actions.
+            for (group_name, roots) in [
+                ("default", &done.default_file_sets),
+                ("gate_artifacts", &done.gate_file_sets),
+            ] {
+                let mut pending: Vec<&str> = roots.iter().map(String::as_str).collect();
+                let mut visited: HashSet<&str> = HashSet::new();
+                while let Some(set_id) = pending.pop() {
+                    if !visited.insert(set_id) {
+                        continue;
+                    }
+                    let Some(set) = named_sets.get(set_id) else {
+                        return Err(format!("{target}: missing namedSetOfFiles {set_id:?}"));
+                    };
+                    for child in &set.child_sets {
+                        pending.push(child.as_str());
+                    }
+                    if let Some(name) = &set.first_file {
+                        return Err(format!(
+                            "{target}: marked unlisted by {UNLISTED_ASPECT} but produced {group_name} output {name:?}"
+                        ));
+                    }
+                }
+            }
+            if let Some(stage_results) = results_completed.get(target) {
+                for (&n, found) in stage_results {
+                    let results_target = format!("{target}_results_{n}");
+                    if !found.success {
+                        return Err(format!("{results_target}: did not build successfully"));
+                    }
+                    let mut pending: Vec<&str> =
+                        found.default_file_sets.iter().map(String::as_str).collect();
+                    let mut visited: HashSet<&str> = HashSet::new();
+                    while let Some(set_id) = pending.pop() {
+                        if !visited.insert(set_id) {
+                            continue;
+                        }
+                        let Some(set) = named_sets.get(set_id) else {
+                            return Err(format!(
+                                "{results_target}: missing namedSetOfFiles {set_id:?}"
+                            ));
+                        };
+                        pending.extend(set.child_sets.iter().map(String::as_str));
+                        if let Some(name) = &set.first_file {
+                            return Err(format!(
+                                "{target}: marked unlisted by {UNLISTED_ASPECT} but {results_target} produced output {name:?}"
+                            ));
+                        }
+                    }
+                }
+            }
+            skipped_unlisted.insert(target.to_string());
+            continue;
+        }
+
         if !done.has_gate_artifacts_group {
             return Err(format!(
                 "{target}: missing 'gate_artifacts' output group in build events"
             ));
         }
-        let prefix = pool_output_prefix(target)?;
 
         // Traverse `default` output group: locate final stage manifest. The
         // stages' results are the solver target's, under its own paths,
@@ -1268,6 +1499,7 @@ pub fn parse_build_events_pairing(
     Ok(PairingBuildEvents {
         invocation_id,
         pools,
+        skipped_unlisted: skipped_unlisted.into_iter().collect(),
     })
 }
 
