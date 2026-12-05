@@ -32,17 +32,19 @@ each reviewed by Sol xhigh until it approved:
   under load.
 - **#131 (step 2b):** `exclude_fill` names passive rows, so a capacitor may
   stand in several statements; the placement spaces two statements' rows by the
-  boxes that `finish` draws, and `finish` refuses a statement whose area holds
-  another's. Its fixture is an 8-bit array in several statements
-  (`ledare/tests/capacitor_units_test`, `eight_bit`). Frames side by side are
-  spaced by their rows' shapes, a limit older than the step, documented there.
+  boxes that `finish` draws, and `finish` refuses a statement whose area
+  overlaps or touches another exclusion that it doesn't name, another
+  statement's or a placed block's. Its fixture is an 8-bit array in several
+  statements (`ledare/tests/capacitor_units_test`, `eight_bit`). Frames side by
+  side are spaced by their rows' shapes, a limit older than the step, documented
+  there.
 - **#138 (step 3a, part 1):** a subcell draws some of a capacitor's units:
   `Part.units`; `Geometry.units`, counted from the top plates among a finished
   cell's shapes and held to the part where the subcell is placed; the cut; the
   call tree's sum and quarter-turn parity; the flatten; the record of turned
-  plates; the waiver. Its fixtures are a tiled 9-bit array through DRC, LVS, the
-  matching and symmetry tests and its spec after layout, and `nested` and
-  `turned` (`ledare/tests/tiled_array_test`).
+  plates; the waiver. Its fixtures are a tiled 8-bit array with a dummy LSB
+  through DRC, LVS, the matching and symmetry tests and its spec after layout,
+  and `nested` and `turned` (`ledare/tests/tiled_array_test`).
 - **#144:** amends the centroid guard to cover groups of MOSFETs split across
   subcells as well as of capacitors, in both front ends, rather than to judge a
   subcell's free gaps precisely (the user's decision 5).
@@ -59,11 +61,20 @@ each reviewed by Sol xhigh until it approved:
   (`ledare/tests/paired_tiles_test`).
 - **This pull request:** this status, and the move to `done/`.
 
+Three fixes from outside the steps righted figures that
+[Where the code stands](#passives-in-parallel-in-the-sign-off-checks) records as
+wrong for resistors in parallel: #121 finds each member's own terminal labels in
+the symmetry test's drops, #123 tells unlike passives' inlets apart by their
+local nets, sizes and markers, and #127 keeps a parallel neighbour's strips out
+of a resistor's matched cuts. The sign-off checks' pooling of passives in
+parallel in one module is still [left for later](#left-for-later).
+
 The downstream project can take Ledare at or after #160: a schematic of one
 capacitor a bit, a layout in tiles, each tile a subcell with a fill exclusion of
-its own. An array past DE.3 lists compactness for the 20 µm between its tiles'
-exclusions in its exceptions file ([Risks](#risks)); whether that space costs
-the array's matching is its spec's to show, and an analog designer's to judge.
+its own. An array past DE.3 lists compactness in its exceptions file, as DE.4
+holds its tiles' exclusions at least 20 µm apart ([Risks](#risks)); whether that
+space costs the array's matching is its spec's to show, and an analog designer's
+to judge.
 
 ## What
 
