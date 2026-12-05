@@ -90,6 +90,17 @@ def _check_report_not_input(
     return None
 
 
+def _remove_previous(output: Path, files: Path | None) -> None:
+    """Removes the last run's report and native reports, so that a failed
+    invocation doesn't leave an earlier report looking current."""
+    output.unlink(missing_ok=True)
+    if files is not None:
+        # This directory holds native reports from the last successful run.
+        # Remove them before starting, including if this run then fails.
+        for stale in files.glob("*.lyrdb"):
+            stale.unlink()
+
+
 def main(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -155,9 +166,13 @@ def main(argv: Sequence[str]) -> int:
     if refusal := _check_report_not_input(output, direct_inputs):
         print(refusal, file=sys.stderr)
         return 2
+    files = caller / args.files if args.files is not None else None
     try:
         config = load_configuration(config_path)
     except (DecodeError, ValueError, OSError) as error:
+        # The report is none of the direct inputs, and a configuration that
+        # doesn't load names no deck it could be.
+        _remove_previous(output, files)
         print(error, file=sys.stderr)
         return 2
     if refusal := _check_report_not_input(
@@ -165,17 +180,10 @@ def main(argv: Sequence[str]) -> int:
     ):
         print(refusal, file=sys.stderr)
         return 2
-    files = caller / args.files if args.files is not None else None
     with tempfile.TemporaryDirectory(prefix="drc-") as directory:
         work = Path(directory)
         try:
-            # A failed invocation must not leave an earlier report looking current.
-            output.unlink(missing_ok=True)
-            if files is not None:
-                # This directory holds native reports from the last successful run.
-                # Remove them before starting, including if this run then fails.
-                for stale in files.glob("*.lyrdb"):
-                    stale.unlink()
+            _remove_previous(output, files)
             if args.decks != "all":
                 selected = [
                     deck

@@ -244,6 +244,37 @@ class RefusedTest(unittest.TestCase):
         self.assertIn(str(missing_config), said)
         self.assertFalse((where / "report.binpb").exists())
 
+    def test_a_config_that_fails_to_load_leaves_no_earlier_report(self) -> None:
+        where = Path(tempfile.mkdtemp(dir=os.environ.get("TEST_TMPDIR")))
+        gds = _gds(where, ["top"])
+        gds_bytes = gds.read_bytes()
+        bad_config = where / "corrupt_decks.binpb"
+        bad_config.write_bytes(b"\xff\xff\xff\xff")
+        report = where / "report.binpb"
+        report.write_bytes(b"an earlier run's report")
+        files = where / "files"
+        files.mkdir()
+        (files / "drc.lyrdb").write_text("an earlier run's native report")
+        stderr = io.StringIO()
+        with (
+            contextlib.redirect_stderr(stderr),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            status = drc_check.main(
+                [
+                    f"--config={bad_config}",
+                    f"--gds={gds}",
+                    f"--report={report}",
+                    f"--files={files}",
+                ]
+            )
+        self.assertEqual(status, 2)
+        self.assertIn(str(bad_config), stderr.getvalue())
+        self.assertFalse(report.exists())
+        self.assertEqual(list(files.glob("*.lyrdb")), [])
+        self.assertEqual(gds.read_bytes(), gds_bytes)
+        self.assertEqual(bad_config.read_bytes(), b"\xff\xff\xff\xff")
+
 
 def _main(where: Path, config: Path, gds: Path, *more: str) -> tuple[int, str]:
     report = where / "report.binpb"
