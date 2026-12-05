@@ -2816,7 +2816,8 @@ refuses one of no expressions, which would print as `[]` and read back as
 as itself. A repeated number, a `double`, `float` or integer field, is a list of
 expressions too, `codes = [0, 2047]`, each of dimension `1`, and an integer's
 whole and in its type's range, which the checker holds a constant to and the
-runner every element where it binds it, as a singular integer's, and `[]` is
+runner every element where it binds it, as a singular integer's, each refusal at
+its expression's place in the bench, as an evaluation's error is, and `[]` is
 none of them, as of a repeated quantity: the DAC driver's conversions of an ADC
 built on Ledare take the codes that they find as `repeated int32`. *Rejected:* a
 parameter for each time (a type's parameters would be its uses' counts); a list
