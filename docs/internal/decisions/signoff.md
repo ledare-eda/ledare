@@ -3571,6 +3571,43 @@ does to a weight); the units without Ledare's estimates (GF180MCU's poly_high
 would have no spread, and no limit); a check of their own for passives (the
 symmetry test has the networks, the calibration and the listing).
 
+**The symmetry test's drops attribute each extracted card's current to its own
+schematic device and size, splitting a multi-card member by its cards' physical
+weights rather than equally across unlike cards.** At the typical DC operating
+point, the calibration simulates each schematic device's terminal currents
+separately (`held_devices`). Devices in parallel on the same flat nets (`A+B` in
+`net_names::matched`) may differ in size or, for capacitors, in plate order
+(`top` vs `bottom`); giving every extracted card an equal share of the combined
+current moves the wiring drops seen by any other compared group sharing that net
+whenever parallel resistors differ in conductance or GF180MCU MIM capacitors
+(whose `r_leak` scales with `c_width * c_length`) differ in plate area.
+`ledare/signoff/symmetry/allocation.rs` (`allocate_cards`, read by
+`groups::compare_groups` from the PDK descriptor's `SpiceGeometry` /
+`DiodeSpice` and `Simulation.length_unit_m`, including SKY130 fixed-width
+resistors) partitions parallel devices by whole-nanometer size and, for
+capacitors, ordered flat plate nets, injecting each sub-pool's own simulated
+current at its own extracted cards. Where several cards of different sizes
+belong to one member, its current is split in proportion to each card's physical
+weight: conductance (`W/L`) for resistors and MOSFETs, plate area (`W*L`,
+matching both capacitance and GF180MCU MIM `r_leak`) for capacitors, and
+junction area for diodes. Cards of one size keep direct equal division
+(`amperes / count`), preserving bit-identical reports for uniform-unit layouts.
+Cards that cannot be attributed (missing, partial, or non-positive size
+parameters on a configured PDK; unknown cells; cards whose size or plate order
+matches no schematic member; or a parallel member with no extracted card) are
+refused via `MirrorError` when drops solve a net they sit on, rather than
+guessed silently. *Rejected:* equal shares across all extracted cards of an
+`A+B` group, as before (wrong drops whenever parallel resistors or leaking MIM
+capacitors differ in size); splitting parallel members' combined current by
+`W/L` or `W*L` alone when their sizes already distinguish them (discards each
+member's simulated operating-point current, which includes head resistance and
+bias dependence); modifying `ledare/circuit/net_names.rs` to carry card geometry
+(its crate is linked by extraction, which would rerun every block's extraction);
+silent fallback to equal shares on missing or mismatched card sizes (hides
+attribution bugs as plausible drops); and pooling passives in parallel through
+the remaining sign-off checks at the same time (left for later by the user's
+decision of 2026-12-05 in `proposals/done/parallel_passives.md`).
+
 **The symmetry calibration is planned by the group comparison itself, the
 check's own, which its planner links and asks in one pass, and reduced only from
 complete populations.** Which units and currents per finger need a sigma
