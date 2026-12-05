@@ -2,23 +2,32 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-# Gate M of proposals/done/bazel_sweeps.md: a module that uses Ledare declares a
-# block of its own and sweeps it from a package of no special name. The
-# module is made as project_template/README.md's quick start makes one, from
-# this checkout's project_template/ as it is now, with Ledare by a
+# Gate M of proposals/done/bazel_sweeps.md and step 2 of
+# proposals/pdk_packages.md: a module that uses Ledare declares a `ledare_pdk`
+# of its own (`//pdk:gf180mcuD`, over Ledare's gf180mcuD files, tools,
+# simulator and estimates, with a list that leaves out `poly_currents`), builds
+# a block of its own against it and sweeps it from a package of no special
+# name. The module is made as project_template/README.md's quick start makes
+# one, from this checkout's project_template/ as it is now, with Ledare by a
 # `local_path_override` to this checkout in place of the template's
-# `git_override`, and this directory's packages (`gates`, `explore`) copied
-# in; it is built in a temporary directory with an output base of its own,
-# which the script shuts down and deletes, so that it runs beside any other
-# Bazel command of the checkout. No test of this workspace can build another
-# module, so it is run by hand, from anywhere in the checkout; its arguments
-# go to each Bazel command, as `--local_resources=cpu=12`, and
+# `git_override`, and this directory's packages (`pdk`, `gates`, `explore`) and
+# `pdks.bzl` copied in; it is built in a temporary directory with an output
+# base of its own, which the script shuts down and deletes, so that it runs
+# beside any other Bazel command of the checkout. No test of this workspace can
+# build another module, so it is run by hand, from anywhere in the checkout;
+# its arguments go to each Bazel command, as `--local_resources=cpu=12`, and
 # $BAZEL_STARTUP_OPTIONS to each as startup options, as
 # `--host_jvm_args=-Xmx4g`. Its first run builds Ledare's tools under
 # external/ledare+/, which the checkout's own builds don't share.
 #
 # It checks:
-# - that the block's own tests pass, its spec and sign-off among them;
+# - that the block's own tests pass on its custom PDK, its spec and sign-off
+#   among them;
+# - that the left-out check (`poly_currents`) is absent from the block's
+#   sign-off: neither run (absent from `signoff_reports` and
+#   `electromigration_readings` actions) nor reported as missing (absent from
+#   the sign-off test's JUnit XML, skipped as unlisted by `--test_filter`,
+#   absent from the sign-off table, and recorded as unlisted in the sweep);
 # - that `//explore:widths`, a sweep of it, builds with `--keep_going`, and
 #   that its table, read from the build's event file by `widths_table`, has
 #   each of its variants with a size and the spec's columns;
@@ -89,14 +98,107 @@ if ! grep -q 'local_path_override' "$module/MODULE.bazel" ||
   exit 1
 fi
 
-# The module's own packages.
-cp -R "$here/gates" "$here/explore" "$module/"
+# The module's own packages and PDK table (mapping `gf180mcuD` to `//pdk:gf180mcuD`).
+cp -R "$here/pdk" "$here/gates" "$here/explore" "$module/"
+cp "$here/pdks.bzl" "$module/pdks.bzl"
 
 # The block's own tests: its spec, its sign-off, DRC and LVS among them.
 if bazel_in_module test "$@" //gates:all; then
   echo "ok   //gates:all passed"
 else
   fail "//gates:all"
+fi
+
+# Verify that the left-out check (`poly_currents`) is neither run nor reported
+# as missing.
+reports_aquery=$copy/signoff_reports.aquery
+if bazel_in_module aquery "$@" //gates:inverter_gf180mcuD_signoff_reports \
+  > "$reports_aquery"; then
+  for mnemonic in LedareDrc LedareSignoff LedareVoltagesReport \
+    LedareElectromigrationReport LedareNarrowPolyReport; do
+    if ! grep -q "Mnemonic: $mnemonic\$" "$reports_aquery"; then
+      fail "signoff_reports aquery is missing expected mnemonic $mnemonic"
+    fi
+  done
+  if grep -qE 'Mnemonic: LedarePolyCurrentsReport|poly_currents_report\.binpb' \
+    "$reports_aquery"; then
+    fail "left-out check poly_currents has an action in signoff_reports"
+  else
+    echo "ok   poly_currents is not run in //gates:inverter_gf180mcuD_signoff_reports"
+  fi
+else
+  fail "aquery //gates:inverter_gf180mcuD_signoff_reports"
+fi
+
+readings_aquery=$copy/electromigration_readings.aquery
+if bazel_in_module aquery "$@" //gates:inverter_gf180mcuD_electromigration_readings \
+  > "$readings_aquery"; then
+  for expected in voltages_readings.binpb narrow_poly_readings.binpb; do
+    if ! grep -qF "$expected" "$readings_aquery"; then
+      fail "electromigration_readings aquery is missing expected output $expected"
+    fi
+  done
+  if grep -qF "poly_currents_readings.binpb" "$readings_aquery"; then
+    fail "left-out check poly_currents has a readings output in electromigration_readings"
+  else
+    echo "ok   poly_currents has no readings output in //gates:inverter_gf180mcuD_electromigration_readings"
+  fi
+else
+  fail "aquery //gates:inverter_gf180mcuD_electromigration_readings"
+fi
+
+testlogs=$(bazel_in_module info bazel-testlogs)
+signoff_xml=$testlogs/gates/inverter_gf180mcuD_signoff/test.xml
+if [ -f "$signoff_xml" ]; then
+  cases=$(grep -c '<testcase ' "$signoff_xml")
+  if [ "$cases" -ne 31 ]; then
+    fail "expected 31 JUnit testcases in $signoff_xml, got $cases"
+  fi
+  if grep -qE '<(failure|error)[ >]' "$signoff_xml"; then
+    fail "$signoff_xml recorded a failure or error"
+  fi
+  for key in drc antenna tap_distance voltages narrow_poly electromigration; do
+    if ! grep -q "name=\"$key\"" "$signoff_xml"; then
+      fail "$signoff_xml is missing expected testcase $key"
+    fi
+  done
+  if grep -q 'name="poly_currents"' "$signoff_xml"; then
+    fail "left-out check poly_currents appeared in $signoff_xml"
+  else
+    echo "ok   //gates:inverter_gf180mcuD_signoff test.xml has 31 entries without poly_currents"
+  fi
+else
+  fail "missing sign-off test JUnit XML at $signoff_xml"
+fi
+
+filter_out=$copy/filter_poly_currents.out
+if bazel_in_module test "$@" --test_output=all --test_filter=poly_currents \
+  //gates:inverter_gf180mcuD_signoff > "$filter_out" 2>&1; then
+  if grep -qF "judged none of the 31 entries of gf180mcuD" "$filter_out"; then
+    echo "ok   --test_filter=poly_currents passed and judged none of the 31 entries"
+  else
+    fail "--test_filter=poly_currents did not log 'judged none of the 31 entries of gf180mcuD'"
+    cat "$filter_out"
+  fi
+else
+  fail "--test_filter=poly_currents //gates:inverter_gf180mcuD_signoff"
+  cat "$filter_out"
+fi
+
+signoff_table=$copy/inverter_signoff.md
+if bazel_in_module run "$@" //gates:inverter_signoff_table > "$signoff_table"; then
+  for expected in "| DRC:" "| LVS:" "| Voltages:" "| Narrow poly:" "| Electromigration:"; do
+    if ! grep -qF "$expected" "$signoff_table"; then
+      fail "sign-off table is missing expected row $expected"
+    fi
+  done
+  if grep -qiE 'poly currents|poly_currents' "$signoff_table"; then
+    fail "left-out check poly_currents appeared in //gates:inverter_signoff_table"
+  else
+    echo "ok   //gates:inverter_signoff_table omits poly_currents"
+  fi
+else
+  fail "//gates:inverter_signoff_table"
 fi
 
 # The sweep, as docs/sweeps.md builds one, and its table, read from the
@@ -145,6 +247,21 @@ if [ -f "$table" ]; then
   [ "$status" -eq 0 ] && echo "ok   the table has each variant with its size and the spec's columns"
 else
   fail "//explore:widths_table wrote no table at $table"
+fi
+if [ -f "$record" ]; then
+  unlisted=$(awk '
+    /^[[:space:]]*poly_currents \{$/ { in_pc = 1; next }
+    in_pc && /^[[:space:]]*\}$/ { in_pc = 0; next }
+    in_pc && /unchecked: "gf180mcuD doesn\\'\''t list it"/ { count++ }
+    END { print count + 0 }
+  ' "$record")
+  if [ "$unlisted" -ne 4 ]; then
+    fail "expected 4 variants with unlisted poly_currents in $record, got $unlisted"
+  else
+    echo "ok   sweep record marks poly_currents as unlisted on all 4 variants"
+  fi
+else
+  fail "//explore:widths_table wrote no record at $record"
 fi
 
 # Everything that the module declares: the block, the sweep's reports.

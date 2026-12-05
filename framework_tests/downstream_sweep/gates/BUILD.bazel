@@ -6,8 +6,8 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("//:pdks.bzl", "PDKS")
 
-# A block of the module's own: a copy of Ledare's inverter on gf180mcuD
-# alone, which `//explore` sweeps.
+# A block of the module's own: a copy of Ledare's inverter on the module's own
+# `//pdk:gf180mcuD` PDK (which leaves out `poly_currents`), swept by `//explore`.
 package(default_visibility = ["//visibility:public"])
 
 proto_library(

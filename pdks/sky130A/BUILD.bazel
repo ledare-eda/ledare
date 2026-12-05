@@ -934,6 +934,19 @@ filegroup(
     output_group = "runfiles_manifest",
 )
 
+# Public aliases for the installed PDK root marker and tree, so another module
+# declaring a `ledare_pdk` over sky130A's files can name them without
+# depending on Ledare's internal `@sky130` repository.
+alias(
+    name = "root",
+    actual = "@sky130//:PDK_ROOT",
+)
+
+alias(
+    name = "installed",
+    actual = "@sky130//:sky130A",
+)
+
 py_library(
     name = "test_library",
     testonly = True,

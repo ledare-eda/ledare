@@ -937,5 +937,7 @@ ledare_pdk(
 )
 ```
 
-Declare `:ngspice` with public visibility if downstream projects derive custom
-`ledare_pdk` targets that reuse your PDK's simulator.
+Declare `:ngspice`, public `:root` and `:installed` aliases for the PDK's root
+marker and installed tree, and any layout or check tool targets you want to
+share with public visibility if downstream projects derive custom `ledare_pdk`
+targets over your PDK's files and tools.
