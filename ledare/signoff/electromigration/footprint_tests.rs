@@ -2153,6 +2153,50 @@ fn compact_cut_evaluation_charges_distance_cover_and_containment_union_sweeps() 
         "single-containing-rectangle fast path must still accept with zero sweep budget"
     );
 
+    // 3b. When a multi-item leaf consumes the entire `visit_budget` before the
+    //     callback runs, the callback must not buffer clips using the stale
+    //     pre-traversal allowance, yet must still recognize a containing rect.
+    let dup_leaf_n = 256usize;
+    let mut exhausted_items: Vec<(Rect, usize, usize)> = (0..dup_leaf_n)
+        .map(|i| (rect(0, 0, 50, 100), i, 0))
+        .collect();
+    let exhausted_stp = vec![0usize; dup_leaf_n];
+    let exhausted_bvh = RectBvh::build_tagged(exhausted_items.clone());
+    let mut v_exact = dup_leaf_n;
+    let mut s_large = dup_leaf_n * BVH_BUILD_WORK_PER_VISIT;
+    let (res_zero_rem, peak_zero_rem) = crate::tests::peak_of(|| {
+        single_piece_containment_budgeted(
+            bound,
+            &exhausted_bvh,
+            &exhausted_stp,
+            &mut v_exact,
+            &mut s_large,
+        )
+    });
+    assert_eq!(res_zero_rem, Err(()));
+    assert_eq!(v_exact, 0);
+    assert_eq!(s_large, 0);
+    assert!(
+        peak_zero_rem < 4 << 10,
+        "callback buffered clips after visit_budget hit zero ({peak_zero_rem} bytes)"
+    );
+    exhausted_items.push((rect(0, 0, 100, 100), dup_leaf_n, 0));
+    let mut v_with_whole = dup_leaf_n + 4;
+    let mut s_with_whole = (dup_leaf_n + 4) * BVH_BUILD_WORK_PER_VISIT;
+    let whole_dup_bvh = RectBvh::build_tagged(exhausted_items);
+    let whole_dup_stp = vec![0usize; dup_leaf_n + 1];
+    assert_eq!(
+        single_piece_containment_budgeted(
+            bound,
+            &whole_dup_bvh,
+            &whole_dup_stp,
+            &mut v_with_whole,
+            &mut s_with_whole,
+        ),
+        Ok(Some(0)),
+        "single containing rectangle must still succeed alongside duplicate partial leaf"
+    );
+
     // 4. Dual-tree clustering charges ancestor walk, sort, and child-check work
     //    in `apply_wave_unions` against `visit_budget`.
     let chain: Vec<Rect> = (0..32i64).map(|i| rect(i * 10, 0, i * 10 + 5, 5)).collect();

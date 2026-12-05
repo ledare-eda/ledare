@@ -337,24 +337,384 @@ fn charge_budget(work_left: &mut usize, cost: usize) -> bool {
     }
 }
 
+/// Node of a [`StaticBvh`]: stores a caller-defined subtree summary plus either
+/// a range in `leaf_items` (`is_leaf == true`) or in `child_pool` (`is_leaf == false`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct StaticBvhNode<S> {
+    pub(crate) summary: S,
+    pub(crate) start: u32,
+    pub(crate) len: u32,
+    pub(crate) is_leaf: bool,
+}
+
+/// Generic static `D_4`-symmetric 2D rank-partition BVH storing per-node
+/// summaries `S` and leaf payloads `I`. Parent nodes are stored strictly before
+/// their descendants in `nodes`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct StaticBvh<S, I> {
+    nodes: Vec<StaticBvhNode<S>>,
+    child_pool: Vec<usize>,
+    leaf_items: Vec<I>,
+}
+
+impl<S, I> Default for StaticBvh<S, I> {
+    fn default() -> Self {
+        Self {
+            nodes: Vec::new(),
+            child_pool: Vec::new(),
+            leaf_items: Vec::new(),
+        }
+    }
+}
+
+impl<S: Copy, I> StaticBvh<S, I> {
+    pub(crate) fn build_i128<T: Copy>(
+        mut items: Vec<T>,
+        summary: impl Fn(&[T]) -> S,
+        key: impl Fn(&T) -> [i128; 4],
+        leaf_item: impl Fn(T) -> I,
+    ) -> Self {
+        Self::build_with(
+            &mut items,
+            &summary,
+            &|slice| partition_symmetric_i128(slice, &key),
+            &leaf_item,
+        )
+    }
+
+    pub(crate) fn build_f64<T: Copy>(
+        mut items: Vec<T>,
+        summary: impl Fn(&[T]) -> S,
+        key: impl Fn(&T) -> [f64; 4],
+        leaf_item: impl Fn(T) -> I,
+    ) -> Self {
+        Self::build_with(
+            &mut items,
+            &summary,
+            &|slice| partition_symmetric_f64(slice, &key),
+            &leaf_item,
+        )
+    }
+
+    fn build_with<T: Copy>(
+        items: &mut [T],
+        summary: &impl Fn(&[T]) -> S,
+        partition: &impl Fn(&mut [T]) -> ([(usize, usize); 9], usize),
+        leaf_item: &impl Fn(T) -> I,
+    ) -> Self {
+        let mut nodes = Vec::with_capacity(items.len().saturating_mul(2));
+        let mut child_pool = Vec::with_capacity(items.len().saturating_mul(2));
+        let mut leaf_items = Vec::with_capacity(items.len());
+        if !items.is_empty() {
+            Self::build_slice(
+                items,
+                summary,
+                partition,
+                leaf_item,
+                &mut nodes,
+                &mut child_pool,
+                &mut leaf_items,
+            );
+        }
+        Self {
+            nodes,
+            child_pool,
+            leaf_items,
+        }
+    }
+
+    fn build_slice<T: Copy>(
+        items: &mut [T],
+        summary: &impl Fn(&[T]) -> S,
+        partition: &impl Fn(&mut [T]) -> ([(usize, usize); 9], usize),
+        leaf_item: &impl Fn(T) -> I,
+        nodes: &mut Vec<StaticBvhNode<S>>,
+        child_pool: &mut Vec<usize>,
+        leaf_items: &mut Vec<I>,
+    ) -> usize {
+        let node_summary = summary(items);
+        let (ranges, n_ranges) = if items.len() <= 1 {
+            let mut r = [(0usize, 0usize); 9];
+            r[0] = (0, items.len());
+            (r, 1)
+        } else {
+            partition(items)
+        };
+        if n_ranges <= 1 {
+            let start = leaf_items.len() as u32;
+            for &item in items.iter() {
+                leaf_items.push(leaf_item(item));
+            }
+            let idx = nodes.len();
+            nodes.push(StaticBvhNode {
+                summary: node_summary,
+                start,
+                len: items.len() as u32,
+                is_leaf: true,
+            });
+            return idx;
+        }
+        let idx = nodes.len();
+        nodes.push(StaticBvhNode {
+            summary: node_summary,
+            start: 0,
+            len: 0,
+            is_leaf: false,
+        });
+        let mut children = [0usize; 9];
+        for (ci, &(lo, hi)) in ranges[..n_ranges].iter().enumerate() {
+            children[ci] = Self::build_slice(
+                &mut items[lo..hi],
+                summary,
+                partition,
+                leaf_item,
+                nodes,
+                child_pool,
+                leaf_items,
+            );
+        }
+        let start = child_pool.len() as u32;
+        child_pool.extend_from_slice(&children[..n_ranges]);
+        nodes[idx].start = start;
+        nodes[idx].len = n_ranges as u32;
+        idx
+    }
+
+    #[inline]
+    pub(crate) fn is_empty(&self) -> bool {
+        self.nodes.is_empty()
+    }
+
+    #[inline]
+    pub(crate) fn node_count(&self) -> usize {
+        self.nodes.len()
+    }
+
+    #[inline]
+    pub(crate) fn node(&self, idx: usize) -> &StaticBvhNode<S> {
+        &self.nodes[idx]
+    }
+
+    #[inline]
+    pub(crate) fn nodes(&self) -> &[StaticBvhNode<S>] {
+        &self.nodes
+    }
+
+    #[inline]
+    pub(crate) fn children(&self, node: &StaticBvhNode<S>) -> &[usize] {
+        &self.child_pool[node.start as usize..(node.start + node.len) as usize]
+    }
+
+    #[inline]
+    pub(crate) fn leaf_items(&self, node: &StaticBvhNode<S>) -> &[I] {
+        &self.leaf_items[node.start as usize..(node.start + node.len) as usize]
+    }
+
+    #[inline]
+    pub(crate) fn push_children_rev(&self, node: &StaticBvhNode<S>, stack: &mut Vec<usize>) {
+        for &child in self.children(node).iter().rev() {
+            stack.push(child);
+        }
+    }
+
+    /// Level-by-level BFS existence query: returns `Ok(true)` if any leaf's
+    /// summary satisfies `pred(&summary, true)` along a matching branch path
+    /// (`pred(&summary, false)`), charging each expanded level's child count
+    /// together.
+    pub(crate) fn any_bfs_budgeted(
+        &self,
+        pred: impl Fn(&S, bool) -> bool,
+        work_left: &mut usize,
+    ) -> Result<bool, ()> {
+        if self.nodes.is_empty() {
+            return Ok(false);
+        }
+        if !charge_budget(work_left, 1) {
+            return Err(());
+        }
+        let mut level = vec![0usize];
+        let mut next = Vec::new();
+        while !level.is_empty() {
+            let mut found = false;
+            let mut next_count = 0usize;
+            for &idx in &level {
+                let node = &self.nodes[idx];
+                if !pred(&node.summary, node.is_leaf) {
+                    continue;
+                }
+                if node.is_leaf {
+                    found = true;
+                } else {
+                    next_count = next_count.saturating_add(node.len as usize);
+                }
+            }
+            if found {
+                return Ok(true);
+            }
+            if next_count == 0 {
+                return Ok(false);
+            }
+            if !charge_budget(work_left, next_count) {
+                return Err(());
+            }
+            next.clear();
+            next.reserve(next_count);
+            for &idx in &level {
+                let node = &self.nodes[idx];
+                if !node.is_leaf && pred(&node.summary, false) {
+                    next.extend_from_slice(self.children(node));
+                }
+            }
+            std::mem::swap(&mut level, &mut next);
+        }
+        Ok(false)
+    }
+
+    /// Preorder DFS over nodes matching `pred`, charging `1` per popped node
+    /// and invoking `on_leaf` on every matching leaf.
+    pub(crate) fn for_each_leaf_dfs_with_charge<E, C: FnMut(usize) -> Result<(), E>>(
+        &self,
+        pred: impl Fn(&S) -> bool,
+        charge: &mut C,
+        mut on_leaf: impl FnMut(&S, &[I], &mut C) -> Result<(), E>,
+    ) -> Result<(), E> {
+        if self.nodes.is_empty() {
+            return Ok(());
+        }
+        let mut stack = Vec::with_capacity(64);
+        stack.push(0usize);
+        while let Some(idx) = stack.pop() {
+            charge(1)?;
+            let node = &self.nodes[idx];
+            if !pred(&node.summary) {
+                continue;
+            }
+            if node.is_leaf {
+                on_leaf(&node.summary, self.leaf_items(node), charge)?;
+            } else {
+                self.push_children_rev(node, &mut stack);
+            }
+        }
+        Ok(())
+    }
+
+    /// Preorder DFS collecting all leaf items under matching nodes, charging
+    /// `1` per popped node plus `items.len() - 1` for multi-item leaves.
+    pub(crate) fn collect_dfs_with_charge<E>(
+        &self,
+        pred: impl Fn(&S) -> bool,
+        out: &mut Vec<I>,
+        charge: &mut impl FnMut(usize) -> Result<(), E>,
+    ) -> Result<(), E>
+    where
+        I: Copy,
+    {
+        self.for_each_leaf_dfs_with_charge(pred, charge, |_, items, charge| {
+            let extra = items.len().saturating_sub(1);
+            if extra > 0 {
+                charge(extra)?;
+            }
+            out.extend_from_slice(items);
+            Ok(())
+        })
+    }
+
+    pub(crate) fn collect_dfs_budgeted(
+        &self,
+        pred: impl Fn(&S) -> bool,
+        out: &mut Vec<I>,
+        work_left: &mut usize,
+    ) -> bool
+    where
+        I: Copy,
+    {
+        self.collect_dfs_with_charge(pred, out, &mut |cost| {
+            if charge_budget(work_left, cost) {
+                Ok(())
+            } else {
+                Err(())
+            }
+        })
+        .is_ok()
+    }
+
+    /// Level-by-level BFS collecting leaf items under matching nodes, charging
+    /// leaf hits and next-level child expansions per depth level before
+    /// appending or materializing the next level.
+    pub(crate) fn collect_bfs_with_charge<E>(
+        &self,
+        pred: impl Fn(&S) -> bool,
+        charge_empty: bool,
+        charge_all_leaf_items: bool,
+        out: &mut Vec<I>,
+        charge: &mut impl FnMut(usize) -> Result<(), E>,
+    ) -> Result<(), E>
+    where
+        I: Copy,
+    {
+        if self.nodes.is_empty() {
+            return if charge_empty { charge(1) } else { Ok(()) };
+        }
+        charge(1)?;
+        let mut level = vec![0usize];
+        while !level.is_empty() {
+            let mut leaf_hits = 0usize;
+            let mut leaf_charge = 0usize;
+            let mut next_count = 0usize;
+            for &idx in &level {
+                let node = &self.nodes[idx];
+                if !pred(&node.summary) {
+                    continue;
+                }
+                if node.is_leaf {
+                    let len = node.len as usize;
+                    leaf_hits = leaf_hits.saturating_add(len);
+                    let cost = if charge_all_leaf_items {
+                        len
+                    } else {
+                        len.saturating_sub(1)
+                    };
+                    leaf_charge = leaf_charge.saturating_add(cost);
+                } else {
+                    next_count = next_count.saturating_add(node.len as usize);
+                }
+            }
+            if leaf_charge > 0 {
+                charge(leaf_charge)?;
+            }
+            if leaf_hits > 0 {
+                out.reserve(leaf_hits);
+                for &idx in &level {
+                    let node = &self.nodes[idx];
+                    if node.is_leaf && pred(&node.summary) {
+                        out.extend_from_slice(self.leaf_items(node));
+                    }
+                }
+            }
+            if next_count == 0 {
+                break;
+            }
+            charge(next_count)?;
+            let mut next = Vec::with_capacity(next_count);
+            for &idx in &level {
+                let node = &self.nodes[idx];
+                if !node.is_leaf && pred(&node.summary) {
+                    self.push_children_rev(node, &mut next);
+                }
+            }
+            level = next;
+        }
+        Ok(())
+    }
+}
+
 /// Static `D_4`-symmetric 2D BVH over maximal horizontal (`horizontal == true`,
 /// annotated with subtree `min(x1 - x0)`) or vertical (`horizontal == false`,
 /// annotated with subtree `min(y1 - y0)`) piece-local strips.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct StripBvh {
     strips: Vec<LocalIRect>,
-    nodes: Vec<StripBvhNode>,
-    child_pool: Vec<usize>,
-    leaf_items: Vec<usize>,
-}
-
-#[derive(Clone, Copy, Debug)]
-struct StripBvhNode {
-    bbox: LocalIRect,
-    min_width: i128,
-    start: u32,
-    len: u32,
-    is_leaf: bool,
+    tree: StaticBvh<(LocalIRect, i128), usize>,
 }
 
 impl StripBvh {
@@ -363,7 +723,7 @@ impl StripBvh {
             .iter()
             .map(|r| LocalIRect::from_world(r, origin))
             .collect();
-        let mut items: Vec<(LocalIRect, i128, usize)> = strips
+        let items: Vec<(LocalIRect, i128, usize)> = strips
             .iter()
             .enumerate()
             .map(|(i, &r)| {
@@ -371,71 +731,21 @@ impl StripBvh {
                 (r, w, i)
             })
             .collect();
-        let mut nodes = Vec::with_capacity(items.len().saturating_mul(2));
-        let mut child_pool = Vec::with_capacity(items.len().saturating_mul(2));
-        let mut leaf_items = Vec::with_capacity(items.len());
-        if !items.is_empty() {
-            Self::build_slice(&mut items, &mut nodes, &mut child_pool, &mut leaf_items);
-        }
-        Self {
-            strips,
-            nodes,
-            child_pool,
-            leaf_items,
-        }
-    }
-
-    fn build_slice(
-        items: &mut [(LocalIRect, i128, usize)],
-        nodes: &mut Vec<StripBvhNode>,
-        child_pool: &mut Vec<usize>,
-        leaf_items: &mut Vec<usize>,
-    ) -> usize {
-        let mut bbox = items[0].0;
-        let mut min_width = items[0].1;
-        for &(r, w, _) in &items[1..] {
-            bbox = bbox.union(r);
-            min_width = min_width.min(w);
-        }
-        let (ranges, n_ranges) = if items.len() <= 1 {
-            let mut r = [(0usize, 0usize); 9];
-            r[0] = (0, items.len());
-            (r, 1)
-        } else {
-            partition_symmetric_i128(items, |it| it.0.sym_key())
-        };
-        if n_ranges <= 1 {
-            let start = leaf_items.len() as u32;
-            for &(_, _, item) in items.iter() {
-                leaf_items.push(item);
-            }
-            let idx = nodes.len();
-            nodes.push(StripBvhNode {
-                bbox,
-                min_width,
-                start,
-                len: items.len() as u32,
-                is_leaf: true,
-            });
-            return idx;
-        }
-        let idx = nodes.len();
-        nodes.push(StripBvhNode {
-            bbox,
-            min_width,
-            start: 0,
-            len: 0,
-            is_leaf: false,
-        });
-        let mut children = [0usize; 9];
-        for (ci, &(lo, hi)) in ranges[..n_ranges].iter().enumerate() {
-            children[ci] = Self::build_slice(&mut items[lo..hi], nodes, child_pool, leaf_items);
-        }
-        let start = child_pool.len() as u32;
-        child_pool.extend_from_slice(&children[..n_ranges]);
-        nodes[idx].start = start;
-        nodes[idx].len = n_ranges as u32;
-        idx
+        let tree = StaticBvh::build_i128(
+            items,
+            |slice| {
+                let mut bbox = slice[0].0;
+                let mut min_width = slice[0].1;
+                for &(r, w, _) in &slice[1..] {
+                    bbox = bbox.union(r);
+                    min_width = min_width.min(w);
+                }
+                (bbox, min_width)
+            },
+            |it| it.0.sym_key(),
+            |it| it.2,
+        );
+        Self { strips, tree }
     }
 
     pub(crate) fn len(&self) -> usize {
@@ -446,69 +756,8 @@ impl StripBvh {
         self.strips[idx]
     }
 
-    fn push_children(&self, node: &StripBvhNode, stack: &mut Vec<usize>) {
-        let slice = &self.child_pool[node.start as usize..(node.start + node.len) as usize];
-        for &child in slice.iter().rev() {
-            stack.push(child);
-        }
-    }
-
-    fn leaf_slice(&self, node: &StripBvhNode) -> &[usize] {
-        &self.leaf_items[node.start as usize..(node.start + node.len) as usize]
-    }
-
-    fn any_matching_bfs(
-        &self,
-        pred: impl Fn(&StripBvhNode) -> bool,
-        work_left: &mut usize,
-    ) -> Result<bool, ()> {
-        if self.nodes.is_empty() {
-            return Ok(false);
-        }
-        if !charge_budget(work_left, 1) {
-            return Err(());
-        }
-        let root = &self.nodes[0];
-        if !pred(root) {
-            return Ok(false);
-        }
-        if root.is_leaf {
-            return Ok(true);
-        }
-        let mut level = vec![0usize];
-        let mut next = Vec::new();
-        while !level.is_empty() {
-            let children_total: usize = level.iter().map(|&idx| self.nodes[idx].len as usize).sum();
-            if !charge_budget(work_left, children_total) {
-                return Err(());
-            }
-            next.clear();
-            let mut found_leaf = false;
-            for &idx in &level {
-                let node = &self.nodes[idx];
-                let slice = &self.child_pool[node.start as usize..(node.start + node.len) as usize];
-                for &child in slice {
-                    let cn = &self.nodes[child];
-                    if pred(cn) {
-                        if cn.is_leaf {
-                            found_leaf = true;
-                        } else if !found_leaf {
-                            next.push(child);
-                        }
-                    }
-                }
-            }
-            if found_leaf {
-                return Ok(true);
-            }
-            std::mem::swap(&mut level, &mut next);
-        }
-        Ok(false)
-    }
-
     /// Level-by-level BFS overlap check charging each expanded level's total
-    /// child count together so visit counts and refusal thresholds stay
-    /// invariant under reflection and rotation regardless of child order.
+    /// child count together.
     pub(crate) fn overlaps_scaled_budgeted(
         &self,
         qx0: i128,
@@ -518,15 +767,14 @@ impl StripBvh {
         sh: u32,
         work_left: &mut usize,
     ) -> Result<bool, ()> {
-        self.any_matching_bfs(
-            |node| node.bbox.overlaps_scaled(qx0, qy0, qx1, qy1, sh),
+        self.tree.any_bfs_budgeted(
+            |&(bbox, _), _| bbox.overlaps_scaled(qx0, qy0, qx1, qy1, sh),
             work_left,
         )
     }
 
     /// Level-by-level BFS width-threshold check charging each expanded level's
-    /// total child count together so visit counts and refusal thresholds stay
-    /// invariant under reflection and rotation regardless of child order.
+    /// total child count together.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn has_width_below_scaled_budgeted(
         &self,
@@ -538,18 +786,16 @@ impl StripBvh {
         limit_scaled: i128,
         work_left: &mut usize,
     ) -> Result<bool, ()> {
-        self.any_matching_bfs(
-            |node| {
-                (node.min_width << sh) < limit_scaled
-                    && node.bbox.overlaps_scaled(qx0, qy0, qx1, qy1, sh)
+        self.tree.any_bfs_budgeted(
+            |&(bbox, min_width), _| {
+                (min_width << sh) < limit_scaled && bbox.overlaps_scaled(qx0, qy0, qx1, qy1, sh)
             },
             work_left,
         )
     }
 
     /// Level-by-level BFS check of whether a positive-length stretch of
-    /// `{x = x_s} × (y0_s, y1_s)` lies strictly inside `U` (called on the
-    /// `H_strips` BVH), charging each expanded level's child count together.
+    /// `{x = x_s} × (y0_s, y1_s)` lies strictly inside `U` (called on `H_strips`).
     pub(crate) fn crosses_vertical_edge_scaled_budgeted(
         &self,
         x_s: i128,
@@ -558,9 +804,8 @@ impl StripBvh {
         sh: u32,
         work_left: &mut usize,
     ) -> Result<bool, ()> {
-        self.any_matching_bfs(
-            |node| {
-                let b = node.bbox;
+        self.tree.any_bfs_budgeted(
+            |&(b, _), _| {
                 (b.x0 << sh) < x_s
                     && x_s < (b.x1 << sh)
                     && (b.y0 << sh) < y1_s
@@ -571,8 +816,7 @@ impl StripBvh {
     }
 
     /// Level-by-level BFS check of whether a positive-length stretch of
-    /// `(x0_s, x1_s) × {y = y_s}` lies strictly inside `U` (called on the
-    /// `V_strips` BVH), charging each expanded level's child count together.
+    /// `(x0_s, x1_s) × {y = y_s}` lies strictly inside `U` (called on `V_strips`).
     pub(crate) fn crosses_horizontal_edge_scaled_budgeted(
         &self,
         y_s: i128,
@@ -581,9 +825,8 @@ impl StripBvh {
         sh: u32,
         work_left: &mut usize,
     ) -> Result<bool, ()> {
-        self.any_matching_bfs(
-            |node| {
-                let b = node.bbox;
+        self.tree.any_bfs_budgeted(
+            |&(b, _), _| {
                 (b.y0 << sh) < y_s
                     && y_s < (b.y1 << sh)
                     && (b.x0 << sh) < x1_s
@@ -604,91 +847,29 @@ impl StripBvh {
         out: &mut Vec<usize>,
         work_left: &mut usize,
     ) -> bool {
-        if self.nodes.is_empty() {
-            return true;
-        }
-        let mut stack = Vec::with_capacity(64);
-        stack.push(0usize);
-        while let Some(idx) = stack.pop() {
-            if !charge_budget(work_left, 1) {
-                return false;
-            }
-            let node = &self.nodes[idx];
-            if !node.bbox.overlaps_scaled(qx0, qy0, qx1, qy1, sh) {
-                continue;
-            }
-            if node.is_leaf {
-                let items = self.leaf_slice(node);
-                if !charge_budget(work_left, items.len().saturating_sub(1)) {
-                    return false;
-                }
-                out.extend_from_slice(items);
-            } else {
-                self.push_children(node, &mut stack);
-            }
-        }
-        true
+        self.tree.collect_dfs_budgeted(
+            |&(bbox, _)| bbox.overlaps_scaled(qx0, qy0, qx1, qy1, sh),
+            out,
+            work_left,
+        )
     }
 
     /// Level-by-level BFS check of whether exact piece-local doubled integer
-    /// point `(dx2, dy2)` lies in `closed(U)`, charging each expanded level's
-    /// child count together so visit counts and refusals are `D_4`-invariant.
+    /// point `(dx2, dy2)` lies in `closed(U)`.
     pub(crate) fn closed_contains_doubled_budgeted(
         &self,
         dx2: i128,
         dy2: i128,
         work_left: &mut usize,
     ) -> Result<bool, ()> {
-        if self.nodes.is_empty() {
-            return Ok(false);
-        }
-        if !charge_budget(work_left, 1) {
-            return Err(());
-        }
-        let contains = |b: LocalIRect| {
-            2 * b.x0 <= dx2 && dx2 <= 2 * b.x1 && 2 * b.y0 <= dy2 && dy2 <= 2 * b.y1
-        };
-        let root = &self.nodes[0];
-        if !contains(root.bbox) {
-            return Ok(false);
-        }
-        if root.is_leaf {
-            return Ok(true);
-        }
-        let mut level = vec![0usize];
-        let mut next = Vec::new();
-        while !level.is_empty() {
-            let children_total: usize = level.iter().map(|&idx| self.nodes[idx].len as usize).sum();
-            if !charge_budget(work_left, children_total) {
-                return Err(());
-            }
-            next.clear();
-            let mut found_leaf = false;
-            for &idx in &level {
-                let node = &self.nodes[idx];
-                let slice = &self.child_pool[node.start as usize..(node.start + node.len) as usize];
-                for &child in slice {
-                    let cn = &self.nodes[child];
-                    if contains(cn.bbox) {
-                        if cn.is_leaf {
-                            found_leaf = true;
-                        } else if !found_leaf {
-                            next.push(child);
-                        }
-                    }
-                }
-            }
-            if found_leaf {
-                return Ok(true);
-            }
-            std::mem::swap(&mut level, &mut next);
-        }
-        Ok(false)
+        self.tree.any_bfs_budgeted(
+            |&(b, _), _| 2 * b.x0 <= dx2 && dx2 <= 2 * b.x1 && 2 * b.y0 <= dy2 && dy2 <= 2 * b.y1,
+            work_left,
+        )
     }
 
     /// Merged maximal contiguous open-interior vertical chords `[y_lo, y_hi]`
-    /// (clamped to `(y_lo, y_hi)`) along `x = at` (called on `H_strips` BVH),
-    /// charging `D_4`-invariant BVH visits, sorting, and merging.
+    /// (clamped to `(y_lo, y_hi)`) along `x = at` (called on `H_strips` BVH).
     pub(crate) fn interior_chords_in_range_x_exact_budgeted(
         &self,
         at: ExactCoord,
@@ -697,36 +878,29 @@ impl StripBvh {
         take_steps: &mut impl FnMut(usize) -> Result<(), Raised>,
     ) -> Result<Vec<(i128, i128)>, Raised> {
         let mut spans: Vec<(i128, i128)> = Vec::new();
-        if self.nodes.is_empty() || y_hi <= y_lo {
+        if y_hi <= y_lo {
             return Ok(spans);
         }
         let at_num = S384::from_i128(at.num);
         let at_den = S384::from_i128(at.den);
-        let mut stack = Vec::with_capacity(64);
-        stack.push(0usize);
-        while let Some(idx) = stack.pop() {
-            take_steps(1)?;
-            let node = &self.nodes[idx];
-            let b = node.bbox;
-            if !(b.y0 < y_hi
-                && y_lo < b.y1
-                && S384::from_i128(b.x0).mul(at_den) < at_num
-                && at_num < S384::from_i128(b.x1).mul(at_den))
-            {
-                continue;
-            }
-            if node.is_leaf {
+        self.tree.for_each_leaf_dfs_with_charge(
+            |&(b, _)| {
+                b.y0 < y_hi
+                    && y_lo < b.y1
+                    && S384::from_i128(b.x0).mul(at_den) < at_num
+                    && at_num < S384::from_i128(b.x1).mul(at_den)
+            },
+            take_steps,
+            |&(b, _), _, _| {
                 spans.push((b.y0.max(y_lo), b.y1.min(y_hi)));
-            } else {
-                self.push_children(node, &mut stack);
-            }
-        }
+                Ok(())
+            },
+        )?;
         merge_intervals_i128_budgeted(spans, take_steps)
     }
 
     /// Merged maximal contiguous open-interior horizontal chords `[x_lo, x_hi]`
-    /// (clamped to `(x_lo, x_hi)`) along `y = at` (called on `V_strips` BVH),
-    /// charging `D_4`-invariant BVH visits, sorting, and merging.
+    /// (clamped to `(x_lo, x_hi)`) along `y = at` (called on `V_strips` BVH).
     pub(crate) fn interior_chords_in_range_y_exact_budgeted(
         &self,
         at: ExactCoord,
@@ -735,37 +909,29 @@ impl StripBvh {
         take_steps: &mut impl FnMut(usize) -> Result<(), Raised>,
     ) -> Result<Vec<(i128, i128)>, Raised> {
         let mut spans: Vec<(i128, i128)> = Vec::new();
-        if self.nodes.is_empty() || x_hi <= x_lo {
+        if x_hi <= x_lo {
             return Ok(spans);
         }
         let at_num = S384::from_i128(at.num);
         let at_den = S384::from_i128(at.den);
-        let mut stack = Vec::with_capacity(64);
-        stack.push(0usize);
-        while let Some(idx) = stack.pop() {
-            take_steps(1)?;
-            let node = &self.nodes[idx];
-            let b = node.bbox;
-            if !(b.x0 < x_hi
-                && x_lo < b.x1
-                && S384::from_i128(b.y0).mul(at_den) < at_num
-                && at_num < S384::from_i128(b.y1).mul(at_den))
-            {
-                continue;
-            }
-            if node.is_leaf {
+        self.tree.for_each_leaf_dfs_with_charge(
+            |&(b, _)| {
+                b.x0 < x_hi
+                    && x_lo < b.x1
+                    && S384::from_i128(b.y0).mul(at_den) < at_num
+                    && at_num < S384::from_i128(b.y1).mul(at_den)
+            },
+            take_steps,
+            |&(b, _), _, _| {
                 spans.push((b.x0.max(x_lo), b.x1.min(x_hi)));
-            } else {
-                self.push_children(node, &mut stack);
-            }
-        }
+                Ok(())
+            },
+        )?;
         merge_intervals_i128_budgeted(spans, take_steps)
     }
 
     /// Unclamped merged maximal contiguous vertical chords of `U` along `x = at`
-    /// whose strips touch the closed window `[y_lo, y_hi]` (preserving true
-    /// outer endpoints for any chord contained in `[y_lo, y_hi]` and exposing
-    /// extensions across the boundary), without visiting distant strips.
+    /// whose strips touch the closed window `[y_lo, y_hi]`.
     pub(crate) fn interior_chords_closed_window_x_exact_budgeted(
         &self,
         at: ExactCoord,
@@ -774,30 +940,24 @@ impl StripBvh {
         take_steps: &mut impl FnMut(usize) -> Result<(), Raised>,
     ) -> Result<Vec<(i128, i128)>, Raised> {
         let mut spans = Vec::new();
-        if self.nodes.is_empty() || y_hi < y_lo {
+        if y_hi < y_lo {
             return Ok(spans);
         }
         let at_num = S384::from_i128(at.num);
         let at_den = S384::from_i128(at.den);
-        let mut stack = Vec::with_capacity(64);
-        stack.push(0usize);
-        while let Some(idx) = stack.pop() {
-            take_steps(1)?;
-            let node = &self.nodes[idx];
-            let b = node.bbox;
-            if !(b.y0 <= y_hi
-                && y_lo <= b.y1
-                && S384::from_i128(b.x0).mul(at_den) < at_num
-                && at_num < S384::from_i128(b.x1).mul(at_den))
-            {
-                continue;
-            }
-            if node.is_leaf {
+        self.tree.for_each_leaf_dfs_with_charge(
+            |&(b, _)| {
+                b.y0 <= y_hi
+                    && y_lo <= b.y1
+                    && S384::from_i128(b.x0).mul(at_den) < at_num
+                    && at_num < S384::from_i128(b.x1).mul(at_den)
+            },
+            take_steps,
+            |&(b, _), _, _| {
                 spans.push((b.y0, b.y1));
-            } else {
-                self.push_children(node, &mut stack);
-            }
-        }
+                Ok(())
+            },
+        )?;
         merge_intervals_i128_budgeted(spans, take_steps)
     }
 
@@ -811,30 +971,24 @@ impl StripBvh {
         take_steps: &mut impl FnMut(usize) -> Result<(), Raised>,
     ) -> Result<Vec<(i128, i128)>, Raised> {
         let mut spans = Vec::new();
-        if self.nodes.is_empty() || x_hi < x_lo {
+        if x_hi < x_lo {
             return Ok(spans);
         }
         let at_num = S384::from_i128(at.num);
         let at_den = S384::from_i128(at.den);
-        let mut stack = Vec::with_capacity(64);
-        stack.push(0usize);
-        while let Some(idx) = stack.pop() {
-            take_steps(1)?;
-            let node = &self.nodes[idx];
-            let b = node.bbox;
-            if !(b.x0 <= x_hi
-                && x_lo <= b.x1
-                && S384::from_i128(b.y0).mul(at_den) < at_num
-                && at_num < S384::from_i128(b.y1).mul(at_den))
-            {
-                continue;
-            }
-            if node.is_leaf {
+        self.tree.for_each_leaf_dfs_with_charge(
+            |&(b, _)| {
+                b.x0 <= x_hi
+                    && x_lo <= b.x1
+                    && S384::from_i128(b.y0).mul(at_den) < at_num
+                    && at_num < S384::from_i128(b.y1).mul(at_den)
+            },
+            take_steps,
+            |&(b, _), _, _| {
                 spans.push((b.x0, b.x1));
-            } else {
-                self.push_children(node, &mut stack);
-            }
-        }
+                Ok(())
+            },
+        )?;
         merge_intervals_i128_budgeted(spans, take_steps)
     }
 
@@ -862,8 +1016,7 @@ impl StripBvh {
 
     /// Chord-wide minimum left and right clearances `(dist_left, dist_right)`
     /// in nm from vertical chord `{at} × (y_lo, y_hi)` to `∂U` across
-    /// `H_strips` using exact integer transverse bounds, charging every
-    /// visited BVH node to `take_steps`.
+    /// `H_strips` using exact integer transverse bounds.
     pub(crate) fn chord_clearances_at_x_budgeted(
         &self,
         at: LineKey,
@@ -871,42 +1024,33 @@ impl StripBvh {
         y_hi: i128,
         take_steps: &mut impl FnMut(usize) -> Result<(), Raised>,
     ) -> Result<Option<(f64, f64)>, Raised> {
-        if self.nodes.is_empty() || y_hi <= y_lo {
+        if y_hi <= y_lo {
             return Ok(None);
         }
         let an = S384::from_i128(at.num);
         let ad = S384::from_i128(at.den);
         let mut dist_left = f64::INFINITY;
         let mut dist_right = f64::INFINITY;
-        let mut stack = Vec::with_capacity(64);
-        stack.push(0usize);
-        while let Some(idx) = stack.pop() {
-            take_steps(1)?;
-            let node = &self.nodes[idx];
-            if !(node.bbox.y0 < y_hi && y_lo < node.bbox.y1) {
-                continue;
-            }
-            if !(S384::from_i128(node.bbox.x0).mul(ad) < an
-                && an < S384::from_i128(node.bbox.x1).mul(ad))
-            {
-                continue;
-            }
-            if node.is_leaf {
-                let dl = ExactCoord::span_f64(ExactCoord::from_int(node.bbox.x0), at);
-                let dr = ExactCoord::span_f64(at, ExactCoord::from_int(node.bbox.x1));
-                dist_left = dist_left.min(dl);
-                dist_right = dist_right.min(dr);
-            } else {
-                self.push_children(node, &mut stack);
-            }
-        }
+        self.tree.for_each_leaf_dfs_with_charge(
+            |&(b, _)| {
+                b.y0 < y_hi
+                    && y_lo < b.y1
+                    && S384::from_i128(b.x0).mul(ad) < an
+                    && an < S384::from_i128(b.x1).mul(ad)
+            },
+            take_steps,
+            |&(b, _), _, _| {
+                dist_left = dist_left.min(ExactCoord::span_f64(ExactCoord::from_int(b.x0), at));
+                dist_right = dist_right.min(ExactCoord::span_f64(at, ExactCoord::from_int(b.x1)));
+                Ok(())
+            },
+        )?;
         Ok((dist_left.is_finite() && dist_right.is_finite()).then_some((dist_left, dist_right)))
     }
 
     /// Chord-wide minimum lower and upper clearances `(dist_low, dist_high)`
     /// in nm from horizontal chord `(x_lo, x_hi) × {at}` to `∂U` across
-    /// `V_strips` using exact integer transverse bounds, charging every
-    /// visited BVH node to `take_steps`.
+    /// `V_strips` using exact integer transverse bounds.
     pub(crate) fn chord_clearances_at_y_budgeted(
         &self,
         at: LineKey,
@@ -914,35 +1058,27 @@ impl StripBvh {
         x_hi: i128,
         take_steps: &mut impl FnMut(usize) -> Result<(), Raised>,
     ) -> Result<Option<(f64, f64)>, Raised> {
-        if self.nodes.is_empty() || x_hi <= x_lo {
+        if x_hi <= x_lo {
             return Ok(None);
         }
         let an = S384::from_i128(at.num);
         let ad = S384::from_i128(at.den);
         let mut dist_low = f64::INFINITY;
         let mut dist_high = f64::INFINITY;
-        let mut stack = Vec::with_capacity(64);
-        stack.push(0usize);
-        while let Some(idx) = stack.pop() {
-            take_steps(1)?;
-            let node = &self.nodes[idx];
-            if !(node.bbox.x0 < x_hi && x_lo < node.bbox.x1) {
-                continue;
-            }
-            if !(S384::from_i128(node.bbox.y0).mul(ad) < an
-                && an < S384::from_i128(node.bbox.y1).mul(ad))
-            {
-                continue;
-            }
-            if node.is_leaf {
-                let dl = ExactCoord::span_f64(ExactCoord::from_int(node.bbox.y0), at);
-                let dh = ExactCoord::span_f64(at, ExactCoord::from_int(node.bbox.y1));
-                dist_low = dist_low.min(dl);
-                dist_high = dist_high.min(dh);
-            } else {
-                self.push_children(node, &mut stack);
-            }
-        }
+        self.tree.for_each_leaf_dfs_with_charge(
+            |&(b, _)| {
+                b.x0 < x_hi
+                    && x_lo < b.x1
+                    && S384::from_i128(b.y0).mul(ad) < an
+                    && an < S384::from_i128(b.y1).mul(ad)
+            },
+            take_steps,
+            |&(b, _), _, _| {
+                dist_low = dist_low.min(ExactCoord::span_f64(ExactCoord::from_int(b.y0), at));
+                dist_high = dist_high.min(ExactCoord::span_f64(at, ExactCoord::from_int(b.y1)));
+                Ok(())
+            },
+        )?;
         Ok((dist_low.is_finite() && dist_high.is_finite()).then_some((dist_low, dist_high)))
     }
 }
@@ -1826,115 +1962,37 @@ impl BoundaryBvh {
 /// corners and doubled-integer pin exits).
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Point2dBvh {
-    nodes: Vec<Point2dNode>,
-    child_pool: Vec<usize>,
-    leaf_items: Vec<usize>,
-}
-
-#[derive(Clone, Copy, Debug)]
-struct Point2dNode {
-    x0: i128,
-    y0: i128,
-    x1: i128,
-    y1: i128,
-    start: u32,
-    len: u32,
-    is_leaf: bool,
+    tree: StaticBvh<LocalIRect, usize>,
 }
 
 impl Point2dBvh {
     pub(crate) fn build(points: &[(i128, i128)]) -> Self {
-        let mut items: Vec<(i128, i128, usize)> = points
+        let items: Vec<(i128, i128, usize)> = points
             .iter()
             .enumerate()
             .map(|(i, &(x, y))| (x, y, i))
             .collect();
-        let mut nodes = Vec::with_capacity(items.len().saturating_mul(2));
-        let mut child_pool = Vec::with_capacity(items.len().saturating_mul(2));
-        let mut leaf_items = Vec::with_capacity(items.len());
-        if !items.is_empty() {
-            Self::build_slice(&mut items, &mut nodes, &mut child_pool, &mut leaf_items);
-        }
-        Self {
-            nodes,
-            child_pool,
-            leaf_items,
-        }
-    }
-
-    fn build_slice(
-        items: &mut [(i128, i128, usize)],
-        nodes: &mut Vec<Point2dNode>,
-        child_pool: &mut Vec<usize>,
-        leaf_items: &mut Vec<usize>,
-    ) -> usize {
-        let (mut x0, mut y0, mut x1, mut y1) = (items[0].0, items[0].1, items[0].0, items[0].1);
-        for &(x, y, _) in &items[1..] {
-            x0 = x0.min(x);
-            y0 = y0.min(y);
-            x1 = x1.max(x);
-            y1 = y1.max(y);
-        }
-        let (ranges, n_ranges) = if items.len() <= 1 {
-            let mut r = [(0usize, 0usize); 9];
-            r[0] = (0, items.len());
-            (r, 1)
-        } else {
-            partition_symmetric_i128(items, |it| [it.0, it.1, 0, 0])
-        };
-        if n_ranges <= 1 {
-            let start = leaf_items.len() as u32;
-            for &(_, _, item) in items.iter() {
-                leaf_items.push(item);
-            }
-            let idx = nodes.len();
-            nodes.push(Point2dNode {
-                x0,
-                y0,
-                x1,
-                y1,
-                start,
-                len: items.len() as u32,
-                is_leaf: true,
-            });
-            return idx;
-        }
-        let idx = nodes.len();
-        nodes.push(Point2dNode {
-            x0,
-            y0,
-            x1,
-            y1,
-            start: 0,
-            len: 0,
-            is_leaf: false,
-        });
-        let mut children = [0usize; 9];
-        for (ci, &(lo, hi)) in ranges[..n_ranges].iter().enumerate() {
-            children[ci] = Self::build_slice(&mut items[lo..hi], nodes, child_pool, leaf_items);
-        }
-        let start = child_pool.len() as u32;
-        child_pool.extend_from_slice(&children[..n_ranges]);
-        nodes[idx].start = start;
-        nodes[idx].len = n_ranges as u32;
-        idx
-    }
-
-    fn push_children(&self, node: &Point2dNode, stack: &mut Vec<usize>) {
-        let slice = &self.child_pool[node.start as usize..(node.start + node.len) as usize];
-        for &child in slice.iter().rev() {
-            stack.push(child);
-        }
-    }
-
-    fn leaf_slice(&self, node: &Point2dNode) -> &[usize] {
-        &self.leaf_items[node.start as usize..(node.start + node.len) as usize]
+        let tree = StaticBvh::build_i128(
+            items,
+            |slice| {
+                let (mut x0, mut y0, mut x1, mut y1) =
+                    (slice[0].0, slice[0].1, slice[0].0, slice[0].1);
+                for &(x, y, _) in &slice[1..] {
+                    x0 = x0.min(x);
+                    y0 = y0.min(y);
+                    x1 = x1.max(x);
+                    y1 = y1.max(y);
+                }
+                LocalIRect { x0, y0, x1, y1 }
+            },
+            |it| [it.0, it.1, 0, 0],
+            |it| it.2,
+        );
+        Self { tree }
     }
 
     /// Budgeted level-by-level BFS check of whether any point lies inside the
-    /// open box `(qx0, qx1) × (qy0, qy1)` (points scaled by `1 << point_shift`),
-    /// charging each expanded level's total child count together so visit
-    /// counts stay invariant under `D_4` symmetries.
+    /// open box `(qx0, qx1) × (qy0, qy1)` (points scaled by `1 << point_shift`).
     pub(crate) fn any_in_open_scaled_budgeted(
         &self,
         qx0: i128,
@@ -1944,54 +2002,15 @@ impl Point2dBvh {
         point_shift: u32,
         work_left: &mut usize,
     ) -> Result<bool, ()> {
-        if self.nodes.is_empty() {
-            return Ok(false);
-        }
-        if !charge_budget(work_left, 1) {
-            return Err(());
-        }
-        let matches = |n: &Point2dNode| {
-            (n.x1 << point_shift) > qx0
-                && (n.x0 << point_shift) < qx1
-                && (n.y1 << point_shift) > qy0
-                && (n.y0 << point_shift) < qy1
-        };
-        let root = &self.nodes[0];
-        if !matches(root) {
-            return Ok(false);
-        }
-        if root.is_leaf {
-            return Ok(true);
-        }
-        let mut level = vec![0usize];
-        let mut next = Vec::new();
-        while !level.is_empty() {
-            let children_total: usize = level.iter().map(|&idx| self.nodes[idx].len as usize).sum();
-            if !charge_budget(work_left, children_total) {
-                return Err(());
-            }
-            next.clear();
-            let mut found_leaf = false;
-            for &idx in &level {
-                let node = &self.nodes[idx];
-                let slice = &self.child_pool[node.start as usize..(node.start + node.len) as usize];
-                for &child in slice {
-                    let cn = &self.nodes[child];
-                    if matches(cn) {
-                        if cn.is_leaf {
-                            found_leaf = true;
-                        } else if !found_leaf {
-                            next.push(child);
-                        }
-                    }
-                }
-            }
-            if found_leaf {
-                return Ok(true);
-            }
-            std::mem::swap(&mut level, &mut next);
-        }
-        Ok(false)
+        self.tree.any_bfs_budgeted(
+            |b, _| {
+                (b.x1 << point_shift) > qx0
+                    && (b.x0 << point_shift) < qx1
+                    && (b.y1 << point_shift) > qy0
+                    && (b.y0 << point_shift) < qy1
+            },
+            work_left,
+        )
     }
 
     /// Collects every point inside the closed box `[qx0, qx1] × [qy0, qy1]`,
@@ -2007,34 +2026,16 @@ impl Point2dBvh {
         out: &mut Vec<usize>,
         visits_left: &mut usize,
     ) -> bool {
-        if self.nodes.is_empty() {
-            return true;
-        }
-        let mut stack = Vec::with_capacity(64);
-        stack.push(0usize);
-        while let Some(idx) = stack.pop() {
-            if !charge_budget(visits_left, 1) {
-                return false;
-            }
-            let n = &self.nodes[idx];
-            if !((n.x1 << point_shift) >= qx0
-                && (n.x0 << point_shift) <= qx1
-                && (n.y1 << point_shift) >= qy0
-                && (n.y0 << point_shift) <= qy1)
-            {
-                continue;
-            }
-            if n.is_leaf {
-                let items = self.leaf_slice(n);
-                if !charge_budget(visits_left, items.len().saturating_sub(1)) {
-                    return false;
-                }
-                out.extend_from_slice(items);
-            } else {
-                self.push_children(n, &mut stack);
-            }
-        }
-        true
+        self.tree.collect_dfs_budgeted(
+            |b| {
+                (b.x1 << point_shift) >= qx0
+                    && (b.x0 << point_shift) <= qx1
+                    && (b.y1 << point_shift) >= qy0
+                    && (b.y0 << point_shift) <= qy1
+            },
+            out,
+            visits_left,
+        )
     }
 }
 
@@ -2042,94 +2043,26 @@ impl Point2dBvh {
 /// supporting budgeted overlap lookup (used for pin-`Face` isolation).
 #[derive(Clone, Debug, Default)]
 pub(crate) struct LocalRectBvh {
-    nodes: Vec<LocalRectNode>,
-    child_pool: Vec<usize>,
-    leaf_items: Vec<usize>,
-}
-
-#[derive(Clone, Copy, Debug)]
-struct LocalRectNode {
-    bbox: LocalIRect,
-    start: u32,
-    len: u32,
-    is_leaf: bool,
+    tree: StaticBvh<LocalIRect, usize>,
 }
 
 impl LocalRectBvh {
     pub(crate) fn build(rects: Vec<LocalIRect>) -> Self {
-        let mut items: Vec<(LocalIRect, usize)> =
+        let items: Vec<(LocalIRect, usize)> =
             rects.into_iter().enumerate().map(|(i, r)| (r, i)).collect();
-        let mut nodes = Vec::with_capacity(items.len().saturating_mul(2));
-        let mut child_pool = Vec::with_capacity(items.len().saturating_mul(2));
-        let mut leaf_items = Vec::with_capacity(items.len());
-        if !items.is_empty() {
-            Self::build_slice(&mut items, &mut nodes, &mut child_pool, &mut leaf_items);
-        }
-        Self {
-            nodes,
-            child_pool,
-            leaf_items,
-        }
-    }
-
-    fn build_slice(
-        items: &mut [(LocalIRect, usize)],
-        nodes: &mut Vec<LocalRectNode>,
-        child_pool: &mut Vec<usize>,
-        leaf_items: &mut Vec<usize>,
-    ) -> usize {
-        let mut bbox = items[0].0;
-        for &(r, _) in &items[1..] {
-            bbox = bbox.union(r);
-        }
-        let (ranges, n_ranges) = if items.len() <= 1 {
-            let mut r = [(0usize, 0usize); 9];
-            r[0] = (0, items.len());
-            (r, 1)
-        } else {
-            partition_symmetric_i128(items, |it| it.0.sym_key())
-        };
-        if n_ranges <= 1 {
-            let start = leaf_items.len() as u32;
-            for &(_, item) in items.iter() {
-                leaf_items.push(item);
-            }
-            let idx = nodes.len();
-            nodes.push(LocalRectNode {
-                bbox,
-                start,
-                len: items.len() as u32,
-                is_leaf: true,
-            });
-            return idx;
-        }
-        let idx = nodes.len();
-        nodes.push(LocalRectNode {
-            bbox,
-            start: 0,
-            len: 0,
-            is_leaf: false,
-        });
-        let mut children = [0usize; 9];
-        for (ci, &(lo, hi)) in ranges[..n_ranges].iter().enumerate() {
-            children[ci] = Self::build_slice(&mut items[lo..hi], nodes, child_pool, leaf_items);
-        }
-        let start = child_pool.len() as u32;
-        child_pool.extend_from_slice(&children[..n_ranges]);
-        nodes[idx].start = start;
-        nodes[idx].len = n_ranges as u32;
-        idx
-    }
-
-    fn push_children(&self, node: &LocalRectNode, stack: &mut Vec<usize>) {
-        let slice = &self.child_pool[node.start as usize..(node.start + node.len) as usize];
-        for &child in slice.iter().rev() {
-            stack.push(child);
-        }
-    }
-
-    fn leaf_slice(&self, node: &LocalRectNode) -> &[usize] {
-        &self.leaf_items[node.start as usize..(node.start + node.len) as usize]
+        let tree = StaticBvh::build_i128(
+            items,
+            |slice| {
+                let mut bbox = slice[0].0;
+                for &(r, _) in &slice[1..] {
+                    bbox = bbox.union(r);
+                }
+                bbox
+            },
+            |it| it.0.sym_key(),
+            |it| it.1,
+        );
+        Self { tree }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -2143,51 +2076,20 @@ impl LocalRectBvh {
         out: &mut Vec<usize>,
         visits_left: &mut usize,
     ) -> bool {
-        if self.nodes.is_empty() {
-            return true;
-        }
-        let mut stack = Vec::with_capacity(64);
-        stack.push(0usize);
-        while let Some(idx) = stack.pop() {
-            if !charge_budget(visits_left, 1) {
-                return false;
-            }
-            let n = &self.nodes[idx];
-            if !n.bbox.overlaps_scaled(qx0, qy0, qx1, qy1, sh) {
-                continue;
-            }
-            if n.is_leaf {
-                let items = self.leaf_slice(n);
-                if !charge_budget(visits_left, items.len().saturating_sub(1)) {
-                    return false;
-                }
-                out.extend_from_slice(items);
-            } else {
-                self.push_children(n, &mut stack);
-            }
-        }
-        true
+        self.tree.collect_dfs_budgeted(
+            |bbox| bbox.overlaps_scaled(qx0, qy0, qx1, qy1, sh),
+            out,
+            visits_left,
+        )
     }
 }
 
 /// Static `D_4`-symmetric 2D BVH over world-coordinate `geometry::Rect` boxes
 /// (e.g. per-layer piece bounding boxes during source attachment) using exact
-/// `i128` rank-partition splitting so visit budgets stay invariant under
-/// rotation, reflection, and translation.
+/// `i128` rank-partition splitting.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct WorldRectBvh {
-    nodes: Vec<WorldRectNode>,
-    child_pool: Vec<usize>,
-    leaf_items: Vec<usize>,
-}
-
-#[derive(Clone, Copy, Debug)]
-struct WorldRectNode {
-    bbox: Rect,
-    uniform_tag: Option<usize>,
-    start: u32,
-    len: u32,
-    is_leaf: bool,
+    tree: StaticBvh<(Rect, Option<usize>), usize>,
 }
 
 pub(crate) fn world_rect_sym_key(r: &Rect) -> [i128; 4] {
@@ -2200,75 +2102,25 @@ pub(crate) fn world_rect_sym_key(r: &Rect) -> [i128; 4] {
 }
 
 impl WorldRectBvh {
-    pub(crate) fn build(mut items: Vec<(Rect, usize)>) -> Self {
-        let mut nodes = Vec::with_capacity(items.len().saturating_mul(2));
-        let mut child_pool = Vec::with_capacity(items.len().saturating_mul(2));
-        let mut leaf_items = Vec::with_capacity(items.len());
-        if !items.is_empty() {
-            Self::build_slice(&mut items, &mut nodes, &mut child_pool, &mut leaf_items);
-        }
-        Self {
-            nodes,
-            child_pool,
-            leaf_items,
-        }
-    }
-
-    fn build_slice(
-        items: &mut [(Rect, usize)],
-        nodes: &mut Vec<WorldRectNode>,
-        child_pool: &mut Vec<usize>,
-        leaf_items: &mut Vec<usize>,
-    ) -> usize {
-        let mut bbox = items[0].0;
-        let first_tag = items[0].1;
-        let mut all_same_tag = true;
-        for &(r, tag) in &items[1..] {
-            bbox = bbox.union(&r);
-            if tag != first_tag {
-                all_same_tag = false;
-            }
-        }
-        let uniform_tag = all_same_tag.then_some(first_tag);
-        let (ranges, n_ranges) = if items.len() <= 1 {
-            let mut r = [(0usize, 0usize); 9];
-            r[0] = (0, items.len());
-            (r, 1)
-        } else {
-            partition_symmetric_i128(items, |it| world_rect_sym_key(&it.0))
-        };
-        if n_ranges <= 1 {
-            let start = leaf_items.len() as u32;
-            for &(_, item) in items.iter() {
-                leaf_items.push(item);
-            }
-            let idx = nodes.len();
-            nodes.push(WorldRectNode {
-                bbox,
-                uniform_tag,
-                start,
-                len: items.len() as u32,
-                is_leaf: true,
-            });
-            return idx;
-        }
-        let idx = nodes.len();
-        nodes.push(WorldRectNode {
-            bbox,
-            uniform_tag,
-            start: 0,
-            len: 0,
-            is_leaf: false,
-        });
-        let mut children = [0usize; 9];
-        for (ci, &(lo, hi)) in ranges[..n_ranges].iter().enumerate() {
-            children[ci] = Self::build_slice(&mut items[lo..hi], nodes, child_pool, leaf_items);
-        }
-        let start = child_pool.len() as u32;
-        child_pool.extend_from_slice(&children[..n_ranges]);
-        nodes[idx].start = start;
-        nodes[idx].len = n_ranges as u32;
-        idx
+    pub(crate) fn build(items: Vec<(Rect, usize)>) -> Self {
+        let tree = StaticBvh::build_i128(
+            items,
+            |slice| {
+                let mut bbox = slice[0].0;
+                let first_tag = slice[0].1;
+                let mut all_same = true;
+                for &(r, tag) in &slice[1..] {
+                    bbox = bbox.union(&r);
+                    if tag != first_tag {
+                        all_same = false;
+                    }
+                }
+                (bbox, all_same.then_some(first_tag))
+            },
+            |it| world_rect_sym_key(&it.0),
+            |it| it.1,
+        );
+        Self { tree }
     }
 
     #[cfg(test)]
@@ -2278,39 +2130,12 @@ impl WorldRectBvh {
         out: &mut Vec<usize>,
         visits_left: &mut usize,
     ) -> bool {
-        if self.nodes.is_empty() {
-            return true;
-        }
-        let mut stack = Vec::with_capacity(64);
-        stack.push(0usize);
-        while let Some(idx) = stack.pop() {
-            if !charge_budget(visits_left, 1) {
-                return false;
-            }
-            let node = &self.nodes[idx];
-            if !node.bbox.overlaps(query) {
-                continue;
-            }
-            if node.is_leaf {
-                let items = &self.leaf_items[node.start as usize..(node.start + node.len) as usize];
-                if !charge_budget(visits_left, items.len().saturating_sub(1)) {
-                    return false;
-                }
-                out.extend_from_slice(items);
-            } else {
-                let children =
-                    &self.child_pool[node.start as usize..(node.start + node.len) as usize];
-                for &child in children.iter().rev() {
-                    stack.push(child);
-                }
-            }
-        }
-        true
+        self.tree
+            .collect_dfs_budgeted(|&(bbox, _)| bbox.overlaps(query), out, visits_left)
     }
 
     /// Level-by-level BFS distinct-tag collection over rectangles matching
-    /// `pred`, deferring `tag_stamped` updates to the end of each depth level
-    /// so visit counts, pair counts, and refusals are `D_4`-invariant.
+    /// `pred`, deferring `tag_stamped` updates to the end of each depth level.
     fn collect_distinct_tags_bfs_budgeted(
         &self,
         pred: impl Fn(&Rect) -> bool,
@@ -2320,24 +2145,24 @@ impl WorldRectBvh {
         pairs_left: &mut usize,
         out: &mut Vec<usize>,
     ) -> Result<(), OverlapBudgetExceeded> {
-        if self.nodes.is_empty() {
+        if self.tree.is_empty() {
             return Ok(());
         }
         if !charge_budget(visits_left, 1) {
             return Err(OverlapBudgetExceeded::Visits);
         }
-        let root = &self.nodes[0];
-        if !pred(&root.bbox) {
+        let root = self.tree.node(0);
+        if !pred(&root.summary.0) {
             return Ok(());
         }
         let mut found_tags = Vec::new();
         if root.is_leaf {
-            if let Some(t) = root.uniform_tag {
+            if let Some(t) = root.summary.1 {
                 if tag_stamped[t] != stamp {
                     found_tags.push(t);
                 }
             } else {
-                let items = &self.leaf_items[root.start as usize..(root.start + root.len) as usize];
+                let items = self.tree.leaf_items(root);
                 if !charge_budget(visits_left, items.len().saturating_sub(1)) {
                     return Err(OverlapBudgetExceeded::Visits);
                 }
@@ -2353,14 +2178,19 @@ impl WorldRectBvh {
         let mut next = Vec::new();
         while !level.is_empty() {
             level.retain(|&idx| {
-                self.nodes[idx]
-                    .uniform_tag
+                self.tree
+                    .node(idx)
+                    .summary
+                    .1
                     .is_none_or(|t| tag_stamped[t] != stamp)
             });
             if level.is_empty() {
                 break;
             }
-            let children_total: usize = level.iter().map(|&idx| self.nodes[idx].len as usize).sum();
+            let children_total: usize = level
+                .iter()
+                .map(|&idx| self.tree.node(idx).len as usize)
+                .sum();
             if !charge_budget(visits_left, children_total) {
                 return Err(OverlapBudgetExceeded::Visits);
             }
@@ -2368,25 +2198,21 @@ impl WorldRectBvh {
             found_tags.clear();
             let mut extra_leaf_visits = 0usize;
             for &idx in &level {
-                let node = &self.nodes[idx];
-                let children =
-                    &self.child_pool[node.start as usize..(node.start + node.len) as usize];
-                for &child in children {
-                    let cn = &self.nodes[child];
-                    if cn.uniform_tag.is_some_and(|t| tag_stamped[t] == stamp) || !pred(&cn.bbox) {
+                for &child in self.tree.children(self.tree.node(idx)) {
+                    let cn = self.tree.node(child);
+                    let (bbox, uniform_tag) = cn.summary;
+                    if uniform_tag.is_some_and(|t| tag_stamped[t] == stamp) || !pred(&bbox) {
                         continue;
                     }
                     if cn.is_leaf {
-                        if let Some(t) = cn.uniform_tag {
+                        if let Some(t) = uniform_tag {
                             if tag_stamped[t] != stamp {
                                 found_tags.push(t);
                             }
                         } else {
                             extra_leaf_visits = extra_leaf_visits
                                 .saturating_add((cn.len as usize).saturating_sub(1));
-                            let items =
-                                &self.leaf_items[cn.start as usize..(cn.start + cn.len) as usize];
-                            for &tag in items {
+                            for &tag in self.tree.leaf_items(cn) {
                                 if tag_stamped[tag] != stamp {
                                     found_tags.push(tag);
                                 }
@@ -2406,61 +2232,23 @@ impl WorldRectBvh {
         Ok(())
     }
 
-    /// Returns whether any indexed rectangle strictly overlaps `query`,
-    /// traversing level-by-level in BFS order and stopping at the first depth
-    /// containing a hitting leaf so visit accounting stays `D_4`-invariant and
-    /// pre-charged before allocating the next level.
+    /// Returns whether any indexed rectangle strictly overlaps `query`.
     pub(crate) fn any_overlapping_budgeted(
         &self,
         query: &Rect,
         visits_left: &mut usize,
     ) -> Result<bool, OverlapBudgetExceeded> {
-        if query.x0 >= query.x1 || query.y0 >= query.y1 || self.nodes.is_empty() {
+        if query.x0 >= query.x1 || query.y0 >= query.y1 {
             return Ok(false);
         }
-        if !charge_budget(visits_left, 1) {
-            return Err(OverlapBudgetExceeded::Visits);
-        }
-        let mut level = vec![0usize];
-        let mut next = Vec::new();
-        while !level.is_empty() {
-            let mut found = false;
-            let mut next_count = 0usize;
-            for &idx in &level {
-                let node = &self.nodes[idx];
-                if !node.bbox.overlaps(query) {
-                    continue;
-                }
-                if node.is_leaf {
-                    if node.bbox.x0 < node.bbox.x1 && node.bbox.y0 < node.bbox.y1 {
-                        found = true;
-                    }
-                } else {
-                    next_count = next_count.saturating_add(node.len as usize);
-                }
-            }
-            if found {
-                return Ok(true);
-            }
-            if next_count == 0 {
-                return Ok(false);
-            }
-            if !charge_budget(visits_left, next_count) {
-                return Err(OverlapBudgetExceeded::Visits);
-            }
-            next.clear();
-            next.reserve(next_count);
-            for &idx in &level {
-                let node = &self.nodes[idx];
-                if !node.is_leaf && node.bbox.overlaps(query) {
-                    let children =
-                        &self.child_pool[node.start as usize..(node.start + node.len) as usize];
-                    next.extend_from_slice(children);
-                }
-            }
-            std::mem::swap(&mut level, &mut next);
-        }
-        Ok(false)
+        self.tree
+            .any_bfs_budgeted(
+                |&(bbox, _), is_leaf| {
+                    bbox.overlaps(query) && (!is_leaf || (bbox.x0 < bbox.x1 && bbox.y0 < bbox.y1))
+                },
+                visits_left,
+            )
+            .map_err(|()| OverlapBudgetExceeded::Visits)
     }
 
     pub(crate) fn collect_distinct_tags_overlapping_budgeted(

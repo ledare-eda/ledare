@@ -6,7 +6,7 @@
 //! during diagonal finalization.
 
 use super::coords::{CoordSpace, LocalDiagLine};
-use super::strip_bvh::partition_symmetric_f64;
+use super::strip_bvh::StaticBvh;
 use super::{DiagonalBudget, SpecialNode};
 use crate::Raised;
 use crate::exact::symmetric_bvh_build_steps;
@@ -41,16 +41,7 @@ fn special_centered_key(b: [f64; 4]) -> [f64; 4] {
 /// (extended with any merged pin coordinates so diagonal line-straddling
 /// pruning never misses a pin-driven flip).
 pub(super) struct SpecialTree {
-    nodes: Vec<SpecialTreeNode>,
-    child_pool: Vec<usize>,
-    leaf_items: Vec<usize>,
-}
-
-struct SpecialTreeNode {
-    bbox: [f64; 4],
-    start: u32,
-    len: u32,
-    is_leaf: bool,
+    tree: StaticBvh<[f64; 4], usize>,
 }
 
 impl SpecialTree {
@@ -60,7 +51,7 @@ impl SpecialTree {
         budget: &mut DiagonalBudget,
     ) -> Result<Self, Raised> {
         budget.take_steps(symmetric_bvh_build_steps(specials.len()))?;
-        let mut items: Vec<([f64; 4], [f64; 4], usize)> = specials
+        let items: Vec<([f64; 4], [f64; 4], usize)> = specials
             .iter()
             .enumerate()
             .map(|(idx, s)| {
@@ -68,66 +59,19 @@ impl SpecialTree {
                 (b, special_centered_key(b), idx)
             })
             .collect();
-        let mut nodes = Vec::with_capacity(items.len().saturating_mul(2));
-        let mut child_pool = Vec::with_capacity(items.len().saturating_mul(2));
-        let mut leaf_items = Vec::with_capacity(items.len());
-        if !items.is_empty() {
-            Self::build_slice(&mut items, &mut nodes, &mut child_pool, &mut leaf_items);
-        }
-        Ok(Self {
-            nodes,
-            child_pool,
-            leaf_items,
-        })
-    }
-
-    fn build_slice(
-        items: &mut [([f64; 4], [f64; 4], usize)],
-        nodes: &mut Vec<SpecialTreeNode>,
-        child_pool: &mut Vec<usize>,
-        leaf_items: &mut Vec<usize>,
-    ) -> usize {
-        let mut bbox = items[0].0;
-        for &(r, _, _) in &items[1..] {
-            bbox = box_union_f64(&bbox, &r);
-        }
-        let (ranges, n_ranges) = if items.len() <= 1 {
-            let mut r = [(0usize, 0usize); 9];
-            r[0] = (0, items.len());
-            (r, 1)
-        } else {
-            partition_symmetric_f64(items, |it| it.1)
-        };
-        if n_ranges <= 1 {
-            let start = leaf_items.len() as u32;
-            for &(_, _, item) in items.iter() {
-                leaf_items.push(item);
-            }
-            let idx = nodes.len();
-            nodes.push(SpecialTreeNode {
-                bbox,
-                start,
-                len: items.len() as u32,
-                is_leaf: true,
-            });
-            return idx;
-        }
-        let idx = nodes.len();
-        nodes.push(SpecialTreeNode {
-            bbox,
-            start: 0,
-            len: 0,
-            is_leaf: false,
-        });
-        let mut children = [0usize; 9];
-        for (ci, &(lo, hi)) in ranges[..n_ranges].iter().enumerate() {
-            children[ci] = Self::build_slice(&mut items[lo..hi], nodes, child_pool, leaf_items);
-        }
-        let start = child_pool.len() as u32;
-        child_pool.extend_from_slice(&children[..n_ranges]);
-        nodes[idx].start = start;
-        nodes[idx].len = n_ranges as u32;
-        idx
+        let tree = StaticBvh::build_f64(
+            items,
+            |slice| {
+                let mut bbox = slice[0].0;
+                for &(r, _, _) in &slice[1..] {
+                    bbox = box_union_f64(&bbox, &r);
+                }
+                bbox
+            },
+            |it| it.1,
+            |it| it.2,
+        );
+        Ok(Self { tree })
     }
 
     pub(super) fn collect_overlapping_diagonal_line(
@@ -136,30 +80,10 @@ impl SpecialTree {
         out: &mut Vec<usize>,
         budget: &mut DiagonalBudget,
     ) -> Result<(), Raised> {
-        if self.nodes.is_empty() {
-            return Ok(());
-        }
-        let mut stack = Vec::with_capacity(64);
-        stack.push(0usize);
-        while let Some(idx) = stack.pop() {
-            budget.take_step()?;
-            let node = &self.nodes[idx];
-            if !line.box_may_cross(&node.bbox) {
-                continue;
-            }
-            if node.is_leaf {
-                let items = &self.leaf_items[node.start as usize..(node.start + node.len) as usize];
-                budget.take_steps(items.len().saturating_sub(1))?;
-                out.extend_from_slice(items);
-            } else {
-                let children =
-                    &self.child_pool[node.start as usize..(node.start + node.len) as usize];
-                for &child in children.iter().rev() {
-                    stack.push(child);
-                }
-            }
-        }
-        Ok(())
+        self.tree
+            .collect_dfs_with_charge(|bbox| line.box_may_cross(bbox), out, &mut |n| {
+                budget.take_steps(n)
+            })
     }
 }
 
@@ -226,6 +150,6 @@ mod tests {
         };
         let tree = SpecialTree::build(&specials, &space, &mut exact_b).expect("exact budget");
         assert_eq!(exact_b.steps_left, 0);
-        assert!(!tree.nodes.is_empty());
+        assert!(!tree.tree.is_empty());
     }
 }

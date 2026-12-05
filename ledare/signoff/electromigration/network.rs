@@ -35,8 +35,8 @@ pub use mesh::{
     RootAnchorOverride, Span, meshed,
 };
 use mesh::{
-    CellCount, DiagonalBudget, DiagonalLimitKind, DiagonalRefusal, MeshError, MeshMemoryError,
-    OrthoBudget, PieceMeshCounts, QUADTREE_COARSE_LOG2, RawMesh,
+    DiagonalBudget, DiagonalLimitKind, DiagonalRefusal, MeshError, MeshMemoryError, OrthoBudget,
+    PieceMeshCounts, QUADTREE_COARSE_LOG2, RawMesh,
 };
 
 /// The bounds of a mesh's cells (`MESH_SIZE` = unit multiplier of each layer's
@@ -730,7 +730,7 @@ impl<'src> NetBudget<'_, 'src> {
         &self,
         offending_net: &str,
         offending_layer: &str,
-        counted: CellCount,
+        counted: Option<u64>,
     ) -> String {
         struct Entry<'a> {
             net: &'a str,
@@ -776,11 +776,11 @@ impl<'src> NetBudget<'_, 'src> {
                 });
             }
         }
-        if let Some(piece_cells) = counted.to_u128_bounded() {
+        if let Some(piece_cells) = counted {
             entries.push(Entry {
                 net: offending_net,
                 layer: offending_layer,
-                cells: existing.saturating_add(piece_cells),
+                cells: existing.saturating_add(u128::from(piece_cells)),
                 partial: true,
                 overflow: false,
             });
@@ -825,7 +825,7 @@ impl<'src> NetBudget<'_, 'src> {
         shapes: usize,
         cuts: usize,
         enforced_most: usize,
-        counted: CellCount,
+        counted: Option<u64>,
         leaves: usize,
     ) -> String {
         let config = self.cell.config;
@@ -836,9 +836,14 @@ impl<'src> NetBudget<'_, 'src> {
         } else {
             "pre-allocation strip bound".to_string()
         };
+        let fmt_count = |c: Option<u64>| match c {
+            Some(n) => format!("at least {n}"),
+            None => "more than 2^64".to_string(),
+        };
+        let exceeds = |c: Option<u64>, limit: usize| c.is_none_or(|n| n > limit as u64);
         let piece_desc = format!(
-            "on piece {bound} ({shapes} shapes, {cuts} cuts; at least {} cells {leaf_detail})",
-            counted.format(),
+            "on piece {bound} ({shapes} shapes, {cuts} cuts; {} cells {leaf_detail})",
+            fmt_count(counted),
         );
         if enforced_most < self.most_cells() {
             return format!(
@@ -846,9 +851,9 @@ impl<'src> NetBudget<'_, 'src> {
                  exceeded {piece_desc}"
             );
         }
-        let total_needed = counted.add_usize(total_used).format();
+        let total_needed = fmt_count(counted.and_then(|n| n.checked_add(total_used as u64)));
         if !config.streaming {
-            if !counted.exceeds_usize(total_left) {
+            if !exceeds(counted, total_left) {
                 return format!(
                     "net {net}, layer {layer}: per-piece mesh limit of {enforced_most} cells \
                      exceeded {piece_desc}"
@@ -857,27 +862,27 @@ impl<'src> NetBudget<'_, 'src> {
             let top = self.top_contributors(net, layer, counted);
             return format!(
                 "net {net}, layer {layer}: the meshes of a cell's nets exceed {} cells \
-                 (at least {total_needed} total cells across cell, {total_used} already allocated) \
+                 ({total_needed} total cells across cell, {total_used} already allocated) \
                  {piece_desc}; top (net, layer) contributors: {top}",
                 config.total_cells,
             );
         }
         let net_used = self.net_cells_used;
         let net_left = config.net_cells - net_used;
-        let net_needed = counted.add_usize(net_used).format();
-        let exceeded_net = counted.exceeds_usize(net_left);
-        let exceeded_total = counted.exceeds_usize(total_left);
+        let net_needed = fmt_count(counted.and_then(|n| n.checked_add(net_used as u64)));
+        let exceeded_net = exceeds(counted, net_left);
+        let exceeded_total = exceeds(counted, total_left);
         match (exceeded_net, exceeded_total) {
             (true, false) => format!(
                 "net {net}, layer {layer}: per-net mesh limit of {} cells exceeded \
-                 (at least {net_needed} cells in net, {net_used} already allocated) {piece_desc}",
+                 ({net_needed} cells in net, {net_used} already allocated) {piece_desc}",
                 config.net_cells,
             ),
             (false, true) => {
                 let top = self.top_contributors(net, layer, counted);
                 format!(
                     "net {net}, layer {layer}: cumulative cell-wide mesh limit of {} cells \
-                     exceeded (at least {total_needed} total cells across cell, {total_used} \
+                     exceeded ({total_needed} total cells across cell, {total_used} \
                      already allocated; {net_used} in net) {piece_desc}; top (net, layer) \
                      contributors: {top}",
                     config.total_cells,
@@ -886,9 +891,9 @@ impl<'src> NetBudget<'_, 'src> {
             (true, true) => {
                 let top = self.top_contributors(net, layer, counted);
                 format!(
-                    "net {net}, layer {layer}: per-net mesh limit of {} cells (at least \
-                     {net_needed} in net, {net_used} already allocated) and cumulative cell-wide \
-                     limit of {} cells (at least {total_needed} across cell, {total_used} \
+                    "net {net}, layer {layer}: per-net mesh limit of {} cells ({net_needed} \
+                     in net, {net_used} already allocated) and cumulative cell-wide \
+                     limit of {} cells ({total_needed} across cell, {total_used} \
                      already allocated) exceeded {piece_desc}; top (net, layer) contributors: {top}",
                     config.net_cells, config.total_cells,
                 )
@@ -1939,6 +1944,15 @@ fn assign_layer_features_to_pieces(
                 )),
             })?;
         if !hit_pieces.is_empty() {
+            let sort_cost = exact::sort_step_cost(hit_pieces.len());
+            if sort_cost > visits_left {
+                return Err(Raised::Memory(format!(
+                    "net {net}, layer {layer} ({shape_count} shapes, {} faces, piece-face \
+                     assignment): too many spatial visits (more than {visit_limit} visits)",
+                    layer_faces.len(),
+                )));
+            }
+            visits_left -= sort_cost;
             hit_pieces.sort_unstable();
             for &g_idx in &hit_pieces {
                 faces_by_piece[g_idx].push(face);
@@ -1993,6 +2007,15 @@ fn assign_layer_features_to_pieces(
                     )),
                 })?;
             if !hit_pieces.is_empty() {
+                let sort_cost = exact::sort_step_cost(hit_pieces.len());
+                if sort_cost > visits_left {
+                    return Err(Raised::Memory(format!(
+                        "net {net}, layer {layer} ({shape_count} shapes, {exit_count} pin exits, \
+                         piece-pin assignment): too many spatial visits (more than {visit_limit} \
+                         visits)",
+                    )));
+                }
+                visits_left -= sort_cost;
                 hit_pieces.sort_unstable();
                 for &g_idx in &hit_pieces {
                     pins_by_piece[g_idx].push((x2, y2));
@@ -2034,16 +2057,8 @@ struct CutAttachBudget {
 
 enum CutAttachFail<'a> {
     Raised(Raised),
-    Visits {
-        layer: &'a str,
-        cuts: usize,
-    },
-    Pairs {
-        layer: &'a str,
-        cuts: usize,
-        check_above: bool,
-        shapes_if_check_above: Vec<usize>,
-    },
+    Visits { layer: &'a str, cuts: usize },
+    Pairs { layer: &'a str, cuts: usize },
 }
 
 impl<'a> Builder<'a> {
@@ -2280,6 +2295,16 @@ impl<'a> Builder<'a> {
                 }
             }
         }
+        let sort_cost = exact::sort_step_cost(under.len());
+        if sort_cost > *visits_left {
+            *visits_left = 0;
+            return Err(Raised::Memory(format!(
+                "net {net}, layer {layer} ({shape_count} shapes, {total_joining_cuts} \
+                 cuts, piece-cut overlaps): too many spatial visits (more than \
+                 {max_visits} visits)"
+            )));
+        }
+        *visits_left -= sort_cost;
         under.sort_unstable();
         Ok(under)
     }
@@ -3373,28 +3398,6 @@ impl<'a> Builder<'a> {
         Ok(PlanCutsOutcome::Planned(planned_cuts))
     }
 
-    fn count_under_visits(
-        &self,
-        layer: &str,
-        rect: &Rect,
-        pieces: &[usize],
-        visits_left: &mut usize,
-    ) -> bool {
-        let Some(meshes) = self.meshes.get(layer) else {
-            return true;
-        };
-        for &idx in pieces {
-            if !meshes[idx]
-                .0
-                .mesh
-                .count_over_visits_budgeted(rect, visits_left)
-            {
-                return false;
-            }
-        }
-        true
-    }
-
     fn dedup_side_rects(
         &self,
         layer: &'a str,
@@ -3422,36 +3425,6 @@ impl<'a> Builder<'a> {
         Ok(unique_rects)
     }
 
-    fn count_rect_under_visits(&self, layer: &str, rect: &Rect, visits_left: &mut usize) -> bool {
-        let pieces = self.near_piece_indices(layer, rect);
-        let step_cost = pieces.len().max(1);
-        if step_cost > *visits_left {
-            *visits_left = 0;
-            return false;
-        }
-        *visits_left -= step_cost;
-        self.count_under_visits(layer, rect, &pieces, visits_left)
-    }
-
-    fn count_side_visits(
-        &self,
-        layer: &'a str,
-        array: &[usize],
-        footprint: Option<Rect>,
-        cut_count: usize,
-        visits_left: &mut usize,
-    ) -> bool {
-        if let Some(bound) = footprint {
-            return self.count_rect_under_visits(layer, &bound, visits_left);
-        }
-        let Ok(unique_rects) = self.dedup_side_rects(layer, array, cut_count, visits_left) else {
-            return false;
-        };
-        unique_rects
-            .iter()
-            .all(|r| self.count_rect_under_visits(layer, r, visits_left))
-    }
-
     fn join_under_budgeted(
         &mut self,
         layer: &'a str,
@@ -3470,7 +3443,7 @@ impl<'a> Builder<'a> {
             });
         }
         budget.visits_left -= step_cost;
-        for (pi, &idx) in pieces.iter().enumerate() {
+        for &idx in &pieces {
             let (first, res) = {
                 let (raw, first) = &self.meshes[layer][idx];
                 (
@@ -3502,22 +3475,9 @@ impl<'a> Builder<'a> {
                     });
                 }
                 Err(footprint::OverlapBudgetExceeded::Pairs) => {
-                    if !self.count_under_visits(
-                        layer,
-                        rect,
-                        &pieces[pi + 1..],
-                        &mut budget.visits_left,
-                    ) {
-                        return Err(CutAttachFail::Visits {
-                            layer,
-                            cuts: cut_count,
-                        });
-                    }
                     return Err(CutAttachFail::Pairs {
                         layer,
                         cuts: cut_count,
-                        check_above: false,
-                        shapes_if_check_above: Vec::new(),
                     });
                 }
             }
@@ -3539,24 +3499,8 @@ impl<'a> Builder<'a> {
         } else {
             let unique_rects =
                 self.dedup_side_rects(layer, array, cut_count, &mut budget.visits_left)?;
-            for (ri, r) in unique_rects.iter().enumerate() {
-                match self.join_under_budgeted(layer, r, cut_count, &mut root, budget) {
-                    Ok(()) => {}
-                    Err(CutAttachFail::Pairs { layer, cuts, .. }) => {
-                        for rem in &unique_rects[ri + 1..] {
-                            if !self.count_rect_under_visits(layer, rem, &mut budget.visits_left) {
-                                return Err(CutAttachFail::Visits { layer, cuts });
-                            }
-                        }
-                        return Err(CutAttachFail::Pairs {
-                            layer,
-                            cuts,
-                            check_above: false,
-                            shapes_if_check_above: Vec::new(),
-                        });
-                    }
-                    Err(other) => return Err(other),
-                }
+            for r in &unique_rects {
+                self.join_under_budgeted(layer, r, cut_count, &mut root, budget)?;
             }
         }
         root.ok_or_else(|| {
@@ -3587,55 +3531,12 @@ impl<'a> Builder<'a> {
                  (more than {} visits)",
                 self.net, budget.visit_limit
             )),
-            CutAttachFail::Pairs { layer, cuts, .. } => Raised::Memory(format!(
+            CutAttachFail::Pairs { layer, cuts } => Raised::Memory(format!(
                 "net {}, layer {layer} ({cuts} cuts, cut attachment): too many cut-cell contacts \
                  (more than {} entries)",
                 self.net, budget.contact_limit
             )),
         }
-    }
-
-    fn finish_remaining_cut_visits(
-        &self,
-        pending_above: Option<(&'a str, &[usize], Option<Rect>)>,
-        remaining: impl Iterator<Item = footprint::PlannedCutArray<'a>>,
-        total_cuts: usize,
-        visits_left: &mut usize,
-    ) -> Option<&'a str> {
-        if let Some((above_layer, above_shapes, above_footprint)) = pending_above
-            && !self.count_side_visits(
-                above_layer,
-                above_shapes,
-                above_footprint,
-                total_cuts,
-                visits_left,
-            )
-        {
-            return Some(above_layer);
-        }
-        for rem in remaining {
-            if rem.below_region.is_none()
-                && !self.count_side_visits(
-                    rem.below_layer,
-                    &rem.shapes,
-                    rem.footprinted_below.then_some(rem.bound),
-                    total_cuts,
-                    visits_left,
-                )
-            {
-                return Some(rem.below_layer);
-            }
-            if !self.count_side_visits(
-                rem.above_layer,
-                &rem.shapes,
-                rem.footprinted_above.then_some(rem.bound),
-                total_cuts,
-                visits_left,
-            ) {
-                return Some(rem.above_layer);
-            }
-        }
-        None
     }
 
     fn cuts(&mut self) -> Result<(), Raised> {
@@ -3655,44 +3556,9 @@ impl<'a> Builder<'a> {
             visits_left: self.cut_visit_limit,
             contacts_left: self.cut_contact_limit,
         };
-        let mut iter = planned_cuts.into_iter();
-        while let Some(planned) = iter.next() {
-            let above_layer = planned.above_layer;
-            let above_fp = planned.footprinted_above.then_some(planned.bound);
-            match self.attach_planned_budgeted(planned, total_cuts, &mut budget) {
-                Ok(()) => {}
-                Err(CutAttachFail::Pairs {
-                    layer,
-                    cuts,
-                    check_above,
-                    shapes_if_check_above,
-                }) => {
-                    if let Some(visit_layer) = self.finish_remaining_cut_visits(
-                        check_above.then_some((above_layer, &shapes_if_check_above, above_fp)),
-                        iter,
-                        total_cuts,
-                        &mut budget.visits_left,
-                    ) {
-                        return Err(self.format_cut_attach_error(
-                            CutAttachFail::Visits {
-                                layer: visit_layer,
-                                cuts,
-                            },
-                            &budget,
-                        ));
-                    }
-                    return Err(self.format_cut_attach_error(
-                        CutAttachFail::Pairs {
-                            layer,
-                            cuts,
-                            check_above: false,
-                            shapes_if_check_above: Vec::new(),
-                        },
-                        &budget,
-                    ));
-                }
-                Err(fail) => return Err(self.format_cut_attach_error(fail, &budget)),
-            }
+        for planned in planned_cuts {
+            self.attach_planned_budgeted(planned, total_cuts, &mut budget)
+                .map_err(|fail| self.format_cut_attach_error(fail, &budget))?;
         }
         Ok(())
     }
@@ -3730,24 +3596,13 @@ impl<'a> Builder<'a> {
                 }
                 node
             }
-            None => match self.side_planned_budgeted(
+            None => self.side_planned_budgeted(
                 planned.below_layer,
                 &planned.shapes,
                 planned.footprinted_below.then_some(planned.bound),
                 total_cuts,
                 budget,
-            ) {
-                Ok(node) => node,
-                Err(CutAttachFail::Pairs { layer, cuts, .. }) => {
-                    return Err(CutAttachFail::Pairs {
-                        layer,
-                        cuts,
-                        check_above: true,
-                        shapes_if_check_above: planned.shapes,
-                    });
-                }
-                Err(other) => return Err(other),
-            },
+            )?,
         };
         let above = self.side_planned_budgeted(
             planned.above_layer,

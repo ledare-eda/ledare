@@ -810,15 +810,15 @@ pub(super) fn validate_aspect(aspect: f64) -> Result<(), Raised> {
 
 /// Exact `U384` pre-allocation cell lower bound over `H_strips` and `V_strips`:
 /// every cell overlapping a strip `s` has area `<= h_max(w(s))^2`, so
-/// `ceil(max(sum_H, sum_V) * 4^m / (k^2 * 4^K)) <= #emitted_cells`. Uses exact
-/// integer summation and comparison so the preflight decision and reported
-/// lower bound stay bit-for-bit invariant under all `D_4` symmetries.
+/// `ceil(max(sum_H, sum_V) * 4^m / (k^2 * 4^K)) <= #emitted_cells`. Returns
+/// `None` when the lower bound does not exceed `most`, `Some(Some(n))` when it
+/// exceeds `most` and fits in `u64`, and `Some(None)` when it exceeds `u64::MAX`.
 fn strip_cell_lower_bound_exceeds(
     union: &PieceUnion,
     dyadic: Dyadic,
     coarse_log2: u8,
     most: usize,
-) -> Option<U384> {
+) -> Option<Option<u64>> {
     let mut sum_h = U384::ZERO;
     for r in &union.h_strips {
         let wx = (i128::from(r.x1) - i128::from(r.x0)) as u128;
@@ -843,7 +843,7 @@ fn strip_cell_lower_bound_exceeds(
     if lhs <= rhs {
         return None;
     }
-    Some(lhs.div_ceil(den))
+    Some(lhs.div_ceil(den).to_u64())
 }
 
 /// Exact scaled-`i128` root coordinate frame for a dyadic `h_fine`, reusing
@@ -2070,7 +2070,7 @@ fn check_no_size_live_cells(
     if live > most {
         return Err(MeshError::Memory(MeshMemoryError::Cells {
             most,
-            counted: super::CellCount::from_usize(live),
+            counted: Some(live as u64),
             leaves: live,
             bound: features.bound,
             shapes: features.shapes_count,
@@ -2434,10 +2434,10 @@ fn build_quadtree_with_isolation_work(
         return build_no_size_refinement(features, aspect, most, isolation_work_left);
     };
 
-    if let Some(lb) = strip_cell_lower_bound_exceeds(union, dyadic, coarse_log2, most) {
+    if let Some(counted) = strip_cell_lower_bound_exceeds(union, dyadic, coarse_log2, most) {
         return Err(MeshError::Memory(MeshMemoryError::Cells {
             most,
-            counted: super::CellCount::from_u384(lb),
+            counted,
             leaves: 0,
             bound: features.bound,
             shapes: features.shapes_count,

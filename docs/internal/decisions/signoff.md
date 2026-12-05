@@ -5266,40 +5266,42 @@ and 270° concave corners) under explicit pre-allocation budgets
   discovery (`geometry::regions`) uses two symmetric `O(N log N)` sweep-line
   passes over a lazy-pruned touch segment tree instead of pairwise active-window
   scanning.
-- *Refinement rules, fixed halos, `D_4`-symmetric BVHs, and 2:1 balancing
-  (`W_FACTOR = 4`, `K = 3`):* Every piece-local and per-layer spatial BVH
-  (`StripBvh`, `Point2dBvh`, `LocalRectBvh`, `LocalCellBvh`, `SpecialTree`,
-  `SourcedTree`, and `WorldRectBvh`) uses `D_4`-symmetric rank-partition
-  splitting (2-way or 3-way rank buckets along the wider centroid-spread axis,
-  simultaneous up to 9-way splits on equal spreads, extent-based fallback when
-  centroids coincide, and multi-item leaves for identical boxes) together with
-  piece-centered `f64` coordinates (including midpoint-anchored `LocalDiagLine`
-  predicates) and order-independent sort work accounting, keeping tree
-  structure, visited-node counts, and budget refusals symmetric across rotations
-  and reflections. `build_piece_union` runs both horizontal and transposed
-  vertical union sweeps, single-sort boundary-edge extraction, and smaller-axis
-  concave-corner extraction against the caller's single `DiagonalBudget` (never
-  exceeding `1x` caller work, charging event endpoint lookups before reserving
-  event storage, debiting the transposed copy pass before allocating the
-  transposed copy and charging post-sweep strip scans, normalizing step
-  exhaustion so refusal details stay invariant across all eight `D_4`
-  orientations and transpositions, and returning an empty union for degenerate
-  zero-area inputs so standalone `meshed` returns an empty zero-cell mesh after
-  size and aspect validation while deduplicating and metering standalone
-  cut-to-cell attachment against `MOST_ENTRIES` with `D_4`-invariant visit
-  precedence over contact caps via an inline-stack visit counter), merging each
-  `y`-level's `+1` and `-1` intervals into disjoint query spans, querying exact
-  uncovered-run counts in `O(log N)` from segment-tree run summaries and
-  charging their emission cost before traversing subtrees or growing flip
-  buffers, so buried shapes and bridged comb teeth perform zero unpaid
-  traversal. Diagonal candidate discovery (`find_diagonals_from_union`) exits in
-  `O(1)` when `PieceUnion::concave` contains no opposing corner pair and
-  otherwise selects a canonical `D_4` orientation via stack-only zero-allocation
-  lockstep `O(log E)`-metered boundary-edge comparison before running a single
-  discovery pass against the caller's `DiagonalBudget`. Feature preparation
-  (`build_piece_features`) charges `D_4`-invariant full rank-partitioned BVH
-  construction (`symmetric_bvh_build_steps` for strip, concave, and pin BVHs),
-  edge, `O(N log N)` bottom-up-merged range-index construction, and
+- *Refinement rules, fixed halos, unified `StaticBvh`, and 2:1 balancing
+  (`W_FACTOR = 4`, `K = 3`):* All nine static 2D spatial BVHs (`StripBvh`,
+  `Point2dBvh`, `LocalRectBvh`, `WorldRectBvh`, `LocalCellBvh`, `SpecialTree`,
+  `SourcedTree`, `RectBvh`, and `ExactPointBvh`) share one generic
+  `StaticBvh<S, I>` implementation in `mesh/strip_bvh.rs` using `D_4`-symmetric
+  rank-partition splitting (2-way or 3-way rank buckets along the wider
+  centroid-spread axis, simultaneous up to 9-way splits on equal spreads,
+  extent-based fallback when centroids coincide, and multi-item leaves for
+  identical boxes) together with piece-centered `f64` coordinates (including
+  midpoint-anchored `LocalDiagLine` predicates) and order-independent sort work
+  accounting, keeping tree structure, passing meshes, currents, and verdicts
+  symmetric across rotations and reflections. Refusal budgets bound memory and
+  work cleanly against blowup without carrying error-only `D_4` tie-breaking
+  post-scans between distinct refusal kinds. `build_piece_union` runs both
+  horizontal and transposed vertical union sweeps, single-sort boundary-edge
+  extraction, and smaller-axis concave-corner extraction against the caller's
+  single `DiagonalBudget` (never exceeding `1x` caller work, charging event
+  endpoint lookups before reserving event storage, debiting the transposed copy
+  pass before allocating the transposed copy and charging post-sweep strip
+  scans, normalizing step exhaustion across orientations, and returning an empty
+  union for degenerate zero-area inputs so standalone `meshed` returns an empty
+  zero-cell mesh after size and aspect validation while deduplicating and
+  metering standalone cut-to-cell attachment against `MOST_ENTRIES` visit and
+  contact caps), merging each `y`-level's `+1` and `-1` intervals into disjoint
+  query spans, querying exact uncovered-run counts in `O(log N)` from
+  segment-tree run summaries and charging their emission cost before traversing
+  subtrees or growing flip buffers, so buried shapes and bridged comb teeth
+  perform zero unpaid traversal. Diagonal candidate discovery
+  (`find_diagonals_from_union`) exits in `O(1)` when `PieceUnion::concave`
+  contains no opposing corner pair and otherwise selects a canonical `D_4`
+  orientation via stack-only zero-allocation lockstep `O(log E)`-metered
+  boundary-edge comparison before running a single discovery pass against the
+  caller's `DiagonalBudget`. Feature preparation (`build_piece_features`)
+  charges `D_4`-invariant full rank-partitioned BVH construction
+  (`symmetric_bvh_build_steps` for strip, concave, and pin BVHs), edge,
+  `O(N log N)` bottom-up-merged range-index construction, and
   critical-coordinate sort work against `MOST_FEATURE_WORK` (`1 << 29`,
   reporting `MeshMemoryError::FeatureWork` on exhaustion) before allocating,
   deduplicates piece-overlapping cuts, faces, and pin exits before querying
@@ -5314,16 +5316,11 @@ and 270° concave corners) under explicit pre-allocation budgets
   `MeshMemoryError::FeatureWork` on work exhaustion). Pre-allocation cell lower
   bounds and local sliver aspect subdivision evaluate strip areas, exact
   IEEE-754 aspect ratios, and subdivision ceilings in exact `U384` integer
-  arithmetic (using `U384::checked_mul` for exact two-axis cell products, full
-  384-bit numerator headroom without floating-point overflow probes for finite
-  positive aspects, and exact provable `CellCount::AtLeastPow2(exp)`
-  power-of-two lower bounds formatted as `2^exp`, combined via `CellCountAccum`
-  commutatively and associatively once any division, product, or sum exceeds
-  `U384`, so refusal diagnostics never overstate the true count or drift under
-  reflection), retaining exact `U384` values inside `MeshMemoryError::Cells`
-  (`CellCount::Exact`) so preflight decisions, aspect subdivision, and
-  diagnostic counts stay exact past `2^53` and bit-for-bit invariant under
-  `D_4`. Top-down quadtree refinement, capacity-gated wave-synchronous pin-exit
+  arithmetic without floating-point overflow probes for finite positive aspects,
+  retaining exact `Option<u64>` counts inside `MeshMemoryError::Cells` (exact
+  `Some(n)` up to `u64::MAX`, exact past `2^53`, and `None` formatted as
+  `more than 2^64 cells` once any division, product, or sum exceeds `u64::MAX`).
+  Top-down quadtree refinement, capacity-gated wave-synchronous pin-exit
   refinement (charging both leaf scans before inspecting leaves or allocating,
   reserving only existing leaves before checking work and node headroom, and
   growing child capacity via `reserve_exact`), wave-synchronous multi-pin
@@ -5332,49 +5329,43 @@ and 270° concave corners) under explicit pre-allocation budgets
   `scale_shift` on odd-width unbounded splits), pin-`Face` isolation
   (precharging `Face`-range and strip endpoint binary searches in
   `leaf_has_unshorted_cell_for_face` and accounting for marked-leaf splits as a
-  wave-synchronous group so refusal counters stay invariant under reflection),
-  wave-synchronous 2:1 balancing (metering leaf-index setup, neighbor scans,
-  final sorting, and remaining work/node capacity before reserving split-child
-  buffers), and odd-pin flank collection (charging flank pushes and flank
-  sorting/deduplication before mutating or sorting flank vectors) meter every
-  `StripBvh`, `Point2dBvh`, and `BoundaryBvh` query against
+  wave-synchronous group), wave-synchronous 2:1 balancing (metering leaf-index
+  setup, neighbor scans, final sorting, and remaining work/node capacity before
+  reserving split-child buffers), and odd-pin flank collection (charging flank
+  pushes and flank sorting/deduplication before mutating or sorting flank
+  vectors) meter every `StripBvh`, `Point2dBvh`, and `BoundaryBvh` query against
   `MOST_QUADTREE_NODES` (reporting `MeshMemoryError::RefinementWork` on work
   exhaustion and reserving `MeshMemoryError::QuadtreeNodes` strictly for
-  node-count overflow) using level-by-level `D_4`-symmetric BFS and exact
-  `D_4`-invariant `O(log^2 N)` range-tree query bounds (including canonical-node
-  discovery, per-node prefix-maximum checks, pruned-sibling and prefix-boundary
-  pops in `SegLevelTree::collect_in_int_range_budgeted`, and level-grouping,
-  event-scan, and `count`/`collect`/`update` passes across union-sweep levels),
-  while bucketed leaf clipping precharges single-pin critical-coordinate binary
+  node-count overflow) using level-by-level BFS and exact `O(log^2 N)`
+  range-tree query bounds (including canonical-node discovery, per-node
+  prefix-maximum checks, pruned-sibling and prefix-boundary pops in
+  `SegLevelTree::collect_in_int_range_budgeted`, and level-grouping, event-scan,
+  and `count`/`collect`/`update` passes across union-sweep levels). Sequential
+  leaf clipping precharges leaf iteration, single-pin critical-coordinate binary
   searches, strip-to-grid endpoint lookups and sorts before allocating strip
-  buffers, precharges streamed aspect-division counting and plan materialization
-  (`2 * subs.count()`) before inspecting subrectangles or allocating plans,
+  buffers, and streamed aspect-division counting and plan materialization
+  (`2 * subs.count()`) before inspecting subrectangles or allocating plans; it
   counts each leaf's cells directly over compressed `OccupiedSlices` against the
-  remaining bucket cap before materializing its `SubRectPlan` vector (clearing
-  buffered plans once remaining bucket headroom is exhausted so combined live
-  plans never exceed the shared cell cap), tracks retained subrectangle counts
-  incrementally across committed buckets so plan packing
-  (`leaves.len() + retained_subrects`) is charged before scanning or allocating
-  the packed `kept` vector, deducts both succeeded and failed retry-share work
-  from the bucket's remaining budget, refuses immediately if per-leaf share
-  fails to grow, and precharges cell emission, full `D_4`-symmetric
-  rank-partitioned `LocalCellBvh` construction (`symmetric_bvh_build_steps`,
-  also used by `SpecialTree::build` and active-face `LocalRectBvh::build`), face
-  sweeps, two-axis boundary-run sorting, and combined per-line face sorting
-  against `MOST_CLIP_WORK` (`1 << 30`, reporting `MeshMemoryError::ClipWork`
-  with the active limit for both initial `Unbounded` clipping under
-  `MOST_QUADTREE_NODES`—also reporting the enforced
-  `most.min(MOST_QUADTREE_NODES)` effective cell cap on overflow in both
-  standalone and network refusals—and final mesh clipping under
+  remaining cell cap (`most - confirmed_cells`) and stops immediately on cap
+  overflow before materializing that leaf's `SubRectPlan` vector, then
+  precharges cell emission, full rank-partitioned `LocalCellBvh` construction
+  (`symmetric_bvh_build_steps`, also used by `SpecialTree::build` and
+  active-face `LocalRectBvh::build`), face sweeps, two-axis boundary-run
+  sorting, and combined per-line face sorting against `MOST_CLIP_WORK`
+  (`1 << 30`, reporting `MeshMemoryError::ClipWork` with the active limit for
+  both initial `Unbounded` clipping under `MOST_QUADTREE_NODES`—also reporting
+  the enforced `most.min(MOST_QUADTREE_NODES)` effective cell cap on overflow in
+  both standalone and network refusals—and final mesh clipping under
   `MOST_CLIP_WORK`) before allocating emitted cells or sorting; empty nodes
   disjoint from `U` are discarded immediately via the smaller of
   `H_strips`/`V_strips`. Also, per-layer feature-assignment `WorldRectBvh`
   construction precharges `symmetric_bvh_build_steps(piece_rects.len())` against
   `MOST_ENTRIES` in both `check_layer_feature_visit_minima` and
   `assign_layer_features_to_pieces` before collecting BVH input or allocating
-  nodes, cut planning (`plan_cuts_with_budget`) and dual-tree cut clustering
-  (`cluster_indexed_rects_within_gap_with_work_budget`) validate `checked_grown`
-  allocation-free, precharge `RectBvh` construction work via
+  nodes (and charges `sort_step_cost` before sorting multi-piece feature hits
+  and piece-cut hit lists), cut planning (`plan_cuts_with_budget`) and dual-tree
+  cut clustering (`cluster_indexed_rects_within_gap_with_work_budget`) validate
+  `checked_grown` allocation-free, precharge `RectBvh` construction work via
   `symmetric_bvh_build_steps` against a proportional `16 * max_visits` BVH
   build-work budget before allocating `Sets`, copying rectangles, or building
   nodes (reporting the actual enforced build-work limit separately from spatial
@@ -5384,9 +5375,9 @@ and 270° concave corners) under explicit pre-allocation budgets
   `joining_indices` without copying a separate `joining_cuts` rectangle vector)
   and compact-cut candidate evaluation (`candidate_eval_bvh_cost`, using the
   exact obstacle count and falling back to raw cuts on overflow, while also
-  capping containment clip buffers dynamically without breaking the
-  single-containing-shape fast path and precharging both multi-rectangle
-  containment and `distance_cover` exact union sweeps via
+  capping containment clip buffers dynamically against the live remaining visit
+  budget without breaking the single-containing-shape fast path and precharging
+  both multi-rectangle containment and `distance_cover` exact union sweeps via
   `union_area_sweep_steps` before copying inputs or allocating sweep buffers)
   enforce their budgets before materializing inputs, network cut attachment
   (`Builder::cuts`) filters piece candidates to geometrically overlapping piece
@@ -5394,19 +5385,17 @@ and 270° concave corners) under explicit pre-allocation budgets
   unfootprinted cut rectangles under precharged sort work, and streams cell
   unions through `Mesh::over_unordered_budgeted` (while sorted
   `Mesh::over_budgeted` charges `sort_step_cost(found.len())`) under shared
-  `MOST_ENTRIES` visit and cut-cell contact caps with `D_4`-invariant `Visits`
-  precedence, and world-`f64` cell-edge collapse checks run only for standalone
-  `meshed` callers while electrical `networks` stays in exact piece-local
-  coordinates so reflected networks build identically past `2^53`; layer-level
-  diagonal section ordering (charging partition + sort work for every `>= 1`
-  diagonal before partitioning diagonal buffers), piece-atomic section-end node
-  remapping (charging all orthogonal ends together and all diagonal ends
-  together across the piece before remapping any end), and visibility
-  `ShadowEnvelope` line sorting precharge order-independent `sort_step_cost(n)`
-  bounds so diagonal and orthogonal step refusal stays invariant under `D_4`
-  reflection and transposition; diagonal finalization relies solely on exact
-  `i64` endpoints without casting endpoints to `f64` for collapse checks.
-  Intersecting nodes with `H > h_fine` subdivide when
+  `MOST_ENTRIES` visit and cut-cell contact caps, and world-`f64` cell-edge
+  collapse checks run only for standalone `meshed` callers while electrical
+  `networks` stays in exact piece-local coordinates so reflected networks build
+  identically past `2^53`; layer-level diagonal section ordering (charging
+  partition + sort work for every `>= 1` diagonal before partitioning diagonal
+  buffers), piece-atomic section-end node remapping (charging all orthogonal
+  ends together and all diagonal ends together across the piece before remapping
+  any end), and visibility `ShadowEnvelope` line sorting precharge
+  order-independent `sort_step_cost(n)` bounds; diagonal finalization relies
+  solely on exact `i64` endpoints without casting endpoints to `f64` for
+  collapse checks. Intersecting nodes with `H > h_fine` subdivide when
   `H > h_coarse = 2^K * h_fine`, when `w_local(Q) < W_FACTOR * H` (queried
   symmetrically from `H_strips` and `V_strips` BVHs annotated with subtree
   minimum strip width), or within fixed physical halos: `h_fine` around pin
@@ -5433,33 +5422,24 @@ and 270° concave corners) under explicit pre-allocation budgets
   positive-length segments inside `U`. Final leaf clipping and pin-`Face`
   isolation query collinearly merged `∂U ∪ ∂B_k ∪ ∂F_k` boundary segments via
   the `O((log N + k) log N)` range-segment index
-  (`BoundaryBvh::build_merged_pair_budgeted`) with `D_4`-invariant
-  `Θ(log^2(count))` canonical-search and per-hit work accounting, choose the
-  smaller of `H_strips`/`V_strips` (on equal global strip counts, querying both
-  and comparing `(cost, descending strip sizes)`, and on exact profile ties
-  splitting remaining work evenly across both covers and combining `Cells` vs.
-  work outcomes commutatively), deduplicate snapped grid strips and insert them
-  atomically in `D_4`-invariant `(cells, max_dim, d_lo, d_hi)` symmetry buckets
-  of at most 16 boxes with order-independent single-strip cap pre-checks,
-  `D_4`-invariant slice orientation, and incremental `most` enforcement (and
-  multi-leaf clipping groups leaves into `D_4`-invariant
-  `(max_span, min_span, d_lo, d_hi)` symmetry buckets evaluated under a fair
-  shared work pool with commutative `Cells` vs. work precedence so refusal
-  precedence stays invariant across all rotations and reflections), emit
+  (`BoundaryBvh::build_merged_pair_budgeted`) with `Θ(log^2(count))`
+  canonical-search and per-hit work accounting, snap overlapping strips from the
+  smaller of `H_strips`/`V_strips` onto the leaf's grid, deduplicate them, and
+  insert them into `OccupiedSlices` with immediate `most` enforcement, emit
   inter-subrectangle faces in a single linear two-pointer sweep (omitting
   `FaceGeom` and line-face maps completely when `LayerSections::None` is
   requested while emitting identical electrical FVM faces), charge all clipping,
   cell-emission, BVH, and face-indexing work against `MOST_CLIP_WORK`, and carry
   exact owning piece indices straight from per-layer drawn-shape `WorldRectBvh`
   feature assignment into both `Builder::faces` and `Builder::pins` (including
-  `D_4`-invariant level-by-level `any_overlapping_budgeted` checks for
-  pin-rectangle coverage and metered `Mesh::at_exact_budgeted` lookups for pin
-  exits, avoiding bucket-index scans across broad faces and bounding-box rescans
-  across nested disconnected rings), pre-checking irreducible per-layer
-  assignment and net-wide face/pin attachment visit minima before allocating
-  per-feature index lists, meshes, or owner maps and charging padded cell-BVH
-  candidate inspection to the spatial visit budget while charging the face-cell
-  contact budget only for exact piece-local overlaps against `MOST_ENTRIES`.
+  level-by-level `any_overlapping_budgeted` checks for pin-rectangle coverage
+  and metered `Mesh::at_exact_budgeted` lookups for pin exits, avoiding
+  bucket-index scans across broad faces and bounding-box rescans across nested
+  disconnected rings), pre-checking irreducible per-layer assignment and
+  net-wide face/pin attachment visit minima before allocating per-feature index
+  lists, meshes, or owner maps and charging padded cell-BVH candidate inspection
+  to the spatial visit budget while charging the face-cell contact budget only
+  for exact piece-local overlaps against `MOST_ENTRIES`.
 - *Final-root orthogonal cross-sections and conservative diagonal pruning:*
   Natural collinear edge-to-edge chains and critical-coordinate chords (`∂U`,
   `∂B_k`, `∂F_k`, and pin coordinates) are extracted piece-wide on the final

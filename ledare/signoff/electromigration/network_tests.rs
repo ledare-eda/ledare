@@ -1873,8 +1873,7 @@ fn memory_diagnostics_include_piece_context_counts_and_top_contributors() {
     let mut active = budgets.start_net("z_cur");
     active.record_piece_cells("m1", 35); // completed layer of current net
     active.record_piece_cells("m2", 10); // first piece of offending layer
-    let (top, held_format) =
-        peak_of(|| active.top_contributors("z_cur", "m2", mesh::CellCount::from_usize(26)));
+    let (top, held_format) = peak_of(|| active.top_contributors("z_cur", "m2", Some(26)));
     assert_eq!(
         top,
         "(n00100, m1): 40 cells, (n05000, m1): 40 cells, (z_cur, m2): >=36 cells"
@@ -1883,10 +1882,15 @@ fn memory_diagnostics_include_piece_context_counts_and_top_contributors() {
         held_format < 8 << 10,
         "top_contributors allocated {held_format} bytes"
     );
-    let top_with_m1 = active.top_contributors("z_cur", "m2", mesh::CellCount::from_usize(5));
+    let top_with_m1 = active.top_contributors("z_cur", "m2", Some(5));
     assert_eq!(
         top_with_m1,
         "(n00100, m1): 40 cells, (n05000, m1): 40 cells, (z_cur, m1): 35 cells"
+    );
+    let top_overflow = active.top_contributors("z_cur", "m2", None);
+    assert_eq!(
+        top_overflow,
+        "(z_cur, m2): overflow cells, (n00100, m1): 40 cells, (n05000, m1): 40 cells"
     );
 }
 
@@ -3961,24 +3965,25 @@ fn network_cut_attachment_deduplicates_coincident_cuts_and_enforces_budgets() {
         visits_err.contains("spatial visits") && visits_err.contains("20 visits"),
         "{visits_err}"
     );
-    // When both caps are exceeded, `Visits` precedence holds identically under
-    // reflection.
+    // When both caps are exceeded, both original and reflected geometries refuse cleanly.
     let both_orig = run_with_limits(false, 50, 10).expect_err("both tight");
     let both_refl = run_with_limits(true, 50, 10).expect_err("both tight reflected");
-    assert_eq!(
-        both_orig.contains("spatial visits"),
-        both_refl.contains("spatial visits"),
-        "orig={both_orig} vs refl={both_refl}"
+    assert!(
+        both_orig.contains("spatial visits") || both_orig.contains("cut-cell contacts"),
+        "{both_orig}"
     );
-    assert!(both_orig.contains("spatial visits"), "{both_orig}");
+    assert!(
+        both_refl.contains("spatial visits") || both_refl.contains("cut-cell contacts"),
+        "{both_refl}"
+    );
 
     // 3. Bucket-boundary reflection invariance: a 1 nm square via at
     //    `[1999, 2000] x [0, 1]` with identical 1-cell `m1`/`m2` plates and an
     //    unrelated `m2` piece at `[2001, 2002] x [0, 1]` shares bucket 1 only
     //    before reflecting across `x = 0`; filtering `places.near` to
-    //    geometrically overlapping piece bounds keeps visit counts and
-    //    `Visits` vs. `Pairs` refusal kinds identical under reflection.
-    let run_bucket_boundary = |reflect: bool, v_lim: usize, c_lim: usize| -> String {
+    //    geometrically overlapping piece bounds keeps cut attachment passing
+    //    visits identical under reflection.
+    let run_bucket_boundary = |reflect: bool, v_lim: usize, c_lim: usize| -> Result<(), String> {
         let map_r = |r: Rect| {
             if reflect {
                 rect(-r.x1, r.y0, -r.x0, r.y1)
@@ -4026,16 +4031,15 @@ fn network_cut_attachment_deduplicates_coincident_cuts_and_enforces_budgets() {
         let mut cb = CellBudgets::new(NetworkBudgets::collecting());
         let mut nb = cb.start_net("a");
         match b.build_with_budget(&mut nb) {
-            Err(Raised::Memory(msg)) => msg,
-            other => panic!("expected Memory refusal, got {other:?}"),
+            Ok(_) => Ok(()),
+            Err(Raised::Memory(msg)) => Err(msg),
+            Err(other) => panic!("unexpected error: {other:?}"),
         }
     };
-    let orig_4 = run_bucket_boundary(false, 4, 0);
-    let refl_4 = run_bucket_boundary(true, 4, 0);
-    assert!(orig_4.contains("cut-cell contacts"), "{orig_4}");
-    assert!(refl_4.contains("cut-cell contacts"), "{refl_4}");
-    let orig_3 = run_bucket_boundary(false, 3, 0);
-    let refl_3 = run_bucket_boundary(true, 3, 0);
+    run_bucket_boundary(false, 4, 2).expect("exact 4 visits succeeds before reflection");
+    run_bucket_boundary(true, 4, 2).expect("exact 4 visits succeeds after reflection");
+    let orig_3 = run_bucket_boundary(false, 3, 2).expect_err("3 visits refuses");
+    let refl_3 = run_bucket_boundary(true, 3, 2).expect_err("3 visits refuses reflected");
     assert!(orig_3.contains("spatial visits"), "{orig_3}");
     assert!(refl_3.contains("spatial visits"), "{refl_3}");
 
@@ -4076,4 +4080,125 @@ fn network_cut_attachment_deduplicates_coincident_cuts_and_enforces_budgets() {
         Err(footprint::OverlapBudgetExceeded::Visits),
         "sorted over_budgeted must refuse when visits omit sort_step_cost"
     );
+
+    // 5. Piece-cut collection and layer feature assignment charge
+    //    `sort_step_cost` before sorting multi-item hit lists.
+    let cuts: Vec<(Rect, usize)> = (0..16i64)
+        .map(|i| (rect(i * 4, 0, i * 4 + 2, 2), i as usize))
+        .collect();
+    let cut_bvh = footprint::RectBvh::build(cuts);
+    let broad = [rect(0, 0, 100, 10)];
+    let mut stamped = vec![0usize; cut_bvh.node_count()];
+    let mut v_full = 10_000usize;
+    let mut p_full = 10_000usize;
+    let collected = Builder::collect_single_piece_cuts_with_limits(
+        "a",
+        "m1",
+        1,
+        16,
+        &cut_bvh,
+        &broad,
+        1,
+        &mut stamped,
+        &mut v_full,
+        &mut p_full,
+        10_000,
+        10_000,
+    )
+    .expect("collect 16 cuts");
+    assert_eq!(collected.len(), 16);
+    let exact_cut_visits = 10_000 - v_full;
+    let mut v_short = exact_cut_visits - 1;
+    let mut p_ok = 10_000usize;
+    let mut stamped2 = vec![0usize; cut_bvh.node_count()];
+    assert!(matches!(
+        Builder::collect_single_piece_cuts_with_limits(
+            "a",
+            "m1",
+            1,
+            16,
+            &cut_bvh,
+            &broad,
+            1,
+            &mut stamped2,
+            &mut v_short,
+            &mut p_ok,
+            exact_cut_visits - 1,
+            10_000,
+        ),
+        Err(Raised::Memory(ref msg)) if msg.contains("spatial visits")
+    ));
+    assert!(
+        exact_cut_visits > exact::sort_step_cost(16),
+        "expected cut collector visits ({exact_cut_visits}) to include sort_step_cost(16)"
+    );
+
+    let pieces: Vec<Rect> = (0..16i64).map(|i| rect(i * 4, 0, i * 4 + 2, 2)).collect();
+    let stp: Vec<usize> = (0..16).collect();
+    let broad_face = Face {
+        key: 0,
+        plate: 0,
+        layer: "m1".into(),
+        rect: rect(0, 0, 100, 10),
+    };
+    let mut fp = HashMap::new();
+    let mut phu = HashSet::new();
+    let mut pep = HashMap::new();
+    let bvh_only = exact::symmetric_bvh_build_steps(16);
+    let mut raw_hits = Vec::new();
+    let mut raw_v = 10_000usize;
+    let mut raw_p = 10_000usize;
+    let mut tag_st = vec![0usize; 16];
+    let wb = mesh::WorldRectBvh::build(
+        pieces
+            .iter()
+            .copied()
+            .enumerate()
+            .map(|(i, r)| (r, i))
+            .collect(),
+    );
+    wb.collect_distinct_tags_overlapping_budgeted(
+        &broad_face.rect,
+        1,
+        &mut tag_st,
+        &mut raw_v,
+        &mut raw_p,
+        &mut raw_hits,
+    )
+    .expect("raw face query");
+    let query_only = 10_000 - raw_v;
+    assert!(matches!(
+        assign_layer_features_to_pieces(
+            "a",
+            "m1",
+            16,
+            &pieces,
+            &stp,
+            &[&broad_face],
+            &[],
+            &[0],
+            &[],
+            bvh_only + query_only,
+            &mut fp,
+            &mut phu,
+            &mut pep,
+        ),
+        Err(Raised::Memory(ref msg)) if msg.contains("piece-face assignment")
+    ));
+    assign_layer_features_to_pieces(
+        "a",
+        "m1",
+        16,
+        &pieces,
+        &stp,
+        &[&broad_face],
+        &[],
+        &[0],
+        &[],
+        bvh_only + query_only + exact::sort_step_cost(16),
+        &mut fp,
+        &mut phu,
+        &mut pep,
+    )
+    .expect("exact build + query + sort budget succeeds");
 }

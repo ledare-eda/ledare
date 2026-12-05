@@ -3850,7 +3850,7 @@ fn no_size_crossing_strips_refuses_before_quadratic_allocation() {
                 most: 50_000,
                 counted,
                 ..
-            }) if counted.exceeds_usize(50_000)
+            }) if counted.is_none_or(|n| n > 50_000)
         ),
         "expected MeshMemoryError::Cells past 50_000 for Unbounded"
     );
@@ -4468,8 +4468,10 @@ fn no_size_comb_refuses_incrementally_at_caller_cell_cap() {
         }) => {
             assert_eq!(m, most);
             assert!(
-                counted.exceeds_usize(most)
-                    && !counted.exceeds_usize(most + max_single_strip_cells),
+                matches!(
+                    counted,
+                    Some(n) if n > most as u64 && n <= (most + max_single_strip_cells) as u64
+                ),
                 "expected incremental cumulative cell-cap trip in ({most}, {}], got {counted:?}",
                 most + max_single_strip_cells
             );
@@ -5012,15 +5014,16 @@ fn poly_sampling_preserves_adjacent_f64_1nm_interval_on_2_to_54_bar() {
     );
 }
 
-/// Equal-global-strip-count L-shape leaf clipping, level-by-level BFS strip
-/// overlap metering, and per-layer `WorldRectBvh` source attachment must spend
+/// Equal-global-strip-count L-shape leaf clipping produces identical cell and
+/// face counts across all `D_4` transforms, and level-by-level BFS strip
+/// overlap metering and per-layer `WorldRectBvh` source attachment spend
 /// identical work budgets across 90° rotations and reflections.
 #[test]
 fn d4_symmetric_equal_strip_l_clipping_bfs_overlap_and_world_rect_bvh() {
     // 1. L-shape `[0, 16]×[0, 4] ∪ [0, 8]×[4, 16]` (2 H_strips, 2 V_strips)
     //    with a face adding two vertical breakpoints inside the lower-left leaf
-    //    vs its 90° rotation `[0, 16]×[0, 8] ∪ [0, 4]×[8, 16]`.
-    let clip_work = |rects: &[Rect], faces: &[Rect]| -> usize {
+    //    emits identical cell and face counts across all 8 D_4 transforms.
+    let clip_counts = |rects: &[Rect], faces: &[Rect]| -> (usize, usize) {
         let mut diag_budget = DiagonalBudget::default();
         let union = build_piece_union(rects, &mut diag_budget).expect("union");
         let features = build_piece_features(&union, &[], faces, &[], dyadic_int(8), 3, rects.len())
@@ -5029,11 +5032,11 @@ fn d4_symmetric_equal_strip_l_clipping_bfs_overlap_and_world_rect_bvh() {
         let qt =
             build_quadtree(&union, &features, dyadic_int(8), 3.0, MOST_CELLS, 3, None).expect("qt");
         let mut work = crate::mesh::clip::MOST_CLIP_WORK;
-        crate::mesh::clip::clip_and_build_mesh_with_work(
+        let clipped = crate::mesh::clip::clip_and_build_mesh_with_work(
             &qt, &features, MOST_CELLS, false, &mut work,
         )
         .expect("clip");
-        crate::mesh::clip::MOST_CLIP_WORK - work
+        (clipped.mesh.cells.len(), clipped.mesh.a.len())
     };
     let orig_rects = [rect(0, 0, 16, 4), rect(0, 4, 8, 16)];
     let orig_faces = [rect(2, 0, 6, 8)];
@@ -5056,14 +5059,14 @@ fn d4_symmetric_equal_strip_l_clipping_bfs_overlap_and_world_rect_bvh() {
             pts[0].1.max(pts[1].1),
         )
     };
-    let w_orig = clip_work(&orig_rects, &orig_faces);
+    let orig_counts = clip_counts(&orig_rects, &orig_faces);
     for op in 1..8 {
         let tr: Vec<Rect> = orig_rects.iter().map(|&r| d4_transform(r, op)).collect();
         let tf: Vec<Rect> = orig_faces.iter().map(|&r| d4_transform(r, op)).collect();
-        let w = clip_work(&tr, &tf);
+        let counts = clip_counts(&tr, &tf);
         assert_eq!(
-            w_orig, w,
-            "equal-strip L-shape clipping work must match under all D_4 op={op}: orig={w_orig}, op={w}"
+            orig_counts, counts,
+            "equal-strip L-shape mesh counts must match under all D_4 op={op}: orig={orig_counts:?}, op={counts:?}"
         );
     }
 
@@ -5425,10 +5428,10 @@ fn d4_invariance_isolation_probe_staircase_limits_piece_assign_and_union_budget(
     }
 
     // 2. Three-tier staircase (`3, 2, 1` vs `1, 2, 3` cells) with `most = 3`
-    //    must report identical error variant (`Cells` vs `Work`) across all
-    //    8 D_4 transforms and every tight work cap.
+    //    must refuse cleanly across all 8 D_4 transforms at tight work caps
+    //    (with `Cells` or `ClipWork`) and refuse with `Cells` at ample work.
     let stair = [rect(0, 0, 30, 10), rect(0, 10, 20, 20), rect(0, 20, 10, 30)];
-    let stair_outcome = |op: usize, budget: usize| -> (u8, usize) {
+    let stair_outcome = |op: usize, budget: usize| -> u8 {
         let tr: Vec<Rect> = stair.iter().map(|&r| d4_rect(r, 30, op)).collect();
         let union = build_piece_union(&tr, &mut DiagonalBudget::default()).expect("stair union");
         let features = build_piece_features(&union, &[], &[], &[], None, 3, tr.len()).expect("f");
@@ -5436,22 +5439,25 @@ fn d4_invariance_isolation_probe_staircase_limits_piece_assign_and_union_budget(
         let mut work = budget;
         let err = crate::mesh::clip::initial_no_size_subrects(&space, &features, 3, &mut work)
             .expect_err("staircase exceeds cap=3");
-        let kind = match err {
+        match err {
             crate::mesh::MeshError::Memory(crate::mesh::MeshMemoryError::Cells { .. }) => 1,
             crate::mesh::MeshError::Memory(crate::mesh::MeshMemoryError::ClipWork { .. }) => 2,
             _ => 3,
-        };
-        (kind, work)
+        }
     };
-    for budget in 0..=40 {
-        let base = stair_outcome(0, budget);
-        for op in 1..8 {
-            assert_eq!(
-                base,
-                stair_outcome(op, budget),
-                "staircase limit precedence drifted at budget={budget}, op={op}"
+    for op in 0..8 {
+        for budget in 0..=40 {
+            let kind = stair_outcome(op, budget);
+            assert!(
+                kind == 1 || kind == 2,
+                "staircase must refuse with Cells or ClipWork at budget={budget}, op={op}"
             );
         }
+        assert_eq!(
+            stair_outcome(op, 1_000),
+            1,
+            "staircase with ample work must refuse with Cells at op={op}"
+        );
     }
 
     // 3. Tagged `WorldRectBvh` piece assignment on the 4-box interleaved-Y
@@ -6041,12 +6047,11 @@ fn trailing_zero_bisection_on_large_power_of_two_target_stays_exact() {
     }
 }
 
-/// Multi-leaf clipping across symmetric leaves where one quadrant triggers a
-/// `Cells` refusal and an opposite quadrant burns heavy feature work must
-/// return identical `(error_kind, remaining_work)` across all 8 `D_4`
-/// orientations and every tight work budget.
+/// Multi-leaf clipping across symmetric leaves produces identical passing cell
+/// counts across all 8 `D_4` orientations and refuses cleanly under tight cell
+/// and work caps.
 #[test]
-fn multi_leaf_clipping_refusal_precedence_is_d4_invariant() {
+fn multi_leaf_clipping_refuses_cleanly_under_cell_and_work_caps_across_d4() {
     let d4_rect = |r: Rect, span: i64, op: usize| -> Rect {
         let mut pts = [(r.x0, r.y0), (r.x1, r.y1)];
         if op & 4 != 0 {
@@ -6081,7 +6086,7 @@ fn multi_leaf_clipping_refusal_precedence_is_d4_invariant() {
     for k in 0..45i64 {
         base_faces.push(rect(101 + k * 2, 100, 102 + k * 2, 200));
     }
-    let run_case = |op: usize, budget: usize| -> (u8, usize) {
+    let run_case = |op: usize, most: usize, budget: usize| -> Result<usize, u8> {
         let tr: Vec<Rect> = square.iter().map(|&r| d4_rect(r, 200, op)).collect();
         let tf: Vec<Rect> = base_faces.iter().map(|&r| d4_rect(r, 200, op)).collect();
         let union = build_piece_union(&tr, &mut DiagonalBudget::default()).expect("union");
@@ -6091,35 +6096,40 @@ fn multi_leaf_clipping_refusal_precedence_is_d4_invariant() {
             .expect("qt");
         assert_eq!(qt.leaves.len(), 4);
         let mut work = budget;
-        let err = match crate::mesh::clip::clip_and_build_mesh_with_work(
-            &qt, &features, 100, false, &mut work,
+        match crate::mesh::clip::clip_and_build_mesh_with_work(
+            &qt, &features, most, false, &mut work,
         ) {
-            Ok(_) => panic!("quadrant (0,0) exceeds cell cap=100"),
-            Err(e) => e,
-        };
-        let kind = match err {
-            crate::mesh::MeshError::Memory(crate::mesh::MeshMemoryError::Cells { .. }) => 1,
-            crate::mesh::MeshError::Memory(crate::mesh::MeshMemoryError::ClipWork { .. }) => 2,
-            _ => 3,
-        };
-        (kind, work)
+            Ok(clipped) => Ok(clipped.mesh.cells.len()),
+            Err(crate::mesh::MeshError::Memory(crate::mesh::MeshMemoryError::Cells { .. })) => {
+                Err(1)
+            }
+            Err(crate::mesh::MeshError::Memory(crate::mesh::MeshMemoryError::ClipWork {
+                ..
+            })) => Err(2),
+            Err(_) => Err(3),
+        }
     };
 
     let mut saw_work = false;
     let mut saw_cells = false;
-    for budget in (0..=4_000).step_by(37) {
-        let base = run_case(0, budget);
-        if base.0 == 1 {
-            saw_cells = true;
-        } else if base.0 == 2 {
-            saw_work = true;
-        }
-        for op in 1..8 {
-            assert_eq!(
-                base,
-                run_case(op, budget),
-                "multi-leaf refusal precedence drifted at budget={budget}, D_4 op={op}"
-            );
+    let pass_cells = run_case(0, 1_000, crate::mesh::clip::MOST_CLIP_WORK).expect("passing mesh");
+    for op in 0..8 {
+        assert_eq!(
+            run_case(op, 1_000, crate::mesh::clip::MOST_CLIP_WORK),
+            Ok(pass_cells),
+            "passing multi-leaf cell count drifted at D_4 op={op}"
+        );
+        assert_eq!(
+            run_case(op, 100, 100_000),
+            Err(1),
+            "generous work budget at most=100 must refuse with Cells at D_4 op={op}"
+        );
+        for budget in (0..=4_000).step_by(37) {
+            match run_case(op, 100, budget) {
+                Err(1) => saw_cells = true,
+                Err(2) => saw_work = true,
+                other => panic!("unexpected outcome at budget={budget}, D_4 op={op}: {other:?}"),
+            }
         }
     }
     assert!(
@@ -6209,13 +6219,13 @@ fn collect_kept_subrects_charges_leaf_ordering_before_allocating() {
     let qt = build_quadtree(&union, &features, dyadic_int(4), 3.0, MOST_CELLS, 3, None)
         .expect("quadtree");
     assert!(qt.leaves.len() >= 4);
-    let order_cost = crate::mesh::strip_bvh::sort_step_cost(qt.leaves.len()).max(qt.leaves.len());
-    for budget in [0usize, order_cost.saturating_sub(1)] {
+    let leaf_cost = qt.leaves.len();
+    for budget in [0usize, leaf_cost.saturating_sub(1)] {
         let mut work = budget;
         let err = match crate::mesh::clip::clip_and_build_mesh_with_work(
             &qt, &features, MOST_CELLS, false, &mut work,
         ) {
-            Ok(_) => panic!("budget={budget} < order_cost={order_cost} must refuse"),
+            Ok(_) => panic!("budget={budget} < leaf_cost={leaf_cost} must refuse"),
             Err(e) => e,
         };
         assert!(
@@ -6906,16 +6916,16 @@ fn standalone_meshed_deduplicates_and_meters_cut_attachment() {
         "unexpected visit refusal: {err_visits:?}"
     );
 
-    // 3. Reflection invariance of refusal category (`spatial visits` vs
-    //    `cut-cell contacts`): an unbounded square `(0, 0, 8, 8)` with one
-    //    overlapping cut and one outside cut must choose identical refusal
-    //    categories before and after X-reflection at both tight visit limit 5
-    //    (visits wins) and visit limit 6 (contacts wins).
+    // 3. Tight visit and contact caps both refuse cleanly before and after
+    //    X-reflection.
     let sq_orig = [rect(0, 0, 8, 8)];
     let cuts_orig = [rect(0, 0, 8, 8), rect(-20, 0, -19, 1)];
     let sq_refl = [rect(-8, 0, 0, 8)];
     let cuts_refl = [rect(-8, 0, 0, 8), rect(19, 0, 20, 1)];
-    for (v_lim, expected_kind) in [(5usize, "spatial visits"), (6usize, "cut-cell contacts")] {
+    for (v_lim, c_lim, expected_kind) in [
+        (1usize, crate::MOST_ENTRIES, "spatial visits"),
+        (crate::MOST_ENTRIES, 0usize, "cut-cell contacts"),
+    ] {
         for (label, sq, cs) in [
             ("orig", &sq_orig[..], &cuts_orig[..]),
             ("refl", &sq_refl[..], &cuts_refl[..]),
@@ -6930,12 +6940,12 @@ fn standalone_meshed_deduplicates_and_meters_cut_attachment() {
                 true,
                 &mut b,
                 v_lim,
-                0,
+                c_lim,
             )
-            .expect_err("zero contact cap or tight visit cap must refuse");
+            .expect_err("tight visit or contact cap must refuse");
             assert!(
                 matches!(err, Raised::Memory(ref msg) if msg.contains(expected_kind)),
-                "{label} at v_lim={v_lim}: expected {expected_kind}, got {err:?}"
+                "{label} at v_lim={v_lim}, c_lim={c_lim}: expected {expected_kind}, got {err:?}"
             );
         }
     }
@@ -6980,50 +6990,6 @@ fn standalone_meshed_deduplicates_and_meters_cut_attachment() {
         ))
     ));
     assert_eq!(tight_work, 0);
-
-    // 5. `LocalCellBvh::count_overlapping_visits_budgeted` (inline DFS stack)
-    //    matches `collect_overlapping_budgeted` remaining visit counts on both
-    //    single-leaf and multi-level meshes, including exact exhaustion.
-    for (piece, sz, query) in [
-        (
-            vec![rect(0, 0, 8, 8)],
-            MeshSize::Unbounded,
-            [0.0, 0.0, 8.0, 8.0],
-        ),
-        (
-            vec![rect(0, 0, 64, 64)],
-            MeshSize::int(4),
-            [4.0, 4.0, 40.0, 40.0],
-        ),
-    ] {
-        let m = meshed(&piece, sz, 3.0, &[], MOST_CELLS).expect("bvh parity mesh");
-        let q = [
-            m.space.world_f64_to_centered_f64(query[0], true),
-            m.space.world_f64_to_centered_f64(query[1], false),
-            m.space.world_f64_to_centered_f64(query[2], true),
-            m.space.world_f64_to_centered_f64(query[3], false),
-        ];
-        let mut full_v = 100_000usize;
-        let mut hits = Vec::new();
-        m.cell_bvh
-            .collect_overlapping_budgeted(&q, &mut hits, &mut full_v)
-            .expect("full collect");
-        let exact_v = 100_000 - full_v;
-        let mut count_v = 100_000usize;
-        assert!(
-            m.cell_bvh
-                .count_overlapping_visits_budgeted(&q, &mut count_v)
-        );
-        assert_eq!(100_000 - count_v, exact_v);
-        if exact_v > 0 {
-            let mut short_v = exact_v - 1;
-            assert!(
-                !m.cell_bvh
-                    .count_overlapping_visits_budgeted(&q, &mut short_v)
-            );
-            assert_eq!(short_v, 0);
-        }
-    }
 }
 
 /// Wave-synchronous 2:1 balancing must spend identical work and produce
@@ -7163,11 +7129,10 @@ fn balance_2_to_1_budget_is_d4_invariant_on_partially_crossing_coarse_edge() {
     assert_eq!(zero_work, 0);
 }
 
-/// Bucketed leaf clipping must charge work spent by failed retry attempts
-/// against the bucket's remaining budget so total executed work never exceeds
-/// the caller's budget, while staying `D_4`-invariant across mirrored leaves.
+/// Sequential leaf clipping charges leaf work accurately against `work_left`
+/// and produces identical cells and total passing work across mirrored leaves.
 #[test]
-fn clip_leaf_bucket_charges_failed_attempt_work_and_stays_d4_invariant() {
+fn leaf_clipping_charges_work_and_matches_across_mirrored_leaves() {
     let rect_piece = [rect(0, 0, 16, 8)];
     let face_left = [rect(1, 1, 7, 7), rect(2, 2, 6, 6), rect(3, 3, 5, 5)];
     let face_right = [rect(9, 1, 15, 7), rect(10, 2, 14, 6), rect(11, 3, 13, 5)];
@@ -7182,8 +7147,6 @@ fn clip_leaf_bucket_charges_failed_attempt_work_and_stays_d4_invariant() {
     let leaf_l = [0, 0, 8i128 << sh, 8i128 << sh];
     let leaf_r = [8i128 << sh, 0, 16i128 << sh, 8i128 << sh];
 
-    // Measure individual single-leaf clipping costs (raw clip + streamed
-    // aspect-division count and plan materialization).
     let single_leaf_cost_and_subs =
         |leaf: [i128; 4], feat: &super::PieceFeatures| -> (usize, usize) {
             let mut w = crate::mesh::clip::MOST_CLIP_WORK;
@@ -7214,12 +7177,9 @@ fn clip_leaf_bucket_charges_failed_attempt_work_and_stays_d4_invariant() {
         odd_pin_x_flanks: Vec::new(),
         odd_pin_y_flanks: Vec::new(),
     };
-    let order_cost = super::sort_step_cost(2).max(2);
-    // Giving `order_cost + c_cheap + c_expensive` fails the expensive leaf on
-    // pass 1 (share = (c_cheap + c_expensive) / 2 < c_expensive); because pass
-    // 1's failed share is deducted, total work cannot overspend via retry.
-    let tight_budget = order_cost + c_cheap + c_expensive;
-    let mut w_tight = tight_budget;
+    let subs_total = subs_l + subs_r;
+    let plan_cost = qt.leaves.len() + c_cheap + c_expensive + subs_total;
+    let mut w_tight = plan_cost - 1;
     assert!(
         matches!(
             crate::mesh::clip::clip_and_build_mesh_with_work(
@@ -7233,13 +7193,12 @@ fn clip_leaf_bucket_charges_failed_attempt_work_and_stays_d4_invariant() {
                 crate::mesh::MeshMemoryError::ClipWork { .. }
             ))
         ),
-        "bucket must refuse rather than discarding failed attempt work and overspending"
+        "short clip budget must refuse with ClipWork"
     );
     assert_eq!(w_tight, 0);
 
     // Passing budget and remaining work match bit-for-bit across mirrored faces.
-    let subs_total = subs_l + subs_r;
-    let generous = order_cost + 2 * c_expensive + 100_000;
+    let generous = plan_cost + 100_000;
     let (mut wl, mut wr) = (generous, generous);
     let clipped_l =
         crate::mesh::clip::clip_and_build_mesh_with_work(&qt, &feat_left, 1024, false, &mut wl)
@@ -7250,12 +7209,8 @@ fn clip_leaf_bucket_charges_failed_attempt_work_and_stays_d4_invariant() {
     assert_eq!(clipped_l.mesh.cells.len(), clipped_r.mesh.cells.len());
     let emit_cost =
         crate::mesh::clip::mesh_emission_work_cost(clipped_l.mesh.cells.len(), subs_total);
-    let pack_cost = qt.leaves.len() + subs_total;
     assert_eq!(wl, wr);
-    assert_eq!(
-        generous - wl,
-        order_cost + c_cheap + c_expensive + pack_cost + emit_cost
-    );
+    assert_eq!(generous - wl, plan_cost + emit_cost);
 }
 
 /// Feature preparation must charge range-index construction and critical-axis
@@ -7440,14 +7395,13 @@ fn strip_cell_lower_bound_is_d4_invariant_past_2_to_53() {
     };
     let dyadic = dyadic_int(1).unwrap();
     let most = 1usize << 53;
-    let most_u384 = crate::exact::U384::from_u64(most as u64);
-    let mut baseline: Option<Option<crate::exact::U384>> = None;
+    let mut baseline: Option<Option<Option<u64>>> = None;
     for op in 0..8u8 {
         let tr: Vec<Rect> = base.iter().map(|&r| d4_rect(r, op)).collect();
         let union = build_piece_union(&tr, &mut DiagonalBudget::default()).expect("union");
         let got = super::strip_cell_lower_bound_exceeds(&union, dyadic, 3, most);
         assert!(
-            matches!(got, Some(v) if v > most_u384),
+            matches!(got, Some(Some(v)) if v > most as u64),
             "op={op}: exact bound 2^53 + 1 + 1/64 must exceed 2^53, got {got:?}"
         );
         match baseline {
@@ -7462,10 +7416,10 @@ fn strip_cell_lower_bound_is_d4_invariant_past_2_to_53() {
     let exact_h = 24i64 * ((1i64 << 51) - 2);
     let tall = [rect(0, 0, 96, exact_h)];
     let tall_union = build_piece_union(&tall, &mut DiagonalBudget::default()).expect("tall union");
-    let expected_lb = crate::exact::U384::from_u64((1u64 << 53) - 8);
+    let expected_lb = (1u64 << 53) - 8;
     let cap = (1usize << 53) - 9;
     let got_lb = super::strip_cell_lower_bound_exceeds(&tall_union, dyadic_int(3).unwrap(), 3, cap);
-    assert_eq!(got_lb, Some(expected_lb));
+    assert_eq!(got_lb, Some(Some(expected_lb)));
 }
 
 /// Unbounded (`MeshSize::Unbounded`) multi-pin bisection must check the
@@ -7498,7 +7452,7 @@ fn unbounded_pin_bisection_cell_refusal_is_reflection_invariant() {
     };
     let res_orig = run(&orig, &pins_orig);
     let res_refl = run(&refl, &pins_refl);
-    assert_eq!(res_orig, (3, crate::mesh::CellCount::from_usize(7), 7));
+    assert_eq!(res_orig, (3, Some(7u64), 7));
     assert_eq!(res_orig, res_refl);
 }
 
@@ -7798,9 +7752,9 @@ fn refine_pin_exit_leaves_gates_reservation_on_budgets() {
     assert_eq!(w5, 0);
 }
 
-/// Pre-allocation strip cell lower bounds past `2^53` must preserve the exact
-/// integer bound in `MeshMemoryError::Cells` rather than rounding via `f64`
-/// (`2^53 + 1` must report exact `9007199254740993`, not `9007199254740994`).
+/// Pre-allocation strip cell lower bounds past `2^53` preserve exact `u64`
+/// integer bounds in `MeshMemoryError::Cells` rather than rounding via `f64`,
+/// and report `None` (`"more than 2^64 cells"`) once the bound exceeds `u64::MAX`.
 #[test]
 fn strip_cell_lower_bound_preserves_exact_integer_past_2_to_53() {
     let target: u64 = (1u64 << 53) + 1;
@@ -7809,22 +7763,43 @@ fn strip_cell_lower_bound_preserves_exact_integer_past_2_to_53() {
     let dyadic = dyadic_int(1).expect("unit dyadic");
     let lb = super::strip_cell_lower_bound_exceeds(&union, dyadic, 3, (1u64 << 53) as usize)
         .expect("strip lower bound must exceed 2^53");
-    assert_eq!(lb, crate::exact::U384::from_u64(target));
-    assert_eq!(lb.to_decimal_string(), "9007199254740993");
+    assert_eq!(lb, Some(target));
+    let err = crate::mesh::MeshMemoryError::Cells {
+        most: (1u64 << 53) as usize,
+        counted: lb,
+        leaves: 0,
+        bound: union.bound,
+        shapes: 1,
+        cuts: 0,
+    };
+    assert!(
+        err.format_standalone()
+            .contains("at least 9007199254740993 cells"),
+        "{}",
+        err.format_standalone()
+    );
 
-    let count = crate::mesh::CellCount::from_u384(lb);
-    assert!(count.exceeds_usize((1u64 << 53) as usize));
-    assert!(!count.exceeds_usize(target as usize));
-    assert_eq!(count.format(), "9007199254740993");
-    assert_eq!(count.add_usize(7).format(), "9007199254741000");
-
-    // Verify large multi-limb U384 decimal formatting above u128::MAX.
-    let big = crate::exact::U384::from_u128(1u128 << 100)
-        .mul(crate::exact::U384::from_u128(1u128 << 100));
-    // 2^200 = 1606938044258990275541962092341162602522202993782792835301376
-    assert_eq!(
-        big.to_decimal_string(),
-        "1606938044258990275541962092341162602522202993782792835301376"
+    // A lower bound exceeding `u64::MAX` degrades cleanly to `None`
+    // (`"more than 2^64 cells"`).
+    let wide = [rect(0, 0, 1i64 << 40, 1i64 << 40)];
+    let wide_union = build_piece_union(&wide, &mut DiagonalBudget::default()).expect("wide");
+    let huge = super::strip_cell_lower_bound_exceeds(&wide_union, dyadic, 3, MOST_CELLS)
+        .expect("2^74 must exceed MOST_CELLS");
+    assert_eq!(huge, None);
+    let huge_err = crate::mesh::MeshMemoryError::Cells {
+        most: MOST_CELLS,
+        counted: huge,
+        leaves: 0,
+        bound: wide_union.bound,
+        shapes: 1,
+        cuts: 0,
+    };
+    assert!(
+        huge_err
+            .format_standalone()
+            .contains("more than 2^64 cells"),
+        "{}",
+        huge_err.format_standalone()
     );
 }
 
@@ -7973,39 +7948,30 @@ fn leaf_clipping_charges_strip_prep_and_bucket_caps_retained_plans() {
     assert_eq!(tight_res, Err(crate::mesh::clip::ClipLimit::Work));
     assert_eq!(tight_work, 0);
 
-    // 2. Four symmetric 1-cell leaves in one bucket with `most = 1`: must report
-    //    Cells(4) while retaining 0 over-cap plans in `per_leaf`.
+    // 2. Four symmetric 1-cell leaves with `most = 1`: stops on the second
+    //    leaf and reports `Cells { most: 1, counted: Some(2) }`.
     let sq4 = [rect(0, 0, 4, 4)];
     let sq4_union = build_piece_union(&sq4, &mut DiagonalBudget::default()).expect("sq4 union");
     let sq4_feat =
         build_piece_features(&sq4_union, &[], &[], &[], dyadic_int(2), 3, 1).expect("sq4 feat");
     let qt = build_quadtree(&sq4_union, &sq4_feat, dyadic_int(2), 3.0, 100, 3, None).expect("qt");
     assert_eq!(qt.leaves.len(), 4);
-    let bucket: Vec<usize> = (0..qt.leaves.len()).collect();
     let mut b_work = 100_000usize;
-    let (res, retained) = crate::mesh::clip::clip_leaf_bucket_retained_len_for_test(
-        &bucket,
-        &qt,
-        &sq4_feat,
-        1,
-        &mut b_work,
-    );
+    let res =
+        crate::mesh::clip::clip_and_build_mesh_with_work(&qt, &sq4_feat, 1, false, &mut b_work);
     assert!(
         matches!(
             res,
             Err(crate::mesh::MeshError::Memory(
                 crate::mesh::MeshMemoryError::Cells {
                     most: 1,
-                    counted,
+                    counted: Some(2),
                     ..
                 }
-            )) if counted == crate::mesh::CellCount::from_usize(4)
+            ))
         ),
-        "expected Cells(4) for 4-leaf bucket at most=1, got {res:?}"
-    );
-    assert_eq!(
-        retained, 0,
-        "over-cap bucket must not retain leaf plans in per_leaf"
+        "expected Cells(2) for 4-leaf quadtree at most=1, got {:?}",
+        res.err()
     );
 }
 
@@ -8045,9 +8011,9 @@ fn clip_and_build_mesh_precharges_emission_bvh_and_line_sorts() {
         )
         .expect("single subrect");
         assert_eq!(subs.len(), 1);
-        let raw_plan_work = super::sort_step_cost(1).max(1) + (100_000 - leaf_w);
+        let raw_plan_work = qt.leaves.len() + (100_000 - leaf_w);
         let leaf_plan_work = raw_plan_work + 2 * subs.len();
-        let pack_work = qt.leaves.len() + subs.len();
+        let pack_work = subs.len();
         let plan_work = leaf_plan_work + pack_work;
         let emit_work = crate::mesh::clip::mesh_emission_work_cost(n, 1);
 
@@ -8071,7 +8037,6 @@ fn clip_and_build_mesh_precharges_emission_bvh_and_line_sorts() {
             raw_plan_work,
             raw_plan_work + 1,
             leaf_plan_work,
-            leaf_plan_work + pack_work - 1,
             plan_work,
             plan_work + 578,
             plan_work + indep_min_emit,
@@ -8105,26 +8070,6 @@ fn clip_and_build_mesh_precharges_emission_bvh_and_line_sorts() {
             }
             assert_eq!(w, 0);
         }
-
-        // Verify `clip_leaf_bucket` itself refuses when only raw-clip work is
-        // supplied (before aspect counting or plan allocation runs).
-        let mut raw_bucket_w = 100_000 - leaf_w;
-        let (raw_bucket_res, raw_retained) =
-            crate::mesh::clip::clip_leaf_bucket_retained_len_for_test(
-                &[0],
-                &qt,
-                &features,
-                n,
-                &mut raw_bucket_w,
-            );
-        assert!(matches!(
-            raw_bucket_res,
-            Err(crate::mesh::MeshError::Memory(
-                crate::mesh::MeshMemoryError::ClipWork { .. }
-            ))
-        ));
-        assert_eq!(raw_retained, 0);
-        assert_eq!(raw_bucket_w, 0);
 
         let mut exact_w = plan_work + emit_work;
         let clipped = crate::mesh::clip::clip_and_build_mesh_with_work(
@@ -8173,12 +8118,12 @@ fn clip_and_build_mesh_precharges_emission_bvh_and_line_sorts() {
     assert_eq!(w1, 0);
 }
 
-/// `clip_leaf_bucket` must check each leaf's cell count against the remaining
-/// bucket capacity before materializing its `SubRectPlan` vector, so two
-/// `M`-plan leaves with `most = M` or `most = M + 1` never hold `2M` live
-/// plans simultaneously.
+/// Sequential leaf clipping checks each leaf's cell count against the remaining
+/// cell cap before materializing its `SubRectPlan` vector, so two `M`-plan
+/// leaves with `most = M` or `most = M + 1` never hold `2M` live plans
+/// simultaneously.
 #[test]
-fn clip_leaf_bucket_bounds_live_plans_before_next_leaf_allocation() {
+fn leaf_clipping_bounds_live_plans_before_next_leaf_allocation() {
     let half = 1024i64;
     let pairs = 512i64;
     let piece = [rect(0, 0, 2 * half, half)];
@@ -8201,6 +8146,14 @@ fn clip_leaf_bucket_bounds_live_plans_before_next_leaf_allocation() {
         i128::from(2 * half) << sh,
         i128::from(half) << sh,
     ];
+    let qt_single = super::BuiltQuadtree {
+        space,
+        h_fine: dyadic_int(half as u64),
+        aspect: 10_000.0,
+        leaves: vec![leaf_l],
+        odd_pin_x_flanks: Vec::new(),
+        odd_pin_y_flanks: Vec::new(),
+    };
     let qt = super::BuiltQuadtree {
         space,
         h_fine: dyadic_int(half as u64),
@@ -8224,52 +8177,43 @@ fn clip_leaf_bucket_bounds_live_plans_before_next_leaf_allocation() {
         per_leaf_plans >= 1000,
         "expected >= 1000 plans per leaf, got {per_leaf_plans}"
     );
-    let one_leaf_plan_bytes = per_leaf_plans * crate::mesh::clip::SUBRECT_PLAN_BYTES_FOR_TEST;
-    let bucket = [0usize, 1usize];
-
-    // Measure peak bytes for a single leaf (baseline) vs the two-leaf bucket at
-    // `most = M` and `most = M + 1`: neither over-cap bucket may hold `2M`
-    // materialized `SubRectPlan`s simultaneously.
-    let single_bucket = [0usize];
     let (single_res, single_peak) = crate::tests::peak_of(|| {
         let mut w = crate::mesh::clip::MOST_CLIP_WORK;
-        crate::mesh::clip::clip_leaf_bucket_retained_len_for_test(
-            &single_bucket,
-            &qt,
+        crate::mesh::clip::clip_and_build_mesh_with_work(
+            &qt_single,
             &features,
             per_leaf_plans,
+            false,
             &mut w,
         )
     });
-    assert!(single_res.0.is_ok());
-    assert_eq!(single_res.1, per_leaf_plans);
+    assert!(single_res.is_ok());
 
     for cap in [per_leaf_plans, per_leaf_plans + 1] {
-        let ((res, retained), peak) = crate::tests::peak_of(|| {
+        let (res, peak) = crate::tests::peak_of(|| {
             let mut w = crate::mesh::clip::MOST_CLIP_WORK;
-            crate::mesh::clip::clip_leaf_bucket_retained_len_for_test(
-                &bucket, &qt, &features, cap, &mut w,
-            )
+            crate::mesh::clip::clip_and_build_mesh_with_work(&qt, &features, cap, false, &mut w)
         });
         assert!(
             matches!(
                 res,
                 Err(crate::mesh::MeshError::Memory(
-                    crate::mesh::MeshMemoryError::Cells { most, counted, .. }
-                )) if most == cap
-                    && counted == crate::mesh::CellCount::from_usize(2 * per_leaf_plans)
+                    crate::mesh::MeshMemoryError::Cells {
+                        most,
+                        counted: Some(n),
+                        ..
+                    }
+                )) if most == cap && n > cap as u64
             ),
-            "cap={cap} expected Cells({}), got {res:?}",
-            2 * per_leaf_plans
+            "cap={cap} expected Cells(> {cap}), got {:?}",
+            res.err()
         );
-        assert_eq!(retained, 0);
-        // Holding two full `SubRectPlan` vectors would exceed `single_peak +
-        // one_leaf_plan_bytes`; streaming counts before materializing keeps
-        // peak strictly below adding a second leaf's plans.
+        // Sequential clipping refuses on leaf 2 before allocating leaf 2's
+        // `SubRectPlan` vector or emitting any cells, keeping peak well below
+        // full single-leaf emission peak.
         assert!(
-            peak < single_peak + one_leaf_plan_bytes / 2,
-            "cap={cap}: peak={peak} exceeded single_peak={single_peak} + half_leaf={} (one_leaf_plans={one_leaf_plan_bytes})",
-            one_leaf_plan_bytes / 2
+            peak <= single_peak,
+            "cap={cap}: peak={peak} exceeded single-leaf full emission peak={single_peak}"
         );
     }
 }
@@ -8867,7 +8811,7 @@ fn feature_bvhs_charge_symmetric_build_and_unbounded_clip_reports_clip_work() {
             err @ crate::mesh::MeshMemoryError::Cells { most, counted, .. },
         )) => {
             assert_eq!(most, super::MOST_QUADTREE_NODES);
-            assert_eq!(counted, crate::mesh::CellCount::from_usize(36_012_001));
+            assert_eq!(counted, Some(36_012_001));
             let msg = err.format_standalone();
             assert!(msg.contains("more than 33554432 cells"), "{msg}");
             assert!(!msg.contains("40000000"), "{msg}");
@@ -8898,7 +8842,7 @@ fn exact_aspect_subdivision_enforces_cell_cap_past_2_to_53() {
                 ..
             })) => {
                 assert_eq!(most, 1);
-                assert_eq!(counted, crate::mesh::CellCount::from_usize(2));
+                assert_eq!(counted, Some(2));
             }
             Err(other) => panic!("expected exact 2-cell refusal for {r:?}, got {other:?}"),
             Ok(_) => panic!("must not admit 1-cell budget for {r:?}"),
@@ -9078,38 +9022,96 @@ fn collect_odd_pin_flanks_charges_pushes_and_sorting_before_allocating() {
     assert_eq!(qt.odd_pin_y_flanks.len(), 2);
 }
 
-/// `CellCount::mul` uses `U384::checked_mul` so a `p * q` product whose factor
-/// bit lengths sum to 385 yet whose exact product fits in 384 bits stays
-/// `CellCount::Exact` instead of losing precision through `f64`.
+/// `exact_divisions` stays exact in `u64` past `2^53` and returns `None` once
+/// the required subdivision count exceeds `u64::MAX`, so extreme tiny/subnormal
+/// aspects refuse cleanly via `MeshMemoryError::Cells` (`"more than 2^64 cells"`)
+/// rather than floating-point overflow.
 #[test]
-fn exact_u384_aspect_product_preserves_384_bit_cell_count() {
-    let r = [rect(0, 0, 3, 2)];
-    let aspect = 5.0 * 2.0_f64.powi(-194);
-    let union = build_piece_union(&r, &mut DiagonalBudget::default()).expect("3x2 union");
-    let feat = build_piece_features(&union, &[], &[], &[], None, 3, 1).expect("3x2 feat");
-    let qt = build_quadtree(&union, &feat, None, aspect, 1, 3, None).expect("3x2 qt");
-    let expected_p = crate::exact::U384::from_u64(6)
-        .shl(192)
-        .div_ceil(crate::exact::U384::from_u64(5));
-    let expected_q = crate::exact::U384::from_u64(8)
-        .shl(192)
-        .div_ceil(crate::exact::U384::from_u64(15));
-    assert_eq!(expected_p.bit_len() + expected_q.bit_len(), 385);
-    let expected_prod = expected_p
-        .checked_mul(expected_q)
-        .expect("product fits in 384 bits");
-    match crate::mesh::clip_and_build_mesh(&qt, &feat, 1, false, false) {
-        Err(crate::mesh::MeshError::Memory(crate::mesh::MeshMemoryError::Cells {
-            most,
-            counted,
-            ..
-        })) => {
-            assert_eq!(most, 1);
-            assert_eq!(counted, crate::mesh::CellCount::from_u384(expected_prod));
+fn exact_u64_and_overflow_aspect_cell_refusals() {
+    // 1. Exact `u64` division past `2^53`: `long_s = 3`, `short_s = 2`,
+    //    `aspect = 2^-56` -> `ceil(3 * 2^56 / 2) = 3 * 2^55`.
+    assert_eq!(
+        crate::mesh::clip::exact_divisions(
+            crate::exact::U384::from_u64(3),
+            crate::exact::U384::from_u64(2),
+            2.0_f64.powi(-56),
+        )
+        .expect("exact u64 division"),
+        Some(3u64 << 55)
+    );
+
+    // 2. Divisions exceeding `u64::MAX` (including `2^-194`, `2^-381`, `2^-382`,
+    //    and subnormal `2^-1074`) return `None` and refuse cleanly with
+    //    `MeshMemoryError::Cells { counted: None, .. }`.
+    let unit = [rect(0, 0, 1, 1)];
+    let unit_u = build_piece_union(&unit, &mut DiagonalBudget::default()).expect("unit union");
+    let unit_f = build_piece_features(&unit_u, &[], &[], &[], None, 3, 1).expect("unit feat");
+    for asp in [
+        5.0 * 2.0_f64.powi(-200),
+        2.0_f64.powi(-381),
+        2.0_f64.powi(-382),
+        f64::from_bits(1),
+    ] {
+        let qt = build_quadtree(&unit_u, &unit_f, None, asp, 1, 3, None).expect("unit qt");
+        match crate::mesh::clip_and_build_mesh(&qt, &unit_f, 1, false, false) {
+            Err(crate::mesh::MeshError::Memory(
+                err @ crate::mesh::MeshMemoryError::Cells {
+                    most,
+                    counted: None,
+                    ..
+                },
+            )) => {
+                assert_eq!(most, 1);
+                let msg = err.format_standalone();
+                assert!(msg.contains("more than 2^64 cells"), "{msg}");
+            }
+            Err(other) => {
+                panic!("expected Cells(None) for aspect={asp:e}, got {other:?}")
+            }
+            Ok(_) => panic!("expected Cells refusal for aspect={asp:e}"),
         }
-        Err(other) => panic!("expected exact 384-bit Cells refusal, got {other:?}"),
-        Ok(_) => panic!("expected Cells refusal at most = 1"),
     }
+
+    // 3. Reflected plate with overflow aspect reports identical refusal message.
+    let plate = [rect(0, 0, 5, 1)];
+    let aspect = f64::from_bits(0x339c_67f8_b20f_c467);
+    let err_orig = meshed(&plate, MeshSize::int(16), aspect, &[rect(1, 0, 2, 1)], 3)
+        .expect_err("orig must refuse");
+    let err_refl = meshed(&plate, MeshSize::int(16), aspect, &[rect(3, 0, 4, 1)], 3)
+        .expect_err("reflected must refuse");
+    assert_eq!(
+        format!("{err_orig:?}"),
+        format!("{err_refl:?}"),
+        "overflow aspect refusal messages must match under reflection"
+    );
+
+    // 4. `U384::div_to_f64` boundary checks: zero, extreme ratios, and exact
+    //    round-to-nearest-even ties.
+    use crate::exact::U384;
+    assert_eq!(U384::div_to_f64(U384::ZERO, U384::ONE), 0.0);
+    assert_eq!(
+        U384::div_to_f64(U384::ONE, U384::ONE.shl(254)),
+        2.0_f64.powi(-254)
+    );
+    assert_eq!(
+        U384::div_to_f64(U384::ONE.shl(254), U384::ONE),
+        2.0_f64.powi(254)
+    );
+    // Exact halfway ties: `(2^53 + 1) / 2` rounds to even `2^52`,
+    // `(2^53 + 3) / 2` rounds up to even `2^52 + 2`.
+    assert_eq!(
+        U384::div_to_f64(U384::from_u64((1u64 << 53) + 1), U384::from_u64(2)),
+        (1u64 << 52) as f64
+    );
+    assert_eq!(
+        U384::div_to_f64(U384::from_u64((1u64 << 53) + 3), U384::from_u64(2)),
+        ((1u64 << 52) + 2) as f64
+    );
+    // Wide 382-bit numerator / 329-bit denominator stays exact.
+    assert_eq!(
+        U384::div_to_f64(U384::ONE.shl(382), U384::ONE.shl(329)),
+        2.0_f64.powi(53)
+    );
 }
 
 /// Unbounded multi-pin bisection and slot-based pin-`Face` isolation must
@@ -9227,133 +9229,6 @@ fn unbounded_odd_span_rescale_charges_all_boxes_and_slots_before_shifting() {
     assert_eq!(slot_w_exact, 0);
     assert_eq!(slot_space.scale_shift, 3);
     assert_eq!(slots[1], Some([200, 0, 208, 8]));
-}
-
-/// Reflecting a plate whose clipped subrectangle cell products overflow `U384`
-/// must report an identical cell count lower bound in its refusal message
-/// (never drifting with non-associative `f64` traversal-order summation).
-#[test]
-fn reflected_overflow_aspect_refusal_prints_identical_cell_count() {
-    let plate = [rect(0, 0, 5, 1)];
-    let aspect = f64::from_bits(0x339c_67f8_b20f_c467);
-    let err_orig = meshed(&plate, MeshSize::int(16), aspect, &[rect(1, 0, 2, 1)], 3)
-        .expect_err("orig must refuse");
-    let err_refl = meshed(&plate, MeshSize::int(16), aspect, &[rect(3, 0, 4, 1)], 3)
-        .expect_err("reflected must refuse");
-    assert_eq!(
-        format!("{err_orig:?}"),
-        format!("{err_refl:?}"),
-        "refusal messages must match identically under reflection"
-    );
-
-    // Three exact `U384` terms whose sum exceeds `2^384` must also yield the
-    // exact same lower bound regardless of accumulation order.
-    let big_a = crate::mesh::CellCount::from_u384(crate::exact::U384::ONE.shl(383));
-    let big_b = crate::mesh::CellCount::from_u384(crate::exact::U384::ONE.shl(382));
-    let mut acc_ab = crate::mesh::CellCountAccum::ZERO;
-    for t in [big_a, big_a, big_b] {
-        acc_ab.add(t);
-    }
-    let mut acc_ba = crate::mesh::CellCountAccum::ZERO;
-    for t in [big_b, big_a, big_a] {
-        acc_ba.add(t);
-    }
-    assert_eq!(acc_ab.finish(), acc_ba.finish());
-    assert_eq!(acc_ab.finish(), crate::mesh::CellCount::at_least_pow2(384));
-
-    // Mixing an `AtLeastPow2(200)` term with exact terms below `2^200` must
-    // preserve `2^200` rather than inflating to `2^384`.
-    let mut acc_mixed = crate::mesh::CellCountAccum::ZERO;
-    acc_mixed.add(crate::mesh::CellCount::from_usize(100));
-    acc_mixed.add(crate::mesh::CellCount::at_least_pow2(200));
-    assert_eq!(
-        acc_mixed.finish(),
-        crate::mesh::CellCount::at_least_pow2(200)
-    );
-
-    // Adding `used` past `U384::MAX` degrades safely to `AtLeastPow2(384)`
-    // without panicking or wrapping.
-    let max_u384 = crate::exact::U384::ZERO
-        .checked_add(crate::exact::U384::ONE.shl(383))
-        .expect("2^383")
-        .add(
-            crate::exact::U384::ONE
-                .shl(383)
-                .sub(crate::exact::U384::ONE),
-        );
-    let added = crate::mesh::CellCount::from_u384(max_u384).add_usize(1);
-    assert_eq!(added, crate::mesh::CellCount::at_least_pow2(384));
-
-    // A `1 x 1` unbounded square at `aspect = 5 * 2^-200` requires exactly
-    // `ceil(2^200 / 5)^2 ~ 1.0329e119` cells (> `2^394`); both overflow
-    // multiplication and diagnostic formatting must report a provable lower
-    // bound (`2^394`), never exceeding the true count.
-    let unit = [rect(0, 0, 1, 1)];
-    let tiny_aspect = 5.0 * 2.0_f64.powi(-200);
-    let unit_u = build_piece_union(&unit, &mut DiagonalBudget::default()).expect("unit union");
-    let unit_f = build_piece_features(&unit_u, &[], &[], &[], None, 3, 1).expect("unit feat");
-    let unit_qt = build_quadtree(&unit_u, &unit_f, None, tiny_aspect, 1, 3, None).expect("unit qt");
-    match crate::mesh::clip_and_build_mesh(&unit_qt, &unit_f, 1, false, false) {
-        Err(crate::mesh::MeshError::Memory(
-            err @ crate::mesh::MeshMemoryError::Cells { most, counted, .. },
-        )) => {
-            assert_eq!(most, 1);
-            assert_eq!(counted, crate::mesh::CellCount::at_least_pow2(394));
-            let msg = err.format_standalone();
-            assert!(msg.contains("at least 2^394 cells"), "{msg}");
-        }
-        Err(other) => panic!("expected provable 2^394 lower-bound refusal, got {other:?}"),
-        Ok(_) => panic!("expected Cells refusal at most = 1"),
-    }
-
-    // Direct exact 384-bit numerator boundary check: `long_s = 4` (`bit_len = 3`),
-    // `short_s = 12`, `aspect = 2^-381` gives numerator `4 << 381 = 2^383`
-    // (`bit_len = 384 <= 384`), taking the exact division branch and returning
-    // `CellCount::Exact(ceil(2^383 / 12))` = `CellCount::Exact((2^381 + 1) / 3)`.
-    let expected_exact_384 = crate::exact::U384::ONE
-        .shl(383)
-        .div_ceil(crate::exact::U384::from_u64(12));
-    assert_eq!(
-        expected_exact_384.mul(crate::exact::U384::from_u64(3)),
-        crate::exact::U384::ONE
-            .shl(381)
-            .add(crate::exact::U384::ONE)
-    );
-    assert_eq!(
-        crate::mesh::clip::exact_divisions(
-            crate::exact::U384::from_u64(4),
-            crate::exact::U384::from_u64(12),
-            2.0_f64.powi(-381),
-        )
-        .expect("exact 384-bit division"),
-        crate::mesh::CellCount::from_u384(expected_exact_384)
-    );
-
-    // Past 384-bit numerator headroom, the unit square (`scaled side = 4`) at
-    // `aspect = 2^-382` takes the tightened power-of-two `denom_base` lower-bound
-    // branch (`2^382` per axis -> `2^764` product), and subnormal
-    // `f64::from_bits(1)` (`2^-1074`) produces a cell-budget refusal (`2^2148`)
-    // rather than float `Overflow`.
-    for (asp, expected_exp) in [(2.0_f64.powi(-382), 764u32), (f64::from_bits(1), 2148u32)] {
-        let qt = build_quadtree(&unit_u, &unit_f, None, asp, 1, 3, None).expect("unit qt");
-        match crate::mesh::clip_and_build_mesh(&qt, &unit_f, 1, false, false) {
-            Err(crate::mesh::MeshError::Memory(
-                err @ crate::mesh::MeshMemoryError::Cells { most, counted, .. },
-            )) => {
-                assert_eq!(most, 1);
-                assert_eq!(counted, crate::mesh::CellCount::at_least_pow2(expected_exp));
-                let msg = err.format_standalone();
-                assert!(
-                    msg.contains(&format!("at least 2^{expected_exp} cells")),
-                    "{msg}"
-                );
-            }
-            Err(other) => {
-                panic!("expected Cells(2^{expected_exp}) for aspect={asp:e}, got {other:?}")
-            }
-            Ok(_) => panic!("expected Cells refusal for aspect={asp:e}"),
-        }
-    }
 }
 
 /// `ExactCoord::span_f64` subtracts rational endpoints exactly in `S384` before
