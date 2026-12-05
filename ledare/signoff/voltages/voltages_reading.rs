@@ -63,7 +63,7 @@ pub enum Event {
     /// its figure and ratio nought, and not over.
     Declined { list: List, at: usize, why: String },
     /// A finding held again to the target's own figure: its limit, ratio and
-    /// verdict.
+    /// verdict, marked as held to the block's own figure (`own_figure`).
     Held {
         list: List,
         at: usize,
@@ -346,6 +346,7 @@ pub fn as_taken(report: &mut Report, taken: &Taken, events: &mut Vec<Event>) -> 
             finding.limit_v = holds.limit;
             finding.ratio = holds.ratio;
             finding.over = holds.over;
+            finding.own_figure = true;
             events.push(Event::Held {
                 list,
                 at,
@@ -536,6 +537,7 @@ pub fn apply_held(report: &mut Report, events: &[Event]) {
                 finding.limit_v = *limit;
                 finding.ratio = *ratio;
                 finding.over = *over;
+                finding.own_figure = true;
             }
             Event::Transient {
                 at,

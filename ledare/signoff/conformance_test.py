@@ -225,75 +225,55 @@ def falls_short(finding: report_pb2.SignoffFinding) -> bool:
     return bool(keys)
 
 
+def _unstated_estimate_failure(item: str, described: str) -> str:
+    """The failure of an unstated junction past the estimate's figure."""
+    return (
+        f"{item} is forward-biased past its figure, which is the PDK package's "
+        "rough estimate (estimated_forward_bias); GF180MCU's 14.3 asks a block to "
+        "state such a junction (ForwardBiased), marking its diffusion and ringing "
+        "it, and on gf180mcuD no known_violations entry can accept it, so state "
+        "it, or give the block's own figure in an estimate_override of "
+        f"estimated_forward_bias, with why: {described}"
+    )
+
+
 # The voltage test's problems with the voltage fixture's timed findings,
 # held to the target's own figure for its transients, by PDK: each junction
 # that the fixture forward-biases past its figure, which no figure of the
 # target's holds, and nothing else (`test_the_voltage_check_finds_its_fixture`).
 _FORWARD_BIASED = {
     "gf180mcuD": [
-        (
-            "MN0: forward V_DB is forward-biased past its figure, which GF180MCU's "
-            "14.3 asks a block to state (ForwardBiased), marking its diffusion and "
-            "ringing it, and which no entry of the exceptions file waives on "
-            "gf180mcuD: MN0: forward V_DB, 0.34 V, 1.13 of 0.3 V; MN0: forward V_SB "
-            "at tt, 90 °C, vdd 7.27 V, 1 ns into its period; past it for 12 % of a "
-            "period, 234 ps, MN0: forward V_SB at tt, 90 °C, vdd 7.27 V"
+        _unstated_estimate_failure(
+            "MN0: forward V_DB",
+            "MN0: forward V_DB, 0.34 V, 1.13 of 0.3 V; MN0: forward V_SB at tt, 90 °C, vdd 7.27 V, 1 ns into its period; past it for 12 % of a period, 234 ps, MN0: forward V_SB at tt, 90 °C, vdd 7.27 V",
         ),
-        (
-            "MN0: forward V_SB is forward-biased past its figure, which GF180MCU's "
-            "14.3 asks a block to state (ForwardBiased), marking its diffusion and "
-            "ringing it, and which no entry of the exceptions file waives on "
-            "gf180mcuD: MN0: forward V_SB, 0.34 V, 1.13 of 0.3 V; MN0: forward V_SB "
-            "at tt, 90 °C, vdd 7.27 V, 1 ns into its period; past it for 12 % of a "
-            "period, 234 ps, MN0: forward V_SB at tt, 90 °C, vdd 7.27 V"
+        _unstated_estimate_failure(
+            "MN0: forward V_SB",
+            "MN0: forward V_SB, 0.34 V, 1.13 of 0.3 V; MN0: forward V_SB at tt, 90 °C, vdd 7.27 V, 1 ns into its period; past it for 12 % of a period, 234 ps, MN0: forward V_SB at tt, 90 °C, vdd 7.27 V",
         ),
-        (
-            "MN1: forward V_DB is forward-biased past its figure, which GF180MCU's "
-            "14.3 asks a block to state (ForwardBiased), marking its diffusion and "
-            "ringing it, and which no entry of the exceptions file waives on "
-            "gf180mcuD: MN1: forward V_DB, 0.01 V, inf of 0 V; MN1: forward V_SB at "
-            "tt, 90 °C, vdd 7.27 V, 1 ns into its period; past it for 100 % of a "
-            "period, 2 ns, MN1: forward V_SB at tt, 90 °C, vdd 7.27 V"
+        _unstated_estimate_failure(
+            "MN1: forward V_DB",
+            "MN1: forward V_DB, 0.01 V, inf of 0 V; MN1: forward V_SB at tt, 90 °C, vdd 7.27 V, 1 ns into its period; past it for 100 % of a period, 2 ns, MN1: forward V_SB at tt, 90 °C, vdd 7.27 V",
         ),
-        (
-            "MN1: forward V_SB is forward-biased past its figure, which GF180MCU's "
-            "14.3 asks a block to state (ForwardBiased), marking its diffusion and "
-            "ringing it, and which no entry of the exceptions file waives on "
-            "gf180mcuD: MN1: forward V_SB, 0.01 V, inf of 0 V; MN1: forward V_SB at "
-            "tt, 90 °C, vdd 7.27 V, 1 ns into its period; past it for 100 % of a "
-            "period, 2 ns, MN1: forward V_SB at tt, 90 °C, vdd 7.27 V"
+        _unstated_estimate_failure(
+            "MN1: forward V_SB",
+            "MN1: forward V_SB, 0.01 V, inf of 0 V; MN1: forward V_SB at tt, 90 °C, vdd 7.27 V, 1 ns into its period; past it for 100 % of a period, 2 ns, MN1: forward V_SB at tt, 90 °C, vdd 7.27 V",
         ),
-        (
-            "MP0: forward V_DB is forward-biased past its figure, which GF180MCU's "
-            "14.3 asks a block to state (ForwardBiased), marking its diffusion and "
-            "ringing it, and which no entry of the exceptions file waives on "
-            "gf180mcuD: MP0: forward V_DB, 4.003 V, 40 of 0.1 V; MP0: V_DS at tt, 90 "
-            "°C, vdd 7.27 V, 1 ns into its period; past it for 97 % of a period, "
-            "1.95 ns, MP0: V_DS at tt, 90 °C, vdd 7.27 V"
+        _unstated_estimate_failure(
+            "MP0: forward V_DB",
+            "MP0: forward V_DB, 4.003 V, 40 of 0.1 V; MP0: V_DS at tt, 90 °C, vdd 7.27 V, 1 ns into its period; past it for 97 % of a period, 1.95 ns, MP0: V_DS at tt, 90 °C, vdd 7.27 V",
         ),
-        (
-            "MP0: forward V_SB is forward-biased past its figure, which GF180MCU's "
-            "14.3 asks a block to state (ForwardBiased), marking its diffusion and "
-            "ringing it, and which no entry of the exceptions file waives on "
-            "gf180mcuD: MP0: forward V_SB, 0.12 V, 1.2 of 0.1 V; MP0: forward V_SB "
-            "at tt, 90 °C, vdd 7.27 V, 1 ns into its period; past it for 17 % of a "
-            "period, 332 ps, MP0: forward V_SB at tt, 90 °C, vdd 7.27 V"
+        _unstated_estimate_failure(
+            "MP0: forward V_SB",
+            "MP0: forward V_SB, 0.12 V, 1.2 of 0.1 V; MP0: forward V_SB at tt, 90 °C, vdd 7.27 V, 1 ns into its period; past it for 17 % of a period, 332 ps, MP0: forward V_SB at tt, 90 °C, vdd 7.27 V",
         ),
-        (
-            "MP1: forward V_DB is forward-biased past its figure, which GF180MCU's "
-            "14.3 asks a block to state (ForwardBiased), marking its diffusion and "
-            "ringing it, and which no entry of the exceptions file waives on "
-            "gf180mcuD: MP1: forward V_DB, 7.27 V, inf of 0 V; MP1: V_DS at tt, 90 "
-            "°C, vdd 7.27 V, 1 ns into its period; past it for 100 % of a period, 2 "
-            "ns, MP1: V_DS at tt, 90 °C, vdd 7.27 V"
+        _unstated_estimate_failure(
+            "MP1: forward V_DB",
+            "MP1: forward V_DB, 7.27 V, inf of 0 V; MP1: V_DS at tt, 90 °C, vdd 7.27 V, 1 ns into its period; past it for 100 % of a period, 2 ns, MP1: V_DS at tt, 90 °C, vdd 7.27 V",
         ),
-        (
-            "MP1: forward V_SB is forward-biased past its figure, which GF180MCU's "
-            "14.3 asks a block to state (ForwardBiased), marking its diffusion and "
-            "ringing it, and which no entry of the exceptions file waives on "
-            "gf180mcuD: MP1: forward V_SB, 0.01 V, inf of 0 V; MP1: forward V_SB at "
-            "tt, 90 °C, vdd 7.27 V, 1 ns into its period; past it for 100 % of a "
-            "period, 2 ns, MP1: forward V_SB at tt, 90 °C, vdd 7.27 V"
+        _unstated_estimate_failure(
+            "MP1: forward V_SB",
+            "MP1: forward V_SB, 0.01 V, inf of 0 V; MP1: forward V_SB at tt, 90 °C, vdd 7.27 V, 1 ns into its period; past it for 100 % of a period, 2 ns, MP1: forward V_SB at tt, 90 °C, vdd 7.27 V",
         ),
     ],
     "sky130A": [

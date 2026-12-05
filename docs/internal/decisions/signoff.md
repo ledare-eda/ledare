@@ -6206,15 +6206,15 @@ activity's transient ends with, ...").
 check's simulations, on a PDK that marks such a diffusion: a stated junction
 past its forward-bias figure is the block's, a stated one that no condition puts
 past it is a shortfall unless the exceptions file says what evidence the bench
-lacks, and an unstated one past it fails, which no entry waives (G7 of
-proposals/done/pdk_rules.md).** GF180MCU's 14.3 asks that a diffusion that a
-circuit forward-biases "must be marked" and ringed, which a block states
-(`ForwardBiased`; rows.md, "A stated forward-biased junction's diffusion is
-marked ..."). The measurement (ledare/toolbox/signoff/voltages/voltages.rs)
-records the statements of the block's modules, a placed block's by its
-instance's path, where the descriptor names the marker
-(`VoltagesReport.forward_biased`, `latchup_marked`). The reader holds them after
-the target's own figures and its overrides of estimates
+lacks, and an unstated one past it fails, which no entry can accept, a listed
+one refused (G7 of proposals/done/pdk_rules.md).** GF180MCU's 14.3 asks that a
+diffusion that a circuit forward-biases "must be marked" and ringed, which a
+block states (`ForwardBiased`; rows.md, "A stated forward-biased junction's
+diffusion is marked ..."). The measurement
+(ledare/toolbox/signoff/voltages/voltages.rs) records the statements of the
+block's modules, a placed block's by its instance's path, where the descriptor
+names the marker (`VoltagesReport.forward_biased`, `latchup_marked`). The reader
+holds them after the target's own figures and its overrides of estimates
 (signoff/voltages/voltages_reading.rs, `held_statements`, the last step of
 `hold`), so that one figure decides both whether a junction needs its statement
 and whether a statement is stale:
@@ -6230,37 +6230,62 @@ and whether a statement is stale:
   the summary lists it with what the entry says, and a sweep's entries() name
   it;
 - a junction past its figure that the block doesn't state fails whatever the
-  exceptions file lists, its message saying how to state it: 14.3's "must"
-  leaves the block nothing to accept, and the target can't decline the
-  forward-bias estimate. What the failure suggests to list (`to_list`) is its
-  statement, `ForwardBiased(device, terminal, "<why>")` under a header of its
-  own, a placed block's device in its own module, never a node's entry or an
-  item's, which the test would refuse (`needs_statement`). The figure is
-  Ledare's estimate on gf180mcuD (estimates.md, step 4), or the block's own in
-  its place (an `estimate_override` of its exceptions file), with why: the
-  figure says where a junction conducts, so the block's own figure, from its own
-  evidence of where its junctions conduct, sets which are forward-biased, past
-  which the statement is needed and short of which it is stale; it waives
-  nothing. On sky130A, which has no such marker, the figure is the models' valid
-  range, which a statement doesn't lift, and the check holds no statement. The
-  buck stage states MN's drain, which its activity forward-biases at 2.28 of its
-  figure on gf180mcuD, and lists the forward bias on sky130A; no other block's
-  simulations forward-bias a junction past the figure on gf180mcuD, where the
-  inverter's and inverter_x3's PMOS overshoots on sky130A stay its known
-  violations. `buck_stage_forward_bias_test` (framework_tests) holds the buck
-  stage's report with its statement, without it and with a stale one added.
-  voltages_test reads a placed block's statements; voltages_reading_rust_test
-  holds them through an override, fails a stale one unless listed, and an
-  unstated one whatever is listed, and refuses the estimate's decline.
-  *Rejected:* a hazard of its own in the sign-off action (it reads no
-  simulation, and the voltage check already finds each junction past its
-  figure); holding the statements in the measurement (an override of the
-  estimate, which the reader applies, would move the figure after the statement
-  was judged); a `known_violation` entry that accepts an unstated junction past
-  its figure (the rule asks for the marker and the ring, which only the
-  statement draws); a stale statement as a guideline (a statement that the bench
-  doesn't bear out draws a marker and a ring that the circuit may not need,
-  which its author resolves, removing it or saying what the bench lacks).
+  exceptions file lists: 14.3's "must" leaves the block nothing to accept, and
+  the target can't decline the forward-bias estimate. Its message (in
+  `known_issues`) says so as a rule of the PDK, that no `known_violations` entry
+  can accept it, not as a fact of the file (a reader took "no entry of the
+  exceptions file waives it" for "none does yet" and listed it), and names the
+  ways out: the statement, and, where the figure is the PDK package's estimate
+  (`finding.estimate`, whose firmness the message gives and whose name,
+  `estimated_forward_bias`, it names, so that the reader sees that the figure is
+  Ledare's and not the foundry's), the block's own figure in an
+  `estimate_override` of it, with why; where the block's own figure holds it
+  already (`own_figure`, which `hold` marks beside the figure it gives), the way
+  out is a different figure of its own, and where the PDK's figure holds it, the
+  statement alone. A listed entry that would accept such a junction is refused
+  in words of its own, in addition to the junction's failure, and accepts and
+  marks nothing: a node's (`fn: PMOS forward bias`) that covers one, where it
+  covers no item that needs no statement (a node that also puts an item that
+  needs none there still accepts that one), naming the items that it would have
+  covered, and an item's whatever its `at_most`, which no larger number would
+  help. A node that covers nothing keeps "puts no item over its figure". What
+  the failure suggests to list (`to_list`) is its statement,
+  `ForwardBiased(device, terminal, "<why>")` under a header of its own, a placed
+  block's device in its own module, never a node's entry or an item's, which the
+  test would refuse (`needs_statement`), and, where a figure is an estimate, a
+  line pointing at the `estimate_override`. The figure is Ledare's estimate on
+  gf180mcuD (estimates.md, step 4), or the block's own in its place (an
+  `estimate_override` of its exceptions file), with why: the figure says where a
+  junction conducts, so the block's own figure, from its own evidence of where
+  its junctions conduct, sets which are forward-biased, past which the statement
+  is needed and short of which it is stale; it waives nothing. On sky130A, which
+  has no such marker, the figure is the models' valid range, which a statement
+  doesn't lift, and the check holds no statement. The buck stage states MN's
+  drain, which its activity forward-biases at 2.28 of its figure on gf180mcuD,
+  and lists the forward bias on sky130A; no other block's simulations
+  forward-bias a junction past the figure on gf180mcuD, where the inverter's and
+  inverter_x3's PMOS overshoots on sky130A stay its known violations.
+  `buck_stage_forward_bias_test` (framework_tests) holds the buck stage's report
+  with its statement, without it and with a stale one added. voltages_test reads
+  a placed block's statements; voltages_reading_rust_test holds them through an
+  override, fails a stale one unless listed, and an unstated one whatever is
+  listed, refuses a node's entry and an item's for it, by what its figure is,
+  and refuses the estimate's decline. *Rejected:* a hazard of its own in the
+  sign-off action (it reads no simulation, and the voltage check already finds
+  each junction past its figure); holding the statements in the measurement (an
+  override of the estimate, which the reader applies, would move the figure
+  after the statement was judged); a `known_violation` entry that accepts an
+  unstated junction past its figure (the rule asks for the marker and the ring,
+  which only the statement draws); marking an item's entry for it known and
+  leaving it unrefused where its `at_most` covers the ratio (the entry would
+  read as accepted in the summary and the sign-off table, which it is not), or
+  refusing it as "more than the X that known_violations accepts" (which implies
+  a larger number would work); "puts no item over its figure" for a node that
+  covers such a junction (false as written); an `estimate_override` offered
+  where the block's own figure already holds the junction; a stale statement as
+  a guideline (a statement that the bench doesn't bear out draws a marker and a
+  ring that the circuit may not need, which its author resolves, removing it or
+  saying what the bench lacks).
 
 **A block may hold its devices' transients to a figure of its own, a peak and a
 duty cycle by device class, with why, in place of the figures that hold them at

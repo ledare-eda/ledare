@@ -107,8 +107,10 @@ class ForwardBiasTest(unittest.TestCase):
         (problem,) = _junctions(self, said)
         self.assertTrue(
             problem.startswith(
-                "MN: forward V_DB is forward-biased past its figure, which "
-                "GF180MCU's 14.3 asks a block to state (ForwardBiased)"
+                "MN: forward V_DB is forward-biased past its figure, which is the "
+                "PDK package's rough estimate (estimated_forward_bias); "
+                "GF180MCU's 14.3 asks a block to state such a junction "
+                "(ForwardBiased)"
             ),
             problem,
         )

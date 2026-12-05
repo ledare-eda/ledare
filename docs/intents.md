@@ -367,8 +367,13 @@ its taps. On gf180mcuD the voltage check takes a stated junction's forward bias
 as the block's; it fails a junction past its figure that the block doesn't
 state, whatever known_violations lists, and a statement of which the bench gives
 no evidence, unless known_violations lists its item with the evidence that the
-bench lacks. A diode can't be stated: the diode bias check holds every diode
-reverse-biased.
+bench lacks. A known_violations entry for a junction that needs its statement, a
+node's (`fn: PMOS forward bias`) or the item's, is refused, and no `at_most`
+helps. Besides the statement, the way out is to give the block's own figure in
+an `estimate_override` of `estimated_forward_bias`, which is the PDK package's
+estimate of the figure there, with why, from the block's own evidence of where
+its junctions conduct (see [Writing a block](writing_a_block.md#build)). A diode
+can't be stated: the diode bias check holds every diode reverse-biased.
 
 ## Aging-critical devices
 

@@ -157,10 +157,12 @@ finds `MN: forward V_DB` at 2.28 of its figure, stated, and passes it, and the
 layout draws Latchup_MK over MN's diffusion and rings its row twice, as the I/O
 rules ask (see [Layout](#layout)). Without the statement the check fails
 whatever the exceptions file lists: "MN: forward V_DB is forward-biased past its
-figure, which GF180MCU's 14.3 asks a block to state (ForwardBiased), marking its
-diffusion and ringing it". `framework_tests`'s `buck_stage_forward_bias_test`
-holds the block's report so, with the statement, without it and with one of MP's
-drain added.
+figure, which is the PDK package's rough estimate (estimated_forward_bias);
+GF180MCU's 14.3 asks a block to state such a junction (ForwardBiased), marking
+its diffusion and ringing it, and on gf180mcuD no known_violations entry can
+accept it", and a listed `MN: forward V_DB` is refused. `framework_tests`'s
+`buck_stage_forward_bias_test` holds the block's report so, with the statement,
+without it and with one of MP's drain added.
 
 MP's drain is stated nothing. While the inductor's current flows out of `lx`, as
 at the load's current, where its ripple keeps it from reversing, `lx` rises

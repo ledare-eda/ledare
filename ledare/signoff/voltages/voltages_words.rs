@@ -303,6 +303,67 @@ pub fn needs_statement(report: &Report, finding: &Finding) -> bool {
     report.latchup_marked && finding.over && finding.quantity.starts_with("forward ")
 }
 
+/// How the figure that holds a junction that needs its statement is told:
+/// the PDK package's estimate (`Estimate`, with its firmness), the block's
+/// own figure in place of it, or the PDK's (`FigureKind`).
+enum FigureKind {
+    Estimate(String),
+    Own,
+    Pdk,
+}
+
+fn figure_kind(report: &Report, finding: &Finding) -> FigureKind {
+    if finding.estimate.is_empty() {
+        FigureKind::Pdk
+    } else if finding.own_figure {
+        FigureKind::Own
+    } else {
+        let firmness = report
+            .estimated
+            .iter()
+            .find(|e| e.estimate == finding.estimate && !e.firmness.is_empty())
+            .map_or("the PDK package's estimate", |e| {
+                pool_reading::estimate_firmness(&e.firmness)
+            });
+        FigureKind::Estimate(firmness.to_string())
+    }
+}
+
+/// The ways out of a junction past its figure that the block doesn't state,
+/// where no `known_violations` entry can accept it: its statement, or, where
+/// its figure is an estimate, a figure of the block's own for it
+/// (`ways_out`). `them` says whether the ways out are of several junctions.
+fn ways_out(report: &Report, findings: &[&Finding], them: bool) -> String {
+    let mut given: Vec<&str> = Vec::new();
+    let mut own: Vec<&str> = Vec::new();
+    for finding in findings {
+        let names = match figure_kind(report, finding) {
+            FigureKind::Estimate(_) => &mut given,
+            FigureKind::Own => &mut own,
+            FigureKind::Pdk => continue,
+        };
+        if !names.contains(&finding.estimate.as_str()) {
+            names.push(&finding.estimate);
+        }
+    }
+    given.sort_unstable();
+    own.sort_unstable();
+    let mut text = format!("state {}", if them { "them" } else { "it" });
+    if !given.is_empty() {
+        text += &format!(
+            ", or give the block's own figure in an estimate_override of {}, with why",
+            or(&given.iter().map(|s| (*s).to_string()).collect::<Vec<_>>())
+        );
+    }
+    if !own.is_empty() {
+        text += &format!(
+            ", or change the block's own figure in its estimate_override of {}, with why",
+            or(&own.iter().map(|s| (*s).to_string()).collect::<Vec<_>>())
+        );
+    }
+    text
+}
+
 /// The node and the cause that an entry names, "fn: overshoot", or None of
 /// an item's entry (`node_entry`).
 pub fn node_entry(listed: &str) -> Option<(&str, &str)> {
@@ -555,26 +616,42 @@ pub fn known_issues(
     let mut by_name: Vec<At> = over.clone();
     by_name.sort_by(|&a, &b| at(report, a).item.cmp(&at(report, b).item));
     let latchup_source = if report.latchup_mark_source.is_empty() {
-        "the PDK's latch-up rule"
+        "the PDK's latch-up rule".to_string()
     } else {
-        report.latchup_mark_source.as_str()
+        report.latchup_mark_source.clone()
     };
     for k in by_name {
         let finding = at(report, k);
         if needs_statement(report, finding) {
+            let figure = match figure_kind(report, finding) {
+                FigureKind::Estimate(firmness) => {
+                    format!(", which is {firmness} ({})", finding.estimate)
+                }
+                FigureKind::Own => {
+                    format!(", which is the block's own figure of {}", finding.estimate)
+                }
+                FigureKind::Pdk => String::new(),
+            };
             problems.push((
                 finding.item.clone(),
                 format!(
-                    "{} is forward-biased past its figure, which {latchup_source} asks a block to \
-                     state (ForwardBiased), marking its diffusion and ringing it, and which no \
-                     entry of the exceptions file waives on {}: {}",
+                    "{} is forward-biased past its figure{figure}; {latchup_source} asks a block \
+                     to state such a junction (ForwardBiased), marking its diffusion and ringing \
+                     it, and on {} no known_violations entry can accept it, so {}: {}",
                     finding.item,
                     report.pdk,
+                    ways_out(report, &[finding], false),
                     describe(finding)
                 ),
             ));
         }
     }
+    // The findings that the statement is needed of, which no entry accepts.
+    let stated_over: Vec<At> = over
+        .iter()
+        .copied()
+        .filter(|&k| needs_statement(report, at(report, k)))
+        .collect();
     let over: Vec<At> = over
         .into_iter()
         .filter(|&k| !needs_statement(report, at(report, k)))
@@ -582,6 +659,7 @@ pub fn known_issues(
     let covers = Covers::of(report);
     let nodes: HashMap<String, Vec<String>> = over
         .iter()
+        .chain(&stated_over)
         .map(|&k| {
             let item = at(report, k).item.clone();
             let found = covers.nodes(&item);
@@ -604,13 +682,36 @@ pub fn known_issues(
                 }
             }
             if !puts {
-                problems.push((
-                    listed.clone(),
-                    format!(
-                        "known_violations lists {listed}, but {node} puts no item over its figure \
-                         by {what} in {cell} on {pdk}: remove it from the list"
-                    ),
-                ));
+                let mut stated: Vec<&Finding> = Vec::new();
+                for &k in &stated_over {
+                    let f = at(report, k);
+                    if nodes[&f.item].iter().any(|n| n == node) && cause(f)? == what {
+                        stated.push(f);
+                    }
+                }
+                if stated.is_empty() {
+                    problems.push((
+                        listed.clone(),
+                        format!(
+                            "known_violations lists {listed}, but {node} puts no item over its \
+                             figure by {what} in {cell} on {pdk}: remove it from the list"
+                        ),
+                    ));
+                } else {
+                    let items: Vec<String> = stated.iter().map(|f| f.item.clone()).collect();
+                    problems.push((
+                        listed.clone(),
+                        format!(
+                            "known_violations lists {listed}, which can't accept {} on {pdk}: \
+                             {node} puts {} past {} figure, and {latchup_source} asks a block to \
+                             state such a junction (ForwardBiased), so {}",
+                            items.join(", "),
+                            if stated.len() == 1 { "it" } else { "them" },
+                            if stated.len() == 1 { "its" } else { "their" },
+                            ways_out(report, &stated, stated.len() != 1)
+                        ),
+                    ));
+                }
             }
             continue;
         }
@@ -624,6 +725,21 @@ pub fn known_issues(
             ));
             continue;
         };
+        if needs_statement(report, at(report, k)) {
+            // No entry accepts it, whatever its `at_most`: it is not marked
+            // known, and no larger number would work.
+            let finding = at(report, k);
+            problems.push((
+                listed.clone(),
+                format!(
+                    "known_violations lists {listed}, which can't accept it on {pdk}: it is \
+                     forward-biased past its figure, and {latchup_source} asks a block to state \
+                     such a junction (ForwardBiased), so {}",
+                    ways_out(report, &[finding], false)
+                ),
+            ));
+            continue;
+        }
         mark(report, listed, listed, entry, marks);
         let finding = at(report, k);
         let lists = |rest: String| format!("known_violations lists {listed}{rest}");
@@ -1406,6 +1522,11 @@ pub fn to_list(
     let mut update: Vec<(String, f64)> = Vec::new();
     let mut node_found: Vec<At> = Vec::new();
     let mut individual: Vec<At> = Vec::new();
+    let over_stated: Vec<At> = over
+        .iter()
+        .copied()
+        .filter(|&k| needs_statement(report, at(report, k)))
+        .collect();
     let mut by_item = over;
     by_item.sort_by(|&a, &b| at(report, a).item.cmp(&at(report, b).item));
     for k in by_item {
@@ -1525,13 +1646,30 @@ pub fn to_list(
     lines.extend(infinite);
     if !statements.is_empty() {
         lines.push(format!(
-            "For voltages on {}, which marks a forward-biased diffusion and no \
-             exceptions-file entry waives, the block's schematic would state each junction \
-             forward-biased, in its intents, with why, which marks its diffusion and rings \
-             its row:",
+            "For voltages on {}, which marks a forward-biased diffusion and where no \
+             known_violations entry can accept a junction past its figure, the block's \
+             schematic would state each junction forward-biased, in its intents, with why, \
+             which marks its diffusion and rings its row:",
             report.pdk
         ));
         lines.extend(statements);
+        let mut estimates: Vec<String> = Vec::new();
+        for &k in &over_stated {
+            let f = at(report, k);
+            if matches!(figure_kind(report, f), FigureKind::Estimate(_))
+                && !estimates.contains(&f.estimate)
+            {
+                estimates.push(f.estimate.clone());
+            }
+        }
+        estimates.sort_unstable();
+        if !estimates.is_empty() {
+            lines.push(format!(
+                "Or, where the figure is the PDK package's estimate, an estimate_override of {} \
+                 in the target's exceptions file, with the block's own figure and why.",
+                or(&estimates)
+            ));
+        }
     }
     let least = least_figures(report, taken)?;
     if !least.is_empty() {
