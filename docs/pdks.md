@@ -246,8 +246,10 @@ and refused on other shapes) takes a `drc_config` target (from
 compiled `drc.Decks` proto, optional `output_kinds`, own decks, PDK root marker,
 and the PDK files the decks read, which the DRC runner reads via `--config`,
 `--output-kinds`, `--pdk-root`, and `--package-root`; `config` stays judge-only
-(the PDK's compiled `drc.Decks` proto, verified by the sign-off judge), so
-changing `config` never reruns DRC. A `memory_mb` other than 0, 512 or 1024
+(the PDK's compiled `drc.Decks` proto, verified by the sign-off judge), so a
+file that only `config` carries can change without rerunning DRC. The bundled
+PDKs pass the same compiled decks through both, so an edit of their
+`decks.txtpb` reruns DRC and the judge. A `memory_mb` other than 0, 512 or 1024
 fails that tool's runs alone, in each block's sign-off reports. Entries that
 name one configured tool share one run of it, whatever their order in `checks`.
 
@@ -652,9 +654,11 @@ drc_tool(
   DRC runner (`@ledare//ledare/toolbox/drc:drc_program`, aliasing
   `@ledare//third_party/drc:check`) reads `decks` via `--config`,
   `--output-kinds`, `--pdk-root`, and `--package-root`.
-- **`config`**: judge-only configuration (the PDK's compiled `drc.Decks` proto,
-  read by `<block>_<pdk>_signoff` and not by the DRC runner), so editing
-  judge-only configuration reruns no DRC.
+- **`config`**: the judge's configuration (the PDK's compiled `drc.Decks` proto,
+  read by `<block>_<pdk>_signoff`, not passed to the DRC runner by this
+  attribute). A file that only `config` carries can change without rerunning
+  DRC. The bundled PDKs pass the same compiled `decks.txtpb` through both
+  attributes, so an edit of it reruns DRC and the judge.
 
 ## Simulator
 

@@ -767,12 +767,13 @@ and `antenna` in one action today, and the sign-off program fourteen hazards in
 another. Each run's report is its own actions' output, cached on its own: an
 edit of one tool's configuration reruns that run alone. A run's inputs are what
 its tool's target says that it reads. A tool may state its run as more than one
-action, each explicit in the action graph: DRC's is two, as `layout_drc` has
-them today (`ledare/layout/layout.bzl`), the DRC package's run of its decks,
-`LedareDrc`, and Ledare's adaptation of that run's output into the report, which
-the table and the test read. Today's 25 entries of the two PDKs are 11 runs on
-each, as they are 11 reports today
-([The user's decisions](#the-users-decisions), 21).
+action, each explicit in the action graph: DRC's is two, as the sign-off reports
+target declares them today (`_drc_run` in `ledare/signoff_reports.bzl`, through
+`drc_actions` in `ledare/layout/layout.bzl`; `layout_drc` keeps them for the DRC
+variants fixture alone), the DRC package's run of its decks, `LedareDrc`, and
+Ledare's adaptation of that run's output into the report, which the table and
+the test read. Today's 25 entries of the two PDKs are 11 runs on each, as they
+are 11 reports today ([The user's decisions](#the-users-decisions), 21).
 
 **An output group of each entry,** named by its key, holds the report of the run
 that answers it, so that
@@ -1103,12 +1104,15 @@ adapter (`drc_adapt`, moved from `ledare/signoff/drc`), and `drc_tool`, while
 the framework. The package's `sky130A/` and `gf180mcuD/` directories each expose
 a `drc_config` target bundling their decks, output kinds, own decks, PDK root
 marker, and only the PDK files the decks read; `drc_tool` passes it via `decks`
-to the runner separately from the judge-only `config` (the compiled `drc.Decks`
-proto that the sign-off judge already read), so editing judge config reruns no
-DRC and `third_party/drc/BUILD.bazel` names no PDK. The directories stay under
-`third_party/`, as they hold material adapted from the foundries' sources.
-`third_party/pdk`'s repository rules and patches stay there for the same reason,
-and the PDK's package depends on them.
+to the runner separately from the judge's `config` (the compiled `drc.Decks`
+proto that the sign-off judge already read), so a file that only the judge reads
+can change without rerunning DRC, and `third_party/drc/BUILD.bazel` names no
+PDK. The bundled PDKs pass the same compiled decks through both attributes
+today, so an edit of their `decks.txtpb` reruns DRC and the judge; 2.18 gives
+the judge configuration of its own. The directories stay under `third_party/`,
+as they hold material adapted from the foundries' sources. `third_party/pdk`'s
+repository rules and patches stay there for the same reason, and the PDK's
+package depends on them.
 
 The fill tool's request and result are what
 [fill_under_parents.md](done/fill_under_parents.md) builds: the tool fills each
@@ -1560,7 +1564,12 @@ results.
      actions, every layout drawing among them), so they leave together with
      `Simulation` in step 4.3b (one rerun for both), held equal to the tools'
      configurations by `descriptor_agreement_test` in
-     `ledare/toolbox/{extraction,lvs,fill}`. The fill tool's interface is what
+     `ledare/toolbox/{extraction,lvs,fill}`. Their readers outside the tools
+     move to the tools' configuration before the strip: `extraction_check.py`'s
+     `descriptor_config` (it feeds the mirror calibration's
+     `LedareFixtureInputs`), and `lvs_check.py`'s `descriptor_config`, the
+     fallback that `//framework_tests/private:stick_draw_report -- --check` and
+     the stick tests reach. The fill tool's interface is what
      [fill_under_parents.md](done/fill_under_parents.md) builds, which was built
      first. Reran DRC, LVS, extraction and fill (one tool per PR, byte-identical
      outputs), every reader of an extraction, and the deck compilations, with no
@@ -1583,9 +1592,10 @@ results.
    which compile their decks in their own processes. These depend on the
    toolbox's ngspice package, not on a PDK's package, which `ledare` uses from
    tests alone from step 1 on. The test that the framework doesn't depend on the
-   toolbox names the spec's conditions and the symmetry calibration, framework
-   code, as its two exceptions, and step 6 removes them. The layout pool
-   planners are no exception: they are the toolbox's own from step 2
+   toolbox names the symmetry calibration, framework code, as its one exception
+   (#158), and step 6 removes it; the spec's conditions read the simulator's
+   configuration in a framework format and need none. The layout pool planners
+   are no exception: they are the toolbox's own from step 2
    ([The dependency test](#the-dependency-test)), one toolbox package depending
    on another, and they keep the compiler's interface until step 6. The mend of
    the solver's wiring landed separately (#89): `LedareRemoveStaleResults` reads
@@ -1612,7 +1622,7 @@ results.
    writing their units and the read-back into the session's directory; the map
    of model sets in the merge's, the providers' and the readers' places; the
    runner and the sign-off checks' pools on them, the in-process callers too,
-   and step 4's two exceptions gone; and the extracted module without its SPICE
+   and step 4's one exception gone; and the extracted module without its SPICE
    text, which step 3 kept ([The extraction's result](#the-extractions-result)).
    It waited for [measurement_api.md](done/measurement_api.md)'s steps 7 and 8,
    which have since left one deck compiler, so it waits only for steps 4 and 5.
@@ -1626,9 +1636,10 @@ results.
 
 Target and action counts over `//...` and `aquery deps(//...)`, counted before
 step 3 at `origin/main` `fb37a1c97` (step 2.8 merged) and after step 3.7 at
-`origin/main` `4e6f156b1` (step 3.1–3.7, step 2.9–2.17, and step 4.1–4.3a
-merged; solver actions `LedareSimulate` are `map_directory` templates expanded
-at execution and are not counted by `aquery`):
+`origin/main` `4e6f156b1` (step 3.1–3.7, step 2.9–2.14, 2.15a and 2.17, and step
+4.1–4.3a merged, with 2.15b and 2.16 waiting on #125; solver actions
+`LedareSimulate` are `map_directory` templates expanded at execution and are not
+counted by `aquery`):
 
 | What | Before (`fb37a1c97`) | After (`4e6f156b1`) |
 | -- | -- | -- |
@@ -1802,11 +1813,12 @@ layout's tests of the extraction (`//ledare/layout:extraction_fingers_test` to
 fixture PDKs and tools of `//ledare/tests/pdk_packages_test`, `ledare/signoff`'s
 conformance tests and fixture pools, the agreement tests, and every test that
 uses a real PDK, whose package uses the toolbox
-([The user's decisions](#the-users-decisions), 13). Step 4 names two exceptions,
-the spec's conditions and the symmetry calibration, framework code that reads
-the ngspice simulator's configuration or links its compiler. The layout pools'
-planners link the compiler too, but they are the toolbox's own from 2.13, one
-toolbox package depending on another.
+([The user's decisions](#the-users-decisions), 13). Step 4 names one exception,
+the symmetry calibration, framework code that links the ngspice simulator's
+compiler (#158). The spec's conditions read the simulator's configuration in a
+framework format and need none. The layout pools' planners link the compiler
+too, but they are the toolbox's own from 2.13, one toolbox package depending on
+another.
 
 ### The moves
 
@@ -3145,13 +3157,13 @@ PDK's solve program:
 ### What planning reads of the simulator
 
 Step 4 leaves three of Ledare's planners reading the ngspice package's
-configuration or linking its compiler: the spec's conditions and the symmetry
-calibration, framework code and the dependency test's two exceptions, and the
-toolbox's layout pool planners, which link the compiler as one toolbox package
-links another. And the spec report reads the documented matching of
-`Pdk.simulation.mismatch_cells` (`record_chosen` in
-`ledare/spec/runner/report.rs`). Step 6 gives each what it reads in Ledare's
-format:
+configuration or linking its compiler: the spec's conditions, which read the
+simulator's configuration in a framework format; the symmetry calibration,
+framework code and the dependency test's one exception; and the toolbox's layout
+pool planners, which link the compiler as one toolbox package links another. And
+the spec report reads the documented matching of `Pdk.simulation.mismatch_cells`
+(`record_chosen` in `ledare/spec/runner/report.rs`). Step 6 gives each what it
+reads in Ledare's format:
 
 - **A session's samples, the simulator's corners and the matching that its
   models add.** `ledare_pdk` writes, from its simulator's attributes, a small
