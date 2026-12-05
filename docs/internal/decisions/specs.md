@@ -2800,7 +2800,7 @@ the field (a second statement of what the message's type says); the roles taken
 from the description alone (the field's message says it too, and a description
 that disagreed would go unseen).
 
-**A type's repeated quantity parameter is a list of expressions,
+**A type's repeated quantity or number parameter is a list of expressions,
 `samples = [r().max_settling_time]`, each typed in the field's dimension, as a
 repeated role is a list of names, `currents = ["VDD"]`, and a type's singular
 quantity one expression.** The current DAC's CodeTransition reads its error at
@@ -2813,9 +2813,20 @@ a repeated quantity takes as none. The model holds it as an argument's
 `Expressions` (format.proto), which the printer writes as a list; the structure
 refuses one of no expressions, which would print as `[]` and read back as
 `References` of no names, the empty list's one form, so that a model reads back
-as itself. *Rejected:* a parameter for each time (a type's parameters would be
-its uses' counts); a list of quantities written in one string (an expression is
-a value of its own, which reads the requirements, `r().max_settling_time`).
+as itself. A repeated number, a `double`, `float` or integer field, is a list of
+expressions too, `codes = [0, 2047]`, each of dimension `1`, and an integer's
+whole and in its type's range, which the checker holds a constant to and the
+runner every element where it binds it, as a singular integer's: the DAC
+driver's conversions of an ADC built on Ledare take the codes that they find as
+`repeated int32`. *Rejected:* a parameter for each time (a type's parameters
+would be its uses' counts); a list of quantities written in one string (an
+expression is a value of its own, which reads the requirements,
+`r().max_settling_time`); a repeated integer written as a repeated quantity of
+`1`, which the type rounds (the type, not the checker, would refuse a fraction,
+at run, without the file's place); a type's description refused for a parameter
+that a bench can't set (Python callers set every kind, and a bench leaves the
+field at its default); lists of bools and strings, which no type has asked for,
+and a list of strings is a repeated role's.
 
 **The checker checks a bench and a spec that reads it against the descriptors of
 the block's parameters and requirements and of `ledare.Condition`, against each

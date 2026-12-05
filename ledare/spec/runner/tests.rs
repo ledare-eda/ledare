@@ -353,6 +353,8 @@ bench(
             inverted = True,
             scale = 0.1,
             label = "x",
+            codes = [p().ratio, 2],
+            weights = [0.1, 2],
         ),
         "nominal_gain": probe(
             follower,
@@ -1493,6 +1495,33 @@ fn a_calls_parameters_are_its_instances_evaluated() {
     assert_eq!(get("scale"), Some(Field::F32(0.1)));
     assert_eq!(get("label"), Some(Field::String("x".to_string())));
     assert_eq!(get("start"), Some(quantity(&pool, 1.0, "kHz")));
+    // A list of numbers, each of its field's type: the ratio at its
+    // default, 3, and the float nearest 0.1.
+    assert_eq!(
+        get("codes"),
+        Some(Field::List(vec![Field::U32(3), Field::U32(2)]))
+    );
+    assert_eq!(
+        get("weights"),
+        Some(Field::List(vec![Field::F32(0.1), Field::F32(2.0)]))
+    );
+}
+
+#[test]
+fn a_lists_number_is_held_to_its_fields_range_where_it_binds() {
+    let types = [probe(false)];
+    let unsimulated: [String; 0] = [];
+    let bench = BENCH.replace("codes = [p().ratio, 2]", "codes = [2, p().ratio / 2]");
+    assert_ne!(bench, BENCH);
+    let errors =
+        planned_of(&bench, &spec_text(TESTS), &types, 1, &unsimulated).expect_err("a refusal");
+    assert!(
+        errors
+            .iter()
+            .all(|error| error.ends_with(": each of codes is a uint32, a whole number, not 1.5")),
+        "{errors:?}"
+    );
+    assert!(!errors.is_empty());
 }
 
 #[test]

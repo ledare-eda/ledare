@@ -19,7 +19,7 @@ use buffa::MessageField;
 use buffa_descriptor::reflect::{DynamicMessage, ReflectMessageMut, Value as Field};
 use buffa_descriptor::{DescriptorPool, FieldDescriptor, FieldKind, ScalarType, SingularKind};
 use quantity::evaluator::Value;
-use spec_format::model::{Bench, Fixture, Instance, Spec, Test, argument, measure};
+use spec_format::model::{Bench, Expression, Fixture, Instance, Spec, Test, argument, measure};
 use spec_format::{Binds, FieldType, Formulas, MeasurementType, Values, field_type};
 
 use crate::BlockUnderTest;
@@ -402,30 +402,20 @@ fn parameters(
                 let found = evaluated(expression, scope, file)?;
                 Field::Message(quantity(pool, &found)?)
             }
-            (FieldType::Real, Some(argument::Value::Expression(expression))) => {
-                let found = evaluated(expression, scope, file)?;
-                let number = value_in(&found, "1", name)?;
-                match scalar(field) {
-                    // A float field holds the double's nearest float,
-                    // as Python's protobuf stores it.
-                    Some(ScalarType::Float) => Field::F32(number as f32),
-                    _ => Field::F64(number),
+            (
+                field_type @ (FieldType::Real | FieldType::Integer(_)),
+                Some(argument::Value::Expression(expression)),
+            ) => number(field, &field_type, expression, scope, file, name)?,
+            (
+                field_type @ (FieldType::RealList | FieldType::IntegerList(_)),
+                Some(argument::Value::Expressions(expressions)),
+            ) => {
+                let each = format!("each of {name}");
+                let mut numbers = Vec::new();
+                for expression in &expressions.values {
+                    numbers.push(number(field, &field_type, expression, scope, file, &each)?);
                 }
-            }
-            (FieldType::Integer(integer), Some(argument::Value::Expression(expression))) => {
-                let found = evaluated(expression, scope, file)?;
-                let number = value_in(&found, "1", name)?;
-                if let Some(why) = integer.refusal(number) {
-                    return Err(format!("{name} is {}, {why}", integer.name()));
-                }
-                // Whole and within its field's range, which `refusal`
-                // holds it to.
-                match (integer.signed, integer.bits) {
-                    (true, 32) => Field::I32(number as i32),
-                    (true, _) => Field::I64(number as i64),
-                    (false, 32) => Field::U32(number as u32),
-                    (false, _) => Field::U64(number as u64),
-                }
+                Field::List(numbers)
             }
             (FieldType::QuantityList(_), Some(argument::Value::Expressions(expressions))) => {
                 let mut quantities = Vec::new();
@@ -436,11 +426,10 @@ fn parameters(
                 Field::List(quantities)
             }
             // An empty list, which reads as one of names, of none.
-            (FieldType::QuantityList(_), Some(argument::Value::References(none)))
-                if none.names.is_empty() =>
-            {
-                Field::List(Vec::new())
-            }
+            (
+                FieldType::QuantityList(_) | FieldType::RealList | FieldType::IntegerList(_),
+                Some(argument::Value::References(none)),
+            ) if none.names.is_empty() => Field::List(Vec::new()),
             (FieldType::Bool, Some(argument::Value::Flag(flag))) => Field::Bool(flag.value),
             (FieldType::String, Some(argument::Value::Reference(text))) => {
                 Field::String(text.name.clone())
@@ -520,10 +509,45 @@ pub(crate) fn set(message: &mut DynamicMessage, name: &str, value: Field) -> Res
         .map_err(|error| format!("{name}: {error}"))
 }
 
-/// A singular scalar field's type.
+/// A scalar field's type, a repeated one's elements'.
 fn scalar(field: &FieldDescriptor) -> Option<ScalarType> {
     match field.kind() {
-        FieldKind::Singular(SingularKind::Scalar(scalar)) => Some(scalar),
+        FieldKind::Singular(SingularKind::Scalar(scalar))
+        | FieldKind::List(SingularKind::Scalar(scalar)) => Some(scalar),
         _ => None,
     }
+}
+
+/// `expression`, evaluated in `scope`, as the value of `name`, of `field`,
+/// a number (`Real`) or an integer, or of an element of a list of them
+/// (`RealList`, `IntegerList`): of no dimension, and an integer whole and
+/// in its field's range.
+fn number(
+    field: &FieldDescriptor,
+    field_type: &FieldType,
+    expression: &Expression,
+    scope: &Scope,
+    file: &str,
+    name: &str,
+) -> Result<Field, String> {
+    let found = evaluated(expression, scope, file)?;
+    let number = value_in(&found, "1", name)?;
+    let (FieldType::Integer(integer) | FieldType::IntegerList(integer)) = *field_type else {
+        return Ok(match scalar(field) {
+            // A float field holds the double's nearest float, as Python's
+            // protobuf stores it.
+            Some(ScalarType::Float) => Field::F32(number as f32),
+            _ => Field::F64(number),
+        });
+    };
+    if let Some(why) = integer.refusal(number) {
+        return Err(format!("{name} is {}, {why}", integer.name()));
+    }
+    // Whole and within its field's range, which `refusal` holds it to.
+    Ok(match (integer.signed, integer.bits) {
+        (true, 32) => Field::I32(number as i32),
+        (true, _) => Field::I64(number as i64),
+        (false, 32) => Field::U32(number as u32),
+        (false, _) => Field::U64(number as u64),
+    })
 }
