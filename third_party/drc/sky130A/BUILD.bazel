@@ -8,7 +8,7 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//LICENSES:lint.bzl", "license_check")
 load("//third_party/drc:defs.bzl", "drc_check", "drc_config")
-load("//third_party/drc:defs_test.bzl", "top_test")
+load("//third_party/drc:defs_test.bzl", "pdk_files_test", "top_test")
 load("//third_party/drc:licenses.bzl", "MAGIC", "SKY130_DECK", "SKY130_LEDGER", "UPSTREAM_BUGS")
 load("//tools/proto:binary_proto.bzl", "binary_proto")
 
@@ -94,7 +94,20 @@ drc_config(
     own_decks = [":own"],
     package_metadata = SKY130_DECK + ["//third_party/drc:magic_2020"],
     pdk_files = ["@sky130//:sky130A_klayout_drc"],
+    pdk_files_include = [
+        "sky130A/libs.tech/klayout/drc/sky130A_mr.drc",
+    ],
     pdk_root = "@sky130//:PDK_ROOT",
+)
+
+pdk_files_test(
+    name = "drc_config_files_test",
+    exact_paths = [
+        "PDK_ROOT",
+        "sky130A/libs.tech/klayout/drc/sky130A_mr.drc",
+    ],
+    package_metadata = ["//LICENSES:no_source"],
+    target_under_test = ":drc_config",
 )
 
 genrule(

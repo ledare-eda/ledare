@@ -90,6 +90,7 @@ _DEPENDENCY_ATTRS_BY_RULE = {
     "genquery": {"scope"},
     "markdown_links": {"$checker"},
     "native_clippy": {"crate"},
+    "pdk_files_test": {"target_under_test"},
     "proto_lang_toolchain": {"runtime"},
     "test_suite": {"tests"},
     "textproto_headers": {"$checker"},

@@ -20,6 +20,7 @@ from decimal import ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_EVEN, Decimal
 from pathlib import Path
 
 import klayout.db as kdb
+from google.protobuf.message import DecodeError
 from klayout.rdb import RdbItemValue
 
 from third_party.drc import (
@@ -682,7 +683,10 @@ def _output_kinds(
     """
     if path is None:
         return {}
-    table = output_kinds_pb2.OutputKinds.FromString(path.read_bytes())
+    try:
+        table = output_kinds_pb2.OutputKinds.FromString(path.read_bytes())
+    except DecodeError as error:
+        raise ValueError(f"cannot decode output kinds {path}: {error}") from error
     return {
         (output.deck, output.name): (
             output.kind,

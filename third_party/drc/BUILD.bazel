@@ -313,6 +313,7 @@ py_library(
         ":report_py_pb2",
         ":resources",
         ":rules_py_pb2",
+        "//third_party/python:protobuf",
         "@pypi//klayout",
     ],
 )
@@ -321,8 +322,10 @@ py_binary(
     name = "check",
     srcs = ["check.py"],
     deps = [
+        ":decks_py_pb2",
         ":resources",
         ":runner",
+        "//third_party/python:protobuf",
     ],
 )
 

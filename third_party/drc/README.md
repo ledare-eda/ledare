@@ -19,33 +19,36 @@ the layout breaks rules. A tool failure fails the run and produces no report.
 
 ## Running a check
 
-Build a PDK's `drc_config` inputs (or pass your own) and run `:check` from the
-repository root:
+Build a PDK's `drc_config` (for example
+`bazel build //third_party/drc/sky130A:drc_config`, or pass your own files) and
+run `:check` from the repository root:
 
 ```sh
 timeout -k 60 -s INT 3600 bazel run //third_party/drc:check -- \
   --config=bazel-bin/third_party/drc/sky130A/decks.binpb \
   --output-kinds=bazel-bin/third_party/drc/sky130A/output_kinds.binpb \
   --pdk-root=/path/to/pdk_root \
-  --package-root=. \
+  --package-root=third_party/drc \
   --gds=/path/to/layout.gds --top=my_cell \
   --report=/path/to/report.binpb --files=/path/to/native_reports
 ```
 
 `--config` is the compiled `drc.Decks` binary proto. `--output-kinds` is
 optional and supplies the compiled `drc.OutputKinds` classification table.
-`--pdk-root` is the directory that deck `pdk_relative` paths are resolved
-against (required when any selected deck uses `pdk_relative`). `--package-root`
-is the base directory for `package_relative` paths (default `.`). `--top` is
-optional: without it, the program checks the GDS's one top cell, and refuses a
-GDS of none or of several, exiting with 2 before any deck runs. The decks check
-a GDS of one top cell, whichever `--top` names. `--files` is optional. It keeps
-each KLayout deck's native `.lyrdb` report, named by the deck's configuration
-ID. Paths on the command line are relative to the calling directory. A completed
-check exits with 0, including on violations; a tool or input failure exits with
-2\. Read each reported output's kind and purposes to distinguish mandatory-rule
-findings from guidelines. The CLI prints rule violations and guideline findings
-as separate totals.
+`--pdk-root` is the directory that PDK deck paths (`deck` and Magic setup) are
+resolved against (required when any selected deck reads from the PDK; no
+default). `--package-root` is the directory that `package_deck` paths are
+resolved against (required when any selected deck uses `package_deck`; no
+default; `third_party/drc` from the repository root). `--top` is optional:
+without it, the program checks the GDS's one top cell, and refuses a GDS of none
+or of several, exiting with 2 before any deck runs. The decks check a GDS of one
+top cell, whichever `--top` names. `--files` is optional. It keeps each KLayout
+deck's native `.lyrdb` report, named by the deck's configuration ID. Paths on
+the command line are relative to the calling directory. A completed check exits
+with 0, including on violations; a tool or input failure exits with 2. Read each
+reported output's kind and purposes to distinguish mandatory-rule findings from
+guidelines. The CLI prints rule violations and guideline findings as separate
+totals.
 
 On either PDK, `--decks=rules` runs the pinned PDK decks and the package's
 rule-gap deck, while `--decks=guidelines` runs only the package's guideline

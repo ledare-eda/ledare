@@ -8,6 +8,7 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//LICENSES:lint.bzl", "license_check")
 load("//third_party/drc:defs.bzl", "drc_config")
+load("//third_party/drc:defs_test.bzl", "pdk_files_test")
 load("//third_party/drc:licenses.bzl", "GF_DECK", "GF_LEDGER", "MAGIC", "UPSTREAM_BUGS")
 load("//tools/proto:binary_proto.bzl", "binary_proto")
 
@@ -83,7 +84,29 @@ drc_config(
     own_decks = [":own"],
     package_metadata = GF_DECK,
     pdk_files = ["@gf180mcu//:gf180mcuD_klayout_drc"],
+    pdk_files_include = [
+        "gf180mcuD/libs.tech/klayout/tech/drc/gf180mcu.drc",
+        "gf180mcuD/libs.tech/klayout/tech/drc/*.rb",
+        "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/*.rb",
+    ],
     pdk_root = "@gf180mcu//:PDK_ROOT",
+)
+
+pdk_files_test(
+    name = "drc_config_files_test",
+    allowed_extensions = [
+        ".drc",
+        ".rb",
+    ],
+    forbidden_basenames = ["README.md"],
+    package_metadata = ["//LICENSES:no_source"],
+    required_paths = [
+        "PDK_ROOT",
+        "gf180mcuD/libs.tech/klayout/tech/drc/gf180mcu.drc",
+        "gf180mcuD/libs.tech/klayout/tech/drc/rule_framework.rb",
+        "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/metal.rb",
+    ],
+    target_under_test = ":drc_config",
 )
 
 genrule(

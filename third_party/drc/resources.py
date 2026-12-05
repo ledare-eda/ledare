@@ -10,6 +10,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from google.protobuf.message import DecodeError
 from python.runfiles import runfiles
 
 from third_party.drc import decks_pb2
@@ -81,7 +82,10 @@ def validate(config: decks_pb2.Decks) -> None:
 
 def load_configuration(path: Path) -> decks_pb2.Decks:
     """Read and validate a compiled `drc.Decks` binary proto from `path`."""
-    config = decks_pb2.Decks.FromString(path.read_bytes())
+    try:
+        config = decks_pb2.Decks.FromString(path.read_bytes())
+    except DecodeError as error:
+        raise ValueError(f"cannot decode DRC configuration {path}: {error}") from error
     validate(config)
     return config
 

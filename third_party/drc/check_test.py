@@ -156,6 +156,94 @@ class RefusedTest(unittest.TestCase):
         self.assertEqual(status, 2)
         self.assertIn("package deck needs a package root", said)
 
+    def test_report_cannot_overwrite_inputs(self) -> None:
+        where = Path(tempfile.mkdtemp(dir=os.environ.get("TEST_TMPDIR")))
+        gds = _gds(where, ["top"])
+        gds_bytes = gds.read_bytes()
+        pdk_root = where / "pdk"
+        pdk_deck = pdk_root / "sample_pdk/main.drc"
+        pdk_deck.parent.mkdir(parents=True, exist_ok=True)
+        pdk_deck.write_text("# pdk deck\n")
+        package_root = where / "pkg"
+        own_deck = package_root / "sample_pdk/own.drc"
+        section_deck = package_root / "sample_pdk/sections/sec.drc"
+        section_deck.parent.mkdir(parents=True, exist_ok=True)
+        own_deck.write_text("# own deck\n")
+        section_deck.write_text("# section deck\n")
+        output_kinds = where / "output_kinds.binpb"
+        output_kinds.write_bytes(b"")
+
+        config = decks_pb2.Decks(pdk="sample_pdk")
+        config.decks.add(id="klayout_drc").klayout_drc.deck = "sample_pdk/main.drc"
+        config.decks.add(id="own").klayout_drc.package_deck = "sample_pdk/own.drc"
+        config_path = where / "decks.binpb"
+        config_bytes = config.SerializeToString(deterministic=True)
+        config_path.write_bytes(config_bytes)
+
+        config_symlink = where / "decks_link.binpb"
+        config_symlink.symlink_to(config_path)
+        config_hardlink = where / "decks_hardlink.binpb"
+        os.link(config_path, config_hardlink)
+        kinds_hardlink = where / "output_kinds_hardlink.binpb"
+        os.link(output_kinds, kinds_hardlink)
+
+        cases = [
+            ("gds", gds, gds, gds_bytes),
+            ("config", config_path, config_path, config_bytes),
+            ("config_symlink", config_symlink, config_path, config_bytes),
+            ("config_hardlink", config_hardlink, config_path, config_bytes),
+            ("output_kinds", output_kinds, output_kinds, b""),
+            ("output_kinds_hardlink", kinds_hardlink, output_kinds, b""),
+            ("pdk_deck", pdk_deck, pdk_deck, b"# pdk deck\n"),
+            ("own_deck", own_deck, own_deck, b"# own deck\n"),
+            ("section_deck", section_deck, section_deck, b"# section deck\n"),
+        ]
+        for name, report_path, target, expected in cases:
+            with self.subTest(case=name):
+                stderr = io.StringIO()
+                with (
+                    contextlib.redirect_stderr(stderr),
+                    contextlib.redirect_stdout(io.StringIO()),
+                ):
+                    status = drc_check.main(
+                        [
+                            f"--config={config_path}",
+                            f"--output-kinds={output_kinds}",
+                            f"--pdk-root={pdk_root}",
+                            f"--package-root={package_root}",
+                            f"--gds={gds}",
+                            f"--report={report_path}",
+                        ]
+                    )
+                self.assertEqual(status, 2)
+                self.assertIn("must not overwrite", stderr.getvalue())
+                self.assertTrue(target.exists())
+                self.assertEqual(target.read_bytes(), expected)
+
+    def test_malformed_config_and_output_kinds_exit_2(self) -> None:
+        where = Path(tempfile.mkdtemp(dir=os.environ.get("TEST_TMPDIR")))
+        gds = _gds(where, ["top"])
+        bad_config = where / "corrupt_decks.binpb"
+        bad_config.write_bytes(b"\xff\xff\xff\xff")
+        status, said = _main(where, bad_config, gds)
+        self.assertEqual(status, 2)
+        self.assertIn(str(bad_config), said)
+        self.assertFalse((where / "report.binpb").exists())
+
+        good_config = _config_file(where, package_deck=False)
+        bad_kinds = where / "corrupt_output_kinds.binpb"
+        bad_kinds.write_bytes(b"\xff\xff\xff\xff")
+        status, said = _main(where, good_config, gds, f"--output-kinds={bad_kinds}")
+        self.assertEqual(status, 2)
+        self.assertIn(str(bad_kinds), said)
+        self.assertFalse((where / "report.binpb").exists())
+
+        missing_config = where / "missing_decks.binpb"
+        status, said = _main(where, missing_config, gds)
+        self.assertEqual(status, 2)
+        self.assertIn(str(missing_config), said)
+        self.assertFalse((where / "report.binpb").exists())
+
 
 def _main(where: Path, config: Path, gds: Path, *more: str) -> tuple[int, str]:
     report = where / "report.binpb"
