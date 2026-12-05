@@ -204,8 +204,8 @@ fn a_narrow_corner_overlap_is_measured() {
             .unwrap_or_else(|e| panic!("{b:?}: {e:?}"));
         let net = built.iter().find(|n| n.net == "a").expect("net a");
         let diagonals: Vec<Span> = (net.sections.iter())
-            .filter(|s| s.layer == "m1" && matches!(s.span, Span::Diagonal { .. }))
-            .map(|s| s.span)
+            .filter(|s| s.layer == "m1" && matches!(s.span(), Span::Diagonal { .. }))
+            .map(Section::span)
             .collect();
         match expected_diagonal {
             Some(expected) => assert_eq!(diagonals, vec![expected], "{b:?}"),
@@ -237,7 +237,7 @@ fn who_holds_a_cross_section_and_a_cut() {
     let cell = sketch.cell(&tech, &[]).expect("the cell");
     let drawn = Drawn::of(&network, &cell, &held);
     let by_place: Vec<(f64, Holder)> = (network.sections.iter())
-        .filter_map(|s| match s.span {
+        .filter_map(|s| match s.span() {
             Span::Axis {
                 axis: Axis::X, at, ..
             } if s.layer == "m1" => Some((at, drawn.holder(s))),
@@ -416,7 +416,7 @@ fn each_piece_is_meshed_on_its_own_edges() {
                 if !(wire.y0 as f64 <= y && y <= wire.y1 as f64) {
                     return None;
                 }
-                match s.span {
+                match s.span() {
                     Span::Axis {
                         axis,
                         at,

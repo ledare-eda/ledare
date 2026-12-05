@@ -459,42 +459,9 @@ impl StripBvh {
         &self.leaf_items[node.start as usize..(node.start + node.len) as usize]
     }
 
-    pub(crate) fn overlaps_scaled(
+    fn any_matching_bfs(
         &self,
-        qx0: i128,
-        qy0: i128,
-        qx1: i128,
-        qy1: i128,
-        sh: u32,
-    ) -> bool {
-        if self.nodes.is_empty() {
-            return false;
-        }
-        let mut stack = Vec::with_capacity(64);
-        stack.push(0usize);
-        while let Some(idx) = stack.pop() {
-            let node = &self.nodes[idx];
-            if !node.bbox.overlaps_scaled(qx0, qy0, qx1, qy1, sh) {
-                continue;
-            }
-            if node.is_leaf {
-                return true;
-            }
-            self.push_children(node, &mut stack);
-        }
-        false
-    }
-
-    /// Level-by-level BFS overlap check charging each expanded level's total
-    /// child count together so visit counts and refusal thresholds stay
-    /// invariant under reflection and rotation regardless of child order.
-    pub(crate) fn overlaps_scaled_budgeted(
-        &self,
-        qx0: i128,
-        qy0: i128,
-        qx1: i128,
-        qy1: i128,
-        sh: u32,
+        pred: impl Fn(&StripBvhNode) -> bool,
         work_left: &mut usize,
     ) -> Result<bool, ()> {
         if self.nodes.is_empty() {
@@ -504,7 +471,7 @@ impl StripBvh {
             return Err(());
         }
         let root = &self.nodes[0];
-        if !root.bbox.overlaps_scaled(qx0, qy0, qx1, qy1, sh) {
+        if !pred(root) {
             return Ok(false);
         }
         if root.is_leaf {
@@ -524,7 +491,7 @@ impl StripBvh {
                 let slice = &self.child_pool[node.start as usize..(node.start + node.len) as usize];
                 for &child in slice {
                     let cn = &self.nodes[child];
-                    if cn.bbox.overlaps_scaled(qx0, qy0, qx1, qy1, sh) {
+                    if pred(cn) {
                         if cn.is_leaf {
                             found_leaf = true;
                         } else if !found_leaf {
@@ -541,10 +508,29 @@ impl StripBvh {
         Ok(false)
     }
 
-    /// Returns `true` iff any strip strictly overlapping `[qx0, qx1] × [qy0, qy1]`
-    /// (in `2^-sh` scaled units) has width strictly less than `limit_scaled / 2^sh`,
-    /// pruning entire subtrees whose `min_width << sh >= limit_scaled` in `O(1)`.
-    pub(crate) fn has_width_below_scaled(
+    /// Level-by-level BFS overlap check charging each expanded level's total
+    /// child count together so visit counts and refusal thresholds stay
+    /// invariant under reflection and rotation regardless of child order.
+    pub(crate) fn overlaps_scaled_budgeted(
+        &self,
+        qx0: i128,
+        qy0: i128,
+        qx1: i128,
+        qy1: i128,
+        sh: u32,
+        work_left: &mut usize,
+    ) -> Result<bool, ()> {
+        self.any_matching_bfs(
+            |node| node.bbox.overlaps_scaled(qx0, qy0, qx1, qy1, sh),
+            work_left,
+        )
+    }
+
+    /// Level-by-level BFS width-threshold check charging each expanded level's
+    /// total child count together so visit counts and refusal thresholds stay
+    /// invariant under reflection and rotation regardless of child order.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn has_width_below_scaled_budgeted(
         &self,
         qx0: i128,
         qy0: i128,
@@ -552,25 +538,61 @@ impl StripBvh {
         qy1: i128,
         sh: u32,
         limit_scaled: i128,
-    ) -> bool {
-        if self.nodes.is_empty() {
-            return false;
-        }
-        let mut stack = Vec::with_capacity(64);
-        stack.push(0usize);
-        while let Some(idx) = stack.pop() {
-            let node = &self.nodes[idx];
-            if (node.min_width << sh) >= limit_scaled
-                || !node.bbox.overlaps_scaled(qx0, qy0, qx1, qy1, sh)
-            {
-                continue;
-            }
-            if node.is_leaf {
-                return true;
-            }
-            self.push_children(node, &mut stack);
-        }
-        false
+        work_left: &mut usize,
+    ) -> Result<bool, ()> {
+        self.any_matching_bfs(
+            |node| {
+                (node.min_width << sh) < limit_scaled
+                    && node.bbox.overlaps_scaled(qx0, qy0, qx1, qy1, sh)
+            },
+            work_left,
+        )
+    }
+
+    /// Level-by-level BFS check of whether a positive-length stretch of
+    /// `{x = x_s} × (y0_s, y1_s)` lies strictly inside `U` (called on the
+    /// `H_strips` BVH), charging each expanded level's child count together.
+    pub(crate) fn crosses_vertical_edge_scaled_budgeted(
+        &self,
+        x_s: i128,
+        y0_s: i128,
+        y1_s: i128,
+        sh: u32,
+        work_left: &mut usize,
+    ) -> Result<bool, ()> {
+        self.any_matching_bfs(
+            |node| {
+                let b = node.bbox;
+                (b.x0 << sh) < x_s
+                    && x_s < (b.x1 << sh)
+                    && (b.y0 << sh) < y1_s
+                    && y0_s < (b.y1 << sh)
+            },
+            work_left,
+        )
+    }
+
+    /// Level-by-level BFS check of whether a positive-length stretch of
+    /// `(x0_s, x1_s) × {y = y_s}` lies strictly inside `U` (called on the
+    /// `V_strips` BVH), charging each expanded level's child count together.
+    pub(crate) fn crosses_horizontal_edge_scaled_budgeted(
+        &self,
+        y_s: i128,
+        x0_s: i128,
+        x1_s: i128,
+        sh: u32,
+        work_left: &mut usize,
+    ) -> Result<bool, ()> {
+        self.any_matching_bfs(
+            |node| {
+                let b = node.bbox;
+                (b.y0 << sh) < y_s
+                    && y_s < (b.y1 << sh)
+                    && (b.x0 << sh) < x1_s
+                    && x0_s < (b.x1 << sh)
+            },
+            work_left,
+        )
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -608,70 +630,6 @@ impl StripBvh {
             }
         }
         true
-    }
-
-    /// True iff a positive-length stretch of `{x = x_s} × (y0_s, y1_s)` lies
-    /// strictly inside `U` (called on `H_strips` BVH).
-    pub(crate) fn crosses_vertical_edge_scaled(
-        &self,
-        x_s: i128,
-        y0_s: i128,
-        y1_s: i128,
-        sh: u32,
-    ) -> bool {
-        if self.nodes.is_empty() {
-            return false;
-        }
-        let mut stack = Vec::with_capacity(64);
-        stack.push(0usize);
-        while let Some(idx) = stack.pop() {
-            let node = &self.nodes[idx];
-            let b = node.bbox;
-            if !((b.x0 << sh) < x_s
-                && x_s < (b.x1 << sh)
-                && (b.y0 << sh) < y1_s
-                && y0_s < (b.y1 << sh))
-            {
-                continue;
-            }
-            if node.is_leaf {
-                return true;
-            }
-            self.push_children(node, &mut stack);
-        }
-        false
-    }
-
-    /// True iff a positive-length stretch of `(x0_s, x1_s) × {y = y_s}` lies
-    /// strictly inside `U` (called on `V_strips` BVH).
-    pub(crate) fn crosses_horizontal_edge_scaled(
-        &self,
-        y_s: i128,
-        x0_s: i128,
-        x1_s: i128,
-        sh: u32,
-    ) -> bool {
-        if self.nodes.is_empty() {
-            return false;
-        }
-        let mut stack = Vec::with_capacity(64);
-        stack.push(0usize);
-        while let Some(idx) = stack.pop() {
-            let node = &self.nodes[idx];
-            let b = node.bbox;
-            if !((b.y0 << sh) < y_s
-                && y_s < (b.y1 << sh)
-                && (b.x0 << sh) < x1_s
-                && x0_s < (b.x1 << sh))
-            {
-                continue;
-            }
-            if node.is_leaf {
-                return true;
-            }
-            self.push_children(node, &mut stack);
-        }
-        false
     }
 
     /// Level-by-level BFS check of whether exact piece-local doubled integer
@@ -1414,6 +1372,19 @@ fn merge_collinear_segs(mut segs: Vec<(i128, i128, i128)>) -> Vec<SegItem> {
 }
 
 impl BoundaryBvh {
+    /// Worst-case `D_4`-invariant query work bound (`sum depth^2` across
+    /// active levels strictly below `max_level_exclusive`).
+    pub(crate) fn any_query_work_bound(&self, max_level_exclusive: u8) -> usize {
+        let mut work = 0usize;
+        for (lvl, tree) in &self.levels {
+            if *lvl < max_level_exclusive && !tree.segs.is_empty() {
+                let d = tree.depth.max(1);
+                work = work.saturating_add(d.saturating_mul(d));
+            }
+        }
+        work
+    }
+
     /// Builds a pair of `BoundaryBvh` trees (vertical + horizontal) after
     /// merging collinear segments and checking their combined exact slot
     /// demand against `slots_left` before allocating either tree.
@@ -1836,63 +1807,71 @@ impl Point2dBvh {
         &self.leaf_items[node.start as usize..(node.start + node.len) as usize]
     }
 
-    /// True iff any point lies inside the open box `(qx0, qx1) × (qy0, qy1)`
-    /// (points scaled by `1 << point_shift`, e.g. `point_shift = sh` for nm
-    /// points or `sh - 1` for doubled-integer points).
-    pub(crate) fn any_in_open_scaled(
+    /// Budgeted level-by-level BFS check of whether any point lies inside the
+    /// open box `(qx0, qx1) × (qy0, qy1)` (points scaled by `1 << point_shift`),
+    /// charging each expanded level's total child count together so visit
+    /// counts stay invariant under `D_4` symmetries.
+    pub(crate) fn any_in_open_scaled_budgeted(
         &self,
         qx0: i128,
         qy0: i128,
         qx1: i128,
         qy1: i128,
         point_shift: u32,
-    ) -> bool {
+        work_left: &mut usize,
+    ) -> Result<bool, ()> {
         if self.nodes.is_empty() {
-            return false;
+            return Ok(false);
         }
-        let mut stack = Vec::with_capacity(64);
-        stack.push(0usize);
-        while let Some(idx) = stack.pop() {
-            let n = &self.nodes[idx];
-            if !((n.x1 << point_shift) > qx0
+        if !charge_budget(work_left, 1) {
+            return Err(());
+        }
+        let matches = |n: &Point2dNode| {
+            (n.x1 << point_shift) > qx0
                 && (n.x0 << point_shift) < qx1
                 && (n.y1 << point_shift) > qy0
-                && (n.y0 << point_shift) < qy1)
-            {
-                continue;
-            }
-            if n.is_leaf {
-                return true;
-            }
-            self.push_children(n, &mut stack);
+                && (n.y0 << point_shift) < qy1
+        };
+        let root = &self.nodes[0];
+        if !matches(root) {
+            return Ok(false);
         }
-        false
+        if root.is_leaf {
+            return Ok(true);
+        }
+        let mut level = vec![0usize];
+        let mut next = Vec::new();
+        while !level.is_empty() {
+            let children_total: usize = level.iter().map(|&idx| self.nodes[idx].len as usize).sum();
+            if !charge_budget(work_left, children_total) {
+                return Err(());
+            }
+            next.clear();
+            let mut found_leaf = false;
+            for &idx in &level {
+                let node = &self.nodes[idx];
+                let slice = &self.child_pool[node.start as usize..(node.start + node.len) as usize];
+                for &child in slice {
+                    let cn = &self.nodes[child];
+                    if matches(cn) {
+                        if cn.is_leaf {
+                            found_leaf = true;
+                        } else if !found_leaf {
+                            next.push(child);
+                        }
+                    }
+                }
+            }
+            if found_leaf {
+                return Ok(true);
+            }
+            std::mem::swap(&mut level, &mut next);
+        }
+        Ok(false)
     }
 
-    /// Collects every point inside the closed box `[qx0, qx1] × [qy0, qy1]`.
-    pub(crate) fn collect_in_closed_scaled(
-        &self,
-        qx0: i128,
-        qy0: i128,
-        qx1: i128,
-        qy1: i128,
-        point_shift: u32,
-        out: &mut Vec<usize>,
-    ) {
-        let mut unlimited = usize::MAX;
-        let _ = self.collect_in_closed_scaled_budgeted(
-            qx0,
-            qy0,
-            qx1,
-            qy1,
-            point_shift,
-            out,
-            &mut unlimited,
-        );
-    }
-
-    /// Budgeted variant of [`Self::collect_in_closed_scaled`]; returns `false`
-    /// if `visits_left` is exhausted during traversal.
+    /// Collects every point inside the closed box `[qx0, qx1] × [qy0, qy1]`,
+    /// returning `false` if `visits_left` is exhausted during traversal.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn collect_in_closed_scaled_budgeted(
         &self,

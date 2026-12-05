@@ -1348,6 +1348,61 @@ impl LocalCellBvh {
         Ok(())
     }
 
+    /// Visit-only counterpart of [`Self::collect_overlapping_budgeted`]: charges
+    /// the exact same BFS traversal and leaf candidate inspection costs against
+    /// `visits_left` without allocating or collecting cell indices.
+    pub(crate) fn count_overlapping_visits_budgeted(
+        &self,
+        query: &[f64; 4],
+        visits_left: &mut usize,
+    ) -> bool {
+        if self.nodes.is_empty() {
+            return true;
+        }
+        if *visits_left == 0 {
+            return false;
+        }
+        *visits_left -= 1;
+        let mut level = vec![0usize];
+        while !level.is_empty() {
+            let mut leaf_extra = 0usize;
+            let mut next_count = 0usize;
+            for &idx in &level {
+                let node = &self.nodes[idx];
+                if !f64_boxes_overlap(&node.bbox, query) {
+                    continue;
+                }
+                if node.is_leaf {
+                    leaf_extra = leaf_extra.saturating_add((node.len as usize).saturating_sub(1));
+                } else {
+                    next_count = next_count.saturating_add(node.len as usize);
+                }
+            }
+            if leaf_extra > *visits_left {
+                *visits_left = 0;
+                return false;
+            }
+            *visits_left -= leaf_extra;
+            if next_count == 0 {
+                break;
+            }
+            if next_count > *visits_left {
+                *visits_left = 0;
+                return false;
+            }
+            *visits_left -= next_count;
+            let mut next = Vec::with_capacity(next_count);
+            for &idx in &level {
+                let node = &self.nodes[idx];
+                if !node.is_leaf && f64_boxes_overlap(&node.bbox, query) {
+                    self.push_children(node, &mut next);
+                }
+            }
+            level = next;
+        }
+        true
+    }
+
     /// Collects cells overlapping `line.query` whose closure may intersect the
     /// diagonal line `line` via level-by-level BFS, charging every depth level
     /// and leaf batch via `charge` before appending to `out` or materializing

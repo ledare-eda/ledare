@@ -1680,7 +1680,7 @@ fn fixed_offset_poly_sampling_continuity_and_neumann_boundary() {
         .iter()
         .find(|se| {
             matches!(
-                n_nets[0].sections[se.section].span,
+                n_nets[0].sections[se.section].span(),
                 Span::Axis {
                     axis: Axis::X,
                     at,

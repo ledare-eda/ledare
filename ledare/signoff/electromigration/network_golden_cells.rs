@@ -165,7 +165,7 @@ fn network_lines(n: &Network) -> Vec<String> {
         ));
     }
     for s in &n.sections {
-        match s.span {
+        match s.span() {
             Span::Axis {
                 axis,
                 at,

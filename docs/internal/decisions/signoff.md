@@ -5092,27 +5092,35 @@ and 270° concave corners) under explicit pre-allocation budgets
   piece-centered `f64` coordinates (including midpoint-anchored `LocalDiagLine`
   predicates) and order-independent sort work accounting, keeping tree
   structure, visited-node counts, and budget refusals symmetric across rotations
-  and reflections. `build_piece_union` evaluates both horizontal and transposed
-  vertical union sweeps symmetrically against copies of the caller's
-  `DiagonalBudget` (checking minimum sweep entry charges before allocating the
-  transposed copy, combining refusals with a total commutative tie-breaker so
-  refusal details stay transpose-invariant, and returning an empty union for
-  degenerate zero-area inputs so standalone `meshed` returns an empty zero-cell
-  mesh after size and aspect validation while deduplicating and metering
-  standalone cut-to-cell attachment against `MOST_ENTRIES`), merging each
-  `y`-level's `+1` and `-1` intervals into disjoint query spans, querying exact
+  and reflections. `build_piece_union` runs both horizontal and transposed
+  vertical union sweeps against the caller's single `DiagonalBudget` (never
+  exceeding `1x` caller work, charging event endpoint lookups before reserving
+  event storage, checking minimum sweep entry charges before allocating the
+  transposed copy, normalizing step exhaustion so refusal details stay invariant
+  across all eight `D_4` orientations and transpositions, and returning an empty
+  union for degenerate zero-area inputs so standalone `meshed` returns an empty
+  zero-cell mesh after size and aspect validation while deduplicating and
+  metering standalone cut-to-cell attachment against `MOST_ENTRIES` with
+  `D_4`-invariant visit precedence over contact caps), merging each `y`-level's
+  `+1` and `-1` intervals into disjoint query spans, querying exact
   uncovered-run counts in `O(log N)` from segment-tree run summaries and
   charging their emission cost before traversing subtrees or growing flip
   buffers, so buried shapes and bridged comb teeth perform zero unpaid
-  traversal. Feature preparation (`build_piece_features`) deduplicates
-  piece-overlapping cuts, faces, and pin exits before querying level-by-level
-  BFS strip-BVH overlaps (picking the smaller of `H_strips`/`V_strips` or
-  querying both on ties) under `MOST_QUADTREE_NODES`, and pre-budgets all
-  compact `u32`-indexed range-segment trees (`BoundaryBvh`: `v_clip_edges`,
-  `h_clip_edges`, `cut_left_edges`, `cut_right_edges`, `cut_bottom_edges`,
-  `cut_top_edges`, `v_face_edges`, `h_face_edges`) against
-  `MOST_BOUNDARY_INDEX_ENTRIES` before allocating. Empty nodes disjoint from `U`
-  are discarded immediately via `H_strips`. Intersecting nodes with `H > h_fine`
+  traversal. Feature preparation (`build_piece_features`) charges
+  `D_4`-invariant strip-BVH, edge, and concave setup work before building
+  `StripBvh` or collecting critical coordinates, deduplicates piece-overlapping
+  cuts, faces, and pin exits before querying level-by-level BFS strip-BVH
+  overlaps (picking the smaller of `H_strips`/`V_strips` or querying both on
+  ties) under `MOST_QUADTREE_NODES`, and pre-budgets all compact `u32`-indexed
+  range-segment trees (`BoundaryBvh`: `v_clip_edges`, `h_clip_edges`,
+  `cut_left_edges`, `cut_right_edges`, `cut_bottom_edges`, `cut_top_edges`,
+  `v_face_edges`, `h_face_edges`) against `MOST_BOUNDARY_INDEX_ENTRIES` before
+  allocating. Top-down quadtree refinement, pin-exit refinement, multi-pin
+  bisection, pin-`Face` isolation, and 2:1 balancing meter every `StripBvh`,
+  `Point2dBvh`, and `BoundaryBvh` query against `MOST_QUADTREE_NODES` using
+  level-by-level `D_4`-symmetric BFS and `D_4`-invariant `O(log^2 N)` range-tree
+  work bounds; empty nodes disjoint from `U` are discarded immediately via the
+  smaller of `H_strips`/`V_strips`. Intersecting nodes with `H > h_fine`
   subdivide when `H > h_coarse = 2^K * h_fine`, when `w_local(Q) < W_FACTOR * H`
   (queried symmetrically from `H_strips` and `V_strips` BVHs annotated with
   subtree minimum strip width), or within fixed physical halos: `h_fine` around

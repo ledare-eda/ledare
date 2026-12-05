@@ -6303,4 +6303,46 @@ fn wire_grouping_preserves_exact_longitudinal_coord_past_2_53() {
         wires_with_budget(&zero_net, &[0, 1], &zero_drawn, 0),
         Err(Raised::Memory(ref msg)) if msg.contains("operation budget")
     ));
+
+    // 5. Mutating a meshed section's span via `set_span` clears any cached
+    //    exact coordinate so `middle()`, `crosses()`, and `wires()` stay
+    //    synchronized.
+    let mut edited = exact_sec(4, 0, 1, 0, 4);
+    assert_eq!(edited.middle().0, 4.0);
+    edited.set_span(Span::Axis {
+        axis: Axis::X,
+        at: 12.0,
+        low: 0,
+        high: 4,
+    });
+    assert_eq!(edited.middle().0, 12.0);
+    let bar_left = rect(0, 0, 8, 4);
+    let bar_right = rect(10, 0, 16, 4);
+    assert!(!crosses(&edited, &bar_left));
+    assert!(crosses(&edited, &bar_right));
+    let edit_cell = Cell {
+        shapes: vec![
+            crate::Shape {
+                layer: "m1".into(),
+                rect: bar_left,
+                net: "a".into(),
+            },
+            crate::Shape {
+                layer: "m1".into(),
+                rect: bar_right,
+                net: "a".into(),
+            },
+        ],
+        pins: Vec::new(),
+        faces: Vec::new(),
+    };
+    let edit_net = Network {
+        net: "a".to_string(),
+        shapes: vec![("m1".to_string(), vec![0, 1])],
+        sections: vec![edited, exact_sec(4, 0, 1, 0, 4), exact_sec(14, 0, 1, 0, 4)],
+        ..Default::default()
+    };
+    let edit_drawn = Drawn::of(&edit_net, &edit_cell, &[]);
+    let edit_groups = wires(&edit_net, &[0, 1, 2], &edit_drawn).expect("wires");
+    assert_eq!(edit_groups, vec![vec![0, 2], vec![1]]);
 }

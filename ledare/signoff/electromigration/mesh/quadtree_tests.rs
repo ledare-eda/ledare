@@ -6248,6 +6248,29 @@ fn build_piece_features_charges_input_len_before_scanning_or_reserving() {
     let many_rects = vec![rect(2, 2, 4, 4); 200];
     let many_pins = vec![(10i128, 10i128); 200];
 
+    // 0. Zero work budget must refuse immediately on a nonempty union before
+    //    building `StripBvh` or collecting critical coordinates, even with no
+    //    cuts, faces, or pins.
+    let mut zero_work = 0usize;
+    let mut zero_slots = crate::mesh::strip_bvh::MOST_BOUNDARY_INDEX_ENTRIES;
+    assert!(matches!(
+        super::build_piece_features_with_budgets(
+            &union,
+            &[],
+            &[],
+            &[],
+            dyadic_int(10),
+            3,
+            1,
+            &mut zero_work,
+            &mut zero_slots,
+        ),
+        Err(crate::mesh::MeshError::Memory(
+            crate::mesh::MeshMemoryError::QuadtreeNodes { .. }
+        ))
+    ));
+    assert_eq!(zero_work, 0);
+
     for (cuts, faces, pins) in [
         (&many_rects[..], &[][..], &[][..]),
         (&[][..], &many_rects[..], &[][..]),
@@ -6782,4 +6805,79 @@ fn standalone_meshed_deduplicates_and_meters_cut_attachment() {
         matches!(err_visits, Raised::Memory(ref msg) if msg.contains("standalone cut attachment") && msg.contains("spatial visits")),
         "unexpected visit refusal: {err_visits:?}"
     );
+
+    // 3. Reflection invariance of refusal category (`spatial visits` vs
+    //    `cut-cell contacts`): an unbounded square `(0, 0, 8, 8)` with one
+    //    overlapping cut and one outside cut must choose identical refusal
+    //    categories before and after X-reflection at both tight visit limit 5
+    //    (visits wins) and visit limit 6 (contacts wins).
+    let sq_orig = [rect(0, 0, 8, 8)];
+    let cuts_orig = [rect(0, 0, 8, 8), rect(-20, 0, -19, 1)];
+    let sq_refl = [rect(-8, 0, 0, 8)];
+    let cuts_refl = [rect(-8, 0, 0, 8), rect(19, 0, 20, 1)];
+    for (v_lim, expected_kind) in [(5usize, "spatial visits"), (6usize, "cut-cell contacts")] {
+        for (label, sq, cs) in [
+            ("orig", &sq_orig[..], &cuts_orig[..]),
+            ("refl", &sq_refl[..], &cuts_refl[..]),
+        ] {
+            let mut b = DiagonalBudget::default();
+            let err = crate::mesh::meshed_with_sections_and_limits(
+                sq,
+                MeshSize::Unbounded,
+                3.0,
+                cs,
+                MOST_CELLS,
+                true,
+                &mut b,
+                v_lim,
+                0,
+            )
+            .expect_err("zero contact cap or tight visit cap must refuse");
+            assert!(
+                matches!(err, Raised::Memory(ref msg) if msg.contains(expected_kind)),
+                "{label} at v_lim={v_lim}: expected {expected_kind}, got {err:?}"
+            );
+        }
+    }
+
+    // 4. Top-down quadtree refinement meters `StripBvh` overlap and width
+    //    queries even when a piece has zero pins or faces.
+    let l_piece = [rect(0, 0, 64, 8), rect(0, 8, 8, 64)];
+    let l_union = build_piece_union(&l_piece, &mut DiagonalBudget::default()).expect("L union");
+    let l_features =
+        build_piece_features(&l_union, &[], &[], &[], dyadic_int(4), 3, 2).expect("L features");
+    let mut full_work = super::MOST_QUADTREE_NODES;
+    super::build_quadtree_with_isolation_work(
+        &l_union,
+        &l_features,
+        dyadic_int(4),
+        3.0,
+        MOST_CELLS,
+        3,
+        None,
+        &mut full_work,
+    )
+    .expect("L quadtree succeeds");
+    let top_down_spent = super::MOST_QUADTREE_NODES - full_work;
+    assert!(
+        top_down_spent > 10,
+        "expected metered top-down StripBvh work, got {top_down_spent}"
+    );
+    let mut tight_work = top_down_spent - 1;
+    assert!(matches!(
+        super::build_quadtree_with_isolation_work(
+            &l_union,
+            &l_features,
+            dyadic_int(4),
+            3.0,
+            MOST_CELLS,
+            3,
+            None,
+            &mut tight_work,
+        ),
+        Err(crate::mesh::MeshError::Memory(
+            crate::mesh::MeshMemoryError::QuadtreeNodes { .. }
+        ))
+    ));
+    assert_eq!(tight_work, 0);
 }

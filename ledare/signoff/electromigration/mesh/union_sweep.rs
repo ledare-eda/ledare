@@ -216,12 +216,12 @@ fn build_sweep_events(
         return Ok(None);
     }
     let search_cost = 2 * binary_search_steps(ex.len());
+    budget.take_steps(non_empty.saturating_mul(search_cost))?;
     let mut events: Vec<(i64, i32, usize, usize)> = Vec::with_capacity(non_empty.saturating_mul(2));
     for r in rects {
         if r.x0 >= r.x1 || r.y0 >= r.y1 {
             continue;
         }
-        budget.take_steps(search_cost)?;
         let i0 = ex.binary_search(&r.x0).expect("x0 in ex");
         let i1 = ex.binary_search(&r.x1).expect("x1 in ex");
         events.push((r.y0, 1, i0, i1));
@@ -722,45 +722,6 @@ fn collect_concave_corners_from_h_strips(
     Ok(corners)
 }
 
-fn union_err_tie_key(err: &Raised) -> (u8, &str) {
-    match err {
-        Raised::Memory(msg) => (0, msg.as_str()),
-        Raised::Overflow(msg) => (1, msg.as_str()),
-        Raised::Value(msg) => (2, msg.as_str()),
-        Raised::Electromigration(msg) => (3, msg.as_str()),
-        Raised::Assertion(msg) => (4, msg.as_str()),
-        Raised::Index(msg) => (5, msg.as_str()),
-        Raised::ZeroDivision(msg) => (6, msg.as_str()),
-        Raised::Key(_) => (7, ""),
-    }
-}
-
-fn select_tighter_union_refusal(
-    b_h: DiagonalBudget,
-    eh: Raised,
-    b_v: DiagonalBudget,
-    ev: Raised,
-    budget: &mut DiagonalBudget,
-) -> Raised {
-    let key_h = (
-        b_h.raw_diagonals_left,
-        b_h.steps_left,
-        union_err_tie_key(&eh),
-    );
-    let key_v = (
-        b_v.raw_diagonals_left,
-        b_v.steps_left,
-        union_err_tie_key(&ev),
-    );
-    if key_h <= key_v {
-        *budget = b_h;
-        eh
-    } else {
-        *budget = b_v;
-        ev
-    }
-}
-
 fn build_sorted_axis_strips(
     rects: &[Rect],
     budget: &mut DiagonalBudget,
@@ -778,16 +739,17 @@ fn build_sorted_axis_strips(
 /// Builds the exact canonical union geometry (`H_strips`, `V_strips`, `∂U`
 /// boundary edges, 270° concave corners, and per-piece `least_piece`) of one
 /// connected metal piece directly from its drawn rectangles without allocating
-/// any dense Cartesian grid. Evaluates both horizontal and transposed vertical
-/// covers symmetrically so step charges and budget refusal details stay
-/// invariant under transposition.
+/// any dense Cartesian grid. Runs both horizontal and vertical covers against
+/// the caller's single `budget` (never exceeding `1x` caller work) and
+/// normalizes step exhaustion so refusal details stay invariant across all 8
+/// `D_4` orientations and transpositions.
 pub(crate) fn build_piece_union(
     rects: &[Rect],
     budget: &mut DiagonalBudget,
 ) -> Result<PieceUnion, Raised> {
     let min_one = rects.len().saturating_mul(2);
     if budget.steps_left < min_one {
-        budget.take_steps(min_one)?;
+        return Err(budget.exhaust_steps());
     }
     if !rects.iter().any(|r| r.x0 < r.x1 && r.y0 < r.y1) {
         budget.take_steps(min_one)?;
@@ -804,11 +766,16 @@ pub(crate) fn build_piece_union(
     }
     let min_both = rects.len().saturating_mul(4);
     if budget.steps_left < min_both {
-        budget.take_steps(min_both)?;
+        return Err(budget.exhaust_steps());
     }
-    let start = budget.steps_left;
-    let mut b_h = *budget;
-    let res_h = build_sorted_axis_strips(rects, &mut b_h);
+    let h_strips = match build_sorted_axis_strips(rects, budget) {
+        Ok(h) => h,
+        Err(Raised::Memory(_)) => return Err(budget.exhaust_steps()),
+        Err(other) => return Err(other),
+    };
+    if budget.steps_left < min_one {
+        return Err(budget.exhaust_steps());
+    }
     let transposed: Vec<Rect> = rects
         .iter()
         .map(|r| Rect {
@@ -818,27 +785,12 @@ pub(crate) fn build_piece_union(
             y1: r.x1,
         })
         .collect();
-    let mut b_v = *budget;
-    let res_v = build_sorted_axis_strips(&transposed, &mut b_v);
-    drop(transposed);
-    let (h_strips, mut v_strips) = match (res_h, res_v) {
-        (Ok(h), Ok(v)) => {
-            let total = (start - b_h.steps_left).saturating_add(start - b_v.steps_left);
-            budget.take_steps(total)?;
-            (h, v)
-        }
-        (Err(e), Ok(_)) => {
-            *budget = b_h;
-            return Err(e);
-        }
-        (Ok(_), Err(e)) => {
-            *budget = b_v;
-            return Err(e);
-        }
-        (Err(eh), Err(ev)) => {
-            return Err(select_tighter_union_refusal(b_h, eh, b_v, ev, budget));
-        }
+    let mut v_strips = match build_sorted_axis_strips(&transposed, budget) {
+        Ok(v) => v,
+        Err(Raised::Memory(_)) => return Err(budget.exhaust_steps()),
+        Err(other) => return Err(other),
     };
+    drop(transposed);
     let bound = Rect::bounding(h_strips.iter().copied()).expect("non-empty h_strips");
     let min_h = h_strips
         .iter()

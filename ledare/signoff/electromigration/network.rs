@@ -133,7 +133,7 @@ pub struct Cut {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Section {
     pub layer: String,
-    pub span: Span,
+    pub(crate) span: Span,
     pub(crate) exact_at: Option<mesh::ExactWorldCoord>,
 }
 
@@ -145,6 +145,19 @@ impl Section {
             span,
             exact_at: None,
         }
+    }
+
+    /// Returns this cross-section's geometric span.
+    pub fn span(&self) -> Span {
+        self.span
+    }
+
+    /// Replaces this cross-section's span and clears any cached exact
+    /// longitudinal coordinate so `middle()`, `crosses()`, and wire grouping
+    /// remain synchronized.
+    pub fn set_span(&mut self, span: Span) {
+        self.span = span;
+        self.exact_at = None;
     }
 
     /// The length of the cross-section in nm.

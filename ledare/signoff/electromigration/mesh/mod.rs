@@ -161,6 +161,23 @@ impl DiagonalBudget {
         Ok(())
     }
 
+    /// Normalizes a step-budget exhaustion to zero remaining steps and a
+    /// canonical 1-step deficit so orientation- and transpose-symmetric union
+    /// sweeps report identical refusal details without exceeding `1x` caller
+    /// work.
+    pub(crate) fn exhaust_steps(&mut self) -> Raised {
+        self.steps_left = 0;
+        self.exceeded = Some(DiagonalRefusal {
+            kind: DiagonalLimitKind::Steps,
+            needed: 1,
+            remaining: 0,
+        });
+        Raised::Memory(format!(
+            "more than {MOST_DIAGONAL_STEPS} steps searching diagonal cross-sections \
+             (needed 1, 0 remaining)"
+        ))
+    }
+
     pub(super) fn take_raw_diagonal(&mut self) -> Result<(), Raised> {
         if self.raw_diagonals_left == 0 {
             self.exceeded = Some(DiagonalRefusal {
@@ -480,9 +497,23 @@ impl Span {
 /// coordinate (avoiding `f64` collapse past `2^53 nm`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Run {
-    pub span: Span,
+    pub(crate) span: Span,
     pub faces: Vec<(usize, i8)>,
     pub(crate) exact_at: Option<ExactWorldCoord>,
+}
+
+impl Run {
+    /// Returns this run's cross-section span.
+    pub fn span(&self) -> Span {
+        self.span
+    }
+
+    /// Replaces this run's cross-section span and clears any cached exact
+    /// coordinate so derived geometry stays synchronized.
+    pub fn set_span(&mut self, span: Span) {
+        self.span = span;
+        self.exact_at = None;
+    }
 }
 
 /// Compares two spans using exact longitudinal world coordinates when both
@@ -672,6 +703,32 @@ impl Mesh {
         }
         found.sort_unstable();
         Ok(found)
+    }
+
+    /// Visit-only counterpart of [`Self::over_budgeted`]: deducts the exact
+    /// same BVH traversal and candidate-inspection visits for `rect` without
+    /// allocating or collecting cell indices.
+    pub(crate) fn count_over_visits_budgeted(&self, rect: &Rect, visits_left: &mut usize) -> bool {
+        if rect.x0 >= rect.x1 || rect.y0 >= rect.y1 || self.cells.is_empty() {
+            return true;
+        }
+        let rx0 = self.space.world_int_to_centered_f64(rect.x0, true);
+        let ry0 = self.space.world_int_to_centered_f64(rect.y0, false);
+        let rx1 = self.space.world_int_to_centered_f64(rect.x1, true);
+        let ry1 = self.space.world_int_to_centered_f64(rect.y1, false);
+        let span = (self.space.width as f64).max(self.space.height as f64);
+        let pad = (rx0
+            .abs()
+            .max(rx1.abs())
+            .max(ry0.abs())
+            .max(ry1.abs())
+            .max(span)
+            * 1e-11)
+            .max(1e-9);
+        self.cell_bvh.count_overlapping_visits_budgeted(
+            &[rx0 - pad, ry0 - pad, rx1 + pad, ry1 + pad],
+            visits_left,
+        )
     }
 
     /// The cells whose open interiors overlap integer `rect`, tested in
@@ -1111,24 +1168,39 @@ pub(crate) fn meshed_with_sections_and_limits(
             nodes.add();
         }
         let mut cut_roots = HashSet::new();
-        for cut in &unique_cuts {
-            let under = raw
+        for (cut_idx, cut) in unique_cuts.iter().enumerate() {
+            let under = match raw
                 .mesh
                 .over_budgeted(cut, &mut visits_left, &mut hits_left)
-                .map_err(|err| match err {
-                    crate::footprint::OverlapBudgetExceeded::Visits => {
-                        enrich(Raised::Memory(format!(
-                            "standalone cut attachment: too many spatial visits (more than \
-                             {cut_visit_limit} visits)",
-                        )))
+            {
+                Ok(under) => under,
+                Err(crate::footprint::OverlapBudgetExceeded::Visits) => {
+                    return Err(enrich(Raised::Memory(format!(
+                        "standalone cut attachment: too many spatial visits (more than \
+                         {cut_visit_limit} visits)",
+                    ))));
+                }
+                Err(crate::footprint::OverlapBudgetExceeded::Pairs) => {
+                    // Check whether the remaining cuts also exhaust the visit
+                    // budget so `Visits` precedence stays invariant to cut order
+                    // and `D_4` reflections without allocating cell buffers.
+                    for rem_cut in &unique_cuts[cut_idx + 1..] {
+                        if !raw
+                            .mesh
+                            .count_over_visits_budgeted(rem_cut, &mut visits_left)
+                        {
+                            return Err(enrich(Raised::Memory(format!(
+                                "standalone cut attachment: too many spatial visits (more than \
+                                 {cut_visit_limit} visits)",
+                            ))));
+                        }
                     }
-                    crate::footprint::OverlapBudgetExceeded::Pairs => {
-                        enrich(Raised::Memory(format!(
-                            "standalone cut attachment: too many cut-cell contacts (more than \
-                             {cut_hit_limit} entries)",
-                        )))
-                    }
-                })?;
+                    return Err(enrich(Raised::Memory(format!(
+                        "standalone cut attachment: too many cut-cell contacts (more than \
+                         {cut_hit_limit} entries)",
+                    ))));
+                }
+            };
             if let Some((&first, rest)) = under.split_first() {
                 for &k in rest {
                     nodes.union(first, k);

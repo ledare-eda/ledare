@@ -564,6 +564,40 @@ fn build_feature_boundary_indexes(
     })
 }
 
+fn charge_feature_setup_work(
+    union: &PieceUnion,
+    bound: Rect,
+    shapes_count: usize,
+    cuts_count: usize,
+    work_left: &mut usize,
+) -> Result<(), MeshError> {
+    let concave_count = union.concave.nw_out.len()
+        + union.concave.se_out.len()
+        + union.concave.sw_out.len()
+        + union.concave.ne_out.len();
+    let setup_work = union
+        .h_strips
+        .len()
+        .saturating_add(union.v_strips.len())
+        .saturating_add(sort_step_cost(union.h_strips.len()))
+        .saturating_add(sort_step_cost(union.v_strips.len()))
+        .saturating_add(union.v_edges.len())
+        .saturating_add(union.h_edges.len())
+        .saturating_add(concave_count)
+        .saturating_add(sort_step_cost(concave_count));
+    if setup_work > *work_left {
+        *work_left = 0;
+        return Err(MeshError::Memory(MeshMemoryError::QuadtreeNodes {
+            nodes: MOST_QUADTREE_NODES.saturating_add(1),
+            bound,
+            shapes: shapes_count,
+            cuts: cuts_count,
+        }));
+    }
+    *work_left -= setup_work;
+    Ok(())
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn build_piece_features_with_budgets(
     union: &PieceUnion,
@@ -582,6 +616,7 @@ pub(crate) fn build_piece_features_with_budgets(
     let h = i128::from(bound.y1) - i128::from(bound.y0);
     let clamp = feature_clamp_window(bound, h_fine, coarse_log2);
     let cuts_count = cuts.len();
+    charge_feature_setup_work(union, bound, shapes_count, cuts_count, work_left)?;
 
     let h_bvh = StripBvh::build(&union.h_strips, origin, true);
     let v_bvh = StripBvh::build(&union.v_strips, origin, false);
@@ -917,11 +952,38 @@ impl QuadtreeFrame {
         [qx0, qy0, qx0 + h_s, qy0 + h_s]
     }
 
-    fn overlaps_u(&self, depth: u32, gx: u128, gy: u128, features: &PieceFeatures) -> bool {
+    fn overlaps_u(
+        &self,
+        depth: u32,
+        gx: u128,
+        gy: u128,
+        features: &PieceFeatures,
+        work_left: &mut usize,
+    ) -> Result<bool, MeshError> {
         let [qx0, qy0, qx1, qy1] = self.leaf_box(depth, gx, gy);
-        features
-            .h_bvh
-            .overlaps_scaled(qx0, qy0, qx1, qy1, self.space.scale_shift)
+        let sh = self.space.scale_shift;
+        let budget_err = |()| node_budget_err(MOST_QUADTREE_NODES + 1, features);
+        match features.h_bvh.len().cmp(&features.v_bvh.len()) {
+            std::cmp::Ordering::Greater => features
+                .v_bvh
+                .overlaps_scaled_budgeted(qx0, qy0, qx1, qy1, sh, work_left)
+                .map_err(budget_err),
+            std::cmp::Ordering::Less => features
+                .h_bvh
+                .overlaps_scaled_budgeted(qx0, qy0, qx1, qy1, sh, work_left)
+                .map_err(budget_err),
+            std::cmp::Ordering::Equal => {
+                let h_hit = features
+                    .h_bvh
+                    .overlaps_scaled_budgeted(qx0, qy0, qx1, qy1, sh, work_left)
+                    .map_err(budget_err)?;
+                let v_hit = features
+                    .v_bvh
+                    .overlaps_scaled_budgeted(qx0, qy0, qx1, qy1, sh, work_left)
+                    .map_err(budget_err)?;
+                Ok(h_hit || v_hit)
+            }
+        }
     }
 
     fn needs_top_down_refine(
@@ -930,50 +992,103 @@ impl QuadtreeFrame {
         gx: u128,
         gy: u128,
         features: &PieceFeatures,
-    ) -> bool {
+        work_left: &mut usize,
+    ) -> Result<bool, MeshError> {
         if depth >= self.root_depth {
-            return false;
+            return Ok(false);
         }
         let lvl = self.root_depth - depth;
         if lvl > u32::from(self.coarse_log2) {
-            return true;
+            return Ok(true);
         }
         let cur_level = lvl as u8;
         let [qx0, qy0, qx1, qy1] = self.leaf_box(depth, gx, gy);
         let sh = self.space.scale_shift;
         let hf = self.h_fine_s;
         let h_s = qx1 - qx0;
+        let budget_err = |()| node_budget_err(MOST_QUADTREE_NODES + 1, features);
         if features
             .pin_bvh
-            .any_in_open_scaled(qx0 - hf, qy0 - hf, qx1 + hf, qy1 + hf, sh - 1)
+            .any_in_open_scaled_budgeted(qx0 - hf, qy0 - hf, qx1 + hf, qy1 + hf, sh - 1, work_left)
+            .map_err(budget_err)?
         {
-            return true;
+            return Ok(true);
         }
         if features
             .concave_bvh
-            .any_in_open_scaled(qx0 - hf, qy0 - hf, qx1 + hf, qy1 + hf, sh)
+            .any_in_open_scaled_budgeted(qx0 - hf, qy0 - hf, qx1 + hf, qy1 + hf, sh, work_left)
+            .map_err(budget_err)?
         {
-            return true;
+            return Ok(true);
         }
-        if features.any_cut_halo_scaled(qx0, qy0, qx1, qy1, cur_level, hf, sh) {
-            return true;
+        let cut_work = features
+            .cut_left_edges
+            .any_query_work_bound(cur_level)
+            .saturating_add(features.cut_right_edges.any_query_work_bound(cur_level))
+            .saturating_add(features.cut_bottom_edges.any_query_work_bound(cur_level))
+            .saturating_add(features.cut_top_edges.any_query_work_bound(cur_level));
+        if cut_work > 0 {
+            charge_isolation_work(work_left, cut_work, features)?;
+            if features.any_cut_halo_scaled(qx0, qy0, qx1, qy1, cur_level, hf, sh) {
+                return Ok(true);
+            }
         }
-        if features
+        let face_work = features
             .v_face_edges
-            .any_vertical_in_scaled(qx0, qy0, qx1, qy1, cur_level, sh)
-            || features
-                .h_face_edges
-                .any_horizontal_in_scaled(qx0, qy0, qx1, qy1, cur_level, sh)
-        {
-            return true;
+            .any_query_work_bound(cur_level)
+            .saturating_add(features.h_face_edges.any_query_work_bound(cur_level));
+        if face_work > 0 {
+            charge_isolation_work(work_left, face_work, features)?;
+            if features
+                .v_face_edges
+                .any_vertical_in_scaled(qx0, qy0, qx1, qy1, cur_level, sh)
+                || features
+                    .h_face_edges
+                    .any_horizontal_in_scaled(qx0, qy0, qx1, qy1, cur_level, sh)
+            {
+                return Ok(true);
+            }
         }
         let w_limit = W_FACTOR * h_s;
-        features
-            .h_bvh
-            .has_width_below_scaled(qx0, qy0, qx1, qy1, sh, w_limit)
-            || features
-                .v_bvh
-                .has_width_below_scaled(qx0, qy0, qx1, qy1, sh, w_limit)
+        match features.h_bvh.len().cmp(&features.v_bvh.len()) {
+            std::cmp::Ordering::Less => {
+                if features
+                    .h_bvh
+                    .has_width_below_scaled_budgeted(qx0, qy0, qx1, qy1, sh, w_limit, work_left)
+                    .map_err(budget_err)?
+                {
+                    return Ok(true);
+                }
+                features
+                    .v_bvh
+                    .has_width_below_scaled_budgeted(qx0, qy0, qx1, qy1, sh, w_limit, work_left)
+                    .map_err(budget_err)
+            }
+            std::cmp::Ordering::Greater => {
+                if features
+                    .v_bvh
+                    .has_width_below_scaled_budgeted(qx0, qy0, qx1, qy1, sh, w_limit, work_left)
+                    .map_err(budget_err)?
+                {
+                    return Ok(true);
+                }
+                features
+                    .h_bvh
+                    .has_width_below_scaled_budgeted(qx0, qy0, qx1, qy1, sh, w_limit, work_left)
+                    .map_err(budget_err)
+            }
+            std::cmp::Ordering::Equal => {
+                let h_low = features
+                    .h_bvh
+                    .has_width_below_scaled_budgeted(qx0, qy0, qx1, qy1, sh, w_limit, work_left)
+                    .map_err(budget_err)?;
+                let v_low = features
+                    .v_bvh
+                    .has_width_below_scaled_budgeted(qx0, qy0, qx1, qy1, sh, w_limit, work_left)
+                    .map_err(budget_err)?;
+                Ok(h_low || v_low)
+            }
+        }
     }
 }
 
@@ -1005,16 +1120,17 @@ fn top_down_leaves(
     frame: &QuadtreeFrame,
     features: &PieceFeatures,
     allocated: &mut usize,
+    work_left: &mut usize,
 ) -> Result<Vec<QtKey>, MeshError> {
     let mut stack = vec![(0u32, 0u128, 0u128)];
     charge_nodes(allocated, 1, features)?;
     let mut leaves = Vec::new();
     while let Some((d, gx, gy)) = stack.pop() {
-        if frame.needs_top_down_refine(d, gx, gy, features) {
+        if frame.needs_top_down_refine(d, gx, gy, features, work_left)? {
             let cd = d + 1;
             for (ix, iy) in [(0u128, 0u128), (1, 0), (0, 1), (1, 1)] {
                 let (cx, cy) = ((gx << 1) | ix, (gy << 1) | iy);
-                if frame.overlaps_u(cd, cx, cy, features) {
+                if frame.overlaps_u(cd, cx, cy, features, work_left)? {
                     charge_nodes(allocated, 1, features)?;
                     stack.push((cd, cx, cy));
                 }
@@ -1083,6 +1199,7 @@ fn refine_pin_exit_leaves(
     leaves: Vec<QtKey>,
     features: &PieceFeatures,
     allocated: &mut usize,
+    work_left: &mut usize,
 ) -> Result<Vec<QtKey>, MeshError> {
     if features.pins.is_empty() || frame.root_depth == 0 || frame.root_depth >= 119 {
         return Ok(leaves);
@@ -1098,14 +1215,22 @@ fn refine_pin_exit_leaves(
         hit.clear();
         let [qx0, qy0, qx1, qy1] = frame.leaf_box(d, gx, gy);
         let sh = frame.space.scale_shift;
-        features
-            .pin_bvh
-            .collect_in_closed_scaled(qx0, qy0, qx1, qy1, sh - 1, &mut hit);
+        if !features.pin_bvh.collect_in_closed_scaled_budgeted(
+            qx0,
+            qy0,
+            qx1,
+            qy1,
+            sh - 1,
+            &mut hit,
+            work_left,
+        ) {
+            return Err(node_budget_err(MOST_QUADTREE_NODES + 1, features));
+        }
         if !hit.is_empty() {
             frame.ensure_depth(target_d).map_err(MeshError::Raised)?;
             for (ix, iy) in [(0u128, 0u128), (1, 0), (0, 1), (1, 1)] {
                 let (cx, cy) = ((gx << 1) | ix, (gy << 1) | iy);
-                if frame.overlaps_u(target_d, cx, cy, features) {
+                if frame.overlaps_u(target_d, cx, cy, features, work_left)? {
                     charge_nodes(allocated, 1, features)?;
                     out.push((target_d, cx, cy));
                 }
@@ -1122,6 +1247,7 @@ fn bisect_multi_pin_leaves(
     leaves: Vec<QtKey>,
     features: &PieceFeatures,
     allocated: &mut usize,
+    work_left: &mut usize,
 ) -> Result<Vec<QtKey>, MeshError> {
     if features.pins.len() < 2 {
         return Ok(leaves);
@@ -1138,15 +1264,23 @@ fn bisect_multi_pin_leaves(
         hit.clear();
         let [qx0, qy0, qx1, qy1] = frame.leaf_box(d, gx, gy);
         let sh = frame.space.scale_shift;
-        features
-            .pin_bvh
-            .collect_in_closed_scaled(qx0, qy0, qx1, qy1, sh - 1, &mut hit);
+        if !features.pin_bvh.collect_in_closed_scaled_budgeted(
+            qx0,
+            qy0,
+            qx1,
+            qy1,
+            sh - 1,
+            &mut hit,
+            work_left,
+        ) {
+            return Err(node_budget_err(MOST_QUADTREE_NODES + 1, features));
+        }
         if hit.len() >= 2 && d < max_depth {
             let cd = d + 1;
             frame.ensure_depth(cd).map_err(MeshError::Raised)?;
             for (ix, iy) in [(0u128, 0u128), (1, 0), (0, 1), (1, 1)] {
                 let (cx, cy) = ((gx << 1) | ix, (gy << 1) | iy);
-                if frame.overlaps_u(cd, cx, cy, features) {
+                if frame.overlaps_u(cd, cx, cy, features, work_left)? {
                     charge_nodes(allocated, 1, features)?;
                     stack.push((cd, cx, cy));
                 }
@@ -1253,7 +1387,7 @@ fn split_marked_quadtree_leaves(
         let mut kids = Vec::with_capacity(4);
         for (ix, iy) in [(0u128, 0u128), (1, 0), (0, 1), (1, 1)] {
             let (cx, cy) = ((k.1 << 1) | ix, (k.2 << 1) | iy);
-            if frame.overlaps_u(cd, cx, cy, features) {
+            if frame.overlaps_u(cd, cx, cy, features, work_left)? {
                 charge_nodes(allocated, 1, features)?;
                 let ck = (cd, cx, cy);
                 leaf_set.insert(ck);
@@ -1414,22 +1548,33 @@ fn isolate_pin_faces_quadtree(
     Ok(leaf_set.into_iter().collect())
 }
 
-fn edge_crosses_u(frame: &QuadtreeFrame, leaf: QtKey, dir: u8, features: &PieceFeatures) -> bool {
+fn edge_crosses_u(
+    frame: &QuadtreeFrame,
+    leaf: QtKey,
+    dir: u8,
+    features: &PieceFeatures,
+    work_left: &mut usize,
+) -> Result<bool, MeshError> {
     let [qx0, qy0, qx1, qy1] = frame.leaf_box(leaf.0, leaf.1, leaf.2);
     let sh = frame.space.scale_shift;
+    let budget_err = |()| node_budget_err(MOST_QUADTREE_NODES + 1, features);
     match dir {
         0 => features
             .h_bvh
-            .crosses_vertical_edge_scaled(qx0, qy0, qy1, sh),
+            .crosses_vertical_edge_scaled_budgeted(qx0, qy0, qy1, sh, work_left)
+            .map_err(budget_err),
         1 => features
             .h_bvh
-            .crosses_vertical_edge_scaled(qx1, qy0, qy1, sh),
+            .crosses_vertical_edge_scaled_budgeted(qx1, qy0, qy1, sh, work_left)
+            .map_err(budget_err),
         2 => features
             .v_bvh
-            .crosses_horizontal_edge_scaled(qy0, qx0, qx1, sh),
+            .crosses_horizontal_edge_scaled_budgeted(qy0, qx0, qx1, sh, work_left)
+            .map_err(budget_err),
         _ => features
             .v_bvh
-            .crosses_horizontal_edge_scaled(qy1, qx0, qx1, sh),
+            .crosses_horizontal_edge_scaled_budgeted(qy1, qx0, qx1, sh, work_left)
+            .map_err(budget_err),
     }
 }
 
@@ -1441,6 +1586,7 @@ fn balance_2_to_1(
     leaves: Vec<QtKey>,
     features: &PieceFeatures,
     allocated: &mut usize,
+    work_left: &mut usize,
 ) -> Result<Vec<QtKey>, MeshError> {
     let max_d = leaves.iter().map(|k| k.0).max().unwrap_or(0) as usize;
     if max_d < 2 {
@@ -1477,7 +1623,7 @@ fn balance_2_to_1(
                     }
                 }
                 let Some(mut ad) = found_ad else { continue };
-                if !edge_crosses_u(frame, key, dir, features) {
+                if !edge_crosses_u(frame, key, dir, features, work_left)? {
                     continue;
                 }
                 while ad <= kd - 2 {
@@ -1489,7 +1635,7 @@ fn balance_2_to_1(
                     let cd = ad + 1;
                     for (ix, iy) in [(0u128, 0u128), (1, 0), (0, 1), (1, 1)] {
                         let (cx, cy) = ((coarse.1 << 1) | ix, (coarse.2 << 1) | iy);
-                        if frame.overlaps_u(cd, cx, cy, features) {
+                        if frame.overlaps_u(cd, cx, cy, features, work_left)? {
                             charge_nodes(allocated, 1, features)?;
                             let child = (cd, cx, cy);
                             leaf_set.insert(child);
@@ -1511,19 +1657,28 @@ fn collect_odd_pin_flanks(
     leaves: &[LeafBox],
     space: &CoordSpace,
     features: &PieceFeatures,
-) -> (Vec<LineKey>, Vec<LineKey>) {
+    work_left: &mut usize,
+) -> Result<(Vec<LineKey>, Vec<LineKey>), MeshError> {
     let mut x_flanks = Vec::new();
     let mut y_flanks = Vec::new();
     if features.pins.is_empty() {
-        return (x_flanks, y_flanks);
+        return Ok((x_flanks, y_flanks));
     }
     let sh = space.scale_shift;
     let mut hit = Vec::new();
     for &[qx0, qy0, qx1, qy1] in leaves {
         hit.clear();
-        features
-            .pin_bvh
-            .collect_in_closed_scaled(qx0, qy0, qx1, qy1, sh - 1, &mut hit);
+        if !features.pin_bvh.collect_in_closed_scaled_budgeted(
+            qx0,
+            qy0,
+            qx1,
+            qy1,
+            sh - 1,
+            &mut hit,
+            work_left,
+        ) {
+            return Err(node_budget_err(MOST_QUADTREE_NODES + 1, features));
+        }
         if !hit.is_empty() {
             x_flanks.push(ExactCoord::from_scaled(qx0, sh));
             x_flanks.push(ExactCoord::from_scaled(qx1, sh));
@@ -1535,7 +1690,7 @@ fn collect_odd_pin_flanks(
     x_flanks.dedup();
     y_flanks.sort_unstable();
     y_flanks.dedup();
-    (x_flanks, y_flanks)
+    Ok((x_flanks, y_flanks))
 }
 
 fn advance_scale_if_odd(b: LeafBox, space: &mut CoordSpace) -> Result<bool, Raised> {
@@ -1648,6 +1803,7 @@ fn bisect_no_size_multi_pins(
     features: &PieceFeatures,
     most: usize,
     allocated: &mut usize,
+    work_left: &mut usize,
 ) -> Result<Vec<LeafBox>, MeshError> {
     if features.pins.len() < 2 {
         return Ok(boxes);
@@ -1660,14 +1816,17 @@ fn bisect_no_size_multi_pins(
                 continue;
             }
             hit.clear();
-            features.pin_bvh.collect_in_closed_scaled(
+            if !features.pin_bvh.collect_in_closed_scaled_budgeted(
                 x0,
                 y0,
                 x1,
                 y1,
                 space.scale_shift - 1,
                 &mut hit,
-            );
+                work_left,
+            ) {
+                return Err(node_budget_err(MOST_QUADTREE_NODES + 1, features));
+            }
             if hit.len() >= 2 {
                 to_split.push(idx);
             }
@@ -1875,7 +2034,14 @@ fn build_no_size_refinement(
     let mut space = CoordSpace::new_exact(features.bound, 2);
     let boxes = initial_no_size_subrects(&space, features, most, isolation_work_left)?;
     let mut allocated = boxes.len();
-    let boxes = bisect_no_size_multi_pins(boxes, &mut space, features, most, &mut allocated)?;
+    let boxes = bisect_no_size_multi_pins(
+        boxes,
+        &mut space,
+        features,
+        most,
+        &mut allocated,
+        isolation_work_left,
+    )?;
     let boxes = isolate_no_size_pin_faces(
         boxes,
         &mut space,
@@ -1885,7 +2051,8 @@ fn build_no_size_refinement(
         &mut allocated,
         isolation_work_left,
     )?;
-    let (odd_pin_x_flanks, odd_pin_y_flanks) = collect_odd_pin_flanks(&boxes, &space, features);
+    let (odd_pin_x_flanks, odd_pin_y_flanks) =
+        collect_odd_pin_flanks(&boxes, &space, features, isolation_work_left)?;
     Ok(BuiltQuadtree {
         space,
         leaves: boxes,
@@ -1954,9 +2121,21 @@ fn build_quadtree_with_isolation_work(
     let mut frame =
         QuadtreeFrame::new(union.bound, dyadic, coarse_log2, anchor).map_err(MeshError::Raised)?;
     let mut allocated = 0usize;
-    let leaves = top_down_leaves(&frame, features, &mut allocated)?;
-    let leaves = refine_pin_exit_leaves(&mut frame, leaves, features, &mut allocated)?;
-    let leaves = bisect_multi_pin_leaves(&mut frame, leaves, features, &mut allocated)?;
+    let leaves = top_down_leaves(&frame, features, &mut allocated, isolation_work_left)?;
+    let leaves = refine_pin_exit_leaves(
+        &mut frame,
+        leaves,
+        features,
+        &mut allocated,
+        isolation_work_left,
+    )?;
+    let leaves = bisect_multi_pin_leaves(
+        &mut frame,
+        leaves,
+        features,
+        &mut allocated,
+        isolation_work_left,
+    )?;
     let leaves = isolate_pin_faces_quadtree(
         &mut frame,
         leaves,
@@ -1965,14 +2144,20 @@ fn build_quadtree_with_isolation_work(
         &mut allocated,
         isolation_work_left,
     )?;
-    let leaves = balance_2_to_1(&frame, leaves, features, &mut allocated)?;
+    let leaves = balance_2_to_1(
+        &frame,
+        leaves,
+        features,
+        &mut allocated,
+        isolation_work_left,
+    )?;
 
     let leaf_boxes: Vec<LeafBox> = leaves
         .into_iter()
         .map(|(d, gx, gy)| frame.leaf_box(d, gx, gy))
         .collect();
     let (odd_pin_x_flanks, odd_pin_y_flanks) =
-        collect_odd_pin_flanks(&leaf_boxes, &frame.space, features);
+        collect_odd_pin_flanks(&leaf_boxes, &frame.space, features, isolation_work_left)?;
 
     Ok(BuiltQuadtree {
         space: frame.space,

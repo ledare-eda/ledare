@@ -744,45 +744,83 @@ fn union_sweep_charges_uncovered_runs_before_collecting_and_refuses_transpose_in
         ]
     );
 
-    // 2. Transposing two abutting unit squares must produce bit-for-bit
-    //    identical refusal messages and remaining budgets across every cap
-    //    `0..=exact` (including cap 30).
-    let horiz = [rect(0, 0, 1, 1), rect(1, 0, 2, 1)];
-    let vert = [rect(0, 0, 1, 1), rect(0, 1, 1, 2)];
-    let mut b_base = DiagonalBudget::default();
-    let start = b_base.steps_left;
-    build_piece_union(&horiz, &mut b_base).expect("horiz union");
-    let exact = start - b_base.steps_left;
-    let mut b_vert = DiagonalBudget::default();
-    build_piece_union(&vert, &mut b_vert).expect("vert union");
-    assert_eq!(start - b_vert.steps_left, exact);
+    // 2. Single-rectangle tight budgets must never spend more than `1x` caller
+    //    budget or reserve the event vector before charging endpoint lookups.
+    let unit = [rect(0, 0, 10, 10)];
+    for cap in [0usize, 4, 20] {
+        let mut b = DiagonalBudget {
+            steps_left: cap,
+            ..DiagonalBudget::default()
+        };
+        assert!(matches!(
+            build_piece_union(&unit, &mut b),
+            Err(Raised::Memory(_))
+        ));
+        assert_eq!(b.steps_left, 0, "exhausted union budget must drain to 0");
+    }
 
-    for cap in 0..=exact {
-        let mut bh = DiagonalBudget {
-            steps_left: cap,
-            ..DiagonalBudget::default()
-        };
-        let mut bv = DiagonalBudget {
-            steps_left: cap,
-            ..DiagonalBudget::default()
-        };
-        let rh = build_piece_union(&horiz, &mut bh);
-        let rv = build_piece_union(&vert, &mut bv);
-        let kh = (
-            rh.as_ref().map(|_| ()).map_err(|e| format!("{e:?}")),
-            bh.steps_left,
-            bh.raw_diagonals_left,
-        );
-        let kv = (
-            rv.as_ref().map(|_| ()).map_err(|e| format!("{e:?}")),
-            bv.steps_left,
-            bv.raw_diagonals_left,
-        );
-        assert_eq!(kh, kv, "transpose union outcome drifted at cap={cap}");
-        if cap == exact {
-            assert!(kh.0.is_ok(), "exact budget {exact} must succeed");
-        } else {
-            assert!(kh.0.is_err(), "budget {cap} < {exact} must refuse");
+    // 3. Both abutting-square and asymmetric-buried pieces must produce
+    //    bit-for-bit identical refusal messages and remaining budgets across
+    //    all 8 `D_4` orientations (rotations, reflections, transpositions) for
+    //    every cap `0..=exact` (including cap 30 and cap 99).
+    let d4_rect = |r: Rect, op: u8| -> Rect {
+        let mut pts = [(r.x0, r.y0), (r.x1, r.y1)];
+        for (x, y) in &mut pts {
+            if (op & 4) != 0 {
+                *x = -*x;
+            }
+            for _ in 0..(op & 3) {
+                (*x, *y) = (-*y, *x);
+            }
+        }
+        rect(
+            pts[0].0.min(pts[1].0),
+            pts[0].1.min(pts[1].1),
+            pts[0].0.max(pts[1].0),
+            pts[0].1.max(pts[1].1),
+        )
+    };
+    let horiz = [rect(0, 0, 1, 1), rect(1, 0, 2, 1)];
+    let asym_buried = [rect(0, 0, 6, 6), rect(1, 1, 2, 2), rect(5, 4, 6, 5)];
+    for (name, base) in [
+        ("abutting_pair", horiz.as_slice()),
+        ("asym_buried", asym_buried.as_slice()),
+    ] {
+        let mut b_base = DiagonalBudget::default();
+        let start = b_base.steps_left;
+        build_piece_union(base, &mut b_base).expect("base union");
+        let exact = start - b_base.steps_left;
+        for cap in 0..=exact {
+            let mut expected: Option<(Result<(), String>, usize, usize)> = None;
+            for op in 0..8u8 {
+                let tr: Vec<Rect> = base.iter().map(|&r| d4_rect(r, op)).collect();
+                let mut b = DiagonalBudget {
+                    steps_left: cap,
+                    ..DiagonalBudget::default()
+                };
+                let res = build_piece_union(&tr, &mut b);
+                let key = (
+                    res.as_ref().map(|_| ()).map_err(|e| format!("{e:?}")),
+                    b.steps_left,
+                    b.raw_diagonals_left,
+                );
+                if cap == exact {
+                    assert!(key.0.is_ok(), "{name}: exact {exact} refused at op={op}");
+                } else {
+                    assert!(
+                        key.0.is_err(),
+                        "{name}: cap {cap} < {exact} accepted at op={op}"
+                    );
+                    assert_eq!(b.steps_left, 0, "{name}: refused cap {cap} left steps");
+                }
+                match &expected {
+                    None => expected = Some(key),
+                    Some(exp) => assert_eq!(
+                        &key, exp,
+                        "{name}: D_4 union refusal drifted at cap={cap}, op={op}"
+                    ),
+                }
+            }
         }
     }
 }
