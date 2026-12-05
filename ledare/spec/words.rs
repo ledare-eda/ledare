@@ -654,6 +654,24 @@ pub fn describe_unsimulated(left_out: &[(String, String)]) -> Result<Vec<String>
         .collect()
 }
 
+/// Each test that `report`, of a check before layout, leaves to the check
+/// after layout, as it needs the drawn layout, a line each, as the spec
+/// test prints it and the tables say it: "test_area is left to the check
+/// after layout: it reads the drawn cell's size, layout().area or
+/// layout().width".
+pub fn describe_left_to_layout(report: &SpecReport) -> Vec<String> {
+    report
+        .left_to_layout
+        .iter()
+        .map(|left| {
+            format!(
+                "{} is left to the check after layout: {}",
+                left.test, left.why
+            )
+        })
+        .collect()
+}
+
 /// A test with the condition of its result, where it has one.
 fn place(test: &str, condition: Option<&Condition>) -> Result<String, Fault> {
     Ok(match condition {
@@ -805,8 +823,9 @@ pub fn problems(
 /// block, PDK and module, and whether after layout; the cap on its
 /// supplies, the mismatches and the stress of Ledare's choosing that it
 /// rests on; each expectation's worst, with its limit and margin, and why
-/// the target accepts its shortfall, where `listed` says; and the last line
-/// of each error's message.
+/// the target accepts its shortfall, where `listed` says; each test that it
+/// leaves to the check after layout, Unchecked here
+/// (`describe_left_to_layout`); and the last line of each error's message.
 pub fn print_summary(
     report: &SpecReport,
     listed: &Listed,
@@ -848,6 +867,9 @@ pub fn print_summary(
             describe_margin(worst)?,
             summary.evaluations
         ));
+    }
+    for left in describe_left_to_layout(report) {
+        out(format!("  UNCHECKED {left}"));
     }
     for error in &report.errors {
         let last = splitlines(&error.message).last().copied().unwrap_or("");

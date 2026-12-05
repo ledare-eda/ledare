@@ -29,7 +29,10 @@ A report is named by its path in the runfiles, or by a path; an argument
 reports and what its target lists (ledare/arguments.py). An
 item is a test of the spec, its method without `test_`, and an
 expectation, "delay: energy", as the qualification table names its rows,
-over all its conditions. `--test`, which can be repeated (`bazel test ...
+over all its conditions. A test that a check before layout leaves to the check after layout, as it
+needs the drawn layout (`SpecReport.left_to_layout`), it prints on a line of
+its own, Unchecked, and passes.
+`--test`, which can be repeated (`bazel test ...
 --test_arg=--test=test_offset`), judges only those of the spec's methods,
 and the target's entries of them, from reports that hold all of them, and
 the check's own errors (`reports.CHECKS`) whichever it selects.
@@ -404,9 +407,11 @@ def main(argv: Sequence[str]) -> int:
         return 1
     (report,) = checks
     if args.test:
-        known = {m.test for m in report.measurements} | {
-            e.test for e in report.errors if e.test not in CHECKS
-        }
+        known = (
+            {m.test for m in report.measurements}
+            | {e.test for e in report.errors if e.test not in CHECKS}
+            | {left.test for left in report.left_to_layout}
+        )
         unknown = sorted(set(args.test) - known)
         if unknown:
             print(
@@ -424,7 +429,10 @@ def main(argv: Sequence[str]) -> int:
         {**declined.get(report.pdk, {}), **overridden.get(report.pdk, {})},
     )
     found = problems(report, listed, args.test)
-    if not report.measurements and not report.errors:
+    # A check before layout that leaves every test to the check after
+    # layout, as of a spec whose one test is its area's, records none, and
+    # passes, as its lines say.
+    if not report.measurements and not report.errors and not report.left_to_layout:
         found.append("the reports record no evaluation")
     if found:
         print(f"\n{len(found)} failure(s):")

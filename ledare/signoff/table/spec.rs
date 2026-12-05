@@ -164,7 +164,12 @@ pub fn spec_line(
         let mut report = report;
         summarize(&mut report).map_err(|error| error.to_string())?;
         let mut found = problems(&report, known, &[]).map_err(faulted)?;
-        if report.measurements.is_empty() && report.errors.is_empty() {
+        // A check before layout that leaves every test to the check after
+        // layout records none, which is no problem.
+        if report.measurements.is_empty()
+            && report.errors.is_empty()
+            && report.left_to_layout.is_empty()
+        {
             found.push("the reports record no evaluation".to_string());
         }
         found_problems.extend(found.iter().map(|problem| format!("{when}, {problem}")));
@@ -221,7 +226,9 @@ pub fn spec_line(
         )));
     }
 
-    let count = runs[0].expectations.len();
+    // Every expectation, which the last check judges: after layout, where
+    // the check before layout leaves some to it.
+    let count = runs[runs.len() - 1].expectations.len();
     let every = if count != 1 {
         format!("All {count} expectations")
     } else {
@@ -238,6 +245,7 @@ pub fn spec_line(
     let left_out = listed.left_out()?;
     let mut parts = vec![note(lead)];
     parts.extend(listing(POSTLAYOUT, listed, &HashMap::new(), false)?);
+    parts.extend(left_to_layout(&runs[0]));
     parts.extend(unsimulated(&left_out)?);
     if !left_out.is_empty() {
         parts.push(sentence(
@@ -294,6 +302,29 @@ pub fn spec_line(
         Rating::OK
     };
     Ok(spec(line("Spec", &by, parts, rating)))
+}
+
+/// The tests that the check before layout, `before`, leaves to the check
+/// after layout, as they need the drawn layout, which lower no rating: the
+/// check after layout judges them (decisions/specs.md, "A spec check before
+/// layout reads none of the block's layout, ..."). One note, none where it
+/// leaves none: "Before layout, `area` and `gradient` wait for the check
+/// after layout, as they need the drawn layout".
+pub(crate) fn left_to_layout(before: &SpecReport) -> Option<Sentence> {
+    if before.left_to_layout.is_empty() {
+        return None;
+    }
+    let tests: Vec<String> = before
+        .left_to_layout
+        .iter()
+        .map(|left| code(left.test.strip_prefix("test_").unwrap_or(&left.test)))
+        .collect();
+    Some(note(format!(
+        "Before layout, {} {} for the check after layout, as {} the drawn layout",
+        and(&tests),
+        if tests.len() > 1 { "wait" } else { "waits" },
+        if tests.len() > 1 { "they need" } else { "it needs" },
+    )))
 }
 
 /// What the spec checks leave out, by kind, with why: a sentence for each
