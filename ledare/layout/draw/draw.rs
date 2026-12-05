@@ -600,7 +600,7 @@ fn placed_of(drawing: Drawing) -> Result<Placed, buffa::DecodeError> {
             .collect()
     }
     fn decode<M: Message + Default>(bytes: &[u8]) -> Result<M, buffa::DecodeError> {
-        M::decode_from_slice(bytes)
+        build_decode::decode(bytes)
     }
     let mut orders_found: Vec<statements_rust_proto::ledare::Statement> = orders
         .records()

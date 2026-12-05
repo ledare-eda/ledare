@@ -20,7 +20,7 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-use buffa::{DecodeOptions, EnumValue, Message};
+use buffa::{EnumValue, Message};
 use estimate_part_rust_proto::ledare::Basis;
 use estimates_rust_proto::ledare::PdkEstimate;
 use estimates_rust_proto::ledare::pdk_estimate::Fills;
@@ -465,13 +465,13 @@ fn read_bytes(path: &Path) -> Result<Vec<u8>, String> {
 
 fn parse_estimate(path: &Path) -> Result<PdkEstimate, String> {
     let bytes = read_bytes(path)?;
-    let found = PdkEstimate::decode_from_slice(&bytes).map_err(|e| {
+    let found = build_decode::decode::<PdkEstimate>(&bytes).map_err(|e| {
         format!(
             "{}: failed to decode ledare.PdkEstimate: {e}",
             path.display()
         )
     })?;
-    DecodeOptions::new()
+    build_decode::options()
         .with_unknown_field_limit(0)
         .decode_from_slice::<PdkEstimate>(&bytes)
         .map_err(|_| {
@@ -509,7 +509,7 @@ fn run(argv: &[OsString]) -> Result<(), String> {
         .collect();
 
     let own_bytes = read_bytes(&config_path)?;
-    let own = ResistorCurrents::decode_from_slice(&own_bytes).map_err(|e| {
+    let own = build_decode::decode::<ResistorCurrents>(&own_bytes).map_err(|e| {
         format!(
             "{}: failed to decode ledare.ResistorCurrents: {e}",
             config_path.display()

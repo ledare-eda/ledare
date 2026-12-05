@@ -18,7 +18,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
-use buffa::{DecodeOptions, Message as _};
+use buffa::Message as _;
 use buffa_descriptor::reflect::{DynamicMessage, MapKey, ReflectMessage, Value as Field};
 use buffa_descriptor::{DescriptorPool, FieldKind, SingularKind};
 use measurement_rust_proto::ledare::{Condition as Recorded, Limit, Measurement, limit};
@@ -847,9 +847,7 @@ impl Filler<'_> {
             Some(Netlist::EXTRACTED) => "extracted",
             _ => "schematic",
         };
-        let responses: protocol::Responses = DecodeOptions::new()
-            .with_element_memory_limit(usize::MAX)
-            .decode_from_slice(&check.extracted)
+        let responses: protocol::Responses = build_decode::decode(&check.extracted)
             .map_err(|e| one(format!("the pool's extractions don't decode: {e}")))?;
         let outcomes: HashMap<&str, &Option<Outcome>> = responses
             .responses
@@ -1361,7 +1359,7 @@ impl Filler<'_> {
                             format!("no type's descriptors hold {}", packed.type_name)
                         })?;
                 message
-                    .merge(&packed.payload)
+                    .merge_with_options(&packed.payload, &build_decode::options())
                     .map_err(|e| format!("its result doesn't decode: {e}"))?;
                 Ok(message)
             }
@@ -2212,9 +2210,7 @@ impl Filler<'_> {
 fn figures(answered: &[Vec<u8>]) -> Result<Vec<proto::CallFigure>, Vec<String>> {
     let mut found = Vec::new();
     for bytes in answered {
-        let responses: protocol::Responses = DecodeOptions::new()
-            .with_element_memory_limit(usize::MAX)
-            .decode_from_slice(bytes)
+        let responses: protocol::Responses = build_decode::decode(bytes)
             .map_err(|e| vec![format!("the types' figures don't decode: {e}")])?;
         for response in responses.responses {
             let parts: Vec<&str> = response.id.split('/').collect();

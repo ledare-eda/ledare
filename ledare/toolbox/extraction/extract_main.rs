@@ -198,9 +198,10 @@ fn read(path: &Path) -> Result<Vec<u8>, Stop> {
     std::fs::read(path).map_err(|error| Stop::from(eda::os_raised(&error, path)))
 }
 
-/// A message of `bytes`, the file `path`'s, or the DecodeError's words.
+/// A message of `bytes`, the file `path`'s, or the DecodeError's words, to no
+/// limit of buffa's (`build_decode`).
 fn decoded<M: Message>(bytes: &[u8], path: &Path) -> Result<M, Stop> {
-    M::decode_from_slice(bytes).map_err(|error| {
+    build_decode::decode(bytes).map_err(|error| {
         Stop::Raised(
             "google.protobuf.message.DecodeError".to_string(),
             format!("{}: {error}", eda::fs_str(path.as_os_str())),

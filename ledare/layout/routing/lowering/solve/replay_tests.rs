@@ -6,6 +6,7 @@
 //! limits at which it builds each metric again.
 
 use super::*;
+use buffa::Message;
 
 fn temporary(name: &str) -> PathBuf {
     let root = std::env::var("TEST_TMPDIR").expect("a test's temporary directory");

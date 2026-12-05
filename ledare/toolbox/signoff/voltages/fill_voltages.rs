@@ -580,7 +580,7 @@ fn run(argv: &[OsString]) -> Result<(), String> {
         .collect();
 
     let own_bytes = read_bytes(&voltages_path)?;
-    let own = Voltages::decode_from_slice(&own_bytes).map_err(|e| {
+    let own = build_decode::decode::<Voltages>(&own_bytes).map_err(|e| {
         format!(
             "{}: failed to decode ledare.Voltages: {e}",
             voltages_path.display()

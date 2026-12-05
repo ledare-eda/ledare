@@ -2961,6 +2961,44 @@ units.proto's types, which wouldn't be one another's); extern paths by package
 crate's); the kernel and the merge tool on buffa too (every simulation would
 rerun, and again at each upgrade of buffa).
 
+**Ledare's Rust decodes every protobuf input through
+`//ledare:build_decode_rust`, which reads to protobuf's depth of 100 with no
+bound of buffa's on a message's elements or unknown fields.**
+`build_decode::decode` reads a message, and `build_decode::options()` gives the
+options for the readers that go another way:
+`DescriptorPool::decode_with_options`, and `DynamicMessage`'s
+`decode_with_options` and `merge_with_options`. The rule has no classes of
+input: the files that the build writes, the messages that a program holds in its
+own memory and writes again, a PDK's descriptor, a block's descriptor set, an
+embedded schema and a tool's config are all read the same way. *Why:* buffa's
+limits protect a program from hostile input, and nothing that a Ledare build
+reads is hostile to the code that the build runs already, which includes the
+rules and code of the PDK's package and of every block. The inputs grow with the
+design, and buffa's default limit on the memory of the elements that a message
+makes, 32 MiB, some 200,000 shapes, refused a 12-bit capacitor array after the
+build had run for minutes
+(`lower: can't decode -: element memory limit exceeded`); the default of
+1,000,000 unknown fields is as little use. buffa still bounds the input as a
+whole and each length-delimited field in it to 2 GiB less a byte, as protobuf
+does. A decoder takes the cell tree's depth (layout_library.md, step 2). The
+exceptions: `ledare/pdk/estimates.rs` and the toolbox's
+`fill_resistor_currents.rs` decode a PDK estimate a second time with
+`options().with_unknown_field_limit(0)`, to refuse the fields that its message
+doesn't carry; `buffa::UnknownFields::decode_from_slice`, a reader of raw wire
+fields that takes no options; the code generator in //tools/buffa, an Apache-2.0
+package that may not depend on `//ledare`, which bounds its own descriptor sets;
+the crate `quantity`, which depends on no other package of Ledare's (specs.md,
+"Quantities' units are one library in Rust, ...") and reads only its registry,
+embedded and of a fixed size, with buffa's defaults; and the prost users, the
+solver kernel and the merge tool. *Rejected:* a raised finite limit, such as 1
+GiB, which moves the failure to a larger layout after an equally long build; a
+check of a message's size up front, which refuses a layout that the build can
+read; options written at each reader, where one that was missed fails alone; and
+classing each input as the build's or from outside it, which a first version
+did, with buffa's defaults kept on a PDK's descriptor: it capped round trips of
+Python's objects that were uncapped before, and files that were uncapped before,
+and each new reader needed a judgment of which it was.
+
 **Ledare's Rust reaches Python through PyO3 extensions, which rules_rust_pyo3
 builds optimized for the hermetic Python, with the stubs that its stubgen writes
 from each extension for ty.** rules_rust_pyo3 is a module of its own, at the

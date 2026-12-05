@@ -138,6 +138,7 @@ rust_binary(
     target_compatible_with = NATIVE,
     deps = [
         ":cpsat_rust",
+        "//ledare:build_decode_rust",
         "//ledare/layout/routing/lowering:metric_corpus_rust_proto",
         "@crates//:buffa",
         "@crates//:sha2",
@@ -316,6 +317,7 @@ rust_binary(
     deps = [
         ":cpsat_rust",
         ":metric_rust",
+        "//ledare:build_decode_rust",
         "//ledare/layout/routing/lowering:trace_rust_proto",
         "@crates//:buffa",
     ],

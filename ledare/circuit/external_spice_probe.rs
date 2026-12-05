@@ -68,11 +68,12 @@ fn run() -> Result<(), String> {
     let read = |path: &PathBuf| {
         std::fs::read(path).map_err(|error| format!("{}: {error}", path.display()))
     };
-    let probe = SpiceProbe::decode_from_slice(&read(cases.as_ref().ok_or("--cases is required")?)?)
-        .map_err(|error| format!("the cases: {error}"))?;
+    let probe =
+        build_decode::decode::<SpiceProbe>(&read(cases.as_ref().ok_or("--cases is required")?)?)
+            .map_err(|error| format!("the cases: {error}"))?;
     let pdk = match &descriptor {
         Some(path) => Some(
-            Pdk::decode_from_slice(&read(path)?)
+            build_decode::decode::<Pdk>(&read(path)?)
                 .map_err(|error| format!("the descriptor: {error}"))?,
         ),
         None => None,

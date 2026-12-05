@@ -26,7 +26,7 @@
 //! `Cell.place` and `Transform` checked them; then its records, checked as
 //! `Cell._read_records` read them.
 
-use buffa::{DecodeOptions, DefaultInstance};
+use buffa::DefaultInstance;
 use cell_flat::{InstanceRead, Placed, Reader, Stepped, Stop, Walk};
 use cell_rust_proto::ledare::{
     Cell as CellMessage, Geometry, GuardRing, Library, NamedCut, Shape, cell,
@@ -44,12 +44,6 @@ mod tests;
 #[path = "cell_tree_nets.rs"]
 mod nets;
 pub use nets::{At, Nets};
-
-/// How deep the message's messages and groups may nest: protobuf's own
-/// depth, past which it refuses where its oversize option isn't set, as
-/// `Library.FromString` parses a library. The comparison test holds the two
-/// to the same outcome at every depth around it.
-const DEPTH: u32 = 100;
 
 /// Why a library isn't made into a tree, each as the Python's
 /// `Library.FromString` and `from_library` refused it: its type's name
@@ -196,7 +190,8 @@ impl Tree {
     /// made it of the message that `Library.FromString` parsed of them.
     ///
     /// The bytes are read as protobuf reads them, to the depth that it reads
-    /// (`DEPTH`), with no bound of buffa's own on their unknown fields or
+    /// (`build_decode::DEPTH`, which the comparison test holds to the same outcome
+    /// as `Library.FromString` at every depth around it), with no bound of buffa's own on their unknown fields or
     /// their elements, which protobuf hasn't, but in three things that no
     /// writer of protobuf writes (decisions/layout_library.md, the step-2
     /// entry). buffa refuses two that protobuf reads: a field of a number
@@ -214,12 +209,7 @@ impl Tree {
 
     /// The `Library` of `bytes`, as `read` decodes it.
     pub fn decoded(bytes: &[u8]) -> Result<Library, Refusal> {
-        DecodeOptions::new()
-            .with_recursion_limit(DEPTH)
-            .with_unknown_field_limit(usize::MAX)
-            .with_element_memory_limit(usize::MAX)
-            .decode_from_slice(bytes)
-            .map_err(|_| Refusal::Decode)
+        build_decode::decode(bytes).map_err(|_| Refusal::Decode)
     }
 
     /// The tree of `library`, which `decoded` decoded of `bytes`, as `read`

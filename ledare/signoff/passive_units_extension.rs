@@ -15,7 +15,7 @@
 
 #[pyo3::pymodule]
 mod _passive_units {
-    use buffa::{DecodeOptions, Message};
+    use buffa::Message;
     use circuit_rust_proto::ledare::Package;
     use pyo3::exceptions::PyValueError;
     use pyo3::prelude::*;
@@ -24,9 +24,7 @@ mod _passive_units {
     /// `bytes` decoded as `M`, `what`'s, whose repeated fields may hold as
     /// many elements as a block's circuit has.
     fn decoded<M: Message>(bytes: &[u8], what: &str) -> PyResult<M> {
-        let options = DecodeOptions::new().with_element_memory_limit(usize::MAX);
-        options
-            .decode_from_slice(bytes)
+        build_decode::decode(bytes)
             .map_err(|e| PyValueError::new_err(format!("{what} doesn't decode: {e}")))
     }
 

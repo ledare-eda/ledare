@@ -16,7 +16,6 @@ pub mod lyp;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
-use buffa::Message;
 use pdk_rust_proto::ledare::{GdsLayer, Pdk};
 
 /// What `gds_view` is asked: the GDS file to read, the file to write, and
@@ -148,8 +147,8 @@ impl PdkLayers {
     ///
     /// Where the bytes aren't a descriptor.
     pub fn read(bytes: &[u8]) -> Result<Self, String> {
-        let pdk =
-            Pdk::decode_from_slice(bytes).map_err(|error| format!("PDK descriptor: {error:?}"))?;
+        let pdk = build_decode::decode::<Pdk>(bytes)
+            .map_err(|error| format!("PDK descriptor: {error:?}"))?;
         let key = |gds: &GdsLayer| (gds.layer, gds.datatype);
         let mut cap_bottom_by_cell = BTreeMap::new();
         let mut cap_bottom_by_plate: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();

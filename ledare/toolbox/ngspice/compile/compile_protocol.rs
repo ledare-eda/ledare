@@ -471,7 +471,7 @@ mod tests {
         let rlocation = std::env::var("GF180MCUD_PDK").expect("GF180MCUD_PDK env var");
         let path: PathBuf = runfiles::rlocation!(r, rlocation).expect("rlocation");
         let bytes = fs::read(&path).expect("read PDK binpb");
-        Pdk::decode_from_slice(&bytes).expect("decode Pdk")
+        build_decode::decode::<Pdk>(&bytes).expect("decode Pdk")
     }
 
     fn nominal_condition() -> Condition {

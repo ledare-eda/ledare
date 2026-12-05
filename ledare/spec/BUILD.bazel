@@ -579,6 +579,7 @@ rust_library(
         ":holds_rust_proto",
         ":measurement_rust_proto",
         ":quantiles_rust_proto",
+        "//ledare:build_decode_rust",
         "//ledare:literals_rust",
         "//ledare:python_format_rust",
         "//ledare/quantity:quantity_rust",
@@ -626,6 +627,7 @@ pyo3_module(
     deps = [
         ":expectations_rust",
         ":expectations_rust_proto",
+        "//ledare:build_decode_rust",
         "//ledare/quantity:quantity_rust_proto",
         "@crates//:buffa",
     ],
@@ -683,6 +685,7 @@ rust_library(
         ":expectations_rust",
         ":measurement_rust_proto",
         ":spec_report_rust_proto",
+        "//ledare:build_decode_rust",
         "//ledare:literals_rust",
         "//ledare:python_format_rust",
         "@crates//:buffa",
@@ -889,6 +892,7 @@ pyo3_module(
         ":reading_rust",
         ":reports_rust",
         ":spec_report_rust_proto",
+        "//ledare:build_decode_rust",
         "@crates//:buffa",
     ],
 )
@@ -1137,6 +1141,7 @@ pyo3_module(
     module = "_hooks",
     visibility = ["//visibility:private"],
     deps = [
+        "//ledare:build_decode_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/spec/format",
@@ -1155,6 +1160,7 @@ pyo3_module(
     module = "_runner",
     visibility = ["//visibility:private"],
     deps = [
+        "//ledare:build_decode_rust",
         "//ledare/spec/format",
         "//ledare/spec/runner",
         "//ledare/spec/runner:preparation_rust_proto",

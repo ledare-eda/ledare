@@ -25,7 +25,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use buffa::Message;
 use circuit_rust_proto::ledare::{
     Package, Polarity as CircuitPolarity, device, module, port as circuit_port,
 };
@@ -229,7 +228,7 @@ impl Enrichment {
     ///
     /// Returns an error if `bytes` cannot be decoded as a `ledare.Pdk`.
     pub fn load_pdk_bytes(&mut self, bytes: &[u8], source: &str) -> Result<(), String> {
-        let pdk = Pdk::decode_from_slice(bytes).map_err(|err| format!("{source}: {err}"))?;
+        let pdk = build_decode::decode::<Pdk>(bytes).map_err(|err| format!("{source}: {err}"))?;
         for cls in &pdk.device_classes {
             if let Some(q) = cls.nominal_supply.as_option()
                 && let Ok(volts) = quantity::value_in(q, "V")
@@ -312,7 +311,7 @@ impl Enrichment {
 }
 
 fn decode_circuit_facts(bytes: &[u8], source: &str) -> Result<Option<CircuitFacts>, String> {
-    let pkg = Package::decode_from_slice(bytes).map_err(|err| format!("{source}: {err}"))?;
+    let pkg = build_decode::decode::<Package>(bytes).map_err(|err| format!("{source}: {err}"))?;
     let Some(top) = pkg.modules.iter().find(|m| m.name == pkg.top) else {
         return Ok(None);
     };
@@ -588,6 +587,7 @@ fn extract_schi_hints(text: &str) -> SchematicHints {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use buffa::Message;
     use circuit_rust_proto::ledare::{Device, Module, Mosfet, Netlist, Port as CircuitPort};
     use parameters_view_rust_proto::ledare::view::parameters::{
         ChildBlockValue, EdgePinEntry, EdgePinsValue, LengthValue, MosfetSizeValue, RatioValue,

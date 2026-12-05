@@ -139,7 +139,7 @@ fn main() -> ExitCode {
         let subcell = flags
             .get("--part")
             .and_then(|path| std::fs::read(path).ok())
-            .and_then(|bytes| Part::decode_from_slice(&bytes).ok())
+            .and_then(|bytes| build_decode::decode::<Part>(&bytes).ok())
             .map(|part| part.name);
         eprintln!("{}", refusal(&flags, subcell.as_deref(), &words));
         return ExitCode::FAILURE;

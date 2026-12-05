@@ -217,8 +217,10 @@ fn read_file(path: &str) -> Result<Vec<u8>, String> {
     std::fs::read(path).map_err(|e| format!("{path}: {e}"))
 }
 
+/// The message in the file `path` that the build wrote, to no limit of
+/// buffa's (`build_decode`).
 fn decoded<M: Message + Default>(path: &str) -> Result<M, String> {
-    M::decode_from_slice(&read_file(path)?).map_err(|e| format!("{path}: {e}"))
+    build_decode::decode(&read_file(path)?).map_err(|e| format!("{path}: {e}"))
 }
 
 fn text_of(path: &str) -> Result<String, String> {
@@ -328,14 +330,14 @@ fn main_run() -> Result<bool, String> {
     let message = stated_parameters::message_of(&text_of(text_path)?, text_path)?;
     let descriptors = flag("--descriptors");
     let pool = Arc::new(
-        DescriptorPool::decode(&read_file(descriptors)?)
+        DescriptorPool::decode_with_options(&read_file(descriptors)?, &build_decode::options())
             .map_err(|e| format!("{descriptors}: {e}"))?,
     );
     let mut parameters = DynamicMessage::new_by_name(pool, &message)
         .ok_or_else(|| format!("{descriptors}: the descriptor set has no {message}"))?;
     let path = flag("--parameters");
     parameters
-        .merge(&read_file(path)?)
+        .merge_with_options(&read_file(path)?, &build_decode::options())
         .map_err(|e| format!("{path}: {e}"))?;
     let package: Package = decoded(flag("--circuit"))?;
     let pdk: Pdk = decoded(flag("--pdk-descriptor"))?;

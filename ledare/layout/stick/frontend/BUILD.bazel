@@ -57,6 +57,7 @@ rust_library(
         # summary that parts.rs fills.
         "//ledare/layout/model:cuts_rust",
         "//ledare/layout/rows:rows_rust",
+        "//ledare:build_decode_rust",
         "@crates//:buffa",
         "@crates//:buffa-descriptor",
         "@crates//:ruff_python_ast",
@@ -186,7 +187,10 @@ rust_binary(
     srcs = ["stick_edit.rs"],
     edition = RUST_EDITION,
     visibility = ["//visibility:public"],
-    deps = [":stick_frontend"],
+    deps = [
+        ":stick_frontend",
+        "//ledare:build_decode_rust",
+    ],
 )
 
 # Formats a stick diagram: reads it from stdin and writes its canonical text
@@ -217,7 +221,10 @@ rust_binary(
     srcs = ["stick_check.rs"],
     edition = RUST_EDITION,
     visibility = ["//visibility:public"],
-    deps = [":stick_frontend"],
+    deps = [
+        ":stick_frontend",
+        "//ledare:build_decode_rust",
+    ],
 )
 
 # The descriptors of the check fixtures' block: its circuit, its nets'

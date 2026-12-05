@@ -106,8 +106,8 @@ pub fn section_file(library: &str, section: &str) -> String {
 /// lower-cased cell name to flattened ngspice device
 /// names.
 pub fn load_cell_devices(bytes: &[u8]) -> Result<HashMap<String, Vec<String>>, String> {
-    let message =
-        CellDevices::decode_from_slice(bytes).map_err(|e| format!("decode cell_devices: {e}"))?;
+    let message = build_decode::decode::<CellDevices>(bytes)
+        .map_err(|e| format!("decode cell_devices: {e}"))?;
     Ok(cell_devices_map(&message))
 }
 

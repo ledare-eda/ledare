@@ -685,6 +685,7 @@ rust_binary(
     edition = RUST_EDITION,
     deps = [
         ":lowering_rust_proto",
+        "//ledare:build_decode_rust",
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout:statements_rust_proto",
         "//ledare/layout/routing:graph_rust_proto",

@@ -163,12 +163,18 @@ fn run() -> Result<bool, String> {
         },
         Some(block) => {
             let pool = Arc::new(
-                DescriptorPool::decode(&read_file(&block.descriptors)?)
-                    .map_err(|e| format!("{}: {e}", block.descriptors))?,
+                DescriptorPool::decode_with_options(
+                    &read_file(&block.descriptors)?,
+                    &build_decode::options(),
+                )
+                .map_err(|e| format!("{}: {e}", block.descriptors))?,
             );
             let pdk_pool = Arc::new(
-                DescriptorPool::decode(&read_file(&block.pdk_descriptors)?)
-                    .map_err(|e| format!("{}: {e}", block.pdk_descriptors))?,
+                DescriptorPool::decode_with_options(
+                    &read_file(&block.pdk_descriptors)?,
+                    &build_decode::options(),
+                )
+                .map_err(|e| format!("{}: {e}", block.pdk_descriptors))?,
             );
             let schema = Schema::new(&pool, &block.message, &block.pdks).map_err(|found| {
                 found
@@ -189,7 +195,7 @@ fn run() -> Result<bool, String> {
                 let mut message = DynamicMessage::new_by_name(pool.clone(), &block.message)
                     .ok_or_else(|| format!("the descriptor set has no {}", block.message))?;
                 message
-                    .merge(&read_file(parameters)?)
+                    .merge_with_options(&read_file(parameters)?, &build_decode::options())
                     .map_err(|e| format!("{parameters}: {e}"))?;
                 let layers = PdkLayers::decode(&pdk_pool, &read_file(descriptor)?)
                     .map_err(|e| format!("{descriptor}: {e}"))?;

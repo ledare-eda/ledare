@@ -806,8 +806,8 @@ of `Stored` are what to rely on; this is their outline.
   and this repository's readings hold none. `shared_readings.holding` refuses a
   `Stored` that wasn't resolved.
 - **The reports and the resolver decode readings by one policy,**
-  `signoff_readings::decode_options()`, which sets no budget of the elements'
-  memory, as protobuf's Python had none.
+  `build_decode::options()`, which sets no budget of the elements' memory, as
+  protobuf's Python had none.
 - **What the two checks that held most hold now, of a `Stored`.** The
   electromigration check reads such a period's rows where it measures the
   period, and keeps what it reduces the period to; while it reduces one it holds

@@ -34,6 +34,7 @@ rust_binary(
     edition = RUST_EDITION,
     visibility = ["//visibility:public"],
     deps = [
+        "//ledare:build_decode_rust",
         "//ledare/pdk:estimate_part_rust_proto",
         "//ledare/pdk:estimated_figure_rust_proto",
         "//ledare/pdk:estimates_rust",

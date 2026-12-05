@@ -437,7 +437,7 @@ impl<O, M: buffa::Message> Held<O, M> {
 
     /// The message, decoded from its bytes.
     pub fn decoded(&self) -> Result<M, buffa::DecodeError> {
-        M::decode_from_slice(&self.bytes)
+        build_decode::decode(&self.bytes)
     }
 }
 
@@ -456,10 +456,9 @@ impl<O> Native<O> {
     pub fn placed(
         &self,
     ) -> Option<Result<placement_rust_proto::ledare::rows::Placed, buffa::DecodeError>> {
-        use buffa::Message;
         self.placed
             .as_ref()
-            .map(|bytes| placement_rust_proto::ledare::rows::Placed::decode_from_slice(bytes))
+            .map(|bytes| build_decode::decode::<placement_rust_proto::ledare::rows::Placed>(bytes))
     }
 }
 

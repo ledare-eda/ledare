@@ -18,14 +18,13 @@ pub const MA: f64 = 1e-3;
 
 /// gf180mcuD's descriptor, of the test's runfiles.
 pub fn gf180() -> Pdk {
-    use buffa::Message;
     let runfiles = runfiles::Runfiles::create().expect("the runfiles");
     let path = std::env::var("GF180MCUD").expect("the descriptor's rlocation path");
     let file = runfiles
         .rlocation(&path)
         .unwrap_or_else(|| panic!("{path} is not in the runfiles"));
     let bytes = std::fs::read(file).expect("the descriptor's bytes");
-    Pdk::decode_from_slice(&bytes).expect("the descriptor decodes")
+    build_decode::decode::<Pdk>(&bytes).expect("the descriptor decodes")
 }
 
 pub fn tech() -> Tech {

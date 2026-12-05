@@ -615,7 +615,7 @@ fn a_plot_of_another_build_is_refused() {
 
 /// A reading wider than buffa's default budget of its elements' memory,
 /// 32 MiB, which a block's readings pass by their terminals' names and
-/// recipes alone, is decoded as a report decodes it (`decode_options`):
+/// recipes alone, is decoded as a report decodes it (`build_decode::options`):
 /// of a period that names the rows of 150,000 MOSFETs' four terminals,
 /// and of a DC state of 250,000 devices' four, which the resolver gives
 /// every byte as it is.
@@ -641,7 +641,7 @@ fn a_reading_past_the_decoders_default_budget_resolves() {
             "over the default budget"
         );
         assert!(
-            crate::decode_options()
+            build_decode::options()
                 .decode_from_slice::<Reading>(encoded)
                 .is_ok()
         );

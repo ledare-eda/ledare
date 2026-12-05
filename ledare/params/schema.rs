@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
-use buffa::{DecodeOptions, ExtensionSet as _, Message as _, UnknownFieldData};
+use buffa::{ExtensionSet as _, Message as _, UnknownFieldData};
 use buffa_descriptor::generated::descriptor::feature_set::FieldPresence as RawFieldPresence;
 use buffa_descriptor::generated::descriptor::field_descriptor_proto::{Label, Type as ProtoType};
 use buffa_descriptor::generated::descriptor::{
@@ -26,12 +26,6 @@ pub const EXT_AT_LEAST: u32 = 50_001;
 pub const EXT_AT_MOST: u32 = 50_002;
 /// `[(ledare.dimension) = "..."]` extension number on `google.protobuf.FieldOptions`.
 pub const EXT_DIMENSION: u32 = 50_003;
-
-/// Trusted build decode options without the untrusted-input element-memory cap.
-#[must_use]
-pub fn decode_options() -> DecodeOptions {
-    DecodeOptions::new().with_element_memory_limit(usize::MAX)
-}
 
 /// Metadata extracted from raw `FileDescriptorProto`s for one declared field
 /// or extension.
@@ -90,7 +84,7 @@ impl Schema {
     /// (ignoring `source_code_info`) and refuses conflicting definitions for
     /// the same file name.
     pub fn from_descriptor_sets(sets: &[&[u8]]) -> Result<Self, ParamError> {
-        let opts = decode_options();
+        let opts = build_decode::options();
         let mut raw_files: BTreeMap<String, FileDescriptorProto> = BTreeMap::new();
         let mut fingerprints: HashMap<String, Vec<u8>> = HashMap::new();
 
@@ -257,8 +251,13 @@ impl Schema {
         bytes: &[u8],
     ) -> Result<DynamicMessage, ParamError> {
         let idx = self.message_index(full_name)?;
-        DynamicMessage::decode_with_options(Arc::clone(&self.pool), idx, bytes, &decode_options())
-            .map_err(|e| ParamError::new(format!("decoding {full_name}: {e}")))
+        DynamicMessage::decode_with_options(
+            Arc::clone(&self.pool),
+            idx,
+            bytes,
+            &build_decode::options(),
+        )
+        .map_err(|e| ParamError::new(format!("decoding {full_name}: {e}")))
     }
 
     /// Field metadata for declared field or extension `(msg_idx, field_number)`.
@@ -310,7 +309,7 @@ impl Schema {
             return Ok(Vec::new());
         }
 
-        let opts = decode_options();
+        let opts = build_decode::options();
         let mut decoded: BTreeMap<u32, DynamicMessage> = BTreeMap::new();
         for uf in msg.unknown_fields().iter() {
             let (type_id, payload) = match Self::classify_messageset_group(uf) {

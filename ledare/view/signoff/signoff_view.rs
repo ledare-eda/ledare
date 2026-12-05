@@ -12,7 +12,6 @@
 use std::path::Path;
 use std::process::ExitCode;
 
-use buffa::Message;
 use signoff_table_rust_proto::ledare::signoff::table::SignoffTable;
 use signoff_view::USAGE;
 use signoff_view::html::Options;
@@ -104,7 +103,7 @@ fn run() -> Result<(), String> {
     }
 
     let bytes = std::fs::read(table_path).map_err(|error| format!("{table_path}: {error}"))?;
-    let table = SignoffTable::decode_from_slice(&bytes)
+    let table = build_decode::decode::<SignoffTable>(&bytes)
         .map_err(|error| format!("{table_path}: {error}"))?;
     let rendered = signoff_view::render(&table, pdk, &options, fragment)?;
     write(output_path, rendered.as_bytes())

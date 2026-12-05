@@ -360,19 +360,12 @@ pub fn cells(given: &Arguments, package: &Package) -> Result<Tree, Raised> {
     Tree::of(library, bytes).map_err(refused_cells)
 }
 
-/// `bytes` decoded as `M`, as protobuf's Python decodes it, its repeated
-/// fields as long as a block's (`signoff_readings::decode_options`, the
-/// readings' resolver's too): protobuf's DecodeError where they don't
-/// decode, in upb's words, which name the message's type.
+/// `bytes` decoded as `M`, a message that the build wrote, as protobuf's
+/// Python decodes it, its repeated fields as long as a block's
+/// (`build_decode`): protobuf's DecodeError where they don't decode, in upb's
+/// words, which name the message's type.
 pub fn decoded<M: Message + MessageName>(bytes: &[u8]) -> Result<M, Raised> {
-    signoff_readings::decode_options()
-        .decode_from_slice(bytes)
-        .map_err(|_| {
-            Raised::new(
-                Class::DecodeError,
-                format!("Error parsing message with type '{}'", M::FULL_NAME),
-            )
-        })
+    build_decode::decode(bytes).map_err(|_| undecoded::<M>())
 }
 
 /// The system's error of the file at `path`, in Rust's `<path>: <error>`
@@ -385,6 +378,14 @@ fn os_error(error: &std::io::Error, path: &Path) -> Raised {
 /// The bytes of the file at `path`, opened directly as given.
 pub fn read(path: &Path) -> Result<Vec<u8>, Raised> {
     std::fs::read(path).map_err(|e| os_error(&e, path))
+}
+
+/// The protobuf DecodeError of bytes that aren't an `M`, in upb's words.
+fn undecoded<M: MessageName>() -> Raised {
+    Raised::new(
+        Class::DecodeError,
+        format!("Error parsing message with type '{}'", M::FULL_NAME),
+    )
 }
 
 /// The file at `path`, decoded as `M`.

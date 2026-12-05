@@ -281,9 +281,9 @@ impl Finishing<'_, '_> {
             let Object::Lowered(bytes) = object else {
                 continue;
             };
-            use buffa::Message;
-            let meeting = lowering_rust_proto::ledare::lowering::Meeting::decode_from_slice(bytes)
-                .map_err(|error| Failure::Unread(format!("a meeting wire: {error}")))?;
+            let meeting =
+                build_decode::decode::<lowering_rust_proto::ledare::lowering::Meeting>(bytes)
+                    .map_err(|error| Failure::Unread(format!("a meeting wire: {error}")))?;
             let side = match meeting.side.as_known() {
                 Some(circuit_rust_proto::ledare::port::Edge::TOP) => "top",
                 Some(circuit_rust_proto::ledare::port::Edge::BOTTOM) => "bottom",

@@ -99,9 +99,10 @@ fn parsed(argv: &[OsString]) -> Result<Asked, String> {
     }
 }
 
+/// The message in the file `path`, to no limit of buffa's (`build_decode`).
 fn decoded<M: Message>(path: &PathBuf, what: &str) -> Result<M, String> {
     let bytes = fs::read(path).map_err(|e| format!("can't read {}: {e}", path.display()))?;
-    M::decode_from_slice(&bytes)
+    build_decode::decode(&bytes)
         .map_err(|e| format!("{what} {} doesn't decode: {e}", path.display()))
 }
 

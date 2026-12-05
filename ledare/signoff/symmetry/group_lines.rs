@@ -33,7 +33,7 @@ use std::collections::HashMap;
 use std::process::ExitCode;
 use std::rc::Rc;
 
-use buffa::{DecodeOptions, Message};
+use buffa::Message;
 use calibration_asked_rust_proto::ledare::CalibrationAsked;
 use calibration_asked_rust_proto::ledare::calibration_asked::request;
 use circuit_rust_proto::ledare::Package;
@@ -53,10 +53,7 @@ fn hex(text: &str) -> String {
 /// A message of `path`'s bytes.
 fn decoded<M: Message + Default>(path: &str) -> Result<M, String> {
     let bytes = std::fs::read(path).map_err(|error| format!("{path}: {error}"))?;
-    DecodeOptions::new()
-        .with_element_memory_limit(usize::MAX)
-        .decode_from_slice(&bytes)
-        .map_err(|error| format!("{path}: {error}"))
+    build_decode::decode(&bytes).map_err(|error| format!("{path}: {error}"))
 }
 
 /// The answers of `asked`, as the report's program takes them

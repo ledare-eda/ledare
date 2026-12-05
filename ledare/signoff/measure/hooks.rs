@@ -14,7 +14,7 @@
 
 use std::cell::OnceCell;
 
-use buffa::{Message, MessageField};
+use buffa::MessageField;
 use buffa_descriptor::generated::descriptor::DescriptorProto;
 use circuit_rust_proto::ledare::Package;
 use data_spec_rust_proto::ledare::spec::DataSpec;
@@ -255,7 +255,7 @@ impl DataSpecHooks {
                     .map(|kind| MeasurementType::from_description(&kind.name, &kind.description))
                     .collect::<Result<Vec<_>, String>>()
                     .map_err(refused)?;
-                let descriptors = FileDescriptorSet::decode_from_slice(&found.descriptors)
+                let descriptors = build_decode::decode::<FileDescriptorSet>(&found.descriptors)
                     .map_err(|e| refused(format!("the descriptors doesn't decode: {e}")))?;
                 let block = BlockUnderTest {
                     pdk: MessageField::some(self.pdk.clone()),
@@ -306,7 +306,8 @@ impl HooksSource for DataSpecHooks {
             .decode_message(&found.requirements_type, &self.requirements)
             .map_err(|e| e.0)?;
         let bytes = extract_lifetime(&schema, &requirements, target, pdk).map_err(|e| e.0)?;
-        Lifetime::decode_from_slice(&bytes).map_err(|e| format!("the lifetime doesn't decode: {e}"))
+        build_decode::decode::<Lifetime>(&bytes)
+            .map_err(|e| format!("the lifetime doesn't decode: {e}"))
     }
 
     fn dc_state(
@@ -419,7 +420,7 @@ fn names_of(prefix: &str, messages: &[DescriptorProto], into: &mut Vec<String>) 
 /// already without its file; a spec of data's descriptors hold every file
 /// of its messages.)
 fn message(full_name: &str, descriptors: &[u8]) -> Result<(), Raised> {
-    let files = FileDescriptorSet::decode_from_slice(descriptors)
+    let files = build_decode::decode::<FileDescriptorSet>(descriptors)
         .map_err(|e| Raised::new(Class::DecodeError, e.to_string()))?;
     let defined = files.file.iter().any(|file| {
         let prefix = match file.package.as_deref() {

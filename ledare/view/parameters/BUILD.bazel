@@ -66,6 +66,7 @@ rust_library(
     deps = [
         ":collect_manifest_rust_proto",
         ":parameters_view_rust_proto",
+        "//ledare:build_decode_rust",
         "//ledare/file_format",
         "//ledare/view/common:view_common",
         "@crates//:buffa",
@@ -81,6 +82,7 @@ rust_binary(
     deps = [
         ":collect_data_library",
         ":collect_manifest_rust_proto",
+        "//ledare:build_decode_rust",
         "@crates//:buffa",
     ],
 )
@@ -153,6 +155,7 @@ rust_library(
     },
     deps = [
         ":parameters_view_rust_proto",
+        "//ledare:build_decode_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/file_format/formulas",
         "//ledare/pdk:pdk_rust_proto",
@@ -174,6 +177,7 @@ rust_binary(
     deps = [
         ":parameters_view_library",
         ":parameters_view_rust_proto",
+        "//ledare:build_decode_rust",
         "@crates//:buffa",
     ],
 )

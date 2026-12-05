@@ -44,7 +44,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use buffa::{DecodeError, DecodeOptions, Message};
+use buffa::{DecodeError, Message};
 use cell_rust_proto::ledare::{Cell, Library, cell};
 use cell_tree::Tree;
 use circuit_rust_proto::ledare::Package;
@@ -57,10 +57,6 @@ use lexopt::Arg;
 #[cfg(test)]
 #[path = "block_golden_tests.rs"]
 mod tests;
-
-/// How deep a message's messages and groups may nest: protobuf's own
-/// depth, past which it refuses, as cell_tree.rs's `DEPTH` is.
-const DEPTH: u32 = 100;
 
 /// The program's path in Ledare's repository, by which it tells its runfiles
 /// from a caller's.
@@ -451,39 +447,34 @@ fn normalized(rlocation: &str) -> Result<(), Raised> {
 /// from one past ten, which protobuf refuses too. It reads the third, a
 /// tag of more than five bytes, which protobuf refuses.
 fn decoded<M: Message>(bytes: &[u8], full_name: &str, path: &Path) -> Result<M, Raised> {
-    DecodeOptions::new()
-        .with_recursion_limit(DEPTH)
-        .with_unknown_field_limit(usize::MAX)
-        .with_element_memory_limit(usize::MAX)
-        .decode_from_slice(bytes)
-        .map_err(|error| match error {
-            DecodeError::WireTypeMismatch {
-                field_number,
-                expected,
-                actual,
-            } => python(
-                "DecodeError",
-                format!(
-                    "{} holds a {full_name} whose field {field_number} is of wire type \
+    build_decode::decode(bytes).map_err(|error| match error {
+        DecodeError::WireTypeMismatch {
+            field_number,
+            expected,
+            actual,
+        } => python(
+            "DecodeError",
+            format!(
+                "{} holds a {full_name} whose field {field_number} is of wire type \
                      {actual}, not {expected}: protobuf reads it as unknown, and Ledare's Rust \
                      readers refuse it, as no writer of protobuf writes it",
-                    path.display()
-                ),
+                path.display()
             ),
-            DecodeError::VarintTooLong => python(
-                "DecodeError",
-                format!(
-                    "{} holds a {full_name} with a varint past ten bytes, or of ten whose last \
+        ),
+        DecodeError::VarintTooLong => python(
+            "DecodeError",
+            format!(
+                "{} holds a {full_name} with a varint past ten bytes, or of ten whose last \
                      holds bits past 64: protobuf refuses the one and reads the other, and \
                      Ledare's Rust readers refuse both, as no writer of protobuf writes them",
-                    path.display()
-                ),
+                path.display()
             ),
-            _ => python(
-                "DecodeError",
-                format!("Error parsing message with type '{full_name}'"),
-            ),
-        })
+        ),
+        _ => python(
+            "DecodeError",
+            format!("Error parsing message with type '{full_name}'"),
+        ),
+    })
 }
 
 fn read(path: &Path) -> Result<Vec<u8>, Raised> {

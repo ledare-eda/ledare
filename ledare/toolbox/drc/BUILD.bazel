@@ -72,6 +72,7 @@ rust_binary(
     visibility = ["//visibility:public"],
     deps = [
         ":adapter_rust",
+        "//ledare:build_decode_rust",
         "//ledare:os_error_rust",
         "//ledare/layout/model:cell_tree_rust",
         "//ledare/signoff/command",

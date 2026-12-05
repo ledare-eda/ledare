@@ -39,6 +39,7 @@ rust_binary(
     target_compatible_with = NATIVE,
     deps = [
         ":passes_rust",
+        "//ledare:build_decode_rust",
         "//ledare/layout/routing/lowering:lowering_rust_proto",
         "//ledare/layout/routing/lowering:trace_rust_proto",
         "//ledare/layout/routing/lowering/solve:metric_rust",
@@ -356,6 +357,7 @@ rust_binary(
     tags = ["manual"],
     target_compatible_with = NATIVE,
     deps = [
+        "//ledare:build_decode_rust",
         "//ledare/layout/model:tech_rust",
         "//ledare/layout/routing/lowering:array_conformance_rust_proto",
         "//ledare/layout/routing/lowering/passes:array_rule_rust",

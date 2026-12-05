@@ -277,12 +277,18 @@ fn main() -> ExitCode {
 fn run() -> Result<bool, String> {
     let args = args()?;
     let pool = Arc::new(
-        DescriptorPool::decode(&read_file(&args.descriptors)?)
-            .map_err(|e| format!("{}: {e}", args.descriptors.display()))?,
+        DescriptorPool::decode_with_options(
+            &read_file(&args.descriptors)?,
+            &build_decode::options(),
+        )
+        .map_err(|e| format!("{}: {e}", args.descriptors.display()))?,
     );
     let pdk_pool = Arc::new(
-        DescriptorPool::decode(&read_file(&args.pdk_descriptors)?)
-            .map_err(|e| format!("{}: {e}", args.pdk_descriptors.display()))?,
+        DescriptorPool::decode_with_options(
+            &read_file(&args.pdk_descriptors)?,
+            &build_decode::options(),
+        )
+        .map_err(|e| format!("{}: {e}", args.pdk_descriptors.display()))?,
     );
     let diagram_name = args
         .diagram
@@ -309,13 +315,13 @@ fn run() -> Result<bool, String> {
     let mut values = DynamicMessage::new_by_name(pool.clone(), &args.message)
         .ok_or_else(|| format!("the descriptor set has no {}", args.message))?;
     values
-        .merge(&read_file(parameters)?)
+        .merge_with_options(&read_file(parameters)?, &build_decode::options())
         .map_err(|e| format!("{}: {e}", parameters.display()))?;
     let layers = PdkLayers::decode(&pdk_pool, &read_file(descriptor)?)
         .map_err(|e| format!("{}: {e}", descriptor.display()))?;
     let facts = Facts::decode(&read_file(circuit)?, &read_file(images)?, layers)
         .map_err(|e| format!("{}: {e}", circuit.display()))?;
-    let rows = Rows::decode_from_slice(&read_file(&args.rows)?)
+    let rows = build_decode::decode::<Rows>(&read_file(&args.rows)?)
         .map_err(|e| format!("{}: {e}", args.rows.display()))?;
     let label = format!("{variant} on {pdk}");
     let part = args.part.as_deref().map(read_part).transpose()?;

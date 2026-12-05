@@ -198,7 +198,7 @@ fn read<M: Message + Default>(path: &str) -> Result<M, String> {
         return Ok(M::default());
     }
     let bytes = fs::read(path).map_err(|error| format!("{path}: {error}"))?;
-    M::decode_from_slice(&bytes).map_err(|error| format!("{path}: {error}"))
+    build_decode::decode(&bytes).map_err(|error| format!("{path}: {error}"))
 }
 
 /// The four parts of a `--estimates` or `--reasons` value.

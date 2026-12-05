@@ -22,7 +22,7 @@
 //! messages only, and UTF-8 decode failures report Rust's `Utf8Error` wording
 //! keeping the file's name.
 
-use buffa::{DecodeOptions, Message, MessageName};
+use buffa::{Message, MessageName};
 use ledare_literals::quoted;
 use part_rust_proto::ledare::stick::Part;
 use std::ffi::OsStr;
@@ -227,13 +227,9 @@ pub fn read_bytes(given: &OsStr) -> Result<Vec<u8>, Failure> {
 }
 
 /// `bytes` decoded as protobuf decodes them, to its depth, with no bound
-/// of buffa's own on their unknown fields or elements (as `Tree::decoded`).
+/// of buffa's own on their unknown fields or elements (`build_decode`).
 pub fn decode<M: Message>(bytes: &[u8]) -> Result<M, buffa::DecodeError> {
-    DecodeOptions::new()
-        .with_recursion_limit(100)
-        .with_unknown_field_limit(usize::MAX)
-        .with_element_memory_limit(usize::MAX)
-        .decode_from_slice(bytes)
+    build_decode::decode(bytes)
 }
 
 /// The message in the file `given`, `M.FromString(Path(given).read_bytes())`:

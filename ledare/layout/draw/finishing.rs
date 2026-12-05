@@ -1089,7 +1089,7 @@ impl Finishing<'_, '_> {
             let Object::Lowered(bytes) = object else {
                 continue;
             };
-            let edge = lowering_rust_proto::ledare::lowering::ToEdge::decode_from_slice(bytes)
+            let edge = build_decode::decode::<lowering_rust_proto::ledare::lowering::ToEdge>(bytes)
                 .map_err(|error| Failure::Unread(format!("a wire to an edge: {error}")))?;
             let Some(shape) = edge.shape.as_option() else {
                 continue;

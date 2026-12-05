@@ -44,7 +44,10 @@ pub const LABEL: &str = "<label>";
 static DESCRIPTORS: &[u8] = include_bytes!(env!("CHOICES_DESCRIPTORS"));
 
 static POOL: LazyLock<Arc<DescriptorPool>> = LazyLock::new(|| {
-    Arc::new(DescriptorPool::decode(DESCRIPTORS).expect("choices.proto's descriptors decode"))
+    Arc::new(
+        DescriptorPool::decode_with_options(DESCRIPTORS, &build_decode::options())
+            .expect("choices.proto's descriptors decode"),
+    )
 });
 
 /// `found` as its file holds it, with the header that names its message
@@ -54,8 +57,13 @@ pub fn text_of(found: &DiagramChoices) -> String {
     let index = pool
         .message_index("ledare.stick.DiagramChoices")
         .expect("the descriptors hold DiagramChoices");
-    let message = DynamicMessage::decode(pool, index, &found.encode_to_vec())
-        .expect("a message's own bytes decode");
+    let message = DynamicMessage::decode_with_options(
+        pool,
+        index,
+        &found.encode_to_vec(),
+        &build_decode::options(),
+    )
+    .expect("a message's own bytes decode");
     format!(
         "# proto-file: ledare/layout/stick/choices.proto\n\
          # proto-message: ledare.stick.DiagramChoices\n{}",

@@ -43,7 +43,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use buffa::Message;
 use formulas::Diagnostic;
 use part_rust_proto::ledare::stick::Part as PartMessage;
 
@@ -218,7 +217,7 @@ impl Part {
 
     /// The part that `bytes`, a binary `ledare.stick.Part`, holds.
     pub fn decode(bytes: &[u8]) -> Result<Part, String> {
-        let message = PartMessage::decode_from_slice(bytes)
+        let message = build_decode::decode::<PartMessage>(bytes)
             .map_err(|e| format!("not a binary ledare.stick.Part: {e}"))?;
         Ok(Part {
             name: message.name,

@@ -78,11 +78,12 @@ fn run() -> Result<bool, String> {
         .map(String::as_str)
         .unwrap_or(bench_path.as_str());
     let circuit_path = &flags["--circuit"];
-    let package = Package::decode_from_slice(&read_bytes(circuit_path)?)
+    let package = build_decode::decode::<Package>(&read_bytes(circuit_path)?)
         .map_err(|e| format!("{circuit_path}: {e}"))?;
     let symbol = match flags.get("--symbol") {
         Some(path) => Some(
-            Symbol::decode_from_slice(&read_bytes(path)?).map_err(|e| format!("{path}: {e}"))?,
+            build_decode::decode::<Symbol>(&read_bytes(path)?)
+                .map_err(|e| format!("{path}: {e}"))?,
         ),
         None => None,
     };

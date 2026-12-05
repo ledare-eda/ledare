@@ -33,7 +33,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use buffa::{Message, MessageField};
+use buffa::MessageField;
 use preparation_rust_proto::ledare::spec::{CombinedSession, PreparedSession};
 use session_buffa_proto::ledare::sim::{SessionResult, Waveform};
 use waveforms_read::{Values, Waveforms};
@@ -175,7 +175,7 @@ impl SessionFiles {
         let path = directory.join(SESSION);
         let bytes = std::fs::read(&path)
             .map_err(|error| Unread::Io(format!("{}: {error}", path.display())))?;
-        let result = SessionResult::decode_from_slice(&bytes)
+        let result = build_decode::decode::<SessionResult>(&bytes)
             .map_err(|error| Unread::Data(format!("{}: {error}", path.display())))?;
         Ok(SessionFiles {
             directory: directory.to_path_buf(),

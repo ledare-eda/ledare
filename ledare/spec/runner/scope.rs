@@ -71,7 +71,7 @@ impl Messages {
             let mut message = DynamicMessage::new_by_name(pool.clone(), full_name)
                 .ok_or_else(|| format!("the descriptors have no message {full_name}"))?;
             message
-                .merge(bytes)
+                .merge_with_options(bytes, &build_decode::options())
                 .map_err(|error| format!("the block's {full_name} doesn't decode: {error}"))?;
             Ok::<DynamicMessage, String>(message)
         };
@@ -122,7 +122,7 @@ impl Messages {
                     .as_option()
                     .ok_or_else(|| "the block under test has no PDK's descriptor".to_string())?;
                 message
-                    .merge(&pdk.encode_to_vec())
+                    .merge_with_options(&pdk.encode_to_vec(), &build_decode::options())
                     .map_err(|error| format!("the PDK's descriptor doesn't decode: {error}"))?;
                 Ok(message)
             })

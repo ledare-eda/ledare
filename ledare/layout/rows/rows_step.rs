@@ -119,7 +119,7 @@ pub fn placed(source: &dyn Source) -> Result<Placement, Failure> {
         .map_err(|e| Failed::Unreadable(format!("{}: {e}", text.name)))?;
     let message = message_of(&words, &text.name).map_err(Failed::Refused)?;
     let descriptors = source.descriptors()?;
-    let pool = DescriptorPool::decode(&descriptors.bytes)
+    let pool = DescriptorPool::decode_with_options(&descriptors.bytes, &build_decode::options())
         .map_err(|e| Failed::Unreadable(format!("{}: {e}", descriptors.name)))?;
     let Some(mut parameters) = DynamicMessage::new_by_name(Arc::new(pool), &message) else {
         return Err(
@@ -128,7 +128,7 @@ pub fn placed(source: &dyn Source) -> Result<Placement, Failure> {
     };
     let given = source.parameters()?;
     parameters
-        .merge(&given.bytes)
+        .merge_with_options(&given.bytes, &build_decode::options())
         .map_err(|e| Failed::Unreadable(format!("{}: {e}", given.name)))?;
     let mut cells: Vec<Library> = Vec::new();
     for given in source.cells() {
@@ -273,8 +273,8 @@ pub fn parts(failure: Failure) -> Parts {
 }
 
 /// The message of `given`'s bytes, which its name names where they don't
-/// decode.
+/// decode, to no limit of buffa's (`build_decode`), as the build wrote it.
 fn decoded<M: Message + Default>(given: &Named) -> Result<M, Failed> {
-    M::decode_from_slice(&given.bytes)
+    build_decode::decode(&given.bytes)
         .map_err(|e| Failed::Unreadable(format!("{}: {e}", given.name)))
 }

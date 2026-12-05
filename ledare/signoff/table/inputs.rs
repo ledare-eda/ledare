@@ -22,7 +22,7 @@
 use std::collections::{BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 
-use buffa::{DecodeOptions, Message};
+use buffa::Message;
 use circuit_rust_proto::ledare::Package;
 use diode_bias_report_rust_proto::ledare::DiodeBiasReport;
 use drc_report_rust_proto::ledare::DrcReport;
@@ -252,9 +252,7 @@ impl Default for ProcessInputs {
 /// protobuf's 2 GiB, without buffa's budget of the memory that repeated
 /// fields expand into, which a report of every net can pass.
 fn decoded<T: Message>(bytes: &[u8]) -> Result<T, buffa::DecodeError> {
-    DecodeOptions::new()
-        .with_element_memory_limit(usize::MAX)
-        .decode_from_slice(bytes)
+    build_decode::decode(bytes)
 }
 
 /// The bytes of the file at `path`, or Rust's `<path>: <io::Error>`.

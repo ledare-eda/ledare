@@ -235,7 +235,7 @@ fn parameters_of(arguments: &Arguments, message: &str) -> Result<DynamicMessage,
         )));
     };
     found
-        .merge(&data)
+        .merge_with_options(&data, &build_decode::options())
         .map_err(|_| undecoded(parameters, message))?;
     Ok(found)
 }

@@ -687,7 +687,7 @@ fn draw_one(args: &Args, draw: &Draw) -> Result<DrawReport, String> {
             String::from_utf8_lossy(&ran.stderr)
         ));
     }
-    DrawReport::decode_from_slice(&read_file(&draw.output)?)
+    build_decode::decode::<DrawReport>(&read_file(&draw.output)?)
         .map_err(|e| format!("{}: {e}", draw.output.display()))
 }
 
@@ -823,12 +823,18 @@ fn run() -> Result<bool, String> {
     // Before anything is written: the output is the search's alone.
     prepare_output(&args.output, &args.diagram)?;
     let pool = Arc::new(
-        DescriptorPool::decode(&read_file(&args.descriptors)?)
-            .map_err(|e| format!("{}: {e}", args.descriptors))?,
+        DescriptorPool::decode_with_options(
+            &read_file(&args.descriptors)?,
+            &build_decode::options(),
+        )
+        .map_err(|e| format!("{}: {e}", args.descriptors))?,
     );
     let pdk_pool = Arc::new(
-        DescriptorPool::decode(&read_file(&args.pdk_descriptors)?)
-            .map_err(|e| format!("{}: {e}", args.pdk_descriptors))?,
+        DescriptorPool::decode_with_options(
+            &read_file(&args.pdk_descriptors)?,
+            &build_decode::options(),
+        )
+        .map_err(|e| format!("{}: {e}", args.pdk_descriptors))?,
     );
     let text = String::from_utf8(read_file(&args.diagram)?)
         .map_err(|e| format!("{}: {e}", args.diagram.display()))?;
@@ -851,7 +857,7 @@ fn run() -> Result<bool, String> {
         let mut values = DynamicMessage::new_by_name(pool.clone(), &args.message)
             .ok_or_else(|| format!("the descriptor set has no {}", args.message))?;
         values
-            .merge(&read_file(parameters)?)
+            .merge_with_options(&read_file(parameters)?, &build_decode::options())
             .map_err(|e| format!("{parameters}: {e}"))?;
         let layers = PdkLayers::decode(&pdk_pool, &read_file(descriptor)?)
             .map_err(|e| format!("{descriptor}: {e}"))?;

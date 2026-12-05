@@ -26,7 +26,7 @@ use std::fmt::Write as _;
 use std::sync::{Arc, LazyLock};
 
 use buffa::editions::FieldPresence;
-use buffa::{DecodeError, DecodeOptions, Message};
+use buffa::{DecodeError, Message};
 use buffa_descriptor::generated::descriptor::DescriptorProto;
 use buffa_descriptor::{
     DescriptorPool, DynamicMessage, FieldDescriptor, FieldKind, MapKey, MessageDescriptor,
@@ -39,7 +39,10 @@ use spec_report_rust_proto::ledare::SpecReport;
 static DESCRIPTORS: &[u8] = include_bytes!(env!("SPEC_REPORT_DESCRIPTORS"));
 
 static POOL: LazyLock<Arc<DescriptorPool>> = LazyLock::new(|| {
-    Arc::new(DescriptorPool::decode(DESCRIPTORS).expect("spec_report.proto's descriptors decode"))
+    Arc::new(
+        DescriptorPool::decode_with_options(DESCRIPTORS, &build_decode::options())
+            .expect("spec_report.proto's descriptors decode"),
+    )
 });
 
 /// `report`, `ledare.SpecReport`'s bytes, in the text format, as Python's
@@ -51,8 +54,8 @@ pub fn report(bytes: &[u8]) -> Result<String, DecodeError> {
     let index = pool
         .message_index("ledare.SpecReport")
         .expect("spec_report.proto's descriptors hold ledare.SpecReport");
-    let options = DecodeOptions::new().with_element_memory_limit(usize::MAX);
-    let message = DynamicMessage::decode_with_options(pool, index, bytes, &options)?;
+    let message =
+        DynamicMessage::decode_with_options(pool, index, bytes, &build_decode::options())?;
     Ok(text(&message))
 }
 

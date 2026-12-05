@@ -21,7 +21,6 @@
 mod _estimates {
     use std::collections::{BTreeMap, BTreeSet};
 
-    use buffa::Message;
     use estimate_part_rust_proto::ledare::{DiffusionStress, EstimatePart};
     use estimates::Error;
     use pdk_rust_proto::ledare::Pdk;
@@ -52,7 +51,7 @@ mod _estimates {
         estimated
             .iter()
             .map(|bytes| {
-                EstimatePart::decode_from_slice(bytes.as_bytes())
+                build_decode::decode::<EstimatePart>(bytes.as_bytes())
                     .map_err(|e| PyValueError::new_err(format!("an estimate doesn't decode: {e}")))
             })
             .collect()
@@ -160,11 +159,11 @@ mod _estimates {
         pdk_error: &Bound<'_, PyType>,
         quantity_error: &Bound<'_, PyType>,
     ) -> PyResult<Vec<(String, &'static str, f64, f64, f64, f64, f64)>> {
-        let pdk = Pdk::decode_from_slice(pdk.as_bytes())
+        let pdk = build_decode::decode::<Pdk>(pdk.as_bytes())
             .map_err(|e| PyValueError::new_err(format!("the descriptor doesn't decode: {e}")))?;
         let mut given = BTreeMap::new();
         for (name, stress) in stresses {
-            let stress = DiffusionStress::decode_from_slice(stress.as_bytes())
+            let stress = build_decode::decode::<DiffusionStress>(stress.as_bytes())
                 .map_err(|e| PyValueError::new_err(format!("a stress doesn't decode: {e}")))?;
             given.insert(name, stress);
         }
@@ -202,7 +201,7 @@ mod _estimates {
         declined: BTreeSet<String>,
         overridden: BTreeSet<String>,
     ) -> PyResult<String> {
-        let pdk = Pdk::decode_from_slice(pdk.as_bytes())
+        let pdk = build_decode::decode::<Pdk>(pdk.as_bytes())
             .map_err(|e| PyValueError::new_err(format!("the descriptor doesn't decode: {e}")))?;
         estimates::resting_of_cell(&pdk, cell, &decoded(&estimated)?, &declined, &overridden)
             .map_err(|error| PyValueError::new_err(error.to_string()))

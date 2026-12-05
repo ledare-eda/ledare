@@ -110,6 +110,7 @@ rust_binary(
     deps = [
         ":config_rust_proto",
         ":lvs_rust",
+        "//ledare:build_decode_rust",
         "//ledare/layout:eda_rust",
         "//ledare/pdk:manifest_rust",
         "//ledare/pdk:pdk_rust_proto",
@@ -135,6 +136,7 @@ rust_binary(
     edition = RUST_EDITION,
     visibility = ["//visibility:public"],
     deps = [
+        "//ledare:build_decode_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/toolbox/ngspice/compile",

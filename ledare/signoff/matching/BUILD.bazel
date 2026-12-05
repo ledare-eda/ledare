@@ -290,6 +290,7 @@ rust_binary(
     deps = [
         ":matching_check_rust",
         ":matching_origins_rust_proto",
+        "//ledare:build_decode_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout/model:cell_tree_rust",
         "//ledare/layout/model:tech_rust",

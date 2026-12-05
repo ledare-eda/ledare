@@ -31,7 +31,6 @@ use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use buffa::DecodeOptions;
 use buffa_descriptor::{DescriptorPool, DynamicMessage, MessageIndex};
 
 #[cfg(test)]
@@ -313,14 +312,14 @@ pub fn text_of(message: &DynamicMessage) -> String {
 /// it can't be read, where the descriptors don't decode, hold no such
 /// message, or the bytes aren't one.
 pub fn text(descriptors: &[u8], name: &str, bytes: &[u8]) -> Result<String, String> {
-    let pool = DescriptorPool::decode(descriptors)
+    let pool = DescriptorPool::decode_with_options(descriptors, &build_decode::options())
         .map_err(|error| format!("the descriptors don't decode: {error}"))?;
     let index = pool
         .message_index(name)
         .ok_or_else(|| format!("the descriptors hold no message {name}"))?;
-    let options = DecodeOptions::new().with_element_memory_limit(usize::MAX);
-    let message = DynamicMessage::decode_with_options(Arc::new(pool), index, bytes, &options)
-        .map_err(|error| format!("the bytes aren't a {name}: {error}"))?;
+    let message =
+        DynamicMessage::decode_with_options(Arc::new(pool), index, bytes, &build_decode::options())
+            .map_err(|error| format!("the bytes aren't a {name}: {error}"))?;
     Ok(text_of(&message))
 }
 
@@ -364,7 +363,7 @@ pub fn unnamed(rlocation: &str, name: &str) -> String {
 /// bytes as its 64 bits, so that buffa reads the values that upb did. The
 /// words of why they can't be read where they aren't such a message.
 pub fn known_fields(descriptors: &[u8], name: &str, bytes: &[u8]) -> Result<Vec<u8>, String> {
-    let pool = DescriptorPool::decode(descriptors)
+    let pool = DescriptorPool::decode_with_options(descriptors, &build_decode::options())
         .map_err(|error| format!("the descriptors don't decode: {error}"))?;
     let index = pool
         .message_index(name)

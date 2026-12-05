@@ -83,6 +83,7 @@ rust_library(
     },
     deps = [
         ":bench_view_rust_proto",
+        "//ledare:build_decode_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/quantity:from_python",
@@ -119,6 +120,7 @@ rust_binary(
     visibility = ["//visibility:public"],
     deps = [
         ":bench_view_library",
+        "//ledare:build_decode_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/schematic/geometry",
@@ -140,6 +142,7 @@ rust_binary(
     edition = RUST_EDITION,
     deps = [
         ":bench_view_library",
+        "//ledare:build_decode_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
         "@crates//:buffa",
@@ -175,6 +178,7 @@ rust_binary(
     srcs = ["figure_requests.rs"],
     edition = RUST_EDITION,
     deps = [
+        "//ledare:build_decode_rust",
         "//ledare/spec/runner",
         "//ledare/spec/runner:preparation_rust_proto",
         "@crates//:buffa",

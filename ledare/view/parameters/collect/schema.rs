@@ -11,7 +11,7 @@ use std::process::Command;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use buffa::{DecodeOptions, ExtensionSet as _, Message as _, UnknownFieldData};
+use buffa::{ExtensionSet as _, Message as _, UnknownFieldData};
 use buffa_descriptor::generated::descriptor::field_descriptor_proto::{Label, Type as ProtoType};
 use buffa_descriptor::generated::descriptor::{
     DescriptorProto, EnumDescriptorProto, FieldDescriptorProto, FileDescriptorProto,
@@ -28,12 +28,6 @@ const EXT_AT_MOST: u32 = 50_002;
 const EXT_DIMENSION: u32 = 50_003;
 
 static TEMP_DIR_COUNTER: AtomicU64 = AtomicU64::new(0);
-
-/// Trusted build decode options without the untrusted-input element-memory cap.
-#[must_use]
-pub fn decode_options() -> DecodeOptions {
-    DecodeOptions::new().with_element_memory_limit(usize::MAX)
-}
 
 /// Reference to either a declared message field or a registered extension.
 #[derive(Clone, Copy, Debug)]
@@ -222,7 +216,7 @@ impl SchemaIndex {
             return Ok(Vec::new());
         }
 
-        let opts = decode_options();
+        let opts = build_decode::options();
         let mut decoded: BTreeMap<u32, DynamicMessage> = BTreeMap::new();
         for uf in msg.unknown_fields().iter() {
             if uf.number != 1 {
@@ -281,8 +275,13 @@ impl SchemaIndex {
     /// Decodes binary protobuf wire `bytes` for message `full_name`.
     pub fn decode_message(&self, full_name: &str, bytes: &[u8]) -> Result<DynamicMessage, String> {
         let idx = self.message_index(full_name)?;
-        DynamicMessage::decode_with_options(Arc::clone(&self.pool), idx, bytes, &decode_options())
-            .map_err(|e| format!("decoding {full_name}: {e}"))
+        DynamicMessage::decode_with_options(
+            Arc::clone(&self.pool),
+            idx,
+            bytes,
+            &build_decode::options(),
+        )
+        .map_err(|e| format!("decoding {full_name}: {e}"))
     }
 
     /// Creates an empty [`DynamicMessage`] for `full_name`.
@@ -517,7 +516,7 @@ pub fn parse_schema_spec(
     let mut messages = BTreeMap::new();
     let mut symbols = BTreeMap::new();
     let mut packages = BTreeSet::new();
-    let opts = decode_options();
+    let opts = build_decode::options();
 
     for ds_path in descriptor_sets {
         let bytes = std::fs::read(ds_path).map_err(|e| format!("{}: {e}", ds_path.display()))?;
@@ -799,7 +798,7 @@ fn compile_with_source_info(
 
     let bytes =
         std::fs::read(&out_path).map_err(|e| format!("reading {}: {e}", out_path.display()))?;
-    let fds = decode_options()
+    let fds = build_decode::options()
         .decode_from_slice::<FileDescriptorSet>(&bytes)
         .map_err(|e| format!("decoding protoc source_info output: {e}"))?;
     let mut result = BTreeMap::new();
@@ -1295,7 +1294,7 @@ pub fn build_schema_index(
         BTreeMap::new()
     };
 
-    let opts = decode_options();
+    let opts = build_decode::options();
     let mut raw_files: BTreeMap<String, FileDescriptorProto> = BTreeMap::new();
     for ds_path in &ds_list {
         let bytes = std::fs::read(ds_path).map_err(|e| format!("{}: {e}", ds_path.display()))?;

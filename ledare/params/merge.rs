@@ -161,7 +161,7 @@ fn replace_into(
                 pool,
                 target.message_index(),
                 &rebuilt_bytes,
-                &crate::schema::decode_options(),
+                &build_decode::options(),
             )
             .map_err(|e| ParamError::new(format!("re-decoding MessageSet: {e}")))?;
         }

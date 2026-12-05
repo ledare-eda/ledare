@@ -50,6 +50,7 @@ rust_library(
         "SCHEMATIC_VIEW_SCRIPT": "$(execpath :schematic_view_bundle)",
     },
     deps = [
+        "//ledare:build_decode_rust",
         "//ledare/schematic/format",
         "//ledare/schematic/geometry:scene_rust_proto",
         "//ledare/schematic/geometry:symbol_rust_proto",

@@ -646,8 +646,7 @@ impl Finishing<'_, '_> {
             let Object::Lowered(bytes) = named else {
                 continue;
             };
-            use buffa::Message;
-            let cut = cell_rust_proto::ledare::NamedCut::decode_from_slice(bytes)
+            let cut = build_decode::decode::<cell_rust_proto::ledare::NamedCut>(bytes)
                 .map_err(|error| Failure::Unread(format!("a named cut: {error}")))?;
             if let Some(shape) = cut.cut.as_option() {
                 cut_vias.insert(

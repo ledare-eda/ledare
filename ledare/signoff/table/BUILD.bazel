@@ -108,6 +108,7 @@ rust_library(
     tags = ["judges"],
     deps = [
         ":signoff_table_rust_proto",
+        "//ledare:build_decode_rust",
         "//ledare:listing_rust",
         "//ledare:literals_rust",
         "//ledare:python_format_rust",
@@ -267,6 +268,7 @@ rust_binary(
     deps = [
         ":signoff_table_rust",
         ":signoff_table_rust_proto",
+        "//ledare:build_decode_rust",
         "//ledare/pdk:list_rust_proto",
         "@crates//:buffa",
     ],

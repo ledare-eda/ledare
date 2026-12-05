@@ -96,6 +96,7 @@ rust_binary(
     edition = RUST_EDITION,
     deps = [
         ":pdk_rust_proto",
+        "//ledare:build_decode_rust",
         "@crates//:buffa",
     ],
 )
@@ -184,6 +185,7 @@ rust_library(
     edition = RUST_EDITION,
     deps = [
         ":manifest_rust_proto",
+        "//ledare:build_decode_rust",
         "@crates//:buffa",
         "@rules_rust//rust/runfiles",
     ],
@@ -580,6 +582,7 @@ rust_binary(
     edition = RUST_EDITION,
     deps = [
         ":estimates_rust_proto",
+        "//ledare:build_decode_rust",
         "@crates//:buffa",
     ],
 )
@@ -663,6 +666,7 @@ rust_library(
     deps = [
         ":estimate_part_rust_proto",
         ":pdk_rust_proto",
+        "//ledare:build_decode_rust",
         "//ledare:literals_rust",
         "//ledare:python_format_rust",
         "//ledare/quantity:quantity_rust",
@@ -696,6 +700,7 @@ pyo3_module(
         ":estimate_part_rust_proto",
         ":estimates_rust",
         ":pdk_rust_proto",
+        "//ledare:build_decode_rust",
         "@crates//:buffa",
     ],
 )

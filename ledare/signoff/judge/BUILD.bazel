@@ -51,6 +51,7 @@ rust_library(
     rustc_flags = ["-Coverflow-checks=on"],
     tags = ["judges"],
     deps = [
+        "//ledare:build_decode_rust",
         "//ledare:listing_rust",
         "//ledare/pdk:list_rust_proto",
         "//ledare/pdk:pdk_rust_proto",

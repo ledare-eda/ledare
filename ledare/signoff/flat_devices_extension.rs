@@ -13,7 +13,7 @@
 
 #[pyo3::pymodule]
 mod _flat_devices {
-    use buffa::{DecodeOptions, Message};
+    use buffa::Message;
     use circuit_rust_proto::ledare::Package;
     use pyo3::exceptions::{
         PyKeyError, PyRecursionError, PyRuntimeError, PyStopIteration, PyValueError,
@@ -41,9 +41,7 @@ mod _flat_devices {
     /// level, in the walk's order (`Flat`).
     #[pyfunction]
     fn flat_devices<'py>(py: Python<'py>, package: &[u8]) -> PyResult<Vec<Flat<'py>>> {
-        let options = DecodeOptions::new().with_element_memory_limit(usize::MAX);
-        let package: Package = options
-            .decode_from_slice(package)
+        let package: Package = build_decode::decode(package)
             .map_err(|e| PyValueError::new_err(format!("the package doesn't decode: {e}")))?;
         let placed = signoff_devices::flat_devices(&package).map_err(error)?;
         Ok(placed

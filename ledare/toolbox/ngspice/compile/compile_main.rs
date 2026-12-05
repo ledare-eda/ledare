@@ -24,7 +24,6 @@ use std::io::{BufWriter, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use buffa::Message;
 use compile_protocol::{CompileEachError, compile_each, write_response_record};
 use lexopt::Arg;
 use protocol_rust_proto::ledare::measurements::{CompileInputs, Responses};
@@ -172,13 +171,13 @@ fn run(argv: &[OsString]) -> Result<(), String> {
 
     let inputs_bytes =
         fs::read(&args.inputs).map_err(|e| format!("read --inputs {:?}: {e}", args.inputs))?;
-    let compile_inputs = CompileInputs::decode_from_slice(&inputs_bytes)
+    let compile_inputs = build_decode::decode::<CompileInputs>(&inputs_bytes)
         .map_err(|e| format!("decode --inputs {:?}: {e}", args.inputs))?;
     drop(inputs_bytes);
 
     let plans_bytes =
         fs::read(&args.plans).map_err(|e| format!("read --plans {:?}: {e}", args.plans))?;
-    let plans = Responses::decode_from_slice(&plans_bytes)
+    let plans = build_decode::decode::<Responses>(&plans_bytes)
         .map_err(|e| format!("decode --plans {:?}: {e}", args.plans))?;
     drop(plans_bytes);
 
@@ -232,6 +231,7 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use buffa::Message;
 
     fn os(args: &[&str]) -> Vec<OsString> {
         args.iter().map(OsString::from).collect()

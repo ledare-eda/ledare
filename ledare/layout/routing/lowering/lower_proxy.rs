@@ -664,7 +664,7 @@ fn rewrite_request(
     if completion.is_none() && rename.is_none() {
         return Ok((bytes.to_vec(), None));
     }
-    let mut message = LoweringRequest::decode_from_slice(bytes)
+    let mut message = build_decode::decode::<LoweringRequest>(bytes)
         .map_err(|error| format!("can't decode LoweringRequest: {error}"))?;
     if let Some(target) = completion {
         match &mut message.request {
@@ -1463,7 +1463,7 @@ fn unmap_drawn(drawn: &mut lowering::Drawn, ctx: &UnmapContext) -> Result<(), St
 }
 
 fn unmap_result(bytes: &[u8], ctx: &UnmapContext) -> Result<Vec<u8>, String> {
-    let mut outcome = lowering::Result::decode_from_slice(bytes)
+    let mut outcome = build_decode::decode::<lowering::Result>(bytes)
         .map_err(|error| format!("can't decode Result: {error}"))?;
     let lowering::Result {
         result,

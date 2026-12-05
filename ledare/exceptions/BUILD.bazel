@@ -28,6 +28,7 @@ rust_library(
     crate_name = "ledare_exceptions",
     edition = RUST_EDITION,
     deps = [
+        "//ledare:build_decode_rust",
         "//ledare:exceptions_rust_proto",
         "//ledare/pdk:list_rust_proto",
         "@crates//:buffa",
@@ -57,6 +58,7 @@ rust_binary(
     edition = RUST_EDITION,
     deps = [
         ":exceptions",
+        "//ledare:build_decode_rust",
         "//ledare:exceptions_rust_proto",
         "@crates//:buffa",
     ],

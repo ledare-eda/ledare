@@ -130,7 +130,7 @@ mod _core {
     impl Tech {
         #[new]
         fn new(descriptor: &[u8], error: &Bound<'_, PyType>) -> PyResult<Self> {
-            let pdk = Pdk::decode_from_slice(descriptor).map_err(|e| {
+            let pdk = build_decode::decode::<Pdk>(descriptor).map_err(|e| {
                 PyValueError::new_err(format!("the descriptor doesn't decode: {e}"))
             })?;
             let tech = tech::Tech::new(pdk).map_err(|failure| raised(error, failure))?;
@@ -5915,7 +5915,7 @@ mod _core {
         let bytes: Vec<u8> = value
             .call_method0(intern!(value.py(), "SerializeToString"))?
             .extract()?;
-        let decoded = M::decode_from_slice(&bytes).ok();
+        let decoded = build_decode::decode::<M>(&bytes).ok();
         match decoded {
             Some(message) if message.encode_to_vec() == bytes => Ok(Some(message)),
             _ => Err(PyValueError::new_err(format!(
@@ -7345,7 +7345,7 @@ mod _core {
         let bytes: Vec<u8> = module
             .call_method0(intern!(module.py(), "SerializeToString"))?
             .extract()?;
-        circuit_rust_proto::ledare::Module::decode_from_slice(&bytes)
+        build_decode::decode::<circuit_rust_proto::ledare::Module>(&bytes)
             .map_err(|e| PyValueError::new_err(format!("the module doesn't decode: {e}")))
     }
 

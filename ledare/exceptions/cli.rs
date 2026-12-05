@@ -201,7 +201,7 @@ fn parse_lists(
         let path = PathBuf::from(OsStr::from_bytes(raw_path));
         let bytes =
             fs::read(&path).map_err(|err| ListError::Io(format!("{}: {err}", path.display())))?;
-        let pdk_list = PdkList::decode_from_slice(&bytes).map_err(|err| {
+        let pdk_list = build_decode::decode::<PdkList>(&bytes).map_err(|err| {
             ListError::Io(format!(
                 "{}: failed to decode PdkList: {err}",
                 path.display()

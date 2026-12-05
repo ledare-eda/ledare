@@ -27,7 +27,7 @@ mod _compile {
     }
 
     fn decode_msg<M: Message>(bytes: &[u8], what: &str) -> Result<M, String> {
-        M::decode_from_slice(bytes).map_err(|e| format!("{what} doesn't decode: {e}"))
+        build_decode::decode(bytes).map_err(|e| format!("{what} doesn't decode: {e}"))
     }
 
     /// Compiles `plans` (serialized `ledare.measurements.Responses`) against

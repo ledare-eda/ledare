@@ -38,7 +38,7 @@ use std::collections::{HashMap, HashSet};
 
 use std::sync::{Arc, Mutex, OnceLock};
 
-use buffa::{DecodeOptions, Message};
+use buffa::Message;
 use cell_tree::{Nets, Overflow, Tree};
 use circuit_rust_proto::ledare::{Mosfet, Package};
 use fingers::Found;
@@ -252,13 +252,9 @@ fn written(out: &mut Vec<u8>, field: u64, message: &impl Message) {
     out.extend(bytes);
 }
 
-/// `bytes` decoded as `M`, `what`'s, whose repeated fields may hold as many
-/// elements as a block has.
+/// `bytes` decoded as `M`, `what`'s, to no limit of buffa's (`build_decode`).
 fn decoded<M: Message>(bytes: &[u8], what: &str) -> Result<M, Failure> {
-    DecodeOptions::new()
-        .with_element_memory_limit(usize::MAX)
-        .decode_from_slice(bytes)
-        .map_err(|e| Failure::Unread(format!("{what} doesn't decode: {e}")))
+    build_decode::decode(bytes).map_err(|e| Failure::Unread(format!("{what} doesn't decode: {e}")))
 }
 
 impl Cells {
@@ -345,7 +341,7 @@ impl Cells {
     /// protobuf's serializer writes them, refused in its words.
     fn package(&self) -> Result<&Package, Failure> {
         self.package
-            .get_or_init(|| match Package::decode_from_slice(&self.circuit) {
+            .get_or_init(|| match build_decode::decode::<Package>(&self.circuit) {
                 Ok(package) if package.encode_to_vec() == self.circuit => Ok(package),
                 _ => Err(Failure::Unread(
                     "package's bytes don't decode and encode back to themselves, as \

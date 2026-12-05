@@ -16,7 +16,7 @@
 
 use std::collections::HashMap;
 
-use buffa::{DecodeOptions, Message};
+use buffa::Message;
 use cell_tree::{Refusal, Tree};
 use circuit_rust_proto::ledare::{Device, Package};
 use fill_mirrored_rust_proto::ledare::fill::FillMirrored;
@@ -77,10 +77,7 @@ fn decode_error(kind: &str) -> Raised {
 /// `bytes` decoded as `M`, a message of `kind`, as protobuf's `FromString`
 /// reads it, as many elements as a layout has.
 fn decoded<M: Message>(bytes: &[u8], kind: &str) -> Result<M, Raised> {
-    DecodeOptions::new()
-        .with_element_memory_limit(usize::MAX)
-        .decode_from_slice(bytes)
-        .map_err(|_| decode_error(kind))
+    build_decode::decode(bytes).map_err(|_| decode_error(kind))
 }
 
 /// A step of a placement's way down from the top cell, as the report names

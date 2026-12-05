@@ -18,7 +18,6 @@ use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use buffa::Message;
 use cpsat::{Objective, Outcome, Rows, SolveLimits, minimize, narrow};
 use metric_corpus_rust_proto::ledare::routing::MetricCorpus;
 use sha2::{Digest, Sha256};
@@ -234,7 +233,7 @@ fn main() -> ExitCode {
     unsafe {
         signal(SIGXFSZ, SIG_IGN);
     }
-    let corpus = MetricCorpus::decode_from_slice(include_bytes!(env!("METRIC_CORPUS")))
+    let corpus = build_decode::decode::<MetricCorpus>(include_bytes!(env!("METRIC_CORPUS")))
         .expect("the corpus decodes");
     let workspace = std::env::var_os("BUILD_WORKSPACE_DIRECTORY")
         .expect("run with `bazel run`, which names the workspace");

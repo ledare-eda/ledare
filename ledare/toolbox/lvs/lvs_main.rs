@@ -228,7 +228,7 @@ fn run(given: &Arguments) -> Result<(), Stop> {
         )
     };
     let bytes = std::fs::read(&descriptor).map_err(|error| eda::os_raised(&error, &descriptor))?;
-    let pdk = Pdk::decode_from_slice(&bytes).map_err(|error| {
+    let pdk = build_decode::decode::<Pdk>(&bytes).map_err(|error| {
         Stop::Other(format!(
             "the descriptor {}: {error}",
             eda::fs_str(descriptor.as_os_str())
@@ -237,7 +237,7 @@ fn run(given: &Arguments) -> Result<(), Stop> {
     let config_path = Path::new(given.path("--config").expect("required"));
     let config_bytes =
         std::fs::read(config_path).map_err(|error| eda::os_raised(&error, config_path))?;
-    let config = LvsConfig::decode_from_slice(&config_bytes).map_err(|error| {
+    let config = build_decode::decode::<LvsConfig>(&config_bytes).map_err(|error| {
         Stop::Other(format!(
             "the LVS config {}: {error}",
             eda::fs_str(config_path.as_os_str())

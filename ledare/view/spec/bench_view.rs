@@ -219,7 +219,7 @@ fn run() -> Result<(), String> {
     let bench_name = optional("--bench-name")?.unwrap_or(bench_path);
     let spec_name = optional("--spec-name")?.unwrap_or(spec_path);
     let descriptors_path = one("--descriptors")?;
-    let descriptors = FileDescriptorSet::decode_from_slice(&read(descriptors_path)?)
+    let descriptors = build_decode::decode::<FileDescriptorSet>(&read(descriptors_path)?)
         .map_err(|error| format!("{descriptors_path}: {error}"))?;
     let mut types = Vec::new();
     for value in all("--type") {
@@ -229,11 +229,11 @@ fn run() -> Result<(), String> {
         types.push(MeasurementType::from_description(name, &read(path)?)?);
     }
     let circuit_path = one("--circuit")?;
-    let circuit = Package::decode_from_slice(&read(circuit_path)?)
+    let circuit = build_decode::decode::<Package>(&read(circuit_path)?)
         .map_err(|error| format!("{circuit_path}: {error}"))?;
     let pdk_path = one("--pdk-descriptor")?;
-    let pdk =
-        Pdk::decode_from_slice(&read(pdk_path)?).map_err(|error| format!("{pdk_path}: {error}"))?;
+    let pdk = build_decode::decode::<Pdk>(&read(pdk_path)?)
+        .map_err(|error| format!("{pdk_path}: {error}"))?;
     let mut scenes = BTreeMap::new();
     if let Some(dir) = optional("--scenes-dir")? {
         let entries = std::fs::read_dir(dir).map_err(|error| format!("{dir}: {error}"))?;
@@ -244,7 +244,7 @@ fn run() -> Result<(), String> {
             };
             if let Some(fixture) = name.strip_suffix(".scene.binpb") {
                 let shown = path.display().to_string();
-                let scene = Scene::decode_from_slice(&read(&shown)?)
+                let scene = build_decode::decode::<Scene>(&read(&shown)?)
                     .map_err(|error| format!("{shown}: {error}"))?;
                 scenes.insert(fixture.to_string(), scene);
             }
@@ -253,7 +253,8 @@ fn run() -> Result<(), String> {
 
     let block_scene = match optional("--block-scene")? {
         Some(path) => Some(
-            Scene::decode_from_slice(&read(path)?).map_err(|error| format!("{path}: {error}"))?,
+            build_decode::decode::<Scene>(&read(path)?)
+                .map_err(|error| format!("{path}: {error}"))?,
         ),
         None => None,
     };
@@ -340,7 +341,7 @@ fn run() -> Result<(), String> {
         let (check, path) = value.split_once('=').ok_or_else(|| {
             format!("--first={value} isn't --first=<check>=<compile_inputs.binpb>")
         })?;
-        let inputs = spec_fixtures::protocol::CompileInputs::decode_from_slice(&read(path)?)
+        let inputs = build_decode::decode::<spec_fixtures::protocol::CompileInputs>(&read(path)?)
             .map_err(|error| format!("{path}: {error}"))?;
         checks
             .entry(check.to_string())
@@ -384,7 +385,7 @@ fn run() -> Result<(), String> {
                 figures: pending.figures,
                 block_under_test: match pending.block_under_test {
                     Some(bytes) => Some(
-                        BlockUnderTest::decode_from_slice(&bytes)
+                        build_decode::decode::<BlockUnderTest>(&bytes)
                             .map_err(|error| format!("{name}'s block under test: {error}"))?,
                     ),
                     None => None,

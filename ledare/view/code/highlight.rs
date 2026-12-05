@@ -11,7 +11,6 @@ use std::sync::{Arc, OnceLock};
 
 use arborium::advanced::{CompiledGrammar, GrammarConfig};
 use arborium::{Config, GrammarStore, Highlighter, HtmlFormat};
-use buffa::Message;
 use formats_rust_proto::ledare::view::code::Formats;
 
 const STARLARK_HIGHLIGHTS_QUERY: &str = include_str!(env!("STARLARK_HIGHLIGHTS_QUERY"));
@@ -113,8 +112,8 @@ impl FormatTable {
     /// empty label, an unsupported grammar, no patterns, an empty pattern, or a
     /// duplicate exact name or suffix.
     pub fn decode(bytes: &[u8]) -> Result<Self, String> {
-        let proto =
-            Formats::decode_from_slice(bytes).map_err(|error| format!("formats: {error:?}"))?;
+        let proto = build_decode::decode::<Formats>(bytes)
+            .map_err(|error| format!("formats: {error:?}"))?;
         let mut table = Self::default();
         for (index, entry) in proto.formats.iter().enumerate() {
             if entry.label.trim().is_empty() {

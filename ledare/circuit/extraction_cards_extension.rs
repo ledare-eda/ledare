@@ -10,7 +10,6 @@
 
 #[pyo3::pymodule]
 mod _extraction_cards {
-    use buffa::Message;
     use extraction_rust_proto::ledare::Extraction;
     use pyo3::exceptions::PyValueError;
     use pyo3::prelude::*;
@@ -20,7 +19,7 @@ mod _extraction_cards {
     /// message that doesn't decode, or that no text of the grammar is of.
     #[pyfunction]
     fn text(extraction: &[u8]) -> PyResult<String> {
-        let message = Extraction::decode_from_slice(extraction).map_err(|error| {
+        let message = build_decode::decode::<Extraction>(extraction).map_err(|error| {
             PyValueError::new_err(format!("the extraction doesn't decode: {error}"))
         })?;
         extraction_cards::text(&message).map_err(|refused| PyValueError::new_err(refused.0))

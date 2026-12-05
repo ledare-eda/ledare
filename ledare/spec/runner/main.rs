@@ -178,7 +178,7 @@ fn write(path: &str, bytes: &[u8]) -> Result<(), String> {
 }
 
 fn decoded<M: Message>(path: &str) -> Result<M, String> {
-    M::decode_from_slice(&read(path)?).map_err(|error| format!("{path}: {error}"))
+    build_decode::decode(&read(path)?).map_err(|error| format!("{path}: {error}"))
 }
 
 /// The types that `named` describe, each `<name>=<description>`, in their

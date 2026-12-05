@@ -191,7 +191,7 @@ fn read_pdk_lists(block: &Block, find: &Find<'_>) -> Result<Vec<(String, PdkList
             .ok_or_else(|| format!("{}: {path_str} isn't in the runfiles", process.pdk))?;
         let bytes = std::fs::read(&path)
             .map_err(|why| format!("{}: cannot read {}: {why}", process.pdk, path.display()))?;
-        let list = PdkList::decode_from_slice(&bytes)
+        let list = build_decode::decode::<PdkList>(&bytes)
             .map_err(|why| format!("{}: PDK list doesn't decode: {why}", process.pdk))?;
         lists.push((process.pdk.clone(), list));
     }
@@ -260,7 +260,7 @@ fn test() -> Result<(), Vec<String>> {
         Ok(bytes) if bytes != mine => {
             problems.push("the binary's data isn't the table that the crate makes".into())
         }
-        Ok(bytes) => match SignoffTable::decode_from_slice(&bytes) {
+        Ok(bytes) => match build_decode::decode::<SignoffTable>(&bytes) {
             Ok(held) if held.encode_to_vec() == bytes => {}
             Ok(_) => problems.push("the data doesn't decode back to its bytes".into()),
             Err(why) => problems.push(format!("the data doesn't decode: {why}")),
