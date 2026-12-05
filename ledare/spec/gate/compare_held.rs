@@ -33,8 +33,8 @@ use std::io::Read;
 use buffa::EnumValue;
 use gate_rust_proto::ledare::spec::gate::held_file::Content;
 use gate_rust_proto::ledare::spec::gate::{
-    HeldColumn, HeldFile, HeldKind, HeldPlace, HeldPool, HeldRecord, HeldSession, HeldSimulation,
-    HeldStage,
+    HeldColumn, HeldDevice, HeldFile, HeldKind, HeldPlace, HeldPool, HeldRecord, HeldSession,
+    HeldSimulation, HeldStage,
 };
 
 use crate::held::{HELD_FORMAT, HeldReader, MISMATCH, ORDINARY};
@@ -166,6 +166,29 @@ fn record_key(record: &HeldRecord) -> RecordKey {
     (record.whole, place.shared, place.rank, place.seed)
 }
 
+/// A listed device's words, every field of it, for a difference.
+fn device_words(device: &HeldDevice) -> String {
+    format!(
+        "[{}] {:?} of class {}, {} {:?} named {} of quantities {}",
+        device.card.join(", "),
+        device.piece,
+        device.device_class,
+        device.kind,
+        device.model,
+        device.written,
+        device.quantities.join(" ")
+    )
+}
+
+/// A record's words, by its key: the whole netlist's, or its seed's.
+fn record_words(key: &RecordKey) -> String {
+    if key.0 {
+        "the whole netlist's record".to_string()
+    } else {
+        format!("the record of seed {}", key.3)
+    }
+}
+
 /// A place's words: its member's or shared, its kind, seed and analysis.
 fn place_words(place: &HeldPlace) -> String {
     let owner = if place.shared {
@@ -234,6 +257,10 @@ pub fn validate_pool(pool: &HeldPool) -> Result<(), String> {
             return refused(format!("its table {number} has no role or no column"));
         }
     }
+    // Each member, by its set and key, and the stage and session that
+    // simulate it: one of the pool's, as a stage simulates a member that an
+    // earlier stage simulated in that stage's session.
+    let mut members: BTreeMap<(&str, &str), (usize, usize)> = BTreeMap::new();
     for (number, stage) in pool.stages.iter().enumerate() {
         let at = |words: String| format!("{label} stage {number}: {words}");
         let mut sessions = BTreeSet::new();
@@ -245,6 +272,16 @@ pub fn validate_pool(pool: &HeldPool) -> Result<(), String> {
                     session.set,
                     session.members.join(" ")
                 )));
+            }
+            for member in &session.members {
+                if let Some((stage, other)) =
+                    members.insert((&session.set, member), (number, index))
+                {
+                    return Err(at(format!(
+                        "session {index} simulates the {} member {member}, which session {other} of stage {stage} simulates too",
+                        session.set
+                    )));
+                }
             }
         }
         let mut places = BTreeSet::new();
@@ -267,6 +304,15 @@ fn validate_session(pool: &HeldPool, session: &HeldSession) -> Result<(), String
     }
     if session.members.is_empty() {
         return Err("of no member".to_string());
+    }
+    let mut named = BTreeSet::new();
+    for member in &session.members {
+        if member.is_empty() {
+            return Err("of a member without a key".to_string());
+        }
+        if !named.insert(member) {
+            return Err(format!("of the member {member} twice"));
+        }
     }
     let members = session.members.len();
     if session.seeds.len() != members {
@@ -357,6 +403,23 @@ fn validate_session(pool: &HeldPool, session: &HeldSession) -> Result<(), String
                 ));
             }
         }
+    }
+    // Its files are its outputs, in their order.
+    if session
+        .outputs
+        .iter()
+        .ne(session.files.iter().map(|file| &file.name))
+    {
+        return Err(format!(
+            "its outputs are {}, and its files {}",
+            session.outputs.join(" "),
+            session
+                .files
+                .iter()
+                .map(|file| file.name.as_str())
+                .collect::<Vec<_>>()
+                .join(" ")
+        ));
     }
     let mut records = BTreeSet::new();
     for record in &session.records {
@@ -544,13 +607,9 @@ fn content_differences(
                 let b_device = &b_pool.devices[*b_index as usize];
                 if a_device != b_device {
                     found.push(format!(
-                        "{at}: device {index}, [{}] {:?} ({}), differs from [{}] {:?} ({})",
-                        a_device.card.join(", "),
-                        a_device.piece,
-                        a_device.written,
-                        b_device.card.join(", "),
-                        b_device.piece,
-                        b_device.written
+                        "{at}: device {index} is {}, and {}",
+                        device_words(a_device),
+                        device_words(b_device)
                     ));
                 } else if a_devices.values[index] != b_devices.values[index] {
                     found.push(format!(
@@ -824,8 +883,8 @@ fn compare_simulations(
             ));
             continue;
         }
+        // Each record is counted once, of its session, as each file is.
         for (key, a_record) in &a_records {
-            found.records += 1;
             let words = if key.0 {
                 "the whole netlist's record"
             } else {
@@ -924,20 +983,12 @@ fn compare_contents(
         .collect();
     for (key, a_record) in &a_records {
         let Some(b_record) = b_records.get(key) else {
-            found.differ(format!("{here}: its record of seed {} is gone", key.3));
+            found.differ(format!("{here}: {} is gone", record_words(key)));
             continue;
         };
         found.records += 1;
         if let Some(words) = record_differences(
-            &format!(
-                "{here}: its {} record{}",
-                if key.0 { "whole netlist's" } else { "seed's" },
-                if key.0 {
-                    String::new()
-                } else {
-                    format!(" of seed {}", key.3)
-                }
-            ),
+            &format!("{here}: {}", record_words(key)),
             a_record,
             b_record,
         ) {
@@ -946,7 +997,7 @@ fn compare_contents(
     }
     for key in b_records.keys() {
         if !a_records.contains_key(key) {
-            found.differ(format!("{here}: its record of seed {} is new", key.3));
+            found.differ(format!("{here}: {} is new", record_words(key)));
         }
     }
 }
@@ -1056,11 +1107,15 @@ fn pair_sessions(
     let label = &a.label;
     let a_places = session_places(a);
     let b_places = session_places(b);
-    // `b`'s sessions by their stages, sets and their ranks' places.
+    // `b`'s sessions by their stages, sets and their ranks' places; those
+    // that pair with none for a rank that no simulation names, reported
+    // once, here.
     let mut b_by: BTreeMap<(u32, String, BTreeSet<Places>), u32> = BTreeMap::new();
+    let mut taken: BTreeSet<(u32, u32)> = BTreeSet::new();
     for ((stage, index), ranks) in &b_places {
         let session = &b.stages[*stage as usize].sessions[*index as usize];
         if ranks.iter().any(BTreeSet::is_empty) {
+            taken.insert((*stage, *index));
             found.differ(format!(
                 "{label} stage {stage}: after, the {} session of {} has a member that no simulation names",
                 session.set,
@@ -1074,7 +1129,6 @@ fn pair_sessions(
         );
     }
     let mut paired = BTreeMap::new();
-    let mut taken: BTreeSet<(u32, u32)> = BTreeSet::new();
     for ((stage, index), ranks) in &a_places {
         let session = &a.stages[*stage as usize].sessions[*index as usize];
         let here = format!(

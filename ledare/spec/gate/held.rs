@@ -583,8 +583,9 @@ fn lines_sha256(lines: &[String]) -> String {
 /// plan: the source that its deck reads back by, whether a sample's
 /// read-backs read its circuit with every dealt value negated too (its
 /// models deal mismatch, `check_read_back`'s `negated`), the scales of the
-/// stress estimate that its modules carry, in order, and its MOSFET
-/// instances and the fingers that the estimate applies to.
+/// stress estimate that its modules carry, each distinct one once, in
+/// order, as the runner's `check` reads them, and its MOSFET instances and
+/// the fingers that the estimate applies to.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Expected {
     pub read_back: String,
@@ -885,8 +886,12 @@ fn read_order(place: &HeldPlace) -> (u32, u32, u32) {
 /// What `session`'s netlist states of its read-backs, of `invocation`'s plan.
 fn expected_of(session: &PreparedSession, invocation: &PreparedInvocation) -> Expected {
     // Every module's scales of every entry of it, as `check_read_back`
-    // gathers them.
-    let scales = invocation
+    // gathers them, each distinct one once, in order, as `check` reads
+    // them: an invocation keeps an entry of each of its simulations, so
+    // that two invocations of one member may keep it a different number of
+    // times.
+    let mut scales: Vec<f64> = Vec::new();
+    for scale in invocation
         .stressed
         .iter()
         .filter(|found| {
@@ -895,7 +900,12 @@ fn expected_of(session: &PreparedSession, invocation: &PreparedInvocation) -> Ex
         })
         .flat_map(|found| &found.modules)
         .flat_map(|module| module.scales.iter().copied())
-        .collect();
+    {
+        if !scales.contains(&scale) {
+            scales.push(scale);
+        }
+    }
+    scales.sort_by(f64::total_cmp);
     Expected {
         read_back: session.read_back.clone(),
         negated: session.mismatch_models,
@@ -1405,12 +1415,17 @@ fn read_varint<R: Read>(input: &mut R, left: &mut u64, what: &str) -> Result<Opt
             Ok(_) => *left = left.saturating_sub(1),
             Err(e) => return Err(format!("{what}: {e}")),
         }
+        // The tenth byte holds the 64th bit alone: any other is a value
+        // past 64 bits, or a varint longer than ten bytes.
+        if shift == 63 && byte[0] > 1 {
+            return Err(format!("{what}: a varint past 64 bits"));
+        }
         value |= u64::from(byte[0] & 0x7f) << shift;
         if byte[0] & 0x80 == 0 {
             return Ok(Some(value));
         }
     }
-    Err(format!("{what}: a varint longer than ten bytes"))
+    unreachable!("the tenth byte ends a varint or is refused")
 }
 
 /// How many unknown fields `pool` holds, in any message of it.

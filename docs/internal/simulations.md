@@ -484,24 +484,28 @@ What today's format holds is read thus:
   names of one identity in a plot, or a device that the deck doesn't hold fails
   the listing.
 - **Records.** A member's netlist's stress is its plan's: its read-back source,
-  MOSFETs and fingers of its `PreparedSession`, and every scale of its
-  invocation's `stressed` entries, as `check_read_back` gathers them; members
-  that state their netlists apart, or a read-back of a seed that lacks its
-  other, fail the listing. The coefficients are the PDK's stress estimate's, as
-  `estimates::stress_cells` reads them of its descriptor.
+  MOSFETs and fingers of its `PreparedSession`, and the scales of its
+  invocation's `stressed` entries, as `check_read_back` gathers them, each
+  distinct one once, as `check` reads them (an invocation keeps an entry of each
+  of its simulations); members that state their netlists apart, or a read-back
+  of a seed that lacks its other, fail the listing. The coefficients are the
+  PDK's stress estimate's, as `estimates::stress_cells` reads them of its
+  descriptor.
 
 `compare-held` reads one pool of each listing at a time and validates it whole
 before it compares anything of it, refusing a listing that is malformed or
 ambiguous rather than comparing it: its format first and once, each pool no
 longer than what is left of the file, labelled, in their labels' order, and
-without an unknown field in any message; a pool's kind resolves and its stages
-are numbered from 0, each once, in order; every simulation, session, file,
-record and read is unique by its key and has a place of a known kind, of a
-member's rank or shared by a session of several; every table, device and session
-that an entry names is there; a plot's values are its table's columns, of its
-role, as a listing's values are its devices; and a simulation's session is of
-its set, holds its key at its rank, and holds each file that it reads at the
-read's place.
+without an unknown field in any message, each varint within 64 bits; a pool's
+kind resolves and its stages are numbered from 0, each once, in order; every
+simulation, session, file, record and read is unique by its key and has a place
+of a known kind, of a member's rank or shared by a session of several; every
+member has a key, which one session of the pool alone simulates of its set,
+once; a session's files are its outputs, in their order; every table, device and
+session that an entry names is there; a plot's values are its table's columns,
+of its role, as a listing's values are its devices; and a simulation's session
+is of its set, holds its key at its rank, and holds each file that it reads at
+the read's place. A comparison counts each file and record once, of its session.
 
 It pairs pools by label, stages by number, simulations by place and sessions by
 their sets and their members' keys. Of each pair of simulations it compares the

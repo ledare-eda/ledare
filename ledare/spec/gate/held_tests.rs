@@ -1093,3 +1093,44 @@ fn held_and_compare_held_take_their_arguments() {
     );
     assert!(parse_args(&args(&["compare-held", "a.binpb"])).is_err());
 }
+
+#[test]
+fn members_scales_are_held_as_check_reads_them() {
+    // An invocation keeps a stressed entry of each of its simulations, so
+    // that two invocations of one member keep it a different number of
+    // times: [1.0] beside [1.0, 1.0] is one netlist, as `check` reads its
+    // distinct scales.
+    let dir = TestDir::new("held-scales");
+    let found = fixture(dir.path());
+    for stage in [1, 2] {
+        let path = found.pool_dir.join(format!("stage_{stage}.binpb"));
+        let mut plan: Preparation = build_decode::decode(&fs::read(&path).unwrap()).unwrap();
+        let a = plan.invocations[0].clone();
+        let entry = a.stressed[0].clone();
+        plan.invocations[0].stressed.push(entry.clone());
+        let c = PreparedInvocation {
+            id: "c".to_string(),
+            complete: true,
+            stages: 2,
+            sessions: vec![a.sessions[1].clone()],
+            stressed: vec![entry],
+            ..Default::default()
+        };
+        plan.invocations.push(c);
+        write_plan(&path, &plan);
+    }
+    let pool = held_pool(
+        LABEL,
+        PoolKind::SPEC_SIMULATIONS,
+        &found.pool_dir,
+        2,
+        &found.sessions,
+        &facts(),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    let stage = &pool.stages[1];
+    assert_eq!(stage.simulations.len(), 4);
+    let records = &stage.sessions[1].records;
+    assert!(records[0].problems.is_empty());
+    assert_eq!(records[1].counts.len(), 2);
+}

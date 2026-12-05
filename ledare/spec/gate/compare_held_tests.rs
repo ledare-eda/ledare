@@ -75,7 +75,7 @@ fn a_listing_compares_equal_to_itself_and_reports_each_difference() {
             same.files,
             same.records
         ),
-        (1, 3, 6, 3, 19, 7)
+        (1, 3, 6, 3, 19, 3)
     );
 
     // A column's values that differ.
@@ -116,7 +116,10 @@ fn a_listing_compares_equal_to_itself_and_reports_each_difference() {
         report.contains("a simulation 2: its seed's record: a record of counts"),
         "{report}"
     );
-    assert!(report.contains("its seed's record of seed 2"), "{report}");
+    assert!(
+        report.contains("the record of seed 2: a record"),
+        "{report}"
+    );
 
     // A pool gone.
     let mut other = pool.clone();
@@ -517,7 +520,12 @@ fn a_simulation_whose_session_isnt_its_own_is_refused() {
 }
 
 /// A varint of `value`.
-fn varint(mut value: u64) -> Vec<u8> {
+fn varint(value: u64) -> Vec<u8> {
+    wide_varint(u128::from(value))
+}
+
+/// A varint of `value`, which may be past 64 bits.
+fn wide_varint(mut value: u128) -> Vec<u8> {
     let mut out = Vec::new();
     while value >= 0x80 {
         out.push((value as u8) | 0x80);
@@ -636,4 +644,132 @@ fn compare_held_refuses_listings_of_another_format_or_of_no_pool() {
             .unwrap_err()
             .contains("out of its labels' order")
     );
+}
+
+#[test]
+fn a_member_twice_or_without_a_key_is_refused_even_by_place() {
+    let dir = TestDir::new("compare-held-members");
+    let (_, pool) = listed(&dir.path().join("pool"));
+    let by_place = HeldOptions {
+        pair_sessions_by_place: true,
+    };
+    let cases: Vec<Mutation> = vec![
+        (
+            "of the member 1111",
+            Box::new(|p: &mut HeldPool| {
+                p.stages[0].sessions[0].members = vec![K1.to_string(), K1.to_string()];
+            }),
+        ),
+        (
+            "session 1 simulates the ordinary member 1111",
+            Box::new(|p: &mut HeldPool| {
+                let mut other = p.stages[0].sessions[0].clone();
+                other.members = vec![K1.to_string(), K3.to_string()];
+                p.stages[0].sessions.push(other);
+            }),
+        ),
+        (
+            "which session 0 of stage 0 simulates too",
+            Box::new(|p: &mut HeldPool| {
+                p.stages[1].sessions[0].members = vec![K1.to_string()];
+            }),
+        ),
+        (
+            "of a member without a key",
+            Box::new(|p: &mut HeldPool| {
+                p.stages[0].sessions[0].members[0] = String::new();
+            }),
+        ),
+    ];
+    for (words, mutate) in cases {
+        let mut changed = pool.clone();
+        mutate(&mut changed);
+        for options in [HeldOptions::default(), by_place] {
+            let refused = compared_with(dir.path(), &[&pool], &[&changed], options).unwrap_err();
+            assert!(refused.starts_with("after: "), "{words}: {refused}");
+            assert!(refused.contains(words), "{words}: {refused}");
+        }
+    }
+}
+
+#[test]
+fn a_sessions_files_are_its_outputs_in_order() {
+    let dir = TestDir::new("compare-held-outputs");
+    let (_, pool) = listed(&dir.path().join("pool"));
+    for mutate in [
+        Box::new(|p: &mut HeldPool| p.stages[0].sessions[0].outputs.clear())
+            as Box<dyn Fn(&mut HeldPool)>,
+        Box::new(|p: &mut HeldPool| p.stages[0].sessions[0].outputs.swap(0, 1)),
+    ] {
+        let mut changed = pool.clone();
+        mutate(&mut changed);
+        let refused = compared_with(
+            dir.path(),
+            &[&pool],
+            &[&changed],
+            HeldOptions {
+                pair_sessions_by_place: true,
+            },
+        )
+        .unwrap_err();
+        assert!(refused.contains("its outputs are"), "{refused}");
+    }
+}
+
+#[test]
+fn a_difference_says_what_differs_once() {
+    let dir = TestDir::new("compare-held-words");
+    let (_, pool) = listed(&dir.path().join("pool"));
+    // A device of another class alone.
+    let mut changed = pool.clone();
+    changed.devices[0].device_class = "other".to_string();
+    let report = compared(dir.path(), &[&pool], &[&changed]).format_report();
+    assert!(
+        report.contains("of class mosfet") && report.contains("of class other"),
+        "{report}"
+    );
+    // A whole netlist's record gone.
+    let mut changed = pool.clone();
+    changed.stages[1].sessions[1].records.remove(0);
+    let report = compared(dir.path(), &[&pool], &[&changed]).format_report();
+    assert!(
+        report.contains("the whole netlist's record is gone"),
+        "{report}"
+    );
+    assert!(!report.contains("of seed 0"), "{report}");
+    // An after-side session of a member that no simulation names, reported
+    // once.
+    let mut orphan = reranked(&pool, Some(K3));
+    orphan.stages[0]
+        .simulations
+        .retain(|s| (s.invocation.as_str(), s.position) != ("a", 0));
+    let found = compared_with(
+        dir.path(),
+        &[&pool],
+        &[&orphan],
+        HeldOptions {
+            pair_sessions_by_place: true,
+        },
+    )
+    .unwrap();
+    let report = found.format_report();
+    let named = format!("session of {K2} {K3}");
+    assert_eq!(
+        report.lines().filter(|line| line.contains(&named)).count(),
+        1,
+        "{report}"
+    );
+}
+
+#[test]
+fn a_varint_past_64_bits_is_refused() {
+    let dir = TestDir::new("compare-held-varint");
+    // A format of 2^64 + 1, which ten bytes would hold as 1.
+    let mut bytes = vec![0x08];
+    bytes.extend(wide_varint((1u128 << 64) + 1));
+    assert!(read_refused(dir.path(), &bytes).contains("a varint past 64 bits"));
+    // A field's key of 2^64 + 8, which ten bytes would hold as 8.
+    let mut bytes = wide_varint((1u128 << 64) + 8);
+    bytes.push(1);
+    assert!(read_refused(dir.path(), &bytes).contains("a varint past 64 bits"));
 }
