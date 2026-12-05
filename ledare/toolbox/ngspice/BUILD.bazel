@@ -1,6 +1,9 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
+load("//ledare/sim:tool_files.bzl", "tool_files")
 load("//LICENSES:lint.bzl", "license_check")
 
 package(
@@ -11,11 +14,12 @@ package(
 exports_files(["defs.bzl"])
 
 # Public toolbox aliases for Ledare's ngspice simulator executables. Exporting
-# them here keeps the underlying targets inside `//ledare:internal` without
-# changing executable paths until steps 4.2 and 4.3a move the programs.
+# them here keeps the underlying targets inside `//ledare:internal`. The solve
+# program, the kernel, is the toolbox's own (step 4.2); the compile and merge
+# programs keep their executable paths until step 4.3a moves them.
 alias(
     name = "kernel",
-    actual = "//ledare/sim/solver:kernel",
+    actual = "//ledare/toolbox/ngspice/solver:kernel",
 )
 
 alias(
@@ -26,6 +30,35 @@ alias(
 alias(
     name = "merge",
     actual = "//ledare/spec/merge:preparation_merge",
+)
+
+# The kernel's files and its runfiles', which every solver action's key
+# holds (kernel_closure_test).
+tool_files(
+    name = "kernel_closure",
+    tool = "//ledare/toolbox/ngspice/solver:kernel",
+    visibility = ["//visibility:private"],
+)
+
+# The kernel's dependencies in the build's graph, which hold the writer of
+# plots' Arrow files and none of the reader's (kernel_closure_test).
+genquery(
+    name = "kernel_deps",
+    expression = "deps(//ledare/toolbox/ngspice/solver:kernel)",
+    scope = ["//ledare/toolbox/ngspice/solver:kernel"],
+    visibility = ["//visibility:private"],
+)
+
+py_test(
+    name = "kernel_closure_test",
+    size = "small",
+    srcs = ["kernel_closure_test.py"],
+    data = [
+        ":kernel_closure",
+        ":kernel_deps",
+    ],
+    python_version = PYTHON_VERSION,
+    deps = ["@rules_python//python/runfiles"],
 )
 
 license_check(name = "license_query")

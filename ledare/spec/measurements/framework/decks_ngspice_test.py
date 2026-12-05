@@ -294,8 +294,8 @@ class IdealCircuitTest(unittest.TestCase):
     def test_a_transient_of_nodes_named_error_is_no_error(self) -> None:
         """ngspice prints the initial transient solution by its nodes'
         names, each at the beginning of a line, which the kernel doesn't
-        take for its messages of an error (ledare/sim/solver/lib.rs,
-        `reported_error`)."""
+        take for its messages of an error
+        (ledare/toolbox/ngspice/solver/lib.rs, `reported_error`)."""
         netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
         netlist.add("V1", parts.vsource(1.0), p="error", n=GROUND)
         netlist.add("R1", parts.resistor(_R), a="error", b="error_amp")

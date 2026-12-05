@@ -4,9 +4,10 @@
 """The solver kernel's protocol, and `execute`, which runs the kernel for
 in-process callers, with ngspice where `ngspice` finds it.
 
-The kernel is a Rust program (ledare/sim/solver), which every solver
-action runs alone (ledare/spec/simulation.bzl), so whatever it holds is
-in every solver action's key: kernel_closure_test pins that. `execute` runs
+The kernel is a Rust program, the ngspice simulator's solve program
+(ledare/toolbox/ngspice/solver), which every solver action runs alone
+(ledare/spec/simulation.bzl), so whatever it holds is in every solver
+action's key: kernel_closure_test pins that. `execute` runs
 the same binary, so that what its in-process callers simulate, a block's
 bench test or characterization script (through data_run) and Ledare's
 tests, is the pool's to the byte where the request, the models that it is
@@ -43,7 +44,7 @@ from ledare.sim import session_pb2
 MODELS = "@LEDARE_MODELS@"
 OUTPUT = "@LEDARE_OUTPUT@"
 
-_KERNEL = "ledare/sim/solver/kernel"
+_KERNEL = "ledare/toolbox/ngspice/solver/kernel"
 _NGSPICE = "third_party/ngspice/ngspice"
 
 # The kernel's exit status where its command line is wrong, as files to

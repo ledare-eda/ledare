@@ -1048,9 +1048,11 @@ py_test(
 )
 
 # A session's read-back held to Ledare's estimate of each finger's stress
-# (preparation.py), which sessions simulated in process take.
+# (preparation.py), which sessions simulated in process take. Testonly, as
+# only tests simulate in process (//ledare/sim:kernel_lib).
 py_library(
     name = "preparation",
+    testonly = True,
     srcs = ["preparation.py"],
     deps = [
         ":preparation_py_pb2",

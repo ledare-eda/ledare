@@ -465,8 +465,9 @@ configuration that names the round, and what solves them, which the round
 was given in the build's configuration: every input of a solver action.
 All artifact fields are None for a layout pool that the PDK does not list.""",
     fields = {
-        "kernel": """The kernel's FilesToRunProvider (ledare/sim/solver), of
-the build's exec configuration, or None for an unlisted layout pool.""",
+        "kernel": """The kernel's FilesToRunProvider (the PDK simulator's
+solve program, ledare/toolbox/ngspice/solver), of the build's exec
+configuration, or None for an unlisted layout pool.""",
         "label": "The pool and the stage, as the solver's progress names them, or empty string for an unlisted layout pool.",
         "mismatch_models": """The File of Ledare's copy of the PDK's models
 that deals mismatch by device, which `mismatch_requests` simulate with, or None.""",
@@ -500,11 +501,11 @@ template and the removal of stale results both read, or None for an unlisted lay
 )
 
 # A solver action runs the kernel alone, a Rust program
-# (ledare/sim/solver): a change to anything in its key (the kernel's
-# closure, which //ledare/sim:kernel_closure_test pins) reruns every
-# simulation. It gives the kernel no deadline. A session's result is a
-# directory of its own, named by its request's digest, of files that the
-# template declares one by one, as Bazel 9.3.3's template has no
+# (ledare/toolbox/ngspice/solver): a change to anything in its key (the
+# kernel's closure, which //ledare/toolbox/ngspice:kernel_closure_test pins)
+# reruns every simulation. It gives the kernel no deadline. A session's
+# result is a directory of its own, named by its request's digest, of files
+# that the template declares one by one, as Bazel 9.3.3's template has no
 # `declare_subdirectory` (proposals/done/arrow_waveforms.md, "Results"): its
 # protobuf, `<digest>/session.binpb`, and of each plot that the merge marked
 # (`plots/<digest>/<name>.raw`, the request's outputs that aren't text) its

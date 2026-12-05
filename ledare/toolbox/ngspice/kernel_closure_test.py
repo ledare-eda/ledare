@@ -22,11 +22,11 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-# The kernel's files in this repository: its binary, and ngspice's launcher
-# and its init file. No Python: an upgrade of Python, rules_python or the
-# protobuf wheel reruns no simulation.
+# The kernel's files in this repository: its binary, the ngspice simulator's
+# solve program, and ngspice's launcher and its init file. No Python: an
+# upgrade of Python, rules_python or the protobuf wheel reruns no simulation.
 _OWN = {
-    "ledare/sim/solver/kernel",
+    "ledare/toolbox/ngspice/solver/kernel",
     "third_party/ngspice/ngspice",
     "third_party/ngspice/scripts/spinit",
 }
@@ -53,7 +53,7 @@ def _runfile(path: str) -> str:
 
 
 def _files() -> list[str]:
-    return _runfile("_main/ledare/sim/kernel_closure.txt").split()
+    return _runfile("_main/ledare/toolbox/ngspice/kernel_closure.txt").split()
 
 
 class KernelClosureTest(unittest.TestCase):
@@ -77,7 +77,7 @@ class KernelClosureTest(unittest.TestCase):
     def test_the_kernel_links_the_writer_and_no_reader(self) -> None:
         """The kernel's dependencies hold the writer of plots' Arrow files
         and none of the reader's: neither the reader nor its map."""
-        deps = _runfile("_main/ledare/sim/kernel_deps").split()
+        deps = _runfile("_main/ledare/toolbox/ngspice/kernel_deps").split()
         self.assertIn("//ledare/sim/waveforms:writer", deps)
         for unlinked in _UNLINKED:
             self.assertEqual([d for d in deps if unlinked in d], [], unlinked)

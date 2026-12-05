@@ -1,9 +1,10 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""`kernel.execute`, which runs the Rust kernel (ledare/sim/solver,
-whose kernel_test holds its plots to ngspice's raw plots and its failures to
-the Python kernel's words) for in-process callers: what it gives the kernel
+"""`kernel.execute`, which runs the Rust kernel
+(ledare/toolbox/ngspice/solver, whose kernel_test holds its plots to
+ngspice's raw plots and its failures to the Python kernel's words) for
+in-process callers: what it gives the kernel
 and ngspice, where it writes a session's files, and what it raises; and
 `kernel.ngspice`, where those callers find ngspice."""
 

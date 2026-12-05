@@ -14,9 +14,9 @@ load("//tools/pyo3:defs.bzl", "pyo3_module")
 # The deck compiler's package (`ledare/sim/compile`, proposals/done/measurement_api.md,
 # Step 4): owns the compiler's input messages (`compile.proto`), buffa bindings
 # for `session.proto` (apart from `//ledare/sim:session_rust_proto`, which stays
-# prost for `//ledare/sim/solver:kernel`), the shared probe walk (`probed`), and
-# the pure-Rust deck compiler crate (`compile`, crate `sim_compile`) with no
-# dependency on `//ledare/spec`.
+# prost for `//ledare/toolbox/ngspice/solver:kernel`), the shared probe walk
+# (`probed`), and the pure-Rust deck compiler crate (`compile`, crate
+# `sim_compile`) with no dependency on `//ledare/spec`.
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
     default_visibility = ["//ledare:internal"],

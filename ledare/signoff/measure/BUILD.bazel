@@ -286,7 +286,7 @@ rust_test(
 _SYMMETRY_PHYSICS_TEST_DATA = _SYMMETRY_MEASURE_TEST_DATA | {
     "GF180MCUD_MISMATCH_MODELS": "//pdks/gf180mcuD:gf180mcuD_mismatch_models",
     "GF180MCUD_STRESS_COEFFICIENTS": "//pdks/gf180mcuD:gf180mcuD_estimated_diffusion_stress_coefficients_binpb",
-    "KERNEL": "//ledare/sim/solver:kernel",
+    "KERNEL": "//ledare/toolbox/ngspice/solver:kernel",
     "SKY130A_MISMATCH_MODELS": "//pdks/sky130A:sky130A_mismatch_models",
 }
 

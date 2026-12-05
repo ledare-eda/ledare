@@ -55,10 +55,10 @@ What it doesn't do:
 - It leaves the directories of stages that a pool no longer has: the
   solver target's in the configuration of a round that no pool has.
 - It never removes the directory that a kernel writes a session in beside
-  the session's before it renames it in (ledare/sim/solver, `Session`), an
-  entry named `.<pid>-<n>.writing` (lib.rs, `is_staging`, which
-  `kernel_staging_test` holds to the kernel's binary), and says that it
-  left it. In this repository a solver action's paths are mapped
+  the session's before it renames it in (ledare/toolbox/ngspice/solver,
+  `Session`), an entry named `.<pid>-<n>.writing` (lib.rs, `is_staging`,
+  which `kernel_staging_test` holds to the kernel's binary), and says that
+  it left it. In this repository a solver action's paths are mapped
   (`--experimental_output_paths` in .bazelrc), which Bazel runs only in a
   sandbox or remotely, so that directory is written in the sandbox and
   never reaches these directories. Where path mapping is off and a local
