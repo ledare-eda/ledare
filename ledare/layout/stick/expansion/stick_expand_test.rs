@@ -293,6 +293,9 @@ fn subcell(runfiles: &runfiles::Runfiles, tmp: &std::path::Path) {
     let switched = switches(&document, &parameters, pdk.clone());
     let whole = resolve(&document, &switched, &values, &facts).unwrap();
     let part = whole.subcells[0].part.clone();
+    // The whole file's subcell carries its part for the centroid guard, as
+    // its derived source of its scope does.
+    assert_eq!(whole.subcells[0].variant.part.as_ref(), Some(&part));
     let text = derived(&document, Some("tail_source")).unwrap();
     let variant = read_resolved(
         &text,
@@ -303,6 +306,7 @@ fn subcell(runfiles: &runfiles::Runfiles, tmp: &std::path::Path) {
         Some(Scope::Subcell(&part, &[])),
     )
     .unwrap();
+    assert_eq!(variant.part.as_ref(), Some(&part));
     let declarations = stick_expansion::declarations(&variant, "tail_source", &text).unwrap();
     let rows = stick_expansion_testing::placed(
         declarations,

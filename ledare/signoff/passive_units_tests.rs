@@ -391,3 +391,65 @@ fn units_with_modules_matches_package_lookup_including_duplicates_and_errors() {
         units("top", &gone, &[], &pkg, &rules())
     );
 }
+
+/// A plate of `top` over a bottom plate of `bottom`, at `x`, 1 um by 2 um.
+fn plate(x: i64, top: &str, bottom: &str) -> Vec<Shape> {
+    vec![
+        shape("capm", rect(x, 0, x + 1000, 2000), top),
+        shape("met1", rect(x - 500, -500, x + 1500, 2500), bottom),
+    ]
+}
+
+/// The problems of the units of `devices`, two plates from top to bot.
+fn parallel_problems(devices: Vec<Device>) -> Vec<String> {
+    let mut shapes = plate(0, "top", "bot");
+    shapes.extend(plate(5000, "top", "bot"));
+    units("cell", &placed(shapes), &[], &package(devices), &rules())
+        .unwrap_err()
+        .problems
+}
+
+#[test]
+fn parallel_capacitors_of_one_cell_and_size_are_refused_with_what_to_write() {
+    // Of one cell and size: written as one capacitor, which a layout may
+    // draw in several subcells and fill exclusions.
+    assert_eq!(
+        parallel_problems(vec![
+            capacitor("C1", "top", "bot", 1000, 2000),
+            capacitor("C2", "top", "bot", 1000, 2000),
+        ])[0],
+        "cell: top plate at (0, 0)-(1, 2) um (from top to bot) is C1 or C2, which are on the \
+         same nets: the units of parallel capacitors can't be told apart; they are of one cell \
+         and size, so write one capacitor with their multipliers' sum, which a layout may draw \
+         in several subcells and fill exclusions, unless an intent needs the two apart"
+    );
+    // Of two sizes: refused without the advice.
+    assert_eq!(
+        parallel_problems(vec![
+            capacitor("C1", "top", "bot", 1000, 2000),
+            capacitor("C2", "top", "bot", 2000, 2000),
+        ])[0],
+        "cell: top plate at (0, 0)-(1, 2) um (from top to bot) is C1 or C2, which are on the \
+         same nets: the units of parallel capacitors can't be told apart"
+    );
+    // Of two cells: refused without the advice.
+    let mut other = capacitor("C2", "top", "bot", 1000, 2000);
+    if let Some(device::Kind::PdkCapacitor(c)) = &mut other.kind {
+        c.cell = "other".to_owned();
+    }
+    assert_eq!(
+        parallel_problems(vec![capacitor("C1", "top", "bot", 1000, 2000), other])[0],
+        "cell: top plate at (0, 0)-(1, 2) um (from top to bot) is C1 or C2, which are on the \
+         same nets: the units of parallel capacitors can't be told apart"
+    );
+    // Back to back: two devices, each recognised.
+    let circuit = package(vec![
+        capacitor("C1", "top", "bot", 1000, 2000),
+        capacitor("C2", "bot", "top", 1000, 2000),
+    ]);
+    let mut shapes = plate(0, "top", "bot");
+    shapes.extend(plate(5000, "bot", "top"));
+    let found = units("cell", &placed(shapes), &[], &circuit, &rules()).unwrap();
+    let devices: Vec<&str> = found.iter().map(|u| u.device.as_str()).collect();
+    assert_eq!(devices, ["C1", "C2"]);
+}

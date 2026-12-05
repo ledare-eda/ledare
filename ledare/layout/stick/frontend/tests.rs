@@ -384,6 +384,7 @@ layout(
         },
         cut: false,
         diode_bodies: Default::default(),
+        units: Default::default(),
     };
     for (pdk, side) in [
         ("gf180mcuD", variant::Edge::Left),
@@ -462,6 +463,7 @@ fn the_variant_carries_the_pairs_that_the_written_order_binds() {
         },
         cut: false,
         diode_bodies: Default::default(),
+        units: Default::default(),
     };
     let pdk = Pdk::new("gf180mcuD");
     let values = evaluate(&document, &unset(), pdk.clone()).unwrap();
@@ -564,6 +566,7 @@ fn the_variant_binds_no_pair_of_a_column_and_a_band_that_it_is_unordered_against
         },
         cut: false,
         diode_bodies: Default::default(),
+        units: Default::default(),
     };
     let pdk = Pdk::new("gf180mcuD");
     let values = evaluate(&document, &unset(), pdk.clone()).unwrap();
@@ -676,6 +679,7 @@ fn pair_facts() -> Facts {
         },
         cut: false,
         diode_bodies: Default::default(),
+        units: Default::default(),
     }
 }
 
@@ -1369,6 +1373,7 @@ fn a_landing_on_a_cells_pins_holds_only_the_routes_layer() {
         pdk: PdkLayers::default(),
         cut: false,
         diode_bodies: Default::default(),
+        units: Default::default(),
     };
     // Its PDK's metals, whatever else a PDK's layers hold.
     facts.pdk.layers = metals.iter().cloned().collect();
@@ -1599,6 +1604,7 @@ fn strap_rows_images(p_layer: &str, n_layer: &str) -> Result<(Variant, Images), 
         pdk: PdkLayers::default(),
         cut: false,
         diode_bodies: Default::default(),
+        units: Default::default(),
     };
     facts.pdk.layers = metals.iter().cloned().collect();
     facts.pdk.metals = metals;
@@ -1763,6 +1769,7 @@ fn cells_facts() -> Facts {
         pdk: PdkLayers::default(),
         cut: false,
         diode_bodies: Default::default(),
+        units: Default::default(),
     };
     facts.pdk.layers = metals.iter().cloned().collect();
     facts.pdk.metals = metals;

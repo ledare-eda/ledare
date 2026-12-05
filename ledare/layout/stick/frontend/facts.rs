@@ -313,6 +313,11 @@ pub struct Facts {
     /// its name, its terminal in the substrate or the well, its body: "a"
     /// of an N+ diode, "c" of a P+ one ([`PdkLayers::diode_bodies`]).
     pub diode_bodies: BTreeMap<String, String>,
+    /// What the centroid guard counts of each MOSFET and each MIM capacitor
+    /// whole, by its name: a MOSFET's fingers, fingers times multiplier,
+    /// and a capacitor's units, its multiplier, as the procedural host's
+    /// guard counts them (layout/procedural/centroids.rs).
+    pub units: BTreeMap<String, i64>,
 }
 
 impl Facts {
@@ -332,7 +337,20 @@ impl Facts {
         };
         let mut devices = BTreeMap::new();
         let mut diode_bodies = BTreeMap::new();
+        let mut units = BTreeMap::new();
         for device in &netlist.devices {
+            match &device.kind {
+                Some(device::Kind::Mosfet(m)) => {
+                    units.insert(
+                        device.name.clone(),
+                        i64::from(m.fingers) * i64::from(m.multiplier),
+                    );
+                }
+                Some(device::Kind::PdkCapacitor(c)) => {
+                    units.insert(device.name.clone(), i64::from(c.multiplier));
+                }
+                _ => {}
+            }
             let terminals = |pairs: &[(&str, &String)]| -> BTreeMap<String, String> {
                 pairs
                     .iter()
@@ -431,6 +449,7 @@ impl Facts {
             pdk,
             cut: false,
             diode_bodies,
+            units,
         })
     }
 

@@ -7996,14 +7996,56 @@ check is one implementation (rows/centroids.rs, `placed::centroids`), which the
 expansion and the procedural layouts' host each feed and word: the host after a
 script's run, the gaps that its `alike` statements hold equal moving together,
 as the images that a diagram's statements keep, each refusal at the first
-member's row. *Rejected:* measuring the centroids in each draw (the matching
-test does at the block's own sizes; the check holds at every size that the
-statements do); requiring a statement of every group in several rows (members in
-equal shares, ABBA over BAAB, keep their centroids together whatever the gaps);
-exempting a pinned gap between frames (the rules set it again where the frames'
-heights change, and a group whose MN2 such a gap moves 1.4 µm towards MN1
-passed); taking any statement over the group's rows (one that pairs nothing, or
-about another middle, or over rows unlike their images, holds nothing).
+member's row. A row counts what stands in it (proposals/parallel_passives.md,
+step 3a): a row of transistors its pattern's places, a row of capacitor units
+its units, a row of a capacitor its units, and a row of cells, of a script or a
+diagram, each subcell's subtree's units of each capacitor, its part's count or
+every unit of one that it draws whole, and fingers of each MOSFET that it draws,
+fingers times multiplier, as a MOSFET stands whole in one drawing and the guard
+reads each member's share of its own count; so where a drawing's subtree holds
+every unit of a group, a block or a subcell that places tiles, a gap between its
+rows of tiles that the lowering derives is refused where the members stand on
+its two sides in unequal shares, as between two rows of units. A subcell whose
+subtree holds some of a group's units and not all, a group of capacitors or of
+MOSFETs, states every gap between its rows and places one frame, refused at a
+script's `place_rows` or a diagram's expansion, naming the group, its count and
+the free gaps: its own guard can't judge such a gap, which moves its rows and
+every row beyond it in its placer, which it doesn't see, and its placer sees it
+as one count; a pinned gap moves nothing. So a tile is pinned, and so is a
+subcell that places tiles of one member where another's stand outside it, as
+rows of units in unequal shares are pinned already; one whose subtree holds none
+of a group's units is as before. So `current_dac_bits`, whose slices each draw
+one source of its sources' precise group, pins each slice's gaps, and its
+block's gap from the reference row to the slices, at the widths that its
+lowering solved, its drawing unchanged. A group of resistors is left unguarded,
+across subcells as in one drawing: no row of resistors is counted, by the host's
+guard or Stick's, so a group of resistors in rows on two sides of a derived gap
+passes in one drawing today, and a guard of resistors across subcells would come
+with one of resistor rows. Stick's expansion counts a diagram's rows as the host
+counts a script's, from what it is given: a row of cells' subcell's part, which
+the diagram's resolution carries with a subcell's own part (`Variant.callees`,
+`Variant.part`), and each device's fingers or units from the circuit
+(`Facts.units`), so the two front ends keep one guard. *Rejected:* measuring the
+centroids in each draw (the matching test does at the block's own sizes; the
+check holds at every size that the statements do); leaving the gaps between
+tiles to the matching test (the check holds at every size that the statements
+do, not at the one drawn); pinning only the subcells that draw a capacitor in
+part (a subcell that holds all of one member through its callees has a gap that
+moves that member against the others outside it); a part that states its free
+gaps, each with the units beyond it, for its placer's guard to judge (a gap in a
+subcell moves more than its own rows, as its row of cells stands its cells by
+their finished boxes, so its review found it sound only for a subcell alone in
+its row of cells, turned no quarter, drawn within its outer rows, unable to move
+across x and of one frame, which spares no existing layout, and it refuses more
+elsewhere; left for later); guarding capacitor groups alone (a group of MOSFETs
+split across subcells would pass unguarded, as `current_dac_bits`' sources did,
+where one drawing's rows of transistors hold the same group); requiring a
+statement of every group in several rows (members in equal shares, ABBA over
+BAAB, keep their centroids together whatever the gaps); exempting a pinned gap
+between frames (the rules set it again where the frames' heights change, and a
+group whose MN2 such a gap moves 1.4 µm towards MN1 passed); taking any
+statement over the group's rows (one that pairs nothing, or about another
+middle, or over rows unlike their images, holds nothing).
 
 **A `Document` is only of a text that reads: reading refuses dangling names,
 wrong kinds, formulas that don't type and unused names.** Every function after

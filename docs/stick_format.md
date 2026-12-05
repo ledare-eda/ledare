@@ -2816,13 +2816,18 @@ pairs at mirror places, and one that pairs nothing holds no gap. The expansion
 refuses a statement that pairs nodes and has no centre, a written `about` that
 the graph doesn't take, pinned images that the rows place at different widths or
 another image wider than a pinned one, and a matched group whose centroids the
-gaps that the lowering derives could move apart. The lowering holds each pair at
-mirror places, and a point that is its own image on the axis; where the contacts
-keep one off the axis, its conflict says where the axis stands. It holds the
-gaps held equal as wide as each other, and refuses images that can't stand.
-`finish` checks no correspondence. The symmetry test compares the extraction
-through the schematic's mirror map, where its `ParasiticSymmetry` asks, and each
-matched group's wiring by the electrical properties that the group asks for; the
+gaps that the lowering derives could move apart, a row of cells counting its
+subcell's MOSFETs' fingers and capacitors' units and a row of a capacitor its
+units; and, of a subcell whose part holds some of a group of MOSFETs or of
+capacitors and not all, a gap between its rows that the lowering derives, or
+frames side by side, as its placer can't see what such a gap moves (see
+[Subcells](#subcells)). The lowering holds each pair at mirror places, and a
+point that is its own image on the axis; where the contacts keep one off the
+axis, its conflict says where the axis stands. It holds the gaps held equal as
+wide as each other, and refuses images that can't stand. `finish` checks no
+correspondence. The symmetry test compares the extraction through the
+schematic's mirror map, where its `ParasiticSymmetry` asks, and each matched
+group's wiring by the electrical properties that the group asks for; the
 matching test measures the groups' geometry. Neither reads the diagram's
 symmetry statements, so the schematic's symmetry intents hold on the drawn cell
 whatever the diagram pairs.

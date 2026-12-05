@@ -139,6 +139,7 @@ fn facts() -> Facts {
         },
         cut: false,
         diode_bodies: Default::default(),
+        units: Default::default(),
     }
 }
 
@@ -961,6 +962,7 @@ fn a_subcells_row_in_exclude_fill_keeps_mains_members() {
         pdk: pdk_layers,
         cut: false,
         diode_bodies: BTreeMap::new(),
+        units: Default::default(),
     };
 
     let diagram = |statement: &str| {

@@ -123,10 +123,11 @@ fn ends(direction: Direction) -> (&'static str, &'static str) {
 }
 
 /// A device of a module as its units are matched to it: its ends' nets,
-/// its width and length, and its multiplier.
+/// its cell, its width and length, and its multiplier.
 struct Passive<'a> {
     a: &'a str,
     b: &'a str,
+    cell: &'a str,
     size: (i128, i128),
     multiplier: i32,
 }
@@ -135,6 +136,7 @@ fn resistor(r: &PdkResistor) -> Passive<'_> {
     Passive {
         a: &r.a,
         b: &r.b,
+        cell: &r.cell,
         size: (i128::from(r.width_nm), i128::from(r.length_nm)),
         multiplier: r.multiplier,
     }
@@ -144,6 +146,7 @@ fn capacitor(c: &PdkCapacitor) -> Passive<'_> {
     Passive {
         a: &c.a,
         b: &c.b,
+        cell: &c.cell,
         size: (i128::from(c.width_nm), i128::from(c.length_nm)),
         multiplier: c.multiplier,
     }
@@ -175,10 +178,11 @@ fn pools<'a>(devices: &BTreeMap<&'a str, Passive<'a>>) -> HashMap<&'a str, &'a s
 /// The devices of a kind of a module by the nets of their ends, as a unit
 /// finds them, and the first of each nets' by its size, by name, so that a
 /// unit reads its own, not every device of the module
-/// (`each_unit_reads_its_own_devices`).
+/// (`each_unit_reads_its_own_devices`); and each one's cell and size.
 struct Devices<'a> {
     by_nets: HashMap<(&'a str, &'a str), BTreeSet<&'a str>>,
     by_size: HashMap<SizedBy<'a>, &'a str>,
+    made: HashMap<&'a str, (&'a str, (i128, i128))>,
     none: BTreeSet<&'a str>,
 }
 
@@ -191,13 +195,16 @@ impl<'a> Devices<'a> {
     ) -> Devices<'a> {
         let mut by_nets: HashMap<(&str, &str), BTreeSet<&str>> = HashMap::new();
         let mut by_size: HashMap<SizedBy, &str> = HashMap::new();
+        let mut made: HashMap<&str, (&str, (i128, i128))> = HashMap::new();
         for (&name, d) in devices {
             by_nets.entry(key(d)).or_default().insert(name);
             by_size.entry((key(d), d.size)).or_insert(name);
+            made.insert(name, (d.cell, d.size));
         }
         Devices {
             by_nets,
             by_size,
+            made,
             none: BTreeSet::new(),
         }
     }
@@ -211,7 +218,10 @@ impl<'a> Devices<'a> {
     /// The device of a unit of `size` whose ends are on `nets`: the one;
     /// of dummies, whose ends are one net (`dummies`), the first of its
     /// size by name, or the first of its pool where several are; or what is
-    /// wrong with it, to follow the unit's place in an error.
+    /// wrong with it, to follow the unit's place in an error: of capacitors
+    /// that it can't tell apart, all of one cell and size, what to write,
+    /// one capacitor, which a layout may draw in several subcells and fill
+    /// exclusions (docs/intents.md).
     fn matched(
         &self,
         nets: (&'a str, &'a str),
@@ -235,9 +245,27 @@ impl<'a> Devices<'a> {
                 .join(" or ")
         };
         if !dummies {
+            let made: BTreeSet<_> = candidates
+                .iter()
+                .filter_map(|name| self.made.get(name))
+                .collect();
+            let advice = if kind == "capacitor" && made.len() == 1 {
+                let apart = if candidates.len() == 2 {
+                    "the two"
+                } else {
+                    "them"
+                };
+                format!(
+                    "; they are of one cell and size, so write one capacitor with their \
+                     multipliers' sum, which a layout may draw in several subcells and fill \
+                     exclusions, unless an intent needs {apart} apart"
+                )
+            } else {
+                String::new()
+            };
             return Err(format!(
                 "{between} is {}, which are on the same nets: the units of parallel {kind}s \
-                 can't be told apart",
+                 can't be told apart{advice}",
                 names()
             ));
         }

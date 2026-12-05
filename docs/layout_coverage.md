@@ -132,8 +132,10 @@ Checks used below:
   and pooled where of one size. Where no intent needs two alike passives apart,
   write two capacitors of one cell and size on the same plates' nets the same
   way round, or two resistors of one cell, size and body net on the same two
-  nets, as one device with a multiplier. Instance groups are listed as
-  unchecked; the CDAC has its own **geom** placement test too.
+  nets, as one device with a multiplier. The refusal of two such capacitors says
+  so, and a layout may draw such a capacitor's units in several subcells and
+  fill exclusions. Instance groups are listed as unchecked; the CDAC has its own
+  **geom** placement test too.
 - **post**: the block’s spec on the extracted netlist, with wiring R/C and
   junction geometry, limited to what the spec measures. The block's post-layout
   spec check, when it builds the shared fixture for its tests, maps each

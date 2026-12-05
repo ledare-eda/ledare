@@ -62,11 +62,11 @@ use graph_rust_proto::ledare::routing::{
 };
 use placed_rust_proto::ledare::rows::{Contact, Rows, gap};
 use statements_rust_proto::ledare::{Alike, AlikeGap, Statement, statement};
-use stick_frontend::Facts;
 use stick_frontend::Span;
 use stick_frontend::variant::{
     Def, Id, Line, Part, Place, Point, Set, StatementKind, Symmetry, SymmetryKind, Variant,
 };
+use stick_frontend::{DeviceKind, Facts};
 
 use super::{Expander, origin};
 use crate::contacts::{self, window};
@@ -1197,6 +1197,10 @@ impl Expander<'_> {
             .iter()
             .map(|g| matches!(g.gap, Some(gap::Gap::AtLeast(_))))
             .collect();
+        // A subcell that holds some of a group's units and not all is
+        // refused apart from the shares across its gaps, which its own
+        // guard can't judge, even where its rows hold the group in one row.
+        self.check_partial(rows, facts, &free);
         if !free.iter().chain(&frames_free).any(|&f| f) {
             return;
         }
@@ -1207,14 +1211,38 @@ impl Expander<'_> {
             .flat_map(|&frame| gaps::bands(variant, frame))
             .filter_map(|band| variant.thing(band).label.clone().map(|l| (l, band)))
             .collect();
+        // Each row's count of each device, as the procedural host's guard
+        // counts it (layout/procedural/centroids.rs): a row of transistors'
+        // places; a row of a capacitor its units; and a row of cells that
+        // places a subcell, its part's subtree's, a MOSFET's fingers and a
+        // capacitor's units, as a diagram draws each device whole in one
+        // drawing and the guard reads each member's share of its own count.
         let places: Vec<BTreeMap<String, i64>> = placed
             .iter()
             .map(|row| {
                 let mut counts = BTreeMap::new();
-                if let Some(Def::Row(r)) = bands.get(&row.name).map(|&b| &variant.thing(b).def) {
-                    for device in r.pattern.devices() {
-                        *counts.entry(device.clone()).or_insert(0) += 1;
+                match bands.get(&row.name).map(|&b| &variant.thing(b).def) {
+                    Some(Def::Row(r)) => {
+                        for device in r.pattern.devices() {
+                            *counts.entry(device.clone()).or_insert(0) += 1;
+                        }
                     }
+                    Some(Def::Capacitors(c)) => {
+                        let names: BTreeSet<&String> = c.pattern.devices().collect();
+                        for name in names {
+                            let whole = facts.units.get(name).copied().unwrap_or(0);
+                            *counts.entry(name.clone()).or_insert(0) += whole;
+                        }
+                    }
+                    Some(Def::Cells(cells)) => {
+                        let part = cells.subcell.as_deref().and_then(|s| variant.callee(s));
+                        for device in part.iter().flat_map(|p| &p.devices) {
+                            if let Some(&whole) = facts.units.get(device) {
+                                *counts.entry(device.clone()).or_insert(0) += whole;
+                            }
+                        }
+                    }
+                    _ => {}
                 }
                 counts
             })
@@ -1326,6 +1354,89 @@ impl Expander<'_> {
             }
         }
         for (range, message) in refused {
+            self.fail(range, message);
+        }
+    }
+}
+
+impl Expander<'_> {
+    /// Refuses this diagram, a subcell's, where its part holds some of a
+    /// matched group's units and not all, a group that asks for a common
+    /// centroid or equal second moments whose members are MOSFETs or
+    /// capacitors, and a gap between its rows may widen or its frames stand
+    /// side by side, as the procedural host refuses a script's subcell
+    /// (layout/procedural/centroids.rs, `partial`): its own guard can't
+    /// judge a gap that moves its rows and every row beyond it in its
+    /// placer, which it doesn't see, and its placer sees it as one count. A
+    /// diagram draws each device whole, so its part's devices are what it
+    /// holds.
+    fn check_partial(&mut self, rows: &Rows, facts: &Facts, free: &[bool]) {
+        let variant = self.variant;
+        let Some(part) = variant.part.as_ref() else {
+            return;
+        };
+        let placed = &rows.rows;
+        let row_frames: Vec<&str> = placed.iter().map(|r| r.frame.as_str()).collect();
+        let adjacent = row_gaps::adjacent(&row_frames);
+        let gaps: Vec<String> = (adjacent.iter().zip(free))
+            .filter(|(_, f)| **f)
+            .map(|(&(upper, lower), _)| format!("{} to {}", placed[upper].name, placed[lower].name))
+            .collect();
+        let frames = rows.frames.len() > 1;
+        if gaps.is_empty() && !frames {
+            return;
+        }
+        let range = variant
+            .frames
+            .first()
+            .map_or(Span::default(), |&f| variant.thing(f).range);
+        let mut refused = Vec::new();
+        for group in &facts.groups {
+            if !(group.common_centroid || group.equal_second_moments) {
+                continue;
+            }
+            let Some(wholes) = (group.members.iter())
+                .map(|m| facts.units.get(m).copied())
+                .collect::<Option<Vec<i64>>>()
+            else {
+                continue;
+            };
+            let total: i64 = wholes.iter().sum();
+            let held: i64 = (group.members.iter().zip(&wholes))
+                .filter(|(m, _)| part.devices.contains(m))
+                .map(|(_, &w)| w)
+                .sum();
+            if held == 0 || held >= total {
+                continue;
+            }
+            // A group is of one kind, as the intents' validation holds it.
+            let what = match facts.devices.get(&group.members[0]).map(|d| d.kind) {
+                Some(DeviceKind::Capacitor) => "units",
+                _ => "fingers",
+            };
+            let mut moves = Vec::new();
+            if !gaps.is_empty() {
+                moves.push(format!(
+                    "the lowering derives the {} {}",
+                    if gaps.len() == 1 { "gap" } else { "gaps" },
+                    gaps.join(", ")
+                ));
+            }
+            if frames {
+                moves.push("its frames stand side by side".to_string());
+            }
+            refused.push(format!(
+                "the subcell `{}` draws {held} of the {total} {what} of the group {}, some and \
+                 not all, and {}, which would move its {what} against the group's others \
+                 outside it, where its placer's guard sees it as one count: a subcell that holds \
+                 some of a group's units and not all states every gap between its rows \
+                 (`exact_gap`) and has one frame",
+                part.name,
+                group.members.join("/"),
+                moves.join(", and ")
+            ));
+        }
+        for message in refused {
             self.fail(range, message);
         }
     }
