@@ -90,6 +90,9 @@ struct Cut {
     /// Whether a row of its own (of transistors, resistors, capacitor units
     /// or cells) has a `|`, an axis at its x = 0, in its one frame.
     axis: bool,
+    /// The capacitors that its own rows of capacitor units without an axis
+    /// draw units of, which those rows picture as no pair's.
+    unmirrored: BTreeSet<String>,
 }
 
 /// What the plan found of a script's call tree in the variant: the tree, as
@@ -693,6 +696,7 @@ fn cut_of(
         transistors: BTreeSet::new(),
         one_frame,
         axis: false,
+        unmirrored: BTreeSet::new(),
     };
     for row in recorder.rows.iter().filter(|row| row.taken) {
         let place = &row.place;
@@ -731,6 +735,9 @@ fn cut_of(
                     }
                 }
                 cut.axis |= u.right.is_some();
+                if u.right.is_none() {
+                    cut.unmirrored.extend(u.names());
+                }
             }
             Native::Diodes(d) => cut.devices.extend(items(d.names.clone())),
             Native::Instances(cells) => {
@@ -947,6 +954,7 @@ fn parts_of(
             list.dedup();
         }
         let units = subtree_units(cut, &parts, circuit);
+        let pictured = pictured(cut, axis, &units, &parts, circuit);
         let owned: BTreeSet<&str> = devices
             .iter()
             .chain(&instances)
@@ -966,6 +974,7 @@ fn parts_of(
             ports,
             axis,
             units,
+            pictured,
             ..Default::default()
         };
         // Its call, which its own run calls again.
@@ -1019,6 +1028,58 @@ fn subtree_units(cut: &Cut, parts: &BTreeMap<String, Part>, circuit: &Circuit) -
         }
     }
     found
+}
+
+/// The members of each pair of `circuit`'s that the subtree of `cut`, of
+/// `axis`, draws in part, some units of a member (`units`, its part's), and
+/// pictures about its axis, both members, sorted (`Part.pictured`): its own
+/// rows of capacitor units that draw a member each have an axis, and each
+/// callee, of `parts`, whose subtree draws one pictures the pair, alone in
+/// its row of cells and turned no quarter; at least one of the two draws a
+/// member. The parent asks it of every drawing that draws units of a member
+/// (rows/inputs.rs), and the call tree that each draws as many of each
+/// member (`cuts::Tree::check_planned`).
+fn pictured(
+    cut: &Cut,
+    axis: bool,
+    units: &[Units],
+    parts: &BTreeMap<String, Part>,
+    circuit: &Circuit,
+) -> Vec<String> {
+    let mut found = BTreeSet::new();
+    if !axis {
+        return Vec::new();
+    }
+    for (a, b) in &circuit.pairs {
+        let members = [a.as_str(), b.as_str()];
+        // Drawn in part here, some units of a member and not all.
+        if !units.iter().any(|u| members.contains(&u.device.as_str())) {
+            continue;
+        }
+        let own = cut.units.iter().any(|u| members.contains(&u.name.as_str()));
+        let own_pictures = !members.iter().any(|m| cut.unmirrored.contains(*m));
+        let mut callees = 0;
+        let mut callees_picture = true;
+        for call in &cut.calls {
+            let callee = &parts[&call.subcell];
+            let draws = (callee.units.iter()).any(|u| members.contains(&u.device.as_str()))
+                || (callee.devices.iter()).any(|d| members.contains(&d.as_str()));
+            if !draws {
+                continue;
+            }
+            callees += 1;
+            let alone = !cut.among.iter().any(|a| a.subcells.contains(&call.subcell));
+            let pictures = members
+                .iter()
+                .all(|m| callee.pictured.iter().any(|p| p == m));
+            callees_picture &= pictures && alone && call.turn % 180 == 0;
+        }
+        if (own || callees > 0) && own_pictures && callees_picture {
+            found.insert(a.clone());
+            found.insert(b.clone());
+        }
+    }
+    found.into_iter().collect()
 }
 
 /// `units`, a part's, by device.

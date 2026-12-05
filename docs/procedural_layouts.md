@@ -684,16 +684,36 @@ def layout():
   A subcell waives a matched group only where its own rows draw every unit of
   every member, so a group drawn in tiles is the block's own layout's to waive,
   and a tile's own conductors over its units are named as what no waiver covers.
-  A capacitor drawn in part may not be a member of a pair of the schematic's,
-  which stands in one layout. The fixture's `nested` draws a capacitor's four
-  units in the block's own layout, a subcell, that subcell's callee and a
-  sibling, and its `turned` units turned in tiles: a capacitor that isn't square
-  a quarter in one tile and three quarters in another, a square one at the four
-  turns in four tiles, and a unit upright in a subcell that a wrapper turns a
-  quarter, which stands turned a quarter, and one turned a quarter in a subcell
-  that a wrapper turns a quarter, which stands turned a half; the block's cell
-  records the plates that stand turned a quarter, each device once for each
-  turn, and LVS and the extraction read each unit at its schematic's size.
+  A pair of the schematic's may stand in tiles too, each tile picturing it about
+  its axis at its x = 0, which its row of cells stands on its placer's, the
+  tiles in a column on the block's axis. Each layout that draws units of one
+  member draws as many of the other, refused at its row otherwise. A subcell
+  pictures the pair where its own rows that draw units of a member are mirrored
+  rows of units (`|`), and each subcell that it places that draws units of
+  either pictures it, alone in its row of cells and turned no quarter, one of
+  the two at least (part.proto's `pictured`), and its placer credits it with the
+  pair. Once a layout places a subcell that draws units of a pair's member,
+  every contribution there pictures the pair about that one axis, each refused
+  naming it otherwise: each such subcell; each row of capacitor units that draws
+  units of a member, mirrored; and no such row that `images` pictures top to
+  bottom, about an axis across the frame, the refusal naming the row and the
+  subcell. A subcell's own rows' refusal names the subcell, as calls of one
+  function, `tile(g)`, share their rows' lines. A tile that draws units of one
+  member and not as many of the other, so that the pair's two members stand
+  apart in two tiles, is refused, and so are tiles side by side about one axis.
+  `@ledare//ledare/tests/paired_tiles_test`'s `paired` draws a symmetric pair in
+  two tiles, one unit of each member in each, `C1 | C2`, in a column of the
+  block's own layout, and `paired_through` in a subcell that places the two,
+  each passing the symmetry test. `@ledare//ledare/tests/tiled_array_test`'s
+  `nested` draws a capacitor's four units in the block's own layout, a subcell,
+  that subcell's callee and a sibling, and its `turned` draws units turned in
+  tiles: a capacitor that isn't square a quarter in one tile and three quarters
+  in another, a square one at the four turns in four tiles, and a unit upright
+  in a subcell that a wrapper turns a quarter, which stands turned a quarter,
+  and one turned a quarter in a subcell that a wrapper turns a quarter, which
+  stands turned a half; the block's cell records the plates that stand turned a
+  quarter, each device once for each turn, and LVS and the extraction read each
+  unit at its schematic's size.
 
 - **The call tree is held together** by the rules that hold a diagram's, one
   crate's (`ledare/layout/model/cuts.rs`), each refusal at the script's line: a
@@ -705,29 +725,30 @@ def layout():
   block's layout and its subcells draw each device and place each instance once
   between them, a capacitor that rows of units draw in part aside (above), and
   one that none draws is refused at `def layout():`; no pair of the schematic's
-  is split between two layouts; a subcell that draws a pair, itself or through
-  those that it places, has a real axis at its x = 0, in its one frame (a
-  subcell of frames side by side has no one axis), through a row whose pattern
-  has a `|` (a row of capacitor units' included, whose vertical axis the cut
-  carries and whose pairs its parent's check credits, as of a mirrored row of
-  resistors) or a row of cells that places a subcell with one, turned no
-  quarter, and is turned no quarter itself (while pairing two different
-  capacitor rows via `images` inside a subcell is refused, as a subcell's cut
-  carries only its x = 0 axis); a subcell is named after no device or instance
-  of the circuit, states no `pins_at`, as its pins are its placer's to join, at
-  no edge of the block's, waives (`allow_unrelated_conductors`) only a matched
-  group that it draws whole itself, and states the same metal (`same_metal`) of
-  its own rows' devices alone, of the devices that it names directly, where the
-  block's own layout may name any: of a group whole, or, at `"none"`, of every
-  member that its rows draw of a group that other layouts draw too, as a
-  diagram's subcell may ([stick_format.md, Subcells](stick_format.md#subcells));
-  a part at `"equal"` is refused at its statement, and one that leaves out a
-  member that its rows draw after its run. A subcell's run doesn't see the
-  block's own layout's statements, which the plan stops at its rows, so that the
-  block's own layout states such a group whole at `"none"` is its `finish`
-  check, from the subcell's cell's record of its statement and of the groups
-  that it may mean, as the call tree's checks find them
-  (`Geometry.partial_same_metal`), of which the block states any one whole
+  is split between two layouts, but one that rows of units alone draw, in tiles
+  (above); a subcell that draws a pair, itself or through those that it places,
+  has a real axis at its x = 0, in its one frame (a subcell of frames side by
+  side has no one axis), through a row whose pattern has a `|` (a row of
+  capacitor units' included, whose vertical axis the cut carries and whose pairs
+  its parent's check credits, as of a mirrored row of resistors) or a row of
+  cells that places a subcell with one, turned no quarter, and is turned no
+  quarter itself (while pairing two different capacitor rows via `images` inside
+  a subcell is refused, as a subcell's cut carries only its x = 0 axis); a
+  subcell is named after no device or instance of the circuit, states no
+  `pins_at`, as its pins are its placer's to join, at no edge of the block's,
+  waives (`allow_unrelated_conductors`) only a matched group that it draws whole
+  itself, and states the same metal (`same_metal`) of its own rows' devices
+  alone, of the devices that it names directly, where the block's own layout may
+  name any: of a group whole, or, at `"none"`, of every member that its rows
+  draw of a group that other layouts draw too, as a diagram's subcell may
+  ([stick_format.md, Subcells](stick_format.md#subcells)); a part at `"equal"`
+  is refused at its statement, and one that leaves out a member that its rows
+  draw after its run. A subcell's run doesn't see the block's own layout's
+  statements, which the plan stops at its rows, so that the block's own layout
+  states such a group whole at `"none"` is its `finish` check, from the
+  subcell's cell's record of its statement and of the groups that it may mean,
+  as the call tree's checks find them (`Geometry.partial_same_metal`), of which
+  the block states any one whole
   ([stick_format.md, Same metal](stick_format.md#each-variant-checks)); a
   block's own layout that names part of a group is refused at its statement.
   Either statement may name a child block's matched group whole by its members'

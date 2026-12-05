@@ -253,7 +253,10 @@ fn placement_refusal(problems: &message::Problems, declarations: &Declarations) 
 /// What the pairs' check (`rows_inputs::check_pairs_among`) refuses of
 /// `declarations` of `inputs`' circuit, among the subcells that their rows
 /// of cells place, as Stick's rows step checks a diagram's, in its words;
-/// a part that the package lacks said as a fault of Ledare's.
+/// a part that the package lacks said as a fault of Ledare's. The rows'
+/// refusal in a subcell's run names the subcell, as Stick's does
+/// (`rows::placing::unplaced`): one function may draw several, as a tile
+/// `tile(g)` does, and its rows' source lines don't tell them apart.
 fn pairs_refusal(layout: &Layout, declarations: &Declarations) -> Option<String> {
     use circuit::symmetry::Failure as Symmetry;
     use rows_inputs::Failure;
@@ -267,7 +270,11 @@ fn pairs_refusal(layout: &Layout, declarations: &Declarations) -> Option<String>
     );
     match checked {
         Ok(()) => None,
-        Err(Failure::Rows(words)) | Err(Failure::Circuit(Symmetry::Symmetry(words))) => Some(words),
+        Err(Failure::Rows(words)) => Some(match inputs.part() {
+            Some(part) => format!("the rows of the subcell `{}`: {words}", part.name),
+            None => words,
+        }),
+        Err(Failure::Circuit(Symmetry::Symmetry(words))) => Some(words),
         Err(Failure::Circuit(Symmetry::Unsupported(unsupported))) => Some(unsupported.0),
         Err(Failure::Circuit(Symmetry::Missing(missing))) => Some(format!(
             "the rows' pairs can't be checked, a fault of Ledare's: the circuit lacks {}",

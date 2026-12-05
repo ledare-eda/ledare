@@ -1716,6 +1716,109 @@ fn a_subcell_with_a_mirrored_row_of_capacitor_units_credits_its_pairs_to_its_par
     );
 }
 
+/// The subcell `tile`, which draws two of C1's units and two of C2's, a
+/// pair drawn in part, about its axis, picturing the pair where `pictured`.
+fn tile(pictured: bool) -> message::Subcell {
+    let units = |device: &str| message_part::Units {
+        device: device.to_string(),
+        count: 2,
+        ..Default::default()
+    };
+    message::Subcell {
+        part: MessageField::some(Part {
+            name: "tile".to_string(),
+            devices: vec!["C1".to_string(), "C2".to_string()],
+            ports: names("outn outp vss"),
+            axis: true,
+            units: vec![units("C1"), units("C2")],
+            pictured: if pictured {
+                vec!["C1".to_string(), "C2".to_string()]
+            } else {
+                Vec::new()
+            },
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
+/// A row of cells of the subcell `tile` alone, written at line 3.
+fn tile_row() -> Native {
+    Native::Instances(rows::declarations::Instances {
+        left: names("tile"),
+        right: None,
+        name: Value::from("tiles"),
+        mirrored: Vec::new(),
+        turned: Vec::new(),
+        source: Some("cut.stk.star:3".to_string()),
+    })
+}
+
+#[test]
+fn a_subcell_that_draws_units_of_a_pair_is_credited_with_what_its_part_pictures() {
+    let module = capped(("outp", "vss"), vec![sym("C1", "C2")]);
+    let package = package(&module);
+    let checked = |frames: &[Framed<'_>], pictured: bool| {
+        check_pairs_among(&package, &module, &framed(frames), &[tile(pictured)])
+    };
+    // A tile whose part pictures the pair, alone or beside a mirrored row
+    // of the pair's units about the same axis.
+    assert_eq!(checked(&[(&[tile_row()], &[])], true), Ok(()));
+    let mirrored = [tile_row(), units_row("own", "C1 | C2", "cut.stk.star:4")];
+    assert_eq!(checked(&[(&mirrored, &[])], true), Ok(()));
+    // One whose part doesn't: owning both members no longer answers.
+    let Err(Failure::Rows(words)) = checked(&[(&[tile_row()], &[])], false) else {
+        panic!("a tile that doesn't picture its pair passes");
+    };
+    assert_eq!(
+        words,
+        "cut.stk.star:3: instances('tile', name='tiles'): the schematic pairs C1 with C2, and \
+         the subcell tile draws units of C1 but doesn't picture the pair about its axis, at its \
+         x = 0: a subcell that draws units of a pair's member pictures the pair, each of its own \
+         rows that draws units of either a mirrored row of units (`|`), and each subcell that it \
+         places that draws units of either picturing it, alone in its row of cells and turned no \
+         quarter"
+    );
+    // A row of the pair's units without an axis beside it, which the
+    // tile's credit no longer answers for.
+    let unmirrored = [tile_row(), units_row("own", "C1 C2", "cut.stk.star:4")];
+    let Err(Failure::Rows(words)) = checked(&[(&unmirrored, &[])], true) else {
+        panic!("a row without an axis beside a tile passes");
+    };
+    assert_eq!(
+        words,
+        "cut.stk.star:4: capacitor_units('C1 C2', name='own', legs='down'): C1 is in a row \
+         without an axis, but the subcell tile pictures the pair C1 and C2 about its axis, at its \
+         x = 0, on the row's: where a subcell draws units of a pair's member, every row that \
+         draws units of either pictures the pair about that one axis, a mirrored row of units \
+         (`|`), their units opposite each other"
+    );
+    // Rows that `images` pictures top to bottom beside it, each refused,
+    // naming the tile.
+    let stacked = [
+        tile_row(),
+        units_row("c1", "C1 C1", "cut.stk.star:4"),
+        units_row("c2", "C2 C2", "cut.stk.star:5"),
+    ];
+    let Err(Failure::Rows(words)) = checked(&[(&stacked, &[(1, 2, false)])], true) else {
+        panic!("rows pictured top to bottom beside a tile pass");
+    };
+    assert_eq!(
+        words,
+        "cut.stk.star:4: capacitor_units('C1 C1', name='c1', legs='down'): `images` pictures C1 \
+         top to bottom, about an axis across its frame, but the subcell tile pictures the pair \
+         C1 and C2 about its axis, at its x = 0, on the row's: where a subcell draws units of a \
+         pair's member, every row that draws units of either pictures the pair about that one \
+         axis, a mirrored row of units (`|`), their units opposite each other, and no statement \
+         pairs its rows top to bottom; cut.stk.star:5: capacitor_units('C2 C2', name='c2', \
+         legs='down'): `images` pictures C2 top to bottom, about an axis across its frame, but \
+         the subcell tile pictures the pair C1 and C2 about its axis, at its x = 0, on the row's: \
+         where a subcell draws units of a pair's member, every row that draws units of either \
+         pictures the pair about that one axis, a mirrored row of units (`|`), their units \
+         opposite each other, and no statement pairs its rows top to bottom"
+    );
+}
+
 #[test]
 fn instances_that_a_row_mirrors_and_the_schematic_doesn_t_pair_are_to_be_declared() {
     let package = halves(Vec::new());

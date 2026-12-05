@@ -508,6 +508,12 @@ fn a_mirrored_row_of_capacitor_units_gives_its_subcell_an_axis() {
 /// The fixtures' inputs with two paired capacitors C1 and C2 added beside C0,
 /// declared symmetric, to test a subcell that owns a capacitor pair.
 fn capacitor_pair_inputs(text: &str) -> crate::Inputs {
+    pair_inputs(text, None)
+}
+
+/// [`capacitor_pair_inputs`], C1 and C2 of `multiplier` units each where it
+/// is given, else of C0's.
+fn pair_inputs(text: &str, multiplier: Option<i32>) -> crate::Inputs {
     use circuit_rust_proto::ledare::{Device, Intent, PdkCapacitor, SymmetryPair, device, module};
     let mut package = crate::testing::package();
     let top = package.top.clone();
@@ -531,6 +537,7 @@ fn capacitor_pair_inputs(text: &str) -> crate::Inputs {
             kind: Some(device::Kind::PdkCapacitor(Box::new(PdkCapacitor {
                 a: "vss".to_string(),
                 b: b.to_string(),
+                multiplier: multiplier.unwrap_or(template.multiplier),
                 ..template.clone()
             }))),
             ..Default::default()
@@ -920,6 +927,98 @@ fn the_plan_refuses_a_capacitor_that_isnt_square_turned_a_quarter_in_one_layout_
         units_shown(&text).starts_with("2 t:"),
         "{}",
         units_shown(&text)
+    );
+}
+
+/// A script that draws the pair C1 and C2 in part: one unit of each in the
+/// block's own mirrored row, and the rest in two tiles, `tile(0)` of
+/// `first`'s rows and `tile(1)` of `second`'s, each a pattern, `;` between
+/// rows, which `tiles` places in two rows of cells, the second `call`'s.
+fn paired_tiles(first: &str, second: &str, call: &str) -> String {
+    format!(
+        r#"PATTERNS = ["{first}", "{second}"]
+
+def tile(g):
+    """Units of C1 and C2, a row of each of its patterns."""
+    patterns = PATTERNS[g].split(";")
+    place_rows([
+        capacitor_units("r%d%d" % (g, k), pattern, legs = "down")
+        for k, pattern in enumerate(patterns)
+    ])
+
+def tiles():
+    """The two tiles in a column."""
+    place_rows([cells("a", subcell(tile, 0)), {call}])
+
+def layout():
+    """The fixtures' devices, a unit of each of its own, and `tiles`."""
+    place_rows([
+        rail("top", "vdd"),
+        row("loads", "M3 M4", sd = "down"),
+        row("pair", "M1 M2", sd = "up"),
+        row("tail", "M0", sd = "up"),
+        resistors("bias", "R0 R1 R2"),
+        capacitors("cap", "C0", contacts = "left"),
+        capacitor_units("own", "C1 | C2", legs = "down"),
+        cells("ts", tiles),
+    ])
+"#
+    )
+}
+
+/// The plan of `text` with [`pair_inputs`] of `units` units each, at a
+/// depth of 2, each subcell's level, the pairs that its part pictures and
+/// its axis a line, or each error rendered at its place.
+fn pictured_shown(text: &str, units: i32) -> String {
+    match plan(&pair_inputs(text, Some(units)).with_depth(2)) {
+        Ok(plan) => plan
+            .subcells
+            .iter()
+            .map(|(level, part)| {
+                format!(
+                    "{level} {}: pictured {:?}, axis {}\n",
+                    part.name, part.pictured, part.axis
+                )
+            })
+            .collect(),
+        Err(diagnostics) => diagnostics
+            .iter()
+            .map(|diagnostic| diagnostic.render(NAME, text))
+            .collect(),
+    }
+}
+
+#[test]
+fn a_part_states_the_pairs_that_it_pictures_about_its_axis() {
+    let second = "cells(\"b\", subcell(tile, 1))";
+    // Each tile a mirrored row, and `tiles` of two such tiles, each alone
+    // in its row of cells, the second turned a half or mirrored too.
+    for call in [
+        second.to_string(),
+        second.replace("))", "), turned = {\"tile(1)\": 180})"),
+        second.replace("))", "), mirrored = [\"tile(1)\"])"),
+    ] {
+        assert_eq!(
+            pictured_shown(&paired_tiles("C1 | C2", "C2 | C1", &call), 3),
+            "2 tile(0): pictured [\"C1\", \"C2\"], axis true\n\
+             2 tile(1): pictured [\"C1\", \"C2\"], axis true\n\
+             1 tiles: pictured [\"C1\", \"C2\"], axis true\n",
+            "{call}"
+        );
+    }
+    // A tile with a row of units without an axis beside its mirrored row
+    // pictures nothing, nor does the subcell that places it, though both
+    // have an axis.
+    assert_eq!(
+        pictured_shown(&paired_tiles("C1 | C2", "C1 | C2;C1 C2", second), 4),
+        "2 tile(0): pictured [\"C1\", \"C2\"], axis true\n\
+         2 tile(1): pictured [], axis true\n\
+         1 tiles: pictured [], axis true\n"
+    );
+    // A tile without an axis the plan refuses, so no part states it.
+    assert!(
+        pictured_shown(&paired_tiles("C1 | C2", "C1 C2", second), 3)
+            .contains("the subcell `tile(1)` draws the pair \"C1\" and \"C2\""),
     );
 }
 

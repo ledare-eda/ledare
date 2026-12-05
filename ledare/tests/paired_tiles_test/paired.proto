@@ -1,0 +1,20 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+edition = "2023";
+
+package ledare.tests.paired_tiles_test;
+
+import "ledare/units.proto";
+
+// The parameters of paired.schi.star and paired.stk.star, a symmetric pair
+// of MIM capacitors drawn in two tiles (parallel passives, step 3b).
+message PairedParameters {
+  // Each unit's top plate's width, along x as its row draws it upright, and
+  // its length, along y.
+  ledare.Length unit_width = 1 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Length unit_length = 2 [features.field_presence = LEGACY_REQUIRED];
+  // Whether a subcell, `tiles`, places the two tiles, rather than the
+  // block's own layout.
+  bool through = 3;
+}

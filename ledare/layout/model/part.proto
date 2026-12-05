@@ -46,6 +46,16 @@ message Part {
   // device that it names without an entry here it draws whole. A diagram's
   // parts have none, as no diagram draws rows of units.
   repeated Units units = 9;
+  // The members of each pair of the schematic's that its subtree draws in
+  // part, some units of each member, and pictures about its axis at its
+  // x = 0, both members, sorted: its own rows that draw units of a member are
+  // mirrored rows of units (a pattern with a `|`), and each callee that draws
+  // units of either pictures it, alone in its row of cells and turned no
+  // quarter, one of the two at least (proposals/parallel_passives.md, step
+  // 3b). Its placer credits it with these pairs, and asks it of every
+  // drawing that draws units of a member. A pair that it draws whole it is
+  // credited with by owning both members, as before.
+  repeated string pictured = 10;
 }
 
 // A count of a capacitor's units (`Part.units`, `PlaceRequest.units`).
