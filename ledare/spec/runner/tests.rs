@@ -1511,17 +1511,50 @@ fn a_calls_parameters_are_its_instances_evaluated() {
 fn a_lists_number_is_held_to_its_fields_range_where_it_binds() {
     let types = [probe(false)];
     let unsimulated: [String; 0] = [];
-    let bench = BENCH.replace("codes = [p().ratio, 2]", "codes = [2, p().ratio / 2]");
-    assert_ne!(bench, BENCH);
-    let errors =
-        planned_of(&bench, &spec_text(TESTS), &types, 1, &unsimulated).expect_err("a refusal");
-    assert!(
-        errors
-            .iter()
-            .all(|error| error.ends_with(": each of codes is a uint32, a whole number, not 1.5")),
-        "{errors:?}"
+    for (codes, why) in [
+        (
+            "codes = [2, p().ratio / 2]",
+            "each of codes is a uint32, a whole number, not 1.5",
+        ),
+        (
+            "codes = [p().ratio - 4]",
+            "each of codes is a uint32, from 0 to 4294967295, not -1",
+        ),
+    ] {
+        let bench = BENCH.replace("codes = [p().ratio, 2]", codes);
+        assert_ne!(bench, BENCH);
+        let errors =
+            planned_of(&bench, &spec_text(TESTS), &types, 1, &unsimulated).expect_err("a refusal");
+        assert!(!errors.is_empty(), "{codes}");
+        assert!(
+            errors
+                .iter()
+                .all(|error| error.ends_with(&format!(": {why}"))),
+            "{codes}: {errors:?}"
+        );
+    }
+}
+
+#[test]
+fn an_empty_list_of_numbers_packs_as_none() {
+    let types = [probe(false)];
+    let unsimulated: [String; 0] = [];
+    let payload = |bench: &str| {
+        let found = planned_of(bench, &spec_text(TESTS), &types, 1, &unsimulated).expect("a plan");
+        let request = &found["probe"].requests.requests[0];
+        request
+            .parameters
+            .as_option()
+            .expect("its parameters")
+            .payload
+            .clone()
+    };
+    let lists = "codes = [p().ratio, 2],\n            weights = [0.1, 2],";
+    assert!(BENCH.contains(lists));
+    assert_eq!(
+        payload(&BENCH.replace(lists, "codes = [],\n            weights = [],")),
+        payload(&BENCH.replace(lists, ""))
     );
-    assert!(!errors.is_empty());
 }
 
 #[test]

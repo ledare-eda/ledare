@@ -488,11 +488,12 @@ parameters by keyword, each a field of its parameters message:
 - a quantity is an expression of its field's dimension, a repeated one a list of
   them, `samples = [r().max_settling_time]`, a number, a `double`, `float` or
   integer field, an expression of dimension `1`, a repeated one a list of them,
-  `codes = [0, 2047]`, an integer's each whole and in its type's range, a bool
-  `True` or `False`, a string a string; an instance sets no other kind of field,
-  a message, a map, an enum, or a list of bools, strings or messages, which the
-  checker refuses, so a type that takes one from a bench takes it in a kind
-  above;
+  `codes = [0, 2047]`, an integer's each whole and in its type's range (of a
+  64-bit field, within ±(2^53 - 1), which a double writes exactly), `[]` a list
+  of none, a bool `True` or `False`, a string a string; an instance sets no
+  other kind of field, a message, a map, an enum, or a list of bools, strings or
+  messages, which the checker refuses, so a type that takes one from a bench
+  takes it in a kind above;
 - `at = pvt(corner = "tt", temperature = 27, supply = 1.0)` measures at that
   condition rather than its test's, and `doc = "..."` describes the instance
   (below): so a type's parameters have no field named `at` or `doc`, which the
