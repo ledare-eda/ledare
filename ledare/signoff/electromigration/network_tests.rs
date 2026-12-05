@@ -1718,10 +1718,11 @@ fn memory_diagnostics_include_piece_context_counts_and_top_contributors() {
         "{net_entries}"
     );
 
-    // Piece-index MOST_ENTRIES refusal runs after meshing and includes cell and leaf counts.
+    // A large `10 mm × 10 mm` elbow now builds its per-layer piece-index
+    // `WorldRectBvh` cleanly without grid-bucket blowup.
     let mut elbow_rules = rules();
     elbow_rules.min_width_nm.insert("m1".into(), 10_000_000);
-    let Err(Raised::Memory(piece_entries)) = networks(
+    let elbow_nets = networks(
         &cell(
             vec![
                 shape("m1", rect(0, 0, 10_000_000, 1_000), "elbow"),
@@ -1733,17 +1734,9 @@ fn memory_diagnostics_include_piece_context_counts_and_top_contributors() {
         MeshSize::UNIT,
         20_000.0,
         None,
-    ) else {
-        panic!("expected piece-index MOST_ENTRIES MemoryError");
-    };
-    assert!(
-        piece_entries.contains("net elbow, layer m1, piece (0, 0)-(10000, 10000) um")
-            && piece_entries.contains("2 shapes, 0 cuts;")
-            && piece_entries.contains("cells across")
-            && piece_entries.contains("leaves, piece index")
-            && piece_entries.contains(&MOST_ENTRIES.to_string()),
-        "{piece_entries}"
-    );
+    )
+    .expect("large elbow piece indexes cleanly in WorldRectBvh");
+    assert!(elbow_nets.iter().any(|n| n.net == "elbow"));
 
     let Err(Raised::Memory(implant_entries)) = networks(
         &cell(
@@ -3977,12 +3970,12 @@ fn network_cut_attachment_deduplicates_coincident_cuts_and_enforces_budgets() {
         "{both_refl}"
     );
 
-    // 3. Bucket-boundary reflection invariance: a 1 nm square via at
+    // 3. Reflection invariance at a 2000 nm boundary: a 1 nm square via at
     //    `[1999, 2000] x [0, 1]` with identical 1-cell `m1`/`m2` plates and an
-    //    unrelated `m2` piece at `[2001, 2002] x [0, 1]` shares bucket 1 only
-    //    before reflecting across `x = 0`; filtering `places.near` to
-    //    geometrically overlapping piece bounds keeps cut attachment passing
-    //    visits identical under reflection.
+    //    unrelated `m2` piece at `[2001, 2002] x [0, 1]` uses `WorldRectBvh`
+    //    for piece lookup (`1` visit on `m1` places + `1` on `m1` cell + `3`
+    //    on `m2` places + `1` on `m2` cell = `6` visits), staying identical
+    //    under reflection and metering every piece-index BVH visit upfront.
     let run_bucket_boundary = |reflect: bool, v_lim: usize, c_lim: usize| -> Result<(), String> {
         let map_r = |r: Rect| {
             if reflect {
@@ -4036,12 +4029,69 @@ fn network_cut_attachment_deduplicates_coincident_cuts_and_enforces_budgets() {
             Err(other) => panic!("unexpected error: {other:?}"),
         }
     };
-    run_bucket_boundary(false, 4, 2).expect("exact 4 visits succeeds before reflection");
-    run_bucket_boundary(true, 4, 2).expect("exact 4 visits succeeds after reflection");
-    let orig_3 = run_bucket_boundary(false, 3, 2).expect_err("3 visits refuses");
-    let refl_3 = run_bucket_boundary(true, 3, 2).expect_err("3 visits refuses reflected");
-    assert!(orig_3.contains("spatial visits"), "{orig_3}");
-    assert!(refl_3.contains("spatial visits"), "{refl_3}");
+    run_bucket_boundary(false, 6, 2).expect("exact 6 visits succeeds before reflection");
+    run_bucket_boundary(true, 6, 2).expect("exact 6 visits succeeds after reflection");
+    let orig_5 = run_bucket_boundary(false, 5, 2).expect_err("5 visits refuses");
+    let refl_5 = run_bucket_boundary(true, 5, 2).expect_err("5 visits refuses reflected");
+    assert!(orig_5.contains("spatial visits"), "{orig_5}");
+    assert!(refl_5.contains("spatial visits"), "{refl_5}");
+
+    // 3b. Many disconnected pads inside a single 2000 nm square plus a long
+    //     strip on the other layer: piece-index `WorldRectBvh` visits scale
+    //     logarithmically (sublinear in pad count) and are metered before
+    //     collecting pieces.
+    let mut dense_shapes = vec![
+        shape("m1", rect(0, 0, 2_000_000, 100), "a"),
+        shape("via", rect(0, 0, 10, 10), "a"),
+    ];
+    for row in 0..16i64 {
+        for col in 0..16i64 {
+            dense_shapes.push(shape(
+                "m2",
+                rect(col * 20, row * 20, col * 20 + 10, row * 20 + 10),
+                "a",
+            ));
+        }
+    }
+    let dense_cell = Cell {
+        shapes: dense_shapes,
+        pins: Vec::new(),
+        faces: Vec::new(),
+    };
+    let mut dense_rules = rules();
+    dense_rules.min_width_nm.insert("m1".to_string(), 100);
+    dense_rules.min_width_nm.insert("m2".to_string(), 10);
+    let dense_reg = regions(&dense_cell.shapes);
+    let dense_imp = Index::default();
+    let run_dense = |v_lim: usize| -> Result<(), Raised> {
+        let mut cl = MOST_CELLS;
+        let mut dg = DiagonalBudget::default();
+        let mut b = Builder::new(
+            "a",
+            &dense_cell,
+            (0..dense_cell.shapes.len()).collect(),
+            &dense_reg,
+            Vec::new(),
+            &dense_rules,
+            &dense_imp,
+            MeshSize::Unbounded,
+            20_000.0,
+            Vec::new(),
+            LayerSections::None,
+            None,
+            &mut cl,
+            &mut dg,
+        )?;
+        b.cut_visit_limit = v_lim;
+        let mut cb = CellBudgets::new(NetworkBudgets::collecting());
+        let mut nb = cb.start_net("a");
+        b.build_with_budget(&mut nb).map(|_| ())
+    };
+    assert!(
+        matches!(run_dense(4), Err(Raised::Memory(ref msg)) if msg.contains("spatial visits")),
+        "tight visit limit must refuse during piece-index BVH lookup"
+    );
+    run_dense(64).expect("256 pads in one 2000 nm square attach in < 64 metered BVH visits");
 
     // 4. `Mesh::over_budgeted` charges `sort_step_cost(found.len())` to
     //    `visits_left`, while `Mesh::over_unordered_budgeted` avoids sorting.

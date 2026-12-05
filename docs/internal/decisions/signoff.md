@@ -5319,13 +5319,13 @@ and 270° concave corners) under explicit pre-allocation budgets
   arithmetic without floating-point overflow probes for finite positive aspects,
   retaining exact `Option<u64>` counts inside `MeshMemoryError::Cells` (exact
   `Some(n)` up to `u64::MAX`, exact past `2^53`, and `None` formatted as
-  `more than 2^64 cells` once any division, product, or sum exceeds `u64::MAX`).
-  Top-down quadtree refinement, capacity-gated wave-synchronous pin-exit
-  refinement (charging both leaf scans before inspecting leaves or allocating,
-  reserving only existing leaves before checking work and node headroom, and
-  growing child capacity via `reserve_exact`), wave-synchronous multi-pin
-  bisection (evaluating each wave's child overlaps before charging combined
-  nodes, and charging full box/slot rescaling passes before advancing
+  `at least 2^64 cells` once any division, product, or sum reaches or exceeds
+  `2^64`). Top-down quadtree refinement, capacity-gated wave-synchronous
+  pin-exit refinement (charging both leaf scans before inspecting leaves or
+  allocating, reserving only existing leaves before checking work and node
+  headroom, and growing child capacity via `reserve_exact`), wave-synchronous
+  multi-pin bisection (evaluating each wave's child overlaps before charging
+  combined nodes, and charging full box/slot rescaling passes before advancing
   `scale_shift` on odd-width unbounded splits), pin-`Face` isolation
   (precharging `Face`-range and strip endpoint binary searches in
   `leaf_has_unshorted_cell_for_face` and accounting for marked-leaf splits as a
@@ -5343,11 +5343,15 @@ and 270° concave corners) under explicit pre-allocation budgets
   and `count`/`collect`/`update` passes across union-sweep levels). Sequential
   leaf clipping precharges leaf iteration, single-pin critical-coordinate binary
   searches, strip-to-grid endpoint lookups and sorts before allocating strip
-  buffers, and streamed aspect-division counting and plan materialization
-  (`2 * subs.count()`) before inspecting subrectangles or allocating plans; it
-  counts each leaf's cells directly over compressed `OccupiedSlices` against the
-  remaining cell cap (`most - confirmed_cells`) and stops immediately on cap
-  overflow before materializing that leaf's `SubRectPlan` vector, then
+  buffers (picking the strictly smaller global cover `H_strips`/`V_strips`, or
+  querying both covers and picking the lighter leaf cover on global strip ties
+  so pass-vs-refuse `ClipWork` thresholds remain `D_4`-invariant), and streamed
+  aspect-division counting and plan materialization (`2 * subs.count()`) before
+  inspecting subrectangles or allocating plans; it counts each leaf's cells
+  directly over compressed `OccupiedSlices` against the remaining cell cap
+  (`most - confirmed_cells`), stops immediately on cap overflow (and refuses
+  subdivision counts exceeding `u32::MAX` with `ClipWork` before plan
+  construction) before materializing that leaf's `SubRectPlan` vector, then
   precharges cell emission, full rank-partitioned `LocalCellBvh` construction
   (`symmetric_bvh_build_steps`, also used by `SpecialTree::build` and
   active-face `LocalRectBvh::build`), face sweeps, two-axis boundary-run
@@ -5358,14 +5362,16 @@ and 270° concave corners) under explicit pre-allocation budgets
   both standalone and network refusals—and final mesh clipping under
   `MOST_CLIP_WORK`) before allocating emitted cells or sorting; empty nodes
   disjoint from `U` are discarded immediately via the smaller of
-  `H_strips`/`V_strips`. Also, per-layer feature-assignment `WorldRectBvh`
-  construction precharges `symmetric_bvh_build_steps(piece_rects.len())` against
-  `MOST_ENTRIES` in both `check_layer_feature_visit_minima` and
-  `assign_layer_features_to_pieces` before collecting BVH input or allocating
-  nodes (and charges `sort_step_cost` before sorting multi-piece feature hits
-  and piece-cut hit lists), cut planning (`plan_cuts_with_budget`) and dual-tree
-  cut clustering (`cluster_indexed_rects_within_gap_with_work_budget`) validate
-  `checked_grown` allocation-free, precharge `RectBvh` construction work via
+  `H_strips`/`V_strips`. Also, per-layer piece-index `WorldRectBvh` (backing cut
+  attachment) and feature-assignment `WorldRectBvh` construction precharge
+  `symmetric_bvh_build_steps` against `MOST_ENTRIES` before collecting BVH input
+  or allocating nodes, `WorldRectBvh` distinct-tag queries deduplicate each BFS
+  level in linear time via tag stamps without sorting, cut attachment meters
+  piece-index BVH traversal directly against its visit budget, and callers
+  charge `sort_step_cost` before sorting multi-piece feature hits and piece-cut
+  hit lists; cut planning (`plan_cuts_with_budget`) and dual-tree cut clustering
+  (`cluster_indexed_rects_within_gap_with_work_budget`) validate `checked_grown`
+  allocation-free, precharge `RectBvh` construction work via
   `symmetric_bvh_build_steps` against a proportional `16 * max_visits` BVH
   build-work budget before allocating `Sets`, copying rectangles, or building
   nodes (reporting the actual enforced build-work limit separately from spatial

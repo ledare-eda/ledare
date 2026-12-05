@@ -367,7 +367,7 @@ impl MeshMemoryError {
                 };
                 let count_desc = match counted {
                     Some(n) => format!("at least {n} cells"),
-                    None => "more than 2^64 cells".to_string(),
+                    None => "at least 2^64 cells".to_string(),
                 };
                 format!(
                     "more than {most} cells in a mesh ({count_desc}; {detail}) \

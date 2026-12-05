@@ -5014,16 +5014,22 @@ fn poly_sampling_preserves_adjacent_f64_1nm_interval_on_2_to_54_bar() {
     );
 }
 
-/// Equal-global-strip-count L-shape leaf clipping produces identical cell and
-/// face counts across all `D_4` transforms, and level-by-level BFS strip
-/// overlap metering and per-layer `WorldRectBvh` source attachment spend
-/// identical work budgets across 90° rotations and reflections.
+/// Equal-global-strip-count L-shape leaf clipping produces identical cell,
+/// face, and work counts (and identical pass-vs-`ClipWork` thresholds) across
+/// all `D_4` transforms, and level-by-level BFS strip overlap metering and
+/// per-layer `WorldRectBvh` source attachment spend identical work budgets
+/// across 90° rotations and reflections.
 #[test]
 fn d4_symmetric_equal_strip_l_clipping_bfs_overlap_and_world_rect_bvh() {
     // 1. L-shape `[0, 16]×[0, 4] ∪ [0, 8]×[4, 16]` (2 H_strips, 2 V_strips)
     //    with a face adding two vertical breakpoints inside the lower-left leaf
-    //    emits identical cell and face counts across all 8 D_4 transforms.
-    let clip_counts = |rects: &[Rect], faces: &[Rect]| -> (usize, usize) {
+    //    emits identical cell, face, and clip-work counts across all 8 D_4
+    //    transforms, and crosses the `ClipWork` pass/refuse boundary at the
+    //    exact same budget in every orientation.
+    let clip_with_budget = |rects: &[Rect],
+                            faces: &[Rect],
+                            budget: usize|
+     -> Result<(usize, usize, usize), crate::mesh::MeshError> {
         let mut diag_budget = DiagonalBudget::default();
         let union = build_piece_union(rects, &mut diag_budget).expect("union");
         let features = build_piece_features(&union, &[], faces, &[], dyadic_int(8), 3, rects.len())
@@ -5031,12 +5037,15 @@ fn d4_symmetric_equal_strip_l_clipping_bfs_overlap_and_world_rect_bvh() {
         assert_eq!(features.h_bvh.len(), features.v_bvh.len());
         let qt =
             build_quadtree(&union, &features, dyadic_int(8), 3.0, MOST_CELLS, 3, None).expect("qt");
-        let mut work = crate::mesh::clip::MOST_CLIP_WORK;
+        let mut work = budget;
         let clipped = crate::mesh::clip::clip_and_build_mesh_with_work(
             &qt, &features, MOST_CELLS, false, &mut work,
-        )
-        .expect("clip");
-        (clipped.mesh.cells.len(), clipped.mesh.a.len())
+        )?;
+        Ok((
+            clipped.mesh.cells.len(),
+            clipped.mesh.a.len(),
+            budget - work,
+        ))
     };
     let orig_rects = [rect(0, 0, 16, 4), rect(0, 4, 8, 16)];
     let orig_faces = [rect(2, 0, 6, 8)];
@@ -5059,14 +5068,25 @@ fn d4_symmetric_equal_strip_l_clipping_bfs_overlap_and_world_rect_bvh() {
             pts[0].1.max(pts[1].1),
         )
     };
-    let orig_counts = clip_counts(&orig_rects, &orig_faces);
-    for op in 1..8 {
+    let orig = clip_with_budget(&orig_rects, &orig_faces, crate::mesh::clip::MOST_CLIP_WORK)
+        .expect("orig clip");
+    let exact_work = orig.2;
+    for op in 0..8 {
         let tr: Vec<Rect> = orig_rects.iter().map(|&r| d4_transform(r, op)).collect();
         let tf: Vec<Rect> = orig_faces.iter().map(|&r| d4_transform(r, op)).collect();
-        let counts = clip_counts(&tr, &tf);
+        let res = clip_with_budget(&tr, &tf, exact_work).expect("exact work passes");
         assert_eq!(
-            orig_counts, counts,
-            "equal-strip L-shape mesh counts must match under all D_4 op={op}: orig={orig_counts:?}, op={counts:?}"
+            orig, res,
+            "equal-strip L-shape counts and work must match under all D_4 op={op}: orig={orig:?}, op={res:?}"
+        );
+        assert!(
+            matches!(
+                clip_with_budget(&tr, &tf, exact_work - 1),
+                Err(crate::mesh::MeshError::Memory(
+                    crate::mesh::MeshMemoryError::ClipWork { .. }
+                ))
+            ),
+            "exact_work - 1 must refuse with ClipWork for D_4 op={op}"
         );
     }
 
@@ -5488,6 +5508,8 @@ fn d4_invariance_isolation_probe_staircase_limits_piece_assign_and_union_budget(
         &mut or,
     )
     .expect("rot assign");
+    oo.sort_unstable();
+    or.sort_unstable();
     assert_eq!(oo, or);
     assert_eq!(100 - vo, 100 - vr);
     assert_eq!(100 - po, 100 - pr);
@@ -7754,7 +7776,7 @@ fn refine_pin_exit_leaves_gates_reservation_on_budgets() {
 
 /// Pre-allocation strip cell lower bounds past `2^53` preserve exact `u64`
 /// integer bounds in `MeshMemoryError::Cells` rather than rounding via `f64`,
-/// and report `None` (`"more than 2^64 cells"`) once the bound exceeds `u64::MAX`.
+/// and report `None` (`"at least 2^64 cells"`) once the bound reaches `2^64`.
 #[test]
 fn strip_cell_lower_bound_preserves_exact_integer_past_2_to_53() {
     let target: u64 = (1u64 << 53) + 1;
@@ -7780,7 +7802,7 @@ fn strip_cell_lower_bound_preserves_exact_integer_past_2_to_53() {
     );
 
     // A lower bound exceeding `u64::MAX` degrades cleanly to `None`
-    // (`"more than 2^64 cells"`).
+    // (`"at least 2^64 cells"`).
     let wide = [rect(0, 0, 1i64 << 40, 1i64 << 40)];
     let wide_union = build_piece_union(&wide, &mut DiagonalBudget::default()).expect("wide");
     let huge = super::strip_cell_lower_bound_exceeds(&wide_union, dyadic, 3, MOST_CELLS)
@@ -7795,9 +7817,7 @@ fn strip_cell_lower_bound_preserves_exact_integer_past_2_to_53() {
         cuts: 0,
     };
     assert!(
-        huge_err
-            .format_standalone()
-            .contains("more than 2^64 cells"),
+        huge_err.format_standalone().contains("at least 2^64 cells"),
         "{}",
         huge_err.format_standalone()
     );
@@ -9023,9 +9043,11 @@ fn collect_odd_pin_flanks_charges_pushes_and_sorting_before_allocating() {
 }
 
 /// `exact_divisions` stays exact in `u64` past `2^53` and returns `None` once
-/// the required subdivision count exceeds `u64::MAX`, so extreme tiny/subnormal
-/// aspects refuse cleanly via `MeshMemoryError::Cells` (`"more than 2^64 cells"`)
-/// rather than floating-point overflow.
+/// the required subdivision count exceeds `u64::MAX`, so exact-`2^64` products
+/// and extreme tiny/subnormal aspects refuse cleanly via
+/// `MeshMemoryError::Cells` (`"at least 2^64 cells"`) rather than floating-point
+/// overflow, and an axis subdivision exceeding `u32::MAX` within a large caller
+/// `most` refuses cleanly with `ClipWork` instead of clamping or panicking.
 #[test]
 fn exact_u64_and_overflow_aspect_cell_refusals() {
     // 1. Exact `u64` division past `2^53`: `long_s = 3`, `short_s = 2`,
@@ -9040,13 +9062,25 @@ fn exact_u64_and_overflow_aspect_cell_refusals() {
         Some(3u64 << 55)
     );
 
-    // 2. Divisions exceeding `u64::MAX` (including `2^-194`, `2^-381`, `2^-382`,
-    //    and subnormal `2^-1074`) return `None` and refuse cleanly with
-    //    `MeshMemoryError::Cells { counted: None, .. }`.
+    // 2. Exact `2^32 * 2^32 = 2^64` boundary (`aspect = 2^-32` on a unit
+    //    square) and divisions exceeding `u64::MAX` (`2^-194`, `2^-381`,
+    //    `2^-382`, subnormal `2^-1074`) refuse cleanly with
+    //    `MeshMemoryError::Cells { counted: None, .. }` formatting
+    //    `"at least 2^64 cells"`.
+    assert_eq!(
+        crate::mesh::clip::exact_divisions(
+            crate::exact::U384::from_u64(1),
+            crate::exact::U384::from_u64(1),
+            2.0_f64.powi(-32),
+        )
+        .expect("exact 2^32 division"),
+        Some(1u64 << 32)
+    );
     let unit = [rect(0, 0, 1, 1)];
     let unit_u = build_piece_union(&unit, &mut DiagonalBudget::default()).expect("unit union");
     let unit_f = build_piece_features(&unit_u, &[], &[], &[], None, 3, 1).expect("unit feat");
     for asp in [
+        2.0_f64.powi(-32),
         5.0 * 2.0_f64.powi(-200),
         2.0_f64.powi(-381),
         2.0_f64.powi(-382),
@@ -9063,7 +9097,7 @@ fn exact_u64_and_overflow_aspect_cell_refusals() {
             )) => {
                 assert_eq!(most, 1);
                 let msg = err.format_standalone();
-                assert!(msg.contains("more than 2^64 cells"), "{msg}");
+                assert!(msg.contains("at least 2^64 cells"), "{msg}");
             }
             Err(other) => {
                 panic!("expected Cells(None) for aspect={asp:e}, got {other:?}")
@@ -9072,7 +9106,32 @@ fn exact_u64_and_overflow_aspect_cell_refusals() {
         }
     }
 
-    // 3. Reflected plate with overflow aspect reports identical refusal message.
+    // 3. A `2^32 × 1` rectangle with `MeshSize::Unbounded`, `aspect = 1.0`,
+    //    and `most = 2^32` fits the caller's cell cap but exceeds `u32::MAX`
+    //    along one axis; it must refuse cleanly with `ClipWork` instead of
+    //    clamping `p` to `u32::MAX` or panicking, while `most = MOST_CELLS`
+    //    still reports exact `Cells { counted: Some(2^32) }`.
+    let wide_strip = [rect(0, 0, 1i64 << 32, 1)];
+    let wide_err_work = meshed(
+        &wide_strip,
+        MeshSize::Unbounded,
+        1.0,
+        &[],
+        (1u64 << 32) as usize,
+    )
+    .expect_err("2^32 axis subdivisions must refuse cleanly");
+    assert!(
+        matches!(wide_err_work, Raised::Memory(ref msg) if msg.contains("clipping and building")),
+        "expected ClipWork refusal, got {wide_err_work:?}"
+    );
+    let wide_err_cells = meshed(&wide_strip, MeshSize::Unbounded, 1.0, &[], MOST_CELLS)
+        .expect_err("2^32 cells must refuse against MOST_CELLS");
+    assert!(
+        matches!(wide_err_cells, Raised::Memory(ref msg) if msg.contains("at least 4294967296 cells")),
+        "expected exact Cells refusal, got {wide_err_cells:?}"
+    );
+
+    // 4. Reflected plate with overflow aspect reports identical refusal message.
     let plate = [rect(0, 0, 5, 1)];
     let aspect = f64::from_bits(0x339c_67f8_b20f_c467);
     let err_orig = meshed(&plate, MeshSize::int(16), aspect, &[rect(1, 0, 2, 1)], 3)

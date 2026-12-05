@@ -838,7 +838,7 @@ impl<'src> NetBudget<'_, 'src> {
         };
         let fmt_count = |c: Option<u64>| match c {
             Some(n) => format!("at least {n}"),
-            None => "more than 2^64".to_string(),
+            None => "at least 2^64".to_string(),
         };
         let exceeds = |c: Option<u64>, limit: usize| c.is_none_or(|n| n > limit as u64);
         let piece_desc = format!(
@@ -1412,7 +1412,7 @@ struct Builder<'a> {
     meshes: BTreeMap<&'a str, Vec<(RawMesh, usize)>>,
     /// Per-layer piece metadata and deduplicated cut count for diagnostics.
     layer_meta: HashMap<&'a str, LayerMeta>,
-    places: HashMap<&'a str, Index>,
+    places: HashMap<&'a str, mesh::WorldRectBvh>,
     /// Planned cut arrays computed once in exact `by_layer` / cluster order
     /// before meshing, recording which sides were accepted for footprinting.
     /// `None` when bounded pre-mesh cut planning exceeded its spatial visit
@@ -1740,31 +1740,6 @@ fn map_piece_mesh_error<'a>(
             ),
         },
     }
-}
-
-fn add_piece_place(
-    places: &mut Index,
-    net: &str,
-    layer: &str,
-    piece_idx: usize,
-    meta: &PieceMeta,
-    mesh: &Mesh,
-    leaves: usize,
-) -> Result<(), Raised> {
-    places.add(piece_idx, &meta.bound).map_err(|err| {
-        map_index_error(
-            || {
-                format!(
-                    "net {net}, layer {layer}, piece {} ({} shapes, {} cuts; {}, piece index)",
-                    meta.bound,
-                    meta.shapes,
-                    meta.cuts,
-                    PieceMeshCounts::from_mesh(mesh, leaves).format(),
-                )
-            },
-            err,
-        )
-    })
 }
 
 struct PieceCutCollector<'a> {
@@ -2327,18 +2302,42 @@ impl<'a> Builder<'a> {
         for _ in &raw.mesh.cells {
             self.nodes.add();
         }
-        let places = self.places.entry(layer).or_default();
-        add_piece_place(
-            places,
-            self.net,
-            layer,
-            layer_meshes.len(),
-            &meta,
-            &raw.mesh,
-            raw.leaves,
-        )?;
         layer_piece_meta.push(meta);
         layer_meshes.push((raw, first));
+        Ok(())
+    }
+
+    fn finish_meshed_layer(
+        &mut self,
+        layer: &'a str,
+        layer_meshes: Vec<(RawMesh, usize)>,
+        layer_piece_meta: Vec<PieceMeta>,
+        distinct_cuts: usize,
+    ) -> Result<(), Raised> {
+        let build_cost = exact::symmetric_bvh_build_steps(layer_piece_meta.len());
+        if build_cost > MOST_ENTRIES {
+            return Err(Raised::Memory(format!(
+                "net {}, layer {layer} ({} pieces, piece index): too many spatial build steps \
+                 ({build_cost} > {MOST_ENTRIES})",
+                self.net,
+                layer_piece_meta.len(),
+            )));
+        }
+        let piece_bounds: Vec<(Rect, usize)> = layer_piece_meta
+            .iter()
+            .enumerate()
+            .map(|(idx, meta)| (meta.bound, idx))
+            .collect();
+        self.places
+            .insert(layer, mesh::WorldRectBvh::build(piece_bounds));
+        self.meshes.insert(layer, layer_meshes);
+        self.layer_meta.insert(
+            layer,
+            LayerMeta {
+                pieces: layer_piece_meta,
+                distinct_cuts,
+            },
+        );
         Ok(())
     }
 
@@ -2620,16 +2619,8 @@ impl<'a> Builder<'a> {
                 &mut layer_meshes,
             )?;
         }
-        self.meshes.insert(layer, layer_meshes);
         let distinct_cuts = seen_cuts.into_iter().filter(|&seen| seen).count();
-        self.layer_meta.insert(
-            layer,
-            LayerMeta {
-                pieces: layer_piece_meta,
-                distinct_cuts,
-            },
-        );
-        Ok(())
+        self.finish_meshed_layer(layer, layer_meshes, layer_piece_meta, distinct_cuts)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -2862,17 +2853,9 @@ impl<'a> Builder<'a> {
             )?;
         }
 
-        self.meshes.insert(layer, layer_meshes);
         let distinct_cuts =
             seen_raw_cuts.into_iter().filter(|&seen| seen).count() + accepted_footprints_total;
-        self.layer_meta.insert(
-            layer,
-            LayerMeta {
-                pieces: layer_piece_meta,
-                distinct_cuts,
-            },
-        );
-        Ok(())
+        self.finish_meshed_layer(layer, layer_meshes, layer_piece_meta, distinct_cuts)
     }
 
     fn mesh_layer(
@@ -3008,29 +2991,6 @@ impl<'a> Builder<'a> {
             self.nodes.union(first, node);
         }
         Some(first)
-    }
-
-    /// Indices of wire layer `layer`'s pieces whose bounding box strictly
-    /// overlaps `rect` (filtering out unrelated bucket neighbors so cut
-    /// attachment visits remain invariant to grid-bucket alignment and `D_4`).
-    fn near_piece_indices(&self, layer: &str, rect: &Rect) -> Vec<usize> {
-        let Some(meshes) = self.meshes.get(layer) else {
-            return Vec::new();
-        };
-        if meshes.is_empty() {
-            return Vec::new();
-        }
-        let Some(places) = self.places.get(layer) else {
-            return Vec::new();
-        };
-        let Some(meta) = self.layer_meta.get(layer) else {
-            return Vec::new();
-        };
-        places
-            .near(rect)
-            .into_iter()
-            .filter(|&k| meta.pieces[k].bound.overlaps(rect))
-            .collect()
     }
 
     /// Piece-local exact doubled-integer lookup of the cells of `owners` on
@@ -3433,17 +3393,27 @@ impl<'a> Builder<'a> {
         root: &mut Option<usize>,
         budget: &mut CutAttachBudget,
     ) -> Result<(), CutAttachFail<'a>> {
-        let pieces = self.near_piece_indices(layer, rect);
-        let step_cost = pieces.len().max(1);
-        if step_cost > budget.visits_left {
-            budget.visits_left = 0;
+        let mut pieces = Vec::new();
+        let ok = match self.places.get(layer) {
+            Some(places) => {
+                places.collect_overlapping_budgeted(rect, &mut pieces, &mut budget.visits_left)
+            }
+            None => {
+                if budget.visits_left == 0 {
+                    false
+                } else {
+                    budget.visits_left -= 1;
+                    true
+                }
+            }
+        };
+        if !ok {
             return Err(CutAttachFail::Visits {
                 layer,
                 cuts: cut_count,
             });
         }
-        budget.visits_left -= step_cost;
-        for &idx in &pieces {
+        for idx in pieces {
             let (first, res) = {
                 let (raw, first) = &self.meshes[layer][idx];
                 (

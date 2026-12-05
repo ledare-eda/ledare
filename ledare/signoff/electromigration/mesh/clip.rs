@@ -428,6 +428,99 @@ impl ExactLeafSubrects {
     }
 }
 
+fn exact_grid_boxes_work(boxes: &[(usize, usize, usize, usize)]) -> usize {
+    boxes.iter().fold(0usize, |acc, &(ix0, ix1, iy0, iy1)| {
+        let cells = (ix1 - ix0).saturating_mul(iy1 - iy0);
+        acc.saturating_add(1usize.saturating_add(cells.max(1)))
+    })
+}
+
+fn select_leaf_exact_grid_boxes(
+    q: [i128; 4],
+    sh: u32,
+    xs: &[i128],
+    ys: &[i128],
+    features: &PieceFeatures,
+    work_left: &mut usize,
+) -> Result<Vec<(usize, usize, usize, usize)>, ClipLimit> {
+    let [qx0, qy0, qx1, qy1] = q;
+    let h_len = features.h_bvh.len();
+    let v_len = features.v_bvh.len();
+    if h_len != v_len {
+        let strip_bvh = if v_len < h_len {
+            &features.v_bvh
+        } else {
+            &features.h_bvh
+        };
+        let mut strips = Vec::new();
+        if !strip_bvh.collect_overlapping_scaled_budgeted(
+            qx0,
+            qy0,
+            qx1,
+            qy1,
+            sh,
+            &mut strips,
+            work_left,
+        ) {
+            return Err(ClipLimit::Work);
+        }
+        charge_subrect_work(
+            work_left,
+            exact_grid_strips_prep_cost(xs.len(), ys.len(), strips.len()),
+        )?;
+        return Ok(build_exact_grid_boxes(xs, ys, sh, strip_bvh, &strips));
+    }
+
+    // Global strip counts tie: query both covers (order-independent total
+    // visit cost) and pick the lighter leaf cover so pass-vs-refuse `ClipWork`
+    // thresholds stay invariant across 90-degree rotations and reflections.
+    let mut h_strips = Vec::new();
+    let mut v_strips = Vec::new();
+    if !features.h_bvh.collect_overlapping_scaled_budgeted(
+        qx0,
+        qy0,
+        qx1,
+        qy1,
+        sh,
+        &mut h_strips,
+        work_left,
+    ) || !features.v_bvh.collect_overlapping_scaled_budgeted(
+        qx0,
+        qy0,
+        qx1,
+        qy1,
+        sh,
+        &mut v_strips,
+        work_left,
+    ) {
+        return Err(ClipLimit::Work);
+    }
+    if h_strips.len() != v_strips.len() {
+        let (strip_bvh, strips) = if v_strips.len() < h_strips.len() {
+            (&features.v_bvh, &v_strips)
+        } else {
+            (&features.h_bvh, &h_strips)
+        };
+        charge_subrect_work(
+            work_left,
+            exact_grid_strips_prep_cost(xs.len(), ys.len(), strips.len()),
+        )?;
+        return Ok(build_exact_grid_boxes(xs, ys, sh, strip_bvh, strips));
+    }
+
+    charge_subrect_work(
+        work_left,
+        exact_grid_strips_prep_cost(xs.len(), ys.len(), h_strips.len()).saturating_mul(2),
+    )?;
+    let h_boxes = build_exact_grid_boxes(xs, ys, sh, &features.h_bvh, &h_strips);
+    let v_boxes = build_exact_grid_boxes(xs, ys, sh, &features.v_bvh, &v_strips);
+    if exact_grid_boxes_work(&v_boxes) < exact_grid_boxes_work(&h_boxes) {
+        Ok(v_boxes)
+    } else {
+        Ok(h_boxes)
+    }
+}
+
 fn clip_leaf_exact_subrects_raw(
     q: [i128; 4],
     sh: u32,
@@ -441,29 +534,7 @@ fn clip_leaf_exact_subrects_raw(
         return Ok(ExactLeafSubrects::Single(q));
     }
     let (nx, ny) = (xs.len() - 1, ys.len() - 1);
-    let [qx0, qy0, qx1, qy1] = q;
-    let strip_bvh = if features.v_bvh.len() < features.h_bvh.len() {
-        &features.v_bvh
-    } else {
-        &features.h_bvh
-    };
-    let mut strips = Vec::new();
-    if !strip_bvh.collect_overlapping_scaled_budgeted(
-        qx0,
-        qy0,
-        qx1,
-        qy1,
-        sh,
-        &mut strips,
-        work_left,
-    ) {
-        return Err(ClipLimit::Work);
-    }
-    charge_subrect_work(
-        work_left,
-        exact_grid_strips_prep_cost(xs.len(), ys.len(), strips.len()),
-    )?;
-    let boxes = build_exact_grid_boxes(&xs, &ys, sh, strip_bvh, &strips);
+    let boxes = select_leaf_exact_grid_boxes(q, sh, &xs, &ys, features, work_left)?;
     let occ = build_occupied_slices(nx, ny, &boxes, max_subrects, work_left)?;
     Ok(ExactLeafSubrects::Grid { xs, ys, occ })
 }
@@ -897,6 +968,7 @@ fn clip_one_leaf(
     charge_subrect_work(work_left, subs.count().saturating_mul(2)).map_err(map_clip)?;
     let cap_u64 = leaf_cap as u64;
     let mut leaf_cells = 0u64;
+    let mut unrepresentable_div = false;
     subs.try_for_each(|sub| {
         let (pc, qc) = subrect_divisions_exact(
             sub[2] - sub[0],
@@ -906,7 +978,10 @@ fn clip_one_leaf(
             qt.aspect,
         )
         .map_err(LeafClipErr::Raised)?;
-        let Some(prod) = pc.and_then(|p| qc.and_then(|q| p.checked_mul(q))) else {
+        let Some((p_u64, q_u64)) = pc.zip(qc) else {
+            return Err(LeafClipErr::Cells(None));
+        };
+        let Some(prod) = p_u64.checked_mul(q_u64) else {
             return Err(LeafClipErr::Cells(None));
         };
         let Some(next) = leaf_cells.checked_add(prod) else {
@@ -916,8 +991,15 @@ fn clip_one_leaf(
         if leaf_cells > cap_u64 {
             return Err(LeafClipErr::Cells(Some(leaf_cells)));
         }
+        if u32::try_from(p_u64).is_err() || u32::try_from(q_u64).is_err() {
+            unrepresentable_div = true;
+        }
         Ok(())
     })?;
+    if unrepresentable_div {
+        *work_left = 0;
+        return Err(LeafClipErr::Work);
+    }
     let mut plans = Vec::with_capacity(subs.count());
     subs.try_for_each(|sub| {
         let (pc, qc) = subrect_divisions_exact(
@@ -928,8 +1010,8 @@ fn clip_one_leaf(
             qt.aspect,
         )
         .map_err(LeafClipErr::Raised)?;
-        let p = u32::try_from(pc.expect("<= leaf_cap")).unwrap_or(u32::MAX);
-        let qn = u32::try_from(qc.expect("<= leaf_cap")).unwrap_or(u32::MAX);
+        let p = u32::try_from(pc.expect("checked u32")).expect("checked u32");
+        let qn = u32::try_from(qc.expect("checked u32")).expect("checked u32");
         let cell_w = python_format::true_divide_wide(sub[2] - sub[0], i128::from(p) << shift);
         let cell_h = python_format::true_divide_wide(sub[3] - sub[1], i128::from(qn) << shift);
         plans.push(SubRectPlan {

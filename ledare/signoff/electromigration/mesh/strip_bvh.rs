@@ -2123,13 +2123,15 @@ impl WorldRectBvh {
         Self { tree }
     }
 
-    #[cfg(test)]
     pub(crate) fn collect_overlapping_budgeted(
         &self,
         query: &Rect,
         out: &mut Vec<usize>,
         visits_left: &mut usize,
     ) -> bool {
+        if query.x0 >= query.x1 || query.y0 >= query.y1 || self.tree.is_empty() {
+            return charge_budget(visits_left, 1);
+        }
         self.tree
             .collect_dfs_budgeted(|&(bbox, _)| bbox.overlaps(query), out, visits_left)
     }
@@ -2172,7 +2174,7 @@ impl WorldRectBvh {
                     }
                 }
             }
-            return commit_bfs_tags(&mut found_tags, stamp, tag_stamped, pairs_left, out);
+            return commit_bfs_tags(&found_tags, stamp, tag_stamped, pairs_left, out);
         }
         let mut level = vec![0usize];
         let mut next = Vec::new();
@@ -2226,7 +2228,7 @@ impl WorldRectBvh {
             if !charge_budget(visits_left, extra_leaf_visits) {
                 return Err(OverlapBudgetExceeded::Visits);
             }
-            commit_bfs_tags(&mut found_tags, stamp, tag_stamped, pairs_left, out)?;
+            commit_bfs_tags(&found_tags, stamp, tag_stamped, pairs_left, out)?;
             std::mem::swap(&mut level, &mut next);
         }
         Ok(())
@@ -2301,25 +2303,23 @@ impl WorldRectBvh {
 }
 
 fn commit_bfs_tags(
-    found_tags: &mut Vec<usize>,
+    found_tags: &[usize],
     stamp: usize,
     tag_stamped: &mut [usize],
     pairs_left: &mut usize,
     out: &mut Vec<usize>,
 ) -> Result<(), OverlapBudgetExceeded> {
-    if found_tags.is_empty() {
-        return Ok(());
-    }
-    found_tags.sort_unstable();
-    found_tags.dedup();
-    if found_tags.len() > *pairs_left {
-        *pairs_left = 0;
-        return Err(OverlapBudgetExceeded::Pairs);
-    }
-    *pairs_left -= found_tags.len();
-    for &tag in found_tags.iter() {
-        tag_stamped[tag] = stamp;
-        out.push(tag);
+    let start = out.len();
+    for &tag in found_tags {
+        if tag_stamped[tag] != stamp {
+            if *pairs_left == 0 {
+                out.truncate(start);
+                return Err(OverlapBudgetExceeded::Pairs);
+            }
+            *pairs_left -= 1;
+            tag_stamped[tag] = stamp;
+            out.push(tag);
+        }
     }
     Ok(())
 }
