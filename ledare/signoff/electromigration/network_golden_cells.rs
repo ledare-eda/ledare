@@ -18,7 +18,7 @@
 use std::fmt::Write;
 
 use em_network::entering::Face;
-use em_network::{Amount, Axis, MESH_ASPECT, MESH_SIZE, Network, Raised, Span};
+use em_network::{Amount, Axis, MESH_ASPECT, MESH_SIZE, MeshSize, Network, Raised, Span};
 use sha2::{Digest, Sha256};
 use tech::Tech;
 
@@ -55,7 +55,7 @@ fn straps(tech: &Tech) -> Made {
         sketch.add("via1", rect(x, y, x + 260, y + 260), "n");
     }
     sketch.pin("n", "m1", rect(0, 0, 10007, 521));
-    sketch.built(tech, 0.25, 1.0, false, &[])
+    sketch.built(tech, MeshSize::inv_pow2(2), 1.0, false, &[])
 }
 
 /// Contacts on two regions of diffusion, with their implant.
@@ -79,7 +79,7 @@ fn plates(tech: &Tech, dx: i64) -> Made {
     let mut sketch = Sketch::default();
     sketch.add("m4", rect(0, 0, 14000, 14000), "b");
     sketch.add("capm", rect(2100 + dx, 2100, 11900, 11900 - dx), "a");
-    sketch.built(tech, 0.37, MESH_ASPECT, false, &[])
+    sketch.built(tech, MeshSize::dyadic(3, 3), MESH_ASPECT, false, &[])
 }
 
 /// Poly meshed, contacted, with entries partly over its cells and one
@@ -165,7 +165,7 @@ fn network_lines(n: &Network) -> Vec<String> {
         ));
     }
     for s in &n.sections {
-        match s.span {
+        match s.span() {
             Span::Axis {
                 axis,
                 at,
@@ -180,8 +180,8 @@ fn network_lines(n: &Network) -> Vec<String> {
                     "section {} {axis} {} {} {}",
                     s.layer,
                     bits(at),
-                    bits(low),
-                    bits(high)
+                    bits(low as f64),
+                    bits(high as f64)
                 ));
             }
             Span::Diagonal { x0, y0, x1, y1 } => {

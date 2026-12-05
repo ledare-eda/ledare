@@ -7,8 +7,6 @@
 
 use std::cmp::Ordering;
 
-use geometry::Rect;
-
 use crate::Raised;
 
 /// Fixed-width unsigned 384-bit integer (little-endian limbs), sufficient for
@@ -31,6 +29,26 @@ impl U384 {
 
     pub(crate) fn is_zero(self) -> bool {
         self.0 == [0; 6]
+    }
+
+    pub(crate) fn checked_add(self, other: Self) -> Option<Self> {
+        let mut out = [0u64; 6];
+        let mut carry = 0u128;
+        for (o, (&a, &b)) in out.iter_mut().zip(self.0.iter().zip(&other.0)) {
+            let s = u128::from(a) + u128::from(b) + carry;
+            *o = s as u64;
+            carry = s >> 64;
+        }
+        (carry == 0).then_some(Self(out))
+    }
+
+    pub(crate) fn bit_len(self) -> u32 {
+        for i in (0..6).rev() {
+            if self.0[i] != 0 {
+                return (i as u32) * 64 + (64 - self.0[i].leading_zeros());
+            }
+        }
+        0
     }
 
     pub(crate) fn add(self, other: Self) -> Self {
@@ -60,6 +78,156 @@ impl U384 {
         }
         debug_assert_eq!(borrow, 0, "U384 subtraction underflow");
         Self(out)
+    }
+
+    pub(crate) fn shl(self, shift: u32) -> Self {
+        if shift == 0 || self.is_zero() {
+            return self;
+        }
+        debug_assert!(shift < 384, "U384 shift out of range");
+        let word_shift = (shift / 64) as usize;
+        let bit_shift = shift % 64;
+        let mut out = [0u64; 6];
+        for i in 0..6 {
+            let v = self.0[i];
+            if v == 0 {
+                continue;
+            }
+            let dst = i + word_shift;
+            debug_assert!(dst < 6, "U384 shift overflow");
+            if bit_shift == 0 {
+                out[dst] |= v;
+            } else {
+                out[dst] |= v << bit_shift;
+                let carry = v >> (64 - bit_shift);
+                if carry != 0 {
+                    debug_assert!(dst + 1 < 6, "U384 shift carry overflow");
+                    out[dst + 1] |= carry;
+                }
+            }
+        }
+        Self(out)
+    }
+
+    pub(crate) fn to_u128(self) -> Option<u128> {
+        if self.0[2] == 0 && self.0[3] == 0 && self.0[4] == 0 && self.0[5] == 0 {
+            Some(u128::from(self.0[0]) | (u128::from(self.0[1]) << 64))
+        } else {
+            None
+        }
+    }
+
+    pub(crate) fn to_decimal_string(self) -> String {
+        if let Some(v) = self.to_u128() {
+            return v.to_string();
+        }
+        const BASE: u128 = 1_000_000_000;
+        let mut cur = self;
+        let mut chunks: Vec<u32> = Vec::new();
+        while !cur.is_zero() {
+            let mut rem = 0u128;
+            for limb in cur.0.iter_mut().rev() {
+                let val = (rem << 64) | u128::from(*limb);
+                *limb = (val / BASE) as u64;
+                rem = val % BASE;
+            }
+            chunks.push(rem as u32);
+        }
+        let mut out = chunks.pop().expect("non-zero").to_string();
+        for chunk in chunks.into_iter().rev() {
+            use std::fmt::Write;
+            let _ = write!(&mut out, "{chunk:09}");
+        }
+        out
+    }
+
+    /// Exact integer division `(quotient, remainder)` for `0 < divisor < 2^383`.
+    pub(crate) fn div_rem(self, divisor: Self) -> (Self, Self) {
+        debug_assert!(!divisor.is_zero(), "U384 division by zero");
+        debug_assert!(divisor.0[5] < (1u64 << 63), "U384 divisor headroom");
+        let mut q = Self::ZERO;
+        let mut r = Self::ZERO;
+        for bit in (0..384).rev() {
+            r = r.shl(1);
+            if ((self.0[bit / 64] >> (bit % 64)) & 1) != 0 {
+                r.0[0] |= 1;
+            }
+            if r >= divisor {
+                r = r.sub(divisor);
+                q.0[bit / 64] |= 1u64 << (bit % 64);
+            }
+        }
+        (q, r)
+    }
+
+    /// Exact integer ceiling division `ceil(self / divisor)` for `0 < divisor < 2^383`.
+    pub(crate) fn div_ceil(self, divisor: Self) -> Self {
+        let (q, r) = self.div_rem(divisor);
+        if r.is_zero() { q } else { q.add(Self::ONE) }
+    }
+
+    /// Correctly rounded (round-to-nearest-even) IEEE-754 `f64` quotient
+    /// `num / den` for positive `num, den < 2^255` (normal finite result).
+    pub(crate) fn div_to_f64(num: Self, den: Self) -> f64 {
+        debug_assert!(!den.is_zero(), "U384 division by zero");
+        debug_assert!(num.bit_len() <= 255 && den.bit_len() <= 255);
+        if num.is_zero() {
+            return 0.0;
+        }
+        let mut exp = num.bit_len() as i32 - den.bit_len() as i32;
+        let less = if exp >= 0 {
+            num < den.shl(exp as u32)
+        } else {
+            num.shl((-exp) as u32) < den
+        };
+        if less {
+            exp -= 1;
+        }
+        let shift = 52 - exp;
+        let (a, b) = if shift >= 0 {
+            (num.shl(shift as u32), den)
+        } else {
+            (num, den.shl((-shift) as u32))
+        };
+        let (q_u384, r) = a.div_rem(b);
+        let mut q = q_u384.0[0];
+        match r.shl(1).cmp(&b) {
+            Ordering::Greater => q += 1,
+            Ordering::Equal if (q & 1) != 0 => q += 1,
+            Ordering::Less | Ordering::Equal => {}
+        }
+        if q == (1u64 << 53) {
+            q >>= 1;
+            exp += 1;
+        }
+        let exp_bits = ((exp + 1023) as u64) << 52;
+        let frac_bits = q & ((1u64 << 52) - 1);
+        f64::from_bits(exp_bits | frac_bits)
+    }
+
+    pub(crate) fn checked_mul(self, other: Self) -> Option<Self> {
+        let mut out = [0u64; 6];
+        for i in 0..6 {
+            let ai = u128::from(self.0[i]);
+            if ai == 0 {
+                continue;
+            }
+            let mut carry = 0u128;
+            for j in 0..6 {
+                let bj = u128::from(other.0[j]);
+                if i + j < 6 {
+                    let prod = ai * bj + u128::from(out[i + j]) + carry;
+                    out[i + j] = prod as u64;
+                    carry = prod >> 64;
+                } else if bj != 0 || carry != 0 {
+                    return None;
+                }
+            }
+            if carry != 0 {
+                return None;
+            }
+        }
+        Some(Self(out))
     }
 
     pub(crate) fn mul(self, other: Self) -> Self {
@@ -311,6 +479,29 @@ pub(crate) fn bvh_build_steps(n: usize) -> usize {
         .saturating_add(2usize.saturating_mul(n - (1usize << k)))
 }
 
+/// Conservative upper bound on item visits and partition work performed by the
+/// `D_4`-symmetric rank-partitioned BVH builder (`partition_symmetric_*` plus
+/// `group_by_bucket`) over `n` items: `n` initial item setups, `2n` leaf
+/// visits, and `14` item operations per internal visit (`bbox`, spread scan,
+/// up to two axis coordinate extractions, introselect + even-half max scan,
+/// bucket count, scratch copy, and redistribution) across all halving levels
+/// (`bvh_build_steps(n) - n`) plus up to three non-halving coordinate-collapse
+/// levels (`3n` when `n >= 2`).
+pub(crate) fn symmetric_bvh_build_steps(n: usize) -> usize {
+    if n == 0 {
+        return 0;
+    }
+    if n == 1 {
+        return 3;
+    }
+    let internal = bvh_build_steps(n).saturating_sub(n);
+    let collapse_levels = n.saturating_mul(3);
+    internal
+        .saturating_add(collapse_levels)
+        .saturating_mul(14)
+        .saturating_add(n.saturating_mul(3))
+}
+
 /// Merges two adjacent natural runs `stack[idx]` and `stack[idx + 1]` in place,
 /// copying only the shorter run into `buf` and charging `charge()` on every
 /// comparison.
@@ -454,6 +645,17 @@ pub(crate) fn sort_budgeted_by<T: Copy>(
     Ok(())
 }
 
+/// Order-independent `O(n log n)` upper-bound step charge for sorting `n`
+/// elements, ensuring budget exhaustion is invariant under input reflection or
+/// rotation.
+pub(crate) fn sort_step_cost(n: usize) -> usize {
+    if n <= 1 {
+        return 0;
+    }
+    let bits = (usize::BITS - (n - 1).leading_zeros()) as usize;
+    n.saturating_mul(bits)
+}
+
 /// Smallest `f64` strictly greater than positive finite `x` (or `INFINITY`
 /// if `x` is already `f64::MAX` or non-finite).
 pub(crate) fn next_up_pos(x: f64) -> f64 {
@@ -464,21 +666,4 @@ pub(crate) fn next_up_pos(x: f64) -> f64 {
         return f64::from_bits(1);
     }
     f64::from_bits(x.to_bits() + 1)
-}
-
-/// Whether `v` converts losslessly to IEEE-754 `f64` (true for every `i64`
-/// with `|v| <= 2^53`).
-pub(crate) fn is_exact_f64(v: i64) -> bool {
-    (v as f64) as i128 == i128::from(v)
-}
-
-/// Whether `r` reaches coordinates at or past `2^53` nm where `f64` ULP exceeds
-/// 1 nm and interior seams, buried shapes, or fallback step sizes can collapse
-/// distinct nanometre grid lines onto one float.
-pub(crate) fn near_f64_limit(r: &Rect) -> bool {
-    const LIMIT: u64 = 1u64 << 53;
-    r.x0.unsigned_abs() >= LIMIT
-        || r.x1.unsigned_abs() >= LIMIT
-        || r.y0.unsigned_abs() >= LIMIT
-        || r.y1.unsigned_abs() >= LIMIT
 }

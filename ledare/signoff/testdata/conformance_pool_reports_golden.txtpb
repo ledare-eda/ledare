@@ -70,8 +70,8 @@ reports {
     nets {
       item: "a"
       runs {
-        ma: 2.0000000000284928
-        ma_per_um: 11.111111111269405
+        ma: 2.0000000000473666
+        ma_per_um: 11.11111111137426
         width_um: 0.18
         narrowest_um: 0.18
         x_um: 0.18
@@ -83,58 +83,14 @@ reports {
         shapes: "(0, -0.09)-(7.2, 0.09) um"
         ratio: 2.0
         over: true
-        drop_mv: 1173.2479148909242
+        drop_mv: 1170.7532771485116
         drop_state: "on"
         drop_condition: "tt, 90 °C, vdd 3.3 V"
         drop_resistances: "high"
         drop_exit: "pin m1 (7.085, -0.315)-(7.315, 0.315) um alone, at its middle"
         critical: true
-        judged_ma_per_um: 11.111111111269521
-        judged_drop_mv: 1173.2479149076285
-      }
-      runs {
-        ma: 0.2755106127543087
-        ma_per_um: 0.7653072576508576
-        width_um: 0.36
-        narrowest_um: 0.36
-        y_um: -0.09
-        state: "on"
-        condition: "tt, 90 °C, vdd 3.3 V"
-        resistances: "typical"
-        exit: "pin m1 (7.085, -0.315)-(7.315, 0.315) um alone, at its middle"
-        shapes: "(-0.18, -0.18)-(0.18, 0.18) um"
-        shapes: "(0, -0.09)-(7.2, 0.09) um"
-        ratio: 1.0
-        drop_mv: 1.600038260265002
-        drop_state: "on"
-        drop_condition: "tt, 90 °C, vdd 3.3 V"
-        drop_resistances: "high"
-        drop_exit: "pin m1 (7.085, -0.315)-(7.315, 0.315) um alone, at its middle"
-        critical: true
-        judged_drop_mv: 1.6000382602880947
-      }
-      runs {
-        ma: 0.27551061275427663
-        ma_per_um: 0.7653072576507685
-        width_um: 0.36
-        narrowest_um: 0.36
-        x_um: 7.2
-        y_um: -0.09
-        state: "on"
-        condition: "tt, 90 °C, vdd 3.3 V"
-        resistances: "typical"
-        exit: "pin m1 (7.085, -0.315)-(7.315, 0.315) um alone, at its middle"
-        shapes: "(7.02, -0.18)-(7.38, 0.18) um"
-        shapes: "(0, -0.09)-(7.2, 0.09) um"
-        ratio: 1.0
-        drop_mv: 1.6000382602652796
-        drop_state: "on"
-        drop_condition: "tt, 90 °C, vdd 3.3 V"
-        drop_resistances: "high"
-        drop_exit: "pin m1 (7.085, -0.315)-(7.315, 0.315) um alone, at its middle"
-        critical: true
-        judged_ma_per_um: 0.7653072576507727
-        judged_drop_mv: 1.600038260288067
+        judged_ma_per_um: 11.111111111374798
+        judged_drop_mv: 1170.7532771522665
       }
       limit: 0.36
       ratio: 2.0
@@ -186,8 +142,8 @@ reports {
     nets {
       item: "a"
       runs {
-        ma: 1.9999999993850077
-        ma_per_um: 13.333333329233385
+        ma: 1.9999999997627333
+        ma_per_um: 13.333333331751556
         width_um: 0.15
         narrowest_um: 0.15
         x_um: 0.165
@@ -199,55 +155,13 @@ reports {
         shapes: "(0, -0.075)-(6, 0.075) um"
         ratio: 2.0
         over: true
-        drop_mv: 4361.083912968471
+        drop_mv: 4354.469085924981
         drop_state: "on"
         drop_condition: "tt, 90 °C, vdd 1.8 V"
         drop_resistances: "high"
         drop_exit: "pin m1 (5.885, -0.185)-(6.115, 0.185) um alone, at its middle"
         critical: true
-        judged_ma_per_um: 13.333333329233755
-      }
-      runs {
-        ma: 0.31864959070342097
-        ma_per_um: 0.9656048203133968
-        width_um: 0.33
-        narrowest_um: 0.33
-        y_um: -0.075
-        state: "on"
-        condition: "tt, 90 °C, vdd 1.8 V"
-        resistances: "typical"
-        exit: "pin m1 (5.885, -0.185)-(6.115, 0.185) um alone, at its middle"
-        shapes: "(-0.165, -0.135)-(0.165, 0.135) um"
-        shapes: "(0, -0.075)-(6, 0.075) um"
-        ratio: 0.9090909090909091
-        drop_mv: 4.500914668888356
-        drop_state: "on"
-        drop_condition: "tt, 90 °C, vdd 1.8 V"
-        drop_resistances: "high"
-        drop_exit: "pin m1 (5.885, -0.185)-(6.115, 0.185) um alone, at its middle"
-        critical: true
-        judged_ma_per_um: 0.9656048203135229
-      }
-      runs {
-        ma: 0.31864959070348337
-        ma_per_um: 0.965604820313586
-        width_um: 0.33
-        narrowest_um: 0.33
-        x_um: 6.0
-        y_um: -0.075
-        state: "on"
-        condition: "tt, 90 °C, vdd 1.8 V"
-        resistances: "typical"
-        exit: "pin m1 (5.885, -0.185)-(6.115, 0.185) um alone, at its middle"
-        shapes: "(5.835, -0.135)-(6.165, 0.135) um"
-        shapes: "(0, -0.075)-(6, 0.075) um"
-        ratio: 0.9090909090909091
-        drop_mv: 4.50091466888658
-        drop_state: "on"
-        drop_condition: "tt, 90 °C, vdd 1.8 V"
-        drop_resistances: "high"
-        drop_exit: "pin m1 (5.885, -0.185)-(6.115, 0.185) um alone, at its middle"
-        critical: true
+        judged_ma_per_um: 13.333333331751833
       }
       limit: 0.3
       ratio: 2.0
@@ -296,8 +210,8 @@ reports {
     nets {
       item: "a"
       runs {
-        ma: 2.0000000000284928
-        ma_per_um: 11.111111111269405
+        ma: 2.0000000000473666
+        ma_per_um: 11.11111111137426
         width_um: 0.18
         narrowest_um: 0.18
         x_um: 0.18
@@ -307,60 +221,18 @@ reports {
         exit: "pin m1 (7.085, -0.315)-(7.315, 0.315) um alone, at its middle"
         shapes: "(-0.18, -0.18)-(0.18, 0.18) um"
         shapes: "(0, -0.09)-(7.2, 0.09) um"
-        ratio: 11.111111111269521
+        ratio: 11.111111111374798
         over: true
-        drop_mv: 1173.2479148909242
+        drop_mv: 1170.7532771485116
         drop_state: "on"
         drop_condition: "tt, 90 °C, vdd 3.3 V"
         drop_resistances: "high"
         drop_exit: "pin m1 (7.085, -0.315)-(7.315, 0.315) um alone, at its middle"
-        judged_ma_per_um: 11.111111111269521
-        judged_drop_mv: 1173.2479149076285
-      }
-      runs {
-        ma: 0.2755106127543087
-        ma_per_um: 0.7653072576508576
-        width_um: 0.36
-        narrowest_um: 0.36
-        y_um: -0.09
-        state: "on"
-        condition: "tt, 90 °C, vdd 3.3 V"
-        resistances: "typical"
-        exit: "pin m1 (7.085, -0.315)-(7.315, 0.315) um alone, at its middle"
-        shapes: "(-0.18, -0.18)-(0.18, 0.18) um"
-        shapes: "(0, -0.09)-(7.2, 0.09) um"
-        ratio: 0.7653072576508576
-        drop_mv: 1.600038260265002
-        drop_state: "on"
-        drop_condition: "tt, 90 °C, vdd 3.3 V"
-        drop_resistances: "high"
-        drop_exit: "pin m1 (7.085, -0.315)-(7.315, 0.315) um alone, at its middle"
-        judged_drop_mv: 1.6000382602880947
-      }
-      runs {
-        ma: 0.27551061275427663
-        ma_per_um: 0.7653072576507685
-        width_um: 0.36
-        narrowest_um: 0.36
-        x_um: 7.2
-        y_um: -0.09
-        state: "on"
-        condition: "tt, 90 °C, vdd 3.3 V"
-        resistances: "typical"
-        exit: "pin m1 (7.085, -0.315)-(7.315, 0.315) um alone, at its middle"
-        shapes: "(7.02, -0.18)-(7.38, 0.18) um"
-        shapes: "(0, -0.09)-(7.2, 0.09) um"
-        ratio: 0.7653072576507727
-        drop_mv: 1.6000382602652796
-        drop_state: "on"
-        drop_condition: "tt, 90 °C, vdd 3.3 V"
-        drop_resistances: "high"
-        drop_exit: "pin m1 (7.085, -0.315)-(7.315, 0.315) um alone, at its middle"
-        judged_ma_per_um: 0.7653072576507727
-        judged_drop_mv: 1.600038260288067
+        judged_ma_per_um: 11.111111111374798
+        judged_drop_mv: 1170.7532771522665
       }
       limit: 1.0
-      ratio: 11.111111111269521
+      ratio: 11.111111111374798
       over: true
     }
     poly_typical_ohms: 7.3
@@ -382,8 +254,8 @@ reports {
     nets {
       item: "a"
       runs {
-        ma: 1.9999999993850077
-        ma_per_um: 13.333333329233385
+        ma: 1.9999999997627333
+        ma_per_um: 13.333333331751556
         width_um: 0.15
         narrowest_um: 0.15
         x_um: 0.165
@@ -393,57 +265,17 @@ reports {
         exit: "pin m1 (5.885, -0.185)-(6.115, 0.185) um alone, at its middle"
         shapes: "(-0.165, -0.135)-(0.165, 0.135) um"
         shapes: "(0, -0.075)-(6, 0.075) um"
-        ratio: 13.333333329233755
+        ratio: 13.333333331751833
         over: true
-        drop_mv: 4361.083912968471
+        drop_mv: 4354.469085924981
         drop_state: "on"
         drop_condition: "tt, 90 °C, vdd 1.8 V"
         drop_resistances: "high"
         drop_exit: "pin m1 (5.885, -0.185)-(6.115, 0.185) um alone, at its middle"
-        judged_ma_per_um: 13.333333329233755
-      }
-      runs {
-        ma: 0.31864959070342097
-        ma_per_um: 0.9656048203133968
-        width_um: 0.33
-        narrowest_um: 0.33
-        y_um: -0.075
-        state: "on"
-        condition: "tt, 90 °C, vdd 1.8 V"
-        resistances: "typical"
-        exit: "pin m1 (5.885, -0.185)-(6.115, 0.185) um alone, at its middle"
-        shapes: "(-0.165, -0.135)-(0.165, 0.135) um"
-        shapes: "(0, -0.075)-(6, 0.075) um"
-        ratio: 0.9656048203135229
-        drop_mv: 4.500914668888356
-        drop_state: "on"
-        drop_condition: "tt, 90 °C, vdd 1.8 V"
-        drop_resistances: "high"
-        drop_exit: "pin m1 (5.885, -0.185)-(6.115, 0.185) um alone, at its middle"
-        judged_ma_per_um: 0.9656048203135229
-      }
-      runs {
-        ma: 0.31864959070348337
-        ma_per_um: 0.965604820313586
-        width_um: 0.33
-        narrowest_um: 0.33
-        x_um: 6.0
-        y_um: -0.075
-        state: "on"
-        condition: "tt, 90 °C, vdd 1.8 V"
-        resistances: "typical"
-        exit: "pin m1 (5.885, -0.185)-(6.115, 0.185) um alone, at its middle"
-        shapes: "(5.835, -0.135)-(6.165, 0.135) um"
-        shapes: "(0, -0.075)-(6, 0.075) um"
-        ratio: 0.965604820313586
-        drop_mv: 4.50091466888658
-        drop_state: "on"
-        drop_condition: "tt, 90 °C, vdd 1.8 V"
-        drop_resistances: "high"
-        drop_exit: "pin m1 (5.885, -0.185)-(6.115, 0.185) um alone, at its middle"
+        judged_ma_per_um: 13.333333331751833
       }
       limit: 1.0
-      ratio: 13.333333329233755
+      ratio: 13.333333331751833
       over: true
     }
     estimated {

@@ -16,7 +16,7 @@ use std::convert::Infallible;
 
 use cell_tree::{Overflow, Tree};
 use circuit_rust_proto::ledare::Package;
-use em_poly::{Run, Sheets};
+use em_poly::{MESH_ASPECT, MESH_SIZE, Run, Sheets};
 use estimated_figure_rust_proto::ledare::EstimatedFigure;
 use pdk_rust_proto::ledare::{LayerResistance, Pdk};
 use poly_currents_report_rust_proto::ledare::{PolyCurrentsReport, PolyNet, PolyRun};
@@ -51,10 +51,6 @@ pub const ACTIVITIES_UNCHECKED: &str = "the check holds the DC states alone: the
 
 /// A width that is the figure's, on the grid, isn't narrower than it.
 const EXACT: f64 = 1e-9;
-
-/// The bounds of a mesh's cells (mesh.py's `MESH_SIZE`, `MESH_ASPECT`).
-const MESH_SIZE: f64 = 1.0;
-const MESH_ASPECT: f64 = 3.0;
 
 /// The figure's field of `PolyFigure` of each hazard.
 fn figure_field(hazard: &str) -> &'static str {

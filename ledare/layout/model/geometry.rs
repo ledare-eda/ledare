@@ -907,34 +907,208 @@ pub fn within(rect: &Rect, region: &[Rect]) -> Within {
     }
 }
 
+fn find_root(parent: &mut [usize], mut i: usize) -> usize {
+    while parent[i] != i {
+        parent[i] = parent[parent[i]];
+        i = parent[i];
+    }
+    i
+}
+
+fn union_roots(parent: &mut [usize], a: usize, b: usize) {
+    let (ra, rb) = (find_root(parent, a), find_root(parent, b));
+    if ra != rb {
+        parent[ra] = rb;
+    }
+}
+
+struct TouchSegTree {
+    active: Vec<bool>,
+    cover: Vec<Vec<usize>>,
+    sub_rep: Vec<Option<usize>>,
+    sub_unmerged: Vec<bool>,
+}
+
+impl TouchSegTree {
+    fn new(n_rects: usize, m: usize) -> Self {
+        let cap = m.max(1).saturating_mul(4);
+        Self {
+            active: vec![false; n_rects],
+            cover: vec![Vec::new(); cap],
+            sub_rep: vec![None; cap],
+            sub_unmerged: vec![false; cap],
+        }
+    }
+
+    fn top_active(&mut self, u: usize) -> Option<usize> {
+        while let Some(&id) = self.cover[u].last() {
+            if self.active[id] {
+                return Some(id);
+            }
+            self.cover[u].pop();
+        }
+        None
+    }
+
+    fn pull(&mut self, u: usize, is_leaf: bool) {
+        let top = self.top_active(u);
+        self.sub_rep[u] = if is_leaf {
+            top
+        } else {
+            top.or(self.sub_rep[u * 2]).or(self.sub_rep[u * 2 + 1])
+        };
+    }
+
+    fn drain_unmerged(&mut self, u: usize, nl: usize, nr: usize, id: usize, parent: &mut [usize]) {
+        let Some(rep) = self.sub_rep[u] else {
+            self.sub_unmerged[u] = false;
+            return;
+        };
+        if let Some(top) = self.top_active(u) {
+            union_roots(parent, id, top);
+        }
+        union_roots(parent, id, rep);
+        if !self.sub_unmerged[u] {
+            return;
+        }
+        self.sub_unmerged[u] = false;
+        if nl + 1 < nr {
+            let mid = nl + (nr - nl) / 2;
+            self.drain_unmerged(u * 2, nl, mid, id, parent);
+            self.drain_unmerged(u * 2 + 1, mid, nr, id, parent);
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn enter(
+        &mut self,
+        u: usize,
+        nl: usize,
+        nr: usize,
+        ql: usize,
+        qr: usize,
+        id: usize,
+        parent: &mut [usize],
+    ) {
+        if let Some(top) = self.top_active(u) {
+            union_roots(parent, id, top);
+        }
+        if ql <= nl && nr <= qr {
+            self.drain_unmerged(u, nl, nr, id, parent);
+            self.cover[u].push(id);
+            self.sub_rep[u] = Some(id);
+            return;
+        }
+        let mid = nl + (nr - nl) / 2;
+        if ql < mid {
+            self.enter(u * 2, nl, mid, ql, qr, id, parent);
+        }
+        if qr > mid {
+            self.enter(u * 2 + 1, mid, nr, ql, qr, id, parent);
+        }
+        self.sub_unmerged[u] = true;
+        self.pull(u, false);
+    }
+
+    fn leave(&mut self, u: usize, nl: usize, nr: usize, ql: usize, qr: usize) {
+        if ql <= nl && nr <= qr {
+            self.pull(u, nl + 1 == nr);
+            return;
+        }
+        let mid = nl + (nr - nl) / 2;
+        if ql < mid {
+            self.leave(u * 2, nl, mid, ql, qr);
+        }
+        if qr > mid {
+            self.leave(u * 2 + 1, mid, nr, ql, qr);
+        }
+        self.pull(u, false);
+    }
+}
+
+/// Unions every pair of rectangles overlapping strictly along the sweep axis
+/// and intersecting closed along the orthogonal axis in `O(N log N)`.
+fn sweep_touch_axis(rects: &[Rect], swap_xy: bool, parent: &mut [usize]) {
+    let mut coords: Vec<i64> = Vec::with_capacity(rects.len().saturating_mul(2));
+    let mut events: Vec<(i64, u8, usize)> = Vec::with_capacity(rects.len().saturating_mul(2));
+    for (i, r) in rects.iter().enumerate() {
+        let (s0, s1, t0, t1) = if swap_xy {
+            (r.y0, r.y1, r.x0, r.x1)
+        } else {
+            (r.x0, r.x1, r.y0, r.y1)
+        };
+        if s0 < s1 && t0 <= t1 {
+            coords.push(t0);
+            coords.push(t1);
+            events.push((s0, 1, i));
+            events.push((s1, 0, i));
+        }
+    }
+    if events.is_empty() {
+        return;
+    }
+    coords.sort_unstable();
+    coords.dedup();
+    // Process Leave (0) before Enter (1) at equal sweep coordinates so two
+    // rectangles are simultaneously active iff they overlap strictly on the
+    // sweep axis (`x > 0` for X sweep, `y > 0` for Y sweep).
+    events.sort_unstable_by_key(|&(s, kind, i)| (s, kind, i));
+
+    let m = coords.len();
+    let mut ranges: Vec<(usize, usize)> = vec![(0, 0); rects.len()];
+    for (i, r) in rects.iter().enumerate() {
+        let (s0, s1, t0, t1) = if swap_xy {
+            (r.y0, r.y1, r.x0, r.x1)
+        } else {
+            (r.x0, r.x1, r.y0, r.y1)
+        };
+        if s0 < s1 && t0 <= t1 {
+            let q0 = coords.binary_search(&t0).expect("t0 present");
+            let q1 = coords.binary_search(&t1).expect("t1 present") + 1;
+            ranges[i] = (q0, q1);
+        }
+    }
+
+    let mut tree = TouchSegTree::new(rects.len(), m);
+    for (_, kind, i) in events {
+        let (q0, q1) = ranges[i];
+        if kind == 0 {
+            tree.active[i] = false;
+            tree.leave(1, 0, m, q0, q1);
+        } else {
+            tree.active[i] = true;
+            tree.enter(1, 0, m, q0, q1, i, parent);
+        }
+    }
+}
+
 /// `rects`' indices grouped by touch, transitively, as shapes of one layer
 /// join (`Rect::touches`): each group in the order of its indices, the
 /// groups in the order of their first.
 pub fn regions(rects: &[Rect]) -> Vec<Vec<usize>> {
-    let mut parent: Vec<usize> = (0..rects.len()).collect();
-    fn find(parent: &mut [usize], mut i: usize) -> usize {
-        while parent[i] != i {
-            parent[i] = parent[parent[i]];
-            i = parent[i];
-        }
-        i
+    if rects.is_empty() {
+        return Vec::new();
     }
-    // Each rectangle against those after it from the left, as far as their
-    // left edges reach its right one: those that may touch it. The groups
-    // that follow are those of every pair, whatever the order of joining.
-    let mut order: Vec<usize> = (0..rects.len()).collect();
-    order.sort_by_key(|&i| rects[i].x0);
-    for (k, &i) in order.iter().enumerate() {
-        let a = &rects[i];
-        for &j in &order[k + 1..] {
-            if rects[j].x0 > a.x1 {
-                break;
-            }
-            if a.touches(&rects[j]) {
-                let (root, other) = (find(&mut parent, i), find(&mut parent, j));
-                parent[root] = other;
+    let mut parent: Vec<usize> = (0..rects.len()).collect();
+    if rects.len() <= 64 {
+        let mut order: Vec<usize> = (0..rects.len()).collect();
+        order.sort_by_key(|&i| rects[i].x0);
+        for (k, &i) in order.iter().enumerate() {
+            let a = &rects[i];
+            for &j in &order[k + 1..] {
+                if rects[j].x0 > a.x1 {
+                    break;
+                }
+                if a.touches(&rects[j]) {
+                    union_roots(&mut parent, i, j);
+                }
             }
         }
+    } else {
+        // `Rect::touches` holds iff `(x > 0 && y >= 0) || (x >= 0 && y > 0)`,
+        // resolved in two symmetric `O(N log N)` sweep-line passes.
+        sweep_touch_axis(rects, false, &mut parent);
+        sweep_touch_axis(rects, true, &mut parent);
     }
     // Each root's group, in the order of its first index: Python sorted
     // the groups, lists of ascending indices that share none, which
@@ -942,7 +1116,7 @@ pub fn regions(rects: &[Rect]) -> Vec<Vec<usize>> {
     let mut group_of = vec![usize::MAX; rects.len()];
     let mut groups: Vec<Vec<usize>> = Vec::new();
     for i in 0..rects.len() {
-        let root = find(&mut parent, i);
+        let root = find_root(&mut parent, i);
         if group_of[root] == usize::MAX {
             group_of[root] = groups.len();
             groups.push(Vec::new());

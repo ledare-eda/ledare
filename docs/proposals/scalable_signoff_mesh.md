@@ -1833,6 +1833,25 @@ Per-stage merge gates:
      (`<= 0.015` of limit overall, and `<= 2.7%` relative for figures `>= 0.1`
      of limit), with zero unexpected pass/fail verdict flips (any near-threshold
      change inspected individually).
+     - *Coarse ceiling sweep (`K = 3` vs `K = 4`, `W_FACTOR = 4`):* All 236
+       reports across all 59 `//blocks/...` layouts are byte-for-byte identical
+       between `K = 3` (`h_coarse = 8 * h_fine`) and `K = 4` (`16 * h_fine`),
+       because no existing block contains an unobstructed metal region
+       `>= 64 * h_fine` wide; `K = 3` is selected for tighter coarsening bounds
+       and smaller root-anchor shift periods on wider buses.
+     - *Accepted coarse-baseline delta (measured four-size
+       `1.0 / 0.5 / 0.25 / 0.125` convergence):* On `folded_cascode_gf180mcuD`
+       `vss` `m1`, the quadtree reads `0.394404` vs the legacy Cartesian
+       `size = 1.0` reading `0.375750` (`+0.018654` / `+4.964%`, `0` verdict
+       flips). Four-size convergence confirms the delta is coarse Cartesian
+       under-estimation: legacy Cartesian climbs monotonically `0.375750`
+       (`1.0`) → `0.384562` (`0.5`) → `0.390865` (`0.25`) → `0.394171`
+       (`0.125`), while the quadtree already lands at that limit (`0.394404` →
+       `0.394267` → `0.396477` → `0.393212`, within `+0.000233` / `+0.06%` of
+       `size = 0.125` Cartesian at `size = 1.0` and within `-0.000959` /
+       `-0.24%` at `size = 0.125`), and quadtree mesh halving across all 59
+       blocks stays strictly within `<= 0.008641` / `<= 2.070%`. This
+       coarse-baseline delta is explicitly accepted.
    - Dedicated regression tests verify:
      - **Close opposite-side stubs on a wide bus** (two `0.5 µm` stubs separated
        by `0.5 µm` on opposite sides of a `10 µm` bus): final-root coboundary
@@ -1887,12 +1906,45 @@ Per-stage merge gates:
    `x_c ± d` sampling (verifying per-chord continuity when a section switches
    from coboundary to collinear under halving, and verifying the one-sided
    Neumann stencil when `d = dist_left`).
+   - *Accepted coarse-baseline delta (measured `size = 0.25` / `0.125`
+     convergence):* On `voltage_divider*_gf180mcuD` `narrow_poly`, the quadtree
+     reports `1.5917 mV` vs legacy Cartesian `1.2228 mV` (`+0.3689 mV`, and
+     promotes `voltage_divider_units2_2*_gf180mcuD` `1.0 µm` resistor heads from
+     `0.917 mV` to `1.194 mV` at passing ratio `0.36`, `0` over-limit flips).
+     Fine-mesh sweeps show legacy Cartesian climbs `1.2228` (`1.0`) → `1.3106`
+     (`0.5`) → `1.3335` (`0.25`) → `1.3282 mV` (`0.125`) because unclipped
+     Cartesian smearing of the `1 nm` body `Face` across `160 nm` masked the
+     inside-contact FVM half-cell, while the quadtree places `∂F_k` exactly and
+     converges monotonically downward (`1.5917` → `1.4594` → `1.3745` →
+     `1.3744 mV`) while keeping `h_cut = h_fine` (avoiding 4× cell inflation on
+     multi-thousand-contact blocks). Quadtree mesh halving stays within
+     `<= 0.000005` (`poly_currents`) and `0.1323 mV` / `0` ratio change
+     (`narrow_poly`). This conservative `narrow_poly` delta is explicitly
+     accepted.
 4. **Matching (`same_wiring`) accuracy, symmetry, and isolated phase sweep:**
    - All `//blocks/...` matching spreads stay within `<= 0.5` percentage points
      of current values with no verdict flips (noting the tightest existing block
      margins in
      [signoff.md](../internal/decisions/signoff.md#the-matching-test): `8.58%`
      and `9.84%` vs. the `10%` limit).
+     - *Accepted coarse-baseline delta (measured four-size
+       `1.0 / 0.5 / 0.25 / 0.125` convergence):* On `dac_comparator_sky130A`
+       `XN`/`XP:C0..CD`, the quadtree moves from `47.397%` to `53.103%`
+       (`+5.705` percentage points, `0` verdict flips, agreeing with standalone
+       `cdac_sky130A`'s `53.134%` within `0.031` percentage points). Four-size
+       convergence directly on `dac_comparator_sky130A` `XN`/`XP:C0..CD` proves
+       this removes legacy Cartesian sliver-aspect under-estimation: legacy
+       Cartesian climbs monotonically `47.397%` (`1.0`) → `49.892%` (`0.5`) →
+       `51.590%` (`0.25`) → `52.258%` (`0.125`, still climbing `+0.67`
+       percentage points on the final halving), while the quadtree is already
+       converged within `0.31` percentage points (`53.103%` → `52.943%` →
+       `52.844%` → `52.796%`, within `0.54` percentage points of `size = 0.125`
+       Cartesian; standalone `cdac_sky130A`, `mirror_bank_gf180mcuD` `ibias`,
+       and `folded_cascode_gf180mcuD` `MB1/MB2` show the same convergence).
+       Quadtree mesh halving across all 1,604 rules moves by at most `1.1225`
+       percentage points (`0.062–0.242` percentage points on
+       `cdac`/`dac_comparator`) with `0` verdict flips. This coarse-baseline
+       delta is explicitly accepted.
    - **Pure symmetry test:** Mirrored and 90°-rotated pairs on symmetric pieces
      measure `0.000%` spread (exact symmetry).
    - **Isolated numerical phase-shift test (fixed geometry, offset-padded

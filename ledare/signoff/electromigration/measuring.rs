@@ -30,7 +30,7 @@
 //! wires and its conductances.
 
 use std::collections::hash_map::DefaultHasher;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 
 use electromigration_report_rust_proto::ledare::{LayerCurrent, NetCurrent, WireCurrent};
@@ -38,6 +38,8 @@ use geometry::Rect;
 use signoff_numpy::{sum, sum_sparse};
 use tech::{Resistances, Reversing, Tech};
 
+#[cfg(test)]
+use crate::Index;
 pub use crate::diagonal_groups::MOST_GROUPING_STEPS;
 use crate::diagonal_groups::{DiagSeg, group_diagonals};
 use crate::exact::next_up_pos;
@@ -46,8 +48,8 @@ use crate::mesh::{Axis, Span};
 use crate::solve::{self, Factored};
 use crate::worst::{self, Kept, Matrix, Named, Names};
 use crate::{
-    Amount, Cell, Exit, Index, LayerSections, Network, NetworkBudgets, Raised, Rules, Section,
-    Sets, each_network_with_budgets, map_index_error,
+    Amount, Cell, Exit, LayerSections, MeshSize, Network, NetworkBudgets, Raised, Rules, Section,
+    Sets, each_network_with_budgets,
 };
 
 /// A current smaller than this, in amperes, 1 pA, is none (entering.py's
@@ -81,6 +83,10 @@ pub(crate) const SOLVE_BUDGET_BYTES: usize = 64 * 1024 * 1024;
 /// Soft per-tile buffer cap covering both the switching `response` matrix and
 /// `figures_over`'s per-tile four-figure output arrays (256 MiB).
 pub(crate) const RESPONSE_BUDGET_BYTES: usize = 256 * 1024 * 1024;
+
+/// Maximum operation budget for axis-aligned over-limit wire grouping on a
+/// single layer before refusing cleanly.
+pub const MOST_WIRE_GROUP_OPS: usize = 1 << 26;
 
 /// Number of derived regions read per streaming chunk in `no_pin`.
 const NO_PIN_CHUNK: usize = 16;
@@ -615,13 +621,11 @@ fn crosses(section: &Section, rect: &Rect) -> bool {
             low,
             high,
         } => {
-            let (x0, y0, x1, y1) = (
-                rect.x0 as f64,
-                rect.y0 as f64,
-                rect.x1 as f64,
-                rect.y1 as f64,
-            );
-            x0 <= at && at <= x1 && y0 < high && low < y1
+            let at_c = LongCoord::from_section(section, at);
+            LongCoord::from_i64(rect.x0) <= at_c
+                && at_c <= LongCoord::from_i64(rect.x1)
+                && rect.y0 < high
+                && low < rect.y1
         }
         Span::Axis {
             axis: Axis::Y,
@@ -629,13 +633,11 @@ fn crosses(section: &Section, rect: &Rect) -> bool {
             low,
             high,
         } => {
-            let (x0, y0, x1, y1) = (
-                rect.x0 as f64,
-                rect.y0 as f64,
-                rect.x1 as f64,
-                rect.y1 as f64,
-            );
-            y0 <= at && at <= y1 && x0 < high && low < x1
+            let at_c = LongCoord::from_section(section, at);
+            LongCoord::from_i64(rect.y0) <= at_c
+                && at_c <= LongCoord::from_i64(rect.y1)
+                && rect.x0 < high
+                && low < rect.x1
         }
         Span::Diagonal {
             x0: ax,
@@ -798,7 +800,7 @@ pub fn measure_entering(
     tech: &Tech,
     temperature_c: f64,
     states: &[Entering],
-    size: f64,
+    size: MeshSize,
     aspect: f64,
 ) -> Result<(Vec<NetCurrent>, Vec<String>), Refused> {
     let states: Vec<State<'_>> = states.iter().map(State::Held).collect();
@@ -826,7 +828,7 @@ pub fn measure_states(
     tech: &Tech,
     temperature_c: f64,
     states: &[State<'_>],
-    size: f64,
+    size: MeshSize,
     aspect: f64,
 ) -> Result<(Vec<NetCurrent>, Vec<String>), Refused> {
     measure_states_with_budgets(
@@ -850,7 +852,7 @@ pub(crate) fn measure_states_with_budgets(
     tech: &Tech,
     temperature_c: f64,
     states: &[State<'_>],
-    size: f64,
+    size: MeshSize,
     aspect: f64,
     budgets: NetworkBudgets,
 ) -> Result<(Vec<NetCurrent>, Vec<String>), Refused> {
@@ -876,7 +878,7 @@ pub(crate) fn measure_states_with_options(
     tech: &Tech,
     temperature_c: f64,
     states: &[State<'_>],
-    size: f64,
+    size: MeshSize,
     aspect: f64,
     budgets: NetworkBudgets,
     options: SolveOptions,
@@ -3221,91 +3223,85 @@ pub fn wires(
     ks: &[usize],
     drawn: &Drawn<'_>,
 ) -> Result<Vec<Vec<usize>>, Raised> {
+    wires_with_budget(network, ks, drawn, MOST_WIRE_GROUP_OPS)
+}
+
+fn wires_with_budget(
+    network: &Network,
+    ks: &[usize],
+    drawn: &Drawn<'_>,
+    op_budget: usize,
+) -> Result<Vec<Vec<usize>>, Raised> {
+    wires_with_budget_and_remaining(network, ks, drawn, op_budget).map(|(groups, _)| groups)
+}
+
+fn wires_with_budget_and_remaining(
+    network: &Network,
+    ks: &[usize],
+    drawn: &Drawn<'_>,
+    op_budget: usize,
+) -> Result<(Vec<Vec<usize>>, usize), Raised> {
+    let mut ops_left = op_budget;
+    if ks.len() <= 1 {
+        let groups = ks.iter().map(|&k| vec![k]).collect();
+        return Ok((groups, ops_left));
+    }
+    let layer = &network.sections[ks[0]].layer;
+    charge_wire_ops(&mut ops_left, ks.len(), &network.net, layer)?;
     let mut sets = Sets::default();
     for _ in ks {
         sets.add();
     }
     let sections: Vec<&Section> = ks.iter().map(|&k| &network.sections[k]).collect();
-    if let Some(first) = sections.first() {
-        let rects = drawn.rects(&first.layer);
-        let mut index = Index::default();
-        for (k, rect) in rects.iter().enumerate() {
-            index.add(k, rect).map_err(|err| {
-                map_index_error(
-                    || {
-                        format!(
-                            "net {}, layer {} ({} shapes, wire grouping index)",
-                            network.net,
-                            first.layer,
-                            rects.len(),
-                        )
-                    },
-                    err,
-                )
-            })?;
-        }
-        for axis in [Axis::X, Axis::Y] {
-            let mut on: Vec<(usize, f64, f64, f64)> = (0..sections.len())
-                .filter_map(|i| match sections[i].span {
-                    Span::Axis {
-                        axis: a,
-                        at,
-                        low,
-                        high,
-                    } if a == axis => Some((i, at, low, high)),
-                    _ => None,
-                })
-                .collect();
-            on.sort_by(|a, b| {
-                (a.1, a.2)
-                    .partial_cmp(&(b.1, b.2))
-                    .unwrap_or(std::cmp::Ordering::Equal)
-            });
-            // The last cross-section of each run yet, by its place in `ks`.
-            let mut runs: Vec<(usize, f64, f64, f64)> = Vec::new();
-            for (i, at, low_i, high_i) in on {
-                let mut joined = Vec::new();
-                for &(j, last_at, last_low, last_high) in &runs {
-                    let (low, high) = (low_i.max(last_low), high_i.min(last_high));
-                    let strip = Strip {
-                        axis,
-                        first: last_at,
-                        last: at,
-                        low,
-                        high,
-                    };
-                    if high > low && covered(rects, &index, &strip) {
-                        sets.union(i, j);
-                        joined.push(j);
-                    }
-                }
-                runs.retain(|&(j, _, _, _)| !joined.contains(&j));
-                runs.push((i, at, low_i, high_i));
+    let rects = drawn.rects(layer);
+    let mut on_x: Vec<AxisSectionEntry> = Vec::new();
+    let mut on_y: Vec<AxisSectionEntry> = Vec::new();
+    for (i, sec) in sections.iter().enumerate() {
+        if let Span::Axis {
+            axis,
+            at,
+            low,
+            high,
+        } = sec.span
+            && high > low
+        {
+            let entry = (i, LongCoord::from_section(sec, at), low, high);
+            match axis {
+                Axis::X => on_x.push(entry),
+                Axis::Y => on_y.push(entry),
             }
         }
-        // Intersecting or endpoint-sharing diagonal cross-sections cross the
-        // same stepped corner neck and belong to one wire.
-        let diagonals: Vec<DiagSeg> = (0..sections.len())
-            .filter_map(|i| match sections[i].span {
-                Span::Diagonal { x0, y0, x1, y1 } => {
-                    let ((x0, y0), (x1, y1)) = if (x0, y0) <= (x1, y1) {
-                        ((x0, y0), (x1, y1))
-                    } else {
-                        ((x1, y1), (x0, y0))
-                    };
-                    Some(DiagSeg {
-                        idx: i,
-                        x0,
-                        y0,
-                        x1,
-                        y1,
-                    })
-                }
-                Span::Axis { .. } => None,
-            })
-            .collect();
-        group_diagonals(diagonals, &mut sets)?;
     }
+    let plan_x = plan_axis_sweep(on_x, rects, Axis::X, &mut ops_left, &network.net, layer)?;
+    let plan_y = plan_axis_sweep(on_y, rects, Axis::Y, &mut ops_left, &network.net, layer)?;
+    if let Some(plan) = plan_x {
+        group_axis_wires(plan, &mut sets);
+    }
+    if let Some(plan) = plan_y {
+        group_axis_wires(plan, &mut sets);
+    }
+    // Intersecting or endpoint-sharing diagonal cross-sections cross the
+    // same stepped corner neck and belong to one wire.
+    let diagonals: Vec<DiagSeg> = (0..sections.len())
+        .filter_map(|i| match sections[i].span {
+            Span::Diagonal { x0, y0, x1, y1 } => {
+                let ((x0, y0), (x1, y1)) = if (x0, y0) <= (x1, y1) {
+                    ((x0, y0), (x1, y1))
+                } else {
+                    ((x1, y1), (x0, y0))
+                };
+                Some(DiagSeg {
+                    idx: i,
+                    x0,
+                    y0,
+                    x1,
+                    y1,
+                })
+            }
+            Span::Axis { .. } => None,
+        })
+        .collect();
+    group_diagonals(diagonals, &mut sets)?;
     let mut order: Vec<usize> = Vec::new();
     let mut found: HashMap<usize, Vec<usize>> = HashMap::new();
     for (i, &k) in ks.iter().enumerate() {
@@ -3317,76 +3313,1184 @@ pub fn wires(
             })
             .push(k);
     }
-    Ok((order.into_iter())
+    let groups = (order.into_iter())
         .map(|r| found.remove(&r).unwrap_or_default())
-        .collect())
+        .collect();
+    Ok((groups, ops_left))
+}
+
+fn charge_wire_ops(
+    ops_left: &mut usize,
+    cost: usize,
+    net: &str,
+    layer: &str,
+) -> Result<(), Raised> {
+    if cost > *ops_left {
+        return Err(Raised::Memory(format!(
+            "net {net}, layer {layer}: wire grouping exceeded operation budget ({MOST_WIRE_GROUP_OPS})"
+        )));
+    }
+    *ops_left -= cost;
+    Ok(())
+}
+
+/// Segment tree over compressed transverse cells `[ts[j], ts[j + 1]]` tracking
+/// for every cell the start coordinate of its current unbroken covered run (or
+/// `LongCoord::MAX` while uncovered), supporting `O(log M)` worst-case range
+/// cover updates (`+1`/`-1`) and `range_max` queries.
+struct WireGapTree {
+    min_cov: Vec<i32>,
+    lazy_cov: Vec<i32>,
+    min_cov_start: Vec<LongCoord>,
+    max_pos_start: Vec<LongCoord>,
+    lazy_min_start: Vec<Option<LongCoord>>,
+}
+
+impl WireGapTree {
+    fn new(m: usize) -> Self {
+        let cap = m.max(1).saturating_mul(4);
+        Self {
+            min_cov: vec![0; cap],
+            lazy_cov: vec![0; cap],
+            min_cov_start: vec![LongCoord::MAX; cap],
+            max_pos_start: vec![LongCoord::MIN; cap],
+            lazy_min_start: vec![None; cap],
+        }
+    }
+
+    fn push(&mut self, u: usize) {
+        let dc = self.lazy_cov[u];
+        let ms = self.lazy_min_start[u].take();
+        if dc == 0 && ms.is_none() {
+            return;
+        }
+        self.lazy_cov[u] = 0;
+        let l = u * 2;
+        let r = u * 2 + 1;
+        let child_mn = self.min_cov[l].min(self.min_cov[r]);
+        for c in [l, r] {
+            let is_min = self.min_cov[c] == child_mn;
+            self.min_cov[c] += dc;
+            self.lazy_cov[c] += dc;
+            if is_min && let Some(val) = ms {
+                self.min_cov_start[c] = val;
+                self.lazy_min_start[c] = Some(val);
+            }
+        }
+    }
+
+    fn pull(&mut self, u: usize) {
+        let l = u * 2;
+        let r = u * 2 + 1;
+        let min_l = self.min_cov[l];
+        let min_r = self.min_cov[r];
+        let mn = min_l.min(min_r);
+        self.min_cov[u] = mn;
+        let mut mn_start = LongCoord::MIN;
+        let mut hi_start = self.max_pos_start[l].max(self.max_pos_start[r]);
+        if min_l == mn {
+            mn_start = mn_start.max(self.min_cov_start[l]);
+        } else {
+            hi_start = hi_start.max(self.min_cov_start[l]);
+        }
+        if min_r == mn {
+            mn_start = mn_start.max(self.min_cov_start[r]);
+        } else {
+            hi_start = hi_start.max(self.min_cov_start[r]);
+        }
+        self.min_cov_start[u] = mn_start;
+        self.max_pos_start[u] = hi_start;
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn update(
+        &mut self,
+        u: usize,
+        nl: usize,
+        nr: usize,
+        ql: usize,
+        qr: usize,
+        delta: i32,
+        pos: LongCoord,
+    ) {
+        if ql <= nl && nr <= qr {
+            let old_min = self.min_cov[u];
+            let new_min = old_min + delta;
+            self.min_cov[u] = new_min;
+            self.lazy_cov[u] += delta;
+            if delta > 0 && old_min == 0 {
+                self.min_cov_start[u] = pos;
+                self.lazy_min_start[u] = Some(pos);
+            } else if delta < 0 && new_min == 0 {
+                self.min_cov_start[u] = LongCoord::MAX;
+                self.lazy_min_start[u] = Some(LongCoord::MAX);
+            }
+            return;
+        }
+        self.push(u);
+        let mid = nl + (nr - nl) / 2;
+        if ql < mid {
+            self.update(u * 2, nl, mid, ql, qr, delta, pos);
+        }
+        if qr > mid {
+            self.update(u * 2 + 1, mid, nr, ql, qr, delta, pos);
+        }
+        self.pull(u);
+    }
+
+    fn range_max(&mut self, u: usize, nl: usize, nr: usize, ql: usize, qr: usize) -> LongCoord {
+        if ql <= nl && nr <= qr {
+            return self.min_cov_start[u].max(self.max_pos_start[u]);
+        }
+        self.push(u);
+        let mid = nl + (nr - nl) / 2;
+        let mut out = LongCoord::MIN;
+        if ql < mid {
+            out = out.max(self.range_max(u * 2, nl, mid, ql, qr));
+        }
+        if qr > mid {
+            out = out.max(self.range_max(u * 2 + 1, mid, nr, ql, qr));
+        }
+        out
+    }
+}
+
+/// Active-run metadata stored by `WireSweepIndex`.
+#[derive(Clone, Copy)]
+struct SweepRun {
+    section: usize,
+    at: LongCoord,
+    low: usize,
+    high: usize,
+}
+
+/// Connected-component overhang stack storing strictly increasing
+/// `(at, span_in_u)` pairs in `items`, where larger `at` and smaller
+/// `span_in_u` strictly dominate for every future overhang query at node `u`.
+struct ParetoStack {
+    section: usize,
+    items: BTreeMap<LongCoord, usize>,
+}
+
+impl ParetoStack {
+    fn singleton(section: usize, at: LongCoord, span: usize) -> Self {
+        let mut items = BTreeMap::new();
+        items.insert(at, span);
+        Self { section, items }
+    }
+
+    fn top_at(&self) -> Option<LongCoord> {
+        self.items.last_key_value().map(|(&at, _)| at)
+    }
+
+    fn insert_pareto(&mut self, at: LongCoord, span: usize) {
+        if let Some((_, &next_span)) = self.items.range(at..).next()
+            && next_span <= span
+        {
+            return;
+        }
+        self.items.insert(at, span);
+        let mut doomed = Vec::new();
+        for (&prev_at, &prev_span) in self.items.range(..at).rev() {
+            if prev_span < span {
+                break;
+            }
+            doomed.push(prev_at);
+        }
+        for k in doomed {
+            self.items.remove(&k);
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn query_overhang_bucket(
+    bucket: &mut BTreeSet<(LongCoord, usize)>,
+    stacks: &mut [ParetoStack],
+    section: usize,
+    thresh: LongCoord,
+    node_edge: usize,
+    is_left: bool,
+    m: usize,
+    gap_tree: &mut WireGapTree,
+    sets: &mut Sets,
+) {
+    let mut matched: Vec<usize> = Vec::new();
+    while let Some(&(top_at, st_id)) = bucket.last() {
+        if top_at < thresh {
+            break;
+        }
+        bucket.pop_last();
+        let st = &mut stacks[st_id];
+        let mut hit = false;
+        while let Some((&at_j, &span_j)) = st.items.last_key_value() {
+            if at_j < thresh {
+                bucket.insert((at_j, st_id));
+                break;
+            }
+            let (q0, q1) = if is_left {
+                (node_edge, node_edge + span_j)
+            } else {
+                (node_edge - span_j, node_edge)
+            };
+            if gap_tree.range_max(1, 0, m, q0, q1) <= at_j {
+                sets.union(section, st.section);
+                hit = true;
+                break;
+            }
+            st.items.pop_last();
+        }
+        if hit {
+            matched.push(st_id);
+        }
+    }
+    if matched.is_empty() {
+        return;
+    }
+    let mut best_pos = 0usize;
+    for i in 1..matched.len() {
+        if stacks[matched[i]].items.len() > stacks[matched[best_pos]].items.len() {
+            best_pos = i;
+        }
+    }
+    let big_id = matched.swap_remove(best_pos);
+    for small_id in matched {
+        let small_items = std::mem::take(&mut stacks[small_id].items);
+        let big = &mut stacks[big_id];
+        for (at_x, span_x) in small_items {
+            big.insert_pareto(at_x, span_x);
+        }
+    }
+    if let Some(top_at) = stacks[big_id].top_at() {
+        bucket.insert((top_at, big_id));
+    }
+}
+
+/// Connected-component contained-run stack storing `(high, run_id)` pairs in
+/// ascending `high` order so dead runs are popped once and at most one live
+/// witness is tested per connected component per query.
+struct ContainedStack {
+    section: usize,
+    items: BTreeSet<(usize, usize)>,
+}
+
+impl ContainedStack {
+    fn singleton(section: usize, high: usize, run_id: usize) -> Self {
+        let mut items = BTreeSet::new();
+        items.insert((high, run_id));
+        Self { section, items }
+    }
+
+    fn min_high(&self) -> Option<usize> {
+        self.items.first().map(|&(h, _)| h)
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn query_contained_bucket(
+    bucket: &mut BTreeSet<(usize, usize)>,
+    stacks: &mut [ContainedStack],
+    runs: &[SweepRun],
+    section: usize,
+    hi: usize,
+    m: usize,
+    gap_tree: &mut WireGapTree,
+    sets: &mut Sets,
+) {
+    let mut matched: Vec<usize> = Vec::new();
+    while let Some(&(min_h, st_id)) = bucket.first() {
+        if min_h > hi {
+            break;
+        }
+        bucket.pop_first();
+        let st = &mut stacks[st_id];
+        let mut hit = false;
+        while let Some(&(h_j, run_id)) = st.items.first() {
+            if h_j > hi {
+                bucket.insert((h_j, st_id));
+                break;
+            }
+            let run = runs[run_id];
+            if gap_tree.range_max(1, 0, m, run.low, run.high) <= run.at {
+                sets.union(section, st.section);
+                hit = true;
+                break;
+            }
+            st.items.pop_first();
+        }
+        if hit {
+            matched.push(st_id);
+        }
+    }
+    if matched.is_empty() {
+        return;
+    }
+    let mut best_pos = 0usize;
+    for i in 1..matched.len() {
+        if stacks[matched[i]].items.len() > stacks[matched[best_pos]].items.len() {
+            best_pos = i;
+        }
+    }
+    let big_id = matched.swap_remove(best_pos);
+    for small_id in matched {
+        let small_items = std::mem::take(&mut stacks[small_id].items);
+        let big = &mut stacks[big_id];
+        for entry in small_items {
+            big.items.insert(entry);
+        }
+    }
+    if let Some(min_h) = stacks[big_id].min_high() {
+        bucket.insert((min_h, big_id));
+    }
+}
+
+/// Canonical segment-tree index partitioning strictly earlier active runs into
+/// the four interval-overlap classes (`contained`, `covering`, `overhang_left`,
+/// `overhang_right`) to compute the exact symmetric connected components of the
+/// unbroken-metal overlap graph without direction-dependent retirement.
+struct WireSweepIndex {
+    m: usize,
+    runs: Vec<SweepRun>,
+    contained_stacks: Vec<ContainedStack>,
+    stacks: Vec<ParetoStack>,
+    /// Contained-run stack buckets (`li <= l_j < h_j <= hi`) at ancestors of
+    /// `l_j`, ordered by `(min_high, stack_id)`.
+    contained: Vec<BTreeSet<(usize, usize)>>,
+    /// Covering-run buckets (`u ⊆ [l_j, h_j)`) at canonical nodes of
+    /// `[l_j, h_j)`, ordered by `(at_j, run_id)`.
+    covering: Vec<BTreeSet<(LongCoord, usize)>>,
+    /// Left-overhang Pareto stack buckets (`l_j < nl <= h_j - 1 < nr`) at
+    /// ancestors of `h_j - 1`, ordered by `(top_at, stack_id)`.
+    overhang_left: Vec<BTreeSet<(LongCoord, usize)>>,
+    /// Right-overhang Pareto stack buckets (`nl <= l_j < nr < h_j`) at
+    /// ancestors of `l_j`, ordered by `(top_at, stack_id)`.
+    overhang_right: Vec<BTreeSet<(LongCoord, usize)>>,
+}
+
+impl WireSweepIndex {
+    fn new(m: usize, capacity: usize) -> Self {
+        let cap = m.max(1).saturating_mul(4);
+        Self {
+            m,
+            runs: Vec::with_capacity(capacity),
+            contained_stacks: Vec::new(),
+            stacks: Vec::new(),
+            contained: vec![BTreeSet::new(); cap],
+            covering: vec![BTreeSet::new(); cap],
+            overhang_left: vec![BTreeSet::new(); cap],
+            overhang_right: vec![BTreeSet::new(); cap],
+        }
+    }
+
+    fn insert_run(&mut self, section: usize, at: LongCoord, low: usize, high: usize) {
+        let id = self.runs.len();
+        self.runs.push(SweepRun {
+            section,
+            at,
+            low,
+            high,
+        });
+        let m = self.m;
+        self.insert_ancestors_low(1, 0, m, section, low, high, at, id);
+        self.insert_ancestors_high(1, 0, m, section, low, high, at);
+        self.insert_canonical_cover(1, 0, m, low, high, at, id);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn insert_ancestors_low(
+        &mut self,
+        mut u: usize,
+        mut nl: usize,
+        mut nr: usize,
+        section: usize,
+        low: usize,
+        high: usize,
+        at: LongCoord,
+        id: usize,
+    ) {
+        loop {
+            let cst_id = self.contained_stacks.len();
+            self.contained_stacks
+                .push(ContainedStack::singleton(section, high, id));
+            self.contained[u].insert((high, cst_id));
+            if nr < high {
+                let st_id = self.stacks.len();
+                self.stacks
+                    .push(ParetoStack::singleton(section, at, nr - low));
+                self.overhang_right[u].insert((at, st_id));
+            }
+            if nl + 1 == nr {
+                return;
+            }
+            let mid = nl + (nr - nl) / 2;
+            if low < mid {
+                u *= 2;
+                nr = mid;
+            } else {
+                u = u * 2 + 1;
+                nl = mid;
+            }
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn insert_ancestors_high(
+        &mut self,
+        mut u: usize,
+        mut nl: usize,
+        mut nr: usize,
+        section: usize,
+        low: usize,
+        high: usize,
+        at: LongCoord,
+    ) {
+        let last = high - 1;
+        loop {
+            if low < nl {
+                let st_id = self.stacks.len();
+                self.stacks
+                    .push(ParetoStack::singleton(section, at, high - nl));
+                self.overhang_left[u].insert((at, st_id));
+            }
+            if nl + 1 == nr {
+                return;
+            }
+            let mid = nl + (nr - nl) / 2;
+            if last < mid {
+                u *= 2;
+                nr = mid;
+            } else {
+                u = u * 2 + 1;
+                nl = mid;
+            }
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn insert_canonical_cover(
+        &mut self,
+        u: usize,
+        nl: usize,
+        nr: usize,
+        ql: usize,
+        qr: usize,
+        at: LongCoord,
+        id: usize,
+    ) {
+        if ql <= nl && nr <= qr {
+            self.covering[u].insert((at, id));
+            return;
+        }
+        let mid = nl + (nr - nl) / 2;
+        if ql < mid {
+            self.insert_canonical_cover(u * 2, nl, mid, ql, qr, at, id);
+        }
+        if qr > mid {
+            self.insert_canonical_cover(u * 2 + 1, mid, nr, ql, qr, at, id);
+        }
+    }
+
+    fn query_and_union(
+        &mut self,
+        section: usize,
+        li: usize,
+        hi: usize,
+        gap_tree: &mut WireGapTree,
+        sets: &mut Sets,
+        canonical: &mut Vec<(usize, usize, usize)>,
+    ) {
+        canonical.clear();
+        collect_canonical_nodes(1, 0, self.m, li, hi, canonical);
+        self.query_contained(section, hi, canonical, gap_tree, sets);
+        self.query_covering(section, li, hi, gap_tree, sets);
+        self.query_overhang_left(section, li, canonical, gap_tree, sets);
+        self.query_overhang_right(section, hi, canonical, gap_tree, sets);
+    }
+
+    fn query_contained(
+        &mut self,
+        section: usize,
+        hi: usize,
+        canonical: &[(usize, usize, usize)],
+        gap_tree: &mut WireGapTree,
+        sets: &mut Sets,
+    ) {
+        let m = self.m;
+        for &(u, _, _) in canonical {
+            query_contained_bucket(
+                &mut self.contained[u],
+                &mut self.contained_stacks,
+                &self.runs,
+                section,
+                hi,
+                m,
+                gap_tree,
+                sets,
+            );
+        }
+    }
+
+    fn query_covering(
+        &mut self,
+        section: usize,
+        li: usize,
+        hi: usize,
+        gap_tree: &mut WireGapTree,
+        sets: &mut Sets,
+    ) {
+        let m = self.m;
+        let thresh = gap_tree.range_max(1, 0, m, li, hi);
+        let (mut u, mut nl, mut nr) = (1usize, 0usize, m);
+        loop {
+            let mut best: Option<(LongCoord, usize)> = None;
+            while let Some(&(at_j, id)) = self.covering[u].last() {
+                if at_j < thresh {
+                    break;
+                }
+                self.covering[u].pop_last();
+                let run = self.runs[id];
+                sets.union(section, run.section);
+                if best.is_none() {
+                    best = Some((at_j, id));
+                }
+            }
+            if let Some(entry) = best {
+                self.covering[u].insert(entry);
+            }
+            if nl + 1 == nr {
+                return;
+            }
+            let mid = nl + (nr - nl) / 2;
+            if li < mid {
+                u *= 2;
+                nr = mid;
+            } else {
+                u = u * 2 + 1;
+                nl = mid;
+            }
+        }
+    }
+
+    fn query_overhang_left(
+        &mut self,
+        section: usize,
+        li: usize,
+        canonical: &[(usize, usize, usize)],
+        gap_tree: &mut WireGapTree,
+        sets: &mut Sets,
+    ) {
+        let m = self.m;
+        for &(u, nl, _) in canonical {
+            let thresh = if nl == li {
+                LongCoord::MIN
+            } else {
+                gap_tree.range_max(1, 0, m, li, nl)
+            };
+            query_overhang_bucket(
+                &mut self.overhang_left[u],
+                &mut self.stacks,
+                section,
+                thresh,
+                nl,
+                true,
+                m,
+                gap_tree,
+                sets,
+            );
+        }
+    }
+
+    fn query_overhang_right(
+        &mut self,
+        section: usize,
+        hi: usize,
+        canonical: &[(usize, usize, usize)],
+        gap_tree: &mut WireGapTree,
+        sets: &mut Sets,
+    ) {
+        let m = self.m;
+        for &(u, _, nr) in canonical {
+            let thresh = if nr == hi {
+                LongCoord::MIN
+            } else {
+                gap_tree.range_max(1, 0, m, nr, hi)
+            };
+            query_overhang_bucket(
+                &mut self.overhang_right[u],
+                &mut self.stacks,
+                section,
+                thresh,
+                nr,
+                false,
+                m,
+                gap_tree,
+                sets,
+            );
+        }
+    }
+}
+
+fn collect_canonical_nodes(
+    u: usize,
+    nl: usize,
+    nr: usize,
+    ql: usize,
+    qr: usize,
+    out: &mut Vec<(usize, usize, usize)>,
+) {
+    if ql <= nl && nr <= qr {
+        out.push((u, nl, nr));
+        return;
+    }
+    let mid = nl + (nr - nl) / 2;
+    if ql < mid {
+        collect_canonical_nodes(u * 2, nl, mid, ql, qr, out);
+    }
+    if qr > mid {
+        collect_canonical_nodes(u * 2 + 1, mid, nr, ql, qr, out);
+    }
+}
+
+#[inline]
+fn wire_sort_cost(n: usize) -> usize {
+    if n <= 1 {
+        n
+    } else {
+        let bits = (usize::BITS - (n - 1).leading_zeros()) as usize;
+        n.saturating_mul(bits.max(1))
+    }
+}
+
+type AxisSectionEntry = (usize, LongCoord, i64, i64);
+type AxisRectEvent = (LongCoord, i32, usize, usize);
+type RelevantRect = (LongCoord, LongCoord, i64, i64);
+
+struct AxisSweepPlan {
+    on: Vec<AxisSectionEntry>,
+    ts: Vec<i64>,
+    relevant: Vec<RelevantRect>,
+}
+
+/// Plan one axis's longitudinal sweep, charging every scan, sort, allocation,
+/// and worst-case `O((N + R) log M (log M + log N))` sweep operation from
+/// strictly `D_4`-invariant counts before allocating events or segment trees.
+fn plan_axis_sweep(
+    mut on: Vec<AxisSectionEntry>,
+    rects: &[Rect],
+    axis: Axis,
+    ops_left: &mut usize,
+    net: &str,
+    layer: &str,
+) -> Result<Option<AxisSweepPlan>, Raised> {
+    if on.len() <= 1 {
+        return Ok(None);
+    }
+    charge_wire_ops(ops_left, wire_sort_cost(on.len()), net, layer)?;
+    on.sort_by(|a, b| a.1.cmp(&b.1).then_with(|| a.2.cmp(&b.2)));
+    let min_at = on[0].1;
+    let max_at = on[on.len() - 1].1;
+    let min_low = on.iter().map(|e| e.2).min().unwrap_or(0);
+    let max_high = on.iter().map(|e| e.3).max().unwrap_or(0);
+    let mut relevant: Vec<RelevantRect> = Vec::new();
+    if min_at < max_at {
+        charge_wire_ops(ops_left, rects.len(), net, layer)?;
+        for r in rects {
+            let (rl0, rl1, rt0, rt1) = match axis {
+                Axis::X => (
+                    LongCoord::from_i64(r.x0),
+                    LongCoord::from_i64(r.x1),
+                    r.y0,
+                    r.y1,
+                ),
+                Axis::Y => (
+                    LongCoord::from_i64(r.y0),
+                    LongCoord::from_i64(r.y1),
+                    r.x0,
+                    r.x1,
+                ),
+            };
+            if rl0 < rl1
+                && rt0 < rt1
+                && rl0 < max_at
+                && min_at < rl1
+                && rt0 < max_high
+                && min_low < rt1
+            {
+                relevant.push((rl0, rl1, rt0.max(min_low), rt1.min(max_high)));
+            }
+        }
+    }
+    let raw_ts = on
+        .len()
+        .saturating_mul(2)
+        .saturating_add(relevant.len().saturating_mul(2));
+    charge_wire_ops(ops_left, wire_sort_cost(raw_ts), net, layer)?;
+    let mut ts: Vec<i64> = Vec::with_capacity(raw_ts);
+    for &(_, _, low, high) in &on {
+        ts.push(low);
+        ts.push(high);
+    }
+    for &(_, _, rt0, rt1) in &relevant {
+        ts.push(rt0);
+        ts.push(rt1);
+    }
+    ts.sort_unstable();
+    ts.dedup();
+    let m = ts.len() - 1;
+    let ev_count = relevant.len().saturating_mul(2);
+    let log_ts = (usize::BITS - ts.len().max(1).leading_zeros()) as usize;
+    let depth = (usize::BITS - m.max(1).leading_zeros()) as usize;
+    let log_n = (usize::BITS - on.len().max(1).leading_zeros()) as usize;
+    let sweep_cost = m
+        .saturating_mul(128)
+        .saturating_add(wire_sort_cost(ev_count))
+        .saturating_add(ev_count.saturating_mul(log_ts))
+        .saturating_add(ev_count.saturating_mul(depth.saturating_mul(4)))
+        .saturating_add(on.len().saturating_mul(log_ts.saturating_mul(2)))
+        .saturating_add(
+            on.len()
+                .saturating_mul(depth)
+                .saturating_mul(depth.saturating_mul(2).saturating_add(log_n)),
+        );
+    charge_wire_ops(ops_left, sweep_cost, net, layer)?;
+    Ok(Some(AxisSweepPlan { on, ts, relevant }))
+}
+
+/// Group all axis-aligned cross-sections in `plan` connected by unbroken
+/// drawn metal across their transverse overlap using a longitudinal sweep.
+fn group_axis_wires(plan: AxisSweepPlan, sets: &mut Sets) {
+    let AxisSweepPlan { on, ts, relevant } = plan;
+    let mut events: Vec<AxisRectEvent> = Vec::with_capacity(relevant.len().saturating_mul(2));
+    for &(rl0, rl1, rt0, rt1) in &relevant {
+        let j0 = ts.binary_search(&rt0).expect("rect low present");
+        let j1 = ts.binary_search(&rt1).expect("rect high present");
+        events.push((rl0, 1, j0, j1));
+        events.push((rl1, -1, j0, j1));
+    }
+    // Process rectangle additions (+1) before removals (-1) at equal
+    // coordinates so abutting rectangles leave no synthetic zero-cover gap.
+    events.sort_unstable_by(|a, b| a.0.cmp(&b.0).then_with(|| b.1.cmp(&a.1)));
+    let m = ts.len() - 1;
+    let mut gap_tree = WireGapTree::new(m);
+    let mut sweep = WireSweepIndex::new(m, on.len());
+    let mut canonical: Vec<(usize, usize, usize)> = Vec::new();
+    let mut batch_ranges: Vec<(usize, usize, usize)> = Vec::new();
+    let (mut ev_idx, mut sec_idx) = (0usize, 0usize);
+    while sec_idx < on.len() {
+        let at_l = on[sec_idx].1;
+        while ev_idx < events.len() && events[ev_idx].0 < at_l {
+            let (pos, delta, j0, j1) = events[ev_idx];
+            gap_tree.update(1, 0, m, j0, j1, delta, pos);
+            ev_idx += 1;
+        }
+        let batch_start = sec_idx;
+        while sec_idx < on.len() && on[sec_idx].1 == at_l {
+            sec_idx += 1;
+        }
+        let mut cur_hi = i64::MIN;
+        let mut cur_rep = 0usize;
+        for &(section, _, low_i, high_i) in &on[batch_start..sec_idx] {
+            if low_i < cur_hi {
+                sets.union(section, cur_rep);
+                if high_i > cur_hi {
+                    cur_hi = high_i;
+                }
+            } else {
+                cur_hi = high_i;
+                cur_rep = section;
+            }
+        }
+        batch_ranges.clear();
+        for &(section, _, low_i, high_i) in &on[batch_start..sec_idx] {
+            let li = ts.binary_search(&low_i).expect("section low present");
+            let hi = ts.binary_search(&high_i).expect("section high present");
+            sweep.query_and_union(section, li, hi, &mut gap_tree, sets, &mut canonical);
+            batch_ranges.push((section, li, hi));
+        }
+        for &(section, li, hi) in &batch_ranges {
+            sweep.insert_run(section, at_l, li, hi);
+        }
+        while ev_idx < events.len() && events[ev_idx].0 == at_l {
+            let (pos, delta, j0, j1) = events[ev_idx];
+            gap_tree.update(1, 0, m, j0, j1, delta, pos);
+            ev_idx += 1;
+        }
+    }
 }
 
 /// The rectangle between two cross-sections of a run: from line `first` to
-/// line `last` of `axis`, from `low` to `high` along them.
+/// line `last` of `axis`, from exact integer `low` to `high` along them.
+#[cfg(test)]
 struct Strip {
     axis: Axis,
     first: f64,
     last: f64,
-    low: f64,
-    high: f64,
+    low: i64,
+    high: i64,
 }
 
-/// worst.py's `_covered`: whether `rects` cover `strip`.
-fn covered(rects: &[Rect], index: &Index, strip: &Strip) -> bool {
-    let (x0, x1, y0, y1) = match strip.axis {
-        Axis::X => (strip.first, strip.last, strip.low, strip.high),
-        Axis::Y => (strip.low, strip.high, strip.first, strip.last),
+/// Fractional offset in `[0, 1)` for [`LongCoord`]: either an exact reduced
+/// rational `rem / den` (`0 <= rem < den`, `1 <= den <= i128::MAX as u128`)
+/// from meshed geometry, a positive IEEE-754 `f64` fraction `f ∈ (0.0, 1.0)`,
+/// or an exact complement `1.0 - f ∈ (0.0, 1.0)` preserving full precision for
+/// negative floats near integers (such as `-2^-54` vs `-2^-55`).
+#[derive(Clone, Copy, Debug)]
+enum LongFrac {
+    Exact { rem: u128, den: u128 },
+    FloatBits(u64),
+    OneMinusFloatBits(u64),
+}
+
+fn cmp_exact_and_float_frac(rem: u128, den: u128, frac_bits: u64) -> std::cmp::Ordering {
+    if frac_bits == 0 {
+        return rem.cmp(&0);
+    }
+    if rem == 0 {
+        return std::cmp::Ordering::Less;
+    }
+    let biased = ((frac_bits >> 52) & 0x7ff) as i32;
+    // Since `rem >= 1` and `den <= i128::MAX < 2^127`, `rem / den > 2^-127`.
+    if biased < 1023 - 127 {
+        return std::cmp::Ordering::Greater;
+    }
+    let exp = biased - 1023;
+    let mant = (1u64 << 52) | (frac_bits & ((1u64 << 52) - 1));
+    let total_bits = (52 - exp) as u32;
+    let mut r = rem;
+    for bit_idx in 1..=total_bits {
+        let doubled = r << 1;
+        let q_bit = u64::from(doubled >= den);
+        r = if q_bit != 0 { doubled - den } else { doubled };
+        let shift = total_bits - bit_idx;
+        let f_bit = if shift < 64 { (mant >> shift) & 1 } else { 0 };
+        if q_bit != f_bit {
+            return q_bit.cmp(&f_bit);
+        }
+    }
+    if r > 0 {
+        std::cmp::Ordering::Greater
+    } else {
+        std::cmp::Ordering::Equal
+    }
+}
+
+/// Exact comparison of `f(a)` against `1 - f(b)` for `f(a), f(b) ∈ (0, 1)`,
+/// i.e. `f(a) + f(b) <=> 1`. When one operand lies in `(0.5, 1.0)`, `1.0 - big`
+/// is exact in IEEE-754 `f64` by Sterbenz's lemma.
+fn cmp_float_and_one_minus_float(a_bits: u64, b_bits: u64) -> std::cmp::Ordering {
+    let half = 0.5_f64.to_bits();
+    if a_bits <= half && b_bits <= half {
+        if a_bits == half && b_bits == half {
+            return std::cmp::Ordering::Equal;
+        }
+        return std::cmp::Ordering::Less;
+    }
+    if a_bits >= half && b_bits >= half {
+        return std::cmp::Ordering::Greater;
+    }
+    let (small_bits, big_bits) = if a_bits < b_bits {
+        (a_bits, b_bits)
+    } else {
+        (b_bits, a_bits)
     };
-    let near = index.near(&Rect {
-        x0: x0.floor() as i64,
-        y0: y0.floor() as i64,
-        x1: x1.ceil() as i64 + 1,
-        y1: y1.ceil() as i64 + 1,
-    });
-    let clipped: Vec<(f64, f64, f64, f64)> = (near.into_iter())
-        .map(|k| rects[k])
-        .filter(|r| {
-            (r.x0 as f64) < x1 && x0 < r.x1 as f64 && (r.y0 as f64) < y1 && y0 < r.y1 as f64
-        })
-        .map(|r| {
-            (
-                (r.x0 as f64).max(x0),
-                (r.y0 as f64).max(y0),
-                (r.x1 as f64).min(x1),
-                (r.y1 as f64).min(y1),
-            )
-        })
-        .collect();
-    let sorted = |mut v: Vec<f64>| {
-        v.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-        v.dedup();
-        v
-    };
-    let xs = sorted(
-        [x0, x1]
-            .into_iter()
-            .chain(clipped.iter().flat_map(|c| [c.0, c.2]))
-            .collect(),
-    );
-    let ys = sorted(
-        [y0, y1]
-            .into_iter()
-            .chain(clipped.iter().flat_map(|c| [c.1, c.3]))
-            .collect(),
-    );
-    for xp in xs.windows(2) {
-        for yp in ys.windows(2) {
-            let (x, y) = ((xp[0] + xp[1]) / 2.0, (yp[0] + yp[1]) / 2.0);
-            if !clipped
-                .iter()
-                .any(|c| c.0 <= x && x <= c.2 && c.1 <= y && y <= c.3)
-            {
-                return false;
+    let complement_bits = (1.0_f64 - f64::from_bits(big_bits)).to_bits();
+    small_bits.cmp(&complement_bits)
+}
+
+impl PartialEq for LongFrac {
+    fn eq(&self, other: &Self) -> bool {
+        self.cmp(other) == std::cmp::Ordering::Equal
+    }
+}
+
+impl Eq for LongFrac {}
+
+impl PartialOrd for LongFrac {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for LongFrac {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        match (*self, *other) {
+            (Self::Exact { rem: ra, den: da }, Self::Exact { rem: rb, den: db }) => {
+                crate::mesh::ExactWorldCoord::cmp_frac(ra, da, rb, db)
+            }
+            (Self::FloatBits(a), Self::FloatBits(b)) => a.cmp(&b),
+            (Self::OneMinusFloatBits(a), Self::OneMinusFloatBits(b)) => b.cmp(&a),
+            (Self::Exact { rem, den }, Self::FloatBits(bits)) => {
+                cmp_exact_and_float_frac(rem, den, bits)
+            }
+            (Self::FloatBits(bits), Self::Exact { rem, den }) => {
+                cmp_exact_and_float_frac(rem, den, bits).reverse()
+            }
+            (Self::Exact { rem, den }, Self::OneMinusFloatBits(bits)) => {
+                if rem == 0 {
+                    std::cmp::Ordering::Less
+                } else {
+                    cmp_exact_and_float_frac(den - rem, den, bits).reverse()
+                }
+            }
+            (Self::OneMinusFloatBits(bits), Self::Exact { rem, den }) => {
+                if rem == 0 {
+                    std::cmp::Ordering::Greater
+                } else {
+                    cmp_exact_and_float_frac(den - rem, den, bits)
+                }
+            }
+            (Self::FloatBits(a), Self::OneMinusFloatBits(b)) => cmp_float_and_one_minus_float(a, b),
+            (Self::OneMinusFloatBits(a), Self::FloatBits(b)) => {
+                cmp_float_and_one_minus_float(b, a).reverse()
             }
         }
     }
-    true
+}
+
+/// Exact totally ordered longitudinal coordinate combining an exact `i128`
+/// floor with a non-negative offset in `[0, 1)`, so `Rect` integer edges and
+/// meshed section coordinates compare without `f64` precision collapse past
+/// `2^53 nm`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct LongCoord {
+    floor: i128,
+    frac: LongFrac,
+}
+
+impl LongCoord {
+    const MIN: Self = Self {
+        floor: i128::MIN,
+        frac: LongFrac::Exact { rem: 0, den: 1 },
+    };
+
+    const MAX: Self = Self {
+        floor: i128::MAX,
+        frac: LongFrac::OneMinusFloatBits(1),
+    };
+
+    fn from_i64(v: i64) -> Self {
+        Self {
+            floor: i128::from(v),
+            frac: LongFrac::Exact { rem: 0, den: 1 },
+        }
+    }
+
+    fn from_section(section: &Section, at_f64: f64) -> Self {
+        match section.exact_at {
+            Some(exact) => Self {
+                floor: exact.floor,
+                frac: LongFrac::Exact {
+                    rem: exact.rem,
+                    den: exact.den,
+                },
+            },
+            None => Self::from_f64(at_f64),
+        }
+    }
+
+    #[cfg(test)]
+    fn has_frac(self) -> bool {
+        !matches!(self.frac, LongFrac::Exact { rem: 0, .. })
+    }
+
+    fn from_f64(v: f64) -> Self {
+        if v.is_nan() {
+            Self {
+                floor: 0,
+                frac: LongFrac::Exact { rem: 0, den: 1 },
+            }
+        } else if v.abs() >= (1u64 << 52) as f64 {
+            let clamped = v.clamp((i128::MIN / 2) as f64, (i128::MAX / 2) as f64);
+            Self {
+                floor: clamped as i128,
+                frac: LongFrac::Exact { rem: 0, den: 1 },
+            }
+        } else if v >= 0.0 {
+            let fl = v.floor();
+            let frac = v - fl;
+            let frac = if frac <= 0.0 {
+                LongFrac::Exact { rem: 0, den: 1 }
+            } else {
+                LongFrac::FloatBits(frac.to_bits())
+            };
+            Self {
+                floor: fl as i128,
+                frac,
+            }
+        } else {
+            let u = -v;
+            let u_fl = u.floor();
+            let neg_frac = u - u_fl;
+            if neg_frac <= 0.0 {
+                Self {
+                    floor: -(u_fl as i128),
+                    frac: LongFrac::Exact { rem: 0, den: 1 },
+                }
+            } else {
+                Self {
+                    floor: -(u_fl as i128) - 1,
+                    frac: LongFrac::OneMinusFloatBits(neg_frac.to_bits()),
+                }
+            }
+        }
+    }
+}
+
+/// Segment tree over elementary transverse intervals `[ts[j], ts[j + 1]]`
+/// maintaining the exact union covered length in `i128` for `O(M log M)`
+/// sweep-line strip coverage queries.
+#[cfg(test)]
+struct CoveredSegTree<'a> {
+    ts: &'a [i64],
+    count: Vec<i32>,
+    covered_len: Vec<i128>,
+}
+
+#[cfg(test)]
+impl<'a> CoveredSegTree<'a> {
+    fn new(ts: &'a [i64]) -> Self {
+        let k = ts.len().saturating_sub(1).max(1);
+        let cap = k.saturating_mul(4);
+        Self {
+            ts,
+            count: vec![0; cap],
+            covered_len: vec![0; cap],
+        }
+    }
+
+    fn update(&mut self, node: usize, nl: usize, nr: usize, ql: usize, qr: usize, delta: i32) {
+        if ql <= nl && nr <= qr {
+            self.count[node] += delta;
+        } else {
+            let mid = nl + (nr - nl) / 2;
+            if ql < mid {
+                self.update(node * 2, nl, mid, ql, qr, delta);
+            }
+            if qr > mid {
+                self.update(node * 2 + 1, mid, nr, ql, qr, delta);
+            }
+        }
+        self.covered_len[node] = if self.count[node] > 0 {
+            i128::from(self.ts[nr]) - i128::from(self.ts[nl])
+        } else if nl + 1 == nr {
+            0
+        } else {
+            self.covered_len[node * 2] + self.covered_len[node * 2 + 1]
+        };
+    }
+
+    fn covered(&self) -> i128 {
+        self.covered_len[1]
+    }
+}
+
+/// worst.py's `_covered`: whether `rects` cover `strip` via an exact
+/// `O(M log M)` sweep-line and covered-length segment tree with no `f64`
+/// rounding on transverse spans or rectangle edges.
+#[cfg(test)]
+fn covered(rects: &[Rect], index: &Index, strip: &Strip) -> bool {
+    if strip.high <= strip.low {
+        return false;
+    }
+    let l0 = LongCoord::from_f64(strip.first);
+    let l1 = LongCoord::from_f64(strip.last);
+    if l0 >= l1 {
+        return true;
+    }
+    let l_lo = l0.floor.clamp(i128::from(i64::MIN), i128::from(i64::MAX)) as i64;
+    let l_hi = l1
+        .floor
+        .saturating_add(if l1.has_frac() { 2 } else { 1 })
+        .clamp(i128::from(i64::MIN), i128::from(i64::MAX)) as i64;
+    let query = match strip.axis {
+        Axis::X => Rect {
+            x0: l_lo,
+            y0: strip.low,
+            x1: l_hi,
+            y1: strip.high,
+        },
+        Axis::Y => Rect {
+            x0: strip.low,
+            y0: l_lo,
+            x1: strip.high,
+            y1: l_hi,
+        },
+    };
+    let near = index.near(&query);
+    let clipped: Vec<(LongCoord, i64, LongCoord, i64)> = (near.into_iter())
+        .map(|k| rects[k])
+        .filter_map(|r| {
+            let (rl0, rl1, rt0, rt1) = match strip.axis {
+                Axis::X => (
+                    LongCoord::from_i64(r.x0),
+                    LongCoord::from_i64(r.x1),
+                    r.y0,
+                    r.y1,
+                ),
+                Axis::Y => (
+                    LongCoord::from_i64(r.y0),
+                    LongCoord::from_i64(r.y1),
+                    r.x0,
+                    r.x1,
+                ),
+            };
+            if rl0 < l1 && l0 < rl1 && rt0 < strip.high && strip.low < rt1 {
+                Some((
+                    rl0.max(l0),
+                    rt0.max(strip.low),
+                    rl1.min(l1),
+                    rt1.min(strip.high),
+                ))
+            } else {
+                None
+            }
+        })
+        .collect();
+    if clipped.is_empty() {
+        return false;
+    }
+    if clipped
+        .iter()
+        .any(|c| c.0 <= l0 && l1 <= c.2 && c.1 <= strip.low && strip.high <= c.3)
+    {
+        return true;
+    }
+    let mut ts: Vec<i64> = Vec::with_capacity(clipped.len().saturating_mul(2) + 2);
+    ts.push(strip.low);
+    ts.push(strip.high);
+    for c in &clipped {
+        ts.push(c.1);
+        ts.push(c.3);
+    }
+    ts.sort_unstable();
+    ts.dedup();
+    let k = ts.len() - 1;
+    let target_t = i128::from(strip.high) - i128::from(strip.low);
+    let mut events: Vec<(LongCoord, i32, usize, usize)> =
+        Vec::with_capacity(clipped.len().saturating_mul(2));
+    for &(rl0, rt0, rl1, rt1) in &clipped {
+        let j0 = ts.binary_search(&rt0).expect("transverse lo present");
+        let j1 = ts.binary_search(&rt1).expect("transverse hi present");
+        events.push((rl0, 1, j0, j1));
+        events.push((rl1, -1, j0, j1));
+    }
+    events.sort_unstable_by_key(|e| e.0);
+    let mut tree = CoveredSegTree::new(&ts);
+    let mut prev_pos = l0;
+    let mut i = 0usize;
+    while i < events.len() {
+        let pos = events[i].0;
+        if pos > prev_pos && tree.covered() < target_t {
+            return false;
+        }
+        while i < events.len() && events[i].0 == pos {
+            let (_, delta, j0, j1) = events[i];
+            tree.update(1, 0, k, j0, j1, delta);
+            i += 1;
+        }
+        prev_pos = pos;
+    }
+    prev_pos >= l1
 }
 
 /// A net's places, as its report names them.

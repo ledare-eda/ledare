@@ -70,9 +70,10 @@ fn a_cross_section_s_row_as_scipy_s() {
                 span: Span::Axis {
                     axis: Axis::X,
                     at: 0.0,
-                    low: 0.0,
-                    high: 1.0,
+                    low: 0,
+                    high: 1,
                 },
+                exact_at: None,
             };
             2
         ],
@@ -131,8 +132,8 @@ fn a_run_covered_and_broken() {
         axis: Axis::X,
         first: 2.0,
         last,
-        low: 0.0,
-        high: 4.0,
+        low: 0,
+        high: 4,
     };
     assert!(covered(&rects, &indexed(&rects), &strip(18.0)));
     assert!(!covered(&rects[..1], &indexed(&rects[..1]), &strip(18.0)));
@@ -292,7 +293,7 @@ fn measured(
         &tech,
         125.0,
         states,
-        1.0,
+        MeshSize::UNIT,
         3.0,
     )
 }
@@ -370,7 +371,7 @@ fn a_contact_of_no_resistance() {
         &tech,
         125.0,
         &states,
-        1.0,
+        MeshSize::UNIT,
         3.0,
     );
     assert!(
@@ -398,12 +399,19 @@ fn holders_of_fewer_shapes_than_the_cell_s() {
 fn network_of(cell: &Cell, net: &str) -> Network {
     let tech = Tech::new(gf180()).expect("gf180mcuD's rules");
     let mut found = None;
-    crate::each_network(cell, &rules_of(&tech, cell), 1.0, 3.0, None, |n| {
-        if n.net == net {
-            found = Some(n);
-        }
-        Ok::<(), Raised>(())
-    })
+    crate::each_network(
+        cell,
+        &rules_of(&tech, cell),
+        MeshSize::UNIT,
+        3.0,
+        None,
+        |n| {
+            if n.net == net {
+                found = Some(n);
+            }
+            Ok::<(), Raised>(())
+        },
+    )
     .map_err(|_| ())
     .expect("the networks");
     found.expect("the net's network")
@@ -660,7 +668,16 @@ fn the_solve_s_refusals() {
     let tech = Tech::new(pdk).expect("the rules");
     let (cell, states) = fed();
     let rules = rules_of(&tech, &cell);
-    let found = measure_entering(&cell, &[], &rules, &tech, 125.0, &states, 1.0, 3.0);
+    let found = measure_entering(
+        &cell,
+        &[],
+        &rules,
+        &tech,
+        125.0,
+        &states,
+        MeshSize::UNIT,
+        3.0,
+    );
     assert!(
         matches!(found, Err(Refused::Solve(solve::Error::NotFinite(_)))),
         "{found:?}"
@@ -806,18 +823,20 @@ fn a_cut_layer_of_a_wire_layer_s_name_takes_its_place() {
                 span: Span::Axis {
                     axis: Axis::X,
                     at: 0.0,
-                    low: 0.0,
-                    high: 10.0,
+                    low: 0,
+                    high: 10,
                 },
+                exact_at: None,
             },
             Section {
                 layer: "y".to_string(),
                 span: Span::Axis {
                     axis: Axis::X,
                     at: 0.0,
-                    low: 0.0,
-                    high: 10.0,
+                    low: 0,
+                    high: 10,
                 },
+                exact_at: None,
             },
         ],
         shapes: vec![("x".to_string(), vec![0])],
@@ -950,14 +969,15 @@ fn what_the_floor_left_out_is_tolerated() {
 /// measure.py's `Units`).
 #[test]
 fn the_units_of_cross_sections_and_cuts() {
-    let section = |high: f64| Section {
+    let section = |high: i64| Section {
         layer: "m1".to_string(),
         span: Span::Axis {
             axis: Axis::X,
             at: 0.0,
-            low: 0.0,
+            low: 0,
             high,
         },
+        exact_at: None,
     };
     let cut = |cuts: usize| crate::Cut {
         layer: "via1".to_string(),
@@ -968,7 +988,7 @@ fn the_units_of_cross_sections_and_cuts() {
         shapes: (0..cuts).collect(),
     };
     let network = Network {
-        sections: vec![section(400.0), section(200.0)],
+        sections: vec![section(400), section(200)],
         cuts: vec![cut(1), cut(4)],
         ..Default::default()
     };
@@ -1151,7 +1171,7 @@ fn report_of(
     name: &str,
     cell: &Sketch,
     states: &[Entering],
-    size: f64,
+    size: MeshSize,
 ) -> (ElectromigrationReport, Vec<String>) {
     let tech = Tech::new(gf180()).expect("gf180mcuD's rules");
     let drawn = cell.cell();
@@ -1456,7 +1476,7 @@ fn a_rail_is_one_wire() {
         .map(|w| (w.x_um == 21.85, w.y_um == 0.15))
         .collect();
     across.sort();
-    assert_eq!(across, [(false, true), (true, false)]);
+    assert_eq!(across, [(false, true), (true, false)], "{:?}", m1.over);
     assert!(
         almost(m1.worst.value_ma, 1.5 / 0.3, 3),
         "{}",
@@ -1494,21 +1514,21 @@ fn cuts_that_meet_at_a_corner_on_a_pad() {
     }
     cell.add("m3", rect(370, -50, 650, 10000), "a");
     cell.pin("a", "m3", rect(370, 9000, 650, 10000));
-    for size in [1.0, 0.5] {
+    for size in [MeshSize::UNIT, MeshSize::inv_pow2(1)] {
         let (report, problems) = report_of(
             "landing",
             &cell,
             &[held_at("on", TT, &[(region, 0.1 * MA)])],
             size,
         );
-        assert!(problems.is_empty(), "{size}: {problems:?}");
+        assert!(problems.is_empty(), "{size:?}: {problems:?}");
         let m2 = &layer_of(&report, "a", "m2").worst;
         assert!(
             almost(m2.value_ma, 0.05 / 0.8, 9),
-            "{size}: {}",
+            "{size:?}: {}",
             m2.value_ma
         );
-        assert_eq!(m2.width_um, 0.8, "{size}");
+        assert_eq!(m2.width_um, 0.8, "{size:?}");
     }
 }
 
@@ -2170,8 +2190,8 @@ fn the_readout_gives_each_edge_s_current() {
                 .collect();
             // Each cross-section's, of its faces' (testing.py's `through`).
             let mut through = vec![0.0; network.sections.len()];
-            for (&row, &face) in network.rows.iter().zip(&network.columns) {
-                through[row as usize] += edges[count + face as usize];
+            for (k, (&row, &face)) in network.rows.iter().zip(&network.columns).enumerate() {
+                through[row as usize] += f64::from(network.sign(k)) * edges[count + face as usize];
             }
             let (cuts, sections, _, _) = solved
                 .currents(&feeds.nodes, &into_feeds)
@@ -2313,7 +2333,7 @@ fn a_loop_splits_its_current_by_its_paths_widths() {
     let (_, sections) = flowing(&network, Resistances::Typical, &[(region, MA)], &exit);
     // Each path's current, in mA, by its cross-section's span, the last
     // of those across it near the middle, as the Python's dict kept it.
-    let mut middle: Vec<((f64, f64), f64)> = Vec::new();
+    let mut middle: Vec<((i64, i64), f64)> = Vec::new();
     for (s, f) in per_um(&network, &sections, "m1") {
         if let Span::Axis {
             axis: Axis::X,
@@ -2324,16 +2344,16 @@ fn a_loop_splits_its_current_by_its_paths_widths() {
             && 11800.0 < at
             && at < 12200.0
         {
-            let (span, carried) = ((low, high), f * (high - low) / 1000.0);
+            let (span, carried) = ((low, high), f * ((high - low) as f64) / 1000.0);
             match middle.iter_mut().find(|(at, _)| *at == span) {
                 Some((_, value)) => *value = carried,
                 None => middle.push((span, carried)),
             }
         }
     }
-    middle.sort_by(|a, b| a.0.0.total_cmp(&b.0.0));
-    let spans: Vec<(f64, f64)> = middle.iter().map(|m| m.0).collect();
-    assert_eq!(spans, [(0.0, 800.0), (1600.0, 1900.0)]);
+    middle.sort_by_key(|m| m.0.0);
+    let spans: Vec<(i64, i64)> = middle.iter().map(|m| m.0).collect();
+    assert_eq!(spans, [(0, 800), (1600, 1900)]);
     let (wide, narrow) = (middle[0].1, middle[1].1);
     assert!((narrow - 0.3 / 1.1).abs() <= 0.01, "{narrow}");
     assert!(almost(wide + narrow, 1.0, 7), "{}", wide + narrow);
@@ -2538,9 +2558,10 @@ fn crossed_at(mut network: Network, faces: &[i64]) -> Network {
             span: Span::Axis {
                 axis: Axis::X,
                 at: 0.0,
-                low: 0.0,
-                high: 1000.0,
+                low: 0,
+                high: 1000,
             },
+            exact_at: None,
         })
         .collect();
     network.rows = (0..faces.len() as i64).collect();
@@ -3030,6 +3051,7 @@ fn a_signed_crossing_product_applies_negative_signs() {
                 x1: 100,
                 y1: 100,
             },
+            exact_at: None,
         }],
         rows: vec![0, 0],
         columns: vec![0, 1],
@@ -3062,8 +3084,12 @@ fn a_diagonal_cross_section_measures_all_four_corner_orientations() {
             cell.add("via2", cut, "a");
         }
         cell.pin("a", layer, pin);
-        let (report, problems) =
-            report_of("corner", &cell, &[held_at("on", TT, &[(region, MA)])], 1.0);
+        let (report, problems) = report_of(
+            "corner",
+            &cell,
+            &[held_at("on", TT, &[(region, MA)])],
+            MeshSize::UNIT,
+        );
         assert!(problems.is_empty(), "{problems:?}");
         let net = report.nets.iter().find(|n| n.net == "a").expect("net a");
         net.layers
@@ -3202,8 +3228,12 @@ fn a_buried_shape_under_a_pin_column_does_not_narrow_the_metal() {
     cell.add("m3", pad, "vss");
     cell.add("m3", column, "vss");
     cell.pin("vss", "m3", rect(-218580, 0, -218080, 300));
-    let (report, problems) =
-        report_of("dac_vss", &cell, &[held_at("on", TT, &[(region, MA)])], 1.0);
+    let (report, problems) = report_of(
+        "dac_vss",
+        &cell,
+        &[held_at("on", TT, &[(region, MA)])],
+        MeshSize::UNIT,
+    );
     assert!(problems.is_empty(), "{problems:?}");
     let net = report.nets.iter().find(|n| n.net == "vss").expect("vss");
     let m3 = net.layers.iter().find(|l| l.layer == "m3").expect("m3");
@@ -3232,7 +3262,7 @@ fn staggered_opposite_side_pads_on_a_rail_are_measured_not_refused() {
         "staggered_across",
         &across,
         &[held_at("on", TT, &[(region, MA)])],
-        1.0,
+        MeshSize::UNIT,
     );
     assert!(problems.is_empty(), "{problems:?}");
     let m1 = &report.nets[0].layers[0].worst;
@@ -3252,7 +3282,7 @@ fn staggered_opposite_side_pads_on_a_rail_are_measured_not_refused() {
         "staggered_along",
         &along,
         &[held_at("on", TT, &[(region, MA)])],
-        1.0,
+        MeshSize::UNIT,
     );
     assert!(problems.is_empty(), "{problems:?}");
     let m1 = &report.nets[0].layers[0].worst;
@@ -3274,9 +3304,19 @@ fn a_diagonal_neck_in_a_parallel_loop_converges_on_halving() {
     cell.add("m1", rect(0, 6500, 11200, 8000), "a");
     cell.pin("a", "m1", rect(9700, 6500, 11200, 8000));
 
-    let (coarse, problems) = report_of("loop", &cell, &[held_at("on", TT, &[(region, MA)])], 1.0);
+    let (coarse, problems) = report_of(
+        "loop",
+        &cell,
+        &[held_at("on", TT, &[(region, MA)])],
+        MeshSize::UNIT,
+    );
     assert!(problems.is_empty(), "{problems:?}");
-    let (fine, problems) = report_of("loop", &cell, &[held_at("on", TT, &[(region, MA)])], 0.5);
+    let (fine, problems) = report_of(
+        "loop",
+        &cell,
+        &[held_at("on", TT, &[(region, MA)])],
+        MeshSize::inv_pow2(1),
+    );
     assert!(problems.is_empty(), "{problems:?}");
     let w_coarse = &coarse.nets[0].layers[0].worst;
     let w_fine = &fine.nets[0].layers[0].worst;
@@ -3306,7 +3346,7 @@ fn stepped_corner_groups_one_wire_and_cut_in_overlap_stays_whole() {
         "stepped",
         &stepped,
         &[held_at("on", TT, &[(region, MA)])],
-        1.0,
+        MeshSize::UNIT,
     );
     assert!(problems.is_empty(), "{problems:?}");
     let m1 = &report.nets[0].layers[0];
@@ -3318,7 +3358,7 @@ fn stepped_corner_groups_one_wire_and_cut_in_overlap_stays_whole() {
     );
 
     // A via1 sitting inside a 0.3 x 0.3 um corner overlap on m1 (with an m2
-    // cap carrying no exit current): at both size=1.0 and size=0.5 (which
+    // cap carrying no exit current): at both unit and half mesh size (which
     // subdivides the 0.26 x 0.26 um via1 into 2x2 cells), the diagonal still
     // measures the full 1 mA / 0.424 um.
     let mut with_via = Sketch::default();
@@ -3329,14 +3369,14 @@ fn stepped_corner_groups_one_wire_and_cut_in_overlap_stays_whole() {
     with_via.add("m2", rect(9600, 1100, 10100, 1600), "a");
     with_via.pin("a", "m1", rect(9700, 10200, 11200, 11200));
     let diag = 0.3_f64.hypot(0.3);
-    for size in [1.0, 0.5] {
+    for size in [MeshSize::UNIT, MeshSize::inv_pow2(1)] {
         let (report, problems) = report_of(
             "via_in_corner",
             &with_via,
             &[held_at("on", TT, &[(region, MA)])],
             size,
         );
-        assert!(problems.is_empty(), "size {size}: {problems:?}");
+        assert!(problems.is_empty(), "size {size:?}: {problems:?}");
         let m1 = report.nets[0]
             .layers
             .iter()
@@ -3344,18 +3384,18 @@ fn stepped_corner_groups_one_wire_and_cut_in_overlap_stays_whole() {
             .expect("m1");
         assert!(
             (m1.worst.width_um - diag).abs() < 1e-9,
-            "size {size}: {:?}",
+            "size {size:?}: {:?}",
             m1.worst
         );
         assert!(
             (m1.worst.value_ma - 1.0 / diag).abs() < 1e-6,
-            "size {size}: {:?}",
+            "size {size:?}: {:?}",
             m1.worst
         );
     }
 }
 
-/// Finding 1 regression: diagonal cuts are built against the network's final
+/// Diagonal cuts are built against the network's final
 /// electrical nodes, so pins inside the overlap, compact multi-via arrays, and
 /// wide cuts extending into exterior strips all carry the full 1 mA without
 /// undercounting, while genuinely unmeasurable crossings (opposite-side pins
@@ -3372,23 +3412,23 @@ fn diagonal_cut_handles_shorted_pins_arrays_and_wide_cuts_and_refuses_unmeasurab
     high_pin.add("m1", rect(0, 0, 10000, 1500), "a");
     high_pin.add("m1", rect(9700, 1200, 11200, 11200), "a");
     high_pin.pin("a", "m1", rect(9830, 1410, 9870, 1450));
-    for size in [1.0, 0.5] {
+    for size in [MeshSize::UNIT, MeshSize::inv_pow2(1)] {
         let (report, problems) = report_of(
             "high_pin",
             &high_pin,
             &[held_at("on", TT, &[(region, MA)])],
             size,
         );
-        assert!(problems.is_empty(), "size {size}: {problems:?}");
+        assert!(problems.is_empty(), "size {size:?}: {problems:?}");
         let m1 = layer_of(&report, "a", "m1");
         assert!(
             (m1.worst.width_um - diag_300).abs() < 1e-9,
-            "size {size}: {:?}",
+            "size {size:?}: {:?}",
             m1.worst
         );
         assert!(
             (m1.worst.value_ma - 1.0 / diag_300).abs() < 1e-6,
-            "size {size}: {:?}",
+            "size {size:?}: {:?}",
             m1.worst
         );
     }
@@ -3403,23 +3443,23 @@ fn diagonal_cut_handles_shorted_pins_arrays_and_wide_cuts_and_refuses_unmeasurab
     two_vias.add("via1", rect(9870, 1370, 9990, 1490), "a");
     two_vias.add("m2", rect(9600, 1100, 10100, 1600), "a");
     two_vias.pin("a", "m1", rect(9700, 10200, 11200, 11200));
-    for size in [1.0, 0.5] {
+    for size in [MeshSize::UNIT, MeshSize::inv_pow2(1)] {
         let (report, problems) = report_of(
             "two_vias",
             &two_vias,
             &[held_at("on", TT, &[(region, MA)])],
             size,
         );
-        assert!(problems.is_empty(), "size {size}: {problems:?}");
+        assert!(problems.is_empty(), "size {size:?}: {problems:?}");
         let m1 = layer_of(&report, "a", "m1");
         assert!(
             (m1.worst.width_um - diag_300).abs() < 1e-9,
-            "size {size}: {:?}",
+            "size {size:?}: {:?}",
             m1.worst
         );
         assert!(
             (m1.worst.value_ma - 1.0 / diag_300).abs() < 1e-6,
-            "size {size}: {:?}",
+            "size {size:?}: {:?}",
             m1.worst
         );
     }
@@ -3434,39 +3474,41 @@ fn diagonal_cut_handles_shorted_pins_arrays_and_wide_cuts_and_refuses_unmeasurab
     wide_cut.add("via1", rect(9600, 1250, 10100, 1450), "a");
     wide_cut.add("m2", rect(9500, 1100, 10200, 1600), "a");
     wide_cut.pin("a", "m1", rect(9700, 10200, 11200, 11200));
-    for size in [1.0, 0.5] {
+    for size in [MeshSize::UNIT, MeshSize::inv_pow2(1)] {
         let (report, problems) = report_of(
             "wide_cut",
             &wide_cut,
             &[held_at("on", TT, &[(region, MA)])],
             size,
         );
-        assert!(problems.is_empty(), "size {size}: {problems:?}");
+        assert!(problems.is_empty(), "size {size:?}: {problems:?}");
         let m1 = layer_of(&report, "a", "m1");
         assert!(
             (m1.worst.width_um - diag_300).abs() < 1e-9,
-            "size {size}: {:?}",
+            "size {size:?}: {:?}",
             m1.worst
         );
         assert!(
             (m1.worst.value_ma - 1.0 / diag_300).abs() < 1e-6,
-            "size {size}: {:?}",
+            "size {size:?}: {:?}",
             m1.worst
         );
     }
 
     // 4. Unmeasurable crossing: a horizontal pin whose left and right exits sit
-    // on opposite sides of a 1x1 overlap cell on m3 (min_width = 280 nm) so
-    // both exits collapse onto the same electrical node.
+    // on opposite sides of the diagonal and are bridged onto the same electrical
+    // root by a via straddling the overlap.
     let mut opposite_pins = Sketch::default();
     opposite_pins.add("m3", rect(0, 0, 10000, 1500), "a");
     opposite_pins.add("m3", rect(9750, 1250, 11250, 11250), "a");
+    opposite_pins.add("via2", rect(9750, 1250, 10000, 1500), "a");
+    opposite_pins.add("m2", rect(9750, 1250, 10000, 1500), "a");
     opposite_pins.pin("a", "m3", rect(9760, 1340, 9990, 1410));
     let tech = Tech::new(gf180()).expect("gf180mcuD's rules");
     let built = crate::networks(
         &opposite_pins.cell(),
         &rules_of(&tech, &opposite_pins.cell()),
-        1.0,
+        MeshSize::UNIT,
         3.0,
         None,
     );
@@ -3486,7 +3528,7 @@ fn diagonal_cut_handles_shorted_pins_arrays_and_wide_cuts_and_refuses_unmeasurab
     let built = crate::networks(
         &all_shorted.cell(),
         &rules_of(&tech, &all_shorted.cell()),
-        1.0,
+        MeshSize::UNIT,
         3.0,
         None,
     );
@@ -3496,7 +3538,7 @@ fn diagonal_cut_handles_shorted_pins_arrays_and_wide_cuts_and_refuses_unmeasurab
     );
 }
 
-/// Finding 2 regression: the orthogonal-cutset pruning keeps a diagonal
+/// Orthogonal-cutset pruning keeps a diagonal
 /// whenever no source-free orthogonal cutset bounds its current density.
 #[test]
 fn orthogonal_cutset_pruning_keeps_worst_diagonal_section() {
@@ -3516,7 +3558,7 @@ fn orthogonal_cutset_pruning_keeps_worst_diagonal_section() {
         "split_arms",
         &split_arms,
         &[held_at("on", TT, &[(r_lo, 0.15 * MA), (r_hi, 0.15 * MA)])],
-        1.0,
+        MeshSize::UNIT,
     );
     assert!(problems.is_empty(), "{problems:?}");
     let m1 = layer_of(&report, "a", "m1");
@@ -3546,7 +3588,7 @@ fn orthogonal_cutset_pruning_keeps_worst_diagonal_section() {
             TT,
             &[(r_w, MA), (r_s, MA), (r_n, -MA), (r_e, -MA)],
         )],
-        1.0,
+        MeshSize::UNIT,
     );
     assert!(problems.is_empty(), "{problems:?}");
     let m1 = layer_of(&report, "a", "m1");
@@ -3559,7 +3601,7 @@ fn orthogonal_cutset_pruning_keeps_worst_diagonal_section() {
     );
 }
 
-/// Finding 3 & 5 regression: a 32-step opposing staircase (1,024 visible
+/// A 32-step opposing staircase (1,024 visible
 /// diagonals) finishes quickly and collapses all overlapping over-limit
 /// diagonals into one wire; exact integer diagonal-rectangle intersection works
 /// past float rounding precision.
@@ -3576,6 +3618,7 @@ fn opposing_staircase_grouping_and_exact_crosses() {
             x1: d,
             y1: d + 1,
         },
+        exact_at: None,
     };
     assert!(crosses(&section, &rect(d - 1, d - 1, d + 1, d)));
     assert!(!crosses(&section, &rect(d, 0, d + 10, d)));
@@ -3621,7 +3664,7 @@ fn opposing_staircase_grouping_and_exact_crosses() {
     let built = crate::networks(
         &stair.cell(),
         &rules_of(&tech, &stair.cell()),
-        16.0,
+        MeshSize::int(16),
         3.0,
         None,
     )
@@ -3652,14 +3695,14 @@ fn opposing_staircase_grouping_and_exact_crosses() {
         "staircase32",
         &stair,
         &[held_at("on", TT, &[(r_in, 50.0 * MA)])],
-        16.0,
+        MeshSize::int(16),
     );
     assert!(problems.is_empty(), "{problems:?}");
     let m1 = layer_of(&report, "a", "m1");
     assert_eq!(m1.over.len(), 3, "{:?}", m1.over);
 }
 
-/// Round-2 Finding 1 regression: GF180MCU's bidirectional peak-selected figure
+/// GF180MCU's bidirectional peak-selected figure
 /// is non-subadditive, so multi-section and sign-reversing KCL pruning must
 /// inflate cutset widths by `1 + steady / reversing` rather than pruning at 1x.
 #[test]
@@ -3741,7 +3784,7 @@ fn bidirectional_non_subadditive_diagonal_is_not_pruned() {
             &tech,
             125.0,
             &[state],
-            1.0,
+            MeshSize::UNIT,
             3.0,
         )
         .expect("measure_entering");
@@ -3806,7 +3849,7 @@ fn bidirectional_non_subadditive_diagonal_is_not_pruned() {
         &tech,
         125.0,
         &[over_at("tie", TT, &tie_times, &[(r_n, tie_i)])],
-        1.0,
+        MeshSize::UNIT,
         3.0,
     )
     .expect("measure_entering");
@@ -3832,53 +3875,156 @@ fn bidirectional_non_subadditive_diagonal_is_not_pruned() {
     );
 }
 
-/// Round-2 Finding 4 regression: at coordinates >= 2^53 nm where `f64` rounds
-/// grid lines apart, certificate widths must use the reported `Span::Axis`
-/// widths rather than exact integer widths so a narrower diagonal is never
-/// pruned by an orthogonal span whose reported width rounded up.
+/// At coordinates >= 2^53 nm where `f64` rounds world endpoints apart,
+/// `Span::Axis` retains exact integer endpoints so the 7 nm left arm preserves
+/// its exact physical width and current density (`~0.7286 mA/um > 0.67`),
+/// matching the untranslated origin-centered staircase and exposing the
+/// over-limit violation without rounding inflation.
 #[test]
-fn high_coordinate_certificate_uses_reported_span_widths() {
-    let y_base: i64 = 1i64 << 53;
-    // At y_base = 2^53, `(y_base + 7) as f64 == y_base + 8` and
-    // `(y_base + 3) as f64 == y_base + 4`. Left arm has exact height 7 nm
-    // (<= sqrt(52) = 7.2111 nm), while its reported Span::Axis height rounds up
-    // to 8 nm (> sqrt(52) nm). Diagonal (100, y_base + 7) -> (106, y_base + 3)
-    // has length sqrt(52) nm. At 5.1 uA, the 8 nm orthogonal span reads
-    // 0.6375 mA/um (< 0.67) while the diagonal reads 0.7072 mA/um (> 0.67).
-    let mut s = Sketch::default();
-    let r_in = s.diffusion("a", centered(-500, y_base, 360, 360));
-    s.add("m1", rect(-1000, y_base - 500, 0, y_base + 500), "a");
-    s.add("m1", rect(0, y_base, 106, y_base + 7), "a");
-    s.add("m1", rect(100, y_base + 3, 200, y_base + 11), "a");
-    s.add("m1", rect(200, y_base - 500, 1200, y_base + 500), "a");
-    s.pin("a", "m1", rect(600, y_base - 500, 1200, y_base + 500));
+fn high_coordinate_axis_span_preserves_exact_width_and_verdict() {
+    let build = |y_base: i64| -> ElectromigrationReport {
+        let mut s = Sketch::default();
+        let r_in = s.diffusion("a", centered(-500, y_base, 360, 360));
+        s.add("m1", rect(-1000, y_base - 500, 0, y_base + 500), "a");
+        s.add("m1", rect(0, y_base, 106, y_base + 7), "a");
+        s.add("m1", rect(100, y_base + 3, 200, y_base + 11), "a");
+        s.add("m1", rect(200, y_base - 500, 1200, y_base + 500), "a");
+        s.pin("a", "m1", rect(600, y_base - 500, 1200, y_base + 500));
 
-    let (report, problems) = report_of(
-        "high_y_staircase",
-        &s,
-        &[held_at("on", TT, &[(r_in, 5.1e-6)])],
-        1.0,
-    );
-    assert!(problems.is_empty(), "{problems:?}");
-    let m1 = layer_of(&report, "a", "m1");
-    let diag_um = 52.0_f64.sqrt() / 1000.0;
+        let (report, problems) = report_of(
+            "high_y_staircase",
+            &s,
+            &[held_at("on", TT, &[(r_in, 5.1e-6)])],
+            MeshSize::UNIT,
+        );
+        assert!(problems.is_empty(), "{problems:?}");
+        report
+    };
+    let base_report = build(0);
+    let high_report = build(1i64 << 53);
+    let m1_base = layer_of(&base_report, "a", "m1");
+    let m1_high = layer_of(&high_report, "a", "m1");
     assert!(
-        (m1.worst.width_um - diag_um).abs() < 1e-9,
-        "expected diagonal width {diag_um}, got {:?}",
-        m1.worst
+        (m1_high.worst.width_um - 0.007).abs() < 1e-12,
+        "expected exact 7 nm arm width, got {:?}",
+        m1_high.worst
     );
     assert!(
-        (m1.worst.value_ma - 5.1e-3 / diag_um).abs() < 1e-4,
-        "expected ~0.7072 mA/um on diagonal, got {:?}",
-        m1.worst
+        (m1_high.worst.width_um - m1_base.worst.width_um).abs() < 1e-12,
+        "translated width drifted: base={:?} high={:?}",
+        m1_base.worst,
+        m1_high.worst
     );
     assert!(
-        !m1.over.is_empty(),
-        "diagonal violation (0.7072 > 0.67 mA/um) must be reported"
+        (m1_high.worst.value_ma - m1_base.worst.value_ma).abs() < 1e-9,
+        "translated density drifted: base={:?} high={:?}",
+        m1_base.worst,
+        m1_high.worst
+    );
+    assert!(
+        (m1_high.worst.value_ma - 5.1e-3 / 0.007).abs() < 1e-4,
+        "expected ~0.7286 mA/um on 7 nm arm, got {:?}",
+        m1_high.worst
+    );
+    assert!(
+        !m1_high.over.is_empty(),
+        "7 nm arm violation (0.7286 > 0.67 mA/um) must be reported"
     );
 }
 
-/// Round-3 Finding 1 regression: when a pin's exact integer rect stops strictly
+/// Two over-limit sections with a 1 nm transverse overlap at `[2^53, 2^53 + 1]`
+/// and an uncovered longitudinal gap must stay separate wire groups just as at
+/// the origin, rather than collapsing `[2^53, 2^53 + 1]` in `f64` and merging
+/// across the gap.
+#[test]
+fn over_limit_wire_grouping_does_not_merge_1nm_overlap_across_gap_past_2_to_53() {
+    let check_at = |y_base: i64| -> usize {
+        let mut s = Sketch::default();
+        // Two disconnected `m1` pieces on the same net with 6 nm narrow wires
+        // whose transverse spans `[y_base - 5, y_base + 1]` and `[y_base, y_base + 6]`
+        // overlap by exactly 1 nm (`[y_base, y_base + 1]`) across an uncovered
+        // longitudinal gap `x ∈ [80, 120]`, while every piece's own cell edges
+        // stay >= 5 nm apart so world `f64` edges stay distinct at `2^53`.
+        let r_left = s.diffusion("a", centered(-200, y_base - 200, 200, 200));
+        s.add("m1", rect(-400, y_base - 400, 0, y_base + 1), "a");
+        s.add("m1", rect(0, y_base - 5, 30, y_base + 1), "a");
+        s.add("m1", rect(30, y_base - 400, 80, y_base + 1), "a");
+        s.pin("a", "m1", rect(40, y_base - 300, 70, y_base - 200));
+
+        let r_right = s.diffusion("a", centered(400, y_base + 200, 200, 200));
+        s.add("m1", rect(120, y_base, 170, y_base + 400), "a");
+        s.add("m1", rect(170, y_base, 200, y_base + 6), "a");
+        s.add("m1", rect(200, y_base, 600, y_base + 400), "a");
+        s.pin("a", "m1", rect(130, y_base + 200, 160, y_base + 300));
+
+        let (report, problems) = report_of(
+            "gap_wires",
+            &s,
+            &[held_at("on", TT, &[(r_left, 4.5e-6), (r_right, 4.5e-6)])],
+            MeshSize::Unbounded,
+        );
+        assert!(problems.is_empty(), "{problems:?}");
+        layer_of(&report, "a", "m1").over.len()
+    };
+    let base_groups = check_at(0);
+    let high_groups = check_at(1i64 << 53);
+    assert_eq!(
+        base_groups, 2,
+        "expected two separate over-limit wires at origin"
+    );
+    assert_eq!(
+        high_groups, base_groups,
+        "1 nm transverse overlap at [2^53, 2^53+1] must not merge across uncovered gap"
+    );
+}
+
+/// `covered()` must run in `O(M log M)` even when `N` disjoint rectangles with
+/// distinct X and Y edges sit inside one covering rectangle (indexed last) or
+/// two abutting covering halves, and still detect a 1 nm uncovered hole.
+#[test]
+fn covered_sweep_line_handles_many_nested_disjoint_rects_in_n_log_n() {
+    let n = 1_500i64;
+    let width = 4 * n;
+    let height = 4 * n;
+    let build_index = |rects: &[Rect]| -> crate::Index {
+        let mut idx = crate::Index::default();
+        for (k, r) in rects.iter().enumerate() {
+            idx.add(k, r).expect("index within cap");
+        }
+        idx
+    };
+
+    // Case 1: N small disjoint rectangles with distinct X and Y edges inside
+    // one covering rectangle indexed last.
+    let mut one_cover = Vec::with_capacity(n as usize + 1);
+    for k in 0..n {
+        one_cover.push(rect(2 * k + 1, 2 * k + 1, 2 * k + 2, 2 * k + 2));
+    }
+    one_cover.push(rect(0, 0, width, height));
+    let strip = Strip {
+        axis: Axis::X,
+        first: 0.0,
+        last: width as f64,
+        low: 0,
+        high: height,
+    };
+    assert!(covered(&one_cover, &build_index(&one_cover), &strip));
+
+    // Case 2: N small disjoint rectangles inside two abutting covering halves
+    // (defeating any single-rectangle fast path).
+    let mut two_halves = one_cover[..n as usize].to_vec();
+    two_halves.push(rect(0, 0, width / 2, height));
+    two_halves.push(rect(width / 2, 0, width, height));
+    assert!(covered(&two_halves, &build_index(&two_halves), &strip));
+
+    // Case 3: leave a 1 nm uncovered slit between the two halves -> must be false.
+    let mut with_gap = one_cover[..n as usize].to_vec();
+    with_gap.push(rect(0, 0, width / 2 - 1, height));
+    with_gap.push(rect(width / 2, 0, width, height));
+    assert!(!covered(&with_gap, &build_index(&with_gap), &strip));
+}
+
+/// When a pin's exact integer rect stops strictly
 /// before a certificate boundary (`x1 = X - 1 < X`) at `X = 2^54` nm, its
 /// rounded mesh exit points land on `x = X` and short cells across the west
 /// certificate boundary. Obstacle checks use rounded mesh coordinates so the
@@ -3932,10 +4078,13 @@ fn pin_rounding_onto_certificate_boundary_is_not_pruned() {
 
     let bare_m1 = &bare_nets[0].layers[0];
     let ctrl_m1 = &ctrl_nets[0].layers[0];
-    let expected_ma_per_um = 8e-3 / (8.0_f64.hypot(4.0) / 1000.0);
+    // Piece-local exact coordinates keep the pin strictly west of x = X so the
+    // 8 nm vertical neck carries all 8 uA (1.000 mA/um > 0.670 mA/um limit) and
+    // bounds the 8.944 nm diagonal cleanly.
+    let expected_ma_per_um = 8e-3 / (8.0 / 1000.0);
     assert!(
         (bare_m1.worst.value_ma - expected_ma_per_um).abs() < 1e-4,
-        "expected ~{expected_ma_per_um} mA/um on diagonal, got {:?}",
+        "expected ~{expected_ma_per_um} mA/um on 8 nm neck, got {:?}",
         bare_m1.worst
     );
     assert!(
@@ -3978,17 +4127,61 @@ fn measure_states_streaming_budgets_problem_order_and_held_bounds() {
         ],
     );
     let two_rules = rules_of(&tech, &two_cell);
-    let built_two = crate::networks(&two_cell, &two_rules, 1.0, 3.0, None).expect("networks");
+    let built_two =
+        crate::networks(&two_cell, &two_rules, MeshSize::UNIT, 3.0, None).expect("networks");
     assert_eq!(built_two.len(), 2);
-    // Each net's mesh cell count is strictly below `nodes` (which also counts 1 contact node).
-    let per_net_cap = built_two[0].nodes.max(built_two[1].nodes);
-    let combined_min = (built_two[0].nodes - 1) + (built_two[1].nodes - 1);
+    // Find each net's exact pre-cut raw mesh cell count via a single-net probe
+    // (cuts merge multiple cells under a contact into fewer electrical nodes).
+    let raw_cells = |net_name: &str| -> usize {
+        let mut lo = 1usize;
+        let mut hi = 4096usize;
+        let only: HashSet<String> = [net_name.to_string()].into_iter().collect();
+        while lo < hi {
+            let mid = lo + (hi - lo) / 2;
+            let b = NetworkBudgets {
+                net_cells: mid,
+                total_cells: mid,
+                ..NetworkBudgets::collecting()
+            };
+            let ok = crate::each_network_with_budgets(
+                &two_cell,
+                &two_rules,
+                MeshSize::UNIT,
+                3.0,
+                Some(&only),
+                crate::mesh::LayerSections::CurrentDensity(1.0),
+                None,
+                b,
+                |_| Ok::<(), ()>(()),
+            )
+            .is_ok();
+            if ok {
+                hi = mid;
+            } else {
+                lo = mid + 1;
+            }
+        }
+        lo
+    };
+    let cells_a = raw_cells("a");
+    let cells_b = raw_cells("b");
+    let per_net_cap = cells_a.max(cells_b);
+    let combined_min = cells_a + cells_b;
     assert!(per_net_cap < combined_min);
 
     let dc_state = entering(None, &[(r_a, vec![1e-3]), (r_b, vec![1e-3])]);
     let states = [State::Held(&dc_state)];
-    let baseline = measure_states(&two_cell, &[], &two_rules, &tech, 125.0, &states, 1.0, 3.0)
-        .expect("baseline measure_states");
+    let baseline = measure_states(
+        &two_cell,
+        &[],
+        &two_rules,
+        &tech,
+        125.0,
+        &states,
+        MeshSize::UNIT,
+        3.0,
+    )
+    .expect("baseline measure_states");
 
     // Streaming passes when combined cells > net_cells but <= total_cells.
     let streaming_budgets = NetworkBudgets {
@@ -4003,7 +4196,7 @@ fn measure_states_streaming_budgets_problem_order_and_held_bounds() {
         &tech,
         125.0,
         &states,
-        1.0,
+        MeshSize::UNIT,
         3.0,
         streaming_budgets,
     )
@@ -4023,7 +4216,7 @@ fn measure_states_streaming_budgets_problem_order_and_held_bounds() {
         &tech,
         125.0,
         &states,
-        1.0,
+        MeshSize::UNIT,
         3.0,
         collecting_budgets,
     );
@@ -4049,7 +4242,7 @@ fn measure_states_streaming_budgets_problem_order_and_held_bounds() {
         &tech,
         125.0,
         &states,
-        1.0,
+        MeshSize::UNIT,
         3.0,
         total_fail_budgets,
     );
@@ -4074,7 +4267,7 @@ fn measure_states_streaming_budgets_problem_order_and_held_bounds() {
         &tech,
         125.0,
         &states,
-        1.0,
+        MeshSize::UNIT,
         3.0,
     );
     assert!(
@@ -4103,7 +4296,7 @@ fn measure_states_streaming_budgets_problem_order_and_held_bounds() {
         &tech,
         125.0,
         &states,
-        1.0,
+        MeshSize::UNIT,
         3.0,
     );
     assert!(
@@ -4121,7 +4314,7 @@ fn measure_states_streaming_budgets_problem_order_and_held_bounds() {
         &tech,
         125.0,
         &states,
-        1.0,
+        MeshSize::UNIT,
         3.0,
     )
     .expect("exact held length must pass");
@@ -4179,7 +4372,7 @@ fn measure_states_streaming_budgets_problem_order_and_held_bounds() {
         &tech,
         125.0,
         &[s0, s1],
-        1.0,
+        MeshSize::UNIT,
         3.0,
     )
     .expect("problems reported");
@@ -4814,7 +5007,7 @@ fn chunked_solves_edge_cases_validation_and_bit_parity() {
         &tech,
         125.0,
         &refs,
-        1.0,
+        MeshSize::UNIT,
         3.0,
         NetworkBudgets::streaming(),
         SolveOptions::default(),
@@ -4828,7 +5021,7 @@ fn chunked_solves_edge_cases_validation_and_bit_parity() {
             &tech,
             125.0,
             &refs,
-            1.0,
+            MeshSize::UNIT,
             3.0,
             NetworkBudgets::streaming(),
             SolveOptions {
@@ -4841,14 +5034,27 @@ fn chunked_solves_edge_cases_validation_and_bit_parity() {
     }
 
     // All-grounded exit (`size == 0` in `measure_states` on both DC and switching):
-    // a 2-cell m1 wire with a pin on each cell so "every pin joined, at its middle"
-    // grounds every node in the component while keeping an edge (`network.a` non-empty).
+    // two stacked metal pads joined by a full-coverage via with one pin on each
+    // layer so "every pin joined, at its middle" grounds every node in the
+    // component while keeping an edge (`network.a` non-empty).
     let grounded_cell = Cell {
-        shapes: vec![crate::Shape {
-            layer: "m1".into(),
-            rect: rect(0, 0, 460, 230),
-            net: "a".into(),
-        }],
+        shapes: vec![
+            crate::Shape {
+                layer: "m1".into(),
+                rect: rect(0, 0, 230, 230),
+                net: "a".into(),
+            },
+            crate::Shape {
+                layer: "via1".into(),
+                rect: rect(0, 0, 230, 230),
+                net: "a".into(),
+            },
+            crate::Shape {
+                layer: "m2".into(),
+                rect: rect(0, 0, 230, 230),
+                net: "a".into(),
+            },
+        ],
         pins: vec![
             crate::Pin {
                 net: "a".into(),
@@ -4857,8 +5063,8 @@ fn chunked_solves_edge_cases_validation_and_bit_parity() {
             },
             crate::Pin {
                 net: "a".into(),
-                layer: "m1".into(),
-                rect: rect(230, 0, 460, 230),
+                layer: "m2".into(),
+                rect: rect(0, 0, 230, 230),
             },
         ],
         faces: vec![crate::Face {
@@ -4900,7 +5106,7 @@ fn chunked_solves_edge_cases_validation_and_bit_parity() {
         &tech,
         125.0,
         &[one_dc, one_sw],
-        1.0,
+        MeshSize::UNIT,
         3.0,
     )
     .expect("all-grounded exit in measure_states");
@@ -5326,10 +5532,13 @@ fn response_tiling_aligned_bit_parity_and_output_figure_sizing() {
     // Pick a wire length whose section count is not a multiple of 4 (adjusting
     // if needed so the test genuinely exercises a straddling section/cut tile!).
     let mut net = network_of(&cell, "a");
-    if net.sections.len().is_multiple_of(4) {
+    for len in [12400i64, 12230, 12630, 12860] {
+        if !net.sections.len().is_multiple_of(4) {
+            break;
+        }
         cell = Sketch::wired(
-            &[rect(0, 0, 400, 400), rect(0, 0, 12400, 400)],
-            &[rect(12000, 0, 12400, 400)],
+            &[rect(0, 0, 400, 400), rect(0, 0, len, 400)],
+            &[rect(len - 400, 0, len, 400)],
         )
         .cell();
         net = network_of(&cell, "a");
@@ -5362,7 +5571,7 @@ fn response_tiling_aligned_bit_parity_and_output_figure_sizing() {
             &tech,
             125.0,
             &states_vec,
-            1.0,
+            MeshSize::UNIT,
             3.0,
             NetworkBudgets::streaming(),
             SolveOptions::default(),
@@ -5376,7 +5585,7 @@ fn response_tiling_aligned_bit_parity_and_output_figure_sizing() {
                 &tech,
                 125.0,
                 &states_vec,
-                1.0,
+                MeshSize::UNIT,
                 3.0,
                 NetworkBudgets::streaming(),
                 SolveOptions {
@@ -5391,4 +5600,843 @@ fn response_tiling_aligned_bit_parity_and_output_figure_sizing() {
             );
         }
     }
+}
+
+/// Longitudinal-sweep wire grouping matches the brute-force `covered()` oracle
+/// across C-shapes, abutting rectangles, nested equal-`at` spans, and 200
+/// randomized multi-axis cases, while staying subquadratic on combs with many
+/// disjoint teeth, disconnected islands, staggered stubbed spines, and
+/// alternating checkerboards, and refusing cleanly when `op_budget` expires.
+#[test]
+fn over_limit_wire_grouping_handles_many_disjoint_teeth_islands_stubbed_spine_and_c_shapes() {
+    let brute_wires = |rects: &[Rect], sections: &[Section]| -> Vec<Vec<usize>> {
+        let mut sets = Sets::default();
+        for _ in sections {
+            sets.add();
+        }
+        let mut index = Index::default();
+        for (k, r) in rects.iter().enumerate() {
+            index.add(k, r).expect("index add");
+        }
+        for axis in [Axis::X, Axis::Y] {
+            let on: Vec<(usize, f64, i64, i64)> = (0..sections.len())
+                .filter_map(|i| match sections[i].span {
+                    Span::Axis {
+                        axis: a,
+                        at,
+                        low,
+                        high,
+                    } if a == axis && high > low => Some((i, at, low, high)),
+                    _ => None,
+                })
+                .collect();
+            for a in 0..on.len() {
+                for b in (a + 1)..on.len() {
+                    let (i, at_i, low_i, high_i) = on[a];
+                    let (j, at_j, low_j, high_j) = on[b];
+                    let (low, high) = (low_i.max(low_j), high_i.min(high_j));
+                    if high <= low {
+                        continue;
+                    }
+                    let (first, last) = if at_i <= at_j {
+                        (at_i, at_j)
+                    } else {
+                        (at_j, at_i)
+                    };
+                    let strip = Strip {
+                        axis,
+                        first,
+                        last,
+                        low,
+                        high,
+                    };
+                    if covered(rects, &index, &strip) {
+                        sets.union(i, j);
+                    }
+                }
+            }
+        }
+        let mut order = Vec::new();
+        let mut groups: HashMap<usize, Vec<usize>> = HashMap::new();
+        for i in 0..sections.len() {
+            let root = sets.find(i);
+            groups
+                .entry(root)
+                .or_insert_with(|| {
+                    order.push(root);
+                    Vec::new()
+                })
+                .push(i);
+        }
+        order
+            .into_iter()
+            .map(|r| groups.remove(&r).unwrap_or_default())
+            .collect()
+    };
+
+    let run_sweep = |rects: &[Rect], sections: Vec<Section>| -> Vec<Vec<usize>> {
+        let cell = Cell {
+            shapes: rects
+                .iter()
+                .map(|&r| crate::Shape {
+                    layer: "m1".into(),
+                    rect: r,
+                    net: "a".into(),
+                })
+                .collect(),
+            pins: Vec::new(),
+            faces: Vec::new(),
+        };
+        let net = Network {
+            net: "a".to_string(),
+            shapes: vec![("m1".to_string(), (0..rects.len()).collect())],
+            sections,
+            ..Default::default()
+        };
+        let ks: Vec<usize> = (0..net.sections.len()).collect();
+        let drawn = Drawn::of(&net, &cell, &[]);
+        wires(&net, &ks, &drawn).expect("wires")
+    };
+
+    let ax = |axis: Axis, at: f64, low: i64, high: i64| Section {
+        layer: "m1".to_string(),
+        span: Span::Axis {
+            axis,
+            at,
+            low,
+            high,
+        },
+        exact_at: None,
+    };
+
+    // 1. C-shape with interior hole, abutting rectangles, and nested equal-`at` spans.
+    let c_rects = vec![
+        rect(0, 0, 10, 10),
+        rect(10, 0, 20, 2),
+        rect(10, 8, 20, 10),
+        rect(20, 0, 30, 10),
+    ];
+    let c_sections = vec![
+        ax(Axis::X, 5.0, 0, 10),
+        ax(Axis::X, 15.0, 0, 2),
+        ax(Axis::X, 15.0, 8, 10),
+        ax(Axis::X, 25.0, 0, 10),
+        ax(Axis::X, 25.0, 1, 5),
+        ax(Axis::X, 25.0, 6, 10),
+    ];
+    assert_eq!(
+        run_sweep(&c_rects, c_sections.clone()),
+        brute_wires(&c_rects, &c_sections),
+        "C-shape + equal-at nested parity mismatch"
+    );
+    // Nested equal-`at` spans without metal (`A=[0,10], B=[1,5], C=[6,12]` at x=5):
+    // B overlaps A and C overlaps A, so all three form one wire independent of
+    // Y-reflection or input order.
+    let nested_same_at = vec![
+        ax(Axis::X, 5.0, 0, 10),
+        ax(Axis::X, 5.0, 1, 5),
+        ax(Axis::X, 5.0, 6, 12),
+    ];
+    assert_eq!(run_sweep(&[], nested_same_at.clone()), vec![vec![0, 1, 2]]);
+    assert_eq!(
+        run_sweep(&[], nested_same_at.clone()),
+        brute_wires(&[], &nested_same_at)
+    );
+
+    // Fork reflection invariance: `[0,0,3,6] ∪ [3,0,8,2] ∪ [3,4,8,8]` with
+    // `A=(1,[0,6])`, `B=(4,[4,8])`, `C=(7,[0,2])` must form one wire in all 8
+    // `D_4` orientations (never retiring `A` before `C` arrives).
+    let d4_rect = |r: Rect, op: usize| -> Rect {
+        let mut pts = [(r.x0, r.y0), (r.x1, r.y1)];
+        for (x, y) in &mut pts {
+            if op & 4 != 0 {
+                *x = 32 - *x;
+            }
+            for _ in 0..(op & 3) {
+                let (nx, ny) = (32 - *y, *x);
+                *x = nx;
+                *y = ny;
+            }
+        }
+        rect(
+            pts[0].0.min(pts[1].0),
+            pts[0].1.min(pts[1].1),
+            pts[0].0.max(pts[1].0),
+            pts[0].1.max(pts[1].1),
+        )
+    };
+    let d4_sec = |s: &Section, op: usize| -> Section {
+        let Span::Axis {
+            axis,
+            at,
+            low,
+            high,
+        } = s.span
+        else {
+            panic!("axis section");
+        };
+        let (mut ax_cur, mut at_cur, mut lo_cur, mut hi_cur) = (axis, at, low, high);
+        if op & 4 != 0 {
+            match ax_cur {
+                Axis::X => at_cur = 32.0 - at_cur,
+                Axis::Y => {
+                    let (nl, nh) = (32 - hi_cur, 32 - lo_cur);
+                    lo_cur = nl;
+                    hi_cur = nh;
+                }
+            }
+        }
+        for _ in 0..(op & 3) {
+            match ax_cur {
+                Axis::X => {
+                    ax_cur = Axis::Y;
+                    let new_at = at_cur;
+                    let (nl, nh) = (32 - hi_cur, 32 - lo_cur);
+                    at_cur = new_at;
+                    lo_cur = nl;
+                    hi_cur = nh;
+                }
+                Axis::Y => {
+                    ax_cur = Axis::X;
+                    let new_at = 32.0 - at_cur;
+                    at_cur = new_at;
+                }
+            }
+        }
+        ax(ax_cur, at_cur, lo_cur, hi_cur)
+    };
+    let fork_rects = [rect(0, 0, 3, 6), rect(3, 0, 8, 2), rect(3, 4, 8, 8)];
+    let fork_secs = [
+        ax(Axis::X, 1.0, 0, 6),
+        ax(Axis::X, 4.0, 4, 8),
+        ax(Axis::X, 7.0, 0, 2),
+    ];
+    for op in 0..8 {
+        let tr: Vec<Rect> = fork_rects.iter().map(|&r| d4_rect(r, op)).collect();
+        let ts: Vec<Section> = fork_secs.iter().map(|s| d4_sec(s, op)).collect();
+        assert_eq!(
+            run_sweep(&tr, ts),
+            vec![vec![0, 1, 2]],
+            "fork wire grouping drifted under D_4 op={op}"
+        );
+    }
+
+    // Contained narrow bridge surviving a notch on a wider cover:
+    // `R=(1,[2,4])`, `S=(2,[0,8])`, `T=(3,[0,8])` with metal missing on
+    // `[2,3]×[0,2]` connects `R ~ S` and `R ~ T` into one wire.
+    let notch_rects = vec![rect(0, 0, 2, 8), rect(2, 2, 4, 8)];
+    let notch_secs = vec![
+        ax(Axis::X, 1.0, 2, 4),
+        ax(Axis::X, 2.0, 0, 8),
+        ax(Axis::X, 3.0, 0, 8),
+    ];
+    assert_eq!(run_sweep(&notch_rects, notch_secs), vec![vec![0, 1, 2]]);
+
+    // 2. 200 randomized multi-axis cases against the exact symmetric all-pairs
+    //    `covered()` oracle, plus X/Y reflection and 90-degree rotation parity.
+    let mut seed: u64 = 0x51A0_9988_7766_5544;
+    let mut next_u64 = || -> u64 {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        seed
+    };
+    for case in 0..200usize {
+        let nr = (next_u64() % 18) as usize;
+        let mut rects = Vec::with_capacity(nr);
+        for _ in 0..nr {
+            let x0 = (next_u64() % 16) as i64;
+            let x1 = x0 + 1 + (next_u64() % 8) as i64;
+            let y0 = (next_u64() % 16) as i64;
+            let y1 = y0 + 1 + (next_u64() % 8) as i64;
+            rects.push(rect(x0, y0, x1, y1));
+        }
+        let ns = 2 + (next_u64() % 24) as usize;
+        let mut secs = Vec::with_capacity(ns);
+        for _ in 0..ns {
+            let axis = if (next_u64() & 1) == 0 {
+                Axis::X
+            } else {
+                Axis::Y
+            };
+            let at = (next_u64() % 32) as f64 * 0.5;
+            let lo = (next_u64() % 16) as i64;
+            let hi = lo + 1 + (next_u64() % 10) as i64;
+            secs.push(ax(axis, at, lo, hi));
+        }
+        let expected = brute_wires(&rects, &secs);
+        assert_eq!(
+            run_sweep(&rects, secs.clone()),
+            expected,
+            "randomized wire grouping mismatch on case {case}"
+        );
+        for op in [1usize, 4, 6] {
+            let tr: Vec<Rect> = rects.iter().map(|&r| d4_rect(r, op)).collect();
+            let ts: Vec<Section> = secs.iter().map(|s| d4_sec(s, op)).collect();
+            assert_eq!(
+                run_sweep(&tr, ts),
+                expected,
+                "wire grouping drifted under D_4 op={op} on case {case}"
+            );
+        }
+    }
+
+    // 3. Large adversarial stress geometries (all subquadratic):
+    // (a) 4,000 disjoint comb teeth;
+    let n = 4_000i64;
+    let comb_rects: Vec<Rect> = (0..n).map(|k| rect(0, 2 * k, 100, 2 * k + 1)).collect();
+    let comb_secs: Vec<Section> = (0..n)
+        .flat_map(|k| {
+            [
+                ax(Axis::X, 10.0, 2 * k, 2 * k + 1),
+                ax(Axis::X, 90.0, 2 * k, 2 * k + 1),
+            ]
+        })
+        .collect();
+    assert_eq!(run_sweep(&comb_rects, comb_secs).len(), n as usize);
+
+    // (b) 4,000 disconnected islands on the same transverse band;
+    let island_rects: Vec<Rect> = (0..n).map(|k| rect(4 * k, 0, 4 * k + 2, 10)).collect();
+    let island_secs: Vec<Section> = (0..n)
+        .map(|k| ax(Axis::X, (4 * k + 1) as f64, 0, 10))
+        .collect();
+    assert_eq!(run_sweep(&island_rects, island_secs).len(), n as usize);
+
+    // (c) Staggered stubbed spine: solid spine [0, 1) with increasingly tall
+    //     disconnected teeth [0, k + 2) at x = 2k + 0.5;
+    let mut spine_rects = vec![rect(0, 0, 2 * n + 10, 1)];
+    let mut spine_secs = Vec::with_capacity(n as usize + 1);
+    for k in 0..n {
+        spine_rects.push(rect(2 * k, 1, 2 * k + 1, k + 2));
+        spine_secs.push(ax(Axis::X, 2.0 * (k as f64) + 0.5, 0, k + 2));
+    }
+    assert_eq!(
+        run_sweep(&spine_rects, spine_secs.clone()).len(),
+        n as usize
+    );
+    // Adding a single spine-only section [0, 1) at the far right joins all N teeth.
+    spine_secs.push(ax(Axis::X, 2.0 * (n as f64) + 5.0, 0, 1));
+    assert_eq!(run_sweep(&spine_rects, spine_secs).len(), 1);
+
+    // (d) Checkerboard: 500 permanent strips crossed by 500 wide alternating rects;
+    let cb = 500i64;
+    let mut cb_rects = Vec::with_capacity((cb * 2) as usize);
+    for k in 0..cb {
+        cb_rects.push(rect(0, 2 * k, 4 * cb + 10, 2 * k + 1));
+        cb_rects.push(rect(4 * k, 0, 4 * k + 2, 2 * cb));
+    }
+    let mut cb_secs = Vec::with_capacity((cb * 2) as usize);
+    for k in 0..cb {
+        cb_secs.push(ax(Axis::X, (4 * k) as f64 + 0.5, 0, 2 * cb));
+        cb_secs.push(ax(Axis::X, (4 * k) as f64 + 1.5, 0, 2 * cb));
+    }
+    assert_eq!(run_sweep(&cb_rects, cb_secs).len(), cb as usize);
+
+    // 4. Operation budget exhaustion refuses cleanly with `Raised::Memory`.
+    let tiny_cell = Cell {
+        shapes: vec![crate::Shape {
+            layer: "m1".into(),
+            rect: rect(0, 0, 100, 10),
+            net: "a".into(),
+        }],
+        pins: Vec::new(),
+        faces: Vec::new(),
+    };
+    let tiny_net = Network {
+        net: "a".to_string(),
+        shapes: vec![("m1".to_string(), vec![0])],
+        sections: vec![ax(Axis::X, 10.0, 0, 10), ax(Axis::X, 90.0, 0, 10)],
+        ..Default::default()
+    };
+    let tiny_drawn = Drawn::of(&tiny_net, &tiny_cell, &[]);
+    let err = wires_with_budget(&tiny_net, &[0, 1], &tiny_drawn, 8)
+        .expect_err("tiny operation budget must refuse");
+    assert!(
+        matches!(err, Raised::Memory(ref msg) if msg.contains("operation budget")),
+        "expected MemoryError on operation budget, got {err:?}"
+    );
+
+    // 5. Irrelevant layer rectangles outside `[min_at, max_at]` and large
+    //    relevant endpoint sets must be charged before scanning or sorting.
+    let mut irrelevant_shapes = vec![crate::Shape {
+        layer: "m1".into(),
+        rect: rect(0, 0, 4, 1),
+        net: "a".into(),
+    }];
+    for k in 0..10_000i64 {
+        irrelevant_shapes.push(crate::Shape {
+            layer: "m1".into(),
+            rect: rect(10 + 2 * k, 0, 11 + 2 * k, 1),
+            net: "a".into(),
+        });
+    }
+    let irr_cell = Cell {
+        shapes: irrelevant_shapes,
+        pins: Vec::new(),
+        faces: Vec::new(),
+    };
+    let irr_net = Network {
+        net: "a".to_string(),
+        shapes: vec![("m1".to_string(), (0..irr_cell.shapes.len()).collect())],
+        sections: vec![ax(Axis::X, 1.0, 0, 1), ax(Axis::X, 3.0, 0, 1)],
+        ..Default::default()
+    };
+    let irr_drawn = Drawn::of(&irr_net, &irr_cell, &[]);
+    let irr_err = wires_with_budget(&irr_net, &[0, 1], &irr_drawn, 500)
+        .expect_err("irrelevant layer rects must charge ops before scanning");
+    assert!(
+        matches!(irr_err, Raised::Memory(ref msg) if msg.contains("operation budget")),
+        "expected MemoryError charging irrelevant rects, got {irr_err:?}"
+    );
+}
+
+#[test]
+fn wire_grouping_budget_is_d4_invariant_under_reflection_and_rotation() {
+    let ax = |axis: Axis, at: f64, low: i64, high: i64| Section {
+        layer: "m1".to_string(),
+        span: Span::Axis {
+            axis,
+            at,
+            low,
+            high,
+        },
+        exact_at: None,
+    };
+    let d4_point = |x: i64, y: i64, op: u8| -> (i64, i64) {
+        let (mut x, mut y) = (x, y);
+        if (op & 4) != 0 {
+            x = -x;
+        }
+        for _ in 0..(op & 3) {
+            (x, y) = (-y, x);
+        }
+        (x, y)
+    };
+    let d4_rect = |r: Rect, op: u8| -> Rect {
+        let (x0, y0) = d4_point(r.x0, r.y0, op);
+        let (x1, y1) = d4_point(r.x1, r.y1, op);
+        rect(x0.min(x1), y0.min(y1), x0.max(x1), y0.max(y1))
+    };
+    let d4_section = |s: &Section, op: u8| -> Section {
+        let Span::Axis {
+            axis,
+            at,
+            low,
+            high,
+        } = s.span
+        else {
+            panic!("axis section expected");
+        };
+        let (mut ax_cur, mut at_cur, mut lo_cur, mut hi_cur) = (axis, at, low, high);
+        if (op & 4) != 0 {
+            match ax_cur {
+                Axis::X => at_cur = -at_cur,
+                Axis::Y => (lo_cur, hi_cur) = (-hi_cur, -lo_cur),
+            }
+        }
+        for _ in 0..(op & 3) {
+            // 90-degree CCW rotation: (x, y) -> (-y, x).
+            (ax_cur, at_cur, lo_cur, hi_cur) = match ax_cur {
+                Axis::X => (Axis::Y, at_cur, -hi_cur, -lo_cur),
+                Axis::Y => (Axis::X, -at_cur, lo_cur, hi_cur),
+            };
+        }
+        ax(ax_cur, at_cur, lo_cur, hi_cur)
+    };
+
+    // 1. Redundant rectangle extending past one end of the section span:
+    //    reflecting x -> -x must spend identical operations and refuse at
+    //    the exact same budget.
+    let redundant_rects = [rect(-1, 0, 11, 1), rect(-2, 0, 5, 1)];
+    let redundant_secs = [ax(Axis::X, 0.0, 0, 1), ax(Axis::X, 10.0, 0, 1)];
+
+    // 2. Asymmetric multi-axis fixture mixing X and Y sections of different
+    //    counts plus overlapping and overhanging rectangles.
+    let multi_rects = [
+        rect(-3, 0, 14, 2),
+        rect(-5, 0, 7, 1),
+        rect(2, -4, 6, 12),
+        rect(2, 3, 5, 15),
+    ];
+    let multi_secs = [
+        ax(Axis::X, 0.0, 0, 2),
+        ax(Axis::X, 6.0, 0, 1),
+        ax(Axis::X, 12.0, 0, 2),
+        ax(Axis::Y, 1.0, 2, 6),
+        ax(Axis::Y, 9.0, 2, 5),
+    ];
+
+    for (name, base_rects, base_secs) in [
+        (
+            "redundant_overhang",
+            redundant_rects.as_slice(),
+            redundant_secs.as_slice(),
+        ),
+        (
+            "asymmetric_multi_axis",
+            multi_rects.as_slice(),
+            multi_secs.as_slice(),
+        ),
+    ] {
+        let mut expected_cost = None;
+        let mut expected_groups: Option<Vec<Vec<usize>>> = None;
+        let ks: Vec<usize> = (0..base_secs.len()).collect();
+        for op in 0..8u8 {
+            let shapes: Vec<crate::Shape> = base_rects
+                .iter()
+                .map(|&r| crate::Shape {
+                    layer: "m1".into(),
+                    rect: d4_rect(r, op),
+                    net: "a".into(),
+                })
+                .collect();
+            let cell = Cell {
+                shapes,
+                pins: Vec::new(),
+                faces: Vec::new(),
+            };
+            let net = Network {
+                net: "a".to_string(),
+                shapes: vec![("m1".to_string(), (0..cell.shapes.len()).collect())],
+                sections: base_secs.iter().map(|s| d4_section(s, op)).collect(),
+                ..Default::default()
+            };
+            let drawn = Drawn::of(&net, &cell, &[]);
+            let (mut groups, rem) =
+                wires_with_budget_and_remaining(&net, &ks, &drawn, MOST_WIRE_GROUP_OPS)
+                    .expect("grouping must fit default budget");
+            for g in &mut groups {
+                g.sort_unstable();
+            }
+            groups.sort_unstable();
+            let used = MOST_WIRE_GROUP_OPS - rem;
+            match expected_cost {
+                None => {
+                    expected_cost = Some(used);
+                    expected_groups = Some(groups);
+                }
+                Some(exp) => {
+                    assert_eq!(
+                        used, exp,
+                        "{name}: op cost drifted at D_4 op={op}: got {used}, expected {exp}"
+                    );
+                    assert_eq!(
+                        groups,
+                        *expected_groups.as_ref().unwrap(),
+                        "{name}: grouped components drifted at D_4 op={op}"
+                    );
+                }
+            }
+            assert!(
+                wires_with_budget(&net, &ks, &drawn, used).is_ok(),
+                "{name}: exact budget {used} must succeed at D_4 op={op}"
+            );
+            let err = wires_with_budget(&net, &ks, &drawn, used - 1)
+                .expect_err("budget - 1 must refuse in every D_4 orientation");
+            assert!(
+                matches!(err, Raised::Memory(ref msg) if msg.contains("operation budget")),
+                "{name}: unexpected refusal at D_4 op={op}: {err:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn wire_grouping_preserves_exact_longitudinal_coord_past_2_53() {
+    let shift: i64 = 1i64 << 54;
+    let exact_sec = |floor: i128, rem: u128, den: u128, low: i64, high: i64| Section {
+        layer: "m1".to_string(),
+        span: Span::Axis {
+            axis: Axis::X,
+            at: (floor as f64) + (rem as f64) / (den as f64),
+            low,
+            high,
+        },
+        exact_at: Some(crate::mesh::ExactWorldCoord { floor, rem, den }),
+    };
+
+    // 1. Two metal bars [-16, 0] and [1, 16] separated by a 1 nm gap with
+    //    sections at x = -1 and x = 1.5: translating by 2^54 nm collapses both
+    //    `f64` `at` coordinates to the same float, yet exact coordinates keep
+    //    them in two separate wires and preserve exact `crosses` predicates.
+    let s_neg1_shifted = exact_sec(i128::from(shift - 1), 0, 1, 0, 4);
+    let s_pos1p5_shifted = exact_sec(i128::from(shift + 1), 1, 2, 0, 4);
+    let Span::Axis { at: at_a, .. } = s_neg1_shifted.span else {
+        unreachable!()
+    };
+    let Span::Axis { at: at_b, .. } = s_pos1p5_shifted.span else {
+        unreachable!()
+    };
+    assert_eq!(at_a, at_b, "f64 coordinates must collide at 2^54 nm");
+
+    for offset in [0i64, shift] {
+        let left_bar = rect(offset - 16, 0, offset, 4);
+        let right_bar = rect(offset + 1, 0, offset + 16, 4);
+        let cell = Cell {
+            shapes: vec![
+                crate::Shape {
+                    layer: "m1".into(),
+                    rect: left_bar,
+                    net: "a".into(),
+                },
+                crate::Shape {
+                    layer: "m1".into(),
+                    rect: right_bar,
+                    net: "a".into(),
+                },
+            ],
+            pins: Vec::new(),
+            faces: Vec::new(),
+        };
+        let sec0 = exact_sec(i128::from(offset - 1), 0, 1, 0, 4);
+        let sec1 = exact_sec(i128::from(offset + 1), 1, 2, 0, 4);
+        assert!(crosses(&sec0, &left_bar) && !crosses(&sec0, &right_bar));
+        assert!(!crosses(&sec1, &left_bar) && crosses(&sec1, &right_bar));
+        let net = Network {
+            net: "a".to_string(),
+            shapes: vec![("m1".to_string(), vec![0, 1])],
+            sections: vec![sec0, sec1],
+            ..Default::default()
+        };
+        let drawn = Drawn::of(&net, &cell, &[]);
+        let groups = wires(&net, &[0, 1], &drawn).expect("wires");
+        assert_eq!(
+            groups,
+            vec![vec![0], vec![1]],
+            "offset={offset}: separated bars must stay in two distinct wires"
+        );
+    }
+
+    // 2. Redundant rectangle ending at x = -7 with sections at x = -7, 2, 11:
+    //    translating by 2^54 nm rounds `2^54 - 7` down to `2^54 - 8` in f64,
+    //    yet exact coordinates exclude the redundant rectangle and spend the
+    //    exact same operation budget at offset 0 and offset 2^54.
+    let mut costs = Vec::new();
+    for offset in [0i64, shift] {
+        let cell = Cell {
+            shapes: vec![
+                crate::Shape {
+                    layer: "m1".into(),
+                    rect: rect(offset - 20, 0, offset - 7, 4),
+                    net: "a".into(),
+                },
+                crate::Shape {
+                    layer: "m1".into(),
+                    rect: rect(offset - 7, 0, offset + 20, 4),
+                    net: "a".into(),
+                },
+            ],
+            pins: Vec::new(),
+            faces: Vec::new(),
+        };
+        let net = Network {
+            net: "a".to_string(),
+            shapes: vec![("m1".to_string(), vec![0, 1])],
+            sections: vec![
+                exact_sec(i128::from(offset - 7), 0, 1, 0, 4),
+                exact_sec(i128::from(offset + 2), 0, 1, 0, 4),
+                exact_sec(i128::from(offset + 11), 0, 1, 0, 4),
+            ],
+            ..Default::default()
+        };
+        let drawn = Drawn::of(&net, &cell, &[]);
+        let (groups, rem) =
+            wires_with_budget_and_remaining(&net, &[0, 1, 2], &drawn, MOST_WIRE_GROUP_OPS)
+                .expect("wires");
+        assert_eq!(groups, vec![vec![0, 1, 2]]);
+        costs.push(MOST_WIRE_GROUP_OPS - rem);
+    }
+    assert_eq!(
+        costs[0], costs[1],
+        "wire-grouping op budget must stay invariant across 2^54 nm translation"
+    );
+
+    // 3. End-to-end meshed network across a 1 nm gap translated by 2^54 nm
+    //    propagates `Run.exact_at -> Section.exact_at -> wires()` without
+    //    merging across the gap.
+    let mut rules = Rules {
+        wires: vec!["m1".to_string()],
+        ..Default::default()
+    };
+    rules.min_width_nm.insert("m1".to_string(), 4);
+    let mut group_counts = Vec::new();
+    for offset in [0i64, shift] {
+        let cell = Cell {
+            shapes: vec![
+                crate::Shape {
+                    layer: "m1".into(),
+                    rect: rect(offset - 16, 0, offset, 4),
+                    net: "a".into(),
+                },
+                crate::Shape {
+                    layer: "m1".into(),
+                    rect: rect(offset + 1, 0, offset + 16, 4),
+                    net: "a".into(),
+                },
+            ],
+            pins: Vec::new(),
+            faces: Vec::new(),
+        };
+        let nets = crate::networks(&cell, &rules, crate::MeshSize::UNIT, 3.0, None)
+            .expect("build shifted bars");
+        let net = &nets[0];
+        let x_ks: Vec<usize> = (0..net.sections.len())
+            .filter(|&k| matches!(net.sections[k].span, Span::Axis { axis: Axis::X, .. }))
+            .collect();
+        assert!(x_ks.len() >= 2);
+        let drawn = Drawn::of(net, &cell, &[]);
+        let groups = wires(net, &x_ks, &drawn).expect("wires");
+        group_counts.push(groups.len());
+    }
+    assert_eq!(group_counts, vec![2, 2]);
+
+    // 4. Zero operation budget refuses immediately before setup allocations.
+    let zero_net = Network {
+        net: "a".to_string(),
+        shapes: vec![("m1".to_string(), Vec::new())],
+        sections: vec![exact_sec(0, 0, 1, 0, 4), exact_sec(10, 0, 1, 0, 4)],
+        ..Default::default()
+    };
+    let zero_cell = Cell::default();
+    let zero_drawn = Drawn::of(&zero_net, &zero_cell, &[]);
+    assert!(matches!(
+        wires_with_budget(&zero_net, &[0, 1], &zero_drawn, 0),
+        Err(Raised::Memory(ref msg)) if msg.contains("operation budget")
+    ));
+
+    // 5. Mutating a meshed section's span via `set_span` clears any cached
+    //    exact coordinate so `middle()`, `crosses()`, and `wires()` stay
+    //    synchronized.
+    let mut edited = exact_sec(4, 0, 1, 0, 4);
+    assert_eq!(edited.middle().0, 4.0);
+    edited.set_span(Span::Axis {
+        axis: Axis::X,
+        at: 12.0,
+        low: 0,
+        high: 4,
+    });
+    assert_eq!(edited.middle().0, 12.0);
+    let bar_left = rect(0, 0, 8, 4);
+    let bar_right = rect(10, 0, 16, 4);
+    assert!(!crosses(&edited, &bar_left));
+    assert!(crosses(&edited, &bar_right));
+    let edit_cell = Cell {
+        shapes: vec![
+            crate::Shape {
+                layer: "m1".into(),
+                rect: bar_left,
+                net: "a".into(),
+            },
+            crate::Shape {
+                layer: "m1".into(),
+                rect: bar_right,
+                net: "a".into(),
+            },
+        ],
+        pins: Vec::new(),
+        faces: Vec::new(),
+    };
+    let edit_net = Network {
+        net: "a".to_string(),
+        shapes: vec![("m1".to_string(), vec![0, 1])],
+        sections: vec![edited, exact_sec(4, 0, 1, 0, 4), exact_sec(14, 0, 1, 0, 4)],
+        ..Default::default()
+    };
+    let edit_drawn = Drawn::of(&edit_net, &edit_cell, &[]);
+    let edit_groups = wires(&edit_net, &[0, 1, 2], &edit_drawn).expect("wires");
+    assert_eq!(edit_groups, vec![vec![0, 2], vec![1]]);
+}
+
+#[test]
+fn hand_constructed_sections_preserve_sub_ulp_reflection_symmetry_and_run_new() {
+    let p54 = 2.0_f64.powi(-54);
+    let p55 = 2.0_f64.powi(-55);
+    assert!(LongCoord::from_f64(-p54) < LongCoord::from_f64(-p55));
+    assert!(LongCoord::from_f64(-p55) < LongCoord::from_f64(0.0));
+    assert!(LongCoord::from_f64(0.0) < LongCoord::from_f64(p55));
+    assert!(LongCoord::from_f64(p55) < LongCoord::from_f64(p54));
+
+    // Exact cross-variant ordering (`Exact`, `FloatBits`, `OneMinusFloatBits`),
+    // including the Sterbenz boundary `1 - 2^-53` vs `2^-54`.
+    let one_m53 = 1.0_f64 - 2.0_f64.powi(-53);
+    assert!(
+        LongFrac::FloatBits(one_m53.to_bits()) < LongFrac::OneMinusFloatBits(p54.to_bits()),
+        "1 - 2^-53 must compare strictly less than 1 - 2^-54"
+    );
+    assert_eq!(
+        LongFrac::FloatBits(one_m53.to_bits()),
+        LongFrac::OneMinusFloatBits(2.0_f64.powi(-53).to_bits())
+    );
+    assert_eq!(
+        LongCoord::from_f64(-3.25),
+        LongCoord {
+            floor: -4,
+            frac: LongFrac::Exact { rem: 3, den: 4 },
+        }
+    );
+    assert!(LongCoord::from_f64(-f64::MIN_POSITIVE) < LongCoord::from_f64(0.0));
+    assert!(LongCoord::from_f64(-f64::from_bits(1)) < LongCoord::from_f64(0.0));
+
+    // Two `Section::new` spans at `-2^-54` and `-2^-55` stay distinct and
+    // unjoined with empty drawn metal, matching their reflections `+2^-54` and
+    // `+2^-55` (and matching spans supplied via `set_span`).
+    let empty_cell = Cell::default();
+    for (a, b) in [(-p54, -p55), (p54, p55)] {
+        let s0 = Section::new(
+            "m1",
+            Span::Axis {
+                axis: Axis::X,
+                at: a,
+                low: 0,
+                high: 1,
+            },
+        );
+        let mut s1 = Section::new(
+            "m1",
+            Span::Axis {
+                axis: Axis::X,
+                at: 99.0,
+                low: 0,
+                high: 1,
+            },
+        );
+        s1.set_span(Span::Axis {
+            axis: Axis::X,
+            at: b,
+            low: 0,
+            high: 1,
+        });
+        let net = Network {
+            net: "a".to_string(),
+            shapes: vec![("m1".to_string(), Vec::new())],
+            sections: vec![s0, s1],
+            ..Default::default()
+        };
+        let drawn = Drawn::of(&net, &empty_cell, &[]);
+        let groups = wires(&net, &[0, 1], &drawn).expect("wires");
+        assert_eq!(
+            groups.len(),
+            2,
+            "sections at {a:e} and {b:e} must remain distinct"
+        );
+    }
+
+    // Public `Run::new` constructs a run cleanly and `set_span` updates it.
+    let initial_span = Span::Axis {
+        axis: Axis::X,
+        at: 1.5,
+        low: 0,
+        high: 4,
+    };
+    let mut run = crate::mesh::Run::new(initial_span, vec![(0, 1)]);
+    assert_eq!(run.span(), initial_span);
+    assert_eq!(run.faces, vec![(0, 1)]);
+    let next_span = Span::Axis {
+        axis: Axis::Y,
+        at: -p54,
+        low: 0,
+        high: 4,
+    };
+    run.set_span(next_span);
+    assert_eq!(run.span(), next_span);
 }

@@ -1,24 +1,17 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Compact static 2D BVHs over rounded float rectangles (`RectTree`,
-//! `LazyRectTree`) and merged electrical nodes (`SpecialTree`) used for
-//! budgeted obstacle and straddling-node queries during diagonal pruning and
-//! finalization.
+//! Compact static `D_4`-symmetric 2D BVH over merged electrical nodes
+//! (`SpecialTree`) in piece-local coordinates for budgeted overlap queries
+//! during diagonal finalization.
 
-use geometry::Rect;
-
+use super::coords::{CoordSpace, LocalDiagLine};
+use super::strip_bvh::partition_symmetric_f64;
 use super::{DiagonalBudget, SpecialNode};
 use crate::Raised;
-use crate::exact::bvh_build_steps;
+use crate::exact::symmetric_bvh_build_steps;
 
-/// Whether closed float rectangles `a` and `b` share any point.
-pub(super) fn rects_touch_f64(a: &[f64; 4], b: &[f64; 4]) -> bool {
-    a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3]
-}
-
-/// Bounding union of two float rectangles.
-pub(super) fn rect_union_f64(a: &[f64; 4], b: &[f64; 4]) -> [f64; 4] {
+fn box_union_f64(a: &[f64; 4], b: &[f64; 4]) -> [f64; 4] {
     [
         a[0].min(b[0]),
         a[1].min(b[1]),
@@ -27,390 +20,212 @@ pub(super) fn rect_union_f64(a: &[f64; 4], b: &[f64; 4]) -> [f64; 4] {
     ]
 }
 
-/// Whether half-open rectangles `[a.x0, a.x1) x [a.y0, a.y1)` and
-/// `[b.x0, b.x1) x [b.y0, b.y1)` have non-empty intersection.
-pub(super) fn rects_overlap(a: &Rect, b: &Rect) -> bool {
-    a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1
+fn special_bvh_box(spec: &SpecialNode, space: &CoordSpace) -> [f64; 4] {
+    let mut b = spec.centered_box;
+    for &(wx2, wy2) in &spec.pins {
+        let px = space.doubled_world_to_centered_f64(wx2, true);
+        let py = space.doubled_world_to_centered_f64(wy2, false);
+        b[0] = b[0].min(px);
+        b[1] = b[1].min(py);
+        b[2] = b[2].max(px);
+        b[3] = b[3].max(py);
+    }
+    b
 }
 
-/// Exact union of two `Rect`s.
-pub(super) fn rect_union(a: &Rect, b: &Rect) -> Rect {
-    Rect {
-        x0: a.x0.min(b.x0),
-        y0: a.y0.min(b.y0),
-        x1: a.x1.max(b.x1),
-        y1: a.y1.max(b.y1),
-    }
+fn special_centered_key(b: [f64; 4]) -> [f64; 4] {
+    [b[0] + b[2], b[1] + b[3], b[2] - b[0], b[3] - b[1]]
 }
 
-/// Compact static 2D BVH over rounded mesh rectangles for fast closed-touch
-/// queries without fixed-size grid bucket explosions on arbitrarily large
-/// rectangles.
-pub(super) struct RectTree {
-    nodes: Vec<RectTreeNode>,
-}
-
-struct RectTreeNode {
-    bbox: [f64; 4],
-    left: usize,
-    right: usize,
-    /// `usize::MAX` for internal nodes, otherwise the stored item value.
-    item: usize,
-}
-
-impl RectTree {
-    pub(super) fn build_precharged(mut items: Vec<([f64; 4], usize)>) -> Self {
-        let mut nodes = Vec::with_capacity(items.len().saturating_mul(2));
-        if !items.is_empty() {
-            Self::build_slice(&mut items, &mut nodes, 0);
-        }
-        Self { nodes }
-    }
-
-    fn build_slice(
-        items: &mut [([f64; 4], usize)],
-        nodes: &mut Vec<RectTreeNode>,
-        depth: usize,
-    ) -> usize {
-        if items.len() == 1 {
-            let idx = nodes.len();
-            nodes.push(RectTreeNode {
-                bbox: items[0].0,
-                left: 0,
-                right: 0,
-                item: items[0].1,
-            });
-            return idx;
-        }
-        let mut bbox = items[0].0;
-        for &(r, _) in &items[1..] {
-            bbox = rect_union_f64(&bbox, &r);
-        }
-        let split_x = depth.is_multiple_of(2);
-        let mid = items.len() / 2;
-        items.select_nth_unstable_by(mid, |a, b| {
-            let ka = if split_x {
-                a.0[0] + a.0[2]
-            } else {
-                a.0[1] + a.0[3]
-            };
-            let kb = if split_x {
-                b.0[0] + b.0[2]
-            } else {
-                b.0[1] + b.0[3]
-            };
-            ka.total_cmp(&kb)
-        });
-        let idx = nodes.len();
-        nodes.push(RectTreeNode {
-            bbox,
-            left: 0,
-            right: 0,
-            item: usize::MAX,
-        });
-        let (l, r) = items.split_at_mut(mid);
-        let left = Self::build_slice(l, nodes, depth + 1);
-        let right = Self::build_slice(r, nodes, depth + 1);
-        nodes[idx].left = left;
-        nodes[idx].right = right;
-        idx
-    }
-
-    pub(super) fn any_touches(
-        &self,
-        query: &[f64; 4],
-        budget: &mut DiagonalBudget,
-    ) -> Result<bool, Raised> {
-        if self.nodes.is_empty() {
-            return Ok(false);
-        }
-        let mut stack = vec![0usize];
-        while let Some(idx) = stack.pop() {
-            budget.take_step()?;
-            let node = &self.nodes[idx];
-            if !rects_touch_f64(&node.bbox, query) {
-                continue;
-            }
-            if node.item != usize::MAX {
-                return Ok(true);
-            }
-            stack.push(node.left);
-            stack.push(node.right);
-        }
-        Ok(false)
-    }
-}
-
-/// Lazily constructed static 2D BVH over rounded mesh rectangles. Checks and
-/// charges both collection and BVH build steps against `DiagonalBudget` before
-/// allocating either the item or node buffers.
-type LazyRectSource<'a> = Box<dyn FnOnce() -> Vec<[f64; 4]> + 'a>;
-
-pub(crate) struct LazyRectTree<'a> {
-    count: usize,
-    source: Option<LazyRectSource<'a>>,
-    tree: Option<RectTree>,
-}
-
-impl<'a> LazyRectTree<'a> {
-    pub(crate) fn empty() -> Self {
-        Self {
-            count: 0,
-            source: None,
-            tree: Some(RectTree { nodes: Vec::new() }),
-        }
-    }
-
-    #[cfg(test)]
-    pub(crate) fn from_rects(rects: Vec<[f64; 4]>) -> Self {
-        let count = rects.len();
-        Self::lazy(count, move || rects)
-    }
-
-    pub(crate) fn lazy(count: usize, source: impl FnOnce() -> Vec<[f64; 4]> + 'a) -> Self {
-        Self {
-            count,
-            source: Some(Box::new(source)),
-            tree: None,
-        }
-    }
-
-    pub(crate) fn any_touches(
-        &mut self,
-        query: &[f64; 4],
-        budget: &mut DiagonalBudget,
-    ) -> Result<bool, Raised> {
-        if self.tree.is_none() {
-            let needed = self.count.saturating_add(bvh_build_steps(self.count));
-            budget.take_steps(needed)?;
-            let rects = self.source.take().expect("initialized once")();
-            debug_assert_eq!(rects.len(), self.count);
-            let tree = RectTree::build_precharged(
-                rects.into_iter().enumerate().map(|(i, r)| (r, i)).collect(),
-            );
-            self.tree = Some(tree);
-        }
-        self.tree
-            .as_ref()
-            .expect("built")
-            .any_touches(query, budget)
-    }
-}
-
-/// Static 2D BVH over `SpecialNode`s storing each subtree's block-index bbox,
-/// cell-coordinate bbox, and whether any special in the subtree holds a pin,
-/// enabling `O(log S)` subtree-pruned split checks on rails with many contacts.
+/// Static `D_4`-symmetric 2D BVH over piece-local `SpecialNode` bounding boxes
+/// (extended with any merged pin coordinates so diagonal line-straddling
+/// pruning never misses a pin-driven flip).
 pub(super) struct SpecialTree {
-    pub(super) nodes: Vec<SpecialTreeNode>,
+    nodes: Vec<SpecialTreeNode>,
+    child_pool: Vec<usize>,
+    leaf_items: Vec<usize>,
 }
 
-pub(super) struct SpecialTreeNode {
-    pub(super) bbox: Rect,
-    pub(super) cell_bbox: [f64; 4],
-    pub(super) any_pin: bool,
-    pub(super) left: usize,
-    pub(super) right: usize,
-    pub(super) item: usize,
+struct SpecialTreeNode {
+    bbox: [f64; 4],
+    start: u32,
+    len: u32,
+    is_leaf: bool,
 }
 
 impl SpecialTree {
     pub(super) fn build(
         specials: &[SpecialNode],
+        space: &CoordSpace,
         budget: &mut DiagonalBudget,
     ) -> Result<Self, Raised> {
-        budget.take_steps(bvh_build_steps(specials.len()))?;
-        let mut items: Vec<(Rect, [f64; 4], bool, usize)> = specials
+        budget.take_steps(symmetric_bvh_build_steps(specials.len()))?;
+        let mut items: Vec<([f64; 4], [f64; 4], usize)> = specials
             .iter()
             .enumerate()
             .map(|(idx, s)| {
-                (
-                    Rect {
-                        x0: s.i_min as i64,
-                        y0: s.j_min as i64,
-                        x1: (s.i_max + 1) as i64,
-                        y1: (s.j_max + 1) as i64,
-                    },
-                    s.bbox,
-                    !s.pin_points.is_empty(),
-                    idx,
-                )
+                let b = special_bvh_box(s, space);
+                (b, special_centered_key(b), idx)
             })
             .collect();
         let mut nodes = Vec::with_capacity(items.len().saturating_mul(2));
+        let mut child_pool = Vec::with_capacity(items.len().saturating_mul(2));
+        let mut leaf_items = Vec::with_capacity(items.len());
         if !items.is_empty() {
-            Self::build_slice(&mut items, &mut nodes, 0);
+            Self::build_slice(&mut items, &mut nodes, &mut child_pool, &mut leaf_items);
         }
-        Ok(Self { nodes })
+        Ok(Self {
+            nodes,
+            child_pool,
+            leaf_items,
+        })
     }
 
     fn build_slice(
-        items: &mut [(Rect, [f64; 4], bool, usize)],
+        items: &mut [([f64; 4], [f64; 4], usize)],
         nodes: &mut Vec<SpecialTreeNode>,
-        depth: usize,
+        child_pool: &mut Vec<usize>,
+        leaf_items: &mut Vec<usize>,
     ) -> usize {
-        if items.len() == 1 {
-            let (bbox, cell_bbox, any_pin, item) = items[0];
+        let mut bbox = items[0].0;
+        for &(r, _, _) in &items[1..] {
+            bbox = box_union_f64(&bbox, &r);
+        }
+        let (ranges, n_ranges) = if items.len() <= 1 {
+            let mut r = [(0usize, 0usize); 9];
+            r[0] = (0, items.len());
+            (r, 1)
+        } else {
+            partition_symmetric_f64(items, |it| it.1)
+        };
+        if n_ranges <= 1 {
+            let start = leaf_items.len() as u32;
+            for &(_, _, item) in items.iter() {
+                leaf_items.push(item);
+            }
             let idx = nodes.len();
             nodes.push(SpecialTreeNode {
                 bbox,
-                cell_bbox,
-                any_pin,
-                left: 0,
-                right: 0,
-                item,
+                start,
+                len: items.len() as u32,
+                is_leaf: true,
             });
             return idx;
         }
-        let (mut bbox, mut cell_bbox, mut any_pin, _) = items[0];
-        for &(r, cb, pin, _) in &items[1..] {
-            bbox = rect_union(&bbox, &r);
-            cell_bbox[0] = cell_bbox[0].min(cb[0]);
-            cell_bbox[1] = cell_bbox[1].min(cb[1]);
-            cell_bbox[2] = cell_bbox[2].max(cb[2]);
-            cell_bbox[3] = cell_bbox[3].max(cb[3]);
-            any_pin |= pin;
-        }
-        let split_x = depth.is_multiple_of(2);
-        let mid = items.len() / 2;
-        items.select_nth_unstable_by(mid, |a, b| {
-            let ka = if split_x {
-                i128::from(a.0.x0) + i128::from(a.0.x1)
-            } else {
-                i128::from(a.0.y0) + i128::from(a.0.y1)
-            };
-            let kb = if split_x {
-                i128::from(b.0.x0) + i128::from(b.0.x1)
-            } else {
-                i128::from(b.0.y0) + i128::from(b.0.y1)
-            };
-            ka.cmp(&kb)
-        });
         let idx = nodes.len();
         nodes.push(SpecialTreeNode {
             bbox,
-            cell_bbox,
-            any_pin,
-            left: 0,
-            right: 0,
-            item: usize::MAX,
+            start: 0,
+            len: 0,
+            is_leaf: false,
         });
-        let (l, r) = items.split_at_mut(mid);
-        let left = Self::build_slice(l, nodes, depth + 1);
-        let right = Self::build_slice(r, nodes, depth + 1);
-        nodes[idx].left = left;
-        nodes[idx].right = right;
+        let mut children = [0usize; 9];
+        for (ci, &(lo, hi)) in ranges[..n_ranges].iter().enumerate() {
+            children[ci] = Self::build_slice(&mut items[lo..hi], nodes, child_pool, leaf_items);
+        }
+        let start = child_pool.len() as u32;
+        child_pool.extend_from_slice(&children[..n_ranges]);
+        nodes[idx].start = start;
+        nodes[idx].len = n_ranges as u32;
         idx
     }
 
-    pub(super) fn collect_overlapping(
+    pub(super) fn collect_overlapping_diagonal_line(
         &self,
-        query: &Rect,
+        line: &LocalDiagLine,
         out: &mut Vec<usize>,
         budget: &mut DiagonalBudget,
     ) -> Result<(), Raised> {
         if self.nodes.is_empty() {
             return Ok(());
         }
-        let mut stack = vec![0usize];
+        let mut stack = Vec::with_capacity(64);
+        stack.push(0usize);
         while let Some(idx) = stack.pop() {
             budget.take_step()?;
             let node = &self.nodes[idx];
-            if !rects_overlap(&node.bbox, query) {
+            if !line.box_may_cross(&node.bbox) {
                 continue;
             }
-            if node.item != usize::MAX {
-                out.push(node.item);
+            if node.is_leaf {
+                let items = &self.leaf_items[node.start as usize..(node.start + node.len) as usize];
+                budget.take_steps(items.len().saturating_sub(1))?;
+                out.extend_from_slice(items);
             } else {
-                stack.push(node.left);
-                stack.push(node.right);
+                let children =
+                    &self.child_pool[node.start as usize..(node.start + node.len) as usize];
+                for &child in children.iter().rev() {
+                    stack.push(child);
+                }
             }
         }
         Ok(())
     }
+}
 
-    /// Collects every special overlapping `box_query` that could possibly have
-    /// exterior cells, pin points, or cells on both sides of the diagonal line
-    /// `eval_point == 0`. Skips entire pin-free subtrees wholly inside
-    /// `box_query` whose `cell_bbox` lies strictly on one side of the diagonal,
-    /// since every cell in such a subtree has `delta == 0`.
-    pub(super) fn collect_straddling(
-        &self,
-        box_query: &Rect,
-        rising: bool,
-        eval_point: &impl Fn(f64, f64) -> f64,
-        out: &mut Vec<usize>,
-        budget: &mut DiagonalBudget,
-    ) -> Result<(), Raised> {
-        if self.nodes.is_empty() {
-            return Ok(());
-        }
-        let mut stack = vec![0usize];
-        while let Some(idx) = stack.pop() {
-            budget.take_step()?;
-            let node = &self.nodes[idx];
-            if !rects_overlap(&node.bbox, box_query) {
-                continue;
-            }
-            let wholly_in_b = box_query.x0 <= node.bbox.x0
-                && node.bbox.x1 <= box_query.x1
-                && box_query.y0 <= node.bbox.y0
-                && node.bbox.y1 <= box_query.y1;
-            if !node.any_pin && wholly_in_b {
-                let c = node.cell_bbox;
-                let all_low = if rising {
-                    eval_point(c[2], c[1]) <= 0.0
-                } else {
-                    eval_point(c[2], c[3]) <= 0.0
-                };
-                let all_high = if rising {
-                    eval_point(c[0], c[3]) > 0.0
-                } else {
-                    eval_point(c[0], c[1]) > 0.0
-                };
-                if all_low || all_high {
-                    continue;
-                }
-            }
-            if node.item != usize::MAX {
-                out.push(node.item);
-            } else {
-                stack.push(node.left);
-                stack.push(node.right);
-            }
-        }
-        Ok(())
-    }
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Rect;
+    use crate::exact::{bvh_build_steps, symmetric_bvh_build_steps};
+    use crate::mesh::coords::ExactCoord;
 
-    pub(super) fn collect_up_to(
-        &self,
-        query: &Rect,
-        limit: usize,
-        out: &mut Vec<usize>,
-        budget: &mut DiagonalBudget,
-        mut keep: impl FnMut(usize, &mut DiagonalBudget) -> Result<bool, Raised>,
-    ) -> Result<(), Raised> {
-        if self.nodes.is_empty() || out.len() >= limit {
-            return Ok(());
-        }
-        let mut stack = vec![0usize];
-        while let Some(idx) = stack.pop() {
-            budget.take_step()?;
-            let node = &self.nodes[idx];
-            if !rects_overlap(&node.bbox, query) {
-                continue;
-            }
-            if node.item != usize::MAX {
-                if !out.contains(&node.item) && keep(node.item, budget)? {
-                    out.push(node.item);
-                    if out.len() >= limit {
-                        return Ok(());
-                    }
+    /// `SpecialTree::build` must charge `symmetric_bvh_build_steps` (covering
+    /// all bbox, spread, median-selection, bucket-count, copy, and
+    /// redistribution passes) before building the tree.
+    #[test]
+    fn special_tree_build_charges_full_symmetric_bvh_work() {
+        let n = 32usize;
+        let bound = Rect {
+            x0: 0,
+            y0: 0,
+            x1: (n * 4) as i64,
+            y1: 4,
+        };
+        let space = CoordSpace::new_exact(bound, 2);
+        let cx = (n * 2) as f64;
+        let cy = 2.0f64;
+        let specials: Vec<SpecialNode> = (0..n)
+            .map(|i| {
+                let x0 = (i * 4) as i128;
+                let x1 = x0 + 2;
+                let cb = [x0 as f64 - cx, -cy, x1 as f64 - cx, 2.0 - cy];
+                SpecialNode {
+                    root: i,
+                    cells: vec![i],
+                    centered_box: cb,
+                    exact_box: [
+                        ExactCoord::from_int(x0),
+                        ExactCoord::from_int(0),
+                        ExactCoord::from_int(x1),
+                        ExactCoord::from_int(2),
+                    ],
+                    pins: Vec::new(),
                 }
-            } else {
-                stack.push(node.left);
-                stack.push(node.right);
-            }
+            })
+            .collect();
+
+        let exact_cost = symmetric_bvh_build_steps(n);
+        assert!(exact_cost > bvh_build_steps(n) * 10);
+        for short in [bvh_build_steps(n), 578, exact_cost - 1] {
+            let mut b = DiagonalBudget {
+                steps_left: short,
+                ..DiagonalBudget::default()
+            };
+            assert!(
+                matches!(
+                    SpecialTree::build(&specials, &space, &mut b),
+                    Err(Raised::Memory(_))
+                ),
+                "steps_left={short} must refuse before building SpecialTree"
+            );
         }
-        Ok(())
+        let mut exact_b = DiagonalBudget {
+            steps_left: exact_cost,
+            ..DiagonalBudget::default()
+        };
+        let tree = SpecialTree::build(&specials, &space, &mut exact_b).expect("exact budget");
+        assert_eq!(exact_b.steps_left, 0);
+        assert!(!tree.nodes.is_empty());
     }
 }

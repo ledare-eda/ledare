@@ -42,9 +42,10 @@ use em_network::measuring::{
 };
 use em_network::worst::{BatchRecorder, Names, over};
 use em_network::{
-    Cell, Exit, LayerSections, Network, NetworkBudgets, Raised, Rules, Stopped,
+    Cell, Exit, LayerSections, MeshSize, Network, NetworkBudgets, Raised, Rules, Stopped,
     each_network_with_budgets,
 };
+pub use em_network::{MESH_ASPECT, MESH_SIZE};
 use signoff_numpy::sum;
 use tech::{Resistances, Tech};
 
@@ -157,7 +158,7 @@ pub fn measure_poly_entering(
     tech: &Tech,
     states: &[Entering],
     poly: Sheets,
-    size: f64,
+    size: MeshSize,
     aspect: f64,
 ) -> Result<(Vec<Run>, Vec<Problem>), Refused> {
     measure_poly_entering_with_budgets(
@@ -181,7 +182,7 @@ fn measure_poly_entering_with_budgets(
     tech: &Tech,
     states: &[Entering],
     poly: Sheets,
-    size: f64,
+    size: MeshSize,
     aspect: f64,
     budgets: NetworkBudgets,
 ) -> Result<(Vec<Run>, Vec<Problem>), Refused> {
@@ -207,7 +208,7 @@ fn measure_poly_entering_with_options(
     tech: &Tech,
     states: &[Entering],
     poly: Sheets,
-    size: f64,
+    size: MeshSize,
     aspect: f64,
     budgets: NetworkBudgets,
     options: SolveOptions,
@@ -1045,9 +1046,11 @@ fn carried(into: &[Vec<f64>], j: usize) -> f64 {
 /// face's sign is negative), as SciPy's CSR of poly.py's triplets stored them
 /// (poly.py's `_averaging`): of a run, the spread along it of each side's
 /// potential, the cells at its ends among them, is its drop between its ends.
-/// For a diagonal cross-section whose `section_ends` are recorded on `network`,
-/// uses its fixed physical overlap-box boundary averages so the drop across a
-/// diagonal-only run stays invariant under mesh refinement.
+/// For a cross-section whose `section_ends` are recorded on `network` (fixed-
+/// offset `x_c ± d` sampling lines for orthogonal sections and fixed physical
+/// overlap-box open-port averages for diagonal sections), uses those
+/// length-weighted potential averages so the voltage drop across a run stays
+/// consistent across collinear/coboundary transitions and mesh refinement.
 /// A cross-section of no face is Python's ZeroDivisionError.
 fn averaging(network: &Network, ks: &[usize]) -> Result<(Vec<Row>, Vec<Row>), Raised> {
     // Each cross-section's signed faces, as the crossing's CSR rows hold them,

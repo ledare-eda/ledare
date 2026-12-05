@@ -406,19 +406,19 @@ class MeasureTargetTest(unittest.TestCase):
 
     def test_sky130A_against_ledare_s_estimate_of_pl_10(self) -> None:
         """sky130A's heads against Ledare's estimate of its poly current,
-        GF180MCU's PL.10: the worst run, each head's 0.35 um end where the
-        body meets it, carries about a tenth of the resistor's current, as
-        the head's contacts take the rest, 0.083 of the figure at 0.3 mA
-        (as measured); so 3 mA meets it and 4 mA falls short, in
-        proportion."""
+        GF180MCU's PL.10: the bar contact runs the full 2.00 um length of
+        the 0.35 x 2.08 um head, so the root-clean cross-sections flank the
+        bar along its 2.08 um sides where each 80 nm overhang feeds the
+        contact (80/350 / 2.08 = 0.1099 of the figure per mA); so 7.5 mA
+        meets it (0.824) and 10 mA falls short (1.099), in proportion."""
         ratios = []
-        for amperes, over in ((3e-3, False), (4e-3, True)):
+        for amperes, over in ((7.5e-3, False), (10e-3, True)):
             with self.subTest(amperes=amperes):
                 report = _measured(CURRENTS, read=_made_up(amperes), pdk=SKY130)
                 self.assertEqual(report.error, "")
                 self.assertEqual(report.source, "GF180MCU design manual, 7.7 (PL.10)")
                 for net in report.nets:
-                    self.assertAlmostEqual(net.runs[0].width_um, 0.35)
+                    self.assertAlmostEqual(net.runs[0].width_um, 2.08)
                     self.assertEqual(net.over, over)
                 ratios.append(report.nets[0].ratio)
                 (estimated,) = report.estimated
@@ -426,7 +426,7 @@ class MeasureTargetTest(unittest.TestCase):
                     (estimated.estimate, estimated.held), ("estimated_poly_currents", 2)
                 )
         self.assertAlmostEqual(ratios[1] / ratios[0], 4 / 3, places=6)
-        self.assertAlmostEqual(ratios[0], 0.833, delta=0.01)
+        self.assertAlmostEqual(ratios[0], 0.824, delta=0.01)
 
     def test_an_activity_alone_reads_nothing(self) -> None:
         def nothing(
