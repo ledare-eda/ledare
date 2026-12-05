@@ -290,6 +290,43 @@ fn exhausted_step_budget_fails_collect_specials_and_finalize() {
     assert_eq!(specials.len(), 1);
     assert_eq!(specials[0].cells.len(), n_cells);
     assert_eq!(exact_single.steps_left, 0);
+
+    // With `N` singleton roots and exactly `2 * N` steps, the upfront debit
+    // leaves zero work and `collect_specials` must refuse before allocating or
+    // collecting the `N`-element `roots` vector.
+    let mut b_zero_before_roots = DiagonalBudget {
+        steps_left: 2 * n_cells,
+        ..DiagonalBudget::default()
+    };
+    assert!(matches!(
+        collect_specials(
+            &raw.mesh,
+            0,
+            &mut |n| n,
+            &empty_set,
+            &empty_pins,
+            &mut b_zero_before_roots,
+        ),
+        Err(Raised::Memory(msg)) if msg.contains("steps")
+    ));
+    assert_eq!(b_zero_before_roots.steps_left, 0);
+    let exact_singleton_steps =
+        2 * n_cells + crate::mesh::strip_bvh::sort_step_cost(n_cells) + n_cells;
+    let mut b_exact_singletons = DiagonalBudget {
+        steps_left: exact_singleton_steps,
+        ..DiagonalBudget::default()
+    };
+    let none_special = collect_specials(
+        &raw.mesh,
+        0,
+        &mut |n| n,
+        &empty_set,
+        &empty_pins,
+        &mut b_exact_singletons,
+    )
+    .expect("exact singleton budget");
+    assert!(none_special.is_empty());
+    assert_eq!(b_exact_singletons.steps_left, 0);
 }
 
 /// Poly diagonal boundary-end weights charge `faces_left` cleanly and fail

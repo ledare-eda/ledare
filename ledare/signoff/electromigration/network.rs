@@ -1677,6 +1677,7 @@ fn map_piece_mesh_error<'a>(
         MeshError::Raised(raised) => raised,
         MeshError::Memory(mem) => match mem {
             MeshMemoryError::QuadtreeNodes { .. }
+            | MeshMemoryError::RefinementWork { .. }
             | MeshMemoryError::FeatureWork { .. }
             | MeshMemoryError::ClipWork { .. } => Raised::Memory(format!(
                 "net {net}, layer {layer}: {}",

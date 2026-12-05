@@ -628,7 +628,7 @@ pub(crate) fn initial_no_size_subrects(
     let cap = most.min(MOST_QUADTREE_NODES);
     let map_err = |err: ClipLimit| match err {
         ClipLimit::Cells(counted) => MeshError::Memory(MeshMemoryError::Cells {
-            most,
+            most: cap,
             counted: super::CellCount::from_usize(counted),
             leaves: 0,
             bound: features.bound,
@@ -648,8 +648,7 @@ pub(crate) fn initial_no_size_subrects(
 }
 
 fn isolation_budget_err(features: &PieceFeatures) -> MeshError {
-    MeshError::Memory(MeshMemoryError::QuadtreeNodes {
-        nodes: MOST_QUADTREE_NODES + 1,
+    MeshError::Memory(MeshMemoryError::RefinementWork {
         bound: features.bound,
         shapes: features.shapes_count,
         cuts: features.cuts_count,
@@ -1080,6 +1079,7 @@ fn clip_leaf_bucket(
     features: &PieceFeatures,
     most: usize,
     confirmed_cells: &mut usize,
+    retained_subrects: &mut usize,
     work_left: &mut usize,
     per_leaf: &mut [Vec<SubRectPlan>],
 ) -> Result<(), MeshError> {
@@ -1181,6 +1181,7 @@ fn clip_leaf_bucket(
             }));
         }
         for (li, plans) in pass_plans {
+            *retained_subrects = retained_subrects.saturating_add(plans.len());
             per_leaf[li] = plans;
         }
         *confirmed_cells = next_confirmed;
@@ -1210,6 +1211,7 @@ pub(crate) fn clip_leaf_bucket_retained_len_for_test(
     work_left: &mut usize,
 ) -> (Result<(), MeshError>, usize) {
     let mut confirmed_cells = 0usize;
+    let mut retained_subrects = 0usize;
     let mut per_leaf: Vec<Vec<SubRectPlan>> = (0..qt.leaves.len()).map(|_| Vec::new()).collect();
     let res = clip_leaf_bucket(
         bucket,
@@ -1217,11 +1219,11 @@ pub(crate) fn clip_leaf_bucket_retained_len_for_test(
         features,
         most,
         &mut confirmed_cells,
+        &mut retained_subrects,
         work_left,
         &mut per_leaf,
     );
-    let retained: usize = per_leaf.iter().map(Vec::len).sum();
-    (res, retained)
+    (res, retained_subrects)
 }
 
 fn collect_kept_subrects(
@@ -1245,6 +1247,7 @@ fn collect_kept_subrects(
     order.sort_unstable_by_key(|&(k, _)| k);
     let mut per_leaf: Vec<Vec<SubRectPlan>> = (0..qt.leaves.len()).map(|_| Vec::new()).collect();
     let mut confirmed_cells = 0usize;
+    let mut retained_subrects = 0usize;
     let mut bucket: Vec<usize> = Vec::with_capacity(16);
     let mut idx = 0usize;
     while idx < order.len() {
@@ -1260,17 +1263,17 @@ fn collect_kept_subrects(
             features,
             most,
             &mut confirmed_cells,
+            &mut retained_subrects,
             work_left,
             &mut per_leaf,
         )?;
     }
-    let total_subrects: usize = per_leaf.iter().map(Vec::len).sum();
     charge_clip_work(
         work_left,
-        qt.leaves.len().saturating_add(total_subrects),
+        qt.leaves.len().saturating_add(retained_subrects),
         features,
     )?;
-    let mut kept = Vec::with_capacity(total_subrects);
+    let mut kept = Vec::with_capacity(retained_subrects);
     let mut first_cell = 0usize;
     for plans in per_leaf {
         for plan in plans {

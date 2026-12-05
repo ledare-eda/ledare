@@ -338,6 +338,11 @@ pub(crate) enum MeshMemoryError {
         shapes: usize,
         cuts: usize,
     },
+    RefinementWork {
+        bound: Rect,
+        shapes: usize,
+        cuts: usize,
+    },
     FeatureWork {
         bound: Rect,
         shapes: usize,
@@ -377,6 +382,14 @@ impl MeshMemoryError {
             } => format!(
                 "more than {MOST_QUADTREE_NODES} quadtree nodes in a mesh \
                  (needed at least {nodes}) on piece {bound} ({shapes} shapes, {cuts} cuts)"
+            ),
+            Self::RefinementWork {
+                bound,
+                shapes,
+                cuts,
+            } => format!(
+                "more than {MOST_QUADTREE_NODES} steps refining a mesh \
+                 on piece {bound} ({shapes} shapes, {cuts} cuts)"
             ),
             Self::FeatureWork {
                 bound,
@@ -1035,8 +1048,9 @@ pub(crate) fn collect_specials(
         let root = root_of(first + k);
         by_root.entry(root).or_default().push(k);
     }
+    let n_roots = by_root.len();
+    budget.take_steps(self::strip_bvh::sort_step_cost(n_roots).saturating_add(n_roots))?;
     let mut roots: Vec<usize> = by_root.keys().copied().collect();
-    budget.take_steps(self::strip_bvh::sort_step_cost(roots.len()).saturating_add(roots.len()))?;
     roots.sort_unstable();
     let mut specials = Vec::new();
     for root in roots {

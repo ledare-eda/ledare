@@ -4566,7 +4566,7 @@ fn nested_faces_top_down_refinement_is_polylog_and_pin_isolation_meters_strips()
         matches!(
             err,
             Err(crate::mesh::MeshError::Memory(
-                crate::mesh::MeshMemoryError::QuadtreeNodes { .. }
+                crate::mesh::MeshMemoryError::RefinementWork { .. }
             ))
         ),
         "tight isolation work cap must fail cleanly"
@@ -6968,7 +6968,7 @@ fn standalone_meshed_deduplicates_and_meters_cut_attachment() {
             &mut tight_work,
         ),
         Err(crate::mesh::MeshError::Memory(
-            crate::mesh::MeshMemoryError::QuadtreeNodes { .. }
+            crate::mesh::MeshMemoryError::RefinementWork { .. }
         ))
     ));
     assert_eq!(tight_work, 0);
@@ -7149,7 +7149,7 @@ fn balance_2_to_1_budget_is_d4_invariant_on_partially_crossing_coarse_edge() {
             &mut zero_work
         ),
         Err(crate::mesh::MeshError::Memory(
-            crate::mesh::MeshMemoryError::QuadtreeNodes { .. }
+            crate::mesh::MeshMemoryError::RefinementWork { .. }
         ))
     ));
     assert_eq!(zero_work, 0);
@@ -7669,7 +7669,7 @@ fn refine_pin_exit_leaves_gates_reservation_on_budgets() {
     assert!(matches!(
         res_zero_work,
         Err(crate::mesh::MeshError::Memory(
-            crate::mesh::MeshMemoryError::QuadtreeNodes { .. }
+            crate::mesh::MeshMemoryError::RefinementWork { .. }
         ))
     ));
     assert!(
@@ -7722,7 +7722,7 @@ fn refine_pin_exit_leaves_gates_reservation_on_budgets() {
     assert!(matches!(
         res_scan,
         Err(crate::mesh::MeshError::Memory(
-            crate::mesh::MeshMemoryError::QuadtreeNodes { .. }
+            crate::mesh::MeshMemoryError::RefinementWork { .. }
         ))
     ));
     assert_eq!(work_one, 0);
@@ -7770,7 +7770,7 @@ fn refine_pin_exit_leaves_gates_reservation_on_budgets() {
             matches!(
                 res,
                 Err(crate::mesh::MeshError::Memory(
-                    crate::mesh::MeshMemoryError::QuadtreeNodes { .. }
+                    crate::mesh::MeshMemoryError::RefinementWork { .. }
                 ))
             ),
             "cap={cap} must refuse 2-pass + 1-probe pin-exit refinement"
@@ -8318,7 +8318,7 @@ fn leaf_has_unshorted_cell_for_face_charges_endpoint_lookups() {
     assert!(matches!(
         tight_res,
         Err(crate::mesh::MeshError::Memory(
-            crate::mesh::MeshMemoryError::QuadtreeNodes { .. }
+            crate::mesh::MeshMemoryError::RefinementWork { .. }
         ))
     ));
     assert_eq!(tight_w, 0);
@@ -8391,7 +8391,7 @@ fn leaf_has_unshorted_cell_for_face_charges_endpoint_lookups() {
             &mut wide_short,
         ),
         Err(crate::mesh::MeshError::Memory(
-            crate::mesh::MeshMemoryError::QuadtreeNodes { .. }
+            crate::mesh::MeshMemoryError::RefinementWork { .. }
         ))
     ));
     assert_eq!(wide_short, 0);
@@ -8797,4 +8797,74 @@ fn feature_bvhs_charge_symmetric_build_and_unbounded_clip_reports_clip_work() {
         Ok(_) => panic!("expected ClipWork refusal on Unbounded zero work, got Ok"),
     }
     assert_eq!(zero_w, 0);
+
+    // 3. `Unbounded` active-face BVH work exhaustion on a `4 x 4` nm square
+    //    with a covering face and centered pin (initial clip cost + 3 work
+    //    units: pair collection + dedup pass, BVH debit fails) must report
+    //    `RefinementWork`, never a fictitious `QuadtreeNodes` overflow.
+    let face_full = [rect(0, 0, 4, 4)];
+    let center_pin = [(4i128, 4i128)];
+    let iso_feat = build_piece_features(&unit_union, &[], &face_full, &center_pin, None, 3, 1)
+        .expect("iso feat");
+    let iso_space = super::CoordSpace::new_exact(unit_union.bound, 2);
+    let mut init_w = super::MOST_QUADTREE_NODES;
+    let init_boxes =
+        crate::mesh::clip::initial_no_size_subrects(&iso_space, &iso_feat, MOST_CELLS, &mut init_w)
+            .expect("initial box");
+    assert_eq!(init_boxes.len(), 1);
+    let init_cost = super::MOST_QUADTREE_NODES - init_w;
+    let mut bvh_short_w = init_cost + 3;
+    match super::build_quadtree_with_isolation_work(
+        &unit_union,
+        &iso_feat,
+        None,
+        3.0,
+        MOST_CELLS,
+        3,
+        None,
+        &mut bvh_short_w,
+    ) {
+        Err(crate::mesh::MeshError::Memory(
+            err @ crate::mesh::MeshMemoryError::RefinementWork { .. },
+        )) => {
+            let msg = err.format_standalone();
+            assert!(
+                msg.contains(&super::MOST_QUADTREE_NODES.to_string()),
+                "{msg}"
+            );
+            assert!(!msg.contains("quadtree nodes"), "{msg}");
+        }
+        Err(other) => panic!("expected RefinementWork refusal on active-face BVH, got {other:?}"),
+        Ok(_) => panic!("expected RefinementWork refusal on active-face BVH, got Ok"),
+    }
+    assert_eq!(bvh_short_w, 0);
+
+    // 4. `initial_no_size_subrects` with caller `most = 40_000_000` (>
+    //    `MOST_QUADTREE_NODES = 33_554_432`) on a `10_000 x 10_000` square with
+    //    3,000 unit cuts at `(2i+1, 2i+1)` (`6001 x 6001 = 36_012_001` grid
+    //    cells) must report the enforced effective cap (`33_554_432`), not
+    //    `40_000_000`.
+    let big_sq = [rect(0, 0, 10_000, 10_000)];
+    let big_cuts: Vec<Rect> = (0..3_000i64)
+        .map(|i| rect(2 * i + 1, 2 * i + 1, 2 * i + 2, 2 * i + 2))
+        .collect();
+    let big_union = build_piece_union(&big_sq, &mut DiagonalBudget::default()).expect("big union");
+    let big_feat =
+        build_piece_features(&big_union, &big_cuts, &[], &[], None, 3, 1).expect("big feat");
+    let big_space = super::CoordSpace::new_exact(big_union.bound, 2);
+    let mut big_w = super::MOST_QUADTREE_NODES;
+    match crate::mesh::clip::initial_no_size_subrects(&big_space, &big_feat, 40_000_000, &mut big_w)
+    {
+        Err(crate::mesh::MeshError::Memory(
+            err @ crate::mesh::MeshMemoryError::Cells { most, counted, .. },
+        )) => {
+            assert_eq!(most, super::MOST_QUADTREE_NODES);
+            assert_eq!(counted, crate::mesh::CellCount::from_usize(36_012_001));
+            let msg = err.format_standalone();
+            assert!(msg.contains("more than 33554432 cells"), "{msg}");
+            assert!(!msg.contains("40000000"), "{msg}");
+        }
+        Err(other) => panic!("expected Cells with effective cap, got {other:?}"),
+        Ok(_) => panic!("expected Cells refusal on 6001x6001 grid"),
+    }
 }

@@ -5140,7 +5140,9 @@ and 270° concave corners) under explicit pre-allocation budgets
   invariant under reflection), and wave-synchronous 2:1 balancing (metering
   leaf-index setup, neighbor scans, final sorting, and remaining work/node
   capacity before reserving split-child buffers) meter every `StripBvh`,
-  `Point2dBvh`, and `BoundaryBvh` query against `MOST_QUADTREE_NODES` using
+  `Point2dBvh`, and `BoundaryBvh` query against `MOST_QUADTREE_NODES` (reporting
+  `MeshMemoryError::RefinementWork` on work exhaustion and reserving
+  `MeshMemoryError::QuadtreeNodes` strictly for node-count overflow) using
   level-by-level `D_4`-symmetric BFS and exact `D_4`-invariant `O(log^2 N)`
   range-tree query bounds (including canonical-node discovery, per-node
   prefix-maximum checks, pruned-sibling and prefix-boundary pops in
@@ -5153,25 +5155,28 @@ and 270° concave corners) under explicit pre-allocation budgets
   counts each leaf's cells directly over compressed `OccupiedSlices` against the
   remaining bucket cap before materializing its `SubRectPlan` vector (clearing
   buffered plans once remaining bucket headroom is exhausted so combined live
-  plans never exceed the shared cell cap), deducts both succeeded and failed
-  retry-share work from the bucket's remaining budget, refuses immediately if
-  per-leaf share fails to grow, charges plan packing
-  (`leaves.len() + total_subrects`) before allocating the packed `kept` vector,
-  and precharges cell emission, full `D_4`-symmetric rank-partitioned
-  `LocalCellBvh` construction (`symmetric_bvh_build_steps`, also used by
-  `SpecialTree::build` and active-face `LocalRectBvh::build`), face sweeps,
-  two-axis boundary-run sorting, and combined per-line face sorting against
-  `MOST_CLIP_WORK` (`1 << 30`, reporting `MeshMemoryError::ClipWork` with the
-  active limit for both initial `Unbounded` clipping under `MOST_QUADTREE_NODES`
-  and final mesh clipping under `MOST_CLIP_WORK`) before allocating emitted
-  cells or sorting; empty nodes disjoint from `U` are discarded immediately via
-  the smaller of `H_strips`/`V_strips`. Intersecting nodes with `H > h_fine`
-  subdivide when `H > h_coarse = 2^K * h_fine`, when `w_local(Q) < W_FACTOR * H`
-  (queried symmetrically from `H_strips` and `V_strips` BVHs annotated with
-  subtree minimum strip width), or within fixed physical halos: `h_fine` around
-  pin exits and concave union corners, size-adaptive `h_cut(B)` around
-  cut-footprint exteriors queried via four directed level-indexed orthogonal
-  range-segment trees (`cut_{left,right,bottom,top}_edges`, proving
+  plans never exceed the shared cell cap), tracks retained subrectangle counts
+  incrementally across committed buckets so plan packing
+  (`leaves.len() + retained_subrects`) is charged before scanning or allocating
+  the packed `kept` vector, deducts both succeeded and failed retry-share work
+  from the bucket's remaining budget, refuses immediately if per-leaf share
+  fails to grow, and precharges cell emission, full `D_4`-symmetric
+  rank-partitioned `LocalCellBvh` construction (`symmetric_bvh_build_steps`,
+  also used by `SpecialTree::build` and active-face `LocalRectBvh::build`), face
+  sweeps, two-axis boundary-run sorting, and combined per-line face sorting
+  against `MOST_CLIP_WORK` (`1 << 30`, reporting `MeshMemoryError::ClipWork`
+  with the active limit for both initial `Unbounded` clipping under
+  `MOST_QUADTREE_NODES`—also reporting the enforced
+  `most.min(MOST_QUADTREE_NODES)` effective cell cap on overflow—and final mesh
+  clipping under `MOST_CLIP_WORK`) before allocating emitted cells or sorting;
+  empty nodes disjoint from `U` are discarded immediately via the smaller of
+  `H_strips`/`V_strips`. Intersecting nodes with `H > h_fine` subdivide when
+  `H > h_coarse = 2^K * h_fine`, when `w_local(Q) < W_FACTOR * H` (queried
+  symmetrically from `H_strips` and `V_strips` BVHs annotated with subtree
+  minimum strip width), or within fixed physical halos: `h_fine` around pin
+  exits and concave union corners, size-adaptive `h_cut(B)` around cut-footprint
+  exteriors queried via four directed level-indexed orthogonal range-segment
+  trees (`cut_{left,right,bottom,top}_edges`, proving
   `R ∩ (Q ± h_cut) != ∅ ∧ ¬(R ⊇ Q)` in worst-case `O(log^2 N)` even across
   alternating cuts spanning an empty gap while excluding cut interiors in
   `O(log^2 N)`), and size-adaptive `h_face(F)` along `∂F` queried via

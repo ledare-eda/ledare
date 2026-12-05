@@ -1029,7 +1029,7 @@ impl QuadtreeFrame {
     ) -> Result<bool, MeshError> {
         let [qx0, qy0, qx1, qy1] = self.leaf_box(depth, gx, gy);
         let sh = self.space.scale_shift;
-        let budget_err = |()| node_budget_err(MOST_QUADTREE_NODES + 1, features);
+        let budget_err = |()| refinement_work_err(features);
         match features.h_bvh.len().cmp(&features.v_bvh.len()) {
             std::cmp::Ordering::Greater => features
                 .v_bvh
@@ -1073,7 +1073,7 @@ impl QuadtreeFrame {
         let sh = self.space.scale_shift;
         let hf = self.h_fine_s;
         let h_s = qx1 - qx0;
-        let budget_err = |()| node_budget_err(MOST_QUADTREE_NODES + 1, features);
+        let budget_err = |()| refinement_work_err(features);
         if features
             .pin_bvh
             .any_in_open_scaled_budgeted(qx0 - hf, qy0 - hf, qx1 + hf, qy1 + hf, sh - 1, work_left)
@@ -1168,6 +1168,14 @@ fn node_budget_err(allocated: usize, features: &PieceFeatures) -> MeshError {
     })
 }
 
+fn refinement_work_err(features: &PieceFeatures) -> MeshError {
+    MeshError::Memory(MeshMemoryError::RefinementWork {
+        bound: features.bound,
+        shapes: features.shapes_count,
+        cuts: features.cuts_count,
+    })
+}
+
 fn charge_nodes(
     allocated: &mut usize,
     add: usize,
@@ -1224,7 +1232,7 @@ fn leaf_overlaps_face_and_u(
     features: &PieceFeatures,
     work_left: &mut usize,
 ) -> Result<bool, MeshError> {
-    let budget_err = |()| node_budget_err(MOST_QUADTREE_NODES + 1, features);
+    let budget_err = |()| refinement_work_err(features);
     let [qx0, qy0, qx1, qy1] = leaf;
     let sh = space.scale_shift;
     let ix0 = qx0.max(face.x0 << sh);
@@ -1284,7 +1292,7 @@ fn refine_pin_exit_leaves(
     // work unit per `root_depth` pin-BVH probe before allocating `out`.
     if leaves.len().saturating_add(root_leaves) > *work_left {
         *work_left = 0;
-        return Err(node_budget_err(MOST_QUADTREE_NODES + 1, features));
+        return Err(refinement_work_err(features));
     }
     *work_left -= leaves.len();
     let target_d = frame.root_depth + 1;
@@ -1308,7 +1316,7 @@ fn refine_pin_exit_leaves(
             &mut hit,
             work_left,
         ) {
-            return Err(node_budget_err(MOST_QUADTREE_NODES + 1, features));
+            return Err(refinement_work_err(features));
         }
         if !hit.is_empty() {
             to_refine.push((gx, gy));
@@ -1330,7 +1338,7 @@ fn refine_pin_exit_leaves(
         .saturating_mul(min_per_child);
     if min_child_work > *work_left {
         *work_left = 0;
-        return Err(node_budget_err(MOST_QUADTREE_NODES + 1, features));
+        return Err(refinement_work_err(features));
     }
     let rem_nodes = MOST_QUADTREE_NODES.saturating_sub(*allocated);
     if to_refine.len() > rem_nodes {
@@ -1383,7 +1391,7 @@ fn bisect_multi_pin_leaves(
     while !current.is_empty() {
         if current.len() > *work_left {
             *work_left = 0;
-            return Err(node_budget_err(MOST_QUADTREE_NODES + 1, features));
+            return Err(refinement_work_err(features));
         }
         let mut to_split = Vec::new();
         for (d, gx, gy) in current {
@@ -1399,7 +1407,7 @@ fn bisect_multi_pin_leaves(
                 &mut hit,
                 work_left,
             ) {
-                return Err(node_budget_err(MOST_QUADTREE_NODES + 1, features));
+                return Err(refinement_work_err(features));
             }
             if hit.len() >= 2 && d < max_depth {
                 to_split.push((d, gx, gy));
@@ -1416,7 +1424,7 @@ fn bisect_multi_pin_leaves(
             .saturating_mul(min_per_child);
         if min_child_work > *work_left {
             *work_left = 0;
-            return Err(node_budget_err(MOST_QUADTREE_NODES + 1, features));
+            return Err(refinement_work_err(features));
         }
         let rem_nodes = MOST_QUADTREE_NODES.saturating_sub(*allocated);
         if to_split.len() > rem_nodes {
@@ -1457,7 +1465,7 @@ fn charge_isolation_work(
 ) -> Result<(), MeshError> {
     if count > *work_left {
         *work_left = 0;
-        return Err(node_budget_err(MOST_QUADTREE_NODES + 1, features));
+        return Err(refinement_work_err(features));
     }
     *work_left -= count;
     Ok(())
@@ -1484,7 +1492,7 @@ fn collect_pin_face_pairs(
             &mut hit,
             work_left,
         ) {
-            return Err(node_budget_err(MOST_QUADTREE_NODES + 1, features));
+            return Err(refinement_work_err(features));
         }
         charge_isolation_work(
             work_left,
@@ -1519,7 +1527,7 @@ fn collect_box_overlapping_faces(
         work_left,
     );
     if !ok {
-        return Err(node_budget_err(MOST_QUADTREE_NODES + 1, features));
+        return Err(refinement_work_err(features));
     }
     charge_isolation_work(work_left, out.len(), features)
 }
@@ -1546,7 +1554,7 @@ fn split_marked_quadtree_leaves(
     let min_child_work = marked.len().saturating_mul(4).saturating_mul(min_per_child);
     if min_child_work > *work_left {
         *work_left = 0;
-        return Err(node_budget_err(MOST_QUADTREE_NODES + 1, features));
+        return Err(refinement_work_err(features));
     }
     let rem_nodes = MOST_QUADTREE_NODES.saturating_sub(*allocated);
     if marked.len() > rem_nodes {
@@ -1762,7 +1770,7 @@ fn edge_crosses_u(
 ) -> Result<bool, MeshError> {
     let [qx0, qy0, qx1, qy1] = frame.leaf_box(leaf.0, leaf.1, leaf.2);
     let sh = frame.space.scale_shift;
-    let budget_err = |()| node_budget_err(MOST_QUADTREE_NODES + 1, features);
+    let budget_err = |()| refinement_work_err(features);
     match dir {
         0 => features
             .h_bvh
@@ -1870,7 +1878,7 @@ fn balance_2_to_1(
             let min_child_work = to_split.len().saturating_mul(per_coarse_min);
             if min_child_work > *work_left {
                 *work_left = 0;
-                return Err(node_budget_err(MOST_QUADTREE_NODES + 1, features));
+                return Err(refinement_work_err(features));
             }
             let rem_nodes = MOST_QUADTREE_NODES.saturating_sub(*allocated);
             if to_split.len() > rem_nodes {
@@ -1942,7 +1950,7 @@ fn collect_odd_pin_flanks(
             &mut hit,
             work_left,
         ) {
-            return Err(node_budget_err(MOST_QUADTREE_NODES + 1, features));
+            return Err(refinement_work_err(features));
         }
         if !hit.is_empty() {
             x_flanks.push(ExactCoord::from_scaled(qx0, sh));
@@ -2094,7 +2102,7 @@ fn bisect_no_size_multi_pins(
                 &mut hit,
                 work_left,
             ) {
-                return Err(node_budget_err(MOST_QUADTREE_NODES + 1, features));
+                return Err(refinement_work_err(features));
             }
             if hit.len() >= 2 {
                 to_split.push(idx);
