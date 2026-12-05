@@ -6,7 +6,7 @@ MIM capacitors its nets join in parallel, deals the exact same mismatch unit
 identities from its real Magic-extracted netlist as before layout on each PDK,
 and that its matching report passes cleanly with no error.
 
-    parallel_caps_units_test <pdk>|<circuit>|<extracted>|<matching> ...
+    parallel_caps_units_test <pdk>|<circuit>|<extracted>|<extraction>|<matching> ...
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from ledare.circuit import circuit_pb2, external_spice
+from ledare.circuit import circuit_pb2, external_spice, extraction_pb2
 from ledare.layout import places
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import testing as pdk_testing
@@ -42,7 +42,9 @@ class ParallelCapsUnitsTest(unittest.TestCase):
     ) -> None:
         seen: list[str] = []
         for argument in sys.argv[1:]:
-            pdk_name, circuit_loc, extracted_loc, matching_loc = argument.split("|")
+            pdk_name, circuit_loc, extracted_loc, extraction_loc, matching_loc = (
+                argument.split("|")
+            )
             seen.append(pdk_name)
             with self.subTest(pdk=pdk_name):
                 pdk = pdk_testing.load(pdk_name)
@@ -71,7 +73,18 @@ class ParallelCapsUnitsTest(unittest.TestCase):
                     _runfile(extracted_loc).read_text(),
                     external_spice.vocabulary(pdk),
                 )
-                dealt = places.units(parsed, package, pdk, ())
+                # The sizes that the extraction measured of each passive, by
+                # its card, its typed result's (`Device.size`).
+                extraction = extraction_pb2.Extraction.FromString(
+                    _runfile(extraction_loc).read_bytes()
+                )
+                sizes = {
+                    card.name: (card.device.size.width_nm, card.device.size.length_nm)
+                    for card in extraction.cards
+                    if card.WhichOneof("element") == "device"
+                    and card.device.HasField("size")
+                }
+                dealt = places.units(parsed, package, pdk, (), (), sizes)
                 self.assertEqual(len(dealt), 4)
                 self.assertEqual(len({u.instance for u in dealt}), 4)
                 self.assertEqual(

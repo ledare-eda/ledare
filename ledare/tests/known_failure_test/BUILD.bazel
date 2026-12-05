@@ -1290,7 +1290,7 @@ check_arguments_test(
             "--process=" + pdk,
             "--answers=$(rlocationpath %s)" % pdk_answers_target(pdk, "table"),
             "--descriptor=$(rlocationpath %s)" % PDK_TARGETS[pdk].descriptor_binpb,
-            "--simulation=$(rlocationpath %s)" % PDK_TARGETS[pdk].simulation_binpb,
+            "--simulator-facts=$(rlocationpath %s)" % PDK_TARGETS[pdk].simulator_facts,
         ] + [
             (
                 ("--report=%s|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_signoff_table_arguments_%s_%s_report_0.binpb") % (check, pdk, check) if check in ("spec", "postlayout") else ("--report=%s|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_%s_%s") % (check, pdk, file)
@@ -1314,7 +1314,7 @@ check_arguments_test(
             pdk_answers_target(pdk, "table"),
             PDK_TARGETS[pdk].descriptor_binpb,
             PDK_TARGETS[pdk].list,
-            PDK_TARGETS[pdk].simulation_binpb,
+            PDK_TARGETS[pdk].simulator_facts,
         )
     ],
     files = [
@@ -1325,7 +1325,7 @@ check_arguments_test(
         "--listed",
         "--listed-guidelines",
         "--report",
-        "--simulation",
+        "--simulator-facts",
         "--transient-figures",
     ],
     target_under_test = ":unfinished_signoff_table_arguments",
@@ -1502,16 +1502,18 @@ layout_action_test(
 
 # The symmetry check's readings, a build action of the block's code that
 # reads the extracted netlist, the spec and the calibration's pool, and its
-# report, which reads the readings alone (proposals/done/layout_in_rust.md, step
-# 16c).
+# report, which reads the readings (proposals/done/layout_in_rust.md, step
+# 16c) and, of the extraction's typed result, its passives' sizes, which the
+# readings' cards don't hold (proposals/pdk_packages.md, step 6.2), but no
+# netlist of text.
 layout_action_test(
     name = "mismatched_symmetry_report_test",
     absent = [
         "--declined-estimate",
         "--estimate-override",
         "--extracted",
-        "--extraction",
         "--generator",
+        "--simulation",
         "--listed",
         "--parameters-file",
         "--requirements-file",
@@ -1531,6 +1533,7 @@ layout_action_test(
     },
     inputs = {
         "--circuit": "ledare/tests/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
+        "--extraction": "ledare/tests/known_failure_test/mismatched_gf180mcuD_extraction.binpb",
         "--readings": "ledare/tests/known_failure_test/mismatched_gf180mcuD_symmetry_readings.binpb",
     },
     mnemonic = "LedareSymmetryReport",

@@ -913,6 +913,7 @@ py_library(
         ":descriptor",
         ":gf180mcuD_simulation_binpb",
         ":list",
+        ":ngspice_facts",
         ":runfiles_manifest",
     ],
 )
@@ -923,6 +924,7 @@ py_library(
     data = [
         ":gf180mcuD_descriptor_binpb",
         ":gf180mcuD_simulation_binpb",
+        ":ngspice_facts",
     ],
     deps = ["//ledare/pdk"],
 )

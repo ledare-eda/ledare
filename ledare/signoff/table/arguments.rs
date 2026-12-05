@@ -26,9 +26,10 @@
 //! --answers=<rlocation>          after --process: the PDK's answers of the
 //!                                table's set, a SignoffAnswers
 //! --descriptor=<rlocation>       after --process: the PDK's descriptor
-//! --simulation=<rlocation>       after --process: the PDK's simulator's
-//!                                configuration, a Simulation, where it
-//!                                names a simulator
+//! --simulator-facts=<rlocation>  after --process: what Ledare's planning
+//!                                reads of the PDK's simulator, a
+//!                                SimulatorFacts, where it names a
+//!                                simulator
 //! --data=<path>                  where to write the table's data, its
 //!                                `SignoffTable`, binary, a path taken as
 //!                                `--output` is
@@ -87,7 +88,7 @@ pub struct Process {
     pub estimates: Vec<String>,
     pub answers: Option<String>,
     pub descriptor: Option<String>,
-    pub simulation: Option<String>,
+    pub facts: Option<String>,
 }
 
 impl Process {
@@ -216,7 +217,7 @@ const PROCESS_FLAGS: [&str; 8] = [
     "--estimates",
     "--answers",
     "--descriptor",
-    "--simulation",
+    "--simulator-facts",
 ];
 
 /// The options and the block that `argv` give, its files of arguments read
@@ -314,7 +315,7 @@ fn of_process(
         _ => {
             let given = match name {
                 "--answers" => &mut process.answers,
-                "--simulation" => &mut process.simulation,
+                "--simulator-facts" => &mut process.facts,
                 _ => &mut process.descriptor,
             };
             if given.is_some() {

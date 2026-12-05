@@ -53,7 +53,7 @@ use signoff_measure::transform::{
 };
 use signoff_prepared::Process;
 use signoff_symmetry::calibration::Request;
-use signoff_symmetry::{groups, report};
+use signoff_symmetry::{Sizes, groups, report, sizes};
 use sim_compile_probed::{extraction_ports, same_cards};
 use simulation_rust_proto::ledare::Simulation as SimulatorConfig;
 use symmetry_readings_rust_proto::ledare::SymmetryReadings;
@@ -319,6 +319,10 @@ pub struct Calibration {
     /// (`validated_cards`), which the readings record; none of a fixture's
     /// netlist, which is its text alone.
     pub cards: Option<Spice>,
+    /// Of a block, its extracted passives' sizes, its extraction's typed
+    /// result's (`signoff_symmetry::sizes`), by which the comparison tells
+    /// parallel passives apart; none of a fixture's netlist of text.
+    pub sizes: Sizes,
     /// The spec's hooks, of a block whose groups ask for the drops, which
     /// alone read its DC states (plan.py's `instance`): a spec of data's
     /// (`DataSpecHooks`), or a test's own.
@@ -441,6 +445,7 @@ impl Calibration {
             Some(extraction) => Some(validated_cards(&pdk, &package, &spice, extraction)?),
             None => None,
         };
+        let sizes = given.extraction.as_ref().map(sizes).unwrap_or_default();
         let needs_operating_point = groups::needs_operating_point(&package).map_err(of_symmetry)?;
         let hooks = if compared(&package)? { hooks } else { None };
         // What the block takes of Ledare's estimates (taken.py's
@@ -488,6 +493,7 @@ impl Calibration {
             package,
             spice,
             cards,
+            sizes,
             hooks,
             estimated,
             declined,
@@ -622,9 +628,8 @@ impl Calibration {
         };
         let readings = self.readings(operating)?;
         let overridden: BTreeSet<String> = self.overrides.keys().cloned().collect();
-        for request in
-            report::plan_calibrations(&self.package, &self.pdk, &self.pdk.simulation, &readings)
-                .map_err(of_symmetry)?
+        for request in report::plan_calibrations(&self.package, &self.pdk, &self.sizes, &readings)
+            .map_err(of_symmetry)?
         {
             found.calibrations.push(match request {
                 Request::Sigma { unit, amperes } => Requested {

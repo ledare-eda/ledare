@@ -171,6 +171,62 @@ def _parsed(pdk: Pdk, spice: str) -> Spice:
     return external_spice.parse("pair", spice, external_spice.vocabulary(pdk))
 
 
+def _sizes(pdk: Pdk, spice: Spice) -> dict[str, tuple[int, int]]:
+    """The sizes that the extraction's typed result gives the passives of
+    `spice`, by their cards' names, which the tests' netlists of text
+    state: each PDK resistor's and capacitor's width and length parameters,
+    as its class names them (a fixed width its class's), in `pdk`'s
+    netlists' unit of length, in whole nm, rounded half to even, where both
+    are at least 1 nm, as the extraction measures them
+    (ledare/toolbox/extraction/sizes.rs, which these tests stand in for)."""
+    unit_m = pdk_lib.simulation_of(pdk).length_unit_m
+    geometry: dict[str, tuple[str, str, int]] = {}
+    for resistor in pdk.descriptor.resistor_classes:
+        geometry[resistor.cell] = (
+            resistor.spice.width.lower(),
+            resistor.spice.length.lower(),
+            resistor.fixed_width_nm,
+        )
+    for capacitor in pdk.descriptor.capacitor_classes:
+        for cell in (capacitor.cell, capacitor.extracted_cell):
+            if cell:
+                geometry[cell] = (
+                    capacitor.spice.width.lower(),
+                    capacitor.spice.length.lower(),
+                    0,
+                )
+
+    def nm(value: str | None) -> int | None:
+        if value is None:
+            return None
+        found = round(external_spice.number(value, 0) * unit_m * 1e9)
+        return found if found >= 1 else None
+
+    found: dict[str, tuple[int, int]] = {}
+    for card in spice.cards:
+        if card.kind != "X" or card.cell not in geometry:
+            continue
+        width, length, fixed = geometry[card.cell]
+        parameters = {name.lower(): value for name, value in card.parameters.items()}
+        width_nm = (fixed or None) if not width else nm(parameters.get(width))
+        length_nm = nm(parameters.get(length)) if length else None
+        if width_nm is not None and length_nm is not None:
+            found[card.name] = (width_nm, length_nm)
+    return found
+
+
+def _units(
+    spice: Spice,
+    package: circuit_pb2.Package,
+    pdk: Pdk,
+    found: Sequence[Place],
+    estimated: Sequence[str] = (),
+) -> list[Unit]:
+    """`places.units` of `spice`, a netlist of text, with the sizes that the
+    extraction's typed result would give its passives (`_sizes`)."""
+    return places.units(spice, package, pdk, found, estimated, _sizes(pdk, spice))
+
+
 class DrawnTest(unittest.TestCase):
     def test_places_are_the_channels_centres_from_the_cells(self) -> None:
         for name in PDKS:
@@ -316,7 +372,7 @@ class ExtractedTest(unittest.TestCase):
         spice = _extracted(self.block, self.cell)
         parsed = _parsed(self.pdk, spice)
         extracted = places.extracted(parsed, self.cell, self.block.package)
-        found = places.units(parsed, self.block.package, self.pdk, extracted)
+        found = _units(parsed, self.block.package, self.pdk, extracted)
         where = {p.instance: (p.y, p.x) for p in extracted}
         self.assertEqual(len(found), 12)
         for device in ("M0", "M1", "M2"):
@@ -335,7 +391,7 @@ class ExtractedTest(unittest.TestCase):
         shuffled = _parsed(
             self.pdk, "\n".join([*others[:-1], *devices[::-1], others[-1]])
         )
-        again = places.units(
+        again = _units(
             shuffled,
             self.block.package,
             self.pdk,
@@ -364,7 +420,7 @@ class ExtractedTest(unittest.TestCase):
             "X24 outn.t5 outp.t5 sky130_fd_pr__cap_mim_m3_1 l=2 w=2",
         ]
         text = "\n".join([*spice[:-1], *passives, spice[-1]])
-        found = places.units(_parsed(pdk, text), block.package, pdk, fingers)
+        found = _units(_parsed(pdk, text), block.package, pdk, fingers)
         by_instance = {u.instance: (u.device, u.index) for u in found}
         self.assertEqual(
             {u.cell for u in found if u.device == "R1"},
@@ -376,7 +432,7 @@ class ExtractedTest(unittest.TestCase):
         self.assertEqual(by_instance["X23"], ("R2", 1))
         self.assertEqual(by_instance["X24"], ("C1", 0))
         with self.assertRaisesRegex(places.PlacesError, "R2 has 2 units"):
-            places.units(
+            _units(
                 _parsed(
                     pdk, "\n".join([*spice[:-1], *passives[:3], passives[4], spice[-1]])
                 ),
@@ -410,14 +466,14 @@ class ExtractedTest(unittest.TestCase):
         ]
         text = "\n".join([*spice[:-1], *passives, spice[-1]])
         parsed = _parsed(pdk, text)
-        estimated = places.units(parsed, block.package, pdk, fingers, ["ppolyf_u_1k"])
+        estimated = _units(parsed, block.package, pdk, fingers, ["ppolyf_u_1k"])
         by_instance = {u.instance: (u.device, u.index, u.cell) for u in estimated}
         self.assertEqual(by_instance["X20"], ("R1", 0, "ppolyf_u_1k"))
         self.assertEqual(by_instance["X22"], ("R1", 1, "ppolyf_u_1k"))
         self.assertEqual(by_instance["X21"], ("R2", 0, "ppolyf_u_1k"))
         self.assertEqual(by_instance["X23"], ("R2", 1, "ppolyf_u_1k"))
         self.assertEqual(by_instance["X24"], ("C1", 0, "cap_mim_2f0fF"))
-        plain = places.units(parsed, block.package, pdk, fingers)
+        plain = _units(parsed, block.package, pdk, fingers)
         self.assertEqual(
             {u.instance for u in estimated} - {u.instance for u in plain},
             {"X20", "X21", "X22", "X23"},
@@ -676,7 +732,7 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
                         _cap_card(pdk, "X11", "top.t2", "bot.t2", side, side),
                     ],
                 )
-                found = places.units(spice, block.package, pdk, ())
+                found = _units(spice, block.package, pdk, ())
                 cell = pdk.capacitor_class("mim").descriptor.cell
                 self.assertEqual(
                     found,
@@ -720,7 +776,7 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
                         _cap_card(pdk, "X2", "top.t2", "bot.t2", small, small),
                     ],
                 )
-                found = places.units(spice, block.package, pdk, ())
+                found = _units(spice, block.package, pdk, ())
                 by_instance = {u.instance: (u.device, u.index) for u in found}
                 self.assertEqual(
                     by_instance,
@@ -746,7 +802,7 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
                         _cap_card(pdk, "X1", "x.t1", "y.t1", side, side),
                     ],
                 )
-                found = places.units(spice, block.package, pdk, ())
+                found = _units(spice, block.package, pdk, ())
                 by_instance = {u.instance: (u.device, u.index) for u in found}
                 self.assertEqual(by_instance, {"X0": ("C2", 0), "X1": ("C1", 0)})
 
@@ -787,7 +843,7 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
                         ),
                     ],
                 )
-                found = places.units(spice, block.package, pdk, ())
+                found = _units(spice, block.package, pdk, ())
                 by_instance = {u.instance: (u.device, u.index) for u in found}
                 self.assertEqual(
                     by_instance,
@@ -816,7 +872,7 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
         )
         by_instance = {
             u.instance: (u.device, u.index)
-            for u in places.units(spice, block.package, self.gf, ())
+            for u in _units(spice, block.package, self.gf, ())
         }
         self.assertEqual(by_instance, {"X0": ("R2", 0), "X1": ("R1", 0)})
 
@@ -852,7 +908,7 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
         )
         by_instance2 = {
             u.instance: (u.device, u.index, u.cell)
-            for u in places.units(
+            for u in _units(
                 spice2, block2.package, self.gf, (), estimated=["ppolyf_u_1k"]
             )
         }
@@ -896,7 +952,7 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
         )
         by_instance = {
             u.instance: (u.device, u.index)
-            for u in places.units(spice, block.package, self.gf, ())
+            for u in _units(spice, block.package, self.gf, ())
         }
         self.assertEqual(
             by_instance, {"X0": ("CD3", 0), "X1": ("CD1", 0), "X2": ("CD2", 0)}
@@ -945,7 +1001,7 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
                 )
                 found = {
                     u.instance: (u.device, u.index)
-                    for u in places.units(rspice, rblock.package, pdk, ())
+                    for u in _units(rspice, rblock.package, pdk, ())
                 }
                 self.assertEqual(found, {"X0": ("RD1", 0), "X1": ("RD2", 0)})
 
@@ -973,7 +1029,7 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
                 _cap_card(self.gf, "X1", "vss.t2", "vss.t3", 5, 5),
             ],
         )
-        found = places.units(spice, parent.package, self.gf, ())
+        found = _units(spice, parent.package, self.gf, ())
         cell = self.gf.capacitor_class("mim").descriptor.cell
         self.assertEqual(
             found,
@@ -983,36 +1039,17 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
             ],
         )
 
-    def test_passive_sizes_round_half_to_even_in_whole_nm(self) -> None:
-        """Extracted dimensions round to whole nm using round-half-to-even,
-        matching `lvs.rs`'s `nm` (`round_ties_even`), and must match the
-        schematic's exact whole-nm size."""
+    def test_passive_sizes_are_the_extractions_whole_nm(self) -> None:
+        """A passive's size is the extraction's typed result's, in whole nm
+        (`Device.size`, rounded half to even where the extraction measures
+        it: ledare/toolbox/extraction/sizes_tests.rs), which must be the
+        schematic's exact whole-nm size; a netlist of text gives none."""
         for pdk in (self.gf, self.sky):
             with self.subTest(pdk=pdk.name):
                 cap_cls = pdk.capacitor_class("mim")
                 spec = cap_cls.descriptor
-                unit_m = pdk_lib.simulation_of(pdk).length_unit_m
-                suffix = "u" if unit_m == 1 else ""
-                extracted_cell = spec.extracted_cell or spec.cell
-
-                # Verify our half-nm literals are exact .5 ties in IEEE 754 f64.
-                for raw, expected in (
-                    (f"4.9995{suffix}", 4999.5),
-                    (f"5.0005{suffix}", 5000.5),
-                    (f"5.0045{suffix}", 5004.5),
-                    (f"5.0055{suffix}", 5005.5),
-                ):
-                    self.assertEqual(
-                        external_spice.number(raw, 0) * unit_m * 1e9, expected
-                    )
-
-                def raw_cap(instance: str, w_str: str, l_str: str) -> str:
-                    return (
-                        f"{instance} top.t0 bot.t0 {extracted_cell} "
-                        f"{spec.spice.width}={w_str}{suffix} "
-                        f"{spec.spice.length}={l_str}{suffix}"
-                    )
-
+                cell = spec.extracted_cell or spec.cell
+                card = f"X0 top.t0 bot.t0 {cell}"
                 netlist = Netlist()
                 netlist.add(
                     "C1",
@@ -1020,55 +1057,36 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
                     a="top",
                     b="bot",
                 )
-                block = netlist.build("round_even", [inout("top"), inout("bot")])
-
-                # Non-tie rounding up (4999.6 -> 5000) and down (5000.4 -> 5000).
-                spice_up = _passive_spice(
-                    pdk,
-                    block.name,
-                    ("top", "bot"),
-                    [raw_cap("X0", "4.9996", "5.0004")],
-                )
+                block = netlist.build("exact", [inout("top"), inout("bot")])
+                spice = _passive_spice(pdk, block.name, ("top", "bot"), [card])
                 self.assertEqual(
-                    places.units(spice_up, block.package, pdk, ()),
+                    places.units(
+                        spice, block.package, pdk, (), (), {"X0": (5000, 5000)}
+                    ),
                     [Unit("X0", "C1", 0, spec.cell)],
                 )
-
-                # Exact half-nm ties rounding to even: 4999.5 -> 5000 (up) and
-                # 5000.5 -> 5000 (down).
-                spice_tie = _passive_spice(
-                    pdk,
-                    block.name,
-                    ("top", "bot"),
-                    [raw_cap("X0", "4.9995", "5.0005")],
-                )
-                self.assertEqual(
-                    places.units(spice_tie, block.package, pdk, ()),
-                    [Unit("X0", "C1", 0, spec.cell)],
-                )
-
-                # Exact half-nm ties rounding to even *away* from an odd
-                # schematic size (5005 nm): 5004.5 -> 5004 and 5005.5 -> 5006.
-                odd_net = Netlist()
-                odd_net.add(
-                    "C1",
-                    cap_cls.capacitor(w=ledare_units.nm(5005), l=ledare_units.nm(5005)),
-                    a="top",
-                    b="bot",
-                )
-                odd_block = odd_net.build("round_odd", [inout("top"), inout("bot")])
-                spice_away = _passive_spice(
-                    pdk,
-                    odd_block.name,
-                    ("top", "bot"),
-                    [raw_cap("X0", "5.0045", "5.0055")],
-                )
+                # A nanometre off in either dimension matches no candidate.
                 with self.assertRaises(places.PlacesError) as raised:
-                    places.units(spice_away, odd_block.package, pdk, ())
+                    places.units(
+                        spice, block.package, pdk, (), (), {"X0": (5000, 5001)}
+                    )
                 joined = "\n".join(raised.exception.problems)
                 self.assertIn("X0", joined)
-                self.assertIn("5.004 by 5.006 um", joined)
-                self.assertIn("5.005 by 5.005 um", joined)
+                self.assertIn("5 by 5.001 um", joined)
+                self.assertIn("5 by 5 um", joined)
+                # Without the typed result's sizes, as of a netlist of text:
+                # the card is refused, and its capacitor has no unit.
+                with self.assertRaises(places.PlacesError) as raised:
+                    places.units(spice, block.package, pdk, ())
+                self.assertEqual(
+                    raised.exception.problems,
+                    [
+                        f"X0 ({spec.cell} on top bot) has no size in the "
+                        "extraction's typed result",
+                        "C1 has 1 unit in the schematic, but 0 in the extracted "
+                        f"netlist ({spec.cell} on top bot, 5 by 5 um)",
+                    ],
+                )
 
         # Exact whole-nm equality also holds for resistors, refusing a 5 nm
         # length drift even where LVS allows a resistor tolerance.
@@ -1085,7 +1103,7 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
             ["X0 a.t0 b.t0 vss.t0 ppolyf_u r_width=1u r_length=5.005u"],
         )
         with self.assertRaises(places.PlacesError) as raised_res:
-            places.units(rspice, rblock.package, self.gf, ())
+            _units(rspice, rblock.package, self.gf, ())
         joined_res = "\n".join(raised_res.exception.problems)
         self.assertIn("X0", joined_res)
         self.assertIn("1 by 5.005 um", joined_res)
@@ -1113,7 +1131,7 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
                 _cap_card(self.gf, "X11", "top.t1", "b0.t1", 5, 5),
             ],
         )
-        found = places.units(spice, parent.package, self.gf, ())
+        found = _units(spice, parent.package, self.gf, ())
         by_instance = {u.instance: (u.device, u.index) for u in found}
         self.assertEqual(by_instance, {"X10": ("X1/C", 0), "X11": ("X2/C", 0)})
 
@@ -1171,7 +1189,7 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
                 parsed = external_spice.parse(
                     ext_name, ext_text, external_spice.vocabulary(pdk)
                 )
-                dealt_units = places.units(parsed, schematic.package, pdk, ())
+                dealt_units = _units(parsed, schematic.package, pdk, ())
                 self.assertEqual(
                     [(u.instance, u.device, u.index) for u in dealt_units],
                     [
@@ -1285,7 +1303,7 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
             [_cap_card(self.gf, f"X{k}", "top.t0", "bot.t0", 5, 5) for k in range(3)],
         )
         with self.assertRaises(places.PlacesError) as caught:
-            places.units(few, block.package, self.gf, ())
+            _units(few, block.package, self.gf, ())
         self.assertEqual(len(caught.exception.problems), 1)
         self.assertIn("C1, C2", caught.exception.problems[0])
         self.assertIn("4 units", caught.exception.problems[0])
@@ -1299,7 +1317,7 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
             [_cap_card(self.gf, f"X{k}", "top.t0", "bot.t0", 5, 5) for k in range(5)],
         )
         with self.assertRaises(places.PlacesError) as caught:
-            places.units(many, block.package, self.gf, ())
+            _units(many, block.package, self.gf, ())
         self.assertEqual(len(caught.exception.problems), 1)
         self.assertIn("C1, C2", caught.exception.problems[0])
         self.assertIn("4 units", caught.exception.problems[0])
@@ -1327,7 +1345,7 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
             [_cap_card(self.gf, "X0", "top.t0", "bot.t0", 5, 5)],
         )
         with self.assertRaises(places.PlacesError) as caught:
-            places.units(only_first, sized_block.package, self.gf, ())
+            _units(only_first, sized_block.package, self.gf, ())
         self.assertEqual(len(caught.exception.problems), 1)
         self.assertIn("C2", caught.exception.problems[0])
         self.assertIn("0 in the extracted netlist", caught.exception.problems[0])
@@ -1354,7 +1372,7 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
             [_cap_card(self.gf, "X0", "top.t0", "bot.t0", 5, 5)],
         )
         with self.assertRaises(places.PlacesError) as caught:
-            places.units(only_forward, flip_block.package, self.gf, ())
+            _units(only_forward, flip_block.package, self.gf, ())
         self.assertEqual(len(caught.exception.problems), 1)
         self.assertIn("C2", caught.exception.problems[0])
         self.assertIn("0 in the extracted netlist", caught.exception.problems[0])
@@ -1377,20 +1395,21 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
         block = netlist.build("caps", [inout("top"), inout("bot")])
         cap_cell = mim.descriptor.extracted_cell
 
-        # Missing width, missing length, missing both: each refused by card name.
-        for card, expected_param in (
-            (f"X0 top.t0 bot.t0 {cap_cell} c_length=5u", "c_width"),
-            (f"X1 top.t0 bot.t0 {cap_cell} c_width=5u", "c_length"),
-            (f"X2 top.t0 bot.t0 {cap_cell}", "c_width or c_length"),
+        # Missing width, missing length, missing both, of which the
+        # extraction gives no size: each refused by card name.
+        for card in (
+            f"X0 top.t0 bot.t0 {cap_cell} c_length=5u",
+            f"X1 top.t0 bot.t0 {cap_cell} c_width=5u",
+            f"X2 top.t0 bot.t0 {cap_cell}",
         ):
             with self.subTest(card=card):
                 spice = _passive_spice(self.gf, block.name, ("top", "bot"), [card])
                 with self.assertRaises(places.PlacesError) as caught:
-                    places.units(spice, block.package, self.gf, ())
+                    _units(spice, block.package, self.gf, ())
                 name = card.split()[0]
                 self.assertTrue(
                     any(
-                        name in p and expected_param in p
+                        name in p and "has no size" in p
                         for p in caught.exception.problems
                     ),
                     caught.exception.problems,
@@ -1415,9 +1434,9 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
             ["X7 a.t0 b.t0 vss.t0 sky130_fd_pr__res_high_po_0p35"],
         )
         with self.assertRaises(places.PlacesError) as caught:
-            places.units(no_len, sky_res_block.package, self.sky, ())
+            _units(no_len, sky_res_block.package, self.sky, ())
         self.assertTrue(
-            any("X7" in p and "has no l" in p for p in caught.exception.problems),
+            any("X7" in p and "has no size" in p for p in caught.exception.problems),
             caught.exception.problems,
         )
 
@@ -1432,7 +1451,7 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
             ],
         )
         with self.assertRaises(places.PlacesError) as caught:
-            places.units(wrong_size, block.package, self.gf, ())
+            _units(wrong_size, block.package, self.gf, ())
         self.assertTrue(
             any(
                 "X9" in p and "5 by 6 um" in p and "5 by 5 um" in p and "5 by 8 um" in p
@@ -1453,7 +1472,7 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
             ],
         )
         with self.assertRaises(places.PlacesError) as caught:
-            places.units(reversed_extra, block.package, self.gf, ())
+            _units(reversed_extra, block.package, self.gf, ())
         self.assertTrue(
             any("X8" in p and "opposite order" in p for p in caught.exception.problems),
             caught.exception.problems,
@@ -1470,7 +1489,7 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
                 _cap_card(self.gf, "X99", "other1", "other2", 5, 5),
             ],
         )
-        found = places.units(unmatched, block.package, self.gf, ())
+        found = _units(unmatched, block.package, self.gf, ())
         self.assertEqual(
             {u.instance: u.device for u in found}, {"X0": "C1", "X1": "C2"}
         )
@@ -1496,7 +1515,7 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
             ],
         )
         self.assertEqual(
-            places.units(non_varying_spice, non_varying.package, self.gf, ()), []
+            _units(non_varying_spice, non_varying.package, self.gf, ()), []
         )
 
 

@@ -1905,64 +1905,71 @@ gives the PDK's descriptor, which reads the readings and the circuit, the
 netlist as the readings' cards, and carries none of the block's code, the
 calibration's benches nor a Python SPICE parser (`report_program_imports_test`),
 so that Bazel keys it on its readings' bytes (proposals/done/layout_in_rust.md,
-step 16h). The planner links the crate `signoff_symmetry`, the report's, whose
-comparison of the matched groups finds which simulations its comparisons will
-ask for ("The symmetry calibration is planned by the group comparison itself,
-..."), so that an edit of the crate reruns every block's symmetry planning, as
-of no other check's. The electromigration check's pool and the hot carrier
-check's (`electromigration_simulations` and `channel_simulations`) are planned
-alike, from the same provider and the layout's circuit, by their checks'
-planners, Rust programs, one for every block and PDK, which the PDK's pool
-entries name (`//ledare/toolbox/signoff:electromigration_planner` and
-`:channel_planner`; toolbox/signoff/pools/em_plan.rs and channels_plan.rs) and
-which the rules give the PDK's descriptor, the block's spec's hooks' file
-(`--spec-file`) and the coefficients of the PDK's estimates of each finger's
-stress, as they carry no PDK's files and build no block, apart from their
-reports' programs (`pool_programs_crates_test`), as are the programs of the
-pool's other checks; and the matching check's program,
-signoff/matching:matching_report (matching_report.rs), one for every block and
-PDK, which the action gives the PDK's descriptor and sign-off file and which
-carries no block's code, apart from its origins',
-`name_<pdk>_matching_origins_tool`, signoff/matching/matching_origins.py with
-the block, all its code, as it builds the block's schematic of its schematic
-generator, given as `--generator`, with nothing of its layout among its inputs,
-and its PDK's descriptor. The report rules (`_symmetry_readings` and
-`_symmetry_report`, `_matching_report`, `_pool_readings` and the sign-off
-reports' runs of the pool's checks, `signoff_reports`) give their actions the
-files by their paths, from the same providers and the pools, and nothing that
-the block lists ("A check's action measures, and its test judges by what the
-block lists"). The matching report's arguments include, as `--cells`, the cells
-that the layout action drew, from the layout's LedareLayoutInfo, which the
-action reads; as `--tested`, the cells that the layout actions of the blocks
-that it places, at any depth, drew at their targets' parameters, from the
-children in its LedareBlockInfo (`_tested_cells`), which the action reads rather
-than drawing those blocks again (see "A placed block's groups are measured in
-the parent"); and, as `--origins`, whose code each placed module is, which
-`_matching_origins` writes of the declared generator and sources' modules of
-each block that the block depends on but its own (its `--other`), which the
-`_depended_on` aspect gathers from their LedareBlockInfo, as the children test's
-do (see "A cell placed that another block's code made ...", and "The matching
-check reads whose code each placed module is from a file of its own, ...").
-`name_<pdk>_symmetry_arguments`, `name_<pdk>_matching_arguments` and
-`name_<pdk>_signoff_arguments` write the tests' arguments, one a line: the
-report, and the target's extracted exception binaries for the checks that each
-test reads (see "A check's accepted shortfalls and opt-outs live in the target's
-exceptions file; ..."), from the block's provider, with the files that they name
-in their runfiles; the tests get `@<its path in the runfiles>`, as the LVS test
-does. What is chosen when BUILD files load stays there: the targets' names and
-the programs' dependencies (the PDK that each imports). So every check of a
-block's layout can be made in any package from the block's target alone
-(proposals/done/block_instances.md, step 5d). *Rejected:* the pool as a
-`simulation_pool` whose arguments, files and schedule the macro states, as it
-was (a variant's would name its block's generator and spec, which only the
-block's BUILD file states); the planner in the provider (blocks.md, "A block's
-name is a rule that forwards its code and returns LedareBlockInfo"); the circuit
-and the extracted netlist by their files' labels (the test would name the
-layout's files by the macro's names for them, rather than by the targets that
-make them); the blocks that the matching test knows as drawn by their own tests
-in a file of their own beside the test's arguments, `_matching_tested`, as they
-were (a test would get its arguments from two files, and the rest from its
-`args`).
+step 16h); and, since step 6.2 of proposals/pdk_packages.md, the extraction's
+typed result (`--extraction`), of which it reads the passives' sizes in
+nanometres alone, which the readings' cards, the netlist's words, don't hold
+("The symmetry test's drops attribute each extracted card ..."), so that a
+layout's edit that leaves the readings as they were reruns the report too, where
+the readings recording the sizes would have changed every readings file of a
+block with passives (netlists_and_simulation.md, "Code that reads an extracted
+netlist reads its typed result, ..."). The planner links the crate
+`signoff_symmetry`, the report's, whose comparison of the matched groups finds
+which simulations its comparisons will ask for ("The symmetry calibration is
+planned by the group comparison itself, ..."), so that an edit of the crate
+reruns every block's symmetry planning, as of no other check's. The
+electromigration check's pool and the hot carrier check's
+(`electromigration_simulations` and `channel_simulations`) are planned alike,
+from the same provider and the layout's circuit, by their checks' planners, Rust
+programs, one for every block and PDK, which the PDK's pool entries name
+(`//ledare/toolbox/signoff:electromigration_planner` and `:channel_planner`;
+toolbox/signoff/pools/em_plan.rs and channels_plan.rs) and which the rules give
+the PDK's descriptor, the block's spec's hooks' file (`--spec-file`) and the
+coefficients of the PDK's estimates of each finger's stress, as they carry no
+PDK's files and build no block, apart from their reports' programs
+(`pool_programs_crates_test`), as are the programs of the pool's other checks;
+and the matching check's program, signoff/matching:matching_report
+(matching_report.rs), one for every block and PDK, which the action gives the
+PDK's descriptor and sign-off file and which carries no block's code, apart from
+its origins', `name_<pdk>_matching_origins_tool`,
+signoff/matching/matching_origins.py with the block, all its code, as it builds
+the block's schematic of its schematic generator, given as `--generator`, with
+nothing of its layout among its inputs, and its PDK's descriptor. The report
+rules (`_symmetry_readings` and `_symmetry_report`, `_matching_report`,
+`_pool_readings` and the sign-off reports' runs of the pool's checks,
+`signoff_reports`) give their actions the files by their paths, from the same
+providers and the pools, and nothing that the block lists ("A check's action
+measures, and its test judges by what the block lists"). The matching report's
+arguments include, as `--cells`, the cells that the layout action drew, from the
+layout's LedareLayoutInfo, which the action reads; as `--tested`, the cells that
+the layout actions of the blocks that it places, at any depth, drew at their
+targets' parameters, from the children in its LedareBlockInfo (`_tested_cells`),
+which the action reads rather than drawing those blocks again (see "A placed
+block's groups are measured in the parent"); and, as `--origins`, whose code
+each placed module is, which `_matching_origins` writes of the declared
+generator and sources' modules of each block that the block depends on but its
+own (its `--other`), which the `_depended_on` aspect gathers from their
+LedareBlockInfo, as the children test's do (see "A cell placed that another
+block's code made ...", and "The matching check reads whose code each placed
+module is from a file of its own, ..."). `name_<pdk>_symmetry_arguments`,
+`name_<pdk>_matching_arguments` and `name_<pdk>_signoff_arguments` write the
+tests' arguments, one a line: the report, and the target's extracted exception
+binaries for the checks that each test reads (see "A check's accepted shortfalls
+and opt-outs live in the target's exceptions file; ..."), from the block's
+provider, with the files that they name in their runfiles; the tests get
+`@<its path in the runfiles>`, as the LVS test does. What is chosen when BUILD
+files load stays there: the targets' names and the programs' dependencies (the
+PDK that each imports). So every check of a block's layout can be made in any
+package from the block's target alone (proposals/done/block_instances.md, step
+5d). *Rejected:* the pool as a `simulation_pool` whose arguments, files and
+schedule the macro states, as it was (a variant's would name its block's
+generator and spec, which only the block's BUILD file states); the planner in
+the provider (blocks.md, "A block's name is a rule that forwards its code and
+returns LedareBlockInfo"); the circuit and the extracted netlist by their files'
+labels (the test would name the layout's files by the macro's names for them,
+rather than by the targets that make them); the blocks that the matching test
+knows as drawn by their own tests in a file of their own beside the test's
+arguments, `_matching_tested`, as they were (a test would get its arguments from
+two files, and the rest from its `args`).
 
 ## Post-layout specs
 
@@ -3638,39 +3645,41 @@ members carry unequal DC currents: parallel resistors of different sizes, or
 parallel `gf180mcuD` MIM capacitors of different plate areas, whose model has a
 DC leakage conductance proportional to plate area (`sky130A`'s MIM has no DC
 path). `ledare/signoff/symmetry/allocation.rs` (`allocate_cards`, read by
-`groups::compare_groups` from the PDK descriptor's `ResistorClass` /
-`CapacitorClass` `SpiceGeometry` and the netlists' unit of length of the PDK's
-`ledare.Simulation`, `length_unit_m`, which the symmetry report's action gives
-its program as `--simulation`, the extraction tool's (pdks_and_tools.md,
-"`Simulation` is a file of its own, ..."), including `sky130A` fixed-width
-resistors) scopes this attribution strictly to PDK resistors and PDK capacitors;
-MOSFETs and diodes keep the prior equal-share allocation unchanged. For parallel
-passives (`A+B`), `allocate_cards` seeds validation from the schematic's
-parallel passive groups on the flat nets (using the same pool keys as
-`net_names::matched`), partitions each group's schematic members into sub-pools
-by whole-nanometer `(width, length)` and, for capacitors, ordered flat
-`(top, bottom)` plate nets, verifies that each sub-pool's extracted card count
-equals the sum of its members' schematic multipliers (as
-`ledare/layout/places.py` does), and injects each sub-pool's own simulated
-operating-point current across its own extracted cards with direct
-`amperes / copies` division, preserving bit-identical reports for uniform-unit
-layouts. Dimensions are required for parallel passive sets (`A+B`) whenever a
-PDK length scale is configured or schematic sizes differ (unsized cards are
-accepted only for a singleton passive card, for all-unsized cards of a single
-schematic passive, or for parallel passives with at least one card and
-uniform/unset sizes in an unconfigured-PDK unit fixture). Unattributable or
-missing passives (partial, malformed, or non-positive size parameters on any
-multi-card passive; missing sizes or unknown PDK cells on parallel passives
-where dimensions are required; mixed sized and unsized cards; cards whose size
-or plate order matches no schematic sub-pool; a parallel sub-pool whose
-extracted card count disagrees with the sum of its members' schematic
-multipliers; a schematic parallel passive group with zero extracted cards; or
-multiple cards of a single schematic passive whose extracted sizes differ) are
-refused via `MirrorError` when drops solve a net they sit on, rather than
-guessed with a simplified model or silently dropped. *Rejected:* equal shares
-across all extracted cards of an `A+B` passive group, as before (wrong drops
-whenever parallel resistors or leaking MIM capacitors carry unequal DC
-currents); model-based splitting (such as `W/L` conductance or `W*L` area
+`groups::compare_groups`, of each extracted passive's whole-nanometre size on
+the extraction's typed result, `Device.size`, which the extraction measured in
+its own unit of length, a `sky130A` fixed-width resistor's width its class's,
+and which the symmetry report's action gives its program as `--extraction`, and
+the calibration's planner and readings take of the block's extraction, since
+step 6.2 of proposals/pdk_packages.md: netlists_and_simulation.md, "Code that
+reads an extracted netlist reads its typed result, ...") scopes this attribution
+strictly to PDK resistors and PDK capacitors; MOSFETs and diodes keep the prior
+equal-share allocation unchanged. For parallel passives (`A+B`),
+`allocate_cards` seeds validation from the schematic's parallel passive groups
+on the flat nets (using the same pool keys as `net_names::matched`), partitions
+each group's schematic members into sub-pools by whole-nanometer
+`(width, length)` and, for capacitors, ordered flat `(top, bottom)` plate nets,
+verifies that each sub-pool's extracted card count equals the sum of its
+members' schematic multipliers (as `ledare/layout/places.py` does), and injects
+each sub-pool's own simulated operating-point current across its own extracted
+cards with direct `amperes / copies` division, preserving bit-identical reports
+for uniform-unit layouts. Dimensions are required for parallel passive sets
+(`A+B`), whatever the schematic's sizes (unsized cards are accepted only for a
+singleton passive card or for all-unsized cards of a single schematic passive;
+until step 6.2 they were accepted, too, for parallel passives of uniform or
+unset sizes where the report was given no unit of length, which #178 closed by
+requiring `--simulation`, and a report given no typed result now refuses them as
+unsized). Unattributable or missing passives (cards without a size, of a netlist
+without a typed result, or whose parameters gave the extraction none of at least
+1 nm, on parallel passives; mixed sized and unsized cards on any multi-card
+passive; cards whose size or plate order matches no schematic sub-pool; a
+parallel sub-pool whose extracted card count disagrees with the sum of its
+members' schematic multipliers; a schematic parallel passive group with zero
+extracted cards; or multiple cards of a single schematic passive whose extracted
+sizes differ) are refused via `MirrorError` when drops solve a net they sit on,
+rather than guessed with a simplified model or silently dropped. *Rejected:*
+equal shares across all extracted cards of an `A+B` passive group, as before
+(wrong drops whenever parallel resistors or leaking MIM capacitors carry unequal
+DC currents); model-based splitting (such as `W/L` conductance or `W*L` area
 weights) across unequal cards of one device or across parallel members (ignores
 resistor end and contact resistance, diode perimeter and tunnelling terms, and
 MOSFET short-channel behavior, bakes PDK-specific model assumptions into the

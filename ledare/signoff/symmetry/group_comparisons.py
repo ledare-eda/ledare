@@ -221,9 +221,7 @@ def _lines(
         circuit.write_bytes(schematic.SerializeToString())
         descriptor = Path(directory) / "descriptor.binpb"
         descriptor.write_bytes(pdk.descriptor.SerializeToString())
-        simulation = Path(directory) / "simulation.binpb"
-        simulation.write_bytes(pdk_lib.simulation_of(pdk).SerializeToString())
-        extra: list[str] = [f"--descriptor={descriptor}", f"--simulation={simulation}"]
+        extra: list[str] = [f"--descriptor={descriptor}"]
         if asked is not None:
             calibration = Path(directory) / "calibration.binpb"
             calibration.write_bytes(asked.SerializeToString())

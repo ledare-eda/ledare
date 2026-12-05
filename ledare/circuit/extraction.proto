@@ -101,6 +101,26 @@ message Extraction {
     // What the extraction measured of it, by the names that the PDK's cell
     // takes them by, in the order written.
     repeated Parameter parameters = 3;
+
+    // Its width and its length in whole nanometres, of a device of a PDK
+    // resistor's or capacitor's cell (a capacitor's extracted cell's too):
+    // the parameters that its class's `SpiceGeometry` names, which the
+    // extraction reads in its own unit of length, as a parameter's number
+    // (external_spice.rs's `number`), rounded half to even, and a resistor
+    // of a fixed width its class's width. Readers match an extracted
+    // passive to a schematic device by it, without the simulator's
+    // configuration (decisions/netlists_and_simulation.md, "Code that reads
+    // an extracted netlist reads its typed result, ..."). Unset of another
+    // cell's device, as a MOSFET's or a diode's, and of a device whose
+    // parameters give no width or length of at least 1 nm, which a reader
+    // that needs it refuses.
+    Size size = 4;
+  }
+
+  // A device's width and length, in whole nanometres.
+  message Size {
+    int64 width_nm = 1;
+    int64 length_nm = 2;
   }
 
   message Parameter {

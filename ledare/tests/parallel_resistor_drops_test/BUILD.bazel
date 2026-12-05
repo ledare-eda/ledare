@@ -146,12 +146,25 @@ fixture_block(
     deps = [":parallel_resistor_drops_py_pb2"],
 )
 
+# The extraction's typed result of each PDK's layout, whose passives' sizes
+# the symmetry report reads (`--extraction`).
+[
+    filegroup(
+        name = "parallel_resistor_drops_%s_extraction_binpb" % pdk,
+        srcs = [":parallel_resistor_drops_%s_extraction" % pdk],
+        output_group = "extraction",
+    )
+    for pdk in _PDKS
+]
+
 # End-to-end planner-to-report check: reads the real Magic-extracted netlist,
-# SymmetryReadings, and SymmetryReport on gf180mcuD and sky130A, confirming
-# XX1.R+XX2.R are attributed by their real card geometry, that M1/M2's
-# reported wiring drops on `tail` match an independent solve using each
-# resistor's own simulated current (failing under the old equal split), and
-# that removing one or both parallel resistor cards is refused via MirrorError.
+# its typed result, SymmetryReadings, and SymmetryReport on gf180mcuD and
+# sky130A, confirming XX1.R+XX2.R are attributed by the sizes that the
+# extraction measured of them, that M1/M2's reported wiring drops on `tail`
+# match an independent solve using each resistor's own simulated current
+# (failing under the old equal split), that removing one or both parallel
+# resistor cards is refused via MirrorError, and that without the typed
+# result's sizes the parallel resistors are refused.
 # Small (60 s timeout): reads pre-built artifacts, solves a ~10-node linear
 # system per PDK, and invokes `symmetry_report` on stripped readings.
 py_test(
@@ -165,6 +178,7 @@ py_test(
             "$(rlocationpath :parallel_resistor_drops_%s_schematic_circuit.binpb)" % pdk,
             "$(rlocationpath %s)" % pdk_target(pdk, "descriptor_binpb"),
             "$(rlocationpath :parallel_resistor_drops_%s_extracted.spice)" % pdk,
+            "$(rlocationpath :parallel_resistor_drops_%s_extraction_binpb)" % pdk,
             "$(rlocationpath :parallel_resistor_drops_%s_symmetry_readings)" % pdk,
             "$(rlocationpath :parallel_resistor_drops_%s_symmetry_report)" % pdk,
         ])
@@ -183,6 +197,7 @@ py_test(
         for suffix in (
             "_schematic_circuit.binpb",
             "_extracted.spice",
+            "_extraction_binpb",
             "_symmetry_readings",
             "_symmetry_report",
         )
@@ -195,6 +210,7 @@ py_test(
     deps = [
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/circuit:external_spice",
+        "//ledare/circuit:extraction_py_pb2",
         "//ledare/layout:names",
         "//ledare/pdk",
         "//ledare/pdk:testing",

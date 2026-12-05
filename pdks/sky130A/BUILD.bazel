@@ -929,6 +929,7 @@ py_library(
     data = [
         ":descriptor",
         ":list",
+        ":ngspice_facts",
         ":runfiles_manifest",
         ":sky130A_simulation_binpb",
     ],
@@ -938,6 +939,7 @@ py_library(
     name = "sky130A_descriptor",
     testonly = True,
     data = [
+        ":ngspice_facts",
         ":sky130A_descriptor_binpb",
         ":sky130A_simulation_binpb",
     ],

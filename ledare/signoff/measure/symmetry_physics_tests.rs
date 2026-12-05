@@ -104,6 +104,7 @@ fn staged(
         package: dut.clone(),
         spice: String::new(),
         cards: None,
+        sizes: Default::default(),
         hooks: None,
         estimated,
         declined: declined.iter().map(|d| d.to_string()).collect(),

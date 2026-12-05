@@ -6,9 +6,15 @@
 //! its bits, for the tests to read every member comparison of, which the
 //! report keeps the shortfalls of alone (group_comparisons.py).
 //!
-//!     group_lines <readings> <circuit> --simulation=<path>
+//!     group_lines <readings> <circuit> [--extraction=<path>]
 //!         [<extracted cell>=<cell> ...] [--descriptor=<path>]
 //!         [--calibration=<path>]
+//!
+//! With `--extraction`, the block's extraction's typed result, the extracted
+//! passives' sizes are its (extraction.proto's `Device.size`); without it,
+//! as of readings of a netlist of text, they have none, and parallel
+//! passives that their sizes tell apart are refused, as the report's
+//! program refuses them.
 //!
 //! With `--calibration`, a CalibrationAsked (calibration_asked.proto) of
 //! readings built in process, the calibration is its answers, as the
@@ -37,10 +43,10 @@ use buffa::Message;
 use calibration_asked_rust_proto::ledare::CalibrationAsked;
 use calibration_asked_rust_proto::ledare::calibration_asked::request;
 use circuit_rust_proto::ledare::Package;
+use extraction_rust_proto::ledare::Extraction;
 use pdk_rust_proto::ledare::{CapacitorClass, Pdk};
 use signoff_symmetry::calibration::{Asked, Asking, InProcess, PassiveUnit};
-use signoff_symmetry::{calibration, cards, compare, groups};
-use simulation_rust_proto::ledare::Simulation;
+use signoff_symmetry::{Sizes, calibration, cards, compare, groups, sizes};
 use symmetry_readings_rust_proto::ledare::SymmetryReadings;
 
 /// `text`'s bytes in hex, "-" where it is empty, so that a line splits on
@@ -86,15 +92,15 @@ fn answers(asked: &CalibrationAsked) -> Result<Vec<Asked>, String> {
 
 /// The lines of `compare_groups` for the readings at
 /// `readings` and the circuit at `circuit`, with the PDK at `descriptor`
-/// (or fallback `<extracted cell>=<cell>` arguments) and its
-/// `ledare.Simulation` at `simulation`, at the readings'
-/// calibration, or at the answers at `asked`.
+/// (or fallback `<extracted cell>=<cell>` arguments) and the passives' sizes
+/// of the extraction's typed result at `extraction`, where it is given, at
+/// the readings' calibration, or at the answers at `asked`.
 fn answered(
     readings: &str,
     circuit: &str,
     cells: &[String],
     descriptor: Option<&str>,
-    simulation: &str,
+    extraction: Option<&str>,
     asked: Option<&str>,
 ) -> Result<Vec<String>, String> {
     let readings: SymmetryReadings = decoded(readings)?;
@@ -103,7 +109,10 @@ fn answered(
         Some(path) => decoded(path)?,
         None => pdk_of_cells(cells)?,
     };
-    let simulation: Simulation = decoded(simulation)?;
+    let sizes: Sizes = match extraction {
+        Some(path) => sizes(&decoded::<Extraction>(path)?),
+        None => Sizes::new(),
+    };
     let netlist = readings.netlist.as_option().cloned().unwrap_or_default();
     let read = cards::cards(&netlist);
     let bits = |value: f64| format!("~{:016x}", value.to_bits());
@@ -119,9 +128,8 @@ fn answered(
         }
         None => calibration::calibrated(&readings),
     };
-    let found = calibrated.and_then(|calibrated| {
-        groups::compare_groups(&read, &package, &pdk, &simulation, &calibrated)
-    });
+    let found = calibrated
+        .and_then(|calibrated| groups::compare_groups(&read, &package, &pdk, &sizes, &calibrated));
     match found {
         Ok(found) => {
             for group in &found {
@@ -209,7 +217,7 @@ fn mirrored(circuit: &str) -> Result<Vec<String>, String> {
     Ok(lines)
 }
 
-const USAGE: &str = "usage: group_lines <readings> <circuit> --simulation=<path> \
+const USAGE: &str = "usage: group_lines <readings> <circuit> [--extraction=<path>] \
                      [<extracted cell>=<cell> ...] [--descriptor=<path>] \
                      [--calibration=<path>], or group_lines --flat-mirror <circuit>";
 
@@ -221,13 +229,15 @@ enum Command<'a> {
         circuit: &'a str,
         cells: Vec<String>,
         descriptor: Option<&'a str>,
-        simulation: &'a str,
+        extraction: Option<&'a str>,
         asked: Option<&'a str>,
     },
 }
 
-/// Parses `group_lines`'s command line, requiring `--simulation=<path>` for
-/// group comparisons so `length_unit_m` never defaults to 0.
+/// Parses `group_lines`'s command line: each option once, an empty
+/// `--extraction` or one without its `=` refused, and `--simulation`, which
+/// gave the netlists' unit of length until the extraction's typed result
+/// gave the passives' sizes, refused as any option that it doesn't take.
 fn parse_args(args: &[String]) -> Result<Command<'_>, String> {
     if let [mode, circuit] = args
         && mode == "--flat-mirror"
@@ -236,20 +246,26 @@ fn parse_args(args: &[String]) -> Result<Command<'_>, String> {
     }
     let mut asked: Option<&str> = None;
     let mut descriptor: Option<&str> = None;
-    let mut simulation: Option<&str> = None;
+    let mut extraction: Option<&str> = None;
     let mut positional: Vec<&str> = Vec::new();
     for arg in args {
-        if arg == "--simulation" {
-            return Err("--simulation requires --simulation=<path>".to_string());
+        if arg == "--extraction" {
+            return Err("--extraction requires --extraction=<path>".to_string());
         }
-        if let Some(value) = arg.strip_prefix("--simulation=") {
+        if let Some(value) = arg.strip_prefix("--extraction=") {
             if value.is_empty() {
-                return Err("--simulation=<path> is empty".to_string());
+                return Err("--extraction=<path> is empty".to_string());
             }
-            if simulation.replace(value).is_some() {
-                return Err("--simulation given twice".to_string());
+            if extraction.replace(value).is_some() {
+                return Err("--extraction given twice".to_string());
             }
             continue;
+        }
+        if arg.starts_with("--")
+            && !arg.starts_with("--descriptor=")
+            && !arg.starts_with("--calibration=")
+        {
+            return Err(format!("unexpected option {arg:?}"));
         }
         if let Some(value) = arg.strip_prefix("--descriptor=") {
             if descriptor.replace(value).is_some() {
@@ -268,15 +284,12 @@ fn parse_args(args: &[String]) -> Result<Command<'_>, String> {
     let [readings, circuit, cells @ ..] = positional.as_slice() else {
         return Err("expected <readings> <circuit>".to_string());
     };
-    let Some(simulation) = simulation else {
-        return Err("missing --simulation=<path>".to_string());
-    };
     Ok(Command::Groups {
         readings,
         circuit,
         cells: cells.iter().map(|c| (*c).to_string()).collect(),
         descriptor,
-        simulation,
+        extraction,
         asked,
     })
 }
@@ -297,9 +310,9 @@ fn main() -> ExitCode {
             circuit,
             cells,
             descriptor,
-            simulation,
+            extraction,
             asked,
-        } => answered(readings, circuit, &cells, descriptor, simulation, asked),
+        } => answered(readings, circuit, &cells, descriptor, extraction, asked),
     };
     printed(found)
 }
@@ -341,7 +354,7 @@ mod tests {
             "circuit.binpb",
             "ext=cell",
             "--descriptor=desc.binpb",
-            "--simulation=sim.binpb",
+            "--extraction=extraction.binpb",
             "--calibration=cal.binpb",
         ]);
         assert_eq!(
@@ -351,48 +364,52 @@ mod tests {
                 circuit: "circuit.binpb",
                 cells: vec!["ext=cell".to_string()],
                 descriptor: Some("desc.binpb"),
-                simulation: "sim.binpb",
+                extraction: Some("extraction.binpb"),
                 asked: Some("cal.binpb"),
+            }
+        );
+        // Readings of a netlist of text have no typed result.
+        let text = words(&["readings.binpb", "circuit.binpb"]);
+        assert_eq!(
+            parse_args(&text).unwrap(),
+            Command::Groups {
+                readings: "readings.binpb",
+                circuit: "circuit.binpb",
+                cells: Vec::new(),
+                descriptor: None,
+                extraction: None,
+                asked: None,
             }
         );
     }
 
     #[test]
-    fn refuses_missing_or_invalid_simulation_flag() {
-        let missing = words(&["readings.binpb", "circuit.binpb", "--descriptor=desc.binpb"]);
-        assert_eq!(
-            parse_args(&missing).unwrap_err(),
-            "missing --simulation=<path>"
-        );
-
-        let empty = words(&[
-            "readings.binpb",
-            "circuit.binpb",
-            "--descriptor=desc.binpb",
-            "--simulation=",
-        ]);
+    fn refuses_an_invalid_extraction_flag_and_the_simulation_flag() {
+        let empty = words(&["readings.binpb", "circuit.binpb", "--extraction="]);
         assert_eq!(
             parse_args(&empty).unwrap_err(),
-            "--simulation=<path> is empty"
+            "--extraction=<path> is empty"
         );
 
-        let bare = words(&[
-            "readings.binpb",
-            "circuit.binpb",
-            "--simulation",
-            "sim.binpb",
-        ]);
+        let bare = words(&["readings.binpb", "circuit.binpb", "--extraction", "x.binpb"]);
         assert_eq!(
             parse_args(&bare).unwrap_err(),
-            "--simulation requires --simulation=<path>"
+            "--extraction requires --extraction=<path>"
         );
 
         let dup = words(&[
             "readings.binpb",
             "circuit.binpb",
-            "--simulation=a.binpb",
-            "--simulation=b.binpb",
+            "--extraction=a.binpb",
+            "--extraction=b.binpb",
         ]);
-        assert_eq!(parse_args(&dup).unwrap_err(), "--simulation given twice");
+        assert_eq!(parse_args(&dup).unwrap_err(), "--extraction given twice");
+
+        // The netlists' unit of length is no longer the program's to read.
+        let simulation = words(&["readings.binpb", "circuit.binpb", "--simulation=sim.binpb"]);
+        assert_eq!(
+            parse_args(&simulation).unwrap_err(),
+            "unexpected option \"--simulation=sim.binpb\""
+        );
     }
 }

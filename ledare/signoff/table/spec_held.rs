@@ -33,7 +33,7 @@ use signoff_table_rust_proto::ledare::signoff::table::{
     Acceptance, AcceptedItem, Basis, CheckedBy, EstimateNote, Family, Item, Line, Note, Rating,
     Sentence, Source, estimate_note, note::Kind as NoteKind,
 };
-use simulation_rust_proto::ledare::Simulation;
+use simulator_facts_rust_proto::ledare::SimulatorFacts;
 use spec_report_rust_proto::ledare::spec_report::Netlist;
 use spec_report_rust_proto::ledare::{ChosenMismatch, SpecReport};
 
@@ -193,7 +193,7 @@ type Key = (String, String);
 pub fn spec_held_lines(
     guidelines: &[SpecHeldGuideline],
     circuit: &Package,
-    simulation: &Simulation,
+    facts: &SimulatorFacts,
     before: &[SpecReport],
     after: &[SpecReport],
     listed: &Listed,
@@ -213,7 +213,7 @@ pub fn spec_held_lines(
                 if classes.is_empty() {
                     continue;
                 }
-                resistor_size_line(guideline, &classes, simulation, &checked, listed)?
+                resistor_size_line(guideline, &classes, facts, &checked, listed)?
             }
             Some(Holds::SUPPLY_WIRING) => {
                 let ports = supplies(circuit)?;
@@ -635,13 +635,14 @@ fn guideline_line(
 /// `checked` that states `holds=RESISTOR_SIZE` and whose test's samples
 /// vary a class, those that the reports' `chosen` names where Ledare deals
 /// its mismatch, and every test where the PDK's models draw it
-/// (`simulation`'s `mismatch_cells`, the simulator's configuration's);
+/// (`facts`' `mismatch_cells`, what Ledare's planning reads of the PDK's
+/// simulator);
 /// complete before and after layout, or
 /// the line says why not.
 fn resistor_size_line(
     guideline: &SpecHeldGuideline,
     classes: &BTreeMap<String, String>,
-    simulation: &Simulation,
+    facts: &SimulatorFacts,
     checked: &Checked,
     listed: &Listed,
 ) -> Result<Line, String> {
@@ -661,9 +662,7 @@ fn resistor_size_line(
             chosen.insert(found.cell.as_str(), found);
         }
     }
-    let drawn: HashSet<&str> = (simulation.mismatch_cells.iter())
-        .map(|c| c.cell.as_str())
-        .collect();
+    let drawn: HashSet<&str> = facts.mismatch_cells.iter().map(String::as_str).collect();
     let (spreads, mixed) = holding(kind, checked);
     let mut holding_of: Vec<(&str, BTreeSet<Key>)> = Vec::new();
     let mut declined: Vec<&ChosenMismatch> = Vec::new();

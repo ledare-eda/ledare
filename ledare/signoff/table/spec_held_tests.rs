@@ -13,7 +13,7 @@ use measurement_rust_proto::ledare::__buffa::oneof::limit::Kind as LimitKind;
 use measurement_rust_proto::ledare::{Condition, Limit, Measurement, Sampled};
 use quantity_rust_proto::ledare::Quantity;
 use rules_rust_proto::drc::{GuidelinePurpose, PurposeAttribution, PurposeSource};
-use simulation_rust_proto::ledare::{MismatchCell, Simulation};
+use simulator_facts_rust_proto::ledare::SimulatorFacts;
 use spec_report_rust_proto::ledare::TestError;
 
 use super::*;
@@ -45,15 +45,11 @@ fn guidelines() -> Vec<SpecHeldGuideline> {
     ]
 }
 
-/// table_test.py's `_DESCRIPTOR`, now the simulator's configuration: its
-/// models draw `drawn_res`'s mismatch.
-fn simulation() -> Simulation {
-    Simulation {
-        mismatch_cells: vec![MismatchCell {
-            cell: "drawn_res".to_string(),
-            parameters: vec!["rsh".to_string()],
-            ..Default::default()
-        }],
+/// table_test.py's `_DESCRIPTOR`, now what the PDK's simulator states:
+/// its models draw `drawn_res`'s mismatch.
+fn facts() -> SimulatorFacts {
+    SimulatorFacts {
+        mismatch_cells: vec!["drawn_res".to_string()],
         ..Default::default()
     }
 }
@@ -268,7 +264,7 @@ fn lines_of(
     spec_held_lines(
         &guidelines(),
         circuit,
-        &simulation(),
+        &facts(),
         &reports.0,
         &reports.1,
         listed,
@@ -787,11 +783,8 @@ fn the_guidelines_heading_counts_them() {
             ..Default::default()
         });
     }
-    on.simulation = Simulation {
-        mismatch_cells: vec![MismatchCell {
-            cell: "sky130_fd_pr__res_high_po_0p35".to_string(),
-            ..Default::default()
-        }],
+    on.facts = SimulatorFacts {
+        mismatch_cells: vec!["sky130_fd_pr__res_high_po_0p35".to_string()],
         ..Default::default()
     };
     on.reports.circuit = Some(circuit(
@@ -855,7 +848,7 @@ fn its_refusals() {
         spec_held_lines(
             &nothing,
             &estimated(),
-            &simulation(),
+            &facts(),
             &reports.0,
             &reports.1,
             &plain(),
@@ -872,7 +865,7 @@ fn its_refusals() {
         spec_held_lines(
             guidelines,
             circuit,
-            &simulation(),
+            &facts(),
             &reports.0,
             &reports.1,
             listed,
@@ -1039,7 +1032,7 @@ fn a_cached_module_counts_its_nesting() {
         spec_held_lines(
             &size,
             &chain(1099),
-            &simulation(),
+            &facts(),
             &reports.0,
             &reports.1,
             &plain(),

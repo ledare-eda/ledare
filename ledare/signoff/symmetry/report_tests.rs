@@ -53,7 +53,7 @@ fn a_pair_s_report_holds_both_comparisons() {
     let found = report(
         &pair(&[&["M2", "M1"]]),
         &pdk("gf180mcuD"),
-        &Simulation::default(),
+        &Sizes::new(),
         &readings(Some("fed")),
         None,
     )
@@ -145,14 +145,7 @@ fn a_block_without_a_spec_records_no_state() {
     let mut given = readings(Some("fed"));
     given.spec = false;
     given.no_operating_point = Some("refused".into());
-    let found = report(
-        &pair(&[]),
-        &pdk("gf180mcuD"),
-        &Simulation::default(),
-        &given,
-        None,
-    )
-    .unwrap();
+    let found = report(&pair(&[]), &pdk("gf180mcuD"), &Sizes::new(), &given, None).unwrap();
     assert_eq!(
         (
             found.typical_state.as_str(),
@@ -162,14 +155,7 @@ fn a_block_without_a_spec_records_no_state() {
     );
     given.spec = true;
     given.typical_state = None;
-    let found = report(
-        &pair(&[]),
-        &pdk("gf180mcuD"),
-        &Simulation::default(),
-        &given,
-        None,
-    )
-    .unwrap();
+    let found = report(&pair(&[]), &pdk("gf180mcuD"), &Sizes::new(), &given, None).unwrap();
     assert_eq!(
         (
             found.typical_state.as_str(),
@@ -212,7 +198,7 @@ fn a_shortfall_is_the_rule_s_worst_and_listed() {
     let found = report(
         &pair(&[&["M1", "M2"]]),
         &pdk("gf180mcuD"),
-        &Simulation::default(),
+        &Sizes::new(),
         &given,
         None,
     )
@@ -249,7 +235,7 @@ fn refusals_come_in_check_py_s_order() {
         report(
             &pair(&[&["M1", "M2"]]),
             &pdk("gf180mcuD"),
-            &Simulation::default(),
+            &Sizes::new(),
             &given,
             None
         ),
@@ -271,7 +257,7 @@ fn refusals_come_in_check_py_s_order() {
         report(
             &pair(&[&["M1", "M2"]]),
             &pdk("gf180mcuD"),
-            &Simulation::default(),
+            &Sizes::new(),
             &empty,
             None
         ),
@@ -281,15 +267,9 @@ fn refusals_come_in_check_py_s_order() {
     let mut package = pair(&[]);
     package.top = "missing".into();
     assert_eq!(
-        report(
-            &package,
-            &pdk("gf180mcuD"),
-            &Simulation::default(),
-            &given,
-            None
-        )
-        .unwrap_err()
-        .class,
+        report(&package, &pdk("gf180mcuD"), &Sizes::new(), &given, None)
+            .unwrap_err()
+            .class,
         "StopIteration"
     );
 }
@@ -320,7 +300,7 @@ fn asked_one_by_one(
             &read,
             package,
             &Pdk::default(),
-            &Simulation::default(),
+            &Sizes::new(),
             readings,
             Some(&given),
         ) {
@@ -429,8 +409,7 @@ fn one_pass_collects_the_requests_that_the_planner_asked_one_by_one() {
         netlist,
         &[("M1", 1e-3), ("M2", 1e-3), ("M3", 1e-3), ("M4", 4e-3)],
     );
-    let collected =
-        plan_calibrations(&package, &Pdk::default(), &Simulation::default(), &readings).unwrap();
+    let collected = plan_calibrations(&package, &Pdk::default(), &Sizes::new(), &readings).unwrap();
     assert_eq!(collected, asked_one_by_one(&package, &readings).unwrap());
     // Two requests of the one unit: M3 and M4's current per finger, and
     // M1 and M2's, which M1 and M3's repeats.
@@ -455,12 +434,7 @@ fn one_pass_collects_the_requests_that_the_planner_asked_one_by_one() {
         })
         .collect();
     let package = pair(&[&["M1", "M2"]]);
-    let planned = plan_calibrations(
-        &package,
-        &Pdk::default(),
-        &Simulation::default(),
-        &pair_readings,
-    );
+    let planned = plan_calibrations(&package, &Pdk::default(), &Sizes::new(), &pair_readings);
     assert_eq!(planned, asked_one_by_one(&package, &pair_readings));
     assert_eq!(planned.map(|found| found.len()), Ok(1));
 }
@@ -573,7 +547,7 @@ fn a_collected_calibration_answers_as_the_planner_did() {
         plan_calibrations(
             &pair(&[&["M1", "M2"]]),
             &Pdk::default(),
-            &Simulation::default(),
+            &Sizes::new(),
             &unpaired
         ),
         Err(Raised::new(
