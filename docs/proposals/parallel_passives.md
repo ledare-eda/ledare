@@ -571,16 +571,20 @@ name for the whole device change:
 **The centroid guard** holds the tiles as it holds rows. A group here is one
 whose rules place its members across y, as the decision has it.
 
-- **Every drawing's guard counts what stands in its rows:** a row of
-  transistors' and a row of units' places, as today; a row of cells' subcells'
-  subtree counts, of a capacitor its units and of a MOSFET that the subtree
-  draws its fingers, fingers times multiplier; and a whole capacitor's row's
-  units. A MOSFET stands whole in one drawing, and the guard reads each member's
-  share of its own count, so a member is never counted in places in one row and
-  in fingers in another. So where a drawing's subtree holds every unit of a
-  group, in a block or a subcell that places tiles, a gap between its rows that
-  the lowering derives is refused where the members stand on its two sides in
-  unequal shares, as between two rows of units today.
+- **Every drawing's guard counts what stands in its rows,** a script's in the
+  procedural host and a diagram's in Stick's expansion, which share the check
+  (`ledare/layout/rows/centroids.rs`): a row of transistors' and a row of units'
+  places, as today; a row of cells' subcells' subtree counts, of a capacitor its
+  units and of a MOSFET that the subtree draws its fingers, fingers times
+  multiplier; and a whole capacitor's row's units. Stick's expansion reads a row
+  of cells' subcell's part, which the diagram's resolution carries, and each
+  device's fingers or units from the circuit. A MOSFET stands whole in one
+  drawing, and the guard reads each member's share of its own count, so a member
+  is never counted in places in one row and in fingers in another. So where a
+  drawing's subtree holds every unit of a group, in a block or a subcell that
+  places tiles, a gap between its rows that the lowering derives is refused
+  where the members stand on its two sides in unequal shares, as between two
+  rows of units today.
 - **The groups that it covers** are groups of capacitors and of MOSFETs, in one
   drawing or split across subcells; a group of two kinds is refused by the
   intents' validation already. A group of resistors stays unguarded, as on
@@ -603,12 +607,13 @@ whose rules place its members across y, as the decision has it.
   another's stand outside it. This is the rule that rows of units in unequal
   shares meet already. It is refused where the subcell's `place_rows` draws,
   which has the schematic's groups, the part and the gaps as stated; the plan's
-  run stops before the gaps are built. So `current_dac_bits`, whose slices
-  `bit(i)` each draw one source of the sources' precise group, M0 to M6, side by
-  side in a row of cells, pins each slice's gaps, switches to tap and tap to
-  source; and its block pins its gap from the reference row of M0 to the slices,
-  across which the row of cells now counts the slices' fingers, the members
-  wholly on its two sides.
+  run stops before the gaps are built. A diagram's subcell is refused where its
+  expansion runs, which has its part and its rows as placed. So
+  `current_dac_bits`, whose slices `bit(i)` each draw one source of the sources'
+  precise group, M0 to M6, side by side in a row of cells, pins each slice's
+  gaps, switches to tap and tap to source; and its block pins its gap from the
+  reference row of M0 to the slices, across which the row of cells now counts
+  the slices' fingers, the members wholly on its two sides.
 - **A subcell whose subtree holds none of a group's units** is as today.
 
 ### A paired capacitor in tiles (step 3b)
@@ -797,10 +802,10 @@ Step 3, the same array drawn in tiles:
   counted. `current_dac_bits` pins its three gaps,
   `exact_gap("reference", "bits", ...)` in its layout and
   `exact_gap("switches", "tap", ...)` and `exact_gap("tap", "source", ...)` in
-  `bit(i)`, at the widths that its lowering solves today, per PDK and per slice
-  where they differ, and stays in the byte-identical gate on both PDKs; a change
-  of its geometry is shown, with its golden and its exceptions, in the step's
-  request.
+  `bit(i)`, at the widths that its lowering solves today, which differ by PDK
+  and are shared by all five slices, and stays in the byte-identical gate on
+  both PDKs, which a change of its geometry fails; such a change is shown, with
+  its golden and its exceptions, in the step's request.
 - **The recognition's refusal** of two capacitors of one size on the same
   plates' nets the same way round gives the advice; of two sizes it doesn't; two
   back to back are recognised, as today.
@@ -831,7 +836,7 @@ Each entry is rewritten by the step that changes it, not by this proposal.
 | [routing.md](../internal/decisions/routing.md#stick-diagrams), "A subcell's part is a cut of its block's circuit, ..." | A part counts the units that its subtree draws of a capacitor in rows of units; such a capacitor drawn in part is outside the cut too | 3a |
 | [layout_library.md](../internal/decisions/layout_library.md#hierarchy-and-pins), "A layout flattens each subcell of its stick diagram as `finish`'s last step, ..." | A cell records the plates that `finish` counted of each capacitor, and a placer credits a subcell with that, held to its part; the record of turned plates holds a device once for each turn and mirror | 3a |
 | [rows.md](../internal/decisions/rows.md#rows), "A row of capacitor units draws one unit of a capacitor of the schematic at each place of its pattern, ..." | A drawing's rows hold as many units as its own count; a quarter-turn parity holds across the tree | 3a |
-| [routing.md](../internal/decisions/routing.md#stick-diagrams), "A group in several rows across a derived gap is declared symmetric top to bottom." | A row of cells counts its subcells' units of a capacitor and fingers of a MOSFET, and a whole capacitor's row its units; a subcell that holds some of a group's units and not all, a group of capacitors or of MOSFETs, pins its gaps; groups of resistors stay unguarded | 3a |
+| [routing.md](../internal/decisions/routing.md#stick-diagrams), "A group in several rows across a derived gap is declared symmetric top to bottom." | In both front ends, the procedural host and Stick's expansion: a row of cells counts its subcells' units of a capacitor and fingers of a MOSFET, and a whole capacitor's row its units; a subcell that holds some of a group's units and not all, a group of capacitors or of MOSFETs, pins its gaps; groups of resistors stay unguarded | 3a |
 | [signoff.md](../internal/decisions/signoff.md#the-matching-test), "A drawing's waiver of a matched group's keep-off covers that drawing's conductors alone: ..." | Stands; a group of which a subcell draws a member in part is several layouts' | 3a |
 | [routing.md](../internal/decisions/routing.md#native-rows-and-frames), "A row of cells places the schematic's instances as the cells that their ..." | A subcell is credited with the pairs that its part pictures about its axis, and every drawing that draws units of a pair's member pictures it so | 3b |
 
@@ -975,7 +980,17 @@ Each entry is rewritten by the step that changes it, not by this proposal.
   quarter, drawn within its outer rows, unable to move across x and of one frame
   ([Not chosen](#not-chosen)); the general case needs the lowering to report how
   its finished box and a cell's place across x answer each gap, which its one
-  solve doesn't. Added later, it only accepts more layouts.
+  solve doesn't. Added later, it would accept some layouts that blanket pinning
+  refuses, a tile alone in its row of cells whose gaps move the members alike;
+  and, as reviewed, it would refuse some that blanket pinning accepts, where a
+  group-free subcell's gap moves a split group's cells, unless that refusal is
+  designed out.
+- **A guard of resistor rows.** No guard counts a row of resistors today, the
+  host's or Stick's, even inside one drawing, so a group of resistors on two
+  sides of a gap that the lowering derives passes. Guarding them takes counting
+  a resistor row's strips in the shared guard
+  (`ledare/layout/rows/centroids.rs`), in both front ends; the rule of a subcell
+  that holds part of a group would then read them as it reads the others.
 - **MOSFETs in parallel on the same nets.** A finger's device feeds the
   electromigration check's split of its current, the tap checks and the places
   of a Monte Carlo sample, so the passives' reasoning doesn't carry.
