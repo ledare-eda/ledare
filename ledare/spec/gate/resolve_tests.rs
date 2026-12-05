@@ -9,7 +9,9 @@
 use std::collections::BTreeSet;
 use std::process::Command;
 
-use crate::resolve::{Card, Cells, Deck, Identity, Role, card_ids, is_name, unit};
+use pool_gate_resolve::{Card, Cells, Deck, Identity, Role, card_ids, is_name, unit};
+
+use crate::tests::TestDir;
 
 fn names(items: &[&str]) -> Vec<String> {
     items.iter().map(|s| (*s).to_string()).collect()
@@ -89,6 +91,7 @@ const DECK: &str = "* ledare testbench testbench_0123456789ab
 .subckt inv a y vdd vss
 XMN y a vss vss sky130_fd_pr__nfet_01v8 w=1 l=0.15
 XMP y a vdd vdd sky130_fd_pr__pfet_01v8 w=2 l=0.15
+Rint y inner 1
 .ends inv
 .subckt blk a y vdd vss
 XX1 a mid vdd vss inv
@@ -142,8 +145,8 @@ fn a_node_is_found_by_the_instances_that_hold_it() {
     );
     // A net of a nested instance, spelled as the deck spells it.
     assert_eq!(
-        resolved(&deck, Role::Op, "v(xdut.xx1.y)"),
-        identity("voltage", &["DUT", "X1", "y"])
+        resolved(&deck, Role::Op, "v(xdut.xx1.inner)"),
+        identity("voltage", &["DUT", "X1", "inner"])
     );
     // An extracted block's node is one component, the body's name of it.
     assert_eq!(
@@ -152,8 +155,8 @@ fn a_node_is_found_by_the_instances_that_hold_it() {
     );
     // The instance DD1 beside the diode D1 on sky130A, `XD1`: `DD1`.
     assert_eq!(
-        resolved(&deck, Role::Op, "v(xdut.xdd1.y)"),
-        identity("voltage", &["DUT", "DD1", "y"])
+        resolved(&deck, Role::Op, "v(xdut.xdd1.inner)"),
+        identity("voltage", &["DUT", "DD1", "inner"])
     );
     // A testbench's voltage source's current.
     assert_eq!(
@@ -181,21 +184,21 @@ fn a_neighbours_letter_decides_a_card_on_gf180mcud() {
     // gf180mcuD writes the diode D1 as a model's `DD1`, so that the instance
     // DD1 keeps its whole name, `XDD1`, and the diode is `D1`.
     let deck = Deck::parse(
-        "* t\n.subckt inv a y vdd vss\nXMN y a vss vss nfet_03v3 w=1u l=1u\n.ends\n\
+        "* t\n.subckt inv a y vdd vss\nXMN y a vss vss nfet_03v3 w=1u l=1u\nRint y inner 1\n.ends\n\
          .subckt blk a vdd vss\nXDD1 a mid vdd vss inv\nDD1 vss mid diode_nd2ps_03v3 area=1p\n.ends\n\
          XDUT in vdd 0 blk\n.end\n",
     )
     .expect("the deck");
     assert_eq!(
-        resolved(&deck, Role::Op, "v(xdut.xdd1.y)"),
-        identity("voltage", &["DUT", "XDD1", "y"])
+        resolved(&deck, Role::Op, "v(xdut.xdd1.inner)"),
+        identity("voltage", &["DUT", "XDD1", "inner"])
     );
     assert_eq!(
         deck.device(&cells(), "d.xdut.dd1").expect("the diode"),
         Card {
             card: names(&["DUT", "D1"]),
             piece: String::new(),
-            class: "diode",
+            device_class: "diode",
         }
     );
     assert_eq!(
@@ -204,7 +207,7 @@ fn a_neighbours_letter_decides_a_card_on_gf180mcud() {
         Card {
             card: names(&["DUT", "XDD1", "MN"]),
             piece: String::new(),
-            class: "mosfet",
+            device_class: "mosfet",
         }
     );
 }
@@ -291,7 +294,7 @@ fn a_device_is_its_card_and_the_cells_device_where_it_builds_several() {
         Card {
             card: names(&["DUT", "X2", "MP"]),
             piece: String::new(),
-            class: "mosfet",
+            device_class: "mosfet",
         }
     );
     // The poly resistor's cell builds several: each is a piece of one card.
@@ -300,7 +303,7 @@ fn a_device_is_its_card_and_the_cells_device_where_it_builds_several() {
         Card {
             card: names(&["DUT", "R1"]),
             piece: "brend".to_string(),
-            class: "resistor",
+            device_class: "resistor",
         }
     );
     assert_eq!(card("c.xdut.xr1.c2").path(), names(&["DUT", "R1", "c2"]));
@@ -310,8 +313,8 @@ fn a_device_is_its_card_and_the_cells_device_where_it_builds_several() {
         names(&["EXT", "X0"])
     );
     assert_eq!(card("vvdd").card, names(&["VDD"]));
-    assert_eq!(card("vvdd").class, "source");
-    assert_eq!(card("rtop").class, "resistor");
+    assert_eq!(card("vvdd").device_class, "source");
+    assert_eq!(card("rtop").device_class, "resistor");
     let refused = deck.device(&cells(), "m.xdut.xx1.xmn.m9").unwrap_err();
     assert!(refused.contains("builds no device m9"), "{refused}");
     let refused = deck.device(&cells(), "m.xdut.xm7.m0").unwrap_err();
@@ -361,6 +364,70 @@ fn a_deck_is_read_without_its_title_comments_and_control_section() {
     assert!(Deck::parse("* t\nA1 a b model\n").is_err());
 }
 
+#[test]
+fn a_subcircuits_ports_and_ground_are_no_nodes_of_its_own() {
+    // ngspice names a port's node as the subcircuit's parent does, so that
+    // `v(xdut.a)` is the top level's own net `XDUT.a`, never the port `a`
+    // of `XDUT`; and ground is one node, `0`, nowhere `xdut.0`.
+    let deck = Deck::parse(
+        "* t\n.subckt s a b\nR1 a b 1\nR2 b mid 1\nR3 mid 0 1\n.ends\nXDUT n1 0 s\nRTOP XDUT.a 0 1\n.end\n",
+    )
+    .expect("the deck");
+    assert_eq!(
+        resolved(&deck, Role::Op, "v(xdut.a)"),
+        identity("voltage", &["XDUT.a"])
+    );
+    assert_eq!(
+        resolved(&deck, Role::Op, "v(xdut.mid)"),
+        identity("voltage", &["DUT", "mid"])
+    );
+    for refused in ["v(xdut.0)", "v(xdut.b)"] {
+        assert_eq!(
+            deck.vector(&cells(), Role::Op, refused).unwrap_err(),
+            format!("{refused}: no node of the deck")
+        );
+    }
+}
+
+#[test]
+fn names_fold_in_ascii_alone() {
+    // A card whose letter or rest isn't ASCII keeps its whole name.
+    assert_eq!(card_ids(&["XΩ1", "Ωa", "RA"]), names(&["XΩ1", "Ωa", "A"]));
+    // ASCII case folds, as ngspice folds it.
+    assert_eq!(card_ids(&["XAb", "Rab"]), names(&["XAb", "Rab"]));
+}
+
+#[test]
+fn a_cells_pieces_keep_their_cell_devices_spelling() {
+    let mut spelled = Cells::default();
+    spelled
+        .add_devices("rcell", &names(&["BRend", "C1"]))
+        .expect("devices");
+    spelled.add_class("rcell", "resistor").expect("class");
+    let deck = Deck::parse("* t\nXR1 a b rcell\n.end\n").expect("the deck");
+    let card = deck.device(&spelled, "b.xr1.brend").expect("the piece");
+    assert_eq!(card.piece, "BRend");
+    // Two PDKs that give one cell other devices are refused.
+    assert!(
+        spelled
+            .add_devices("RCELL", &names(&["brend", "c1"]))
+            .is_err()
+    );
+}
+
+#[test]
+fn a_channel_current_is_a_mosfets_own_id() {
+    // A cell of the class of MOSFETs whose device isn't one, by its letter,
+    // has no channel current: its `id` is saved as any other word.
+    let mut odd = Cells::default();
+    odd.add_devices("mcell", &names(&["b0"])).expect("devices");
+    odd.add_class("mcell", "mosfet").expect("class");
+    let deck = Deck::parse("* t\nXW1 a b mcell\nCC1 a 0 1p\n.end\n").expect("the deck");
+    let found = |name: &str| deck.vector(&odd, Role::Op, name).expect(name).identity;
+    assert_eq!(found("i(@b.xw1.b0[id])"), identity("saved_id", &["W1"]));
+    assert_eq!(found("i(@cc1[id])"), identity("saved_id", &["C1"]));
+}
+
 /// The cells of the synthetic library that the ngspice test writes: a MOSFET
 /// cell of one device and a resistor cell of two.
 fn synthetic_cells() -> Cells {
@@ -404,8 +471,8 @@ fn the_pinned_ngspice_saves_no_vector_that_the_resolver_cant_name() {
     let runfiles = runfiles::find_runfiles_dir().expect("the runfiles");
     let runfiles = std::env::current_dir().expect("a directory").join(runfiles);
     let ngspice = runfiles.join(env!("NGSPICE_RLOCATION"));
-    let directory = std::env::temp_dir().join(format!("pool-gate-resolve-{}", std::process::id()));
-    std::fs::create_dir_all(&directory).expect("a directory");
+    let temporary = TestDir::new("resolve-ngspice");
+    let directory = temporary.path().to_path_buf();
     // Synthetic models and cells, of the test's own words: no PDK's text.
     std::fs::write(
         directory.join("cells.lib"),
@@ -459,7 +526,6 @@ fn the_pinned_ngspice_saves_no_vector_that_the_resolver_cant_name() {
             count += 1;
         }
     }
-    std::fs::remove_dir_all(&directory).expect("removed");
     // The MOSFET of a cell and the MOSFET card each have a channel current
     // and the other currents that the option saves; the other devices'
     // currents are saved too, each by its card, a diode's `id` among them,

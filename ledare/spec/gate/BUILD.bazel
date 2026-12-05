@@ -41,6 +41,18 @@ rust_library(
     deps = ["//ledare/sim/compile:session_buffa_proto"],
 )
 
+# The gate's resolver, its own second implementation of Ledare's names
+# (resolve.rs), of the standard library alone: so that Bazel holds that it
+# shares no code with the deck compiler, the probe walk or Ledare's names
+# crate (`//ledare/sim/names`), which the compile program's tables come of.
+rust_library(
+    name = "resolve",
+    testonly = True,
+    srcs = ["resolve.rs"],
+    crate_name = "pool_gate_resolve",
+    edition = RUST_EDITION,
+)
+
 # Testonly, as the tool and its test are: it links the ngspice simulator's
 # merge (`//ledare/toolbox/ngspice/merge`), to merge a session's members
 # again, which only a testonly target of the framework may depend on
@@ -51,10 +63,11 @@ rust_library(
     testonly = True,
     srcs = [
         "cli.rs",
+        "compare_held.rs",
+        "compare_held_tests.rs",
         "held.rs",
         "held_tests.rs",
         "lib.rs",
-        "resolve.rs",
         "resolve_tests.rs",
         "tests.rs",
     ],
@@ -63,8 +76,11 @@ rust_library(
     deps = [
         ":dealt_mc",
         ":gate_rust_proto",
+        ":resolve",
         "//ledare:build_decode_rust",
         "//ledare/pdk:cell_devices_rust_proto",
+        "//ledare/pdk:estimate_part_rust_proto",
+        "//ledare/pdk:estimates_rust",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/signoff/symmetry:calibration_rust_proto",
         "//ledare/sim:op_point",
@@ -85,16 +101,18 @@ rust_library(
 )
 
 # What `pool_gate held` reads of the PDKs, which it builds beside the pools
-# (`PDK_FACTS` in held.rs): each PDK's descriptor, of its cells' classes, and
-# its cell devices, by which the gate's resolver names the devices that a
-# cell builds. No action: the files of the PDKs' own targets.
+# (`PDK_FACTS` in held.rs): each PDK's descriptor, of its cells' classes; its
+# cell devices, by which the gate's resolver names the devices that a cell
+# builds; and the coefficients of the PDK's stress estimate, where it has one
+# (gf180mcuD's, sky130A's models having their own), to which the gate holds
+# what read-backs show. No action: the files of the PDKs' own targets.
 filegroup(
     name = "pdk_facts",
     testonly = True,
     srcs = [
+        "//pdks:cell_devices",
         "//pdks:descriptors",
-        "//pdks/gf180mcuD:gf180mcuD_cell_devices_binpb",
-        "//pdks/sky130A:sky130A_cell_devices_binpb",
+        "//pdks/gf180mcuD:gf180mcuD_estimated_diffusion_stress_coefficients_binpb",
     ],
 )
 

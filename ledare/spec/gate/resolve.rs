@@ -5,39 +5,49 @@
 //! (proposals/pdk_packages.md, "Ledare's names"), which gives each name that
 //! ngspice writes of a session's vectors and devices its identity, from the
 //! session's deck, the plot's role and the PDK's cells alone. It shares no
-//! code with the compile program's tables, nor with the deck compiler or the
-//! probe walk, so that a rule that a table gets wrong shows as a label that
-//! differs from this one's (Step 6's gate, "Identities named independently").
+//! code with the compile program's tables, nor with the deck compiler, the
+//! probe walk or Ledare's names crate (`//ledare/sim/names`), so that a rule
+//! that a table gets wrong shows as a label that differs from this one's (Step
+//! 6's gate, "Identities named independently"). It is a crate of its own,
+//! `pool_gate_resolve`, of the standard library alone, so that Bazel holds
+//! that.
 //!
 //! - **The deck.** [`Deck::parse`] reads the cards of each subcircuit that the
 //!   deck defines and of its top level, each card's nodes, an instance's
-//!   subcircuit, and each scope's nodes, skipping the title, comments, the
-//!   control section and every dot line but `.subckt` and `.ends`.
+//!   subcircuit, each subcircuit's ports, and each scope's nodes, skipping the
+//!   title, comments, the control section and every dot line but `.subckt` and
+//!   `.ends`.
 //! - **The card rule** ([`card_ids`]): a card is its name without its element
 //!   letter where that is a name of Ledare's and no other card of its scope
-//!   gives the same by its whole name or its name without its letter, case
-//!   folded; otherwise its whole name.
+//!   gives the same by its whole name or its name without its letter, ASCII
+//!   case folded; otherwise its whole name.
 //! - **A vector** ([`Deck::vector`]): its role decides what a name that two
 //!   roles share is (`v(onoise_total)`, the total output noise in a noise
 //!   analysis's totals and a net's voltage elsewhere); a node's path is found
 //!   by walking the deck's instances from its top level, a node of a scope
-//!   whole, as an extracted block's `XX1.mid` is one name.
+//!   whole, as an extracted block's `XX1.mid` is one name. A subcircuit's
+//!   ports and ground are no nodes of its own: ngspice names a port's node as
+//!   the subcircuit's parent does, and ground is one node everywhere.
 //! - **A device** ([`Deck::device`]): ngspice's flat name, its letter, its
 //!   instances and its own name, gives the card that holds it, and where that
 //!   is an instance of a PDK's cell, the cell's device, its piece, where the
 //!   cell builds several (the PDK's cell devices).
 //!
 //! The currents that `.options savecurrents_bsim4` makes ngspice save,
-//! `i(@<device>[<word>])`, are read by their form alone: a MOSFET's `id` is its
-//! channel current, and any other word of any device `saved_<word>`, so that the
-//! rule holds whatever devices and words the pinned ngspice saves; its tests run
-//! that ngspice and resolve every vector it writes (resolve_tests.rs).
+//! `i(@<device>[<word>])`, are read by their form alone: a MOSFET's `id`, of a
+//! device whose own letter is `m`, is its channel current, and any other word
+//! of any device `saved_<word>`, so that the rule holds whatever devices and
+//! words the pinned ngspice saves; its tests run that ngspice and resolve every
+//! vector it writes (resolve_tests.rs).
+//!
+//! ngspice folds names in ASCII alone, and so does the resolver.
 
 use std::collections::{BTreeSet, HashMap};
 
 /// What the resolver knows of the PDKs' cells: the devices that ngspice builds
-/// of each subcircuit cell, in lower case as the PDK's cell devices give them
-/// (ledare/pdk/cell_devices.proto), and each cell's class, of its descriptor.
+/// of each subcircuit cell, as the PDK's cell devices spell them
+/// (ledare/pdk/cell_devices.proto), and each cell's class, of its descriptor,
+/// each cell by its name folded.
 #[derive(Clone, Debug, Default)]
 pub struct Cells {
     devices: HashMap<String, Vec<String>>,
@@ -48,15 +58,15 @@ impl Cells {
     /// Adds the devices that ngspice builds of `cell`; refused where an
     /// earlier PDK gave the same cell other devices.
     pub fn add_devices(&mut self, cell: &str, devices: &[String]) -> Result<(), String> {
-        let devices: Vec<String> = devices.iter().map(|d| d.to_lowercase()).collect();
-        match self.devices.get(&cell.to_lowercase()) {
-            Some(known) if *known != devices => Err(format!(
+        match self.devices.get(&cell.to_ascii_lowercase()) {
+            Some(known) if known.as_slice() != devices => Err(format!(
                 "two PDKs give the cell {cell} different devices: {} and {}",
                 known.join(" "),
                 devices.join(" ")
             )),
             _ => {
-                self.devices.insert(cell.to_lowercase(), devices);
+                self.devices
+                    .insert(cell.to_ascii_lowercase(), devices.to_vec());
                 Ok(())
             }
         }
@@ -67,12 +77,12 @@ impl Cells {
         if cell.is_empty() {
             return Ok(());
         }
-        match self.classes.get(&cell.to_lowercase()) {
+        match self.classes.get(&cell.to_ascii_lowercase()) {
             Some(known) if *known != class => Err(format!(
                 "two PDKs give the cell {cell} the classes {known} and {class}"
             )),
             _ => {
-                self.classes.insert(cell.to_lowercase(), class);
+                self.classes.insert(cell.to_ascii_lowercase(), class);
                 Ok(())
             }
         }
@@ -116,12 +126,17 @@ pub fn unit(kind: &str) -> &'static str {
 
 /// A device of a listing, or of a vector of a device: the card that holds it,
 /// by its path, the cell's device where the card is an instance of a PDK's
-/// cell that builds several, and its card's class.
+/// cell that builds several, as the cell devices spell it, and its card's
+/// class: `mosfet`, `resistor`, `capacitor` or `diode` of a card of that
+/// element letter (`M`, `R`, `C`, `D`), `source` of a `V` or an `I` card,
+/// `other` of any other letter (`E`, `G`, `B`, `L`, ...), and of an instance
+/// of a PDK's cell, every piece alike, the class that the cell's descriptor
+/// gives it (`other` where it gives none).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Card {
     pub card: Vec<String>,
     pub piece: String,
-    pub class: &'static str,
+    pub device_class: &'static str,
 }
 
 impl Card {
@@ -163,7 +178,7 @@ impl Role {
 
     /// The role of an analysis's plot that ngspice names `plot`.
     pub fn of_analysis(plot: &str) -> Option<Role> {
-        match plot.to_lowercase().as_str() {
+        match plot.to_ascii_lowercase().as_str() {
             "operating point" => Some(Role::Op),
             "dc transfer characteristic" => Some(Role::Dc),
             "ac analysis" => Some(Role::Ac),
@@ -183,17 +198,27 @@ pub fn is_name(text: &str) -> bool {
         && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
+/// A card's name without its element letter, an ASCII letter; none of a name
+/// that begins with no ASCII letter.
+fn without_letter(name: &str) -> Option<&str> {
+    name.chars()
+        .next()
+        .filter(char::is_ascii_alphabetic)
+        .map(|_| &name[1..])
+}
+
 /// Each of a scope's cards, `names`, by the card rule: its name without its
-/// element letter where that is a name of Ledare's and no other card of the
-/// scope gives the same by its whole name or its name without its letter,
-/// case folded; otherwise its whole name.
+/// element letter, an ASCII letter, where that is a name of Ledare's and no
+/// other card of the scope gives the same by its whole name or its name
+/// without its letter, ASCII case folded; otherwise its whole name.
 pub fn card_ids(names: &[&str]) -> Vec<String> {
-    let folded: Vec<(String, String)> = names
+    let folded: Vec<(String, Option<String>)> = names
         .iter()
         .map(|name| {
-            let whole = name.to_lowercase();
-            let stripped = whole.chars().skip(1).collect();
-            (whole, stripped)
+            (
+                name.to_ascii_lowercase(),
+                without_letter(name).map(str::to_ascii_lowercase),
+            )
         })
         .collect();
     // How many cards give each folded name by their whole names, and by
@@ -203,18 +228,22 @@ pub fn card_ids(names: &[&str]) -> Vec<String> {
     let mut bares: HashMap<&str, usize> = HashMap::new();
     for (whole, bare) in &folded {
         *wholes.entry(whole).or_default() += 1;
-        *bares.entry(bare).or_default() += 1;
+        if let Some(bare) = bare {
+            *bares.entry(bare).or_default() += 1;
+        }
     }
     names
         .iter()
         .enumerate()
         .map(|(at, name)| {
-            let stripped: String = name.chars().skip(1).collect();
-            let own = folded[at].1.as_str();
+            let (Some(stripped), Some(own)) = (without_letter(name), folded[at].1.as_deref())
+            else {
+                return (*name).to_string();
+            };
             let clash =
                 wholes.get(own).is_some_and(|&n| n > 0) || bares.get(own).is_some_and(|&n| n > 1);
-            if is_name(&stripped) && !clash {
-                stripped
+            if is_name(stripped) && !clash {
+                stripped.to_string()
             } else {
                 (*name).to_string()
             }
@@ -223,38 +252,45 @@ pub fn card_ids(names: &[&str]) -> Vec<String> {
 }
 
 /// A card of a deck: its name as the deck writes it, its element letter in
-/// lower case, and of an instance its subcircuit, of a MOSFET or a diode its
-/// model.
+/// lower case, and of an instance its subcircuit.
 #[derive(Clone, Debug)]
 struct DeckCard {
     name: String,
     letter: char,
-    target: Option<String>,
+    subcircuit: Option<String>,
 }
 
 /// The deck's top level or one of its subcircuits: its cards and each one's
-/// identity by the card rule, its cards by their names in lower case, and its
-/// nodes, by their names in lower case, as the deck spells each.
+/// identity by the card rule, its cards by their names folded, its ports,
+/// folded, and its nodes, by their names folded, as the deck spells each.
 #[derive(Clone, Debug, Default)]
 struct Scope {
     cards: Vec<DeckCard>,
     ids: Vec<String>,
     by_name: HashMap<String, Vec<usize>>,
+    ports: BTreeSet<String>,
     nodes: HashMap<String, BTreeSet<String>>,
 }
+
+/// The node that every scope's ground is, which ngspice names alone.
+const GROUND: &str = "0";
 
 impl Scope {
     fn add_node(&mut self, node: &str) {
         self.nodes
-            .entry(node.to_lowercase())
+            .entry(node.to_ascii_lowercase())
             .or_default()
             .insert(node.to_string());
     }
 
-    /// The node that ngspice names `lower` in this scope, as the deck spells
-    /// it; refused where the deck spells it two ways, which ngspice takes for
-    /// one.
-    fn node(&self, lower: &str) -> Result<Option<&str>, String> {
+    /// The node of its own that ngspice names `lower` in this scope, as the
+    /// deck spells it: none of a subcircuit's port or ground, which ngspice
+    /// names as the subcircuit's parent does; refused where the deck spells
+    /// it two ways, which ngspice takes for one.
+    fn node(&self, lower: &str, top: bool) -> Result<Option<&str>, String> {
+        if !top && (lower == GROUND || self.ports.contains(lower)) {
+            return Ok(None);
+        }
         match self.nodes.get(lower) {
             None => Ok(None),
             Some(spelled) if spelled.len() == 1 => Ok(spelled.iter().next().map(String::as_str)),
@@ -282,7 +318,7 @@ impl Scope {
 pub struct Deck {
     /// The top level, then each subcircuit that the deck defines.
     scopes: Vec<Scope>,
-    /// Each subcircuit's scope, by its name in lower case.
+    /// Each subcircuit's scope, by its name folded.
     subcircuits: HashMap<String, usize>,
 }
 
@@ -325,12 +361,12 @@ impl Deck {
             scopes: vec![Scope::default()],
             subcircuits: HashMap::new(),
         };
-        deck.scopes[0].add_node("0");
+        deck.scopes[0].add_node(GROUND);
         let mut current = 0usize;
         let mut control = false;
         for line in &lines {
             let trimmed = line.trim();
-            let lower = trimmed.to_lowercase();
+            let lower = trimmed.to_ascii_lowercase();
             if control {
                 if lower.starts_with(".endc") {
                     control = false;
@@ -359,16 +395,15 @@ impl Deck {
                 }
                 if deck
                     .subcircuits
-                    .insert(name.to_lowercase(), deck.scopes.len())
+                    .insert(name.to_ascii_lowercase(), deck.scopes.len())
                     .is_some()
                 {
                     return Err(format!("the deck defines the subcircuit {name} twice"));
                 }
-                let mut scope = Scope::default();
-                for port in ports {
-                    scope.add_node(port);
-                }
-                deck.scopes.push(scope);
+                deck.scopes.push(Scope {
+                    ports: ports.iter().map(|p| p.to_ascii_lowercase()).collect(),
+                    ..Scope::default()
+                });
                 current = deck.scopes.len() - 1;
                 continue;
             }
@@ -389,7 +424,7 @@ impl Deck {
             }
             scope
                 .by_name
-                .entry(card.name.to_lowercase())
+                .entry(card.name.to_ascii_lowercase())
                 .or_default()
                 .push(scope.cards.len());
             scope.cards.push(card);
@@ -410,7 +445,7 @@ impl Deck {
     /// The identity of the vector that ngspice names `name` in a plot of
     /// `role`, and its kind.
     pub fn vector(&self, cells: &Cells, role: Role, name: &str) -> Result<Resolved, String> {
-        let lower = name.to_lowercase();
+        let lower = name.to_ascii_lowercase();
         let whole = |quantity: &str, kind: &'static str| {
             Ok(Resolved {
                 identity: Identity {
@@ -477,7 +512,9 @@ impl Deck {
                     return Err(format!("{name}: {word:?} is no quantity's word"));
                 }
                 let card = self.device(cells, device)?;
-                let quantity = if card.class == "mosfet" && word == "id" {
+                // The device's own letter, the first of its flat name.
+                let mosfet = card.device_class == "mosfet" && device.starts_with('m');
+                let quantity = if mosfet && word == "id" {
                     "channel_current".to_string()
                 } else {
                     format!("saved_{word}")
@@ -571,7 +608,7 @@ impl Deck {
     fn nodes_in(&self, scope: usize, lower: &str) -> Result<Vec<Vec<String>>, String> {
         let here = &self.scopes[scope];
         let mut found = Vec::new();
-        if let Some(node) = here.node(lower)? {
+        if let Some(node) = here.node(lower, scope == 0)? {
             found.push(vec![node.to_string()]);
         }
         for (at, card) in here.cards.iter().enumerate() {
@@ -579,15 +616,15 @@ impl Deck {
                 continue;
             }
             let Some(rest) = lower
-                .strip_prefix(card.name.to_lowercase().as_str())
+                .strip_prefix(card.name.to_ascii_lowercase().as_str())
                 .and_then(|rest| rest.strip_prefix('.'))
             else {
                 continue;
             };
             let Some(&inner) = card
-                .target
+                .subcircuit
                 .as_ref()
-                .and_then(|target| self.subcircuits.get(&target.to_lowercase()))
+                .and_then(|target| self.subcircuits.get(&target.to_ascii_lowercase()))
             else {
                 continue;
             };
@@ -599,13 +636,13 @@ impl Deck {
         Ok(found)
     }
 
-    /// The card that holds the device that ngspice names `lower`: a device of
+    /// The card that holds the device that ngspice names `name`: a device of
     /// the top level by its own name, and one inside instances as its letter,
     /// each instance and its own name, joined by dots, `m.xdut.xm1.m0`. Where
     /// the innermost instance is of a PDK's cell, which the deck doesn't
     /// define, the device is one of those that the cell builds.
     pub fn device(&self, cells: &Cells, name: &str) -> Result<Card, String> {
-        let lower = name.to_lowercase();
+        let lower = name.to_ascii_lowercase();
         let parts: Vec<&str> = lower.split('.').collect();
         let (instances, own): (&[&str], &str) = match parts.as_slice() {
             [own] => (&[], *own),
@@ -630,7 +667,11 @@ impl Deck {
             if card.letter != 'x' {
                 return Err(format!("{name}: {} is no instance", card.name));
             }
-            let target = card.target.clone().unwrap_or_default().to_lowercase();
+            let target = card
+                .subcircuit
+                .clone()
+                .unwrap_or_default()
+                .to_ascii_lowercase();
             path.push(here.ids[index].clone());
             if let Some(&inner) = self.subcircuits.get(&target) {
                 scope = inner;
@@ -648,7 +689,10 @@ impl Deck {
                     card.name
                 ));
             };
-            let Some(piece) = devices.iter().find(|device| device.as_str() == own) else {
+            let Some(piece) = devices
+                .iter()
+                .find(|device| device.eq_ignore_ascii_case(own))
+            else {
                 return Err(format!(
                     "{name}: the cell {target} builds no device {own}, but {}",
                     devices.join(", ")
@@ -661,7 +705,7 @@ impl Deck {
                 } else {
                     piece.clone()
                 },
-                class: cells.class(&target),
+                device_class: cells.class(&target),
             });
         }
         let here = &self.scopes[scope];
@@ -669,7 +713,7 @@ impl Deck {
             return Err(format!("{name}: the deck has no card {own} there"));
         };
         let card = &here.cards[index];
-        let class = match card.letter {
+        let device_class = match card.letter {
             'm' => "mosfet",
             'r' => "resistor",
             'c' => "capacitor",
@@ -687,7 +731,7 @@ impl Deck {
         Ok(Card {
             card: path,
             piece: String::new(),
-            class,
+            device_class,
         })
     }
 }
@@ -708,7 +752,8 @@ fn card_of<'a>(found: &[&'a str]) -> Result<(DeckCard, Vec<&'a str>), String> {
             .map(<[&str]>::to_vec)
             .ok_or_else(|| format!("the card {name} has fewer than {count} nodes"))
     };
-    let (nodes, target) = match letter {
+    let mut subcircuit = None;
+    let nodes = match letter {
         'x' => {
             let words: Vec<&str> = rest
                 .iter()
@@ -719,11 +764,11 @@ fn card_of<'a>(found: &[&'a str]) -> Result<(DeckCard, Vec<&'a str>), String> {
             let Some((target, nodes)) = words.split_last() else {
                 return Err(format!("the instance {name} names no subcircuit"));
             };
-            (nodes.to_vec(), Some((*target).to_string()))
+            subcircuit = Some((*target).to_string());
+            nodes.to_vec()
         }
-        'm' => (take(4)?, rest.get(4).map(|model| (*model).to_string())),
-        'd' => (take(2)?, rest.get(2).map(|model| (*model).to_string())),
-        'r' | 'c' | 'l' | 'v' | 'i' | 'b' | 'f' | 'h' | 'w' => (take(2)?, None),
+        'm' => take(4)?,
+        'd' | 'r' | 'c' | 'l' | 'v' | 'i' | 'b' | 'f' | 'h' | 'w' => take(2)?,
         'e' | 'g' => {
             let mut nodes = take(2)?;
             let controlled = rest.get(2..4).is_some_and(|control| {
@@ -731,7 +776,7 @@ fn card_of<'a>(found: &[&'a str]) -> Result<(DeckCard, Vec<&'a str>), String> {
                     positional(word)
                         && !word.contains('(')
                         && !matches!(
-                            word.to_lowercase().as_str(),
+                            word.to_ascii_lowercase().as_str(),
                             "value" | "poly" | "table" | "vol" | "cur" | "laplace"
                         )
                 })
@@ -739,11 +784,11 @@ fn card_of<'a>(found: &[&'a str]) -> Result<(DeckCard, Vec<&'a str>), String> {
             if controlled {
                 nodes.extend(take(4)?.into_iter().skip(2));
             }
-            (nodes, None)
+            nodes
         }
-        's' => (take(4)?, None),
-        'q' | 'j' | 'z' => (take(3)?, None),
-        'k' => (Vec::new(), None),
+        's' => take(4)?,
+        'q' | 'j' | 'z' => take(3)?,
+        'k' => Vec::new(),
         _ => {
             return Err(format!(
                 "the card {name}: its element {letter:?} isn't one that the resolver reads"
@@ -754,7 +799,7 @@ fn card_of<'a>(found: &[&'a str]) -> Result<(DeckCard, Vec<&'a str>), String> {
         DeckCard {
             name: name.to_string(),
             letter,
-            target,
+            subcircuit,
         },
         nodes,
     ))
