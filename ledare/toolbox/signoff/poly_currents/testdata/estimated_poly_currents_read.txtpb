@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/pdk/estimates.proto
+# proto-message: ledare.PdkEstimate
+#
+# Synthetic sign-off estimate filling `poly_currents` at 0.5 mA/um
+# (`fill_poly_currents_parity_test`).
+
+name: "estimated_poly_currents"
+phrase: "poly current limit"
+missing: "Synthetic PDK states no poly current limit"
+basis: OTHER_PDK_FIGURE
+firmness: ROUGH
+source: "Another PDK's poly current limit"
+signoff {
+  poly_currents {
+    source: "Another PDK's poly current limit"
+    limits { figure { at_most { value: 0.5 unit: "mA/um" } } }
+  }
+}

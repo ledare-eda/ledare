@@ -103,16 +103,16 @@ fn the_high_voltage_wells_check_treats_passive_corners_alike() {
 
 #[test]
 fn the_poly_checks_treat_passive_corners_alike() {
-    for (hazard, program, answers) in [
+    for (hazard, program, config) in [
         (
             "poly_currents",
             "POLY_CURRENTS_PROGRAM",
-            "GF180MCUD_POLY_CURRENTS_ANSWERS",
+            "GF180MCUD_POLY_CURRENTS_CONFIG",
         ),
         (
             "narrow_poly",
             "NARROW_POLY_PROGRAM",
-            "GF180MCUD_NARROW_POLY_ANSWERS",
+            "GF180MCUD_NARROW_POLY_CONFIG",
         ),
     ] {
         let check = on_fixture(
@@ -121,8 +121,8 @@ fn the_poly_checks_treat_passive_corners_alike() {
             ("poly", "gf180mcuD"),
             Reads {
                 cells: true,
-                answers: Some(runfile(answers)),
                 pool_answers: pool_answers("gf180mcuD"),
+                configs: vec![runfile(config)],
                 ..Reads::default()
             },
             hazard,

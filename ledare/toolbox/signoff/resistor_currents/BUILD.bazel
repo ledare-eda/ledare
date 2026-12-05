@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
@@ -125,6 +126,31 @@ fails_to_build_test(
     target_under_test = ":mismatched_hazard_estimate_config",
 )
 
+# Regression test that `out = "<name>_own.binpb"` (and the intermediate path
+# itself) never collides with `resistor_currents_config`'s compiled `.txtpb`
+# intermediate (#153 follow-up).
+resistor_currents_config(
+    name = "custom_out_collision",
+    testonly = True,
+    src = "testdata/my_pdk_resistor_currents.txtpb",
+    out = "custom_out_collision_own.binpb",
+)
+
+resistor_currents_config(
+    name = "custom_out_subdir_collision",
+    testonly = True,
+    src = "testdata/my_pdk_resistor_currents.txtpb",
+    out = "_custom_out_subdir_collision/own.binpb",
+)
+
+build_test(
+    name = "config_out_no_collision_test",
+    targets = [
+        ":custom_out_collision",
+        ":custom_out_subdir_collision",
+    ],
+)
+
 # Holds the Rust `fill_resistor_currents` binary and `resistor_currents_config`
 # rule to exact raw-byte merge and refusal parity with Python
 # `check_estimates.filled`, and checks both report programs measure against the
@@ -218,11 +244,13 @@ py_test(
         ":resistor_currents",
         ":resistor_currents_tool",
         "//docs:pdks.md",
+        "//ledare/toolbox/signoff:tools.bzl",
     ],
     env = {
         "DOC_EXAMPLE_BINPB": "$(rlocationpath :my_pdk_resistor_currents_config)",
         "PDKS_DOC": "$(rlocationpath //docs:pdks.md)",
         "RESISTOR_CURRENTS_BUILD": "$(rlocationpath BUILD.bazel)",
+        "TOOLS_BZL": "$(rlocationpath //ledare/toolbox/signoff:tools.bzl)",
     },
     python_version = PYTHON_VERSION,
     deps = [

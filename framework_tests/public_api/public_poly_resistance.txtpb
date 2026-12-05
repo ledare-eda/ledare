@@ -1,0 +1,10 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/pdk/pdk.proto
+# proto-message: ledare.LayerResistance
+
+layer: "poly"
+typical { value: 7.3 unit: "ohm" }
+high { value: 15.0 unit: "ohm" }
+low { value: 1.0 unit: "ohm" }

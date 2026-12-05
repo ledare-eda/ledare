@@ -2665,12 +2665,12 @@ resistor's current per µm of its width at the DC states; and its guideline's,
 `<block>_<pdk>_preferred_resistor_currents_report.binpb`, the same currents
 against the current that the PDK prefers. The poly current check,
 `<block>_<pdk>_poly_currents_report.binpb`
-(`ledare/signoff/poly_currents/poly_currents.py`), reads the cells too: each run
-of poly's current per µm of its width at the DC states, poly meshed in each
-net's network as the electromigration check meshes metal; and its guideline's,
-`<block>_<pdk>_narrow_poly_report.binpb`, each run of poly whose DC drop is
-critical against a width below which it is narrow. The hot carrier check,
-`<block>_<pdk>_hot_carriers_report.binpb`
+(`ledare/toolbox/signoff/poly_currents/poly_currents.rs`), reads the cells too:
+each run of poly's current per µm of its width at the DC states, poly meshed in
+each net's network as the electromigration check meshes metal; and its
+guideline's, `<block>_<pdk>_narrow_poly_report.binpb`, each run of poly whose DC
+drop is critical against a width below which it is narrow. The hot carrier
+check, `<block>_<pdk>_hot_carriers_report.binpb`
 (`ledare/signoff/hot_carriers/hot_carriers.rs`), reads the circuit alone: each
 MOSFET at its class's least length, its channel's current and its terminals'
 voltages at the DC states and over the activities' periods, the last from a pool

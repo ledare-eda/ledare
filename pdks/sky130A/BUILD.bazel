@@ -27,6 +27,7 @@ load(
     "high_voltage_wells_tool",
     "hot_carriers_tool",
     "narrow_poly_tool",
+    "poly_currents_config",
     "poly_currents_tool",
     "preferred_resistor_currents_tool",
     "resistor_currents_config",
@@ -56,6 +57,9 @@ exports_files(
         "sky130A_fill.txtpb",
         "sky130A_high_voltage_wells.txtpb",
         "sky130A_lvs.txtpb",
+        "sky130A_narrow_poly.txtpb",
+        "sky130A_poly_currents.txtpb",
+        "sky130A_poly_resistance.txtpb",
         "sky130A_preferred_resistor_currents.txtpb",
         "sky130A_resistor_currents.txtpb",
         "sky130A_signoff.txtpb",
@@ -482,14 +486,32 @@ high_voltage_wells_tool(
     config = [":sky130A_high_voltage_wells_binpb"],
 )
 
+poly_currents_config(
+    name = "sky130A_poly_currents_config",
+    src = "sky130A_poly_currents.txtpb",
+    estimates = [":estimated_poly_currents"],
+    poly_resistance = "sky130A_poly_resistance.txtpb",
+)
+
 poly_currents_tool(
     name = "poly_currents_tool",
-    config = [":sky130A_poly_currents_answers"],
+    config = [":sky130A_poly_currents_config"],
+)
+
+poly_currents_config(
+    name = "sky130A_narrow_poly_config",
+    src = "sky130A_narrow_poly.txtpb",
+    estimates = [
+        ":estimated_narrow_poly",
+        ":estimated_narrow_poly_drop",
+    ],
+    hazard = "narrow_poly",
+    poly_resistance = "sky130A_poly_resistance.txtpb",
 )
 
 narrow_poly_tool(
     name = "narrow_poly_tool",
-    config = [":sky130A_narrow_poly_answers"],
+    config = [":sky130A_narrow_poly_config"],
 )
 
 hot_carriers_tool(

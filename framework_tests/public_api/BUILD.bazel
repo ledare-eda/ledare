@@ -23,6 +23,9 @@ load(
     "//ledare/toolbox/signoff:tools.bzl",
     "channel_pool",
     "electromigration_pool",
+    "narrow_poly_tool",
+    "poly_currents_config",
+    "poly_currents_tool",
     "preferred_resistor_currents_tool",
     "resistor_currents_config",
     "resistor_currents_tool",
@@ -207,6 +210,33 @@ preferred_resistor_currents_tool(
     config = [":public_preferred_resistor_currents_config"],
 )
 
+poly_currents_config(
+    name = "public_poly_currents_config",
+    testonly = True,
+    src = "public_poly_currents.txtpb",
+    poly_resistance = "public_poly_resistance.txtpb",
+)
+
+poly_currents_config(
+    name = "public_narrow_poly_config",
+    testonly = True,
+    src = "public_poly_currents.txtpb",
+    hazard = "narrow_poly",
+    poly_resistance = "public_poly_resistance.txtpb",
+)
+
+poly_currents_tool(
+    name = "public_poly_currents_tool",
+    testonly = True,
+    config = [":public_poly_currents_config"],
+)
+
+narrow_poly_tool(
+    name = "public_narrow_poly_tool",
+    testonly = True,
+    config = [":public_narrow_poly_config"],
+)
+
 electromigration_pool(
     name = "public_electromigration_pool",
     testonly = True,
@@ -252,9 +282,13 @@ build_test(
         ":public_drc_tool",
         ":public_electromigration_pool",
         ":public_magic_extraction",
+        ":public_narrow_poly_config",
+        ":public_narrow_poly_tool",
         ":public_netgen_lvs",
         ":public_ngspice_simulator",
         ":public_pdk_fill",
+        ":public_poly_currents_config",
+        ":public_poly_currents_tool",
         ":public_preferred_resistor_currents_config",
         ":public_preferred_resistor_currents_tool",
         ":public_resistor_currents_config",

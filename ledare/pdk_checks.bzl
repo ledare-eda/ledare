@@ -144,8 +144,6 @@ POOL_KINDS = ["electromigration", "channel"]
 _LEDARE_POOL_PROGRAMS = {
     Label("//ledare/signoff/electromigration:electromigration_report"): "electromigration",
     Label("//ledare/signoff/hot_carriers:hot_carriers_report"): "hot_carriers",
-    Label("//ledare/signoff/poly_currents:narrow_poly_report"): "narrow_poly",
-    Label("//ledare/signoff/poly_currents:poly_currents_report"): "poly_currents",
 }
 
 # The readings that the pools' readings program writes, a file of each

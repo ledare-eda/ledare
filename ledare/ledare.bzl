@@ -8442,22 +8442,20 @@ _POOL_CHECKS = {
     ),
     # A run of poly narrower than a width whose DC drop is critical, a
     # guideline beside `poly_currents`' figure, which the same code holds.
+    # Moved to the toolbox in step 2.15b
+    # (`//ledare/toolbox/signoff/poly_currents`).
     "narrow_poly": struct(
-        program = Label("//ledare/signoff/poly_currents:narrow_poly_program"),
-        binary = Label("//ledare/signoff/poly_currents:narrow_poly_report"),
+        module = "ledare.signoff.poly_currents.narrow_poly_program",
         plans = False,
-        # Its program reads the PDK's answers of the check filled from
-        # Ledare's estimates, its answers file, and no sign-off file, as its
-        # Python's action read none.
         signoff = False,
         cells = True,
         children = False,
     ),
     # Each run of poly's current per um of its width, poly meshed in each
-    # net's network by the poly checks' crate.
+    # net's network by the poly checks' crate. Moved to the toolbox in step
+    # 2.15b (`//ledare/toolbox/signoff/poly_currents`).
     "poly_currents": struct(
-        program = Label("//ledare/signoff/poly_currents:poly_currents_program"),
-        binary = Label("//ledare/signoff/poly_currents:poly_currents_report"),
+        module = "ledare.signoff.poly_currents.poly_currents_program",
         plans = False,
         signoff = False,
         cells = True,

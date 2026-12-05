@@ -383,10 +383,10 @@ fn drawn(name: &str) -> Drawn {
     }
 }
 
-/// The poly current check's answer, 1 mA per um, poly at gf180mcuD's
+/// The poly current check's answer, 1 mA per um, and poly at gf180mcuD's
 /// sheets, 7.3 ohms a square, 15 at its high resistances and 1 at its low
 /// (poly_test.py's `POLY`, as gf180mcuD's sign-off file gives it).
-fn answers() -> Signoff {
+fn config() -> (PolyCurrents, LayerResistance) {
     let figure = PolyFigure {
         figure: Some(Figure::AtMost(Box::new(quantity(1.0, "mA/um")))),
         ..Default::default()
@@ -395,20 +395,19 @@ fn answers() -> Signoff {
         figure: MessageField::some(figure),
         ..Default::default()
     };
-    Signoff {
-        poly_currents: MessageField::some(PolyCurrents {
+    (
+        PolyCurrents {
             answer: Some(Answer::Limits(Box::new(limits))),
             ..Default::default()
-        }),
-        poly_resistance: MessageField::some(LayerResistance {
+        },
+        LayerResistance {
             layer: "poly".to_string(),
             typical: MessageField::some(quantity(7.3, "ohm")),
             high: MessageField::some(quantity(15.0, "ohm")),
             low: MessageField::some(quantity(1.0, "ohm")),
             ..Default::default()
-        }),
-        ..Default::default()
-    }
+        },
+    )
 }
 
 /// The report of `drawn`'s poly currents at `currents`, each a DC state's
@@ -423,9 +422,10 @@ fn report_of(drawn: &Drawn, currents: Vec<(At, Measured)>) -> PolyCurrentsReport
         readings: &readings,
         target: "//t:inverter",
     };
-    let answers = answers();
+    let (answer, poly_resistance) = config();
     let filled = Filled {
-        answers: &answers,
+        answer: &answer,
+        poly_resistance: &poly_resistance,
         hazards: Vec::new(),
     };
     let mut measured = Dict::new();

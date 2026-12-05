@@ -15,6 +15,13 @@ _HAZARDS = [
     "preferred_resistor_currents",
 ]
 
+def _intermediate_file(ctx, out_rel, stem):
+    """Declares an intermediate `.binpb` path that cannot collide with `out`."""
+    prefix = "_" + ctx.label.name
+    if out_rel == prefix or out_rel == ("%s/%s.binpb" % (prefix, stem)):
+        prefix = prefix + "_compiled"
+    return ctx.actions.declare_file("%s/%s.binpb" % (prefix, stem))
+
 def _resistor_currents_config_impl(ctx):
     hazard = ctx.attr.hazard
     estimates = sorted(
@@ -34,9 +41,13 @@ def _resistor_currents_config_impl(ctx):
                 hint,
             ))
 
+    out = ctx.actions.declare_file(ctx.attr.out or (ctx.label.name + ".binpb"))
+    pkg_prefix = ctx.label.package + "/" if ctx.label.package else ""
+    out_rel = out.short_path.removeprefix(pkg_prefix)
+
     own = ctx.file.src
     if own.extension == "txtpb":
-        compiled = ctx.actions.declare_file(ctx.label.name + "_own.binpb")
+        compiled = _intermediate_file(ctx, out_rel, "own")
         binary_proto_action(
             ctx,
             src = own,
@@ -47,7 +58,6 @@ def _resistor_currents_config_impl(ctx):
         own = compiled
 
     estimate_files = [est.file for est in estimates]
-    out = ctx.actions.declare_file(ctx.attr.out or (ctx.label.name + ".binpb"))
     single_cpu_action(
         ctx,
         runner = ctx.attr._filler[DefaultInfo].files_to_run,

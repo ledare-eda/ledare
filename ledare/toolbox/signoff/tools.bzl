@@ -19,12 +19,14 @@ their guideline's 24 MB and the diode bias's 5 MB.
 """
 
 load("//ledare:pdk.bzl", "ledare_check_tool", "ledare_pool")
+load("//ledare/toolbox/signoff/poly_currents:config.bzl", _poly_currents_config = "poly_currents_config")
 load("//ledare/toolbox/signoff/program:config.bzl", "signoff_tool_config")
 load("//ledare/toolbox/signoff/resistor_currents:config.bzl", _resistor_currents_config = "resistor_currents_config")
 load("//ledare/toolbox/signoff/voltages:config.bzl", _voltages_config = "voltages_config")
 
 visibility("public")
 
+poly_currents_config = _poly_currents_config
 resistor_currents_config = _resistor_currents_config
 voltages_config = _voltages_config
 
@@ -199,7 +201,6 @@ def poly_currents_tool(name, config = [], **kwargs):
         reads_pools = ["electromigration"],
         reads_cells = True,
         reads_circuit = True,
-        answers_set = "poly_currents",
         config = config,
         **kwargs
     )
@@ -217,7 +218,6 @@ def narrow_poly_tool(name, config = [], **kwargs):
         reads_pools = ["electromigration"],
         reads_cells = True,
         reads_circuit = True,
-        answers_set = "narrow_poly",
         config = config,
         **kwargs
     )

@@ -8,19 +8,24 @@ poly_currents_program.py, of this hazard and of Ledare's estimates of its
 figures, whose Rust program (poly_currents_report.rs, built of this hazard)
 is the program of a block's `:<block>_<pdk>_narrow_poly_report` action. Its
 test, `:<block>_<pdk>_narrow_poly`, is ledare/signoff/reading.py's
-`narrow_poly`, with poly_currents_reading.py's verdict, which the program
+`narrow_poly`, with poly_currents_reading.rs's verdict, which the program
 doesn't contain."""
 
 from __future__ import annotations
 
 from ledare.pdk import check_estimates, estimates_pb2
 from ledare.pdk import pdk as pdk_lib
-from ledare.signoff.poly_currents import poly_currents_program
-from ledare.signoff.poly_currents.poly_currents import NARROW
-from ledare.signoff.poly_currents.poly_currents_program import PROGRAMS
+from ledare.toolbox.signoff.poly_currents import poly_currents_program
+from ledare.toolbox.signoff.poly_currents.poly_currents import NARROW
+from ledare.toolbox.signoff.poly_currents.poly_currents_program import (
+    PROGRAMS,
+    REPORT,
+)
 
 # This hazard's program, as a sweep's test runs it as its action does.
 PROGRAM = PROGRAMS[NARROW]
+
+__all__ = ["PROGRAM", "REPORT", "estimated", "measure"]
 
 
 def estimated(pdk: pdk_lib.Pdk) -> list[estimates_pb2.PdkEstimate]:

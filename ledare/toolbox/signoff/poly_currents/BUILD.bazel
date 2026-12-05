@@ -1,0 +1,709 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare:dependency_test.bzl", "no_dependency_test", "no_target_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
+load("//ledare:pdk.bzl", "ledare_check", "ledare_estimate")
+load("//ledare/signoff:fixture_pools.bzl", "fixture_spec", "signoff_fixture_pools")
+load("//ledare/signoff:program.bzl", "exec_program")
+load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
+load("//ledare/toolbox/signoff:check_config_test.bzl", "pdk_check_tool_config")
+load("//ledare/toolbox/signoff:check_program.bzl", "check_program")
+load("//ledare/toolbox/signoff:tools.bzl", "poly_currents_config", "poly_currents_tool")
+load("//LICENSES:lint.bzl", "license_check")
+load("//tools/proto:binary_proto.bzl", "binary_proto")
+
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare:internal"],
+)
+
+exports_files(["config.bzl"])
+
+# Fills a PDK's `ledare.PolyCurrents` (`poly_currents` or `narrow_poly`) from
+# its `ledare_estimate` read-parts, bundles `ledare.LayerResistance`, and
+# writes a compiled `ledare.PolyCurrentsConfig` binary proto
+# (`poly_currents_config` in config.bzl).
+rust_binary(
+    name = "fill_poly_currents",
+    srcs = ["fill_poly_currents.rs"],
+    crate_root = "fill_poly_currents.rs",
+    edition = RUST_EDITION,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//ledare/pdk:estimate_part_rust_proto",
+        "//ledare/pdk:estimated_figure_rust_proto",
+        "//ledare/pdk:estimates_rust",
+        "//ledare/pdk:estimates_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:signoff_rust_proto",
+        "//ledare/signoff/command",
+        "//ledare/signoff/poly_currents:poly_currents_config_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+rust_test(
+    name = "fill_poly_currents_test",
+    size = "small",
+    args = ["--test-threads=1"],
+    crate = ":fill_poly_currents",
+    edition = RUST_EDITION,
+    deps = [
+        "//ledare/quantity:quantity_rust_proto",
+    ],
+)
+
+# Synthetic PDK package estimates filling `poly_currents` at 0.5 mA/um and
+# `narrow_poly` in two stages over an unchecked own config, tested end to end
+# against `check_estimates.filled` and both report programs.
+binary_proto(
+    name = "estimated_poly_currents_read_binpb",
+    testonly = True,
+    src = "testdata/estimated_poly_currents_read.txtpb",
+    out = "estimated_poly_currents_read.binpb",
+    message = "ledare.PdkEstimate",
+    proto = "//ledare/pdk:estimates_proto",
+)
+
+ledare_estimate(
+    name = "estimated_poly_currents",
+    testonly = True,
+    file = ":estimated_poly_currents_read_binpb",
+    fills = "signoff",
+    readers = ["poly_currents"],
+    unit = "mA/um",
+)
+
+poly_currents_config(
+    name = "estimated_poly_currents_config",
+    testonly = True,
+    src = "testdata/estimated_poly_currents_own.txtpb",
+    estimates = [":estimated_poly_currents"],
+    poly_resistance = "testdata/my_pdk_poly_resistance.txtpb",
+)
+
+binary_proto(
+    name = "estimated_narrow_poly_read_binpb",
+    testonly = True,
+    src = "testdata/estimated_narrow_poly_read.txtpb",
+    out = "estimated_narrow_poly_read.binpb",
+    message = "ledare.PdkEstimate",
+    proto = "//ledare/pdk:estimates_proto",
+)
+
+ledare_estimate(
+    name = "estimated_narrow_poly",
+    testonly = True,
+    file = ":estimated_narrow_poly_read_binpb",
+    fills = "signoff",
+    readers = ["narrow_poly"],
+    unit = "x",
+)
+
+binary_proto(
+    name = "estimated_narrow_poly_drop_read_binpb",
+    testonly = True,
+    src = "testdata/estimated_narrow_poly_drop_read.txtpb",
+    out = "estimated_narrow_poly_drop_read.binpb",
+    message = "ledare.PdkEstimate",
+    proto = "//ledare/pdk:estimates_proto",
+)
+
+ledare_estimate(
+    name = "estimated_narrow_poly_drop",
+    testonly = True,
+    file = ":estimated_narrow_poly_drop_read_binpb",
+    fills = "signoff",
+    readers = ["narrow_poly"],
+    unit = "mV",
+)
+
+poly_currents_config(
+    name = "estimated_narrow_poly_config",
+    testonly = True,
+    src = "testdata/estimated_poly_currents_own.txtpb",
+    estimates = [
+        ":estimated_narrow_poly",
+        ":estimated_narrow_poly_drop",
+    ],
+    hazard = "narrow_poly",
+    poly_resistance = "testdata/my_pdk_poly_resistance.txtpb",
+)
+
+poly_currents_config(
+    name = "mismatched_hazard_estimate_config",
+    testonly = True,
+    src = "testdata/estimated_poly_currents_own.txtpb",
+    estimates = [":estimated_narrow_poly"],
+    poly_resistance = "testdata/my_pdk_poly_resistance.txtpb",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "mismatched_hazard_estimate_refused_test",
+    message = "answers \"narrow_poly\", not \"poly_currents\"",
+    target_under_test = ":mismatched_hazard_estimate_config",
+)
+
+# Regression test that `out = "<name>_own.binpb"` (and the intermediate path
+# itself) never collides with `poly_currents_config`'s compiled `.txtpb`
+# intermediates.
+poly_currents_config(
+    name = "custom_out_collision",
+    testonly = True,
+    src = "testdata/my_pdk_poly_currents.txtpb",
+    out = "custom_out_collision_own.binpb",
+    poly_resistance = "testdata/my_pdk_poly_resistance.txtpb",
+)
+
+poly_currents_config(
+    name = "custom_out_subdir_collision",
+    testonly = True,
+    src = "testdata/my_pdk_poly_currents.txtpb",
+    out = "_custom_out_subdir_collision/own.binpb",
+    poly_resistance = "testdata/my_pdk_poly_resistance.txtpb",
+)
+
+build_test(
+    name = "config_out_no_collision_test",
+    targets = [
+        ":custom_out_collision",
+        ":custom_out_subdir_collision",
+    ],
+)
+
+# Holds the Rust `fill_poly_currents` binary and `poly_currents_config` rule to
+# exact raw-byte merge and refusal parity with Python `check_estimates.filled`,
+# across both bundled PDKs and synthetic estimates, and checks both report
+# programs measure against the filled estimates instead of returning
+# `unanswered: true`.
+py_test(
+    name = "fill_poly_currents_parity_test",
+    size = "small",
+    srcs = ["fill_poly_currents_parity_test.py"],
+    data = [
+        ":estimated_narrow_poly_config",
+        ":estimated_narrow_poly_drop_read_binpb",
+        ":estimated_narrow_poly_read_binpb",
+        ":estimated_poly_currents_config",
+        ":estimated_poly_currents_read_binpb",
+        ":fill_poly_currents",
+        "//pdks/gf180mcuD:gf180mcuD_estimated_narrow_poly_drop_read_binpb",
+        "//pdks/gf180mcuD:gf180mcuD_estimated_narrow_poly_read_binpb",
+        "//pdks/gf180mcuD:gf180mcuD_narrow_poly_config",
+        "//pdks/gf180mcuD:gf180mcuD_poly_currents_config",
+        "//pdks/gf180mcuD:gf180mcuD_signoff_binpb",
+        "//pdks/sky130A:sky130A_estimated_narrow_poly_drop_read_binpb",
+        "//pdks/sky130A:sky130A_estimated_narrow_poly_read_binpb",
+        "//pdks/sky130A:sky130A_estimated_poly_currents_read_binpb",
+        "//pdks/sky130A:sky130A_narrow_poly_config",
+        "//pdks/sky130A:sky130A_poly_currents_config",
+        "//pdks/sky130A:sky130A_signoff_binpb",
+    ],
+    env = {
+        "EST_NP_CONFIG": "$(rlocationpath :estimated_narrow_poly_config)",
+        "EST_NP_DROP_READ": "$(rlocationpath :estimated_narrow_poly_drop_read_binpb)",
+        "EST_NP_READ": "$(rlocationpath :estimated_narrow_poly_read_binpb)",
+        "EST_PC_CONFIG": "$(rlocationpath :estimated_poly_currents_config)",
+        "EST_PC_READ": "$(rlocationpath :estimated_poly_currents_read_binpb)",
+        "FILL_POLY_CURRENTS": "$(rlocationpath :fill_poly_currents)",
+        "GF180MCUD_EST_NP": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_estimated_narrow_poly_read_binpb)",
+        "GF180MCUD_EST_NP_DROP": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_estimated_narrow_poly_drop_read_binpb)",
+        "GF180MCUD_NP_CONFIG": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_narrow_poly_config)",
+        "GF180MCUD_PC_CONFIG": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_poly_currents_config)",
+        "GF180MCUD_SIGNOFF": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_signoff_binpb)",
+        "SKY130A_EST_NP": "$(rlocationpath //pdks/sky130A:sky130A_estimated_narrow_poly_read_binpb)",
+        "SKY130A_EST_NP_DROP": "$(rlocationpath //pdks/sky130A:sky130A_estimated_narrow_poly_drop_read_binpb)",
+        "SKY130A_EST_PC": "$(rlocationpath //pdks/sky130A:sky130A_estimated_poly_currents_read_binpb)",
+        "SKY130A_NP_CONFIG": "$(rlocationpath //pdks/sky130A:sky130A_narrow_poly_config)",
+        "SKY130A_PC_CONFIG": "$(rlocationpath //pdks/sky130A:sky130A_poly_currents_config)",
+        "SKY130A_SIGNOFF": "$(rlocationpath //pdks/sky130A:sky130A_signoff_binpb)",
+    },
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":narrow_poly_program",
+        ":poly_currents_program",
+        "//ledare:units",
+        "//ledare:units_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/layout/devices",
+        "//ledare/pdk",
+        "//ledare/pdk:answers_files",
+        "//ledare/pdk:check_estimates",
+        "//ledare/pdk:estimate_part_py_pb2",
+        "//ledare/pdk:estimates_py_pb2",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:signoff_py_pb2",
+        "//ledare/pdk:testing",
+        "//ledare/quantity:quantity_py_pb2",
+        "//ledare/schematic",
+        "//ledare/schematic:parts",
+        "//ledare/schematic/procedural:testing",
+        "//ledare/signoff:pool_readings",
+        "//ledare/signoff:programs",
+        "//ledare/signoff/electromigration:at",
+        "//ledare/signoff/electromigration:entering",
+        "//ledare/signoff/electromigration:testing",
+        "//ledare/signoff/electromigration:testing_py_pb2",
+        "//ledare/signoff/poly_currents:poly_currents_config_py_pb2",
+        "//ledare/signoff/poly_currents:poly_currents_report_py_pb2",
+        "//ledare/spec",
+        "//pdks/gf180mcuD:gf180mcuD_library",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# Builds the `poly_currents_config`, `poly_currents_tool`, and `ledare_check`
+# example shown in `docs/pdks.md` and holds the doc snippet (including its
+# `load()` entries) equal to these real targets.
+poly_currents_config(
+    name = "my_pdk_poly_currents_config",
+    testonly = True,
+    src = "testdata/my_pdk_poly_currents.txtpb",
+    poly_resistance = "testdata/my_pdk_poly_resistance.txtpb",
+)
+
+poly_currents_tool(
+    name = "poly_currents_tool",
+    testonly = True,
+    config = [":my_pdk_poly_currents_config"],
+)
+
+ledare_check(
+    name = "poly_currents",
+    testonly = True,
+    opt_out = True,
+    opt_out_follows = "electromigration",
+    shortfall_uses_figure = True,
+    title = "Poly currents",
+    tool = ":poly_currents_tool",
+)
+
+py_test(
+    name = "poly_currents_doc_example_test",
+    size = "small",
+    srcs = ["poly_currents_doc_example_test.py"],
+    data = [
+        "BUILD.bazel",
+        ":my_pdk_poly_currents_config",
+        ":poly_currents",
+        ":poly_currents_tool",
+        "//docs:pdks.md",
+        "//ledare/toolbox/signoff:tools.bzl",
+    ],
+    env = {
+        "DOC_EXAMPLE_BINPB": "$(rlocationpath :my_pdk_poly_currents_config)",
+        "PDKS_DOC": "$(rlocationpath //docs:pdks.md)",
+        "POLY_CURRENTS_BUILD": "$(rlocationpath BUILD.bazel)",
+        "TOOLS_BZL": "$(rlocationpath //ledare/toolbox/signoff:tools.bzl)",
+    },
+    python_version = PYTHON_VERSION,
+    deps = [
+        "//ledare/signoff/poly_currents:poly_currents_config_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The current in a cell's poly, meshed, which the poly checks hold (poly.rs),
+# a crate apart from the electromigration check's, linking the framework's
+# `em_network` (`//ledare/signoff/electromigration:network_rust`), so that an
+# edit of it reruns the poly checks alone.
+rust_library(
+    name = "poly_rust",
+    srcs = [
+        "poly.rs",
+        "poly_tests.rs",
+    ],
+    crate_name = "em_poly",
+    crate_root = "poly.rs",
+    edition = RUST_EDITION,
+    visibility = ["//visibility:private"],
+    deps = [
+        "//ledare:python_format_rust",
+        "//ledare/layout/model:geometry_rust",
+        "//ledare/layout/model:tech_rust",
+        "//ledare/signoff/electromigration:network_rust",
+        "//third_party/numpy:signoff_numpy",
+    ],
+)
+
+rust_test(
+    name = "poly_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":poly_rust",
+    data = ["//pdks/gf180mcuD:gf180mcuD_descriptor_binpb"],
+    edition = RUST_EDITION,
+    env = {"GF180MCUD": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)"},
+    deps = [
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# The poly checks in Rust (poly_currents.rs), the crate
+# `signoff_poly_currents`: each net's runs of poly that carry a DC current
+# against the PDK's figure, at the DC states that the electromigration
+# check's pool simulates, poly meshed in each net's network by `poly_rust`
+# (poly.rs): the current per um of a run's width, and the guideline beside it,
+# the width of a run whose drop is critical (proposals/done/layout_in_rust.md,
+# step 16g).
+rust_library(
+    name = "poly_currents_rust",
+    srcs = [
+        "poly_currents.rs",
+        "poly_currents_tests.rs",
+    ],
+    crate_name = "signoff_poly_currents",
+    crate_root = "poly_currents.rs",
+    edition = RUST_EDITION,
+    rustc_flags = ["-Coverflow-checks=on"],
+    visibility = ["//visibility:private"],
+    deps = [
+        ":poly_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout/model:cell_tree_rust",
+        "//ledare/layout/model:tech_rust",
+        "//ledare/pdk:estimated_figure_rust_proto",
+        "//ledare/pdk:figures_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:signoff_rust_proto",
+        "//ledare/quantity:quantity_rust",
+        "//ledare/quantity:quantity_rust_proto",
+        "//ledare/signoff:holding_rust",
+        "//ledare/signoff:readings_rust",
+        "//ledare/signoff:readings_rust_proto",
+        "//ledare/signoff/electromigration:check_rust",
+        "//ledare/signoff/electromigration:network_rust",
+        "//ledare/signoff/poly_currents:poly_currents_report_rust_proto",
+        "//ledare/signoff/voltages:devices_rust",
+        "//third_party/cpython:python_sort",
+    ],
+)
+
+rust_test(
+    name = "poly_currents_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":poly_currents_rust",
+    # The cells that the electromigration check's generator draws, whose
+    # poly the crate's measuring is tested on.
+    data = ["//ledare/signoff/electromigration:poly_fixtures"],
+    edition = RUST_EDITION,
+    deps = [
+        "//ledare/signoff:fixture_reading_rust",
+        "@crates//:buffa",
+    ],
+)
+
+# The checks' program (poly_currents_report.rs), built of each hazard, which
+# a block's `:<block>_<pdk>_poly_currents_report` and
+# `:<block>_<pdk>_narrow_poly_report` actions run, reading `--config`
+# (`PolyCurrentsConfig`) and stating its readings via `check_program`.
+[
+    (
+        rust_binary(
+            name = hazard + "_report_binary",
+            srcs = ["poly_currents_report.rs"],
+            crate_root = "poly_currents_report.rs",
+            edition = RUST_EDITION,
+            rustc_env = {
+                "HAZARD": hazard,
+                "PROGRAM": hazard + "_report",
+            },
+            rustc_flags = ["-Coverflow-checks=on"],
+            visibility = ["//visibility:private"],
+            deps = [
+                ":poly_currents_rust",
+                "//ledare/circuit:circuit_rust_proto",
+                "//ledare/pdk:descriptor_answers_rust_proto",
+                "//ledare/pdk:estimated_figure_rust_proto",
+                "//ledare/pdk:pdk_rust_proto",
+                "//ledare/pdk:signoff_rust_proto",
+                "//ledare/signoff:pool_program_rust",
+                "//ledare/signoff:readings_rust",
+                "//ledare/signoff:readings_rust_proto",
+                "//ledare/signoff/poly_currents:poly_currents_config_rust_proto",
+                "//ledare/toolbox/signoff:pool_config_rust",
+                "@crates//:buffa",
+            ],
+        ),
+        check_program(
+            name = hazard + "_report",
+            program = ":" + hazard + "_report_binary",
+            readings = hazard,
+            visibility = ["//visibility:public"],
+        ),
+        exec_program(
+            name = hazard + "_report_program",
+            program = ":" + hazard + "_report",
+        ),
+    )
+    for hazard in ("poly_currents", "narrow_poly")
+]
+
+# The hazards' names and their figures' fields.
+py_library(
+    name = "poly_currents_constants",
+    srcs = ["poly_currents.py"],
+)
+
+# The checks' programs as a sweep and a test measure a block with them,
+# each run as a process (signoff/pool_program.py).
+py_library(
+    name = "poly_currents_program",
+    srcs = ["poly_currents_program.py"],
+    data = [
+        ":narrow_poly_report_program",
+        ":poly_currents_report_program",
+    ],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":poly_currents_constants",
+        "//ledare:runfiles",
+        "//ledare/pdk",
+        "//ledare/pdk:check_estimates",
+        "//ledare/pdk:estimates_py_pb2",
+        "//ledare/pdk:signoff",
+        "//ledare/pdk:signoff_py_pb2",
+        "//ledare/signoff:pool",
+        "//ledare/signoff:pool_measuring",
+        "//ledare/signoff:pool_program",
+        "//ledare/signoff/poly_currents:poly_currents_config_py_pb2",
+        "//ledare/signoff/poly_currents:poly_currents_report_py_pb2",
+    ],
+)
+
+py_library(
+    name = "narrow_poly_program",
+    srcs = ["narrow_poly_program.py"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":poly_currents_constants",
+        ":poly_currents_program",
+        "//ledare/pdk",
+        "//ledare/pdk:check_estimates",
+        "//ledare/pdk:estimates_py_pb2",
+    ],
+)
+
+# The inverter of Ledare's electromigration tests at its nominal supply at
+# 90 °C, its pool by the pool rules that a block's are, and its readings of
+# the poly checks (fixture_pools.bzl).
+signoff_fixture_pools(
+    name = "nominal_90_gf180mcuD_pool",
+    block = "//t",
+    case = "nominal_90",
+    checks = [
+        "narrow_poly",
+        "poly_currents",
+    ],
+    generator = "//ledare/signoff/electromigration:pool_inputs",
+    module = "ledare.signoff.electromigration.inverter_pools",
+    pdk = "gf180mcuD",
+    spec = fixture_spec("inverter_biased"),
+)
+
+# The checks' parts against gf180mcuD's figures, on a resistor with
+# currents made up for it, measured by their program run as a process, and
+# the program as its actions run it on the inverter of Ledare's
+# electromigration tests, of its pool's readings.
+py_test(
+    name = "poly_currents_test",
+    # Medium, for headroom: 1.6 s to 1.9 s on an x86-64 Linux machine and
+    # 8.2 s on an Apple-silicon Mac, but over small's 60 s once on that Mac
+    # under load, where it timed out and passed on the next run
+    # (2026-11-27), when it simulated its pool in its process.
+    size = "medium",
+    srcs = ["poly_currents_test.py"],
+    data = [":nominal_90_gf180mcuD_pool"],
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":narrow_poly_program",
+        ":poly_currents_constants",
+        ":poly_currents_program",
+        "//ledare:units",
+        "//ledare:units_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/layout/devices",
+        "//ledare/pdk",
+        "//ledare/pdk:answers_files",
+        "//ledare/pdk:check_estimates",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:signoff",
+        "//ledare/pdk:signoff_py_pb2",
+        "//ledare/pdk:testing",
+        "//ledare/quantity",
+        "//ledare/schematic",
+        "//ledare/schematic:parts",
+        "//ledare/schematic/procedural:testing",
+        "//ledare/signoff:fixture_pools",
+        "//ledare/signoff:pool",
+        "//ledare/signoff:pool_program",
+        "//ledare/signoff:pool_readings",
+        "//ledare/signoff:programs",
+        "//ledare/signoff:readings",
+        "//ledare/signoff/electromigration:at",
+        "//ledare/signoff/electromigration:inverter_pools",
+        "//ledare/signoff/electromigration:testing",
+        "//ledare/signoff/electromigration:testing_py_pb2",
+        "//ledare/signoff/poly_currents:poly_currents_config_py_pb2",
+        "//ledare/signoff/poly_currents:poly_currents_report_py_pb2",
+        "//ledare/spec",
+        "//ledare/toolbox/signoff:config_files",
+        "//pdks/gf180mcuD:gf180mcuD_estimated_narrow_poly",
+        "//pdks/gf180mcuD:gf180mcuD_estimated_narrow_poly_drop",
+        "//pdks/gf180mcuD:gf180mcuD_library",
+        "//pdks/gf180mcuD:gf180mcuD_signoff",
+        "//pdks/sky130A:sky130A_estimated_narrow_poly",
+        "//pdks/sky130A:sky130A_estimated_narrow_poly_drop",
+        "//pdks/sky130A:sky130A_estimated_poly_currents",
+        "//pdks/sky130A:sky130A_library",
+        "//pdks/sky130A:sky130A_signoff",
+        "//third_party/python:protobuf",
+        "@pypi//numpy",
+    ],
+)
+
+pdk_check_tool_config(
+    name = "gf180mcuD_poly_currents_tool_config",
+    testonly = True,
+    check = "poly_currents",
+    pdk = "//pdks/gf180mcuD",
+)
+
+pdk_check_tool_config(
+    name = "gf180mcuD_narrow_poly_tool_config",
+    testonly = True,
+    check = "narrow_poly",
+    pdk = "//pdks/gf180mcuD",
+)
+
+pdk_check_tool_config(
+    name = "sky130A_poly_currents_tool_config",
+    testonly = True,
+    check = "poly_currents",
+    pdk = "//pdks/sky130A",
+)
+
+pdk_check_tool_config(
+    name = "sky130A_narrow_poly_tool_config",
+    testonly = True,
+    check = "narrow_poly",
+    pdk = "//pdks/sky130A",
+)
+
+# Holds each PDK's `poly_currents` and `narrow_poly` tool configs (`own`,
+# `poly_resistance`, `answers`, and `fills`) equal to its sign-off catalogue
+# and `table` answers set until 2.18 drops the catalogue's copies.
+rust_test(
+    name = "config_agreement_test",
+    size = "small",
+    srcs = ["config_agreement_test.rs"],
+    args = ["--test-threads=1"],
+    data = [
+        ":gf180mcuD_narrow_poly_tool_config",
+        ":gf180mcuD_poly_currents_tool_config",
+        ":sky130A_narrow_poly_tool_config",
+        ":sky130A_poly_currents_tool_config",
+        "//pdks/gf180mcuD:gf180mcuD_signoff_binpb",
+        "//pdks/gf180mcuD:gf180mcuD_table_answers",
+        "//pdks/sky130A:sky130A_signoff_binpb",
+        "//pdks/sky130A:sky130A_table_answers",
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "GF180MCUD_NARROW_POLY_CONFIG": "$(rlocationpath :gf180mcuD_narrow_poly_tool_config)",
+        "GF180MCUD_POLY_CURRENTS_CONFIG": "$(rlocationpath :gf180mcuD_poly_currents_tool_config)",
+        "GF180MCUD_SIGNOFF": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_signoff_binpb)",
+        "GF180MCUD_TABLE_ANSWERS": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_table_answers)",
+        "SKY130A_NARROW_POLY_CONFIG": "$(rlocationpath :sky130A_narrow_poly_tool_config)",
+        "SKY130A_POLY_CURRENTS_CONFIG": "$(rlocationpath :sky130A_poly_currents_tool_config)",
+        "SKY130A_SIGNOFF": "$(rlocationpath //pdks/sky130A:sky130A_signoff_binpb)",
+        "SKY130A_TABLE_ANSWERS": "$(rlocationpath //pdks/sky130A:sky130A_table_answers)",
+    },
+    deps = [
+        "//ledare/pdk:estimated_figure_rust_proto",
+        "//ledare/pdk:signoff_answers_rust_proto",
+        "//ledare/pdk:signoff_rust_proto",
+        "//ledare/signoff/poly_currents:poly_currents_config_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+_PROGRAMS = [
+    ":fill_poly_currents",
+    ":narrow_poly_report",
+    ":poly_currents_report",
+]
+
+# That the checks' programs link none of the voltage check's crate and its
+# report's schema, which an edit of that schema would rerun: what they share
+# with it is the devices' crate (voltages/BUILD.bazel's `devices_rust`).
+no_target_test(
+    name = "poly_currents_report_crates_test",
+    size = "small",
+    forbidden = [
+        "//ledare/signoff/voltages:voltages_report_proto",
+        "//ledare/signoff/voltages:voltages_report_rust_proto",
+        "//ledare/toolbox/signoff/voltages:voltages_rust",
+    ],
+    programs = _PROGRAMS,
+    why = "The poly checks' programs may not link the voltage check's crate or its report's schema, so that an edit of that schema reruns none of their actions: what they share is the devices' crate, signoff_devices",
+)
+
+# That the test finds them where a program links them, the voltage check's.
+no_target_test(
+    name = "poly_currents_report_crates_found_test",
+    size = "small",
+    expected = True,
+    forbidden = [
+        "//ledare/signoff/voltages:voltages_report_proto",
+        "//ledare/signoff/voltages:voltages_report_rust_proto",
+        "//ledare/toolbox/signoff/voltages:voltages_rust",
+    ],
+    programs = ["//ledare/toolbox/signoff/voltages:voltages_report"],
+)
+
+no_dependency_test(
+    name = "poly_currents_check_imports_test",
+    size = "small",
+    forbidden_directories = ["blocks/"],
+    forbidden_pdks = "//ledare/tests:all_pdks",
+    forbidden_suffixes = [
+        ".stk",
+        ".stk.star",
+    ],
+    forbidden_targets = [
+        "//ledare/layout/procedural:script",
+        "//ledare/layout/routing/lowering",
+        "//ledare/layout/routing/lowering/program:lower",
+        "//ledare/layout/stick:diagram",
+    ],
+    programs = _PROGRAMS,
+    why = "The poly checks' programs read what a layout's action drew and draw nothing: they depend on no PDK file nor copy of the models, nor on the drawing or any block's layout file (decisions/blocks.md, \"A block's layout code is apart from its other code, ...\")",
+)
+
+license_check(name = "license_query")
+
+# The package's Rust sources, which //ledare/signoff:pool_checks_passive_corner_test
+# holds to naming no passive corner.
+filegroup(
+    name = "rust_sources",
+    testonly = True,
+    srcs = glob(["*.rs"]),
+    visibility = ["//ledare/signoff:__pkg__"],
+)

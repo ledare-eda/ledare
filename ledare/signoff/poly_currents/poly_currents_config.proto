@@ -1,0 +1,32 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+// The poly check tools' compiled configuration: the PDK's own poly answer
+// (`PolyCurrents`), that answer filled from the PDK package's estimates, poly's
+// resistance per square (`LayerResistance`), and each fill's record in the
+// order of the fill. Read by `poly_currents_report` and `narrow_poly_report` in
+// place of `SignoffAnswers`, and by the sign-off table from 2.18
+// (proposals/pdk_packages.md, "Step 2's toolbox split", 2.15).
+
+syntax = "proto3";
+
+package ledare;
+
+import "ledare/pdk/estimated_figure.proto";
+import "ledare/pdk/pdk.proto";
+import "ledare/pdk/signoff.proto";
+
+message PolyCurrentsConfig {
+  // The PDK's own answer to the hazard (`poly_currents` or `narrow_poly`),
+  // before any estimate fills unchecked figures.
+  PolyCurrents own = 1;
+  // `own` with unchecked figures filled from the PDK package's estimates
+  // (as `SignoffAnswers.answers.<hazard>` held it).
+  PolyCurrents answers = 2;
+  // Poly's resistance per square at typical, high, and low extraction corners
+  // (copied from `Signoff.poly_resistance` until 2.18).
+  LayerResistance poly_resistance = 3;
+  // Each fill's record, in the order of the estimates, with `held = 0`
+  // (as `SignoffAnswers.fills` held it).
+  repeated EstimatedFigure fills = 4;
+}

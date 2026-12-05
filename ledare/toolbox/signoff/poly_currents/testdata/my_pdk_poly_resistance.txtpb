@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/pdk/pdk.proto
+# proto-message: ledare.LayerResistance
+#
+# Synthetic poly sheet resistance used to build the `poly_currents_config`
+# example in docs/pdks.md (`poly_currents_doc_example_test`).
+
+layer: "poly"
+typical { value: 7.3 unit: "ohm" }
+high { value: 15.0 unit: "ohm" }
+low { value: 1.0 unit: "ohm" }
