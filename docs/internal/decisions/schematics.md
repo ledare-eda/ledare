@@ -595,10 +595,11 @@ hashing is exact, netlisting trivial and LVS straightforward, and sweeps and
 Monte Carlo belong to simulation requests. Sizes and shapes are integer
 nanometers, which keeps floating-point noise out of netlists and hashes and lets
 the PDK refuse an off-grid size when a device is made, before DRC; a MOSFET's
-width is its finger's (netlists_and_simulation.md, "MOSFET width is stored per
-finger"). Ideal elements belong to testbench modules: validation rejects them in
-a manufacturable module, and a manufacturable module's instance of a testbench
-module, so none reaches a manufacturable module through an instance either.
+width is its finger's (ledare/toolbox/ngspice/docs/decisions.md, "MOSFET width
+is stored per finger"). Ideal elements belong to testbench modules: validation
+rejects them in a manufacturable module, and a manufacturable module's instance
+of a testbench module, so none reaches a manufacturable module through an
+instance either.
 
 **Our own circuit schema, modeled on VLSIR.** VLSIR's structure is right: a
 package of modules referenced by name, ports in order, connections by port name.

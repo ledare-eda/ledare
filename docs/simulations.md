@@ -42,13 +42,14 @@ The runner plans a check as calls on its instances' types: one call for each
 test, condition, measure and sample. Each type's program answers its calls with
 the simulations that it plans as data: as many independent simulations as its
 kind of measurement needs, or a search's stages, each planned from the stage
-before ([Adaptive measurements](#adaptive-measurements)). The framework compiles
-each round's plans into solver requests, which the pool merges and simulates,
-and after the last round each call's extraction gives its figures, which the
-report actions hold to the spec's expectations. Two calls whose requests are the
-same share one simulation, as the pool simulates each distinct request once. A
-test that reads several instances names each, so that two results of one type,
-as a figure at either end of a range, stay apart.
+before ([Adaptive measurements](#adaptive-measurements)). Each round compiles
+its plans into solver requests, merges them into sessions, and simulates them
+through the PDK's declared simulator (`PdkInfo.simulator`,
+[pdks.md](pdks.md#simulator)); after the last round each call's extraction gives
+its figures, which the report actions hold to the spec's expectations. Two calls
+whose requests are the same share one simulation, as the pool simulates each
+distinct request once. A test that reads several instances names each, so that
+two results of one type, as a figure at either end of a range, stay apart.
 
 A test of Monte Carlo samples or gradients should measure an instance that
 simulates only what it reads, rather than one that simulates another analysis
@@ -94,16 +95,18 @@ tolerance), or the post-layout check refuses it. Complete SKY130 sessions retain
 their eight seeds, including unused seeds in the final session. Sample counts
 and statistical reductions do not depend on scheduling. Nominal results and
 mismatch samples remain different requests, and mismatch samples simulate in
-solver actions of their own, with the copy of the models that takes each
-device's values from its instance. Where a PDK's models draw no mismatch of a
-cell, the samples deal the PDK's own where its other models draw it, as
-gf180mcuD's unsalicided p+ poly resistor's; else one from the PDK's documented
-matching or, where it documents none, from Ledare's estimate, as gf180mcuD's 1
-kOhm a square poly resistor's, or the block's own figure in its place, or none
-where the block declines it ([BUILD](writing_a_block.md#build)). The spec's
-report, its test and its tables name Ledare's reading of the documented matching
-and Ledare's estimate, with the tests that rest on them, and not the PDK's own
-figure that the copy puts back.
+solver actions of their own, with the simulator's mismatch model set
+(`mismatch_models`, [pdks.md](pdks.md#simulator)) that takes each device's
+values from its instance. Where a PDK's models draw no mismatch of a cell, the
+samples deal the PDK's own where its other models draw it, as gf180mcuD's
+unsalicided p+ poly resistor's; else one from the PDK's documented matching or,
+where it documents none, from the PDK package's mismatch estimate (declared on
+`ledare_simulator.estimates`), as gf180mcuD's 1 kOhm a square poly resistor's,
+or the block's own figure in its place, or none where the block declines it
+([BUILD](writing_a_block.md#build)). The spec's report, its test and its tables
+name Ledare's reading of the documented matching and the PDK package's estimate,
+with the tests that rest on them, and not the PDK's own figure that the copy
+puts back.
 
 `gradients(...)` measures the sixteen signed cases in the framework's stable
 order (`ledare/spec/gradient_cases.bzl`), each a gradient of threshold or of
@@ -321,13 +324,20 @@ stage, and simulated again in each that asks for it. Path mapping needs a
 sandboxed or remote spawn: `--spawn_strategy=local` fails the solver's actions.
 Requests of a stage whose testbenches differ only in their own sources' DC
 values, of operating points and AC analyses alone, simulate in one session, and
-a Monte Carlo chunk simulates seed by seed. Solver actions depend only on their
-request, model files, pinned ngspice and the solver kernel — not on bench, spec,
-measurement type or waveform analysis code — so changes that produce identical
-requests reuse completed solver actions. Failed or missing analyses fail their
-action; no error becomes a successful sample. Post-layout spec planning requires
-verified extraction: for a layout that doesn't pass LVS it fails, and so does
-the check.
+a Monte Carlo chunk simulates seed by seed. Each pool takes its compile, merge,
+and solve programs, its ordinary and mismatch model sets (`models` and
+`mismatch_models`), and its `<pdk>_simulation.txtpb` configuration from its
+PDK's `ledare_simulator` (`PdkInfo.simulator`, [pdks.md](pdks.md#simulator)) —
+for the bundled `ngspice_simulator` in
+`@ledare//ledare/toolbox/ngspice:defs.bzl`,
+`@ledare//ledare/toolbox/ngspice:compile`, `:merge`, and `:kernel`. Solver
+actions depend only on their request, the simulator's model set for that role,
+and the simulator's solve program (for ngspice, the solver kernel and pinned
+ngspice) — not on bench, spec, measurement type or waveform analysis code — so
+changes that produce identical requests reuse completed solver actions. Failed
+or missing analyses fail their action; no error becomes a successful sample.
+Post-layout spec planning requires verified extraction: for a layout that
+doesn't pass LVS it fails, and so does the check.
 
 Each block/PDK has one schematic check and, with a layout, one post-layout
 check. A check runs as a build action per shard, `<check>_report`, which holds

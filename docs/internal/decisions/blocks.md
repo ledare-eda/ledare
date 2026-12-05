@@ -1560,19 +1560,20 @@ in the same cells; but a parent could then join `vdd` at the top edge only,
 which the schematic would declare, as the StrongARM's README weighs. The 3-sigma
 offsets of the specs' 30 to 100 Monte Carlo samples don't rank the layouts:
 clear changes no device, and the samples deal each device's values by its
-identity (netlists_and_simulation.md, "Mismatch is dealt by device, ..."), so
-the layouts' offsets differ by what their wiring does, within a small part of
-the samples' own error. *Rejected:* adopting clear wherever the spec passes
-within its area limit (the StrongARM on gf180mcuD took four fifths of that room,
-for a rule that nothing simulates); judging by the specs' 3-sigma offsets (they
-don't rank the layouts, as above); a keep-out on the comparators' inputs alone,
-of the clock (an aggressor is intent of its own, for another proposal; clear
-keeps every other net off, and the clock couples to both inputs alike, as mirror
-images, so it moves their common mode and not their difference); the gates'
-extent rather than the rows' diffusion as the span (it would still take the axis
-between a mirrored pair's halves, where the StrongARM's clock stands over its
-tail, so that only a refinement of rule 5, columns over a row's sources and
-drains between its gates, would keep the clock there).
+identity (ledare/toolbox/ngspice/docs/decisions.md, "Mismatch is dealt by
+device, ..."), so the layouts' offsets differ by what their wiring does, within
+a small part of the samples' own error. *Rejected:* adopting clear wherever the
+spec passes within its area limit (the StrongARM on gf180mcuD took four fifths
+of that room, for a rule that nothing simulates); judging by the specs' 3-sigma
+offsets (they don't rank the layouts, as above); a keep-out on the comparators'
+inputs alone, of the clock (an aggressor is intent of its own, for another
+proposal; clear keeps every other net off, and the clock couples to both inputs
+alike, as mirror images, so it moves their common mode and not their
+difference); the gates' extent rather than the rows' diffusion as the span (it
+would still take the axis between a mirrored pair's halves, where the
+StrongARM's clock stands over its tail, so that only a refinement of rule 5,
+columns over a row's sources and drains between its gates, would keep the clock
+there).
 
 **Python for block code, but a schematic or a layout in code is a Starlark
 script, and a drawn schematic, a bench and a spec are data.** Measurement types
@@ -1613,31 +1614,32 @@ proposals/done/measurements.md; every other block keeps its Python bench and
 spec, a block's `<block>_bench.py` and its spec's class, until its port (step
 6). Tools that only work on Ledare's data (protos in and out) needn't be Python:
 the merging of a stage's plan, the copy of a planning round whose work is done
-(netlists_and_simulation.md, "Merging is a Rust program, ..." and "A planning
-round whose previous plan has every invocation complete is copied by a Rust
-program, ...") and the solver kernel ("A solver action runs the kernel alone,
-...") are Rust. A block's stick diagram, `<block>.stk`, states its rows and
-routing in Python's expression syntax with none of Python's meaning: people and
-agents read and write it, and Stick's front end, in Rust, types and checks it,
-as Python never runs it, so that a view and later an editor read and write the
-same document (routing.md, "A stick diagram is written in Python's expression
-syntax with none of Python's meaning, ..."). *Rejected:* Rust for block code
-(strong typing, but no layout ecosystem and heavy for circuit authoring);
-benches and specs in Python for good (typed only as they run, so that a limit of
-the wrong dimension fails at the end of its pool, and much of each bench written
-twice, proposals/done/measurements.md, "Why"); drawn schematics in Python until
-the format with geometry (thirteen blocks would keep their Python until its
-editor, and all of a `.schi` file but its drawing is what that format states
-too, proposals/done/schematic_format.md, "Not chosen"). A layout in code is a
-script too, a procedural layout, `<block>.stk.star`, Starlark that a Rust host
-evaluates in a build action, data in and data out, which writes the layout's IR,
-as a diagram's expansion does, for the drawing step to lower (routing.md, "A
-layout in code is a procedural layout, ...", the user's direction "eventually
-eliminate most of the Python in Ledare, and only keep it as a block API surface
-when necessary" and decision 7 of proposals/done/procedural_layouts.md): pure by
-construction, as a schematic script, with the schematic scripts' conventions;
-the drawing program that lowers and finishes it (`ledare/layout/draw`) is Rust,
-shared with a diagram.
+(ledare/toolbox/ngspice/docs/decisions.md, "Merging is a Rust program, ..." and
+netlists_and_simulation.md, "A planning round whose previous plan has every
+invocation complete is copied by a Rust program, ...") and the solver kernel
+(ledare/toolbox/ngspice/docs/decisions.md, "A solver action runs the kernel
+alone, ...") are Rust. A block's stick diagram, `<block>.stk`, states its rows
+and routing in Python's expression syntax with none of Python's meaning: people
+and agents read and write it, and Stick's front end, in Rust, types and checks
+it, as Python never runs it, so that a view and later an editor read and write
+the same document (routing.md, "A stick diagram is written in Python's
+expression syntax with none of Python's meaning, ..."). *Rejected:* Rust for
+block code (strong typing, but no layout ecosystem and heavy for circuit
+authoring); benches and specs in Python for good (typed only as they run, so
+that a limit of the wrong dimension fails at the end of its pool, and much of
+each bench written twice, proposals/done/measurements.md, "Why"); drawn
+schematics in Python until the format with geometry (thirteen blocks would keep
+their Python until its editor, and all of a `.schi` file but its drawing is what
+that format states too, proposals/done/schematic_format.md, "Not chosen"). A
+layout in code is a script too, a procedural layout, `<block>.stk.star`,
+Starlark that a Rust host evaluates in a build action, data in and data out,
+which writes the layout's IR, as a diagram's expansion does, for the drawing
+step to lower (routing.md, "A layout in code is a procedural layout, ...", the
+user's direction "eventually eliminate most of the Python in Ledare, and only
+keep it as a block API surface when necessary" and decision 7 of
+proposals/done/procedural_layouts.md): pure by construction, as a schematic
+script, with the schematic scripts' conventions; the drawing program that lowers
+and finishes it (`ledare/layout/draw`) is Rust, shared with a diagram.
 
 **Strict scope, enforced by the build.** Block code may compute anything but has
 no side effects (AGENTS.md, "Conventions"), so that the framework can cache and
@@ -2971,34 +2973,35 @@ layout, and separately bounds absolute gain, offset and current. Each Monte
 Carlo sample keeps one physical array over its eight codes' operating points,
 each of its own testbench, which merging simulates in one session, on one
 reading of the circuit a seed ("Requests that differ only in their testbenches'
-own sources' DC values ..." in netlists_and_simulation.md), whose currents are,
-to the bit on SKY130, those of one testbench whose controls `Op(sources=...)`
-set between its points. Sharing the model load cut SKY130's nominal transfer
-from 64.7 to 7.5 seconds. Gradient finite differences operate on the signed
-entries before taking a worst direction; differentiating a maximum absolute
-error could hide its response. The layout is a stick diagram of its hand-written
-common centroid, with end dummies and the sources' rows kept clear of other
-nets' metal. The rows engine's layout offered a grouped source placement and
-other alternatives beside it, which sweeps measured without changing the
-circuit; their fields went with it, as a parameter that no layout draws does ("A
-parameter that no layout of the block draws is deleted from its proto", above),
-their results in its README. Precise matching intent stays precise, with
-geometric and parasitic shortfalls named individually. Groups steps 6 to 8,
-their claims, named helpers and dummy rows, follow from this block's evidence;
-this block does not implement them. *Rejected:* a complete DAC with decoder and
-receiver (their design would obscure the source-array experiment); reusing the
-mirror bank's ratio spec as a linearity spec (reference error can be gain error,
-whereas a DAC's codes depend on its outputs relative to each other); checking
-only the fitted transfer (would hide gain and offset); eight independently
-sampled DAC instances for Monte Carlo codes (would measure eight arrays instead
-of one); claiming receiver settling from voltage-clamped outputs; loading the
-device models for every code despite an identical circuit and one correlated
-mismatch sample (eight times the SKY130 startup cost); declaring the switched
-LSB symmetric with the fixed dummy (their roles in the circuit differ); building
-gated pattern APIs before this second array can test their design; a schematic
-of the five-bit specimen's own (a copy of the block's, which drifts from it);
-`bits` as a number whose 0 means three (the default is the field's, so that no
-parameters file states it and an unset field reads three).
+own sources' DC values ..." in ledare/toolbox/ngspice/docs/decisions.md), whose
+currents are, to the bit on SKY130, those of one testbench whose controls
+`Op(sources=...)` set between its points. Sharing the model load cut SKY130's
+nominal transfer from 64.7 to 7.5 seconds. Gradient finite differences operate
+on the signed entries before taking a worst direction; differentiating a maximum
+absolute error could hide its response. The layout is a stick diagram of its
+hand-written common centroid, with end dummies and the sources' rows kept clear
+of other nets' metal. The rows engine's layout offered a grouped source
+placement and other alternatives beside it, which sweeps measured without
+changing the circuit; their fields went with it, as a parameter that no layout
+draws does ("A parameter that no layout of the block draws is deleted from its
+proto", above), their results in its README. Precise matching intent stays
+precise, with geometric and parasitic shortfalls named individually. Groups
+steps 6 to 8, their claims, named helpers and dummy rows, follow from this
+block's evidence; this block does not implement them. *Rejected:* a complete DAC
+with decoder and receiver (their design would obscure the source-array
+experiment); reusing the mirror bank's ratio spec as a linearity spec (reference
+error can be gain error, whereas a DAC's codes depend on its outputs relative to
+each other); checking only the fitted transfer (would hide gain and offset);
+eight independently sampled DAC instances for Monte Carlo codes (would measure
+eight arrays instead of one); claiming receiver settling from voltage-clamped
+outputs; loading the device models for every code despite an identical circuit
+and one correlated mismatch sample (eight times the SKY130 startup cost);
+declaring the switched LSB symmetric with the fixed dummy (their roles in the
+circuit differ); building gated pattern APIs before this second array can test
+their design; a schematic of the five-bit specimen's own (a copy of the block's,
+which drifts from it); `bits` as a number whose 0 means three (the default is
+the field's, so that no parameters file states it and an unset field reads
+three).
 
 **The current DAC's layout crosses its sources' gates with vss's tracks alone,
 within the matching test's 1 %, and feeds M0 up ibias's column on the axis.**

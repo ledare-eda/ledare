@@ -1083,26 +1083,26 @@ test that fails if it stops being true:
   compiler's own test of placing no PDK passive (`pdk_passives` in
   ledare/toolbox/ngspice/compile/deck.rs, which takes a module of SPICE text, as
   an extracted netlist, as one that may), so that each simulates at the typical
-  passive corner whatever its condition names (netlists_and_simulation.md, "A
-  circuit without the PDK's resistors and capacitors ..."). The grouping tests
-  the first stage's packages, `place_no_pdk_passive`: an activity's metered
-  testbench, with the hot carrier pool's saves, and a DC state's testbench. A DC
-  state's second stage, which can't be built before the first's results, places
-  copies of the block's devices held by ideal sources alone (transform.rs's
-  `held_devices`), so it places a PDK passive only where its first stage's
-  testbench does; and the stages' catalog refuses a group's stage that would
-  submit one (`Catalog`), so that a change that broke it fails the planner
-  rather than reading one simulation for conditions that differ. And every
-  condition of a group is one that the compiler holds to the PDK (`held_to_pdk`:
-  its corner and its passive corner among the PDK's, `corner_sections`).
-  Grouping reports nothing: where any of these checks fails, a first stage that
-  doesn't build among them, the entries form no group, each stored apart as
-  every logical entry was, so that the pool's planning and binding meet what
-  failed in their own order and words, as before: a passive corner that the PDK
-  lacks is refused by the planner at the first entry of it in the logical order,
-  and a plan of another pool is refused where it is bound, before anything is
-  read. Its tests: layout_pool_tests.rs's
-  `a_bench_with_a_pdk_passive_stores_an_entry_each`,
+  passive corner whatever its condition names
+  (ledare/toolbox/ngspice/docs/decisions.md, "A circuit without the PDK's
+  resistors and capacitors ..."). The grouping tests the first stage's packages,
+  `place_no_pdk_passive`: an activity's metered testbench, with the hot carrier
+  pool's saves, and a DC state's testbench. A DC state's second stage, which
+  can't be built before the first's results, places copies of the block's
+  devices held by ideal sources alone (transform.rs's `held_devices`), so it
+  places a PDK passive only where its first stage's testbench does; and the
+  stages' catalog refuses a group's stage that would submit one (`Catalog`), so
+  that a change that broke it fails the planner rather than reading one
+  simulation for conditions that differ. And every condition of a group is one
+  that the compiler holds to the PDK (`held_to_pdk`: its corner and its passive
+  corner among the PDK's, `corner_sections`). Grouping reports nothing: where
+  any of these checks fails, a first stage that doesn't build among them, the
+  entries form no group, each stored apart as every logical entry was, so that
+  the pool's planning and binding meet what failed in their own order and words,
+  as before: a passive corner that the PDK lacks is refused by the planner at
+  the first entry of it in the logical order, and a plan of another pool is
+  refused where it is bound, before anything is read. Its tests:
+  layout_pool_tests.rs's `a_bench_with_a_pdk_passive_stores_an_entry_each`,
   `a_dc_states_second_stage_places_a_pdk_passive_only_where_its_first_does`,
   `a_groups_stage_that_places_a_pdk_passive_is_refused` and
   `grouping_reports_nothing_where_the_pdk_lacks_a_passive_corner`, and
@@ -1203,9 +1203,9 @@ key must hold everything that a reading is computed from); a report that names
 one condition of a group (every check's words, counts and ties would move, and
 its tables with them); the electromigration check's planner simulating the
 typical passive corner alone for a block without passives, which
-netlists_and_simulation.md rejects (the groups are the deck compiler's own
-test's, of each package submitted, and every condition is still held to the PDK
-and read).
+ledare/toolbox/ngspice/docs/decisions.md rejects (the groups are the deck
+compiler's own test's, of each package submitted, and every condition is still
+held to the PDK and read).
 
 **A check's readings name an activity's period in its result's own plot and hold
 none of its waveform (readings.proto's `Stored`); a check's report reads the
@@ -4718,13 +4718,13 @@ alike for every net: the MOSFET corners a transistor's, the passive corners a
 resistor's, the voltage divider's 1.24 times as much at low resistances
 (proposals/done/electromigration.md, steps 3 and 8). A circuit without the PDK's
 resistors and capacitors is simulated once for its five passive corners
-(netlists_and_simulation.md, "A circuit without the PDK's resistors and
-capacitors ..."), at a DC state or over an activity, which its pool plans and
-reads as one stored entry, each condition's reading sharing it ("A sign-off pool
-of a check of a layout plans, simulates and reads one stored entry ..."), and a
-state at a condition whose currents into a net's metal repeat an earlier one's,
-as at every passive corner of such a block, is solved once, and the earlier one
-named. Its ElectromigrationReport
+(ledare/toolbox/ngspice/docs/decisions.md, "A circuit without the PDK's
+resistors and capacitors ..."), at a DC state or over an activity, which its
+pool plans and reads as one stored entry, each condition's reading sharing it
+("A sign-off pool of a check of a layout plans, simulates and reads one stored
+entry ..."), and a state at a condition whose currents into a net's metal repeat
+an earlier one's, as at every passive corner of such a block, is solved once,
+and the earlier one named. Its ElectromigrationReport
 (signoff/electromigration/electromigration_report.proto) has, for each net that
 carries current, 1 pA or more (less is leakage), its largest current; for each
 layer of its metal, its worst cross-section against the limit, with its length
@@ -5721,25 +5721,25 @@ bulk's back to its tap, beside what its pins carry. An activity's currents
 balance, within `KCL_TOLERANCE`, at each time of the period, where no pin leads
 out, as a DC state's do; the transient solves on SPARSE, as on KLU, the decks'
 solver, ngspice left a net of a downstream block's logic 59 nA out of balance
-(netlists_and_simulation.md, "An activity's metered transient solves on SPARSE
-..."). *Rejected:* ngspice's `savecurrents` (a BSIM4 device's channel current
-alone, without its charge currents) and `.probe` (devices at the top level
-only), each device's terminal voltages replayed as piecewise linear sources, the
-operating point's way extended (the charge currents would follow the
-interpolation between time points) (proposals/done/electromigration.md, "Over a
-period of activity"); the average over every period but the first, or a start
-that the activity states (the last is the furthest from the initial operating
-point, and the spec states how many come before it by the transient's stop
-time); a device's gate and bulk currents left out, as at DC (an internal net
-that joins drains to gates, a latch's, wouldn't balance, and the comparators'
-supplies would lose the junctions' charge); each bulk's current shared by every
-tap of its net (a far tap would carry what the near one does); every condition's
-currents over its period in one product, a block of rows at a time (its build
-was stopped after about 900 s on the folded cascode, at a load near 45, where
-main's took 158 s; likely, as each block read every condition's currents from
-memory again); the figures a period at a time over every row at once (2.1 s
-against 0.49 s on the folded cascode's largest call, likely as each of its
-temporaries was a fresh allocation the size of every row's currents).
+(ledare/toolbox/ngspice/docs/decisions.md, "An activity's metered transient
+solves on SPARSE ..."). *Rejected:* ngspice's `savecurrents` (a BSIM4 device's
+channel current alone, without its charge currents) and `.probe` (devices at the
+top level only), each device's terminal voltages replayed as piecewise linear
+sources, the operating point's way extended (the charge currents would follow
+the interpolation between time points) (proposals/done/electromigration.md,
+"Over a period of activity"); the average over every period but the first, or a
+start that the activity states (the last is the furthest from the initial
+operating point, and the spec states how many come before it by the transient's
+stop time); a device's gate and bulk currents left out, as at DC (an internal
+net that joins drains to gates, a latch's, wouldn't balance, and the
+comparators' supplies would lose the junctions' charge); each bulk's current
+shared by every tap of its net (a far tap would carry what the near one does);
+every condition's currents over its period in one product, a block of rows at a
+time (its build was stopped after about 900 s on the folded cascode, at a load
+near 45, where main's took 158 s; likely, as each block read every condition's
+currents from memory again); the figures a period at a time over every row at
+once (2.1 s against 0.49 s on the folded cascode's largest call, likely as each
+of its temporaries was a fresh allocation the size of every row's currents).
 
 **Transient-current integration integrates a period once where another repeats
 its sampled currents and its times exactly, and samples each row's current from
@@ -7998,45 +7998,46 @@ transistor's squares are the reading's; and before layout, of one with
 transistors on a PDK whose models have the stress of the diffusion's length, as
 its descriptor says (`Simulation.diffusion_stress`), "without the PDK's stress
 from the diffusion's length", which a schematic's netlist leaves out
-(netlists_and_simulation.md, "A schematic's netlist gives its MOSFETs no sa or
-sb, ..."), so that a reader who compares the results before and after layout on
-sky130A isn't surprised by the few percent that it moves: "Spec: OK, before
-layout, without the PDK's stress from the diffusion's length; after layout, with
-Ledare's rough estimate of the diffusion's resistance where a source's or a
-drain's contacts don't span its width, in 6 of its 6 transistors, adding at most
-4.0 mΩ a terminal". Where Ledare estimates the stress, on gf180mcuD
-(pdks_and_tools.md, "gf180mcuD's diffusion's stress is Ledare's rough estimate,
-..."), it is an estimate's, so after layout, of one with transistors, "with
-Ledare's rough estimate of the diffusion's stress, from SKY130's coefficients",
-or what the block declines or gives in its place, "without Ledare's roughly
-estimated diffusion's stress", "with the block's own diffusion's stress, 0.5
-times the coefficients, in place of Ledare's estimate", and before layout
-"without Ledare's rough estimate of the diffusion's stress", which a schematic's
-netlist leaves out too, but where the block declines it. A run's words follow
-its heading once, joined by "and": "after layout, with Ledare's rough estimate
-of the diffusion's resistance ..., adding at most 55 mΩ a terminal and with
-Ledare's rough estimate of the diffusion's stress, from SKY130's coefficients".
-On sky130A the stress after layout is the PDK's own model, and each finger's sa
-and sb, as the nrs and nrd counted to the nearest contact before, a reading of
-the drawn layout, as the extraction's others are, so neither has words; the
-spreading along a stretch that no contact reaches, through the diffusion's
-depth, is no reading but a model, so it has, where it moves a transistor's
-squares. Neither is against a figure, so the heading counts neither. *Rejected:*
-the words without the estimate's size, on every block with transistors, as first
-built, or only where some transistor's squares differ from the reading (every
-contacted side of today's layouts differs, so neither tells a block whose
-terminals the estimate adds 3 mΩ from one that it adds 0.5 Ω); the words only
-above a bound in ohms (a bound of Ledare's choosing would decide for the reader
-what resistance matters, and at 1 Ω today's layouts would name it on none, so no
-reader would see it); the words only where a figure moves against a second run
-after layout on the wide-contact reading (it would double the simulations after
-layout, for what the size lets a reader judge); the words in the result alone (a
-reader who scans the ratings wouldn't see them); a rating of its own (a result
-that rests on an estimate is held as any other); the nrs and nrd as an estimate
-of <pdk>\_estimates.txtpb, which a block could decline (the extraction's program
-would read the blocks' listings, and declined, the nrs and nrd would fall back
-on a reading that counts a corner contact as a column); the stress before layout
-unsaid (a reader comparing the two would see a shift that nothing names).
+(ledare/toolbox/ngspice/docs/decisions.md, "A schematic's netlist gives its
+MOSFETs no sa or sb, ..."), so that a reader who compares the results before and
+after layout on sky130A isn't surprised by the few percent that it moves: "Spec:
+OK, before layout, without the PDK's stress from the diffusion's length; after
+layout, with Ledare's rough estimate of the diffusion's resistance where a
+source's or a drain's contacts don't span its width, in 6 of its 6 transistors,
+adding at most 4.0 mΩ a terminal". Where Ledare estimates the stress, on
+gf180mcuD (pdks_and_tools.md, "gf180mcuD's diffusion's stress is Ledare's rough
+estimate, ..."), it is an estimate's, so after layout, of one with transistors,
+"with Ledare's rough estimate of the diffusion's stress, from SKY130's
+coefficients", or what the block declines or gives in its place, "without
+Ledare's roughly estimated diffusion's stress", "with the block's own
+diffusion's stress, 0.5 times the coefficients, in place of Ledare's estimate",
+and before layout "without Ledare's rough estimate of the diffusion's stress",
+which a schematic's netlist leaves out too, but where the block declines it. A
+run's words follow its heading once, joined by "and": "after layout, with
+Ledare's rough estimate of the diffusion's resistance ..., adding at most 55 mΩ
+a terminal and with Ledare's rough estimate of the diffusion's stress, from
+SKY130's coefficients". On sky130A the stress after layout is the PDK's own
+model, and each finger's sa and sb, as the nrs and nrd counted to the nearest
+contact before, a reading of the drawn layout, as the extraction's others are,
+so neither has words; the spreading along a stretch that no contact reaches,
+through the diffusion's depth, is no reading but a model, so it has, where it
+moves a transistor's squares. Neither is against a figure, so the heading counts
+neither. *Rejected:* the words without the estimate's size, on every block with
+transistors, as first built, or only where some transistor's squares differ from
+the reading (every contacted side of today's layouts differs, so neither tells a
+block whose terminals the estimate adds 3 mΩ from one that it adds 0.5 Ω); the
+words only above a bound in ohms (a bound of Ledare's choosing would decide for
+the reader what resistance matters, and at 1 Ω today's layouts would name it on
+none, so no reader would see it); the words only where a figure moves against a
+second run after layout on the wide-contact reading (it would double the
+simulations after layout, for what the size lets a reader judge); the words in
+the result alone (a reader who scans the ratings wouldn't see them); a rating of
+its own (a result that rests on an estimate is held as any other); the nrs and
+nrd as an estimate of <pdk>\_estimates.txtpb, which a block could decline (the
+extraction's program would read the blocks' listings, and declined, the nrs and
+nrd would fall back on a reading that counts a corner contact as a column); the
+stress before layout unsaid (a reader comparing the two would see a shift that
+nothing names).
 
 **A line whose check holds one of Ledare's estimates of a check's figure is
 listed and rated by its check against the estimate, "Well bias: OK, against

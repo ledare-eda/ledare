@@ -37,15 +37,18 @@ its per-tool configuration, split as
 3.6 fill, #133 3.3 typed extraction readers, #137 3.4 re-scoped extraction crate
 move with SPICE text kept until step 6, #159 3.7 PDK-independent DRC runner and
 `ledare/toolbox/drc`, and 3.8 docs, measurements and `exec_compatible_with`
-refusal; see [Step 3 measurements](#step-3-measurements)). Step 4 is in
-progress: 4.1 (#154, `ledare_simulator` and `PdkInfo.simulator`), 4.2 (#155,
-solve program to `ledare/toolbox/ngspice/solver`), and 4.3a (#158, deck
-compiler, merge, and models' rules to `ledare/toolbox/ngspice`) are merged; 4.3b
-(the descriptor strip: `Simulation` a file of its own,
-`pdks/<pdk>/<pdk>_simulation.txtpb`, the ngspice simulator's `config`, and
-`Verification`'s dead tool fields removed, in one rerun without a simulation)
-follows them. Revised on 2026-12-01 after an independent review, which found
-readers of a PDK's facts that the design had given no place
+refusal; see [Step 3 measurements](#step-3-measurements)). Step 4 is done (#154
+4.1 `ledare_simulator` and `PdkInfo.simulator`, #155 4.2 solve program to
+`ledare/toolbox/ngspice/solver` — the one full simulation rerun, byte-identical
+results, #158 4.3a deck compiler, merge, and models' rules to
+`ledare/toolbox/ngspice`, #172 4.3b the descriptor strip — `Simulation` a file
+of its own, `pdks/<pdk>/<pdk>_simulation.txtpb`, the ngspice simulator's
+`config` and the extraction/LVS tools' `simulation`, and `Verification`'s dead
+tool fields removed, with no simulation rerun — and 4.4 docs, ngspice decisions
+moved to `ledare/toolbox/ngspice/docs/decisions.md`, status, measured counts,
+and step 6 corrections; see [Step 4 measurements](#step-4-measurements)).
+Revised on 2026-12-01 after an independent review, which found readers of a
+PDK's facts that the design had given no place
 ([What crosses the boundary today](#what-crosses-the-boundary-today)).
 
 Revised again on 2026-12-03, as three pieces of work have landed since:
@@ -1489,6 +1492,7 @@ results.
    `pdks = {"gf180mcuD": "@ledare//pdks/gf180mcuD"}`. Reruns every action that
    reads a PDK's file, every simulation among them, once: the models' copies
    move.
+
 2. **The PDK's list of checks, and the sign-off by stage.** `ledare_check`,
    `ledare_check_tool`, `ledare_pool` and `ledare_estimate`; each PDK's list,
    with its pools; each toolbox check's configuration from its tool's target.
@@ -1539,6 +1543,7 @@ results.
    writes the same requests: the step moves no model, kernel or path of a solver
    action. What moves to the toolbox and what stays, PR by PR, is
    [Step 2's toolbox split](#step-2s-toolbox-split).
+
 3. **The layout tools (done: #118, #129, #132, #134, #133, #137, #159, 3.8).**
    The DRC package's runner apart from the PDKs' deck configurations (`decks` on
    `drc_tool` beside its existing judge-only `config`, merged in #159 ahead of
@@ -1554,6 +1559,7 @@ results.
    `Annotated.extraction` in `compile.proto`), with the block under test, deck
    compiler, runner probes and symmetry check on it so symmetry no longer links
    the extraction crate. Two departures from the original sketch:
+
    - **3.4 re-scoped (#137):** the extraction crate moved to
      `ledare/toolbox/extraction` and the DUT's remaining text readers switched
      to the typed message, while `ExternalSpice` and the extracted module's
@@ -1577,38 +1583,100 @@ results.
      outputs), every reader of an extraction, and the deck compilations, with no
      simulation rerun. Before-and-after counts are in
      [Step 3 measurements](#step-3-measurements).
-4. **The ngspice simulator as a package, behind `PdkInfo`.** The deck compiler,
-   the merge tool, the kernel and the models' rules move to
-   `ledare/toolbox/ngspice`, and `Simulation`, the cell devices and the models'
-   copies become its configuration, with the estimates of mismatch and stress;
-   `kernel_closure_test` pins the kernel's new paths. `PdkInfo` names its
-   compile program, the deck compiler, and its solve program, the kernel: the
-   compile actions run the first, and `sessions_solve`'s template the second,
-   which a round takes from its PDK ([The simulator](#the-simulator)). The two
-   roles of models, ordinary and mismatch, and their paths stay as they are, in
-   the merge's command line, the stage's providers, the solver target and the
-   readers. No interface changes: the programs are today's. Until step 6, three
-   of Ledare's planners still read the package's configuration or link its
-   compiler: the spec's conditions and the symmetry calibration, for the samples
-   in a session and the length's unit, and the toolbox's layout pool planners,
-   which compile their decks in their own processes. These depend on the
-   toolbox's ngspice package, not on a PDK's package, which `ledare` uses from
-   tests alone from step 1 on. The test that the framework doesn't depend on the
-   toolbox names the symmetry calibration, framework code, as its one exception
-   (#158), and step 6 removes it; the spec's conditions read the simulator's
-   configuration in a framework format and need none. The layout pool planners
-   are no exception: they are the toolbox's own from step 2
-   ([The dependency test](#the-dependency-test)), one toolbox package depending
-   on another, and they keep the compiler's interface until step 6. The mend of
-   the solver's wiring landed separately (#89): `LedareRemoveStaleResults` reads
-   the solver target's link to `requests_<n>`, the artifact that the solver's
-   template reads, keeping every solver action's key; a transient remote cache
-   error with Build without the Bytes was put down to the two reading it under
-   two names, which is unconfirmed, as it didn't reproduce. Reruns every
-   simulation once, as the kernel moves, which changes its path in every solver
-   action's key; the compile and merge actions, whose programs move; and no
-   reader of a result, where the results keep their bytes and their paths and
-   the reader's other inputs stay as they were.
+
+4. **The ngspice simulator as a package, behind `PdkInfo` (done: #154 4.1, #155
+   4.2, #158 4.3a, #172 4.3b, and 4.4).** The deck compiler, the merge tool, the
+   kernel and the models' rules moved to `ledare/toolbox/ngspice`
+   (`ngspice_simulator` in `ledare/toolbox/ngspice/defs.bzl`, public `:compile`,
+   `:merge`, and `:kernel` aliases, and `pdk_models`/`pdk_model_bins` under
+   `ledare/toolbox/ngspice/models`), and `Simulation`, the cell devices and the
+   models' copies became its configuration (`pdks/<pdk>/<pdk>_simulation.txtpb`,
+   compiled as `ngspice_simulator(config = ...)`), with the mismatch and stress
+   estimates declared on `ledare_simulator.estimates`; `kernel_closure_test`
+   moved to `ledare/toolbox/ngspice` and pins the kernel's new paths and each of
+   `+http_archive+ngspice`'s eight files by name (#158). `PdkInfo.simulator`
+   (`ledare_simulator`, closed by `kind = "ngspice"`) names its compile, merge
+   and solve programs, its two model sets (`models` and `mismatch_models`, kept
+   as the two roles in the merge's command line, stage providers, solver target
+   and readers), its `cell_devices`, its `config`, and its estimates: the
+   compile actions run `simulator.compile`, stage merges run `simulator.merge`,
+   and `sessions_solve`'s template runs `simulator.solve`
+   ([The simulator](#the-simulator)). No interface changed: the programs are
+   today's. The ngspice-owned decisions (netlisting, model copies, model bins,
+   decks, mismatch, deck compiler, stage merging, and solver kernel) moved to
+   [ledare/toolbox/ngspice/docs/decisions.md](../../ledare/toolbox/ngspice/docs/decisions.md)
+   in 4.4. Until step 6, framework code still reads `ledare.Simulation` (in a
+   framework format) and the symmetry calibration still links `sim_compile` via
+   `//ledare/signoff/measure:prepared_rust`, the dependency test's one exception
+   (#158), which step 6 removes; the toolbox's layout pool planners and LVS
+   reference netlist link `sim_compile` as one toolbox package depending on
+   another. The mend of the solver's wiring landed separately (#89):
+   `LedareRemoveStaleResults` reads the solver target's link to `requests_<n>`,
+   the artifact that the solver's template reads, keeping every solver action's
+   key; a transient remote cache error with Build without the Bytes was put down
+   to the two reading it under two names, which is unconfirmed, as it didn't
+   reproduce. Departures from the original plan:
+
+   - **4.3a and 4.3b rode separate solo trains** rather than stacking onto one
+     train: holding 4.3a's ~900-line move across step 2's tail rebases was
+     avoided at the cost of one extra rerun of 4.3a's 9,935 identical-output
+     actions (with zero simulations).
+   - **4.3b did not wait for 2.18:** "What stays in the descriptor" keeps the
+     four sign-off figures (`DescriptorSignoff`), so 4.3b stripped `Simulation`
+     and `Verification`'s dead tool fields (`magicrc`, `netgen_setup`,
+     `extraction_magicrc`, and the fill generator oneof, moving `KlayoutFill`
+     and `MagicFill` to `ledare/toolbox/fill/config.proto`) as soon as step 3
+     closed (#162).
+   - **Extraction and LVS tools take `ledare.Simulation` themselves, and
+     `ledare_pdk` refuses mismatched files:** `ledare_layout_tool`
+     (`magic_extraction`, `netgen_lvs`) takes `simulation` directly (refused on
+     `fill`), so a layout-only PDK without a simulator still extracts and checks
+     LVS (naming its tools' file in `PdkManifest.simulation`), while
+     `ledare_pdk` refuses a PDK whose simulator and extraction/LVS tools take
+     different `ledare.Simulation` files.
+   - **`Simulation` stayed framework-owned through step 4**
+     (`ledare/pdk/simulation.proto`, with neutral `nominal_temperature`,
+     `diffusion_stress`, and `diffusion_sheet_resistance` moved to the
+     descriptor's top level) so its framework readers
+     ([What planning reads of the simulator](#what-planning-reads-of-the-simulator))
+     need no toolbox exception until step 6 splits it; `probed`,
+     `compile.proto`, `cell_devices.proto`, `model_bins.proto`, and the planning
+     copy tool (`ledare/spec/merge:preparation_copy`/`preparation_plan`) stayed
+     framework-owned, while `ledare/layout:dummies` split `reference_netlist`
+     (`testonly`) so the DUT links no compiler, and `kernel_lib`, `readback`,
+     `preparation`, `sessions`, `compile_rust_library`, and `pool_gate` became
+     `testonly`.
+   - **The descriptor strip's rerun was added to step 4's rerun accounting:**
+     stripping `Simulation` and `Verification`'s tool fields changes the
+     compiled descriptor's bytes and every layout/symmetry pool's identity (and
+     `CompileInputs`' bytes), rerunning every reader of the descriptor once with
+     byte-identical outputs and zero simulations.
+
+   Remaining follow-ups from step 4:
+
+   - #155's `kernel_closure_test` named-file tightening was already completed in
+     #158 (`_EXTERNAL` pins each of `+http_archive+ngspice`'s eight files by
+     name).
+   - Stale `ledare/sim/solver` comments in `ledare/sim/session.proto` and
+     `third_party/ngspice/ngspice.sh.tpl` are deferred to step 6, because both
+     enter every solver action's key and editing them reruns every simulation
+     (minor stale comments also remain in `ledare/spec/stale_results/lib.rs` and
+     `ledare/layout/eda.rs`, whose binaries did not rerun in 4.3b).
+   - Renaming the `Signoff` message to an estimates-only format (2.18's
+     decision) is deferred to step 6.
+   - Two #172 review follow-ups are tracked separately ahead of step 6's gate:
+     teaching `pool_gate compare` to re-verify embedded calibration batch
+     digests on older `list --pairing` artifacts and hash the merged decoded
+     `plan` rather than the raw last field occurrence, and having
+     `symmetry_report.rs` and `group_lines` refuse a missing `--simulation`
+     where a parallel passive needs sizing instead of defaulting to
+     `length_unit_m = 0`.
+
+   Reran every simulation once in 4.2 (byte-identical results at the same paths,
+   no reader of a result reran), the compile/plan/merge/models actions in 4.3a,
+   and every descriptor reader in 4.3b (zero simulations in 4.1, 4.3a, 4.3b, and
+   4.4). Measured counts are in [Step 4 measurements](#step-4-measurements).
+
 5. **Detail step 6**, as a section here, on arrow_waveforms.md's results: the
    compile program's batch interface, how it is given a stage's simulations and
    returns their sessions, with how a member's results are found in a session's
@@ -1618,6 +1686,7 @@ results.
    model sets that replaces the two fixed roles. What shares a session isn't
    redesigned: the ngspice simulator's compile program keeps today's grouping.
    Reruns nothing. The section is [Step 6 in detail](#step-6-in-detail).
+
 6. **The simulator's two programs.** Compile and solve behind `PdkInfo`, the
    compile program grouping a stage's simulations into sessions and the solve
    program renaming its outputs to Ledare's names by the request's table and
@@ -1626,13 +1695,13 @@ results.
    runner and the sign-off checks' pools on them, the in-process callers too,
    and step 4's one exception gone; and the extracted module without its SPICE
    text, which step 3 kept ([The extraction's result](#the-extractions-result)).
-   It waited for [measurement_api.md](done/measurement_api.md)'s steps 7 and 8,
-   which have since left one deck compiler, so it waits only for steps 4 and 5.
-   Reruns every simulation and every reader of a result: every request's bytes
-   and digest change with its format, which carries the table of names, so the
-   step holds its sessions' members, its decks and its decoded results to what
-   they were, not its requests' bytes. Its interfaces, formats, reruns and gate
-   are [Step 6 in detail](#step-6-in-detail)'s.
+   It waited for [measurement_api.md](done/measurement_api.md)'s steps 7 and 8
+   and for steps 4 and 5 here, all of which are now done. Reruns every
+   simulation and every reader of a result: every request's bytes and digest
+   change with its format, which carries the table of names, so the step holds
+   its sessions' members, its decks and its decoded results to what they were,
+   not its requests' bytes. Its interfaces, formats, reruns and gate are
+   [Step 6 in detail](#step-6-in-detail)'s.
 
 ## Step 3 measurements
 
@@ -1672,6 +1741,19 @@ fixtures/blocks), while step 3's structural shifts are directly visible:
 1,516 to 0 as they moved onto `*_extraction.binpb` (1,583 `Ledare*` actions);
 and descriptor readers remain at 13,204 non-runfile/lint actions until step 4.3b
 strips the retained dead `Verification` tool fields together with `Simulation`.
+
+## Step 4 measurements
+
+Measured counts across step 4's five PRs on the shared x86 machine
+(`--local_resources=cpu=8`, one output base per gate):
+
+| PR | Scope | `LedareSimulate` executed | Other `Ledare*` / build reruns | Byte-identity gate |
+| -- | -- | -: | -- | -- |
+| 4.1 (#154) | `ledare_simulator`, `PdkInfo.simulator`, toolbox aliases | 0 (13,034 cache hits) | 0 changed `actionKey`s across `LedareMeasurementCompile` (1,085), `LedareMerge` (3,737), `LedarePlan` (3,737), `LedareModels` (16), `LedareModelBins` (8), `LedareRemoveStaleResults` (4,680) | 6/6 PDK manifests & lists, 62/62 tables identical; Gate M & attribution fixture passed |
+| 4.2 (#155) | Solve program (`kernel`) moved to `ledare/toolbox/ngspice/solver` (solo train) | **10,850 distinct sessions executed** of 13,029 `LedareSimulate` (2,009 hits + 170 deduplicated via path mapping) in **2,193 s (36 min 33 s)** at 8 CPUs, critical path 2,145 s (round 1 at `bc0555843`); round 2 at `a9c3aa3ec` executed 4 newly added sessions + 13,033 hits from round 1's moved-kernel cache | 0 other `Ledare*` or `Runner*` actions | Round 1: **222,406 files** (111,203 results in 13,034 sessions) byte-identical. Round 2: **223,006 files** (**111,503 results** in 13,042 sessions: 13,042 `session.binpb`, 98,461 `.arrow`) byte-identical; `pool_gate` (1,390 pools, 3,715 stages, 13,123 requests) & 62/62 tables identical; `sharing_test`, Gate M & attribution fixture passed |
+| 4.3a (#158) | Deck compiler, merge, and models' rules moved to `ledare/toolbox/ngspice` (solo train) | 0 | **9,935 `Ledare*` actions** (9,529 executed, 406 hits from the four-block pre-check / pre-gate build): `LedareMeasurementCompile` 1,089, `LedarePlan` 3,725, `LedareMerge` 3,725, `LedareBlockUnderTest` 561, `LedareSymmetryReadings` 270, `LedarePoolReadings` 289, `LedareReferenceNetlist` 264, `LedareModels` 8, `LedareModelBins` 4; plus 1 `Genrule` (`chosen_records_files`); 0 `Runner*` | **171,811 output files** across every `Ledare*` and `Genrule` spawn byte-identical; `pool_gate` (1,407 pools, 3,760 stages, 13,142 requests, after #157) & 62/62 tables identical; Gate M passed |
+| 4.3b (#172) | Descriptor strip: `Simulation` to `ledare/pdk/simulation.proto` and `<pdk>_simulation.txtpb`; `Verification` tool fields stripped (solo train) | 0 (in `//...`, `bazel test //...`, and merge train 671) | **8,920 actions executed + 15,438 disk-cache hits** (24,358 spawns) in the gate's `//...` build against `37afab05d` (all descriptor readers: layouts, fills, DRC, LVS, extractions, plans, compiles, merges, readings, reports, views); on merge train 671: 0 `LedareSimulate`, 0 `LedareMerge`, 82 `LedareLayout` with byte-identical drawings | Four-block firewall (16 GDS, 8 extractions, 8 extracted SPICE, 16 LVS/netgen reports, 8 `layout.spice`, 4 model dirs & bins) byte-identical; across `//...`, compile (29,820), merged requests (13,233), readings (2,529), reports (5,376), tables (853), sweeps (2,968), spec extractions (572), and #170's `parallel_resistor_drops_test` (570) byte-identical; `pool_gate` (1,443 pools, 3,856 stages, 13,258 requests): 0 request/stage/plain-plan diffs (1,088 identity changes, 112 identity-bound symmetry plans); Gate M & attribution fixture passed |
+| 4.4 | Docs, ngspice decisions moved to `ledare/toolbox/ngspice/docs/decisions.md`, status & step 6 updates | 0 | 0 `Ledare*` actions (docs and lint actions only) | `//tools/lint:markdown_links`, `format.check`, `//docs/...`, and `bazel test //...` pass |
 
 ## Step 2's toolbox split
 
@@ -3167,18 +3249,68 @@ PDK's solve program:
 
 ### What planning reads of the simulator
 
-Step 4 leaves three of Ledare's planners reading the ngspice package's
-configuration or linking its compiler: the spec's conditions, which read the
-simulator's configuration in a framework format; the symmetry calibration,
-framework code and the dependency test's one exception; and the toolbox's layout
-pool planners, which link the compiler as one toolbox package links another. And
-the spec report reads the documented matching of `Pdk.simulation.mismatch_cells`
-(`record_chosen` in `ledare/spec/runner/report.rs`). Step 6 gives each what it
-reads in Ledare's format:
+Step 4.3b moved `Simulation` out of `pdk.proto` into
+`ledare/pdk/simulation.proto` and each PDK's `<pdk>_simulation.txtpb`, keeping
+it a framework-owned format through step 4 because framework code and
+non-ngspice tools read more of it than the three planners originally listed. At
+the end of step 4, the readers of `ledare.Simulation` (or of `sim_compile`)
+outside `ledare/toolbox/ngspice` are:
 
-- **A session's samples, the simulator's corners and the matching that its
-  models add.** `ledare_pdk` writes, from its simulator's attributes, a small
-  file of what Ledare reads of the simulator:
+- **Spec conditions** (`ledare/spec/conditions.py`): reads `monte_carlo_session`
+  (via `pdk.simulation_of`).
+- **Symmetry calibration** (`ledare/signoff/measure/symmetry_plan.rs` and
+  `symmetry_readings.rs`, framework code and the dependency test's one exception
+  via `//ledare/signoff/measure:prepared_rust`): reads `monte_carlo_session` and
+  `length_unit_m` (converting a block's mismatch override and, through
+  `report::plan_calibrations`, sizing parallel passives), hashes `Simulation`
+  into `identity_digest`, and links `sim_compile`.
+- **Symmetry drops' sizing** (`ledare/signoff/symmetry/allocation.rs`, added in
+  #170 and reached by `symmetry_report.rs`, `groups.rs`, `report.rs`,
+  `group_lines.rs`, and `symmetry_plan.rs`): reads `length_unit_m` to match
+  extracted passive cards' widths and lengths to schematic devices in whole
+  nanometers.
+- **Toolbox layout pool planners**
+  (`ledare/toolbox/signoff/pools/layout_pool.rs`, one toolbox package depending
+  on another): links `sim_compile` (for corner checks, `deck::pdk_passives`, and
+  deck compilation) and binds `Simulation` bytes in `PoolIdentity.simulation`.
+- **Spec report** (`ledare/spec/runner/report.rs`, reading
+  `BlockUnderTest.simulation` written by `ledare/spec/dut/dut.py`): reads
+  `mismatch_cells` (`added` documented matching coefficients in
+  `record_chosen`).
+- **DUT's places and passive units** (`ledare/layout/places.py`, called by
+  `ledare/spec/dut/dut.py`): reads `mismatch_cells` (the cells with modelled
+  mismatch, `varying`) and `length_unit_m` (converting extracted passive card
+  sizes to whole nanometers in `_card_size`).
+- **Sign-off table's spec-held matching line**
+  (`ledare/signoff/table/spec_held.rs`): reads `mismatch_cells` (the cells with
+  modelled mismatch, `drawn`).
+- **Spec and bench views** (`ledare/view/spec/fill.rs`, reached by
+  `bench_view.rs`, `card_names.rs`, `figure_requests.rs`, `samples_fixture.rs`,
+  and `tab_curve_fixtures.rs`): reads `mosfet_form` (whether a schematic MOSFET
+  lowers to an `X` subcircuit or `M` model card in operating-point views) and
+  forwards `Simulation` to `probed` / `external_spice` for extracted netlists.
+- **Estimates helpers** (`ledare/pdk/estimates.py` and
+  `ledare/pdk/estimates.rs`): `estimates.py` reads `length_unit_m` (scaling
+  mismatch estimate coefficients into netlist units), and `estimates.rs`
+  (`resting_of_cell`) reads `mismatch_cells` (`Form::Added` for resting words of
+  documented matching).
+- **External SPICE grammar** (`ledare/circuit/external_spice.{py,rs}`, also
+  reached by `ledare/sim/compile/probed.rs`,
+  `ledare/spec/runner/{lookup,plan,main}.rs`, and the spec views): reads
+  `mosfet_parameters` (allowed MOSFET card parameters in SPICE text).
+- **Extraction and LVS tools** (`ledare/toolbox/extraction/{extract,readers}.rs`
+  and `ledare/toolbox/lvs/{lvs,reference_netlist}.rs`): read `length_unit_m`
+  (passed on their own `ledare_layout_tool.simulation` attribute;
+  `reference_netlist` also links `sim_compile::spice_writer`).
+
+Step 6 splits `ledare.Simulation` into `SimulatorFacts` (framework) and the
+ngspice simulator's own configuration (toolbox), and removes the framework's
+SPICE-card readers:
+
+- **A session's samples, the simulator's corners, the cells with modelled
+  mismatch, and the matching that its models add.** `ledare_pdk` writes, from
+  its simulator's attributes, a small framework-format file of what Ledare reads
+  of the simulator:
 
   ```proto
   message SimulatorFacts {
@@ -3190,6 +3322,8 @@ reads in Ledare's format:
     // The cells whose mismatch its models add from the PDK's documented
     // matching, each with the coefficient that they deal.
     repeated AddedMismatch added = 3;
+    // The cells whose mismatch the simulator's models draw, add, or restore.
+    repeated string mismatch_cells = 4;
   }
 
   message AddedMismatch {
@@ -3202,27 +3336,52 @@ reads in Ledare's format:
 
   - `samples`: each reader takes it as it takes `Simulation.monte_carlo_session`
     today, the spec's conditions (`Condition::monte_carlo_session` in
-    `ledare/sim/compile/adapt.rs`, and `ledare/spec/conditions.py`), the
-    symmetry calibration, which raises it to at least `CHUNK`, 32, where it is
-    above 1 (`session_size` in `ledare/signoff/measure/symmetry_plan.rs`), and
-    its reducer (`reduce` in `symmetry_readings.rs`); and the ngspice compile
-    program, among its files.
+    `ledare/toolbox/ngspice/compile/adapt.rs`, and `ledare/spec/conditions.py`),
+    the symmetry calibration, which raises it to at least `CHUNK`, 32, where it
+    is above 1 (`session_size` in `ledare/signoff/measure/symmetry_plan.rs`),
+    and its reducer (`reduce` in `symmetry_readings.rs`); and the ngspice
+    compile program, among its files.
   - `corners`: the layout pools' planner
-    (`ledare/signoff/measure/layout_pool.rs`) holds a condition to them where it
-    calls `deck::corner_sections`.
-  - `added`: the spec report quotes each coefficient where it reads the
-    descriptor's `MismatchCell.added` today. The cell's class stays the
+    (`ledare/toolbox/signoff/pools/layout_pool.rs`) holds a condition to them
+    where it calls `deck::corner_sections`.
+  - `added`: the spec report (`ledare/spec/runner/report.rs`) and `estimates.rs`
+    (`resting_of_cell`) quote each coefficient and cell where they read
+    `Simulation.mismatch_cells`'s `added` today. The cell's class stays the
     descriptor's (`device_class` in `report.rs`).
+  - `mismatch_cells`: `places.py` (`varying`) and `spec_held.rs` (`drawn`) read
+    the cells with modelled mismatch here instead of from `ledare.Simulation`.
 
-- **A block's choice of an estimate** is in physical units
-  ([The simulations' format](#the-simulations-format)), so no planner converts
-  it by `length_unit_m`.
+- **Physical units and typed extraction remove `length_unit_m` and
+  `external_spice` from framework readers.** A block's choice of an estimate is
+  in physical units ([The simulations' format](#the-simulations-format)), so
+  neither `estimates.py` nor `symmetry_plan.rs` converts it by `length_unit_m`.
+  Dropping SPICE text from extracted circuits in step 6 removes `external_spice`
+  (`mosfet_parameters`, and `probed.rs` / `lookup.rs`'s `Simulation` parameter)
+  and lets `places.py` (`_card_size`) and #170's `allocation.rs`
+  (`symmetry_report.rs`, `groups.rs`, `report.rs`, `group_lines.rs`) read
+  physical nanometer passive sizes directly from the typed `ledare.Extraction`
+  message instead of converting SPICE cards by `length_unit_m`.
+
+- **Ledare's own operating-point names remove `mosfet_form` from the spec
+  views.** Once step 6's solve program renames operating-point device outputs to
+  Ledare's schematic device names, `ledare/view/spec/fill.rs` (and
+  `bench_view.rs`, `card_names.rs`, `figure_requests.rs`, `samples_fixture.rs`,
+  `tab_curve_fixtures.rs`) no longer reconstructs SPICE `X`/`M` card prefixes
+  from `Simulation.mosfet_form`.
+
+- **Extraction and LVS keep their SPICE-card facts toolbox-side.**
+  `ledare/toolbox/extraction` and `ledare/toolbox/lvs` are toolbox packages, not
+  framework code: their `length_unit_m` (and `reference_netlist`'s SPICE card
+  writing) stay on toolbox-side configurations (`ExtractionConfig` / `LvsConfig`
+  or a shared SPICE-card configuration with the ngspice simulator) and never
+  cross back into the framework.
 
 - **The planners write simulations,** not requests: `plan_stage`'s `Compiler`
   goes, and `deck::pdk_passives`, which the layout pools' grouping reads, moves
   to a crate of Ledare's, as a fact of the circuit.
 
-So the test that the framework doesn't depend on the toolbox has no exception.
+So `ledare.Simulation` leaves the framework for `ledare/toolbox/ngspice`, and
+the test that the framework doesn't depend on the toolbox has no exception.
 
 ### In-process callers
 
@@ -3722,9 +3881,10 @@ The area entries that these summarize, in
 [pdks_and_tools.md](../internal/decisions/pdks_and_tools.md) and
 [netlists_and_simulation.md](../internal/decisions/netlists_and_simulation.md),
 change with them. The entries about how ngspice's decks and models are written
-become the ngspice simulator's own decisions, in a file of its package, as the
-DRC package keeps its own. `third_party/drc/docs/decisions.md` changes in step
-3: the package names no PDK.
+moved in step 4.4 to the ngspice simulator's own decisions file,
+[ledare/toolbox/ngspice/docs/decisions.md](../../ledare/toolbox/ngspice/docs/decisions.md),
+as `third_party/drc/docs/decisions.md` keeps the DRC package's.
+`third_party/drc/docs/decisions.md` changed in step 3: the package names no PDK.
 
 ## Risks
 

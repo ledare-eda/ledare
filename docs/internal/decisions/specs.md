@@ -1134,9 +1134,9 @@ deal, and no report said what that was, though some of it is Ledare's: an
 estimate of a mismatch that the PDK's models don't draw (pdks_and_tools.md,
 "Estimates"), as of gf180mcuD's `poly_high`, and a mismatch that Ledare reads
 from the PDK's documented matching, as the MIM capacitor's there
-(netlists_and_simulation.md, "A cell whose models draw no mismatch gets one from
-the PDK's documented matching, or, ..."). The netlist's dealer keeps which it
-dealt units of, and the planning records them of each session
+(ledare/toolbox/ngspice/docs/decisions.md, "A cell whose models draw no mismatch
+gets one from the PDK's documented matching, or, ..."). The netlist's dealer
+keeps which it dealt units of, and the planning records them of each session
 (`PreparedSession.estimates` and `added`), so that each shard's report reads
 them from the whole plan, alike, as the cap's (the runner's `record_chosen`,
 ledare/spec/runner/report.rs). `SpecReport.chosen` gives each, an estimate with
@@ -1174,20 +1174,21 @@ fingers it shifts, or would, and what the block declines or scales of it, its
 scale in place of `own_percent_um`, and what the check's sessions simulated of
 it, as the netlister wrote them and the plan carries them
 (`record_netlisted_stress`), and as ngspice simulated it, which each session
-read back from ngspice's state (`record_read_back`; netlists_and_simulation.md,
-"Ledare's estimate of a PDK's diffusion's stress is written into ..."), so that
-the spec test refuses a decline or a scale that no finger rests on, a scale of
-1, the estimate's own, a session that simulates an extracted MOSFET at another
-scale than the choice gives, a session that read nothing back, and a finger that
-ngspice simulated otherwise than the estimate gives at the choice, and the spec
-test, a sweep's table and the sign-off table's spec line say each with its
-reason (`describe_stressed`); a schematic's records none, as its fingers have no
-SA and SB. *Rejected* (decision 3): a sentence after the table alone (a reader
-of one row wouldn't see it); a column of each figure without the estimate (twice
-the Monte Carlo work, and the table a comparison); the estimate's name in the
-row's test (it changes what a row names, which `known_violations`' items copy);
-which tests rest on one found from the circuit when the report is written (a
-bench's own devices, and which samples deal a unit, only the netlists know);
+read back from ngspice's state (`record_read_back`;
+ledare/toolbox/ngspice/docs/decisions.md, "Ledare's estimate of a PDK's
+diffusion's stress is written into ..."), so that the spec test refuses a
+decline or a scale that no finger rests on, a scale of 1, the estimate's own, a
+session that simulates an extracted MOSFET at another scale than the choice
+gives, a session that read nothing back, and a finger that ngspice simulated
+otherwise than the estimate gives at the choice, and the spec test, a sweep's
+table and the sign-off table's spec line say each with its reason
+(`describe_stressed`); a schematic's records none, as its fingers have no SA and
+SB. *Rejected* (decision 3): a sentence after the table alone (a reader of one
+row wouldn't see it); a column of each figure without the estimate (twice the
+Monte Carlo work, and the table a comparison); the estimate's name in the row's
+test (it changes what a row names, which `known_violations`' items copy); which
+tests rest on one found from the circuit when the report is written (a bench's
+own devices, and which samples deal a unit, only the netlists know);
 estimates.proto's enums in the report (every spec check's program imports
 spec_report.proto, so that an edit of estimates.proto would rerun every planning
 action; the report holds the words that its readers print).
@@ -2203,11 +2204,11 @@ otherwise, as a netlist has one subcircuit of a module, and a testbench through
 the message compiles to the same request
 (ledare/spec/measurements/protocol_test.py). An extracted block's schematic is
 the one that the capture of the operating point keeps its nets by
-(netlists_and_simulation.md, "Every simulation keeps an operating point ..."),
-which a block rebuilt from the message gets a copy of, and the deck compiler
-compiles directly from `CompileInputs`, so that a call's view that changes it
-changes neither the request nor what the deck compiler compiles. *Rejected:* the
-full `Block` and `Pdk` passed to every type's program (until
+(ledare/toolbox/ngspice/docs/decisions.md, "Every simulation keeps an operating
+point ..."), which a block rebuilt from the message gets a copy of, and the deck
+compiler compiles directly from `CompileInputs`, so that a call's view that
+changes it changes neither the request nor what the deck compiler compiles.
+*Rejected:* the full `Block` and `Pdk` passed to every type's program (until
 measurement_api.md's step 3; pulled `schematic`, `circuit`, `pdk` and
 `simulator` into every type's program); the fixture's drawing and values (each
 type would evaluate expressions, the runner's work); the DUT apart from its
@@ -4368,42 +4369,42 @@ benchmark pages once curves share abscissae).
 schematic by the netlister's own names, and the page and the summary name the
 call whose snapshot they show.** A line's "Schematic" tab, of a block with a
 drawn schematic, shows the operating point that its call's simulation kept
-(netlists_and_simulation.md, "Every simulation keeps an operating point ...") on
-the block's own scene view: each net's voltage, the measurement's nets marked,
-each MOSFET's current and by how much it is in saturation, `vds` less `vdsat` as
-the finger conducts (a finger that the listing gives turned round, as an
-extraction names every other finger of shared diffusions, by `-vds`), its tag
-short ("+187 mV", or "42 mV past") and in words on hover and in the table's
-column ("in saturation by", "42 mV past saturation"), as a red signed figure was
-misread; within 50 mV dashed, and past saturation in the warning colour, as the
-destructive one is for the spec's failures alone; beside a device table; of a
-noise line, each device's share of the analysis's total over its whole band, and
-after layout the rest as "wiring and other"; and "How it is measured" puts the
-fixture's voltages and its sources' currents on the fixture. The view joins a
-snapshot to the schematic itself (op.rs), as nothing upstream does: before
-layout by the schematic's cards (`xm6`), after layout by the places and units of
-the pool's block under test (`RunnerPoolInfo`'s `block_under_test`, which no
-check's action of the view's reads anew); a device of several fingers sums their
-currents and transconductances and takes the voltages of its finger of least
-margin, and a card that no device is found of, a dummy's, is left out and
-counted. Each distinct snapshot of a check is held once; by default the
-snapshots take their bytes of the 2 MB trimming threshold (`curves::BUDGET`)
-before the curves, at most a quarter of what remains after figures and favoured
-per-member samples (past that share, only the favoured conditions' snapshots are
-kept, whatever their size), while `--all-curves` lifts that threshold so every
-condition's operating point is kept. The summary names, at each line's worst
-condition, the three MOSFETs closest to leaving saturation, in words where past
-it ("M5 15.83 mV past saturation, M2 +542.4 mV"), or the three largest noise
-shares. The block's scene view under "Schematic" keeps no panel, as its device
-table is the tab's. Each fixture's drawing shows its own measure's call's
-readings, and where its measurement has its own condition says the whole
-condition that the call ran at, as the call's own request of the runner's first
-round records it (`CallSnapshot.ran`), since a measurement that sets its
-temperature alone runs at its test's corner and supply; the Schematic tab and
-the summary prefer a solved snapshot to a failed one, name the condition that
-its call ran at, and say how many of the line's calls ran there where there are
-several ("of the call of offset, one of 2 calls"), and where a line's measures
-kept different operating points the tab offers each (tab_schematic.mjs,
+(ledare/toolbox/ngspice/docs/decisions.md, "Every simulation keeps an operating
+point ...") on the block's own scene view: each net's voltage, the measurement's
+nets marked, each MOSFET's current and by how much it is in saturation, `vds`
+less `vdsat` as the finger conducts (a finger that the listing gives turned
+round, as an extraction names every other finger of shared diffusions, by
+`-vds`), its tag short ("+187 mV", or "42 mV past") and in words on hover and in
+the table's column ("in saturation by", "42 mV past saturation"), as a red
+signed figure was misread; within 50 mV dashed, and past saturation in the
+warning colour, as the destructive one is for the spec's failures alone; beside
+a device table; of a noise line, each device's share of the analysis's total
+over its whole band, and after layout the rest as "wiring and other"; and "How
+it is measured" puts the fixture's voltages and its sources' currents on the
+fixture. The view joins a snapshot to the schematic itself (op.rs), as nothing
+upstream does: before layout by the schematic's cards (`xm6`), after layout by
+the places and units of the pool's block under test (`RunnerPoolInfo`'s
+`block_under_test`, which no check's action of the view's reads anew); a device
+of several fingers sums their currents and transconductances and takes the
+voltages of its finger of least margin, and a card that no device is found of, a
+dummy's, is left out and counted. Each distinct snapshot of a check is held
+once; by default the snapshots take their bytes of the 2 MB trimming threshold
+(`curves::BUDGET`) before the curves, at most a quarter of what remains after
+figures and favoured per-member samples (past that share, only the favoured
+conditions' snapshots are kept, whatever their size), while `--all-curves` lifts
+that threshold so every condition's operating point is kept. The summary names,
+at each line's worst condition, the three MOSFETs closest to leaving saturation,
+in words where past it ("M5 15.83 mV past saturation, M2 +542.4 mV"), or the
+three largest noise shares. The block's scene view under "Schematic" keeps no
+panel, as its device table is the tab's. Each fixture's drawing shows its own
+measure's call's readings, and where its measurement has its own condition says
+the whole condition that the call ran at, as the call's own request of the
+runner's first round records it (`CallSnapshot.ran`), since a measurement that
+sets its temperature alone runs at its test's corner and supply; the Schematic
+tab and the summary prefer a solved snapshot to a failed one, name the condition
+that its call ran at, and say how many of the line's calls ran there where there
+are several ("of the call of offset, one of 2 calls"), and where a line's
+measures kept different operating points the tab offers each (tab_schematic.mjs,
 `opChoice`). A card is named as the netlister names it
 (ledare/toolbox/ngspice/compile/spice_writer.rs, `spice_name`: `XM1` of SKY130's
 subcircuit MOSFETs, `DD1` of GF180MCU's primitive diodes; fill.rs, `card`),
@@ -5311,15 +5312,15 @@ current and DC gain, which costs no session: the requests of a testbench's
 operating points and AC analyses at a corner and temperature, with the same
 probes, in one stage, share one, a Monte Carlo chunk's seed by seed, as their
 decks differ only in the lines of their own ("Requests that differ only in their
-testbenches' own sources' DC values ..." in netlists_and_simulation.md); or, for
-its tests at other conditions, it may keep together the figures of one
-simulation that they read, as the StrongARM's `cycles`, each cycle's decision,
-its time, its reset level and its energy of one transient. *Rejected:* a
-measurement of all that a simulation gives for a test of samples (the OTA's
-former `follower`, above); a measurement for each figure in every bench (the
-figures of one analysis are read together, as the OTA's `loop`'s unity-gain
-frequency and phase margin, and a bundle costs nothing where its requests share
-a session).
+testbenches' own sources' DC values ..." in
+ledare/toolbox/ngspice/docs/decisions.md); or, for its tests at other
+conditions, it may keep together the figures of one simulation that they read,
+as the StrongARM's `cycles`, each cycle's decision, its time, its reset level
+and its energy of one transient. *Rejected:* a measurement of all that a
+simulation gives for a test of samples (the OTA's former `follower`, above); a
+measurement for each figure in every bench (the figures of one analysis are read
+together, as the OTA's `loop`'s unity-gain frequency and phase margin, and a
+bundle costs nothing where its requests share a session).
 
 ## Requirements
 
@@ -6469,26 +6470,26 @@ or the limit's, and the report keeps why as the test's error, with the
 measurements that the test made before it. Such samples measure no mismatch, and
 a check of them passes measuring nothing: the CDAC's 3-sigma DNL and INL on
 gf180mcuD were 0 and passed while GF180's models gave its MIM capacitors no
-mismatch (netlists_and_simulation.md, "A cell whose models draw no mismatch gets
-one from the PDK's documented matching"), and so did the current DAC's 3-sigma
-INL at codes 0 and 7, which its endpoint line passes through, on both PDKs. The
-tolerance is far from both sides: rounding leaves about 1e-16 of the values or
-the limit, and of the blocks' checks, the bound nearest its estimate stood 0.66
-% of its limit from it. A block leaves such a statistic out, as the current
-DAC's linearity does its endpoints, or gives the devices that it depends on a
-mismatch. Of several statistics that an expectation holds to its limit
-(`every`), the core refuses only the one that it records, which the check rests
-on: the CDAC holds every code's spread to its budget, those of its end codes 0
-by the line through them, and its check measures the others. *Rejected:* a
-failed measurement with a reason (its margin, which sweeps and optimizers read,
-would be made up, as the bound is the estimate and passes, and `Measurement`
-would need a field that only this sets); refusing in `sigma` and `mean`, which
-also reduce statistics that no check rests on (the CDAC's spread at its end
-codes, and the drops' unit sigma in `signoff/measure/symmetry_readings.rs`);
-refusing every statistic of `every` that doesn't spread (the CDAC's end codes
-would refuse a check that its other codes measure); a tolerance of the values'
-size alone, which misses rounding about a value that is 0 by construction; a
-warning, which passes.
+mismatch (ledare/toolbox/ngspice/docs/decisions.md, "A cell whose models draw no
+mismatch gets one from the PDK's documented matching"), and so did the current
+DAC's 3-sigma INL at codes 0 and 7, which its endpoint line passes through, on
+both PDKs. The tolerance is far from both sides: rounding leaves about 1e-16 of
+the values or the limit, and of the blocks' checks, the bound nearest its
+estimate stood 0.66 % of its limit from it. A block leaves such a statistic out,
+as the current DAC's linearity does its endpoints, or gives the devices that it
+depends on a mismatch. Of several statistics that an expectation holds to its
+limit (`every`), the core refuses only the one that it records, which the check
+rests on: the CDAC holds every code's spread to its budget, those of its end
+codes 0 by the line through them, and its check measures the others. *Rejected:*
+a failed measurement with a reason (its margin, which sweeps and optimizers
+read, would be made up, as the bound is the estimate and passes, and
+`Measurement` would need a field that only this sets); refusing in `sigma` and
+`mean`, which also reduce statistics that no check rests on (the CDAC's spread
+at its end codes, and the drops' unit sigma in
+`signoff/measure/symmetry_readings.rs`); refusing every statistic of `every`
+that doesn't spread (the CDAC's end codes would refuse a check that its other
+codes measure); a tolerance of the values' size alone, which misses rounding
+about a value that is 0 by construction; a warning, which passes.
 
 **A test holds a statistic of Monte Carlo samples to what it expects within the
 interval that their number gives, at 99.9 %.** Samples are reproducible, so a
@@ -6776,33 +6777,33 @@ already, and in a schematic whose MOSFETs have a finger each. A schematic's
 MOSFET of several fingers or a multiplier, which a gradient has written a finger
 at a time (see "A block under test carries the places of its fingers" below),
 takes each finger's own values, whose sum is the whole device's, so it moves
-alike to first order (netlists_and_simulation.md, "Mismatch is dealt by device,
-..."). Each PDK's conformance test checks, at two fingers 100 µm apart, that one
-current at one drain voltage needs gate voltages 1 mV apart at 10 mV/mm (the
-NMOS's further along higher, the PMOS's lower) and that the other polarity's
-gradient moves neither; that at the same terminal voltages their currents differ
-by 0.05 % either way at 1 %/mm; and that sources of 0 V leave a Monte Carlo
-sample's currents of one-finger devices within 1e-9, and 1 %/mm scales them as
-it scales the nominal ones. *Rejected:* a current-controlled source across the
-channel, which takes b of the current that a source of 0 V in series with the
-drain senses, as proposals/done/gradient.md proposed (at DC it gives the
-multiplier's figures, the OTA's within 0.0001 µV per %/mm, but in a transient
-the drain's current includes its charging current, of which it takes b too, from
-the drain to the source: the StrongARM's and the double tail's figures per %/mm
-on gf180mcuD, before layout, were 7.4 and 5.3 µV for their NMOS sensed at the
-drain, 23.9 and 27.8 µV at the source, and 6.9 and 3.7 µV with the multiplier);
-`delvto` on the instance line (both PDKs wrap their models in subcircuits, which
-take only the parameters that they declare, and ignore it without a warning);
-`alter` of each BSIM4 instance's `delvto` (it is the models' own threshold shift
-and works, but on GF180MCU it replaces the mismatch that the subcircuit draws as
-the same parameter, so that gradients and Monte Carlo can't be combined, and it
-names the instance inside each PDK's subcircuit; on the OTA's figures it differs
-from the gate source by 0.8 to 3.6 %, which ranks no layout differently); copies
-of the PDKs' subcircuits with a threshold parameter (copies of PDK code that
-changes with the PDK, and SKY130's subcircuit holds its model cards); `mulu0` by
-`alter` for the current factor (it replaces GF180MCU's mismatch of the current
-factor likewise); a finger's `w` (it moves the narrow-width effects too, and
-SKY130's models are binned by width).
+alike to first order (ledare/toolbox/ngspice/docs/decisions.md, "Mismatch is
+dealt by device, ..."). Each PDK's conformance test checks, at two fingers 100
+µm apart, that one current at one drain voltage needs gate voltages 1 mV apart
+at 10 mV/mm (the NMOS's further along higher, the PMOS's lower) and that the
+other polarity's gradient moves neither; that at the same terminal voltages
+their currents differ by 0.05 % either way at 1 %/mm; and that sources of 0 V
+leave a Monte Carlo sample's currents of one-finger devices within 1e-9, and 1
+%/mm scales them as it scales the nominal ones. *Rejected:* a current-controlled
+source across the channel, which takes b of the current that a source of 0 V in
+series with the drain senses, as proposals/done/gradient.md proposed (at DC it
+gives the multiplier's figures, the OTA's within 0.0001 µV per %/mm, but in a
+transient the drain's current includes its charging current, of which it takes b
+too, from the drain to the source: the StrongARM's and the double tail's figures
+per %/mm on gf180mcuD, before layout, were 7.4 and 5.3 µV for their NMOS sensed
+at the drain, 23.9 and 27.8 µV at the source, and 6.9 and 3.7 µV with the
+multiplier); `delvto` on the instance line (both PDKs wrap their models in
+subcircuits, which take only the parameters that they declare, and ignore it
+without a warning); `alter` of each BSIM4 instance's `delvto` (it is the models'
+own threshold shift and works, but on GF180MCU it replaces the mismatch that the
+subcircuit draws as the same parameter, so that gradients and Monte Carlo can't
+be combined, and it names the instance inside each PDK's subcircuit; on the
+OTA's figures it differs from the gate source by 0.8 to 3.6 %, which ranks no
+layout differently); copies of the PDKs' subcircuits with a threshold parameter
+(copies of PDK code that changes with the PDK, and SKY130's subcircuit holds its
+model cards); `mulu0` by `alter` for the current factor (it replaces GF180MCU's
+mismatch of the current factor likewise); a finger's `w` (it moves the
+narrow-width effects too, and SKY130's models are binned by width).
 
 **Gradient netlists allocate unused internal names, ignoring case.** Splitting
 fingers and adding gate sources must not alias a circuit's existing nets or

@@ -371,9 +371,9 @@ with its framework users `//ledare/sim:readback`, `//ledare/spec:preparation`
 and `//ledare/spec/measurements/framework:sessions` (step 4.2): only tests and
 other `testonly` targets use them, so they need no exception. Step 4.3a moved
 the deck compiler, the merge and the models' rules into the toolbox's ngspice
-package (netlists_and_simulation.md, "The deck compiler is the crate
-`sim_compile`, ..."), and made `testonly` what of the framework used them and
-only tests use: the in-process compiler's wrapper,
+package (ledare/toolbox/ngspice/docs/decisions.md, "The deck compiler is the
+crate `sim_compile`, ..."), and made `testonly` what of the framework used them
+and only tests use: the in-process compiler's wrapper,
 `//ledare/spec/measurements/framework:compile_rust_library`; the reference
 netlist that LVS compares a layout with, written in a test's process,
 `//ledare/layout:reference_netlist`, split from `//ledare/layout:dummies`, whose
@@ -445,9 +445,9 @@ poly, its contacts and the diffusion and well resistances differ. A deck at a
 MOSFET corner and typical passives is the deck that the MOSFET corner alone was,
 and a circuit without the PDK's resistors and capacitors simulates at the
 typical passive corner whichever its condition names
-(netlists_and_simulation.md, "A circuit without the PDK's resistors and
-capacitors ..."). pdk_test.py checks that every descriptor has the MOSFET
-corners and, with each, the passive corners that conditions.py names, and
+(ledare/toolbox/ngspice/docs/decisions.md, "A circuit without the PDK's
+resistors and capacitors ..."). pdk_test.py checks that every descriptor has the
+MOSFET corners and, with each, the passive corners that conditions.py names, and
 conformance_test.py that a passive corner moves the resistor and the capacitor
 as its letters say, the same to the bit at every MOSFET corner, and leaves the
 MOSFETs as their corner has them, to the bit. *Rejected:* tying passive corners
@@ -536,8 +536,8 @@ a spec or sweep judges is worse than none).
 **PDKs from ciel releases.** Pinned by open_pdks commit; the same files are used
 by the simulator, DRC and LVS, the simulator's through Ledare's copies of the
 model files, in which each section of a library is a file of its own
-(netlists_and_simulation.md, "A deck includes each library section ...").
-GF180MCU's primitive and verification sources have independent pins (next
+(ledare/toolbox/ngspice/docs/decisions.md, "A deck includes each library section
+..."). GF180MCU's primitive and verification sources have independent pins (next
 entry). *Rejected:* gdsfactory's PDK pip packages (`sky130` depends on the
 proprietary `gdsfactoryplus`; they would also be a second, separately versioned
 source of PDK data).
@@ -632,9 +632,9 @@ byte-identical. The toolbox package `ledare/toolbox/ngspice` provides the
 and `:kernel` pointing at today's targets so executable paths, command lines,
 inputs, outputs, and `actionKey`s remain unchanged (until step 4.2 moved the
 kernel to the toolbox's own `//ledare/toolbox/ngspice/solver:kernel`, rerunning
-every solver action once; netlists_and_simulation.md, "A solver action runs the
-kernel alone, ..."; and step 4.3a the compile and merge programs to its own
-`//ledare/toolbox/ngspice/compile:compile_rust` and
+every solver action once; ledare/toolbox/ngspice/docs/decisions.md, "A solver
+action runs the kernel alone, ..."; and step 4.3a the compile and merge programs
+to its own `//ledare/toolbox/ngspice/compile:compile_rust` and
 `//ledare/toolbox/ngspice/merge:preparation_merge`, and the models' rules,
 `pdk_models` and `pdk_model_bins`, to `//ledare/toolbox/ngspice/models`,
 rerunning the compile, planning, merge and models' actions once, each to the
@@ -847,9 +847,9 @@ own per PDK, `<pdk>_cell_devices.txtpb`, of a message of their own
 (cell_devices.proto, which pdk.proto doesn't import), which only the simulator's
 deck writer loads, so that an edit of it, or of its message, reruns no layout,
 DRC, LVS or extraction.** Every deck's capture of the operating point names each
-device's noise by them (netlists_and_simulation.md, "Every simulation keeps an
-operating point ..."), as ngspice saves by exact name and builds each
-subcircuit's devices under names of the models' own (SKY130's
+device's noise by them (ledare/toolbox/ngspice/docs/decisions.md, "Every
+simulation keeps an operating point ..."), as ngspice saves by exact name and
+builds each subcircuit's devices under names of the models' own (SKY130's
 `msky130_fd_pr__nfet_01v8`, GF180MCU's `m0`, a voltage-dependent resistor as a
 behavioural source, "brend"); `binary_proto` compiles each, and
 ledare/pdk/cell_devices_test.py holds each to what ngspice builds of every
@@ -2062,11 +2062,11 @@ only what the PDK leaves out, a figure that it answers unchecked or data that
 its models lack; the estimates' test fails one of what the PDK gives, and the
 copy of the models fails to build where the models come to draw a mismatch of a
 cell that the simulator's configuration doesn't list
-(netlists_and_simulation.md, "A cell whose models draw no mismatch gets one from
-the PDK's documented matching, or, where it documents none, from Ledare's
-estimate"), so that the change that brings the PDK's figure into its files
-retires the estimate in the same change. An estimate loosens no figure that
-Ledare holds, and fills no figure by which drawing reads, so that no layout
+(ledare/toolbox/ngspice/docs/decisions.md, "A cell whose models draw no mismatch
+gets one from the PDK's documented matching, or, where it documents none, from
+Ledare's estimate"), so that the change that brings the PDK's figure into its
+files retires the estimate in the same change. An estimate loosens no figure
+that Ledare holds, and fills no figure by which drawing reads, so that no layout
 depends on one, nor on a block's decline of one or its own figure in its place,
 each with a reason (blocks.md, "A block declines one of Ledare's estimates
 ..."). The estimates of mismatch and stress are the simulator's, as what they
@@ -2110,12 +2110,12 @@ voltage figures and electromigration limits from its design manual, not from its
 ngspice models. So gf180mcuD's simulator's configuration holds it (its
 descriptor until step 4.3b), for ppolyf_u, its `poly_p`, with its source and a
 comment that the ngspice port's 0 has no reason that is known, and the copy of
-the models puts it back (netlists_and_simulation.md, "A cell whose models set to
-0 a mismatch that the PDK's other models draw ..."); ppolyf_u_1k, which GF's
-model document marks N, keeps Ledare's estimate. *Rejected* (decision 1's (b)):
-what counts is what the models that Ledare simulates draw, the Xyce figures an
-estimate's basis, the same PDK's figure (it would name as Ledare's a figure that
-GF publishes for the device).
+the models puts it back (ledare/toolbox/ngspice/docs/decisions.md, "A cell whose
+models set to 0 a mismatch that the PDK's other models draw ..."); ppolyf_u_1k,
+which GF's model document marks N, keeps Ledare's estimate. *Rejected* (decision
+1's (b)): what counts is what the models that Ledare simulates draw, the Xyce
+figures an estimate's basis, the same PDK's figure (it would name as Ledare's a
+figure that GF publishes for the device).
 
 **Each estimate says what the PDK publishes of it, what it rests on, a basis of
 a kind that the results quote, and how firm it is, in one of two words, "the PDK
@@ -2440,42 +2440,43 @@ move nothing there. `estimated_diffusion_stress` gives each class and polarity
 SKY130's KVTH0, KU0, WKVTH0 and WKU0, from nfet_01v8's cards and lod.spice, and
 GF's `saref` as its reference, which Ledare's copies of GF's models write into
 GF's subcircuits of the four classes' cells, and each extracted finger takes at
-the scale that its block's choice gives (netlists_and_simulation.md, "Ledare's
-estimate of a PDK's diffusion's stress is written into the PDK's MOSFET
-subcircuits ..."). The reference is the `saref` that GF's cards state, on an
-assumption: that GF characterised its devices at that geometry, so that a finger
-drawn as the card states is the device that it describes, which moves by
-nothing, and any other by the stress beyond it, as BSIM4's terms are differences
-of 1/(SA + L/2) from the reference's. The cards don't establish it: with their
-coefficients at 0, nothing that they predict depends on `saref` (b4v5temp.c),
-and no source of GF's that Ledare has says at what geometry its devices were
-measured. On that assumption SKY130's reference, 1.04 to 3.0 µm by bin, would
-count again what GF's card holds: against its 3 µm a core NMOS finger 1 µm wide
-and 0.28 µm long at SA = SB = 0.44 µm moves its |Vth| by +23.0 mV and its
-mobility by −7.7 %, a PMOS one by −77.1 mV and +9.9 %; without it, neither
-reference is the better, and GF's at least moves a finger drawn as the cards
-state by nothing. The current mirror, a ratio of its fingers, moves alike
-against either: after layout its mean ratio by −6.11 % against both, and its
-worst ratio over its conditions by −7.32 % against GF's reference and −7.35 %
-against SKY130's 3 µm, as a ratio cancels what its fingers share. The classes
-follow "An estimate from another PDK's figures for a device class takes those of
-that PDK's class of the same role, ...": `core`, GF's 3.3 V devices, takes
-SKY130's 1.8 V devices' coefficients, and `thick_oxide`, its 6 V devices,
-SKY130's g5v0d10v5's; GF's 5 V devices, which no class names and no block draws,
-get none, and would take g5v0d10v5's by the same role. It is a rough estimate,
-and how far it holds is uncertain. Its coefficients are another process's, of
-another node and its isolation, which SKY130 fitted to its own devices over its
-own diffusion lengths, extrapolated to GF's process and, against GF's reference,
-to diffusions tens of µm long; SKY130's own classes span 7.9e-9 to 3.5e-8 V m of
-KVTH0, and no figure of GF's process holds them. So the shifts that it gives a
-finger inside a long diffusion, +77 to +93 mV of a core PMOS's |Vth| at 3 to 30
-µm against 0.44 µm, and with them the folded cascode's shortfalls after layout
-(blocks.md, "On gf180mcuD the folded cascode lists ..."), are as uncertain. It
-applies BSIM4's form whole, the mobility's term too, as ngspice applies it to
-SKY130's own cards since a patch of its BSIM4 code, which had set the mobility
-back to the unstressed one (third_party/ngspice/README.md, "Patches"): a core
-NMOS finger 1 µm long, at 0.27 µm against 3 µm, near threshold in the linear
-region, moves by −14.7 % with SKY130's cards and by −14.8 % by the estimate
+the scale that its block's choice gives
+(ledare/toolbox/ngspice/docs/decisions.md, "Ledare's estimate of a PDK's
+diffusion's stress is written into the PDK's MOSFET subcircuits ..."). The
+reference is the `saref` that GF's cards state, on an assumption: that GF
+characterised its devices at that geometry, so that a finger drawn as the card
+states is the device that it describes, which moves by nothing, and any other by
+the stress beyond it, as BSIM4's terms are differences of 1/(SA + L/2) from the
+reference's. The cards don't establish it: with their coefficients at 0, nothing
+that they predict depends on `saref` (b4v5temp.c), and no source of GF's that
+Ledare has says at what geometry its devices were measured. On that assumption
+SKY130's reference, 1.04 to 3.0 µm by bin, would count again what GF's card
+holds: against its 3 µm a core NMOS finger 1 µm wide and 0.28 µm long at SA = SB
+= 0.44 µm moves its |Vth| by +23.0 mV and its mobility by −7.7 %, a PMOS one by
+−77.1 mV and +9.9 %; without it, neither reference is the better, and GF's at
+least moves a finger drawn as the cards state by nothing. The current mirror, a
+ratio of its fingers, moves alike against either: after layout its mean ratio by
+−6.11 % against both, and its worst ratio over its conditions by −7.32 % against
+GF's reference and −7.35 % against SKY130's 3 µm, as a ratio cancels what its
+fingers share. The classes follow "An estimate from another PDK's figures for a
+device class takes those of that PDK's class of the same role, ...": `core`,
+GF's 3.3 V devices, takes SKY130's 1.8 V devices' coefficients, and
+`thick_oxide`, its 6 V devices, SKY130's g5v0d10v5's; GF's 5 V devices, which no
+class names and no block draws, get none, and would take g5v0d10v5's by the same
+role. It is a rough estimate, and how far it holds is uncertain. Its
+coefficients are another process's, of another node and its isolation, which
+SKY130 fitted to its own devices over its own diffusion lengths, extrapolated to
+GF's process and, against GF's reference, to diffusions tens of µm long;
+SKY130's own classes span 7.9e-9 to 3.5e-8 V m of KVTH0, and no figure of GF's
+process holds them. So the shifts that it gives a finger inside a long
+diffusion, +77 to +93 mV of a core PMOS's |Vth| at 3 to 30 µm against 0.44 µm,
+and with them the folded cascode's shortfalls after layout (blocks.md, "On
+gf180mcuD the folded cascode lists ..."), are as uncertain. It applies BSIM4's
+form whole, the mobility's term too, as ngspice applies it to SKY130's own cards
+since a patch of its BSIM4 code, which had set the mobility back to the
+unstressed one (third_party/ngspice/README.md, "Patches"): a core NMOS finger 1
+µm long, at 0.27 µm against 3 µm, near threshold in the linear region, moves by
+−14.7 % with SKY130's cards and by −14.8 % by the estimate
 (ledare/pdk/stress_bsim4_test.py, which wraps SKY130's cards, their KVTH0 and
 KU0 set to 0, in a subcircuit as the copy writes GF's). A block declines it, or
 gives its own scale of the coefficients, with a reason (blocks.md, "A block
@@ -3061,10 +3062,10 @@ where it needs none, for Linux on x86-64 and macOS on ARM64 and x86-64;
 `CARGO_BAZEL_REPIN=1` rewrites the lockfiles after a spec or the supported
 platforms change, and a build without it fetches what they pin. The first is
 `sha2`, for the merge tool's and the solver kernel's SHA-256
-(netlists_and_simulation.md, "Merging is a Rust program, ..." and "A solver
-action runs the kernel alone, ..."), which uses the processor's SHA instructions
-where it has them, as Python's hashlib does: a stage's requests can be hundreds
-of megabytes. The runfiles library is rules_rust's own
+(ledare/toolbox/ngspice/docs/decisions.md, "Merging is a Rust program, ..." and
+"A solver action runs the kernel alone, ..."), which uses the processor's SHA
+instructions where it has them, as Python's hashlib does: a stage's requests can
+be hundreds of megabytes. The runfiles library is rules_rust's own
 (`@rules_rust//rust/runfiles`), the argument parser that replaces the programs'
 ports of Python's argparse is `lexopt` (default features off, no dependencies;
 proposals/done/layout_in_rust.md, step 19), and the protobuf runtime is buffa
@@ -3136,11 +3137,11 @@ messages that a program writes as an action's output has it, as the runner's do
 action's readers are cached. The solver kernel and the merge tool keep
 `@rrprd//:prost`, the version that rules_rust_prost generates code for: what the
 kernel links and the bytes that the merge tool writes are in every solver
-action's key (netlists_and_simulation.md, "A solver action runs the kernel
-alone, ..." and "Merging is a Rust program, ..."), so that no upgrade of buffa
-reruns a simulation. The crate `cell_library` (layout_library.md, step 2) writes
-the drawing of a cell's message, `Geometry`'s first fields, and reads it back,
-by hand, as protobuf writes and reads proto3: the records after it are
+action's key (ledare/toolbox/ngspice/docs/decisions.md, "A solver action runs
+the kernel alone, ..." and "Merging is a Rust program, ..."), so that no upgrade
+of buffa reruns a simulation. The crate `cell_library` (layout_library.md, step
+2\) writes the drawing of a cell's message, `Geometry`'s first fields, and reads
+it back, by hand, as protobuf writes and reads proto3: the records after it are
 cell.py's, protobuf's while Python draws, and the drawing program's, buffa's
 (`cell_records`), as protobuf writes them deterministically; the program writes
 a child's cells back as read, never decoded and written again, but for one where
@@ -3327,10 +3328,10 @@ includes ngspice's `inpcom.c` and reads its cards, both internal, so a release
 of ngspice rebuilds it and runs its tests; its patch is compiled into it alone,
 and the simulator's binaries are the same with it and without it, so that it
 reruns no simulation. Why Ledare reads the text so, and what it refuses:
-[netlists_and_simulation.md](netlists_and_simulation.md), "Ledare reads the
-PDKs' model text with ngspice's own reader, ...". *Rejected:* a Python port of
-ngspice's reading rules; a second ngspice repository for the patch, which would
-compile ngspice twice.
+[ledare/toolbox/ngspice/docs/decisions.md](../../../ledare/toolbox/ngspice/docs/decisions.md#netlists),
+"Ledare reads the PDKs' model text with ngspice's own reader, ...". *Rejected:*
+a Python port of ngspice's reading rules; a second ngspice repository for the
+patch, which would compile ngspice twice.
 
 **netgen LVS is built from pinned source by native Bazel C rules, with Tcl and
 without Tk or X11.** `//tools/netgen` pins an upstream tagged revision and its
