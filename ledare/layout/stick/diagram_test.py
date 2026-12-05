@@ -290,6 +290,15 @@ class LocatedTest(unittest.TestCase):
         self.assertEqual((found.open_, found.limit), (open_, error.limit))
         said = str(found)
         self.assertTrue(said.startswith(str(error) + "\n"), said)
+        # Where what a drawing chose is comes first, before the long lists,
+        # of a room open and no gap.
+        self.assertIn(
+            "\nWhat a version of the diagram that drew chose is in `bazel build "
+            ":<block>_<pdk>_choices`, with each statement that states it as "
+            'chosen: a via\'s cuts as `cuts = "two_y"` on its join.\n'
+            "The pairs whose order it left open",
+            said,
+        )
         self.assertIn(
             "The pairs whose order it left open, by the tracks and the columns of the "
             "diagram that hold their items, the most pairs first:\n"

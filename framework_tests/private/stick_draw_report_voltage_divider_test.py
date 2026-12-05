@@ -335,6 +335,12 @@ class VoltageDividerTest(unittest.TestCase):
         assert orders is not None and rooms is not None, said
         lead = "the most pairs first:\n"
         self.assertIn(lead, said)
+        # The advice comes before the long lists: what shrinks the solve in
+        # its words, where what a drawing chose is in the first note.
+        self.assertIn("to shrink the solve, ", said)
+        choices_at = said.index("_choices`, with each statement that states it")
+        self.assertLess(said.index("to shrink the solve, "), choices_at)
+        self.assertLess(choices_at, said.index(lead))
         listed = said.split(lead, 1)[1].split("\nThe choices of vias' cuts", 1)[0]
         pairs = [line for line in listed.splitlines() if line.startswith("    ")]
         self.assertEqual(len(pairs), int(orders[1]), listed)

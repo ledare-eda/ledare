@@ -317,6 +317,9 @@ _ROOM_LIMIT_REFUSAL = (
     "the room's metric solve exceeded its budget of 2 of CP-SAT's deterministic "
     "units: its 1 solve spent 2 of them; the pass left open 1 choice of a via's "
     "cuts: state a via's cuts\n"
+    "What a version of the diagram that drew chose is in `bazel build "
+    ":<block>_<pdk>_choices`, with each statement that states it as chosen: a "
+    'via\'s cuts as `cuts = "two_y"` on its join.\n'
     "The choices of vias' cuts that it left open, each named by the first via "
     "of its group, which stands for the vias that choose their cuts with it: "
     "l_col/t_tail-t_upper (landings_track.stk:9:17).\n"

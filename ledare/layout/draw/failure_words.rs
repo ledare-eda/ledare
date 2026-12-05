@@ -841,8 +841,76 @@ fn between(group: &OrderKinds) -> String {
     }
 }
 
-/// What a pass left its solve to choose (failures.py's `left_open`).
+/// What a pass left its solve to choose (failures.py's `left_open`), and
+/// what to state to settle it.
 pub fn left_open(open: &OpenChoices) -> String {
+    let Some(head) = open_counts(open) else {
+        return "the pass left nothing open".to_string();
+    };
+    let mut stated: Vec<String> = Vec::new();
+    if !open.rooms.is_empty() {
+        stated.push("a via's cuts".to_string());
+    }
+    if open.row_gaps != 0 || open.frame_gaps != 0 {
+        stated.push("a gap in nm".to_string());
+    }
+    if open_orders(open) != 0 || open.pad_sides != 0 {
+        stated.push("an order between two items".to_string());
+    }
+    if stated.is_empty() {
+        head
+    } else {
+        format!("{head}: state {}", listed(&stated, "or"))
+    }
+}
+
+/// How many pairs' orders a pass left open.
+fn open_orders(open: &OpenChoices) -> i128 {
+    open.order_kinds
+        .iter()
+        .map(|group| i128::from(group.pairs))
+        .sum()
+}
+
+/// What to state to shrink a metric solve that stopped at its limit, of
+/// a pass that left `open` (failures.py's `shrinks`), in the order that
+/// shrinks it most: the cuts of vias and the gaps as a drawing chose them,
+/// the heuristic mode of the cuts' choices where one room isn't in it, and
+/// subcells for a large layout. An order settles one choice of many, so it
+/// comes after.
+fn shrinks(open: &OpenChoices) -> String {
+    let mut chosen: Vec<String> = Vec::new();
+    if !open.rooms.is_empty() {
+        chosen.push("each via's cuts".to_string());
+    }
+    if open.row_gaps != 0 {
+        chosen.push("each gap between rows".to_string());
+    }
+    if open.frame_gaps != 0 {
+        chosen.push("each gap between frames".to_string());
+    }
+    let mut ways: Vec<String> = Vec::new();
+    if !chosen.is_empty() {
+        ways.push(format!(
+            "state {} as a drawing that finished chose them",
+            listed(&chosen, "and")
+        ));
+    }
+    if (open.rooms.len() as i64) > open.heuristic_rooms {
+        ways.push("use `cut_choices(\"heuristic\")`".to_string());
+    }
+    ways.push("draw a large layout as subcells".to_string());
+    let orders = if open_orders(open) != 0 || open.pad_sides != 0 {
+        ", while an order between two items settles one choice"
+    } else {
+        ""
+    };
+    format!("to shrink the solve, {}{orders}", listed(&ways, "or"))
+}
+
+/// What a pass left open, counted (failures.py's `open_counts`): none where
+/// it left nothing open.
+fn open_counts(open: &OpenChoices) -> Option<String> {
     let mut said: Vec<String> = Vec::new();
     let mut groups: Vec<&OrderKinds> = open.order_kinds.iter().collect();
     groups.sort_by_key(|group| std::cmp::Reverse(group.pairs));
@@ -905,24 +973,9 @@ pub fn left_open(open: &OpenChoices) -> String {
         }
     }
     if said.is_empty() {
-        return "the pass left nothing open".to_string();
+        return None;
     }
-    let mut stated: Vec<String> = Vec::new();
-    if orders != 0 || open.pad_sides != 0 {
-        stated.push("an order between two items".to_string());
-    }
-    if !open.rooms.is_empty() {
-        stated.push("a via's cuts".to_string());
-    }
-    if open.row_gaps != 0 || open.frame_gaps != 0 {
-        stated.push("a gap in nm".to_string());
-    }
-    let head = format!("the pass left open {}", listed(&said, "and"));
-    if stated.is_empty() {
-        head
-    } else {
-        format!("{head}: state {}", listed(&stated, "or"))
-    }
+    Some(format!("the pass left open {}", listed(&said, "and")))
 }
 
 /// What a metric solve that met its limit says (failures.py's
@@ -966,13 +1019,24 @@ pub fn work_limit(pass: Pass, limited: &Limited, open: Option<&OpenChoices>) -> 
         Limit::Conflicts(value) => format!("its conflict limit, {value} conflicts"),
         Limit::Work(value) => format!("its work limit, {} {units}", exact(value)),
     };
-    let mut head = format!("{whose} of {} reached {met}", limited.what);
+    // The limit holds each level of a solve alone, and each query, while
+    // what was spent is the metric's calls' in all: the level that stopped
+    // ran to the limit, so what it needs isn't known.
+    let mut head = format!(
+        "{whose} of {} reached {met}, which holds each level of a solve and each query alone, \
+         so that what the one that stopped there would need is unknown",
+        limited.what
+    );
     if !calls.is_empty() {
-        head = format!("{head} ({calls})");
+        head = format!("{head} (in all, {calls})");
     }
     let advice = match open {
         None => "state some of the lowering's open choices".to_string(),
-        Some(open) => left_open(open),
+        Some(open) => format!(
+            "{}; {}",
+            shrinks(open),
+            open_counts(open).unwrap_or_else(|| left_open(open))
+        ),
     };
     format!("{head}: it proves nothing of the layouts that the routing states; {advice}")
 }
@@ -1611,14 +1675,42 @@ fn pairs<'o>(
         .collect())
 }
 
+/// Where the statements that shrink a stick diagram's solve are found,
+/// which only a diagram has (diagram.py's `_choices_note`): the cuts and the
+/// gaps that a drawing chose, with what states each as chosen. None where
+/// the pass left no room or gap open, or for a script, whose drawings
+/// write no such record.
+fn choices_note(open: &OpenChoices, writer: &str) -> Option<String> {
+    if writer != "diagram" {
+        return None;
+    }
+    let mut states: Vec<&str> = Vec::new();
+    if !open.rooms.is_empty() {
+        states.push("a via's cuts as `cuts = \"two_y\"` on its join");
+    }
+    if open.row_gaps != 0 || open.frame_gaps != 0 {
+        states.push("a gap as `exact_gap(ground, m1, 515)`");
+    }
+    if states.is_empty() {
+        return None;
+    }
+    Some(format!(
+        "What a version of the diagram that drew chose is in `bazel build \
+         :<block>_<pdk>_choices`, with each statement that states it as chosen: {}.",
+        states.join(" and ")
+    ))
+}
+
 /// What a work limit's pass left open, in the diagram's names, as notes
-/// (`_left_open`).
+/// (`_left_open`): where to find what a drawing chose first, then the long
+/// lists.
 fn left_open_notes(
     open: &OpenChoices,
     expanded: &Expanded,
     locate: &dyn Fn(&str) -> String,
+    writer: &str,
 ) -> Vec<String> {
-    let mut notes = Vec::new();
+    let mut notes: Vec<String> = choices_note(open, writer).into_iter().collect();
     // `_named` grouped them already, and found none of no items.
     let grouped = pairs(open, expanded).unwrap_or_default();
     if !grouped.is_empty() {
@@ -2255,7 +2347,7 @@ pub fn located_with(
             open: Some(open),
         } => {
             let mut parts = vec![work_limit(*pass, limited, Some(open))];
-            parts.extend(left_open_notes(open, expanded, &locate));
+            parts.extend(left_open_notes(open, expanded, &locate, writer));
             parts.push(where_);
             joined(parts)
         }

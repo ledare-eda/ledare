@@ -1072,10 +1072,13 @@ which several rows may share. These keep the solve's binaries as the others do.
 The proof's names what the pass left before `settle` dropped its choices. Every
 name is the graph's, so that a client maps them to its own elements through its
 index, and a client groups the pairs by its own statements through its
-provenance. The words (`failures.left_open`) say each kind's count, the three
-largest groups of pairs by their kinds and the others' together, and what to
-state of the kinds that a statement settles: an order, for a pair or a pad's
-side, a via's cuts, or a gap; the record holds every pair. A limit that
+provenance. The words (`failures.left_open`, `open_counts`) say each kind's
+count, the three largest groups of pairs by their kinds and the others'
+together, and what to state of the kinds that a statement settles: a via's cuts,
+a gap, or an order, for a pair or a pad's side, in the order that shrinks the
+solve most, after the advice of a solve's limit that leads with it
+(`failures.shrinks`; "Budget the metric solve's work in CP-SAT's deterministic
+time and its conflicts, ..."); the record holds every pair. A limit that
 something other than a pass's solve or proof met, as a room's search of its
 gaps, names none, which the pass's choices don't size.
 
@@ -3862,10 +3865,38 @@ metric's trace (trace.proto's `Model.limits`), which the replay builds it again
 at, so that a tool's solve is never taken for a build's. A failure names the
 limit that it met at its value: a solve's work limit, a solve's conflict limit
 where the stopped solve took as many conflicts, or the budget, each the shortest
-decimal that reads back as it (10 and 110 at a build's). It names too what spent
-the work, so that a designer knows which choices to state and a tool which limit
-to raise: the pass whose metric met it, the level or the query whose solve met a
-solve's limit, and the calls of CP-SAT of the metric's chain
+decimal that reads back as it (10 and 110 at a build's). A solve's limit holds
+each level of the solve alone, and each query: CP-SAT's native solve
+(`cpsat.cc`'s `Solve`) runs the objective's levels in one call, each limited to
+the work limit, its `solved.work` adding up the levels', so that the solve that
+stopped had spent the levels before the stopped one's work and then the limit,
+and the stopped level ran to the limit, so that what it needs is unknown. The
+words say so: the limit holds each level of a solve and each query alone, the
+one that stopped did so there and what it would need is unknown, and what the
+calls spent follows as the calls' in all, "(in all, its 1 solve spent 12.15 of
+them)", where the budget's, which is a total, says what it spent as it did. A
+downstream block's decide pass said "its 1 solve spent 12.15 of them" of a limit
+of 10, which its user read as a little over it, and so as a diagram to tip with
+details; at the pin, with the limit raised by hand to 11, 12, 14 and 17, the
+words said 13.5, 14.5, 16.5 and 19.5 (the earlier levels' 2.5 and the limit each
+time), and the level finished at 22.
+
+The advice leads with what shrinks the solve most and exists, and counts what
+the pass left open after it. Measured on that block's decide pass, which spent
+21.1 units with nothing stated: `cut_choices("heuristic")` 15.0; each via's
+`cuts` stated as a drawing that drew chose them 8.3; each gap between rows
+stated as chosen 10.1; both 2.9, each drawing the same cell. So the words name
+the vias' cuts and the gaps, as a drawing chose them, then the heuristic mode
+where a room isn't in it, and subcells for a large layout ("Lowering boundary
+and limits" of lowering.md), and say that an order between two items settles one
+choice, of the hundreds that a block of that size leaves open, which the counts
+that follow would otherwise invite. Words that name a statement of Stick, or the
+`<block>_<pdk>_choices` target that holds what a drawing chose, are the located
+notes' of a stick diagram, before the lists of pairs and rooms; the lowering's
+own words serve procedural layouts too, and say nothing of either. It names too
+what spent the work, so that a designer knows which choices to state and a tool
+which limit to raise: the pass whose metric met it, the level or the query whose
+solve met a solve's limit, and the calls of CP-SAT of the metric's chain
 (`Constraints::settle` carries it from one metric to the next), by their kind,
 solves, clearance queries, points within half the box and conflicts' narrowings,
 each with how many called it and the units that they took, the stopped call's
@@ -3904,7 +3935,14 @@ the limit alone (a budget that a proof's hundreds of clearance queries spent
 reads as one that the solve spent, whose choices a designer would state in
 vain); the calls' work in a trace alone (a build writes none, and the failure is
 what a designer and a tool read); the work by call rather than by kind (a
-proof's hundreds of queries, where a count and a sum say which kind spent it).
+proof's hundreds of queries, where a count and a sum say which kind spent it);
+the total beside the limit with no word of the levels (the words of a total over
+a limit read as a little over it); the stopped level's own work and the earlier
+levels' carried in the record (the native solve returns the total alone, so that
+it is a change of `cpsat.h`'s result, the crate's and the proto's for words that
+the limit's meaning already makes); the advice in the order of the counts, the
+orders first (a few orders settle the least, and the list invited a dozen builds
+of trial).
 
 **The metric solve runs CP-SAT, OR-Tools' solver, at a pinned commit of its
 main, behind a native boundary: C++ builds each model from arrays that the
@@ -10722,23 +10760,27 @@ itself: a `least_gap`'s, with its statement's place, and those that no statement
 states. `located` reads the declarations that its caller gives it, the build's
 drawing step, a tool's process, the harness and the cases (`draw`'s `declared`),
 and gives the room's words to the conflict (`ConstraintError.located`'s
-`room_words`), so the lowering's records are as they were; a room that gives no
-gaps, widens none, or widens none that a statement pins, as of rows that a test
-declares, keeps its own words, `Room.describe`'s. *Rejected:* the conflict
-rewritten in the diagram's words alone (a place can't tell a set's members
-apart); a work limit's pairs listed by the IR's kinds alone, as its words count
-them (a designer states an order of the diagram's things, which its tracks and
-columns hold); each room listed with the vias of its group (the lowering's
-record would change, which step 6 doesn't); the located failure a class of the
-client's, or its text set without its records (a reader of the kind or the limit
-would read the client's class, or a record whose text isn't its own); a name
-inside a quoted statement placed too (the statement's words would no longer read
-as written); the room's gaps read back from the placed rows (they hold no
-statement's place, and a gap's place in them would rerun the expansion where a
-line moves); each gap statement rewritten from its two bands and its length (a
-formula's length, or `when`, would read otherwise than written); a `least_gap`
-named to raise or remove, as an `exact_gap` is (the lowering widens past its at
-least already, so changing it cures nothing).
+`room_words`), so the lowering's records are as they were; a work limit's notes
+of a diagram (not a script) begin with where what a drawing chose is
+(`<block>_<pdk>_choices`, with the statements that state a via's cuts and a gap
+as chosen), before its lists of pairs and rooms, so that the advice precedes
+them (`_choices_note`); a room that gives no gaps, widens none, or widens none
+that a statement pins, as of rows that a test declares, keeps its own words,
+`Room.describe`'s. *Rejected:* the conflict rewritten in the diagram's words
+alone (a place can't tell a set's members apart); a work limit's pairs listed by
+the IR's kinds alone, as its words count them (a designer states an order of the
+diagram's things, which its tracks and columns hold); each room listed with the
+vias of its group (the lowering's record would change, which step 6 doesn't);
+the located failure a class of the client's, or its text set without its records
+(a reader of the kind or the limit would read the client's class, or a record
+whose text isn't its own); a name inside a quoted statement placed too (the
+statement's words would no longer read as written); the room's gaps read back
+from the placed rows (they hold no statement's place, and a gap's place in them
+would rerun the expansion where a line moves); each gap statement rewritten from
+its two bands and its length (a formula's length, or `when`, would read
+otherwise than written); a `least_gap` named to raise or remove, as an
+`exact_gap` is (the lowering widens past its at least already, so changing it
+cures nothing).
 
 **Stick's expansion depends on its front end, never the reverse, and Bazel's
 visibility enforces it.** The front end reads, evaluates and checks a diagram

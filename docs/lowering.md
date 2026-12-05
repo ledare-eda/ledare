@@ -1180,16 +1180,34 @@ its own: the pads' sides, the frame clearances (two frames' shapes' sides and a
 pinned gap's larger of the stated gap and the rules'), the places by a matched
 group's gates (a side of a gate kept off, or a place over the gates under equal
 coverage) and the latch-up step choices, which several rows may share. Its words
-say the same, the three largest groups of pairs and the others' count, and what
-to state, as the current DAC's diagram with every track freed
+say what shrinks the solve most, then the same, the three largest groups of
+pairs and the others' count, as the current DAC's diagram with every track freed
 (`stick_draw_report --free='*'`) says on gf180mcuD: "the decide pass's metric
 solve of the wire length reached its work limit, 10 of CP-SAT's deterministic
-units (its 1 solve spent 15.03 of them): it proves nothing of the layouts that
-the routing states; the pass left open 213 order choices (160 between a via and
-a segment, 20 between two segments, 16 between a via and a row's metal and 17
-between other items), 81 choices of vias' cuts, 15 gaps between rows, 848 pads'
-sides of shapes and 8 places by matched groups' gates: state an order between
-two items, a via's cuts or a gap in nm".
+units, which holds each level of a solve and each query alone, so that what the
+one that stopped there would need is unknown (in all, its 1 solve spent 15.03 of
+them): it proves nothing of the layouts that the routing states; to shrink the
+solve, state each via's cuts and each gap between rows as a drawing that
+finished chose them, use `cut_choices("heuristic")` or draw a large layout as
+subcells, while an order between two items settles one choice; the pass left
+open 213 order choices (160 between a via and a segment, 20 between two
+segments, 16 between a via and a row's metal and 17 between other items), 81
+choices of vias' cuts, 15 gaps between rows, 848 pads' sides of shapes and 8
+places by matched groups' gates".
+
+The limit holds each level of a solve alone, and each query. A solve runs the
+objective's levels in one call, so the units that it spent are those of all its
+levels, the earlier ones' and then the stopped level's, which ran to the limit:
+a solve that spent 12.15 of a limit of 10 isn't a little over it, and what its
+level needs is unknown, 17 to 22 units in one block's measurement. Stating
+choices is what shrinks it. On that block's decide pass, which spent 21.1 units
+with nothing stated, `cut_choices("heuristic")` brought it to 15.0, each via's
+`cuts` as a drawing that drew chose them to 8.3, each gap between rows as chosen
+to 10.1 and both to 2.9, each drawing the same cell; an order between two items
+settles one choice of the hundreds that a block of that size leaves open. For a
+stick diagram the `<block>_<pdk>_choices` target holds what a drawing chose,
+from a version of the diagram that drew, with each statement
+([What the lowering chose](layout.md#drawing-a-block-from-its-stick-diagram)).
 
 The drawing program locates lowering failures at the diagram's or script's
 places through `draw/failure_words.rs`'s `located_with` (and `located`), which

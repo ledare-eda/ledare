@@ -235,13 +235,18 @@ itself: a `least_gap`'s, at its statement's place, which binds nothing that the
 room asks, and those that no statement states. A gap statement that the rows'
 placement refuses, as one below 0, is refused at its line.
 
-A work limit, or the budget, met in a pass's solve keeps its words, which count
-what the pass left open, and lists after them each pair whose order it left open
-by the diagram's tracks and columns that hold its two items, the most pairs
-first, each item at its place, and each choice of vias' cuts by its group's
-first via, which stands for the vias that choose with it: state some of them. A
-subcell's own drawing names its def's derived source, `ringed:25:17`, as its
-steps do.
+A work limit, or the budget, met in a pass's solve keeps its words, which say
+what shrinks the solve most (a solve's limit holds each of its levels alone, so
+that the units that the solve spent in all are no measure of what its stopped
+level needs) and count what the pass left open. A stick diagram's notes then say
+where what a drawing chose is (`:<block>_<pdk>_choices`, "What the lowering
+chose" above), with the statements that state a via's cuts and a gap as chosen,
+and list each pair whose order the pass left open by the diagram's tracks and
+columns that hold its two items, the most pairs first, each item at its place,
+and each choice of vias' cuts by its group's first via, which stands for the
+vias that choose with it. State each via's cuts and each gap between rows as a
+drawing chose them before any order, which settles one choice. A subcell's own
+drawing names its def's derived source, `ringed:25:17`, as its steps do.
 
 **Track edits.** One diagram covers every variant of its block on every PDK, by
 its formulas and `when`. `<block>_stick_edit` makes a track edit

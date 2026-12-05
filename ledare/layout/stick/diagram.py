@@ -709,17 +709,45 @@ def _counted(n: int, one: str, more: str) -> str:
     return f"{n} {one if n == 1 else more}"
 
 
+def _choices_note(open_: OpenChoices, writer: str) -> str | None:
+    """Where the statements that shrink a diagram's solve are found, which
+    only a diagram has: what a drawing chose, `<block>_<pdk>_choices`, with
+    each statement that states a via's cuts or a gap as chosen. None where
+    the pass left no room or gap open, or for a script, whose drawings
+    write no such record."""
+    if writer != "diagram":
+        return None
+    states: list[str] = []
+    if open_.rooms:
+        states.append('a via\'s cuts as `cuts = "two_y"` on its join')
+    if open_.row_gaps or open_.frame_gaps:
+        states.append("a gap as `exact_gap(ground, m1, 515)`")
+    if not states:
+        return None
+    return (
+        "What a version of the diagram that drew chose is in `bazel build "
+        ":<block>_<pdk>_choices`, with each statement that states it as chosen: "
+        + " and ".join(states)
+        + "."
+    )
+
+
 def _left_open(
-    open_: OpenChoices, expanded: expansion_pb2.Expanded, locate: Callable[[str], str]
+    open_: OpenChoices,
+    expanded: expansion_pb2.Expanded,
+    locate: Callable[[str], str],
+    writer: str,
 ) -> list[str]:
     """What a work limit's pass left open, in the diagram's names, each
-    named by `locate`, as a note after its words, which count them: each
-    pair whose order it left open, grouped by the diagram's tracks and
-    columns that hold its items (`_pairs`), the most pairs first; and each
-    choice of vias' cuts by its group's first via, which is all that the
-    record holds of it (`OpenChoices.rooms`), said to stand for the vias
-    that choose their cuts with it."""
-    notes: list[str] = []
+    named by `locate`, as notes after its words, which count them: where to
+    find what a drawing chose (`_choices_note`), then each pair whose order
+    it left open, grouped by the diagram's tracks and columns that hold its
+    items (`_pairs`), the most pairs first; and each choice of vias' cuts by
+    its group's first via, which is all that the record holds of it
+    (`OpenChoices.rooms`), said to stand for the vias that choose their cuts
+    with it."""
+    note = _choices_note(open_, writer)
+    notes: list[str] = [] if note is None else [note]
     grouped = _pairs(open_, expanded)
     if grouped:
         lines = [
@@ -882,7 +910,7 @@ def _located(
         return error.located(variable, (*error.notes, where))
     assert isinstance(error, WorkLimit) and error.open_ is not None
     said = error
-    for note in (*_left_open(error.open_, expanded, locate), where):
+    for note in (*_left_open(error.open_, expanded, locate, diagram.writer), where):
         said = said.noted(note)
     return said
 

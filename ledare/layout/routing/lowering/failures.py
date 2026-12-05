@@ -590,13 +590,61 @@ def _between(group: OrderKinds) -> str:
 
 def left_open(open_: OpenChoices) -> str:
     """What a pass left its solve to choose (``open_``), as a work limit's
-    words say it: each kind that it left open, in a fixed order, the order
-    choices first, by the groups of their items' kinds, the most pairs first
-    (a stable sort, so that groups of as many keep the record's order), the
-    first three named and the others' pairs counted together, and the vias'
-    cuts with how many are heuristic; then what a designer states to settle
-    them, of the kinds that a statement settles: an order between two items,
-    for an order or a pad's side, a via's cuts, or a gap in nm."""
+    words say it (`open_counts`); then what a designer states to settle
+    them, of the kinds that a statement settles: a via's cuts, a gap in nm,
+    or an order between two items, for an order or a pad's side."""
+    head = open_counts(open_)
+    if head is None:
+        return "the pass left nothing open"
+    stated: list[str] = []
+    if open_.rooms:
+        stated.append("a via's cuts")
+    if open_.row_gaps or open_.frame_gaps:
+        stated.append("a gap in nm")
+    if _orders(open_) or open_.pad_sides:
+        stated.append("an order between two items")
+    return f"{head}: state {_listed(stated, 'or')}" if stated else head
+
+
+def _orders(open_: OpenChoices) -> int:
+    """How many pairs' orders a pass left open."""
+    return sum(g.pairs for g in open_.order_kinds)
+
+
+def shrinks(open_: OpenChoices) -> str:
+    """What to state to shrink a metric solve that stopped at its limit, of a
+    pass that left ``open_``, in the order that shrinks it most: the cuts of
+    vias and the gaps as a drawing chose them, the heuristic mode of the
+    cuts' choices where a room isn't in it, and subcells for a large layout.
+    An order settles one choice of many, so it comes after."""
+    chosen: list[str] = []
+    if open_.rooms:
+        chosen.append("each via's cuts")
+    if open_.row_gaps:
+        chosen.append("each gap between rows")
+    if open_.frame_gaps:
+        chosen.append("each gap between frames")
+    ways: list[str] = []
+    if chosen:
+        ways.append(f"state {_listed(chosen)} as a drawing that finished chose them")
+    if len(open_.rooms) > open_.heuristic_rooms:
+        ways.append('use `cut_choices("heuristic")`')
+    ways.append("draw a large layout as subcells")
+    orders = (
+        ", while an order between two items settles one choice"
+        if _orders(open_) or open_.pad_sides
+        else ""
+    )
+    return f"to shrink the solve, {_listed(ways, 'or')}{orders}"
+
+
+def open_counts(open_: OpenChoices) -> str | None:
+    """What a pass left its solve to choose (``open_``), counted: each kind
+    that it left open, in a fixed order, the order choices first, by the
+    groups of their items' kinds, the most pairs first (a stable sort, so
+    that groups of as many keep the record's order), the first three named
+    and the others' pairs counted together, and the vias' cuts with how many
+    are heuristic; None where it left nothing open."""
     said: list[str] = []
     groups = sorted(open_.order_kinds, key=lambda g: -g.pairs)
     orders = sum(g.pairs for g in groups)
@@ -634,16 +682,8 @@ def left_open(open_: OpenChoices) -> str:
         if n:
             said.append(_counted(n, one, more))
     if not said:
-        return "the pass left nothing open"
-    stated: list[str] = []
-    if orders or open_.pad_sides:
-        stated.append("an order between two items")
-    if open_.rooms:
-        stated.append("a via's cuts")
-    if open_.row_gaps or open_.frame_gaps:
-        stated.append("a gap in nm")
-    head = f"the pass left open {_listed(said)}"
-    return f"{head}: state {_listed(stated, 'or')}" if stated else head
+        return None
+    return f"the pass left open {_listed(said)}"
 
 
 def work_limit(
@@ -684,10 +724,17 @@ def work_limit(
         met = f"its conflict limit, {limit.value} conflicts"
     else:
         met = f"its work limit, {exact(limit.value)} {units}"
-    head = f"{whose} of {what} reached {met}" + (f" ({calls})" if calls else "")
+    # The limit holds each level of a solve alone, and each query, while what
+    # was spent is the metric's calls' in all: the level that stopped ran to
+    # the limit, so what it needs isn't known.
+    head = (
+        f"{whose} of {what} reached {met}, which holds each level of a solve "
+        "and each query alone, so that what the one that stopped there would "
+        "need is unknown" + (f" (in all, {calls})" if calls else "")
+    )
     advice = (
         "state some of the lowering's open choices"
         if open_ is None
-        else left_open(open_)
+        else f"{shrinks(open_)}; {open_counts(open_) or left_open(open_)}"
     )
     return f"{head}: it proves nothing of the layouts that the routing states; {advice}"
