@@ -763,6 +763,13 @@ test("a line whose test the check before layout left out, as it needs the drawn 
   await click(dom, button(root, "stage", "s"));
   const areaVal = cells(row(root, "area/area"))[3].firstChild;
   assert.equal(areaVal.textContent, "after layout");
+  // Its limit, the spec's, which results.rs gives a line that its check
+  // holds nothing of (`stated_limit`), as the stage after layout writes it.
+  const limitAndUnit = (r) =>
+    cells(row(r, "area/area"))
+      .filter((_, i) => [1, 5].includes(i))
+      .map((td) => td.textContent);
+  assert.deepEqual(limitAndUnit(root), ["≤ 415", "um^2"]);
   assert.equal(areaVal.className, "dim");
   assert.equal(
     areaVal.dataset.tip,
@@ -785,6 +792,7 @@ test("a line whose test the check before layout left out, as it needs the drawn 
     alone.dataset.tip,
     "Needs the drawn layout, which a check before layout doesn't read",
   );
+  assert.deepEqual(limitAndUnit(sroot), ["≤ 415", "um^2"]);
   assert.equal(
     cells(row(sroot, "mismatch/spread"))[3].firstChild.textContent,
     "not checked",

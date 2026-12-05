@@ -2257,8 +2257,16 @@ mod reading {
             // Encoded JSON must never write dB mean/sigma or bogus mk conversion.
             let mut json = String::new();
             crate::results_html::json(&view, &mut json, false);
-            assert!(json.contains("\"u\":\"V/V\""), "{order_name}: {json}");
-            assert!(!json.contains("\"u\":\"dB\""), "{order_name}: {json}");
+            // Of the test's own lines: another test's, which the check holds
+            // nothing of, is written in its spec's limit's unit, dB of
+            // `response/gain`.
+            for label in ["mean_gain", "sigma_gain"] {
+                let line = format!("{{\"t\":\"db_first\",\"l\":\"{label}\",\"e\":\"{label}\",");
+                assert!(
+                    json.contains(&format!("{line}\"u\":\"V/V\"")),
+                    "{order_name}: {json}"
+                );
+            }
             assert!(
                 !json.contains("\"mk\":"),
                 "{order_name}: same V/V unit needs no mk"
@@ -3411,5 +3419,231 @@ spec(
             "{}",
             smp.members[3].note
         );
+    }
+}
+
+/// The limit of a line that its check holds nothing of: its expectation's
+/// own, where it is one at every condition (`stated_limit`), written as a
+/// measured line's, and in the unit of its line in the other check.
+mod stated {
+    use buffa::MessageField;
+    use measurement_rust_proto::ledare::{Limit, limit};
+    use spec_report_rust_proto::ledare::ExpectationSummary;
+
+    use crate::proto;
+    use crate::results::{limit_text, stated_limit};
+    use crate::testing::{Netlist, check, check_leaving_nominal, made_with, measured};
+
+    fn evaluated(value: proto::evaluated::Value) -> proto::Evaluated {
+        proto::Evaluated {
+            value: Some(value),
+            ..Default::default()
+        }
+    }
+
+    /// A bound of `role`, `value` in `unit` at every condition.
+    fn fixed(role: &str, value: f64, unit: &str) -> proto::Limit {
+        proto::Limit {
+            role: role.to_string(),
+            evaluated: MessageField::some(evaluated(proto::evaluated::Value::Fixed(Box::new(
+                proto::Figure {
+                    value,
+                    unit: unit.to_string(),
+                    ..Default::default()
+                },
+            )))),
+            ..Default::default()
+        }
+    }
+
+    fn expectation(kind: &str, limits: Vec<proto::Limit>) -> proto::Expectation {
+        proto::Expectation {
+            label: "x".to_string(),
+            kind: kind.to_string(),
+            limits,
+            ..Default::default()
+        }
+    }
+
+    /// `e`'s stated limit as a measured line writes it, in `unit`.
+    fn written(e: &proto::Expectation, unit: &str) -> Option<String> {
+        stated_limit(e).map(|(limit, from)| limit_text(&limit, &from, unit))
+    }
+
+    #[test]
+    fn a_limit_that_is_one_at_every_condition_is_bounded_as_the_runner_bounds_it() {
+        let at_most = expectation("at_most", vec![fixed("limit", 38.25, "um^2")]);
+        let (found, unit) = stated_limit(&at_most).expect("a limit");
+        assert_eq!(
+            found,
+            Limit {
+                kind: Some(limit::Kind::AtMost(38.25)),
+                ..Default::default()
+            }
+        );
+        assert_eq!(unit, "um^2");
+        assert_eq!(written(&at_most, "um^2").as_deref(), Some("≤ 38.25 um^2"));
+        let at_least = expectation("at_least", vec![fixed("limit", 40.0, "dB")]);
+        assert_eq!(written(&at_least, "dB").as_deref(), Some("≥ 40 dB"));
+        // A range's high bound in its low bound's unit.
+        let between = expectation(
+            "between",
+            vec![fixed("low", 0.5, "V"), fixed("high", 900.0, "mV")],
+        );
+        assert_eq!(written(&between, "V").as_deref(), Some("0.5 V to 0.9 V"));
+        // A tolerance in its target's differences, K of degC.
+        let within = expectation(
+            "within",
+            vec![fixed("target", 27.0, "degC"), fixed("tolerance", 3.0, "K")],
+        );
+        assert_eq!(written(&within, "degC").as_deref(), Some("24 °C to 30 °C"));
+        let within = expectation(
+            "within",
+            vec![fixed("target", 0.9, "V"), fixed("tolerance", 10.0, "mV")],
+        );
+        assert_eq!(written(&within, "mV").as_deref(), Some("890 mV to 910 mV"));
+        // A fraction of the target's size either side of it.
+        let relative = expectation(
+            "within_relative",
+            vec![fixed("target", -2.0, "uA"), fixed("fraction", 0.1, "")],
+        );
+        assert_eq!(
+            written(&relative, "uA").as_deref(),
+            Some("-2.2 uA to -1.8 uA")
+        );
+    }
+
+    #[test]
+    fn a_limit_that_is_no_one_figure_is_none() {
+        // A guideline's limit, which the PDK's guideline gives.
+        let mut holds = expectation("at_most", vec![fixed("limit", 1.0, "V")]);
+        holds.holds = "max_current_density".to_string();
+        assert_eq!(stated_limit(&holds), None);
+        // A functional check, of no bound.
+        assert_eq!(stated_limit(&expectation("is_true", Vec::new())), None);
+        // A bound that varies with the condition.
+        let by_condition = expectation(
+            "at_least",
+            vec![proto::Limit {
+                role: "limit".to_string(),
+                evaluated: MessageField::some(evaluated(proto::evaluated::Value::Range(Box::new(
+                    proto::Range {
+                        low: MessageField::some(proto::Figure {
+                            value: 0.8,
+                            unit: "V".to_string(),
+                            ..Default::default()
+                        }),
+                        high: MessageField::some(proto::Figure {
+                            value: 1.0,
+                            unit: "V".to_string(),
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    },
+                )))),
+                ..Default::default()
+            }],
+        );
+        assert_eq!(stated_limit(&by_condition), None);
+        // Each key's own, read across a collection after simulation, or a
+        // bound that reads the layout.
+        let each = expectation(
+            "at_least",
+            vec![proto::Limit {
+                role: "limit".to_string(),
+                written: "each(point.weights)".to_string(),
+                evaluated: MessageField::some(evaluated(proto::evaluated::Value::Unavailable(
+                    "each key's own, read across the measured collection".to_string(),
+                ))),
+                ..Default::default()
+            }],
+        );
+        assert_eq!(stated_limit(&each), None);
+        // One bound of two unknown.
+        let half = expectation("between", vec![fixed("low", 0.5, "V")]);
+        assert_eq!(stated_limit(&half), None);
+        // A relative tolerance about a quantity whose 0 is none, as the
+        // runner refuses it.
+        let level = expectation(
+            "within_relative",
+            vec![fixed("target", 20.0, "dB"), fixed("fraction", 0.1, "")],
+        );
+        assert_eq!(stated_limit(&level), None);
+    }
+
+    /// A check after layout's measurement of `nominal/level`, 1.2 V against
+    /// 0.89 V to 0.91 V, beside `response/gain`'s.
+    fn check_measuring_level() -> crate::results::Check {
+        let mut found = check(Netlist::EXTRACTED, "amp_0_extracted", [33.5, 29.0, 32.0]);
+        let mut level = measured("nominal", "level", "tt", 27.0, 1.2, 0.0);
+        level.unit = "V".to_string();
+        level.limit = MessageField::some(Limit {
+            kind: Some(limit::Kind::Between(Box::new(
+                measurement_rust_proto::ledare::Range {
+                    low: 0.89,
+                    high: 0.91,
+                    ..Default::default()
+                },
+            ))),
+            ..Default::default()
+        });
+        level.passed = false;
+        level.margin = 0.91 - 1.2;
+        level.relative_margin = level.margin / 0.01;
+        level.no_relative_margin = false;
+        let report = &mut found.reports[0];
+        report.expectations.push(ExpectationSummary {
+            test: "test_nominal".to_string(),
+            label: "level".to_string(),
+            passed: false,
+            evaluations: 1,
+            failures: 1,
+            worst: MessageField::some(level.clone()),
+            ..Default::default()
+        });
+        report.measurements.push(level);
+        found
+    }
+
+    fn line<'a>(results: &'a proto::Results, test: &str, label: &str) -> &'a proto::Line {
+        results
+            .lines
+            .iter()
+            .find(|l| l.test == test && l.label == label)
+            .unwrap_or_else(|| panic!("no {test}/{label}"))
+    }
+
+    /// A line that the check before layout leaves to the check after it
+    /// takes its spec's limit, in the unit of its own largest bound on a
+    /// page before layout alone, and in its measured line's unit after
+    /// layout beside one, which keeps its own; a test that the report holds
+    /// an error of keeps none.
+    #[test]
+    fn a_line_left_to_layout_takes_its_spec_limit() {
+        let alone = made_with(Some(check_leaving_nominal()), None);
+        let before = alone.schematic.as_option().expect("before layout");
+        let level = line(before, "nominal", "level");
+        assert!(!level.checked);
+        assert_eq!(level.limit, "890 mV to 910 mV");
+        assert_eq!(level.unit, "mV");
+        assert_eq!(level.worst, -1);
+        assert!(level.cells.iter().all(|c| !c.measured));
+        // `response` has an error at a condition: its unmeasured line
+        // `high` keeps none.
+        assert_eq!(line(before, "response", "high").limit, "");
+        // Its measured line keeps the report's.
+        assert_eq!(line(before, "response", "gain").limit, "≥ 30 dB");
+
+        let beside = made_with(Some(check_leaving_nominal()), Some(check_measuring_level()));
+        let after = beside.extracted.as_option().expect("after layout");
+        let measured = line(after, "nominal", "level");
+        assert_eq!(measured.unit, "V");
+        assert_eq!(measured.limit, "0.89 V to 0.91 V");
+        let before = beside.schematic.as_option().expect("before layout");
+        let level = line(before, "nominal", "level");
+        assert_eq!(level.limit, "0.89 V to 0.91 V");
+        assert_eq!(level.unit, "V");
+        assert_eq!(level.difference_unit, "V");
+        assert!(!level.checked);
     }
 }

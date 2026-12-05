@@ -3920,16 +3920,25 @@ A line whose test the check before layout leaves out, as it needs the drawn
 layout, says "after layout" before layout on a page that holds the check after
 layout, which judges it, and "needs layout" on a page before layout alone, which
 can't tell whether its target has a check after layout (a sweep's variant
-without layout has none), and promises none. The pages follow the layout
-viewer's fragment rules (layout_library.md, "A GDS file is shown by Ledare's
-unified layout viewer, ..."), and their style and script reach nothing of a view
-that they hold; each fixture's picture is the schematic view of its scene alone
-(schematics.md, "A view of a scene alone, ..."), of which the page places a copy
-where it shows the fixture, a measurement's roles its annotations; a net of a
-fixture that the block's port is on is the block's net of the port's name in the
-page's `ledare:select`, and what a fixture's view selects lights the roles that
-bind it; and a selector names what a page opens with (`--focus`, its hash:
-`results`, a line `test/label` and its condition `test/label@3`,
+without layout has none), and promises none. Such a line, and any other that its
+check holds nothing of nor any error of its test, takes its limit from its
+expectation where that is one limit at every condition, bounded as the runner
+bounds it (results.rs, `stated_limit`), written as a measured line's limit is
+and, beside the other check's measured line, in that line's unit, so that its
+two stages read alike; a guideline's limit, a functional check, and a bound that
+varies with the condition, that is each key's own or that the view can't
+evaluate keep none, as no one figure is that limit. The limit is set once on the
+line, which the table, the static page and the summary each read, rather than in
+each of them from the spec, which would let them differ. The pages follow the
+layout viewer's fragment rules (layout_library.md, "A GDS file is shown by
+Ledare's unified layout viewer, ..."), and their style and script reach nothing
+of a view that they hold; each fixture's picture is the schematic view of its
+scene alone (schematics.md, "A view of a scene alone, ..."), of which the page
+places a copy where it shows the fixture, a measurement's roles its annotations;
+a net of a fixture that the block's port is on is the block's net of the port's
+name in the page's `ledare:select`, and what a fixture's view selects lights the
+roles that bind it; and a selector names what a page opens with (`--focus`, its
+hash: `results`, a line `test/label` and its condition `test/label@3`,
 `test/label@ss,125` or `test/label@worst`, `test:<test>` its heading open,
 `how:test/label` a line under "How it is measured", and `rest` with "What the
 results rest on" open). There is one view, with results or without: the bench

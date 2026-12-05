@@ -512,7 +512,7 @@ fn unsimulated_reasons_appear_in_json_and_fallback_only_when_present() {
     );
     assert!(
         fb.contains(&format!(
-            "<td class=\"line\">spread</td><td></td><td class=\"n judged\" title=\"{mc_why}\">unsimulated</td>"
+            "<td class=\"line\">spread</td><td>≤ 0.1 V/V</td><td class=\"n judged\" title=\"{mc_why}\">unsimulated</td>"
         )),
         "{fb}"
     );
@@ -522,7 +522,9 @@ fn unsimulated_reasons_appear_in_json_and_fallback_only_when_present() {
         "{fb}"
     );
     assert!(
-        fb.contains("<td class=\"line\">level</td><td></td><td class=\"n judged\"></td>"),
+        fb.contains(
+            "<td class=\"line\">level</td><td>890 mV to 910 mV</td><td class=\"n judged\"></td>"
+        ),
         "{fb}"
     );
     let note = "<p class=\"dim\">Its tests of Monte Carlo samples and under the gradients across \
@@ -567,8 +569,12 @@ fn unsimulated_reasons_appear_in_json_and_fallback_only_when_present() {
         ..Default::default()
     });
     let errored_fb = crate::live::fallback(&errored_view).into_string();
+    // The error is added to the built results, after the line took its
+    // spec's limit, which a check that records the error gives it none of.
     assert!(
-        errored_fb.contains("<td class=\"line\">spread</td><td></td><td class=\"n judged\"></td>"),
+        errored_fb.contains(
+            "<td class=\"line\">spread</td><td>≤ 0.1 V/V</td><td class=\"n judged\"></td>"
+        ),
         "{errored_fb}"
     );
     assert!(

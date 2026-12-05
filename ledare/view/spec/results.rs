@@ -404,6 +404,146 @@ pub(crate) fn limit_text(limit: &Limit, from: &str, unit: &str) -> String {
     }
 }
 
+/// The limit that `e` states, as a measurement records one, and the unit of
+/// its bounds, where it is one limit at every condition: of `at_least`,
+/// `at_most`, `between`, `within` and `within_relative`, each of its bounds
+/// the same at every condition (`Evaluated.fixed`), of two in units that
+/// convert, a tolerance into its target's differences, and bounded as the
+/// runner bounds them (ledare/spec/limits.rs). None of a guideline's limit
+/// (`holds`), of `is_true`, nor of a bound that varies with the condition,
+/// that is each key's own or that the view can't evaluate: no one figure.
+pub(crate) fn stated_limit(e: &proto::Expectation) -> Option<(Limit, String)> {
+    use measurement_rust_proto::ledare::Range;
+    if !e.holds.is_empty() {
+        return None;
+    }
+    let fixed = |role: &str| -> Option<(f64, &str)> {
+        let bound = e.limits.iter().find(|l| l.role == role)?;
+        match bound.evaluated.as_option()?.value.as_ref()? {
+            proto::evaluated::Value::Fixed(figure) if figure.value.is_finite() => {
+                Some((figure.value, figure.unit.as_str()))
+            }
+            _ => None,
+        }
+    };
+    // `value`, of `from`, in `to`: never a number under a unit that it
+    // wasn't converted to.
+    let into = |(value, from): (f64, &str), to: &str| -> Option<f64> {
+        if from == to {
+            return Some(value);
+        }
+        quantity::convert(value, from, to)
+            .ok()
+            .filter(|v| v.is_finite())
+    };
+    let between = |low: f64, high: f64| {
+        limit::Kind::Between(Box::new(Range {
+            low,
+            high,
+            ..Default::default()
+        }))
+    };
+    let (kind, unit) = match e.kind.as_str() {
+        "at_least" => {
+            let (bound, unit) = fixed("limit")?;
+            (limit::Kind::AtLeast(bound), unit)
+        }
+        "at_most" => {
+            let (bound, unit) = fixed("limit")?;
+            (limit::Kind::AtMost(bound), unit)
+        }
+        "between" => {
+            let (low, unit) = fixed("low")?;
+            (between(low, into(fixed("high")?, unit)?), unit)
+        }
+        "within" => {
+            let (target, unit) = fixed("target")?;
+            let differences = quantity::difference_unit(unit).ok()?;
+            let tolerance = into(fixed("tolerance")?, &differences)?;
+            (between(target - tolerance, target + tolerance), unit)
+        }
+        "within_relative" => {
+            let (target, unit) = fixed("target")?;
+            if !quantity::has_true_zero(unit).ok()? {
+                return None;
+            }
+            let fraction = match fixed("fraction")? {
+                (fraction, "" | "1") => fraction,
+                found => into(found, "1")?,
+            };
+            let tolerance = target.abs() * fraction;
+            (between(target - tolerance, target + tolerance), unit)
+        }
+        _ => return None,
+    };
+    Some((
+        Limit {
+            kind: Some(kind),
+            ..Default::default()
+        },
+        unit.to_string(),
+    ))
+}
+
+/// The unit with the prefix in which a line of `limit`, in `unit`, and of no
+/// measurement is written: that of its largest bound, as `line_unit` writes
+/// a line by its largest value.
+fn stated_unit(limit: &Limit, unit: &str) -> String {
+    let largest = match &limit.kind {
+        Some(limit::Kind::AtLeast(bound) | limit::Kind::AtMost(bound)) => bound.abs(),
+        Some(limit::Kind::Between(range)) => range.low.abs().max(range.high.abs()),
+        None => 0.0,
+    };
+    if largest == 0.0 || !largest.is_finite() {
+        return unit.to_string();
+    }
+    quantity::with_prefix(largest, unit).1
+}
+
+/// Of each line of one check that the check holds nothing of and whose
+/// limit is its expectation's own (`stated_limit`), its limit and unit
+/// written in the unit of its line in the other check, where that one is
+/// measured in a unit that the limit converts to: so that the two checks of
+/// one line read alike, as the line before layout of a test that needs the
+/// drawn layout and the line after layout that judges it do.
+pub(crate) fn align_stated(
+    tests: &[proto::Test],
+    before: &mut proto::Results,
+    after: &mut proto::Results,
+) {
+    fn align(tests: &[proto::Test], lines: &mut [proto::Line], others: &[proto::Line]) {
+        for line in lines.iter_mut() {
+            if line.checked || line.limit.is_empty() || line.cells.iter().any(|c| c.measured) {
+                continue;
+            }
+            let Some(other) = others.iter().find(|o| {
+                o.test == line.test && o.label == line.label && o.cells.iter().any(|c| c.measured)
+            }) else {
+                continue;
+            };
+            if other.unit == line.unit || !other.mixed.is_empty() {
+                continue;
+            }
+            let Some((limit, unit)) = tests
+                .iter()
+                .find(|t| t.name == line.test)
+                .and_then(|t| t.expectations.iter().find(|e| e.label == line.expectation))
+                .and_then(stated_limit)
+            else {
+                continue;
+            };
+            if quantity::convert(1.0, &unit, &other.unit).is_err() {
+                continue;
+            }
+            line.limit = limit_text(&limit, &unit, &other.unit);
+            line.unit = other.unit.clone();
+            line.difference_unit = difference_unit(&line.unit);
+        }
+    }
+    align(tests, &mut before.lines, &after.lines);
+    align(tests, &mut after.lines, &before.lines);
+}
+
 /// How near failing a measurement is, on one scale across the lines, and
 /// whether it is of a margin in decibels: the report's relative margin;
 /// where the report records none and the margin is a difference of levels,
@@ -913,6 +1053,10 @@ impl Filler<'_> {
                     }
                 }
             }
+            // Whether the report holds an error of the test, at a condition
+            // or none, or a call of it refused.
+            let erred =
+                !refused.is_empty() || report.errors.iter().any(|e| same_test(&e.test, &test.name));
             // The keys of each collection that an expectation of
             // `each(...)` reads across, whose keys no file declares, as the
             // pool's results have them.
@@ -999,8 +1143,22 @@ impl Filler<'_> {
                 // A line of measurements and no summary: of different
                 // quantities, each in its own unit, no worst, no rank.
                 let mixed = summary.is_none() && !measurements.is_empty();
+                // Of a line that the report holds nothing of, nor any error
+                // of its test, as of a test that it left to the check after
+                // layout or out, its expectation's own limit, where it is
+                // one (`stated_limit`), and its unit; else none.
+                let stated = if summary.is_none() && measurements.is_empty() && !erred {
+                    match found {
+                        Owner::Of(i, _) => test.expectations.get(*i).and_then(stated_limit),
+                        Owner::Unowned(_) => None,
+                    }
+                } else {
+                    None
+                };
                 let unit = if mixed {
                     String::new()
+                } else if let Some((limit, unit)) = &stated {
+                    stated_unit(limit, unit)
                 } else {
                     line_unit(&measurements)
                 };
@@ -1092,6 +1250,11 @@ impl Filler<'_> {
                 let limit = summary
                     .and_then(|s| s.worst.as_option())
                     .and_then(|w| w.limit.as_option().map(|l| limit_text(l, &w.unit, &unit)))
+                    .or_else(|| {
+                        stated
+                            .as_ref()
+                            .map(|(limit, from)| limit_text(limit, from, &unit))
+                    })
                     .unwrap_or_default();
                 let differences = difference_unit(&unit);
                 let failing = measurements.iter().filter(|m| !m.passed).count();

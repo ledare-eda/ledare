@@ -313,7 +313,9 @@ message Line {
   string test = 1;
   string label = 2;
   // The limit in short, "≥ 40 dB", at the worst cell; empty where it varies
-  // from cell to cell beyond its unit.
+  // from cell to cell beyond its unit. Of a line that the report holds
+  // nothing of, nor any error of its test, its expectation's, where that is
+  // one limit at every condition (results.rs, `stated_limit`), else empty.
   string limit = 3;
   bool passed = 4;
   int32 evaluations = 5;
