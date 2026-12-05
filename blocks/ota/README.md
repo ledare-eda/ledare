@@ -898,7 +898,7 @@ decks' earlier tolerance (below).
   at one place), and differed between machines from the same decks (sky130A's
   current factor before layout was 0.72 µV per %/mm on macOS and 0.037 on
   Linux). Under a gradient the static analyses now converge far below that
-  ([decisions/netlists_and_simulation.md](../../docs/internal/decisions/netlists_and_simulation.md#the-simulator),
+  ([ledare/toolbox/ngspice/docs/decisions.md](../../ledare/toolbox/ngspice/docs/decisions.md#the-simulator),
   "Every deck selects the KLU solver, ..."), and the figures are the same on
   every machine.
 - The plain pair's NMOS part along x is its centroids' distance, 10.08 µm

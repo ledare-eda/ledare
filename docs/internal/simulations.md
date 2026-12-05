@@ -49,11 +49,12 @@ that start, in the deck compiler's `Tran.read_from`, which only sign-off's
 planners set, and none where the period starts with its transient, which is then
 read whole; the compiler has ngspice store it from two greatest steps before
 that time, or whole (`ledare/toolbox/ngspice/compile/stored.rs`;
-[decision](decisions/netlists_and_simulation.md#the-simulator), "An activity's
-transient is stored from ..."). It names SPARSE in the compiler's `Tran.solver`,
-which too only sign-off's planners set, and the compiler selects it for the
-transient and for the operating point kept after it, restoring KLU after each
-(the same section, "An activity's metered transient solves on SPARSE ...").
+[decision](../../ledare/toolbox/ngspice/docs/decisions.md#the-simulator), "An
+activity's transient is stored from ..."). It names SPARSE in the compiler's
+`Tran.solver`, which too only sign-off's planners set, and the compiler selects
+it for the transient and for the operating point kept after it, restoring KLU
+after each (the same section, "An activity's metered transient solves on SPARSE
+...").
 
 Their hooks are the block's spec of data's, built from its hooks' file by the
 runner's crate `spec_fixtures` (`ledare/signoff/measure/hooks.rs`), and the

@@ -218,7 +218,7 @@ GF180MCU's models vary its MIM capacitors with the die alone, which moves the
 gain and not the steps, so their mismatch on gf180mcuD is one that Ledare gives
 them from the PDK's matching figure, read as 3 sigma of two capacitors'
 difference: a 5 µm unit's 1.05 % (sigma)
-([decisions/netlists_and_simulation.md](../../docs/internal/decisions/netlists_and_simulation.md)).
+([ledare/toolbox/ngspice/docs/decisions.md](../../ledare/toolbox/ngspice/docs/decisions.md#the-simulator)).
 Before and after layout the samples are the same: each unit's random value
 depends on the sample and its identity (ledare/sim/mismatch.py), and a schematic
 capacitor of multiplier 2^k takes its units' values summed over the root of
