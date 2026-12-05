@@ -25,16 +25,17 @@ use waveforms_write::{Plot, Vector, write_columns};
 
 use crate::cli::{Action, parse_args};
 use crate::held::{
-    HELD_FORMAT, HeldReader, HeldWriter, MISMATCH, ORDINARY, PDK_FACTS, SessionDirectories,
-    StageSession, compare_held, held_pool, parse_held_build_events, place_of, stage_sessions,
+    Facts, MISMATCH, ORDINARY, PDK_FACTS, SessionDirectories, StageSession, held_pool,
+    parse_held_build_events, place_of, stage_sessions,
 };
-use crate::resolve::Cells;
 use crate::sha256_hex;
 use crate::tests::{TestDir, calibration_invocation, write_bytes, write_plan};
+use pool_gate_resolve::Cells;
+use spec_runner::readback::Coefficients;
 
-const LABEL: &str = "//blocks/amp:amp_gf180mcuD_simulations";
-const K1: &str = "1111111111111111111111111111111111111111111111111111111111111111";
-const K2: &str = "2222222222222222222222222222222222222222222222222222222222222222";
+pub(crate) const LABEL: &str = "//blocks/amp:amp_gf180mcuD_simulations";
+pub(crate) const K1: &str = "1111111111111111111111111111111111111111111111111111111111111111";
+pub(crate) const K2: &str = "2222222222222222222222222222222222222222222222222222222222222222";
 
 /// A deck of the block under test `XDUT`, whose cell `nfet_03v3` builds one
 /// device, and whose net `mid` the capture saves; `tag` tells the decks
@@ -79,7 +80,7 @@ fn vector(name: &str, kind: &str) -> Vector {
     }
 }
 
-fn write_plot(
+pub(crate) fn write_plot(
     path: &Path,
     name: &str,
     complex: bool,
@@ -118,11 +119,15 @@ const LISTING: &str = " BSIM4v5: Berkeley Short Channel IGFET Model-4
           i 0 -0.001
 ";
 
+/// A read-back of the block under test's one MOSFET, its delvto `delvto`:
+/// of a finger whose diffusion lengths are the coefficients' reference
+/// (`facts`), so that the estimate shifts it by nothing, and a sample's two
+/// read-backs, of `delvto` and of its negation, hold to it.
 fn read_back(delvto: &str) -> String {
     format!(
         " BSIM4v5: Berkeley Short Channel IGFET Model-4\n     device m.xdut.xm1.m0\n      model nfet_03v3.9\n\
          \x20         w 1e-06\n          l 1e-06\n         sa 2e-06\n         sb 2e-06\n\
-         \x20        nf 1\n     delvto {delvto}\n      mulu0 1.01\n\n"
+         \x20        nf 1\n     delvto {delvto}\n      mulu0 1\n\n"
     )
 }
 
@@ -135,7 +140,7 @@ fn write_result(directory: &Path, digest: &str, request: &SessionRequest, scale:
         if output.text {
             let raw = if output.name.contains("stress_") {
                 read_back(if output.name.ends_with("n.show") {
-                    "0.003"
+                    "-0.001"
                 } else {
                     "0.001"
                 })
@@ -217,15 +222,15 @@ const AC_ANALYSIS: (&str, &str) = ("ac dec 1 1 100", "ac analysis");
 
 /// A synthetic pool in `root`: its directory, of its merged plans and its
 /// requests, and its sessions' results, by their sets and digests.
-struct Fixture {
-    pool_dir: PathBuf,
-    sessions: SessionDirectories,
-    combined: String,
-    ac: String,
-    sample: String,
+pub(crate) struct Fixture {
+    pub(crate) pool_dir: PathBuf,
+    pub(crate) sessions: SessionDirectories,
+    pub(crate) combined: String,
+    pub(crate) ac: String,
+    pub(crate) sample: String,
 }
 
-fn fixture(root: &Path) -> Fixture {
+pub(crate) fn fixture(root: &Path) -> Fixture {
     let pool_dir = root.join("blocks/amp/amp_gf180mcuD_simulations");
     let mut sessions = SessionDirectories::new();
     // Stage 0: one session of the two members K1 and K2.
@@ -373,14 +378,30 @@ fn fixture(root: &Path) -> Fixture {
     }
 }
 
-fn cells() -> Cells {
+/// The fixture's PDK: its cell `nfet_03v3`, which builds one MOSFET, and its
+/// stress estimate's coefficients, whose reference is the fixture's
+/// fingers' diffusion lengths.
+pub(crate) fn facts() -> Facts {
     let mut cells = Cells::default();
     cells.add_devices("nfet_03v3", &["m0".to_string()]).unwrap();
     cells.add_class("nfet_03v3", "mosfet").unwrap();
-    cells
+    let coefficients = Coefficients {
+        kvth0: 2.5e-9,
+        ku0: 4.0e-8,
+        wkvth0: 1.0e-7,
+        wku0: 1.0e-7,
+        reference: 2.0e-6,
+    };
+    Facts {
+        cells,
+        coefficients: [("nfet_03v3".to_string(), coefficients)]
+            .into_iter()
+            .collect(),
+    }
 }
 
-fn listed(root: &Path) -> (Fixture, HeldPool) {
+/// The fixture's pool, listed.
+pub(crate) fn listed(root: &Path) -> (Fixture, HeldPool) {
     let found = fixture(root);
     let pool = held_pool(
         LABEL,
@@ -388,13 +409,19 @@ fn listed(root: &Path) -> (Fixture, HeldPool) {
         &found.pool_dir,
         2,
         &found.sessions,
-        &cells(),
+        &facts(),
     )
     .unwrap_or_else(|e| panic!("{e}"));
     (found, pool)
 }
 
-fn place(kind: HeldKind, seed: u32, rank: u32, shared: bool, negated: bool) -> HeldPlace {
+pub(crate) fn place(
+    kind: HeldKind,
+    seed: u32,
+    rank: u32,
+    shared: bool,
+    negated: bool,
+) -> HeldPlace {
     HeldPlace {
         kind: EnumValue::from(kind),
         seed,
@@ -424,7 +451,7 @@ fn a_pools_simulations_are_listed_by_place_and_its_sessions_by_members() {
     assert_eq!(session.deck_sha256, sha256_hex(deck("combined").as_bytes()));
     assert_eq!(
         session.spiceinit_sha256,
-        sha256_hex(b"set ngbehavior=hsa\n")
+        sha256_hex(b"\0set ngbehavior=hsa")
     );
     assert_eq!(session.files.len(), 6);
     let places: Vec<(String, u32, String, u32)> = stage
@@ -509,7 +536,7 @@ fn a_pools_simulations_are_listed_by_place_and_its_sessions_by_members() {
         .devices
         .iter()
         .map(|&d| &pool.devices[d as usize])
-        .map(|d| (d.card.clone(), d.class.clone()))
+        .map(|d| (d.card.clone(), d.device_class.clone()))
         .collect();
     assert_eq!(
         cards,
@@ -632,135 +659,154 @@ fn a_monte_carlo_samples_reads_are_its_seeds_and_its_read_backs() {
     );
     // The AC analysis's simulation reads its member's plot, capture and listing.
     assert_eq!(stage.simulations[0].reads.len(), 3);
-}
-
-/// `pool` written to a listing at `path`, alone.
-fn write_listing(path: &Path, pools: &[&HeldPool]) {
-    let mut writer = HeldWriter::create(path, HELD_FORMAT).unwrap();
-    for pool in pools {
-        writer.pool(pool).unwrap();
-    }
-    assert!(writer.finish().unwrap() > 0);
-}
-
-fn compared(dir: &Path, a: &[&HeldPool], b: &[&HeldPool]) -> crate::held::HeldComparison {
-    let (before, after) = (dir.join("before.binpb"), dir.join("after.binpb"));
-    write_listing(&before, a);
-    write_listing(&after, b);
-    compare_held(
-        &mut HeldReader::open(&before).unwrap(),
-        &mut HeldReader::open(&after).unwrap(),
-    )
-    .unwrap()
-}
-
-#[test]
-fn a_listing_compares_equal_to_itself_and_reports_each_difference() {
-    let dir = TestDir::new("held-compare");
-    let (_, pool) = listed(&dir.path().join("pool"));
-    let same = compared(dir.path(), &[&pool], &[&pool]);
-    assert!(same.passed(), "{}", same.format_report());
+    // Its records: the whole netlist's, of its one scale, and each seed's,
+    // of both read-backs, which hold to the estimate.
+    type Seen = (bool, u32, Vec<(String, u64)>, Vec<String>);
+    let records: Vec<Seen> = session
+        .records
+        .iter()
+        .map(|r| {
+            (
+                r.whole,
+                r.place.as_option().map_or(99, |p| p.seed),
+                r.counts.iter().map(|c| (c.name.clone(), c.count)).collect(),
+                r.problems.clone(),
+            )
+        })
+        .collect();
+    let counted = vec![("fingers".to_string(), 1), ("instances".to_string(), 1)];
     assert_eq!(
-        (
-            same.pools,
-            same.stages,
-            same.simulations,
-            same.sessions,
-            same.files
-        ),
-        (1, 3, 6, 3, 19)
+        records,
+        vec![
+            (true, 0, vec![], vec![]),
+            (false, 1, counted.clone(), vec![]),
+            (false, 2, counted, vec![]),
+        ]
     );
+    // The ordinary sessions read nothing back, and hold no record.
+    assert!(stage.sessions[0].records.is_empty());
+}
 
-    // A column's values that differ.
-    let mut changed = pool.clone();
-    let file = &mut changed.stages[1].sessions[1].files[0];
-    let Some(Content::Plot(plot)) = &mut file.content else {
-        panic!("a plot");
-    };
-    plot.values[1] = vec![0; 32];
-    let found = compared(dir.path(), &[&pool], &[&changed]);
-    assert!(!found.passed());
-    let report = found.format_report();
-    assert!(
-        report.contains("1_0.raw (rank 0 ANALYSIS seed 1 analysis 0): column 1, voltage of [out] (voltage, V), holds other values"),
-        "{report}"
-    );
-    // The simulation of seed 1 reads it too.
-    assert!(
-        report.contains("a simulation 1: 1_0.raw: column 1, voltage of [out]"),
-        "{report}"
-    );
-
-    // A simulation's seed, and a simulation gone.
-    let mut changed = pool.clone();
-    changed.stages[0].simulations[2].seed = 7;
-    changed.stages[0].simulations.remove(1);
-    let report = compared(dir.path(), &[&pool], &[&changed]).format_report();
-    assert!(
-        report.contains("stage 0: a simulation 1 is gone"),
-        "{report}"
-    );
-    assert!(
-        report.contains("stage 0: b simulation 0: ordinary"),
-        "{report}"
-    );
-
-    // A session regrouped, and a pool gone.
-    let mut changed = pool.clone();
-    changed.stages[0].sessions[0].members.reverse();
-    let mut other = pool.clone();
-    other.label = "//blocks/amp:amp_other_simulations".to_string();
-    let report = compared(dir.path(), &[&pool, &other], &[&changed]).format_report();
-    assert!(report.contains("is gone"), "{report}");
-    assert!(report.contains("is new"), "{report}");
-    assert!(
-        report.contains("//blocks/amp:amp_other_simulations: the pool is gone"),
-        "{report}"
-    );
+/// The fixture's stage plans `stage_1.binpb` and `stage_2.binpb` with each
+/// invocation's stressed modules' scales `scales`.
+fn rescaled(found: &Fixture, scales: &[f64]) {
+    for stage in [1, 2] {
+        let path = found.pool_dir.join(format!("stage_{stage}.binpb"));
+        let mut plan: Preparation = build_decode::decode(&fs::read(&path).unwrap()).unwrap();
+        for invocation in &mut plan.invocations {
+            for stressed in &mut invocation.stressed {
+                for module in &mut stressed.modules {
+                    module.scales = scales.to_vec();
+                }
+            }
+        }
+        write_plan(&path, &plan);
+    }
 }
 
 #[test]
-fn compare_held_refuses_listings_of_another_format_or_of_no_pool() {
-    let dir = TestDir::new("held-format");
-    let (_, pool) = listed(&dir.path().join("pool"));
-    let one = dir.path().join("one.binpb");
-    write_listing(&one, &[&pool]);
-    let other = dir.path().join("other.binpb");
-    let mut writer = HeldWriter::create(&other, 2).unwrap();
-    writer.pool(&pool).unwrap();
-    writer.finish().unwrap();
-    // A listing that a failure cut short is no file of its name.
-    let cut = dir.path().join("cut.binpb");
-    let mut writer = HeldWriter::create(&cut, HELD_FORMAT).unwrap();
-    writer.pool(&pool).unwrap();
-    drop(writer);
-    assert!(!cut.exists());
-    let refused = compare_held(
-        &mut HeldReader::open(&one).unwrap(),
-        &mut HeldReader::open(&other).unwrap(),
+fn a_records_problems_are_the_runners_checks() {
+    let dir = TestDir::new("held-records");
+    let found = fixture(dir.path());
+    // Two scales of the stress: the whole netlist's record holds the one
+    // problem, and no seed's holds any.
+    rescaled(&found, &[1.0, 2.0]);
+    let pool = held_pool(
+        LABEL,
+        PoolKind::SPEC_SIMULATIONS,
+        &found.pool_dir,
+        2,
+        &found.sessions,
+        &facts(),
     )
-    .unwrap_err();
-    assert!(refused.contains("two listings of format 1"), "{refused}");
-    let empty = dir.path().join("empty.binpb");
-    write_listing(&empty, &[]);
-    let refused = compare_held(
-        &mut HeldReader::open(&one).unwrap(),
-        &mut HeldReader::open(&empty).unwrap(),
-    )
-    .unwrap_err();
-    assert_eq!(refused, "a listing holds no pool");
-    // Pools out of their labels' order.
-    let mut later = pool.clone();
-    later.label = "//a:a".to_string();
-    let unordered = dir.path().join("unordered.binpb");
-    write_listing(&unordered, &[&pool, &later]);
-    let mut reader = HeldReader::open(&unordered).unwrap();
-    assert!(reader.next_pool().unwrap().is_some());
+    .unwrap();
+    let records = &pool.stages[1].sessions[1].records;
+    assert_eq!(records.len(), 3);
+    assert_eq!(
+        records[0].problems,
+        vec![
+            "its netlist carries the estimate's scales 1 and 2, which the read-back can't tell apart: one a session"
+                .to_string()
+        ]
+    );
     assert!(
-        reader
-            .next_pool()
-            .unwrap_err()
-            .contains("out of its labels' order")
+        records[1..]
+            .iter()
+            .all(|r| r.counts.is_empty() && r.problems.is_empty())
+    );
+    // One scale again, of 2: the estimate shifts the finger by nothing at
+    // any scale, so that its read-backs still hold; and no coefficients of
+    // its cell: each seed's record holds the problem in `check`'s words.
+    rescaled(&found, &[2.0]);
+    let mut bare = facts();
+    bare.coefficients.clear();
+    let pool = held_pool(
+        LABEL,
+        PoolKind::SPEC_SIMULATIONS,
+        &found.pool_dir,
+        2,
+        &found.sessions,
+        &bare,
+    )
+    .unwrap();
+    let records = &pool.stages[1].sessions[1].records;
+    assert!(records[0].problems.is_empty());
+    assert_eq!(
+        records[1].problems,
+        vec![
+            "seed 1: m.xdut.xm1.m0 (nfet_03v3.9): its model is no MOSFET class's cell's"
+                .to_string()
+        ]
+    );
+    // A read-back that doesn't read: its seed's record holds `shown`'s
+    // words, and nothing else.
+    let directory = &found.sessions[&(true, found.sample.clone())];
+    let path = directory.join("session.binpb");
+    let mut result: SessionResult = build_decode::decode(&fs::read(&path).unwrap()).unwrap();
+    for waveform in &mut result.waveforms {
+        if waveform.name == "stress_2n.show" {
+            waveform.raw = b"no block\n".to_vec();
+        }
+    }
+    write_bytes(&path, &result.encode_to_vec());
+    let pool = held_pool(
+        LABEL,
+        PoolKind::SPEC_SIMULATIONS,
+        &found.pool_dir,
+        2,
+        &found.sessions,
+        &facts(),
+    )
+    .unwrap();
+    let records = &pool.stages[1].sessions[1].records;
+    assert_eq!(
+        records[2].unread,
+        "stress_2n.show: line 1: not a block's header: 'no block'"
+    );
+    assert!(records[2].counts.is_empty() && records[2].problems.is_empty());
+    assert!(records[1].unread.is_empty() && !records[1].counts.is_empty());
+}
+
+#[test]
+fn a_corrupt_invocations_stages_fail_the_listing() {
+    let dir = TestDir::new("held-stages");
+    let found = fixture(dir.path());
+    let path = found.pool_dir.join("stage_0.binpb");
+    let mut plan: Preparation = build_decode::decode(&fs::read(&path).unwrap()).unwrap();
+    plan.invocations[1].stages = 3;
+    write_plan(&path, &plan);
+    let refused = held_pool(
+        LABEL,
+        PoolKind::SPEC_SIMULATIONS,
+        &found.pool_dir,
+        2,
+        &found.sessions,
+        &facts(),
+    )
+    .unwrap_err();
+    assert_eq!(
+        refused,
+        format!("{LABEL} stage_0: invocation \"b\" has stages=3 in stage_0")
     );
 }
 
@@ -782,7 +828,7 @@ fn a_stale_calibration_batch_fails_the_listing_of_its_side() {
         &found.pool_dir,
         2,
         &found.sessions,
-        &cells(),
+        &facts(),
     )
     .unwrap_err();
     assert_eq!(
@@ -802,7 +848,7 @@ fn a_stale_calibration_batch_fails_the_listing_of_its_side() {
         &found.pool_dir,
         2,
         &found.sessions,
-        &cells(),
+        &facts(),
     )
     .unwrap();
     assert_eq!(pool.stages[0].calibration_batches, 1);
@@ -827,7 +873,7 @@ fn a_vector_or_a_session_that_the_lister_cannot_read_fails_it() {
         &found.pool_dir,
         2,
         &found.sessions,
-        &cells(),
+        &facts(),
     )
     .unwrap_err();
     assert!(
@@ -845,7 +891,7 @@ fn a_vector_or_a_session_that_the_lister_cannot_read_fails_it() {
         &found.pool_dir,
         2,
         &sessions,
-        &cells(),
+        &facts(),
     )
     .unwrap_err();
     assert!(
@@ -1029,6 +1075,20 @@ fn held_and_compare_held_take_their_arguments() {
         Ok(Action::CompareHeld {
             before: PathBuf::from("a.binpb"),
             after: PathBuf::from("b.binpb"),
+            pair_sessions_by_place: false,
+        })
+    );
+    assert_eq!(
+        parse_args(&args(&[
+            "compare-held",
+            "--pair-sessions-by-place",
+            "a.binpb",
+            "b.binpb"
+        ])),
+        Ok(Action::CompareHeld {
+            before: PathBuf::from("a.binpb"),
+            after: PathBuf::from("b.binpb"),
+            pair_sessions_by_place: true,
         })
     );
     assert!(parse_args(&args(&["compare-held", "a.binpb"])).is_err());

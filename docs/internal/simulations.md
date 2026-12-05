@@ -385,17 +385,22 @@ timeout -k 60 -s INT 7200 bazel run //ledare/spec/gate:pool_gate -- \
 # Compare the two listings:
 timeout -k 60 -s INT 3600 bazel run //ledare/spec/gate:pool_gate -- \
   compare-held /tmp/held-before.binpb /tmp/held-after.binpb
+
+# Where the change renames sessions' members (step 6's PR 6.3), pair
+# sessions by their simulations' places instead of their members' keys:
+timeout -k 60 -s INT 3600 bazel run //ledare/spec/gate:pool_gate -- \
+  compare-held --pair-sessions-by-place /tmp/held-before.binpb /tmp/held-after.binpb
 ```
 
 `held` queries the pools as `list` does, takes its target patterns and its Bazel
 flags after `--`, and builds them with a `--remote_download_regex` that
 downloads every session's result too, under the solver target's `results` and
 `mismatch_results` (about 9 GB of all pools), and
-`//ledare/spec/gate:pdk_facts`, each PDK's descriptor and cell devices, which
-add no action. It finds each pool's merged plans and requests by its
-`stage_<n>.binpb`, and its sessions' results in its `default` output group,
-which holds every stage's. The listing is a binary
-`ledare.spec.gate.HeldListing`
+`//ledare/spec/gate:pdk_facts`, each PDK's descriptor, its cell devices and its
+stress estimate's coefficients where it has one (gf180mcuD's), which add no
+action. It finds each pool's merged plans and requests by its `stage_<n>.binpb`,
+and its sessions' results in its `default` output group, which holds every
+stage's. The listing is a binary `ledare.spec.gate.HeldListing`
 ([held.proto](../../ledare/spec/gate/held.proto)), written a pool at a time,
 which holds of each pool:
 
@@ -411,8 +416,9 @@ which holds of each pool:
 - **Members and sessions**: each session that a stage simulated, of each set in
   turn and in the order of its first member's key, as the merge orders them: its
   members' keys in order, each member's seeds, its deck's and `.spiceinit`'s
-  SHA-256 and its outputs' names. No session is named by its request's digest,
-  so that words that name a session hold its members' keys.
+  SHA-256 (its `.spiceinit`'s lines each after a NUL byte, as the merge's key
+  reads them) and its outputs' names. No session is named by its request's
+  digest, so that words that name a session hold its members' keys.
 - **Every file of every session**, every seed's among them: of a plot, its role
   and its table, the identity, kind, unit and part of each column, and its name
   and kind as the file writes them, each distinct table once of the pool, and
@@ -421,6 +427,24 @@ which holds of each pool:
   read-back, its instances, those of BSIM4 and the fingers that the stress
   applies to, and the SHA-256 of its instances, or the words of the runner's
   `shown` where its text doesn't read.
+- **Records of the read-backs**: of each session that reads back, its whole
+  netlist's record, what concerns the netlist apart from any seed (its several
+  scales of the stress, which no read-back tells apart), and each seed's record,
+  of both of its read-backs where it reads its circuit with every dealt value
+  negated too, each of its member's own or shared: its counts, `fingers` and
+  `instances`, its scales and its problems, as the runner's `check` holds the
+  read-backs to the netlist at its one scale by the PDK's stress coefficients,
+  or `shown`'s words where a read-back doesn't read. A seed's record holds
+  nothing where the whole netlist's record holds a problem, as `check` visits no
+  seed then. The gate computes them itself, so that step 6's comparison holds a
+  solve program's records, and the compile program's coefficients that they rest
+  on, to them.
+
+A listed device's class is its card's, by the card's element letter: `mosfet`,
+`resistor`, `capacitor` and `diode` of `M`, `R`, `C` and `D`, `source` of `V`
+and `I`, and `other` of any other letter, `E`, `G`, `B` and `L` among them. Of
+an instance of a PDK's cell, every piece takes the class that the cell's
+descriptor gives the cell (`other` where it gives none).
 
 What today's format holds is read thus:
 
@@ -440,34 +464,64 @@ What today's format holds is read thus:
 - **Identities.** The gate's own resolver
   ([resolve.rs](../../ledare/spec/gate/resolve.rs)) gives each of ngspice's
   names its identity from the session's deck, the plot's role and the PDKs'
-  cells alone, and shares no code with the deck compiler, the probe walk or a
-  compile program's tables. A plot's role is its name's, the capture's and a
-  noise analysis's totals' by their outputs. A node's path is found by the
-  deck's instances from its top level, a node of a scope whole, as an extracted
-  block's `XX1.mid` is one component. A card is named by the card rule with its
-  neighbours' letters. `v(onoise_total)` is the total output noise in a noise
-  analysis's totals and a net's voltage elsewhere. A device's flat name gives
-  its card, and the PDK's cell's device, its piece, where the cell builds
-  several. The currents that `savecurrents_bsim4` saves, `i(@<device>[<word>])`,
-  are a MOSFET's channel current of `id` and `saved_<word>` of any other, a rule
-  of their form that the resolver's tests hold to every vector that the pinned
+  cells alone. It is a crate of the standard library alone,
+  `//ledare/spec/gate:resolve`, so that Bazel holds that it shares no code with
+  the deck compiler, the probe walk or Ledare's names crate, which the compile
+  program's tables come of. It folds names in ASCII, as ngspice does. A plot's
+  role is its name's, the capture's and a noise analysis's totals' by their
+  outputs. A node's path is found by the deck's instances from its top level, a
+  node of a scope whole, as an extracted block's `XX1.mid` is one component; a
+  subcircuit's ports and ground are no nodes of its own, as ngspice names a
+  port's node as the subcircuit's parent does. A card is named by the card rule
+  with its neighbours' letters. `v(onoise_total)` is the total output noise in a
+  noise analysis's totals and a net's voltage elsewhere. A device's flat name
+  gives its card, and the PDK's cell's device, its piece, where the cell builds
+  several, as the cell devices spell it. The currents that `savecurrents_bsim4`
+  saves, `i(@<device>[<word>])`, are a MOSFET's channel current of `id`, of a
+  device whose own letter is `m`, and `saved_<word>` of any other, a rule of
+  their form that the resolver's tests hold to every vector that the pinned
   ngspice saves of a synthetic deck. A name that it can't give an identity, two
   names of one identity in a plot, or a device that the deck doesn't hold fails
   the listing.
-- **Read-backs' scales and problems** turn on the stress estimate's
-  coefficients, which no file that the lister reads holds. A read-back's entry
-  holds what they are a function of instead, its instances by their SHA-256 and
-  its counts, and each simulation the expectations that its netlist states.
+- **Records.** A member's netlist's stress is its plan's: its read-back source,
+  MOSFETs and fingers of its `PreparedSession`, and every scale of its
+  invocation's `stressed` entries, as `check_read_back` gathers them; members
+  that state their netlists apart, or a read-back of a seed that lacks its
+  other, fail the listing. The coefficients are the PDK's stress estimate's, as
+  `estimates::stress_cells` reads them of its descriptor.
 
-`compare-held` reads one pool of each listing at a time and pairs pools by
-label, stages by number, simulations by place and sessions by their sets and
-their members' keys. Of each pair of simulations it compares the fields above
-and the contents of each file that they read, by its place; of each pair of
-sessions their decks, `.spiceinit`, outputs, members' seeds and every file, by
-its place, its table's columns resolved of each listing's pool. It reports each
-difference, the first 200 in words with the count of the rest, and exits 0 only
-where there is none. It refuses listings of no pool, of another format than
-today's, or whose pools are out of their labels' order.
+`compare-held` reads one pool of each listing at a time and validates it whole
+before it compares anything of it, refusing a listing that is malformed or
+ambiguous rather than comparing it: its format first and once, each pool no
+longer than what is left of the file, labelled, in their labels' order, and
+without an unknown field in any message; a pool's kind resolves and its stages
+are numbered from 0, each once, in order; every simulation, session, file,
+record and read is unique by its key and has a place of a known kind, of a
+member's rank or shared by a session of several; every table, device and session
+that an entry names is there; a plot's values are its table's columns, of its
+role, as a listing's values are its devices; and a simulation's session is of
+its set, holds its key at its rank, and holds each file that it reads at the
+read's place.
+
+It pairs pools by label, stages by number, simulations by place and sessions by
+their sets and their members' keys. Of each pair of simulations it compares the
+fields above, its key and rank among them, and the contents of each file that
+they read and each record that they rest on, by its place, a member's own by its
+rank or shared, and by the file's name; of each pair of sessions their decks,
+`.spiceinit`, outputs, members' seeds and every file and record, by its place,
+its table's columns resolved of each listing's pool. It reports each difference,
+the first 200 in words with the count of the rest, and exits 0 only where there
+is none.
+
+With `--pair-sessions-by-place`, which step 6's PR 6.3 takes as it renames
+post-layout testbenches, and so their members' keys, it pairs a session instead
+with the other side's whose ranks name the same simulations' places, maps each
+rank by them, and compares every file and record of it, those of seeds that no
+simulation reads among them, by its mapped place. A simulation's key and rank, a
+session's deck, outputs' names and members' keys, and files' names may differ;
+every other field is held as above, and each member whose key the pairing finds
+changed is reported apart, as no difference. It is never the default, so that
+step 6's switch holds keys and ranks strictly.
 
 ### Checking the cache of a block's estimates
 

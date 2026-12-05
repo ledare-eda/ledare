@@ -6,7 +6,7 @@
 //!     pool_gate list [--pairing] --output=<path> [--workspace=<dir>] [--timeout=<seconds>] [<patterns>...] [-- <bazel-options>...]
 //!     pool_gate compare [--allow-identity-changes=<scope>]... [--allow-dealt-mismatch=<scope>]... <before> <after>
 //!     pool_gate held --output=<path> [--workspace=<dir>] [--timeout=<seconds>] [<patterns>...] [-- <bazel-options>...]
-//!     pool_gate compare-held <before> <after>
+//!     pool_gate compare-held [--pair-sessions-by-place] <before> <after>
 //!
 //! Parsed with `lexopt`. Relative paths resolve against `BUILD_WORKING_DIRECTORY`
 //! (set by `bazel run`) or the current working directory. `list` runs `$BAZEL`
@@ -28,9 +28,10 @@ use buffa::{Message, MessageField};
 use gate_rust_proto::ledare::spec::gate::PoolListing;
 use lexopt::Arg;
 
+use crate::compare_held::{HeldOptions, compare_held};
 use crate::held::{
     HELD_DOWNLOAD_REGEX, HELD_FORMAT, HeldReader, HeldWriter, PDK_FACTS, SessionDirectories,
-    compare_held, held_pool, load_cells, parse_held_build_events,
+    held_pool, load_facts, parse_held_build_events,
 };
 use crate::{
     AllowDealtMismatch, AllowIdentityChanges, DOWNLOAD_REGEX, UNLISTED_ASPECT,
@@ -59,7 +60,7 @@ Usage:
   pool_gate list [--pairing] --output=<path> [--workspace=<dir>] [--timeout=<seconds>] [<patterns>...] [-- <bazel-options>...]
   pool_gate compare [--allow-identity-changes=<scope>]... [--allow-dealt-mismatch=<scope>]... <before> <after>
   pool_gate held --output=<path> [--workspace=<dir>] [--timeout=<seconds>] [<patterns>...] [-- <bazel-options>...]
-  pool_gate compare-held <before> <after>
+  pool_gate compare-held [--pair-sessions-by-place] <before> <after>
 
 Commands:
   list     Query and build simulation pools, then write a deterministic listing
@@ -98,10 +99,16 @@ Commands:
            session, each plot's columns by their identities, which the
            gate's own resolver gives them, with the SHA-256 of their values.
   compare-held
-           Compare two held listings of one format, pool by pool: the
-           simulations by their places and what each reads, and the sessions
-           by their sets and members' keys and every file of each.
-           Exits 0 when they are equal, 1 on a difference.
+           Compare two held listings of one format, pool by pool, each pool
+           validated whole first: the simulations by their places and what
+           each reads, and the sessions by their sets and members' keys and
+           every file and record of each.
+           --pair-sessions-by-place pairs sessions instead by the places of
+           the simulations that name each of their ranks, for a change that
+           renames members' keys (PR 6.3): keys, ranks, decks and files'
+           names may differ, the keys that change reported apart; every file
+           and record of every paired session is compared by its place.
+           Exits 0 when they are equal, 1 on a difference or a refusal.
 ";
 
 #[derive(Debug, PartialEq, Eq)]
@@ -131,6 +138,7 @@ pub enum Action {
     CompareHeld {
         before: PathBuf,
         after: PathBuf,
+        pair_sessions_by_place: bool,
     },
 }
 
@@ -180,12 +188,19 @@ fn parse_held_args(args: &[OsString]) -> Result<Action, String> {
 fn parse_compare_held_args(args: &[OsString]) -> Result<Action, String> {
     let mut parser = lexopt::Parser::from_args(args);
     let mut positional: Vec<PathBuf> = Vec::new();
+    let mut pair_sessions_by_place = false;
     while let Some(arg) = parser
         .next()
         .map_err(|err| format_lexopt_error(err, false))?
     {
         match arg {
             Arg::Long("help") | Arg::Short('h') => return Ok(Action::Help),
+            Arg::Long("pair-sessions-by-place") => {
+                if pair_sessions_by_place {
+                    return Err("--pair-sessions-by-place given twice".to_string());
+                }
+                pair_sessions_by_place = true;
+            }
             Arg::Value(val) => positional.push(PathBuf::from(val)),
             Arg::Long(other) => return Err(format!("unknown option '--{other}'")),
             Arg::Short(ch) => return Err(format!("unknown option '-{ch}'")),
@@ -197,7 +212,11 @@ fn parse_compare_held_args(args: &[OsString]) -> Result<Action, String> {
             given.len()
         )
     })?;
-    Ok(Action::CompareHeld { before, after })
+    Ok(Action::CompareHeld {
+        before,
+        after,
+        pair_sessions_by_place,
+    })
 }
 
 /// Checks whether a Bazel flag in `-- <bazel-options>` is an
@@ -681,10 +700,17 @@ pub fn execute(
                 }
             }
         }
-        Action::CompareHeld { before, after } => {
+        Action::CompareHeld {
+            before,
+            after,
+            pair_sessions_by_place,
+        } => {
             let before_path = resolve_path(&ctx.working_dir, &before);
             let after_path = resolve_path(&ctx.working_dir, &after);
-            match run_compare_held(&before_path, &after_path, stdout) {
+            let options = HeldOptions {
+                pair_sessions_by_place,
+            };
+            match run_compare_held(&before_path, &after_path, options, stdout) {
                 Ok(true) => 0,
                 Ok(false) => 1,
                 Err(msg) => {
@@ -774,7 +800,7 @@ fn run_held(
     no_active_pools(bep.pools.is_empty(), bep.skipped_unlisted.len(), &expr)?;
     let listed: Vec<String> = bep.pools.keys().cloned().collect();
     let held_bep = parse_held_build_events(&events_file, &listed)?;
-    let cells = load_cells(&held_bep.facts)?;
+    let facts = load_facts(&held_bep.facts)?;
 
     if let Some(parent) = output_path.parent()
         && !parent.as_os_str().is_empty()
@@ -801,7 +827,7 @@ fn run_held(
             &location.dir,
             location.final_stage,
             held_bep.sessions.get(target).unwrap_or(&empty),
-            &cells,
+            &facts,
         )?;
         stages += pool.stages.len();
         for stage in &pool.stages {
@@ -832,11 +858,12 @@ fn run_held(
 fn run_compare_held(
     before_path: &Path,
     after_path: &Path,
+    options: HeldOptions,
     stdout: &mut dyn Write,
 ) -> Result<bool, String> {
     let mut before = HeldReader::open(before_path)?;
     let mut after = HeldReader::open(after_path)?;
-    let comparison = compare_held(&mut before, &mut after)?;
+    let comparison = compare_held(&mut before, &mut after, options)?;
     let _ = write!(stdout, "{}", comparison.format_report());
     Ok(comparison.passed())
 }

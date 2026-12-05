@@ -153,14 +153,49 @@ message HeldSession {
   // Of each member, by its rank, every seed that the session simulates of
   // it, in increasing order.
   repeated HeldSeeds seeds = 3;
-  // The SHA-256 of its deck, and of its `.spiceinit`'s lines, each followed
-  // by a newline.
+  // The SHA-256 of its deck, and of its `.spiceinit`'s lines, each after a
+  // NUL byte, as the merge's key of a session reads them.
   string deck_sha256 = 4;
   string spiceinit_sha256 = 5;
   // The files that its deck writes, by its outputs' names, in order.
   repeated string outputs = 6;
   // Every file of it, in the order of `outputs`.
   repeated HeldFile files = 7;
+  // What its read-backs hold to its netlist, as the runner's `check` holds
+  // them: the whole netlist's record, then each seed's, of each member's own
+  // read-backs or of those that its members share; none where its deck reads
+  // nothing back.
+  repeated HeldRecord records = 8;
+}
+
+// A record of a session's read-backs, as the gate computes it of their text
+// and the PDK's stress coefficients, apart from any record that a solve
+// program writes: of the whole netlist, what concerns it apart from any
+// seed (its several scales of the stress, which no read-back tells apart),
+// or of one seed, its read-backs, both of a sample that reads its circuit
+// with every dealt value negated too, held to its netlist at its one scale.
+message HeldRecord {
+  // Its place: its kind `READ_BACK`, and of a seed's record its seed; the
+  // whole netlist's record is its session's, shared where the session has
+  // several members, of seed 0.
+  HeldPlace place = 1;
+  bool whole = 2;
+  // Why a seed's read-back doesn't read, in the words of the runner's
+  // `shown`; a record that holds it holds nothing else.
+  string unread = 3;
+  // Its counts in their names' order, `fingers` and `instances`, each
+  // distinct scale that its read-backs show once, and its problems, in the
+  // words and the order of the runner's `check`. A seed's record holds none
+  // of them where its whole netlist's record holds a problem, as `check`
+  // visits no seed then.
+  repeated HeldCount counts = 4;
+  repeated double scales = 5;
+  repeated string problems = 6;
+}
+
+message HeldCount {
+  string name = 1;
+  uint64 count = 2;
 }
 
 message HeldSeeds {
@@ -228,13 +263,16 @@ message HeldDevices {
 
 message HeldDevice {
   // The card that the simulator built it of, by its path, and the device
-  // inside the card that a PDK's cell builds, where it builds several; ""
-  // where the card is the device.
+  // inside the card that a PDK's cell builds, where it builds several, as
+  // the PDK's cell devices spell it; "" where the card is the device.
   repeated string card = 1;
   string piece = 2;
-  // Its card's class: `mosfet`, `resistor`, `capacitor`, `diode`, `source`
-  // or `other`.
-  string class = 3;
+  // Its card's class, by the card's element letter: `mosfet`, `resistor`,
+  // `capacitor` and `diode` of `M`, `R`, `C` and `D`; `source` of `V` and
+  // `I`; `other` of any other letter, `E`, `G`, `B` and `L` among them; and
+  // of an instance of a PDK's cell, of every piece alike, the class that
+  // the cell's descriptor gives it, `other` where it gives none.
+  string device_class = 3;
   // The simulator's words for its kind and its model, and for its name.
   string kind = 4;
   string model = 5;
@@ -243,10 +281,8 @@ message HeldDevice {
   repeated string quantities = 7;
 }
 
-// A read-back's file: what the simulator showed of its MOSFET instances.
-// Its scales and its problems turn on the stress estimate's coefficients,
-// which no file of format 1 that the lister reads holds; it holds what they
-// are a function of instead, with its member's `HeldNetlisted`.
+// A read-back's file: what the simulator showed of its MOSFET instances,
+// held to its netlist in its session's `records`.
 message HeldReadBack {
   // Why its text doesn't read, in the words of the runner's `shown`; a
   // read-back that holds it holds nothing else.
