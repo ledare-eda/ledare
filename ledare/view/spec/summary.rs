@@ -448,6 +448,11 @@ fn results_text(view: &BenchView, results: &proto::Results) -> String {
             && let Some(why) = crate::fill::test_unsimulated(view, &line.test)
         {
             verdict = format!("unsimulated: {why}");
+        } else if !line.checked
+            && !crate::fill::line_has_error(line, &erred)
+            && let Some((_, why)) = crate::fill::left_to_layout(view, results, &line.test)
+        {
+            verdict = why.to_lowercase();
         }
         let _ = writeln!(
             out,

@@ -100,6 +100,30 @@ message SpecReport {
   // order of their names (ledare/spec/dut/block.py, `record_stressed`).
   // None of a schematic's, whose fingers have no SA and SB.
   repeated ChosenStress stressed = 12;
+
+  // Of a check before layout of a block with a layout, each test of the
+  // spec that it leaves to the check after layout, as it needs the drawn
+  // layout, which the check before layout reads none of: a test that
+  // measures under the gradients across the die, which shift each finger
+  // by its place in the drawn cell, or that reads the drawn cell's size,
+  // `layout().area` or `layout().width`. Neither planned nor judged here,
+  // they are Unchecked before layout. In the spec's order of its tests,
+  // every shard's report holding all of them (decisions/specs.md, "A spec
+  // check before layout reads none of the block's layout, ...").
+  repeated LeftToLayout left_to_layout = 13;
+}
+
+// A test that a check before layout leaves to the check after layout.
+message LeftToLayout {
+  // The test, as the report names it, "test_area".
+  string test = 1;
+  // Its expectations' labels, in the spec's order, as the spec writes them,
+  // an `each(...)`'s with its `{}`, so that a table can give each its row
+  // without the other check's report.
+  repeated string labels = 2;
+  // Why it needs the drawn layout, in the runner's words: "it reads the
+  // drawn cell's size, layout().area or layout().width".
+  string why = 3;
 }
 
 // One of Ledare's estimates of a finger's stress that an extracted

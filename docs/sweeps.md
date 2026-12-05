@@ -164,9 +164,10 @@ rough estimate, as the block lists them.
 
 A spec that measures its offset under gradients across the die gives what a
 layout buys in the spec's own terms, the offset per unit of gradient, as columns
-of the table like any other expectation, before and after layout:
-`offset_per_threshold_gradient` in µm (µV of offset per mV/mm) and
-`offset_per_current_factor_gradient` in µV per %/mm.
+of the table like any other expectation, after layout, as the check before
+layout leaves the test to the check after it: `offset_per_threshold_gradient` in
+µm (µV of offset per mV/mm) and `offset_per_current_factor_gradient` in µV per
+%/mm.
 
 ## The variants
 
@@ -382,33 +383,32 @@ Under `--keep_going`, how far a failure reaches depends on what failed:
 `layout = False` sweeps a block that has a layout without drawing it, for quick
 screening: no variant has a layout, fill, DRC, LVS, extraction or spec check
 after layout, and nothing of it draws. Each variant's spec check before layout
-plans without the layout's cells, so a test that reads the layout, as the
-inverter's `test_area` reads `layout().area`, is an error in its report, which
-the table lists under "Spec errors": the runner's words for a block under test
-without a layout's cells, "... has no layout cells, so its spec can't measure
-its layout". Leave such a test out (`tests`, or a `verification` without it), or
-keep the layout. Each variant has a circuit-only sign-off of its circuit from
-its schematic, the runs of `<name>_<variant>_<pdk>_circuit_signoff_reports`
-(judged by `<name>_<variant>_<pdk>_circuit_signoff`): the circuit's sign-off,
-the well bias, the device sizes, the MOS capacitors' gate area and the
-speed-critical fanout, which the table shows as `signoff` (on sky130A, which
-answers the well bias unchecked, against Ledare's rough estimate of it, which
-the legend names); and the checks that read the electromigration check's pool
-and no drawn cells, the diode bias, the hot carriers, the preferred resistor
-currents, the resistor currents and the voltages, each that the PDK's list
-answers by a tool, the pool simulated from that circuit, which it shows as
-`volts`. Its entries are those of the keys that a circuit alone may answer. So a
-screening sweep of sizes and bias meets the voltage figures before any layout.
-The table has no size, DRC, LVS, `sym`, `match` or `em` column, and each
-measurement's cell is the schematic's alone. The inverter on gf180mcuD at its
-parameters:
+reads none of the layout, as every block's does, so it leaves a test that needs
+the drawn layout, as the inverter's `test_area`, which reads `layout().area`, or
+a test of `gradients(...)`, out: the variant has no check after layout to judge
+them, so the table names them below it, Unchecked, and no column holds their
+figures. Keep the layout to judge them. Each variant has a circuit-only sign-off
+of its circuit from its schematic, the runs of
+`<name>_<variant>_<pdk>_circuit_signoff_reports` (judged by
+`<name>_<variant>_<pdk>_circuit_signoff`): the circuit's sign-off, the well
+bias, the device sizes, the MOS capacitors' gate area and the speed-critical
+fanout, which the table shows as `signoff` (on sky130A, which answers the well
+bias unchecked, against Ledare's rough estimate of it, which the legend names);
+and the checks that read the electromigration check's pool and no drawn cells,
+the diode bias, the hot carriers, the preferred resistor currents, the resistor
+currents and the voltages, each that the PDK's list answers by a tool, the pool
+simulated from that circuit, which it shows as `volts`. Its entries are those of
+the keys that a circuit alone may answer. So a screening sweep of sizes and bias
+meets the voltage figures before any layout. The table has no size, DRC, LVS,
+`sym`, `match` or `em` column, and each measurement's cell is the schematic's
+alone. The inverter on gf180mcuD at its parameters:
 
 ```
 variant  signoff  volts  delay   energy  energy_budget  output_high  output_low  peak_gain  switching_threshold
 base     ok       2      64.5ps  169fJ   170fJ          3.63V        485nV       13.4V/V    1.3V
 
-Spec errors:
-  base, schematic: test_area: blocks/inverter/inverter.spec:74:31: inverter_319030bd2adb has no layout cells, so its spec can't measure its layout
+Unchecked: the checks before layout read none of the layout, and the sweep draws none, so nothing judges the tests that need the drawn layout:
+  test_area needs the drawn layout, which a check before layout doesn't read: it reads the drawn cell's size, layout().area or layout().width
 ```
 
 ## Children

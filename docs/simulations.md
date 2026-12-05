@@ -113,8 +113,11 @@ order (`ledare/spec/gradient_cases.bzl`), each a gradient of threshold or of
 current factor, of the NMOS or the PMOS fingers, along x or y, both ways. A
 sensitivity is the measurement's change per unit of gradient, in its values'
 unit over the gradient's, an offset's in `V/(V/m)`, a length, and in `V/(%/mm)`.
-Case ids do not change random seeds. The spec check reads the cells that the
-block's layout action drew for its fingers' places
+Case ids do not change random seeds. The spec check after layout reads the cells
+that the block's layout action drew for its extracted fingers' places. The check
+before layout reads none of the block's layout, so it leaves a test of
+`gradients(...)` to the check after layout, which judges it, and reports it as
+Unchecked
 ([writing_a_block.md, Gradients across the die](writing_a_block.md#gradients-across-the-die)).
 
 ## Adaptive measurements

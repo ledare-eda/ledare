@@ -1196,8 +1196,23 @@ sweep's own verification, which may be `testonly` as the sweep's targets are; no
 target that isn't `testonly` depends on either, so nothing kept builds on a
 sweep's variant. A sweep's tests are tagged `manual`, so that no wildcard runs
 them, and its variants declare no suite of a check ("Generated checks have a tag
-per check ...", above). Membership can't be forged: the public `ledare_variant`
-has no `sweep`, which Bazel refuses when the file loads; `_sweep_variant` and
+per check ...", above); its other targets build under a wildcard, as
+docs/sweeps.md says. A test's sweep (`rules_for_tests.sweep`) alone may tag
+every target of its variants that reads their drawn layout `manual` too
+(`layout_manual`): the layout's build targets, its LVS and extraction, and the
+tables' binaries, which then have no launchers, as `//ledare/tables:render`
+finds launchers by their tag, manual or not; so a fixture whose layout can't be
+drawn, `ledare/tests/layout_size_test`'s `gapped_pinned`, has every target that
+`_block_checks` declares, and its check before layout's test holds it, while
+`bazel build //...` draws none of it. *Rejected:* every sweep's variant's
+targets that read its layout `manual` (a sweep's reports build under a wildcard,
+as its docs promise users); the fixture's check wired by hand beside no layout
+(it held nothing of `_block_checks`, which could give the check before layout
+the layout again unseen); `target_compatible_with` on the layout (its
+incompatibility reaches every target that depends on it, so a regression that
+gave the check before layout the layout would skip its tests silently rather
+than fail them). Membership can't be forged: the public `ledare_variant` has no
+`sweep`, which Bazel refuses when the file loads; `_sweep_variant` and
 `_sweep_block` are private to ledare.bzl, and `rules_for_tests.block`, `_block`,
 has no `sweep`; LedareBlockInfo's file loads from `//ledare/...` alone; two
 sweeps of one label are two targets of one name; and a sweep of the same name in

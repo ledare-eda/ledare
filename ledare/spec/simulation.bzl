@@ -58,6 +58,9 @@ extraction.""",
     fields = {
         "block_under_test": """The File of what the block's Python wrote of
 it, a binary `BlockUnderTest` (ledare/spec/dut).""",
+        "defers_layout": """Whether the pool left the tests that need the
+block's drawn layout to the check after layout, which its reports leave too
+(the runner's `--defer-layout`, `defers_layout`).""",
         "extracted": """The File of every call's extraction, a binary
 `Responses`, by its id.""",
         "first": """The first round's calls, each type's File of binary
@@ -238,46 +241,64 @@ def simulation_schedule(stages = DEFAULT_STAGES):
         fail("simulation_schedule.stages must be a positive integer")
     return struct(stages = stages)
 
-def spec_cells(label, info, pdk, layout, without_cells = False):
+def spec_cells(label, info, pdk, layout, extraction = None):
     """The cells that a spec check of a block on `pdk` reads, or None.
 
     A block with a layout generator has a layout action on each process,
-    `name_<pdk>_layout`, whose cells its spec checks and their planning read
-    (the runner's `--cells`), for the layout's area and its fingers' places,
-    rather than drawing the layout again; so a layout that can't be drawn
-    fails them to build (decisions/specs.md, "Area, power and delay"). It
-    fails, naming the rule's target `label`, if the block has a layout
-    generator and `layout` is None, or if `layout` is another block's or
-    on another process. A check that plans `without_cells`, a sweep's
-    variant's before layout that draws none (`ledare_sweep`'s
-    `layout = False`), reads none, and a test of it that reads the layout
-    gets the runner's error for that in its report.
+    `name_<pdk>_layout`, whose cells its spec check after layout reads (the
+    runner's `--cells`), for the layout's area and its extracted fingers'
+    places, rather than drawing the layout again. Its check before layout
+    reads none of them, so that a layout that can't be drawn, or that takes
+    minutes to, keeps none of its schematic's checks from building: it
+    leaves the tests that need the drawn layout to the check after layout
+    (the runner's `--defer-layout`; decisions/specs.md, "A spec check
+    before layout reads none of the block's layout, ..."). It fails, naming
+    the rule's target `label`, if the check is after layout (`extraction`)
+    of a block with a layout generator and `layout` is None, or if `layout`
+    is another block's or on another process. Only a test's own check
+    before layout, of a block under test of its own whose places it reads
+    (`rules_for_tests.spec_check_report`), gives `layout` without
+    `extraction`.
 
     Args:
       label: The rule's label.
       info: The block's LedareBlockInfo.
       pdk: The process.
       layout: The target of the block's `name_<pdk>_layout`, which returns
-        its LedareLayoutInfo, or None for a block without a layout, or for
-        a check `without_cells`.
-      without_cells: Whether the check plans without the layout's cells.
+        its LedareLayoutInfo, or None.
+      extraction: The layout's `name_<pdk>_extraction` of a check after
+        layout, or None of one before it.
 
     Returns:
       The File of the layout's cells, or None.
     """
-    if without_cells:
-        if layout:
-            fail("%s: a check without cells reads no layout, but `layout` is %s" % (label, layout.label))
-        return None
     if not layout:
-        if info.layout:
-            fail("%s: %s has a layout generator, so its spec check reads the cells that its layout action draws, `layout`" % (label, info.block))
+        if extraction and info.layout:
+            fail("%s: %s has a layout generator, so its spec check after layout reads the cells that its layout action draws, `layout`" % (label, info.block))
         return None
     drawn = layout[LedareLayoutInfo]
     process = layout_process(label, info, drawn)
     if process != pdk:
         fail("%s: the layout is %s's on %s, not on %s" % (label, info.block, process, pdk))
     return drawn.cells
+
+def defers_layout(info, cells):
+    """Whether a spec check leaves the tests that need the drawn layout to the check after layout.
+
+    It does where the block has a layout generator and the check reads none
+    of its cells (`spec_cells`): a check before layout, whose planning and
+    reports the runner gives `--defer-layout`. A block without a layout has
+    no check after layout, so its check judges every test, and a test that
+    needs the layout is an error in its report.
+
+    Args:
+      info: The block's LedareBlockInfo.
+      cells: What `spec_cells` gave.
+
+    Returns:
+      Whether it does.
+    """
+    return bool(info.layout) and not cells
 
 def file_arguments(pairs, path = None):
     """The arguments of `pairs`, and their Files.
@@ -1257,7 +1278,9 @@ def _runner_first(ctx, info, of_data, pdk, cells, name):
         args = ["plan"] + named.args + [
             "--block=" + block.path,
             "--stages=%d" % info.simulations.stages,
-        ] + ["--unsimulated=" + kind for kind in sorted(info.unsimulated)] + [
+        ] + ["--unsimulated=" + kind for kind in sorted(info.unsimulated)] + (
+            ["--defer-layout"] if defers_layout(info, cells) else []
+        ) + [
             "--type=%s=%s" % (found.name, found.description.path)
             for found in types
         ] + [
@@ -1509,6 +1532,7 @@ def _runner_round(ctx, info, of_data, pdk, cells):
             first_inputs = compile_inputs,
             plans = stage_plans,
             tests = ctx.attr.tests,
+            defers_layout = defers_layout(info, cells),
         ),
     ]
 
@@ -1516,16 +1540,16 @@ def _spec_simulations_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
     pdk = ctx.attr.pdk
     check_process(info, pdk)
-    cells = spec_cells(ctx.label, info, pdk, ctx.attr.layout, ctx.attr.without_cells)
+    cells = spec_cells(ctx.label, info, pdk, ctx.attr.layout, ctx.attr.extraction)
     of_data = spec_data_of(info)
     if not of_data:
         fail("%s: %s has no spec, so it has no spec check" % (ctx.label, info.block))
     return _runner_round(ctx, info, of_data, pdk, cells)
 
 # What a spec check's pool's rounds take: from the block's LedareBlockInfo,
-# its parameters and requirements on the process and its schedule, and for
-# a block with a layout, the cells that its layout action drew, from the
-# layout's LedareLayoutInfo.
+# its parameters and requirements on the process and its schedule, and after
+# layout, of a block with a layout, the cells that its layout action drew,
+# from the layout's LedareLayoutInfo.
 _SPEC_POOL_ATTRS = dict(POOL_ATTRS, **{
     # The block's `name` (`name_library` for an unfinished
     # block, or for one without a spec), whose LedareBlockInfo
@@ -1542,9 +1566,12 @@ _SPEC_POOL_ATTRS = dict(POOL_ATTRS, **{
     # gives the extraction's typed result, and the LVS report of its
     # layout, for a check after layout.
     "extraction": attr.label(providers = [LedareExtractionInfo]),
-    # The block's `name_<pdk>_layout`, for a block with a layout, whose
-    # cells the planner reads for the layout's area and its fingers'
-    # places.
+    # The block's `name_<pdk>_layout`, of a check after layout of a block
+    # with a layout, whose cells the planner reads for the layout's area
+    # and its extracted fingers' places; none of a check before layout,
+    # which leaves the tests that need them to the check after layout
+    # (`spec_cells`), but a test's own check of a block under test of its
+    # own.
     "layout": attr.label(providers = [LedareLayoutInfo]),
     "lvs": attr.label(allow_single_file = True),
     "pdk": attr.string(mandatory = True),
@@ -1553,14 +1580,6 @@ _SPEC_POOL_ATTRS = dict(POOL_ATTRS, **{
     # test: a sweep's variant's, whose sweep states its `tests`; its
     # reports report them alone.
     "tests": attr.string_list(),
-    # Whether it plans without the layout's cells, which a block with a
-    # layout's check reads otherwise: of a sweep's variant before layout
-    # that draws none (`ledare_sweep`'s `layout = False`), with no
-    # `layout`. Its `dut` program then gives the block under test no
-    # area and no fingers' places, and the runner reports a test that
-    # reads the layout as an error. False, the default, gives every
-    # other check's actions as they were.
-    "without_cells": attr.bool(),
     "_answer": attr.label(
         default = "//ledare/spec/runner:answer",
         executable = True,
@@ -1583,9 +1602,9 @@ _spec_round = rule(
 # The simulations of a spec check of `block` on `pdk`, before layout or,
 # with `extraction` and `lvs`, after it, from the block's parameters and
 # requirements on the process, with the block's schedule, all of which it
-# reads from the block's LedareBlockInfo, and for a block with a layout,
-# from the cells that its layout action drew, which it reads from the
-# layout's LedareLayoutInfo: planned by the runner, on the block under test
+# reads from the block's LedareBlockInfo, and after layout, of a block with a
+# layout, from the cells that its layout action drew, which it reads from
+# the layout's LedareLayoutInfo: planned by the runner, on the block under test
 # that `dut` writes, each type's calls answered by its program, in a round
 # of each stage (`_runner_round`). The pool's own target is its last
 # round, after its rounds of each stage, which `spec_pool` declares.

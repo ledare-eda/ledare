@@ -263,6 +263,19 @@ fn report_of(
     directories: (Vec<PathBuf>, Vec<PathBuf>),
     shard: Shard,
 ) -> Result<SpecReport, String> {
+    deferring_report(spec, responses, block, plan, directories, shard, false)
+}
+
+/// As `report_of`, of a check that `defers_layout` or not.
+fn deferring_report(
+    spec: &spec_format::model::Spec,
+    responses: &protocol::Responses,
+    block: &BlockUnderTest,
+    plan: &Preparation,
+    directories: (Vec<PathBuf>, Vec<PathBuf>),
+    shard: Shard,
+    defers_layout: bool,
+) -> Result<SpecReport, String> {
     let pool = pool();
     let messages = messages(&pool);
     let extracted = Extracted::new(pool, responses).expect("extractions");
@@ -279,6 +292,7 @@ fn report_of(
             extracted: &extracted,
             unsimulated: &[],
             shard,
+            defers_layout,
         },
         &mut results,
         &cells,
@@ -2509,5 +2523,103 @@ fn a_report_records_each_condition_s_axes_of_the_block_s_own() {
             ),
             ("level", Some(&q(900.0, "mV")), 2.0 / 10.0 * 900.0),
         ]
+    );
+}
+
+#[test]
+fn a_check_that_defers_the_layout_names_the_tests_that_it_leaves_in_every_shard() {
+    let spec = spec(
+        r#""area": test(expect = [at_most(layout().area, q("1 m^2"), label = "area"), at_most(layout().width, q("1 m"), label = "width")]),
+        "slopes": test(measures = [gains := gradients(bench().gain)], expect = [at_most(threshold_sensitivity(gains.gain), q("1 m"), label = "slope")]),"#,
+    );
+    let block = reported();
+    let write = |shard: Shard, defers: bool| {
+        deferring_report(
+            &spec,
+            &protocol::Responses::default(),
+            &block,
+            &Preparation::default(),
+            (Vec::new(), Vec::new()),
+            shard,
+            defers,
+        )
+        .expect("a report")
+    };
+    let whole = write(Shard::WHOLE, true);
+    let left: Vec<(&str, Vec<&str>)> = whole
+        .left_to_layout
+        .iter()
+        .map(|left| {
+            (
+                left.test.as_str(),
+                left.labels.iter().map(String::as_str).collect(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        left,
+        [
+            ("test_area", vec!["area", "width"]),
+            ("test_slopes", vec!["slope"])
+        ]
+    );
+    assert_eq!(
+        whole.left_to_layout[0].why,
+        "it reads the drawn cell's size, layout().area or layout().width"
+    );
+    // Neither judged nor an error: the check after layout judges them.
+    assert!(whole.measurements.is_empty() && whole.expectations.is_empty());
+    assert!(whole.errors.is_empty(), "{:?}", whole.errors);
+    // Every shard names them all, which a merge keeps once.
+    let shards: Vec<SpecReport> = (0..2)
+        .map(|index| write(Shard { index, count: 2 }, true))
+        .collect();
+    for shard in &shards {
+        assert_eq!(shard.left_to_layout, whole.left_to_layout);
+    }
+    let merged = reading::merges::merge(&shards).expect("merged");
+    assert_eq!(merged[0].left_to_layout, whole.left_to_layout);
+    // Shards that leave different tests don't merge.
+    let mut other = shards[1].clone();
+    other.left_to_layout.pop();
+    assert!(reading::merges::merge(&[shards[0].clone(), other]).is_err());
+    // A check that doesn't defer judges them: the area of the block under
+    // test, and the gradients' cases, of which this pool extracted none.
+    let judged = write(Shard::WHOLE, false);
+    assert!(judged.left_to_layout.is_empty());
+    assert!(
+        judged.measurements.iter().any(|m| m.test == "test_area"),
+        "{:?}",
+        judged.measurements
+    );
+    assert!(
+        judged
+            .errors
+            .iter()
+            .any(|error| error.test == "test_slopes"),
+        "{:?}",
+        judged.errors
+    );
+    // Of a block without cells, the area's test is an error.
+    let mut uncelled = reported();
+    uncelled.area = MessageField::none();
+    uncelled.width = MessageField::none();
+    let judged = deferring_report(
+        &spec,
+        &protocol::Responses::default(),
+        &uncelled,
+        &Preparation::default(),
+        (Vec::new(), Vec::new()),
+        Shard::WHOLE,
+        false,
+    )
+    .expect("a report");
+    assert!(
+        judged
+            .errors
+            .iter()
+            .any(|error| error.test == "test_area" && error.message.contains("has no layout cells")),
+        "{:?}",
+        judged.errors
     );
 }

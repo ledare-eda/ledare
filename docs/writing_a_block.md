@@ -877,16 +877,16 @@ cycles centred on it, and a test of the type on the bench's fixture checks that
 under gradients, and with an offset 5 mV from zero, the decisions change within
 a microvolt of it (`strongarm_offsets_test.py`).
 
-The block needs a layout: the spec check reads the cells that the block's layout
-action drew and recognises their fingers (`fingers.py`), and after layout finds
-each extracted device in that cell, so the test runs on both netlists. Under a
-gradient the netlister writes the schematic's MOSFETs a finger at a time at
-their drawn places, each with a source at its gate for the threshold, or its
-instance multiplier scaled for the current factor, and shifts the extracted
-netlist's fingers alike. A block without a layout fails the test, saying so. A
-Monte Carlo sample under a gradient is the same sample as without one to first
-order: a device of several fingers written a finger at a time takes its fingers'
-random values, whose sum is the whole device's.
+The block needs a layout: the spec check after layout reads the cells that the
+block's layout action drew and finds each extracted device in that cell, whose
+fingers it shifts by their places, each with a source at its gate for the
+threshold, or its instance multiplier scaled for the current factor. The check
+before layout reads none of the block's layout, so it leaves the test to the
+check after layout, prints it as Unchecked and passes; the gradients' figures
+are the extracted netlist's alone. A block without a layout fails the test,
+saying so. A Monte Carlo sample under a gradient is the same sample as without
+one to first order: a device of several fingers written a finger at a time takes
+its fingers' random values, whose sum is the whole device's.
 
 ### What the block costs
 
@@ -907,13 +907,18 @@ block's limits and where they come from.
 - **Area.** `layout().width` and `layout().area` are the size of the layout that
   the block's layout draws from its parameters: its cell's bounding box, over
   every shape, pin and placed block, as a parent places it, in meters and square
-  meters. The spec check reads it from the cells that the block's layout action
-  (`:<block>_<pdk>_layout`) drew, when a test first asks, and it is the same
-  before and after layout, so a layout that outgrows its limit fails the spec
-  test before DRC and LVS run; a layout that can't be drawn fails its layout
-  action, and the spec checks fail to build. The double tail stands on the
-  capacitor array's top edge, so it is no wider than the array's column, and no
-  floorplan gives it more room than its cell had, with a quarter more
+  meters. The spec check after layout reads it from the cells that the block's
+  layout action (`:<block>_<pdk>_layout`) drew, when a test first asks, so a
+  layout that outgrows its limit fails `:<block>_<pdk>_postlayout`. The check
+  before layout reads none of the block's layout: it leaves a test that reads
+  the size to the check after layout, prints it as Unchecked and passes, so it
+  builds and runs whether or not the layout draws. A layout that can't be drawn
+  fails its layout action and the checks after it. Give the size a test of its
+  own, without measures, as below: the spec's checker refuses a test that reads
+  it and measures anything, so that the check before layout loses no measure
+  when it leaves the test out. The double tail stands on the capacitor array's
+  top edge, so it is no wider than the array's column, and no floorplan gives it
+  more room than its cell had, with a quarter more
   (`blocks/double_tail/double_tail.spec`):
 
   ```python

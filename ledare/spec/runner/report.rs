@@ -24,13 +24,15 @@ use simulation_rust_proto::ledare::Simulation;
 use simulation_rust_proto::ledare::mismatch_cell::Form;
 use spec_format::Formulas;
 use spec_format::model::{Spec, Test};
-use spec_report_rust_proto::ledare::{CappedTest, ChosenMismatch, SpecReport, TestError};
+use spec_report_rust_proto::ledare::{
+    CappedTest, ChosenMismatch, LeftToLayout, SpecReport, TestError,
+};
 
 use crate::BlockUnderTest;
 use crate::conditions::{SUPPLY_CLASS, above_cap, resolve, supply_cap, value_in};
 use crate::evaluation::Evaluation;
 use crate::figures::Extracted;
-use crate::plan::simulated;
+use crate::plan::{Tests, checked};
 use crate::readback::{self, Checked, Coefficients};
 use crate::results::{Results, Unread};
 use crate::scope::Messages;
@@ -50,6 +52,9 @@ pub struct Check<'a> {
     pub plan: &'a Preparation,
     pub extracted: &'a Extracted,
     pub unsimulated: &'a [String],
+    /// Whether it leaves the tests that need the drawn layout to the check
+    /// after layout, as its plan did (`plan::Check::defers_layout`).
+    pub defers_layout: bool,
     pub shard: Shard,
 }
 
@@ -110,7 +115,21 @@ pub fn report(
         .as_option()
         .cloned()
         .ok_or("the block under test has no records of its report")?;
-    let mut tests = simulated(check.spec, check.unsimulated)?;
+    let Tests {
+        run: mut tests,
+        left_to_layout,
+    } = checked(check.spec, check.unsimulated, check.defers_layout)?;
+    // Each shard's report names every test left to the check after layout,
+    // which a merge of its shards takes from the first.
+    report.left_to_layout = left_to_layout
+        .into_iter()
+        .map(|(test, why)| LeftToLayout {
+            test: format!("test_{}", test.name),
+            labels: test.expectations.iter().map(|e| e.label.clone()).collect(),
+            why,
+            ..Default::default()
+        })
+        .collect();
     tests.sort_by(|a, b| a.name.cmp(&b.name));
     // Each case of the check, the block's code's, which ran first, and each
     // test's at each of its conditions; of which this shard's.

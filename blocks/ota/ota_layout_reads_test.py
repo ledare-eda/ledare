@@ -5,7 +5,8 @@
 finds it (ledare/spec/data_run.py's `layout_reads`): the area's test, the
 offset's Monte Carlo samples, which deal an extracted block's mismatch by
 its units, and the low-offset OTA's offset per gradient, whose cases shift
-its fingers where they are, before layout too.
+its fingers where they are: what a tool that measures in its process draws a
+layout for (a spec check before layout reads none of the layout).
 """
 
 from __future__ import annotations
@@ -39,7 +40,7 @@ class LayoutReadsTest(unittest.TestCase):
             data_run.LayoutReads(False, False, False, False),
         )
         # And the low-offset OTA's offset per gradient, whose cases shift its
-        # fingers where they are, before layout too.
+        # fingers where they are, of a block under test of either netlist.
         found = _reads("ota_low_offset", "test_gradient")
         self.assertEqual(found, data_run.LayoutReads(False, True, False, False))
         self.assertTrue(found.places(extracted=False))

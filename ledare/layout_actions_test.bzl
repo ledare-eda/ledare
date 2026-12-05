@@ -1,16 +1,21 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""That a sweep without layout (`ledare_sweep`'s `layout = False`) reaches no
-action of a layout: of every target that its table's targets depend on, at
-any depth, through any attribute, no action whose mnemonic is a layout's, its
-fill's, DRC's, LVS's, its extraction's or its sign-off's, and none of a
-target of the sweep's package after layout; and the circuit-only sign-off's
-actions among them (proposals/done/bazel_sweeps.md, step 1). A build's execution
-log can have no action that isn't reachable so, so this holds what the gate
-asks of the log for every build of the sweep."""
+"""That targets reach no action of a layout: of every target that they
+depend on, at any depth, through any attribute, no action whose mnemonic is
+a layout's, its fill's, DRC's, LVS's, its extraction's or its sign-off's,
+and none of a target of the test's package after layout. A build's
+execution log can have no action that isn't reachable so, so this holds
+for every build of the targets what a gate would ask of its log. Of a sweep
+without layout (`ledare_sweep`'s `layout = False`), its table's targets
+(proposals/done/bazel_sweeps.md, step 1); of a block with a layout, its
+spec check before layout, which reads none of its layout
+(decisions/specs.md, "A spec check before layout reads none of the block's
+layout, ...")."""
 
-visibility("private")
+load(":internal.bzl", "INTERNAL")
+
+visibility(INTERNAL)
 
 _ActionsInfo = provider(
     doc = "The actions of a target and of every target that it depends on.",

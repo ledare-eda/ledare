@@ -433,9 +433,11 @@ never to a tolerance chosen by hand.
 
 **What a use requires of a block is data, which its spec reads.** A sweep varies
 parameters while keeping requirements and the block's tests fixed; the same spec
-checks schematic and extracted circuits. A spec bounds power, and area once the
-block has a layout, with limits independent of the sizes being explored.
-[Requirements](decisions/specs.md#requirements),
+checks schematic and extracted circuits, but the check before layout reads none
+of the block's layout and leaves the tests that need the drawn layout, its
+area's and its gradients', to the check after layout, Unchecked before it. A
+spec bounds power, and area once the block has a layout, with limits independent
+of the sizes being explored. [Requirements](decisions/specs.md#requirements),
 [costs](decisions/specs.md#area-power-and-delay) and
 [sweeps](decisions/specs.md#sweeps).
 

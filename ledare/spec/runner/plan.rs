@@ -59,6 +59,10 @@ pub struct Check<'a> {
     /// The stages that the block's schedule allocates a search.
     pub stages: u32,
     pub unsimulated: &'a [String],
+    /// Whether the check leaves the tests that need the block's drawn
+    /// layout to the check after layout (`needs_layout`): a check before
+    /// layout of a block with a layout, which reads none of its cells.
+    pub defers_layout: bool,
 }
 
 /// The population that a measure reads, by `UNSIMULATED`'s key.
@@ -110,6 +114,64 @@ pub fn simulated<'s>(spec: &'s Spec, unsimulated: &[String]) -> Result<Vec<&'s T
     Ok(kept)
 }
 
+/// Why `test` needs the block's drawn layout, which a check before layout
+/// of a block with a layout reads none of, or None: a measure of the
+/// gradients' cases, which shift each finger by its place in the drawn
+/// cell, or an expectation that reads the drawn cell's size,
+/// `layout().area` or `layout().width`. A read of the wiring's coupling
+/// (`layout().coupling`) needs none: before layout it is 0 of every
+/// aggressor.
+pub fn needs_layout(test: &Test) -> Option<String> {
+    let gradients: Vec<&str> = test
+        .measures
+        .iter()
+        .filter(|found| matches!(found.population, Some(measure::Population::Gradients(_))))
+        .map(|found| found.name.as_str())
+        .collect();
+    if !gradients.is_empty() {
+        return Some(format!(
+            "it measures {} under the gradients across the die, which shift each finger by its place in the drawn cell",
+            gradients.join(", ")
+        ));
+    }
+    test.expectations
+        .iter()
+        .any(spec_format::reads_layout_size)
+        .then(|| "it reads the drawn cell's size, layout().area or layout().width".to_string())
+}
+
+/// The tests of a check: those that it runs, and those that it leaves to
+/// the check after layout, as they need the drawn layout, each with why
+/// (`needs_layout`), each in the spec's order.
+pub struct Tests<'s> {
+    pub run: Vec<&'s Test>,
+    pub left_to_layout: Vec<(&'s Test, String)>,
+}
+
+/// The tests of `spec` that a check runs, those that its target's
+/// `unsimulated` leaves (`simulated`), and of those, where it
+/// `defers_layout`, the tests that need the drawn layout, which it leaves
+/// to the check after layout. A check that leaves every test so runs
+/// none, which is no error: the check after layout runs them; it is an
+/// error only where `unsimulated` leaves none.
+pub fn checked<'s>(
+    spec: &'s Spec,
+    unsimulated: &[String],
+    defers_layout: bool,
+) -> Result<Tests<'s>, String> {
+    let mut found = Tests {
+        run: Vec::new(),
+        left_to_layout: Vec::new(),
+    };
+    for test in simulated(spec, unsimulated)? {
+        match needs_layout(test).filter(|_| defers_layout) {
+            Some(why) => found.left_to_layout.push((test, why)),
+            None => found.run.push(test),
+        }
+    }
+    Ok(found)
+}
+
 /// What planning produces for one measurement type: the calls and fixture views
 /// that the type's program sees (`requests`), and the PDK, full fixtures and
 /// per-call conditions that only the deck compiler, decoder and spec view read
@@ -150,7 +212,9 @@ pub fn plan(check: &Check) -> Result<BTreeMap<String, PlannedType>, Vec<String>>
         lookups: LookupCache::new(),
         errors: Vec::new(),
     };
-    let tests = simulated(check.spec, check.unsimulated).map_err(|why| vec![why])?;
+    let tests = checked(check.spec, check.unsimulated, check.defers_layout)
+        .map_err(|why| vec![why])?
+        .run;
     let pdk = check
         .block
         .pdk

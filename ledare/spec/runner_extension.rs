@@ -26,8 +26,11 @@ mod _runner {
     use pyo3::exceptions::PyValueError;
     use pyo3::prelude::*;
     use pyo3::types::PyBytes;
-    use spec_format::model::{Expectation, Expression, Spec, expectation, measure};
-    use spec_format::{COUPLING, FileDescriptorSet, LAYOUT, MeasurementType, read_spec, tree};
+    use spec_format::model::{Spec, measure};
+    use spec_format::{
+        COUPLING, FileDescriptorSet, LAYOUT, LAYOUT_SIZE, MeasurementType, expectation_expressions,
+        read_spec, tree,
+    };
     use spec_runner::BlockUnderTest;
     use spec_runner::load::{Block, Loaded, Text, loaded};
     use spec_runner::plan::{Check, plan};
@@ -74,34 +77,6 @@ mod _runner {
         Ok(spec.tests.iter().map(|test| reported(&test.name)).collect())
     }
 
-    /// Every expression of `found`: its value, or the figures of its
-    /// `each({...})`, and its limit's operands.
-    fn expressions(found: &Expectation) -> Vec<&Expression> {
-        let mut all: Vec<&Expression> = found.value.as_option().into_iter().collect();
-        all.extend(
-            found
-                .entries
-                .iter()
-                .filter_map(|entry| entry.value.as_option()),
-        );
-        match &found.limit {
-            Some(expectation::Limit::AtLeast(bound)) | Some(expectation::Limit::AtMost(bound)) => {
-                all.push(bound);
-            }
-            Some(expectation::Limit::Between(range)) => {
-                all.extend(range.low.as_option());
-                all.extend(range.high.as_option());
-            }
-            Some(expectation::Limit::Within(tolerance))
-            | Some(expectation::Limit::WithinRelative(tolerance)) => {
-                all.extend(tolerance.target.as_option());
-                all.extend(tolerance.tolerance.as_option());
-            }
-            Some(expectation::Limit::IsTrue(_)) | None => {}
-        }
-        all
-    }
-
     /// What the tests of the spec `text`, of the file `path`, that `tests`
     /// names, `test_<name>`, or all, read of the block's layout: whether an
     /// expectation reads its size, `layout().area` or `layout().width`;
@@ -134,13 +109,17 @@ mod _runner {
                     None => {}
                 }
             }
-            for expression in test.expectations.iter().flat_map(expressions) {
+            for expression in test.expectations.iter().flat_map(expectation_expressions) {
                 let converted = tree(expression, true)
                     .map_err(|errors| lines(errors.into_iter().map(|(_, why)| why).collect()))?;
                 for (found, _) in converted.names() {
                     match found {
                         [root, field, ..] if root == LAYOUT && field == COUPLING => coupling = true,
-                        [root, ..] if root == LAYOUT => area = true,
+                        [root, field, ..]
+                            if root == LAYOUT && LAYOUT_SIZE.contains(&field.as_str()) =>
+                        {
+                            area = true
+                        }
                         _ => {}
                     }
                 }
@@ -332,6 +311,7 @@ mod _runner {
                 messages: &loaded.messages,
                 stages: self.stages(),
                 unsimulated: &[],
+                defers_layout: false,
             })
             .map_err(lines)?;
             let mut requests = BTreeMap::new();

@@ -68,7 +68,10 @@ mod tests;
 /// The model: the messages of format.proto, package `ledare.format`.
 pub use format_rust_proto::ledare::format as model;
 
-pub use check::{COUPLING, FRAMEWORK, PDK_MESSAGE, check, check_bench};
+pub use check::{
+    COUPLING, FRAMEWORK, LAYOUT_SIZE, PDK_MESSAGE, check, check_bench, expectation_expressions,
+    reads_layout_size,
+};
 pub use diagnostic::{At, Diagnostic, File};
 pub use expression::{
     CONDITION, Converted, LAYOUT, PARAMETERS, PDK, PROCESS, Population, REQUIREMENTS, Read,
