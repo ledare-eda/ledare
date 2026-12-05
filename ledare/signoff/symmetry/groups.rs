@@ -19,6 +19,7 @@
 //! (`signoff_numpy::sum`).
 
 use std::collections::{BTreeSet, HashMap, HashSet};
+use std::rc::Rc;
 
 use circuit::devices::{self, Kind};
 use circuit::electrical::Comparison as Quantity;
@@ -27,8 +28,10 @@ use circuit_rust_proto::ledare::{
     match_group::{Electrical, Geometry},
     module::Body,
 };
+use pdk_rust_proto::ledare::Pdk;
 
 use crate::Raised;
+use crate::allocation::{self, Sizing};
 use crate::calibration::{Calibrated, OperatingPoint, PassiveUnit, Units};
 use crate::cards::Card;
 use crate::compare::{self, Mirrors};
@@ -595,14 +598,21 @@ fn unspread(unit: &PassiveUnit) -> String {
     )
 }
 
+/// Attributed schematic device terminals and identical card count sharing their
+/// combined current (`amperes / copies`) for one extracted card terminal on a net.
+struct TerminalAllocation {
+    members: Vec<(String, &'static str)>,
+    copies: usize,
+}
+
 /// A terminal on a net of the extracted netlist: the schematic device's
-/// name, `M1a+M1b` for devices in parallel, its representative label, each
-/// matched schematic device's name and own label on this net (in device-name
-/// order), and its node.
+/// name, `M1a+M1b` for devices in parallel, its representative label, its
+/// attributed schematic device(s) and share of their current (or the reason
+/// attribution failed, raised when drops solve this net), and its node.
 struct OnNet {
     name: String,
     label: &'static str,
-    members: Vec<(String, &'static str)>,
+    allocation: Result<TerminalAllocation, Rc<str>>,
     node: String,
 }
 
@@ -613,8 +623,8 @@ struct Context<'a> {
     devices: HashMap<&'a str, &'a Device>,
     ports: HashSet<&'a str>,
     mirrors: Mirrors,
-    copies: HashMap<String, usize>,
     terminals: HashMap<String, Vec<OnNet>>,
+    net_errors: HashMap<String, Rc<str>>,
     capacitances: HashMap<BTreeSet<String>, f64>,
     networks: HashMap<String, Vec<Resistor>>,
     calibrated: &'a Calibrated,
@@ -649,6 +659,9 @@ impl Context<'_> {
         net: &str,
         at: &OperatingPoint,
     ) -> Result<(&[OnNet], HashMap<String, f64>), Raised> {
+        if let Some(why) = self.net_errors.get(net) {
+            return Err(Raised::new(MIRROR_ERROR, format!("{net}: {why}")));
+        }
         let on_net = self
             .terminals
             .get(net)
@@ -660,11 +673,16 @@ impl Context<'_> {
                 )
             })?;
         // The current into the net at each node, in the order first met:
-        // what the devices' terminals there draw, each copy its share.
+        // what the devices' terminals there draw, each card taking an equal
+        // share of its own attributed schematic device(s)' simulated current.
         let mut injected: Vec<(&str, f64)> = Vec::new();
         let mut at_node: HashMap<&str, usize> = HashMap::new();
         for terminal in on_net {
-            let amperes = builtin_sum(terminal.members.iter().map(|(device, label)| {
+            let allocated = match &terminal.allocation {
+                Ok(allocated) => allocated,
+                Err(why) => return Err(Raised::new(MIRROR_ERROR, format!("{net}: {why}"))),
+            };
+            let amperes = builtin_sum(allocated.members.iter().map(|(device, label)| {
                 at.currents
                     .get(device)
                     .and_then(|terminals| terminals.get(*label))
@@ -675,7 +693,7 @@ impl Context<'_> {
                 injected.push((terminal.node.as_str(), 0.0));
                 injected.len() - 1
             });
-            injected[k].1 -= amperes / self.copies[&terminal.name] as f64;
+            injected[k].1 -= amperes / allocated.copies as f64;
         }
         let reference = if self.ports.contains(net) {
             net
@@ -1115,12 +1133,12 @@ fn passive_coupling(
 
 /// Compares the members of each matched group of `package`'s top module by
 /// its explicit electrical intents, in the extracted netlist's `cards`, on
-/// the nets that they share, at the readings' calibration `calibrated`;
-/// `cells` as for `compare::compare`.
+/// the nets that they share, at the readings' calibration `calibrated`,
+/// reading extracted card sizes and cell mappings from `pdk`.
 pub fn compare_groups(
     cards: &[Card<'_>],
     package: &Package,
-    cells: &HashMap<String, String>,
+    pdk: &Pdk,
     calibrated: &Calibrated,
 ) -> Result<Vec<GroupComparison>, Raised> {
     let found = groups(package)?;
@@ -1142,20 +1160,35 @@ pub fn compare_groups(
     let ports: HashSet<&str> = top.ports.iter().map(|p| p.name.as_str()).collect();
     let mirrors = Mirrors::of(package)?;
     let known = names::flat_nets(package)?;
-    let extracted = compare::extracted_terminals(cards, package, cells)?;
-    let mut copies: HashMap<String, usize> = HashMap::new();
+    let sizing = Sizing::of(pdk);
+    let extracted = compare::extracted_cards(cards, package, &sizing.extracted_cells)?;
+    let allocated = allocation::allocate_cards(&extracted, package, &sizing)?;
+    let mut seen: HashSet<String> = HashSet::new();
     let mut order: Vec<String> = Vec::new();
     let mut terminals: HashMap<String, Vec<OnNet>> = HashMap::new();
-    for (name, on_nets) in extracted {
-        *copies.entry(name.clone()).or_insert_with(|| {
-            order.push(name.clone());
-            0
-        }) += 1;
-        for terminal in on_nets {
+    for (card, card_alloc) in extracted.into_iter().zip(allocated.cards) {
+        if seen.insert(card.name.clone()) {
+            order.push(card.name.clone());
+        }
+        for terminal in card.terminals {
+            let allocation = match &card_alloc {
+                Ok(alloc) => {
+                    let members = terminal
+                        .members
+                        .into_iter()
+                        .filter(|(device, _)| alloc.members.contains(device))
+                        .collect();
+                    Ok(TerminalAllocation {
+                        members,
+                        copies: alloc.copies,
+                    })
+                }
+                Err(why) => Err(Rc::clone(why)),
+            };
             terminals.entry(terminal.net).or_default().push(OnNet {
-                name: name.clone(),
+                name: card.name.clone(),
                 label: terminal.label,
-                members: terminal.members,
+                allocation,
                 node: terminal.node,
             });
         }
@@ -1170,8 +1203,8 @@ pub fn compare_groups(
         devices,
         ports,
         mirrors,
-        copies,
         terminals,
+        net_errors: allocated.net_errors,
         capacitances,
         networks,
         calibrated,

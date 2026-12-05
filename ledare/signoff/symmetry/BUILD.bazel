@@ -93,6 +93,7 @@ buffa_rust_library(
 rust_library(
     name = "symmetry_rust",
     srcs = [
+        "allocation.rs",
         "calibration.rs",
         "cards.rs",
         "compare.rs",
@@ -322,6 +323,7 @@ rust_binary(
         ":symmetry_rust",
         "//ledare:build_decode_rust",
         "//ledare/circuit:circuit_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
         "@crates//:buffa",
     ],
 )

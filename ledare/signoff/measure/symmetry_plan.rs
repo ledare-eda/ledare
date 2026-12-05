@@ -29,7 +29,7 @@
 //! the crate `signoff_measure`'s `PoolIdentity`), an empty pool's too; the
 //! calibration's own plan, as the Python bound it (`identity_digest`).
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 
 use buffa::{EnumValue, Message, MessageField};
 use calibration_rust_proto::ledare::calibration_batch::Difference;
@@ -321,8 +321,6 @@ pub struct Calibration {
     pub estimated: Vec<EstimatePart>,
     pub declined: BTreeSet<String>,
     pub overrides: BTreeMap<String, f64>,
-    /// The PDK's extracted cells (eda.py's `extracted_cells`).
-    pub cells: HashMap<String, String>,
     /// The pool's identity, its plans' `Preparation.identity`.
     pub identity: String,
     pub catalog: Catalog,
@@ -477,7 +475,6 @@ impl Calibration {
             ..Default::default()
         });
         let mut found = Calibration {
-            cells: report::extracted_cells(&pdk),
             pdk,
             package,
             spice,
@@ -617,7 +614,7 @@ impl Calibration {
         let readings = self.readings(operating)?;
         let overridden: BTreeSet<String> = self.overrides.keys().cloned().collect();
         for request in
-            report::plan_calibrations(&self.package, &self.cells, &readings).map_err(of_symmetry)?
+            report::plan_calibrations(&self.package, &self.pdk, &readings).map_err(of_symmetry)?
         {
             found.calibrations.push(match request {
                 Request::Sigma { unit, amperes } => Requested {

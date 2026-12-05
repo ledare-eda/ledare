@@ -7,7 +7,7 @@
 //! report keeps the shortfalls of alone (group_comparisons.py).
 //!
 //!     group_lines <readings> <circuit> [<extracted cell>=<cell> ...]
-//!         [--calibration=<path>]
+//!         [--descriptor=<path>] [--calibration=<path>]
 //!
 //! With `--calibration`, a CalibrationAsked (calibration_asked.proto) of
 //! readings built in process, the calibration is its answers, as the
@@ -29,7 +29,6 @@
 //! ~<limit>` line per member comparison, in their order, or `ERR <class>
 //! <words>`; a `~` marks a figure's bits.
 
-use std::collections::HashMap;
 use std::process::ExitCode;
 use std::rc::Rc;
 
@@ -37,6 +36,7 @@ use buffa::Message;
 use calibration_asked_rust_proto::ledare::CalibrationAsked;
 use calibration_asked_rust_proto::ledare::calibration_asked::request;
 use circuit_rust_proto::ledare::Package;
+use pdk_rust_proto::ledare::{CapacitorClass, Pdk};
 use signoff_symmetry::calibration::{Asked, Asking, InProcess, PassiveUnit};
 use signoff_symmetry::{calibration, cards, compare, groups};
 use symmetry_readings_rust_proto::ledare::SymmetryReadings;
@@ -83,17 +83,22 @@ fn answers(asked: &CalibrationAsked) -> Result<Vec<Asked>, String> {
 }
 
 /// The lines of `compare_groups` for the readings at
-/// `readings` and the circuit at `circuit`, `cells` the PDK's extracted
-/// cells, at the readings' calibration, or at the answers at `asked`.
+/// `readings` and the circuit at `circuit`, with the PDK at `descriptor`
+/// (or fallback `<extracted cell>=<cell>` arguments), at the readings'
+/// calibration, or at the answers at `asked`.
 fn answered(
     readings: &str,
     circuit: &str,
     cells: &[String],
+    descriptor: Option<&str>,
     asked: Option<&str>,
 ) -> Result<Vec<String>, String> {
     let readings: SymmetryReadings = decoded(readings)?;
     let package: Package = decoded(circuit)?;
-    let cells = cells_of(cells)?;
+    let pdk: Pdk = match descriptor {
+        Some(path) => decoded(path)?,
+        None => pdk_of_cells(cells)?,
+    };
     let netlist = readings.netlist.as_option().cloned().unwrap_or_default();
     let read = cards::cards(&netlist);
     let bits = |value: f64| format!("~{:016x}", value.to_bits());
@@ -110,7 +115,7 @@ fn answered(
         None => calibration::calibrated(&readings),
     };
     let found = calibrated
-        .and_then(|calibrated| groups::compare_groups(&read, &package, &cells, &calibrated));
+        .and_then(|calibrated| groups::compare_groups(&read, &package, &pdk, &calibrated));
     match found {
         Ok(found) => {
             for group in &found {
@@ -152,16 +157,25 @@ fn answered(
     Ok(lines)
 }
 
-/// The PDK's extracted cells, of `<extracted cell>=<cell>` arguments.
-fn cells_of(cells: &[String]) -> Result<HashMap<String, String>, String> {
-    cells
+/// Fallback PDK carrying only `<extracted cell>=<cell>` mappings when
+/// `--descriptor` is omitted.
+fn pdk_of_cells(cells: &[String]) -> Result<Pdk, String> {
+    let capacitor_classes = cells
         .iter()
         .map(|cell| {
             cell.split_once('=')
-                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .map(|(extracted_cell, cell)| CapacitorClass {
+                    extracted_cell: extracted_cell.to_string(),
+                    cell: cell.to_string(),
+                    ..Default::default()
+                })
                 .ok_or_else(|| format!("{cell} isn't <extracted cell>=<cell>"))
         })
-        .collect()
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(Pdk {
+        capacitor_classes,
+        ..Default::default()
+    })
 }
 
 /// The lines of `compare::flat_mirror` for the circuit at `circuit`.
@@ -199,17 +213,20 @@ fn main() -> ExitCode {
     let asked = args
         .iter()
         .find_map(|arg| arg.strip_prefix("--calibration="));
+    let descriptor = args
+        .iter()
+        .find_map(|arg| arg.strip_prefix("--descriptor="));
     let positional: Vec<String> = args
         .iter()
-        .filter(|arg| !arg.starts_with("--calibration="))
+        .filter(|arg| !arg.starts_with("--calibration=") && !arg.starts_with("--descriptor="))
         .cloned()
         .collect();
     let found = match positional.as_slice() {
-        [readings, circuit, cells @ ..] => answered(readings, circuit, cells, asked),
+        [readings, circuit, cells @ ..] => answered(readings, circuit, cells, descriptor, asked),
         _ => {
             eprintln!(
                 "usage: group_lines <readings> <circuit> [<extracted cell>=<cell> ...] \
-                 [--calibration=<path>], or group_lines --flat-mirror <circuit>"
+                 [--descriptor=<path>] [--calibration=<path>], or group_lines --flat-mirror <circuit>"
             );
             return ExitCode::from(2);
         }

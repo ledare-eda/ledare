@@ -1,0 +1,32 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+// Parameters of Ledare's fixture exercising per-device current attribution
+// in the symmetry test's drops for two resistors of different lengths in
+// parallel on a net shared by a matched MOSFET pair.
+
+edition = "2023";
+
+package ledare.tests.parallel_resistor_drops_test;
+
+import "ledare/parameters.proto";
+import "ledare/units.proto";
+
+message ResLeafParameters {
+  // The resistor's strip width and length.
+  ledare.Length w = 1 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Length l = 2 [features.field_presence = LEGACY_REQUIRED];
+}
+
+message ParallelResistorDropsParameters {
+  // The matched MOSFET pair's gate width and length.
+  ledare.Length w = 1 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Length l = 2 [features.field_presence = LEGACY_REQUIRED];
+  ResLeafParameters short_res = 3 [features.field_presence = LEGACY_REQUIRED];
+  ResLeafParameters long_res = 4 [features.field_presence = LEGACY_REQUIRED];
+}
+
+message ParallelResistorDropsRequirements {
+  // Operating lifetime for voltage, resistor-current, and EM signoff checks.
+  ledare.Lifetime lifetime = 1;
+}

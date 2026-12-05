@@ -6,10 +6,14 @@
 //! the same inputs, the bytes and words by Python's own (scratch's
 //! keys_16h3b.py).
 
-use buffa::Message as _;
+use buffa::{Message as _, MessageField};
 use circuit_rust_proto::ledare::{
-    Connection, Instance, Intent, Module, Netlist as Circuit, PdkCapacitor, PdkResistor, Polarity,
-    Port, SymmetryPair, intent, match_group,
+    Connection, Instance, Intent, Module, Netlist as Circuit, PdkCapacitor, PdkDiode, PdkResistor,
+    Polarity, Port, SymmetryPair, intent, match_group,
+};
+use pdk_rust_proto::ledare::{
+    CapacitorClass, DeviceClass, DiodeClass, DiodeSpice, MosfetCell, ResistorClass, Simulation,
+    SpiceGeometry,
 };
 use symmetry_readings_rust_proto::ledare::SymmetryReadings;
 use symmetry_readings_rust_proto::ledare::symmetry_readings::{
@@ -344,7 +348,7 @@ fn a_pair_s_group_is_compared_as_mirror_py_compares_it() {
     let found = compare_groups(
         &cards(&read),
         &pair(&[&["M2", "M1"], &["X1"]]),
-        &HashMap::new(),
+        &Pdk::default(),
         &uncalibrated,
     )
     .unwrap();
@@ -399,7 +403,7 @@ fn a_pair_s_group_is_compared_as_mirror_py_compares_it() {
     let found = compare_groups(
         &cards(&read),
         &pair(&[&["M1", "M2"]]),
-        &HashMap::new(),
+        &Pdk::default(),
         &calibrated,
     )
     .unwrap();
@@ -433,7 +437,7 @@ fn a_pair_s_group_is_compared_as_mirror_py_compares_it() {
     let refused = compare_groups(
         &cards(&read),
         &pair(&[&["M1", "M2"]]),
-        &HashMap::new(),
+        &Pdk::default(),
         &off,
     )
     .unwrap_err();
@@ -466,7 +470,10 @@ fn a_member_s_mean_on_a_net_is_numpy_s() {
         .map(|k| OnNet {
             name: "M1".to_string(),
             label: "s",
-            members: vec![("M1".to_string(), "s")],
+            allocation: Ok(TerminalAllocation {
+                members: vec![("M1".to_string(), "s")],
+                copies: 1,
+            }),
             node: format!("n{k}"),
         })
         .collect();
@@ -573,7 +580,7 @@ fn drops_of(
     let found = compare_groups(
         &cards(&netlist),
         &package,
-        &HashMap::new(),
+        &Pdk::default(),
         &calibrated_at(&names, amperes, per_finger),
     )?;
     Ok(found[0].rules[0].clone())
@@ -792,7 +799,7 @@ fn tail_drops(
         ..Default::default()
     };
     let read = netlist_of(lines);
-    let found = compare_groups(&cards(&read), &package, &HashMap::new(), &calibrated).unwrap();
+    let found = compare_groups(&cards(&read), &package, &Pdk::default(), &calibrated).unwrap();
     found[0].rules[0].comparisons[0].clone()
 }
 
@@ -1021,5 +1028,1230 @@ fn back_to_back_parallel_capacitors_with_dc_leakage_add_currents() {
     assert!(
         (found.value - (-10e-3)).abs() < 1e-12 && (found.other_value - 10e-3).abs() < 1e-12,
         "{found:?}"
+    );
+}
+
+fn gf180_pdk() -> Pdk {
+    Pdk {
+        name: "gf180mcuD".into(),
+        simulation: MessageField::some(Simulation {
+            length_unit_m: 1.0,
+            ..Default::default()
+        }),
+        device_classes: vec![DeviceClass {
+            name: "core".into(),
+            nmos: MessageField::some(MosfetCell {
+                cell: "nfet_03v3".into(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        resistor_classes: vec![ResistorClass {
+            name: "poly_high".into(),
+            cell: "ppolyf_u_1k".into(),
+            spice: MessageField::some(SpiceGeometry {
+                width: "r_width".into(),
+                length: "r_length".into(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        capacitor_classes: vec![CapacitorClass {
+            name: "mim".into(),
+            // Matches pdks/gf180mcuD/gf180mcuD.txtpb: schematic cell is
+            // `cap_mim_2f0fF` and Magic extracts `cap_mim_2f0_m4m5_noshield`.
+            cell: "cap_mim_2f0fF".into(),
+            extracted_cell: "cap_mim_2f0_m4m5_noshield".into(),
+            spice: MessageField::some(SpiceGeometry {
+                width: "c_width".into(),
+                length: "c_length".into(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        diode_classes: vec![DiodeClass {
+            name: "ndiode".into(),
+            cell: "diode_nd2ps_03v3".into(),
+            spice: MessageField::some(DiodeSpice {
+                area: "area".into(),
+                perimeter: "pj".into(),
+                extracted_area_factor: 1,
+                extracted_perimeter_factor: 1,
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        ..Default::default()
+    }
+}
+
+fn sky130_pdk() -> Pdk {
+    Pdk {
+        name: "sky130A".into(),
+        simulation: MessageField::some(Simulation {
+            length_unit_m: 1e-6,
+            ..Default::default()
+        }),
+        device_classes: vec![DeviceClass {
+            name: "core".into(),
+            nmos: MessageField::some(MosfetCell {
+                cell: "sky130_fd_pr__nfet_01v8".into(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        resistor_classes: vec![ResistorClass {
+            name: "poly_high".into(),
+            cell: "sky130_fd_pr__res_high_po_0p35".into(),
+            fixed_width_nm: 350,
+            spice: MessageField::some(SpiceGeometry {
+                width: String::new(),
+                length: "l".into(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        ..Default::default()
+    }
+}
+
+fn sized_mosfet(
+    name: &str,
+    d: &str,
+    g: &str,
+    s: &str,
+    cell: &str,
+    width_nm: i64,
+    length_nm: i64,
+) -> Device {
+    Device {
+        name: name.to_string(),
+        kind: Some(device::Kind::Mosfet(Box::new(Mosfet {
+            d: d.into(),
+            g: g.into(),
+            s: s.into(),
+            b: "vss".into(),
+            cell: cell.into(),
+            finger_width_nm: width_nm,
+            length_nm,
+            fingers: 1,
+            multiplier: 1,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+fn sized_resistor(
+    name: &str,
+    [a, b, body]: [&str; 3],
+    cell: &str,
+    width_nm: i64,
+    length_nm: i64,
+    multiplier: i32,
+) -> Device {
+    Device {
+        name: name.to_string(),
+        kind: Some(device::Kind::PdkResistor(Box::new(PdkResistor {
+            a: a.into(),
+            b: b.into(),
+            body: body.into(),
+            cell: cell.into(),
+            width_nm,
+            length_nm,
+            multiplier,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+fn sized_capacitor(
+    name: &str,
+    a: &str,
+    b: &str,
+    cell: &str,
+    width_nm: i64,
+    length_nm: i64,
+    multiplier: i32,
+) -> Device {
+    Device {
+        name: name.to_string(),
+        kind: Some(device::Kind::PdkCapacitor(Box::new(PdkCapacitor {
+            a: a.into(),
+            b: b.into(),
+            cell: cell.into(),
+            width_nm,
+            length_nm,
+            multiplier,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+fn sized_diode(name: &str, a: &str, c: &str, cell: &str, width_nm: i64, length_nm: i64) -> Device {
+    Device {
+        name: name.to_string(),
+        kind: Some(device::Kind::PdkDiode(Box::new(PdkDiode {
+            a: a.into(),
+            c: c.into(),
+            cell: cell.into(),
+            width_nm,
+            length_nm,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+/// Runs `compare_groups` on a matched MOSFET pair `M1`/`M2` sharing `tail`
+/// with `pdk`, `extra_devices`, extracted `lines`, pair bias `pair_i`, and
+/// `extra_currents`, returning the `tail` drop comparison or error.
+fn pdk_tail_drops(
+    pdk: &Pdk,
+    tail_is_port: bool,
+    extra_devices: Vec<Device>,
+    lines: &[&str],
+    pair_i: f64,
+    extra_currents: &[(&str, &[(&str, f64)])],
+) -> Result<MemberComparison, Raised> {
+    let nmos_cell = pdk.device_classes[0].nmos.cell.as_str();
+    let nets = ["inp", "inn", "outp", "outn", "tail", "vss"];
+    let ports: Vec<Port> = nets
+        .iter()
+        .filter(|&&n| tail_is_port || n != "tail")
+        .map(|n| Port {
+            name: n.to_string(),
+            ..Default::default()
+        })
+        .collect();
+    let mut devices = vec![
+        sized_mosfet("M1", "outp", "inp", "tail", nmos_cell, 2000, 1000),
+        sized_mosfet("M2", "outn", "inn", "tail", nmos_cell, 2000, 1000),
+    ];
+    devices.extend(extra_devices);
+    let package = Package {
+        top: "top".into(),
+        modules: vec![Module {
+            name: "top".into(),
+            ports,
+            body: Some(Body::Netlist(Box::new(Circuit {
+                nets: nets.iter().map(|n| n.to_string()).collect(),
+                devices,
+                intents: vec![intent(intent::Kind::Match(Box::new(MatchGroup {
+                    members: vec!["M1".into(), "M2".into()],
+                    electrical: vec![match_group::Electrical::WIRING_DROP_MATCH.into()],
+                    ..Default::default()
+                })))],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mut currents: calibration::ByTerminal = [
+        (
+            "M1".to_string(),
+            [("d".to_string(), pair_i), ("s".to_string(), -pair_i)].into(),
+        ),
+        (
+            "M2".to_string(),
+            [("d".to_string(), pair_i), ("s".to_string(), -pair_i)].into(),
+        ),
+    ]
+    .into();
+    for &(device, terminals) in extra_currents {
+        currents.insert(
+            device.to_string(),
+            terminals.iter().map(|&(t, v)| (t.to_string(), v)).collect(),
+        );
+    }
+    let sigma_key = Mosfet {
+        cell: nmos_cell.into(),
+        finger_width_nm: 2000,
+        length_nm: 1000,
+        fingers: 1,
+        multiplier: 1,
+        ..Default::default()
+    }
+    .encode_to_vec();
+    let calibrated = Calibrated {
+        operating: Some(OperatingPoint::new(
+            currents,
+            Default::default(),
+            vec![(sigma_key, pair_i, 2e-3)],
+        )),
+        without: UNMEASURED.to_string(),
+        ..Default::default()
+    };
+    let read = netlist_of(lines);
+    let found = compare_groups(&cards(&read), &package, pdk, &calibrated)?;
+    Ok(found[0].rules[0].comparisons[0].clone())
+}
+
+#[test]
+fn parallel_resistors_of_different_sizes_take_their_own_currents() {
+    let gf = gf180_pdk();
+    // R1 (1u x 10u, a=tail, b=vss) carries 1 mA; R2 (2u x 10u, swapped ends
+    // a=vss, b=tail) carries 2 mA. With M1/M2 sourcing 1 mA each into tail
+    // over 10 ohm branches:
+    //   tail.m1: +1 mA (M1.s) - 1 mA (R1.a) =  0 mA ->   0 mV
+    //   tail.m2: +1 mA (M2.s) - 2 mA (R2.b) = -1 mA -> -10 mV
+    // Equal shares would give -5 mV at both nodes and hide the 10 mV mismatch.
+    let gf_swapped = pdk_tail_drops(
+        &gf,
+        true,
+        vec![
+            sized_resistor("R1", ["tail", "vss", "vss"], "ppolyf_u_1k", 1000, 10000, 1),
+            sized_resistor("R2", ["vss", "tail", "vss"], "ppolyf_u_1k", 2000, 10000, 1),
+        ],
+        &[
+            "XM1 outp inp tail.m1 vss nfet_03v3 w=2u l=1u",
+            "XM2 outn inn tail.m2 vss nfet_03v3 w=2u l=1u",
+            "XR1 tail.m1 vss vss ppolyf_u_1k r_width=1u r_length=10u",
+            "XR2 vss tail.m2 vss ppolyf_u_1k r_width=2u r_length=10u",
+            "R_m1 tail tail.m1 10",
+            "R_m2 tail tail.m2 10",
+        ],
+        1e-3,
+        &[
+            ("R1", &[("a", 1e-3), ("b", -1e-3)]),
+            ("R2", &[("a", -2e-3), ("b", 2e-3)]),
+        ],
+    )
+    .unwrap();
+    assert!(
+        gf_swapped.value.abs() < 1e-12 && (gf_swapped.other_value - (-10e-3)).abs() < 1e-12,
+        "{gf_swapped:?}"
+    );
+
+    // Multi-unit R1 (2 x 1u x 10u, 2 mA total -> 1 mA/card at tail.m1) in
+    // parallel with larger R2 (1 x 4u x 10u, 4 mA at tail.m2):
+    //   tail.m1: +1 mA - 2*(2 mA/2) = -1 mA -> -10 mV
+    //   tail.m2: +1 mA - 4 mA       = -3 mA -> -30 mV
+    let gf_multi = pdk_tail_drops(
+        &gf,
+        true,
+        vec![
+            sized_resistor("R1", ["tail", "vss", "vss"], "ppolyf_u_1k", 1000, 10000, 2),
+            sized_resistor("R2", ["tail", "vss", "vss"], "ppolyf_u_1k", 4000, 10000, 1),
+        ],
+        &[
+            "XM1 outp inp tail.m1 vss nfet_03v3 w=2u l=1u",
+            "XM2 outn inn tail.m2 vss nfet_03v3 w=2u l=1u",
+            "XR1a tail.m1 vss vss ppolyf_u_1k r_width=1u r_length=10u",
+            "XR1b tail.m1 vss vss ppolyf_u_1k r_width=1u r_length=10u",
+            "XR2 tail.m2 vss vss ppolyf_u_1k r_width=4u r_length=10u",
+            "R_m1 tail tail.m1 10",
+            "R_m2 tail tail.m2 10",
+        ],
+        1e-3,
+        &[
+            ("R1", &[("a", 2e-3), ("b", -2e-3)]),
+            ("R2", &[("a", 4e-3), ("b", -4e-3)]),
+        ],
+    )
+    .unwrap();
+    assert!(
+        (gf_multi.value - (-10e-3)).abs() < 1e-12
+            && (gf_multi.other_value - (-30e-3)).abs() < 1e-12,
+        "{gf_multi:?}"
+    );
+
+    // SKY130 fixed-width poly_high resistors (width fixed at 350 nm, no w=
+    // parameter on extracted cards, length_unit_m = 1e-6):
+    // R1 (l=10 um, 2 mA) at tail.m1 and R2 (l=20 um, 1 mA) at tail.m2:
+    //   tail.m1: +1 mA - 2 mA = -1 mA -> -10 mV
+    //   tail.m2: +1 mA - 1 mA =  0 mA ->   0 mV
+    let sky = sky130_pdk();
+    let sky_fixed = pdk_tail_drops(
+        &sky,
+        true,
+        vec![
+            sized_resistor(
+                "R1",
+                ["tail", "vss", "vss"],
+                "sky130_fd_pr__res_high_po_0p35",
+                350,
+                10000,
+                1,
+            ),
+            sized_resistor(
+                "R2",
+                ["tail", "vss", "vss"],
+                "sky130_fd_pr__res_high_po_0p35",
+                350,
+                20000,
+                1,
+            ),
+        ],
+        &[
+            "XM1 outp inp tail.m1 vss sky130_fd_pr__nfet_01v8 w=2 l=1",
+            "XM2 outn inn tail.m2 vss sky130_fd_pr__nfet_01v8 w=2 l=1",
+            "XR1 tail.m1 vss vss sky130_fd_pr__res_high_po_0p35 l=10",
+            "XR2 tail.m2 vss vss sky130_fd_pr__res_high_po_0p35 l=20",
+            "R_m1 tail tail.m1 10",
+            "R_m2 tail tail.m2 10",
+        ],
+        1e-3,
+        &[
+            ("R1", &[("a", 2e-3), ("b", -2e-3)]),
+            ("R2", &[("a", 1e-3), ("b", -1e-3)]),
+        ],
+    )
+    .unwrap();
+    assert!(
+        (sky_fixed.value - (-10e-3)).abs() < 1e-12 && sky_fixed.other_value.abs() < 1e-12,
+        "{sky_fixed:?}"
+    );
+
+    // Unpinned internal net: M1 (+1 mA) and R1 (-0.5 mA) at tail.m1 (ref 0 V),
+    // M2 (+1 mA) and R2 (-1.5 mA) at tail.m2, bridged by 10 ohm -> 0.5 mA flows
+    // from tail.m1 to tail.m2, so V(tail.m2) = -5 mV.
+    let unpinned = pdk_tail_drops(
+        &gf,
+        false,
+        vec![
+            sized_resistor("R1", ["tail", "vss", "vss"], "ppolyf_u_1k", 1000, 10000, 1),
+            sized_resistor("R2", ["tail", "vss", "vss"], "ppolyf_u_1k", 3000, 10000, 1),
+        ],
+        &[
+            "XM1 outp inp tail.m1 vss nfet_03v3 w=2u l=1u",
+            "XM2 outn inn tail.m2 vss nfet_03v3 w=2u l=1u",
+            "XR1 tail.m1 vss vss ppolyf_u_1k r_width=1u r_length=10u",
+            "XR2 tail.m2 vss vss ppolyf_u_1k r_width=3u r_length=10u",
+            "R_bridge tail.m1 tail.m2 10",
+        ],
+        1e-3,
+        &[
+            ("R1", &[("a", 0.5e-3), ("b", -0.5e-3)]),
+            ("R2", &[("a", 1.5e-3), ("b", -1.5e-3)]),
+        ],
+    )
+    .unwrap();
+    assert!(
+        unpinned.value.abs() < 1e-12 && (unpinned.other_value - (-5e-3)).abs() < 1e-12,
+        "{unpinned:?}"
+    );
+}
+
+#[test]
+fn parallel_gf180_mim_capacitors_of_different_sizes_take_their_own_leak_currents() {
+    let gf = gf180_pdk();
+    // gf180mcuD MIM capacitors carry area-proportional DC leakage through r_leak:
+    // C1 (5u x 5u = 25 um^2) leaks 1 nA; C2 (10u x 10u = 100 um^2) leaks 4 nA.
+    // On 1 kOhm branches from pinned tail, with M1/M2 sourcing 1 uA each:
+    //   tail.m1: 1 kOhm * (1 uA - 1 nA) = 999 uV
+    //   tail.m2: 1 kOhm * (1 uA - 4 nA) = 996 uV
+    // Equal shares would credit 2.5 nA to each card (997.5 uV at both nodes).
+    let same_order = pdk_tail_drops(
+        &gf,
+        true,
+        vec![
+            sized_capacitor("C1", "tail", "vss", "cap_mim_2f0fF", 5000, 5000, 1),
+            sized_capacitor("C2", "tail", "vss", "cap_mim_2f0fF", 10000, 10000, 1),
+        ],
+        &[
+            "XM1 outp inp tail.m1 vss nfet_03v3 w=2u l=1u",
+            "XM2 outn inn tail.m2 vss nfet_03v3 w=2u l=1u",
+            "XC1 tail.m1 vss cap_mim_2f0_m4m5_noshield c_width=5u c_length=5u",
+            "XC2 tail.m2 vss cap_mim_2f0_m4m5_noshield c_width=10u c_length=10u",
+            "R_m1 tail tail.m1 1000",
+            "R_m2 tail tail.m2 1000",
+        ],
+        1e-6,
+        &[
+            ("C1", &[("a", 1e-9), ("b", -1e-9)]),
+            ("C2", &[("a", 4e-9), ("b", -4e-9)]),
+        ],
+    )
+    .unwrap();
+    assert!(
+        (same_order.value - 999e-6).abs() < 1e-12
+            && (same_order.other_value - 996e-6).abs() < 1e-12,
+        "{same_order:?}"
+    );
+
+    // Back-to-back MIM capacitors of different sizes (C1 a=tail, b=vss; C2
+    // a=vss, b=tail): each card matches its own plate order and size.
+    let back_to_back = pdk_tail_drops(
+        &gf,
+        true,
+        vec![
+            sized_capacitor("C1", "tail", "vss", "cap_mim_2f0fF", 5000, 5000, 1),
+            sized_capacitor("C2", "vss", "tail", "cap_mim_2f0fF", 10000, 10000, 1),
+        ],
+        &[
+            "XM1 outp inp tail.m1 vss nfet_03v3 w=2u l=1u",
+            "XM2 outn inn tail.m2 vss nfet_03v3 w=2u l=1u",
+            "XC1 tail.m1 vss cap_mim_2f0_m4m5_noshield c_width=5u c_length=5u",
+            "XC2 vss tail.m2 cap_mim_2f0_m4m5_noshield c_width=10u c_length=10u",
+            "R_m1 tail tail.m1 1000",
+            "R_m2 tail tail.m2 1000",
+        ],
+        1e-6,
+        &[
+            ("C1", &[("a", 1e-9), ("b", -1e-9)]),
+            ("C2", &[("a", -4e-9), ("b", 4e-9)]),
+        ],
+    )
+    .unwrap();
+    assert!(
+        (back_to_back.value - 999e-6).abs() < 1e-12
+            && (back_to_back.other_value - 996e-6).abs() < 1e-12,
+        "{back_to_back:?}"
+    );
+
+    // Back-to-back MIM capacitors of the same size are still distinguished by
+    // their ordered plates (top vs bottom): XC1 gets C1.a (1 nA), XC2 gets C2.b (3 nA).
+    let same_size_flipped = pdk_tail_drops(
+        &gf,
+        true,
+        vec![
+            sized_capacitor("C1", "tail", "vss", "cap_mim_2f0fF", 5000, 5000, 1),
+            sized_capacitor("C2", "vss", "tail", "cap_mim_2f0fF", 5000, 5000, 1),
+        ],
+        &[
+            "XM1 outp inp tail.m1 vss nfet_03v3 w=2u l=1u",
+            "XM2 outn inn tail.m2 vss nfet_03v3 w=2u l=1u",
+            "XC1 tail.m1 vss cap_mim_2f0_m4m5_noshield c_width=5u c_length=5u",
+            "XC2 vss tail.m2 cap_mim_2f0_m4m5_noshield c_width=5u c_length=5u",
+            "R_m1 tail tail.m1 1000",
+            "R_m2 tail tail.m2 1000",
+        ],
+        1e-6,
+        &[
+            ("C1", &[("a", 1e-9), ("b", -1e-9)]),
+            ("C2", &[("a", -3e-9), ("b", 3e-9)]),
+        ],
+    )
+    .unwrap();
+    assert!(
+        (same_size_flipped.value - 999e-6).abs() < 1e-12
+            && (same_size_flipped.other_value - 997e-6).abs() < 1e-12,
+        "{same_size_flipped:?}"
+    );
+}
+
+#[test]
+fn single_member_unequal_passive_cards_are_refused() {
+    let gf = gf180_pdk();
+    let expect_refused = |res: Result<MemberComparison, Raised>| {
+        let err = res.expect_err("unequal cards of one passive must be refused");
+        assert_eq!(err.class, MIRROR_ERROR, "{err:?}");
+        assert!(
+            err.words.contains(
+                "model-based current splitting across unequal cards of one device isn't supported"
+            ),
+            "{err:?}"
+        );
+    };
+
+    // One resistor R1 extracted with two differing card sizes (1u x 10u and 3u x 10u).
+    expect_refused(pdk_tail_drops(
+        &gf,
+        true,
+        vec![sized_resistor(
+            "R1",
+            ["tail", "vss", "vss"],
+            "ppolyf_u_1k",
+            1000,
+            10000,
+            2,
+        )],
+        &[
+            "XM1 outp inp tail.m1 vss nfet_03v3 w=2u l=1u",
+            "XM2 outn inn tail.m2 vss nfet_03v3 w=2u l=1u",
+            "XR1a tail.m1 vss vss ppolyf_u_1k r_width=1u r_length=10u",
+            "XR1b tail.m2 vss vss ppolyf_u_1k r_width=3u r_length=10u",
+            "R_m1 tail tail.m1 10",
+            "R_m2 tail tail.m2 10",
+        ],
+        1e-3,
+        &[("R1", &[("a", 4e-3), ("b", -4e-3)])],
+    ));
+
+    // One MIM capacitor C1 extracted with two differing card sizes (5u x 5u and 10u x 10u).
+    expect_refused(pdk_tail_drops(
+        &gf,
+        true,
+        vec![sized_capacitor(
+            "C1",
+            "tail",
+            "vss",
+            "cap_mim_2f0fF",
+            5000,
+            5000,
+            2,
+        )],
+        &[
+            "XM1 outp inp tail.m1 vss nfet_03v3 w=2u l=1u",
+            "XM2 outn inn tail.m2 vss nfet_03v3 w=2u l=1u",
+            "XC1a tail.m1 vss cap_mim_2f0_m4m5_noshield c_width=5u c_length=5u",
+            "XC1b tail.m2 vss cap_mim_2f0_m4m5_noshield c_width=10u c_length=10u",
+            "R_m1 tail tail.m1 1000",
+            "R_m2 tail tail.m2 1000",
+        ],
+        1e-6,
+        &[("C1", &[("a", 5e-9), ("b", -5e-9)])],
+    ));
+}
+
+#[test]
+fn mosfets_and_diodes_keep_prior_allocation() {
+    let gf = gf180_pdk();
+    // Parallel MOSFETs of different sizes keep the prior equal-share allocation
+    // unchanged (total 4 mA / 2 cards = 2 mA each -> net -1 mA -> -10 mV each).
+    let mos = pdk_tail_drops(
+        &gf,
+        true,
+        vec![
+            sized_mosfet("M3", "tail", "tail", "vss", "nfet_03v3", 2000, 1000),
+            sized_mosfet("M4", "tail", "tail", "vss", "nfet_03v3", 6000, 1000),
+        ],
+        &[
+            "XM1 outp inp tail.m1 vss nfet_03v3 w=2u l=1u",
+            "XM2 outn inn tail.m2 vss nfet_03v3 w=2u l=1u",
+            "XM3 tail.m1 tail.m1 vss vss nfet_03v3 w=2u l=1u",
+            "XM4 tail.m2 tail.m2 vss vss nfet_03v3 w=6u l=1u",
+            "R_m1 tail tail.m1 10",
+            "R_m2 tail tail.m2 10",
+        ],
+        1e-3,
+        &[
+            ("M3", &[("d", 1e-3), ("g", 0.0), ("s", -1e-3)]),
+            ("M4", &[("d", 3e-3), ("g", 0.0), ("s", -3e-3)]),
+        ],
+    )
+    .unwrap();
+    assert!(
+        (mos.value - (-10e-3)).abs() < 1e-12 && (mos.other_value - (-10e-3)).abs() < 1e-12,
+        "{mos:?}"
+    );
+
+    // Parallel diodes of different sizes also keep the prior equal-share
+    // allocation unchanged (total 4 mA / 2 cards = 2 mA each -> -10 mV each).
+    let dio = pdk_tail_drops(
+        &gf,
+        true,
+        vec![
+            sized_diode("D1", "tail", "vss", "diode_nd2ps_03v3", 1000, 1000),
+            sized_diode("D2", "tail", "vss", "diode_nd2ps_03v3", 3000, 1000),
+        ],
+        &[
+            "XM1 outp inp tail.m1 vss nfet_03v3 w=2u l=1u",
+            "XM2 outn inn tail.m2 vss nfet_03v3 w=2u l=1u",
+            "D1 tail.m1 vss diode_nd2ps_03v3 area=1p pj=4u",
+            "D2 tail.m2 vss diode_nd2ps_03v3 area=3p pj=8u",
+            "R_m1 tail tail.m1 10",
+            "R_m2 tail tail.m2 10",
+        ],
+        1e-3,
+        &[
+            ("D1", &[("a", 1e-3), ("c", -1e-3)]),
+            ("D2", &[("a", 3e-3), ("c", -3e-3)]),
+        ],
+    )
+    .unwrap();
+    assert!(
+        (dio.value - (-10e-3)).abs() < 1e-12 && (dio.other_value - (-10e-3)).abs() < 1e-12,
+        "{dio:?}"
+    );
+}
+
+#[test]
+fn cards_of_one_size_keep_exact_equal_shares() {
+    let gf = gf180_pdk();
+    // 0.01 A over 3 cards: `0.01 / 3.0` and `0.01 * (1.0 / 3.0)` differ by 1 ULP,
+    // so asserting bit equality against a direct `0.01 / 3.0` reference over a
+    // 1-ohm branch catches any reciprocal-multiply rewrite.
+    let direct_per_card = 0.01_f64 / 3.0;
+    let reciprocal_per_card = 0.01_f64 * (1.0_f64 / 3.0);
+    assert_ne!(direct_per_card.to_bits(), reciprocal_per_card.to_bits());
+    let expect_m2 = 1e-3_f64 - direct_per_card;
+    assert_ne!(
+        expect_m2.to_bits(),
+        (1e-3_f64 - reciprocal_per_card).to_bits()
+    );
+
+    let parallel_three = pdk_tail_drops(
+        &gf,
+        true,
+        vec![
+            sized_resistor("R1", ["tail", "vss", "vss"], "ppolyf_u_1k", 1000, 10000, 1),
+            sized_resistor("R2", ["tail", "vss", "vss"], "ppolyf_u_1k", 1000, 10000, 1),
+            sized_resistor("R3", ["tail", "vss", "vss"], "ppolyf_u_1k", 1000, 10000, 1),
+        ],
+        &[
+            "XM1 outp inp tail.m1 vss nfet_03v3 w=2u l=1u",
+            "XM2 outn inn tail.m2 vss nfet_03v3 w=2u l=1u",
+            "XR1 tail.m1 vss vss ppolyf_u_1k r_width=1u r_length=10u",
+            "XR2 tail.m1 vss vss ppolyf_u_1k r_width=1u r_length=10u",
+            "XR3 tail.m2 vss vss ppolyf_u_1k r_width=1u r_length=10u",
+            "R_m1 tail tail.m1 1",
+            "R_m2 tail tail.m2 1",
+        ],
+        1e-3,
+        &[
+            ("R1", &[("a", 0.003), ("b", -0.003)]),
+            ("R2", &[("a", 0.003), ("b", -0.003)]),
+            ("R3", &[("a", 0.004), ("b", -0.004)]),
+        ],
+    )
+    .unwrap();
+    let single_three = pdk_tail_drops(
+        &gf,
+        true,
+        vec![sized_resistor(
+            "R1",
+            ["tail", "vss", "vss"],
+            "ppolyf_u_1k",
+            1000,
+            10000,
+            3,
+        )],
+        &[
+            "XM1 outp inp tail.m1 vss nfet_03v3 w=2u l=1u",
+            "XM2 outn inn tail.m2 vss nfet_03v3 w=2u l=1u",
+            "XR1 tail.m1 vss vss ppolyf_u_1k r_width=1u r_length=10u",
+            "XR2 tail.m1 vss vss ppolyf_u_1k r_width=1u r_length=10u",
+            "XR3 tail.m2 vss vss ppolyf_u_1k r_width=1u r_length=10u",
+            "R_m1 tail tail.m1 1",
+            "R_m2 tail tail.m2 1",
+        ],
+        1e-3,
+        &[("R1", &[("a", 0.01), ("b", -0.01)])],
+    )
+    .unwrap();
+    assert_eq!(parallel_three.other_value.to_bits(), expect_m2.to_bits());
+    assert_eq!(single_three.other_value.to_bits(), expect_m2.to_bits());
+    assert_eq!(parallel_three.value.to_bits(), single_three.value.to_bits());
+}
+
+#[test]
+fn unattributable_cards_are_refused_loudly() {
+    let gf = gf180_pdk();
+    let expect_mirror = |res: Result<MemberComparison, Raised>, needle: &str| {
+        let err = res.expect_err(needle);
+        assert_eq!(err.class, MIRROR_ERROR, "{err:?}");
+        assert!(
+            err.words.contains(needle),
+            "expected {:?} in {:?}",
+            needle,
+            err.words
+        );
+    };
+
+    // 1. Unsized-card boundary on a configured PDK:
+    //    - A singleton passive card needs no dimensions.
+    //    - Multiple unsized cards of one schematic passive need no dimensions.
+    //    - Parallel passives (same size or different sizes) require dimensions.
+    let unsized_singleton = pdk_tail_drops(
+        &gf,
+        true,
+        vec![sized_resistor(
+            "R1",
+            ["tail", "vss", "vss"],
+            "ppolyf_u_1k",
+            1000,
+            10000,
+            1,
+        )],
+        &[
+            "XM1 outp inp tail.m1 vss nfet_03v3 w=2u l=1u",
+            "XM2 outn inn tail.m2 vss nfet_03v3 w=2u l=1u",
+            "XR1 tail.m1 vss vss ppolyf_u_1k",
+            "R_m1 tail tail.m1 10",
+            "R_m2 tail tail.m2 10",
+        ],
+        1e-3,
+        &[("R1", &[("a", 1e-3), ("b", -1e-3)])],
+    )
+    .unwrap();
+    assert!(
+        unsized_singleton.value.abs() < 1e-12
+            && (unsized_singleton.other_value - 10e-3).abs() < 1e-12,
+        "{unsized_singleton:?}"
+    );
+    let unsized_single_member = pdk_tail_drops(
+        &gf,
+        true,
+        vec![sized_resistor(
+            "R1",
+            ["tail", "vss", "vss"],
+            "ppolyf_u_1k",
+            1000,
+            10000,
+            2,
+        )],
+        &[
+            "XM1 outp inp tail.m1 vss nfet_03v3 w=2u l=1u",
+            "XM2 outn inn tail.m2 vss nfet_03v3 w=2u l=1u",
+            "XR1a tail.m1 vss vss ppolyf_u_1k",
+            "XR1b tail.m2 vss vss ppolyf_u_1k",
+            "R_m1 tail tail.m1 10",
+            "R_m2 tail tail.m2 10",
+        ],
+        1e-3,
+        &[("R1", &[("a", 2e-3), ("b", -2e-3)])],
+    )
+    .unwrap();
+    assert!(
+        unsized_single_member.value.abs() < 1e-12
+            && unsized_single_member.other_value.abs() < 1e-12,
+        "{unsized_single_member:?}"
+    );
+    expect_mirror(
+        pdk_tail_drops(
+            &gf,
+            true,
+            vec![
+                sized_resistor("R1", ["tail", "vss", "vss"], "ppolyf_u_1k", 1000, 10000, 1),
+                sized_resistor("R2", ["tail", "vss", "vss"], "ppolyf_u_1k", 1000, 10000, 1),
+            ],
+            &[
+                "XM1 outp inp tail.m1 vss nfet_03v3 w=2u l=1u",
+                "XM2 outn inn tail.m2 vss nfet_03v3 w=2u l=1u",
+                "XR1 tail.m1 vss vss ppolyf_u_1k",
+                "XR2 tail.m2 vss vss ppolyf_u_1k",
+                "R_m1 tail tail.m1 10",
+                "R_m2 tail tail.m2 10",
+            ],
+            1e-3,
+            &[
+                ("R1", &[("a", 1e-3), ("b", -1e-3)]),
+                ("R2", &[("a", 1e-3), ("b", -1e-3)]),
+            ],
+        ),
+        "has no r_width or r_length",
+    );
+    expect_mirror(
+        pdk_tail_drops(
+            &gf,
+            true,
+            vec![
+                sized_resistor("R1", ["tail", "vss", "vss"], "ppolyf_u_1k", 1000, 10000, 1),
+                sized_resistor("R2", ["tail", "vss", "vss"], "ppolyf_u_1k", 2000, 10000, 1),
+            ],
+            &[
+                "XM1 outp inp tail.m1 vss nfet_03v3 w=2u l=1u",
+                "XM2 outn inn tail.m2 vss nfet_03v3 w=2u l=1u",
+                "XR1 tail.m1 vss vss ppolyf_u_1k",
+                "XR2 tail.m2 vss vss ppolyf_u_1k",
+                "R_m1 tail tail.m1 10",
+                "R_m2 tail tail.m2 10",
+            ],
+            1e-3,
+            &[
+                ("R1", &[("a", 1e-3), ("b", -1e-3)]),
+                ("R2", &[("a", 2e-3), ("b", -2e-3)]),
+            ],
+        ),
+        "has no r_width or r_length",
+    );
+
+    // 2. Malformed / zero / partial size parameter on a multi-card or parallel passive.
+    expect_mirror(
+        pdk_tail_drops(
+            &gf,
+            true,
+            vec![
+                sized_resistor("R1", ["tail", "vss", "vss"], "ppolyf_u_1k", 1000, 10000, 1),
+                sized_resistor("R2", ["tail", "vss", "vss"], "ppolyf_u_1k", 2000, 10000, 1),
+            ],
+            &[
+                "XM1 outp inp tail.m1 vss nfet_03v3 w=2u l=1u",
+                "XM2 outn inn tail.m2 vss nfet_03v3 w=2u l=1u",
+                "XR1 tail.m1 vss vss ppolyf_u_1k r_width=0u r_length=10u",
+                "XR2 tail.m2 vss vss ppolyf_u_1k r_width=2u r_length=10u",
+                "R_m1 tail tail.m1 10",
+                "R_m2 tail tail.m2 10",
+            ],
+            1e-3,
+            &[
+                ("R1", &[("a", 1e-3), ("b", -1e-3)]),
+                ("R2", &[("a", 2e-3), ("b", -2e-3)]),
+            ],
+        ),
+        "unreadable r_width=0u",
+    );
+    expect_mirror(
+        pdk_tail_drops(
+            &gf,
+            true,
+            vec![sized_resistor(
+                "R1",
+                ["tail", "vss", "vss"],
+                "ppolyf_u_1k",
+                1000,
+                10000,
+                2,
+            )],
+            &[
+                "XM1 outp inp tail.m1 vss nfet_03v3 w=2u l=1u",
+                "XM2 outn inn tail.m2 vss nfet_03v3 w=2u l=1u",
+                "XR1a tail.m1 vss vss ppolyf_u_1k r_width=1u",
+                "XR1b tail.m2 vss vss ppolyf_u_1k r_width=1u r_length=10u",
+                "R_m1 tail tail.m1 10",
+                "R_m2 tail tail.m2 10",
+            ],
+            1e-3,
+            &[("R1", &[("a", 2e-3), ("b", -2e-3)])],
+        ),
+        "has no r_length",
+    );
+
+    // 3. Unknown cell on a configured PDK for parallel passives.
+    expect_mirror(
+        pdk_tail_drops(
+            &gf,
+            true,
+            vec![
+                sized_resistor("R1", ["tail", "vss", "vss"], "mystery_res", 1000, 10000, 1),
+                sized_resistor("R2", ["tail", "vss", "vss"], "mystery_res", 2000, 10000, 1),
+            ],
+            &[
+                "XM1 outp inp tail.m1 vss nfet_03v3 w=2u l=1u",
+                "XM2 outn inn tail.m2 vss nfet_03v3 w=2u l=1u",
+                "XR1 tail.m1 vss vss mystery_res r_width=1u r_length=10u",
+                "XR2 tail.m2 vss vss mystery_res r_width=2u r_length=10u",
+                "R_m1 tail tail.m1 10",
+                "R_m2 tail tail.m2 10",
+            ],
+            1e-3,
+            &[
+                ("R1", &[("a", 1e-3), ("b", -1e-3)]),
+                ("R2", &[("a", 2e-3), ("b", -2e-3)]),
+            ],
+        ),
+        "no geometry specification in the PDK",
+    );
+
+    // 4. Extracted card size matches no schematic member.
+    expect_mirror(
+        pdk_tail_drops(
+            &gf,
+            true,
+            vec![
+                sized_resistor("R1", ["tail", "vss", "vss"], "ppolyf_u_1k", 1000, 10000, 1),
+                sized_resistor("R2", ["tail", "vss", "vss"], "ppolyf_u_1k", 2000, 10000, 1),
+            ],
+            &[
+                "XM1 outp inp tail.m1 vss nfet_03v3 w=2u l=1u",
+                "XM2 outn inn tail.m2 vss nfet_03v3 w=2u l=1u",
+                "XR1 tail.m1 vss vss ppolyf_u_1k r_width=1u r_length=10u",
+                "XR2 tail.m2 vss vss ppolyf_u_1k r_width=3u r_length=10u",
+                "R_m1 tail tail.m1 10",
+                "R_m2 tail tail.m2 10",
+            ],
+            1e-3,
+            &[
+                ("R1", &[("a", 1e-3), ("b", -1e-3)]),
+                ("R2", &[("a", 2e-3), ("b", -2e-3)]),
+            ],
+        ),
+        "matches no schematic member",
+    );
+
+    // 5. Sub-pool card count mismatch against schematic multipliers:
+    //    - Too few cards: R1 has multiplier 2, only 1 extracted card.
+    expect_mirror(
+        pdk_tail_drops(
+            &gf,
+            true,
+            vec![
+                sized_resistor("R1", ["tail", "vss", "vss"], "ppolyf_u_1k", 1000, 10000, 2),
+                sized_resistor("R2", ["tail", "vss", "vss"], "ppolyf_u_1k", 2000, 10000, 1),
+            ],
+            &[
+                "XM1 outp inp tail.m1 vss nfet_03v3 w=2u l=1u",
+                "XM2 outn inn tail.m2 vss nfet_03v3 w=2u l=1u",
+                "XR1 tail.m1 vss vss ppolyf_u_1k r_width=1u r_length=10u",
+                "XR2 tail.m2 vss vss ppolyf_u_1k r_width=2u r_length=10u",
+                "R_m1 tail tail.m1 10",
+                "R_m2 tail tail.m2 10",
+            ],
+            1e-3,
+            &[
+                ("R1", &[("a", 2e-3), ("b", -2e-3)]),
+                ("R2", &[("a", 2e-3), ("b", -2e-3)]),
+            ],
+        ),
+        "R1 (1 by 10 um) has 2 units in the schematic, but 1 in the extracted netlist",
+    );
+    //    - Too many cards: R1 has multiplier 1, 2 extracted cards.
+    expect_mirror(
+        pdk_tail_drops(
+            &gf,
+            true,
+            vec![
+                sized_resistor("R1", ["tail", "vss", "vss"], "ppolyf_u_1k", 1000, 10000, 1),
+                sized_resistor("R2", ["tail", "vss", "vss"], "ppolyf_u_1k", 2000, 10000, 1),
+            ],
+            &[
+                "XM1 outp inp tail.m1 vss nfet_03v3 w=2u l=1u",
+                "XM2 outn inn tail.m2 vss nfet_03v3 w=2u l=1u",
+                "XR1a tail.m1 vss vss ppolyf_u_1k r_width=1u r_length=10u",
+                "XR1b tail.m1 vss vss ppolyf_u_1k r_width=1u r_length=10u",
+                "XR2 tail.m2 vss vss ppolyf_u_1k r_width=2u r_length=10u",
+                "R_m1 tail tail.m1 10",
+                "R_m2 tail tail.m2 10",
+            ],
+            1e-3,
+            &[
+                ("R1", &[("a", 1e-3), ("b", -1e-3)]),
+                ("R2", &[("a", 2e-3), ("b", -2e-3)]),
+            ],
+        ),
+        "R1 (1 by 10 um) has 1 unit in the schematic, but 2 in the extracted netlist",
+    );
+    //    - Zero cards for one parallel member (R2).
+    expect_mirror(
+        pdk_tail_drops(
+            &gf,
+            true,
+            vec![
+                sized_resistor("R1", ["tail", "vss", "vss"], "ppolyf_u_1k", 1000, 10000, 1),
+                sized_resistor("R2", ["tail", "vss", "vss"], "ppolyf_u_1k", 2000, 10000, 1),
+            ],
+            &[
+                "XM1 outp inp tail.m1 vss nfet_03v3 w=2u l=1u",
+                "XM2 outn inn tail.m2 vss nfet_03v3 w=2u l=1u",
+                "XR1 tail.m1 vss vss ppolyf_u_1k r_width=1u r_length=10u",
+                "R_m1 tail tail.m1 10",
+                "R_m2 tail tail.m2 10",
+            ],
+            1e-3,
+            &[
+                ("R1", &[("a", 1e-3), ("b", -1e-3)]),
+                ("R2", &[("a", 2e-3), ("b", -2e-3)]),
+            ],
+        ),
+        "R2 (2 by 10 um) has 1 unit in the schematic, but 0 in the extracted netlist",
+    );
+    //    - Combined multiplier mismatch across same-size parallel members (1 + 2 = 3 vs 2).
+    expect_mirror(
+        pdk_tail_drops(
+            &gf,
+            true,
+            vec![
+                sized_resistor("R1", ["tail", "vss", "vss"], "ppolyf_u_1k", 1000, 10000, 1),
+                sized_resistor("R2", ["tail", "vss", "vss"], "ppolyf_u_1k", 1000, 10000, 2),
+            ],
+            &[
+                "XM1 outp inp tail.m1 vss nfet_03v3 w=2u l=1u",
+                "XM2 outn inn tail.m2 vss nfet_03v3 w=2u l=1u",
+                "XR1 tail.m1 vss vss ppolyf_u_1k r_width=1u r_length=10u",
+                "XR2 tail.m2 vss vss ppolyf_u_1k r_width=1u r_length=10u",
+                "R_m1 tail tail.m1 10",
+                "R_m2 tail tail.m2 10",
+            ],
+            1e-3,
+            &[
+                ("R1", &[("a", 1e-3), ("b", -1e-3)]),
+                ("R2", &[("a", 2e-3), ("b", -2e-3)]),
+            ],
+        ),
+        "R1, R2 (1 by 10 um) have 3 units in the schematic, but 2 in the extracted netlist",
+    );
+
+    // 6. Mixed sized and unsized cards in one group.
+    expect_mirror(
+        pdk_tail_drops(
+            &gf,
+            true,
+            vec![sized_resistor(
+                "R1",
+                ["tail", "vss", "vss"],
+                "ppolyf_u_1k",
+                1000,
+                10000,
+                2,
+            )],
+            &[
+                "XM1 outp inp tail.m1 vss nfet_03v3 w=2u l=1u",
+                "XM2 outn inn tail.m2 vss nfet_03v3 w=2u l=1u",
+                "XR1a tail.m1 vss vss ppolyf_u_1k r_width=1u r_length=10u",
+                "XR1b tail.m2 vss vss ppolyf_u_1k",
+                "R_m1 tail tail.m1 10",
+                "R_m2 tail tail.m2 10",
+            ],
+            1e-3,
+            &[("R1", &[("a", 2e-3), ("b", -2e-3)])],
+        ),
+        "some extracted cards have sizes and others do not",
+    );
+
+    // 7. Parallel MIM capacitors with a card whose plate order matches neither.
+    expect_mirror(
+        pdk_tail_drops(
+            &gf,
+            true,
+            vec![
+                sized_capacitor("C1", "tail", "vss", "cap_mim_2f0fF", 5000, 5000, 1),
+                sized_capacitor("C2", "tail", "vss", "cap_mim_2f0fF", 10000, 10000, 1),
+            ],
+            &[
+                "XM1 outp inp tail.m1 vss nfet_03v3 w=2u l=1u",
+                "XM2 outn inn tail.m2 vss nfet_03v3 w=2u l=1u",
+                "XC1 tail.m1 vss cap_mim_2f0_m4m5_noshield c_width=5u c_length=5u",
+                "XC2 vss tail.m2 cap_mim_2f0_m4m5_noshield c_width=10u c_length=10u",
+                "R_m1 tail tail.m1 1000",
+                "R_m2 tail tail.m2 1000",
+            ],
+            1e-6,
+            &[
+                ("C1", &[("a", 1e-9), ("b", -1e-9)]),
+                ("C2", &[("a", 4e-9), ("b", -4e-9)]),
+            ],
+        ),
+        "matches no schematic member",
+    );
+
+    // 8. Deferred refusal: unattributable parallel resistors on an unrelated
+    // net (outp..vss) do not break drops solved on `tail`.
+    let unrelated = pdk_tail_drops(
+        &gf,
+        true,
+        vec![
+            sized_resistor("R1", ["outp", "vss", "vss"], "ppolyf_u_1k", 1000, 10000, 1),
+            sized_resistor("R2", ["outp", "vss", "vss"], "ppolyf_u_1k", 2000, 10000, 1),
+        ],
+        &[
+            "XM1 outp inp tail.m1 vss nfet_03v3 w=2u l=1u",
+            "XM2 outn inn tail.m2 vss nfet_03v3 w=2u l=1u",
+            "XR1 outp vss vss ppolyf_u_1k",
+            "XR2 outp vss vss ppolyf_u_1k",
+            "R_m1 tail tail.m1 5",
+            "R_m2 tail tail.m2 9",
+        ],
+        1e-3,
+        &[
+            ("R1", &[("a", 1e-3), ("b", -1e-3)]),
+            ("R2", &[("a", 2e-3), ("b", -2e-3)]),
+        ],
+    )
+    .unwrap();
+    assert!(
+        (unrelated.value - 5e-3).abs() < 1e-12 && (unrelated.other_value - 9e-3).abs() < 1e-12,
+        "{unrelated:?}"
+    );
+}
+
+#[test]
+fn missing_parallel_passive_group_is_refused_loudly() {
+    let gf = gf180_pdk();
+    let expect_mirror = |res: Result<MemberComparison, Raised>, needle: &str| {
+        let err = res.expect_err("expected MirrorError");
+        assert_eq!(err.class, MIRROR_ERROR, "unexpected error: {err:?}");
+        assert!(
+            err.words.contains(needle),
+            "expected {needle:?} in {:?}",
+            err.words
+        );
+    };
+
+    // 1. Parallel resistors on `tail` with both extracted cards missing.
+    expect_mirror(
+        pdk_tail_drops(
+            &gf,
+            true,
+            vec![
+                sized_resistor("R1", ["tail", "vss", "vss"], "ppolyf_u_1k", 1000, 4000, 1),
+                sized_resistor("R2", ["tail", "vss", "vss"], "ppolyf_u_1k", 1000, 20000, 1),
+            ],
+            &[
+                "XM1 outp inp tail.m1 vss nfet_03v3 w=2u l=1u",
+                "XM2 outn inn tail.m2 vss nfet_03v3 w=2u l=1u",
+                "R_m1 tail tail.m1 10",
+                "R_m2 tail tail.m2 10",
+            ],
+            1e-3,
+            &[
+                ("R1", &[("a", 5e-3), ("b", -5e-3)]),
+                ("R2", &[("a", 1e-3), ("b", -1e-3)]),
+            ],
+        ),
+        "tail: cannot attribute R1+R2: R1, R2 have 2 units in the schematic, but 0 in the extracted netlist",
+    );
+
+    // 2. Parallel MIM capacitors on `tail` (including back-to-back) with both cards missing.
+    expect_mirror(
+        pdk_tail_drops(
+            &gf,
+            true,
+            vec![
+                sized_capacitor("C1", "tail", "vss", "cap_mim_2f0fF", 5000, 5000, 1),
+                sized_capacitor("C2", "vss", "tail", "cap_mim_2f0fF", 10000, 10000, 1),
+            ],
+            &[
+                "XM1 outp inp tail.m1 vss nfet_03v3 w=2u l=1u",
+                "XM2 outn inn tail.m2 vss nfet_03v3 w=2u l=1u",
+                "R_m1 tail tail.m1 1000",
+                "R_m2 tail tail.m2 1000",
+            ],
+            1e-6,
+            &[
+                ("C1", &[("a", 1e-9), ("b", -1e-9)]),
+                ("C2", &[("a", -4e-9), ("b", 4e-9)]),
+            ],
+        ),
+        "tail: cannot attribute C1+C2: C1, C2 have 2 units in the schematic, but 0 in the extracted netlist",
+    );
+
+    // 3. Deferred refusal: wholly missing parallel resistors on an unsolved net
+    // (`outp`, `vss`) do not break drops solved on `tail`.
+    let deferred = pdk_tail_drops(
+        &gf,
+        true,
+        vec![
+            sized_resistor("R1", ["outp", "vss", "vss"], "ppolyf_u_1k", 1000, 4000, 1),
+            sized_resistor("R2", ["outp", "vss", "vss"], "ppolyf_u_1k", 1000, 20000, 1),
+        ],
+        &[
+            "XM1 outp inp tail.m1 vss nfet_03v3 w=2u l=1u",
+            "XM2 outn inn tail.m2 vss nfet_03v3 w=2u l=1u",
+            "R_m1 tail tail.m1 5",
+            "R_m2 tail tail.m2 9",
+        ],
+        1e-3,
+        &[
+            ("R1", &[("a", 5e-3), ("b", -5e-3)]),
+            ("R2", &[("a", 1e-3), ("b", -1e-3)]),
+        ],
+    )
+    .unwrap();
+    assert!(
+        (deferred.value - 5e-3).abs() < 1e-12 && (deferred.other_value - 9e-3).abs() < 1e-12,
+        "{deferred:?}"
+    );
+
+    // 4. Parallel MOSFETs on `tail` with both cards missing stay untouched (MOSFETs
+    // keep prior behavior unchanged).
+    let mosfet_missing = pdk_tail_drops(
+        &gf,
+        true,
+        vec![
+            sized_mosfet("M3", "tail", "vdd", "vss", "nfet_03v3", 1000, 500),
+            sized_mosfet("M4", "tail", "vdd", "vss", "nfet_03v3", 4000, 500),
+        ],
+        &[
+            "XM1 outp inp tail.m1 vss nfet_03v3 w=2u l=1u",
+            "XM2 outn inn tail.m2 vss nfet_03v3 w=2u l=1u",
+            "R_m1 tail tail.m1 5",
+            "R_m2 tail tail.m2 9",
+        ],
+        1e-3,
+        &[
+            ("M3", &[("d", 1e-3), ("s", -1e-3)]),
+            ("M4", &[("d", 4e-3), ("s", -4e-3)]),
+        ],
+    )
+    .unwrap();
+    assert!(
+        (mosfet_missing.value - 5e-3).abs() < 1e-12
+            && (mosfet_missing.other_value - 9e-3).abs() < 1e-12,
+        "{mosfet_missing:?}"
     );
 }

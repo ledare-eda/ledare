@@ -1,0 +1,58 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    Matched pair M1/M2 between X1 (short high-current resistor above, tail on left) and X2 (long
+    low-current resistor below, mirrored so tail is on right), bridged by a narrow m2 `tail` track
+    so mismatch current between X1 and X2 creates a clear drop between M1.s and M2.s.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                vss_left := column("vss", to = ["top", "bottom"], pin = True),
+                out1_col := column("out1", to = "top", pin = "top"),
+                g_col := column("g", to = "top", pin = "top"),
+                left_end(x1_cell, x2_cell),
+                x1_tail := column("tail", over = contact_set(x1_cell, "tail")),
+                left_end(vss_top, m1_row, m2_row, vss_rail),
+                right_end(vss_top, m1_row, m2_row, vss_rail),
+                x2_tail := column("tail", over = contact_set(x2_cell, "tail")),
+                right_end(x1_cell, x2_cell),
+                out2_col := column("out2", to = "top", pin = "top"),
+                vss_col := column("vss", to = ["top", "bottom"], pin = True),
+            ],
+            rows = [
+                x1_cell := cells("X1"),
+                vss_top := rail("vss", vss_left, vss_col),
+                m1_row := row(
+                    "M1",
+                    above = [
+                        t_out1 := track(wire("out1", out1_col, contacts(m1_row, "out1"))),
+                        t_m1_tail := track(wire("tail", x1_tail, contacts(m1_row, "tail"))),
+                    ],
+                    sd = "up",
+                ),
+                t_g := track(wire("g", g_col, [gate(m1_row, "g"), gate(m2_row, "g")])),
+                m2_row := row(
+                    "M2",
+                    below = [
+                        t_out2 := track(wire("out2", contacts(m2_row, "out2"), out2_col)),
+                        t_m2_tail := track(wire("tail", contacts(m2_row, "tail"), x2_tail)),
+                    ],
+                    sd = "down",
+                ),
+                vss_rail := rail("vss", vss_left, vss_col),
+                t_tail_bridge := track(wire("tail", x1_tail, x2_tail, layer = "m2")),
+                x2_cell := cells("X2", mirrored = ["X2"]),
+            ],
+            straps = [
+                strap("tail", [contacts(x1_cell, "tail"), x1_tail], layer = "m3"),
+                strap("vss", contacts(x1_cell, "vss"), vss_col, layer = "m4"),
+                strap("vss", vss_left, contacts(x2_cell, "vss"), layer = "m4"),
+                strap("tail", [contacts(x2_cell, "tail"), x2_tail], layer = "m3"),
+            ],
+        ),
+    ],
+)

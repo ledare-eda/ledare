@@ -230,11 +230,11 @@ heads, local end nets, `(width, length)`, and distinguishing `BODY`/`STRIP`
 markers), check strip counts against `multiplier`, and refuse overlapping bodies
 and indistinguishable parallel resistors; passive inlets separate unlike
 parallel passives by local nets, dimensions, and distinguishing markers; and
-symmetry drops sum each member by its own terminal on the shared net. The
-remaining sign-off readers below (`passive_units`, pooled same-size inlets for
-`same wiring`, equal per-card drop allocation across extracted cards of
-different sizes, compactness, and routing over resistors) are not changed here;
-they are why the rest of the sign-off checks' reading of passives in parallel is
+symmetry drops sum each member by its own terminal on the shared net and
+attribute each extracted card to its own member and size. The remaining sign-off
+readers below (`passive_units`, pooled same-size inlets for `same wiring`,
+compactness, and routing over resistors) are not changed here; they are why the
+rest of the sign-off checks' reading of passives in parallel is
 [left for later](#left-for-later), and what that work starts from.
 
 `ledare/signoff/passive_units.rs` gives each strip and plate of a placed cell
@@ -284,12 +284,15 @@ reader of a passive taking those in parallel right. They don't:
   area.
 - **The symmetry test's drops sum the currents of an `A+B`** by each member's
   own terminal on the net (`ledare/signoff/symmetry/compare.rs`,
-  `extracted_terminals`; `ledare/signoff/symmetry/groups.rs`, `potentials`), so
+  `extracted_cards`; `ledare/signoff/symmetry/groups.rs`, `potentials`), so
   devices wired with their ends swapped add on the right net instead of
-  cancelling, but still give each of the group's extracted cards an equal share
-  on a net that another group's comparison reads too. Two devices of two sizes
-  therefore still take equal shares of the combined current per card, and
-  gf180mcuD's MIM model has a leak, so capacitors are no exception.
+  cancelling, and attribute each extracted card of parallel PDK resistors or
+  capacitors to its own schematic device's simulated operating-point current by
+  whole-nanometer size (and ordered flat plate nets for capacitors), verifying
+  each sub-pool's card count against its members' schematic multipliers and
+  refusing unattributable cards, missing parallel passive groups, or unequal
+  cards of one device (`ledare/signoff/symmetry/allocation.rs`; MOSFETs and
+  diodes unchanged).
 - **The matched cuts' reader isolates a resistor's strips within its cell by
   opposite-end heads, local end nets, `(width, length)`, and distinguishing
   `BODY`/`STRIP` markers** (`ledare/signoff/cells/matched.rs`,
@@ -307,11 +310,13 @@ reader of a passive taking those in parallel right. They don't:
   `hres` and `pplus` markers that both matched cuts and electromigration inlets
   now read, while `passive_units` doesn't read them yet.
 
-Of these, the drops' equal allocation across extracted cards of different sizes
-still gives wrong figures today in a block with resistors of different sizes in
-parallel whose recognition doesn't run (while electromigration inlets now
-separate unlike parallel passives, and matched cuts isolate distinguishable
-parallel resistors and refuse indistinguishable ones).
+Of these, the drops' equal allocation across extracted cards of parallel PDK
+resistors or capacitors of different sizes was fixed in #170 (attributing each
+card to its own schematic member's simulated operating-point current and
+checking each sub-pool's card count against schematic multipliers; see
+[signoff.md](../../internal/decisions/signoff.md#the-symmetry-test)), while
+electromigration inlets separate unlike parallel passives and matched cuts
+isolate distinguishable parallel resistors and refuse indistinguishable ones.
 
 The symmetry test names devices in parallel on the flat nets `A+B`, either way
 round, and reports one of the block's own groups that asks for an electrical
@@ -1016,17 +1021,15 @@ Each entry is rewritten by the step that changes it, not by this proposal.
   one identity of a passive in parallel for every reader: the recognition's, by
   size, order and, of a strip, class and distinguishing markers; the inlets' for
   same-size, same-class parallel passives in one module (so `same wiring` tells
-  their units apart); the drops', so extracted cards of different sizes take
-  their own shares instead of equal ones; compactness's allowed devices; an item
-  of the routing over resistors that names a pool; and the recognition run
-  whatever groups are checked (matched cuts already isolate parallel resistors
-  by size and distinguishing markers, verify strip counts against multiplier,
-  and refuse indistinguishable parallel resistors). Then a group with a member
-  in parallel can be measured or listed as not checked, which three revisions of
-  this proposal tried to say first. It would also right the remaining figures
-  that are wrong today for resistors in parallel
-  ([above](#passives-in-parallel-in-the-sign-off-checks)). A proposal of its
-  own, which this one's reading is the start of.
+  their units apart); compactness's allowed devices; an item of the routing over
+  resistors that names a pool; and the recognition run whatever groups are
+  checked (matched cuts already isolate parallel resistors by size and
+  distinguishing markers, verify strip counts against multiplier, and refuse
+  indistinguishable parallel resistors; symmetry drops now attribute each
+  extracted card to its own member and size). Then a group with a member in
+  parallel can be measured or listed as not checked, which three revisions of
+  this proposal tried to say first. A proposal of its own, which this one's
+  reading is the start of.
 - **A pair whose members stand in two tiles, and tiles in a grid about one
   axis.** Two subcells are two solves, and nothing holds a point of one against
   one of the other. It would take a subcell placed as another's mirror image
@@ -1083,3 +1086,9 @@ Of 2026-12-04:
    blanket pinning and refuses more, they chose blanket pinning, covering groups
    of MOSFETs split across subcells as well as of capacitors. `current_dac_bits`
    pins three gaps at the widths that its lowering solves today.
+
+Of 2026-12-05:
+
+6. **Sign-off pooling of passives in parallel stays left for later,** as the
+   proposal has it; the symmetry test's drops' equal allocation across extracted
+   cards of different sizes is fixed on its own.

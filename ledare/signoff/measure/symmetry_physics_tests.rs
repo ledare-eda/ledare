@@ -108,7 +108,6 @@ fn staged(
         estimated,
         declined: declined.iter().map(|d| d.to_string()).collect(),
         overrides: Default::default(),
-        cells: Default::default(),
         identity: "identity".to_string(),
         catalog: Catalog::Empty,
         samples,
