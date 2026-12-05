@@ -488,6 +488,7 @@ pyo3_module(
     ],
     deps = [
         ":cell_rust_proto",
+        "//ledare:build_decode_rust",
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout/compat:mirrored_rust",

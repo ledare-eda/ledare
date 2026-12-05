@@ -201,7 +201,7 @@ fn pin_view(p: &cell_rust_proto::ledare::Pin) -> cell_library::Pin<'_> {
 
 /// A node's cell read, refused by its name where it doesn't.
 fn read(node: &Node) -> Result<Cell, Unwritten> {
-    Cell::decode_from_slice(&node.message).map_err(|_| Unwritten::Malformed(node.name.clone()))
+    build_decode::decode::<Cell>(&node.message).map_err(|_| Unwritten::Malformed(node.name.clone()))
 }
 
 /// The first node of each name that node 0 reaches, in the order that
@@ -539,7 +539,7 @@ impl<'t> Finishing<'_, 't> {
         let mut cells: Vec<(String, Cell)> = Vec::with_capacity(found.len());
         for &k in found {
             let node = &nodes[k];
-            let read = Cell::decode_from_slice(&node.message)
+            let read = build_decode::decode::<Cell>(&node.message)
                 .map_err(|error| Failure::Unread(format!("{}: {error}", node.name)))?;
             cells.push((node.name.clone(), canonical(read)));
         }

@@ -453,6 +453,44 @@ fn a_malformed_request_is_1_in_lower_pys_words() {
     assert!(!here.join("out.binpb").exists());
 }
 
+/// A request of more elements than buffa's default decoder reads: 32 MiB of
+/// them, which a layout of some 200,000 shapes makes, is its limit.
+fn request_past_buffas_limit() -> lowering::LoweringRequest {
+    let pin = placed_rust_proto::ledare::rows::Pin {
+        name: "p".into(),
+        ..Default::default()
+    };
+    lowering::LoweringRequest {
+        request: Some(Kind::First(Box::new(lowering::Request {
+            pins: vec![pin; 600_000],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn the_build_decoder_reads_a_message_that_buffas_default_refuses() {
+    let request = request_past_buffas_limit();
+    let bytes = request.encode_to_vec();
+    let refused = lowering::LoweringRequest::decode_from_slice(&bytes)
+        .expect_err("the request is past buffa's default limit, or the test proves nothing");
+    assert_eq!(refused.to_string(), "element memory limit exceeded");
+    let decoded = build_decode::decode::<lowering::LoweringRequest>(&bytes).expect("decodes");
+    assert_eq!(decoded, request);
+}
+
+#[test]
+fn a_request_past_buffas_default_limit_decodes_in_the_program() {
+    let here = directory("large");
+    let bytes = request_past_buffas_limit().encode_to_vec();
+    let (status, _, err) = ran(&["-", "-"], &here, &bytes);
+    // Past decoding, the conversion refuses it, as it refuses a first request
+    // of no rules.
+    assert_eq!(status, 1, "{err}");
+    assert_eq!(err, "lower: - is malformed: request.rules: unset\n");
+}
+
 /// A first request on sky130A of two native rows alone, `names` top to
 /// bottom, the upper at y = 200 and the lower at 0, each 100 nm square, of
 /// the frames `frames`, and no frames given, their gaps' least `least`:

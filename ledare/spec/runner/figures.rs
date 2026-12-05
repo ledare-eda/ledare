@@ -45,12 +45,14 @@ impl Extracted {
                                 packed.type_name
                             )
                         })?;
-                    message.merge(&packed.payload).map_err(|error| {
-                        format!(
-                            "{id}: its result doesn't decode as a {}: {error}",
-                            packed.type_name
-                        )
-                    })?;
+                    message
+                        .merge_with_options(&packed.payload, &build_decode::options())
+                        .map_err(|error| {
+                            format!(
+                                "{id}: its result doesn't decode as a {}: {error}",
+                                packed.type_name
+                            )
+                        })?;
                     Ok(message)
                 }
                 Some(Outcome::Error(why)) => Err(why.clone()),

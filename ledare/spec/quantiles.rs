@@ -13,7 +13,6 @@
 
 use std::sync::LazyLock;
 
-use buffa::Message;
 use quantiles_rust_proto::ledare::Quantiles;
 
 /// The one-sided confidence of every statistic's bounds: Ledare's, the same
@@ -31,7 +30,7 @@ pub const MOST_SAMPLES: usize = 10_000;
 static BYTES: &[u8] = include_bytes!(env!("QUANTILES"));
 
 static TABLE: LazyLock<Quantiles> = LazyLock::new(|| {
-    Quantiles::decode_from_slice(BYTES).expect("quantiles.binpb decodes as Quantiles")
+    build_decode::decode::<Quantiles>(BYTES).expect("quantiles.binpb decodes as Quantiles")
 });
 
 /// The quantiles of one number of degrees of freedom at `CONFIDENCE`.

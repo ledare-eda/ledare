@@ -65,12 +65,12 @@ mod _script_testing {
             PyRuntimeError::new_err(format!("descriptors have no message {message}"))
         })?;
         params
-            .merge(parameters)
+            .merge_with_options(parameters, &build_decode::options())
             .map_err(|e| PyRuntimeError::new_err(format!("parameters: {e}")))?;
 
         let mut child_packages = BTreeMap::new();
         for (field, bytes) in children {
-            let package = Package::decode_from_slice(bytes.as_bytes())
+            let package = build_decode::decode::<Package>(bytes.as_bytes())
                 .map_err(|e| PyRuntimeError::new_err(format!("child `{field}`: {e}")))?;
             if child_packages.insert(field.clone(), package).is_some() {
                 return Err(PyRuntimeError::new_err(format!(

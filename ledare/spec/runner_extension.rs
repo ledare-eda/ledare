@@ -42,7 +42,7 @@ mod _runner {
     }
 
     fn decoded<M: Message>(bytes: &[u8], what: &str) -> PyResult<M> {
-        M::decode_from_slice(bytes).map_err(|e| refused(format!("{what} doesn't decode: {e}")))
+        build_decode::decode(bytes).map_err(|e| refused(format!("{what} doesn't decode: {e}")))
     }
 
     /// The names that a report gives a spec's tests, `test_<name>`, in

@@ -816,7 +816,7 @@ fn run() -> Result<bool, String> {
     let args = args()?;
     let descriptors = args.get("--descriptors");
     let pool = Arc::new(
-        DescriptorPool::decode(&read_file(descriptors)?)
+        DescriptorPool::decode_with_options(&read_file(descriptors)?, &build_decode::options())
             .map_err(|e| format!("{descriptors}: {e}"))?,
     );
     let message = args.get("--message");
@@ -824,12 +824,12 @@ fn run() -> Result<bool, String> {
         .ok_or_else(|| format!("{descriptors}: the descriptor set has no {message}"))?;
     let path = args.get("--parameters");
     parameters
-        .merge(&read_file(path)?)
+        .merge_with_options(&read_file(path)?, &build_decode::options())
         .map_err(|e| format!("{path}: {e}"))?;
     let mut children = BTreeMap::new();
     for (field, path) in &args.children {
-        let package =
-            Package::decode_from_slice(&read_file(path)?).map_err(|e| format!("{path}: {e}"))?;
+        let package = build_decode::decode::<Package>(&read_file(path)?)
+            .map_err(|e| format!("{path}: {e}"))?;
         children.insert(field.clone(), package);
     }
     let script = args.get("--script");

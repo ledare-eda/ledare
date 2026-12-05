@@ -62,6 +62,7 @@ rust_library(
     },
     deps = [
         ":formats_rust_proto",
+        "//ledare:build_decode_rust",
         "//ledare/view/common:view_common",
         "@arborium_crates//:arborium",
         "@crates//:buffa",
@@ -85,6 +86,7 @@ rust_binary(
     edition = RUST_EDITION,
     deps = [
         ":code_view_library",
+        "//ledare:build_decode_rust",
         "@crates//:libc",
     ],
 )

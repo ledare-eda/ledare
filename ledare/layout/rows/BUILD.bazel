@@ -498,6 +498,7 @@ pyo3_module(
         ":rows_placing_rust",
         ":rows_rust",
         ":rows_step_rust",
+        "//ledare:build_decode_rust",
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:statements_rust_proto",
@@ -818,6 +819,7 @@ rust_binary(
     deps = [
         ":rows_placing_rust",
         ":rows_step_rust",
+        "//ledare:build_decode_rust",
         "//ledare/layout/model:part_rust_proto",
         "@crates//:buffa",
     ],
@@ -885,6 +887,7 @@ rust_library(
         ":placement_rust_proto",
         ":rows_placing_rust",
         ":stated_parameters",
+        "//ledare:build_decode_rust",
         "//ledare:literals_rust",
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust_proto",

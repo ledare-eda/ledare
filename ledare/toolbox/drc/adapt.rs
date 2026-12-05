@@ -28,7 +28,7 @@ use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use buffa::{DecodeOptions, Message};
+use buffa::Message;
 use cell_tree::{Refusal, Tree};
 use drc_adapter::Raised;
 use report_rust_proto::drc::Report;
@@ -124,9 +124,7 @@ fn run(args: &[OsString]) -> Result<Result<(), Raised>, Refused> {
     let option = |name: &str| given.path(&format!("--{name}"));
     Ok((|| {
         // As many elements and unknown fields as protobuf's Python read.
-        let report: Report = DecodeOptions::new()
-            .with_element_memory_limit(usize::MAX)
-            .with_unknown_field_limit(usize::MAX)
+        let report: Report = build_decode::options()
             .decode_from_slice(&read(option("report").unwrap_or_default())?)
             .map_err(|_| {
                 Raised::new(

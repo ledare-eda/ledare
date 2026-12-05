@@ -42,7 +42,7 @@ mod in_process_tests;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use buffa::{DecodeOptions, Message};
+use buffa::Message;
 use exceptions_rust_proto::ledare::{TakenEstimates, TransientFigures};
 use runfiles::Runfiles;
 use shortfalls_rust_proto::ledare::{BlockTransientFigure, BlockTransientFigures};
@@ -348,9 +348,7 @@ fn read(path: &Path) -> Result<Vec<u8>, Stop> {
 }
 
 fn decoded<M: Message + Default>(bytes: &[u8], path: &Path) -> Result<M, Stop> {
-    DecodeOptions::new()
-        .with_element_memory_limit(usize::MAX)
-        .decode_from_slice(bytes)
+    build_decode::decode(bytes)
         .map_err(|error| Stop::Failed(format!("{}: {error}", path.display())))
 }
 

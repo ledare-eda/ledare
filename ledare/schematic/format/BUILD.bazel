@@ -80,6 +80,7 @@ rust_binary(
     visibility = ["//visibility:public"],
     deps = [
         ":format",
+        "//ledare:build_decode_rust",
         "//ledare/circuit:circuit_rust_proto",
         "@crates//:buffa",
         "@crates//:buffa-descriptor",
@@ -105,6 +106,7 @@ rust_binary(
     visibility = ["//visibility:public"],
     deps = [
         ":format",
+        "//ledare:build_decode_rust",
         "//ledare/circuit:circuit_rust_proto",
         "@crates//:buffa",
         "@crates//:buffa-descriptor",

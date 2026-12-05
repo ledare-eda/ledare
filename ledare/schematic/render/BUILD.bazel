@@ -33,6 +33,7 @@ rust_binary(
     edition = RUST_EDITION,
     deps = [
         ":svg",
+        "//ledare:build_decode_rust",
         "//ledare/schematic/geometry:scene_rust_proto",
         "//ledare/schematic/geometry:symbol_rust_proto",
         "@crates//:buffa",
@@ -77,6 +78,7 @@ rust_binary(
     deps = [
         ":png",
         ":svg",
+        "//ledare:build_decode_rust",
         "//ledare/schematic/geometry:scene_rust_proto",
         "@crates//:buffa",
     ],

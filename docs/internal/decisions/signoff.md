@@ -1283,10 +1283,10 @@ fixture_pools.bzl, whose `stored` output group keeps them as written, and by the
 framework's baselines, ledare.bzl's `_resolved_readings`), which decodes each
 reading as a report's program decodes its readings, without buffa's default
 budget of the memory of a message's elements, which a block's readings pass by
-their terminals' names alone (`decode_options`, the one policy of both); and
-shared_readings.py's `holding` refuses a period that names its rows. *Why:* the
-readings repeated the results' waveforms, a period's currents and voltages each
-on disk three times, which took a downstream block's readings action 52 GB
+their terminals' names alone (`build_decode::options`, the one policy of both);
+and shared_readings.py's `holding` refuses a period that names its rows. *Why:*
+the readings repeated the results' waveforms, a period's currents and voltages
+each on disk three times, which took a downstream block's readings action 52 GB
 (proposals/done/arrow_waveforms.md, "Why", and the lead's Decision 4 there);
 this repository's 2,376 readings files of blocks and sweeps are 20.3 MB where
 they were 1,296 MB, and every check's report and sign-off table's data is the

@@ -50,6 +50,7 @@ rust_library(
     crate_name = "gds_view",
     edition = RUST_EDITION,
     deps = [
+        "//ledare:build_decode_rust",
         "//ledare/layout/gds",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/view/common:view_common",

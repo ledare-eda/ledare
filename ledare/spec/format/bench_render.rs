@@ -22,7 +22,6 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use buffa::Message;
 use schematic_geometry::scene_proto::Scene;
 use schematic_png::{PngOptions, render_scene_to_png};
 use schematic_svg::{SvgOptions, is_empty_scene, render_svg, report_style_notes};
@@ -103,7 +102,7 @@ fn run() -> Result<bool, String> {
     let mut staged: Vec<(String, Vec<u8>)> = Vec::with_capacity(scene_files.len() * 2);
     for (stem, path) in scene_files {
         let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-        let scene = Scene::decode_from_slice(&bytes)
+        let scene = build_decode::decode::<Scene>(&bytes)
             .map_err(|e| format!("{}: invalid Scene proto: {e}", path.display()))?;
         if is_empty_scene(&scene) {
             return Err(format!(

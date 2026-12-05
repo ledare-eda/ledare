@@ -32,7 +32,7 @@ pub fn bytes(package: &str, file: &str) -> Vec<u8> {
 }
 
 fn decoded<M: Message>(package: &str, file: &str) -> M {
-    M::decode_from_slice(&bytes(package, file))
+    build_decode::decode(&bytes(package, file))
         .unwrap_or_else(|e| panic!("{package}/fixtures/{file} doesn't decode: {e}"))
 }
 

@@ -465,7 +465,7 @@ fn run(
         let _ = writeln!(err, "lower: can't read {request_shown}: {error}");
         return IO;
     }
-    let request = match lowering::LoweringRequest::decode_from_slice(&data) {
+    let request = match build_decode::decode::<lowering::LoweringRequest>(&data) {
         Ok(request) => request,
         Err(error) => {
             let _ = writeln!(err, "lower: can't decode {request_shown}: {error}");

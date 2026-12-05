@@ -476,7 +476,7 @@ pub fn applied(
     choices: &lowering_rust_proto::ledare::lowering::Choices,
 ) -> Result<(), Refusal> {
     let module = crate::top(inputs)?;
-    let outcome = Outcome::decode_from_slice(result)
+    let outcome = build_decode::decode::<Outcome>(result)
         .map_err(|error| Failure::Unread(format!("the lowering's result: {error}")))?;
     let Some(result::Result::Drawn(drawn)) = &outcome.result else {
         return Err(Failure::Unread("the lowering drew nothing".to_string()).into());

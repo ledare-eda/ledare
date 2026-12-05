@@ -34,8 +34,10 @@ mod _hooks {
         PyValueError::new_err(why.into())
     }
 
+    /// The message of `bytes`, which the build wrote or a Python object
+    /// serialized in this process, to no limit of buffa's (`build_decode`).
     fn decoded<M: Message>(bytes: &[u8], what: &str) -> PyResult<M> {
-        M::decode_from_slice(bytes).map_err(|e| refused(format!("{what} doesn't decode: {e}")))
+        build_decode::decode(bytes).map_err(|e| refused(format!("{what} doesn't decode: {e}")))
     }
 
     /// A DC state's name, whether it is the typical state, and the input

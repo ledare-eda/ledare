@@ -29,7 +29,6 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use buffa::Message;
 use metric::{Call, Conflict, Error, IntegerMetric, Limits, Native, Row, Traced};
 use trace_rust_proto::ledare::routing as trace;
 use trace_rust_proto::ledare::routing::__buffa::oneof::{
@@ -661,7 +660,7 @@ fn main() -> ExitCode {
     let mut tally = Tally::default();
     for path in &paths {
         let bytes = std::fs::read(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-        let decoded = trace::Trace::decode_from_slice(&bytes)
+        let decoded = build_decode::decode::<trace::Trace>(&bytes)
             .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
         replay(&path.display().to_string(), &decoded, &mut tally);
     }

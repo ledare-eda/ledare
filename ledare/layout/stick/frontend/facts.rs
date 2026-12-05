@@ -11,7 +11,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use buffa::Message;
 use buffa_descriptor::DescriptorPool;
 use buffa_descriptor::reflect::{DynamicMessage, ReflectMessage, Value as Field};
 pub use circuit::intents::PlacedGroup;
@@ -156,7 +155,7 @@ impl PdkLayers {
     pub fn decode(pool: &Arc<DescriptorPool>, bytes: &[u8]) -> Result<PdkLayers, String> {
         let mut pdk = DynamicMessage::new_by_name(pool.clone(), "ledare.Pdk")
             .ok_or("the descriptor set has no `ledare.Pdk`")?;
-        pdk.merge(bytes)
+        pdk.merge_with_options(bytes, &build_decode::options())
             .map_err(|e| format!("not a PDK's descriptor: {e}"))?;
         let field = |message: &DynamicMessage, name: &str| -> Option<Field> {
             let descriptor = message.message_descriptor().field_by_name(name)?;
@@ -456,9 +455,9 @@ impl Facts {
     /// The facts of a circuit and its nets' images in binary, as the build
     /// writes them, and the PDK's layers.
     pub fn decode(circuit: &[u8], images: &[u8], pdk: PdkLayers) -> Result<Facts, String> {
-        let circuit = Package::decode_from_slice(circuit)
+        let circuit = build_decode::decode::<Package>(circuit)
             .map_err(|e| format!("not a binary Package: {e}"))?;
-        let images = NetImages::decode_from_slice(images)
+        let images = build_decode::decode::<NetImages>(images)
             .map_err(|e| format!("not a binary NetImages: {e}"))?;
         Facts::new(&circuit, &images, pdk)
     }

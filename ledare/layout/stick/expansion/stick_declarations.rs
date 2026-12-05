@@ -213,12 +213,18 @@ fn root_name<'a>(name: &'a str, text: &str, own: &str) -> &'a str {
 fn run() -> Result<bool, String> {
     let args = args()?;
     let pool = Arc::new(
-        DescriptorPool::decode(&read_file(&args.descriptors)?)
-            .map_err(|e| format!("{}: {e}", args.descriptors))?,
+        DescriptorPool::decode_with_options(
+            &read_file(&args.descriptors)?,
+            &build_decode::options(),
+        )
+        .map_err(|e| format!("{}: {e}", args.descriptors))?,
     );
     let pdk_pool = Arc::new(
-        DescriptorPool::decode(&read_file(&args.pdk_descriptors)?)
-            .map_err(|e| format!("{}: {e}", args.pdk_descriptors))?,
+        DescriptorPool::decode_with_options(
+            &read_file(&args.pdk_descriptors)?,
+            &build_decode::options(),
+        )
+        .map_err(|e| format!("{}: {e}", args.pdk_descriptors))?,
     );
     let name = args.diagram.rsplit('/').next().unwrap_or(&args.diagram);
     let text = String::from_utf8(read_file(&args.diagram)?)
@@ -234,7 +240,7 @@ fn run() -> Result<bool, String> {
     let mut values = DynamicMessage::new_by_name(pool.clone(), &args.message)
         .ok_or_else(|| format!("the descriptor set has no {}", args.message))?;
     values
-        .merge(&read_file(parameters)?)
+        .merge_with_options(&read_file(parameters)?, &build_decode::options())
         .map_err(|e| format!("{parameters}: {e}"))?;
     let layers = PdkLayers::decode(&pdk_pool, &read_file(descriptor)?)
         .map_err(|e| format!("{descriptor}: {e}"))?;

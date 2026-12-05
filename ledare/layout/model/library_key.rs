@@ -78,7 +78,8 @@ impl Schema {
     /// The schema of `ledare.Library` in `descriptors`: refused, in words,
     /// where a message that it holds has a map or a group.
     pub(crate) fn of(descriptors: &[u8]) -> Result<Schema, String> {
-        let pool = DescriptorPool::decode(descriptors).map_err(|error| error.to_string())?;
+        let pool = DescriptorPool::decode_with_options(descriptors, &build_decode::options())
+            .map_err(|error| error.to_string())?;
         let library = pool
             .message_index("ledare.Library")
             .ok_or("the descriptors hold no ledare.Library")?;

@@ -81,6 +81,7 @@ rust_library(
     # Overflow checks, as Python's ints don't wrap.
     rustc_flags = ["-Coverflow-checks=on"],
     deps = [
+        "//ledare:build_decode_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout/model:geometry_rust",
@@ -174,6 +175,7 @@ rust_library(
     edition = RUST_EDITION,
     deps = [
         ":draw_arguments_rust",
+        "//ledare:build_decode_rust",
         "//ledare:literals_rust",
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust_proto",
@@ -273,6 +275,7 @@ rust_library(
         ":draw_rows_rust",
         ":draw_state_rust",
         ":failure_words_rust",
+        "//ledare:build_decode_rust",
         "//ledare:literals_rust",
         "//ledare:python_format_rust",
         "//ledare:runfiles_rust",
@@ -328,6 +331,7 @@ rust_library(
         "CHOICES_DESCRIPTORS": "$(execpath :choices_descriptors)",
     },
     deps = [
+        "//ledare:build_decode_rust",
         "//ledare:python_format_rust",
         "//ledare/file_format",
         "//ledare/layout/routing/lowering:lowering_rust_proto",
@@ -373,6 +377,7 @@ rust_library(
         ":draw_rows_rust",
         ":draw_state_rust",
         ":finish_order_rust",
+        "//ledare:build_decode_rust",
         "//ledare:literals_rust",
         "//ledare:parameters_rust_proto",
         "//ledare:python_format_rust",
@@ -1250,6 +1255,7 @@ rust_binary(
         ":draw_rows_rust",
         ":draw_state_rust",
         ":read_rust_proto",
+        "//ledare:build_decode_rust",
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout:draw_failure_rust_proto",
         "//ledare/layout:statements_rust_proto",
@@ -1672,6 +1678,7 @@ rust_binary(
         ":draw_placed_rust_proto",
         ":draw_rows_rust",
         ":draw_state_rust",
+        "//ledare:build_decode_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout:statements_rust_proto",
@@ -1746,6 +1753,7 @@ rust_binary(
     edition = RUST_EDITION,
     deps = [
         ":draw_placed_rust_proto",
+        "//ledare:build_decode_rust",
         "//ledare:literals_rust",
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust_proto",

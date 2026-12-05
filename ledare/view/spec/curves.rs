@@ -24,7 +24,6 @@
 use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 
-use buffa::Message;
 use preparation_rust_proto::ledare::spec::{Preparation, PreparedSession};
 use spec_runner::results::{Opened, SESSION, SessionFiles, analysis_outputs, component};
 use waveforms_read::{Values, Waveforms};
@@ -740,7 +739,7 @@ pub(crate) unsafe fn read_with_omitted(
     budget: usize,
 ) -> proto::Curves {
     let mut found = proto::Curves::default();
-    let plan = match Preparation::decode_from_slice(&pool.plan) {
+    let plan = match build_decode::decode::<Preparation>(&pool.plan) {
         Ok(plan) => plan,
         Err(error) => {
             found.note = format!("The pool's plan doesn't decode: {error}");

@@ -573,6 +573,7 @@ rust_binary(
     edition = RUST_EDITION,
     deps = [
         ":stick_expansion",
+        "//ledare:build_decode_rust",
         "//ledare/layout:statements_rust_proto",
         "//ledare/layout/rows:placement_rust_proto",
         "//ledare/layout/stick/frontend:stick_frontend",
@@ -629,6 +630,7 @@ rust_binary(
     deps = [
         ":expanded_text",
         ":stick_expansion",
+        "//ledare:build_decode_rust",
         "//ledare/layout/rows:placed_rust_proto",
         "//ledare/layout/stick/frontend:stick_frontend",
         "@crates//:buffa",

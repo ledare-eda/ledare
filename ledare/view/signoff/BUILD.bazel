@@ -70,6 +70,7 @@ rust_binary(
     visibility = ["//visibility:public"],
     deps = [
         ":signoff_view_library",
+        "//ledare:build_decode_rust",
         "//ledare/signoff/table:signoff_table_rust_proto",
         "@crates//:buffa",
     ],

@@ -11,7 +11,6 @@
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use buffa::Message;
 use manifest_rust_proto::ledare::PdkManifest;
 use manifest_rust_proto::ledare::pdk_manifest::PathKind;
 
@@ -104,7 +103,7 @@ impl LoadedManifest {
     /// Decodes a binary `PdkManifest` from `path`.
     pub fn load(path: &Path) -> Result<Self, Error> {
         let bytes = std::fs::read(path).map_err(|error| Error::Io(path.to_path_buf(), error))?;
-        let manifest = PdkManifest::decode_from_slice(&bytes)
+        let manifest = build_decode::decode::<PdkManifest>(&bytes)
             .map_err(|error| Error::Decode(path.to_path_buf(), error.to_string()))?;
         let kind = manifest.path_kind.as_known().ok_or_else(|| {
             Error::Other(format!(
@@ -203,6 +202,7 @@ impl LoadedManifest {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use buffa::Message;
 
     fn temp_dir(label: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(

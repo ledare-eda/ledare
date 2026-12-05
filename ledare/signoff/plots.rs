@@ -801,7 +801,7 @@ fn held_reading(
     if !readings.contains(&number) {
         return Ok(false);
     }
-    let mut reading: Reading = crate::decode_options()
+    let mut reading: Reading = build_decode::options()
         .decode_from_slice(value)
         .map_err(|_| unparsed())?;
     let Some(Measured::Stored(stored)) = &reading.measured else {

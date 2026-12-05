@@ -15,7 +15,7 @@ use buffa_descriptor::generated::descriptor::{
     DescriptorProto, FileDescriptorProto, FileDescriptorSet,
 };
 
-use super::{GeneratorInputs, decode_options, generator, identity, normalize_newlines, proto_file};
+use super::{GeneratorInputs, generator, identity, normalize_newlines, proto_file};
 
 const HOST: &str = "_main/ledare/schematic/procedural/script_declarations";
 const FINISH: &str = "_main/ledare/schematic/procedural/script_circuit";
@@ -83,7 +83,7 @@ fn shared_hierarchy(depth: usize, customize: impl Fn(&mut Options<'_>)) -> Schem
     let mut below = make(leaf_opts);
     for level in 1..depth {
         let bytes = below.encode_to_vec();
-        let child = decode_options()
+        let child = build_decode::options()
             .decode_from_slice::<SchematicGenerator>(&bytes)
             .expect("decode child");
         let script = format!("blocks/x/level_{level}.schi.star");
@@ -345,7 +345,7 @@ fn deep_chain_is_one_flat_table() {
     });
     for level in 1..depth {
         let data = below.encode_to_vec();
-        let child = decode_options()
+        let child = build_decode::options()
             .decode_from_slice::<SchematicGenerator>(&data)
             .expect("decode");
         let script = format!("blocks/x/stage_{level}.schi.star");
@@ -355,7 +355,7 @@ fn deep_chain_is_one_flat_table() {
             ..Default::default()
         });
     }
-    let read = decode_options()
+    let read = build_decode::options()
         .decode_from_slice::<SchematicGenerator>(&below.encode_to_vec())
         .expect("decode final");
     assert_eq!(read.generators.len(), depth);
@@ -770,7 +770,7 @@ fn cli_normalizes_crlf_and_bare_cr_line_endings() {
             "{tag}: stderr: {}",
             String::from_utf8_lossy(&result.stderr)
         );
-        let written = decode_options()
+        let written = build_decode::options()
             .decode_from_slice::<SchematicGenerator>(&std::fs::read(&output).expect("read output"))
             .expect("decode generator");
         assert_eq!(written.generators[0].text, expected, "case {tag}");

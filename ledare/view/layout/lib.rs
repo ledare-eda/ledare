@@ -19,7 +19,6 @@ pub mod union;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use buffa::Message;
 use cell_rust_proto::ledare::Library;
 use circuit_rust_proto::ledare::Package;
 use expansion_rust_proto::ledare::stick::Expanded;
@@ -260,11 +259,11 @@ pub fn render_all(
 ) -> Result<Rendered, String> {
     let circuit = raw
         .circuit
-        .map(|b| Package::decode_from_slice(b).map_err(|e| format!("circuit proto: {e:?}")))
+        .map(|b| build_decode::decode::<Package>(b).map_err(|e| format!("circuit proto: {e:?}")))
         .transpose()?;
     let cells = raw
         .cells
-        .map(|b| Library::decode_from_slice(b).map_err(|e| format!("cells proto: {e:?}")))
+        .map(|b| build_decode::decode::<Library>(b).map_err(|e| format!("cells proto: {e:?}")))
         .transpose()?;
     let pdk_layers = raw.pdk_descriptor.map(PdkLayers::read).transpose()?;
     let properties = raw
@@ -323,28 +322,31 @@ pub fn render_all(
     let mut built = if !raw.mask_only
         && let (Some(exp_bytes), Some(rows_bytes)) = (raw.expanded, raw.rows_initial)
     {
-        let expanded =
-            Expanded::decode_from_slice(exp_bytes).map_err(|e| format!("expanded proto: {e:?}"))?;
+        let expanded = build_decode::decode::<Expanded>(exp_bytes)
+            .map_err(|e| format!("expanded proto: {e:?}"))?;
         let rows_initial =
-            Rows::decode_from_slice(rows_bytes).map_err(|e| format!("rows proto: {e:?}"))?;
+            build_decode::decode::<Rows>(rows_bytes).map_err(|e| format!("rows proto: {e:?}"))?;
         let rows_lowered = raw
             .rows_lowered
-            .map(|b| Rows::decode_from_slice(b).map_err(|e| format!("lowered rows proto: {e:?}")))
+            .map(|b| {
+                build_decode::decode::<Rows>(b).map_err(|e| format!("lowered rows proto: {e:?}"))
+            })
             .transpose()?;
         let drawn = raw
             .drawn
-            .map(|b| Drawn::decode_from_slice(b).map_err(|e| format!("drawn proto: {e:?}")))
+            .map(|b| build_decode::decode::<Drawn>(b).map_err(|e| format!("drawn proto: {e:?}")))
             .transpose()?;
         let declarations = raw
             .declarations
             .map(|b| {
-                Declarations::decode_from_slice(b).map_err(|e| format!("declarations proto: {e:?}"))
+                build_decode::decode::<Declarations>(b)
+                    .map_err(|e| format!("declarations proto: {e:?}"))
             })
             .transpose()?;
         let rows_statements = raw
             .rows_statements
             .map(|b| {
-                Statements::decode_from_slice(b)
+                build_decode::decode::<Statements>(b)
                     .map_err(|e| format!("rows statements proto: {e:?}"))
             })
             .transpose()?;

@@ -367,7 +367,7 @@ fn main() -> ExitCode {
     let read = std::fs::read(&data)
         .map_err(|error| format!("{data}: {error}"))
         .and_then(|bytes| {
-            DataSpec::decode_from_slice(&bytes)
+            build_decode::decode::<DataSpec>(&bytes)
                 .map_err(|error| format!("{data}: no DataSpec: {error}"))
         });
     let mut found = match read {

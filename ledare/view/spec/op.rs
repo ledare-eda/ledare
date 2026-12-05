@@ -482,7 +482,7 @@ pub unsafe fn read(
     dut_of: &dyn Fn(&Call) -> Option<String>,
 ) -> proto::OperatingPoints {
     let mut found = proto::OperatingPoints::default();
-    let plan = match <Preparation as buffa::Message>::decode_from_slice(&pool.plan) {
+    let plan = match build_decode::decode::<Preparation>(&pool.plan) {
         Ok(plan) => plan,
         Err(error) => {
             found.note = format!("The pool's plan doesn't decode: {error}");

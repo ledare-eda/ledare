@@ -175,10 +175,7 @@ pub fn counted(
     let keys = here.join("shortfalls.binpb");
     let bytes = std::fs::read(&keys)
         .map_err(|_| failed("the tests' program exited with 0 and wrote no counts".to_owned()))?;
-    buffa::DecodeOptions::new()
-        .with_element_memory_limit(usize::MAX)
-        .decode_from_slice(&bytes)
-        .map_err(|error| failed(format!("{error}")))
+    build_decode::decode(&bytes).map_err(|error| failed(format!("{error}")))
 }
 
 /// A temporary directory, removed when dropped.

@@ -16,7 +16,6 @@
 use std::path::Path;
 use std::process::ExitCode;
 
-use buffa::Message;
 use parameters_view::USAGE;
 use parameters_view::enrich::Enrichment;
 use parameters_view_rust_proto::ledare::view::parameters::ParametersViewData;
@@ -46,7 +45,7 @@ fn run() -> Result<(), String> {
 
     let bytes =
         std::fs::read(&args.data).map_err(|error| format!("{}: {error}", args.data.display()))?;
-    let data = ParametersViewData::decode_from_slice(&bytes)
+    let data = build_decode::decode::<ParametersViewData>(&bytes)
         .map_err(|error| format!("{}: {error}", args.data.display()))?;
 
     let mut enrichment = Enrichment::default();

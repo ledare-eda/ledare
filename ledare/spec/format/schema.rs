@@ -9,7 +9,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use buffa::{ExtensionSet, Message, UnknownFieldData, UnknownFields};
+use buffa::{ExtensionSet, UnknownFieldData, UnknownFields};
 use buffa_descriptor::generated::descriptor::feature_set::FieldPresence;
 use buffa_descriptor::generated::descriptor::field_descriptor_proto::Label;
 use buffa_descriptor::generated::descriptor::{
@@ -77,7 +77,7 @@ impl MeasurementType {
                     described.result = text(bytes, "result's name")?;
                 }
                 (4, UnknownFieldData::LengthDelimited(bytes)) => {
-                    let files = FileDescriptorSet::decode_from_slice(&bytes)
+                    let files = build_decode::decode::<FileDescriptorSet>(&bytes)
                         .map_err(|error| wrong(&format!("its files don't decode: {error}")))?;
                     described.descriptors.file.extend(files.file);
                 }

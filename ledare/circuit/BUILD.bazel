@@ -178,6 +178,7 @@ pyo3_module(
     deps = [
         ":extraction_cards_rust",
         ":extraction_rust_proto",
+        "//ledare:build_decode_rust",
         "@crates//:buffa",
     ],
 )
@@ -207,6 +208,7 @@ rust_binary(
     deps = [
         ":external_spice_probe_rust_proto",
         ":external_spice_rust",
+        "//ledare:build_decode_rust",
         "//ledare/pdk:pdk_rust_proto",
         "@crates//:buffa",
     ],

@@ -51,6 +51,7 @@ rust_library(
     },
     visibility = ["//ledare/layout/golden:__subpackages__"],
     deps = [
+        "//ledare:build_decode_rust",
         "//ledare:literals_rust",
         "//ledare:python_format_rust",
         "//ledare/layout:cell_rust_proto",
@@ -109,6 +110,7 @@ rust_binary(
     deps = [
         ":drawn_entries_rust_proto",
         ":golden_rust",
+        "//ledare:build_decode_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout:eda_rust",

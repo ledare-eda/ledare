@@ -58,6 +58,7 @@ rust_binary(
     visibility = ["//visibility:public"],
     deps = [
         ":parity_rust_proto",
+        "//ledare:build_decode_rust",
         "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/pdk:pdk_classes_rust",

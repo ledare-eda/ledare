@@ -588,7 +588,7 @@ pub(crate) mod testing {
             .expect("the test's runfiles")
             .rlocation(&rlocation)
             .expect("in the runfiles");
-        let filled = signoff_answers_rust_proto::ledare::SignoffAnswers::decode_from_slice(
+        let filled = build_decode::decode::<signoff_answers_rust_proto::ledare::SignoffAnswers>(
             &std::fs::read(path).expect("read"),
         )
         .expect("decoded");
@@ -602,7 +602,7 @@ pub(crate) mod testing {
 
     /// A PDK's answers of the table's set.
     pub fn answers(pdk: &str) -> Signoff {
-        Signoff::decode_from_slice(&catalogue_bytes(pdk)).expect("decoded")
+        build_decode::decode::<Signoff>(&catalogue_bytes(pdk)).expect("decoded")
     }
 
     /// A hazard's answer on `pdk`: how it answers, its source and whether it

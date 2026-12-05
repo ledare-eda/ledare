@@ -180,7 +180,7 @@ fn run(args: &[String], stderr: &mut dyn Write) -> i32 {
         }
     };
 
-    let estimates = match Estimates::decode_from_slice(&bytes) {
+    let estimates = match build_decode::decode::<Estimates>(&bytes) {
         Ok(estimates) => estimates,
         Err(error) => {
             let _ = writeln!(

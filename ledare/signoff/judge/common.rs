@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 
 use answers_program::drc::{LoadedCatalogue, load_catalogue};
-use buffa::{DecodeOptions, Message};
+use buffa::Message;
 use listing::Taken;
 use tests_program::files::{Raised, listing_failure, reader};
 
@@ -50,10 +50,7 @@ pub(crate) fn decoded_full<M: Message + Default>(
         )
     };
     let filtered = report_files::known_fields(DESCRIPTORS, full_name, bytes).map_err(|_| err())?;
-    DecodeOptions::new()
-        .with_element_memory_limit(usize::MAX)
-        .decode_from_slice(&filtered)
-        .map_err(|_| err())
+    build_decode::decode(&filtered).map_err(|_| err())
 }
 
 /// Cached PDK catalogues keyed by manifest rlocation, reusing

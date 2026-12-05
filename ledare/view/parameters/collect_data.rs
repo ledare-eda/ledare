@@ -16,7 +16,7 @@ use std::process::ExitCode;
 
 use buffa::Message as _;
 use collect_manifest_rust_proto::ledare::view::parameters::CollectManifest;
-use parameters_collect::{USAGE, build_view_data, parse_args, schema::decode_options};
+use parameters_collect::{USAGE, build_view_data, parse_args};
 
 fn main() -> ExitCode {
     match run() {
@@ -42,8 +42,7 @@ fn run() -> Result<(), String> {
 
     let manifest_bytes = std::fs::read(&args.manifest)
         .map_err(|error| format!("{}: {error}", args.manifest.display()))?;
-    let manifest = decode_options()
-        .decode_from_slice::<CollectManifest>(&manifest_bytes)
+    let manifest = build_decode::decode::<CollectManifest>(&manifest_bytes)
         .map_err(|error| format!("{}: {error}", args.manifest.display()))?;
 
     let data = build_view_data(

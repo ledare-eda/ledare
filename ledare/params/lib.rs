@@ -23,7 +23,7 @@ pub use merge::{
     ChildInput, VariantInput, cleared, exposed_fields, merge_parameters, merge_requirements,
     replaced,
 };
-pub use schema::{FieldMeta, MessageSetExtInfo, Schema, decode_options};
+pub use schema::{FieldMeta, MessageSetExtInfo, Schema};
 pub use validate::{check_fields, check_quantities, find_initialization_errors, outside_ranges};
 pub use values::{ParamKey, ParamValue, with_values};
 

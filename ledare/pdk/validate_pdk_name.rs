@@ -14,7 +14,6 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use buffa::Message;
 use pdk_rust_proto::ledare::Pdk;
 
 const USAGE: &str = "usage: validate_pdk_name --descriptor=<pdk.binpb> --pdk-name=<name> --target=<label> [--estimate-file=<path> ...] --out=<stamp>";
@@ -126,7 +125,7 @@ fn run(args: &[String], stderr: &mut dyn Write) -> i32 {
         }
     };
 
-    let pdk = match Pdk::decode_from_slice(&bytes) {
+    let pdk = match build_decode::decode::<Pdk>(&bytes) {
         Ok(pdk) => pdk,
         Err(error) => {
             let _ = writeln!(
@@ -196,6 +195,7 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use buffa::Message;
     use std::sync::atomic::{AtomicU64, Ordering};
 
     static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);

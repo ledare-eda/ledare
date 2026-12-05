@@ -42,7 +42,7 @@ fn read(path: &str) -> Result<Vec<u8>, String> {
 }
 
 fn decoded<M: Message + Default>(path: &str) -> Result<M, String> {
-    M::decode_from_slice(&read(path)?).map_err(|error| format!("{path}: {error}"))
+    build_decode::decode(&read(path)?).map_err(|error| format!("{path}: {error}"))
 }
 
 /// Whether a type's description says that it shows: its field `shows`, 8,

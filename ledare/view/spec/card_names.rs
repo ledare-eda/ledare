@@ -14,7 +14,6 @@
 
 use std::process::ExitCode;
 
-use buffa::Message;
 use circuit_rust_proto::ledare::Package;
 use pdk_rust_proto::ledare::Pdk;
 
@@ -32,10 +31,10 @@ fn run() -> Result<String, String> {
         let path = path.ok_or_else(|| format!("{flag} is required"))?;
         std::fs::read(&path).map_err(|error| format!("{path}: {error}"))
     };
-    let circuit = Package::decode_from_slice(&read(circuit, "--circuit")?)
+    let circuit = build_decode::decode::<Package>(&read(circuit, "--circuit")?)
         .map_err(|error| format!("--circuit: {error}"))?;
-    let pdk =
-        Pdk::decode_from_slice(&read(pdk, "--pdk")?).map_err(|error| format!("--pdk: {error}"))?;
+    let pdk = build_decode::decode::<Pdk>(&read(pdk, "--pdk")?)
+        .map_err(|error| format!("--pdk: {error}"))?;
     let mut out = String::new();
     for module in &circuit.modules {
         let devices = match &module.body {

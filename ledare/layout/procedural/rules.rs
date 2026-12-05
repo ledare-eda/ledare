@@ -84,7 +84,7 @@ fn cut_reading(tech: &Tech, index: usize) -> Result<MessageValue, String> {
     static POOL: OnceLock<Result<Arc<DescriptorPool>, String>> = OnceLock::new();
     let pool = POOL
         .get_or_init(|| {
-            DescriptorPool::decode(PDK_DESCRIPTORS)
+            DescriptorPool::decode_with_options(PDK_DESCRIPTORS, &build_decode::options())
                 .map(Arc::new)
                 .map_err(|e| format!("pdk.proto's descriptors don't read: {e}"))
         })
@@ -92,7 +92,7 @@ fn cut_reading(tech: &Tech, index: usize) -> Result<MessageValue, String> {
     let mut cut = DynamicMessage::new_by_name(pool, "ledare.Cut")
         .ok_or_else(|| "pdk.proto's descriptors hold no ledare.Cut".to_string())?;
     let bytes = tech.pdk().layout.cuts[index].encode_to_vec();
-    cut.merge(&bytes)
+    cut.merge_with_options(&bytes, &build_decode::options())
         .map_err(|e| format!("the descriptor's cut doesn't read: {e}"))?;
     Ok(MessageValue(Arc::new(read_parameters(&cut)?)))
 }

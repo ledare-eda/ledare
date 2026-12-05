@@ -27,7 +27,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use buffa::{DecodeOptions, EnumValue, Message};
+use buffa::EnumValue;
 use estimate_part_rust_proto::ledare::estimate_part::Fills;
 use estimate_part_rust_proto::ledare::{DiffusionStress, EstimatePart, Firmness};
 use ledare_literals::quoted;
@@ -69,12 +69,12 @@ impl fmt::Display for Error {
 /// hazard of the sign-off file's, which would be dropped without a word.
 /// The estimate is named by its own name, which its library's is.
 pub fn parsed(pdk: &str, bytes: &[u8]) -> Result<EstimatePart, Error> {
-    let found = EstimatePart::decode_from_slice(bytes).map_err(|_| {
+    let found = build_decode::decode::<EstimatePart>(bytes).map_err(|_| {
         Error::Decode("Error parsing message with type 'ledare.EstimatePart'".to_string())
     })?;
     // Decoded again with no unknown field allowed, as protobuf's Python
     // compares the message with its unknown fields discarded.
-    DecodeOptions::new()
+    build_decode::options()
         .with_unknown_field_limit(0)
         .decode_from_slice::<EstimatePart>(bytes)
         .map_err(|_| {

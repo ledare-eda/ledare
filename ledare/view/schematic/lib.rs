@@ -28,7 +28,6 @@ mod testing;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::PathBuf;
 
-use buffa::Message;
 use declarations_rust_proto::ledare::procedural::Declarations;
 use scene_rust_proto::ledare::schematic::Scene;
 
@@ -804,8 +803,8 @@ impl Hierarchy {
 pub fn hierarchy(inputs: &Inputs<'_>) -> Result<Hierarchy, String> {
     let by_key = validate_graph(inputs.children, inputs.modules)?;
     let scene =
-        Scene::decode_from_slice(inputs.scene).map_err(|error| format!("scene: {error:?}"))?;
-    let declarations = Declarations::decode_from_slice(inputs.declarations)
+        build_decode::decode::<Scene>(inputs.scene).map_err(|error| format!("scene: {error:?}"))?;
+    let declarations = build_decode::decode::<Declarations>(inputs.declarations)
         .map_err(|error| format!("declarations: {error:?}"))?;
     let mut root_model = model::model(&scene, &declarations, inputs.text, inputs.file_name)?;
     let root_label = if inputs.heading.title.is_empty() {
@@ -828,9 +827,9 @@ pub fn hierarchy(inputs: &Inputs<'_>) -> Result<Hierarchy, String> {
                 probe_group,
                 children,
             } => {
-                let child_scene = Scene::decode_from_slice(scene_bytes)
+                let child_scene = build_decode::decode::<Scene>(scene_bytes)
                     .map_err(|error| format!("module `{key}` scene: {error:?}"))?;
-                let child_decl = Declarations::decode_from_slice(decl_bytes)
+                let child_decl = build_decode::decode::<Declarations>(decl_bytes)
                     .map_err(|error| format!("module `{key}` declarations: {error:?}"))?;
                 let child_model = model::model(&child_scene, &child_decl, text, file_name)
                     .map_err(|error| format!("module `{key}`: {error}"))?;

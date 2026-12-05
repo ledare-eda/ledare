@@ -15,7 +15,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
 
-use buffa::{DecodeOptions, Message};
+use buffa::Message;
 use buffa_descriptor::{DescriptorPool, DynamicMessage};
 use cell_library::BodyRead;
 use exceptions_rust_proto::ledare::TakenEstimates;
@@ -32,16 +32,17 @@ static DESCRIPTORS: &[u8] = include_bytes!(env!("SWEEP_DESCRIPTORS"));
 
 /// Their pool.
 pub static POOL: LazyLock<Arc<DescriptorPool>> = LazyLock::new(|| {
-    Arc::new(DescriptorPool::decode(DESCRIPTORS).expect("sweep.proto's descriptors decode"))
+    Arc::new(
+        DescriptorPool::decode_with_options(DESCRIPTORS, &build_decode::options())
+            .expect("sweep.proto's descriptors decode"),
+    )
 });
 
 /// The checks whose reports are spec reports, text, a shard a file.
 const SPEC_CHECKS: [&str; 2] = ["schematic", "extracted"];
 
 fn decoded<M: Message + Default>(bytes: &[u8], what: &str) -> Result<M, Error> {
-    DecodeOptions::new()
-        .with_element_memory_limit(usize::MAX)
-        .decode_from_slice(bytes)
+    build_decode::decode(bytes)
         .map_err(|error| Error(format!("Error parsing message of {what}: {error}")))
 }
 
@@ -143,7 +144,7 @@ pub fn text<M: Message>(name: &str, message: &M) -> String {
         Arc::clone(&POOL),
         index,
         &message.encode_to_vec(),
-        &DecodeOptions::new().with_element_memory_limit(usize::MAX),
+        &build_decode::options(),
     )
     .expect("a message's own bytes decode");
     reports::text_format::text(&dynamic)
@@ -366,8 +367,7 @@ pub fn record_failure(
 fn merge(variant: &mut VariantReport, check: &str, bytes: &[u8]) -> Result<(), Error> {
     macro_rules! merged {
         ($field:ident) => {
-            DecodeOptions::new()
-                .with_element_memory_limit(usize::MAX)
+            build_decode::options()
                 .merge_from_slice(variant.$field.get_or_insert_default(), bytes)
                 .map_err(|error| {
                     Error(format!(

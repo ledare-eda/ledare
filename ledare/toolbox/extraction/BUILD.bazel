@@ -136,6 +136,7 @@ rust_binary(
     deps = [
         ":config_rust_proto",
         ":extraction",
+        "//ledare:build_decode_rust",
         "//ledare:literals_rust",
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust_proto",
@@ -186,6 +187,7 @@ rust_binary(
     visibility = ["//ledare/layout:__pkg__"],
     deps = [
         ":extraction",
+        "//ledare:build_decode_rust",
         "//ledare:literals_rust",
         "//ledare:python_format_rust",
         "//ledare/layout/gds",

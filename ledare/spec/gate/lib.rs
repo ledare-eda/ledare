@@ -32,7 +32,7 @@ use std::fs::{self, File};
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 
-use buffa::{DecodeOptions, EnumValue, Enumeration, Message, MessageField};
+use buffa::{EnumValue, Enumeration, Message, MessageField};
 use gate_rust_proto::ledare::spec::gate::{
     ExecutionLog, MismatchMember, Pool, PoolKind, PoolListing, RequestDigest, SimulateAction, Stage,
 };
@@ -2055,10 +2055,8 @@ fn listing_unknown_field_count(listing: &PoolListing) -> usize {
 
 /// Decodes a binary `Preparation` plan from `bytes`, refusing unknown fields.
 fn decode_plan_bytes(bytes: &[u8], what: &str) -> Result<Preparation, String> {
-    let plan: Preparation = DecodeOptions::new()
-        .with_element_memory_limit(usize::MAX)
-        .decode_from_slice(bytes)
-        .map_err(|err| format!("can't decode {what}: {err}"))?;
+    let plan: Preparation =
+        build_decode::decode(bytes).map_err(|err| format!("can't decode {what}: {err}"))?;
     let unknown = unknown_field_count(&plan);
     if unknown > 0 {
         return Err(format!(
@@ -2077,9 +2075,7 @@ fn decode_plan(path: &Path) -> Result<Preparation, String> {
 /// Decodes a binary `PoolListing` (`.binpb`), refusing unknown fields anywhere
 /// in the message tree.
 pub fn decode_listing_binpb(bytes: &[u8]) -> Result<PoolListing, String> {
-    let listing: PoolListing = DecodeOptions::new()
-        .with_element_memory_limit(usize::MAX)
-        .decode_from_slice(bytes)
+    let listing: PoolListing = build_decode::decode(bytes)
         .map_err(|err| format!("can't decode binary PoolListing: {err}"))?;
     let unknown = listing_unknown_field_count(&listing);
     if unknown > 0 {
@@ -2228,9 +2224,7 @@ fn read_authenticated_request(
             "{what}: BEP/file SHA-256 {bep_digest} does not match filename stem {stem}"
         ));
     }
-    let req: BuffaSessionRequest = DecodeOptions::new()
-        .with_element_memory_limit(usize::MAX)
-        .decode_from_slice(&raw_bytes)
+    let req: BuffaSessionRequest = build_decode::decode(&raw_bytes)
         .map_err(|err| format!("{what}: can't decode SessionRequest: {err}"))?;
     let unknown = session_request_unknown_field_count(&req);
     if unknown > 0 {

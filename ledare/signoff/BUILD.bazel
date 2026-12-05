@@ -119,6 +119,7 @@ rust_library(
     edition = RUST_EDITION,
     tags = ["judges"],
     deps = [
+        "//ledare:build_decode_rust",
         "//ledare:os_error_rust",
         "//ledare/spec:reports_rust",
         "@crates//:buffa",
@@ -553,6 +554,7 @@ pyo3_module(
     visibility = ["//visibility:private"],
     deps = [
         ":passive_units_rust",
+        "//ledare:build_decode_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout/devices:passive_shapes_rust",
         "//ledare/layout/model:geometry_rust",
@@ -630,6 +632,7 @@ rust_library(
     },
     tags = ["judges"],
     deps = [
+        "//ledare:build_decode_rust",
         "//third_party/drc:decks_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
         # The catalogue's messages, by which its tests write catalogues.
@@ -753,7 +756,10 @@ rust_library(
         "SIGNOFF_DESCRIPTORS": "$(execpath :signoff_descriptors)",
     },
     visibility = ["//ledare/toolbox/signoff/program:__pkg__"],
-    deps = ["@crates//:buffa-descriptor"],
+    deps = [
+        "//ledare:build_decode_rust",
+        "@crates//:buffa-descriptor",
+    ],
 )
 
 rust_test(
@@ -1317,6 +1323,7 @@ rust_library(
     deps = [
         ":readings_rust",
         ":readings_rust_proto",
+        "//ledare:build_decode_rust",
         "//ledare:literals_rust",
         "//ledare:os_error_rust",
         "//ledare:python_format_rust",
@@ -1383,6 +1390,7 @@ rust_library(
     ],
     deps = [
         ":readings_rust_proto",
+        "//ledare:build_decode_rust",
         "//ledare:literals_rust",
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust",
@@ -1794,6 +1802,7 @@ pyo3_module(
     visibility = ["//visibility:private"],
     deps = [
         ":readings_rust",
+        "//ledare:build_decode_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/signoff/voltages:devices_rust",
         "@crates//:buffa",
@@ -2181,6 +2190,7 @@ rust_library(
     deps = [
         ":readings_rust_proto",
         ":report_rust_proto",
+        "//ledare:build_decode_rust",
         "//ledare:runfiles_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:cell_rust_proto",

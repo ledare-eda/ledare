@@ -1493,12 +1493,11 @@ fn run(request: LoweringRequest, flags: &[OsString]) -> Result<(Vec<u8>, Outcome
             said
         }));
     }
-    let outcome = Outcome::decode_from_slice(&ran.stdout).map_err(|_| {
-        program_error(
+    let outcome = build_decode::decode::<Outcome>(&ran.stdout).map_err(|error| {
+        program_error(format!(
             "the lowering wrote a result that doesn't decode: Error parsing message with type \
-             'ledare.lowering.Result'"
-                .to_string(),
-        )
+             'ledare.lowering.Result': {error}"
+        ))
     })?;
     if outcome.result.is_none() {
         return Err(program_error(

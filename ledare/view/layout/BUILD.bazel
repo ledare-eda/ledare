@@ -89,6 +89,7 @@ rust_library(
         "LAYOUT_VIEW_SCRIPT": "$(execpath :layout_view_bundle)",
     },
     deps = [
+        "//ledare:build_decode_rust",
         "//ledare:units_rust_proto",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:cell_rust_proto",
@@ -116,6 +117,7 @@ rust_binary(
     visibility = ["//visibility:public"],
     deps = [
         ":layout_view_library",
+        "//ledare:build_decode_rust",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/view/layout/gds:gds_view_library",
         "@crates//:buffa",

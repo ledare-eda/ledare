@@ -101,6 +101,7 @@ rust_library(
     },
     deps = [
         ":sweep_rust_proto",
+        "//ledare:build_decode_rust",
         "//ledare:exceptions_rust_proto",
         "//ledare:python_format_rust",
         "//ledare/layout/model:cell_library_rust",

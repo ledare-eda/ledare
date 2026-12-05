@@ -66,6 +66,7 @@ rust_library(
     ],
     deps = [
         ":identity_rust_proto",
+        "//ledare:build_decode_rust",
         "//ledare:literals_rust",
         "//ledare:parameters_rust_proto",
         "//ledare:python_format_rust",
@@ -154,6 +155,7 @@ rust_library(
     ],
     deps = [
         ":measure_rust",
+        "//ledare:build_decode_rust",
         "//ledare/pdk:estimate_part_rust_proto",
         "//ledare/pdk:estimates_rust",
         "//ledare/pdk:pdk_rust_proto",

@@ -38,7 +38,8 @@ static DESCRIPTORS: &[u8] = include_bytes!(env!("SIGNOFF_DESCRIPTORS"));
 
 /// The descriptors compiled in, and the catalogue's message among them.
 static POOL: LazyLock<(Arc<DescriptorPool>, MessageIndex)> = LazyLock::new(|| {
-    let pool = DescriptorPool::decode(DESCRIPTORS).expect("signoff.proto's descriptors decode");
+    let pool = DescriptorPool::decode_with_options(DESCRIPTORS, &build_decode::options())
+        .expect("signoff.proto's descriptors decode");
     let catalogue = pool
         .message_index("ledare.Signoff")
         .expect("signoff.proto's descriptors hold ledare.Signoff");
@@ -77,7 +78,7 @@ pub fn read(catalogue: &[u8]) -> Option<DynamicMessage> {
         Arc::clone(pool),
         *index,
         catalogue,
-        &buffa::DecodeOptions::new().with_element_memory_limit(usize::MAX),
+        &build_decode::options(),
     )
     .ok()
 }

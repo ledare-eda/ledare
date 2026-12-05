@@ -12927,9 +12927,9 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "a8ddac5698db11a2e4413d9cd7b481b0c4a549d8c07536e828ce13a553635529"
-    size: 2062
-    last_line: "The room between the rows that they need couldn\'t be found: ProgramError: the lowering wrote a result that doesn\'t decode: Error parsing message with type \'ledare.lowering.Result\'"
+    sha256: "e9437e791e6719541677a1b2286706663c960815a587dd7174dd528bd3fc8b9f"
+    size: 2088
+    last_line: "The room between the rows that they need couldn\'t be found: ProgramError: the lowering wrote a result that doesn\'t decode: Error parsing message with type \'ledare.lowering.Result\': unexpected end of buffer"
   }
   requests: "bb699e4facbdcbb7d77c71fd4993bfee08393b5bae8268053e9b2d6eae95a63e"
   requests: "2973b2c1118bf34df9ff135fa62cc846e27c6dafd462f3e1882776f5578631ad"
@@ -13202,9 +13202,9 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "bf0e4ead5f327d11fc903158b59af409379abefddf087076e8331bdcc5d18021"
-    size: 2049
-    last_line: "The room between the rows that they need couldn\'t be found: ProgramError: the lowering wrote a result that doesn\'t decode: Error parsing message with type \'ledare.lowering.Result\'"
+    sha256: "4c75721184df2f0411094a161803384ab9b965700961f2768731ed490b81b6fb"
+    size: 2075
+    last_line: "The room between the rows that they need couldn\'t be found: ProgramError: the lowering wrote a result that doesn\'t decode: Error parsing message with type \'ledare.lowering.Result\': unexpected end of buffer"
   }
   requests: "3b9bd0a068d0781450dce83138bdcb3cdd560115b832d6e4c78abddc38d65f3d"
   requests: "0a4646d0e078c7890bd858f90e42ba6d664d30f57888b551906114d19ed41e33"

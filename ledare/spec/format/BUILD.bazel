@@ -62,6 +62,7 @@ rust_library(
     edition = RUST_EDITION,
     deps = [
         ":format_rust_proto",
+        "//ledare:build_decode_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/file_format",
         "//ledare/file_format/prose",
@@ -97,6 +98,7 @@ rust_binary(
     visibility = ["//visibility:public"],
     deps = [
         ":format",
+        "//ledare:build_decode_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/schematic/geometry",
         "@crates//:buffa",
@@ -124,6 +126,7 @@ rust_binary(
     edition = RUST_EDITION,
     deps = [
         ":format",
+        "//ledare:build_decode_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/schematic/geometry",
         "@crates//:buffa",
@@ -137,6 +140,7 @@ rust_binary(
     srcs = ["bench_render.rs"],
     edition = RUST_EDITION,
     deps = [
+        "//ledare:build_decode_rust",
         "//ledare/schematic/geometry",
         "//ledare/schematic/render:png",
         "//ledare/schematic/render:svg",

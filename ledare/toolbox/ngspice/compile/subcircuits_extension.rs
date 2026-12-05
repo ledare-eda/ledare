@@ -15,7 +15,6 @@
 
 #[pyo3::pymodule]
 mod _subcircuits {
-    use buffa::Message;
     use circuit_rust_proto::ledare::Package;
     use pdk_rust_proto::ledare::Pdk;
     use pyo3::exceptions::PyValueError;
@@ -26,9 +25,9 @@ mod _subcircuits {
     /// `ledare.Pdk`'s bytes.
     #[pyfunction]
     fn subcircuits(package: &[u8], pdk: &[u8]) -> PyResult<String> {
-        let package = Package::decode_from_slice(package)
+        let package = build_decode::decode::<Package>(package)
             .map_err(|e| PyValueError::new_err(format!("the circuit doesn't decode: {e}")))?;
-        let pdk = Pdk::decode_from_slice(pdk).map_err(|e| {
+        let pdk = build_decode::decode::<Pdk>(pdk).map_err(|e| {
             PyValueError::new_err(format!("the PDK's descriptor doesn't decode: {e}"))
         })?;
         sim_compile::spice_writer::subcircuits(&package, &pdk, None).map_err(PyValueError::new_err)

@@ -157,7 +157,7 @@ fn write_stderr(message: &str) {
 }
 
 fn load_config(path: &Path) -> Result<FillConfig, Stop> {
-    let config = FillConfig::decode_from_slice(&read(path.as_os_str())?)
+    let config = build_decode::decode::<FillConfig>(&read(path.as_os_str())?)
         .map_err(|error| format!("{}: {error}", path.display()))?;
     fill::validate_config(&config).map_err(|FillError(words)| {
         Stop::Raised(eda::Raised {
@@ -181,11 +181,11 @@ fn run() -> Result<(), Stop> {
         Some(manifest) => manifest.descriptor_path().map_err(manifest_stop)?,
         None => PathBuf::from(&given["descriptor"]),
     };
-    let pdk = Pdk::decode_from_slice(&read(descriptor_path.as_os_str())?)
+    let pdk = build_decode::decode::<Pdk>(&read(descriptor_path.as_os_str())?)
         .map_err(|error| format!("{}: {error}", descriptor_path.display()))?;
-    let cells = Cells::decode_from_slice(&read(&given["cells"])?)
+    let cells = build_decode::decode::<Cells>(&read(&given["cells"])?)
         .map_err(|error| format!("{}: {error}", Path::new(&given["cells"]).display()))?;
-    let package = Package::decode_from_slice(&read(&given["circuit"])?)
+    let package = build_decode::decode::<Package>(&read(&given["circuit"])?)
         .map_err(|error| format!("{}: {error}", Path::new(&given["circuit"]).display()))?;
     let planned =
         fill::plans(&cells, &package, pdk.verification.fill.mirrored).map_err(Stop::Fill)?;

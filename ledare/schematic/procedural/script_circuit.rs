@@ -123,18 +123,18 @@ fn main() -> ExitCode {
 fn run() -> Result<bool, String> {
     let args = args()?;
     let path = args.get("--declarations")?;
-    let declarations =
-        Declarations::decode_from_slice(&read_file(path)?).map_err(|e| format!("{path}: {e}"))?;
+    let declarations = build_decode::decode::<Declarations>(&read_file(path)?)
+        .map_err(|e| format!("{path}: {e}"))?;
     let script = args.get("--script")?;
     let text = String::from_utf8(read_file(script)?).map_err(|e| format!("{script}: {e}"))?;
     let descriptor = args.get("--pdk-descriptor")?;
-    let pdk = pdk_rust_proto::ledare::Pdk::decode_from_slice(&read_file(descriptor)?)
+    let pdk = build_decode::decode::<pdk_rust_proto::ledare::Pdk>(&read_file(descriptor)?)
         .map_err(|e| format!("{descriptor}: {e}"))
         .and_then(|decoded| Pdk::new(decoded).map_err(|e| format!("{descriptor}: {e}")))?;
     let mut children = BTreeMap::new();
     for (field, path) in &args.children {
-        let package =
-            Package::decode_from_slice(&read_file(path)?).map_err(|e| format!("{path}: {e}"))?;
+        let package = build_decode::decode::<Package>(&read_file(path)?)
+            .map_err(|e| format!("{path}: {e}"))?;
         children.insert(field.clone(), package);
     }
     let finished = match finish(&declarations, &text, &pdk, &children) {

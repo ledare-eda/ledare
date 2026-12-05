@@ -597,7 +597,7 @@ mod _placement {
     /// `ValueError`.
     #[pyfunction]
     fn place<'py>(py: Python<'py>, request: &[u8]) -> PyResult<Bound<'py, PyBytes>> {
-        let request = PlaceRequest::decode_from_slice(request)
+        let request = build_decode::decode::<PlaceRequest>(request)
             .map_err(|e| PyValueError::new_err(format!("the request doesn't decode: {e}")))?;
         let found = py.detach(|| rows::messages::place(&request).encode_to_vec());
         Ok(PyBytes::new(py, &found))
@@ -630,7 +630,7 @@ mod _placement {
     /// The message of `bytes`, or a `ValueError` naming `what` where they
     /// don't decode.
     fn decoded<M: Message + Default>(bytes: &[u8], what: &str) -> PyResult<M> {
-        M::decode_from_slice(bytes)
+        build_decode::decode(bytes)
             .map_err(|e| PyValueError::new_err(format!("the {what} don't decode: {e}")))
     }
 

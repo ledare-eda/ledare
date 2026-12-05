@@ -1149,7 +1149,7 @@ impl<'t> Finishing<'_, 't> {
             let Object::Lowered(bytes) = object else {
                 continue;
             };
-            let named = NamedCut::decode_from_slice(bytes)
+            let named = build_decode::decode::<NamedCut>(bytes)
                 .map_err(|error| Failure::Unread(format!("a named cut: {error}")))?;
             let cut = named.cut.as_option().cloned().unwrap_or_default();
             found.push(NamedCut {

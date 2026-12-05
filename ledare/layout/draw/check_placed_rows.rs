@@ -97,10 +97,11 @@ fn parse_args(argv: &[OsString]) -> Result<Args, String> {
     Ok(args)
 }
 
+/// The message in the file `path`, to no limit of buffa's (`build_decode`).
 fn decoded<M: Message + Default>(path: &OsStr) -> Result<M, String> {
     let bytes = std::fs::read(std::path::Path::new(path))
         .map_err(|error| format!("{}: {error}", path.to_string_lossy()))?;
-    M::decode_from_slice(&bytes).map_err(|error| format!("{}: {error}", path.to_string_lossy()))
+    build_decode::decode(&bytes).map_err(|error| format!("{}: {error}", path.to_string_lossy()))
 }
 
 fn rect_of(rect: Option<&RectMessage>) -> Rect {

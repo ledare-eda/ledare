@@ -15,7 +15,6 @@
 
 use std::collections::{HashMap, HashSet};
 
-use buffa::DecodeOptions;
 use exceptions_rust_proto::ledare::{CheckExceptions, EstimateReasons, TransientFigures};
 
 /// A listed shortfall's reason and its pin (`Entry`): for a PDK figure, a
@@ -230,8 +229,7 @@ fn read_check_exceptions<E>(
         },
         None => Failure::Raised(unread.cause),
     })?;
-    DecodeOptions::new()
-        .with_element_memory_limit(usize::MAX)
+    build_decode::options()
         .decode_from_slice(&raw)
         .map_err(|_| {
             let decode = "Error parsing message with type 'ledare.CheckExceptions'".to_string();
@@ -310,8 +308,7 @@ fn read_estimate_reasons<E>(
         },
         None => Failure::Raised(unread.cause),
     })?;
-    DecodeOptions::new()
-        .with_element_memory_limit(usize::MAX)
+    build_decode::options()
         .decode_from_slice(&raw)
         .map_err(|_| {
             let decode = "Error parsing message with type 'ledare.EstimateReasons'".to_string();
@@ -503,8 +500,7 @@ fn read_transient_figures<E>(
         },
         None => Failure::Raised(unread.cause),
     })?;
-    DecodeOptions::new()
-        .with_element_memory_limit(usize::MAX)
+    build_decode::options()
         .decode_from_slice(&raw)
         .map_err(|_| {
             let decode = "Error parsing message with type 'ledare.TransientFigures'".to_string();

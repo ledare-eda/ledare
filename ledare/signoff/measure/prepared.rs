@@ -30,7 +30,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt;
 use std::path::Path;
 
-use buffa::{DecodeOptions, Message, MessageField, MessageName};
+use buffa::{Message, MessageField, MessageName};
 use compile_rust_proto::ledare::sim as compile;
 use estimate_part_rust_proto::ledare::EstimatePart;
 use pdk_rust_proto::ledare::Pdk;
@@ -141,15 +141,12 @@ pub fn read(path: &Path) -> Result<Vec<u8>, Fault> {
 /// `bytes` decoded as `M`, its repeated fields as long as a block's:
 /// protobuf's DecodeError where they don't decode, in upb's words.
 pub fn decoded<M: Message + MessageName>(bytes: &[u8]) -> Result<M, Raised> {
-    DecodeOptions::new()
-        .with_element_memory_limit(usize::MAX)
-        .decode_from_slice(bytes)
-        .map_err(|_| {
-            Raised::new(
-                Class::DecodeError,
-                format!("Error parsing message with type '{}'", M::FULL_NAME),
-            )
-        })
+    build_decode::decode(bytes).map_err(|_| {
+        Raised::new(
+            Class::DecodeError,
+            format!("Error parsing message with type '{}'", M::FULL_NAME),
+        )
+    })
 }
 
 /// The coefficients of Ledare's estimates of each finger's stress, by the

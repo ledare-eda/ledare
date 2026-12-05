@@ -24,7 +24,6 @@ use std::fmt::Write as _;
 use std::os::unix::ffi::OsStrExt;
 use std::process::ExitCode;
 
-use buffa::Message;
 use extraction::diffusions::{self, Failure};
 use pdk_rust_proto::ledare::Pdk;
 
@@ -60,7 +59,7 @@ fn run() -> Result<(), String> {
     let read = |name: &str| {
         std::fs::read(&given[name]).map_err(|e| format!("{}: {e}", given[name].to_string_lossy()))
     };
-    let pdk = Pdk::decode_from_slice(&read("descriptor")?).map_err(|e| e.to_string())?;
+    let pdk = build_decode::decode::<Pdk>(&read("descriptor")?).map_err(|e| e.to_string())?;
     let name = given["layout"].to_string_lossy();
     let library = extraction::flat::flat(
         &read("layout")?,

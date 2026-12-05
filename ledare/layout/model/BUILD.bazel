@@ -119,6 +119,7 @@ rust_library(
     deps = [
         ":cell_flat_rust",
         ":geometry_rust",
+        "//ledare:build_decode_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:cell_rust_proto",
         "@crates//:buffa",
@@ -151,6 +152,7 @@ rust_library(
     rustc_env = {"CELL_DESCRIPTORS": "$(execpath :cell_descriptors)"},
     deps = [
         ":cell_tree_rust",
+        "//ledare:build_decode_rust",
         "//ledare/layout:cell_rust_proto",
         "@crates//:buffa",
         "@crates//:buffa-descriptor",
@@ -606,6 +608,7 @@ rust_library(
     deps = [
         ":outlines_rust",
         ":tech_rust",
+        "//ledare:build_decode_rust",
         "//ledare:python_format_rust",
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout/gds",

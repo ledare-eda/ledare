@@ -112,6 +112,7 @@ rust_binary(
     visibility = ["//visibility:public"],
     deps = [
         ":procedural_schematic",
+        "//ledare:build_decode_rust",
         "//ledare/circuit:circuit_rust_proto",
         "@crates//:buffa",
         "@crates//:buffa-descriptor",
@@ -178,6 +179,7 @@ rust_binary(
     deps = [
         ":declarations_rust_proto",
         ":procedural_finish",
+        "//ledare:build_decode_rust",
         "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/pdk:pdk_classes_rust",
@@ -239,6 +241,7 @@ pyo3_module(
         ":declarations_rust_proto",
         ":procedural_finish",
         ":procedural_schematic",
+        "//ledare:build_decode_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/pdk:pdk_classes_rust",
         "//ledare/pdk:pdk_rust_proto",
@@ -305,6 +308,7 @@ rust_binary(
     edition = RUST_EDITION,
     deps = [
         "//ledare:block_rust_proto",
+        "//ledare:build_decode_rust",
         "@crates//:buffa",
         "@crates//:buffa-descriptor",
     ],

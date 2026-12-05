@@ -8,7 +8,6 @@ use std::fs;
 use std::path::Path;
 use std::process::ExitCode;
 
-use buffa::Message;
 use gds_view::PdkLayers;
 use pdk_rust_proto::ledare::Pdk;
 
@@ -100,7 +99,7 @@ fn run() -> Result<(), String> {
     let pdk_name = args.pdk_name.clone().unwrap_or_else(|| {
         pdk_descriptor
             .as_deref()
-            .and_then(|b| Pdk::decode_from_slice(b).ok())
+            .and_then(|b| build_decode::decode::<Pdk>(b).ok())
             .map(|p| p.name)
             .unwrap_or_default()
     });

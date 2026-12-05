@@ -23,6 +23,7 @@ pyo3_module(
     module = "_decode",
     visibility = ["//visibility:private"],
     deps = [
+        "//ledare:build_decode_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/spec/runner:decode",

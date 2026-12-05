@@ -16,7 +16,7 @@ fn main() {
     std::io::stdin()
         .read_to_end(&mut bytes)
         .expect("request bytes");
-    let request = ArrayRequest::decode_from_slice(&bytes).expect("a test request");
+    let request = build_decode::decode::<ArrayRequest>(&bytes).expect("a test request");
     let tech = Tech::new(request.rules.as_option().expect("rules").clone()).expect("rules");
     let routed: Vec<Shape> = request
         .routed

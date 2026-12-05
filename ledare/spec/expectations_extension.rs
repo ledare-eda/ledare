@@ -21,8 +21,10 @@ mod _expectations {
     use pyo3::prelude::*;
     use pyo3::types::{PyBytes, PyType};
 
+    /// A message of `what` from its bytes, which Python serialized in this
+    /// process (`build_decode`).
     fn decoded<M: Message>(bytes: &[u8], what: &str) -> PyResult<M> {
-        M::decode_from_slice(bytes)
+        build_decode::decode(bytes)
             .map_err(|e| PyValueError::new_err(format!("{what} doesn't decode: {e}")))
     }
 

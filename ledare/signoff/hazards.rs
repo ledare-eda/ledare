@@ -34,7 +34,8 @@ static HAZARDS: LazyLock<Vec<String>> = LazyLock::new(|| {
 
 /// The descriptors compiled in.
 fn pool() -> DescriptorPool {
-    DescriptorPool::decode(DESCRIPTORS).expect("signoff.proto's descriptors decode")
+    DescriptorPool::decode_with_options(DESCRIPTORS, &build_decode::options())
+        .expect("signoff.proto's descriptors decode")
 }
 
 fn catalogue(pool: &DescriptorPool) -> &MessageDescriptor {

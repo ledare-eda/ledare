@@ -346,6 +346,7 @@ rust_library(
         ":exceptions_rust_proto",
         ":literals_rust",
         ":python_format_rust",
+        "//ledare:build_decode_rust",
         "@crates//:buffa",
     ],
 )
@@ -455,6 +456,19 @@ py_binary(
     main = "testdata/hypot_cpython.py",
     python_version = PYTHON_VERSION,
     deps = ["@rules_python//python/runfiles"],
+)
+
+# How Ledare's Rust programs decode every protobuf input, with no bound of
+# buffa's own on its elements or unknown fields (decisions/pdks_and_tools.md,
+# "Ledare's Rust decodes every protobuf input ..."). Only buffa below it, so
+# that every program may read it.
+rust_library(
+    name = "build_decode_rust",
+    srcs = ["build_decode.rs"],
+    crate_name = "build_decode",
+    edition = RUST_EDITION,
+    visibility = ["//ledare:internal"],
+    deps = ["@crates//:buffa"],
 )
 
 # Maps Rust `std::io::Error` values to Python's PEP 3151 `OSError` subclass

@@ -93,6 +93,7 @@ rust_binary(
     deps = [
         ":config_rust_proto",
         ":fill_rust",
+        "//ledare:build_decode_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout:eda_rust",
@@ -129,6 +130,7 @@ rust_binary(
     deps = [
         ":config_rust_proto",
         ":fill_rust",
+        "//ledare:build_decode_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout:eda_rust",

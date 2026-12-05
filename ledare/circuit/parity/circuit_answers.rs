@@ -96,16 +96,16 @@ fn run() -> Result<(), String> {
     let args = args()?;
     let bytes = read_file(&args.package)?;
     let package =
-        Package::decode_from_slice(&bytes).map_err(|e| format!("{}: {e}", args.package))?;
+        build_decode::decode::<Package>(&bytes).map_err(|e| format!("{}: {e}", args.package))?;
     let mut pdks = Vec::new();
     for path in &args.pdks {
-        let descriptor = pdk_rust_proto::ledare::Pdk::decode_from_slice(&read_file(path)?)
+        let descriptor = build_decode::decode::<pdk_rust_proto::ledare::Pdk>(&read_file(path)?)
             .map_err(|e| format!("{path}: {e}"))?;
         pdks.push(Pdk::new(descriptor).map_err(|e| format!("{path}: {e}"))?);
     }
     let declarations = match &args.declarations {
         Some(path) => Some(
-            Declarations::decode_from_slice(&read_file(path)?)
+            build_decode::decode::<Declarations>(&read_file(path)?)
                 .map_err(|e| format!("{path}: {e}"))?,
         ),
         None => None,

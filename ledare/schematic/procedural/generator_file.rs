@@ -35,7 +35,7 @@ use std::process::ExitCode;
 use block_rust_proto::ledare::generator_identity::Generator as IdentityRecord;
 use block_rust_proto::ledare::schematic_generator::{Child, Generator as GeneratorRecord};
 use block_rust_proto::ledare::{GeneratorIdentity, SchematicGenerator};
-use buffa::{DecodeOptions, Message as _};
+use buffa::Message as _;
 use buffa_descriptor::generated::descriptor::{DescriptorProto, FileDescriptorSet};
 
 /// The extensions of a schematic file (script.bzl, `SCHEMATIC_KINDS`).
@@ -60,11 +60,6 @@ impl fmt::Display for GeneratorError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.0)
     }
-}
-
-/// Trusted build decode options without the untrusted-input element-memory cap.
-fn decode_options() -> DecodeOptions {
-    DecodeOptions::new().with_element_memory_limit(usize::MAX)
 }
 
 fn join_scope(scope: &str, name: &str) -> String {
@@ -94,7 +89,7 @@ fn held_by(outer: &DescriptorProto, name: &str, message: &str) -> Option<String>
 /// `FileDescriptorSet`) that defines the top-level message `message` (a full
 /// proto name, e.g. `"blocks.cdac.CdacParameters"`).
 fn proto_file(descriptors: &[u8], message: &str) -> Result<String, GeneratorError> {
-    let files = decode_options()
+    let files = build_decode::options()
         .decode_from_slice::<FileDescriptorSet>(descriptors)
         .map_err(|e| GeneratorError(format!("decoding FileDescriptorSet: {e}")))?;
     for file in &files.file {
@@ -575,7 +570,7 @@ where
             let parameters_proto = proto_file(&descriptors_bytes, &message)
                 .map_err(|e| RunError::Failure(format!("{name}: {e}")))?;
 
-            let opts = decode_options();
+            let opts = build_decode::options();
             let mut decoded_children: BTreeMap<String, SchematicGenerator> = BTreeMap::new();
             for (field, path) in &children {
                 let bytes = read_bytes(path)?;
@@ -606,7 +601,7 @@ where
             output,
         } => {
             let bytes = read_bytes(&generator_path)?;
-            let decoded = decode_options()
+            let decoded = build_decode::options()
                 .decode_from_slice::<SchematicGenerator>(&bytes)
                 .map_err(|e| RunError::Failure(format!("{generator_path}: {e}")))?;
             let found = identity(&decoded)

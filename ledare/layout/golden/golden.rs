@@ -28,7 +28,7 @@ use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
 
-use buffa::{DecodeOptions, Message};
+use buffa::Message;
 use buffa_descriptor::{
     DescriptorPool, DynamicMessage, FieldKind, ReflectMessage, SingularKind, ValueRef,
 };
@@ -1426,7 +1426,10 @@ pub fn tally(old: &[Golden], new: &[Golden]) -> String {
 static DESCRIPTORS: &[u8] = include_bytes!(env!("GOLDEN_DESCRIPTORS"));
 
 static POOL: LazyLock<Arc<DescriptorPool>> = LazyLock::new(|| {
-    Arc::new(DescriptorPool::decode(DESCRIPTORS).expect("golden.proto's descriptors decode"))
+    Arc::new(
+        DescriptorPool::decode_with_options(DESCRIPTORS, &build_decode::options())
+            .expect("golden.proto's descriptors decode"),
+    )
 });
 
 /// `drawing` in Python's text format, for a diff of two (`--dump`): a
@@ -1438,12 +1441,13 @@ pub fn dumped(drawing: &Drawing) -> String {
     let index = pool
         .message_index("ledare.Drawing")
         .expect("golden.proto's descriptors hold ledare.Drawing");
-    let options = DecodeOptions::new()
-        .with_element_memory_limit(usize::MAX)
-        .with_unknown_field_limit(usize::MAX);
-    let message =
-        DynamicMessage::decode_with_options(pool, index, &drawing.encode_to_vec(), &options)
-            .expect("a Drawing's own bytes decode");
+    let message = DynamicMessage::decode_with_options(
+        pool,
+        index,
+        &drawing.encode_to_vec(),
+        &build_decode::options(),
+    )
+    .expect("a Drawing's own bytes decode");
     let mut out = String::new();
     printed(&message, 0, &mut out);
     out

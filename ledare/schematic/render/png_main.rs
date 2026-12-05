@@ -9,7 +9,6 @@ use std::fs;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use buffa::Message;
 use scene_rust_proto::ledare::schematic::Scene;
 use schematic_png::{DEFAULT_PNG_SIZE, PngOptions, render_scene_to_png, render_svg_to_png};
 use schematic_svg::{GridWindow, is_empty_scene, report_style_notes};
@@ -82,7 +81,7 @@ fn main() -> ExitCode {
                     return ExitCode::from(2);
                 }
             };
-            let scene = match Scene::decode_from_slice(&bytes) {
+            let scene = match build_decode::decode::<Scene>(&bytes) {
                 Ok(s) => s,
                 Err(err) => {
                     eprintln!(

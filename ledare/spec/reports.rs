@@ -22,7 +22,7 @@ pub mod text_format;
 
 use std::fmt;
 
-use buffa::{DecodeError, DecodeOptions};
+use buffa::DecodeError;
 use spec_report_rust_proto::ledare::SpecReport;
 
 /// A report from its bytes, as Python's protobuf reads them: within
@@ -31,9 +31,7 @@ use spec_report_rust_proto::ledare::SpecReport;
 /// shards, a report that the runner wrote, passes at some 100,000
 /// measurements.
 pub fn decoded(bytes: &[u8]) -> Result<SpecReport, DecodeError> {
-    DecodeOptions::new()
-        .with_element_memory_limit(usize::MAX)
-        .decode_from_slice(bytes)
+    build_decode::decode(bytes)
 }
 
 /// Why a report can't be summarized, in the words that reports.py raised.

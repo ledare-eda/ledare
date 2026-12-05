@@ -81,6 +81,7 @@ rust_library(
     edition = RUST_EDITION,
     rustc_env = {"PDK_DESCRIPTORS": "$(execpath :pdk_descriptors)"},
     deps = [
+        "//ledare:build_decode_rust",
         "//ledare:parameters_rust_proto",
         "//ledare:units_rust_proto",
         "//ledare/circuit:circuit_rust",
@@ -123,6 +124,7 @@ rust_binary(
     edition = RUST_EDITION,
     deps = [
         ":procedural_layout",
+        "//ledare:build_decode_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout/model:part_rust_proto",
