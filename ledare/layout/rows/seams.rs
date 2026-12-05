@@ -52,6 +52,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use devices::{Rect, Shape};
+use geometry::Intervals;
 use tech::{LeastRows, Tech};
 
 use crate::Result;
@@ -287,7 +288,7 @@ fn plates(tech: &Tech, shapes: &[Shape]) -> Vec<i64> {
 /// conductor ([`clearance`], [`clearance_above`]). Only the shapes within
 /// the largest such space of the seam's two sides can ask for anything,
 /// and of those only two within it of each other across, which the search
-/// keeps to ([`Across`]); each pair's space is read by its layers' places
+/// keeps to ([`Intervals`]); each pair's space is read by its layers' places
 /// among each side's, not their names. `joined` is a relation, the same
 /// answer for the same two shapes whenever it is asked, as every caller's
 /// is: it is asked of the pairs that the search reads alone, in no order
@@ -367,7 +368,7 @@ pub(crate) fn apart(
         }
     }
     let mut need: i128 = 0;
-    let index = Across::of(near_second.iter().map(|&(_, b)| {
+    let index = Intervals::of(near_second.iter().map(|&(_, b)| {
         if up {
             (b.rect.x0, b.rect.x1)
         } else {
@@ -401,55 +402,6 @@ pub(crate) fn apart(
         "a cell clear of the shapes before it"
     };
     reached(need, what)
-}
-
-/// Intervals across the way that a side moves, by their index, kept so that
-/// those that come within a span are found without reading every one: in
-/// classes by length, each of lengths below a power of two, sorted by
-/// their starts, so that an interval of a class that reaches into a span
-/// starts at most the class's bound before it.
-struct Across {
-    classes: Vec<(i128, Vec<(i128, usize)>)>,
-}
-
-impl Across {
-    /// The index of `intervals`, each from its start to its end, in nm: a
-    /// rectangle's ends across, so that a length is below 2^64 and its
-    /// class's bound at most 2^64.
-    fn of(intervals: impl Iterator<Item = (i64, i64)>) -> Across {
-        let mut by: BTreeMap<u32, Vec<(i128, usize)>> = BTreeMap::new();
-        for (k, (lo, hi)) in intervals.enumerate() {
-            // Below 2^bits, as a length of 0, or an end before the start,
-            // is below 2^0.
-            let length = (i128::from(hi) - i128::from(lo)).max(0).unsigned_abs();
-            let bits = 128 - length.leading_zeros();
-            by.entry(bits).or_default().push((i128::from(lo), k));
-        }
-        let classes = by
-            .into_iter()
-            .map(|(bits, mut starts)| {
-                starts.sort_unstable();
-                (1i128 << bits, starts)
-            })
-            .collect();
-        Across { classes }
-    }
-
-    /// Calls `found` with each interval, by index, that may reach into
-    /// the span from `lo` to `hi`, ends excluded: every one that starts
-    /// before `hi` and ends after `lo`, and perhaps others. The span's ends
-    /// may lie past 64 bits by a 64-bit length, as a rectangle's ends
-    /// widened by a space do, which `i128` holds exactly with a class's
-    /// bound taken off.
-    fn within(&self, lo: i128, hi: i128, mut found: impl FnMut(usize)) {
-        for (bound, starts) in &self.classes {
-            let from = starts.partition_point(|&(start, _)| start <= lo - bound);
-            let to = starts.partition_point(|&(start, _)| start < hi);
-            for &(_, k) in starts.get(from..to).unwrap_or(&[]) {
-                found(k);
-            }
-        }
-    }
 }
 
 #[cfg(test)]

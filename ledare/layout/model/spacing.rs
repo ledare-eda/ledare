@@ -12,7 +12,7 @@
 //! returns that shape. Lengths are whole nm, and a sum that could pass 64
 //! bits is computed in 128, as Python's integers would hold it.
 
-use geometry::Rect;
+use geometry::{Intervals, Rect};
 use std::collections::BTreeMap;
 use tech::{Error, LeastRows, Tech, WideStubs};
 
@@ -375,7 +375,9 @@ pub fn clearance(
 /// [`clearance`], but no space between a shape of `left` and one of
 /// `right` that `joined` takes for one, by their indices among those given,
 /// as two fill markers that the layout merges over the gap between them
-/// (the rows' placement's `exclude_fill` groups).
+/// (the rows' placement's `exclude_fill` groups). `joined` gives the same
+/// answer for the same two shapes whenever it is asked: which pairs it is
+/// asked of, and in what order, is the search's ([`apart`]).
 pub fn clearance_joined(
     tech: &Tech,
     left: &[Shape<'_>],
@@ -394,7 +396,10 @@ pub fn clearance_joined(
 /// touching (the rows' placement's `meet`). Each shape keeps at least the
 /// space of `floors`, by its index (`below`'s, then `above`'s; none where a
 /// slice is shorter), from other shapes of its layer: a piece of a shape
-/// cut up keeps the space that the whole asked, as wide metal's.
+/// cut up keeps the space that the whole asked, as wide metal's. `joined`
+/// gives the same answer for the same two shapes whenever it is asked:
+/// which pairs it is asked of, and in what order, is the search's
+/// ([`apart`]).
 pub fn clearance_above(
     tech: &Tech,
     below: &[Shape<'_>],
@@ -421,7 +426,18 @@ fn floored<'a>(o: Obstacle<'a>, floors: &[i64]) -> Obstacle<'a> {
 /// How far `second` must move from `first`, right or, where `up`, up, for
 /// their shapes to keep the rules' space ([`clearance`],
 /// [`clearance_above`]), each at least its floor's from its layer's other
-/// shapes, but between those that `joined` takes for one conductor.
+/// shapes, but between those that `joined` takes for one conductor: the
+/// most that any pair of their obstacles asks ([`asked`]), and no move
+/// where none asks. Only an obstacle within the largest space of the other
+/// side's nearest can ask for one, and of those only two within it of each
+/// other across, which the search reads the candidates for ([`Intervals`],
+/// which gives every such one and perhaps others, each pair then read as
+/// it was); a top plate's
+/// projection, which asks by where a shape lies under it, reads every near
+/// shape of its layer, and each of those reads it. `joined` is a relation,
+/// the same answer for the same two shapes whenever it is asked, as every
+/// caller's is: it is asked of the pairs that the search reads alone, in
+/// no order that the answer depends on.
 #[allow(clippy::too_many_arguments)]
 fn apart(
     tech: &Tech,
@@ -459,13 +475,14 @@ fn apart(
             None => by_layer.push((o.layer, vec![o])),
         }
     }
-    // Each left layer's space to each of the right's, as `layer_space`
-    // gives it, found once.
+    // The left's obstacles, each with its layer's place among the left's
+    // layers, in the order of their first obstacle; and each left layer's
+    // space to each of the right's, as `layer_space` gives it, found once,
+    // in that order.
     let mut spaces: Vec<(&str, Vec<i64>)> = Vec::new();
-    let mut need: i128 = 0;
+    let mut lefts: Vec<(Obstacle<'_>, usize)> = Vec::new();
     for o in obstacles_of(tech, left, least)? {
         let o = floored(o, first_floors);
-        let a = o.rect;
         let at = match spaces.iter().position(|(layer, _)| *layer == o.layer) {
             Some(at) => at,
             None => {
@@ -477,44 +494,166 @@ fn apart(
                 spaces.len() - 1
             }
         };
-        for ((layer, obstacles), &between) in by_layer.iter().zip(&spaces[at].1) {
+        lefts.push((o, at));
+    }
+    // The most that a pair may ask between them: no pair's space is more.
+    let most = i128::from(
+        spaces
+            .iter()
+            .flat_map(|(_, found)| found.iter().copied())
+            .chain(lefts.iter().map(|(o, _)| o.space))
+            .chain(
+                by_layer
+                    .iter()
+                    .flat_map(|(_, os)| os.iter().map(|o| o.space)),
+            )
+            .max()
+            .unwrap_or(0)
+            .max(0),
+    );
+    // Where the left ends, and where the right starts, along the way: an
+    // obstacle of the left that ends the most or more before the right
+    // starts asks for no move, as a pair asks for at most its left's end
+    // and the most less its right's start; nor one of the right that
+    // starts the most or more past the left's end.
+    let (Some(edge), Some(start)) = (
+        lefts.iter().map(|(o, _)| along(&o.rect).1).max(),
+        by_layer
+            .iter()
+            .flat_map(|(_, os)| os.iter().map(|o| along(&o.rect).0))
+            .min(),
+    ) else {
+        return Ok(0);
+    };
+    // Each right layer's near obstacles: the conductors, searched across,
+    // with the most of their spaces, and the projections.
+    let near: Vec<Near<'_, '_>> = by_layer
+        .iter()
+        .map(|(_, obstacles)| {
+            let near = |plate: bool| -> Vec<&Obstacle<'_>> {
+                obstacles
+                    .iter()
+                    .filter(|o| o.plate == plate && along(&o.rect).0 < edge + most)
+                    .collect()
+            };
+            let conductors = near(false);
+            Near {
+                index: Intervals::of(conductors.iter().map(|o| {
+                    if up {
+                        (o.rect.x0, o.rect.x1)
+                    } else {
+                        (o.rect.y0, o.rect.y1)
+                    }
+                })),
+                space: conductors.iter().map(|o| o.space).max(),
+                conductors,
+                plates: near(true),
+            }
+        })
+        .collect();
+    let mut need: i128 = 0;
+    for (o, at) in &lefts {
+        if along(&o.rect).1 + most <= start {
+            continue;
+        }
+        for (((layer, _), near), &between) in by_layer.iter().zip(&near).zip(&spaces[*at].1) {
             let same = *layer == o.layer;
             if between == 0 && !same {
                 continue;
             }
-            for other in obstacles {
-                if joined(o.of, other.of) {
-                    continue;
+            let mut read = |other: &Obstacle<'_>| {
+                if let Some(asked) = asked(o, other, same, between, joined, &along, &across) {
+                    need = need.max(asked);
                 }
-                if o.plate || other.plate {
-                    if !same || (o.plate && other.plate) {
-                        continue;
+            };
+            if o.plate {
+                // A projection asks by where a shape of its layer lies
+                // under it, not by a space: it reads every near one.
+                if same {
+                    for other in &near.conductors {
+                        read(other);
                     }
-                    let (projection, metal) = if o.plate { (&o, other) } else { (other, &o) };
-                    if !projection.clears(&metal.rect, 0) {
-                        need = need.max(along(&a).1 - along(&other.rect).0);
-                    }
-                    continue;
                 }
-                let space = if same {
-                    between.max(o.space).max(other.space)
-                } else {
-                    between
-                };
-                if space == 0 {
-                    continue;
-                }
-                let b = other.rect;
-                let space = i128::from(space);
-                let (a0, a1) = across(&a);
-                let (b0, b1) = across(&b);
-                if b0 < a1 + space && a0 < b1 + space {
-                    need = need.max(along(&a).1 + space - along(&b).0);
+                continue;
+            }
+            // And each near projection on `o`'s layer reads `o`.
+            if same {
+                for other in &near.plates {
+                    read(other);
                 }
             }
+            // The conductors within the most that a pair of `o` and one of
+            // them asks, across.
+            let Some(space) = near.space else {
+                continue;
+            };
+            let reach = i128::from(if same {
+                between.max(o.space).max(space)
+            } else {
+                between
+            });
+            let (a0, a1) = across(&o.rect);
+            near.index
+                .within(a0 - reach, a1 + reach, |k| read(near.conductors[k]));
         }
     }
     i64::try_from(need).map_err(|_| Error::Overflow)
+}
+
+/// A right layer's obstacles near the left's end ([`apart`]): its
+/// conductors, with their index across the way that the right moves and
+/// the most of their spaces, None where there are none; and its top
+/// plates' projections.
+struct Near<'o, 'a> {
+    index: Intervals,
+    space: Option<i64>,
+    conductors: Vec<&'o Obstacle<'a>>,
+    plates: Vec<&'o Obstacle<'a>>,
+}
+
+/// The move that `o`, an obstacle of the first side, and `other`, one of
+/// the second's, ask of the second for ([`apart`]), None where they ask
+/// for none: `same` whether their layers are one, `between` the space
+/// between their layers. Two that `joined` takes for one conductor ask for
+/// none. A projection and a shape of its layer that lies under it other
+/// than to enclose it ask that the shape start where the projection ends,
+/// or the projection where the shape ends; two projections, and a
+/// projection and a shape of another layer, for none. Two conductors
+/// nearer across than their space, the most of their own on one layer,
+/// ask that the second start that space past the first's end.
+fn asked(
+    o: &Obstacle<'_>,
+    other: &Obstacle<'_>,
+    same: bool,
+    between: i64,
+    joined: &dyn Fn(usize, usize) -> bool,
+    along: &dyn Fn(&Rect) -> (i128, i128),
+    across: &dyn Fn(&Rect) -> (i128, i128),
+) -> Option<i128> {
+    if joined(o.of, other.of) {
+        return None;
+    }
+    let a = o.rect;
+    if o.plate || other.plate {
+        if !same || (o.plate && other.plate) {
+            return None;
+        }
+        let (projection, metal) = if o.plate { (o, other) } else { (other, o) };
+        return (!projection.clears(&metal.rect, 0)).then(|| along(&a).1 - along(&other.rect).0);
+    }
+    let space = if same {
+        between.max(o.space).max(other.space)
+    } else {
+        between
+    };
+    if space == 0 {
+        return None;
+    }
+    let b = other.rect;
+    let space = i128::from(space);
+    let (a0, a1) = across(&a);
+    let (b0, b1) = across(&b);
+    (b0 < a1 + space && a0 < b1 + space).then(|| along(&a).1 + space - along(&b).0)
 }
 
 /// A shape of a piece of one net's metal that holds wide metal, whose

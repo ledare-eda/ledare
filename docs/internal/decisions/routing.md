@@ -2793,9 +2793,28 @@ it reads a row that it would pass over where the sums that reading it makes
 could pass the reach (rows/stacking_tests.rs compares generated stacks both
 ways); every golden is as before. Past the reach in a PDK's own figures, which
 the window doesn't check, either reading may panic where the other doesn't, as
-the window reads the rows' shapes before the stacking reaches them. *Rejected:*
-each layer's extremes for a row of cells too (the DAC comparator's arrays could
-never meet its inputs); the clearance between every two rows (it would move the
+the window reads the rows' shapes before the stacking reaches them. Two rows
+that the stacking reads cost the shapes at their seam, not every pair of their
+shapes: the rules' clearance (`spacing::apart`, which `clearance_above` reads
+for two rows and `clearance` and `clearance_joined` for two cells side by side)
+reads an obstacle only where it stands within the largest space that any pair of
+the two sides asks of the other side's nearest, as one further asks for no move,
+and of those only two within that space of each other across, whose candidates
+an index of the second side's near obstacles' ends across gives
+(`geometry::Intervals`, as the seam's table reads its sides, `seams::apart`:
+every such obstacle and perhaps others, each pair then read as it was); a top
+plate's projection, which holds a shape under its edge wherever the shape lies,
+reads every near shape of its layer. Each move is the one that reading every
+pair asks for, and each refusal that reading's, as every layer's rules are read
+before any pair is (spacing_tests.rs holds the search to a copy of the reading
+of every pair over generated sides on both PDKs, at a space exactly and a nm
+nearer, on ends that run backwards and across 64 bits, and counts the pairs read
+between two arrays). A downstream capacitor array of sixteen leaves of some
+15,700 shapes each, four to a row of cells, read some two billion pairs for each
+two rows that it stacked: evaluating its script took 72 s, all of it there, and
+4 s with the search, its drawing byte for byte the same. *Rejected:* each
+layer's extremes for a row of cells too (the DAC comparator's arrays could never
+meet its inputs); the clearance between every two rows (it would move the
 goldens of rows of transistors that no row of cells stands beside); the
 neighbour alone (above); a row's own width for its implant and well (a child's
 well facing only the wider row's part of the drawn well came within gf180mcuD's

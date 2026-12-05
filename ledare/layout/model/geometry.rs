@@ -29,6 +29,7 @@
 //! exact int or refuses as an OverflowError, and a form for the Rust's
 //! callers that panics there (`in_64_bits`).
 
+use std::collections::BTreeMap;
 use std::fmt;
 
 /// An axis-aligned rectangle, in nm: x0 < x1 and y0 < y1, as Python's
@@ -1188,6 +1189,58 @@ pub fn joined<E>(
         return covered(&Rect::new(a.x1.min(b.x1), y0, a.x0.max(b.x0), y1), actual);
     }
     covered(&a.union(b), actual)
+}
+
+/// Intervals, each by its index among those given, kept so that those that
+/// come within a span are found without reading every one: in classes by
+/// length, each of lengths below a power of two, sorted by their starts,
+/// so that an interval of a class that reaches into a span starts at most
+/// the class's bound before it. The shapes of a side that moves are
+/// searched by it, across the way that the side moves, for those that come
+/// within a space of a shape of the other side (spacing.rs's `apart`,
+/// rows/seams.rs's).
+pub struct Intervals {
+    classes: Vec<(i128, Vec<(i128, usize)>)>,
+}
+
+impl Intervals {
+    /// The index of `intervals`, each from its start to its end, in nm: a
+    /// rectangle's ends, so that a length is below 2^64 and its class's
+    /// bound at most 2^64.
+    pub fn of(intervals: impl Iterator<Item = (i64, i64)>) -> Intervals {
+        let mut by: BTreeMap<u32, Vec<(i128, usize)>> = BTreeMap::new();
+        for (k, (lo, hi)) in intervals.enumerate() {
+            // Below 2^bits, as a length of 0, or an end before the start,
+            // is below 2^0.
+            let length = (i128::from(hi) - i128::from(lo)).max(0).unsigned_abs();
+            let bits = 128 - length.leading_zeros();
+            by.entry(bits).or_default().push((i128::from(lo), k));
+        }
+        let classes = by
+            .into_iter()
+            .map(|(bits, mut starts)| {
+                starts.sort_unstable();
+                (1i128 << bits, starts)
+            })
+            .collect();
+        Intervals { classes }
+    }
+
+    /// Calls `found` with each interval, by index, that may reach into
+    /// the span from `lo` to `hi`, ends excluded: every one that starts
+    /// before `hi` and ends after `lo`, and perhaps others. The span's ends
+    /// may lie past 64 bits by a 64-bit length, as a rectangle's ends
+    /// widened by a space do, which `i128` holds exactly with a class's
+    /// bound taken off.
+    pub fn within(&self, lo: i128, hi: i128, mut found: impl FnMut(usize)) {
+        for (bound, starts) in &self.classes {
+            let from = starts.partition_point(|&(start, _)| start <= lo - bound);
+            let to = starts.partition_point(|&(start, _)| start < hi);
+            for &(_, k) in starts.get(from..to).unwrap_or(&[]) {
+                found(k);
+            }
+        }
+    }
 }
 
 #[cfg(test)]
