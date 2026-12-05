@@ -419,7 +419,7 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 + *      the end-of-load check hold at both ends, |Ax| <= |Ax + F| holds at each
 + *      write: each is added to a running value no larger than on stock main.
 + *      Mixed-sign stamps occur at ordinary operating points (a diode with both
-+ *      terminals on one node, a BSIM4 with its gate tied to its source).
++ *      terminals on one node, a BSIM4 with gate tied to source and rs = 0).
 + *   3. Detected, not proven: at each handled stamp and at end-of-load (before
 + *      CKTdiagGmin), invariant_holds_fast checks that Ax and F are finite and
 + *      |Ax| <= |Ax + F|. A handled stamp is kept apart in F only when that

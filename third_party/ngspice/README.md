@@ -320,11 +320,13 @@ stamps enter the operator exactly, but the binary64 sum of the stamps that
 unhandled loaders write (nonlinear device Jacobians and `ASRC`) is taken as
 exact, so a rounding error inside that sum stays at full weight where stock's
 later rounding of the handled stamps usually adds to it and occasionally cancels
-it. The error is at most `2^-53` times the device-written conductance on the
-entry and reaches `gmin` only near `1e4 S`. The refinement's residual guard
-measures against the patch's own operator and does not see it. A deck from the
-v5 review on which stock is exact and `apply` is `6.7%` off is pinned in
-`klu_refine_test` as a known limit; the
+it. Per write the error is at most `2^-53` times the device-written running
+value on the entry. The entry's error is the sum over those writes, and a node
+voltage moves by that error divided by the conductance holding the node, which
+is not bounded. The refinement's residual guard measures against the patch's own
+operator and does not see it. A deck from the v5 review on which stock is exact
+and `apply` is `6.7%` off is pinned in `klu_refine_test` as a known limit (the
+same shape with `1 kS` conductances is `33%` off); the
 [proposal](../../docs/proposals/klu_floating_net_refinement.md#limit-rounding-inside-device-written-sums)
 has the derivation.
 
