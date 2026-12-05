@@ -1,5 +1,6 @@
 SPDX-FileCopyrightText: Lumiary AB
 SPDX-FileCopyrightText: 1985 Thomas L. Quarles
+SPDX-FileCopyrightText: 1987 Kanwar Jit Singh
 SPDX-FileCopyrightText: 1990, 2005, 2006 Regents of the University of California
 SPDX-FileCopyrightText: 2000 AlansFixes
 SPDX-FileCopyrightText: 2000, 2003 Paolo Nenzi
@@ -11,10 +12,12 @@ Source: ngspice 47. The bsim4v5 and bsim4v6 files carry the terms in
 B4TERMS_OF_USE; see third_party/licenses/BSIM4-Legacy-Terms.txt.
 
 Adds opt-in DC-only branch-wise compensated residual refinement scoped to
-examined device types (checked at CKTsetup), exact double-double LU matrix
-accumulation with TwoSum in-place compensation for handled linear conductance
-elements, a single same-mode no-replay stock fallback, and an optional
-nonlinear KCL/KVL convergence check for real DC solves under .options klu:
+14 examined device types (checked at CKTsetup, failing closed under USE_OMP),
+compensated Knuth TwoSum double-double accumulation for every matrix write of
+every in-scope device loader, deferred double-double branch accumulation for
+handled linear conductances, a single same-mode no-replay stock fallback
+(fb_sing, fb_nonfin), and an optional nonlinear KCL/KVL convergence check for
+real DC solves under .options klu:
 
 - .options klu_refine=off|apply (default off; an unknown value prints an
   error and keeps the previous value).
@@ -25,7 +28,7 @@ nonlinear KCL/KVL convergence check for real DC solves under .options klu:
 diff --git a/src/include/ngspice/cktdefs.h b/src/include/ngspice/cktdefs.h
 --- a/src/include/ngspice/cktdefs.h
 +++ b/src/include/ngspice/cktdefs.h
-@@ -327,9 +327,52 @@
+@@ -327,9 +327,116 @@
  #ifdef KLU
      unsigned int CKTkluMODE:1;
      double CKTkluMemGrowFactor ;
@@ -44,19 +47,19 @@ diff --git a/src/include/ngspice/cktdefs.h b/src/include/ngspice/cktdefs.h
 +#ifdef KLU
 +#define KLU_REFINE_OFF 0
 +#define KLU_REFINE_APPLY 1
-+#define KLU_REFINE_FB_INV 1
-+#define KLU_REFINE_FB_SING 2
-+#define KLU_REFINE_FB_NONFIN 3
++#define KLU_REFINE_FB_SING 1
++#define KLU_REFINE_FB_NONFIN 2
 +
 +struct KLUrefineState;
 +extern void CKTkluRefineCheckScope(CKTcircuit *ckt);
 +extern void NIkluRefineFree(CKTcircuit *ckt);
 +extern void NIkluRefineBeginIter(CKTcircuit *ckt);
-+extern int NIkluRefineInvariantBroken(const CKTcircuit *ckt);
 +extern void NIkluRefineFallback(CKTcircuit *ckt, int reason);
 +extern void NIkluRefineEndIter(CKTcircuit *ckt, int iterno, int error);
 +extern int CKTkluRefineBeginLoad(CKTcircuit *ckt);
++extern int CKTkluRefineInLoad(const CKTcircuit *ckt);
 +extern void CKTkluRefineAbortLoad(CKTcircuit *ckt);
++extern int CKTkluRefineAddEntry(CKTcircuit *ckt, double *ptr, double val);
 +extern int CKTkluRefineDeferQuad(CKTcircuit *ckt, int pos, int neg,
 +                                 int cpos, int cneg, double g,
 +                                 double *pp, double *nn,
@@ -73,6 +76,70 @@ diff --git a/src/include/ngspice/cktdefs.h b/src/include/ngspice/cktdefs.h
 +extern int NIkluRefineHasNonFiniteRhs(CKTcircuit *ckt);
 +extern void NIkluRefineSolve(CKTcircuit *ckt);
 +extern int NIkluRefineConvTest(CKTcircuit *ckt);
++#endif
++
++#if defined(KLU) && !defined(USE_OMP)
++#define KLU_REFINE_ADD(ckt, ptr, val) \
++    do { \
++        if ((ckt)->CKTkluRefineActive) { \
++            double *_klu_p = (ptr); \
++            double _klu_v = (val); \
++            if (!CKTkluRefineAddEntry((ckt), _klu_p, _klu_v)) \
++                *(_klu_p) += _klu_v; \
++        } else { \
++            *(ptr) += (val); \
++        } \
++    } while (0)
++#define KLU_REFINE_SUB(ckt, ptr, val) \
++    do { \
++        if ((ckt)->CKTkluRefineActive) { \
++            double *_klu_p = (ptr); \
++            double _klu_v = (val); \
++            if (!CKTkluRefineAddEntry((ckt), _klu_p, -(_klu_v))) \
++                *(_klu_p) -= _klu_v; \
++        } else { \
++            *(ptr) -= (val); \
++        } \
++    } while (0)
++#define KLU_REFINE_BRANCH(ckt, n1, n2, g, p11, p22, p12, p21) \
++    do { \
++        if (!(ckt)->CKTkluRefineActive || \
++            !CKTkluRefineDeferBranch((ckt), (n1), (n2), (g), \
++                                     (p11), (p22), (p12), (p21))) { \
++            *(p11) += (g); \
++            *(p22) += (g); \
++            *(p12) -= (g); \
++            *(p21) -= (g); \
++        } \
++    } while (0)
++#define KLU_REFINE_QUAD(ckt, pos, neg, cpos, cneg, g, pp, nn, pn, np) \
++    do { \
++        if (!(ckt)->CKTkluRefineActive || \
++            !CKTkluRefineDeferQuad((ckt), (pos), (neg), (cpos), (cneg), (g), \
++                                   (pp), (nn), (pn), (np))) { \
++            *(pp) += (g); \
++            *(pn) -= (g); \
++            *(np) -= (g); \
++            *(nn) += (g); \
++        } \
++    } while (0)
++#else
++#define KLU_REFINE_ADD(ckt, ptr, val) (*(ptr) += (val))
++#define KLU_REFINE_SUB(ckt, ptr, val) (*(ptr) -= (val))
++#define KLU_REFINE_BRANCH(ckt, n1, n2, g, p11, p22, p12, p21) \
++    do { \
++        *(p11) += (g); \
++        *(p22) += (g); \
++        *(p12) -= (g); \
++        *(p21) -= (g); \
++    } while (0)
++#define KLU_REFINE_QUAD(ckt, pos, neg, cpos, cneg, g, pp, nn, pn, np) \
++    do { \
++        *(pp) += (g); \
++        *(pn) -= (g); \
++        *(np) -= (g); \
++        *(nn) += (g); \
++    } while (0)
 +#endif
 +
  
@@ -158,7 +225,7 @@ diff --git a/src/maths/ni/niiter.c b/src/maths/ni/niiter.c
  
          ckt->CKTnoncon = 0;
  
-@@ -85,9 +89,17 @@
+@@ -85,7 +89,8 @@
                  printf("load returned error \n");
  #endif
                  FREE(OldCKTstate0);
@@ -167,17 +234,8 @@ diff --git a/src/maths/ni/niiter.c b/src/maths/ni/niiter.c
 +                return(error);
              }
  
-+#ifdef KLU
-+            if (ckt->CKTkluRefineActive && NIkluRefineInvariantBroken(ckt)) {
-+                NIkluRefineFallback(ckt, KLU_REFINE_FB_INV);
-+                klu_fallback = 1;
-+            }
-+            if (!klu_fallback) {
-+#endif
              /* printf("after loading, before solving\n"); */
-             /* CKTdump(ckt); */
- 
-@@ -99,6 +111,7 @@
+@@ -99,6 +104,7 @@
                      printf("pre-order returned error \n");
  #endif
                      FREE(OldCKTstate0);
@@ -185,7 +243,7 @@ diff --git a/src/maths/ni/niiter.c b/src/maths/ni/niiter.c
                      return(error); /* badly formed matrix */
                  }
                  ckt->CKTniState |= NIDIDPREORDER;
-@@ -115,7 +128,8 @@
+@@ -115,7 +121,8 @@
  
  #ifdef KLU
                  if (ckt->CKTkluMODE) {
@@ -195,7 +253,7 @@ diff --git a/src/maths/ni/niiter.c b/src/maths/ni/niiter.c
                  }
  #endif
  
-@@ -124,6 +138,12 @@
+@@ -124,6 +131,12 @@
                  ckt->CKTstat->STATreorderTime +=
                      SPfrontEnd->IFseconds() - startTime;
                  if (error) {
@@ -208,7 +266,7 @@ diff --git a/src/maths/ni/niiter.c b/src/maths/ni/niiter.c
                      /* new feature - we can now find out something about what is
                       * wrong - so we ask for the troublesome entry
                       * Limit the number of messages to 6, if not 'set ngdebug'.
-@@ -141,15 +161,21 @@
+@@ -141,15 +154,21 @@
                      printf("reorder returned error \n");
  #endif
                      FREE(OldCKTstate0);
@@ -232,7 +290,7 @@ diff --git a/src/maths/ni/niiter.c b/src/maths/ni/niiter.c
                  }
  #endif
  
-@@ -173,6 +199,10 @@
+@@ -173,6 +192,10 @@
                      error = SMPreorder(ckt->CKTmatrix, ckt->CKTpivotAbsTol, ckt->CKTpivotRelTol, ckt->CKTdiagGmin);
                      ckt->CKTstat->STATreorderTime += SPfrontEnd->IFseconds() - startTime;
                      if (error) {
@@ -243,7 +301,7 @@ diff --git a/src/maths/ni/niiter.c b/src/maths/ni/niiter.c
                          SMPgetError(ckt->CKTmatrix, &i, &j);
                          if (ft_ngdebug || msgcount < 6) {
                              SMPgetError(ckt->CKTmatrix, &i, &j);
-@@ -191,7 +221,9 @@
+@@ -191,7 +214,9 @@
                          printf("lufac returned error \n");
  #endif
                          FREE(OldCKTstate0);
@@ -253,7 +311,7 @@ diff --git a/src/maths/ni/niiter.c b/src/maths/ni/niiter.c
                      }
                  } else if (error) {
                      if (!(ckt->CKTkluMODE) && (error == E_SINGULAR)) {
-@@ -213,6 +245,7 @@
+@@ -213,6 +238,7 @@
                      printf("lufac returned error \n");
  #endif
                      FREE(OldCKTstate0);
@@ -261,7 +319,7 @@ diff --git a/src/maths/ni/niiter.c b/src/maths/ni/niiter.c
                      return(error);
                  }
  #else
-@@ -236,12 +269,16 @@
+@@ -236,12 +262,16 @@
                      printf("lufac returned error \n");
  #endif
                      FREE(OldCKTstate0);
@@ -278,7 +336,7 @@ diff --git a/src/maths/ni/niiter.c b/src/maths/ni/niiter.c
              /* moved it to here as if xspice is included then CKTload changes
                 CKTnumStates the first time it is run */
              if (!OldCKTstate0)
-@@ -250,6 +287,10 @@
+@@ -250,6 +280,10 @@
                  memcpy(OldCKTstate0, ckt->CKTstate0,
                         (size_t) ckt->CKTnumStates * sizeof(double));
  
@@ -289,7 +347,7 @@ diff --git a/src/maths/ni/niiter.c b/src/maths/ni/niiter.c
              startTime = SPfrontEnd->IFseconds();
              SMPsolve(ckt->CKTmatrix, ckt->CKTrhs, ckt->CKTrhsSpare);
              ckt->CKTstat->STATsolveTime +=
-@@ -267,6 +308,27 @@
+@@ -267,6 +301,26 @@
              ckt->CKTrhs[0] = 0;
              ckt->CKTrhsSpare[0] = 0;
              ckt->CKTrhsOld[0] = 0;
@@ -307,7 +365,6 @@ diff --git a/src/maths/ni/niiter.c b/src/maths/ni/niiter.c
 +                }
 +            }
 +            }
-+            }
 +            if (klu_fallback) {
 +                iterno--;
 +                ckt->CKTstat->STATnumIter++;
@@ -317,7 +374,7 @@ diff --git a/src/maths/ni/niiter.c b/src/maths/ni/niiter.c
  
              if (iterno > maxIter) {
                  ckt->CKTstat->STATnumIter += iterno;
-@@ -281,6 +343,7 @@
+@@ -281,6 +335,7 @@
                      FREE(errMsg);
                  }
                  FREE(OldCKTstate0);
@@ -325,7 +382,7 @@ diff --git a/src/maths/ni/niiter.c b/src/maths/ni/niiter.c
                  return(E_ITERLIM);
              }
  
-@@ -332,6 +395,7 @@
+@@ -332,6 +387,7 @@
              if (ckt->CKTnoncon == 0) {
                  ckt->CKTstat->STATnumIter += iterno;
                  FREE(OldCKTstate0);
@@ -333,7 +390,7 @@ diff --git a/src/maths/ni/niiter.c b/src/maths/ni/niiter.c
                  return(OK);
              }
          } else if (ckt->CKTmode & MODEINITJCT) {
-@@ -355,6 +419,7 @@
+@@ -355,6 +411,7 @@
              printf("bad initf state \n");
  #endif
              FREE(OldCKTstate0);
@@ -341,7 +398,7 @@ diff --git a/src/maths/ni/niiter.c b/src/maths/ni/niiter.c
              return(E_INTERN);
              /* impossible - no such INITF flag! */
          }
-@@ -367,6 +432,24 @@
+@@ -367,6 +424,24 @@
      /*NOTREACHED*/
  }
  
@@ -369,77 +426,81 @@ diff --git a/src/maths/ni/niiter.c b/src/maths/ni/niiter.c
 diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 --- /dev/null
 +++ b/src/maths/ni/niklurefine.c
-@@ -0,0 +1,1988 @@
+@@ -0,0 +1,1899 @@
 +/*
 + * SPDX-FileCopyrightText: Lumiary AB
 + * SPDX-License-Identifier: BSD-3-Clause
 + */
 +
 +/*
-+ * Opt-in DC-only branch-wise compensated residual refinement, exact
-+ * double-double LU matrix accumulation with TwoSum in-place compensation for
-+ * handled linear conductance elements, setup-time device-type scope check,
-+ * KLU-preconditioned restarted GMRES iterative refinement, single same-mode
-+ * no-replay stock fallback, and an optional nonlinear KCL/KVL convergence
-+ * check for real DC solves under KLU.
++ * Opt-in DC-only branch-wise compensated residual refinement, compensated
++ * double-double matrix assembly for all 14 in-scope device types, setup-time
++ * device-type scope check, KLU-preconditioned restarted GMRES iterative
++ * refinement, single same-mode no-replay stock fallback, and an optional
++ * nonlinear KCL/KVL convergence check for real DC solves under KLU.
 + *
 + * Scope (checked once at CKTsetup):
 + *   Active under .options klu when klu_refine=apply on real MODEDC solves
-+ *   (excluding MODEINITSMSIG and MODETRANOP && MODEUIC) ONLY if every device
-+ *   type with instances in the circuit is on the examined 14-device list:
++ *   (excluding MODEINITSMSIG and MODETRANOP && MODEUIC) ONLY if USE_OMP is
++ *   not defined and every device type with instances in the circuit is on the
++ *   14-device list whose DC matrix loaders use CKTkluRefineAddEntry /
++ *   CKTkluRefineDeferBranch / CKTkluRefineDeferQuad:
 + *     ASRC, BSIM4v5, BSIM4v6, Capacitor, CCCS, CCVS, Diode, Inductor,
 + *     mutual, Isource, Resistor, VCCS, VCVS, Vsource (excluding RFSPICE
-+ *     port sources with VSRCisPort / VSRCportNum > 0, which write node-to-node
-+ *     conductances after Resistor and VCCS).
-+ *   For any circuit containing an instance outside this list, klu_refine=apply
-+ *   runs the unmodified stock path bit-for-bit and logs scope=off once under
-+ *   klu_refine_debug.
++ *     port sources with VSRCisPort / VSRCportNum > 0).
++ *   For any circuit containing an instance outside this list (or in a build
++ *   with USE_OMP), klu_refine=apply runs the unmodified stock path
++ *   bit-for-bit and logs scope=off once under klu_refine_debug.
 + *
-+ * What is exact, what is proven under a stated premise, and what is detected:
-+ *   For each CSC matrix entry k during CKTload, let Ax[k] be the value written
-+ *   in place by device loaders (and any in-place handled stamps) so far, F[k]
-+ *   the exact normalized double-double sum of handled stamps kept apart so
-+ *   far, and comp[k] the lazily allocated double-double sum of Knuth TwoSum
-+ *   rounding errors from handled stamps added in place to Ax[k].
-+ *   1. Exact (up to double-double precision, ~106 bits): every handled stamp
-+ *      enters the linear operator (Ax + comp + F + diagGmin) either kept apart
-+ *      in F or added in place to Ax with its Knuth TwoSum rounding error in
-+ *      comp; the matrix factored by KLU is its single rounded value. Ax itself
-+ *      is taken as exact: rounding among the unhandled loaders' own stamps
-+ *      stays in the operator, so a result can be worse than stock's when
-+ *      stock's later rounding happens to cancel that error (at most 2^-53 of
-+ *      the device-written running value per write).
-+ *   2. Proven under a stated premise: on the allowed 14-device list, ASRC
-+ *      loads first (when F == 0 everywhere), and Resistor, VCCS, rshunt, and
-+ *      CKTdiagGmin load after every device that writes node-to-node entries.
-+ *      The only handled stamps that later device stamps can follow are the
-+ *      internal series/body conductances of BSIM4v5, BSIM4v6, and Diode. If
-+ *      the device stamps added to an entry after a kept-apart handled stamp
-+ *      all have one sign, Ax moves monotonically, and since the keep check and
-+ *      the end-of-load check hold at both ends, |Ax| <= |Ax + F| holds at each
-+ *      write: each is added to a running value no larger than on stock main.
-+ *      Mixed-sign stamps occur at ordinary operating points (a diode with both
-+ *      terminals on one node, a BSIM4 with gate tied to source and rs = 0).
-+ *   3. Detected, not proven: at each handled stamp and at end-of-load (before
-+ *      CKTdiagGmin), invariant_holds_fast checks that Ax and F are finite and
-+ *      |Ax| <= |Ax + F|. A handled stamp is kept apart in F only when that
-+ *      holds for the updated F, and is otherwise added in place with TwoSum
-+ *      compensation into comp. Any failure triggers the fallback below. One
-+ *      load pass cannot observe individual device writes (kept F = -1024, then
-+ *      +1024, +2^-43, -512 loses +2^-43 yet ends with the check satisfied).
++ * What is exact and what is not:
++ *   During an active CKTload:
++ *   - Handled linear conductance branches (Resistor, VCCS, rshunt,
++ *     CKTdiagGmin, and BSIM4v5/BSIM4v6/Diode linear internal series/body
++ *     resistances pulled out of their loader expressions) are kept apart in
++ *     exact double-double F = (acc_hi, acc_lo) and evaluated branch-wise as
++ *     g * (v_cpos - v_cneg) via quads[].
++ *   - Every other matrix write made by an in-scope device loader goes through
++ *     CKTkluRefineAddEntry (compiled here with FP contraction disabled), which
++ *     adds val into KLUmatrixAx[k] and accumulates the exact Knuth TwoSum
++ *     rounding error into double-double comp[k] = (comp_hi, comp_lo).
++ *   - At end of load, CKTkluRefineSnapshotAndStamp folds (Ax, comp) into
++ *     double-double (ax_dev, ax_dev_lo), adds CKTdiagGmin in double-double,
++ *     and writes rounded(Ax + comp + F + diagGmin) once into KLUmatrixAx for
++ *     KLU factorization.
++ *
++ *   Exact (up to double-double precision, ~106 bits):
++ *     Every matrix write by an in-scope device during an active CKTload enters
++ *     both the residual operator (ax_dev + ax_dev_lo + diagGmin + quads) and
++ *     the factored matrix entry without binary64 summation loss, up to
++ *     double-double's ~106-bit significand span.
++ *
++ *   Not exact / not guaranteed:
++ *     1. The value each write is handed: a sum computed inside a single loader
++ *        expression before the matrix write is already rounded in binary64
++ *        (BSIM4v5/BSIM4v6 gdpr/gspr, BSIM4v5 rbodyMod, and Diode gspr are
++ *        pulled out of their expressions so large internal series conductances
++ *        cannot round small device conductances before the write).
++ *     2. The right-hand side b (accumulated in binary64).
++ *     3. Cancellation spanning more than ~106 bits (double-double range).
++ *     4. Fallback redo does not snapshot or restore device limiting state
++ *        (CKTstate0) outside MODEINITJCT.
++ *     5. GMRES acceptance guarantees published updates never worsen the
++ *        compensated residual of this operator, but cannot recover if KLU's
++ *        preconditioner is severely corrupted or if b or a pre-write
++ *        expression already lost precision; apply is not claimed to be
++ *        strictly closer than stock on every constructed input.
 + *
 + * Single fallback rule (same-mode redo, no CKTload replay / state restore):
-+ *   When the detector fails (fb_inv), KLU factorization reports E_SINGULAR
-+ *   (fb_sing), or the solve yields a non-finite entry in CKTrhs (fb_nonfin):
-+ *   the abandoned iteration leaves CKTrhsOld, CKTmode, iterno, and ipass
-+ *   unchanged, forces a reorder, switches the rest of this NIiter call to the
-+ *   unmodified stock path (stock_for_iter = 1), and redoes the iteration on
-+ *   stock in the same mode (so a fallback in MODEINITJCT runs a stock
-+ *   MODEINITJCT load/solve, and a stock solve at iterno == 1 still cannot
-+ *   report convergence). Device state is not snapshotted or restored: the
-+ *   abandoned load has already advanced devices' limiting state, so outside
-+ *   MODEINITJCT the repeated iteration is a valid Newton iteration but not
-+ *   bit-identical to main's.
++ *   When KLU factorization reports E_SINGULAR (fb_sing) or the solve yields a
++ *   non-finite entry in CKTrhs (fb_nonfin): the abandoned iteration leaves
++ *   CKTrhsOld, CKTmode, iterno, and ipass unchanged, forces a reorder,
++ *   switches the rest of this NIiter call to the unmodified stock path
++ *   (stock_for_iter = 1), and redoes the iteration on stock in the same mode
++ *   (so a fallback in MODEINITJCT runs a stock MODEINITJCT load/solve, and a
++ *   stock solve at iterno == 1 still cannot report convergence). Device state
++ *   is not snapshotted or restored: the abandoned load has already advanced
++ *   devices' limiting state, so outside MODEINITJCT the repeated iteration is
++ *   a valid Newton iteration but not bit-identical to stock's.
 + */
 +
 +#if defined(__FAST_MATH__)
@@ -482,6 +543,7 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +#include <float.h>
 +#include <math.h>
 +#include <stddef.h>
++#include <stdint.h>
 +#include <stdio.h>
 +#include <stdlib.h>
 +#include <string.h>
@@ -515,7 +577,7 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +    size_t *touched_idx;
 +    size_t n_touched;
 +
-+    /* Lazily allocated only when an in-place handled stamp has nonzero TwoSum error. */
++    /* Lazily allocated on first nonzero TwoSum error in CKTkluRefineAddEntry. */
 +    size_t comp_cap;
 +    double *comp_hi;
 +    double *comp_lo;
@@ -529,7 +591,6 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +
 +    int ax_dev_valid;
 +    int in_load;
-+    int invariant_broken;
 +    int stock_for_iter;
 +
 +    int oom;
@@ -564,8 +625,6 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +    int iter_solves;
 +    int iter_skipped;
 +    int iter_gmres_steps;
-+    unsigned long iter_inplace;
-+    int iter_fb_inv;
 +    int iter_fb_sing;
 +    int iter_fb_nonfin;
 +    int iter_kcl_rejects;
@@ -604,8 +663,15 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +    if (!ckt)
 +        return;
 +
-+    vsrc_info = get_vsrc_info();
 +    ckt->CKTkluRefineScopeChecked = 1;
++#ifdef USE_OMP
++    /* Device-loader compensation and deferral hooks are disabled under USE_OMP. */
++    ckt->CKTkluRefineScopeOk = 0;
++    ckt->CKTkluRefineScopeReason = "USE_OMP";
++    return;
++#endif
++
++    vsrc_info = get_vsrc_info();
 +    ckt->CKTkluRefineScopeOk = 1;
 +    ckt->CKTkluRefineScopeReason = NULL;
 +
@@ -653,82 +719,58 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +}
 +
 +/*
++ * Check whether ptr points to an element of ax[0 .. nz - 1] using unsigned
++ * address arithmetic (avoiding UB on out-of-object ground/trash pointers).
++ */
++static inline int
++ptr_to_index(const double *ax, size_t nz, const double *ptr, size_t *out_k)
++{
++    uintptr_t p_addr, base_addr;
++    size_t byte_off;
++
++    if (!ptr || !ax || nz == 0)
++        return 0;
++    p_addr = (uintptr_t)ptr;
++    base_addr = (uintptr_t)ax;
++    if (p_addr < base_addr)
++        return 0;
++    byte_off = (size_t)(p_addr - base_addr);
++    if (byte_off >= nz * sizeof(double) || (byte_off % sizeof(double)) != 0)
++        return 0;
++    *out_k = byte_off / sizeof(double);
++    return 1;
++}
++
++/*
 + * Knuth TwoSum + full TwoSum renormalization into double-double (*hi, *lo).
 + * Using TwoSum for renormalization preserves strict non-overlapping
 + * normalization (|*lo| <= 0.5 * ulp(*hi), and *hi == 0 ==> *lo == 0) even
-+ * when *hi + x undergoes near-total cancellation.
++ * when *hi + x undergoes near-total cancellation. Non-finite sums preserve the
++ * IEEE result without turning +/-inf into NaN.
 + */
 +static inline void
 +dd_add(double *hi, double *lo, double x)
 +{
 +    double s = *hi + x;
-+    double bv = s - *hi;
-+    double e = (*hi - (s - bv)) + (x - bv);
-+    double lo_new = *lo + e;
-+    double h = s + lo_new;
-+    double b2 = h - s;
++    double bv, e, lo_new, h, b2;
++
++    if (!isfinite(s)) {
++        *hi = s;
++        *lo = 0.0;
++        return;
++    }
++    bv = s - *hi;
++    e = (*hi - (s - bv)) + (x - bv);
++    lo_new = *lo + e;
++    h = s + lo_new;
++    if (!isfinite(h)) {
++        *hi = h;
++        *lo = 0.0;
++        return;
++    }
++    b2 = h - s;
 +    *lo = (s - (h - b2)) + (lo_new - b2);
 +    *hi = h;
-+}
-+
-+/*
-+ * Check |a| <= |a + (f_hi + f_lo)| in double-double precision without overflow
-+ * or cancellation loss. Returns 1 iff a, f_hi, f_lo and the sum are finite and
-+ * |a| <= |a + F|.
-+ */
-+static int
-+invariant_holds_dd(double a, double f_hi, double f_lo)
-+{
-+    double sh, sl, abs_a, abs_sh;
-+
-+    if (!isfinite(a) || !isfinite(f_hi) || !isfinite(f_lo))
-+        return 0;
-+    if (a == 0.0)
-+        return 1;
-+
-+    sh = f_hi;
-+    sl = f_lo;
-+    dd_add(&sh, &sl, a);
-+    if (!isfinite(sh) || !isfinite(sl))
-+        return 0;
-+
-+    abs_a = fabs(a);
-+    abs_sh = fabs(sh);
-+    if (abs_sh > abs_a)
-+        return 1;
-+    if (abs_sh < abs_a)
-+        return 0;
-+    if (sh > 0.0)
-+        return sl >= 0.0;
-+    if (sh < 0.0)
-+        return sl <= 0.0;
-+    return 0;
-+}
-+
-+/*
-+ * Fast-path wrapper for invariant_holds_dd(a, f_hi, f_lo):
-+ *   - a == 0: holds iff F is finite.
-+ *   - f_hi == 0 && f_lo == 0: holds iff a is finite.
-+ *   - same non-zero sign with |a + f_hi| < 1e300: since dd_add keeps
-+ *     |f_lo| <= 0.5 * ulp(f_hi), sign(f_hi + f_lo) == sign(f_hi) == sign(a),
-+ *     so |a + F| > |a| and finite is guaranteed without calling dd_add.
-+ *   - otherwise falls back to exact invariant_holds_dd.
-+ */
-+static inline int
-+invariant_holds_fast(double a, double f_hi, double f_lo)
-+{
-+    if (a == 0.0)
-+        return isfinite(f_hi) && isfinite(f_lo);
-+    if (!isfinite(a))
-+        return 0;
-+    if (f_hi == 0.0)
-+        return (f_lo == 0.0) ? 1 : invariant_holds_dd(a, f_hi, f_lo);
-+    if ((a > 0.0) == (f_hi > 0.0) && isfinite(f_lo)) {
-+        double s = a + f_hi;
-+        if (isfinite(s) && fabs(s) < 1e300)
-+            return 1;
-+    }
-+    return invariant_holds_dd(a, f_hi, f_lo);
 +}
 +
 +/*
@@ -1116,14 +1158,11 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +    if (!st)
 +        return;
 +    st->stock_for_iter = 0;
-+    st->invariant_broken = 0;
 +    st->iter_active = 0;
 +    st->iter_mode = ckt->CKTmode;
 +    st->iter_solves = 0;
 +    st->iter_skipped = 0;
 +    st->iter_gmres_steps = 0;
-+    st->iter_inplace = 0;
-+    st->iter_fb_inv = 0;
 +    st->iter_fb_sing = 0;
 +    st->iter_fb_nonfin = 0;
 +    st->iter_kcl_rejects = 0;
@@ -1132,14 +1171,6 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +    st->iter_max_dv = 0.0;
 +    st->iter_max_node = 0;
 +    st->iter_max_di = 0.0;
-+}
-+
-+int
-+NIkluRefineInvariantBroken(const CKTcircuit *ckt)
-+{
-+    if (!ckt || !ckt->CKTkluRefineState)
-+        return 0;
-+    return ckt->CKTkluRefineState->invariant_broken ? 1 : 0;
 +}
 +
 +/*
@@ -1160,12 +1191,9 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +        st->stock_for_iter = 1;
 +        st->ax_dev_valid = 0;
 +        st->in_load = 0;
-+        st->invariant_broken = 0;
 +        st->quad_len = 0;
 +        reset_load_accumulators(st);
-+        if (reason == KLU_REFINE_FB_INV)
-+            st->iter_fb_inv++;
-+        else if (reason == KLU_REFINE_FB_SING)
++        if (reason == KLU_REFINE_FB_SING)
 +            st->iter_fb_sing++;
 +        else if (reason == KLU_REFINE_FB_NONFIN)
 +            st->iter_fb_nonfin++;
@@ -1198,19 +1226,18 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +        return;
 +
 +    fprintf(stderr,
-+            "klu_refine: mode=%s status=%s err=%d iters=%d solves=%d "
-+            "skipped=%d gmres_steps=%d inplace=%lu fb_inv=%d fb_sing=%d "
-+            "fb_nonfin=%d kcl_rejects=%d kcl_nonfinite=%d eval_fail=%d "
++            "klu_refine: mode=%s status=%s err=%d kcl=%s iters=%d solves=%d "
++            "skipped=%d gmres_steps=%d fb_sing=%d fb_nonfin=%d "
++            "kcl_rejects=%d kcl_nonfinite=%d eval_fail=%d "
 +            "max_dv=%.6e node=%s max_di=%.6e reltol=%.6e vntol=%.6e\n",
 +            mode_name(st->iter_mode),
 +            (error == OK) ? "ok" : "fail",
 +            error,
++            ckt->CKTkluRefineKcl ? "on" : "off",
 +            iterno,
 +            st->iter_solves,
 +            st->iter_skipped,
 +            st->iter_gmres_steps,
-+            st->iter_inplace,
-+            st->iter_fb_inv,
 +            st->iter_fb_sing,
 +            st->iter_fb_nonfin,
 +            st->iter_kcl_rejects,
@@ -1244,7 +1271,6 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +        if (ckt->CKTkluRefineState) {
 +            ckt->CKTkluRefineState->ax_dev_valid = 0;
 +            ckt->CKTkluRefineState->in_load = 0;
-+            ckt->CKTkluRefineState->invariant_broken = 0;
 +            ckt->CKTkluRefineState->quad_len = 0;
 +            ckt->CKTkluRefineState->oom = 0;
 +            reset_load_accumulators(ckt->CKTkluRefineState);
@@ -1272,7 +1298,6 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +        ckt->CKTkluRefineActive = 0;
 +        ckt->CKTkluRefineState->ax_dev_valid = 0;
 +        ckt->CKTkluRefineState->in_load = 0;
-+        ckt->CKTkluRefineState->invariant_broken = 0;
 +        ckt->CKTkluRefineState->quad_len = 0;
 +        ckt->CKTkluRefineState->oom = 0;
 +        reset_load_accumulators(ckt->CKTkluRefineState);
@@ -1285,7 +1310,6 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +        if (ckt->CKTkluRefineState) {
 +            ckt->CKTkluRefineState->ax_dev_valid = 0;
 +            ckt->CKTkluRefineState->in_load = 0;
-+            ckt->CKTkluRefineState->invariant_broken = 0;
 +            reset_load_accumulators(ckt->CKTkluRefineState);
 +        }
 +        return 0;
@@ -1301,12 +1325,19 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +    st->quad_len = 0;
 +    st->oom = 0;
 +    st->ax_dev_valid = 0;
-+    st->invariant_broken = 0;
 +    st->in_load = 1;
 +    st->iter_active = 1;
 +    st->iter_mode = ckt->CKTmode;
 +    ckt->CKTkluRefineActive = 1;
 +    return 1;
++}
++
++int
++CKTkluRefineInLoad(const CKTcircuit *ckt)
++{
++    if (!ckt || !ckt->CKTkluRefineActive || !ckt->CKTkluRefineState)
++        return 0;
++    return ckt->CKTkluRefineState->in_load ? 1 : 0;
 +}
 +
 +void
@@ -1319,21 +1350,75 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +        reset_load_accumulators(ckt->CKTkluRefineState);
 +        ckt->CKTkluRefineState->ax_dev_valid = 0;
 +        ckt->CKTkluRefineState->in_load = 0;
-+        ckt->CKTkluRefineState->invariant_broken = 0;
 +        ckt->CKTkluRefineState->quad_len = 0;
 +    }
 +}
 +
 +/*
-+ * Handle a linear conductance quad in stock load order:
-+ *  - Pre-check invariant_holds_fast(Ax, F) on touched entries where both Ax and F are
-+ *    non-zero (when !touched_mark[k], F == 0 so no prior F exists to check or
-+ *    add to; when Ax == 0, |Ax| <= |Ax + F| and sign checks hold trivially).
-+ *  - Keep an entry's stamp apart in F (exact double-double) when invariant_holds_fast
-+ *    holds for the updated F; otherwise add that entry's stamp in place to Ax
-+ *    with Knuth TwoSum error accumulated into comp and verify invariant_holds_fast
-+ *    afterwards.
-+ * Returns 1 if handled (caller skips stock stamp), 0 on inactive.
++ * Compensated matrix entry write for all in-scope device loaders during an
++ * active CKTload. Compiled in this translation unit with FP contraction
++ * disabled so Knuth TwoSum is exact.
++ *
++ * Returns 1 if handled (caller skips stock write), 0 if inactive, outside
++ * CKTload (e.g. .sens or .dc resistor sweep), or ptr is ground/out-of-range
++ * (caller performs the stock write unchanged).
++ */
++int
++CKTkluRefineAddEntry(CKTcircuit *ckt, double *ptr, double val)
++{
++    struct KLUrefineState *st;
++    KLUmatrix *klu;
++    double *ax;
++    size_t nz, k;
++    double old_ax, s, bv, e;
++
++    if (!ckt || !ckt->CKTkluRefineActive || !ckt->CKTkluRefineState || !ptr)
++        return 0;
++
++    st = ckt->CKTkluRefineState;
++    if (!st->in_load)
++        return 0;
++
++    klu = ckt->CKTmatrix->SMPkluMatrix;
++    ax = klu->KLUmatrixAx;
++    nz = (size_t)klu->KLUmatrixNZ;
++    if (!ptr_to_index(ax, nz, ptr, &k))
++        return 0;
++
++    if (st->oom || val == 0.0)
++        return 1;
++
++    old_ax = ax[k];
++    if (old_ax == 0.0) {
++        ax[k] = val;
++        return 1;
++    }
++
++    s = old_ax + val;
++    ax[k] = s;
++    if (!isfinite(s))
++        return 1;
++
++    bv = s - old_ax;
++    e = (old_ax - (s - bv)) + (val - bv);
++    if (e != 0.0 && isfinite(e)) {
++        if (!ensure_comp(st, nz)) {
++            st->oom = 1;
++            return 1;
++        }
++        mark_comp(st, k);
++        dd_add(&st->comp_hi[k], &st->comp_lo[k], e);
++    }
++    return 1;
++}
++
++/*
++ * Defer a linear conductance quad in exact double-double F = (acc_hi, acc_lo)
++ * and record it in quads[] for branch-wise residual evaluation g*(v_cpos-v_cneg)
++ * and KCL guard row_iohm accounting.
++ *
++ * Returns 1 if handled (caller skips stock stamp), 0 if inactive or outside
++ * CKTload.
 + */
 +int
 +CKTkluRefineDeferQuad(CKTcircuit *ckt, int pos, int neg, int cpos, int cneg,
@@ -1345,13 +1430,9 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +    size_t nz;
 +    double *ptrs[4];
 +    double vals[4];
-+    int rows[4];
-+    int cols[4];
 +    size_t idx[4];
 +    int valid[4];
-+    int keep[4];
-+    double new_hi[4], new_lo[4];
-+    int m, all_keep = 1, any_valid = 0;
++    int m, any_valid = 0;
 +
 +    if (!ckt || !ckt->CKTkluRefineActive || !ckt->CKTkluRefineState)
 +        return 0;
@@ -1360,137 +1441,47 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +    if (!st->in_load)
 +        return 0;
 +
-+    if (st->oom || st->invariant_broken)
++    if (st->oom)
 +        return 1;
 +
 +    if (pos == neg || cpos == cneg || g == 0.0)
 +        return 1;
 +
-+    if (!isfinite(g)) {
-+        st->invariant_broken = 1;
-+        return 1;
-+    }
-+
 +    klu = ckt->CKTmatrix->SMPkluMatrix;
 +    ax = klu->KLUmatrixAx;
 +    nz = (size_t)klu->KLUmatrixNZ;
 +
-+    ptrs[0] = pp;   vals[0] =  g;  rows[0] = pos;  cols[0] = cpos;
-+    ptrs[1] = nn;   vals[1] =  g;  rows[1] = neg;  cols[1] = cneg;
-+    ptrs[2] = pn;   vals[2] = -g;  rows[2] = pos;  cols[2] = cneg;
-+    ptrs[3] = np;   vals[3] = -g;  rows[3] = neg;  cols[3] = cpos;
++    ptrs[0] = pp;   vals[0] =  g;
++    ptrs[1] = nn;   vals[1] =  g;
++    ptrs[2] = pn;   vals[2] = -g;
++    ptrs[3] = np;   vals[3] = -g;
 +
 +    for (m = 0; m < 4; m++) {
-+        ptrdiff_t off;
 +        size_t k;
-+        double a;
-+        if (!ptrs[m]) {
++        if (!ptr_to_index(ax, nz, ptrs[m], &k)) {
 +            valid[m] = 0;
 +            continue;
 +        }
-+        off = ptrs[m] - ax;
-+        if (off < 0 || (size_t)off >= nz) {
-+            valid[m] = 0;
-+            continue;
-+        }
-+        k = (size_t)off;
 +        valid[m] = 1;
 +        any_valid = 1;
 +        idx[m] = k;
-+        a = ax[k];
-+
-+        if (!st->touched_mark[k]) {
-+            /* F[k] == 0: skip dd_add and skip pre-check unless a is non-finite. */
-+            new_hi[m] = vals[m];
-+            new_lo[m] = 0.0;
-+            if (a == 0.0) {
-+                keep[m] = 1;
-+            } else if (!isfinite(a)) {
-+                st->invariant_broken = 1;
-+                return 1;
-+            } else {
-+                keep[m] = invariant_holds_fast(a, vals[m], 0.0);
-+                if (!keep[m])
-+                    all_keep = 0;
-+            }
-+        } else {
-+            double fh = st->acc_hi[k];
-+            double fl = st->acc_lo[k];
-+            double hi, lo;
-+            if (a != 0.0 && !invariant_holds_fast(a, fh, fl)) {
-+                st->invariant_broken = 1;
-+                return 1;
-+            }
-+            hi = fh;
-+            lo = fl;
-+            dd_add(&hi, &lo, vals[m]);
-+            if (!isfinite(hi) || !isfinite(lo)) {
-+                st->invariant_broken = 1;
-+                return 1;
-+            }
-+            new_hi[m] = hi;
-+            new_lo[m] = lo;
-+            keep[m] = invariant_holds_fast(a, hi, lo);
-+            if (!keep[m])
-+                all_keep = 0;
-+        }
 +    }
 +
 +    if (!any_valid)
 +        return 1;
 +
-+    if (all_keep) {
-+        if (!append_quad(st, pos, neg, cpos, cneg, g, pp, nn, pn, np))
-+            return 1;
-+        for (m = 0; m < 4; m++) {
-+            if (valid[m]) {
-+                size_t k = idx[m];
-+                if (!st->touched_mark[k]) {
-+                    st->touched_mark[k] = 1;
-+                    st->touched_idx[st->n_touched++] = k;
-+                    st->acc_hi[k] = new_hi[m];
-+                } else {
-+                    st->acc_hi[k] = new_hi[m];
-+                    if (new_lo[m] != 0.0 || st->acc_lo[k] != 0.0)
-+                        st->acc_lo[k] = new_lo[m];
-+                }
-+            }
-+        }
++    if (!append_quad(st, pos, neg, cpos, cneg, g, pp, nn, pn, np))
 +        return 1;
-+    }
 +
-+    /* Mixed or in-place quad: add opposite-sign entries in place with TwoSum compensation. */
 +    for (m = 0; m < 4; m++) {
-+        size_t k;
-+        if (!valid[m])
-+            continue;
-+        k = idx[m];
-+        if (keep[m]) {
-+            if (!append_quad(st, rows[m], 0, cols[m], 0, vals[m],
-+                             ptrs[m], NULL, NULL, NULL))
-+                return 1;
-+            mark_touched(st, k);
-+            st->acc_hi[k] = new_hi[m];
-+            st->acc_lo[k] = new_lo[m];
-+        } else {
-+            double old_ax = ax[k];
-+            double v = vals[m];
-+            double s = old_ax + v;
-+            double bv = s - old_ax;
-+            double e = (old_ax - (s - bv)) + (v - bv);
-+            ax[k] = s;
-+            st->iter_inplace++;
-+            if (e != 0.0) {
-+                if (!ensure_comp(st, nz)) {
-+                    st->oom = 1;
-+                    return 1;
-+                }
-+                mark_comp(st, k);
-+                dd_add(&st->comp_hi[k], &st->comp_lo[k], e);
-+            }
-+            if (!invariant_holds_fast(ax[k], st->acc_hi[k], st->acc_lo[k])) {
-+                st->invariant_broken = 1;
-+                return 1;
++        if (valid[m]) {
++            size_t k = idx[m];
++            if (!st->touched_mark[k]) {
++                st->touched_mark[k] = 1;
++                st->touched_idx[st->n_touched++] = k;
++                st->acc_hi[k] = vals[m];
++            } else {
++                dd_add(&st->acc_hi[k], &st->acc_lo[k], vals[m]);
 +            }
 +        }
 +    }
@@ -1509,7 +1500,7 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +CKTkluRefineDeferDiag(CKTcircuit *ckt, double *ptr, double gshunt)
 +{
 +    KLUmatrix *klu;
-+    ptrdiff_t idx;
++    size_t idx;
 +    int rnode;
 +
 +    if (!ckt || !ptr || !ckt->CKTkluRefineActive || !ckt->CKTkluRefineState)
@@ -1519,8 +1510,7 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +        !klu->KLUmatrixNodeCollapsingNewToOld)
 +        return 0;
 +
-+    idx = ptr - klu->KLUmatrixAx;
-+    if (idx < 0 || (size_t)idx >= (size_t)klu->KLUmatrixNZ)
++    if (!ptr_to_index(klu->KLUmatrixAx, (size_t)klu->KLUmatrixNZ, ptr, &idx))
 +        return 0;
 +
 +    rnode = (int)klu->KLUmatrixNodeCollapsingNewToOld[klu->KLUmatrixAi[idx] + 1];
@@ -1557,48 +1547,29 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +    nz = (size_t)klu->KLUmatrixNZ;
 +    ax = klu->KLUmatrixAx;
 +
-+    /* End-of-load |Ax| <= |Ax + F| detector on entries with both Ax and F non-zero. */
-+    if (!st->invariant_broken) {
-+        for (i = 0; i < st->n_touched; i++) {
-+            size_t k = st->touched_idx[i];
-+            double a = ax[k];
-+            double fh = st->acc_hi[k];
-+            if (a != 0.0 && fh != 0.0 && !invariant_holds_fast(a, fh, st->acc_lo[k])) {
-+                st->invariant_broken = 1;
-+                break;
-+            }
-+        }
-+    }
-+
-+    if (st->invariant_broken) {
-+        /* Leave CKTkluRefineActive=1 so NIiter triggers FB_INV cleanly. */
-+        reset_load_accumulators(st);
-+        st->ax_dev_valid = 0;
-+        st->quad_len = 0;
-+        return OK;
-+    }
-+
 +    memcpy(st->ax_dev, ax, nz * sizeof(double));
 +    st->has_ax_dev_lo = 0;
 +    st->n_ax_dev_lo = 0;
 +
-+    /* Fold TwoSum compensation from in-place handled stamps into (ax_dev, ax_dev_lo). */
++    /* Fold TwoSum compensation from device writes into (ax_dev, ax_dev_lo). */
 +    if (st->n_comp > 0) {
-+        st->has_ax_dev_lo = 1;
 +        for (i = 0; i < st->n_comp; i++) {
 +            size_t k = st->comp_idx[i];
 +            double hi = st->ax_dev[k];
 +            double lo = 0.0;
 +            dd_add_pair(&hi, &lo, st->comp_hi[k], st->comp_lo[k]);
 +            st->ax_dev[k] = hi;
-+            st->ax_dev_lo[k] = lo;
-+            st->ax_dev_lo_idx[st->n_ax_dev_lo++] = k;
++            if (lo != 0.0) {
++                st->ax_dev_lo[k] = lo;
++                st->ax_dev_lo_idx[st->n_ax_dev_lo++] = k;
++            }
 +            mark_touched(st, k);
 +            st->comp_hi[k] = 0.0;
 +            st->comp_lo[k] = 0.0;
 +            st->comp_mark[k] = 0;
 +        }
 +        st->n_comp = 0;
++        st->has_ax_dev_lo = (st->n_ax_dev_lo > 0) ? 1 : 0;
 +    }
 +
 +    st->ax_dev_valid = 1;
@@ -1607,13 +1578,10 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +    if (ckt->CKTdiagGmin != 0.0 && klu->KLUmatrixDiag) {
 +        unsigned int d, n = klu->KLUmatrixN;
 +        for (d = 0; d < n; d++) {
-+            if (klu->KLUmatrixDiag[d] != NULL) {
-+                ptrdiff_t off = klu->KLUmatrixDiag[d] - ax;
-+                if (off >= 0 && (size_t)off < nz) {
-+                    size_t k = (size_t)off;
-+                    mark_touched(st, k);
-+                    dd_add(&st->acc_hi[k], &st->acc_lo[k], ckt->CKTdiagGmin);
-+                }
++            size_t k;
++            if (ptr_to_index(ax, nz, klu->KLUmatrixDiag[d], &k)) {
++                mark_touched(st, k);
++                dd_add(&st->acc_hi[k], &st->acc_lo[k], ckt->CKTdiagGmin);
 +            }
 +        }
 +    }
@@ -1776,7 +1744,7 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +            iohm_out[i] = 0.0;
 +    }
 +
-+    /* 1. Device + compensated in-place matrix (ax_dev, ax_dev_lo) in CSC */
++    /* 1. Compensated device matrix (ax_dev, ax_dev_lo) in CSC */
 +    for (col = 0; col < n; col++) {
 +        int cnode = (int)map[col + 1];
 +        double vc = (cnode >= 1 && cnode <= n) ? x[cnode] : 0.0;
@@ -1791,19 +1759,19 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +                double a_lo = ax_dev_lo ? ax_dev_lo[p] : 0.0;
 +                if (a != 0.0 || a_lo != 0.0) {
 +                    double ph = 0.0, pl = 0.0;
++                    double ph2 = 0.0, pl2 = 0.0;
 +                    if (a != 0.0) {
 +                        two_prod(sign * a, vc, &ph, &pl);
 +                        dd_add_pair(&r_hi[rnode], &r_lo[rnode], ph, pl);
 +                    }
 +                    if (a_lo != 0.0) {
-+                        double ph2, pl2;
 +                        two_prod(sign * a_lo, vc, &ph2, &pl2);
 +                        dd_add_pair(&r_hi[rnode], &r_lo[rnode], ph2, pl2);
 +                    }
 +                    if (mag_eps_out)
 +                        mag_eps_out[rnode] += scaled_eps_prod(fabs(a) + fabs(a_lo), fabs(vc));
 +                    if (iohm_out && col_is_curr && st->is_voltage[rnode])
-+                        iohm_out[rnode] += fabs(ph);
++                        iohm_out[rnode] += fabs(ph + ph2);
 +                }
 +            }
 +        }
@@ -1830,7 +1798,7 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +        }
 +    }
 +
-+    /* 3. All kept-apart handled linear conductance quads */
++    /* 3. All deferred linear conductance quads */
 +    if (st->quad_len > 0) {
 +        size_t qi;
 +        for (qi = 0; qi < st->quad_len; qi++) {
@@ -2296,7 +2264,7 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 + * arithmetic. Tolerance per non-overridden row:
 + *   - voltage rows: abstol + reltol * row_iohm[i] + 64 * DBL_EPSILON * M_i
 + *   - current rows: vntol  + reltol * |rhs_b[i]|  + 64 * DBL_EPSILON * M_i
-+ * where row_iohm[i] sums kept-apart handled linear branch currents plus
++ * where row_iohm[i] sums deferred handled linear branch currents plus
 + * SP_CURRENT column branch currents (so transistor-only rows have
 + * row_iohm[i] == 0 and require abstol + 64 * DBL_EPSILON * M_i regardless of
 + * reltol).
@@ -2579,6 +2547,41 @@ diff --git a/src/spicelib/analysis/cktsopt.c b/src/spicelib/analysis/cktsopt.c
  #endif
  
   { "ltereltol", OPT_LTERELTOL,IF_SET | IF_REAL ,"Relative error tolerence" },
+diff --git a/src/spicelib/devices/asrc/asrcload.c b/src/spicelib/devices/asrc/asrcload.c
+--- a/src/spicelib/devices/asrc/asrcload.c
++++ b/src/spicelib/devices/asrc/asrcload.c
+@@ -92,15 +92,15 @@
+ 
+             if (here->ASRCtype == ASRC_VOLTAGE) {
+ 
+-                *(here->ASRCposPtr[j++]) += 1.0;
+-                *(here->ASRCposPtr[j++]) -= 1.0;
+-                *(here->ASRCposPtr[j++]) -= 1.0;
+-                *(here->ASRCposPtr[j++]) += 1.0;
++                KLU_REFINE_ADD(ckt, here->ASRCposPtr[j++], 1.0);
++                KLU_REFINE_SUB(ckt, here->ASRCposPtr[j++], 1.0);
++                KLU_REFINE_SUB(ckt, here->ASRCposPtr[j++], 1.0);
++                KLU_REFINE_ADD(ckt, here->ASRCposPtr[j++], 1.0);
+ 
+                 for (i = 0; i < here->ASRCtree->numVars; i++) {
+                     rhs -= (asrc_vals[i] * asrc_derivs[i]);
+ 
+-                    *(here->ASRCposPtr[j++]) -= asrc_derivs[i] * factor;
++                    KLU_REFINE_SUB(ckt, here->ASRCposPtr[j++], asrc_derivs[i] * factor);
+                 }
+ 
+                 ckt->CKTrhs[here->ASRCbranch] += factor * rhs;
+@@ -110,8 +110,8 @@
+                 for (i = 0; i < here->ASRCtree->numVars; i++) {
+                     rhs -= (asrc_vals[i] * asrc_derivs[i]);
+ 
+-                    *(here->ASRCposPtr[j++]) += asrc_derivs[i] * factor;
+-                    *(here->ASRCposPtr[j++]) -= asrc_derivs[i] * factor;
++                    KLU_REFINE_ADD(ckt, here->ASRCposPtr[j++], asrc_derivs[i] * factor);
++                    KLU_REFINE_SUB(ckt, here->ASRCposPtr[j++], asrc_derivs[i] * factor);
+                 }
+ 
+                 ckt->CKTrhs[here->ASRCposNode] -= factor * rhs;
 diff --git a/src/spicelib/devices/bsim4v5/b4v5ld.c b/src/spicelib/devices/bsim4v5/b4v5ld.c
 --- a/src/spicelib/devices/bsim4v5/b4v5ld.c
 +++ b/src/spicelib/devices/bsim4v5/b4v5ld.c
@@ -2589,7 +2592,7 @@ diff --git a/src/spicelib/devices/bsim4v5/b4v5ld.c b/src/spicelib/devices/bsim4v
 +#if defined(KLU) && !defined(USE_OMP)
 +           double klu_defer_gdpr = 0.0;
 +           double klu_defer_gspr = 0.0;
-+           if (ckt->CKTkluRefineActive) {
++           if (ckt->CKTkluRefineActive && CKTkluRefineInLoad(ckt)) {
 +               if (gdpr != 0.0 && here->BSIM4v5dNode != here->BSIM4v5dNodePrime) {
 +                   klu_defer_gdpr = m * gdpr;
 +                   gdpr = 0.0;
@@ -2603,36 +2606,220 @@ diff --git a/src/spicelib/devices/bsim4v5/b4v5ld.c b/src/spicelib/devices/bsim4v
  
             T1 = qdef * here->BSIM4v5gtau;
  
-@@ -4932,36 +4946,107 @@
-            (*(here->BSIM4v5BPgpPtr) -= m * ggislg);
-            (*(here->BSIM4v5BPspPtr) -= m * ggisls);
-            (*(here->BSIM4v5BPbpPtr) -= m * ggislb);
+@@ -4817,94 +4831,94 @@
+            }
+ #else
+            if (here->BSIM4v5rgateMod == 1)
+-           {   (*(here->BSIM4v5GEgePtr) += m * geltd);
+-               (*(here->BSIM4v5GPgePtr) -= m * geltd);
+-               (*(here->BSIM4v5GEgpPtr) -= m * geltd);
+-  	       (*(here->BSIM4v5GPgpPtr) += m * (gcggb + geltd - ggtg + gIgtotg));
+-  	       (*(here->BSIM4v5GPdpPtr) += m * (gcgdb - ggtd + gIgtotd));
+-   	       (*(here->BSIM4v5GPspPtr) += m * (gcgsb - ggts + gIgtots));
+-	       (*(here->BSIM4v5GPbpPtr) += m * (gcgbb - ggtb + gIgtotb));
++           {   KLU_REFINE_ADD(ckt, here->BSIM4v5GEgePtr, m * geltd);
++               KLU_REFINE_SUB(ckt, here->BSIM4v5GPgePtr, m * geltd);
++               KLU_REFINE_SUB(ckt, here->BSIM4v5GEgpPtr, m * geltd);
++  	       KLU_REFINE_ADD(ckt, here->BSIM4v5GPgpPtr, m * (gcggb + geltd - ggtg + gIgtotg));
++  	       KLU_REFINE_ADD(ckt, here->BSIM4v5GPdpPtr, m * (gcgdb - ggtd + gIgtotd));
++   	       KLU_REFINE_ADD(ckt, here->BSIM4v5GPspPtr, m * (gcgsb - ggts + gIgtots));
++	       KLU_REFINE_ADD(ckt, here->BSIM4v5GPbpPtr, m * (gcgbb - ggtb + gIgtotb));
+            } /* WDLiu: gcrg already subtracted from all gcrgg below */
+            else if (here->BSIM4v5rgateMod == 2)	
+-	   {   (*(here->BSIM4v5GEgePtr) += m * gcrg);
+-               (*(here->BSIM4v5GEgpPtr) += m * gcrgg);
+-               (*(here->BSIM4v5GEdpPtr) += m * gcrgd);
+-               (*(here->BSIM4v5GEspPtr) += m * gcrgs);
+-	       (*(here->BSIM4v5GEbpPtr) += m * gcrgb);	
+-
+-               (*(here->BSIM4v5GPgePtr) -= m * gcrg);
+-  	       (*(here->BSIM4v5GPgpPtr) += m * (gcggb  - gcrgg - ggtg + gIgtotg));
+-	       (*(here->BSIM4v5GPdpPtr) += m * (gcgdb - gcrgd - ggtd + gIgtotd));
+-	       (*(here->BSIM4v5GPspPtr) += m * (gcgsb - gcrgs - ggts + gIgtots));
+-  	       (*(here->BSIM4v5GPbpPtr) += m * (gcgbb - gcrgb - ggtb + gIgtotb));
++	   {   KLU_REFINE_ADD(ckt, here->BSIM4v5GEgePtr, m * gcrg);
++               KLU_REFINE_ADD(ckt, here->BSIM4v5GEgpPtr, m * gcrgg);
++               KLU_REFINE_ADD(ckt, here->BSIM4v5GEdpPtr, m * gcrgd);
++               KLU_REFINE_ADD(ckt, here->BSIM4v5GEspPtr, m * gcrgs);
++	       KLU_REFINE_ADD(ckt, here->BSIM4v5GEbpPtr, m * gcrgb);
++
++               KLU_REFINE_SUB(ckt, here->BSIM4v5GPgePtr, m * gcrg);
++  	       KLU_REFINE_ADD(ckt, here->BSIM4v5GPgpPtr, m * (gcggb  - gcrgg - ggtg + gIgtotg));
++	       KLU_REFINE_ADD(ckt, here->BSIM4v5GPdpPtr, m * (gcgdb - gcrgd - ggtd + gIgtotd));
++	       KLU_REFINE_ADD(ckt, here->BSIM4v5GPspPtr, m * (gcgsb - gcrgs - ggts + gIgtots));
++  	       KLU_REFINE_ADD(ckt, here->BSIM4v5GPbpPtr, m * (gcgbb - gcrgb - ggtb + gIgtotb));
+ 	   }
+ 	   else if (here->BSIM4v5rgateMod == 3)
+-	   {   (*(here->BSIM4v5GEgePtr) += m * geltd);
+-               (*(here->BSIM4v5GEgmPtr) -= m * geltd);
+-               (*(here->BSIM4v5GMgePtr) -= m * geltd);
+-               (*(here->BSIM4v5GMgmPtr) += m * (geltd + gcrg + gcgmgmb));
+-
+-               (*(here->BSIM4v5GMdpPtr) += m * (gcrgd + gcgmdb));
+-               (*(here->BSIM4v5GMgpPtr) += m * gcrgg);
+-               (*(here->BSIM4v5GMspPtr) += m * (gcrgs + gcgmsb));
+-               (*(here->BSIM4v5GMbpPtr) += m * (gcrgb + gcgmbb));
+-
+-               (*(here->BSIM4v5DPgmPtr) += m * gcdgmb);
+-               (*(here->BSIM4v5GPgmPtr) -= m * gcrg);
+-               (*(here->BSIM4v5SPgmPtr) += m * gcsgmb);
+-               (*(here->BSIM4v5BPgmPtr) += m * gcbgmb);
+-
+-               (*(here->BSIM4v5GPgpPtr) += m * (gcggb - gcrgg - ggtg + gIgtotg));
+-               (*(here->BSIM4v5GPdpPtr) += m * (gcgdb - gcrgd - ggtd + gIgtotd));
+-               (*(here->BSIM4v5GPspPtr) += m * (gcgsb - gcrgs - ggts + gIgtots));
+-               (*(here->BSIM4v5GPbpPtr) += m * (gcgbb - gcrgb - ggtb + gIgtotb));
++	   {   KLU_REFINE_ADD(ckt, here->BSIM4v5GEgePtr, m * geltd);
++               KLU_REFINE_SUB(ckt, here->BSIM4v5GEgmPtr, m * geltd);
++               KLU_REFINE_SUB(ckt, here->BSIM4v5GMgePtr, m * geltd);
++               KLU_REFINE_ADD(ckt, here->BSIM4v5GMgmPtr, m * (geltd + gcrg + gcgmgmb));
++
++               KLU_REFINE_ADD(ckt, here->BSIM4v5GMdpPtr, m * (gcrgd + gcgmdb));
++               KLU_REFINE_ADD(ckt, here->BSIM4v5GMgpPtr, m * gcrgg);
++               KLU_REFINE_ADD(ckt, here->BSIM4v5GMspPtr, m * (gcrgs + gcgmsb));
++               KLU_REFINE_ADD(ckt, here->BSIM4v5GMbpPtr, m * (gcrgb + gcgmbb));
++
++               KLU_REFINE_ADD(ckt, here->BSIM4v5DPgmPtr, m * gcdgmb);
++               KLU_REFINE_SUB(ckt, here->BSIM4v5GPgmPtr, m * gcrg);
++               KLU_REFINE_ADD(ckt, here->BSIM4v5SPgmPtr, m * gcsgmb);
++               KLU_REFINE_ADD(ckt, here->BSIM4v5BPgmPtr, m * gcbgmb);
++
++               KLU_REFINE_ADD(ckt, here->BSIM4v5GPgpPtr, m * (gcggb - gcrgg - ggtg + gIgtotg));
++               KLU_REFINE_ADD(ckt, here->BSIM4v5GPdpPtr, m * (gcgdb - gcrgd - ggtd + gIgtotd));
++               KLU_REFINE_ADD(ckt, here->BSIM4v5GPspPtr, m * (gcgsb - gcrgs - ggts + gIgtots));
++               KLU_REFINE_ADD(ckt, here->BSIM4v5GPbpPtr, m * (gcgbb - gcrgb - ggtb + gIgtotb));
+ 	   }
+  	   else
+-	   {   (*(here->BSIM4v5GPgpPtr) += m * (gcggb - ggtg + gIgtotg));
+-  	       (*(here->BSIM4v5GPdpPtr) += m * (gcgdb - ggtd + gIgtotd));
+-               (*(here->BSIM4v5GPspPtr) += m * (gcgsb - ggts + gIgtots));
+-	       (*(here->BSIM4v5GPbpPtr) += m * (gcgbb - ggtb + gIgtotb));
++	   {   KLU_REFINE_ADD(ckt, here->BSIM4v5GPgpPtr, m * (gcggb - ggtg + gIgtotg));
++  	       KLU_REFINE_ADD(ckt, here->BSIM4v5GPdpPtr, m * (gcgdb - ggtd + gIgtotd));
++               KLU_REFINE_ADD(ckt, here->BSIM4v5GPspPtr, m * (gcgsb - ggts + gIgtots));
++	       KLU_REFINE_ADD(ckt, here->BSIM4v5GPbpPtr, m * (gcgbb - ggtb + gIgtotb));
+ 	   }
+ 
+ 	   if (model->BSIM4v5rdsMod)
+-	   {   (*(here->BSIM4v5DgpPtr) += m * gdtotg);
+-	       (*(here->BSIM4v5DspPtr) += m * gdtots);
+-               (*(here->BSIM4v5DbpPtr) += m * gdtotb);
+-               (*(here->BSIM4v5SdpPtr) += m * gstotd);
+-               (*(here->BSIM4v5SgpPtr) += m * gstotg);
+-               (*(here->BSIM4v5SbpPtr) += m * gstotb);
++	   {   KLU_REFINE_ADD(ckt, here->BSIM4v5DgpPtr, m * gdtotg);
++	       KLU_REFINE_ADD(ckt, here->BSIM4v5DspPtr, m * gdtots);
++               KLU_REFINE_ADD(ckt, here->BSIM4v5DbpPtr, m * gdtotb);
++               KLU_REFINE_ADD(ckt, here->BSIM4v5SdpPtr, m * gstotd);
++               KLU_REFINE_ADD(ckt, here->BSIM4v5SgpPtr, m * gstotg);
++               KLU_REFINE_ADD(ckt, here->BSIM4v5SbpPtr, m * gstotb);
+ 	   }
+ 
+-           (*(here->BSIM4v5DPdpPtr) += m * (gdpr + here->BSIM4v5gds + here->BSIM4v5gbd + T1 * ddxpart_dVd
++           KLU_REFINE_ADD(ckt, here->BSIM4v5DPdpPtr, m * (gdpr + here->BSIM4v5gds + here->BSIM4v5gbd + T1 * ddxpart_dVd
+                                    - gdtotd + RevSum + gcddb + gbdpdp + dxpart * ggtd - gIdtotd));
+-           (*(here->BSIM4v5DPdPtr) -= m * (gdpr + gdtot));
+-           (*(here->BSIM4v5DPgpPtr) += m * (Gm + gcdgb - gdtotg + gbdpg - gIdtotg
++           KLU_REFINE_SUB(ckt, here->BSIM4v5DPdPtr, m * (gdpr + gdtot));
++           KLU_REFINE_ADD(ckt, here->BSIM4v5DPgpPtr, m * (Gm + gcdgb - gdtotg + gbdpg - gIdtotg
+ 				   + dxpart * ggtg + T1 * ddxpart_dVg));
+-           (*(here->BSIM4v5DPspPtr) -= m * (here->BSIM4v5gds + gdtots - dxpart * ggts + gIdtots
++           KLU_REFINE_SUB(ckt, here->BSIM4v5DPspPtr, m * (here->BSIM4v5gds + gdtots - dxpart * ggts + gIdtots
+ 				   - T1 * ddxpart_dVs + FwdSum - gcdsb - gbdpsp));
+-           (*(here->BSIM4v5DPbpPtr) -= m * (gjbd + gdtotb - Gmbs - gcdbb - gbdpb + gIdtotb
++           KLU_REFINE_SUB(ckt, here->BSIM4v5DPbpPtr, m * (gjbd + gdtotb - Gmbs - gcdbb - gbdpb + gIdtotb
+ 				   - T1 * ddxpart_dVb - dxpart * ggtb));
+ 
+-           (*(here->BSIM4v5DdpPtr) -= m * (gdpr - gdtotd));
+-           (*(here->BSIM4v5DdPtr) += m * (gdpr + gdtot));
++           KLU_REFINE_SUB(ckt, here->BSIM4v5DdpPtr, m * (gdpr - gdtotd));
++           KLU_REFINE_ADD(ckt, here->BSIM4v5DdPtr, m * (gdpr + gdtot));
+ 
+-           (*(here->BSIM4v5SPdpPtr) -= m * (here->BSIM4v5gds + gstotd + RevSum - gcsdb - gbspdp
++           KLU_REFINE_SUB(ckt, here->BSIM4v5SPdpPtr, m * (here->BSIM4v5gds + gstotd + RevSum - gcsdb - gbspdp
+ 				   - T1 * dsxpart_dVd - sxpart * ggtd + gIstotd));
+-           (*(here->BSIM4v5SPgpPtr) += m * (gcsgb - Gm - gstotg + gbspg + sxpart * ggtg
++           KLU_REFINE_ADD(ckt, here->BSIM4v5SPgpPtr, m * (gcsgb - Gm - gstotg + gbspg + sxpart * ggtg
+ 				   + T1 * dsxpart_dVg - gIstotg));
+-           (*(here->BSIM4v5SPspPtr) += m * (gspr + here->BSIM4v5gds + here->BSIM4v5gbs + T1 * dsxpart_dVs
++           KLU_REFINE_ADD(ckt, here->BSIM4v5SPspPtr, m * (gspr + here->BSIM4v5gds + here->BSIM4v5gbs + T1 * dsxpart_dVs
+                                    - gstots + FwdSum + gcssb + gbspsp + sxpart * ggts - gIstots));
+-           (*(here->BSIM4v5SPsPtr) -= m * (gspr + gstot));
+-           (*(here->BSIM4v5SPbpPtr) -= m * (gjbs + gstotb + Gmbs - gcsbb - gbspb - sxpart * ggtb
++           KLU_REFINE_SUB(ckt, here->BSIM4v5SPsPtr, m * (gspr + gstot));
++           KLU_REFINE_SUB(ckt, here->BSIM4v5SPbpPtr, m * (gjbs + gstotb + Gmbs - gcsbb - gbspb - sxpart * ggtb
+ 				   - T1 * dsxpart_dVb + gIstotb));
+ 
+-           (*(here->BSIM4v5SspPtr) -= m * (gspr - gstots));
+-           (*(here->BSIM4v5SsPtr) += m * (gspr + gstot));
++           KLU_REFINE_SUB(ckt, here->BSIM4v5SspPtr, m * (gspr - gstots));
++           KLU_REFINE_ADD(ckt, here->BSIM4v5SsPtr, m * (gspr + gstot));
+ 
+-           (*(here->BSIM4v5BPdpPtr) += m * (gcbdb - gjbd + gbbdp - gIbtotd));
+-           (*(here->BSIM4v5BPgpPtr) += m * (gcbgb - here->BSIM4v5gbgs - gIbtotg));
+-           (*(here->BSIM4v5BPspPtr) += m * (gcbsb - gjbs + gbbsp - gIbtots));
+-           (*(here->BSIM4v5BPbpPtr) += m * (gjbd + gjbs + gcbbb - here->BSIM4v5gbbs
++           KLU_REFINE_ADD(ckt, here->BSIM4v5BPdpPtr, m * (gcbdb - gjbd + gbbdp - gIbtotd));
++           KLU_REFINE_ADD(ckt, here->BSIM4v5BPgpPtr, m * (gcbgb - here->BSIM4v5gbgs - gIbtotg));
++           KLU_REFINE_ADD(ckt, here->BSIM4v5BPspPtr, m * (gcbsb - gjbs + gbbsp - gIbtots));
++           KLU_REFINE_ADD(ckt, here->BSIM4v5BPbpPtr, m * (gjbd + gjbs + gcbbb - here->BSIM4v5gbbs
+ 				   - gIbtotb));
+ 
+            ggidld = here->BSIM4v5ggidld;
+@@ -4915,65 +4929,121 @@
+            ggislb = here->BSIM4v5ggislb;
+ 
+            /* stamp gidl */
+-           (*(here->BSIM4v5DPdpPtr) += m * ggidld);
+-           (*(here->BSIM4v5DPgpPtr) += m * ggidlg);
+-           (*(here->BSIM4v5DPspPtr) -= m * (ggidlg + ggidld + ggidlb));
+-           (*(here->BSIM4v5DPbpPtr) += m * ggidlb);
+-           (*(here->BSIM4v5BPdpPtr) -= m * ggidld);
+-           (*(here->BSIM4v5BPgpPtr) -= m * ggidlg);
+-           (*(here->BSIM4v5BPspPtr) += m * (ggidlg + ggidld + ggidlb));
+-           (*(here->BSIM4v5BPbpPtr) -= m * ggidlb);
++           KLU_REFINE_ADD(ckt, here->BSIM4v5DPdpPtr, m * ggidld);
++           KLU_REFINE_ADD(ckt, here->BSIM4v5DPgpPtr, m * ggidlg);
++           KLU_REFINE_SUB(ckt, here->BSIM4v5DPspPtr, m * (ggidlg + ggidld + ggidlb));
++           KLU_REFINE_ADD(ckt, here->BSIM4v5DPbpPtr, m * ggidlb);
++           KLU_REFINE_SUB(ckt, here->BSIM4v5BPdpPtr, m * ggidld);
++           KLU_REFINE_SUB(ckt, here->BSIM4v5BPgpPtr, m * ggidlg);
++           KLU_REFINE_ADD(ckt, here->BSIM4v5BPspPtr, m * (ggidlg + ggidld + ggidlb));
++           KLU_REFINE_SUB(ckt, here->BSIM4v5BPbpPtr, m * ggidlb);
+             /* stamp gisl */
+-           (*(here->BSIM4v5SPdpPtr) -= m * (ggisls + ggislg + ggislb));
+-           (*(here->BSIM4v5SPgpPtr) += m * ggislg);
+-           (*(here->BSIM4v5SPspPtr) += m * ggisls);
+-           (*(here->BSIM4v5SPbpPtr) += m * ggislb);
+-           (*(here->BSIM4v5BPdpPtr) += m * (ggislg + ggisls + ggislb));
+-           (*(here->BSIM4v5BPgpPtr) -= m * ggislg);
+-           (*(here->BSIM4v5BPspPtr) -= m * ggisls);
+-           (*(here->BSIM4v5BPbpPtr) -= m * ggislb);
++           KLU_REFINE_SUB(ckt, here->BSIM4v5SPdpPtr, m * (ggisls + ggislg + ggislb));
++           KLU_REFINE_ADD(ckt, here->BSIM4v5SPgpPtr, m * ggislg);
++           KLU_REFINE_ADD(ckt, here->BSIM4v5SPspPtr, m * ggisls);
++           KLU_REFINE_ADD(ckt, here->BSIM4v5SPbpPtr, m * ggislb);
++           KLU_REFINE_ADD(ckt, here->BSIM4v5BPdpPtr, m * (ggislg + ggisls + ggislb));
++           KLU_REFINE_SUB(ckt, here->BSIM4v5BPgpPtr, m * ggislg);
++           KLU_REFINE_SUB(ckt, here->BSIM4v5BPspPtr, m * ggisls);
++           KLU_REFINE_SUB(ckt, here->BSIM4v5BPbpPtr, m * ggislb);
 +#if defined(KLU) && !defined(USE_OMP)
-+           if (klu_defer_gdpr != 0.0 &&
-+               !CKTkluRefineDeferBranch(ckt, here->BSIM4v5dNode, here->BSIM4v5dNodePrime,
-+                                        klu_defer_gdpr,
-+                                        here->BSIM4v5DdPtr, here->BSIM4v5DPdpPtr,
-+                                        here->BSIM4v5DdpPtr, here->BSIM4v5DPdPtr)) {
-+               *(here->BSIM4v5DdPtr) += klu_defer_gdpr;
-+               *(here->BSIM4v5DPdpPtr) += klu_defer_gdpr;
-+               *(here->BSIM4v5DdpPtr) -= klu_defer_gdpr;
-+               *(here->BSIM4v5DPdPtr) -= klu_defer_gdpr;
-+           }
-+           if (klu_defer_gspr != 0.0 &&
-+               !CKTkluRefineDeferBranch(ckt, here->BSIM4v5sNode, here->BSIM4v5sNodePrime,
-+                                        klu_defer_gspr,
-+                                        here->BSIM4v5SsPtr, here->BSIM4v5SPspPtr,
-+                                        here->BSIM4v5SspPtr, here->BSIM4v5SPsPtr)) {
-+               *(here->BSIM4v5SsPtr) += klu_defer_gspr;
-+               *(here->BSIM4v5SPspPtr) += klu_defer_gspr;
-+               *(here->BSIM4v5SspPtr) -= klu_defer_gspr;
-+               *(here->BSIM4v5SPsPtr) -= klu_defer_gspr;
-+           }
++           if (klu_defer_gdpr != 0.0)
++               KLU_REFINE_BRANCH(ckt, here->BSIM4v5dNode, here->BSIM4v5dNodePrime,
++                                 klu_defer_gdpr,
++                                 here->BSIM4v5DdPtr, here->BSIM4v5DPdpPtr,
++                                 here->BSIM4v5DdpPtr, here->BSIM4v5DPdPtr);
++           if (klu_defer_gspr != 0.0)
++               KLU_REFINE_BRANCH(ckt, here->BSIM4v5sNode, here->BSIM4v5sNodePrime,
++                                 klu_defer_gspr,
++                                 here->BSIM4v5SsPtr, here->BSIM4v5SPspPtr,
++                                 here->BSIM4v5SspPtr, here->BSIM4v5SPsPtr);
 +#endif
  
  
             if (here->BSIM4v5rbodyMod)
 -           {   (*(here->BSIM4v5DPdbPtr) += m * (gcdbdb - here->BSIM4v5gbd));
+-               (*(here->BSIM4v5SPsbPtr) -= m * (here->BSIM4v5gbs - gcsbsb));
 +           {
 +               double loc_grbpd = here->BSIM4v5grbpd;
 +               double loc_grbdb = here->BSIM4v5grbdb;
@@ -2642,7 +2829,7 @@ diff --git a/src/spicelib/devices/bsim4v5/b4v5ld.c b/src/spicelib/devices/bsim4v
 +#if defined(KLU) && !defined(USE_OMP)
 +               double klu_grbpd = 0.0, klu_grbdb = 0.0, klu_grbpb = 0.0;
 +               double klu_grbps = 0.0, klu_grbsb = 0.0;
-+               if (ckt->CKTkluRefineActive) {
++               if (ckt->CKTkluRefineActive && CKTkluRefineInLoad(ckt)) {
 +                   if (loc_grbpd != 0.0 && here->BSIM4v5dbNode != here->BSIM4v5bNodePrime) {
 +                       klu_grbpd = m * loc_grbpd; loc_grbpd = 0.0;
 +                   }
@@ -2660,11 +2847,11 @@ diff --git a/src/spicelib/devices/bsim4v5/b4v5ld.c b/src/spicelib/devices/bsim4v
 +                   }
 +               }
 +#endif
-+               (*(here->BSIM4v5DPdbPtr) += m * (gcdbdb - here->BSIM4v5gbd));
-                (*(here->BSIM4v5SPsbPtr) -= m * (here->BSIM4v5gbs - gcsbsb));
++               KLU_REFINE_ADD(ckt, here->BSIM4v5DPdbPtr, m * (gcdbdb - here->BSIM4v5gbd));
++               KLU_REFINE_SUB(ckt, here->BSIM4v5SPsbPtr, m * (here->BSIM4v5gbs - gcsbsb));
  
-                (*(here->BSIM4v5DBdpPtr) += m * (gcdbdb - here->BSIM4v5gbd));
-                (*(here->BSIM4v5DBdbPtr) += m * (here->BSIM4v5gbd - gcdbdb 
+-               (*(here->BSIM4v5DBdpPtr) += m * (gcdbdb - here->BSIM4v5gbd));
+-               (*(here->BSIM4v5DBdbPtr) += m * (here->BSIM4v5gbd - gcdbdb 
 -                                       + here->BSIM4v5grbpd + here->BSIM4v5grbdb));
 -               (*(here->BSIM4v5DBbpPtr) -= m * here->BSIM4v5grbpd);
 -               (*(here->BSIM4v5DBbPtr) -= m * here->BSIM4v5grbdb);
@@ -2674,61 +2861,82 @@ diff --git a/src/spicelib/devices/bsim4v5/b4v5ld.c b/src/spicelib/devices/bsim4v
 -               (*(here->BSIM4v5BPsbPtr) -= m * here->BSIM4v5grbps);
 -               (*(here->BSIM4v5BPbpPtr) += m * (here->BSIM4v5grbpd + here->BSIM4v5grbps 
 -                                       + here->BSIM4v5grbpb));
++               KLU_REFINE_ADD(ckt, here->BSIM4v5DBdpPtr, m * (gcdbdb - here->BSIM4v5gbd));
++               KLU_REFINE_ADD(ckt, here->BSIM4v5DBdbPtr, m * (here->BSIM4v5gbd - gcdbdb
 +                                       + loc_grbpd + loc_grbdb));
-+               (*(here->BSIM4v5DBbpPtr) -= m * loc_grbpd);
-+               (*(here->BSIM4v5DBbPtr) -= m * loc_grbdb);
++               KLU_REFINE_SUB(ckt, here->BSIM4v5DBbpPtr, m * loc_grbpd);
++               KLU_REFINE_SUB(ckt, here->BSIM4v5DBbPtr, m * loc_grbdb);
 +
-+               (*(here->BSIM4v5BPdbPtr) -= m * loc_grbpd);
-+               (*(here->BSIM4v5BPbPtr) -= m * loc_grbpb);
-+               (*(here->BSIM4v5BPsbPtr) -= m * loc_grbps);
-+               (*(here->BSIM4v5BPbpPtr) += m * (loc_grbpd + loc_grbps
++               KLU_REFINE_SUB(ckt, here->BSIM4v5BPdbPtr, m * loc_grbpd);
++               KLU_REFINE_SUB(ckt, here->BSIM4v5BPbPtr, m * loc_grbpb);
++               KLU_REFINE_SUB(ckt, here->BSIM4v5BPsbPtr, m * loc_grbps);
++               KLU_REFINE_ADD(ckt, here->BSIM4v5BPbpPtr, m * (loc_grbpd + loc_grbps
 +                                       + loc_grbpb));
  	       /* WDLiu: (gcbbb - here->BSIM4v5gbbs) already added to BPbpPtr */	
  
-                (*(here->BSIM4v5SBspPtr) += m * (gcsbsb - here->BSIM4v5gbs));
+-               (*(here->BSIM4v5SBspPtr) += m * (gcsbsb - here->BSIM4v5gbs));
 -               (*(here->BSIM4v5SBbpPtr) -= m * here->BSIM4v5grbps);
 -               (*(here->BSIM4v5SBbPtr) -= m * here->BSIM4v5grbsb);
-+               (*(here->BSIM4v5SBbpPtr) -= m * loc_grbps);
-+               (*(here->BSIM4v5SBbPtr) -= m * loc_grbsb);
-                (*(here->BSIM4v5SBsbPtr) += m * (here->BSIM4v5gbs - gcsbsb 
+-               (*(here->BSIM4v5SBsbPtr) += m * (here->BSIM4v5gbs - gcsbsb 
 -                                       + here->BSIM4v5grbps + here->BSIM4v5grbsb));
-+                                       + loc_grbps + loc_grbsb));
- 
+-
 -               (*(here->BSIM4v5BdbPtr) -= m * here->BSIM4v5grbdb);
 -               (*(here->BSIM4v5BbpPtr) -= m * here->BSIM4v5grbpb);
 -               (*(here->BSIM4v5BsbPtr) -= m * here->BSIM4v5grbsb);
 -               (*(here->BSIM4v5BbPtr) += m * (here->BSIM4v5grbsb + here->BSIM4v5grbdb
 -                                     + here->BSIM4v5grbpb));
-+               (*(here->BSIM4v5BdbPtr) -= m * loc_grbdb);
-+               (*(here->BSIM4v5BbpPtr) -= m * loc_grbpb);
-+               (*(here->BSIM4v5BsbPtr) -= m * loc_grbsb);
-+               (*(here->BSIM4v5BbPtr) += m * (loc_grbsb + loc_grbdb
++               KLU_REFINE_ADD(ckt, here->BSIM4v5SBspPtr, m * (gcsbsb - here->BSIM4v5gbs));
++               KLU_REFINE_SUB(ckt, here->BSIM4v5SBbpPtr, m * loc_grbps);
++               KLU_REFINE_SUB(ckt, here->BSIM4v5SBbPtr, m * loc_grbsb);
++               KLU_REFINE_ADD(ckt, here->BSIM4v5SBsbPtr, m * (here->BSIM4v5gbs - gcsbsb
++                                       + loc_grbps + loc_grbsb));
++
++               KLU_REFINE_SUB(ckt, here->BSIM4v5BdbPtr, m * loc_grbdb);
++               KLU_REFINE_SUB(ckt, here->BSIM4v5BbpPtr, m * loc_grbpb);
++               KLU_REFINE_SUB(ckt, here->BSIM4v5BsbPtr, m * loc_grbsb);
++               KLU_REFINE_ADD(ckt, here->BSIM4v5BbPtr, m * (loc_grbsb + loc_grbdb
 +                                     + loc_grbpb));
 +#if defined(KLU) && !defined(USE_OMP)
-+               if (klu_grbpd != 0.0 && !CKTkluRefineDeferBranch(ckt, here->BSIM4v5dbNode, here->BSIM4v5bNodePrime, klu_grbpd, here->BSIM4v5DBdbPtr, here->BSIM4v5BPbpPtr, here->BSIM4v5DBbpPtr, here->BSIM4v5BPdbPtr)) {
-+                   *(here->BSIM4v5DBdbPtr) += klu_grbpd; *(here->BSIM4v5BPbpPtr) += klu_grbpd;
-+                   *(here->BSIM4v5DBbpPtr) -= klu_grbpd; *(here->BSIM4v5BPdbPtr) -= klu_grbpd;
-+               }
-+               if (klu_grbdb != 0.0 && !CKTkluRefineDeferBranch(ckt, here->BSIM4v5dbNode, here->BSIM4v5bNode, klu_grbdb, here->BSIM4v5DBdbPtr, here->BSIM4v5BbPtr, here->BSIM4v5DBbPtr, here->BSIM4v5BdbPtr)) {
-+                   *(here->BSIM4v5DBdbPtr) += klu_grbdb; *(here->BSIM4v5BbPtr) += klu_grbdb;
-+                   *(here->BSIM4v5DBbPtr) -= klu_grbdb; *(here->BSIM4v5BdbPtr) -= klu_grbdb;
-+               }
-+               if (klu_grbpb != 0.0 && !CKTkluRefineDeferBranch(ckt, here->BSIM4v5bNodePrime, here->BSIM4v5bNode, klu_grbpb, here->BSIM4v5BPbpPtr, here->BSIM4v5BbPtr, here->BSIM4v5BPbPtr, here->BSIM4v5BbpPtr)) {
-+                   *(here->BSIM4v5BPbpPtr) += klu_grbpb; *(here->BSIM4v5BbPtr) += klu_grbpb;
-+                   *(here->BSIM4v5BPbPtr) -= klu_grbpb; *(here->BSIM4v5BbpPtr) -= klu_grbpb;
-+               }
-+               if (klu_grbps != 0.0 && !CKTkluRefineDeferBranch(ckt, here->BSIM4v5sbNode, here->BSIM4v5bNodePrime, klu_grbps, here->BSIM4v5SBsbPtr, here->BSIM4v5BPbpPtr, here->BSIM4v5SBbpPtr, here->BSIM4v5BPsbPtr)) {
-+                   *(here->BSIM4v5SBsbPtr) += klu_grbps; *(here->BSIM4v5BPbpPtr) += klu_grbps;
-+                   *(here->BSIM4v5SBbpPtr) -= klu_grbps; *(here->BSIM4v5BPsbPtr) -= klu_grbps;
-+               }
-+               if (klu_grbsb != 0.0 && !CKTkluRefineDeferBranch(ckt, here->BSIM4v5sbNode, here->BSIM4v5bNode, klu_grbsb, here->BSIM4v5SBsbPtr, here->BSIM4v5BbPtr, here->BSIM4v5SBbPtr, here->BSIM4v5BsbPtr)) {
-+                   *(here->BSIM4v5SBsbPtr) += klu_grbsb; *(here->BSIM4v5BbPtr) += klu_grbsb;
-+                   *(here->BSIM4v5SBbPtr) -= klu_grbsb; *(here->BSIM4v5BsbPtr) -= klu_grbsb;
-+               }
++               if (klu_grbpd != 0.0)
++                   KLU_REFINE_BRANCH(ckt, here->BSIM4v5dbNode, here->BSIM4v5bNodePrime, klu_grbpd,
++                                     here->BSIM4v5DBdbPtr, here->BSIM4v5BPbpPtr, here->BSIM4v5DBbpPtr, here->BSIM4v5BPdbPtr);
++               if (klu_grbdb != 0.0)
++                   KLU_REFINE_BRANCH(ckt, here->BSIM4v5dbNode, here->BSIM4v5bNode, klu_grbdb,
++                                     here->BSIM4v5DBdbPtr, here->BSIM4v5BbPtr, here->BSIM4v5DBbPtr, here->BSIM4v5BdbPtr);
++               if (klu_grbpb != 0.0)
++                   KLU_REFINE_BRANCH(ckt, here->BSIM4v5bNodePrime, here->BSIM4v5bNode, klu_grbpb,
++                                     here->BSIM4v5BPbpPtr, here->BSIM4v5BbPtr, here->BSIM4v5BPbPtr, here->BSIM4v5BbpPtr);
++               if (klu_grbps != 0.0)
++                   KLU_REFINE_BRANCH(ckt, here->BSIM4v5sbNode, here->BSIM4v5bNodePrime, klu_grbps,
++                                     here->BSIM4v5SBsbPtr, here->BSIM4v5BPbpPtr, here->BSIM4v5SBbpPtr, here->BSIM4v5BPsbPtr);
++               if (klu_grbsb != 0.0)
++                   KLU_REFINE_BRANCH(ckt, here->BSIM4v5sbNode, here->BSIM4v5bNode, klu_grbsb,
++                                     here->BSIM4v5SBsbPtr, here->BSIM4v5BbPtr, here->BSIM4v5SBbPtr, here->BSIM4v5BsbPtr);
 +#endif
             }
  
             if (here->BSIM4v5trnqsMod)
+-           {   (*(here->BSIM4v5QqPtr) += m * (gqdef + here->BSIM4v5gtau));
+-               (*(here->BSIM4v5QgpPtr) += m * (ggtg - gcqgb));
+-               (*(here->BSIM4v5QdpPtr) += m * (ggtd - gcqdb));
+-               (*(here->BSIM4v5QspPtr) += m * (ggts - gcqsb));
+-               (*(here->BSIM4v5QbpPtr) += m * (ggtb - gcqbb));
+-
+-               (*(here->BSIM4v5DPqPtr) += m * dxpart * here->BSIM4v5gtau);
+-               (*(here->BSIM4v5SPqPtr) += m * sxpart * here->BSIM4v5gtau);
+-               (*(here->BSIM4v5GPqPtr) -= m * here->BSIM4v5gtau);
++           {   KLU_REFINE_ADD(ckt, here->BSIM4v5QqPtr, m * (gqdef + here->BSIM4v5gtau));
++               KLU_REFINE_ADD(ckt, here->BSIM4v5QgpPtr, m * (ggtg - gcqgb));
++               KLU_REFINE_ADD(ckt, here->BSIM4v5QdpPtr, m * (ggtd - gcqdb));
++               KLU_REFINE_ADD(ckt, here->BSIM4v5QspPtr, m * (ggts - gcqsb));
++               KLU_REFINE_ADD(ckt, here->BSIM4v5QbpPtr, m * (ggtb - gcqbb));
++
++               KLU_REFINE_ADD(ckt, here->BSIM4v5DPqPtr, m * dxpart * here->BSIM4v5gtau);
++               KLU_REFINE_ADD(ckt, here->BSIM4v5SPqPtr, m * sxpart * here->BSIM4v5gtau);
++               KLU_REFINE_SUB(ckt, here->BSIM4v5GPqPtr, m * here->BSIM4v5gtau);
+            }
+ #endif
+ 
 diff --git a/src/spicelib/devices/bsim4v6/b4v6ld.c b/src/spicelib/devices/bsim4v6/b4v6ld.c
 --- a/src/spicelib/devices/bsim4v6/b4v6ld.c
 +++ b/src/spicelib/devices/bsim4v6/b4v6ld.c
@@ -2739,7 +2947,7 @@ diff --git a/src/spicelib/devices/bsim4v6/b4v6ld.c b/src/spicelib/devices/bsim4v
 +#if defined(KLU) && !defined(USE_OMP)
 +           double klu_defer_gdpr = 0.0;
 +           double klu_defer_gspr = 0.0;
-+           if (ckt->CKTkluRefineActive) {
++           if (ckt->CKTkluRefineActive && CKTkluRefineInLoad(ckt)) {
 +               if (gdpr != 0.0 && here->BSIM4v6dNode != here->BSIM4v6dNodePrime) {
 +                   klu_defer_gdpr = m * gdpr;
 +                   gdpr = 0.0;
@@ -2753,90 +2961,516 @@ diff --git a/src/spicelib/devices/bsim4v6/b4v6ld.c b/src/spicelib/devices/bsim4v
  
         T1 = qdef * here->BSIM4v6gtau;
  #ifdef USE_OMP
-@@ -5108,6 +5122,28 @@
-            (*(here->BSIM4v6BPgpPtr) -= m * ggislg);
-            (*(here->BSIM4v6BPspPtr) -= m * ggisls);
-            (*(here->BSIM4v6BPbpPtr) -= m * ggislb);
+@@ -4993,94 +5007,94 @@
+            }
+ #else
+            if (here->BSIM4v6rgateMod == 1)
+-           {   (*(here->BSIM4v6GEgePtr) += m * geltd);
+-               (*(here->BSIM4v6GPgePtr) -= m * geltd);
+-               (*(here->BSIM4v6GEgpPtr) -= m * geltd);
+-               (*(here->BSIM4v6GPgpPtr) += m * (gcggb + geltd - ggtg + gIgtotg));
+-               (*(here->BSIM4v6GPdpPtr) += m * (gcgdb - ggtd + gIgtotd));
+-               (*(here->BSIM4v6GPspPtr) += m * (gcgsb - ggts + gIgtots));
+-               (*(here->BSIM4v6GPbpPtr) += m * (gcgbb - ggtb + gIgtotb));
++           {   KLU_REFINE_ADD(ckt, here->BSIM4v6GEgePtr, m * geltd);
++               KLU_REFINE_SUB(ckt, here->BSIM4v6GPgePtr, m * geltd);
++               KLU_REFINE_SUB(ckt, here->BSIM4v6GEgpPtr, m * geltd);
++               KLU_REFINE_ADD(ckt, here->BSIM4v6GPgpPtr, m * (gcggb + geltd - ggtg + gIgtotg));
++               KLU_REFINE_ADD(ckt, here->BSIM4v6GPdpPtr, m * (gcgdb - ggtd + gIgtotd));
++               KLU_REFINE_ADD(ckt, here->BSIM4v6GPspPtr, m * (gcgsb - ggts + gIgtots));
++               KLU_REFINE_ADD(ckt, here->BSIM4v6GPbpPtr, m * (gcgbb - ggtb + gIgtotb));
+            } /* WDLiu: gcrg already subtracted from all gcrgg below */
+            else if (here->BSIM4v6rgateMod == 2)        
+-           {   (*(here->BSIM4v6GEgePtr) += m * gcrg);
+-               (*(here->BSIM4v6GEgpPtr) += m * gcrgg);
+-               (*(here->BSIM4v6GEdpPtr) += m * gcrgd);
+-               (*(here->BSIM4v6GEspPtr) += m * gcrgs);
+-               (*(here->BSIM4v6GEbpPtr) += m * gcrgb);        
+-
+-               (*(here->BSIM4v6GPgePtr) -= m * gcrg);
+-               (*(here->BSIM4v6GPgpPtr) += m * (gcggb  - gcrgg - ggtg + gIgtotg));
+-               (*(here->BSIM4v6GPdpPtr) += m * (gcgdb - gcrgd - ggtd + gIgtotd));
+-               (*(here->BSIM4v6GPspPtr) += m * (gcgsb - gcrgs - ggts + gIgtots));
+-               (*(here->BSIM4v6GPbpPtr) += m * (gcgbb - gcrgb - ggtb + gIgtotb));
++           {   KLU_REFINE_ADD(ckt, here->BSIM4v6GEgePtr, m * gcrg);
++               KLU_REFINE_ADD(ckt, here->BSIM4v6GEgpPtr, m * gcrgg);
++               KLU_REFINE_ADD(ckt, here->BSIM4v6GEdpPtr, m * gcrgd);
++               KLU_REFINE_ADD(ckt, here->BSIM4v6GEspPtr, m * gcrgs);
++               KLU_REFINE_ADD(ckt, here->BSIM4v6GEbpPtr, m * gcrgb);
++
++               KLU_REFINE_SUB(ckt, here->BSIM4v6GPgePtr, m * gcrg);
++               KLU_REFINE_ADD(ckt, here->BSIM4v6GPgpPtr, m * (gcggb  - gcrgg - ggtg + gIgtotg));
++               KLU_REFINE_ADD(ckt, here->BSIM4v6GPdpPtr, m * (gcgdb - gcrgd - ggtd + gIgtotd));
++               KLU_REFINE_ADD(ckt, here->BSIM4v6GPspPtr, m * (gcgsb - gcrgs - ggts + gIgtots));
++               KLU_REFINE_ADD(ckt, here->BSIM4v6GPbpPtr, m * (gcgbb - gcrgb - ggtb + gIgtotb));
+            }
+            else if (here->BSIM4v6rgateMod == 3)
+-           {   (*(here->BSIM4v6GEgePtr) += m * geltd);
+-               (*(here->BSIM4v6GEgmPtr) -= m * geltd);
+-               (*(here->BSIM4v6GMgePtr) -= m * geltd);
+-               (*(here->BSIM4v6GMgmPtr) += m * (geltd + gcrg + gcgmgmb));
+-
+-               (*(here->BSIM4v6GMdpPtr) += m * (gcrgd + gcgmdb));
+-               (*(here->BSIM4v6GMgpPtr) += m * gcrgg);
+-               (*(here->BSIM4v6GMspPtr) += m * (gcrgs + gcgmsb));
+-               (*(here->BSIM4v6GMbpPtr) += m * (gcrgb + gcgmbb));
+-
+-               (*(here->BSIM4v6DPgmPtr) += m * gcdgmb);
+-               (*(here->BSIM4v6GPgmPtr) -= m * gcrg);
+-               (*(here->BSIM4v6SPgmPtr) += m * gcsgmb);
+-               (*(here->BSIM4v6BPgmPtr) += m * gcbgmb);
+-
+-               (*(here->BSIM4v6GPgpPtr) += m * (gcggb - gcrgg - ggtg + gIgtotg));
+-               (*(here->BSIM4v6GPdpPtr) += m * (gcgdb - gcrgd - ggtd + gIgtotd));
+-               (*(here->BSIM4v6GPspPtr) += m * (gcgsb - gcrgs - ggts + gIgtots));
+-               (*(here->BSIM4v6GPbpPtr) += m * (gcgbb - gcrgb - ggtb + gIgtotb));
++           {   KLU_REFINE_ADD(ckt, here->BSIM4v6GEgePtr, m * geltd);
++               KLU_REFINE_SUB(ckt, here->BSIM4v6GEgmPtr, m * geltd);
++               KLU_REFINE_SUB(ckt, here->BSIM4v6GMgePtr, m * geltd);
++               KLU_REFINE_ADD(ckt, here->BSIM4v6GMgmPtr, m * (geltd + gcrg + gcgmgmb));
++
++               KLU_REFINE_ADD(ckt, here->BSIM4v6GMdpPtr, m * (gcrgd + gcgmdb));
++               KLU_REFINE_ADD(ckt, here->BSIM4v6GMgpPtr, m * gcrgg);
++               KLU_REFINE_ADD(ckt, here->BSIM4v6GMspPtr, m * (gcrgs + gcgmsb));
++               KLU_REFINE_ADD(ckt, here->BSIM4v6GMbpPtr, m * (gcrgb + gcgmbb));
++
++               KLU_REFINE_ADD(ckt, here->BSIM4v6DPgmPtr, m * gcdgmb);
++               KLU_REFINE_SUB(ckt, here->BSIM4v6GPgmPtr, m * gcrg);
++               KLU_REFINE_ADD(ckt, here->BSIM4v6SPgmPtr, m * gcsgmb);
++               KLU_REFINE_ADD(ckt, here->BSIM4v6BPgmPtr, m * gcbgmb);
++
++               KLU_REFINE_ADD(ckt, here->BSIM4v6GPgpPtr, m * (gcggb - gcrgg - ggtg + gIgtotg));
++               KLU_REFINE_ADD(ckt, here->BSIM4v6GPdpPtr, m * (gcgdb - gcrgd - ggtd + gIgtotd));
++               KLU_REFINE_ADD(ckt, here->BSIM4v6GPspPtr, m * (gcgsb - gcrgs - ggts + gIgtots));
++               KLU_REFINE_ADD(ckt, here->BSIM4v6GPbpPtr, m * (gcgbb - gcrgb - ggtb + gIgtotb));
+            }
+             else
+-           {   (*(here->BSIM4v6GPgpPtr) += m * (gcggb - ggtg + gIgtotg));
+-               (*(here->BSIM4v6GPdpPtr) += m * (gcgdb - ggtd + gIgtotd));
+-               (*(here->BSIM4v6GPspPtr) += m * (gcgsb - ggts + gIgtots));
+-               (*(here->BSIM4v6GPbpPtr) += m * (gcgbb - ggtb + gIgtotb));
++           {   KLU_REFINE_ADD(ckt, here->BSIM4v6GPgpPtr, m * (gcggb - ggtg + gIgtotg));
++               KLU_REFINE_ADD(ckt, here->BSIM4v6GPdpPtr, m * (gcgdb - ggtd + gIgtotd));
++               KLU_REFINE_ADD(ckt, here->BSIM4v6GPspPtr, m * (gcgsb - ggts + gIgtots));
++               KLU_REFINE_ADD(ckt, here->BSIM4v6GPbpPtr, m * (gcgbb - ggtb + gIgtotb));
+            }
+ 
+            if (model->BSIM4v6rdsMod)
+-           {   (*(here->BSIM4v6DgpPtr) += m * gdtotg);
+-               (*(here->BSIM4v6DspPtr) += m * gdtots);
+-               (*(here->BSIM4v6DbpPtr) += m * gdtotb);
+-               (*(here->BSIM4v6SdpPtr) += m * gstotd);
+-               (*(here->BSIM4v6SgpPtr) += m * gstotg);
+-               (*(here->BSIM4v6SbpPtr) += m * gstotb);
++           {   KLU_REFINE_ADD(ckt, here->BSIM4v6DgpPtr, m * gdtotg);
++               KLU_REFINE_ADD(ckt, here->BSIM4v6DspPtr, m * gdtots);
++               KLU_REFINE_ADD(ckt, here->BSIM4v6DbpPtr, m * gdtotb);
++               KLU_REFINE_ADD(ckt, here->BSIM4v6SdpPtr, m * gstotd);
++               KLU_REFINE_ADD(ckt, here->BSIM4v6SgpPtr, m * gstotg);
++               KLU_REFINE_ADD(ckt, here->BSIM4v6SbpPtr, m * gstotb);
+            }
+ 
+-           (*(here->BSIM4v6DPdpPtr) += m * (gdpr + here->BSIM4v6gds + here->BSIM4v6gbd + T1 * ddxpart_dVd
++           KLU_REFINE_ADD(ckt, here->BSIM4v6DPdpPtr, m * (gdpr + here->BSIM4v6gds + here->BSIM4v6gbd + T1 * ddxpart_dVd
+                                    - gdtotd + RevSum + gcddb + gbdpdp + dxpart * ggtd - gIdtotd));
+-           (*(here->BSIM4v6DPdPtr) -= m * (gdpr + gdtot));
+-           (*(here->BSIM4v6DPgpPtr) += m * (Gm + gcdgb - gdtotg + gbdpg - gIdtotg
++           KLU_REFINE_SUB(ckt, here->BSIM4v6DPdPtr, m * (gdpr + gdtot));
++           KLU_REFINE_ADD(ckt, here->BSIM4v6DPgpPtr, m * (Gm + gcdgb - gdtotg + gbdpg - gIdtotg
+                                    + dxpart * ggtg + T1 * ddxpart_dVg));
+-           (*(here->BSIM4v6DPspPtr) -= m * (here->BSIM4v6gds + gdtots - dxpart * ggts + gIdtots
++           KLU_REFINE_SUB(ckt, here->BSIM4v6DPspPtr, m * (here->BSIM4v6gds + gdtots - dxpart * ggts + gIdtots
+                                    - T1 * ddxpart_dVs + FwdSum - gcdsb - gbdpsp));
+-           (*(here->BSIM4v6DPbpPtr) -= m * (gjbd + gdtotb - Gmbs - gcdbb - gbdpb + gIdtotb
++           KLU_REFINE_SUB(ckt, here->BSIM4v6DPbpPtr, m * (gjbd + gdtotb - Gmbs - gcdbb - gbdpb + gIdtotb
+                                    - T1 * ddxpart_dVb - dxpart * ggtb));
+ 
+-           (*(here->BSIM4v6DdpPtr) -= m * (gdpr - gdtotd));
+-           (*(here->BSIM4v6DdPtr) += m * (gdpr + gdtot));
++           KLU_REFINE_SUB(ckt, here->BSIM4v6DdpPtr, m * (gdpr - gdtotd));
++           KLU_REFINE_ADD(ckt, here->BSIM4v6DdPtr, m * (gdpr + gdtot));
+ 
+-           (*(here->BSIM4v6SPdpPtr) -= m * (here->BSIM4v6gds + gstotd + RevSum - gcsdb - gbspdp
++           KLU_REFINE_SUB(ckt, here->BSIM4v6SPdpPtr, m * (here->BSIM4v6gds + gstotd + RevSum - gcsdb - gbspdp
+                                    - T1 * dsxpart_dVd - sxpart * ggtd + gIstotd));
+-           (*(here->BSIM4v6SPgpPtr) += m * (gcsgb - Gm - gstotg + gbspg + sxpart * ggtg
++           KLU_REFINE_ADD(ckt, here->BSIM4v6SPgpPtr, m * (gcsgb - Gm - gstotg + gbspg + sxpart * ggtg
+                                    + T1 * dsxpart_dVg - gIstotg));
+-           (*(here->BSIM4v6SPspPtr) += m * (gspr + here->BSIM4v6gds + here->BSIM4v6gbs + T1 * dsxpart_dVs
++           KLU_REFINE_ADD(ckt, here->BSIM4v6SPspPtr, m * (gspr + here->BSIM4v6gds + here->BSIM4v6gbs + T1 * dsxpart_dVs
+                                    - gstots + FwdSum + gcssb + gbspsp + sxpart * ggts - gIstots));
+-           (*(here->BSIM4v6SPsPtr) -= m * (gspr + gstot));
+-           (*(here->BSIM4v6SPbpPtr) -= m * (gjbs + gstotb + Gmbs - gcsbb - gbspb - sxpart * ggtb
++           KLU_REFINE_SUB(ckt, here->BSIM4v6SPsPtr, m * (gspr + gstot));
++           KLU_REFINE_SUB(ckt, here->BSIM4v6SPbpPtr, m * (gjbs + gstotb + Gmbs - gcsbb - gbspb - sxpart * ggtb
+                                    - T1 * dsxpart_dVb + gIstotb));
+ 
+-           (*(here->BSIM4v6SspPtr) -= m * (gspr - gstots));
+-           (*(here->BSIM4v6SsPtr) += m * (gspr + gstot));
++           KLU_REFINE_SUB(ckt, here->BSIM4v6SspPtr, m * (gspr - gstots));
++           KLU_REFINE_ADD(ckt, here->BSIM4v6SsPtr, m * (gspr + gstot));
+ 
+-           (*(here->BSIM4v6BPdpPtr) += m * (gcbdb - gjbd + gbbdp - gIbtotd));
+-           (*(here->BSIM4v6BPgpPtr) += m * (gcbgb - here->BSIM4v6gbgs - gIbtotg));
+-           (*(here->BSIM4v6BPspPtr) += m * (gcbsb - gjbs + gbbsp - gIbtots));
+-           (*(here->BSIM4v6BPbpPtr) += m * (gjbd + gjbs + gcbbb - here->BSIM4v6gbbs
++           KLU_REFINE_ADD(ckt, here->BSIM4v6BPdpPtr, m * (gcbdb - gjbd + gbbdp - gIbtotd));
++           KLU_REFINE_ADD(ckt, here->BSIM4v6BPgpPtr, m * (gcbgb - here->BSIM4v6gbgs - gIbtotg));
++           KLU_REFINE_ADD(ckt, here->BSIM4v6BPspPtr, m * (gcbsb - gjbs + gbbsp - gIbtots));
++           KLU_REFINE_ADD(ckt, here->BSIM4v6BPbpPtr, m * (gjbd + gjbs + gcbbb - here->BSIM4v6gbbs
+                                    - gIbtotb));
+ 
+            ggidld = here->BSIM4v6ggidld;
+@@ -5091,65 +5105,77 @@
+            ggislb = here->BSIM4v6ggislb;
+ 
+            /* stamp gidl */
+-           (*(here->BSIM4v6DPdpPtr) += m * ggidld);
+-           (*(here->BSIM4v6DPgpPtr) += m * ggidlg);
+-           (*(here->BSIM4v6DPspPtr) -= m * (ggidlg + ggidld + ggidlb));
+-           (*(here->BSIM4v6DPbpPtr) += m * ggidlb);
+-           (*(here->BSIM4v6BPdpPtr) -= m * ggidld);
+-           (*(here->BSIM4v6BPgpPtr) -= m * ggidlg);
+-           (*(here->BSIM4v6BPspPtr) += m * (ggidlg + ggidld + ggidlb));
+-           (*(here->BSIM4v6BPbpPtr) -= m * ggidlb);
++           KLU_REFINE_ADD(ckt, here->BSIM4v6DPdpPtr, m * ggidld);
++           KLU_REFINE_ADD(ckt, here->BSIM4v6DPgpPtr, m * ggidlg);
++           KLU_REFINE_SUB(ckt, here->BSIM4v6DPspPtr, m * (ggidlg + ggidld + ggidlb));
++           KLU_REFINE_ADD(ckt, here->BSIM4v6DPbpPtr, m * ggidlb);
++           KLU_REFINE_SUB(ckt, here->BSIM4v6BPdpPtr, m * ggidld);
++           KLU_REFINE_SUB(ckt, here->BSIM4v6BPgpPtr, m * ggidlg);
++           KLU_REFINE_ADD(ckt, here->BSIM4v6BPspPtr, m * (ggidlg + ggidld + ggidlb));
++           KLU_REFINE_SUB(ckt, here->BSIM4v6BPbpPtr, m * ggidlb);
+             /* stamp gisl */
+-           (*(here->BSIM4v6SPdpPtr) -= m * (ggisls + ggislg + ggislb));
+-           (*(here->BSIM4v6SPgpPtr) += m * ggislg);
+-           (*(here->BSIM4v6SPspPtr) += m * ggisls);
+-           (*(here->BSIM4v6SPbpPtr) += m * ggislb);
+-           (*(here->BSIM4v6BPdpPtr) += m * (ggislg + ggisls + ggislb));
+-           (*(here->BSIM4v6BPgpPtr) -= m * ggislg);
+-           (*(here->BSIM4v6BPspPtr) -= m * ggisls);
+-           (*(here->BSIM4v6BPbpPtr) -= m * ggislb);
++           KLU_REFINE_SUB(ckt, here->BSIM4v6SPdpPtr, m * (ggisls + ggislg + ggislb));
++           KLU_REFINE_ADD(ckt, here->BSIM4v6SPgpPtr, m * ggislg);
++           KLU_REFINE_ADD(ckt, here->BSIM4v6SPspPtr, m * ggisls);
++           KLU_REFINE_ADD(ckt, here->BSIM4v6SPbpPtr, m * ggislb);
++           KLU_REFINE_ADD(ckt, here->BSIM4v6BPdpPtr, m * (ggislg + ggisls + ggislb));
++           KLU_REFINE_SUB(ckt, here->BSIM4v6BPgpPtr, m * ggislg);
++           KLU_REFINE_SUB(ckt, here->BSIM4v6BPspPtr, m * ggisls);
++           KLU_REFINE_SUB(ckt, here->BSIM4v6BPbpPtr, m * ggislb);
 +#if defined(KLU) && !defined(USE_OMP)
-+           if (klu_defer_gdpr != 0.0 &&
-+               !CKTkluRefineDeferBranch(ckt, here->BSIM4v6dNode, here->BSIM4v6dNodePrime,
-+                                        klu_defer_gdpr,
-+                                        here->BSIM4v6DdPtr, here->BSIM4v6DPdpPtr,
-+                                        here->BSIM4v6DdpPtr, here->BSIM4v6DPdPtr)) {
-+               *(here->BSIM4v6DdPtr) += klu_defer_gdpr;
-+               *(here->BSIM4v6DPdpPtr) += klu_defer_gdpr;
-+               *(here->BSIM4v6DdpPtr) -= klu_defer_gdpr;
-+               *(here->BSIM4v6DPdPtr) -= klu_defer_gdpr;
-+           }
-+           if (klu_defer_gspr != 0.0 &&
-+               !CKTkluRefineDeferBranch(ckt, here->BSIM4v6sNode, here->BSIM4v6sNodePrime,
-+                                        klu_defer_gspr,
-+                                        here->BSIM4v6SsPtr, here->BSIM4v6SPspPtr,
-+                                        here->BSIM4v6SspPtr, here->BSIM4v6SPsPtr)) {
-+               *(here->BSIM4v6SsPtr) += klu_defer_gspr;
-+               *(here->BSIM4v6SPspPtr) += klu_defer_gspr;
-+               *(here->BSIM4v6SspPtr) -= klu_defer_gspr;
-+               *(here->BSIM4v6SPsPtr) -= klu_defer_gspr;
-+           }
++           if (klu_defer_gdpr != 0.0)
++               KLU_REFINE_BRANCH(ckt, here->BSIM4v6dNode, here->BSIM4v6dNodePrime,
++                                 klu_defer_gdpr,
++                                 here->BSIM4v6DdPtr, here->BSIM4v6DPdpPtr,
++                                 here->BSIM4v6DdpPtr, here->BSIM4v6DPdPtr);
++           if (klu_defer_gspr != 0.0)
++               KLU_REFINE_BRANCH(ckt, here->BSIM4v6sNode, here->BSIM4v6sNodePrime,
++                                 klu_defer_gspr,
++                                 here->BSIM4v6SsPtr, here->BSIM4v6SPspPtr,
++                                 here->BSIM4v6SspPtr, here->BSIM4v6SPsPtr);
 +#endif
  
  
             if (here->BSIM4v6rbodyMod)
+-           {   (*(here->BSIM4v6DPdbPtr) += m * (gcdbdb - here->BSIM4v6gbd));
+-               (*(here->BSIM4v6SPsbPtr) -= m * (here->BSIM4v6gbs - gcsbsb));
++           {   KLU_REFINE_ADD(ckt, here->BSIM4v6DPdbPtr, m * (gcdbdb - here->BSIM4v6gbd));
++               KLU_REFINE_SUB(ckt, here->BSIM4v6SPsbPtr, m * (here->BSIM4v6gbs - gcsbsb));
+ 
+-               (*(here->BSIM4v6DBdpPtr) += m * (gcdbdb - here->BSIM4v6gbd));
+-               (*(here->BSIM4v6DBdbPtr) += m * (here->BSIM4v6gbd - gcdbdb 
++               KLU_REFINE_ADD(ckt, here->BSIM4v6DBdpPtr, m * (gcdbdb - here->BSIM4v6gbd));
++               KLU_REFINE_ADD(ckt, here->BSIM4v6DBdbPtr, m * (here->BSIM4v6gbd - gcdbdb
+                                        + here->BSIM4v6grbpd + here->BSIM4v6grbdb));
+-               (*(here->BSIM4v6DBbpPtr) -= m * here->BSIM4v6grbpd);
+-               (*(here->BSIM4v6DBbPtr) -= m * here->BSIM4v6grbdb);
++               KLU_REFINE_SUB(ckt, here->BSIM4v6DBbpPtr, m * here->BSIM4v6grbpd);
++               KLU_REFINE_SUB(ckt, here->BSIM4v6DBbPtr, m * here->BSIM4v6grbdb);
+ 
+-               (*(here->BSIM4v6BPdbPtr) -= m * here->BSIM4v6grbpd);
+-               (*(here->BSIM4v6BPbPtr) -= m * here->BSIM4v6grbpb);
+-               (*(here->BSIM4v6BPsbPtr) -= m * here->BSIM4v6grbps);
+-               (*(here->BSIM4v6BPbpPtr) += m * (here->BSIM4v6grbpd + here->BSIM4v6grbps 
++               KLU_REFINE_SUB(ckt, here->BSIM4v6BPdbPtr, m * here->BSIM4v6grbpd);
++               KLU_REFINE_SUB(ckt, here->BSIM4v6BPbPtr, m * here->BSIM4v6grbpb);
++               KLU_REFINE_SUB(ckt, here->BSIM4v6BPsbPtr, m * here->BSIM4v6grbps);
++               KLU_REFINE_ADD(ckt, here->BSIM4v6BPbpPtr, m * (here->BSIM4v6grbpd + here->BSIM4v6grbps
+                                        + here->BSIM4v6grbpb));
+                /* WDLiu: (gcbbb - here->BSIM4v6gbbs) already added to BPbpPtr */        
+ 
+-               (*(here->BSIM4v6SBspPtr) += m * (gcsbsb - here->BSIM4v6gbs));
+-               (*(here->BSIM4v6SBbpPtr) -= m * here->BSIM4v6grbps);
+-               (*(here->BSIM4v6SBbPtr) -= m * here->BSIM4v6grbsb);
+-               (*(here->BSIM4v6SBsbPtr) += m * (here->BSIM4v6gbs - gcsbsb 
++               KLU_REFINE_ADD(ckt, here->BSIM4v6SBspPtr, m * (gcsbsb - here->BSIM4v6gbs));
++               KLU_REFINE_SUB(ckt, here->BSIM4v6SBbpPtr, m * here->BSIM4v6grbps);
++               KLU_REFINE_SUB(ckt, here->BSIM4v6SBbPtr, m * here->BSIM4v6grbsb);
++               KLU_REFINE_ADD(ckt, here->BSIM4v6SBsbPtr, m * (here->BSIM4v6gbs - gcsbsb
+                                        + here->BSIM4v6grbps + here->BSIM4v6grbsb));
+ 
+-               (*(here->BSIM4v6BdbPtr) -= m * here->BSIM4v6grbdb);
+-               (*(here->BSIM4v6BbpPtr) -= m * here->BSIM4v6grbpb);
+-               (*(here->BSIM4v6BsbPtr) -= m * here->BSIM4v6grbsb);
+-               (*(here->BSIM4v6BbPtr) += m * (here->BSIM4v6grbsb + here->BSIM4v6grbdb
++               KLU_REFINE_SUB(ckt, here->BSIM4v6BdbPtr, m * here->BSIM4v6grbdb);
++               KLU_REFINE_SUB(ckt, here->BSIM4v6BbpPtr, m * here->BSIM4v6grbpb);
++               KLU_REFINE_SUB(ckt, here->BSIM4v6BsbPtr, m * here->BSIM4v6grbsb);
++               KLU_REFINE_ADD(ckt, here->BSIM4v6BbPtr, m * (here->BSIM4v6grbsb + here->BSIM4v6grbdb
+                                      + here->BSIM4v6grbpb));
+            }
+ 
+            if (here->BSIM4v6trnqsMod)
+-           {   (*(here->BSIM4v6QqPtr) += m * (gqdef + here->BSIM4v6gtau));
+-               (*(here->BSIM4v6QgpPtr) += m * (ggtg - gcqgb));
+-               (*(here->BSIM4v6QdpPtr) += m * (ggtd - gcqdb));
+-               (*(here->BSIM4v6QspPtr) += m * (ggts - gcqsb));
+-               (*(here->BSIM4v6QbpPtr) += m * (ggtb - gcqbb));
+-
+-               (*(here->BSIM4v6DPqPtr) += m * dxpart * here->BSIM4v6gtau);
+-               (*(here->BSIM4v6SPqPtr) += m * sxpart * here->BSIM4v6gtau);
+-               (*(here->BSIM4v6GPqPtr) -= m * here->BSIM4v6gtau);
++           {   KLU_REFINE_ADD(ckt, here->BSIM4v6QqPtr, m * (gqdef + here->BSIM4v6gtau));
++               KLU_REFINE_ADD(ckt, here->BSIM4v6QgpPtr, m * (ggtg - gcqgb));
++               KLU_REFINE_ADD(ckt, here->BSIM4v6QdpPtr, m * (ggtd - gcqdb));
++               KLU_REFINE_ADD(ckt, here->BSIM4v6QspPtr, m * (ggts - gcqsb));
++               KLU_REFINE_ADD(ckt, here->BSIM4v6QbpPtr, m * (ggtb - gcqbb));
++
++               KLU_REFINE_ADD(ckt, here->BSIM4v6DPqPtr, m * dxpart * here->BSIM4v6gtau);
++               KLU_REFINE_ADD(ckt, here->BSIM4v6SPqPtr, m * sxpart * here->BSIM4v6gtau);
++               KLU_REFINE_SUB(ckt, here->BSIM4v6GPqPtr, m * here->BSIM4v6gtau);
+            }
+ #endif
+ 
+diff --git a/src/spicelib/devices/cap/capload.c b/src/spicelib/devices/cap/capload.c
+--- a/src/spicelib/devices/cap/capload.c
++++ b/src/spicelib/devices/cap/capload.c
+@@ -71,10 +71,10 @@
+                         *(ckt->CKTstate1+here->CAPccap) =
+                             *(ckt->CKTstate0+here->CAPccap);
+                     }
+-                    *(here->CAPposPosPtr) += m * geq;
+-                    *(here->CAPnegNegPtr) += m * geq;
+-                    *(here->CAPposNegPtr) -= m * geq;
+-                    *(here->CAPnegPosPtr) -= m * geq;
++                    KLU_REFINE_ADD(ckt, here->CAPposPosPtr, m * geq);
++                    KLU_REFINE_ADD(ckt, here->CAPnegNegPtr, m * geq);
++                    KLU_REFINE_SUB(ckt, here->CAPposNegPtr, m * geq);
++                    KLU_REFINE_SUB(ckt, here->CAPnegPosPtr, m * geq);
+                     *(ckt->CKTrhs+here->CAPposNode) -= m * ceq;
+                     *(ckt->CKTrhs+here->CAPnegNode) += m * ceq;
+                 } else
+diff --git a/src/spicelib/devices/cccs/cccsload.c b/src/spicelib/devices/cccs/cccsload.c
+--- a/src/spicelib/devices/cccs/cccsload.c
++++ b/src/spicelib/devices/cccs/cccsload.c
+@@ -23,7 +23,9 @@
+     CCCSmodel *model = (CCCSmodel*)inModel;
+     CCCSinstance *here;
+ 
++#if !defined(KLU) || defined(USE_OMP)
+     NG_IGNORE(ckt);
++#endif
+ 
+     /*  loop through all the voltage source models */
+     for( ; model != NULL; model = CCCSnextModel(model)) {
+@@ -32,8 +34,8 @@
+         for (here = CCCSinstances(model); here != NULL ;
+                 here=CCCSnextInstance(here)) {
+ 
+-            *(here->CCCSposContBrPtr) += here->CCCScoeff ;
+-            *(here->CCCSnegContBrPtr) -= here->CCCScoeff ;
++            KLU_REFINE_ADD(ckt, here->CCCSposContBrPtr, here->CCCScoeff);
++            KLU_REFINE_SUB(ckt, here->CCCSnegContBrPtr, here->CCCScoeff);
+         }
+     }
+     return(OK);
+diff --git a/src/spicelib/devices/ccvs/ccvsload.c b/src/spicelib/devices/ccvs/ccvsload.c
+--- a/src/spicelib/devices/ccvs/ccvsload.c
++++ b/src/spicelib/devices/ccvs/ccvsload.c
+@@ -23,7 +23,9 @@
+     CCVSmodel *model = (CCVSmodel*)inModel;
+     CCVSinstance *here;
+ 
++#if !defined(KLU) || defined(USE_OMP)
+     NG_IGNORE(ckt);
++#endif
+ 
+     /*  loop through all the voltage source models */
+     for( ; model != NULL; model = CCVSnextModel(model)) {
+@@ -32,11 +34,11 @@
+         for (here = CCVSinstances(model); here != NULL ;
+                 here=CCVSnextInstance(here)) {
+             
+-            *(here->CCVSposIbrPtr) += 1.0 ;
+-            *(here->CCVSnegIbrPtr) -= 1.0 ;
+-            *(here->CCVSibrPosPtr) += 1.0 ;
+-            *(here->CCVSibrNegPtr) -= 1.0 ;
+-            *(here->CCVSibrContBrPtr) -= here->CCVScoeff ;
++            KLU_REFINE_ADD(ckt, here->CCVSposIbrPtr, 1.0);
++            KLU_REFINE_SUB(ckt, here->CCVSnegIbrPtr, 1.0);
++            KLU_REFINE_ADD(ckt, here->CCVSibrPosPtr, 1.0);
++            KLU_REFINE_SUB(ckt, here->CCVSibrNegPtr, 1.0);
++            KLU_REFINE_SUB(ckt, here->CCVSibrContBrPtr, here->CCVScoeff);
+         }
+     }
+     return(OK);
 diff --git a/src/spicelib/devices/dio/dioload.c b/src/spicelib/devices/dio/dioload.c
 --- a/src/spicelib/devices/dio/dioload.c
 +++ b/src/spicelib/devices/dio/dioload.c
-@@ -806,6 +806,14 @@
+@@ -806,38 +806,53 @@
              /*
               *   load matrix
               */
-+#ifdef KLU
+-            *(here->DIOposPosPtr) += gspr;
+-            *(here->DIOnegNegPtr) += gd;
+-            *(here->DIOposPrimePosPrimePtr) += (gd + gspr);
+-            *(here->DIOposPosPrimePtr) -= gspr;
+-            *(here->DIOnegPosPrimePtr) -= gd;
+-            *(here->DIOposPrimePosPtr) -= gspr;
+-            *(here->DIOposPrimeNegPtr) -= gd;
++#if defined(KLU) && !defined(USE_OMP)
 +            double klu_defer_gspr = 0.0;
-+            if (!selfheat && ckt->CKTkluRefineActive &&
++            if (!selfheat && ckt->CKTkluRefineActive && CKTkluRefineInLoad(ckt) &&
 +                gspr != 0.0 && here->DIOposNode != here->DIOposPrimeNode) {
 +                klu_defer_gspr = gspr;
 +                gspr = 0.0;
 +            }
 +#endif
-             *(here->DIOposPosPtr) += gspr;
-             *(here->DIOnegNegPtr) += gd;
-             *(here->DIOposPrimePosPrimePtr) += (gd + gspr);
-@@ -813,6 +821,18 @@
-             *(here->DIOnegPosPrimePtr) -= gd;
-             *(here->DIOposPrimePosPtr) -= gspr;
-             *(here->DIOposPrimeNegPtr) -= gd;
-+#ifdef KLU
-+            if (klu_defer_gspr != 0.0 &&
-+                !CKTkluRefineDeferBranch(ckt, here->DIOposNode, here->DIOposPrimeNode,
-+                                         klu_defer_gspr,
-+                                         here->DIOposPosPtr, here->DIOposPrimePosPrimePtr,
-+                                         here->DIOposPosPrimePtr, here->DIOposPrimePosPtr)) {
-+                *(here->DIOposPosPtr) += klu_defer_gspr;
-+                *(here->DIOposPrimePosPrimePtr) += klu_defer_gspr;
-+                *(here->DIOposPosPrimePtr) -= klu_defer_gspr;
-+                *(here->DIOposPrimePosPtr) -= klu_defer_gspr;
-+            }
++            KLU_REFINE_ADD(ckt, here->DIOposPosPtr, gspr);
++            KLU_REFINE_ADD(ckt, here->DIOnegNegPtr, gd);
++            KLU_REFINE_ADD(ckt, here->DIOposPrimePosPrimePtr, (gd + gspr));
++            KLU_REFINE_SUB(ckt, here->DIOposPosPrimePtr, gspr);
++            KLU_REFINE_SUB(ckt, here->DIOnegPosPrimePtr, gd);
++            KLU_REFINE_SUB(ckt, here->DIOposPrimePosPtr, gspr);
++            KLU_REFINE_SUB(ckt, here->DIOposPrimeNegPtr, gd);
++#if defined(KLU) && !defined(USE_OMP)
++            if (klu_defer_gspr != 0.0)
++                KLU_REFINE_BRANCH(ckt, here->DIOposNode, here->DIOposPrimeNode,
++                                  klu_defer_gspr,
++                                  here->DIOposPosPtr, here->DIOposPrimePosPrimePtr,
++                                  here->DIOposPosPrimePtr, here->DIOposPrimePosPtr);
 +#endif
              if (selfheat) {
-                 (*(here->DIOtempPosPtr)      += -dIth_dVrs);
-                 (*(here->DIOtempPosPrimePtr) += -dIth_dVdio + dIth_dVrs);
+-                (*(here->DIOtempPosPtr)      += -dIth_dVrs);
+-                (*(here->DIOtempPosPrimePtr) += -dIth_dVdio + dIth_dVrs);
+-                (*(here->DIOtempNegPtr)      +=  dIth_dVdio);
+-                (*(here->DIOtempTempPtr)     += -dIth_dT + 1/model->DIOrth0 + gcTt);
+-                (*(here->DIOposTempPtr)      +=  dIrs_dT);
+-                (*(here->DIOposPrimeTempPtr) +=  dIdio_dT - dIrs_dT);
+-                (*(here->DIOnegTempPtr)      += -dIdio_dT);
++                KLU_REFINE_ADD(ckt, here->DIOtempPosPtr, -dIth_dVrs);
++                KLU_REFINE_ADD(ckt, here->DIOtempPosPrimePtr, -dIth_dVdio + dIth_dVrs);
++                KLU_REFINE_ADD(ckt, here->DIOtempNegPtr, dIth_dVdio);
++                KLU_REFINE_ADD(ckt, here->DIOtempTempPtr, -dIth_dT + 1/model->DIOrth0 + gcTt);
++                KLU_REFINE_ADD(ckt, here->DIOposTempPtr, dIrs_dT);
++                KLU_REFINE_ADD(ckt, here->DIOposPrimeTempPtr, dIdio_dT - dIrs_dT);
++                KLU_REFINE_ADD(ckt, here->DIOnegTempPtr, -dIdio_dT);
+             }
+             if (model->DIOresistSWGiven) {
+-                *(here->DIOposPosPtr) += gsprsw;
+-                *(here->DIOnegNegPtr) += gdsw;
+-                *(here->DIOposSwPrimePosSwPrimePtr) += (gdsw + gsprsw);
+-                *(here->DIOposPosSwPrimePtr) -= gsprsw;
+-                *(here->DIOnegPosSwPrimePtr) -= gdsw;
+-                *(here->DIOposSwPrimePosPtr) -= gsprsw;
+-                *(here->DIOposSwPrimeNegPtr) -= gdsw;
++                KLU_REFINE_ADD(ckt, here->DIOposPosPtr, gsprsw);
++                KLU_REFINE_ADD(ckt, here->DIOnegNegPtr, gdsw);
++                KLU_REFINE_ADD(ckt, here->DIOposSwPrimePosSwPrimePtr, (gdsw + gsprsw));
++                KLU_REFINE_SUB(ckt, here->DIOposPosSwPrimePtr, gsprsw);
++                KLU_REFINE_SUB(ckt, here->DIOnegPosSwPrimePtr, gdsw);
++                KLU_REFINE_SUB(ckt, here->DIOposSwPrimePosPtr, gsprsw);
++                KLU_REFINE_SUB(ckt, here->DIOposSwPrimeNegPtr, gdsw);
+ 
+                 if (selfheat) {
+-                    (*(here->DIOtempPosPtr)        += -dIth_dVrssw);
+-                    (*(here->DIOtempPosSwPrimePtr) += -dIth_dVdioSw + dIth_dVrssw);
+-                    (*(here->DIOtempNegPtr)        +=  dIth_dVdioSw);
+-                    (*(here->DIOposTempPtr)        +=  dIrssw_dT);
+-                    (*(here->DIOposSwPrimeTempPtr) +=  dIdioSw_dT - dIrssw_dT);
+-                    (*(here->DIOnegTempPtr)        += -dIdioSw_dT);
++                    KLU_REFINE_ADD(ckt, here->DIOtempPosPtr, -dIth_dVrssw);
++                    KLU_REFINE_ADD(ckt, here->DIOtempPosSwPrimePtr, -dIth_dVdioSw + dIth_dVrssw);
++                    KLU_REFINE_ADD(ckt, here->DIOtempNegPtr, dIth_dVdioSw);
++                    KLU_REFINE_ADD(ckt, here->DIOposTempPtr, dIrssw_dT);
++                    KLU_REFINE_ADD(ckt, here->DIOposSwPrimeTempPtr, dIdioSw_dT - dIrssw_dT);
++                    KLU_REFINE_ADD(ckt, here->DIOnegTempPtr, -dIdioSw_dT);
+                 }
+             }
+ 
+@@ -850,9 +865,9 @@
+                 ceqrr = -fac*cdres + cqcsr + dcrrdvd*vd - gqcsr*vqp;
+                 grr = 1/model->DIOsoftRevRecParam;
+                 *(ckt->CKTrhs + here->DIOqpNode) -= ceqrr;
+-                *(here->DIOqpQpPtr)       += grr + gqcsr;
+-                *(here->DIOqpPosPrimePtr) += -dcrrdvd;
+-                *(here->DIOqpNegPtr)      += dcrrdvd;
++                KLU_REFINE_ADD(ckt, here->DIOqpQpPtr, grr + gqcsr);
++                KLU_REFINE_ADD(ckt, here->DIOqpPosPrimePtr, -dcrrdvd);
++                KLU_REFINE_ADD(ckt, here->DIOqpNegPtr, dcrrdvd);
+                 /* Contribution to diode current */
+                 here->DIOqpGain = (1 - model->DIOsoftRevRecParam) / here->DIOtTransitTime;
+                 /* Linear contribution -(1-vp)/tau*ddt(Qp) */
+@@ -860,8 +875,8 @@
+                 ceqrrd = here->DIOqpGain*cqcsr - geqrrd*vqp;
+                 *(ckt->CKTrhs + here->DIOposPrimeNode) -= ceqrrd;
+                 *(ckt->CKTrhs + here->DIOnegNode) += ceqrrd;
+-                *(here->DIOposPrimeQpPtr) += geqrrd;
+-                *(here->DIOnegQpPtr) += -geqrrd;
++                KLU_REFINE_ADD(ckt, here->DIOposPrimeQpPtr, geqrrd);
++                KLU_REFINE_ADD(ckt, here->DIOnegQpPtr, -geqrrd);
+             }
+         }
+     }
+diff --git a/src/spicelib/devices/ind/indload.c b/src/spicelib/devices/ind/indload.c
+--- a/src/spicelib/devices/ind/indload.c
++++ b/src/spicelib/devices/ind/indload.c
+@@ -77,8 +77,8 @@
+                             muthere->MUTind1->INDbrEq);
+                 }
+             }
+-            *(muthere->MUTbr1br2Ptr) -= muthere->MUTfactor*ckt->CKTag[0];
+-            *(muthere->MUTbr2br1Ptr) -= muthere->MUTfactor*ckt->CKTag[0];
++            KLU_REFINE_SUB(ckt, muthere->MUTbr1br2Ptr, muthere->MUTfactor*ckt->CKTag[0]);
++            KLU_REFINE_SUB(ckt, muthere->MUTbr2br1Ptr, muthere->MUTfactor*ckt->CKTag[0]);
+         }
+     }
+     itype = CKTtypelook("Inductor");
+@@ -121,11 +121,11 @@
+                     *(ckt->CKTstate0+here->INDvolt);
+             }
+ 
+-            *(here->INDposIbrPtr) +=  1;
+-            *(here->INDnegIbrPtr) -=  1;
+-            *(here->INDibrPosPtr) +=  1;
+-            *(here->INDibrNegPtr) -=  1;
+-            *(here->INDibrIbrPtr) -=  req;
++            KLU_REFINE_ADD(ckt, here->INDposIbrPtr, 1);
++            KLU_REFINE_SUB(ckt, here->INDnegIbrPtr, 1);
++            KLU_REFINE_ADD(ckt, here->INDibrPosPtr, 1);
++            KLU_REFINE_SUB(ckt, here->INDibrNegPtr, 1);
++            KLU_REFINE_SUB(ckt, here->INDibrIbrPtr, req);
+         }
+     }
+     return(OK);
 diff --git a/src/spicelib/devices/res/resload.c b/src/spicelib/devices/res/resload.c
 --- a/src/spicelib/devices/res/resload.c
 +++ b/src/spicelib/devices/res/resload.c
-@@ -28,6 +28,14 @@
+@@ -28,10 +28,10 @@
              here->REScurrent = (*(ckt->CKTrhsOld+here->RESposNode) -
                                  *(ckt->CKTrhsOld+here->RESnegNode)) * here->RESconduct;
  
-+#ifdef KLU
-+            if (ckt->CKTkluRefineActive &&
-+                CKTkluRefineDeferBranch(ckt, here->RESposNode, here->RESnegNode,
-+                                        here->RESconduct,
-+                                        here->RESposPosPtr, here->RESnegNegPtr,
-+                                        here->RESposNegPtr, here->RESnegPosPtr))
-+                continue;
-+#endif
-             *(here->RESposPosPtr) += here->RESconduct;
-             *(here->RESnegNegPtr) += here->RESconduct;
-             *(here->RESposNegPtr) -= here->RESconduct;
+-            *(here->RESposPosPtr) += here->RESconduct;
+-            *(here->RESnegNegPtr) += here->RESconduct;
+-            *(here->RESposNegPtr) -= here->RESconduct;
+-            *(here->RESnegPosPtr) -= here->RESconduct;
++            KLU_REFINE_BRANCH(ckt, here->RESposNode, here->RESnegNode,
++                              here->RESconduct,
++                              here->RESposPosPtr, here->RESnegNegPtr,
++                              here->RESposNegPtr, here->RESnegPosPtr);
+         }
+     }
+     return(OK);
 diff --git a/src/spicelib/devices/vccs/vccsload.c b/src/spicelib/devices/vccs/vccsload.c
 --- a/src/spicelib/devices/vccs/vccsload.c
 +++ b/src/spicelib/devices/vccs/vccsload.c
@@ -2844,25 +3478,109 @@ diff --git a/src/spicelib/devices/vccs/vccsload.c b/src/spicelib/devices/vccs/vc
      VCCSmodel *model = (VCCSmodel *)inModel;
      VCCSinstance *here;
  
-+#ifndef KLU
++#if !defined(KLU) || defined(USE_OMP)
      NG_IGNORE(ckt);
 +#endif
  
      /*  loop through all the source models */
      for( ; model != NULL; model = VCCSnextModel(model)) {
-@@ -31,6 +33,15 @@
+@@ -31,10 +33,11 @@
          for (here = VCCSinstances(model); here != NULL ;
                  here=VCCSnextInstance(here)) {
              
-+#ifdef KLU
-+            if (ckt->CKTkluRefineActive &&
-+                CKTkluRefineDeferQuad(ckt, here->VCCSposNode, here->VCCSnegNode,
-+                                      here->VCCScontPosNode, here->VCCScontNegNode,
-+                                      here->VCCScoeff,
-+                                      here->VCCSposContPosPtr, here->VCCSnegContNegPtr,
-+                                      here->VCCSposContNegPtr, here->VCCSnegContPosPtr))
-+                continue;
+-            *(here->VCCSposContPosPtr) += here->VCCScoeff ;
+-            *(here->VCCSposContNegPtr) -= here->VCCScoeff ;
+-            *(here->VCCSnegContPosPtr) -= here->VCCScoeff ;
+-            *(here->VCCSnegContNegPtr) += here->VCCScoeff ;
++            KLU_REFINE_QUAD(ckt, here->VCCSposNode, here->VCCSnegNode,
++                            here->VCCScontPosNode, here->VCCScontNegNode,
++                            here->VCCScoeff,
++                            here->VCCSposContPosPtr, here->VCCSnegContNegPtr,
++                            here->VCCSposContNegPtr, here->VCCSnegContPosPtr);
+         }
+     }
+     return(OK);
+diff --git a/src/spicelib/devices/vcvs/vcvsload.c b/src/spicelib/devices/vcvs/vcvsload.c
+--- a/src/spicelib/devices/vcvs/vcvsload.c
++++ b/src/spicelib/devices/vcvs/vcvsload.c
+@@ -22,7 +22,9 @@
+     VCVSmodel *model = (VCVSmodel *)inModel;
+     VCVSinstance *here;
+ 
++#if !defined(KLU) || defined(USE_OMP)
+     NG_IGNORE(ckt);
 +#endif
-             *(here->VCCSposContPosPtr) += here->VCCScoeff ;
-             *(here->VCCSposContNegPtr) -= here->VCCScoeff ;
-             *(here->VCCSnegContPosPtr) -= here->VCCScoeff ;
+ 
+     /*  loop through all the voltage source models */
+     for( ; model != NULL; model = VCVSnextModel(model)) {
+@@ -31,12 +33,12 @@
+         for (here = VCVSinstances(model); here != NULL ;
+                 here=VCVSnextInstance(here)) {
+             
+-            *(here->VCVSposIbrPtr) += 1.0 ;
+-            *(here->VCVSnegIbrPtr) -= 1.0 ;
+-            *(here->VCVSibrPosPtr) += 1.0 ;
+-            *(here->VCVSibrNegPtr) -= 1.0 ;
+-            *(here->VCVSibrContPosPtr) -= here->VCVScoeff ;
+-            *(here->VCVSibrContNegPtr) += here->VCVScoeff ;
++            KLU_REFINE_ADD(ckt, here->VCVSposIbrPtr, 1.0);
++            KLU_REFINE_SUB(ckt, here->VCVSnegIbrPtr, 1.0);
++            KLU_REFINE_ADD(ckt, here->VCVSibrPosPtr, 1.0);
++            KLU_REFINE_SUB(ckt, here->VCVSibrNegPtr, 1.0);
++            KLU_REFINE_SUB(ckt, here->VCVSibrContPosPtr, here->VCVScoeff);
++            KLU_REFINE_ADD(ckt, here->VCVSibrContNegPtr, here->VCVScoeff);
+         }
+     }
+     return(OK);
+diff --git a/src/spicelib/devices/vsrc/vsrcload.c b/src/spicelib/devices/vsrc/vsrcload.c
+--- a/src/spicelib/devices/vsrc/vsrcload.c
++++ b/src/spicelib/devices/vsrc/vsrcload.c
+@@ -43,32 +43,32 @@
+                 here=VSRCnextInstance(here)) {
+ 
+ #ifndef RFSPICE
+-            *(here->VSRCposIbrPtr) += 1.0;
+-            *(here->VSRCnegIbrPtr) -= 1.0;
+-            *(here->VSRCibrPosPtr) += 1.0;
+-            *(here->VSRCibrNegPtr) -= 1.0;
++            KLU_REFINE_ADD(ckt, here->VSRCposIbrPtr, 1.0);
++            KLU_REFINE_SUB(ckt, here->VSRCnegIbrPtr, 1.0);
++            KLU_REFINE_ADD(ckt, here->VSRCibrPosPtr, 1.0);
++            KLU_REFINE_SUB(ckt, here->VSRCibrNegPtr, 1.0);
+ #else
+             if (here->VSRCisPort)
+             {
+                 // here->VSRCcurrent = (*(ckt->CKTrhs[Old] + (here->VSRCbranch))
+ 
+-                *(here->VSRCposIbrPtr) += 1.0;
+-                *(here->VSRCnegIbrPtr) -= 1.0;
+-                *(here->VSRCibrPosPtr) += 1.0;
+-                *(here->VSRCibrNegPtr) -= 1.0;
++                KLU_REFINE_ADD(ckt, here->VSRCposIbrPtr, 1.0);
++                KLU_REFINE_SUB(ckt, here->VSRCnegIbrPtr, 1.0);
++                KLU_REFINE_ADD(ckt, here->VSRCibrPosPtr, 1.0);
++                KLU_REFINE_SUB(ckt, here->VSRCibrNegPtr, 1.0);
+ 
+                 double g0 = here->VSRCportY0;
+-                *(here->VSRCposPosPtr) += g0;
+-                *(here->VSRCnegNegPtr) += g0;
+-                *(here->VSRCposNegPtr) -= g0;
+-                *(here->VSRCnegPosPtr) -= g0;
++                KLU_REFINE_ADD(ckt, here->VSRCposPosPtr, g0);
++                KLU_REFINE_ADD(ckt, here->VSRCnegNegPtr, g0);
++                KLU_REFINE_SUB(ckt, here->VSRCposNegPtr, g0);
++                KLU_REFINE_SUB(ckt, here->VSRCnegPosPtr, g0);
+             }
+             else
+             {
+-                *(here->VSRCposIbrPtr) += 1.0;
+-                *(here->VSRCnegIbrPtr) -= 1.0;
+-                *(here->VSRCibrPosPtr) += 1.0;
+-                *(here->VSRCibrNegPtr) -= 1.0;
++                KLU_REFINE_ADD(ckt, here->VSRCposIbrPtr, 1.0);
++                KLU_REFINE_SUB(ckt, here->VSRCnegIbrPtr, 1.0);
++                KLU_REFINE_ADD(ckt, here->VSRCibrPosPtr, 1.0);
++                KLU_REFINE_SUB(ckt, here->VSRCibrNegPtr, 1.0);
+             }
+ #endif
+ 

@@ -263,7 +263,7 @@ class KluRefineLoweringTest(unittest.TestCase):
                 op_recs = [r for r in records if r.get("mode") == "op"]
                 self.assertEqual(len(op_recs), 1, f"{variant}: {ran.stderr}")
                 self.assertEqual(op_recs[0].get("status"), "ok", ran.stderr)
-                self.assertEqual(int(op_recs[0]["fb_inv"]), 0, ran.stderr)
+                self.assertEqual(op_recs[0].get("kcl"), "off", ran.stderr)
                 self.assertEqual(int(op_recs[0]["fb_sing"]), 0, ran.stderr)
                 self.assertEqual(int(op_recs[0]["fb_nonfin"]), 0, ran.stderr)
 

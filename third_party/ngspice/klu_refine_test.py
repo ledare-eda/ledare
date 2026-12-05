@@ -1,20 +1,22 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: Apache-2.0
 
-"""Regression tests for klu_refine.patch (v5, DC-only KLU refinement).
+"""Regression tests for klu_refine.patch (v6, DC-only KLU refinement).
 
 Verifies the setup-time 14-device scope check (with RF port voltage source
-exclusion), exact double-double LU matrix accumulation with TwoSum in-place
-compensation, branch-wise double-double residual evaluation, KLU-preconditioned
-restarted GMRES with strict residual-improvement acceptance, the single
-same-mode no-replay stock-compatibility fallback (`fb_inv`, `fb_sing`,
+exclusion), compensated Knuth TwoSum accumulation for every matrix write of
+every in-scope device loader, deferred double-double branch accumulation for
+handled linear conductances, branch-wise double-double residual evaluation,
+KLU-preconditioned restarted GMRES with strict residual-improvement acceptance,
+the single same-mode no-replay stock-compatibility fallback (`fb_sing`,
 `fb_nonfin`), and the opt-in nonlinear KCL/KVL convergence guard
 (`klu_refine_kcl=off|on`) under `.options klu`:
 
 1. Linear floating chains (`1 mOhm` to `100 Ohm` and five `1 mOhm` wires in
    series, exact answer `3.3 V`): `apply` recovers `3.3 V` to `1e-10 V` with
    zero stderr output by default; `off` matches the default and emits no
-   diagnostics; `klu_refine_debug` emits one per-`NIiter` summary line.
+   diagnostics; `klu_refine_debug` emits one per-`NIiter` summary line
+   including `kcl=off|on`.
 2. Floating resistor meshes (`10x10` at `1 mOhm`, `30x30` at `10 mOhm` and
    `1 Ohm`, exact corner voltage `2.64 V`): `apply` recovers `2.64 V` to
    `1e-10 V`.
@@ -26,15 +28,16 @@ same-mode no-replay stock-compatibility fallback (`fb_inv`, `fb_sing`,
      repeated `op` calls under `klu_refine_debug`.
    - Unused off-list `.model` cards do not disable scope.
    - A deck instantiating all 14 examined device types stays in scope.
-4. Review counterexamples, exact operator accumulation, and v4 reviewer decks:
+4. Review counterexamples, exact operator accumulation, and v3/v4/v5 decks:
    - `cancel.cir`: cancelling `+-1 nOhm` resistors on a `1 V` rail (`-1 nA`).
    - `order-active.cir`: netlist-order-invariant `2^-30 Ohm` + `-2^30 S` VCCS.
    - Earlier switch decks (`switch.cir`, `csw.cir`, `switchdiode.cir`,
-     `overflow.cir`, `mixed.cir`, `mixed_with_1ohm`): out of scope under v5,
-     matching `off` byte-for-byte in binary `.raw` with `scope=off`.
+     `overflow.cir`, `mixed.cir`, `mixed_with_1ohm`): out of scope under the
+     14-device list, matching `off` byte-for-byte in binary `.raw` with
+     `scope=off`.
    - In-scope resistor equivalents (`overflow_res.cir` at `1e306 V`,
-     `mixed_res.cir` with `ASRC + DIO + RES`, and `inplace_twosum` with
-     non-zero TwoSum compensation `2^-52`).
+     `mixed_res.cir` with `ASRC + DIO + RES` now recovering the exact `-1.0 V`
+     where stock gives `-1.5 V`, and `inplace_twosum` recovering `1.0 V`).
    - `dd.cir`, `exact.cir`, `alias.cir`, `hole.cir`, `parity.cir`: v3 review
      decks exercising three-scale double-double cancellation, aliased self/
      controlled stamps with multiplied temperature-dependent resistors,
@@ -46,37 +49,44 @@ same-mode no-replay stock-compatibility fallback (`fb_inv`, `fb_sing`,
      and Diode DC sweeps.
    - `newwrong.cir`, `wrong-answer.cir`, `newsingular.cir`: active VCCS +
      resistor cancellation cases (exact `1.0 V`).
-5. Single same-mode no-replay stock-compatibility fallback (`fb_inv`,
-   `fb_sing`, `fb_nonfin`) built purely from the 14 examined devices:
-   - `BSIM4v5 ic=1,3,0` iter-1 `MODEINITJCT` fallback redo (`fb_inv` and
-     `fb_sing`), repeating iter 1 on stock with unchanged `CKTmode`, `iterno`,
-     and `CKTrhsOld` to match `off` to solver tolerance with `totiter =
+5. Single same-mode no-replay stock-compatibility fallback (`fb_sing`,
+   `fb_nonfin`) built purely from the 14 examined devices:
+   - `BSIM4v5 ic=1,3,0` iter-1 `MODEINITJCT` `fb_sing` fallback redo,
+     repeating iter 1 on stock with unchanged `CKTmode`, `iterno`, and
+     `CKTrhsOld` to match `off` to solver tolerance with `totiter =
      off_totiter + 1`.
-   - Continuation-call (`dc` sweep) iter-1 fallback redo, proving point 2
-     still takes two stock solves (`iters == 2`) instead of prematurely
-     converging in one.
+   - Continuation-call (`dc` sweep) iter-1 `fb_sing` fallback redo, proving
+     point 2 still takes two stock solves (`iters == 2`) instead of
+     prematurely converging in one.
    - Stock-compatibility singular fallback (`fb_sing > 0`) on the inconsistent
      `0*x = 1e-15` equation (linear and with a nonlinear diode).
    - List-only iter-3 non-finite solve fallback (`fb_nonfin > 0`) via `ASRC` +
      cancelling `+-2^53` `VCCS` triggering KLU's 1x1 `klu_refactor` zero-pivot
      path.
-6. Reachable PDK device-internal ohmic deferrals with zero external wire
+6. Compensated device-write regressions (v5 review decks):
+   - 6.7% deck (`B1 = 512 S`, self-shorted `DX` at `gd = 256 + 2^-44 S`, `R2`,
+     `G1`): `apply` (`kcl=off` and `kcl=on`) recovers the exact `-1.0 V`.
+   - 33% deck (`B1 = 2048 S`, self-shorted `DX` at `gd = 1024 + 2^-42 S`,
+     `R2`, `G1`): `apply` (`kcl=off` and `kcl=on`) recovers the exact `-1.0 V`.
+   - `selfshort_xfirst` deck (negative-`m` self-shorted `DX`, `B1 = -512 S`,
+     kept-apart `DW` `rs = 2^-10`, `G1`, `R2`): `apply` (`kcl=off` and
+     `kcl=on`) recovers the exact `-1.0 V`.
+   - Outside-`CKTload` guard (`in_load == 0`): `.dc` resistor sweep and `.sens`
+     run cleanly under `apply` and match `off` to solver tolerance.
+7. Reachable PDK device-internal ohmic deferrals with zero external wire
    resistors (`dioload.c`, `b4v6ld.c`, `b4v5ld.c` `rbodyMod=1`).
-7. Independent two-PMOS grid (`nrd in {0, 0.2}`, 5 wires `1 mOhm..1 kOhm`):
+8. Independent two-PMOS grid (`nrd in {0, 0.2}`, 5 wires `1 mOhm..1 kOhm`):
    verifies `off` aborts on 12 of 14 cases while `apply` solves all 14 to the
    stock forced-source bisection reference.
-8. DC-only isolation: `tran` refines only `tranop`, `tran ... uic` emits zero
+9. DC-only isolation: `tran` refines only `tranop`, `tran ... uic` emits zero
    debug lines and matches `off` verbatim, and `ac` small-signal loads are
    untouched.
-9. Nonlinear KCL/KVL guard (`klu_refine_kcl=off|on`): `diode.cir`, `rail.cir`,
-   hermetic BSIM4v5 non-root trap at `reltol=1e-3`, and `nonfinite_kcl.cir`.
-10. `dc` sweep, `.nodeset`, `.ic`, `rshunt`, `gshunt`, `VCCS`, inductor,
+10. Nonlinear KCL/KVL guard (`klu_refine_kcl=off|on`): `diode.cir`, `rail.cir`,
+    hermetic BSIM4v5 non-root trap at `reltol=1e-3`, and `nonfinite_kcl.cir`.
+11. `dc` sweep, `.nodeset`, `.ic`, `rshunt`, `gshunt`, `VCCS`, inductor,
     runtime toggling & re-source state isolation, the error message for an
     unknown value of `klu_refine` or `klu_refine_kcl` (ngspice keeps the
     previous value and carries on), and SPARSE pass-through.
-11. Known limit (v5 review): rounding inside a sum that unhandled loaders
-    write stays in the operator, so `apply` returns `-16/15 V` on a deck where
-    `off` returns the exact `-1 V`.
 
 No test depends on PDK files. The tests have been run on Linux x86_64 only.
 """
@@ -313,9 +323,10 @@ class KluRefineTest(unittest.TestCase):
                 self.assertEqual(len(dbg_recs), 1, ran_dbg.stderr)
                 self.assertEqual(dbg_recs[0]["mode"], "op")
                 self.assertEqual(dbg_recs[0]["status"], "ok")
+                self.assertEqual(dbg_recs[0]["kcl"], "off")
                 self.assertEqual(int(dbg_recs[0]["err"]), 0)
-                self.assertEqual(int(dbg_recs[0]["inplace"]), 0)
-                self.assertEqual(int(dbg_recs[0]["fb_inv"]), 0)
+                self.assertNotIn("inplace", dbg_recs[0])
+                self.assertNotIn("fb_inv", dbg_recs[0])
                 self.assertEqual(int(dbg_recs[0]["fb_sing"]), 0)
                 self.assertEqual(int(dbg_recs[0]["fb_nonfin"]), 0)
                 self.assertEqual(int(dbg_recs[0]["kcl_nonfinite"]), 0)
@@ -878,14 +889,11 @@ quit
                 self.assertEqual(recs[0].get("scope"), "off")
                 self.assertEqual(recs[0].get("reason"), "CSwitch")
 
-        # 2. mixed_res.cir: in-scope resistor equivalent (ASRC + DIO + RES)
-        #    replacing CSW with a 1/1024 Ohm resistor. Resistor loads after
-        #    Diode, so both stock and apply match at -1.5 V with inplace > 0
-        #    and zero fallbacks. -1.5 V is wrong for both: the exact answer is
-        #    -1.0 V, and the diode's gmin is rounded away inside the
-        #    device-written sum before any handled stamp loads. The test
-        #    asserts that apply is no worse than stock here, not that it is
-        #    right.
+        # 2. mixed_res.cir: in-scope resistor equivalent (ASRC + DIO + RES).
+        #    Stock rounds D1's gmin (2^-44 S) away against B1's -1024 S and
+        #    returns -1.5 V. Under v6 every in-scope device write is
+        #    TwoSum-compensated, so apply retains D1's 2^-44 S and recovers the
+        #    exact -1.0 V with zero fallbacks.
         mixed_res_tmpl = """* In-scope ASRC + Diode + cancelling 1/1024 Ohm resistor
 .options klu gmin=5.6843418860808015e-14 itl2=0 itl6=0 {opt}
 B1 a 0 I=-1024*v(a)
@@ -915,20 +923,19 @@ quit
                 )
                 self.assertEqual(ran_mr.returncode, 0, ran_mr.stdout + ran_mr.stderr)
                 self.assertAlmostEqual(
-                    _printed_values(out_mr["out.txt"])["v(a)"], v_mroff, delta=1e-12
+                    _printed_values(out_mr["out.txt"])["v(a)"], -1.0, delta=1e-12
                 )
                 recs_mr = _parse_klu_refine_lines(ran_mr.stderr)
                 self.assertEqual(len(recs_mr), 1, ran_mr.stderr)
                 self.assertNotIn("scope", recs_mr[0])
-                self.assertGreater(int(recs_mr[0]["inplace"]), 0)
-                self.assertEqual(int(recs_mr[0]["fb_inv"]), 0)
+                self.assertEqual(recs_mr[0]["kcl"], kcl)
                 self.assertEqual(int(recs_mr[0]["fb_sing"]), 0)
                 self.assertEqual(int(recs_mr[0]["fb_nonfin"]), 0)
 
-        # 3. inplace_twosum: in-place handled stamp with non-zero TwoSum error.
+        # 3. inplace_twosum: cancelling ASRC (-1024) + VCCS (1023, 1 + 2^-52).
         #    Stock computes (-1024 + (1 + 2^-52)) + 1023 = 0 and aborts singular;
-        #    apply retains the 2^-52 TwoSum compensation and solves to 1.0 V.
-        twosum_tmpl = """* In-place TwoSum compensation check
+        #    apply retains the exact 2^-52 difference and solves to 1.0 V.
+        twosum_tmpl = """* Compensated ASRC + VCCS cancellation check
 .options klu gmin=0 gminsteps=0 srcsteps=0 itl2=0 itl6=0 {opt}
 B1 a 0 I=-1024*v(a)
 G2 a 0 a 0 1023
@@ -958,8 +965,7 @@ quit
         )
         recs_ts = _parse_klu_refine_lines(ran_tsapp.stderr)
         self.assertEqual(len(recs_ts), 1, ran_tsapp.stderr)
-        self.assertGreater(int(recs_ts[0]["inplace"]), 0)
-        self.assertEqual(int(recs_ts[0]["fb_inv"]), 0)
+        self.assertEqual(recs_ts[0]["kcl"], "on")
         self.assertEqual(int(recs_ts[0]["fb_sing"]), 0)
         self.assertEqual(int(recs_ts[0]["fb_nonfin"]), 0)
 
@@ -993,8 +999,6 @@ quit
             _printed_values(out_dd_app["out.txt"])["v(a)"], 1.0, delta=1e-12
         )
         recs_dd = _parse_klu_refine_lines(ran_dd_app.stderr)
-        self.assertEqual(int(recs_dd[0]["inplace"]), 0)
-        self.assertEqual(int(recs_dd[0]["fb_inv"]), 0)
         self.assertEqual(int(recs_dd[0]["fb_sing"]), 0)
         self.assertEqual(int(recs_dd[0]["fb_nonfin"]), 0)
 
@@ -1029,8 +1033,6 @@ quit
             _printed_values(out_ex_app["out.txt"])["v(a)"], 1.0, delta=1e-12
         )
         recs_ex = _parse_klu_refine_lines(ran_ex_app.stderr)
-        self.assertEqual(int(recs_ex[0]["inplace"]), 0)
-        self.assertEqual(int(recs_ex[0]["fb_inv"]), 0)
         self.assertEqual(int(recs_ex[0]["fb_sing"]), 0)
         self.assertEqual(int(recs_ex[0]["fb_nonfin"]), 0)
 
@@ -1066,8 +1068,6 @@ quit
         self.assertAlmostEqual(vals_al_app["v(out)"], 52.0 / 37.0, delta=1e-14)
         self.assertAlmostEqual(vals_al_app["i(v1)"], -0.6 / 37.0, delta=1e-14)
         recs_al = _parse_klu_refine_lines(ran_al_app.stderr)
-        self.assertEqual(int(recs_al[0]["inplace"]), 0)
-        self.assertEqual(int(recs_al[0]["fb_inv"]), 0)
         self.assertEqual(int(recs_al[0]["fb_sing"]), 0)
         self.assertEqual(int(recs_al[0]["fb_nonfin"]), 0)
 
@@ -1161,7 +1161,6 @@ quit
         )
         recs_dr = _parse_klu_refine_lines(ran_drapp.stderr)
         self.assertEqual(len(recs_dr), 1, ran_drapp.stderr)
-        self.assertEqual(int(recs_dr[0]["fb_inv"]), 0)
         self.assertEqual(int(recs_dr[0]["fb_sing"]), 0)
         self.assertEqual(int(recs_dr[0]["fb_nonfin"]), 0)
 
@@ -1206,31 +1205,13 @@ quit
         self.assertEqual(ran_dp_off.stderr.strip(), "")
         self.assertEqual(raw_dp_def["result.raw"], raw_dp_off["result.raw"])
 
-    def test_single_fallback_inv_sing_and_nonfin_stock_compatibility(self) -> None:
-        # 1. Same-mode iter-1 MODEINITJCT fallback redo (fb_inv and fb_sing)
-        #    built purely from listed devices with BSIM4v5 ic=1,3,0.
-        #    When fallback fires on iter 1, v5 repeats iter 1 on stock with
-        #    unchanged CKTmode (MODEINITJCT), iterno, ipass, and CKTrhsOld,
-        #    charging the abandoned load to STATnumIter so totiter ==
-        #    off_totiter + 1 and the solution matches stock off to <1e-12 V.
-        ic_fbinv_tmpl = """* BSIM4v5 ic=1,3,0 iter-1 fb_inv purely from listed devices
-.options klu {opt}
-Vdd vdd 0 1.8
-Vg g 0 1.2
-Rd vdd d 100
-G2 d 0 d 0 0.010
-G1 d 0 d 0 -0.015
-M1 d g 0 0 nm45 w=10u l=0.5u ic=1,3,0
-.model nm45 nmos level=54 version=4.5 vth0=0.45
-.control
-set numdgt=16
-op
-print v(d) > ./out.txt
-rusage totiter
-quit
-.endc
-.end
-"""
+    def test_single_fallback_sing_and_nonfin_stock_compatibility(self) -> None:
+        # 1. Same-mode iter-1 MODEINITJCT fallback redo (fb_sing) built purely
+        #    from listed devices with BSIM4v5 ic=1,3,0. When fallback fires on
+        #    iter 1, v6 repeats iter 1 on stock with unchanged CKTmode
+        #    (MODEINITJCT), iterno, ipass, and CKTrhsOld, charging the
+        #    abandoned load to STATnumIter so totiter == off_totiter + 1 and
+        #    the solution matches stock off to <1e-12 V.
         ic_fbsing_tmpl = """* BSIM4v5 ic=1,3,0 iter-1 fb_sing purely from listed devices
 .options klu {opt}
 Vdd vdd 0 1.8
@@ -1252,52 +1233,49 @@ quit
 .endc
 .end
 """
-        for label, tmpl, fb_key in (
-            ("bsim4v5_ic_iter1_fbinv", ic_fbinv_tmpl, "fb_inv"),
-            ("bsim4v5_ic_iter1_fbsing", ic_fbsing_tmpl, "fb_sing"),
-        ):
-            ran_off, out_off = _run_ngspice(tmpl.format(opt="klu_refine=off"))
-            self.assertEqual(ran_off.returncode, 0, ran_off.stdout + ran_off.stderr)
-            vals_off = _printed_values(out_off["out.txt"])
-            off_totiter = _totiter(ran_off.stdout)
-            for kcl in ("off", "on"):
-                with self.subTest(case=label, kcl=kcl):
-                    ran_app, out_app = _run_ngspice(
-                        tmpl.format(
-                            opt=f"klu_refine=apply klu_refine_kcl={kcl} klu_refine_debug"
-                        )
+        ran_off, out_off = _run_ngspice(ic_fbsing_tmpl.format(opt="klu_refine=off"))
+        self.assertEqual(ran_off.returncode, 0, ran_off.stdout + ran_off.stderr)
+        vals_off = _printed_values(out_off["out.txt"])
+        off_totiter = _totiter(ran_off.stdout)
+        for kcl in ("off", "on"):
+            with self.subTest(case="bsim4v5_ic_iter1_fbsing", kcl=kcl):
+                ran_app, out_app = _run_ngspice(
+                    ic_fbsing_tmpl.format(
+                        opt=f"klu_refine=apply klu_refine_kcl={kcl} klu_refine_debug"
                     )
-                    self.assertEqual(
-                        ran_app.returncode, 0, ran_app.stdout + ran_app.stderr
-                    )
-                    vals_app = _printed_values(out_app["out.txt"])
-                    for k, v_off in vals_off.items():
-                        v_app = vals_app[k]
-                        self.assertTrue(math.isfinite(v_app), f"{label} {k}={v_app}")
-                        tol = 1e-12 * max(1.0, abs(v_off))
-                        self.assertAlmostEqual(v_app, v_off, delta=tol, msg=k)
-                    self.assertEqual(_totiter(ran_app.stdout), off_totiter + 1)
-                    recs = _parse_klu_refine_lines(ran_app.stderr)
-                    self.assertEqual(len(recs), 1, ran_app.stderr)
-                    self.assertEqual(recs[0]["status"], "ok")
-                    self.assertEqual(int(recs[0]["solves"]), 0)
-                    self.assertEqual(int(recs[0]["iters"]), off_totiter)
-                    self.assertEqual(int(recs[0][fb_key]), 1)
-                    for other_key in ("fb_inv", "fb_sing", "fb_nonfin"):
-                        if other_key != fb_key:
-                            self.assertEqual(int(recs[0][other_key]), 0)
+                )
+                self.assertEqual(ran_app.returncode, 0, ran_app.stdout + ran_app.stderr)
+                vals_app = _printed_values(out_app["out.txt"])
+                for k, v_off in vals_off.items():
+                    v_app = vals_app[k]
+                    self.assertTrue(math.isfinite(v_app), f"{k}={v_app}")
+                    tol = 1e-12 * max(1.0, abs(v_off))
+                    self.assertAlmostEqual(v_app, v_off, delta=tol, msg=k)
+                self.assertEqual(_totiter(ran_app.stdout), off_totiter + 1)
+                recs = _parse_klu_refine_lines(ran_app.stderr)
+                self.assertEqual(len(recs), 1, ran_app.stderr)
+                self.assertEqual(recs[0]["status"], "ok")
+                self.assertEqual(recs[0]["kcl"], kcl)
+                self.assertEqual(int(recs[0]["solves"]), 0)
+                self.assertEqual(int(recs[0]["iters"]), off_totiter)
+                self.assertEqual(int(recs[0]["fb_sing"]), 1)
+                self.assertEqual(int(recs[0]["fb_nonfin"]), 0)
 
         # 2. Continuation-call iter-1 fallback redo (2-point DC sweep with a
         #    1e-12 V step so point 2 starts inside tolerance of its answer):
-        #    repeating iter 1 with unchanged iterno/ipass ensures point 2 still
-        #    executes 2 stock solves (not 1) and matches stock off.
-        cont_tmpl = """* Continuation-call iter-1 fallback redo
+        #    auxiliary inconsistent node s triggers fb_sing=1 on iter 1 of each
+        #    point; repeating iter 1 with unchanged iterno/ipass ensures point 2
+        #    still executes 2 stock solves (not 1) and matches stock off.
+        cont_tmpl = """* Continuation-call iter-1 fb_sing fallback redo
 .options klu {opt} gminsteps=0 srcsteps=0
 V1 in 0 1
 R1 in a 100
-B1 a 0 i=0.01*v(a)
-G2 a 0 a 0 0.010
-G1 a 0 a 0 -0.025
+R2 a 0 100
+I1 0 s 1e-15
+Rs1 s 0 1
+Rs2 s 0 9007199254740992
+Gs1 s 0 s 0 -1
+Gs2 s 0 s 0 -1.1102230246251565404236316680908203125e-16
 .control
 set numdgt=16
 dc V1 1 1.000000000001 1e-12
@@ -1318,10 +1296,18 @@ quit
         self.assertEqual(_totiter(ran_capp.stdout), coff_totiter + 2)
         recs_c = _parse_klu_refine_lines(ran_capp.stderr)
         self.assertEqual(len(recs_c), 2, ran_capp.stderr)
-        for rec in recs_c:
-            self.assertEqual(rec["status"], "ok")
-            self.assertEqual(int(rec["fb_inv"]), 1)
-            self.assertEqual(int(rec["solves"]), 0)
+        # Point 1 hits SMPreorder E_SINGULAR (fb_sing=1); point 2 reuses KLU's
+        # symbolic factorization so klu_refactor hits a 1x1 zero pivot and
+        # SMPsolve writes +/-Inf (fb_nonfin=1) on iter 1. Both repeat iter 1 on
+        # stock without advancing iterno/ipass, so point 2 still runs 2 iters.
+        self.assertEqual(recs_c[0]["status"], "ok")
+        self.assertEqual(int(recs_c[0]["fb_sing"]), 1)
+        self.assertEqual(int(recs_c[0]["fb_nonfin"]), 0)
+        self.assertEqual(int(recs_c[0]["solves"]), 0)
+        self.assertEqual(recs_c[1]["status"], "ok")
+        self.assertEqual(int(recs_c[1]["fb_sing"]), 0)
+        self.assertEqual(int(recs_c[1]["fb_nonfin"]), 1)
+        self.assertEqual(int(recs_c[1]["solves"]), 0)
         self.assertEqual(int(recs_c[1]["iters"]), 2)
 
         # 3. Stock-compatibility singular fallback (fb_sing > 0):
@@ -1377,7 +1363,6 @@ quit
                 recs = _parse_klu_refine_lines(ran_app.stderr)
                 self.assertEqual(len(recs), 1, ran_app.stderr)
                 self.assertEqual(recs[0]["status"], "ok")
-                self.assertEqual(int(recs[0]["fb_inv"]), 0)
                 self.assertEqual(int(recs[0]["fb_sing"]), 1)
                 self.assertEqual(int(recs[0]["fb_nonfin"]), 0)
                 self.assertEqual(int(recs[0]["solves"]), 0)
@@ -1387,7 +1372,7 @@ quit
         #    positive ASRC slope while G1..G4 cancel exactly to 0 (stock keeps
         #    +1 S). On iter 3, min(...) clamps so dI/dv = 0 and the exact 1x1
         #    matrix is 0; KLU_refactor returns OK with a 0 pivot and SMPsolve
-        #    writes +Inf. v5 triggers fb_nonfin=1 on iter 3, repeats iter 3 on
+        #    writes +Inf. v6 triggers fb_nonfin=1 on iter 3, repeats iter 3 on
         #    stock, and finishes finitely matching stock off.
         nonfin_tmpl = """* List-only iter-3 fb_nonfin via ASRC + cancelling +-2^53 VCCS
 .options klu gmin=0 gminsteps=0 srcsteps=0 itl2=0 itl6=0 {opt}
@@ -1424,26 +1409,21 @@ quit
                 recs_nf = _parse_klu_refine_lines(ran_nfapp.stderr)
                 self.assertEqual(len(recs_nf), 1, ran_nfapp.stderr)
                 self.assertEqual(recs_nf[0]["status"], "ok")
+                self.assertEqual(recs_nf[0]["kcl"], kcl)
                 self.assertGreater(int(recs_nf[0]["solves"]), 0)
-                self.assertEqual(int(recs_nf[0]["fb_inv"]), 0)
                 self.assertEqual(int(recs_nf[0]["fb_sing"]), 0)
                 self.assertEqual(int(recs_nf[0]["fb_nonfin"]), 1)
 
-    def test_known_limit_rounding_inside_a_device_written_sum(self) -> None:
-        # A known limit, pinned so that it stays documented: `apply` takes the
-        # binary64 sum of the stamps that unhandled loaders write as exact.
-        # DX has both terminals on n, so its stamps +gd, +gd, -gd, -gd
-        # (gd = 256 + 2^-44 S at vd = 0, gmin included) land on (n, n) after
-        # B1's 512 S and cancel exactly: the exact entry is 2^-40 S and
-        # v(n) = -1 V. In binary64 the device-written sum goes 512, 768, 1024,
-        # 768, 512 - 2^-44. Stock then adds R2, a tie that rounds the error
-        # away, and G1, and factors exactly 2^-40. `apply` adds R2 and G1
-        # exactly on top of the rounded sum and factors 2^-40 - 2^-44, so
-        # v(n) = -16/15 V with no fallback and no KCL reject. No single load
-        # pass can detect this, because stock's value is never formed. If
-        # `apply` ever returns -1 V here, the limit stated in the README and
-        # the proposal needs revisiting.
-        limit_tmpl = """* Rounding inside a device-written sum (v5 review)
+    def test_compensated_device_writes_remove_v5_device_sum_limit(self) -> None:
+        # Regression for the v5 review's device-sum decks and outside-CKTload
+        # guard. Under v6, every matrix write of all 14 in-scope loaders goes
+        # through CKTkluRefineAddEntry (Knuth TwoSum into comp), so all three
+        # v5 counterexamples recover the exact -1.0 V with zero fallbacks and
+        # zero KCL rejects.
+        decks: list[tuple[str, str, float]] = [
+            (
+                "v5_review_6p7pct",
+                """* v5 review F1 deck (B1=512, DX gd=256+2^-44, exact v(n) = -1 V)
 .options klu {opt}
 B1 n 0 I=512*V(n)
 DX n n dx off
@@ -1458,35 +1438,120 @@ print v(n) @dx[gd] > ./out.txt
 quit
 .endc
 .end
-"""
-        ran_off, out_off = _run_ngspice(limit_tmpl.format(opt="klu_refine=off"))
-        self.assertEqual(ran_off.returncode, 0, ran_off.stdout + ran_off.stderr)
-        vals_off = _printed_values(out_off["out.txt"])
-        if vals_off["@dx[gd]"] != 256.0 + 2.0**-44:
-            self.skipTest(
-                "the deck's cancellation needs gd == 256 + 2^-44 S exactly; "
-                f"this build computes {vals_off['@dx[gd]']!r}"
-            )
-        self.assertAlmostEqual(vals_off["v(n)"], -1.0, delta=1e-12)
-        for kcl in ("off", "on"):
-            with self.subTest(kcl=kcl):
-                ran_app, out_app = _run_ngspice(
-                    limit_tmpl.format(
-                        opt=f"klu_refine=apply klu_refine_kcl={kcl} klu_refine_debug"
+""",
+                256.0 + 2.0**-44,
+            ),
+            (
+                "v5_recheck_33pct",
+                """* v5 recheck F1 deck (B1=2048, DX gd=1024+2^-42, exact v(n) = -1 V)
+.options klu {opt}
+B1 n 0 I=2048*V(n)
+DX n n dx off
+R2 n 0 1099511627776
+G1 n 0 n 0 -2048
+I1 n 0 9.094947017729282e-13
+.model dx d(is=26.48567501532922)
+.control
+set numdgt=17
+op
+print v(n) @dx[gd] > ./out.txt
+quit
+.endc
+.end
+""",
+                1024.0 + 2.0**-42,
+            ),
+            (
+                "v5_review_selfshort_xfirst",
+                """* v5 review selfshort_xfirst (negative-m DX, DW rs=2^-10, exact v(n) = -1 V)
+.options klu gmin=0 gminsteps=0 srcsteps=0 {opt}
+DX n n dx off m=-1
+B1 n 0 I=-512*V(n)
+DW n 0 dw
+G1 n 0 n 0 512
+R2 n 0 1099511627776
+I1 n 0 9.094947017729282e-13
+.model dw d(is=1e-30 rs=9.765625e-4)
+.model dx d(is=6.621418753832312)
+.control
+set numdgt=17
+op
+print v(n) @dx[gd] > ./out.txt
+quit
+.endc
+.end
+""",
+                -(256.0 + 2.0**-44),
+            ),
+        ]
+        for label, tmpl, expected_gd in decks:
+            ran_off, out_off = _run_ngspice(tmpl.format(opt="klu_refine=off"))
+            self.assertEqual(ran_off.returncode, 0, ran_off.stdout + ran_off.stderr)
+            vals_off = _printed_values(out_off["out.txt"])
+            if vals_off["@dx[gd]"] != expected_gd:
+                self.skipTest(
+                    f"{label} needs gd == {expected_gd!r} exactly; "
+                    f"this build computes {vals_off['@dx[gd]']!r}"
+                )
+            self.assertAlmostEqual(vals_off["v(n)"], -1.0, delta=1e-12)
+            for kcl in ("off", "on"):
+                with self.subTest(case=label, kcl=kcl):
+                    ran_app, out_app = _run_ngspice(
+                        tmpl.format(
+                            opt=f"klu_refine=apply klu_refine_kcl={kcl} klu_refine_debug"
+                        )
                     )
-                )
-                self.assertEqual(ran_app.returncode, 0, ran_app.stdout + ran_app.stderr)
-                self.assertAlmostEqual(
-                    _printed_values(out_app["out.txt"])["v(n)"],
-                    -16.0 / 15.0,
-                    delta=1e-12,
-                )
-                recs = _parse_klu_refine_lines(ran_app.stderr)
-                self.assertEqual(len(recs), 1, ran_app.stderr)
-                self.assertNotIn("scope", recs[0])
-                self.assertEqual(recs[0]["status"], "ok")
-                for key in ("fb_inv", "fb_sing", "fb_nonfin", "kcl_rejects"):
-                    self.assertEqual(int(recs[0][key]), 0, key)
+                    self.assertEqual(
+                        ran_app.returncode, 0, ran_app.stdout + ran_app.stderr
+                    )
+                    self.assertAlmostEqual(
+                        _printed_values(out_app["out.txt"])["v(n)"],
+                        -1.0,
+                        delta=1e-12,
+                    )
+                    recs = _parse_klu_refine_lines(ran_app.stderr)
+                    self.assertEqual(len(recs), 1, ran_app.stderr)
+                    self.assertNotIn("scope", recs[0])
+                    self.assertEqual(recs[0]["status"], "ok")
+                    self.assertEqual(recs[0]["kcl"], kcl)
+                    for key in ("fb_sing", "fb_nonfin", "kcl_rejects"):
+                        self.assertEqual(int(recs[0][key]), 0, key)
+
+        # Outside-CKTload guard (in_load == 0): .dc resistor sweep calls RESload
+        # directly and .sens calls DEVload directly while CKTkluRefineActive can
+        # still be set from the preceding OP. Both must match off cleanly.
+        outside_tmpl = """* Outside-CKTload calls (.dc resistor sweep and .sens)
+.options klu reltol=1e-9 {opt}
+V1 in 0 1.8
+R1 in mid 1k
+R2 mid 0 2k
+D1 mid 0 dmod
+.model dmod d(is=1e-14 rs=5)
+.control
+set numdgt=16
+op
+sens v(mid)
+print r1 r2 v1 > ./sens.txt
+dc R1 1k 3k 1k
+print v(mid)[0] v(mid)[1] v(mid)[2] > ./dcres.txt
+quit
+.endc
+.end
+"""
+        ran_o_off, out_o_off = _run_ngspice(outside_tmpl.format(opt="klu_refine=off"))
+        ran_o_app, out_o_app = _run_ngspice(
+            outside_tmpl.format(opt="klu_refine=apply klu_refine_kcl=on")
+        )
+        self.assertEqual(ran_o_off.returncode, 0, ran_o_off.stdout + ran_o_off.stderr)
+        self.assertEqual(ran_o_app.returncode, 0, ran_o_app.stdout + ran_o_app.stderr)
+        self.assertEqual(ran_o_app.stderr, ran_o_off.stderr)
+        for fname in ("sens.txt", "dcres.txt"):
+            vals_o_off = _printed_values(out_o_off[fname])
+            vals_o_app = _printed_values(out_o_app[fname])
+            self.assertTrue(vals_o_off, f"empty {fname}")
+            self.assertEqual(vals_o_off.keys(), vals_o_app.keys())
+            for key, v_off in vals_o_off.items():
+                self.assertAlmostEqual(vals_o_app[key], v_off, delta=1e-11, msg=key)
 
     def test_device_internal_ohmic_branches_without_wire_resistors(self) -> None:
         # 1. dio/dioload.c gspr: two identical reverse-biased diodes (rs=1m),

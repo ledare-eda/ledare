@@ -578,3 +578,29 @@ filegroup(
     ],
     visibility = ["//visibility:public"],
 )
+
+# Patched sources of the 14 in-scope device types, cktdefs.h, and niklurefine.c,
+# exposed so //third_party/ngspice:klu_refine_sources_test can guard against raw
+# matrix writes creeping into any in-scope DC loader across ngspice upgrades.
+filegroup(
+    name = "klu_refine_in_scope_sources",
+    srcs = glob([
+        "src/spicelib/devices/asrc/*.c",
+        "src/spicelib/devices/bsim4v5/*.c",
+        "src/spicelib/devices/bsim4v6/*.c",
+        "src/spicelib/devices/cap/*.c",
+        "src/spicelib/devices/cccs/*.c",
+        "src/spicelib/devices/ccvs/*.c",
+        "src/spicelib/devices/dio/*.c",
+        "src/spicelib/devices/ind/*.c",
+        "src/spicelib/devices/isrc/*.c",
+        "src/spicelib/devices/res/*.c",
+        "src/spicelib/devices/vccs/*.c",
+        "src/spicelib/devices/vcvs/*.c",
+        "src/spicelib/devices/vsrc/*.c",
+    ]) + [
+        "src/include/ngspice/cktdefs.h",
+        "src/maths/ni/niklurefine.c",
+    ],
+    visibility = ["//visibility:public"],
+)

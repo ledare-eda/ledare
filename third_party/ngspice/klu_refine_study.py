@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: Apache-2.0
 
-"""Repo-only measurement harness for the v5 klu_refine study.
+"""Repo-only measurement harness for the v6 klu_refine study.
 
 Reproduces the repository-contained measurements without touching any private
 downstream decks:
@@ -1260,8 +1260,6 @@ def _run_cost(
                     "solves": sum(int(r.get("solves", "0")) for r in recs),
                     "skipped": sum(int(r.get("skipped", "0")) for r in recs),
                     "gmres_steps": sum(int(r.get("gmres_steps", "0")) for r in recs),
-                    "inplace": sum(int(r.get("inplace", "0")) for r in recs),
-                    "fb_inv": sum(int(r.get("fb_inv", "0")) for r in recs),
                     "fb_sing": sum(int(r.get("fb_sing", "0")) for r in recs),
                     "fb_nonfin": sum(int(r.get("fb_nonfin", "0")) for r in recs),
                     "kcl_rejects": sum(int(r.get("kcl_rejects", "0")) for r in recs),
