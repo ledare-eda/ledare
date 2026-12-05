@@ -868,10 +868,11 @@ impl Mesh {
             .expect("unlimited at_exact")
     }
 
-    /// Budgeted variant of [`Self::over`], charging BVH traversal and candidate
-    /// inspection to `visits_left` and charging `hits_left` only for exact
-    /// piece-local overlapping cells.
-    pub(crate) fn over_budgeted(
+    /// Unordered budgeted variant of [`Self::over`], charging BVH traversal and
+    /// candidate inspection to `visits_left` and charging `hits_left` only for
+    /// exact piece-local overlapping cells, without sorting the returned cell
+    /// indices.
+    pub(crate) fn over_unordered_budgeted(
         &self,
         rect: &Rect,
         visits_left: &mut usize,
@@ -909,6 +910,26 @@ impl Mesh {
                 found.push(k);
             }
         }
+        Ok(found)
+    }
+
+    /// Sorted budgeted variant of [`Self::over`], charging BVH traversal,
+    /// candidate inspection, and final hit sorting (`sort_step_cost(found.len())`)
+    /// to `visits_left` and charging `hits_left` only for exact piece-local
+    /// overlapping cells.
+    pub(crate) fn over_budgeted(
+        &self,
+        rect: &Rect,
+        visits_left: &mut usize,
+        hits_left: &mut usize,
+    ) -> Result<Vec<usize>, crate::footprint::OverlapBudgetExceeded> {
+        let mut found = self.over_unordered_budgeted(rect, visits_left, hits_left)?;
+        let sort_cost = crate::exact::sort_step_cost(found.len());
+        if sort_cost > *visits_left {
+            *visits_left = 0;
+            return Err(crate::footprint::OverlapBudgetExceeded::Visits);
+        }
+        *visits_left -= sort_cost;
         found.sort_unstable();
         Ok(found)
     }
@@ -1397,38 +1418,39 @@ pub(crate) fn meshed_with_sections_and_limits(
         }
         let mut cut_roots = HashSet::new();
         for (cut_idx, cut) in unique_cuts.iter().enumerate() {
-            let under = match raw
-                .mesh
-                .over_budgeted(cut, &mut visits_left, &mut hits_left)
-            {
-                Ok(under) => under,
-                Err(crate::footprint::OverlapBudgetExceeded::Visits) => {
-                    return Err(enrich(Raised::Memory(format!(
-                        "standalone cut attachment: too many spatial visits (more than \
+            let under =
+                match raw
+                    .mesh
+                    .over_unordered_budgeted(cut, &mut visits_left, &mut hits_left)
+                {
+                    Ok(under) => under,
+                    Err(crate::footprint::OverlapBudgetExceeded::Visits) => {
+                        return Err(enrich(Raised::Memory(format!(
+                            "standalone cut attachment: too many spatial visits (more than \
                          {cut_visit_limit} visits)",
-                    ))));
-                }
-                Err(crate::footprint::OverlapBudgetExceeded::Pairs) => {
-                    // Check whether the remaining cuts also exhaust the visit
-                    // budget so `Visits` precedence stays invariant to cut order
-                    // and `D_4` reflections without allocating cell buffers.
-                    for rem_cut in &unique_cuts[cut_idx + 1..] {
-                        if !raw
-                            .mesh
-                            .count_over_visits_budgeted(rem_cut, &mut visits_left)
-                        {
-                            return Err(enrich(Raised::Memory(format!(
-                                "standalone cut attachment: too many spatial visits (more than \
-                                 {cut_visit_limit} visits)",
-                            ))));
-                        }
+                        ))));
                     }
-                    return Err(enrich(Raised::Memory(format!(
-                        "standalone cut attachment: too many cut-cell contacts (more than \
+                    Err(crate::footprint::OverlapBudgetExceeded::Pairs) => {
+                        // Check whether the remaining cuts also exhaust the visit
+                        // budget so `Visits` precedence stays invariant to cut order
+                        // and `D_4` reflections without allocating cell buffers.
+                        for rem_cut in &unique_cuts[cut_idx + 1..] {
+                            if !raw
+                                .mesh
+                                .count_over_visits_budgeted(rem_cut, &mut visits_left)
+                            {
+                                return Err(enrich(Raised::Memory(format!(
+                                    "standalone cut attachment: too many spatial visits (more than \
+                                 {cut_visit_limit} visits)",
+                                ))));
+                            }
+                        }
+                        return Err(enrich(Raised::Memory(format!(
+                            "standalone cut attachment: too many cut-cell contacts (more than \
                          {cut_hit_limit} entries)",
-                    ))));
-                }
-            };
+                        ))));
+                    }
+                };
             if let Some((&first, rest)) = under.split_first() {
                 for &k in rest {
                     nodes.union(first, k);

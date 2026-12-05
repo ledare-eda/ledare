@@ -938,9 +938,14 @@ struct DualTreeClusterer<'a> {
 }
 
 impl DualTreeClusterer<'_> {
-    fn apply_wave_unions(&mut self, scope_root: usize, wave_unions: &[(usize, usize)]) {
+    fn apply_wave_unions(
+        &mut self,
+        scope_root: usize,
+        wave_unions: &[(usize, usize)],
+        visit_budget: &mut usize,
+    ) -> Result<(), ()> {
         if wave_unions.is_empty() {
-            return;
+            return Ok(());
         }
         self.wave_id = self.wave_id.wrapping_add(1);
         if self.wave_id == 0 {
@@ -949,6 +954,7 @@ impl DualTreeClusterer<'_> {
         }
         let stamp = self.wave_id;
         let mut touched_ancestors = Vec::new();
+        let mut child_checks = 0usize;
         for &(a, b) in wave_unions {
             let (RectBvhKind::Leaf { start: sa, .. }, RectBvhKind::Leaf { start: sb, .. }) =
                 (&self.bvh.nodes[a].kind, &self.bvh.nodes[b].kind)
@@ -967,14 +973,25 @@ impl DualTreeClusterer<'_> {
                 }
                 let mut cur = self.parent[leaf];
                 while cur != usize::MAX && self.ancestor_stamp[cur] != stamp {
+                    if !charge_steps(visit_budget, 1) {
+                        return Err(());
+                    }
                     self.ancestor_stamp[cur] = stamp;
                     touched_ancestors.push(cur);
+                    if let RectBvhKind::Branch { child_len, .. } = self.bvh.nodes[cur].kind {
+                        child_checks = child_checks.saturating_add(child_len as usize);
+                    }
                     if cur == scope_root {
                         break;
                     }
                     cur = self.parent[cur];
                 }
             }
+        }
+        let sort_and_update =
+            crate::exact::sort_step_cost(touched_ancestors.len()).saturating_add(child_checks);
+        if !charge_steps(visit_budget, sort_and_update) {
+            return Err(());
         }
         // `RectBvh::build_slice` pushes every parent before its children, so
         // descending node index updates children strictly before parents.
@@ -990,6 +1007,7 @@ impl DualTreeClusterer<'_> {
                 update_uniform_cluster_root(&mut self.arrays, &mut self.node_root, anc, children);
             }
         }
+        Ok(())
     }
 
     fn expand_frontier_pairs(&self, to_expand: &[(usize, usize)], out: &mut Vec<(usize, usize)>) {
@@ -1091,7 +1109,7 @@ impl DualTreeClusterer<'_> {
                     }
                 }
             }
-            self.apply_wave_unions(scope_root, &wave_unions);
+            self.apply_wave_unions(scope_root, &wave_unions, visit_budget)?;
             if next_count == 0 {
                 break;
             }
@@ -1324,12 +1342,20 @@ pub(crate) fn single_piece_containment_budgeted(
         multi_piece: bool,
         whole_single_shape: bool,
         clipped: Vec<Rect>,
+        clip_count: usize,
+        sweep_limit: usize,
+        sweep_exhausted: bool,
     }
+    let initial_sweep_limit =
+        (*sweep_work_budget).min((*visit_budget).saturating_mul(BVH_BUILD_WORK_PER_VISIT));
     let mut state = State {
         target_piece: None,
         multi_piece: false,
         whole_single_shape: false,
         clipped: Vec::new(),
+        clip_count: 0,
+        sweep_limit: initial_sweep_limit,
+        sweep_exhausted: false,
     };
     layer_shape_bvh.for_each_overlapping_budgeted(
         &bound,
@@ -1351,7 +1377,16 @@ pub(crate) fn single_piece_containment_budgeted(
                 return Ok(false);
             }
             if let Some(inter) = rect_intersection(&shape_rect, &bound) {
-                state.clipped.push(inter);
+                state.clip_count = state.clip_count.saturating_add(1);
+                if !state.sweep_exhausted {
+                    if union_area_sweep_steps(state.clip_count) > state.sweep_limit {
+                        state.sweep_exhausted = true;
+                        state.clipped.clear();
+                        state.clipped.shrink_to_fit();
+                    } else {
+                        state.clipped.push(inter);
+                    }
+                }
             }
             Ok(true)
         },
@@ -1369,8 +1404,8 @@ pub(crate) fn single_piece_containment_budgeted(
     if *sweep_work_budget > sweep_cap {
         *sweep_work_budget = sweep_cap;
     }
-    let sweep_cost = union_area_sweep_steps(state.clipped.len());
-    if *visit_budget == 0 || sweep_cost > *sweep_work_budget {
+    let sweep_cost = union_area_sweep_steps(state.clip_count);
+    if state.sweep_exhausted || *visit_budget == 0 || sweep_cost > *sweep_work_budget {
         *sweep_work_budget = 0;
         return Err(());
     }

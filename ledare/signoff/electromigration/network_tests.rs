@@ -3971,4 +3971,109 @@ fn network_cut_attachment_deduplicates_coincident_cuts_and_enforces_budgets() {
         "orig={both_orig} vs refl={both_refl}"
     );
     assert!(both_orig.contains("spatial visits"), "{both_orig}");
+
+    // 3. Bucket-boundary reflection invariance: a 1 nm square via at
+    //    `[1999, 2000] x [0, 1]` with identical 1-cell `m1`/`m2` plates and an
+    //    unrelated `m2` piece at `[2001, 2002] x [0, 1]` shares bucket 1 only
+    //    before reflecting across `x = 0`; filtering `places.near` to
+    //    geometrically overlapping piece bounds keeps visit counts and
+    //    `Visits` vs. `Pairs` refusal kinds identical under reflection.
+    let run_bucket_boundary = |reflect: bool, v_lim: usize, c_lim: usize| -> String {
+        let map_r = |r: Rect| {
+            if reflect {
+                rect(-r.x1, r.y0, -r.x0, r.y1)
+            } else {
+                r
+            }
+        };
+        let c = Cell {
+            shapes: vec![
+                shape("m1", map_r(rect(1999, 0, 2000, 1)), "a"),
+                shape("m2", map_r(rect(1999, 0, 2000, 1)), "a"),
+                shape("m2", map_r(rect(2001, 0, 2002, 1)), "a"),
+                shape("via", map_r(rect(1999, 0, 2000, 1)), "a"),
+            ],
+            pins: Vec::new(),
+            faces: Vec::new(),
+        };
+        let mut r = rules();
+        r.min_width_nm.insert("m1".to_string(), 1);
+        r.min_width_nm.insert("m2".to_string(), 1);
+        let reg = regions(&c.shapes);
+        let imp = Index::default();
+        let mem: Vec<usize> = (0..c.shapes.len()).collect();
+        let mut cl = MOST_CELLS;
+        let mut dg = DiagonalBudget::default();
+        let mut b = Builder::new(
+            "a",
+            &c,
+            mem,
+            &reg,
+            Vec::new(),
+            &r,
+            &imp,
+            MeshSize::UNIT,
+            MESH_ASPECT,
+            Vec::new(),
+            LayerSections::None,
+            None,
+            &mut cl,
+            &mut dg,
+        )
+        .expect("mesh builds");
+        b.cut_visit_limit = v_lim;
+        b.cut_contact_limit = c_lim;
+        let mut cb = CellBudgets::new(NetworkBudgets::collecting());
+        let mut nb = cb.start_net("a");
+        match b.build_with_budget(&mut nb) {
+            Err(Raised::Memory(msg)) => msg,
+            other => panic!("expected Memory refusal, got {other:?}"),
+        }
+    };
+    let orig_4 = run_bucket_boundary(false, 4, 0);
+    let refl_4 = run_bucket_boundary(true, 4, 0);
+    assert!(orig_4.contains("cut-cell contacts"), "{orig_4}");
+    assert!(refl_4.contains("cut-cell contacts"), "{refl_4}");
+    let orig_3 = run_bucket_boundary(false, 3, 0);
+    let refl_3 = run_bucket_boundary(true, 3, 0);
+    assert!(orig_3.contains("spatial visits"), "{orig_3}");
+    assert!(refl_3.contains("spatial visits"), "{refl_3}");
+
+    // 4. `Mesh::over_budgeted` charges `sort_step_cost(found.len())` to
+    //    `visits_left`, while `Mesh::over_unordered_budgeted` avoids sorting.
+    let bar = crate::mesh::meshed(
+        &[rect(0, 0, 1600, 100)],
+        MeshSize::Unbounded,
+        1.0,
+        &[],
+        crate::mesh::MOST_CELLS,
+    )
+    .expect("16-cell bar");
+    assert_eq!(bar.cells.len(), 16);
+    let mut vu = 10_000usize;
+    let mut hu = 10_000usize;
+    let unordered = bar
+        .over_unordered_budgeted(&rect(0, 0, 1600, 100), &mut vu, &mut hu)
+        .expect("unordered ok");
+    let unordered_visits = 10_000 - vu;
+    let mut vs = 10_000usize;
+    let mut hs = 10_000usize;
+    let sorted = bar
+        .over_budgeted(&rect(0, 0, 1600, 100), &mut vs, &mut hs)
+        .expect("sorted ok");
+    let sorted_visits = 10_000 - vs;
+    assert_eq!(unordered.len(), 16);
+    assert_eq!(sorted, (0..16).collect::<Vec<_>>());
+    assert_eq!(
+        sorted_visits,
+        unordered_visits + exact::sort_step_cost(16),
+        "sorted over_budgeted must add sort_step_cost(16)"
+    );
+    let mut v_just_unordered = unordered_visits;
+    let mut h_ok = 10_000usize;
+    assert_eq!(
+        bar.over_budgeted(&rect(0, 0, 1600, 100), &mut v_just_unordered, &mut h_ok),
+        Err(footprint::OverlapBudgetExceeded::Visits),
+        "sorted over_budgeted must refuse when visits omit sort_step_cost"
+    );
 }

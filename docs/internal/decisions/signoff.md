@@ -5190,38 +5190,45 @@ and 270° concave corners) under explicit pre-allocation budgets
   `assign_layer_features_to_pieces` before collecting BVH input or allocating
   nodes, cut planning (`plan_cuts_with_budget`) and dual-tree cut clustering
   (`cluster_indexed_rects_within_gap_with_work_budget`) validate `checked_grown`
-  allocation-free and precharge `RectBvh` construction work via
+  allocation-free, precharge `RectBvh` construction work via
   `symmetric_bvh_build_steps` against a proportional `16 * max_visits` BVH
   build-work budget before allocating `Sets`, copying rectangles, or building
   nodes (reporting the actual enforced build-work limit separately from spatial
-  visits), piece-cut overlap collection (`PieceCutCollector::new`, taking a
-  count and lazy iterator) and compact-cut candidate evaluation
-  (`candidate_eval_bvh_cost`, using the exact obstacle count and falling back to
-  raw cuts on overflow, while also precharging both multi-rectangle containment
-  and `distance_cover` exact union sweeps via `union_area_sweep_steps` before
-  copying inputs or allocating sweep buffers) enforce their budgets before
-  materializing inputs, network cut attachment (`Builder::cuts`) deduplicates
-  coincident unfootprinted cut rectangles under precharged sort work and streams
-  cell unions through `Mesh::over_budgeted` under shared `MOST_ENTRIES` visit
-  and cut-cell contact caps with `D_4`-invariant `Visits` precedence, and
-  world-`f64` cell-edge collapse checks run only for standalone `meshed` callers
-  while electrical `networks` stays in exact piece-local coordinates so
-  reflected networks build identically past `2^53`; layer-level diagonal section
-  ordering (charging partition + sort work for every `>= 1` diagonal before
-  partitioning diagonal buffers), piece-atomic section-end node remapping
-  (charging all orthogonal ends together and all diagonal ends together across
-  the piece before remapping any end), and visibility `ShadowEnvelope` line
-  sorting precharge order-independent `sort_step_cost(n)` bounds so diagonal and
-  orthogonal step refusal stays invariant under `D_4` reflection and
-  transposition; diagonal finalization relies solely on exact `i64` endpoints
-  without casting endpoints to `f64` for collapse checks. Intersecting nodes
-  with `H > h_fine` subdivide when `H > h_coarse = 2^K * h_fine`, when
-  `w_local(Q) < W_FACTOR * H` (queried symmetrically from `H_strips` and
-  `V_strips` BVHs annotated with subtree minimum strip width), or within fixed
-  physical halos: `h_fine` around pin exits and concave union corners,
-  size-adaptive `h_cut(B)` around cut-footprint exteriors queried via four
-  directed level-indexed orthogonal range-segment trees
-  (`cut_{left,right,bottom,top}_edges`, proving
+  visits), and charge ancestor-walk, ancestor-sort, and child-check work during
+  union-wave propagation to `visit_budget`, piece-cut overlap collection
+  (`PieceCutCollector::new`, taking a count and lazy iterator over
+  `joining_indices` without copying a separate `joining_cuts` rectangle vector)
+  and compact-cut candidate evaluation (`candidate_eval_bvh_cost`, using the
+  exact obstacle count and falling back to raw cuts on overflow, while also
+  capping containment clip buffers dynamically without breaking the
+  single-containing-shape fast path and precharging both multi-rectangle
+  containment and `distance_cover` exact union sweeps via
+  `union_area_sweep_steps` before copying inputs or allocating sweep buffers)
+  enforce their budgets before materializing inputs, network cut attachment
+  (`Builder::cuts`) filters piece candidates to geometrically overlapping piece
+  bounds (independent of fixed-grid bucket alignment), deduplicates coincident
+  unfootprinted cut rectangles under precharged sort work, and streams cell
+  unions through `Mesh::over_unordered_budgeted` (while sorted
+  `Mesh::over_budgeted` charges `sort_step_cost(found.len())`) under shared
+  `MOST_ENTRIES` visit and cut-cell contact caps with `D_4`-invariant `Visits`
+  precedence, and world-`f64` cell-edge collapse checks run only for standalone
+  `meshed` callers while electrical `networks` stays in exact piece-local
+  coordinates so reflected networks build identically past `2^53`; layer-level
+  diagonal section ordering (charging partition + sort work for every `>= 1`
+  diagonal before partitioning diagonal buffers), piece-atomic section-end node
+  remapping (charging all orthogonal ends together and all diagonal ends
+  together across the piece before remapping any end), and visibility
+  `ShadowEnvelope` line sorting precharge order-independent `sort_step_cost(n)`
+  bounds so diagonal and orthogonal step refusal stays invariant under `D_4`
+  reflection and transposition; diagonal finalization relies solely on exact
+  `i64` endpoints without casting endpoints to `f64` for collapse checks.
+  Intersecting nodes with `H > h_fine` subdivide when
+  `H > h_coarse = 2^K * h_fine`, when `w_local(Q) < W_FACTOR * H` (queried
+  symmetrically from `H_strips` and `V_strips` BVHs annotated with subtree
+  minimum strip width), or within fixed physical halos: `h_fine` around pin
+  exits and concave union corners, size-adaptive `h_cut(B)` around cut-footprint
+  exteriors queried via four directed level-indexed orthogonal range-segment
+  trees (`cut_{left,right,bottom,top}_edges`, proving
   `R ∩ (Q ± h_cut) != ∅ ∧ ¬(R ⊇ Q)` in worst-case `O(log^2 N)` even across
   alternating cuts spanning an empty gap while excluding cut interiors in
   `O(log^2 N)`), and size-adaptive `h_face(F)` along `∂F` queried via

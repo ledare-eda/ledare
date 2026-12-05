@@ -2119,4 +2119,61 @@ fn compact_cut_evaluation_charges_distance_cover_and_containment_union_sweeps() 
         eval_ok.candidate_accepted[0],
         "sufficient sweep budget must accept the 64x64 compact cut array"
     );
+
+    // 3. Containment caps `state.clipped` incrementally when `sweep_work_budget`
+    //    is zero while preserving the single-containing-rectangle fast path.
+    let mut dup_items: Vec<(Rect, usize, usize)> = (0..64usize)
+        .map(|i| (left_plate, i, 0))
+        .chain(std::iter::once((right_plate, 64, 0)))
+        .collect();
+    let dup_to_piece = vec![0usize; dup_items.len()];
+    let dup_bvh = RectBvh::build_tagged(dup_items.clone());
+    let mut v_dup = 1_000usize;
+    let mut s_zero = 0usize;
+    assert_eq!(
+        single_piece_containment_budgeted(bound, &dup_bvh, &dup_to_piece, &mut v_dup, &mut s_zero),
+        Err(()),
+        "zero sweep budget with N+1 partial rectangles must refuse"
+    );
+    // Adding one rectangle that covers `bound` succeeds even with zero sweep budget.
+    dup_items.push((rect(0, 0, 100, 100), 65, 0));
+    let whole_to_piece = vec![0usize; dup_items.len()];
+    let whole_bvh = RectBvh::build_tagged(dup_items);
+    let mut v_whole = 1_000usize;
+    let mut s_whole = 0usize;
+    assert_eq!(
+        single_piece_containment_budgeted(
+            bound,
+            &whole_bvh,
+            &whole_to_piece,
+            &mut v_whole,
+            &mut s_whole,
+        ),
+        Ok(Some(0)),
+        "single-containing-rectangle fast path must still accept with zero sweep budget"
+    );
+
+    // 4. Dual-tree clustering charges ancestor walk, sort, and child-check work
+    //    in `apply_wave_unions` against `visit_budget`.
+    let chain: Vec<Rect> = (0..32i64).map(|i| rect(i * 10, 0, i * 10 + 5, 5)).collect();
+    let mut full_v = MOST_ENTRIES;
+    let mut full_w = MOST_ENTRIES;
+    let ok = cluster_rects_within_gap_with_work_budget(&chain, 6, &mut full_v, &mut full_w)
+        .expect("valid chain")
+        .expect("full budget succeeds");
+    let _ = ok;
+    let total_spent = MOST_ENTRIES - full_v;
+    assert!(
+        total_spent > chain.len() - 1,
+        "clustering must charge wave ancestor propagation beyond n - 1"
+    );
+    let mut tight_v = total_spent - 1;
+    let mut tight_w = MOST_ENTRIES;
+    assert_eq!(
+        cluster_rects_within_gap_with_work_budget(&chain, 6, &mut tight_v, &mut tight_w)
+            .expect("valid chain")
+            .err(),
+        Some(ClusterBudgetExceeded::Visits),
+        "one step below exact visit+ancestor cost must refuse cleanly"
+    );
 }

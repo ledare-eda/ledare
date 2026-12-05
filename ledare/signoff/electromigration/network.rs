@@ -2534,7 +2534,7 @@ impl<'a> Builder<'a> {
         layer: &'a str,
         piece_rects: &[Rect],
         groups: Vec<Vec<usize>>,
-        joining_cuts: &[Rect],
+        joining_indices: &[usize],
         assigned: &AssignedLayerFeatures,
         configured_min_width_nm: i64,
         config: MeshConfig,
@@ -2545,17 +2545,16 @@ impl<'a> Builder<'a> {
             self.net,
             layer,
             piece_rects.len(),
-            joining_cuts.len(),
-            joining_cuts.len(),
-            joining_cuts
+            joining_indices.len(),
+            joining_indices.len(),
+            joining_indices
                 .iter()
-                .copied()
                 .enumerate()
-                .map(|(ji, r)| (r, ji)),
+                .map(|(ji, &k)| (self.shapes[k].rect, ji)),
             MOST_ENTRIES,
             MOST_ENTRIES,
         )?;
-        let mut seen_cuts = vec![false; joining_cuts.len()];
+        let mut seen_cuts = vec![false; joining_indices.len()];
         let mut layer_meshes = Vec::new();
         let mut layer_piece_meta = Vec::new();
         for (g_idx, group) in groups.into_iter().enumerate() {
@@ -2564,7 +2563,10 @@ impl<'a> Builder<'a> {
             for &ji in &under {
                 seen_cuts[ji] = true;
             }
-            let cuts: Vec<Rect> = under.iter().map(|&ji| joining_cuts[ji]).collect();
+            let cuts: Vec<Rect> = under
+                .iter()
+                .map(|&ji| self.shapes[joining_indices[ji]].rect)
+                .collect();
             let bound = Rect::bounding(piece.iter().copied()).expect("a piece has shapes");
 
             let raw = self.mesh_one_piece(
@@ -2614,7 +2616,7 @@ impl<'a> Builder<'a> {
         base_under: Vec<usize>,
         piece_accepted: &[usize],
         candidate_arrays: &[usize],
-        joining_cuts: &[Rect],
+        joining_indices: &[usize],
         joining_pos: &HashMap<usize, usize>,
         piece_faces: &[Rect],
         piece_pins: &[(i128, i128)],
@@ -2629,7 +2631,10 @@ impl<'a> Builder<'a> {
             for &ji in &base_under {
                 seen_raw_cuts[ji] = true;
             }
-            let raw_cuts: Vec<Rect> = base_under.iter().map(|&ji| joining_cuts[ji]).collect();
+            let raw_cuts: Vec<Rect> = base_under
+                .iter()
+                .map(|&ji| self.shapes[joining_indices[ji]].rect)
+                .collect();
             let raw = self.mesh_one_piece(
                 layer,
                 piece,
@@ -2647,7 +2652,11 @@ impl<'a> Builder<'a> {
 
         let planned_slice = self.planned_cuts.as_deref().unwrap_or(&[]);
         let mut fp_cuts: Vec<Rect> = Vec::with_capacity(base_under.len() + piece_accepted.len());
-        fp_cuts.extend(base_under.iter().map(|&ji| joining_cuts[ji]));
+        fp_cuts.extend(
+            base_under
+                .iter()
+                .map(|&ji| self.shapes[joining_indices[ji]].rect),
+        );
         fp_cuts.extend(
             piece_accepted
                 .iter()
@@ -2710,7 +2719,10 @@ impl<'a> Builder<'a> {
         for &ji in &raw_under {
             seen_raw_cuts[ji] = true;
         }
-        let raw_cuts: Vec<Rect> = raw_under.iter().map(|&ji| joining_cuts[ji]).collect();
+        let raw_cuts: Vec<Rect> = raw_under
+            .iter()
+            .map(|&ji| self.shapes[joining_indices[ji]].rect)
+            .collect();
         let raw = self
             .mesh_one_piece_from_union(
                 &union,
@@ -2735,7 +2747,6 @@ impl<'a> Builder<'a> {
         groups: Vec<Vec<usize>>,
         candidate_arrays: &[usize],
         joining_indices: &[usize],
-        joining_cuts: &[Rect],
         assigned: &AssignedLayerFeatures,
         layer_pin_bvh: &footprint::ExactPointBvh,
         layer_shape_bvh: &footprint::RectBvh,
@@ -2769,12 +2780,12 @@ impl<'a> Builder<'a> {
             self.net,
             layer,
             piece_rects.len(),
-            joining_cuts.len(),
+            joining_indices.len(),
             non_accepted_count,
             joining_indices
                 .iter()
                 .enumerate()
-                .filter_map(|(ji, &k)| is_non_accepted(k).then_some((joining_cuts[ji], ji))),
+                .filter_map(|(ji, &k)| is_non_accepted(k).then_some((self.shapes[k].rect, ji))),
             MOST_ENTRIES,
             MOST_ENTRIES,
         )?;
@@ -2785,7 +2796,7 @@ impl<'a> Builder<'a> {
             .collect();
         let mut layer_meshes = Vec::new();
         let mut layer_piece_meta = Vec::new();
-        let mut seen_raw_cuts = vec![false; joining_cuts.len()];
+        let mut seen_raw_cuts = vec![false; joining_indices.len()];
         let mut accepted_footprints_total = 0usize;
 
         for (g_idx, group) in groups.into_iter().enumerate() {
@@ -2800,7 +2811,7 @@ impl<'a> Builder<'a> {
                 base_under,
                 &eval.accepted_by_piece[g_idx],
                 candidate_arrays,
-                joining_cuts,
+                joining_indices,
                 &joining_pos,
                 &assigned.faces_by_piece[g_idx],
                 &assigned.pins_by_piece[g_idx],
@@ -2851,10 +2862,6 @@ impl<'a> Builder<'a> {
         let layer_sections = self.layer_sections(layer);
         let groups = geometry::regions(&piece_rects);
         let joining_indices = self.joining_indices(layer);
-        let joining_cuts: Vec<Rect> = joining_indices
-            .iter()
-            .map(|&k| self.shapes[k].rect)
-            .collect();
         let configured = self.rules.min_width_nm.get(layer).copied().unwrap_or(0);
         let planned_slice = self.planned_cuts.as_deref().unwrap_or(&[]);
         let candidate_arrays: Vec<usize> = (0..planned_slice.len())
@@ -2910,7 +2917,7 @@ impl<'a> Builder<'a> {
                 layer,
                 &piece_rects,
                 groups,
-                &joining_cuts,
+                &joining_indices,
                 &assigned,
                 configured,
                 config,
@@ -2943,7 +2950,6 @@ impl<'a> Builder<'a> {
             groups,
             &candidate_arrays,
             &joining_indices,
-            &joining_cuts,
             &assigned,
             &layer_pin_bvh,
             &layer_shape_bvh,
@@ -2979,7 +2985,9 @@ impl<'a> Builder<'a> {
         Some(first)
     }
 
-    /// Indices of wire layer `layer`'s pieces near `rect`.
+    /// Indices of wire layer `layer`'s pieces whose bounding box strictly
+    /// overlaps `rect` (filtering out unrelated bucket neighbors so cut
+    /// attachment visits remain invariant to grid-bucket alignment and `D_4`).
     fn near_piece_indices(&self, layer: &str, rect: &Rect) -> Vec<usize> {
         let Some(meshes) = self.meshes.get(layer) else {
             return Vec::new();
@@ -2990,7 +2998,14 @@ impl<'a> Builder<'a> {
         let Some(places) = self.places.get(layer) else {
             return Vec::new();
         };
-        places.near(rect)
+        let Some(meta) = self.layer_meta.get(layer) else {
+            return Vec::new();
+        };
+        places
+            .near(rect)
+            .into_iter()
+            .filter(|&k| meta.pieces[k].bound.overlaps(rect))
+            .collect()
     }
 
     /// Piece-local exact doubled-integer lookup of the cells of `owners` on
@@ -3460,7 +3475,7 @@ impl<'a> Builder<'a> {
                 let (raw, first) = &self.meshes[layer][idx];
                 (
                     *first,
-                    raw.mesh.over_budgeted(
+                    raw.mesh.over_unordered_budgeted(
                         rect,
                         &mut budget.visits_left,
                         &mut budget.contacts_left,

@@ -3950,8 +3950,14 @@ fn nested_faces_clip_in_near_linear_work_and_attachment_respects_contact_budget(
         matches!(&err, Raised::Memory(msg) if msg.contains("source attachment")),
         "expected source attachment memory refusal, got {err:?}"
     );
-    let ok = crate::networks_with_face_contact_limit(&cell, &rules, MeshSize::UNIT, 3.0, 500_000)
-        .expect("ample contact limit must succeed");
+    let ok = crate::networks_with_face_contact_limit(
+        &cell,
+        &rules,
+        MeshSize::UNIT,
+        3.0,
+        crate::MOST_ENTRIES,
+    )
+    .expect("ample contact limit must succeed");
     assert_eq!(ok[0].contacts.len(), n as usize);
 }
 
