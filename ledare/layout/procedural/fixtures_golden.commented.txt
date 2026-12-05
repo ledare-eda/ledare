@@ -2877,6 +2877,108 @@ most_gap_across.stk.star:34:5: `a` is the segment `across`, which runs right, it
     most_gap(across, p_column, 2400)
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+== most_gap_along.stk.star
+declarations:
+  frame ""
+    tap("vdd", name="top") at most_gap_along.stk.star:12
+    row("M3 M4", sd="down", name="loads") at most_gap_along.stk.star:13
+    row("M1 M2", sd="up", name="pair") at most_gap_along.stk.star:14
+    row("M0", sd="up", name="tail") at most_gap_along.stk.star:15
+    tap("vss", name="ground") at most_gap_along.stk.star:16
+rows' statements:
+  single cuts [bias]: the bias divider's current is well within one cut's
+  no matched enclosures [M1, M2]: the fixtures' pair keeps the least enclosures
+rows:
+  row "top" offset 6520 envelope -2220 6510 2220 6890
+  row "loads" offset 5835 envelope -2220 4615 2220 6305
+  row "pair" offset 2975 envelope -2220 2505 2220 4195
+  row "tail" offset 1045 envelope -1200 575 1200 2265
+  row "ground" offset 0 envelope -2220 -10 2220 370
+pins:
+  top.rail vdd on m1 at -2220 6510 2220 6890
+  loads.outn.gate.0 outn on m1 at -1135 5995 -905 6255
+  loads.outp.gate.1 outp on m1 at 905 5995 1135 6255
+  loads.outn.sd.2 outn on m1 at -1135 4930 -905 5740
+  loads.outp.sd.3 outp on m1 at 905 4930 1135 5740
+  loads.vdd.sd.4 vdd on m1 at -2155 4930 -1925 5740
+  loads.vdd.sd.5 vdd on m1 at -115 4930 115 5740
+  loads.vdd.sd.6 vdd on m1 at 1925 4930 2155 5740
+  pair.inn.gate.0 inn on m1 at 905 2555 1135 2815
+  pair.inp.gate.1 inp on m1 at -1135 2555 -905 2815
+  pair.outn.sd.2 outn on m1 at -1135 3070 -905 3880
+  pair.outp.sd.3 outp on m1 at 905 3070 1135 3880
+  pair.tail.sd.4 tail on m1 at -2155 3070 -1925 3880
+  pair.tail.sd.5 tail on m1 at -115 3070 115 3880
+  pair.tail.sd.6 tail on m1 at 1925 3070 2155 3880
+  tail.bias.gate.0 bias on m1 at -115 625 115 885
+  tail.tail.sd.1 tail on m1 at -115 1140 115 1950
+  tail.vss.sd.2 vss on m1 at -1135 1140 -905 1950
+  tail.vss.sd.3 vss on m1 at 905 1140 1135 1950
+  ground.rail vss on m1 at -2220 -10 2220 370
+nodes:
+  pin pair.outn.sd.2 source pair.outn.sd.2 native_area auto
+  pin pair.outp.sd.3 source pair.outp.sd.3 native_area auto
+  via outn_reach.via m1 to m3
+  via outp_reach.via m1 to m3
+  boundary outn_bottom on m3 side BOTTOM
+  junction bend on m3
+segments:
+  outn_reach.escape on m1: pair.outn.sd.2 down to outn_reach.via
+  outp_reach.escape on m1: pair.outp.sd.3 down to outp_reach.via
+  outn_column on m3: outn_reach.via down to outn_bottom
+  outp_arm on m3: outp_reach.via right to bend
+accesses:
+  outn_reach of pair.outn.sd.2 at outn_reach.via down, envelope []
+  outp_reach of pair.outp.sd.3 at outp_reach.via down, envelope []
+distances:
+  most_gap("outn_reach.via", "outp_reach.via", 2400, along = "y"): outn_reach.via and outp_reach.via at most 2400 nm apart up and down, labelled most_gap("outn_reach.via", "outp_reach.via", 2400, along = "y")
+  most_gap("outn_reach.via", "bend", 1200, along = "y"): outn_reach.via and bend at most 1200 nm apart up and down, labelled most_gap("outn_reach.via", "bend", 1200, along = "y")
+  most_gap("pair.outn.sd.2", "outp_reach.via", 2400, along = "y"): pair.outn.sd.2 and outp_reach.via at most 2400 nm apart up and down, labelled most_gap("pair.outn.sd.2", "outp_reach.via", 2400, along = "y")
+  most_gap("outp_arm", "outn_reach.via", 1200, along = "y"): outp_arm and outn_reach.via at most 1200 nm apart up and down, labelled most_gap("outp_arm", "outn_reach.via", 1200, along = "y")
+  most_gap("outn_reach.via", "outp_reach.via", 2400): outn_reach.via and outp_reach.via at most 2400 nm apart, labelled most_gap("outn_reach.via", "outp_reach.via", 2400)
+  most_gap("outn_column", "bend", 1200): outn_column and bend at most 1200 nm apart, labelled most_gap("outn_column", "bend", 1200)
+  most_gap("pair.outn.sd.2", "bend", 1200): pair.outn.sd.2 and bend at most 1200 nm apart, labelled most_gap("pair.outn.sd.2", "bend", 1200)
+provenance:
+  pair.outn.sd.2: most_gap_along.stk.star:19:14: one of the contacts of `pair` on "outn"
+  pair.outp.sd.3: most_gap_along.stk.star:20:14: one of the contacts of `pair` on "outp"
+  outn_reach.via: most_gap_along.stk.star:21:9: the via `outn_reach.via`, the landing of the access `outn_reach`
+  outp_reach.via: most_gap_along.stk.star:22:9: the via `outp_reach.via`, the landing of the access `outp_reach`
+  outn_bottom: most_gap_along.stk.star:26:9: the boundary `outn_bottom` on m3, at the cell's bottom edge
+  bend: most_gap_along.stk.star:30:12: the junction `bend` on m3
+  outn_reach.escape: most_gap_along.stk.star:21:9: the segment `outn_reach.escape`, the escape of the access `outn_reach`
+  outp_reach.escape: most_gap_along.stk.star:22:9: the segment `outp_reach.escape`, the escape of the access `outp_reach`
+  outn_column: most_gap_along.stk.star:23:16: the segment `outn_column` on m3, from `outn_reach.via` down to `outn_bottom`
+  outp_arm: most_gap_along.stk.star:31:11: the segment `outp_arm` on m3, from `outp_reach.via` right to `bend`
+  outn_reach: most_gap_along.stk.star:21:9: the access `outn_reach` of `pair.outn.sd.2`, down to m3
+  outp_reach: most_gap_along.stk.star:22:9: the access `outp_reach` of `pair.outp.sd.3`, down to m3
+  most_gap("outn_reach.via", "outp_reach.via", 2400, along = "y"): most_gap_along.stk.star:32:5: the bound of outn_reach.via and outp_reach.via at most 2400 nm apart up and down, as the statement writes it
+  most_gap("outn_reach.via", "bend", 1200, along = "y"): most_gap_along.stk.star:33:5: the bound of outn_reach.via and bend at most 1200 nm apart up and down, as the statement writes it
+  most_gap("pair.outn.sd.2", "outp_reach.via", 2400, along = "y"): most_gap_along.stk.star:34:5: the bound of pair.outn.sd.2 and outp_reach.via at most 2400 nm apart up and down, as the statement writes it
+  most_gap("outp_arm", "outn_reach.via", 1200, along = "y"): most_gap_along.stk.star:35:5: the bound of outp_arm and outn_reach.via at most 1200 nm apart up and down, as the statement writes it
+  most_gap("outn_reach.via", "outp_reach.via", 2400): most_gap_along.stk.star:36:5: the bound of outn_reach.via and outp_reach.via at most 2400 nm apart, as the statement writes it
+  most_gap("outn_column", "bend", 1200): most_gap_along.stk.star:37:5: the bound of outn_column and bend at most 1200 nm apart, as the statement writes it
+  most_gap("pair.outn.sd.2", "bend", 1200): most_gap_along.stk.star:38:5: the bound of pair.outn.sd.2 and bend at most 1200 nm apart, as the statement writes it
+  row.top: most_gap_along.stk.star:12:9: the bound of the row `top`, as the rows place it
+  row.loads: most_gap_along.stk.star:13:9: the bound of the row `loads`, as the rows place it
+  row.pair: most_gap_along.stk.star:14:9: the bound of the row `pair`, as the rows place it
+  row.tail: most_gap_along.stk.star:15:9: the bound of the row `tail`, as the rows place it
+  row.ground: most_gap_along.stk.star:16:9: the bound of the row `ground`, as the rows place it
+
+== most_gap_along_boundary.stk.star
+most_gap_along_boundary.stk.star:31:5: `b` is the boundary `edge`: a via, a junction, a terminal or a horizontal segment, which a distance along y holds by its y
+    most_gap(n.landing, edge, 2400, along = "y")
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== most_gap_along_vertical.stk.star
+most_gap_along_vertical.stk.star:29:5: `a` is the segment `outn_column`, which runs down, its two ends spanning y: a via, a junction, a terminal or a horizontal segment, which a distance along y holds by its y
+    most_gap(n_column, p.landing, 2400, along = "y")
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== most_gap_along_word.stk.star
+most_gap_along_word.stk.star:29:5: `along` is "z": the axis along which the two stand at most `length` nm apart, "x", left and right, or "y", up and down
+    most_gap(n.landing, p.landing, None, along = "z")
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
 == most_gap_boundary.stk.star
 most_gap_boundary.stk.star:33:5: `b` is the boundary `edge`: a via, a junction, a terminal or a vertical segment, which a distance holds by its x
     most_gap(n_column, boundary("edge", layer = "m3", side = "left"), 2400)

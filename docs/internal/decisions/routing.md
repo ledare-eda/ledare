@@ -11215,6 +11215,34 @@ finds a correspondence's unpaired pins by the pins' places (the script states
 what it compares, as it states its pairs); a `place_frames` beside `place_rows`
 (the rows are placed once, by one call, where the placement's errors stand).
 
+**A script's `most_gap` takes its axis by `along`, `"x"` where it is left out
+and `"y"` up and down, as a script's via or junction has both an x and a y.**
+`most_gap(a, b, length, along = "y")` is the graph's distance across y
+(`Distance.across_y`), as a diagram's `most_gap` of two labelled joins is
+("`most_gap(a, b, length)` of two labelled joins holds their points at most a
+length apart up and down, ..."), of a via, a junction, a terminal or a segment
+that runs left or right, whose two ends share a y; a segment that runs up or
+down, a boundary and anything else are refused at the call, as a segment across
+is along x, in the words of its axis. Its name and label are its text,
+`most_gap("<a>", "<b>", <length>, along = "y")`, so that no distance along x of
+the same two things writes the same text; along x the text is as before, so
+every script that leaves `along` out writes the graph that it wrote. A diagram
+needs no keyword, as its kinds say the axis: a column has one x and no one
+height, and a join is a point that the bound holds up and down; a script's
+things are the IR's, each with both. `along` is Ledare's word for the axis of
+two things: the layout's `two_cuts`, `statements.py`'s
+`two_cuts(at, along = ...)`, names two cuts' axis by it, and the script names an
+axis `"x"` or `"y"`, as `free` and `cuts`' `"two_x"` and `"two_y"` do; `along`
+is read before a length of `None` states nothing, so that a misspelt axis fails
+in every variant. *Rejected:* `across = "y"` (the IR's field says across, but
+the script calls a segment that runs left or right "across", so `across = "y"`
+would read as its opposite); `axis = "y"` (a word that names what it holds, not
+how, where `along` says the distance's direction, as two cuts' does); a bool,
+`across_y = True`, as the IR holds it (the script names an axis by `"x"` and
+`"y"`); the axis from the things' kinds, as a diagram reads it (a via or a
+junction stands for neither); a second word, `most_gap_y` (one relation, two
+words to keep alike).
+
 **A script's subcell is a call of a top-level function that a row of cells
 places, `cells("row", name)` of a function of no parameters, or
 `cells("row", subcell(name, ...))` with plain values, each call a cut of its own

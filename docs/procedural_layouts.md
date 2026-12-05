@@ -984,7 +984,7 @@ its ties by:
 | `correspondence` | its name, a list of pairs of nodes | `kind`, `about = None`, `free = []`, `unpaired = []` | None |
 | `export` | a port's net, a segment or a terminal | `run = False`, `parts = []` | None; of a cell's pin, the pin passed through |
 | `left_of`, `above` | two things or more | `layers = []`, `name = None`, `own = False`, `label = None` | None |
-| `most_gap` | two things, nm or None |  | None |
+| `most_gap` | two things, nm or None | `along = "x"` | None |
 | `within` | a thing, a rows' object | `end = None`, `layers = []`, `points = False`, `name = None`, `label = None` | None |
 | `rail_bound` | a tap row's name |  | its rail, `native.<row>.rail`, for orders and withins |
 | `support` | a pin's name or a terminal |  | its support, `native.<pin>`, for orders and withins |
@@ -1080,13 +1080,23 @@ its ties by:
   it has no `unordered`, which frees a diagram's column from an order that its
   columns' text writes.
 
-- **`most_gap(a, b, length)`** is Stick's: the graph's distance, `a` and `b` at
-  most `length` nm apart across x, each held by its point, so each is a via, a
+- **`most_gap(a, b, length, along = "x")`** is Stick's: the graph's distance,
+  `a` and `b` at most `length` nm apart along `along`, each held by its point.
+  Along `"x"`, left and right, as a diagram holds two columns, each is a via, a
   junction, a terminal or a segment that runs up or down, whose ends share an x;
-  named and labelled by its text, `most_gap("<a>", "<b>", <length>)`, the names
-  quoted, which the lowering's reasons quote. One thing twice, a length under 0,
-  a boundary and a segment across are refused at the call, and a length of None
-  states nothing and reads neither thing, as a diagram's drops the statement.
+  along `"y"`, up and down, as a diagram holds two labelled joins, each is a
+  via, a junction, a terminal or a segment that runs left or right, whose ends
+  share a y (graph.proto's `Distance.across_y`). A diagram's kinds say the axis,
+  a column's x or a join's height, where a script's via or junction has both, so
+  a script says it. Named and labelled by its text,
+  `most_gap("<a>", "<b>", <length>)`, the names quoted, and along y
+  `most_gap("<a>", "<b>", <length>, along = "y")`, which the lowering's reasons
+  quote. An axis that is no `"x"` or `"y"`, one thing twice, a length under 0, a
+  boundary and a segment the other way are refused at the call, the axis first,
+  and a length of None states nothing and reads neither thing, as a diagram's
+  drops the statement. Along y, things of two rows or two frames stand where
+  their rows' gaps put them, so the bound holds the gaps too, as a diagram's
+  does ([stick_format.md, Stating a choice](stick_format.md#stating-a-choice)).
   Nothing bounds a distance from below, nor the cell's width: a script that must
   reach a width widens what it draws, as the capacitor array widens `vss`'s
   column (`vss_width`) to hold its cell at the SAR ADC's column's width.

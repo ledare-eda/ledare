@@ -1,0 +1,36 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, loads, pair, tail, ground),
+                outn_col := column("outn", to = "top"),
+                bend := column("outp", layer = "m2"),
+                outp_col := column("outp", to = "top"),
+                right_end(top, loads, pair, tail, ground),
+            ],
+            rows = [
+                top := rail("vdd"),
+                loads := row("M3 M4", sd = "down"),
+                t_out := track(
+                    wire("outn", contacts(pair, "outn"), outn_end := via(outn_col)),
+                    wire("outp", contacts(pair, "outp"), bend, outp_end := via(outp_col)),
+                ),
+                pair := row("M1 M2", sd = "up"),
+                tail := row("M0", sd = "up"),
+                ground := rail("vss"),
+            ],
+        ),
+    ],
+    statements = [
+        most_gap(outn_col, outp_col, 2400),
+        most_gap(outn_end, outp_end, 300),
+        no_end_pads(
+            layers = ["m2"],
+            at = [outp_end, outn_end],
+            why = "the outputs' wires end at their columns",
+        ),
+    ],
+)
