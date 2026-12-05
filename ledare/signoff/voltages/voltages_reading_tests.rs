@@ -1472,7 +1472,10 @@ fn an_unstated_junction_past_its_figure_needs_the_statement() {
         assert!(judged.terminals[0].known_by.is_empty(), "{most}");
     }
     let mut judged = report.clone();
-    assert_eq!(judged_words(&mut judged, "", &[]), [estimate.clone()]);
+    assert_eq!(
+        judged_words(&mut judged, "", &[]),
+        std::slice::from_ref(&estimate)
+    );
     // Where the PDK's own figure holds it, there is no estimate to override.
     let mut pdk = report.clone();
     pdk.terminals[0].estimate.clear();
