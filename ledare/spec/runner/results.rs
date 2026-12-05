@@ -12,7 +12,7 @@
 //! data doesn't give is apart from one that the filesystem failed to read
 //! (`Unread`).
 //!
-//! A session's directory, as the kernel writes it (ledare/sim/solver), is
+//! A session's directory, as the kernel writes it (toolbox/ngspice/solver), is
 //! its protobuf, `session.binpb`, of the request's digest and its text
 //! outputs, and each plot's Arrow file, its output's name with `.raw`
 //! replaced by `.arrow`. A plot is read through a map of its file

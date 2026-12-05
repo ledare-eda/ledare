@@ -396,6 +396,7 @@ magic_extraction(
         "@sky130//:sky130A_magic_extraction",
         "@sky130//:sky130A_netgen",
     ],
+    simulation = ":sky130A_simulation_binpb",
 )
 
 # The Magic + netgen LVS tool's configuration
@@ -418,6 +419,7 @@ netgen_lvs(
         "@sky130//:sky130A_magic_extraction",
         "@sky130//:sky130A_netgen",
     ],
+    simulation = ":sky130A_simulation_binpb",
 )
 
 binary_proto(

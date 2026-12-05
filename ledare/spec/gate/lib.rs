@@ -1833,11 +1833,62 @@ pub fn plan_without_identity_sha256(plan: &Preparation) -> String {
 /// whose batch carries a digest of that plan.
 pub const CALIBRATION_STATE: &str = "ledare.CalibrationState";
 
+/// The bytes of the length-delimited field `number` of the message `data`,
+/// its last where it repeats, as protobuf's wire format has them; None of a
+/// message without it, and an error of bytes that aren't a message's.
+fn raw_field(data: &[u8], number: u64) -> Result<Option<&[u8]>, String> {
+    fn varint(data: &[u8], at: &mut usize) -> Result<u64, String> {
+        let mut value = 0u64;
+        for shift in (0..64).step_by(7) {
+            let byte = *data.get(*at).ok_or("a varint runs past the message")?;
+            *at += 1;
+            value |= u64::from(byte & 0x7f) << shift;
+            if byte & 0x80 == 0 {
+                return Ok(value);
+            }
+        }
+        Err("a varint longer than 10 bytes".to_string())
+    }
+    let mut found = None;
+    let mut at = 0;
+    while at < data.len() {
+        let key = varint(data, &mut at)?;
+        let skip = match key & 7 {
+            0 => {
+                varint(data, &mut at)?;
+                0
+            }
+            1 => 8,
+            5 => 4,
+            2 => {
+                let length = usize::try_from(varint(data, &mut at)?)
+                    .map_err(|_| "a field longer than memory".to_string())?;
+                if key >> 3 == number {
+                    let end = at.checked_add(length).filter(|end| *end <= data.len());
+                    found = Some(&data[at..end.ok_or("a field runs past the message")?]);
+                }
+                length
+            }
+            other => return Err(format!("wire type {other}")),
+        };
+        at = at
+            .checked_add(skip)
+            .filter(|end| *end <= data.len())
+            .ok_or("a field runs past the message")?;
+    }
+    Ok(found)
+}
+
 /// `plan` without what binds it to its pool's identity: `Preparation.identity`,
 /// and in each invocation's `ledare.CalibrationState`, the plan's
 /// `identity_digest` and the batch's `plan_digest`, each cleared, the state
-/// encoded again. A state that doesn't decode is kept as it is.
-pub fn plan_without_bound_identity(plan: &Preparation) -> Preparation {
+/// encoded again. A state that doesn't decode is kept as it is. Refused: a
+/// batch whose `plan_digest` isn't its own plan's, the SHA-256 of the plan's
+/// bytes as the state holds them (symmetry_plan.rs's `plan_digest`), which
+/// the symmetry readings refuse ("calibration batch belongs to another
+/// plan"), so that a rebound plan beside a stale batch isn't taken for one
+/// that differs only in its identity.
+pub fn plan_without_bound_identity(plan: &Preparation) -> Result<Preparation, String> {
     let mut stripped = plan.clone();
     stripped.identity.clear();
     for invocation in &mut stripped.invocations {
@@ -1850,6 +1901,19 @@ pub fn plan_without_bound_identity(plan: &Preparation) -> Preparation {
         let Ok(mut calibration) = build_decode::decode::<CalibrationState>(&state.payload) else {
             continue;
         };
+        if let Some(batch) = calibration.batch.as_option() {
+            let plan_bytes = raw_field(&state.payload, 2)
+                .map_err(|err| {
+                    format!("invocation {}: its calibration state: {err}", invocation.id)
+                })?
+                .unwrap_or_default();
+            if batch.plan_digest.as_slice() != Sha256::digest(plan_bytes).as_slice() {
+                return Err(format!(
+                    "invocation {}: its calibration batch's plan_digest isn't its plan's: a batch of another plan",
+                    invocation.id
+                ));
+            }
+        }
         if let Some(found) = calibration.plan.as_option_mut() {
             found.identity_digest.clear();
         }
@@ -1858,13 +1922,15 @@ pub fn plan_without_bound_identity(plan: &Preparation) -> Preparation {
         }
         state.payload = calibration.encode_to_vec();
     }
-    stripped
+    Ok(stripped)
 }
 
 /// Computes the SHA-256 of the canonical encoding of `plan` without what
 /// binds it to its pool's identity (`plan_without_bound_identity`).
-pub fn plan_without_bound_identity_sha256(plan: &Preparation) -> String {
-    sha256_hex(&plan_without_bound_identity(plan).encode_to_vec())
+pub fn plan_without_bound_identity_sha256(plan: &Preparation) -> Result<String, String> {
+    Ok(sha256_hex(
+        &plan_without_bound_identity(plan)?.encode_to_vec(),
+    ))
 }
 
 /// Computes the exact sorted file names written to `requests_<n>` and
@@ -2204,7 +2270,8 @@ pub fn inspect_pool(
             stage: Some(stage),
             identity: plan.identity.clone(),
             plan_sha256: plan_without_identity_sha256(&plan),
-            unbound_plan_sha256: plan_without_bound_identity_sha256(&plan),
+            unbound_plan_sha256: plan_without_bound_identity_sha256(&plan)
+                .map_err(|err| format!("{label} stage_{stage}: {err}"))?,
             requests,
             mismatch_requests,
             ..Default::default()
@@ -2886,7 +2953,8 @@ pub fn inspect_pool_pairing(
         let mut stripped_plan = plan.clone();
         stripped_plan.identity.clear();
         let plan_sha256 = sha256_hex(&stripped_plan.encode_to_vec());
-        let unbound_plan_sha256 = plan_without_bound_identity_sha256(&stripped_plan);
+        let unbound_plan_sha256 = plan_without_bound_identity_sha256(&stripped_plan)
+            .map_err(|err| format!("{label} stage_{stage}: {err}"))?;
 
         stages.push(Stage {
             stage: Some(stage),
@@ -3663,7 +3731,8 @@ fn validate_pairing_pool<'a>(pool: &'a Pool) -> Result<ValidatedPairingPool<'a>,
             ));
         }
         if !stage.unbound_plan_sha256.is_empty() {
-            let actual_unbound = plan_without_bound_identity_sha256(plan);
+            let actual_unbound = plan_without_bound_identity_sha256(plan)
+                .map_err(|err| format!("{stage_tag}: {err}"))?;
             if actual_unbound != stage.unbound_plan_sha256 {
                 return Err(format!(
                     "{stage_tag}: embedded Stage.plan's unbound SHA-256 {actual_unbound} differs from unbound_plan_sha256 {}",
@@ -4679,8 +4748,12 @@ fn compare_pairing_pool(
         let b_bytes = b_norm.encode_to_vec();
         let a_bytes = a_norm.encode_to_vec();
         if b_bytes != a_bytes {
-            let bound_only = plan_without_bound_identity(&b_norm).encode_to_vec()
-                == plan_without_bound_identity(&a_norm).encode_to_vec();
+            let unbound = |plan: &Preparation, side: &str| {
+                plan_without_bound_identity(plan)
+                    .map(|found| found.encode_to_vec())
+                    .map_err(|err| format!("{side} listing: {label} stage_{s}: {err}"))
+            };
+            let bound_only = unbound(&b_norm, "before")? == unbound(&a_norm, "after")?;
             if bound_only {
                 cmp.bound_plan_diffs.push(BoundPlanDiff {
                     pool: label.to_string(),

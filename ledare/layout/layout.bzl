@@ -1136,22 +1136,6 @@ def _require_layout_tool(ctx, pdk_info, kind):
         ))
     return tool
 
-def _require_simulation(ctx, pdk_info, what):
-    """Returns the PDK's simulator's configuration, failing where it has none.
-
-    The configuration is a `ledare.Simulation` (`PdkInfo.simulator.config`),
-    by which `what` reads the netlists' unit of length and writes the PDK's
-    cells as the netlists do; the check fails at analysis where the PDK names
-    no simulator."""
-    if pdk_info.simulator == None:
-        fail("%s: PDK %s (%s) names no simulator, whose configuration %s reads; set `simulator` on `ledare_pdk`" % (
-            ctx.label,
-            pdk_info.name,
-            pdk_info.label,
-            what,
-        ))
-    return pdk_info.simulator.config
-
 def _block_layout_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
     pdk = ctx.attr.pdk
@@ -1285,8 +1269,9 @@ def _reference_netlist(ctx, descriptor, simulation, drawn_circuit, spice, lvs_to
     """The action that writes LVS's netlist of the circuit as drawn.
 
     So that one writer of SPICE writes it, whichever program drew the layout
-    (ledare/toolbox/lvs/reference_netlist.rs), by the PDK's simulator's
-    configuration, `simulation`, by which the netlists write its cells.
+    (ledare/toolbox/lvs/reference_netlist.rs), by the PDK's
+    `ledare.Simulation` that the LVS tool takes, `simulation`, by which the
+    netlists write its cells.
     """
     ctx.actions.run(
         executable = lvs_tool.reference_netlist_program,
@@ -1576,7 +1561,11 @@ def _layout_lvs_impl(ctx):
 
     # `ledare_layout_tool` holds an LVS tool to one file of configuration.
     config = lvs_tool.config.to_list()[0]
-    simulation = _require_simulation(ctx, pdk_info, "LVS")
+
+    # `ledare_layout_tool` holds an LVS tool to the PDK's `ledare.Simulation`,
+    # whose cells and unit of length its programs read, a PDK's simulator or
+    # none.
+    simulation = lvs_tool.simulation
     spice = ctx.outputs.spice
     report = ctx.outputs.report
     netgen_report = ctx.outputs.netgen_report
@@ -1645,7 +1634,9 @@ def _layout_extraction_impl(ctx):
     # `ledare_layout_tool` holds an extraction tool to one file of
     # configuration.
     config = extraction_tool.config.to_list()[0]
-    simulation = _require_simulation(ctx, pdk_info, "the extraction")
+
+    # And an extraction tool to it, whose unit of length the netlist is in.
+    simulation = extraction_tool.simulation
     extracted = ctx.outputs.extracted
     extraction = ctx.actions.declare_file(ctx.label.name + ".binpb")
     ctx.actions.run(

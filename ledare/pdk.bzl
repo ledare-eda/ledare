@@ -340,6 +340,27 @@ def _ledare_pdk_impl(ctx):
     lvs = _validate_pdk_layout_tool(ctx, "lvs", ctx.attr.lvs, "lvs")
     fill = _validate_pdk_layout_tool(ctx, "fill", ctx.attr.fill, "fill")
 
+    # The PDK's facts of its cells and the netlists' unit of length are one
+    # `ledare.Simulation`, which its simulator and its extraction and LVS
+    # tools each take (decisions/pdks_and_tools.md, "`Simulation` is a file
+    # of its own, ..."): one file, as the extraction writes the netlists
+    # that the simulator reads in that unit. A PDK without a simulator names
+    # its tools' in its manifest.
+    for name, tool in [("extraction", extraction), ("lvs", lvs)]:
+        if tool == None:
+            continue
+        if simulation == None:
+            simulation = tool.simulation
+        elif tool.simulation != simulation:
+            fail(("%s: `%s` (%s) takes %s as its `simulation`, where the PDK's simulator " +
+                  "and its other tools take %s; give each the one `ledare.Simulation`") % (
+                ctx.label,
+                name,
+                tool.label,
+                tool.simulation.short_path,
+                simulation.short_path,
+            ))
+
     checks = [target[_PdkCheckInfo] for target in ctx.attr.checks]
     pools = [target[_PdkPoolInfo] for target in ctx.attr.pools]
     _validate_pdk_checks_and_pools(ctx, checks, pools, estimates)

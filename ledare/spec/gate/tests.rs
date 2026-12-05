@@ -3053,7 +3053,7 @@ fn pairing_combined_reordering_remerge_auth_and_carried_forward_prefix() {
     bad_s1_plan.combined[0].shared_outputs.reverse();
     bad_prefix.pools[0].stages[1].plan_sha256 = sha256_hex(&bad_s1_plan.encode_to_vec());
     bad_prefix.pools[0].stages[1].unbound_plan_sha256 =
-        plan_without_bound_identity_sha256(&bad_s1_plan);
+        plan_without_bound_identity_sha256(&bad_s1_plan).unwrap();
     bad_prefix.pools[0].stages[1].plan = MessageField::some(bad_s1_plan);
     let prefix_err = compare_listings(
         &listing_b,
@@ -3117,7 +3117,8 @@ fn pairing_deterministic_bytes_full_plan_checks() {
         let mut plan = mutated.pools[0].stages[1].plan.as_option().unwrap().clone();
         f(&mut plan);
         mutated.pools[0].stages[1].plan_sha256 = sha256_hex(&plan.encode_to_vec());
-        mutated.pools[0].stages[1].unbound_plan_sha256 = plan_without_bound_identity_sha256(&plan);
+        mutated.pools[0].stages[1].unbound_plan_sha256 =
+            plan_without_bound_identity_sha256(&plan).unwrap();
         mutated.pools[0].stages[1].plan = MessageField::some(plan);
         mutated
     };
@@ -5865,22 +5866,25 @@ exit 9
 }
 
 /// A symmetry pool's invocation whose state is a calibration of `samples`
-/// samples, its plan bound to `identity_digest` and its batch to
-/// `plan_digest`.
+/// samples, its plan bound to `identity_digest`, and its batch to that
+/// plan, the SHA-256 of the plan's bytes in the state, or to `stale`, the
+/// digest of another plan.
 fn calibration_invocation(
     identity_digest: &[u8],
-    plan_digest: &[u8],
     samples: u32,
+    stale: Option<&[u8]>,
 ) -> PreparedInvocation {
+    let plan = CalibrationPlan {
+        identity_digest: identity_digest.to_vec(),
+        samples,
+        ..Default::default()
+    };
+    let digest = <sha2::Sha256 as sha2::Digest>::digest(plan.encode_to_vec()).to_vec();
     let state = CalibrationState {
         phase: 3,
-        plan: MessageField::some(CalibrationPlan {
-            identity_digest: identity_digest.to_vec(),
-            samples,
-            ..Default::default()
-        }),
+        plan: MessageField::some(plan),
         batch: MessageField::some(CalibrationBatch {
-            plan_digest: plan_digest.to_vec(),
+            plan_digest: stale.map_or(digest, <[u8]>::to_vec),
             batch_count: 1,
             ..Default::default()
         }),
@@ -5902,17 +5906,17 @@ fn calibration_invocation(
 /// An invocation of another type than a calibration whose state's bytes
 /// are a calibration's, bound to `identity_digest`.
 fn other_invocation(identity_digest: &[u8]) -> PreparedInvocation {
-    let mut other = calibration_invocation(identity_digest, b"digest", 1);
+    let mut other = calibration_invocation(identity_digest, 1, None);
     other.id = "other/0".to_string();
     other.state.get_or_insert_default().type_name = "operating_point".to_string();
     other
 }
 
 /// A plan of the calibration of `samples` samples, bound to
-/// `identity_digest` and `plan_digest`, beside an invocation of another
-/// type (`other_invocation`).
-fn calibration_plan(identity_digest: &[u8], plan_digest: &[u8], samples: u32) -> Preparation {
-    let calibration = calibration_invocation(identity_digest, plan_digest, samples);
+/// `identity_digest`, its batch to its plan, beside an invocation of
+/// another type (`other_invocation`).
+fn calibration_plan(identity_digest: &[u8], samples: u32) -> Preparation {
+    let calibration = calibration_invocation(identity_digest, samples, None);
     sample_plan(
         "identity",
         &[],
@@ -5924,44 +5928,65 @@ fn calibration_plan(identity_digest: &[u8], plan_digest: &[u8], samples: u32) ->
 
 #[test]
 fn unbound_plan_digest_ignores_only_what_binds_a_calibration_to_its_identity() {
-    let plan = calibration_plan(b"identity a", b"digest a", 8);
+    let unbound = |plan: &Preparation| plan_without_bound_identity_sha256(plan).unwrap();
+    let plan = calibration_plan(b"identity a", 8);
     let mut renamed = plan.clone();
     renamed.identity = "another identity".to_string();
-    assert_eq!(
-        plan_without_bound_identity_sha256(&plan),
-        plan_without_bound_identity_sha256(&renamed)
-    );
-    // Rebound: the calibration's identity digest and its plan's digest.
-    let rebound = calibration_plan(b"identity b", b"digest b", 8);
+    assert_eq!(unbound(&plan), unbound(&renamed));
+    // Rebound: the calibration's identity digest, and so its plan's digest.
+    let rebound = calibration_plan(b"identity b", 8);
     assert_ne!(
         plan_without_identity_sha256(&plan),
         plan_without_identity_sha256(&rebound)
     );
-    assert_eq!(
-        plan_without_bound_identity_sha256(&plan),
-        plan_without_bound_identity_sha256(&rebound)
-    );
+    assert_eq!(unbound(&plan), unbound(&rebound));
     // Another calibration, and a state of another type of the same bytes.
-    let resampled = calibration_plan(b"identity a", b"digest a", 9);
-    assert_ne!(
-        plan_without_bound_identity_sha256(&plan),
-        plan_without_bound_identity_sha256(&resampled)
-    );
+    let resampled = calibration_plan(b"identity a", 9);
+    assert_ne!(unbound(&plan), unbound(&resampled));
     let mut other_rebound = plan.clone();
     other_rebound.invocations[1] = other_invocation(b"another identity");
-    assert_ne!(
-        plan_without_bound_identity_sha256(&plan),
-        plan_without_bound_identity_sha256(&other_rebound)
-    );
+    assert_ne!(unbound(&plan), unbound(&other_rebound));
     // A calibration state that doesn't decode, its plan longer than its
     // bytes, is kept as it is.
     let mut garbled = plan.clone();
     garbled.invocations[0].state.get_or_insert_default().payload = vec![0x12, 0x05, 0x01];
     let mut garbled_too = garbled.clone();
     garbled_too.identity.clear();
+    assert_eq!(unbound(&garbled), sha256_hex(&garbled_too.encode_to_vec()));
+}
+
+/// A rebound plan beside a batch that kept the previous plan's digest,
+/// which the symmetry readings refuse ("calibration batch belongs to
+/// another plan"), is no plan that differs only in its identity: its
+/// unbound digest, and so the strict listing of its pool, are refused.
+#[test]
+fn a_calibration_batch_of_another_plan_is_refused() {
+    let previous = calibration_invocation(b"identity a", 8, None);
+    let state = build_decode::decode::<CalibrationState>(&previous.state.payload).unwrap();
+    let stale_digest = state.batch.plan_digest.clone();
+    let mut stale = calibration_plan(b"identity b", 8);
+    stale.invocations[0] = calibration_invocation(b"identity b", 8, Some(&stale_digest));
+    let refused = plan_without_bound_identity_sha256(&stale).unwrap_err();
     assert_eq!(
-        plan_without_bound_identity_sha256(&garbled),
-        sha256_hex(&garbled_too.encode_to_vec())
+        refused,
+        "invocation symmetry/0: its calibration batch's plan_digest isn't its plan's: a batch of another plan"
+    );
+    // The batch of the plan before it is its own plan's.
+    assert!(plan_without_bound_identity_sha256(&calibration_plan(b"identity a", 8)).is_ok());
+
+    let dir = TestDir::new("stale-batch");
+    let pool_dir = dir.path().join("b_symmetry_simulations");
+    write_plan(&pool_dir.join("stage_0.binpb"), &stale);
+    let listed = inspect_pool(
+        "//blocks/b:b_symmetry_simulations",
+        PoolKind::SYMMETRY_SIMULATIONS,
+        &pool_dir,
+        0,
+    )
+    .unwrap_err();
+    assert_eq!(
+        listed,
+        format!("//blocks/b:b_symmetry_simulations stage_0: {refused}")
     );
 }
 

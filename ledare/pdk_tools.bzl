@@ -42,6 +42,15 @@ _REQUIRED_TOOLS = {
 # (`//ledare/toolbox/fill:config.proto`).
 _CONFIGURED = ["extraction", "lvs", "fill"]
 
+# The kinds whose programs read the PDK's facts of its cells and cards, the
+# netlists' unit of length among them, in the PDK's `ledare.Simulation`,
+# which the simulator takes too: the extraction writes its netlist in that
+# unit, and LVS reads the capacitors' sizes and writes the reference netlist
+# by them (decisions/pdks_and_tools.md, "`Simulation` is a file of its own,
+# ..."). A tool takes the file itself, so that a PDK that runs no
+# simulation still extracts and checks its layouts.
+_READS_SIMULATION = ["extraction", "lvs"]
+
 PdkLayoutToolInfo = provider(
     doc = "A configured layout tool (`extraction`, `lvs`, or `fill`) returned by `ledare_layout_tool`.",
     fields = {
@@ -58,6 +67,7 @@ PdkLayoutToolInfo = provider(
         "reference_netlist_mnemonic": "Bazel action mnemonic for the reference netlist action (`kind == \"lvs\"`), or empty string.",
         "reference_netlist_program": "DefaultInfo.files_to_run of the reference netlist executable (`kind == \"lvs\"`), or None.",
         "reference_netlist_progress_message": "Bazel progress message for the reference netlist action (`kind == \"lvs\"`), or empty string.",
+        "simulation": "The PDK's compiled `ledare.Simulation` `.binpb` File, whose facts of the PDK's cells and the netlists' unit of length this tool's programs read (`kind == \"extraction\"` or `\"lvs\"`), which its actions pass as `--simulation`; None for `fill`.",
         "tools": "Dict from external EDA tool name (such as `\"magic\"`, `\"netgen\"`, or `\"klayout\"`) to DefaultInfo.files_to_run in exec configuration.",
     },
 )
@@ -170,6 +180,19 @@ def _ledare_layout_tool_impl(ctx):
             len(ctx.files.config),
         ))
 
+    simulation = ctx.file.simulation
+    if kind in _READS_SIMULATION and simulation == None:
+        fail(("%s: kind %r requires `simulation`, the PDK's compiled `ledare.Simulation` " +
+              "(`<pdk>_simulation.binpb`), whose cells and unit of length its programs read") % (
+            ctx.label,
+            kind,
+        ))
+    if kind not in _READS_SIMULATION and simulation != None:
+        fail("%s: kind %r cannot set `simulation`, which only `extraction` and `lvs` read" % (
+            ctx.label,
+            kind,
+        ))
+
     return [
         DefaultInfo(files = depset(ctx.files.files + ctx.files.config)),
         PdkLayoutToolInfo(
@@ -186,6 +209,7 @@ def _ledare_layout_tool_impl(ctx):
             reference_netlist_mnemonic = reference_netlist_mnemonic,
             reference_netlist_program = ctx.attr.reference_netlist_program[DefaultInfo].files_to_run if ctx.attr.reference_netlist_program != None else None,
             reference_netlist_progress_message = reference_netlist_progress_message,
+            simulation = simulation,
             tools = tools,
         ),
     ]
@@ -197,7 +221,8 @@ ledare_layout_tool = rule(
 The interface is closed by `kind` (`extraction`, `lvs`, or `fill`), carrying the
 tool's executable (`program`, plus `mirrored_program` for `fill` and
 `reference_netlist_program` for `lvs`), external EDA tool executables (`tools`,
-in exec configuration), PDK files (`files`), tool configuration (`config`), and
+in exec configuration), PDK files (`files`), tool configuration (`config`), the
+PDK's `ledare.Simulation` that `extraction` and `lvs` read (`simulation`), and
 action metadata.
 """,
     attrs = {
@@ -248,6 +273,10 @@ action metadata.
         ),
         "reference_netlist_progress_message": attr.string(
             doc = "Bazel progress message for the reference netlist action (`kind = \"lvs\"` only).",
+        ),
+        "simulation": attr.label(
+            allow_single_file = [".binpb"],
+            doc = "The PDK's compiled `ledare.Simulation` (`<pdk>_simulation.binpb`), the facts of its cells and the netlists' unit of length, which the programs of `extraction` and `lvs` read: required for those kinds, refused for `fill`. A PDK with a simulator passes the file that its simulator takes as `config`.",
         ),
         "tools": attr.string_keyed_label_dict(
             cfg = "exec",

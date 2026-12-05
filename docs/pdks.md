@@ -548,6 +548,15 @@ Each layout tool is a `ledare_layout_tool` target (loaded from
   the LVS tool's configuration ([below](#the-lvs-tools-configuration)); for
   `fill`, exactly one file, the fill tool's configuration
   ([below](#the-fill-tools-configuration)).
+- **`simulation`** (required for `kind = "extraction"` and `kind = "lvs"`,
+  refused for `fill`): the PDK's compiled `ledare.Simulation`
+  (`<pdk>_simulation.binpb`, [below](#simulator)), the facts of its cells and
+  the netlists' unit of length, which the extraction writes its netlist in and
+  LVS reads the capacitors' sizes and writes its reference netlist by. A PDK
+  that runs no simulation still states it for these tools. A PDK with a
+  simulator gives its tools the file that the simulator takes as `config`:
+  `ledare_pdk` refuses a PDK whose simulator and tools take different files, as
+  the simulator reads the extraction's netlists in that unit.
 - **`mnemonic`**, **`progress_message`** (and **`reference_netlist_mnemonic`**,
   **`reference_netlist_progress_message`** for `kind = "lvs"`,
   **`mirrored_mnemonic`**, **`mirrored_progress_message`** for `kind = "fill"`):
@@ -560,12 +569,13 @@ stay on the default execution platform; a build on more than one kind of
 execution platform isn't supported yet.
 
 Ledare's toolbox provides thin macros wrapping its bundled executables so a PDK
-package passes only its PDK files and tool configuration:
+package passes only its PDK files, the tool's configuration and, for the
+extraction and LVS, the PDK's `ledare.Simulation`:
 
 | Macro | Package | Kind / shape | Purpose |
 | -- | -- | -- | -- |
-| `magic_extraction` | `@ledare//ledare/toolbox/extraction:defs.bzl` | `extraction` (`ledare_layout_tool`) | Wraps Ledare's Magic parasitic extraction executable and Magic, with the tool's configuration, `config` |
-| `netgen_lvs` | `@ledare//ledare/toolbox/lvs:defs.bzl` | `lvs` (`ledare_layout_tool`) | Wraps Ledare's reference-netlist writer, Magic + netgen LVS executable, Magic, and netgen, with the tool's configuration, `config` |
+| `magic_extraction` | `@ledare//ledare/toolbox/extraction:defs.bzl` | `extraction` (`ledare_layout_tool`) | Wraps Ledare's Magic parasitic extraction executable and Magic, with the tool's configuration, `config`, and the PDK's `simulation` |
+| `netgen_lvs` | `@ledare//ledare/toolbox/lvs:defs.bzl` | `lvs` (`ledare_layout_tool`) | Wraps Ledare's reference-netlist writer, Magic + netgen LVS executable, Magic, and netgen, with the tool's configuration, `config`, and the PDK's `simulation` |
 | `pdk_fill` | `@ledare//ledare/toolbox/fill:defs.bzl` | `fill` (`ledare_layout_tool`) | Wraps Ledare's fill and mirrored-fill executables, KLayout, and Magic, with the tool's configuration, `config` |
 | `drc_tool` | `@ledare//ledare/toolbox/drc:defs.bzl` | `drc` (`ledare_check_tool`) | Wraps the PDK-independent DRC runner and Ledare's report adapter, with `decks` (`drc_config`, read by the runner) and judge-only `config` (compiled `drc.Decks`) |
 
@@ -597,6 +607,8 @@ binary_proto(
 magic_extraction(
     name = "extraction",
     config = ":my_pdk_extraction_binpb",
+    # The PDK's `ledare.Simulation`, compiled ([below](#simulator)).
+    simulation = ":my_pdk_simulation_binpb",
     files = [
         "@my_pdk//:PDK_ROOT",
         "@my_pdk//:magic_setup",
@@ -606,6 +618,7 @@ magic_extraction(
 netgen_lvs(
     name = "lvs",
     config = ":my_pdk_lvs_binpb",
+    simulation = ":my_pdk_simulation_binpb",
     files = [
         "@my_pdk//:PDK_ROOT",
         "@my_pdk//:magic_setup",
@@ -761,11 +774,13 @@ drc_tool(
 
 A PDK that runs circuit simulations declares its simulator on `ledare_pdk`
 through the optional `simulator` attribute (exposed as `PdkInfo.simulator`). A
-PDK that only renders layouts or runs non-simulating checks needs none; any
-active simulation pool (`spec_pool`, `symmetry_pool`, or a listed layout pool
-such as `electromigration_pool` or `channel_pool`) on a PDK that omits
-`simulator` fails at analysis, naming the PDK, while unlisted layout pools still
-declare zero actions.
+PDK that only renders layouts or runs non-simulating checks needs none (its
+extraction and LVS take the PDK's `ledare.Simulation` themselves, as their
+tools' `simulation`, [above](#layout-tools)); any active simulation pool
+(`spec_pool`, `symmetry_pool`, or a listed layout pool such as
+`electromigration_pool` or `channel_pool`) on a PDK that omits `simulator` fails
+at analysis, naming the PDK, while unlisted layout pools still declare zero
+actions.
 
 A simulator is a `ledare_simulator` target (loaded from
 `@ledare//ledare:pdk.bzl`, returning `PdkSimulatorInfo`), closed by `kind`

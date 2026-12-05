@@ -566,20 +566,22 @@ re-exported from `ledare/pdk.bzl`) declare a layout tool closed by `kind`
 `tools` (`magic`, `netgen`, `klayout`, each `cfg = "exec"`), `files` (the PDK
 files the tool reads), `config` (for `extraction`, exactly one file since step
 3.2, its `ExtractionConfig`; for `lvs`, exactly one file since step 3.5, its
-`LvsConfig`; for `fill`, exactly one file since step 3.6, its `FillConfig`), and
-action mnemonics and progress messages. `ledare_pdk` takes optional
-`extraction`, `lvs`, and `fill` attributes—validating each target's `kind` at
-analysis—and exposes them on `PdkInfo` in place of the removed
-`physical_verification` and `fill_files` fields; a circuit-only PDK needs none,
-while `block_layout`, `layout_lvs`, and `layout_extraction` fail at analysis
-naming the PDK and missing kind if their tool is unset. `ledare_layout_tool`
-refuses `exec_compatible_with` at analysis (step 3.8): a layout tool's
-executables are exec-configured for the tool target's execution platform while
-the layout actions run on the layout target's, so setting `exec_compatible_with`
-on the tool target could silently split execution platforms on a mixed fleet
-until exec-platform alignment (such as matching exec groups or toolchain
-resolution) is supported. Thin toolbox macros (`magic_extraction` in
-`ledare/toolbox/extraction/defs.bzl`, `netgen_lvs` in
+`LvsConfig`; for `fill`, exactly one file since step 3.6, its `FillConfig`),
+`simulation` (for `extraction` and `lvs`, required since step 4.3b, the PDK's
+`ledare.Simulation`, whose cells and unit of length they read: "`Simulation` is
+a file of its own, ..."), and action mnemonics and progress messages.
+`ledare_pdk` takes optional `extraction`, `lvs`, and `fill`
+attributes—validating each target's `kind` at analysis—and exposes them on
+`PdkInfo` in place of the removed `physical_verification` and `fill_files`
+fields; a circuit-only PDK needs none, while `block_layout`, `layout_lvs`, and
+`layout_extraction` fail at analysis naming the PDK and missing kind if their
+tool is unset. `ledare_layout_tool` refuses `exec_compatible_with` at analysis
+(step 3.8): a layout tool's executables are exec-configured for the tool
+target's execution platform while the layout actions run on the layout target's,
+so setting `exec_compatible_with` on the tool target could silently split
+execution platforms on a mixed fleet until exec-platform alignment (such as
+matching exec groups or toolchain resolution) is supported. Thin toolbox macros
+(`magic_extraction` in `ledare/toolbox/extraction/defs.bzl`, `netgen_lvs` in
 `ledare/toolbox/lvs/defs.bzl`, and `pdk_fill` in `ledare/toolbox/fill/defs.bzl`)
 default to public aliases of today's executables so executable paths, command
 lines, inputs, outputs, and `actionKey`s remain unchanged while removing every
@@ -659,9 +661,18 @@ its package kept, in `ledare/pdk/simulation.proto`, which pdk.proto doesn't
 import; the descriptor reserves its field 7. Each PDK's package states it in
 `pdks/<pdk>/<pdk>_simulation.txtpb`, which `binary_proto` compiles and
 `ngspice_simulator(config = ...)` takes as `PdkInfo.simulator.config`, and the
-PDK's manifest names it (`PdkManifest.simulation`). It holds what the
-descriptor's `Simulation` stated and nothing else: no model text, which stays in
-the PDK's tree and Ledare's copies of it. Three facts about the models that any
+PDK's manifest names it (`PdkManifest.simulation`). The facts of the PDK's cells
+and cards in it, the netlists' unit of length among them, are one configuration
+that the simulator and the layout tools that read them share, as the proposal
+has it: the extraction and LVS tools take the file themselves
+(`ledare_layout_tool`'s `simulation`, `magic_extraction(simulation = ...)` and
+`netgen_lvs(simulation = ...)`, required of those kinds), so that a PDK that
+runs no simulation still extracts and checks its layouts, and `ledare_pdk`
+refuses a PDK whose simulator and tools take different files, as the extraction
+writes the netlists that the simulator reads in that unit; a PDK without a
+simulator names its tools' in its manifest. It holds what the descriptor's
+`Simulation` stated and nothing else: no model text, which stays in the PDK's
+tree and Ledare's copies of it. Three facts about the models that any
 simulator's reader may need are the PDK's, not the simulator's, and move to the
 descriptor's top level: `nominal_temperature`, `diffusion_stress` and
 `diffusion_sheet_resistance` (the section "How the descriptor is tied to
@@ -676,24 +687,31 @@ cards) and the sign-off table (`spec_held.rs`'s drawn mismatch), each by
 `--simulation`; Ledare's estimates' resting words (`estimates.py`,
 `estimates.rs`); the grammar of external SPICE (`external_spice`'s vocabulary
 takes the descriptor and the configuration); the extraction's and LVS's reading
-of sizes in the netlists' unit of length (`length_unit_m`); and the layout and
-symmetry pools, whose identities bind its bytes beside the descriptor's
-(`PoolIdentity.simulation`, and the calibration's `identity_digest`). A spec
-pool's identity is the hash of its first round's calls and compile inputs, which
-no longer carry it; the plan names the sessions that the compile writes with it
-by their digests. The drawing, DRC and fill, which read the descriptor, no
-longer read it, so that an edit of it reruns none of them; the extraction and
-LVS, which read its unit of length, rerun with what simulates. The same change
-stripped `Verification`'s tool fields, which the tools' configurations replaced
-in step 3 ("A PDK names its layout tools: ..."). *Rejected:* a format of the
-toolbox's, `ledare/toolbox/ngspice` owning the message (the framework reads
-seven of its facts until step 6 gives each a neutral form, the conditions'
-corners and samples per session, the DUT's places, the estimates' cells, the
-spec view's cards, the table's drawn mismatch and the extraction's and LVS's
-unit of length, each an exception to "Ledare's non-test code names no PDK or PDK
-package, ..."); keeping it in the descriptor until step 6 (every edit of a
-simulator's setting would keep rerunning every layout and sign-off of the PDK,
-and step 6 would rerun them all again to move it).
+of sizes in the netlists' unit of length (`length_unit_m`), from their tools'
+`simulation`; and the layout and symmetry pools, whose identities bind its bytes
+beside the descriptor's (`PoolIdentity.simulation`, and the calibration's
+`identity_digest`). A spec pool's identity is the hash of its first round's
+calls and compile inputs, which no longer carry it; the plan names the sessions
+that the compile writes with it by their digests. The drawing, DRC and fill,
+which read the descriptor, no longer read it, so that an edit of it reruns none
+of them; the extraction and LVS, which read its unit of length, rerun with what
+simulates. A tool of the toolbox's reads it through its own `simulation` and not
+`PdkInfo.simulator`, as reaching the simulator made a layout-only PDK's
+extraction and LVS fail at analysis (the review of the change found it). The
+same change stripped `Verification`'s tool fields, which the tools'
+configurations replaced in step 3 ("A PDK names its layout tools: ...").
+*Rejected:* a format of the toolbox's, `ledare/toolbox/ngspice` owning the
+message (the framework reads seven of its facts until step 6 gives each a
+neutral form, the conditions' corners and samples per session, the DUT's places,
+the estimates' cells, the spec view's cards, the table's drawn mismatch and the
+extraction's and LVS's unit of length, each an exception to "Ledare's non-test
+code names no PDK or PDK package, ..."); keeping it in the descriptor until step
+6 (every edit of a simulator's setting would keep rerunning every layout and
+sign-off of the PDK, and step 6 would rerun them all again to move it); the
+extraction and LVS reading it through `PdkInfo.simulator.config` (a PDK of
+layouts alone would need a simulator to extract and check them); a file of each
+tool's own, `length_unit_m` copied (two statements of one unit that could
+disagree with the simulator's).
 
 **DRC, LVS and extraction depend on the PDK's files that their tools read, not
 on the PDK's whole tree, nor on Ledare's copies of its models.** DRC reads the

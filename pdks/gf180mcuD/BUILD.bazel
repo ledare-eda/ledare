@@ -374,6 +374,7 @@ magic_extraction(
         "@gf180mcu//:gf180mcuD_magic_extraction",
         "@gf180mcu//:gf180mcuD_netgen",
     ],
+    simulation = ":gf180mcuD_simulation_binpb",
 )
 
 # The Magic + netgen LVS tool's configuration
@@ -396,6 +397,7 @@ netgen_lvs(
         "@gf180mcu//:gf180mcuD_magic_extraction",
         "@gf180mcu//:gf180mcuD_netgen",
     ],
+    simulation = ":gf180mcuD_simulation_binpb",
 )
 
 binary_proto(
