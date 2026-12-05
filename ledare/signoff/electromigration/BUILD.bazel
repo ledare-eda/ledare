@@ -125,7 +125,6 @@ rust_library(
 _NETWORK_CELLS_DEPS = [
     ":check_rust",
     ":network_rust",
-    "//ledare:build_decode_rust",
     "//ledare/layout/model:geometry_rust",
     "//ledare/layout/model:tech_rust",
     "//ledare/pdk:pdk_rust_proto",

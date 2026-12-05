@@ -2982,7 +2982,9 @@ options for the readers that go another way:
 `decode_with_options` and `merge_with_options`. The rule has no classes of
 input: the files that the build writes, the messages that a program holds in its
 own memory and writes again, a PDK's descriptor, a block's descriptor set, an
-embedded schema and a tool's config are all read the same way. *Why:* buffa's
+embedded schema and a tool's config are all read the same way. The rule is the
+programs': a test, and code that only tests compile (a testonly target, a test's
+helper or program), reads its fixtures with buffa's defaults. *Why:* buffa's
 limits protect a program from hostile input, and nothing that a Ledare build
 reads is hostile to the code that the build runs already, which includes the
 rules and code of the PDK's package and of every block. The inputs grow with the
