@@ -116,6 +116,78 @@ fn reflect_x_diagonals(diags: &mut [DiagonalCut], sum: i128) {
     diags.sort_unstable_by_key(|a| (a.x0, a.y0, a.x1, a.y1));
 }
 
+fn err_tie_key(err: &Raised) -> (u8, &str) {
+    match err {
+        Raised::Memory(msg) => (0, msg.as_str()),
+        Raised::Overflow(msg) => (1, msg.as_str()),
+        Raised::Value(msg) => (2, msg.as_str()),
+        Raised::Electromigration(msg) => (3, msg.as_str()),
+        Raised::Assertion(msg) => (4, msg.as_str()),
+        Raised::Index(msg) => (5, msg.as_str()),
+        Raised::ZeroDivision(msg) => (6, msg.as_str()),
+        Raised::Key(_) => (7, ""),
+    }
+}
+
+fn select_tighter_refusal(
+    b_a: DiagonalBudget,
+    ea: Raised,
+    b_b: DiagonalBudget,
+    eb: Raised,
+    budget: &mut DiagonalBudget,
+) -> Raised {
+    let key_a = (b_a.raw_diagonals_left, b_a.steps_left, err_tie_key(&ea));
+    let key_b = (b_b.raw_diagonals_left, b_b.steps_left, err_tie_key(&eb));
+    if key_a <= key_b {
+        *budget = b_a;
+        ea
+    } else {
+        *budget = b_b;
+        eb
+    }
+}
+
+/// Minimum initial step charge of `emit_from_data` on the X-reflected
+/// `TrapezoidMap` (matching `build_reachability_dag`'s first charge), checked
+/// before allocating or sorting reflected strips.
+fn min_reflected_emit_steps(
+    data: &super::visibility::StripVisibilityData,
+    has_rising: bool,
+) -> usize {
+    let (first_left, first_right) = if has_rising {
+        (data.corners.ne_out.len(), data.corners.sw_out.len())
+    } else {
+        (data.corners.se_out.len(), data.corners.nw_out.len())
+    };
+    data.traps
+        .trap_count()
+        .saturating_mul(4)
+        .saturating_add(data.traps.portal_count().saturating_mul(2))
+        .saturating_add(first_left)
+        .saturating_add(first_right)
+}
+
+fn emit_reflected(
+    h_strips: &[Rect],
+    data: &super::visibility::StripVisibilityData,
+    has_falling: bool,
+    has_rising: bool,
+    budget: &mut DiagonalBudget,
+) -> Result<(Vec<DiagonalCut>, i128), Raised> {
+    let min_steps = min_reflected_emit_steps(data, has_rising);
+    if budget.steps_left < min_steps {
+        budget.take_steps(min_steps)?;
+    }
+    let (reflected, sum) = reflect_x_strips(h_strips);
+    let mut scratch = DiagonalBudget {
+        steps_left: usize::MAX,
+        ..DiagonalBudget::default()
+    };
+    let ref_data = TrapezoidMap::from_h_strips(&reflected, &mut scratch)?;
+    let diags = emit_from_data(&ref_data, has_rising, has_falling, budget)?;
+    Ok((diags, sum))
+}
+
 /// Discovers all strictly visible opposing concave-corner diagonal candidates
 /// directly from canonical `H_strips` (without allocating any Cartesian grid),
 /// canonicalizing X-reflection direction so step budgets stay invariant under
@@ -150,13 +222,8 @@ pub(super) fn find_diagonals_from_h_strips(
     match l_key.cmp(&r_key) {
         std::cmp::Ordering::Less => emit_from_data(&data, has_falling, has_rising, budget),
         std::cmp::Ordering::Greater => {
-            let (reflected, sum) = reflect_x_strips(h_strips);
-            let mut scratch = DiagonalBudget {
-                steps_left: usize::MAX,
-                ..DiagonalBudget::default()
-            };
-            let ref_data = TrapezoidMap::from_h_strips(&reflected, &mut scratch)?;
-            let mut diags = emit_from_data(&ref_data, has_rising, has_falling, budget)?;
+            let (mut diags, sum) =
+                emit_reflected(h_strips, &data, has_falling, has_rising, budget)?;
             reflect_x_diagonals(&mut diags, sum);
             Ok(diags)
         }
@@ -164,13 +231,8 @@ pub(super) fn find_diagonals_from_h_strips(
             let mut b_a = *budget;
             let mut b_b = *budget;
             let res_a = emit_from_data(&data, has_falling, has_rising, &mut b_a);
-            let (reflected, _) = reflect_x_strips(h_strips);
-            let mut scratch = DiagonalBudget {
-                steps_left: usize::MAX,
-                ..DiagonalBudget::default()
-            };
-            let ref_data = TrapezoidMap::from_h_strips(&reflected, &mut scratch)?;
-            let res_b = emit_from_data(&ref_data, has_rising, has_falling, &mut b_b);
+            let res_b =
+                emit_reflected(h_strips, &data, has_falling, has_rising, &mut b_b).map(|(d, _)| d);
             match (res_a, res_b) {
                 (Ok(diags), Ok(_)) => {
                     budget.steps_left = b_a.steps_left.min(b_b.steps_left);
@@ -185,17 +247,7 @@ pub(super) fn find_diagonals_from_h_strips(
                     *budget = b_b;
                     Err(e)
                 }
-                (Err(ea), Err(eb)) => {
-                    if (b_a.raw_diagonals_left, b_a.steps_left)
-                        <= (b_b.raw_diagonals_left, b_b.steps_left)
-                    {
-                        *budget = b_a;
-                        Err(ea)
-                    } else {
-                        *budget = b_b;
-                        Err(eb)
-                    }
-                }
+                (Err(ea), Err(eb)) => Err(select_tighter_refusal(b_a, ea, b_b, eb, budget)),
             }
         }
     }
@@ -253,12 +305,20 @@ pub(super) fn find_diagonals_from_union(
     match union.h_strips.len().cmp(&union.v_strips.len()) {
         std::cmp::Ordering::Less => find_diagonals_from_h_strips(&union.h_strips, sections, budget),
         std::cmp::Ordering::Greater => {
+            let min_steps = union.v_strips.len().saturating_mul(4);
+            if budget.steps_left < min_steps {
+                budget.take_steps(min_steps)?;
+            }
             let v_as_h = transpose_strips(&union.v_strips);
             let mut diags = find_diagonals_from_h_strips(&v_as_h, sections, budget)?;
             transpose_diagonals(&mut diags);
             Ok(diags)
         }
         std::cmp::Ordering::Equal => {
+            let min_steps = union.h_strips.len().saturating_mul(4);
+            if budget.steps_left < min_steps {
+                budget.take_steps(min_steps)?;
+            }
             let mut b_h = *budget;
             let mut b_v = *budget;
             let res_h = find_diagonals_from_h_strips(&union.h_strips, sections, &mut b_h);
@@ -278,17 +338,7 @@ pub(super) fn find_diagonals_from_union(
                     *budget = b_v;
                     Err(e)
                 }
-                (Err(eh), Err(ev)) => {
-                    if (b_h.raw_diagonals_left, b_h.steps_left)
-                        <= (b_v.raw_diagonals_left, b_v.steps_left)
-                    {
-                        *budget = b_h;
-                        Err(eh)
-                    } else {
-                        *budget = b_v;
-                        Err(ev)
-                    }
-                }
+                (Err(eh), Err(ev)) => Err(select_tighter_refusal(b_h, eh, b_v, ev, budget)),
             }
         }
     }

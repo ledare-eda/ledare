@@ -35,6 +35,7 @@ use self::coords::{CoordSpace, Dyadic, ExactCoord, LineKey, LocalCell, LocalCell
 use self::discovery::{DiagonalCut, find_diagonals_from_union};
 pub(crate) use self::ortho::{BuiltOrthoSection, OrthoBudget, RootGraph, extract_ortho_sections};
 pub use self::ortho::{MOST_ORTHO_STEPS, MOST_SECTION_FACES};
+use self::quadtree::validate_aspect;
 pub use self::quadtree::{MOST_QUADTREE_NODES, RootAnchorOverride};
 pub(crate) use self::quadtree::{
     PieceFeatures, QUADTREE_COARSE_LOG2, build_piece_features, build_quadtree,
@@ -696,6 +697,27 @@ pub(crate) struct FinalizedSections {
     pub(crate) diagonals: Vec<BuiltDiagonal>,
 }
 
+impl RawMesh {
+    fn empty(bound: Rect, shapes_count: usize, cuts_count: usize) -> Self {
+        Self {
+            mesh: Mesh {
+                origin: (bound.x0, bound.y0),
+                space: CoordSpace::new_exact(bound, 0),
+                ..Mesh::default()
+            },
+            diagonals: Vec::new(),
+            leaves: 0,
+            least_piece: 0,
+            features: PieceFeatures::empty(bound, shapes_count, cuts_count),
+            face_geom: Vec::new(),
+            x_line_faces: BTreeMap::new(),
+            y_line_faces: BTreeMap::new(),
+            odd_pin_x_flanks: Vec::new(),
+            odd_pin_y_flanks: Vec::new(),
+        }
+    }
+}
+
 /// Builds the locally refined quadtree mesh and `H_strips` diagonal candidates
 /// for one connected metal piece, returning structured memory diagnostics on
 /// budget refusals.
@@ -714,7 +736,8 @@ pub(crate) fn meshed_raw_detailed(
     budget: &mut DiagonalBudget,
 ) -> Result<RawMesh, MeshError> {
     let h_fine = size.into_dyadic().map_err(MeshError::Raised)?;
-    let bound_est = Rect::bounding(rects.iter().copied()).expect("a piece has shapes");
+    validate_aspect(aspect).map_err(MeshError::Raised)?;
+    let bound_est = Rect::bounding(rects.iter().copied()).unwrap_or(Rect::new(0, 0, 0, 0));
     let union = build_piece_union(rects, budget).map_err(|err| match err {
         Raised::Memory(message) => MeshError::Memory(MeshMemoryError::Diagonal {
             message,
@@ -758,6 +781,10 @@ pub(crate) fn meshed_raw_from_union(
     anchor: Option<RootAnchorOverride>,
     budget: &mut DiagonalBudget,
 ) -> Result<RawMesh, MeshError> {
+    validate_aspect(aspect).map_err(MeshError::Raised)?;
+    if union.h_strips.is_empty() {
+        return Ok(RawMesh::empty(union.bound, shapes_count, cuts.len()));
+    }
     let features = build_piece_features(
         &union,
         cuts,
@@ -874,7 +901,7 @@ impl RawMesh {
         ortho_budget: &mut OrthoBudget,
         diag_budget: &mut DiagonalBudget,
     ) -> Result<FinalizedSections, Raised> {
-        if !sections.has_sections() {
+        if !sections.has_sections() || self.mesh.cells.is_empty() {
             return Ok(FinalizedSections {
                 ortho: Vec::new(),
                 diagonals: Vec::new(),

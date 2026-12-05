@@ -1526,10 +1526,12 @@ struct LayerFeatures<'a> {
     pins: HashMap<&'a str, Vec<usize>>,
 }
 
-/// Pre-checks the irreducible per-layer spatial visit count required by
-/// `assign_layer_features_to_pieces` (`>= 1` visit per non-empty face and
-/// `>= 3 + [non-empty rect]` visits per pin on each populated wire layer)
-/// before allocating per-layer feature index lists or owner maps.
+/// Pre-checks both the per-layer assignment visit minima (`>= 1` visit per
+/// non-empty face and `>= 3 + [non-empty rect]` visits per pin on each
+/// populated wire layer) and the net-wide attachment minima (`>= 1` visit per
+/// face in `Builder::faces` and `>= 3` visits per populated-layer pin in
+/// `Builder::pins`) before allocating per-layer feature tables, meshes, or
+/// owner maps.
 fn check_layer_feature_visit_minima(
     net: &str,
     wire_layers: &[(&str, Vec<usize>)],
@@ -1537,43 +1539,68 @@ fn check_layer_feature_visit_minima(
     pins: &[&Pin],
     limit: usize,
 ) -> Result<(), Raised> {
-    if wire_layers.is_empty() || (faces.is_empty() && pins.is_empty()) {
+    if faces.is_empty() && pins.is_empty() {
         return Ok(());
     }
-    let mut counts: HashMap<&str, (usize, usize, usize, usize)> =
-        HashMap::with_capacity(wire_layers.len());
-    for (layer, ks) in wire_layers {
-        counts.insert(layer, (ks.len(), 0, 0, 0));
-    }
-    for &f in faces {
-        if let Some(entry) = counts.get_mut(&*f.layer) {
-            entry.1 += 1;
-            if f.rect.x0 < f.rect.x1 && f.rect.y0 < f.rect.y1 {
-                entry.3 = entry.3.saturating_add(1);
+    let mut populated_pins = 0usize;
+    let mut overflow_pin_layer: Option<&str> = None;
+    let max_net_pins = limit / 3;
+    if !wire_layers.is_empty() {
+        let mut counts: HashMap<&str, (usize, usize, usize, usize)> =
+            HashMap::with_capacity(wire_layers.len());
+        for (layer, ks) in wire_layers {
+            counts.insert(layer, (ks.len(), 0, 0, 0));
+        }
+        for &f in faces {
+            if let Some(entry) = counts.get_mut(&*f.layer) {
+                entry.1 += 1;
+                if f.rect.x0 < f.rect.x1 && f.rect.y0 < f.rect.y1 {
+                    entry.3 = entry.3.saturating_add(1);
+                }
             }
         }
-    }
-    for &p in pins {
-        if let Some(entry) = counts.get_mut(&*p.layer) {
-            entry.2 += 1;
-            let rect_visit = usize::from(p.rect.x0 < p.rect.x1 && p.rect.y0 < p.rect.y1);
-            entry.3 = entry.3.saturating_add(rect_visit + 3);
+        for &p in pins {
+            if let Some(entry) = counts.get_mut(&*p.layer) {
+                entry.2 += 1;
+                if populated_pins == max_net_pins && overflow_pin_layer.is_none() {
+                    overflow_pin_layer = Some(&*p.layer);
+                }
+                populated_pins = populated_pins.saturating_add(1);
+                let rect_visit = usize::from(p.rect.x0 < p.rect.x1 && p.rect.y0 < p.rect.y1);
+                entry.3 = entry.3.saturating_add(rect_visit + 3);
+            }
         }
-    }
-    for (layer, _) in wire_layers {
-        let (shape_count, face_count, pin_count, min_visits) = counts[layer];
-        if min_visits > limit {
-            if pin_count > 0 {
+        for (layer, _) in wire_layers {
+            let (shape_count, face_count, pin_count, min_visits) = counts[layer];
+            if min_visits > limit {
+                if pin_count > 0 {
+                    return Err(Raised::Memory(format!(
+                        "net {net}, layer {layer} ({shape_count} shapes, {pin_count} pins, piece-pin \
+                         assignment): too many spatial visits (more than {limit} visits)",
+                    )));
+                }
                 return Err(Raised::Memory(format!(
-                    "net {net}, layer {layer} ({shape_count} shapes, {pin_count} pins, piece-pin \
+                    "net {net}, layer {layer} ({shape_count} shapes, {face_count} faces, piece-face \
                      assignment): too many spatial visits (more than {limit} visits)",
                 )));
             }
-            return Err(Raised::Memory(format!(
-                "net {net}, layer {layer} ({shape_count} shapes, {face_count} faces, piece-face \
-                 assignment): too many spatial visits (more than {limit} visits)",
-            )));
         }
+    }
+    if faces.len() > limit {
+        return Err(Raised::Memory(format!(
+            "net {net}, layer {} ({} faces, source attachment): too many spatial visits (more \
+             than {limit} visits)",
+            faces[limit].layer,
+            faces.len(),
+        )));
+    }
+    if populated_pins.saturating_mul(3) > limit {
+        let pin_layer = overflow_pin_layer.unwrap_or_else(|| wire_layers[0].0);
+        return Err(Raised::Memory(format!(
+            "net {net}, layer {pin_layer} ({} pins, pin attachment): too many spatial visits \
+             (more than {limit} visits)",
+            pins.len(),
+        )));
     }
     Ok(())
 }
@@ -2185,12 +2212,16 @@ impl<'a> Builder<'a> {
                 err,
             )
         })?;
-        let least = if configured_min_width_nm != 0 {
-            i128::from(configured_min_width_nm)
+        let cell_size = if union.h_strips.is_empty() {
+            config.size.into_dyadic()?
         } else {
-            union.least_piece
+            let least = if configured_min_width_nm != 0 {
+                i128::from(configured_min_width_nm)
+            } else {
+                union.least_piece
+            };
+            config.size.scale_nm(least)?
         };
-        let cell_size = config.size.scale_nm(least)?;
         let most = budget.most_cells();
         mesh::meshed_raw_from_union(
             union,

@@ -70,6 +70,30 @@ pub(crate) struct PieceFeatures {
 }
 
 impl PieceFeatures {
+    pub(super) fn empty(bound: Rect, shapes_count: usize, cuts_count: usize) -> Self {
+        Self {
+            bound,
+            h_bvh: StripBvh::default(),
+            v_bvh: StripBvh::default(),
+            v_clip_edges: BoundaryBvh::default(),
+            h_clip_edges: BoundaryBvh::default(),
+            cut_left_edges: BoundaryBvh::default(),
+            cut_right_edges: BoundaryBvh::default(),
+            cut_bottom_edges: BoundaryBvh::default(),
+            cut_top_edges: BoundaryBvh::default(),
+            v_face_edges: BoundaryBvh::default(),
+            h_face_edges: BoundaryBvh::default(),
+            raw_faces: Vec::new(),
+            concave_bvh: Point2dBvh::default(),
+            pin_bvh: Point2dBvh::default(),
+            pins: Vec::new(),
+            x_crit_int: Vec::new(),
+            y_crit_int: Vec::new(),
+            shapes_count,
+            cuts_count,
+        }
+    }
+
     /// True iff any cut rectangle with `target_level < cur_level` overlaps the
     /// open halo box `(Q ± h_fine * 2^lvl)` without wholly containing `Q`.
     /// Evaluated as four directed cut-edge range queries in worst-case
@@ -669,7 +693,7 @@ pub(crate) fn build_piece_features_with_budgets(
     })
 }
 
-fn validate_aspect(aspect: f64) -> Result<(), Raised> {
+pub(super) fn validate_aspect(aspect: f64) -> Result<(), Raised> {
     if aspect.is_nan() || aspect < 0.0 {
         return Err(Raised::Value(format!("a mesh's aspect of {aspect}")));
     }

@@ -968,6 +968,14 @@ pub(super) struct TrapezoidMap {
 }
 
 impl TrapezoidMap {
+    pub(super) fn trap_count(&self) -> usize {
+        self.traps.len()
+    }
+
+    pub(super) fn portal_count(&self) -> usize {
+        self.portals.len()
+    }
+
     /// Constructs `TrapezoidMap`, compressed `(gx, gy)`, and all four concave
     /// corner families directly from canonical `H_strips` (sorted by `(y0, x0)`)
     /// without allocating any Cartesian occupancy grid.

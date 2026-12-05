@@ -573,6 +573,35 @@ pub(crate) fn build_piece_union(
     rects: &[Rect],
     budget: &mut DiagonalBudget,
 ) -> Result<PieceUnion, Raised> {
+    let mut h_strips = canonical_union_strips(rects, budget)?;
+    if h_strips.is_empty() {
+        let bound = Rect::bounding(rects.iter().copied()).unwrap_or(Rect::new(0, 0, 0, 0));
+        return Ok(PieceUnion {
+            bound,
+            h_strips: Vec::new(),
+            v_strips: Vec::new(),
+            v_edges: Vec::new(),
+            h_edges: Vec::new(),
+            concave: PieceConcaveCorners::default(),
+            least_piece: 0,
+        });
+    }
+    budget.take_steps(
+        sort_step_cost(h_strips.len()).saturating_add(h_strips.len().saturating_mul(2)),
+    )?;
+    h_strips.sort_unstable_by(|a, b| a.y0.cmp(&b.y0).then_with(|| a.x0.cmp(&b.x0)));
+    let bound = Rect::bounding(h_strips.iter().copied()).expect("non-empty h_strips");
+    let min_h = h_strips
+        .iter()
+        .map(|r| i128::from(r.x1) - i128::from(r.x0))
+        .min()
+        .expect("non-empty h_strips");
+    // Verify the vertical sweep's initial scan charge before allocating the
+    // transposed copy of `rects`.
+    let min_v_scan = rects.len().saturating_mul(2);
+    if budget.steps_left < min_v_scan {
+        budget.take_steps(min_v_scan)?;
+    }
     let transposed: Vec<Rect> = rects
         .iter()
         .map(|r| Rect {
@@ -582,30 +611,19 @@ pub(crate) fn build_piece_union(
             y1: r.x1,
         })
         .collect();
-    let mut h_strips = canonical_union_strips(rects, budget)?;
+    let mut v_strips = canonical_union_strips(&transposed, budget)?;
+    drop(transposed);
     budget.take_steps(
-        sort_step_cost(h_strips.len()).saturating_add(h_strips.len().saturating_mul(2)),
+        sort_step_cost(v_strips.len()).saturating_add(v_strips.len().saturating_mul(2)),
     )?;
-    h_strips.sort_unstable_by(|a, b| a.y0.cmp(&b.y0).then_with(|| a.x0.cmp(&b.x0)));
-    let bound = Rect::bounding(h_strips.iter().copied()).expect("a piece has non-empty shapes");
-    let min_h = h_strips
-        .iter()
-        .map(|r| i128::from(r.x1) - i128::from(r.x0))
-        .min()
-        .expect("non-empty h_strips");
-    let v_raw = canonical_union_strips(&transposed, budget)?;
-    let mut v_strips: Vec<Rect> = v_raw
-        .into_iter()
-        .map(|r| Rect {
+    for r in &mut v_strips {
+        *r = Rect {
             x0: r.y0,
             y0: r.x0,
             x1: r.y1,
             y1: r.x1,
-        })
-        .collect();
-    budget.take_steps(
-        sort_step_cost(v_strips.len()).saturating_add(v_strips.len().saturating_mul(2)),
-    )?;
+        };
+    }
     v_strips.sort_unstable_by(|a, b| a.x0.cmp(&b.x0).then_with(|| a.y0.cmp(&b.y0)));
     let min_v = v_strips
         .iter()

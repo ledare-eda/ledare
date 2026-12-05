@@ -3220,24 +3220,65 @@ fn wires_with_budget(
     drawn: &Drawn<'_>,
     op_budget: usize,
 ) -> Result<Vec<Vec<usize>>, Raised> {
+    wires_with_budget_and_remaining(network, ks, drawn, op_budget).map(|(groups, _)| groups)
+}
+
+fn wires_with_budget_and_remaining(
+    network: &Network,
+    ks: &[usize],
+    drawn: &Drawn<'_>,
+    op_budget: usize,
+) -> Result<(Vec<Vec<usize>>, usize), Raised> {
     let mut sets = Sets::default();
     for _ in ks {
         sets.add();
     }
     let sections: Vec<&Section> = ks.iter().map(|&k| &network.sections[k]).collect();
+    let mut ops_left = op_budget;
     if let Some(first) = sections.first() {
         let rects = drawn.rects(&first.layer);
-        let mut ops_left = op_budget;
-        for axis in [Axis::X, Axis::Y] {
-            group_axis_wires(
-                &sections,
+        if sections.len() > 1 {
+            charge_wire_ops(&mut ops_left, sections.len(), &network.net, &first.layer)?;
+            let mut on_x: Vec<AxisSectionEntry> = Vec::new();
+            let mut on_y: Vec<AxisSectionEntry> = Vec::new();
+            for (i, sec) in sections.iter().enumerate() {
+                if let Span::Axis {
+                    axis,
+                    at,
+                    low,
+                    high,
+                } = sec.span
+                    && high > low
+                {
+                    let entry = (i, at, LongCoord::from_f64(at), low, high);
+                    match axis {
+                        Axis::X => on_x.push(entry),
+                        Axis::Y => on_y.push(entry),
+                    }
+                }
+            }
+            let plan_x = plan_axis_sweep(
+                on_x,
                 rects,
-                axis,
-                &mut sets,
+                Axis::X,
                 &mut ops_left,
                 &network.net,
                 &first.layer,
             )?;
+            let plan_y = plan_axis_sweep(
+                on_y,
+                rects,
+                Axis::Y,
+                &mut ops_left,
+                &network.net,
+                &first.layer,
+            )?;
+            if let Some(plan) = plan_x {
+                group_axis_wires(plan, &mut sets);
+            }
+            if let Some(plan) = plan_y {
+                group_axis_wires(plan, &mut sets);
+            }
         }
         // Intersecting or endpoint-sharing diagonal cross-sections cross the
         // same stepped corner neck and belong to one wire.
@@ -3273,9 +3314,10 @@ fn wires_with_budget(
             })
             .push(k);
     }
-    Ok((order.into_iter())
+    let groups = (order.into_iter())
         .map(|r| found.remove(&r).unwrap_or_default())
-        .collect())
+        .collect();
+    Ok((groups, ops_left))
 }
 
 fn charge_wire_ops(
@@ -3371,11 +3413,7 @@ impl WireGapTree {
         qr: usize,
         delta: i32,
         pos: LongCoord,
-        ops_left: &mut usize,
-        net: &str,
-        layer: &str,
-    ) -> Result<(), Raised> {
-        charge_wire_ops(ops_left, 1, net, layer)?;
+    ) {
         if ql <= nl && nr <= qr {
             let old_min = self.min_cov[u];
             let new_min = old_min + delta;
@@ -3388,46 +3426,33 @@ impl WireGapTree {
                 self.min_cov_start[u] = LongCoord::MAX;
                 self.lazy_min_start[u] = Some(LongCoord::MAX);
             }
-            return Ok(());
+            return;
         }
         self.push(u);
         let mid = nl + (nr - nl) / 2;
         if ql < mid {
-            self.update(u * 2, nl, mid, ql, qr, delta, pos, ops_left, net, layer)?;
+            self.update(u * 2, nl, mid, ql, qr, delta, pos);
         }
         if qr > mid {
-            self.update(u * 2 + 1, mid, nr, ql, qr, delta, pos, ops_left, net, layer)?;
+            self.update(u * 2 + 1, mid, nr, ql, qr, delta, pos);
         }
         self.pull(u);
-        Ok(())
     }
 
-    #[allow(clippy::too_many_arguments)]
-    fn range_max(
-        &mut self,
-        u: usize,
-        nl: usize,
-        nr: usize,
-        ql: usize,
-        qr: usize,
-        ops_left: &mut usize,
-        net: &str,
-        layer: &str,
-    ) -> Result<LongCoord, Raised> {
-        charge_wire_ops(ops_left, 1, net, layer)?;
+    fn range_max(&mut self, u: usize, nl: usize, nr: usize, ql: usize, qr: usize) -> LongCoord {
         if ql <= nl && nr <= qr {
-            return Ok(self.min_cov_start[u].max(self.max_pos_start[u]));
+            return self.min_cov_start[u].max(self.max_pos_start[u]);
         }
         self.push(u);
         let mid = nl + (nr - nl) / 2;
         let mut out = LongCoord::MIN;
         if ql < mid {
-            out = out.max(self.range_max(u * 2, nl, mid, ql, qr, ops_left, net, layer)?);
+            out = out.max(self.range_max(u * 2, nl, mid, ql, qr));
         }
         if qr > mid {
-            out = out.max(self.range_max(u * 2 + 1, mid, nr, ql, qr, ops_left, net, layer)?);
+            out = out.max(self.range_max(u * 2 + 1, mid, nr, ql, qr));
         }
-        Ok(out)
+        out
     }
 }
 
@@ -3459,19 +3484,11 @@ impl ParetoStack {
         self.items.last_key_value().map(|(&at, _)| at)
     }
 
-    fn insert_pareto(
-        &mut self,
-        at: LongCoord,
-        span: usize,
-        ops_left: &mut usize,
-        net: &str,
-        layer: &str,
-    ) -> Result<(), Raised> {
-        charge_wire_ops(ops_left, 1, net, layer)?;
+    fn insert_pareto(&mut self, at: LongCoord, span: usize) {
         if let Some((_, &next_span)) = self.items.range(at..).next()
             && next_span <= span
         {
-            return Ok(());
+            return;
         }
         self.items.insert(at, span);
         let mut doomed = Vec::new();
@@ -3482,10 +3499,8 @@ impl ParetoStack {
             doomed.push(prev_at);
         }
         for k in doomed {
-            charge_wire_ops(ops_left, 1, net, layer)?;
             self.items.remove(&k);
         }
-        Ok(())
     }
 }
 
@@ -3500,17 +3515,13 @@ fn query_overhang_bucket(
     m: usize,
     gap_tree: &mut WireGapTree,
     sets: &mut Sets,
-    ops_left: &mut usize,
-    net: &str,
-    layer: &str,
-) -> Result<(), Raised> {
+) {
     let mut matched: Vec<usize> = Vec::new();
     while let Some(&(top_at, st_id)) = bucket.last() {
         if top_at < thresh {
             break;
         }
         bucket.pop_last();
-        charge_wire_ops(ops_left, 1, net, layer)?;
         let st = &mut stacks[st_id];
         let mut hit = false;
         while let Some((&at_j, &span_j)) = st.items.last_key_value() {
@@ -3523,12 +3534,11 @@ fn query_overhang_bucket(
             } else {
                 (node_edge - span_j, node_edge)
             };
-            if gap_tree.range_max(1, 0, m, q0, q1, ops_left, net, layer)? <= at_j {
+            if gap_tree.range_max(1, 0, m, q0, q1) <= at_j {
                 sets.union(section, st.section);
                 hit = true;
                 break;
             }
-            charge_wire_ops(ops_left, 1, net, layer)?;
             st.items.pop_last();
         }
         if hit {
@@ -3536,7 +3546,7 @@ fn query_overhang_bucket(
         }
     }
     if matched.is_empty() {
-        return Ok(());
+        return;
     }
     let mut best_pos = 0usize;
     for i in 1..matched.len() {
@@ -3549,14 +3559,12 @@ fn query_overhang_bucket(
         let small_items = std::mem::take(&mut stacks[small_id].items);
         let big = &mut stacks[big_id];
         for (at_x, span_x) in small_items {
-            big.insert_pareto(at_x, span_x, ops_left, net, layer)?;
+            big.insert_pareto(at_x, span_x);
         }
     }
     if let Some(top_at) = stacks[big_id].top_at() {
-        charge_wire_ops(ops_left, 1, net, layer)?;
         bucket.insert((top_at, big_id));
     }
-    Ok(())
 }
 
 /// Connected-component contained-run stack storing `(high, run_id)` pairs in
@@ -3589,17 +3597,13 @@ fn query_contained_bucket(
     m: usize,
     gap_tree: &mut WireGapTree,
     sets: &mut Sets,
-    ops_left: &mut usize,
-    net: &str,
-    layer: &str,
-) -> Result<(), Raised> {
+) {
     let mut matched: Vec<usize> = Vec::new();
     while let Some(&(min_h, st_id)) = bucket.first() {
         if min_h > hi {
             break;
         }
         bucket.pop_first();
-        charge_wire_ops(ops_left, 1, net, layer)?;
         let st = &mut stacks[st_id];
         let mut hit = false;
         while let Some(&(h_j, run_id)) = st.items.first() {
@@ -3608,12 +3612,11 @@ fn query_contained_bucket(
                 break;
             }
             let run = runs[run_id];
-            if gap_tree.range_max(1, 0, m, run.low, run.high, ops_left, net, layer)? <= run.at {
+            if gap_tree.range_max(1, 0, m, run.low, run.high) <= run.at {
                 sets.union(section, st.section);
                 hit = true;
                 break;
             }
-            charge_wire_ops(ops_left, 1, net, layer)?;
             st.items.pop_first();
         }
         if hit {
@@ -3621,7 +3624,7 @@ fn query_contained_bucket(
         }
     }
     if matched.is_empty() {
-        return Ok(());
+        return;
     }
     let mut best_pos = 0usize;
     for i in 1..matched.len() {
@@ -3634,15 +3637,12 @@ fn query_contained_bucket(
         let small_items = std::mem::take(&mut stacks[small_id].items);
         let big = &mut stacks[big_id];
         for entry in small_items {
-            charge_wire_ops(ops_left, 1, net, layer)?;
             big.items.insert(entry);
         }
     }
     if let Some(min_h) = stacks[big_id].min_high() {
-        charge_wire_ops(ops_left, 1, net, layer)?;
         bucket.insert((min_h, big_id));
     }
-    Ok(())
 }
 
 /// Canonical segment-tree index partitioning strictly earlier active runs into
@@ -3683,17 +3683,7 @@ impl WireSweepIndex {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
-    fn insert_run(
-        &mut self,
-        section: usize,
-        at: LongCoord,
-        low: usize,
-        high: usize,
-        ops_left: &mut usize,
-        net: &str,
-        layer: &str,
-    ) -> Result<(), Raised> {
+    fn insert_run(&mut self, section: usize, at: LongCoord, low: usize, high: usize) {
         let id = self.runs.len();
         self.runs.push(SweepRun {
             section,
@@ -3702,10 +3692,9 @@ impl WireSweepIndex {
             high,
         });
         let m = self.m;
-        self.insert_ancestors_low(1, 0, m, section, low, high, at, id, ops_left, net, layer)?;
-        self.insert_ancestors_high(1, 0, m, section, low, high, at, ops_left, net, layer)?;
-        self.insert_canonical_cover(1, 0, m, low, high, at, id, ops_left, net, layer)?;
-        Ok(())
+        self.insert_ancestors_low(1, 0, m, section, low, high, at, id);
+        self.insert_ancestors_high(1, 0, m, section, low, high, at);
+        self.insert_canonical_cover(1, 0, m, low, high, at, id);
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -3719,25 +3708,20 @@ impl WireSweepIndex {
         high: usize,
         at: LongCoord,
         id: usize,
-        ops_left: &mut usize,
-        net: &str,
-        layer: &str,
-    ) -> Result<(), Raised> {
+    ) {
         loop {
-            charge_wire_ops(ops_left, 1, net, layer)?;
             let cst_id = self.contained_stacks.len();
             self.contained_stacks
                 .push(ContainedStack::singleton(section, high, id));
             self.contained[u].insert((high, cst_id));
             if nr < high {
-                charge_wire_ops(ops_left, 1, net, layer)?;
                 let st_id = self.stacks.len();
                 self.stacks
                     .push(ParetoStack::singleton(section, at, nr - low));
                 self.overhang_right[u].insert((at, st_id));
             }
             if nl + 1 == nr {
-                return Ok(());
+                return;
             }
             let mid = nl + (nr - nl) / 2;
             if low < mid {
@@ -3760,21 +3744,17 @@ impl WireSweepIndex {
         low: usize,
         high: usize,
         at: LongCoord,
-        ops_left: &mut usize,
-        net: &str,
-        layer: &str,
-    ) -> Result<(), Raised> {
+    ) {
         let last = high - 1;
         loop {
             if low < nl {
-                charge_wire_ops(ops_left, 1, net, layer)?;
                 let st_id = self.stacks.len();
                 self.stacks
                     .push(ParetoStack::singleton(section, at, high - nl));
                 self.overhang_left[u].insert((at, st_id));
             }
             if nl + 1 == nr {
-                return Ok(());
+                return;
             }
             let mid = nl + (nr - nl) / 2;
             if last < mid {
@@ -3797,26 +3777,20 @@ impl WireSweepIndex {
         qr: usize,
         at: LongCoord,
         id: usize,
-        ops_left: &mut usize,
-        net: &str,
-        layer: &str,
-    ) -> Result<(), Raised> {
+    ) {
         if ql <= nl && nr <= qr {
-            charge_wire_ops(ops_left, 1, net, layer)?;
             self.covering[u].insert((at, id));
-            return Ok(());
+            return;
         }
         let mid = nl + (nr - nl) / 2;
         if ql < mid {
-            self.insert_canonical_cover(u * 2, nl, mid, ql, qr, at, id, ops_left, net, layer)?;
+            self.insert_canonical_cover(u * 2, nl, mid, ql, qr, at, id);
         }
         if qr > mid {
-            self.insert_canonical_cover(u * 2 + 1, mid, nr, ql, qr, at, id, ops_left, net, layer)?;
+            self.insert_canonical_cover(u * 2 + 1, mid, nr, ql, qr, at, id);
         }
-        Ok(())
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn query_and_union(
         &mut self,
         section: usize,
@@ -3825,20 +3799,15 @@ impl WireSweepIndex {
         gap_tree: &mut WireGapTree,
         sets: &mut Sets,
         canonical: &mut Vec<(usize, usize, usize)>,
-        ops_left: &mut usize,
-        net: &str,
-        layer: &str,
-    ) -> Result<(), Raised> {
+    ) {
         canonical.clear();
         collect_canonical_nodes(1, 0, self.m, li, hi, canonical);
-        self.query_contained(section, hi, canonical, gap_tree, sets, ops_left, net, layer)?;
-        self.query_covering(section, li, hi, gap_tree, sets, ops_left, net, layer)?;
-        self.query_overhang_left(section, li, canonical, gap_tree, sets, ops_left, net, layer)?;
-        self.query_overhang_right(section, hi, canonical, gap_tree, sets, ops_left, net, layer)?;
-        Ok(())
+        self.query_contained(section, hi, canonical, gap_tree, sets);
+        self.query_covering(section, li, hi, gap_tree, sets);
+        self.query_overhang_left(section, li, canonical, gap_tree, sets);
+        self.query_overhang_right(section, hi, canonical, gap_tree, sets);
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn query_contained(
         &mut self,
         section: usize,
@@ -3846,10 +3815,7 @@ impl WireSweepIndex {
         canonical: &[(usize, usize, usize)],
         gap_tree: &mut WireGapTree,
         sets: &mut Sets,
-        ops_left: &mut usize,
-        net: &str,
-        layer: &str,
-    ) -> Result<(), Raised> {
+    ) {
         let m = self.m;
         for &(u, _, _) in canonical {
             query_contained_bucket(
@@ -3861,15 +3827,10 @@ impl WireSweepIndex {
                 m,
                 gap_tree,
                 sets,
-                ops_left,
-                net,
-                layer,
-            )?;
+            );
         }
-        Ok(())
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn query_covering(
         &mut self,
         section: usize,
@@ -3877,12 +3838,9 @@ impl WireSweepIndex {
         hi: usize,
         gap_tree: &mut WireGapTree,
         sets: &mut Sets,
-        ops_left: &mut usize,
-        net: &str,
-        layer: &str,
-    ) -> Result<(), Raised> {
+    ) {
         let m = self.m;
-        let thresh = gap_tree.range_max(1, 0, m, li, hi, ops_left, net, layer)?;
+        let thresh = gap_tree.range_max(1, 0, m, li, hi);
         let (mut u, mut nl, mut nr) = (1usize, 0usize, m);
         loop {
             let mut best: Option<(LongCoord, usize)> = None;
@@ -3891,7 +3849,6 @@ impl WireSweepIndex {
                     break;
                 }
                 self.covering[u].pop_last();
-                charge_wire_ops(ops_left, 1, net, layer)?;
                 let run = self.runs[id];
                 sets.union(section, run.section);
                 if best.is_none() {
@@ -3899,11 +3856,10 @@ impl WireSweepIndex {
                 }
             }
             if let Some(entry) = best {
-                charge_wire_ops(ops_left, 1, net, layer)?;
                 self.covering[u].insert(entry);
             }
             if nl + 1 == nr {
-                return Ok(());
+                return;
             }
             let mid = nl + (nr - nl) / 2;
             if li < mid {
@@ -3916,7 +3872,6 @@ impl WireSweepIndex {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn query_overhang_left(
         &mut self,
         section: usize,
@@ -3924,16 +3879,13 @@ impl WireSweepIndex {
         canonical: &[(usize, usize, usize)],
         gap_tree: &mut WireGapTree,
         sets: &mut Sets,
-        ops_left: &mut usize,
-        net: &str,
-        layer: &str,
-    ) -> Result<(), Raised> {
+    ) {
         let m = self.m;
         for &(u, nl, _) in canonical {
             let thresh = if nl == li {
                 LongCoord::MIN
             } else {
-                gap_tree.range_max(1, 0, m, li, nl, ops_left, net, layer)?
+                gap_tree.range_max(1, 0, m, li, nl)
             };
             query_overhang_bucket(
                 &mut self.overhang_left[u],
@@ -3945,15 +3897,10 @@ impl WireSweepIndex {
                 m,
                 gap_tree,
                 sets,
-                ops_left,
-                net,
-                layer,
-            )?;
+            );
         }
-        Ok(())
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn query_overhang_right(
         &mut self,
         section: usize,
@@ -3961,16 +3908,13 @@ impl WireSweepIndex {
         canonical: &[(usize, usize, usize)],
         gap_tree: &mut WireGapTree,
         sets: &mut Sets,
-        ops_left: &mut usize,
-        net: &str,
-        layer: &str,
-    ) -> Result<(), Raised> {
+    ) {
         let m = self.m;
         for &(u, _, nr) in canonical {
             let thresh = if nr == hi {
                 LongCoord::MIN
             } else {
-                gap_tree.range_max(1, 0, m, nr, hi, ops_left, net, layer)?
+                gap_tree.range_max(1, 0, m, nr, hi)
             };
             query_overhang_bucket(
                 &mut self.overhang_right[u],
@@ -3982,12 +3926,8 @@ impl WireSweepIndex {
                 m,
                 gap_tree,
                 sets,
-                ops_left,
-                net,
-                layer,
-            )?;
+            );
         }
-        Ok(())
     }
 }
 
@@ -4024,39 +3964,25 @@ fn wire_sort_cost(n: usize) -> usize {
 
 type AxisSectionEntry = (usize, f64, LongCoord, i64, i64);
 type AxisRectEvent = (LongCoord, i32, usize, usize);
+type RelevantRect = (LongCoord, LongCoord, i64, i64);
 
-struct AxisSweepData {
+struct AxisSweepPlan {
     on: Vec<AxisSectionEntry>,
     ts: Vec<i64>,
-    events: Vec<AxisRectEvent>,
+    relevant: Vec<RelevantRect>,
 }
 
-/// Prepare sorted axis sections, compressed transverse coordinates, and sorted
-/// rectangle cover events while charging every scan, allocation, and sort
-/// against `ops_left` up front.
-fn prepare_axis_sweep(
-    sections: &[&Section],
+/// Plan one axis's longitudinal sweep, charging every scan, sort, allocation,
+/// and worst-case `O((N + R) log M (log M + log N))` sweep operation from
+/// strictly `D_4`-invariant counts before allocating events or segment trees.
+fn plan_axis_sweep(
+    mut on: Vec<AxisSectionEntry>,
     rects: &[Rect],
     axis: Axis,
     ops_left: &mut usize,
     net: &str,
     layer: &str,
-) -> Result<Option<AxisSweepData>, Raised> {
-    if sections.len() <= 1 {
-        return Ok(None);
-    }
-    charge_wire_ops(ops_left, sections.len(), net, layer)?;
-    let mut on: Vec<AxisSectionEntry> = (0..sections.len())
-        .filter_map(|i| match sections[i].span {
-            Span::Axis {
-                axis: a,
-                at,
-                low,
-                high,
-            } if a == axis && high > low => Some((i, at, LongCoord::from_f64(at), low, high)),
-            _ => None,
-        })
-        .collect();
+) -> Result<Option<AxisSweepPlan>, Raised> {
     if on.len() <= 1 {
         return Ok(None);
     }
@@ -4070,7 +3996,7 @@ fn prepare_axis_sweep(
     let max_at = on[on.len() - 1].2;
     let min_low = on.iter().map(|e| e.3).min().unwrap_or(0);
     let max_high = on.iter().map(|e| e.4).max().unwrap_or(0);
-    let mut relevant: Vec<(LongCoord, LongCoord, i64, i64)> = Vec::new();
+    let mut relevant: Vec<RelevantRect> = Vec::new();
     if min_at < max_at {
         charge_wire_ops(ops_left, rects.len(), net, layer)?;
         for r in rects {
@@ -4118,13 +4044,28 @@ fn prepare_axis_sweep(
     let m = ts.len() - 1;
     let ev_count = relevant.len().saturating_mul(2);
     let log_ts = (usize::BITS - ts.len().max(1).leading_zeros()) as usize;
-    let setup_cost = m
+    let depth = (usize::BITS - m.max(1).leading_zeros()) as usize;
+    let log_n = (usize::BITS - on.len().max(1).leading_zeros()) as usize;
+    let sweep_cost = m
         .saturating_mul(128)
         .saturating_add(wire_sort_cost(ev_count))
         .saturating_add(ev_count.saturating_mul(log_ts))
-        .saturating_add(on.len().saturating_mul(log_ts));
-    charge_wire_ops(ops_left, setup_cost, net, layer)?;
-    let mut events: Vec<AxisRectEvent> = Vec::with_capacity(ev_count);
+        .saturating_add(ev_count.saturating_mul(depth.saturating_mul(4)))
+        .saturating_add(on.len().saturating_mul(log_ts.saturating_mul(2)))
+        .saturating_add(
+            on.len()
+                .saturating_mul(depth)
+                .saturating_mul(depth.saturating_mul(2).saturating_add(log_n)),
+        );
+    charge_wire_ops(ops_left, sweep_cost, net, layer)?;
+    Ok(Some(AxisSweepPlan { on, ts, relevant }))
+}
+
+/// Group all axis-aligned cross-sections in `plan` connected by unbroken
+/// drawn metal across their transverse overlap using a longitudinal sweep.
+fn group_axis_wires(plan: AxisSweepPlan, sets: &mut Sets) {
+    let AxisSweepPlan { on, ts, relevant } = plan;
+    let mut events: Vec<AxisRectEvent> = Vec::with_capacity(relevant.len().saturating_mul(2));
     for &(rl0, rl1, rt0, rt1) in &relevant {
         let j0 = ts.binary_search(&rt0).expect("rect low present");
         let j1 = ts.binary_search(&rt1).expect("rect high present");
@@ -4134,25 +4075,6 @@ fn prepare_axis_sweep(
     // Process rectangle additions (+1) before removals (-1) at equal
     // coordinates so abutting rectangles leave no synthetic zero-cover gap.
     events.sort_unstable_by(|a, b| a.0.cmp(&b.0).then_with(|| b.1.cmp(&a.1)));
-    Ok(Some(AxisSweepData { on, ts, events }))
-}
-
-/// Group all axis-aligned cross-sections along `axis` connected by unbroken
-/// drawn metal across their transverse overlap using a longitudinal sweep.
-fn group_axis_wires(
-    sections: &[&Section],
-    rects: &[Rect],
-    axis: Axis,
-    sets: &mut Sets,
-    ops_left: &mut usize,
-    net: &str,
-    layer: &str,
-) -> Result<(), Raised> {
-    let Some(AxisSweepData { on, ts, events }) =
-        prepare_axis_sweep(sections, rects, axis, ops_left, net, layer)?
-    else {
-        return Ok(());
-    };
     let m = ts.len() - 1;
     let mut gap_tree = WireGapTree::new(m);
     let mut sweep = WireSweepIndex::new(m, on.len());
@@ -4163,7 +4085,7 @@ fn group_axis_wires(
         let at_l = on[sec_idx].2;
         while ev_idx < events.len() && events[ev_idx].0 < at_l {
             let (pos, delta, j0, j1) = events[ev_idx];
-            gap_tree.update(1, 0, m, j0, j1, delta, pos, ops_left, net, layer)?;
+            gap_tree.update(1, 0, m, j0, j1, delta, pos);
             ev_idx += 1;
         }
         let batch_start = sec_idx;
@@ -4187,29 +4109,18 @@ fn group_axis_wires(
         for &(section, _, _, low_i, high_i) in &on[batch_start..sec_idx] {
             let li = ts.binary_search(&low_i).expect("section low present");
             let hi = ts.binary_search(&high_i).expect("section high present");
-            sweep.query_and_union(
-                section,
-                li,
-                hi,
-                &mut gap_tree,
-                sets,
-                &mut canonical,
-                ops_left,
-                net,
-                layer,
-            )?;
+            sweep.query_and_union(section, li, hi, &mut gap_tree, sets, &mut canonical);
             batch_ranges.push((section, li, hi));
         }
         for &(section, li, hi) in &batch_ranges {
-            sweep.insert_run(section, at_l, li, hi, ops_left, net, layer)?;
+            sweep.insert_run(section, at_l, li, hi);
         }
         while ev_idx < events.len() && events[ev_idx].0 == at_l {
             let (pos, delta, j0, j1) = events[ev_idx];
-            gap_tree.update(1, 0, m, j0, j1, delta, pos, ops_left, net, layer)?;
+            gap_tree.update(1, 0, m, j0, j1, delta, pos);
             ev_idx += 1;
         }
     }
-    Ok(())
 }
 
 /// The rectangle between two cross-sections of a run: from line `first` to

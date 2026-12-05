@@ -5981,3 +5981,153 @@ fn over_limit_wire_grouping_handles_many_disjoint_teeth_islands_stubbed_spine_an
         "expected MemoryError charging irrelevant rects, got {irr_err:?}"
     );
 }
+
+#[test]
+fn wire_grouping_budget_is_d4_invariant_under_reflection_and_rotation() {
+    let ax = |axis: Axis, at: f64, low: i64, high: i64| Section {
+        layer: "m1".to_string(),
+        span: Span::Axis {
+            axis,
+            at,
+            low,
+            high,
+        },
+    };
+    let d4_point = |x: i64, y: i64, op: u8| -> (i64, i64) {
+        let (mut x, mut y) = (x, y);
+        if (op & 4) != 0 {
+            x = -x;
+        }
+        for _ in 0..(op & 3) {
+            (x, y) = (-y, x);
+        }
+        (x, y)
+    };
+    let d4_rect = |r: Rect, op: u8| -> Rect {
+        let (x0, y0) = d4_point(r.x0, r.y0, op);
+        let (x1, y1) = d4_point(r.x1, r.y1, op);
+        rect(x0.min(x1), y0.min(y1), x0.max(x1), y0.max(y1))
+    };
+    let d4_section = |s: &Section, op: u8| -> Section {
+        let Span::Axis {
+            axis,
+            at,
+            low,
+            high,
+        } = s.span
+        else {
+            panic!("axis section expected");
+        };
+        let (mut ax_cur, mut at_cur, mut lo_cur, mut hi_cur) = (axis, at, low, high);
+        if (op & 4) != 0 {
+            match ax_cur {
+                Axis::X => at_cur = -at_cur,
+                Axis::Y => (lo_cur, hi_cur) = (-hi_cur, -lo_cur),
+            }
+        }
+        for _ in 0..(op & 3) {
+            // 90-degree CCW rotation: (x, y) -> (-y, x).
+            (ax_cur, at_cur, lo_cur, hi_cur) = match ax_cur {
+                Axis::X => (Axis::Y, at_cur, -hi_cur, -lo_cur),
+                Axis::Y => (Axis::X, -at_cur, lo_cur, hi_cur),
+            };
+        }
+        ax(ax_cur, at_cur, lo_cur, hi_cur)
+    };
+
+    // 1. Redundant rectangle extending past one end of the section span:
+    //    reflecting x -> -x must spend identical operations and refuse at
+    //    the exact same budget.
+    let redundant_rects = [rect(-1, 0, 11, 1), rect(-2, 0, 5, 1)];
+    let redundant_secs = [ax(Axis::X, 0.0, 0, 1), ax(Axis::X, 10.0, 0, 1)];
+
+    // 2. Asymmetric multi-axis fixture mixing X and Y sections of different
+    //    counts plus overlapping and overhanging rectangles.
+    let multi_rects = [
+        rect(-3, 0, 14, 2),
+        rect(-5, 0, 7, 1),
+        rect(2, -4, 6, 12),
+        rect(2, 3, 5, 15),
+    ];
+    let multi_secs = [
+        ax(Axis::X, 0.0, 0, 2),
+        ax(Axis::X, 6.0, 0, 1),
+        ax(Axis::X, 12.0, 0, 2),
+        ax(Axis::Y, 1.0, 2, 6),
+        ax(Axis::Y, 9.0, 2, 5),
+    ];
+
+    for (name, base_rects, base_secs) in [
+        (
+            "redundant_overhang",
+            redundant_rects.as_slice(),
+            redundant_secs.as_slice(),
+        ),
+        (
+            "asymmetric_multi_axis",
+            multi_rects.as_slice(),
+            multi_secs.as_slice(),
+        ),
+    ] {
+        let mut expected_cost = None;
+        let mut expected_groups: Option<Vec<Vec<usize>>> = None;
+        let ks: Vec<usize> = (0..base_secs.len()).collect();
+        for op in 0..8u8 {
+            let shapes: Vec<crate::Shape> = base_rects
+                .iter()
+                .map(|&r| crate::Shape {
+                    layer: "m1".into(),
+                    rect: d4_rect(r, op),
+                    net: "a".into(),
+                })
+                .collect();
+            let cell = Cell {
+                shapes,
+                pins: Vec::new(),
+                faces: Vec::new(),
+            };
+            let net = Network {
+                net: "a".to_string(),
+                shapes: vec![("m1".to_string(), (0..cell.shapes.len()).collect())],
+                sections: base_secs.iter().map(|s| d4_section(s, op)).collect(),
+                ..Default::default()
+            };
+            let drawn = Drawn::of(&net, &cell, &[]);
+            let (mut groups, rem) =
+                wires_with_budget_and_remaining(&net, &ks, &drawn, MOST_WIRE_GROUP_OPS)
+                    .expect("grouping must fit default budget");
+            for g in &mut groups {
+                g.sort_unstable();
+            }
+            groups.sort_unstable();
+            let used = MOST_WIRE_GROUP_OPS - rem;
+            match expected_cost {
+                None => {
+                    expected_cost = Some(used);
+                    expected_groups = Some(groups);
+                }
+                Some(exp) => {
+                    assert_eq!(
+                        used, exp,
+                        "{name}: op cost drifted at D_4 op={op}: got {used}, expected {exp}"
+                    );
+                    assert_eq!(
+                        groups,
+                        *expected_groups.as_ref().unwrap(),
+                        "{name}: grouped components drifted at D_4 op={op}"
+                    );
+                }
+            }
+            assert!(
+                wires_with_budget(&net, &ks, &drawn, used).is_ok(),
+                "{name}: exact budget {used} must succeed at D_4 op={op}"
+            );
+            let err = wires_with_budget(&net, &ks, &drawn, used - 1)
+                .expect_err("budget - 1 must refuse in every D_4 orientation");
+            assert!(
+                matches!(err, Raised::Memory(ref msg) if msg.contains("operation budget")),
+                "{name}: unexpected refusal at D_4 op={op}: {err:?}"
+            );
+        }
+    }
+}

@@ -2995,4 +2995,71 @@ fn attachment_distinguishes_visit_and_contact_budget_refusals() {
         "unexpected pre-check diagnostic: {pre_msg}"
     );
     const { assert!((MOST_ENTRIES / 4 + 1) * 4 > MOST_ENTRIES) };
+
+    // 8. Multi-layer net-wide pre-check refuses guaranteed over-budget face and
+    //    pin attachment totals spread across two populated wire layers even when
+    //    each layer fits its per-layer assignment budget.
+    let two_wire_layers = vec![("m1", vec![0usize]), ("m2", vec![1usize])];
+    let face_m1 = Face {
+        plate: 0,
+        layer: "m1".into(),
+        rect: rect(0, 0, 10, 10),
+        key: 1,
+    };
+    let face_m2 = Face {
+        plate: 1,
+        layer: "m2".into(),
+        rect: rect(0, 0, 10, 10),
+        key: 2,
+    };
+    let mut split_faces: Vec<&Face> = Vec::new();
+    for _ in 0..11 {
+        split_faces.push(&face_m1);
+    }
+    for _ in 0..10 {
+        split_faces.push(&face_m2);
+    }
+    assert!(
+        check_layer_feature_visit_minima("a", &two_wire_layers, &split_faces, &[], 21).is_ok(),
+        "21 total faces across two layers must fit limit=21"
+    );
+    let Err(Raised::Memory(face_net_msg)) =
+        check_layer_feature_visit_minima("a", &two_wire_layers, &split_faces, &[], 20)
+    else {
+        panic!("21 total faces (11 on m1 + 10 on m2) must refuse at limit=20");
+    };
+    assert!(
+        face_net_msg.contains("source attachment")
+            && face_net_msg.contains("layer m2")
+            && face_net_msg.contains("more than 20 visits"),
+        "unexpected multi-layer face pre-check diagnostic: {face_net_msg}"
+    );
+
+    let pin_m2 = Pin {
+        net: "a".into(),
+        layer: "m2".into(),
+        rect: rect(0, 0, 10, 10),
+    };
+    let mut split_pins: Vec<&Pin> = Vec::new();
+    for _ in 0..4 {
+        split_pins.push(&valid_pin);
+    }
+    for _ in 0..4 {
+        split_pins.push(&pin_m2);
+    }
+    assert!(
+        check_layer_feature_visit_minima("a", &two_wire_layers, &[], &split_pins, 24).is_ok(),
+        "8 valid pins across two layers (24 exit visits, 16 per layer) must fit limit=24"
+    );
+    let Err(Raised::Memory(pin_net_msg)) =
+        check_layer_feature_visit_minima("a", &two_wire_layers, &[], &split_pins, 20)
+    else {
+        panic!("8 valid pins (4 on m1 + 4 on m2) must refuse at limit=20");
+    };
+    assert!(
+        pin_net_msg.contains("pin attachment")
+            && pin_net_msg.contains("layer m2")
+            && pin_net_msg.contains("more than 20 visits"),
+        "unexpected multi-layer pin pre-check diagnostic: {pin_net_msg}"
+    );
 }

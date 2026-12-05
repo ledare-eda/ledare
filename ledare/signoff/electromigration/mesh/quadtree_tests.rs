@@ -6565,21 +6565,35 @@ fn diagonal_discovery_budget_is_d4_and_transpose_invariant() {
 
     // 1. T-shape `[1,0,3,2] ∪ [0,2,4,4]`: 2 H-strips vs 3 V-strips, 0 diagonals.
     let t_shape = [rect(1, 0, 3, 2), rect(0, 2, 4, 4)];
-    // 2. Z-bend with visible diagonal and equal strip counts (`|H| == |V| == 2`).
+    // 2. Z-bend `[0,0,4,2] ∪ [2,2,6,4]`: 2 H-strips vs 3 V-strips, 1 diagonal.
     let z_shape = [rect(0, 0, 4, 2), rect(2, 2, 6, 4)];
-    // 3. Asymmetric 3-strip piece with `|H| == |V| == 3` and visible diagonals.
-    let asym_eq = [rect(0, 0, 2, 6), rect(2, 2, 4, 8), rect(4, 4, 8, 6)];
+    // 3. Asymmetric 4/3-strip piece with visible diagonals.
+    let asym_4_3 = [rect(0, 0, 2, 6), rect(2, 2, 4, 8), rect(4, 4, 8, 6)];
+    // 4. Asymmetric equal-strip piece (`|H| == |V| == 3`) exercising equal-strip
+    //    refusal tie-breaking (including tight budget 86).
+    let eq_3 = [rect(0, 0, 3, 1), rect(0, 1, 1, 2), rect(0, 2, 2, 3)];
+    // 5. Equal-strip piece (`|H| == |V| == 3`) with a visible diagonal.
+    let eq_3_diag = [rect(0, 0, 2, 2), rect(1, 1, 3, 3)];
 
-    for (name, base) in [
-        ("t_shape", t_shape.as_slice()),
-        ("z_shape", z_shape.as_slice()),
-        ("asym_eq", asym_eq.as_slice()),
+    for (name, base, expect_equal_strips) in [
+        ("t_shape", t_shape.as_slice(), false),
+        ("z_shape", z_shape.as_slice(), false),
+        ("asym_4_3", asym_4_3.as_slice(), false),
+        ("eq_3", eq_3.as_slice(), true),
+        ("eq_3_diag", eq_3_diag.as_slice(), true),
     ] {
         let mut baseline_steps = None;
         let mut baseline_diag_count = None;
         for op in 0..8 {
             let tr: Vec<Rect> = base.iter().map(|&r| d4_rect(r, op)).collect();
             let union = build_piece_union(&tr, &mut DiagonalBudget::default()).expect("union");
+            if expect_equal_strips {
+                assert_eq!(
+                    union.h_strips.len(),
+                    union.v_strips.len(),
+                    "{name}: expected equal H/V strip counts at op={op}"
+                );
+            }
             let mut b = DiagonalBudget::default();
             let start = b.steps_left;
             let diags = crate::mesh::discovery::find_diagonals_from_union(
@@ -6607,39 +6621,112 @@ fn diagonal_discovery_budget_is_d4_and_transpose_invariant() {
                 }
             }
         }
-        // Tight budget at `used - 1` must refuse in every `D_4` orientation, and
-        // `used` must succeed in every `D_4` orientation.
+        // Every tight budget in `0..=exact` must produce the exact same outcome
+        // (including exact refusal message and remaining counters) across all 8
+        // `D_4` orientations.
         let exact = baseline_steps.unwrap();
-        for op in 0..8 {
-            let tr: Vec<Rect> = base.iter().map(|&r| d4_rect(r, op)).collect();
-            let union = build_piece_union(&tr, &mut DiagonalBudget::default()).expect("union");
-            let mut b_ok = DiagonalBudget {
-                steps_left: exact,
-                ..DiagonalBudget::default()
-            };
-            assert!(
-                crate::mesh::discovery::find_diagonals_from_union(
+        for cap in 0..=exact {
+            let mut baseline_outcome: Option<(Result<usize, String>, usize, usize)> = None;
+            for op in 0..8 {
+                let tr: Vec<Rect> = base.iter().map(|&r| d4_rect(r, op)).collect();
+                let union = build_piece_union(&tr, &mut DiagonalBudget::default()).expect("union");
+                let mut b = DiagonalBudget {
+                    steps_left: cap,
+                    ..DiagonalBudget::default()
+                };
+                let res = crate::mesh::discovery::find_diagonals_from_union(
                     &union,
                     LayerSections::KeepAllDiagonals,
-                    &mut b_ok,
-                )
-                .is_ok(),
-                "{name}: exact budget {exact} refused at op={op}"
-            );
-            let mut b_fail = DiagonalBudget {
-                steps_left: exact.saturating_sub(1),
-                ..DiagonalBudget::default()
-            };
-            assert!(
-                crate::mesh::discovery::find_diagonals_from_union(
-                    &union,
-                    LayerSections::KeepAllDiagonals,
-                    &mut b_fail,
-                )
-                .is_err(),
-                "{name}: budget {} accepted at op={op}",
-                exact.saturating_sub(1)
-            );
+                    &mut b,
+                );
+                let outcome = (
+                    match res {
+                        Ok(d) => Ok(d.len()),
+                        Err(Raised::Memory(msg)) => Err(msg),
+                        Err(other) => panic!("{name}: unexpected error {other:?}"),
+                    },
+                    b.steps_left,
+                    b.raw_diagonals_left,
+                );
+                if cap == exact {
+                    assert!(
+                        outcome.0.is_ok(),
+                        "{name}: exact budget {exact} refused at op={op}: {outcome:?}"
+                    );
+                } else {
+                    assert!(
+                        outcome.0.is_err(),
+                        "{name}: budget {cap} < {exact} accepted at op={op}"
+                    );
+                }
+                match &baseline_outcome {
+                    None => baseline_outcome = Some(outcome),
+                    Some(exp) => assert_eq!(
+                        &outcome, exp,
+                        "{name}: budget={cap} outcome drifted at D_4 op={op}"
+                    ),
+                }
+            }
         }
+    }
+}
+
+#[test]
+fn zero_budget_refuses_before_transpose_and_zero_area_rects_mesh_empty() {
+    // 1. Zero step budget refuses cleanly in both `build_piece_union` and
+    //    `find_diagonals_from_union` on H > V (3 H-strips vs 2 V-strips) and
+    //    H == V shapes.
+    let v_smaller = [rect(0, 0, 2, 4), rect(2, 1, 4, 3)];
+    let mut b0 = DiagonalBudget {
+        steps_left: 0,
+        ..DiagonalBudget::default()
+    };
+    assert!(matches!(
+        build_piece_union(&v_smaller, &mut b0),
+        Err(Raised::Memory(_))
+    ));
+    let union_v_lt_h = build_piece_union(&v_smaller, &mut DiagonalBudget::default()).expect("u");
+    assert!(union_v_lt_h.h_strips.len() > union_v_lt_h.v_strips.len());
+    let mut b1 = DiagonalBudget {
+        steps_left: 0,
+        ..DiagonalBudget::default()
+    };
+    assert!(matches!(
+        crate::mesh::discovery::find_diagonals_from_union(
+            &union_v_lt_h,
+            LayerSections::KeepAllDiagonals,
+            &mut b1,
+        ),
+        Err(Raised::Memory(_))
+    ));
+
+    let eq_3 = [rect(0, 0, 3, 1), rect(0, 1, 1, 2), rect(0, 2, 2, 3)];
+    let union_eq = build_piece_union(&eq_3, &mut DiagonalBudget::default()).expect("eq");
+    assert_eq!(union_eq.h_strips.len(), union_eq.v_strips.len());
+    let mut b2 = DiagonalBudget {
+        steps_left: 0,
+        ..DiagonalBudget::default()
+    };
+    assert!(matches!(
+        crate::mesh::discovery::find_diagonals_from_union(
+            &union_eq,
+            LayerSections::KeepAllDiagonals,
+            &mut b2,
+        ),
+        Err(Raised::Memory(_))
+    ));
+
+    // 2. Zero-width, zero-height, and empty inputs return empty 0-cell meshes
+    //    in standalone `meshed()` while keeping size-before-aspect validation.
+    for degenerate in [vec![rect(0, 0, 0, 10)], vec![rect(0, 0, 10, 0)], Vec::new()] {
+        let m = meshed(&degenerate, MeshSize::UNIT, 3.0, &[], MOST_CELLS)
+            .expect("degenerate or empty input must not panic");
+        assert!(m.cells.is_empty());
+        assert!(m.a.is_empty());
+        assert!(m.sections.is_empty());
+        assert!(matches!(
+            meshed(&degenerate, MeshSize::UNIT, -1.0, &[], MOST_CELLS),
+            Err(Raised::Value(ref msg)) if msg.contains("aspect")
+        ));
     }
 }
