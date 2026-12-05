@@ -370,7 +370,7 @@ mod tests {
     fn simple_fixture_op_golden() -> PlannedSimulation {
         let deck = concat!(
             "* ledare testbench bench_5ef480a7fa57\n",
-            ".options klu\n",
+            ".options klu klu_refine=apply klu_refine_kcl=on\n",
             ".include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/design.ngspice\"\n",
             ".include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.cap_mim.section\"\n",
             ".include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.typical.section\"\n",
@@ -445,13 +445,13 @@ mod tests {
                 ..Default::default()
             }),
             session: MessageField::some(PreparedSession {
-                digest: "34892a4ffb6df576b618ca6fd920ff2188e0c3100c4597b572142ed66fa6c41f"
+                digest: "dc48aff7a2aeef710a96c6431f37c6346e34cf7a8a88a8eef75af2d9fd5f9839"
                     .to_string(),
                 seed: 0,
                 commands: vec!["option reltol=1e-6\nop".to_string()],
                 plot_prefixes: vec!["operating point".to_string()],
                 mismatch_models: false,
-                shared: 640,
+                shared: 675,
                 seams: Vec::new(),
                 estimates: Vec::new(),
                 added: Vec::new(),

@@ -843,18 +843,18 @@ currents {
       terminals: "d"
       terminals: "g"
       terminals: "s"
-      values: -1.5097400667987486e-12
-      values: 0.00022750972254749127
+      values: -1.5097400667505195e-12
+      values: 0.00022750972254687555
       values: -0.0
-      values: -0.0002275097210377513
+      values: -0.00022750972103713547
     }
     devices {
       name: "R1"
       terminals: "a"
       terminals: "b"
       terminals: "body"
-      values: 0.00022750972254242247
-      values: -0.00022750972254241206
+      values: 0.00022750972254687724
+      values: -0.00022750972254687377
       values: -0.0
     }
   }
@@ -921,18 +921,18 @@ currents {
       terminals: "d"
       terminals: "g"
       terminals: "s"
-      values: -1.5097400667987486e-12
-      values: 0.00022750972254749127
+      values: -1.5097400667505195e-12
+      values: 0.00022750972254687555
       values: -0.0
-      values: -0.0002275097210377513
+      values: -0.00022750972103713547
     }
     devices {
       name: "R1"
       terminals: "a"
       terminals: "b"
       terminals: "body"
-      values: 0.00022750972254242247
-      values: -0.00022750972254241206
+      values: 0.00022750972254687724
+      values: -0.00022750972254687377
       values: -0.0
     }
   }

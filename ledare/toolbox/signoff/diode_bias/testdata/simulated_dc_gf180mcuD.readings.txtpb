@@ -787,7 +787,7 @@ voltages {
       terminals: "g"
       terminals: "s"
       values: 0.0
-      values: 0.4892560771720083
+      values: 0.48925607717200903
       values: 1.4849999999999999
       values: 0.0
     }
@@ -798,7 +798,7 @@ voltages {
       terminals: "g"
       terminals: "s"
       values: 2.9699999999999998
-      values: 0.4892560771720083
+      values: 0.48925607717200903
       values: 1.4849999999999999
       values: 2.9699999999999998
     }

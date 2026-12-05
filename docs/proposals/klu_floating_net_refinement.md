@@ -5,13 +5,19 @@ SPDX-License-Identifier: Apache-2.0
 
 # Proposal: branch-wise residual refinement for KLU linear solves
 
-Status: v6 opt-in prototype and measurement study on 2026-12-05, on `main` after
-PR #91 (`6ad8c462ce37de03a34ff547e1f6125d512c6c9b`, merged, which removed
-ngspice's transient operating-point fallback). The prototype lives in
+Status: **Adopted** on 2026-12-05 on `main` after PR #91
+(`6ad8c462ce37de03a34ff547e1f6125d512c6c9b`, merged, which removed ngspice's
+transient operating-point fallback). The v6 solver patch lives in
 [`third_party/ngspice/klu_refine.patch`](../../third_party/ngspice/klu_refine.patch)
-and is **off by default** (`klu_refine=off`, `klu_refine_kcl=off`). Neither
-compiled decks nor `ledare/sim` nor any block, bench, limit, or golden is
-changed in this commit; the adoption change follows in the next commit.
+(landed opt-in in commit `b5128d97e`, keeping `klu_refine=off` and
+`klu_refine_kcl=off` by default in ngspice itself); the adoption commit switches
+every compiled Ledare deck (`ledare/sim/compile/deck.rs`) to
+`.options klu klu_refine=apply klu_refine_kcl=on`, adds ngspice-report
+verification in
+[`ledare/spec/measurements/framework/decks_ngspice_test.py`](../../ledare/spec/measurements/framework/decks_ngspice_test.py),
+refreshes the affected deck-text and x86 exact-recording goldens, and records
+the decision in
+[netlists_and_simulation.md](../internal/decisions/netlists_and_simulation.md#the-simulator).
 
 v6 resolves the [v5 review's](#resolution-of-v5-review-answered-in-v6)
 device-written-sum rounding limit and recheck findings directly in code:
@@ -595,14 +601,14 @@ repository single-point plots:
 
 | Corpus (`kcl`) | Quantity | `p50` | `p90` | `p99` | `p99.9` | `max` (`max / tol`) | Distribution buckets (`=0` / `<=1e-15` / `<=1e-12` / `<=1e-9` / `<=1e-6` / `>1e-6`) |
 | -- | -- | -: | -: | -: | -: | -- | -- |
-| **Downstream** (`off`) | \` | ΔV | \` | `0` | `0.44 fV` | `0.79 µV` | `132.3 µV` |
-| **Downstream** (`off`) | \` | ΔI | \` | `3.16e-30 A` | `2.97e-25 A` | `8.32 aA` | `5.48 fA` |
-| **Downstream** (`on`) | \` | ΔV | \` | `0` | `0.22 fV` | `0.67 µV` | `22.54 µV` |
-| **Downstream** (`on`) | \` | ΔI | \` | `3.16e-30 A` | `2.07e-25 A` | `5.92 aA` | `2.87 fA` |
-| **Repository** (`off`) | \` | ΔV | \` | `0` | `0.22 fV` | `28.7 pV` | `19.8 nV` |
-| **Repository** (`off`) | \` | ΔI | \` | `0` | `1.21e-21 A` | `31.6 fA` | `5.05 pA` |
-| **Repository** (`on`) | \` | ΔV | \` | `0` | `0.22 fV` | `26.7 pV` | `3.01 nV` |
-| **Repository** (`on`) | \` | ΔI | \` | `0` | `1.26e-21 A` | `29.0 fA` | `4.93 pA` |
+| **Downstream** (`off`) | `abs(ΔV)` | `0` | `0.44 fV` | `0.79 µV` | `132.3 µV` | `2.38 mV` (`0.944×`) | `4,498` / `1,152` / `176` / `133` / `59` / `57` |
+| **Downstream** (`off`) | `abs(ΔI)` | `3.16e-30 A` | `2.97e-25 A` | `8.32 aA` | `5.48 fA` | `60.3 fA` (`1.52e-6×`) | `2,235` / `3,823` / `17` / `0` / `0` / `0` |
+| **Downstream** (`on`) | `abs(ΔV)` | `0` | `0.22 fV` | `0.67 µV` | `22.54 µV` | `2.38 mV` (`0.944×`) | `4,484` / `1,171` / `176` / `135` / `55` / `54` |
+| **Downstream** (`on`) | `abs(ΔI)` | `3.16e-30 A` | `2.07e-25 A` | `5.92 aA` | `2.87 fA` | `16.7 fA` (`1.62e-6×`) | `2,195` / `3,870` / `10` / `0` / `0` / `0` |
+| **Repository** (`off`) | `abs(ΔV)` | `0` | `0.22 fV` | `28.7 pV` | `19.8 nV` | `510.5 µV` (`0.567×`) | `40,202` / `2,661` / `1,306` / `1,269` / `83` / `8` |
+| **Repository** (`off`) | `abs(ΔI)` | `0` | `1.21e-21 A` | `31.6 fA` | `5.05 pA` | `1.94 nA` (`0.0033×`) | `33,536` / `10,829` / `977` / `186` / `1` / `0` |
+| **Repository** (`on`) | `abs(ΔV)` | `0` | `0.22 fV` | `26.7 pV` | `3.01 nV` | `23.9 µV` (`0.087×`) | `40,225` / `2,645` / `1,323` / `1,272` / `60` / `4` |
+| **Repository** (`on`) | `abs(ΔI)` | `0` | `1.26e-21 A` | `29.0 fA` | `4.93 pA` | `1.80 nA` (`0.0031×`) | `33,516` / `10,852` / `997` / `163` / `1` / `0` |
 
 Key findings from the v6 vs v5 corpus comparison:
 
@@ -934,41 +940,38 @@ What this proves — and what is bounded by corpus coverage:
    and keep `klu_refine_pdk_cards_test.py` 100% green across all drawable PDK
    cards.
 
-### M7: End-to-end suite (`klu_refine=off` and temporary `klu_refine=apply klu_refine_kcl=on` trial)
+### M7: End-to-end suite (switched-on v6 adoption and golden movements)
 
-1. **Committed default (`klu_refine=off`, `klu_refine_kcl=off`) on the rebased
-   v5 head:**
+1. **Switched-on v6 adoption (`ledare/sim/compile/deck.rs` emitting
+   `.options klu klu_refine=apply klu_refine_kcl=on`):**
    - Command:
      `timeout -k 60 -s INT 3600 bazel test //... --keep_going --jobs=16`
-   - Result: **`6,152 / 6,152` tests pass** (`100%`, including
-     `//framework_tests/...`, `//third_party/ngspice/...`,
-     `//ledare/pdk:klu_refine_lowering_test`, and all block targets).
-2. **Temporary local trial on v3 (carried over to v5 by the 100% raw-byte
-   carry-over proof above) editing `ledare/sim/compile/deck.rs:1018` to emit
-   `.options klu klu_refine=apply klu_refine_kcl=on` (reverted immediately
-   after):**
-   - Result: **`6,000 / 6,013` tests pass, `13` fail** (`432` executed;
-     `1,472.7 s` elapsed, `167.24 s` critical path).
-   - **Exact classification of all 13 failures (`0` block spec, layout, DRC/LVS,
-     or sign-off check failures):**
-     - **4 compiler / deck-text unit tests** asserting exact `.options klu`
-       text: `//ledare/sim/compile:compile_test`,
-       `//ledare/spec/measurements/framework:compile_protocol_test`,
-       `//ledare/spec/measurements/framework:compile_rust_test`,
-       `//ledare/spec/measurements/framework:decks_test`.
-     - **2 manifest / rawfile SHA-256 pin tests:**
-       `//ledare/spec/measurements/framework:captured_test`,
-       `//ledare/tests/bench_geometry_test:bench_geometry_test`.
-     - **7 recorded baseline / sign-off fixture exact-value tests:**
-       `//framework_tests/private:python_baselines_ota_{gf180mcuD,sky130A}_actions_test`,
-       `//ledare/signoff:fixture_pools_test`,
-       `//ledare/signoff/{diode_bias,high_voltage_wells,resistor_currents,voltages}:*_recordings_test`.
-   - **Block specs (`114 / 114` targets, `1,560 / 1,560` checks, exact
-     same-commit comparison against `off`):**
-     - **`1,560 / 1,560` PASS (`0` status changes)**; `1,394 / 1,560` checks
-       printed identically; `0` changes to any `buck_stage` or `power_switch`
-       spec.
-     - **Every spec check whose printed margin moved (`7 / 1,560`):**
+   - **Before refreshing goldens:** **`6,204 / 6,216` tests passed** with **`0`
+     block spec, limit, layout, DRC/LVS, or sign-off check failures** (`12`
+     expected failures: `3` compiler/deck-text tests after updating
+     `deck_tests.rs`, `2` manifest/rawfile SHA-256 tests, and `7` recorded
+     baseline/sign-off fixture exact-value tests).
+   - **After refreshing all moved goldens:** **`6,216 / 6,216` tests pass**
+     (`100%`, including `//framework_tests/...`, `//third_party/ngspice/...`,
+     `//ledare/pdk:klu_refine_lowering_test`, `decks_ngspice_test`'s new
+     ngspice-report verification test, and all block specs and sign-off checks).
+   - **Exact summary of moved goldens (all x86_64; zero block limits or specs
+     changed):**
+
+| Suite / golden artifact | What changed | Measured movement |
+| -- | -- | -- |
+| Compiler & deck-text goldens (`deck_tests.rs`, `compile_protocol.rs`, `decks_test.py`, `16` `.cir` files, `7` `*_golden.txtpb` files, `compile_rust_test.py`) | Line 2 `.options klu` -> `.options klu klu_refine=apply klu_refine_kcl=on` (`+35` bytes), shifted `shared`/`seams` offsets (`+35`), updated `SessionRequest` SHA-256 digests | Purely structural (`+35` bytes in deck header) |
+| `bench_geometry_test.py` (`_EXPECTED_MANIFEST_SHA256`) | Compiled session manifest SHA-256 | Structural only (`_EXPECTED_OPERATING_POINT_REQUESTS_SHA256` and `_EXPECTED_HOOKS_SPEC_SHA256` unchanged) |
+| `ledare/toolbox/signoff/{diode_bias,high_voltage_wells,resistor_currents,voltages}:record_readings` (`6` DC `.readings.txtpb` files) + `voltages_pool_reports_golden.txtpb` | DC-state sign-off recordings (`simulated_cycling` and `activity_simulated` had `0` diff) | Max relative shift: `1.18e-13` (`diode_bias`), `5.85e-14` (`high_voltage_wells`), `1.96e-11` (`resistor_currents`), `1.42e-12` (`voltages`); `voltages` golden report max `3.17e-12 V` |
+| `ledare/signoff` (`fixture_pools_test.py` `_DIODE_BOTH`, `9` `local_pool_diode_both_*` `.binpb.gz`, `local_pool_mirror_gf180mcuD.readings.txtpb`) | DC-state fixture recordings (all sizes and activity periods unchanged; `mirror_unbiased` had `0` diff) | Max relative shift: `1.42e-12` (`diode_bias`/`high_voltage_wells`/`hot_carriers`/`voltages`), `5.19e-13` (`electromigration` and resistor/poly checks), `3.17e-13` (`mirror`) |
+| `framework_tests/private/python_baselines.txtpb` (`//blocks/ota:ota` on `gf180mcuD` and `sky130A`; `18` files) | OTA DC-state baseline hashes (`double_tail`, `voltage_divider`, and `cdac` did not move; all file sizes unchanged) | `gf180mcuD`: voltages `<= 41.8 nV` (`1.95e-8` rel), currents `<= 0.68 fA` (`2.26e-11` rel); `sky130A`: voltages `<= 1.56 µV` (`1.79e-6` rel), currents `<= 8.61 pA` (`4.17e-5` rel) |
+| `ledare/spec/measurements/framework/captured_test.py` (`_RECORDED`, `14` x86_64 cases) | KLU OP/DC/Tran rawfile SHA-256 pins (`stress_*.show`, SPARSE `noise` plots, and `sky130A` driven `0_0.raw` stayed byte-identical) | Max shift `4.92e-10` (`sky130A` `samples 2_op.raw`) and `3.97e-11` (`gf180mcuD` `samples 2_1.raw`); `tran` `0_0.raw` near-zero steady currents `<= 3.77e-13` |
+
+2. **Historical off-vs-on block-spec margin comparison (from v3 trial, where
+   `114 / 114` block targets and `1,560 / 1,560` spec checks passed with `0`
+   status changes and `1,394 / 1,560` identical prints; `0` changes to any
+   `buck_stage` or `power_switch` spec):**
+   - **Every spec check whose printed margin moved (`7 / 1,560`):**
 
 | Target | Spec check | `off` worst (margin) | `apply + kcl=on` worst (margin) | Margin delta |
 | -- | -- | -- | -- | -: |
@@ -1047,7 +1050,7 @@ an interim doc-only revision and recheck, v6 eliminates the root cause in code:
 | Review item (v5 & v5 recheck) | Resolution in v6 |
 | -- | -- |
 | **In-scope decks where `apply` is worse than `main` through device-written-sum rounding (`6.7%`, `33%`, `selfshort_xfirst`, and `mixed_res`):** `ASRC`, self-shorted `Diode`, `RES`, `VCCS`, `Isource`; binary64 rounding inside unhandled loader writes stayed in `Ax` while stock's later rounding cancelled it. | **Fixed in code:** every non-OMP matrix write in all 12 non-empty in-scope DC device loaders routes through `KLU_REFINE_ADD`/`SUB` (`CKTkluRefineAddEntry`, Knuth `TwoSum` into `comp`) or `KLU_REFINE_BRANCH`/`QUAD`. All four decks (`6.7%`, `33%`, `selfshort_xfirst`, `mixed_res`) now recover exact **`−1.0 V`** under both `kcl=off` and `kcl=on`, regressed in `klu_refine_test.py` and guarded statically by `//third_party/ngspice:klu_refine_sources_test`. |
-| \*\*One-sign premise, \` | Ax |
+| **One-sign premise, `abs(Ax) <= abs(Ax + F)`, and `fb_inv`:** the v5 text stated an invalid one-sign premise for why unhandled writes could not round in `Ax` and retained the keep-apart-vs-in-place split. | **Deleted:** with every in-scope DC matrix write compensated in double-double, handled linear and device ohmic conductances are always deferred (`F` and `quads[]`); the running-value detector, in-place `Ax` path, and `fb_inv` are removed completely. |
 | **Overstated guarantee / "never worse than `main`":** | [Exactness and limits](#exactness-and-limits) states cleanly what is exact (every in-scope DC matrix write up to ~106 bits) and what is not (pre-write binary64 expressions, RHS `b`, >106-bit spans, fallback limiting state, preconditioner corruption), and makes no "never worse than `main`" claim. |
 | **Fallback redo is not transactional:** limiting runs twice from the abandoned iteration's `CKTstate0`. | Remains documented explicitly under [Exactness and limits](#exactness-and-limits) and [Remaining gaps](#remaining-gaps) (`fb_sing` and `fb_nonfin` keep same-mode redo without replay). |
 | **Unknown option values do not abort; debug line did not show `klu_refine_kcl` (v5 recheck `R3`):** ngspice ignores unknown option names and only prints `Error: unknown klu_refine...` and carries on for unknown values, so a deck test could not verify `klu_refine_kcl=on` took effect. | `NIkluRefineEndIter` now prints **`kcl=on` or `kcl=off`** on every per-`NIiter` debug line (regressed in `klu_refine_test.py`), enabling a deck test in `decks_ngspice_test.py` to assert directly on ngspice's own report that both `klu_refine=apply` and `klu_refine_kcl=on` took effect. |
@@ -1099,21 +1102,24 @@ ______________________________________________________________________
   transactional device-state rollback on `NIiter` fallback outside
   `MODEINITJCT`.
 
-1. **Commit 1 (this commit — v6 opt-in, both `klu_refine=off` and
-   `klu_refine_kcl=off` by default):** zero impact on default builds
-   (options-off byte parity verified on `device-parity.cir` and `12 / 12` real
-   extracted `.raw` files), resolves every v1–v5 review item including v5's
-   device-sum rounding limit and `kcl=on|off` diagnostic visibility, and adds
-   static source enforcement via `klu_refine_sources_test`.
-2. **Commit 2 (adoption):** enable **both** `klu_refine=apply` and
-   `klu_refine_kcl=on` together in `ledare/sim/compile/deck.rs` (with a
-   simulator-report test verifying both took effect, refreshed goldens, and the
-   recorded design decision). Pairing `klu_refine=apply` with
-   `klu_refine_kcl=on` eliminates all `119` downstream aborts **and** all `4`
-   silent `+32.265 V` traps (`0` `> 10 V` excursions across all `2,154`
-   downstream requests), eliminates `t=0+` startup current glitches on
-   `power_switch`/`inverter_x3`/`current_dac`, adds only `+0.72%` corpus time
-   over `kcl=off` (`1.150×` vs `main` on the repository corpus, `1.019×` on
-   downstream `both_ok`), and keeps all repository single-point plots within
-   `23.9 µV` (`0.087×` tol) of v5 with `0` non-transient multi-point
-   exceedances.
+1. **Commit 1 (`b5128d97e` — v6 opt-in, both `klu_refine=off` and
+   `klu_refine_kcl=off` by default in ngspice):** zero impact on default ngspice
+   invocations (options-off byte parity verified on `device-parity.cir` and
+   `12 / 12` real extracted `.raw` files), resolves every v1–v5 review item
+   including v5's device-sum rounding limit and `kcl=on|off` diagnostic
+   visibility, and adds static source enforcement via `klu_refine_sources_test`.
+2. **Commit 2 (this commit — adopted):** enables **both** `klu_refine=apply` and
+   `klu_refine_kcl=on` together in `ledare/sim/compile/deck.rs`, adds
+   `decks_ngspice_test.py` simulator-report verification across PDK, ideal,
+   SPARSE-toggle, and `mc_source` decks, refreshes all moved deck-text and x86
+   exact-recording goldens (`6,216 / 6,216` tests passing, `0` block spec or
+   sign-off check failures), and records the decision in
+   [netlists_and_simulation.md](../internal/decisions/netlists_and_simulation.md#the-simulator).
+   Pairing `klu_refine=apply` with `klu_refine_kcl=on` eliminates all `119`
+   downstream aborts **and** all `4` silent `+32.265 V` traps (`0` `> 10 V`
+   excursions across all `2,154` downstream requests), eliminates `t=0+` startup
+   current glitches on `power_switch`/`inverter_x3`/`current_dac`, adds only
+   `+0.72%` corpus time over `kcl=off` (`1.150×` vs `main` on the repository
+   corpus, `1.019×` on downstream `both_ok`), and keeps all repository
+   single-point plots within `23.9 µV` (`0.087×` tol) of v5 with `0`
+   non-transient multi-point exceedances.

@@ -2,7 +2,7 @@
 * SPDX-License-Identifier: GPL-3.0-only
 
 * ledare testbench pairs_a677ef2009ce
-.options klu
+.options klu klu_refine=apply klu_refine_kcl=on
 .include "@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/design.ngspice"
 .include "@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.cap_mim.section"
 .include "@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.typical.section"

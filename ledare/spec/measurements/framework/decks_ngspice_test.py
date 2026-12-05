@@ -234,21 +234,22 @@ def _executed(
     return _simulated(planned.request, root)
 
 
-def _printed(request: session_pb2.SessionRequest, pdk: Pdk = _GF) -> str:
-    """What ngspice prints of `request`'s deck, run alone in a directory of
-    its own, with the copy of `pdk`'s models in the deck's placeholder."""
+def _printed_streams(
+    request: session_pb2.SessionRequest, pdk: Pdk | None = _GF
+) -> tuple[str, str]:
+    """What ngspice prints to stdout and stderr for `request`'s deck, run alone
+    in a directory of its own."""
     ngspice, environment = kernel.ngspice()
     with tempfile.TemporaryDirectory() as directory:
         here = Path(directory)
         (here / ".spiceinit").write_text(
             "".join(f"{line}\n" for line in request.spiceinit)
         )
+        deck_text = request.deck.replace(kernel.OUTPUT, directory)
+        if pdk is not None:
+            deck_text = deck_text.replace(kernel.MODELS, str(pdk_lib.models_root(pdk)))
         deck = here / "deck.cir"
-        deck.write_text(
-            request.deck.replace(kernel.MODELS, str(pdk_lib.models_root(pdk))).replace(
-                kernel.OUTPUT, directory
-            )
-        )
+        deck.write_text(deck_text)
         run = subprocess.run(
             [ngspice, "-b", str(deck)],
             capture_output=True,
@@ -258,7 +259,14 @@ def _printed(request: session_pb2.SessionRequest, pdk: Pdk = _GF) -> str:
             timeout=300,
             check=True,
         )
-    return run.stdout + run.stderr
+    return run.stdout, run.stderr
+
+
+def _printed(request: session_pb2.SessionRequest, pdk: Pdk | None = _GF) -> str:
+    """What ngspice prints of `request`'s deck, run alone in a directory of
+    its own, with the copy of `pdk`'s models in the deck's placeholder."""
+    stdout, stderr = _printed_streams(request, pdk)
+    return stdout + stderr
 
 
 class IdealCircuitTest(unittest.TestCase):
@@ -589,6 +597,134 @@ class SolverTest(unittest.TestCase):
         used."""
         printed = _printed(_compiled(_sources(), Simulation((Op(),))).request)
         self.assertIn("Using KLU as Direct Linear Solver", printed)
+
+    def test_ngspice_applies_klu_refine_and_kcl_guard(self) -> None:
+        """ngspice ignores unknown option names and prints an error without
+        aborting for unknown option values, so check ngspice's own report that
+        both `klu_refine=apply` and `klu_refine_kcl=on` took effect on compiled
+        decks — with a PDK, without a PDK, after `option sparse` -> `option klu`
+        toggles (`Noise` and SPARSE `Tran`), and across `mc_source` reloads."""
+        kv_re = re.compile(r"([a-zA-Z0-9_]+)=([^\s]+)")
+
+        def parse_refine_lines(stderr: str) -> list[dict[str, str]]:
+            return [
+                dict(kv_re.findall(line.strip()[len("klu_refine:") :].strip()))
+                for line in stderr.splitlines()
+                if line.strip().startswith("klu_refine:")
+            ]
+
+        def with_debug(
+            request: session_pb2.SessionRequest,
+        ) -> session_pb2.SessionRequest:
+            # Keep the compiled `.options ...` line verbatim; only turn on
+            # `klu_refine_debug` in `.control` (and after `mc_source` reloads)
+            # so ngspice reports what it parsed from `.options`.
+            out_lines: list[str] = []
+            for line in request.deck.splitlines():
+                out_lines.append(line)
+                stripped = line.strip()
+                if stripped == "set filetype=binary" or stripped.startswith(
+                    "mc_source"
+                ):
+                    out_lines.append("option klu_refine_debug")
+            copy = session_pb2.SessionRequest()
+            copy.CopyFrom(request)
+            copy.deck = "\n".join(out_lines) + "\n"
+            return copy
+
+        def check_request(
+            request: session_pb2.SessionRequest,
+            *,
+            pdk: Pdk | None,
+            min_op_lines: int,
+            label: str,
+        ) -> None:
+            with self.subTest(case=label):
+                self.assertEqual(
+                    request.deck.splitlines()[1],
+                    ".options klu klu_refine=apply klu_refine_kcl=on",
+                )
+                # Unmodified deck: quiet stderr, KLU selected, no option error.
+                stdout, stderr = _printed_streams(request, pdk)
+                combined = stdout + stderr
+                self.assertIn("Using KLU as Direct Linear Solver", combined)
+                self.assertNotIn("unknown klu_refine", combined)
+                self.assertNotIn("bad type given", combined)
+                self.assertNotIn("klu_refine:", stderr)
+                # Debug-enabled copy: `.options` line untouched; ngspice itself
+                # reports active refinement with `kcl=on`.
+                d_out, d_err = _printed_streams(with_debug(request), pdk)
+                self.assertNotIn("unknown klu_refine", d_out + d_err)
+                self.assertNotIn("bad type given", d_out + d_err)
+                lines = parse_refine_lines(d_err)
+                self.assertFalse(
+                    any(entry.get("scope") == "off" for entry in lines), d_err
+                )
+                op_lines = [
+                    entry
+                    for entry in lines
+                    if entry.get("mode") == "op"
+                    and entry.get("status") == "ok"
+                    and entry.get("kcl") == "on"
+                    and entry.get("fb_sing") == "0"
+                    and entry.get("fb_nonfin") == "0"
+                ]
+                self.assertGreaterEqual(len(op_lines), min_op_lines, d_err)
+
+        # 1. Ideal-parts deck (no PDK devices instantiated).
+        check_request(
+            _compiled(_sources(), Simulation((Op(),))).request,
+            pdk=_GF,
+            min_op_lines=2,
+            label="ideal_op",
+        )
+
+        # 2. Both pinned PDKs (gf180mcuD and sky130A inverter).
+        check_request(
+            _compiled(
+                _bench(inverter(NoParameters(), _GF), 3.3, 1.65), Simulation((Op(),))
+            ).request,
+            pdk=_GF,
+            min_op_lines=2,
+            label="gf180mcuD_op",
+        )
+        check_request(
+            _compiled(
+                _bench(inverter(NoParameters(), _SKY), 1.8, 0.9),
+                Simulation((Op(),)),
+                condition=Condition(_SKY),
+            ).request,
+            pdk=_SKY,
+            min_op_lines=2,
+            label="sky130A_op",
+        )
+
+        # 3. After `Noise` (`option sparse` -> `option klu`), `Op` keeps both.
+        noise_op_req = _compiled(
+            _rc(), Simulation((Noise("out", "VIN", 1.0, 1e5, 5), Op()))
+        ).request
+        check_request(noise_op_req, pdk=_GF, min_op_lines=2, label="noise_then_op")
+
+        # 4. After SPARSE `Tran` (`option sparse` -> `option klu`), `Op` keeps both.
+        sparse_plan = simulation_proto(
+            Simulation((Tran(_TAU / 20, 5 * _TAU, _TAU / 10), Op()))
+        )
+        sparse_plan.analyses[0].tran.solver = compile_pb2.Tran.SPARSE
+        (sparse_planned,) = measured.compiled(
+            fixture_proto(_rc()), [sparse_plan], _NOMINAL
+        )
+        check_request(
+            sparse_planned.request, pdk=_GF, min_op_lines=2, label="sparse_tran_then_op"
+        )
+
+        # 5. Across `mc_source` multi-seed reloads (both seeds keep both options).
+        mc_req = _compiled(
+            _sources(),
+            Simulation((Op(),)),
+            condition=_sample(1),
+            session_seeds=(1, 2),
+        ).request
+        check_request(mc_req, pdk=_GF, min_op_lines=4, label="mc_source_two_seeds")
 
     def test_ngspice_uses_sparse_for_noise_and_klu_after(self) -> None:
         printed = _printed(

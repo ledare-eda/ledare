@@ -23,50 +23,58 @@ pools {
   readings {
     of: "diode_bias"
     target: "//blocks/ota:ota_gf180mcuD_electromigration_readings"
-    sha256: "3b47919083b779581e5e91e653ec635ec5c4751ad18fdd43a82657c65de1b800"
+    sha256: "5c5b317b6936365902afa872eba06930ed0bac273cc54763917bfc0e795f92ba"
     size: 33814
+    rerecorded: "DC KLU residual refinement and KCL checking moved it (docs/internal/decisions/netlists_and_simulation.md, \"Every deck enables DC KLU residual refinement ...\"): recorded again on x86_64 in pull request #108, with underlying pool OP voltages within 4.18e-08 V (1.95e-08 rel) and currents within 6.76e-16 A (2.26e-11 rel) of main."
   }
   readings {
     of: "electromigration"
     target: "//blocks/ota:ota_gf180mcuD_electromigration_readings"
-    sha256: "1798bfe78099b99adb830bf53151e838da6a67c41eee79fdc25025bc83320353"
+    sha256: "33ac6309bd6b23e13c1c040de8143eaf18ed0755da352ef91b1e15f24df211bb"
     size: 33381
+    rerecorded: "DC KLU residual refinement and KCL checking moved it (docs/internal/decisions/netlists_and_simulation.md, \"Every deck enables DC KLU residual refinement ...\"): recorded again on x86_64 in pull request #108, with underlying pool OP voltages within 4.18e-08 V (1.95e-08 rel) and currents within 6.76e-16 A (2.26e-11 rel) of main."
   }
   readings {
     of: "hot_carriers"
     target: "//blocks/ota:ota_gf180mcuD_electromigration_readings"
-    sha256: "664381e417b06e05123caa88eaf7a5d86ca16892ff901432c9086be7e5cda297"
+    sha256: "4a88e50acc34814cb11aa7b4dd728ced6752ea5ff96cdd397f5a1ab6c2e840f5"
     size: 61048
+    rerecorded: "DC KLU residual refinement and KCL checking moved it (docs/internal/decisions/netlists_and_simulation.md, \"Every deck enables DC KLU residual refinement ...\"): recorded again on x86_64 in pull request #108, with underlying pool OP voltages within 4.18e-08 V (1.95e-08 rel) and currents within 6.76e-16 A (2.26e-11 rel) of main."
   }
   readings {
     of: "narrow_poly"
     target: "//blocks/ota:ota_gf180mcuD_electromigration_readings"
-    sha256: "ce778d8107fe7ae2047e6153ee61eb7941ad5c441808fe9b7ecb33ba2fe17a2a"
+    sha256: "0c8e8a60dcf5249426e565e4fb6a7c43d59117180a3645a434b994f0537a9e81"
     size: 33204
+    rerecorded: "DC KLU residual refinement and KCL checking moved it (docs/internal/decisions/netlists_and_simulation.md, \"Every deck enables DC KLU residual refinement ...\"): recorded again on x86_64 in pull request #108, with underlying pool OP voltages within 4.18e-08 V (1.95e-08 rel) and currents within 6.76e-16 A (2.26e-11 rel) of main."
   }
   readings {
     of: "poly_currents"
     target: "//blocks/ota:ota_gf180mcuD_electromigration_readings"
-    sha256: "ce778d8107fe7ae2047e6153ee61eb7941ad5c441808fe9b7ecb33ba2fe17a2a"
+    sha256: "0c8e8a60dcf5249426e565e4fb6a7c43d59117180a3645a434b994f0537a9e81"
     size: 33204
+    rerecorded: "DC KLU residual refinement and KCL checking moved it (docs/internal/decisions/netlists_and_simulation.md, \"Every deck enables DC KLU residual refinement ...\"): recorded again on x86_64 in pull request #108, with underlying pool OP voltages within 4.18e-08 V (1.95e-08 rel) and currents within 6.76e-16 A (2.26e-11 rel) of main."
   }
   readings {
     of: "resistor_currents"
     target: "//blocks/ota:ota_gf180mcuD_electromigration_readings"
-    sha256: "24ad9170be92d5ce958a917a089129f19b820008a9fd33736f7004737049c943"
+    sha256: "dc7a8ec7c90b1ba325b11f464e82c37ab76830f6a7b275bed727e064c644455c"
     size: 33814
+    rerecorded: "DC KLU residual refinement and KCL checking moved it (docs/internal/decisions/netlists_and_simulation.md, \"Every deck enables DC KLU residual refinement ...\"): recorded again on x86_64 in pull request #108, with underlying pool OP voltages within 4.18e-08 V (1.95e-08 rel) and currents within 6.76e-16 A (2.26e-11 rel) of main."
   }
   readings {
     of: "symmetry"
     target: "//blocks/ota:ota_gf180mcuD_symmetry_readings"
-    sha256: "fec5edb4d96cb6d7c15483a2baae92e43d71d67b6f4c8f5928030630ea78cdf0"
+    sha256: "c8d92f0a8716ee34b558900dd2064e8f8c8429c945a0b84a502f31fa134e879b"
     size: 15339
+    rerecorded: "DC KLU residual refinement and KCL checking moved it (docs/internal/decisions/netlists_and_simulation.md, \"Every deck enables DC KLU residual refinement ...\"): recorded again on x86_64 in pull request #108, with underlying symmetry OP voltages within 4.01e-12 V (4.96e-12 rel) and currents within 1.08e-19 A (3.63e-15 rel) of main."
   }
   readings {
     of: "voltages"
     target: "//blocks/ota:ota_gf180mcuD_electromigration_readings"
-    sha256: "3b47919083b779581e5e91e653ec635ec5c4751ad18fdd43a82657c65de1b800"
+    sha256: "5c5b317b6936365902afa872eba06930ed0bac273cc54763917bfc0e795f92ba"
     size: 33814
+    rerecorded: "DC KLU residual refinement and KCL checking moved it (docs/internal/decisions/netlists_and_simulation.md, \"Every deck enables DC KLU residual refinement ...\"): recorded again on x86_64 in pull request #108, with underlying pool OP voltages within 4.18e-08 V (1.95e-08 rel) and currents within 6.76e-16 A (2.26e-11 rel) of main."
   }
 }
 pools {
@@ -75,62 +83,72 @@ pools {
   readings {
     of: "diode_bias"
     target: "//blocks/ota:ota_sky130A_electromigration_readings"
-    sha256: "c3c4a8f18a2c91dd4c1e3e7adc41a42aaec6441fef28aad662072cb65cec932d"
+    sha256: "e74bb0b1621de288a726f3205c70e808767dcb6d20c7a2694b455d217082dc50"
     size: 33798
+    rerecorded: "DC KLU residual refinement and KCL checking moved it (docs/internal/decisions/netlists_and_simulation.md, \"Every deck enables DC KLU residual refinement ...\"): recorded again on x86_64 in pull request #108, with underlying pool OP voltages within 1.56e-06 V (1.79e-06 rel) and currents within 8.61e-12 A (4.17e-05 rel) of main."
   }
   readings {
     of: "electromigration"
     target: "//blocks/ota:ota_sky130A_electromigration_readings"
-    sha256: "1467440786fb4dd1a8a5dcdfe6b2eec699569d7b47f31aa02db77b29ea287c26"
+    sha256: "00920bbcc404348b105f8d4521855ad2b5d7895f7ae8637da91c91a17d06023b"
     size: 33281
+    rerecorded: "DC KLU residual refinement and KCL checking moved it (docs/internal/decisions/netlists_and_simulation.md, \"Every deck enables DC KLU residual refinement ...\"): recorded again on x86_64 in pull request #108, with underlying pool OP voltages within 1.56e-06 V (1.79e-06 rel) and currents within 8.61e-12 A (4.17e-05 rel) of main."
   }
   readings {
     of: "high_voltage_wells"
     target: "//blocks/ota:ota_sky130A_electromigration_readings"
-    sha256: "c3c4a8f18a2c91dd4c1e3e7adc41a42aaec6441fef28aad662072cb65cec932d"
+    sha256: "e74bb0b1621de288a726f3205c70e808767dcb6d20c7a2694b455d217082dc50"
     size: 33798
+    rerecorded: "DC KLU residual refinement and KCL checking moved it (docs/internal/decisions/netlists_and_simulation.md, \"Every deck enables DC KLU residual refinement ...\"): recorded again on x86_64 in pull request #108, with underlying pool OP voltages within 1.56e-06 V (1.79e-06 rel) and currents within 8.61e-12 A (4.17e-05 rel) of main."
   }
   readings {
     of: "hot_carriers"
     target: "//blocks/ota:ota_sky130A_electromigration_readings"
-    sha256: "f70e2e1923179aa923f095f1e1d2155fb52bd5b656f711cf3fc567689131b751"
+    sha256: "e6d7cdf6ec122a2521b1234787a6e365b302372807e70c366869e52fbd4c16eb"
     size: 60982
+    rerecorded: "DC KLU residual refinement and KCL checking moved it (docs/internal/decisions/netlists_and_simulation.md, \"Every deck enables DC KLU residual refinement ...\"): recorded again on x86_64 in pull request #108, with underlying pool OP voltages within 1.56e-06 V (1.79e-06 rel) and currents within 8.61e-12 A (4.17e-05 rel) of main."
   }
   readings {
     of: "narrow_poly"
     target: "//blocks/ota:ota_sky130A_electromigration_readings"
-    sha256: "75c1d23224f076ecdc3903efadee16d48414ccb6191132dd88526c836901ba24"
+    sha256: "836ae6098fb9b48f79180cde4be693e3f5a3e61ce11e355924b454f8ef4ed3fa"
     size: 33104
+    rerecorded: "DC KLU residual refinement and KCL checking moved it (docs/internal/decisions/netlists_and_simulation.md, \"Every deck enables DC KLU residual refinement ...\"): recorded again on x86_64 in pull request #108, with underlying pool OP voltages within 1.56e-06 V (1.79e-06 rel) and currents within 8.61e-12 A (4.17e-05 rel) of main."
   }
   readings {
     of: "poly_currents"
     target: "//blocks/ota:ota_sky130A_electromigration_readings"
-    sha256: "75c1d23224f076ecdc3903efadee16d48414ccb6191132dd88526c836901ba24"
+    sha256: "836ae6098fb9b48f79180cde4be693e3f5a3e61ce11e355924b454f8ef4ed3fa"
     size: 33104
+    rerecorded: "DC KLU residual refinement and KCL checking moved it (docs/internal/decisions/netlists_and_simulation.md, \"Every deck enables DC KLU residual refinement ...\"): recorded again on x86_64 in pull request #108, with underlying pool OP voltages within 1.56e-06 V (1.79e-06 rel) and currents within 8.61e-12 A (4.17e-05 rel) of main."
   }
   readings {
     of: "preferred_resistor_currents"
     target: "//blocks/ota:ota_sky130A_electromigration_readings"
-    sha256: "ab6d27d7f11e63f7d218ede456c99d4d54a46090b06d46cc449e580ae99f30cb"
+    sha256: "a467b44f8e3f4c6398badad2b827812d097c0bd1e7b3504bf06d48bfc0f5460c"
     size: 33798
+    rerecorded: "DC KLU residual refinement and KCL checking moved it (docs/internal/decisions/netlists_and_simulation.md, \"Every deck enables DC KLU residual refinement ...\"): recorded again on x86_64 in pull request #108, with underlying pool OP voltages within 1.56e-06 V (1.79e-06 rel) and currents within 8.61e-12 A (4.17e-05 rel) of main."
   }
   readings {
     of: "resistor_currents"
     target: "//blocks/ota:ota_sky130A_electromigration_readings"
-    sha256: "ab6d27d7f11e63f7d218ede456c99d4d54a46090b06d46cc449e580ae99f30cb"
+    sha256: "a467b44f8e3f4c6398badad2b827812d097c0bd1e7b3504bf06d48bfc0f5460c"
     size: 33798
+    rerecorded: "DC KLU residual refinement and KCL checking moved it (docs/internal/decisions/netlists_and_simulation.md, \"Every deck enables DC KLU residual refinement ...\"): recorded again on x86_64 in pull request #108, with underlying pool OP voltages within 1.56e-06 V (1.79e-06 rel) and currents within 8.61e-12 A (4.17e-05 rel) of main."
   }
   readings {
     of: "symmetry"
     target: "//blocks/ota:ota_sky130A_symmetry_readings"
-    sha256: "f423fa8de8bdb16938c70e9688ec4a47fdc9704f63a48b881f259f889853e5fe"
+    sha256: "e23f8d379657054a483464a45fd6590ca8f38c464e6dc91ccabd9e5ec713b9c9"
     size: 56957
+    rerecorded: "DC KLU residual refinement and KCL checking moved it (docs/internal/decisions/netlists_and_simulation.md, \"Every deck enables DC KLU residual refinement ...\"): recorded again on x86_64 in pull request #108, with underlying symmetry OP voltages within 1.28e-11 V (1.91e-11 rel) and currents within 1.24e-16 A (2.07e-05 rel) of main."
   }
   readings {
     of: "voltages"
     target: "//blocks/ota:ota_sky130A_electromigration_readings"
-    sha256: "c3c4a8f18a2c91dd4c1e3e7adc41a42aaec6441fef28aad662072cb65cec932d"
+    sha256: "e74bb0b1621de288a726f3205c70e808767dcb6d20c7a2694b455d217082dc50"
     size: 33798
+    rerecorded: "DC KLU residual refinement and KCL checking moved it (docs/internal/decisions/netlists_and_simulation.md, \"Every deck enables DC KLU residual refinement ...\"): recorded again on x86_64 in pull request #108, with underlying pool OP voltages within 1.56e-06 V (1.79e-06 rel) and currents within 8.61e-12 A (4.17e-05 rel) of main."
   }
 }
 pools {

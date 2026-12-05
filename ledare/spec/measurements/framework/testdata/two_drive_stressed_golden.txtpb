@@ -13,7 +13,7 @@ responses {
   planned {
     simulations {
       request {
-        deck: "* ledare testbench tb_2dadec2c5565\n.options klu\n.temp 27.0\n\n.subckt dut a y\nX0 y a a a nfet w=1e-6 l=2.8e-7 sa=3e-7 sb=4.4e-7 ledare_stress=1.0\n.ends\n\n* testbench tb_2dadec2c5565\nXDUT 0 0 dut\nVVIN in 0 DC 0.2\n\n.control\nset filetype=binary\noptran 1 1 1 0 0 0\nsave v(in) i(VVIN)\ndestroy all\noption reltol=1e-3\noption method=trap\ntran 1e-09 1e-08\nwrite @LEDARE_OUTPUT@/0_0.raw all\ndestroy all\nset ledare_status = $sim_status\nset ledare_point = @LEDARE_OUTPUT@/0_op.raw\nset ledare_listed = @LEDARE_OUTPUT@/0_devices.show\noption reltol=1e-3\nop >& ledare_capture.log\nif $sim_status = 0\nwrite $ledare_point all\nset show_exact\nshow m : id vgs vds vbs vth vdsat gm gds gmbs cgg cgs cgd , d : id vd gd cd , b : i v , v : i , i : v , e : i v , g : i v , l : i > $ledare_listed\nunset show_exact\nelse\nlet no_operating_point = 1\nsetscale no_operating_point\nwrite $ledare_point no_operating_point\necho no operating point > $ledare_listed\nend\nset sim_status = $ledare_status\nunset ledare_status ledare_point ledare_listed\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_0.show\n.endc\n.end\n"
+        deck: "* ledare testbench tb_2dadec2c5565\n.options klu klu_refine=apply klu_refine_kcl=on\n.temp 27.0\n\n.subckt dut a y\nX0 y a a a nfet w=1e-6 l=2.8e-7 sa=3e-7 sb=4.4e-7 ledare_stress=1.0\n.ends\n\n* testbench tb_2dadec2c5565\nXDUT 0 0 dut\nVVIN in 0 DC 0.2\n\n.control\nset filetype=binary\noptran 1 1 1 0 0 0\nsave v(in) i(VVIN)\ndestroy all\noption reltol=1e-3\noption method=trap\ntran 1e-09 1e-08\nwrite @LEDARE_OUTPUT@/0_0.raw all\ndestroy all\nset ledare_status = $sim_status\nset ledare_point = @LEDARE_OUTPUT@/0_op.raw\nset ledare_listed = @LEDARE_OUTPUT@/0_devices.show\noption reltol=1e-3\nop >& ledare_capture.log\nif $sim_status = 0\nwrite $ledare_point all\nset show_exact\nshow m : id vgs vds vbs vth vdsat gm gds gmbs cgg cgs cgd , d : id vd gd cd , b : i v , v : i , i : v , e : i v , g : i v , l : i > $ledare_listed\nunset show_exact\nelse\nlet no_operating_point = 1\nsetscale no_operating_point\nwrite $ledare_point no_operating_point\necho no operating point > $ledare_listed\nend\nset sim_status = $ledare_status\nunset ledare_status ledare_point ledare_listed\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_0.show\n.endc\n.end\n"
         outputs {
           name: "0_0.raw"
           plot_prefix: "transient analysis"
@@ -32,7 +32,7 @@ responses {
         }
       }
       session {
-        digest: "4037beb85955feadb3e5789bd9db4e3690382d2265697eb752049d947cfae6b7"
+        digest: "5b82fdcc2ed3098d9315aec49c945871dcc3350f0dd048201c2342c58d3ba8e7"
         commands: "option reltol=1e-3\noption method=trap\ntran 1e-09 1e-08"
         plot_prefixes: "transient analysis"
         read_back: "show"
@@ -40,7 +40,7 @@ responses {
         fingers: 1
       }
       stressed {
-        digest: "4037beb85955feadb3e5789bd9db4e3690382d2265697eb752049d947cfae6b7"
+        digest: "5b82fdcc2ed3098d9315aec49c945871dcc3350f0dd048201c2342c58d3ba8e7"
         modules {
           module: "dut"
           instances: 1
@@ -54,7 +54,7 @@ responses {
     }
     simulations {
       request {
-        deck: "* ledare testbench tb_fc2c858b6b85\n.options klu\n.temp 27.0\n\n.subckt dut a y\nX0 y a a a nfet w=1e-6 l=2.8e-7 sa=3e-7 sb=4.4e-7 ledare_stress=1.0\n.ends\n\n* testbench tb_fc2c858b6b85\nXDUT 0 0 dut\nVVIN in 0 DC 0.8\n\n.control\nset filetype=binary\noptran 1 1 1 0 0 0\nsave v(in) i(VVIN)\ndestroy all\noption reltol=1e-3\noption method=trap\ntran 1e-09 1e-08\nwrite @LEDARE_OUTPUT@/0_0.raw all\ndestroy all\nset ledare_status = $sim_status\nset ledare_point = @LEDARE_OUTPUT@/0_op.raw\nset ledare_listed = @LEDARE_OUTPUT@/0_devices.show\noption reltol=1e-3\nop >& ledare_capture.log\nif $sim_status = 0\nwrite $ledare_point all\nset show_exact\nshow m : id vgs vds vbs vth vdsat gm gds gmbs cgg cgs cgd , d : id vd gd cd , b : i v , v : i , i : v , e : i v , g : i v , l : i > $ledare_listed\nunset show_exact\nelse\nlet no_operating_point = 1\nsetscale no_operating_point\nwrite $ledare_point no_operating_point\necho no operating point > $ledare_listed\nend\nset sim_status = $ledare_status\nunset ledare_status ledare_point ledare_listed\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_0.show\n.endc\n.end\n"
+        deck: "* ledare testbench tb_fc2c858b6b85\n.options klu klu_refine=apply klu_refine_kcl=on\n.temp 27.0\n\n.subckt dut a y\nX0 y a a a nfet w=1e-6 l=2.8e-7 sa=3e-7 sb=4.4e-7 ledare_stress=1.0\n.ends\n\n* testbench tb_fc2c858b6b85\nXDUT 0 0 dut\nVVIN in 0 DC 0.8\n\n.control\nset filetype=binary\noptran 1 1 1 0 0 0\nsave v(in) i(VVIN)\ndestroy all\noption reltol=1e-3\noption method=trap\ntran 1e-09 1e-08\nwrite @LEDARE_OUTPUT@/0_0.raw all\ndestroy all\nset ledare_status = $sim_status\nset ledare_point = @LEDARE_OUTPUT@/0_op.raw\nset ledare_listed = @LEDARE_OUTPUT@/0_devices.show\noption reltol=1e-3\nop >& ledare_capture.log\nif $sim_status = 0\nwrite $ledare_point all\nset show_exact\nshow m : id vgs vds vbs vth vdsat gm gds gmbs cgg cgs cgd , d : id vd gd cd , b : i v , v : i , i : v , e : i v , g : i v , l : i > $ledare_listed\nunset show_exact\nelse\nlet no_operating_point = 1\nsetscale no_operating_point\nwrite $ledare_point no_operating_point\necho no operating point > $ledare_listed\nend\nset sim_status = $ledare_status\nunset ledare_status ledare_point ledare_listed\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_0.show\n.endc\n.end\n"
         outputs {
           name: "0_0.raw"
           plot_prefix: "transient analysis"
@@ -73,7 +73,7 @@ responses {
         }
       }
       session {
-        digest: "aaaab5a72d3b959762faef6b0f85ae13f74f329e97311ca9c923ac299b31f994"
+        digest: "c9ccfe43b3f9af7e874f191e341619f91a68be4e9f37b0bcfb7b25b7739d8935"
         commands: "option reltol=1e-3\noption method=trap\ntran 1e-09 1e-08"
         plot_prefixes: "transient analysis"
         read_back: "show"
@@ -81,7 +81,7 @@ responses {
         fingers: 1
       }
       stressed {
-        digest: "aaaab5a72d3b959762faef6b0f85ae13f74f329e97311ca9c923ac299b31f994"
+        digest: "c9ccfe43b3f9af7e874f191e341619f91a68be4e9f37b0bcfb7b25b7739d8935"
         modules {
           module: "dut"
           instances: 1
