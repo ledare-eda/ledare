@@ -630,7 +630,10 @@ impl<S: Solver + Clone> Constraints<S> {
     /// they make no tie, which `Tied::new` takes of two such edges by as
     /// much, whether or not it joins two classes. The path back is asked
     /// once and kept only where a path kept gives it already
-    /// (`Tied::distance_once`). Otherwise the check of all of the
+    /// (`Tied::distance_once`). Where that search, or growing the paths
+    /// kept, runs past the work that the classes allow between two
+    /// buildings of them, they aren't kept either. Otherwise the check of
+    /// all of the
     /// differences and their classes are found again where next asked,
     /// and a cycle that adds up to more is refused there
     /// (`check_differences`), with the cycle that it finds, as of
@@ -651,12 +654,13 @@ impl<S: Solver + Clone> Constraints<S> {
             return false;
         };
         let (a, b) = (a.to_string(), b.to_string());
-        let back = tied.distance_once(&b, &a, anchored(&a));
+        let Some(back) = tied.distance_once(&b, &a, anchored(&a)) else {
+            return false;
+        };
         if back.is_some_and(|back| back + i128::from(distance) > 0) {
             return false;
         }
-        tied.grow(&a, &b, distance);
-        true
+        tied.grow(&a, &b, distance)
     }
 
     /// `a = b` (`equal`), two differences, each refused as `add` refuses it.

@@ -176,11 +176,9 @@ fn grown_tied_paths_match_paths_found_again() {
             let back = held.get(&(names[b].clone(), names[a].clone())).copied();
             let ties = a == b || back.is_some_and(|back| back + d >= 0);
             hold(&mut held, (a, b, d));
-            if ties {
+            if ties || !tied.grow(&names[a], &names[b], d) {
                 tied = Tied::new(&as_edges(&held));
                 rebuilt += 1;
-            } else {
-                tied.grow(&names[a], &names[b], d);
             }
             let mut out: Adjacency<String> = Ordered::new();
             for ((x, y), &e) in held.iter() {
@@ -204,18 +202,45 @@ fn grown_tied_paths_match_paths_found_again() {
     }
 }
 
+/// `tied` with the edge from `a` to `b` of `distance` added to `edges`, as
+/// `Constraints::add` keeps it: grown where the path back, asked once,
+/// closes no cycle and its work holds out, else found again of the edges;
+/// and whether it was found again.
+fn added(
+    tied: &mut Tied<String>,
+    edges: &mut Vec<(String, String, i64)>,
+    (a, b): (&str, &str),
+    distance: i64,
+) -> bool {
+    edges.push((a.to_string(), b.to_string(), distance));
+    let (a, b) = (a.to_string(), b.to_string());
+    let grown = match tied.distance_once(&b, &a, anchor(&a)) {
+        Some(back) => {
+            assert!(back.is_none_or(|back| back + i128::from(distance) <= 0));
+            tied.grow(&a, &b, distance)
+        }
+        None => false,
+    };
+    if !grown {
+        *tied = Tied::new(edges);
+    }
+    !grown
+}
+
 #[test]
 fn tied_paths_kept_stay_bounded_as_a_chain_grows() {
     // A chain of 1200 edges of -1 into an anchor, each strengthened to 0
-    // from the left, as `Constraints::add` adds it: the path back across
-    // each, asked once, keeps nothing, and the anchor's path, asked after
-    // each, alone is kept. Then each variable asked from and an edge out
-    // of it added: the paths kept, each grown by every edge added, are
-    // dropped past the classes' bound before an edge grows them.
+    // from the left: the path back across each, asked once, keeps
+    // nothing, and the anchor's path, asked after each, alone is kept;
+    // the searches back, each down the rest of the chain, run out of the
+    // work that the classes allow every so often, and the classes are
+    // found again, a few times in all. Then each variable asked from and
+    // an edge out of it added: the paths kept, each grown by every edge
+    // added, are dropped past the classes' bound.
     let count = 1200;
     let names: Vec<String> = (0..=count).map(|i| format!("v{i}")).collect();
     let anchor = &names[count];
-    let edges: Vec<(String, String, i64)> = (0..count)
+    let mut edges: Vec<(String, String, i64)> = (0..count)
         .map(|i| (names[i].clone(), names[i + 1].clone(), -1))
         .collect();
     let mut tied = Tied::new(&edges);
@@ -223,21 +248,26 @@ fn tied_paths_kept_stay_bounded_as_a_chain_grows() {
         tied.distance(&names[0], anchor, true),
         Some(-(count as i128))
     );
+    let mut rebuilt = 0;
     for i in 0..count {
-        let back = tied.distance_once(&names[i + 1], &names[i], false);
-        assert_eq!(back, None, "nothing leads back from v{}", i + 1);
-        tied.grow(&names[i], &names[i + 1], 0);
+        if added(&mut tied, &mut edges, (&names[i], &names[i + 1]), 0) {
+            rebuilt += 1;
+        }
         let left = (count - i - 1) as i128;
         assert_eq!(tied.distance(&names[0], anchor, true), Some(-left));
         assert!(tied.classes.kept() <= count + 1, "{}", tied.classes.kept());
     }
+    assert!(
+        0 < rebuilt && rebuilt < count / 10,
+        "found again {rebuilt} times"
+    );
     let mut dropped = 0;
     for (i, before) in names.iter().enumerate() {
         assert_eq!(tied.distance(before, anchor, false), Some(0), "v{i}");
         let kept = tied.classes.kept();
-        tied.grow(before, &format!("w{i}"), 1);
+        let again = added(&mut tied, &mut edges, (before, &format!("w{i}")), 1);
         let bound = KEPT_PER_CLASS * tied.classes.len() + KEPT_LEAST;
-        if tied.classes.kept() < kept {
+        if again || tied.classes.kept() < kept {
             dropped += 1;
         }
         assert!(kept <= bound + 2 * (count + 1), "{kept} past {bound}");
@@ -247,10 +277,12 @@ fn tied_paths_kept_stay_bounded_as_a_chain_grows() {
 
 #[test]
 fn an_edge_that_would_grow_the_paths_kept_past_the_bound_drops_them() {
-    // 2200 variables, each before a hub, asked from, so that 2200 paths
-    // are kept, and a chain of 2200 more: an edge from the hub into the
-    // chain would grow each path by the whole chain, past the bound, so
-    // it drops them as it is added, and the distances stay the longest.
+    // 2200 variables, each before a hub, asked from, and into the hub
+    // from all of them, so that paths both ways are kept, and a chain of
+    // 2200 more: an edge from the hub into the chain would grow each path
+    // from a variable by the whole chain, past the classes' work, so it
+    // says so and drops every path kept, and the distances stay the
+    // longest.
     let count = 2200;
     let sources: Vec<String> = (0..count).map(|i| format!("s{i}")).collect();
     let chain: Vec<String> = (0..count).map(|i| format!("c{i}")).collect();
@@ -264,14 +296,10 @@ fn an_edge_that_would_grow_the_paths_kept_past_the_bound_drops_them() {
     for source in &sources {
         assert_eq!(tied.distance(source, &hub, false), Some(1));
     }
-    assert_eq!(tied.classes.kept(), 2 * count);
-    tied.grow(&hub, &chain[0], 1);
-    let bound = KEPT_PER_CLASS * tied.classes.len() + KEPT_LEAST;
-    assert!(
-        tied.classes.kept() <= bound,
-        "{} past {bound}",
-        tied.classes.kept()
-    );
+    assert_eq!(tied.distance(&sources[0], &hub, true), Some(1));
+    assert_eq!(tied.classes.kept(), 3 * count + 1);
+    assert!(!tied.grow(&hub, &chain[0], 1), "past the classes' work");
+    assert_eq!(tied.classes.kept(), 0);
     let last = &chain[count - 1];
     assert_eq!(
         tied.distance(&sources[0], last, false),
@@ -281,6 +309,30 @@ fn an_edge_that_would_grow_the_paths_kept_past_the_bound_drops_them() {
         tied.distance(&sources[count - 1], last, true),
         Some(count as i128 + 1)
     );
+}
+
+#[test]
+fn a_search_back_that_would_take_more_than_the_classes_allow_gives_up() {
+    // s before each of 4000 variables, v4000 first, by 2i before vi, and
+    // a chain of them by -1: a search from s relaxes the chain again from
+    // each, quadratically, so the path back from s to a variable apart
+    // from them, asked once, runs out of the classes' work, says so, and
+    // leaves the search's scratch empty for the next.
+    let count = 4000;
+    let names: Vec<String> = (1..=count).map(|i| format!("v{i}")).collect();
+    let mut edges: Vec<(String, String, i64)> = (1..=count)
+        .rev()
+        .map(|i| ("s".to_string(), names[i - 1].clone(), -2 * i as i64))
+        .collect();
+    edges.extend((0..count - 1).map(|i| (names[i].clone(), names[i + 1].clone(), -1)));
+    edges.push(("a".to_string(), "b".to_string(), 1));
+    let mut tied = Tied::new(&edges);
+    let (s, a) = ("s".to_string(), "a".to_string());
+    assert_eq!(tied.distance_once(&s, &a, false), None);
+    assert_eq!(tied.classes.kept(), 0);
+    let last = &names[count - 1];
+    assert_eq!(tied.distance(&s, last, false), Some(-(count as i128) - 1));
+    assert_eq!(tied.distance(&a, &"b".to_string(), false), Some(1));
 }
 
 #[test]

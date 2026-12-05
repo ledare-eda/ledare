@@ -83,14 +83,17 @@ pub fn longest<K: Clone + Eq + Hash>(start: &K, edges: &Adjacency<K>) -> Ordered
 /// make no new tie (`grow`), as `Growing` keeps them, so that a caller that
 /// adds a difference at a time, as the completion states its orders, finds
 /// them again only where one does: an edge back by as much as one held,
-/// which `Constraints::add` tells, and where its tie joins two classes. An
-/// edge added grows every path kept, so where the paths kept hold more
-/// than `KEPT_PER_CLASS` entries for each class and `KEPT_LEAST` more, it
-/// drops them all instead, each found again as asked, as an edge added
-/// dropped them before: paths asked from many variables between edges
-/// added aren't grown, edge after edge, over the whole graph. Between
-/// edges added, as the sides' queries after the solve ask them, every
-/// path asked is kept.
+/// which `Constraints::add` tells, and where its tie joins two classes.
+/// Between two buildings of its classes, the searches of the path back
+/// across each edge added that no path kept gives (`distance_once`) and
+/// the paths kept grown by each (`grow`) take `KEPT_PER_CLASS`
+/// relaxations for each class, and `KEPT_LEAST` more, in all: past that,
+/// it says so, and its caller finds the classes again where next asked, as
+/// it did after every edge added, so that it never does much more between
+/// two of them than finding them again does. And where the paths kept hold
+/// more entries than as many, an edge added drops them, found again as
+/// asked, rather than growing them all; between edges added, as the
+/// sides' queries after the solve ask them, every path asked is kept.
 #[derive(Clone, Debug)]
 pub struct Tied<K> {
     parent: HashMap<K, K>,
@@ -99,10 +102,13 @@ pub struct Tied<K> {
     at: HashMap<K, (K, i128)>,
     // The differences between the classes, by their roots.
     classes: Growing<K>,
+    // The relaxations left to `distance_once` and `grow`.
+    work: usize,
 }
 
-/// The entries of `Tied`'s kept paths for each of its classes, and how
-/// many more, past which it drops them all.
+/// The relaxations, and the entries of `Tied`'s kept paths, for each of its
+/// classes, and how many more: its work between two buildings of its
+/// classes, and the entries past which an edge added drops its paths.
 const KEPT_PER_CLASS: usize = 64;
 const KEPT_LEAST: usize = 1 << 16;
 
@@ -120,6 +126,7 @@ impl<K: Clone + Eq + Hash + Ord> Tied<K> {
             above: HashMap::new(),
             at: HashMap::new(),
             classes: Growing::new(std::iter::empty()),
+            work: 0,
         };
         for ((a, b), &d) in distances.iter() {
             if a < b
@@ -153,26 +160,36 @@ impl<K: Clone + Eq + Hash + Ord> Tied<K> {
                 between.push((p, q, x + i128::from(d) - y));
             }
         }
-        tied.classes.grow_wide(between, usize::MAX);
+        let mut unbounded = usize::MAX;
+        tied.classes.grow_wide(between, &mut unbounded);
+        tied.work = tied.bound();
         tied
+    }
+
+    /// The relaxations, and the entries kept, that its classes allow
+    /// (`bound`).
+    fn bound(&self) -> usize {
+        KEPT_PER_CLASS * self.classes.len() + KEPT_LEAST
     }
 
     /// `b >= a + distance` added (`grow`), which ties no two classes and
     /// closes no cycle that adds up to more than nothing, as its caller
     /// checks: the edge between their classes, which grows each path kept
     /// through it; nothing where the two are of one class, which ties them
-    /// so that it holds already.
-    pub fn grow(&mut self, a: &K, b: &K, distance: i64) {
+    /// so that it holds already. False where growing them takes more
+    /// relaxations than its work has left: its paths are then of no use, and
+    /// its caller finds the classes again.
+    pub fn grow(&mut self, a: &K, b: &K, distance: i64) -> bool {
         let (p, x) = self.at.get(a).cloned().unwrap_or((a.clone(), 0));
         let (q, y) = self.at.get(b).cloned().unwrap_or((b.clone(), 0));
-        if p != q {
-            let bound = KEPT_PER_CLASS * self.classes.len() + KEPT_LEAST;
-            if self.classes.kept() > bound {
-                self.classes.forget();
-            }
-            self.classes
-                .grow_wide([(p, q, x + i128::from(distance) - y)], bound);
+        if p == q {
+            return true;
         }
+        if self.classes.kept() > self.bound() {
+            self.classes.forget();
+        }
+        self.classes
+            .grow_wide([(p, q, x + i128::from(distance) - y)], &mut self.work)
     }
 
     /// The root of `name`'s class and its offset from it, each variable on
@@ -212,16 +229,18 @@ impl<K: Clone + Eq + Hash + Ord> Tied<K> {
     /// `distance`, by a path kept where one gives it, and else by a path
     /// found and not kept (`distance_once`): a caller that asks once, as
     /// `Constraints::add` asks the path back across each edge, keeps no
-    /// path that it won't ask again.
-    pub fn distance_once(&self, before: &K, after: &K, anchor: bool) -> Option<i128> {
+    /// path that it won't ask again. None where the search takes more
+    /// relaxations than its work has left, which its caller takes as not
+    /// knowing, and finds the classes again.
+    pub fn distance_once(&mut self, before: &K, after: &K, anchor: bool) -> Option<Option<i128>> {
         let (p, x) = self.at.get(before).cloned().unwrap_or((before.clone(), 0));
         let (q, y) = self.at.get(after).cloned().unwrap_or((after.clone(), 0));
         if p == q {
-            return Some(y - x);
+            return Some(Some(y - x));
         }
         self.classes
-            .distance_once(&p, &q, anchor)
-            .map(|found| found - x + y)
+            .distance_once(&p, &q, anchor, &mut self.work)
+            .map(|found| found.map(|found| found - x + y))
     }
 }
 
@@ -303,11 +322,12 @@ impl<K: Clone + Eq + Hash> Growing<K> {
     where
         K: 'e,
     {
+        let mut unbounded = usize::MAX;
         self.grow_wide(
             edges
                 .into_iter()
                 .map(|(b, a, d)| (b.clone(), a.clone(), i128::from(d))),
-            usize::MAX,
+            &mut unbounded,
         );
     }
 
@@ -315,8 +335,12 @@ impl<K: Clone + Eq + Hash> Growing<K> {
     /// classes add them up, may pass 64 bits; the paths kept grown by at
     /// most `work` relaxations in all, each edge out of a variable whose
     /// path grew, past which every path kept is dropped instead (`forget`),
-    /// the edges held all the same.
-    fn grow_wide(&mut self, edges: impl IntoIterator<Item = (K, K, i128)>, mut work: usize) {
+    /// the edges held all the same, and false.
+    fn grow_wide(
+        &mut self,
+        edges: impl IntoIterator<Item = (K, K, i128)>,
+        work: &mut usize,
+    ) -> bool {
         let mut grown: Vec<(usize, usize, i128)> = Vec::new();
         for (before, after, distance) in edges {
             let (b, a) = (self.at(&before), self.at(&after));
@@ -339,15 +363,16 @@ impl<K: Clone + Eq + Hash> Growing<K> {
         // grown through one changed edge goes on through the others.
         let mut held = true;
         for paths in self.from.values_mut() {
-            held = held && lengthen(paths, grown.iter().copied(), &self.out, &mut work);
+            held = held && lengthen(paths, grown.iter().copied(), &self.out, work);
         }
         for paths in self.to.values_mut() {
             let changed = grown.iter().map(|&(b, a, d)| (a, b, d));
-            held = held && lengthen(paths, changed, &self.into, &mut work);
+            held = held && lengthen(paths, changed, &self.into, work);
         }
         if !held {
             self.forget();
         }
+        held
     }
 
     /// The longest path from `before` to `after`, as `Tied::distance`
@@ -362,39 +387,49 @@ impl<K: Clone + Eq + Hash> Growing<K> {
         let scratch = &self.scratch;
         if anchor {
             let into = &self.into;
-            let paths = self
-                .to
-                .entry(a)
-                .or_insert_with(|| reached(a, into, &mut scratch.borrow_mut()));
+            let paths = self.to.entry(a).or_insert_with(|| {
+                reached(a, into, &mut scratch.borrow_mut(), None).expect("unbounded")
+            });
             paths.get(&b).copied()
         } else {
             let out = &self.out;
-            let paths = self
-                .from
-                .entry(b)
-                .or_insert_with(|| reached(b, out, &mut scratch.borrow_mut()));
+            let paths = self.from.entry(b).or_insert_with(|| {
+                reached(b, out, &mut scratch.borrow_mut(), None).expect("unbounded")
+            });
             paths.get(&a).copied()
         }
     }
 
     /// `distance`, by a path kept from `before` or into `after`, either,
-    /// and else by one found as `distance` finds it and not kept.
-    fn distance_once(&self, before: &K, after: &K, anchor: bool) -> Option<i128> {
+    /// and else by one found as `distance` finds it, in at most `work`
+    /// relaxations, and not kept; None where it takes more.
+    fn distance_once(
+        &self,
+        before: &K,
+        after: &K,
+        anchor: bool,
+        work: &mut usize,
+    ) -> Option<Option<i128>> {
         let (Some(&b), Some(&a)) = (self.index.get(before), self.index.get(after)) else {
-            return (before == after).then_some(0);
+            return Some((before == after).then_some(0));
         };
         if let Some(paths) = self.from.get(&b) {
-            return paths.get(&a).copied();
+            return Some(paths.get(&a).copied());
         }
         if let Some(paths) = self.to.get(&a) {
-            return paths.get(&b).copied();
+            return Some(paths.get(&b).copied());
         }
         let mut scratch = self.scratch.borrow_mut();
-        if anchor {
-            reached(a, &self.into, &mut scratch).get(&b).copied()
+        let found = if anchor {
+            reached(a, &self.into, &mut scratch, Some(work))?
+                .get(&b)
+                .copied()
         } else {
-            reached(b, &self.out, &mut scratch).get(&a).copied()
-        }
+            reached(b, &self.out, &mut scratch, Some(work))?
+                .get(&a)
+                .copied()
+        };
+        Some(found)
     }
 
     /// How many entries the paths kept hold (`kept`).
@@ -437,11 +472,14 @@ impl<K: Clone + Eq + Hash> Growing<K> {
 /// alone, so that a path of one component doesn't keep the rest. It sets
 /// only the variables that it reaches in `scratch`, and empties them
 /// again, so that a search of a small component costs no more than it.
+/// Each edge relaxed takes one of `work`, where given; None, `scratch`
+/// emptied all the same, where none is left.
 fn reached(
     start: usize,
     edges: &[Vec<(usize, i128)>],
     scratch: &mut Scratch,
-) -> HashMap<usize, i128> {
+    mut work: Option<&mut usize>,
+) -> Option<HashMap<usize, i128>> {
     if scratch.lengths.len() < edges.len() {
         scratch.lengths.resize(edges.len(), None);
         scratch.queued.resize(edges.len(), false);
@@ -455,6 +493,18 @@ fn reached(
         queued[before] = false;
         let base = lengths[before].expect("a queued variable has a path");
         for &(after, distance) in &edges[before] {
+            if let Some(work) = work.as_deref_mut() {
+                let Some(left) = work.checked_sub(1) else {
+                    for at in reached {
+                        lengths[at] = None;
+                    }
+                    for at in queue {
+                        queued[at] = false;
+                    }
+                    return None;
+                };
+                *work = left;
+            }
             let length = base + distance;
             if lengths[after].is_none_or(|known| known < length) {
                 if lengths[after].is_none() {
@@ -468,13 +518,15 @@ fn reached(
             }
         }
     }
-    reached
-        .into_iter()
-        .map(|at| {
-            let length = lengths[at].take().expect("a reached variable has a path");
-            (at, length)
-        })
-        .collect()
+    Some(
+        reached
+            .into_iter()
+            .map(|at| {
+                let length = lengths[at].take().expect("a reached variable has a path");
+                (at, length)
+            })
+            .collect(),
+    )
 }
 
 /// Grows `paths`, the longest paths from one variable along `edges`, by
@@ -683,7 +735,8 @@ pub fn least_holding(
         let (before, after, distance) = edges[k];
         adjacency[after].push((before, -i128::from(distance)));
     }
-    let paths = reached(zero, &adjacency, &mut Scratch::default());
+    let paths =
+        reached(zero, &adjacency, &mut Scratch::default(), None).expect("a search without a bound");
     (0..variables).map(|v| paths.get(&v).copied()).collect()
 }
 

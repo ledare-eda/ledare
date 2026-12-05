@@ -4315,16 +4315,20 @@ then grow by it (`Constraints::still_checked`, `Tied::grow`). One that could
 close such a cycle, or that makes a tie, an edge back by as much as one held,
 drops the check and the classes, which are found again, on all of the
 differences, where next asked, so that the conflict is the cycle that the whole
-check finds. Where they hold more entries than a bound of the classes' count, an
-edge added drops the paths kept, found again as asked, rather than growing them
-all; queries that add no edge, as the sides' after the solve, keep every path
-that they ask. *Rejected:* the check and the classes' paths found again after
-every difference added (on the 8-bit `blocks/cdac`, the decide pass's completion
-took 25 to 37 s so, as the machine's load varied, and takes 3 to 7 s with the
-paths kept). The predecessors are those that all its passes, one per variable,
-would leave, as `draw` turns the orders that a conflict names and another cycle
-could draw another layout: the check stops once its passes repeat, with a period
-of up to 32 passes, where the rest would change no predecessor
+check finds. The searches back and the paths' growth between two buildings of
+the classes take at most a bound of the classes' count of relaxations, past
+which the check and the classes are found again where next asked, as after every
+difference before, so that no run of additions costs much more than finding them
+again does; and where the paths kept hold more entries than that bound, an edge
+added drops them, found again as asked, rather than growing them all. Queries
+that add no edge, as the sides' after the solve, keep every path that they ask.
+*Rejected:* the check and the classes' paths found again after every difference
+added (on the 8-bit `blocks/cdac`, the decide pass's completion took 25 to 37 s
+so, as the machine's load varied, and takes 3 to 7 s with the paths kept). The
+predecessors are those that all its passes, one per variable, would leave, as
+`draw` turns the orders that a conflict names and another cycle could draw
+another layout: the check stops once its passes repeat, with a period of up to
+32 passes, where the rest would change no predecessor
 (`differences::positive_cycle`). A period whose passes repeat but some margin of
 which changes its sign by the last pass is taken only once none does, and isn't
 tried again, nor its multiples, before the pass at which the first does, which
