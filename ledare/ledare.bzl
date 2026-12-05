@@ -4073,7 +4073,7 @@ _layout_reference = rule(
     },
 )
 
-def _spec_check(name, block, schematic, pdk, shard_count, layout = None, extraction = None, lvs = None, process_libraries = [], test_tags = [], stages = DEFAULT_STAGES, tests = []):
+def _spec_check(name, block, schematic, pdk, shard_count, layout = None, extraction = None, lvs = None, process_libraries = [], test_tags = [], stages = DEFAULT_STAGES, tests = [], layout_manual = False):
     """A check of `block` against its spec on `pdk`: its reports and its tests.
 
     Its simulations and its reports come from the block's LedareBlockInfo at
@@ -4119,6 +4119,10 @@ def _spec_check(name, block, schematic, pdk, shard_count, layout = None, extract
         rounds are declared by (`spec_pool`).
       tests: The tests that it plans and reports alone, `test_<name>`, or
         none of a check of every test (`spec_simulations`' `tests`).
+      layout_manual: Whether the variant's layout cannot be drawn by design
+        (`_block_checks`' `layout_manual`), tagging its post-layout spec
+        pool `no-pool-gate` beside `manual` so `pool_gate` skips it; refused
+        before layout.
 
     Returns:
       The label of its reports, `<name>_report`.
@@ -4129,7 +4133,9 @@ def _spec_check(name, block, schematic, pdk, shard_count, layout = None, extract
     # before layout (`rules_for_tests.spec_check_report`).
     if layout and not extraction:
         fail("%s: a block's spec check before layout reads none of its layout, so it takes no `layout` (%s) without `extraction` (decisions/specs.md, \"A spec check before layout reads none of the block's layout, ...\")" % (name, layout))
-    report = _spec_check_report(name, block, schematic, pdk, shard_count, layout, extraction, lvs, process_libraries, test_tags, stages, tests)
+    if layout_manual and not extraction:
+        fail("%s: layout_manual tags only a post-layout spec check's pool, not a check before layout" % name)
+    report = _spec_check_report(name, block, schematic, pdk, shard_count, layout, extraction, lvs, process_libraries, test_tags, stages, tests, layout_manual = layout_manual)
     _spec_arguments(
         name = name + "_arguments",
         testonly = True,
@@ -4154,7 +4160,7 @@ def _spec_check(name, block, schematic, pdk, shard_count, layout = None, extract
     )
     return report
 
-def _spec_check_report(name, block, schematic, pdk, shard_count, layout = None, extraction = None, lvs = None, process_libraries = [], test_tags = [], stages = DEFAULT_STAGES, tests = [], dut_module = "ledare.spec.dut.dut", dut_deps = []):
+def _spec_check_report(name, block, schematic, pdk, shard_count, layout = None, extraction = None, lvs = None, process_libraries = [], test_tags = [], stages = DEFAULT_STAGES, tests = [], dut_module = "ledare.spec.dut.dut", dut_deps = [], layout_manual = False):
     """A spec check's simulations and reports, without the spec test.
 
     With the reports, their own test, `<name>_report_text_test`, which holds
@@ -4172,6 +4178,8 @@ def _spec_check_report(name, block, schematic, pdk, shard_count, layout = None, 
     that need them, which a block's own check before layout leaves to the
     check after layout (`spec_cells`).
     """
+    if layout_manual and not extraction:
+        fail("%s: layout_manual tags only a post-layout spec check's pool, not a check before layout" % name)
 
     # The program that writes what only Python builds of the block
     # (ledare/spec/dut), for the runner's planning and reports, which the
@@ -4211,7 +4219,7 @@ def _spec_check_report(name, block, schematic, pdk, shard_count, layout = None, 
         layout = layout,
         extraction = extraction,
         lvs = lvs,
-        tags = ["manual"],
+        tags = ["manual", "no-pool-gate"] if layout_manual else ["manual"],
         visibility = _package_default(),
         # Only where they are set, so that every other check's targets
         # state what they did.
@@ -8951,7 +8959,7 @@ def _estimate_reasons(ctx, info, pdks, reader, path = None):
             files.append(found)
     return struct(args = args, files = files)
 
-def _layout_checks(name, block, pdk, test_tags = []):
+def _layout_checks(name, block, pdk, test_tags = [], layout_manual = False):
     """The sign-off, symmetry and matching checks of a layout, and the pool's.
 
     The pool's checks are the electromigration check and those that read
@@ -8977,6 +8985,10 @@ def _layout_checks(name, block, pdk, test_tags = []):
       pdk: The process, one of the block's.
       test_tags: What its tests are tagged beside their checks' tags
         (`_block_checks`).
+      layout_manual: Whether the variant's layout cannot be drawn by design
+        (`_block_checks`' `layout_manual`), tagging its layout-reading
+        simulation pools `no-pool-gate` beside `manual` so `pool_gate`
+        skips them.
     """
 
     # Private to the package, as the layout's targets are (`_layout_targets`).
@@ -8984,6 +8996,7 @@ def _layout_checks(name, block, pdk, test_tags = []):
     layout = ":" + name + "_layout"
     extraction = ":" + name + "_extraction"
     readings = name + "_electromigration_readings"
+    pool_tags = ["manual", "no-pool-gate"] if layout_manual else ["manual"]
 
     # The block's sign-off reports on the PDK: a run of each tool that the
     # PDK's list names, DRC's two actions, the sign-off program's of the
@@ -9045,7 +9058,7 @@ def _layout_checks(name, block, pdk, test_tags = []):
         block = block,
         layout = layout,
         extraction = extraction,
-        tags = ["manual"],
+        tags = pool_tags,
         visibility = private,
     )
     _symmetry_readings(
@@ -9156,7 +9169,7 @@ def _layout_checks(name, block, pdk, test_tags = []):
         answers = ":%s_pool_answers" % name,
         block = block,
         layout = layout,
-        tags = ["manual"],
+        tags = pool_tags,
         visibility = private,
     )
 
@@ -9197,7 +9210,7 @@ def _layout_checks(name, block, pdk, test_tags = []):
         answers = ":%s_pool_answers" % name,
         block = block,
         layout = layout,
-        tags = ["manual"],
+        tags = pool_tags,
         visibility = private,
     )
 
@@ -9890,10 +9903,12 @@ def _block_checks(
       layout_manual: Whether every target that reads its drawn layout is
         `manual`, as its tests are, its layout's build targets and its
         tables' binaries, which then have no launcher, so that no wildcard
-        builds them: of a test's sweep's variant whose layout can't be drawn
-        (`rules_for_tests.sweep`'s `layout_manual`), whose spec check before
-        layout a test holds to build and pass all the same; with `manual`
-        and `drawn`.
+        builds them, and whether the simulation pools that read its drawn
+        layout carry `no-pool-gate` beside `manual` so `pool_gate` skips
+        them while leaving its spec pool before layout listed: of a test's
+        sweep's variant whose layout can't be drawn (`rules_for_tests.sweep`'s
+        `layout_manual`), whose spec check before layout a test holds to
+        build and pass all the same; with `manual` and `drawn`.
     """
 
     # What its tests are tagged beside each one's check's tag.
@@ -10275,6 +10290,7 @@ def _block_checks(
             block = block,
             pdk = pdk,
             test_tags = test_tags,
+            layout_manual = layout_manual,
         )
 
         # Ledare's own invariant reports (`_OWN_REPORT_CHECKS`) by their
@@ -10304,6 +10320,7 @@ def _block_checks(
                 test_tags = test_tags,
                 stages = stages,
                 tests = tests,
+                layout_manual = layout_manual,
             ))
             signoff_reports[pdk + "|postlayout"] = reports[-1]
 
