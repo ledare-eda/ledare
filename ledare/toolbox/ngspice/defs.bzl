@@ -4,6 +4,7 @@
 """Configured ngspice simulator macro for PDK packages."""
 
 load("//ledare:pdk.bzl", "ledare_simulator")
+load("//ledare/toolbox/ngspice/facts:facts.bzl", "ngspice_simulator_facts")
 
 visibility("public")
 
@@ -20,6 +21,11 @@ def ngspice_simulator(
         **kwargs):
     """Declares the toolbox ngspice simulator (`kind = "ngspice"`).
 
+    Beside it, `<name>_facts`, what Ledare's planning reads of the
+    simulator (`ledare.SimulatorFacts`, ledare/pdk/simulator_facts.proto),
+    which an action writes of `config`, so that each fact is stated once,
+    in the configuration, and which the simulator takes as its `facts`.
+
     Args:
       name: The simulator's target name.
       models: Directory target of Ledare's ordinary copy of the PDK's models.
@@ -34,8 +40,16 @@ def ngspice_simulator(
       compile: The deck compiler executable.
       merge: The stage merge executable.
       solve: The solver kernel executable.
-      **kwargs: Passed to `ledare_simulator`.
+      **kwargs: Passed to `ledare_simulator`; its `visibility`, `testonly`
+        and `tags` to `<name>_facts` too.
     """
+    ngspice_simulator_facts(
+        name = name + "_facts",
+        config = config,
+        tags = kwargs.get("tags"),
+        testonly = kwargs.get("testonly"),
+        visibility = kwargs.get("visibility"),
+    )
     ledare_simulator(
         name = name,
         kind = "ngspice",
@@ -46,6 +60,7 @@ def ngspice_simulator(
         mismatch_models = mismatch_models,
         cell_devices = cell_devices,
         config = config,
+        facts = ":" + name + "_facts",
         estimates = estimates,
         **kwargs
     )

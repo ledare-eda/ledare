@@ -389,8 +389,12 @@ fn run(given: &BTreeMap<&'static str, OsString>) -> Result<(), Stop> {
         estimated_squares,
         own_fill,
     };
-    let message =
+    let mut message =
         extraction_cards::message(&extracted.spice, &found, ports.as_deref()).map_err(malformed)?;
+    // Each passive's size in nanometres, which its readers take in place of
+    // its parameters in the netlists' unit of length, and which its text
+    // doesn't hold.
+    extraction::sizes::sized(&mut message, &pdk, simulation.length_unit_m);
     let text = extraction_cards::text(&message).map_err(malformed)?;
     eda::write_text(&extracted.netlist, &text)?;
     extract::connected(&extracted.spice, &gds, &extracted.netlist)

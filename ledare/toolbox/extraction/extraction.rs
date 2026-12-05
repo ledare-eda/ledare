@@ -10,7 +10,9 @@
 //! names (`named`) and each transistor's diffusion (`diffusions`, of
 //! `regions`), the same netlist as extraction.py's `extract_parasitics`
 //! wrote, whose marks are the fields of the extraction's typed result
-//! (`extract::Found`; ledare/circuit/extraction_cards.rs writes them).
+//! (`extract::Found`; ledare/circuit/extraction_cards.rs writes them); and
+//! each extracted passive's size in nanometres on the typed result
+//! (`sizes`).
 
 pub mod diffusions;
 pub mod extract;
@@ -19,6 +21,7 @@ pub mod floating;
 pub mod named;
 pub mod readers;
 pub mod regions;
+pub mod sizes;
 
 #[cfg(test)]
 mod flat_tests;

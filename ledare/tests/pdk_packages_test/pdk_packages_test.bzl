@@ -1373,6 +1373,7 @@ def _pdk_simulator_agreement_impl(ctx):
         _check_eq(errors, "simulator.cell_devices", ctx.file.expected_cell_devices.short_path, sim.cell_devices.short_path if sim.cell_devices else None)
         _check_eq(errors, "PdkInfo.cell_devices", sim.cell_devices, info.cell_devices)
         _check_eq(errors, "simulator.config", ctx.file.expected_config.short_path, sim.config.short_path if sim.config else None)
+        _check_eq(errors, "simulator.facts", ctx.file.expected_facts.short_path, sim.facts.short_path if sim.facts else None)
         _check_eq(errors, "simulator.estimates", sorted(ctx.attr.expected_simulator_estimates), [e.name for e in sim.estimates])
         _check_eq(errors, "PdkInfo.estimates", sorted(ctx.attr.expected_all_estimates), [e.name for e in info.estimates])
         _check_eq(errors, "PdkInfo.stress_coefficients", sorted(ctx.attr.expected_stress_estimates), sorted(info.stress_coefficients.keys()))
@@ -1392,6 +1393,7 @@ pdk_simulator_agreement_test = analysistest.make(
         "expected_all_estimates": attr.string_list(mandatory = True),
         "expected_cell_devices": attr.label(allow_single_file = True, mandatory = True),
         "expected_config": attr.label(allow_single_file = True, mandatory = True),
+        "expected_facts": attr.label(allow_single_file = True, mandatory = True),
         "expected_mismatch_models": attr.label(allow_single_file = True, mandatory = True),
         "expected_models": attr.label(allow_single_file = True, mandatory = True),
         "expected_simulator_estimates": attr.string_list(mandatory = True),
@@ -1524,6 +1526,11 @@ def _simulator_txtpb_compiled_impl(ctx):
         asserts.equals(env, "binpb", sim.config.extension, "txtpb config must compile to .binpb")
         writers = [a for a in analysistest.target_actions(env) if sim.config in a.outputs.to_list()]
         asserts.equals(env, 1, len(writers), "expected one action compiling config")
+    asserts.true(env, sim.facts != None, "facts must be set")
+    if sim.facts != None:
+        asserts.equals(env, "binpb", sim.facts.extension, "txtpb facts must compile to .binpb")
+        writers = [a for a in analysistest.target_actions(env) if sim.facts in a.outputs.to_list()]
+        asserts.equals(env, 1, len(writers), "expected one action compiling facts")
     return analysistest.end(env)
 
 simulator_txtpb_compiled_test = analysistest.make(_simulator_txtpb_compiled_impl)

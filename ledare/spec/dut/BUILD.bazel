@@ -31,6 +31,7 @@ proto_library(
         "//ledare/circuit:circuit_proto",
         "//ledare/pdk:pdk_proto",
         "//ledare/pdk:simulation_proto",
+        "//ledare/pdk:simulator_facts_proto",
         "//ledare/quantity:quantity_proto",
         "//ledare/sim/compile:compile_proto",
         "//ledare/spec:spec_report_proto",

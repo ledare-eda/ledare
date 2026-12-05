@@ -23,6 +23,7 @@ package ledare.dut;
 import "ledare/circuit/circuit.proto";
 import "ledare/pdk/pdk.proto";
 import "ledare/pdk/simulation.proto";
+import "ledare/pdk/simulator_facts.proto";
 import "ledare/quantity/quantity.proto";
 import "ledare/sim/compile/compile.proto";
 import "ledare/spec/spec_report.proto";
@@ -102,9 +103,13 @@ message BlockUnderTest {
   // The PDK's simulator's configuration (ledare/pdk/simulation.proto,
   // `PdkInfo.simulator.config`), which the descriptor held until step 4 of
   // proposals/pdk_packages.md, as `pdk` the descriptor: the runner reads
-  // the cells whose mismatch the models draw and the parameters of an
-  // extracted MOSFET's card of it.
+  // the parameters of an extracted MOSFET's card of it.
   ledare.Simulation simulation = 16;
+  // What Ledare's planning reads of the PDK's simulator
+  // (ledare/pdk/simulator_facts.proto, `PdkInfo.simulator.facts`): the
+  // runner's report reads the cells whose mismatch its models add, with
+  // their coefficients (`record_chosen`).
+  ledare.SimulatorFacts facts = 17;
 }
 
 // The capacitance coupled into a net, by each aggressor's net.
