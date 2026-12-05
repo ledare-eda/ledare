@@ -7973,6 +7973,19 @@ def _symmetry_report_impl(ctx):
     report = ctx.actions.declare_file(ctx.label.name + ".binpb")
     readings = ctx.file.readings
     descriptor = layout.pdk_info.descriptor
+
+    # The PDK's `ledare.Simulation`, in whose unit of length the extracted
+    # cards in the readings state the passives' sizes that the drops share
+    # currents by: the extraction tool's, which wrote them, the simulator's
+    # too where the PDK has one (decisions/pdks_and_tools.md, "`Simulation`
+    # is a file of its own, ...").
+    if layout.pdk_info.extraction == None:
+        fail("%s: PDK %s (%s) names no `extraction` tool, whose `ledare.Simulation` the symmetry report reads" % (
+            ctx.label,
+            layout.pdk_info.name,
+            layout.pdk_info.label,
+        ))
+    simulation = layout.pdk_info.extraction.simulation
     single_cpu_action(
         ctx,
         runner = ctx.attr.runner[DefaultInfo].files_to_run,
@@ -7981,10 +7994,11 @@ def _symmetry_report_impl(ctx):
             "--circuit=" + layout.circuit.path,
             "--pdk=" + layout.pdk,
             "--descriptor=" + descriptor.path,
+            "--simulation=" + simulation.path,
             "--readings=" + readings.path,
             "--report=" + report.path,
         ],
-        inputs = [layout.circuit, descriptor, readings],
+        inputs = [layout.circuit, descriptor, simulation, readings],
         outputs = [report],
         mnemonic = "LedareSymmetryReport",
         progress_message = "Comparing the parasitics of %{label}",

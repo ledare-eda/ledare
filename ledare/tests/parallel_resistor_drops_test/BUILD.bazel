@@ -173,8 +173,9 @@ py_test(
     data = [
         "//ledare/signoff/symmetry:symmetry_report",
     ] + [
-        pdk_target(pdk, "descriptor_binpb")
+        pdk_target(pdk, name)
         for pdk in _PDKS
+        for name in ("descriptor_binpb", "simulation_binpb")
     ] + [
         ":parallel_resistor_drops_%s%s" % (pdk, suffix)
         for pdk in _PDKS
@@ -193,6 +194,7 @@ py_test(
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/circuit:external_spice",
         "//ledare/layout:names",
+        "//ledare/pdk",
         "//ledare/pdk:testing",
         "//ledare/signoff/symmetry:symmetry_readings_py_pb2",
         "//ledare/signoff/symmetry:symmetry_report_py_pb2",

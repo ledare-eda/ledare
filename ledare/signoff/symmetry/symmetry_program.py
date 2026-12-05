@@ -91,6 +91,10 @@ def _run(
             if isinstance(circuit, Path)
             else circuit.SerializeToString(),
             "descriptor": pdk.descriptor.SerializeToString(),
+            # The PDK's `ledare.Simulation`, in whose unit of length the
+            # extracted cards state the passives' sizes, which the
+            # report's action gives the program beside the descriptor.
+            "simulation": pdk_lib.simulation_of(pdk).SerializeToString(),
             "readings": readings,
         }
         if calibration is not None:
@@ -107,6 +111,7 @@ def _run(
                     "--circuit={circuit}",
                     f"--pdk={_literal(pdk.name)}",
                     "--descriptor={descriptor}",
+                    "--simulation={simulation}",
                     "--readings={readings}",
                     "--report={report}",
                     *extra,

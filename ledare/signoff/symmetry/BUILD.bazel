@@ -122,6 +122,7 @@ rust_library(
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/circuit:net_names_rust",
         "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:simulation_rust_proto",
         "//ledare/signoff:items_rust",
         "//ledare/signoff/sparse",
         "//third_party/cpython:math",
@@ -144,6 +145,7 @@ rust_binary(
         ":symmetry_readings_rust_proto",
         ":symmetry_rust",
         "//ledare/circuit:circuit_rust_proto",
+        "//ledare/pdk:simulation_rust_proto",
         "//ledare/signoff:pool_program_rust",
         "//ledare/signoff/command",
         "@crates//:buffa",
@@ -337,6 +339,7 @@ rust_binary(
         "//ledare:build_decode_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:simulation_rust_proto",
         "@crates//:buffa",
     ],
 )

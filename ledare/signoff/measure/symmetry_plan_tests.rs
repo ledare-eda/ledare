@@ -193,7 +193,8 @@ fn requests_are_deduplicated_and_comparisons_are_unchanged() {
         ..Default::default()
     };
     calibration_part(&reduced, &mut readings);
-    let report = signoff_symmetry::report::report(&bank, &pdk, &readings, None).unwrap();
+    let report =
+        signoff_symmetry::report::report(&bank, &pdk, &pdk.simulation, &readings, None).unwrap();
     let held: Vec<(String, f64, f64)> = report
         .groups
         .iter()
@@ -1056,7 +1057,8 @@ fn planner_report(
             .push(((item.unit.encode_to_vec(), item.amperes), 5e-3));
     }
     calibration_part(&reduced, &mut readings);
-    signoff_symmetry::report::report(bank, &pdk, &readings, None).map_err(crate::of_symmetry)
+    signoff_symmetry::report::report(bank, &pdk, &pdk.simulation, &readings, None)
+        .map_err(crate::of_symmetry)
 }
 
 /// Replaces mirror_test.py's `PlannerTest.test_what_the_pairs_refuse_is_the_reports`:

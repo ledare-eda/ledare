@@ -21,6 +21,7 @@ from python.runfiles import runfiles
 
 from ledare.circuit import circuit_pb2, external_spice
 from ledare.layout import names
+from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.signoff.symmetry import symmetry_readings_pb2, symmetry_report_pb2
 
@@ -144,7 +145,7 @@ class ParallelResistorDropsTest(unittest.TestCase):
                 parsed = external_spice.parse(
                     package.top,
                     spice_text,
-                    external_spice.vocabulary(pdk.descriptor),
+                    external_spice.vocabulary(pdk),
                 )
                 extracted_cells = {
                     c.extracted_cell: c.cell
@@ -158,7 +159,7 @@ class ParallelResistorDropsTest(unittest.TestCase):
                 )
                 length_param = res_spec.spice.length.lower()
                 width_param = res_spec.spice.width.lower()
-                length_unit_m = pdk.descriptor.simulation.length_unit_m
+                length_unit_m = pdk_lib.simulation_of(pdk).length_unit_m
 
                 parallel_cards: list[tuple[names.Device, int, str]] = []
                 tail_terminals: list[tuple[str, str]] = []
@@ -310,7 +311,7 @@ class ParallelResistorDropsTest(unittest.TestCase):
                 parsed = external_spice.parse(
                     package.top,
                     spice_text,
-                    external_spice.vocabulary(pdk.descriptor),
+                    external_spice.vocabulary(pdk),
                 )
                 extracted_cells = {
                     c.extracted_cell: c.cell
@@ -326,6 +327,12 @@ class ParallelResistorDropsTest(unittest.TestCase):
 
                 with tempfile.TemporaryDirectory() as tmp:
                     tmp_path = Path(tmp)
+                    # The PDK's `ledare.Simulation`, which the report's
+                    # action gives it beside the descriptor.
+                    simulation_path = tmp_path / "simulation.binpb"
+                    simulation_path.write_bytes(
+                        pdk_lib.simulation_of(pdk).SerializeToString()
+                    )
                     # Removing one card from the parallel group must refuse via MirrorError.
                     one_missing = _strip_cards(readings, {resistor_cards[0]})
                     one_path = tmp_path / "one_missing.binpb"
@@ -337,6 +344,7 @@ class ParallelResistorDropsTest(unittest.TestCase):
                             f"--circuit={circuit_path}",
                             f"--pdk={pdk_name}",
                             f"--descriptor={descriptor_path}",
+                            f"--simulation={simulation_path}",
                             f"--readings={one_path}",
                             f"--report={tmp_path / 'one_report.binpb'}",
                         ],
@@ -363,6 +371,7 @@ class ParallelResistorDropsTest(unittest.TestCase):
                             f"--circuit={circuit_path}",
                             f"--pdk={pdk_name}",
                             f"--descriptor={descriptor_path}",
+                            f"--simulation={simulation_path}",
                             f"--readings={both_path}",
                             f"--report={tmp_path / 'both_report.binpb'}",
                         ],

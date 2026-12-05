@@ -623,7 +623,8 @@ impl Calibration {
         let readings = self.readings(operating)?;
         let overridden: BTreeSet<String> = self.overrides.keys().cloned().collect();
         for request in
-            report::plan_calibrations(&self.package, &self.pdk, &readings).map_err(of_symmetry)?
+            report::plan_calibrations(&self.package, &self.pdk, &self.pdk.simulation, &readings)
+                .map_err(of_symmetry)?
         {
             found.calibrations.push(match request {
                 Request::Sigma { unit, amperes } => Requested {

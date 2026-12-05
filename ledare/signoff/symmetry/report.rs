@@ -13,6 +13,7 @@ use std::rc::Rc;
 use buffa::MessageField;
 use circuit_rust_proto::ledare::Package;
 use pdk_rust_proto::ledare::Pdk;
+use simulation_rust_proto::ledare::Simulation;
 use symmetry_readings_rust_proto::ledare::SymmetryReadings;
 use symmetry_report_rust_proto::ledare::{
     GroupParasitics, MemberComparison as Member, MirrorComparison, ParasiticRule, SymmetryMismatch,
@@ -37,6 +38,7 @@ use crate::{calibration, cards, compare, groups};
 pub fn report(
     package: &Package,
     pdk: &Pdk,
+    simulation: &Simulation,
     readings: &SymmetryReadings,
     given: Option<&InProcess>,
 ) -> Result<SymmetryReport, Raised> {
@@ -94,7 +96,7 @@ pub fn report(
             })
             .collect();
     }
-    found.groups = compared_groups(&read, package, pdk, readings, given)?;
+    found.groups = compared_groups(&read, package, pdk, simulation, readings, given)?;
     Ok(found)
 }
 
@@ -112,13 +114,14 @@ pub fn report(
 pub fn plan_calibrations(
     package: &Package,
     pdk: &Pdk,
+    simulation: &Simulation,
     readings: &SymmetryReadings,
 ) -> Result<Vec<Request>, Raised> {
     let collecting = Rc::new(Collecting::default());
     let calibrated = calibration::collecting(readings, &collecting)?;
     let empty = Default::default();
     let read = cards::cards(readings.netlist.as_option().unwrap_or(&empty));
-    groups::compare_groups(&read, package, pdk, &calibrated)?;
+    groups::compare_groups(&read, package, pdk, simulation, &calibrated)?;
     Ok(collecting.requests())
 }
 
@@ -142,6 +145,7 @@ fn compared_groups(
     read: &[cards::Card<'_>],
     package: &Package,
     pdk: &Pdk,
+    simulation: &Simulation,
     readings: &SymmetryReadings,
     given: Option<&InProcess>,
 ) -> Result<Vec<GroupParasitics>, Raised> {
@@ -150,7 +154,7 @@ fn compared_groups(
         None => calibration::calibrated(readings)?,
     };
     let mut found = Vec::new();
-    for group in groups::compare_groups(read, package, pdk, &calibrated)? {
+    for group in groups::compare_groups(read, package, pdk, simulation, &calibrated)? {
         let rules = group
             .rules
             .iter()

@@ -3639,15 +3639,18 @@ parallel `gf180mcuD` MIM capacitors of different plate areas, whose model has a
 DC leakage conductance proportional to plate area (`sky130A`'s MIM has no DC
 path). `ledare/signoff/symmetry/allocation.rs` (`allocate_cards`, read by
 `groups::compare_groups` from the PDK descriptor's `ResistorClass` /
-`CapacitorClass` `SpiceGeometry` and `Simulation.length_unit_m`, including
-`sky130A` fixed-width resistors) scopes this attribution strictly to PDK
-resistors and PDK capacitors; MOSFETs and diodes keep the prior equal-share
-allocation unchanged. For parallel passives (`A+B`), `allocate_cards` seeds
-validation from the schematic's parallel passive groups on the flat nets (using
-the same pool keys as `net_names::matched`), partitions each group's schematic
-members into sub-pools by whole-nanometer `(width, length)` and, for capacitors,
-ordered flat `(top, bottom)` plate nets, verifies that each sub-pool's extracted
-card count equals the sum of its members' schematic multipliers (as
+`CapacitorClass` `SpiceGeometry` and the netlists' unit of length of the PDK's
+`ledare.Simulation`, `length_unit_m`, which the symmetry report's action gives
+its program as `--simulation`, the extraction tool's (pdks_and_tools.md,
+"`Simulation` is a file of its own, ..."), including `sky130A` fixed-width
+resistors) scopes this attribution strictly to PDK resistors and PDK capacitors;
+MOSFETs and diodes keep the prior equal-share allocation unchanged. For parallel
+passives (`A+B`), `allocate_cards` seeds validation from the schematic's
+parallel passive groups on the flat nets (using the same pool keys as
+`net_names::matched`), partitions each group's schematic members into sub-pools
+by whole-nanometer `(width, length)` and, for capacitors, ordered flat
+`(top, bottom)` plate nets, verifies that each sub-pool's extracted card count
+equals the sum of its members' schematic multipliers (as
 `ledare/layout/places.py` does), and injects each sub-pool's own simulated
 operating-point current across its own extracted cards with direct
 `amperes / copies` division, preserving bit-identical reports for uniform-unit
