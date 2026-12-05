@@ -5,19 +5,20 @@ SPDX-License-Identifier: Apache-2.0
 
 # Proposal: branch-wise residual refinement for KLU linear solves
 
-Status: **Adopted** on 2026-12-05 on `main` after PR #91
+Status: implemented on 2026-12-05, in the pull request that proposed it (#108),
+which also switches it on in every compiled deck; on `main` after PR #91
 (`6ad8c462ce37de03a34ff547e1f6125d512c6c9b`, merged, which removed ngspice's
 transient operating-point fallback). The v6 solver patch lives in
-[`third_party/ngspice/klu_refine.patch`](../../third_party/ngspice/klu_refine.patch)
+[`third_party/ngspice/klu_refine.patch`](../../../third_party/ngspice/klu_refine.patch)
 (`klu_refine=off` and `klu_refine_kcl=off` remain ngspice's own defaults); the
 same PR switches every compiled Ledare deck
 (`ledare/toolbox/ngspice/compile/deck.rs`) to
 `.options klu klu_refine=apply klu_refine_kcl=on`, adds ngspice-report
 verification in
-[`ledare/spec/measurements/framework/decks_ngspice_test.py`](../../ledare/spec/measurements/framework/decks_ngspice_test.py),
+[`ledare/spec/measurements/framework/decks_ngspice_test.py`](../../../ledare/spec/measurements/framework/decks_ngspice_test.py),
 refreshes the affected deck-text and x86 exact-recording goldens, and records
 the decision in
-[netlists_and_simulation.md](../internal/decisions/netlists_and_simulation.md#the-simulator).
+[netlists_and_simulation.md](../../internal/decisions/netlists_and_simulation.md#the-simulator).
 
 v6 resolves the [v5 review's](#resolution-of-v5-review-answered-in-v6)
 device-written-sum rounding limit and recheck findings directly in code:
@@ -45,7 +46,7 @@ device-written-sum rounding limit and recheck findings directly in code:
 - **Fail-closed `USE_OMP` scope check and static raw-write guard:**
   `CKTkluRefineCheckScope` fails closed under `#ifdef USE_OMP`
   (`scope=off reason=USE_OMP`), and
-  [`//third_party/ngspice:klu_refine_sources_test`](../../third_party/ngspice/klu_refine_sources_test.py)
+  [`//third_party/ngspice:klu_refine_sources_test`](../../../third_party/ngspice/klu_refine_sources_test.py)
   statically scans the patched `@ngspice` sources for all 14 in-scope device
   types and fails if any non-OMP DC load path retains a raw matrix write outside
   the `KLU_REFINE_*` macros.
@@ -111,17 +112,17 @@ static raw-write source guard, fails closed under `USE_OMP`, and echoes
 
 ## What v6 builds
 
-[`third_party/ngspice/klu_refine.patch`](../../third_party/ngspice/klu_refine.patch)
+[`third_party/ngspice/klu_refine.patch`](../../../third_party/ngspice/klu_refine.patch)
 (**24 files, 3,586 lines, `+2,626 −320`**, leading SPDX header
 `BSD-3-Clause AND LicenseRef-BSIM4-Legacy`, zero SuiteSparse/KLU files touched),
 documented in
-[`third_party/ngspice/README.md`](../../third_party/ngspice/README.md#patches)
+[`third_party/ngspice/README.md`](../../../third_party/ngspice/README.md#patches)
 and regressed by
-[`third_party/ngspice/klu_refine_test.py`](../../third_party/ngspice/klu_refine_test.py),
-[`third_party/ngspice/klu_refine_sources_test.py`](../../third_party/ngspice/klu_refine_sources_test.py),
-[`third_party/ngspice/klu_refine_pdk_cards_test.py`](../../third_party/ngspice/klu_refine_pdk_cards_test.py),
+[`third_party/ngspice/klu_refine_test.py`](../../../third_party/ngspice/klu_refine_test.py),
+[`third_party/ngspice/klu_refine_sources_test.py`](../../../third_party/ngspice/klu_refine_sources_test.py),
+[`third_party/ngspice/klu_refine_pdk_cards_test.py`](../../../third_party/ngspice/klu_refine_pdk_cards_test.py),
 and
-[`ledare/pdk/klu_refine_lowering_test.py`](../../ledare/pdk/klu_refine_lowering_test.py),
+[`ledare/pdk/klu_refine_lowering_test.py`](../../../ledare/pdk/klu_refine_lowering_test.py),
 implements five design pillars:
 
 ### Examined 14-device scope list, compensated writes, and PDK poly-resistor lowering
@@ -448,7 +449,7 @@ All measurements below ran on Linux x86_64 against an exact pre-patch `main`
 binary (ngspice sources and patches on `origin/main` are unchanged from v3's
 baseline), the built v5 binary, and the built v6 binary. Repo-only reproduction
 commands live in
-[`third_party/ngspice/klu_refine_study.py`](../../third_party/ngspice/klu_refine_study.py)
+[`third_party/ngspice/klu_refine_study.py`](../../../third_party/ngspice/klu_refine_study.py)
 (`bazel run //third_party/ngspice:klu_refine_study -- known|repo|cost`). Scripts
 touching the private downstream 12-bit SAR ADC decks ran outside the repository
 in ignored `scratch/`, and downstream circuits and nodes are described
@@ -1164,7 +1165,7 @@ ______________________________________________________________________
    exact-recording goldens (`6,269 / 6,269` tests passing after the rebase onto
    later `main`, `0` block spec or sign-off check failures), and records the
    decision in
-   [netlists_and_simulation.md](../internal/decisions/netlists_and_simulation.md#the-simulator).
+   [netlists_and_simulation.md](../../internal/decisions/netlists_and_simulation.md#the-simulator).
    Pairing `klu_refine=apply` with `klu_refine_kcl=on` eliminates all `119`
    downstream aborts **and** all `4` silent `+32.265 V` traps (`0` `> 10 V`
    excursions across all `2,154` downstream requests), eliminates `t=0+` startup

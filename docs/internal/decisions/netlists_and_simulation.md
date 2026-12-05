@@ -1028,7 +1028,7 @@ of 3,586 lines over 24 of ngspice's files, the BSIM4 loaders among them, to
 carry across each release of ngspice (README, the upgrade's steps): the patched
 binary is no longer the ngspice that a foundry's qualification of ngspice would
 cover. The design, the reviews and the measurements are in
-[klu_floating_net_refinement.md](../../proposals/klu_floating_net_refinement.md).
+[klu_floating_net_refinement.md](../../proposals/done/klu_floating_net_refinement.md).
 
 The correction applies to a circuit whose every device is one of the 14 types
 whose loaders the patch converts (`Vsource` other than an RF port, `Isource`,

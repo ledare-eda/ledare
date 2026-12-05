@@ -337,7 +337,7 @@ corruption are not eliminated. A deck from the v6 review, with ampere-scale
 currents cancelling at a node held by about `1 pS`, has stock exact and `apply`
 11% off through the right-hand side's rounding; it is pinned in
 `klu_refine_test` as a known limit. See the
-[proposal](../../docs/proposals/klu_floating_net_refinement.md#exactness-and-limits).
+[proposal](../../docs/proposals/done/klu_floating_net_refinement.md#exactness-and-limits).
 
 [`klu_refine_test`](klu_refine_test.py) regresses `klu_refine.patch` across the
 setup-time scope check (off-list `Switch`, `CSwitch`, `Mos1`, `VDMOS`, `BJT`,
