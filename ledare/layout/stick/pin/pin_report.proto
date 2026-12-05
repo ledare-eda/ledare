@@ -1,0 +1,62 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+// What a run of a block's `<block>_stick_pin` wrote into its stick diagram
+// and what it left to the lowering, and why (stick_pin.rs): the rooms of
+// vias' cuts and the gaps that its free lowering chose, stated back under
+// a switch (stick_format.md, "Pinning the lowering's choices").
+syntax = "proto3";
+
+package ledare.stick.pin;
+
+message PinReport {
+  // The switch that the pins are written under, `when = <switch>`.
+  string switch = 1;
+  // The binding of the switch that the run wrote at the top of the file,
+  // `pinned = True`, where the diagram bound it nowhere; "" where it did.
+  string bound = 2;
+  // Each pin, a join's `cuts` or a gap's `exact_gap`, in the order of the
+  // scopes and of their text.
+  repeated Item pinned = 3;
+  // Each choice that the run left to the lowering, with why.
+  repeated Item skipped = 4;
+  // The rooms of vias' cuts and the gaps that the diagram's own statements
+  // give, which the run leaves to them and lists nowhere else.
+  uint32 stated_rooms = 5;
+  uint32 stated_gaps = 6;
+  // The pins of an earlier run that the run took out of the diagram before
+  // its lowering chose afresh.
+  uint32 stripped = 7;
+  // The rooms that the pins state, of every join of each.
+  uint32 rooms = 8;
+}
+
+// A pin or a choice left open, at its place in the diagram as the run
+// wrote it.
+message Item {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    // A join's `cuts`.
+    CUTS = 1;
+    // A room of vias' cuts left open whole.
+    ROOM = 2;
+    // A gap between two neighbouring bands.
+    GAP = 3;
+    // A gap between two neighbouring frames.
+    FRAME_GAP = 4;
+  }
+
+  Kind kind = 1;
+  // Its scope: "" of the block's own layout, else a subcell's def's name.
+  string scope = 2;
+  // Its text on one line: a join with its pin written, a gap's statement,
+  // a join or a room as the diagram writes it.
+  string text = 3;
+  // Where it stands in the diagram as the run wrote it, its line and its
+  // column, each from 1; 0 where it stands nowhere, as a gap's pin that
+  // the run didn't write.
+  uint32 line = 4;
+  uint32 column = 5;
+  // Why it was left open; "" of a pin.
+  string why = 6;
+}

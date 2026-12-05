@@ -1108,6 +1108,15 @@ solver's budgets below cover its search. Lowering also spends time building
 constraints and preparing separation proofs and conflict explanations. A device
 count alone gives no reliable size limit.
 
+A solve near a build's work limits, which a small edit tips between drawing and
+failing, needs fewer open choices: subcells, statements of the choices that
+matter, or, for a stick diagram, its block's `<block>_stick_pin`. That tool
+draws the diagram free at raised limits and writes the rooms of vias' cuts and
+the gaps that the solve chose back into the diagram under a switch. The pinned
+text draws the same cell for less work, which the tool confirms at the build's
+limits (see
+[Pinning the lowering's choices](stick_format.md#pinning-the-lowerings-choices)).
+
 In one downstream GF180MCU CDAC experiment, the flat 256-unit layout's drawing
 action took 228 seconds, with a profile of lowering dominated by conflict
 explanation work. The tiled version's eight 32-unit subcells each lowered in

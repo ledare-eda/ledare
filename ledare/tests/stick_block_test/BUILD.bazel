@@ -1155,6 +1155,31 @@ py_test(
     ],
 )
 
+# The block's `drawn_stick_pin` (ledare/layout/stick/pin/pin.py), its main
+# run with the arguments that `ledare_block` gives it, on a copy of the
+# diagram (drawn_stick_pin_test.py). Small: it draws the one-transistor
+# block five times, in under 15 s.
+py_test(
+    name = "drawn_stick_pin_test",
+    size = "small",
+    srcs = ["drawn_stick_pin_test.py"],
+    args = [
+        "$(rlocationpath drawn.stk)",
+        "@$(rlocationpath :drawn_stick_pin_arguments)",
+    ],
+    data = [
+        "drawn.stk",
+        ":drawn_stick_pin_arguments",
+    ],
+    env = SINGLE_CPU_ENV,
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":drawn",
+        "//ledare/layout/stick/pin:pin_main",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 proto_library(
     name = "quartered_proto",
     srcs = ["quartered.proto"],

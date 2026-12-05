@@ -386,22 +386,24 @@ deterministic time and conflicts, a solve's and a metric's, on one worker at a
 pinned commit ("The metric solve runs CP-SAT, ..." and "Budget the metric
 solve's work in CP-SAT's deterministic time and its conflicts, ..."), so that
 every machine gets the same answer or the same failure; a solve that reaches
-them fails, saying to state some of the choices, or to keep a lockfile where the
-block has one, a failure that, unlike a conflict, proves nothing of the set and
-gives no room, and that nothing recovers from. The frames' gaps and the arrays'
-rule are in the one solve too ("Frames side by side are placed in the one solve,
-...", "Where the lowering's cuts make a cluster ..."), since step 5 of
-proposals/done/lowering.md removed the last two loops that decided by failing
-and solving again there, `lower`'s placing again of frames side by side at the
-room of a failed solve and `_lower_clustered`'s solves again at the gaps that a
-cluster asked. A change adds no loop that decides so. *Rejected:* deciding by
-failing and solving again (what it draws can depend on its path, as above, and
-it takes most of the time: the folded cascode's second cuts' search, run again
-in every lowering that `draw` repeats, is 229 of its 301 s,
-proposals/done/lowering.md, "Profile"); a time limit on a build's solve (whether
-it finishes would depend on the machine's speed and load); no limit (a solve
-that a block's open choices made too large would run until Bazel's timeout
-stopped it, saying nothing of which choices to state).
+them fails, saying to state some of the choices, as a stick diagram's
+`<block>_stick_pin` states the rooms and the gaps that a free solve chose ("A
+block's `<block>_stick_pin` states back into its diagram ..."), a failure that,
+unlike a conflict, proves nothing of the set and gives no room, and that nothing
+recovers from. The frames' gaps and the arrays' rule are in the one solve too
+("Frames side by side are placed in the one solve, ...", "Where the lowering's
+cuts make a cluster ..."), since step 5 of proposals/done/lowering.md removed
+the last two loops that decided by failing and solving again there, `lower`'s
+placing again of frames side by side at the room of a failed solve and
+`_lower_clustered`'s solves again at the gaps that a cluster asked. A change
+adds no loop that decides so. *Rejected:* deciding by failing and solving again
+(what it draws can depend on its path, as above, and it takes most of the time:
+the folded cascode's second cuts' search, run again in every lowering that
+`draw` repeats, is 229 of its 301 s, proposals/done/lowering.md, "Profile"); a
+time limit on a build's solve (whether it finishes would depend on the machine's
+speed and load); no limit (a solve that a block's open choices made too large
+would run until Bazel's timeout stopped it, saying nothing of which choices to
+state).
 
 **The lowering is a pure function from data to data, a program, and its caller,
 the drawing program, applies the result to its drawing: it reads a request of
@@ -495,12 +497,13 @@ two of them at its decide pass's point too, and the CP-SAT work of its passes,
 and reads nothing from a name's spelling; and it states none of them back into a
 layout file: the lowering reports, its clients state, each pinning a choice by
 the statement that lowering.md gives for its kind, in its own form, a block's
-author in its diagram or its script, Stick's search in a diagram's text, a
-lockfile's search should proposals/done/lowering.md's step 7 come (its step 6).
-Protobuf messages are the boundary (the proposal's step 11). The program reads
-the PDK's descriptor, the schematic's module and the graph as their messages,
-and decodes the rest into records of its own, refusing what they can't hold (the
-crate `messages`), so that its code reads typed values, not the wire's form; the
+author in its diagram or its script, Stick's search in a diagram's text, and a
+block's `<block>_stick_pin` in its diagram's, which supersedes
+proposals/done/lowering.md's step 7, the lockfile (its step 6). Protobuf
+messages are the boundary (the proposal's step 11). The program reads the PDK's
+descriptor, the schematic's module and the graph as their messages, and decodes
+the rest into records of its own, refusing what they can't hold (the crate
+`messages`), so that its code reads typed values, not the wire's form; the
 Python that reads the messages, the drawers', the tools' and the tests', keeps
 frozen dataclasses (results.py), as a message's class isn't hashable and the
 code tells the IR's kinds apart by their types; an order that the solve's
@@ -565,10 +568,12 @@ pictures that are being removed), and a writer of Stick's text in the lowering
 (each of a join's cuts, `left_of`, `above` and `exact_gap` new edits of the
 text, agreed across a diagram's variants: Stick's, which reads the same report
 through the expansion's provenance, and which proposals/done/stick_blocks.md
-defers until a block needs a pin, its step 6 reporting each choice and writing
-none, the user's decision of 2026-11-22, its Decided, 9); the draw pass reading
-again what the decide pass read before its solve (on the rows as placed, its
-proofs, with the decided orders stated, proved more native metal clear of a
+deferred until a block needed a pin, its step 6 reporting each choice and
+writing none, the user's decision of 2026-11-22, its Decided, 9, a pin that
+Stick's `<block>_stick_pin` now writes from that report, outside the lowering,
+"A block's `<block>_stick_pin` states back into its diagram ..."); the draw pass
+reading again what the decide pass read before its solve (on the rows as placed,
+its proofs, with the decided orders stated, proved more native metal clear of a
 landing, and its choices, one option each, read a via's rooms with the routing
 that its wires lead to at that option alone, smaller than at every option, so
 that it drew a shorter wire than the decide pass had proved least in four block
@@ -11011,14 +11016,16 @@ fields of the report's own for each value (a second vocabulary for what the
 lowering reports, which a test could compare only through a translation); the
 subcells' choices in their level's `cells` (the block's drawing reads that
 directory whole, so a record that changed where the cells didn't would rerun its
-solve), or beside their Drawings (the target would gather those too); writing
-the statements back into the diagram, or offering statements of orders and sides
-(the user's decision of 2026-11-22: a writer of pins, and Stick's statements of
-orders and sides, wait for a block that needs them); a frame's gap stated by its
-declared name, its top labelled band's label (a statement takes that label for
-the band, and `resolve` refuses it); a room stated by a statement of the
-layout's naming its vias (`two_cuts(at = ...)`, which a diagram doesn't write:
-its `cuts` is written on the join).
+solve), or beside their Drawings (the target would gather those too); a drawing
+that writes the statements back into the diagram, or offers statements of orders
+and sides (the user's decision of 2026-11-22: a writer of pins, and Stick's
+statements of orders and sides, wait for a block that needs them; the writer is
+a tool of its own that the designer runs, "A block's `<block>_stick_pin` states
+back into its diagram ...", and orders and sides still have none); a frame's gap
+stated by its declared name, its top labelled band's label (a statement takes
+that label for the band, and `resolve` refuses it); a room stated by a statement
+of the layout's naming its vias (`two_cuts(at = ...)`, which a diagram doesn't
+write: its `cuts` is written on the join).
 
 **The expansion's freeing is the search's own mode: `stick_expand --free=`
 leaves out the orders between each two freed tracks that the written order
@@ -11104,6 +11111,76 @@ needs it, as the StrongARM's freed solves all finish within the build's); a
 search that writes the diagram by default, or in a build (the layout would
 follow the lowering's choices, not a text that a designer read); a lockfile of
 the search's result (proposals/done/lowering.md, "Without a lockfile").
+
+**A block's `<block>_stick_pin` states back into its diagram the rooms of vias'
+cuts and the gaps that a free lowering of one variant chose, under a switch that
+the designer names and owns, as pins that a run knows by their form alone; it
+runs only when the designer asks, and writes the diagram only where the pinned
+text draws the same cell at the build's limits and the file is still the text
+that it read, with no record but the text.** A diagram near a build's work
+limits tips between drawing and failing on small edits: a downstream sampler's
+author spent many rounds stating choices by trial. Stating whole choices at the
+values that the solve chose draws the same cell ("The lowering's input, the IR
+and the statements, and its definition of optimality are a stable contract ...")
+and leaves the solve less to search: on that sampler, with no statements, the
+decide pass took 21.1 of CP-SAT's units free, 8.3 with every via's `cuts` stated
+as chosen, 10.1 with every gap between rows stated, and 2.9 with both, all
+drawing one cell. The owner's decision (2026-12-05). A pin is a join's
+`cuts = "<way>" if <switch> else None` or a statement
+`exact_gap(a, b, <nm>, when = <switch>)`, the switch `pinned` unless `--when`
+names another; anything else that names the switch is the designer's. A run
+(ledare/layout/stick/pin/pin.py, stick_pin.rs) takes the pins under its switch
+out of the text, so that a run again starts from the free problem; draws the
+rest in the block's own variant on a PDK at raised limits, `--limits`, by
+default the track search's 1000, 10,000,000 and 11,000; writes as pins the rooms
+that took two cuts' room and that no statement gives, on every join of each, and
+the gaps between bands or frames that no `least_gap` or `exact_gap` of the
+diagram's names, through Stick's front end's document, printed canonically,
+mapping the drawing's places through the scope's derived source where they are
+of one ("A step of a diagram's build names the diagram's file only at its own
+lines, ..."); draws the pinned text at the build's limits; and writes the file
+where that cell is the same, byte for byte, and the file unchanged since it read
+it, as the track search's `--apply` does. A room is pinned whole or not at all,
+as a statement of two cuts that names some of a group's vias is refused ("A
+via's group follows from the IR by a fixed rule, ..."), and a join's `cuts`
+names every via that it makes, so a run leaves open, and lists with why, a join
+that writes its own `cuts`, one that the report writes no join for (a part of a
+set), one whose vias' rooms chose different ways, one that makes a via that no
+room is of, and every room of such a join's vias. The switch binds `True` at the
+top of the file where nothing binds it, and a run drops a binding that only its
+pins read, as a formula that nothing reads is refused; the designer may change
+its formula to keep the pins to some variants, and a second set of pins is a run
+with another switch. A run refuses a switch that is false in the variant that it
+draws, as its pins wouldn't hold in their own drawing, and draws that variant
+alone: another variant where the switch holds takes the same pins, which may
+fail there with a conflict at a pinned line or draw a little worse, which is
+accepted. A diagram's subcells are pinned in their own scopes, each by its own
+lowering's choices, read in its own expansion (`DrawnLayout.expansions`); the
+work that a run reports is the block's own lowering's, as a subcell's drawing
+writes none (`--drawn`). A pinned gap that a later parameter or rule leaves
+wider than the rows need wastes the area until a run again, which the guide
+says. Rooms of one cut's room are left to the designer, as that pin would state
+a single cut, a shortfall that the block accepts only with its exceptions entry
+("The redundant cuts hold every connection to two cuts: ...", signoff.md), an
+opt-out that is made in the open: the author's call, pending the owner's review.
+*Rejected:* a lockfile (proposals/done/lowering.md, step 7, which this
+supersedes: too heavyweight in its workflow and its implementation for a niche
+problem, the owner's decision of 2026-12-05; a large single solve isn't an
+intended use, and this tool, subcells and hand-stated constraints are its
+remedies); pins marked by a coded `why` (a `why` is a note without meaning, and
+a join takes no `why`); drawing every variant and pinning what they agree on
+(over-engineered for a niche problem); pinning orders and pads' sides (Stick
+can't name most of their items: of the sampler's 257 open orders, 32 were
+between items that a statement can name, and naming the rest needs new
+references for wire pieces, per-contact vias and rows' own shapes, about 366
+statements and 128 labels on a 91-line diagram, where the rooms and the gaps
+take most of the work); a check in each build that solves a pinned gap again
+(the accepted limitation above); a run that finds its switch in the text (it is
+told, so that a designer's own switch is never taken for the run's); the
+report's join texts spliced into the file by their byte ranges (the places are
+of a derived source where the diagram has a note or subcells, and an edit of the
+document keeps the text canonical and turns a pinned bare column back into its
+name).
 
 **Stick's expansion writes a variant's rows' declarations as Python's API writes
 them, each made and checked by the rows' crate's own parsers and checks, and

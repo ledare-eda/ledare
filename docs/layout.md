@@ -181,8 +181,11 @@ each room and gap with what would state it as chosen (stick_format.md,
 of its vias' joins, written out (`gate(m1, "g", cuts = "two_y")`), and the gap's
 `exact_gap` (`exact_gap(ground, m1, 515)`), a frame without a label standing at
 its definition with `<label>` in its stead, to write once it is labelled there.
-Written back, they draw the same cell. Nothing writes them back but the
-designer, and an order or a side has no statement.
+Written back, they draw the same cell. Nothing in a build writes them back. A
+block's `<block>_stick_pin` writes the rooms and the gaps back under a switch,
+which a solve near its work limits needs
+([stick_format.md](stick_format.md#pinning-the-lowerings-choices)); an order or
+a side has no statement.
 
 **Single cuts** are stated in the diagram (`single_cuts([...])`, or
 `cuts = "one"` on a join), not in the parameters, which the actions refuse for a
@@ -266,6 +269,14 @@ then checks the variant:
 ```sh
 bazel run //blocks/mirror_bank:mirror_bank_stick_edit -- move t_a --above=t_b
 bazel run //blocks/mirror_bank:mirror_bank_stick_edit -- --in-place merge t_a t_b --order=upper,lower
+```
+
+`<block>_stick_pin` pins what a free lowering of the block's own variant on a
+PDK chose, the rooms of vias' cuts and the gaps, in the diagram in the source
+tree ([stick_format.md](stick_format.md#pinning-the-lowerings-choices)):
+
+```sh
+bazel run //blocks/mirror_bank:mirror_bank_stick_pin -- --pdk=gf180mcuD
 ```
 
 `@ledare//ledare/tests/stick_block_test:drawn` is a block of Ledare's own drawn

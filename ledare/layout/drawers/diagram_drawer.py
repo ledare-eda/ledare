@@ -26,6 +26,7 @@ import ast
 import builtins
 import hashlib
 import importlib
+import math
 import os
 import signal
 import subprocess
@@ -241,6 +242,33 @@ def limit_words(limits: Limits | None) -> list[str]:
     if limits.workers != 1:
         found.append(f"--workers={limits.workers}")
     return found
+
+
+def given_limits(given: str) -> Limits:
+    """The lowering's limits that a tool's `--limits` gives,
+    `WORK,CONFLICTS,BUDGET`, as `limit_words` gives them to the drawing
+    program: a work limit and a budget each a positive, finite number, and
+    a conflict limit a whole number from 1 to 2^63 - 1, which the lowering's
+    program takes; a ValueError that says what isn't."""
+    parts = given.split(",")
+    if len(parts) != 3:
+        raise ValueError(f"{given!r} is not WORK,CONFLICTS,BUDGET, three numbers")
+    work, conflicts, budget = parts
+    found: list[float] = []
+    for name, value in (("work", work), ("budget", budget)):
+        try:
+            number = float(value)
+        except ValueError:
+            number = math.nan
+        if not (number > 0 and math.isfinite(number)):
+            raise ValueError(f"its {name}, {value!r}, is not a positive, finite number")
+        found.append(number)
+    if not (conflicts.isdecimal() and 0 < int(conflicts) < 2**63):
+        raise ValueError(
+            f"its conflicts, {conflicts!r}, are not a whole number from 1 to "
+            f"{2**63 - 1}"
+        )
+    return Limits(found[0], int(conflicts), found[1])
 
 
 def _refused(failure: DrawFailure) -> DrawingRefused:
@@ -528,9 +556,11 @@ class DrawnLayout:
     device among it, where the drawer placed them (`placed`; None of a
     script's, which its host placed); the block's schematic (`schematic`),
     the layout's rules as the steps placed the rows by them (`tech`,
-    `drawn_tech`), and the `Expanded` that it drew (`expanded`). None of it
-    is a Python `Layout`'s: the drawer places no rows on one, nor draws
-    any."""
+    `drawn_tech`), the `Expanded` that it drew (`expanded`), and of a
+    diagram's subcells, each one's `Expanded`, in the order of their
+    `choices` (`expansions`), so that a choice's names read in its
+    expansion's (ledare/layout/stick/pin/pin.py). None of it is a Python
+    `Layout`'s: the drawer places no rows on one, nor draws any."""
 
     library: cell_pb2.Library
     # The top cell of `library`, with the cells that it places, as Python
@@ -544,6 +574,7 @@ class DrawnLayout:
     lowered_rows: Rows | None
     placed: placement_pb2.Placed | None
     choices: tuple[choices_pb2.DiagramChoices, ...] = ()
+    expansions: tuple[expansion_pb2.Expanded, ...] = ()
 
     @property
     def rows(self) -> LoweredRows | None:
@@ -654,6 +685,7 @@ def read_drawn(
     placed: placement_pb2.Placed | None,
     expanded: Path,
     choices: Sequence[choices_pb2.DiagramChoices] | None = (),
+    expansions: Sequence[expansion_pb2.Expanded] = (),
 ) -> DrawnLayout:
     """The block's own drawing that the program wrote into `directory`, as
     `block_outputs` names its files, read back (`DrawnLayout`), with the
@@ -664,7 +696,8 @@ def read_drawn(
     `place_rows`), the rows' placement's whole result where the drawer
     placed them (`placed`), the `Expanded` at `expanded`, and the subcells'
     `choices`, to which the block's own are added, None where the program
-    wasn't asked for its choices (a script's drawing). Each output that the
+    wasn't asked for its choices (a script's drawing), and the subcells'
+    `expansions`, in the order of their `choices`. Each output that the
     drawer asked for is the program's to write (`drawn_output`): its cells,
     its Drawing, what its lowering drew (`--drawn`), its choices where
     asked, and the rows that it drew on where the steps placed rows, as the
@@ -732,6 +765,7 @@ def read_drawn(
         lowered_rows,
         placed,
         (*(choices or ()), *own),
+        tuple(expansions),
     )
 
 
@@ -778,6 +812,7 @@ def drawn_by_program(
     )
     child_words = children_given(children, work)
     chose: list[choices_pb2.DiagramChoices] = []
+    made: list[expansion_pb2.Expanded] = []
     for level in range(len(written), 0, -1):
         below = work / f"level_{level + 1}_cells"
         for at in written[level - 1]:
@@ -858,6 +893,7 @@ def drawn_by_program(
                     diagram.block,
                 )
             )
+            made.append(expansion_pb2.Expanded.FromString(expanded.read_bytes()))
     level_one = work / "level_1_cells"
     level_one.mkdir(exist_ok=True)
     own = stick_diagram.Diagram(
@@ -898,7 +934,7 @@ def drawn_by_program(
         ],
     )
     return read_drawn(
-        drawn, block, drawn_tech(pdk, statements), rows, placed, expanded, chose
+        drawn, block, drawn_tech(pdk, statements), rows, placed, expanded, chose, made
     )
 
 

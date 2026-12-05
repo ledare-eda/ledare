@@ -5,19 +5,24 @@ SPDX-License-Identifier: Apache-2.0
 
 # Proposal: the lowering as one pure solve, with open choices
 
-Status: done, with step 7 deferred. Every step is built but step 7, the
+Status: done, with step 7 superseded. Every step is built but step 7, the
 lockfile, which the user deferred on 2026-11-22, as no block needs it: stating
 choices in the layout file has been enough (decisions/routing.md, "The lowering
 decides every open choice inside one solve, ..."), and step 4 was merged into
-step 3. Steps 1 to 3 and 5 are done, step 3 with step 4's gaps and step 5's
-orders, under its contract ("The lowering's input, the IR and the statements,
-and its definition of optimality are a stable contract ...", "The lowering's
-objective is lexicographic: ..."), and step 8 ("The files"), before step 6: the
-lowering's code in a package of its own, its long functions broken up; and step
-9 ("The request as a value"): the lowering reads requests of plain values, apart
-from its caller's code. The concepts of "What the IR means", "The line between
-the IR and the lowering", "One solve" and "A pure function" below are decisions
-in [decisions/routing.md](../../internal/decisions/routing.md) ("The routing IR
+step 3. The owner rejected the lockfile on 2026-12-05 as too heavyweight, in its
+workflow and its implementation, for a niche problem: a stick diagram's
+`<block>_stick_pin` writes the rooms of vias' cuts and the gaps that a free
+solve chose into the diagram itself, under a switch (decisions/routing.md, "A
+block's `<block>_stick_pin` states back into its diagram ..."). Steps 1 to 3 and
+5 are done, step 3 with step 4's gaps and step 5's orders, under its contract
+("The lowering's input, the IR and the statements, and its definition of
+optimality are a stable contract ...", "The lowering's objective is
+lexicographic: ..."), and step 8 ("The files"), before step 6: the lowering's
+code in a package of its own, its long functions broken up; and step 9 ("The
+request as a value"): the lowering reads requests of plain values, apart from
+its caller's code. The concepts of "What the IR means", "The line between the IR
+and the lowering", "One solve" and "A pure function" below are decisions in
+[decisions/routing.md](../../internal/decisions/routing.md) ("The routing IR
 denotes the set of layouts that have what it states, ...", "The IR fixes what is
 discrete; ...", "The lowering decides every open choice inside one solve, ...",
 "The lowering is a pure function from data to data, ..."), and the
@@ -851,7 +856,15 @@ the loop did, and its goldens move with it.
     2026-11-22, as no block does: its format (textproto), the search, the
     update, the check that it still works. Steps 1 to 6 are built and measured
     first; this step comes only if stating choices in the layout file isn't
-    enough for some block.
+    enough for some block. Status: superseded, not to be built. When a
+    downstream sampler's diagram sat on a build's work limits, the owner
+    rejected the lockfile on 2026-12-05 as too heavyweight for a niche problem,
+    and chose a tool that writes the pins into the diagram itself: a block's
+    `<block>_stick_pin` states the rooms of vias' cuts and the gaps that a free
+    solve chose under a switch, and confirms that they draw the same cell
+    (decisions/routing.md, "A block's `<block>_stick_pin` states back into its
+    diagram ..."). Large single solves aren't an intended use; subcells and
+    hand-stated constraints are the other remedies.
 
 08. **The files**, as "The files" says: all of the lowering's code in the
     `lowering/` package, lowering.py split by responsibility, and

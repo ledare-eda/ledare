@@ -1,0 +1,109 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""The main of a block's `<block>_stick_pin` (ledare/layout/stick/pin/
+pin.py), as `drawn_stick_pin` runs it, with the arguments that
+`ledare_block` gives it, on a copy of the block's diagram where a
+workspace would hold it: it pins the rooms of vias' cuts and the gap that
+the free lowering chose, under `pinned`, which it binds, draws the same
+cell with them, and a run again writes the same text; a switch that is
+false in the variant drawn is refused, and leaves the file as it was; and
+a run outside `bazel run`, which has no workspace, exits 2. The pins'
+stripping and writing are //ledare/layout/stick/pin:pin_test's."""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from python.runfiles import runfiles
+
+from ledare.layout.stick.pin import pin
+
+_SOURCE = "ledare/tests/stick_block_test/drawn.stk"
+
+ARGUMENTS: list[str] = []
+DIAGRAM = ""
+
+
+def _diagram() -> str:
+    files = runfiles.Create()
+    located = files.Rlocation(DIAGRAM) if files is not None else None
+    assert located is not None
+    return Path(located).read_text()
+
+
+def _pinned(text: str, *words: str) -> tuple[int, str, str]:
+    """The exit status, the run's output, and the diagram's copy's text
+    after a run on `text` with the user's `words`."""
+    with tempfile.TemporaryDirectory() as workspace:
+        copy = Path(workspace, _SOURCE)
+        copy.parent.mkdir(parents=True)
+        copy.write_text(text)
+        said = io.StringIO()
+        with (
+            mock.patch.dict(os.environ, {"BUILD_WORKSPACE_DIRECTORY": workspace}),
+            contextlib.redirect_stdout(said),
+            contextlib.redirect_stderr(said),
+        ):
+            code = pin.main([*ARGUMENTS, *words])
+        return code, said.getvalue(), copy.read_text()
+
+
+class PinTest(unittest.TestCase):
+    def test_a_run_pins_the_free_lowerings_choices_and_a_run_again_keeps_them(
+        self,
+    ) -> None:
+        text = _diagram()
+        code, said, pinned = _pinned(text, "--pdk=gf180mcuD")
+        self.assertEqual(code, 0, said)
+        self.assertIn("The pinned diagram draws the same cell.", said)
+        # The switch bound at the top, after the file comment; `g`'s two
+        # rooms; and the gap between the tap's rail and the row.
+        self.assertIn("\n\npinned = True\nrailed = p().rail\n", pinned)
+        way = r'cuts = "two_[xy]" if pinned else None'
+        self.assertRegex(pinned, rf'gate\(m1, "g", {way}\)')
+        self.assertRegex(pinned, rf"via\(g_col, {way}\)")
+        self.assertRegex(pinned, r"exact_gap\(ground, m1, \d+, when = pinned\)")
+        # `d`'s and `s`'s vias, of the diagram's single cuts, are no
+        # choices of the lowering's, so nothing is left open.
+        self.assertNotIn("Left to the lowering", said)
+        code, said, again = _pinned(pinned, "--pdk=gf180mcuD")
+        self.assertEqual(code, 0, said)
+        self.assertIn("Took out 3 pins under `pinned` of an earlier run.", said)
+        self.assertIn("holds these pins already", said)
+        self.assertEqual(again, pinned)
+
+    def test_a_switch_false_in_the_variant_drawn_is_refused(self) -> None:
+        # `railed`, the diagram's own switch, is false in the block's own
+        # variant, where its pins wouldn't hold.
+        text = _diagram()
+        code, said, after = _pinned(text, "--pdk=gf180mcuD", "--when=railed")
+        self.assertEqual(code, 1, said)
+        self.assertIn("`railed` is false in drawn on gf180mcuD", said)
+        self.assertEqual(after, text)
+
+    def test_it_runs_only_under_bazel_run(self) -> None:
+        environment = {
+            k: v for k, v in os.environ.items() if k != "BUILD_WORKSPACE_DIRECTORY"
+        }
+        said = io.StringIO()
+        with (
+            mock.patch.dict(os.environ, environment, clear=True),
+            contextlib.redirect_stderr(said),
+        ):
+            code = pin.main([*ARGUMENTS, "--pdk=gf180mcuD"])
+        self.assertEqual(code, 2)
+        self.assertIn("run it with `bazel run`", said.getvalue())
+
+
+if __name__ == "__main__":
+    DIAGRAM = sys.argv[1]
+    ARGUMENTS = sys.argv[2:]
+    unittest.main(argv=[sys.argv[0]])
