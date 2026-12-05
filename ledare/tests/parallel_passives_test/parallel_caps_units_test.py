@@ -22,7 +22,7 @@ from ledare.layout import places
 from ledare.pdk import testing as pdk_testing
 from ledare.schematic.schematic import Block, Netlist, ground
 from ledare.signoff.matching import matching_report_pb2
-from ledare.sim.compile import netlister_testing
+from ledare.toolbox.ngspice.compile import netlister_testing
 
 _PDKS = ("gf180mcuD", "sky130A")
 

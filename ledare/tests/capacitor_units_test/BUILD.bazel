@@ -652,6 +652,7 @@ py_test(
         "//ledare/layout:draw_failure_py_pb2",
         "//ledare/layout:dummies",
         "//ledare/layout:gds",
+        "//ledare/layout:reference_netlist",
         "//ledare/layout/drawers:diagram_drawer",
         "//ledare/layout/drawers:script_drawer",
         "//ledare/layout/procedural:script",

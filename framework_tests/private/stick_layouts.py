@@ -54,7 +54,7 @@ from pathlib import Path
 from google.protobuf.message import Message
 
 from ledare import block as block_lib
-from ledare.layout import dummies, gds, turned
+from ledare.layout import dummies, gds, reference_netlist, turned
 from ledare.layout.cell import Shape
 from ledare.layout.draw_failure_pb2 import DrawFailure
 from ledare.layout.drawers import diagram_drawer
@@ -567,7 +567,7 @@ def check(outcome: Outcome, directory: Path, magic: Path, netgen: Path) -> Outco
     # As the block's own LVS states them (verified.py): its dummies, and its
     # MIM capacitors that the cell turns a quarter, width and length swapped.
     spice.write_text(
-        dummies.netlist(
+        reference_netlist.netlist(
             layout.schematic.package,
             dummies.by_module(layout.cell),
             pdk.descriptor,

@@ -1,0 +1,217 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("@rules_python//python:py_binary.bzl", "py_binary")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
+load("//LICENSES:lint.bzl", "license_check")
+
+# The ngspice simulator's models (proposals/pdk_packages.md, "The simulator",
+# step 4): the rules and tools that copy a PDK's models for its simulations
+# (`pdk_models`, models.bzl) and extract their bins (`pdk_model_bins`,
+# model_bins.bzl). Each PDK's package declares its `<pdk>_models`,
+# `<pdk>_mismatch_models` and model bins with them, from the PDK's own
+# files at build time: no model text is in the repository. The model bins'
+# format (model_bins.proto), their reader and the file that names a
+# library's section stay the framework's, in `//ledare/pdk`.
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare:internal"],
+)
+
+# The PDKs' model text as ngspice's own reader reads it (model_cards.py): the
+# card reader that the ngspice build makes (third_party/ngspice/README.md, "The card
+# reader"), which the copies of the models and the model bins' extraction run.
+py_library(
+    name = "model_cards",
+    srcs = ["model_cards.py"],
+    data = ["@ngspice//:cards"],
+    deps = [
+        "//third_party/ngspice:cards_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+py_test(
+    name = "model_cards_test",
+    size = "small",
+    srcs = ["model_cards_test.py"],
+    python_version = PYTHON_VERSION,
+    deps = [":model_cards"],
+)
+
+# Ledare's copies of the PDKs' models, which simulations include (models.py):
+# `<pdk>_models`, the PDK's models with each section of their libraries in a
+# file of its own (sections.py), and `<pdk>_mismatch_models`, which Monte
+# Carlo samples simulate with, in which the cells that vary also take their
+# mismatch from each instance, which Ledare deals (mismatch_models.py), and
+# so do those of Ledare's estimates of a mismatch that the models don't
+# draw, by each estimate's form. Both hold Ledare's estimate of each
+# finger's stress where the models leave it out, written into the
+# subcircuits that the descriptor names, from its coefficients
+# (stress_models.py), so that an edit of a coefficient reruns every
+# simulation of the PDK. Solver actions take them as their models, without
+# descriptors, Python or layout tools.
+py_library(
+    name = "sections",
+    srcs = ["sections.py"],
+    deps = [
+        ":model_cards",
+        "//ledare/pdk:section_files",
+    ],
+)
+
+py_test(
+    name = "sections_test",
+    size = "small",
+    srcs = ["sections_test.py"],
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":model_cards",
+        ":sections",
+        "//ledare/pdk:section_files",
+    ],
+)
+
+py_library(
+    name = "mismatch_models",
+    srcs = ["mismatch_models.py"],
+    deps = [
+        ":model_cards",
+        "//ledare/circuit",
+        "//ledare/pdk:estimate_part_py_pb2",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/quantity",
+    ],
+)
+
+py_library(
+    name = "stress_models",
+    srcs = ["stress_models.py"],
+    deps = [
+        ":model_cards",
+        "//ledare/pdk:estimate_part_py_pb2",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/quantity",
+        "//ledare/sim:stress",
+    ],
+)
+
+py_test(
+    name = "stress_models_test",
+    size = "small",
+    srcs = ["stress_models_test.py"],
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":stress_models",
+        "//ledare/pdk:estimate_part_py_pb2",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/quantity",
+        "//ledare/sim:stress",
+    ],
+)
+
+# The stress copy's matching of the subcircuits that it edits, held to
+# ngspice itself, of generated forms of their cards
+# (stress_models_ngspice_test.py): of each form that it accepts, an operating
+# point.
+py_test(
+    name = "stress_models_ngspice_test",
+    size = "small",
+    srcs = ["stress_models_ngspice_test.py"],
+    data = ["//third_party/ngspice"],
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":model_cards",
+        ":stress_models",
+        "//ledare/pdk:estimate_part_py_pb2",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/quantity",
+        "//ledare/sim:kernel_lib",
+        "//ledare/sim:stress",
+    ],
+)
+
+# The program of `pdk_models`'s actions (`LedareModels`, models.bzl).
+py_binary(
+    name = "models_tool",
+    srcs = ["models.py"],
+    main = "models.py",
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":mismatch_models",
+        ":model_cards",
+        ":sections",
+        ":stress_models",
+        "//ledare/pdk:estimate_part_py_pb2",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:section_files",
+        "//third_party/python:protobuf",
+    ],
+)
+
+py_test(
+    name = "mismatch_models_test",
+    size = "small",
+    srcs = ["mismatch_models_test.py"],
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":mismatch_models",
+        ":models_tool",
+        "//ledare/pdk:estimates_py_pb2",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/quantity",
+        "//third_party/python:protobuf",
+    ],
+)
+
+py_test(
+    name = "models_test",
+    size = "small",
+    srcs = ["models_test.py"],
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":models_tool",
+        "//ledare/pdk:section_files",
+    ],
+)
+
+# The bins of each PDK's MOSFET cells' models, which the device sizes' check
+# reads, extracted from Ledare's copy of its models, `<pdk>_models`, as its
+# simulations include them (model_bins_extraction.py), so that no copy of
+# them is in the repository (decisions/pdks_and_tools.md, "A program reads
+# the part of a PDK's file that it needs, ..."): the program of
+# `pdk_model_bins`'s actions (`LedareModelBins`, model_bins.bzl).
+py_binary(
+    name = "model_bins_tool",
+    srcs = ["model_bins_extraction.py"],
+    main = "model_bins_extraction.py",
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":model_cards",
+        "//ledare/pdk:model_bins_py_pb2",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:section_files",
+        "//third_party/python:protobuf",
+    ],
+)
+
+# The extraction from copies of models of its own, which the models' tool
+# makes, as it makes the PDKs'.
+py_test(
+    name = "model_bins_extraction_test",
+    size = "small",
+    srcs = ["model_bins_extraction_test.py"],
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":model_bins_tool",
+        ":model_cards",
+        ":models_tool",
+        "//ledare/pdk:model_bins",
+        "//ledare/pdk:model_bins_py_pb2",
+        "//ledare/pdk:pdk_py_pb2",
+    ],
+)
+
+license_check(name = "license_query")

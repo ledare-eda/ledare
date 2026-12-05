@@ -160,7 +160,7 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:testing",
-        "//ledare/sim/compile:netlister_testing",
+        "//ledare/toolbox/ngspice/compile:netlister_testing",
         "//pdks/gf180mcuD:gf180mcuD_library",
         "//pdks/sky130A:sky130A_library",
         "@rules_python//python/runfiles",

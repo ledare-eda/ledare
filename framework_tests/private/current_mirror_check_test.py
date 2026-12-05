@@ -22,7 +22,7 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from framework_tests.private import current_mirror_case as cases
-from ledare.layout import dummies, gds, verified
+from ledare.layout import dummies, gds, reference_netlist, verified
 from ledare.layout.tech import Tech
 from ledare.pdk import testing as pdk_testing
 from ledare.signoff.drc import drc_check
@@ -51,7 +51,7 @@ class MirrorCheckTest(unittest.TestCase):
         spice = directory / "schematic.spice"
         gds.write(case.cell, Tech(pdk), drawing)
         spice.write_text(
-            dummies.netlist(
+            reference_netlist.netlist(
                 case.block.package, dummies.by_module(case.cell), pdk.descriptor
             )
         )

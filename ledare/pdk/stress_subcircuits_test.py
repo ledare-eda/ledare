@@ -9,7 +9,7 @@ subcircuits that it is written into (`Simulation.stress_subcircuits`):
   passive corner, in either copy, loads each of its MOSFET classes'
   subcircuits once, from the section that the descriptor names, with the
   estimate, so that none loads the PDK's own, as ngspice reads the cards of
-  the files that it includes (ledare/pdk/model_cards.py);
+  the files that it includes (ledare/toolbox/ngspice/models/model_cards.py);
 - at every MOSFET corner of the descriptor's and at GF180MCU's
   "statistical", which loads the section too, a finger of each class and
   polarity whose diffusion runs the estimate's reference length moves by
@@ -46,8 +46,8 @@ from collections.abc import Collection, Iterator, Mapping, Sequence
 from pathlib import Path
 
 from ledare.circuit import circuit_pb2
-from ledare.pdk import model_cards, pdk_pb2, section_files, stress_estimates
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import pdk_pb2, section_files, stress_estimates
 from ledare.pdk import testing as pdk_testing
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground
@@ -57,6 +57,7 @@ from ledare.spec.conditions import Condition, _monte_carlo_conditions, nominal
 from ledare.spec.measurements.framework.measured import analysed
 from ledare.spec.measurements.measurement_type import Op
 from ledare.spec.measurements.protocol import ProtocolError
+from ledare.toolbox.ngspice.models import model_cards
 
 _PDKS = ("gf180mcuD", "sky130A")
 # The short diffusion, in nm.
@@ -85,7 +86,7 @@ def _subcircuits(
 def _decks(pdk: pdk_lib.Pdk) -> Iterator[tuple[str, list[str]]]:
     """Each deck that the descriptor makes, by its corners, and the files
     that it includes from a copy of the models, as the deck compiler
-    includes them (ledare/sim/compile/deck.rs)."""
+    includes them (ledare/toolbox/ngspice/compile/deck.rs)."""
     simulation = pdk.descriptor.simulation
     for corner in simulation.corners:
         for passives in corner.passive_corners:

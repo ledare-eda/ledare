@@ -49,7 +49,6 @@ from ledare.schematic.schematic import (
     out,
 )
 from ledare.sim import kernel
-from ledare.sim.compile import netlister_testing
 from ledare.sim.gradient import Place
 from ledare.sim.mismatch import Unit, Units
 from ledare.spec.conditions import Condition, nominal
@@ -57,6 +56,7 @@ from ledare.spec.measurements.framework.measured import compiled
 from ledare.spec.measurements.framework.protocol import fixture_proto
 from ledare.spec.measurements.measurement_type import Op, Simulation
 from ledare.spec.measurements.protocol import simulation_proto
+from ledare.toolbox.ngspice.compile import netlister_testing
 
 PDKS = ("gf180mcuD", "sky130A")
 

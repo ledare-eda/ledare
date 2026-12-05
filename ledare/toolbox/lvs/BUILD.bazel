@@ -137,7 +137,7 @@ rust_binary(
     deps = [
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
-        "//ledare/sim/compile",
+        "//ledare/toolbox/ngspice/compile",
         "@crates//:buffa",
         "@crates//:lexopt",
     ],

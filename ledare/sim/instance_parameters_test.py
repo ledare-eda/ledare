@@ -27,7 +27,7 @@ from ledare.circuit import circuit_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
 from ledare.pdk import testing as pdk_testing
-from ledare.sim.compile.subcircuits import subcircuits
+from ledare.toolbox.ngspice.compile.subcircuits import subcircuits
 
 _PDKS = ("gf180mcuD", "sky130A")
 _SUBCKT = re.compile(r"^\.subckt\s+(\S+)(.*)$", re.IGNORECASE)

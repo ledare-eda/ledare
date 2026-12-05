@@ -46,8 +46,8 @@ a list of Files in the order of the stages (the runner's
         "results": """The directories of the results of each stage's other
 sessions, a list of Files in the order of the stages (the runner's
 `--simulation-results`): of a session that simulates several requests
-(ledare/spec/merge/lib.rs), the session's, which the plans name; empty for an
-unlisted layout pool.""",
+(the ngspice simulator's merge, ledare/toolbox/ngspice/merge/lib.rs), the
+session's, which the plans name; empty for an unlisted layout pool.""",
     },
 )
 
@@ -480,7 +480,7 @@ sessions that simulate with `mismatch_models`, or None for an unlisted layout po
 `requests` simulate with, or None.""",
         "plots": """The directory of the markers of every session's plots,
 `<digest>/<output's name>`, of either models, which the merge writes
-(ledare/spec/merge), and by which the solver's template declares each
+(`PdkInfo.simulator.merge`), and by which the solver's template declares each
 plot's file, or None for an unlisted layout pool.""",
         "requests": "The directory of the requests of the other sessions, or None for an unlisted layout pool.",
     },
@@ -784,7 +784,7 @@ def _require_simulator(ctx, pdk_info):
     return pdk_info.simulator
 
 def _merged_stage(ctx, round, manifest, requests, pdk_info):
-    """A pool's stage's merge (ledare/spec/merge, `LedareMerge`).
+    """A pool's stage's merge (`PdkInfo.simulator.merge`, `LedareMerge`).
 
     Args:
       ctx: The round's rule's context.

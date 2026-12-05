@@ -47,7 +47,7 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from ledare.layout import dummies, gds
+from ledare.layout import dummies, gds, reference_netlist
 from ledare.layout.cell import Cell
 from ledare.layout.draw_failure_pb2 import DrawFailure
 from ledare.layout.drawers import diagram_drawer
@@ -507,7 +507,9 @@ def _check_drc_and_lvs(name: str, pdk: pdks.Pdk, block: Block, cell: Cell) -> No
     assert drc.violations == 0, f"{name} on {PDK} failed DRC:\n{drc}"
     spice = directory / "schematic.spice"
     spice.write_text(
-        dummies.netlist(block.package, dummies.by_module(cell), pdk.descriptor)
+        reference_netlist.netlist(
+            block.package, dummies.by_module(cell), pdk.descriptor
+        )
     )
     lvs = lvs_check.lvs_report(
         _runfile(MAGIC),

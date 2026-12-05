@@ -83,7 +83,6 @@ rust_library(
         "//ledare/signoff/measure:measure_rust",
         "//ledare/signoff/measure:prepared_rust",
         "//ledare/sim:raw_plot",
-        "//ledare/sim/compile",
         "//ledare/sim/compile:session_buffa_proto",
         "//ledare/sim/waveforms:reader",
         "//ledare/spec/runner",
@@ -91,6 +90,7 @@ rust_library(
         "//ledare/spec/runner:decode",
         "//ledare/spec/runner:fixtures",
         "//ledare/spec/runner:preparation_rust_proto",
+        "//ledare/toolbox/ngspice/compile",
         "@crates//:buffa",
     ],
 )

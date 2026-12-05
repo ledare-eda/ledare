@@ -7,6 +7,11 @@ load("@rules_rust_prost//:defs.bzl", "rust_prost_library")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//LICENSES:lint.bzl", "license_check")
 
+# A pool's planning tool, the framework's (`LedarePlan`): it copies a round
+# whose previous plan has every invocation complete, and runs the planner in
+# every other round. The merge, which groups a stage's requests into
+# sessions, is the ngspice simulator's (`//ledare/toolbox/ngspice/merge`,
+# proposals/pdk_packages.md, step 4).
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
     default_visibility = ["//ledare:internal"],
@@ -17,59 +22,28 @@ rust_prost_library(
     proto = "//ledare/spec:preparation_proto",
 )
 
+# What a round that only copies writes, and which arguments it reads
+# (copy.rs).
 rust_library(
-    name = "merge",
+    name = "copy",
     srcs = [
         "copy.rs",
         "copy_tests.rs",
-        "lib.rs",
-        "tests.rs",
     ],
-    crate_name = "preparation_merge",
+    crate_name = "preparation_copy",
+    crate_root = "copy.rs",
     edition = RUST_EDITION,
-    deps = [
-        ":preparation_rust_proto",
-        "//ledare/sim:session_rust_proto",
-        "@crates//:sha2",
-        "@rrprd//:prost",
-    ],
+    deps = [":preparation_rust_proto"],
 )
 
 rust_test(
-    name = "merge_test_rust",
+    name = "copy_test_rust",
     size = "small",
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
-    crate = ":merge",
+    crate = ":copy",
     edition = RUST_EDITION,
-)
-
-# Merges a stage's plan and makes its sessions (simulation.bzl's `LedareMerge`).
-rust_binary(
-    name = "preparation_merge",
-    srcs = ["main.rs"],
-    edition = RUST_EDITION,
-    deps = [
-        ":merge",
-        "@rrprd//:prost",
-    ],
-)
-
-# That the tool writes the bytes that the Python merging that it replaced
-# wrote, and fails where it failed.
-py_test(
-    name = "merge_test",
-    size = "small",
-    srcs = ["merge_test.py"],
-    data = [":preparation_merge"],
-    python_version = PYTHON_VERSION,
-    deps = [
-        "//ledare/sim:kernel_lib",
-        "//ledare/sim:session_py_pb2",
-        "//ledare/spec:preparation_py_pb2",
-        "@rules_python//python/runfiles",
-    ],
 )
 
 # A pool's planning action (simulation.bzl's `LedarePlan`): copies a round
@@ -80,7 +54,7 @@ rust_binary(
     srcs = ["plan.rs"],
     edition = RUST_EDITION,
     deps = [
-        ":merge",
+        ":copy",
         ":preparation_rust_proto",
         "@rrprd//:prost",
     ],
@@ -94,8 +68,8 @@ py_test(
     srcs = ["copy_test.py"],
     data = [
         "testdata/copy.txtpb",
-        ":preparation_merge",
         ":preparation_plan",
+        "//ledare/toolbox/ngspice/merge:preparation_merge",
     ],
     python_version = PYTHON_VERSION,
     deps = [

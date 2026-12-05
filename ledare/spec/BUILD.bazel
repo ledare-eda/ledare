@@ -1019,7 +1019,7 @@ py_test(
     srcs = ["combined_test.py"],
     data = [
         "testdata/source_updates.txtpb",
-        "//ledare/spec/merge:preparation_merge",
+        "//ledare/toolbox/ngspice/merge:preparation_merge",
         "//third_party/ngspice",
     ],
     python_version = PYTHON_VERSION,

@@ -98,7 +98,15 @@ contains example block implementations and their project configuration.** The
 library must work with blocks in other projects. Each PDK is a top-level
 Apache-2.0 package of its own, `pdks/<pdk>`, declaring a `ledare_pdk` target
 returning `PdkInfo`, which `ledare` depends on only from tests and `testonly`
-targets ([PDKs](decisions/pdks_and_tools.md#pdks)). The DRC package lives in
+targets ([PDKs](decisions/pdks_and_tools.md#pdks)). The tools that a PDK may use
+are the toolbox, `ledare/toolbox/<tool>`, which the framework's packages depend
+on only from tests and `testonly` targets, but for one exception until step 6 of
+proposals/pdk_packages.md, the symmetry calibration, which links the ngspice
+simulator's deck compiler ([PDKs](decisions/pdks_and_tools.md#pdks), "Ledare's
+non-test code names no PDK or PDK package, ..."): the layout tools
+(`extraction`, `lvs`, `fill`), the sign-off checks' programs (`signoff`), and
+the ngspice simulator (`ngspice`: its deck compiler, merge and solver's kernel,
+and the rules that copy a PDK's models). The DRC package lives in
 `third_party/drc/` and depends on no circuit or framework package, nor names any
 of its users, Ledare included. Internal framework targets default to
 `//ledare:internal`, while the public block-authoring, measurement, formatting,
@@ -371,8 +379,8 @@ message keeps that text, which names its module, until the proposal's step 6
 hashes it, and a body of the message would run circuit.proto's readers again for
 the same outputs. Code that reads the PDKs' model text reads the cards of
 ngspice's own reader, a program built from ngspice's source
-(ledare/pdk/model_cards.py), never the text by rules of its own.
-[Details](decisions/netlists_and_simulation.md#netlists).
+(ledare/toolbox/ngspice/models/model_cards.py), never the text by rules of its
+own. [Details](decisions/netlists_and_simulation.md#netlists).
 
 **What holds Ledare's estimate of each finger's stress is what ngspice
 simulated: each deck of a PDK whose subcircuits take its scale reads back every

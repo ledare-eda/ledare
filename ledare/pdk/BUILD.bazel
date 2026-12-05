@@ -120,7 +120,7 @@ no_dependency_test(
 
 # The devices that ngspice builds of each subcircuit cell of each PDK's
 # classes, a file of its own, apart from the descriptor, which only the
-# deck compiler loads (ledare/sim/compile/deck.rs, `load_cell_devices`),
+# deck compiler loads (ledare/toolbox/ngspice/compile/deck.rs, `load_cell_devices`),
 # so that an edit of it reruns no layout, DRC, LVS or extraction
 # (decisions/pdks_and_tools.md, "The devices that ngspice builds of each
 # subcircuit cell are a file of their own per PDK, ..."). Compiled by
@@ -253,7 +253,6 @@ py_test(
     python_version = PYTHON_VERSION,
     deps = [
         ":manifest_py_pb2",
-        ":mismatch_models",
         ":pdk",
         ":pdk_py_pb2",
         ":section_files",
@@ -263,6 +262,7 @@ py_test(
         "//ledare:units",
         "//ledare/quantity",
         "//ledare/spec",
+        "//ledare/toolbox/ngspice/models:mismatch_models",
         "//pdks/gf180mcuD:gf180mcuD_library",
         "//pdks/gf180mcuD:gf180mcuD_model_sources",
         "//pdks/sky130A:sky130A_library",
@@ -425,7 +425,7 @@ no_dependency_test(
     size = "small",
     forbidden = ["ledare/pdk/signoff_pb2.py"],
     programs = [
-        ":models_tool",
+        "//ledare/toolbox/ngspice/models:models_tool",
         ":pdk",
         "//third_party/drc:check",
         "//ledare/signoff/drc:drc_adapt",
@@ -806,9 +806,6 @@ py_test(
         ":estimates_py_pb2",
         ":list_py_pb2",
         ":mismatch_estimates",
-        ":mismatch_models",
-        ":model_cards",
-        ":models_tool",
         ":pdk",
         ":pdk_py_pb2",
         ":signoff",
@@ -817,6 +814,9 @@ py_test(
         ":testing",
         "//ledare:runfiles",
         "//ledare/quantity",
+        "//ledare/toolbox/ngspice/models:mismatch_models",
+        "//ledare/toolbox/ngspice/models:model_cards",
+        "//ledare/toolbox/ngspice/models:models_tool",
         "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ] + [
@@ -882,7 +882,7 @@ no_dependency_test(
     size = "small",
     forbidden = ["ledare/pdk/estimates_pb2.py"],
     programs = [
-        ":models_tool",
+        "//ledare/toolbox/ngspice/models:models_tool",
         "//ledare/spec/dut",
     ],
     why = "Programs that load an estimate but no sign-off file read it as an EstimatePart (estimate_part.proto) and may not depend on :estimates_py_pb2, which imports signoff.proto (decisions/pdks_and_tools.md, \"Estimates\")",
@@ -894,7 +894,7 @@ no_dependency_test(
     expected = True,
     forbidden = ["ledare/pdk/estimate_part_pb2.py"],
     programs = [
-        ":models_tool",
+        "//ledare/toolbox/ngspice/models:models_tool",
         "//ledare/spec/dut",
     ],
 )
@@ -913,12 +913,10 @@ py_test(
     data = ["//third_party/ngspice"],
     python_version = PYTHON_VERSION,
     deps = [
-        ":model_cards",
         ":pdk",
         ":pdk_py_pb2",
         ":section_files",
         ":stress_estimates",
-        ":stress_models",
         ":testing",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/quantity",
@@ -929,6 +927,8 @@ py_test(
         "//ledare/spec",
         "//ledare/spec/measurements",
         "//ledare/spec/measurements/framework:measured",
+        "//ledare/toolbox/ngspice/models:model_cards",
+        "//ledare/toolbox/ngspice/models:stress_models",
         "//pdks/gf180mcuD:gf180mcuD_descriptor",
         "//pdks/gf180mcuD:gf180mcuD_estimated_diffusion_stress",
         "//pdks/sky130A:sky130A_library",
@@ -948,7 +948,6 @@ py_test(
     data = ["//third_party/ngspice"],
     python_version = PYTHON_VERSION,
     deps = [
-        ":model_cards",
         ":pdk",
         ":pdk_py_pb2",
         ":section_files",
@@ -963,6 +962,7 @@ py_test(
         "//ledare/spec",
         "//ledare/spec/measurements",
         "//ledare/spec/measurements/framework:measured",
+        "//ledare/toolbox/ngspice/models:model_cards",
         "//pdks/gf180mcuD:gf180mcuD_estimated_diffusion_stress",
         "//pdks/gf180mcuD:gf180mcuD_library",
         "//pdks/sky130A:sky130A_library",
@@ -1014,27 +1014,6 @@ py_test(
         "//ledare/circuit:external_spice",
         "//pdks/gf180mcuD:gf180mcuD_library",
         "//pdks/sky130A:sky130A_library",
-    ],
-)
-
-# The stress copy's matching of the subcircuits that it edits, held to
-# ngspice itself, of generated forms of their cards
-# (stress_models_ngspice_test.py): of each form that it accepts, an operating
-# point.
-py_test(
-    name = "stress_models_ngspice_test",
-    size = "small",
-    srcs = ["stress_models_ngspice_test.py"],
-    data = ["//third_party/ngspice"],
-    python_version = PYTHON_VERSION,
-    deps = [
-        ":estimate_part_py_pb2",
-        ":model_cards",
-        ":pdk_py_pb2",
-        ":stress_models",
-        "//ledare/quantity",
-        "//ledare/sim:kernel_lib",
-        "//ledare/sim:stress",
     ],
 )
 
@@ -1107,146 +1086,12 @@ py_test(
     for pdk in PDKS
 ]
 
-# The PDKs' model text as ngspice's own reader reads it (model_cards.py): the
-# card reader that the ngspice build makes (third_party/ngspice/README.md, "The card
-# reader"), which the copies of the models and the model bins' extraction run.
-py_library(
-    name = "model_cards",
-    srcs = ["model_cards.py"],
-    data = ["@ngspice//:cards"],
-    deps = [
-        "//third_party/ngspice:cards_py_pb2",
-        "@rules_python//python/runfiles",
-    ],
-)
-
-py_test(
-    name = "model_cards_test",
-    size = "small",
-    srcs = ["model_cards_test.py"],
-    python_version = PYTHON_VERSION,
-    deps = [":model_cards"],
-)
-
-# Ledare's copies of the PDKs' models, which simulations include (models.py):
-# `<pdk>_models`, the PDK's models with each section of their libraries in a
-# file of its own (sections.py), and `<pdk>_mismatch_models`, which Monte
-# Carlo samples simulate with, in which the cells that vary also take their
-# mismatch from each instance, which Ledare deals (mismatch_models.py), and
-# so do those of Ledare's estimates of a mismatch that the models don't
-# draw, by each estimate's form. Both hold Ledare's estimate of each
-# finger's stress where the models leave it out, written into the
-# subcircuits that the descriptor names, from its coefficients
-# (stress_models.py), so that an edit of a coefficient reruns every
-# simulation of the PDK. Solver actions take them as their models, without
-# descriptors, Python or layout tools.
-# The file that holds a library's section in the copies (section_files.py),
-# which the simulator names without the reading that splits the libraries.
+# The file that holds a library's section in Ledare's copies of a PDK's
+# models (section_files.py), which the simulator names without the reading
+# that splits the libraries (//ledare/toolbox/ngspice/models:sections).
 py_library(
     name = "section_files",
     srcs = ["section_files.py"],
-)
-
-py_library(
-    name = "sections",
-    srcs = ["sections.py"],
-    deps = [
-        ":model_cards",
-        ":section_files",
-    ],
-)
-
-py_test(
-    name = "sections_test",
-    size = "small",
-    srcs = ["sections_test.py"],
-    python_version = PYTHON_VERSION,
-    deps = [
-        ":model_cards",
-        ":section_files",
-        ":sections",
-    ],
-)
-
-py_library(
-    name = "mismatch_models",
-    srcs = ["mismatch_models.py"],
-    deps = [
-        ":estimate_part_py_pb2",
-        ":model_cards",
-        ":pdk_py_pb2",
-        "//ledare/circuit",
-        "//ledare/quantity",
-    ],
-)
-
-py_library(
-    name = "stress_models",
-    srcs = ["stress_models.py"],
-    deps = [
-        ":estimate_part_py_pb2",
-        ":model_cards",
-        ":pdk_py_pb2",
-        "//ledare/quantity",
-        "//ledare/sim:stress",
-    ],
-)
-
-py_test(
-    name = "stress_models_test",
-    size = "small",
-    srcs = ["stress_models_test.py"],
-    python_version = PYTHON_VERSION,
-    deps = [
-        ":estimate_part_py_pb2",
-        ":pdk_py_pb2",
-        ":stress_models",
-        "//ledare/quantity",
-        "//ledare/sim:stress",
-    ],
-)
-
-py_binary(
-    name = "models_tool",
-    srcs = ["models.py"],
-    main = "models.py",
-    python_version = PYTHON_VERSION,
-    deps = [
-        ":estimate_part_py_pb2",
-        ":mismatch_models",
-        ":model_cards",
-        ":pdk_py_pb2",
-        ":section_files",
-        ":sections",
-        ":stress_models",
-        "//third_party/python:protobuf",
-    ],
-)
-
-py_test(
-    name = "mismatch_models_test",
-    size = "small",
-    srcs = ["mismatch_models_test.py"],
-    python_version = PYTHON_VERSION,
-    deps = [
-        ":estimates_py_pb2",
-        ":mismatch_models",
-        ":models_tool",
-        ":pdk_py_pb2",
-        "//ledare/quantity",
-        "//third_party/python:protobuf",
-    ],
-)
-
-py_test(
-    name = "models_test",
-    size = "small",
-    srcs = ["models_test.py"],
-    python_version = PYTHON_VERSION,
-    deps = [
-        ":models_tool",
-        ":section_files",
-    ],
 )
 
 # The bins of each PDK's MOSFET cells' models, which the device sizes' check
@@ -1275,37 +1120,6 @@ py_library(
     deps = [
         ":model_bins_py_pb2",
         ":pdk",
-    ],
-)
-
-py_binary(
-    name = "model_bins_tool",
-    srcs = ["model_bins_extraction.py"],
-    main = "model_bins_extraction.py",
-    python_version = PYTHON_VERSION,
-    deps = [
-        ":model_bins_py_pb2",
-        ":model_cards",
-        ":pdk_py_pb2",
-        ":section_files",
-        "//third_party/python:protobuf",
-    ],
-)
-
-# The extraction from copies of models of its own, which the models' tool
-# makes, as it makes the PDKs'.
-py_test(
-    name = "model_bins_extraction_test",
-    size = "small",
-    srcs = ["model_bins_extraction_test.py"],
-    python_version = PYTHON_VERSION,
-    deps = [
-        ":model_bins",
-        ":model_bins_py_pb2",
-        ":model_bins_tool",
-        ":model_cards",
-        ":models_tool",
-        ":pdk_py_pb2",
     ],
 )
 

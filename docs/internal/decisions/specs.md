@@ -1355,14 +1355,14 @@ API's own dataclasses in `measurement_type.py` (`Op`, `Dc`, `Ac`, `Tran` or
 `Noise`, where `Op` has no `sources` parameter: a type drives sources through
 `drives`, and an analysis of another class, as one named `Op` of another module,
 is refused), made again of its fields as plain floats, ints or strings, its
-probes plain strings and its drives' values; the framework's Rust deck compiler
-(`//ledare/spec/measurements/framework:compile_rust`, `compile_main.rs`, and its
-PyO3 extension `:compile_extension` / `compile_rust.py` for sweeps and
-`measured.py`, sharing `compile_protocol.rs` on `//ledare/sim/compile:compile`)
-then compiles those plans from the runner's separate `CompileInputs` (holding
-the full fixtures, PDK and per-call conditions, which no type sees), so that a
-view kept from one call to another, a change undone before the plan returns, or
-a field whose value changes as it is read, as a float subclass's, moves no
+probes plain strings and its drives' values; the ngspice simulator's Rust deck
+compiler (`//ledare/toolbox/ngspice/compile:compile_rust`, `compile_main.rs`,
+and its PyO3 extension `:compile_extension` / `compile_rust.py` for sweeps and
+`measured.py`, sharing `compile_protocol.rs` on the crate `sim_compile`) then
+compiles those plans from the runner's separate `CompileInputs` (holding the
+full fixtures, PDK and per-call conditions, which no type sees), so that a view
+kept from one call to another, a change undone before the plan returns, or a
+field whose value changes as it is read, as a float subclass's, moves no
 request, and an array or a subclass of str in a field is refused
 (ledare/spec/measurements/program_test.py, framework/compile_rust_test.py,
 framework/compile_extension_test.py). `extract` reads no condition, as a bench's
@@ -1886,13 +1886,13 @@ top-module nets, ground, voltage sources and resolved probes) that the requests'
 file holds once each, as a Monte Carlo population's samples measure on one; its
 response holds what the type planned as data (`Planned.plans`, each a
 `Simulation` of analyses, probes and drives) and of a search its state,
-compiling nothing. A separate Rust program of the framework's, the deck compiler
-(`ledare/spec/measurements/framework/compile_main.rs`,
-`//ledare/spec/measurements/framework:compile_rust`, built on
-`//ledare/sim/compile:compile`), compiles each type's round's plans (`--plans`)
-against the runner's separate `CompileInputs` file (`--inputs`, holding the
-PDK's descriptor, full `Fixture`s and per-call `(id, fixture, condition)`
-entries — never passed to any type's program) into `PlannedSimulation`s (the
+compiling nothing. A separate Rust program, the deck compiler, the ngspice
+simulator's compile program (`ledare/toolbox/ngspice/compile/compile_main.rs`,
+`//ledare/toolbox/ngspice/compile:compile_rust`, built on the crate
+`sim_compile`), compiles each type's round's plans (`--plans`) against the
+runner's separate `CompileInputs` file (`--inputs`, holding the PDK's
+descriptor, full `Fixture`s and per-call `(id, fixture, condition)` entries —
+never passed to any type's program) into `PlannedSimulation`s (the
 `SessionRequest` that planning makes, its `PreparedSession`, and a netlist of
 SPICE text's `StressedSession`, passing `done` and `error` responses through
 unchanged and isolating per-call compilation errors in `Response.error` as clean
@@ -4405,21 +4405,22 @@ its call ran at, and say how many of the line's calls ran there where there are
 several ("of the call of offset, one of 2 calls"), and where a line's measures
 kept different operating points the tab offers each (tab_schematic.mjs,
 `opChoice`). A card is named as the netlister names it
-(ledare/sim/compile/spice_writer.rs, `spice_name`: `XM1` of SKY130's subcircuit
-MOSFETs, `DD1` of GF180MCU's primitive diodes; fill.rs, `card`), which a test
-holds to the cards that the netlister writes of one device of each kind on each
-PDK (card_names_test.py), and the nets inside the block are its circuit's own by
-name, dots and all. _Rejected:_ the operating point in the layout of the `Curve`
-tab (it is no curve, and a noise line's share would hide its spectrum); the join
-in Python before the view (a second reader of the capture's outputs); every
-Monte Carlo sample's snapshot (none is a line's call that the page shows).
-_Rejected:_ the first measure's snapshot (a pinned measure's drawing showed
-another call's readings, and a failed solve hid a later valid one); the
-measurement's own condition in its words alone ("125 °C" left the corner and
-supply that the call ran at unsaid); the condition rebuilt in the view from the
-test's and the measurement's (a second account of what the plan did, beside its
-record); a card guessed as `x<part>` and `<part>` (a native diode, `dD1`, went
-unjoined); the nets inside the block of no dot (a net `M1.d` was dropped).
+(ledare/toolbox/ngspice/compile/spice_writer.rs, `spice_name`: `XM1` of SKY130's
+subcircuit MOSFETs, `DD1` of GF180MCU's primitive diodes; fill.rs, `card`),
+which a test holds to the cards that the netlister writes of one device of each
+kind on each PDK (card_names_test.py), and the nets inside the block are its
+circuit's own by name, dots and all. _Rejected:_ the operating point in the
+layout of the `Curve` tab (it is no curve, and a noise line's share would hide
+its spectrum); the join in Python before the view (a second reader of the
+capture's outputs); every Monte Carlo sample's snapshot (none is a line's call
+that the page shows). _Rejected:_ the first measure's snapshot (a pinned
+measure's drawing showed another call's readings, and a failed solve hid a later
+valid one); the measurement's own condition in its words alone ("125 °C" left
+the corner and supply that the call ran at unsaid); the condition rebuilt in the
+view from the test's and the measurement's (a second account of what the plan
+did, beside its record); a card guessed as `x<part>` and `<part>` (a native
+diode, `dD1`, went unjoined); the nets inside the block of no dot (a net `M1.d`
+was dropped).
 
 **A verification view's drawings descend into the block under test and its
 children, as the schematic view's do: a fixture's block under test opens the
@@ -5002,8 +5003,8 @@ type, so fixtures, the PDK and conditions remain covered even though types see
 only `Requests`), as a sign-off check's plan's is its catalog's, and a round
 whose type has no calls answers both the type's action (`answer --requests=...`)
 and its deck compilation (`answer --plans=...`, invoking the Rust deck compiler
-`//ledare/spec/measurements/framework:compile_rust` on round 0's `CompileInputs`
-and the round's plans) without starting the compiler (`answer`), as the planning
+`//ledare/toolbox/ngspice/compile:compile_rust` on round 0's `CompileInputs` and
+the round's plans) without starting the compiler (`answer`), as the planning
 tool copies a complete round. The runner holds a search to its type's
 `max_stages`, from its description, where its advance plans a stage past them,
 apart from the pool's stages and the program's own guard. When it was made, a
@@ -5049,7 +5050,7 @@ the 1.12 GiB response, which an in-process `gather` might partly avoid, so it
 bounds the recompilation cost whenever another type's plan changes rather than
 isolating it). *Rejected:* folding deck compilation into `spec_runner gather`.
 Folding could speed up a cold single-CPU build by eliminating the intermediate
-response files, but it would couple `spec_runner` to `//ledare/sim/compile`,
+response files, but it would couple `spec_runner` to the deck compiler,
 serialize measurement types that otherwise compile in parallel across CPUs, and
 forfeit per-type caching: changing `code_transition`'s plan would also recompile
 `code_transfer`'s 3,088 simulations.
@@ -6397,11 +6398,11 @@ statistics_scipy_test holds each quantile, and `sigma` and `mean` of random
 samples of every number that a spec or a test takes, to scipy's and numpy's. The
 specs take 2 to 176 samples and the tests took up to 4,000
 (ledare/sim/mismatch_test.py, which step 8 of proposals/done/measurement_api.md
-ported to ledare/sim/compile/mismatch_tests.rs); the table, 240 kB in every
-program that links the core, bounds up to 10,000, and a statistic of more is
-refused, naming the bound. *Rejected:* cephes' and cdflib's routines ported
-(scipy's doubles would rest on their every call of libm and on whether their
-compiler fused a multiply and an add, as clang may on arm64, which no port
+ported to ledare/toolbox/ngspice/compile/mismatch_tests.rs); the table, 240 kB
+in every program that links the core, bounds up to 10,000, and a statistic of
+more is refused, naming the bound. *Rejected:* cephes' and cdflib's routines
+ported (scipy's doubles would rest on their every call of libm and on whether
+their compiler fused a multiply and an add, as clang may on arm64, which no port
 repeats; and each platform's wheel gives its own, which a port would fix to
 one); scipy called by the reports' program, as it was (no program of the Rust
 runner could, and scipy was in every report action's sandbox); a table in the

@@ -1023,8 +1023,8 @@ test that fails if it stops being true:
 
 - **The decks.** Every package that the entry's stages submit passes the deck
   compiler's own test of placing no PDK passive (`pdk_passives` in
-  ledare/sim/compile/deck.rs, which takes a module of SPICE text, as an
-  extracted netlist, as one that may), so that each simulates at the typical
+  ledare/toolbox/ngspice/compile/deck.rs, which takes a module of SPICE text, as
+  an extracted netlist, as one that may), so that each simulates at the typical
   passive corner whatever its condition names (netlists_and_simulation.md, "A
   circuit without the PDK's resistors and capacitors ..."). The grouping tests
   the first stage's packages, `place_no_pdk_passive`: an activity's metered
@@ -8166,15 +8166,15 @@ layout, ..."):
   compatibility). The PDKs' conformance suite simulates two fingers at the
   widest bin and one finger past it, where ngspice finds no model.
 - The bins are those that the simulations load, never a copy in the repository:
-  `pdk_model_bins` (ledare/pdk/model_bins_extraction.py) follows the
-  descriptor's includes and each corner's sections through Ledare's copy of the
-  models, `<pdk>_models`, which the simulations include, reading its cards as
-  sections.py does, and takes each cell's bins as ngspice keeps them: within 1
-  nm of either end, but, in HSPICE or Spectre compatibility, below the most for
-  the cell's subcircuit's own models, which ngspice prunes first (its subckt.c),
-  as SKY130's are. What it can't take so fails the build: bins that differ
-  between corners, a setup or an instance that bins a transistor by all its
-  fingers (`wnflag`), PSpice compatibility, a file included by `.inchs` or
+  `pdk_model_bins` (ledare/toolbox/ngspice/models/model_bins_extraction.py)
+  follows the descriptor's includes and each corner's sections through Ledare's
+  copy of the models, `<pdk>_models`, which the simulations include, reading its
+  cards as sections.py does, and takes each cell's bins as ngspice keeps them:
+  within 1 nm of either end, but, in HSPICE or Spectre compatibility, below the
+  most for the cell's subcircuit's own models, which ngspice prunes first (its
+  subckt.c), as SKY130's are. What it can't take so fails the build: bins that
+  differ between corners, a setup or an instance that bins a transistor by all
+  its fingers (`wnflag`), PSpice compatibility, a file included by `.inchs` or
   `.incpslt` (pdks_and_tools.md, "A PDK's device sizes are each class's, ...").
 - Its findings are a rule's ("A sign-off report's findings are flat, ..."), as a
   bin is a rectangle of two sizes and their union need not be one: no ratio, the

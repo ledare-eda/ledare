@@ -34,7 +34,7 @@ from python.runfiles import runfiles
 
 from blocks.double_tail.double_tail_pb2 import DoubleTailParameters
 from ledare import block as block_lib
-from ledare.layout import dummies, gds
+from ledare.layout import dummies, gds, reference_netlist
 from ledare.layout.block_golden import CHANGES
 from ledare.layout.drawers import script_drawer
 from ledare.layout.routing.graph_pb2 import Graph
@@ -152,7 +152,7 @@ class DoubleTailProceduralVariantsCheckTest(unittest.TestCase):
                 spice = directory / "schematic.spice"
                 gds.write(cell, Tech(pdk), drawing)
                 spice.write_text(
-                    dummies.netlist(
+                    reference_netlist.netlist(
                         block.package, dummies.by_module(cell), pdk.descriptor
                     )
                 )

@@ -34,7 +34,7 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ledare import units
-from ledare.layout import cell_pb2, dummies, gds
+from ledare.layout import cell_pb2, dummies, gds, reference_netlist
 from ledare.layout.cell import Cell
 from ledare.layout.draw_failure_pb2 import DrawFailure
 from ledare.layout.drawers import diagram_drawer
@@ -207,7 +207,9 @@ class CapacitorsCheckTest(unittest.TestCase):
         self.assertEqual(drc.violations, 0, drc)
         spice = directory / "schematic.spice"
         spice.write_text(
-            dummies.netlist(block.package, dummies.by_module(cell), pdk.descriptor)
+            reference_netlist.netlist(
+                block.package, dummies.by_module(cell), pdk.descriptor
+            )
         )
         lvs = lvs_check.lvs_report(
             runfile(MAGIC),

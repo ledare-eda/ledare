@@ -763,7 +763,7 @@ class StoredFromTest(unittest.TestCase):
         point before the time among them, as storing from a time changes
         neither its steps nor its solution where the greatest step is
         stated: one stated, and ngspice's default, the step, which the
-        compiler states (ledare/sim/compile/stored.rs), of a stored span a
+        compiler states (ledare/toolbox/ngspice/compile/stored.rs), of a stored span a
         fiftieth of which is above the step and of one a fiftieth of which
         is below it, where ngspice's default for the stored span alone would
         be that fiftieth."""
@@ -956,7 +956,7 @@ class GradientTest(unittest.TestCase):
         """A gradient that shifts no finger, a current factor's along x with
         every finger at x=0, leaves the netlist as it is without one, so
         that its deck shares its lines with decks without a gradient, and a
-        solver session may simulate them together (ledare/spec/merge/lib.rs):
+        solver session may simulate them together (ledare/toolbox/ngspice/merge/lib.rs):
         what the gradient's `Op` tightens doesn't reach the requests after
         it, whose operating points are the same, to the bit, as alone."""
         module = circuit_pb2.Module(

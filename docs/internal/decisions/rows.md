@@ -1593,30 +1593,30 @@ MOSFET with their fingers added up), `finish` names them `dummy1`, `dummy2`,
 them (`Cell.dummies`, cell.proto's `repeated Device dummies = 4` in `Geometry`),
 so that a placed block's dummies come with its cell, from a cache too. LVS
 compares the layout with the circuit as drawn: the schematic's netlist with each
-cell's dummies added to its module's subcircuit (`dummies.netlist`), which
-`ledare_block`'s layout writes from the cell, of the circuit as drawn that its
-drawing writes beside the cell as data (`<block>_<pdk>_cells.binpb`). LVS then
-checks the dummies as it checks every device, by their connections and sizes, in
-the netlist that Magic extracts, which stays as extracted; it needs nothing of
-the PDKs' netgen setups; and post-layout simulation has the dummies from
-extraction, as what they are, devices that stay off and load the nets they
-share. The extraction's names check takes an extracted device on a reported
-dummy's nets as that dummy, through the instances' connections in a placed
-block, and reports a dummy that isn't extracted and a device that is "no
-schematic device or dummy". The fingers' recognition takes a channel on a
-reported dummy's nets as a dummy finger (`Finger.dummy`), dummies on one set of
-nets told apart by their size, and checks each dummy's count as it checks a
-device's; the matching test's dummies rule counts their gates as neighbours, its
-diffusion lengths their diffusion, and compactness lets them into an array as it
-does the schematic's. The places of a block's fingers for simulations under a
-gradient (`places.py`) leave dummies out: the schematic has none to shift before
-layout, and after it the device in a dummy's channel must be that dummy, on its
-nets, and stays as it is, off. `finish` checks them from the drawn cell
-(`techniques::undummied`): each row of transistors has as many at each outer end
-of its band as its declaration states, none where it states none: the outermost
-fingers, their gates on the row's bulk, their diffusion of one net, the
-innermost sharing it with the next finger in, which is the end device's, with
-its gate and its source and drain.
+cell's dummies added to its module's subcircuit (`reference_netlist.netlist` in
+a test's process), which `ledare_block`'s layout writes from the cell, of the
+circuit as drawn that its drawing writes beside the cell as data
+(`<block>_<pdk>_cells.binpb`). LVS then checks the dummies as it checks every
+device, by their connections and sizes, in the netlist that Magic extracts,
+which stays as extracted; it needs nothing of the PDKs' netgen setups; and
+post-layout simulation has the dummies from extraction, as what they are,
+devices that stay off and load the nets they share. The extraction's names check
+takes an extracted device on a reported dummy's nets as that dummy, through the
+instances' connections in a placed block, and reports a dummy that isn't
+extracted and a device that is "no schematic device or dummy". The fingers'
+recognition takes a channel on a reported dummy's nets as a dummy finger
+(`Finger.dummy`), dummies on one set of nets told apart by their size, and
+checks each dummy's count as it checks a device's; the matching test's dummies
+rule counts their gates as neighbours, its diffusion lengths their diffusion,
+and compactness lets them into an array as it does the schematic's. The places
+of a block's fingers for simulations under a gradient (`places.py`) leave
+dummies out: the schematic has none to shift before layout, and after it the
+device in a dummy's channel must be that dummy, on its nets, and stays as it is,
+off. `finish` checks them from the drawn cell (`techniques::undummied`): each
+row of transistors has as many at each outer end of its band as its declaration
+states, none where it states none: the outermost fingers, their gates on the
+row's bulk, their diffusion of one net, the innermost sharing it with the next
+finger in, which is the end device's, with its gate and its source and drain.
 
 Dummies at a row's ends don't reach every diffusion end that the rule finds: at
 an axis where the halves' nets differ (the StrongARM's NMOS latch, a quad of a

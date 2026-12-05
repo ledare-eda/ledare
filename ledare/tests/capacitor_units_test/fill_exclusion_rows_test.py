@@ -44,7 +44,7 @@ from python.runfiles import runfiles
 
 from ledare import block as block_lib
 from ledare import units
-from ledare.layout import cell_pb2, dummies, gds
+from ledare.layout import cell_pb2, dummies, gds, reference_netlist
 from ledare.layout.cell import Cell
 from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.draw_failure_pb2 import DrawFailure
@@ -406,7 +406,7 @@ def _check_drc_and_lvs(name: str, pdk: pdks.Pdk, blk: Block, cell: Cell) -> None
     assert drc.violations == 0, f"{name} on {_PDK} failed DRC:\n{drc}"
     spice = directory / "schematic.spice"
     spice.write_text(
-        dummies.netlist(blk.package, dummies.by_module(cell), pdk.descriptor)
+        reference_netlist.netlist(blk.package, dummies.by_module(cell), pdk.descriptor)
     )
     lvs = lvs_check.lvs_report(
         _Files.magic,

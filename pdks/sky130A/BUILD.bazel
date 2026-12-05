@@ -11,12 +11,12 @@ load(
     "estimate_part",
     "split_estimates",
 )
-load("//ledare/pdk:model_bins.bzl", "pdk_model_bins")
-load("//ledare/pdk:models.bzl", "pdk_models")
 load("//ledare/toolbox/extraction:defs.bzl", "magic_extraction")
 load("//ledare/toolbox/fill:defs.bzl", "pdk_fill")
 load("//ledare/toolbox/lvs:defs.bzl", "netgen_lvs")
 load("//ledare/toolbox/ngspice:defs.bzl", "ngspice_simulator")
+load("//ledare/toolbox/ngspice/models:model_bins.bzl", "pdk_model_bins")
+load("//ledare/toolbox/ngspice/models:models.bzl", "pdk_models")
 load(
     "//ledare/toolbox/signoff:tools.bzl",
     "channel_pool",

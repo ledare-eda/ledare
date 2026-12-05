@@ -150,12 +150,12 @@ fixture's annotation asks for the units whatever the test
   parameter, times the netlist's unit of length, rounded to whole nm
   (`ledare/signoff/lvs/lvs.rs`, `nm`).
 - **A sample is tied to a unit by its device's path and its index**
-  (`ledare/sim/compile/mismatch.rs`, `unit`: `"DUT/X1/C1#3:..."`). Before layout
-  a device of multiplier m is one instance whose value is its units' sum over
-  the square root of m; after layout each extracted card takes one unit's draw.
-  The decision already ranks a passive's units by the netlist's order, "as the
-  netlist gives no place of them", since "a device's units are alike and in
-  parallel, so their order matters to their own values only"
+  (`ledare/toolbox/ngspice/compile/mismatch.rs`, `unit`: `"DUT/X1/C1#3:..."`).
+  Before layout a device of multiplier m is one instance whose value is its
+  units' sum over the square root of m; after layout each extracted card takes
+  one unit's draw. The decision already ranks a passive's units by the netlist's
+  order, "as the netlist gives no place of them", since "a device's units are
+  alike and in parallel, so their order matters to their own values only"
   ([netlists_and_simulation.md](../internal/decisions/netlists_and_simulation.md#the-simulator),
   "Mismatch is dealt by device: ...").
 - **Tied-end dummies are refused today.** Two capacitors or resistors of a cell

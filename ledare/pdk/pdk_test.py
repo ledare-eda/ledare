@@ -24,9 +24,9 @@ from ledare.pdk import (
     signoff_pb2,
 )
 from ledare.pdk import testing as pdk_testing
-from ledare.pdk.mismatch_models import Restored
 from ledare.quantity.quantity import value_in
 from ledare.spec import conditions
+from ledare.toolbox.ngspice.models.mismatch_models import Restored
 
 _PDKS = ("sky130A", "gf180mcuD")
 

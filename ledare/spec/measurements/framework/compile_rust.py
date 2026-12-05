@@ -1,9 +1,10 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""In-process Python interface to the Rust deck compiler (`_compile`,
-`compile_extension.rs`, built on `//ledare/sim/compile`), used by `data_run.py`,
-`measured.py`, and tests (proposals/done/measurement_api.md Step 4i).
+"""In-process Python interface to the Rust deck compiler, the ngspice
+simulator's (`_compile`, `compile_extension.rs`, in
+`//ledare/toolbox/ngspice/compile`), used by `data_run.py`, `measured.py`, and
+tests (proposals/done/measurement_api.md Step 4i).
 
 When `cell_devices` is omitted (`None`), this wrapper checks
 `_compile.needs_cell_devices(plans)` first and only resolves `cell_devices`
@@ -19,8 +20,8 @@ from pathlib import Path
 from ledare.pdk import cell_devices_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.spec.measurements import protocol_pb2
-from ledare.spec.measurements.framework import _compile
 from ledare.spec.measurements.protocol import ProtocolError
+from ledare.toolbox.ngspice.compile import _compile
 
 _DEFAULT_READ_BACK = "show"
 

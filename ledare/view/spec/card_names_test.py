@@ -20,7 +20,7 @@ from python.runfiles import runfiles
 from ledare.circuit import circuit_pb2
 from ledare.pdk import pdk_pb2
 from ledare.pdk import testing as pdk_testing
-from ledare.sim.compile import netlister_testing
+from ledare.toolbox.ngspice.compile import netlister_testing
 
 
 def _binary() -> Path:

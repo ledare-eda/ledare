@@ -422,7 +422,7 @@ class DecksTest(unittest.TestCase):
         DC values share every line up to what they save, the sources at 0
         and the testbench named by what its deck shares, after which each
         sets them, so that a solver session may simulate several
-        (ledare/spec/merge/lib.rs)."""
+        (ledare/toolbox/ngspice/merge/lib.rs)."""
         decks = []
         for drive, bias in ((1.0, 1e-3), (1.25, -2e-3)):
             planned = _compiled(

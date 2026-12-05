@@ -104,8 +104,8 @@ fn parse_output_seeds(req: &SessionRequest) -> Option<BTreeSet<u32>> {
 /// dealt-Monte Carlo eligibility (Decided 4).
 ///
 /// Strips ONLY the numeric values inside each seed's exact compiler-emitted
-/// seeded draw block (`ledare/sim/compile/deck.rs`), identified by structure rather
-/// than parameter name alone:
+/// seeded draw block (`ledare/toolbox/ngspice/compile/deck.rs`), identified
+/// by structure rather than parameter name alone:
 /// - a single `.control`..`.endc` block with `set filetype=binary` first,
 ///   `optran 1 1 1 0 0 0` second, and the first `setseed <seed>` immediately
 ///   after;

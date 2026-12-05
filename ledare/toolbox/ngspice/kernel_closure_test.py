@@ -31,10 +31,19 @@ _OWN = {
     "third_party/ngspice/scripts/spinit",
 }
 
-# The external repositories of its files, by their canonical names: ngspice
-# and its code models.
+# Its files of external repositories, by their paths under the repositories'
+# canonical names: ngspice's binary and its code models, each by its name, so
+# that another file of their repository, such as the card reader
+# (`@ngspice//:cards`), fails the test where it enters the kernel's runfiles.
 _EXTERNAL = {
-    "+http_archive+ngspice",
+    "+http_archive+ngspice/ngspice",
+    "+http_archive+ngspice/codemodels/analog.so",
+    "+http_archive+ngspice/codemodels/digital.so",
+    "+http_archive+ngspice/codemodels/spice2poly.so",
+    "+http_archive+ngspice/codemodels/table.so",
+    "+http_archive+ngspice/codemodels/tlines.so",
+    "+http_archive+ngspice/codemodels/xtradev.so",
+    "+http_archive+ngspice/codemodels/xtraevt.so",
 }
 
 
@@ -61,15 +70,13 @@ class KernelClosureTest(unittest.TestCase):
         files = _files()
         own = {path for path in files if not path.startswith("../")}
         external = {
-            path.removeprefix("../").partition("/")[0]
-            for path in files
-            if path.startswith("../")
+            path.removeprefix("../") for path in files if path.startswith("../")
         }
         message = (
             "the kernel's files changed, which reruns every simulation of every "
-            "block: list a file or repository that the kernel needs, or an "
-            "upgrade's new name, here; pass what the solver doesn't need in the "
-            "session's plan instead (see session.proto)"
+            "block: list a file that the kernel needs, or an upgrade's new "
+            "name, here; pass what the solver doesn't need in the session's "
+            "plan instead (see session.proto)"
         )
         self.assertEqual(own, _OWN, message)
         self.assertEqual(external, _EXTERNAL, message)

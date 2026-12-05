@@ -5,7 +5,7 @@
 subcircuit cell of its classes, `<pdk>_cell_devices.txtpb`
 (cell_devices.proto), by which every deck's
 capture of the operating point names their noise (the deck compiler,
-ledare/sim/compile/deck.rs), to what ngspice builds: a testbench of a device of each class's cell, of
+ledare/toolbox/ngspice/compile/deck.rs), to what ngspice builds: a testbench of a device of each class's cell, of
 either polarity of each MOSFET class, and of each capacitor class's
 `extracted_cell` in a module of SPICE text, simulated with each of the
 PDK's devices listed by `show all`. A cell that is a model, as GF180MCU's

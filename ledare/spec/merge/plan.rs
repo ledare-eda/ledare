@@ -7,7 +7,7 @@
 //!
 //! Where the previous stage's plan (`--simulation-previous`) has every
 //! invocation complete, it writes the plan that the planner would write
-//! (`preparation_merge::copy::copied`) and an empty directory of requests,
+//! (`preparation_copy::copied`) and an empty directory of requests,
 //! without starting the planner, whose Python and import of the block's
 //! code take about a second; otherwise it runs the planner in its place,
 //! with its arguments, so that the planner is the process that Bazel
@@ -21,7 +21,7 @@ use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::{Command, ExitCode};
 
-use preparation_merge::copy;
+use preparation_copy as copy;
 use preparation_proto::ledare::spec::Preparation;
 use prost::Message;
 

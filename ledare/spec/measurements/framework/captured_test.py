@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """Every deck's capture of its operating point (the deck compiler's,
-ledare/sim/compile/deck.rs; docs/simulations.md, "What every simulation
+ledare/toolbox/ngspice/compile/deck.rs; docs/simulations.md, "What every simulation
 keeps of its operating point"): once a seed, after its analyses, the nets
 inside the testbench's instances, its devices' quantities, and of a noise
 analysis each device's contribution to its totals, leaving every other
@@ -40,7 +40,6 @@ from ledare.schematic import parts
 from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import GROUND, Block, Netlist, ground, inp, out
 from ledare.sim import raw_testing, session_pb2, session_testing
-from ledare.sim.compile import netlister_testing
 from ledare.spec.conditions import Condition
 from ledare.spec.measurements import protocol_pb2
 from ledare.spec.measurements.framework import measured
@@ -57,6 +56,7 @@ from ledare.spec.measurements.measurement_type import (
     drive,
 )
 from ledare.spec.measurements.protocol import results_of, simulation_proto
+from ledare.toolbox.ngspice.compile import netlister_testing
 
 _PDKS = ("sky130A", "gf180mcuD")
 # The quantities that each MOSFET's entry of a listing has.
