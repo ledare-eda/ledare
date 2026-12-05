@@ -278,7 +278,9 @@ pub fn first(
 /// graph with the orders that the layout states, its pins and objects,
 /// each choice every way of its cuts, the gaps held equal and its rules, by
 /// which a failure that its proof lacks a pair ruled out finds the pair's
-/// rows (`explained`).
+/// rows (`explained`); and whether the request gives the pairs ruled out,
+/// in its decision's discovery, rather than this lowering's decide pass
+/// (`given`).
 struct DecidePass<'a> {
     request: &'a Request,
     graph: &'a Graph,
@@ -287,6 +289,7 @@ struct DecidePass<'a> {
     every: &'a [CutChoice],
     alike: &'a [Vec<usize>],
     tech: &'a Tech,
+    given: bool,
 }
 
 /// `error`, where it is an Unproven whose first lack's pair the completion
@@ -298,9 +301,11 @@ struct DecidePass<'a> {
 /// pair, the draw pass's on rows placed again among them, and no lowering
 /// that its proof holds finds them (decisions/routing.md, "Every layout
 /// completes its orders in the lowering's solve, ..."). Refused where
-/// their text can't be written (`assembly::said`); a fault of the
-/// lowering's where the completion doesn't rule the pair out; any other
-/// error as it is.
+/// their text can't be written (`assembly::said`). Where the completion
+/// doesn't rule the pair out, a refusal of the request where its decision
+/// gave the pair (`DecidePass.given`), a decision not of its first
+/// request's, and else a fault of the lowering's; any other error as it
+/// is.
 fn explained<S: Solver + Clone>(
     error: assembly::Error,
     decide: &DecidePass<'_>,
@@ -340,6 +345,13 @@ fn explained<S: Solver + Clone>(
             }
             Err(error) => error,
         },
+        Ok(assembly::Lowered::Explained(None)) if decide.given => assembly::Error::Layout(format!(
+            "{}: the decision's discovery reports {} and {} ruled out, which the first \
+                 request's decide pass doesn't rule out: a decision of another request's",
+            decide.request.circuit.name,
+            quoted(&lack.first),
+            quoted(&lack.second)
+        )),
         Ok(assembly::Lowered::Explained(None)) => {
             assembly::Error::Metric(metric::Error::Fault(format!(
                 "{} and {}, which the proof takes as ruled out, as the decide pass's completion \
@@ -394,6 +406,7 @@ fn lower_decided<'e, S: Solver + Clone>(
         every: &every,
         alike,
         tech,
+        given: false,
     };
     recorder.pass(Pass::Decide);
     let found = match deciding(
@@ -631,6 +644,7 @@ fn decision(decided: assembly::Decided, found: &Choices, work: Work) -> Result<D
 /// the pairs ruled out as the decision's discovery reports them of its last
 /// pass, the decide pass (`ruled_out`), whose rows, of a pair that its
 /// proof lacks, the first request's decide pass finds again (`explained`),
+/// refused where that pass doesn't rule the pair out,
 /// each metric held to `limits`, its events going to `events`; its connections by one cut checked against the
 /// single-cut pass's as the first request's are (`drew_checked`); and what
 /// it drew with the CP-SAT work of the first request's passes, which its
@@ -705,6 +719,7 @@ pub fn drawing(
             every: &every,
             alike: &alike,
             tech: &tech,
+            given: true,
         };
         failed(explained(error, &decide, &recorder), Pass::Draw)
     })?;

@@ -212,6 +212,16 @@ impl WideRow {
     }
 }
 
+/// What `open_orders` completes (`Completed`): the orders opened, each pair
+/// that none of its relations is left of, with its relations (`ruled`), and
+/// the rows of the pair that the proof asks for, if any (`explained`).
+#[derive(Debug)]
+struct Completed {
+    opened: Opened,
+    ruled: Vec<Vec<SpatialOrder>>,
+    explained: Option<Vec<Ruled>>,
+}
+
 /// The orders that a picture leaves open, as the solve takes them
 /// (`Opened`): `stated`, each a pair's one relation, or the one of several
 /// that holds wherever the coordinates stand; `choices`, each pair's
@@ -884,7 +894,7 @@ fn open_orders<S: Solver + Clone>(
     big: i128,
     choose: bool,
     explain: &dyn Fn(&[SpatialOrder]) -> bool,
-) -> Result<(Opened, Vec<Vec<SpatialOrder>>, Option<Vec<Ruled>>), Error> {
+) -> Result<Completed, Error> {
     let grid = i128::from(constraints.grid);
     let units_big = -floor_div_wide(-big, grid);
     let add = |constraints: &mut Constraints<S>, found: &[Wide]| -> Result<(), Error> {
@@ -996,7 +1006,11 @@ fn open_orders<S: Solver + Clone>(
             opened.choices.push(taken);
         }
     }
-    Ok((opened, ruled, explained))
+    Ok(Completed {
+        opened,
+        ruled,
+        explained,
+    })
 }
 
 /// What the orders' candidates read of a lowering's (`order_candidates`'
@@ -1643,7 +1657,12 @@ pub fn opened_orders<S: Solver + Clone>(
         !given.dry,
         &explain,
     )
-    .and_then(|(opened, found, rows)| {
+    .and_then(|completed| {
+        let Completed {
+            opened,
+            ruled: found,
+            explained: rows,
+        } = completed;
         ruled = found;
         explained = rows;
         held_open(

@@ -10247,11 +10247,17 @@ mod ruled_out {
     /// length, under m1's 0.083 um² over 140 nm, 593 nm, to a window's
     /// bound 2000 nm from the other's.
     fn crossing() -> lowering::Request {
+        crossing_within(1000)
+    }
+
+    /// The crossing, with p's window reaching x `right` and q's 500 nm
+    /// further.
+    fn crossing_within(right: i64) -> lowering::Request {
         let mut m = bare(&["x", "y"]);
         add_pin(&mut m, "a", "m1", "y", [-1570, -70, -1430, 70]);
         add_pin(&mut m, "b", "m1", "y", [1430, -500, 1570, 500]);
-        add_pin(&mut m, "p", "m1", "x", [-1000, -1000, 1000, -860]);
-        add_pin(&mut m, "q", "m1", "x", [-1500, 1000, 1500, 1140]);
+        add_pin(&mut m, "p", "m1", "x", [-1000, -1000, right, -860]);
+        add_pin(&mut m, "q", "m1", "x", [-1500, 1000, right + 500, 1140]);
         let g = graph(&mut m);
         g.nodes.push(junction("j", "m1", false));
         g.segments
@@ -10513,7 +10519,15 @@ mod ruled_out {
     /// passes are `passes`: its first request with a row of no shape below
     /// everything, as a drawing request's carries native rows.
     fn crossing_drawing(passes: Vec<lowering::Found>) -> Result<Lowered, Stopped> {
-        let mut m = crossing();
+        drawing_of(crossing(), passes)
+    }
+
+    /// The drawing request of the first request `m`, of a decision whose
+    /// discovery's passes are `passes`, as `crossing_drawing`.
+    fn drawing_of(
+        mut m: lowering::Request,
+        passes: Vec<lowering::Found>,
+    ) -> Result<Lowered, Stopped> {
         let rows = m
             .placed
             .get_or_insert_default()
@@ -10595,6 +10609,39 @@ mod ruled_out {
             assert_eq!(u.lacks, [crossing_lack(false)]);
             assert_eq!(u.ruled_out, None);
         }
+    }
+
+    #[test]
+    fn a_drawing_request_whose_decision_rules_out_a_pair_that_its_first_request_doesnt_is_refused()
+    {
+        // The column's pins wide enough that it can stand right of the
+        // bar, which the first request's decide pass leaves open: a
+        // decision that reports the pair ruled out is another request's,
+        // the request's failure, not the lowering's.
+        let found = crossing_drawing_within(3000);
+        let Err(Stopped::Failed(failure)) = found else {
+            panic!("refused: {found:?}");
+        };
+        let Failure::Refused { kind, text } = *failure else {
+            panic!("refused: {failure:?}");
+        };
+        assert_eq!(kind, RefusedKind::Request);
+        assert!(
+            text.contains(
+                "the decision's discovery reports 'bar' and 'col1' ruled out, which the first \
+                 request's decide pass doesn't rule out"
+            ),
+            "{text}"
+        );
+    }
+
+    /// The drawing of `crossing_within(right)`, of a decision whose decide
+    /// pass reports the bar and the column ruled out.
+    fn crossing_drawing_within(right: i64) -> Result<Lowered, Stopped> {
+        drawing_of(
+            crossing_within(right),
+            vec![found_ruled(&[["bar", "col1"]])],
+        )
     }
 
     /// A column of net x up m1 from pin p, at y -930 and x from -430 to

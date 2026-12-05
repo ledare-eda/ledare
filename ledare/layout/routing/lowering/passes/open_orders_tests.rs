@@ -498,10 +498,11 @@ fn taken(costly: &[usize], rule: Rule) -> SpatialOrder {
         )])
     };
     let given = offered(rule, "A", "B");
-    let (opened, _, _) = open_orders(&mut c, &[], &[given], &differences, 10_000, true, &|_| {
-        false
-    })
-    .expect("opened");
+    let Completed { opened, .. } =
+        open_orders(&mut c, &[], &[given], &differences, 10_000, true, &|_| {
+            false
+        })
+        .expect("opened");
     let (rows, ties) = order_terms(
         &opened,
         &Graph::default(),
@@ -1010,7 +1011,7 @@ fn a_pairs_relations_are_relaxed_by_as_little_as_the_differences_allow() {
             )])
         };
         let given = offered(Rule::Rule, "A", "B");
-        let (opened, _, _) =
+        let Completed { opened, .. } =
             open_orders(&mut c, &[], &[given], &differences, 10_000, choose, &|_| {
                 false
             })
@@ -1556,7 +1557,11 @@ fn a_pair_whose_every_relation_the_differences_rule_out_is_reported_with_each_pa
         let mut c = ruled_constraints(true, true);
         let edges = c.edges.len();
         let asked = |_: &[SpatialOrder]| explain;
-        let (opened, ruled, explained) = open_orders(
+        let Completed {
+            opened,
+            ruled,
+            explained,
+        } = open_orders(
             &mut c,
             &[],
             &[offered(Rule::Rule, "A", "B")],
@@ -1614,7 +1619,11 @@ fn a_forced_order_that_the_differences_rule_out_is_reported_through_those_stated
             &[low, high],
         )])
     };
-    let (opened, ruled, explained) = open_orders(
+    let Completed {
+        opened,
+        ruled,
+        explained,
+    } = open_orders(
         &mut c,
         &[held.clone(), out.clone()],
         &[],
@@ -1628,7 +1637,7 @@ fn a_forced_order_that_the_differences_rule_out_is_reported_through_those_stated
     let [relations] = &ruled[..] else {
         panic!("one pair ruled out: {ruled:?}");
     };
-    assert_eq!(relations, &[out.clone()]);
+    assert_eq!(relations, std::slice::from_ref(&out));
     let found = explained.expect("its rows");
     let [r] = &found[..] else {
         panic!("its one relation: {found:?}");
@@ -1682,7 +1691,11 @@ fn a_pair_with_a_relation_left_is_stated_or_chosen_and_never_reported() {
             c.add("M.x", "A.x", -20, "A at most 20 nm left of M", &[], "")
                 .expect("held");
         }
-        let (opened, ruled, explained) = open_orders(
+        let Completed {
+            opened,
+            ruled,
+            explained,
+        } = open_orders(
             &mut c,
             &[],
             &[offered(Rule::Rule, "A", "B")],
