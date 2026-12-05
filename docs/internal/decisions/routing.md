@@ -8009,21 +8009,23 @@ its two sides in unequal shares, as between two rows of units. A subcell whose
 subtree holds some of a group's units and not all, a group of capacitors or of
 MOSFETs, states every gap between its rows and places one frame, refused at a
 script's `place_rows` or a diagram's expansion, naming the group, its count and
-the free gaps: its own guard can't judge such a gap, which moves its rows and
-every row beyond it in its placer, which it doesn't see, and its placer sees it
-as one count; a pinned gap moves nothing. So a tile is pinned, and so is a
-subcell that places tiles of one member where another's stand outside it, as
-rows of units in unequal shares are pinned already; one whose subtree holds none
-of a group's units is as before. So `current_dac_bits`, whose slices each draw
-one source of its sources' precise group, pins each slice's gaps, and its
-block's gap from the reference row to the slices, at the widths that its
-lowering solved, its drawing unchanged. A group of resistors is left unguarded,
-across subcells as in one drawing: no row of resistors is counted, by the host's
-guard or Stick's, so a group of resistors in rows on two sides of a derived gap
-passes in one drawing today, and a guard of resistors across subcells would come
-with one of resistor rows. Stick's expansion counts a diagram's rows as the host
-counts a script's, from what it is given: a row of cells' subcell's part, which
-the diagram's resolution carries with a subcell's own part (`Variant.callees`,
+the free gaps, the two front ends finding such a group by one calculation of the
+shared guard's (`placed::centroids::partial`) and each wording it at its own
+place: its own guard can't judge such a gap, which moves its rows and every row
+beyond it in its placer, which it doesn't see, and its placer sees it as one
+count; a pinned gap moves nothing. So a tile is pinned, and so is a subcell that
+places tiles of one member where another's stand outside it, as rows of units in
+unequal shares are pinned already; one whose subtree holds none of a group's
+units is as before. So `current_dac_bits`, whose slices each draw one source of
+its sources' precise group, pins each slice's gaps, and its block's gap from the
+reference row to the slices, at the widths that its lowering solved, its drawing
+unchanged. A group of resistors is left unguarded, across subcells as in one
+drawing: no row of resistors is counted, by the host's guard or Stick's, so a
+group of resistors in rows on two sides of a derived gap passes in one drawing
+today, and a guard of resistors across subcells would come with one of resistor
+rows. Stick's expansion counts a diagram's rows as the host counts a script's,
+from what it is given: a row of cells' subcell's part, which the diagram's
+resolution carries with a subcell's own part (`Variant.callees`,
 `Variant.part`), and each device's fingers or units from the circuit
 (`Facts.units`), so the two front ends keep one guard. *Rejected:* measuring the
 centroids in each draw (the matching test does at the block's own sizes; the

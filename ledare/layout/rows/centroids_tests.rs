@@ -94,3 +94,45 @@ fn a_derived_gap_between_frames_with_unequal_shares_moves_its_centroids() {
         );
     }
 }
+
+#[test]
+fn a_subcell_that_holds_some_of_a_group_and_not_all_pins_its_gaps() {
+    // MA and MB, two fingers each, and R1, of no count; a subcell that holds
+    // MA alone.
+    let wholes: BTreeMap<String, i64> = [("MA", 2), ("MB", 2)]
+        .into_iter()
+        .map(|(d, n)| (d.to_string(), n))
+        .collect();
+    let pair = vec!["MA".to_string(), "MB".to_string()];
+    let with_resistor = vec!["MA".to_string(), "R1".to_string()];
+    let groups: [&[String]; 2] = [&pair, &with_resistor];
+    let holds_ma = |m: &str, whole: i64| if m == "MA" { whole } else { 0 };
+    // A free gap of two: the pair, its second gap, and no group of a
+    // resistor.
+    assert_eq!(
+        partial(&groups, &wholes, &holds_ma, &[false, true], 1),
+        [Partial {
+            group: 0,
+            held: 2,
+            total: 4,
+            gaps: vec![1],
+            frames: false,
+        }]
+    );
+    // Frames side by side, every gap pinned: refused for its frames.
+    assert_eq!(
+        partial(&groups, &wholes, &holds_ma, &[false], 2),
+        [Partial {
+            group: 0,
+            held: 2,
+            total: 4,
+            gaps: Vec::new(),
+            frames: true,
+        }]
+    );
+    // Every gap pinned in one frame, or the group whole, or none of it:
+    // nothing.
+    assert!(partial(&groups, &wholes, &holds_ma, &[false, false], 1).is_empty());
+    assert!(partial(&groups, &wholes, &|_, whole| whole, &[true], 1).is_empty());
+    assert!(partial(&groups, &wholes, &|_, _| 0, &[true], 1).is_empty());
+}
