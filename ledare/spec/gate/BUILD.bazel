@@ -10,7 +10,9 @@ load("//tools/buffa:defs.bzl", "buffa_rust_library")
 # The solver-gate tool (docs/internal/simulations.md, "Measuring a pool"): lists every
 # selected simulation pool's merged stage plans (decoded, with
 # Preparation.identity held apart) and solver request files by digest, and
-# compares two listings across commits.
+# compares two listings across commits; and lists and compares what step 6 of
+# proposals/pdk_packages.md holds equal of the pools (held.proto;
+# docs/internal/simulations.md, "The held-equal listing").
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
     default_visibility = ["//ledare:internal"],
@@ -18,7 +20,10 @@ package(
 
 proto_library(
     name = "gate_proto",
-    srcs = ["gate.proto"],
+    srcs = [
+        "gate.proto",
+        "held.proto",
+    ],
     deps = ["//ledare/spec:preparation_proto"],
 )
 
@@ -36,6 +41,18 @@ rust_library(
     deps = ["//ledare/sim/compile:session_buffa_proto"],
 )
 
+# The gate's resolver, its own second implementation of Ledare's names
+# (resolve.rs), of the standard library alone: so that Bazel holds that it
+# shares no code with the deck compiler, the probe walk or Ledare's names
+# crate (`//ledare/sim/names`), which the compile program's tables come of.
+rust_library(
+    name = "resolve",
+    testonly = True,
+    srcs = ["resolve.rs"],
+    crate_name = "pool_gate_resolve",
+    edition = RUST_EDITION,
+)
+
 # Testonly, as the tool and its test are: it links the ngspice simulator's
 # merge (`//ledare/toolbox/ngspice/merge`), to merge a session's members
 # again, which only a testonly target of the framework may depend on
@@ -46,7 +63,12 @@ rust_library(
     testonly = True,
     srcs = [
         "cli.rs",
+        "compare_held.rs",
+        "compare_held_tests.rs",
+        "held.rs",
+        "held_tests.rs",
         "lib.rs",
+        "resolve_tests.rs",
         "tests.rs",
     ],
     crate_name = "pool_gate",
@@ -54,10 +76,18 @@ rust_library(
     deps = [
         ":dealt_mc",
         ":gate_rust_proto",
+        ":resolve",
         "//ledare:build_decode_rust",
+        "//ledare/pdk:cell_devices_rust_proto",
+        "//ledare/pdk:estimate_part_rust_proto",
+        "//ledare/pdk:estimates_rust",
+        "//ledare/pdk:pdk_rust_proto",
         "//ledare/signoff/symmetry:calibration_rust_proto",
+        "//ledare/sim:op_point",
         "//ledare/sim:session_rust_proto",
         "//ledare/sim/compile:session_buffa_proto",
+        "//ledare/sim/waveforms:reader",
+        "//ledare/spec/runner",
         "//ledare/spec/runner:preparation_rust_proto",
         "//ledare/toolbox/ngspice/merge",
         "@crates//:buffa",
@@ -67,6 +97,22 @@ rust_library(
         "@rrprd//:prost",
         "@view_crates//:serde",
         "@view_crates//:serde_json",
+    ],
+)
+
+# What `pool_gate held` reads of the PDKs, which it builds beside the pools
+# (`PDK_FACTS` in held.rs): each PDK's descriptor, of its cells' classes; its
+# cell devices, by which the gate's resolver names the devices that a cell
+# builds; and the coefficients of the PDK's stress estimate, where it has one
+# (gf180mcuD's, sky130A's models having their own), to which the gate holds
+# what read-backs show. No action: the files of the PDKs' own targets.
+filegroup(
+    name = "pdk_facts",
+    testonly = True,
+    srcs = [
+        "//pdks:cell_devices",
+        "//pdks:descriptors",
+        "//pdks/gf180mcuD:gf180mcuD_estimated_diffusion_stress_coefficients_binpb",
     ],
 )
 
@@ -90,11 +136,18 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":pool_gate_lib",
+    # The pinned ngspice, which the resolver's tests run on synthetic decks,
+    # its models written in them, to hold the resolver to every vector that
+    # it saves (resolve_tests.rs).
+    data = ["//third_party/ngspice"],
     edition = RUST_EDITION,
+    rustc_env = {"NGSPICE_RLOCATION": "$(rlocationpath //third_party/ngspice)"},
     deps = [
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/signoff/measure:prepared_rust",
         "//ledare/signoff/measure:symmetry_measure_rust",
+        "//ledare/sim/waveforms:writer",
+        "@rules_rust//rust/runfiles",
     ],
 )
 

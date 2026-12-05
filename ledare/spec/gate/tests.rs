@@ -43,10 +43,10 @@ use crate::{
     unmerge_and_authenticate_combined_mismatch, validate_listing,
 };
 
-struct TestDir(PathBuf);
+pub(crate) struct TestDir(PathBuf);
 
 impl TestDir {
-    fn new(tag: &str) -> Self {
+    pub(crate) fn new(tag: &str) -> Self {
         static COUNTER: AtomicU64 = AtomicU64::new(0);
         let base = std::env::var_os("TEST_TMPDIR")
             .map(PathBuf::from)
@@ -62,7 +62,7 @@ impl TestDir {
         panic!("could not create temporary test directory");
     }
 
-    fn path(&self) -> &Path {
+    pub(crate) fn path(&self) -> &Path {
         &self.0
     }
 }
@@ -73,14 +73,14 @@ impl Drop for TestDir {
     }
 }
 
-fn write_plan(path: &Path, plan: &Preparation) {
+pub(crate) fn write_plan(path: &Path, plan: &Preparation) {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).unwrap();
     }
     fs::write(path, plan.encode_to_vec()).unwrap();
 }
 
-fn write_bytes(path: &Path, data: &[u8]) {
+pub(crate) fn write_bytes(path: &Path, data: &[u8]) {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).unwrap();
     }
@@ -5874,7 +5874,7 @@ exit 9
 /// samples, its plan bound to `identity_digest`, and its batch to that
 /// plan, the SHA-256 of the plan's bytes in the state, or to `stale`, the
 /// digest of another plan.
-fn calibration_invocation(
+pub(crate) fn calibration_invocation(
     identity_digest: &[u8],
     samples: u32,
     stale: Option<&[u8]>,
