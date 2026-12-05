@@ -39,7 +39,7 @@ For a downstream smoke test, give the consumer a root BUILD file, declare
 consumer's C++ and Rust toolchains, with Rust edition 2024, and build
 `@ledare_fixture//ledare/layout/routing/lowering/program:lower` with
 `--experimental_isolated_extension_usages`. On macOS, set both
-`--macos_minimum_os` and `--host_macos_minimum_os` to `11.0`, as in Ledare's
+`--macos_minimum_os` and `--host_macos_minimum_os` to `15.0`, as in Ledare's
 `.bazelrc`.
 
 ## Patches

@@ -12,11 +12,10 @@ common --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1
 # isolated one, so that @crates' specs don't enter its repository.
 common --experimental_isolated_extension_usages
 
-# ARM64 Macs start at macOS 11. rules_cc's legacy 10.11 default hides C++
-# aligned allocation from Abseil; use the same baseline for build tools.
+# Match the highest deployment target among KLayout's pinned Ruby archives.
 build --enable_platform_specific_config
-build:macos --macos_minimum_os=11.0
-build:macos --host_macos_minimum_os=11.0
+build:macos --macos_minimum_os=15.0
+build:macos --host_macos_minimum_os=15.0
 
 build --aspects=//third_party/python:typecheck.bzl%ty_aspect
 build --output_groups=+ty

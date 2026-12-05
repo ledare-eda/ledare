@@ -14,7 +14,7 @@ engineering workflows, reproducible builds, and coding agents.
 Everything is built on open-source PDKs (SKY130 and GF180MCU) and open-source
 engines (ngspice, Magic, KLayout, Netgen, and OR-Tools), fetched and run
 hermetically by Bazel with no host-installed EDA tools. Works on Linux x86-64
-and Apple Silicon macOS.
+and Apple Silicon running macOS 15 or newer.
 
 > Ledare is alpha-quality software that evolves quickly and has frequent
 > breaking API changes. It is not recommended for tape-out without independent

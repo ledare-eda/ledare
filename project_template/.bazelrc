@@ -16,11 +16,10 @@ build --linkopt=-Wl,--threads=1
 build --host_linkopt=-Wl,--threads=1
 build --@rules_rust//rust/settings:codegen_units=1
 
-# macOS 11+ baseline so Abseil (used by Ledare's C++ tools) can use C++ aligned
-# allocation on Apple Silicon; rules_cc's older default disables it.
+# Match Ledare's macOS 15 baseline for both targets and build tools.
 build --enable_platform_specific_config
-build:macos --macos_minimum_os=11.0
-build:macos --host_macos_minimum_os=11.0
+build:macos --macos_minimum_os=15.0
+build:macos --host_macos_minimum_os=15.0
 
 # Catch missing [(ledare.dimension) = "..."] annotations on ledare.Quantity
 # proto fields at build time.

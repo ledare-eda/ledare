@@ -12,7 +12,7 @@ Bazel version pinned in `.bazelversion`, and Bazel downloads the PDKs and tools
 specified by the project and Ledare. Pinning these dependencies in
 `MODULE.bazel` helps make results reproducible across computers.
 
-- **macOS:**
+- **macOS 15 or newer on Apple Silicon:**
   [Apple Command Line Tools](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools)
   (`xcode-select --install`) for the system SDK.
 - Git on your `PATH`.
@@ -23,6 +23,11 @@ specified by the project and Ledare. Pinning these dependencies in
   put it on your `PATH` as an executable named `bazel`.
 - An agentic coding tool, such as Claude Code, Antigravity, Codex, or T3 Code.
   This is not required by Ledare, but is used in this guide.
+
+If your project already has a copy of the template's `.bazelrc`, update
+`--macos_minimum_os` and `--host_macos_minimum_os` in its `build:macos` settings
+to `15.0` or higher. These settings apply when Bazel builds KLayout as a target
+or as a build tool.
 
 ### Configure Bazel caching (optional)
 
