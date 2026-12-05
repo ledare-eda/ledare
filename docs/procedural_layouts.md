@@ -698,20 +698,22 @@ def layout():
   units of a member, mirrored; and no such row that `images` pictures top to
   bottom, about an axis across the frame, the refusal naming the row and the
   subcell. A subcell's own rows' refusal names the subcell, as calls of one
-  function, `tile(g)`, share their rows' lines. A pair whose members stand in
-  two tiles, and tiles side by side about one axis, are refused.
+  function, `tile(g)`, share their rows' lines. A tile that draws units of one
+  member and not as many of the other, so that the pair's two members stand
+  apart in two tiles, is refused, and so are tiles side by side about one axis.
   `@ledare//ledare/tests/paired_tiles_test`'s `paired` draws a symmetric pair in
   two tiles, one unit of each member in each, `C1 | C2`, in a column of the
   block's own layout, and `paired_through` in a subcell that places the two,
-  each passing the symmetry test. The fixture's `nested` draws a capacitor's
-  four units in the block's own layout, a subcell, that subcell's callee and a
-  sibling, and its `turned` units turned in tiles: a capacitor that isn't square
-  a quarter in one tile and three quarters in another, a square one at the four
-  turns in four tiles, and a unit upright in a subcell that a wrapper turns a
-  quarter, which stands turned a quarter, and one turned a quarter in a subcell
-  that a wrapper turns a quarter, which stands turned a half; the block's cell
-  records the plates that stand turned a quarter, each device once for each
-  turn, and LVS and the extraction read each unit at its schematic's size.
+  each passing the symmetry test. `@ledare//ledare/tests/tiled_array_test`'s
+  `nested` draws a capacitor's four units in the block's own layout, a subcell,
+  that subcell's callee and a sibling, and its `turned` draws units turned in
+  tiles: a capacitor that isn't square a quarter in one tile and three quarters
+  in another, a square one at the four turns in four tiles, and a unit upright
+  in a subcell that a wrapper turns a quarter, which stands turned a quarter,
+  and one turned a quarter in a subcell that a wrapper turns a quarter, which
+  stands turned a half; the block's cell records the plates that stand turned a
+  quarter, each device once for each turn, and LVS and the extraction read each
+  unit at its schematic's size.
 
 - **The call tree is held together** by the rules that hold a diagram's, one
   crate's (`ledare/layout/model/cuts.rs`), each refusal at the script's line: a
