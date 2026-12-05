@@ -43,12 +43,15 @@ default; `third_party/drc` from the repository root). `--top` is optional:
 without it, the program checks the GDS's one top cell, and refuses a GDS of none
 or of several, exiting with 2 before any deck runs. The decks check a GDS of one
 top cell, whichever `--top` names. `--files` is optional. It keeps each KLayout
-deck's native `.lyrdb` report, named by the deck's configuration ID. Paths on
-the command line are relative to the calling directory. A completed check exits
-with 0, including on violations; a tool or input failure exits with 2. Read each
-reported output's kind and purposes to distinguish mandatory-rule findings from
-guidelines. The CLI prints rule violations and guideline findings as separate
-totals.
+deck's native `.lyrdb` report, named by the deck's configuration ID. Before it
+runs, the program removes `--report` and the `.lyrdb` files in `--files`, so
+that a failed run leaves no earlier report looking current. It refuses either
+output where it is the GDS, `--config` or `--output-kinds`; keep both apart from
+the decks and the files they read. Paths on the command line are relative to the
+calling directory. A completed check exits with 0, including on violations; a
+tool or input failure exits with 2. Read each reported output's kind and
+purposes to distinguish mandatory-rule findings from guidelines. The CLI prints
+rule violations and guideline findings as separate totals.
 
 On either PDK, `--decks=rules` runs the pinned PDK decks and the package's
 rule-gap deck, while `--decks=guidelines` runs only the package's guideline

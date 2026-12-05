@@ -194,9 +194,6 @@ class RefusedTest(unittest.TestCase):
             ("config_hardlink", config_hardlink, config_path, config_bytes),
             ("output_kinds", output_kinds, output_kinds, b""),
             ("output_kinds_hardlink", kinds_hardlink, output_kinds, b""),
-            ("pdk_deck", pdk_deck, pdk_deck, b"# pdk deck\n"),
-            ("own_deck", own_deck, own_deck, b"# own deck\n"),
-            ("section_deck", section_deck, section_deck, b"# section deck\n"),
         ]
         for name, report_path, target, expected in cases:
             with self.subTest(case=name):
@@ -219,6 +216,33 @@ class RefusedTest(unittest.TestCase):
                 self.assertIn("must not overwrite", stderr.getvalue())
                 self.assertTrue(target.exists())
                 self.assertEqual(target.read_bytes(), expected)
+
+    def test_native_reports_cannot_hold_inputs(self) -> None:
+        where = Path(tempfile.mkdtemp(dir=os.environ.get("TEST_TMPDIR")))
+        gds = _gds(where, ["top"])
+        config = _config_file(where, package_deck=False)
+        native = where / "native"
+        native.mkdir()
+        output_kinds = native / "kinds.lyrdb"
+        output_kinds.write_bytes(b"")
+        earlier = native / "drc.lyrdb"
+        earlier.write_text("an earlier run's native report")
+        report = where / "report.binpb"
+        report.write_bytes(b"an earlier run's report")
+        status, said = _main(
+            where,
+            config,
+            gds,
+            f"--output-kinds={output_kinds}",
+            f"--files={native}",
+            keep_report=True,
+        )
+        self.assertEqual(status, 2)
+        self.assertIn("--files holds --output-kinds", said)
+        # Refused before anything is removed.
+        self.assertTrue(output_kinds.exists())
+        self.assertTrue(earlier.exists())
+        self.assertTrue(report.exists())
 
     def test_malformed_config_and_output_kinds_exit_2(self) -> None:
         where = Path(tempfile.mkdtemp(dir=os.environ.get("TEST_TMPDIR")))
@@ -244,41 +268,59 @@ class RefusedTest(unittest.TestCase):
         self.assertIn(str(missing_config), said)
         self.assertFalse((where / "report.binpb").exists())
 
-    def test_a_config_that_fails_to_load_leaves_no_earlier_report(self) -> None:
+    def test_a_failed_run_leaves_no_earlier_report(self) -> None:
+        """A configuration that doesn't decode, one that doesn't validate, and
+        one whose deck path can't be opened each exit 2 with no earlier
+        report or native report left."""
         where = Path(tempfile.mkdtemp(dir=os.environ.get("TEST_TMPDIR")))
         gds = _gds(where, ["top"])
         gds_bytes = gds.read_bytes()
-        bad_config = where / "corrupt_decks.binpb"
-        bad_config.write_bytes(b"\xff\xff\xff\xff")
+        package_root = where / "pkg"
+        package_root.mkdir()
+        corrupt = where / "corrupt_decks.binpb"
+        corrupt.write_bytes(b"\xff\xff\xff\xff")
+        duplicate = decks_pb2.Decks(pdk="sample_pdk")
+        duplicate.decks.add(id="own").klayout_drc.package_deck = "sample_pdk/a.drc"
+        duplicate.decks.add(id="own").klayout_drc.package_deck = "sample_pdk/b.drc"
+        invalid = where / "duplicate_decks.binpb"
+        invalid.write_bytes(duplicate.SerializeToString(deterministic=True))
+        nul = decks_pb2.Decks(pdk="sample_pdk")
+        nul.decks.add(id="own").klayout_drc.package_deck = "sample_pdk/a\x00.drc"
+        unopenable = where / "nul_decks.binpb"
+        unopenable.write_bytes(nul.SerializeToString(deterministic=True))
         report = where / "report.binpb"
-        report.write_bytes(b"an earlier run's report")
         files = where / "files"
         files.mkdir()
-        (files / "drc.lyrdb").write_text("an earlier run's native report")
-        stderr = io.StringIO()
-        with (
-            contextlib.redirect_stderr(stderr),
-            contextlib.redirect_stdout(io.StringIO()),
+        for name, config, said_word in (
+            ("corrupt", corrupt, str(corrupt)),
+            ("invalid", invalid, "duplicate deck id"),
+            ("unopenable", unopenable, "null"),
         ):
-            status = drc_check.main(
-                [
-                    f"--config={bad_config}",
-                    f"--gds={gds}",
-                    f"--report={report}",
+            with self.subTest(case=name):
+                report.write_bytes(b"an earlier run's report")
+                (files / "drc.lyrdb").write_text("an earlier run's native report")
+                status, said = _main(
+                    where,
+                    config,
+                    gds,
+                    f"--package-root={package_root}",
                     f"--files={files}",
-                ]
-            )
-        self.assertEqual(status, 2)
-        self.assertIn(str(bad_config), stderr.getvalue())
-        self.assertFalse(report.exists())
-        self.assertEqual(list(files.glob("*.lyrdb")), [])
-        self.assertEqual(gds.read_bytes(), gds_bytes)
-        self.assertEqual(bad_config.read_bytes(), b"\xff\xff\xff\xff")
+                    keep_report=True,
+                )
+                self.assertEqual(status, 2)
+                self.assertIn(said_word, said)
+                self.assertNotIn("Traceback", said)
+                self.assertFalse(report.exists())
+                self.assertEqual(list(files.glob("*.lyrdb")), [])
+                self.assertEqual(gds.read_bytes(), gds_bytes)
 
 
-def _main(where: Path, config: Path, gds: Path, *more: str) -> tuple[int, str]:
+def _main(
+    where: Path, config: Path, gds: Path, *more: str, keep_report: bool = False
+) -> tuple[int, str]:
     report = where / "report.binpb"
-    report.unlink(missing_ok=True)
+    if not keep_report:
+        report.unlink(missing_ok=True)
     stderr = io.StringIO()
     with contextlib.redirect_stderr(stderr), contextlib.redirect_stdout(io.StringIO()):
         status = drc_check.main(

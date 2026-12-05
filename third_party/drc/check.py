@@ -15,7 +15,7 @@ from pathlib import Path
 
 from google.protobuf.message import DecodeError
 
-from third_party.drc import decks_pb2, runner
+from third_party.drc import runner
 from third_party.drc.resources import Resources, load_configuration
 
 
@@ -52,41 +52,22 @@ def _same_path(first: Path, second: Path) -> bool:
     return False
 
 
-def _configured_inputs(
-    config: decks_pb2.Decks,
-    pdk_root: Path | None,
-    package_root: Path | None,
-) -> list[tuple[str, Path]]:
-    """Every deck and setup file that `config` names under the given roots."""
-    inputs: list[tuple[str, Path]] = []
-    for deck in config.decks:
-        kind = deck.WhichOneof("runner")
-        if kind == "klayout_drc":
-            source = deck.klayout_drc.WhichOneof("source")
-            if source == "package_deck" and package_root is not None:
-                inputs.append(
-                    (f"deck {deck.id!r}", package_root / deck.klayout_drc.package_deck)
-                )
-            elif source == "deck" and pdk_root is not None:
-                inputs.append((f"deck {deck.id!r}", pdk_root / deck.klayout_drc.deck))
-        elif kind in ("magic_drc", "magic_antenna") and pdk_root is not None:
-            magic = deck.magic_drc if kind == "magic_drc" else deck.magic_antenna
-            inputs.append((f"deck {deck.id!r} magicrc", pdk_root / magic.setup.magicrc))
-            inputs.append((f"deck {deck.id!r} tech", pdk_root / magic.setup.tech))
-    if package_root is not None:
-        pdk_dir = package_root / config.pdk
-        if pdk_dir.is_dir():
-            for path in sorted(pdk_dir.rglob("*.drc")):
-                inputs.append(("package deck", path))
-    return inputs
-
-
-def _check_report_not_input(
-    output: Path, inputs: Sequence[tuple[str, Path]]
+def _outputs_on_inputs(
+    output: Path, files: Path | None, inputs: Sequence[tuple[str, Path]]
 ) -> str | None:
+    """Why the report or a native report in `files`, which the run removes
+    before it starts, is one of its direct `inputs`, or None."""
     for label, candidate in inputs:
         if _same_path(output, candidate):
             return f"the report must not overwrite {label}: {candidate}"
+    if files is not None:
+        for stale in files.glob("*.lyrdb"):
+            for label, candidate in inputs:
+                if _same_path(stale, candidate):
+                    return (
+                        f"--files holds {label}, {candidate}, among the native "
+                        "reports that the run removes"
+                    )
     return None
 
 
@@ -95,8 +76,6 @@ def _remove_previous(output: Path, files: Path | None) -> None:
     invocation doesn't leave an earlier report looking current."""
     output.unlink(missing_ok=True)
     if files is not None:
-        # This directory holds native reports from the last successful run.
-        # Remove them before starting, including if this run then fails.
         for stale in files.glob("*.lyrdb"):
             stale.unlink()
 
@@ -128,7 +107,13 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument(
         "--top", help="the cell to check; by default, the GDS's one top cell"
     )
-    parser.add_argument("--report", required=True, type=Path)
+    parser.add_argument(
+        "--report",
+        required=True,
+        type=Path,
+        help="the report to write; removed before the run, so not a deck or a "
+        "file a deck reads",
+    )
     parser.add_argument(
         "--decks",
         choices=("all", "rules", "guidelines"),
@@ -136,7 +121,10 @@ def main(argv: Sequence[str]) -> int:
         help="run all configured decks, only rule decks, or only guidelines",
     )
     parser.add_argument(
-        "--files", type=Path, help="directory for native KLayout reports"
+        "--files",
+        type=Path,
+        help="directory for native KLayout reports, whose *.lyrdb are removed "
+        "before the run",
     )
     args = parser.parse_args(argv)
     # bazel run starts in runfiles; CLI paths are relative to the caller.
@@ -157,33 +145,30 @@ def main(argv: Sequence[str]) -> int:
     )
     gds = caller / args.gds
     output = caller / args.report
+    files = caller / args.files if args.files is not None else None
+    # The run removes its outputs, the report and the native reports in
+    # `--files`, before anything that can fail, so that a failed run leaves no
+    # earlier report looking current. It refuses outputs that are its direct
+    # inputs. The decks and the files they read are the caller's to keep apart
+    # from its outputs, as a build action's declared paths are.
     direct_inputs: list[tuple[str, Path]] = [
         ("the input GDS", gds),
         ("--config", config_path),
     ]
     if output_kinds is not None:
         direct_inputs.append(("--output-kinds", output_kinds))
-    if refusal := _check_report_not_input(output, direct_inputs):
+    if refusal := _outputs_on_inputs(output, files, direct_inputs):
         print(refusal, file=sys.stderr)
         return 2
-    files = caller / args.files if args.files is not None else None
+    _remove_previous(output, files)
     try:
         config = load_configuration(config_path)
     except (DecodeError, ValueError, OSError) as error:
-        # The report is none of the direct inputs, and a configuration that
-        # doesn't load names no deck it could be.
-        _remove_previous(output, files)
         print(error, file=sys.stderr)
-        return 2
-    if refusal := _check_report_not_input(
-        output, _configured_inputs(config, pdk_root, package_root)
-    ):
-        print(refusal, file=sys.stderr)
         return 2
     with tempfile.TemporaryDirectory(prefix="drc-") as directory:
         work = Path(directory)
         try:
-            _remove_previous(output, files)
             if args.decks != "all":
                 selected = [
                     deck
