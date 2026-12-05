@@ -1,0 +1,128 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+// What a pool's compile program made of one stage (`--compiled`), in
+// Ledare's format, which the pool's later rounds and its readers read
+// (proposals/pdk_packages.md, "The index").
+
+syntax = "proto3";
+
+package ledare.sim;
+
+import "ledare/sim/result.proto";
+import "ledare/sim/vector.proto";
+
+// What a pool's compile program made of one stage (`--compiled`).
+message Compiled {
+  uint32 stage = 1;
+  // The members that the stage's simulations are, each once, in the order
+  // of their first simulations.
+  repeated Member members = 2;
+  // Each of the stage's simulations, in its simulations' file's order.
+  repeated Located simulations = 3;
+  // Each distinct `Bindings` of its simulations once, in the order of
+  // their first simulations.
+  repeated Bindings bindings = 4;
+}
+
+// What the simulator simulates as one, which several simulations may be.
+message Member {
+  // The compile program's key of it, which with its set names it across
+  // the pool's stages: of the ngspice simulator, the SHA-256 of its request
+  // as the deck compiler writes one today. Ledare compares keys and reads
+  // nothing of them.
+  string key = 1;
+  string set = 2;
+  // The stage whose results directory holds its session, this stage or an
+  // earlier one, and the session's name.
+  uint32 stage = 3;
+  string session = 4;
+  // Every seed that its session simulates of it, in increasing order: 0
+  // alone where it deals none, and of a Monte Carlo sample its chunk's
+  // seeds, those that no simulation names among them.
+  repeated uint32 seeds = 5;
+  // What the compile program wrote of its netlist that its read-backs are
+  // held to (`StressedSession` today); unset where its netlist holds none
+  // of it.
+  Record netlisted = 6;
+  // The records of its read-backs in its session's result: first what the
+  // read-back holds of its whole netlist, before any seed, and then each
+  // seed's, in `seeds`' order; none where its deck reads nothing back.
+  Covered whole = 7;
+  repeated Covered records = 8;
+}
+
+message Covered {
+  // Its name in the session's result (`Record.name`), and of a seed's
+  // record the seed whose read-backs it holds.
+  string record = 1;
+  uint32 seed = 2;
+  // Whether the session's other members rest on it too: written in the
+  // lines that they share, not in this member's own, or of the whole
+  // netlist, which they share.
+  bool shared = 3;
+}
+
+message Located {
+  // Its member, by its position in `members`.
+  uint32 member = 1;
+  // Its Monte Carlo sample, from 1, one of its member's seeds; 0 of none.
+  uint32 seed = 2;
+  // Its results' names in its member's session's directory and result.
+  Outputs outputs = 3;
+  // The simulator's estimates that its results rest on, by name, and the
+  // cells whose mismatch the models add from the PDK's documented matching,
+  // as its own lowering found them (`PreparedSession.estimates` and `added`
+  // today): a declined estimate writes nothing into the deck, so two
+  // simulations of one member may differ in them.
+  repeated string estimates = 4;
+  repeated string added = 5;
+  // Its bindings, by their position in `bindings`.
+  uint32 bindings = 6;
+}
+
+// The identity that a simulation's deck gives each name that its readers
+// bind (Ledare's names), as the compile program lowered it.
+message Bindings {
+  // Each of its simulation's `probes`, in order, `name` the probe as its
+  // type spelled it; and its testbench's own nets and voltage sources.
+  repeated Bound probes = 1;
+  repeated Bound nets = 2;
+  repeated Bound sources = 3;
+  // Of each of its simulation's `kept`, in order, the vectors that hold
+  // it: one of each MOSFET that its cell builds.
+  repeated Vectors kept = 4;
+  // The cards by which the views join its block under test to the
+  // schematic: before layout the schematic's device and instance cards;
+  // after it the cards that the block's places and units name.
+  repeated Bound parts = 5;
+  // The schematic's nets that its capture shows, each bound to its lowered
+  // path, before layout and after, unprobed nets inside instances among
+  // them: after layout the net `mid` of `X1` to the extracted node
+  // `XX1.mid`, and no net to a wire's node such as `XX1.mid.n0`.
+  repeated Bound part_nets = 6;
+}
+
+message Bound {
+  // Its instances from the testbench and then its own name, as the
+  // fixture spells them, and its identity's path.
+  repeated string name = 1;
+  repeated string path = 2;
+}
+
+message Vectors {
+  repeated ledare.sim.Vector vectors = 1;
+}
+
+message Outputs {
+  // Each analysis's plot's file, in the order of the simulation's
+  // analyses, and of each, by position, its noise totals' plot's file, ""
+  // of one that is no noise analysis.
+  repeated string analyses = 1;
+  repeated string noise_totals = 2;
+  // The operating point captured after them: its plot's file and its
+  // listing's name in the session's result. Empty where the simulator
+  // captures none.
+  string capture = 3;
+  string devices = 4;
+}

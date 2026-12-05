@@ -1,0 +1,48 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+// A pool's stage's simulations, which its round's planning writes and the
+// PDK's compile program reads (`--simulations`; proposals/pdk_packages.md,
+// "The simulations' format").
+
+syntax = "proto3";
+
+package ledare.sim;
+
+import "ledare/quantity/quantity.proto";
+import "ledare/sim/compile/compile.proto";
+
+// A pool's stage's simulations, which its round's planning writes and the
+// PDK's compile program reads (`--simulations`).
+message StageSimulations {
+  // The fixtures that they simulate, each once, by position.
+  repeated Fixture fixtures = 1;
+  repeated StageSimulation simulations = 2;
+  // The block's choices of its simulator's estimates of a mismatch, by
+  // their names, in their names' order.
+  repeated TakenEstimate estimates = 3;
+}
+
+message StageSimulation {
+  // Its invocation's id, and its position among that invocation's
+  // simulations of the stage, which the compile program's words name.
+  string invocation = 1;
+  uint32 position = 2;
+  // Its fixture's position in `fixtures`.
+  uint32 fixture = 3;
+  Condition condition = 4;
+  Simulation simulation = 5;
+  // The choices of `estimates` that its Monte Carlo sample deals, by their
+  // positions there; none where it deals none.
+  repeated uint32 estimates = 6;
+}
+
+// A block's choice of one of its simulator's estimates.
+message TakenEstimate {
+  string name = 1;
+  // Its exceptions file declines it (`estimate_decline`).
+  bool declined = 2;
+  // Its own figure, in the estimate's unit (`estimate_override`); unset
+  // where it takes the estimate's.
+  ledare.Quantity figure = 3 [(ledare.dimension) = "any"];
+}

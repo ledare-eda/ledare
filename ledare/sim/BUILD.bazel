@@ -9,6 +9,7 @@ load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("@rules_rust_prost//:defs.bzl", "rust_prost_library")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//LICENSES:lint.bzl", "license_check")
+load("//tools/buffa:defs.bzl", "buffa_rust_library")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
@@ -28,6 +29,106 @@ py_proto_library(
 rust_prost_library(
     name = "session_rust_proto",
     proto = ":session_proto",
+)
+
+# Step 6 interface formats (proposals/pdk_packages.md, "Step 6 in detail"),
+# added beside today's formats before step 6's switch links them.
+proto_library(
+    name = "vector_proto",
+    srcs = ["vector.proto"],
+)
+
+py_proto_library(
+    name = "vector_py_pb2",
+    deps = [":vector_proto"],
+)
+
+buffa_rust_library(
+    name = "vector_rust_proto",
+    ordered_maps = True,
+    proto = ":vector_proto",
+)
+
+proto_library(
+    name = "kept_proto",
+    srcs = ["kept.proto"],
+)
+
+py_proto_library(
+    name = "kept_py_pb2",
+    deps = [":kept_proto"],
+)
+
+buffa_rust_library(
+    name = "kept_rust_proto",
+    ordered_maps = True,
+    proto = ":kept_proto",
+)
+
+proto_library(
+    name = "simulations_proto",
+    srcs = ["simulations.proto"],
+    deps = [
+        "//ledare/quantity:quantity_proto",
+        "//ledare/sim/compile:compile_proto",
+    ],
+)
+
+py_proto_library(
+    name = "simulations_py_pb2",
+    deps = [":simulations_proto"],
+)
+
+buffa_rust_library(
+    name = "simulations_rust_proto",
+    ordered_maps = True,
+    proto = ":simulations_proto",
+    deps = [
+        "//ledare/quantity:quantity_rust_proto",
+        "//ledare/sim/compile:compile_rust_proto",
+    ],
+)
+
+proto_library(
+    name = "result_proto",
+    srcs = ["result.proto"],
+    deps = ["//ledare/quantity:quantity_proto"],
+)
+
+py_proto_library(
+    name = "result_py_pb2",
+    deps = [":result_proto"],
+)
+
+buffa_rust_library(
+    name = "result_rust_proto",
+    ordered_maps = True,
+    proto = ":result_proto",
+    deps = ["//ledare/quantity:quantity_rust_proto"],
+)
+
+proto_library(
+    name = "index_proto",
+    srcs = ["index.proto"],
+    deps = [
+        ":result_proto",
+        ":vector_proto",
+    ],
+)
+
+py_proto_library(
+    name = "index_py_pb2",
+    deps = [":index_proto"],
+)
+
+buffa_rust_library(
+    name = "index_rust_proto",
+    ordered_maps = True,
+    proto = ":index_proto",
+    deps = [
+        ":result_rust_proto",
+        ":vector_rust_proto",
+    ],
 )
 
 # The kernel's constants, and `execute`, which runs the Rust kernel, the

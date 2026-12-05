@@ -487,6 +487,79 @@ options (a default that changed would move the bytes unseen); the writer and the
 reader in one crate (the kernel would link the map and the decoder, and an edit
 of the reader would rerun every simulation).
 
+**A vector is identified by its plot's role, its quantity and its path; its
+label is its identity written in SPICE's notation with component escaping, and
+its Arrow field's name is that label or `real(<label>)` and `imag(<label>)` for
+a complex plot.** Every identity is a function of the lowered deck and the
+simulator's configuration alone, never of simulation-only annotations, so
+simulations that lower to identical decks share one name table
+(`ledare/sim/names`, `ledare/sim/vector.proto`; proposals/pdk_packages.md,
+"Ledare's names" and the user's decisions 24 and 26):
+
+- **The plot's role** is `op`, `dc`, `ac`, `tran`, `noise` (spectra), `capture`
+  or `noise_totals`, and becomes the plot's name (`ledare.waveforms.plot`). A
+  name table belongs to a role, so a fixture net `onoise_total` (quantity
+  `voltage`, path `[onoise_total]`, label `v(onoise_total)`) in `op`/`noise`/
+  `capture` stays distinct from the integrated total output noise (quantity
+  `output_noise_total`, empty path, label `output_noise_total`) in
+  `noise_totals`.
+- **The quantity** is non-empty lower-case ASCII letters, digits and `_`
+  (`time`, `frequency`, `sweep`, `voltage`, `current`, `channel_current`,
+  `saved_<word>`, `output_noise_spectrum`, `input_noise_spectrum`,
+  `output_noise_total`, `input_noise_total`, `noise_total`,
+  `thermal_noise_total`, `flicker_noise_total`, `no_operating_point`). Each kind
+  (`time`, `frequency`, `voltage`, `current`, `voltage_density`, `none`) carries
+  its single unit from `ledare/quantity` (`s`, `Hz`, `V`, `A`, `V/Hz^(1/2)`,
+  `1`).
+- **The path** is a list of components, never one joined string: instance cards
+  from the deck's top level outermost first, then the net, source or device
+  inside the innermost subcircuit; empty for a whole-analysis quantity. A net or
+  node keeps its name whole as written, and a node inside an external or
+  extracted body keeps the body's name whole as one component (`XX1.mid`, so
+  `v(DUT.XX1\.mid)` for both probes `DUT.X1.mid` and `DUT.XX1.mid`; decision
+  26). A card drops its leading SPICE element letter if what remains is a strict
+  Ledare name (`[A-Za-z_][A-Za-z0-9_]*`, no trailing newline) and no other card
+  in the same subcircuit (or the top level) claims the same name, ASCII
+  case-folded, by its whole name or its name without its letter; otherwise it
+  keeps its whole name (`XDD1` beside `DD1` stays `XDD1` while `DD1` becomes
+  `D1`, whereas `XDD1` beside `XD1` becomes `DD1`; `Ckeep` beside `Rkeep`,
+  `X0`/`C0`/`R0`, and `VX0_gradient` beside `RX0_gradient` stay whole). A device
+  that a PDK cell builds inside a card is the card alone when the cell builds
+  one device, and `[card..., device]` when it builds several.
+- **The label** is computed by one function (`sim_names::label`, decision 24):
+  each `\`, `.`, `(`, `)`, `[` or `]` inside a path component is prefixed with
+  `\`, components are joined with `.`, and the quantity takes one of four forms:
+  `<quantity>` without a path, `v(<path>)` for `voltage`, `i(<path>)` for
+  `current`, and `<path>[<quantity>]` for any other quantity with a path
+  (`v(DUT\.mid)` beside `v(DUT.mid)`, `v(DUT.XX1\.mid)`,
+  `METERED3[channel_current]`). Because a quantity contains no escaped character
+  and each form ends in its own unescaped delimiter, no two distinct identities
+  share a label. The label is stored in `ledare.waveforms.name` and the Arrow
+  field's name (`real(<label>)` and `imag(<label>)` for a complex plot's two
+  columns); readers construct labels by this function and compare them whole,
+  never parsing labels, and a vector ngspice writes twice keeps two columns of
+  one label.
+
+*Rejected:* separate metadata keys per identity part (quantity plus one key per
+path component) with an unescaped visible label (two columns could show one
+visible label and every reader would compare several keys; decision 24); joining
+paths by `.` without escaping or components (`DUT.mid` at top level and `mid`
+inside `DUT` would collide); parsing an extracted body's node name as a
+schematic path by splitting leading `X<instance>.` prefixes (`v(DUT.X1.mid)`
+would misread a flat net named `XX1.mid` that belongs to no instance `X1`;
+decision 26); one name table for a whole request rather than per plot role (a
+net `onoise_total` and the noise totals' `v(onoise_total)` would collide);
+putting a simulation's own names in its session's table (simulations of one
+member may spell a probe differently or carry different annotations, and
+splitting members would change session grouping); a custom label form per
+quantity such as `noise(output)` (the four-form rule covers future quantities
+with no table to keep); always dropping a card's element letter (collides `X0`,
+`C0`, `R0` and `Ckeep`, `Rkeep`); dropping the letter whenever the remainder is
+a name and refusing collisions (rejects existing fixtures such as `Ckeep` beside
+`Rkeep`); and always keeping a card's whole SPICE name (leaks SPICE element
+letters such as `XDUT` and `VVDD` and PDK MOSFET forms `XM1`/`MM1` into every
+label).
+
 ## Running bench measurements in Bazel
 
 Decisions on the toolbox's ngspice deck compiler (`sim_compile`), session

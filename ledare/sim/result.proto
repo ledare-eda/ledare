@@ -1,0 +1,77 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+// Typed outputs of a solver session's result: captured operating-point
+// device listings and read-back records (proposals/pdk_packages.md, "The
+// session's result" and "The read-back's record"). Imported by
+// `ledare/sim/index.proto`, and by `ledare/sim/session.proto` at step 6's
+// switch.
+
+syntax = "proto3";
+
+package ledare.sim;
+
+import "ledare/quantity/quantity.proto";
+
+// A captured operating point's devices, which the spec view shows.
+message Devices {
+  // Its name, as the index gives it (`Outputs.devices`).
+  string name = 1;
+  // Whether the capture's solve converged; where not, it has no device, as
+  // the listing's "no operating point" has none today.
+  bool solved = 2;
+  repeated Device devices = 3;
+}
+
+message Device {
+  // The card that the simulator built it of, by its path (Ledare's
+  // names): a netlist's device or instance, or a card of an extracted
+  // block.
+  repeated string card = 1;
+  // The device inside the card that a PDK's cell builds, by the cell's
+  // name of it, where the cell builds several; "" where the card is the
+  // device. Its path is the card's and then the piece's, where it has one.
+  string piece = 2;
+  // Its class, Ledare's word, as the circuit or the extraction gives the
+  // card: `mosfet`, `resistor`, `capacitor`, `diode`, `source` or `other`.
+  string device_class = 3;
+  // The simulator's words for its kind and its model, which a view shows
+  // and nothing reads, e.g. `BSIM4v5` and the cell's model name.
+  string kind = 4;
+  string model = 5;
+  // Its quantities in the listing's order, each by the listing's word for
+  // it, its value unset where its kind has none (ngspice's `?????????`).
+  repeated DeviceValue values = 6;
+}
+
+message DeviceValue {
+  string quantity = 1;
+  optional double value = 2;
+}
+
+// What a simulator found of what it was asked to hold, which Ledare shows
+// and doesn't interpret.
+message Record {
+  // Its name, as the index gives it (`Covered.record`).
+  string name = 1;
+  // Each problem, in words that name the instance and what the simulator
+  // had.
+  repeated string problems = 2;
+  // Its counts and its values, by name, in their names' order.
+  repeated Count counts = 3;
+  repeated Values values = 4;
+  // Why a read-back couldn't be read, where it is text that the solve
+  // program's parser of it rejects. A record that holds it holds nothing
+  // else.
+  string unread = 5;
+}
+
+message Count {
+  string name = 1;
+  uint64 count = 2;
+}
+
+message Values {
+  string name = 1;
+  repeated ledare.Quantity values = 2 [(ledare.dimension) = "any"];
+}

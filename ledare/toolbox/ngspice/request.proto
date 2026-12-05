@@ -1,0 +1,106 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+// The ngspice simulator's request format, written by its compile program
+// and read by its solve program (proposals/pdk_packages.md, "The request's
+// table, and the renaming"). Replaces `ledare.sim.SessionRequest` and
+// `ledare.sim.Output` at step 6's switch.
+
+syntax = "proto3";
+
+package ledare.toolbox.ngspice;
+
+import "ledare/sim/vector.proto";
+
+// The ngspice simulator's request.
+message SessionRequest {
+  string deck = 1;
+  repeated string spiceinit = 2;
+  repeated Output outputs = 3;
+  // The tables of names, one of each plot role that the deck writes.
+  repeated Table tables = 4;
+  // The devices that the capture's listings show, alike in each.
+  repeated ListedDevice devices = 5;
+  // What each read-back is held to; unset where the deck reads nothing
+  // back.
+  ReadBack read_back = 6;
+}
+
+message Output {
+  // What ngspice writes the output as: a binary raw plot, the capture's
+  // listing, or a read-back.
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    PLOT = 1;
+    LISTING = 2;
+    READ_BACK = 3;
+  }
+
+  // The file that the deck writes, as it writes it: `3_0.raw`,
+  // `m1_3_devices.show`, `stress_3.show`.
+  string name = 1;
+  // What ngspice writes it as: a binary raw plot, the capture's listing,
+  // or a read-back.
+  Kind kind = 2;
+  // Of a plot: the prefix of its name, which the solve program checks; its
+  // role (Ledare's names), its file's plot name; and its role's table, by
+  // its position in `tables`.
+  string plot_prefix = 3;
+  string role = 4;
+  uint32 table = 5;
+  // Of a read-back: its seed, and whether it reads the seed's circuit with
+  // every dealt value negated.
+  uint32 seed = 6;
+  bool negated = 7;
+  // What the solve program writes of it, as the index gives it: a plot's
+  // file in the session's directory, `3_0.arrow`; a listing's name in the
+  // session's result, `m1_3_devices`; or the name of the record of its
+  // seed's read-backs, both of a seed's alike, `read_back_3`.
+  string result = 8;
+}
+
+message Table {
+  // Each vector that a plot of its role holds: ngspice's name of it, in
+  // lower case as ngspice writes it, and Ledare's identity of it, with its
+  // kind and its unit (`ledare.sim.Vector`).
+  repeated Named vectors = 1;
+}
+
+message Named {
+  string ngspice = 1;
+  ledare.sim.Vector vector = 2;
+}
+
+message ListedDevice {
+  // As ngspice names it in a listing, in lower case.
+  string ngspice = 1;
+  // Its card, its piece and its device class (`ledare.sim.Device`).
+  repeated string card = 2;
+  string piece = 3;
+  string device_class = 4;
+}
+
+message ReadBack {
+  // The scales of the stress estimate that the netlist carries, each
+  // cell's BSIM4 coefficients, and the netlist's MOSFET instances and the
+  // fingers that the estimate applies to, which each read-back is held to.
+  repeated double scales = 1;
+  repeated Coefficients cells = 2;
+  uint32 mosfets = 3;
+  uint32 fingers = 4;
+  // The name of the record of what the whole netlist is held to, before
+  // any seed's, as the index gives it (`Member.whole`): `read_back`.
+  string whole = 5;
+}
+
+// BSIM4's stress coefficients of one cell (`readback::Coefficients`,
+// `ledare.dut.StressCoefficients`): KVTH0 in V*m, and KU0, WKVTH0, WKU0
+// and SAREF = SBREF in m.
+message Coefficients {
+  string cell = 1;
+  double kvth0 = 2;
+  double ku0 = 3;
+  double wkvth0 = 4;
+  double wku0 = 5;
+  double reference = 6;
+}

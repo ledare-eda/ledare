@@ -1,0 +1,80 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
+load("//LICENSES:lint.bzl", "license_check")
+
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare:internal"],
+)
+
+# Ledare's simulator-independent vector identities, card-component rule,
+# escaped label function, and vocabulary-free probe walk
+# (proposals/pdk_packages.md, "Ledare's names";
+# decisions/netlists_and_simulation.md). Reads no PDK vocabulary.
+rust_library(
+    name = "names",
+    srcs = [
+        "cards.rs",
+        "identity.rs",
+        "label.rs",
+        "lib.rs",
+        "probe.rs",
+    ],
+    crate_name = "sim_names",
+    crate_root = "lib.rs",
+    edition = RUST_EDITION,
+    deps = [
+        "//ledare:literals_rust",
+        "//ledare/circuit:circuit_rust_proto",
+    ],
+)
+
+# Every row of the design's card-rule and label tables, probe walk cases, and
+# buffa round-trips of the step-6 interface protos. 0.1 s.
+rust_test(
+    name = "names_test",
+    size = "small",
+    srcs = ["tests.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    edition = RUST_EDITION,
+    deps = [
+        ":names",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/quantity:quantity_rust",
+        "//ledare/quantity:quantity_rust_proto",
+        "//ledare/sim:index_rust_proto",
+        "//ledare/sim:kept_rust_proto",
+        "//ledare/sim:result_rust_proto",
+        "//ledare/sim:simulations_rust_proto",
+        "//ledare/sim:vector_rust_proto",
+        "//ledare/sim/compile:compile_rust_proto",
+        "//ledare/toolbox/ngspice:request_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+# Python protobuf round-trip check for the new step-6 formats. 0.2 s.
+py_test(
+    name = "proto_test",
+    size = "small",
+    srcs = ["proto_test.py"],
+    python_version = PYTHON_VERSION,
+    deps = [
+        "//ledare/quantity:quantity_py_pb2",
+        "//ledare/sim:index_py_pb2",
+        "//ledare/sim:kept_py_pb2",
+        "//ledare/sim:result_py_pb2",
+        "//ledare/sim:simulations_py_pb2",
+        "//ledare/sim:vector_py_pb2",
+        "//ledare/sim/compile:compile_py_pb2",
+        "//ledare/toolbox/ngspice:request_py_pb2",
+    ],
+)
+
+license_check(name = "license_query")
