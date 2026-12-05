@@ -495,8 +495,9 @@ pub fn strip_fixture_geometry(fixture: &mut Fixture) -> Result<(), Vec<Diagnosti
 /// Built-in triangle symbol for `driver(...)` of a gate whose inputs are
 /// `inputs`: its inputs down the left, `y` (right), `vdd` (top) and `vss`
 /// (bottom), inside an outline marked `4×`, 6×6 or as tall as its inputs
-/// need; the inputs named where there are several, to tell them apart.
-pub fn driver_symbol(inputs: &[String]) -> symbol_proto::Symbol {
+/// need; the inputs named where there are several, to tell them apart. Or
+/// why there is none: an input whose name a symbol can't draw, `b[0]`.
+pub fn driver_symbol(inputs: &[String]) -> Result<symbol_proto::Symbol, String> {
     let mut ports: Vec<sg::PortSpec> = inputs
         .iter()
         .map(|input| sg::PortSpec::new(input, sg::PortDirection::Input, sg::PortRole::Signal))
@@ -525,7 +526,13 @@ pub fn driver_symbol(inputs: &[String]) -> symbol_proto::Symbol {
         label: Some("4×".to_string()),
         art: None,
     };
-    sg::build_outline(&spec, &ports).expect("built-in driver triangle symbol is valid")
+    sg::build_outline(&spec, &ports).map_err(|errors| {
+        errors
+            .into_iter()
+            .map(|error| error.message)
+            .collect::<Vec<_>>()
+            .join("; ")
+    })
 }
 
 /// Formats an element's written value expression(s) for display beside its
@@ -595,31 +602,36 @@ fn module_ports(package: &Package, name: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// `port`'s name, direction and role, by circuit.proto's names, `INPUT`
+/// and `SIGNAL`, each `UNKNOWN` where its value is none that the proto
+/// names: as a schema carries them (`Schema::with_port_kinds`), and as the
+/// checker, the runner and a picture hold a driver's gate to them
+/// (`chained_input`).
+pub fn circuit_port_kind(port: &CircuitPort) -> (String, String, String) {
+    let name = |known: Option<String>| known.unwrap_or_else(|| "UNKNOWN".to_string());
+    (
+        port.name.clone(),
+        name(port.direction.as_known().map(|found| format!("{found:?}"))),
+        name(port.role.as_known().map(|found| format!("{found:?}"))),
+    )
+}
+
 /// The direction and role of each port of `package`'s module `name`, by
-/// its name, as circuit.proto names them, `INPUT` and `SIGNAL`, of each
-/// port whose circuit states both; none of a module that it lacks.
+/// its name (`circuit_port_kind`); none of a module that it lacks.
 fn module_port_kinds(package: &Package, name: &str) -> BTreeMap<String, (String, String)> {
-    let Some(module) = package.modules.iter().find(|m| m.name == name) else {
-        return BTreeMap::new();
-    };
-    module
-        .ports
+    package
+        .modules
         .iter()
-        .filter_map(|port| {
-            let direction = port
-                .direction
-                .as_known()
-                .filter(|known| *known != circuit_port::Direction::DIRECTION_UNSPECIFIED)?;
-            let role = port
-                .role
-                .as_known()
-                .filter(|known| *known != circuit_port::Role::ROLE_UNSPECIFIED)?;
-            Some((
-                port.name.clone(),
-                (format!("{direction:?}"), format!("{role:?}")),
-            ))
+        .find(|m| m.name == name)
+        .map(|module| {
+            module
+                .ports
+                .iter()
+                .map(circuit_port_kind)
+                .map(|(port, direction, role)| (port, (direction, role)))
+                .collect()
         })
-        .collect()
+        .unwrap_or_default()
 }
 
 fn build_part_inputs(
@@ -723,6 +735,20 @@ fn build_part_inputs(
                     .filter(|pin| !["y", "vdd", "vss"].contains(&pin.as_str()))
                     .cloned()
                     .collect();
+                let symbol = match driver_symbol(&inputs) {
+                    Ok(symbol) => symbol,
+                    Err(why) => {
+                        errors.push(Diagnostic::new(
+                            File::Bench,
+                            At::of(&elem.place),
+                            format!(
+                                "{}'s triangle can't draw its gate's inputs: {why}",
+                                elem.name
+                            ),
+                        ));
+                        continue;
+                    }
+                };
                 let symbol_id = if inputs == ["a"] {
                     "bench:driver".to_string()
                 } else {
@@ -732,7 +758,7 @@ fn build_part_inputs(
                     name: elem.name.clone(),
                     kind: sg::PartKind::Instance,
                     symbol_id: Some(symbol_id),
-                    symbol: Some(driver_symbol(&inputs)),
+                    symbol: Some(symbol),
                     expected_ports: Some(pins),
                     at,
                     flip: elem.flip,
