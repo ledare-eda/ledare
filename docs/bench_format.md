@@ -869,14 +869,15 @@ whose shape doesn't read is left as it is, and its diagnostics fail both.
 
 - Keywords in the order of each word's signature: a fixture's `parameters`,
   `ground`, `elements`, `wires` and `labels`; an element's value keywords (`ac`,
-  `ac_phase`, `transient`), then `at`, `flip` and `turn`; a label's `at` and
-  `side`; a spec's `dc_states`, `no_dc_state`, `activities`, `no_activity`,
-  `no_steering` and `tests`; a test's `conditions`, `measures` and `expect`; a
-  DC state's `typical` and `steered`; an activity's `stop`, `step`, `max_step`,
-  `period` and `steered`; `pvt(...)`'s `corner`, `temperature` and `supply`; a
-  pulse's `delay`, `rise`, `fall`, `width` and `period`; an expectation's
-  `label`. An instance's type's parameters stand in the model's order, as the
-  formatter knows no type's fields, and then `at`. `doc` is last.
+  `ac_phase`, `transient`, a driver's `input`), then `at`, `flip` and `turn`; a
+  label's `at` and `side`; a spec's `dc_states`, `no_dc_state`, `activities`,
+  `no_activity`, `no_steering` and `tests`; a test's `conditions`, `measures`
+  and `expect`; a DC state's `typical` and `steered`; an activity's `stop`,
+  `step`, `max_step`, `period` and `steered`; `pvt(...)`'s `corner`,
+  `temperature` and `supply`; a pulse's `delay`, `rise`, `fall`, `width` and
+  `period`; an expectation's `label`. An instance's type's parameters stand in
+  the model's order, as the formatter knows no type's fields, and then `at`.
+  `doc` is last.
 
 - What says nothing is left out: an empty `parameters`, `wires`, `labels`,
   `dc_states`, `activities`, `conditions`, `measures` or `steered`,
