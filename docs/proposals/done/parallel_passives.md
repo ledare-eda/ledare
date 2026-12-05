@@ -286,11 +286,12 @@ reader of a passive taking those in parallel right. They don't:
   own terminal on the net (`ledare/signoff/symmetry/compare.rs`,
   `extracted_cards`; `ledare/signoff/symmetry/groups.rs`, `potentials`), so
   devices wired with their ends swapped add on the right net instead of
-  cancelling, and attribute each extracted card to its own schematic device by
-  size (and plate order for capacitors), splitting multi-card members of
-  different sizes by physical weight (`W/L` for resistors and MOSFETs, `W*L` for
-  capacitors including gf180mcuD MIM `r_leak`, and junction area for diodes;
-  `ledare/signoff/symmetry/allocation.rs`) while refusing unattributable cards.
+  cancelling, and attribute each extracted card of parallel PDK resistors or
+  capacitors to its own schematic device's simulated operating-point current by
+  whole-nanometer size (and ordered flat plate nets for capacitors), verifying
+  each sub-pool's card count against its members' schematic multipliers and
+  refusing unattributable cards or unequal cards of one device
+  (`ledare/signoff/symmetry/allocation.rs`; MOSFETs and diodes unchanged).
 - **The matched cuts' reader isolates a resistor's strips within its cell by
   opposite-end heads, local end nets, `(width, length)`, and distinguishing
   `BODY`/`STRIP` markers** (`ledare/signoff/cells/matched.rs`,
@@ -308,9 +309,11 @@ reader of a passive taking those in parallel right. They don't:
   `hres` and `pplus` markers that both matched cuts and electromigration inlets
   now read, while `passive_units` doesn't read them yet.
 
-Of these, the drops' equal allocation across extracted cards of different sizes
-was fixed in #170 (attributing each extracted card to its own member and size;
-see [signoff.md](../../internal/decisions/signoff.md#the-symmetry-test)), while
+Of these, the drops' equal allocation across extracted cards of parallel PDK
+resistors or capacitors of different sizes was fixed in #170 (attributing each
+card to its own schematic member's simulated operating-point current and
+checking each sub-pool's card count against schematic multipliers; see
+[signoff.md](../../internal/decisions/signoff.md#the-symmetry-test)), while
 electromigration inlets separate unlike parallel passives and matched cuts
 isolate distinguishable parallel resistors and refuse indistinguishable ones.
 
