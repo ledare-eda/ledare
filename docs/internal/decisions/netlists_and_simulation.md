@@ -258,8 +258,9 @@ noise decks, and transient storage live in
 **A switch's law and its values' bounds are the circuit's, so that what a
 fixture's switch is doesn't depend on a simulator's deck compilation of it.**
 circuit.proto's `Switch`, an ideal element of a testbench as `Vcvs` is, has pins
-`a`, `b`, `cp` and `cn` and four values, none defaulted: its resistance from `a`
-to `b` is `on` where `v(cp, cn)` is at least `threshold + width / 2`, `off`
+`a`, `b`, `cp` and `cn` and four values, none of which the planned bench element
+is to default (docs/proposals/fixture_switches.md, step 3): its resistance from
+`a` to `b` is `on` where `v(cp, cn)` is at least `threshold + width / 2`, `off`
 where it is at most `threshold - width / 2`, and between them its logarithm goes
 from `ln(off)` to `ln(on)` as `3 s^2 - 2 s^3`, with
 `s = 1/2 + (v(cp, cn) - threshold) / width`. It has no state, no charge and no
