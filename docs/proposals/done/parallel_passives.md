@@ -309,8 +309,8 @@ reader of a passive taking those in parallel right. They don't:
   now read, while `passive_units` doesn't read them yet.
 
 Of these, the drops' equal allocation across extracted cards of different sizes
-was fixed (attributing each extracted card to its own member and size; see
-[signoff.md](../../internal/decisions/signoff.md#the-symmetry-test)), while
+was fixed in #170 (attributing each extracted card to its own member and size;
+see [signoff.md](../../internal/decisions/signoff.md#the-symmetry-test)), while
 electromigration inlets separate unlike parallel passives and matched cuts
 isolate distinguishable parallel resistors and refuse indistinguishable ones.
 
