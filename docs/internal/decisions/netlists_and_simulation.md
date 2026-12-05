@@ -1972,8 +1972,11 @@ blocks.md), the toolbox's layout pools (`electromigration_simulations` and
 analysis time: where a PDK lists no pool of a given kind, those rounds,
 `//ledare/sim/sessions:solve`, `_stage_results`, `_pool_readings`, and (when the
 PDK lists no layout pool) `"pool"` `_planned_answers` declare no actions and
-return empty providers, leaving the listed path (`sessions_reset`, `_solve`,
-`requests_<n>`, and every listed action's key) untouched. Where the
+return empty providers with `SimulationsInfo(listed = False)` (so
+`//ledare/spec/gate:pool_gate` skips them via
+`//ledare/spec/gate:unlisted.bzl%unlisted_pool` while still refusing any active
+pool with a missing stage plan), leaving the listed path (`sessions_reset`,
+`_solve`, `requests_<n>`, and every listed action's key) untouched. Where the
 `electromigration` pool is listed, `_pool_readings` declares outputs for the
 PDK's listed tools that read it and, transitionally, any unimplemented
 pool-check entries whose required pools are listed (keeping today's readings

@@ -27,10 +27,11 @@ use gate_rust_proto::ledare::spec::gate::PoolListing;
 use lexopt::Arg;
 
 use crate::{
-    AllowDealtMismatch, AllowIdentityChanges, DOWNLOAD_REGEX, compare_listings, format_listing,
-    inspect_pool, inspect_pool_pairing, load_listing, parse_build_events,
-    parse_build_events_pairing, parse_execution_log, parse_query_label_kind, query_expression,
-    stage_results_query_expression, stage_results_stage, validate_listing,
+    AllowDealtMismatch, AllowIdentityChanges, DOWNLOAD_REGEX, UNLISTED_ASPECT,
+    UNLISTED_OUTPUT_GROUP, compare_listings, format_listing, inspect_pool, inspect_pool_pairing,
+    load_listing, parse_build_events, parse_build_events_pairing, parse_execution_log,
+    parse_query_label_kind, query_expression, stage_results_query_expression, stage_results_stage,
+    validate_listing,
 };
 
 /// Default finite deadline for `pool_gate list` (in seconds), matching
@@ -59,8 +60,13 @@ Commands:
            decoded plans, authenticated mismatch member records, and a bound
            execution log captured directly from the build (refusing any
            caller-supplied --execution_log_* flag after '--').
-           Defaults to //blocks/... + //ledare/... + //framework_tests/...;
-           exclusions start with -//... . Pass Bazel build flags after '--'.
+           Defaults to //blocks/... + //ledare/... + //framework_tests/...,
+           excluding negative fails_to_build_test fixtures and wiring-only
+           fixtures tagged 'no-pool-gate'; exclusions start with -//... .
+           Unlisted layout pools (SimulationsInfo.listed == False, signalled
+           via //ledare/spec/gate:unlisted.bzl%unlisted_pool) are skipped and
+           reported on stdout; active pools that emit no stage plan are
+           refused. Pass Bazel build flags after '--'.
            --timeout defaults to 3600 s and stops Bazel with SIGINT.
   compare  Compare two non-empty listings (.txtpb or .binpb). Refuses empty
            listings, pools with no stages, or pools whose stages disagree on
@@ -641,7 +647,9 @@ fn run_list(
         .arg("build")
         .arg("--remote_download_outputs=minimal")
         .args(bazel_args)
-        .arg(format!("--remote_download_regex={DOWNLOAD_REGEX}"));
+        .arg(format!("--remote_download_regex={DOWNLOAD_REGEX}"))
+        .arg(format!("--aspects={UNLISTED_ASPECT}"))
+        .arg(format!("--output_groups=+{UNLISTED_OUTPUT_GROUP}"));
     if pairing {
         build.arg("--output_groups=+gate_artifacts").arg(format!(
             "--execution_log_json_file={}",
@@ -677,15 +685,18 @@ fn run_list(
 
     if pairing {
         let bep = parse_build_events_pairing(&events_file, &targets)?;
-        let exec_log = parse_execution_log(&exec_log_file, &bep.invocation_id, &targets)?;
-        let mut pools = Vec::with_capacity(targets.len());
+        let listed_targets: Vec<String> = bep.pools.keys().cloned().collect();
+        let exec_log = parse_execution_log(&exec_log_file, &bep.invocation_id, &listed_targets)?;
+        for skipped in &bep.skipped_unlisted {
+            let _ = writeln!(stdout, "Skipped unlisted pool: {skipped}");
+        }
+        let mut pools = Vec::with_capacity(bep.pools.len());
         let mut total_stages = 0usize;
         let mut total_requests = 0usize;
-        for (target, &kind) in &pool_kinds {
-            let artifacts = bep
-                .pools
+        for (target, artifacts) in &bep.pools {
+            let &kind = pool_kinds
                 .get(target)
-                .ok_or_else(|| format!("{target}: missing from build events"))?;
+                .ok_or_else(|| format!("{target}: missing rule kind from bazel query"))?;
             let pool = inspect_pool_pairing(target, kind, artifacts)?;
             total_stages += pool.stages.len();
             total_requests += pool
@@ -703,6 +714,8 @@ fn run_list(
             .count();
         let logged_executed = logged_simulates - logged_cache_hits;
         let invocation_id = bep.invocation_id.clone();
+        let listed_count = pools.len();
+        let skipped_count = bep.skipped_unlisted.len();
 
         let listing = PoolListing {
             pools,
@@ -712,25 +725,32 @@ fn run_list(
         };
         fs::write(output_path, listing.encode_to_vec())
             .map_err(|err| format!("can't write {}: {err}", output_path.display()))?;
+        let skipped_suffix = if skipped_count > 0 {
+            format!(", skipped {skipped_count} unlisted")
+        } else {
+            String::new()
+        };
         let _ = writeln!(
             stdout,
-            "Listed {} pool(s) ({total_stages} stages, {total_requests} requests, \
+            "Listed {listed_count} pool(s){skipped_suffix} ({total_stages} stages, {total_requests} requests, \
              invocation {invocation_id}, {logged_simulates} LedareSimulate: \
              {logged_cache_hits} cache_hit, {logged_executed} executed) to {}.",
-            targets.len(),
             output_path.display()
         );
         return Ok(());
     }
 
-    let locations = parse_build_events(&events_file, &targets)?;
-    let mut pools = Vec::with_capacity(targets.len());
+    let bep = parse_build_events(&events_file, &targets)?;
+    for skipped in &bep.skipped_unlisted {
+        let _ = writeln!(stdout, "Skipped unlisted pool: {skipped}");
+    }
+    let mut pools = Vec::with_capacity(bep.pools.len());
     let mut total_stages = 0usize;
     let mut total_requests = 0usize;
-    for (target, &kind) in &pool_kinds {
-        let loc = locations
+    for (target, loc) in &bep.pools {
+        let &kind = pool_kinds
             .get(target)
-            .ok_or_else(|| format!("{target}: missing from build events"))?;
+            .ok_or_else(|| format!("{target}: missing rule kind from bazel query"))?;
         let pool = inspect_pool(target, kind, &loc.dir, loc.final_stage)?;
         total_stages += pool.stages.len();
         total_requests += pool
@@ -740,6 +760,8 @@ fn run_list(
             .sum::<usize>();
         pools.push(pool);
     }
+    let listed_count = pools.len();
+    let skipped_count = bep.skipped_unlisted.len();
 
     let listing = PoolListing {
         pools,
@@ -748,10 +770,14 @@ fn run_list(
     let text = format_listing(&listing);
     fs::write(output_path, text)
         .map_err(|err| format!("can't write {}: {err}", output_path.display()))?;
+    let skipped_suffix = if skipped_count > 0 {
+        format!(", skipped {skipped_count} unlisted")
+    } else {
+        String::new()
+    };
     let _ = writeln!(
         stdout,
-        "Listed {} pool(s) ({total_stages} stages, {total_requests} requests) to {}.",
-        targets.len(),
+        "Listed {listed_count} pool(s){skipped_suffix} ({total_stages} stages, {total_requests} requests) to {}.",
         output_path.display()
     );
     Ok(())

@@ -46,11 +46,13 @@ load(
     "pdk_simulator_agreement_test",
     "pdk_tools_agreement_test",
     "pdk_validation_wired_test",
+    "pool_gate_unlisted_signal_test",
     "pool_readings_outputs_test",
     "signoff_runs_test",
     "simulator_pool_action_test",
     "simulator_txtpb_compiled_test",
     "sweep_key_entry_projection_test",
+    "target_has_tag_test",
     "unlisted_pool_target_test",
 )
 
@@ -5176,7 +5178,10 @@ spec_pool(
     layout = ":voltages_pool_block_sky130A_layout",
     pdk = "sky130A",
     stages = 1,
-    tags = ["manual"],
+    tags = [
+        "manual",
+        "no-pool-gate",
+    ],
 )
 
 symmetry_pool(
@@ -5184,21 +5189,30 @@ symmetry_pool(
     block = ":custom_simulator_block",
     extraction = ":voltages_pool_block_sky130A_extraction",
     layout = ":voltages_pool_block_sky130A_layout",
-    tags = ["manual"],
+    tags = [
+        "manual",
+        "no-pool-gate",
+    ],
 )
 
 electromigration_pool(
     name = "custom_simulator_em_pool",
     block = ":custom_simulator_block",
     layout = ":voltages_pool_block_sky130A_layout",
-    tags = ["manual"],
+    tags = [
+        "manual",
+        "no-pool-gate",
+    ],
 )
 
 channel_pool(
     name = "custom_simulator_channel_pool",
     block = ":custom_simulator_block",
     layout = ":voltages_pool_block_sky130A_layout",
-    tags = ["manual"],
+    tags = [
+        "manual",
+        "no-pool-gate",
+    ],
 )
 
 simulator_pool_action_test(
@@ -5226,6 +5240,33 @@ simulator_pool_action_test(
         target_under_test = ":custom_simulator_" + pool_kind + "_pool_plan_0",
     )
     for pool_kind in ("symmetry", "em", "channel")
+]
+
+[
+    target_has_tag_test(
+        name = "custom_simulator_" + pool_kind + "_pool_no_pool_gate_tag_test",
+        checked_target = ":custom_simulator_" + pool_kind + "_pool",
+        expected_tag = "no-pool-gate",
+        target_under_test = ":custom_simulator_" + pool_kind + "_pool",
+    )
+    for pool_kind in ("spec", "symmetry", "em", "channel")
+]
+
+[
+    pool_gate_unlisted_signal_test(
+        name = "pool_gate_signal_" + test_name + "_test",
+        expect_listed = expect_listed,
+        pool = pool_target,
+        target_under_test = pool_target,
+    )
+    for test_name, pool_target, expect_listed in (
+        ("unlisted_direct_em", ":no_layout_pools_direct_em_pool", False),
+        ("unlisted_direct_channel", ":no_layout_pools_direct_channel_pool", False),
+        ("unlisted_voltages_channel", ":voltages_pool_block_sky130A_hot_carriers_simulations", False),
+        ("listed_voltages_em", ":voltages_pool_block_sky130A_electromigration_simulations", True),
+        ("listed_voltages_spec", ":voltages_pool_block_sky130A_simulations", True),
+        ("listed_voltages_symmetry", ":voltages_pool_block_sky130A_symmetry_simulations", True),
+    )
 ]
 
 # A pool on a PDK that names no simulator fails at analysis, naming the PDK.

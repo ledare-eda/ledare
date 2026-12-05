@@ -214,16 +214,24 @@ records `LedareSimulate` disk-cache hits too, so verify that every
 
 `list` finds every `spec_simulations`, `symmetry_simulations`,
 `electromigration_simulations` and `channel_simulations` target by rule kind
-across `//blocks/...`, `//ledare/...` and `//framework_tests/...` (excluding
-negative `fails_to_build_test` fixtures). Pass target patterns before `--` to
-narrow or exclude pools (for example `//blocks/ota/...` or `-//ledare/...`), and
-pass Bazel build flags after `--`. `list` enforces its own finite deadline
-(`--timeout=<seconds>`, default `3600`), stopping its Bazel child with `SIGINT`
-and escalating to `SIGKILL` after 60 s; wrap the outer `bazel run` in
-`timeout -k 60 -s INT <s>` as well. It builds with
-`--remote_download_outputs=minimal` and a `--remote_download_regex` that
-downloads only `stage_<n>.binpb`, `requests_<n>` and `mismatch_requests_<n>`,
-skipping result waveforms.
+across `//blocks/...`, `//ledare/...` and `//framework_tests/...`, excluding
+negative `fails_to_build_test` fixtures and wiring-only analysis-test fixtures
+tagged `no-pool-gate` (real pools are all tagged `manual`, so `manual` is never
+excluded). Pass target patterns before `--` to narrow or exclude pools (for
+example `//blocks/ota/...` or `-//ledare/...`), and pass Bazel build flags after
+`--`. `list` enforces its own finite deadline (`--timeout=<seconds>`, default
+`3600`), stopping its Bazel child with `SIGINT` and escalating to `SIGKILL`
+after 60 s; wrap the outer `bazel run` in `timeout -k 60 -s INT <s>` as well. It
+builds with `--remote_download_outputs=minimal`, a `--remote_download_regex`
+that downloads only `stage_<n>.binpb`, `requests_<n>` and
+`mismatch_requests_<n>` (skipping result waveforms), and the aspect
+`//ledare/spec/gate:unlisted.bzl%unlisted_pool` with
+`--output_groups=+pool_gate_unlisted`. Layout pools on PDKs that do not list
+their pool kind declare zero actions and set `SimulationsInfo.listed = False`,
+which that aspect surfaces in `pool_gate_unlisted`; `list` skips those pools,
+reports each skipped pool on stdout, and still refuses any active pool that
+emits no `stage_<N>.binpb` (or any pool marked unlisted that nonetheless emits
+stage outputs).
 
 For each pool, `list` records its rule kind, decodes every stage's merged
 `stage_<n>.binpb` (`ledare.spec.Preparation`), writes `Preparation.identity` on
@@ -286,7 +294,8 @@ stage's `stage_<n>.binpb`, `requests_<n>` and `mismatch_requests_<n>` in the
 `gate_artifacts` output group without adding actions). It captures a fresh
 `--execution_log_json_file` directly from its own successful build (refusing
 caller-supplied `--execution_log_*` flags) and embeds an `ExecutionLog` bound to
-the listing's `PoolListing.invocation_id` and `queried_pools`.
+the listing's `PoolListing.invocation_id` and active `queried_pools` (omitting
+unlisted layout pools skipped via `pool_gate_unlisted`).
 
 For every pool and stage, `list --pairing`:
 
