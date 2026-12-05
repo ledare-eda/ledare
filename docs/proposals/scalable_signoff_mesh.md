@@ -2076,11 +2076,12 @@ Per-stage merge gates:
      - Cell-count probe (`mim_array_cell_counts`, optimized): **`2.24 s`** CPU
        (`2.24 s` wall), peak RSS **`218.8 MiB`**.
      - Production `electromigration_report` (optimized, 32-step switching period
-       across all 1,024 units): **`45.91 s`** standalone wall time (`49.76 s`
-       CPU / `49.77 s` wall running beside `network_rust_test`), peak RSS
-       **`345.8–381.5 MiB`** (gates: `< 60 s` single-CPU, `< 1 GiB`). The
-       automated Bazel test asserts exact cell counts, `< 1 GiB` peak RSS, and a
-       load-tolerant `180 s` CPU regression guard for parallel
+       across all 1,024 units): **`45.91 s`** standalone single-CPU wall time
+       (meeting the `< 60 s` standalone criterion; `49.76 s` CPU / `49.77 s`
+       wall running beside `network_rust_test`), peak RSS **`345.8–381.5 MiB`**
+       (gate `< 1 GiB`). The automated Bazel test enforces the `< 250,000` /
+       `< 500,000` emitted-cell upper bounds, `< 1 GiB` peak RSS for both
+       reports, and a load-tolerant `180 s` CPU regression guard for parallel
        `bazel test //...` runs.
      - Production `matching_report` (optimized, `C00..C15` `m = 64` with
        `UNIT_DEVICES`, `PROXIMITY`, and `EQUAL_WIRING`): **`1.84 s`** CPU

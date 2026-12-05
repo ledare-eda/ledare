@@ -540,10 +540,28 @@ fn synthetic_1024_unit_gf180mcu_mim_array_meets_cell_rss_and_runtime_gates() {
         "group was unchecked: {}",
         group.unchecked
     );
+    let same_wiring = group
+        .rules
+        .iter()
+        .find(|r| r.rule == "same wiring")
+        .unwrap_or_else(|| {
+            panic!(
+                "expected same wiring rule to be measured, got: {:?}",
+                group.rules.iter().map(|r| &r.rule).collect::<Vec<_>>()
+            )
+        });
     assert!(
-        group.rules.iter().any(|r| r.rule == "same wiring"),
-        "expected same wiring rule to be measured, got: {:?}",
-        group.rules.iter().map(|r| &r.rule).collect::<Vec<_>>()
+        same_wiring.inapplicable.is_empty()
+            && same_wiring.value.is_finite()
+            && same_wiring.value > 0.0
+            && same_wiring
+                .detail
+                .starts_with("each member's wiring on top ")
+            && same_wiring.detail.contains(" ohms, "),
+        "expected finite measured wiring spread on top net, got: value={}, detail={:?}, inapplicable={:?}",
+        same_wiring.value,
+        same_wiring.detail,
+        same_wiring.inapplicable
     );
 
     eprintln!(

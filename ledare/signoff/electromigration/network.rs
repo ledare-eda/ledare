@@ -364,7 +364,7 @@ impl Index {
         if *visits_left == 0 {
             return false;
         }
-        if rect.x0 >= rect.x1 || rect.y0 >= rect.y1 || self.items.is_empty() {
+        if self.items.is_empty() {
             *visits_left -= 1;
             return true;
         }

@@ -781,12 +781,15 @@ fn a_pin_s_end_past_64_bits_raises_as_rect_did() {
 /// brute-force closed-box intersection and metered strict-overlap queries.
 #[test]
 fn the_index_is_bounded_and_finds_the_same_either_way() {
-    // 1. Cap enforced before mutation; cached BVH invalidates if mutated later.
+    // 1. Cap enforced before mutation; cached BVH invalidates when a new
+    //    rectangle is inserted after an earlier query.
     let mut capped = Index::with_limit(exact::symmetric_bvh_build_steps(2));
     capped.add(1, &rect(0, 0, 10, 10)).expect("first");
+    assert_eq!(capped.near(&rect(0, 0, 20_000, 20_000)), vec![1]);
     capped
         .add(2, &rect(10_000, 10_000, 10_010, 10_010))
         .expect("second");
+    assert_eq!(capped.near(&rect(0, 0, 20_000, 20_000)), vec![1, 2]);
     assert_eq!(capped.near(&rect(0, 0, 3000, 3000)), vec![1]);
     assert!(matches!(
         capped.add(3, &rect(20_000, 20_000, 20_010, 20_010)),
@@ -877,6 +880,20 @@ fn the_index_is_bounded_and_finds_the_same_either_way() {
         assert!(!xform_idx.collect_overlapping_budgeted(&xq, &mut xtight, &mut xtv));
         assert_eq!(xtv, 0);
     }
+
+    // 5. Zero-width queries enclosed by an indexed rectangle preserve
+    //    `Rect::overlaps` semantics (e.g. degenerate contacts passed via Rust).
+    let zero_w = Rect {
+        x0: 1995,
+        y0: 2,
+        x1: 1995,
+        y1: 8,
+    };
+    assert!(boxes[0].overlaps(&zero_w));
+    let mut zw_hits = Vec::new();
+    let mut zw_v = 100usize;
+    assert!(base_idx.collect_overlapping_budgeted(&zero_w, &mut zw_hits, &mut zw_v));
+    assert_eq!(zw_hits, vec![0]);
 }
 
 /// A cut's side on a layer that has no cell under it raises the Python's
