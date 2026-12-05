@@ -6775,8 +6775,58 @@ fn drawn_bvh_matches_linear_crossed_and_holder_across_axis_diagonal_and_large_la
         "planned multi-section workload must build BVH upfront"
     );
 
+    // Below-minimum layer (31 shapes) never builds a BVH even with maximal
+    // planned query count.
+    let small_n = 31usize;
+    let small_rects: Vec<Rect> = (0..small_n)
+        .map(|i| {
+            let x = (i as i64) * 100;
+            Rect {
+                x0: x,
+                y0: 0,
+                x1: x + 40,
+                y1: 40,
+            }
+        })
+        .collect();
+    let small_owners: Vec<Holder> = (0..small_n)
+        .map(|i| (format!("S{i}"), "n".to_string()))
+        .collect();
+    let small_cell = Cell {
+        shapes: small_rects
+            .iter()
+            .map(|&rect| crate::Shape {
+                layer: "m1".into(),
+                rect,
+                net: "a".into(),
+            })
+            .collect(),
+        pins: Vec::new(),
+        faces: Vec::new(),
+    };
+    let small_net = Network {
+        net: "a".to_string(),
+        shapes: vec![("m1".to_string(), (0..small_n).collect())],
+        ..Default::default()
+    };
+    let small_drawn = Drawn::of(&small_net, &small_cell, &small_owners);
+    small_drawn.prepare_layer("m1", usize::MAX);
+    assert!(
+        !small_drawn.has_bvh("m1"),
+        "layers below the 32-shape minimum must not build a BVH even at usize::MAX"
+    );
+    let small_sec = make_sec(Span::Axis {
+        axis: Axis::X,
+        at: 20.0,
+        low: 0,
+        high: 40,
+    });
+    assert_eq!(small_drawn.crossed(&small_sec), vec![small_rects[0]]);
+    assert_eq!(small_drawn.holder(&small_sec), small_owners[0]);
+    assert!(!small_drawn.has_bvh("m1"));
+
     let large_drawn = Drawn::of(&large_net, &large_cell, &large_owners);
-    let threshold = min_queries_for_bvh(n);
+    let threshold = min_queries_for_bvh(n).expect("4,096 shapes has a BVH threshold");
     assert_eq!(threshold, 48);
     for (i, &expected_rect) in large_rects.iter().enumerate() {
         let sec = make_sec(Span::Axis {

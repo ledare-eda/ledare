@@ -547,13 +547,13 @@ const DRAWN_BVH_MIN_SHAPES: usize = 32;
 
 /// Minimum `crossed`/`holder` query count for a layer of `shapes` rectangles
 /// before building an `O(n log n)` `StaticBvh` (with `O(n)` storage) beats
-/// linear scans.
-fn min_queries_for_bvh(shapes: usize) -> usize {
+/// linear scans, or `None` when `shapes < DRAWN_BVH_MIN_SHAPES`.
+fn min_queries_for_bvh(shapes: usize) -> Option<usize> {
     if shapes < DRAWN_BVH_MIN_SHAPES {
-        return usize::MAX;
+        return None;
     }
     let log2_ceil = (usize::BITS - shapes.saturating_sub(1).leading_zeros()) as usize;
-    (log2_ceil * 4).max(20)
+    Some((log2_ceil * 4).max(20))
 }
 
 /// A net's shapes as the report names them: each layer's rectangles, and
@@ -593,10 +593,7 @@ impl DrawnLayer {
         if let Some(tree) = self.bvh.get() {
             return Some(tree);
         }
-        let threshold = min_queries_for_bvh(self.rects.len());
-        if threshold == usize::MAX {
-            return None;
-        }
+        let threshold = min_queries_for_bvh(self.rects.len())?;
         let seen = self.queries.fetch_add(1, Ordering::Relaxed) + 1;
         if seen < threshold {
             return None;
@@ -658,7 +655,9 @@ impl<'a> Drawn<'a> {
         let Some(drawn_layer) = self.shapes.get(layer) else {
             return;
         };
-        if planned_queries >= min_queries_for_bvh(drawn_layer.rects.len()) {
+        if min_queries_for_bvh(drawn_layer.rects.len())
+            .is_some_and(|threshold| planned_queries >= threshold)
+        {
             drawn_layer.ensure_bvh();
         }
     }

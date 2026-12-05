@@ -1674,11 +1674,13 @@ when substantiating runtime on large arrays:
 - **`Drawn::holder` / `Drawn::crossed` (`measuring.rs:482-501`):** Linearly
   scanned `drawn.rects(&section.layer)` per reported section. Indexing
   `Drawn.shapes` with the Stage-3 2D BVH improves multi-section query cost to
-  **`O(visited_nodes + tested_candidates)`** (sublinear on typical axis-aligned
-  and localized queries, though still `O(N)` worst-case for a long diagonal
-  skimming a staircase of disjoint bounding boxes—for example
+  **`O(visited_nodes + tested_candidates)`** for `holder` and
+  **`O(visited_nodes + tested_candidates + k log k)`** for `crossed` (sorting
+  the `k` matched indices to preserve original shape order)—sublinear on typical
+  axis-aligned and localized queries, though still `O(N)` worst-case for a long
+  diagonal skimming a staircase of disjoint bounding boxes—for example
   `[10i, 10i + 1] × [10i + 2, 10i + 3]` above `y = x`, which visits `Θ(N)` BVH
-  nodes with `k = 0`).
+  nodes with `k = 0`.
 
 *Implemented state:* Production `wires()` moved to the
 `O((N + R) log M log^2 N)` `WireSweepIndex` sweep-line in Stage 3a. In Stage 3b,
@@ -1688,8 +1690,9 @@ when substantiating runtime on large arrays:
 `Drawn::holder` in `measuring.rs` use layer size and planned query count
 (`Drawn::prepare_layer`, with an `O(log n)` query threshold
 `max(4 * ceil(log2(n)), 20)` for layers of `>= 32` shapes) so worst-only and
-few-row layers stay allocation-free linear while multi-section failing and poly
-layers amortize a per-layer `StaticBvh<Rect, usize>`.
+few-row layers avoid BVH construction and index storage (while `holder` avoids
+allocating a `HashSet` on both paths) and multi-section failing and poly layers
+amortize a per-layer `StaticBvh<Rect, usize>`.
 
 ## Steps
 
