@@ -416,6 +416,15 @@ fn edges_added_within_a_class_drop_the_paths_kept_past_the_bound_too() {
 }
 
 #[test]
+#[should_panic(expected = "no cycle of differences that adds up to more than nothing")]
+fn the_least_of_tight_edges_that_dont_hold_together_panics_rather_than_running_on() {
+    // b 1 after the origin, c 1 after it and b 1 after c: the first edge
+    // held tight, its reverse closes a cycle of 1 through the origin,
+    // which the search stops at Bellman-Ford's bound.
+    least_holding(3, &[(0, 1, 1), (0, 2, 1), (2, 1, 1)], &[0], 0);
+}
+
+#[test]
 fn a_search_back_that_would_take_more_than_the_classes_allow_gives_up() {
     // s before each of 4000 variables, v4000 first, by 2i before vi, and
     // a chain of them by -1: a search from s relaxes the chain again from

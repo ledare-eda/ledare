@@ -548,9 +548,12 @@ impl<K: Clone + Eq + Hash> Growing<K> {
 /// `scratch` rather than by hashing it, and kept of the variables reached
 /// alone, so that a path of one component doesn't keep the rest. It sets
 /// only the variables that it reaches in `scratch`, and empties them
-/// again, so that a search of a small component costs no more than it.
-/// Each edge relaxed takes one of `work`, where given; None, `scratch`
-/// emptied all the same, where none is left.
+/// again, so that, once `scratch` is as long as the variables, which the
+/// first search makes it, a search of a small component costs no more than
+/// it. Each edge relaxed takes one of `work`, where given; None, `scratch`
+/// emptied all the same, where none is left. Without `work`, a cycle that
+/// adds up to more than nothing panics once the queue passes Bellman-Ford's
+/// bound, as `relax` does, rather than relaxing it without end.
 fn reached(
     start: usize,
     edges: &[Vec<(usize, i128)>],
@@ -566,7 +569,16 @@ fn reached(
     let mut reached = vec![start];
     let mut queue = VecDeque::from([start]);
     queued[start] = true;
+    let mut left = edges
+        .len()
+        .saturating_mul(edges.len())
+        .saturating_add(edges.len());
     while let Some(before) = queue.pop_front() {
+        if work.is_none() {
+            left = left
+                .checked_sub(1)
+                .expect("no cycle of differences that adds up to more than nothing, as checked");
+        }
         queued[before] = false;
         let base = lengths[before].expect("a queued variable has a path");
         for &(after, distance) in &edges[before] {
