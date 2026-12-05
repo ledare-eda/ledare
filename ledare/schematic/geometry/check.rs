@@ -14,7 +14,7 @@ use crate::input::{
     Connectivity, ConnectivityInput, ConnectivityPort, DeviceKind, EntryKind, GeometryError,
     LabelAt, LabelInput, PartKind, PartPlace, PinPlace, PinRef, PortAt, PortDirection, PortInput,
     PortRole, SceneInput, SourceSpan, WireInput, WireStep, default_bulk_nets,
-    implicit_bulk_part_indices, part_places_with_implicit,
+    implicit_bulk_part_indices, part_case_clash, part_places_with_implicit,
 };
 use crate::symbols::{flag_symbol, flag_symbol_id};
 use crate::wire::{ResolvedWire, Segment, resolve_wire_steps};
@@ -627,6 +627,35 @@ fn resolve_statements(
                 }
             }
 
+            // Nets that differ only in case, which SPICE reads as one net,
+            // at the later spelling's port, label or wire, or else its first
+            // pin. A `.bench` fixture's are its format's to refuse
+            // (ledare/spec/format/geometry.rs).
+            let mut by_lower: BTreeMap<String, &str> = BTreeMap::new();
+            for &net_name in &all_known_nets {
+                let earlier = *by_lower
+                    .entry(net_name.to_ascii_lowercase())
+                    .or_insert(net_name);
+                if earlier == net_name {
+                    continue;
+                }
+                let (entry, src) = if let Some(&idx) = port_index.get(net_name) {
+                    (EntryKind::Port(idx), ports[idx].source)
+                } else if let Some(&stated) = mentioned_nets.get(net_name) {
+                    stated
+                } else {
+                    let p_idx = net_pins_with_idx[net_name][0].2;
+                    (EntryKind::Part(p_idx), parts[p_idx].source)
+                };
+                errors.push(GeometryError::new(
+                    entry,
+                    src,
+                    format!(
+                        "net `{net_name}` differs from net `{earlier}` only in case, which SPICE does not distinguish: name them apart"
+                    ),
+                ));
+            }
+
             for (idx, port) in ports.iter().enumerate() {
                 let entry = EntryKind::Port(idx);
                 let pins = net_pins_with_idx.get(&port.name);
@@ -691,6 +720,7 @@ pub(crate) fn check_connectivity(
 ) -> Result<Connectivity, Vec<GeometryError>> {
     let mut errors: Vec<GeometryError> = Vec::new();
     let mut seen_parts: BTreeSet<&str> = BTreeSet::new();
+    let mut parts_by_lower: BTreeMap<String, &str> = BTreeMap::new();
     let mut stmt_parts: Vec<StatementPart<'_>> = Vec::with_capacity(input.parts.len());
 
     for (idx, part) in input.parts.iter().enumerate() {
@@ -704,6 +734,9 @@ pub(crate) fn check_connectivity(
                 part.source,
                 format!("duplicate part name `{}`", part.name),
             ));
+        }
+        if let Some(message) = part_case_clash(&part.name, &mut parts_by_lower) {
+            errors.push(GeometryError::new(entry, part.source, message));
         }
         let mut seen_pins: BTreeSet<&str> = BTreeSet::new();
         for pin in &part.pins {

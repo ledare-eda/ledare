@@ -698,12 +698,28 @@ pub fn scene_part_places(
     part_places_with_implicit(parts, &implicit)
 }
 
+/// Why `name` is refused if it differs from an earlier part's name only in
+/// case, which SPICE reads as one name; `first` holds the first spelling of
+/// each name by its lower case, and takes `name`'s if it is the first.
+pub(crate) fn part_case_clash<'a>(
+    name: &'a str,
+    first: &mut BTreeMap<String, &'a str>,
+) -> Option<String> {
+    let earlier = *first.entry(name.to_ascii_lowercase()).or_insert(name);
+    (earlier != name).then(|| {
+        format!(
+            "part `{name}` differs from part `{earlier}` only in case, which SPICE does not distinguish: name them apart"
+        )
+    })
+}
+
 pub(crate) fn part_places_with_implicit(
     parts: &[PartInput],
     implicit_parts: &BTreeSet<usize>,
 ) -> Result<Vec<PartPlace>, Vec<GeometryError>> {
     let mut errors = Vec::new();
     let mut seen_names: BTreeSet<&str> = BTreeSet::new();
+    let mut by_lower: BTreeMap<String, &str> = BTreeMap::new();
     let mut places = Vec::with_capacity(parts.len());
 
     for (idx, part) in parts.iter().enumerate() {
@@ -717,6 +733,9 @@ pub(crate) fn part_places_with_implicit(
                 part.source,
                 format!("duplicate part name `{}`", part.name),
             ));
+        }
+        if let Some(message) = part_case_clash(&part.name, &mut by_lower) {
+            errors.push(GeometryError::new(entry, part.source, message));
         }
         let turn = match Turn::from_degrees(part.turn) {
             Some(t) => t,

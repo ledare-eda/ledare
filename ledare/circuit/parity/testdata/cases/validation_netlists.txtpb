@@ -5,9 +5,10 @@
 # proto-message: ledare.Package
 #
 # Validation's rules of a netlist: nets declared twice and net names
-# that aren't (with dots and brackets, and a final newline, which are), a
-# port without a net; elements defined twice, an instance and a device among
-# them, and names that aren't; an instance of no module, a manufacturable
+# that aren't (with dots and brackets, and a final newline, which are), nets
+# that differ only in case, a port without a net; elements defined twice, an
+# instance and a device among them, names that aren't, and names that differ
+# only in case; an instance of no module, a manufacturable
 # module's of a testbench, ports connected twice, left open and that the
 # module lacks, and nets undeclared; and devices of no kind, ideal in a
 # manufacturable module, on undeclared nets, and each kind's own checks,
@@ -186,6 +187,12 @@ modules {
     nets: "\xc3\xbcml"
     nets: "b"
     nets: "a"
+    # Names that differ from an earlier one only in case: a port's, and two
+    # spellings of another, one of them twice, which is a clash once.
+    nets: "A"
+    nets: "Vss"
+    nets: "VSS"
+    nets: "Vss"
     # An instance of no module, and of a testbench in a manufacturable module.
     instances {
       name: "Xgone"
@@ -231,9 +238,20 @@ modules {
       connections { port: "q" net: "b" }
       connections { port: "r" net: "vss" }
     }
+    # An instance whose name differs from another's only in case.
+    instances {
+      name: "x1"
+      module: "child"
+      connections { port: "p" net: "a" }
+      connections { port: "q" net: "b" }
+      connections { port: "r" net: "vss" }
+    }
     # A device of no kind, of an instance's name.
     devices { name: "X1" }
     devices { name: "it's" }
+    # A device of no kind whose name differs from a later device's only in
+    # case.
+    devices { name: "mMAX" }
     # Terminals on undeclared nets.
     devices {
       name: "M1"

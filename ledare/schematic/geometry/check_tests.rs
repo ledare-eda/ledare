@@ -207,6 +207,40 @@ fn enforces_nets_rule_when_enabled_and_skips_when_disabled() {
 }
 
 #[test]
+fn refuses_nets_and_parts_that_differ_only_in_case() {
+    // MN's source and body on `VSS`, two pins, beside the port `vss`.
+    let mut s = base_inverter();
+    s.labels[2].net = "VSS".to_string();
+    s.labels[3].net = "VSS".to_string();
+    s.ports[3].no_connect = true;
+    let errs = resolve(&s).unwrap_err();
+    let clashes: Vec<&str> = errs
+        .iter()
+        .map(|e| e.message.as_str())
+        .filter(|message| message.contains("only in case"))
+        .collect();
+    assert_eq!(
+        clashes,
+        [
+            "net `vss` differs from net `VSS` only in case, which SPICE does not distinguish: name them apart"
+        ],
+        "{errs:?}"
+    );
+    // A bench fixture's nets are its format's to refuse.
+    s.check_nets_rule = false;
+    assert!(resolve(&s).is_ok());
+
+    let mut s = base_inverter();
+    s.parts.push(dev("mp", DeviceKind::Pmos, (20, 6)));
+    let errs = resolve(&s).unwrap_err();
+    assert!(
+        errs.iter().any(|e| e.message
+            == "part `mp` differs from part `MP` only in case, which SPICE does not distinguish: name them apart"),
+        "{errs:?}"
+    );
+}
+
+#[test]
 fn enforces_net_name_form_and_pin_named_nets() {
     // Invalid net name form
     let mut s = base_inverter();

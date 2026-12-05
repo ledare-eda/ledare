@@ -299,6 +299,9 @@ and an intent call it.
   gives.
 - **A port that nothing in the module connects** says so:
   `ground("vss", no_connect = True)`.
+- **No two nets, and no two parts, differ only in case,** as `en` and `eN` do:
+  SPICE reads them as one. The error stands at the later spelling, a port's word
+  or the first pin on the net, and names the earlier one.
 
 A gate left open still fails the floating gates' check.
 

@@ -27,6 +27,29 @@ fn a_port_and_a_pin_left_open_on_its_own_net_pass() {
 }
 
 #[test]
+fn names_that_differ_only_in_case_fail_at_the_later_spelling() {
+    let script = "ports([inp(\"en\"), inp(\"a\"), supply(\"vdd\"), ground(\"vss\")])\n\
+                  pmos(\"M1\", \"core\", d = \"eN\", g = \"en\", s = \"vdd\", b = \"vdd\", w = 1000, l = 280)\n\
+                  nmos(\"m1\", \"core\", d = \"eN\", g = \"a\", s = \"vss\", b = \"vss\", w = 1000, l = 280)\n";
+    let lines: Vec<String> = outcome(script)
+        .lines()
+        .filter(|line| line.starts_with("test.schi.star"))
+        .map(String::from)
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            "test.schi.star:2:1: the net `eN`, on `d` of `M1`, differs from the port `en` only \
+             in case, which SPICE does not distinguish: name them apart",
+            "test.schi.star:3:1: the part `m1` differs from the part `M1` only in case, which \
+             SPICE does not distinguish: name them apart",
+        ],
+        "{}",
+        outcome(script)
+    );
+}
+
+#[test]
 fn two_failures_at_one_place_keep_the_pins_order() {
     let script = "ports([inp(\"a\")])\n\
                   resistor(\"R1\", \"poly_high\", a = \"a\", b = \"zz\", body = \"yy\", l = 1)\n\

@@ -209,6 +209,51 @@ pub(crate) fn check(recorder: &Recorder, text: &str) -> Result<Symbol, Vec<Diagn
             );
         }
     }
+    // Names that differ only in case, which SPICE reads as one name: each
+    // net where the text first states it, a port's word or a part's pin,
+    // and each part, at the place of the later spelling.
+    let mut stated: Vec<(&Place, &str, String)> = ports
+        .iter()
+        .map(|port| {
+            let name = port.port.name.as_str();
+            (&port.place, name, format!("the port `{name}`"))
+        })
+        .collect();
+    for (net, pins) in &nets {
+        if !port_names.contains(net) {
+            let first = &pins[0];
+            stated.push((
+                &first.part.place,
+                net,
+                format!("the net `{net}`, on {},", first.named()),
+            ));
+        }
+    }
+    stated.sort_by_key(|(place, _, _)| place.call.start);
+    let parts_stated = recorder.parts.iter().map(|part| {
+        (
+            &part.place,
+            part.name.as_str(),
+            format!("the part `{}`", part.name),
+        )
+    });
+    for group in [stated, parts_stated.collect()] {
+        let mut first: BTreeMap<String, (&str, &str)> = BTreeMap::new();
+        for (place, name, described) in &group {
+            let (earlier, earlier_described) = *first
+                .entry(name.to_ascii_lowercase())
+                .or_insert((name, described.as_str()));
+            if earlier != *name {
+                fail(
+                    place,
+                    format!(
+                        "{described} differs from {earlier_described} only in case, which SPICE \
+                         does not distinguish: name them apart"
+                    ),
+                );
+            }
+        }
+    }
     let parts: BTreeSet<&str> = recorder
         .parts
         .iter()

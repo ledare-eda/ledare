@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import math
 import re
+import string
 from collections.abc import Iterable
 from typing import assert_never
 
@@ -40,6 +41,23 @@ def _duplicates(names: Iterable[str]) -> list[str]:
             duplicates.append(name)
         seen.add(name)
     return duplicates
+
+
+# ASCII's upper-case letters to its lower-case ones, as SPICE folds a name:
+# names are ASCII, and a name that isn't is refused as invalid all the same.
+_ASCII_LOWER = str.maketrans(string.ascii_uppercase, string.ascii_lowercase)
+
+
+def _case_clashes(names: Iterable[str]) -> list[tuple[str, str]]:
+    """Each of `names` that differs from an earlier one only in ASCII case,
+    once, after the first of its spellings: SPICE reads the two as one."""
+    first: dict[str, str] = {}
+    clashes: list[tuple[str, str]] = []
+    for name in names:
+        earlier = first.setdefault(name.translate(_ASCII_LOWER), name)
+        if earlier != name and all(name != later for _, later in clashes):
+            clashes.append((earlier, name))
+    return clashes
 
 
 def _check_geometry(where: str, values: dict[str, int], problems: list[str]) -> None:
@@ -423,6 +441,11 @@ def _check_netlist(
     for net in netlist.nets:
         if not _NET.match(net):
             problems.append(f"{name}: invalid net name {spelled(net)}")
+    for earlier, net in _case_clashes(netlist.nets):
+        problems.append(
+            f"{name}: nets {spelled(earlier)} and {spelled(net)} differ only in "
+            "case, which SPICE does not distinguish"
+        )
     for port in module.ports:
         if port.name not in nets:
             problems.append(f"{name}: port {spelled(port.name)} has no net")
@@ -437,6 +460,11 @@ def _check_netlist(
             problems.append(
                 f"{name}: invalid instance or device name {spelled(element)}"
             )
+    for earlier, element in _case_clashes(element_names):
+        problems.append(
+            f"{name}: {spelled(earlier)} and {spelled(element)} differ only in "
+            "case, which SPICE does not distinguish"
+        )
 
     for instance in netlist.instances:
         where = f"{name}/{instance.name}"
