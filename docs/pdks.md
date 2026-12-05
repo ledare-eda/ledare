@@ -44,7 +44,13 @@ Load the list rules from `@ledare//ledare:pdk.bzl` and the preconfigured toolbox
 macros from `@ledare//ledare/toolbox/signoff:tools.bzl`:
 
 ```starlark
-load("@ledare//ledare:pdk.bzl", "ledare_check", "ledare_estimate", "ledare_pdk")
+load(
+    "@ledare//ledare:pdk.bzl",
+    "ledare_check",
+    "ledare_estimate",
+    "ledare_pdk",
+    "ledare_pool_answers",
+)
 load(
     "@ledare//ledare/toolbox/signoff:tools.bzl",
     "channel_pool",
@@ -122,6 +128,11 @@ hot_carriers_config(
 hot_carriers_tool(
     name = "hot_carriers_tool",
     config = [":my_pdk_hot_carriers_config"],
+)
+
+ledare_pool_answers(
+    name = "my_pdk_pool_answers",
+    descriptor = ":my_pdk_descriptor_binpb",
 )
 
 electromigration_pool(
@@ -286,15 +297,14 @@ Every `ledare_check` sets **exactly one** of three entry kinds:
 `"pool_check"`), its executable (`program`, plus `adapter` and `decks` for
 `"drc"`), action metadata (`mnemonic`, `progress_message`, `memory_mb` of 0, 512
 or 1024, and circuit-mode variants), input traits (`reads_cells`,
-`reads_circuit`, `reads_children`, `reads_periods`, `reads_signoff`,
-`answers_set`, `reads_pools`, `plans_pool`), of a `"pool_check"` the readings
-that its program reads (`readings`, required: one of the pools' readings, and of
-a program that states its own, as every toolbox program does via
-`PdkCheckProgramInfo`, that one), and any `config` files carried on the tool. A
-program that states no readings, as a wrapper of a toolbox program, is held at
-its run instead: each readings file states its kind, the check's key, and every
-pool check's program refuses a file whose kind is missing or another check's.
-For `"pool_check"` tools that carry neither `reads_signoff` nor `answers_set`
+`reads_circuit`, `reads_children`, `reads_periods`, `reads_pools`,
+`plans_pool`), of a `"pool_check"` the readings that its program reads
+(`readings`, required: one of the pools' readings, and of a program that states
+its own, as every toolbox program does via `PdkCheckProgramInfo`, that one), and
+any `config` files carried on the tool. A program that states no readings, as a
+wrapper of a toolbox program, is held at its run instead: each readings file
+states its kind, the check's key, and every pool check's program refuses a file
+whose kind is missing or another check's. For `"pool_check"` tools
 (`voltages_tool`, `diode_bias_tool`, `high_voltage_wells_tool`,
 `resistor_currents_tool`, `preferred_resistor_currents_tool`,
 `poly_currents_tool`, `narrow_poly_tool`, and `hot_carriers_tool`), the report
@@ -316,12 +326,11 @@ changing either kind of tool's `config` reruns its reports. For `"drc"`, `decks`
 the compiled `drc.Decks` proto, optional `output_kinds`, own decks, PDK root
 marker, and the PDK files the decks read, which the DRC runner reads via
 `--config`, `--output-kinds`, `--pdk-root`, and `--package-root`; `config` stays
-judge-only (the PDK's compiled `drc.Decks` proto, verified by the sign-off
-judge), so a file that only `config` carries can change without rerunning DRC.
-The bundled PDKs pass the same compiled decks through both, so an edit of their
-`decks.txtpb` reruns DRC and the judge. A `memory_mb` other than 0, 512 or 1024
-fails that tool's runs alone, in each block's sign-off reports. Entries that
-name one configured tool share one run of it, whatever their order in `checks`.
+judge-only (the PDK's DRC judge configuration, `ledare.DrcJudgeConfig`, which
+the sign-off test's judge and the sign-off tables read), so it can change
+without rerunning DRC. A `memory_mb` other than 0, 512 or 1024 fails that tool's
+runs alone, in each block's sign-off reports. Entries that name one configured
+tool share one run of it, whatever their order in `checks`.
 
 `ledare_pool` declares a layout simulation pool's `kind`, optional
 `opt_out_key`, `figures` files, declared `estimates`, its `planner` and, of an
@@ -335,12 +344,22 @@ refuses a planner of another kind, a program that states nothing, an
 one. Where no block compiles its own answers, as of a test's fixture, the
 planners and the readings program read the pool's one `figures` file.
 
+That file is the PDK's layout pools' answers, which `ledare_pool_answers`
+(loaded from `@ledare//ledare:pdk.bzl`) writes as `<name>.binpb`, a
+`ledare.DescriptorAnswers`: the descriptor's sign-off figures (`descriptor`, the
+PDK's compiled descriptor) filled from those of `estimates` that the pools'
+planning reads (`plans = True`), as a block that takes every one has them. Each
+block compiles its own answers alike, from what it takes of the same estimates,
+so a PDK passes the same estimates to its pools and to `ledare_pool_answers`.
+
 `@ledare//ledare/toolbox/drc:defs.bzl` wraps `ledare_check_tool(shape = "drc")`
 with Ledare's DRC runner (`//ledare/toolbox/drc:drc_program`, aliasing the
 PDK-independent `@ledare//third_party/drc:check`) and report adapter
 (`//ledare/toolbox/drc:drc_adapt`): pass `decks` (a `drc_config` target from
-`@ledare//third_party/drc:defs.bzl`, read by the runner) and `config` (the
-compiled `drc.Decks` proto, read only by the sign-off judge).
+`@ledare//third_party/drc:defs.bzl`, read by the runner) and `judge` (the PDK's
+`ledare.DrcJudgeConfig` textproto, which the macro compiles into the tool's
+judge-only `config`; see
+[The DRC tool's configuration](#the-drc-tools-configuration)).
 
 `@ledare//ledare/toolbox/signoff:tools.bzl` wraps `ledare_check_tool` and
 `ledare_pool` with the executables and action traits of Ledare's other built-in
@@ -377,11 +396,12 @@ compiled descriptor, and `estimates` its `ledare_estimate` targets. The
 configuration holds:
 
 - the PDK's answers to the fourteen hazards that the sign-off program checks,
-  each of the catalogue's message of the same name;
+  each the hazard's message (`ledare/pdk/signoff.proto`) of the same name;
 - the DRC package's matched-cut guideline IDs that the program judges
   (`matched_cut_guidelines`);
-- the hazards that the PDK answers as unchecked, with their reasons, in the
-  catalogue's order (`unchecked`), which every report begins with.
+- the hazards that every report begins with as unchecked, with their reasons, in
+  the PDK's list's order (`unchecked`): each entry that the list leaves
+  unimplemented, and each that its tool answers unchecked whole.
 
 The macro's `<name>_config` target compiles the file and fills it from those of
 `estimates` that fill the well bias, the tap contacts, the contact coverage, the
@@ -389,8 +409,9 @@ redundant cuts, the MOS capacitors' area or the speed-critical fanout, and
 records each fill in `fills`, which a PDK's own file leaves empty. An estimate
 of another of the fourteen hazards fills nothing yet. That filled file is the
 tool's `config`, which the program reads; the target's output group `own` holds
-the PDK's own file, compiled. The bundled PDKs' configurations copy their
-catalogues' answers, and a test holds them equal.
+the PDK's own file, compiled. The bundled PDKs' configurations copy the
+descriptor's tap distance and matched cuts, which drawing reads, and a test
+holds the copies equal, and `unchecked` to the PDK's list.
 
 At analysis time, `ledare_check_tool` and `ledare_pdk` enforce that:
 
@@ -486,12 +507,12 @@ Each `ledare_estimate` declares:
 - `fills`: `"mismatch"`, `"stress"`, or `"signoff"`.
 - `readers`: `["simulator"]` for `"mismatch"` and `"stress"` estimates, or the
   check entry key(s) (or `"matching"`) that read a `"signoff"` estimate.
-- `answers`: for `"signoff"` estimates, the `ledare.Signoff` catalogue field
-  filled by this estimate (defaults to the sole entry of `readers`; required
-  when `readers` has multiple entries, such as `["diode_bias", "voltages"]`).
-  Must be a fillable `ledare.Signoff` catalogue field (any hazard field not read
-  by drawing — excluding `tap_distance` and `matched_cuts` — or `matching`),
-  including hazards read only through the `table` answers set.
+- `answers`: for `"signoff"` estimates, the field of the estimate's figures
+  (`ledare.Signoff`) filled by this estimate (defaults to the sole entry of
+  `readers`; required when `readers` has multiple entries, such as
+  `["diode_bias", "voltages"]`). Must be a fillable field (any hazard field not
+  read by drawing — excluding `tap_distance` and `matched_cuts` — or
+  `matching`).
 - `figures` and `unit`: named sub-figures (when an estimate holds more than one
   figure) and their unit (empty for a rule with no numeric figure).
 - `plans`: whether a layout simulation pool's planning reads this `"signoff"`
@@ -510,10 +531,36 @@ read against. Results resting on an estimate present it as
 `"the PDK package's [rough] estimate"` or
 `"the PDK package's [roughly] estimated ..."`.
 
-## Invariant omissions
+## The matching invariant
 
-Ledare's own invariants cannot be declared as `ledare_check` targets. Omissions
-a PDK records on Ledare's `matching` invariant go on `ledare_pdk` through
+Ledare's own invariants cannot be declared as `ledare_check` targets. A PDK
+gives the matching invariant its figures through `ledare_pdk`'s `matching`, a
+`ledare_matching_config` target (loaded from `@ledare//ledare:pdk.bzl`), which
+the matching reports, the matching test and the sign-off tables read:
+
+```starlark
+load("@ledare//ledare:pdk.bzl", "ledare_matching_config")
+
+ledare_matching_config(
+    name = "matching_config",
+    estimates = [":estimated_matched_sizes"],
+    figures = "my_pdk_matching.txtpb",
+    poly_resistance = "my_pdk_poly_resistance.txtpb",
+)
+```
+
+- **`figures`**: the PDK's own `ledare.MatchingFigures` as a textproto (or a
+  compiled `.binpb`): the non-minimum size of matched devices (`sizes`), a
+  multiple of each class's least or unchecked with why, and the guideline rules
+  that its sources state (`guideline_rules`). The rule compiles it itself.
+- **`estimates`**: the PDK package's `ledare_estimate` targets of `matching`,
+  which fill a size that the PDK leaves unchecked; `ledare_pdk` refuses a
+  configuration filled from other estimates than its own of `matching`.
+- **`poly_resistance`**: poly's resistance per square
+  (`ledare.LayerResistance`), by which the matching test's same wiring meshes a
+  net's poly; without it the rule isn't measured.
+
+Omissions a PDK records on the matching invariant go on `ledare_pdk` through
 `matching_left_out` (rule-level) and `matching_left_out_guidelines`
 (guideline-level), and are compiled into `PdkList.invariant_left_out` in natural
 subject order.
@@ -577,7 +624,7 @@ extraction and LVS, the PDK's `ledare.Simulation`:
 | `magic_extraction` | `@ledare//ledare/toolbox/extraction:defs.bzl` | `extraction` (`ledare_layout_tool`) | Wraps Ledare's Magic parasitic extraction executable and Magic, with the tool's configuration, `config`, and the PDK's `simulation` |
 | `netgen_lvs` | `@ledare//ledare/toolbox/lvs:defs.bzl` | `lvs` (`ledare_layout_tool`) | Wraps Ledare's reference-netlist writer, Magic + netgen LVS executable, Magic, and netgen, with the tool's configuration, `config`, and the PDK's `simulation` |
 | `pdk_fill` | `@ledare//ledare/toolbox/fill:defs.bzl` | `fill` (`ledare_layout_tool`) | Wraps Ledare's fill and mirrored-fill executables, KLayout, and Magic, with the tool's configuration, `config` |
-| `drc_tool` | `@ledare//ledare/toolbox/drc:defs.bzl` | `drc` (`ledare_check_tool`) | Wraps the PDK-independent DRC runner and Ledare's report adapter, with `decks` (`drc_config`, read by the runner) and judge-only `config` (compiled `drc.Decks`) |
+| `drc_tool` | `@ledare//ledare/toolbox/drc:defs.bzl` | `drc` (`ledare_check_tool`) | Wraps the PDK-independent DRC runner and Ledare's report adapter, with `decks` (`drc_config`, read by the runner) and `judge` (the PDK's `ledare.DrcJudgeConfig`, read only by the judge and the tables) |
 
 Example declaration in a PDK package:
 
@@ -752,8 +799,8 @@ load("@ledare//ledare/toolbox/drc:defs.bzl", "drc_tool")
 
 drc_tool(
     name = "drc_tool",
-    config = ["//third_party/drc/my_pdk:decks"],
     decks = "//third_party/drc/my_pdk:drc_config",
+    judge = "my_pdk_drc_judge.txtpb",
 )
 ```
 
@@ -764,11 +811,28 @@ drc_tool(
   DRC runner (`@ledare//ledare/toolbox/drc:drc_program`, aliasing
   `@ledare//third_party/drc:check`) reads `decks` via `--config`,
   `--output-kinds`, `--pdk-root`, and `--package-root`.
-- **`config`**: the judge's configuration (the PDK's compiled `drc.Decks` proto,
-  read by `<block>_<pdk>_signoff`, not passed to the DRC runner by this
-  attribute). A file that only `config` carries can change without rerunning
-  DRC. The bundled PDKs pass the same compiled `decks.txtpb` through both
-  attributes, so an edit of it reruns DRC and the judge.
+
+- **`judge`**: the judge's configuration, the PDK's `ledare.DrcJudgeConfig`
+  (`ledare/signoff/drc/judge_config.proto`) as a textproto (or a compiled
+  `.binpb`), which `drc_tool` compiles as `<name>_judge` and carries as the
+  tool's `config`, read by `<block>_<pdk>_signoff` and the sign-off tables and
+  not by the DRC runner, so an edit of it reruns no DRC. It holds each entry
+  beside `drc` that the PDK's list answers by the tool, by its key, with the
+  deck and the rules of it that report the entry (`hazards`; an `antenna` entry,
+  say), and the DRC package's guideline IDs that Ledare's checks judge in the
+  guideline deck's place (`package_guidelines`). Omit it where the list answers
+  nothing but `drc` by the tool and the package names no such guideline:
+
+  ```textproto
+  hazards {
+    key: "antenna"
+    deck { deck: KLAYOUT_DRC rules: ["ANT.1", "ANT.8"] }
+    source: "My PDK's design manual, the antenna rules"
+  }
+  package_guidelines {
+    matched_cuts { cut: "contact" layer: "m1" guideline: "CO.6iii" }
+  }
+  ```
 
 ## Simulator
 

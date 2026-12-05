@@ -41,7 +41,7 @@ def measure(given: pool.Given) -> diode_bias_report_pb2.DiodeBiasReport:
         answers=filled.answers.voltages,
         fills=records,
     )
-    diode_bias = signoff_lib.file_of(given.pdk).diode_bias
+    diode_bias = signoff_lib.answers(given.pdk).diode_bias
     return REPORT.FromString(
         pool_program.run(
             PROGRAM,

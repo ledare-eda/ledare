@@ -20,11 +20,8 @@ use std::collections::{HashMap, HashSet};
 
 use answers_reading::{Items, Known, apply_taken, falls_short, signoff_problems};
 use buffa::Message;
-use buffa_descriptor::reflect::Value;
-use catalogue::Answer;
 use estimated_figure_rust_proto::ledare::EstimatedFigure;
 use listing::{Dict, Entry};
-use pdk_rust_proto::ledare::Unchecked;
 use pool_reading::first_upper;
 use python_format::format_g;
 use report_rust_proto::ledare::{SignoffFinding, SignoffReport, StatedSingleCuts};
@@ -78,22 +75,6 @@ const NO_MATCHED_ENCLOSURES: &str = "no_matched_enclosures";
 /// cuts, which its `quantity` names.
 pub const FINDING: &str = "finding";
 pub const STATEMENT: &str = "statement";
-
-/// The reason of an answer that is unchecked, "" of another
-/// (`answer.unchecked.reason`).
-pub fn unchecked_reason(answer: &Answer<'_>) -> String {
-    answer
-        .member
-        .filter(|member| member.name() == "unchecked")
-        .and_then(
-            |member| match answer.hazard.field_by_number(member.number()) {
-                Some(Value::Message(found)) => found.to_message::<Unchecked>().ok(),
-                _ => None,
-            },
-        )
-        .map(|found| found.reason)
-        .unwrap_or_default()
-}
 
 /// The words of the redundant cuts' statements of a reason, `acceptance`:
 /// "Accepts `inn: via1` (2) and `f1: via2` (1, at `via.E.f1+1`): <why>"

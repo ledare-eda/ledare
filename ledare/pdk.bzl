@@ -29,6 +29,11 @@ load(
     _write_pdk_list = "write_pdk_list",
 )
 load(
+    "//ledare:pdk_matching.bzl",
+    _PdkMatchingInfo = "PdkMatchingInfo",
+    _ledare_matching_config = "ledare_matching_config",
+)
+load(
     "//ledare:pdk_simulator.bzl",
     _PdkSimulatorInfo = "PdkSimulatorInfo",
     _ledare_simulator = "ledare_simulator",
@@ -39,20 +44,22 @@ load(
     _ledare_layout_tool = "ledare_layout_tool",
     _validate_pdk_layout_tool = "validate_pdk_layout_tool",
 )
+load("//ledare:pool_answers.bzl", _ledare_pool_answers = "ledare_pool_answers")
 load("//ledare:runfiles.bzl", "rlocationpath")
-load("//ledare/pdk:answers.bzl", "ANSWERS")
 load("//tools/proto:binary_proto.bzl", "BINARY_PROTO_COMPILER", "binary_proto_action")
 
 visibility("public")
 
 # Re-exported so a PDK package can load `ledare_pdk`, `ledare_check`,
-# `ledare_check_tool`, `check_config`, `ledare_pool`, `ledare_estimate`,
-# `ledare_layout_tool`, and `ledare_simulator` from `//ledare:pdk.bzl`.
+# `ledare_check_tool`, `check_config`, `ledare_pool`, `ledare_pool_answers`,
+# `ledare_estimate`, `ledare_layout_tool`, `ledare_matching_config`, and
+# `ledare_simulator` from `//ledare:pdk.bzl`.
 PdkCheckConfigInfo = _PdkCheckConfigInfo
 PdkCheckInfo = _PdkCheckInfo
 PdkCheckToolInfo = _PdkCheckToolInfo
 PdkEstimateInfo = _PdkEstimateInfo
 PdkLayoutToolInfo = _PdkLayoutToolInfo
+PdkMatchingInfo = _PdkMatchingInfo
 PdkPoolInfo = _PdkPoolInfo
 PdkSimulatorInfo = _PdkSimulatorInfo
 check_config = _check_config
@@ -60,15 +67,16 @@ ledare_check = _ledare_check
 ledare_check_tool = _ledare_check_tool
 ledare_estimate = _ledare_estimate
 ledare_layout_tool = _ledare_layout_tool
+ledare_matching_config = _ledare_matching_config
 ledare_pool = _ledare_pool
+ledare_pool_answers = _ledare_pool_answers
 ledare_simulator = _ledare_simulator
 
 _LEDARE_REPO = Label("//ledare:internal").repo_name
 
 PdkInfo = provider(
-    doc = "A PDK's compiled files, models, answers, check list and metadata, returned by `ledare_pdk`.",
+    doc = "A PDK's compiled files, models, check list, configurations and metadata, returned by `ledare_pdk`.",
     fields = {
-        "answers": "Dict from `ANSWERS` key to compiled answers `.binpb` File.",
         "cell_devices": "Compiled `ledare.CellDevices` `.binpb` File (from `simulator`), or None.",
         "checks": "List of `PdkCheckInfo` providers in the order declared on `ledare_pdk.checks`.",
         "descriptor": "Compiled `ledare.Pdk` `.binpb` File.",
@@ -85,6 +93,7 @@ PdkInfo = provider(
         "list": "Compiled `ledare.PdkList` `.binpb` File for this PDK's checks and pools.",
         "lvs": "Optional `PdkLayoutToolInfo` (`kind == \"lvs\"`) for layout-versus-schematic verification, or None.",
         "manifest": "Compiled `ledare.PdkManifest` `.binpb` File with `EXEC_PATH` paths for build actions.",
+        "matching": "Compiled `ledare.MatchingConfig` `.binpb` File of the matching invariant (`ledare_matching_config`), or None.",
         "mismatch_models": "Directory File of Ledare's mismatch copy of the PDK's models (from `simulator`), or None.",
         "model_bins": "Compiled `ledare.ModelBins` `.binpb` File, or None.",
         "models": "Directory File of Ledare's copy of the PDK's models (from `simulator`), or None.",
@@ -92,7 +101,6 @@ PdkInfo = provider(
         "pools": "List of `PdkPoolInfo` providers in the order declared on `ledare_pdk.pools`.",
         "root": "The PDK's `PDK_ROOT` marker File, or None.",
         "runfiles_manifest": "Compiled `ledare.PdkManifest` `.binpb` File with `RLOCATION_PATH` paths for tests and `bazel run` binaries.",
-        "signoff": "Compiled `ledare.Signoff` `.binpb` File, or None.",
         "simulator": "Optional `PdkSimulatorInfo` for circuit simulation, or None.",
         "stress_coefficients": "Dict from stress estimate name to its `_coefficients.binpb` File.",
         "validation": "Depset of validation Files for this PDK (the descriptor-name check).",
@@ -120,12 +128,6 @@ def _target_files(target):
         ]
     return depset(files)
 
-def _single_file(ctx, attr_name, key, target):
-    files = target[DefaultInfo].files.to_list()
-    if len(files) != 1:
-        fail("%s: %s[%r] (%s) must provide one file, got %d" % (ctx.label, attr_name, key, target.label, len(files)))
-    return files[0]
-
 def _compile_or_keep(ctx, src, out_name, message, proto_target):
     if src == None:
         return None
@@ -151,7 +153,6 @@ def _write_manifest(
         path_of,
         pdk_name,
         descriptor,
-        signoff,
         cell_devices,
         model_bins,
         root,
@@ -168,7 +169,6 @@ def _write_manifest(
         "descriptor: " + _textproto_str(path_of(descriptor)),
     ]
     for field_name, file in [
-        ("signoff", signoff),
         ("cell_devices", cell_devices),
         ("model_bins", model_bins),
         ("root", root),
@@ -250,13 +250,6 @@ def _ledare_pdk_impl(ctx):
         "ledare.Pdk",
         ctx.attr._pdk_proto,
     )
-    signoff = _compile_or_keep(
-        ctx,
-        ctx.file.signoff,
-        ctx.label.name + "_signoff.binpb",
-        "ledare.Signoff",
-        ctx.attr._signoff_proto,
-    )
     simulator = ctx.attr.simulator[_PdkSimulatorInfo] if ctx.attr.simulator != None else None
     cell_devices = simulator.cell_devices if simulator != None else None
     models = simulator.models if simulator != None else None
@@ -312,11 +305,45 @@ def _ledare_pdk_impl(ctx):
 
     guideline_matching_rules = _check_unique_sorted(ctx, "guideline_matching_rules", ctx.attr.guideline_matching_rules)
 
-    answers = {}
-    for key, target in sorted(ctx.attr.answers.items()):
-        if key not in ANSWERS:
-            fail("%s: answers names unknown set %r (known: %s)" % (ctx.label, key, ", ".join(sorted(ANSWERS))))
-        answers[key] = _single_file(ctx, "answers", key, target)
+    # The matching configuration is filled from every estimate of the PDK's
+    # that answers `matching`, as the `matching` answers set was, and from no
+    # other, each the very target that the PDK declares, as each tool's
+    # configuration's are (`validate_pdk_checks_and_pools`), so that the
+    # figures that the report holds a block to and the estimates that a block
+    # declines are the PDK's.
+    matching = ctx.attr.matching[_PdkMatchingInfo] if ctx.attr.matching else None
+    declared = {est.name: est for est in estimates}
+    expected = sorted([est.name for est in estimates if est.fills == "signoff" and est.answers == "matching"])
+    if not matching and expected:
+        fail("%s: the estimates %s fill the matching invariant's figures, but the PDK declares no `matching` configuration (`ledare_matching_config`) for them to fill" % (
+            ctx.label,
+            expected,
+        ))
+    if matching:
+        for est in matching.estimates:
+            if est.name not in declared:
+                fail("%s: matching %s takes estimate %r (%s), which this PDK does not declare in `estimates`" % (
+                    ctx.label,
+                    matching.label,
+                    est.name,
+                    est.label,
+                ))
+            if declared[est.name].label != est.label:
+                fail("%s: matching %s takes estimate %r from %s, but this PDK declares %s" % (
+                    ctx.label,
+                    matching.label,
+                    est.name,
+                    est.label,
+                    declared[est.name].label,
+                ))
+        taken = sorted([est.name for est in matching.estimates])
+        if taken != expected:
+            fail("%s: matching %s is filled from the estimates %s, but the PDK's estimates of `matching` are %s" % (
+                ctx.label,
+                matching.label,
+                taken or "[]",
+                expected or "[]",
+            ))
 
     installed = [
         struct(label = _canonical_name(target.label), files = _target_files(target))
@@ -390,7 +417,6 @@ def _ledare_pdk_impl(ctx):
         lambda f: f.path,
         pdk_name,
         descriptor,
-        signoff,
         cell_devices,
         ctx.file.model_bins,
         ctx.file.root,
@@ -408,7 +434,6 @@ def _ledare_pdk_impl(ctx):
         lambda f: rlocationpath(ctx, f),
         pdk_name,
         descriptor,
-        signoff,
         cell_devices,
         ctx.file.model_bins,
         ctx.file.root,
@@ -433,7 +458,6 @@ def _ledare_pdk_impl(ctx):
             runfiles_manifest = depset([runfiles_manifest]),
         ),
         PdkInfo(
-            answers = answers,
             cell_devices = cell_devices,
             checks = checks,
             descriptor = descriptor,
@@ -450,6 +474,7 @@ def _ledare_pdk_impl(ctx):
             list = pdk_list,
             lvs = lvs,
             manifest = manifest,
+            matching = matching.config if matching else None,
             mismatch_models = mismatch_models,
             model_bins = ctx.file.model_bins,
             models = models,
@@ -457,7 +482,6 @@ def _ledare_pdk_impl(ctx):
             pools = pools,
             root = ctx.file.root,
             runfiles_manifest = runfiles_manifest,
-            signoff = signoff,
             simulator = simulator,
             stress_coefficients = stress_coefficients,
             validation = depset([validated]),
@@ -468,16 +492,13 @@ ledare_pdk = rule(
     implementation = _ledare_pdk_impl,
     doc = """Declares a PDK target returning `PdkInfo`.
 
-Compiles `.txtpb` descriptor and sign-off inputs to binary protos (or accepts
-already-compiled `.binpb` files), validates that the descriptor's `name` field
+Compiles a `.txtpb` descriptor to a binary proto (or accepts an
+already-compiled `.binpb` file), validates that the descriptor's `name` field
 matches `pdk_name` (by default the target's name), and exposes the PDK's files,
-simulator, answers, estimates and guideline basis through `PdkInfo`.
+simulator, tools, matching configuration, estimates and guideline basis through
+`PdkInfo`.
 """,
     attrs = {
-        "answers": attr.string_keyed_label_dict(
-            allow_files = [".binpb"],
-            doc = "Compiled per-reader answers `.binpb` files, keyed by `ANSWERS` set name.",
-        ),
         "checks": attr.label_list(
             providers = [_PdkCheckInfo],
             doc = "The PDK's list of sign-off check entries (`ledare_check`), in sign-off table line order.",
@@ -517,6 +538,10 @@ palette, is refused; pass the default alone.""",
             providers = [_PdkLayoutToolInfo],
             doc = "Optional LVS layout tool (`ledare_layout_tool` with `kind = \"lvs\"`).",
         ),
+        "matching": attr.label(
+            providers = [_PdkMatchingInfo],
+            doc = "The matching invariant's configuration (`ledare_matching_config`): the PDK's figures of the check, filled from its estimates of `matching`, and poly's resistance per square.",
+        ),
         "matching_left_out": attr.string_dict(
             doc = "Rule-level omissions shown on Ledare's `matching` invariant line in the sign-off table, mapping subject (`what`) to rest of sentence (`reason`).",
         ),
@@ -538,10 +563,6 @@ palette, is refused; pass the default alone.""",
             allow_single_file = True,
             doc = "The PDK's `PDK_ROOT` marker file.",
         ),
-        "signoff": attr.label(
-            allow_single_file = [".txtpb", ".binpb"],
-            doc = "The PDK's sign-off catalogue (`ledare.Signoff`), `.txtpb` or `.binpb`.",
-        ),
         "simulator": attr.label(
             providers = [_PdkSimulatorInfo],
             doc = "Optional circuit simulator (`ledare_simulator`).",
@@ -557,10 +578,6 @@ palette, is refused; pass the default alone.""",
         ),
         "_pdk_proto": attr.label(
             default = "//ledare/pdk:pdk_proto",
-            providers = [ProtoInfo],
-        ),
-        "_signoff_proto": attr.label(
-            default = "//ledare/pdk:signoff_proto",
             providers = [ProtoInfo],
         ),
         "_validate_pdk_name": attr.label(
@@ -646,7 +663,7 @@ Runs `//ledare/view/layout:render` with `--pdk-manifest` bound to the PDK's
 `--layer-properties` may still override the `.lyp` per invocation). The
 wrapper's runfiles carry only the renderer's own runfiles, the PDK's runfiles
 manifest, its descriptor, and its KLayout layer properties file — never
-simulator models, model bins, sign-off catalogues, or estimates.
+simulator models, model bins, check configurations, or estimates.
 
 Requires a populated runfiles directory, its caller's (`RUNFILES_DIR`) or its
 own (as `bazel run` provides); a manifest-only launch (such as

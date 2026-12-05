@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/pdk/signoff.proto
+# proto-message: ledare.MatchingFigures
+
+# A PDK's figures of Ledare's matching invariant, of a package outside
+# `//ledare:internal`, which `ledare_matching_config` compiles and fills.
+guideline_rules {
+  name: "same well"
+  source: "GF180MCU design manual, 10.6.2 (MP.13)"
+}
+sizes {
+  source: "GF180MCU design manual, 10.6.2 (MP.9)"
+  guideline: true
+  least_multiple: 2
+}

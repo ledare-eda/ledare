@@ -20,8 +20,26 @@ from ledare.signoff.hot_carriers import hot_carriers_config_pb2
 
 _RUNFILES = runfiles.Create()
 _STARLARK = re.compile(r"^```starlark\s*\n(.*?)^```\s*$", re.MULTILINE | re.DOTALL)
+_EXAMPLE_MARKER = "hot_carriers_config("
 _TOOLS = "@ledare//ledare/toolbox/signoff:tools.bzl"
 _PDK = "@ledare//ledare:pdk.bzl"
+
+
+def _in_example(doc: str, old: str, new: str) -> str:
+    """`doc` with the first `old` replaced by `new` inside the one Starlark
+    block that holds `_EXAMPLE_MARKER`, the example that `_validate` checks, so
+    that a mutation can't land in another snippet of the guide. It refuses an
+    `old` that the block doesn't hold, so a reworded example fails the test that
+    mutates it rather than passing it."""
+    blocks = [b for b in _STARLARK.findall(doc) if _EXAMPLE_MARKER in b]
+    if len(blocks) != 1:
+        raise AssertionError(
+            f"expected one Starlark block holding {_EXAMPLE_MARKER!r}, found {len(blocks)}"
+        )
+    block = blocks[0]
+    if old not in block:
+        raise AssertionError(f"{old!r} is not in the example block")
+    return doc.replace(block, block.replace(old, new, 1), 1)
 
 
 def _rlocation(variable: str) -> Path:
@@ -224,11 +242,11 @@ class HotCarriersDocExampleTest(unittest.TestCase):
         tools_bzl = _rlocation("TOOLS_BZL").read_text(encoding="utf-8")
         pdk_bzl = _rlocation("PDK_BZL").read_text(encoding="utf-8")
         for old, new in (
-            ('"ledare_pdk")', '"ledare_pdk", "does_not_exist")'),
+            ('"ledare_pdk",\n', '"ledare_pdk",\n    "does_not_exist",\n'),
             ('"hot_carriers_tool",', '"hot_carriers_tool",\n    "does_not_exist",'),
         ):
             with self.subTest(mutation=new):
-                broken = doc.replace(old, new, 1)
+                broken = _in_example(doc, old, new)
                 self.assertNotEqual(broken, doc)
                 with self.assertRaises(AssertionError):
                     _validate(self, broken, build, tools_bzl, pdk_bzl)
@@ -238,7 +256,7 @@ class HotCarriersDocExampleTest(unittest.TestCase):
         build = _rlocation("HOT_CARRIERS_BUILD").read_text(encoding="utf-8")
         tools_bzl = _rlocation("TOOLS_BZL").read_text(encoding="utf-8")
         pdk_bzl = _rlocation("PDK_BZL").read_text(encoding="utf-8")
-        anchor = 'load("@ledare//ledare:pdk.bzl",'
+        anchor = 'load(\n    "@ledare//ledare:pdk.bzl",'
         for mod, valid_sym in (
             (_TOOLS, "hot_carriers_config"),
             (_PDK, "ledare_pdk"),
@@ -248,7 +266,7 @@ class HotCarriersDocExampleTest(unittest.TestCase):
                     f'load("{mod}", ignored = "does_not_exist")\n'
                     f'load("{mod}", ignored = "{valid_sym}")\n'
                 )
-                broken = doc.replace(anchor, extra + anchor, 1)
+                broken = _in_example(doc, anchor, extra + anchor)
                 self.assertNotEqual(broken, doc)
                 with self.assertRaises(AssertionError):
                     _validate(self, broken, build, tools_bzl, pdk_bzl)

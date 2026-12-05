@@ -290,27 +290,28 @@ of its groups, signoff/drc/klayout_report.rs the rules that a KLayout deck
 checked, which the DRC test reads, and signoff/holding.rs, with
 ledare/sim/tolerances.py's, a node's tolerance, which the voltage test reads;
 `//ledare/signoff:reading_measuring_imports_test` holds it. And the DRC test
-depends on the sign-off catalogue (`catalogue.claims`), a library of its own,
-`//ledare/signoff:catalogue`, which no action's program contains, so that a
-check of the signoff package that the rows call (step 5 of
+depends on the crate `signoff_configs` (`claims`, `decked`;
+ledare/signoff/configs.rs), a library of its own, which no action's program
+contains, so that a check of the signoff package that the rows call (step 5 of
 proposals/done/signoff.md), a library of its own, brings it into no layout's;
-and on the PDK's sign-off file, by which it tells a hazard's rules, which no
-action's program loads but those of the checks that read it (pdks_and_tools.md,
-"A sign-off answer is in a file that only its readers load, ..."). A library
-that holds a test's judging code, as a check's test's reader, the sign-off
-table's crate (`signoff_table`), `//ledare:listing` or the spec test's with its
-Rust, is tagged `judges` and listed in the inventory `//ledare:judges`, which a
-new one joins. Each block's `name_judging_imports_test`, judged at analysis,
-holds that none of its actions' programs contains a tagged library, nor names as
-a file of its own (a `data` file, say) a source of a listed library or of the
-tagged targets of its package that it is made of: an aspect follows every
-attribute of its layout's, its layout's render's, its checks' reports', its
-circuits' and its parameters' targets, and through a generated file to the rule
-that generates it, so through the executables and tools of the actions before
-them too, and names a path to each one that it finds
-(ledare/dependency_test.bzl, `no_judging_test`); a check's new tool is held with
-no edit of the test. A schematic's render and view, whose programs are their
-rules' own, are held once, on a fixture
+and on the DRC tool's judge configuration, by which it tells a hazard's rules,
+which the DRC run doesn't read (pdks_and_tools.md, "A sign-off answer is in a
+file that only its readers load, ..."). Until step 2's 2.18 of
+proposals/pdk_packages.md it read them from the PDK's sign-off catalogue
+(`catalogue.claims`, `//ledare/signoff:catalogue`). A library that holds a
+test's judging code, as a check's test's reader, the sign-off table's crate
+(`signoff_table`), `//ledare:listing` or the spec test's with its Rust, is
+tagged `judges` and listed in the inventory `//ledare:judges`, which a new one
+joins. Each block's `name_judging_imports_test`, judged at analysis, holds that
+none of its actions' programs contains a tagged library, nor names as a file of
+its own (a `data` file, say) a source of a listed library or of the tagged
+targets of its package that it is made of: an aspect follows every attribute of
+its layout's, its layout's render's, its checks' reports', its circuits' and its
+parameters' targets, and through a generated file to the rule that generates it,
+so through the executables and tools of the actions before them too, and names a
+path to each one that it finds (ledare/dependency_test.bzl, `no_judging_test`);
+a check's new tool is held with no edit of the test. A schematic's render and
+view, whose programs are their rules' own, are held once, on a fixture
 (`//ledare/tests/schi_block_test:schematic_render_judging_imports_test`), as
 they fail analysis for a variant of a block without a schematic file. Two
 programs that link judges are exempt, each a manual view's, by name in `exempt`
@@ -534,39 +535,39 @@ pools in process did.
 
 **The tests of a layout's checks whose verdicts read the PDK's sign-off answers
 have a program of their own, which the other tests' doesn't contain.** The DRC
-test tells a hazard's rules from DRC's own by the PDK's answers
-(`catalogue.claims`), and the sign-off test prints their sources: their program
-is the answers program (signoff/answers_tests), with the PDK's sign-off file in
-their runfiles. The other twelve tests' program, the tests' program
+test tells a hazard's rules from DRC's own by the DRC tool's judge configuration
+(`claims` of the crate `signoff_configs`), and the sign-off test prints the
+hazards' sources of the sign-off tool's configuration: their program is the
+answers program (signoff/answers_tests), given each run's configuration
+(`--config`). The other twelve tests' program, the tests' program
 (signoff/reading_tests), judges their reports alone, by no PDK's answers, and
-links none of signoff.proto's code nor the catalogue's crates
+links none of signoff.proto's code nor the configurations' crate
 (`//ledare/signoff:reading_signoff_crates_test` holds it of the crates): nor
 signoff/matching/matching_report.rs's, which reads the non-minimum size's
-multiple of `matching.sizes` from the PDK's answers file of the check
-(`--answers`) and poly's resistance from its sign-off file (`--signoff`), as the
-matching test's verdict takes the check's rules and the names of its groups from
+multiple of `matching.sizes` and poly's resistance from the PDK's matching
+configuration (`--config`, `ledare_matching_config`), as the matching test's
+verdict takes the check's rules and the names of its groups from
 signoff/matching/matching_rules.py, whose Rust the check's program shares; nor
 through the high-voltage wells' report, whose rule, the PDK's answer, is a
 message of a file of its own, high_voltage_well_rule.proto, which signoff.proto
-imports too, in its package, so that the sign-off files and the reports read and
+imports too, in its package, so that the configurations and the reports read and
 write as they did. The two programs share how a test reads its files and writes
 what it read (the crate `report_files`), and neither contains the other; both
 behave as native Rust programs on UTF-8 standard streams and ignore CPython's
 startup and text-I/O environment variables (layout_library.md, "The Rust
 programs behave as Rust programs: ..."). So a new hazard, or an edit of a
-message of the sign-off file, reruns two of the ten tests of each layout's
-checks: in //ledare/..., //framework_tests/... and the blocks' packages,
-signoff_pb2.py is in the runfiles of 210 tests, the 134 of DRC and the sign-off
-checks among them, where it was in 759, every one of the 670 tests of the 67
-layouts' checks among them (an aquery, commit 333a32fbf, commit 9a33bab31).
-*Rejected:* one program for every test, as it was (every test loaded the
-catalogue for two verdicts, and signoff.proto's code through
-signoff/matching/matching.py and the high-voltage wells' report too); the
-high-voltage wells' test with the DRC and sign-off tests, for its report's
-message (its verdict reads no answer, and it parted the four pool checks' tests,
-which share one verdict's shape); the rule's fields copied into the high-voltage
-wells' report, so that it imports no sign-off message (two schemas of one
-answer); a test program per check (above).
+hazard's message, reruns two of the ten tests of each layout's checks: in
+//ledare/..., //framework_tests/... and the blocks' packages, signoff_pb2.py is
+in the runfiles of 210 tests, the 134 of DRC and the sign-off checks among them,
+where it was in 759, every one of the 670 tests of the 67 layouts' checks among
+them (an aquery, commit 333a32fbf, commit 9a33bab31). *Rejected:* one program
+for every test, as it was (every test loaded the catalogue for two verdicts, and
+signoff.proto's code through signoff/matching/matching.py and the high-voltage
+wells' report too); the high-voltage wells' test with the DRC and sign-off
+tests, for its report's message (its verdict reads no answer, and it parted the
+four pool checks' tests, which share one verdict's shape); the rule's fields
+copied into the high-voltage wells' report, so that it imports no sign-off
+message (two schemas of one answer); a test program per check (above).
 
 **A report action has no deadline of its own, and keeps to one CPU by its
 environment.** As a pool's actions and a spec check's report actions have none
@@ -1628,13 +1629,30 @@ NPC that Ledare draws at that figure. Magic still extracts and does LVS on both.
 Each PDK's `drc_config` target (`//third_party/drc/<pdk>:drc_config`) bundles
 its compiled decks, output kinds, own decks, PDK root marker and only the PDK
 files those decks read; `drc_tool` (`ledare/toolbox/drc/defs.bzl`) passes it in
-`decks` (separately from judge-only `config`, so editing judge config reruns no
-DRC) to the PDK-independent runner (`//third_party/drc:check` via
-`//ledare/toolbox/drc:drc_program`). *Rejected:* checking implant rules only in
-Python over layout tests' specimens (blocks' layouts would go unchecked);
-bundling runner decks inside `drc_tool.config` (editing judge-only config would
-rerun DRC). The package's decks now check every block layout, including their
-own PDK-specific readings of rules missing from the supplied decks.
+`decks` to the PDK-independent runner (`//third_party/drc:check` via
+`//ledare/toolbox/drc:drc_program`). What the decks' rules mean to Ledare's
+judging is the tool's judge configuration, of its own since step 2's 2.18 of
+proposals/pdk_packages.md: `drc_tool(judge = "<pdk>_drc_judge.txtpb")`, a
+`DrcJudgeConfig` (ledare/signoff/drc/judge_config.proto) that `<name>_judge`
+(`drc_judge_config`) compiles itself, so that a PDK package outside Ledare needs
+none of Ledare's internal schema targets, and that the tool carries as its
+`config`: each hazard beside `drc` that the PDK's list answers by the tool, by
+its key, with the deck and the rules of it that report it, its source and
+whether it is a guideline (sky130A's and gf180mcuD's `antenna`), and the
+package's guideline IDs that Ledare's checks judge (`package_guidelines`). The
+DRC run reads `decks` alone, so an edit of the judge configuration reruns no
+DRC; the DRC test (the judge's `--decks` and `--config`) and the sign-off table
+read both. Until 2.18 both bundled PDKs passed the same compiled decks as
+`config` and `decks`, and the judge read the antenna's rules and the package's
+guidelines from the PDK's sign-off catalogue, through its manifest. *Rejected:*
+checking implant rules only in Python over layout tests' specimens (blocks'
+layouts would go unchecked); bundling runner decks inside `drc_tool.config`
+(editing judge-only config would rerun DRC); the judge configuration in the DRC
+package's ledger (the package names no Ledare hazard, and its runner none of its
+users); the antenna's answer in the sign-off tool's configuration (the sign-off
+program doesn't check it, and its edit would rerun every sign-off report). The
+package's decks now check every block layout, including their own PDK-specific
+readings of rules missing from the supplied decks.
 
 **DRC of a layout is two actions: the DRC package's run of its decks
 (`//third_party/drc:check`, aliased at `//ledare/toolbox/drc:drc_program`), and
@@ -1689,46 +1707,49 @@ retaining Magic with its substrate-short false positive; filtering its findings
 after another deck's output.
 
 **The DRC test reads `drc` and each hazard that a deck answers under its own
-key, which it tells by the PDK's answer, from the descriptor that it loads
-itself (proposals/done/signoff.md, "Exceptions and opt-outs").** DRC's action
-runs every deck that the package configures, and a hazard of the catalogue that
-a deck answers (`antenna`) is a check of its own, which the sign-off table gives
-a line of its own. So a rule that fails is the hazard's whose answer claims it
-(`catalogue.claims`: a rule that the answer names, by its name in the deck's
-report, of the deck that it names, or any of a deck of the hazard alone,
-`MAGIC_ANTENNA`), and `drc`'s otherwise: on gf180mcuD, the `ANT` rules that its
-answer names are `antenna`'s; on sky130A, the named Table Ig outputs of the own
-deck. Each has its key in `CHECKS` (`deck`), which a test holds to the
-descriptors: every key marked so is a hazard that every PDK answers by a deck,
-and every hazard that a deck answers has one (ledare/signoff's
-`pdk_catalogues_test`, which gets the keys by its environment, as Starlark can't
-read a descriptor); and no two answers claim one rule (`catalogue.unanswered`).
-An item is a rule as the test prints it: its name in its deck's report, a
-KLayout deck's category ("M1.1", "ANT.16_i_ANT.2"), or Magic's description, as
-Magic names its rules by description alone ("Antenna violation detected at plane
-metal1"). The test (the answers program's DRC test,
+key, which it tells by the PDK's answer, from the DRC tool's judge configuration
+(proposals/done/signoff.md, "Exceptions and opt-outs"; the descriptor's until
+2026-10-30, the sign-off catalogue's until step 2's 2.18 of
+proposals/pdk_packages.md).** DRC's action runs every deck that the package
+configures, and a hazard that a deck answers (`antenna`) is a check of its own,
+which the sign-off table gives a line of its own. So a rule that fails is the
+hazard's whose answer claims it (`claims` of the crate `signoff_configs`: a rule
+that the answer names, by its name in the deck's report, of the deck that it
+names, or any of a deck of the hazard alone, `MAGIC_ANTENNA`), and `drc`'s
+otherwise: on gf180mcuD, the `ANT` rules that its answer names are `antenna`'s;
+on sky130A, the named Table Ig outputs of the own deck. Each has its key in
+`CHECKS` (`deck`), which a test holds to the judge configurations: every key
+marked so is a hazard that every PDK answers by a deck, and every hazard that a
+deck answers has one (ledare/signoff's `judge_configs_test`, which gets the keys
+by its environment, as Starlark can't read a configuration); a deck answer names
+a deck that the package runs, with the rules that report its hazard; and no two
+answers claim one rule. An item is a rule as the test prints it: its name in its
+deck's report, a KLayout deck's category ("M1.1", "ANT.16_i_ANT.2"), or Magic's
+description, as Magic names its rules by description alone ("Antenna violation
+detected at plane metal1"). The test (the answers program's DRC test,
 signoff/answers_tests/drc.rs, by the crate `answers_reading`'s `drc_problems`,
 whose failures are by the key that they fail, which the sign-off table's lines
-read too) loads the PDK's answers itself, the report's PDK's, from its sign-off
-file, `//pdks/<pdk>:<pdk>_signoff`, which the macro makes a dependency of it and
-no action's program has (pdks_and_tools.md, "A sign-off answer is in a file that
-only its readers load, ..."), and gets what the block lists for `drc` and for
-each hazard that `CHECKS` marks `deck`, as every test does ("A check's accepted
-shortfalls and opt-outs live in the target's exceptions file; ..."). It is
-strict both ways: it fails on a rule that fails and isn't listed under its key,
-and, where the block lists it under another, says under which; and on a listed
-one that doesn't fail, which no longer fails where its deck lists it among the
-rules that it checked (a KLayout deck's categories, in `drc.lyrdb`), names no
-rule of the decks where none does and every deck that ran names its rules, or
-either, where Magic's ran, which reports only the rules that fail; and on an
-entry of a hazard that the PDK answers by no deck. A listed shortfall of `drc`
-or of a hazard that a deck answers marks the block unfinished ("A block that
-lists what a foundry or its use rejects is unfinished, ..."). The test prints,
-beside each rule, its key where it is a hazard's and why the block accepts it;
-the report that it writes to its outputs isn't marked, as no field of `DrcRule`
-holds it: one in signoff/drc/drc_report.proto would rerun every layout's DRC
-adapting step (`LedareDrcAdapt`, "DRC of a layout is two actions: ...") for a
-mark that only the test's outputs carry. The unfinished block of
+read too) reads the PDK's answers of the DRC tool's judge configuration, which
+the run's entries give it (`--config`) beside the decks that the run read
+(`--decks`) and which no action's program reads (pdks_and_tools.md, "A sign-off
+answer is in a file that only its readers load, ..."), and gets what the block
+lists for `drc` and for each hazard that `CHECKS` marks `deck`, as every test
+does ("A check's accepted shortfalls and opt-outs live in the target's
+exceptions file; ..."). It is strict both ways: it fails on a rule that fails
+and isn't listed under its key, and, where the block lists it under another,
+says under which; and on a listed one that doesn't fail, which no longer fails
+where its deck lists it among the rules that it checked (a KLayout deck's
+categories, in `drc.lyrdb`), names no rule of the decks where none does and
+every deck that ran names its rules, or either, where Magic's ran, which reports
+only the rules that fail; and on an entry of a hazard that the PDK answers by no
+deck. A listed shortfall of `drc` or of a hazard that a deck answers marks the
+block unfinished ("A block that lists what a foundry or its use rejects is
+unfinished, ..."). The test prints, beside each rule, its key where it is a
+hazard's and why the block accepts it; the report that it writes to its outputs
+isn't marked, as no field of `DrcRule` holds it: one in
+signoff/drc/drc_report.proto would rerun every layout's DRC adapting step
+(`LedareDrcAdapt`, "DRC of a layout is two actions: ...") for a mark that only
+the test's outputs carry. The unfinished block of
 ledare/tests/known_failure_test lists gf180mcuD's `M1.1` and `ANT.16_i_ANT.2`
 (its reports_test), and check_test holds sky130A's antenna to the same.
 *Rejected:*
@@ -1736,9 +1757,9 @@ ledare/tests/known_failure_test lists gf180mcuD's `M1.1` and `ANT.16_i_ANT.2`
 - the split in the action, its report giving each rule's key (the action would
   judge: which key accepts a rule is the listing's matter, "A check's action
   measures, and its test judges by what the block lists"; and an edit of how
-  rules are split, `catalogue.claims`, would rerun every layout's DRC, where an
-  edit of an answer reruns them either way, as DRC's program holds the
-  descriptors);
+  rules are split, `claims`, or of an answer would rerun every layout's DRC,
+  where the run reads its decks alone and an edit of the DRC tool's judge
+  configuration reruns none, since step 2's 2.18 of proposals/pdk_packages.md);
 - one key, `drc`, for every rule of DRC's decks (the sign-off table's antenna
   line couldn't say what the block accepts of it, and an antenna, which is often
   the block's wiring's, would read as a gap in Ledare's rules);
@@ -7832,23 +7853,22 @@ none ("A guideline of the PDK's that only a limit of the block's spec can hold
 has, what it has no rules for yet: of the matching test, a matched group of
 instances; of the symmetry check and the drops, a group of capacitors, resistors
 or instances, and a group whose members are in parallel, on the same nets, which
-the extracted netlist can't tell apart; and a hazard that the PDK's descriptor,
-which is Ledare's, doesn't answer, which `pdk_catalogues_test` refuses. A line
-that the PDK doesn't support checking in what the block has, a hazard that the
-PDK answers unchecked, a line checked in part where no source gives a figure for
-anything that it measured, and the report's own reason that a check had nothing
-to read, which a passing test leaves only to the PDK's, is Unlisted, which the
-table neither lists nor counts. Neither is Not OK. A hazard answered unchecked
-until the step of proposals/done/signoff.md that builds its check, as the PDKs'
-sign-off files allow, would be Ledare's gap, but its line would be Unlisted with
-the PDK's, as an answer doesn't say whose reason it is: the first hazard so
-answered needs a mark of whose reason it is (framework_feedback.md, "A report's
-`unchecked` doesn't say whose reason it is"). The sign-off files' convention
-doesn't say so, as an edit of either file, a comment too, reruns every layout's
-sign-off, matching, resistor current, high-voltage wells', poly and hot carrier
-report actions on its PDK. What is the chip's (proposals/done/signoff.md, "What
-is the chip's") has no line: the table's introduction says that it isn't listed,
-naming some of it, "the chip's checks, as pads, ESD and the seal ring", and
+the extracted netlist can't tell apart. A line that the PDK doesn't support
+checking in what the block has, a hazard that the PDK answers unchecked, a line
+checked in part where no source gives a figure for anything that it measured,
+and the report's own reason that a check had nothing to read, which a passing
+test leaves only to the PDK's, is Unlisted, which the table neither lists nor
+counts. Neither is Not OK. A hazard answered unchecked until the step of
+proposals/done/signoff.md that builds its check, as the PDKs' sign-off files
+allow, would be Ledare's gap, but its line would be Unlisted with the PDK's, as
+an answer doesn't say whose reason it is: the first hazard so answered needs a
+mark of whose reason it is (framework_feedback.md, "A report's `unchecked`
+doesn't say whose reason it is"). The sign-off files' convention doesn't say so,
+as an edit of either file, a comment too, reruns every layout's sign-off,
+matching, resistor current, high-voltage wells', poly and hot carrier report
+actions on its PDK. What is the chip's (proposals/done/signoff.md, "What is the
+chip's") has no line: the table's introduction says that it isn't listed, naming
+some of it, "the chip's checks, as pads, ESD and the seal ring", and
 docs/writing_a_block.md, "Sign-off tables", names it whole, "pads, ESD, I/O
 latch-up, the seal ring, fill and density, and die corners, which no block's
 check settles". The introduction says what the table is, the five ratings in a
@@ -8544,15 +8564,17 @@ less than the PDK's figure ("The matched cuts hold each matched device's
 contacts ..."), and, since G27 of proposals/done/pdk_rules.md, of the device
 sizes, which read the circuit alone, each device whose sizes its class doesn't
 allow ("A device's sizes are held to what its class allows, ..."). Its program
-is Ledare's, the same for every block, with every PDK's descriptor, as DRC's
-package runner carries every PDK's configuration; it holds no judging code, not
-the catalogue that the DRC test judges by: the program's report.rs finds the
-hazards through a crate of their own, `signoff_hazards`, and the crate
-`catalogue` (signoff/catalogue.rs), which the tests' answers program links,
-finds them as it does, by reflection on the catalogue's descriptors. The test,
-the answers program's sign-off test (signoff/answers_tests/signoff.rs, by the
-crate `answers_reading`'s `signoff_problems`), reads each hazard's extracted
-exceptions binary under its key:
+is Ledare's, the same for every block, given its PDK's descriptor and the
+sign-off tool's configuration, as DRC's package runner is given its PDK's decks;
+it holds no judging code: its fourteen hazards are its configuration's fields,
+in their order (`HAZARDS`), which the tool's agreement test holds to
+`SignoffToolConfig` and the crate `signoff_configs`, which the tests' answers
+program links, reads alike (the crate `catalogue`, signoff/catalogue.rs, found
+them by reflection on the catalogue until step 2's 2.18 of
+proposals/pdk_packages.md). The test, the answers program's sign-off test
+(signoff/answers_tests/signoff.rs, by the crate `answers_reading`'s
+`signoff_problems`), reads each hazard's extracted exceptions binary under its
+key:
 
 - an item of the tap distance or the well bias is a device as the failure prints
   it, in the form of every item that names a device ("A check's accepted

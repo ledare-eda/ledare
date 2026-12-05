@@ -24,7 +24,7 @@ use matching_reading::{CHECK, apply_known, apply_taking, as_taken, mark_known, r
 use matching_report_rust_proto::ledare::{MatchingGroup, MatchingReport};
 use matching_rules::{normal_name, three_digits};
 use python_format::format_g;
-use signoff_rust_proto::ledare::{Omission, Signoff, matched_sizes};
+use signoff_rust_proto::ledare::{MatchingFigures, Omission, matched_sizes};
 use signoff_table_rust_proto::ledare::signoff::table::{
     Acceptance, AcceptedItem, Basis, CheckedBy, Family, Figure, Group, Item, LeftOut, Line, Place,
     Purpose, Rating, Sentence, Source, estimate_note, held_estimate, left_out::Whose, resting,
@@ -73,8 +73,9 @@ const SCOPE: &str =
 
 /// What the matching line says of a PDK's sources beside its rules
 /// (`matching_left_out`), each with whose reason it is where it says what
-/// they leave out: what they leave out (`left_out.matching`), the PDK's;
-/// and the non-minimum size by the PDK's answer (`matching.sizes`): why it
+/// they leave out: what they leave out (the PDK's list's
+/// `invariant_left_out` of `matching`), the PDK's; and the non-minimum size
+/// by the PDK's figures (`MatchingFigures.sizes`): why it
 /// isn't checked, the PDK's, or the multiple that it holds, from its source
 /// or by Ledare's estimate that the report names, which says what the rule
 /// holds, not what is left out, of no one's (`whose` None): a note.
@@ -85,16 +86,11 @@ pub struct Omitted {
 }
 
 /// What the matching line says of the PDK's sources beside its rules
-/// (`matching_left_out`).
-pub fn matching_left_out(answers: &Signoff, estimated: &[EstimatedFigure]) -> Vec<Omitted> {
-    matching_left_out_with(&answers.left_out.matching, answers, estimated)
-}
-
-/// What the matching line says of the PDK's sources beside its rules,
-/// taking the PDK's matching omissions directly (from `PdkList`).
-pub fn matching_left_out_with(
+/// (`matching_left_out`): `omissions`, what they leave out, from the PDK's
+/// list, and the non-minimum size by `figures`, the PDK's matching figures.
+pub fn matching_left_out(
     omissions: &[Omission],
-    answers: &Signoff,
+    figures: &MatchingFigures,
     estimated: &[EstimatedFigure],
 ) -> Vec<Omitted> {
     let mut found: Vec<Omitted> = omissions
@@ -104,7 +100,7 @@ pub fn matching_left_out_with(
             whose: Some(Whose::PDK),
         })
         .collect();
-    let sizes = &answers.matching.sizes;
+    let sizes = &figures.sizes;
     let omitted = |reason: String, whose: Option<Whose>| Omitted {
         omission: Omission {
             what: SIZES.to_string(),
@@ -709,47 +705,26 @@ fn by_of(groups: &[String]) -> String {
 /// alone, where the PDK names none of the check's rules as a guideline and
 /// none of what its sources leave out is one; else that line of the rules
 /// that intent requires, and a line of the PDK's guidelines, of the rules
-/// that its sign-off file names (`matching.guideline_rules`) and the
-/// non-minimum size where its answer is a guideline's, in Guidelines:
-/// "Matching guidance" of several, "Matched pair size" of the size alone,
-/// what checked it the groups' intents, its sources and its purpose, its
-/// result the intent scope too, and its Not OK Not followed. Each line has
-/// the block's entries of its rules alone, a waiver of the keep-off the
-/// line of the rule that it waives, and the estimates the guidelines'.
-pub fn matching_lines(
-    report: &MatchingReport,
-    answers: &Signoff,
-    listed: &Listed,
-    block: &Block,
-) -> Result<Vec<Line>, String> {
-    let guideline_rules: Vec<String> = answers
-        .matching
-        .guideline_rules
-        .iter()
-        .map(|entry| entry.name.clone())
-        .collect();
-    matching_lines_with_list(
-        report,
-        answers,
-        &answers.left_out.matching,
-        &guideline_rules,
-        listed,
-        block,
-    )
-}
-
-/// The matching test's lines, taking the PDK's matching omissions and
-/// guideline rule classification directly from `PdkList`.
+/// that its list names as guidelines (`guideline_rules`, its
+/// `guideline_matching_rules`), with their sources in its matching figures
+/// (`figures.guideline_rules`), and the non-minimum size where its answer is
+/// a guideline's, in Guidelines: "Matching guidance" of several, "Matched
+/// pair size" of the size alone, what checked it the groups' intents, its
+/// sources and its purpose, its result the intent scope too, and its Not OK
+/// Not followed. Each line has the block's entries of its rules alone, a
+/// waiver of the keep-off the line of the rule that it waives, and the
+/// estimates the guidelines'. `omissions` are what the PDK's sources leave
+/// out of the check, of its list.
 pub fn matching_lines_with_list(
     report: &MatchingReport,
-    answers: &Signoff,
+    figures: &MatchingFigures,
     omissions: &[Omission],
     guideline_rules: &[String],
     listed: &Listed,
     block: &Block,
 ) -> Result<Vec<Line>, String> {
-    let omissions = matching_left_out_with(omissions, answers, &report.estimated);
-    let sizes = &answers.matching.sizes;
+    let omissions = matching_left_out(omissions, figures, &report.estimated);
+    let sizes = &figures.sizes;
     let mut guide_rules: Vec<&str> = Vec::new();
     for rule in guideline_rules {
         if !guide_rules.contains(&rule.as_str()) {
@@ -807,8 +782,7 @@ pub fn matching_lines_with_list(
     };
     let rule_line = matching_line(&rules_report, &rules_listed, block, &of(false))?;
     let guide_line = matching_line(&guide_report, &guide_listed, block, &of(true))?;
-    let mut sources: Vec<&str> = answers
-        .matching
+    let mut sources: Vec<&str> = figures
         .guideline_rules
         .iter()
         .filter(|entry| guide_rules.contains(&entry.name.as_str()))

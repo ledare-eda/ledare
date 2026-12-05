@@ -225,7 +225,7 @@ def pool_estimates_tests(name, of, pdk, exceptions, absent):
     # Its answers of the pool's programs, a target of its own, and of the
     # electromigration check's report, which its sign-off reports compile;
     # and those reports, each check's a run of them.
-    rules_for_tests.block_answers(name + "_pool_answers", ":" + name, pdk, "pool")
+    rules_for_tests.block_answers(name + "_pool_answers", ":" + name, pdk)
     reports = name + "_signoff_reports"
     readings = name + "_readings"
     rules_for_tests.signoff_reports(
@@ -239,7 +239,7 @@ def pool_estimates_tests(name, of, pdk, exceptions, absent):
         tags = ["manual"],
     )
     for filled, mnemonic, target in (
-        ("pool_answers", "LedareAnswers", name + "_pool_answers"),
+        ("pool_answers", "LedarePoolAnswers", name + "_pool_answers"),
         ("electromigration_config", "LedareElectromigrationConfig", reports),
     ):
         pool_actions_test(

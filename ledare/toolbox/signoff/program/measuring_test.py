@@ -157,7 +157,7 @@ class MeasuringTest(unittest.TestCase):
             hazard: str,
         ) -> tuple[signoff_pb2.Signoff, estimates_pb2.PdkEstimate]:
             answer = signoff_pb2.Signoff()
-            answer.CopyFrom(signoff_lib.load(GF180))
+            answer.CopyFrom(signoff_lib.answers(GF180))
             getattr(answer, hazard).unchecked.reason = "no figure"
             estimate = estimates_pb2.PdkEstimate(name="of_no_firmness")
             getattr(estimate.signoff, hazard).limits.SetInParent()

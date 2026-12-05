@@ -57,7 +57,7 @@ def _figure(pdk: pdk_lib.Pdk) -> signoff_pb2.Signoff:
     """`pdk`'s catalogue of answers, its MOS capacitors' at most `FIGURE`,
     a guideline, by the tests' own source."""
     answers = signoff_pb2.Signoff()
-    answers.CopyFrom(signoff_lib.load(pdk))
+    answers.CopyFrom(signoff_lib.answers(pdk))
     answers.mos_capacitor_area.Clear()
     answers.mos_capacitor_area.limits.at_most.CopyFrom(
         Quantity(value=FIGURE, unit="um^2")

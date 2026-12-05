@@ -63,7 +63,8 @@ class PdkBzlNamesTest(unittest.TestCase):
             "ledare/ledare.bzl",
             "ledare/listing.bzl",
             "ledare/pdk.bzl",
-            "ledare/pdk/answers.bzl",
+            "ledare/pdk_matching.bzl",
+            "ledare/pool_answers.bzl",
             "ledare/signoff/heavy.bzl",
         ):
             self.assertIn(required, checked)

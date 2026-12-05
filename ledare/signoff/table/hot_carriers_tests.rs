@@ -11,7 +11,7 @@ use listing::Taken;
 use signoff_table_rust_proto::ledare::signoff::table::{Rating, held_estimate};
 
 use super::*;
-use crate::pool_shared::testing::{answer, block, caught, listed, taking};
+use crate::pool_shared::testing::{block, caught, listed, taking};
 
 const CONDITIONS: &str = "tt, 90 °C, vdd 1.62, 1.8 and 1.949 V";
 
@@ -50,7 +50,8 @@ fn hot_carriers_report() -> Report {
         cell: "toy".into(),
         pdk: "sky130A".into(),
         declared: vec!["the activity cycling".into()],
-        source: answer("sky130A", "hot_carriers").1,
+        // The source of sky130A's answer, Ledare's estimate's.
+        source: "GF180MCU design manual, 14.1.4.1 a, b and e".into(),
         guideline: true,
         conditions: CONDITIONS.into(),
         activities: vec!["cycling".into()],

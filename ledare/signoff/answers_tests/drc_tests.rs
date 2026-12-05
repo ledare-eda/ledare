@@ -2,10 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The DRC test's files as answers_reading.py read them: the PDK's
-//! descriptor and sign-off file by its name, merged as `signoff.whole`
-//! merges them, the block's declines of the package guidelines, and
-//! KLayout's files copied as `shutil.copytree` copies them, each refusal
-//! in its Python class and words.
+//! descriptor by its manifest, the DRC tool's judge configuration, the
+//! block's declines of the package guidelines, and KLayout's files copied as
+//! `shutil.copytree` copies them, each refusal in its Python class and words.
 
 use std::ffi::OsString;
 use std::os::unix::fs::PermissionsExt;
@@ -56,67 +55,31 @@ fn with_manifest<T>(manifest: &Path, run: impl FnOnce() -> T) -> T {
     found
 }
 
-/// The PDK's catalogue of its descriptor's answers and its sign-off
-/// file's, merged; each file missing in pdk.py's and signoff.py's words; a
-/// sign-off file that answers a descriptor's hazard refused as `whole`
-/// refuses it.
+/// The PDK's descriptor read by its manifest: the manifest's PDK and the
+/// descriptor's, and whether the descriptor relaxes a rule by G13; a
+/// manifest or a descriptor that the runfiles don't hold a
+/// FileNotFoundError.
 #[test]
-fn the_catalogue_is_signoff_py_s() {
-    use pdk_rust_proto::ledare::TapDistance;
-    use signoff_rust_proto::ledare::{MatchedCutGuideline, PackageGuidelines};
-    let at = directory("catalogue");
-    let descriptor = Pdk {
+fn the_descriptor_is_read_by_the_manifest() {
+    let at = directory("descriptor_by_manifest");
+    let mut descriptor = Pdk {
         name: "toy".into(),
-        ..Default::default()
-    };
-    let mut answers_file = Signoff::default();
-    *answers_file.package_guidelines.get_or_insert_default() = PackageGuidelines {
-        matched_cuts: vec![MatchedCutGuideline {
-            guideline: "V1.a".into(),
-            ..Default::default()
-        }],
-        redundant_cuts: vec!["V2.b".into()],
         ..Default::default()
     };
     let manifest = at.join("MANIFEST");
     let pdk_manifest = at.join("toy_manifest.binpb");
-    let pdk_manifest_proto = PdkManifest {
-        name: "toy".into(),
-        path_kind: PathKind::RLOCATION_PATH.into(),
-        descriptor: "_main/pdks/toy/toy.binpb".into(),
-        signoff: "_main/pdks/toy/toy_signoff.binpb".into(),
-        ..Default::default()
-    };
-    std::fs::write(&pdk_manifest, pdk_manifest_proto.encode_to_vec()).unwrap();
-    let write = |descriptor: &Pdk, answers_file: &Signoff| {
-        std::fs::write(at.join("toy.binpb"), descriptor.encode_to_vec()).unwrap();
-        std::fs::write(at.join("toy_signoff.binpb"), answers_file.encode_to_vec()).unwrap();
-    };
-    write(&descriptor, &answers_file);
     std::fs::write(
-        &manifest,
-        format!(
-            "_main/pdks/toy/toy_manifest.binpb {}\n\
-             _main/pdks/toy/toy.binpb {}\n\
-             _main/pdks/toy/toy_signoff.binpb {}\n",
-            pdk_manifest.display(),
-            at.join("toy.binpb").display(),
-            at.join("toy_signoff.binpb").display()
-        ),
+        &pdk_manifest,
+        PdkManifest {
+            name: "toy".into(),
+            path_kind: PathKind::RLOCATION_PATH.into(),
+            descriptor: "_main/pdks/toy/toy.binpb".into(),
+            ..Default::default()
+        }
+        .encode_to_vec(),
     )
     .unwrap();
-    let (_, whole) =
-        with_manifest(&manifest, || answers("_main/pdks/toy/toy_manifest.binpb")).expect("read");
-    let guidelines = whole.package_guidelines.as_option().unwrap();
-    assert_eq!(guidelines.matched_cuts[0].guideline, "V1.a");
-    assert_eq!(guidelines.redundant_cuts, ["V2.b"]);
-    // Of a manifest that the runfiles don't hold, FileNotFoundError; of a
-    // sign-off file that they don't, FileNotFoundError.
-    let missing = with_manifest(&manifest, || {
-        answers("_main/pdks/other/other_manifest.binpb")
-    })
-    .unwrap_err();
-    assert_eq!(missing.class, "FileNotFoundError");
+    std::fs::write(at.join("toy.binpb"), descriptor.encode_to_vec()).unwrap();
     std::fs::write(
         &manifest,
         format!(
@@ -126,30 +89,58 @@ fn the_catalogue_is_signoff_py_s() {
         ),
     )
     .unwrap();
-    let missing_signoff =
-        with_manifest(&manifest, || answers("_main/pdks/toy/toy_manifest.binpb")).unwrap_err();
-    assert_eq!(missing_signoff.class, "FileNotFoundError");
-    // A sign-off file that answers the tap distance, the descriptor's.
-    std::fs::write(
-        &manifest,
-        format!(
-            "_main/pdks/toy/toy_manifest.binpb {}\n\
-             _main/pdks/toy/toy.binpb {}\n\
-             _main/pdks/toy/toy_signoff.binpb {}\n",
-            pdk_manifest.display(),
-            at.join("toy.binpb").display(),
-            at.join("toy_signoff.binpb").display()
-        ),
-    )
-    .unwrap();
-    *answers_file.tap_distance.get_or_insert_default() = TapDistance::default();
-    write(&descriptor, &answers_file);
+    let read = || {
+        with_manifest(&manifest, || {
+            load_descriptor("_main/pdks/toy/toy_manifest.binpb")
+        })
+    };
+    let found = read().expect("read");
     assert_eq!(
-        with_manifest(&manifest, || answers("_main/pdks/toy/toy_manifest.binpb")).unwrap_err(),
+        (found.manifest_pdk.as_str(), found.descriptor_pdk.as_str()),
+        ("toy", "toy")
+    );
+    assert!(!found.has_g13_rules);
+    descriptor
+        .layout
+        .get_or_insert_default()
+        .relaxed_space_percent = Some(10);
+    std::fs::write(at.join("toy.binpb"), descriptor.encode_to_vec()).unwrap();
+    assert!(read().expect("read").has_g13_rules);
+    let missing = with_manifest(&manifest, || {
+        load_descriptor("_main/pdks/other/other_manifest.binpb")
+    })
+    .err()
+    .expect("refused");
+    assert_eq!(missing.class, "FileNotFoundError");
+}
+
+/// The DRC tool's judge configuration of its known fields alone, as upb
+/// reads it: none of a tool that names none; bytes that upb refuses a
+/// DecodeError.
+#[test]
+fn the_judge_configuration_is_read_of_its_known_fields() {
+    use signoff_rust_proto::ledare::PackageGuidelines;
+    let at = directory("judge_configuration");
+    assert_eq!(read_judge(None).unwrap(), DrcJudgeConfig::default());
+    assert_eq!(read_judge(Some("")).unwrap(), DrcJudgeConfig::default());
+    let judge = DrcJudgeConfig {
+        package_guidelines: buffa::MessageField::some(PackageGuidelines {
+            redundant_cuts: vec!["V2.b".into()],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let path = at.join("judge.binpb");
+    // A varint under the number of no field of the message, unknown.
+    std::fs::write(&path, [judge.encode_to_vec(), vec![0x78, 1]].concat()).unwrap();
+    let given = path.display().to_string();
+    assert_eq!(read_judge(Some(&given)).unwrap(), judge);
+    std::fs::write(&path, b"\x0a\x05").unwrap();
+    assert_eq!(
+        read_judge(Some(&given)).unwrap_err(),
         Raised::new(
-            "ledare.pdk.pdk.PdkError",
-            "toy_signoff.txtpb answers tap_distance, which programs that draw or simulate \
-             read: answer it in toy.txtpb"
+            "google.protobuf.message.DecodeError",
+            "Error parsing message with type 'ledare.DrcJudgeConfig'"
         )
     );
 }
@@ -313,102 +304,6 @@ fn a_tree_is_copied_as_copytree_copies_it() {
                 "{}: No such file or directory (os error 2)",
                 at.join("missing").display()
             )
-        )
-    );
-}
-
-/// `bytes` of field `number`, of a length.
-fn field(number: u8, bytes: &[u8]) -> Vec<u8> {
-    let mut found = vec![number << 3 | 2, u8::try_from(bytes.len()).unwrap()];
-    found.extend_from_slice(bytes);
-    found
-}
-
-/// A deck's answer of KLayout's deck and the rule `rule`, a `DeckRules`.
-fn deck_of(rule: &str) -> Vec<u8> {
-    [vec![0x08, 2], field(2, rule.as_bytes())].concat()
-}
-
-/// The catalogue of the descriptor's own answers, each of its known fields
-/// alone, as `whole` copies its known fields and upb reads them: a field
-/// that `DescriptorSignoff` doesn't know, whose number is `Signoff`'s
-/// antenna's, no answer; a varint under a message's number, in the
-/// descriptor and in the sign-off file, unknown; and the sign-off file
-/// found by the name that the descriptor gives, as signoff.py's `_file`
-/// finds it by `pdk.name`.
-#[test]
-fn the_descriptor_s_own_answers_are_its_known_fields() {
-    let at = directory("descriptor");
-    let pdk_manifest = at.join("toy_manifest.binpb");
-    std::fs::write(
-        &pdk_manifest,
-        PdkManifest {
-            name: "toy".into(),
-            path_kind: PathKind::RLOCATION_PATH.into(),
-            descriptor: "_main/pdks/toy/toy.binpb".into(),
-            signoff: "_main/pdks/toy/toy_signoff.binpb".into(),
-            ..Default::default()
-        }
-        .encode_to_vec(),
-    )
-    .unwrap();
-    let manifest = at.join("MANIFEST");
-    std::fs::write(
-        &manifest,
-        format!(
-            "_main/pdks/toy/toy_manifest.binpb {}\n\
-             _main/pdks/toy/toy.binpb {}\n\
-             _main/pdks/toy/toy_signoff.binpb {}\n",
-            pdk_manifest.display(),
-            at.join("toy.binpb").display(),
-            at.join("toy_signoff.binpb").display()
-        ),
-    )
-    .unwrap();
-    let read = |descriptor: &[u8], file: &[u8]| {
-        std::fs::write(at.join("toy.binpb"), descriptor).unwrap();
-        std::fs::write(at.join("toy_signoff.binpb"), file).unwrap();
-        with_manifest(&manifest, || answers("_main/pdks/toy/toy_manifest.binpb"))
-    };
-    let named = field(1, b"toy");
-    // The tap distance's deck, the descriptor's own answer, and an antenna
-    // answer of a number that `DescriptorSignoff` doesn't know.
-    let tap = field(2, &field(2, &deck_of("X.0")));
-    let antenna = field(1, &field(2, &deck_of("X.1")));
-    let descriptor = [
-        named.clone(),
-        field(13, &[tap, antenna].concat()),
-        vec![0x08, 1],
-    ]
-    .concat();
-    let (bytes, whole) = read(&descriptor, b"\x10\x01").expect("read");
-    let tap_distance = whole
-        .tap_distance
-        .as_option()
-        .expect("the descriptor's answer");
-    assert!(
-        format!("{tap_distance:?}").contains("X.0"),
-        "{tap_distance:?}"
-    );
-    assert!(whole.antenna.as_option().is_none(), "{:?}", whole.antenna);
-    // The catalogue's bytes, which catalogue.rs reads: the same answers, of
-    // known fields alone.
-    let merged: Signoff = decoded(&bytes, "Signoff").expect("the catalogue");
-    assert_eq!(merged, whole);
-    assert_eq!(known(&bytes, "Signoff").unwrap(), bytes);
-    // Bytes that upb refuses, of each file.
-    assert_eq!(
-        read(b"\x0a\x01\xff", b"").unwrap_err(),
-        Raised::new(
-            "google.protobuf.message.DecodeError",
-            "Error parsing message with type 'ledare.Pdk'"
-        )
-    );
-    assert_eq!(
-        read(&named, b"\x0a\x05").unwrap_err(),
-        Raised::new(
-            "google.protobuf.message.DecodeError",
-            "Error parsing message with type 'ledare.Signoff'"
         )
     );
 }
@@ -603,7 +498,9 @@ fn a_file_is_copied_as_copy2_copies_it() {
 fn a_missing_manifest_is_its_own_error() {
     let at = directory("no_manifest");
     let gone = at.join("MANIFEST");
-    let raised = with_manifest(&gone, || answers("toy")).unwrap_err();
+    let raised = with_manifest(&gone, || load_descriptor("toy"))
+        .err()
+        .expect("refused");
     assert_eq!(
         raised,
         Raised::new(
@@ -654,49 +551,33 @@ fn the_drc_test_says_what_fails() {
     use drc_report_rust_proto::ledare::{DrcDeck, DrcRule, GuidelineOrigin};
     use signoff_rust_proto::ledare::PackageGuidelines;
     let at = directory("drc_test");
-    let mut answers_file = Signoff::default();
-    *answers_file.package_guidelines.get_or_insert_default() = PackageGuidelines {
-        redundant_cuts: vec!["RC.1".into()],
-        ..Default::default()
-    };
-    let descriptor = Pdk {
-        name: "toy".into(),
-        ..Default::default()
-    };
-    std::fs::write(at.join("toy.binpb"), descriptor.encode_to_vec()).unwrap();
-    std::fs::write(at.join("toy_signoff.binpb"), answers_file.encode_to_vec()).unwrap();
-    let pdk_manifest = at.join("toy_manifest.binpb");
-    std::fs::write(
-        &pdk_manifest,
-        PdkManifest {
-            name: "toy".into(),
-            path_kind: PathKind::RLOCATION_PATH.into(),
-            descriptor: "_main/pdks/toy/toy.binpb".into(),
-            signoff: "_main/pdks/toy/toy_signoff.binpb".into(),
+    // The judge configuration: the package's redundant cuts' guideline,
+    // which their check judges, and the antenna, which a deck answers.
+    let judge = DrcJudgeConfig {
+        hazards: vec![judge_config_rust_proto::ledare::DeckHazard {
+            key: "antenna".into(),
+            deck: buffa::MessageField::some(DeckRules {
+                deck: signoff_configs::KLAYOUT_DRC.into(),
+                rules: vec!["ANT.1".into()],
+                ..Default::default()
+            }),
             ..Default::default()
-        }
-        .encode_to_vec(),
-    )
-    .unwrap();
-    let manifest = at.join("MANIFEST");
-    std::fs::write(
-        &manifest,
-        format!(
-            "_main/pdks/toy/toy_manifest.binpb {}\n\
-             _main/pdks/toy/toy.binpb {}\n\
-             _main/pdks/toy/toy_signoff.binpb {}\n",
-            pdk_manifest.display(),
-            at.join("toy.binpb").display(),
-            at.join("toy_signoff.binpb").display()
-        ),
-    )
-    .unwrap();
+        }],
+        package_guidelines: buffa::MessageField::some(PackageGuidelines {
+            redundant_cuts: vec!["RC.1".into()],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let judge_path = at.join("judge.binpb");
+    std::fs::write(&judge_path, judge.encode_to_vec()).unwrap();
+    let config = format!("--config={}", judge_path.display());
     let report = |violations: i64| DrcReport {
         cell: "inv".into(),
         pdk: "toy".into(),
         violations,
         decks: vec![DrcDeck {
-            kind: catalogue::KLAYOUT_DRC.into(),
+            kind: signoff_configs::KLAYOUT_DRC.into(),
             deck: "toy.drc".into(),
             options: vec!["feol=true".into()],
             violations,
@@ -736,14 +617,14 @@ fn the_drc_test_says_what_fails() {
             &[
                 "drc".to_string(),
                 format!("--report={}", path.display()),
-                "--pdk-manifest=_main/pdks/toy/toy_manifest.binpb".to_string(),
+                config.clone(),
                 format!("--files={}", files.display()),
             ],
         )
         .expect("parsed");
         let outputs = directory(&format!("drc_outputs_{violations}"));
         let mut out = Vec::new();
-        let passed = with_manifest(&manifest, || drc(&args, &outputs, &mut out)).expect("judged");
+        let passed = drc(&args, &outputs, &mut out).expect("judged");
         let said = String::from_utf8(out).unwrap();
         assert_eq!(passed, passes, "{said}");
         let lines: Vec<&str> = said.lines().collect();
@@ -766,7 +647,7 @@ fn the_drc_test_says_what_fails() {
         );
         assert!(!said.contains("RC.1"), "{said}");
     }
-    // A listing of a hazard's key, which the catalogue names, read; a
+    // A listing of a hazard's key, which the judge configuration names, read; a
     // sign-off report given read, and refused where it names no cell.
     let listing = at.join("antenna.binpb");
     std::fs::write(
@@ -785,14 +666,14 @@ fn the_drc_test_says_what_fails() {
         let mut argv = vec![
             "drc".to_string(),
             format!("--report={}", path.display()),
-            "--pdk-manifest=_main/pdks/toy/toy_manifest.binpb".to_string(),
+            config.clone(),
             format!("--files={}", files.display()),
         ];
         argv.extend_from_slice(extra);
         let args = tests_program::command::parse("answers_reading", crate::ANSWERS, &argv)
             .expect("parsed");
         let outputs = directory("drc_outputs_more");
-        with_manifest(&manifest, || drc(&args, &outputs, &mut Vec::new()))
+        drc(&args, &outputs, &mut Vec::new())
     };
     assert_eq!(
         run(&[format!("--listed=antenna|{}", listing.display())]),
@@ -814,7 +695,7 @@ fn the_drc_test_says_what_fails() {
         pdk: "toy".into(),
         violations: 1,
         decks: vec![DrcDeck {
-            kind: catalogue::KLAYOUT_DRC.into(),
+            kind: signoff_configs::KLAYOUT_DRC.into(),
             deck: "toy.drc".into(),
             violations: 1,
             rules: vec![
@@ -843,19 +724,17 @@ fn the_drc_test_says_what_fails() {
         &[
             "drc".to_string(),
             format!("--report={}", overflow_path.display()),
-            "--pdk-manifest=_main/pdks/toy/toy_manifest.binpb".to_string(),
+            config.clone(),
             format!("--files={}", files.display()),
         ],
     )
     .expect("parsed");
     let mut overflow_out = Vec::new();
-    let overflow_passed = with_manifest(&manifest, || {
-        drc(
-            &overflow_args,
-            &directory("drc_outputs_overflow"),
-            &mut overflow_out,
-        )
-    })
+    let overflow_passed = drc(
+        &overflow_args,
+        &directory("drc_outputs_overflow"),
+        &mut overflow_out,
+    )
     .expect("judged without panicking");
     assert!(!overflow_passed);
     let overflow_said = String::from_utf8(overflow_out).unwrap();
@@ -880,7 +759,7 @@ fn the_drc_test_says_what_fails() {
         violations: 1,
         decks: vec![
             DrcDeck {
-                kind: catalogue::KLAYOUT_DRC.into(),
+                kind: signoff_configs::KLAYOUT_DRC.into(),
                 deck: "toy.drc".into(),
                 violations: 1,
                 rules: vec![DrcRule {
@@ -907,19 +786,17 @@ fn the_drc_test_says_what_fails() {
         &[
             "drc".to_string(),
             format!("--report={}", unknown_path.display()),
-            "--pdk-manifest=_main/pdks/toy/toy_manifest.binpb".to_string(),
+            config.clone(),
             format!("--files={}", files.display()),
         ],
     )
     .expect("parsed");
     let mut unknown_out = Vec::new();
-    let unknown_err = with_manifest(&manifest, || {
-        drc(
-            &unknown_args,
-            &directory("drc_outputs_unknown_deck"),
-            &mut unknown_out,
-        )
-    })
+    let unknown_err = drc(
+        &unknown_args,
+        &directory("drc_outputs_unknown_deck"),
+        &mut unknown_out,
+    )
     .unwrap_err();
     assert_eq!(unknown_err.class, "ValueError");
     let unknown_said = String::from_utf8(unknown_out).unwrap();

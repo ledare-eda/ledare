@@ -78,10 +78,10 @@ fn an_antenna_violation_s_words() {
 
 #[test]
 fn a_rule_by_the_hazard_whose_answer_claims_it() {
-    let decked = [("antenna", deck(catalogue::KLAYOUT_DRC, &["ANT.1"]))];
+    let decked = [("antenna", deck(signoff_configs::KLAYOUT_DRC, &["ANT.1"]))];
     let ant = rule("ANT.1", "", 2);
     let m1 = rule("", "M1 width", 1);
-    let d = drc_deck(catalogue::KLAYOUT_DRC, vec![]);
+    let d = drc_deck(signoff_configs::KLAYOUT_DRC, vec![]);
     let found = drc_finding(&decked, &d, &ant).unwrap();
     assert_eq!(
         (found.key, found.item, found.deck.as_str()),
@@ -91,8 +91,8 @@ fn a_rule_by_the_hazard_whose_answer_claims_it() {
     // Two answers claiming one rule, and a deck of a kind that `Deck`
     // doesn't name.
     let twice = [
-        ("antenna", deck(catalogue::KLAYOUT_DRC, &["ANT.1"])),
-        ("well_bias", deck(catalogue::KLAYOUT_DRC, &["ANT.1"])),
+        ("antenna", deck(signoff_configs::KLAYOUT_DRC, &["ANT.1"])),
+        ("well_bias", deck(signoff_configs::KLAYOUT_DRC, &["ANT.1"])),
     ];
     assert_eq!(
         drc_finding(&twice, &d, &ant).unwrap_err(),
@@ -109,12 +109,15 @@ fn a_rule_by_the_hazard_whose_answer_claims_it() {
 
 #[test]
 fn drc_s_problems_by_key() {
-    let decked = [("antenna", deck(catalogue::KLAYOUT_DRC, &["ANT.1", "ANT.2"]))];
+    let decked = [(
+        "antenna",
+        deck(signoff_configs::KLAYOUT_DRC, &["ANT.1", "ANT.2"]),
+    )];
     let report = DrcReport {
         pdk: "gf180mcuD".into(),
         violations: 4,
         decks: vec![drc_deck(
-            catalogue::KLAYOUT_DRC,
+            signoff_configs::KLAYOUT_DRC,
             vec![
                 rule("ANT.1", "", 1),
                 rule("M1.1", "", 2),
@@ -172,7 +175,7 @@ fn drc_s_problems_by_key() {
 fn a_listed_key_that_no_deck_answers() {
     let report = DrcReport {
         pdk: "sky130A".into(),
-        decks: vec![drc_deck(catalogue::MAGIC_DRC, vec![])],
+        decks: vec![drc_deck(signoff_configs::MAGIC_DRC, vec![])],
         ..Default::default()
     };
     let listed = known(&[
@@ -520,31 +523,26 @@ fn an_estimate_s_words() {
 }
 
 #[test]
-fn the_summary_by_hazard_in_the_catalogue_s_order() {
-    use signoff_rust_proto::ledare::{Hazard, Signoff, hazard};
-    let answers = Signoff {
-        antenna: Some(Hazard {
-            answer: Some(hazard::Answer::Deck(Box::new(deck(
-                catalogue::MAGIC_ANTENNA,
-                &[],
-            )))),
+fn the_summary_by_hazard_in_the_sign_off_tool_s_order() {
+    use signoff_rust_proto::ledare::{WellBias, well_bias};
+    let config = SignoffToolConfig {
+        well_bias: buffa::MessageField::some(WellBias {
+            answer: Some(well_bias::Answer::Unchecked(Box::default())),
             source: "the manual".into(),
             guideline: true,
             ..Default::default()
-        })
-        .into(),
+        }),
         ..Default::default()
     };
-    let answers = catalogue::read(&buffa::Message::encode_to_vec(&answers)).unwrap();
     let mut f = finding(7.0, 6.0, 1.2);
     f.source = "DRM".into();
     let report = SignoffReport {
         cell: "c".into(),
         pdk: "p".into(),
         findings: vec![f],
-        checked: vec!["antenna".into(), "tap_distance".into()],
+        checked: vec!["well_bias".into(), "tap_distance".into()],
         unchecked: vec![report_rust_proto::ledare::UncheckedHazard {
-            hazard: "well_bias".into(),
+            hazard: "aging".into(),
             reason: "r".into(),
             ..Default::default()
         }],
@@ -552,13 +550,12 @@ fn the_summary_by_hazard_in_the_catalogue_s_order() {
     };
     let listed = known(&[("tap_distance", &[("M3", "w", Some(1.5))])]);
     assert_eq!(
-        signoff_summary(&report, &listed, &answers, &[]),
-        "Sign-off of c on p:\n  antenna: none falls short\n    (the manual, a guideline)\n  \
-         tap_distance: M3: 7.000 um, 1.20 of 6 um; known, at most 1.5: w\n    (DRM)\n  \
-         well_bias: unchecked: r"
+        signoff_summary(&report, &listed, &config, &[]),
+        "Sign-off of c on p:\n  tap_distance: M3: 7.000 um, 1.20 of 6 um; known, at most 1.5: w\n    \
+         (DRM)\n  well_bias: none falls short\n    (the manual, a guideline)\n  aging: unchecked: r"
     );
     assert!(
-        signoff_summary(&report, &listed, &answers, &["antenna"]).contains("antenna: declined")
+        signoff_summary(&report, &listed, &config, &["well_bias"]).contains("well_bias: declined")
     );
 }
 
@@ -571,12 +568,15 @@ fn an_item_by_its_name_and_the_keys_that_list_it_sorted() {
     let report = DrcReport {
         pdk: "p".into(),
         violations: 1,
-        decks: vec![drc_deck(catalogue::KLAYOUT_DRC, vec![rule("M1.1", "", 1)])],
+        decks: vec![drc_deck(
+            signoff_configs::KLAYOUT_DRC,
+            vec![rule("M1.1", "", 1)],
+        )],
         ..Default::default()
     };
     let decked = [
-        ("zz", deck(catalogue::MAGIC_DRC, &[])),
-        ("aa", deck(catalogue::MAGIC_DRC, &[])),
+        ("zz", deck(signoff_configs::MAGIC_DRC, &[])),
+        ("aa", deck(signoff_configs::MAGIC_DRC, &[])),
     ];
     let listed = known(&[
         ("zz", &[("M1.1", "w", None)]),
@@ -697,7 +697,7 @@ fn every_deck_is_named_as_pdk_proto_names_it() {
     use buffa::Enumeration;
     use pdk_rust_proto::ledare::deck_rules::Deck as Kind;
     assert!(!Kind::values().is_empty());
-    let decked = [("antenna", deck(catalogue::KLAYOUT_DRC, &["ANT.1"]))];
+    let decked = [("antenna", deck(signoff_configs::KLAYOUT_DRC, &["ANT.1"]))];
     let m1 = rule("M1.1", "", 1);
     for kind in Kind::values() {
         assert_eq!(

@@ -28,7 +28,10 @@
 //!   --files=<rlocation>                     DRC output directory containing drc.lyrdb
 //!   --signoff-report=<rlocation>            SignoffReport for DRC package guidelines
 //!   --pdk-manifest=<rlocation>              entry-level PdkManifest override
-//!   --config=<rlocation>                    run configuration file, e.g. drc.Decks (repeatable)
+//!   --config=<rlocation>                    run configuration file (repeatable): of DRC its
+//!                                           judge configuration, ledare.DrcJudgeConfig; of
+//!                                           the sign-off tool its ledare.SignoffToolConfig
+//!   --decks=<rlocation>                     the drc.Decks that a DRC run read
 //!   --pool-check=<kind>                     pool-check report kind (defaults to key)
 //! ```
 
@@ -81,8 +84,12 @@ pub struct EntryArgs {
     pub signoff_report: Option<String>,
     /// Optional per-entry `PdkManifest` override.
     pub pdk_manifest: Option<String>,
-    /// Run configuration file rlocations (e.g., compiled `drc.Decks` `.binpb`).
+    /// Run configuration file rlocations: of a DRC run its judge-only
+    /// `ledare.DrcJudgeConfig`, of the sign-off tool's its
+    /// `ledare.SignoffToolConfig`.
     pub config: Vec<String>,
+    /// Of a DRC run, its compiled `drc.Decks` `.binpb`, which the run read.
+    pub decks: Option<String>,
     /// Explicit pool-check report kind (defaults to `key` when `None`).
     pub pool_check: Option<String>,
 }
@@ -240,6 +247,7 @@ fn parse_global_flag(
         | "--files"
         | "--signoff-report"
         | "--config"
+        | "--decks"
         | "--pool-check" => {
             return Err(format!("{raw} names no entry: give --entry=<key> first"));
         }
@@ -270,6 +278,7 @@ fn parse_entry_flag(
         "--signoff-report" => entry.signoff_report = Some(non_empty(flag, value)?.to_owned()),
         "--pdk-manifest" => entry.pdk_manifest = Some(non_empty(flag, value)?.to_owned()),
         "--config" => entry.config.push(non_empty(flag, value)?.to_owned()),
+        "--decks" => entry.decks = Some(non_empty(flag, value)?.to_owned()),
         "--pool-check" => entry.pool_check = Some(non_empty(flag, value)?.to_owned()),
         "--pdk-list" | "--block" | "--filter" => {
             return Err(format!("{flag} must appear before any --entry"));

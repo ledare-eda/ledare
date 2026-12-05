@@ -174,7 +174,7 @@ def _answered(
     """`pdk`'s sign-off file, `answer` its answer to the high-voltage
     wells."""
     found = signoff_pb2.Signoff()
-    found.CopyFrom(signoff_lib.file_of(pdk))
+    found.CopyFrom(signoff_lib.answers(pdk))
     found.high_voltage_wells.CopyFrom(answer)
     return found
 
@@ -187,7 +187,7 @@ def _inverter(name: str) -> Fixture:
 
 def _fixture_well(name: str) -> Fixture:
     pdk = pdk_testing.load(name)
-    rule = signoff_lib.load(pdk).high_voltage_wells.limits
+    rule = signoff_lib.answers(pdk).high_voltage_wells.limits
     fixture = hazard_fixtures.high_voltage_well(pdk, rule)
     return Fixture(fixture.cell.library(pdk.name), fixture.package, pdk)
 
@@ -268,7 +268,7 @@ def _drawn_inverter(
 def _no_supply_scale(pdk: pdk_lib.Pdk) -> signoff_pb2.HighVoltageWells:
     """The PDK's answer, its rule stating no supply."""
     answer = signoff_pb2.HighVoltageWells()
-    answer.CopyFrom(signoff_lib.load(pdk).high_voltage_wells)
+    answer.CopyFrom(signoff_lib.answers(pdk).high_voltage_wells)
     answer.limits.ClearField("supply_scale")
     return answer
 
@@ -345,7 +345,7 @@ def _config(fixture: PoolFixture) -> Sequence[bytes | Path]:
         return (config_files.high_voltage_wells(fixture.pdk.name),)
     except FileNotFoundError:
         return (
-            signoff_lib.file_of(fixture.pdk).high_voltage_wells.SerializeToString(),
+            signoff_lib.answers(fixture.pdk).high_voltage_wells.SerializeToString(),
         )
 
 

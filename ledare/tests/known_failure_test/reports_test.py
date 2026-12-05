@@ -29,6 +29,7 @@ from pathlib import Path
 from unittest import mock
 
 from ledare import exceptions_pb2
+from ledare.pdk import signoff as signoff_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.signoff.reading_tests import processes
 from ledare.spec import reading as spec_reading
@@ -128,7 +129,7 @@ class ReportsTest(unittest.TestCase):
             processes.ANSWERS,
             "drc",
             f"--report={ARGS.drc}",
-            f"--pdk-manifest={pdk_testing.manifest_path('gf180mcuD')}",
+            f"--config={signoff_lib.judge_path(pdk_testing.load('gf180mcuD'))}",
             f"--files={files}",
             f"--signoff-report={ARGS.drc_signoff}",
         )
@@ -335,7 +336,7 @@ class UnfinishedTest(unittest.TestCase):
             processes.ANSWERS,
             "drc",
             f"--report={report}",
-            f"--pdk-manifest={pdk_testing.manifest_path(pdk)}",
+            f"--config={signoff_lib.judge_path(pdk_testing.load(pdk))}",
             f"--files={files}",
             f"--signoff-report={ARGS.unfinished_signoff[pdk]}",
             *_listed_args(known=known),
@@ -407,8 +408,9 @@ class UnfinishedTest(unittest.TestCase):
 
     def test_drc_fails_on_a_listed_rule_that_doesnt_fail(self) -> None:
         """A rule of the deck that no longer fails, one that names no rule of
-        the decks, a rule of a hazard that no deck answers on the PDK, and,
-        on sky130A, gf180mcuD's entries, where no deck reports them."""
+        the decks, a rule of a hazard that no deck answers on the PDK, which
+        the test refuses to read, and, on sky130A, gf180mcuD's entries, where
+        no deck reports them."""
         code, printed = self._drc("gf180mcuD", *_UNFINISHED_DRC, "drc|M2.1||why")
         self.assertEqual(code, 1, printed)
         self.assertIn(
@@ -423,15 +425,13 @@ class UnfinishedTest(unittest.TestCase):
             "that ran on gf180mcuD: klayout_drc gf180mcu.drc",
             printed,
         )
-        code, printed = self._drc(
-            "gf180mcuD", *_UNFINISHED_DRC, "tap_distance|M1.1||why"
-        )
-        self.assertEqual(code, 1, printed)
-        self.assertIn(
-            "known_violations lists M1.1 for tap_distance, but gf180mcuD answers "
-            "tap_distance by no deck that DRC's action runs",
-            printed,
-        )
+        # A hazard that no deck answers, which the DRC tool's judge
+        # configuration doesn't name, isn't the DRC test's to read.
+        with self.assertRaisesRegex(
+            ValueError,
+            "names 'tap_distance', which this test doesn't read: it reads antenna, drc",
+        ):
+            self._drc("gf180mcuD", *_UNFINISHED_DRC, "tap_distance|M1.1||why")
         code, printed = self._drc("gf180mcuD", *_UNFINISHED_DRC, "antenna|M1.1||why")
         self.assertEqual(code, 1, printed)
         self.assertIn(

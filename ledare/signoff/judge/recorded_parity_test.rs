@@ -4,7 +4,8 @@
 //! Recorded parity tests comparing `signoff_judge` against today's
 //! `answers_program` (`answers_tests`) and `reading_program` (`reading_tests`)
 //! on recorded conformance/pool golden reports across all check families, using
-//! independently declared PDK lists, real PDK catalogues/decks, and real
+//! independently declared PDK lists, real PDK descriptors, DRC decks and
+//! the DRC and sign-off tools' configurations, and real
 //! exception inputs (estimate declines & overrides, inherited opt-outs,
 //! guideline declines, known violations on unfinished blocks, and circuit-only
 //! runs).
@@ -34,6 +35,10 @@ const GF180_MANIFEST: &str = "_main/pdks/gf180mcuD/gf180mcuD_manifest.binpb";
 const SKY130_MANIFEST: &str = "_main/pdks/sky130A/sky130A_manifest.binpb";
 const GF180_DECKS: &str = "_main/third_party/drc/gf180mcuD/decks.binpb";
 const SKY130_DECKS: &str = "_main/third_party/drc/sky130A/decks.binpb";
+const GF180_JUDGE: &str = "_main/pdks/gf180mcuD/drc_tool_judge.binpb";
+const SKY130_JUDGE: &str = "_main/pdks/sky130A/drc_tool_judge.binpb";
+const GF180_SIGNOFF_CONFIG: &str = "_main/pdks/gf180mcuD/signoff_tool_config.binpb";
+const SKY130_SIGNOFF_CONFIG: &str = "_main/pdks/sky130A/signoff_tool_config.binpb";
 
 fn directory(name: &str) -> PathBuf {
     let root = std::env::var_os("TEST_TMPDIR").map_or_else(std::env::temp_dir, PathBuf::from);
@@ -83,7 +88,8 @@ fn with_env<T>(vars: &[(&str, Option<&str>)], f: impl FnOnce() -> T) -> T {
 }
 
 /// Test harness holding a runfiles manifest preloaded with both real PDKs'
-/// descriptors, sign-off catalogues, and DRC deck configs.
+/// descriptors, DRC deck configs, and the DRC and sign-off tools'
+/// configurations.
 struct Harness {
     dir: PathBuf,
     manifest: PathBuf,
@@ -100,36 +106,27 @@ impl Harness {
             entries: Vec::new(),
             counter: 0,
         };
-        for (pdk, desc_var, signoff_var, decks_var) in [
-            (
-                "gf180mcuD",
-                "GF180_DESCRIPTOR",
-                "GF180_SIGNOFF",
-                "GF180_DECKS",
-            ),
-            (
-                "sky130A",
-                "SKY130_DESCRIPTOR",
-                "SKY130_SIGNOFF",
-                "SKY130_DECKS",
-            ),
-        ] {
+        for (pdk, prefix) in [("gf180mcuD", "GF180"), ("sky130A", "SKY130")] {
             let desc_rloc = format!("_main/pdks/{pdk}/{pdk}.binpb");
-            let signoff_rloc = format!("_main/pdks/{pdk}/{pdk}_signoff.binpb");
             let manifest_rloc = format!("_main/pdks/{pdk}/{pdk}_manifest.binpb");
-            let decks_rloc = format!("_main/third_party/drc/{pdk}/decks.binpb");
-            h.entries
-                .push((desc_rloc.clone(), load_runfile_path(desc_var)));
-            h.entries
-                .push((signoff_rloc.clone(), load_runfile_path(signoff_var)));
-            h.entries.push((decks_rloc, load_runfile_path(decks_var)));
+            for (rloc, var) in [
+                (desc_rloc.clone(), "DESCRIPTOR"),
+                (format!("_main/third_party/drc/{pdk}/decks.binpb"), "DECKS"),
+                (format!("_main/pdks/{pdk}/drc_tool_judge.binpb"), "JUDGE"),
+                (
+                    format!("_main/pdks/{pdk}/signoff_tool_config.binpb"),
+                    "SIGNOFF_CONFIG",
+                ),
+            ] {
+                h.entries
+                    .push((rloc, load_runfile_path(&format!("{prefix}_{var}"))));
+            }
             h.write_proto(
                 &manifest_rloc,
                 &PdkManifest {
                     name: pdk.into(),
                     path_kind: PathKind::RLOCATION_PATH.into(),
                     descriptor: desc_rloc,
-                    signoff: signoff_rloc,
                     ..Default::default()
                 },
             );
@@ -520,12 +517,13 @@ fn verify_recorded_signoff_report_parity(
     pdk_list: &PdkList,
     list_rloc: &str,
     pdk_manifest: &str,
+    signoff_config: &str,
 ) -> Result<(), String> {
     let rep_rloc = h.write_proto(&format!("_main/rep_{tag}.binpb"), report);
     let (old_status, old_stdout) = h.run_answers_full(&[
         "signoff".into(),
         format!("--report={rep_rloc}"),
-        format!("--pdk-manifest={pdk_manifest}"),
+        format!("--config={signoff_config}"),
     ]);
     let expected_old_status = if expected_failing.is_empty() { 0 } else { 1 };
     if old_status != expected_old_status {
@@ -552,6 +550,7 @@ fn verify_recorded_signoff_report_parity(
         if matches!(c.kind, Some(CheckKind::Tool(_))) {
             new_argv.push(format!("--entry={}", c.key));
             new_argv.push(format!("--report={rep_rloc}"));
+            new_argv.push(format!("--config={signoff_config}"));
         }
     }
     let (new_status, outcomes) = h.run_judge(&new_argv);
@@ -616,10 +615,20 @@ fn recorded_signoff_reports_match_answers_program_per_entry() {
         let expected_failing = expected_by_name
             .get(golden.name.as_str())
             .unwrap_or_else(|| panic!("missing independent expectation for {}", golden.name));
-        let (pdk_list, list_rloc, pdk_manifest) = if report.pdk == "gf180mcuD" {
-            (&gf_list, &gf_list_rloc, GF180_MANIFEST)
+        let (pdk_list, list_rloc, pdk_manifest, signoff_config) = if report.pdk == "gf180mcuD" {
+            (
+                &gf_list,
+                &gf_list_rloc,
+                GF180_MANIFEST,
+                GF180_SIGNOFF_CONFIG,
+            )
         } else {
-            (&sky_list, &sky_list_rloc, SKY130_MANIFEST)
+            (
+                &sky_list,
+                &sky_list_rloc,
+                SKY130_MANIFEST,
+                SKY130_SIGNOFF_CONFIG,
+            )
         };
         verify_recorded_signoff_report_parity(
             &mut h,
@@ -630,6 +639,7 @@ fn recorded_signoff_reports_match_answers_program_per_entry() {
             pdk_list,
             list_rloc,
             pdk_manifest,
+            signoff_config,
         )
         .unwrap_or_else(|err| panic!("{err}"));
         compared += 1;
@@ -656,6 +666,7 @@ fn recorded_signoff_reports_match_answers_program_per_entry() {
     for c in &sky_list.checks {
         argv.push(format!("--entry={}", c.key));
         argv.push(format!("--report={drop_rloc}"));
+        argv.push(format!("--config={SKY130_SIGNOFF_CONFIG}"));
     }
     let (status, outcomes) = h.run_judge(&argv);
     assert_eq!(status, 1);
@@ -774,7 +785,7 @@ fn signoff_exceptions_estimates_and_circuit_only_parity() {
         let mut old_argv = vec![
             "signoff".into(),
             format!("--report={rep_rloc}"),
-            format!("--pdk-manifest={GF180_MANIFEST}"),
+            format!("--config={GF180_SIGNOFF_CONFIG}"),
             format!("--estimates=gf180mcuD|{est_rloc}"),
         ];
         for (hz, rloc) in &listed_by_hazard {
@@ -791,6 +802,7 @@ fn signoff_exceptions_estimates_and_circuit_only_parity() {
             if matches!(c.kind, Some(CheckKind::Tool(_))) {
                 new_argv.push(format!("--entry={}", c.key));
                 new_argv.push(format!("--report={rep_rloc}"));
+                new_argv.push(format!("--config={GF180_SIGNOFF_CONFIG}"));
                 new_argv.push(format!("--estimates=gf180mcuD|{est_rloc}"));
                 if let Some(rloc) = listed_by_hazard.get(&c.key) {
                     new_argv.push(format!("--listed={}|{rloc}", c.key));
@@ -816,6 +828,7 @@ fn signoff_exceptions_estimates_and_circuit_only_parity() {
         if matches!(c.kind, Some(CheckKind::Tool(_))) && c.circuit_mode {
             co_argv.push(format!("--entry={}", c.key));
             co_argv.push(format!("--report={rep_rloc}"));
+            co_argv.push(format!("--config={GF180_SIGNOFF_CONFIG}"));
         }
     }
     let (co_status, co_outcomes) = h.run_judge(&co_argv);
@@ -1072,8 +1085,9 @@ fn recorded_pool_reports_match_reading_program() {
 }
 
 // =========================================================================
-// 4. Real-PDK DRC parity: Finding 1 (`--config` on real sky130A & gf180mcuD
-//    decks), known violations, and package guideline declines
+// 4. Real-PDK DRC parity: Finding 1 (`--decks` on real sky130A & gf180mcuD
+//    decks, beside their judge configurations), known violations, and
+//    package guideline declines
 // =========================================================================
 
 #[test]
@@ -1094,7 +1108,7 @@ fn drc_real_pdk_decks_config_and_guideline_decline_parity() {
         cell: "inv".into(),
         pdk: pdk.into(),
         decks: vec![DrcDeck {
-            kind: catalogue::OWN.into(),
+            kind: signoff_configs::OWN.into(),
             deck: "own.drc".into(),
             ..Default::default()
         }],
@@ -1109,7 +1123,7 @@ fn drc_real_pdk_decks_config_and_guideline_decline_parity() {
             pdk: "sky130A".into(),
             decks: vec![
                 DrcDeck {
-                    kind: catalogue::KLAYOUT_DRC.into(),
+                    kind: signoff_configs::KLAYOUT_DRC.into(),
                     deck: "sky130A_mr.drc".into(),
                     options: vec![
                         "feol=true".into(),
@@ -1121,7 +1135,7 @@ fn drc_real_pdk_decks_config_and_guideline_decline_parity() {
                     ..Default::default()
                 },
                 DrcDeck {
-                    kind: catalogue::OWN.into(),
+                    kind: signoff_configs::OWN.into(),
                     deck: "own.drc".into(),
                     ..Default::default()
                 },
@@ -1130,17 +1144,19 @@ fn drc_real_pdk_decks_config_and_guideline_decline_parity() {
         },
     );
 
-    let drc_args = |list: &str, manifest: &str, rep: &str, cfg: &str| {
+    let drc_args = |list: &str, manifest: &str, rep: &str, decks: &str, judge: &str| {
         vec![
             format!("--pdk-list={list}"),
             "--block=//test:inv".into(),
             format!("--pdk-manifest={manifest}"),
             "--entry=drc".into(),
             format!("--report={rep}"),
-            format!("--config={cfg}"),
+            format!("--decks={decks}"),
+            format!("--config={judge}"),
             "--entry=antenna".into(),
             format!("--report={rep}"),
-            format!("--config={cfg}"),
+            format!("--decks={decks}"),
+            format!("--config={judge}"),
         ]
     };
 
@@ -1150,6 +1166,7 @@ fn drc_real_pdk_decks_config_and_guideline_decline_parity() {
         SKY130_MANIFEST,
         &sky_only_own,
         SKY130_DECKS,
+        SKY130_JUDGE,
     ));
     assert_eq!(s, 1);
     assert_eq!(out["drc"].0, "failure");
@@ -1162,11 +1179,12 @@ fn drc_real_pdk_decks_config_and_guideline_decline_parity() {
         SKY130_MANIFEST,
         &sky_complete,
         SKY130_DECKS,
+        SKY130_JUDGE,
     ));
     assert_eq!(s, 0);
     assert_eq!((out["drc"].0, out["antenna"].0), ("passed", "passed"));
 
-    // Item 1 on real sky130A: omitted --config and empty protobuf both fail.
+    // Item 1 on real sky130A: omitted --decks and empty protobuf both fail.
     let (s_no_cfg, out_no_cfg) = h.run_judge(&[
         format!("--pdk-list={sky_list}"),
         "--block=//test:inv".into(),
@@ -1186,7 +1204,7 @@ fn drc_real_pdk_decks_config_and_guideline_decline_parity() {
             .1
             .as_deref()
             .unwrap()
-            .contains("requires --config")
+            .contains("requires --decks")
     );
 
     let empty_decks = h.write_bytes("_main/empty_sky_decks.binpb", b"");
@@ -1195,6 +1213,7 @@ fn drc_real_pdk_decks_config_and_guideline_decline_parity() {
         SKY130_MANIFEST,
         &sky_only_own,
         &empty_decks,
+        SKY130_JUDGE,
     ));
     assert_eq!(s_empty, 1);
     assert_eq!(
@@ -1209,6 +1228,7 @@ fn drc_real_pdk_decks_config_and_guideline_decline_parity() {
         SKY130_MANIFEST,
         &sky_complete,
         SKY130_DECKS,
+        SKY130_JUDGE,
     ));
     assert_eq!(s_cross, 1);
     assert!(err_cross.contains("PDK mismatch"), "stderr={err_cross}");
@@ -1219,6 +1239,7 @@ fn drc_real_pdk_decks_config_and_guideline_decline_parity() {
         GF180_MANIFEST,
         &gf_only_own,
         GF180_DECKS,
+        GF180_JUDGE,
     ));
     assert_eq!(s, 1);
     assert_eq!((out["drc"].0, out["antenna"].0), ("failure", "failure"));
@@ -1240,7 +1261,7 @@ fn drc_real_pdk_decks_config_and_guideline_decline_parity() {
             violations: 1,
             decks: vec![
                 DrcDeck {
-                    kind: catalogue::KLAYOUT_DRC.into(),
+                    kind: signoff_configs::KLAYOUT_DRC.into(),
                     deck: "gf180mcu.drc".into(),
                     options: vec!["variant=D".into(), "decks=all,-density".into()],
                     violations: 1,
@@ -1253,7 +1274,7 @@ fn drc_real_pdk_decks_config_and_guideline_decline_parity() {
                     ..Default::default()
                 },
                 DrcDeck {
-                    kind: catalogue::OWN.into(),
+                    kind: signoff_configs::OWN.into(),
                     deck: "own.drc".into(),
                     ..Default::default()
                 },
@@ -1320,7 +1341,7 @@ fn drc_real_pdk_decks_config_and_guideline_decline_parity() {
         let mut old_argv = vec![
             "drc".into(),
             format!("--report={gf_gl}"),
-            format!("--pdk-manifest={GF180_MANIFEST}"),
+            format!("--config={GF180_JUDGE}"),
             format!("--files={gf_files}"),
             format!("--listed=antenna|{ant_exc}"),
             format!("--signoff-report={gf_clean_signoff}"),
@@ -1337,7 +1358,8 @@ fn drc_real_pdk_decks_config_and_guideline_decline_parity() {
             "--entry=drc".into(),
             format!("--report={gf_gl}"),
             format!("--files={gf_files}"),
-            format!("--config={GF180_DECKS}"),
+            format!("--decks={GF180_DECKS}"),
+            format!("--config={GF180_JUDGE}"),
             format!("--signoff-report={gf_clean_signoff}"),
         ];
         if with_decline {
@@ -1347,7 +1369,8 @@ fn drc_real_pdk_decks_config_and_guideline_decline_parity() {
             "--entry=antenna".into(),
             format!("--report={gf_gl}"),
             format!("--listed=antenna|{ant_exc}"),
-            format!("--config={GF180_DECKS}"),
+            format!("--decks={GF180_DECKS}"),
+            format!("--config={GF180_JUDGE}"),
         ]);
         let (new_status, outcomes) = h.run_judge(&new_argv);
         assert_eq!(old_status, expected_status);
@@ -1373,10 +1396,10 @@ fn legacy_signoff_stdout_exact_set_catches_extra_failing_hazard() {
         .and_then(|g| g.report.as_option())
         .expect("recorded report")
         .clone();
-    let pdk_manifest = if base_report.pdk == "gf180mcuD" {
-        GF180_MANIFEST
+    let (pdk_manifest, signoff_config) = if base_report.pdk == "gf180mcuD" {
+        (GF180_MANIFEST, GF180_SIGNOFF_CONFIG)
     } else {
-        SKY130_MANIFEST
+        (SKY130_MANIFEST, SKY130_SIGNOFF_CONFIG)
     };
     let expected_set: BTreeSet<&str> = base_expected.iter().copied().collect();
     let extra_hazard = ["well_bias", "tap_distance", "tap_contacts"]
@@ -1397,6 +1420,7 @@ fn legacy_signoff_stdout_exact_set_catches_extra_failing_hazard() {
         &pdk_list,
         &list_rloc,
         pdk_manifest,
+        signoff_config,
     )
     .expect("baseline recorded report must satisfy production parity check");
 
@@ -1418,6 +1442,7 @@ fn legacy_signoff_stdout_exact_set_catches_extra_failing_hazard() {
         &pdk_list,
         &list_rloc,
         pdk_manifest,
+        signoff_config,
     )
     .expect_err("production parity check must reject an extra failing hazard");
     assert!(
@@ -1438,6 +1463,7 @@ fn legacy_signoff_stdout_exact_set_catches_extra_failing_hazard() {
         &pdk_list,
         &list_rloc,
         pdk_manifest,
+        signoff_config,
     )
     .expect("augmented report must satisfy production parity check when extra hazard is expected");
 }
@@ -1463,13 +1489,13 @@ fn drc_rejects_foreign_signoff_report_for_guidelines() {
             pdk: "gf180mcuD".into(),
             decks: vec![
                 DrcDeck {
-                    kind: catalogue::KLAYOUT_DRC.into(),
+                    kind: signoff_configs::KLAYOUT_DRC.into(),
                     deck: "gf180mcu.drc".into(),
                     options: vec!["variant=D".into(), "decks=all,-density".into()],
                     ..Default::default()
                 },
                 DrcDeck {
-                    kind: catalogue::OWN.into(),
+                    kind: signoff_configs::OWN.into(),
                     deck: "own.drc".into(),
                     ..Default::default()
                 },
@@ -1504,7 +1530,7 @@ fn drc_rejects_foreign_signoff_report_for_guidelines() {
     let (old_status, old_stdout) = h.run_answers_full(&[
         "drc".into(),
         format!("--report={gf_drc_report}"),
-        format!("--pdk-manifest={GF180_MANIFEST}"),
+        format!("--config={GF180_JUDGE}"),
         format!("--files={gf_files}"),
         format!("--signoff-report={gf_g13_signoff}"),
     ]);
@@ -1518,11 +1544,13 @@ fn drc_rejects_foreign_signoff_report_for_guidelines() {
         "--entry=drc".into(),
         format!("--report={gf_drc_report}"),
         format!("--files={gf_files}"),
-        format!("--config={GF180_DECKS}"),
+        format!("--decks={GF180_DECKS}"),
+        format!("--config={GF180_JUDGE}"),
         format!("--signoff-report={gf_g13_signoff}"),
         "--entry=antenna".into(),
         format!("--report={gf_drc_report}"),
-        format!("--config={GF180_DECKS}"),
+        format!("--decks={GF180_DECKS}"),
+        format!("--config={GF180_JUDGE}"),
     ]);
     assert_eq!(own_status, 1);
     assert_eq!(own_outcomes["drc"].0, "failure");
@@ -1537,11 +1565,13 @@ fn drc_rejects_foreign_signoff_report_for_guidelines() {
         "--entry=drc".into(),
         format!("--report={gf_drc_report}"),
         format!("--files={gf_files}"),
-        format!("--config={GF180_DECKS}"),
+        format!("--decks={GF180_DECKS}"),
+        format!("--config={GF180_JUDGE}"),
         format!("--signoff-report={sky_clean_signoff}"),
         "--entry=antenna".into(),
         format!("--report={gf_drc_report}"),
-        format!("--config={GF180_DECKS}"),
+        format!("--decks={GF180_DECKS}"),
+        format!("--config={GF180_JUDGE}"),
     ]);
     assert_eq!(foreign_status, 1);
     assert_eq!(foreign_outcomes["drc"].0, "error");
@@ -1577,7 +1607,7 @@ fn drc_entry_manifest_override_is_validated_with_and_without_filter() {
             pdk: "sky130A".into(),
             decks: vec![
                 DrcDeck {
-                    kind: catalogue::KLAYOUT_DRC.into(),
+                    kind: signoff_configs::KLAYOUT_DRC.into(),
                     deck: "sky130A_mr.drc".into(),
                     options: vec![
                         "feol=true".into(),
@@ -1589,7 +1619,7 @@ fn drc_entry_manifest_override_is_validated_with_and_without_filter() {
                     ..Default::default()
                 },
                 DrcDeck {
-                    kind: catalogue::OWN.into(),
+                    kind: signoff_configs::OWN.into(),
                     deck: "own.drc".into(),
                     ..Default::default()
                 },
@@ -1603,10 +1633,12 @@ fn drc_entry_manifest_override_is_validated_with_and_without_filter() {
         format!("--pdk-manifest={SKY130_MANIFEST}"),
         "--entry=drc".into(),
         format!("--report={sky_complete}"),
-        format!("--config={SKY130_DECKS}"),
+        format!("--decks={SKY130_DECKS}"),
+        format!("--config={SKY130_JUDGE}"),
         "--entry=antenna".into(),
         format!("--report={sky_complete}"),
-        format!("--config={SKY130_DECKS}"),
+        format!("--decks={SKY130_DECKS}"),
+        format!("--config={SKY130_JUDGE}"),
         format!("--pdk-manifest={GF180_MANIFEST}"),
     ];
 

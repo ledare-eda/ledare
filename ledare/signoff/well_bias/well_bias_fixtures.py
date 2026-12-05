@@ -201,7 +201,7 @@ def _spiced(package: circuit_pb2.Package) -> circuit_pb2.Package:
 def _answered(pdk: pdk_lib.Pdk, answer: signoff_pb2.WellBias) -> signoff_pb2.Signoff:
     """The PDK's catalogue with `answer` of the well bias."""
     answers = signoff_pb2.Signoff()
-    answers.CopyFrom(signoff_lib.load(pdk))
+    answers.CopyFrom(signoff_lib.answers(pdk))
     answers.well_bias.CopyFrom(answer)
     return answers
 
@@ -317,7 +317,7 @@ def _sky130_answer(name: str) -> Fixture:
     """The drawn inverter, by the PDK's catalogue with sky130A's answer of
     the well bias."""
     pdk = pdk_testing.load(name)
-    answer = signoff_lib.load(pdk_testing.load("sky130A")).well_bias
+    answer = signoff_lib.answers(pdk_testing.load("sky130A")).well_bias
     return dataclasses.replace(_drawn(pdk), answers=_answered(pdk, answer))
 
 

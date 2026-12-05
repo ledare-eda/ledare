@@ -38,7 +38,7 @@ from ledare.layout.geometry import Rect, Transform
 from ledare.layout.rows.taps.tap_distance_testing import fixture_pdk
 from ledare.layout.tech import Tech, TechError
 from ledare.parameters_pb2 import NoParameters
-from ledare.pdk import answers_files, check_estimates, pdk_pb2, signoff_pb2
+from ledare.pdk import check_estimates, pdk_pb2, signoff_pb2
 from ledare.pdk import signoff as signoff_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import Pdk
@@ -65,6 +65,7 @@ from ledare.schematic.testing import fragment
 from ledare.signoff import finish_placed, placed_rows, programs, reports_pb2
 from ledare.signoff.matching import (
     judged_testing,
+    matching_config_pb2,
     matching_origins,
     matching_origins_pb2,
     matching_program,
@@ -92,6 +93,16 @@ _PAIR_PORTS = [
     bias("bias"),
     ground("vss"),
 ]
+
+
+def _poly_only(pdk: Pdk) -> bytes:
+    """`pdk`'s matching configuration with poly's resistance alone, no
+    figures, as the check's program reads it (`--config`): the non-minimum
+    size neither measured nor reported."""
+    given = signoff_lib.matching(pdk)
+    return matching_config_pb2.MatchingConfig(
+        poly_resistance=given.poly_resistance
+    ).SerializeToString()
 
 
 def _add_pair(
@@ -1117,7 +1128,7 @@ class ShapesTest(unittest.TestCase):
 
         def report(sheet: float) -> reports_pb2.MatchingReport:
             signoff = signoff_pb2.Signoff()
-            signoff.CopyFrom(signoff_lib.file_of(self.pdk))
+            signoff.CopyFrom(signoff_lib.answers(self.pdk))
             signoff.poly_resistance.typical.value = sheet
             return matching_program.report(
                 cell, block.package, self.pdk, signoff=signoff
@@ -1180,7 +1191,7 @@ class ShapesTest(unittest.TestCase):
         block = _shapes_pair(self.pdk, level="moderate")
         cell = _two(block)
         cell.freeze()
-        answer = signoff_lib.load(self.pdk).matching.sizes
+        answer = signoff_lib.answers(self.pdk).matching.sizes
         self.assertEqual(answer.least_multiple, 2)
 
         def rule(multiple: float | None) -> list[reports_pb2.MatchingRule]:
@@ -1209,7 +1220,7 @@ class ShapesTest(unittest.TestCase):
         self.assertEqual(rule(None), [])
         sky130 = pdk_testing.load("sky130A")
         self.assertNotEqual(
-            signoff_lib.load(sky130).matching.sizes.WhichOneof("answer"),
+            signoff_lib.answers(sky130).matching.sizes.WhichOneof("answer"),
             "least_multiple",
         )
 
@@ -1817,17 +1828,16 @@ class PlacedTest(unittest.TestCase):
                         "report",
                         f"--pdk={self.pdk.name}",
                         "--descriptor={descriptor}",
-                        "--signoff={signoff}",
                         "--cells={cells}",
                         "--circuit={circuit}",
                         "--tested={tested}",
                         "--origins={origins}",
-                        "--answers={answers}",
+                        "--config={config}",
                         "--report={report}",
                     ],
                     {
                         "descriptor": self.pdk.descriptor.SerializeToString(),
-                        "signoff": signoff_lib.file_of(self.pdk).SerializeToString(),
+                        "config": _poly_only(self.pdk),
                         "cells": library.SerializeToString(),
                         "circuit": parent.package.SerializeToString(),
                         "tested": tested,
@@ -1838,7 +1848,6 @@ class PlacedTest(unittest.TestCase):
                                 )
                             ]
                         ).SerializeToString(),
-                        "answers": b"",
                     },
                     ["report"],
                 )
@@ -2547,17 +2556,15 @@ class MainTest(unittest.TestCase):
                     "report",
                     f"--pdk={pdk.name}",
                     "--descriptor={descriptor}",
-                    "--signoff={signoff}",
                     f"--cells={library}",
                     f"--circuit={circuit}",
                     f"--origins={origins}",
-                    f"--answers={answers_files.path(pdk.name, 'matching')}",
+                    f"--config={signoff_lib.path_of(pdk, 'matching_config.binpb')}",
                     *(a for a in given if not a.startswith("--other=")),
                     "--report={report}",
                 ],
                 {
                     "descriptor": pdk.descriptor.SerializeToString(),
-                    "signoff": signoff_lib.file_of(pdk).SerializeToString(),
                 },
                 ["report"],
             )
@@ -2996,18 +3003,16 @@ class ReportTest(unittest.TestCase):
                     "report",
                     f"--pdk={self.pdk.name}",
                     "--descriptor={descriptor}",
-                    "--signoff={signoff}",
                     "--cells={cells}",
                     "--circuit={circuit}",
-                    "--answers={answers}",
+                    "--config={config}",
                     "--report={report}",
                 ],
                 {
                     "descriptor": self.pdk.descriptor.SerializeToString(),
-                    "signoff": signoff_lib.file_of(self.pdk).SerializeToString(),
                     "cells": library.SerializeToString(),
                     "circuit": package("loop").SerializeToString(),
-                    "answers": b"",
+                    "config": _poly_only(self.pdk),
                 },
                 ["report"],
             )
@@ -3047,7 +3052,7 @@ class ReportTest(unittest.TestCase):
                 cell,
                 block.package,
                 Pdk(descriptor),
-                signoff=signoff_lib.file_of(self.pdk),
+                signoff=signoff_lib.answers(self.pdk),
             )
 
     def test_unrecognised(self) -> None:

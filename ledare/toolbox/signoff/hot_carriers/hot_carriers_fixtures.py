@@ -179,7 +179,7 @@ def _answers(
 def _unchecked(pdk: pdk_lib.Pdk) -> hot_carriers_config_pb2.HotCarriersConfig:
     """The PDK's answers, the hazard answered unchecked of the reason "r",
     of no fills."""
-    answers = signoff_lib.load(pdk)
+    answers = signoff_lib.answers(pdk)
     answers.hot_carriers.CopyFrom(
         signoff_pb2.HotCarriers(unchecked=pdk_pb2.Unchecked(reason="r"))
     )
@@ -232,7 +232,7 @@ def _unfilled(name: str) -> PoolFixture:
     """The cycling inverter by the PDK's own answer, unfilled."""
     pdk = pdk_testing.load(name)
     spec = inverter_spec(cls=LogicSpec, pdk=pdk)
-    answers = _answers(check_estimates.Filled(signoff_lib.load(pdk), ()))
+    answers = _answers(check_estimates.Filled(signoff_lib.answers(pdk), ()))
     return PoolFixture(spec.dut.package, pdk, _whole(spec), answers=answers)
 
 

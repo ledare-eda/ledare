@@ -88,7 +88,7 @@ _EXCEPTIONS = re.compile(r'^    exceptions = "([^"]+\.txtpb)",\n', re.MULTILINE)
 # electromigration check's answers, each a run of the block's sign-off
 # reports, which are DRC's and the sign-off checks' runs too.
 _POOL_MNEMONICS = (
-    "LedareAnswers",
+    "LedarePoolAnswers",
     "LedareDiodeBiasReport",
     "LedareElectromigrationReport",
     "LedareHighVoltageWellsReport",
@@ -417,7 +417,7 @@ def main(argv: Sequence[str]) -> int:
     steps.append(Step("a comment", append("\n# The check's comment.\n")))
     if args.planned:
         pool = of(args.planned[0], _POOL)
-        planning = ("LedareAnswers", "LedarePlan", "LedarePoolReadings")
+        planning = ("LedarePoolAnswers", "LedarePlan", "LedarePoolReadings")
         steps += [
             Step(
                 "an override of a planned estimate",

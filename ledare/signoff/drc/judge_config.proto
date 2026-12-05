@@ -1,0 +1,41 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+// What a PDK's DRC decks mean to Ledare's judging, which the DRC run never
+// reads: the DRC tool's judge-only configuration (`drc_tool`'s `judge`, in
+// ledare/toolbox/drc/defs.bzl), so that an edit of it reruns no DRC
+// (proposals/pdk_packages.md, "Step 2's toolbox split", 2.18). The sign-off
+// test's judge and the sign-off table read it, of each block's DRC run, as
+// they read the DRC report: a format of the framework's.
+
+syntax = "proto3";
+
+package ledare;
+
+import "ledare/pdk/pdk.proto";
+import "ledare/pdk/signoff.proto";
+
+message DrcJudgeConfig {
+  // Each entry beside `drc` that the PDK's list answers by the DRC tool, by
+  // its key, with the deck and the rules of it that report it, in the list's
+  // order: SKY130's and GF180MCU's `antenna`. Every other rule that a deck
+  // reports is `drc`'s.
+  repeated DeckHazard hazards = 1;
+  // The package's guideline IDs that Ledare's checks judge, which the DRC
+  // test reads beside the guideline deck's outputs.
+  PackageGuidelines package_guidelines = 2;
+}
+
+// A hazard that a deck answers, under its own key.
+message DeckHazard {
+  // The list's key of the hazard, "antenna".
+  string key = 1;
+  // The deck and the rules of it that report the hazard, by the names that
+  // the DRC report gives them (`DrcRule.name`); none for a deck of the
+  // hazard alone (MAGIC_ANTENNA).
+  DeckRules deck = 2;
+  // The document that the rules come from, which the table quotes.
+  string source = 3;
+  // Whether the source states the rules as guidelines.
+  bool guideline = 4;
+}

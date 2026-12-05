@@ -278,6 +278,112 @@ rust_test(
     ],
 )
 
+# The matching invariant's configuration of a PDK (matching_config.proto),
+# which `ledare_matching_config` (ledare/pdk_matching.bzl) writes for
+# `ledare_pdk`'s `matching`, and the matching report and the sign-off table
+# read.
+proto_library(
+    name = "matching_config_proto",
+    srcs = ["matching_config.proto"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//ledare/pdk:estimated_figure_proto",
+        "//ledare/pdk:pdk_proto",
+        "//ledare/pdk:signoff_proto",
+    ],
+)
+
+py_proto_library(
+    name = "matching_config_py_pb2",
+    deps = [":matching_config_proto"],
+)
+
+buffa_rust_library(
+    name = "matching_config_rust_proto",
+    proto = ":matching_config_proto",
+    deps = [
+        "//ledare/pdk:estimated_figure_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:signoff_rust_proto",
+    ],
+)
+
+# Fills a PDK's matching figures from its PDK package's estimates of
+# `matching`, as check_estimates.py's `filled` does, and writes its
+# `MatchingConfig` (`ledare_matching_config`).
+rust_binary(
+    name = "fill_matching",
+    srcs = ["fill_matching.rs"],
+    crate_root = "fill_matching.rs",
+    edition = RUST_EDITION,
+    visibility = ["//visibility:public"],
+    deps = [
+        ":matching_config_rust_proto",
+        "//ledare/pdk:estimate_part_rust_proto",
+        "//ledare/pdk:estimated_figure_rust_proto",
+        "//ledare/pdk:estimates_rust",
+        "//ledare/pdk:estimates_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:signoff_rust_proto",
+        "//ledare/signoff/command",
+        "@crates//:buffa",
+    ],
+)
+
+rust_test(
+    name = "fill_matching_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":fill_matching",
+    edition = RUST_EDITION,
+)
+
+# Holds `fill_matching` to check_estimates.py's `filled`, which filled the
+# `matching` answers set before 2.18: each PDK's configuration, as its build
+# holds it too, and made-up estimates' fills and refusals, in their words.
+py_test(
+    name = "fill_matching_parity_test",
+    size = "small",
+    srcs = ["fill_matching_parity_test.py"],
+    data = [
+        ":fill_matching",
+    ] + [
+        "//pdks/%s:%s" % (pdk, target)
+        for pdk in ("gf180mcuD", "sky130A")
+        for target in (
+            "matching_config",
+            "matching_figures",
+        )
+    ] + ["//pdks/sky130A:sky130A_estimated_matched_sizes_read_binpb"],
+    env = {
+        "FILL_MATCHING": "$(rlocationpath :fill_matching)",
+        "SKY130A_ESTIMATED_MATCHED_SIZES": "$(rlocationpath //pdks/sky130A:sky130A_estimated_matched_sizes_read_binpb)",
+    } | {
+        "%s_%s" % (
+            pdk.upper(),
+            key,
+        ): "$(rlocationpath //pdks/%s:%s)" % (pdk, target)
+        for pdk in ("gf180mcuD", "sky130A")
+        for key, target in (
+            ("CONFIG", "matching_config"),
+            ("FIGURES", "matching_figures"),
+        )
+    },
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":matching_config_py_pb2",
+        "//ledare/pdk:check_estimates",
+        "//ledare/pdk:estimate_part_py_pb2",
+        "//ledare/pdk:estimates_py_pb2",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:signoff_py_pb2",
+        "//third_party/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 # The check's program, of blocks' `<block>_<pdk>_matching_report` actions
 # (see `_matching_check` in ledare/ledare.bzl), one for every block and
 # PDK, which carries no block's code and no PDK's files.
@@ -289,18 +395,17 @@ rust_binary(
     visibility = ["//visibility:public"],
     deps = [
         ":matching_check_rust",
+        ":matching_config_rust_proto",
         ":matching_origins_rust_proto",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout/model:cell_tree_rust",
         "//ledare/layout/model:tech_rust",
         "//ledare/pdk:pdk_rust_proto",
-        "//ledare/pdk:signoff_answers_rust_proto",
         "//ledare/pdk:signoff_rust_proto",
         "//ledare/quantity:quantity_rust",
         "//ledare/quantity:quantity_rust_proto",
         "//ledare/signoff:pool_program_rust",
         "//ledare/signoff:readings_rust",
-        "//ledare/signoff:signoff_file_rust",
         "//ledare/signoff/command",
         "@crates//:buffa",
     ],
@@ -428,9 +533,11 @@ rust_test(
 # process on the files that its action reads.
 py_library(
     name = "matching_program",
+    testonly = True,
     srcs = ["matching_program.py"],
     data = [":matching_report_program"],
     deps = [
+        ":matching_config_py_pb2",
         ":matching_origins_py_pb2",
         ":matching_report_py_pb2",
         "//ledare:runfiles",
@@ -440,7 +547,6 @@ py_library(
         "//ledare/pdk:check_estimates",
         "//ledare/pdk:estimates_py_pb2",
         "//ledare/pdk:signoff",
-        "//ledare/pdk:signoff_answers_py_pb2",
         "//ledare/pdk:signoff_py_pb2",
         "//ledare/signoff:programs",
     ],
@@ -486,6 +592,7 @@ py_test(
     python_version = PYTHON_VERSION,
     deps = [
         ":judged_testing",
+        ":matching_config_py_pb2",
         ":matching_origins",
         ":matching_origins_py_pb2",
         ":matching_program",
@@ -503,7 +610,6 @@ py_test(
         "//ledare/layout:subcells",
         "//ledare/layout/rows/taps:tap_distance_testing",
         "//ledare/pdk",
-        "//ledare/pdk:answers_files",
         "//ledare/pdk:check_estimates",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:signoff",

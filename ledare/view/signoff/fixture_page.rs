@@ -24,13 +24,13 @@
 use std::collections::BTreeSet;
 use std::process::ExitCode;
 
-use buffa::Message;
 use cell_rust_proto::ledare::{Rect, Shape};
 use drc_proto::drc::{
     Place as DrcPlace, Placement as DrcPlacement, Rect as DrcRect, Rule, Violation,
 };
 use drc_report_rust_proto::ledare::{DrcDeck, DrcReport, DrcRule, GuidelineOrigin};
 use estimated_figure_rust_proto::ledare::EstimatedFigure;
+use judge_config_rust_proto::ledare::{DeckHazard, DrcJudgeConfig};
 use listing::{Dict, Entry};
 use matching_report_rust_proto::ledare::{
     MatchingCrossing, MatchingGroup, MatchingReport, MatchingRule, MatchingWaiver,
@@ -43,12 +43,10 @@ use report_rust_proto::ledare::{
 };
 use resistor_currents_report_rust_proto::ledare::{ResistorCurrentFinding, ResistorCurrentsReport};
 use rules_rust_proto::drc::{GuidelinePurpose, PurposeAttribution, PurposeSource};
-use signoff_rust_proto::ledare::{
-    ContactCoverage, Hazard, LeftOut as PdkLeftOut, Omission, Signoff, hazard,
-};
+use signoff_rust_proto::ledare::{ContactCoverage, Omission};
 use signoff_table::arguments::{Block, Estimate};
 use signoff_table::deck_guidelines::{Package, package_guidelines};
-use signoff_table::drc::{deck_line, drc_line, drc_verdict};
+use signoff_table::drc::{deck_line, drc_line_with_omissions, drc_verdict};
 use signoff_table::gate::consistent;
 use signoff_table::inputs::Listed;
 use signoff_table::lines::{Slot, as_guideline};
@@ -62,6 +60,7 @@ use signoff_table::symmetry::symmetry_lines;
 use signoff_table::table::{process_table, process_table_with_unimplemented};
 use signoff_table::voltages::voltages_lines;
 use signoff_table_rust_proto::ledare::signoff::table::SignoffTable;
+use signoff_tool_rust_proto::ledare::SignoffToolConfig;
 use signoff_view::html::Options;
 use symmetry_report_rust_proto::ledare::{
     GroupParasitics, MirrorComparison, ParasiticRule, SymmetryReport,
@@ -130,42 +129,53 @@ fn fixture_listed() -> Listed {
     }
 }
 
-fn fixture_answers() -> Signoff {
-    Signoff {
-        antenna: Hazard {
-            answer: Some(hazard::Answer::Deck(Box::new(DeckRules {
-                deck: catalogue::OWN.into(),
-                rules: vec![".met1.1".into()],
-                ..DeckRules::default()
-            }))),
-            source: "SkyWater antenna rules".into(),
-            ..Hazard::default()
-        }
-        .into(),
-        left_out: PdkLeftOut {
-            drc: vec![Omission {
-                what: "Density".into(),
-                reason: "isn't checked: chip-level".into(),
-                ..Omission::default()
+/// The fixture PDK's configurations that the lines quote: the DRC tool's
+/// judge configuration, what its list says the decks leave out, and the
+/// sign-off tool's configuration.
+struct Fixture {
+    judge: DrcJudgeConfig,
+    omissions: Vec<Omission>,
+    tool: SignoffToolConfig,
+}
+
+fn fixture_answers() -> Fixture {
+    Fixture {
+        judge: DrcJudgeConfig {
+            hazards: vec![DeckHazard {
+                key: "antenna".into(),
+                deck: DeckRules {
+                    deck: signoff_configs::OWN.into(),
+                    rules: vec![".met1.1".into()],
+                    ..DeckRules::default()
+                }
+                .into(),
+                source: "SkyWater antenna rules".into(),
+                ..DeckHazard::default()
             }],
-            ..PdkLeftOut::default()
-        }
-        .into(),
-        contact_coverage: ContactCoverage {
-            purposes: vec![PurposeAttribution {
-                purpose: GuidelinePurpose::reliability.into(),
-                source: PurposeSource::package_reading.into(),
-                ..PurposeAttribution::default()
-            }],
-            ..ContactCoverage::default()
-        }
-        .into(),
-        ..Signoff::default()
+            ..DrcJudgeConfig::default()
+        },
+        omissions: vec![Omission {
+            what: "Density".into(),
+            reason: "isn't checked: chip-level".into(),
+            ..Omission::default()
+        }],
+        tool: SignoffToolConfig {
+            contact_coverage: ContactCoverage {
+                purposes: vec![PurposeAttribution {
+                    purpose: GuidelinePurpose::reliability.into(),
+                    source: PurposeSource::package_reading.into(),
+                    ..PurposeAttribution::default()
+                }],
+                ..ContactCoverage::default()
+            }
+            .into(),
+            ..SignoffToolConfig::default()
+        },
     }
 }
 
 fn fixture_drc_and_antenna_lines(
-    answers: &Signoff,
+    answers: &Fixture,
     listed: &Listed,
 ) -> (
     signoff_table_rust_proto::ledare::signoff::table::Line,
@@ -195,13 +205,13 @@ fn fixture_drc_and_antenna_lines(
         violations: 1234,
         decks: vec![
             DrcDeck {
-                kind: catalogue::KLAYOUT_DRC.into(),
+                kind: signoff_configs::KLAYOUT_DRC.into(),
                 deck: "sky130A_mr.drc".into(),
                 options: vec!["feol=true".into(), "beol=true".into()],
                 ..DrcDeck::default()
             },
             DrcDeck {
-                kind: catalogue::OWN.into(),
+                kind: signoff_configs::OWN.into(),
                 deck: "own.drc".into(),
                 violations: 1234,
                 rules: vec![DrcRule {
@@ -216,17 +226,12 @@ fn fixture_drc_and_antenna_lines(
         ],
         ..DrcReport::default()
     };
-    let cat_bytes = answers.encode_to_vec();
-    let cat = catalogue::read(&cat_bytes).expect("catalogue");
-    let decked = catalogue::decked(&cat);
-    let hazards = catalogue::hazards(&cat);
-    let antenna_answer = hazards
-        .iter()
-        .find(|(h, _)| *h == "antenna")
-        .and_then(|(_, a)| a.as_ref())
-        .expect("fixture answers antenna");
+    let decked = signoff_configs::decked(&answers.judge);
+    let antenna_answer =
+        signoff_configs::deck_source(&answers.judge, "antenna").expect("fixture answers antenna");
     let verdict = drc_verdict(&report, &decked, listed, &[]).expect("drc_verdict");
-    let drc = drc_line(&report, &decked, answers, listed, &verdict).expect("drc_line");
+    let drc = drc_line_with_omissions(&report, &decked, &answers.omissions, listed, &verdict)
+        .expect("drc_line");
     let antenna = deck_line(
         "antenna",
         antenna_answer,
@@ -808,7 +813,7 @@ fn fixture_poly_lines(
 }
 
 fn fixture_contact_coverage_line(
-    answers: &Signoff,
+    answers: &Fixture,
     listed: &Listed,
     block: &Block,
 ) -> signoff_table_rust_proto::ledare::signoff::table::Line {
@@ -838,11 +843,11 @@ fn fixture_contact_coverage_line(
         block,
     )
     .expect("contact_coverage");
-    as_guideline("contact_coverage", answers, line).expect("as_guideline")
+    as_guideline("contact_coverage", &answers.tool, line).expect("as_guideline")
 }
 
 fn fixture_redundant_cuts_line(
-    answers: &Signoff,
+    answers: &Fixture,
     listed: &Listed,
     block: &Block,
 ) -> signoff_table_rust_proto::ledare::signoff::table::Line {
@@ -891,7 +896,7 @@ fn fixture_redundant_cuts_line(
         block,
     )
     .expect("redundant_cuts");
-    as_guideline("redundant_cuts", answers, line).expect("as_guideline")
+    as_guideline("redundant_cuts", &answers.tool, line).expect("as_guideline")
 }
 
 fn fixture_deck_guideline_lines() -> Vec<signoff_table_rust_proto::ledare::signoff::table::Line> {

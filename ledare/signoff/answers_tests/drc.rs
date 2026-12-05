@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The DRC test, as answers_reading.py's `check_drc` judged its report: by
-//! what the target lists for `drc` and for each hazard of the catalogue,
-//! under its key, which it tells by the PDK's answers, its descriptor's and
-//! its sign-off file's, read by the PDK's name from the program's runfiles
-//! as pdk.py's `load` and signoff.py's `load` read them; and by the package
-//! guidelines that the block declines.
+//! what the target lists for `drc` and for each hazard that a deck answers,
+//! under its key, which it tells by the DRC tool's judge configuration
+//! (`ledare.DrcJudgeConfig`, `--config`), which says which of a deck's rules
+//! report which hazard; and by the package guidelines that the block
+//! declines, which that configuration names.
 
 use std::io::Write;
 use std::path::Path;
@@ -15,14 +15,14 @@ use answers_reading::{
     DRC, Items, Known, deck_name, describe_antenna, describe_drc_rule, drc_finding, drc_problems,
 };
 use buffa::{DecodeOptions, Message};
-use buffa_descriptor::reflect::DynamicMessage;
 use drc_report_rust_proto::ledare::DrcReport;
 use exceptions_rust_proto::ledare::GuidelineDeclines;
+use judge_config_rust_proto::ledare::DrcJudgeConfig;
 use listing::Dict;
 use pdk_manifest::LoadedManifest;
 use pdk_rust_proto::ledare::{DeckRules, Pdk};
 use report_rust_proto::ledare::SignoffReport;
-use signoff_rust_proto::ledare::{PackageGuidelines, Signoff};
+use signoff_rust_proto::ledare::PackageGuidelines;
 use tests_program::command::Arguments;
 use tests_program::files::{
     Raised, an_os_error, bytes_of, listing_failure, print, read_report, reader, runfile,
@@ -76,63 +76,44 @@ fn decoded<M: Message + Default>(bytes: &[u8], name: &str) -> Result<M, Raised> 
         .map_err(|_| undecoded(name))
 }
 
-/// Decoded PDK catalogue and identity loaded from a `PdkManifest`.
-pub struct LoadedCatalogue {
+/// A PDK's identity and what its descriptor says of the guidelines that
+/// G13 answers, loaded from its `PdkManifest`.
+pub struct LoadedDescriptor {
     pub manifest_pdk: String,
     pub descriptor_pdk: String,
-    pub catalogue: DynamicMessage,
-    pub signoff: Signoff,
     pub has_g13_rules: bool,
 }
 
-/// The PDK's whole catalogue of answers, read from the PDK manifest at
-/// `manifest_rlocation`: its descriptor's answers and, when the manifest sets
-/// `signoff`, its sign-off file, each of its known fields alone, merged, as
-/// the descriptor's fields of `DescriptorSignoff` are `Signoff`'s of the same
-/// numbers; the PdkError of a sign-off file that answers one of them. Returns
-/// `(manifest_pdk, descriptor_pdk, catalogue_bytes, merged_signoff, has_g13_rules)`.
-fn load_answers(
-    manifest_rlocation: &str,
-) -> Result<(String, String, Vec<u8>, Signoff, bool), Raised> {
+/// The PDK of the manifest at `manifest_rlocation`, and its descriptor's:
+/// their names, and whether the descriptor relaxes a rule by G13, whose
+/// findings the DRC test reads with the geometric sign-off's report.
+pub fn load_descriptor(manifest_rlocation: &str) -> Result<LoadedDescriptor, Raised> {
     let manifest_path = runfile(manifest_rlocation)?;
     let manifest = LoadedManifest::load(&manifest_path).map_err(manifest_raised)?;
     let manifest_pdk = manifest.name().to_owned();
     let descriptor_path = manifest.descriptor_path().map_err(manifest_raised)?;
     let descriptor: Pdk = decoded(&bytes_of(&descriptor_path)?, "Pdk")?;
-    let descriptor_pdk = descriptor.name.clone();
     let has_g13_rules = descriptor.layout.as_option().is_some_and(|rules| {
         rules.relaxed_line_width_percent.is_some()
             || rules.relaxed_end_cap_percent.is_some()
             || rules.relaxed_enclosure_percent.is_some()
             || rules.relaxed_space_percent.is_some()
     });
-    let file_bytes = match manifest.signoff_path() {
-        Ok(signoff_path) => {
-            let bytes = known(&bytes_of(&signoff_path)?, "Signoff")?;
-            let file: Signoff = decoded(&bytes, "Signoff")?;
-            signoff_file::whole(&descriptor, &file)
-                .map_err(|raised| Raised::new(&raised.class.traceback(), raised.words))?;
-            bytes
-        }
-        Err(pdk_manifest::Error::MissingField {
-            field: "signoff", ..
-        }) => Vec::new(),
-        Err(error) => return Err(manifest_raised(error)),
-    };
-    let mut whole = descriptor
-        .signoff
-        .as_option()
-        .map(Message::encode_to_vec)
-        .unwrap_or_default();
-    whole.extend_from_slice(&file_bytes);
-    let merged: Signoff = decoded(&whole, "Signoff")?;
-    Ok((manifest_pdk, descriptor_pdk, whole, merged, has_g13_rules))
+    Ok(LoadedDescriptor {
+        manifest_pdk,
+        descriptor_pdk: descriptor.name,
+        has_g13_rules,
+    })
 }
 
-#[cfg(test)]
-fn answers(manifest_rlocation: &str) -> Result<(Vec<u8>, Signoff), Raised> {
-    let (_, _, whole, merged, _) = load_answers(manifest_rlocation)?;
-    Ok((whole, merged))
+/// The DRC tool's judge configuration at `rlocation`, of its known fields
+/// alone; none where no file is given, of a tool that names none, which
+/// answers no hazard but `drc` by a deck and names no package guideline.
+pub fn read_judge(rlocation: Option<&str>) -> Result<DrcJudgeConfig, Raised> {
+    match rlocation.filter(|given| !given.is_empty()) {
+        None => Ok(DrcJudgeConfig::default()),
+        Some(given) => decoded(&bytes_of(&runfile(given)?)?, "DrcJudgeConfig"),
+    }
 }
 
 /// Copies a DRC input tree and reports failures in the test program's format.
@@ -211,33 +192,6 @@ fn listed_declines(paths: &[&str]) -> Result<Vec<guidelines::Decline>, Raised> {
         found.extend(read);
     }
     Ok(found)
-}
-
-/// Loads the PDK's whole catalogue of answers along with its manifest and
-/// descriptor PDK names.
-pub fn load_catalogue(manifest_rlocation: &str) -> Result<LoadedCatalogue, Raised> {
-    let (manifest_pdk, descriptor_pdk, catalogue_bytes, signoff, has_g13_rules) =
-        load_answers(manifest_rlocation)?;
-    let catalogue = catalogue::read(&catalogue_bytes).ok_or_else(|| {
-        Raised::new(
-            "google.protobuf.message.DecodeError",
-            "Error parsing message with type 'ledare.Signoff'",
-        )
-    })?;
-    Ok(LoadedCatalogue {
-        manifest_pdk,
-        descriptor_pdk,
-        catalogue,
-        signoff,
-        has_g13_rules,
-    })
-}
-
-/// The PDK's whole catalogue of answers, of `pdk` (`answers`), as the
-/// catalogue's crate reads it, and as a message.
-pub fn catalogue_of(manifest_rlocation: &str) -> Result<(DynamicMessage, Signoff), Raised> {
-    let loaded = load_catalogue(manifest_rlocation)?;
-    Ok((loaded.catalogue, loaded.signoff))
 }
 
 /// What the target lists of `checks`, of extracted `--listed` arguments, as
@@ -425,17 +379,15 @@ pub fn drc_guideline_problems(
 }
 
 /// The DRC test (`check_drc`): the report that its action wrote, by what
-/// the target lists for `drc` and for each hazard of the catalogue, each
-/// under its key, and by the package guidelines that it declines.
+/// the target lists for `drc` and for each hazard that the DRC tool's judge
+/// configuration answers by a deck, each under its key, and by the package
+/// guidelines that it declines.
 pub fn drc(args: &Arguments, outputs: &Path, out: &mut dyn Write) -> Result<bool, Raised> {
     let report = read_drc_report(args.one("--report"))?;
-    let (catalogue, whole) = catalogue_of(args.one("--pdk-manifest"))?;
+    let judge = read_judge(Some(args.one("--config")))?;
+    let decked = signoff_configs::decked(&judge);
     let mut checks: Vec<&str> = vec![DRC];
-    checks.extend(
-        catalogue::hazards(&catalogue)
-            .iter()
-            .map(|(hazard, _)| *hazard),
-    );
+    checks.extend(decked.iter().map(|(hazard, _)| *hazard));
     let listed = known_of(args, &checks)?;
     write_drc_report(&report, &outputs.join("drc_report.txtpb"), out)?;
     copytree(&runfile(args.one("--files"))?, &outputs.join("drc"))?;
@@ -446,7 +398,6 @@ pub fn drc(args: &Arguments, outputs: &Path, out: &mut dyn Write) -> Result<bool
     } else {
         Vec::new()
     };
-    let decked = catalogue::decked(&catalogue);
     print_drc_rules(&report, &decked, &listed, None, held, out)?;
     let checked: Vec<&str> = checked.iter().map(String::as_str).collect();
     let mut problems: Vec<String> = drc_problems(&report, &decked, &listed, &checked)
@@ -455,7 +406,7 @@ pub fn drc(args: &Arguments, outputs: &Path, out: &mut dyn Write) -> Result<bool
         .flat_map(|(_, found)| found)
         .collect();
     // The package's guideline IDs that Ledare's checks judge, the PDK's.
-    let package = whole
+    let package = judge
         .package_guidelines
         .as_option()
         .cloned()

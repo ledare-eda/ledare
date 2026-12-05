@@ -2,18 +2,16 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Holds each PDK's `electromigration` tool configuration to its descriptor
-//! and its catalogue until 2.18 drops the descriptor's copy
-//! (proposals/pdk_packages.md, "Step 2's toolbox split", 2.16): its own
-//! limits, `<pdk>_electromigration.txtpb` compiled, the descriptor's
-//! `signoff.electromigration`, which a pool's identity hashes, so that it
-//! keeps them; and the limits as the tool's filler fills them for a block
-//! that takes every planned estimate, with each fill's record, the table's
-//! answers set's of the hazard, which every estimate fills.
+//! (proposals/pdk_packages.md, "Step 2's toolbox split", 2.16; "What stays in
+//! the descriptor"): its own limits, `<pdk>_electromigration.txtpb`
+//! compiled, are the descriptor's `signoff.electromigration`, which the
+//! pool's planning reads and a pool's identity hashes, so that the descriptor
+//! keeps them; and the filled configuration of a block that takes every
+//! planned estimate keeps them as its own.
 
 use buffa::Message;
 use electromigration_config_rust_proto::ledare::ElectromigrationConfig;
 use pdk_rust_proto::ledare::{Electromigration, Pdk};
-use signoff_answers_rust_proto::ledare::SignoffAnswers;
 
 fn read<M: Message + Default>(variable: &str) -> M {
     let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
@@ -39,29 +37,10 @@ fn agrees(pdk: &str) {
          `signoff.electromigration`"
     );
     let filled: ElectromigrationConfig = read(&format!("{prefix}_FILLED_CONFIG"));
-    let table: SignoffAnswers = read(&format!("{prefix}_TABLE_ANSWERS"));
     assert_eq!(
         filled.own.as_option(),
         Some(&own),
         "{pdk}: the filled configuration's own"
-    );
-    assert_eq!(
-        filled.answers.as_option(),
-        table
-            .answers
-            .as_option()
-            .and_then(|a| a.electromigration.as_option()),
-        "{pdk}: the electromigration limits as the filler fills them differ from the table's"
-    );
-    let fills: Vec<_> = table
-        .fills
-        .iter()
-        .filter(|fill| fill.hazard == "electromigration")
-        .cloned()
-        .collect();
-    assert_eq!(
-        filled.fills, fills,
-        "{pdk}: the electromigration fills differ from the table's of the hazard"
     );
 }
 

@@ -4,9 +4,6 @@
 //! The guideline deck's outputs, on table_test.py's cases of them
 //! (PackageGuidelineTextTest's), and the matched cuts' intent scope.
 
-use std::path::PathBuf;
-
-use buffa::Message;
 use cell_rust_proto::ledare::{Rect, Shape};
 use drc_proto::drc::{Place as DrcPlace, Rect as DrcRect, Rule, Violation};
 use drc_report_rust_proto::ledare::GuidelineOrigin;
@@ -340,21 +337,9 @@ fn a_pad_that_no_notch_fill_keeps_out_shows_its_reason() {
     assert_eq!(rating(&found[0]), Some(Rating::NOT_FOLLOWED));
 }
 
-/// A PDK's answers of the table's set, by the variable that names them.
-fn answers(variable: &str) -> Signoff {
-    let rlocation = std::env::var(variable).expect("set");
-    let path: PathBuf = runfiles::Runfiles::create()
-        .expect("the test's runfiles")
-        .rlocation(&rlocation)
-        .expect("in the runfiles");
-    signoff_answers_rust_proto::ledare::SignoffAnswers::decode_from_slice(
-        &std::fs::read(path).expect("read"),
-    )
-    .expect("decoded")
-    .answers
-    .as_option()
-    .cloned()
-    .expect("a catalogue")
+/// A PDK's DRC judge configuration, by the variable that names it.
+fn judge(variable: &str) -> judge_config_rust_proto::ledare::DrcJudgeConfig {
+    crate::pool_shared::testing::read(variable)
 }
 
 /// The guidelines that G13 answers are the PDK's answer: gf180mcuD names
@@ -363,12 +348,12 @@ fn answers(variable: &str) -> Signoff {
 /// another ID that a PDK names, it is G13's.
 #[test]
 fn g13s_guidelines_are_the_pdks() {
-    let gf180 = package_of(&answers("GF180MCUD_ANSWERS"));
+    let gf180 = package_of(&judge("GF180MCUD_DRC_JUDGE"));
     assert_eq!(
         (gf180.relaxed_widths.clone(), gf180.end_pads.clone()),
         (vec!["DFM.2".to_string()], vec!["DMF.5".to_string()])
     );
-    let sky130 = package_of(&answers("SKY130A_ANSWERS"));
+    let sky130 = package_of(&judge("SKY130A_DRC_JUDGE"));
     assert!(sky130.relaxed_widths.is_empty() && sky130.end_pads.is_empty());
     assert!(gf180.judged.contains("DMF.3") && gf180.matched.contains("CO.6iii"));
     let mut report = reported(SOURCE_GENERATED);

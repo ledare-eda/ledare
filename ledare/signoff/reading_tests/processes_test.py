@@ -147,7 +147,7 @@ class ProcessesTest(unittest.TestCase):
             (processes.READING, ["lvs", f"--report={missing}", "--netgen_report=x"]),
             (
                 processes.ANSWERS,
-                ["signoff", f"--report={missing}", "--pdk-manifest=x"],
+                ["signoff", f"--report={missing}", "--config=x"],
             ),
         ):
             with self.assertRaises(FileNotFoundError) as raised:
@@ -190,7 +190,7 @@ class ProcessesTest(unittest.TestCase):
             with self.assertRaises(FileNotFoundError) as raised:
                 processes.run(
                     processes.ANSWERS,
-                    ["signoff", f"--report={missing}", "--pdk-manifest=x"],
+                    ["signoff", f"--report={missing}", "--config=x"],
                     _directory(),
                 )
             self.assertIn(str(outputs / "no_such_report.binpb"), str(raised.exception))

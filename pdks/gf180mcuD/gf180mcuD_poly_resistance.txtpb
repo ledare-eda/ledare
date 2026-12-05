@@ -4,9 +4,8 @@
 # proto-file: ledare/pdk/pdk.proto
 # proto-message: ledare.LayerResistance
 #
-# Poly sheet resistance for gf180mcuD's poly checks. Copied from
-# `poly_resistance` in `gf180mcuD_signoff.txtpb` (which the matching check
-# still reads until 2.18) and held equal by `config_agreement_test`.
+# Poly's sheet resistance on gf180mcuD, which the poly checks' configurations
+# and the matching configuration (`ledare_matching_config`) read.
 
 layer: "poly"
 typical { value: 7.3 unit: "ohm" }

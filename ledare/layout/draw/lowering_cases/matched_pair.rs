@@ -26,6 +26,7 @@ use declarations_rust_proto::ledare::procedural::{DeclaredIntent, Preset, declar
 use geometry::Rect;
 use graph_rust_proto::ledare::routing as graph;
 use matching_check::{Given, report as matching_check_report};
+use matching_config_rust_proto::ledare::MatchingConfig;
 use matching_report_rust_proto::ledare::MatchingReport;
 use pdk_rust_proto::ledare::{MatchedCuts, Pdk, Unchecked, matched_cuts, tap_distance};
 use quantity_rust_proto::ledare::Quantity;
@@ -34,7 +35,6 @@ use rows_cases::declared::{
     transistors,
 };
 use rows_cases::{Placed, descriptor, place_on};
-use signoff_rust_proto::ledare::Signoff;
 use spacing::Shape as SpacingShape;
 use statements::{
     Coverage as StatedCoverage, SameMetal as StatedSameMetal, mosfets as read_mosfets,
@@ -460,17 +460,17 @@ pub fn covered_gates_problems(placed: &Placed, shapes: &[Shape], coverage: &str)
     .expect("covered_gates succeeds")
 }
 
-/// Poly's typical resistance per square from the PDK's signoff binpb, as
-/// `matching_report.rs`'s `poly_ohms` reads it.
+/// Poly's typical resistance per square from the PDK's matching
+/// configuration, as `matching_report.rs`'s `poly_ohms` reads it.
 fn poly_ohms(pdk_name: &str) -> Option<f64> {
     let env_var = match pdk_name {
-        "gf180mcuD" => "GF180MCUD_SIGNOFF",
-        "sky130A" => "SKY130A_SIGNOFF",
-        other => panic!("unknown PDK for signoff: {other}"),
+        "gf180mcuD" => "GF180MCUD_MATCHING",
+        "sky130A" => "SKY130A_MATCHING",
+        other => panic!("unknown PDK for matching: {other}"),
     };
-    let signoff =
-        Signoff::decode_from_slice(&lowering_cases::testdata(env_var)).expect("decode signoff");
-    let given = signoff.poly_resistance.as_option()?;
+    let config = MatchingConfig::decode_from_slice(&lowering_cases::testdata(env_var))
+        .expect("decode the matching configuration");
+    let given = config.poly_resistance.as_option()?;
     if given.layer != "poly" || !given.typical.is_set() {
         return None;
     }

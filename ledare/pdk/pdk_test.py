@@ -20,7 +20,6 @@ from ledare.pdk import (
     pdk,
     pdk_pb2,
     section_files,
-    signoff,
     signoff_pb2,
     simulation_pb2,
 )
@@ -284,24 +283,18 @@ class LookupTest(unittest.TestCase):
             sky130.check_on_grid("width", 421)
 
 
-class SignoffTest(unittest.TestCase):
-    """A PDK's answers to what sign-off checks, its descriptor's and its
-    sign-off file's (`signoff.load`, `signoff.whole`)."""
+class DescriptorSignoffTest(unittest.TestCase):
+    """The descriptor's sign-off figures, which drawing and planning read."""
 
-    def test_the_catalogue_is_both_files(self) -> None:
-        sky130 = pdk_testing.load("sky130A")
-        answers = signoff.load(sky130)
-        self.assertEqual(answers.tap_distance, sky130.descriptor.signoff.tap_distance)
-        self.assertTrue(answers.HasField("antenna"))
-
-    def test_the_descriptor_s_hazards_are_the_catalogue_s(self) -> None:
+    def test_the_descriptor_s_hazards_are_the_estimates_messages(self) -> None:
         """Each field of the descriptor's `DescriptorSignoff`,
-        `IN_DESCRIPTOR`, is the catalogue's of the same name, as the protos
-        declare them: its number, label, type, message and oneof, so that
-        `whole` adds it to the sign-off file's answers."""
+        `IN_DESCRIPTOR`, is the field of an estimate's figures (`Signoff`) of
+        the same name, as the protos declare them: its number, label, type,
+        message and oneof, so that an estimate's read part, which reads it as
+        a `DescriptorSignoff`, keeps its figures."""
         held = pdk_pb2.DescriptorSignoff.DESCRIPTOR
-        catalogue = signoff_pb2.Signoff.DESCRIPTOR
-        assert held is not None and catalogue is not None
+        figures = signoff_pb2.Signoff.DESCRIPTOR
+        assert held is not None and figures is not None
 
         def declared(field: FieldDescriptor) -> tuple[object, ...]:
             message = field.message_type
@@ -317,31 +310,15 @@ class SignoffTest(unittest.TestCase):
 
         for field in held.fields:
             with self.subTest(hazard=field.name):
-                same = catalogue.fields_by_name[field.name]
+                same = figures.fields_by_name[field.name]
                 self.assertEqual(declared(field), declared(same))
 
-    def test_a_hazard_in_the_wrong_file_is_refused(self) -> None:
-        """Each hazard in one file, as its readers load it: a hazard that
-        programs which draw or simulate read in the descriptor, and every
-        other in the sign-off file. The descriptor's message has no field
-        for another, so that its compile fails on one."""
+    def test_the_descriptor_holds_no_other_hazard(self) -> None:
+        """The descriptor's message has no field for a hazard beyond the
+        figures that drawing and planning read, so that its compile fails on
+        one."""
         with self.assertRaisesRegex(text_format.ParseError, 'no field named "aging"'):
             text_format.Parse("signoff { aging {} }", pdk_pb2.Pdk())
-        answers = signoff_pb2.Signoff()
-        answers.voltages.unchecked.reason = "toy's"
-        with self.assertRaisesRegex(
-            pdk.PdkError, "toy_signoff.txtpb answers voltages, which programs"
-        ):
-            signoff.whole(pdk_pb2.Pdk(name="toy"), answers)
-        descriptor = pdk_pb2.Pdk(name="toy")
-        descriptor.signoff.voltages.unchecked.reason = "toy's"
-        answers = signoff_pb2.Signoff()
-        answers.aging.unchecked.reason = "toy's"
-        whole = signoff.whole(descriptor, answers)
-        self.assertEqual(
-            sorted(field.name for field, _ in whole.ListFields()),
-            ["aging", "voltages"],
-        )
 
 
 class ManifestTest(unittest.TestCase):

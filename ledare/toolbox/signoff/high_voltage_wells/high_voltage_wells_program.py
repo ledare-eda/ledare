@@ -35,10 +35,9 @@ REPORT = high_voltage_wells_report_pb2.HighVoltageWellsReport
 
 def measure(given: pool.Given) -> high_voltage_wells_report_pb2.HighVoltageWellsReport:
     """The check's report of the block's wells' nets, as the program writes
-    it, the sign-off file loaded first, as the Python's `measure` loaded
-    its answer before it asked for the cells."""
-    signoff_lib.load(given.pdk)
-    answer = signoff_lib.file_of(given.pdk).high_voltage_wells
+    it, the PDK's answer read first, as the Python's `measure` loaded it
+    before it asked for the cells."""
+    answer = signoff_lib.answers(given.pdk).high_voltage_wells
     return REPORT.FromString(
         pool_program.run(
             PROGRAM,

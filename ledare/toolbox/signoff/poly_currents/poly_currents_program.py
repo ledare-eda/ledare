@@ -93,7 +93,7 @@ def measuring(
         if config is not None:
             poly_currents_config_pb2.PolyCurrentsConfig.FromString(config)
         else:
-            own = signoff_lib.load(given.pdk)
+            own = signoff_lib.answers(given.pdk)
             filled = check_estimates.filled(own, estimated(given.pdk))
             config, unrecorded = _recorded(hazard, own, filled)
         return REPORT.FromString(

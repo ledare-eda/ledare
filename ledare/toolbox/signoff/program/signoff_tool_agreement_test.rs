@@ -1,26 +1,30 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Holds each PDK's sign-off tool's configuration to the catalogue, which
-//! keeps its copy until 2.18 (proposals/pdk_packages.md, "Step 2's toolbox
-//! split", 2.17):
+//! Holds each PDK's sign-off tool's configuration to the PDK's other files
+//! (proposals/pdk_packages.md, "Step 2's toolbox split", 2.17 and 2.18):
 //!
-//! - the PDK's own file (`<pdk>_signoff_tool.txtpb`): its fourteen hazards
-//!   are its whole catalogue's, the descriptor's tap distance and matched
-//!   cuts among them, and its matched cuts' guidelines the package's;
-//! - the configuration that the PDK's list wires, filled from its estimates:
-//!   what the program read of the catalogue filled (the `signoff` answers
-//!   set) before, those hazards' answers, the hazards that it answers as
-//!   unchecked in the catalogue's order, which the report begins with, the
-//!   guidelines and the fills in their order, so that the program writes the
-//!   same report of it;
+//! - the PDK's own file (`<pdk>_signoff_tool.txtpb`) answers each of the
+//!   fourteen hazards, the descriptor's tap distance and matched cuts as the
+//!   descriptor does, which drawing reads ("What stays in the descriptor"),
+//!   and holds no fills, which only the fill writes;
+//! - its matched cuts' guidelines are those of the DRC tool's judge
+//!   configuration, which the DRC test judges beside the guideline deck;
+//! - the hazards that every report begins with as unchecked (`unchecked`),
+//!   of its own file and as the list wires it filled, are, in the list's
+//!   order, the entries that the PDK's list leaves unimplemented, with their
+//!   reasons, and those that its tools answer unchecked whole before an
+//!   estimate of another tool's fills them: of the fourteen, as the sign-off
+//!   tool's configuration filled answers them, and of a pool check's, as its
+//!   tool's own answer does;
 //! - the program's hazards (`HAZARDS`), by which it records the estimates,
-//!   in the catalogue's order.
+//!   are the configuration's, in its order.
 
 use buffa::Message;
+use list_rust_proto::ledare::PdkList;
+use list_rust_proto::ledare::check_entry::Kind as CheckKind;
 use pdk_rust_proto::ledare::Pdk;
-use signoff_answers_rust_proto::ledare::SignoffAnswers;
-use signoff_rust_proto::ledare::Signoff;
+use signoff_rust_proto::ledare as hazards;
 use signoff_tool_rust_proto::ledare::SignoffToolConfig;
 
 fn rlocated(rf: &runfiles::Runfiles, env_var: &str) -> std::path::PathBuf {
@@ -39,60 +43,69 @@ fn read<M: Message + Default>(rf: &runfiles::Runfiles, env_var: &str) -> M {
         .unwrap_or_else(|e| panic!("{env_var}: {}: {e:?}", path.display()))
 }
 
-/// A hazard's answer's bytes, None where it is unset.
-fn encoded<M: Message>(answer: Option<&M>) -> Option<Vec<u8>> {
-    answer.map(Message::encode_to_vec)
+/// The file that `env_var` names, read, None where the environment names
+/// none, of a tool that the PDK doesn't declare.
+fn optional<M: Message + Default>(rf: &runfiles::Runfiles, env_var: &str) -> Option<M> {
+    std::env::var_os(env_var).map(|_| read(rf, env_var))
 }
 
-/// Of each of the fourteen hazards, its name and its answers' bytes in `$a`
-/// and in `$b`, a configuration and a catalogue, whose fields are named
-/// alike.
-macro_rules! fourteen {
-    ($a:expr, $b:expr) => {
-        fourteen!(
-            $a,
-            $b,
-            [
-                tap_distance,
-                well_bias,
-                tap_contacts,
-                contact_coverage,
-                redundant_cuts,
-                matched_cuts,
-                device_sizes,
-                mos_capacitor_area,
-                speed_critical_fanout,
-                butted_taps,
-                guard_rings,
-                routing_over_resistors,
-                u_shaped_diffusion,
-                source_tap_distance
-            ]
-        )
-    };
-    ($a:expr, $b:expr, [$($field:ident),*]) => {
-        vec![$((stringify!($field), encoded($a.$field.as_option()), encoded($b.$field.as_option()))),*]
-    };
-}
-
-/// The PDK's whole catalogue: its descriptor's answers with its sign-off
-/// file's (signoff.py's `whole`).
-fn whole(descriptor: &Pdk, catalogue: &Signoff) -> Signoff {
-    let mut found = catalogue.clone();
-    let answers = &descriptor.signoff;
-    found.tap_distance = answers.tap_distance.clone();
-    found.voltages = answers.voltages.clone();
-    found.electromigration = answers.electromigration.clone();
-    found.matched_cuts = answers.matched_cuts.clone();
-    found
-}
-
-fn guidelines(guidelines: &[signoff_rust_proto::ledare::MatchedCutGuideline]) -> Vec<Vec<u8>> {
+fn guidelines(guidelines: &[hazards::MatchedCutGuideline]) -> Vec<Vec<u8>> {
     guidelines.iter().map(Message::encode_to_vec).collect()
 }
 
+/// The reason of a hazard's answer that is unchecked whole, of `$answer`, a
+/// field of the hazard's message `$module`.
+macro_rules! unchecked {
+    ($answer:expr, $module:ident) => {
+        match &$answer.answer {
+            Some(hazards::$module::Answer::Unchecked(found)) => Some(found.reason.clone()),
+            _ => None,
+        }
+    };
+}
+
+/// The reason of the sign-off tool's answer of `key`, of `config`, where it
+/// answers it unchecked whole.
+fn tool_unchecked(config: &SignoffToolConfig, key: &str) -> Option<String> {
+    match key {
+        "well_bias" => unchecked!(config.well_bias, well_bias),
+        "tap_contacts" => unchecked!(config.tap_contacts, tap_contacts),
+        "contact_coverage" => unchecked!(config.contact_coverage, contact_coverage),
+        "redundant_cuts" => unchecked!(config.redundant_cuts, redundant_cuts),
+        "device_sizes" => unchecked!(config.device_sizes, device_sizes),
+        "mos_capacitor_area" => unchecked!(config.mos_capacitor_area, mos_capacitor_area),
+        "speed_critical_fanout" => unchecked!(config.speed_critical_fanout, speed_critical_fanout),
+        "butted_taps" => unchecked!(config.butted_taps, butted_taps),
+        "guard_rings" => unchecked!(config.guard_rings, guard_rings),
+        "routing_over_resistors" => {
+            unchecked!(config.routing_over_resistors, routing_over_resistors)
+        }
+        "u_shaped_diffusion" => unchecked!(config.u_shaped_diffusion, u_shaped_diffusion),
+        "source_tap_distance" => unchecked!(config.source_tap_distance, source_tap_distance),
+        _ => None,
+    }
+}
+
+/// The reason of a pool check's tool's own answer of `key` on the PDK whose
+/// variables begin with `prefix`, where it answers it unchecked whole.
+fn pool_unchecked(rf: &runfiles::Runfiles, prefix: &str, key: &str) -> Option<String> {
+    match key {
+        "hot_carriers" => {
+            let config: hot_carriers_config_rust_proto::ledare::HotCarriersConfig =
+                optional(rf, &format!("{prefix}_HOT_CARRIERS"))?;
+            unchecked!(config.own, hot_carriers)
+        }
+        "poly_currents" | "narrow_poly" => {
+            let config: poly_currents_config_rust_proto::ledare::PolyCurrentsConfig =
+                optional(rf, &format!("{prefix}_{}", key.to_uppercase()))?;
+            unchecked!(config.own, poly_currents)
+        }
+        _ => None,
+    }
+}
+
 #[test]
-fn each_pdk_s_sign_off_tool_holds_what_its_catalogue_holds() {
+fn each_pdk_s_sign_off_tool_agrees_with_its_other_files() {
     let rf = runfiles::Runfiles::create().expect("runfiles");
     let pdks = std::env::var("PDKS").expect("PDKS env var");
     let names: Vec<&str> = pdks.split(',').filter(|s| !s.is_empty()).collect();
@@ -100,54 +113,71 @@ fn each_pdk_s_sign_off_tool_holds_what_its_catalogue_holds() {
     for pdk in names {
         let prefix = pdk.to_uppercase();
         let descriptor: Pdk = read(&rf, &format!("{prefix}_DESCRIPTOR"));
-        let catalogue: Signoff = read(&rf, &format!("{prefix}_CATALOGUE"));
         let own: SignoffToolConfig = read(&rf, &format!("{prefix}_OWN"));
         let config: SignoffToolConfig = read(&rf, &format!("{prefix}_CONFIG"));
-        let answers: SignoffAnswers = read(&rf, &format!("{prefix}_ANSWERS"));
-        let filled = answers.answers.as_option().cloned().unwrap_or_default();
-        let whole = whole(&descriptor, &catalogue);
+        let judge: judge_config_rust_proto::ledare::DrcJudgeConfig =
+            read(&rf, &format!("{prefix}_JUDGE"));
+        let list: PdkList = read(&rf, &format!("{prefix}_LIST"));
 
-        // The PDK's own file: the catalogue's answers, unfilled.
-        for (hazard, mine, its) in fourteen!(own, whole) {
+        // The PDK's own file: every hazard answered, the descriptor's two as
+        // the descriptor answers them.
+        for (hazard, answered) in signoff_configs::signoff_hazards(&own) {
             assert!(
-                mine.is_some(),
-                "{pdk}: {pdk}_signoff_tool.txtpb leaves {hazard} unset"
-            );
-            assert_eq!(
-                mine, its,
-                "{pdk}: {pdk}_signoff_tool.txtpb's {hazard} differs from the catalogue's"
+                answered.is_some_and(|a| a.answered),
+                "{pdk}: {pdk}_signoff_tool.txtpb leaves {hazard} unanswered"
             );
         }
+        let held = descriptor
+            .signoff
+            .as_option()
+            .expect("the descriptor's figures");
         assert_eq!(
-            guidelines(&own.matched_cut_guidelines),
-            guidelines(&catalogue.package_guidelines.matched_cuts),
-            "{pdk}: {pdk}_signoff_tool.txtpb's matched_cut_guidelines differ from the \
-             catalogue's package_guidelines.matched_cuts"
+            own.tap_distance.as_option().map(Message::encode_to_vec),
+            held.tap_distance.as_option().map(Message::encode_to_vec),
+            "{pdk}: {pdk}_signoff_tool.txtpb's tap_distance differs from the descriptor's"
+        );
+        assert_eq!(
+            own.matched_cuts.as_option().map(Message::encode_to_vec),
+            held.matched_cuts.as_option().map(Message::encode_to_vec),
+            "{pdk}: {pdk}_signoff_tool.txtpb's matched_cuts differ from the descriptor's"
         );
         assert!(
             own.fills.is_empty(),
             "{pdk}: {pdk}_signoff_tool.txtpb holds fills, which only the fill writes"
         );
-
-        // The configuration that the list wires: what the program read of
-        // the catalogue filled.
-        for (hazard, mine, its) in fourteen!(config, filled) {
-            assert_eq!(
-                mine, its,
-                "{pdk}: the sign-off tool's {hazard}, filled, differs from the catalogue's \
-                 filled (`signoff` answers set)"
-            );
-        }
-        assert_eq!(
-            guidelines(&config.matched_cut_guidelines),
-            guidelines(&filled.package_guidelines.matched_cuts),
-            "{pdk}: the sign-off tool's matched_cut_guidelines differ"
+        assert!(
+            !config.fills.is_empty(),
+            "{pdk}: no estimate filled the sign-off tool"
         );
-        let answered =
-            signoff_hazards::answered(&filled.encode_to_vec()).expect("the catalogue filled reads");
-        let expected: Vec<(String, String)> = signoff_report::unchecked(&answered)
-            .into_iter()
-            .map(|u| (u.hazard, u.reason))
+
+        // The package's matched-cut guidelines, the judge's.
+        assert_eq!(
+            guidelines(&own.matched_cut_guidelines),
+            guidelines(
+                judge
+                    .package_guidelines
+                    .as_option()
+                    .map_or(&[][..], |p| p.matched_cuts.as_slice())
+            ),
+            "{pdk}: {pdk}_signoff_tool.txtpb's matched_cut_guidelines differ from the DRC \
+             judge configuration's package_guidelines.matched_cuts"
+        );
+
+        // What every report begins with as unchecked: in the list's order,
+        // each entry that nothing checks, and each that its tool answers
+        // unchecked whole before another tool's estimate fills it.
+        let expected: Vec<(String, String)> = list
+            .checks
+            .iter()
+            .filter_map(|entry| {
+                let reason = match &entry.kind {
+                    Some(CheckKind::Unimplemented(found)) => Some(found.reason.clone()),
+                    Some(CheckKind::Tool(_)) => tool_unchecked(&config, &entry.key)
+                        .or_else(|| pool_unchecked(&rf, &prefix, &entry.key)),
+                    _ => None,
+                };
+                reason.map(|reason| (entry.key.clone(), reason))
+            })
             .collect();
         let unchecked = |config: &SignoffToolConfig| -> Vec<(String, String)> {
             config
@@ -159,36 +189,24 @@ fn each_pdk_s_sign_off_tool_holds_what_its_catalogue_holds() {
         assert_eq!(
             unchecked(&config),
             expected,
-            "{pdk}: the sign-off tool's unchecked hazards differ from those that the \
-             catalogue filled answers as unchecked, in its order"
+            "{pdk}: the sign-off tool's unchecked hazards differ from the list's"
         );
         assert_eq!(
             unchecked(&own),
             expected,
             "{pdk}: {pdk}_signoff_tool.txtpb's unchecked"
         );
-        let fills =
-            |fills: &[estimated_figure_rust_proto::ledare::EstimatedFigure]| -> Vec<Vec<u8>> {
-                fills.iter().map(Message::encode_to_vec).collect()
-            };
-        assert_eq!(
-            fills(&config.fills),
-            fills(&answers.fills),
-            "{pdk}: the sign-off tool's fills differ from the catalogue filled's"
-        );
-        assert!(
-            !config.fills.is_empty(),
-            "{pdk}: no estimate filled the sign-off tool"
-        );
     }
 }
 
 #[test]
-fn the_program_s_hazards_are_in_the_catalogue_s_order() {
-    let catalogue: Vec<&str> = signoff_hazards::hazards()
-        .filter(|h| signoff_program::HAZARDS.contains(h))
+fn the_program_s_hazards_are_its_configuration_s_in_its_order() {
+    let config = SignoffToolConfig::default();
+    let hazards: Vec<&str> = signoff_configs::signoff_hazards(&config)
+        .iter()
+        .map(|(hazard, _)| *hazard)
         .collect();
-    assert_eq!(catalogue, signoff_program::HAZARDS);
+    assert_eq!(hazards, signoff_program::HAZARDS);
 }
 
 /// sky130A's configuration filled from the sky130A package's estimates and
@@ -205,9 +223,7 @@ fn an_estimate_of_a_hazard_that_the_set_left_unfilled_fills_nothing() {
     assert!(
         matches!(
             estimated.guard_rings.answer,
-            Some(signoff_rust_proto::ledare::guard_rings::Answer::Unchecked(
-                _
-            ))
+            Some(hazards::guard_rings::Answer::Unchecked(_))
         ),
         "sky130A's guard rings, with a test's estimate of them, aren't unchecked: {:?}",
         estimated.guard_rings.answer

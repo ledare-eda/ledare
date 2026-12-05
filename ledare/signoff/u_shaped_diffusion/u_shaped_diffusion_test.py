@@ -19,6 +19,7 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ledare import exceptions_pb2
+from ledare.pdk import signoff as signoff_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
 from ledare.signoff import report_pb2
@@ -64,7 +65,7 @@ def _signoff(report: report_pb2.SignoffReport, pinned: int) -> tuple[int, list[s
             [
                 "signoff",
                 f"--report={path}",
-                f"--pdk-manifest={pdk_testing.manifest_path(report.pdk)}",
+                f"--config={signoff_lib.tool_config_path(pdk_testing.load(report.pdk))}",
                 f"--listed={HAZARD}|{listed}",
             ],
             directory,

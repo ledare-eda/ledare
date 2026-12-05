@@ -5,7 +5,6 @@
 `unsimulated`, the lines that the tables read, and `ESTIMATE_KINDS`."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")
-load("//ledare/pdk:answers.bzl", "ANSWERS")
 load(":internal.bzl", "INTERNAL")
 load(":listing.bzl", "ESTIMATE_KINDS", "unsimulated_arguments", "unsimulated_problems")
 load(":pdk_checks.bzl", "ESTIMATE_ANSWER_FIELDS")
@@ -44,7 +43,7 @@ def _unsimulated_impl(ctx):
 _unsimulated_test = unittest.make(_unsimulated_impl)
 
 def _estimates_impl(ctx):
-    """Tests estimate kinds and that `ESTIMATE_ANSWER_FIELDS` covers `ANSWERS`."""
+    """Tests estimate kinds and that `ESTIMATE_ANSWER_FIELDS` is sorted and unique."""
     env = unittest.begin(ctx)
     asserts.equals(env, ["mismatch", "planned", "stress"], ESTIMATE_KINDS)
     asserts.equals(
@@ -52,13 +51,6 @@ def _estimates_impl(ctx):
         sorted({field: True for field in ESTIMATE_ANSWER_FIELDS}.keys()),
         list(ESTIMATE_ANSWER_FIELDS),
     )
-    for traits in ANSWERS.values():
-        for field in traits.answers_fields:
-            asserts.true(
-                env,
-                field in ESTIMATE_ANSWER_FIELDS,
-                "%r from ANSWERS must be in ESTIMATE_ANSWER_FIELDS" % field,
-            )
     return unittest.end(env)
 
 _estimates_test = unittest.make(_estimates_impl)

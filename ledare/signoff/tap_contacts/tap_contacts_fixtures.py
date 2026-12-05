@@ -152,7 +152,7 @@ def lu7(name: str) -> Fixture:
     pdk = pdk_testing.load(name)
     block, cell = _inverter(pdk)
     answers = signoff_pb2.Signoff()
-    answers.CopyFrom(signoff_lib.load(pdk))
+    answers.CopyFrom(signoff_lib.answers(pdk))
     answers.tap_contacts.limits.at_least_fraction = 0.99
     # The inverter's sources, at its rows' ends, are no butted taps': a
     # hazard of their own, not the test's.

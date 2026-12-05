@@ -48,7 +48,7 @@ def measuring(
     def measure(
         given: pool.Given,
     ) -> resistor_currents_report_pb2.ResistorCurrentsReport:
-        answer = getattr(signoff_lib.file_of(given.pdk), hazard)
+        answer = getattr(signoff_lib.answers(given.pdk), hazard)
         return REPORT.FromString(
             pool_program.run(
                 program,

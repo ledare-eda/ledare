@@ -1555,9 +1555,9 @@ def _us(shapes: list[Shape], name: str) -> list[str]:
     package.modules.add(name="taps").netlist.SetInParent()
     pdk = pdk_testing.load(name)
     answers = signoff_pb2.Signoff()
-    answers.CopyFrom(signoff_lib.load(pdk))
+    answers.CopyFrom(signoff_lib.answers(pdk))
     answers.u_shaped_diffusion.CopyFrom(
-        signoff_lib.load(pdk_testing.load("gf180mcuD")).u_shaped_diffusion
+        signoff_lib.answers(pdk_testing.load("gf180mcuD")).u_shaped_diffusion
     )
     found = measuring.measure(cell.library(pdk.name), package, pdk, answers)
     if any(e.hazard == "u_shaped_diffusion" for e in found.errors):

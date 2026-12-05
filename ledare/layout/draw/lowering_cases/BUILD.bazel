@@ -1171,15 +1171,15 @@ rust_test(
 _MATCHED_GATES_DATA = [
     "//ledare/layout:matched_fixed_graph_binpb",
     "//ledare/layout:matched_free_graph_binpb",
-    "//pdks/gf180mcuD:gf180mcuD_signoff_binpb",
-    "//pdks/sky130A:sky130A_signoff_binpb",
+    "//pdks/gf180mcuD:matching_config",
+    "//pdks/sky130A:matching_config",
 ]
 
 _MATCHED_GATES_ENV = {
-    "GF180MCUD_SIGNOFF": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_signoff_binpb)",
+    "GF180MCUD_MATCHING": "$(rlocationpath //pdks/gf180mcuD:matching_config)",
     "MATCHED_FIXED": "$(rlocationpath //ledare/layout:matched_fixed_graph_binpb)",
     "MATCHED_FREE": "$(rlocationpath //ledare/layout:matched_free_graph_binpb)",
-    "SKY130A_SIGNOFF": "$(rlocationpath //pdks/sky130A:sky130A_signoff_binpb)",
+    "SKY130A_MATCHING": "$(rlocationpath //pdks/sky130A:matching_config)",
 }
 
 # `ledare/layout/matched_pair_case.py` and the cases ported from
@@ -1210,11 +1210,11 @@ rust_library(
         "//ledare/layout/statements:statements_rust",
         "//ledare/layout/stick/expansion:expansion_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
-        "//ledare/pdk:signoff_rust_proto",
         "//ledare/quantity:quantity_rust",
         "//ledare/quantity:quantity_rust_proto",
         "//ledare/schematic/procedural:declarations_rust_proto",
         "//ledare/signoff/matching:matching_check_rust",
+        "//ledare/signoff/matching:matching_config_rust_proto",
         "//ledare/signoff/matching:matching_report_rust_proto",
         "@crates//:buffa",
     ],

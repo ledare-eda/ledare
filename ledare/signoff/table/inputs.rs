@@ -3,11 +3,12 @@
 
 //! What the table reads of each process, in table.py's order (`render`, its
 //! `lines(...)` call): what the block lists in its exceptions files
-//! (`listing.listed`); the PDK's descriptor and its answers, which table.py
-//! loads and fills itself (`pdk_lib.load`, `answers_of`) and the Rust table
-//! reads of the build's files, the answers of the table's set
-//! (proposals/done/signoff_table_in_rust.md, "The answers: a set of the table's
-//! own"); every check's report, the spec's shards and the circuit, and the
+//! (`listing.listed`); the PDK's descriptor, and the configurations whose
+//! figures and sources its lines quote, of the runs that answer its entries
+//! and of the matching invariant, which the Rust table reads of the build's
+//! files in place of the catalogue filled (proposals/pdk_packages.md, "Step
+//! 2's toolbox split", "What 2.18 gives a home first"); every check's report,
+//! the spec's shards and the circuit, and the
 //! rules that a KLayout deck checked (`read`); then what the block takes
 //! of Ledare's estimates there (`Listed`). The first refusal, in that order,
 //! is the one that table.py raised, in its words, but where it let an error
@@ -30,19 +31,21 @@ use electromigration_report_rust_proto::ledare::ElectromigrationReport;
 use guidelines::{Decline, GuidelineDeclines};
 use high_voltage_wells_report_rust_proto::ledare::HighVoltageWellsReport;
 use hot_carriers_report_rust_proto::ledare::HotCarriersReport;
+use judge_config_rust_proto::ledare::DrcJudgeConfig;
 use klayout_report::read_categories;
 use list_rust_proto::ledare::{
     EstimateEntry, EstimateFills, PdkList, check_entry::Kind as CheckKind,
 };
 use listing::{Dict, Entry, Failure, Taken, TransientFigure, Unread};
 use lvs_report_rust_proto::ledare::LvsReport;
+use matching_config_rust_proto::ledare::MatchingConfig;
 use matching_report_rust_proto::ledare::MatchingReport;
-use pdk_rust_proto::ledare::Pdk;
+use pdk_rust_proto::ledare::{Electromigration, Pdk};
 use poly_currents_report_rust_proto::ledare::PolyCurrentsReport;
 use report_rust_proto::ledare::SignoffReport;
 use resistor_currents_report_rust_proto::ledare::ResistorCurrentsReport;
-use signoff_answers_rust_proto::ledare::SignoffAnswers;
-use signoff_rust_proto::ledare::Signoff;
+use signoff_rust_proto::ledare::MatchingFigures;
+use signoff_tool_rust_proto::ledare::SignoffToolConfig;
 use simulation_rust_proto::ledare::Simulation;
 use spec_report_rust_proto::ledare::SpecReport;
 use symmetry_report_rust_proto::ledare::SymmetryReport;
@@ -223,11 +226,19 @@ pub struct ProcessInputs {
     pub simulation: Simulation,
     /// The PDK's compiled check and pool list (`PdkInfo.list`).
     pub list: PdkList,
-    /// Its whole catalogue, filled from every estimate of a check's figures
-    /// as no block takes one (table.py's `answers_of`), and the catalogue's
-    /// bytes, which the crate `catalogue` reads its hazards of.
-    pub answers: Signoff,
-    pub answers_bytes: Vec<u8>,
+    /// The configurations whose figures and sources the lines quote, each
+    /// none where its run, or the PDK, gives none: the sign-off tool's,
+    /// filled from the PDK's estimates as no block takes one, of the hazards
+    /// that the sign-off program checks (`--config=signoff|...`); the DRC
+    /// tool's judge configuration, which of a deck's rules report which
+    /// hazard and the package's guidelines that Ledare's checks judge
+    /// (`--config=drc|...`); the electromigration tool's limits, whose
+    /// source its line names (`--config=electromigration|...`); and the
+    /// matching invariant's figures, filled (`--matching-config`).
+    pub signoff_tool: SignoffToolConfig,
+    pub drc_judge: DrcJudgeConfig,
+    pub electromigration: Electromigration,
+    pub matching: MatchingFigures,
     pub reports: Reports,
     pub listed: Listed,
     /// The block's guideline declines there, by guideline ID, of its
@@ -243,8 +254,10 @@ impl Default for ProcessInputs {
             descriptor: Pdk::default(),
             simulation: Simulation::default(),
             list: PdkList::default(),
-            answers: Signoff::default(),
-            answers_bytes: Vec::new(),
+            signoff_tool: SignoffToolConfig::default(),
+            drc_judge: DrcJudgeConfig::default(),
+            electromigration: Electromigration::default(),
+            matching: MatchingFigures::default(),
             reports: Reports::default(),
             listed: Listed::default(),
             declines: Ok(Vec::new()),
@@ -542,6 +555,20 @@ fn estimates_taken(process: &Process, find: &Find<'_>) -> Result<listing::Taken,
     listing::taken(&arguments, &process.pdk, &mut reader).map_err(failure_words)
 }
 
+/// The message of the file at `rlocation`, a `name`, or none where the
+/// arguments name none.
+fn configuration<T: Message + Default>(
+    rlocation: Option<&str>,
+    name: &str,
+    find: &Find<'_>,
+) -> Result<T, String> {
+    let Some(rlocation) = rlocation else {
+        return Ok(T::default());
+    };
+    decoded(&bytes_of(&located(rlocation, find))?)
+        .map_err(|error| format!("{rlocation} is no {name}: {error}"))
+}
+
 /// The Rust table's file of `process` given by `flag`, by its path.
 fn given<'a>(
     process: &'a Process,
@@ -558,8 +585,8 @@ fn given<'a>(
 
 /// What the table reads of `process` (`render`'s loop, up to its lines):
 /// the PDK's list (`--list`), what the block lists there, the PDK's
-/// descriptor and answers, every report, and what the block takes of
-/// Ledare's estimates, refused in that order.
+/// descriptor and the configurations that its lines quote, every report,
+/// and what the block takes of Ledare's estimates, refused in that order.
 pub fn read_process(
     block: &Block,
     process: &Process,
@@ -598,11 +625,18 @@ pub fn read_process(
             .map_err(|error| format!("{rlocation} is no Simulation: {error}"))?,
         None => Simulation::default(),
     };
-    let rlocation = given(process, &process.answers, "--answers")?;
-    let filled: SignoffAnswers = decoded(&bytes_of(&located(rlocation, find))?)
-        .map_err(|error| format!("{rlocation} is no SignoffAnswers: {error}"))?;
-    let answers: Signoff = filled.answers.as_option().cloned().unwrap_or_default();
-    let answers_bytes = answers.encode_to_vec();
+    let signoff_tool: SignoffToolConfig =
+        configuration(process.config("signoff"), "SignoffToolConfig", find)?;
+    let drc_judge: DrcJudgeConfig = configuration(process.config("drc"), "DrcJudgeConfig", find)?;
+    let electromigration: Electromigration =
+        configuration(process.config("electromigration"), "Electromigration", find)?;
+    let matching_config: MatchingConfig =
+        configuration(process.matching.as_deref(), "MatchingConfig", find)?;
+    let matching = matching_config
+        .matching
+        .as_option()
+        .cloned()
+        .unwrap_or_default();
 
     let reports = read(process, find)?;
 
@@ -635,8 +669,10 @@ pub fn read_process(
         descriptor,
         simulation,
         list,
-        answers,
-        answers_bytes,
+        signoff_tool,
+        drc_judge,
+        electromigration,
+        matching,
         reports,
         listed: Listed {
             unfinishing,

@@ -159,7 +159,7 @@ def measure(given: pool.Given) -> hot_carriers_report_pb2.HotCarriersReport:
         # Its errors first, as the answers' reader raised them.
         hot_carriers_config_pb2.HotCarriersConfig.FromString(config)
     else:
-        catalogue = signoff_lib.load(given.pdk)
+        catalogue = signoff_lib.answers(given.pdk)
         own = catalogue.hot_carriers
         filled = check_estimates.filled(catalogue, estimated(given.pdk))
     readings = given.readings

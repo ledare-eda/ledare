@@ -249,7 +249,6 @@ py_test(
             PDK_TARGETS[pdk].fill_config,
             PDK_TARGETS[pdk].model_bins_binpb,
             PDK_TARGETS[pdk].signoff_tool_config,
-            PDK_TARGETS[pdk].signoff_binpb,
             PDK_TARGETS[pdk].runfiles_manifest,
         )
     ] + [

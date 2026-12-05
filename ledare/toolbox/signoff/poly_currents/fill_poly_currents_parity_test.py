@@ -326,30 +326,23 @@ class FillPolyCurrentsParityTest(unittest.TestCase):
         Python `check_estimates.filled` byte for byte, including gf180mcuD's
         two-field fill and sky130A's two-stage `narrow_poly` fill."""
         cases = (
-            ("poly_currents", "GF180MCUD_SIGNOFF", "GF180MCUD_PC_CONFIG", ()),
+            ("poly_currents", "GF180MCUD_PC_CONFIG", ()),
             (
                 "narrow_poly",
-                "GF180MCUD_SIGNOFF",
                 "GF180MCUD_NP_CONFIG",
                 ("GF180MCUD_EST_NP", "GF180MCUD_EST_NP_DROP"),
             ),
-            (
-                "poly_currents",
-                "SKY130A_SIGNOFF",
-                "SKY130A_PC_CONFIG",
-                ("SKY130A_EST_PC",),
-            ),
+            ("poly_currents", "SKY130A_PC_CONFIG", ("SKY130A_EST_PC",)),
             (
                 "narrow_poly",
-                "SKY130A_SIGNOFF",
                 "SKY130A_NP_CONFIG",
                 ("SKY130A_EST_NP", "SKY130A_EST_NP_DROP"),
             ),
         )
-        for hazard, signoff_var, config_var, est_vars in cases:
+        for hazard, config_var, est_vars in cases:
             with self.subTest(config=config_var):
-                signoff = signoff_pb2.Signoff.FromString(
-                    _rlocation(signoff_var).read_bytes()
+                built = poly_currents_config_pb2.PolyCurrentsConfig.FromString(
+                    _rlocation(config_var).read_bytes()
                 )
                 estimates = [
                     estimates_pb2.PdkEstimate.FromString(_rlocation(var).read_bytes())
@@ -357,8 +350,8 @@ class FillPolyCurrentsParityTest(unittest.TestCase):
                 ]
                 expected = self._assert_same_success(
                     hazard,
-                    getattr(signoff, hazard),
-                    signoff.poly_resistance,
+                    built.own,
+                    built.poly_resistance,
                     estimates,
                 )
                 self.assertEqual(_rlocation(config_var).read_bytes(), expected)

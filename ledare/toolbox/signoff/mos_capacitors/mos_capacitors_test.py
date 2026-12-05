@@ -21,6 +21,7 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ledare import exceptions_pb2
+from ledare.pdk import signoff as signoff_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import value_in
 from ledare.runfiles import own_path
@@ -134,7 +135,7 @@ class SignoffTestTest(unittest.TestCase):
             [
                 "signoff",
                 f"--report={self.report}",
-                f"--pdk-manifest={pdk_testing.manifest_path('gf180mcuD')}",
+                f"--config={signoff_lib.tool_config_path(pdk_testing.load('gf180mcuD'))}",
                 *arguments,
             ],
             self.outputs,

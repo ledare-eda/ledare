@@ -2,14 +2,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The matching test's lines, table_test.py's cases of them with their
-//! inputs and expectations, the PDKs' answers read from their files: each
-//! PDK's of the table's set, and sky130A's filled from no estimate of the
-//! matching check's, as table_test.py's `signoff.load` gives them.
+//! inputs and expectations, the PDKs' matching figures and what their
+//! sources leave out of the check, read from their builds' files: each
+//! PDK's matching configuration and list, and sky130A's figures filled from
+//! no estimate of the matching check's, as the PDK gives them.
 
 use std::collections::{BTreeSet, HashMap};
-use std::path::PathBuf;
 
-use buffa::Message;
 use matching_report_rust_proto::ledare::{
     MatchingCrossing as Crossing, MatchingGroup as Group, MatchingRule as Rule,
     MatchingWaiver as Waiver,
@@ -18,32 +17,93 @@ use matching_report_rust_proto::ledare::{
 use super::*;
 use crate::arguments::Estimate;
 
-/// A PDK's answers, of the file that `variable` names.
-fn answers(variable: &str) -> Signoff {
-    let rlocation = std::env::var(variable).expect("set");
-    let path: PathBuf = runfiles::Runfiles::create()
-        .expect("the test's runfiles")
-        .rlocation(&rlocation)
-        .expect("in the runfiles");
-    signoff_answers_rust_proto::ledare::SignoffAnswers::decode_from_slice(
-        &std::fs::read(path).expect("read"),
+/// What the matching lines read of a PDK: its matching figures, and what
+/// its sources leave out of the check, of its list.
+#[derive(Clone, Debug, Default)]
+struct Pdk {
+    matching: MatchingFigures,
+    left_out: Vec<Omission>,
+}
+
+/// What `pdk`'s list says that its sources leave out of the matching check.
+fn left_out_of(pdk: &str) -> Vec<Omission> {
+    crate::pool_shared::testing::pdk_list(pdk)
+        .invariant_left_out
+        .iter()
+        .find(|entry| entry.key == "matching")
+        .map(|entry| {
+            entry
+                .left_out
+                .iter()
+                .map(|omission| Omission {
+                    what: omission.what.clone(),
+                    reason: omission.reason.clone(),
+                    guideline: omission.guideline,
+                    ..Omission::default()
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// gf180mcuD's, which no estimate of the matching check's fills.
+fn gf180mcud() -> Pdk {
+    let config: matching_config_rust_proto::ledare::MatchingConfig =
+        crate::pool_shared::testing::read("GF180MCUD_MATCHING");
+    Pdk {
+        matching: config.matching.as_option().cloned().expect("figures"),
+        left_out: left_out_of("gf180mcuD"),
+    }
+}
+
+/// sky130A's own figures, as its package gives them before its estimate
+/// fills them, which answer the non-minimum size by unchecked.
+fn sky130a() -> Pdk {
+    let config: matching_config_rust_proto::ledare::MatchingConfig =
+        crate::pool_shared::testing::read("SKY130A_MATCHING");
+    let mut matching = config.matching.as_option().cloned().expect("figures");
+    matching.sizes = buffa::MessageField::some(signoff_rust_proto::ledare::MatchedSizes {
+        answer: Some(matched_sizes::Answer::Unchecked(Box::new(
+            pdk_rust_proto::ledare::Unchecked {
+                reason: "SkyWater publishes no matched-pair size guideline".into(),
+                ..Default::default()
+            },
+        ))),
+        ..Default::default()
+    });
+    Pdk {
+        matching,
+        left_out: left_out_of("sky130A"),
+    }
+}
+
+/// The matching lines of `report` on `pdk`, its guideline rules those that
+/// its figures name.
+fn matching_lines(
+    report: &MatchingReport,
+    pdk: &Pdk,
+    listed: &Listed,
+    block: &Block,
+) -> Result<Vec<Line>, String> {
+    let guideline_rules: Vec<String> = pdk
+        .matching
+        .guideline_rules
+        .iter()
+        .map(|rule| rule.name.clone())
+        .collect();
+    matching_lines_with_list(
+        report,
+        &pdk.matching,
+        &pdk.left_out,
+        &guideline_rules,
+        listed,
+        block,
     )
-    .expect("decoded")
-    .answers
-    .as_option()
-    .cloned()
-    .expect("a catalogue")
 }
 
-/// gf180mcuD's answers, which no estimate of the matching check's fills.
-fn gf180mcud() -> Signoff {
-    answers("GF180MCUD_ANSWERS")
-}
-
-/// sky130A's own answers, which it answers the non-minimum size by
-/// unchecked.
-fn sky130a() -> Signoff {
-    answers("SKY130A_OWN_ANSWERS")
+/// What the matching line says of `pdk`'s sources beside its rules.
+fn matching_left_out(pdk: &Pdk, estimated: &[EstimatedFigure]) -> Vec<Omitted> {
+    super::matching_left_out(&pdk.left_out, &pdk.matching, estimated)
 }
 
 /// What sky130A's matching line says of the non-minimum size (`_SIZES`).
@@ -140,7 +200,7 @@ fn line_of(report: &MatchingReport, omissions: &[Omitted]) -> Line {
     matching_line(report, &listed(&[]), &block(), omissions).expect("a line")
 }
 
-fn lines_of(report: &MatchingReport, answers: &Signoff) -> HashMap<String, Line> {
+fn lines_of(report: &MatchingReport, answers: &Pdk) -> HashMap<String, Line> {
     matching_lines(report, answers, &listed(&[]), &block())
         .expect("lines")
         .into_iter()
@@ -164,7 +224,7 @@ fn pdks(omissions: &[Omission]) -> Vec<Omitted> {
 /// sky130A's unchecked non-minimum size.
 #[test]
 fn what_a_check_leaves_out_of_the_pdk_s_sources() {
-    let found = line_of(&toy(), &pdks(&gf180mcud().left_out.matching));
+    let found = line_of(&toy(), &pdks(&gf180mcud().left_out));
     assert_eq!(found.rating.as_known(), Some(Rating::OK));
     assert!(
         found
@@ -439,17 +499,12 @@ fn a_waiver_is_named_on_its_rules_line_alone() {
 #[test]
 fn the_non_minimum_size_names_its_source_and_a_guideline() {
     let mut answers = gf180mcud();
-    let line = |answers: &Signoff| line_of(&toy(), &matching_left_out(answers, &[])).result;
+    let line = |answers: &Pdk| line_of(&toy(), &matching_left_out(answers, &[])).result;
     assert!(line(&answers).contains(
         "Non-minimum size holds 2 times each class's least L and W, from GF180MCU design manual, \
          10.6.2 (MP.9), a guideline"
     ));
-    answers
-        .matching
-        .get_or_insert_default()
-        .sizes
-        .get_or_insert_default()
-        .guideline = false;
+    answers.matching.sizes.get_or_insert_default().guideline = false;
     assert!(line(&answers).contains("10.6.2 (MP.9)"));
     assert!(!line(&answers).contains("(MP.9), a guideline"));
     let empty = line_of(
@@ -543,11 +598,7 @@ fn an_estimate_of_the_sizes_held_declined_or_overridden() {
     });
     found.estimated.push(figure.clone());
     let mut answers = sky130a();
-    let sizes = answers
-        .matching
-        .get_or_insert_default()
-        .sizes
-        .get_or_insert_default();
+    let sizes = answers.matching.sizes.get_or_insert_default();
     sizes.answer = Some(matched_sizes::Answer::LeastMultiple(2.0));
     sizes.guideline = true;
     let block = Block {
@@ -640,7 +691,7 @@ fn an_estimate_of_the_sizes_held_declined_or_overridden() {
 /// sky130A's toy report with Ledare's estimate of the sizes holding a
 /// group, as `_estimated_reports` gives it, the answers that it fills and
 /// the block whose reader reads it.
-fn sized() -> (MatchingReport, Signoff, Block) {
+fn sized() -> (MatchingReport, Pdk, Block) {
     let figure = EstimatedFigure {
         estimate: "estimated_matched_sizes".into(),
         field: "sizes".into(),
@@ -660,11 +711,7 @@ fn sized() -> (MatchingReport, Signoff, Block) {
     });
     found.estimated.push(figure.clone());
     let mut answers = sky130a();
-    let sizes = answers
-        .matching
-        .get_or_insert_default()
-        .sizes
-        .get_or_insert_default();
+    let sizes = answers.matching.sizes.get_or_insert_default();
     sizes.answer = Some(matched_sizes::Answer::LeastMultiple(2.0));
     sizes.guideline = true;
     let block = Block {
@@ -684,7 +731,7 @@ fn sized() -> (MatchingReport, Signoff, Block) {
 /// `taken` takes.
 fn taken_lines(
     report: &MatchingReport,
-    answers: &Signoff,
+    answers: &Pdk,
     block: &Block,
     known: &[&str],
     taken: Taken,
@@ -921,12 +968,7 @@ fn a_stale_override_an_override_without_a_figure_and_the_refusals_order() {
 #[test]
 fn the_structure_that_the_words_decide_is_checked() {
     let (mut found, mut answers, block) = sized();
-    answers
-        .matching
-        .get_or_insert_default()
-        .sizes
-        .get_or_insert_default()
-        .source = "a source of a test's".into();
+    answers.matching.sizes.get_or_insert_default().source = "a source of a test's".into();
     found.groups[0].rules.push(Rule {
         value: 0.6,
         limit: 1.0,

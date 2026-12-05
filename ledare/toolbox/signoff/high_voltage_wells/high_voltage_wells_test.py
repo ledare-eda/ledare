@@ -87,16 +87,16 @@ class MainTest(unittest.TestCase):
         ):
             _run(library.SerializeToString(), package.SerializeToString(), b"\xff")
 
-    def test_the_sign_off_file_before_the_cells(self) -> None:
-        """A sweep's measure loads the PDK's sign-off file before it asks
-        for the cells, as the Python's `measure` loaded its answer first:
-        its refusal, not the missing cells'."""
+    def test_the_pdks_answer_before_the_cells(self) -> None:
+        """A sweep's measure reads the PDK's answer before it asks for the
+        cells, as the Python's `measure` loaded its answer first: its
+        refusal, not the missing cells'."""
         package = circuit_pb2.Package(top="t")
         given = pool.Given("//t", SKY130, package, None, Readings(PoolReadings()), None)
-        refusal = PdkError("the sign-off file is refused")
+        refusal = PdkError("the PDK's answer is refused")
         with (
-            unittest.mock.patch.object(signoff_lib, "load", side_effect=refusal),
-            self.assertRaisesRegex(PdkError, "the sign-off file is refused"),
+            unittest.mock.patch.object(signoff_lib, "answers", side_effect=refusal),
+            self.assertRaisesRegex(PdkError, "the PDK's answer is refused"),
         ):
             high_voltage_wells_program.measure(given)
 
@@ -121,7 +121,7 @@ class MainTest(unittest.TestCase):
         )
         given = pool.Given("//t", SKY130, package, cell, readings, None)
         found = high_voltage_wells_program.measure(given)
-        answer = signoff_lib.load(SKY130).high_voltage_wells
+        answer = signoff_lib.answers(SKY130).high_voltage_wells
         expected = high_voltage_wells_report_pb2.HighVoltageWellsReport(
             cell=package.top,
             pdk="sky130A",

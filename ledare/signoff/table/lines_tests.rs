@@ -3,57 +3,29 @@
 
 //! The table's lines in table.py's order, and the lines that MR 2 ports:
 //! Layout, LVS, Spec without a spec and a hazard that the descriptor
-//! doesn't answer; their order read on each PDK's real catalogue, the
-//! answers of the table's set; and what `Slot::line` does to a family's
-//! line, as table.py's `lines` does.
+//! doesn't answer; their order read on each PDK's real list and the
+//! configurations that its lines quote; and what `Slot::line` does to a
+//! family's line, as table.py's `lines` does.
 
-use std::path::PathBuf;
-
-use buffa::Message;
 use lvs_report_rust_proto::ledare::LvsReport;
-use signoff_rust_proto::ledare::Signoff;
+use signoff_tool_rust_proto::ledare::SignoffToolConfig;
 use spec_report_rust_proto::ledare::{SpecReport, spec_report::Netlist};
 
 use super::*;
 use crate::inputs::ProcessInputs;
+use crate::pool_shared::testing::{configured, pdk_list};
 
-/// A PDK's answers of the table's set, its catalogue's bytes and the
-/// catalogue.
-fn answers(variable: &str) -> (Vec<u8>, Signoff) {
-    let rlocation = std::env::var(variable).expect("set");
-    let path: PathBuf = runfiles::Runfiles::create()
-        .expect("the test's runfiles")
-        .rlocation(&rlocation)
-        .expect("in the runfiles");
-    let filled = signoff_answers_rust_proto::ledare::SignoffAnswers::decode_from_slice(
-        &std::fs::read(path).expect("read"),
-    )
-    .expect("decoded");
-    let catalogue = filled.answers.as_option().cloned().expect("a catalogue");
-    (catalogue.encode_to_vec(), catalogue)
-}
-
-/// A PDK's list of checks (`PdkList`).
-fn pdk_list(variable: &str) -> PdkList {
-    let rlocation = std::env::var(variable).expect("set");
-    let path: PathBuf = runfiles::Runfiles::create()
-        .expect("the test's runfiles")
-        .rlocation(&rlocation)
-        .expect("in the runfiles");
-    PdkList::decode_from_slice(&std::fs::read(path).expect("read")).expect("decoded")
-}
-
-/// A process's inputs on `variable`'s PDK, its every report there.
-fn inputs(variable: &str, list_variable: &str) -> ProcessInputs {
-    let (answers_bytes, answers) = answers(variable);
-    let list = pdk_list(list_variable);
-    let mut found = ProcessInputs {
-        pdk: "pdk".to_string(),
-        list,
-        answers,
-        answers_bytes,
-        ..Default::default()
-    };
+/// A process's inputs on `pdk`, its list and the configurations of its
+/// build, its every report there.
+fn inputs(pdk: &str) -> ProcessInputs {
+    let mut found = configured(
+        pdk,
+        ProcessInputs {
+            pdk: "pdk".to_string(),
+            list: pdk_list(pdk),
+            ..Default::default()
+        },
+    );
     let reports = &mut found.reports;
     reports.drc = Some(Default::default());
     reports.lvs = Some(LvsReport {
@@ -127,7 +99,7 @@ fn named(slots: &[Slot]) -> Vec<String> {
 /// figures, and the spec-held guidelines; the ported ones' families below.
 #[test]
 fn a_blocks_lines_in_order() {
-    let mut on = inputs("SKY130A_ANSWERS", "SKY130A_LIST");
+    let mut on = inputs("sky130A");
     on.descriptor.layout = buffa::MessageField::some(pdk_rust_proto::ledare::LayoutRules {
         relaxed_line_width_percent: Some(10),
         relaxed_step_percent: Some(10),
@@ -229,7 +201,7 @@ fn a_blocks_lines_in_order() {
 fn the_spec_held_guidelines_last() {
     use circuit_rust_proto::ledare::__buffa::oneof::{device::Kind, module::Body};
     use circuit_rust_proto::ledare::{Device, Module, Netlist, Package, PdkResistor, Port, port};
-    let mut on = inputs("GF180MCUD_ANSWERS", "GF180MCUD_LIST");
+    let mut on = inputs("gf180mcuD");
     on.reports.circuit = Some(Package {
         modules: vec![Module {
             name: "top".to_string(),
@@ -259,7 +231,14 @@ fn the_spec_held_guidelines_last() {
         .iter()
         .filter(|s| s.family == Family::SPEC_HELD)
         .collect();
-    assert_eq!(held.len(), on.answers.spec_held_guidelines.len());
+    assert_eq!(
+        held.len(),
+        on.list
+            .checks
+            .iter()
+            .filter(|entry| matches!(entry.kind, Some(CheckKind::SpecHeld(_))))
+            .count()
+    );
     assert!(held.iter().any(|s| s.key == "RESISTOR_SIZE"));
     assert_eq!(found.last().map(|s| s.family), Some(Family::SPEC_HELD));
 }
@@ -269,7 +248,7 @@ fn the_spec_held_guidelines_last() {
 /// Unlisted here, and the Spec line of a block without a spec, all ported.
 #[test]
 fn a_block_without_a_layout_or_a_spec() {
-    let on = inputs("SKY130A_ANSWERS", "SKY130A_LIST");
+    let on = inputs("sky130A");
     let found = slots(&block(false, false), &on).expect("slots");
     assert_eq!(
         found
@@ -296,7 +275,7 @@ fn a_block_without_a_layout_or_a_spec() {
 /// don't name, at its place.
 #[test]
 fn a_report_that_the_block_has_must_be_there() {
-    let mut on = inputs("SKY130A_ANSWERS", "SKY130A_LIST");
+    let mut on = inputs("sky130A");
     on.reports.lvs = None;
     assert_eq!(
         slots(&block(true, true), &on),
@@ -307,7 +286,7 @@ fn a_report_that_the_block_has_must_be_there() {
         slots(&block(true, true), &on),
         Err("no report of drc".to_string())
     );
-    let mut on = inputs("SKY130A_ANSWERS", "SKY130A_LIST");
+    let mut on = inputs("sky130A");
     on.reports.hot_carriers = None;
     assert_eq!(
         slots(&block(true, true), &on),
@@ -443,13 +422,6 @@ fn a_slots_line_marked_or_unlisted() {
 #[test]
 fn an_unanswered_guidelines_line() {
     use list_rust_proto::ledare::CheckEntry;
-    let answers = Signoff {
-        well_bias: buffa::MessageField::some(signoff_rust_proto::ledare::WellBias {
-            guideline: true,
-            ..Default::default()
-        }),
-        ..Default::default()
-    };
     let list = PdkList {
         name: "pdk".to_string(),
         checks: vec![
@@ -470,8 +442,6 @@ fn an_unanswered_guidelines_line() {
     };
     let on = ProcessInputs {
         list,
-        answers_bytes: answers.encode_to_vec(),
-        answers,
         ..Default::default()
     };
     let found = slots(&block(false, false), &on).expect("slots");
@@ -527,7 +497,7 @@ fn the_guideline_step() {
     line.rating = Rating::NOT_OK.into();
     let preferred = as_guideline(
         "preferred_resistor_currents",
-        &Signoff::default(),
+        &SignoffToolConfig::default(),
         line.clone(),
     )
     .expect("a guideline");
@@ -539,7 +509,7 @@ fn the_guideline_step() {
         Slot::line(preferred).listed().map(|l| l.rating.as_known()),
         Some(Some(Rating::NOT_FOLLOWED))
     );
-    let coverage = Signoff {
+    let coverage = SignoffToolConfig {
         contact_coverage: buffa::MessageField::some(signoff_rust_proto::ledare::ContactCoverage {
             guideline: true,
             purposes: vec![rules_rust_proto::drc::PurposeAttribution {
@@ -559,7 +529,8 @@ fn the_guideline_step() {
         "For electrical performance (the drc package's reading)"
     );
     assert!(covered.checked_by.purposes[0].package_reading);
-    let none = as_guideline("contact_coverage", &Signoff::default(), unsaid).expect("a guideline");
+    let none = as_guideline("contact_coverage", &SignoffToolConfig::default(), unsaid)
+        .expect("a guideline");
     assert_eq!(
         (none.basis.as_known(), none.by.as_str()),
         (Some(Basis::GUIDELINE), "")
@@ -572,7 +543,7 @@ fn the_guideline_step() {
 /// states_them`).
 #[test]
 fn gaps_held_equal_follow_the_drops_where_a_cell_states_them() {
-    let mut on = inputs("SKY130A_ANSWERS", "SKY130A_LIST");
+    let mut on = inputs("sky130A");
     let gaps = |on: &ProcessInputs| {
         let found = slots(&block(true, true), on).expect("slots");
         let drops = found
@@ -612,7 +583,7 @@ fn gaps_held_equal_follow_the_drops_where_a_cell_states_them() {
 /// not require a DRC report.
 #[test]
 fn a_list_omitting_hazards_drops_their_lines() {
-    let mut on = inputs("SKY130A_ANSWERS", "SKY130A_LIST");
+    let mut on = inputs("sky130A");
     on.list
         .checks
         .retain(|e| !matches!(e.key.as_str(), "tap_distance" | "routing_over_resistors"));
@@ -646,7 +617,7 @@ fn list_controls_order_title_and_omissions() {
     use list_rust_proto::ledare::{CheckOmission, InvariantOmissions};
     use matching_report_rust_proto::ledare::{MatchingGroup, MatchingReport, MatchingRule};
 
-    let mut on = inputs("SKY130A_ANSWERS", "SKY130A_LIST");
+    let mut on = inputs("sky130A");
     // Swap tap_distance and device_sizes and customize tap_distance's title.
     let tap_idx = on
         .list
@@ -737,19 +708,19 @@ fn list_controls_order_title_and_omissions() {
 fn omitting_antenna_does_not_fail_drc() {
     use drc_report_rust_proto::ledare::{DrcDeck, DrcReport, DrcRule};
 
-    let mut on = inputs("SKY130A_ANSWERS", "SKY130A_LIST");
+    let mut on = inputs("sky130A");
     on.reports.drc = Some(DrcReport {
         cell: "toy".to_string(),
         pdk: "sky130A".to_string(),
         violations: 1,
         decks: vec![
             DrcDeck {
-                kind: catalogue::KLAYOUT_DRC.into(),
+                kind: signoff_configs::KLAYOUT_DRC.into(),
                 deck: "sky130A_mr.drc".to_string(),
                 ..Default::default()
             },
             DrcDeck {
-                kind: catalogue::OWN.into(),
+                kind: signoff_configs::OWN.into(),
                 deck: "own.drc".to_string(),
                 violations: 1,
                 rules: vec![DrcRule {
@@ -808,7 +779,7 @@ fn unimplemented_entries_go_to_folded_section_never_among_findings() {
     use list_rust_proto::ledare::{CheckEntry, UnimplementedCheck};
     use signoff_table_rust_proto::ledare::signoff::table::SignoffTable;
 
-    let mut on = inputs("SKY130A_ANSWERS", "SKY130A_LIST");
+    let mut on = inputs("sky130A");
     on.pdk = "sky130A".to_string();
     let drc = on
         .list
@@ -931,7 +902,7 @@ fn omitting_drc_retains_deck_guidelines_and_matched_cuts_scope() {
     use drc_report_rust_proto::ledare::DrcReport;
     use report_rust_proto::ledare::SignoffReport;
 
-    let mut on = inputs("GF180MCUD_ANSWERS", "GF180MCUD_LIST");
+    let mut on = inputs("gf180mcuD");
     on.pdk = "gf180mcuD".to_string();
     on.list.checks.retain(|e| e.key != "drc");
     on.reports.drc = Some(DrcReport {
@@ -995,7 +966,7 @@ fn deck_guideline_keyed_by_an_unimplemented_entry_emits_no_findings_row() {
     use drc_report_rust_proto::ledare::DrcReport;
     use list_rust_proto::ledare::UnimplementedCheck;
 
-    let mut on = inputs("GF180MCUD_ANSWERS", "GF180MCUD_LIST");
+    let mut on = inputs("gf180mcuD");
     on.pdk = "gf180mcuD".to_string();
     let aging = on
         .list
@@ -1055,7 +1026,7 @@ fn list_titles_and_order_apply_to_voltages_matched_cuts_and_drc() {
     use signoff_table_rust_proto::ledare::signoff::table::SignoffTable;
     use voltages_report_rust_proto::ledare::{VoltageFinding, VoltagesReport};
 
-    let mut on = inputs("GF180MCUD_ANSWERS", "GF180MCUD_LIST");
+    let mut on = inputs("gf180mcuD");
     on.pdk = "gf180mcuD".to_string();
 
     // 1. Rename `voltages` and populate a supply finding so a row is listed.
@@ -1181,24 +1152,19 @@ fn list_titles_and_order_apply_to_voltages_matched_cuts_and_drc() {
 
 /// Finding 5: `PdkList.guideline_matching_rules` drives whether a matching
 /// rule is classified on `Matching` (Rules) or `Matching guidance`
-/// (Guidelines), independently of `Signoff.matching.guideline_rules`.
+/// (Guidelines), independently of `MatchingFigures.guideline_rules`.
 #[test]
 fn list_guideline_matching_rules_drives_matching_split() {
     use listing::{Dict, Entry};
     use matching_report_rust_proto::ledare::{MatchingGroup, MatchingReport, MatchingRule};
     use signoff_table_rust_proto::ledare::signoff::table::SignoffTable;
 
-    // 1. sky130A catalogue has no `matching.guideline_rules`; adding
+    // 1. sky130A's matching figures have no `guideline_rules`; adding
     // `"same well"` to `PdkList.guideline_matching_rules` moves `"same well"`
     // onto `Matching guidance` (`Basis::GUIDELINE`, `Rating::NOT_FOLLOWED`).
-    let mut on = inputs("SKY130A_ANSWERS", "SKY130A_LIST");
+    let mut on = inputs("sky130A");
     on.pdk = "sky130A".to_string();
-    on.answers
-        .matching
-        .get_or_insert_default()
-        .sizes
-        .get_or_insert_default()
-        .guideline = false;
+    on.matching.sizes.get_or_insert_default().guideline = false;
     on.list.guideline_matching_rules = vec!["same well".to_string()];
     on.reports.matching = Some(MatchingReport {
         cell: "toy".to_string(),
@@ -1264,19 +1230,14 @@ fn list_guideline_matching_rules_drives_matching_split() {
     };
     assert_eq!(crate::gate::consistent(&table), Vec::<String>::new());
 
-    // 2. gf180mcuD catalogue lists `"same well"` in `matching.guideline_rules`;
+    // 2. gf180mcuD's matching figures list `"same well"` in `guideline_rules`;
     // clearing `PdkList.guideline_matching_rules` (and non-minimum size /
     // matching guideline omissions) keeps `"same well"` on `Matching` (Rules).
-    let mut gf = inputs("GF180MCUD_ANSWERS", "GF180MCUD_LIST");
+    let mut gf = inputs("gf180mcuD");
     gf.pdk = "gf180mcuD".to_string();
     gf.list.guideline_matching_rules.clear();
     gf.list.invariant_left_out.clear();
-    gf.answers
-        .matching
-        .get_or_insert_default()
-        .sizes
-        .get_or_insert_default()
-        .guideline = false;
+    gf.matching.sizes.get_or_insert_default().guideline = false;
     gf.reports.matching = Some(MatchingReport {
         cell: "toy".to_string(),
         pdk: "gf180mcuD".to_string(),
@@ -1323,7 +1284,7 @@ fn accepted_voltage_guideline_shortfall_is_consistent() {
     use voltages_report_rust_proto::ledare::{VoltageFinding, VoltagesReport};
 
     let make = |basis: CheckBasis| -> ProcessInputs {
-        let mut on = inputs("GF180MCUD_ANSWERS", "GF180MCUD_LIST");
+        let mut on = inputs("gf180mcuD");
         on.pdk = "gf180mcuD".to_string();
         on.list
             .checks
@@ -1426,7 +1387,7 @@ fn unimplemented_entries_never_emit_findings_rows_even_with_failing_reports_or_e
     use signoff_table_rust_proto::ledare::signoff::table::SignoffTable;
     use voltages_report_rust_proto::ledare::VoltagesReport;
 
-    let mut on = inputs("SKY130A_ANSWERS", "SKY130A_LIST");
+    let mut on = inputs("sky130A");
     for entry in &mut on.list.checks {
         if entry.key == "voltages" {
             entry.kind = Some(CheckKind::Unimplemented(Box::new(UnimplementedCheck {

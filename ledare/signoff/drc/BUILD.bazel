@@ -18,6 +18,32 @@ package(
     default_visibility = ["//ledare:internal"],
 )
 
+# The DRC tool's judge-only configuration (judge_config.proto), which
+# `drc_tool`'s `judge` compiles and the judge and the sign-off table read.
+proto_library(
+    name = "judge_config_proto",
+    srcs = ["judge_config.proto"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//ledare/pdk:pdk_proto",
+        "//ledare/pdk:signoff_proto",
+    ],
+)
+
+py_proto_library(
+    name = "judge_config_py_pb2",
+    deps = [":judge_config_proto"],
+)
+
+buffa_rust_library(
+    name = "judge_config_rust_proto",
+    proto = ":judge_config_proto",
+    deps = [
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:signoff_rust_proto",
+    ],
+)
+
 # The rules that a KLayout DRC deck checked, read from its report, which
 # DRC's tests read, apart from what runs the tools (klayout_report.py).
 py_library(

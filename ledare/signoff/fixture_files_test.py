@@ -126,7 +126,7 @@ class PoolTest(unittest.TestCase):
             ("circuit", fixture.circuit.SerializeToString()),
             ("descriptor", fixture.pdk.descriptor.SerializeToString()),
             ("readings", fixture.readings.SerializeToString(deterministic=True)),
-            ("signoff_file", signoff_lib.file_of(fixture.pdk).SerializeToString()),
+            ("signoff_file", signoff_lib.answers(fixture.pdk).SerializeToString()),
         ):
             with self.subTest(part):
                 self.assertEqual(self._written(f"held_sky130A.{part}.binpb"), expected)

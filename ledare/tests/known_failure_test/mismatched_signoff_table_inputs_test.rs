@@ -5,9 +5,9 @@
 //! reads them from the file of arguments that `_signoff_table_arguments`
 //! writes (ledare/ledare.bzl): that the file and the crate agree, every
 //! report of a run of the PDK's list there and decoded, the spec's shards compiled to binary, the
-//! answers of the table's set and the descriptor of the block's process,
-//! KLayout's rules of DRC's files, and what the block lists, with its
-//! reasons whole.
+//! runs' configurations, the matching configuration and the descriptor of
+//! the block's process, KLayout's rules of DRC's files, and what the block
+//! lists, with its reasons whole.
 
 use signoff_table::arguments::read_command;
 use signoff_table::inputs::{read_process, runfiles};
@@ -31,7 +31,15 @@ fn the_crate_reads_the_blocks_inputs() {
         "the estimates of a check's figures"
     );
     assert_eq!(inputs.descriptor.name, process.pdk);
-    assert!(!inputs.answers_bytes.is_empty(), "the catalogue");
+    assert!(
+        !inputs.signoff_tool.unchecked.is_empty(),
+        "the sign-off tool's configuration"
+    );
+    assert!(
+        !inputs.drc_judge.hazards.is_empty(),
+        "the DRC tool's judge configuration"
+    );
+    assert!(inputs.matching.sizes.is_set(), "the matching configuration");
 
     let reports = &inputs.reports;
     let drc = reports.drc.as_ref().expect("DRC's report");

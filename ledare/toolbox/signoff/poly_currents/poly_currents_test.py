@@ -203,7 +203,7 @@ def _answers(pdk: pdk_lib.Pdk) -> check_estimates.Filled[signoff_pb2.Signoff]:
     """`pdk`'s catalogue, filled from Ledare's estimates of the poly checks'
     figures, as their programs fill it."""
     return check_estimates.filled(
-        signoff_lib.load(pdk),
+        signoff_lib.answers(pdk),
         narrow_poly_program.estimated(pdk) + poly_currents_program.estimated(pdk),
     )
 
@@ -253,7 +253,7 @@ def _given(
         if answers is not None:
             records, unmade = pool_program.recorded(answers.fills)
             assert not unmade, unmade
-            own = signoff_lib.load(pdk)
+            own = signoff_lib.answers(pdk)
             path = Path(directory) / "config.binpb"
             path.write_bytes(
                 poly_currents_config_pb2.PolyCurrentsConfig(
@@ -281,7 +281,7 @@ class PartsTest(unittest.TestCase):
         twice the least and 1 mV; sky130A answers both unchecked, and
         Ledare's estimates give each whole, PL.10's figure and 5.3 item 4's
         guideline, its drop the drop's estimate."""
-        own = signoff_lib.load(GF180)
+        own = signoff_lib.answers(GF180)
         self.assertEqual(
             own.narrow_poly.limits.figure.WhichOneof("figure"), "unchecked"
         )
@@ -296,7 +296,7 @@ class PartsTest(unittest.TestCase):
                 self.assertTrue(narrow.guideline)
                 self.assertEqual(narrow.limits.figure.least_width_multiple, 2)
                 self.assertEqual(value_in(narrow.limits.drop.drop, "mV"), 1)
-        sky = signoff_lib.load(SKY130)
+        sky = signoff_lib.answers(SKY130)
         for hazard in (CURRENTS, NARROW):
             self.assertEqual(getattr(sky, hazard).WhichOneof("answer"), "unchecked")
 
@@ -315,7 +315,7 @@ class MeasureTargetTest(unittest.TestCase):
             with self.subTest(hazard=hazard):
                 report = _measured(
                     hazard,
-                    check_estimates.filled(signoff_lib.load(SKY130), []),
+                    check_estimates.filled(signoff_lib.answers(SKY130), []),
                     read=nothing,
                     pdk=SKY130,
                 )
@@ -355,12 +355,12 @@ class MeasureTargetTest(unittest.TestCase):
     def test_a_figure_that_nothing_gives(self) -> None:
         """gf180mcuD's own answer of the width and the drop, without Ledare's
         estimates."""
-        own = check_estimates.filled(signoff_lib.load(GF180), [])
+        own = check_estimates.filled(signoff_lib.answers(GF180), [])
         report = _measured(NARROW, own)
         self.assertEqual(
             report.unchecked,
             "gf180mcuD gives no figure of it: "
-            + signoff_lib.load(GF180).narrow_poly.limits.figure.unchecked.reason,
+            + signoff_lib.answers(GF180).narrow_poly.limits.figure.unchecked.reason,
         )
 
     def test_each_net_s_poly_against_pl_10(self) -> None:

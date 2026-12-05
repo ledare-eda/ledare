@@ -5,7 +5,6 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//ledare:block_info.bzl", "LedareBlockInfo")
-load("//ledare:listing.bzl", "CHECKS")
 load("//ledare:pdk.bzl", "PdkInfo", "PdkSimulatorInfo")
 load("//ledare:pdk_checks.bzl", "PdkCheckProgramInfo", "PdkPoolProgramInfo")
 load("//ledare:signoff_reports.bzl", "LedareReadingsInfo")
@@ -213,7 +212,7 @@ def _pdk_render_runfiles_impl(ctx):
             )
     forbidden = []
     for f in [
-        info.signoff,
+        info.matching,
         info.cell_devices,
         info.model_bins,
         info.root,
@@ -287,51 +286,11 @@ pdk_list_provider_test = analysistest.make(
     },
 )
 
-# Transitional metadata writer for `pdk_lists_agreement_test` (deleted in step
-# 2.18 when `CHECKS` and the catalogue go).
-def _checks_metadata_file_impl(ctx):
-    lines = []
-    for key, spec in sorted(CHECKS.items()):
-        lines.append("check|%s|%d|%d|%d|%s|%d|%d|%d" % (
-            key,
-            1 if spec.figure else 0,
-            1 if spec.layout else 0,
-            1 if spec.opt_out else 0,
-            spec.opt_out_follows,
-            1 if spec.deck else 0,
-            1 if spec.spec else 0,
-            1 if spec.unfinished else 0,
-        ))
-    planned = {}
-    for pdk_name, target in sorted(ctx.attr.pdks.items()):
-        info = target[PdkInfo]
-        for est in info.estimates:
-            if est.plans:
-                planned[est.name] = True
-        lines.append("pdk_estimates|%s|%s" % (pdk_name, ",".join(sorted([e.name for e in info.estimates]))))
-        lines.append("pdk_guideline_matching_rules|%s|%s" % (pdk_name, ",".join(info.guideline_matching_rules)))
-    for name in sorted(planned):
-        lines.append("planned_estimate|" + name)
-    out = ctx.actions.declare_file(ctx.label.name + ".txt")
-    ctx.actions.write(out, "\n".join(lines) + "\n")
-    return [DefaultInfo(files = depset([out]), runfiles = ctx.runfiles(files = [out]))]
-
-checks_metadata_file = rule(
-    implementation = _checks_metadata_file_impl,
-    attrs = {
-        "pdks": attr.string_keyed_label_dict(
-            mandatory = True,
-            providers = [PdkInfo],
-        ),
-    },
-)
-
 # Expected toolbox tool traits: those of the actions that the per-check report
 # targets declared before the sign-off reports ran the tools
 # (`ledare/signoff_reports.bzl`), whose command lines they keep.
 _EXPECTED_POOL_TOOL_TRAITS = {
     "diode_bias": struct(
-        answers_set = "",
         circuit_mode = True,
         config_attr = "expected_diode_bias_config",
         memory_mb = 512,
@@ -344,10 +303,8 @@ _EXPECTED_POOL_TOOL_TRAITS = {
         reads_circuit = True,
         reads_periods = True,
         reads_pools = ["electromigration"],
-        reads_signoff = False,
     ),
     "electromigration": struct(
-        answers_set = "",
         circuit_mode = False,
         config_attr = "expected_electromigration_config",
         estimates_attr = "expected_electromigration_estimates",
@@ -361,10 +318,8 @@ _EXPECTED_POOL_TOOL_TRAITS = {
         reads_circuit = True,
         reads_periods = True,
         reads_pools = ["electromigration"],
-        reads_signoff = False,
     ),
     "high_voltage_wells": struct(
-        answers_set = "",
         circuit_mode = False,
         config_attr = "expected_high_voltage_wells_config",
         memory_mb = 512,
@@ -377,10 +332,8 @@ _EXPECTED_POOL_TOOL_TRAITS = {
         reads_circuit = True,
         reads_periods = True,
         reads_pools = ["electromigration"],
-        reads_signoff = False,
     ),
     "hot_carriers": struct(
-        answers_set = "",
         circuit_mode = True,
         config_attr = "expected_hot_carriers_config",
         memory_mb = 512,
@@ -393,10 +346,8 @@ _EXPECTED_POOL_TOOL_TRAITS = {
         reads_circuit = True,
         reads_periods = False,
         reads_pools = ["electromigration", "channel"],
-        reads_signoff = False,
     ),
     "narrow_poly": struct(
-        answers_set = "",
         circuit_mode = False,
         config_attr = "expected_narrow_poly_config",
         memory_mb = 1024,
@@ -409,10 +360,8 @@ _EXPECTED_POOL_TOOL_TRAITS = {
         reads_circuit = True,
         reads_periods = False,
         reads_pools = ["electromigration"],
-        reads_signoff = False,
     ),
     "poly_currents": struct(
-        answers_set = "",
         circuit_mode = False,
         config_attr = "expected_poly_currents_config",
         memory_mb = 1024,
@@ -425,10 +374,8 @@ _EXPECTED_POOL_TOOL_TRAITS = {
         reads_circuit = True,
         reads_periods = False,
         reads_pools = ["electromigration"],
-        reads_signoff = False,
     ),
     "preferred_resistor_currents": struct(
-        answers_set = "",
         circuit_mode = True,
         config_attr = "expected_preferred_resistor_currents_config",
         memory_mb = 512,
@@ -441,10 +388,8 @@ _EXPECTED_POOL_TOOL_TRAITS = {
         reads_circuit = True,
         reads_periods = True,
         reads_pools = ["electromigration"],
-        reads_signoff = False,
     ),
     "resistor_currents": struct(
-        answers_set = "",
         circuit_mode = True,
         config_attr = "expected_resistor_currents_config",
         memory_mb = 512,
@@ -457,10 +402,8 @@ _EXPECTED_POOL_TOOL_TRAITS = {
         reads_circuit = True,
         reads_periods = True,
         reads_pools = ["electromigration"],
-        reads_signoff = False,
     ),
     "voltages": struct(
-        answers_set = "",
         circuit_mode = True,
         config_attr = "expected_voltages_config",
         memory_mb = 512,
@@ -473,7 +416,6 @@ _EXPECTED_POOL_TOOL_TRAITS = {
         reads_circuit = True,
         reads_periods = True,
         reads_pools = ["electromigration"],
-        reads_signoff = False,
     ),
 }
 
@@ -598,7 +540,7 @@ def _pdk_tools_agreement_errors(ctx, info):
         _check_eq(
             errors,
             "electromigration pool figures",
-            [info.answers["pool"].short_path],
+            [info.descriptor.short_path.removesuffix(".binpb") + "_pool_answers.binpb"],
             [f.short_path for f in em_pool.figures.to_list()],
         )
         _check_executable(
@@ -620,7 +562,7 @@ def _pdk_tools_agreement_errors(ctx, info):
         _check_eq(
             errors,
             "channel pool figures",
-            [info.answers["pool"].short_path],
+            [info.descriptor.short_path.removesuffix(".binpb") + "_pool_answers.binpb"],
             [f.short_path for f in ch_pool.figures.to_list()],
         )
         _check_executable(
@@ -740,8 +682,6 @@ def _pdk_tools_agreement_errors(ctx, info):
             _check_eq(errors, "%s reads_children" % check.key, exp.reads_children, tool.reads_children)
             _check_eq(errors, "%s reads_circuit" % check.key, exp.reads_circuit, tool.reads_circuit)
             _check_eq(errors, "%s reads_periods" % check.key, exp.reads_periods, tool.reads_periods)
-            _check_eq(errors, "%s reads_signoff" % check.key, exp.reads_signoff, tool.reads_signoff)
-            _check_eq(errors, "%s answers_set" % check.key, exp.answers_set, tool.answers_set)
             _check_eq(errors, "%s circuit_mode" % check.key, exp.circuit_mode, tool.circuit_mode)
 
             # Each real PDK's pool tools read the readings of their entry's key.
@@ -771,16 +711,11 @@ def _pdk_tools_agreement_errors(ctx, info):
                     [f.short_path for f in tool.config.to_list()],
                 )
             else:
-                expected_config = []
-                if exp.reads_signoff:
-                    expected_config.append(info.signoff.short_path)
-                if exp.answers_set:
-                    expected_config.append(info.answers[exp.answers_set].short_path)
                 _check_eq(
                     errors,
                     "%s config" % check.key,
-                    sorted(expected_config),
-                    sorted([f.short_path for f in tool.config.to_list()]),
+                    [],
+                    [f.short_path for f in tool.config.to_list()],
                 )
 
     return errors

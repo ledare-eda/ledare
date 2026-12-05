@@ -3,35 +3,17 @@
 
 //! DRC's line and the decked hazards' lines, on table_test.py's cases of
 //! them (LinesTest's of DRC, its listing and its verdict by key), on
-//! sky130A's answers of the table's set, as table_test.py's `_drc` builds
-//! its report.
+//! sky130A's DRC judge configuration and list, as table_test.py's `_drc`
+//! builds its report.
 
 use std::collections::BTreeSet;
-use std::path::PathBuf;
 
 use buffa::Message;
 use drc_proto::drc::Placement;
 use drc_report_rust_proto::ledare::{AntennaViolation, DrcDeck, DrcRule};
 use listing::{Dict, Entry};
-use signoff_rust_proto::ledare::Signoff;
 
 use super::*;
-
-/// sky130A's answers of the table's set: its catalogue's bytes and the
-/// catalogue.
-fn sky130a() -> (Vec<u8>, Signoff) {
-    let rlocation = std::env::var("SKY130A_ANSWERS").expect("set");
-    let path: PathBuf = runfiles::Runfiles::create()
-        .expect("the test's runfiles")
-        .rlocation(&rlocation)
-        .expect("in the runfiles");
-    let filled = signoff_answers_rust_proto::ledare::SignoffAnswers::decode_from_slice(
-        &std::fs::read(path).expect("read"),
-    )
-    .expect("decoded");
-    let catalogue = filled.answers.as_option().cloned().expect("a catalogue");
-    (catalogue.encode_to_vec(), catalogue)
-}
 
 /// The antenna's rules on sky130A, which its own deck reports.
 const ANTENNA: [&str; 13] = [
@@ -48,7 +30,7 @@ fn report(rules: Vec<DrcRule>) -> DrcReport {
         violations,
         decks: vec![
             DrcDeck {
-                kind: catalogue::KLAYOUT_DRC.into(),
+                kind: signoff_configs::KLAYOUT_DRC.into(),
                 deck: "sky130A_mr.drc".into(),
                 options: vec!["feol=true".into(), "beol=true".into()],
                 violations,
@@ -56,7 +38,7 @@ fn report(rules: Vec<DrcRule>) -> DrcReport {
                 ..Default::default()
             },
             DrcDeck {
-                kind: catalogue::OWN.into(),
+                kind: signoff_configs::OWN.into(),
                 deck: "own.drc".into(),
                 rules: ANTENNA
                     .iter()
@@ -107,26 +89,33 @@ fn listed(known: &[&str]) -> Listed {
     }
 }
 
-/// What sky130A's answers say its decks leave out, on the DRC line.
+/// What sky130A's list says its decks leave out, on the DRC line.
 const DENSITY: &str = "Density isn't checked: its rules are a die's, in windows of 700 um, \
                        which fill brings up to their coverage; a block alone can't be held to \
                        them";
 
-/// The DRC line and the antenna's of `report` by what `known` lists.
+/// The DRC line and the antenna's of `report` by what `known` lists, on
+/// sky130A's judge configuration and its list's omissions of `drc`.
 fn lines_of(report: &DrcReport, known: &[&str]) -> (Line, Line) {
-    let (bytes, answers) = sky130a();
-    let catalogue = catalogue::read(&bytes).expect("a catalogue");
-    let decked = catalogue::decked(&catalogue);
-    let hazards = catalogue::hazards(&catalogue);
-    let antenna = hazards
-        .iter()
-        .find(|(hazard, _)| *hazard == "antenna")
-        .and_then(|(_, answer)| answer.as_ref())
-        .expect("sky130A answers the antenna");
+    let judge: judge_config_rust_proto::ledare::DrcJudgeConfig =
+        crate::pool_shared::testing::read("SKY130A_DRC_JUDGE");
+    let decked = signoff_configs::decked(&judge);
+    let antenna = signoff_configs::deck_source(&judge, "antenna").expect("sky130A's antenna");
+    let omissions: Vec<signoff_rust_proto::ledare::Omission> =
+        crate::pool_shared::testing::entry("sky130A", "drc")
+            .left_out
+            .iter()
+            .map(|o| signoff_rust_proto::ledare::Omission {
+                what: o.what.clone(),
+                reason: o.reason.clone(),
+                guideline: o.guideline,
+                ..Default::default()
+            })
+            .collect();
     let listed = listed(known);
     let verdict = drc_verdict(report, &decked, &listed, &[]).expect("a verdict");
     (
-        drc_line(report, &decked, &answers, &listed, &verdict).expect("DRC"),
+        drc_line_with_omissions(report, &decked, &omissions, &listed, &verdict).expect("DRC"),
         deck_line("antenna", antenna, report, &decked, &listed, &verdict).expect("the antenna"),
     )
 }
