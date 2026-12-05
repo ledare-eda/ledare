@@ -555,6 +555,42 @@ layout-tool CLI interface in step 3.1 (today's three programs have distinct
 command lines, and keeping them unchanged avoids reruns until each tool moves
 onto its own configuration).
 
+**A PDK names its simulator: a closed kind whose compile, merge and solve
+programs and model sets the pool rules take from `PdkInfo`
+(proposals/pdk_packages.md, step 4.1).** `ledare_simulator` and
+`PdkSimulatorInfo` (`ledare/pdk_simulator.bzl`, re-exported from
+`ledare/pdk.bzl`) declare a circuit simulator closed by `kind` (`ngspice`),
+carrying `compile`, `merge`, and `solve` executables (`cfg = "exec"`), ordinary
+and mismatch model sets (`models` and `mismatch_models`, keeping the two roles
+distinct), compiled subcircuit cell devices (`cell_devices`, `.txtpb` or
+`.binpb`), `config` (empty until step 4.3b moves simulator configuration out of
+the descriptor), and the PDK's mismatch and stress `ledare_estimate` targets
+(`estimates`, refusing `"signoff"` estimates and duplicates). `ledare_pdk` takes
+an optional `simulator` attribute (`PdkInfo.simulator`) in place of its removed
+`models`, `mismatch_models`, and `cell_devices` attributes: it fills
+`PdkInfo.models`, `PdkInfo.mismatch_models`, `PdkInfo.cell_devices`, and
+`PdkInfo.stress_coefficients` from the simulator so existing readers need not
+change, gathers `simulator.estimates` with `ledare_pdk.estimates` in sorted-name
+order while refusing duplicates across the two, and keeps `PdkInfo.installed`,
+the compiled list file, and both manifests byte-identical. The toolbox package
+`ledare/toolbox/ngspice` provides the `ngspice_simulator` macro (`defs.bzl`) and
+public aliases `:compile`, `:merge`, and `:kernel` pointing at today's targets
+so executable paths, command lines, inputs, outputs, and `actionKey`s remain
+unchanged while `POOL_ATTRS` drops `_kernel` and `_merge` (keeping the
+framework's `_plan`) and `_SPEC_POOL_ATTRS` drops `_compiler`; `_planned`,
+`_merged_stage`, and `_compiled` read `pdk_info.simulator`, active pools on a
+PDK without `simulator` fail at analysis naming the PDK (while unlisted layout
+pools still declare zero actions), and `_sharing_round` keeps its own `kernel`
+attribute. Each PDK exposes a public `:ngspice` target so downstream custom PDKs
+can reuse it. *Rejected:* keeping private fixed simulator attributes on the pool
+rules (couples the framework to toolbox targets and prevents a PDK from naming
+its own simulator); Bazel toolchain resolution (`proposals/pdk_packages.md`,
+decision 1: `ledare_pdk` returning `PdkInfo` supports per-target multi-PDK
+builds without global flags); defining an open simulator interface in step 4.1
+(keeping today's closed `ngspice` interface and command lines avoids simulation
+reruns while the framework switches onto `PdkInfo.simulator` ahead of moving the
+programs in steps 4.2 and 4.3a).
+
 **DRC, LVS and extraction depend on the PDK's files that their tools read, not
 on the PDK's whole tree, nor on Ledare's copies of its models.** DRC reads the
 package's deck configuration and, of the PDK's files, KLayout's decks and

@@ -6,10 +6,10 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//ledare:block_info.bzl", "LedareBlockInfo")
 load("//ledare:listing.bzl", "CHECKS")
-load("//ledare:pdk.bzl", "PdkInfo")
+load("//ledare:pdk.bzl", "PdkInfo", "PdkSimulatorInfo")
 load("//ledare:pdk_checks.bzl", "PdkPoolProgramInfo")
 load("//ledare:signoff_reports.bzl", "LedareReadingsInfo")
-load("//ledare/spec:simulation.bzl", "SimulationsInfo")
+load("//ledare/spec:simulation.bzl", "SimulationsInfo", "sessions_info_for_tests")
 
 def _pdk_validation_wired_impl(ctx):
     env = analysistest.begin(ctx)
@@ -1256,3 +1256,156 @@ fixture_pool_program = rule(
     },
     executable = True,
 )
+
+def _canonical_label_name(label):
+    return "//%s:%s" % (label.package, label.name) if not label.repo_name else str(label)
+
+def _pdk_simulator_agreement_impl(ctx):
+    env = analysistest.begin(ctx)
+    target = analysistest.target_under_test(env)
+    info = target[PdkInfo]
+    errors = []
+
+    if info.simulator == None:
+        errors.append("PdkInfo.simulator must be set")
+    else:
+        sim = info.simulator
+        _check_eq(errors, "simulator.kind", "ngspice", sim.kind)
+        _check_exec_executable(errors, "simulator.compile", sim.compile, ctx.executable._expected_compile)
+        _check_exec_executable(errors, "simulator.merge", sim.merge, ctx.executable._expected_merge)
+        _check_exec_executable(errors, "simulator.solve", sim.solve, ctx.executable._expected_solve)
+        _check_eq(errors, "simulator.models", ctx.file.expected_models.short_path, sim.models.short_path if sim.models else None)
+        _check_eq(errors, "PdkInfo.models", sim.models, info.models)
+        _check_eq(errors, "simulator.mismatch_models", ctx.file.expected_mismatch_models.short_path, sim.mismatch_models.short_path if sim.mismatch_models else None)
+        _check_eq(errors, "PdkInfo.mismatch_models", sim.mismatch_models, info.mismatch_models)
+        _check_eq(errors, "simulator.cell_devices", ctx.file.expected_cell_devices.short_path, sim.cell_devices.short_path if sim.cell_devices else None)
+        _check_eq(errors, "PdkInfo.cell_devices", sim.cell_devices, info.cell_devices)
+        _check_eq(errors, "simulator.config", [], [f.short_path for f in sim.config.to_list()])
+        _check_eq(errors, "simulator.estimates", sorted(ctx.attr.expected_simulator_estimates), [e.name for e in sim.estimates])
+        _check_eq(errors, "PdkInfo.estimates", sorted(ctx.attr.expected_all_estimates), [e.name for e in info.estimates])
+        _check_eq(errors, "PdkInfo.stress_coefficients", sorted(ctx.attr.expected_stress_estimates), sorted(info.stress_coefficients.keys()))
+
+        installed_by_label = {entry.label: [f.short_path for f in entry.files.to_list()] for entry in info.installed}
+        models_key = _canonical_label_name(ctx.attr.expected_models.label)
+        mismatch_key = _canonical_label_name(ctx.attr.expected_mismatch_models.label)
+        _check_eq(errors, "installed[models]", [ctx.file.expected_models.short_path], installed_by_label.get(models_key))
+        _check_eq(errors, "installed[mismatch_models]", [ctx.file.expected_mismatch_models.short_path], installed_by_label.get(mismatch_key))
+
+    asserts.equals(env, [], errors, "simulator agreement errors:\n" + "\n".join(errors))
+    return analysistest.end(env)
+
+pdk_simulator_agreement_test = analysistest.make(
+    _pdk_simulator_agreement_impl,
+    attrs = {
+        "expected_all_estimates": attr.string_list(mandatory = True),
+        "expected_cell_devices": attr.label(allow_single_file = True, mandatory = True),
+        "expected_mismatch_models": attr.label(allow_single_file = True, mandatory = True),
+        "expected_models": attr.label(allow_single_file = True, mandatory = True),
+        "expected_simulator_estimates": attr.string_list(mandatory = True),
+        "expected_stress_estimates": attr.string_list(mandatory = True),
+        "_expected_compile": attr.label(
+            cfg = "exec",
+            default = "//ledare/toolbox/ngspice:compile",
+            executable = True,
+        ),
+        "_expected_merge": attr.label(
+            cfg = "exec",
+            default = "//ledare/toolbox/ngspice:merge",
+            executable = True,
+        ),
+        "_expected_solve": attr.label(
+            cfg = "exec",
+            default = "//ledare/toolbox/ngspice:kernel",
+            executable = True,
+        ),
+    },
+)
+
+def _simulator_pool_action_impl(ctx):
+    env = analysistest.begin(ctx)
+    actions = analysistest.target_actions(env)
+    if ctx.attr.expected_merge != None:
+        merges = [a for a in actions if a.mnemonic == "LedareMerge"]
+        asserts.equals(env, 1, len(merges), "expected one LedareMerge action, got %d" % len(merges))
+        if merges:
+            asserts.equals(
+                env,
+                ctx.executable.expected_merge.path,
+                merges[0].argv[0],
+                "LedareMerge should execute %s" % ctx.executable.expected_merge.path,
+            )
+    if ctx.attr.expected_compile != None:
+        compiles = [a for a in actions if a.mnemonic == "LedareMeasurementCompile"]
+        asserts.true(env, len(compiles) >= 1, "expected at least one LedareMeasurementCompile action")
+        for action in compiles:
+            asserts.equals(
+                env,
+                ctx.executable.expected_compile.path,
+                action.argv[1],
+                "LedareMeasurementCompile should invoke %s" % ctx.executable.expected_compile.path,
+            )
+            inputs = {f.short_path: True for f in action.inputs.to_list()}
+            asserts.true(
+                env,
+                ctx.executable.expected_compile.short_path in inputs,
+                "LedareMeasurementCompile inputs should include %s" % ctx.executable.expected_compile.short_path,
+            )
+            if ctx.file.expected_cell_devices != None:
+                expected_flag = "--cell-devices=" + ctx.file.expected_cell_devices.path
+                asserts.true(
+                    env,
+                    expected_flag in action.argv,
+                    "LedareMeasurementCompile argv %s should contain %s" % (action.argv, expected_flag),
+                )
+                asserts.true(
+                    env,
+                    ctx.file.expected_cell_devices.short_path in inputs,
+                    "LedareMeasurementCompile inputs should include %s" % ctx.file.expected_cell_devices.short_path,
+                )
+    if ctx.attr.expected_dut_args:
+        duts = [a for a in actions if a.mnemonic == "LedareBlockUnderTest"]
+        asserts.equals(env, 1, len(duts), "expected one LedareBlockUnderTest action, got %d" % len(duts))
+        if duts:
+            for arg in ctx.attr.expected_dut_args:
+                asserts.true(
+                    env,
+                    arg in duts[0].argv,
+                    "LedareBlockUnderTest argv %s should contain %s" % (duts[0].argv, arg),
+                )
+    if ctx.attr.expected_solve != None:
+        target = analysistest.target_under_test(env)
+        sessions = target[sessions_info_for_tests]
+        errors = []
+        _check_exec_executable(errors, "sessions.kernel", sessions.kernel, ctx.executable.expected_solve)
+        if ctx.file.expected_models != None:
+            _check_eq(errors, "sessions.models", ctx.file.expected_models.short_path, sessions.models.short_path if sessions.models else None)
+        if ctx.file.expected_mismatch_models != None:
+            _check_eq(errors, "sessions.mismatch_models", ctx.file.expected_mismatch_models.short_path, sessions.mismatch_models.short_path if sessions.mismatch_models else None)
+        asserts.equals(env, [], errors, "sessions wiring errors:\n" + "\n".join(errors))
+    return analysistest.end(env)
+
+simulator_pool_action_test = analysistest.make(
+    _simulator_pool_action_impl,
+    attrs = {
+        "expected_cell_devices": attr.label(allow_single_file = True),
+        "expected_compile": attr.label(cfg = "exec", executable = True),
+        "expected_dut_args": attr.string_list(),
+        "expected_merge": attr.label(cfg = "exec", executable = True),
+        "expected_mismatch_models": attr.label(allow_single_file = True),
+        "expected_models": attr.label(allow_single_file = True),
+        "expected_solve": attr.label(cfg = "exec", executable = True),
+    },
+)
+
+def _simulator_txtpb_compiled_impl(ctx):
+    env = analysistest.begin(ctx)
+    target = analysistest.target_under_test(env)
+    sim = target[PdkSimulatorInfo]
+    asserts.true(env, sim.cell_devices != None, "cell_devices must be set")
+    if sim.cell_devices != None:
+        asserts.equals(env, "binpb", sim.cell_devices.extension, "txtpb cell_devices must compile to .binpb")
+        writers = [a for a in analysistest.target_actions(env) if sim.cell_devices in a.outputs.to_list()]
+        asserts.equals(env, 1, len(writers), "expected one action compiling cell_devices")
+    return analysistest.end(env)
+
+simulator_txtpb_compiled_test = analysistest.make(_simulator_txtpb_compiled_impl)

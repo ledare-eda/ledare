@@ -1640,17 +1640,20 @@ keeping the word (two meanings in one repository); renaming the Python's names
 at once (churn in code that step 8 deleted).
 
 **A solver action runs the kernel alone, a Rust program, which `kernel.execute`
-runs too.** Every solver action's key holds the kernel's closure, and since
-sessions are keyed by their requests no pool's or stage's path ("A solver
-session is keyed by its request, ..."), so a change to any of it reruns every
-simulation of every block (about 28 CPU-hours at commit 22a235d3c): the kernel's
-binary (ledare/sim/solver, `kernel`), which links the code that prost generates
-from session.proto, prost, sha2, the writer of plots' Arrow files
-(`waveforms_write`, ledare/sim/waveforms) and the 25 crates of `@arrow_crates`
-that it links, and rules_rust's runfiles library, so that an edit of its Rust,
-of the writer or of session.proto (even of a comment, which prost writes into
-its code), or an upgrade of rustc, rules_rust, rules_rust_prost's prost, sha2 or
-arrow-rs, changes its bytes; and ngspice, its launcher and its init file.
+runs too.** Every solver action runs the PDK simulator's solve program
+(`PdkInfo.simulator.solve`, defaulting via `//ledare/toolbox/ngspice:kernel` to
+`//ledare/sim/solver:kernel`; pdks_and_tools.md, "A PDK names its simulator:
+..."). Every solver action's key holds the kernel's closure, and since sessions
+are keyed by their requests no pool's or stage's path ("A solver session is
+keyed by its request, ..."), so a change to any of it reruns every simulation of
+every block (about 28 CPU-hours at commit 22a235d3c): the kernel's binary
+(ledare/sim/solver, `kernel`), which links the code that prost generates from
+session.proto, prost, sha2, the writer of plots' Arrow files (`waveforms_write`,
+ledare/sim/waveforms) and the 25 crates of `@arrow_crates` that it links, and
+rules_rust's runfiles library, so that an edit of its Rust, of the writer or of
+session.proto (even of a comment, which prost writes into its code), or an
+upgrade of rustc, rules_rust, rules_rust_prost's prost, sha2 or arrow-rs,
+changes its bytes; and ngspice, its launcher and its init file.
 `//ledare/sim:kernel_closure_test` pins the kernel's files and its runfiles'
 repositories (what the binary links is in its bytes, not its runfiles, so no
 test can list it). No Python is in it, so that an upgrade of Python,
@@ -1860,35 +1863,37 @@ not the pool, its stage, its block, its package or the configuration that names
 the stage. A session that one pool simulated is then a disk or remote cache hit,
 or deduplicated in flight, for every pool, stage, block and branch that asks for
 it (the lead's decision 6 of proposals/done/bazel_sweeps.md, its Decision 1,
-option B). The kernel and the copies of the models reach the solver target from
-the round, which its pool's rule gives them (`_SessionsInfo`), in the build's
-configuration, so that no round's setting reaches the exec configuration that
-builds the kernel, which a Starlark flag otherwise does, and the kernel, the
-models and the solver target's other inputs are built once (the lead's decision
-7, the effect of the forwarding rules that it chose, without a target of their
-own). The pool's later rounds, its readers and its reports read each stage's
-results where the solver target wrote them, in the configuration of the stage's
-round, through `<pool>_results_<n>`, which also removes their stale results
-("Stale results are removed ..."); the pool keeps its name and every other path,
-so its first round's actions kept their keys when the solver moved. An aspect
-that follows every attribute visits the solver target in each round's
-configuration, so what such an aspect depends on itself is entered with `which`
-reset: the inventory of judging libraries, which `no_judging_test`'s aspect
-reads, configured the judging libraries' dependencies again in each round's
-configuration, 179,273 targets for the inverter's package where main configured
-69,977, and the whole repository's analysis ran out of a 15.5 GB heap, where
-with it the repository analyses with 710 MB retained, 69 MB more than before.
-The two lines are a project's choice (project_template/.bazelrc carries them
-commented out, as they act on the project's own actions that opt into path
-mapping too): without them a session is keyed by its round's configuration,
-correct, and simulated again in each pool and stage that asks for it. Path
-mapping needs a sandboxed or remote spawn (`--spawn_strategy=local` fails a
-`LedareSimulate`), and the flag is experimental:
-//ledare/sim/sessions/sharing_test, in `bazel test //...`, holds that two pools'
-sessions of one request, at stage 0 and at stage 1, have one key where the build
-maps paths, by a stand-in for the kernel that writes its command line,
-environment and inputs, that two requests that differ by a byte don't, and that
-without path mapping each round's has its own; so an upgrade of Bazel that
+option B). The PDK's solve program (`PdkInfo.simulator.solve`) and its two model
+sets (`PdkInfo.simulator.models` and `mismatch_models`, keeping the ordinary and
+mismatch roles separate) reach the solver target from the round, which its
+pool's rule reads from `PdkInfo.simulator` (`_SessionsInfo`), in the round's
+`sessions_reset` build configuration, so that no round's setting reaches the
+exec configuration that builds the solve program, which a Starlark flag
+otherwise does, and the solve program, the models and the solver target's other
+inputs are built once (the lead's decision 7, the effect of the forwarding rules
+that it chose, without a target of their own). The pool's later rounds, its
+readers and its reports read each stage's results where the solver target wrote
+them, in the configuration of the stage's round, through `<pool>_results_<n>`,
+which also removes their stale results ("Stale results are removed ..."); the
+pool keeps its name and every other path, so its first round's actions kept
+their keys when the solver moved. An aspect that follows every attribute visits
+the solver target in each round's configuration, so what such an aspect depends
+on itself is entered with `which` reset: the inventory of judging libraries,
+which `no_judging_test`'s aspect reads, configured the judging libraries'
+dependencies again in each round's configuration, 179,273 targets for the
+inverter's package where main configured 69,977, and the whole repository's
+analysis ran out of a 15.5 GB heap, where with it the repository analyses with
+710 MB retained, 69 MB more than before. The two lines are a project's choice
+(project_template/.bazelrc carries them commented out, as they act on the
+project's own actions that opt into path mapping too): without them a session is
+keyed by its round's configuration, correct, and simulated again in each pool
+and stage that asks for it. Path mapping needs a sandboxed or remote spawn
+(`--spawn_strategy=local` fails a `LedareSimulate`), and the flag is
+experimental: //ledare/sim/sessions/sharing_test, in `bazel test //...`, holds
+that two pools' sessions of one request, at stage 0 and at stage 1, have one key
+where the build maps paths, by a stand-in for the kernel that writes its command
+line, environment and inputs, that two requests that differ by a byte don't, and
+that without path mapping each round's has its own; so an upgrade of Bazel that
 changes path mapping fails it. *Rejected:* remote cache key scrubbing (an
 output's path stays in the key, and scrubbed actions never execute remotely);
 one store of every pool's stage `n` (every pool's stage waits for every other's

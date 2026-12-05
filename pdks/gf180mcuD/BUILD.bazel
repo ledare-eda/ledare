@@ -16,6 +16,7 @@ load("//ledare/pdk:models.bzl", "pdk_models")
 load("//ledare/toolbox/extraction:defs.bzl", "magic_extraction")
 load("//ledare/toolbox/fill:defs.bzl", "pdk_fill")
 load("//ledare/toolbox/lvs:defs.bzl", "netgen_lvs")
+load("//ledare/toolbox/ngspice:defs.bzl", "ngspice_simulator")
 load(
     "//ledare/toolbox/signoff:tools.bzl",
     "channel_pool",
@@ -260,6 +261,18 @@ ledare_estimate(
 
 _ESTIMATE_TARGETS = [":" + name for name in _ESTIMATES]
 
+_SIMULATOR_ESTIMATE_TARGETS = [
+    ":" + name
+    for name, fills in _ESTIMATES.items()
+    if fills in ("mismatch", "stress")
+]
+
+_SIGNOFF_ESTIMATE_TARGETS = [
+    ":" + name
+    for name, fills in _ESTIMATES.items()
+    if fills == "signoff"
+]
+
 [
     pdk_models(
         name = "gf180mcuD" + suffix,
@@ -287,6 +300,14 @@ pdk_model_bins(
     name = "gf180mcuD_model_bins_binpb",
     out = "gf180mcuD_model_bins.binpb",
     descriptor = ":gf180mcuD_descriptor_binpb",
+    models = ":gf180mcuD_models",
+)
+
+ngspice_simulator(
+    name = "ngspice",
+    cell_devices = ":gf180mcuD_cell_devices_binpb",
+    estimates = _SIMULATOR_ESTIMATE_TARGETS,
+    mismatch_models = ":gf180mcuD_mismatch_models",
     models = ":gf180mcuD_models",
 )
 
@@ -717,7 +738,6 @@ ledare_pdk(
         key: ":gf180mcuD_%s_answers" % key
         for key in ANSWERS
     },
-    cell_devices = ":gf180mcuD_cell_devices_binpb",
     # Sign-off table line order: DRC, each hazard in Signoff field order, then
     # spec-held guidelines.
     checks = [
@@ -755,7 +775,7 @@ ledare_pdk(
         ":resistor_size_for_accuracy",
     ],
     descriptor = ":gf180mcuD_descriptor_binpb",
-    estimates = _ESTIMATE_TARGETS,
+    estimates = _SIGNOFF_ESTIMATE_TARGETS,
     extraction = ":extraction",
     fill = ":fill",
     guideline_matching_rules = [
@@ -771,15 +791,14 @@ ledare_pdk(
         "MP.3, MP.4, MP.7, MP.8 and MP.10": "state no threshold: the distance, the compactness, the reach of a strip's or a plate's dummies, the gate and the current direction, the interdigitation, the common centroid and no unrelated conductors, other nets' metal, poly or diffusion over or under 1 % of a gate's, a strip's or a plate's area, hold them, to tolerances of Ledare's own",
         "MP.6": "states no threshold: the same wiring, from moderate up, holds each member's wiring's resistance per unit to the nets that the members share to 10 %, and the symmetry test's mirrored parasitics, drops and coupling, where declared, of transistors, resistors and capacitors, what the wiring does, to tolerances of Ledare's own",
     },
-    mismatch_models = ":gf180mcuD_mismatch_models",
     model_bins = ":gf180mcuD_model_bins_binpb",
-    models = ":gf180mcuD_models",
     pools = [
         ":electromigration_pool",
         ":channel_pool",
     ],
     root = "@gf180mcu//:PDK_ROOT",
     signoff = ":gf180mcuD_signoff_binpb",
+    simulator = ":ngspice",
 )
 
 ledare_pdk_render(
