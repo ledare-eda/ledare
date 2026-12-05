@@ -410,25 +410,29 @@ follower = fixture(
 
 A fixture has no switch and no dependent source among its elements. Only the
 block under test and a `driver(...)`'s gates change their conductance with a
-voltage, only an independent source follows a waveform, and no element's value
-is a function of a net's voltage or of time. So a fixture can't hold a neighbour
-of the block that switches or decides, as a sampling switch that opens, or a
-comparator and a DAC around a logic block. Two forms stand in for one, each with
-limits:
+voltage, and only an independent source follows a waveform
+([below](#a-sources-waveform)): no other element's value is a function of a
+net's voltage or of time. So a fixture can't hold a neighbour of the block that
+switches or decides, as a sampling switch that opens, or a comparator and a DAC
+around a logic block. Two forms stand in for one, each with limits:
 
 - **A node that is driven, then left to itself:** a resistor whose value is a
   parameter of its fixture, measured once at the switch's on resistance and once
   at a large resistance, `testbench(sampled, resistance = q("1 kohm"))` and
   `testbench(sampled, resistance = q("100e6 ohm"))`. The large resistor is no
   open circuit. It gives the node a path at DC, and in the transient it still
-  carries a current, which moves the node toward the resistor's other end with
-  the time constant of the resistor and the node's capacitance: 100 megohm and 2
-  pF bring back 0.5 % of a difference in a microsecond. Choose the resistance
-  from the droop that the measurement allows. Where the block gives the node a
-  DC path of its own, as a transistor's junction does, the node's level at DC is
-  the two paths' divider, so read it at the operating point. Neither run
-  simulates the moment of opening, and the open run starts from its own
-  operating point, not from the state in which the other run ends.
+  carries a current. Where a source holds the resistor's other end and nothing
+  else at the node carries a current, the node moves toward that end with the
+  time constant of the resistor and the node's capacitance: 100 megohm and 2 pF
+  bring back 0.5 % of a difference in a microsecond, and the resistance is
+  chosen from the droop that the measurement allows. Where the block gives the
+  node a path of its own, as a transistor's junction does, neither figure holds.
+  The node's level at DC is where the currents into it balance, and the node
+  returns to that level at the rate of the path's conductance there, which can
+  be far faster than the resistor's. So read the node's level at the operating
+  point, and its droop from a transient in which nothing else moves the node.
+  Neither run simulates the moment of opening, and the open run starts from its
+  own operating point, not from the state in which the other run ends.
 - **A loop through a neighbour:** a type of the block's own drives the
   independent source on the block's input, with `drive(...)`
   ([measurement_types.md](measurement_types.md), "Drives"), with the decisions
