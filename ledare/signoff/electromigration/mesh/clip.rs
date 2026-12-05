@@ -32,21 +32,6 @@ pub(crate) struct ClippedMesh {
     pub(crate) y_line_faces: BTreeMap<LineKey, Vec<usize>>,
 }
 
-/// Python's `math.ceil` semantics for subdivision counts.
-pub(crate) fn ceil_count(value: f64) -> Result<f64, Raised> {
-    if value.is_nan() {
-        Err(Raised::Value(
-            "cannot convert float NaN to integer".to_string(),
-        ))
-    } else if value.is_infinite() {
-        Err(Raised::Overflow(
-            "cannot convert float infinity to integer".to_string(),
-        ))
-    } else {
-        Ok(value.ceil())
-    }
-}
-
 /// Exact aspect-ratio subdivision count `ceil(long_s / (aspect * short_s))`
 /// when `long_s > aspect * short_s` (else `1`), using exact `U384` arithmetic
 /// over the exact IEEE-754 binary rational value of `aspect` so lengths past
@@ -90,7 +75,7 @@ fn exact_divisions(long_s: U384, short_s: U384, aspect: f64) -> Result<CellCount
         }
     } else {
         let k = (-exp) as u32;
-        if long_s.bit_len().saturating_add(k) < 383 {
+        if long_s.bit_len().saturating_add(k) <= 384 {
             let num = long_s.shl(k);
             if num <= denom_base {
                 Ok(CellCount::Exact(U384::ONE))
@@ -98,14 +83,18 @@ fn exact_divisions(long_s: U384, short_s: U384, aspect: f64) -> Result<CellCount
                 Ok(CellCount::Exact(num.div_ceil(denom_base)))
             }
         } else {
-            let ratio = (long_s.to_f64() / short_s.to_f64()) / aspect;
-            let _ = ceil_count(ratio)?;
-            // `long_s >= 2^(L - 1)` and `denom_base < 2^D`, so
-            // `ceil(long_s * 2^k / denom_base) > 2^(L + k - D - 1)` (>= 2^192).
-            let lb_exp = long_s
-                .bit_len()
-                .saturating_add(k)
-                .saturating_sub(denom_base.bit_len().saturating_add(1));
+            // Exact integer lower bound: `long_s >= 2^(L - 1)` and
+            // `denom_base <= 2^D - 1` (tightened to `2^(D - 1)` when
+            // `denom_base` is an exact power of two).
+            let d_bits = denom_base.bit_len();
+            let lb_exp = if denom_base == U384::ONE.shl(d_bits - 1) {
+                long_s.bit_len().saturating_add(k).saturating_sub(d_bits)
+            } else {
+                long_s
+                    .bit_len()
+                    .saturating_add(k)
+                    .saturating_sub(d_bits.saturating_add(1))
+            };
             Ok(CellCount::at_least_pow2(lb_exp))
         }
     }
@@ -1373,6 +1362,7 @@ fn emit_cells(
     kept: &[KeptSubRect],
     total_cells: usize,
     space: &CoordSpace,
+    check_world_edges: bool,
 ) -> Result<(Vec<[f64; 4]>, Vec<LocalCell>), Raised> {
     let mut world_cells = Vec::with_capacity(total_cells);
     let mut local_cells = Vec::with_capacity(total_cells);
@@ -1391,7 +1381,12 @@ fn emit_cells(
                     t,
                     q: sr.q,
                 };
-                world_cells.push(lc.to_world_f64_checked(space)?);
+                let world_box = if check_world_edges {
+                    lc.to_world_f64_checked(space)?
+                } else {
+                    lc.to_world_f64_unchecked(space)
+                };
+                world_cells.push(world_box);
                 local_cells.push(lc);
             }
         }
@@ -1624,9 +1619,17 @@ pub(crate) fn clip_and_build_mesh(
     features: &PieceFeatures,
     most: usize,
     record_sections: bool,
+    check_world_edges: bool,
 ) -> Result<ClippedMesh, MeshError> {
     let mut work_left = MOST_CLIP_WORK;
-    clip_and_build_mesh_with_work(qt, features, most, record_sections, &mut work_left)
+    clip_and_build_mesh_inner(
+        qt,
+        features,
+        most,
+        record_sections,
+        check_world_edges,
+        &mut work_left,
+    )
 }
 
 pub(crate) fn mesh_emission_work_cost(total_cells: usize, subrects: usize) -> usize {
@@ -1639,11 +1642,23 @@ pub(crate) fn mesh_emission_work_cost(total_cells: usize, subrects: usize) -> us
         .saturating_add(sort_step_cost(subrects).saturating_mul(2))
 }
 
+#[cfg(test)]
 pub(crate) fn clip_and_build_mesh_with_work(
     qt: &BuiltQuadtree,
     features: &PieceFeatures,
     most: usize,
     record_sections: bool,
+    work_left: &mut usize,
+) -> Result<ClippedMesh, MeshError> {
+    clip_and_build_mesh_inner(qt, features, most, record_sections, false, work_left)
+}
+
+fn clip_and_build_mesh_inner(
+    qt: &BuiltQuadtree,
+    features: &PieceFeatures,
+    most: usize,
+    record_sections: bool,
+    check_world_edges: bool,
     work_left: &mut usize,
 ) -> Result<ClippedMesh, MeshError> {
     let (kept, total_cells) = collect_kept_subrects(qt, features, most, work_left)?;
@@ -1653,7 +1668,7 @@ pub(crate) fn clip_and_build_mesh_with_work(
         features,
     )?;
     let (world_cells, local_cells) =
-        emit_cells(&kept, total_cells, &qt.space).map_err(MeshError::Raised)?;
+        emit_cells(&kept, total_cells, &qt.space, check_world_edges).map_err(MeshError::Raised)?;
     let cell_bvh = LocalCellBvh::build(&local_cells, &qt.space);
     let mut mesh = Mesh {
         origin: qt.space.origin,

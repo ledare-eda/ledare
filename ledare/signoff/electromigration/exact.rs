@@ -51,14 +51,6 @@ impl U384 {
         0
     }
 
-    pub(crate) fn to_f64(self) -> f64 {
-        let mut out = 0.0f64;
-        for &limb in self.0.iter().rev() {
-            out = out * ((1u128 << 64) as f64) + limb as f64;
-        }
-        out
-    }
-
     pub(crate) fn add(self, other: Self) -> Self {
         let mut out = [0u64; 6];
         let mut carry = 0u128;

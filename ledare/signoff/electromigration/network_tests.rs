@@ -646,12 +646,24 @@ fn a_negative_aspect_is_refused() {
     assert!(matches!(found, Err(Raised::Value(_))));
 }
 
-/// A piece whose world cell edges collapse to one float is refused with
-/// `Overflow` rather than emitting degenerate zero-width cells.
+/// Standalone `meshed` refuses world-`f64` collapsed cell edges past `2^53`
+/// with `Overflow`, while electrical `networks` stays in exact piece-local
+/// coordinates and builds identically to the origin-translated wire.
 #[test]
 fn a_piece_of_no_cell_raises_an_index_error() {
     let at = 1i64 << 60;
-    let found = networks(
+    let standalone = meshed(
+        &[rect(at, 0, at + 4, 1000)],
+        MeshSize::int(1_000_000_000),
+        MESH_ASPECT,
+        &[],
+        MOST_CELLS,
+    );
+    assert!(
+        matches!(standalone, Err(Raised::Overflow(ref msg)) if msg.contains("fall or collapse")),
+        "{standalone:?}"
+    );
+    let shifted = networks(
         &cell(
             vec![shape("m1", rect(at, 0, at + 4, 1000), "a")],
             Vec::new(),
@@ -660,11 +672,20 @@ fn a_piece_of_no_cell_raises_an_index_error() {
         MeshSize::int(1_000_000_000),
         MESH_ASPECT,
         None,
-    );
-    assert!(
-        matches!(found, Err(Raised::Overflow(ref msg)) if msg.contains("fall or collapse")),
-        "{found:?}"
-    );
+    )
+    .expect("exact piece-local network succeeds at 2^60");
+    let origin = networks(
+        &cell(vec![shape("m1", rect(0, 0, 4, 1000), "a")], Vec::new()),
+        &rules(),
+        MeshSize::int(1_000_000_000),
+        MESH_ASPECT,
+        None,
+    )
+    .expect("origin network");
+    assert_eq!(shifted[0].a, origin[0].a);
+    assert_eq!(shifted[0].b, origin[0].b);
+    assert_eq!(shifted[0].face_factor, origin[0].face_factor);
+    assert_eq!(shifted[0].sections.len(), origin[0].sections.len());
 }
 
 /// A cut grown by its space past 64 bits raises `Rect.grown`'s
@@ -3587,5 +3608,214 @@ fn layer_feature_assignment_bvh_charges_build_before_allocating() {
     assert!(
         matches!(res_zero_query, Err(Raised::Memory(_))),
         "build_cost alone leaves 0 visits for the face query and must refuse"
+    );
+}
+
+/// Reflecting an electrical network across `x = 2^53` must not cause one
+/// orientation to fail with world-`f64` cell-edge collapse while the other
+/// succeeds, even when standalone `meshed` refuses the collapsed world cell.
+#[test]
+fn reflected_electrical_networks_past_2_to_53_build_identically() {
+    let t: i64 = 1i64 << 53;
+    let bar = rect(t - 4, 0, t + 4, 2);
+    let tab_right = rect(t, 2, t + 1, 3);
+    let tab_left = rect(t - 1, 2, t, 3);
+
+    // Standalone `meshed` still rejects the collapsed `[T, T+1]` world cell.
+    assert!(matches!(
+        meshed(&[bar, tab_right], MeshSize::Unbounded, f64::INFINITY, &[], MOST_CELLS),
+        Err(Raised::Overflow(ref msg)) if msg.contains("fall or collapse")
+    ));
+
+    // Electrical `networks` stays in exact piece-local coordinates so both
+    // reflected orientations build cleanly with identical graph structure.
+    let net_right = networks(
+        &cell(
+            vec![shape("m1", bar, "a"), shape("m1", tab_right, "a")],
+            Vec::new(),
+        ),
+        &rules(),
+        MeshSize::Unbounded,
+        f64::INFINITY,
+        None,
+    )
+    .expect("right-tab electrical network builds past 2^53");
+    let net_left = networks(
+        &cell(
+            vec![shape("m1", bar, "a"), shape("m1", tab_left, "a")],
+            Vec::new(),
+        ),
+        &rules(),
+        MeshSize::Unbounded,
+        f64::INFINITY,
+        None,
+    )
+    .expect("left-tab electrical network builds past 2^53");
+
+    assert_eq!(net_right.len(), 1);
+    assert_eq!(net_left.len(), 1);
+    assert_eq!(net_right[0].a.len(), net_left[0].a.len());
+    assert_eq!(net_right[0].sections.len(), net_left[0].sections.len());
+    let mut f_right = net_right[0].face_factor.clone();
+    let mut f_left = net_left[0].face_factor.clone();
+    f_right.sort_by(|a, b| a.total_cmp(b));
+    f_left.sort_by(|a, b| a.total_cmp(b));
+    assert_eq!(f_right, f_left);
+}
+
+/// Compact-cut candidate evaluation charges BVH construction work (including
+/// the pin-exit `ExactPointBvh`) before collecting pin exits or building BVHs,
+/// falling back cleanly to raw cuts when construction exceeds `MOST_ENTRIES`.
+#[test]
+fn compact_cut_evaluation_falls_back_to_raw_before_building_over_budget_pin_bvh() {
+    // 1 wire rectangle, 1 two-cut candidate, and 262,144 pins (`786,432` exits):
+    // passes feature-assignment preflight (`3 + 4 * 262,144 = 1,048,579`), while
+    // candidate BVH construction (`251,920,384+`) exceeds `MOST_ENTRIES`.
+    let n_pins = 262_144usize;
+    assert!(
+        exact::symmetric_bvh_build_steps(1) + 4 * n_pins <= MOST_ENTRIES,
+        "262,144 pins on 1 wire must pass feature-assignment preflight"
+    );
+    let eval_cost = candidate_eval_bvh_cost(1, n_pins, 1);
+    assert!(
+        eval_cost > MOST_ENTRIES,
+        "candidate BVH build cost {eval_cost} must exceed MOST_ENTRIES={MOST_ENTRIES}"
+    );
+
+    let plate = rect(0, 0, 10_000, 10_000);
+    let mut pins = Vec::with_capacity(n_pins);
+    for i in 0..n_pins {
+        let x = ((i % 512) as i64) * 16 + 2;
+        let y = ((i / 512) as i64) * 16 + 2;
+        pins.push(Pin {
+            net: "a".into(),
+            layer: "m1".into(),
+            rect: rect(x, y, x + 2, y + 2),
+        });
+    }
+    let test_cell = Cell {
+        shapes: vec![
+            shape("m1", plate, "a"),
+            shape("m2", plate, "a"),
+            shape("via", rect(9_000, 9_000, 9_050, 9_050), "a"),
+            shape("via", rect(9_100, 9_000, 9_150, 9_050), "a"),
+        ],
+        pins,
+        faces: Vec::new(),
+    };
+    let budgets = NetworkBudgets {
+        net_cells: 1,
+        total_cells: 1,
+        ..NetworkBudgets::streaming()
+    };
+    let res = each_network_with_budgets(
+        &test_cell,
+        &rules(),
+        MeshSize::int(10_000),
+        3.0,
+        None,
+        LayerSections::None,
+        None,
+        budgets,
+        |_| Ok::<(), std::convert::Infallible>(()),
+    );
+    assert!(
+        matches!(
+            res,
+            Err(Stopped::Raised(Raised::Memory(ref msg)))
+                if msg.contains("steps refining a mesh") || msg.contains("cells")
+        ),
+        "expected raw-cut fallback to refuse inside mesh limits without building over-budget pin BVH, got {res:?}"
+    );
+}
+
+/// `PieceCutCollector::new` and `plan_cuts_with_budget` precharge
+/// `symmetric_bvh_build_steps` before building `RectBvh` trees.
+#[test]
+fn cut_collector_and_planner_precharge_bvh_construction() {
+    let cuts: Vec<(Rect, usize)> = (0..16i64)
+        .map(|i| (rect(i * 100, 0, i * 100 + 20, 20), i as usize))
+        .collect();
+    let build_cost = exact::symmetric_bvh_build_steps(cuts.len());
+    let err = PieceCutCollector::new(
+        "a",
+        "m1",
+        1,
+        cuts.len(),
+        cuts.iter().copied(),
+        build_cost - 1,
+        MOST_ENTRIES,
+    )
+    .err()
+    .expect("budget below BVH build cost must refuse before building");
+    assert!(
+        matches!(err, Raised::Memory(ref msg) if msg.contains("spatial visits")),
+        "unexpected error: {err:?}"
+    );
+    let collector = PieceCutCollector::new(
+        "a",
+        "m1",
+        1,
+        cuts.len(),
+        cuts.iter().copied(),
+        build_cost,
+        MOST_ENTRIES,
+    )
+    .expect("exact BVH build cost succeeds");
+    assert_eq!(collector.visits_left, 0);
+
+    // Cut planning precharges `symmetric_bvh_build_steps` for every needed
+    // conductor layer before building `layer_bvhs`, reporting the actual
+    // enforced BVH build-work cap (`max_visits * BVH_BUILD_WORK_PER_VISIT`).
+    let m1_shapes: Vec<Shape> = (0..16i64)
+        .map(|i| shape("m1", rect(i * 100, 0, i * 100 + 50, 50), "a"))
+        .collect();
+    let mut all_shapes = m1_shapes;
+    all_shapes.push(shape("m2", rect(0, 0, 100, 100), "a"));
+    all_shapes.push(shape("via", rect(10, 10, 30, 30), "a"));
+    let c = Cell {
+        shapes: all_shapes,
+        pins: Vec::new(),
+        faces: Vec::new(),
+    };
+    let region_of = regions(&c.shapes);
+    let implants = Index::default();
+    let members: Vec<usize> = (0..c.shapes.len()).collect();
+    let layer_bvh_cost = exact::symmetric_bvh_build_steps(16) + exact::symmetric_bvh_build_steps(1);
+    let tight_visits = (layer_bvh_cost - 1) / footprint::BVH_BUILD_WORK_PER_VISIT;
+    let max_build_work = tight_visits * footprint::BVH_BUILD_WORK_PER_VISIT;
+    assert!(max_build_work < layer_bvh_cost);
+    let test_rules = rules();
+    let mut cells_left = MOST_CELLS;
+    let mut diag = DiagonalBudget::default();
+    let builder = Builder::new_with_plan_visits(
+        "a",
+        &c,
+        members,
+        &region_of,
+        Vec::new(),
+        &test_rules,
+        &implants,
+        MESH_SIZE,
+        MESH_ASPECT,
+        Vec::new(),
+        LayerSections::None,
+        None,
+        &mut cells_left,
+        &mut diag,
+        tight_visits,
+    )
+    .expect("meshing succeeds when planning budget is deferred");
+    assert!(
+        builder.planned_cuts.is_none(),
+        "planning budget below layer BVH build cost must defer refusal"
+    );
+    let refusal = builder
+        .plan_cuts_refusal
+        .as_deref()
+        .expect("deferred planning refusal message");
+    assert!(
+        refusal.contains("BVH build work") && refusal.contains(&max_build_work.to_string()),
+        "expected BVH build work refusal reporting {max_build_work}, got: {refusal}"
     );
 }

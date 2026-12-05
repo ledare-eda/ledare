@@ -1036,6 +1036,7 @@ pub(crate) fn meshed_raw_detailed(
     sections: LayerSections,
     coarse_log2: u8,
     anchor: Option<RootAnchorOverride>,
+    check_world_edges: bool,
     budget: &mut DiagonalBudget,
 ) -> Result<RawMesh, MeshError> {
     let h_fine = size.into_dyadic().map_err(MeshError::Raised)?;
@@ -1063,6 +1064,7 @@ pub(crate) fn meshed_raw_detailed(
         sections,
         coarse_log2,
         anchor,
+        check_world_edges,
         budget,
     )
 }
@@ -1083,6 +1085,7 @@ pub(crate) fn meshed_raw_from_union(
     sections: LayerSections,
     coarse_log2: u8,
     anchor: Option<RootAnchorOverride>,
+    check_world_edges: bool,
     budget: &mut DiagonalBudget,
 ) -> Result<RawMesh, MeshError> {
     validate_aspect(aspect).map_err(MeshError::Raised)?;
@@ -1100,7 +1103,13 @@ pub(crate) fn meshed_raw_from_union(
     )?;
     let qt = build_quadtree(union, &features, h_fine, aspect, most, coarse_log2, anchor)?;
     let leaves = qt.leaves.len();
-    let clipped = clip_and_build_mesh(&qt, &features, most, sections.has_sections())?;
+    let clipped = clip_and_build_mesh(
+        &qt,
+        &features,
+        most,
+        sections.has_sections(),
+        check_world_edges,
+    )?;
 
     let diagonals =
         find_diagonals_from_union(union, sections, budget).map_err(|err| match err {
@@ -1344,6 +1353,7 @@ pub(crate) fn meshed_with_sections_and_limits(
         sections,
         QUADTREE_COARSE_LOG2,
         None,
+        true,
         budget,
     )
     .map_err(|err| match err {
@@ -1477,6 +1487,7 @@ pub(crate) fn meshed_raw_for_test(
         sections,
         QUADTREE_COARSE_LOG2,
         None,
+        false,
         budget,
     )
     .map_err(|err| match err {

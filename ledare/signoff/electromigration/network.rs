@@ -1779,24 +1779,32 @@ impl<'a> PieceCutCollector<'a> {
         layer: &'a str,
         shape_count: usize,
         total_joining_cuts: usize,
-        cut_items: Vec<(Rect, usize)>,
+        cut_items: impl ExactSizeIterator<Item = (Rect, usize)>,
         max_visits: usize,
         max_pairs: usize,
-    ) -> Self {
-        let cut_bvh = footprint::RectBvh::build(cut_items);
+    ) -> Result<Self, Raised> {
+        let build_cost = exact::symmetric_bvh_build_steps(cut_items.len());
+        if build_cost > max_visits {
+            return Err(Raised::Memory(format!(
+                "net {net}, layer {layer} ({shape_count} shapes, {total_joining_cuts} \
+                 cuts, piece-cut overlaps): too many spatial visits (more than \
+                 {max_visits} visits)"
+            )));
+        }
+        let cut_bvh = footprint::RectBvh::build(cut_items.collect());
         let node_stamped = vec![0usize; cut_bvh.node_count()];
-        Self {
+        Ok(Self {
             net,
             layer,
             shape_count,
             total_joining_cuts,
             cut_bvh,
             node_stamped,
-            visits_left: max_visits,
+            visits_left: max_visits - build_cost,
             pairs_left: max_pairs,
             max_visits,
             max_pairs,
-        }
+        })
     }
 
     fn collect_piece(&mut self, piece: &[Rect], stamp: usize) -> Result<Vec<usize>, Raised> {
@@ -1995,6 +2003,13 @@ fn assign_layer_features_to_pieces(
         faces_by_piece,
         pins_by_piece,
     })
+}
+
+fn candidate_eval_bvh_cost(piece_shapes: usize, pin_count: usize, obstacle_count: usize) -> usize {
+    let pin_exit_count = pin_count.saturating_mul(3);
+    exact::symmetric_bvh_build_steps(piece_shapes)
+        .saturating_add(exact::symmetric_bvh_build_steps(pin_exit_count))
+        .saturating_add(exact::symmetric_bvh_build_steps(obstacle_count))
 }
 
 struct LayerFootprintEvaluation {
@@ -2341,6 +2356,7 @@ impl<'a> Builder<'a> {
             layer_sections,
             QUADTREE_COARSE_LOG2,
             self.anchor_override,
+            false,
             &mut budget.diag,
         )
     }
@@ -2392,6 +2408,7 @@ impl<'a> Builder<'a> {
         layer_pin_bvh: &footprint::ExactPointBvh,
         layer_shape_bvh: &footprint::RectBvh,
         shape_to_piece: &[usize],
+        mut eval_visit_budget: usize,
     ) -> LayerFootprintEvaluation {
         let planned_slice = self.planned_cuts.as_deref().unwrap_or(&[]);
         let mut shape_to_candidate: HashMap<usize, usize> = HashMap::new();
@@ -2400,8 +2417,12 @@ impl<'a> Builder<'a> {
                 shape_to_candidate.insert(k, cid);
             }
         }
-        let mut obstacle_items: Vec<(Rect, usize, usize)> =
-            Vec::with_capacity(candidate_arrays.len() + joining_indices.len());
+        let mut obstacle_items: Vec<(Rect, usize, usize)> = Vec::with_capacity(
+            candidate_arrays.len()
+                + joining_indices
+                    .len()
+                    .saturating_sub(shape_to_candidate.len()),
+        );
         for (cid, &pi) in candidate_arrays.iter().enumerate() {
             obstacle_items.push((planned_slice[pi].bound, cid, cid));
         }
@@ -2410,12 +2431,19 @@ impl<'a> Builder<'a> {
                 obstacle_items.push((self.shapes[k].rect, usize::MAX, usize::MAX));
             }
         }
+        debug_assert_eq!(
+            obstacle_items.len(),
+            candidate_arrays.len().saturating_add(
+                joining_indices
+                    .len()
+                    .saturating_sub(shape_to_candidate.len())
+            )
+        );
         let obstacle_bvh = footprint::RectBvh::build_tagged(obstacle_items);
 
         let mut candidate_accepted = vec![false; candidate_arrays.len()];
         let mut accepted_by_piece: Vec<Vec<usize>> = vec![Vec::new(); piece_count];
         let mut cut_rects_buf: Vec<Rect> = Vec::new();
-        let mut eval_visit_budget = MOST_ENTRIES;
         for (cid, &pi) in candidate_arrays.iter().enumerate() {
             let planned = &planned_slice[pi];
             let bound = planned.bound;
@@ -2482,11 +2510,10 @@ impl<'a> Builder<'a> {
                 .iter()
                 .copied()
                 .enumerate()
-                .map(|(ji, r)| (r, ji))
-                .collect(),
+                .map(|(ji, r)| (r, ji)),
             MOST_ENTRIES,
             MOST_ENTRIES,
-        );
+        )?;
         let mut seen_cuts = vec![false; joining_cuts.len()];
         let mut layer_meshes = Vec::new();
         let mut layer_piece_meta = Vec::new();
@@ -2675,6 +2702,7 @@ impl<'a> Builder<'a> {
         configured_min_width_nm: i64,
         config: MeshConfig,
         layer_sections: LayerSections,
+        eval_visit_budget: usize,
         budget: &mut NetBudget<'_, 'a>,
     ) -> Result<(), Raised> {
         let eval = self.evaluate_layer_footprint_candidates(
@@ -2684,6 +2712,7 @@ impl<'a> Builder<'a> {
             layer_pin_bvh,
             layer_shape_bvh,
             shape_to_piece,
+            eval_visit_budget,
         );
         let non_accepted_items: Vec<(Rect, usize)> = joining_indices
             .iter()
@@ -2701,10 +2730,10 @@ impl<'a> Builder<'a> {
             layer,
             piece_rects.len(),
             joining_cuts.len(),
-            non_accepted_items,
+            non_accepted_items.into_iter(),
             MOST_ENTRIES,
             MOST_ENTRIES,
-        );
+        )?;
         let joining_pos: HashMap<usize, usize> = joining_indices
             .iter()
             .enumerate()
@@ -2820,20 +2849,19 @@ impl<'a> Builder<'a> {
             &mut self.pin_has_under,
             &mut self.pin_exit_pieces,
         )?;
-        let layer_shape_bvh = if !candidate_arrays.is_empty() {
-            Some(footprint::RectBvh::build_tagged(
-                piece_rects
-                    .iter()
-                    .copied()
-                    .enumerate()
-                    .map(|(si, r)| (r, si, shape_to_piece[si]))
-                    .collect(),
-            ))
+        let eval_bvh_cost = if candidate_arrays.is_empty() {
+            0
         } else {
-            None
+            let candidate_cut_shapes: usize = candidate_arrays
+                .iter()
+                .map(|&pi| planned_slice[pi].shapes.len())
+                .sum();
+            let obstacle_count = candidate_arrays
+                .len()
+                .saturating_add(joining_indices.len().saturating_sub(candidate_cut_shapes));
+            candidate_eval_bvh_cost(piece_rects.len(), layer_pins.len(), obstacle_count)
         };
-
-        if candidate_arrays.is_empty() {
+        if candidate_arrays.is_empty() || eval_bvh_cost > MOST_ENTRIES {
             return self.mesh_layer_raw(
                 layer,
                 &piece_rects,
@@ -2847,6 +2875,15 @@ impl<'a> Builder<'a> {
             );
         }
 
+        let eval_visit_budget = MOST_ENTRIES - eval_bvh_cost;
+        let layer_shape_bvh = footprint::RectBvh::build_tagged(
+            piece_rects
+                .iter()
+                .copied()
+                .enumerate()
+                .map(|(si, r)| (r, si, shape_to_piece[si]))
+                .collect(),
+        );
         let layer_pin_coords: Vec<(i128, i128)> = layer_pins
             .iter()
             .flat_map(|&pi| {
@@ -2865,11 +2902,12 @@ impl<'a> Builder<'a> {
             &joining_cuts,
             &assigned,
             &layer_pin_bvh,
-            layer_shape_bvh.as_ref().expect("built for candidates"),
+            &layer_shape_bvh,
             &shape_to_piece,
             configured,
             config,
             layer_sections,
+            eval_visit_budget,
             budget,
         )
     }
@@ -3022,6 +3060,19 @@ impl<'a> Builder<'a> {
         ))
     }
 
+    fn cut_planning_build_work_error(
+        &self,
+        layer: &str,
+        cuts: usize,
+        max_build_work: usize,
+    ) -> PlanCutsOutcome<'a> {
+        PlanCutsOutcome::BudgetExceeded(format!(
+            "net {}, layer {layer} (0 shapes, {cuts} cuts, cut planning): too much BVH build \
+             work (more than {max_build_work} steps)",
+            self.net,
+        ))
+    }
+
     fn group_cuts_by_layer(
         &self,
         cut_members: &[usize],
@@ -3157,6 +3208,33 @@ impl<'a> Builder<'a> {
             return Ok(PlanCutsOutcome::Planned(Vec::new()));
         }
 
+        let max_build_work = max_visits.saturating_mul(footprint::BVH_BUILD_WORK_PER_VISIT);
+        let mut build_work_budget = max_build_work;
+        let mut visit_budget = max_visits;
+        let mut layer_counts: HashMap<&'a str, usize> = HashMap::new();
+        for &k in &self.members {
+            let layer = &*self.shapes[k].layer;
+            if needed_layers.contains(layer) {
+                *layer_counts.entry(layer).or_default() += 1;
+            }
+        }
+        let layer_bvh_cost = layer_counts.values().fold(0usize, |acc, &n| {
+            acc.saturating_add(exact::symmetric_bvh_build_steps(n))
+        });
+        if layer_bvh_cost > build_work_budget {
+            let first_cut_layer = cut_members
+                .iter()
+                .map(|&k| &*self.shapes[k].layer)
+                .min()
+                .expect("cut_members is non-empty");
+            return Ok(self.cut_planning_build_work_error(
+                first_cut_layer,
+                cut_members.len(),
+                max_build_work,
+            ));
+        }
+        build_work_budget -= layer_bvh_cost;
+
         let mut layer_items: HashMap<&'a str, Vec<(Rect, usize, usize)>> = HashMap::new();
         for &k in &self.members {
             let layer = &*self.shapes[k].layer;
@@ -3171,8 +3249,6 @@ impl<'a> Builder<'a> {
             .into_iter()
             .map(|(layer, items)| (layer, footprint::RectBvh::build_tagged(items)))
             .collect();
-
-        let mut visit_budget = max_visits;
         let GroupedCuts {
             by_layer,
             below_info,
@@ -3188,10 +3264,23 @@ impl<'a> Builder<'a> {
             let cut = &self.rules.cuts[&layer];
             let gap = cut.space_nm.max(cut.array_space_nm);
             let cut_rects: Vec<Rect> = ks.iter().map(|&k| self.shapes[k].rect).collect();
-            let Some(mut arrays) =
-                footprint::cluster_rects_within_gap(&cut_rects, gap, &mut visit_budget)?
-            else {
-                return Ok(self.cut_planning_budget_error(&layer, ks.len(), max_visits));
+            let mut arrays = match footprint::cluster_rects_within_gap_with_work_budget(
+                &cut_rects,
+                gap,
+                &mut visit_budget,
+                &mut build_work_budget,
+            )? {
+                Ok(arrays) => arrays,
+                Err(footprint::ClusterBudgetExceeded::Visits) => {
+                    return Ok(self.cut_planning_budget_error(&layer, ks.len(), max_visits));
+                }
+                Err(footprint::ClusterBudgetExceeded::BuildWork) => {
+                    return Ok(self.cut_planning_build_work_error(
+                        &layer,
+                        ks.len(),
+                        max_build_work,
+                    ));
+                }
             };
             let mut clusters: Vec<Vec<usize>> = Vec::new();
             let mut cluster_of: HashMap<usize, usize> = HashMap::new();

@@ -1131,6 +1131,19 @@ impl DualTreeClusterer<'_> {
     }
 }
 
+/// Elementary BVH construction work allowed per spatial visit (`16` item ops
+/// per visit, matching the `14×` per-level constant of
+/// `exact::symmetric_bvh_build_steps` while giving `MOST_ENTRIES` visits a
+/// `268,435,456`-step build budget, half of `mesh/clip.rs`'s `clip_work`).
+pub(crate) const BVH_BUILD_WORK_PER_VISIT: usize = 16;
+
+/// Which budget stopped `cluster_rects_within_gap_with_work_budget`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ClusterBudgetExceeded {
+    Visits,
+    BuildWork,
+}
+
 /// Clusters `rects` into connected components under Euclidean rectangle
 /// distance `<= gap as f64` using a bottom-up dual-tree self-join over a
 /// balanced 2D `RectBvh` with lazy union-find root propagation:
@@ -1141,29 +1154,50 @@ impl DualTreeClusterer<'_> {
 ///   cross-join against a subtree with the same root in `O(1)`.
 ///
 /// Validates `rect.checked_grown(gap, gap)` on every rectangle up front
-/// (preserving `Overflow` / `Value` errors) and charges every dual-tree node
-/// pair visit to `visit_budget`, returning `Ok(None)` iff `visit_budget` is
-/// exhausted.
+/// (preserving `Overflow` / `Value` errors), precharges BVH construction work
+/// (`exact::symmetric_bvh_build_steps(rects.len())`) against `build_work_budget`
+/// before allocating or building the BVH, and charges every dual-tree node pair
+/// visit to `visit_budget`.
+pub(crate) fn cluster_rects_within_gap_with_work_budget(
+    rects: &[Rect],
+    gap: i64,
+    visit_budget: &mut usize,
+    build_work_budget: &mut usize,
+) -> Result<Result<Sets, ClusterBudgetExceeded>, Raised> {
+    cluster_rects_within_gap_with_builder(
+        rects,
+        gap,
+        visit_budget,
+        build_work_budget,
+        RectBvh::build,
+    )
+}
+
+/// Convenience wrapper for callers with a single visit budget; derives a
+/// proportional `BVH_BUILD_WORK_PER_VISIT * (*visit_budget)` build-work budget.
+#[cfg(test)]
 pub(crate) fn cluster_rects_within_gap(
     rects: &[Rect],
     gap: i64,
     visit_budget: &mut usize,
 ) -> Result<Option<Sets>, Raised> {
-    cluster_rects_within_gap_with_builder(rects, gap, visit_budget, RectBvh::build)
+    let mut build_work = visit_budget.saturating_mul(BVH_BUILD_WORK_PER_VISIT);
+    Ok(cluster_rects_within_gap_with_work_budget(rects, gap, visit_budget, &mut build_work)?.ok())
 }
 
 fn cluster_rects_within_gap_with_builder(
     rects: &[Rect],
     gap: i64,
     visit_budget: &mut usize,
+    build_work_budget: &mut usize,
     build_bvh: impl FnOnce(Vec<(Rect, usize)>) -> RectBvh,
-) -> Result<Option<Sets>, Raised> {
+) -> Result<Result<Sets, ClusterBudgetExceeded>, Raised> {
     let mut arrays = Sets::default();
     for _ in rects {
         arrays.add();
     }
     if rects.is_empty() {
-        return Ok(Some(arrays));
+        return Ok(Ok(arrays));
     }
     for rect in rects {
         rect.checked_grown(gap, gap)
@@ -1171,14 +1205,21 @@ fn cluster_rects_within_gap_with_builder(
             .map_err(|empty| Raised::Value(empty.to_string()))?;
     }
     if gap < 0 || rects.len() == 1 {
-        return Ok(Some(arrays));
+        return Ok(Ok(arrays));
     }
     // Every internal node of the `n`-leaf BVH initiates one charged sibling
-    // join, so clustering requires at least `n - 1` visits.
+    // join, and constructing the BVH takes `symmetric_bvh_build_steps(n)` work.
+    // Check both before allocating or building the BVH.
     if *visit_budget < rects.len() - 1 {
         *visit_budget = 0;
-        return Ok(None);
+        return Ok(Err(ClusterBudgetExceeded::Visits));
     }
+    let build_cost = crate::exact::symmetric_bvh_build_steps(rects.len());
+    if *build_work_budget < build_cost {
+        *build_work_budget = 0;
+        return Ok(Err(ClusterBudgetExceeded::BuildWork));
+    }
+    *build_work_budget -= build_cost;
     let bvh = build_bvh(
         rects
             .iter()
@@ -1218,9 +1259,9 @@ fn cluster_rects_within_gap_with_builder(
         wave_id: 0,
     };
     if clusterer.cluster_node(0, visit_budget).is_err() {
-        return Ok(None);
+        return Ok(Err(ClusterBudgetExceeded::Visits));
     }
-    Ok(Some(clusterer.arrays))
+    Ok(Ok(clusterer.arrays))
 }
 
 /// Exact `u128` piece-union containment check: returns `Ok(Some(piece_idx))`

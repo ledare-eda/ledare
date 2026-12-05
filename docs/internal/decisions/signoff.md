@@ -5130,12 +5130,13 @@ and 270° concave corners) under explicit pre-allocation budgets
   `MeshMemoryError::FeatureWork` on work exhaustion). Pre-allocation cell lower
   bounds and local sliver aspect subdivision evaluate strip areas, exact
   IEEE-754 aspect ratios, and subdivision ceilings in exact `U384` integer
-  arithmetic (using `U384::checked_mul` for exact two-axis cell products and
-  exact provable `CellCount::AtLeastPow2(exp)` power-of-two lower bounds
-  formatted as `2^exp`, combined via `CellCountAccum` commutatively and
-  associatively once any division, product, or sum exceeds `U384`, so refusal
-  diagnostics never overstate the true count or drift under reflection),
-  retaining exact `U384` values inside `MeshMemoryError::Cells`
+  arithmetic (using `U384::checked_mul` for exact two-axis cell products, full
+  384-bit numerator headroom without floating-point overflow probes for finite
+  positive aspects, and exact provable `CellCount::AtLeastPow2(exp)`
+  power-of-two lower bounds formatted as `2^exp`, combined via `CellCountAccum`
+  commutatively and associatively once any division, product, or sum exceeds
+  `U384`, so refusal diagnostics never overstate the true count or drift under
+  reflection), retaining exact `U384` values inside `MeshMemoryError::Cells`
   (`CellCount::Exact`) so preflight decisions, aspect subdivision, and
   diagnostic counts stay exact past `2^53` and bit-for-bit invariant under
   `D_4`. Top-down quadtree refinement, capacity-gated wave-synchronous pin-exit
@@ -5187,8 +5188,20 @@ and 270° concave corners) under explicit pre-allocation budgets
   construction precharges `symmetric_bvh_build_steps(piece_rects.len())` against
   `MOST_ENTRIES` in both `check_layer_feature_visit_minima` and
   `assign_layer_features_to_pieces` before collecting BVH input or allocating
-  nodes; layer-level diagonal section ordering (charging partition + sort work
-  for every `>= 1` diagonal before partitioning diagonal buffers), piece-atomic
+  nodes, cut planning (`plan_cuts_with_budget`) and dual-tree cut clustering
+  (`cluster_rects_within_gap_with_work_budget`) precharge `RectBvh` construction
+  work via `symmetric_bvh_build_steps` against a proportional `16 * max_visits`
+  BVH build-work budget before collecting inputs or building nodes (reporting
+  the actual enforced build-work limit separately from spatial visits),
+  piece-cut overlap collection (`PieceCutCollector::new`) and compact-cut
+  candidate evaluation (`candidate_eval_bvh_cost`, using the exact obstacle
+  count and falling back to raw cuts on overflow) precharge their `RectBvh` /
+  `ExactPointBvh` construction work against `MOST_ENTRIES` before collecting
+  inputs or building nodes, and world-`f64` cell-edge collapse checks run only
+  for standalone `meshed` callers while electrical `networks` stays in exact
+  piece-local coordinates so reflected networks build identically past `2^53`;
+  layer-level diagonal section ordering (charging partition + sort work for
+  every `>= 1` diagonal before partitioning diagonal buffers), piece-atomic
   section-end node remapping (charging all orthogonal ends together and all
   diagonal ends together across the piece before remapping any end), and
   visibility `ShadowEnvelope` line sorting precharge order-independent

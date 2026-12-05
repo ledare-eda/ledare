@@ -730,7 +730,7 @@ impl LocalCell {
         [x0, y0, x1, y1]
     }
 
-    pub(crate) fn to_world_f64_checked(self, space: &CoordSpace) -> Result<[f64; 4], Raised> {
+    pub(crate) fn to_world_f64_unchecked(self, space: &CoordSpace) -> [f64; 4] {
         let sh = space.scale_shift;
         let wx0 = ExactCoord::from_sub_edge(self.base_x, self.span_x, self.s, self.p, sh)
             .to_world_f64(space.origin.0);
@@ -740,6 +740,11 @@ impl LocalCell {
             .to_world_f64(space.origin.1);
         let wy1 = ExactCoord::from_sub_edge(self.base_y, self.span_y, self.t + 1, self.q, sh)
             .to_world_f64(space.origin.1);
+        [wx0, wy0, wx1, wy1]
+    }
+
+    pub(crate) fn to_world_f64_checked(self, space: &CoordSpace) -> Result<[f64; 4], Raised> {
+        let [wx0, wy0, wx1, wy1] = self.to_world_f64_unchecked(space);
         if !wx0.is_finite()
             || !wy0.is_finite()
             || !wx1.is_finite()

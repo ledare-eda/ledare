@@ -1591,26 +1591,34 @@ fn large_gap_clustering_is_symmetric_and_bucket_phase_independent() {
     assert_ne!(sets_far_ba.find(0), sets_far_ba.find(1));
 }
 
-/// Clustering `n` cuts requires at least `n - 1` sibling joins, so budgets
-/// below `n - 1` return `Ok(None)` without building the BVH after
-/// `checked_grown` validation (preserving overflow errors ahead of the budget
-/// check).
+/// Clustering `n` cuts requires at least `n - 1` sibling joins and
+/// `symmetric_bvh_build_steps(n)` BVH build work, so budgets below either
+/// threshold refuse without building the BVH after `checked_grown` validation
+/// (preserving overflow errors ahead of both budget checks).
 #[test]
-fn cluster_rects_within_gap_rejects_below_n_minus_one_after_validation() {
+fn cluster_rects_within_gap_rejects_below_bvh_preflight_after_validation() {
     use std::cell::Cell as StdCell;
 
     let cuts: Vec<Rect> = (0..8i64)
         .map(|i| rect(i * 1_000, 0, i * 1_000 + 200, 200))
         .collect();
+    let build_cost = crate::exact::symmetric_bvh_build_steps(cuts.len());
     for budget_start in [0usize, 1, 6] {
         let mut budget = budget_start;
+        let mut build_work = build_cost;
         let bvh_built = StdCell::new(false);
-        let out = cluster_rects_within_gap_with_builder(&cuts, 200, &mut budget, |items| {
-            bvh_built.set(true);
-            RectBvh::build(items)
-        })
+        let out = cluster_rects_within_gap_with_builder(
+            &cuts,
+            200,
+            &mut budget,
+            &mut build_work,
+            |items| {
+                bvh_built.set(true);
+                RectBvh::build(items)
+            },
+        )
         .expect("valid rects");
-        assert!(out.is_none(), "budget {budget_start} < 7 must refuse");
+        assert_eq!(out.err(), Some(ClusterBudgetExceeded::Visits));
         assert!(
             !bvh_built.get(),
             "budget {budget_start} < 7 must skip BVH construction"
@@ -1618,29 +1626,67 @@ fn cluster_rects_within_gap_rejects_below_n_minus_one_after_validation() {
         assert_eq!(budget, 0);
     }
 
-    // With sufficient visits (`>= 7`), the BVH builds and separated cuts
-    // complete cleanly.
+    for work_start in [0usize, 1, build_cost - 1] {
+        let mut budget = 64usize;
+        let mut build_work = work_start;
+        let bvh_built = StdCell::new(false);
+        let out = cluster_rects_within_gap_with_builder(
+            &cuts,
+            200,
+            &mut budget,
+            &mut build_work,
+            |items| {
+                bvh_built.set(true);
+                RectBvh::build(items)
+            },
+        )
+        .expect("valid rects");
+        assert_eq!(out.err(), Some(ClusterBudgetExceeded::BuildWork));
+        assert!(
+            !bvh_built.get(),
+            "build_work {work_start} < {build_cost} must skip BVH construction"
+        );
+        assert_eq!(build_work, 0);
+    }
+
+    // With sufficient visits (`>= 7`) and build work (`>= build_cost`), the
+    // BVH builds and separated cuts complete cleanly.
     let mut exact_budget = 64usize;
+    let mut exact_work = build_cost;
     let bvh_built = StdCell::new(false);
-    let sets = cluster_rects_within_gap_with_builder(&cuts, 200, &mut exact_budget, |items| {
-        bvh_built.set(true);
-        RectBvh::build(items)
-    })
+    let sets = cluster_rects_within_gap_with_builder(
+        &cuts,
+        200,
+        &mut exact_budget,
+        &mut exact_work,
+        |items| {
+            bvh_built.set(true);
+            RectBvh::build(items)
+        },
+    )
     .expect("valid rects")
     .expect("sufficient budget");
     assert!(bvh_built.get());
     assert!(64 - exact_budget >= cuts.len() - 1);
+    assert_eq!(exact_work, 0);
     let _ = sets;
 
-    // `checked_grown` overflow still takes precedence over a tiny visit budget
+    // `checked_grown` overflow still takes precedence over tiny budgets
     // without building a BVH.
     let overflow_cuts = [rect(i64::MAX - 10, 0, i64::MAX - 1, 10), rect(0, 0, 10, 10)];
     let mut tiny = 0usize;
+    let mut tiny_work = 0usize;
     let bvh_built = StdCell::new(false);
-    let err = cluster_rects_within_gap_with_builder(&overflow_cuts, 100, &mut tiny, |items| {
-        bvh_built.set(true);
-        RectBvh::build(items)
-    });
+    let err = cluster_rects_within_gap_with_builder(
+        &overflow_cuts,
+        100,
+        &mut tiny,
+        &mut tiny_work,
+        |items| {
+            bvh_built.set(true);
+            RectBvh::build(items)
+        },
+    );
     assert!(matches!(err, Err(Raised::Overflow(_))));
     assert!(!bvh_built.get());
 }
@@ -1697,7 +1743,9 @@ fn cut_planning_visit_budget_is_reflection_invariant_across_upper_plates() {
     let rules = base_rules(1000, 1000, 200);
     let implants = Index::default();
 
-    for cap in 0..=20usize {
+    let mut saw_refused = false;
+    let mut saw_planned = false;
+    for cap in 0..=25usize {
         let mut outcomes = Vec::new();
         for op in 0..8u8 {
             let shapes: Vec<Shape> = base_shapes
@@ -1733,11 +1781,17 @@ fn cut_planning_visit_budget_is_reflection_invariant_across_upper_plates() {
             .expect("meshing succeeds");
             outcomes.push(builder.planned_cuts.is_some());
         }
+        if outcomes[0] {
+            saw_planned = true;
+        } else {
+            saw_refused = true;
+        }
         assert!(
             outcomes.iter().all(|&ok| ok == outcomes[0]),
             "plan_visits={cap} differed across D_4 orientations: {outcomes:?}"
         );
     }
+    assert!(saw_refused && saw_planned);
 }
 
 /// Synchronous wavefront dual-tree clustering, stamped piece-cut overlap
@@ -1778,7 +1832,7 @@ fn clustering_stamped_overlap_and_exact_point_bvh_budgets_are_d4_invariant() {
     ];
     let mut saw_none = false;
     let mut saw_some = false;
-    for cap in 0..=16usize {
+    for cap in 0..=24usize {
         let mut results = Vec::new();
         for op in 0..8u8 {
             let t_cuts: Vec<Rect> = cuts.iter().map(|&r| xform_rect(r, op)).collect();

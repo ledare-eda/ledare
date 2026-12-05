@@ -3835,6 +3835,7 @@ fn no_size_crossing_strips_refuses_before_quadratic_allocation() {
         LayerSections::None,
         QUADTREE_COARSE_LOG2,
         None,
+        false,
         &mut diag_budget,
     ) {
         Ok(_) => {
@@ -6145,8 +6146,9 @@ fn quarter_nm_anchor_shift_without_pad_coarse_preserves_full_metal_area() {
             Some(anchor),
         )
         .expect("shifted quadtree");
-        let clipped = crate::mesh::clip::clip_and_build_mesh(&qt, &features, MOST_CELLS, false)
-            .expect("shifted clip");
+        let clipped =
+            crate::mesh::clip::clip_and_build_mesh(&qt, &features, MOST_CELLS, false, false)
+                .expect("shifted clip");
         let area: f64 = clipped
             .mesh
             .cells
@@ -8883,7 +8885,7 @@ fn exact_aspect_subdivision_enforces_cell_cap_past_2_to_53() {
         let union = build_piece_union(&[r], &mut DiagonalBudget::default()).expect("union");
         let feat = build_piece_features(&union, &[], &[], &[], None, 3, 1).expect("feat");
         let qt = build_quadtree(&union, &feat, None, 3.0, 1, 3, None).expect("qt");
-        match crate::mesh::clip_and_build_mesh(&qt, &feat, 1, false) {
+        match crate::mesh::clip_and_build_mesh(&qt, &feat, 1, false, false) {
             Err(crate::mesh::MeshError::Memory(crate::mesh::MeshMemoryError::Cells {
                 most,
                 counted,
@@ -9090,7 +9092,7 @@ fn exact_u384_aspect_product_preserves_384_bit_cell_count() {
     let expected_prod = expected_p
         .checked_mul(expected_q)
         .expect("product fits in 384 bits");
-    match crate::mesh::clip_and_build_mesh(&qt, &feat, 1, false) {
+    match crate::mesh::clip_and_build_mesh(&qt, &feat, 1, false, false) {
         Err(crate::mesh::MeshError::Memory(crate::mesh::MeshMemoryError::Cells {
             most,
             counted,
@@ -9285,7 +9287,7 @@ fn reflected_overflow_aspect_refusal_prints_identical_cell_count() {
     let unit_u = build_piece_union(&unit, &mut DiagonalBudget::default()).expect("unit union");
     let unit_f = build_piece_features(&unit_u, &[], &[], &[], None, 3, 1).expect("unit feat");
     let unit_qt = build_quadtree(&unit_u, &unit_f, None, tiny_aspect, 1, 3, None).expect("unit qt");
-    match crate::mesh::clip_and_build_mesh(&unit_qt, &unit_f, 1, false) {
+    match crate::mesh::clip_and_build_mesh(&unit_qt, &unit_f, 1, false, false) {
         Err(crate::mesh::MeshError::Memory(
             err @ crate::mesh::MeshMemoryError::Cells { most, counted, .. },
         )) => {
@@ -9296,5 +9298,29 @@ fn reflected_overflow_aspect_refusal_prints_identical_cell_count() {
         }
         Err(other) => panic!("expected provable 2^394 lower-bound refusal, got {other:?}"),
         Ok(_) => panic!("expected Cells refusal at most = 1"),
+    }
+
+    // Full 384-bit numerator headroom keeps `aspect = 2^-382` exact per axis
+    // (`2^382` -> product `2^764`), and subnormal `f64::from_bits(1)` (`2^-1074`)
+    // produces a cell-budget refusal (`2^2148`) rather than float `Overflow`.
+    for (asp, expected_exp) in [(2.0_f64.powi(-382), 764u32), (f64::from_bits(1), 2148u32)] {
+        let qt = build_quadtree(&unit_u, &unit_f, None, asp, 1, 3, None).expect("unit qt");
+        match crate::mesh::clip_and_build_mesh(&qt, &unit_f, 1, false, false) {
+            Err(crate::mesh::MeshError::Memory(
+                err @ crate::mesh::MeshMemoryError::Cells { most, counted, .. },
+            )) => {
+                assert_eq!(most, 1);
+                assert_eq!(counted, crate::mesh::CellCount::at_least_pow2(expected_exp));
+                let msg = err.format_standalone();
+                assert!(
+                    msg.contains(&format!("at least 2^{expected_exp} cells")),
+                    "{msg}"
+                );
+            }
+            Err(other) => {
+                panic!("expected Cells(2^{expected_exp}) for aspect={asp:e}, got {other:?}")
+            }
+            Ok(_) => panic!("expected Cells refusal for aspect={asp:e}"),
+        }
     }
 }

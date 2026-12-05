@@ -496,12 +496,20 @@ fn inexact_split_buried_and_collapsed_diagonal_past_2_to_53() {
 
     let collapsed = [rect(b - 8, 0, b + 1, 8), rect(b, 7, b + 8, 15)];
     for aspect in [3.0, f64::INFINITY] {
+        // Standalone `meshed` refuses world-f64 cell-edge collapse with `Overflow`.
+        let err = meshed(&collapsed, MeshSize::int(100), aspect, &[], MOST_CELLS);
+        assert!(
+            matches!(err, Err(Raised::Overflow(_))),
+            "expected Overflow for standalone collapsed world cell (aspect={aspect}), got {:?}",
+            err.err()
+        );
+        // Exact piece-local electrical raw meshing succeeds without world-f64 collapse.
         for mode in [
             LayerSections::CurrentDensity(1.0),
             LayerSections::KeepAllDiagonals,
         ] {
             let mut budget = DiagonalBudget::default();
-            let err = meshed_raw_for_test(
+            let raw = meshed_raw_for_test(
                 &collapsed,
                 MeshSize::int(100),
                 aspect,
@@ -511,18 +519,18 @@ fn inexact_split_buried_and_collapsed_diagonal_past_2_to_53() {
                 MOST_CELLS,
                 mode,
                 &mut budget,
-            );
-            assert!(
-                matches!(err, Err(Raised::Overflow(_))),
-                "expected Overflow for collapsed cell/diagonal (aspect={aspect}, mode={mode:?}), got {:?}",
-                err.err()
-            );
+            )
+            .unwrap_or_else(|e| {
+                panic!("raw exact mesh failed (aspect={aspect}, mode={mode:?}): {e:?}")
+            });
+            assert!(!raw.mesh.cells.is_empty());
         }
     }
 }
 
 /// Collapsed world-f64 cell edges near `2^54` nm raise `Raised::Overflow`
-/// cleanly without panicking.
+/// cleanly in standalone `meshed` and succeed cleanly in exact piece-local
+/// electrical meshing without panicking.
 #[test]
 fn rounded_boundary_concave_corner_raises_overflow_not_panic() {
     let b: i64 = 1_i64 << 54;
@@ -553,12 +561,18 @@ fn rounded_boundary_concave_corner_raises_overflow_not_panic() {
         ),
     ];
     for (name, rects) in cases {
+        let standalone = meshed(&rects, MeshSize::int(2), f64::INFINITY, &[], MOST_CELLS);
+        assert!(
+            matches!(standalone, Err(Raised::Overflow(_))),
+            "{name}: expected Overflow in standalone meshed, got {:?}",
+            standalone.err()
+        );
         for mode in [
             LayerSections::KeepAllDiagonals,
             LayerSections::CurrentDensity(1.0),
         ] {
             let mut budget = DiagonalBudget::default();
-            let err = meshed_raw_for_test(
+            let raw = meshed_raw_for_test(
                 &rects,
                 MeshSize::int(2),
                 f64::INFINITY,
@@ -568,12 +582,9 @@ fn rounded_boundary_concave_corner_raises_overflow_not_panic() {
                 MOST_CELLS,
                 mode,
                 &mut budget,
-            );
-            assert!(
-                matches!(err, Err(Raised::Overflow(_))),
-                "{name} ({mode:?}): expected Overflow, got {:?}",
-                err.err()
-            );
+            )
+            .unwrap_or_else(|e| panic!("{name} ({mode:?}): exact raw mesh failed: {e:?}"));
+            assert!(!raw.mesh.cells.is_empty());
         }
     }
 }
