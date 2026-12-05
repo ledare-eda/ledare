@@ -253,27 +253,27 @@ _FORWARD_BIASED = {
         ),
         _unstated_estimate_failure(
             "MN1: forward V_DB",
-            "MN1: forward V_DB, 0.01 V, inf of 0 V; MN1: forward V_SB at tt, 90 °C, vdd 7.27 V, 1 ns into its period; past it for 100 % of a period, 2 ns, MN1: forward V_SB at tt, 90 °C, vdd 7.27 V",
+            "MN1: forward V_DB, 0.34 V, 1.13 of 0.3 V; MN1: forward V_SB at tt, 90 °C, vdd 7.27 V, 1 ns into its period; past it for 12 % of a period, 234 ps, MN1: forward V_SB at tt, 90 °C, vdd 7.27 V",
         ),
         _unstated_estimate_failure(
             "MN1: forward V_SB",
-            "MN1: forward V_SB, 0.01 V, inf of 0 V; MN1: forward V_SB at tt, 90 °C, vdd 7.27 V, 1 ns into its period; past it for 100 % of a period, 2 ns, MN1: forward V_SB at tt, 90 °C, vdd 7.27 V",
+            "MN1: forward V_SB, 0.34 V, 1.13 of 0.3 V; MN1: forward V_SB at tt, 90 °C, vdd 7.27 V, 1 ns into its period; past it for 12 % of a period, 234 ps, MN1: forward V_SB at tt, 90 °C, vdd 7.27 V",
         ),
         _unstated_estimate_failure(
             "MP0: forward V_DB",
-            "MP0: forward V_DB, 4.003 V, 40 of 0.1 V; MP0: V_DS at tt, 90 °C, vdd 7.27 V, 1 ns into its period; past it for 97 % of a period, 1.95 ns, MP0: V_DS at tt, 90 °C, vdd 7.27 V",
+            "MP0: forward V_DB, 4.003 V, 13.3 of 0.3 V; MP0: V_DS at tt, 90 °C, vdd 7.27 V, 1 ns into its period; past it for 92 % of a period, 1.85 ns, MP0: V_DS at tt, 90 °C, vdd 7.27 V",
         ),
         _unstated_estimate_failure(
             "MP0: forward V_SB",
-            "MP0: forward V_SB, 0.12 V, 1.2 of 0.1 V; MP0: forward V_SB at tt, 90 °C, vdd 7.27 V, 1 ns into its period; past it for 17 % of a period, 332 ps, MP0: forward V_SB at tt, 90 °C, vdd 7.27 V",
+            "MP0: forward V_SB, 0.34 V, 1.13 of 0.3 V; MP0: forward V_SB at tt, 90 °C, vdd 7.27 V, 1 ns into its period; past it for 12 % of a period, 234 ps, MP0: forward V_SB at tt, 90 °C, vdd 7.27 V",
         ),
         _unstated_estimate_failure(
             "MP1: forward V_DB",
-            "MP1: forward V_DB, 7.27 V, inf of 0 V; MP1: V_DS at tt, 90 °C, vdd 7.27 V, 1 ns into its period; past it for 100 % of a period, 2 ns, MP1: V_DS at tt, 90 °C, vdd 7.27 V",
+            "MP1: forward V_DB, 7.27 V, 24.2 of 0.3 V; MP1: V_DS at tt, 90 °C, vdd 7.27 V, 1 ns into its period; past it for 96 % of a period, 1.92 ns, MP1: V_DS at tt, 90 °C, vdd 7.27 V",
         ),
         _unstated_estimate_failure(
             "MP1: forward V_SB",
-            "MP1: forward V_SB, 0.01 V, inf of 0 V; MP1: forward V_SB at tt, 90 °C, vdd 7.27 V, 1 ns into its period; past it for 100 % of a period, 2 ns, MP1: forward V_SB at tt, 90 °C, vdd 7.27 V",
+            "MP1: forward V_SB, 0.34 V, 1.13 of 0.3 V; MP1: forward V_SB at tt, 90 °C, vdd 7.27 V, 1 ns into its period; past it for 12 % of a period, 234 ps, MP1: forward V_SB at tt, 90 °C, vdd 7.27 V",
         ),
     ],
     "sky130A": [

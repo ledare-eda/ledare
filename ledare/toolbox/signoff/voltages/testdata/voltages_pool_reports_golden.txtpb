@@ -193,7 +193,7 @@ reports {
       volts: -0.0
       state: "midway"
       condition: "tt, 125 °C, vdd 3.3 V"
-      limit_v: 0.1
+      limit_v: 0.3
       ratio: -0.0
       beyond_v: -8.599999999999999e-06
       estimate: "estimated_forward_bias"
@@ -206,7 +206,7 @@ reports {
       quantity: "forward V_DB"
       state: "midway"
       condition: "tt, 125 °C, vdd 3.3 V"
-      limit_v: 0.1
+      limit_v: 0.3
       beyond_v: -5.6484288096096916e-06
       estimate: "estimated_forward_bias"
     }
@@ -240,8 +240,8 @@ reports {
       phrase: "junctions\' forward bias"
       firmness: "Ledare\'s rough estimate"
       estimated: "Ledare\'s roughly estimated"
-      basis: "another PDK\'s model range"
-      source: "SKY130\'s"
+      basis: "a rule of thumb"
+      source: "GF180MCU\'s own junction model against its devices\' body current in normal operation"
       missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
       held: 2
     }
@@ -253,8 +253,8 @@ reports {
       phrase: "junctions\' forward bias"
       firmness: "Ledare\'s rough estimate"
       estimated: "Ledare\'s roughly estimated"
-      basis: "another PDK\'s model range"
-      source: "SKY130\'s"
+      basis: "a rule of thumb"
+      source: "GF180MCU\'s own junction model against its devices\' body current in normal operation"
       missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
       held: 2
     }
@@ -266,8 +266,8 @@ reports {
       phrase: "junctions\' forward bias"
       firmness: "Ledare\'s rough estimate"
       estimated: "Ledare\'s roughly estimated"
-      basis: "another PDK\'s model range"
-      source: "SKY130\'s"
+      basis: "a rule of thumb"
+      source: "GF180MCU\'s own junction model against its devices\' body current in normal operation"
       missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
     }
     estimated {
@@ -278,8 +278,8 @@ reports {
       phrase: "junctions\' forward bias"
       firmness: "Ledare\'s rough estimate"
       estimated: "Ledare\'s roughly estimated"
-      basis: "another PDK\'s model range"
-      source: "SKY130\'s"
+      basis: "a rule of thumb"
+      source: "GF180MCU\'s own junction model against its devices\' body current in normal operation"
       missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
     }
     estimated {
@@ -1826,15 +1826,15 @@ reports {
       device_class: "core"
       kind: "nmos"
       quantity: "V_GD"
-      volts: 2.015
+      volts: 2.2150000000000003
       state: "above"
       condition: "tt, 125 °C, vdd 3.63 V"
       limit_v: 3.63
-      ratio: 0.5550964187327824
+      ratio: 0.6101928374655649
       causes {
         node: "y"
-        beyond_v: 0.20000000000000018
-        volts: 3.83
+        beyond_v: 0.40000000000000036
+        volts: 4.03
       }
       sources: "GF180MCU design manual, 14.1"
     }
@@ -1857,16 +1857,16 @@ reports {
       device_class: "core"
       kind: "nmos"
       quantity: "V_DS"
-      volts: 3.83
+      volts: 4.03
       state: "above"
       condition: "tt, 125 °C, vdd 3.63 V"
       limit_v: 3.63
-      ratio: 1.0550964187327825
+      ratio: 1.1101928374655647
       over: true
       causes {
         node: "y"
-        beyond_v: 0.20000000000000018
-        volts: 3.83
+        beyond_v: 0.40000000000000036
+        volts: 4.03
       }
       sources: "GF180MCU design manual, 14.1"
     }
@@ -1917,14 +1917,14 @@ reports {
       device_class: "core"
       kind: "nmos"
       quantity: "reverse V_DB"
-      volts: 3.83
+      volts: 4.03
       state: "above"
       condition: "tt, 125 °C, vdd 3.63 V"
       unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
       causes {
         node: "y"
-        beyond_v: 0.20000000000000018
-        volts: 3.83
+        beyond_v: 0.40000000000000036
+        volts: 4.03
       }
     }
     terminals {
@@ -1946,15 +1946,15 @@ reports {
       device_class: "core"
       kind: "pmos"
       quantity: "V_GD"
-      volts: 2.015
+      volts: 2.2150000000000003
       state: "above"
       condition: "tt, 125 °C, vdd 3.63 V"
       limit_v: 3.63
-      ratio: 0.5550964187327824
+      ratio: 0.6101928374655649
       causes {
         node: "y"
-        beyond_v: 0.20000000000000018
-        volts: 3.83
+        beyond_v: 0.40000000000000036
+        volts: 4.03
       }
       sources: "GF180MCU design manual, 14.1"
     }
@@ -1999,7 +1999,7 @@ reports {
       volts: -0.0
       state: "above"
       condition: "tt, 125 °C, vdd 2.97 V"
-      limit_v: 0.1
+      limit_v: 0.3
       ratio: -0.0
       beyond_v: -7.939999999999999e-06
       estimate: "estimated_forward_bias"
@@ -2010,18 +2010,18 @@ reports {
       device_class: "core"
       kind: "pmos"
       quantity: "forward V_DB"
-      volts: 0.20000000000000018
+      volts: 0.40000000000000036
       state: "above"
-      condition: "tt, 125 °C, vdd 2.97 V"
-      limit_v: 0.1
-      ratio: 2.0000000000000018
+      condition: "tt, 125 °C, vdd 3.63 V"
+      limit_v: 0.3
+      ratio: 1.3333333333333346
       over: true
       causes {
         node: "y"
-        beyond_v: 0.20000000000000018
-        volts: 3.17
+        beyond_v: 0.40000000000000036
+        volts: 4.03
       }
-      beyond_v: 0.1999918600000002
+      beyond_v: 0.3999916599999999
       estimate: "estimated_forward_bias"
     }
     terminals {
@@ -2059,8 +2059,8 @@ reports {
       phrase: "junctions\' forward bias"
       firmness: "Ledare\'s rough estimate"
       estimated: "Ledare\'s roughly estimated"
-      basis: "another PDK\'s model range"
-      source: "SKY130\'s"
+      basis: "a rule of thumb"
+      source: "GF180MCU\'s own junction model against its devices\' body current in normal operation"
       missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
       held: 2
     }
@@ -2072,8 +2072,8 @@ reports {
       phrase: "junctions\' forward bias"
       firmness: "Ledare\'s rough estimate"
       estimated: "Ledare\'s roughly estimated"
-      basis: "another PDK\'s model range"
-      source: "SKY130\'s"
+      basis: "a rule of thumb"
+      source: "GF180MCU\'s own junction model against its devices\' body current in normal operation"
       missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
       held: 2
     }
@@ -2085,8 +2085,8 @@ reports {
       phrase: "junctions\' forward bias"
       firmness: "Ledare\'s rough estimate"
       estimated: "Ledare\'s roughly estimated"
-      basis: "another PDK\'s model range"
-      source: "SKY130\'s"
+      basis: "a rule of thumb"
+      source: "GF180MCU\'s own junction model against its devices\' body current in normal operation"
       missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
     }
     estimated {
@@ -2097,8 +2097,8 @@ reports {
       phrase: "junctions\' forward bias"
       firmness: "Ledare\'s rough estimate"
       estimated: "Ledare\'s roughly estimated"
-      basis: "another PDK\'s model range"
-      source: "SKY130\'s"
+      basis: "a rule of thumb"
+      source: "GF180MCU\'s own junction model against its devices\' body current in normal operation"
       missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
     }
     estimated {

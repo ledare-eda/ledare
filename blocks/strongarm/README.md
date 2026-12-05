@@ -323,17 +323,18 @@ ps at worst at ss and 125 °C, which a later change should try through layout.
 The reset switches inject their channels' charge into the nodes that they reset
 as the clock rises and turns them off, and the voltage check holds the
 activities' transients to the junctions' figures: 0.1 V of forward bias for a
-core PMOS, Ledare's rough estimate on gf180mcuD and SKY130's figure. Without
-dummy switches the internal nodes' junctions were forward-biased by 0.251 V on
-gf180mcuD and 0.363 V on sky130A before layout, and the outputs' by 0.170 and
-0.119 V. Each reset switch now has a dummy switch: a PMOS with its drain and
-source on the switch's node, gated by `clkb`, the clock's complement, a port of
-its own, each port naming the other (`clock("clk", complement = "clkb")`,
-`clock("clkb", complement = "clk")`), which takes the charge back as it turns
-on. MD7 and MD8 are on the outputs, MD9 and MD10 on the internal nodes, each a
-`dummy_switch` intent of the schematic, sized by `dummy_switch_size` from its
-switch and the parameters' ratios (`output_dummy_switches`,
-`internal_dummy_switches`):
+core PMOS on sky130A, SKY130's figure, and on gf180mcuD Ledare's rough estimate,
+which was the same 0.1 V when the dummies were chosen and is 0.3 V since
+2026-12-05. Without dummy switches the internal nodes' junctions were
+forward-biased by 0.251 V on gf180mcuD and 0.363 V on sky130A before layout, and
+the outputs' by 0.170 and 0.119 V. Each reset switch now has a dummy switch: a
+PMOS with its drain and source on the switch's node, gated by `clkb`, the
+clock's complement, a port of its own, each port naming the other
+(`clock("clk", complement = "clkb")`, `clock("clkb", complement = "clk")`),
+which takes the charge back as it turns on. MD7 and MD8 are on the outputs, MD9
+and MD10 on the internal nodes, each a `dummy_switch` intent of the schematic,
+sized by `dummy_switch_size` from its switch and the parameters' ratios
+(`output_dummy_switches`, `internal_dummy_switches`):
 
 - The outputs' dummies are half as wide as M7 and M8, the half of a switch's
   channel that its node takes; at a quarter, the outputs reached 0.111 V on
@@ -2359,24 +2360,24 @@ Over the same activities, the voltage test finds 26 items beyond their figures
 on gf180mcuD and 50 on sky130A, every one beyond them at 1.1 of the supply
 alone, where nodes overshoot the rails: the worst the outputs kicked to 3.719 V,
 1.02 of 3.63 V, and to 2.040 V, 1.05 of 1.95 V. No PMOS junction is
-forward-biased past 0.1 V, Ledare's rough estimate of a core PMOS's forward
-bias, which GF180MCU gives no figure of (SKY130's range): the worst are 0.089 V
-on gf180mcuD and 0.090 V on sky130A, where without the dummy switches the reset
-switches' drains reached 0.25 and 0.36 V (see "Dummy switches").
-`strongarm_exceptions.txtpb` lists the five nodes that put them there on each
-PDK, each with a bound on its overshoots, two pairs of mirror images and the
-tail: the outputs `outp` and `outn`, 6 items each on gf180mcuD and 11 each on
-sky130A, and 4 more, the latch's gates to their drains, between the two, as far
-in the mirror-image activities that kick one or the other, which either covers
-(decisions/signoff.md, "A finding keeps every node that may put it where it is
-worst, ..."); the input pair's drains, `M1.d` and `M10.d`, 2 each and 10 each,
-and 4 and 2 more that one of them shares with an output, kicked to −0.015 and
-−0.029 V; and `tail`, 2 on each, to −0.026 and −0.039 V (each layout's report,
-with gf180mcuD's internal dummies at twice M9's width). They depend on the
-activities' ideal clock edges, 2 % of a period, as no use states what drives the
-clock, and a gate's edge adds items: driven by the buffer, the clock gave 31 and
-50 before the dummy switches (a probe; proposals/done/signoff.md, step 7), so
-the listing is no bound.
+forward-biased past its figure, SKY130's 0.1 V on sky130A and on gf180mcuD
+Ledare's rough estimate of a junction's forward bias, 0.3 V, which GF180MCU
+gives no figure of: the worst are 0.089 V on gf180mcuD, 0.299 of it, and 0.090 V
+on sky130A, where without the dummy switches the reset switches' drains reached
+0.25 and 0.36 V (see "Dummy switches"). `strongarm_exceptions.txtpb` lists the
+five nodes that put them there on each PDK, each with a bound on its overshoots,
+two pairs of mirror images and the tail: the outputs `outp` and `outn`, 6 items
+each on gf180mcuD and 11 each on sky130A, and 4 more, the latch's gates to their
+drains, between the two, as far in the mirror-image activities that kick one or
+the other, which either covers (decisions/signoff.md, "A finding keeps every
+node that may put it where it is worst, ..."); the input pair's drains, `M1.d`
+and `M10.d`, 2 each and 10 each, and 4 and 2 more that one of them shares with
+an output, kicked to −0.015 and −0.029 V; and `tail`, 2 on each, to −0.026 and
+−0.039 V (each layout's report, with gf180mcuD's internal dummies at twice M9's
+width). They depend on the activities' ideal clock edges, 2 % of a period, as no
+use states what drives the clock, and a gate's edge adds items: driven by the
+buffer, the clock gave 31 and 50 before the dummy switches (a probe;
+proposals/done/signoff.md, step 7), so the listing is no bound.
 
 ## Matching
 

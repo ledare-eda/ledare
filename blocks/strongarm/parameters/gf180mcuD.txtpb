@@ -80,7 +80,8 @@ reset {
 # they do, which kicks it above the supply. With the dummy switches below,
 # the winning output's PMOS junctions are forward-biased by 0.102 V at most
 # with 1 um switches and 2 um dummies, 0.100 V at 0.85 um (dummies 1.18 um)
-# and 0.091 V at 0.7 um, against the 0.1 V of Ledare's estimate; at 0.5 um
+# and 0.091 V at 0.7 um, against the 0.1 V of Ledare's estimate then (0.3 V
+# since 2026-12-05); at 0.5 um
 # with 2 um dummies, 0.049 V, but the decisions depend on the one before,
 # as the bench's threshold scan finds (README.md, "Dummy switches"). They
 # can't take an even number of fingers, as the PMOS row puts each between

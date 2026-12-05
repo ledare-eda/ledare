@@ -274,44 +274,99 @@ estimates {
 }
 
 # Each body junction's forward bias, which GF180MCU's design manual gives no
-# figure of (14.1): SKY130's V_BS ranges, where its models are valid, class
-# for class. Each descriptor names its classes by the same roles: `core`,
-# the process's thin-oxide devices, GF180MCU's 3.3 V ones and SKY130's
-# 1.8 V ones, and `thick_oxide`, its thick-oxide devices at a 5 V supply,
-# GF180MCU's 6 V devices and SKY130's g5v0d10v5, whose ranges allow no
-# forward bias. The reverse bias stays unchecked: no estimate of it was
-# decided. The PDK's own figures, their kind (limits for a device's life)
-# and their source stay the descriptor's, and the cap that a test's
-# supplies take reads the descriptor alone, which holds no forward bias.
+# figure of (14.1): 0.3 V for every class and polarity, where GF's own
+# models put a junction's current well below the body current that its
+# devices generate in normal operation, which 14.3 says its core latch-up
+# rules cover (decided by the user on 2026-12-05, in place of SKY130's V_BS
+# ranges class for class, 0.3, 0.1 and 0 V; decisions/pdks_and_tools.md,
+# "gf180mcuD's forward bias is 0.3 V for every class and polarity, ...").
+# Measured with the PDK's sm141064.ngspice, mismatch and global statistics
+# off (the probe decks of the decision): a 0.6 um^2, 3.4 um perimeter drain
+# junction of a 1.2/0.28 um pfet_03v3, at `typical`, conducts 1.1 nA at
+# 0.3 V and 125 C, 20 nA at 0.4 V; nfet_03v3, pfet_06v0 and nfet_06v0
+# within about 25 % of it from 0.1 to 0.4 V. A peak-voltage test still: a
+# fast edge may pass 0.3 V harmlessly, and real conduction, as the buck
+# stage's switch node at 0.68 V below vss, stays past it. The diode bias
+# check reads the same figure. The reverse bias stays unchecked: no
+# estimate of it was decided. The PDK's own figures, their kind (limits for
+# a device's life) and their source stay the descriptor's, and the cap that
+# a test's supplies take reads the descriptor alone, which holds no forward
+# bias.
 estimates {
   name: "estimated_forward_bias"
   phrase: "junctions' forward bias"
   missing: "GF180MCU's design manual gives no figure for a junction's bias"
-  basis: OTHER_PDK_MODEL_RANGE
+  basis: RULE_OF_THUMB
   firmness: ROUGH
-  source: "SKY130's"
-  citations: "SkyWater's device details (docs/rules/device-details) for nfet_01v8, "
-             "pfet_01v8, nfet_g5v0d10v5 and pfet_g5v0d10v5, V_BS model ranges"
-  derivation: "the forward end of each SKY130 device's V_BS range, where its "
-              "models are valid, read as a limit, for the GF180MCU class of the "
-              "same role: 0.3 V for the core NMOS, 0.1 V for the core PMOS, 0 V for "
-              "the thick-oxide devices, as sky130A's descriptor holds its own"
-  spread: "0.3 V for both polarities, the alternative weighed; or the current "
-          "that GF's own diode model gives at the excursion, which would need a "
-          "figure of current; IHP's models hold |V_SB| alone, with no forward "
-          "figure"
+  source: "GF180MCU's own junction model against its devices' body current in "
+          "normal operation"
+  citations: "GF180MCU design manual, 14.3 (drm_14_3.rst, line 6): \"core latch-up "
+             "rules only addresses the latchup immunity from the internal "
+             "substrate current generation of MOS devices under normal "
+             "operation\"; a junction that the circuit \"expects ... to be "
+             "forward biased\" is marked and follows the I/O latch-up rules"
+  citations: "GF180MCU design manual, 14.3.3 (drm_14_3_3.rst, line 4): a diode "
+             "\"under dc forward bias should be avoided as a circuit component\", "
+             "and the rules \"need to be followed if significant over voltage and "
+             "under voltage conditions exist in any diffusion in the core\""
+  citations: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice, pfet_03v3's cards: "
+             "jss 1.653e-7 A/m^2, jsws 2.1207e-13 A/m, njs 1, the same in every "
+             "bin and corner"
+  derivation: "GF's models at `typical`, mismatch and global statistics off: a "
+              "1.2/0.28 um pfet_03v3's drain junction, 0.6 um^2 and 3.4 um, "
+              "conducts at 125 C 3.0 pA at 0.1 V, 1.1 nA at 0.3 V, 20 nA at 0.4 "
+              "V, 0.37 uA at 0.5 V and 126 uA at 0.7 V, and at 27 C 0.09 pA at "
+              "0.3 V; nfet_03v3, pfet_06v0 and nfet_06v0 are within about 25 % "
+              "of it from 0.1 to 0.4 V, 0.94 to 0.95 nA at 0.3 V. The same "
+              "devices at V_DS 3.63 V generate in normal operation, by impact "
+              "ionization, at most 3.2 uA (27 C) and 2.1 uA (125 C) of body "
+              "current, the nfet_03v3, and 41 nA and 30 nA, the pfet_03v3. 0.3 V, "
+              "for every class and polarity, keeps a junction about 20 times "
+              "below the PMOS's own body current at 125 C and three decades "
+              "below the NMOS's, which GF's core latch-up rules cover"
+  spread: "SKY130's V_BS ranges class for class, 0.3 V for the core NMOS, 0.1 V "
+          "for the core PMOS, 0 V for the thick-oxide devices, the previous "
+          "figures, where SKY130's models stop being fitted, which a minimal "
+          "inverter meets within its tolerance alone; 0.4 V, level with the "
+          "PMOS's own body current at 125 C, no margin; the current of GF's own "
+          "diode model at the excursion, which would need a figure of current. "
+          "The models' junction is an ideal diode, njs 1, so the real current "
+          "at a low bias may be higher, against a margin of two to three "
+          "decades; that the junction's current and impact ionization compare "
+          "as triggers of latch-up is Ledare's argument, not GF's, unreviewed "
+          "by a reliability expert"
+  # The basis: GF's own junction model, of the device measured; the other
+  # three classes' cards give 0.94 to 0.95 nA at 0.3 V by their own figures.
+  pins {
+    file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+    cell: "pfet_03v3.0"
+    parameter: "jss"
+    value: "1.653e-007"
+  }
+  pins {
+    file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+    cell: "pfet_03v3.0"
+    parameter: "jsws"
+    value: "2.1207e-013"
+  }
+  pins {
+    file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+    cell: "pfet_03v3.0"
+    parameter: "njs"
+    value: "1"
+  }
   signoff {
     voltages {
       limits {
         mosfets {
           device_class: "core"
           nmos { forward_bias { at_most { value: 0.3 unit: "V" } } }
-          pmos { forward_bias { at_most { value: 0.1 unit: "V" } } }
+          pmos { forward_bias { at_most { value: 0.3 unit: "V" } } }
         }
         mosfets {
           device_class: "thick_oxide"
-          nmos { forward_bias { at_most { value: 0 unit: "V" } } }
-          pmos { forward_bias { at_most { value: 0 unit: "V" } } }
+          nmos { forward_bias { at_most { value: 0.3 unit: "V" } } }
+          pmos { forward_bias { at_most { value: 0.3 unit: "V" } } }
         }
       }
     }

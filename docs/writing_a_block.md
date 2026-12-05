@@ -1735,26 +1735,26 @@ ANT.16, SkyWater's AntennaDiode, which their antenna rules credit): its anode at
 most the forward bias that the voltage test allows its junction above its
 cathode, the core NMOS's of an N+ diode in the substrate, the core PMOS's of a
 P+ diode in an n-well, SkyWater's 0.3 V and 0.1 V, and on GF180MCU, which gives
-none, Ledare's rough estimate of the same. A diode over it, `D1` or `X1:D1`,
-fails the test, and no block lists it: the block keeps the diode reverse-biased,
-or gives the estimate a figure of its own in an `estimate_override`, with why,
-which holds its MOSFETs of that junction too. A decline of that estimate fails
-where it holds a diode. The electromigration test's opt-out is each of the
-seven's too, as the voltage test's: the exceptions file's extraction gives each
-its reason, which its test reports and its line of the sign-off table gives, and
-refuses an `unchecked` entry of its own (`"resistor_currents"`,
-`"preferred_resistor_currents"`, `"high_voltage_wells"`, `"poly_currents"`,
-`"narrow_poly"`, `"hot_carriers"` or `"diode_bias"`), saying to remove it, and
-to add an `electromigration` entry only for a target that needs one and has
-none. A test whose subject the block doesn't have needs no opt-out: the resistor
-current tests where it has no resistor, the high-voltage wells' where its cells
-have no n-well, the poly tests where they have no poly, the hot carrier test
-where it has no MOSFET, the diode bias test where it has no diode, and the
-voltage test itself where it has no device. Such a test has nothing at risk,
-whatever the spec declares: it passes, its line OK ("No MOSFET"), with the
-opt-out or without it. Nor does a test whose hazard the PDK answers unchecked
-need it, as GF180MCU answers the high-voltage wells', whose line is the PDK's
-whatever the target lists.
+none, the PDK package's rough estimate, 0.3 V for both. A diode over it, `D1` or
+`X1:D1`, fails the test, and no block lists it: the block keeps the diode
+reverse-biased, or gives the estimate a figure of its own in an
+`estimate_override`, with why, which holds its MOSFETs of that junction too. A
+decline of that estimate fails where it holds a diode. The electromigration
+test's opt-out is each of the seven's too, as the voltage test's: the exceptions
+file's extraction gives each its reason, which its test reports and its line of
+the sign-off table gives, and refuses an `unchecked` entry of its own
+(`"resistor_currents"`, `"preferred_resistor_currents"`, `"high_voltage_wells"`,
+`"poly_currents"`, `"narrow_poly"`, `"hot_carriers"` or `"diode_bias"`), saying
+to remove it, and to add an `electromigration` entry only for a target that
+needs one and has none. A test whose subject the block doesn't have needs no
+opt-out: the resistor current tests where it has no resistor, the high-voltage
+wells' where its cells have no n-well, the poly tests where they have no poly,
+the hot carrier test where it has no MOSFET, the diode bias test where it has no
+diode, and the voltage test itself where it has no device. Such a test has
+nothing at risk, whatever the spec declares: it passes, its line OK ("No
+MOSFET"), with the opt-out or without it. Nor does a test whose hazard the PDK
+answers unchecked need it, as GF180MCU answers the high-voltage wells', whose
+line is the PDK's whatever the target lists.
 
 A block's accepted shortfalls, guideline declines and check opt-outs live in a
 textproto exceptions file beside its other files (`ledare.Exceptions`,
@@ -1917,19 +1917,21 @@ publish, declared as `ledare_estimate` targets in the PDK package (for example
 `poly_high` mismatch, say, sky130A's well bias, tap contacts, |V_GB| and matched
 sizes, which GF180MCU's rules give, sky130A's electromigration limits at 125 °C
 and of `licon`, which GF180MCU's derating and its contact give, gf180mcuD's
-junctions' forward bias and poly resistors' voltage, which SKY130's ranges give,
-and its diffusion's stress, which SKY130's coefficients give, whose figure is a
-scale of them. Every check and simulation that reads one uses it, and every
-result that rests on one says so, and how far to trust it: "Spec: OK, with the
-PDK package's estimated resistor mismatch"; "Well bias: OK, against the PDK
-package's rough estimate". A shortfall against one is a shortfall, which the
-block fixes or lists as any other. Where you judge an estimate too strict or too
-loose for the block, give your own figure in its place, with why, in an
-`estimate_override` entry of its exceptions file; or decline it, with why, in an
-`estimate_decline` entry, so that the block's results don't rest on it. Either
-says so in every result that it moves. Each is scoped by `pdk` and `target` as
-the file's other entries are; without `pdk`, it applies on each of the block's
-processes that has the estimate:
+junctions' forward bias, 0.3 V for every junction, from GF's own junction model
+against the body current that its devices generate in normal operation, and poly
+resistors' voltage, which SKY130's ranges give, and its diffusion's stress,
+which SKY130's coefficients give, whose figure is a scale of them. Every check
+and simulation that reads one uses it, and every result that rests on one says
+so, and how far to trust it: "Spec: OK, with the PDK package's estimated
+resistor mismatch"; "Well bias: OK, against the PDK package's rough estimate". A
+shortfall against one is a shortfall, which the block fixes or lists as any
+other. Where you judge an estimate too strict or too loose for the block, give
+your own figure in its place, with why, in an `estimate_override` entry of its
+exceptions file; or decline it, with why, in an `estimate_decline` entry, so
+that the block's results don't rest on it. Either says so in every result that
+it moves. Each is scoped by `pdk` and `target` as the file's other entries are;
+without `pdk`, it applies on each of the block's processes that has the
+estimate:
 
 ```
 estimate_decline {

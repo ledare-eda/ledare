@@ -78,8 +78,6 @@ _FILLS_NAMES = {
 # name and polarity; and for a resistor's, the class whose figure each
 # class's is.
 _A_DESCRIPTORS = {
-    # SKY130's V_BS ranges, class for class.
-    "estimated_forward_bias": ("sky130A", {"forward_bias": "forward_bias"}, ""),
     # Each class's V_GS figure.
     "estimated_gate_body_voltage": ("sky130A", {"gate_body": "gate_source"}, ""),
     # res_high_po's.
@@ -100,6 +98,14 @@ _BOLTZMANN = 8.617333262e-5
 # another PDK's figures of a layer: that PDK, its layer and the conductor
 # below; at each column, its figure at its coolest column at or above it.
 _ANOTHERS_LAYER = {"estimated_licon_electromigration": ("gf180mcuD", "contact", "")}
+
+# The estimates of a voltage figure that is one figure for every class and
+# polarity that the PDK's descriptor names, by name: the field and the
+# figure, in V. gf180mcuD's forward bias, 0.3 V, where GF's own junction
+# model conducts far below its devices' body current in normal operation
+# (decisions/pdks_and_tools.md, "gf180mcuD's forward bias is 0.3 V for every
+# class and polarity, ...").
+_ONE_FIGURE = {"estimated_forward_bias": ("forward_bias", 0.3)}
 
 # The estimates of a source or drain's widest stretch without a contact
 # that are the most that a column of the PDK's contacts at their least
@@ -557,9 +563,8 @@ class EstimatesTest(unittest.TestCase):
     def test_a_descriptors_figure_is_the_descriptors(self) -> None:
         """Each estimate whose derivation gives a descriptor's figure gives
         that figure, so that an edit of the descriptor's shows in it:
-        gf180mcuD's forward bias, sky130A's of each class and polarity; its
-        poly resistors' voltage, res_high_po's; sky130A's |V_GB|, each
-        class's V_GS figure."""
+        gf180mcuD's poly resistors' voltage, res_high_po's; sky130A's
+        |V_GB|, each class's V_GS figure."""
         seen = set()
         for name in PDKS:
             for estimate in self.loaded(name):
@@ -595,6 +600,44 @@ class EstimatesTest(unittest.TestCase):
                         self.assertTrue(source_figure.HasField("at_most"))
                         self.assertEqual(figure.at_most, source_figure.at_most)
         self.assertEqual(seen, set(_A_DESCRIPTORS))
+
+    def test_one_figure_holds_every_class_and_polarity(self) -> None:
+        """Each estimate whose derivation gives one figure for every class
+        and polarity gives it for each MOSFET class of the PDK's descriptor,
+        both polarities, and nothing else: gf180mcuD's forward bias, 0.3 V,
+        so that a class added to the descriptor, or a figure edited apart
+        from the others, shows here."""
+        seen = set()
+        for name in PDKS:
+            classes = {
+                m.device_class
+                for m in pdk_testing.load(
+                    name
+                ).descriptor.signoff.voltages.limits.mosfets
+            }
+            for estimate in self.loaded(name):
+                if estimate.name not in _ONE_FIGURE:
+                    continue
+                seen.add(estimate.name)
+                field, volts = _ONE_FIGURE[estimate.name]
+                given = estimate.signoff.voltages.limits
+                with self.subTest(pdk=name, estimate=estimate.name):
+                    self.assertFalse(given.resistors)
+                    self.assertFalse(given.capacitors)
+                    self.assertEqual({m.device_class for m in given.mosfets}, classes)
+                    for mosfets in given.mosfets:
+                        for polarity in ("nmos", "pmos"):
+                            terminals = getattr(mosfets, polarity)
+                            self.assertEqual(
+                                [f.name for f, _ in terminals.ListFields()], [field]
+                            )
+                            figure = getattr(terminals, field)
+                            self.assertEqual(
+                                value_in(figure.at_most, "V"),
+                                volts,
+                                f"{mosfets.device_class}: {polarity}",
+                            )
+        self.assertEqual(seen, set(_ONE_FIGURE))
 
     def test_the_listing_of_what_planning_reads_is_of_columns(self) -> None:
         """The estimates that declare `plans = True` in a PDK's list are

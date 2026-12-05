@@ -149,8 +149,9 @@ In each dead time `lx` falls to 0.68 V below `vss` at worst on gf180mcuD, and
 0.67 V on sky130A, at the use's lifetime conditions, 125 °C and 90 °C, where the
 voltage check simulates the activity (at -40 °C, where the spec's undershoot is
 worst, the diode drops more: 0.78 and 0.71 V before layout), past the 0.3 V that
-the voltage check holds an NMOS's forward bias to: Ledare's estimate on
-gf180mcuD, from SKY130's range, which is the figure on sky130A.
+the voltage check holds an NMOS's forward bias to: Ledare's rough estimate on
+gf180mcuD, 0.3 V for every junction there, and SkyWater's model range on
+sky130A.
 
 On gf180mcuD the statement makes the forward bias the block's: the voltage check
 finds `MN: forward V_DB` at 2.28 of its figure, stated, and passes it, and the
@@ -166,14 +167,15 @@ without it and with one of MP's drain added.
 
 MP's drain is stated nothing. While the inductor's current flows out of `lx`, as
 at the load's current, where its ripple keeps it from reversing, `lx` rises
-above `vdd` only as MP turns on, by at most 31 mV on gf180mcuD, 0.31 of the 0.1
-V that the check holds a PMOS's forward bias to, and not at all on sky130A. A
-converter that switched on at light load, forced, with the inductor's current
-reversing in part of each period, would pull `lx` above `vdd` in the dead time
-after MN turns off, through MP's drain junction; its activity would need a
-statement of MP's drain, and a ring around MP's rows. The use here is the load's
-current, so the spec has no such activity, and a statement of MP's drain is
-stale, as the voltage check reports one that no condition bears out (the
+above `vdd` only as MP turns on, by at most 31 mV on gf180mcuD, well within the
+0.3 V that the check holds a PMOS's forward bias to there (the voltage check's
+own activity finds MP's drain at 0 V of forward bias), and not at all on
+sky130A. A converter that switched on at light load, forced, with the inductor's
+current reversing in part of each period, would pull `lx` above `vdd` in the
+dead time after MN turns off, through MP's drain junction; its activity would
+need a statement of MP's drain, and a ring around MP's rows. The use here is the
+load's current, so the spec has no such activity, and a statement of MP's drain
+is stale, as the voltage check reports one that no condition bears out (the
 framework test above). A converter that keeps its current from reversing at
 light load, turning MN off as its current reaches zero, holds `lx` so too.
 

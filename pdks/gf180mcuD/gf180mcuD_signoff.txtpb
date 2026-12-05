@@ -368,8 +368,9 @@ butted_taps {
 # in gf180mcuD.txtpb): Ledare's estimate on gf180mcuD, as the manual gives no
 # figure for a junction's bias (estimated_forward_bias,
 # gf180mcuD_estimates.txtpb), 0.3 V of N+ in the substrate, the core
-# NMOS's, and 0.1 V of P+ in an n-well, the core PMOS's
-# (ledare/signoff/diode_bias/diode_bias.py). A rule, ANT.16's: its reverse
+# NMOS's, and of P+ in an n-well, the core PMOS's
+# (ledare/toolbox/signoff/diode_bias/diode_bias.rs). A rule, ANT.16's: its
+# reverse
 # bias is part of the connection that the deck's credit rests on, so that
 # no block declines it; a block may give its own figure in place of the
 # estimate, with why.

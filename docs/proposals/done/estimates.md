@@ -14,7 +14,12 @@ gf180mcuD's check figures (commit 180a69aa2), 5, sky130A's electromigration
 above 90 °C and of licon, with the inverter's use at 125 °C (commit 9e5cdc518),
 and 6, GF's own matching for its unsalicided p+ poly resistor (commit
 e5cfe60b5). Each decision is recorded in decisions/. Its [Steps](#steps) were an
-order of merge requests, not of priority.
+order of merge requests, not of priority. Decision 9's forward bias of
+gf180mcuD, SKY130's ranges class for class, was replaced by the user on
+2026-12-05 with 0.3 V for every class and polarity
+([decisions/pdks_and_tools.md](../../internal/decisions/pdks_and_tools.md),
+"gf180mcuD's forward bias is 0.3 V for every class and polarity, ..."); the text
+below keeps what was decided then.
 
 The user decided on 2026-10-31, or agreed to in direction, six things, which
 this proposal takes as given ([Summary](#summary)):

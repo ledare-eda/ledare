@@ -1508,16 +1508,19 @@ joined string that a reader must split:
   thick gate" means); V_DS at most Vddmax, 1.1 of the supply, 3.63 V and 6.6 V;
   the 2 fF/µm² MIM's 6.6 V (its electrical specifications, 6.2(c)); a junction's
   bias and the poly resistors unchecked, as the manual and the specifications
-  give none; Ledare estimates apart, by SKY130's ranges, the forward bias, class
-  for class (`estimated_forward_bias`), and the voltage across each poly
-  resistor class, by res_high_po's 5.0 V (`estimated_poly_resistor_voltage`),
-  each held by the voltage check alone, never by the cap of a test's supplies,
-  which reads the descriptor, and the reverse bias stays unchecked; a transient
-  is held by the same figures, as the manual allows a gate past its DC maximum
-  only at a duty cycle that it doesn't quantify (14.1.4.2), unless a block gives
-  its own figure for a class's transients, a peak and a duty cycle, with why,
-  which is the block's, not GF's (signoff.md, "A block may hold its devices'
-  transients to a figure of its own, ...");
+  give none; Ledare estimates apart the forward bias, 0.3 V for every class and
+  polarity, from GF's own junction model against its devices' body current in
+  normal operation (`estimated_forward_bias`; "Estimates", below, "gf180mcuD's
+  forward bias is 0.3 V for every class and polarity, ..."), and the voltage
+  across each poly resistor class, by res_high_po's 5.0 V
+  (`estimated_poly_resistor_voltage`), each held by the voltage check alone,
+  never by the cap of a test's supplies, which reads the descriptor, and the
+  reverse bias stays unchecked; a transient is held by the same figures, as the
+  manual allows a gate past its DC maximum only at a duty cycle that it doesn't
+  quantify (14.1.4.2), unless a block gives its own figure for a class's
+  transients, a peak and a duty cycle, with why, which is the block's, not GF's
+  (signoff.md, "A block may hold its devices' transients to a figure of its own,
+  ...");
 - sky130A's are SkyWater's device details' ranges where its models are valid:
   V_GS's, V_DS's and V_BS's, held by magnitude, |V_GD| by V_GS's figure, the
   swap of drain and source (1.95 V for the 1.8 V devices, 5.5 V for the 5 V
@@ -1545,12 +1548,9 @@ low, which a block lists, and costs no block anything, as none uses those
 devices); the 6.5 V of GF180MCU's 5 V process for its 6 V devices (another
 process's devices). A figure of 0 V, sky130A's 5 V devices' forward bias, gives
 a value over it an infinite ratio, which no `at_most` accepts, so such a
-shortfall can't be listed; Ledare's estimate of gf180mcuD's thick-oxide devices'
-is read so too, and a block that falls short of it can't list the shortfall
-either: it fixes it, gives its own figure in the estimate's place or declines
-the estimate. Which of SKY130's figures gf180mcuD's estimates take is
-"Estimates", below, "An estimate from another PDK's figures for a device class
-takes those of that PDK's class of the same role, ...".
+shortfall can't be listed. Which of SKY130's figures gf180mcuD's estimates take
+is "Estimates", below, "An estimate from another PDK's figures for a device
+class takes those of that PDK's class of the same role, ...".
 
 **A PDK's resistor current figures are each resistor class's, a most current per
 µm of its width, its strips' widths summed, each a figure that its source states
@@ -1891,15 +1891,16 @@ reverse bias mode" the deck's credit of a diode rests on, and sky130A's
 "AntennaDiode", the EGAR condition's credited diode, "a reverse biased diode";
 its source names them, so that the guideline basis test holds each cited entry,
 a rule, to the answer's kind. The figure is the descriptor's `forward_bias`,
-SkyWater's own on sky130A, filled on gf180mcuD by the PDK package's estimate of
-it (`estimated_forward_bias`), whose `ledare_estimate` target names both
-`diode_bias` and `voltages` in `readers` (`answers = "voltages"`). *Rejected:* a
-figure in the answer (it would differ from the voltage check's of the same
-junction, or repeat it); the junction's class in the sign-off answer (the
-voltage check, which counts the diodes, would load the sign-off file, and every
-edit of it would rerun its reports); an estimate of the diodes' own (no new
-estimate was asked for, and the junction's holds them); a guideline, 5.4 item
-2's (signoff.md, as above).
+SkyWater's own on sky130A, 0.3 V of an N+ diode and 0.1 V of a P+ one, filled on
+gf180mcuD by the PDK package's estimate of it (`estimated_forward_bias`), 0.3 V
+of both since 2026-12-05, whose `ledare_estimate` target names both `diode_bias`
+and `voltages` in `readers` (`answers = "voltages"`). *Rejected:* a figure in
+the answer (it would differ from the voltage check's of the same junction, or
+repeat it); the junction's class in the sign-off answer (the voltage check,
+which counts the diodes, would load the sign-off file, and every edit of it
+would rerun its reports); an estimate of the diodes' own (no new estimate was
+asked for, and the junction's holds them); a guideline, 5.4 item 2's
+(signoff.md, as above).
 
 **What a check leaves out of a PDK's sources is the PDK's answer, in its
 sign-off file, beside the hazards: `Signoff.left_out`, an omission each, what
@@ -2153,8 +2154,10 @@ names, or a figure by which drawing reads, the tap distance's or the matched
 cuts'; a pinned figure that a pinned PDK's file no longer gives as the estimate
 states it, so that an update that changes one shows in the estimate that rests
 on it; an estimate of a voltage figure that its derivation gives as a
-descriptor's, SKY130's ranges or V_GS figures, and that differs from the
-descriptor's (commit 180a69aa2); and a PDK whose estimates file doesn't match
+descriptor's, SKY130's V_GS figures or res_high_po's voltage, and that differs
+from the descriptor's (commit 180a69aa2), or as one figure for every class and
+polarity, gf180mcuD's forward bias, and that isn't that figure for each of the
+descriptor's MOSFET classes; and a PDK whose estimates file doesn't match
 `PdkList.estimates`. The results quote the firmness, the basis's kind and its
 source: "the PDK package's estimated resistor mismatch, 3.47 % µm (another PDK's
 figure: SKY130's res_high_po and res_xhigh_po)". *Rejected* (decision 8): three
@@ -2405,27 +2408,104 @@ would change for no reader).
 **An estimate from another PDK's figures for a device class takes those of that
 PDK's class of the same role, as the descriptors name their classes by role; and
 gf180mcuD's estimate of a poly resistor's voltage holds each of its poly
-resistor classes.** gf180mcuD's forward bias "class for class" is the user's
-decision (proposals/done/estimates.md, decision 9); that the next such estimate
-follows it, and `poly_p`, are the coordinator's calls on commit 180a69aa2. Each
-descriptor names its device classes by the same roles, by which a block asks for
-devices ("Devices by role"): `core`, the process's thin-oxide devices,
+resistor classes.** "Class for class" was the user's decision of gf180mcuD's
+forward bias (proposals/done/estimates.md, decision 9), which the user replaced
+on 2026-12-05 by one figure of GF's own physics ("gf180mcuD's forward bias is
+0.3 V for every class and polarity, ...", below); that the next such estimate
+follows the rule, and `poly_p`, are the coordinator's calls on commit 180a69aa2.
+Each descriptor names its device classes by the same roles, by which a block
+asks for devices ("Devices by role"): `core`, the process's thin-oxide devices,
 GF180MCU's 3.3 V ones and SKY130's 1.8 V ones, and `thick_oxide`, its
 thick-oxide devices at a 5 V supply, GF180MCU's 6 V devices and SKY130's
-g5v0d10v5. So gf180mcuD's forward bias takes SKY130's V_BS range of each class
-and polarity, 0.3 V for the core NMOS, 0.1 V for the core PMOS and 0 V for the
-thick-oxide devices (`estimated_forward_bias`), as the estimates' test holds
-(`test_a_descriptors_figure_is_the_descriptors`), and its diffusion's stress
-SKY130's coefficients of each class (below). Its poly resistors' voltage,
-res_high_po's 5.0 V, holds `poly_high` and `poly_p` alike
-(`estimated_poly_resistor_voltage`): GF gives neither a voltage, and decision 9
-is of "a poly resistor's voltage", taken before commit e5cfe60b5 added `poly_p`.
-*Rejected:* the classes matched by their supplies (GF180MCU's 3.3 V devices lie
-between SKY130's two classes, so no range is theirs by voltage); 0.3 V for both
-polarities, and the current of GF's own diode model at the excursion, which
-would need a figure of current (decision 9's alternatives); `poly_high` alone
-(GF's unsalicided p+ poly, a poly resistor too, would answer its voltage
-unchecked where decision 9 gives a poly resistor a figure).
+g5v0d10v5. So gf180mcuD's diffusion's stress takes SKY130's coefficients of each
+class (below). Its poly resistors' voltage, res_high_po's 5.0 V, holds
+`poly_high` and `poly_p` alike (`estimated_poly_resistor_voltage`): GF gives
+neither a voltage, and decision 9 is of "a poly resistor's voltage", taken
+before commit e5cfe60b5 added `poly_p`. *Rejected:* the classes matched by their
+supplies (GF180MCU's 3.3 V devices lie between SKY130's two classes, so no range
+is theirs by voltage); `poly_high` alone (GF's unsalicided p+ poly, a poly
+resistor too, would answer its voltage unchecked where decision 9 gives a poly
+resistor a figure).
+
+**gf180mcuD's forward bias is 0.3 V for every class and polarity, Ledare's rough
+estimate from GF's own junction model against the body current that its devices
+generate in normal operation, which GF180MCU's core latch-up rules cover
+(decided by the user on 2026-12-05, in place of SKY130's V_BS ranges class for
+class).** `estimated_forward_bias`, `basis: RULE_OF_THUMB` ("physics, without a
+measurement of a like process"), `firmness: ROUGH`, holds `core: nmos`,
+`core: pmos`, `thick_oxide: nmos` and `thick_oxide: pmos` at 0.3 V each, where
+it held 0.3, 0.1, 0 and 0 V, SKY130's model-validity ranges copied class for
+class; the estimates' test holds the one figure for each of the descriptor's
+MOSFET classes (`test_one_figure_holds_every_class_and_polarity`). sky130A's
+0.3, 0.1 and 0 V stay: they are SkyWater's own statement of where its models are
+valid, in its descriptor, not an estimate. In the user's words, the old figure
+"was taken with very little regard to any real physics", and "an estimate like
+this that's absurdly conservative just invites instinctive bypass":
+
+- 0.1 V is where SKY130's pfet_01v8 model stops being fitted, neither a physical
+  threshold nor GF's; the split by polarity and class is an artifact of those
+  fitting ranges.
+- A downstream ADC project's small logic library met the 0.1 V PMOS figure in
+  four cells (a NOR2's series PMOS node, two flip-flops, a divider), each a kick
+  through a gate's overlap 0.12 to 0.24 V above the supply for tens of
+  picoseconds, and each took the same `estimate_override`, 0.3 V. Ledare's own
+  inverter sat at 0.107 V and the buffer at 0.103 V on gf180mcuD, passing only
+  within the transient's 7.4 mV tolerance: a figure that a minimal inverter
+  barely meets separates nothing.
+- GF's own models (the PDK's sm141064.ngspice, `typical`, `sw_stat_global` and
+  `sw_stat_mismatch` 0, ngspice's operating point with gmin 1e-18): a 1.2/0.28
+  µm pfet_03v3's drain junction, 0.6 µm² and 3.4 µm of perimeter, forward-biased
+  against its body with gate and source on the body, conducts at 125 °C 3.0 pA
+  at 0.1 V, 0.19 nA at 0.24 V, 1.1 nA at 0.3 V, 20 nA at 0.4 V, 0.37 µA at 0.5
+  V, 6.8 µA at 0.6 V and 126 µA at 0.7 V; at 27 °C 0.04 fA at 0.1 V, 0.09 pA at
+  0.3 V, 0.2 nA at 0.5 V and 0.45 µA at 0.7 V. Class and polarity barely matter:
+  at 125 °C from 0.1 to 0.4 V, nfet_03v3 (L 0.28 µm), pfet_06v0 (L 0.5 µm) and
+  nfet_06v0 (L 0.7 µm), with the same junction, are within about 25 % of it, at
+  0.3 V 1.09 (pfet_03v3), 0.94, 0.95 and 0.95 nA.
+- Normal operation generates far more body current, by impact ionization, which
+  GF's 14.3 says its core latch-up rules cover ("core latch-up rules only
+  addresses the latchup immunity from the internal substrate current generation
+  of MOS devices under normal operation"): the same 1.2/0.28 µm nfet_03v3 at
+  V_DS 3.63 V, swept over V_GS, peaks at 3.2 µA of body current at 27 °C and 2.1
+  µA at 125 °C, the pfet_03v3 at 41 nA and 30 nA. So 0.3 V, 1.1 nA at 125 °C, is
+  about 20 times below the PMOS's own body current in normal operation and three
+  decades below the NMOS's; 0.4 V, 20 nA, would be about level with the PMOS's.
+- A NOR2 like the downstream one (ss, 125 °C, 3.63 V, 10 fF load, each series
+  PMOS 2.4 µm in two fingers, each NMOS 0.6 µm): a 50 ps input edge kicks the
+  series node 0.24 V above the supply, past 0.1 V for 49 ps, and the node's two
+  junctions, by their modelled diode, conduct about 7e-21 C an edge, 0.04 of an
+  electron's charge; a 20 ps edge kicks it 0.44 V, about 7e-19 C, four
+  electrons. At 0.3 V the device's channel conducts about 20 times its junction
+  (the operating points above), so a kicked node discharges through the channel.
+- GF's words ask for less than the old figure held: 14.3.3 speaks of a diode
+  "under dc forward bias" and of "significant over voltage and under voltage
+  conditions", and 14.3 of junctions that the circuit "expects ... to be forward
+  biased" (third_party/drc/gf180mcuD/coverage.md, "14.3 forward-biased junction
+  I/O-rule trigger" and "14.3.3 forward-biased diode marking and rings").
+- 0.3 V was the alternative that the estimate's `spread` already named and that
+  decision 9 weighed.
+
+It still catches real conduction: the buck stage's switch node, 0.68 V below vss
+in each dead time, stays past it and keeps its `forward_biased` statement. The
+probe decks were scratch decks of the change, not kept; the figures above are
+enough to redo them. *Caveats*, which keep it ROUGH: comparing a junction's
+injection with impact ionization's substrate current as triggers of latch-up is
+Ledare's argument, not GF's, and no reliability or latch-up expert has reviewed
+it; the models' junction is an ideal diode (`njs` 1, 1.01 and 1.0541, no
+recombination term visible at a low bias), so the real current at a low bias may
+be higher than modelled, against a margin of two to three decades; the check
+stays a test of the peak voltage, so a very fast edge can pass 0.3 V harmlessly
+and is still refused, and a slow excursion just below it is accepted; and the
+diode bias check reads the same figure, so a diode's anode may now stand up to
+0.3 V above its cathode on gf180mcuD, of either polarity. *Rejected:* SKY130's
+ranges class for class, the previous decision (above); 0.4 V (level with the
+PMOS's own body current in normal operation, no margin); a figure of current
+from GF's diode model at the excursion (the check holds volts, and it would need
+a figure of current and a measurement of its own); a peak-and-duty or charge
+allowance for forward bias, which would pass a fast edge's few electrons
+(deferred until a block needs one; the transient figure stays without the
+forward bias: signoff.md, "A block may hold its devices' transients to a figure
+of its own, ...").
 
 **gf180mcuD's diffusion's stress is Ledare's rough estimate, BSIM4's stress form
 with SKY130's coefficients of the class of the same role against the reference

@@ -27,8 +27,10 @@ fn nmos() -> EstimatedFigure {
         phrase: "junctions' forward bias".into(),
         firmness: "Ledare's rough estimate".into(),
         estimated: "Ledare's roughly estimated".into(),
-        basis: "another PDK's model range".into(),
-        source: "SKY130's".into(),
+        basis: "a rule of thumb".into(),
+        source: "GF180MCU's own junction model against its devices' body current in normal \
+                 operation"
+            .into(),
         missing: "GF180MCU's design manual gives no figure for a junction's bias".into(),
         held: 1,
         ..EstimatedFigure::default()
