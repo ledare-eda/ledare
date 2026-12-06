@@ -836,8 +836,9 @@ spec(
   messages, as its classes, by an element's name,
   `pdk().resistor_classes["poly_high"]`; its quantities in their dimensions; its
   integers named `*_nm` lengths in nm, as `min_width_nm`, and any other integer
-  a number; and a list of numbers by an element's position, `widths_nm[0]`, a
-  length or a number as its kind's singular field is.
+  a number; and a list of numbers by an element's position, as
+  `pdk().spacings_nm[0]` would read one of a list of integers named so, a length
+  or a number as its kind's singular field is.
 - The block's source schematic is `schematic()`, which every expression reads, a
   bench's, a spec's and a hook's: the circuit that its generator makes of its
   parameters on the PDK, the same before and after layout, never the extracted

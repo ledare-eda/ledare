@@ -2468,21 +2468,25 @@ fn a_list_of_numbers_is_read_by_element_and_given_whole() {
         &requirements.encode_to_vec(),
     )
     .expect("the messages");
-    let errors = planned_given(
-        &with("weights = r().ratios,"),
-        &spec_text(TESTS),
-        &types,
-        1,
-        &unsimulated,
-        &ratios,
-    )
-    .expect_err("a refusal");
-    let why =
-        "r().ratios[1]: each of weights is a number, and this is inf in 1, which isn't finite";
-    assert!(
-        !errors.is_empty() && errors.iter().all(|error| error.ends_with(why)),
-        "{errors:?}"
-    );
+    // Of a list of floats and of doubles alike.
+    for field in ["weights", "levels"] {
+        let errors = planned_given(
+            &with(&format!("{field} = r().ratios,")),
+            &spec_text(TESTS),
+            &types,
+            1,
+            &unsimulated,
+            &ratios,
+        )
+        .expect_err("a refusal");
+        let why = format!(
+            "r().ratios[1]: each of {field} is a number, and this is inf in 1, which isn't finite"
+        );
+        assert!(
+            !errors.is_empty() && errors.iter().all(|error| error.ends_with(&why)),
+            "{field}: {errors:?}"
+        );
+    }
 }
 
 #[test]
