@@ -52,10 +52,10 @@ pub struct Check {
     /// file a type that shows.
     pub figures: Vec<Vec<u8>>,
     /// Of a check after layout, the block under test as its pool's
-    /// simulations placed it: its fixture, whose places and units name the
-    /// schematic device of each of the extraction's cards
-    /// (`op::Join::extracted`), and its layout's coupling, which
-    /// `layout().coupling[...]` reads across (`collection_keys`).
+    /// simulations placed it: its fixture, whose DUT's element names the
+    /// cards that its operating points join (`op::Join`), and its layout's
+    /// coupling, which `layout().coupling[...]` reads across
+    /// (`collection_keys`).
     pub block_under_test: Option<spec_fixtures::BlockUnderTest>,
 }
 

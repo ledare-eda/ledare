@@ -22,7 +22,6 @@ use circuit_rust_proto::ledare::Package;
 use pdk_rust_proto::ledare::Pdk;
 use quantity::evaluator::Value;
 use schematic_geometry::scene_proto::Scene;
-use simulation_rust_proto::ledare::Simulation;
 use spec_fixtures::conditions::{Condition, resolve};
 use spec_fixtures::load::{Block, Loaded, Text, loaded};
 use spec_fixtures::scope::{Scope, evaluated, evaluated_list, number_of};
@@ -56,9 +55,6 @@ pub struct Inputs<'a> {
     pub parameters: Vec<u8>,
     pub requirements: Vec<u8>,
     pub pdk: Pdk,
-    /// The PDK's simulator's configuration (ledare/pdk/simulation.proto),
-    /// by which the netlister writes a MOSFET's card.
-    pub simulation: Simulation,
     /// Each fixture's checked picture, by its name, as `bench_scenes`
     /// writes it.
     pub scenes: BTreeMap<String, Scene>,
@@ -280,11 +276,6 @@ pub(crate) fn test_unsimulated(view: &proto::BenchView, test_name: &str) -> Opti
 /// their files (`spec_runner::results`'s account).
 pub unsafe fn view(inputs: Inputs) -> Result<proto::BenchView, Vec<String>> {
     let unsimulated = validate_unsimulated(inputs.unsimulated)?;
-    // The schematic's own devices and instances, whose operating points a
-    // check before layout joins by their cards (`op::Join::schematic`), and
-    // its nets.
-    let (cards, nets) = top_elements(&inputs.circuit, &inputs.pdk, &inputs.simulation);
-    let modules = module_cards(&inputs.circuit, &inputs.pdk, &inputs.simulation);
     let block = BlockUnderTest {
         pdk: MessageField::some(inputs.pdk.clone()),
         dut: MessageField::some(compile::Fixture {
@@ -400,21 +391,6 @@ pub unsafe fn view(inputs: Inputs) -> Result<proto::BenchView, Vec<String>> {
             let first = first.expect("first computed when pool present");
             // The operating points take theirs, at most a quarter of what is
             // left, before the curves.
-            let devices = match check
-                .as_ref()
-                .and_then(|c| c.block_under_test.as_ref())
-                .and_then(|b| b.dut.as_option())
-            {
-                Some(dut) => crate::op::Devices::Extracted {
-                    dut,
-                    modules: modules.clone(),
-                },
-                None => crate::op::Devices::Schematic {
-                    cards: cards.clone(),
-                    nets: nets.clone(),
-                    modules: modules.clone(),
-                },
-            };
             let reserved = figures + favoured_ms_bytes;
             let op_budget = if inputs.all_curves {
                 usize::MAX
@@ -422,8 +398,7 @@ pub unsafe fn view(inputs: Inputs) -> Result<proto::BenchView, Vec<String>> {
                 crate::curves::BUDGET.saturating_sub(reserved) / 4
             };
             // SAFETY: this function's own contract, of the pool's results.
-            let points =
-                unsafe { crate::op::read(pool, &calls, &first, op_budget, &devices, &dut_of) };
+            let points = unsafe { crate::op::read(pool, &calls, &first, op_budget, &dut_of) };
             let op_bytes: usize = points.snapshots.iter().map(crate::op::size).sum();
             let omitted_curves: BTreeSet<(String, u32, String)> = if inputs.saved_curves {
                 BTreeSet::new()
@@ -703,128 +678,6 @@ pub(crate) fn budget_member_samples(
             s.members_budgeted = true;
         }
     }
-}
-
-/// The cards of the instances and devices of `circuit`'s top module, each
-/// `(card, part)` (`card`), and its nets.
-fn top_elements(
-    circuit: &Package,
-    pdk: &Pdk,
-    simulation: &Simulation,
-) -> (Vec<(String, String)>, Vec<String>) {
-    let Some(netlist) = circuit
-        .modules
-        .iter()
-        .find(|m| m.name == circuit.top)
-        .and_then(|module| match &module.body {
-            Some(circuit_rust_proto::ledare::module::Body::Netlist(netlist)) => Some(netlist),
-            _ => None,
-        })
-    else {
-        return (Vec::new(), Vec::new());
-    };
-    let cards = netlist
-        .instances
-        .iter()
-        .map(|i| (format!("X{}", i.name), i.name.clone()))
-        .chain(
-            netlist
-                .devices
-                .iter()
-                .filter_map(|d| card(d, pdk, simulation).map(|c| (c, d.name.clone()))),
-        )
-        .collect();
-    (cards, netlist.nets.clone())
-}
-
-/// Each module of `circuit` by its name, its cards (`op::ModuleCards`):
-/// the block's own and each module below it, through which the operating
-/// point names what is inside an instance.
-fn module_cards(
-    circuit: &Package,
-    pdk: &Pdk,
-    simulation: &Simulation,
-) -> (String, BTreeMap<String, crate::op::ModuleCards>) {
-    let modules = circuit
-        .modules
-        .iter()
-        .filter_map(|module| match &module.body {
-            Some(circuit_rust_proto::ledare::module::Body::Netlist(netlist)) => Some((
-                module.name.clone(),
-                crate::op::ModuleCards {
-                    instances: netlist
-                        .instances
-                        .iter()
-                        .map(|i| {
-                            (
-                                format!("x{}", i.name.to_ascii_lowercase()),
-                                (i.name.clone(), i.module.clone()),
-                            )
-                        })
-                        .collect(),
-                    devices: netlist
-                        .devices
-                        .iter()
-                        .filter_map(|d| {
-                            card(d, pdk, simulation)
-                                .map(|c| (c.to_ascii_lowercase(), d.name.clone()))
-                        })
-                        .collect(),
-                    nets: netlist
-                        .nets
-                        .iter()
-                        .map(|n| n.to_ascii_lowercase())
-                        .collect(),
-                },
-            )),
-            _ => None,
-        })
-        .collect();
-    (circuit.top.clone(), modules)
-}
-
-/// A device's card as the netlister writes it
-/// (ledare/toolbox/ngspice/compile/spice_writer.rs, `spice_name`, which
-/// names its branch currents and parameters in the results too): its
-/// kind's letter before its name (devices.py's `spice_prefix`), "X" of a
-/// MOSFET where the PDK's simulator's configuration, `simulation`,
-/// simulates MOSFETs as subcircuits and of a PDK diode whose cell is one of
-/// `pdk`'s; "M", "D" else; "X" of
-/// a PDK resistor and capacitor; "R", "C", "L", "V", "I", "E", "G", "B" of
-/// the ideal elements. None of a device of no kind, or of a diode of a cell
-/// that the PDK has none of, which the netlister refuses.
-pub fn card(
-    device: &circuit_rust_proto::ledare::Device,
-    pdk: &Pdk,
-    simulation: &Simulation,
-) -> Option<String> {
-    use circuit_rust_proto::ledare::device::Kind;
-    use simulation_rust_proto::ledare::simulation::MosfetForm;
-    let letter = match device.kind.as_ref()? {
-        Kind::Mosfet(_) => {
-            let subcircuit = simulation.mosfet_form.as_known() == Some(MosfetForm::SUBCIRCUIT);
-            if subcircuit { "X" } else { "M" }
-        }
-        Kind::PdkDiode(diode) => {
-            let spice = pdk.diode_classes.iter().find(|c| c.cell == diode.cell)?;
-            if spice.spice.as_option().is_some_and(|s| s.subcircuit) {
-                "X"
-            } else {
-                "D"
-            }
-        }
-        Kind::PdkResistor(_) | Kind::PdkCapacitor(_) => "X",
-        Kind::IdealResistor(_) => "R",
-        Kind::IdealCapacitor(_) => "C",
-        Kind::IdealInductor(_) => "L",
-        Kind::VoltageSource(_) => "V",
-        Kind::CurrentSource(_) => "I",
-        Kind::Vcvs(_) => "E",
-        Kind::Vccs(_) => "G",
-        // A behavioural source, as the netlister is to write a switch.
-        Kind::Switch(_) => "B",
-    };
-    Some(format!("{letter}{}", device.name))
 }
 
 pub(crate) struct Filler<'a> {

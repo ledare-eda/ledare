@@ -51,7 +51,9 @@ pub const USAGE: &str = "usage: bench_view --bench=<file.bench> --spec=<file.spe
     [--report=<schematic|postlayout>=<report.binpb>]... \
     [--calls=<schematic|postlayout>=<extracted.binpb>]... \
     [--plan=<schematic|postlayout>=<plan.binpb>]... \
-    [--results=<schematic|postlayout>=<directory>]... \
+    [--compiled=<schematic|postlayout>=<compiled.binpb>]... \
+    [--simulations=<schematic|postlayout>=<simulations.binpb>]... \
+    [--results=<schematic|postlayout>=<set>=<directory>]... \
     [--first=<schematic|postlayout>=<compile_inputs.binpb>]... \
     [--figures=<schematic|postlayout>=<responses.binpb>]... \
     [--fragment] [--saved-curves] [--all-curves] [--id=<id>] [--height=<px>] [--focus=<selector>] \

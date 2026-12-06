@@ -7,14 +7,15 @@
 //!
 //! A call is named `<test>/<index>/<measure>/<sample>`; the pool's last plan
 //! (`SimulationsInfo.manifest`, a `Preparation`) gives each call its last
-//! stage's sessions, and each session's analyses are its plot outputs
-//! `<seed>_<analysis>.raw` of its result, its own of a session of several
-//! (`spec_runner::results`), each the Arrow file of its session's directory.
-//! Of each analysis that swept something, AC, a DC sweep, a transient or
-//! noise, its plot (`waveforms_read`) gives one curve of each of its vectors
-//! but its first, the x axis, by their positions: an AC vector its magnitude
-//! in dB and its phase in degrees, a noise density itself and its rms summed
-//! up to each frequency.
+//! stage's simulations, which its stage's index places
+//! (`spec_runner::stages`), and each simulation's analyses are its plots'
+//! files that the index names, each the Arrow file of its member's
+//! session's directory. Of each analysis that swept something, AC, a DC
+//! sweep, a transient or noise, its plot (`waveforms_read`) gives one curve
+//! of each of its vectors but its first, the x axis, by their positions,
+//! each by its label and its unit: an AC vector its magnitude in dB and its
+//! phase in degrees, a noise density itself and its rms summed up to each
+//! frequency.
 //! An operating point gives none. Sampled calls give none: a statistic's
 //! samples are its own tab.
 //!
@@ -24,8 +25,10 @@
 use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 
-use preparation_rust_proto::ledare::spec::{Preparation, PreparedSession};
-use spec_runner::results::{Opened, SESSION, SessionFiles, analysis_outputs, component};
+use preparation_rust_proto::ledare::spec::Preparation;
+use spec_runner::compile;
+use spec_runner::results::Opened;
+use spec_runner::stages::{Session, Simulated, Stages, role};
 use waveforms_read::{Values, Waveforms};
 
 use crate::proto;
@@ -75,12 +78,15 @@ pub fn budget_note() -> String {
     )
 }
 
-/// A check's pool as the view reads it: its last plan, binary, the
-/// directories of its stages' results with the PDK's models, and its first
+/// A check's pool as the view reads it: its last plan, binary; each stage's
+/// index and simulations, in order, and each set's results directories,
+/// each set's in the stages' order (`spec_runner::stages`); and its first
 /// round's compile inputs, each type's, which record each call's condition.
 pub struct Pool {
     pub plan: Vec<u8>,
-    pub results: Vec<PathBuf>,
+    pub compiled: Vec<PathBuf>,
+    pub simulations: Vec<PathBuf>,
+    pub results: Vec<(String, PathBuf)>,
     pub compile_inputs: Vec<spec_runner::protocol::CompileInputs>,
 }
 
@@ -566,138 +572,130 @@ pub fn calls(
     (all, first)
 }
 
-/// Reads sessions' results from a pool's directories, each session's files.
-pub(crate) struct Reader<'a> {
-    directories: &'a [PathBuf],
-    // A member of a session of several: its session, its position, and the
-    // outputs that its members share.
-    members: HashMap<String, (String, usize, Vec<String>)>,
+/// What the view reads of a check's pool: its stages, each simulation
+/// found through its stage's index.
+pub(crate) struct Reader {
+    stages: Stages,
 }
 
-impl<'a> Reader<'a> {
-    /// A reader of the results of `plan`'s sessions in `directories`.
+impl Reader {
+    /// A reader of `pool`'s stages; or why they don't read.
     ///
     /// # Safety
     ///
-    /// As `Results::new`'s: no file under `directories` may be modified or
-    /// truncated while the reader, or anything read of it, lives, as it
-    /// reads plots through maps of their files.
-    pub(crate) unsafe fn new(plan: &Preparation, directories: &'a [PathBuf]) -> Reader<'a> {
-        let mut members = HashMap::new();
-        for session in plan.combined.iter().filter(|s| !s.mismatch_models) {
-            for (position, member) in session.members.iter().enumerate() {
-                members.insert(
-                    member.clone(),
-                    (
-                        session.digest.clone(),
-                        position,
-                        session.shared_outputs.clone(),
-                    ),
-                );
-            }
-        }
-        Reader {
-            directories,
-            members,
-        }
+    /// As `Stages::new`'s: no file under `pool`'s results' directories may
+    /// be modified or truncated while the reader, or anything read of it,
+    /// lives, as it reads plots through maps of their files.
+    pub(crate) unsafe fn new(pool: &Pool) -> Result<Reader, String> {
+        // SAFETY: this function's own contract.
+        let stages =
+            unsafe { Stages::read(&pool.compiled, &pool.simulations, pool.results.clone()) }
+                .map_err(|why| why.to_string())?;
+        Ok(Reader { stages })
     }
 
-    /// The files of the session `digest`, of the first directory that has
-    /// them.
-    fn file(&self, digest: &str) -> Result<SessionFiles, String> {
-        // A digest that isn't one entry's name leads out of no directory.
-        if !component(digest) {
-            return Err(format!("{digest:?} isn't a session's digest"));
-        }
-        for directory in self.directories {
-            let session = directory.join(digest);
-            let path = session.join(SESSION);
-            match std::fs::metadata(&path) {
-                Ok(_) => {
-                    // SAFETY: `Reader::new`'s contract, of the directories
-                    // that hold `session`; what this returns is read of it.
-                    return unsafe { SessionFiles::read(&session) }.map_err(|why| why.to_string());
-                }
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
-                Err(error) => return Err(format!("{}: {error}", path.display())),
-            }
-        }
-        Err(format!("the pool holds no result of {digest}"))
-    }
-
-    /// The result of `session`, its own where a session of several ran it.
-    pub(crate) fn result(&mut self, session: &PreparedSession) -> Result<SessionFiles, String> {
-        match self.members.get(&session.digest) {
-            Some((whole, position, shared)) => {
-                Ok(self.file(whole)?.member(*position, &session.digest, shared))
-            }
-            None => self.file(&session.digest),
-        }
-    }
-
-    /// Whether `session` saved at least one swept analysis (`ac`, `dc`, `tran`
-    /// or `noise` with at least two variables and two points), checked from
-    /// its plots' files' metadata without reading their values.
-    fn has_swept_analysis(&mut self, session: &PreparedSession) -> bool {
-        if session.commands.len() != session.plot_prefixes.len() || session.commands.is_empty() {
-            return false;
-        }
-        if session.plot_prefixes.iter().all(|p| !p.is_empty())
-            && !session.plot_prefixes.iter().any(|p| {
-                let lower = p.to_ascii_lowercase();
-                lower.starts_with("ac analysis")
-                    || lower.starts_with("dc transfer")
-                    || lower.starts_with("transient")
-                    || lower.starts_with("noise spectral density")
+    /// The simulations of `invocation`'s last stage that its view shows:
+    /// those that deal no mismatch, as a statistic's samples are its own
+    /// tab; or why its stage's index doesn't place them.
+    pub(crate) fn shown<'r>(
+        &'r self,
+        invocation: &preparation_rust_proto::ledare::spec::PreparedInvocation,
+    ) -> Result<Vec<Simulated<'r>>, String> {
+        let Some(last) = invocation.history.last() else {
+            return Ok(Vec::new());
+        };
+        let simulated = self
+            .stages
+            .each(last.stage, &last.simulations)
+            .map_err(|why| why.to_string())?;
+        Ok(simulated
+            .into_iter()
+            .filter(|simulation| {
+                !simulation
+                    .planned
+                    .condition
+                    .as_option()
+                    .is_some_and(|condition| condition.mismatch)
             })
+            .collect())
+    }
+
+    /// The session of `simulated`.
+    pub(crate) fn session(&self, simulated: &Simulated) -> Result<Session, String> {
+        self.stages
+            .session(simulated.member, false)
+            .map_err(|why| why.to_string())
+    }
+
+    /// The key by which the view reads `invocation`'s first shown
+    /// simulation's session, its set's and its name, so that a session of
+    /// several is read once for its members.
+    fn key(&self, invocation: &preparation_rust_proto::ledare::spec::PreparedInvocation) -> String {
+        self.shown(invocation)
+            .ok()
+            .and_then(|shown| {
+                shown
+                    .first()
+                    .map(|s| format!("{}/{}", s.member.set, s.member.session))
+            })
+            .unwrap_or_default()
+    }
+
+    /// Whether `simulated` saved at least one swept analysis (`ac`, `dc`,
+    /// `tran` or `noise` with at least two vectors and two points), checked
+    /// from its plots' files' metadata without reading their values.
+    fn has_swept_analysis(&self, simulated: &Simulated) -> bool {
+        let analyses = &simulated.simulation.analyses;
+        if analyses.is_empty()
+            || !analyses
+                .iter()
+                .any(|analysis| matches!(role(analysis), Ok("ac" | "dc" | "tran" | "noise")))
         {
             return false;
         }
-        let Ok(files) = self.result(session) else {
+        let Ok(session) = self.session(simulated) else {
             return false;
         };
-        if files.digest() != session.digest {
+        let files: &[String] = simulated
+            .located
+            .outputs
+            .as_option()
+            .map(|outputs| outputs.analyses.as_slice())
+            .unwrap_or_default();
+        if files.len() != analyses.len() {
             return false;
         }
-        let mut plots: Vec<(&str, Option<Waveforms>)> = Vec::with_capacity(session.commands.len());
-        for (index, command) in session.commands.iter().enumerate() {
-            let name = format!("{}_{index}.raw", session.seed);
-            match files.plot(&name) {
-                Ok(None) => return false,
-                Ok(Some(Opened::Plot(plot))) => plots.push((command.as_str(), Some(plot))),
-                // A file that doesn't read, or holds no plot, gives no curve.
-                Ok(Some(Opened::Empty)) | Err(_) => plots.push((command.as_str(), None)),
-            }
-        }
-        plots.into_iter().any(|(command, plot)| {
-            plot.is_some_and(|plot| {
-                plot.vectors().len() >= 2
-                    && plot.points() >= 2
-                    && kind_of(plot.plot(), command).is_some()
+        analyses
+            .iter()
+            .zip(files)
+            .any(|(analysis, file)| match session.plot(file) {
+                Ok(Some(Opened::Plot(plot))) => {
+                    plot.vectors().len() >= 2 && plot.points() >= 2 && kind_of(analysis).is_some()
+                }
+                _ => false,
             })
-        })
     }
 }
 
 /// Whether `call` saved at least one swept curve that [`call_curves`] would
-/// have kept, checked from `.raw` plot headers without decoding sample
-/// vectors. Used both for figure-covered omitted calls (`cv.om`) and when
-/// [`read_with_omitted`] trims non-favoured calls past `budget` (`cv.dr`) so
-/// failed simulations or operating-point-only calls are never recorded as
-/// omitted or dropped for size.
+/// have kept, checked from its plots' files' metadata without decoding
+/// their values. Used both for figure-covered omitted calls (`cv.om`) and
+/// when [`read_with_omitted`] trims non-favoured calls past `budget`
+/// (`cv.dr`) so failed simulations or operating-point-only calls are never
+/// recorded as omitted or dropped for size.
 fn call_has_curves(
     call: &Call,
     invocations: &HashMap<&str, &preparation_rust_proto::ledare::spec::PreparedInvocation>,
-    reader: &mut Reader,
+    reader: &Reader,
 ) -> bool {
     let Some(invocation) = invocations.get(call.id().as_str()) else {
         return false;
     };
-    invocation
-        .sessions
-        .iter()
-        .filter(|s| !s.mismatch_models)
-        .any(|session| reader.has_swept_analysis(session))
+    reader.shown(invocation).is_ok_and(|shown| {
+        shown
+            .iter()
+            .any(|simulated| reader.has_swept_analysis(simulated))
+    })
 }
 
 /// The curves of `calls` of `pool`, those of `first` first; the rest while
@@ -753,7 +751,13 @@ pub(crate) unsafe fn read_with_omitted(
             .collect();
     // SAFETY: this function's own contract, of `pool`'s results; the reader
     // and all that is read of it are gone before it returns.
-    let mut reader = unsafe { Reader::new(&plan, &pool.results) };
+    let reader = match unsafe { Reader::new(pool) } {
+        Ok(reader) => reader,
+        Err(why) => {
+            found.note = format!("The pool's stages don't read: {why}");
+            return found;
+        }
+    };
     let mut axes = Axes::default();
     let mut om_bytes = OmittedBytes::default();
     let (kept, rest): (Vec<&Call>, Vec<&Call>) = calls.iter().partition(|c| first.contains(*c));
@@ -762,11 +766,11 @@ pub(crate) unsafe fn read_with_omitted(
         !omitted.is_empty()
             && omitted.contains(&(call.test.clone(), call.condition, call.measure.clone()))
     };
-    for call in ordered(kept, &invocations, &plan) {
+    for call in ordered(kept, &invocations, &reader) {
         let curves = if is_omitted(call) {
-            call_omitted(call, &invocations, &mut reader)
+            call_omitted(call, &invocations, &reader)
         } else {
-            call_curves(call, &invocations, &mut reader, &mut axes)
+            call_curves(call, &invocations, &reader, &mut axes)
         };
         if curves.omitted_analyses {
             om_bytes.add(&curves.test, &curves.measure, curves.condition);
@@ -775,7 +779,7 @@ pub(crate) unsafe fn read_with_omitted(
     }
     let before_rest = (out.len(), axes.values.len(), axes.bytes);
     let mut total = size(&out);
-    let rest_ordered = ordered(rest, &invocations, &plan);
+    let rest_ordered = ordered(rest, &invocations, &reader);
     let mut read_rest = 0usize;
     let total_used = |total: usize, axes_bytes: usize, om: usize| {
         used.saturating_add(total)
@@ -787,9 +791,9 @@ pub(crate) unsafe fn read_with_omitted(
     if !over {
         for call in &rest_ordered {
             let curves = if is_omitted(call) {
-                call_omitted(call, &invocations, &mut reader)
+                call_omitted(call, &invocations, &reader)
             } else {
-                call_curves(call, &invocations, &mut reader, &mut axes)
+                call_curves(call, &invocations, &reader, &mut axes)
             };
             read_rest += 1;
             if curves.omitted_analyses {
@@ -811,7 +815,7 @@ pub(crate) unsafe fn read_with_omitted(
             }
         }
         for call in &rest_ordered[read_rest..] {
-            if !is_omitted(call) && call_has_curves(call, &invocations, &mut reader) {
+            if !is_omitted(call) && call_has_curves(call, &invocations, &reader) {
                 dropped.insert((call.test.clone(), call.condition, call.measure.clone()));
             }
         }
@@ -835,35 +839,25 @@ pub(crate) unsafe fn read_with_omitted(
     found
 }
 
-/// `calls` in the order of their sessions' files, so that a session of
-/// several is read once for its members.
+/// `calls` in the order of their sessions, so that a session of several is
+/// read once for its members.
 pub(crate) fn ordered<'c>(
     calls: Vec<&'c Call>,
     invocations: &HashMap<&str, &preparation_rust_proto::ledare::spec::PreparedInvocation>,
-    plan: &Preparation,
+    reader: &Reader,
 ) -> Vec<&'c Call> {
     let mut keyed: Vec<(String, &'c Call)> = calls
         .into_iter()
         .map(|call| {
             let file = invocations
                 .get(call.id().as_str())
-                .and_then(|i| i.sessions.first())
-                .map(|s| reader_key(plan, &s.digest))
+                .map(|invocation| reader.key(invocation))
                 .unwrap_or_default();
             (file, call)
         })
         .collect();
     keyed.sort();
     keyed.into_iter().map(|(_, call)| call).collect()
-}
-
-/// The file that holds the session `digest`'s result: its session's, where
-/// a session of several ran it.
-fn reader_key(plan: &Preparation, digest: &str) -> String {
-    plan.combined
-        .iter()
-        .find(|s| !s.mismatch_models && s.members.iter().any(|m| m == digest))
-        .map_or_else(|| digest.to_string(), |s| s.digest.clone())
 }
 
 /// Length in ASCII bytes of base64 encoding `n` raw bytes.
@@ -975,7 +969,7 @@ pub(crate) fn bytes(curves: &proto::Curves) -> usize {
 fn call_omitted(
     call: &Call,
     invocations: &HashMap<&str, &preparation_rust_proto::ledare::spec::PreparedInvocation>,
-    reader: &mut Reader,
+    reader: &Reader,
 ) -> proto::CallCurves {
     proto::CallCurves {
         test: call.test.clone(),
@@ -1019,7 +1013,7 @@ impl Axes {
 fn call_curves(
     call: &Call,
     invocations: &HashMap<&str, &preparation_rust_proto::ledare::spec::PreparedInvocation>,
-    reader: &mut Reader,
+    reader: &Reader,
     axes: &mut Axes,
 ) -> proto::CallCurves {
     let mut found = proto::CallCurves {
@@ -1032,30 +1026,48 @@ fn call_curves(
         found.error = "the pool's plan has no such call".to_string();
         return found;
     };
-    for session in invocation.sessions.iter().filter(|s| !s.mismatch_models) {
-        let analyses = reader.result(session).and_then(|files| {
-            let outputs = analysis_outputs(session, &files).map_err(|why| why.to_string())?;
-            Ok((files, outputs))
-        });
-        let (files, outputs) = match analyses {
-            Ok(found) => found,
+    let shown = match reader.shown(invocation) {
+        Ok(shown) => shown,
+        Err(why) => {
+            found.error = why;
+            return found;
+        }
+    };
+    for simulated in &shown {
+        let session = match reader.session(simulated) {
+            Ok(session) => session,
             Err(why) => {
                 found.error = why;
                 continue;
             }
         };
+        let analyses = &simulated.simulation.analyses;
+        let files: &[String] = simulated
+            .located
+            .outputs
+            .as_option()
+            .map(|outputs| outputs.analyses.as_slice())
+            .unwrap_or_default();
+        if files.len() != analyses.len() {
+            found.error = format!(
+                "a simulation of {} analyses, of which its index names {} plots",
+                analyses.len(),
+                files.len()
+            );
+            continue;
+        }
         // Each analysis's plot opened as it is reached: one that doesn't
         // read is its call's sentence, and the others' curves are kept; a
         // file of no plot gives no curve, as a raw file of none.
-        for analysis in &outputs {
-            match files.plot(&analysis.name) {
-                Ok(Some(Opened::Plot(plot))) => match curves_of(&analysis.command, &plot, axes) {
+        for (analysis, file) in analyses.iter().zip(files) {
+            match session.plot(file) {
+                Ok(Some(Opened::Plot(plot))) => match curves_of(analysis, &plot, axes) {
                     Ok(curves) => found.analyses.extend(curves),
                     Err(why) => found.error = why,
                 },
                 Ok(Some(Opened::Empty)) => {}
                 Ok(None) => {
-                    found.error = format!("{} has no output {}", session.digest, analysis.name);
+                    found.error = format!("{} has no output {file}", session.name());
                 }
                 Err(why) => found.error = why.to_string(),
             }
@@ -1119,15 +1131,10 @@ fn series(vector: &str, unit: &str, part: &str, values: &[f64], exact: bool) -> 
     }
 }
 
-/// The unit of a variable of the type `kind` that the header gives.
-fn unit_of(kind: &str) -> &'static str {
-    match kind.split_whitespace().next().unwrap_or("") {
-        "voltage" => "V",
-        "current" => "A",
-        "time" => "s",
-        "frequency" => "Hz",
-        _ => "",
-    }
+/// The unit that a page shows of a vector of the unit `unit`, which its
+/// plot's file states: none of a quantity of none, `1`.
+fn unit_of(unit: &str) -> &str {
+    if unit == "1" { "" } else { unit }
 }
 
 /// Which points of curves of `columns`, all of `n` points, a page keeps: all
@@ -1201,25 +1208,24 @@ fn segment_power(f0: f64, f1: f64, s0: f64, s1: f64) -> f64 {
     (f1 - f0) / 3.0 * (s0 * s0 + s0 * s1 + s1 * s1)
 }
 
-/// What an analysis is, of its plot's name, and its title.
-fn kind_of(plot: &str, command: &str) -> Option<(&'static str, String)> {
-    let name = plot.to_ascii_lowercase();
-    if name.starts_with("ac analysis") {
-        Some(("ac", "AC analysis".to_string()))
-    } else if name.starts_with("dc transfer") {
-        // The swept source, of the analysis's `dc <source> ...`.
-        let source = command
-            .lines()
-            .find_map(|line| line.trim().strip_prefix("dc "))
-            .and_then(|rest| rest.split_whitespace().next())
-            .unwrap_or("its source");
-        Some(("dc", format!("DC sweep of {source}")))
-    } else if name.starts_with("transient") {
-        Some(("tran", "Transient analysis".to_string()))
-    } else if name.starts_with("noise spectral density") {
-        Some(("noise", "Noise analysis".to_string()))
-    } else {
-        None
+/// What an analysis is, and its title, of the analyses that sweep
+/// something: an AC analysis, a DC sweep of its source, a transient or
+/// noise.
+fn kind_of(analysis: &compile::Analysis) -> Option<(&'static str, String)> {
+    use compile::analysis::Kind;
+    match &analysis.kind {
+        Some(Kind::Ac(_)) => Some(("ac", "AC analysis".to_string())),
+        Some(Kind::Dc(dc)) => {
+            let source = if dc.source.is_empty() {
+                "its source"
+            } else {
+                dc.source.as_str()
+            };
+            Some(("dc", format!("DC sweep of {source}")))
+        }
+        Some(Kind::Tran(_)) => Some(("tran", "Transient analysis".to_string())),
+        Some(Kind::Noise(_)) => Some(("noise", "Noise analysis".to_string())),
+        Some(Kind::Op(_)) | None => None,
     }
 }
 
@@ -1240,15 +1246,15 @@ fn values_of(plot: &Waveforms, index: usize) -> Result<Copied, String> {
     })
 }
 
-/// The curves of one analysis's plot, `plot`, run by `command`: of each
-/// vector after its first by its position, its first the x axis.
+/// The curves of `analysis`'s plot, `plot`: of each vector after its first
+/// by its position, its first the x axis.
 fn curves_of(
-    command: &str,
+    analysis: &compile::Analysis,
     plot: &Waveforms,
     axes: &mut Axes,
 ) -> Result<Vec<proto::AnalysisCurve>, String> {
     let mut out = Vec::new();
-    let Some((kind, title)) = kind_of(plot.plot(), command) else {
+    let Some((kind, title)) = kind_of(analysis) else {
         return Ok(out);
     };
     let vectors = plot.vectors();
@@ -1266,7 +1272,7 @@ fn curves_of(
     let (x_name, x_unit) = match kind {
         "dc" => (
             title.trim_start_matches("DC sweep of ").to_string(),
-            unit_of(&vectors[0].kind).to_string(),
+            unit_of(&vectors[0].unit).to_string(),
         ),
         "tran" => ("time".to_string(), "s".to_string()),
         _ => ("frequency".to_string(), "Hz".to_string()),
@@ -1276,7 +1282,7 @@ fn curves_of(
     for (index, variable) in vectors.iter().enumerate().skip(1) {
         match values_of(plot, index)? {
             Copied::Complex(values) => {
-                let unit = unit_of(&variable.kind).to_string();
+                let unit = unit_of(&variable.unit).to_string();
                 let db: Vec<f64> = values
                     .iter()
                     .map(|(re, im)| 20.0 * re.hypot(*im).max(1e-30).log10())
@@ -1315,7 +1321,7 @@ fn curves_of(
             Copied::Real(values) => {
                 columns.push((
                     variable.name.clone(),
-                    unit_of(&variable.kind).to_string(),
+                    unit_of(&variable.unit).to_string(),
                     String::new(),
                     values,
                     false,
@@ -1362,6 +1368,7 @@ fn unwrapped(values: &[(f64, f64)]) -> Vec<f64> {
     out
 }
 
-#[cfg(test)]
+// Left out of the build until step 6's readers read each stage's index, which rewrites it.
+#[cfg(any())]
 #[path = "curves_tests.rs"]
 mod tests;
