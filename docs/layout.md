@@ -2764,6 +2764,12 @@ a `LayoutError` with its traceback.
   `` <file>:<line>: row("MN", sd="down", name="nmos"): no `tap("vss")` row reaches these NMOS transistors' bulk without crossing a well; ... ``,
   for rows whose only `tap("vss")` is left out, then the rows as `place_rows`
   took them. A string that isn't a row fails at once, after its line.
+- Raised by the rows, where a source's or drain's contact that no wire, rail or
+  strap takes has a pad under its layer's least area that its region of
+  diffusion can't grow to it, after the row's line:
+  `<file>:<line>: row("MNA MNB", sd="down", name="nmos"): its contact on x, which no wire, rail or strap takes, has m1 of 0.0884 um^2 over it, under m1's least area, ..., and its region of diffusion holds no more ...: give it room, with wider fingers, or take it by a wire of its own, ...`.
+  The rows draw such a pad at the least area wherever its region holds it (see
+  [stick_format.md](stick_format.md#wires-and-joins)).
 - Raised by `finish`, it lists every problem: ports without pins, devices with
   the wrong number of fingers, unplaced instances, pins off their net's shapes;
   once those are fixed, shorts

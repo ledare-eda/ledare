@@ -525,11 +525,18 @@ GUARDED = Fixture(
 
 # The untaken contacts' cases (untaken.py), apart from `fixtures`, as
 # GUARDED is: their check test alone draws them, at the narrowest width that
-# holds a contact on each PDK.
+# holds a contact on each PDK, their row's sources and drains down and up.
 UNTAKEN = (
     Fixture(
         "series",
         "untaken_series.stk",
+        untaken.untaken_series,
+        CaseParameters(),
+        tuned=untaken.tuned,
+    ),
+    Fixture(
+        "series_up",
+        "untaken_series_up.stk",
         untaken.untaken_series,
         CaseParameters(),
         tuned=untaken.tuned,

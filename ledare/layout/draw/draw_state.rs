@@ -478,7 +478,10 @@ pub type GapSources = (Vec<Vec<String>>, Vec<String>);
 /// meets and fill groups between rows of cells and where statements state
 /// the gaps, both those that the rows were placed with and those of the
 /// call placing them (`candidate_`), the instances as placed, by name,
-/// and the cells as placed, each the caller's object.
+/// the cells as placed, each the caller's object, and the nets of each row
+/// whose contacts the routing takes none of, whose pads the rows draw at
+/// their least area (`PlaceRequest.untaken`), which every placement of them
+/// again carries.
 #[derive(Clone, Debug)]
 pub struct Rows<O> {
     pub native: Option<Native<O>>,
@@ -498,6 +501,7 @@ pub struct Rows<O> {
     pub candidate_gap_sources: GapSources,
     pub instances: Named<O>,
     pub row_cells: Vec<O>,
+    pub untaken: Vec<placement_rust_proto::ledare::rows::Untaken>,
 }
 
 impl<O> Default for Rows<O> {
@@ -520,6 +524,7 @@ impl<O> Default for Rows<O> {
             candidate_gap_sources: (Vec::new(), Vec::new()),
             instances: Named::default(),
             row_cells: Vec::new(),
+            untaken: Vec::new(),
         }
     }
 }

@@ -1528,6 +1528,21 @@ join to its rightmost. The joins:
 | `end()` | The wire ends here at nothing (see [Free ends](#free-ends)). |
 | `[join, ...]` | Joins that stand among each other (see [Where the joins stand](#where-the-joins-stand)). |
 
+A source or drain contact that no wire, rail or strap takes, such as the region
+that two transistors in series share in `row("MNA MNB")`, needs nothing routed:
+it is drawn on its own. Where a routing join takes a contact, its metal 1 pad
+runs on into the routing's metal, which gives it the PDK's least area. Where
+nothing takes it, a pad of one contact is under that area on narrow fingers
+(below 0.83 um on gf180mcuD and 0.63 um on sky130A), so the row draws that pad
+wider, across its own region of diffusion between the gates and never over one,
+until it holds the area, and longer along the fingers where the region's whole
+width isn't enough. A contact that a join takes is drawn as before. Where the
+region can't hold the area within the space of the row's other metal, the layout
+is refused at the row's line:
+`<file>:<line>: row("MNA MNB", sd="down", name="nmos"): its contact on x, which no wire, rail or strap takes, has m1 of 0.0884 um^2 over it, ...`.
+Widen the fingers, or take the contact with a wire of its own,
+`t_x := track(wire("x", contacts(nmos, "x")))`.
+
 In `contacts` and `gate` a half may stand for the row (see [Halves](#halves)).
 
 No contact or gate strap is written alone by a number or by its place from the

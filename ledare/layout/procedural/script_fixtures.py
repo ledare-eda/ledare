@@ -65,14 +65,13 @@ facing = schematic_script(
 @schematic_script(parameters=Stated)
 def framed(p: Stated, pdk: Pdk) -> str:
     """An NMOS and a PMOS, each gate a port of its own and its drain and
-    source left open: 1 um wide, so that the pad of each one's open drain
-    and source, which nothing takes, holds two contacts and its metal's
-    least area."""
+    source left open, of fingers whose pads of one contact, which nothing
+    takes, the rows draw at their least area."""
     least = pdk.device_class("core").min_length_nm
     return f"""
     ports([ground("vss"), inout("vdd"), inp("n_g"), inp("p_g")])
-    nmos("M1", "core", d = no_connect(), g = "n_g", s = no_connect(), b = "vss", w = 1000, l = {least})
-    pmos("M2", "core", d = no_connect(), g = "p_g", s = no_connect(), b = "vdd", w = 1000, l = {least})
+    nmos("M1", "core", d = no_connect(), g = "n_g", s = no_connect(), b = "vss", w = {2 * least}, l = {least})
+    pmos("M2", "core", d = no_connect(), g = "p_g", s = no_connect(), b = "vdd", w = {2 * least}, l = {least})
     """
 
 

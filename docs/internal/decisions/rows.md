@@ -1665,6 +1665,66 @@ where Ledare keeps what a layout drew); reporting them only in `Layout.drawn` (a
 placed block comes from a cache as a cell, and a parent's LVS needs its
 children's dummies).
 
+**A row draws the pad of a source's or drain's contact that nothing takes at its
+layer's least area, where it is under it, across its region of diffusion and
+then along it, told which nets nothing takes by the drawing program, which reads
+the routing's graph.** A contact's top strap, m1, is a pad over its contacts
+that the routing runs on into a strap or a rail, which gives it the least area
+(devices/mos.rs's `strap_stack`), so a contact that no wire, rail or strap takes
+kept a pad of one contact under it on fingers narrower than hold two (0.83 um on
+gf180mcuD, 0.63 um on sky130A), as a NAND's inner node does, which `finish`
+refuses (layout_library.md, "Every piece of a finished cell's merged routing
+metal holds its layer's least area, ..."), and which downstream blocks gave a
+track of their own. The drawing program reads the expansion's graph once it has
+placed the rows: a contact is taken where a pin of the graph names it
+(`Pin.source`), and a row's net whose contacts none is taken, of which one's m1,
+merged with the rows' own, is under the least, is untaken (draw/draw_rows.rs,
+`small_untaken`); where there is one, it places the rows again, once, with them
+by row in the request (`PlaceRequest.untaken`), which every placement of them
+again carries (`Rows.untaken` of its state), and so a layout whose contacts are
+taken, or whose pads hold their area, is placed and drawn as before, byte for
+byte. `mos_row` grows each such pad within its own region of diffusion
+(`untaken_pads`): across first, centred on its column, each side alike but where
+the region stops it, as wide as gives it the area at its height, then, at the
+region's whole width, along the fingers; never over a gate, so that no matched
+group's coverage and no `same_metal` statement changes, and never past the row's
+extent. It grows only where it keeps the drawn space from the row's other shapes
+of its layer, and the placement and the lowering then keep everything else from
+it as from any of the row's metal: the rows' gaps are found of its shapes, and
+the lowering's proof reads it as a shape drawn before the routing, so that its
+space is proved, not assumed. A pad that its region can't grow to the area is
+refused at the row's line, with its net and the ways out, wider fingers or a
+wire of its own (rows/native.rs, `untaken_room`); `finish`'s check stays the
+backstop of what no row draws, a direct drawing's and a Python layout's. On
+gf180mcuD's 0.36 um fingers the pad of 0.26 by 0.34 um grows to 0.43 by 0.34 um,
+and on sky130A's 0.42 um to 0.29 by 0.29 um, and the series pair of
+untaken_series.stk passes DRC and LVS, its sources and drains down and up, on
+both PDKs; a script's alike, script_fixtures.py's `framed`, whose drains and
+sources are left open on fingers of 0.56 um (draw/drawers_test.py). The growth
+reads the pad and its region alone, and each half of a mirrored row is drawn of
+its own nets, so a pair whose nets are both untaken grows alike, and a turned
+row as its own; a net whose image a join takes grows on its own side alone, as
+its routing differs anyway. A net of a row whose contacts some join takes keeps
+its pads: an untaken one in another region of diffusion is an open, which
+`finish` refuses. Dummies' regions have no contact of their own and are tied in
+place, and taps', resistors' and cells' contacts are no sources or drains, so
+none of them grows. A subcell's own drawing reads its own graph, and a parent
+reaches its contacts through its pins alone, so a contact that its own routing
+leaves untaken is untaken. *Rejected:* every pad drawn at the least area (it
+would change every layout whose contacts are routed, for a pad that the
+routing's metal already sizes); the lowering sizing the pad (it would draw metal
+of a row's, which its request holds as placed and its proof reads as drawn
+before the routing, and sizes only what it draws, decisions/ routing.md, "A run
+meets its minimum area with the pads at its ends"); the front end or a script's
+host saying what is untaken in the declarations (each would derive it apart from
+the graph that the lowering reads, and a script's host places the rows before
+its joins are known); the pad grown along the fingers first (it would reach
+toward the heads and the neighbouring rows, whose gaps then change, where across
+it stays within the pad's own height); a pad grown beyond its region (into the
+channel between rows, which the rows' gaps and the routing hold, so that a pad
+could move the rows); a track of the net's own, as downstream blocks drew (a
+track of height for a node that needs no routing).
+
 ## Tests
 
 **A matrix of rows is checked with each PDK's signoff DRC, unrouted, and dummies
@@ -1675,23 +1735,26 @@ and interdigitated rows, both polarities with their taps, taps of two to four
 rows of contacts, butted taps, dummies), turned up and down. Unrouted, a case
 can pass neither LVS nor `finish`'s connectivity check, so it gets the PDK's DRC
 decks but for `m1`'s least area (SKY130's met1.6, GF180MCU's M1.3), which only
-routing meets, the test checking instead that every smaller piece of `m1` stands
-on a contact; the checks of `finish` that an unrouted cell can pass (the grid,
-the dummies, shorts); and the fingers' recognition. Dummies keep LVS on rows of
-their own, routed from stick diagrams (`dummies_check_test_<pdk>`); via stacks
-up to m5 and the wires between blocks are the shared chain fixture's `vias` and
-`chain` (`ledare/tests/chain_fixture`), which their own DRC and LVS check. What
-the matrix lost with the engine's routing is LVS, the extraction and the
-symmetry test at its sizes, which only blocks' tests check, at theirs. Where the
-PDKs' rules can't be expressed in `LayoutRules`, rows are conservative: wells
-keep the spacing of wells on different nets, NMOS rows' substrate taps aren't
-across a well (SKY130's latch-up rule measures around wells), and a well tap row
-needs a PMOS row in its well. *Rejected:* deleting the matrix with the engine's
-routing (blocks draw only the sizes that they need); exempting every rule of
-`m1`'s area (SKY130's least area of holes, met1.7, would go unchecked); a
-picture per case to keep LVS (41 pictures for what a quick automatic default
-would route; proposals/framework_feedback.md, "Nothing routes rows that no
-picture was written for").
+routing meets, or the rows where the routing's graph leaves a contact untaken
+("A row draws the pad of a source's or drain's contact that nothing takes ...",
+above), which an unrouted matrix has none of, the test checking instead that
+every smaller piece of `m1` stands on a contact; the checks of `finish` that an
+unrouted cell can pass (the grid, the dummies, shorts); and the fingers'
+recognition. Dummies keep LVS on rows of their own, routed from stick diagrams
+(`dummies_check_test_<pdk>`); via stacks up to m5 and the wires between blocks
+are the shared chain fixture's `vias` and `chain`
+(`ledare/tests/chain_fixture`), which their own DRC and LVS check. What the
+matrix lost with the engine's routing is LVS, the extraction and the symmetry
+test at its sizes, which only blocks' tests check, at theirs. Where the PDKs'
+rules can't be expressed in `LayoutRules`, rows are conservative: wells keep the
+spacing of wells on different nets, NMOS rows' substrate taps aren't across a
+well (SKY130's latch-up rule measures around wells), and a well tap row needs a
+PMOS row in its well. *Rejected:* deleting the matrix with the engine's routing
+(blocks draw only the sizes that they need); exempting every rule of `m1`'s area
+(SKY130's least area of holes, met1.7, would go unchecked); a picture per case
+to keep LVS (41 pictures for what a quick automatic default would route;
+proposals/framework_feedback.md, "Nothing routes rows that no picture was
+written for").
 
 **A fixture of Ledare's whose subject isn't the tap distance draws sky130A at
 Magic's 15 um where the descriptor's 6 um would refuse it; one whose subject is

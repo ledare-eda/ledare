@@ -379,14 +379,18 @@ py_test(
     ]
 ]
 
-# The untaken contacts' case on each PDK: two NMOS in series whose shared
-# region's contact nothing takes, refused by `finish` at its row's line.
-# Small: a draw each, 1.3 s and 0.6 s on gf180mcuD and sky130A alone at a
-# load near 20 (2026-12-06).
+# DRC and LVS of the untaken contacts' cases on each PDK: two NMOS in series
+# whose shared region's contact nothing takes, its pad drawn at its least
+# area, its sources and drains down and up; and the rows' refusal where its
+# region can't hold the area. Medium: gf180mcuD's took 6.6 s and sky130A's
+# 5.6 s, each its two DRCs, LVSs and three draws, alone at a load near 20
+# (2026-12-06); by the decision's rule up to 13 s in a run of many, four
+# times which, 53 s, is near small's 60 s. The two PDKs' tests share the
+# slower's size.
 [
     py_test(
         name = "untaken_check_test_" + pdk,
-        size = "small",
+        size = "medium",
         srcs = ["untaken_check_test.py"],
         args = [
             pdk,
@@ -399,7 +403,20 @@ py_test(
         ] + _STICK_DATA,
         main = "untaken_check_test.py",
         python_version = PYTHON_VERSION,
-        deps = [":fixture_goldens"],
+        deps = [
+            ":fixture_goldens",
+            "//ledare/layout:cells",
+            "//ledare/layout:dummies",
+            "//ledare/layout:gds",
+            "//ledare/layout:reference_netlist",
+            "//ledare/layout/drawers:diagram_drawer",
+            "//ledare/pdk",
+            "//ledare/pdk:pdk_py_pb2",
+            PDK_TARGETS[pdk].physical_verification,
+            "//ledare/toolbox/drc:drc_check",
+            "//ledare/toolbox/lvs:lvs_check",
+            "@rules_python//python/runfiles",
+        ],
     )
     for pdk in [
         "gf180mcuD",

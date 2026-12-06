@@ -334,3 +334,107 @@ fn the_rows_are_checked_against_the_builds_as_the_python_checked_them() {
         "{words}"
     );
 }
+
+/// gf180mcuD's rules, whose m1 asks 0.1444 um^2.
+fn gf180() -> tech::Tech {
+    let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
+    let path = std::env::var("GF180MCUD").expect("the descriptor's rlocation path");
+    let file = runfiles
+        .rlocation(&path)
+        .unwrap_or_else(|| panic!("{path} is not in the runfiles"));
+    let bytes = std::fs::read(file).expect("the descriptor's bytes");
+    let pdk = pdk_rust_proto::ledare::Pdk::decode_from_slice(&bytes).expect("it decodes");
+    tech::Tech::new(pdk).expect("it has layout rules")
+}
+
+/// A row's source's or drain's contact `name` on `net`, at `at`.
+fn sd(name: &str, net: &str, at: Inline) -> placed_rust_proto::ledare::rows::Contact {
+    placed_rust_proto::ledare::rows::Contact {
+        name: name.to_string(),
+        shape: MessageField::some(Shape {
+            layer: "m1".to_string(),
+            net: net.to_string(),
+            rect: at,
+            ..Default::default()
+        }),
+        kind: contact::Kind::SD.into(),
+        ..Default::default()
+    }
+}
+
+/// A graph whose pins name `sources`.
+fn pins(sources: &[&str]) -> Graph {
+    Graph {
+        nodes: sources
+            .iter()
+            .map(|source| graph_rust_proto::ledare::routing::Node {
+                kind: Some(node::Kind::Pin(Box::new(
+                    graph_rust_proto::ledare::routing::Pin {
+                        name: source.to_string(),
+                        source: source.to_string(),
+                        ..Default::default()
+                    },
+                ))),
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    }
+}
+
+/// A net's contacts in a row are untaken where no pin of the graph names
+/// one of them, and listed where one's m1, merged with the rows', is under
+/// the least area: x's lone pad is; y's, of the same size, is taken; vss's
+/// pad is joined to a strap that holds the area; and z's pad holds it
+/// alone; w's two contacts, one of them taken, are taken.
+#[test]
+fn the_untaken_nets_are_those_whose_pads_no_pin_names_under_the_area() {
+    let tech = gf180();
+    let pad = |x: i64| rect(x - 130, 760, x + 130, 1100);
+    let m1 = |net: &str, at: Inline| Shape {
+        layer: "m1".to_string(),
+        net: net.to_string(),
+        rect: at,
+        ..Default::default()
+    };
+    let placed = Placed {
+        rows: MessageField::some(PlacedRows {
+            rows: vec![placed_rust_proto::ledare::rows::Row {
+                name: "nmos".to_string(),
+                contacts: vec![
+                    sd("nmos.vss.sd.0", "vss", pad(-800)),
+                    sd("nmos.x.sd.1", "x", pad(0)),
+                    sd("nmos.y.sd.2", "y", pad(800)),
+                    sd("nmos.z.sd.3", "z", pad(1600)),
+                    sd("nmos.w.sd.4", "w", pad(2400)),
+                    sd("nmos.w.sd.5", "w", pad(3200)),
+                ],
+                ..Default::default()
+            }],
+            shapes: vec![
+                m1("vss", pad(-800)),
+                m1("vss", rect(-930, -1000, -670, 760)),
+                m1("x", pad(0)),
+                m1("y", pad(800)),
+                m1("z", rect(1470, 760, 1730, 1400)),
+                m1("w", pad(2400)),
+                m1("w", pad(3200)),
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let graph = pins(&["nmos.y.sd.2", "nmos.w.sd.4"]);
+    let found = small_untaken(&tech, &placed, &graph).unwrap();
+    assert_eq!(
+        found,
+        vec![Untaken {
+            row: "nmos".to_string(),
+            nets: vec!["x".to_string()],
+            ..Default::default()
+        }]
+    );
+    // With x taken too, nothing is: the rows are placed once.
+    let graph = pins(&["nmos.x.sd.1", "nmos.y.sd.2", "nmos.w.sd.4"]);
+    assert_eq!(small_untaken(&tech, &placed, &graph).unwrap(), vec![]);
+}

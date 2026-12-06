@@ -28,9 +28,13 @@ use buffa::Message;
 use cell_rust_proto::ledare::{Geometry, Placement as PlacementMessage, Shape, shape};
 use draw_inputs::{Failure, Inputs, Raised, Source, read_bytes, unread};
 use draw_state::{Held, Key, Named, Native, Own, Record, Rows, StatementKey, Statements};
+use graph_rust_proto::ledare::routing::{Graph, node};
+use placed_rust_proto::ledare::rows::contact;
+use placement_rust_proto::ledare::rows::Untaken;
 use placement_rust_proto::ledare::rows::{Count, Declarations, PlaceRequest, Placed};
-use rows_placing::{Failed, Form, Placement, place, read, unplaced};
+use rows_placing::{Failed, Form, Placement, place_untaken, read, unplaced};
 use statements::{Stated, Value};
+use std::collections::{BTreeMap, HashSet};
 use std::ffi::OsStr;
 
 #[path = "row_cells.rs"]
@@ -114,6 +118,18 @@ pub struct Drawing {
 /// `rows` (`--rows`): the drawing as the Python's `Layout` held it then,
 /// its cell a subcell's own drawing's where it is one (`Cell.subcell`).
 pub fn placed(block: &str, rows: &OsStr, inputs: &mut Inputs) -> Result<Drawing, Failure> {
+    placed_as(block, Some(rows), inputs, &[])
+}
+
+/// The rows placed as [`placed`] places them, with `untaken`'s nets' pads
+/// at their least area (`rows_placing::place_untaken`), checked against the
+/// build's rows, the file `rows`, where given.
+fn placed_as(
+    block: &str,
+    rows: Option<&OsStr>,
+    inputs: &mut Inputs,
+    untaken: &[Untaken],
+) -> Result<Drawing, Failure> {
     let form = match inputs.source {
         Source::Diagram(_) => Form::Diagram,
         Source::Script(_) => Form::Script,
@@ -168,7 +184,7 @@ pub fn placed(block: &str, rows: &OsStr, inputs: &mut Inputs) -> Result<Drawing,
         Failed::Refused(words) => refused(&words),
         other => failure(other),
     })?;
-    let found = place(&given, read, carried).map_err(failure)?;
+    let found = place_untaken(&given, read, carried, untaken).map_err(failure)?;
     let cells = row_cells::placed_cells(
         &found.placed,
         &inputs.package,
@@ -183,10 +199,130 @@ pub fn placed(block: &str, rows: &OsStr, inputs: &mut Inputs) -> Result<Drawing,
             Failure::Raised(Box::new(Raised::new(block.as_bytes(), class, words)))
         }
     })?;
-    same_rows(form, block, rows, &found.placed)?;
+    if let Some(rows) = rows {
+        same_rows(form, block, rows, &found.placed)?;
+    }
     let mut drawing = drawing(found, cells)?;
     drawing.cell.subcell = inputs.part.is_some();
+    drawing.rows.untaken = untaken.to_vec();
     Ok(drawing)
+}
+
+/// `drawing`, its rows placed by [`placed`], placed again where the
+/// routing's graph, `graph`, takes none of a row's source's or drain's
+/// contacts of a net, and the top strap of one of them, `m1`, merged with
+/// the rows' metal, is a piece under the layer's least area: with those
+/// nets, by row, whose pads the rows then draw at their least area
+/// (`PlaceRequest.untaken`, decisions/rows.md, "A row draws the pad of a
+/// contact that nothing takes at its least area, ..."); else as it stands,
+/// so that a layout whose contacts are taken, or whose pads hold their
+/// area, is placed once, as before. A contact is taken where a pin of the
+/// graph names it (`Pin.source`), of a wire, a rail or a strap alike.
+pub fn untaken(
+    block: &str,
+    inputs: &mut Inputs,
+    graph: &Graph,
+    drawing: Drawing,
+) -> Result<Drawing, Failure> {
+    let Some(native) = drawing.rows.native.as_ref() else {
+        return Ok(drawing);
+    };
+    let Some(bytes) = native.placed.as_ref() else {
+        return Ok(drawing);
+    };
+    let placed = Placed::decode_from_slice(bytes)
+        .map_err(|e| Failure::Unread(format!("the rows placed: {e}")))?;
+    let found = small_untaken(&inputs.tech, &placed, graph)
+        .map_err(|e| Failure::Unread(format!("the rows' rules: {e}")))?;
+    if found.is_empty() {
+        return Ok(drawing);
+    }
+    let again = drawing.again;
+    let mut drawing = placed_as(block, None, inputs, &found)?;
+    drawing.again = again;
+    Ok(drawing)
+}
+
+/// The nets, by row, whose sources' and drains' contacts in `placed`'s rows
+/// no pin of `graph` names, of which one's top strap's metal, `m1`, merged
+/// with the rows' own, is a piece under the layer's least area: each row
+/// once, in the rows' order, its nets sorted.
+pub fn small_untaken(
+    tech: &tech::Tech,
+    placed: &Placed,
+    graph: &Graph,
+) -> Result<Vec<Untaken>, tech::Error> {
+    let layer = "m1";
+    let least = tech.area(layer)?;
+    let none = placed_rust_proto::ledare::rows::Rows::default();
+    let rows = placed.rows.as_option().unwrap_or(&none);
+    if least <= 0 {
+        return Ok(Vec::new());
+    }
+    let taken: HashSet<&str> = graph
+        .nodes
+        .iter()
+        .filter_map(|n| match &n.kind {
+            Some(node::Kind::Pin(pin)) => Some(pin.source.as_str()),
+            _ => None,
+        })
+        .collect();
+    let rect = |r: Option<&cell_rust_proto::ledare::Rect>| {
+        let r = r.cloned().unwrap_or_default();
+        geometry::Rect::new(r.x0, r.y0, r.x1, r.y1)
+    };
+    // The rows' metal of the layer, merged: each shape's piece and each
+    // piece's area.
+    let metal: Vec<(geometry::Rect, &str)> = rows
+        .shapes
+        .iter()
+        .filter(|s| s.layer == layer)
+        .map(|s| (rect(s.rect.as_option()), s.net.as_str()))
+        .collect();
+    let rects: Vec<geometry::Rect> = metal.iter().map(|(r, _)| *r).collect();
+    let mut piece_of = vec![0; rects.len()];
+    let mut areas: Vec<i128> = Vec::new();
+    for (g, group) in geometry::regions(&rects).into_iter().enumerate() {
+        for &k in &group {
+            piece_of[k] = g;
+        }
+        let members: Vec<geometry::Rect> = group.iter().map(|&k| rects[k]).collect();
+        areas.push(geometry::union_area(&members).unwrap_or(i128::MAX));
+    }
+    let mut found = Vec::new();
+    for row in &rows.rows {
+        // Each net's contacts in the row: whether one is taken, and
+        // whether one's metal is under the least.
+        let mut nets: BTreeMap<&str, (bool, bool)> = BTreeMap::new();
+        for c in &row.contacts {
+            if c.kind.as_known() != Some(contact::Kind::SD) {
+                continue;
+            }
+            let Some(shape) = c.shape.as_option() else {
+                continue;
+            };
+            let at = rect(shape.rect.as_option());
+            let small = metal.iter().enumerate().any(|(k, (r, net))| {
+                *net == shape.net && r.overlaps(&at) && areas[piece_of[k]] < i128::from(least)
+            });
+            let entry = nets.entry(shape.net.as_str()).or_default();
+            entry.0 |= taken.contains(c.name.as_str());
+            entry.1 |= small;
+        }
+        let untaken: Vec<String> = nets
+            .into_iter()
+            .filter(|(_, (taken, small))| !taken && *small)
+            .map(|(net, _)| net.to_string())
+            .collect();
+        if !untaken.is_empty() {
+            found.push(Untaken {
+                row: row.name.clone(),
+                nets: untaken,
+                ..Default::default()
+            });
+        }
+    }
+    Ok(found)
 }
 
 /// Fails where the rows that `placed` holds aren't the bytes of the file

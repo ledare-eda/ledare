@@ -1245,6 +1245,7 @@ fn place_again(
     request.modules = decoded(&rows_state.modules)?;
     request.subcells = decoded(&rows_state.subcells)?;
     request.units = rows_inputs::own_units(module, inputs.part.as_ref(), &request.subcells);
+    request.untaken = rows_state.untaken.clone();
     // Kept where the drawing keeps them (`Drawing.again`): for
     // `--placed-again`, which a drawer places again, or a library caller.
     if let Some(kept) = &drawing.again {

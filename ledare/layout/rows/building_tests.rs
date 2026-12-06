@@ -146,7 +146,7 @@ fn widths(row: &MosRow) -> Widths {
 /// `row` built as the placement builds it, no head
 /// on a net of single cuts.
 fn build(tech: &Tech, row: &MosRow) -> Result<mos::Row> {
-    build_mos(tech, least(), row, &[], &widths(row))
+    build_mos(tech, least(), row, &[], &widths(row), &[])
 }
 
 fn built(tech: &Tech, row: &MosRow) -> mos::Row {
@@ -690,7 +690,7 @@ fn fingers_are_counted_in_both_halves() {
                 Row::Tap(_) => None,
             })
             .collect();
-        let built = upright(&tech, least(), &rows, &[], &found).unwrap();
+        let built = upright(&tech, least(), &rows, &[], &found, &[]).unwrap();
         assert_eq!(
             sorted_fingers(&built[1].fingers),
             fingers(&[("M0", 2)]),
@@ -1098,7 +1098,7 @@ fn a_recorded_row_is_redrawn_turned_and_moved_where_it_stands() {
         for plan in plans {
             for up in [true, false] {
                 let plan = MosRow { up, ..plan.clone() };
-                let drawn = build_mos(&tech, least(), &plan, &single, &widths(&plan)).unwrap();
+                let drawn = build_mos(&tech, least(), &plan, &single, &widths(&plan), &[]).unwrap();
                 let drawn = if up { drawn } else { turned(&drawn).unwrap() };
                 let expected = shifted(&drawn, 1005 - drawn.active.x0, -2010 - drawn.active.y0);
                 let found = redrawn(&tech, least(), &plan, &single, (1005, -2010)).unwrap();

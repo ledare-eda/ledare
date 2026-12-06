@@ -1890,3 +1890,127 @@ mod mirrored_cases {
         anchored("devices::passives::Drawing::bbox", cases.into_iter());
     }
 }
+
+/// An untaken contact's pad grows across within its region of diffusion,
+/// each side alike, the side that meets the region's end giving the rest
+/// to the other; then, at the region's whole width, along it; and not at
+/// all where the region can't hold the area.
+#[test]
+fn an_untaken_pad_grows_across_then_along_within_its_region() {
+    let pad = Rect::new(-130, 760, 130, 1100);
+    let region = Rect::new(-260, 750, 260, 1110);
+    // gf180mcuD's m1, 0.1444 um^2: 425 nm across at 340 nm, 85 nm a side.
+    assert_eq!(
+        mos::untaken_pad(&pad, &region, 144_400, 5),
+        Ok(Some(Rect::new(-215, 760, 215, 1100)))
+    );
+    // A region that stops the left side at -200 nm.
+    let stopped = Rect::new(-200, 750, 400, 1110);
+    assert_eq!(
+        mos::untaken_pad(&pad, &stopped, 144_400, 5),
+        Ok(Some(Rect::new(-200, 760, 230, 1100)))
+    );
+    // 0.18 um^2 asks 530 nm across, past the region's 520: the whole width,
+    // 350 nm along, 5 nm a side.
+    assert_eq!(
+        mos::untaken_pad(&pad, &region, 180_000, 5),
+        Ok(Some(Rect::new(-260, 755, 260, 1105)))
+    );
+    // 0.2 um^2 asks 385 nm along at the whole width, past its 360.
+    assert_eq!(mos::untaken_pad(&pad, &region, 200_000, 5), Ok(None));
+}
+
+/// The narrowest NMOS in series that hold a contact, MNA from vss to x and
+/// MNB from x to y, sharing x's region, drawn with x untaken and not.
+fn series(t: &Tech, untaken: &[&str], reversed: bool) -> mos::Row {
+    let width =
+        t.cut("contact").unwrap().size_nm + 2 * t.enclosure("diff", "contact").unwrap().ends;
+    let width = width.max(match t.name() {
+        "sky130A" => 420,
+        _ => 0,
+    });
+    let length = t.pdk().device_classes[0].nmos.min_length_nm;
+    let group = |device: &str, s: &str, d: &str, g: &str| Group {
+        device: device.to_string(),
+        d: d.to_string(),
+        g: g.to_string(),
+        s: s.to_string(),
+        b: "vss".to_string(),
+        polarity: mos::NMOS,
+        width,
+        length,
+        fingers: 1,
+        flipped: reversed,
+        ..Group::default()
+    };
+    let mut groups = vec![group("MNA", "vss", "x", "a"), group("MNB", "x", "y", "b")];
+    if reversed {
+        groups.reverse();
+    }
+    let options = RowOptions {
+        widths: vec![width],
+        untaken: untaken.iter().map(|n| n.to_string()).collect(),
+        ..RowOptions::default()
+    };
+    mos::mos_row(t, least_rows(), &groups, &options).unwrap()
+}
+
+/// The `m1` of `net` in `row`.
+fn m1_of(row: &mos::Row, net: &str) -> Vec<Rect> {
+    row.shapes
+        .iter()
+        .filter(|s| s.layer == "m1" && s.net == net)
+        .map(|s| s.rect)
+        .collect()
+}
+
+/// On each PDK, x's pad of one contact, under m1's least area, grows to it
+/// across its region, off the gates and centred on its column, where x is
+/// untaken; every other shape, the taken nets' pads among them, is drawn as
+/// it is where nothing is untaken; and a row drawn the other way round
+/// draws x's pad as its mirror image.
+#[test]
+fn an_untaken_nets_pad_holds_its_area_and_the_rest_is_drawn_alike() {
+    for name in PDKS {
+        let t = tech(name);
+        let least = t.area("m1").unwrap();
+        let plain = series(&t, &[], false);
+        let drawn = series(&t, &["x"], false);
+        let (before, after) = (m1_of(&plain, "x"), m1_of(&drawn, "x"));
+        assert_eq!((before.len(), after.len()), (1, 1), "{name}");
+        let (before, after) = (before[0], after[0]);
+        assert!(before.area() < least, "{name}: {before}");
+        assert!(after.area() >= least, "{name}: {after}");
+        assert!(after.contains(&before), "{name}");
+        assert_eq!((after.y0, after.y1), (before.y0, before.y1), "{name}");
+        assert_eq!(before.x0 - after.x0, after.x1 - before.x1, "{name}");
+        let region = drawn
+            .shapes
+            .iter()
+            .find(|s| s.layer == "diff" && s.net == "x")
+            .expect("x's region")
+            .rect;
+        assert!(region.x0 <= after.x0 && after.x1 <= region.x1, "{name}");
+        let others = |row: &mos::Row| -> Vec<Shape> {
+            row.shapes
+                .iter()
+                .filter(|s| !(s.layer == "m1" && s.net == "x"))
+                .cloned()
+                .collect()
+        };
+        assert_eq!(others(&drawn), others(&plain), "{name}");
+        // Only a net that is named untaken grows: y's pad is under the
+        // least too, and stays.
+        assert_eq!(m1_of(&drawn, "y"), m1_of(&plain, "y"), "{name}");
+        // The row drawn right to left: x's pad the mirror image of its own
+        // about the middle of the diffusion.
+        let reversed = series(&t, &["x"], true);
+        let mirrored = m1_of(&reversed, "x")[0];
+        let (a, b) = (drawn.active, reversed.active);
+        assert_eq!(
+            (after.x0 - a.x0, a.x1 - after.x1),
+            (b.x1 - mirrored.x1, mirrored.x0 - b.x0),
+            "{name}"
+        );
+    }
+}

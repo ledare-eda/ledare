@@ -1649,32 +1649,37 @@ and none then stands apart in its pieces that they measure whole. A piece that
 holds a row's source or drain contact is said at the row's line, after the code
 that declares it, as the rows' errors are, with the contact's name, its net, its
 box, its area and the least, and the wire that takes it; another by its layer,
-net, box, shapes and areas. A subcell's own drawing is measured on the nets
-within its cut alone: one that crosses the cut is a port that the cell placing
-it joins, with metal of its own on any layer, and that cell measures it merged,
-the subcell flattened into it. Its first run, over Ledare's layouts, blocks and
-framework tests, found no block under it, and three fixtures that DRC never ran
-on: draw_subcells_test's stub block's m4 pin, 0.28 by 0.28 um, now 0.28 by 0.52;
-a subcell's m1 pad there on a net that crosses its cut; and script_fixtures.py's
-`framed`, whose open drains and sources, 0.56 um wide on gf180mcuD, kept pads of
-one contact, now 1 um wide. It also found the sign-off fixtures that the
-test-only `finish_placed` finishes, whose rows stand unrouted, their drains left
-as pins on pads of one contact (matched_cuts_fixtures.py's pairs, the
-conformance suite's matched pair); as the rows' matrix passes `m1`'s least area
-on a contact, which only routing meets (rows.md, "A matrix of rows is checked
-with each PDK's signoff DRC, ..."), the check passes a piece that holds a row's
-source's or drain's contact where the drawing's rows stand unrouted
-(`Drawing.unrouted`, which only `finish_placed` sets), and refuses any other.
-*Rejected:* diffusion, taps, poly and the implants too (the rows and the devices
-draw them whole, by no routing, and the rows' matrix holds them to each PDK's
-decks: rows.md, "A matrix of rows is checked with each PDK's signoff DRC, ...");
-a piece's area as the sum of its shapes' (overlaps would count twice); a
-subcell's pieces that hold one of its pins exempt, as an open's are (the cell
-that places it may join a port's metal anywhere, its pin on another layer); the
-check before connectivity (an open's pieces, or a short's, would be measured as
-they stand, beside the words that say what is wrong with them); a check of the
-rows' pads alone (a lowering's run meets the area by its own measure, but a
-direct drawing, a block's pin and a subcell's metal by none).
+net, box, shapes and areas. The rows draw such a pad at the least area where the
+routing's graph takes none of its net's contacts (rows.md, "A row draws the pad
+of a source's or drain's contact that nothing takes ..."), so the check is the
+backstop of what they don't draw, a direct drawing's and a Python layout's. A
+subcell's own drawing is measured on the nets within its cut alone: one that
+crosses the cut is a port that the cell placing it joins, with metal of its own
+on any layer, and that cell measures it merged, the subcell flattened into it.
+Its first run, over Ledare's layouts, blocks and framework tests, found no block
+under it, and three fixtures that DRC never ran on: draw_subcells_test's stub
+block's m4 pin, 0.28 by 0.28 um, now 0.28 by 0.52; a subcell's m1 pad there on a
+net that crosses its cut; and script_fixtures.py's `framed`, whose open drains
+and sources, 0.56 um wide on gf180mcuD, kept pads of one contact, then 1 um
+wide, which the rows' pads that nothing takes returned to 0.56 um. It also found
+the sign-off fixtures that the test-only `finish_placed` finishes, whose rows
+stand unrouted, their drains left as pins on pads of one contact
+(matched_cuts_fixtures.py's pairs, the conformance suite's matched pair); as the
+rows' matrix passes `m1`'s least area on a contact, which only routing meets
+(rows.md, "A matrix of rows is checked with each PDK's signoff DRC, ..."), the
+check passes a piece that holds a row's source's or drain's contact where the
+drawing's rows stand unrouted (`Drawing.unrouted`, which only `finish_placed`
+sets), and refuses any other. *Rejected:* diffusion, taps, poly and the implants
+too (the rows and the devices draw them whole, by no routing, and the rows'
+matrix holds them to each PDK's decks: rows.md, "A matrix of rows is checked
+with each PDK's signoff DRC, ..."); a piece's area as the sum of its shapes'
+(overlaps would count twice); a subcell's pieces that hold one of its pins
+exempt, as an open's are (the cell that places it may join a port's metal
+anywhere, its pin on another layer); the check before connectivity (an open's
+pieces, or a short's, would be measured as they stand, beside the words that say
+what is wrong with them); a check of the rows' pads alone (a lowering's run
+meets the area by its own measure, but a direct drawing, a block's pin and a
+subcell's metal by none).
 
 **Layers have Ledare's names, the same on every PDK.** `m1` is the first metal
 everywhere, `li` SKY130's local interconnect, `contact` the cut from diffusion

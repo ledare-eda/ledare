@@ -251,6 +251,10 @@ pub struct Given<'a> {
     pub matched: &'a BTreeSet<String>,
     pub current: &'a [Vec<String>],
     pub single: &'a [String],
+    /// By row, the nets whose sources' and drains' contacts in it no wire,
+    /// rail or strap takes, whose pads the row draws at their least area
+    /// (`PlaceRequest.untaken`, `mos::RowOptions::untaken`).
+    pub untaken: &'a BTreeMap<String, Vec<String>>,
     /// A digest of what the rows are placed of but their gaps, which the
     /// least placement's measures are kept by ([`MEASURED`]): of the
     /// request, its gaps and the gaps found left out
@@ -1051,6 +1055,61 @@ fn placed_rings(
         });
     }
     Ok(out)
+}
+
+/// What a row drawn with the untaken nets `nets`, row `name`, lacks of
+/// them: the first whose metal of its contacts' top strap, `m1`, merged,
+/// is a piece under the layer's least area, as its region of diffusion
+/// held no more within the space of the row's other metal
+/// (`mos::RowOptions::untaken`), in words that say how to give it room or
+/// take it; None where each holds it.
+fn untaken_room(
+    tech: &Tech,
+    built: &mos::Row,
+    nets: &[String],
+    name: &str,
+) -> Placing<Option<String>> {
+    let layer = "m1";
+    let least = tech.area(layer).map_err(Error::from)?;
+    if least <= 0 {
+        return Ok(None);
+    }
+    for net in nets {
+        let rects: Vec<Rect> = built
+            .shapes
+            .iter()
+            .filter(|s| s.layer == layer && s.net == *net)
+            .map(|s| s.rect)
+            .collect();
+        for group in geometry::regions(&rects) {
+            let piece: Vec<Rect> = group.iter().map(|&k| rects[k]).collect();
+            let area = geometry::union_area(&piece).unwrap_or(i128::MAX);
+            if area >= i128::from(least) {
+                continue;
+            }
+            return Ok(Some(format!(
+                "its contact on {net}, which no wire, rail or strap takes, has {layer} of {} \
+                 over it, under {layer}'s least area, {}, and its region of diffusion holds \
+                 no more within the space of the row's other {layer}: give it room, with \
+                 wider fingers, or take it by a wire of its own, \
+                 `track(wire(\"{net}\", contacts({name}, \"{net}\")))`",
+                um2(area),
+                um2(i128::from(least)),
+            )));
+        }
+    }
+    Ok(None)
+}
+
+/// An area in nm^2 in um^2, exactly: its whole um^2 and, where there are
+/// any, its decimals without the zeros that end them.
+fn um2(nm2: i128) -> String {
+    let (whole, part) = (nm2 / 1_000_000, (nm2 % 1_000_000).abs());
+    if part == 0 {
+        return format!("{whole} um^2");
+    }
+    let decimals = format!("{part:06}");
+    format!("{whole}.{} um^2", decimals.trim_end_matches('0'))
 }
 
 fn cell_name(row: &CellRow) -> String {
@@ -2930,7 +2989,33 @@ fn place_frame(
                 planning::Row::Tap(_) => None,
             })
             .collect();
-        let upright = building::upright(tech, given.least, &planned, given.single, &widths)?;
+        // Each planned row's untaken nets, by its name, as the plans and the
+        // declarations stand in reverse.
+        let untaken: Vec<Vec<String>> = cells
+            .iter()
+            .rev()
+            .map(|c| {
+                given
+                    .untaken
+                    .get(&cell_name(c))
+                    .cloned()
+                    .unwrap_or_default()
+            })
+            .collect();
+        let upright =
+            building::upright(tech, given.least, &planned, given.single, &widths, &untaken)?;
+        for ((built, nets), declaration) in upright.iter().zip(&untaken).zip(cells.iter().rev()) {
+            if let Some(words) = untaken_room(tech, built, nets, &cell_name(declaration))? {
+                let source = match declaration {
+                    CellRow::Taps(t) => t.source.clone(),
+                    CellRow::Transistors(t) => t.source.clone(),
+                };
+                return refused(located(
+                    &source,
+                    &format!("{}: {words}", declaration.code()),
+                ));
+            }
+        }
         let turning = building::facing(&planned, upright.len())?;
         let mut built: Vec<mos::Row> = Vec::with_capacity(upright.len());
         for (row, turn) in upright.into_iter().zip(turning) {

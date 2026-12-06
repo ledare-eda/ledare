@@ -140,6 +140,14 @@ fn main() -> ExitCode {
             Ok(expanded) => expanded,
             Err(failure) => return failed(&arguments, Stage::READ, failure),
         };
+    // The rows placed again where the routing takes none of a row's
+    // contacts of a net whose pad is under its least area, as the graph
+    // says (`draw_rows::untaken`).
+    let graph = expanded.graph.as_option().cloned().unwrap_or_default();
+    drawing = match draw_rows::untaken(&block, &mut inputs, &graph, drawing) {
+        Ok(drawing) => drawing,
+        Err(failure) => return failed(&arguments, Stage::ROWS, failure),
+    };
     // What the step's errors name: a subcell's own drawing by its def's or
     // its function's name, else the diagram's or script's file.
     let name = inputs

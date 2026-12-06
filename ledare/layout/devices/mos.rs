@@ -457,8 +457,9 @@ pub(crate) fn strap_stack(
         })
     };
     for (index, layer) in d.straps.iter().enumerate() {
-        // "m1" is extended into a strap or rail, so its pad needn't have the
-        // minimum area itself.
+        // "m1" is extended into a strap or rail where the routing takes it,
+        // so its pad needn't have the minimum area itself; one that nothing
+        // takes `mos_row` draws at it after (`untaken_pads`).
         let last = index == d.straps.len() - 1;
         pad = primitives::enclose(tech, layer, &below, Some(!vertical), !last)?;
         if matched {
@@ -733,6 +734,11 @@ pub struct RowOptions {
     /// (ascending from `rows::building::Widths`), which says the first too
     /// narrow for its contacts.
     pub widths: Vec<i64>,
+    /// The nets whose sources' and drains' contacts in the row no wire,
+    /// rail or strap of the layout takes, whose top straps the row draws at
+    /// their layer's least area where their regions hold it
+    /// ([`untaken_pads`]).
+    pub untaken: Vec<String>,
 }
 
 /// A head per run of groups: its gate net, its x span, its end where only
@@ -1439,6 +1445,7 @@ pub fn mos_row(
         }
         shapes.push(Shape::new("npc", npc, ""));
     }
+    untaken_pads(tech, least, &d, &mut shapes, &terminals, &options.untaken)?;
     // S/D straps start at their contacts; they reach the top later.
     let top = plus(most(groups.iter().map(|g| g.width))?, endcap)?;
     let mut reaching: Vec<Terminal> = Vec::new();
@@ -1472,6 +1479,138 @@ pub fn mos_row(
         end,
         butts,
     })
+}
+
+/// The top straps of the sources' and drains' regions on the nets of
+/// `untaken`, whose contacts nothing takes, each drawn at its layer's least
+/// area where it is under it, in place: a pad is extended into a strap or a
+/// rail where the routing takes it (`strap_stack`), which leaves alone
+/// one that it doesn't. Each such pad grows within its region of diffusion,
+/// so that it covers no gate and the row's extent stays: across first, from
+/// its column out towards the gates, as wide as gives it the area at its
+/// height, each side by an equal number of grid steps but where the region
+/// stops it, which the other side then takes; and where the region's whole
+/// width isn't enough, along its fingers too, as tall as gives it the area
+/// at that width, alike. The growth reads the pad and its region alone, so a
+/// mirrored row's halves grow alike and a turned row as its own. A pad grows
+/// only where it keeps the drawn space from the row's other shapes of its
+/// layer on other nets, and touches or keeps the space from those of its
+/// own: else, or where its region can't hold the area, it stays as drawn,
+/// which the rows refuse at the row (rows/native.rs, `untaken_room`).
+fn untaken_pads(
+    tech: &Tech,
+    least: LeastRows,
+    d: &Dimensions,
+    shapes: &mut [Shape],
+    terminals: &[Terminal],
+    untaken: &[String],
+) -> Result<()> {
+    if untaken.is_empty() {
+        return Ok(());
+    }
+    let Some(layer) = d.straps.last() else {
+        return Ok(());
+    };
+    let area = tech.area(layer)?;
+    if area <= 0 {
+        return Ok(());
+    }
+    let grid = tech.grid();
+    let drawn = tech.drawn_space(layer, None, least)?;
+    let space = tech.space(layer, None)?;
+    for t in terminals {
+        if t.side != "sd" || !untaken.contains(&t.net) {
+            continue;
+        }
+        let pad = t.strap;
+        if i128::from(width_of(&pad)?) * i128::from(height_of(&pad)?) >= i128::from(area) {
+            continue;
+        }
+        let (cx, cy) = (
+            floor(plus(pad.x0, pad.x1)?, 2)?,
+            floor(plus(pad.y0, pad.y1)?, 2)?,
+        );
+        let Some(region) = shapes
+            .iter()
+            .find(|s| {
+                s.layer == "diff"
+                    && s.net == t.net
+                    && s.rect.x0 <= cx
+                    && cx <= s.rect.x1
+                    && s.rect.y0 <= cy
+                    && cy <= s.rect.y1
+            })
+            .map(|s| s.rect)
+        else {
+            continue;
+        };
+        let Some(grown_pad) = untaken_pad(&pad, &region, area, grid)? else {
+            continue;
+        };
+        let at = shapes
+            .iter()
+            .position(|s| s.layer == *layer && s.net == t.net && s.rect == pad);
+        let Some(at) = at else {
+            continue;
+        };
+        let clear = shapes.iter().enumerate().all(|(k, s)| {
+            if k == at || s.layer != *layer {
+                return true;
+            }
+            let (gx, gy) = grown_pad.gaps(&s.rect);
+            let squared = u128::from(gx) * u128::from(gx) + u128::from(gy) * u128::from(gy);
+            let apart = |by: i64| squared >= u128::from(by.unsigned_abs()).pow(2);
+            if s.net == t.net {
+                grown_pad.touches(&s.rect) || apart(space)
+            } else {
+                !grown_pad.touches(&s.rect) && !grown_pad.overlaps(&s.rect) && apart(drawn)
+            }
+        });
+        if clear {
+            shapes[at].rect = grown_pad;
+        }
+    }
+    Ok(())
+}
+
+/// `pad` grown within `region` to at least `area` nm^2 on a grid of
+/// `grid` nm, as [`untaken_pads`] grows it: across, then along too; None
+/// where the region can't hold it.
+pub(crate) fn untaken_pad(pad: &Rect, region: &Rect, area: i64, grid: i64) -> Result<Option<Rect>> {
+    // [lo, hi] grown about its middle to `length`, a grid step each side
+    // at a time, within [low, high], the side that meets its end giving
+    // the rest to the other; None where `length` passes `high - low`.
+    let spread =
+        |lo: i64, hi: i64, low: i64, high: i64, length: i64| -> Result<Option<(i64, i64)>> {
+            if length > minus(high, low)? {
+                return Ok(None);
+            }
+            let more = minus(length, minus(hi, lo)?)?.max(0);
+            let side = times(ceil(more, times(2, grid)?)?, grid)?;
+            let (mut a, mut b) = (minus(lo, side)?, plus(hi, side)?);
+            if a < low {
+                b = plus(b, minus(low, a)?)?.min(high);
+                a = low;
+            }
+            if b > high {
+                a = minus(a, minus(b, high)?)?.max(low);
+                b = high;
+            }
+            Ok(Some((a, b)))
+        };
+    // The least length on the grid that holds the area at `across`.
+    let needed = |across: i64| -> Result<i64> { times(ceil(ceil(area, across)?, grid)?, grid) };
+    let (low_x, high_x) = (region.x0.min(pad.x0), region.x1.max(pad.x1));
+    let (low_y, high_y) = (region.y0.min(pad.y0), region.y1.max(pad.y1));
+    let height = height_of(pad)?;
+    if let Some((x0, x1)) = spread(pad.x0, pad.x1, low_x, high_x, needed(height)?)? {
+        return Ok(Some(Rect::checked(x0, pad.y0, x1, pad.y1)?));
+    }
+    let width = minus(high_x, low_x)?;
+    if let Some((y0, y1)) = spread(pad.y0, pad.y1, low_y, high_y, needed(width)?)? {
+        return Ok(Some(Rect::checked(low_x, y0, high_x, y1)?));
+    }
+    Ok(None)
 }
 
 /// The top of the heads' contacts, below the diffusion (mos.py's
