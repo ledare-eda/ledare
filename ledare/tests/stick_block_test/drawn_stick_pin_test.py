@@ -8,8 +8,9 @@ workspace would hold it: it pins the rooms of vias' cuts and the gap that
 the free lowering chose, under `pinned`, which it binds, draws the same
 cell with them, and a run again writes the same text; a switch that is
 false in the variant drawn is refused, and leaves the file as it was; a
-save meanwhile, even of line ends alone, keeps the run from writing; a
-drawing past its deadline is stopped; a source that isn't the
+save meanwhile, even of line ends alone, or the file's deletion, keeps the
+run from writing; a drawing past its deadline is stopped, and so is a
+step on the text, which is given the run's deadline; a source that isn't the
 workspace's, and a run outside `bazel run`, which has no workspace, exit
 2. The pins' stripping and writing are //ledare/layout/stick/pin:pin_test's."""
 
@@ -52,6 +53,7 @@ def _pinned(
     *words: str,
     saved: str | None = None,
     moved: bool = False,
+    deleted: bool = False,
     bounded: bool = True,
 ) -> tuple[int, str, str]:
     """The exit status, the run's output, and the diagram's copy's text
@@ -59,8 +61,9 @@ def _pinned(
     the copy is saved as it while the run draws the pinned text, after its
     steps on the text; and where `moved`, its directory is moved aside
     first, out of its place, so that `saved` stands in a new directory at
-    the declared path. Where not `bounded`, the steps on the text run
-    without the run's deadline."""
+    the declared path. Where `deleted`, the copy is deleted then instead,
+    and must still be gone after the run, its text then empty. Where not
+    `bounded`, the steps on the text run without the run's deadline."""
     with tempfile.TemporaryDirectory() as workspace:
         copy = Path(workspace, _SOURCE)
         copy.parent.mkdir(parents=True)
@@ -71,7 +74,9 @@ def _pinned(
             argv: Sequence[str], deadline: float
         ) -> subprocess.CompletedProcess[str]:
             found = ran(argv, deadline if bounded else 3600.0)
-            if saved is not None and argv[1] == "pin":
+            if argv[1] == "pin" and deleted:
+                copy.unlink()
+            elif saved is not None and argv[1] == "pin":
                 if moved:
                     os.replace(copy.parent, Path(workspace, "moved"))
                     copy.parent.mkdir()
@@ -88,6 +93,9 @@ def _pinned(
             code = pin.main([*ARGUMENTS, *words])
         left = [p.name for p in copy.parent.iterdir() if p.name != copy.name]
         assert not left, f"the run left {left} beside the diagram"
+        if deleted:
+            assert not copy.exists(), "the run made the deleted diagram again"
+            return code, said.getvalue(), ""
         return code, said.getvalue(), copy.read_bytes().decode()
 
 
@@ -159,6 +167,12 @@ class PinTest(unittest.TestCase):
         self.assertIn("changed or moved since the run read it", said)
         self.assertEqual(after, saved)
 
+    def test_a_deletion_while_it_runs_keeps_it_from_writing(self) -> None:
+        # A file gone is a change, as a save is, and no error of the run's.
+        code, said, _ = _pinned(_diagram(), "--pdk=gf180mcuD", deleted=True)
+        self.assertEqual(code, 1, said)
+        self.assertIn("changed or moved since the run read it", said)
+
     def test_a_drawing_past_its_deadline_is_stopped(self) -> None:
         # The steps on the text left their own deadline, so that the free
         # drawing's is the one that stops the run.
@@ -179,6 +193,42 @@ class PinTest(unittest.TestCase):
         self.assertIn(
             "Nothing is pinned: `stick_pin strip` was stopped at its deadline, "
             "0.001 s of wall-clock time",
+            said,
+        )
+        self.assertEqual(after, text)
+
+    def test_the_step_that_writes_the_pins_past_its_deadline_is_stopped(
+        self,
+    ) -> None:
+        # The free drawing finishes, and `stick_pin pin`, started as the
+        # run starts it, with the run's deadline, times out at it there.
+        text = _diagram()
+        given: list[float | None] = []
+        communicate = subprocess.Popen.communicate
+
+        def timing_out(
+            process: subprocess.Popen[str],
+            input: str | None = None,
+            timeout: float | None = None,
+        ) -> tuple[str, str]:
+            argv = process.args
+            if (
+                isinstance(argv, list)
+                and Path(os.fsdecode(argv[0])).name == "stick_pin"
+                and argv[1] == "pin"
+                and timeout is not None
+            ):
+                given.append(timeout)
+                raise subprocess.TimeoutExpired(argv, timeout)
+            return communicate(process, input, timeout)
+
+        with mock.patch.object(subprocess.Popen, "communicate", timing_out):
+            code, said, after = _pinned(text, "--pdk=gf180mcuD", "--deadline=900")
+        self.assertEqual(given, [900.0])
+        self.assertEqual(code, 1, said)
+        self.assertIn(
+            f"Nothing is pinned, and {_SOURCE} is left as it was: `stick_pin pin` "
+            "was stopped at its deadline, 900 s of wall-clock time",
             said,
         )
         self.assertEqual(after, text)
@@ -296,6 +346,27 @@ class PinTest(unittest.TestCase):
             self.assertFalse(found)
             self.assertEqual(path.read_bytes(), b"saved\n")
             self.assertEqual(_names(directory), ["d.stk"])
+
+    def test_a_diagram_deleted_takes_no_new_file(self) -> None:
+        # Deleted before the run stages its write, or while it flushes its
+        # new file: the run writes nothing, and makes no diagram again.
+        for staging in (False, True):
+            with (
+                self.subTest(staging=staging),
+                _source(0o644) as (source, directory, _),
+            ):
+                path = directory / "d.stk"
+                fsync = os.fsync
+
+                def deleting(descriptor: int) -> None:
+                    fsync(descriptor)
+                    path.unlink()
+
+                if not staging:
+                    path.unlink()
+                with mock.patch.object(pin.os, "fsync", deleting):
+                    self.assertFalse(source.replaced(b"new\n", b"old\n"))
+                self.assertEqual(_names(directory), [])
 
     def test_a_failure_while_it_stages_its_write_leaves_no_file(self) -> None:
         with _source(0o644) as (source, directory, _):
