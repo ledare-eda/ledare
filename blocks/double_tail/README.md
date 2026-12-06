@@ -271,9 +271,11 @@ decisions/specs.md, "The first fixture to hold a switch is the double tail's,
 
 The adoption's gate, on 2026-12-06, was every check of the spec before and after
 layout on both PDKs, with the Monte Carlo, the offset searches and the gradient
-test, and the sign-off checks over the six activities, of the double tail and of
-`double_tail_procedural`, whose verification is the same. Every test passes,
-with the switch as with the resistor, and no limit moves. Both are of main at
+test, and the sign-off checks over the six activities, all of which the double
+tail runs; `double_tail_procedural`, whose verification is the same, ran those
+that it enables, all but the Monte Carlo and the gradients, which it leaves
+unsimulated (BUILD.bazel, `unsimulated`). Every test of both passes, with the
+switch as with the resistor, and no limit moves. Both are of main at
 `9770bd5e0`, the resistor's without this change and the switch's with it, and
 each check's reports were the same bytes on the simulation kernel before it. The
 worst over each test's conditions, the resistor's → the switch's where the
@@ -319,21 +321,23 @@ from its start, the resistor's → the switch's:
 
 | Activity | gf180mcuD: inputs | gf180mcuD: any node | sky130A: inputs | sky130A: any node |
 | -- | -- | -- | -- | -- |
-| `positive_at_half_supply` | 0.688 µV → 0.434 µV | the inputs' | 11.3 µV → 11.7 µV | `fp`, 417 µV → 417 µV |
-| `negative_at_half_supply` | 0.688 µV → 0.434 µV | the inputs' | 11.3 µV → 11.7 µV | `fn`, 417 µV → 417 µV |
-| `positive_at_0_8_of_supply` | 1.88 µV → 1.42 µV | the inputs' | 1.23 µV → 0.389 µV | `fn`, 14.2 µV → 14.2 µV |
-| `negative_at_0_8_of_supply` | 1.88 µV → 1.42 µV | the inputs' | 1.23 µV → 0.389 µV | `fp`, 14.2 µV → 14.2 µV |
-| `large_positive_at_0_8_of_supply` | 2.55 µV → 1.9 µV | the inputs' | 2.26 µV → 1.13 µV | `fp`, 24.3 µV → 24.3 µV |
-| `large_negative_at_0_8_of_supply` | 2.55 µV → 1.9 µV | the inputs' | 2.26 µV → 1.13 µV | `fn`, 24.3 µV → 24.3 µV |
+| `positive_at_half_supply` | 0.6885 µV → 0.4343 µV | the inputs' | 11.40 µV → 11.81 µV | `fp`, 419.4 µV → 419.4 µV |
+| `negative_at_half_supply` | 0.6885 µV → 0.4343 µV | the inputs' | 11.40 µV → 11.81 µV | `fn`, 419.4 µV → 419.4 µV |
+| `positive_at_0_8_of_supply` | 1.877 µV → 1.422 µV | the inputs' | 1.216 µV → 0.374 µV | `fp`, 14.41 µV → 14.41 µV |
+| `negative_at_0_8_of_supply` | 1.877 µV → 1.422 µV | the inputs' | 1.216 µV → 0.374 µV | `fn`, 14.41 µV → 14.41 µV |
+| `large_positive_at_0_8_of_supply` | 2.548 µV → 1.897 µV | the inputs' | 2.059 µV → 0.8621 µV | `fp`, 25.10 µV → 25.10 µV |
+| `large_negative_at_0_8_of_supply` | 2.548 µV → 1.897 µV | the inputs' | 2.059 µV → 0.8621 µV | `fn`, 25.10 µV → 25.10 µV |
 
 On gf180mcuD the inputs move the most, by what a decision leaves on the DAC's
 top plates, the residual; on sky130A `fn` and `fp` do, the most at half the
 supply and 0.9 of it, the condition that [Electromigration](#electromigration)
-found least periodic with the resistor, and as much with the switch. The periods
-are read from the electromigration pool's plots, which hold the stored period
-alone, each node's value at its start interpolated between the plot's first two
-rows. The gate's first runs, on step 2's card, aborted 18 of the extracted
-netlists' transients and stalled one, which the switch's cards since hold
+found least periodic with the resistor, and as much with the switch (419.424 and
+419.411 µV). The periods are read from the electromigration pool's plots, which
+hold the stored period, from one period to two, and two samples before it: each
+node's value at either end is the sample at that time, where one is there, as at
+both ends of these plots, else interpolated between the samples either side. The
+gate's first runs, on step 2's card, aborted 18 of the extracted netlists'
+transients and stalled one, which the switch's cards since hold
 (ledare/toolbox/ngspice/docs/decisions.md, "A switch is a behavioural current
 source of its law, ...").
 
