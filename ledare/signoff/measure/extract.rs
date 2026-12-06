@@ -5,9 +5,11 @@
 //! ledare/signoff/symmetry/operating_point.py and ledare/signoff/channels.py,
 //! which step 8 deleted, and electromigration/entering.py read them:
 //!
-//! - an analysis's vectors, as a measurement type's `Result` reads them of
-//!   ngspice's raw plots (`Analysis`), each session's plots read from their
-//!   Arrow files through `spec_decode`'s `Results`, which keeps no session's
+//! - an analysis's vectors, as a measurement type's `Result` reads them
+//!   (`Analysis`), each by its label, Ledare's name of it, which the
+//!   simulation's bindings give each name that a reader binds (`Names`);
+//!   each simulation's plots read from their Arrow files as its stage's index
+//!   places them, through `spec_decode`'s `stages`, which keeps no session's
 //!   result, and held by its caller's check before they are decoded
 //!   (`session_analyses`, prepared.rs's `data_of`);
 //! - each device's terminals' currents and voltages at a held DC state
@@ -39,30 +41,134 @@ use raw_plot::{Plot, Vector};
 /// crate finds them, the report's scan too.
 pub use signoff_readings::Rows;
 use signoff_readings::{Class, Dict, Failure, Raised, channel_current, first_point, rows_of};
-use spec_decode::results::{Opened, Results, SessionFiles, Unread, raw_plot_of};
+use spec_decode::results::{Unread, raw_plot_of};
+use spec_decode::stages::{self, Session, Simulated, Stages};
 use waveforms_read::{ReadError, Waveforms};
 
 use crate::transform::{FREQUENCY_HZ, GROUND, placed_in};
 
-/// A preparation's session, as the runner's crate of the plan holds it.
-pub use preparation_rust_proto::ledare::spec::PreparedSession;
+/// The labels by which a simulation's readers find its vectors, which its
+/// bindings, the compile program's, give the names that they bind
+/// (proposals/pdk_packages.md, "The index"): the voltage of each of its
+/// testbench's own nets and of each net inside its instances that it
+/// probes, by its instances and its name; the current of each of its
+/// testbench's own voltage sources, by its name; and the vectors of each
+/// device that it keeps, by the device's path.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Names {
+    voltages: HashMap<Vec<String>, String>,
+    currents: HashMap<String, String>,
+    kept: Vec<(Vec<String>, Vec<String>)>,
+}
+
+impl Names {
+    /// The labels of `simulated`'s bindings; or why they aren't its
+    /// simulation's, a ValueError.
+    pub fn of(simulated: &Simulated) -> Result<Names, Raised> {
+        let kept: Vec<Vec<String>> = simulated
+            .simulation
+            .kept
+            .iter()
+            .map(|kept| kept.device.clone())
+            .collect();
+        Names::bound(simulated.bindings, &kept)
+    }
+
+    /// The labels of `bindings`, of a simulation that keeps the devices of
+    /// the paths `kept`, in order; or why they aren't its, a ValueError.
+    pub fn bound(
+        bindings: &index_rust_proto::ledare::sim::Bindings,
+        kept: &[Vec<String>],
+    ) -> Result<Names, Raised> {
+        let refused = |words: String| Raised::new(Class::ValueError, words);
+        let label = |quantity: &str, path: &[String]| {
+            sim_label::label(quantity, path).map_err(|error| refused(error.to_string()))
+        };
+        let mut found = Names::default();
+        for bound in bindings.probes.iter().chain(&bindings.nets) {
+            found
+                .voltages
+                .entry(bound.name.clone())
+                .or_insert(label("voltage", &bound.path)?);
+        }
+        for bound in &bindings.sources {
+            let [name] = bound.name.as_slice() else {
+                return Err(refused(format!(
+                    "a voltage source of the testbench's own bound as {:?}",
+                    bound.name
+                )));
+            };
+            found
+                .currents
+                .insert(name.clone(), label("current", &bound.path)?);
+        }
+        if kept.len() != bindings.kept.len() {
+            return Err(refused(format!(
+                "a simulation of {} kept devices, bound as {}",
+                kept.len(),
+                bindings.kept.len()
+            )));
+        }
+        for (device, vectors) in kept.iter().zip(&bindings.kept) {
+            let mut labels = Vec::with_capacity(vectors.vectors.len());
+            for vector in &vectors.vectors {
+                labels.push(label(&vector.quantity, &vector.path)?);
+            }
+            found.kept.push((device.clone(), labels));
+        }
+        Ok(found)
+    }
+
+    /// The label of the voltage of `net` inside the instances `inside`,
+    /// outermost first, where the simulation binds it.
+    fn voltage(&self, net: &str, inside: &[String]) -> Option<&str> {
+        let mut name = inside.to_vec();
+        name.push(net.to_string());
+        self.voltages.get(&name).map(String::as_str)
+    }
+
+    /// The label of the current through the testbench's own voltage source
+    /// `source`, where the simulation binds it.
+    fn current(&self, source: &str) -> Option<&str> {
+        self.currents.get(source).map(String::as_str)
+    }
+
+    /// The labels of the vectors that hold the kept device `device`, of its
+    /// path, where the simulation keeps it.
+    fn kept(&self, device: &[String]) -> Option<&[String]> {
+        self.kept
+            .iter()
+            .find(|(found, _)| found.as_slice() == device)
+            .map(|(_, labels)| labels.as_slice())
+    }
+}
+
+/// What a reader that finds no binding of a net's voltage names it: its
+/// instances and its name, as a label of its path would join them.
+fn unbound_voltage(net: &str, inside: &[String]) -> String {
+    let mut path = inside.to_vec();
+    path.push(net.to_string());
+    format!("v({})", path.join("."))
+}
 
 /// The vectors of one analysis, as a measurement type's `Result` reads them:
-/// its raw plot's, each by its name in lower case, as ngspice writes it, a
-/// later vector of a name in an earlier one's place, a complex plot's
-/// values as Python's `re + 1j * im` makes them (`python_complex`).
+/// its plot's, each by its label, a later vector of a label in an earlier
+/// one's place, a complex plot's values as Python's `re + 1j * im` makes
+/// them (`python_complex`); and the labels of what its simulation's
+/// readers bind (`Names`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Analysis {
     plot: Plot,
-    /// Each name once, in the order of its first variable (the dict's).
+    /// Each label once, in the order of its first variable (the dict's).
     names: Vec<String>,
-    /// The index of each name's last variable.
+    /// The index of each label's last variable.
     last: HashMap<String, usize>,
+    bound: Names,
 }
 
 impl Analysis {
-    /// The analysis of `plot`.
-    pub fn of(plot: Plot) -> Analysis {
+    /// The analysis of `plot`, whose simulation's bindings give `bound`.
+    pub fn of(plot: Plot, bound: Names) -> Analysis {
         let mut names = Vec::new();
         let mut last = HashMap::new();
         for (index, variable) in plot.variables.iter().enumerate() {
@@ -70,20 +176,24 @@ impl Analysis {
                 names.push(variable.name.clone());
             }
         }
-        Analysis { plot, names, last }
+        Analysis {
+            plot,
+            names,
+            last,
+            bound,
+        }
     }
 
-    /// The vectors' names, each once, in the order of their first
+    /// The vectors' labels, each once, in the order of their first
     /// variables (`list(result.plot.vectors)`).
     pub fn names(&self) -> &[String] {
         &self.names
     }
 
-    /// The vector `name`, in lower case, as `Result._vector` finds it; a
-    /// KeyError naming the vectors that the results have where they lack
-    /// it.
+    /// The vector labelled `name`, as `Result._vector` finds it; a KeyError
+    /// naming the vectors that the results have where they lack it.
     pub fn vector(&self, name: &str) -> Result<Vector, Raised> {
-        match self.last.get(&name.to_lowercase()) {
+        match self.last.get(name) {
             Some(&index) => Ok(match self.plot.vector(index) {
                 Vector::Complex(values) => {
                     Vector::Complex(values.into_iter().map(python_complex).collect())
@@ -106,8 +216,8 @@ impl Analysis {
     }
 
     /// The voltage of `net`, inside the instances `inside`, outermost
-    /// first, "v(xDUT.xX1.mid)" (`Result.v`): of the testbench's ground,
-    /// zeros.
+    /// first, by the label that its binding gives it (`Result.v`): of the
+    /// testbench's ground, zeros.
     pub fn v(&self, net: &str, inside: &[String]) -> Result<Vector, Raised> {
         if net == GROUND && inside.is_empty() {
             let first = self
@@ -122,15 +232,24 @@ impl Analysis {
             };
             return Ok(Vector::Real(vec![0.0; count]));
         }
-        let mut name: Vec<String> = inside.iter().map(|i| format!("x{i}")).collect();
-        name.push(net.to_string());
-        self.vector(&format!("v({})", name.join(".")))
+        match self.bound.voltage(net, inside) {
+            Some(label) => self.vector(label),
+            None => Err(missing_vector(&unbound_voltage(net, inside), &self.names)),
+        }
     }
 
     /// The current through voltage source `source`, from p through the
-    /// source to n (`Result.i`).
+    /// source to n, by the label that its binding gives it (`Result.i`).
     pub fn i(&self, source: &str) -> Result<Vector, Raised> {
-        self.vector(&format!("i(v{source})"))
+        match self.bound.current(source) {
+            Some(label) => self.vector(label),
+            None => Err(missing_vector(&format!("i({source})"), &self.names)),
+        }
+    }
+
+    /// The labels of what its simulation's readers bind.
+    pub fn bound(&self) -> &Names {
+        &self.bound
     }
 
     /// The voltage of `net` in an operating point, its first value's real
@@ -162,19 +281,21 @@ fn missing_vector(name: &str, names: &[String]) -> Raised {
     )
 }
 
-/// The vectors of a mapped plot by name, as [`Analysis`] finds them, which
-/// a period that names its plot's rows reads (`stored_rows`): each name
-/// once, in the order of its first vector, and the position of each name's
-/// last vector, which is its column of a real plot.
+/// The vectors of a mapped plot by label, as [`Analysis`] finds them, which
+/// a period that names its plot's rows reads (`stored_rows`): each label
+/// once, in the order of its first vector, and the position of each label's
+/// last vector, which is its column of a real plot; and the labels of what
+/// its simulation's readers bind (`Names`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Columns {
     names: Vec<String>,
     last: HashMap<String, usize>,
+    bound: Names,
 }
 
 impl Columns {
-    /// The vectors of `plot`.
-    pub fn of(plot: &Waveforms) -> Columns {
+    /// The vectors of `plot`, whose simulation's bindings give `bound`.
+    pub fn of(plot: &Waveforms, bound: &Names) -> Columns {
         let mut names = Vec::new();
         let mut last = HashMap::new();
         for (index, vector) in plot.vectors().iter().enumerate() {
@@ -182,7 +303,11 @@ impl Columns {
                 names.push(vector.name.clone());
             }
         }
-        Columns { names, last }
+        Columns {
+            names,
+            last,
+            bound: bound.clone(),
+        }
     }
 
     /// The vectors' names, each once, in the order of their first vectors,
@@ -191,13 +316,18 @@ impl Columns {
         &self.names
     }
 
-    /// The position of the vector `name`, in lower case, as
-    /// [`Analysis::vector`] finds it, and refused in its words.
+    /// The position of the vector labelled `name`, as [`Analysis::vector`]
+    /// finds it, and refused in its words.
     pub fn vector(&self, name: &str) -> Result<usize, Raised> {
         self.last
-            .get(&name.to_lowercase())
+            .get(name)
             .copied()
             .ok_or_else(|| missing_vector(name, &self.names))
+    }
+
+    /// The labels of what its simulation's readers bind.
+    pub fn bound(&self) -> &Names {
+        &self.bound
     }
 
     /// The position of the swept variable, as [`Analysis::x`] reads it: of
@@ -213,13 +343,19 @@ impl Columns {
     /// The position of the current through voltage source `source`, as
     /// [`Analysis::i`] finds it.
     pub fn i(&self, source: &str) -> Result<usize, Raised> {
-        self.vector(&format!("i(v{source})"))
+        match self.bound.current(source) {
+            Some(label) => self.vector(label),
+            None => Err(missing_vector(&format!("i({source})"), &self.names)),
+        }
     }
 
     /// The position of the voltage of `net` at the top of the testbench,
     /// as [`Analysis::v`] finds it of a net that isn't its ground.
     pub fn v(&self, net: &str) -> Result<usize, Raised> {
-        self.vector(&format!("v({net})"))
+        match self.bound.voltage(net, &[]) {
+            Some(label) => self.vector(label),
+            None => Err(missing_vector(&unbound_voltage(net, &[]), &self.names)),
+        }
     }
 }
 
@@ -508,36 +644,32 @@ pub fn read_plots(data: &[u8]) -> Result<Vec<Plot>, Raised> {
     raw_plot::read(data).map_err(|error| refused(error.0))
 }
 
-/// The analyses of `session`, of its files in `results`, held by `verify`
-/// before anything of them is decoded, as prepared.rs's `data_of` holds a
-/// session's read-back of the stress that ngspice simulated: each its plot,
-/// `<seed>_<index>.raw`, read whole from its Arrow file, whose name starts
-/// with the analysis's prefix. `verify` is given the files that are
-/// decoded, a request's own of a session of several, and what it raises is
-/// the reading's error.
+/// The analyses of `simulated`, of its session in `stages`, held by
+/// `verify` before anything of them is decoded, as prepared.rs's `data_of`
+/// holds a session's read-back of the stress that its simulator simulated:
+/// each its plot, its file as its stage's index names it, read whole from
+/// its Arrow file, of its analysis's role, and named by its bindings
+/// (`Names`). `verify` is given the session that is decoded, and what it
+/// raises is the reading's error.
 pub fn session_analyses(
-    results: &mut Results,
-    session: &PreparedSession,
-    verify: impl FnOnce(&SessionFiles) -> Result<(), Raised>,
+    stages: &Stages,
+    simulated: &Simulated,
+    verify: impl FnOnce(&Session) -> Result<(), Raised>,
 ) -> Result<Vec<Analysis>, Unreadable> {
-    let result = held_result(results, session, verify)?;
-    if session.commands.len() != session.plot_prefixes.len() {
-        return Err(refused("invalid session analysis metadata".to_string()));
-    }
-    let mut analyses = Vec::with_capacity(session.plot_prefixes.len());
-    for (index, prefix) in session.plot_prefixes.iter().enumerate() {
-        let (plot, _) = analysis_plot(&result, session, index, prefix)?;
-        let plot = raw_plot_of(&plot).map_err(unparsed)?;
-        analyses.push(Analysis::of(plot));
-    }
-    Ok(analyses)
+    let session = held_result(stages, simulated, verify)?;
+    let names = Names::of(simulated).map_err(Unreadable::Raised)?;
+    analysis_plots(simulated, &session, |plot, _| {
+        Ok(Analysis::of(
+            raw_plot_of(&plot).map_err(unparsed)?,
+            names.clone(),
+        ))
+    })
 }
 
 /// Where a session's plot is, as a period that names its rows names it
 /// (readings.proto's `Stored`): the position of the results directory that
-/// holds its session in the list of the pool's (`SessionFiles::found_in`),
-/// the session's directory's name, of a session of several the session's,
-/// and the plot's file in it.
+/// holds its session in the list of the pool's (`Session::found_in`), the
+/// session's directory's name, and the plot's file in it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Place {
     pub results: usize,
@@ -545,44 +677,39 @@ pub struct Place {
     pub file: String,
 }
 
-/// An analysis's plot, mapped, and where it is.
+/// An analysis's plot, mapped, where it is, and the labels of what its
+/// simulation's readers bind.
 #[derive(Debug)]
 pub struct Mapped {
     pub plot: Waveforms,
     pub place: Place,
+    pub names: Names,
 }
 
-/// The plots of `session`'s analyses, of its files in `results`, held by
+/// The plots of `simulated`'s analyses, of its session in `stages`, held by
 /// `verify` before anything of them is decoded, refused as
 /// `session_analyses` refuses them, in its order and its words; each
 /// mapped, none of its values read, with its place.
 pub fn session_plots(
-    results: &mut Results,
-    session: &PreparedSession,
-    verify: impl FnOnce(&SessionFiles) -> Result<(), Raised>,
+    stages: &Stages,
+    simulated: &Simulated,
+    verify: impl FnOnce(&Session) -> Result<(), Raised>,
 ) -> Result<Vec<Mapped>, Unreadable> {
-    let result = held_result(results, session, verify)?;
-    if session.commands.len() != session.plot_prefixes.len() {
-        return Err(refused("invalid session analysis metadata".to_string()));
-    }
-    let directory = result
-        .directory()
-        .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let mut plots = Vec::with_capacity(session.plot_prefixes.len());
-    for (index, prefix) in session.plot_prefixes.iter().enumerate() {
-        let (plot, file) = analysis_plot(&result, session, index, prefix)?;
-        plots.push(Mapped {
+    let session = held_result(stages, simulated, verify)?;
+    let names = Names::of(simulated).map_err(Unreadable::Raised)?;
+    let results = session.found_in().unwrap_or_default();
+    let name = session.name().to_string();
+    analysis_plots(simulated, &session, |plot, file| {
+        Ok(Mapped {
             plot,
             place: Place {
-                results: result.found_in().unwrap_or_default(),
-                session: directory.clone(),
-                file,
+                results,
+                session: name.clone(),
+                file: file.to_string(),
             },
-        });
-    }
-    Ok(plots)
+            names: names.clone(),
+        })
+    })
 }
 
 /// A ValueError of `words`, as a session's analyses are refused.
@@ -597,47 +724,60 @@ fn unparsed(words: String) -> Unreadable {
     Unreadable::Raised(Raised::new(Class::RawFileError, words))
 }
 
-/// The files of `session` in `results`, held by `verify` before anything of
-/// them is decoded.
+/// The session of `simulated` in `stages`, held by `verify` before anything
+/// of it is decoded.
 fn held_result(
-    results: &mut Results,
-    session: &PreparedSession,
-    verify: impl FnOnce(&SessionFiles) -> Result<(), Raised>,
-) -> Result<SessionFiles, Unreadable> {
-    let result = results
-        .result(&session.digest, session.mismatch_models)
+    stages: &Stages,
+    simulated: &Simulated,
+    verify: impl FnOnce(&Session) -> Result<(), Raised>,
+) -> Result<Session, Unreadable> {
+    let session = stages
+        .session(simulated.member, false)
         .map_err(Unreadable::Unread)?;
-    verify(&result).map_err(Unreadable::Raised)?;
-    Ok(result)
+    verify(&session).map_err(Unreadable::Raised)?;
+    Ok(session)
 }
 
-/// The plot of `session`'s analysis `index`, of the name that begins with
-/// `prefix`, of its files `result`, mapped, and its file's name: refused
-/// where it is missing, of no bytes, as a raw file of none held no plot, of
-/// another analysis, or isn't a plot that the reader reads.
-fn analysis_plot(
-    result: &SessionFiles,
-    session: &PreparedSession,
-    index: usize,
-    prefix: &str,
-) -> Result<(Waveforms, String), Unreadable> {
-    let name = format!("{}_{index}.raw", session.seed);
-    let invalid = || format!("invalid analysis {name} in {}", session.digest);
-    let missing = || format!("missing analysis {name} in {}", session.digest);
+/// What `found` makes of each analysis's plot of `simulated`, of its session
+/// `session`, mapped, with its file's name, in its analyses' order: refused
+/// where its analyses and its plots don't pair, or a plot is missing, of no
+/// bytes, as a raw file of none held no plot, of another analysis's role,
+/// or isn't a plot that the reader reads.
+fn analysis_plots<T>(
+    simulated: &Simulated,
+    session: &Session,
+    mut found: impl FnMut(Waveforms, &str) -> Result<T, Unreadable>,
+) -> Result<Vec<T>, Unreadable> {
+    let key = &simulated.member.key;
+    let analyses = &simulated.simulation.analyses;
+    let files: &[String] = simulated
+        .located
+        .outputs
+        .as_option()
+        .map(|outputs| outputs.analyses.as_slice())
+        .unwrap_or_default();
+    if analyses.len() != files.len() {
+        return Err(refused("invalid session analysis metadata".to_string()));
+    }
     let fault = |unread: Unread| match unread {
         Unread::Data(words) => unparsed(words),
         unread => Unreadable::Unread(unread),
     };
-    let file = result.plot_file(&name).map_err(fault)?;
-    let plot = match result.plot(&name).map_err(fault)? {
-        Some(Opened::Plot(plot)) => plot,
-        Some(Opened::Empty) => return Err(refused(invalid())),
-        None => return Err(refused(missing())),
-    };
-    if !plot.plot().to_lowercase().starts_with(prefix) {
-        return Err(refused(invalid()));
+    let mut each = Vec::with_capacity(files.len());
+    for (analysis, file) in analyses.iter().zip(files) {
+        let invalid = || format!("invalid analysis {file} in {key}");
+        let role = stages::role(analysis).map_err(|_| refused(invalid()))?;
+        let plot = match session.plot(file).map_err(fault)? {
+            Some(spec_decode::results::Opened::Plot(plot)) => plot,
+            Some(spec_decode::results::Opened::Empty) => return Err(refused(invalid())),
+            None => return Err(refused(format!("missing analysis {file} in {key}"))),
+        };
+        if plot.plot() != role {
+            return Err(refused(invalid()));
+        }
+        each.push(found(plot, file)?);
     }
-    Ok((plot, file.unwrap_or_else(missing)))
+    Ok(each)
 }
 
 /// A value of each terminal of each device of the block, by the device's
@@ -786,13 +926,12 @@ pub fn channel_recipes(
     columns: &Columns,
 ) -> Result<Dict<String, [Recipe; 3]>, Failure> {
     let volts = metered_voltage_columns(bench, dut, columns)?;
-    let names = columns.names();
     let mut found = Dict::new();
     for (k, (flat, terminals)) in volts.iter().enumerate() {
         let Some(&drain) = terminals.get(&"d".to_string()) else {
             continue;
         };
-        let magnitude = columns.vector(channel_vector(names, k)?)?;
+        let magnitude = columns.vector(channel_vector(columns.bound(), k)?)?;
         let &source = terminals
             .get(&"s".to_string())
             .ok_or_else(|| Raised::key("s"))?;
@@ -812,42 +951,18 @@ pub fn channel_recipes(
     Ok(found)
 }
 
-/// Of `names`, a result's vectors, the static drain current of the device
-/// that the metered testbench places as its `k`th (`metered`):
-/// `i(@m.xmetered<k>.<its cell's device>[id])` of a cell that is a
-/// subcircuit, `i(@mmetered<k>[id])` of one that isn't, its `i(...)`
-/// optional (channels.py's `channel_vector`). A ChannelsError where none
-/// is, or several are, as a cell of two MOSFETs would give.
-pub fn channel_vector(names: &[String], k: usize) -> Result<&str, Raised> {
-    let instance = format!("metered{k}");
-    // `@m`, an optional `.` and `x`, the instance, and its `[id]`, after
-    // `.` and a path without `[` where the device is inside a cell.
-    let channel = |name: &str| -> bool {
-        let Some(rest) = name.strip_prefix("@m") else {
-            return false;
-        };
-        let rest = rest.strip_prefix('.').unwrap_or(rest);
-        let rest = rest.strip_prefix('x').unwrap_or(rest);
-        let Some(rest) = rest.strip_prefix(instance.as_str()) else {
-            return false;
-        };
-        let Some(path) = rest.strip_suffix("[id]") else {
-            return false;
-        };
-        path.is_empty() || (path.starts_with('.') && !path.contains('['))
-    };
-    let found: Vec<&str> = names
-        .iter()
-        .map(String::as_str)
-        .filter(
-            |name| match name.strip_prefix("i(").and_then(|n| n.strip_suffix(')')) {
-                Some(inner) => channel(inner),
-                None => channel(name),
-            },
-        )
-        .collect();
-    match found[..] {
-        [one] => Ok(one),
+/// The label of the static drain current of the device that the metered
+/// testbench places as its `k`th (`metered`), `METERED<k>`, of what its
+/// simulation keeps (`kept_channels` in ledare/toolbox/signoff/pools/
+/// em_plan.rs), as `bound` names it: the one vector that the compile
+/// program bound it to, `METERED<k>[channel_current]` (channels.py's
+/// `channel_vector`). A ChannelsError where it keeps none, or several, as a
+/// cell of two MOSFETs gives.
+pub fn channel_vector(bound: &Names, k: usize) -> Result<&str, Raised> {
+    let device = [format!("METERED{k}")];
+    let found = bound.kept(&device).unwrap_or_default();
+    match found {
+        [one] => Ok(one.as_str()),
         _ => Err(Raised::new(
             Class::ChannelsError,
             format!(
@@ -897,13 +1012,12 @@ pub fn channels_of(
     stop: f64,
 ) -> Result<Channels, Failure> {
     let volts = metered_voltages(bench, dut, result)?;
-    let names = result.names();
     let mut series: Dict<String, Dict<String, Vec<f64>>> = Dict::new();
     for (k, (flat, terminals)) in volts.iter().enumerate() {
         let Some(drain) = terminals.get(&"d".to_string()) else {
             continue;
         };
-        let current = real(result.vector(channel_vector(names, k)?)?);
+        let current = real(result.vector(channel_vector(result.bound(), k)?)?);
         let source = terminals
             .get(&"s".to_string())
             .ok_or_else(|| Raised::key("s"))?;

@@ -15,7 +15,6 @@ use descriptor_answers_rust_proto::ledare::DescriptorAnswers;
 use parameters_rust_proto::ledare::Lifetime;
 use quantity_rust_proto::ledare::Quantity;
 use signoff_measure::hooks::{DeclaredSpec, HooksSource, Period, State, Switching};
-use signoff_prepared::Cells;
 use signoff_readings::{Class, Raised};
 use spec_fixtures::compile;
 
@@ -162,7 +161,6 @@ pub fn given(max_conditions: Option<usize>) -> Given {
         requirements: None,
         answers_bytes: answers.encode_to_vec(),
         answers,
-        cells: Cells(None),
         max_conditions,
     }
 }

@@ -16,8 +16,8 @@
 //! figure_requests --plan=<plan.binpb> --block=<block_under_test.binpb>
 //!     --first=<type>=<requests.binpb>...
 //!     --first-inputs=<type>=<compile_inputs.binpb>...
-//!     --plans=<stage>=<plans.binpb>...
-//!     [--results=<dir>]... [--mismatch-results=<dir>]...
+//!     [--compiled=<compiled.binpb>]... [--simulations=<simulations.binpb>]...
+//!     [--results=<set>=<dir>]...
 //!     --extracted=<extracted.binpb> --type=<type>=<description.binpb>...
 //!     --requests=<type>=<show_requests.binpb>...
 //! ```
@@ -35,13 +35,11 @@ use buffa::{Message, UnknownFieldData, UnknownFields};
 use preparation_rust_proto::ledare::spec::Preparation;
 use spec_runner::BlockUnderTest;
 use spec_runner::encode::requests_bytes;
-use spec_runner::lookup::StagePlans;
 use spec_runner::protocol::request::Call;
 use spec_runner::protocol::response::Outcome;
 use spec_runner::protocol::{CompileInputs, Requests, Responses, Show};
-use spec_runner::readback::coefficients;
-use spec_runner::results::Results;
 use spec_runner::rounds::{First, extractions};
+use spec_runner::stages::Stages;
 
 fn read(path: &str) -> Result<Vec<u8>, String> {
     std::fs::read(path).map_err(|error| format!("{path}: {error}"))
@@ -95,7 +93,7 @@ fn run() -> Result<(), String> {
             .collect()
     };
     let plan: Preparation = decoded(one("--plan")?)?;
-    let block: BlockUnderTest = decoded(one("--block")?)?;
+    let _: BlockUnderTest = decoded(one("--block")?)?;
     let mut calls = BTreeMap::new();
     for (name, path) in named("--first")? {
         calls.insert(name, decoded::<Requests>(&path)?);
@@ -119,40 +117,28 @@ fn run() -> Result<(), String> {
         .flat_map(|(_, requests)| requests.requests.iter().map(|r| r.id.clone()))
         .filter(|id| id.ends_with("/0"))
         .collect();
-    let mut plans = StagePlans::new();
-    for value in all("--plans") {
-        let (stage, path) = value
-            .split_once('=')
-            .ok_or_else(|| format!("--plans={value} isn't --plans=<stage>=<path>"))?;
-        let stage: u32 = stage
-            .parse()
-            .ok()
-            .filter(|&n| n > 0)
-            .ok_or_else(|| format!("--plans={value}: stage is a positive integer"))?;
-        let responses: Responses = decoded(path)?;
-        plans.add(stage, &responses)?;
-    }
     let first = First::new(calls, compile_inputs)?;
     let mut own = plan.clone();
     own.invocations
         .retain(|invocation| shown.contains(&invocation.id));
-    let paths = |flag: &str| all(flag).into_iter().map(PathBuf::from).collect();
+    let paths = |flag: &str| -> Vec<PathBuf> { all(flag).into_iter().map(PathBuf::from).collect() };
+    let mut results = Vec::new();
+    for value in all("--results") {
+        let (set, directory) = value
+            .split_once('=')
+            .ok_or_else(|| format!("--results={value} isn't --results=<set>=<directory>"))?;
+        results.push((set.to_string(), PathBuf::from(directory)));
+    }
     // SAFETY: the directories that the command line names are the action's
-    // inputs, the solver target's outputs, which no build modifies or
+    // inputs, the solve actions' outputs, which no build modifies or
     // truncates while the action runs.
-    let mut results = unsafe {
-        Results::new(
-            paths("--results"),
-            paths("--mismatch-results"),
-            &plan.combined,
-        )
-    };
+    let stages = unsafe { Stages::read(&paths("--compiled"), &paths("--simulations"), results) }
+        .map_err(|why| why.to_string())?;
     // Each show call names its extraction's analyses' plots, holding no
     // value: the view's rule gives each type's show action the same
     // results' directories in the same order (ledare/ledare.bzl,
     // `_view_figures`).
-    let (extracted_calls, _) =
-        extractions(&own, &first, &plans, &mut results, &coefficients(&block))?;
+    let (extracted_calls, _) = extractions(&own, &first, &stages)?;
     let extracted: Responses = decoded(one("--extracted")?)?;
     let results_of: BTreeMap<&str, &Outcome> = extracted
         .responses

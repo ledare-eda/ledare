@@ -13,7 +13,6 @@
 //!         --parameters-file=<path>
 //!         [--spec-file=<path> --requirements-file=<path>]
 //!         [--estimate=<path> ...] [--taken-estimates=<path> ...]
-//!         [--stress-coefficients=<path> ...]
 //!         --simulation-manifest=<path> [--simulation-compiled=<path> ...]
 //!         [--simulation-simulations=<path> ...]
 //!         [--simulation-results=<set>=<path> ...] --readings=<path>
@@ -109,11 +108,10 @@ fn read(given: &Given) -> Result<(), Fault> {
     let calibration = Calibration::new(&found, pdk.clone(), package)?;
     let planned: Preparation = decoded(&calibration_files::read(&given.manifest)?)?;
     // SAFETY: the results' directories that the command line names are the
-    // action's inputs, the solver target's outputs, which no build modifies
+    // action's inputs, the solve actions' outputs, which no build modifies
     // or truncates while the action runs.
-    let mut results = unsafe { calibration_files::results(files, &planned.combined)? };
-    let cells = calibration_files::coefficients(files, &pdk)?;
-    let readings = written(&calibration, &found, &planned, &mut results, &cells)?;
+    let stages = unsafe { calibration_files::stages(files)? };
+    let readings = written(&calibration, &found, &planned, &stages)?;
     std::fs::write(&given.readings, readings.encode_to_vec())
         .map_err(|error| Fault::Io(format!("{}: {error}", given.readings.display())))
 }

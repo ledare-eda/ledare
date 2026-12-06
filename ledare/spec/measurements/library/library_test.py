@@ -1702,10 +1702,7 @@ def run(path: Path, requests: protocol_pb2.Requests) -> protocol_pb2.Responses:
     """The responses of the type's program `path` to `requests`, whose
     results name their plots among the directories that the process keeps
     (`decode.kept_results`)."""
-    kept = kept_results()
-    return harness.run(
-        path, requests, results=[kept.results], mismatch_results=[kept.mismatch]
-    )
+    return harness.run(path, requests, results=kept_results().results())
 
 
 def _decoded(

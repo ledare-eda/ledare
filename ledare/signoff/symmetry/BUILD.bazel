@@ -235,6 +235,7 @@ rust_test(
         "//ledare/circuit:extraction_testing_rust",
         "//ledare/circuit:magic_netlist_rust",
         "//ledare/pdk:simulation_rust_proto",
+        "//ledare/sim:simulations_rust_proto",
         "@rules_rust//rust/runfiles",
     ],
 )

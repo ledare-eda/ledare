@@ -1,0 +1,756 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! A pool's stages, as its readers are given them (proposals/pdk_packages.md,
+//! "The index"): each stage's simulations (`StageSimulations`), the index
+//! that the PDK's compile program wrote of it (`Compiled`), and each model
+//! set's directories of results, one a stage, each holding a session's
+//! directory named by its session ([`Stages`]). A simulation is found by its
+//! stage and its position in that stage's file of simulations, as a plan's
+//! history names it ([`Simulated`]); its member's session's directory and
+//! result are read once ([`Session`]); its analyses' plots are named, and
+//! each series its vector's position there, by the labels of its bindings,
+//! Ledare's names of its vectors, holding no value ([`decoded`]);
+//! and its read-backs' records give what they found of what its netlist
+//! states ([`read_back`]).
+//!
+//! A plot is read through a map of its file (`waveforms_read`), which is
+//! sound only where nothing modifies or truncates the file while anything
+//! read of it lives: [`Stages::new`] and [`Session::read`] are `unsafe`, as
+//! the results module's readers are, and each caller says why the promise
+//! holds.
+
+use std::collections::BTreeMap;
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
+
+use buffa::MessageField;
+use index_rust_proto::ledare::sim::{Bindings, Compiled, Located, Member};
+use result_rust_proto::ledare::sim::{Devices, Record};
+use session_buffa_proto::ledare::sim::SessionResult;
+use simulations_rust_proto::ledare::sim::{StageSimulation, StageSimulations};
+use waveforms_read::{Waveforms, private_copy};
+
+use crate::compile;
+use crate::lookup::Lookup;
+use crate::protocol;
+use crate::results::{Opened, SESSION, Unread, component};
+
+/// A pool's stages and results, as a reader is given them.
+#[derive(Debug)]
+pub struct Stages {
+    compiled: Vec<Compiled>,
+    simulations: Vec<StageSimulations>,
+    /// Each set's directories, in the stages' order, the sets in the order
+    /// in which they were first given.
+    sets: Vec<(String, Vec<PathBuf>)>,
+}
+
+/// A simulation of a stage, as its stage's index places it: its stage and
+/// its position in the stage's file of simulations, what was planned of it,
+/// what it simulates (its analyses, probes and kept devices) and its
+/// fixture, and its member, its place in its member's session and its
+/// bindings, the compile program's.
+#[derive(Clone, Copy, Debug)]
+pub struct Simulated<'a> {
+    pub stage: u32,
+    pub position: u32,
+    pub planned: &'a StageSimulation,
+    pub simulation: &'a compile::Simulation,
+    pub fixture: &'a compile::Fixture,
+    pub member: &'a Member,
+    pub located: &'a Located,
+    pub bindings: &'a Bindings,
+}
+
+impl Stages {
+    /// The stages of `compiled`, each stage's index in order, and
+    /// `simulations`, each stage's simulations in order, and their results
+    /// in `results`, each a set's directory of a stage, each set's in the
+    /// stages' order (`result_directories` in ledare/spec/simulation.bzl);
+    /// or why they aren't a pool's stages.
+    ///
+    /// # Safety
+    ///
+    /// No file under the directories of `results` may be modified or
+    /// truncated while what this returns, or anything read of it (a
+    /// session, a plot), lives, as its plots are read through maps of their
+    /// files.
+    pub unsafe fn new(
+        compiled: Vec<Compiled>,
+        simulations: Vec<StageSimulations>,
+        results: Vec<(String, PathBuf)>,
+    ) -> Result<Stages, String> {
+        if compiled.len() != simulations.len() {
+            return Err(format!(
+                "{} stages' indexes, and {} stages' simulations",
+                compiled.len(),
+                simulations.len()
+            ));
+        }
+        for (stage, index) in compiled.iter().enumerate() {
+            if index.stage as usize != stage {
+                return Err(format!(
+                    "the index given as stage {stage}'s is of stage {}",
+                    index.stage
+                ));
+            }
+        }
+        let mut sets: Vec<(String, Vec<PathBuf>)> = Vec::new();
+        for (set, directory) in results {
+            match sets.iter_mut().find(|(found, _)| *found == set) {
+                Some((_, directories)) => directories.push(directory),
+                None => sets.push((set, vec![directory])),
+            }
+        }
+        Ok(Stages {
+            compiled,
+            simulations,
+            sets,
+        })
+    }
+
+    /// The stages of the files `compiled` and `simulations`, each stage's in
+    /// order, and their results in `results`, as [`Stages::new`] takes them:
+    /// of the data, a file that doesn't decode or stages that don't agree;
+    /// of the machine, a file that doesn't read.
+    ///
+    /// # Safety
+    ///
+    /// As [`Stages::new`]'s, of the directories of `results`.
+    pub unsafe fn read(
+        compiled: &[PathBuf],
+        simulations: &[PathBuf],
+        results: Vec<(String, PathBuf)>,
+    ) -> Result<Stages, Unread> {
+        fn decoded<M: buffa::Message>(path: &Path) -> Result<M, Unread> {
+            let bytes = std::fs::read(path)
+                .map_err(|error| Unread::Io(format!("{}: {error}", path.display())))?;
+            build_decode::decode::<M>(&bytes)
+                .map_err(|error| Unread::Data(format!("{}: {error}", path.display())))
+        }
+        let compiled = compiled
+            .iter()
+            .map(|path| decoded::<Compiled>(path))
+            .collect::<Result<Vec<_>, _>>()?;
+        let simulations = simulations
+            .iter()
+            .map(|path| decoded::<StageSimulations>(path))
+            .collect::<Result<Vec<_>, _>>()?;
+        // SAFETY: this function's own contract, of `results`.
+        unsafe { Stages::new(compiled, simulations, results) }.map_err(Unread::Data)
+    }
+
+    /// Each stage's index, in order.
+    pub fn compiled(&self) -> &[Compiled] {
+        &self.compiled
+    }
+
+    /// Each stage's simulations, in order.
+    pub fn simulations(&self) -> &[StageSimulations] {
+        &self.simulations
+    }
+
+    /// The simulation at `position` in stage `stage`'s file of simulations,
+    /// as its index places it; or why the stages don't place it.
+    pub fn simulated(&self, stage: u32, position: u32) -> Result<Simulated<'_>, Unread> {
+        let missing = |what: String| Unread::Data(format!("stage {stage}: {what}"));
+        let compiled = self
+            .compiled
+            .get(stage as usize)
+            .ok_or_else(|| Unread::Data(format!("no index of stage {stage}")))?;
+        let simulations = &self.simulations[stage as usize];
+        let planned = simulations
+            .simulations
+            .get(position as usize)
+            .ok_or_else(|| missing(format!("no simulation {position}")))?;
+        let located = compiled
+            .simulations
+            .get(position as usize)
+            .ok_or_else(|| missing(format!("its index places no simulation {position}")))?;
+        let member = compiled
+            .members
+            .get(located.member as usize)
+            .ok_or_else(|| {
+                missing(format!(
+                    "simulation {position}'s member {} isn't in its index",
+                    located.member
+                ))
+            })?;
+        let bindings = compiled
+            .bindings
+            .get(located.bindings as usize)
+            .ok_or_else(|| {
+                missing(format!(
+                    "simulation {position}'s bindings {} aren't in its index",
+                    located.bindings
+                ))
+            })?;
+        let simulation = planned
+            .simulation
+            .as_option()
+            .ok_or_else(|| missing(format!("simulation {position} plans nothing")))?;
+        let fixture = simulations
+            .fixtures
+            .get(planned.fixture as usize)
+            .ok_or_else(|| {
+                missing(format!(
+                    "simulation {position}'s fixture {} isn't among its stage's",
+                    planned.fixture
+                ))
+            })?;
+        Ok(Simulated {
+            stage,
+            position,
+            planned,
+            simulation,
+            fixture,
+            member,
+            located,
+            bindings,
+        })
+    }
+
+    /// Each of the simulations at `positions` of stage `stage`, in order.
+    pub fn each(&self, stage: u32, positions: &[u32]) -> Result<Vec<Simulated<'_>>, Unread> {
+        positions
+            .iter()
+            .map(|&position| self.simulated(stage, position))
+            .collect()
+    }
+
+    /// The directory of stage `stage`'s results of the set `set`, and its
+    /// position among those given, the sets' in their order and each set's
+    /// in its stages' (`result_directories`), which a reading's stored
+    /// entry names.
+    fn directory(&self, set: &str, stage: u32) -> Result<(&Path, usize), Unread> {
+        let mut before = 0;
+        for (found, directories) in &self.sets {
+            if found == set {
+                let directory = directories.get(stage as usize).ok_or_else(|| {
+                    Unread::Data(format!("no results of stage {stage} of the set {set}"))
+                })?;
+                return Ok((directory, before + stage as usize));
+            }
+            before += directories.len();
+        }
+        Err(Unread::Data(format!("no results of the set {set}")))
+    }
+
+    /// The session that simulated `member`, its directory in its set's
+    /// results of its stage, its result read: of the data, a session
+    /// missing, of another request or whose result doesn't decode; of the
+    /// machine, what the filesystem fails to give. Each plot of it is read
+    /// of a private copy of its file where `copying` ([`Session::read`]).
+    pub fn session(&self, member: &Member, copying: bool) -> Result<Session, Unread> {
+        if !component(&member.session) {
+            return Err(Unread::Data(format!(
+                "{} isn't a session's name",
+                ledare_literals::quoted(&member.session)
+            )));
+        }
+        let (results, found_in) = self.directory(&member.set, member.stage)?;
+        let directory = results.join(&member.session);
+        let path = directory.join(SESSION);
+        match std::fs::metadata(&path) {
+            Err(error) if error.kind() == ErrorKind::NotFound => {
+                return Err(Unread::Data(format!(
+                    "missing simulation result {} of the set {}",
+                    member.key, member.set
+                )));
+            }
+            Err(error) => return Err(Unread::Io(format!("{}: {error}", path.display()))),
+            Ok(_) => {}
+        }
+        // SAFETY: `Stages::new`'s contract, of the directories that hold
+        // `directory`; what this returns is read of `self`.
+        let mut session = unsafe { Session::read(&directory, copying) }?;
+        if session.result.request_digest != member.session {
+            return Err(Unread::Data(format!(
+                "result identity mismatch for {}",
+                member.key
+            )));
+        }
+        session.found_in = Some(found_in);
+        Ok(session)
+    }
+}
+
+/// A session's directory, as a PDK's solve program writes it: its result,
+/// `session.binpb`, of its request's digest, its captured operating points'
+/// devices and its read-backs' records, and each plot's Arrow file beside
+/// it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Session {
+    directory: PathBuf,
+    result: SessionResult,
+    /// Whether it maps each plot of a private copy of its file rather than
+    /// of the file in place (`SessionFiles::copying`'s).
+    copying: bool,
+    /// The position of the results directory that holds it among those
+    /// that [`Stages`] were given; none of one read apart.
+    found_in: Option<usize>,
+}
+
+impl Session {
+    /// The session in `directory`, its result read whole into memory and
+    /// decoded: of the data, a result that doesn't decode; of the machine,
+    /// what the filesystem fails to give. Each plot is read of a private
+    /// copy of its file where `copying`.
+    ///
+    /// # Safety
+    ///
+    /// Unless `copying`, no file of `directory` may be modified or
+    /// truncated while what this returns, or anything read of it (a plot,
+    /// [`Waveforms`]), lives.
+    pub unsafe fn read(directory: &Path, copying: bool) -> Result<Session, Unread> {
+        let path = directory.join(SESSION);
+        let bytes = std::fs::read(&path)
+            .map_err(|error| Unread::Io(format!("{}: {error}", path.display())))?;
+        let result = build_decode::decode::<SessionResult>(&bytes)
+            .map_err(|error| Unread::Data(format!("{}: {error}", path.display())))?;
+        Ok(Session {
+            directory: directory.to_path_buf(),
+            result,
+            copying,
+            found_in: None,
+        })
+    }
+
+    /// Its directory.
+    pub fn directory(&self) -> &Path {
+        &self.directory
+    }
+
+    /// Its name, its directory's, its request's digest.
+    pub fn name(&self) -> &str {
+        &self.result.request_digest
+    }
+
+    /// The position of the results directory that holds it among those
+    /// that [`Stages`] were given: each set's directories in the stages'
+    /// order, the sets in theirs; none of one read apart.
+    pub fn found_in(&self) -> Option<usize> {
+        self.found_in
+    }
+
+    /// The devices of its captured operating point `name`, the last of the
+    /// name.
+    pub fn devices(&self, name: &str) -> Option<&Devices> {
+        self.result
+            .devices
+            .iter()
+            .rev()
+            .find(|found| found.name == name)
+    }
+
+    /// Its record `name`, the last of the name.
+    pub fn record(&self, name: &str) -> Option<&Record> {
+        self.result
+            .records
+            .iter()
+            .rev()
+            .find(|found| found.name == name)
+    }
+
+    /// The plot in its file `file`, mapped and checked whole but its values
+    /// (`Waveforms::open_file`), or none of a file of no bytes
+    /// ([`Opened::Empty`]); none where the session has no such file. Of the
+    /// data, a name that isn't one of a directory's entries or a file that
+    /// isn't one that a solve program writes, in words that name the file
+    /// and the session and no path; of the machine, what the filesystem
+    /// fails to give.
+    pub fn plot(&self, file: &str) -> Result<Option<Opened>, Unread> {
+        if !component(file) {
+            return Err(Unread::Data(format!(
+                "{} isn't the name of a plot's file",
+                ledare_literals::quoted(file)
+            )));
+        }
+        let path = self.directory.join(file);
+        let machine = |error: String| Unread::Io(format!("{}: {error}", path.display()));
+        let opened = match std::fs::File::open(&path) {
+            Ok(opened) => opened,
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(machine(error.to_string())),
+        };
+        let metadata = opened
+            .metadata()
+            .map_err(|error| machine(error.to_string()))?;
+        if metadata.len() == 0 {
+            return Ok(Some(Opened::Empty));
+        }
+        let opened = if self.copying {
+            private_copy(opened, |path| std::fs::remove_file(path)).map_err(machine)?
+        } else {
+            opened
+        };
+        // SAFETY: whoever read `self` promised that no file of its directory
+        // is modified or truncated while it, or anything read of it, lives
+        // (`Session::read`, `Stages::new`), what this returns being read of
+        // it; or `opened` is a private copy that no other process can name
+        // (`private_copy`).
+        let found = unsafe { Waveforms::open_file(&opened) }.map_err(|error| {
+            if error.0.starts_with("mapping the file") {
+                machine(error.0)
+            } else {
+                Unread::Data(format!(
+                    "{file} of {} doesn't read as a plot: {}",
+                    self.name(),
+                    error.0
+                ))
+            }
+        })?;
+        Ok(Some(Opened::Plot(found)))
+    }
+}
+
+/// The role of `analysis`, the plot's name that its file holds
+/// (proposals/pdk_packages.md, "Ledare's names").
+pub fn role(analysis: &compile::Analysis) -> Result<&'static str, String> {
+    use compile::analysis::Kind;
+    Ok(match &analysis.kind {
+        Some(Kind::Op(_)) => "op",
+        Some(Kind::Dc(_)) => "dc",
+        Some(Kind::Ac(_)) => "ac",
+        Some(Kind::Tran(_)) => "tran",
+        Some(Kind::Noise(_)) => "noise",
+        None => return Err("an analysis of no kind".to_string()),
+    })
+}
+
+/// The label of the vector of `quantity` of `path`, Ledare's name of it
+/// (`sim_label::label`).
+fn label(quantity: &str, path: &[String]) -> Result<String, String> {
+    sim_label::label(quantity, path).map_err(|error| error.to_string())
+}
+
+/// The labels of what a simulation's readers bind, of its bindings: its
+/// testbench's own nets' voltages and voltage sources' currents, by their
+/// names, and its probes' voltages, by each probe as its plan spells it, of
+/// its first binding.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Labels {
+    nets: BTreeMap<String, String>,
+    sources: BTreeMap<String, String>,
+    probes: BTreeMap<String, String>,
+}
+
+impl Labels {
+    /// The labels of `simulated`'s bindings; or why they aren't its
+    /// simulation's: probes other than its plan's.
+    pub fn of(simulated: &Simulated) -> Result<Labels, String> {
+        let bindings = simulated.bindings;
+        let probes = &simulated.simulation.probes;
+        if bindings.probes.len() != probes.len() {
+            return Err(format!(
+                "a simulation of {} probes, bound as {}",
+                probes.len(),
+                bindings.probes.len()
+            ));
+        }
+        let mut found = Labels::default();
+        let named = |bound: &index_rust_proto::ledare::sim::Bound| -> Result<String, String> {
+            match bound.name.as_slice() {
+                [one] => Ok(one.clone()),
+                _ => Err(format!(
+                    "a binding of the testbench's own named {:?}",
+                    bound.name
+                )),
+            }
+        };
+        for bound in &bindings.nets {
+            found
+                .nets
+                .insert(named(bound)?, label("voltage", &bound.path)?);
+        }
+        for bound in &bindings.sources {
+            found
+                .sources
+                .insert(named(bound)?, label("current", &bound.path)?);
+        }
+        for (probe, bound) in probes.iter().zip(&bindings.probes) {
+            if !found.probes.contains_key(probe) {
+                found
+                    .probes
+                    .insert(probe.clone(), label("voltage", &bound.path)?);
+            }
+        }
+        Ok(found)
+    }
+
+    /// The label of the voltage of the testbench's own net `net`.
+    pub fn net(&self, net: &str) -> Result<&str, String> {
+        self.nets.get(net).map(String::as_str).ok_or_else(|| {
+            format!(
+                "the simulation binds no net {}",
+                ledare_literals::quoted(net)
+            )
+        })
+    }
+
+    /// The label of the current of the testbench's own voltage source
+    /// `source`.
+    pub fn source(&self, source: &str) -> Result<&str, String> {
+        self.sources.get(source).map(String::as_str).ok_or_else(|| {
+            format!(
+                "the simulation binds no voltage source {}",
+                ledare_literals::quoted(source)
+            )
+        })
+    }
+
+    /// The label of the voltage of the probe `probe`, as its plan spells it.
+    pub fn probe(&self, probe: &str) -> Result<&str, String> {
+        self.probes.get(probe).map(String::as_str).ok_or_else(|| {
+            format!(
+                "the simulation binds no probe {}",
+                ledare_literals::quoted(probe)
+            )
+        })
+    }
+}
+
+/// The quantities of a noise analysis's spectra (proposals/pdk_packages.md,
+/// "Ledare's names").
+const OUTPUT_NOISE: &str = "output_noise_spectrum";
+const INPUT_NOISE: &str = "input_noise_spectrum";
+
+/// The series of the vector at `index` of a plot, named by its position
+/// there (`Series.vector`), holding no value.
+fn named(index: usize) -> Result<protocol::Series, String> {
+    let vector = u32::try_from(index)
+        .map_err(|_| format!("vector {index} is past the vectors that a request can name"))?;
+    Ok(protocol::Series {
+        vector: Some(vector),
+        ..Default::default()
+    })
+}
+
+/// The series of the last vector of `plot` labelled `label`, of the
+/// analysis `analysis`, named by its position there; or why the plot hasn't
+/// one, naming the labels that it has.
+fn required(plot: &Waveforms, label: &str, analysis: &str) -> Result<protocol::Series, String> {
+    let Some(index) = plot.last(label) else {
+        let known: Vec<&str> = plot.vectors().iter().map(|v| v.name.as_str()).collect();
+        return Err(format!(
+            "the result of {analysis} has no vector {} (it has: {})",
+            ledare_literals::quoted(label),
+            known.join(", ")
+        ));
+    };
+    named(index)
+}
+
+/// Decodes `plot`, of the analysis `index` whose role is `role`, as the
+/// protocol gives it to a type's program, naming `place`, the plot's, and
+/// each series its vector's position there, holding no value: its sweep,
+/// the last vector of its first vector's label; of a noise analysis its
+/// spectra; of any other, the voltage of each of `lookup`'s nets, the
+/// current of each of its voltage sources and the voltage of each of its
+/// probes, each by its label (`labels`), required, and its ground. It reads
+/// no value, as the vectors' positions are of the plot's metadata, and its
+/// file was checked whole when it was opened; and it refuses a plot of
+/// another role.
+pub fn decode_analysis(
+    index: usize,
+    role: &str,
+    plot: &Waveforms,
+    lookup: &Lookup,
+    labels: &Labels,
+    place: protocol::Plot,
+) -> Result<protocol::AnalysisResult, String> {
+    let analysis = format!("analysis {index} ({role})");
+    if plot.plot() != role {
+        return Err(format!(
+            "the result of {analysis} is a plot of {}",
+            ledare_literals::quoted(plot.plot())
+        ));
+    }
+    let Some(first) = plot.vectors().first() else {
+        return Err(format!("the result of {analysis} has no vectors"));
+    };
+    let sweep = named(plot.last(&first.name).unwrap_or(0))?;
+    if role == "noise" {
+        return Ok(protocol::AnalysisResult {
+            sweep: MessageField::some(sweep),
+            output_noise: MessageField::some(required(plot, OUTPUT_NOISE, &analysis)?),
+            input_noise: MessageField::some(required(plot, INPUT_NOISE, &analysis)?),
+            ground: lookup.ground.clone(),
+            plot: MessageField::some(place),
+            ..Default::default()
+        });
+    }
+    let mut voltages = Vec::with_capacity(lookup.nets.len());
+    for net in &lookup.nets {
+        voltages.push(protocol::Named {
+            name: net.clone(),
+            values: MessageField::some(required(plot, labels.net(net)?, &analysis)?),
+            ..Default::default()
+        });
+    }
+    let mut currents = Vec::with_capacity(lookup.sources.len());
+    for source in &lookup.sources {
+        currents.push(protocol::Named {
+            name: source.clone(),
+            values: MessageField::some(required(plot, labels.source(source)?, &analysis)?),
+            ..Default::default()
+        });
+    }
+    let mut probes = Vec::with_capacity(lookup.probes.len());
+    for probe in &lookup.probes {
+        probes.push(protocol::ProbedResult {
+            inside: probe.inside.clone(),
+            net: probe.net.clone(),
+            values: MessageField::some(required(plot, labels.probe(&probe.path)?, &analysis)?),
+            ..Default::default()
+        });
+    }
+    Ok(protocol::AnalysisResult {
+        sweep: MessageField::some(sweep),
+        voltages,
+        currents,
+        probes,
+        ground: lookup.ground.clone(),
+        plot: MessageField::some(place),
+        ..Default::default()
+    })
+}
+
+/// Each analysis's plot of `simulated`, of its session `session`, its file
+/// as its index names it, in its analyses' order: refused where its
+/// analyses and its plots don't pair, or a plot is missing or of no bytes;
+/// each plot opened as its analysis is reached, so that the first fault
+/// found is the first analysis's. `found` is given each plot, its index and
+/// its role.
+pub fn plots<T>(
+    simulated: &Simulated,
+    session: &Session,
+    mut found: impl FnMut(usize, &'static str, &str, Waveforms) -> Result<T, Unread>,
+) -> Result<Vec<T>, Unread> {
+    let analyses = &simulated.simulation.analyses;
+    let files: &[String] = simulated
+        .located
+        .outputs
+        .as_option()
+        .map(|outputs| outputs.analyses.as_slice())
+        .unwrap_or_default();
+    if analyses.len() != files.len() {
+        return Err(Unread::Data(format!(
+            "a simulation of {} analyses, of which its index names {} plots",
+            analyses.len(),
+            files.len()
+        )));
+    }
+    let mut each = Vec::with_capacity(analyses.len());
+    for (index, (analysis, file)) in analyses.iter().zip(files.iter()).enumerate() {
+        let role = role(analysis).map_err(Unread::Data)?;
+        let plot = match session.plot(file)? {
+            Some(Opened::Plot(plot)) => plot,
+            Some(Opened::Empty) => {
+                return Err(Unread::Data(format!(
+                    "the result of analysis {index} ({role}) isn't one plot"
+                )));
+            }
+            None => {
+                return Err(Unread::Data(format!(
+                    "{} has no output {file}",
+                    session.name()
+                )));
+            }
+        };
+        each.push(found(index, role, file, plot)?);
+    }
+    Ok(each)
+}
+
+/// The decoded results of `simulated`, of its session `session`, each
+/// analysis's plot opened, its file mapped and checked whole but its values
+/// (`Waveforms::open_file`), and named by its bindings' labels of `lookup`'s
+/// names ([`decode_analysis`]): naming its plot, the set of its member's
+/// models, its session's directory's name, the plot's file's name there, as
+/// its index names it, and its points, and each series its vector's
+/// position there, reading no value. A type's program finds the plot in the
+/// first of its set's results' directories that holds the session, so that
+/// its caller gives it the directories that the runner read, in their
+/// order (ledare/spec/simulation.bzl, `answered_calls`). What it refuses it
+/// refuses before any type runs.
+pub fn decoded(
+    simulated: &Simulated,
+    session: &Session,
+    lookup: &Lookup,
+) -> Result<protocol::SimulationResult, Unread> {
+    decoded_reading(simulated, session, lookup, |_, _| Ok(()))
+}
+
+/// The decoded results of `simulated`, as [`decoded`] names them, giving
+/// `read` each analysis's result and the plot that it was named of, opened
+/// once, before the next analysis's plot is opened: so that a caller that
+/// holds the vectors that a result names, as one in a type's own process
+/// holds them in memory before it removes the session's files (the
+/// framework's decode extension), reads them of the very plot that their
+/// positions were found in, never of its file opened again. What `read`
+/// refuses refuses the result.
+pub fn decoded_reading(
+    simulated: &Simulated,
+    session: &Session,
+    lookup: &Lookup,
+    mut read: impl FnMut(&protocol::AnalysisResult, &Waveforms) -> Result<(), Unread>,
+) -> Result<protocol::SimulationResult, Unread> {
+    let labels = Labels::of(simulated).map_err(Unread::Data)?;
+    let analyses = plots(simulated, session, |index, role, file, plot| {
+        let place = protocol::Plot {
+            set: simulated.member.set.clone(),
+            session: session.name().to_string(),
+            file: file.to_string(),
+            points: plot.points() as u64,
+            ..Default::default()
+        };
+        let named =
+            decode_analysis(index, role, &plot, lookup, &labels, place).map_err(Unread::Data)?;
+        read(&named, &plot)?;
+        Ok(named)
+    })?;
+    Ok(protocol::SimulationResult {
+        analyses,
+        ..Default::default()
+    })
+}
+
+/// What `simulated`'s read-backs found wrong of what its netlist states, of
+/// its session `session`: the problems of its member's record of the whole
+/// netlist, then of its own seed's, in order; none of a member that reads
+/// nothing back. Of the data, a record missing, or one that the solve
+/// program couldn't read, in its words.
+pub fn read_back(simulated: &Simulated, session: &Session) -> Result<Vec<String>, Unread> {
+    let member = simulated.member;
+    let Some(whole) = member.whole.as_option() else {
+        return Ok(Vec::new());
+    };
+    let seed = simulated.located.seed;
+    let own = member
+        .records
+        .iter()
+        .find(|covered| covered.seed == seed)
+        .ok_or_else(|| {
+            Unread::Data(format!(
+                "{} reads back no record of seed {seed}",
+                member.key
+            ))
+        })?;
+    let mut problems = Vec::new();
+    for covered in [whole, own] {
+        let record = session.record(&covered.record).ok_or_else(|| {
+            Unread::Data(format!(
+                "the result of {} has no record {}",
+                member.key,
+                ledare_literals::quoted(&covered.record)
+            ))
+        })?;
+        if !record.unread.is_empty() {
+            return Err(Unread::Data(record.unread.clone()));
+        }
+        problems.extend(record.problems.iter().cloned());
+    }
+    Ok(problems)
+}

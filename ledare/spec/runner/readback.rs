@@ -555,8 +555,15 @@ pub fn checked(
 /// The error of `found`'s problems, of `session`, where it has any, which
 /// preparation.py raises as ledare/sim/readback.py's `ReadbackError`.
 pub fn problems(found: &Checked, session: &str) -> Option<String> {
-    let first = found.problems.first()?;
-    let more = found.problems.len() - 1;
+    refusal(&found.problems, session)
+}
+
+/// The error of `problems`, what a session's read-backs found wrong of what
+/// its netlist states (its records'), of `session`, where there are any: the
+/// first, the rest counted.
+pub fn refusal(problems: &[String], session: &str) -> Option<String> {
+    let first = problems.first()?;
+    let more = problems.len() - 1;
     Some(format!(
         "{session}: ngspice didn't simulate Ledare's estimate of each finger's stress as its netlist states it: {first}{}",
         if more > 0 {

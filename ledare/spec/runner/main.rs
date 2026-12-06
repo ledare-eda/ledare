@@ -29,14 +29,15 @@
 //!
 //!     spec_runner advance --previous=<plan> --first=<name>=<requests>...
 //!         --first-inputs=<name>=<compile_inputs>...
-//!         --plans=<stage>=<plans>... --block=<BlockUnderTest>
-//!         [--results=<dir>]... [--mismatch-results=<dir>]...
-//!         --requests=<name>=<path>...
+//!         [--compiled=<index>]... [--simulations=<simulations>]...
+//!         [--results=<set>=<dir>]... --requests=<name>=<path>...
 //!
 //! writes each type's advances of a search's last stage, after the round
 //! that `--previous` merged, from the first round's calls (`--first`),
-//! compile inputs (`--first-inputs`), the stage's plans (`--plans`) and the
-//! pool's results, or an empty file where it has none. Each analysis's
+//! compile inputs (`--first-inputs`) and the pool's stages: each stage's
+//! index (`--compiled`) and simulations (`--simulations`), in the stages'
+//! order, and each set's results (`--results`), each set's in the stages'
+//! order (`Stages`); or an empty file where it has none. Each analysis's
 //! result names its plot, and each series its vector there, holding no
 //! value: the type's program reads them of the same results' directories,
 //! given in the same order (ledare/spec/simulation.bzl, `answered_calls`).
@@ -57,12 +58,12 @@
 //!
 //!     spec_runner extract --plan=<plan> --first=<name>=<requests>...
 //!         --first-inputs=<name>=<compile_inputs>...
-//!         --plans=<stage>=<plans>... --block=<BlockUnderTest>
-//!         [--results=<dir>]... [--mismatch-results=<dir>]...
-//!         --requests=<name>=<path>... --refused=<path>
+//!         [--compiled=<index>]... [--simulations=<simulations>]...
+//!         [--results=<set>=<dir>]... --requests=<name>=<path>...
+//!         --refused=<path>
 //!
-//! writes each type's extractions from the pool's last plan, each simulated
-//! stage's plans (`--plans`) and results, each result naming its plot as an
+//! writes each type's extractions from the pool's last plan, of the pool's
+//! stages, as `advance` reads them, each result naming its plot as an
 //! advance's does, and the calls refused, with why, as `Responses`.
 //!
 //!     spec_runner collect --responses=<path>... --out=<path>
@@ -74,9 +75,9 @@
 //!         --requirements-type=<full name> --block=<BlockUnderTest>
 //!         [--unsimulated=<kind>]... [--defer-layout] [--test=test_<name>]...
 //!         --type=<name>=<description>...
-//!         --plan=<plan> [--results=<dir>]... [--mismatch-results=<dir>]...
-//!         --extracted=<Responses> [--shard-index=<i> --shard-count=<n>]
-//!         --out=<path>
+//!         --plan=<plan> [--compiled=<index>]... [--simulations=<simulations>]...
+//!         [--results=<set>=<dir>]... --extracted=<Responses>
+//!         [--shard-index=<i> --shard-count=<n>] --out=<path>
 //!
 //! reads the bench and the spec, checks them as `plan` does, evaluates the
 //! expectations of the spec's tests that `--test` names, as `plan` planned
@@ -101,13 +102,11 @@ use spec_format::MeasurementType;
 use spec_runner::encode::{calls_bytes, encoded};
 use spec_runner::figures::Extracted;
 use spec_runner::load::{Block, Loaded, Text, loaded};
-use spec_runner::lookup::StagePlans;
 use spec_runner::plan::{Check, plan};
-use spec_runner::readback::coefficients as cells;
+use spec_runner::protocol;
 use spec_runner::report::{Shard, report};
-use spec_runner::results::Results;
 use spec_runner::rounds::{First, advances, collected, extractions, gathered};
-use spec_runner::{BlockUnderTest, protocol};
+use spec_runner::stages::Stages;
 
 /// A command's flags, each `--<name>=<value>` or a switch `--<name>`, in
 /// their order.
@@ -364,20 +363,23 @@ fn first(flags: &Flags) -> Result<First, String> {
     First::new(calls, compile_inputs)
 }
 
-/// The pool's results that `--results` and `--mismatch-results` name, as
-/// `plan` names its sessions of several.
-fn results(flags: &Flags, plan: &Preparation) -> Results {
-    let paths = |flag: &str| flags.all(flag).into_iter().map(PathBuf::from).collect();
-    // SAFETY: the directories that the runner's command line names are its
-    // action's inputs, the solver target's outputs, which no build modifies
-    // or truncates while the action runs.
-    unsafe {
-        Results::new(
-            paths("--results"),
-            paths("--mismatch-results"),
-            &plan.combined,
-        )
+/// The pool's stages that `--compiled`, `--simulations` and `--results`
+/// name, each `--results=<set>=<directory>`.
+fn stages(flags: &Flags) -> Result<Stages, String> {
+    let paths =
+        |flag: &str| -> Vec<PathBuf> { flags.all(flag).into_iter().map(PathBuf::from).collect() };
+    let mut results = Vec::new();
+    for value in flags.all("--results") {
+        let (set, directory) = value
+            .split_once('=')
+            .ok_or_else(|| format!("--results={value} isn't --results=<set>=<directory>"))?;
+        results.push((set.to_string(), PathBuf::from(directory)));
     }
+    // SAFETY: the directories that the runner's command line names are its
+    // action's inputs, the solve actions' outputs, which no build modifies
+    // or truncates while the action runs.
+    unsafe { Stages::read(&paths("--compiled"), &paths("--simulations"), results) }
+        .map_err(|why| why.to_string())
 }
 
 /// Each type's calls of `calls`, written to its path of `requested`, or an
@@ -401,36 +403,14 @@ fn write_calls(
     Ok(())
 }
 
-/// Each stage's planned responses that `--plans=<stage>=<path>` names,
-/// indexed by 1-based stage (`PreparedInvocation.stages`).
-fn stage_plans(flags: &Flags) -> Result<StagePlans, String> {
-    let mut plans = StagePlans::new();
-    for value in flags.all("--plans") {
-        let (stage, path) = value
-            .split_once('=')
-            .ok_or_else(|| format!("--plans={value} isn't --plans=<stage>=<path>"))?;
-        let stage: u32 = stage
-            .parse()
-            .ok()
-            .filter(|&n| n > 0)
-            .ok_or_else(|| format!("--plans={value}: stage is a positive integer"))?;
-        let responses: protocol::Responses = decoded(path)?;
-        plans.add(stage, &responses)?;
-    }
-    Ok(plans)
-}
-
 /// `advance`: a round's advances of a search's last stage.
 fn advance_command(flags: &Flags) -> Result<(), String> {
     let previous: Preparation = decoded(flags.one("--previous")?)?;
-    let block: BlockUnderTest = decoded(flags.one("--block")?)?;
     let first = first(flags)?;
-    let plans = stage_plans(flags)?;
-    let mut results = results(flags, &previous);
     // Each result names its plot and each series its vector, which the
     // type's program reads of the same results' directories, in their
     // order, which its action is given as this one's.
-    let calls = advances(&previous, &first, &plans, &mut results, &cells(&block))?;
+    let calls = advances(&previous, &first, &stages(flags)?)?;
     write_calls(&flags.named("--requests")?, calls)
 }
 
@@ -470,7 +450,7 @@ fn gather_command(flags: &Flags) -> Result<(), Vec<String>> {
     )?;
     write(
         flags.one("--simulation-simulations-out").map_err(one)?,
-        &round.simulations.encode_to_vec(),
+        &encoded("the stage's simulations", &round.simulations).map_err(one)?,
     )
     .map_err(one)?;
     write(
@@ -483,12 +463,9 @@ fn gather_command(flags: &Flags) -> Result<(), Vec<String>> {
 /// `extract`: each call's extraction.
 fn extract_command(flags: &Flags) -> Result<(), String> {
     let plan: Preparation = decoded(flags.one("--plan")?)?;
-    let block: BlockUnderTest = decoded(flags.one("--block")?)?;
     let first = first(flags)?;
-    let plans = stage_plans(flags)?;
-    let mut results = results(flags, &plan);
     // As `advance_command`'s: each result names its plot.
-    let (calls, refused) = extractions(&plan, &first, &plans, &mut results, &cells(&block))?;
+    let (calls, refused) = extractions(&plan, &first, &stages(flags)?)?;
     write_calls(&flags.named("--requests")?, calls)?;
     write(
         flags.one("--refused")?,
@@ -516,7 +493,7 @@ fn report_command(flags: &Flags) -> Result<(), Vec<String>> {
         index: number("--shard-index", 0).map_err(one)?,
         count: number("--shard-count", 1).map_err(one)?,
     };
-    let mut results = results(flags, &plan);
+    let stages = stages(flags).map_err(one)?;
     let made = report(
         &spec_runner::report::Check {
             spec: &loaded.spec,
@@ -529,8 +506,7 @@ fn report_command(flags: &Flags) -> Result<(), Vec<String>> {
             defers_layout: flags.switch(DEFER_LAYOUT),
             shard,
         },
-        &mut results,
-        &cells(&loaded.block),
+        &stages,
     )
     .map_err(one)?;
     write(
@@ -562,10 +538,9 @@ fn run(arguments: &[String]) -> Result<(), Vec<String>> {
     let pools = [
         "--first",
         "--first-inputs",
-        "--plans",
-        "--block",
+        "--compiled",
+        "--simulations",
         "--results",
-        "--mismatch-results",
         "--requests",
     ];
     match command.as_str() {
@@ -638,8 +613,9 @@ fn run(arguments: &[String]) -> Result<(), Vec<String>> {
                     "--test",
                     "--type",
                     "--plan",
+                    "--compiled",
+                    "--simulations",
                     "--results",
-                    "--mismatch-results",
                     "--extracted",
                     "--shard-index",
                     "--shard-count",

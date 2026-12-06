@@ -42,12 +42,12 @@ mod _plots {
     /// them, which `MemoryPlots` holds.
     type Parts = (Py<PyBytes>, Py<PyBytes>);
 
-    /// A plot that `MemoryPlots` is made of: whether its session simulated
-    /// with the models that deal mismatch, its session's and its file's
-    /// names, its points, and its vectors that results name, each its
-    /// position and its parts' bytes.
+    /// A plot that `MemoryPlots` is made of: the set of models that its
+    /// session simulated with, its session's and its file's names, its
+    /// points, and its vectors that results name, each its position and its
+    /// parts' bytes.
     type HeldPlot = (
-        bool,
+        String,
         String,
         String,
         u64,
@@ -69,9 +69,9 @@ mod _plots {
     }
 
     /// The results' directories of a program, in which it finds the plots
-    /// that its requests name: `results`, of the sessions with the PDK's
-    /// models, and `mismatch`, of those with the models that deal mismatch,
-    /// each in its order, in the first that holds a plot's session. Each
+    /// that its requests name: `results`, each a set of models' directory,
+    /// `(set, directory)`, each set's in its order, a plot's in the first of
+    /// its set's that holds its session. Each
     /// plot is read of a private copy of its file, but where `in_place`
     /// says that its caller keeps every file reached through them, whatever
     /// links lead to it, unmodified and untruncated while anything read of
@@ -85,11 +85,11 @@ mod _plots {
     #[pymethods]
     impl Plots {
         #[new]
-        #[pyo3(signature = (results, mismatch, *, in_place = false))]
-        fn new(results: Vec<PathBuf>, mismatch: Vec<PathBuf>, in_place: bool) -> Plots {
+        #[pyo3(signature = (results, *, in_place = false))]
+        fn new(results: Vec<(String, PathBuf)>, in_place: bool) -> Plots {
             let directories = if in_place {
                 // SAFETY: `in_place` is its caller's word that no file
-                // reached through `results` or `mismatch` is modified or
+                // reached through `results` is modified or
                 // truncated while what this returns, or anything read of it,
                 // lives. Of this module, private to the measurement API, the
                 // one caller that says it is program.py's `serve`, of the
@@ -101,9 +101,9 @@ mod _plots {
                 // copies; the tests say it of their own. What this returns
                 // lives in the program alone, which reads every plot of it
                 // before it exits.
-                unsafe { Directories::new(results, mismatch) }
+                unsafe { Directories::new(results) }
             } else {
-                Directories::copying(results, mismatch)
+                Directories::copying(results)
             };
             Plots {
                 directories: Arc::new(directories),
@@ -122,19 +122,13 @@ mod _plots {
 
         /// The plot that an analysis's result names, unopened: its file
         /// `file` of the session `session`'s directory, of `points` points,
-        /// among the directories of the session's models. Raises a
+        /// among the directories of the session's set `set`. Raises a
         /// `ValueError` where a name isn't one entry's.
-        fn plot(
-            &self,
-            mismatch_models: bool,
-            session: String,
-            file: String,
-            points: u64,
-        ) -> PyResult<Plot> {
+        fn plot(&self, set: String, session: String, file: String, points: u64) -> PyResult<Plot> {
             let found = self
                 .directories
                 .plot(Reference {
-                    mismatch_models,
+                    set,
                     session,
                     file,
                     points,
@@ -244,9 +238,9 @@ mod _plots {
         #[pyo3(signature = (held = Vec::new()))]
         fn new(py: Python<'_>, held: Vec<HeldPlot>) -> PyResult<MemoryPlots> {
             let mut memory = Memory::default();
-            for (mismatch_models, session, file, points, vectors) in held {
+            for (set, session, file, points, vectors) in held {
                 let reference = Reference {
-                    mismatch_models,
+                    set,
                     session,
                     file,
                     points,
@@ -292,17 +286,17 @@ mod _plots {
 
         /// The plot that an analysis's result names, which a read looks up:
         /// its file `file` of the session `session`, of `points` points, of
-        /// the session's models. Raises a `ValueError` where a name isn't
+        /// the session's set `set`. Raises a `ValueError` where a name isn't
         /// one entry's, as `Plots.plot` does.
         fn plot(
             &self,
-            mismatch_models: bool,
+            set: String,
             session: String,
             file: String,
             points: u64,
         ) -> PyResult<MemoryPlot> {
             let reference = Reference {
-                mismatch_models,
+                set,
                 session,
                 file,
                 points,

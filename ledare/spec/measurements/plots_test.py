@@ -353,9 +353,9 @@ def _same(
 
 
 class _Results:
-    """A test's results' directories: `earlier`, of the sessions with the
-    PDK's models, which holds what a test puts there alone, and `ordinary`
-    after it; and `mismatch`, of those with the models that deal mismatch;
+    """A test's results' directories: `earlier`, of the set `ordinary`,
+    which holds what a test puts there alone, and `ordinary` after it; and
+    `mismatch`, of the set `mismatch`;
     which the test alone writes, and removes after it. `plots` reads them in
     place, as the test keeps them, and `copying` of private copies; and
     `memory()` gives the vectors that the decoder held of the sessions that
@@ -367,9 +367,13 @@ class _Results:
         self.earlier = root / "earlier_results"
         self.ordinary = root / "results"
         self.mismatch = root / "mismatch_results"
-        ordinary = [self.earlier, self.ordinary]
-        self.plots = _plots.Plots(ordinary, [self.mismatch], in_place=True)
-        self.copying = _plots.Plots(ordinary, [self.mismatch])
+        given = [
+            ("ordinary", self.earlier),
+            ("ordinary", self.ordinary),
+            ("mismatch", self.mismatch),
+        ]
+        self.plots = _plots.Plots(given, in_place=True)
+        self.copying = _plots.Plots(given)
         self.held: list[_plots.MemoryPlots] = []
 
     def session(
@@ -411,13 +415,11 @@ def _memory_of(
     held = []
     for analysis in analyses:
         place = analysis.plot
-        plot = plots.plot(
-            place.mismatch_models, place.session, place.file, place.points
-        )
+        plot = plots.plot(place.set, place.session, place.file, place.points)
         vectors = sorted({series.vector for series in _every_series(analysis)})
         held.append(
             (
-                place.mismatch_models,
+                place.set,
                 place.session,
                 place.file,
                 place.points,
@@ -463,7 +465,7 @@ def _decoded_session(
             analysis,
             variables,
             protocol_pb2.Plot(
-                mismatch_models=mismatch,
+                set="mismatch" if mismatch else "ordinary",
                 session=digest,
                 file=f"0_{index}.arrow",
                 points=len(plot.in_order[0]),
@@ -576,7 +578,7 @@ class ReferencedParityTest(unittest.TestCase):
         # time, v(in), v(out), i(vvin), v(xDUT.R1.b), V(OUT), TIME: of the
         # repeated names, the later.
         self.assertEqual(named, [1, 3, 4, 5, 6])
-        plot = memory.plot(False, "h1", "0_0.arrow", 30)
+        plot = memory.plot("ordinary", "h1", "0_0.arrow", 30)
         for index in named:
             real_part, imaginary = plot.vector(index)
             self.assertEqual(len(real_part), 30 * 8, index)
@@ -589,7 +591,7 @@ class ReferencedParityTest(unittest.TestCase):
             ):
                 plot.vector(index)
         points = complex_.plot.points
-        complex_plot = memory.plot(False, "h1", "0_1.arrow", points)
+        complex_plot = memory.plot("ordinary", "h1", "0_1.arrow", points)
         for index in sorted({series.vector for series in _every_series(complex_)}):
             real_part, imaginary = complex_plot.vector(index)
             self.assertEqual((len(real_part), len(imaginary)), (points * 8,) * 2)
@@ -1364,13 +1366,8 @@ class RefusalTest(unittest.TestCase):
             cases.append((missing, words))
         dealt = protocol_pb2.AnalysisResult()
         dealt.CopyFrom(analysis)
-        dealt.plot.mismatch_models = True
-        cases.append(
-            (
-                dealt,
-                "missing simulation result 'r1' with the models that deal mismatch",
-            )
-        )
+        dealt.plot.set = "mismatch"
+        cases.append((dealt, "missing simulation result 'r1' of the set 'mismatch'"))
         empty = protocol_pb2.AnalysisResult()
         empty.CopyFrom(analysis)
         empty.plot.file = "empty.arrow"
@@ -1454,14 +1451,14 @@ class RefusalTest(unittest.TestCase):
                 "^vector 1 of '0_0.arrow' of 's' holds .* bytes of real parts",
             ):
                 _plots.MemoryPlots(
-                    [(False, "s", "0_0.arrow", 2, [(1, real, imaginary)])]
+                    [("ordinary", "s", "0_0.arrow", 2, [(1, real, imaginary)])]
                 )
         for imaginary in (b"", two):
             memory = _plots.MemoryPlots(
-                [(False, "s", "0_0.arrow", 2, [(1, two, imaginary)])]
+                [("ordinary", "s", "0_0.arrow", 2, [(1, two, imaginary)])]
             )
             self.assertEqual(
-                memory.plot(False, "s", "0_0.arrow", 2).vector(1), (two, imaginary)
+                memory.plot("ordinary", "s", "0_0.arrow", 2).vector(1), (two, imaginary)
             )
 
     def test_memory_reads_no_file(self) -> None:
@@ -1625,7 +1622,7 @@ class ProgramTest(unittest.TestCase):
         """A search's advance and extraction, of a real plot, a complex one
         and one of the models that deal mismatch, of the session of the same
         name as the second's with the PDK's models, which the program finds
-        in its `--results` and `--mismatch-results`, answer with the raw
+        in its `--results` of either set, answer with the raw
         plots' values as the tests' own reader gives them, to the byte; and
         so do the same calls answered in process of memory."""
         results = _Results(self)
@@ -1656,8 +1653,10 @@ class ProgramTest(unittest.TestCase):
             answered = harness.run(
                 reading,
                 requests,
-                results=(results.ordinary,),
-                mismatch_results=(results.mismatch,),
+                results=(
+                    ("ordinary", results.ordinary),
+                    ("mismatch", results.mismatch),
+                ),
             )
             self.assertEqual(
                 answered.SerializeToString(deterministic=True), wanted, digest
@@ -1693,7 +1692,9 @@ class ProgramTest(unittest.TestCase):
             id="x", extract=protocol_pb2.Extract(results=[referenced])
         )
         (response,) = harness.run(
-            low_pass, _requests(parameters, [extract]), results=(results.ordinary,)
+            low_pass,
+            _requests(parameters, [extract]),
+            results=(("ordinary", results.ordinary),),
         ).responses
         self.assertEqual(response.WhichOneof("outcome"), "result", response)
         result = LowPassResponseResult.FromString(response.result.payload)
@@ -1710,7 +1711,9 @@ class ProgramTest(unittest.TestCase):
                 ),
             ],
         )
-        answered = harness.run(low_pass, requests, results=(results.ordinary,))
+        answered = harness.run(
+            low_pass, requests, results=(("ordinary", results.ordinary),)
+        )
         self.assertEqual(
             [found.WhichOneof("outcome") for found in answered.responses],
             ["result", "figure"],
@@ -1748,7 +1751,9 @@ class ProgramTest(unittest.TestCase):
             responses=[_read(raw, done=False)]
         ).SerializeToString(deterministic=True)
         of_files = harness.run(
-            harness.program(_READING), requests, results=(results.ordinary,)
+            harness.program(_READING),
+            requests,
+            results=(("ordinary", results.ordinary),),
         )
         self.assertEqual(of_files.SerializeToString(deterministic=True), wanted)
         for kind, plots in results.readers().items():
@@ -1774,7 +1779,9 @@ class ProgramTest(unittest.TestCase):
             )
         ]
         (response,) = harness.run(
-            program, _requests(parameters, calls), results=[results.ordinary]
+            program,
+            _requests(parameters, calls),
+            results=[("ordinary", results.ordinary)],
         ).responses
         self.assertEqual(response.WhichOneof("outcome"), "error", response)
         self.assertIn("ValueError: missing simulation result 'absent'", response.error)
@@ -1797,7 +1804,7 @@ class ProgramTest(unittest.TestCase):
             harness.run(
                 program,
                 _requests(parameters, fifo_calls),
-                results=[results.ordinary],
+                results=[("ordinary", results.ordinary)],
                 timeout=60,
             )
         (results.ordinary / "blocked").write_bytes(b"a file")
@@ -1811,7 +1818,9 @@ class ProgramTest(unittest.TestCase):
         ]
         with self.assertRaisesRegex(RuntimeError, "Not a directory"):
             harness.run(
-                program, _requests(parameters, calls), results=[results.ordinary]
+                program,
+                _requests(parameters, calls),
+                results=[("ordinary", results.ordinary)],
             )
 
 
@@ -1878,7 +1887,8 @@ class FailureTest(unittest.TestCase):
         for kind in (_Reads, _Wraps, _Swallows):
             with self.subTest(kind=kind.__name__):
                 plots = _plots.Plots(
-                    [results.ordinary], [results.mismatch], in_place=True
+                    [("ordinary", results.ordinary), ("mismatch", results.mismatch)],
+                    in_place=True,
                 )
                 with self.assertRaisesRegex(OSError, "Not a directory"):
                     program.respond(kind(), _requests(parameters, calls), plots)

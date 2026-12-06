@@ -333,7 +333,9 @@ def _readers(
     found = held(session, directory, fixture, probes)
     alone = named(session, directory, fixture, probes)
     assert alone == found.result, "held and named decode alike"
-    files = _plots.Plots([directory.parent], [directory.parent])
+    files = _plots.Plots(
+        [("ordinary", directory.parent), ("mismatch", directory.parent)]
+    )
     return found.result, {"memory": found.plots, "files": files}
 
 
@@ -1225,9 +1227,7 @@ class DecoderParityTest(unittest.TestCase):
         place = analysis.plot
         for reader, plots in readers.items():
             # The reader: each part as the file holds it.
-            plot = plots.plot(
-                place.mismatch_models, place.session, place.file, place.points
-            )
+            plot = plots.plot(place.set, place.session, place.file, place.points)
             for label, series, wanted in (
                 ("sweep", analysis.sweep, want.vector("frequency")),
                 ("v(out)", out.values, want.v("out")),
@@ -1347,7 +1347,7 @@ class KeptTest(unittest.TestCase):
 
     def _kept(self) -> Kept:
         kept = Kept(prefix="decode-test-kept-")
-        self.addCleanup(shutil.rmtree, kept.results.parent, ignore_errors=True)
+        self.addCleanup(shutil.rmtree, kept.root, ignore_errors=True)
         return kept
 
     def test_each_simulation_has_a_directory_of_its_own(self) -> None:
@@ -1366,7 +1366,7 @@ class KeptTest(unittest.TestCase):
                     directory, "k1", {"0_0.raw": _op_raw(value)}
                 ),
             )
-            self.assertEqual(place.path.parent, kept.results)
+            self.assertEqual(place.path.parent, kept.directories["ordinary"])
             self.assertTrue(place.path.name.startswith("k1-"), place.path.name)
             found.append(named(session, place, _single()))
         first, second = (result.analyses[0].plot.session for result in found)
@@ -1383,7 +1383,7 @@ class KeptTest(unittest.TestCase):
                 directory, "k1", {"0_0.raw": _op_raw(3.0)}
             ),
         )
-        self.assertEqual(place.path.parent, kept.mismatch)
+        self.assertEqual(place.path.parent, kept.directories["mismatch"])
 
         def fails(directory: Path) -> None:
             session_testing.write_session(directory, "k2", {"0_0.raw": _op_raw(4.0)})
@@ -1392,7 +1392,7 @@ class KeptTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "the simulation failed"):
             kept.session(PreparedSession(digest="k2", seed=0), fails)
         self.assertEqual(
-            sorted(entry.name[:3] for entry in kept.results.iterdir()),
+            sorted(entry.name[:3] for entry in kept.directories["ordinary"].iterdir()),
             ["k1-", "k1-"],
         )
 
@@ -1457,7 +1457,7 @@ class KeptTest(unittest.TestCase):
         )
         with self.assertRaises(kernel.SimulationError):
             self._simulated(kept, _rooted("not a deck\n"), root)
-        self.assertEqual(len(list(kept.results.iterdir())), 1)
+        self.assertEqual(len(list(kept.directories["ordinary"].iterdir())), 1)
 
     def test_a_session_is_named_where_a_program_finds_it(self) -> None:
         """A result of a kept session names it by its directory's name,
@@ -1515,7 +1515,7 @@ class KeptTest(unittest.TestCase):
         ):
             found = first_uses(4)
         for kept in made:
-            self.addCleanup(shutil.rmtree, kept.results.parent, ignore_errors=True)
+            self.addCleanup(shutil.rmtree, kept.root, ignore_errors=True)
         self.assertEqual(len(made), 1)
         self.assertEqual({id(kept) for kept in found}, {id(made[0])})
         # The race that the lock closes.
@@ -1527,7 +1527,7 @@ class KeptTest(unittest.TestCase):
         ):
             first_uses(4)
         for kept in made:
-            self.addCleanup(shutil.rmtree, kept.results.parent, ignore_errors=True)
+            self.addCleanup(shutil.rmtree, kept.root, ignore_errors=True)
         self.assertGreater(len(made), 1)
 
     def test_a_child_forked_as_the_kept_is_made_makes_its_own(self) -> None:
@@ -1557,7 +1557,7 @@ class KeptTest(unittest.TestCase):
                     try:
                         signal.alarm(10)
                         kept = decode.kept_results()
-                        shutil.rmtree(kept.results.parent, ignore_errors=True)
+                        shutil.rmtree(kept.root, ignore_errors=True)
                         code = 0
                     finally:
                         os._exit(code)

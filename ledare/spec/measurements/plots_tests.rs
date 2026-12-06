@@ -57,20 +57,30 @@ fn written(path: &Path, columns: &[&[f64]]) {
 
 fn reference(session: &str, file: &str, points: u64) -> Reference {
     Reference {
-        mismatch_models: false,
+        set: "ordinary".to_string(),
         session: session.to_string(),
         file: file.to_string(),
         points,
     }
 }
 
-/// The plots of `results`, which are the test's own and which nothing
-/// modifies while it reads them, mapped in place.
+/// The plots of `results`, of the set `ordinary`, and of `mismatch`, of
+/// the set `mismatch`, which are the test's own and which nothing modifies
+/// while it reads them, mapped in place.
 fn directories(results: Vec<PathBuf>, mismatch: Vec<PathBuf>) -> Arc<Directories> {
+    let given = results
+        .into_iter()
+        .map(|directory| ("ordinary".to_string(), directory))
+        .chain(
+            mismatch
+                .into_iter()
+                .map(|directory| ("mismatch".to_string(), directory)),
+        )
+        .collect();
     // SAFETY: the test's own directories, which nothing else writes; a
     // test that removes a file unlinks it, which leaves a mapped file as it
     // is.
-    Arc::new(unsafe { Directories::new(results, mismatch) })
+    Arc::new(unsafe { Directories::new(given) })
 }
 
 fn real(values: Values) -> Vec<f64> {
@@ -133,7 +143,7 @@ fn a_name_longer_than_an_entrys_may_be_is_the_datas() {
 }
 
 #[test]
-fn a_plot_is_read_of_the_first_directory_of_its_models_that_holds_its_session() {
+fn a_plot_is_read_of_the_first_directory_of_its_set_that_holds_its_session() {
     let (first, second, mismatch) = (scratch("first"), scratch("second"), scratch("mismatch"));
     // An orphan of the same points in the first, without its session's
     // protobuf, as a stale result leaves one: passed over.
@@ -177,20 +187,31 @@ fn a_plot_is_read_of_the_first_directory_of_its_models_that_holds_its_session() 
             "the session 't' has no plot '0_1.arrow'".to_string()
         ))
     );
-    // Of the models that deal mismatch, among their own directories alone.
+    // Of the set `mismatch`, among its own directories alone.
     let dealt = Reference {
-        mismatch_models: true,
+        set: "mismatch".to_string(),
         ..reference("s", "0_0.arrow", 2)
     };
     assert_eq!(read(dealt, 1), Ok(vec![-1.0, -2.0]));
     let missing = Reference {
-        mismatch_models: true,
+        set: "mismatch".to_string(),
         ..reference("t", "0_0.arrow", 2)
     };
     assert_eq!(
         read(missing, 0),
         Err(Unread::Data(
-            "missing simulation result 't' with the models that deal mismatch".to_string()
+            "missing simulation result 't' of the set 'mismatch'".to_string()
+        ))
+    );
+    // Of a set that no directory was given of.
+    let unknown = Reference {
+        set: "other".to_string(),
+        ..reference("s", "0_0.arrow", 2)
+    };
+    assert_eq!(
+        read(unknown, 0),
+        Err(Unread::Data(
+            "missing simulation result 's' of the set 'other'".to_string()
         ))
     );
     assert_eq!(plots.failure(), None);
@@ -221,7 +242,9 @@ fn what_the_data_holds_wrongly_is_the_datas() {
     };
     assert_eq!(
         read("s2", "0_0.arrow", 3, 0),
-        Err(Unread::Data("missing simulation result 's2'".to_string()))
+        Err(Unread::Data(
+            "missing simulation result 's2' of the set 'ordinary'".to_string()
+        ))
     );
     assert_eq!(
         read("s", "0_2.arrow", 3, 0),
@@ -337,7 +360,10 @@ fn a_plot_read_of_a_copy_keeps_what_it_read_as_its_file_is_rewritten() {
     let results = scratch("copied");
     let path = results.join("s").join("0_0.arrow");
     written(&path, &[&[1.0, 2.0], &[3.0, 4.0]]);
-    let plots = Arc::new(Directories::copying(vec![results.clone()], vec![]));
+    let plots = Arc::new(Directories::copying(vec![(
+        "ordinary".to_string(),
+        results.clone(),
+    )]));
     let plot = plots.plot(reference("s", "0_0.arrow", 2)).expect("named");
     assert_eq!(plot.vector(1).map(real), Ok(vec![3.0, 4.0]));
     // Rewritten in place, as another process might: what it maps is its
@@ -400,7 +426,7 @@ fn memory_gives_what_it_holds_and_refuses_the_rest_in_the_directories_words() {
     held.hold(&plot, 1, vec![4.0, 5.0, 6.0], same())
         .expect("held");
     let mut dealt = reference("s", "0_0.arrow", 3);
-    dealt.mismatch_models = true;
+    dealt.set = "mismatch".to_string();
     held.hold(&dealt, 0, vec![7.0, 8.0, 9.0], same())
         .expect("held");
     assert_eq!(held.vector(&plot, 1), Ok(&vec![4.0, 5.0, 6.0]));
@@ -429,9 +455,9 @@ fn memory_gives_what_it_holds_and_refuses_the_rest_in_the_directories_words() {
             "{session} {file} {points}"
         );
     }
-    // Of the mismatch's models, the session that their directories don't hold.
+    // Of the set `mismatch`, the session that its directories don't hold.
     let mut other_models = reference("s", "0_1.arrow", 3);
-    other_models.mismatch_models = true;
+    other_models.set = "mismatch".to_string();
     assert_eq!(
         held.vector(&other_models, 0),
         Err(Unread::Data(
@@ -442,7 +468,7 @@ fn memory_gives_what_it_holds_and_refuses_the_rest_in_the_directories_words() {
     assert_eq!(
         held.vector(&other_models, 0),
         Err(Unread::Data(
-            "missing simulation result 't' with the models that deal mismatch".to_string()
+            "missing simulation result 't' of the set 'mismatch'".to_string()
         ))
     );
     // A vector of a plot that it holds, which its results didn't name.

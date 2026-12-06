@@ -134,7 +134,6 @@ class PublicApiMeasurementTest(unittest.TestCase):
                 ],
             ),
             results=dirs.results,
-            mismatch_results=dirs.mismatch_results,
         )
         (extracted,) = extracted_responses.responses
         self.assertEqual(extracted.WhichOneof("outcome"), "result", extracted)
@@ -158,7 +157,6 @@ class PublicApiMeasurementTest(unittest.TestCase):
                 ],
             ),
             results=dirs.results,
-            mismatch_results=dirs.mismatch_results,
         )
         (shown_response,) = shown_responses.responses
         self.assertEqual(shown_response.WhichOneof("outcome"), "figure", shown_response)
