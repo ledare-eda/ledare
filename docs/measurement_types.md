@@ -172,13 +172,14 @@ and a LoopGain one in unity feedback, whose response T it makes the loop gain T
   positions of their plots their values are at, the values compared bit for bit:
   NaNs of the same bits are equal, and `0.0` and `-0.0` are not. Two whose
   messages are alike, naming one plot and the same vector of it for each series,
-  through one reader whose plots keep their values, the program's reader of
-  files kept in place or one reader of memory, are equal without reading it;
-  otherwise, as of files read by copies, or where their messages differ, as in
-  their ground or in the vectors that they name, two `Result`s are compared by
-  their ground, nets, sources, probes and spectra and then by their values, read
-  of their plots. A `Result` keeps a copy of its message as it was given, so
-  changing that message after makes no difference to it.
+  through readers whose plots keep their values, the program's reader of files
+  kept in place, or another of the same directories kept in place, or one reader
+  of memory, are equal without reading it; otherwise, as of files read by
+  copies, or where their messages differ, as in their ground or in the vectors
+  that they name, two `Result`s are compared by their ground, nets, sources,
+  probes and spectra and then by their values, read of their plots. A `Result`
+  keeps a copy of its message as it was given, so changing that message after
+  makes no difference to it.
 
 ## Ledare's library
 

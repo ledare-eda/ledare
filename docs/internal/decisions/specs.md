@@ -2193,11 +2193,17 @@ doesn't know: `Result` refuses a series that carries a field that `Series`
 reserves, whatever else it holds or names, a vector among it, as the older
 Ledare refused a series that held values and named a vector, so that such a
 message is never read as a result of no values or as its plot's; it names the
-first series that carries one, before any other fault of the message, a series
-that names no vector, no ground, no plot or no reader, saying what it carries
-and that an older Ledare held a series' values there, which Ledare no longer
-reads (`plots_test`, packed and unpacked, in process and by a type's program);
-scanning every series costs about 100 ns a series. What the tests of the form
+first series that carries one, in the order in which it checks them, the sweep,
+the nets, the probes, the sources and the noise spectra, before any other of the
+faults that `Result` finds of the message itself before it asks its reader for
+anything, no ground, no plot, a series that names no vector, and then no reader,
+saying what it carries and that an older Ledare held a series' values there,
+which Ledare no longer reads (`plots_test`, packed and unpacked, in process and
+by a type's program); what only the reader refuses, as a plot's session's name
+that isn't one entry's, comes after those, so that a result without a reader
+says so first. Scanning every series costs a few hundred nanoseconds a series,
+about 230 ns measured on the pinned protobuf runtime (23 ms for 100,000 series),
+whatever the series' lengths, as it reads no value. What the tests of the form
 that held values protected, they hold of named results alone (`plots_test`):
 each reader's values, in place, of copies and of memory, bit for bit to the
 tests' own reader of raw plots (raw_testing.py), of a plot that repeats a name,
