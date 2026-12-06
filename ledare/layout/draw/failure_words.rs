@@ -856,8 +856,9 @@ fn open_orders(open: &OpenChoices) -> i128 {
 /// and subcells for a large layout; an order between two items, where one is
 /// open, last. The single-cut pass draws every via with one cut, frees
 /// every gap, stated or not, and leaves ambiguous orders out of its metric
-/// model (`dry`), so that no statement shrinks its solve, and its pads' sides
-/// are the decide pass's alone: subcells are all that it is advised.
+/// model (`dry`), and its pads' sides are the decide pass's alone, so that
+/// no statement of cuts, gaps, the heuristic mode or an order shrinks its
+/// solve: subcells are all that it is advised.
 fn shrinks(pass: Pass, open: &OpenChoices) -> String {
     let subcells = "draw a large layout as subcells".to_string();
     if matches!(pass, Pass::SingleCut) {

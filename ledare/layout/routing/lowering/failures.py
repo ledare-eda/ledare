@@ -601,8 +601,9 @@ def shrinks(pass_: Pass, open_: OpenChoices) -> str:
     subcells for a large layout; an order between two items, where one is
     open, last. The single-cut pass draws every via with one cut, frees
     every gap, stated or not, and leaves ambiguous orders out of its metric
-    model (``dry``), so that no statement shrinks its solve, and its pads'
-    sides are the decide pass's alone: subcells are all that it is advised."""
+    model (``dry``), and its pads' sides are the decide pass's alone, so
+    that no statement of cuts, gaps, the heuristic mode or an order shrinks
+    its solve: subcells are all that it is advised."""
     subcells = "draw a large layout as subcells"
     if pass_ == "single_cut":
         return f"to shrink the solve, {subcells}"
