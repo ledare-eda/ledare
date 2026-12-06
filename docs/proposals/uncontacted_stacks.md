@@ -190,6 +190,9 @@ diffusion between two gates is drawn without a contact where all of these hold:
 6. In a mirrored row, the region's image qualifies too. Where only one of a
    region and its image qualifies, both keep their contacts, so the halves stay
    alike, and nothing is refused.
+7. Where the PDK publishes a widest source or drain without a contact, the
+   region is no wider than that along its gate: sky130A's licon.12, 5.7 um
+   ([Sign-off](#sign-off)). gf180mcuD publishes none.
 
 Three or more transistors in series are a chain of such regions, and each is
 judged on its own.
@@ -373,29 +376,38 @@ figure on every side") has no contact to enclose on that side.
 
 ### Sign-off
 
-Nothing new. gf180mcuD's guideline deck checks PL.3b's 260 nm already, and the
-rows hold it by the descriptor's figure. The source's distance to its tap reads
-the row drawn again from its record, which carries the regions without a contact
-([How it is drawn](#how-it-is-drawn)).
+PL.3b needs nothing new: gf180mcuD's guideline deck checks its 260 nm already,
+and the rows hold it by the descriptor's figure. The source's distance to its
+tap reads the row drawn again from its record, which carries the regions without
+a contact ([How it is drawn](#how-it-is-drawn)).
 
-The contact coverage skips a region that the cell's row record lists as drawn
-without a contact. Today it reads every source or drain diffusion with a net,
-along its gate, and a region with no cut counts as a run across its whole width
+The contact coverage reads every source or drain diffusion with a net, along its
+gate, and counts a region with no cut as a run across its whole width
 (signoff.md, "The contact coverage reads each net's runs without a cut, ...";
-`ledare/signoff/cells/cells.rs`), so every such region wider than the figure
-would be a finding: on gf180mcuD the figure is 305 nm, Ledare's estimate in the
-form of DMF.4 and DFM.10, and the NAND's 600 nm region would fall short of it;
-on sky130A it is licon.12's 5.7 um. Both are guidelines, and both bound how a
-contacted source or drain is fed along its width from its nearest contact: DMF.4
-ranks a column of contacts across the region best and a corner contact worst,
-DFM.10 is a corner contact's drain resistance, and licon.12's purpose, as the
-PDK's answer reads it, is the path's resistance. A region that no contact feeds
-has no such spread: the stack's current crosses it from one channel to the next
-along its length, alike across the width, and a wider region is a lower
-resistance, not a higher one. So the guideline's subject isn't there, and the
-check passes the region rather than declining a finding for it. The check reads
-the same record as the source-to-tap check, so a region that a cell draws
-without a contact by mistake, with none recorded, is still a finding.
+`ledare/signoff/cells/cells.rs`). Its figure is a PDK's in two different senses:
+
+- **sky130A publishes it.** licon.12, "Max SD width without licon", 5.7 um, a
+  guideline of SkyWater's periphery rules, which the PDK's answer reads as
+  keeping wide sources and drains connected through licon; it states no other
+  purpose and no exception for a series stack. Ledare takes it as published:
+  rule 7 keeps the contact on a region wider than 5.7 um, so a region that the
+  rows draw without one is never wider, and the check reads it as today, where
+  it passes.
+- **gf180mcuD's is Ledare's estimate.** gf180mcuD publishes no figure; Ledare
+  estimates 305 nm in the form of DMF.4 and DFM.10, which rank and warn without
+  one (pdks_and_tools.md, "A PDK's contact coverage is ...", and the estimate's
+  derivation in gf180mcuD_estimates.txtpb): the span that a centred column of
+  contacts leaves uncovered, as DMF.4 ranks a column across a region best and a
+  corner contact worst, and DFM.10 is a corner contact's drain resistance. Its
+  subject is how a contacted region is fed along its width from its contacts. A
+  region that no contact feeds has no such spread: the stack's current crosses
+  it from one channel to the next along its length, alike across the width. So
+  for a figure that is Ledare's estimate (`estimated_contact_coverage`), the
+  check skips a region that the cell's row record lists as drawn without a
+  contact, before it groups the shapes by net, reading the record of the cell
+  and of its placed subcells as the source-to-tap check does. Without the skip,
+  the NAND's 600 nm region would be a finding. A region drawn without a contact
+  but not recorded is read as today, a finding where it exceeds the figure.
 
 The butted taps' guideline and the latch-up checks read what they read today.
 
