@@ -47,6 +47,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 import numpy as np
+import numpy.typing as npt
 
 from ledare.circuit import circuit_pb2
 from ledare.quantity.quantity import Quantity
@@ -459,6 +460,25 @@ def _inline_and_referenced(
     return inline, referenced
 
 
+def _raw_vector(
+    raw: bytes, name: str | None = None
+) -> npt.NDArray[np.float64] | npt.NDArray[np.complex128]:
+    """The vector `name` (or the sweep when `name is None`) of `raw` read
+    directly through `raw_testing`, independent of `_plots` and without
+    building inline `Series` protos, applying `Result`'s complex
+    reconstruction (`real + 1j * imag`)."""
+    (plot,) = raw_testing.plots(raw)
+    values = plot.vectors[plot.variables[0] if name is None else name.lower()]
+    if plot.complex:
+        rebuilt: npt.NDArray[np.float64] | npt.NDArray[np.complex128] = np.real(
+            values
+        ) + 1j * np.imag(values)
+        if name is None:
+            return np.real(rebuilt).astype(np.float64)
+        return rebuilt
+    return values
+
+
 class ReferencedParityTest(unittest.TestCase):
     # Step 3: inline-form parity test; remove or compare against raw_testing in step 3.
     def test_every_series_reads_as_the_values_held(self) -> None:
@@ -529,9 +549,8 @@ class ReferencedParityTest(unittest.TestCase):
         files may go: its results read alike of the files that remain no
         more."""
         results = _Results(self)
-        referenced = _decoded_session(
-            results, "h1", (_real_raw(), _complex_raw()), _ANALYSES[:2]
-        )
+        raws = (_real_raw(), _complex_raw())
+        referenced = _decoded_session(results, "h1", raws, _ANALYSES[:2])
         memory = results.memory()
         real, complex_ = referenced.analyses
         named = sorted({series.vector for series in _every_series(real)})
@@ -555,15 +574,11 @@ class ReferencedParityTest(unittest.TestCase):
         for index in sorted({series.vector for series in _every_series(complex_)}):
             real_part, imaginary = complex_plot.vector(index)
             self.assertEqual((len(real_part), len(imaginary)), (points * 8,) * 2)
-        (from_files,) = results_of(
-            [referenced], WorkflowState(), results.plots
-        ).sessions
-        expected = [(have.v("out"), have.x) for have in from_files]
         shutil.rmtree(results.ordinary / "h1")
         (got,) = results_of([referenced], WorkflowState(), memory).sessions
-        for have, (want_out, want_x) in zip(got, expected, strict=True):
-            _same(self, have.v("out"), want_out, "v(out) of memory")
-            _same(self, have.x, want_x, "x of memory")
+        for have, raw in zip(got, raws, strict=True):
+            _same(self, have.v("out"), _raw_vector(raw, "v(out)"), "v(out) of memory")
+            _same(self, have.x, _raw_vector(raw), "x of memory")
         self.assertIsNone(memory.failure())
         self.assertTrue(memory.in_place)
 
@@ -574,25 +589,29 @@ class ReferencedParityTest(unittest.TestCase):
         without its session's protobuf, as a stale result leaves one, is
         passed over: the plot is the session's, as the runner finds it."""
         results = _Results(self)
-        referenced = _decoded_session(
-            results, "o1", (_low_pass_raw(1e5),), _ANALYSES[1:2]
-        )
+        ordinary_raw = _low_pass_raw(1e5)
+        earlier_raw = _low_pass_raw(1e6)
+        referenced = _decoded_session(results, "o1", (ordinary_raw,), _ANALYSES[1:2])
         stale = Path(tempfile.mkdtemp(prefix="plots-test-stale-"))
         self.addCleanup(shutil.rmtree, stale)
-        session_testing.write_session(stale, "o1", {"0_0.raw": _low_pass_raw(1e6)})
+        session_testing.write_session(stale, "o1", {"0_0.raw": earlier_raw})
         (results.earlier / "o1").mkdir(parents=True)
         shutil.copy(stale / "0_0.arrow", results.earlier / "o1" / "0_0.arrow")
         (got,) = results_of([referenced], WorkflowState(), results.plots).sessions[0]
-        (want,) = results_of([referenced], WorkflowState(), results.memory()).sessions[
-            0
-        ]
-        _same(self, got.v("out"), want.v("out"), "v(out)")
+        want = _raw_vector(ordinary_raw, "v(out)")
+        _same(self, got.v("out"), want, "v(out)")
         # Its session's protobuf there, the earlier's is read instead.
         shutil.copy(stale / "session.binpb", results.earlier / "o1" / "session.binpb")
         (shadowed,) = results_of([referenced], WorkflowState(), results.plots).sessions[
             0
         ]
-        self.assertNotEqual(shadowed.v("out").tobytes(), want.v("out").tobytes())
+        _same(
+            self,
+            shadowed.v("out"),
+            _raw_vector(earlier_raw, "v(out)"),
+            "shadowed v(out)",
+        )
+        self.assertNotEqual(shadowed.v("out").tobytes(), want.tobytes())
 
 
 # Values of one bit pattern each, whose pairs protobuf compares bit for bit:

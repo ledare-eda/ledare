@@ -18,8 +18,10 @@ mod _writer {
     /// Writes `plot`'s Arrow IPC file to `path` from its columns' native-endian
     /// float64 bytes, in the order of `Plot::columns`: one buffer per vector
     /// for a real plot, or two (real then imaginary) for a complex plot.
-    /// Validates the plot and every column before creating `path`, and removes
-    /// `path` if writing fails after creation.
+    /// Validates the plot and every column before creating `path`, refuses an
+    /// existing destination (`File::create_new`) so it cannot truncate a file
+    /// that something has mapped, and removes `path` if writing fails after
+    /// creation.
     #[pyfunction]
     fn write_plot(
         path: PathBuf,
@@ -78,8 +80,16 @@ mod _writer {
             decoded.push(values);
         }
         let slices: Vec<&[f64]> = decoded.iter().map(Vec::as_slice).collect();
-        let file = File::create(&path)
-            .map_err(|error| PyOSError::new_err(format!("creating {}: {error}", path.display())))?;
+        let file = File::create_new(&path).map_err(|error| {
+            if error.kind() == std::io::ErrorKind::AlreadyExists {
+                pyo3::exceptions::PyFileExistsError::new_err(format!(
+                    "creating {}: {error}",
+                    path.display()
+                ))
+            } else {
+                PyOSError::new_err(format!("creating {}: {error}", path.display()))
+            }
+        })?;
         if let Err(error) = write_columns(&plot, &slices, file) {
             let _ = std::fs::remove_file(&path);
             return Err(PyOSError::new_err(error.0));

@@ -143,7 +143,7 @@ _ProbeKey = TypeVar("_ProbeKey", bound=tuple[str, ...])
 
 _PLOT_METADATA: dict[_AnalysisKind, tuple[str, str, str]] = {
     "op": ("Operating Point", "v-sweep", "voltage"),
-    "dc": ("DC transfer characteristic", "v-sweep", "voltage"),
+    "dc": ("DC transfer characteristic", "v(v-sweep)", "voltage"),
     "ac": ("AC Analysis", "frequency", "frequency"),
     "tran": ("Transient Analysis", "time", "time"),
     "noise": ("Noise Spectral Density Curves", "frequency", "frequency"),
@@ -170,7 +170,12 @@ class ResultDirectories:
 
 def results_directories() -> ResultDirectories:
     """Returns the facade's kept result directories, for tests that call
-    `harness.run` directly on results from `simulate` or `analysis_result`."""
+    `harness.run` directly on results from `simulate` or `analysis_result`.
+
+    The returned paths, and every file reached through them, are read-only for
+    the caller: measurement programs map plots in place under the contract that
+    nothing modifies or truncates them while the process lives.
+    """
     kept = _kept_results()
     return ResultDirectories(
         results=(kept.results,),
@@ -186,16 +191,20 @@ def plot_reader() -> _PlotReader:
 
 
 def _coerce_series(values: object, *, label: str) -> tuple[int, bytes, bytes | None]:
-    """Converts a 1-D numpy array or numeric sequence to `(points, real_bytes,
+    """Converts a 1-D numpy array (real integer, real floating, or complex
+    floating dtype; never masked) or numeric sequence to `(points, real_bytes,
     imag_bytes)` in native-endian float64 bit representation (`imag_bytes` is
     `None` for real inputs), preserving signed zeros, infinities, and NaN
-    payloads bit for bit."""
+    payloads bit for bit in the stored float64 parts."""
+    if isinstance(values, np.ma.MaskedArray):
+        raise ValueError(f"{label} must not be a masked array")
     if isinstance(values, np.ndarray):
         if values.ndim != 1:
             raise ValueError(f"{label} must be 1-dimensional, got {values.ndim}D")
-        if values.dtype == np.bool_:
+        kind = values.dtype.kind
+        if kind == "b":
             raise ValueError(f"{label} must hold numeric values, not booleans")
-        if np.issubdtype(values.dtype, np.complexfloating):
+        if kind == "c":
             arr = (
                 np.ascontiguousarray(values)
                 if values.dtype == np.dtype("=c16")
@@ -207,14 +216,14 @@ def _coerce_series(values: object, *, label: str) -> tuple[int, bytes, bytes | N
                 np.ascontiguousarray(words[:, 0]).tobytes(),
                 np.ascontiguousarray(words[:, 1]).tobytes(),
             )
-        if np.issubdtype(values.dtype, np.floating):
+        if kind == "f":
             arr = (
                 np.ascontiguousarray(values)
                 if values.dtype == np.dtype("=f8")
                 else np.ascontiguousarray(values, dtype=np.dtype("=f8"))
             )
             return len(arr), arr.view(np.uint64).tobytes(), None
-        if np.issubdtype(values.dtype, np.integer):
+        if kind in ("i", "u"):
             arr = np.ascontiguousarray(values, dtype=np.dtype("=f8"))
             return len(arr), arr.view(np.uint64).tobytes(), None
         raise ValueError(f"{label} has unsupported dtype {values.dtype}")
@@ -234,6 +243,10 @@ def _coerce_series(values: object, *, label: str) -> tuple[int, bytes, bytes | N
     for item in items:
         if isinstance(item, (bool, np.bool_)):
             raise ValueError(f"{label} must hold numeric values, not booleans")
+        if isinstance(item, (np.timedelta64, np.datetime64)):
+            raise ValueError(
+                f"{label} contains unsupported value of type {type(item).__name__}"
+            )
         if isinstance(item, (complex, np.complexfloating)):
             is_complex = True
         elif isinstance(item, (int, float, np.floating, np.integer)):
@@ -287,19 +300,39 @@ def analysis_result(
 
     Writes one Arrow IPC plot and its `session.binpb` into a fresh session
     directory under the facade's kept results (staged outside the kept
-    directories and published atomically when complete), and returns an
+    directories and published atomically when complete, after the returned
+    protobuf has been constructed and validated), and returns an
     `AnalysisResult` naming that plot and its vectors. The returned message
     works identically in process (`results_of`, `Result(..., plots=plot_reader())`)
     and across a program subprocess (`call`, or `harness.run` with
     `results_directories()`).
 
+    Bit representation: each vector's float64 parts (real, and imaginary for
+    complex plots) are stored bit for bit in the Arrow file. Reading a real
+    plot through `Result` returns those exact float64 bits; reading a complex
+    plot applies `Result`'s existing `real + 1j * imag` reconstruction (the
+    same as for solver plots, identically in the test's process and in a
+    program subprocess — so e.g. `complex(2.0, inf)` reads as `nan+infj`,
+    `complex(-0.0, -0.0)` loses its imaginary sign, and a real sweep `[-0.0]`
+    reads as `[+0.0]` when the plot is complex).
+
+    Plot metadata matches ngspice's plot names, vector names, kinds, and
+    noise-spectrum order (`inoise_spectrum` then `onoise_spectrum`, both of
+    kind `voltage-density`; DC sweep `v(v-sweep)` of kind `voltage`). Unlike
+    ngspice — where an operating point has no separate sweep vector and puts
+    its first saved voltage at index 0 — a synthetic `"op"` plot keeps a
+    1-point `v-sweep` vector at index 0 so `Result.x` and zero-net operating
+    point fixtures work uniformly.
+
     Args:
         ground: Name of the testbench's ground net (required, non-empty).
         sweep: Swept variable values (time, frequency, DC sweep, or `[0.0]`
             for an operating point). Every other series must have the same
-            length.
+            length. NumPy arrays must be 1-D, unmasked, and of a real integer,
+            real floating, or (for complex analyses) complex floating dtype.
         voltages: Top-level net voltages keyed by net name. Net names must be
-            non-empty, case-insensitively distinct, and distinct from `ground`.
+            non-empty, case-insensitively distinct, distinct from `ground`, and
+            (for `"dc"`) distinct from `"v-sweep"`.
         currents: Voltage-source currents keyed by source name (case-insensitively
             distinct).
         probes: Internal net voltages keyed by a tuple `(*inside, net)` of at
@@ -340,7 +373,7 @@ def analysis_result(
             )
 
     points, sweep_real, sweep_imag = _coerce_series(sweep, label="sweep")
-    any_complex = sweep_imag is not None
+    first_complex_label: str | None = "sweep" if sweep_imag is not None else None
 
     seen_voltages: dict[str, str | tuple[str, ...]] = {}
     voltage_entries: list[tuple[str, str, bytes, bytes | None]] = []
@@ -357,12 +390,14 @@ def analysis_result(
                 f"duplicate voltage net {net!r} (collides with {seen_voltages[key]!r})"
             )
         seen_voltages[key] = net
-        count, real, imag = _coerce_series(series, label=f"voltage {net!r}")
+        label = f"voltage {net!r}"
+        count, real, imag = _coerce_series(series, label=label)
         if count != points:
             raise ValueError(
-                f"voltage {net!r} has {count} points, expected {points} to match sweep"
+                f"{label} has {count} points, expected {points} to match sweep"
             )
-        any_complex |= imag is not None
+        if imag is not None and first_complex_label is None:
+            first_complex_label = label
         voltage_entries.append((net, f"v({key})", real, imag))
 
     seen_currents: dict[str, str] = {}
@@ -379,12 +414,14 @@ def analysis_result(
                 f"(collides with {seen_currents[key]!r})"
             )
         seen_currents[key] = source
-        count, real, imag = _coerce_series(series, label=f"current {source!r}")
+        label = f"current {source!r}"
+        count, real, imag = _coerce_series(series, label=label)
         if count != points:
             raise ValueError(
-                f"current {source!r} has {count} points, expected {points} to match sweep"
+                f"{label} has {count} points, expected {points} to match sweep"
             )
-        any_complex |= imag is not None
+        if imag is not None and first_complex_label is None:
+            first_complex_label = label
         current_entries.append((source, f"i(v{key})", real, imag))
 
     probe_entries: list[tuple[tuple[str, ...], str, str, bytes, bytes | None]] = []
@@ -406,12 +443,14 @@ def analysis_result(
                 f"duplicate probe {probe_key!r} (collides with {seen_voltages[key]!r})"
             )
         seen_voltages[key] = probe_key
-        count, real, imag = _coerce_series(series, label=f"probe {probe_key!r}")
+        label = f"probe {probe_key!r}"
+        count, real, imag = _coerce_series(series, label=label)
         if count != points:
             raise ValueError(
-                f"probe {probe_key!r} has {count} points, expected {points} to match sweep"
+                f"{label} has {count} points, expected {points} to match sweep"
             )
-        any_complex |= imag is not None
+        if imag is not None and first_complex_label is None:
+            first_complex_label = label
         probe_entries.append((inside, net, f"v({key})", real, imag))
 
     out_noise_real = b""
@@ -425,6 +464,8 @@ def analysis_result(
             raise ValueError(
                 f"output_noise has {out_count} points, expected {points} to match sweep"
             )
+        if out_imag is not None and first_complex_label is None:
+            first_complex_label = "output_noise"
         in_count, in_noise_real, in_imag = _coerce_series(
             input_noise, label="input_noise"
         )
@@ -432,11 +473,16 @@ def analysis_result(
             raise ValueError(
                 f"input_noise has {in_count} points, expected {points} to match sweep"
             )
-        any_complex |= out_imag is not None or in_imag is not None
+        if in_imag is not None and first_complex_label is None:
+            first_complex_label = "input_noise"
 
+    any_complex = first_complex_label is not None
     if has_noise:
         if any_complex:
-            raise ValueError("a noise analysis cannot hold complex values")
+            raise ValueError(
+                f"{first_complex_label} holds complex values, which a noise "
+                "analysis cannot hold"
+            )
         resolved_kind: _AnalysisKind = "noise"
         is_complex = False
     elif kind is not None:
@@ -444,7 +490,8 @@ def analysis_result(
         is_complex = kind == "ac"
         if any_complex and not is_complex:
             raise ValueError(
-                f"complex values are only valid for an 'ac' analysis, got kind={kind!r}"
+                f"{first_complex_label} holds complex values, which are only "
+                f"valid for an 'ac' analysis, got kind={kind!r}"
             )
         if kind == "op" and points != 1:
             raise ValueError(
@@ -475,6 +522,11 @@ def analysis_result(
         real: bytes,
         imag: bytes | None,
     ) -> int:
+        if vector_name == sweep_name:
+            raise ValueError(
+                f"vector {vector_name!r} collides with the {resolved_kind!r} "
+                f"sweep vector {sweep_name!r}"
+            )
         index = len(vectors)
         vectors.append((vector_name, vector_kind))
         columns.append(real)
@@ -488,8 +540,14 @@ def analysis_result(
     out_noise_idx = 0
     in_noise_idx = 0
     if has_noise:
-        out_noise_idx = add_vector("onoise_spectrum", "voltage", out_noise_real, None)
-        in_noise_idx = add_vector("inoise_spectrum", "voltage", in_noise_real, None)
+        # Match ngspice's Noise Spectral Density Curves order and kind:
+        # `inoise_spectrum` before `onoise_spectrum`, both `voltage-density`.
+        in_noise_idx = add_vector(
+            "inoise_spectrum", "voltage-density", in_noise_real, None
+        )
+        out_noise_idx = add_vector(
+            "onoise_spectrum", "voltage-density", out_noise_real, None
+        )
     else:
         for net, vector_name, real, imag in voltage_entries:
             named_voltages.append((net, add_vector(vector_name, "voltage", real, imag)))
@@ -502,40 +560,15 @@ def analysis_result(
                 (inside, net, add_vector(vector_name, "voltage", real, imag))
             )
 
-    kept = _kept_results()
-
-    def write(directory: Path) -> None:
-        # Stage outside `kept.results` and replace the empty session directory
-        # atomically once both the plot and `session.binpb` are written, so no
-        # reader can observe a half-written fixture and failures leave nothing
-        # behind.
-        staging = Path(
-            tempfile.mkdtemp(prefix=".staging-", dir=directory.parent.parent)
-        )
-        try:
-            _writer.write_plot(
-                staging / _SYNTHETIC_PLOT_FILE,
-                plot_name,
-                is_complex,
-                vectors,
-                columns,
-            )
-            session_result = _session_pb2.SessionResult(request_digest=directory.name)
-            (staging / _kernel.SESSION).write_bytes(
-                session_result.SerializeToString(deterministic=True)
-            )
-            os.replace(staging, directory)
-        except BaseException:
-            shutil.rmtree(staging, ignore_errors=True)
-            raise
-
-    place = kept.session(_preparation_pb2.PreparedSession(digest="synthetic"), write)
+    # Construct and validate the complete returned protobuf before creating any
+    # session directory, so invalid UTF-8 strings (e.g. lone surrogates) fail
+    # without publishing or leaving residue on disk.
     result = _protocol_pb2.AnalysisResult(
         ground=ground,
         sweep=_protocol_pb2.Series(vector=0),
         plot=_protocol_pb2.Plot(
             mismatch_models=False,
-            session=place.path.name,
+            session="",
             file=_SYNTHETIC_PLOT_FILE,
             points=points,
         ),
@@ -554,6 +587,38 @@ def analysis_result(
                 net=net,
                 values=_protocol_pb2.Series(vector=index),
             )
+    result.SerializeToString(deterministic=True)
+
+    kept = _kept_results()
+
+    def write(directory: Path) -> None:
+        # Stage outside `kept.results` and replace the empty session directory
+        # atomically once both the plot and `session.binpb` are written, so no
+        # reader can observe a half-written fixture and failures leave nothing
+        # behind. Populate `result.plot.session` before publishing so nothing
+        # can fail after `os.replace`.
+        staging = Path(
+            tempfile.mkdtemp(prefix=".staging-", dir=directory.parent.parent)
+        )
+        try:
+            _writer.write_plot(
+                staging / _SYNTHETIC_PLOT_FILE,
+                plot_name,
+                is_complex,
+                vectors,
+                columns,
+            )
+            session_result = _session_pb2.SessionResult(request_digest=directory.name)
+            (staging / _kernel.SESSION).write_bytes(
+                session_result.SerializeToString(deterministic=True)
+            )
+            result.plot.session = directory.name
+            os.replace(staging, directory)
+        except BaseException:
+            shutil.rmtree(staging, ignore_errors=True)
+            raise
+
+    kept.session(_preparation_pb2.PreparedSession(digest="synthetic"), write)
     return result
 
 

@@ -609,7 +609,9 @@ running ngspice, build each analysis with `testing.analysis_result` rather than
 populating `Series.real` or `Series.imaginary` by hand:
 
 ```python
-from ledare.spec.measurements import protocol_pb2
+import os
+
+from ledare.spec.measurements import protocol, protocol_pb2
 from ledare.spec.measurements.measurement_type import Result
 from ledare.spec.measurements.testing import testing
 
@@ -620,30 +622,43 @@ analysis = testing.analysis_result(
     currents={"VDD": [-1e-3, -2e-3, -1e-3]},
     probes={("DUT", "R1.b"): [0.0, 0.45, 0.9]},  # (*inside, net); net may hold dots
 )
+sim_results = [protocol_pb2.SimulationResult(analyses=[analysis])]
 
 # In the test's own process:
-results = testing.results_of([protocol_pb2.SimulationResult(analyses=[analysis])])
+results = testing.results_of(sim_results)
 single = Result(analysis, plots=testing.plot_reader())
 
-# Or sent to the type's compiled program subprocess:
+# Or sent to the type's compiled program subprocess (pass probed paths in
+# `probes` so `testing.call` resolves them into the fixture view):
 response = testing.call(
     os.environ["MEASUREMENT_PROGRAM_RLOCATION"],
     bench,
     protocol_pb2.Request(
         id="extract",
         parameters=protocol.pack(parameters),
-        extract=protocol_pb2.Extract(
-            results=[protocol_pb2.SimulationResult(analyses=[analysis])]
-        ),
+        extract=protocol_pb2.Extract(results=sim_results),
     ),
+    probes=("DUT.R1.b",),
 )
 ```
 
 For AC analyses pass complex arrays (or `kind="ac"`; every vector in the plot is
 stored complex, matching ngspice, with `+0.0` imaginary parts for real inputs),
-and for noise analyses pass `output_noise` and `input_noise` (no voltages,
-currents, or probes). Probe keys are tuples `(*inside, net)` (outermost instance
-first) so a net name containing dots stays unambiguous.
+and for noise analyses pass both `output_noise` and `input_noise` (stored in
+ngspice's `inoise_spectrum`, `onoise_spectrum` order with kind
+`voltage-density`, and no voltages, currents, or probes). DC sweeps name their
+sweep vector `v(v-sweep)` as ngspice does (refusing a net named `v-sweep`);
+synthetic `"op"` plots carry a 1-point `v-sweep` vector at index 0 (unlike
+ngspice, which has no separate sweep on an operating point). Probe keys are
+tuples `(*inside, net)` (outermost instance first) so a net name containing dots
+stays unambiguous. NumPy arrays must be 1-D, unmasked, and of a real integer,
+real floating, or (for AC) complex floating dtype. Float64 parts are stored bit
+for bit in the plot; reading a real plot through `Result` returns those exact
+bits, while reading a complex plot applies `Result`'s existing
+`real + 1j * imag` reconstruction identically in the test's process and in a
+program subprocess (matching ngspice plots, so e.g. `complex(2.0, inf)` reads as
+`nan+infj`, `complex(-0.0, -0.0)` loses its imaginary sign, and a real sweep
+`[-0.0]` reads as `[+0.0]` when the plot is complex).
 
 Both simulated results (`simulate`, `simulate_plans`) and synthetic results
 (`analysis_result`) name their plots in directories that Ledare keeps for as
@@ -668,6 +683,10 @@ Those directories have limits:
   `testing.results_of`, `testing.plot_reader()`, `testing.call`, or
   `harness.run` given `testing.results_directories()`: they can't be saved to a
   file and read in another process.
+- The directories returned by `testing.results_directories()`, and every file
+  reached through them, are read-only for the caller: measurement programs map
+  plots in place and require that nothing modifies or truncates them while the
+  process lives.
 
 Because `testing` is a `testonly` subpackage, no production measurement or block
 target can depend on it, and `@ledare//ledare/spec/measurements` stays strictly
@@ -676,13 +695,18 @@ decoupled from Ledare's simulator, PDK, and schematic packages.
 For low-level request/response testing without simulation, run the program
 directly through `harness.py`
 (`@ledare//ledare/spec/measurements:harness_library`), passing the facade's
-directories when requests include results from `testing.analysis_result` or
-`testing.simulate`:
+read-only directories when requests include results from
+`testing.analysis_result` or `testing.simulate`:
 
 ```python
+import os
+
+from ledare.spec.measurements import harness
+from ledare.spec.measurements.testing import testing
+
 dirs = testing.results_directories()
-responses = run(
-    program(os.environ["MEASUREMENT_PROGRAM_RLOCATION"]),
+responses = harness.run(
+    harness.program(os.environ["MEASUREMENT_PROGRAM_RLOCATION"]),
     requests,
     results=dirs.results,
     mismatch_results=dirs.mismatch_results,

@@ -50,7 +50,15 @@ from ledare.spec.measurements.library.output_noise_pb2 import (
     OutputNoiseParameters,
     OutputNoiseResult,
 )
-from ledare.spec.measurements.measurement_type import Op, Result, Simulation
+from ledare.spec.measurements.measurement_type import (
+    Ac,
+    Dc,
+    Noise,
+    Op,
+    Result,
+    Simulation,
+    Tran,
+)
 from ledare.spec.measurements.protocol import simulation_proto
 from ledare.spec.measurements.testdata.reading import Reading
 from ledare.spec.measurements.testdata.reading_pb2 import (
@@ -177,7 +185,7 @@ class AnalysisResultTest(unittest.TestCase):
         )
         raw_dc = session_testing.plot(dirs.results[0] / dc.plot.session / dc.plot.file)
         self.assertEqual(raw_dc.name, "DC transfer characteristic")
-        self.assertEqual(raw_dc.variables, ["v-sweep", "v(out)"])
+        self.assertEqual(raw_dc.variables, ["v(v-sweep)", "v(out)"])
         self.assertEqual(raw_dc.kinds, ["voltage", "voltage"])
 
         tran = testing.analysis_result(
@@ -271,9 +279,11 @@ class AnalysisResultTest(unittest.TestCase):
         self.assertEqual(raw_noise.name, "Noise Spectral Density Curves")
         self.assertFalse(raw_noise.complex)
         self.assertEqual(
-            raw_noise.variables, ["frequency", "onoise_spectrum", "inoise_spectrum"]
+            raw_noise.variables, ["frequency", "inoise_spectrum", "onoise_spectrum"]
         )
-        self.assertEqual(raw_noise.kinds, ["frequency", "voltage", "voltage"])
+        self.assertEqual(
+            raw_noise.kinds, ["frequency", "voltage-density", "voltage-density"]
+        )
 
         read_noise = Result(noise, plots=testing.plot_reader())
         np.testing.assert_array_equal(read_noise.x, freqs)
@@ -311,6 +321,97 @@ class AnalysisResultTest(unittest.TestCase):
             value_in(in_process.input_noise, "V"),
             value_in(from_subprocess.input_noise, "V"),
         )
+
+    def test_plot_metadata_matches_real_ngspice_for_every_kind(self) -> None:
+        """Holds `analysis_result`'s plot name, complex flag, vector names,
+        kinds, and order to real ngspice plots simulated on a divider for all
+        five analysis kinds (noting that synthetic `op` adds a 1-point
+        `v-sweep` vector at index 0 whereas ngspice has no separate op sweep)."""
+        netlist = testing.Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        netlist.add("VIN", testing.parts.vsource(1.5, ac=1.0), p="in", n="gnd")
+        netlist.add("R1", testing.parts.resistor(1e3), a="in", b="out")
+        netlist.add("R2", testing.parts.resistor(1e3), a="out", b="gnd")
+        bench = netlist.build("divider", [testing.ground("gnd")])
+
+        real_sims = testing.simulate_plans(
+            [
+                Simulation(analyses=(Op(),)),
+                Simulation(analyses=(Dc("VIN", 0.0, 1.0, 0.5),)),
+                Simulation(analyses=(Ac(1e3, 1e5, 2),)),
+                Simulation(analyses=(Tran(1e-9, 2e-9),)),
+                Simulation(analyses=(Noise("out", "VIN", 1e3, 1e5, 2),)),
+            ],
+            bench,
+        )
+        synthetic_analyses = [
+            testing.analysis_result(
+                ground="gnd",
+                sweep=[0.0],
+                voltages={"in": [1.5], "out": [0.75]},
+                currents={"VIN": [-0.75e-3]},
+                kind="op",
+            ),
+            testing.analysis_result(
+                ground="gnd",
+                sweep=[0.0, 0.5, 1.0],
+                voltages={"in": [0.0, 0.5, 1.0], "out": [0.0, 0.25, 0.5]},
+                currents={"VIN": [0.0, -0.25e-3, -0.5e-3]},
+                kind="dc",
+            ),
+            testing.analysis_result(
+                ground="gnd",
+                sweep=[1e3, 1e4, 1e5],
+                voltages={
+                    "in": [1.0 + 0j, 1.0 + 0j, 1.0 + 0j],
+                    "out": [0.5 + 0j, 0.5 + 0j, 0.5 + 0j],
+                },
+                currents={"VIN": [-0.5e-3 + 0j, -0.5e-3 + 0j, -0.5e-3 + 0j]},
+                kind="ac",
+            ),
+            testing.analysis_result(
+                ground="gnd",
+                sweep=[0.0, 1e-9, 2e-9],
+                voltages={"in": [1.5, 1.5, 1.5], "out": [0.75, 0.75, 0.75]},
+                currents={"VIN": [-0.75e-3, -0.75e-3, -0.75e-3]},
+                kind="tran",
+            ),
+            testing.analysis_result(
+                ground="gnd",
+                sweep=[1e3, 1e4, 1e5],
+                output_noise=[1e-9, 1e-9, 1e-9],
+                input_noise=[2e-9, 2e-9, 2e-9],
+                kind="noise",
+            ),
+        ]
+        dirs = testing.results_directories()
+        for label, real_sim, synth in zip(
+            ("op", "dc", "ac", "tran", "noise"),
+            real_sims,
+            synthetic_analyses,
+            strict=True,
+        ):
+            with self.subTest(kind=label):
+                (real_analysis,) = real_sim.analyses
+                ng_plot = session_testing.plot(
+                    dirs.results[0]
+                    / real_analysis.plot.session
+                    / real_analysis.plot.file
+                )
+                sy_plot = session_testing.plot(
+                    dirs.results[0] / synth.plot.session / synth.plot.file
+                )
+                self.assertEqual(sy_plot.name, ng_plot.name)
+                self.assertEqual(sy_plot.complex, ng_plot.complex)
+                if label == "op":
+                    # ngspice has no separate sweep vector on an op plot;
+                    # synthetic op keeps a 1-point `v-sweep` at index 0.
+                    self.assertEqual(sy_plot.variables[0], "v-sweep")
+                    self.assertEqual(sy_plot.kinds[0], "voltage")
+                    self.assertEqual(sy_plot.variables[1:], ng_plot.variables)
+                    self.assertEqual(sy_plot.kinds[1:], ng_plot.kinds)
+                else:
+                    self.assertEqual(sy_plot.variables, ng_plot.variables)
+                    self.assertEqual(sy_plot.kinds, ng_plot.kinds)
 
     def test_probe_with_dotted_net_name_is_unambiguous(self) -> None:
         """A probe key `(*inside, net)` keeps a dotted net name apart from a
@@ -450,6 +551,24 @@ class AnalysisResultTest(unittest.TestCase):
                 {"ground": "gnd", "sweep": [0.0, 1.0], "kind": "op"},
             ),
             (
+                "dc_net_collides_with_v_sweep",
+                {
+                    "ground": "gnd",
+                    "sweep": [0.0, 1.0],
+                    "voltages": {"v-sweep": [0.0, 1.0]},
+                    "kind": "dc",
+                },
+            ),
+            (
+                "dc_net_collides_with_v_sweep_case_insensitive",
+                {
+                    "ground": "gnd",
+                    "sweep": [0.0, 1.0],
+                    "voltages": {"V-SWEEP": [0.0, 1.0]},
+                    "kind": "dc",
+                },
+            ),
+            (
                 "unknown_kind",
                 {"ground": "gnd", "sweep": [0.0], "kind": "pss"},
             ),
@@ -475,12 +594,129 @@ class AnalysisResultTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     testing.analysis_result(**kwargs)
 
-        self.assertEqual(set(dirs.results[0].iterdir()), before)
+        # Arrays whose meaning would change silently (timedelta64, datetime64,
+        # masked arrays, object/string/structured arrays) are refused with an
+        # error naming the offending series.
+        unsupported_series_cases: list[tuple[str, str, dict[str, Any]]] = [
+            (
+                "timedelta64_sweep",
+                "sweep",
+                {"ground": "gnd", "sweep": np.array([1, 2], dtype="timedelta64[ns]")},
+            ),
+            (
+                "timedelta64_voltage",
+                "voltage 'out'",
+                {
+                    "ground": "gnd",
+                    "sweep": [0.0, 1.0],
+                    "voltages": {"out": np.array([1, 2], dtype="timedelta64[ns]")},
+                },
+            ),
+            (
+                "timedelta64_in_list",
+                "sweep",
+                {"ground": "gnd", "sweep": [np.timedelta64(1, "ns")]},
+            ),
+            (
+                "datetime64_sweep",
+                "sweep",
+                {
+                    "ground": "gnd",
+                    "sweep": np.array(["2026-01-01"], dtype="datetime64[D]"),
+                },
+            ),
+            (
+                "masked_array_sweep",
+                "sweep",
+                {
+                    "ground": "gnd",
+                    "sweep": np.ma.masked_array([0.0, 1.0], mask=[False, True]),
+                },
+            ),
+            (
+                "masked_array_voltage_unmasked",
+                "voltage 'out'",
+                {
+                    "ground": "gnd",
+                    "sweep": [0.0, 1.0],
+                    "voltages": {"out": np.ma.masked_array([1.0, 2.0], mask=False)},
+                },
+            ),
+            (
+                "object_array_current",
+                "current 'VIN'",
+                {
+                    "ground": "gnd",
+                    "sweep": [0.0],
+                    "currents": {"VIN": np.array([1.0], dtype=object)},
+                },
+            ),
+            (
+                "structured_array_probe",
+                "probe ('DUT', 'mid')",
+                {
+                    "ground": "gnd",
+                    "sweep": [0.0],
+                    "probes": {("DUT", "mid"): np.array([(1.0,)], dtype=[("v", "f8")])},
+                },
+            ),
+            (
+                "complex_voltage_on_tran",
+                "voltage 'out'",
+                {
+                    "ground": "gnd",
+                    "sweep": [0.0, 1.0],
+                    "voltages": {"out": np.array([1.0 + 1j, 2.0 + 0j])},
+                    "kind": "tran",
+                },
+            ),
+        ]
+        for label, expected_name, kwargs in unsupported_series_cases:
+            with self.subTest(label):
+                with self.assertRaises(ValueError) as raised:
+                    testing.analysis_result(**kwargs)
+                self.assertIn(expected_name, str(raised.exception))
 
-    def test_special_float_values_survive_bit_for_bit(self) -> None:
-        """Signed zeros, infinities, quiet NaNs with payloads, signaling NaNs
-        with payloads, and subnormals survive bit-for-bit in real and complex
-        analyses."""
+        # Invalid UTF-8 (lone surrogates) in any string field fails before
+        # publishing and leaves nothing behind in the kept directories.
+        kept_root = dirs.results[0].parent
+        before_root = set(kept_root.iterdir())
+        surrogate_cases: list[tuple[str, dict[str, Any]]] = [
+            ("surrogate_ground", {"ground": "\ud800", "sweep": [0.0]}),
+            (
+                "surrogate_voltage",
+                {"ground": "gnd", "sweep": [0.0], "voltages": {"\ud800": [1.0]}},
+            ),
+            (
+                "surrogate_current",
+                {"ground": "gnd", "sweep": [0.0], "currents": {"\ud800": [1.0]}},
+            ),
+            (
+                "surrogate_probe",
+                {
+                    "ground": "gnd",
+                    "sweep": [0.0],
+                    "probes": {("DUT", "\ud800"): [1.0]},
+                },
+            ),
+        ]
+        for label, kwargs in surrogate_cases:
+            with self.subTest(label):
+                with self.assertRaises((UnicodeEncodeError, ValueError)):
+                    testing.analysis_result(**kwargs)
+
+        self.assertEqual(set(dirs.results[0].iterdir()), before)
+        self.assertEqual(set(kept_root.iterdir()), before_root)
+
+    def test_stored_parts_survive_bit_for_bit_and_result_applies_complex_arithmetic(
+        self,
+    ) -> None:
+        """Signed zeros, infinities, quiet and signaling NaN payloads, and
+        subnormals are stored bit for bit in the Arrow plot (verified via
+        `PlotVectors.vector()`). Real plots read back those exact bits through
+        `Result`; complex plots apply `Result`'s `real + 1j * imag` arithmetic
+        identically in process and in a program subprocess (matching ngspice
+        plots)."""
         words = np.array(
             [
                 _float_bits(0.0),
@@ -518,8 +754,8 @@ class AnalysisResultTest(unittest.TestCase):
             sweep=sweep,
             voltages={"out": complex_values},
         )
-        # Verify raw vector bytes through PlotReader preserve every bit of both
-        # real and imaginary parts (including infinities and signaling NaNs).
+        # Raw vector bytes through PlotReader preserve every bit of both real
+        # and imaginary parts (including infinities and signaling NaNs).
         plot_vectors = testing.plot_reader().plot(
             complex_analysis.plot.mismatch_models,
             complex_analysis.plot.session,
@@ -531,31 +767,80 @@ class AnalysisResultTest(unittest.TestCase):
         np.testing.assert_array_equal(
             np.frombuffer(raw_im, dtype=np.uint64), imag_words
         )
-        # And Result.v matches NumPy's `real + 1j * imag` bit-for-bit on signed
-        # zeros, infinities, and quiet NaNs.
-        finite_imag_complex = np.array(
-            [
-                complex(0.0, -0.0),
-                complex(-0.0, 0.0),
-                complex(math.inf, 1.5),
-                complex(-math.inf, -2.5),
-                complex(_float_from_bits(0x7FF8_0000_0000_1234), 3.0),
-            ],
-            dtype=np.complex128,
-        )
-        ac_special = testing.analysis_result(
+
+        # Documented `Result` complex behavior (`real + 1j * imag`), matching
+        # solver plots: `complex(2.0, inf)` -> `nan+infj`, `complex(-0.0, -0.0)`
+        # loses its imaginary sign, and a real sweep `[-0.0]` becomes `[+0.0]`
+        # when another series makes the plot complex; in-process and subprocess
+        # reads match bit for bit.
+        complex_edge = testing.analysis_result(
             ground="gnd",
-            sweep=np.arange(len(finite_imag_complex), dtype=np.float64),
-            voltages={"out": finite_imag_complex},
+            sweep=[-0.0, 1.0, 2.0],
+            voltages={
+                "in": [complex(2.0, math.inf), complex(-0.0, -0.0), complex(1.0, -2.5)],
+                "out": [0.0, 0.0, 0.0],
+            },
         )
-        read_ac_special = Result(ac_special, plots=testing.plot_reader())
-        expected_ac = np.real(finite_imag_complex) + 1j * np.imag(finite_imag_complex)
-        np.testing.assert_array_equal(
-            np.ascontiguousarray(read_ac_special.v("out")).view(np.uint64),
-            np.ascontiguousarray(expected_ac).view(np.uint64),
+        # Stored parts of the sweep still hold `-0.0` and `+0.0` before Result's
+        # `real + 1j * imag` reconstruction.
+        edge_plot = testing.plot_reader().plot(
+            complex_edge.plot.mismatch_models,
+            complex_edge.plot.session,
+            complex_edge.plot.file,
+            complex_edge.plot.points,
+        )
+        sweep_re, sweep_im = edge_plot.vector(complex_edge.sweep.vector)
+        self.assertEqual(np.frombuffer(sweep_re, dtype=np.uint64)[0], _float_bits(-0.0))
+        self.assertEqual(np.frombuffer(sweep_im, dtype=np.uint64)[0], _float_bits(0.0))
+
+        read_edge = Result(complex_edge, plots=testing.plot_reader())
+        # `real + 1j * imag` turns real sweep `-0.0` into `+0.0`,
+        # `complex(2.0, inf)` into `nan+infj`, and `complex(-0.0, -0.0)` into
+        # `-0.0+0.0j`.
+        self.assertEqual(_float_bits(float(read_edge.x[0])), _float_bits(0.0))
+        got_in = read_edge.v("in")
+        self.assertTrue(math.isnan(float(np.real(got_in[0]))))
+        self.assertTrue(math.isinf(float(np.imag(got_in[0]))))
+        self.assertEqual(_float_bits(float(np.real(got_in[1]))), _float_bits(-0.0))
+        self.assertEqual(_float_bits(float(np.imag(got_in[1]))), _float_bits(0.0))
+
+        bench = _divider()
+        params = ReadingParameters(
+            inp=roles_pb2.Net(name="in"),
+            held=roles_pb2.Net(name="out"),
+        )
+        packed_state = protocol.pack(ReadingState())
+        sim = protocol_pb2.SimulationResult(analyses=[complex_edge])
+        in_proc = Reading().advance(
+            params, testing.fixture(bench), testing.results_of([sim])
+        )
+        sub_resp = testing.call(
+            _READING_PROGRAM,
+            bench,
+            protocol_pb2.Request(
+                id="advance-complex-edge",
+                parameters=protocol.pack(params),
+                fixture="fixture",
+                advance=protocol_pb2.Advance(
+                    state=preparation_pb2.WorkflowState(
+                        type_name=packed_state.type_name,
+                        payload=packed_state.payload,
+                    ),
+                    results=[sim],
+                    stage=1,
+                ),
+            ),
+        )
+        self.assertEqual(sub_resp.WhichOneof("outcome"), "done", sub_resp)
+        assert isinstance(in_proc.state, ReadingState)
+        sub_state = ReadingState.FromString(sub_resp.done.payload)
+        self.assertEqual(
+            [_float_bits(v) for v in sub_state.values],
+            [_float_bits(v) for v in in_proc.state.values],
         )
 
-        # Python list inputs preserve -0.0, +/-inf, and quiet NaN payloads.
+        # Python list inputs preserve -0.0, +/-inf, and quiet NaN payloads on
+        # real plots.
         qnan = _float_from_bits(0x7FF8_0000_0000_CAFE)
         py_reals = [0.0, -0.0, math.inf, -math.inf, qnan]
         py_analysis = testing.analysis_result(

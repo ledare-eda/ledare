@@ -206,6 +206,21 @@ class WriterExtensionTest(unittest.TestCase):
                 )
             self.assertFalse(missing.exists())
 
+    def test_existing_destination_is_refused_without_truncating(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            existing = Path(tmp) / "existing.arrow"
+            sentinel = b"mapped plot bytes must not be truncated"
+            existing.write_bytes(sentinel)
+            with self.assertRaises(FileExistsError):
+                _writer.write_plot(
+                    existing,
+                    "Operating Point",
+                    False,
+                    [("v(out)", "voltage")],
+                    [struct.pack("=d", 1.0)],
+                )
+            self.assertEqual(existing.read_bytes(), sentinel)
+
 
 if __name__ == "__main__":
     unittest.main()
