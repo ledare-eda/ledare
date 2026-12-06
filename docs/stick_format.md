@@ -1560,17 +1560,26 @@ its drain by a `strap`.
 
 Two of them that don't face each other take a via each. Two vias on one wire
 stand apart across by at least the PDK's least figures: their cuts' size and
-space, or their least pads' width and the metal's space, whichever is more. The
+space, or half of each via's least pad and the metal's space, whichever is more.
+A via's least pad is a matched device's where its own join's contact is a
+matched device's metal and the PDK gives a figure of the metal around a matched
+device's cut (see [layout.md, Checks](layout.md#checks)): the cut and that
+figure on every side, as the lowering draws it. Elsewhere it is the PDK's least
+pad. On gf180mcuD, under a wire on `m2`, two vias need 520 nm where neither join
+is a matched device's, for their via1 cuts, 730 nm where both are, pads of 260 +
+2 × 120 nm and `m1`'s space of 230 nm, and 610 nm where one is. On sky130A they
+need 400 nm either way, as its figure is of `li` around the cut below `m1`. The
 wire can't be drawn where both fail: the windows overlap by less than an
 escape's width, too little for one via, and the vias can't stand that far apart,
 too little room for two. Windows that overlap partly but stand far enough apart
 take a via each. The expansion refuses a pair in that band at both joins, with
-how far apart their vias can stand and what two vias need. Past the least
-figures, the pads that the lowering draws decide: a matched device's are larger,
-and where the lowering can't keep the one join's via or escape from the other's,
-its failure names the two joins and says the same. Put each row's contacts or
-gate straps on a track of its own instead, and join the net's two wires by its
-column:
+how far apart their vias can stand and what two vias need. These are least
+figures: the lowering may draw a larger pad, a matched device's around a via
+that the routing joins to a matched device's metal on its layer, a second cut,
+or a wider wire's. Past them, what the lowering draws decides, and where it
+can't keep the one join's via or escape from the other's, its failure names the
+two joins and says the same. Put each row's contacts or gate straps on a track
+of its own instead, and join the net's two wires by its column:
 
 ```python
 t_p := track(wire("a", gate(pmos, "a"), a_col)),
