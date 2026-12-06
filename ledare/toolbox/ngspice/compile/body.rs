@@ -6,8 +6,7 @@
 //! that ngspice reads (`body`, `Body::lines`), checked first against what
 //! ngspice reads as the deck means and against the PDK's cells and their
 //! parameters (decisions/netlists_and_simulation.md, "Ledare writes the
-//! SPICE that ngspice reads of an extracted block from the block's typed
-//! cards, ..."). A circuit holds no SPICE text:
+//! external SPICE that ngspice reads, ..."). A circuit holds no SPICE text:
 //! the netlister writes its own of the cards, and a body that it refuses
 //! fails the compile, not the runner's planning, which reads no PDK's
 //! vocabulary (ledare/sim/compile/probed.rs).
