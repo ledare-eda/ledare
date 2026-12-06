@@ -89,6 +89,9 @@ rust_library(
         "//ledare/layout:cell_rust_proto",
         "//ledare:python_format_rust",
         "//ledare/pdk:estimated_figure_rust_proto",
+        # The checks' bases, which name the part of the exceptions file that
+        # lists an item (`Section::listed`).
+        "//ledare/pdk:list_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/pdk:signoff_tool_rust_proto",
         "//ledare/signoff/drc:drc_report_rust_proto",

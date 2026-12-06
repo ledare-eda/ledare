@@ -53,7 +53,7 @@ use crate::matching::matching_lines_with_list;
 use crate::poly::poly_currents_line;
 use crate::relaxed::{G13, ROWS, g13_line, gaps_alike_line, rows_line};
 use crate::resistor_currents::resistor_currents_line;
-use crate::signoff::signoff_line;
+use crate::signoff::{Section, signoff_line};
 use crate::spec::spec_line;
 use crate::spec_held::spec_held_lines;
 use crate::symmetry::symmetry_lines;
@@ -595,6 +595,7 @@ pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String>
                                     hazard,
                                     source,
                                     guideline,
+                                    &|item| Section::listed(entry, item),
                                     report,
                                     &inputs.listed,
                                     block,

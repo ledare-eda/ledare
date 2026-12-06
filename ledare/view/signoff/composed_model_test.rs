@@ -23,7 +23,7 @@ use signoff_table::inputs::Listed;
 use signoff_table::lines::Slot;
 use signoff_table::relaxed::{g13_line, gaps_alike_line};
 use signoff_table::render::introduction;
-use signoff_table::signoff::signoff_line;
+use signoff_table::signoff::{Section, signoff_line};
 use signoff_table::symmetry::symmetry_lines;
 use signoff_table::table::process_table;
 use signoff_table::voltages::voltages_lines;
@@ -832,6 +832,7 @@ fn layout_findings_and_focus_specs_cover_every_composed_place_shape() {
             "tap_distance",
             "SkyWater's latch-up rules",
             false,
+            &|_| Section::of(false),
             &signoff_report,
             &listed,
             &blk,
@@ -1123,6 +1124,7 @@ fn composed_ratio_least_and_count_bounds_through_signoff_line() {
             "contact_coverage",
             "SkyWater's contact rules",
             true,
+            &|_| Section::of(true),
             &cc_report,
             &listed,
             &blk,
@@ -1132,6 +1134,7 @@ fn composed_ratio_least_and_count_bounds_through_signoff_line() {
             "u_shaped_diffusion",
             "GF180MCU SH.6",
             true,
+            &|_| Section::of(true),
             &u_report,
             &listed,
             &blk,
@@ -1141,6 +1144,7 @@ fn composed_ratio_least_and_count_bounds_through_signoff_line() {
             "redundant_cuts",
             "SkyWater's via rules",
             true,
+            &|_| Section::of(true),
             &rc_report,
             &listed,
             &blk,

@@ -144,7 +144,16 @@ fn block() -> Block {
 /// `hazard`'s line on `pdk` of `found`, by what `known` lists.
 fn line_of(pdk: &str, hazard: &str, found: &SignoffReport, listed: &Listed) -> Line {
     let (_, source, guideline, _) = answer(pdk, hazard);
-    signoff_line(hazard, &source, guideline, found, listed, &block()).expect("a line")
+    signoff_line(
+        hazard,
+        &source,
+        guideline,
+        &|_| Section::of(guideline),
+        found,
+        listed,
+        &block(),
+    )
+    .expect("a line")
 }
 
 fn finding(hazard: &str, item: &str, value: f64, limit: f64, unit: &str) -> SignoffFinding {
@@ -1038,6 +1047,7 @@ fn what_table_py_raises_is_refused() {
             "tap_contacts",
             "",
             false,
+            &|_| Section::of(false),
             &nought,
             &listed(&[], false, taken),
             &block()
@@ -1054,6 +1064,7 @@ fn what_table_py_raises_is_refused() {
             "tap_contacts",
             "",
             false,
+            &|_| Section::of(false),
             &nan,
             &listed(&[], false, Taken::default()),
             &block()
@@ -2238,6 +2249,7 @@ fn what_checked_it_of_any_source() {
                     hazard,
                     &w,
                     guideline,
+                    &|_| Section::of(guideline),
                     &report,
                     &listed(&[], false, Taken::default()),
                     &block(),
@@ -2335,6 +2347,7 @@ fn what_a_bound_bounds() {
                 hazard,
                 &answer(pdk, hazard).1,
                 answer(pdk, hazard).2,
+                &|_| Section::of(answer(pdk, hazard).2),
                 found,
                 &listed(&[entry.as_str()], false, Taken::default()),
                 &block(),
@@ -2448,6 +2461,7 @@ fn the_lines_of_every_double() {
                 hazard,
                 &answer(pdk, hazard).1,
                 answer(pdk, hazard).2,
+                &|_| Section::of(answer(pdk, hazard).2),
                 report,
                 &listed(&known, false, Taken::default()),
                 &block(),

@@ -102,14 +102,14 @@ class SignoffTestTest(unittest.TestCase):
         code, printed = self._test(self._entry("substrate"))
         self.assertEqual(code, 1, printed)
         self.assertIn("tap_contacts: n-well of MP: ", printed)
-        self.assertIn("which known_violations doesn't list on gf180mcuD", printed)
+        self.assertIn("which guideline_declines doesn't list on gf180mcuD", printed)
 
     def test_one_beyond_its_at_most_fails(self) -> None:
         code, printed = self._test(
             self._entry("substrate", -0.01), self._entry("n-well of MP")
         )
         self.assertEqual(code, 1, printed)
-        self.assertIn("that known_violations accepts on gf180mcuD", printed)
+        self.assertIn("that guideline_declines accepts on gf180mcuD", printed)
 
 
 if __name__ == "__main__":

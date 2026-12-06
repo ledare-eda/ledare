@@ -55,7 +55,7 @@ use signoff_table::poly::poly_currents_line;
 use signoff_table::relaxed::gaps_alike_line;
 use signoff_table::render::introduction;
 use signoff_table::resistor_currents::resistor_currents_line;
-use signoff_table::signoff::signoff_line;
+use signoff_table::signoff::{Section, signoff_line};
 use signoff_table::symmetry::symmetry_lines;
 use signoff_table::table::{process_table, process_table_with_unimplemented};
 use signoff_table::voltages::voltages_lines;
@@ -522,6 +522,7 @@ fn fixture_tap_distance_line(
         "tap_distance",
         "SkyWater's latch-up rules",
         false,
+        &|_| Section::of(false),
         &report,
         listed,
         block,
@@ -838,6 +839,7 @@ fn fixture_contact_coverage_line(
         "contact_coverage",
         "SkyWater's contact rules",
         true,
+        &|_| Section::of(true),
         &report,
         listed,
         block,
@@ -891,6 +893,7 @@ fn fixture_redundant_cuts_line(
         "redundant_cuts",
         "SkyWater's periphery rules, x.18",
         true,
+        &|_| Section::of(true),
         &report,
         listed,
         block,

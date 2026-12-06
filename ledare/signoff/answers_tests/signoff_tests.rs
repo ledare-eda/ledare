@@ -37,6 +37,16 @@ fn judged(
     report: &SignoffReport,
     extra: &[&str],
 ) -> (Result<bool, Raised>, String, Option<Vec<u8>>) {
+    judged_by(at, report, &SignoffToolConfig::default(), extra)
+}
+
+/// `judged`, with the sign-off tool's configuration `config`.
+fn judged_by(
+    at: &Path,
+    report: &SignoffReport,
+    config: &SignoffToolConfig,
+    extra: &[&str],
+) -> (Result<bool, Raised>, String, Option<Vec<u8>>) {
     let write = |name: &str, bytes: Vec<u8>| {
         std::fs::write(at.join(name), bytes).unwrap();
         format!("{} {}\n", name.replace('-', "/"), at.join(name).display())
@@ -44,7 +54,7 @@ fn judged(
     let manifest = [
         write(
             "_main-pdks-toy-signoff_tool_config.binpb",
-            SignoffToolConfig::default().encode_to_vec(),
+            config.encode_to_vec(),
         ),
         write("_main-report.binpb", report.encode_to_vec()),
     ]
@@ -242,6 +252,48 @@ fn a_listed_finding_passes() {
     let report = report_of(vec![finding("M1", true, "")], false);
     let (verdict, said, _) = judged(&at, &report, &[&listed]);
     assert_eq!(verdict, Ok(true), "{said}");
+}
+
+/// The whole report's test, which reads no PDK list, names the part of the
+/// exceptions file that lists an unlisted item by whether the tool's
+/// configuration states its hazard a guideline: `guideline_declines` of the
+/// well bias, which it states one, and `known_violations` of the tap
+/// distance, which it doesn't.
+#[test]
+fn the_whole_report_s_parts_are_the_configuration_s() {
+    let at = directory("signoff_parts");
+    let config = SignoffToolConfig {
+        well_bias: buffa::MessageField::some(signoff_rust_proto::ledare::WellBias {
+            source: "toy's rules".into(),
+            guideline: true,
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut report = report_of(vec![finding("M1", true, "")], false);
+    report.checked.push("well_bias".into());
+    report.findings.push(SignoffFinding {
+        hazard: "well_bias".into(),
+        item: "M4".into(),
+        ..Default::default()
+    });
+    let (verdict, said, _) = judged_by(&at, &report, &config, &[]);
+    assert_eq!(verdict, Ok(false), "{said}");
+    let (_, failures) = said
+        .split_once("\nThe sign-off check fails:\n")
+        .unwrap_or_else(|| panic!("{said}"));
+    assert!(
+        failures.contains(
+            "tap_distance: M1: 7.000 um, 1.17 of 6 um, which known_violations doesn't list on toy"
+        ),
+        "{said}"
+    );
+    assert!(
+        failures.contains(
+            "well_bias: M4: breaks the rule, which guideline_declines doesn't list on toy"
+        ),
+        "{said}"
+    );
 }
 
 /// The program runs the sign-off test of its `signoff` command, through its

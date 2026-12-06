@@ -12,7 +12,8 @@ use std::io::Write;
 use std::path::Path;
 
 use answers_reading::{
-    Known, apply_taken, describe_finding, estimated, signoff_problems, signoff_summary, source_line,
+    ItemSection, Known, Section, apply_taken, describe_finding, estimated, signoff_problems,
+    signoff_summary, source_line,
 };
 use listing::{Dict, Taken};
 use report_rust_proto::ledare::SignoffReport;
@@ -122,13 +123,22 @@ pub fn slice_report(report: &SignoffReport, hazard: &str) -> SignoffReport {
 /// When `config` is `Some`, the sign-off tool's configuration, prints
 /// `answers_reading::signoff_summary` (identical to `answers_reading
 /// signoff`). When `None` (a single hazard judged without it), prints that
-/// hazard's lines using `fallback_source` `(source, is_guideline)`.
+/// hazard's lines using `fallback_source` `(key, source, is_guideline)`.
+///
+/// The problems name the part of the exceptions file that lists an item as
+/// `listed` gives it of its hazard and its name, which the judge gives by the
+/// basis that the PDK's list gives the item (`Section::listed`), as the
+/// exceptions' validation reads it. Where it gives none, as the whole
+/// report's test, `answers_reading signoff`, which reads no list, a hazard's
+/// part is by whether the configuration states a guideline, which describes
+/// its source and may differ from the list's basis.
 pub fn judge_report(
     report: &mut SignoffReport,
     taken: &Taken,
     known: &Known,
     config: Option<&SignoffToolConfig>,
     fallback_source: Option<(&str, &str, bool)>,
+    listed: Option<&ItemSection<'_>>,
     out: &mut dyn Write,
 ) -> Result<Vec<String>, Raised> {
     // Each estimate's unit, of its findings', the last's where several give
@@ -188,8 +198,16 @@ pub fn judge_report(
         let unit = units.get(&found.estimate).map_or("", String::as_str);
         print(out, &estimated(found, taken, unit))?;
     }
+    let stated = |hazard: &str, _: &str| {
+        Section::of(
+            config
+                .and_then(|config| signoff_configs::signoff_answer(config, hazard))
+                .is_some_and(|answer| answer.guideline),
+        )
+    };
+    let section = listed.unwrap_or(&stated);
     let mut problems = taking;
-    problems.extend(signoff_problems(report, known).map_err(answers_raised)?);
+    problems.extend(signoff_problems(report, known, &section).map_err(answers_raised)?);
     Ok(problems)
 }
 
@@ -211,7 +229,7 @@ pub fn signoff(args: &Arguments, outputs: &Path, out: &mut dyn Write) -> Result<
         .collect();
     let known = known_of(args, &hazards)?;
     write_signoff_report(&report, &outputs.join("signoff_report.txtpb"), out)?;
-    let problems = judge_report(&mut report, &taken, &known, Some(&config), None, out)?;
+    let problems = judge_report(&mut report, &taken, &known, Some(&config), None, None, out)?;
     print_problems(out, "The sign-off check fails:", &problems)?;
     Ok(problems.is_empty())
 }

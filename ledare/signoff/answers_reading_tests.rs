@@ -218,6 +218,12 @@ fn a_rule_s_words() {
     );
 }
 
+/// The part that lists each hazard where only `redundant_cuts` and
+/// `u_shaped_diffusion` are guidelines.
+fn sections(hazard: &str, _: &str) -> Section {
+    Section::of(["redundant_cuts", "u_shaped_diffusion"].contains(&hazard))
+}
+
 fn finding(value: f64, limit: f64, ratio: f64) -> SignoffFinding {
     SignoffFinding {
         hazard: "tap_distance".into(),
@@ -293,7 +299,7 @@ fn the_sign_off_problems() {
         ("redundant_cuts", &[("V1", "w", Some(2.0))]),
     ]);
     assert_eq!(
-        signoff_problems(&report, &listed).unwrap(),
+        signoff_problems(&report, &listed, &sections).unwrap(),
         [
             "h couldn't measure the cell: r",
             "matched_cuts: no_matched_enclosures (no matched device) waives no cut, as its \
@@ -309,6 +315,136 @@ fn the_sign_off_problems() {
     );
 }
 
+/// A guideline's shortfalls are named as `guideline_declines` lists them,
+/// by the part that the PDK's list gives the item, not by its hazard's key:
+/// one that it doesn't list, one beyond its pin, and an entry that falls
+/// short of nothing; a rule's of the same report, and an item that the list
+/// gives a rule's basis in a guideline's check, as `known_violations` lists
+/// them.
+#[test]
+fn a_guideline_s_problems_name_guideline_declines() {
+    let mut breaks = finding(0.0, 0.0, 0.0);
+    breaks.hazard = "well_bias".into();
+    breaks.item = "M4".into();
+    let mut its_rule = finding(0.0, 0.0, 0.0);
+    its_rule.hazard = "well_bias".into();
+    its_rule.item = "M5".into();
+    let mut far = finding(7.23, 0.39, 18.54);
+    far.hazard = "source_tap_distance".into();
+    far.item = "M1".into();
+    let mut few = finding(30.0, 60.0, 2.0);
+    few.hazard = "tap_contacts".into();
+    few.item = "n-well of MP".into();
+    few.unit = "%".into();
+    let mut rule = finding(7.0, 6.0, 1.2);
+    rule.item = "M2".into();
+    let report = SignoffReport {
+        pdk: "gf180mcuD".into(),
+        findings: vec![breaks, its_rule, far, few, rule],
+        ..Default::default()
+    };
+    let listed = known(&[
+        ("tap_contacts", &[("n-well of MP", "w", Some(1.5))]),
+        ("well_bias", &[("M9", "w", None)]),
+    ]);
+    let section = |hazard: &str, item: &str| Section::of(hazard != "tap_distance" && item != "M5");
+    assert_eq!(
+        signoff_problems(&report, &listed, &section).unwrap(),
+        [
+            "well_bias: M4: breaks the rule, which guideline_declines doesn't list on gf180mcuD",
+            "well_bias: M5: breaks the rule, which known_violations doesn't list on gf180mcuD",
+            "source_tap_distance: M1: 7.230 um, 18.54 of 0.39 um, which guideline_declines \
+             doesn't list on gf180mcuD",
+            "tap_contacts: n-well of MP: 30.000 %, 2.00 of 60 %, beyond the 1.5 that \
+             guideline_declines accepts on gf180mcuD",
+            "tap_distance: M2: 7.000 um, 1.20 of 6 um, which known_violations doesn't list on \
+             gf180mcuD",
+            "guideline_declines lists well_bias's M9 on gf180mcuD, which doesn't fall short, or \
+             is nothing that the check measures: remove it",
+        ]
+    );
+}
+
+/// The counts that an entry pins, the stated single cuts' and a counted
+/// hazard's, are named by the part that lists their item: a stated cut's
+/// whole entry to paste, and the pin that its entry gives.
+#[test]
+fn a_pinned_count_s_entry_is_its_part_s() {
+    let mut us = finding(2.0, 0.0, 0.0);
+    us.hazard = "u_shaped_diffusion".into();
+    let report = SignoffReport {
+        pdk: "p".into(),
+        findings: vec![us],
+        stated: vec![
+            StatedSingleCuts {
+                item: "V1".into(),
+                cuts: 2,
+                ..Default::default()
+            },
+            StatedSingleCuts {
+                item: "V2".into(),
+                cuts: 1,
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let listed = known(&[
+        ("redundant_cuts", &[("V2", "w", Some(3.0))]),
+        ("u_shaped_diffusion", &[("M3", "w", Some(1.0))]),
+    ]);
+    let rules = |_: &str, _: &str| Section::KnownViolations;
+    assert_eq!(
+        signoff_problems(&report, &listed, &rules).unwrap(),
+        [
+            "redundant_cuts: V1 has 2 stated single cuts; list them with that count in the \
+             target's exceptions file: known_violation { check: \"redundant_cuts\" pdk: \"p\" \
+             target: \"<target>\" why: \"<why>\" item { name: \"V1\" at_most: 2 } }",
+            "redundant_cuts: V2 has 1 stated single cuts, not the 3.0 that its known_violation \
+             pins",
+            "u_shaped_diffusion: M3 has 2 Us, not the 1 that its known_violation pins",
+        ]
+    );
+    let declined = signoff_problems(&report, &listed, &sections).unwrap();
+    assert!(
+        declined[0].contains(
+            "; decline them with that count in the target's exceptions file: \
+             guideline_decline { check: \"redundant_cuts\""
+        ),
+        "{declined:?}"
+    );
+}
+
+/// An item's part is its own basis where the list gives one, else its
+/// check's, as the exceptions' validation reads them.
+#[test]
+fn an_item_s_part_is_its_own_basis_or_its_check_s() {
+    let mut entry = CheckEntry {
+        key: "well_bias".into(),
+        basis: CheckBasis::CHECK_BASIS_GUIDELINE.into(),
+        ..Default::default()
+    };
+    entry
+        .item_basis
+        .insert("M5".into(), CheckBasis::CHECK_BASIS_RULE.into());
+    assert_eq!(Section::listed(&entry, "M4"), Section::GuidelineDeclines);
+    assert_eq!(Section::listed(&entry, "M5"), Section::KnownViolations);
+    entry.basis = CheckBasis::CHECK_BASIS_RULE.into();
+    entry
+        .item_basis
+        .insert("M6".into(), CheckBasis::CHECK_BASIS_GUIDELINE.into());
+    assert_eq!(Section::listed(&entry, "M4"), Section::KnownViolations);
+    assert_eq!(Section::listed(&entry, "M6"), Section::GuidelineDeclines);
+    assert_eq!(
+        Section::statement(Section::GuidelineDeclines),
+        "guideline_decline"
+    );
+    assert_eq!(
+        Section::statement(Section::KnownViolations),
+        "known_violation"
+    );
+}
+
 #[test]
 fn a_counted_hazard_s_pin() {
     let mut f = finding(2.5, 0.0, 0.0);
@@ -321,6 +457,7 @@ fn a_counted_hazard_s_pin() {
         signoff_problems(
             &report,
             &known(&[("u_shaped_diffusion", &[("M3", "w", at_most)])]),
+            &sections,
         )
     };
     // Python's round, ties to the even.
@@ -347,7 +484,8 @@ fn a_counted_hazard_s_pin() {
     assert_eq!(
         signoff_problems(
             &report,
-            &known(&[("u_shaped_diffusion", &[("M3", "w", None)])])
+            &known(&[("u_shaped_diffusion", &[("M3", "w", None)])]),
+            &sections,
         )
         .unwrap_err(),
         Raised::new("OverflowError", "cannot convert float infinity to integer")
@@ -601,6 +739,7 @@ fn a_ratio_at_its_pin() {
         signoff_problems(
             &report,
             &known(&[("tap_distance", &[("M3", "w", Some(at_most))])]),
+            &sections,
         )
         .unwrap()
     };
@@ -660,7 +799,10 @@ fn an_empty_device_s_name_is_none() {
         }],
         ..Default::default()
     };
-    assert!(signoff_problems(&report, &Known::new()).unwrap()[0].contains("(no matched device)"));
+    assert!(
+        signoff_problems(&report, &Known::new(), &sections).unwrap()[0]
+            .contains("(no matched device)")
+    );
 }
 
 /// Each refusal's class and words by `python`, one case a class that the
