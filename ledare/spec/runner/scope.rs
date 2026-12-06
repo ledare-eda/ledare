@@ -139,6 +139,16 @@ impl Messages {
         };
         read(&self.pool, message, root, path)
     }
+
+    /// The paths of the elements of the list that `path` reads of `root`,
+    /// `p()` or `r()`, read whole, whatever they hold (`list`).
+    pub fn list(&self, root: &str, path: &[String]) -> Result<Vec<Vec<String>>, String> {
+        let message = match root {
+            PARAMETERS => &self.parameters,
+            _ => &self.requirements,
+        };
+        list(&self.pool, message, root, path)
+    }
 }
 
 /// The figure that `path` reads of `message`, which `root` names: a
@@ -190,6 +200,10 @@ pub struct Crossing {
     pub at: usize,
     pub slice: bool,
     pub keys: Vec<(String, String)>,
+    /// Whether it is a list of quantities or of exact lengths, which a type's
+    /// repeated quantity parameter takes whole (`list`): not a map, named
+    /// elements, nor a list of numbers or of other messages.
+    pub figures: bool,
 }
 
 impl Crossing {
@@ -203,6 +217,44 @@ impl Crossing {
         element.extend_from_slice(&path[after..]);
         element
     }
+}
+
+/// The paths of the elements of the list that `path` of `message`, which
+/// `root` names, ends at, read whole, in its order, as a type's repeated
+/// quantity parameter takes it, `plates = r().plates`: a list of quantities
+/// or of exact lengths, each element's path the one that reads it alone,
+/// `plates[0]`, whatever it holds; or why it is none, where the path ends at
+/// no such list, a map, a list of numbers or a range of a list among them,
+/// which the checker refuses, an empty one too, by its field.
+pub fn list(
+    pool: &DescriptorPool,
+    message: &DynamicMessage,
+    root: &str,
+    path: &[String],
+) -> Result<Vec<Vec<String>>, String> {
+    let named = spec_format::shown(
+        &std::iter::once(root.to_string())
+            .chain(path.iter().cloned())
+            .collect::<Vec<_>>(),
+    );
+    let none = || {
+        format!(
+            "{named} is no list of quantities or of exact lengths, which a list parameter takes whole"
+        )
+    };
+    let crossing = match walk(pool, message, root, path)? {
+        Walked::Crossed(crossing, _)
+            if crossing.figures && !crossing.slice && crossing.at + 1 == path.len() =>
+        {
+            crossing
+        }
+        _ => return Err(none()),
+    };
+    Ok(crossing
+        .keys
+        .iter()
+        .map(|(_, part)| crossing.element(path, part))
+        .collect())
 }
 
 /// The collection that `path` reads across of `message`, which `root`
@@ -303,12 +355,13 @@ fn walk(
                         at,
                         slice: false,
                         keys,
+                        figures: false,
                     },
                     named,
                 ));
             };
             parts.next();
-            named = format!("{named}[{key:?}]");
+            named = format!("{named}[{}]", spec_format::quote(key));
             let by = element
                 .field_by_name(ELEMENT_NAME)
                 .expect("a named element has a name")
@@ -360,12 +413,13 @@ fn walk(
                                     (key, part)
                                 })
                                 .collect(),
+                            figures: false,
                         },
                         named,
                     ));
                 };
                 parts.next();
-                named = format!("{named}[{key:?}]");
+                named = format!("{named}[{}]", spec_format::quote(key));
                 let entry = match set {
                     Some(Field::Map(map)) => map.get_str(key),
                     _ => None,
@@ -408,7 +462,20 @@ fn walk(
                             (position.to_string(), index_part(index))
                         })
                         .collect();
-                    return Ok(Walked::Crossed(Crossing { at, slice, keys }, named));
+                    let figures = matches!(
+                        kind,
+                        SingularKind::Message(inner)
+                            if [QUANTITY, LENGTH].contains(&pool.message(inner).full_name())
+                    );
+                    return Ok(Walked::Crossed(
+                        Crossing {
+                            at,
+                            slice,
+                            keys,
+                            figures,
+                        },
+                        named,
+                    ));
                 }
             }
             _ => {
@@ -864,6 +931,7 @@ impl Scope<'_> {
             at: 1,
             slice: false,
             keys,
+            figures: false,
         }))
     }
 }
@@ -907,6 +975,77 @@ pub fn evaluated(expression: &Expression, scope: &Scope, file: &str) -> Result<V
             .join("\n")
     })?;
     evaluate(&checked, &values).map_err(|error| placed(file, &error.at, &error.message))
+}
+
+/// The elements of the list that `expression`, of `file`, names whole, a
+/// type's repeated quantity parameter's value, `plates = r().plates`: a
+/// path of `p()` or `r()` alone, read as `list` reads one, which `scope`'s
+/// block's messages hold, each element typed and evaluated as the name
+/// `r().plates[0]` is, in a unit and of a finite value; or why it names
+/// none, at its place in the file.
+pub fn evaluated_list(
+    expression: &Expression,
+    scope: &Scope,
+    file: &str,
+) -> Result<Vec<Value>, String> {
+    let converted = spec_format::tree(expression, false).map_err(|errors| {
+        errors
+            .into_iter()
+            .map(|(at, message)| match at {
+                Some(at) => format!("{file}:{}:{}: {message}", at.line, at.column),
+                None => format!("{file}: {message}"),
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    })?;
+    let at = &converted.tree.at;
+    match &converted.tree.node {
+        quantity::evaluator::Node::Name(path)
+            if path.len() > 1 && (path[0] == PARAMETERS || path[0] == REQUIREMENTS) =>
+        {
+            let elements = scope
+                .messages
+                .list(&path[0], &path[1..])
+                .map_err(|why| placed(file, at, &why))?;
+            // Each element read, typed and evaluated before the next, so
+            // that the first that is refused is, as of a list of them.
+            elements
+                .into_iter()
+                .map(|rest| {
+                    let (value, _) = scope
+                        .messages
+                        .read(&path[0], &rest)
+                        .map_err(|why| placed(file, at, &why))?;
+                    let element: Vec<String> =
+                        std::iter::once(path[0].clone()).chain(rest).collect();
+                    let named = spec_format::shown(&element);
+                    let tree = quantity::evaluator::Expr {
+                        at: *at,
+                        node: quantity::evaluator::Node::Name(element.clone()),
+                    };
+                    let units = BTreeMap::from([(element.clone(), value.unit.clone())]);
+                    let values = BTreeMap::from([(element, value)]);
+                    let checked = check(&tree, &units).map_err(|errors| {
+                        errors
+                            .iter()
+                            .map(|error| {
+                                placed(file, &error.at, &format!("{named}: {}", error.message))
+                            })
+                            .collect::<Vec<_>>()
+                            .join("\n")
+                    })?;
+                    evaluate(&checked, &values).map_err(|error| {
+                        placed(file, &error.at, &format!("{named}: {}", error.message))
+                    })
+                })
+                .collect()
+        }
+        _ => Err(placed(
+            file,
+            at,
+            "a list parameter is a list of expressions, or a list of the block's parameters or requirements whole, as r().plates",
+        )),
+    }
 }
 
 /// `value` in `unit`, converted as `value_in` converts, which `what` names.

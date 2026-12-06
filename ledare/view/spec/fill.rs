@@ -25,15 +25,15 @@ use schematic_geometry::scene_proto::Scene;
 use simulation_rust_proto::ledare::Simulation;
 use spec_fixtures::conditions::{Condition, resolve};
 use spec_fixtures::load::{Block, Loaded, Text, loaded};
-use spec_fixtures::scope::{Scope, evaluated};
+use spec_fixtures::scope::{Scope, evaluated, evaluated_list};
 use spec_fixtures::{BlockUnderTest, compile};
 use spec_format::model::{
     self as format, Axis, ConditionOverride, Expression, FixtureUse, Formula, argument, axis,
     element, expectation, formula, measure, source,
 };
 use spec_format::{
-    CONDITION, FileDescriptorSet, LAYOUT, MeasurementType, PROCESS, Values, canonical_expression,
-    shown,
+    CONDITION, FileDescriptorSet, LAYOUT, MeasurementType, PARAMETERS, PROCESS, REQUIREMENTS,
+    Values, canonical_expression, shown,
 };
 
 use crate::fixture_view;
@@ -1475,6 +1475,69 @@ impl Filler<'_> {
         }
     }
 
+    /// The value of `name`, a type's repeated quantity parameter, where
+    /// `expression` is a list of the block's read whole, `plates =
+    /// r().plates`: every element's value, held as the planner holds them
+    /// (`evaluated_list`), else why it has none, and each element a name
+    /// that it reads by its own path, `r().plates[0]`; none where it is no
+    /// such list, which `valued` shows as it is.
+    fn whole_list(&self, name: &str, expression: &Expression) -> Option<proto::Valued> {
+        let converted = spec_format::tree(expression, false).ok()?;
+        let quantity::evaluator::Node::Name(path) = &converted.tree.node else {
+            return None;
+        };
+        let [root, rest @ ..] = path.as_slice() else {
+            return None;
+        };
+        if rest.is_empty() || (root != PARAMETERS && root != REQUIREMENTS) {
+            return None;
+        }
+        // Every element's name, whatever it holds.
+        let names = self
+            .loaded
+            .messages
+            .list(root, rest)
+            .ok()?
+            .iter()
+            .map(|element| {
+                let element: Vec<String> = std::iter::once(root.clone())
+                    .chain(element.iter().cloned())
+                    .collect();
+                self.name(&element, None, Of::Bench, &[], &mut Vec::new())
+            })
+            .collect();
+        let condition = Condition::default();
+        let value = match condition.vdd(self.pdk).and_then(|vdd| {
+            let values = Values::new(&self.loaded.bench_formulas, self.file(Of::Bench));
+            let none = BTreeMap::new();
+            let scope = self.scope_at(Of::Bench, &condition, vdd, &values, &none);
+            evaluated_list(expression, &scope, self.file(Of::Bench))
+        }) {
+            Ok(found) => proto::evaluated::Value::Fixed(Box::new(proto::Figure {
+                text: format!(
+                    "[{}]",
+                    found
+                        .iter()
+                        .map(|value| figure(value).text)
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ),
+                ..Default::default()
+            })),
+            Err(why) => proto::evaluated::Value::Unavailable(why),
+        };
+        Some(proto::Valued {
+            name: name.to_string(),
+            written: written(expression),
+            evaluated: MessageField::some(proto::Evaluated {
+                value: Some(value),
+                names,
+                ..Default::default()
+            }),
+            ..Default::default()
+        })
+    }
+
     fn fixture_use(&self, used: &FixtureUse, of: Of) -> proto::FixtureUse {
         let parameters: Vec<proto::Valued> = used
             .parameters
@@ -1535,9 +1598,9 @@ impl Filler<'_> {
                 continue;
             }
             let valued = match &given.value {
-                Some(argument::Value::Expression(expression)) => {
-                    self.valued(&given.name, expression, Of::Bench, &[])
-                }
+                Some(argument::Value::Expression(expression)) => self
+                    .whole_list(&given.name, expression)
+                    .unwrap_or_else(|| self.valued(&given.name, expression, Of::Bench, &[])),
                 Some(argument::Value::Expressions(list)) => {
                     let each: Vec<proto::Valued> = list
                         .values

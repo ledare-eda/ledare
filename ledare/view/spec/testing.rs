@@ -10,7 +10,9 @@ use crate::proto::BenchView;
 use crate::summary;
 use buffa::{Message, MessageField};
 use buffa_descriptor::DescriptorPool;
-use buffa_descriptor::reflect::{DynamicMessage, ReflectMessageMut, Value as Field};
+use buffa_descriptor::reflect::{
+    DynamicMessage, MapKey, MapValue, ReflectMessageMut, Value as Field,
+};
 use circuit_rust_proto::ledare::{Module, Package, Port, module, port};
 use pdk_rust_proto::ledare::{DeviceClass, Pdk};
 use quantity_rust_proto::ledare::Quantity;
@@ -319,6 +321,56 @@ pub(crate) fn made_of_bench(
             ("load", quantity(&pool, 1e-12, "F")),
             ("min_gain", quantity(&pool, 30.0, "dB")),
             ("high_per_supply", Field::F64(0.9)),
+            (
+                "loads",
+                Field::List(vec![
+                    quantity(&pool, 1.0, "pF"),
+                    quantity(&pool, 2e-12, "F"),
+                ]),
+            ),
+            (
+                "unbounded_loads",
+                Field::List(vec![
+                    quantity(&pool, 1.0, "pF"),
+                    quantity(&pool, f64::INFINITY, "F"),
+                ]),
+            ),
+            (
+                "unvalued_loads",
+                Field::List(vec![quantity(&pool, 1.0, "pF"), {
+                    let mut unvalued = DynamicMessage::new_by_name(pool.clone(), "ledare.Quantity")
+                        .expect("Quantity");
+                    let unit = pool
+                        .message(unvalued.message_index())
+                        .field_by_name("unit")
+                        .expect("unit");
+                    unvalued
+                        .try_set(unit, Field::String("F".to_string()))
+                        .expect("its unit");
+                    Field::Message(unvalued)
+                }]),
+            ),
+            (
+                "load_groups",
+                Field::Map(MapValue::from_entries(vec![(
+                    MapKey::String("\x07".to_string()),
+                    Field::Message({
+                        let mut group = DynamicMessage::new_by_name(
+                            pool.clone(),
+                            "ledare.bench_view_test.LoadGroup",
+                        )
+                        .expect("a group");
+                        let loads = pool
+                            .message(group.message_index())
+                            .field_by_name("loads")
+                            .expect("loads");
+                        group
+                            .try_set(loads, Field::List(vec![quantity(&pool, 3.0, "pF")]))
+                            .expect("its loads");
+                        group
+                    }),
+                )])),
+            ),
         ],
     );
     let package = circuit();

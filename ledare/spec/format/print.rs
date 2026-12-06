@@ -419,7 +419,7 @@ fn text(lines: Vec<String>) -> String {
 /// `value` as a string literal: in double quotes, with `"`, `\` and the
 /// control characters escaped, as Python's `json.dumps` writes it with
 /// `ensure_ascii=False`, as Stick's printer writes one.
-pub(crate) fn quote(value: &str) -> String {
+pub fn quote(value: &str) -> String {
     let mut out = String::with_capacity(value.len() + 2);
     out.push('"');
     for c in value.chars() {

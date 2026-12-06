@@ -900,7 +900,19 @@ fn planned_of(
     unsimulated: &[String],
 ) -> Result<BTreeMap<String, PlannedType>, Vec<String>> {
     let pool = pool();
-    let messages = messages(&pool);
+    planned_given(bench, spec, types, stages, unsimulated, &messages(&pool))
+}
+
+/// `planned_of`, of the block's messages `messages`.
+fn planned_given(
+    bench: &str,
+    spec: &str,
+    types: &[MeasurementType],
+    stages: u32,
+    unsimulated: &[String],
+    messages: &Messages,
+) -> Result<BTreeMap<String, PlannedType>, Vec<String>> {
+    let pool = pool();
     let bench = read_bench(bench).expect("the bench reads");
     let spec = read_spec(spec).expect("the spec reads");
     let block = block();
@@ -912,7 +924,7 @@ fn planned_of(
         pool,
         types,
         block: &block,
-        messages: &messages,
+        messages,
         stages,
         unsimulated,
         defers_layout: false,
@@ -2088,6 +2100,200 @@ fn a_calls_parameters_are_its_instances_evaluated() {
         get("weights"),
         Some(Field::List(vec![Field::F32(0.1), Field::F32(2.0)]))
     );
+}
+
+#[test]
+fn a_list_parameter_takes_a_list_of_the_blocks_whole() {
+    let types = [probe(false)];
+    let unsimulated: [String; 0] = [];
+    let pool = pool();
+    // The listed requirements, with the load that the follower reads.
+    let mut requirements = listed_requirements(&pool);
+    crate::plan::set(&mut requirements, "load", quantity(&pool, 1e-12, "F")).expect("the load");
+    let listed = Messages::decode(
+        pool.clone(),
+        PARAMETERS,
+        &message(&pool, PARAMETERS, vec![]).encode_to_vec(),
+        REQUIREMENTS,
+        &requirements.encode_to_vec(),
+    )
+    .expect("the messages");
+    let codes = "codes = [p().ratio, 2],";
+    assert!(BENCH.contains(codes));
+    let with = |given: &str| BENCH.replace(codes, &format!("{given}\n            {codes}"));
+    let payload = |bench: &str, messages: &Messages| {
+        let found = planned_given(bench, &spec_text(TESTS), &types, 1, &unsimulated, messages)
+            .expect("a plan");
+        let request = &found["probe"].requests.requests[0];
+        request
+            .parameters
+            .as_option()
+            .expect("its parameters")
+            .payload
+            .clone()
+    };
+    let found = payload(
+        &with("loads = r().loads,\n            widths = r().lengths,"),
+        &listed,
+    );
+    let mut parameters =
+        DynamicMessage::new_by_name(pool.clone(), "ledare.runner_test.ProbeParameters")
+            .expect("the message");
+    parameters.merge(&found).expect("the parameters");
+    let get = |name: &str| {
+        let field = parameters
+            .message_descriptor()
+            .field_by_name(name)
+            .expect("the field");
+        parameters.field_by_number(field.number()).cloned()
+    };
+    // Every element in its order, each in the unit that the file states it
+    // in, as `r().loads[0]` reads it; an exact length in whole nanometres.
+    assert_eq!(
+        get("loads"),
+        Some(Field::List(vec![
+            quantity(&pool, 1.0, "pF"),
+            quantity(&pool, 2e-12, "F"),
+            quantity(&pool, 3.0, "pF"),
+        ]))
+    );
+    assert_eq!(
+        get("widths"),
+        Some(Field::List(vec![
+            quantity(&pool, 100.0, "nm"),
+            quantity(&pool, 250.0, "nm"),
+        ]))
+    );
+    // A list that the file leaves empty is none, as `[]` is.
+    assert_eq!(
+        payload(&with("loads = r().loads,"), &messages(&pool)),
+        payload(&with("loads = [],"), &messages(&pool))
+    );
+    // What the checker refuses, the runner refuses too, at its place.
+    for (given, why) in [
+        (
+            "loads = r().named_loads,",
+            "r().named_loads is no list of quantities or of exact lengths, which a list parameter takes whole",
+        ),
+        (
+            "loads = r().loads[1:],",
+            "r().loads[1:] is no list of quantities or of exact lengths, which a list parameter takes whole",
+        ),
+        (
+            "loads = r().load,",
+            "r().load is no list of quantities or of exact lengths, which a list parameter takes whole",
+        ),
+        (
+            "loads = p().codes,",
+            "p().codes is no list of quantities or of exact lengths, which a list parameter takes whole",
+        ),
+        (
+            "loads = r().loads * 2,",
+            "a list parameter is a list of expressions, or a list of the block's parameters or requirements whole, as r().plates",
+        ),
+    ] {
+        let bench = with(given);
+        let offset = bench.find(given).expect("the case") + "loads = ".len();
+        let line = bench[..offset].matches('\n').count() + 1;
+        let column = offset - bench[..offset].rfind('\n').map_or(0, |at| at + 1) + 1;
+        let errors = planned_given(&bench, &spec_text(TESTS), &types, 1, &unsimulated, &listed)
+            .expect_err("a refusal");
+        let placed = format!(": test.bench:{line}:{column}: {why}");
+        assert!(
+            !errors.is_empty() && errors.iter().all(|error| error.ends_with(&placed)),
+            "{given}: {errors:?}, not ending {placed}"
+        );
+    }
+    // An element that isn't finite is refused, by its position, as the
+    // element written alone would be.
+    let mut infinite = message(
+        &pool,
+        REQUIREMENTS,
+        vec![(
+            "loads",
+            Field::List(vec![
+                quantity(&pool, 1.0, "pF"),
+                quantity(&pool, f64::INFINITY, "F"),
+            ]),
+        )],
+    );
+    crate::plan::set(&mut infinite, "load", quantity(&pool, 1e-12, "F")).expect("the load");
+    let infinite = Messages::decode(
+        pool.clone(),
+        PARAMETERS,
+        &message(&pool, PARAMETERS, vec![]).encode_to_vec(),
+        REQUIREMENTS,
+        &infinite.encode_to_vec(),
+    )
+    .expect("the messages");
+    // Of several that no plan takes, the first is refused, as of a list of
+    // them written out: here one not finite before one without its value.
+    let mut first = message(
+        &pool,
+        REQUIREMENTS,
+        vec![(
+            "loads",
+            Field::List(vec![
+                quantity(&pool, f64::INFINITY, "F"),
+                Field::Message(message(
+                    &pool,
+                    "ledare.Quantity",
+                    vec![("unit", Field::String("F".to_string()))],
+                )),
+            ]),
+        )],
+    );
+    crate::plan::set(&mut first, "load", quantity(&pool, 1e-12, "F")).expect("the load");
+    let first = Messages::decode(
+        pool.clone(),
+        PARAMETERS,
+        &message(&pool, PARAMETERS, vec![]).encode_to_vec(),
+        REQUIREMENTS,
+        &first.encode_to_vec(),
+    )
+    .expect("the messages");
+    let errors = planned_given(
+        &with("loads = r().loads,"),
+        &spec_text(TESTS),
+        &types,
+        1,
+        &unsimulated,
+        &first,
+    )
+    .expect_err("a refusal");
+    assert!(
+        !errors.is_empty()
+            && errors.iter().all(
+                |error| error.ends_with("r().loads[0]: the value is inf F, which isn't finite")
+            ),
+        "{errors:?}"
+    );
+    // The element written alone is refused at its place; read whole, the
+    // list's is refused at the list's, by its position.
+    for (given, why) in [
+        (
+            "loads = r().loads,",
+            "r().loads[1]: the value is inf F, which isn't finite",
+        ),
+        (
+            "loads = [r().loads[1]],",
+            "the value is inf F, which isn't finite",
+        ),
+    ] {
+        let errors = planned_given(
+            &with(given),
+            &spec_text(TESTS),
+            &types,
+            1,
+            &unsimulated,
+            &infinite,
+        )
+        .expect_err("a refusal");
+        assert!(
+            !errors.is_empty() && errors.iter().all(|error| error.ends_with(why)),
+            "{given}: {errors:?}"
+        );
+    }
 }
 
 #[test]

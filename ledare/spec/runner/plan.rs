@@ -28,7 +28,7 @@ use crate::conditions::{Condition, gradients, monte_carlo, overridden, resolve};
 use crate::hooks::fixture_of;
 use crate::lookup::{LookupCache, base_fixture_view, insert_view_probe};
 use crate::protocol;
-use crate::scope::{Messages, Scope, evaluated, value_in};
+use crate::scope::{Messages, Scope, evaluated, evaluated_list, value_in};
 use crate::testbench::built;
 
 /// The kinds of simulation that a target's checks may leave out
@@ -476,6 +476,14 @@ fn parameters(
                     numbers.push(number(field, &field_type, expression, scope, file, &each)?);
                 }
                 Field::List(numbers)
+            }
+            // A list of the block's read whole, `plates = r().plates`.
+            (FieldType::QuantityList(_), Some(argument::Value::Expression(expression))) => {
+                let mut quantities = Vec::new();
+                for found in evaluated_list(expression, scope, file)? {
+                    quantities.push(Field::Message(quantity(pool, &found)?));
+                }
+                Field::List(quantities)
             }
             (FieldType::QuantityList(_), Some(argument::Value::Expressions(expressions))) => {
                 let mut quantities = Vec::new();

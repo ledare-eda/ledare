@@ -659,12 +659,21 @@ pub enum Across {
     /// It is a measure's result's, in the value of `each(...)` or
     /// `every(...)`.
     Allowed,
+    /// It is a type's repeated quantity parameter's value, a list of the
+    /// block's quantities or exact lengths read whole, its every element in
+    /// its order (`read_list`): it crosses that list alone, at its end.
+    Whole,
 }
 
 /// What a collection that a path doesn't cross is read by, and, where
 /// `across` says, that `each(...)` or `every(...)` reads every one of, as
 /// a refusal says.
 fn read_one(named: &str, what: &str, example: &str, across: Across) -> String {
+    if across == Across::Whole {
+        return format!(
+            "{named} is {what}, which a list parameter doesn't take whole: it takes a list of quantities or of exact lengths whole, as r().plates, or a list of expressions"
+        );
+    }
     let every = if across == Across::Never {
         String::new()
     } else {
@@ -720,6 +729,24 @@ pub fn read_path(
     cross: Across,
 ) -> Result<Reading, String> {
     walk_path(pool, message, of, path, cross, false)
+}
+
+/// The unit of the elements of the list that `path` of `message`, which `of`
+/// names, ends at, read whole, as a type's repeated quantity parameter takes
+/// it, `plates = r().plates`: a list of quantities in its field's
+/// dimension, or of exact lengths in `m`'s, walked to as `read_path` walks a
+/// path, through its maps' and its named lists' elements by their keys and
+/// its lists' by their positions, with whether it is a list; where it ends
+/// at one figure, the figure's unit, and not; or why it reads neither, a map
+/// or a range of a list among them.
+pub fn read_list(
+    pool: &DescriptorPool,
+    message: &str,
+    of: &str,
+    path: &[String],
+) -> Result<(String, bool), String> {
+    let reading = walk_fields(pool, message, of, path, Across::Whole, false)?;
+    Ok((reading.unit, reading.crossed.is_some()))
 }
 
 /// The collection that `path`, a path to a bool of `message`, which `of`
@@ -819,7 +846,7 @@ fn walk_fields(
         let slice = next.and_then(|part| slice_of(part));
         if let Some(element) = named_elements(pool, found) {
             if let Some(key) = key {
-                named = format!("{named}[{key:?}]");
+                named = format!("{named}[{}]", crate::print::quote(key));
                 descriptor = element;
                 rest = &after[1..];
                 continue;
@@ -894,13 +921,16 @@ fn walk_fields(
                 });
             }
             FieldType::QuantityMap(dimension) => {
+                if cross == Across::Whole && key.is_none() {
+                    return Err(read_one(&named, "a map of quantities", "", cross));
+                }
                 if index.is_some() || slice.is_some() {
                     return Err(format!(
                         "{named} is a map, which is read by its key, a string, as {named}[\"VDD\"], and has no order of its own to read a position or a range of"
                     ));
                 }
                 if let Some(key) = key {
-                    let keyed = format!("{named}[{key:?}]");
+                    let keyed = format!("{named}[{}]", crate::print::quote(key));
                     ends(&keyed, "a quantity", &after[1..])?;
                     let unit = quantity(dimension, &named);
                     return figure(unit, crossed);
@@ -923,6 +953,10 @@ fn walk_fields(
                         "{named} is a list, which is read by its position, an integer, as {named}[0], not by a key"
                     ));
                 }
+                if cross == Across::Whole && index.is_none() {
+                    return whole(&named, slice.is_some(), after, at)
+                        .and_then(|crossed| figure(quantity(dimension, &named), crossed));
+                }
                 let remaining = if index.is_some() {
                     &after[1..]
                 } else {
@@ -939,6 +973,14 @@ fn walk_fields(
                 return figure(quantity(dimension, &named), crossed);
             }
             FieldType::MessageMap(value) => {
+                if cross == Across::Whole && key.is_none() {
+                    let what = if value == LENGTH {
+                        "a map of lengths"
+                    } else {
+                        "a map of messages"
+                    };
+                    return Err(read_one(&named, what, "", cross));
+                }
                 if index.is_some() || slice.is_some() {
                     return Err(format!(
                         "{named} is a map, which is read by its key, a string, as {named}[\"...\"], and has no order of its own to read a position or a range of"
@@ -949,7 +991,7 @@ fn walk_fields(
                     .expect("a map's values' message is its pool's");
                 match key {
                     Some(key) => {
-                        named = format!("{named}[{key:?}]");
+                        named = format!("{named}[{}]", crate::print::quote(key));
                         rest = &after[1..];
                     }
                     None => {
@@ -974,6 +1016,10 @@ fn walk_fields(
                 descriptor = pool
                     .message_by_name(&element)
                     .expect("a list's elements' message is its pool's");
+                if element == LENGTH && cross == Across::Whole && index.is_none() {
+                    return whole(&named, slice.is_some(), after, at)
+                        .and_then(|crossed| figure(Ok("m".to_string()), crossed));
+                }
                 if let Some(index) = index {
                     named = format!("{named}[{index}]");
                     rest = &after[1..];
@@ -1034,6 +1080,28 @@ fn walk_fields(
             }
         }
     }
+}
+
+/// The list `named`, of quantities or of exact lengths, whose field's part
+/// is at `at` of its path, read whole as a type's repeated quantity
+/// parameter takes it (`Across::Whole`), where its path ends at it: not a
+/// range of it, where `slice` says that the path reads one, nor anything
+/// after it, `rest`.
+fn whole(named: &str, slice: bool, rest: &[String], at: usize) -> Result<Option<Crossed>, String> {
+    if slice {
+        return Err(format!(
+            "{named} is a list, of which a list parameter takes no range: it takes a list of quantities or of exact lengths whole, its path alone, or a list of expressions"
+        ));
+    }
+    if !rest.is_empty() {
+        return Err(format!(
+            "{named} is a list of figures, which has no fields: a list parameter takes a list of quantities or of exact lengths whole, its path alone, or a list of expressions"
+        ));
+    }
+    Ok(Some(Crossed {
+        at,
+        named: named.to_string(),
+    }))
 }
 
 /// An element of a list or a map of exact lengths, read whole as a quantity

@@ -89,7 +89,7 @@ pub use geometry::{
     strip_fixture_geometry,
 };
 pub use names::keyed_read;
-pub use print::{WIDTH, canonical_expression, format, print_bench, print_spec};
+pub use print::{WIDTH, canonical_expression, format, print_bench, print_spec, quote};
 pub use read::{MOST_LENGTH, MOST_NESTING, MOST_OPERATORS, read_bench, read_spec};
 pub use roles::{
     Binds, CONTROLLED_PINS, ElementKind, ROLES, Role, SWITCH_PINS, chained_input, driver_child,
