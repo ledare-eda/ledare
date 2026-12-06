@@ -38,12 +38,8 @@
 //! - A value, of an R or a C card or of a parameter, is a number of
 //!   ledare/circuit/cards.rs's form, without a scale's suffix on an R card,
 //!   whose value ngspice reads otherwise (`4k7`), and of an R card at least
-//!   1 milliohm, Ledare's own least, at which `gmin` at a junction stays
-//!   above a rounding step of the wire's conductance, so that KLU can
-//!   factor the rounded matrix of a wire that `gmin` holds, and to which the
-//!   extraction folds what Magic leaves under it
-//!   (decisions/signoff.md, "Extraction joins the two nodes of a resistor
-//!   that Magic leaves under 1 mΩ").
+//!   1 milliohm, Magic's least, as ngspice raises a resistance below 1e-12
+//!   ohm to it.
 //! - ngspice reads names regardless of case, so no two cards' names, no two
 //!   nets or ports, and no two parameters of a card differ in case alone, and
 //!   no card's name or port is twice.
@@ -66,7 +62,7 @@ use magic_netlist::{NETLISTER, Vocabulary};
 use crate::process::Process;
 
 /// The least resistance of an R card, in ohms, and as Python's `:g` writes
-/// it: Ledare's own, the grammar's (`magic_netlist::LEAST_OHMS`).
+/// it.
 const LEAST_OHMS: f64 = 1e-3;
 const LEAST_OHMS_WRITTEN: &str = "0.001";
 
