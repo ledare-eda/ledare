@@ -8,7 +8,14 @@
 //!
 //! Parsing matches `ledare/sim/op_point.rs`'s `devices`, keeping its exact
 //! block grammar, `"no operating point"` handling, `?????????` unset-value
-//! rule, and error messages.
+//! rule, and error messages, with one intentional tightening: each block must
+//! begin with a single non-empty `device` row before any `model` or quantity
+//! row (and at most one `model` row). Empirically verified against pinned
+//! `//third_party/ngspice` (ngspice-47): wide listings wrap at 3 devices per
+//! block with a blank line and a fresh block header before every chunk, never
+//! emitting two `device` rows inside one block, so refusing a second `device`
+//! row catches malformed listings instead of silently overwriting earlier
+//! device names.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -90,10 +97,33 @@ pub fn parse_listing(text: &str) -> Result<Option<Vec<ParsedDevice>>, ConvertErr
                     if !names.is_empty() {
                         return Err(refused(at, "a second device row in a block"));
                     }
+                    if given.is_empty() {
+                        return Err(refused(at, "a device row of no device"));
+                    }
+                    if models.is_some() || !rows.is_empty() {
+                        return Err(refused(at, "device row after model or quantity rows"));
+                    }
                     names = given.iter().map(|w| (*w).to_string()).collect();
                 }
-                "model" => models = Some(given.iter().map(|w| (*w).to_string()).collect()),
+                "model" => {
+                    if names.is_empty() {
+                        return Err(refused(at, "model row before device row"));
+                    }
+                    if models.is_some() {
+                        return Err(refused(at, "a second model row in a block"));
+                    }
+                    if given.len() != names.len() {
+                        return Err(refused(at, "not a value of each of the block's devices"));
+                    }
+                    models = Some(given.iter().map(|w| (*w).to_string()).collect());
+                }
                 quantity => {
+                    if names.is_empty() {
+                        return Err(refused(at, "quantity row before device row"));
+                    }
+                    if given.len() != names.len() {
+                        return Err(refused(at, "not a value of each of the block's devices"));
+                    }
                     let values = given
                         .iter()
                         .map(|w| {
@@ -108,9 +138,6 @@ pub fn parse_listing(text: &str) -> Result<Option<Vec<ParsedDevice>>, ConvertErr
                         .collect::<Result<Vec<_>, _>>()?;
                     rows.push((quantity.to_string(), values));
                 }
-            }
-            if given.len() != names.len() && *name != "device" {
-                return Err(refused(at, "not a value of each of the block's devices"));
             }
             at += 1;
         }

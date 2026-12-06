@@ -696,15 +696,18 @@ impl DeckModel {
 /// Returns ngspice-47's raw-file vector name for a saved voltage node.
 ///
 /// Empirically verified against pinned `//third_party/ngspice` (ngspice-47):
-/// - Top-level `time`, `frequency`, and `temp-sweep` are always written bare;
-///   `i-sweep` is written `i(i-sweep)`.
+/// - Top-level `time` and `frequency` are always written bare. (Ledare net
+///   names match `[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)*` and cannot contain
+///   `-`, so ngspice's `i-sweep` and `temp-sweep` cannot collide with a net.)
 /// - Top-level nets whose lower-case name begins with `onoise` or `inoise` are
 ///   written bare (`onoise_total`, `notype`) in plots executed BEFORE any
-///   `noise` command in the session, and wrapped as `v(onoise_total)`
-///   (`voltage`) in plots executed AFTER a `noise` command (such as the
-///   post-analysis `capture` operating point). If plots of the same `role` run
-///   both before and after `noise`, no single bijective role table can map
-///   both names to one identity, so compilation refuses the deck cleanly.
+///   `noise` command creates a `noise2` integrated-totals plot (which exists
+///   because `deck.rs` saves `onoise_total` and `inoise_total`), and wrapped
+///   as `v(onoise_total)` (`voltage`) in plots executed AFTER that `noise`
+///   command (such as the post-analysis `capture` operating point). If plots
+///   of the same `role` run both before and after `noise`, no single bijective
+///   role table can map both names to one identity, so compilation refuses the
+///   deck cleanly.
 /// - Every subcircuit node (`xdut.onoise_total`, etc.) and every other
 ///   top-level node is always written `v(<inner_lower>)`.
 fn ngspice_voltage_vector_name(
@@ -715,11 +718,8 @@ fn ngspice_voltage_vector_name(
     saw_after_noise: bool,
 ) -> Result<String, String> {
     if is_top_level {
-        if inner_lower == "time" || inner_lower == "frequency" || inner_lower == "temp-sweep" {
+        if inner_lower == "time" || inner_lower == "frequency" {
             return Ok(inner_lower.to_string());
-        }
-        if inner_lower == "i-sweep" {
-            return Ok("i(i-sweep)".to_string());
         }
         if inner_lower.starts_with("onoise") || inner_lower.starts_with("inoise") {
             if saw_before_noise && saw_after_noise {

@@ -16,8 +16,8 @@ use batch_compile::{PdkConfig, SET_MISMATCH, SET_ORDINARY, compile_stage, write_
 use buffa::{EnumValue, Inline, Message, MessageField, UnknownField, UnknownFieldData};
 use circuit_rust_proto::ledare::{
     Cards, Connection, CurrentSource, Device, IdealCapacitor, IdealInductor, IdealResistor,
-    Instance, Module, Mosfet, Netlist, Package, PdkDiode, PdkResistor, Polarity, Port, SourceValue,
-    Vccs, Vcvs, VoltageSource, cards, device, module, port,
+    Instance, Module, Mosfet, Netlist, Package, PdkCapacitor, PdkDiode, PdkResistor, Polarity,
+    Port, SourceValue, Vccs, Vcvs, VoltageSource, cards, device, module, port,
 };
 use compile_rust_proto::ledare::sim::{
     Ac, Analysis, Annotated, Condition, Dc, Drive, Estimate, Fixture, Gradient, Noise, Place,
@@ -33,18 +33,21 @@ use pdk_rust_proto::ledare::{
     DeviceClass, DiodeClass, DiodeSpice, MosfetCell, Pdk, ResistorClass, ResistorNoise,
     SourceDrain, SpiceGeometry,
 };
-use preparation_proto::ledare::spec::{Preparation, PreparedInvocation, PreparedSession};
+use pool_gate_resolve::{Cells as GateCells, Deck as GateDeck, Role as GateRole};
+use preparation_proto::ledare::spec::{
+    Preparation, PreparedInvocation, PreparedSession, StressedSession,
+};
 use prost::Message as ProstMessage;
+use protocol_rust_proto::ledare::measurements::{
+    CompileCall, CompileInputs, Planned, Response as ProtocolResponse,
+    Responses as ProtocolResponses, response as protocol_response,
+};
 use quantity_rust_proto::ledare::Quantity;
 use request_rust_proto::ledare::toolbox::ngspice::{
     SessionRequest as NgspiceSessionRequest, output as ngspice_output,
 };
 use session_proto::ledare::sim::SessionRequest as LegacyProstRequest;
-use sim_compile::adapt;
 use sim_compile::deck;
-use sim_compile::process::Process;
-use sim_compile::readback;
-use sim_compile::spice_writer::SpiceCache;
 use sim_names::Role;
 use simulation_rust_proto::ledare::{
     Corner, PassiveCorner, Simulation as SimulatorConfig, StressSubcircuits, simulation,
@@ -123,44 +126,62 @@ impl RealPdk {
         }
     }
 
+    fn cap_cell(self) -> &'static str {
+        match self {
+            RealPdk::Sky130A => "sky130_fd_pr__cap_mim_m3_1",
+            RealPdk::Gf180McuD => "cap_mim_2f0fF",
+        }
+    }
+
+    fn extracted_cap_cell(self) -> &'static str {
+        match self {
+            RealPdk::Sky130A => "sky130_fd_pr__cap_mim_m3_1",
+            RealPdk::Gf180McuD => "cap_mim_2f0_m4m5_noshield",
+        }
+    }
+
     fn has_read_back(self) -> bool {
         matches!(self, RealPdk::Gf180McuD)
     }
 
-    fn load_config(self) -> PdkConfig {
-        let (pdk_env, sim_env, cd_env, facts_env) = match self {
+    fn file_paths(self) -> (PathBuf, PathBuf, PathBuf, PathBuf, Vec<PathBuf>) {
+        match self {
             RealPdk::Sky130A => (
-                "SKY130A_PDK",
-                "SKY130A_SIMULATION",
-                "SKY130A_CELL_DEVICES",
-                "SKY130A_FACTS",
+                rlocation("SKY130A_PDK"),
+                rlocation("SKY130A_SIMULATION"),
+                rlocation("SKY130A_CELL_DEVICES"),
+                rlocation("SKY130A_FACTS"),
+                Vec::new(),
             ),
             RealPdk::Gf180McuD => (
-                "GF180MCUD_PDK",
-                "GF180MCUD_SIMULATION",
-                "GF180MCUD_CELL_DEVICES",
-                "GF180MCUD_FACTS",
+                rlocation("GF180MCUD_PDK"),
+                rlocation("GF180MCUD_SIMULATION"),
+                rlocation("GF180MCUD_CELL_DEVICES"),
+                rlocation("GF180MCUD_FACTS"),
+                vec![
+                    rlocation("GF180MCUD_STRESS_COEFFS"),
+                    rlocation("GF180MCUD_RES_MISMATCH"),
+                ],
             ),
-        };
-        let pdk = build_decode::decode::<Pdk>(&fs::read(rlocation(pdk_env)).expect("read pdk"))
+        }
+    }
+
+    fn load_config(self) -> PdkConfig {
+        let (pdk_path, sim_path, cd_path, facts_path, est_paths) = self.file_paths();
+        let pdk = build_decode::decode::<Pdk>(&fs::read(&pdk_path).expect("read pdk"))
             .expect("decode pdk");
-        let simulation = build_decode::decode::<SimulatorConfig>(
-            &fs::read(rlocation(sim_env)).expect("read sim"),
-        )
-        .expect("decode sim");
-        let cell_devices =
-            deck::load_cell_devices(&fs::read(rlocation(cd_env)).expect("read cell_devices"))
-                .expect("decode cell_devices");
-        let facts = build_decode::decode::<SimulatorFacts>(
-            &fs::read(rlocation(facts_env)).expect("read facts"),
-        )
-        .expect("decode facts");
+        let simulation =
+            build_decode::decode::<SimulatorConfig>(&fs::read(&sim_path).expect("read sim"))
+                .expect("decode sim");
+        let cell_devices = deck::load_cell_devices(&fs::read(&cd_path).expect("read cell_devices"))
+            .expect("decode cell_devices");
+        let facts =
+            build_decode::decode::<SimulatorFacts>(&fs::read(&facts_path).expect("read facts"))
+                .expect("decode facts");
         let mut estimates = Vec::new();
-        if matches!(self, RealPdk::Gf180McuD) {
-            for env in ["GF180MCUD_STRESS_COEFFS", "GF180MCUD_RES_MISMATCH"] {
-                let bytes = fs::read(rlocation(env)).expect("read estimate");
-                estimates.push(estimates::parsed(&pdk.name, &bytes).expect("parse estimate"));
-            }
+        for path in est_paths {
+            let bytes = fs::read(&path).expect("read estimate");
+            estimates.push(estimates::parsed(&pdk.name, &bytes).expect("parse estimate"));
         }
         PdkConfig {
             pdk,
@@ -169,6 +190,31 @@ impl RealPdk {
             facts: Some(facts),
             estimates,
         }
+    }
+
+    fn gate_cells(self) -> GateCells {
+        let config = self.load_config();
+        let mut cells = GateCells::default();
+        for (cell, devs) in &config.cell_devices {
+            cells.add_devices(cell, devs).expect("gate add_devices");
+        }
+        for dc in &config.pdk.device_classes {
+            cells.add_class(&dc.nmos.cell, "mosfet").expect("nmos");
+            cells.add_class(&dc.pmos.cell, "mosfet").expect("pmos");
+        }
+        for rc in &config.pdk.resistor_classes {
+            cells.add_class(&rc.cell, "resistor").expect("res");
+        }
+        for cc in &config.pdk.capacitor_classes {
+            cells.add_class(&cc.cell, "capacitor").expect("cap");
+            cells
+                .add_class(&cc.extracted_cell, "capacitor")
+                .expect("ext cap");
+        }
+        for dc in &config.pdk.diode_classes {
+            cells.add_class(&dc.cell, "diode").expect("diode");
+        }
+        cells
     }
 }
 
@@ -304,6 +350,23 @@ fn pdk_diode_dev(name: &str, anode: &str, cathode: &str, cell: &str) -> Device {
     }
 }
 
+fn pdk_capacitor_dev(name: &str, a: &str, b: &str, cell: &str) -> Device {
+    Device {
+        name: name.to_string(),
+        kind: Some(device::Kind::PdkCapacitor(Box::new(PdkCapacitor {
+            a: a.to_string(),
+            b: b.to_string(),
+            device_class: "mim".to_string(),
+            cell: cell.to_string(),
+            width_nm: 5000,
+            length_nm: 5000,
+            multiplier: 1,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
 fn ideal_res(name: &str, a: &str, b: &str, ohms: f64) -> Device {
     Device {
         name: name.to_string(),
@@ -362,6 +425,7 @@ fn rich_schematic_fixture(pdk: RealPdk, with_gradient_places: bool) -> Fixture {
                     2,
                 ),
                 pdk_resistor_dev("RP1", "vdd", "mid", "vss", pdk.resistor_cell()),
+                pdk_capacitor_dev("CMIM", "mid", "vss", pdk.cap_cell()),
                 pdk_diode_dev("D1", "vss", "mid", pdk.diode_cell()),
                 ideal_res("RLOAD", "mid", "out", 1e3),
             ],
@@ -565,6 +629,78 @@ fn extracted_fixture(pdk: RealPdk, stress_scale: Option<f64>, unit_device_label:
         ],
     };
 
+    let cap_params: Vec<cards::Parameter> = match pdk {
+        RealPdk::Sky130A => vec![
+            cards::Parameter {
+                name: "w".to_string(),
+                value: "5".to_string(),
+                ..Default::default()
+            },
+            cards::Parameter {
+                name: "l".to_string(),
+                value: "5".to_string(),
+                ..Default::default()
+            },
+        ],
+        RealPdk::Gf180McuD => vec![
+            cards::Parameter {
+                name: "c_width".to_string(),
+                value: "5u".to_string(),
+                ..Default::default()
+            },
+            cards::Parameter {
+                name: "c_length".to_string(),
+                value: "5u".to_string(),
+                ..Default::default()
+            },
+        ],
+    };
+
+    let diode_card = match pdk {
+        RealPdk::Sky130A => cards::Card {
+            name: "XD1".to_string(),
+            element: Some(cards::card::Element::Device(Box::new(cards::Device {
+                cell: pdk.diode_cell().to_string(),
+                nets: vec!["vss".to_string(), "XX1.mid".to_string()],
+                parameters: vec![
+                    cards::Parameter {
+                        name: "area".to_string(),
+                        value: "1".to_string(),
+                        ..Default::default()
+                    },
+                    cards::Parameter {
+                        name: "perim".to_string(),
+                        value: "4".to_string(),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        },
+        RealPdk::Gf180McuD => cards::Card {
+            name: "DD1".to_string(),
+            element: Some(cards::card::Element::Device(Box::new(cards::Device {
+                cell: pdk.diode_cell().to_string(),
+                nets: vec!["vss".to_string(), "XX1.mid".to_string()],
+                parameters: vec![
+                    cards::Parameter {
+                        name: "area".to_string(),
+                        value: "1p".to_string(),
+                        ..Default::default()
+                    },
+                    cards::Parameter {
+                        name: "pj".to_string(),
+                        value: "4u".to_string(),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        },
+    };
+
     let dut_cards = Cards {
         cards: vec![
             cards::Card {
@@ -596,6 +732,17 @@ fn extracted_fixture(pdk: RealPdk, stress_scale: Option<f64>, unit_device_label:
                 }))),
                 ..Default::default()
             },
+            cards::Card {
+                name: "X2".to_string(),
+                element: Some(cards::card::Element::Device(Box::new(cards::Device {
+                    cell: pdk.extracted_cap_cell().to_string(),
+                    nets: vec!["out".to_string(), "vss".to_string()],
+                    parameters: cap_params,
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            diode_card,
             // Parasitic R and C cards (must not appear in ListedDevice; wire
             // node XX1.mid.n0 must not appear in Bindings.part_nets).
             cards::Card {
@@ -770,6 +917,13 @@ fn extracted_fixture(pdk: RealPdk, stress_scale: Option<f64>, unit_device_label:
                         index: 0,
                         ..Default::default()
                     },
+                    Unit {
+                        instance: "X2".to_string(),
+                        device: "X1.CMIM".to_string(),
+                        cell: pdk.cap_cell().to_string(),
+                        index: 0,
+                        ..Default::default()
+                    },
                 ],
                 ..Default::default()
             }),
@@ -785,258 +939,1159 @@ fn extracted_fixture(pdk: RealPdk, stress_scale: Option<f64>, unit_device_label:
     }
 }
 
-type LegacyPipelineOutput = (
-    BTreeMap<String, LegacyProstRequest>,
-    BTreeMap<String, LegacyProstRequest>,
-    BTreeMap<String, BTreeSet<String>>,
-    Preparation,
-);
+/// Builds a metered testbench matching `signoff_measure::transform::metered`
+/// (hot carriers, channels, and electromigration): top-level `METERED0` NMOS,
+/// `METERED1` PMOS, and `METERED2` PDK resistor beside 0 V `VMETERED<k>_<pin>`
+/// sources and dotted top-level net `"DUT.X1.mid"`.
+fn metered_fixture(pdk: RealPdk) -> Fixture {
+    let tb = Module {
+        name: "metered_000000000000".to_string(),
+        kind: EnumValue::Known(module::Kind::TESTBENCH),
+        ports: vec![port_inout("gnd", port::Role::GROUND)],
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: vec![
+                "gnd".to_string(),
+                "vdd".to_string(),
+                "inp".to_string(),
+                "out".to_string(),
+                "DUT.X1.mid".to_string(),
+                "metered0_d".to_string(),
+                "metered0_g".to_string(),
+                "metered0_s".to_string(),
+                "metered0_b".to_string(),
+                "metered1_d".to_string(),
+                "metered1_g".to_string(),
+                "metered1_s".to_string(),
+                "metered1_b".to_string(),
+                "metered2_a".to_string(),
+                "metered2_b".to_string(),
+                "metered2_sub".to_string(),
+            ],
+            devices: vec![
+                vsource("VDD", "vdd", "gnd", 1.8, 0.0),
+                vsource("VIN", "inp", "gnd", 0.9, 1.0),
+                vsource("VMETERED0_d", "DUT.X1.mid", "metered0_d", 0.0, 0.0),
+                vsource("VMETERED0_g", "inp", "metered0_g", 0.0, 0.0),
+                vsource("VMETERED0_s", "gnd", "metered0_s", 0.0, 0.0),
+                vsource("VMETERED0_b", "gnd", "metered0_b", 0.0, 0.0),
+                mosfet_dev(
+                    "METERED0",
+                    "metered0_d",
+                    "metered0_g",
+                    "metered0_s",
+                    "metered0_b",
+                    Polarity::NMOS,
+                    pdk.nmos_cell(),
+                    1,
+                ),
+                vsource("VMETERED1_d", "out", "metered1_d", 0.0, 0.0),
+                vsource("VMETERED1_g", "DUT.X1.mid", "metered1_g", 0.0, 0.0),
+                vsource("VMETERED1_s", "vdd", "metered1_s", 0.0, 0.0),
+                vsource("VMETERED1_b", "vdd", "metered1_b", 0.0, 0.0),
+                mosfet_dev(
+                    "METERED1",
+                    "metered1_d",
+                    "metered1_g",
+                    "metered1_s",
+                    "metered1_b",
+                    Polarity::PMOS,
+                    pdk.pmos_cell(),
+                    1,
+                ),
+                vsource("VMETERED2_a", "vdd", "metered2_a", 0.0, 0.0),
+                vsource("VMETERED2_b", "DUT.X1.mid", "metered2_b", 0.0, 0.0),
+                vsource("VMETERED2_sub", "gnd", "metered2_sub", 0.0, 0.0),
+                pdk_resistor_dev(
+                    "METERED2",
+                    "metered2_a",
+                    "metered2_b",
+                    "metered2_sub",
+                    pdk.resistor_cell(),
+                ),
+                ideal_res("RLOAD", "out", "gnd", 1e3),
+            ],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    Fixture {
+        testbench: MessageField::some(Package {
+            top: "metered_000000000000".to_string(),
+            modules: vec![tb],
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
 
-/// Runs the legacy `sim_compile` + `preparation_merge::merge` pipeline on a
-/// `StageSimulations` (with `StageSimulations.estimates` converted to legacy
-/// `Condition.estimated` and `Kept` converted to `device_currents = true`),
-/// returning `(merged_ordinary_sessions, merged_mismatch_sessions, raw_markers)`.
-fn run_legacy_pipeline(config: &PdkConfig, stage_sims: &StageSimulations) -> LegacyPipelineOutput {
-    let process = Process::new(config.pdk.clone(), config.simulation.clone());
+/// Builds a held-devices testbench matching `signoff_measure::transform::held_devices`
+/// (electromigration): top-level `D0` NMOS, `D1` PDK resistor, and `D2` PDK
+/// diode held at fixed terminal voltages by `V<k>_<pin>` DC voltage sources.
+fn held_devices_fixture(pdk: RealPdk) -> Fixture {
+    let tb = Module {
+        name: "currents_000000000000".to_string(),
+        kind: EnumValue::Known(module::Kind::TESTBENCH),
+        ports: vec![port_inout("gnd", port::Role::GROUND)],
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: vec![
+                "gnd".to_string(),
+                "n0_d".to_string(),
+                "n0_g".to_string(),
+                "n0_s".to_string(),
+                "n0_b".to_string(),
+                "n1_a".to_string(),
+                "n1_b".to_string(),
+                "n1_sub".to_string(),
+                "n2_a".to_string(),
+                "n2_c".to_string(),
+            ],
+            devices: vec![
+                vsource("V0_d", "n0_d", "gnd", 0.9, 0.0),
+                vsource("V0_g", "n0_g", "gnd", 0.7, 0.0),
+                vsource("V0_s", "n0_s", "gnd", 0.0, 0.0),
+                vsource("V0_b", "n0_b", "gnd", 0.0, 0.0),
+                mosfet_dev(
+                    "D0",
+                    "n0_d",
+                    "n0_g",
+                    "n0_s",
+                    "n0_b",
+                    Polarity::NMOS,
+                    pdk.nmos_cell(),
+                    1,
+                ),
+                vsource("V1_a", "n1_a", "gnd", 1.8, 0.0),
+                vsource("V1_b", "n1_b", "gnd", 0.9, 0.0),
+                vsource("V1_sub", "n1_sub", "gnd", 0.0, 0.0),
+                pdk_resistor_dev("D1", "n1_a", "n1_b", "n1_sub", pdk.resistor_cell()),
+                vsource("V2_a", "n2_a", "gnd", 0.0, 0.0),
+                vsource("V2_c", "n2_c", "gnd", 0.9, 0.0),
+                pdk_diode_dev("D2", "n2_a", "n2_c", pdk.diode_cell()),
+            ],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    Fixture {
+        testbench: MessageField::some(Package {
+            top: "currents_000000000000".to_string(),
+            modules: vec![tb],
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
+/// Builds a passive MIM capacitor AC symmetry bench on `pdk` (two matched
+/// `PdkCapacitor` units driven by an AC voltage source).
+fn symmetry_cap_ac_fixture(pdk: RealPdk) -> Fixture {
+    let tb = Module {
+        name: "sym_cap_000000000000".to_string(),
+        kind: EnumValue::Known(module::Kind::TESTBENCH),
+        ports: vec![port_inout("gnd", port::Role::GROUND)],
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: vec!["gnd".to_string(), "exc".to_string()],
+            devices: vec![
+                vsource("V1", "exc", "gnd", 0.0, 1.0),
+                pdk_capacitor_dev("C1", "exc", "gnd", pdk.cap_cell()),
+                pdk_capacitor_dev("C2", "exc", "gnd", pdk.cap_cell()),
+            ],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    Fixture {
+        testbench: MessageField::some(Package {
+            top: "sym_cap_000000000000".to_string(),
+            modules: vec![tb],
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
+#[derive(Clone)]
+struct SimCase {
+    invocation: String,
+    position: u32,
+    fixture: usize,
+    condition: Condition,
+    simulation: Simulation,
+    kept: Vec<Kept>,
+    estimates: Vec<u32>,
+}
+
+#[derive(Clone)]
+struct StageCase {
+    fixtures: Vec<Fixture>,
+    estimates: Vec<TakenEstimate>,
+    simulations: Vec<SimCase>,
+}
+
+struct CompiledStageSnap {
+    compiled: Compiled,
+    next_state: CompileState,
+    requests: BTreeMap<String, BTreeMap<String, NgspiceSessionRequest>>,
+    plots: BTreeMap<String, BTreeSet<String>>,
+}
+
+fn gate_role_of(role: &str) -> GateRole {
+    match role {
+        "op" => GateRole::Op,
+        "dc" => GateRole::Dc,
+        "ac" => GateRole::Ac,
+        "tran" => GateRole::Tran,
+        "noise" => GateRole::Noise,
+        "noise_totals" => GateRole::NoiseTotals,
+        "capture" => GateRole::Capture,
+        other => panic!("unexpected plot role {other:?}"),
+    }
+}
+
+/// Cross-checks every vector `Table` entry and every `ListedDevice` of `req`
+/// against both `ngspice_convert` validators and Step 6's independent resolver
+/// (`//ledare/spec/gate:resolve`, `pool_gate_resolve::Deck`).
+fn assert_request_matches_gate_resolver(
+    req: &NgspiceSessionRequest,
+    gate_cells: &GateCells,
+    context: &str,
+) {
+    let gate_deck = GateDeck::parse(&req.deck)
+        .unwrap_or_else(|err| panic!("{context}: pool_gate_resolve::Deck::parse failed: {err}"));
+
+    let mut roles_checked = BTreeSet::new();
+    for out in &req.outputs {
+        if out.kind.as_known() == Some(ngspice_output::Kind::PLOT) {
+            let table = &req.tables[out.table as usize];
+            CompiledTable::from_proto(&out.role, table)
+                .unwrap_or_else(|err| panic!("{context}: CompiledTable invalid: {err}"));
+            if roles_checked.insert(out.role.clone()) {
+                let gate_role = gate_role_of(&out.role);
+                for named in &table.vectors {
+                    let vec_proto = named.vector.as_option().expect("Named.vector");
+                    let resolved = gate_deck
+                        .vector(gate_cells, gate_role, &named.ngspice)
+                        .unwrap_or_else(|err| {
+                            panic!(
+                                "{context}: pool_gate_resolve refused vector {:?} in role {}: {err}",
+                                named.ngspice, out.role
+                            )
+                        });
+                    assert_eq!(
+                        vec_proto.quantity, resolved.identity.quantity,
+                        "{context}: quantity mismatch for {:?} in role {}",
+                        named.ngspice, out.role
+                    );
+                    assert_eq!(
+                        vec_proto.path, resolved.identity.path,
+                        "{context}: path mismatch for {:?} in role {}",
+                        named.ngspice, out.role
+                    );
+                    assert_eq!(
+                        vec_proto.kind, resolved.kind,
+                        "{context}: kind mismatch for {:?} in role {}",
+                        named.ngspice, out.role
+                    );
+                    assert_eq!(
+                        vec_proto.unit,
+                        pool_gate_resolve::unit(resolved.kind),
+                        "{context}: unit mismatch for {:?} in role {}",
+                        named.ngspice,
+                        out.role
+                    );
+                }
+            }
+        }
+    }
+    assert_eq!(
+        roles_checked.len(),
+        req.tables.len(),
+        "{context}: every table must be referenced by a PLOT output"
+    );
+
+    DeviceTable::from_proto(&req.devices)
+        .unwrap_or_else(|err| panic!("{context}: DeviceTable invalid: {err}"));
+    for listed in &req.devices {
+        let card = gate_deck
+            .device(gate_cells, &listed.ngspice)
+            .unwrap_or_else(|err| {
+                panic!(
+                    "{context}: pool_gate_resolve refused device {:?}: {err}",
+                    listed.ngspice
+                )
+            });
+        assert_eq!(
+            listed.card, card.card,
+            "{context}: card mismatch for device {:?}",
+            listed.ngspice
+        );
+        assert_eq!(
+            listed.piece, card.piece,
+            "{context}: piece mismatch for device {:?}",
+            listed.ngspice
+        );
+        assert_eq!(
+            listed.device_class, card.device_class,
+            "{context}: device_class mismatch for device {:?}",
+            listed.ngspice
+        );
+    }
+}
+
+fn read_request_dir<M: Default>(dir: &Path, decode_fn: impl Fn(&[u8]) -> M) -> BTreeMap<String, M> {
+    let mut out = BTreeMap::new();
+    for entry in fs::read_dir(dir).expect("read_dir") {
+        let path = entry.expect("entry").path();
+        if path.extension().and_then(|e| e.to_str()) != Some("binpb") {
+            continue;
+        }
+        let stem = path.file_stem().unwrap().to_string_lossy().into_owned();
+        let bytes = fs::read(&path).expect("read request");
+        out.insert(stem, decode_fn(&bytes));
+    }
+    out
+}
+
+fn read_plot_markers_dir(dir: &Path) -> BTreeMap<String, BTreeSet<String>> {
+    let mut markers = BTreeMap::new();
+    for entry in fs::read_dir(dir).expect("read plots dir") {
+        let path = entry.expect("entry").path();
+        if path.is_dir() {
+            let session = path.file_name().unwrap().to_string_lossy().into_owned();
+            let files: BTreeSet<String> = fs::read_dir(&path)
+                .expect("read session plots")
+                .map(|e| e.expect("e").file_name().to_string_lossy().into_owned())
+                .collect();
+            markers.insert(session, files);
+        }
+    }
+    markers
+}
+
+/// Runs both the legacy binary pipeline (`compile_rust` + `preparation_merge`)
+/// and the new batch binary (`ngspice_compile`) across a multi-stage sequence
+/// of neutral [`StageCase`] inputs, asserting full equivalence of:
+/// - the entire `Compiled` index (member keys, sets, stages/reuse, session
+///   grouping, member ranks/order, seeds, `Outputs` `m<k>_` prefixes,
+///   `Located` seeds/estimates/added, `Member.netlisted` vs `StressedSession`,
+///   and `Member.whole`/`Member.records` vs `read_back` and
+///   `CombinedSession.shared_outputs`),
+/// - every fresh session's byte-for-byte `deck`, `spiceinit`, `outputs` names
+///   and order, and `.raw` -> `.arrow` plot markers, and
+/// - every vector `Table` entry and `ListedDevice` against Step 6's
+///   independent resolver (`pool_gate_resolve::Deck`).
+fn assert_stages_equivalent_via_binaries(
+    pdk: RealPdk,
+    stages: &[StageCase],
+) -> Vec<CompiledStageSnap> {
+    let config = pdk.load_config();
+    let gate_cells = pdk.gate_cells();
+    let (pdk_path, sim_path, cd_path, facts_path, est_paths) = pdk.file_paths();
+    let compile_rust_bin = rlocation("COMPILE_RUST_BIN");
+    let merge_bin = rlocation("MERGE_BIN");
+    let ngspice_compile_bin = rlocation("NGSPICE_COMPILE_BIN");
+
     let mismatch_parts: HashMap<&str, &EstimatePart> = config
         .estimates
         .iter()
         .map(|p| (p.name.as_str(), p))
         .collect();
-    let dealt_by_idx: Vec<Estimate> = stage_sims
-        .estimates
-        .iter()
-        .map(|taken| {
-            let part = mismatch_parts[taken.name.as_str()];
-            let mut declined = BTreeSet::new();
-            let mut overrides = BTreeMap::new();
-            if taken.declined {
-                declined.insert(taken.name.clone());
-            } else if let Some(fig) = taken.figure.as_option() {
-                let v = quantity::value_in(fig, estimates::OWN_MISMATCH_UNIT).expect("qty");
-                overrides.insert(taken.name.clone(), v);
-            }
-            let d = estimates::dealt(
-                config.simulation.length_unit_m,
-                std::slice::from_ref(part),
-                &declined,
-                &overrides,
-            )
-            .expect("dealt");
-            let one = &d[0];
-            Estimate {
-                name: one.name.clone(),
-                cell: one.cell.clone(),
-                parameter: one.parameter.clone(),
-                parallel: one.parallel.clone(),
-                scale: one.scale,
-                ..Default::default()
-            }
-        })
-        .collect();
 
-    let tmp = fresh_temp_dir("legacy");
-    let raw_req_dir = tmp.join("raw_requests");
-    fs::create_dir_all(&raw_req_dir).expect("mkdir");
-    let mut spice_cache = SpiceCache::new();
+    let tmp = fresh_temp_dir(&format!("dual_bin_{}", pdk.name()));
+    let mut snaps = Vec::with_capacity(stages.len());
 
-    let mut inv_map: BTreeMap<String, Vec<PreparedSession>> = BTreeMap::new();
-    for stage_sim in &stage_sims.simulations {
-        let fixture =
-            adapt::extract_fixture(&stage_sims.fixtures[stage_sim.fixture as usize]).expect("fix");
-        let mut cond_proto = stage_sim.condition.as_option().expect("cond").clone();
-        cond_proto.estimated = stage_sim
+    struct LegacyMemberPlacement {
+        session_digest: String,
+        rank: Option<usize>,
+        shared_outputs: Vec<String>,
+    }
+
+    // Cross-stage tracking for the legacy side and bijection to new sessions.
+    let mut prev_legacy_plan: Option<Preparation> = None;
+    let mut prev_new_state_path: Option<PathBuf> = None;
+    // `(set, member_digest) -> first stage it was fresh`
+    let mut legacy_member_stage: BTreeMap<(String, String), u32> = BTreeMap::new();
+    let mut legacy_member_session: BTreeMap<(String, String), LegacyMemberPlacement> =
+        BTreeMap::new();
+    // `(stage, set, legacy_session_digest) -> new_session_sha`
+    let mut legacy_to_new_session: BTreeMap<(u32, String, String), String> = BTreeMap::new();
+    // `(stage, set, new_session_sha) -> NgspiceSessionRequest`
+    let mut new_sessions_all: BTreeMap<(u32, String, String), NgspiceSessionRequest> =
+        BTreeMap::new();
+    // `(stage, new_session_sha) -> plot markers`
+    let mut new_plots_all: BTreeMap<(u32, String), BTreeSet<String>> = BTreeMap::new();
+
+    for (stage_usize, stage_case) in stages.iter().enumerate() {
+        let stage_idx = stage_usize as u32;
+        let stage_dir = tmp.join(format!("stage_{stage_idx}"));
+        let legacy_dir = stage_dir.join("legacy");
+        let new_dir = stage_dir.join("new");
+        fs::create_dir_all(&legacy_dir).expect("mkdir legacy");
+        fs::create_dir_all(&new_dir).expect("mkdir new");
+
+        // -------------------------------------------------------------------
+        // 1. Run the legacy binaries (`compile_rust` -> `preparation_merge`).
+        // -------------------------------------------------------------------
+        let dealt_by_idx: Vec<Estimate> = stage_case
             .estimates
             .iter()
-            .map(|&i| dealt_by_idx[i as usize].clone())
-            .collect();
-        let cond = adapt::condition_of(&cond_proto).expect("cond");
-        let sim_proto = stage_sim.simulation.as_option().expect("sim");
-        let kept = batch_compile::bindings::decode_kept(sim_proto).expect("kept");
-        let mut sim = adapt::simulation_of(sim_proto).expect("sim");
-        sim.device_currents = !kept.is_empty();
-
-        let compiled = deck::compile_simulation(
-            &fixture,
-            &cond,
-            &sim,
-            &process,
-            Some(readback::Source::Shown),
-            Some(&config.cell_devices),
-            &mut spice_cache,
-        )
-        .expect("legacy compile_simulation");
-
-        let prost_req = LegacyProstRequest {
-            deck: compiled.request.deck.clone(),
-            spiceinit: compiled.request.spiceinit.clone(),
-            outputs: compiled
-                .request
-                .outputs
-                .iter()
-                .map(|o| session_proto::ledare::sim::Output {
-                    name: o.name.clone(),
-                    plot_prefix: o.plot_prefix.clone(),
-                    text: o.text,
-                })
-                .collect(),
-        };
-        let digest = preparation_merge::digest(&prost_req);
-        assert_eq!(digest, compiled.digest);
-        fs::write(
-            raw_req_dir.join(format!("{digest}.binpb")),
-            prost_req.encode_to_vec(),
-        )
-        .expect("write raw req");
-
-        inv_map
-            .entry(stage_sim.invocation.clone())
-            .or_default()
-            .push(PreparedSession {
-                digest,
-                seed: compiled.seed,
-                commands: compiled.commands,
-                plot_prefixes: compiled.plot_prefixes,
-                mismatch_models: compiled.mismatch_models,
-                shared: compiled.shared as u32,
-                seams: compiled.seams.iter().map(|&s| s as u32).collect(),
-                estimates: compiled.estimates,
-                added: compiled.added,
-                read_back: compiled.read_back,
-                mosfets: compiled.mosfets as u32,
-                fingers: compiled.fingers as u32,
-            });
-    }
-
-    let plan = Preparation {
-        identity: "test".to_string(),
-        invocations: inv_map
-            .into_iter()
-            .map(|(id, sessions)| PreparedInvocation {
-                id,
-                sessions,
-                ..Default::default()
+            .map(|taken| {
+                let part = mismatch_parts[taken.name.as_str()];
+                let mut declined = BTreeSet::new();
+                let mut overrides = BTreeMap::new();
+                if taken.declined {
+                    declined.insert(taken.name.clone());
+                } else if let Some(fig) = taken.figure.as_option() {
+                    let v = quantity::value_in(fig, estimates::OWN_MISMATCH_UNIT).expect("qty");
+                    overrides.insert(taken.name.clone(), v);
+                }
+                let d = estimates::dealt(
+                    config.simulation.length_unit_m,
+                    std::slice::from_ref(part),
+                    &declined,
+                    &overrides,
+                )
+                .expect("dealt");
+                let one = &d[0];
+                Estimate {
+                    name: one.name.clone(),
+                    cell: one.cell.clone(),
+                    parameter: one.parameter.clone(),
+                    parallel: one.parallel.clone(),
+                    scale: one.scale,
+                    ..Default::default()
+                }
             })
-            .collect(),
-        ..Default::default()
-    };
-    let manifest_path = tmp.join("plan.binpb");
-    fs::write(&manifest_path, plan.encode_to_vec()).expect("write plan");
+            .collect();
 
-    let ord_dir = tmp.join("ord");
-    let mm_dir = tmp.join("mm");
-    let plots_dir = tmp.join("plots");
-    let merged_plan = preparation_merge::merge(
-        &manifest_path,
-        &raw_req_dir,
-        &ord_dir,
-        Some(&mm_dir),
-        Some(&plots_dir),
-    )
-    .expect("legacy merge");
-
-    let read_dir_reqs = |dir: &Path| -> BTreeMap<String, LegacyProstRequest> {
-        let mut out = BTreeMap::new();
-        for entry in fs::read_dir(dir).expect("read_dir") {
-            let path = entry.expect("entry").path();
-            let stem = path.file_stem().unwrap().to_string_lossy().into_owned();
-            let req = LegacyProstRequest::decode(fs::read(&path).expect("read").as_slice())
-                .expect("decode");
-            out.insert(stem, req);
+        let mut legacy_fixtures: BTreeMap<String, Fixture> = BTreeMap::new();
+        for (i, fix) in stage_case.fixtures.iter().enumerate() {
+            legacy_fixtures.insert(format!("fix_{i}"), fix.clone());
         }
-        out
-    };
-
-    let mut raw_markers: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-    for entry in fs::read_dir(&plots_dir).expect("plots_dir") {
-        let dir_path = entry.expect("entry").path();
-        if dir_path.is_dir() {
-            let session = dir_path.file_name().unwrap().to_string_lossy().into_owned();
-            let files: BTreeSet<String> = fs::read_dir(&dir_path)
-                .expect("session plot dir")
-                .map(|e| e.expect("e").file_name().to_string_lossy().into_owned())
+        let mut legacy_calls = Vec::with_capacity(stage_case.simulations.len());
+        let mut legacy_plan_resps = Vec::with_capacity(stage_case.simulations.len());
+        for (sim_idx, sc) in stage_case.simulations.iter().enumerate() {
+            let call_id = format!("call_{sim_idx}");
+            let mut cond = sc.condition.clone();
+            cond.estimated = sc
+                .estimates
+                .iter()
+                .map(|&ei| dealt_by_idx[ei as usize].clone())
                 .collect();
-            raw_markers.insert(session, files);
+            legacy_calls.push(CompileCall {
+                id: call_id.clone(),
+                fixture: format!("fix_{}", sc.fixture),
+                condition: MessageField::some(cond),
+                ..Default::default()
+            });
+            let mut sim = sc.simulation.clone();
+            sim.device_currents = !sc.kept.is_empty();
+            legacy_plan_resps.push(ProtocolResponse {
+                id: call_id,
+                outcome: Some(protocol_response::Outcome::Planned(Box::new(Planned {
+                    plans: vec![sim],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            });
         }
-    }
 
-    let ord = read_dir_reqs(&ord_dir);
-    let mm = read_dir_reqs(&mm_dir);
-    let _ = fs::remove_dir_all(&tmp);
-    (ord, mm, raw_markers, merged_plan)
-}
+        let compile_inputs = CompileInputs {
+            pdk: MessageField::some(config.pdk.clone()),
+            fixtures: legacy_fixtures,
+            calls: legacy_calls,
+            ..Default::default()
+        };
+        let plans_msg = ProtocolResponses {
+            responses: legacy_plan_resps,
+            ..Default::default()
+        };
+        let inputs_path = legacy_dir.join("compile_inputs.binpb");
+        let plans_path = legacy_dir.join("plans.binpb");
+        let responses_path = legacy_dir.join("responses.binpb");
+        fs::write(&inputs_path, compile_inputs.encode_to_vec()).expect("write compile_inputs");
+        fs::write(&plans_path, plans_msg.encode_to_vec()).expect("write plans");
 
-/// Asserts full byte-for-byte deck, spiceinit, output-name/order, member-key,
-/// session-grouping, marker, and convert-table equivalence between our batch
-/// output and the legacy `sim_compile` + `preparation_merge` pipeline.
-fn assert_equivalent_to_legacy(config: &PdkConfig, stage_sims: &StageSimulations) {
-    let (legacy_ord, legacy_mm, legacy_markers, _legacy_plan) =
-        run_legacy_pipeline(config, stage_sims);
-    let batch = compile_stage(config, stage_sims, 0, None).expect("compile_stage");
-
-    for (set_name, legacy_sessions) in [(SET_ORDINARY, &legacy_ord), (SET_MISMATCH, &legacy_mm)] {
-        let new_sessions = &batch.requests[set_name];
+        let cr_out = Command::new(&compile_rust_bin)
+            .arg(format!("--inputs={}", inputs_path.display()))
+            .arg(format!("--plans={}", plans_path.display()))
+            .arg(format!("--responses={}", responses_path.display()))
+            .arg("--read-back=show")
+            .arg(format!("--cell-devices={}", cd_path.display()))
+            .arg(format!("--simulation={}", sim_path.display()))
+            .output()
+            .expect("spawn compile_rust");
         assert_eq!(
-            new_sessions.len(),
-            legacy_sessions.len(),
-            "session count mismatch for set {set_name}"
+            cr_out.status.code(),
+            Some(0),
+            "{} stage {stage_idx}: compile_rust failed:\n{}",
+            pdk.name(),
+            String::from_utf8_lossy(&cr_out.stderr)
         );
 
-        // Compare by deck text (1-to-1 bijection between sessions: deck,
-        // spiceinit, and output names/order must match byte-for-byte!).
-        let legacy_by_deck: BTreeMap<&str, (&String, &LegacyProstRequest)> = legacy_sessions
+        let compiled_resps =
+            build_decode::decode::<ProtocolResponses>(&fs::read(&responses_path).expect("read"))
+                .expect("decode compile_rust responses");
+        assert_eq!(compiled_resps.responses.len(), stage_case.simulations.len());
+
+        let raw_req_dir = legacy_dir.join("raw_requests");
+        fs::create_dir_all(&raw_req_dir).expect("mkdir raw_requests");
+        let mut legacy_per_sim: Vec<(
+            LegacyProstRequest,
+            PreparedSession,
+            Option<StressedSession>,
+        )> = Vec::with_capacity(stage_case.simulations.len());
+        let mut inv_sessions: BTreeMap<String, Vec<(u32, PreparedSession)>> = BTreeMap::new();
+
+        for (sim_idx, (sc, resp)) in stage_case
+            .simulations
             .iter()
-            .map(|(digest, req)| (req.deck.as_str(), (digest, req)))
-            .collect();
-        let mut matched_decks = 0usize;
+            .zip(&compiled_resps.responses)
+            .enumerate()
+        {
+            let Some(protocol_response::Outcome::Planned(planned)) = &resp.outcome else {
+                panic!(
+                    "{} stage {stage_idx} sim {sim_idx}: compile_rust did not return Planned: {:?}",
+                    pdk.name(),
+                    resp.outcome
+                );
+            };
+            assert_eq!(planned.simulations.len(), 1);
+            let ps = &planned.simulations[0];
+            let req_prost = LegacyProstRequest::decode(
+                ps.request
+                    .as_option()
+                    .expect("request")
+                    .encode_to_vec()
+                    .as_slice(),
+            )
+            .expect("decode prost request");
+            let sess_prost = PreparedSession::decode(
+                ps.session
+                    .as_option()
+                    .expect("session")
+                    .encode_to_vec()
+                    .as_slice(),
+            )
+            .expect("decode prost session");
+            let stressed_prost = ps.stressed.as_option().map(|st| {
+                StressedSession::decode(st.encode_to_vec().as_slice())
+                    .expect("decode prost stressed")
+            });
+            assert_eq!(preparation_merge::digest(&req_prost), sess_prost.digest);
+            fs::write(
+                raw_req_dir.join(format!("{}.binpb", sess_prost.digest)),
+                req_prost.encode_to_vec(),
+            )
+            .expect("write raw req");
+            inv_sessions
+                .entry(sc.invocation.clone())
+                .or_default()
+                .push((sc.position, sess_prost.clone()));
+            legacy_per_sim.push((req_prost, sess_prost, stressed_prost));
+        }
 
-        for (new_sha, new_bytes) in new_sessions {
-            let new_req =
-                build_decode::decode::<NgspiceSessionRequest>(new_bytes).expect("decode new req");
-            let (legacy_digest, legacy_req) = legacy_by_deck
-                .get(new_req.deck.as_str())
-                .unwrap_or_else(|| {
-                    panic!(
-                        "set {set_name}: new session {new_sha} deck not found in legacy sessions"
-                    )
-                });
-            matched_decks += 1;
-            assert_eq!(new_req.deck, legacy_req.deck, "deck bytes");
-            assert_eq!(new_req.spiceinit, legacy_req.spiceinit, "spiceinit");
-
-            let new_out_names: Vec<&str> =
-                new_req.outputs.iter().map(|o| o.name.as_str()).collect();
-            let legacy_out_names: Vec<&str> =
-                legacy_req.outputs.iter().map(|o| o.name.as_str()).collect();
-            assert_eq!(new_out_names, legacy_out_names, "outputs names and order");
-
-            // Check plot markers match legacy `.raw` -> `.arrow` 1-for-1.
-            let expected_arrow_markers: BTreeSet<String> = legacy_markers
-                .get(*legacy_digest)
+        let mut plan = Preparation {
+            identity: format!("dual_{}_s{stage_idx}", pdk.name()),
+            invocations: inv_sessions
                 .into_iter()
-                .flatten()
-                .map(|raw| format!("{}.arrow", raw.strip_suffix(".raw").expect(".raw")))
-                .collect();
-            let actual_arrow_markers = batch.plots.get(new_sha).cloned().unwrap_or_default();
-            assert_eq!(
-                actual_arrow_markers, expected_arrow_markers,
-                "plot markers mismatch for session {new_sha}"
-            );
+                .map(|(id, mut items)| {
+                    items.sort_by_key(|(pos, _)| *pos);
+                    PreparedInvocation {
+                        id,
+                        sessions: items.into_iter().map(|(_, s)| s).collect(),
+                        ..Default::default()
+                    }
+                })
+                .collect(),
+            ..Default::default()
+        };
+        if let Some(prev) = &prev_legacy_plan {
+            plan.seen_requests = prev.seen_requests.clone();
+            plan.seen_mismatch_requests = prev.seen_mismatch_requests.clone();
+            plan.combined = prev.combined.clone();
+        }
+        let manifest_path = legacy_dir.join("manifest.binpb");
+        let merged_plan_path = legacy_dir.join("merged_plan.binpb");
+        let legacy_ord_dir = legacy_dir.join("ord");
+        let legacy_mm_dir = legacy_dir.join("mm");
+        let legacy_plots_dir = legacy_dir.join("plots");
+        fs::write(&manifest_path, plan.encode_to_vec()).expect("write manifest");
 
-            // Validate every table and listed device list with `ngspice_convert`.
-            let mut roles_checked = BTreeSet::new();
-            for out in &new_req.outputs {
-                if out.kind.as_known() == Some(ngspice_output::Kind::PLOT) {
-                    let table = &new_req.tables[out.table as usize];
-                    CompiledTable::from_proto(&out.role, table).expect("valid role table");
-                    roles_checked.insert(out.role.clone());
+        let pm_out = Command::new(&merge_bin)
+            .arg(format!("--manifest={}", manifest_path.display()))
+            .arg(format!("--requests={}", raw_req_dir.display()))
+            .arg(format!("--output={}", merged_plan_path.display()))
+            .arg(format!("--requests-output={}", legacy_ord_dir.display()))
+            .arg(format!(
+                "--mismatch-requests-output={}",
+                legacy_mm_dir.display()
+            ))
+            .arg(format!("--plots-output={}", legacy_plots_dir.display()))
+            .output()
+            .expect("spawn preparation_merge");
+        assert_eq!(
+            pm_out.status.code(),
+            Some(0),
+            "{} stage {stage_idx}: preparation_merge failed:\n{}",
+            pdk.name(),
+            String::from_utf8_lossy(&pm_out.stderr)
+        );
+
+        let merged_plan =
+            Preparation::decode(fs::read(&merged_plan_path).expect("read merged").as_slice())
+                .expect("decode merged Preparation");
+        let legacy_ord = read_request_dir(&legacy_ord_dir, |b| {
+            LegacyProstRequest::decode(b).expect("decode legacy ord")
+        });
+        let legacy_mm = read_request_dir(&legacy_mm_dir, |b| {
+            LegacyProstRequest::decode(b).expect("decode legacy mm")
+        });
+        let legacy_markers = read_plot_markers_dir(&legacy_plots_dir);
+
+        // Record fresh legacy sessions created in this stage (combined & solo).
+        let legacy_stage_sets = [
+            (SET_ORDINARY, &legacy_ord, false),
+            (SET_MISMATCH, &legacy_mm, true),
+        ];
+        for (set_name, legacy_sessions, is_mm) in legacy_stage_sets {
+            let mut combined_digests = BTreeSet::new();
+            for cs in &merged_plan.combined {
+                if cs.mismatch_models == is_mm && legacy_sessions.contains_key(&cs.digest) {
+                    combined_digests.insert(cs.digest.clone());
+                    for (rank, member_digest) in cs.members.iter().enumerate() {
+                        let key = (set_name.to_string(), member_digest.clone());
+                        assert!(
+                            legacy_member_stage.insert(key.clone(), stage_idx).is_none(),
+                            "combined member {member_digest} already seen"
+                        );
+                        legacy_member_session.insert(
+                            key,
+                            LegacyMemberPlacement {
+                                session_digest: cs.digest.clone(),
+                                rank: Some(rank),
+                                shared_outputs: cs.shared_outputs.clone(),
+                            },
+                        );
+                    }
                 }
             }
-            assert_eq!(roles_checked.len(), new_req.tables.len());
-            DeviceTable::from_proto(&new_req.devices).expect("valid listed devices");
+            for solo_digest in legacy_sessions.keys() {
+                if !combined_digests.contains(solo_digest) {
+                    let key = (set_name.to_string(), solo_digest.clone());
+                    assert!(
+                        legacy_member_stage.insert(key.clone(), stage_idx).is_none(),
+                        "solo member {solo_digest} already seen"
+                    );
+                    legacy_member_session.insert(
+                        key,
+                        LegacyMemberPlacement {
+                            session_digest: solo_digest.clone(),
+                            rank: None,
+                            shared_outputs: Vec::new(),
+                        },
+                    );
+                }
+            }
         }
-        assert_eq!(matched_decks, legacy_sessions.len());
+        prev_legacy_plan = Some(merged_plan.clone());
+
+        // -------------------------------------------------------------------
+        // 2. Run the new batch binary (`ngspice_compile`).
+        // -------------------------------------------------------------------
+        let stage_sims = StageSimulations {
+            fixtures: stage_case.fixtures.clone(),
+            estimates: stage_case.estimates.clone(),
+            simulations: stage_case
+                .simulations
+                .iter()
+                .map(|sc| {
+                    let mut sim = sc.simulation.clone();
+                    attach_kept(&mut sim, &sc.kept);
+                    StageSimulation {
+                        invocation: sc.invocation.clone(),
+                        position: sc.position,
+                        fixture: sc.fixture as u32,
+                        condition: MessageField::some(sc.condition.clone()),
+                        simulation: MessageField::some(sim),
+                        estimates: sc.estimates.clone(),
+                        ..Default::default()
+                    }
+                })
+                .collect(),
+            ..Default::default()
+        };
+        let stage_sims_path = new_dir.join("stage_simulations.binpb");
+        fs::write(&stage_sims_path, stage_sims.encode_to_vec()).expect("write stage_sims");
+
+        let compiled_path = new_dir.join("compiled.binpb");
+        let next_state_path = new_dir.join("next_state.binpb");
+        let new_ord_dir = new_dir.join("ord");
+        let new_mm_dir = new_dir.join("mm");
+        let new_plots_dir = new_dir.join("plots");
+
+        let mut cmd = Command::new(&ngspice_compile_bin);
+        cmd.arg(format!("--descriptor={}", pdk_path.display()))
+            .arg(format!("--simulation={}", sim_path.display()))
+            .arg(format!("--cell-devices={}", cd_path.display()))
+            .arg(format!("--facts={}", facts_path.display()));
+        for ep in &est_paths {
+            cmd.arg(format!("--estimate={}", ep.display()));
+        }
+        cmd.arg(format!("--simulations={}", stage_sims_path.display()))
+            .arg(format!("--stage={stage_idx}"));
+        if let Some(prev_state) = &prev_new_state_path {
+            cmd.arg(format!("--state={}", prev_state.display()));
+        }
+        cmd.arg(format!("--compiled={}", compiled_path.display()))
+            .arg(format!("--next-state={}", next_state_path.display()))
+            .arg(format!("--requests=ordinary={}", new_ord_dir.display()))
+            .arg(format!("--requests=mismatch={}", new_mm_dir.display()))
+            .arg(format!("--plots={}", new_plots_dir.display()));
+
+        let nc_out = cmd.output().expect("spawn ngspice_compile");
+        assert_eq!(
+            nc_out.status.code(),
+            Some(0),
+            "{} stage {stage_idx}: ngspice_compile failed:\n{}",
+            pdk.name(),
+            String::from_utf8_lossy(&nc_out.stderr)
+        );
+
+        let compiled =
+            build_decode::decode::<Compiled>(&fs::read(&compiled_path).expect("read compiled"))
+                .expect("decode Compiled");
+        let next_state = build_decode::decode::<CompileState>(
+            &fs::read(&next_state_path).expect("read next_state"),
+        )
+        .expect("decode CompileState");
+        let new_ord = read_request_dir(&new_ord_dir, |b| {
+            build_decode::decode::<NgspiceSessionRequest>(b).expect("decode new ord")
+        });
+        let new_mm = read_request_dir(&new_mm_dir, |b| {
+            build_decode::decode::<NgspiceSessionRequest>(b).expect("decode new mm")
+        });
+        let new_plots = read_plot_markers_dir(&new_plots_dir);
+        prev_new_state_path = Some(next_state_path);
+
+        // -------------------------------------------------------------------
+        // 3. Compare fresh sessions byte-for-byte, markers, AND cross-check
+        //    every Table & ListedDevice with `pool_gate_resolve::Deck`.
+        // -------------------------------------------------------------------
+        for (set_name, legacy_sessions, new_sessions) in [
+            (SET_ORDINARY, &legacy_ord, &new_ord),
+            (SET_MISMATCH, &legacy_mm, &new_mm),
+        ] {
+            assert_eq!(
+                new_sessions.len(),
+                legacy_sessions.len(),
+                "{} stage {stage_idx} set {set_name}: fresh session count mismatch",
+                pdk.name()
+            );
+            let legacy_by_deck: BTreeMap<&str, (&String, &LegacyProstRequest)> = legacy_sessions
+                .iter()
+                .map(|(digest, req)| (req.deck.as_str(), (digest, req)))
+                .collect();
+            let mut matched_legacy_digests = BTreeSet::new();
+
+            for (new_sha, new_req) in new_sessions {
+                let (legacy_digest, legacy_req) = legacy_by_deck
+                    .get(new_req.deck.as_str())
+                    .unwrap_or_else(|| {
+                        panic!(
+                            "{} stage {stage_idx} set {set_name}: new session {new_sha} deck not in legacy sessions",
+                            pdk.name()
+                        )
+                    });
+                assert!(
+                    matched_legacy_digests.insert((*legacy_digest).clone()),
+                    "duplicate deck match"
+                );
+                assert_eq!(new_req.deck, legacy_req.deck, "deck bytes");
+                assert_eq!(new_req.spiceinit, legacy_req.spiceinit, "spiceinit");
+
+                let new_out_names: Vec<&str> =
+                    new_req.outputs.iter().map(|o| o.name.as_str()).collect();
+                let legacy_out_names: Vec<&str> =
+                    legacy_req.outputs.iter().map(|o| o.name.as_str()).collect();
+                assert_eq!(new_out_names, legacy_out_names, "outputs names and order");
+
+                // Plot markers: 1-to-1 `.raw` -> `.arrow`.
+                let expected_arrow_markers: BTreeSet<String> = legacy_markers
+                    .get(*legacy_digest)
+                    .into_iter()
+                    .flatten()
+                    .map(|raw| format!("{}.arrow", raw.strip_suffix(".raw").expect(".raw")))
+                    .collect();
+                let actual_arrow_markers = new_plots.get(new_sha).cloned().unwrap_or_default();
+                assert_eq!(
+                    actual_arrow_markers,
+                    expected_arrow_markers,
+                    "{} stage {stage_idx} set {set_name} session {new_sha}: plot markers mismatch",
+                    pdk.name()
+                );
+
+                // Independent `pool_gate_resolve::Deck` cross-check.
+                assert_request_matches_gate_resolver(
+                    new_req,
+                    &gate_cells,
+                    &format!(
+                        "{} stage {stage_idx} set {set_name} session {new_sha}",
+                        pdk.name()
+                    ),
+                );
+
+                legacy_to_new_session.insert(
+                    (stage_idx, set_name.to_string(), (*legacy_digest).clone()),
+                    new_sha.clone(),
+                );
+                new_sessions_all.insert(
+                    (stage_idx, set_name.to_string(), new_sha.clone()),
+                    new_req.clone(),
+                );
+                new_plots_all.insert((stage_idx, new_sha.clone()), actual_arrow_markers);
+            }
+            assert_eq!(matched_legacy_digests.len(), legacy_sessions.len());
+        }
+
+        // -------------------------------------------------------------------
+        // 4. Compare the ENTIRE `Compiled` index against legacy merged
+        //    `Preparation` + `compile_rust` `Responses`.
+        // -------------------------------------------------------------------
+        assert_eq!(compiled.stage, stage_idx, "Compiled.stage");
+        assert_eq!(
+            compiled.simulations.len(),
+            stage_case.simulations.len(),
+            "Compiled.simulations count"
+        );
+
+        // Verify `Compiled.members` are unique in first-simulation order.
+        let mut expected_member_order: Vec<(String, String)> = Vec::new();
+        for (_, legacy_sess, _) in &legacy_per_sim {
+            let set = if legacy_sess.mismatch_models {
+                SET_MISMATCH
+            } else {
+                SET_ORDINARY
+            };
+            let mk = (set.to_string(), legacy_sess.digest.clone());
+            if !expected_member_order.contains(&mk) {
+                expected_member_order.push(mk);
+            }
+        }
+        let actual_member_order: Vec<(String, String)> = compiled
+            .members
+            .iter()
+            .map(|m| (m.set.clone(), m.key.clone()))
+            .collect();
+        assert_eq!(
+            actual_member_order,
+            expected_member_order,
+            "{} stage {stage_idx}: Compiled.members order/keys/sets mismatch",
+            pdk.name()
+        );
+
+        // Verify every simulation's `Located` & `Member` fields against legacy.
+        for (sim_idx, ((sc, loc), (legacy_raw_req, legacy_sess, legacy_stressed))) in stage_case
+            .simulations
+            .iter()
+            .zip(&compiled.simulations)
+            .zip(&legacy_per_sim)
+            .enumerate()
+        {
+            let ctx = format!(
+                "{} stage {stage_idx} sim {sim_idx} ({} #{})",
+                pdk.name(),
+                sc.invocation,
+                sc.position
+            );
+            let member = &compiled.members[loc.member as usize];
+            let expected_set = if legacy_sess.mismatch_models {
+                SET_MISMATCH
+            } else {
+                SET_ORDINARY
+            };
+            let mk = (expected_set.to_string(), legacy_sess.digest.clone());
+            assert_eq!(member.key, legacy_sess.digest, "{ctx}: member.key");
+            assert_eq!(member.set, expected_set, "{ctx}: member.set");
+
+            let expected_stage = legacy_member_stage[&mk];
+            assert_eq!(member.stage, expected_stage, "{ctx}: member.stage (reuse)");
+
+            let LegacyMemberPlacement {
+                session_digest: legacy_sess_digest,
+                rank: legacy_rank,
+                shared_outputs: legacy_shared_outputs,
+            } = &legacy_member_session[&mk];
+            let expected_new_session = &legacy_to_new_session[&(
+                expected_stage,
+                expected_set.to_string(),
+                legacy_sess_digest.clone(),
+            )];
+            assert_eq!(
+                &member.session, expected_new_session,
+                "{ctx}: member.session does not map to legacy session {legacy_sess_digest}"
+            );
+
+            let expected_seeds = if sc.condition.mismatch && !sc.condition.session_seeds.is_empty()
+            {
+                let mut s = sc.condition.session_seeds.clone();
+                s.sort_unstable();
+                s.dedup();
+                s
+            } else {
+                vec![0]
+            };
+            assert_eq!(member.seeds, expected_seeds, "{ctx}: member.seeds");
+
+            assert_eq!(loc.seed, legacy_sess.seed, "{ctx}: loc.seed");
+            assert_eq!(loc.estimates, legacy_sess.estimates, "{ctx}: loc.estimates");
+            assert_eq!(loc.added, legacy_sess.added, "{ctx}: loc.added");
+
+            // Check `Located.outputs` exact `m<k>_` prefix and presence in session.
+            let outputs = loc.outputs.as_option().expect("Located.outputs");
+            let shared_set: BTreeSet<&str> =
+                legacy_shared_outputs.iter().map(String::as_str).collect();
+            let prefix_for = |raw_name: &str| -> String {
+                match legacy_rank {
+                    Some(rank) if !shared_set.contains(raw_name) => format!("m{rank}_"),
+                    _ => String::new(),
+                }
+            };
+            let session_req =
+                &new_sessions_all[&(member.stage, member.set.clone(), member.session.clone())];
+            let session_markers = &new_plots_all[&(member.stage, member.session.clone())];
+            let raw_names: BTreeSet<&str> = legacy_raw_req
+                .outputs
+                .iter()
+                .map(|o| o.name.as_str())
+                .collect();
+
+            assert_eq!(
+                outputs.analyses.len(),
+                legacy_sess.commands.len(),
+                "{ctx}: outputs.analyses length"
+            );
+            assert_eq!(
+                outputs.noise_totals.len(),
+                legacy_sess.commands.len(),
+                "{ctx}: outputs.noise_totals length"
+            );
+            for (a_idx, plot_prefix) in legacy_sess.plot_prefixes.iter().enumerate() {
+                let raw = format!("{}_{a_idx}.raw", loc.seed);
+                assert!(raw_names.contains(raw.as_str()), "{ctx}: raw {raw}");
+                let expected_arrow = format!("{}{}_{a_idx}.arrow", prefix_for(&raw), loc.seed);
+                assert_eq!(
+                    outputs.analyses[a_idx], expected_arrow,
+                    "{ctx}: analyses[{a_idx}]"
+                );
+                assert!(
+                    session_markers.contains(&expected_arrow),
+                    "{ctx}: missing plot marker {expected_arrow}"
+                );
+                assert!(
+                    session_req.outputs.iter().any(|o| {
+                        o.kind.as_known() == Some(ngspice_output::Kind::PLOT)
+                            && o.result == expected_arrow
+                    }),
+                    "{ctx}: missing PLOT output {expected_arrow} in session request"
+                );
+                if plot_prefix == "noise spectral density curves" {
+                    let nraw = format!("{}_{a_idx}_noise.raw", loc.seed);
+                    assert!(raw_names.contains(nraw.as_str()), "{ctx}: raw {nraw}");
+                    let expected_narrow =
+                        format!("{}{}_{a_idx}_noise.arrow", prefix_for(&nraw), loc.seed);
+                    assert_eq!(
+                        outputs.noise_totals[a_idx], expected_narrow,
+                        "{ctx}: noise_totals[{a_idx}]"
+                    );
+                    assert!(
+                        session_markers.contains(&expected_narrow),
+                        "{ctx}: missing noise marker {expected_narrow}"
+                    );
+                } else {
+                    assert!(
+                        outputs.noise_totals[a_idx].is_empty(),
+                        "{ctx}: unexpected noise_totals[{a_idx}]"
+                    );
+                }
+            }
+            let op_raw = format!("{}_op.raw", loc.seed);
+            let expected_cap = format!("{}{}_op.arrow", prefix_for(&op_raw), loc.seed);
+            assert_eq!(outputs.capture, expected_cap, "{ctx}: outputs.capture");
+            assert!(
+                session_markers.contains(&expected_cap),
+                "{ctx}: missing capture marker {expected_cap}"
+            );
+            let dev_raw = format!("{}_devices.show", loc.seed);
+            let expected_dev = format!("{}{}_devices", prefix_for(&dev_raw), loc.seed);
+            assert_eq!(outputs.devices, expected_dev, "{ctx}: outputs.devices");
+            assert!(
+                session_req.outputs.iter().any(|o| {
+                    o.kind.as_known() == Some(ngspice_output::Kind::LISTING)
+                        && o.result == expected_dev
+                }),
+                "{ctx}: missing LISTING output {expected_dev} in session request"
+            );
+
+            // Check `Member.netlisted` vs legacy `StressedSession`.
+            match legacy_stressed {
+                Some(st) if !st.modules.is_empty() => {
+                    let rec = member
+                        .netlisted
+                        .as_option()
+                        .unwrap_or_else(|| panic!("{ctx}: missing Member.netlisted"));
+                    let exp_instances: u64 =
+                        st.modules.iter().map(|m| u64::from(m.instances)).sum();
+                    let exp_scaled: u64 = st.modules.iter().map(|m| u64::from(m.scaled)).sum();
+                    let mut exp_scales: Vec<f64> = Vec::new();
+                    for m in &st.modules {
+                        for &v in &m.scales {
+                            if !exp_scales.contains(&v) {
+                                exp_scales.push(v);
+                            }
+                        }
+                    }
+                    exp_scales.sort_by(f64::total_cmp);
+                    assert_eq!(rec.counts.len(), 2, "{ctx}: netlisted counts len");
+                    assert_eq!(rec.counts[0].name, "instances");
+                    assert_eq!(rec.counts[0].count, exp_instances);
+                    assert_eq!(rec.counts[1].name, "scaled");
+                    assert_eq!(rec.counts[1].count, exp_scaled);
+                    if exp_scales.is_empty() {
+                        assert!(rec.values.is_empty(), "{ctx}: netlisted values");
+                    } else {
+                        assert_eq!(rec.values.len(), 1);
+                        assert_eq!(rec.values[0].name, "scale");
+                        let actual_scales: Vec<f64> = rec.values[0]
+                            .values
+                            .iter()
+                            .map(|q| q.value.expect("scale value"))
+                            .collect();
+                        assert_eq!(actual_scales, exp_scales, "{ctx}: netlisted scales");
+                    }
+                }
+                _ => {
+                    assert!(
+                        !member.netlisted.is_set(),
+                        "{ctx}: unexpected Member.netlisted"
+                    );
+                }
+            }
+
+            // Check `Member.whole` and `Member.records` vs `read_back` and
+            // `CombinedSession.shared_outputs`.
+            let is_combined = legacy_rank.is_some();
+            if legacy_sess.read_back.is_empty() {
+                assert!(!member.whole.is_set(), "{ctx}: unexpected Member.whole");
+                assert!(
+                    member.records.is_empty(),
+                    "{ctx}: unexpected Member.records"
+                );
+            } else {
+                let whole = member
+                    .whole
+                    .as_option()
+                    .unwrap_or_else(|| panic!("{ctx}: missing Member.whole"));
+                assert_eq!(whole.record, "read_back", "{ctx}: whole.record");
+                assert_eq!(whole.seed, 0, "{ctx}: whole.seed");
+                assert_eq!(whole.shared, is_combined, "{ctx}: whole.shared");
+                assert_eq!(
+                    member.records.len(),
+                    member.seeds.len(),
+                    "{ctx}: records len"
+                );
+                for (cov, &seed) in member.records.iter().zip(&member.seeds) {
+                    let own_show = format!("stress_{seed}.show");
+                    let exp_shared = is_combined && shared_set.contains(own_show.as_str());
+                    let exp_record = if exp_shared || !is_combined {
+                        format!("read_back_{seed}")
+                    } else {
+                        format!("m{}_read_back_{seed}", legacy_rank.unwrap())
+                    };
+                    assert_eq!(cov.seed, seed, "{ctx}: cov.seed");
+                    assert_eq!(cov.shared, exp_shared, "{ctx}: cov.shared");
+                    assert_eq!(cov.record, exp_record, "{ctx}: cov.record");
+                    assert!(
+                        session_req.outputs.iter().any(|o| {
+                            o.kind.as_known() == Some(ngspice_output::Kind::READ_BACK)
+                                && o.result == exp_record
+                        }),
+                        "{ctx}: missing READ_BACK output {exp_record} in session request"
+                    );
+                }
+            }
+
+            // Check `Located.bindings` points to a valid `Bindings` matching
+            // this simulation's probes and kept requests.
+            let sim_bindings = &compiled.bindings[loc.bindings as usize];
+            assert_eq!(
+                sim_bindings.probes.len(),
+                sc.simulation.probes.len(),
+                "{ctx}: Bindings.probes length"
+            );
+            assert_eq!(
+                sim_bindings.kept.len(),
+                sc.kept.len(),
+                "{ctx}: Bindings.kept length"
+            );
+        }
+
+        // Verify exact rank ordering for every combined session built in this stage.
+        for (set_name, is_mm) in [(SET_ORDINARY, false), (SET_MISMATCH, true)] {
+            for cs in &merged_plan.combined {
+                if cs.mismatch_models != is_mm {
+                    continue;
+                }
+                let Some(new_sha) = legacy_to_new_session.get(&(
+                    stage_idx,
+                    set_name.to_string(),
+                    cs.digest.clone(),
+                )) else {
+                    continue;
+                };
+                // Check every member in `cs.members` has the exact rank `k` via
+                // its `m<k>_` prefix in `Compiled.simulations`.
+                for (rank, m_digest) in cs.members.iter().enumerate() {
+                    let matching_locs: Vec<&index_rust_proto::ledare::sim::Located> = compiled
+                        .simulations
+                        .iter()
+                        .filter(|l| {
+                            let m = &compiled.members[l.member as usize];
+                            m.set == set_name && m.key == *m_digest && m.session == *new_sha
+                        })
+                        .collect();
+                    assert!(
+                        !matching_locs.is_empty(),
+                        "{} stage {stage_idx}: combined member {m_digest} missing in Compiled",
+                        pdk.name()
+                    );
+                    let expected_prefix = format!("m{rank}_");
+                    for l in matching_locs {
+                        let out = l.outputs.as_option().unwrap();
+                        assert!(
+                            out.analyses[0].starts_with(&expected_prefix),
+                            "{} stage {stage_idx}: expected prefix {expected_prefix} for rank {rank}, got {}",
+                            pdk.name(),
+                            out.analyses[0]
+                        );
+                    }
+                }
+            }
+        }
+
+        let mut req_map = BTreeMap::new();
+        req_map.insert(SET_ORDINARY.to_string(), new_ord);
+        req_map.insert(SET_MISMATCH.to_string(), new_mm);
+        snaps.push(CompiledStageSnap {
+            compiled,
+            next_state,
+            requests: req_map,
+            plots: new_plots,
+        });
     }
+
+    let _ = fs::remove_dir_all(&tmp);
+    snaps
 }
 
 // ---------------------------------------------------------------------------
@@ -1046,7 +2101,6 @@ fn assert_equivalent_to_legacy(config: &PdkConfig, stage_sims: &StageSimulations
 #[test]
 fn equivalence_spec_pool_both_pdks_merged_unmerged_noise_gradient_and_mc() {
     for pdk in RealPdk::BOTH {
-        let config = pdk.load_config();
         let fix_plain = rich_schematic_fixture(pdk, false);
         let fix_grad = rich_schematic_fixture(pdk, true);
         // For `Noise`, drop `RP1` on both PDKs (their poly resistor classes
@@ -1165,109 +2219,155 @@ fn equivalence_spec_pool_both_pdks_merged_unmerged_noise_gradient_and_mc() {
             Vec::new()
         };
 
-        let stage_sims = StageSimulations {
+        let stage = StageCase {
             fixtures: vec![fix_plain, fix_grad, fix_noise],
             estimates: taken_estimates,
             simulations: vec![
                 // Two op + one ac sharing one combined ordinary session!
-                StageSimulation {
+                SimCase {
                     invocation: "spec_op_1".to_string(),
                     position: 0,
                     fixture: 0,
-                    condition: MessageField::some(nominal_condition()),
-                    simulation: MessageField::some(op_sim(vec![drive_1.clone()])),
-                    ..Default::default()
+                    condition: nominal_condition(),
+                    simulation: op_sim(vec![drive_1.clone()]),
+                    kept: Vec::new(),
+                    estimates: Vec::new(),
                 },
-                StageSimulation {
+                SimCase {
                     invocation: "spec_op_2".to_string(),
                     position: 0,
                     fixture: 0,
-                    condition: MessageField::some(nominal_condition()),
-                    simulation: MessageField::some(op_sim(vec![drive_2.clone()])),
-                    ..Default::default()
+                    condition: nominal_condition(),
+                    simulation: op_sim(vec![drive_2.clone()]),
+                    kept: Vec::new(),
+                    estimates: Vec::new(),
                 },
-                StageSimulation {
+                SimCase {
                     invocation: "spec_ac".to_string(),
                     position: 0,
                     fixture: 0,
-                    condition: MessageField::some(nominal_condition()),
-                    simulation: MessageField::some(ac_sim),
-                    ..Default::default()
+                    condition: nominal_condition(),
+                    simulation: ac_sim,
+                    kept: Vec::new(),
+                    estimates: Vec::new(),
                 },
                 // DC, Tran, Noise (each its own session).
-                StageSimulation {
+                SimCase {
                     invocation: "spec_dc".to_string(),
                     position: 0,
                     fixture: 0,
-                    condition: MessageField::some(nominal_condition()),
-                    simulation: MessageField::some(dc_sim),
-                    ..Default::default()
+                    condition: nominal_condition(),
+                    simulation: dc_sim,
+                    kept: Vec::new(),
+                    estimates: Vec::new(),
                 },
-                StageSimulation {
+                SimCase {
                     invocation: "spec_tran".to_string(),
                     position: 0,
                     fixture: 0,
-                    condition: MessageField::some(nominal_condition()),
-                    simulation: MessageField::some(tran_sim),
-                    ..Default::default()
+                    condition: nominal_condition(),
+                    simulation: tran_sim,
+                    kept: Vec::new(),
+                    estimates: Vec::new(),
                 },
-                StageSimulation {
+                SimCase {
                     invocation: "spec_noise".to_string(),
                     position: 0,
                     fixture: 2,
-                    condition: MessageField::some(nominal_condition()),
-                    simulation: MessageField::some(noise_sim),
-                    ..Default::default()
+                    condition: nominal_condition(),
+                    simulation: noise_sim,
+                    kept: Vec::new(),
+                    estimates: Vec::new(),
                 },
                 // Gradient simulation (adds finger splitting + VX_gradient).
-                StageSimulation {
+                SimCase {
                     invocation: "spec_grad".to_string(),
                     position: 0,
                     fixture: 1,
-                    condition: MessageField::some(grad_cond),
-                    simulation: MessageField::some(op_sim(vec![])),
-                    ..Default::default()
+                    condition: grad_cond,
+                    simulation: op_sim(vec![]),
+                    kept: Vec::new(),
+                    estimates: Vec::new(),
                 },
                 // Monte Carlo samples sharing one mismatch session across 2 drives.
-                StageSimulation {
+                SimCase {
                     invocation: "spec_mc".to_string(),
                     position: 0,
                     fixture: 0,
-                    condition: MessageField::some(mc_condition(1, vec![1, 2])),
-                    simulation: MessageField::some(op_sim(vec![drive_1.clone()])),
+                    condition: mc_condition(1, vec![1, 2]),
+                    simulation: op_sim(vec![drive_1.clone()]),
+                    kept: Vec::new(),
                     estimates: est_indices.clone(),
-                    ..Default::default()
                 },
-                StageSimulation {
+                SimCase {
                     invocation: "spec_mc".to_string(),
                     position: 1,
                     fixture: 0,
-                    condition: MessageField::some(mc_condition(2, vec![1, 2])),
-                    simulation: MessageField::some(op_sim(vec![drive_1])),
+                    condition: mc_condition(2, vec![1, 2]),
+                    simulation: op_sim(vec![drive_1]),
+                    kept: Vec::new(),
                     estimates: est_indices.clone(),
-                    ..Default::default()
                 },
-                StageSimulation {
+                SimCase {
                     invocation: "spec_mc_2".to_string(),
                     position: 0,
                     fixture: 0,
-                    condition: MessageField::some(mc_condition(1, vec![1, 2])),
-                    simulation: MessageField::some(op_sim(vec![drive_2])),
+                    condition: mc_condition(1, vec![1, 2]),
+                    simulation: op_sim(vec![drive_2]),
+                    kept: Vec::new(),
                     estimates: est_indices,
-                    ..Default::default()
                 },
             ],
-            ..Default::default()
         };
 
-        assert_equivalent_to_legacy(&config, &stage_sims);
+        let snaps = assert_stages_equivalent_via_binaries(pdk, &[stage]);
+        let snap = &snaps[0];
 
-        // Verify read-back records on gf180mcuD vs absent on sky130A, and
-        // verify gradient finger splitting in `Bindings.parts` (`spec_grad` is
-        // simulation 6).
-        let batch = compile_stage(&config, &stage_sims, 0, None).expect("compile");
-        let grad_bindings =
-            &batch.compiled.bindings[batch.compiled.simulations[6].bindings as usize];
+        // Verify MIM cap `CMIM` appears in `Bindings.parts`, and its internal
+        // resistor piece(s) appear in `spec_noise`'s `noise_totals` table.
+        let spec_bindings = &snap.compiled.bindings[snap.compiled.simulations[0].bindings as usize];
+        assert!(
+            spec_bindings
+                .parts
+                .iter()
+                .any(|p| p.name == ["DUT", "X1", "CMIM"] && p.path == ["DUT", "X1", "CMIM"]),
+            "{}: missing MIM capacitor CMIM in Bindings.parts: {:?}",
+            pdk.name(),
+            spec_bindings.parts
+        );
+        let noise_member = &snap.compiled.members[snap.compiled.simulations[5].member as usize];
+        let noise_req = &snap.requests[SET_ORDINARY][&noise_member.session];
+        let noise_totals_out = noise_req
+            .outputs
+            .iter()
+            .find(|o| o.role == "noise_totals")
+            .expect("noise_totals output");
+        let noise_totals_table = &noise_req.tables[noise_totals_out.table as usize];
+        assert!(
+            noise_totals_table.vectors.iter().any(|n| {
+                let v = n.vector.as_option().unwrap();
+                v.quantity == "noise_total"
+                    && v.path
+                        .starts_with(&["DUT".into(), "X1".into(), "CMIM".into()])
+            }),
+            "{}: missing MIM cap noise share in noise_totals table: {:?}",
+            pdk.name(),
+            noise_totals_table.vectors
+        );
+
+        // Verify `Located.added` records `cap_mim_2f0fF` on gf180mcuD MC.
+        if matches!(pdk, RealPdk::Gf180McuD) {
+            assert!(
+                snap.compiled.simulations[7]
+                    .added
+                    .contains(&"cap_mim_2f0fF".to_string()),
+                "gf180mcuD MC must record added MIM cap mismatch: {:?}",
+                snap.compiled.simulations[7].added
+            );
+        }
+
+        // Verify gradient finger splitting in `Bindings.parts` (`spec_grad` is sim 6).
+        let grad_bindings = &snap.compiled.bindings[snap.compiled.simulations[6].bindings as usize];
         let mn1_parts: Vec<&Vec<String>> = grad_bindings
             .parts
             .iter()
@@ -1283,7 +2383,7 @@ fn equivalence_spec_pool_both_pdks_merged_unmerged_noise_gradient_and_mc() {
             "{}: expected split gradient fingers in Bindings.parts",
             pdk.name()
         );
-        for member in &batch.compiled.members {
+        for member in &snap.compiled.members {
             if pdk.has_read_back() {
                 assert!(
                     member.whole.is_set(),
@@ -1304,37 +2404,148 @@ fn equivalence_spec_pool_both_pdks_merged_unmerged_noise_gradient_and_mc() {
 }
 
 #[test]
-fn equivalence_post_layout_pool_both_pdks_stress_parts_and_part_nets() {
+fn equivalence_post_layout_pool_both_pdks_stress_mc_gradient_merged_diode_and_mim_cap() {
     for pdk in RealPdk::BOTH {
-        let config = pdk.load_config();
         let stress_scale = if pdk.has_read_back() { Some(1.0) } else { None };
         let fix = extracted_fixture(pdk, stress_scale, "X1.MN1");
-        let sim = Simulation {
+
+        let drive_a = Drive {
+            source: "VIN".to_string(),
+            value: MessageField::some(SourceValue {
+                dc: 0.7,
+                ac_magnitude: 1.0,
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let drive_b = Drive {
+            source: "VIN".to_string(),
+            value: MessageField::some(SourceValue {
+                dc: 1.1,
+                ac_magnitude: 1.0,
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let op_sim = |drives: Vec<Drive>| Simulation {
             analyses: vec![Analysis {
                 kind: Some(analysis::Kind::Op(Box::default())),
                 ..Default::default()
             }],
+            drives,
             probes: vec!["DUT.X1.mid".to_string()],
             ..Default::default()
         };
-        let stage_sims = StageSimulations {
-            fixtures: vec![fix],
-            simulations: vec![StageSimulation {
-                invocation: "post_layout".to_string(),
-                position: 0,
-                fixture: 0,
-                condition: MessageField::some(nominal_condition()),
-                simulation: MessageField::some(sim),
+        let grad_cond = Condition {
+            gradient: MessageField::some(Gradient {
+                polarity: "nmos".to_string(),
+                dx: 1.0,
+                dy: 0.0,
+                size: Some(gradient::Size::Threshold(Box::new(qty_val(1e3, "V/m")))),
                 ..Default::default()
-            }],
-            ..Default::default()
+            }),
+            ..nominal_condition()
+        };
+        let taken_estimates = if matches!(pdk, RealPdk::Gf180McuD) {
+            vec![TakenEstimate {
+                name: "estimated_resistor_mismatch".to_string(),
+                ..Default::default()
+            }]
+        } else {
+            Vec::new()
+        };
+        let est_indices: Vec<u32> = if matches!(pdk, RealPdk::Gf180McuD) {
+            vec![0]
+        } else {
+            Vec::new()
         };
 
-        assert_equivalent_to_legacy(&config, &stage_sims);
+        let stage = StageCase {
+            fixtures: vec![fix],
+            estimates: taken_estimates,
+            simulations: vec![
+                // Two nominal drives -> merged ordinary post-layout session!
+                SimCase {
+                    invocation: "post_op_a".to_string(),
+                    position: 0,
+                    fixture: 0,
+                    condition: nominal_condition(),
+                    simulation: op_sim(vec![drive_a.clone()]),
+                    kept: Vec::new(),
+                    estimates: Vec::new(),
+                },
+                SimCase {
+                    invocation: "post_op_b".to_string(),
+                    position: 0,
+                    fixture: 0,
+                    condition: nominal_condition(),
+                    simulation: op_sim(vec![drive_b.clone()]),
+                    kept: Vec::new(),
+                    estimates: Vec::new(),
+                },
+                // Gradient on extracted Place (`X0`).
+                SimCase {
+                    invocation: "post_grad".to_string(),
+                    position: 0,
+                    fixture: 0,
+                    condition: grad_cond,
+                    simulation: op_sim(vec![]),
+                    kept: Vec::new(),
+                    estimates: Vec::new(),
+                },
+                // Post-layout Monte Carlo with `Units` (MOSFET + resistor +
+                // extracted MIM cap) merged across two drives!
+                SimCase {
+                    invocation: "post_mc".to_string(),
+                    position: 0,
+                    fixture: 0,
+                    condition: mc_condition(1, vec![1, 2]),
+                    simulation: op_sim(vec![drive_a.clone()]),
+                    kept: Vec::new(),
+                    estimates: est_indices.clone(),
+                },
+                SimCase {
+                    invocation: "post_mc".to_string(),
+                    position: 1,
+                    fixture: 0,
+                    condition: mc_condition(2, vec![1, 2]),
+                    simulation: op_sim(vec![drive_a]),
+                    kept: Vec::new(),
+                    estimates: est_indices.clone(),
+                },
+                SimCase {
+                    invocation: "post_mc_2".to_string(),
+                    position: 0,
+                    fixture: 0,
+                    condition: mc_condition(1, vec![1, 2]),
+                    simulation: op_sim(vec![drive_b]),
+                    kept: Vec::new(),
+                    estimates: est_indices,
+                },
+            ],
+        };
 
-        let batch = compile_stage(&config, &stage_sims, 0, None).expect("compile");
-        assert_eq!(batch.compiled.members.len(), 1);
-        let member = &batch.compiled.members[0];
+        let snaps = assert_stages_equivalent_via_binaries(pdk, &[stage]);
+        let snap = &snaps[0];
+
+        // Nominal drives merged into ONE ordinary session (plus 1 gradient = 2 ordinary).
+        assert_eq!(snap.requests[SET_ORDINARY].len(), 2);
+        // Two MC drives merged into ONE mismatch session!
+        assert_eq!(snap.requests[SET_MISMATCH].len(), 1);
+        assert_eq!(
+            snap.compiled.members[0].session,
+            snap.compiled.members[1].session,
+            "{}: nominal post-layout drives must merge",
+            pdk.name()
+        );
+        assert_eq!(
+            snap.compiled.members[3].session,
+            snap.compiled.members[4].session,
+            "{}: MC post-layout drives must merge",
+            pdk.name()
+        );
+
+        let member = &snap.compiled.members[0];
         if pdk.has_read_back() {
             let netlisted = member.netlisted.as_option().expect("netlisted record");
             assert_eq!(netlisted.counts[0].name, "instances");
@@ -1347,7 +2558,7 @@ fn equivalence_post_layout_pool_both_pdks_stress_parts_and_part_nets() {
 
         // Verify `Bindings.parts` and `Bindings.part_nets`:
         // - `XX1.mid` bound to `["DUT", "X1", "mid"]`, wire node `XX1.mid.n0` excluded!
-        let b = &batch.compiled.bindings[0];
+        let b = &snap.compiled.bindings[0];
         assert!(
             b.part_nets
                 .iter()
@@ -1363,10 +2574,9 @@ fn equivalence_post_layout_pool_both_pdks_stress_parts_and_part_nets() {
             b.part_nets
         );
 
-        // Verify parasitic R0/C0 cards are excluded from ListedDevice while
-        // MOSFET X0, resistor X1 (behavioral piece), and sources VDD/VIN are present.
-        let req_bytes = batch.requests[SET_ORDINARY].values().next().unwrap();
-        let req = build_decode::decode::<NgspiceSessionRequest>(req_bytes).unwrap();
+        // Verify parasitic R0/C0/R1 cards are excluded from ListedDevice while
+        // MOSFET X0, resistor X1, extracted MIM cap X2, and diode D1 are present.
+        let req = &snap.requests[SET_ORDINARY][&member.session];
         assert!(
             !req.devices
                 .iter()
@@ -1381,76 +2591,157 @@ fn equivalence_post_layout_pool_both_pdks_stress_parts_and_part_nets() {
             "missing X0 mosfet in ListedDevice: {:?}",
             req.devices
         );
+        assert!(
+            req.devices
+                .iter()
+                .any(|d| d.card == ["DUT", "X1"] && d.device_class == "resistor"),
+            "missing X1 resistor in ListedDevice: {:?}",
+            req.devices
+        );
+        assert!(
+            b.parts
+                .iter()
+                .any(|p| p.name == ["DUT", "X2"] && p.path == ["DUT", "X2"]),
+            "{}: missing X2 extracted MIM cap in Bindings.parts: {:?}",
+            pdk.name(),
+            b.parts
+        );
+        if matches!(pdk, RealPdk::Gf180McuD) {
+            assert!(
+                snap.compiled.simulations[3]
+                    .added
+                    .contains(&"cap_mim_2f0fF".to_string()),
+                "gf180mcuD post-layout MC must map extracted_cell to added cap_mim_2f0fF: {:?}",
+                snap.compiled.simulations[3].added
+            );
+        }
+        assert!(
+            req.devices
+                .iter()
+                .any(|d| d.card == ["DUT", "D1"] && d.device_class == "diode"),
+            "missing D1 extracted diode in ListedDevice: {:?}",
+            req.devices
+        );
     }
 }
 
 #[test]
-fn equivalence_symmetry_pool_passive_and_mosfet_selective_estimates() {
-    let config = RealPdk::Gf180McuD.load_config();
-    let fix = rich_schematic_fixture(RealPdk::Gf180McuD, false);
-    let seeds: Vec<u32> = (1..=4).collect();
-
-    let op_sim = Simulation {
-        analyses: vec![Analysis {
-            kind: Some(analysis::Kind::Op(Box::default())),
-            ..Default::default()
-        }],
-        ..Default::default()
-    };
-
-    // Passive unit deals `estimated_resistor_mismatch` (index 0); MOSFET unit
-    // deals none (`estimates: []`) in the SAME stage!
-    let stage_sims = StageSimulations {
-        fixtures: vec![fix],
-        estimates: vec![TakenEstimate {
-            name: "estimated_resistor_mismatch".to_string(),
-            figure: qty(1.5, "%*um"),
-            ..Default::default()
-        }],
-        simulations: vec![
-            StageSimulation {
-                invocation: "sym_passive".to_string(),
-                position: 0,
-                fixture: 0,
-                condition: MessageField::some(mc_condition(1, seeds.clone())),
-                simulation: MessageField::some(op_sim.clone()),
-                estimates: vec![0],
-                ..Default::default()
-            },
-            StageSimulation {
-                invocation: "sym_mosfet".to_string(),
-                position: 0,
-                fixture: 0,
-                condition: MessageField::some(mc_condition(1, seeds)),
-                simulation: MessageField::some(op_sim),
-                estimates: Vec::new(),
-                ..Default::default()
-            },
-        ],
-        ..Default::default()
-    };
-
-    assert_equivalent_to_legacy(&config, &stage_sims);
-
-    let batch = compile_stage(&config, &stage_sims, 0, None).expect("compile");
-    assert_eq!(batch.compiled.members.len(), 2);
-    assert_eq!(
-        batch.compiled.simulations[0].estimates,
-        vec!["estimated_resistor_mismatch"]
-    );
-    assert!(batch.compiled.simulations[1].estimates.is_empty());
-}
-
-#[test]
-fn equivalence_electromigration_and_adaptive_multistage_reuse_and_empty_stage() {
+fn equivalence_symmetry_pool_both_pdks_passive_mim_cap_ac_and_selective_estimates() {
     for pdk in RealPdk::BOTH {
-        let config = pdk.load_config();
-        let fix = rich_schematic_fixture(pdk, false);
+        let fix_schem = rich_schematic_fixture(pdk, false);
+        let fix_cap_ac = symmetry_cap_ac_fixture(pdk);
+        let seeds: Vec<u32> = (1..=4).collect();
+
         let op_sim = Simulation {
             analyses: vec![Analysis {
                 kind: Some(analysis::Kind::Op(Box::default())),
                 ..Default::default()
             }],
+            ..Default::default()
+        };
+        let ac_sim = Simulation {
+            analyses: vec![Analysis {
+                kind: Some(analysis::Kind::Ac(Box::new(Ac {
+                    start: qty(1e3, "Hz"),
+                    stop: qty(1e6, "Hz"),
+                    points_per_decade: 5,
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+
+        let mut taken = Vec::new();
+        let mut simulations = Vec::new();
+        if matches!(pdk, RealPdk::Gf180McuD) {
+            // Passive resistor unit deals `estimated_resistor_mismatch` (index 0)
+            // with an explicit figure override; MOSFET unit deals none in the SAME stage!
+            taken.push(TakenEstimate {
+                name: "estimated_resistor_mismatch".to_string(),
+                figure: qty(1.5, "%*um"),
+                ..Default::default()
+            });
+            simulations.push(SimCase {
+                invocation: "sym_passive_res".to_string(),
+                position: 0,
+                fixture: 0,
+                condition: mc_condition(1, seeds.clone()),
+                simulation: op_sim.clone(),
+                kept: Vec::new(),
+                estimates: vec![0],
+            });
+        }
+        // Passive MIM capacitor AC symmetry bench on BOTH PDKs.
+        simulations.push(SimCase {
+            invocation: "sym_passive_cap_ac".to_string(),
+            position: 0,
+            fixture: 1,
+            condition: mc_condition(1, seeds.clone()),
+            simulation: ac_sim,
+            kept: Vec::new(),
+            estimates: Vec::new(),
+        });
+        // MOSFET symmetry unit on BOTH PDKs.
+        simulations.push(SimCase {
+            invocation: "sym_mosfet".to_string(),
+            position: 0,
+            fixture: 0,
+            condition: mc_condition(1, seeds),
+            simulation: op_sim,
+            kept: Vec::new(),
+            estimates: Vec::new(),
+        });
+
+        let stage = StageCase {
+            fixtures: vec![fix_schem, fix_cap_ac],
+            estimates: taken,
+            simulations,
+        };
+
+        let snaps = assert_stages_equivalent_via_binaries(pdk, &[stage]);
+        let snap = &snaps[0];
+        if matches!(pdk, RealPdk::Gf180McuD) {
+            assert_eq!(snap.compiled.members.len(), 3);
+            assert_eq!(
+                snap.compiled.simulations[0].estimates,
+                vec!["estimated_resistor_mismatch"]
+            );
+            assert!(snap.compiled.simulations[1].estimates.is_empty());
+            assert!(
+                snap.compiled.simulations[1]
+                    .added
+                    .contains(&"cap_mim_2f0fF".to_string())
+            );
+            assert!(snap.compiled.simulations[2].estimates.is_empty());
+        } else {
+            assert_eq!(snap.compiled.members.len(), 2);
+            assert!(snap.compiled.simulations[0].estimates.is_empty());
+            assert!(snap.compiled.simulations[1].estimates.is_empty());
+        }
+    }
+}
+
+#[test]
+fn equivalence_electromigration_held_devices_metered_multistage_merged_reuse_and_empty_stage() {
+    for pdk in RealPdk::BOTH {
+        let fix_held = held_devices_fixture(pdk);
+        let fix_metered = metered_fixture(pdk);
+
+        let drive_held = |dc: f64| Drive {
+            source: "V0_d".to_string(),
+            value: MessageField::some(SourceValue {
+                dc,
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let op_sim = |drives: Vec<Drive>| Simulation {
+            analyses: vec![Analysis {
+                kind: Some(analysis::Kind::Op(Box::default())),
+                ..Default::default()
+            }],
+            drives,
             ..Default::default()
         };
         let em_tran = Simulation {
@@ -1469,85 +2760,158 @@ fn equivalence_electromigration_and_adaptive_multistage_reuse_and_empty_stage() 
             ..Default::default()
         };
 
-        // Stage 0: DC state (`op`).
-        let stage0_sims = StageSimulations {
-            fixtures: vec![fix.clone()],
-            simulations: vec![StageSimulation {
-                invocation: "em".to_string(),
-                position: 0,
-                fixture: 0,
-                condition: MessageField::some(nominal_condition()),
-                simulation: MessageField::some(op_sim.clone()),
-                ..Default::default()
-            }],
-            ..Default::default()
-        };
-        assert_equivalent_to_legacy(&config, &stage0_sims);
-        let stage0 = compile_stage(&config, &stage0_sims, 0, None).expect("stage 0");
-        assert_eq!(stage0.compiled.members.len(), 1);
-        assert_eq!(stage0.requests[SET_ORDINARY].len(), 1);
-        let stage0_session = stage0.compiled.members[0].session.clone();
-
-        // Stage 1: reuses stage 0's op member + adds SPARSE read_from transient.
-        let stage1_sims = StageSimulations {
-            fixtures: vec![fix],
+        // Stage 0: three `held_devices` DC op points that merge into ONE 3-member
+        // session (ranks 0, 1, 2), plus one `metered` DC op point.
+        let stage0 = StageCase {
+            fixtures: vec![fix_held.clone(), fix_metered.clone()],
+            estimates: Vec::new(),
             simulations: vec![
-                StageSimulation {
-                    invocation: "em".to_string(),
+                SimCase {
+                    invocation: "em_held_a".to_string(),
                     position: 0,
                     fixture: 0,
-                    condition: MessageField::some(nominal_condition()),
-                    simulation: MessageField::some(op_sim),
-                    ..Default::default()
+                    condition: nominal_condition(),
+                    simulation: op_sim(vec![drive_held(0.7)]),
+                    kept: Vec::new(),
+                    estimates: Vec::new(),
                 },
-                StageSimulation {
-                    invocation: "em".to_string(),
-                    position: 1,
+                SimCase {
+                    invocation: "em_held_b".to_string(),
+                    position: 0,
                     fixture: 0,
-                    condition: MessageField::some(nominal_condition()),
-                    simulation: MessageField::some(em_tran),
-                    ..Default::default()
+                    condition: nominal_condition(),
+                    simulation: op_sim(vec![drive_held(0.9)]),
+                    kept: Vec::new(),
+                    estimates: Vec::new(),
+                },
+                SimCase {
+                    invocation: "em_held_c".to_string(),
+                    position: 0,
+                    fixture: 0,
+                    condition: nominal_condition(),
+                    simulation: op_sim(vec![drive_held(1.1)]),
+                    kept: Vec::new(),
+                    estimates: Vec::new(),
+                },
+                SimCase {
+                    invocation: "em_metered".to_string(),
+                    position: 0,
+                    fixture: 1,
+                    condition: nominal_condition(),
+                    simulation: op_sim(vec![]),
+                    kept: Vec::new(),
+                    estimates: Vec::new(),
                 },
             ],
-            ..Default::default()
         };
-        let stage1 =
-            compile_stage(&config, &stage1_sims, 1, Some(&stage0.next_state)).expect("stage 1");
-        assert_eq!(stage1.compiled.members.len(), 2);
-        // Member 0 was reused from stage 0!
-        assert_eq!(stage1.compiled.members[0].stage, 0);
-        assert_eq!(stage1.compiled.members[0].session, stage0_session);
-        // Only the 1 fresh transient session is written in stage 1!
-        assert_eq!(stage1.compiled.members[1].stage, 1);
-        assert_eq!(stage1.requests[SET_ORDINARY].len(), 1);
-        assert_eq!(stage1.next_state.members.len(), 2);
+
+        // Stage 1: reuses TWO members from stage 0's merged 3-member session
+        // (guaranteeing at least one reused member has `rank >= 1` and `m<k>_`
+        // outputs!), plus a fresh `held_devices` drive and a fresh SPARSE
+        // `read_from` transient on `metered_fixture`.
+        let stage1 = StageCase {
+            fixtures: vec![fix_held, fix_metered],
+            estimates: Vec::new(),
+            simulations: vec![
+                SimCase {
+                    invocation: "em_held_b".to_string(),
+                    position: 0,
+                    fixture: 0,
+                    condition: nominal_condition(),
+                    simulation: op_sim(vec![drive_held(0.9)]),
+                    kept: Vec::new(),
+                    estimates: Vec::new(),
+                },
+                SimCase {
+                    invocation: "em_held_c".to_string(),
+                    position: 0,
+                    fixture: 0,
+                    condition: nominal_condition(),
+                    simulation: op_sim(vec![drive_held(1.1)]),
+                    kept: Vec::new(),
+                    estimates: Vec::new(),
+                },
+                SimCase {
+                    invocation: "em_held_d".to_string(),
+                    position: 0,
+                    fixture: 0,
+                    condition: nominal_condition(),
+                    simulation: op_sim(vec![drive_held(1.3)]),
+                    kept: Vec::new(),
+                    estimates: Vec::new(),
+                },
+                SimCase {
+                    invocation: "em_metered".to_string(),
+                    position: 1,
+                    fixture: 1,
+                    condition: nominal_condition(),
+                    simulation: em_tran,
+                    kept: Vec::new(),
+                    estimates: Vec::new(),
+                },
+            ],
+        };
 
         // Stage 2: empty stage preserves state and writes 0 sessions.
-        let stage2 = compile_stage(
-            &config,
-            &StageSimulations::default(),
-            2,
-            Some(&stage1.next_state),
-        )
-        .expect("stage 2 empty");
-        assert_eq!(stage2.compiled.stage, 2);
-        assert!(stage2.compiled.members.is_empty());
-        assert!(stage2.compiled.simulations.is_empty());
-        assert!(stage2.requests[SET_ORDINARY].is_empty());
-        assert!(stage2.requests[SET_MISMATCH].is_empty());
-        assert!(stage2.plots.is_empty());
-        assert_eq!(stage2.next_state.last_stage, 2);
-        assert_eq!(stage2.next_state.members.len(), 2);
+        let stage2 = StageCase {
+            fixtures: Vec::new(),
+            estimates: Vec::new(),
+            simulations: Vec::new(),
+        };
+
+        let snaps = assert_stages_equivalent_via_binaries(pdk, &[stage0, stage1, stage2]);
+
+        // Stage 0: 3 held drives merged into 1 session + 1 metered = 2 ordinary sessions.
+        assert_eq!(snaps[0].compiled.members.len(), 4);
+        assert_eq!(snaps[0].requests[SET_ORDINARY].len(), 2);
+        let merged_s0_session = snaps[0].compiled.members[0].session.clone();
+        assert_eq!(snaps[0].compiled.members[1].session, merged_s0_session);
+        assert_eq!(snaps[0].compiled.members[2].session, merged_s0_session);
+
+        // Stage 1: first two members reused from stage 0's merged session, at
+        // least one with non-zero rank (`m1_` or `m2_` prefix preserved!).
+        assert_eq!(snaps[1].compiled.members.len(), 4);
+        assert_eq!(snaps[1].compiled.members[0].stage, 0);
+        assert_eq!(snaps[1].compiled.members[1].stage, 0);
+        assert_eq!(snaps[1].compiled.members[0].session, merged_s0_session);
+        assert_eq!(snaps[1].compiled.members[1].session, merged_s0_session);
+        let reused_prefixes: Vec<&str> = snaps[1].compiled.simulations[0..2]
+            .iter()
+            .map(|l| l.outputs.as_option().unwrap().analyses[0].as_str())
+            .collect();
+        assert!(
+            reused_prefixes
+                .iter()
+                .any(|p| p.starts_with("m1_") || p.starts_with("m2_")),
+            "{}: expected reuse of a non-zero-rank member from stage 0 merged session, got {reused_prefixes:?}",
+            pdk.name()
+        );
+        // Only the 2 fresh stage-1 sessions are written in stage 1!
+        assert_eq!(snaps[1].compiled.members[2].stage, 1);
+        assert_eq!(snaps[1].compiled.members[3].stage, 1);
+        assert_eq!(snaps[1].requests[SET_ORDINARY].len(), 2);
+        assert_eq!(snaps[1].next_state.members.len(), 6);
+
+        // Stage 2: empty stage preserves state and writes 0 sessions.
+        assert_eq!(snaps[2].compiled.stage, 2);
+        assert!(snaps[2].compiled.members.is_empty());
+        assert!(snaps[2].compiled.simulations.is_empty());
+        assert!(snaps[2].requests[SET_ORDINARY].is_empty());
+        assert!(snaps[2].requests[SET_MISMATCH].is_empty());
+        assert!(snaps[2].plots.is_empty());
+        assert_eq!(snaps[2].next_state.last_stage, 2);
+        assert_eq!(snaps[2].next_state.members.len(), 6);
     }
 }
 
 #[test]
-fn equivalence_channels_pool_kept_resolution_and_refusals() {
+fn equivalence_channels_and_hot_carriers_metered_kept_resolution_and_refusals() {
     for pdk in RealPdk::BOTH {
         let mut config = pdk.load_config();
-        let fix = rich_schematic_fixture(pdk, false);
+        let fix_metered = metered_fixture(pdk);
+        let fix_schem = rich_schematic_fixture(pdk, false);
 
-        let mut tran_sim = Simulation {
+        let tran_sim = Simulation {
             analyses: vec![Analysis {
                 kind: Some(analysis::Kind::Tran(Box::new(Tran {
                     step: qty(1e-9, "s"),
@@ -1559,46 +2923,107 @@ fn equivalence_channels_pool_kept_resolution_and_refusals() {
             }],
             ..Default::default()
         };
+
+        let stage = StageCase {
+            fixtures: vec![fix_metered, fix_schem.clone()],
+            estimates: Vec::new(),
+            simulations: vec![
+                // Real hot-carriers / channels metered testbench (`METERED0`,
+                // `METERED1`, `VMETERED<k>_<pin>`, dotted top net `DUT.X1.mid`).
+                SimCase {
+                    invocation: "hot_carriers_metered".to_string(),
+                    position: 0,
+                    fixture: 0,
+                    condition: nominal_condition(),
+                    simulation: tran_sim.clone(),
+                    kept: vec![
+                        Kept {
+                            device: vec!["METERED0".to_string()],
+                            quantity: "channel_current".to_string(),
+                            ..Default::default()
+                        },
+                        Kept {
+                            device: vec!["METERED1".to_string()],
+                            quantity: "channel_current".to_string(),
+                            ..Default::default()
+                        },
+                    ],
+                    estimates: Vec::new(),
+                },
+                // Hierarchical `Kept` on `DUT.MP1`.
+                SimCase {
+                    invocation: "channels_hier".to_string(),
+                    position: 0,
+                    fixture: 1,
+                    condition: nominal_condition(),
+                    simulation: tran_sim.clone(),
+                    kept: vec![Kept {
+                        device: vec!["DUT".to_string(), "MP1".to_string()],
+                        quantity: "channel_current".to_string(),
+                        ..Default::default()
+                    }],
+                    estimates: Vec::new(),
+                },
+            ],
+        };
+
+        // Deck, index, and every savecurrents table entry must match legacy +
+        // `pool_gate_resolve::Deck` on BOTH PDKs!
+        let snaps = assert_stages_equivalent_via_binaries(pdk, &[stage]);
+        let snap = &snaps[0];
+
+        // Metered `Bindings.kept` and dotted top-level net `DUT.X1.mid`.
+        let b_metered = &snap.compiled.bindings[snap.compiled.simulations[0].bindings as usize];
+        assert_eq!(b_metered.kept.len(), 2);
+        assert_eq!(b_metered.kept[0].vectors[0].quantity, "channel_current");
+        assert_eq!(b_metered.kept[0].vectors[0].path, vec!["METERED0"]);
+        assert_eq!(b_metered.kept[1].vectors[0].quantity, "channel_current");
+        assert_eq!(b_metered.kept[1].vectors[0].path, vec!["METERED1"]);
+        assert!(
+            b_metered
+                .nets
+                .iter()
+                .any(|n| n.name == ["DUT.X1.mid"] && n.path == ["DUT.X1.mid"]),
+            "metered dotted net binding: {:?}",
+            b_metered.nets
+        );
+
+        // Hierarchical `Bindings.kept`.
+        let b_hier = &snap.compiled.bindings[snap.compiled.simulations[1].bindings as usize];
+        assert_eq!(b_hier.kept.len(), 1);
+        assert_eq!(b_hier.kept[0].vectors.len(), 1);
+        assert_eq!(b_hier.kept[0].vectors[0].quantity, "channel_current");
+        assert_eq!(b_hier.kept[0].vectors[0].path, vec!["DUT", "MP1"]);
+        assert_eq!(b_hier.kept[0].vectors[0].kind, "current");
+        assert_eq!(b_hier.kept[0].vectors[0].unit, "A");
+
+        // Multi-MOSFET cell in `cell_devices` yields two vectors in Bindings.kept!
+        let mut hier_sim = tran_sim;
         attach_kept(
-            &mut tran_sim,
+            &mut hier_sim,
             &[Kept {
                 device: vec!["DUT".to_string(), "MP1".to_string()],
                 quantity: "channel_current".to_string(),
                 ..Default::default()
             }],
         );
-
-        let stage_sims = StageSimulations {
-            fixtures: vec![fix.clone()],
+        let hier_stage_sims = StageSimulations {
+            fixtures: vec![fix_schem.clone()],
             simulations: vec![StageSimulation {
                 invocation: "channels".to_string(),
                 position: 0,
                 fixture: 0,
                 condition: MessageField::some(nominal_condition()),
-                simulation: MessageField::some(tran_sim.clone()),
+                simulation: MessageField::some(hier_sim),
                 ..Default::default()
             }],
             ..Default::default()
         };
-
-        // Deck must equal legacy `device_currents = true` deck byte-for-byte!
-        assert_equivalent_to_legacy(&config, &stage_sims);
-
-        let batch = compile_stage(&config, &stage_sims, 0, None).expect("channels compile");
-        let kept_vecs = &batch.compiled.bindings[0].kept;
-        assert_eq!(kept_vecs.len(), 1);
-        assert_eq!(kept_vecs[0].vectors.len(), 1);
-        assert_eq!(kept_vecs[0].vectors[0].quantity, "channel_current");
-        assert_eq!(kept_vecs[0].vectors[0].path, vec!["DUT", "MP1"]);
-        assert_eq!(kept_vecs[0].vectors[0].kind, "current");
-        assert_eq!(kept_vecs[0].vectors[0].unit, "A");
-
-        // Multi-MOSFET cell in `cell_devices` yields two vectors in Bindings.kept!
         config.cell_devices.insert(
             pdk.pmos_cell().to_lowercase(),
             vec!["m0".into(), "m1".into()],
         );
-        let multi = compile_stage(&config, &stage_sims, 0, None).expect("multi-mosfet cell");
+        let multi = compile_stage(&config, &hier_stage_sims, 0, None).expect("multi-mosfet cell");
         let multi_vecs = &multi.compiled.bindings[0].kept[0].vectors;
         assert_eq!(multi_vecs.len(), 2);
         assert_eq!(multi_vecs[0].path, vec!["DUT", "MP1", "m0"]);
@@ -1623,7 +3048,7 @@ fn equivalence_channels_pool_kept_resolution_and_refusals() {
         let err = compile_stage(
             &config,
             &StageSimulations {
-                fixtures: vec![fix.clone()],
+                fixtures: vec![fix_schem.clone()],
                 simulations: vec![StageSimulation {
                     invocation: "ch_op".to_string(),
                     position: 0,
@@ -1665,7 +3090,7 @@ fn equivalence_channels_pool_kept_resolution_and_refusals() {
         let err = compile_stage(
             &config,
             &StageSimulations {
-                fixtures: vec![fix],
+                fixtures: vec![fix_schem],
                 simulations: vec![StageSimulation {
                     invocation: "ch_res".to_string(),
                     position: 0,
@@ -3337,9 +4762,27 @@ fn end_to_end_pinned_ngspice_with_ngspice_convert_zero_unmapped_zero_unlisted() 
     let batch = compile_stage(&synth_config, &stage_sims, 0, None).expect("compile synth");
     assert_eq!(batch.requests[SET_ORDINARY].len(), 4);
 
+    let mut synth_gate_cells = GateCells::default();
+    for (cell, devs) in &synth_config.cell_devices {
+        synth_gate_cells
+            .add_devices(cell, devs)
+            .expect("synth add_devices");
+    }
+    synth_gate_cells
+        .add_class("synth_nmos", "mosfet")
+        .expect("nmos");
+    synth_gate_cells
+        .add_class("synth_res", "resistor")
+        .expect("res");
+    synth_gate_cells
+        .add_class("synth_dmod", "diode")
+        .expect("diode");
+
     let mut seen_roles: BTreeSet<Role> = BTreeSet::new();
     let mut saw_channel_current = false;
     let mut saw_top_onoise_net = false;
+    let mut saw_bare_onoise_before_noise = false;
+    let mut saw_wrapped_onoise_after_noise = false;
     let mut saw_subckt_onoise_net = false;
     let mut saw_output_noise_total = false;
     let mut saw_resistor_piece_listed = false;
@@ -3348,8 +4791,14 @@ fn end_to_end_pinned_ngspice_with_ngspice_convert_zero_unmapped_zero_unlisted() 
 
     for (session_sha, req_bytes) in &batch.requests[SET_ORDINARY] {
         let req = build_decode::decode::<NgspiceSessionRequest>(req_bytes).expect("decode req");
+        assert_request_matches_gate_resolver(
+            &req,
+            &synth_gate_cells,
+            &format!("synth session {session_sha}"),
+        );
         let is_no_op = req.deck.contains("bench_noop_");
         let is_stressed = req.deck.contains("bench_stress_");
+        let is_all_roles = req.deck.contains("bench_e2e_");
 
         let run_dir = tmp.join(format!("run_{session_sha}"));
         fs::create_dir_all(&run_dir).expect("mkdir run");
@@ -3402,6 +4851,31 @@ fn end_to_end_pinned_ngspice_with_ngspice_convert_zero_unmapped_zero_unlisted() 
                             "plot {plot_name:?} does not start with {:?}",
                             output.plot_prefix
                         );
+                    }
+                    // Explicitly pin ngspice-47's raw vector spelling flip for
+                    // top-level net `onoise_total`: bare `onoise_total` before
+                    // `noise` (`op`) and `v(onoise_total)` after `noise` (`capture`).
+                    if is_all_roles && output.role == "op" {
+                        assert!(
+                            vec_names.contains(&"onoise_total".to_string()),
+                            "expected bare raw vector `onoise_total` before noise: {vec_names:?}"
+                        );
+                        assert!(
+                            !vec_names.contains(&"v(onoise_total)".to_string()),
+                            "did not expect wrapped `v(onoise_total)` before noise: {vec_names:?}"
+                        );
+                        saw_bare_onoise_before_noise = true;
+                    }
+                    if is_all_roles && output.role == "capture" {
+                        assert!(
+                            vec_names.contains(&"v(onoise_total)".to_string()),
+                            "expected wrapped raw vector `v(onoise_total)` after noise: {vec_names:?}"
+                        );
+                        assert!(
+                            !vec_names.contains(&"onoise_total".to_string()),
+                            "did not expect bare `onoise_total` after noise: {vec_names:?}"
+                        );
+                        saw_wrapped_onoise_after_noise = true;
                     }
                     let renamed = rename_output_plot(
                         &req.tables,
@@ -3504,6 +4978,14 @@ fn end_to_end_pinned_ngspice_with_ngspice_convert_zero_unmapped_zero_unlisted() 
     assert!(saw_channel_current, "must rename DUT.M1[channel_current]");
     assert!(saw_top_onoise_net, "must rename top-level onoise_total net");
     assert!(
+        saw_bare_onoise_before_noise,
+        "must observe bare `onoise_total` raw vector before noise"
+    );
+    assert!(
+        saw_wrapped_onoise_after_noise,
+        "must observe wrapped `v(onoise_total)` raw vector after noise"
+    );
+    assert!(
         saw_subckt_onoise_net,
         "must rename subcircuit DUT.onoise_total net"
     );
@@ -3523,6 +5005,640 @@ fn end_to_end_pinned_ngspice_with_ngspice_convert_zero_unmapped_zero_unlisted() 
         saw_unsolved_capture,
         "must convert failed capture listing and no_operating_point plot"
     );
+
+    let _ = fs::remove_dir_all(&tmp);
+}
+
+// ---------------------------------------------------------------------------
+// 5. Review-fix regression tests (bindings collisions, decode_kept, state
+//    validation, case-insensitive Cards kept, atomic write_stage_output)
+// ---------------------------------------------------------------------------
+
+#[test]
+fn gate_case_gradient_split_mosfet_collision_with_m1_f0_instance_and_sibling_device() {
+    for pdk in RealPdk::BOTH {
+        let config = pdk.load_config();
+        let gate_cells = pdk.gate_cells();
+
+        // Subcircuit for a child instance literally named `M1_f0`.
+        let sub = Module {
+            name: "tiny_load".to_string(),
+            kind: EnumValue::Known(module::Kind::MANUFACTURABLE),
+            ports: vec![
+                port_inout("a", port::Role::SIGNAL),
+                port_inout("b", port::Role::GROUND),
+            ],
+            body: Some(module::Body::Netlist(Box::new(Netlist {
+                nets: vec!["a".to_string(), "b".to_string()],
+                devices: vec![ideal_res("R1", "a", "b", 1e3)],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        };
+
+        // Case A: 2-finger gradient-split MOSFET `M1` beside child `.subckt`
+        // instance literally named `M1_f0`.
+        // Case B: sibling 1-finger MOSFET `M1_f0` placed BEFORE 2-finger
+        // gradient-split MOSFET `M1` so `Names::alloc` allocates `M1_f0` to
+        // the sibling and suffixes `M1`'s first finger (`M1_f0_1` / `M1_f1`).
+        let dut_a = Module {
+            name: "dut_inst_collide".to_string(),
+            kind: EnumValue::Known(module::Kind::MANUFACTURABLE),
+            ports: vec![
+                port_inout("inp", port::Role::SIGNAL),
+                port_inout("out", port::Role::SIGNAL),
+                port_inout("vss", port::Role::GROUND),
+            ],
+            body: Some(module::Body::Netlist(Box::new(Netlist {
+                nets: vec!["inp".to_string(), "out".to_string(), "vss".to_string()],
+                devices: vec![mosfet_dev(
+                    "M1",
+                    "out",
+                    "inp",
+                    "vss",
+                    "vss",
+                    Polarity::NMOS,
+                    pdk.nmos_cell(),
+                    2,
+                )],
+                instances: vec![Instance {
+                    name: "M1_f0".to_string(),
+                    module: "tiny_load".to_string(),
+                    connections: [("a", "out"), ("b", "vss")]
+                        .into_iter()
+                        .map(|(k, v)| Connection {
+                            port: k.to_string(),
+                            net: v.to_string(),
+                            ..Default::default()
+                        })
+                        .collect(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        };
+
+        let dut_b = Module {
+            name: "dut_sib_collide".to_string(),
+            kind: EnumValue::Known(module::Kind::MANUFACTURABLE),
+            ports: dut_a.ports.clone(),
+            body: Some(module::Body::Netlist(Box::new(Netlist {
+                nets: vec!["inp".to_string(), "out".to_string(), "vss".to_string()],
+                devices: vec![
+                    mosfet_dev(
+                        "M1_f0",
+                        "out",
+                        "inp",
+                        "vss",
+                        "vss",
+                        Polarity::NMOS,
+                        pdk.nmos_cell(),
+                        1,
+                    ),
+                    mosfet_dev(
+                        "M1",
+                        "out",
+                        "inp",
+                        "vss",
+                        "vss",
+                        Polarity::NMOS,
+                        pdk.nmos_cell(),
+                        2,
+                    ),
+                ],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        };
+
+        let make_fixture = |dut: Module, extra_places: Vec<Place>, tb_name: &str| {
+            let dut_name = dut.name.clone();
+            let tb = Module {
+                name: tb_name.to_string(),
+                kind: EnumValue::Known(module::Kind::TESTBENCH),
+                ports: vec![port_inout("gnd", port::Role::GROUND)],
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    nets: vec!["gnd".to_string(), "inp".to_string(), "out".to_string()],
+                    devices: vec![
+                        vsource("VIN", "inp", "gnd", 0.9, 0.0),
+                        ideal_res("RL", "out", "gnd", 1e3),
+                    ],
+                    instances: vec![Instance {
+                        name: "DUT".to_string(),
+                        module: dut_name.clone(),
+                        connections: [("inp", "inp"), ("out", "out"), ("vss", "gnd")]
+                            .into_iter()
+                            .map(|(k, v)| Connection {
+                                port: k.to_string(),
+                                net: v.to_string(),
+                                ..Default::default()
+                            })
+                            .collect(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            };
+            let mut places = vec![
+                Place {
+                    device: "M1".to_string(),
+                    polarity: "nmos".to_string(),
+                    x: qty(1.0, "um"),
+                    y: qty(0.0, "um"),
+                    ..Default::default()
+                },
+                Place {
+                    device: "M1".to_string(),
+                    polarity: "nmos".to_string(),
+                    x: qty(3.0, "um"),
+                    y: qty(0.0, "um"),
+                    ..Default::default()
+                },
+            ];
+            places.extend(extra_places);
+            Fixture {
+                testbench: MessageField::some(Package {
+                    top: tb_name.to_string(),
+                    modules: vec![sub.clone(), dut, tb],
+                    ..Default::default()
+                }),
+                annotated: vec![Annotated {
+                    module: dut_name,
+                    places: MessageField::some(Places {
+                        places,
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }
+        };
+
+        let fix_a = make_fixture(dut_a, Vec::new(), "bench_coll_a_0000");
+        let fix_b = make_fixture(
+            dut_b,
+            vec![Place {
+                device: "M1_f0".to_string(),
+                polarity: "nmos".to_string(),
+                x: qty(5.0, "um"),
+                y: qty(0.0, "um"),
+                ..Default::default()
+            }],
+            "bench_coll_b_0000",
+        );
+
+        let grad_cond = Condition {
+            gradient: MessageField::some(Gradient {
+                polarity: "nmos".to_string(),
+                dx: 1.0,
+                dy: 0.0,
+                size: Some(gradient::Size::Threshold(Box::new(qty_val(1e3, "V/m")))),
+                ..Default::default()
+            }),
+            ..nominal_condition()
+        };
+        let mut tran_kept_m1 = Simulation {
+            analyses: vec![Analysis {
+                kind: Some(analysis::Kind::Tran(Box::new(Tran {
+                    step: qty(1e-9, "s"),
+                    stop: qty(5e-9, "s"),
+                    method: EnumValue::Known(tran::Method::TRAPEZOIDAL),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        attach_kept(
+            &mut tran_kept_m1,
+            &[Kept {
+                device: vec!["DUT".to_string(), "M1".to_string()],
+                quantity: "channel_current".to_string(),
+                ..Default::default()
+            }],
+        );
+
+        let stage_sims = StageSimulations {
+            fixtures: vec![fix_a, fix_b],
+            simulations: vec![
+                StageSimulation {
+                    invocation: "coll_inst".to_string(),
+                    position: 0,
+                    fixture: 0,
+                    condition: MessageField::some(grad_cond.clone()),
+                    simulation: MessageField::some(tran_kept_m1.clone()),
+                    ..Default::default()
+                },
+                StageSimulation {
+                    invocation: "coll_sib".to_string(),
+                    position: 0,
+                    fixture: 1,
+                    condition: MessageField::some(grad_cond),
+                    simulation: MessageField::some(tran_kept_m1),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+
+        let batch = compile_stage(&config, &stage_sims, 0, None).expect("compile collisions");
+        for (sha, bytes) in &batch.requests[SET_ORDINARY] {
+            let req = build_decode::decode::<NgspiceSessionRequest>(bytes).expect("decode");
+            assert_request_matches_gate_resolver(&req, &gate_cells, &format!("coll {sha}"));
+        }
+
+        // Case A: `["DUT", "M1"]` gets ONLY its 2 split fingers, NOT child
+        // instance `["DUT", "M1_f0"]`!
+        let ba = &batch.compiled.bindings[batch.compiled.simulations[0].bindings as usize];
+        let a_m1_parts: Vec<&Vec<String>> = ba
+            .parts
+            .iter()
+            .filter(|b| b.name == ["DUT", "M1"])
+            .map(|b| &b.path)
+            .collect();
+        let a_inst_parts: Vec<&Vec<String>> = ba
+            .parts
+            .iter()
+            .filter(|b| b.name == ["DUT", "M1_f0"])
+            .map(|b| &b.path)
+            .collect();
+        assert_eq!(
+            a_m1_parts.len(),
+            2,
+            "{}: Case A M1 parts: {a_m1_parts:?}",
+            pdk.name()
+        );
+        assert_eq!(
+            a_inst_parts.len(),
+            1,
+            "{}: Case A M1_f0 inst: {a_inst_parts:?}",
+            pdk.name()
+        );
+        assert!(
+            !a_m1_parts.contains(&a_inst_parts[0]),
+            "{}: Case A M1 stole child instance M1_f0! {a_m1_parts:?} vs {a_inst_parts:?}",
+            pdk.name()
+        );
+        assert_eq!(
+            ba.kept[0].vectors.len(),
+            2,
+            "{}: Case A Kept(M1) must have exactly 2 finger vectors: {:?}",
+            pdk.name(),
+            ba.kept[0].vectors
+        );
+        for v in &ba.kept[0].vectors {
+            assert!(
+                a_m1_parts.contains(&&v.path),
+                "{}: Case A Kept(M1) vector {:?} not in M1's split parts {a_m1_parts:?}",
+                pdk.name(),
+                v.path
+            );
+        }
+
+        // Case B: sibling MOSFET `["DUT", "M1_f0"]` gets ONLY its own card,
+        // and `["DUT", "M1"]` gets ONLY its 2 split fingers (no overlap!),
+        // and `Kept(M1)` resolves ONLY `M1`'s 2 split fingers!
+        let bb = &batch.compiled.bindings[batch.compiled.simulations[1].bindings as usize];
+        let b_sib_parts: Vec<&Vec<String>> = bb
+            .parts
+            .iter()
+            .filter(|b| b.name == ["DUT", "M1_f0"])
+            .map(|b| &b.path)
+            .collect();
+        let b_m1_parts: Vec<&Vec<String>> = bb
+            .parts
+            .iter()
+            .filter(|b| b.name == ["DUT", "M1"])
+            .map(|b| &b.path)
+            .collect();
+        assert_eq!(
+            b_sib_parts.len(),
+            1,
+            "{}: Case B sibling M1_f0 parts: {b_sib_parts:?}",
+            pdk.name()
+        );
+        assert_eq!(
+            b_m1_parts.len(),
+            2,
+            "{}: Case B M1 parts: {b_m1_parts:?}",
+            pdk.name()
+        );
+        assert!(
+            !b_m1_parts.contains(&b_sib_parts[0]),
+            "{}: Case B M1 stole sibling M1_f0! {b_m1_parts:?} vs {b_sib_parts:?}",
+            pdk.name()
+        );
+        assert_eq!(
+            bb.kept[0].vectors.len(),
+            2,
+            "{}: Case B Kept(M1) must have exactly 2 finger vectors: {:?}",
+            pdk.name(),
+            bb.kept[0].vectors
+        );
+        for v in &bb.kept[0].vectors {
+            assert_ne!(
+                &v.path,
+                b_sib_parts[0],
+                "{}: Case B Kept(M1) must not include sibling M1_f0",
+                pdk.name()
+            );
+            assert!(
+                b_m1_parts.contains(&&v.path),
+                "{}: Case B Kept(M1) vector {:?} not in M1's split parts {b_m1_parts:?}",
+                pdk.name(),
+                v.path
+            );
+        }
+    }
+}
+
+#[test]
+fn decode_kept_error_paths_and_unknown_simulation_fields() {
+    let config = RealPdk::Sky130A.load_config();
+    let fix = rich_schematic_fixture(RealPdk::Sky130A, false);
+    let base_tran = Simulation {
+        analyses: vec![Analysis {
+            kind: Some(analysis::Kind::Tran(Box::new(Tran {
+                step: qty(1e-9, "s"),
+                stop: qty(5e-9, "s"),
+                method: EnumValue::Known(tran::Method::TRAPEZOIDAL),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    let run_one = |sim: Simulation| {
+        compile_stage(
+            &config,
+            &StageSimulations {
+                fixtures: vec![fix.clone()],
+                simulations: vec![StageSimulation {
+                    invocation: "kept_chk".to_string(),
+                    position: 0,
+                    fixture: 0,
+                    condition: MessageField::some(nominal_condition()),
+                    simulation: MessageField::some(sim),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            0,
+            None,
+        )
+    };
+
+    // 1. Wrong wire type on field 6 (varint instead of length-delimited) -> exit 2.
+    let mut wrong_wire = base_tran.clone();
+    wrong_wire.__buffa_unknown_fields.push(UnknownField {
+        number: SIMULATION_KEPT_FIELD,
+        data: UnknownFieldData::Varint(1),
+    });
+    let err = run_one(wrong_wire).expect_err("wrong wire type on field 6");
+    assert_eq!(err.exit_code(), 2, "{err}");
+
+    // 2. Corrupt protobuf bytes inside field 6 -> exit 2.
+    let mut corrupt_bytes = base_tran.clone();
+    corrupt_bytes.__buffa_unknown_fields.push(UnknownField {
+        number: SIMULATION_KEPT_FIELD,
+        data: UnknownFieldData::LengthDelimited(vec![0xff, 0xff, 0xff]),
+    });
+    let err = run_one(corrupt_bytes).expect_err("corrupt Kept bytes");
+    assert_eq!(err.exit_code(), 2, "{err}");
+
+    // 3. Unexpected unknown field on `Simulation` (field 99) -> exit 2.
+    let mut extra_field = base_tran.clone();
+    extra_field.__buffa_unknown_fields.push(UnknownField {
+        number: 99,
+        data: UnknownFieldData::Varint(42),
+    });
+    let err = run_one(extra_field).expect_err("unexpected unknown field 99 on Simulation");
+    assert_eq!(err.exit_code(), 2, "{err}");
+    assert!(err.to_string().contains("99"), "{err}");
+
+    // 4. Repeated field 6 entries succeed and preserve order in `Bindings.kept`.
+    let mut repeated = base_tran;
+    attach_kept(
+        &mut repeated,
+        &[
+            Kept {
+                device: vec!["DUT".to_string(), "MP1".to_string()],
+                quantity: "channel_current".to_string(),
+                ..Default::default()
+            },
+            Kept {
+                device: vec!["DUT".to_string(), "X1".to_string(), "MN1".to_string()],
+                quantity: "channel_current".to_string(),
+                ..Default::default()
+            },
+        ],
+    );
+    let out = run_one(repeated).expect("repeated Kept entries must succeed");
+    let kept = &out.compiled.bindings[0].kept;
+    assert_eq!(kept.len(), 2);
+    assert_eq!(kept[0].vectors[0].path, vec!["DUT", "MP1"]);
+    assert_eq!(kept[1].vectors[0].path, vec!["DUT", "X1", "MN1"]);
+}
+
+#[test]
+fn state_and_stage_simulations_validation_errors() {
+    let config = RealPdk::Sky130A.load_config();
+    let fix = rich_schematic_fixture(RealPdk::Sky130A, false);
+    let op_sim = Simulation {
+        analyses: vec![Analysis {
+            kind: Some(analysis::Kind::Op(Box::default())),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let good_stage = StageSimulations {
+        fixtures: vec![fix.clone()],
+        simulations: vec![StageSimulation {
+            invocation: "ok".to_string(),
+            position: 0,
+            fixture: 0,
+            condition: MessageField::some(nominal_condition()),
+            simulation: MessageField::some(op_sim.clone()),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    let base_member = || state_rust_proto::ledare::toolbox::ngspice::LocatedMember {
+        set: SET_ORDINARY.to_string(),
+        key: "abc123".to_string(),
+        stage: 0,
+        session: "sess0".to_string(),
+        rank: 0,
+        session_size: 1,
+        seeds: vec![0],
+        ..Default::default()
+    };
+
+    // 1. `loc.stage > state.last_stage` -> exit 2.
+    let mut future_stage = base_member();
+    future_stage.stage = 1;
+    let bad_state = CompileState {
+        has_stage: true,
+        last_stage: 0,
+        members: vec![future_stage],
+        ..Default::default()
+    };
+    let err = compile_stage(&config, &good_stage, 1, Some(&bad_state))
+        .expect_err("loc.stage > last_stage");
+    assert_eq!(err.exit_code(), 2, "{err}");
+
+    // 2. Empty `loc.seeds` -> exit 2.
+    let mut empty_seeds = base_member();
+    empty_seeds.seeds = Vec::new();
+    let bad_state = CompileState {
+        has_stage: true,
+        last_stage: 0,
+        members: vec![empty_seeds],
+        ..Default::default()
+    };
+    let err = compile_stage(&config, &good_stage, 1, Some(&bad_state)).expect_err("empty seeds");
+    assert_eq!(err.exit_code(), 2, "{err}");
+
+    // 3. Unsorted or duplicate `loc.seeds` -> exit 2.
+    for bad_seeds in [vec![2, 1], vec![1, 1]] {
+        let mut m = base_member();
+        m.seeds = bad_seeds;
+        let bad_state = CompileState {
+            has_stage: true,
+            last_stage: 0,
+            members: vec![m],
+            ..Default::default()
+        };
+        let err = compile_stage(&config, &good_stage, 1, Some(&bad_state))
+            .expect_err("non-strictly-increasing seeds");
+        assert_eq!(err.exit_code(), 2, "{err}");
+    }
+
+    // 4. Duplicate `(invocation, position)` in `StageSimulations` -> exit 2.
+    let dup_stage = StageSimulations {
+        fixtures: vec![fix],
+        simulations: vec![
+            StageSimulation {
+                invocation: "dup_inv".to_string(),
+                position: 4,
+                fixture: 0,
+                condition: MessageField::some(nominal_condition()),
+                simulation: MessageField::some(op_sim.clone()),
+                ..Default::default()
+            },
+            StageSimulation {
+                invocation: "dup_inv".to_string(),
+                position: 4,
+                fixture: 0,
+                condition: MessageField::some(nominal_condition()),
+                simulation: MessageField::some(op_sim),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let err =
+        compile_stage(&config, &dup_stage, 0, None).expect_err("duplicate (invocation, position)");
+    assert_eq!(err.exit_code(), 2, "{err}");
+    assert!(err.to_string().contains("dup_inv"), "{err}");
+}
+
+#[test]
+fn kept_matches_cards_device_name_case_insensitively() {
+    let config = RealPdk::Sky130A.load_config();
+    let fix = extracted_fixture(RealPdk::Sky130A, None, "X1.MN1");
+    let mut tran_sim = Simulation {
+        analyses: vec![Analysis {
+            kind: Some(analysis::Kind::Tran(Box::new(Tran {
+                step: qty(1e-9, "s"),
+                stop: qty(5e-9, "s"),
+                method: EnumValue::Known(tran::Method::TRAPEZOIDAL),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    // Card in `dut_extracted` is uppercase `"X0"`, while `Kept` spells `"x0"`.
+    attach_kept(
+        &mut tran_sim,
+        &[Kept {
+            device: vec!["DUT".to_string(), "x0".to_string()],
+            quantity: "channel_current".to_string(),
+            ..Default::default()
+        }],
+    );
+    let stage_sims = StageSimulations {
+        fixtures: vec![fix],
+        simulations: vec![StageSimulation {
+            invocation: "cards_ci".to_string(),
+            position: 0,
+            fixture: 0,
+            condition: MessageField::some(nominal_condition()),
+            simulation: MessageField::some(tran_sim),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let batch = compile_stage(&config, &stage_sims, 0, None)
+        .expect("case-insensitive Cards Kept must succeed");
+    let vecs = &batch.compiled.bindings[0].kept[0].vectors;
+    assert_eq!(vecs.len(), 1);
+    assert_eq!(vecs[0].quantity, "channel_current");
+    assert_eq!(vecs[0].path, vec!["DUT", "X0"]);
+}
+
+#[test]
+fn write_stage_output_missing_set_creates_no_directories() {
+    let config = RealPdk::Sky130A.load_config();
+    let fix = rich_schematic_fixture(RealPdk::Sky130A, false);
+    let stage_sims = StageSimulations {
+        fixtures: vec![fix],
+        simulations: vec![StageSimulation {
+            invocation: "ok".to_string(),
+            position: 0,
+            fixture: 0,
+            condition: MessageField::some(nominal_condition()),
+            simulation: MessageField::some(Simulation {
+                analyses: vec![Analysis {
+                    kind: Some(analysis::Kind::Op(Box::default())),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let out = compile_stage(&config, &stage_sims, 0, None).expect("compile");
+
+    let tmp = fresh_temp_dir("atomic_write");
+    let ord_dir = tmp.join("ord_must_not_exist");
+    let plots_dir = tmp.join("plots_must_not_exist");
+    let compiled_parent = tmp.join("compiled_parent_must_not_exist");
+    let state_parent = tmp.join("state_parent_must_not_exist");
+    let incomplete_dirs = BTreeMap::from([(SET_ORDINARY.to_string(), ord_dir.clone())]);
+
+    let err = write_stage_output(
+        &out,
+        &compiled_parent.join("compiled.binpb"),
+        &state_parent.join("state.binpb"),
+        &incomplete_dirs,
+        &plots_dir,
+    )
+    .expect_err("missing mismatch set must fail");
+    assert_eq!(err.exit_code(), 2, "{err}");
+    assert!(!ord_dir.exists(), "ord_dir must not be created");
+    assert!(!plots_dir.exists(), "plots_dir must not be created");
+    assert!(
+        !compiled_parent.exists(),
+        "compiled parent must not be created"
+    );
+    assert!(!state_parent.exists(), "state parent must not be created");
 
     let _ = fs::remove_dir_all(&tmp);
 }

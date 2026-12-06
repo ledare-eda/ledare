@@ -1856,3 +1856,57 @@ stages in process (two implementations of one byte format to keep in step, whose
 drift would make the in-process sweep's sessions and results, as they were,
 differ from the pool's); merging in the planner's last batch, when stages
 planned in several (merging read every batch, which planned in parallel).
+
+**Top-level `onoise*` and `inoise*` nets take ngspice-47's bare spelling before
+`noise` and its wrapped `v(...)` spelling after `noise`, and a role that spans
+both is refused.** Pinned `//third_party/ngspice` (ngspice-47) changes how it
+names a top-level net whose folded name starts with `onoise` or `inoise` (for
+example `onoise_total`) once a `noise` command creates the `noise2`
+integrated-totals plot, which exists because `deck.rs` saves `onoise_total` and
+`inoise_total`: in plots executed before that `noise` command, ngspice writes
+the vector bare (`onoise_total`, type `notype`); in plots executed after it
+(such as the post-analysis `capture` operating point, or a later `op`), ngspice
+writes the same top-level net wrapped as `v(onoise_total)` (type `voltage`).
+Subcircuit nodes (`xdut.onoise_total`) are always written wrapped. The batch
+compile program's table builder
+(`ledare/toolbox/ngspice/compile/deck_tables.rs`) tracks per-role timing
+relative to `noise` while walking `.control`, emits the exact spelling
+ngspice-47 produces for each role, and refuses a deck (exit 1) if one role runs
+both before and after `noise` with such a top-level net, because a single
+bijective role `Table` cannot map two ngspice vector names to one Ledare vector
+identity. The pool gate's independent resolver (`ledare/spec/gate/resolve.rs`),
+which parses no `.control` section, accepts both bare and wrapped spellings
+outside `noise` and `noise_totals` when the bare name matches a top-level node
+of the deck. *Rejected:* always mapping `v(onoise_total)` (fails on real
+ngspice-47 plots written before `noise`, which emit bare `onoise_total`);
+relaxing `Table` bijectivity so two ngspice names map to one Ledare identity
+(breaks the strict bijection contract held by
+`ngspice_convert::CompiledTable::from_proto` and
+[netlists_and_simulation.md](../../../../docs/internal/decisions/netlists_and_simulation.md));
+emitting a separate `Table` per analysis output rather than per plot role
+(bloats multi-analysis sessions for a rare net-name clash); forbidding
+`onoise*`/`inoise*` net names in Ledare circuits (leaks an ngspice naming quirk
+into simulator-independent schematics).
+
+**Each listed device's `device_class` follows the card's element letter for
+primitives and the PDK descriptor's class for every piece of a subcircuit
+cell.** For `ledare.toolbox.ngspice.ListedDevice` and `ledare.sim.Device`
+(`ledare/sim/result.proto`), primitive cards map `M` to `mosfet`, `R` to
+`resistor`, `C` to `capacitor`, `D` to `diode`, `V` and `I` to `source`, and any
+other element letter (`E`, `G`, `B`, `L`, ...) to `other`. Every flattened
+device piece inside an `X` instance of a PDK cell takes the class that the PDK
+descriptor gives that cell (`device_classes` -> `mosfet`, `resistor_classes` ->
+`resistor`, `capacitor_classes` (`cell` and `extracted_cell`) -> `capacitor`,
+`diode_classes` -> `diode`), or `other` if the descriptor names none: for
+example, a behavioral `b` piece inside a PDK poly resistor cell is classed
+`resistor`, matching its parent card. Both `deck_tables.rs` and the pool gate's
+resolver (`ledare/spec/gate/resolve.rs`) pin this mapping; `savecurrents_bsim4`
+still requires both `device_class == "mosfet"` and element letter `m` to name
+`channel_current`, so any non-`m` piece inside a MOSFET cell stays `saved_id`.
+*Rejected:* classing each piece inside a PDK cell by its internal SPICE element
+letter alone (a PDK resistor cell's behavioral `b` element would become `other`
+instead of `resistor` in operating-point views); adding finer classes such as
+`inductor`, `vcvs`, `vccs`, or `behavioral` (adds vocabulary beyond
+`result.proto`'s six words that no view or sign-off check distinguishes);
+folding `V` and `I` into `other` (views group independent sources separately
+from controlled and behavioral elements).

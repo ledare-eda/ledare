@@ -9,12 +9,15 @@
 use std::collections::{HashMap, HashSet};
 
 use buffa::UnknownFieldData;
-use circuit_rust_proto::ledare::{Module, Package, device, module, port};
+use circuit_rust_proto::ledare::{Module, Netlist, Package, Polarity, device, module, port};
 use compile_rust_proto::ledare::sim as compile;
 use index_rust_proto::ledare::sim::{Bindings, Bound, Vectors};
 use kept_rust_proto::ledare::sim::Kept;
 use ledare_literals::quoted;
 use sim_compile::adapt::{ExtractedFixture, Simulation};
+use sim_compile::gradient::{
+    Gradient, Parameter as GradientParameter, Polarity as GradientPolarity,
+};
 use sim_compile::process::Process;
 use sim_compile::spice_writer;
 use sim_names::{Kind, cell_device_paths, probed, quantities};
@@ -33,21 +36,26 @@ pub const SIMULATION_KEPT_FIELD: u32 = 6;
 ///
 /// # Errors
 ///
-/// Returns an error if field 6 has a non-length-delimited wire type or its
-/// bytes fail to decode as `ledare.sim.Kept`.
+/// Returns an error if `sim` carries any unknown field other than field 6, if
+/// field 6 has a non-length-delimited wire type, or if its bytes fail to
+/// decode as `ledare.sim.Kept`.
 pub fn decode_kept(sim: &compile::Simulation) -> Result<Vec<Kept>, String> {
     let mut kept = Vec::new();
     for field in sim.__buffa_unknown_fields.iter() {
-        if field.number == SIMULATION_KEPT_FIELD {
-            let UnknownFieldData::LengthDelimited(bytes) = &field.data else {
-                return Err(format!(
-                    "Simulation field {SIMULATION_KEPT_FIELD} (kept) must be length-delimited"
-                ));
-            };
-            let item = build_decode::decode::<Kept>(bytes)
-                .map_err(|err| format!("decode Simulation.kept: {err}"))?;
-            kept.push(item);
+        if field.number != SIMULATION_KEPT_FIELD {
+            return Err(format!(
+                "Simulation carries unexpected unknown field {}",
+                field.number
+            ));
         }
+        let UnknownFieldData::LengthDelimited(bytes) = &field.data else {
+            return Err(format!(
+                "Simulation field {SIMULATION_KEPT_FIELD} (kept) must be length-delimited"
+            ));
+        };
+        let item = build_decode::decode::<Kept>(bytes)
+            .map_err(|err| format!("decode Simulation.kept: {err}"))?;
+        kept.push(item);
     }
     Ok(kept)
 }
@@ -137,7 +145,11 @@ pub fn validate_kept(
                 }
             }
             Some(module::Body::Cards(cards)) => {
-                let Some(card) = cards.cards.iter().find(|c| c.name == *leaf_name) else {
+                let Some(card) = cards
+                    .cards
+                    .iter()
+                    .find(|c| c.name.eq_ignore_ascii_case(leaf_name))
+                else {
                     return Err(format!(
                         "kept device {}: {} has no card {}",
                         item.device.join("."),
@@ -177,11 +189,13 @@ pub fn validate_kept(
 }
 
 /// Builds a simulation's [`Bindings`] from its driven fixture, its probes and
-/// `Kept` entries, and its lowered [`DeckModel`].
+/// `Kept` entries, its optional die gradient, and its lowered [`DeckModel`].
+#[allow(clippy::too_many_arguments)]
 pub fn build_bindings(
     fixture: &ExtractedFixture,
     simulation: &Simulation,
     kept: &[Kept],
+    gradient: Option<&Gradient>,
     deck: &DeckModel,
     pdk: &Process,
     cell_devices: &HashMap<String, Vec<String>>,
@@ -276,6 +290,7 @@ pub fn build_bindings(
             item,
             top,
             &modules,
+            gradient,
             deck,
             pdk,
             cell_devices,
@@ -305,6 +320,7 @@ pub fn build_bindings(
                 &path_prefix,
                 fixture,
                 &modules,
+                gradient,
                 deck,
                 pdk,
                 &mut bound_parts,
@@ -354,10 +370,12 @@ fn descend_instance<'a>(
     Ok((comp, child))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn resolve_kept_vectors(
     item: &Kept,
     top: &Module,
     modules: &HashMap<&str, &Module>,
+    gradient: Option<&Gradient>,
     deck: &DeckModel,
     pdk: &Process,
     cell_devices: &HashMap<String, Vec<String>>,
@@ -422,8 +440,13 @@ fn resolve_kept_vectors(
                     module.name
                 ));
             }
-            let spice = spice_writer::spice_name(dev, Some(pdk))?;
-            emitted_cards_for_device(scope, &spice)?
+            let by_device = netlist_device_cards(netlist, scope, pdk, gradient)?;
+            by_device.get(&dev.name).cloned().ok_or_else(|| {
+                format!(
+                    "scope {:?} of deck has no card for {}",
+                    scope.name, dev.name
+                )
+            })?
         }
         Some(module::Body::Cards(_)) => {
             let card = scope.find_card(leaf_name).ok_or_else(|| {
@@ -510,56 +533,72 @@ fn channel_current_vector(path: Vec<String>) -> Vector {
     }
 }
 
-/// Finds the card(s) emitted in `scope` for a schematic device whose SPICE name
-/// is `spice_name`: the single card when unsplit, or its numbered gradient
-/// finger cards (`<spice_name>_f<index>`, with optional `_<n>` collision suffix
-/// from `spice_writer::Names::alloc`) when split under a die gradient.
-fn emitted_cards_for_device<'a>(
+/// Maps each device of `netlist` (by schematic device name) to the exact deck
+/// card(s) `spice_writer::module_lines` allocated to it in `scope`, replaying
+/// `spice_writer::Names::alloc` in `netlist.devices` order.
+///
+/// Replaying `Names::alloc` guarantees that a sibling device or child instance
+/// whose SPICE name matches `<name>_f<index>` (e.g. an instance `M1_f0` beside
+/// a gradient-split MOSFET `M1`) is never misattributed to `M1`: `M1_f0` stays
+/// in `used_instances`, so `M1` receives `XM1_f0_1`, `XM1_f1`, etc., matching
+/// the emitted deck verbatim.
+fn netlist_device_cards<'a>(
+    netlist: &Netlist,
     scope: &'a DeckScope,
-    spice_name: &str,
-) -> Result<Vec<&'a DeckCard>, String> {
-    if let Some(card) = scope.find_card(spice_name) {
-        return Ok(vec![card]);
+    pdk: &Process,
+    gradient: Option<&Gradient>,
+) -> Result<HashMap<String, Vec<&'a DeckCard>>, String> {
+    let mut used_instances = Vec::with_capacity(netlist.instances.len() + netlist.devices.len());
+    for inst in &netlist.instances {
+        used_instances.push(format!("X{}", inst.name));
     }
-    let expected_letter = spice_name
-        .as_bytes()
-        .first()
-        .map(u8::to_ascii_lowercase)
-        .map(char::from);
-    let prefix_lower = format!("{}_f", spice_name.to_ascii_lowercase());
-    let mut split: Vec<(usize, &DeckCard)> = scope
-        .cards
-        .iter()
-        .filter_map(|card| {
-            if Some(card.letter) != expected_letter {
-                return None;
-            }
-            let lower = card.name.to_ascii_lowercase();
-            let rest = lower.strip_prefix(&prefix_lower)?;
-            let (idx_str, suffix) = match rest.split_once('_') {
-                Some((a, b)) => (a, Some(b)),
-                None => (rest, None),
-            };
-            if idx_str.is_empty() || !idx_str.bytes().all(|b| b.is_ascii_digit()) {
-                return None;
-            }
-            if let Some(s) = suffix
-                && (s.is_empty() || !s.bytes().all(|b| b.is_ascii_digit()))
-            {
-                return None;
-            }
-            let idx = idx_str.parse::<usize>().ok()?;
-            Some((idx, card))
-        })
-        .collect();
-    if split.is_empty() {
-        return Err(format!(
-            "scope {:?} of deck has no card for {spice_name:?}",
-            scope.name
-        ));
+    let mut spice_names = Vec::with_capacity(netlist.devices.len());
+    for dev in &netlist.devices {
+        let sname = spice_writer::spice_name(dev, Some(pdk))?;
+        used_instances.push(sname.clone());
+        spice_names.push(sname);
     }
-    split.sort_by_key(|(idx, _)| *idx);
-    Ok(split.into_iter().map(|(_, card)| card).collect())
+    let mut instance_names = spice_writer::Names::new(used_instances.iter().map(String::as_str));
+
+    let mut by_device: HashMap<String, Vec<&'a DeckCard>> =
+        HashMap::with_capacity(netlist.devices.len());
+    for (dev, sname) in netlist.devices.iter().zip(spice_names.iter()) {
+        if let Some(card) = scope.find_card(sname) {
+            by_device.insert(dev.name.clone(), vec![card]);
+            continue;
+        }
+        let Some(device::Kind::Mosfet(m)) = &dev.kind else {
+            return Err(format!(
+                "scope {:?} of deck has no card for {sname:?}",
+                scope.name
+            ));
+        };
+        let count = usize::try_from(i64::from(m.fingers) * i64::from(m.multiplier))
+            .map_err(|_| format!("MOSFET {} finger count overflow", dev.name))?;
+        let polarity = if m.polarity.as_known() == Some(Polarity::PMOS) {
+            GradientPolarity::Pmos
+        } else {
+            GradientPolarity::Nmos
+        };
+        let shifts_threshold = gradient
+            .is_some_and(|g| g.parameter == GradientParameter::Threshold && g.polarity == polarity);
+        let mut cards = Vec::with_capacity(count);
+        for index in 0..count {
+            let finger = instance_names.alloc(&format!("{sname}_f{index}"));
+            let card = scope.find_card(&finger).ok_or_else(|| {
+                format!(
+                    "scope {:?} of deck has no gradient finger card {finger:?} for {}",
+                    scope.name, dev.name
+                )
+            })?;
+            cards.push(card);
+            if shifts_threshold {
+                let _ = instance_names.alloc(&format!("V{finger}_gradient"));
+            }
+        }
+        by_device.insert(dev.name.clone(), cards);
+    }
+    Ok(by_device)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -570,6 +609,7 @@ fn collect_parts_and_nets(
     path_prefix: &[String],
     fixture: &ExtractedFixture,
     modules: &HashMap<&str, &Module>,
+    gradient: Option<&Gradient>,
     deck: &DeckModel,
     pdk: &Process,
     parts: &mut Vec<Bound>,
@@ -594,9 +634,9 @@ fn collect_parts_and_nets(
                 }
             }
             // Devices inside this netlist module.
+            let by_device = netlist_device_cards(netlist, scope, pdk, gradient)?;
             for dev in &netlist.devices {
-                let spice = spice_writer::spice_name(dev, Some(pdk))?;
-                for card in emitted_cards_for_device(scope, &spice)? {
+                for card in &by_device[&dev.name] {
                     let comp = scope
                         .card_names
                         .get(&card.name)
@@ -634,6 +674,7 @@ fn collect_parts_and_nets(
                     &child_path,
                     fixture,
                     modules,
+                    gradient,
                     deck,
                     pdk,
                     parts,

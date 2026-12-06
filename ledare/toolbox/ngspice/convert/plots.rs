@@ -109,13 +109,18 @@ impl CompiledTable {
                         expected_kind.as_str()
                     )));
                 }
-            } else if vector.quantity == quantities::SWEEP
-                && !matches!(kind, Kind::Voltage | Kind::Current)
-            {
+            } else if vector.quantity == quantities::SWEEP {
+                if !matches!(kind, Kind::Voltage | Kind::Current) {
+                    return Err(ConvertError(format!(
+                        "table for role {role}: entry {:?}: sweep vector has kind {:?}, expected \"voltage\" or \"current\"",
+                        named.ngspice,
+                        kind.as_str()
+                    )));
+                }
+            } else {
                 return Err(ConvertError(format!(
-                    "table for role {role}: entry {:?}: sweep vector has kind {:?}, expected \"voltage\" or \"current\"",
-                    named.ngspice,
-                    kind.as_str()
+                    "table for role {role}: entry {:?}: unsupported vector quantity {:?}",
+                    named.ngspice, vector.quantity
                 )));
             }
             if vector.unit != kind.unit() {

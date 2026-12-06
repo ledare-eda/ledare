@@ -556,7 +556,10 @@ pub fn whole_record(spec: &ProtoReadBack) -> Result<Record, ConvertError> {
 /// - Otherwise, `check` runs for `seed` and populates `counts` (`fingers`,
 ///   `instances` in name order), `values` (`scale`, when non-empty), and
 ///   `problems`.
-#[must_use]
+/// # Errors
+///
+/// Returns [`ConvertError`] if `seed == 0` is given a `negated_text` (seed 0
+/// has no dealt mismatch to negate).
 pub fn seed_record(
     name: &str,
     seed: u32,
@@ -565,7 +568,12 @@ pub fn seed_record(
     spec: &ProtoReadBack,
     cells: &BTreeMap<String, Coefficients>,
     whole_has_problems: bool,
-) -> Record {
+) -> Result<Record, ConvertError> {
+    if seed == 0 && negated_text.is_some() {
+        return Err(ConvertError(format!(
+            "read-back record {name:?}: seed 0 cannot have a negated read-back"
+        )));
+    }
     let mut instances = BTreeMap::new();
     let own_tag = seed.to_string();
     match shown(own_text, &format!("stress_{own_tag}.show")) {
@@ -573,11 +581,11 @@ pub fn seed_record(
             instances.insert(own_tag, found);
         }
         Err(words) => {
-            return Record {
+            return Ok(Record {
                 name: name.to_string(),
                 unread: words,
                 ..Default::default()
-            };
+            });
         }
     }
     if let Some(neg_text) = negated_text {
@@ -587,19 +595,19 @@ pub fn seed_record(
                 instances.insert(neg_tag, found);
             }
             Err(words) => {
-                return Record {
+                return Ok(Record {
                     name: name.to_string(),
                     unread: words,
                     ..Default::default()
-                };
+                });
             }
         }
     }
     if whole_has_problems {
-        return Record {
+        return Ok(Record {
             name: name.to_string(),
             ..Default::default()
-        };
+        });
     }
     let found = check(
         &instances,
@@ -639,13 +647,13 @@ pub fn seed_record(
             ..Default::default()
         }]
     };
-    Record {
+    Ok(Record {
         name: name.to_string(),
         problems: found.problems,
         counts,
         values,
         ..Default::default()
-    }
+    })
 }
 
 /// Converts every `READ_BACK` output of a `SessionRequest` into the session
@@ -658,10 +666,11 @@ pub fn seed_record(
 /// # Errors
 ///
 /// Returns [`ConvertError`] if `spec` is absent while `READ_BACK` outputs are
-/// present, `spec` is malformed, two `READ_BACK` outputs disagree on their
-/// seed or duplicate a `(result, negated)` slot, a negated read-back has
-/// `seed == 0` or lacks its non-negated companion, or any declared `READ_BACK`
-/// output's text is missing from `texts`.
+/// present, `spec` is present while `outputs` contains no `READ_BACK` output,
+/// `spec` is malformed, two `READ_BACK` outputs disagree on their seed or
+/// duplicate a `(result, negated)` slot, a negated read-back has `seed == 0`
+/// or lacks its non-negated companion, or any declared `READ_BACK` output's
+/// text is missing from `texts`.
 pub fn convert_read_backs(
     spec: Option<&ProtoReadBack>,
     outputs: &[Output],
@@ -680,6 +689,11 @@ pub fn convert_read_backs(
         }
         return Ok(Vec::new());
     };
+    if read_back_outputs.is_empty() {
+        return Err(ConvertError(
+            "request.read_back is set, but outputs contains no READ_BACK output".to_string(),
+        ));
+    }
     let cells = coefficients_from_proto(spec)?;
     let whole = whole_record(spec)?;
     let whole_has_problems = !whole.problems.is_empty();
@@ -783,7 +797,7 @@ pub fn convert_read_backs(
             spec,
             &cells,
             whole_has_problems,
-        ));
+        )?);
     }
     Ok(records)
 }

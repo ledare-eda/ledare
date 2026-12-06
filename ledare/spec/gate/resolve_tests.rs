@@ -215,8 +215,18 @@ fn a_neighbours_letter_decides_a_card_on_gf180mcud() {
 #[test]
 fn onoise_total_is_a_net_or_the_total_by_its_plots_role() {
     let deck = Deck::parse(DECK).expect("the deck");
+    // Before `noise` runs (no `noise2` plot yet), ngspice-47 writes a top-level
+    // `onoise*`/`inoise*` net bare; after `noise` runs, it wraps it as `v(...)`.
+    assert_eq!(
+        resolved(&deck, Role::Op, "onoise_total"),
+        identity("voltage", &["onoise_total"])
+    );
     assert_eq!(
         resolved(&deck, Role::Op, "v(onoise_total)"),
+        identity("voltage", &["onoise_total"])
+    );
+    assert_eq!(
+        resolved(&deck, Role::Capture, "onoise_total"),
         identity("voltage", &["onoise_total"])
     );
     assert_eq!(
@@ -565,4 +575,94 @@ fn the_pinned_ngspice_saves_no_vector_that_the_resolver_cant_name() {
     assert!(found.contains(&identity("current", &["VDD"])), "{found:?}");
     assert!(found.contains(&identity("time", &[])), "{found:?}");
     assert!(count > found.len() / 2, "{count} vectors");
+}
+
+#[test]
+fn the_pinned_ngspice_onoise_total_top_net_flips_before_and_after_noise() {
+    let runfiles = runfiles::find_runfiles_dir().expect("the runfiles");
+    let runfiles = std::env::current_dir().expect("a directory").join(runfiles);
+    let ngspice = runfiles.join(env!("NGSPICE_RLOCATION"));
+    let temporary = TestDir::new("resolve-ngspice-onoise");
+    let directory = temporary.path().to_path_buf();
+    let deck = format!(
+        "* ledare testbench synthetic_onoise\n\
+         VVIN in 0 DC 1 AC 1\n\
+         R1 in onoise_total 1k\n\
+         R2 onoise_total 0 1k\n\
+         .control\n\
+         set filetype=ascii\n\
+         save v(in) v(onoise_total) i(VVIN) onoise_spectrum inoise_spectrum onoise_total inoise_total\n\
+         op\n\
+         write {dir}/before.raw all\n\
+         noise v(onoise_total) VVIN dec 2 1k 10k 1\n\
+         write {dir}/totals.raw all\n\
+         op\n\
+         write {dir}/after.raw all\n\
+         .endc\n\
+         .end\n",
+        dir = directory.display(),
+    );
+    std::fs::write(directory.join("deck.cir"), &deck).expect("the deck");
+    let ran = Command::new(&ngspice)
+        .arg("-b")
+        .arg("deck.cir")
+        .current_dir(&directory)
+        .env("RUNFILES_DIR", &runfiles)
+        .env("HOME", &directory)
+        .output()
+        .expect("ngspice runs");
+    assert!(
+        ran.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&ran.stdout),
+        String::from_utf8_lossy(&ran.stderr)
+    );
+    let parsed = Deck::parse(&deck).expect("the deck");
+    let empty_cells = Cells::default();
+
+    let before = raw_plots(&std::fs::read_to_string(directory.join("before.raw")).unwrap());
+    assert_eq!(before.len(), 1);
+    assert!(
+        before[0].1.iter().any(|v| v == "onoise_total"),
+        "{before:?}"
+    );
+    assert!(
+        !before[0].1.iter().any(|v| v == "v(onoise_total)"),
+        "{before:?}"
+    );
+    for name in &before[0].1 {
+        let r = parsed.vector(&empty_cells, Role::Op, name).unwrap();
+        if name == "onoise_total" {
+            assert_eq!(r.identity, identity("voltage", &["onoise_total"]));
+        }
+    }
+
+    let totals = raw_plots(&std::fs::read_to_string(directory.join("totals.raw")).unwrap());
+    assert_eq!(totals.len(), 1);
+    assert!(
+        totals[0].1.iter().any(|v| v == "v(onoise_total)"),
+        "{totals:?}"
+    );
+    for name in &totals[0].1 {
+        let r = parsed
+            .vector(&empty_cells, Role::NoiseTotals, name)
+            .unwrap();
+        if name == "v(onoise_total)" {
+            assert_eq!(r.identity, identity("output_noise_total", &[]));
+        }
+    }
+
+    let after = raw_plots(&std::fs::read_to_string(directory.join("after.raw")).unwrap());
+    assert_eq!(after.len(), 1);
+    assert!(
+        after[0].1.iter().any(|v| v == "v(onoise_total)"),
+        "{after:?}"
+    );
+    assert!(!after[0].1.iter().any(|v| v == "onoise_total"), "{after:?}");
+    for name in &after[0].1 {
+        let r = parsed.vector(&empty_cells, Role::Capture, name).unwrap();
+        if name == "v(onoise_total)" {
+            assert_eq!(r.identity, identity("voltage", &["onoise_total"]));
+        }
+    }
 }

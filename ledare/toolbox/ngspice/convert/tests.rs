@@ -10,7 +10,7 @@ use buffa::{EnumValue, MessageField};
 use ngspice_convert::{
     Checked, Coefficients, CompiledTable, DeviceTable, Instance, NO_LISTING, RenamedPlot,
     RenamedVector, cell, check, convert_listing, convert_read_backs, parse_listing,
-    rename_output_plot, shift, shown, tags,
+    rename_output_plot, seed_record, shift, shown, tags,
 };
 use quantity_rust_proto::ledare::Quantity;
 use request_rust_proto::ledare::toolbox::ngspice::{
@@ -321,6 +321,22 @@ fn invalid_tables_and_outputs_are_refused() {
         ..Default::default()
     };
     assert!(CompiledTable::from_proto("dc", &i_sweep).is_ok());
+
+    // Empty `saved_` suffix or unknown quantity refused regardless of Kind
+    for (qty, kind, unit) in [
+        ("saved_", "current", "A"),
+        ("saved_", "voltage", "V"),
+        ("bogus_qty", "voltage", "V"),
+    ] {
+        let bad = Table {
+            vectors: vec![named("i(@r1[i])", qty, &["R1"], kind, unit)],
+            ..Default::default()
+        };
+        assert!(
+            CompiledTable::from_proto("op", &bad).is_err(),
+            "must refuse quantity {qty:?} with kind {kind:?}"
+        );
+    }
 
     // Non-PLOT output or out-of-bounds table index
     let listing_out = Output {
@@ -824,4 +840,69 @@ fn readback_helpers_and_validation_edge_cases() {
 
     // shown rejects missing blank terminator and non-number parameter.
     assert!(shown(" BSIM4v5: test\n     device m1\n", "stress_0.show").is_err());
+
+    // Request with read_back expectations and no READ_BACK outputs is refused.
+    let err = convert_read_backs(Some(&spec), &[], &BTreeMap::new())
+        .expect_err("read_back spec with no READ_BACK outputs must fail");
+    assert!(err.0.contains("no READ_BACK output"), "{err}");
+
+    // seed_record refuses negated text on seed 0 rather than ignoring it.
+    let err = seed_record("read_back_0", 0, "", Some(""), &spec, &cells, false)
+        .expect_err("seed 0 with negated read-back must fail");
+    assert!(err.0.contains("seed 0"), "{err}");
+}
+
+#[test]
+fn listing_parser_refuses_malformed_row_orders_without_panicking_and_handles_wide_blocks() {
+    // Regression checks for row ordering / empty rows that previously panicked
+    // when indexing `models` or `rows` after an empty row preceded `device`.
+    for (label, text) in [
+        (
+            "empty model row before device",
+            " BSIM4v5: test\n      model\n     device m0\n         id 1.0\n",
+        ),
+        (
+            "empty quantity row before device",
+            " BSIM4v5: test\n         id\n     device m0\n",
+        ),
+        (
+            "empty device row",
+            " BSIM4v5: test\n     device\n         id 1.0\n",
+        ),
+        (
+            "model row with value before device",
+            " BSIM4v5: test\n      model nmod\n     device m0\n",
+        ),
+        (
+            "duplicate device row in one block",
+            " BSIM4v5: test\n     device m0\n     device m1\n         id 1.0\n",
+        ),
+        (
+            "duplicate model row in one block",
+            " BSIM4v5: test\n     device m0\n      model n1\n      model n2\n         id 1.0\n",
+        ),
+    ] {
+        assert!(
+            parse_listing(text).is_err(),
+            "case {label:?} must return Err, not Ok or panic"
+        );
+    }
+
+    // Wide multi-block listing matching pinned ngspice-47's 3-device blocks.
+    let wide = concat!(
+        " Vsource: Independent voltage source\n",
+        "     device v6 v5 v4\n",
+        "          i 1e-3 2e-3 3e-3\n",
+        "\n",
+        " Vsource: Independent voltage source\n",
+        "     device v3 v2 v1\n",
+        "          i 4e-3 5e-3 6e-3\n",
+        "\n",
+        " Vsource: Independent voltage source\n",
+        "     device v0\n",
+        "          i 7e-3\n",
+    );
+    let parsed = parse_listing(wide).expect("wide parse").expect("solved");
+    let got_names: Vec<&str> = parsed.iter().map(|d| d.name.as_str()).collect();
+    assert_eq!(got_names, vec!["v6", "v5", "v4", "v3", "v2", "v1", "v0"]);
 }

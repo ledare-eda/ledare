@@ -261,10 +261,22 @@ pub fn compile_stage(
                     loc.set, loc.key
                 )));
             }
+            if loc.stage > state.last_stage {
+                return Err(BatchError::Usage(format!(
+                    "--state member ({:?}, {:?}) has stage {} > last_stage {}",
+                    loc.set, loc.key, loc.stage, state.last_stage
+                )));
+            }
             if loc.rank >= loc.session_size {
                 return Err(BatchError::Usage(format!(
                     "--state member ({:?}, {:?}) has rank {} >= session_size {}",
                     loc.set, loc.key, loc.rank, loc.session_size
+                )));
+            }
+            if loc.seeds.is_empty() || !loc.seeds.windows(2).all(|w| w[0] < w[1]) {
+                return Err(BatchError::Usage(format!(
+                    "--state member ({:?}, {:?}) has invalid seeds {:?} (must be non-empty and strictly increasing)",
+                    loc.set, loc.key, loc.seeds
                 )));
             }
             if prev_members
@@ -330,7 +342,14 @@ pub fn compile_stage(
     // 4. Validate structural fields of every StageSimulation upfront (exit 2).
     let mut decoded_kept: Vec<Vec<kept_rust_proto::ledare::sim::Kept>> =
         Vec::with_capacity(stage_sims.simulations.len());
+    let mut seen_sim_places: BTreeSet<(&str, u32)> = BTreeSet::new();
     for (idx, stage_sim) in stage_sims.simulations.iter().enumerate() {
+        if !seen_sim_places.insert((stage_sim.invocation.as_str(), stage_sim.position)) {
+            return Err(BatchError::Usage(format!(
+                "simulation index {idx}: duplicate ({:?}, position {})",
+                stage_sim.invocation, stage_sim.position
+            )));
+        }
         if (stage_sim.fixture as usize) >= stage_sims.fixtures.len() {
             return Err(BatchError::Usage(format!(
                 "simulation index {idx} ({} simulation {}): fixture index {} out of bounds (have {})",
@@ -406,12 +425,22 @@ pub fn compile_stage(
     let mut compile_errors: Vec<String> = Vec::new();
 
     struct LoweredSim {
+        invocation: String,
+        position: u32,
         set: &'static str,
         key: String,
         seed: u32,
         seeds: Vec<u32>,
         analyses: Vec<Analysis>,
-        compiled: deck::Compiled,
+        request: LegacyBuffaRequest,
+        shared: usize,
+        seams: Vec<usize>,
+        estimates: Vec<String>,
+        added: Vec<String>,
+        read_back: String,
+        mosfets: usize,
+        fingers: usize,
+        stressed: Vec<sim_compile::stress::Stressed>,
         bindings: Bindings,
     }
 
@@ -437,34 +466,46 @@ pub fn compile_stage(
             let mut simulation = adapt::simulation_of(sim_proto)?;
             simulation.device_currents = !kept.is_empty();
 
-            // Validate `kept` against the driven fixture before deck compilation
-            // so a non-MOSFET or bad quantity is reported directly rather than
-            // masked by a shared-session refusal.
+            if simulation.analyses.is_empty() {
+                return Err("a simulation needs at least one analysis".to_string());
+            }
+
+            // Compute the driven fixture once and pass it straight to
+            // `deck::lowered` (avoiding running `adapt::driven` twice).
+            // Validate `kept` against the driven fixture first so a bad
+            // quantity or non-MOSFET is reported directly rather than masked.
+            let sim_cfg = condition.simulator_config(&process)?;
             let driven_fixture = adapt::driven(fixture, &simulation.drives)?;
             validate_kept(&driven_fixture, kept, &process)?;
 
-            let sim_cfg = condition.simulator_config(&process)?;
             let mut seeds = sim_cfg.seeds()?;
             seeds.sort_unstable();
             seeds.dedup();
 
-            let compiled = deck::compile_simulation(
-                fixture,
-                &condition,
-                &simulation,
-                &process,
+            let lowered = deck::lowered(
+                &driven_fixture,
+                &sim_cfg,
+                &simulation.analyses,
+                &simulation.probes,
+                simulation.device_currents,
+                Some(&process),
                 Some(readback::Source::Shown),
                 Some(&config.cell_devices),
                 &mut spice_cache,
             )?;
+            let key = deck::request_digest(&lowered.request);
+            let mut stressed = lowered.stressed;
+            stressed.sort_by(|a, b| a.module.cmp(&b.module));
+            for found in &mut stressed {
+                found.scales.sort_by(f64::total_cmp);
+            }
 
-            let key = compiled.digest.clone();
             if !deck_cache.contains_key(&key) {
                 let model =
-                    DeckModel::parse(&compiled.request.deck, &config.pdk, &config.cell_devices)?;
+                    DeckModel::parse(&lowered.request.deck, &config.pdk, &config.cell_devices)?;
                 // Validate the member's own tables and listed devices now so
                 // any collision reports this simulation's invocation/position.
-                let prost_req = buffa_to_prost(&compiled.request);
+                let prost_req = buffa_to_prost(&lowered.request);
                 let (_, roles) = classify_outputs(&prost_req.outputs)
                     .map_err(|err| format!("classify outputs: {err}"))?;
                 for role in roles {
@@ -479,24 +520,35 @@ pub fn compile_stage(
                 &driven_fixture,
                 &simulation,
                 kept,
+                sim_cfg.gradient.as_ref(),
                 deck_model,
                 &process,
                 &config.cell_devices,
             )?;
 
-            let set = if compiled.mismatch_models {
+            let set = if sim_cfg.mismatch_models {
                 SET_MISMATCH
             } else {
                 SET_ORDINARY
             };
 
             Ok(LoweredSim {
+                invocation: stage_sim.invocation.clone(),
+                position: stage_sim.position,
                 set,
                 key,
-                seed: compiled.seed,
+                seed: condition.sample,
                 seeds,
                 analyses: simulation.analyses,
-                compiled,
+                request: lowered.request,
+                shared: lowered.shared,
+                seams: lowered.seams,
+                estimates: lowered.estimates,
+                added: lowered.added,
+                read_back: lowered.read_back,
+                mosfets: lowered.mosfets,
+                fingers: lowered.fingers,
+                stressed,
                 bindings: sim_bindings,
             })
         })();
@@ -533,10 +585,15 @@ pub fn compile_stage(
 
     let mut stage_member_order: Vec<(String, String)> = Vec::new();
     let mut stage_member_index: HashMap<(String, String), u32> = HashMap::new();
+    let mut member_sims: HashMap<(String, String), Vec<(String, u32)>> = HashMap::new();
     let mut fresh_info: HashMap<(String, String), FreshMemberInfo> = HashMap::new();
 
     for item in &lowered_sims {
         let mk = (item.set.to_string(), item.key.clone());
+        member_sims
+            .entry(mk.clone())
+            .or_default()
+            .push((item.invocation.clone(), item.position));
         if !stage_member_index.contains_key(&mk) {
             let pos = stage_member_order.len() as u32;
             stage_member_index.insert(mk.clone(), pos);
@@ -545,14 +602,13 @@ pub fn compile_stage(
         if prev_members.contains_key(&mk) {
             continue;
         }
-        let shared = u32::try_from(item.compiled.shared).map_err(|_| {
+        let shared = u32::try_from(item.shared).map_err(|_| {
             BatchError::Usage(format!(
                 "member {}: shared length {} exceeds u32",
-                item.key, item.compiled.shared
+                item.key, item.shared
             ))
         })?;
         let seams: Vec<u32> = item
-            .compiled
             .seams
             .iter()
             .map(|&s| {
@@ -561,16 +617,16 @@ pub fn compile_stage(
                 })
             })
             .collect::<Result<Vec<_>, _>>()?;
-        let mosfets = u32::try_from(item.compiled.mosfets).map_err(|_| {
+        let mosfets = u32::try_from(item.mosfets).map_err(|_| {
             BatchError::Usage(format!(
                 "member {}: mosfets {} exceeds u32",
-                item.key, item.compiled.mosfets
+                item.key, item.mosfets
             ))
         })?;
-        let fingers = u32::try_from(item.compiled.fingers).map_err(|_| {
+        let fingers = u32::try_from(item.fingers).map_err(|_| {
             BatchError::Usage(format!(
                 "member {}: fingers {} exceeds u32",
-                item.key, item.compiled.fingers
+                item.key, item.fingers
             ))
         })?;
 
@@ -584,9 +640,9 @@ pub fn compile_stage(
             continue;
         }
 
-        let prost_req = buffa_to_prost(&item.compiled.request);
-        let (netlisted, scales) = summarize_stressed(&item.compiled.stressed);
-        let has_read_back = !item.compiled.read_back.is_empty();
+        let prost_req = buffa_to_prost(&item.request);
+        let (netlisted, scales) = summarize_stressed(&item.stressed);
+        let has_read_back = !item.read_back.is_empty();
         if has_read_back && stress_cells.is_empty() {
             return Err(BatchError::Usage(format!(
                 "member {} requires stress read-back, but no stress estimate coefficients were given via --estimate",
@@ -601,7 +657,7 @@ pub fn compile_stage(
                 seams,
                 seeds: item.seeds.clone(),
                 has_read_back,
-                read_back_source: item.compiled.read_back.clone(),
+                read_back_source: item.read_back.clone(),
                 mosfets,
                 fingers,
                 netlisted,
@@ -618,6 +674,7 @@ pub fn compile_stage(
         requests_out.insert(set.to_string(), BTreeMap::new());
     }
     let mut plots_out: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    let mut merged_compile_errors: Vec<String> = Vec::new();
 
     for set in SETS {
         let mut merge_keys: BTreeMap<String, Option<String>> = BTreeMap::new();
@@ -685,29 +742,51 @@ pub fn compile_stage(
                 (combined, shared_outs, rb)
             };
 
-            let session_model = if group.len() == 1 {
-                deck_cache
-                    .get(&group[0])
-                    .expect("single member deck cached")
-                    .clone()
-            } else {
-                DeckModel::parse(&session_prost.deck, &config.pdk, &config.cell_devices).map_err(
-                    |err| BatchError::Usage(format!("parse combined deck for set {set:?}: {err}")),
-                )?
-            };
-
-            let (outputs, roles) = classify_outputs(&session_prost.outputs)
-                .map_err(|err| BatchError::Usage(format!("classify session outputs: {err}")))?;
-            let mut tables: Vec<Table> = Vec::with_capacity(roles.len());
-            for role in roles {
-                let table = session_model.table_for(role).map_err(|err| {
-                    BatchError::Usage(format!("build table for role {role}: {err}"))
-                })?;
-                tables.push(table);
+            struct BuiltSession {
+                outputs: Vec<NgspiceOutput>,
+                tables: Vec<Table>,
+                listed_devices: Vec<request_rust_proto::ledare::toolbox::ngspice::ListedDevice>,
             }
-            let listed_devices = session_model
-                .listed_devices()
-                .map_err(|err| BatchError::Usage(format!("build listed devices: {err}")))?;
+            let built: Result<BuiltSession, String> = (|| {
+                let session_model = if group.len() == 1 {
+                    deck_cache
+                        .get(&group[0])
+                        .expect("single member deck cached")
+                        .clone()
+                } else {
+                    DeckModel::parse(&session_prost.deck, &config.pdk, &config.cell_devices)?
+                };
+                let (outputs, roles) = classify_outputs(&session_prost.outputs)?;
+                let mut tables: Vec<Table> = Vec::with_capacity(roles.len());
+                for role in roles {
+                    tables.push(session_model.table_for(role)?);
+                }
+                let listed_devices = session_model.listed_devices()?;
+                Ok(BuiltSession {
+                    outputs,
+                    tables,
+                    listed_devices,
+                })
+            })();
+
+            let BuiltSession {
+                outputs,
+                tables,
+                listed_devices,
+            } = match built {
+                Ok(v) => v,
+                Err(err) => {
+                    for m_key in &group {
+                        if let Some(sims) = member_sims.get(&(set.to_string(), m_key.clone())) {
+                            for (inv, pos) in sims {
+                                merged_compile_errors
+                                    .push(format!("{inv} simulation {pos}: {err}"));
+                            }
+                        }
+                    }
+                    continue;
+                }
+            };
 
             let ngspice_req = NgspiceSessionRequest {
                 deck: session_prost.deck,
@@ -772,6 +851,10 @@ pub fn compile_stage(
         }
     }
 
+    if !merged_compile_errors.is_empty() {
+        return Err(BatchError::Compile(merged_compile_errors));
+    }
+
     // 8. Build `Compiled` index (members in first-simulation order, bindings
     // deduplicated in first-simulation order, simulations in input order).
     let members: Vec<Member> = stage_member_order
@@ -804,8 +887,8 @@ pub fn compile_stage(
             member: member_pos,
             seed: item.seed,
             outputs: MessageField::some(outputs),
-            estimates: item.compiled.estimates,
-            added: item.compiled.added,
+            estimates: item.estimates,
+            added: item.added,
             bindings: bindings_pos,
             ..Default::default()
         });
@@ -846,15 +929,21 @@ pub fn write_stage_output(
     request_dirs: &BTreeMap<String, PathBuf>,
     plots_dir: &Path,
 ) -> Result<(), BatchError> {
+    for set in output.requests.keys() {
+        if !request_dirs.contains_key(set) {
+            return Err(BatchError::Usage(format!(
+                "missing --requests directory for set {set:?}"
+            )));
+        }
+    }
+
     for dir in request_dirs.values() {
         create_dir(dir)?;
     }
     create_dir(plots_dir)?;
 
     for (set, sessions) in &output.requests {
-        let dir = request_dirs.get(set).ok_or_else(|| {
-            BatchError::Usage(format!("missing --requests directory for set {set:?}"))
-        })?;
+        let dir = &request_dirs[set];
         for (session, bytes) in sessions {
             let target = dir.join(format!("{session}.binpb"));
             write_bytes(&target, bytes)?;

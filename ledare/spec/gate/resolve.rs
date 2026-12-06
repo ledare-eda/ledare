@@ -496,6 +496,24 @@ impl Deck {
                 kind: "voltage",
             });
         }
+        // Pinned ngspice-47 writes a top-level net whose folded name begins
+        // with `onoise` or `inoise` bare (`onoise_total`, notype) in plots run
+        // before any `noise` command creates `noise2`, and wrapped as
+        // `v(onoise_total)` in plots run after it (subcircuit nets are always
+        // wrapped). Outside `noise` / `noise_totals`, accept the bare form when
+        // it names a top-level node of the deck.
+        if !matches!(role, Role::Noise | Role::NoiseTotals)
+            && (lower.starts_with("onoise") || lower.starts_with("inoise"))
+            && let Some(node) = self.scopes[0].node(&lower, true)?
+        {
+            return Ok(Resolved {
+                identity: Identity {
+                    quantity: "voltage".to_string(),
+                    path: vec![node.to_string()],
+                },
+                kind: "voltage",
+            });
+        }
         if let Some(inside) = inner("i(") {
             if let Some(saved) = inside.strip_prefix('@') {
                 let Some((device, word)) = saved
