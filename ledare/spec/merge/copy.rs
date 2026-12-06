@@ -20,13 +20,13 @@ use preparation_proto::ledare::spec::Preparation;
 #[path = "copy_tests.rs"]
 mod tests;
 
-/// The plan that the planner writes after `previous`, the merged plan of
-/// the stage before, where every invocation of it is complete, byte for
-/// byte as Python's deterministic encoding writes it: its identity, the
-/// requests that the stages so far simulated, sorted, each once, its
-/// sessions of several and its invocations, sorted by their ids, which
-/// the planner copies; None where an invocation isn't complete, whose
-/// measurement the planner advances.
+/// The plan that the planner writes after `previous`, the plan of the
+/// stage before, where every invocation of it is complete, byte for byte as
+/// the planners' deterministic encoding writes it: its identity and its
+/// invocations, sorted by their ids, each with its history, which the
+/// planner copies; None where an invocation isn't complete, whose
+/// measurement the planner advances. Its stage's simulations are none
+/// (`copy_through`), of which the compile program writes an empty index.
 pub fn copied(previous: &Preparation) -> Option<Preparation> {
     if !previous
         .invocations
@@ -37,28 +37,20 @@ pub fn copied(previous: &Preparation) -> Option<Preparation> {
     }
     let mut invocations = previous.invocations.clone();
     invocations.sort_by(|a, b| a.id.cmp(&b.id));
-    let sorted = |digests: &[String]| {
-        let mut found = digests.to_vec();
-        found.sort();
-        found.dedup();
-        found
-    };
     Some(Preparation {
         identity: previous.identity.clone(),
         invocations,
-        seen_requests: sorted(&previous.seen_requests),
-        seen_mismatch_requests: sorted(&previous.seen_mismatch_requests),
-        combined: previous.combined.clone(),
+        ..Default::default()
     })
 }
 
 /// Where a planning round's planner reads the previous plan and writes its
-/// own and its requests, by its arguments.
+/// own and its stage's simulations, by its arguments.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Round {
     pub previous: PathBuf,
     pub plan: PathBuf,
-    pub requests: PathBuf,
+    pub simulations: PathBuf,
 }
 
 /// The round that the planner's `arguments` plan, as simulation.bzl gives
@@ -76,17 +68,17 @@ pub fn round(arguments: &[OsString]) -> Option<Round> {
         let at = match flag {
             "--simulation-previous" => 0,
             "--simulation-plan-out" => 1,
-            "--simulation-requests-out" => 2,
+            "--simulation-simulations-out" => 2,
             _ => continue,
         };
         if value.is_empty() || found[at].replace(PathBuf::from(value)).is_some() {
             return None;
         }
     }
-    let [previous, plan, requests] = found;
+    let [previous, plan, simulations] = found;
     Some(Round {
         previous: previous?,
         plan: plan?,
-        requests: requests?,
+        simulations: simulations?,
     })
 }

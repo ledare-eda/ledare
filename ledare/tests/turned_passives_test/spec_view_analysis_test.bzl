@@ -21,8 +21,9 @@ Verifies that:
   no `--figures=` flag is passed;
 - On `_verification_view` targets with measurement types (`expect_figures = True`),
   each `LedareFigureRequests` and `LedareMeasurementShow` action passes the
-  exact `--results=` and `--mismatch-results=` directories of the check pool's
-  `SimulationsInfo` in the same order, and the solver targets' results
+  exact `--results=<set>=` directories of the check pool's `SimulationsInfo`,
+  each set's in its stages' order and the sets in the simulator's, and the
+  solver targets' results
   directories among its inputs (those under `/sessions/solve/`) are that exact
   set: no stage is missing and no other solver target's results are given
   unflagged. It doesn't look at a directory of another kind among the inputs,
@@ -50,11 +51,12 @@ def _view_pools_impl(_target, ctx):
             sims = pool[SimulationsInfo]
             if sims.manifest:
                 by_manifest[sims.manifest.path] = struct(
-                    args = ["--results=" + f.path for f in sims.results] + [
-                        "--mismatch-results=" + f.path
-                        for f in sims.mismatch_results
+                    args = [
+                        "--results=%s=%s" % (found.set, f.path)
+                        for found in sims.results
+                        for f in found.directories
                     ],
-                    dirs = sorted([f.path for f in sims.results + sims.mismatch_results]),
+                    dirs = sorted([f.path for found in sims.results for f in found.directories]),
                 )
     return [_ViewPoolsInfo(by_manifest = by_manifest)]
 
@@ -64,7 +66,7 @@ def _results_flags(action):
     return [
         arg
         for arg in action.argv
-        if arg.startswith("--results=") or arg.startswith("--mismatch-results=")
+        if arg.startswith("--results=")
     ]
 
 def _results_inputs(action):

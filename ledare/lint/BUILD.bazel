@@ -684,36 +684,6 @@ py_library(
     tags = ["manual"],
 )
 
-# The exception's targets alone may reach the toolbox: a framework target
-# that depends on the symmetry calibration's planner is held to the rule.
-py_library(
-    name = "toolbox_dep_fixture_through_exception",
-    srcs = ["testdata/names_no_pdk.py"],
-    data = ["//ledare/signoff/symmetry:plan_rust"],
-    tags = ["manual"],
-)
-
-# An exception excuses its listed edges alone (pdk_names.bzl,
-# `_TOOLBOX_EXCEPTIONS`). Two fixtures, exceptions whose one edge is to
-# `tools.bzl`: the first reaches the toolbox by that edge alone and passes;
-# the second reaches the same file through another edge too, and is refused.
-py_library(
-    name = "toolbox_dep_fixture_within_exception",
-    srcs = ["testdata/names_no_pdk.py"],
-    data = ["//ledare/toolbox/signoff:tools.bzl"],
-    tags = ["manual"],
-)
-
-py_library(
-    name = "toolbox_dep_fixture_beyond_exception",
-    srcs = ["testdata/names_no_pdk.py"],
-    data = [
-        "//ledare/toolbox/signoff:tools.bzl",
-        "//tools/lint:toolbox_outside_ledare_fixture",
-    ],
-    tags = ["manual"],
-)
-
 py_library(
     name = "toolbox_dep_fixture_testonly",
     testonly = True,
@@ -730,22 +700,6 @@ pdk_names_refuses_toolbox_dep_test(
 pdk_names_refuses_toolbox_dep_test(
     name = "pdk_names_refuses_transitive_toolbox_dep_test",
     target_under_test = ":toolbox_dep_fixture_transitive",
-)
-
-pdk_names_refuses_toolbox_dep_test(
-    name = "pdk_names_refuses_toolbox_dep_through_exception_test",
-    target_under_test = ":toolbox_dep_fixture_through_exception",
-)
-
-pdk_names_scanned_test(
-    name = "pdk_names_accepts_toolbox_dep_within_exception_test",
-    read = ["toolbox_dep_fixture_within_exception"],
-    target_under_test = ":toolbox_dep_fixture_within_exception",
-)
-
-pdk_names_refuses_toolbox_dep_test(
-    name = "pdk_names_refuses_toolbox_dep_beyond_exception_test",
-    target_under_test = ":toolbox_dep_fixture_beyond_exception",
 )
 
 pdk_names_refuses_toolbox_dep_unset_test(

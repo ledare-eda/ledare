@@ -12,8 +12,7 @@ use std::path::Path;
 
 use buffa::Message;
 use pdk_rust_proto::ledare::Pdk;
-use sim_compile::process::Process;
-use simulation_rust_proto::ledare::Simulation;
+use simulator_facts_rust_proto::ledare::SimulatorFacts;
 
 use crate::testing::raw;
 
@@ -34,12 +33,10 @@ pub fn gf180() -> Pdk {
     Pdk::decode_from_slice(&runfile("GF180MCUD_DESCRIPTOR")).expect("the descriptor")
 }
 
-/// gf180mcuD as the deck compiler compiles on it: its descriptor with its
-/// simulator's configuration.
-pub fn gf180_process() -> Process {
-    let simulation = Simulation::decode_from_slice(&runfile("GF180MCUD_SIMULATION"))
-        .expect("the simulator's configuration");
-    Process::new(gf180(), simulation)
+/// What Ledare's planning reads of gf180mcuD's simulator, its corners
+/// among them.
+pub fn gf180_facts() -> SimulatorFacts {
+    SimulatorFacts::decode_from_slice(&runfile("GF180MCUD_FACTS")).expect("the simulator's facts")
 }
 
 /// The result of the request `digest` in `directory`, as the solver writes

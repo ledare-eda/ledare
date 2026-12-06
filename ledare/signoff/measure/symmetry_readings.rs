@@ -89,8 +89,8 @@ fn lower(values: impl Iterator<Item = f64>, unit: &str) -> Result<f64, Fault> {
 
 /// The calibration of `plan` and its `batches`, each sample's difference,
 /// of the circuit `package` laid out on the PDK of `pdk`, its descriptor with
-/// its simulator's configuration, and extracted as
-/// `spice`, reduced (calibration.py's `reduce`): held first to be of them,
+/// what Ledare's planning reads of its simulator, and extracted as the
+/// extraction whose bytes are `extraction`, reduced (calibration.py's `reduce`): held first to be of them,
 /// every sample of every unit there once, in the batch that owns its
 /// session, then each unit's population reduced in sample order, a
 /// MOSFET's to the lower bound of its gate voltages' difference's spread, a
@@ -100,9 +100,9 @@ pub fn reduce(
     batches: &[CalibrationBatch],
     pdk: &signoff_prepared::Process,
     package: &Package,
-    spice: &str,
+    extraction: &[u8],
 ) -> Result<Reduced, Fault> {
-    if plan.identity_digest != identity_digest(pdk, package, spice) {
+    if plan.identity_digest != identity_digest(pdk, package, extraction) {
         return Err(value_error(
             "calibration plan belongs to another circuit or PDK",
         ));
@@ -112,7 +112,7 @@ pub fn reduce(
     }
     let count = batches[0].batch_count;
     let digest = plan_digest(plan);
-    let size = session_size(&pdk.simulation);
+    let size = session_size(&pdk.facts);
     let sessions = plan.samples.div_ceil(size);
     let units = plan.calibrations.len();
     let mut seen = std::collections::BTreeSet::new();
@@ -281,7 +281,7 @@ pub fn written(
             &[batch],
             &calibration.pdk,
             &calibration.package,
-            &calibration.spice,
+            &calibration.extraction,
         )?;
         calibration_part(&reduced, &mut readings);
     }

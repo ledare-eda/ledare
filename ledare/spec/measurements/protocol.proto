@@ -15,6 +15,7 @@ import "ledare/circuit/circuit.proto";
 import "ledare/pdk/pdk.proto";
 import "ledare/sim/compile/compile.proto";
 import "ledare/sim/session.proto";
+import "ledare/sim/simulations.proto";
 import "ledare/spec/measurements/figure.proto";
 import "ledare/spec/preparation.proto";
 
@@ -44,6 +45,10 @@ message CompileInputs {
   map<string, ledare.sim.Fixture> fixtures = 2;
   // Each call's fixture name and condition, in the first round's order.
   repeated CompileCall calls = 3;
+  // The block's choices of its simulator's estimates of a mismatch, in
+  // their names' order (`BlockUnderTest.taken`), which the runner gives each
+  // of its Monte Carlo samples' simulations (`StageSimulations.estimates`).
+  repeated ledare.sim.TakenEstimate estimates = 4;
 }
 
 // What the deck compiler and the spec view read of one call: its id, its
@@ -165,6 +170,11 @@ message PlannedSimulation {
   // (`Simulation.probes`), so that standalone callers decoding its results
   // know which probes to look up.
   repeated string probes = 4;
+  // The simulation in Ledare's format, a stage's file of simulations of it
+  // alone, with its fixture and its choices of estimates, which the testing
+  // facade compiles and solves (proposals/pdk_packages.md, "In-process
+  // callers").
+  ledare.sim.StageSimulations simulation = 5;
 }
 
 // A simulation's results, in the order of its plan's simulations.

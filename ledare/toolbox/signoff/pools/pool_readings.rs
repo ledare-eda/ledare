@@ -1529,8 +1529,8 @@ fn write_readings<'p>(
     // and whose grouping reports nothing: what fails is met where the pool
     // is bound and read, as before.
     let dut = &target.given.circuit;
-    let pdk = &target.given.pdk;
-    let mut pool = pool(crate::em_plan::pooled(Some(hooks), dut, &conditions, pdk));
+    let facts = &target.given.facts;
+    let mut pool = pool(crate::em_plan::pooled(Some(hooks), dut, &conditions, facts));
     let read = Read::of(&mut pool, hooks, dut, target.spool, needed);
     drop(pool);
     let mut parts: HashMap<Reads, Part> = HashMap::new();
@@ -1566,7 +1566,7 @@ fn write_readings<'p>(
             Some(hooks),
             dut,
             &conditions,
-            pdk,
+            facts,
         ))
         .ok_or_else(|| {
             value_error(

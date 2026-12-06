@@ -25,7 +25,6 @@ from pathlib import Path
 
 from ledare.pdk import mismatch_estimates
 from ledare.pdk import pdk as pdk_lib
-from ledare.pdk import simulation as simulation_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.spec import preparation_pb2
 from ledare.spec.dut import dut, dut_pb2
@@ -67,7 +66,6 @@ def main(argv: Sequence[str]) -> int:
     for case, (sessions, declined, overrides) in enumerate(cases):
         block = dut_pb2.BlockUnderTest(
             pdk=pdk.descriptor,
-            simulation=simulation_lib.simulation_of(pdk),
             facts=pdk_lib.simulator_facts_of(pdk),
             mismatches=[
                 dut.chosen_mismatch(estimate, declined, overrides)

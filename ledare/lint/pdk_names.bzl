@@ -25,11 +25,8 @@ Of a non-test target in an ledare package of the main repository:
   (including targets tagged `BLOCK_CODE`); and, of a target outside
   `ledare/toolbox`, if any transitive dependency lives in `ledare/toolbox`,
   the tools that a PDK may use (proposals/pdk_packages.md, "The dependency
-  test"), but for its one exception, `_TOOLBOX_EXCEPTIONS`, until step 6 of
-  proposals/pdk_packages.md: the symmetry calibration's targets, which may
-  reach the ngspice simulator's deck compiler through their listed edges
-  and nothing else of the toolbox, while what depends on them is held to
-  the rule. The toolbox's
+  test"), with no exception since step 6 of proposals/pdk_packages.md gave
+  the symmetry calibration's planner the PDK's compile program. The toolbox's
   targets are carried through every target, those outside `ledare`, external
   repositories' and a PDK's among them, whatever the descriptors' flag, and
   the toolbox's rule exempts no target that the flag selects, which the
@@ -86,45 +83,6 @@ _ANALYSIS_TEST_KINDS = (
     "_pdk_names_refuses_toolbox_dep_unset_test",
     "_pdk_names_refuses_toolbox_dep_as_descriptors_test",
 )
-
-# The dependency check's one exception (proposals/pdk_packages.md, "The
-# dependency test"; decisions/pdks_and_tools.md, "Ledare's non-test code
-# names no PDK or PDK package, ..."): the symmetry calibration, framework
-# code whose planner and readings compile each stage with the ngspice
-# simulator's deck compiler, which `//ledare/signoff/measure:prepared_rust`
-# links, as `symmetry_measure_rust`, `plan_rust` and `read_rust` reach it.
-# Each may reach the toolbox through the edges listed, its dependencies on
-# those targets, and through no other: `prepared_rust` by its two on the
-# compiler, the others by theirs on the calibration's crates, so that a new
-# edge of one of them to the toolbox, even to the compiler's package, is
-# refused. A target that depends on one is held to the rule. Step 6 of
-# proposals/pdk_packages.md, which gives the planners the PDK's compile
-# program, removes it. The edges are the main repository's targets as
-# `<package>:<name>`, not labels, as no framework `.bzl` file names a label of
-# the toolbox (toolbox_bzl_labels_test.py).
-_PREPARED = "ledare/signoff/measure:prepared_rust"
-_SYMMETRY_MEASURE = "ledare/signoff/measure:symmetry_measure_rust"
-_TOOLBOX_EXCEPTIONS = {
-    Label("//" + _PREPARED): [
-        "ledare/toolbox/ngspice/compile:compile",
-        "ledare/toolbox/ngspice/compile:prepared_session",
-    ],
-    Label("//" + _SYMMETRY_MEASURE): [_PREPARED],
-    Label("//ledare/signoff/symmetry:plan_rust"): [_PREPARED, _SYMMETRY_MEASURE],
-    Label("//ledare/signoff/symmetry:read_rust"): [_PREPARED, _SYMMETRY_MEASURE],
-    # Two lint fixtures', so that analysis tests show that an exception
-    # excuses its listed edge and no other (ledare/lint/BUILD.bazel).
-    Label("//ledare/lint:toolbox_dep_fixture_within_exception"): [
-        "ledare/toolbox/signoff:tools.bzl",
-    ],
-    Label("//ledare/lint:toolbox_dep_fixture_beyond_exception"): [
-        "ledare/toolbox/signoff:tools.bzl",
-    ],
-}
-
-def _is_edge(label, edges):
-    """Whether `label`, of the main repository, is one of `edges`."""
-    return not label.workspace_root and "%s:%s" % (label.package, label.name) in edges
 
 _PDK_DESCRIPTORS_LABEL = Label("//ledare/lint:pdk_descriptors")
 _PDK_NAMES_RUNTIME_LABEL = Label("//ledare/lint:pdk_names_runtime")
@@ -345,19 +303,7 @@ def _pdk_names_impl(target, ctx):
     # their purpose: a target selected as the descriptors is held to the
     # toolbox's rule as it is under the flag's other values.
     if not dep_exempt and not _in_toolbox(target.label):
-        edges = _TOOLBOX_EXCEPTIONS.get(target.label)
-        if edges == None:
-            toolbox_deps = transitive_toolbox.to_list()
-        else:
-            # What the target reaches through its other edges.
-            toolbox_deps = depset(
-                [str(dep.label) for dep in all_attr_targets if not _is_edge(dep.label, edges) and _in_toolbox(dep.label)],
-                transitive = [
-                    dep[_PdkClosureInfo].toolbox_deps
-                    for dep in all_attr_targets
-                    if not _is_edge(dep.label, edges) and _PdkClosureInfo in dep
-                ],
-            ).to_list()
+        toolbox_deps = transitive_toolbox.to_list()
         if toolbox_deps:
             fail("%s depends on %s, in the toolbox; only testonly targets of ledare outside ledare/toolbox may depend on the toolbox" % (
                 target.label,

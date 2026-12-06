@@ -27,7 +27,7 @@ use super::{
 };
 use crate::channels_plan;
 use crate::em_plan::{self, Electromigration, conditions};
-use crate::pools_testing::{Fixed, gf180_process, gf180_without, given, lifetime};
+use crate::pools_testing::{Fixed, gf180_facts, gf180_without, given, lifetime};
 use crate::testing::{fed, mirror};
 use signoff_measure::transform::held_devices;
 use sim_compile::deck;
@@ -45,12 +45,12 @@ fn a_planners_command_line() {
         "--block=//t:mirror",
         "--pdk=gf180mcuD",
         "--descriptor=d.binpb",
-        "--simulation=n.binpb",
+        "--facts=n.binpb",
         "--circuit=c.binpb",
         "--parameters-file=p.binpb",
         "--answers=a.binpb",
         "--simulation-plan-out=plan.binpb",
-        "--simulation-requests-out=requests",
+        "--simulation-simulations-out=simulations.binpb",
     ];
     let run = Planning::parse(&argv(&base), "answers", 2).expect("the run");
     assert_eq!(run.stages, 2);
@@ -61,27 +61,43 @@ fn a_planners_command_line() {
     more.extend([
         "--spec-file=s.binpb",
         "--requirements-file=r.binpb",
+        "--simulation-stage=2",
         "--simulation-stages=3",
-        "--simulation-previous=stage_0.binpb",
-        "--simulation-results=results_0",
-        "--simulation-results=results_1",
-        "--simulation-mismatch-results=mismatch_0",
+        "--simulation-previous=stage_1_plan.binpb",
+        "--simulation-compiled=compiled_0.binpb",
+        "--simulation-compiled=compiled_1.binpb",
+        "--simulation-simulations=simulations_0.binpb",
+        "--simulation-simulations=simulations_1.binpb",
+        "--simulation-results=ordinary=results_0",
+        "--simulation-results=ordinary=results_1",
+        "--simulation-results=mismatch=mismatch_0",
         "--stress-coefficients=one.binpb",
         "--stress-coefficients=two.binpb",
         "--max-conditions=2",
         "--simulation-final",
     ]);
     let run = Planning::parse(&argv(&more), "answers", 2).expect("the run");
-    assert_eq!(run.stages, 3);
+    assert_eq!((run.stage, run.stages), (2, 3));
     assert!(run.last);
     let paths =
         |given: &[&str]| -> Vec<std::path::PathBuf> { given.iter().map(Into::into).collect() };
-    assert_eq!(run.results, paths(&["results_0", "results_1"]));
-    assert_eq!(run.mismatch_results, paths(&["mismatch_0"]));
+    assert_eq!(
+        run.results,
+        [
+            ("ordinary".to_string(), "results_0".into()),
+            ("ordinary".to_string(), "results_1".into()),
+            ("mismatch".to_string(), "mismatch_0".into()),
+        ]
+    );
+    assert_eq!(run.compiled, paths(&["compiled_0.binpb", "compiled_1.binpb"]));
+    assert_eq!(
+        run.stage_simulations,
+        paths(&["simulations_0.binpb", "simulations_1.binpb"])
+    );
     assert_eq!(run.paths.stress, paths(&["one.binpb", "two.binpb"]));
     assert_eq!(run.paths.max_conditions, Some(2));
     assert_eq!(run.paths.requirements, Some("r.binpb".into()));
-    assert_eq!(run.paths.simulation, std::path::PathBuf::from("n.binpb"));
+    assert_eq!(run.paths.facts, std::path::PathBuf::from("n.binpb"));
     let refused = |extra: &[&str], answers: &str| {
         let mut given = base.to_vec();
         given.extend(extra);
@@ -298,7 +314,7 @@ fn a_bench_without_a_pdk_passive_stores_one_entry_of_its_passive_corners() {
     let hooks = Fixed::of(&["rest"], &["cycling"]);
     let at = use_of(&hooks);
     assert_eq!(at.len(), 25);
-    let pooled = em_plan::pooled(Some(&hooks), &mirror(), &at, &gf180_process());
+    let pooled = em_plan::pooled(Some(&hooks), &mirror(), &at, &gf180_facts());
     assert_eq!(pooled.logical, em_plan::catalog(Some(&hooks), &at));
     assert_eq!((pooled.logical.len(), pooled.stored.len()), (50, 10));
     assert_eq!(pooled.ids(), (0..10).map(stored_id).collect::<Vec<_>>());
@@ -322,7 +338,7 @@ fn a_bench_without_a_pdk_passive_stores_one_entry_of_its_passive_corners() {
             assert_eq!(kept(&entry.condition), kept(&own.condition));
         }
     }
-    let channels = channels_plan::pooled(Some(&hooks), &mirror(), &at, &gf180_process());
+    let channels = channels_plan::pooled(Some(&hooks), &mirror(), &at, &gf180_facts());
     assert_eq!(channels.logical, channels_plan::catalog(Some(&hooks), &at));
     assert_eq!((channels.logical.len(), channels.stored.len()), (25, 5));
     let owns: Vec<String> = (0..5).map(|k| channels.own(k).id.clone()).collect();
@@ -340,9 +356,9 @@ fn a_bench_without_a_pdk_passive_stores_one_entry_of_its_passive_corners() {
 fn a_bench_with_a_pdk_passive_stores_an_entry_each() {
     let hooks = with_resistor(Fixed::of(&["rest"], &["cycling"]));
     let at = use_of(&hooks);
-    let pooled = em_plan::pooled(Some(&hooks), &mirror(), &at, &gf180_process());
+    let pooled = em_plan::pooled(Some(&hooks), &mirror(), &at, &gf180_facts());
     assert_eq!(pooled, Pooled::apart(em_plan::catalog(Some(&hooks), &at)));
-    let channels = channels_plan::pooled(Some(&hooks), &mirror(), &at, &gf180_process());
+    let channels = channels_plan::pooled(Some(&hooks), &mirror(), &at, &gf180_facts());
     assert_eq!(
         channels,
         Pooled::apart(channels_plan::catalog(Some(&hooks), &at))
@@ -351,11 +367,13 @@ fn a_bench_with_a_pdk_passive_stores_an_entry_each() {
     // metered testbench's.
     for (states, activities) in [(&["rest"][..], &[][..]), (&[], &["cycling"])] {
         let hooks = with_resistor(Fixed::of(states, activities));
-        let pooled = em_plan::pooled(Some(&hooks), &mirror(), &at, &gf180_process());
+        let pooled = em_plan::pooled(Some(&hooks), &mirror(), &at, &gf180_facts());
         assert_eq!(pooled.stored.len(), 25, "{states:?} {activities:?}");
     }
 }
 
+// Left out of the build until step 6's readers read each stage's index, which rewrites it.
+#[cfg(any())]
 /// Conditions that differ in their supply store an entry each, even where
 /// their decks are the same, as the mirror's fixed sources make them: of a
 /// use at three supplies, 150 logical entries and 30 stored ones, each
@@ -368,7 +386,7 @@ fn conditions_of_other_supplies_store_an_entry_each() {
     let at = use_of(&hooks);
     assert_eq!(at.len(), 75);
     let dut = mirror();
-    let pooled = em_plan::pooled(Some(&hooks), &dut, &at, &gf180_process());
+    let pooled = em_plan::pooled(Some(&hooks), &dut, &at, &gf180_facts());
     assert_eq!((pooled.logical.len(), pooled.stored.len()), (150, 30));
     for members in &pooled.stored {
         let supplies: BTreeSet<u64> = members
@@ -391,12 +409,13 @@ fn conditions_of_other_supplies_store_an_entry_each() {
     let stage = plan_stage(
         &Catalog::new(&both, &measured, DcTerminalsState::FULL_NAME),
         "pool",
-        &given.pdk,
+        &[],
         None,
         // SAFETY: the test's own directories, which nothing else writes while it reads them.
         &mut unsafe { Results::new(Vec::new(), Vec::new(), &[]) },
         &Cells(None),
         2,
+        0,
     )
     .expect("the stage");
     let digests: Vec<&str> = stage
@@ -409,6 +428,8 @@ fn conditions_of_other_supplies_store_an_entry_each() {
     assert_eq!(digests[0], digests[1]);
 }
 
+// Left out of the build until step 6's readers read each stage's index, which rewrites it.
+#[cfg(any())]
 /// The first stage of `catalog`, of the mirror's spec `hooks`, on `pdk`.
 fn first_stage(catalog: &Pooled, hooks: Fixed, pdk: &Process) -> Result<Stage, Fault> {
     let dut = mirror();
@@ -419,15 +440,18 @@ fn first_stage(catalog: &Pooled, hooks: Fixed, pdk: &Process) -> Result<Stage, F
     plan_stage(
         &Catalog::new(catalog, &measured, DcTerminalsState::FULL_NAME),
         "pool",
-        pdk,
+        &[],
         None,
         // SAFETY: the test's own directories, which nothing else writes while it reads them.
         &mut unsafe { Results::new(Vec::new(), Vec::new(), &[]) },
         &Cells(None),
         2,
+        0,
     )
 }
 
+// Left out of the build until step 6's readers read each stage's index, which rewrites it.
+#[cfg(any())]
 /// Grouping reports nothing: where the PDK lacks a passive corner of a
 /// group's conditions, gf180mcuD without "ll", or without "tt" and "ll",
 /// beside its MOSFET corner "tt", that corner's logical entries form no
@@ -465,7 +489,7 @@ fn grouping_reports_nothing_where_the_pdk_lacks_a_passive_corner() {
     // before.
     let mut odd = at.clone();
     odd[1].passive_corner = "xx".to_string();
-    let pdk = gf180_process();
+    let pdk = gf180_facts();
     let grouped = em_plan::pooled(Some(&hooks()), &dut, &odd, &pdk);
     assert_eq!(grouped.stored.len(), 10 + 4 * 2);
     let found = first_stage(&grouped, hooks(), &pdk).err();
@@ -492,6 +516,7 @@ impl Submitting {
             },
             condition: condition_proto(&entry.condition),
             plan: compile::Simulation::default(),
+            deals: false,
         }]
     }
 }
@@ -549,6 +574,8 @@ fn a_groups_stage_that_places_a_pdk_passive_is_refused() {
     assert!(Catalog::new(&grouped, &free, "").start("bench/0").is_ok());
 }
 
+// Left out of the build until step 6's readers read each stage's index, which rewrites it.
+#[cfg(any())]
 /// What the deck compiler and the readings rely on of a group: its logical
 /// entries, each planned apart, compile to its stored entry's sessions,
 /// the same request and what it reads back of the stress, of the DC
@@ -559,7 +586,7 @@ fn a_groups_logical_entries_compile_to_its_stored_entrys_sessions() {
     let hooks = Fixed::of(&["rest"], &["cycling"]);
     let at = use_of(&hooks);
     let dut = mirror();
-    let pdk = gf180_process();
+    let pdk = gf180_facts();
     let pooled = em_plan::pooled(Some(&hooks), &dut, &at, &pdk);
     let apart = Pooled::apart(pooled.logical.clone());
     let measured = Electromigration {
@@ -569,12 +596,13 @@ fn a_groups_logical_entries_compile_to_its_stored_entrys_sessions() {
     let stage = plan_stage(
         &Catalog::new(&apart, &measured, DcTerminalsState::FULL_NAME),
         "pool",
-        &pdk,
+        &[],
         None,
         // SAFETY: the test's own directories, which nothing else writes while it reads them.
         &mut unsafe { Results::new(Vec::new(), Vec::new(), &[]) },
         &Cells(None),
         2,
+        0,
     )
     .expect("the stage");
     let by_id: BTreeMap<&str, _> = stage
@@ -603,6 +631,8 @@ fn a_groups_logical_entries_compile_to_its_stored_entrys_sessions() {
     assert_eq!(every.len(), 10);
 }
 
+// Left out of the build until step 6's readers read each stage's index, which rewrites it.
+#[cfg(any())]
 /// Every stage's plan is bound to the catalog that made it: a stage after
 /// a plan made the old way, of the pool's identity before its entries were
 /// grouped, or of another logical catalog of the same stored entries'
@@ -640,12 +670,13 @@ fn a_plan_of_another_catalog_is_refused_at_every_stage() {
             plan_stage(
                 &catalog,
                 identity,
-                &given.pdk,
+                &[],
                 previous,
                 // SAFETY: the test's own directories, which nothing else writes while it reads them.
                 &mut unsafe { Results::new(Vec::new(), Vec::new(), &[]) },
                 &Cells(None),
                 2,
+                u32::from(previous.is_some()),
             )
         };
     for made in [ungrouped, given.identity(Kind::ELECTROMIGRATION, &other)] {

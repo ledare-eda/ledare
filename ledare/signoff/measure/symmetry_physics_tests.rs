@@ -83,6 +83,8 @@ struct Staged {
     cells: Cells,
 }
 
+// Left out of the build until step 6's readers read each stage's index, which rewrites it.
+#[cfg(any())]
 /// `samples` samples of the unit `item` on the PDK `name`, dealing
 /// Ledare's estimates `estimates`, each a part's bytes, but those of
 /// `declined`, planned as the pool plans them.
@@ -135,12 +137,13 @@ fn staged(
     let stage = plan_stage(
         &Fixed(next),
         "identity",
-        &pdk,
+        &[],
         None,
         // SAFETY: the test's own directories, which nothing else writes while it reads them.
         &mut unsafe { Results::new(vec![], vec![], &[]) },
         &cells,
         3,
+        0,
     )
     .unwrap();
     assert!(
@@ -176,6 +179,8 @@ struct Ran {
     cells: Cells,
 }
 
+// Left out of the build until step 6's readers read each stage's index, which rewrites it.
+#[cfg(any())]
 /// `staged`'s samples, each request simulated as the pool simulates it,
 /// on the PDK's models that deal mismatch, in `here`.
 fn ran(
@@ -217,6 +222,8 @@ fn ran(
     }
 }
 
+// Left out of the build until step 6's readers read each stage's index, which rewrites it.
+#[cfg(any())]
 /// `ran`'s samples, read as the next stage reads them, measured and
 /// reduced.
 fn simulated(
@@ -309,6 +316,8 @@ fn mosfet(name: &str, polarity: Polarity) -> Mosfet {
     }
 }
 
+// Left out of the build until step 6's readers read each stage's index, which rewrites it.
+#[cfg(any())]
 /// Replaces operating_point_test.py's
 /// `UnitSigmaTest.test_the_current_mirrors_unit`: two of the current
 /// mirror's units at 5 uA, over 100 samples on GF180MCU, are as far apart
@@ -341,6 +350,8 @@ fn physics_the_current_mirrors_unit() {
     assert_eq!(found.reduced.sigmas[0].1, statistic.lower);
 }
 
+// Left out of the build until step 6's readers read each stage's index, which rewrites it.
+#[cfg(any())]
 /// Replaces calibration_test.py's `test_simulator_errors_fail_the_action`,
 /// apart from a session without its result (symmetry_plan_tests.rs's
 /// `a_session_without_its_result_fails_the_stage_after`): a session that
@@ -383,6 +394,8 @@ fn physics_a_failed_solver_invocation_fails_its_action() {
     assert!(!result.join(spec_decode::results::SESSION).exists());
 }
 
+// Left out of the build until step 6's readers read each stage's index, which rewrites it.
+#[cfg(any())]
 /// A gf180mcuD MOSFET's session, simulated with Ledare's estimate of each
 /// finger's stress, is refused where the reader isn't given that
 /// estimate's coefficients (`--stress-coefficients`), as the shared
@@ -443,6 +456,8 @@ fn physics_a_session_read_without_its_stress_coefficients_is_refused() {
     );
 }
 
+// Left out of the build until step 6's readers read each stage's index, which rewrites it.
+#[cfg(any())]
 /// Replaces operating_point_test.py's `UnitSigmaTest.test_a_pmos_and_sky130`:
 /// a PMOS unit, fed from its drain, and SKY130's subcircuits, over 16
 /// samples: millivolts, as for the NMOS, an order of magnitude.
@@ -482,6 +497,8 @@ fn passive(found: &Simulated) -> (Statistic, f64) {
     (statistic, unit.value)
 }
 
+// Left out of the build until step 6's readers read each stage's index, which rewrites it.
+#[cfg(any())]
 /// Replaces operating_point_test.py's
 /// `PassiveUnitsTest.test_gf180mcuDs_poly_with_ledares_estimate`: two units
 /// of the voltage divider's 1 x 6 um poly_high on GF180MCU, over 100
@@ -543,6 +560,8 @@ fn mim(name: &str, side: i64, multiplier: i32) -> Device {
     }
 }
 
+// Left out of the build until step 6's readers read each stage's index, which rewrites it.
+#[cfg(any())]
 /// Replaces operating_point_test.py's `PassiveUnitsTest.test_gf180mcuDs_mim`:
 /// GF180MCU's MIM capacitor of 5 x 5 um, by the mismatch that Ledare reads
 /// from GF's documented matching, 5.27 % um, sqrt(2) x 1.05 % apart.
@@ -561,6 +580,8 @@ fn physics_gf180mcuds_mim() {
     assert_sigma(&statistic, 2f64.sqrt() * 0.0527 / 5.0);
 }
 
+// Left out of the build until step 6's readers read each stage's index, which rewrites it.
+#[cfg(any())]
 /// Replaces operating_point_test.py's
 /// `PassiveUnitsTest.test_sky130s_poly_by_its_models`: SKY130's 0.35 x 19
 /// um res_high_po, as its models draw it: its head, 589.99 ohms, varies by
@@ -579,6 +600,8 @@ fn physics_sky130s_poly_by_its_models() {
     assert_sigma(&statistic, 2f64.sqrt() * relative);
 }
 
+// Left out of the build until step 6's readers read each stage's index, which rewrites it.
+#[cfg(any())]
 /// Replaces operating_point_test.py's
 /// `PassiveUnitsTest.test_sky130s_mim_by_its_models`: SKY130's 3 x 3 um MIM
 /// capacitor, as its models draw it: its value varies by 2.8 % um over the

@@ -33,23 +33,43 @@ SimulationsInfo = provider(
     doc = """A pool's simulations, as the test that reads them names them,
 from its own target, its last round.""",
     fields = {
+        "compiled": """Each stage's index, what the PDK's compile program
+made of the stage's simulations (`ledare.sim.Compiled`), a list of Files in
+the order of the stages, by which a reader finds each simulation's member,
+its session and the files that it reads (`--<kind>-compiled`); empty for an
+unlisted layout pool.""",
         "listed": """Whether the pool is active for its PDK: True for spec,
 symmetry, and listed layout pools; False for a layout pool that the PDK does
 not list (which declares zero actions and produces no stage manifests).""",
-        "manifest": """The File of the last planning round's merged plan,
-which binds every result to its measurement (the runner's
-`--simulation-manifest`), or None for a layout pool that the PDK does not list.""",
-        "mismatch_results": """The directories of the results of each
-stage's sessions that simulate with the models that deal mismatch by device,
-a list of Files in the order of the stages (the runner's
-`--simulation-mismatch-results`), or empty for an unlisted layout pool.""",
-        "results": """The directories of the results of each stage's other
-sessions, a list of Files in the order of the stages (the runner's
-`--simulation-results`): of a session that simulates several requests
-(the ngspice simulator's merge, ledare/toolbox/ngspice/merge/lib.rs), the
-session's, which the plans name; empty for an unlisted layout pool.""",
+        "manifest": """The File of the last planning round's plan, which
+binds every result to its measurement and names each invocation's stages'
+simulations (`PreparedInvocation.history`; the readers'
+`--<kind>-manifest`), or None for a layout pool that the PDK does not list.""",
+        "results": """The directories of the results of each stage's
+sessions, by set: a list of `struct(set, directories)`, the sets in the
+simulator's order, each set's directories in the order of the stages (the
+readers' `--<kind>-results=<set>=<directory>`), each session's directory
+named by its request's digest, as the index names it; empty for an unlisted
+layout pool.""",
+        "simulations": """Each stage's simulations, the file that its
+planning wrote (`ledare.sim.StageSimulations`), a list of Files in the order
+of the stages, of which a reader takes each simulation's fixture, condition
+and analyses (`--<kind>-simulations`); empty for an unlisted layout pool.""",
     },
 )
+
+def result_directories(results):
+    """The directories of `results` as a reader is given them, in order.
+
+    Args:
+      results: A pool's results by set (`SimulationsInfo.results`).
+
+    Returns:
+      A list of (set, File) pairs: each set's directories in the order of the
+      stages, the sets in the simulator's order, which is the order of the
+      positions that a reading's `Stored` entry names (readings.proto).
+    """
+    return [(found.set, directory) for found in results for directory in found.directories]
 
 RunnerPoolInfo = provider(
     doc = """What a spec check of data's pool gives its reports, beside its
@@ -74,11 +94,12 @@ results.""",
 `Requests` by its name, which a spec view's show calls read
 (ledare/view/spec/figure_requests.rs).""",
         "first_inputs": """The first round's compile inputs, each type's File of
-binary `CompileInputs` by its name, holding the PDK, full fixtures and per-call
-conditions, which the deck compiler, decoder and spec view read.""",
+binary `CompileInputs` by its name, holding the full fixtures, per-call
+conditions and the block's choices of its simulator's estimates, which the
+runner's planning, its decoder and the spec view read.""",
         "plans": """Each simulated stage's plan files (list of lists of Files,
-indexed by 0-based stage), which a spec view's show calls read for each
-simulation's probes when decoding results.""",
+indexed by 0-based stage), the types' programs' plans, which a spec view's
+show calls read.""",
         "tests": """The tests that the pool planned alone, each as a report
 names it, `test_<name>`, which its reports report alone (the runner's
 `--test`), or none of a pool of every test.""",
@@ -362,38 +383,70 @@ def signoff_pdk_files(pdk_info):
       pdk_info: The process's `PdkInfo` provider.
 
     Returns:
-      A list of (flag, File) pairs: its descriptor (`--descriptor`), its
-      simulator's configuration (`--simulation`, `PdkInfo.simulator.config`),
-      by which the programs compile their decks and read an extracted
-      netlist's cards, where the PDK names a simulator, then each of its
-      stress coefficients (`--stress-coefficients`), sorted by estimate name.
+      A list of (flag, File) pairs: its descriptor (`--descriptor`), what
+      Ledare's planning reads of its simulator (`--facts`,
+      `PdkInfo.simulator.facts`), where the PDK names a simulator, then each
+      of its stress coefficients (`--stress-coefficients`), sorted by
+      estimate name.
     """
-    simulation = [("--simulation", pdk_info.simulator.config)] if pdk_info.simulator else []
-    return [("--descriptor", pdk_info.descriptor)] + simulation + [
+    facts = [("--facts", pdk_info.simulator.facts)] if pdk_info.simulator else []
+    return [("--descriptor", pdk_info.descriptor)] + facts + [
         ("--stress-coefficients", pdk_info.stress_coefficients[name])
         for name in sorted(pdk_info.stress_coefficients)
     ]
 
-def pool_reading_files(found, kind = "simulation", mismatch = True):
+def pool_reading_files(found, kind = "simulation"):
     """What a reader of a sign-off pool is given of it, and the Files.
+
+    Every reader is given every set's directories, the hot carrier report's
+    of its pool of channels too (proposals/pdk_packages.md, "The map of
+    model sets").
 
     Args:
       found: The pool's SimulationsInfo.
       kind: The flags' kind, `simulation` of the pool that a reader reads
         first, `channel` of the hot carrier check's pool of channels.
-      mismatch: Whether to give the results of the sessions with the models
-        that deal mismatch too, which a pool of channels has none of.
 
     Returns:
-      A struct of `args` and `files` (`file_arguments`): its last stage's
-      merged plan (`--<kind>-manifest`), each stage's results
-      (`--<kind>-results`) and, with `mismatch`, its sessions' with the
-      models that deal mismatch (`--<kind>-mismatch-results`).
+      A struct of `args` and `files` (`file_arguments`), in order: its last
+      stage's plan (`--<kind>-manifest`); each stage's index
+      (`--<kind>-compiled`) and simulations (`--<kind>-simulations`), in the
+      stages' order; and each set's results directories
+      (`--<kind>-results=<set>=<directory>`, `result_directories`).
     """
-    return file_arguments(
+    given = file_arguments(
         [("--%s-manifest" % kind, found.manifest)] +
-        [("--%s-results" % kind, result) for result in found.results] +
-        ([("--%s-mismatch-results" % kind, result) for result in found.mismatch_results] if mismatch else []),
+        [("--%s-compiled" % kind, index) for index in found.compiled] +
+        [("--%s-simulations" % kind, simulations) for simulations in found.simulations],
+    )
+    named = result_directories(found.results)
+    return struct(
+        args = given.args + ["--%s-results=%s=%s" % (kind, name, directory.path) for name, directory in named],
+        files = given.files + [directory for _, directory in named],
+    )
+
+def pool_files(found):
+    """What the runner's reader of a pool's last plan is given of it.
+
+    Args:
+      found: The pool's SimulationsInfo.
+
+    Returns:
+      A struct of `args` and `files`, in order: each stage's index
+      (`--compiled`) and simulations (`--simulations`), in the stages' order,
+      and each set's results directories (`--results=<set>=<directory>`,
+      `result_directories`); the plan is the reader's own flag. And
+      `results`, the directories as (set, directory) pairs in that order,
+      which the programs that answer the reader's calls read
+      (`answered_calls`).
+    """
+    named = result_directories(found.results)
+    return struct(
+        args = ["--compiled=" + index.path for index in found.compiled] +
+               ["--simulations=" + simulations.path for simulations in found.simulations] +
+               ["--results=%s=%s" % (name, directory.path) for name, directory in named],
+        files = found.compiled + found.simulations + [directory for _, directory in named],
+        results = named,
     )
 
 def resolved_readings_action(ctx, resolver, stored, resolved, simulations, channels = None, hot_carriers = False):
@@ -418,18 +471,17 @@ def resolved_readings_action(ctx, resolver, stored, resolved, simulations, chann
         or None.
       hot_carriers: Whether the file is the hot carrier check's.
     """
-    named = [("--simulation-results", found) for found in simulations.results]
-    named += [("--simulation-mismatch-results", found) for found in simulations.mismatch_results]
+    named = [("--simulation-results", name, found) for name, found in result_directories(simulations.results)]
     if channels:
-        named += [("--channel-results", found) for found in channels.results]
+        named += [("--channel-results", name, found) for name, found in result_directories(channels.results)]
     single_cpu_action(
         ctx,
         runner = resolver,
         args = [
             "--readings=" + stored.path,
             "--resolved=" + resolved.path,
-        ] + (["--hot-carriers"] if hot_carriers else []) + ["%s=%s" % (flag, found.path) for flag, found in named],
-        inputs = [stored] + [found for _, found in named],
+        ] + (["--hot-carriers"] if hot_carriers else []) + ["%s=%s=%s" % (flag, name, found.path) for flag, name, found in named],
+        inputs = [stored] + [found for _, _, found in named],
         outputs = [resolved],
         mnemonic = "LedareResolvedReadings",
         progress_message = "Holding the periods of %{label} whole",
@@ -464,7 +516,7 @@ def pool_readings_arguments(block, pdk, files, simulations, readings, channels =
     given = file_arguments(files)
     pools = [pool_reading_files(simulations)]
     if channels:
-        pools.append(pool_reading_files(channels, "channel", mismatch = False))
+        pools.append(pool_reading_files(channels, "channel"))
     extra_args = extra.args if extra else []
     extra_files = extra.files if extra else []
     return struct(
@@ -497,23 +549,22 @@ _SessionsInfo = provider(
     doc = """A round's sessions, which the solver target solves in the
 configuration that names the round, and what solves them, which the round
 was given in the build's configuration: every input of a solver action.
-All artifact fields are None for a layout pool that the PDK does not list.""",
+All artifact fields are None or empty for a layout pool that the PDK does not
+list.""",
     fields = {
-        "kernel": """The kernel's FilesToRunProvider (the PDK simulator's
-solve program, ledare/toolbox/ngspice/solver), of the build's exec
-configuration, or None for an unlisted layout pool.""",
         "label": "The pool and the stage, as the solver's progress names them, or empty string for an unlisted layout pool.",
-        "mismatch_models": """The File of Ledare's copy of the PDK's models
-that deals mismatch by device, which `mismatch_requests` simulate with, or None.""",
-        "mismatch_requests": """The directory of the requests of the
-sessions that simulate with `mismatch_models`, or None for an unlisted layout pool.""",
-        "models": """The File of Ledare's copy of the PDK's models, which
-`requests` simulate with, or None.""",
         "plots": """The directory of the markers of every session's plots,
-`<digest>/<output's name>`, of either models, which the merge writes
-(`PdkInfo.simulator.merge`), and by which the solver's template declares each
+`<session>/<file>.arrow`, of every set, which the PDK's compile program
+writes (`LedareCompile`), and by which the solver's template declares each
 plot's file, or None for an unlisted layout pool.""",
-        "requests": "The directory of the requests of the other sessions, or None for an unlisted layout pool.",
+        "sets": """The round's requests by the simulator's sets of models, a
+list of `struct(name, models, requests)`, in the simulator's order: the set's
+name, the File of its models, and the directory of the requests of the
+sessions that simulate with them (`<pool>/<set>_requests_<stage>`); empty for
+an unlisted layout pool.""",
+        "solve": """The solve program's FilesToRunProvider (the PDK
+simulator's, `PdkInfo.simulator.solve`), of the build's exec configuration,
+or None for an unlisted layout pool.""",
     },
 )
 
@@ -522,96 +573,122 @@ plot's file, or None for an unlisted layout pool.""",
 sessions_info_for_tests = _SessionsInfo
 
 _SolvedInfo = provider(
-    doc = "The solver target's linked requests and results of a round's sessions, or all None for an unlisted layout pool.",
+    doc = "The solver target's linked requests and results of a round's sessions, by set, or empty for an unlisted layout pool.",
     fields = {
-        "mismatch_requests": """The solver target's link to
-`mismatch_requests`, which its template and the removal of stale results
-both read, or None for an unlisted layout pool.""",
-        "mismatch_results": "The directory of `mismatch_requests`' results, or None for an unlisted layout pool.",
-        "requests": """The solver target's link to `requests`, which its
-template and the removal of stale results both read, or None for an unlisted layout pool.""",
-        "results": "The directory of `requests`' results, or None for an unlisted layout pool.",
+        "sets": """A list of `struct(set, requests, results)`, in the
+simulator's order: the set's name; the solver target's link to its requests'
+directory, `solve/<set>_requests`, which its template and the removal of
+stale results both read; and the directory of their results,
+`solve/<set>_results`.""",
     },
 )
 
-# A solver action runs the kernel alone, a Rust program
-# (ledare/toolbox/ngspice/solver): a change to anything in its key (the
-# kernel's closure, which //ledare/toolbox/ngspice:kernel_closure_test pins)
-# reruns every simulation. It gives the kernel no deadline. A session's
-# result is a directory of its own, named by its request's digest, of files
-# that the template declares one by one, as Bazel 9.3.3's template has no
+# What the PDK's compile program names a session's request and a plot's
+# marker by, which the template holds before it makes a path of either: a
+# request `<64 lower-case hexadecimal digits>.binpb`, directly in its set's
+# directory; a marker `<session>/<name>.arrow`, `<name>` one component, the
+# session's own directory directly in the markers' (proposals/pdk_packages.md,
+# "The solver's contract").
+_HEX = "0123456789abcdef"
+
+def _request_session(round, request):
+    """The session that `request`, a child of a set's requests, names."""
+    name = request.tree_relative_path
+    session = name.removesuffix(".binpb")
+    if session == name or len(session) != 64 or [c for c in session.elems() if c not in _HEX]:
+        fail("%s: the request %s isn't named <64 lower-case hexadecimal digits>.binpb, directly in its set's directory" % (round, name))
+    return session
+
+def _marked_plots(round, markers):
+    """Each session's plots' files, by session, of the compile program's
+    markers; refused where a marker isn't `<session>/<name>.arrow` with
+    `<name>` one component, or where two of a session's differ only in the
+    case of ASCII letters."""
+    plots = {}
+    for marker in markers:
+        name = marker.tree_relative_path
+        parts = name.split("/")
+        if len(parts) != 2 or not parts[0] or not parts[1].endswith(".arrow") or parts[1] == ".arrow" or parts[1] in (".", ".."):
+            fail("%s: the plot's marker %s isn't <session>/<name>.arrow" % (round, name))
+        plots.setdefault(parts[0], []).append(parts[1])
+    for session, files in plots.items():
+        folded = {}
+        for file in files:
+            other = folded.get(file.lower())
+            if other != None:
+                fail("%s: the plots %s and %s of session %s differ only in case" % (round, other, file, session))
+            folded[file.lower()] = file
+    return plots
+
+# A solver action runs the PDK's solve program alone
+# (ledare/toolbox/ngspice/docs/decisions.md, "A solver action runs the
+# kernel alone, ..."): a change to anything in its key (the program's
+# closure, which //ledare/toolbox/ngspice:kernel_closure_test pins) reruns
+# every simulation. It gives the program no deadline. A session's result is a
+# directory of its own, named by its request's name, of files that the
+# template declares one by one, as Bazel 9.3.3's template has no
 # `declare_subdirectory` (proposals/done/arrow_waveforms.md, "Results"): its
-# protobuf, `<digest>/session.binpb`, and of each plot that the merge marked
-# (`plots/<digest>/<name>.raw`, the request's outputs that aren't text) its
-# Arrow file, `<digest>/<name>.arrow`, in the markers' names' order. Each
-# path is a File of its arguments, which path mapping maps; a spawn's
-# inputs are its request and the models alone, not the markers, so that a
-# request that changes reruns its own action alone.
+# protobuf, `<session>/session.binpb`, and of each plot that the compile
+# program marked (`plots/<session>/<file>.arrow`) its Arrow file,
+# `<session>/<file>.arrow`, in the markers' names' order. Each path is a File
+# of its arguments, which path mapping maps; a spawn's inputs are its request
+# and its set's models alone, not the markers, so that a request that changes
+# reruns its own action alone. The template checks every request's and
+# marker's name before it runs anything or makes a path of one
+# (`_request_session`, `_marked_plots`).
 def _solve(template_ctx, *, input_directories, output_directories, tools, additional_inputs, additional_params):
     models = additional_inputs["models"]
     results = output_directories["results"]
-    plots = {}
-    for marker in input_directories["plots"].children:
-        # <plots>/<digest>/<name>: the session is the marker's directory.
-        plots.setdefault(marker.dirname.rpartition("/")[2], []).append(marker.basename)
-    for request in input_directories["requests"].children:
-        digest = request.basename.removesuffix(".binpb")
-        session = template_ctx.declare_file(digest + "/session.binpb", directory = results)
-        files = []
-        for name in sorted(plots.get(digest, [])):
-            if not name.endswith(".raw"):
-                fail("%s: the plot %s of session %s isn't named <name>.raw" % (additional_params["round"], name, digest))
-            files.append(template_ctx.declare_file("%s/%s.arrow" % (digest, name.removesuffix(".raw")), directory = results))
+    round = additional_params["round"]
+    plots = _marked_plots(round, input_directories["plots"].children)
+    sessions = [(request, _request_session(round, request)) for request in input_directories["requests"].children]
+    for request, session in sessions:
+        output = template_ctx.declare_file(session + "/session.binpb", directory = results)
+        files = [
+            template_ctx.declare_file("%s/%s" % (session, name), directory = results)
+            for name in sorted(plots.get(session, []))
+        ]
         args = template_ctx.args()
         args.add(request, format = "--request=%s")
-        args.add(session, format = "--output=%s")
+        args.add(output, format = "--output=%s")
         args.add_all(files, format_each = "--plot=%s")
         args.add_all([models], expand_directories = False, format_each = "--model-root=%s")
         template_ctx.run(
-            executable = tools["kernel"],
+            executable = tools["solve"],
             inputs = [request, models],
-            outputs = [session] + files,
+            outputs = [output] + files,
             arguments = [args],
-            progress_message = "Simulating %s: %s" % (additional_params["round"], request.basename),
+            progress_message = "Simulating %s: %s" % (round, request.basename),
         )
 
 def _sessions_solve_impl(ctx):
     if _SessionsInfo not in ctx.attr.round:
         fail("%s solves a pool's round in the configuration that names it (`which`), which the pool's `<pool>_results_<stage>` enters: build a pool, not this target" % ctx.label)
     sessions = ctx.attr.round[_SessionsInfo]
-    if sessions.requests == None:
+    if sessions.solve == None:
         return [
             DefaultInfo(files = depset()),
-            _SolvedInfo(
-                requests = None,
-                mismatch_requests = None,
-                results = None,
-                mismatch_results = None,
-            ),
+            _SolvedInfo(sets = []),
         ]
 
-    # The markers of the round's sessions' plots, of either models, linked
-    # as the requests are, a directory that the merge always writes.
+    # The markers of the round's sessions' plots, of every set, linked as
+    # the requests are, a directory that the compile program always writes.
     plots = ctx.actions.declare_directory(ctx.label.name + "/plots")
     ctx.actions.symlink(output = plots, target_file = sessions.plots)
-    linked_requests = []
     solved = []
-    for kind, requests, models in (
-        ("", sessions.requests, sessions.models),
-        ("mismatch_", sessions.mismatch_requests, sessions.mismatch_models),
-    ):
+    for found in sessions.sets:
         # The round's requests under the solver target's own path, which
         # names no pool and no stage: a link, not a copy, as an action's
         # key holds its inputs' paths and contents, not where they came
         # from.
-        linked = ctx.actions.declare_directory(ctx.label.name + "/" + kind + "requests")
-        ctx.actions.symlink(output = linked, target_file = requests)
-        result = ctx.actions.declare_directory(ctx.label.name + "/" + kind + "results")
+        linked = ctx.actions.declare_directory("%s/%s_requests" % (ctx.label.name, found.name))
+        ctx.actions.symlink(output = linked, target_file = found.requests)
+        result = ctx.actions.declare_directory("%s/%s_results" % (ctx.label.name, found.name))
         ctx.actions.map_directory(
             input_directories = {"plots": plots, "requests": linked},
             output_directories = {"results": result},
-            tools = {"kernel": sessions.kernel},
-            additional_inputs = {"models": models},
+            tools = {"solve": sessions.solve},
+            additional_inputs = {"models": found.models},
             additional_params = {"round": sessions.label},
             env = SINGLE_CPU_ENV,
             resource_set = _resources,
@@ -621,25 +698,19 @@ def _sessions_solve_impl(ctx):
             mnemonic = "LedareSimulate",
             implementation = _solve,
         )
-        linked_requests.append(linked)
-        solved.append(result)
+        solved.append(struct(set = found.name, requests = linked, results = result))
     return [
-        DefaultInfo(files = depset(solved)),
-        _SolvedInfo(
-            requests = linked_requests[0],
-            mismatch_requests = linked_requests[1],
-            results = solved[0],
-            mismatch_results = solved[1],
-        ),
+        DefaultInfo(files = depset([found.results for found in solved])),
+        _SolvedInfo(sets = solved),
     ]
 
 # The solver target, //ledare/sim/sessions:solve: the sessions of the round
 # that its configuration names (`round`, the label flag `which`), one solver
-# action a session (`LedareSimulate`), the kernel with the round's copy of
-# the models, under paths that name no pool and no stage, `requests` and
-# `results`, and `mismatch_requests` and `mismatch_results` of the sessions
-# that deal mismatch by device, each session's result a directory of its
-# files (`_solve`), which the markers in `plots` name.
+# action a session (`LedareSimulate`), the PDK's solve program with the
+# round's copy of each set's models, under paths that name no pool and no
+# stage, `<set>_requests` and `<set>_results` of each set, each session's
+# result a directory of its files (`_solve`), which the markers in `plots`
+# name.
 sessions_solve = rule(
     implementation = _sessions_solve_impl,
     attrs = {
@@ -651,40 +722,41 @@ sessions_solve = rule(
 _StageResultsInfo = provider(
     doc = """A pool's stage's results, which its later rounds and its readers
 read: the solver target's, in the configuration that names the stage's
-round, or None / empty for a layout pool that the PDK does not list.""",
+round, or empty for a layout pool that the PDK does not list.""",
     fields = {
-        "mismatch_results": """The directory of the results of the stage's
-sessions that deal mismatch by device, or None for an unlisted layout pool.""",
-        "results": "The directory of the results of its other sessions, or None for an unlisted layout pool.",
+        "results": """The directories of the results of the stage's
+sessions, by set: a list of `struct(set, directory)`, in the simulator's
+order; empty for an unlisted layout pool.""",
         "stale": """The stamps of the removal of their stale results
-(ledare/spec/stale_results), `<pool>/results_<stage>.stale_removed` and
-`<pool>/mismatch_results_<stage>.stale_removed`, or empty for an unlisted
-layout pool.""",
+(ledare/spec/stale_results), `<pool>/<set>_results_<stage>.stale_removed` of
+each set, or empty for an unlisted layout pool.""",
     },
 )
 
 def _stage_results_impl(ctx):
     (solver,) = ctx.attr._solve
     solved = solver[_SolvedInfo]
-    if solved.results == None:
+    if not solved.sets:
         return [
             DefaultInfo(files = depset()),
-            _StageResultsInfo(results = None, mismatch_results = None, stale = []),
+            _StageResultsInfo(results = [], stale = []),
         ]
-    results = [solved.results, solved.mismatch_results]
 
     # Read the solver target's links to the round's requests, the same
     # artifacts that its template reads, so that the two read one declared
     # artifact (stale_results.bzl says why).
     stale = stale_results_removed(
         ctx,
-        [solved.requests, solved.mismatch_requests],
-        results,
-        ["%s/%s_%d.stale_removed" % (ctx.attr.pool, kind, ctx.attr.stage) for kind in ("results", "mismatch_results")],
+        [found.requests for found in solved.sets],
+        [found.results for found in solved.sets],
+        ["%s/%s_results_%d.stale_removed" % (ctx.attr.pool, found.set, ctx.attr.stage) for found in solved.sets],
     )
     return [
-        DefaultInfo(files = depset(results)),
-        _StageResultsInfo(results = solved.results, mismatch_results = solved.mismatch_results, stale = stale),
+        DefaultInfo(files = depset([found.results for found in solved.sets])),
+        _StageResultsInfo(
+            results = [struct(set = found.set, directory = found.results) for found in solved.sets],
+            stale = stale,
+        ),
     ]
 
 # A pool's stage's results, `<pool>_results_<stage>`: the solver target's,
@@ -708,20 +780,22 @@ _RoundInfo = provider(
     doc = """A pool's planning round, and what the pool planned and solved
 before it, which its next round and its final target read.""",
     fields = {
-        "manifests": "Each round's merged plan, to this one's (empty for an unlisted layout pool).",
-        "merged": "The File of this round's merged plan, or None for an unlisted layout pool.",
-        "mismatch_request_dirs": """Each round's directory of the requests
-that deal mismatch by device, to this one's (empty for an unlisted layout
+        "compiled": "Each round's index, to this one's (empty for an unlisted layout pool).",
+        "plan": "The File of this round's plan, or None for an unlisted layout pool.",
+        "plans": "Each round's plan, to this one's (empty for an unlisted layout pool).",
+        "request_dirs": """Each round's directories of requests, to this one's,
+each a list of `struct(set, directory)` (empty for an unlisted layout
 pool).""",
-        "mismatch_results": """Each earlier stage's directory of the results
-of the sessions that deal mismatch by device (empty for an unlisted layout
-pool).""",
-        "request_dirs": "Each round's directory of the other requests, to this one's (empty for an unlisted layout pool).",
-        "results": "Each earlier stage's directory of the other results (empty for an unlisted layout pool).",
+        "results": """Each earlier stage's directories of results, each a
+list of `struct(set, directory)` (empty for an unlisted layout pool).""",
         "runner": """Of a spec check's pool, what its later rounds read of
 its first and its plans (`_runner_round`); None of a sign-off pool.""",
+        "simulations": "Each round's simulations, to this one's (empty for an unlisted layout pool).",
         "stage": "The round's stage, from 0.",
         "stale": "The stamps of each earlier stage's removal of stale results (empty for an unlisted layout pool).",
+        "state": """The File of the compile program's state after this round's
+stage, which the next round's compile action reads (`--state`), or None for
+an unlisted layout pool.""",
     },
 )
 
@@ -759,7 +833,8 @@ def _round_of(ctx, schedule, of):
     Returns:
       A struct of `name`, the pool's, which its outputs' paths take,
       `label`, the pool's, `stage` and `stages`, `previous`, the round
-      before's merged plan or None, and the `_RoundInfo` fields of what the
+      before's plan or None, `state`, the compile program's state after the
+      round before's stage or None, and the `_RoundInfo` fields of what the
       pool planned and solved before it.
     """
     stages = ctx.attr.stages
@@ -780,11 +855,12 @@ def _round_of(ctx, schedule, of):
     if not ctx.attr.previous:
         return struct(
             previous = None,
-            manifests = [],
+            state = None,
+            plans = [],
+            simulations = [],
+            compiled = [],
             request_dirs = [],
-            mismatch_request_dirs = [],
             results = [],
-            mismatch_results = [],
             stale = [],
             runner = None,
             **found
@@ -794,15 +870,64 @@ def _round_of(ctx, schedule, of):
         fail("%s: its round before, %s, is of stage %d, not %d" % (ctx.label, ctx.attr.previous.label, before.stage, stage - 1))
     solved = ctx.attr.solved[_StageResultsInfo]
     return struct(
-        previous = before.merged,
-        manifests = before.manifests,
+        previous = before.plan,
+        state = before.state,
+        plans = before.plans,
+        simulations = before.simulations,
+        compiled = before.compiled,
         request_dirs = before.request_dirs,
-        mismatch_request_dirs = before.mismatch_request_dirs,
         results = before.results + [solved.results],
-        mismatch_results = before.mismatch_results + [solved.mismatch_results],
         stale = before.stale + solved.stale,
         runner = before.runner,
         **found
+    )
+
+def by_set(stages):
+    """A pool's results by set, of each stage's results by set.
+
+    Args:
+      stages: Each stage's directories of results, in order, each a list of
+        `struct(set, directory)` in the simulator's order.
+
+    Returns:
+      A list of `struct(set, directories)`, in the simulator's order, each
+      set's directories in the order of the stages (`SimulationsInfo.results`).
+    """
+    names = [found.set for found in stages[0]] if stages else []
+    for stage in stages:
+        if [found.set for found in stage] != names:
+            fail("a pool's stages give its sets %s and %s" % (names, [found.set for found in stage]))
+    return [
+        struct(set = name, directories = [stage[k].directory for stage in stages])
+        for k, name in enumerate(names)
+    ]
+
+def reading_arguments(results, compiled, simulations, prefix = ""):
+    """A reader's arguments of a pool's results, indexes and simulations.
+
+    Args:
+      results: Each earlier stage's directories of results (`_RoundInfo.results`).
+      compiled: Each stage's index, in order.
+      simulations: Each stage's simulations, in order.
+      prefix: The flags' prefix: "" of the runner's, `simulation-` of a
+        sign-off planner's.
+
+    Returns:
+      A struct of `args`, each stage's index (`--<prefix>compiled`) and
+      simulations (`--<prefix>simulations`), then each set's results
+      directories (`--<prefix>results=<set>=<directory>`), the sets in the
+      simulator's order and each set's in the stages'; `files`, them; and
+      `results`, the directories as (set, directory) pairs in that order,
+      which the programs that answer the reader's calls read
+      (`answered_calls`).
+    """
+    named = result_directories(by_set(results))
+    return struct(
+        args = ["--%scompiled=%s" % (prefix, found.path) for found in compiled] +
+               ["--%ssimulations=%s" % (prefix, found.path) for found in simulations] +
+               ["--%sresults=%s=%s" % (prefix, name, directory.path) for name, directory in named],
+        files = compiled + simulations + [directory for _, directory in named],
+        results = named,
     )
 
 def _require_simulator(ctx, pdk_info):
@@ -814,99 +939,129 @@ def _require_simulator(ctx, pdk_info):
         ))
     return pdk_info.simulator
 
-def _merged_stage(ctx, round, manifest, requests, pdk_info):
-    """A pool's stage's merge (`PdkInfo.simulator.merge`, `LedareMerge`).
+def _compiled_stage(ctx, round, simulations, pdk_info):
+    """A pool's stage's compile action (`PdkInfo.simulator.compile`, `LedareCompile`).
+
+    The PDK's compile program reads the stage's simulations and, of each
+    stage after the first, the state that the stage before's compile action
+    wrote, with the PDK's descriptor and its own files
+    (`PdkInfo.simulator.compile_files`), each an input of the action, and
+    writes the stage's index, its next state, each set's requests and each
+    session's plots' markers (proposals/pdk_packages.md, "The compile
+    program's batch interface"). One action a pool's round, so that a
+    simulation that doesn't compile fails that round, its pool's later
+    rounds and what reads the pool, and no other. No `supports-path-mapping`:
+    its paths name its pool and its stage, and no other pool asks for them.
 
     Args:
       ctx: The round's rule's context.
       round: The round (`_round_of`).
-      manifest: The File of the stage's plan.
-      requests: The directory of the stage's requests.
-      pdk_info: The process's `PdkInfo` provider, whose `simulator.merge`
-        runs the merge.
+      simulations: The File of the stage's simulations.
+      pdk_info: The process's `PdkInfo` provider.
 
     Returns:
-      The merged plan, `<pool>/stage_<stage>.binpb`, and the directories of
-      the requests of its sessions, `<pool>/requests_<stage>`, and of those
-      that simulate with the copy of the models that deals mismatch by
-      device, `<pool>/mismatch_requests_<stage>`, which the plans name
-      (`PreparedSession.mismatch_models`), so that the other requests'
-      solver actions don't depend on it; and of the markers of each
-      session's plots, of either models, `<pool>/plots_<stage>`, which the
-      merge always writes, though it be empty.
+      A struct of `compiled`, the stage's index, `<pool>/compiled_<stage>.binpb`;
+      `state`, the compile program's state, `<pool>/compile_state_<stage>.binpb`;
+      `requests`, each set's directory of requests,
+      `<pool>/<set>_requests_<stage>`, a list of `struct(set, directory)` in
+      the simulator's order, every set's whether or not its sessions use it;
+      and `plots`, the markers of each session's plots, of every set,
+      `<pool>/plots_<stage>`, which it always writes, though it be empty.
     """
     simulator = _require_simulator(ctx, pdk_info)
-    merged = ctx.actions.declare_file(round.name + "/stage_%d.binpb" % round.stage)
-    unique = ctx.actions.declare_directory(round.name + "/requests_%d" % round.stage)
-    dealt = ctx.actions.declare_directory(round.name + "/mismatch_requests_%d" % round.stage)
+    compiled = ctx.actions.declare_file(round.name + "/compiled_%d.binpb" % round.stage)
+    state = ctx.actions.declare_file(round.name + "/compile_state_%d.binpb" % round.stage)
+    requests = [
+        struct(set = found.name, directory = ctx.actions.declare_directory("%s/%s_requests_%d" % (round.name, found.name, round.stage)))
+        for found in simulator.sets
+    ]
     plots = ctx.actions.declare_directory(round.name + "/plots_%d" % round.stage)
+    given = file_arguments([("--descriptor", pdk_info.descriptor)] + simulator.compile_files)
     single_cpu_action(
         ctx,
-        runner = simulator.merge,
-        args = ["--manifest=" + manifest.path, "--requests=" + requests.path, "--output=" + merged.path, "--requests-output=" + unique.path, "--mismatch-requests-output=" + dealt.path, "--plots-output=" + plots.path],
-        inputs = [manifest, requests],
-        outputs = [merged, unique, dealt, plots],
-        mnemonic = "LedareMerge",
+        runner = simulator.compile,
+        args = given.args + [
+            "--simulations=" + simulations.path,
+            "--stage=%d" % round.stage,
+        ] + (["--state=" + round.state.path] if round.state else []) + [
+            "--compiled=" + compiled.path,
+            "--next-state=" + state.path,
+        ] + ["--requests=%s=%s" % (found.set, found.directory.path) for found in requests] + [
+            "--plots=" + plots.path,
+        ],
+        inputs = given.files + [simulations] + ([round.state] if round.state else []),
+        outputs = [compiled, state, plots] + [found.directory for found in requests],
+        mnemonic = "LedareCompile",
+        progress_message = "Compiling the simulations of %%{label}, stage %d" % round.stage,
     )
-    return merged, unique, dealt, plots
+    return struct(compiled = compiled, state = state, requests = requests, plots = plots)
 
-def _planned(ctx, round, manifest, requests, pdk_info, runner = None):
-    """A round's merge, and its providers.
+def _planned(ctx, round, plan, simulations, pdk_info, runner = None):
+    """A round's compile action, and its providers.
+
+    Every round but the last compiles its stage's simulations
+    (`_compiled_stage`); the last, which reads the pool's last results and
+    plans nothing, runs no compile action, as Bazel declares no solver for it.
 
     Args:
       ctx: The round's rule's context, with `POOL_ATTRS`.
       round: The round (`_round_of`).
-      manifest: The File of its plan.
-      requests: The directory of its requests.
+      plan: The File of its plan.
+      simulations: The File of its simulations.
       pdk_info: The process's `PdkInfo` provider.
       runner: Of a spec check's pool, what its later rounds read of its
         first and its plans; None of a sign-off pool.
 
     Returns:
-      A struct of `merged`, the round's merged plan, and `providers`: of a
-      round but the last, its `_RoundInfo` and the `_SessionsInfo` of its
-      sessions, which the solver target solves; of the last, the pool's
-      SimulationsInfo, of every stage's results, and its default outputs,
-      as the pool's readers read them, and its `gate_artifacts`
-      (docs/internal/simulations.md, "Comparing pools across commits").
+      A struct of `plan`, the round's plan, and `providers`: of a round but
+      the last, its `_RoundInfo` and the `_SessionsInfo` of its sessions,
+      which the solver target solves; of the last, the pool's
+      SimulationsInfo, of every stage's results, indexes and simulations, and
+      its default outputs, as the pool's readers read them, and its
+      `gate_artifacts` (docs/internal/simulations.md, "Comparing pools across
+      commits").
     """
     simulator = _require_simulator(ctx, pdk_info)
-    merged, unique, dealt, plots = _merged_stage(ctx, round, manifest, requests, pdk_info)
-    manifests = round.manifests + [merged]
-    request_dirs = round.request_dirs + [unique]
-    mismatch_request_dirs = round.mismatch_request_dirs + [dealt]
+    plans = round.plans + [plan]
     if round.stage == round.stages:
-        return struct(merged = merged, providers = [
-            DefaultInfo(files = depset([merged] + round.results + round.mismatch_results)),
-            OutputGroupInfo(gate_artifacts = depset(manifests + request_dirs + mismatch_request_dirs)),
+        results = by_set(round.results)
+        return struct(plan = plan, providers = [
+            DefaultInfo(files = depset([plan] + [directory for found in results for directory in found.directories])),
+            OutputGroupInfo(gate_artifacts = depset(
+                plans + round.simulations + round.compiled +
+                [found.directory for stage in round.request_dirs for found in stage],
+            )),
             SimulationsInfo(
                 listed = True,
-                manifest = merged,
-                results = round.results,
-                mismatch_results = round.mismatch_results,
+                manifest = plan,
+                results = results,
+                compiled = round.compiled,
+                simulations = round.simulations,
             ),
         ])
-    return struct(merged = merged, providers = [
-        DefaultInfo(files = depset([merged])),
+    stage = _compiled_stage(ctx, round, simulations, pdk_info)
+    return struct(plan = plan, providers = [
+        DefaultInfo(files = depset([plan, stage.compiled])),
         _RoundInfo(
             stage = round.stage,
-            merged = merged,
-            manifests = manifests,
-            request_dirs = request_dirs,
-            mismatch_request_dirs = mismatch_request_dirs,
+            plan = plan,
+            plans = plans,
+            simulations = round.simulations + [simulations],
+            compiled = round.compiled + [stage.compiled],
+            state = stage.state,
+            request_dirs = round.request_dirs + [stage.requests],
             results = round.results,
-            mismatch_results = round.mismatch_results,
             stale = round.stale,
             runner = runner,
         ),
         _SessionsInfo(
-            kernel = simulator.solve,
+            solve = simulator.solve,
             label = "%s, stage %d" % (round.label, round.stage),
-            models = simulator.models,
-            mismatch_models = simulator.mismatch_models,
-            plots = plots,
-            requests = unique,
-            mismatch_requests = dealt,
+            plots = stage.plots,
+            sets = [
+                struct(name = found.name, models = found.models, requests = requests.directory)
+                for found, requests in zip(simulator.sets, stage.requests)
+            ],
         ),
     ])
 
@@ -932,24 +1087,24 @@ def _pool(ctx, *, runner, args, files, schedule, of, pdk_info):
     # one action: ..."). The last planning round consumes final results and
     # requires Done; it may not create a fifth simulation in a four-stage
     # pool.
-    prefix = round.name + "/stage_%d_plan" % round.stage
-    manifest = ctx.actions.declare_file(prefix + ".binpb")
-    request_dir = ctx.actions.declare_directory(prefix + "_requests")
+    plan = ctx.actions.declare_file(round.name + "/stage_%d_plan.binpb" % round.stage)
+    simulations = ctx.actions.declare_file(round.name + "/simulations_%d.binpb" % round.stage)
     planning = list(args) + [
-        "--simulation-plan-out=" + manifest.path,
-        "--simulation-requests-out=" + request_dir.path,
+        "--simulation-plan-out=" + plan.path,
+        "--simulation-simulations-out=" + simulations.path,
+        "--simulation-stage=%d" % round.stage,
         "--simulation-stages=" + str(round.stages),
     ] + [
         flag + "=" + file.path
         for flag, file in files
     ]
-    inputs = [file for _, file in files] + round.results + round.mismatch_results
+    read = reading_arguments(round.results, round.compiled, round.simulations, prefix = "simulation-")
+    inputs = [file for _, file in files] + read.files
     inputs.extend(round.stale)
     if round.previous:
         planning.append("--simulation-previous=" + round.previous.path)
         inputs.append(round.previous)
-    planning += ["--simulation-results=" + result.path for result in round.results]
-    planning += ["--simulation-mismatch-results=" + result.path for result in round.mismatch_results]
+    planning += read.args
     if round.stage == round.stages:
         planning.append("--simulation-final")
 
@@ -963,11 +1118,11 @@ def _pool(ctx, *, runner, args, files, schedule, of, pdk_info):
         runner = ctx.attr._plan[DefaultInfo].files_to_run,
         args = [runner.executable.path] + planning,
         inputs = inputs,
-        outputs = [manifest, request_dir],
+        outputs = [plan, simulations],
         tools = [runner],
         mnemonic = "LedarePlan",
     )
-    return _planned(ctx, round, manifest, request_dir, pdk_info).providers
+    return _planned(ctx, round, plan, simulations, pdk_info).providers
 
 def _round_name(pool, stage):
     return "%s_plan_%d" % (pool, stage)
@@ -1046,8 +1201,8 @@ def _pool_targets(name, stages, planning, final, testonly, tags, visibility, **k
 
 # What every pool's round carries as a framework tool: the planning tool, which
 # copies a round whose previous plan is complete and runs the planner only
-# where a round has work to plan. The merge, deck compiler and solve programs,
-# and the ordinary and mismatch model sets, come from the PDK's `PdkInfo.simulator`
+# where a round has work to plan. The compile and solve programs, and the
+# simulator's sets of models, come from the PDK's `PdkInfo.simulator`
 # (`ledare/pdk_simulator.bzl`).
 POOL_ATTRS = {
     "_plan": attr.label(default = "//ledare/spec/merge:preparation_plan", executable = True, cfg = "exec"),
@@ -1059,7 +1214,6 @@ def answered_calls(
         requests,
         path,
         results = [],
-        mismatch_results = [],
         stale = [],
         mnemonic = "LedareMeasurementCalls",
         progress_message = None):
@@ -1072,9 +1226,10 @@ def answered_calls(
     A search's advances, the extractions and a spec view's show calls name
     each analysis's plot in the pool's results rather than hold its values
     (results.rs, `Form`), so their program reads the plots of the results'
-    directories that the action that wrote them read, in the same order, as
-    the program finds a session as the runner does: in the first of its
-    models' directories that holds it. They are the action's inputs, which
+    directories that the action that wrote them read, by the same
+    arguments in the same order, `--results=<set>=<directory>`, as the
+    program finds a session as the runner does: in the first of its set's
+    directories that holds it. They are the action's inputs, which
     no build changes while it runs, the promise that the program maps its
     plots on (program.py, `serve`), and the pool's actions are ordered
     after the removal of their stale results (`stale`), as the view's
@@ -1087,10 +1242,9 @@ def answered_calls(
       found: The type's LedareMeasurementInfo.
       requests: The File of its calls.
       path: The responses' path in the rule's outputs.
-      results: The directories of the results of the sessions with the
-        PDK's models that the calls' writer read, in its order.
-      mismatch_results: Those of the sessions with the models that deal
-        mismatch, in its order.
+      results: The results' directories that the calls' writer read, each a
+        (set, directory) pair in its order (`reading_arguments`'s
+        `results`).
       stale: The stamps of the removal of their stale results, for the
         pool's own actions.
       mnemonic: The action's mnemonic (`LedareMeasurementCalls` for the
@@ -1110,70 +1264,14 @@ def answered_calls(
             found.program.executable.path,
             "--requests=" + requests.path,
             "--responses=" + answered.path,
-        ] + read_results_args(results, mismatch_results),
-        inputs = [requests] + results + mismatch_results + stale,
+        ] + ["--results=%s=%s" % (name, directory.path) for name, directory in results],
+        inputs = [requests] + [directory for _, directory in results] + stale,
         outputs = [answered],
         tools = [found.program],
         mnemonic = mnemonic,
         progress_message = progress_message or ("Calling %s for %%{label}" % found.name),
     )
     return answered
-
-def _compiled(ctx, found, compile_inputs, plans, path, pdk_info, subset = False):
-    """The deck compiler's responses to a type's round's plans.
-
-    Compiles each planned simulation in `plans` from `compile_inputs`'s
-    fixtures, PDK and per-call conditions into a `PlannedSimulation`, passing
-    `done` and `error` responses through. The answering tool writes an empty
-    responses file without starting the deck compiler where `plans` is empty.
-
-    Args:
-      ctx: The pool's rule's context, with `_answer`.
-      found: The type's LedareMeasurementInfo.
-      compile_inputs: The File of the type's first round's `CompileInputs`.
-      plans: The File of the type's program's plan responses for this round.
-      path: The compiled responses' path in the rule's outputs.
-      pdk_info: The process's `PdkInfo` provider, whose `simulator.compile`,
-        `simulator.cell_devices` and `simulator.config` (the simulator's
-        configuration, which the compiler takes as an input of its own,
-        `--simulation`, not through the compile inputs) compile the decks.
-      subset: Whether `plans` may hold a subset of `compile_inputs`'s calls
-        (True for advance rounds after round 0; False for round 0's 1:1 join).
-
-    Returns:
-      The File of the compiled responses.
-    """
-    simulator = _require_simulator(ctx, pdk_info)
-    compiled = ctx.actions.declare_file(path)
-    compiler = simulator.compile
-    cell_devices = simulator.cell_devices
-    simulation = simulator.config
-    single_cpu_action(
-        ctx,
-        runner = ctx.attr._answer[DefaultInfo].files_to_run,
-        args = [
-            compiler.executable.path,
-            "--inputs=" + compile_inputs.path,
-            "--plans=" + plans.path,
-            "--responses=" + compiled.path,
-            "--read-back=show",
-            "--cell-devices=" + cell_devices.path,
-            "--simulation=" + simulation.path,
-        ] + (["--subset"] if subset else []),
-        inputs = [compile_inputs, plans, cell_devices, simulation],
-        outputs = [compiled],
-        tools = [compiler],
-        mnemonic = "LedareMeasurementCompile",
-        progress_message = "Compiling %s decks for %%{label}" % found.name,
-    )
-    return compiled
-
-def read_results_args(results, mismatch_results):
-    """The runner's and answering actions' arguments that name a pool's results."""
-    return ["--results=" + found.path for found in results] + [
-        "--mismatch-results=" + found.path
-        for found in mismatch_results
-    ]
 
 def runner_files(data):
     """The runner's arguments that name a spec of data's files, and them.
@@ -1257,12 +1355,12 @@ def _runner_first(ctx, info, of_data, pdk, cells, name):
     mismatch_names = sorted([e.name for e in pdk_info.estimates if e.fills == "mismatch"])
     stress_names = sorted([e.name for e in pdk_info.estimates if e.fills == "stress"])
 
-    # The manifest names the simulator's configuration and what Ledare's
-    # planning reads of the simulator, which the block under test copies
-    # beside the descriptor (`BlockUnderTest.simulation` and `facts`), and
-    # whose cells with modelled mismatch its places read.
+    # The manifest names what Ledare's planning reads of the simulator,
+    # which the block under test copies beside the descriptor
+    # (`BlockUnderTest.facts`), and whose cells with modelled mismatch its
+    # places read.
     pdk_inputs = (
-        [pdk_info.manifest, pdk_info.descriptor, pdk_info.simulator.config, pdk_info.simulator.facts] +
+        [pdk_info.manifest, pdk_info.descriptor, pdk_info.simulator.facts] +
         [
             e.file
             for e in sorted(pdk_info.estimates, key = lambda e: e.name)
@@ -1361,14 +1459,13 @@ def _runner_round(ctx, info, of_data, pdk, cells):
     Its first round reads what only Python builds of the block, written by
     the check's `dut` program, and each type's calls of the first round,
     `spec_runner plan`'s (`_runner_first`); each round's calls are
-    answered by each type's program with its plans and compiled by the
-    PDK simulator's deck compiler (`PdkInfo.simulator.compile`,
-    `LedareMeasurementCompile`), then gathered into the round's plan and
-    requests by the runner through the planning tool, which copies a round
-    whose previous plan is complete, merged and simulated as a sign-off
-    check's pool's, under the same paths, and a search's advances between;
-    and after the last round, each call's extraction from its last stage's
-    results.
+    answered by each type's program with its plans, which the runner gathers
+    into the round's plan and simulations through the planning tool, which
+    copies a round whose previous plan is complete; the PDK's compile program
+    compiles the stage (`LedareCompile`) and its sessions are simulated as a
+    sign-off check's pool's, under the same paths, with a search's advances
+    between; and after the last round, each call's extraction from its last
+    stage's results.
 
     Args:
       ctx: The rule's context, with `dut`, `_runner`, `_answer` and
@@ -1416,8 +1513,10 @@ def _runner_round(ctx, info, of_data, pdk, cells):
         "--first-inputs=%s=%s" % (found.name, compile_inputs[found.name].path)
         for found in types
     ]
-    results = round.results
-    mismatch_results = round.mismatch_results
+
+    # What the pool simulated before this round: each stage's index and
+    # simulations, and its results by set.
+    read = reading_arguments(round.results, round.compiled, round.simulations)
     previous = round.previous
     if stage == 0:
         calls = requests
@@ -1429,7 +1528,6 @@ def _runner_round(ctx, info, of_data, pdk, cells):
             for found in types
         }
     if stage > 0 and calls:
-        prev_plans = stage_plans[stage - 1]
         single_cpu_action(
             ctx,
             runner = runner,
@@ -1437,14 +1535,11 @@ def _runner_round(ctx, info, of_data, pdk, cells):
                 "advance",
                 "--previous=" + previous.path,
                 "--block=" + block.path,
-            ] + first_args + [
-                "--plans=%d=%s" % (stage, file.path)
-                for file in prev_plans
-            ] + read_results_args(results, mismatch_results) + [
+            ] + first_args + read.args + [
                 "--requests=%s=%s" % (found_name, file.path)
                 for found_name, file in calls.items()
             ],
-            inputs = [previous, block] + first_files + prev_plans + results + mismatch_results + round.stale,
+            inputs = [previous, block] + first_files + read.files + round.stale,
             outputs = calls.values(),
             mnemonic = "LedareRunnerAdvance",
             progress_message = "Advancing round %d of %%{label}" % stage,
@@ -1459,44 +1554,32 @@ def _runner_round(ctx, info, of_data, pdk, cells):
             found,
             calls[found.name],
             "%s/round_%d/%s_plans.binpb" % (name, stage, found.name),
-            results = results,
-            mismatch_results = mismatch_results,
+            results = read.results,
             stale = round.stale,
         )
         for found in types
     }
     if stage < stages:
         stage_plans = stage_plans + [plans.values()]
-    responses = {
-        found.name: _compiled(
-            ctx,
-            found,
-            compile_inputs[found.name],
-            plans[found.name],
-            "%s/round_%d/%s_responses.binpb" % (name, stage, found.name),
-            pdk_info,
-            subset = stage > 0,
-        )
-        for found in types
-    }
 
-    # The round's plan and requests, as a sign-off check's pool's
-    # planning writes them, through the planning tool, which copies a round whose
-    # previous plan is complete without starting the runner.
-    prefix = name + "/stage_%d_plan" % stage
-    manifest = ctx.actions.declare_file(prefix + ".binpb")
-    request_dir = ctx.actions.declare_directory(prefix + "_requests")
+    # The round's plan and simulations, as a sign-off check's pool's
+    # planning writes them, through the planning tool, which copies a round
+    # whose previous plan is complete without starting the runner: each
+    # type's plans, gathered with its first round's compile inputs.
+    plan = ctx.actions.declare_file(name + "/stage_%d_plan.binpb" % stage)
+    simulations = ctx.actions.declare_file(name + "/simulations_%d.binpb" % stage)
     gathering = ["gather"] + first_args + [
         "--type=%s=%s" % (found.name, found.description.path)
         for found in types
     ] + [
         "--responses=%s=%s" % (found_name, file.path)
-        for found_name, file in responses.items()
+        for found_name, file in plans.items()
     ] + [
-        "--simulation-plan-out=" + manifest.path,
-        "--simulation-requests-out=" + request_dir.path,
+        "--simulation-plan-out=" + plan.path,
+        "--simulation-simulations-out=" + simulations.path,
+        "--simulation-stage=%d" % stage,
     ]
-    inputs = first_files + [found.description for found in types] + responses.values()
+    inputs = first_files + [found.description for found in types] + plans.values()
     if previous:
         gathering.append("--simulation-previous=" + previous.path)
         inputs.append(previous)
@@ -1508,15 +1591,15 @@ def _runner_round(ctx, info, of_data, pdk, cells):
         runner = ctx.attr._plan[DefaultInfo].files_to_run,
         args = [runner.executable.path] + gathering,
         inputs = inputs,
-        outputs = [manifest, request_dir],
+        outputs = [plan, simulations],
         tools = [runner],
         mnemonic = "LedarePlan",
     )
     planned = _planned(
         ctx,
         round,
-        manifest,
-        request_dir,
+        plan,
+        simulations,
         pdk_info,
         runner = struct(
             block = block,
@@ -1531,18 +1614,12 @@ def _runner_round(ctx, info, of_data, pdk, cells):
         return planned.providers
 
     # Each call's extraction from its last stage's results.
-    last = planned.merged
+    last = planned.plan
     extraction = {
         found.name: ctx.actions.declare_file("%s/extract/%s_requests.binpb" % (name, found.name))
         for found in types
     }
     refused = ctx.actions.declare_file(name + "/extract/refused.binpb")
-    plan_args = [
-        "--plans=%d=%s" % (s + 1, file.path)
-        for s, files in enumerate(stage_plans)
-        for file in files
-    ]
-    plan_files = [file for files in stage_plans for file in files]
     single_cpu_action(
         ctx,
         runner = runner,
@@ -1551,11 +1628,11 @@ def _runner_round(ctx, info, of_data, pdk, cells):
             "--plan=" + last.path,
             "--block=" + block.path,
             "--refused=" + refused.path,
-        ] + first_args + plan_args + read_results_args(results, mismatch_results) + [
+        ] + first_args + read.args + [
             "--requests=%s=%s" % (found_name, file.path)
             for found_name, file in extraction.items()
         ],
-        inputs = [last, block] + first_files + plan_files + results + mismatch_results,
+        inputs = [last, block] + first_files + read.files,
         outputs = extraction.values() + [refused],
         mnemonic = "LedareRunnerExtract",
         progress_message = "Extracting %{label}",
@@ -1570,8 +1647,7 @@ def _runner_round(ctx, info, of_data, pdk, cells):
             found,
             extraction[found.name],
             "%s/extract/%s_responses.binpb" % (name, found.name),
-            results = results,
-            mismatch_results = mismatch_results,
+            results = read.results,
             stale = round.stale,
         )
         for found in types
@@ -1907,30 +1983,29 @@ def _unlisted_layout_pool(ctx, schedule, of):
                 listed = False,
                 manifest = None,
                 results = [],
-                mismatch_results = [],
+                compiled = [],
+                simulations = [],
             ),
         ]
     return [
         DefaultInfo(files = depset()),
         _RoundInfo(
             stage = stage,
-            merged = None,
-            manifests = [],
+            plan = None,
+            plans = [],
+            simulations = [],
+            compiled = [],
+            state = None,
             request_dirs = [],
-            mismatch_request_dirs = [],
             results = [],
-            mismatch_results = [],
             stale = [],
             runner = None,
         ),
         _SessionsInfo(
-            kernel = None,
+            solve = None,
             label = "",
-            models = None,
-            mismatch_models = None,
             plots = None,
-            requests = None,
-            mismatch_requests = None,
+            sets = [],
         ),
     ]
 
@@ -2101,41 +2176,49 @@ def channel_pool(name, testonly = True, tags = [], visibility = None, **kwargs):
     _pool_targets(name, _CHANNEL_SCHEDULE.stages, _channel_round, channel_simulations, testonly, tags, visibility, **kwargs)
 
 def _sharing_round_impl(ctx):
-    requests = ctx.actions.declare_directory("%s/requests_%d" % (ctx.attr.pool, ctx.attr.stage))
-    dealt = ctx.actions.declare_directory("%s/mismatch_requests_%d" % (ctx.attr.pool, ctx.attr.stage))
+    sets = ctx.attr.sets
+    requests = [
+        struct(name = name, directory = ctx.actions.declare_directory("%s/%s_requests_%d" % (ctx.attr.pool, name, ctx.attr.stage)))
+        for name in sets
+    ]
     plots = ctx.actions.declare_directory("%s/plots_%d" % (ctx.attr.pool, ctx.attr.stage))
     args = ctx.actions.args()
     args.add("--write-requests")
-    args.add_all([requests, dealt, plots], expand_directories = False)
+    args.add_all([plots], expand_directories = False)
+    for found in requests:
+        args.add_all([found.directory], expand_directories = False, format_each = found.name + "=%s")
+    args.add("--")
     args.add_all(ctx.attr.contents)
 
-    # Each request, named by its digest, and one plot of each, marked as
-    # the merge marks a session's plots.
+    # Each request, named by its digest, in the directory of the set that it
+    # names, and one plot of each, marked as the compile program marks a
+    # session's plots.
     ctx.actions.run(
         executable = ctx.executable.kernel,
         arguments = [args],
         inputs = ctx.files.after,
-        outputs = [requests, dealt, plots],
+        outputs = [plots] + [found.directory for found in requests],
         mnemonic = "LedareSharingRound",
         progress_message = "Planning %{label}",
     )
+    models = {name: target[DefaultInfo].files.to_list()[0] for name, target in ctx.attr.models.items()}
     return [
-        DefaultInfo(files = depset([requests])),
+        DefaultInfo(files = depset([found.directory for found in requests])),
         _SessionsInfo(
-            kernel = ctx.attr.kernel[DefaultInfo].files_to_run,
+            solve = ctx.attr.kernel[DefaultInfo].files_to_run,
             label = "%s, stage %d" % (ctx.label.same_package_label(ctx.attr.pool), ctx.attr.stage),
-            models = ctx.file.models,
-            mismatch_models = ctx.file.models,
             plots = plots,
-            requests = requests,
-            mismatch_requests = dealt,
+            sets = [
+                struct(name = found.name, models = models[found.name], requests = found.directory)
+                for found in requests
+            ],
         ),
     ]
 
 # A round of a pool of the solver target's sharing test (`sharing_pool`):
-# its requests, each content of `contents` in a file named by its SHA-256,
-# planned after `after`, the stages before's results, solved by
-# `kernel` with `models`.
+# its requests, each content of `contents`, `<set>:<text>`, in a file named
+# by its SHA-256 in its set's directory, planned after `after`, the stages
+# before's results, solved by `kernel` with each set's `models`.
 _sharing_round = rule(
     implementation = _sharing_round_impl,
     cfg = sessions_reset,
@@ -2143,8 +2226,9 @@ _sharing_round = rule(
         "after": attr.label_list(),
         "contents": attr.string_list(),
         "kernel": attr.label(mandatory = True, executable = True, cfg = "exec", allow_single_file = True),
-        "models": attr.label(mandatory = True, allow_single_file = True),
+        "models": attr.string_keyed_label_dict(mandatory = True, allow_files = True),
         "pool": attr.string(mandatory = True),
+        "sets": attr.string_list(mandatory = True),
         "stage": attr.int(mandatory = True),
     },
 )
@@ -2153,16 +2237,19 @@ def sharing_pool(name, contents, kernel, models):
     """A pool of the solver target's sharing test, of a stage a list of `contents`.
 
     Each stage's round, `<name>_plan_<stage>`, writes its list's contents as
-    requests, after the stage before's results, and its results,
-    `<name>_results_<stage>`, are the solver target's, as a pool's, in the
-    configuration that names the round, solved by `kernel`, a stand-in for
-    the kernel, with `models` (ledare/sim/sessions/sharing_test).
+    requests, each `<set>:<text>` in its set's directory, after the stage
+    before's results, and its results, `<name>_results_<stage>`, are the
+    solver target's, as a pool's, by set, in the configuration that names
+    the round, solved by `kernel`, a stand-in for the solve program, with
+    each set's `models` (ledare/sim/sessions/sharing_test).
 
     Args:
       name: The pool's name.
-      contents: Each stage's requests' contents, a list of strings.
-      kernel: The stand-in for the kernel, an executable file.
-      models: A file that stands for the models.
+      contents: Each stage's requests' contents, a list of strings, each
+        `<set>:<text>`.
+      kernel: The stand-in for the solve program, an executable file.
+      models: Each set's file that stands for its models, by its name, in
+        the simulator's order.
     """
     for stage, given in enumerate(contents):
         _sharing_round(
@@ -2172,6 +2259,7 @@ def sharing_pool(name, contents, kernel, models):
             kernel = kernel,
             models = models,
             pool = name,
+            sets = list(models.keys()),
             stage = stage,
             testonly = True,
             tags = ["manual"],
@@ -2191,10 +2279,10 @@ def _sharing_results_impl(ctx):
     args.add(out)
     results = []
     for name, target in ctx.attr.results.items():
-        found = target[_StageResultsInfo].results
-        args.add(name)
-        args.add_all([found], expand_directories = False)
-        results.append(found)
+        for found in target[_StageResultsInfo].results:
+            args.add("%s/%s" % (name, found.set))
+            args.add_all([found.directory], expand_directories = False)
+            results.append(found.directory)
     ctx.actions.run_shell(
         command = 'out=$1; shift; : > "$out"; while [ $# -gt 0 ]; do for f in "$2"/*/*; do [ -e "$f" ] || continue; printf "== %s %s\\n" "$1" "${f#"$2"/}" >> "$out"; cat "$f" >> "$out"; done; shift 2; done',
         arguments = [args],
@@ -2206,7 +2294,7 @@ def _sharing_results_impl(ctx):
     return [DefaultInfo(files = depset([out]), runfiles = ctx.runfiles(files = [out]))]
 
 # Every file of every session of each stage's results of `results`, {name:
-# a pool's `<pool>_results_<stage>`}, after a line `== <name>
+# a pool's `<pool>_results_<stage>`}, of each set, after a line `== <name>/<set>
 # <digest>/<file>`, in one file:
 # a test can't take them as runfiles, as each stage's directory has the
 # same path in the configuration that names its round.

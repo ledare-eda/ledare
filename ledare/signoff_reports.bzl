@@ -20,7 +20,7 @@ by its tool's filler, under the same output names (proposals/pdk_packages.md,
 """
 
 load("//ledare/layout:layout.bzl", "LedareCircuitInfo", "LedareLayoutInfo", "drc_actions")
-load("//ledare/spec:simulation.bzl", "drawn_or_circuit")
+load("//ledare/spec:simulation.bzl", "drawn_or_circuit", "result_directories")
 load(":block_info.bzl", "LedareBlockInfo", "check_process")
 load(":internal.bzl", "INTERNAL")
 load(":single_cpu.bzl", "single_cpu_action")
@@ -33,9 +33,10 @@ LedareReadingsInfo = provider(
         "files": "Each check's file of its readings (ledare/signoff/readings.proto), by its key in `_POOL_CHECKS`.",
         "results": """The results directories whose plots the readings' periods
 name (readings.proto's `Stored`), as the readings action took them, each in
-its order: a struct of `pool`, the electromigration check's pool's of each
-stage, `mismatch`, its stages' of the models that deal mismatch, and
-`channels`, the hot carrier check's pool of channels', Files.""",
+its order: a struct of `pool`, the electromigration check's pool's, and
+`channels`, the hot carrier check's pool of channels', each a list of
+`struct(set, directories)` by the simulator's sets (`SimulationsInfo.results`),
+whose positions `result_directories` gives.""",
     },
 )
 
@@ -303,10 +304,9 @@ def _pool_check_run(ctx, tool, family, info, found, pdk, stem):
     # in the order that the readings action took them.
     named = []
     if tool.reads_periods:
-        named += [("--simulation-results", result) for result in given.results.pool]
-        named += [("--simulation-mismatch-results", result) for result in given.results.mismatch]
+        named += [("--simulation-results=" + name, result) for name, result in result_directories(given.results.pool)]
     if "channel" in tool.reads_pools:
-        named += [("--channel-results", result) for result in given.results.channels]
+        named += [("--channel-results=" + name, result) for name, result in result_directories(given.results.channels)]
 
     # The PDK's descriptor, which a Rust program is given, as it carries no
     # PDK's files.

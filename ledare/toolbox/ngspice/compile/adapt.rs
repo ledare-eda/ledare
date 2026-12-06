@@ -1048,6 +1048,9 @@ pub fn simulation_of(message: &compile::Simulation) -> Result<Simulation, String
         analyses,
         probes: message.probes.clone(),
         drives,
-        device_currents: message.device_currents,
+        // The ngspice simulator saves what a simulation keeps by
+        // `savecurrents_bsim4` (deck.rs, `DEVICE_CURRENTS_OPTION`), which the
+        // batch compile program resolves into each simulation's bindings.
+        device_currents: !message.kept.is_empty(),
     })
 }

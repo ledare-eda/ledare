@@ -257,13 +257,14 @@ py_test(
 
 # The sensitivity circuit of the block's own extraction on sky130A, derived,
 # and its check planned up to its first simulation, which it doesn't start:
-# its tests' 675 requests planned, answered and gathered by the check's first
-# round. Small: it derives the circuit, and reads the round's merged plan.
+# its tests' 675 members planned, answered, gathered and compiled by the
+# check's first round. Small: it derives the circuit, and reads the round's
+# index.
 py_test(
     name = "sky130_overlap_sensitivity_plan_test",
     size = "small",
     srcs = ["sky130_overlap_sensitivity_plan_test.py"],
-    args = ["$(rlocationpath :sky130_overlap_sensitivity_sky130A_simulations_plan_0)"],
+    args = ["$(rlocationpaths :sky130_overlap_sensitivity_sky130A_simulations_plan_0)"],
     data = [
         ":miller_ota_sky130A_extraction.binpb",
         ":miller_ota_sky130A_lvs_report.binpb",
@@ -281,7 +282,7 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:testing",
         "//ledare/signoff/lvs:lvs_report_py_pb2",
-        "//ledare/spec:preparation_py_pb2",
+        "//ledare/sim:index_py_pb2",
         "//pdks/sky130A:sky130A_descriptor",
         "@rules_python//python/runfiles",
     ],
