@@ -1175,6 +1175,8 @@ py_test(
     python_version = PYTHON_VERSION,
     deps = [
         ":drawn",
+        "//ledare/layout:child_cells",
+        "//ledare/layout/drawers:diagram_drawer",
         "//ledare/layout/stick/pin:pin_main",
         "@rules_python//python/runfiles",
     ],

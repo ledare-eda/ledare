@@ -63,8 +63,8 @@ import subprocess
 import sys
 import tempfile
 from collections import Counter
-from collections.abc import Callable, Sequence
-from dataclasses import replace
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -239,39 +239,119 @@ def source_of(workspace: str, given: str) -> Path | None:
     return found if found.is_relative_to(root) else None
 
 
-def replaced(
-    path: Path, data: bytes, original: bytes, again: Callable[[], Path | None]
-) -> bool:
-    """`data` written as the file `path` where it still holds `original`:
-    through a new file beside it, `.<name>.stick_pin.<pid>`, created
-    exclusively, readable and writable by its owner alone, written whole,
-    given `path`'s mode, which may only narrow it, flushed to the disk and
-    closed, so that it is never readable wider than `path` is; then the
-    source found again, `again()`, which must still
-    be `path`, and `path`'s bytes read again, which must still be
-    `original`; then that file renamed onto `path` (`os.replace`), so that
-    `path` holds its old bytes or the new ones whole, never a part. False,
-    the new file removed and `path` left as it is, where the source or its
-    bytes changed. The new file is removed too where anything fails between
-    its creation and the rename, its close included. A save in the instant
-    between that last read and the rename is still overwritten: nothing
-    serializes an editor's writes with a run's."""
-    staged = path.with_name(f".{path.name}.stick_pin.{os.getpid()}")
-    descriptor = os.open(staged, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    try:
-        with os.fdopen(descriptor, "wb") as file:
-            file.write(data)
-            file.flush()
-            os.fchmod(file.fileno(), stat.S_IMODE(path.stat().st_mode))
-            os.fsync(file.fileno())
-        if again() != path or path.read_bytes() != original:
-            staged.unlink()
+@dataclass
+class Source:
+    """The diagram in the workspace that `bazel run` runs in, `given` its
+    path from there, by its directory, opened once (`directory`, a
+    descriptor), and its name in it (`name`): every read of it, the new
+    file that replaces it, that file's removal and the rename go through
+    that descriptor, so that none of them reaches another directory than
+    the one opened, wherever it is moved; and before the new file is
+    created and before the rename, `given` must still name that directory,
+    beneath the workspace (`here`)."""
+
+    workspace: str
+    given: str
+    directory: int
+    name: str
+
+    @staticmethod
+    def opened(workspace: str, given: str) -> Source | None:
+        """The diagram that `given` names in `workspace`, its directory
+        opened; None where it names no file of the workspace's
+        (`source_of`)."""
+        path = source_of(workspace, given)
+        if path is None:
+            return None
+        try:
+            directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+        except OSError:
+            return None
+        found = Source(workspace, given, directory, path.name)
+        try:
+            regular = stat.S_ISREG(os.stat(found.name, dir_fd=directory).st_mode)
+        except OSError:
+            regular = False
+        if not (regular and found.here()):
+            found.close()
+            return None
+        return found
+
+    def here(self) -> bool:
+        """Whether `given` still names this file of the opened directory,
+        that directory beneath the workspace."""
+        path = source_of(self.workspace, self.given)
+        if path is None or path.name != self.name:
             return False
-        os.replace(staged, path)
-    except BaseException:
-        staged.unlink(missing_ok=True)
-        raise
-    return True
+        try:
+            now = os.stat(path.parent)
+        except OSError:
+            return False
+        opened = os.fstat(self.directory)
+        return (now.st_dev, now.st_ino) == (opened.st_dev, opened.st_ino)
+
+    def read(self) -> bytes:
+        """The diagram's bytes, read in the opened directory."""
+        descriptor = os.open(self.name, os.O_RDONLY, dir_fd=self.directory)
+        with os.fdopen(descriptor, "rb") as file:
+            return file.read()
+
+    def replaced(self, data: bytes, original: bytes) -> bool:
+        """`data` written as the diagram where it still holds `original`:
+        through a new file beside it in the opened directory,
+        `.<name>.stick_pin.<pid>`, created exclusively, readable and
+        writable by its owner alone, written whole, given the diagram's
+        mode, which may only narrow it, flushed to the disk and closed, so
+        that it is never readable wider than the diagram is; then `given`
+        found again, which must still name the opened directory beneath the
+        workspace (`here`), and the diagram's bytes read again, which must
+        still be `original`; then that file renamed onto the diagram in the
+        opened directory, so that it holds its old bytes or the new ones
+        whole, never a part. False, the new file removed, and the diagram
+        left as it is, where `given` names another place or the diagram's
+        bytes changed, before the new file is made too. The new file is
+        removed, in the opened directory, where anything fails between its
+        creation and the rename, its close included. A save, or a move of
+        the directory, in the instant between those last checks and the
+        rename, or between the first check and the new file's creation,
+        is still not seen: nothing serializes an editor's writes, or a
+        move, with a run's."""
+        if not self.here():
+            return False
+        staged = f".{self.name}.stick_pin.{os.getpid()}"
+        descriptor = os.open(
+            staged,
+            os.O_WRONLY | os.O_CREAT | os.O_EXCL,
+            0o600,
+            dir_fd=self.directory,
+        )
+        try:
+            with os.fdopen(descriptor, "wb") as file:
+                file.write(data)
+                file.flush()
+                mode = os.stat(self.name, dir_fd=self.directory).st_mode
+                os.fchmod(file.fileno(), stat.S_IMODE(mode))
+                os.fsync(file.fileno())
+            if not self.here() or self.read() != original:
+                os.unlink(staged, dir_fd=self.directory)
+                return False
+            os.replace(
+                staged,
+                self.name,
+                src_dir_fd=self.directory,
+                dst_dir_fd=self.directory,
+            )
+        except BaseException:
+            try:
+                os.unlink(staged, dir_fd=self.directory)
+            except FileNotFoundError:
+                pass
+            raise
+        return True
+
+    def close(self) -> None:
+        """The opened directory closed."""
+        os.close(self.directory)
 
 
 def _ran(argv: Sequence[str]) -> subprocess.CompletedProcess[str]:
@@ -280,24 +360,33 @@ def _ran(argv: Sequence[str]) -> subprocess.CompletedProcess[str]:
 
 
 def bounded_children(
-    children: Sequence[child_cells.ChildLayout], deadline: float
+    children: Sequence[child_cells.ChildLayout],
+    deadline: float,
+    bounded: dict[int, child_cells.Drawer] | None = None,
 ) -> tuple[child_cells.ChildLayout, ...]:
     """The layouts of a parent's `children`, at any depth, each held to the
     run's `deadline`, which their drawings, at the build's limits, hold to
     as the parent's do, each with a cache of cells of its own, so that none
-    is taken from a drawing that held to none."""
+    is taken from a drawing that held to none: one held layout of each
+    layout, by its identity (`bounded`), so that the fields that name one
+    child's target name one layout still, as the parent's choice of its
+    children's layouts tells them apart by their identities
+    (child_cells.py, `drawn`)."""
+    held = {} if bounded is None else bounded
     found = []
     for child in children:
         layout = child.layout
         if isinstance(
             layout, diagram_drawer.DiagramLayout | script_drawer.ScriptLayout
         ):
-            layout = replace(layout, deadline=deadline, _cache={})
+            if id(layout) not in held:
+                held[id(layout)] = replace(layout, deadline=deadline, _cache={})
+            layout = held[id(layout)]
         found.append(
             replace(
                 child,
                 layout=layout,
-                children=bounded_children(child.children, deadline),
+                children=bounded_children(child.children, deadline, held),
             )
         )
     return tuple(found)
@@ -350,21 +439,36 @@ def main(argv: Sequence[str]) -> int:
     if refused is not None:
         print(refused, file=sys.stderr)
         return 2
-    source = source_of(workspace, args.source)
-    if source is None or not source.is_file():
+    source = Source.opened(workspace, args.source)
+    if source is None:
         print(
             f"{args.source} is no file of the workspace that `bazel run` runs in, "
             f"{workspace}",
             file=sys.stderr,
         )
         return 2
+    try:
+        return _pinned(args, layout, files[pdk_name], pdk_name, source)
+    finally:
+        source.close()
+
+
+def _pinned(
+    args: argparse.Namespace,
+    layout: diagram_drawer.DiagramLayout,
+    parameters_file: str,
+    pdk_name: str,
+    source: Source,
+) -> int:
+    """A run's pins, of the diagram `source`, drawn by `layout` at the
+    parameters of `parameters_file` on `pdk_name`, as `main` says."""
     # The diagram's bytes, read once: both steps on the text read them, and
     # the file must still hold them where the run writes it.
-    original = source.read_bytes()
+    original = source.read()
     params = parameters.read_file(
-        _runfile(files[pdk_name]),
+        _runfile(parameters_file),
         layout.schematic.parameters_type,
-        files[pdk_name],
+        parameters_file,
     )
     pdk = pdk_lib.from_manifest(_runfile(_by_pdk(args.pdk_manifest)[pdk_name]))
     block = layout.schematic(params, pdk)
@@ -520,7 +624,7 @@ def main(argv: Sequence[str]) -> int:
             )
             return 1
         print("The pinned diagram draws the same cell.")
-        if source.read_bytes() != original:
+        if source.read() != original:
             print(
                 f"{args.source} changed since the run read it, so the pins, of the text "
                 "that it read, aren't written: run again.",
@@ -531,8 +635,7 @@ def main(argv: Sequence[str]) -> int:
         if new == original:
             print(f"{args.source} holds these pins already.")
             return 0
-        root: str = workspace
-        if not replaced(source, new, original, lambda: source_of(root, args.source)):
+        if not source.replaced(new, original):
             print(
                 f"{args.source} changed while the run wrote its pins, so they aren't "
                 "written: run again.",

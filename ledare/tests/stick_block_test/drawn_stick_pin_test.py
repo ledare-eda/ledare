@@ -21,13 +21,17 @@ import os
 import subprocess
 import sys
 import tempfile
+import types
 import unittest
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from pathlib import Path
+from typing import Any, cast
 from unittest import mock
 
 from python.runfiles import runfiles
 
+from ledare.layout import child_cells
+from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick.pin import pin
 
 _SOURCE = "ledare/tests/stick_block_test/drawn.stk"
@@ -71,6 +75,32 @@ def _pinned(text: str, *words: str, saved: str | None = None) -> tuple[int, str,
         left = [p.name for p in copy.parent.iterdir() if p.name != copy.name]
         assert not left, f"the run left {left} beside the diagram"
         return code, said.getvalue(), copy.read_bytes().decode()
+
+
+@contextlib.contextmanager
+def _source(mode: int) -> Iterator[tuple[pin.Source, Path, Path]]:
+    """A diagram, `d.stk` holding "old", of `mode`, in a directory of a
+    workspace, opened as a run opens it, the directory, and a directory
+    beside the workspace."""
+    with tempfile.TemporaryDirectory() as base:
+        workspace, outside = Path(base, "workspace"), Path(base, "outside")
+        directory = workspace / "sub"
+        directory.mkdir(parents=True)
+        outside.mkdir()
+        path = directory / "d.stk"
+        path.write_bytes(b"old\n")
+        path.chmod(mode)
+        source = pin.Source.opened(str(workspace), "sub/d.stk")
+        assert source is not None
+        try:
+            yield source, directory, outside
+        finally:
+            source.close()
+
+
+def _names(directory: Path) -> list[str]:
+    """The names in `directory`, sorted."""
+    return sorted(p.name for p in directory.iterdir())
 
 
 class PinTest(unittest.TestCase):
@@ -150,44 +180,48 @@ class PinTest(unittest.TestCase):
 
     def test_a_diagram_of_the_root_package_is_the_workspaces(self) -> None:
         with tempfile.TemporaryDirectory() as workspace:
-            Path(workspace, "cell.stk").write_text("")
+            Path(workspace, "cell.stk").write_text("old\n")
             found = pin.source_of(workspace, "cell.stk")
             self.assertEqual(found, Path(workspace, "cell.stk").resolve())
+            source = pin.Source.opened(workspace, "cell.stk")
+            assert source is not None
+            try:
+                self.assertEqual(source.read(), b"old\n")
+            finally:
+                source.close()
 
     def test_a_file_is_replaced_whole_with_its_mode(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory, "d.stk")
-            path.write_bytes(b"old\n")
-            path.chmod(0o640)
-            self.assertTrue(pin.replaced(path, b"new\n", b"old\n", lambda: path))
+        with _source(0o640) as (source, directory, _):
+            self.assertTrue(source.replaced(b"new\n", b"old\n"))
+            path = directory / "d.stk"
             self.assertEqual(path.read_bytes(), b"new\n")
             self.assertEqual(path.stat().st_mode & 0o777, 0o640)
-            self.assertEqual([p.name for p in Path(directory).iterdir()], ["d.stk"])
+            self.assertEqual(_names(directory), ["d.stk"])
 
     def test_its_new_file_is_never_readable_wider_than_the_diagram(self) -> None:
         # Created for its owner alone, whatever the umask, and given the
         # diagram's mode before it is flushed to the disk.
         for mode in (0o600, 0o640):
-            with (
-                self.subTest(mode=oct(mode)),
-                tempfile.TemporaryDirectory() as directory,
-            ):
-                path = Path(directory, "d.stk")
-                path.write_bytes(b"old\n")
-                path.chmod(mode)
-                staged = path.with_name(f".d.stk.stick_pin.{os.getpid()}")
+            with self.subTest(mode=oct(mode)), _source(mode) as (source, _, _):
                 modes: list[int] = []
                 opened = os.open
 
-                def opening(name: Path, flags: int, made: int = 0o777) -> int:
-                    found = opened(name, flags, made)
-                    modes.append(staged.stat().st_mode & 0o777)
+                def opening(
+                    name: str,
+                    flags: int,
+                    made: int = 0o777,
+                    *,
+                    dir_fd: int | None = None,
+                ) -> int:
+                    found = opened(name, flags, made, dir_fd=dir_fd)
+                    if flags & os.O_CREAT:
+                        modes.append(os.fstat(found).st_mode & 0o777)
                     return found
 
                 fsync = os.fsync
 
                 def syncing(descriptor: int) -> None:
-                    modes.append(staged.stat().st_mode & 0o777)
+                    modes.append(os.fstat(descriptor).st_mode & 0o777)
                     fsync(descriptor)
 
                 umask = os.umask(0o022)
@@ -196,7 +230,7 @@ class PinTest(unittest.TestCase):
                         mock.patch.object(pin.os, "open", opening),
                         mock.patch.object(pin.os, "fsync", syncing),
                     ):
-                        pin.replaced(path, b"new\n", b"old\n", lambda: path)
+                        source.replaced(b"new\n", b"old\n")
                 finally:
                     os.umask(umask)
                 self.assertEqual(modes, [0o600, mode])
@@ -205,27 +239,24 @@ class PinTest(unittest.TestCase):
         # An editor's save, written whole and renamed onto the file, while
         # the run flushes its own new file: the run reads the file again
         # after, and leaves the save.
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory, "d.stk")
-            path.write_bytes(b"old\n")
+        with _source(0o644) as (source, directory, _):
+            path = directory / "d.stk"
             fsync = os.fsync
 
             def saving(descriptor: int) -> None:
                 fsync(descriptor)
-                saved = Path(directory, "saved")
+                saved = directory / "saved"
                 saved.write_bytes(b"saved\n")
                 os.replace(saved, path)
 
             with mock.patch.object(pin.os, "fsync", saving):
-                found = pin.replaced(path, b"new\n", b"old\n", lambda: path)
+                found = source.replaced(b"new\n", b"old\n")
             self.assertFalse(found)
             self.assertEqual(path.read_bytes(), b"saved\n")
-            self.assertEqual([p.name for p in Path(directory).iterdir()], ["d.stk"])
+            self.assertEqual(_names(directory), ["d.stk"])
 
     def test_a_failure_while_it_stages_its_write_leaves_no_file(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory, "d.stk")
-            path.write_bytes(b"old\n")
+        with _source(0o644) as (source, directory, _):
 
             def failing(_: int) -> None:
                 raise OSError("the disk is full")
@@ -234,9 +265,75 @@ class PinTest(unittest.TestCase):
                 mock.patch.object(pin.os, "fsync", failing),
                 self.assertRaises(OSError),
             ):
-                pin.replaced(path, b"new\n", b"old\n", lambda: path)
-            self.assertEqual(path.read_bytes(), b"old\n")
-            self.assertEqual([p.name for p in Path(directory).iterdir()], ["d.stk"])
+                source.replaced(b"new\n", b"old\n")
+            self.assertEqual((directory / "d.stk").read_bytes(), b"old\n")
+            self.assertEqual(_names(directory), ["d.stk"])
+
+    def test_a_directory_moved_out_of_the_workspace_takes_no_new_file(self) -> None:
+        # The diagram's directory moved out of the workspace after the run
+        # opened it: no new file is made there, nor written.
+        with _source(0o644) as (source, directory, outside):
+            moved = outside / "moved"
+            os.replace(directory, moved)
+            self.assertFalse(source.replaced(b"new\n", b"old\n"))
+            self.assertEqual((moved / "d.stk").read_bytes(), b"old\n")
+            self.assertEqual(_names(moved), ["d.stk"])
+
+    def test_a_directory_moved_while_it_stages_its_write_keeps_no_file(self) -> None:
+        # Moved out of the workspace while the run flushes its new file: the
+        # run removes that file from the directory where it now is, and
+        # writes nothing.
+        with _source(0o644) as (source, directory, outside):
+            moved = outside / "moved"
+            fsync = os.fsync
+
+            def moving(descriptor: int) -> None:
+                fsync(descriptor)
+                os.replace(directory, moved)
+
+            with mock.patch.object(pin.os, "fsync", moving):
+                found = source.replaced(b"new\n", b"old\n")
+            self.assertFalse(found)
+            self.assertEqual((moved / "d.stk").read_bytes(), b"old\n")
+            self.assertEqual(_names(moved), ["d.stk"])
+
+    def test_a_child_that_two_fields_name_is_one_layout_held(self) -> None:
+        # Two fields of the parent's parameters that name one child's target
+        # give one layout, held to the deadline, so that the choice of the
+        # layout that draws the child, which tells layouts apart by their
+        # identities, doesn't refuse it where both fields hold its
+        # parameters.
+        generator = object()
+        layout = diagram_drawer.DiagramLayout(
+            schematic=cast(Any, generator),
+            diagram=mock.sentinel.diagram,
+            programs=mock.sentinel.programs,
+        )
+        nested = child_cells.ChildLayout("inner", layout)
+        children = (
+            child_cells.ChildLayout("first", layout, (nested,)),
+            child_cells.ChildLayout("second", layout),
+        )
+        bounded = pin.bounded_children(children, 30.0)
+        held = {id(bounded[0].layout), id(bounded[1].layout)}
+        held.add(id(bounded[0].children[0].layout))
+        self.assertEqual(len(held), 1)
+        first = bounded[0].layout
+        assert isinstance(first, diagram_drawer.DiagramLayout)
+        self.assertIsNot(first, layout)
+        self.assertEqual(first.deadline, 30.0)
+        made = types.SimpleNamespace(generator=generator, parameters="child's")
+        parent = types.SimpleNamespace(
+            origin=types.SimpleNamespace(
+                parameters=types.SimpleNamespace(first="child's", second="child's")
+            ),
+            name="parent",
+        )
+        child = types.SimpleNamespace(origin=made, name="child")
+        choose = child_cells._declared(bounded)
+        found = choose(cast(Any, parent), cast(Any, child))
+        assert found is not None
+        self.assertIs(found[0], bounded[0].layout)
 
     def test_the_macros_arguments_come_first_from_their_file(self) -> None:
         said = io.StringIO()
