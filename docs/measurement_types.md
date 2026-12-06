@@ -520,11 +520,11 @@ maps a plot's file in place, so its caller promises that no file reached through
 those directories, whatever links lead to it, is modified or truncated until it
 exits: a Bazel action's inputs keep that; a caller that isn't an action gives
 directories that it made and keeps, or copies of them. A request whose results
-hold their values needs no directories. A spec check's extractions and a
-search's advances name their plots, and the actions that answer them give the
-program the pool's results' directories; a spec view's show calls and the
-framework's in-process callers (`framework/measured.py`,
-`data_run.answered_alone`) still give each result's values.
+hold their values needs no directories. A spec check's extractions, a search's
+advances and a spec view's show calls name their plots, and the actions that
+answer them give the program the pool's results' directories; the framework's
+in-process callers (`framework/measured.py`, `data_run.answered_alone`) still
+give each result's values.
 
 A call that fails is answered with its error, and the others as they would be
 alone; the deck compiler passes type errors through unchanged and isolates any

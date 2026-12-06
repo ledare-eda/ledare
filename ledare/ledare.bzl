@@ -17,7 +17,7 @@ load("//ledare/lint:pdk_names.bzl", "BLOCK_CODE")
 load("//ledare/schematic/procedural:script.bzl", "FINISH", "GENERATOR_FILE_ATTRS", "SCHEMATIC_KINDS", "generator_file_action", "generator_identity_action", "schematic_kind", "schematic_problems", "schematic_stem", "script_circuit_actions")
 load("//ledare/signoff/table:table.bzl", "signoff_table_binary", "signoff_table_consistency_test")
 load("//ledare/spec:report.bzl", "spec_report")
-load("//ledare/spec:simulation.bzl", "DEFAULT_STAGES", "RunnerPoolInfo", "SYMMETRY_ATTRS", "SYMMETRY_STAGES", "SimulationsInfo", "channel_pool", "drawn_or_circuit", "electromigration_pool", "file_arguments", "listed_pool", "pool_reading_files", "pool_readings_arguments", "resolved_readings_action", "signoff_block_files", "signoff_pdk_files", "simulation_schedule", "spec_pool", "symmetry_inputs", "symmetry_pool")
+load("//ledare/spec:simulation.bzl", "DEFAULT_STAGES", "RunnerPoolInfo", "SYMMETRY_ATTRS", "SYMMETRY_STAGES", "SimulationsInfo", "answered_calls", "channel_pool", "drawn_or_circuit", "electromigration_pool", "file_arguments", "listed_pool", "pool_reading_files", "pool_readings_arguments", "read_results_args", "resolved_readings_action", "signoff_block_files", "signoff_pdk_files", "simulation_schedule", "spec_pool", "symmetry_inputs", "symmetry_pool")
 load("//ledare/sweep:sweep_parts.bzl", _sweep_child = "sweep_child", _sweep_entry_name = "sweep_entry_name", _sweep_parts = "sweep_parts", _sweep_targets = "sweep_targets")
 load("//ledare/tables:tables.bzl", "ledare_table")
 load("//tools/proto:binary_proto.bzl", "BINARY_PROTO_COMPILER", "binary_proto_action")
@@ -2397,6 +2397,7 @@ def _bench_view_impl(ctx):
             progress_message = "Writing the view of the bench and spec of %{label} with all curves",
         )
         output_groups["all_curves"] = depset([all_curves])
+        output_groups["show_requests"] = depset(checked.show_requests)
     return [
         DefaultInfo(files = depset([out.html]), data_runfiles = ctx.runfiles(files = [out.html])),
         OutputGroupInfo(**output_groups),
@@ -2415,6 +2416,7 @@ def _view_checks(ctx):
     """
     args = []
     inputs = []
+    show_requests = []
     for check in ("schematic", "postlayout"):
         report = getattr(ctx.attr, check + "_report", None)
         pool = getattr(ctx.attr, check + "_simulations", None)
@@ -2451,10 +2453,12 @@ def _view_checks(ctx):
         for results in simulations.results:
             args.append("--results=%s=%s" % (check, results.path))
             inputs.append(results)
-        for figures in _view_figures(ctx, check, pool):
-            args.append("--figures=%s=%s" % (check, figures.path))
-            inputs.append(figures)
-    return struct(args = args, inputs = inputs)
+        figures = _view_figures(ctx, check, pool)
+        show_requests.extend(figures.requests)
+        for response in figures.responses:
+            args.append("--figures=%s=%s" % (check, response.path))
+            inputs.append(response)
+    return struct(args = args, inputs = inputs, show_requests = show_requests)
 
 def _view_figures(ctx, check, pool):
     """The figures that the types that show give of a check's calls.
@@ -2462,18 +2466,26 @@ def _view_figures(ctx, check, pool):
     The view's own actions, which no check runs: figure_requests writes
     each type's show calls from the pool's last plan, its first round's
     calls, its results and its extractions, as the runner's `extract`
-    reads them, an empty file of a type that doesn't show; and each type's
-    program answers its own, which the answering tool doesn't start of an
-    empty file (decisions/specs.md, "A measurement type shows the figure
-    that it judges, ..."). A spec without measurement types has no figures,
-    so no action is declared and an empty list is returned.
+    reads them, naming each analysis's plot and each series's vector
+    there, holding no value (an empty file of a type that doesn't show);
+    and each type's program answers its own through `answered_calls`,
+    taking the same results' directories in the same order as declared
+    inputs, which the answering tool doesn't start of an empty file
+    (decisions/specs.md, "A measurement type shows the figure that it
+    judges, ..."). Stale-results removal (`LedareRemoveStaleResults`)
+    already precedes both actions through `simulations.manifest` (the
+    final round's merged plan) and `runner.extracted`, which
+    `LedareFigureRequests` reads and `LedareMeasurementShow` depends on
+    through its requests file. A spec without measurement types has no
+    figures, so no action is declared and empty lists are returned.
 
     Returns:
-      The Files of the types' responses.
+      A struct of `responses`, the Files of the types' responses, and
+      `requests`, the Files of their show calls.
     """
     data = ctx.attr.block[LedareBlockInfo].spec_data
     if not data.types:
-        return []
+        return struct(responses = [], requests = [])
     runner = pool[RunnerPoolInfo]
     simulations = pool[SimulationsInfo]
     prefix = "%s_%s_figures/" % (ctx.label.name, check)
@@ -2500,13 +2512,10 @@ def _view_figures(ctx, check, pool):
         ] + [
             "--first-inputs=%s=%s" % (name, file.path)
             for name, file in runner.first_inputs.items()
-        ] + plan_args + [
-            "--results=" + found.path
-            for found in simulations.results
-        ] + [
-            "--mismatch-results=" + found.path
-            for found in simulations.mismatch_results
-        ] + [
+        ] + plan_args + read_results_args(
+            simulations.results,
+            simulations.mismatch_results,
+        ) + [
             "--type=%s=%s" % (found.name, found.description.path)
             for found in data.types
         ] + ["--requests=%s=%s" % (name, file.path) for name, file in requests.items()],
@@ -2518,25 +2527,25 @@ def _view_figures(ctx, check, pool):
         mnemonic = "LedareFigureRequests",
         progress_message = "Writing the show calls of %{label}",
     )
-    answered = []
-    for found in data.types:
-        responses = ctx.actions.declare_file(prefix + found.name + "_responses.binpb")
-        single_cpu_action(
+
+    # Each show answering action takes the same results' directories as
+    # `LedareFigureRequests`, in the same order, as declared inputs so that
+    # the program's in-place plot mapping is sound; stale-results removal
+    # precedes it through `requests[found.name]` -> `simulations.manifest`.
+    answered = [
+        answered_calls(
             ctx,
-            runner = ctx.attr._answer[DefaultInfo].files_to_run,
-            args = [
-                found.program.executable.path,
-                "--requests=" + requests[found.name].path,
-                "--responses=" + responses.path,
-            ],
-            inputs = [requests[found.name]],
-            outputs = [responses],
-            tools = [found.program],
+            found,
+            requests[found.name],
+            prefix + found.name + "_responses.binpb",
+            results = simulations.results,
+            mismatch_results = simulations.mismatch_results,
             mnemonic = "LedareMeasurementShow",
             progress_message = "Showing %s for %%{label}" % found.name,
         )
-        answered.append(responses)
-    return answered
+        for found in data.types
+    ]
+    return struct(responses = answered, requests = requests.values())
 
 # A block's bench and spec as a page (`name_<pdk>_bench_view`, manual;
 # ledare/view/spec): `<name>_<pdk>_bench_view.html`, and in its output groups

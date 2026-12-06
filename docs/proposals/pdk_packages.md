@@ -3361,14 +3361,14 @@ of models; the ngspice simulator's are `ordinary` and `mismatch`, in that order.
 | The removal of stale results (`_stage_results_impl`), with #89 | reads `solve/requests` and `solve/mismatch_requests`; stamps `<pool>/results_<n>.stale_removed` and `<pool>/mismatch_results_<n>.stale_removed` | reads `solve/<set>_requests`; stamps `<pool>/<set>_results_<n>.stale_removed` |
 | `_RoundInfo`, `SimulationsInfo` | `request_dirs`, `mismatch_request_dirs`, `results`, `mismatch_results` | `request_dirs` and `results`, each by set and stage, and every stage's index |
 | `LedareReadingsInfo.results` (`ledare/ledare.bzl`) | `pool`, `mismatch`, `channels` | `pool` and `channels`, each by set and stage |
-| A reader's arguments | `--results`, `--mismatch-results`; `--simulation-results`, `--simulation-mismatch-results`; `--<kind>-results`, `--<kind>-mismatch-results` (`_read_args`, `pool_reading_files`) | `--results=<set>=<directory>`, `--simulation-results=<set>=<directory>`, `--<kind>-results=<set>=<directory>`, and `--compiled=<index>` of each stage |
+| A reader's arguments | `--results`, `--mismatch-results`; `--simulation-results`, `--simulation-mismatch-results`; `--<kind>-results`, `--<kind>-mismatch-results` (`read_results_args`, `pool_reading_files`) | `--results=<set>=<directory>`, `--simulation-results=<set>=<directory>`, `--<kind>-results=<set>=<directory>`, and `--compiled=<index>` of each stage |
 | `Results` (`ledare/spec/runner/results.rs`) | `directories`, `mismatch` | each set's directories by stage, and the indexes |
 
 **The order.** A reader's list of a pool's results directories is the sets' in
 the simulator's order, each set's in its stages' order: today's order, where the
 ngspice simulator lists `ordinary` first. The hot carrier check's channels are a
 list of their own (`--channel-results`), as today. A reader keeps its repeated
-flags in their order on its command line, which `_read_args` and
+flags in their order on its command line, which `read_results_args` and
 `pool_reading_files` write, and refuses a set whose directories aren't given
 together. So a `Stored` reading's position (`ledare/signoff/readings.proto`)
 names the directory that it names today, though every `Stored` is written again,

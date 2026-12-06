@@ -4068,15 +4068,21 @@ py_test(
     ],
 )
 
-# The extractions' and advances' calls of three real pools, which name their
-# plots in the pools' results and hold no simulated value
+# The extractions', advances' and spec views' show calls of three real pools,
+# which name their plots in the pools' results and hold no simulated value
 # (decisions/specs.md, "A measurement type is a program of its own, ...").
 # Building them simulates the pools, which every spec check's test does
-# anyway; the test reads some 0.4 MB of calls in about 0.1 s (small).
+# anyway; the test reads some 1.5 MB of calls in about 0.1 s (small).
 _ANSWERED_POOLS = {
     "double_tail_sky130A": "//blocks/double_tail:double_tail_sky130A_simulations",
     "ota_sky130A": "//blocks/ota:ota_sky130A_simulations",
     "strongarm_sky130A": "//blocks/strongarm:strongarm_sky130A_simulations",
+}
+
+_SHOWN_VIEWS = {
+    "double_tail_sky130A": "//blocks/double_tail:double_tail_sky130A_prelayout_verification_view",
+    "ota_sky130A": "//blocks/ota:ota_sky130A_prelayout_verification_view",
+    "strongarm_sky130A": "//blocks/strongarm:strongarm_sky130A_prelayout_verification_view",
 }
 
 [
@@ -4106,15 +4112,32 @@ spec_runner_answers_test(
     types = 6,
 )
 
+[
+    filegroup(
+        name = "show_requests_" + name,
+        testonly = True,
+        srcs = [view],
+        output_group = "show_requests",
+    )
+    for name, view in _SHOWN_VIEWS.items()
+]
+
 py_test(
     name = "pool_requests_test",
     size = "small",
     srcs = ["pool_requests_test.py"],
-    data = [":answered_requests_" + name for name in sorted(_ANSWERED_POOLS)],
+    data = [":answered_requests_" + name for name in sorted(_ANSWERED_POOLS)] + [
+        ":show_requests_" + name
+        for name in sorted(_SHOWN_VIEWS)
+    ],
     env = {
         "POOL_REQUESTS": " ".join([
             "$(rlocationpaths :answered_requests_" + name + ")"
             for name in sorted(_ANSWERED_POOLS)
+        ]),
+        "SHOW_REQUESTS": " ".join([
+            "$(rlocationpaths :show_requests_" + name + ")"
+            for name in sorted(_SHOWN_VIEWS)
         ]),
     },
     python_version = PYTHON_VERSION,

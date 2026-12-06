@@ -39,7 +39,7 @@
 //! pool's results, or an empty file where it has none. Each analysis's
 //! result names its plot, and each series its vector there, holding no
 //! value: the type's program reads them of the same results' directories,
-//! given in the same order (ledare/spec/simulation.bzl, `_answered`).
+//! given in the same order (ledare/spec/simulation.bzl, `answered_calls`).
 //!
 //!     spec_runner gather --first=<name>=<requests>...
 //!         --first-inputs=<name>=<compile_inputs>...
@@ -92,9 +92,10 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use buffa::{MAX_MESSAGE_BYTES, Message, SizeCache};
+use buffa::Message;
 use preparation_rust_proto::ledare::spec::Preparation;
 use spec_format::MeasurementType;
+use spec_runner::encode::{calls_bytes, encoded};
 use spec_runner::figures::Extracted;
 use spec_runner::load::{Block, Loaded, Text, loaded};
 use spec_runner::lookup::StagePlans;
@@ -374,92 +375,6 @@ fn results(flags: &Flags, plan: &Preparation) -> Results {
             &plan.combined,
         )
     }
-}
-
-/// A message's encoded size: its bytes, or, where buffa's count of a part
-/// of it stopped at its most, `u32::MAX`, at least them.
-struct Size {
-    bytes: u64,
-    exact: bool,
-}
-
-impl Size {
-    /// The size that buffa counts of `message`, which is exact to 4 GiB
-    /// and stops there.
-    fn of<M: Message>(message: &M) -> Size {
-        let counted = message.compute_size(&mut SizeCache::new());
-        Size {
-            bytes: u64::from(counted),
-            exact: counted < u32::MAX,
-        }
-    }
-}
-
-/// Why `what`, of `size` encoded, can't be written: it is more than one
-/// protobuf message holds, which buffa refuses to write, as no reader would
-/// read it back.
-fn oversize(what: &str, size: &Size) -> String {
-    format!(
-        "{what}: {}{} bytes, more than one protobuf message holds ({MAX_MESSAGE_BYTES} bytes)",
-        if size.exact { "" } else { "at least " },
-        size.bytes
-    )
-}
-
-/// The bytes of `message`, `what`, or why it can't be one protobuf
-/// (`oversize`), its whole encoded size as buffa counts it: so that a
-/// message that the data makes too large fails the action, saying so,
-/// where `encode_to_vec` would panic.
-fn encoded<M: Message>(what: &str, message: &M) -> Result<Vec<u8>, String> {
-    message
-        .try_encode_to_vec()
-        .map_err(|_| oversize(what, &Size::of(message)))
-}
-
-/// The bytes of `value` as a varint.
-fn varint(value: u64) -> u64 {
-    u64::from((64 - (value | 1).leading_zeros()).div_ceil(7))
-}
-
-/// The bytes of a length-delimited field numbered `number` of `size` bytes:
-/// its tag's, its length's and its own.
-fn delimited(number: u64, size: u64) -> u64 {
-    varint((number << 3) | 2) + varint(size) + size
-}
-
-/// The size that `calls` encode to, counted past the 4 GiB at which
-/// buffa's count of a message stops: each request (`Requests.requests`, 1)
-/// and each view's map entry (`views`, 2: its key, 1, and its view, 2), the
-/// request's and the view's of buffa's count, which `encode_to_vec` is held
-/// to (`a_types_calls_are_counted_as_they_encode`).
-fn calls_size(calls: &protocol::Requests) -> Size {
-    let mut size = Size {
-        bytes: 0,
-        exact: true,
-    };
-    for request in &calls.requests {
-        let counted = Size::of(request);
-        size.bytes += delimited(1, counted.bytes);
-        size.exact &= counted.exact;
-    }
-    for (name, view) in &calls.views {
-        let counted = Size::of(view);
-        size.bytes += delimited(
-            2,
-            delimited(1, name.len() as u64) + delimited(2, counted.bytes),
-        );
-        size.exact &= counted.exact;
-    }
-    size
-}
-
-/// The bytes of `calls`, the calls of the type `name`, or why they can't
-/// be one protobuf (`oversize`), naming the type and their whole encoded
-/// size (`calls_size`).
-fn calls_bytes(name: &str, calls: &protocol::Requests) -> Result<Vec<u8>, String> {
-    calls
-        .try_encode_to_vec()
-        .map_err(|_| oversize(&format!("{name}'s calls"), &calls_size(calls)))
 }
 
 /// Each type's calls of `calls`, written to its path of `requested`, or an
@@ -761,73 +676,44 @@ fn main() -> ExitCode {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use buffa::Message;
 
-    use super::{MAX_MESSAGE_BYTES, Size, calls_size, oversize};
+    use super::write_calls;
     use spec_runner::protocol;
 
-    /// A type's calls are counted as buffa encodes them, its views' map
-    /// entries among them, an empty name's too, and requests of lengths
-    /// whose varints take one, two and three bytes.
+    /// `write_calls` encodes each requested type's calls, writes an empty file
+    /// for a requested type with no calls, and refuses an unrequested type.
     #[test]
-    fn a_types_calls_are_counted_as_they_encode() {
-        let request = |id: &str, payload: usize| protocol::Request {
-            id: id.to_string(),
-            parameters: buffa::MessageField::some(protocol::Packed {
-                type_name: "test.parameters".to_string(),
-                payload: vec![7; payload],
+    fn write_calls_writes_empty_for_absent_type_and_refuses_unknown() {
+        let dir = std::env::temp_dir().join(format!(
+            "ledare_spec_runner_write_calls_{}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let a_path = dir.join("a.binpb").to_string_lossy().into_owned();
+        let b_path = dir.join("b.binpb").to_string_lossy().into_owned();
+        let requested = BTreeMap::from([
+            ("a".to_string(), a_path.clone()),
+            ("b".to_string(), b_path.clone()),
+        ]);
+        let call = protocol::Requests {
+            requests: vec![protocol::Request {
+                id: "t/0/m/0".to_string(),
+                fixture: "bench".to_string(),
                 ..Default::default()
-            }),
-            fixture: "bench".to_string(),
+            }],
             ..Default::default()
         };
-        let view = |nets: usize| protocol::FixtureView {
-            nets: (0..nets).map(|net| format!("n{net}")).collect(),
-            ground: "gnd".to_string(),
-            ..Default::default()
-        };
-        let calls = protocol::Requests {
-            requests: vec![request("a", 3), request("b", 200), request("c", 20_000)],
-            views: [
-                ("bench".to_string(), view(3)),
-                (String::new(), view(0)),
-                ("wide".to_string(), view(5_000)),
-            ]
-            .into_iter()
-            .collect(),
-            ..Default::default()
-        };
-        let size = calls_size(&calls);
-        assert!(size.exact);
-        assert_eq!(size.bytes, calls.encode_to_vec().len() as u64);
-        assert_eq!(calls_size(&protocol::Requests::default()).bytes, 0);
-    }
+        let calls = BTreeMap::from([("a".to_string(), call.clone())]);
+        write_calls(&requested, calls).expect("writes calls");
+        assert_eq!(std::fs::read(&a_path).expect("a"), call.encode_to_vec());
+        assert_eq!(std::fs::read(&b_path).expect("b"), Vec::<u8>::new());
 
-    /// The words of a refusal name the size, of a count that stopped as
-    /// at least it.
-    #[test]
-    fn an_oversize_message_is_named_with_its_size() {
-        let past = u64::from(MAX_MESSAGE_BYTES) + 1;
-        assert_eq!(
-            oversize(
-                "t's calls",
-                &Size {
-                    bytes: past,
-                    exact: true
-                }
-            ),
-            "t's calls: 2147483648 bytes, more than one protobuf message holds (2147483647 bytes)"
-        );
-        assert_eq!(
-            oversize(
-                "t's calls",
-                &Size {
-                    bytes: u64::from(u32::MAX),
-                    exact: false
-                }
-            ),
-            "t's calls: at least 4294967295 bytes, more than one protobuf message holds \
-             (2147483647 bytes)"
-        );
+        let unknown = BTreeMap::from([("c".to_string(), protocol::Requests::default())]);
+        let err = write_calls(&requested, unknown).expect_err("unknown type refused");
+        assert!(err.contains("c"), "{err}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

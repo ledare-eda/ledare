@@ -164,6 +164,7 @@ rust_test(
 rust_library(
     name = "runner",
     srcs = [
+        "encode.rs",
         "evaluation.rs",
         "figures.rs",
         "formulas_tests.rs",
@@ -226,8 +227,7 @@ rust_binary(
     ],
 )
 
-# The runner's command line's own tests: a type's calls counted as they
-# encode, and the words of a message too large for protobuf. Milliseconds.
+# The runner's command line's own tests (`write_calls`). Milliseconds.
 rust_test(
     name = "spec_runner_test",
     size = "small",

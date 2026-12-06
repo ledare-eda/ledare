@@ -605,13 +605,13 @@ fn missing_vector_error(plot: &Waveforms, vector: &str, command: &str) -> String
 }
 
 /// How a decoded analysis's result gives its series (protocol.proto's
-/// `AnalysisResult`), which its caller chooses: a spec check's extractions
-/// and advances name them, so that a type's request copies no value and its
-/// program reads the vectors that the type asks for alone, of the plot in
-/// place (the action's results' directories); a spec view's show calls and
-/// the in-process callers, through the framework's decode extension, still
-/// take their values (decisions/specs.md, "A measurement type is a program
-/// of its own, ...").
+/// `AnalysisResult`), which its caller chooses: a spec check's extractions,
+/// advances and a spec view's show calls name them, so that a type's request
+/// copies no value and its program reads the vectors that the type asks for
+/// alone, of the plot in place (the action's results' directories); only the
+/// in-process callers, through the framework's decode extension, still take
+/// their values (decisions/specs.md, "A measurement type is a program of its
+/// own, ...").
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Form {
     /// Each series holds its values, read of the plot.

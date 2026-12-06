@@ -3,10 +3,14 @@
 
 //! Writes the show calls of a spec view's check, a file a type, of each
 //! type that shows (`Description.shows`, of `--type`'s description; an
-//! empty file of the others): of each call that isn't a sample's, what its
-//! extraction was given, from the pool's last plan and its results as the
-//! runner's `extract` gives them (`spec_runner::rounds::extractions`), and
-//! the result that its extraction gave (`extracted.binpb`).
+//! empty file of the others): of each call whose id ends with `/0`
+//! (non-sample calls, plus sample 0 of a Monte Carlo or gradient population,
+//! whose sessions may simulate with mismatch models), what its extraction
+//! was given, from the pool's last plan and its results as the runner's
+//! `extract` gives them (`spec_runner::rounds::extractions`), with each
+//! analysis's result naming its plot and each series its vector there,
+//! holding no value (`Form::Named`), and the result that its extraction gave
+//! (`extracted.binpb`).
 //!
 //! ```text
 //! figure_requests --plan=<plan.binpb> --block=<block_under_test.binpb>
@@ -18,9 +22,10 @@
 //!     --requests=<type>=<show_requests.binpb>...
 //! ```
 //!
-//! A spec view's rule runs it, and each type's program on its calls, so
-//! that no check runs them (ledare/ledare.bzl, `_view_figures`). It reads
-//! only the results of the calls of the types that it writes calls of.
+//! A spec view's rule runs it, and each type's program on its calls with the
+//! same results' directories in the same order, so that no check runs them
+//! (ledare/ledare.bzl, `_view_figures`). It reads only the results of the
+//! calls of the types that it writes calls of.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
@@ -29,6 +34,7 @@ use std::process::ExitCode;
 use buffa::{Message, UnknownFieldData, UnknownFields};
 use preparation_rust_proto::ledare::spec::Preparation;
 use spec_runner::BlockUnderTest;
+use spec_runner::encode::requests_bytes;
 use spec_runner::lookup::StagePlans;
 use spec_runner::protocol::request::Call;
 use spec_runner::protocol::response::Outcome;
@@ -105,7 +111,8 @@ fn run() -> Result<(), String> {
             showing.insert(name);
         }
     }
-    // The calls of the types that show, but a sample's.
+    // Calls of the types that show whose id ends with `/0` (non-sample
+    // calls, plus sample 0 of a Monte Carlo or gradient population).
     let shown: BTreeSet<String> = calls
         .iter()
         .filter(|(name, _)| showing.contains(*name))
@@ -140,16 +147,17 @@ fn run() -> Result<(), String> {
             &plan.combined,
         )
     };
-    // Each show call is given its extraction's results' values, as the
-    // view's rule gives its programs no results' directories
-    // (ledare/ledare.bzl, `_view_figures`).
+    // Each show call names its extraction's analyses' plots, holding no
+    // value: the view's rule gives each type's show action the same
+    // results' directories in the same order (ledare/ledare.bzl,
+    // `_view_figures`).
     let (extracted_calls, _) = extractions(
         &own,
         &first,
         &plans,
         &mut results,
         &coefficients(&block),
-        Form::Values,
+        Form::Named,
     )?;
     let extracted: Responses = decoded(one("--extracted")?)?;
     let results_of: BTreeMap<&str, &Outcome> = extracted
@@ -177,7 +185,8 @@ fn run() -> Result<(), String> {
                 out.requests.push(shows);
             }
         }
-        std::fs::write(path, out.encode_to_vec()).map_err(|error| format!("{path}: {error}"))?;
+        let bytes = requests_bytes(&format!("{name}'s show calls"), &out)?;
+        std::fs::write(path, bytes).map_err(|error| format!("{path}: {error}"))?;
     }
     Ok(())
 }
