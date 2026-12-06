@@ -11,6 +11,21 @@ package(
     default_visibility = ["//ledare:internal"],
 )
 
+# Zero-dependency vector identities and escaped labels (`sim_label`), kept
+# apart from `circuit.proto` so simulator solve programs can link Ledare's
+# canonical label function without pulling circuit schemas into their closure.
+rust_library(
+    name = "label",
+    srcs = [
+        "identity.rs",
+        "label.rs",
+        "label_lib.rs",
+    ],
+    crate_name = "sim_label",
+    crate_root = "label_lib.rs",
+    edition = RUST_EDITION,
+)
+
 # Ledare's simulator-independent vector identities, card-component rule,
 # escaped label function, and vocabulary-free probe walk
 # (proposals/pdk_packages.md, "Ledare's names";
@@ -19,8 +34,6 @@ rust_library(
     name = "names",
     srcs = [
         "cards.rs",
-        "identity.rs",
-        "label.rs",
         "lib.rs",
         "probe.rs",
     ],
@@ -28,6 +41,7 @@ rust_library(
     crate_root = "lib.rs",
     edition = RUST_EDITION,
     deps = [
+        ":label",
         "//ledare:literals_rust",
         "//ledare/circuit:circuit_rust_proto",
     ],

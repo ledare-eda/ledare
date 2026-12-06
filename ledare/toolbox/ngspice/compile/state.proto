@@ -1,0 +1,44 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+// Internal cross-stage state of the ngspice batch compile program (`--state` /
+// `--next-state`; proposals/pdk_packages.md, "The index"). Opaque to Ledare.
+
+syntax = "proto3";
+
+package ledare.toolbox.ngspice;
+
+// What the ngspice batch compile program carries from stage n-1 to stage n.
+message CompileState {
+  // Whether at least one stage has been compiled into this state, and the
+  // last compiled stage number (stage n requires stage n-1's state).
+  bool has_stage = 1;
+  uint32 last_stage = 2;
+  // Every member simulated in stages 0..=last_stage, sorted by `(set, key)`.
+  repeated LocatedMember members = 3;
+}
+
+// Where a member of `(set, key)` was placed in an earlier stage's session.
+message LocatedMember {
+  string set = 1;
+  string key = 2;
+  uint32 stage = 3;
+  string session = 4;
+  // Position of this member inside its session (`0..session_size`), and how
+  // many members share that session (`1` when unmerged).
+  uint32 rank = 5;
+  uint32 session_size = 6;
+  // Outputs written in shared lines of the session (unprefixed even when
+  // `session_size > 1`), sorted.
+  repeated string shared_outputs = 7;
+  // Every seed simulated for this member, in increasing order.
+  repeated uint32 seeds = 8;
+  // Whether the member's deck reads back stress (`!read_back.is_empty()`).
+  bool has_read_back = 9;
+  // Netlisted stress summary (`Member.netlisted`), when the netlist carries
+  // any stressed modules.
+  bool has_netlisted = 10;
+  uint64 netlisted_instances = 11;
+  uint64 netlisted_scaled = 12;
+  repeated double netlisted_scales = 13;
+}
