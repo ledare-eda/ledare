@@ -193,7 +193,11 @@ fn types() -> Vec<MeasurementType> {
             parameters: "ledare.format_test.SettlingParameters".to_string(),
             result: "ledare.format_test.SettlingResult".to_string(),
             descriptors: descriptors(),
-            roles: vec![role("source", "Source", false), role("taps", "Net", true)],
+            roles: vec![
+                role("source", "Source", false),
+                role("taps", "Net", true),
+                role("channels", "Net", true),
+            ],
             search: false,
             max_stages: 1,
         },
@@ -3379,9 +3383,34 @@ fn a_key_of_a_map_of_lengths_named_as_a_repeated_role_is_one_that_it_binds() {
     let instance = "settling(buffer, source = \"VIN\", samples";
     let bound = BENCH.replace(
         instance,
-        "settling(buffer, source = \"VIN\", taps = [\"out\"], samples",
+        "settling(buffer, source = \"VIN\", taps = [\"out\"], channels = [\"out\"], samples",
     );
     assert_ne!(bound, BENCH);
+    let reads = |value: &str| {
+        diagnostics(
+            &bound,
+            &SPEC.replace(
+                kick,
+                &format!("at_most({value}, q(\"1 um\"), label = \"tap\")"),
+            ),
+        )
+    };
+    // Only the result's own map is keyed by a role: a map of messages of
+    // it by its key, and no map further in, though named as a role.
+    assert_eq!(
+        reads("step.channels[\"out\"].taps[\"min\"]"),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        reads("step.channels[\"inp\"].taps[\"min\"]"),
+        ["spec:48:31: step.channels has no \"inp\": its instance reads channels of out"]
+    );
+    assert_eq!(
+        reads("step.outputs[\"a\"].taps[\"min\"]"),
+        Vec::<String>::new()
+    );
+    // A singular role keys nothing.
+    assert_eq!(reads("step.source[\"rise\"]"), Vec::<String>::new());
     assert_eq!(
         diagnostics(&bound, &SPEC.replace(kick, &tap("out"))),
         Vec::<String>::new()

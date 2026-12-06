@@ -1919,9 +1919,22 @@ impl Checker<'_> {
                 .push(crate::expression::shown(&whole));
         }
         if let Some((field, key)) = &reading.keyed {
-            // A map of the result keyed by a role of the same name holds
-            // what the instance binds that role to.
-            if let Some(bound) = instance.bindings.get(field)
+            // A map of the result keyed by a repeated role of the same name
+            // holds what the instance binds that role to; a singular role
+            // keys nothing.
+            let repeated = self
+                .schema
+                .pool
+                .message_by_name(&measurement.parameters)
+                .and_then(|parameters| parameters.field_by_name(field))
+                .is_some_and(|found| {
+                    matches!(
+                        field_type(&self.schema.pool, found),
+                        FieldType::Role { repeated: true, .. }
+                    )
+                });
+            if repeated
+                && let Some(bound) = instance.bindings.get(field)
                 && !bound.contains(key)
             {
                 if bound.is_empty() {

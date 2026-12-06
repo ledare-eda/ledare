@@ -621,7 +621,8 @@ pub fn named_elements<'p>(
 }
 
 /// What a path of fields reads: a quantity's unit, its dimension's; the
-/// map field and key that the path's last part read, where it read one;
+/// map field and key that it read, where it read a key of a field of the
+/// message itself, which a role of the same name may bind;
 /// whether it is a number's field, not a quantity's, as Python reads
 /// a float; and the collection that it reads across, where it reads one.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -748,8 +749,28 @@ pub fn read_condition(
 }
 
 /// `read_path`'s walk, which reads a bool too where `conditions` says
-/// (`read_condition`).
+/// (`read_condition`); keyed by the map field of `message` itself and the
+/// key that the path reads of it, where it reads one, of quantities, of
+/// lengths or of messages, which a repeated role of the same name binds,
+/// never by a map further in.
 fn walk_path(
+    pool: &DescriptorPool,
+    message: &str,
+    of: &str,
+    path: &[String],
+    cross: Across,
+    conditions: bool,
+) -> Result<Reading, String> {
+    let keyed = match path {
+        [field, key, ..] => key_of(key).map(|key| (field.clone(), key.to_string())),
+        _ => None,
+    };
+    walk_fields(pool, message, of, path, cross, conditions)
+        .map(|reading| Reading { keyed, ..reading })
+}
+
+/// `walk_path`'s walk of the fields, its reading keyed by nothing.
+fn walk_fields(
     pool: &DescriptorPool,
     message: &str,
     of: &str,
@@ -818,12 +839,10 @@ fn walk_path(
             )),
             Some(dimension) => Ok(dimension.to_string()),
         };
-        let figure = |unit: Result<String, String>,
-                      keyed: Option<(String, String)>,
-                      crossed: Option<Crossed>| {
+        let figure = |unit: Result<String, String>, crossed: Option<Crossed>| {
             unit.map(|unit| Reading {
                 unit,
-                keyed,
+                keyed: None,
                 number: false,
                 crossed,
                 condition: false,
@@ -848,11 +867,11 @@ fn walk_path(
         match field_type(pool, found) {
             FieldType::Quantity(dimension) => {
                 ends(&named, "a quantity", after)?;
-                return figure(quantity(dimension, &named), None, crossed);
+                return figure(quantity(dimension, &named), crossed);
             }
             FieldType::Integer(_) if is_nanometres(of, first) => {
                 ends(&named, "a length", after)?;
-                return figure(Ok("m".to_string()), None, crossed);
+                return figure(Ok("m".to_string()), crossed);
             }
             FieldType::Real | FieldType::Integer(_) => {
                 ends(&named, "a number", after)?;
@@ -874,7 +893,7 @@ fn walk_path(
                     let keyed = format!("{named}[{key:?}]");
                     ends(&keyed, "a quantity", &after[1..])?;
                     let unit = quantity(dimension, &named);
-                    return figure(unit, Some((first.clone(), key.to_string())), crossed);
+                    return figure(unit, crossed);
                 }
                 let example = match next {
                     Some(part) => part.clone(),
@@ -886,7 +905,7 @@ fn walk_path(
                     "a map of quantities, each element a quantity",
                     after,
                 )?;
-                return figure(quantity(dimension, &named), None, crossed);
+                return figure(quantity(dimension, &named), crossed);
             }
             FieldType::QuantityList(dimension) => {
                 if key.is_some() {
@@ -907,7 +926,7 @@ fn walk_path(
                     "a list of quantities, each element a quantity",
                     remaining,
                 )?;
-                return figure(quantity(dimension, &named), None, crossed);
+                return figure(quantity(dimension, &named), crossed);
             }
             FieldType::MessageMap(value) => {
                 if index.is_some() || slice.is_some() {
@@ -933,10 +952,7 @@ fn walk_path(
                     }
                 }
                 if value == LENGTH {
-                    // Keyed as a map of quantities is, so that a key of a
-                    // map named as a repeated role is held to its bindings.
-                    let keyed = key.map(|key| (first.clone(), key.to_string()));
-                    return element_length(&named, keyed.is_some(), keyed, rest, crossed);
+                    return element_length(&named, key.is_some(), rest, crossed);
                 }
             }
             FieldType::MessageList(element) => {
@@ -960,7 +976,7 @@ fn walk_path(
                     rest = if slice.is_some() { &after[1..] } else { after };
                 }
                 if element == LENGTH {
-                    return element_length(&named, index.is_some(), None, rest, crossed);
+                    return element_length(&named, index.is_some(), rest, crossed);
                 }
             }
             FieldType::Message(name) if name == LENGTH => {
@@ -969,7 +985,7 @@ fn walk_path(
                         "{named} is a length, which an expression reads whole, as a quantity of length"
                     ));
                 }
-                return figure(Ok("m".to_string()), None, crossed);
+                return figure(Ok("m".to_string()), crossed);
             }
             FieldType::Message(name) => {
                 descriptor = pool
@@ -1013,12 +1029,10 @@ fn walk_path(
 /// An element of a list or a map of exact lengths, read whole as a quantity
 /// of length, as a singular exact length is, where nothing of the path is
 /// left after it (`rest`): `named` names the element where `one` says that
-/// the path reads one, else the collection that it reads across; a map's
-/// element by its field and its key (`keyed`).
+/// the path reads one, else the collection that it reads across.
 fn element_length(
     named: &str,
     one: bool,
-    keyed: Option<(String, String)>,
     rest: &[String],
     crossed: Option<Crossed>,
 ) -> Result<Reading, String> {
@@ -1032,7 +1046,7 @@ fn element_length(
     }
     Ok(Reading {
         unit: "m".to_string(),
-        keyed,
+        keyed: None,
         number: false,
         crossed,
         condition: false,

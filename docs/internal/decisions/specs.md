@@ -2797,12 +2797,19 @@ no crate of protocol.proto is built, which imports the simulator's protos. A
 result's map whose name is a repeated role's of the type's parameters is keyed
 by what the instance binds it to, which the checker holds a spec's key to,
 `supply_current.currents["VDD"]`, and one of a role of nets by its probes' nets'
-names too, as a type gives them beside the nets', `voltages["tail"]`.
-*Rejected:* the references defined in the format (the types own their schemas,
-which import them; the proposal's decision 5); a role recognized by an option on
-the field (a second statement of what the message's type says); the roles taken
-from the description alone (the field's message says it too, and a description
-that disagreed would go unseen).
+names too, as a type gives them beside the nets', `voltages["tail"]`. The map is
+the result's own field, of quantities, of exact lengths or of messages, whose
+key the path reads first, `channels["out"].taps["min"]` held at `"out"`; a map
+further in is no role's, whatever its name, and a singular role keys nothing, as
+it binds one name, which a map of its name needn't be keyed by (`walk_path`,
+schema.rs). *Rejected:* the references defined in the format (the types own
+their schemas, which import them; the proposal's decision 5); a role recognized
+by an option on the field (a second statement of what the message's type says);
+the roles taken from the description alone (the field's message says it too, and
+a description that disagreed would go unseen); the last map that a path reads
+held to a role of its name (a map inside a message of the result,
+`outputs["a"].taps["min"]`, was held to the instance's `taps`, and the result's
+own map of messages to none, which the run then refused).
 
 **A type's repeated quantity or number parameter is a list of expressions,
 `samples = [r().max_settling_time]`, each typed in the field's dimension, as a
