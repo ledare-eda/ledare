@@ -112,11 +112,19 @@ pub fn is_element_name(name: &str) -> bool {
         && chars.all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
 }
 
-/// Why `name` can't be a key of `what`, of `key`'s kind, if it can't.
-pub fn refusal(name: &str, what: &str, key: Key) -> Option<String> {
+/// Why `name` can't be a key of `what`, of `key`'s kind, if it can't; shown
+/// as the printer writes a string where `quoted`, as a file writes a dict's
+/// keys and an axis's name, so that it reads back, and by Rust's Debug where
+/// it is bare, a formula's name, whose invisible characters Debug shows.
+pub fn refusal(name: &str, what: &str, key: Key, quoted: bool) -> Option<String> {
+    let shown = if quoted {
+        crate::print::quote(name)
+    } else {
+        format!("{name:?}")
+    };
     if key == Key::Name && is_reserved(name) {
         return Some(format!(
-            "{name:?} is no name of {what}: it is one of Python's own words, which no name can be"
+            "{shown} is no name of {what}: it is one of Python's own words, which no name can be"
         ));
     }
     let valid = match key {
@@ -134,7 +142,7 @@ pub fn refusal(name: &str, what: &str, key: Key) -> Option<String> {
             }
             Key::Map => "a map's key, a string of no control character, as \"outp\" or \"VDD\"",
         };
-        return Some(format!("{name:?} is no name of {what}: a name is {form}"));
+        return Some(format!("{shown} is no name of {what}: a name is {form}"));
     }
     None
 }
@@ -186,13 +194,14 @@ pub const CONDITION_OWN: &[&str] = &[
 /// Why `name` can't be an axis of a block's own, `sweep("iin", ...)`, if it
 /// can't: it is a name, as a test's is, and none of the condition's own.
 pub fn axis_refusal(name: &str) -> Option<String> {
-    if let Some(why) = refusal(name, "an axis", Key::Name) {
+    if let Some(why) = refusal(name, "an axis", Key::Name, true) {
         return Some(why);
     }
     CONDITION_OWN.contains(&name).then(|| {
         format!(
-            "{name:?} is the condition's own: an axis of the block's is named apart from the condition's dimensions and fields, {}",
-            crate::diagnostic::listed(CONDITION_OWN)
+            "{q_name} is the condition's own: an axis of the block's is named apart from the condition's dimensions and fields, {}",
+            crate::diagnostic::listed(CONDITION_OWN),
+            q_name = crate::print::quote(name)
         )
     })
 }
@@ -329,7 +338,10 @@ pub fn dimension_refusal(dimension: &str) -> Option<String> {
             Err(error) => error.to_string(),
         }
     };
-    Some(format!("{dimension:?} is no dimension: {why}"))
+    Some(format!(
+        "{q_dimension} is no dimension: {why}",
+        q_dimension = crate::print::quote(dimension)
+    ))
 }
 
 /// The least number of Monte Carlo samples, which a statistic of their

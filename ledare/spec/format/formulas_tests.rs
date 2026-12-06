@@ -1144,6 +1144,13 @@ fn a_dict_by_key_weighs_each_key_of_a_collection_by_its_own() {
             coupled,
             "spec:1:11: \"\" is no name of a dict by key: a name is a map's key, a string of no control character, as \"outp\" or \"VDD\"",
         ),
+        // A key that the file escapes is written as the printer writes it,
+        // so that it reads back, not as Rust's Debug, `"bad\u{7}"`.
+        (
+            "{\"bad\\x07\": q(\"1 V\")}",
+            coupled,
+            "spec:1:11: \"bad\\u0007\" is no name of a dict by key: a name is a map's key, a string of no control character, as \"outp\" or \"VDD\"",
+        ),
         (
             "{}",
             coupled,

@@ -1175,8 +1175,8 @@ impl Filler<'_> {
                 .iter()
                 .map(|entry| {
                     format!(
-                        "{:?}: {}",
-                        entry.name,
+                        "{}: {}",
+                        spec_format::quote(&entry.name),
                         entry.value.as_option().map(written).unwrap_or_default()
                     )
                 })
@@ -1611,7 +1611,7 @@ impl Filler<'_> {
                 }
                 Some(argument::Value::Reference(text)) => proto::Valued {
                     name: given.name.clone(),
-                    written: format!("{:?}", text.name),
+                    written: spec_format::quote(&text.name),
                     ..Default::default()
                 },
                 Some(argument::Value::References(many)) => proto::Valued {
@@ -1620,7 +1620,7 @@ impl Filler<'_> {
                         "[{}]",
                         many.names
                             .iter()
-                            .map(|n| format!("{:?}", n.name))
+                            .map(|n| spec_format::quote(&n.name))
                             .collect::<Vec<_>>()
                             .join(", ")
                     ),
@@ -1712,7 +1712,7 @@ impl Filler<'_> {
                             if let Some(named) = named.as_option() {
                                 values.push(proto::Valued {
                                     name: keyword.to_string(),
-                                    written: format!("{:?}", named.name),
+                                    written: spec_format::quote(&named.name),
                                     ..Default::default()
                                 });
                             }
@@ -2068,8 +2068,8 @@ fn formula_text(formula: &Formula) -> String {
                 .iter()
                 .map(|entry| {
                     format!(
-                        "{:?}: {}",
-                        entry.name,
+                        "{}: {}",
+                        spec_format::quote(&entry.name),
                         entry.value.as_option().map(written).unwrap_or_default()
                     )
                 })
@@ -2246,7 +2246,7 @@ fn axis_text(found: &Axis) -> String {
     let names = |names: &[format::Reference]| {
         names
             .iter()
-            .map(|n| format!("{:?}", n.name))
+            .map(|n| spec_format::quote(&n.name))
             .collect::<Vec<_>>()
             .join(", ")
     };
@@ -2268,7 +2268,11 @@ fn axis_text(found: &Axis) -> String {
         Some(axis::Kind::Formula(name)) => name.name.clone(),
         Some(axis::Kind::Sweep(sweep)) => {
             let values: Vec<String> = sweep.values.iter().map(written).collect();
-            format!("sweep({:?}, {})", sweep.name.name, values.join(", "))
+            format!(
+                "sweep({}, {})",
+                spec_format::quote(&sweep.name.name),
+                values.join(", ")
+            )
         }
         None => String::new(),
     }
@@ -2320,7 +2324,7 @@ fn alike(members: &[&Condition]) -> String {
 fn at_text(at: &ConditionOverride) -> String {
     let mut parts = Vec::new();
     if let Some(corner) = at.corner.as_option() {
-        parts.push(format!("corner = {:?}", corner.name));
+        parts.push(format!("corner = {}", spec_format::quote(&corner.name)));
     }
     if let Some(temperature) = at.temperature {
         parts.push(format!("temperature = {}", number(temperature)));

@@ -939,7 +939,11 @@ fn walk_fields(
                     Some(part) => part.clone(),
                     None => "VDD".to_string(),
                 };
-                across("a map of quantities", &format!("[{example:?}]"), &named)?;
+                across(
+                    "a map of quantities",
+                    &format!("[{q_example}]", q_example = crate::print::quote(&example)),
+                    &named,
+                )?;
                 ends(
                     &named,
                     "a map of quantities, each element a quantity",

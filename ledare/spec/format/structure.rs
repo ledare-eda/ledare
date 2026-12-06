@@ -37,17 +37,19 @@ impl Structure {
     }
 
     /// That `items`, the keys of `what`, are each of `key`'s kind, where it
-    /// has one, and each once.
+    /// has one, and each once; `quoted` where a file writes them as strings,
+    /// a dict's keys, not bare, as a formula's names.
     fn keys<'m>(
         &mut self,
         what: &str,
         key: Option<Key>,
+        quoted: bool,
         items: impl IntoIterator<Item = (&'m str, &'m Place)>,
     ) {
         let mut seen: Vec<&str> = Vec::new();
         for (name, place) in items {
             if let Some(key) = key
-                && let Some(why) = names::refusal(name, what, key)
+                && let Some(why) = names::refusal(name, what, key, quoted)
             {
                 self.error(place, why);
             } else if seen.contains(&name) {
@@ -136,6 +138,7 @@ impl Structure {
         self.keys(
             names::EACH_DICT,
             Some(Key::Name),
+            true,
             expectation
                 .entries
                 .iter()
@@ -186,6 +189,7 @@ impl Structure {
         self.keys(
             "formulas",
             Some(Key::Name),
+            false,
             formulas.iter().map(|f| (f.name.as_str(), &*f.place)),
         );
         let of_conditions = |above: &[Formula], name: &str| {
@@ -253,6 +257,7 @@ impl Structure {
                     self.keys(
                         names::KEYED_DICT,
                         Some(Key::Map),
+                        true,
                         keyed
                             .entries
                             .iter()
@@ -409,6 +414,7 @@ pub fn bench(bench: &Bench) -> Vec<Diagnostic> {
     structure.keys(
         "fixtures",
         Some(Key::Name),
+        false,
         bench.fixtures.iter().map(|f| (f.name.as_str(), &*f.place)),
     );
     // A bench binds its formulas and its fixtures at its top, each name once.
@@ -435,6 +441,7 @@ pub fn bench(bench: &Bench) -> Vec<Diagnostic> {
         structure.keys(
             "a fixture's parameters",
             Some(Key::Name),
+            false,
             fixture
                 .parameters
                 .iter()
@@ -454,6 +461,7 @@ pub fn bench(bench: &Bench) -> Vec<Diagnostic> {
         structure.keys(
             "elements",
             Some(Key::Element),
+            true,
             fixture
                 .elements
                 .iter()
@@ -579,6 +587,7 @@ pub fn bench(bench: &Bench) -> Vec<Diagnostic> {
     structure.keys(
         "measurements",
         Some(Key::Name),
+        true,
         bench
             .measurements
             .iter()
@@ -679,11 +688,13 @@ pub fn spec(spec: &Spec) -> Vec<Diagnostic> {
     structure.keys(
         "dc_states",
         Some(Key::Name),
+        true,
         spec.dc_states.iter().map(|s| (s.name.as_str(), &*s.place)),
     );
     structure.keys(
         "activities",
         Some(Key::Name),
+        true,
         spec.activities.iter().map(|a| (a.name.as_str(), &*a.place)),
     );
     // A spec's hooks are one namespace, as a Python class's methods are, of
@@ -717,6 +728,7 @@ pub fn spec(spec: &Spec) -> Vec<Diagnostic> {
     structure.keys(
         "tests",
         Some(Key::Name),
+        true,
         spec.tests.iter().map(|t| (t.name.as_str(), &*t.place)),
     );
     for test in &spec.tests {
@@ -728,6 +740,7 @@ pub fn spec(spec: &Spec) -> Vec<Diagnostic> {
         structure.keys(
             "measures",
             Some(Key::Name),
+            false,
             test.measures.iter().map(|m| (m.name.as_str(), &*m.place)),
         );
         for measure in &test.measures {

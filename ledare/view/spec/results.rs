@@ -2585,7 +2585,7 @@ const ABSCISSAE: &[&str] = &[
 
 /// Every field that `message` sets, under `prefix`, as the view shows it:
 /// a figure, a curve, or a table of a repeated message.
-fn flatten(
+pub(crate) fn flatten(
     pool: &Arc<DescriptorPool>,
     message: &DynamicMessage,
     prefix: &str,
@@ -2745,7 +2745,7 @@ fn flatten(
                     .collect();
                 entries.sort_by(|a, b| a.0.cmp(&b.0));
                 for (key, v) in entries {
-                    let keyed = format!("{path}[{key:?}]");
+                    let keyed = format!("{path}[{}]", spec_format::quote(&key));
                     match v {
                         Field::Message(inner) if quantity_of(inner).is_none() => {
                             flatten(pool, inner, &keyed, out);

@@ -343,7 +343,10 @@ impl Reading<'_> {
                 .ok_or_else(|| {
                     self.at(
                         stated,
-                        &format!("{:?} is no guideline that a limit holds", holds.name),
+                        &format!(
+                            "{} is no guideline that a limit holds",
+                            spec_format::quote(&holds.name)
+                        ),
                     )
                 }),
         }
@@ -603,7 +606,7 @@ impl Reading<'_> {
         weights.sort();
         weights.dedup();
         let shown = |keys: &[&str]| {
-            let quoted: Vec<String> = keys.iter().map(|key| format!("{key:?}")).collect();
+            let quoted: Vec<String> = keys.iter().map(|key| spec_format::quote(key)).collect();
             format!("[{}]", quoted.join(", "))
         };
         let mut wanted: Vec<&str> = crossing.keys.iter().map(|(key, _)| key.as_str()).collect();

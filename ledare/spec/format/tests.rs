@@ -2014,6 +2014,18 @@ fn a_driver_chains_copies_of_the_block_by_a_logic_gates_ports() {
         let refused = read_bench(text).expect_err("it doesn't read");
         assert_eq!(rendered(&refused, text, ""), [why], "{text}");
     }
+    // A child whose name the file escapes is written as the printer writes
+    // it, so that the driver that the message gives reads back.
+    let escaped = driven("driver(dut(\"X\\x07\"), at = (16, 10))");
+    let refused = read_bench(&escaped).expect_err("it doesn't read");
+    let written = "driver(dut(), child = \"X\\u0007\", at = (16, 10))";
+    assert_eq!(
+        rendered(&refused, &escaped, ""),
+        [
+            "bench:5:31: dut() is the block under test and names no child: a driver of its child names it, driver(dut(), child = \"X\\u0007\")"
+        ]
+    );
+    assert!(read_bench(&driven(written)).is_ok(), "{written} reads");
     // An empty child names none, rather than the block itself, whose copies
     // would chain in its place: the checker refuses it of a model edited as
     // a proto, at its place, as the reader refuses it written (below).
@@ -3738,6 +3750,14 @@ fn a_key_of_a_map_of_lengths_named_as_a_repeated_role_is_one_that_it_binds() {
             "spec:48:31: step.taps has no \"out\": its instance reads no taps; bind them in the bench, taps = [\"out\"]"
         ]
     );
+    // A key that the file escapes is written as the printer writes it, so
+    // that the binding that the message gives reads back.
+    assert_eq!(
+        spec_with(kick, &tap("\\x07")),
+        [
+            "spec:48:31: step.taps has no \"\\u0007\": its instance reads no taps; bind them in the bench, taps = [\"\\u0007\"]"
+        ]
+    );
 }
 
 #[test]
@@ -4732,6 +4752,27 @@ fn an_axis_is_named_as_a_test_is_and_its_values_are_quantities_written_in_place(
         swept("sweep(\"Level\", q(\"1 V\"))"),
         [
             "spec:7:48: \"Level\" is no name of an axis: a name is a lower-case letter, then lower-case letters, digits and underscores, as \"follower\""
+        ]
+    );
+    // A name that the file quotes is written as the printer writes it, so
+    // that it reads back, not as Rust's Debug, `"bad\u{7}"`: an axis's and
+    // a test's alike.
+    assert_eq!(
+        swept("sweep(\"bad\\x07\", q(\"1 V\"))"),
+        [
+            "spec:7:48: \"bad\\u0007\" is no name of an axis: a name is a lower-case letter, then lower-case letters, digits and underscores, as \"follower\""
+        ]
+    );
+}
+
+#[test]
+fn a_refused_name_is_shown_as_the_file_writes_it() {
+    // A test's name, a dict's key, which the file quotes: as the printer
+    // writes it, so that it reads back.
+    assert_eq!(
+        spec_with("\"response\": test(", "\"bad\\x07\": test("),
+        [
+            "spec:6:9: \"bad\\u0007\" is no name of tests: a name is a lower-case letter, then lower-case letters, digits and underscores, as \"follower\""
         ]
     );
 }

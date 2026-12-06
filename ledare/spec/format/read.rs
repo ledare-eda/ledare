@@ -430,7 +430,7 @@ impl<'t> Reader<'t> {
         if let Some(why) = self.identifier_refusal(&id, name.range) {
             return self.fail(name.range, why);
         }
-        if let Some(why) = names::refusal(&id, what, Key::Name) {
+        if let Some(why) = names::refusal(&id, what, Key::Name, false) {
             return self.fail(name.range, why);
         }
         if bound.contains(&id) {
@@ -804,7 +804,7 @@ impl<'t> Reader<'t> {
                 ok = false;
                 continue;
             };
-            if let Some(why) = names::refusal(&name, what, key) {
+            if let Some(why) = names::refusal(&name, what, key, true) {
                 self.error(range, why);
                 ok = false;
                 continue;
@@ -885,7 +885,7 @@ impl<'t> Reader<'t> {
             let id = name.id.to_string();
             if let Some(why) = self
                 .identifier_refusal(&id, name.range)
-                .or_else(|| names::refusal(&id, what, Key::Name))
+                .or_else(|| names::refusal(&id, what, Key::Name, false))
             {
                 self.error(name.range, why);
                 ok = false;
@@ -1575,8 +1575,8 @@ impl<'t> Reader<'t> {
                 "dut() is the block under test and names no child: a driver of the block itself is driver(dut())".to_string()
             }
             Py::StringLiteral(literal) => format!(
-                "dut() is the block under test and names no child: a driver of its child names it, driver(dut(), child = {:?})",
-                literal.value.to_str()
+                "dut() is the block under test and names no child: a driver of its child names it, driver(dut(), child = {})",
+                crate::print::quote(literal.value.to_str())
             ),
             _ => "dut() is the block under test and takes no argument".to_string(),
         };
