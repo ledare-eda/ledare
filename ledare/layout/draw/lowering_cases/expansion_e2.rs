@@ -1109,7 +1109,16 @@ fn gates_offset(a: i64, b: i64, critical: bool) -> PlacedFixture {
 /// `testdata/<name>.stk` placed on gf180mcuD, of `gates_block` with
 /// `spacers`, its nets resistance-critical where `critical`.
 fn gates_placed(name: &str, spacers: &[(&str, i64)], critical: bool) -> PlacedFixture {
-    let pdk = "gf180mcuD";
+    gates_placed_on("gf180mcuD", name, spacers, critical)
+}
+
+/// `gates_placed` on `pdk`.
+fn gates_placed_on(
+    pdk: &str,
+    name: &str,
+    spacers: &[(&str, i64)],
+    critical: bool,
+) -> PlacedFixture {
     let desc = rows_cases::descriptor(pdk);
     let package = crate::gates_block(desc.clone(), spacers, critical);
     PlacedFixture::place_with(name, pdk, &desc, &package, Vec::new(), testdata_path(name))
@@ -1316,5 +1325,57 @@ pub fn run_a_wire_that_shares_one_via_and_takes_another_gets_no_word_of_a_track_
             "t.g/upper.g.gate.1.via",
         ],
         "MG1's via, MG2's, and MG1's again for MG0"
+    );
+}
+
+pub fn run_a_shared_vias_two_cuts_that_a_track_each_parts_get_no_word_either() {
+    // sky130A: MG1, which asks two cuts side by side, over MG0, which shares
+    // its via, and MG2 1840 nm beside MG0 with a via of its own, under one
+    // m5 wire. The shared via carries MG1's two cuts beside MG2's via, which
+    // the lowering refuses. No record says a track for each row of them, as
+    // of any pair one of whose vias a third join shares: the expansion
+    // doesn't know whether that parts the two.
+    let spacers = [("MSA", 280), ("MSH", 1000), ("MSJ", 780)];
+    let placed = gates_placed_on("sky130A", "gates_shared_two_cuts", &spacers, false);
+    let expanded = placed.expand();
+    assert!(expanded.apart.is_empty(), "{:?}", expanded.apart);
+    let failed =
+        LoweredFixture::lower_expanded(placed, "gates_shared_two_cuts.stk", expanded, true)
+            .err()
+            .expect("the shared via's two cuts beside the other via must be refused");
+    let draw_inputs::Failure::Refused(words) = &failed.refusal.failure else {
+        panic!(
+            "expected Failure::Refused, got {:?}",
+            failed.refusal.failure
+        );
+    };
+    assert!(
+        words.contains("t.g/upper.g.gate.1.via (") && words.contains("t.g/lower.g.gate.1.via ("),
+        "{words}"
+    );
+    assert!(!words.contains("on a track of its own"), "{words}");
+    // Here a track for each row does part them, both on m5 as before,
+    // joined by an m4 column: MG1's two cuts stand on its own track, and
+    // the lower row's two vias, single cuts, draw side by side. In
+    // gates_shared_and_apart_split.stk it doesn't.
+    let placed = gates_placed_on("sky130A", "gates_shared_two_cuts_split", &spacers, false);
+    let expanded = placed.expand();
+    assert!(expanded.apart.is_empty(), "{:?}", expanded.apart);
+    let lowered =
+        LoweredFixture::lower_expanded(placed, "gates_shared_two_cuts_split.stk", expanded, true)
+            .unwrap_or_else(|e| panic!("refused:\n{}", e.refusal.failure.said()));
+    let landings: Vec<&str> = lowered
+        .graph
+        .accesses
+        .iter()
+        .map(|a| a.landing.as_str())
+        .collect();
+    assert_eq!(
+        landings,
+        [
+            "tp.g/upper.g.gate.1.via",
+            "tn.g/lower.g.gate.1.via",
+            "tn.g/lower.g.gate.2.via",
+        ]
     );
 }

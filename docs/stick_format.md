@@ -1578,10 +1578,12 @@ t_n := track(wire("a", gate(nmos, "a"), a_col)),
 ```
 
 That is of two joins that each take a via of their own. Where one of the two
-vias is one that two facing joins share, it serves both rows, so the two vias
-are one row's, as near on that row's own track: neither the refusal nor those
-words are said of them, and a failure there is the lowering's own, of two of one
-row's joins.
+vias is one that two facing joins share, it serves both rows, and a track for
+each row leaves one row with two vias as near on its own track. That may draw,
+as where the shared via took its `cuts` from the other row's join, or fail as
+before, as where the two are too near for the wire's own vias. So neither the
+refusal nor those words are said of such a pair, and a failure there is in the
+lowering's own words.
 
 A join lands on its contact, terminal or pin by one via, or one stack of vias at
 one place, whose `cuts` is its room; two joins of different things on one

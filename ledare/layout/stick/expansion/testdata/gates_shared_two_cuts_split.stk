@@ -1,0 +1,28 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    gates_shared_two_cuts.stk with each row's gate straps of "g" on an m5 track of its own, the two
+    joined by an m4 column: MG1's two cuts are on its own track, away from the lower row's MG2 and
+    MG0, and it draws.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(topground, upper, lower, ground),
+                c := column("g", layer = "m4"),
+                right_end(topground, upper, lower, ground),
+            ],
+            rows = [
+                topground := rail("vss"),
+                upper := row("MSA MSH MG1", sd = "up"),
+                tp := track(wire("g", gate(upper, "g", cuts = "two_x"), c, layer = "m5")),
+                tn := track(wire("g", gate(lower, "g"), c, layer = "m5")),
+                lower := row("MG2 MSJ MG0", sd = "down"),
+                ground := rail("vss"),
+            ],
+        ),
+    ],
+)

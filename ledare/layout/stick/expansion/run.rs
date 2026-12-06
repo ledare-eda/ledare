@@ -532,12 +532,15 @@ impl<'a> Expander<'a> {
         // the lowering would fail to draw, and else recorded, which a
         // lowering's failure to keep apart names (`Expanded.apart`). Not a
         // pair one of whose vias a third join shares: the shared via serves
-        // both rows, so both vias serve the row of the join that takes its
-        // own, and a track for each row, the remedy that the refusal and
-        // the record say, leaves the two as near on that row's track
-        // (decisions/routing.md, "Two rows' contacts, or two rows' gate
-        // straps, ..."). What the lowering finds of such two it says of
-        // one row's joins.
+        // both rows, so a track for each row, the remedy that the refusal
+        // and the record say, leaves the row of the join that takes its own
+        // with two landings as near on its track. Whether those draw there
+        // the expansion can't tell: they fail alike where the two are too
+        // near of their own, and draw where the shared via carried what
+        // the other row's join asks, its `cuts` among it, or where the
+        // tracks take other layers (decisions/routing.md, "Two rows'
+        // contacts, or two rows' gate straps, ..."). So it says that
+        // remedy of no such pair, and the lowering says its own words.
         let mut near: Vec<(usize, usize, facing::Near)> = Vec::new();
         let mut said: BTreeSet<(u32, u32)> = BTreeSet::new();
         for (k, lower) in taken.iter().enumerate() {

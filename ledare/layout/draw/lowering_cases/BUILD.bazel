@@ -813,10 +813,10 @@ rust_library(
     ],
 )
 
-# First 36 lowering tests ported from `lowered_test.py` (MR E2), and four
+# First 36 lowering tests ported from `lowered_test.py` (MR E2), and five
 # of two rows' gate straps apart across on `gates_block`
-# (testdata/gates_offset.stk, gates_offset_twice.stk and
-# gates_shared_and_apart*.stk).
+# (testdata/gates_offset.stk, gates_offset_twice.stk,
+# gates_shared_and_apart*.stk and gates_shared_two_cuts*.stk).
 rust_test(
     name = "expansion_e2_test",
     # 67 s on ARM64 alongside the other expansion tests; small timed out

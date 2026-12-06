@@ -176,3 +176,7 @@ e2_test!(
     a_wire_that_shares_one_via_and_takes_another_gets_no_word_of_a_track_each,
     run_a_wire_that_shares_one_via_and_takes_another_gets_no_word_of_a_track_each
 );
+e2_test!(
+    a_shared_vias_two_cuts_that_a_track_each_parts_get_no_word_either,
+    run_a_shared_vias_two_cuts_that_a_track_each_parts_get_no_word_either
+);

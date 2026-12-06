@@ -10107,26 +10107,36 @@ layers below the wire's metal where they stand apart (the escapes' metal, each
 cut up to the wire's and each metal between), and the words. The refusal and the
 record are of two joins that each take a via of their own, as their remedy is a
 track for each row. A pair one of whose vias a third join shares is neither
-refused nor recorded: the shared via serves both rows, so both vias serve the
-row of the join that takes its own, and a track for each row leaves those two as
-near on that row's track. MG1 over MG0 on MG1's via and MG2 1820 nm beside MG0
-in its row on its own, under an m3 wire 2000 nm wide, fail in the lowering on
-the two vias' via2 arrays (`gates_shared_and_apart_wide.stk`), and with each
-row's gate straps on a track of its own fail alike on MG2's and MG0's
+refused nor recorded: the shared via serves both rows, so a track for each row
+leaves the row of the join that takes its own with two landings as near on its
+track, and whether those draw there the expansion can't tell. They fail alike
+where the two are too near of their own: gf180mcuD's MG1 over MG0 on MG1's via
+and MG2 1820 nm beside MG0 in its row on its own, under an m3 wire 2000 nm wide,
+fail in the lowering on the two vias' via2 arrays
+(`gates_shared_and_apart_wide.stk`), and with each row's gate straps on an m3
+track of its own fail alike on MG2's and MG0's
 (`gates_shared_and_apart_split.stk`), where the same joins at the net's own
-width draw: what the lowering finds there is one row's joins' own, two landings
-too near for the wire's vias with or without the row across, and it says its own
-words alone. *Rejected* for such a pair: judging it by the vias that its two
-joins use, and saying the two rows' remedy of it (tried: the note then advised a
-split that left the same failure); a note of its own naming the row's two
-landings (a row's two joins too near for a wide wire's vias fail so on a wire of
-that row alone, which is no matter of two rows' joins on one wire). A lowering's
-failure says a record's words after its own (failure_words.rs and diagram.py's
-`located`, alike), each record once in the expansion's order however many of its
-shapes' pairs lack, where the proof lacks a separation between one shape of each
-join on those layers: two shapes of one join are joined, and on the wire's own
-metal the two vias' pads are the wire's. A separation is the first pair's where
-its lacking is one (`Unproven.lacking`), and each pair listed after it that the
+width draw. They draw where the shared via carried what the other row's join
+asks: sky130A's MG1 with `cuts = "two_x"` over MG0, and MG2 1840 nm beside it,
+under one m5 wire, fail on the shared via's m4 pad against MG2's via
+(`gates_shared_two_cuts.stk`), and with each row on an m5 track of its own draw,
+MG1's two cuts on its own track (`gates_shared_two_cuts_split.stk`); and a split
+that moves one row's track to another layer may draw too, as gf180mcuD's two
+contacts of one row on m2 with the other row's on m3 did in review. So the
+expansion says the two rows' remedy of no such pair, right of some and wrong of
+others, and the lowering says its own words alone. *Rejected* for such a pair:
+judging it by the vias that its two joins use, and saying the two rows' remedy
+of it (tried: the note then advised a split that left the same failure); a note
+of its own naming the row's two landings (wrong where the shared via's footprint
+is the other row's, as on sky130A above; and where it is right, a row's two
+joins too near for a wide wire's vias fail so on a wire of that row alone, which
+is no matter of two rows' joins on one wire). A lowering's failure says a
+record's words after its own (failure_words.rs and diagram.py's `located`,
+alike), each record once in the expansion's order however many of its shapes'
+pairs lack, where the proof lacks a separation between one shape of each join on
+those layers: two shapes of one join are joined, and on the wire's own metal the
+two vias' pads are the wire's. A separation is the first pair's where its
+lacking is one (`Unproven.lacking`), and each pair listed after it that the
 proof marks so (lowering.proto's `Lack.unseparated`, which `proofs::lacked` sets
 from each pair's lacking where it makes the pair, so that the solve's proof and
 the drawing's check of its final geometry mark it alike), never a corner's width

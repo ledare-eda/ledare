@@ -883,6 +883,8 @@ filegroup(
         "testdata/gates_shared_and_apart.stk",
         "testdata/gates_shared_and_apart_split.stk",
         "testdata/gates_shared_and_apart_wide.stk",
+        "testdata/gates_shared_two_cuts.stk",
+        "testdata/gates_shared_two_cuts_split.stk",
         "testdata/subcell_mixed.stk",
         "testdata/subcell_reserved.stk",
     ],
