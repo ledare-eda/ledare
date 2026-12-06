@@ -343,7 +343,7 @@ TΩ, its band 0.1 V at 0.5 V, on `a`, `b`, `c` and `d`, is
 `s` being `min(max(0.5 + (v(S1#control) - 0.5) / 0.1, 0), 1)`. Each sign after
 an operator is folded into it (`v(S1#control) + 999999.1234 + 5.6789e-05`), and
 a threshold of 0 is no term. The measurements behind each choice are of
-[fixture_switches.md](../../../../docs/proposals/fixture_switches.md) ("The
+[fixture_switches.md](../../../../docs/proposals/done/fixture_switches.md) ("The
 simulator") and of this change's regression:
 
 - **A `B` card, not ngspice's `S`.** `S`'s device, `Switch`, is outside the 14
@@ -696,8 +696,14 @@ the node (as the VCVS); the resistors first and the VCCSs in the switch's place
 (with `cn` on a net that the control's own source stands on, the places after
 that source's took 38,863 time points or aborted); and ngspice re-pivoting where
 a refactorization's pivots grow, or every transient on SPARSE (a change of
-ngspice's code or of every deck's solver, which simulates every pool again and
-is the user's to decide).
+ngspice's code or of every deck's solver, which simulates every pool again, for
+a fault that no existing simulation was measured to have: on 2026-12-06 the
+9,090 requests that main's planning gave ran on an ngspice that logged
+`klu_rgrowth` after each factorization and changed no value, byte for byte the
+pinned one's on 91 of them; no transient's refactorization fell below 1.9e-6 of
+growth, and where operating points, DC sweeps and one OTA's AC sweeps fell lower
+(to 4e-28, in 723 of 7,680 sessions on KLU, each converging), re-pivoting moved
+no output by more than 8.5e-5 of its range, nor a transient's time points).
 
 ## The simulator
 

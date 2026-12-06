@@ -4137,10 +4137,10 @@ switch's values held to the circuit's bounds where its testbench is built.** A
 fixture holds a neighbour of the block that is driven for part of a transient
 and left to itself for the rest, a sampler that opens, or the DAC and the
 comparator of a loop around a logic block
-([fixture_switches.md](../../proposals/fixture_switches.md), "Why" and "The loop
-around a logic block"), which a resistor of two values only stood in for. The
-model holds a switch as format.proto's `Switch`, of four expressions, and both
-controlled sources as `Controlled`, of one, as the three passives share
+([fixture_switches.md](../../proposals/done/fixture_switches.md), "Why" and "The
+loop around a logic block"), which a resistor of two values only stood in for.
+The model holds a switch as format.proto's `Switch`, of four expressions, and
+both controlled sources as `Controlled`, of one, as the three passives share
 `Passive`; the runner writes each figure into its field of the circuit's device,
 in its unit, and holds a switch's to validate.py's bounds through validate.rs's
 `switch_problems`, in its words, as it holds a passive's to its rule
@@ -4183,25 +4183,25 @@ noise, is measured where it is placed, in the parent's bench. The linearisation
 holds the control's transconductance, `v(a, b)` times the conductance's slope,
 as ngspice's AC analysis of the behavioural source returns it (9.830 µS at the
 middle of a band of 0.1 V with 1 V across a switch of 1 kΩ and 1 TΩ,
-[fixture_switches.md](../../proposals/fixture_switches.md), "What"), and the
-conductance from `a` to `b` that the control gives, apart. The transconductance
-is 0 outside the band and where no voltage is across the switch; the conductance
-is the law's wherever the control stands, so a switch held on or off is a
-resistor of `on` or `off`, and one at its band's middle with no voltage across
-it a resistor of their geometric mean, about 31.6 MΩ of 1 kΩ and 1 TΩ. In a
-noise analysis that conductance still shapes how the other elements' noise
-reaches an output. It contributes none of its own because a behavioural source
-has no noise to give, and a fixture that wants its on resistance's states it
-with a `resistor` in series and a small `on`, where a noise of its own would be
-a second resistance that the bench doesn't write. It has no mismatch as no ideal
-element has, as a `resistor` of a fixture has none. *Rejected:* the on
-resistance's thermal noise (a `B` source has none, and a series resistor states
-it where a fixture wants it); a state, so that the switch has hysteresis or
-holds a decision (a model of one neighbour's latch, which the parent measures
-with the real one); a charge, injected at its edges or coupled from its control
-(the real switch's, which depends on its devices, sized in the parent); mismatch
-of its values (no other ideal element has any, and a Monte Carlo sample would
-move the fixture as well as the block).
+[fixture_switches.md](../../proposals/done/fixture_switches.md), "What"), and
+the conductance from `a` to `b` that the control gives, apart. The
+transconductance is 0 outside the band and where no voltage is across the
+switch; the conductance is the law's wherever the control stands, so a switch
+held on or off is a resistor of `on` or `off`, and one at its band's middle with
+no voltage across it a resistor of their geometric mean, about 31.6 MΩ of 1 kΩ
+and 1 TΩ. In a noise analysis that conductance still shapes how the other
+elements' noise reaches an output. It contributes none of its own because a
+behavioural source has no noise to give, and a fixture that wants its on
+resistance's states it with a `resistor` in series and a small `on`, where a
+noise of its own would be a second resistance that the bench doesn't write. It
+has no mismatch as no ideal element has, as a `resistor` of a fixture has none.
+*Rejected:* the on resistance's thermal noise (a `B` source has none, and a
+series resistor states it where a fixture wants it); a state, so that the switch
+has hysteresis or holds a decision (a model of one neighbour's latch, which the
+parent measures with the real one); a charge, injected at its edges or coupled
+from its control (the real switch's, which depends on its devices, sized in the
+parent); mismatch of its values (no other ideal element has any, and a Monte
+Carlo sample would move the fixture as well as the block).
 
 **A fixture has no behavioural element, an expression of its node voltages or of
 time: a neighbour that switches or decides is drawn of `switch`, `vcvs` and
