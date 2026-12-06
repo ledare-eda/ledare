@@ -1576,20 +1576,28 @@ const COMPILED_DECK: &str = "* ledare testbench bench_5ef480a7fa57\n\
     .endc\n\
     .end\n";
 
-/// A deck that holds a switch, as the deck compiler writes one where it
-/// writes each plot between `set plainwrite` and `unset plainwrite`: each
-/// analysis's, a noise analysis's totals, and the capture's operating point.
-const SWITCH_DECK: &str = "* ledare testbench bench_0c1d2e3f4a5b\n\
+/// A deck that holds a switch, as the deck compiler writes one, which writes
+/// each plot between `set plainwrite` and `unset plainwrite`: each
+/// analysis's, a noise analysis's totals, and the capture's operating point
+/// (compile/deck_tests.rs, `every_compiled_deck_is_one_that_the_kernel_runs`,
+/// whose deck this is).
+const SWITCH_DECK: &str = "* ledare testbench testbench\n\
     .options klu klu_refine=apply klu_refine_kcl=on\n\
-    VVIN inp 0 DC 0.0 AC 1.0\n\
-    RR1 inp out 1000.0\n\
+    .temp 27.0\n\
+    \n\
+    * testbench testbench\n\
     RS1#control S1#control 0 1.0 noisy=0\n\
-    GS1#control 0 S1#control inp 0 1.0\n\
-    BS1 out 0 I = v(out,0) * exp(27.631021115928547 + (-27.631021115928547 + 6.907755278982137) * min(max(0.5 + (v(S1#control) - 0.5) / 0.1, 0), 1) * min(max(0.5 + (v(S1#control) - 0.5) / 0.1, 0), 1) * (3 - 2 * min(max(0.5 + (v(S1#control) - 0.5) / 0.1, 0), 1)))\n\
+    GS1#control 0 S1#control in 0 1.0\n\
+    CC1 out 0 1e-06\n\
+    RR1 in out 1000.0\n\
+    VVIN in 0 DC 1.0 AC 1.0 0.0\n\
+    BS1 out 0 I = v(out,0) * exp(-27.631021116 + (27.631021116 - 6.907755279) * min(max(0.5 + (v(S1#control) - 0.5) / 0.1, 0), 1) * min(max(0.5 + (v(S1#control) - 0.5) / 0.1, 0), 1) * (3 - 2 * min(max(0.5 + (v(S1#control) - 0.5) / 0.1, 0), 1)))\n\
+    \n\
     .control\n\
     set filetype=binary\n\
     optran 1 1 1 0 0 0\n\
-    save v(inp) v(out) i(VVIN)\n\
+    save v(in) v(out) i(VVIN) onoise_spectrum inoise_spectrum onoise_total inoise_total\n\
+    save onoise_total_rs1#control onoise_total_rr1\n\
     destroy all\n\
     option reltol=1e-6\n\
     op\n\

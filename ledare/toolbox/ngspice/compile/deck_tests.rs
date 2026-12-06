@@ -2539,8 +2539,9 @@ fn refused_by_kernel(request: &SessionRequest) -> Option<String> {
 /// The kernel runs each deck that the compiler writes, and refuses a request
 /// of any command that it doesn't, so that each form of the compiler's
 /// commands is one that the kernel allows: each analysis alone and all of
-/// them in one deck, of no PDK and of one with its startup line, and a Monte
-/// Carlo seed's. The gradient's, the read-back's and a drive's are held in
+/// them in one deck, of no PDK and of one with its startup line, a Monte
+/// Carlo seed's, and a switch's, which writes its plots plainly. The
+/// gradient's, the read-back's and a drive's are held in
 /// `gradient_tolerances_and_readback_stress_on_both_pdks`.
 #[test]
 fn every_compiled_deck_is_one_that_the_kernel_runs() {
@@ -2643,6 +2644,36 @@ fn every_compiled_deck_is_one_that_the_kernel_runs() {
         .unwrap_or_else(|error| panic!("{name}: {error}"));
         assert_eq!(refused_by_kernel(&low.request), None, "{name}");
     }
+    // A deck that holds a switch, which writes each plot between `set
+    // plainwrite` and `unset plainwrite`: each analysis's, a noise
+    // analysis's totals and the capture's operating point.
+    let switch = lowered(
+        &switched(),
+        &default_sim(),
+        &[
+            Analysis::Op,
+            Analysis::Noise {
+                output: "out".to_string(),
+                source: "VIN".to_string(),
+                start_hz: 1.0,
+                stop_hz: 10.0,
+                points_per_decade: 1,
+            },
+        ],
+        &[],
+        false,
+        None,
+        None,
+        None,
+        &mut cache,
+    )
+    .unwrap();
+    assert_eq!(switch.request.deck.matches("\nset plainwrite\n").count(), 4);
+    assert_eq!(
+        switch.request.deck.matches("\nunset plainwrite\n").count(),
+        4
+    );
+    assert_eq!(refused_by_kernel(&switch.request), None);
     // The save of no vector, of a fixture whose every net is its ground, and
     // saves of many, over more than one line.
     let many: Vec<String> = (0..2 * SAVED_PER_LINE)
@@ -2706,6 +2737,32 @@ fn a_decks_least_reltol_is_its_tightest_analysiss_and_a_gradients_of_op_and_dc()
     }
 }
 
+/// The RC fixture with a switch from its output to ground, which its input
+/// controls.
+fn switched() -> ExtractedFixture {
+    let mut fixture = rc_fixture();
+    let module = &mut fixture.testbench.modules[0];
+    let Some(module::Body::Netlist(netlist)) = &mut module.body else {
+        unreachable!()
+    };
+    netlist.devices.push(Device {
+        name: "S1".to_string(),
+        kind: Some(device::Kind::Switch(Box::new(Switch {
+            a: "out".to_string(),
+            b: "gnd".to_string(),
+            cp: "in".to_string(),
+            cn: "gnd".to_string(),
+            on: 1e3,
+            off: 1e12,
+            threshold: 0.5,
+            width: 0.1,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    });
+    fixture
+}
+
 /// A deck that holds a switch writes each plot with ngspice's `plainwrite`
 /// set, and unsets it after, so that a plot of one vector is written without
 /// a copy named `all`: an analysis's, a noise analysis's totals and the
@@ -2713,29 +2770,6 @@ fn a_decks_least_reltol_is_its_tightest_analysiss_and_a_gradients_of_op_and_dc()
 /// `plotted`).
 #[test]
 fn a_switchs_deck_writes_its_plots_plainly() {
-    let switched = || {
-        let mut fixture = rc_fixture();
-        let module = &mut fixture.testbench.modules[0];
-        let Some(module::Body::Netlist(netlist)) = &mut module.body else {
-            unreachable!()
-        };
-        netlist.devices.push(Device {
-            name: "S1".to_string(),
-            kind: Some(device::Kind::Switch(Box::new(Switch {
-                a: "out".to_string(),
-                b: "gnd".to_string(),
-                cp: "in".to_string(),
-                cn: "gnd".to_string(),
-                on: 1e3,
-                off: 1e12,
-                threshold: 0.5,
-                width: 0.1,
-                ..Default::default()
-            }))),
-            ..Default::default()
-        });
-        fixture
-    };
     let noise = Analysis::Noise {
         output: "out".into(),
         source: "VIN".into(),
