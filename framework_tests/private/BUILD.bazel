@@ -1969,8 +1969,11 @@ layout_golden_test(
 # completes no order, which the perturbation would leave as it is. Their
 # sizes follow decisions/netlists_and_simulation.md, "A test's size is the
 # least whose timeout ...", by their longest shards' times in two runs of 165
-# and 243 tests that started at a low load: the fast OTA's took 12 to 15 s,
-# so it is small; the OTA's and the preamplifier's took 12 to 15 s there,
+# and 243 tests that started at a low load: the fast OTA's took 12 to 15 s
+# there, but 46.9 s in a run of the 246 tests here, uncached, that started
+# at a load of 2.8 on 18 cores, after timing out at small's 60 s in two full
+# runs (2026-12-06), so it is medium; the OTA's and the preamplifier's took
+# 12 to 15 s there,
 # and 21.4 and 24.1 s in a run of 4,224 tests at 16 jobs, other builds
 # alongside (2026-11-22), so they are medium; the low-offset OTA's 54 s and
 # the mirror bank's picture's 55 s (from its diagram, 16 s at a low load,
@@ -2064,7 +2067,7 @@ py_test(
         "miller_ota": ("//blocks/miller_ota", _PDKS, "large", 4),
         "mirror_bank": ("//blocks/mirror_bank", _PDKS, "medium", 1),
         "ota": ("//blocks/ota", _PDKS, "medium", 1),
-        "ota_fast": ("//blocks/ota:ota_fast", _PDKS, "small", 1),
+        "ota_fast": ("//blocks/ota:ota_fast", _PDKS, "medium", 1),
         "ota_low_offset": ("//blocks/ota:ota_low_offset", _PDKS, "medium", 4),
         "preamp": (
             "//blocks/preamp",

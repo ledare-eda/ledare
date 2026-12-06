@@ -9,8 +9,8 @@
 //! comment lines (`of_extraction`). It reads no PDK's vocabulary: which cell
 //! and which parameters a card may give is the simulator's to check, where
 //! it writes the cards (ledare/toolbox/ngspice/compile/body.rs;
-//! decisions/netlists_and_simulation.md, "Ledare writes the external SPICE
-//! that ngspice reads, ...").
+//! decisions/netlists_and_simulation.md, "Ledare writes the SPICE that
+//! ngspice reads of an extracted block from the block's typed cards, ...").
 
 use std::collections::HashSet;
 

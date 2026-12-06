@@ -21,8 +21,8 @@
 //! ledare/circuit/extraction.proto) to `--extraction`, and no SPICE text of
 //! it: a block of the extraction is a module of its cards
 //! (ledare/layout/extracted.py), which the simulator writes its own text of
-//! (decisions/netlists_and_simulation.md, "Ledare writes the external SPICE
-//! that ngspice reads, ...").
+//! (decisions/netlists_and_simulation.md, "Ledare writes the SPICE that
+//! ngspice reads of an extracted block from the block's typed cards, ...").
 //!
 //! Without `--circuit`, the nets' names are checked against no schematic,
 //! and the message's ports are in Magic's order; without `--cells`, the
