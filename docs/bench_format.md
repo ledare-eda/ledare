@@ -503,16 +503,16 @@ follower = fixture(
   `condition().supply_scale`) and its axes of the block's own
   (`condition()["iin"]`, [below](#axes-of-the-blocks-own)), the block's
   parameters and requirements, `p().x` and `r().x`, and the bench's formulas. An
-  element of a list of quantities or exact lengths of the parameters or
+  element of a list of quantities, exact lengths or numbers of the parameters or
   requirements is read by its position, from 0 and from the end where it is
-  negative, `r().plates[0]`, `r().plates[-1]`, and of a map by its key,
-  `p().levels["low"]`. Every expression, a spec's expectation's too, reads one
-  element of them: the list or the map whole, or a range of a list, is refused;
-  a type's repeated quantity parameter alone takes a list whole,
-  `plates = r().plates` ([below](#measurements)). The checker types the element
-  in its field's dimension, an exact length as a quantity of length
-  ([below](#a-spec)), and the run refuses a position that the file's list lacks,
-  or a key that its map lacks.
+  negative, `r().plates[0]`, `r().plates[-1]`, `r().codes[0]`, and of a map by
+  its key, `p().levels["low"]`. Every expression, a spec's expectation's too,
+  reads one element of them: the list or the map whole, or a range of a list, is
+  refused; a type's repeated quantity or number parameter alone takes a list
+  whole, `plates = r().plates` ([below](#measurements)). The checker types the
+  element in its field's dimension, an exact length as a quantity of length
+  ([below](#a-spec)) and a number's in `1`, and the run refuses a position that
+  the file's list lacks, or a key that its map lacks.
 
 - A fixture may take parameters of its own, each labelled with its name and
   stating its dimension, which its values read by name,
@@ -697,12 +697,14 @@ parameters by keyword, each a field of its parameters message:
   (an exact length of length), and nothing else of it, no arithmetic, a range or
   a map, nor one figure, which is written as a list of one, `[r().load]`; a
   number, a `double`, `float` or integer field, an expression of dimension `1`,
-  a repeated one a list of them, `codes = [0, 2047]`, an integer's each whole
-  and in its type's range (of a 64-bit field, within ±(2^53 - 1), which a double
-  writes exactly), `[]` a list of none, a bool `True` or `False`, a string a
-  string; an instance sets no other kind of field, a message, a map, an enum, or
-  a list of bools, strings or messages, which the checker refuses, so a type
-  that takes one from a bench takes it in a kind above;
+  a repeated one a list of them, `codes = [0, 2047]`, or a list of numbers of
+  the parameters or requirements whole, `codes = r().codes`, an integer's each
+  whole and in its type's range (of a 64-bit field, within ±(2^53 - 1), which a
+  double writes exactly), held so element by element where the run binds it,
+  `[]` a list of none, a bool `True` or `False`, a string a string; an instance
+  sets no other kind of field, a message, a map, an enum, or a list of bools,
+  strings or messages, which the checker refuses, so a type that takes one from
+  a bench takes it in a kind above;
 - `at = pvt(corner = "tt", temperature = 27, supply = 1.0)` measures at that
   condition rather than its test's, and `doc = "..."` describes the instance
   (below): so a type's parameters have no field named `at` or `doc`, which the

@@ -65,6 +65,11 @@ message TestRequirements {
   // `samples = r().sample_times`, `samples = r().windows["fast"].times`.
   repeated ledare.Quantity sample_times = 7 [(ledare.dimension) = "s"];
   map<string, Window> windows = 8;
+  // Lists of numbers, of which an expression reads one by its position,
+  // `r().codes[0]`, and which a type's repeated number parameter takes
+  // whole, `codes = r().codes`.
+  repeated int32 codes = 9;
+  repeated double fractions = 10;
 }
 
 message Window {

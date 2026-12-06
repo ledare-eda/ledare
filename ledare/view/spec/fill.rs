@@ -1511,7 +1511,7 @@ impl Filler<'_> {
             let values = Values::new(&self.loaded.bench_formulas, self.file(Of::Bench));
             let none = BTreeMap::new();
             let scope = self.scope_at(Of::Bench, &condition, vdd, &values, &none);
-            evaluated_list(expression, &scope, self.file(Of::Bench))
+            evaluated_list(expression, &scope, self.file(Of::Bench), Ok)
         }) {
             Ok(found) => proto::evaluated::Value::Fixed(Box::new(proto::Figure {
                 text: format!(

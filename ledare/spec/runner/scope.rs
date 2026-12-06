@@ -200,9 +200,10 @@ pub struct Crossing {
     pub at: usize,
     pub slice: bool,
     pub keys: Vec<(String, String)>,
-    /// Whether it is a list of quantities or of exact lengths, which a type's
-    /// repeated quantity parameter takes whole (`list`): not a map, named
-    /// elements, nor a list of numbers or of other messages.
+    /// Whether it is a list of quantities, exact lengths or numbers, which a
+    /// type's repeated quantity or number parameter takes whole (`list`):
+    /// not a map, named elements, nor a list of bools, strings or other
+    /// messages.
     pub figures: bool,
 }
 
@@ -221,10 +222,10 @@ impl Crossing {
 
 /// The paths of the elements of the list that `path` of `message`, which
 /// `root` names, ends at, read whole, in its order, as a type's repeated
-/// quantity parameter takes it, `plates = r().plates`: a list of quantities
-/// or of exact lengths, each element's path the one that reads it alone,
-/// `plates[0]`, whatever it holds; or why it is none, where the path ends at
-/// no such list, a map, a list of numbers or a range of a list among them,
+/// quantity or number parameter takes it, `plates = r().plates`: a list of
+/// quantities, exact lengths or numbers, each element's path the one that
+/// reads it alone, `plates[0]`, whatever it holds; or why it is none, where
+/// the path ends at no such list, a map or a range of a list among them,
 /// which the checker refuses, an empty one too, by its field.
 pub fn list(
     pool: &DescriptorPool,
@@ -239,7 +240,7 @@ pub fn list(
     );
     let none = || {
         format!(
-            "{named} is no list of quantities or of exact lengths, which a list parameter takes whole"
+            "{named} is no list of quantities, exact lengths or numbers, which a list parameter takes whole"
         )
     };
     let crossing = match walk(pool, message, root, path)? {
@@ -463,11 +464,16 @@ fn walk(
                             (position.to_string(), index_part(index))
                         })
                         .collect();
-                    let figures = matches!(
-                        kind,
-                        SingularKind::Message(inner)
-                            if [QUANTITY, LENGTH].contains(&pool.message(inner).full_name())
-                    );
+                    let figures = match kind {
+                        SingularKind::Message(inner) => {
+                            [QUANTITY, LENGTH].contains(&pool.message(inner).full_name())
+                        }
+                        SingularKind::Scalar(scalar) => !matches!(
+                            scalar,
+                            ScalarType::Bool | ScalarType::String | ScalarType::Bytes
+                        ),
+                        SingularKind::Enum(_) => false,
+                    };
                     return Ok(Walked::Crossed(
                         Crossing {
                             at,
@@ -981,16 +987,20 @@ pub fn evaluated(expression: &Expression, scope: &Scope, file: &str) -> Result<V
 }
 
 /// The elements of the list that `expression`, of `file`, names whole, a
-/// type's repeated quantity parameter's value, `plates = r().plates`: a
-/// path of `p()` or `r()` alone, read as `list` reads one, which `scope`'s
-/// block's messages hold, each element typed and evaluated as the name
-/// `r().plates[0]` is, in a unit and of a finite value; or why it names
-/// none, at its place in the file.
-pub fn evaluated_list(
+/// type's repeated quantity or number parameter's value, `plates =
+/// r().plates`: a path of `p()` or `r()` alone, read as `list` reads one,
+/// which `scope`'s block's messages hold, each element typed and evaluated
+/// as the name `r().plates[0]` is, in a unit and of a finite value, and
+/// taken by `each`, which a parameter's binding holds it to, before the next
+/// is read, so that the first that is refused is, as of a list of them; or
+/// why it names none, at its place in the file, an element's refusal by its
+/// path.
+pub fn evaluated_list<T>(
     expression: &Expression,
     scope: &Scope,
     file: &str,
-) -> Result<Vec<Value>, String> {
+    mut each: impl FnMut(Value) -> Result<T, String>,
+) -> Result<Vec<T>, String> {
     let converted = spec_format::tree(expression, false).map_err(|errors| {
         errors
             .into_iter()
@@ -1010,8 +1020,6 @@ pub fn evaluated_list(
                 .messages
                 .list(&path[0], &path[1..])
                 .map_err(|why| placed(file, at, &why))?;
-            // Each element read, typed and evaluated before the next, so
-            // that the first that is refused is, as of a list of them.
             elements
                 .into_iter()
                 .map(|rest| {
@@ -1037,9 +1045,10 @@ pub fn evaluated_list(
                             .collect::<Vec<_>>()
                             .join("\n")
                     })?;
-                    evaluate(&checked, &values).map_err(|error| {
+                    let value = evaluate(&checked, &values).map_err(|error| {
                         placed(file, &error.at, &format!("{named}: {}", error.message))
-                    })
+                    })?;
+                    each(value).map_err(|why| placed(file, at, &format!("{named}: {why}")))
                 })
                 .collect()
         }

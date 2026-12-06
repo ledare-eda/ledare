@@ -479,11 +479,9 @@ fn parameters(
             }
             // A list of the block's read whole, `plates = r().plates`.
             (FieldType::QuantityList(_), Some(argument::Value::Expression(expression))) => {
-                let mut quantities = Vec::new();
-                for found in evaluated_list(expression, scope, file)? {
-                    quantities.push(Field::Message(quantity(pool, &found)?));
-                }
-                Field::List(quantities)
+                Field::List(evaluated_list(expression, scope, file, |found| {
+                    quantity(pool, &found).map(Field::Message)
+                })?)
             }
             (FieldType::QuantityList(_), Some(argument::Value::Expressions(expressions))) => {
                 let mut quantities = Vec::new();
@@ -492,6 +490,17 @@ fn parameters(
                     quantities.push(Field::Message(quantity(pool, &found)?));
                 }
                 Field::List(quantities)
+            }
+            // A list of the block's numbers read whole, `codes = r().codes`,
+            // each held to its field as an element of a list of them is.
+            (
+                field_type @ (FieldType::RealList | FieldType::IntegerList(_)),
+                Some(argument::Value::Expression(expression)),
+            ) => {
+                let each = format!("each of {name}");
+                Field::List(evaluated_list(expression, scope, file, |found| {
+                    number_of(field, &field_type, &found, &each)
+                })?)
             }
             // An empty list, which reads as one of names, of none.
             (
@@ -604,7 +613,19 @@ fn number(
         None => format!("{file}: {why}"),
     };
     let found = evaluated(expression, scope, file)?;
-    let number = value_in(&found, "1", name).map_err(placed)?;
+    number_of(field, field_type, &found, name).map_err(placed)
+}
+
+/// `found` as the value of `field`, of `field_type`, which `name` names: a
+/// number in `1`, a float's nearest float, an integer's whole and in its
+/// range; or why it is none.
+fn number_of(
+    field: &FieldDescriptor,
+    field_type: &FieldType,
+    found: &Value,
+    name: &str,
+) -> Result<Field, String> {
+    let number = value_in(found, "1", name)?;
     let (FieldType::Integer(integer) | FieldType::IntegerList(integer)) = *field_type else {
         return Ok(match scalar(field) {
             // A float field holds the double's nearest float, as Python's
@@ -614,7 +635,7 @@ fn number(
         });
     };
     if let Some(why) = integer.refusal(number) {
-        return Err(placed(format!("{name} is {}, {why}", integer.name())));
+        return Err(format!("{name} is {}, {why}", integer.name()));
     }
     // Whole and within its field's range, which `refusal` holds it to.
     Ok(match (integer.signed, integer.bits) {
