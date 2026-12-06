@@ -2279,27 +2279,27 @@ through a floating node still keep their two pins on a card. A chain of floating
 nodes divides a coupling at each, and the reduction wrote `2.36293353e-100f` in
 the five-bit current DAC's specimen on sky130A, and 8.5e-252 fF of a chain of
 125 nodes, past the exponent of two digits that the SPICE grammar reads ("Ledare
-writes the external SPICE that ngspice reads, ..." in
-netlists_and_simulation.md). The substrate's node, which Magic's `.ext` names,
-is kept. On a fixture of two m1 wires with a row of squares between them
-(`fill_extraction_test`, both PDKs), the coupling with the squares floating lies
-between the squares grounded and the most that a floating conductor can add. The
-netlist's header says how many squares were taken out and how many areas the
-block states (`* ledare: own fill ...`), and the Spec line says after layout
-that the results include the block's own fill, the PDK's generator's, extracted
-floating and taken out exactly, and, where the descriptor gives it, its reading
-of the exclusion (sky130A's waffle drops). Neither names a layer left open, as
-no block leaves one (layout_library.md, "A block carries its own fill, ..."):
-until proposals/done/fill_under_parents.md's step 3 the extraction read the
-layers whose marks were missing over the top cell and both named them, and a
-block with none wrote the same header and Spec line as now, so no other block's
-netlist changed with them. *Rejected:* grounding the fill (it turns its
-couplings into capacitance to ground and hides what it adds); keeping the nodes
-with a large shunt to ground for a DC path, ngspice's `rshunt` (a node a square,
-and a corner frequency for every test to stay above); keeping every zero-valued
-`Cf` card (grows quadratically with nets bordering fill and costs 6 to 7x in
-ngspice with zero electrical effect); a capacitance threshold above 1e-21 F
-below which nonzero couplings are dropped (no threshold stands in for
+writes the SPICE that ngspice reads of an extracted block from the block's typed
+cards, ..." in netlists_and_simulation.md). The substrate's node, which Magic's
+`.ext` names, is kept. On a fixture of two m1 wires with a row of squares
+between them (`fill_extraction_test`, both PDKs), the coupling with the squares
+floating lies between the squares grounded and the most that a floating
+conductor can add. The netlist's header says how many squares were taken out and
+how many areas the block states (`* ledare: own fill ...`), and the Spec line
+says after layout that the results include the block's own fill, the PDK's
+generator's, extracted floating and taken out exactly, and, where the descriptor
+gives it, its reading of the exclusion (sky130A's waffle drops). Neither names a
+layer left open, as no block leaves one (layout_library.md, "A block carries its
+own fill, ..."): until proposals/done/fill_under_parents.md's step 3 the
+extraction read the layers whose marks were missing over the top cell and both
+named them, and a block with none wrote the same header and Spec line as now, so
+no other block's netlist changed with them. *Rejected:* grounding the fill (it
+turns its couplings into capacitance to ground and hides what it adds); keeping
+the nodes with a large shunt to ground for a DC path, ngspice's `rshunt` (a node
+a square, and a corner frequency for every test to stay above); keeping every
+zero-valued `Cf` card (grows quadratically with nets bordering fill and costs 6
+to 7x in ngspice with zero electrical effect); a capacitance threshold above
+1e-21 F below which nonzero couplings are dropped (no threshold stands in for
 simulation; on the SAR logic block a 1 aF threshold gave only another 1.3x while
 shifting edges by up to 0.63 ps); the SPICE grammar widened to the exponents
 that the reduction can write (ngspice reads a C card's value past a double's
