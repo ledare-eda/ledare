@@ -280,11 +280,11 @@ schematic(
   net that is no port must touch at least two pins, and a port at least one,
   unless it is `no_connect = True`; a mistyped net name is refused naming the
   module's nearest net. Two nets, or two parts, whose names differ only in case
-  (`en` and `eN`) are refused, as SPICE reads them as one. So is a net that
-  begins with `x` or `X` and a number without a leading zero (`x2`, `X1.y`): the
-  extraction names its devices `X0`, `X1`, ..., and ngspice would read the
-  extracted nodes of the net `x2`, `x2.t0`, ..., as nodes inside the device
-  `X2`.
+  (`en` and `eN`) are refused, as SPICE reads them as one. So is a net whose
+  first name, all of it before its first `.`, is `x` or `X` and a number without
+  a leading zero (`x2`, `X1.y`; `x2a`, `x01` and `xx1` pass): the extraction
+  names its devices `X0`, `X1`, ..., and ngspice would read the extracted nodes
+  of the net `x2`, `x2.t0`, ..., as nodes inside the device `X2`.
 - **Checks, style notes, and layout conventions:** Picture checks (clearance, no
   wire through symbol interiors, no cross-net touches, no loose ends, every pin
   connected, nets' rule) fail the build on violation. Non-fatal style notes

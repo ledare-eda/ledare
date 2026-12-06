@@ -710,7 +710,7 @@ it. A bench's fixture refuses its own (ledare/spec/format/geometry.rs).
 *Rejected:* names whose case is significant, written to SPICE under an escape
 (every reader of a deck, of a simulation's vectors, of an extracted netlist and
 of LVS would undo it, for nets that a reader would take for one); net names in
-lower case alone (a net of a pin left open is named by its part, `X1.outn`,
+lower case alone (a net of a pin left open is named by its part, `XC.outn`,
 whose name is capitalised); the netlister's check alone (it finds the mistake
 late and nowhere in the script).
 
