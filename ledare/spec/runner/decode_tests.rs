@@ -6,7 +6,11 @@
 //! blocks' extractions), ground handling, missing
 //! vector refusal, Noise spectra decoding, complex AC decoding,
 //! `StagePlans`, and `Results`' sessions' files, each plot written as the
-//! kernel writes it (ledare/sim/session_testing.rs).
+//! kernel writes it (ledare/sim/session_testing.rs). Each analysis is
+//! decoded as the runner decodes it, naming its plot and each series its
+//! vector there, and each series then read of that plot at that position
+//! (`named_and_read`, `resolved`), as a type's program reads it, so that
+//! what a type is given is held to the plot's values, to the bit.
 
 use std::os::unix::fs::PermissionsExt;
 
@@ -27,7 +31,7 @@ use crate::lookup::{
 };
 use crate::protocol::{self, response::Outcome};
 use crate::results::{
-    NOISE_PLOT_PREFIX, Opened, SessionFiles, Unread, analysis_outputs, decode_analysis,
+    NOISE_PLOT_PREFIX, Opened, SessionFiles, Unread, analysis_outputs, name_analysis,
     simulation_result,
 };
 
@@ -230,7 +234,7 @@ fn ground_has_no_voltage_series_and_lookup_names_ground() {
         &[1.0, 0.5, -1e-3, 42.0],
         1,
     );
-    let decoded = decode_analysis("op", "operating point", &plot(&raw), &lookup).expect("decoded");
+    let decoded = named_and_read("op", "operating point", &plot(&raw), &lookup).expect("decoded");
     assert_eq!(decoded.ground, "vss");
     assert_eq!(decoded.sweep.real, vec![1.0]);
     assert!(decoded.sweep.imaginary.is_empty());
@@ -275,7 +279,7 @@ fn missing_expected_vector_is_refused() {
         &[1.0, -1e-3, 0.6],
         1,
     );
-    let err = decode_analysis("op", "operating point", &plot(&missing_net), &lookup)
+    let err = named_and_read("op", "operating point", &plot(&missing_net), &lookup)
         .expect_err("missing net refused");
     assert!(err.contains("v(out)"), "{err}");
 
@@ -291,7 +295,7 @@ fn missing_expected_vector_is_refused() {
         &[1.0, 0.5, 0.6],
         1,
     );
-    let err = decode_analysis("op", "operating point", &plot(&missing_current), &lookup)
+    let err = named_and_read("op", "operating point", &plot(&missing_current), &lookup)
         .expect_err("missing current refused");
     assert!(err.contains("i(vIN)"), "{err}");
 
@@ -307,12 +311,12 @@ fn missing_expected_vector_is_refused() {
         &[1.0, 0.5, -1e-3],
         1,
     );
-    let err = decode_analysis("op", "operating point", &plot(&missing_probe), &lookup)
+    let err = named_and_read("op", "operating point", &plot(&missing_probe), &lookup)
         .expect_err("missing probe refused");
     assert!(err.contains("v(xDUT.R1.b)"), "{err}");
 
     // Wrong plot prefix is refused.
-    let wrong_prefix = decode_analysis(
+    let wrong_prefix = named_and_read(
         "op",
         "dc transfer characteristic",
         &plot(&missing_probe),
@@ -342,7 +346,7 @@ fn noise_analysis_decodes_spectra_without_expecting_fixture_vectors() {
         2,
     );
     let decoded =
-        decode_analysis("noise ...", NOISE_PLOT_PREFIX, &plot(&raw), &lookup).expect("noise");
+        named_and_read("noise ...", NOISE_PLOT_PREFIX, &plot(&raw), &lookup).expect("noise");
     assert_eq!(decoded.sweep.real, vec![10.0, 100.0]);
     assert!(decoded.sweep.imaginary.is_empty());
     assert_eq!(decoded.output_noise.real, vec![2e-9, 4e-9]);
@@ -355,7 +359,7 @@ fn noise_analysis_decodes_spectra_without_expecting_fixture_vectors() {
     // A custom ground name is also preserved on a Noise analysis.
     let vss_fixture = fixture_of(bench_with_dut("vss", "halves", vec![schematic_halves()]));
     let vss_lookup = Lookup::for_fixture(&vss_fixture, &[]).expect("vss lookup");
-    let vss_decoded = decode_analysis("noise ...", NOISE_PLOT_PREFIX, &plot(&raw), &vss_lookup)
+    let vss_decoded = named_and_read("noise ...", NOISE_PLOT_PREFIX, &plot(&raw), &vss_lookup)
         .expect("vss noise");
     assert_eq!(vss_decoded.ground, "vss");
 
@@ -367,7 +371,7 @@ fn noise_analysis_decodes_spectra_without_expecting_fixture_vectors() {
         &[10.0, 2e-9],
         1,
     );
-    let err = decode_analysis("noise ...", NOISE_PLOT_PREFIX, &plot(&incomplete), &lookup)
+    let err = named_and_read("noise ...", NOISE_PLOT_PREFIX, &plot(&incomplete), &lookup)
         .expect_err("missing inoise refused");
     assert!(err.contains("inoise_spectrum"), "{err}");
 }
@@ -476,7 +480,11 @@ fn probes_inside_extracted_block_at_multiple_levels() {
     write_session(&directory, "abc", &[("2_0.raw", &raw)]);
     // SAFETY: the test's own directories, which nothing else writes while it reads them.
     let result = unsafe { SessionFiles::open(&directory, "abc") }.expect("the session's files");
-    let sim = simulation_result(&session, &result, &lookup).expect("decoded simulation");
+    let sim = resolved(
+        &simulation_result(&session, &result, &lookup).expect("decoded simulation"),
+        &[directory.parent().expect("its results").to_path_buf()],
+        &[],
+    );
     assert_eq!(sim.analyses.len(), 1);
     let analysis = &sim.analyses[0];
     assert_eq!(
@@ -615,7 +623,7 @@ fn complex_ac_plot_preserves_exact_real_and_imaginary_bits() {
         2,
     );
     let decoded =
-        decode_analysis("ac dec 1 1e3 1e6", "ac analysis", &plot(&raw), &lookup).expect("ac");
+        named_and_read("ac dec 1 1e3 1e6", "ac analysis", &plot(&raw), &lookup).expect("ac");
     // Complex sweep preserves both real and imaginary components so Python can
     // compute `np.real(real + 1j * imag)`, whose bits decode_test.py holds.
     assert_eq!(decoded.sweep.real.len(), 2);
@@ -875,7 +883,7 @@ fn long_main_line_vectors_are_required_and_extra_vectors_omitted() {
         1,
     );
     let decoded =
-        decode_analysis("op", "operating point", &plot(&complete), &lookup).expect("decoded");
+        named_and_read("op", "operating point", &plot(&complete), &lookup).expect("decoded");
     assert_eq!(
         decoded
             .voltages
@@ -911,7 +919,7 @@ fn long_main_line_vectors_are_required_and_extra_vectors_omitted() {
         &[1.0, -1e-3, -2e-3, 0.25],
         1,
     );
-    let err = decode_analysis("op", "operating point", &plot(&missing_long_net), &lookup)
+    let err = named_and_read("op", "operating point", &plot(&missing_long_net), &lookup)
         .expect_err("missing >500-char net must be refused");
     assert!(err.contains(&long_net), "{err}");
 
@@ -927,7 +935,7 @@ fn long_main_line_vectors_are_required_and_extra_vectors_omitted() {
         &[1.0, 0.5, -1e-3, 0.25],
         1,
     );
-    let err = decode_analysis(
+    let err = named_and_read(
         "op",
         "operating point",
         &plot(&missing_long_source),
@@ -948,7 +956,7 @@ fn long_main_line_vectors_are_required_and_extra_vectors_omitted() {
         &[1.0, 0.5, -1e-3, -2e-3],
         1,
     );
-    let err = decode_analysis("op", "operating point", &plot(&missing_long_probe), &lookup)
+    let err = named_and_read("op", "operating point", &plot(&missing_long_probe), &lookup)
         .expect_err("missing >500-char probe must be refused");
     assert!(err.contains(&long_probe_vec), "{err}");
 }
@@ -981,7 +989,7 @@ fn duplicate_raw_vectors_and_sweep_pick_last_column() {
         2,
     );
     let decoded =
-        decode_analysis("ac dec 1 1 2", "ac analysis", &plot(&raw), &lookup).expect("decoded");
+        named_and_read("ac dec 1 1 2", "ac analysis", &plot(&raw), &lookup).expect("decoded");
     assert_eq!(decoded.sweep.real, vec![100.0, 200.0]);
     assert_eq!(decoded.voltages[0].values.real, vec![20.0, 21.0]);
     assert_eq!(decoded.currents[0].values.real, vec![-1e-3, -2e-3]);
@@ -1249,12 +1257,60 @@ fn every_series(analysis: &mut protocol::AnalysisResult) -> Vec<&mut protocol::S
     found
 }
 
+/// `analysis`, which names `plot`, each series read of it at the position
+/// that it names, as a type's program reads it, its values as the plot
+/// holds them, and its plot then unset: what the runner's decoder gave
+/// before it named plots.
+fn read_of(analysis: &mut protocol::AnalysisResult, plot: &waveforms_read::Waveforms) {
+    for series in every_series(analysis) {
+        assert!(
+            series.real.is_empty() && series.imaginary.is_empty(),
+            "a named series holds no value: {series:?}"
+        );
+        let index = series.vector.expect("its vector's position") as usize;
+        *series = match plot.vector(index).expect("its vector") {
+            waveforms_read::Values::Real(real) => protocol::Series {
+                real: real.to_vec(),
+                ..Default::default()
+            },
+            waveforms_read::Values::Complex { real, imaginary } => protocol::Series {
+                real: real.to_vec(),
+                imaginary: imaginary.to_vec(),
+                ..Default::default()
+            },
+        };
+    }
+    analysis.plot = MessageField::none();
+}
+
+/// One analysis's plot `plot` decoded as `simulation_result` decodes it,
+/// naming its plot and each series its vector there (`name_analysis`), and
+/// each series then read of `plot` (`read_of`); or what the decoder
+/// refuses, in its words.
+fn named_and_read(
+    command: &str,
+    plot_prefix: &str,
+    plot: &waveforms_read::Waveforms,
+    lookup: &Lookup,
+) -> Result<protocol::AnalysisResult, String> {
+    let mut found = name_analysis(
+        command,
+        plot_prefix,
+        plot,
+        lookup,
+        protocol::Plot::default(),
+    )?;
+    assert!(found.plot.is_set(), "a named analysis names its plot");
+    read_of(&mut found, plot);
+    Ok(found)
+}
+
 /// `named`, each analysis's series read of the plot that it names, as a
 /// type's program finds it (ledare/spec/measurements/plots.rs): in the
 /// first of the directories of its session's models that holds the
 /// session's protobuf, the plot's file in that session's directory, of the
 /// points that it states; its values, each vector's, as the plot holds
-/// them, and its plot then unset.
+/// them (`read_of`).
 fn resolved(
     named: &protocol::SimulationResult,
     directories: &[std::path::PathBuf],
@@ -1277,31 +1333,14 @@ fn resolved(
         let plot = unsafe { waveforms_read::Waveforms::open(&session.join(&place.file)) }
             .expect("the named plot");
         assert_eq!(plot.points() as u64, place.points);
-        for series in every_series(analysis) {
-            assert!(
-                series.real.is_empty() && series.imaginary.is_empty(),
-                "a named series holds no value: {series:?}"
-            );
-            let index = series.vector.expect("its vector's position") as usize;
-            *series = match plot.vector(index).expect("its vector") {
-                waveforms_read::Values::Real(real) => protocol::Series {
-                    real: real.to_vec(),
-                    ..Default::default()
-                },
-                waveforms_read::Values::Complex { real, imaginary } => protocol::Series {
-                    real: real.to_vec(),
-                    imaginary: imaginary.to_vec(),
-                    ..Default::default()
-                },
-            };
-        }
-        analysis.plot = MessageField::none();
+        read_of(analysis, &plot);
     }
     found
 }
 
-/// A named result is its values form's, to the byte, once each series is
-/// read of the plot that it names, as a type's program reads it: of a
+/// A result names the plot of each analysis that its session's files
+/// hold, as a type's program finds it, and each series there reads, to the
+/// byte, as its analysis's raw plot decodes alone (`named_and_read`): of a
 /// session's own plots, an operating point with a probe, an AC analysis
 /// whose plot is complex and repeats its sweep's and a net's names in
 /// capitals (the later of each, and of the sweep the last of the first
@@ -1315,7 +1354,7 @@ fn a_named_result_is_its_values_read_of_the_plot_that_it_names() {
     use buffa::Message;
     use preparation_rust_proto::ledare::spec::CombinedSession;
 
-    use crate::results::{Form, Results, simulation_result_in};
+    use crate::results::Results;
 
     let fixture = fixture_of(bench_with_dut("gnd", "halves", vec![schematic_halves()]));
     let lookup = Lookup::for_fixture(&fixture, &["DUT.R1.b".to_string()]).expect("lookup");
@@ -1444,6 +1483,7 @@ fn a_named_result_is_its_values_read_of_the_plot_that_it_names() {
                 ("t", "0_1.arrow", 2),
                 ("t", "0_2.arrow", 2),
             ],
+            vec![op(1.0), ac.clone(), noise.clone()],
         ),
         (
             planned(
@@ -1452,20 +1492,32 @@ fn a_named_result_is_its_values_read_of_the_plot_that_it_names() {
                 &[("op", "operating point"), ("ac dec 1 1 2", "ac analysis")],
             ),
             vec![("s", "m1_0_0.arrow", 1), ("s", "0_1.arrow", 2)],
+            vec![op(3.0), ac.clone()],
         ),
         (
             planned("t", true, &[("op", "operating point")]),
             vec![("t", "0_0.arrow", 1)],
+            vec![op(4.0)],
         ),
     ];
-    for (session, places) in cases {
+    for (session, places, raws) in cases {
         let files = found
             .result(&session.digest, session.mismatch_models)
             .expect("its files");
-        let values =
-            simulation_result_in(&session, &files, &lookup, Form::Values).expect("its values");
-        let named =
-            simulation_result_in(&session, &files, &lookup, Form::Named).expect("its names");
+        let named = simulation_result(&session, &files, &lookup).expect("its names");
+        // What each analysis's raw plot decodes as alone, of no file.
+        let values = protocol::SimulationResult {
+            analyses: session
+                .commands
+                .iter()
+                .zip(&session.plot_prefixes)
+                .zip(&raws)
+                .map(|((command, prefix), raw)| {
+                    named_and_read(command, prefix, &plot(raw), &lookup).expect("its values")
+                })
+                .collect(),
+            ..Default::default()
+        };
         let named_places: Vec<(String, String, u64, bool)> = named
             .analyses
             .iter()
@@ -1488,8 +1540,6 @@ fn a_named_result_is_its_values_read_of_the_plot_that_it_names() {
             "{}",
             session.digest
         );
-        // The values form names no plot, and its series hold the values.
-        assert!(values.analyses.iter().all(|a| !a.plot.is_set()));
         assert!(
             named.encoded_len() < values.encoded_len(),
             "{}",
@@ -1509,7 +1559,7 @@ fn a_named_result_is_its_values_read_of_the_plot_that_it_names() {
         &[("op", "operating point"), ("ac dec 1 1 2", "ac analysis")],
     );
     let files = found.result("t", false).expect("its files");
-    let named = simulation_result_in(&session, &files, &lookup, Form::Named).expect("named");
+    let named = simulation_result(&session, &files, &lookup).expect("named");
     let ac = &named.analyses[1];
     assert_eq!(ac.sweep.vector, Some(6));
     assert_eq!(ac.voltages[1].name, "out");
@@ -1521,14 +1571,13 @@ fn a_named_result_is_its_values_read_of_the_plot_that_it_names() {
     }
 }
 
-/// A named result refuses what the values form refuses, before any type
-/// runs, in the same words: a plot that isn't there, of no bytes, of
-/// another analysis, without a vector that the fixture needs, or that the
-/// reader refuses; and another request's result.
+/// A result is refused before any type runs, in the words that the
+/// decoder gave of the values that it read before it named plots: a plot
+/// that isn't there, of no bytes, of another analysis, without a vector
+/// that the fixture needs, or that the reader refuses; and another
+/// request's result.
 #[test]
-fn a_named_result_refuses_what_its_values_refuse_in_their_words() {
-    use crate::results::{Form, simulation_result_in};
-
+fn a_named_result_refuses_in_the_decoders_words() {
     let fixture = fixture_of(bench_with_dut("gnd", "halves", vec![schematic_halves()]));
     let lookup = Lookup::for_fixture(&fixture, &[]).expect("lookup");
     let without_out = raw_plot_bytes(
@@ -1594,12 +1643,10 @@ fn a_named_result_refuses_what_its_values_refuse_in_their_words() {
         };
         // A corrupt plot is named by its output, which is `<seed>_0.raw`.
         let why = why.replace("0_0.raw of", &format!("{seed}_0.raw of"));
-        for form in [Form::Values, Form::Named] {
-            assert_eq!(
-                simulation_result_in(&session, &files, &lookup, form).map(|_| ()),
-                Err(Unread::Data(why.clone())),
-                "seed {seed} of {digest}, {form:?}"
-            );
-        }
+        assert_eq!(
+            simulation_result(&session, &files, &lookup).map(|_| ()),
+            Err(Unread::Data(why)),
+            "seed {seed} of {digest}"
+        );
     }
 }

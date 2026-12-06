@@ -35,7 +35,6 @@ from ledare.spec.measurements.figure_pb2 import CurveKind, Figure, Side
 from ledare.spec.measurements.measurement_type import Result, Simulation, Tran
 from ledare.spec.measurements.protocol import (
     pack,
-    results_of,
     unpack,
 )
 from ledare.spec.measurements.roles_pb2 import Net, Source
@@ -47,6 +46,7 @@ from ledare.spec.measurements.testing.testing import (
     ground,
     parts,
     planned,
+    results_of,
     simulate_plans,
 )
 

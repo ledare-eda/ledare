@@ -33,7 +33,6 @@ from ledare.spec.measurements import analysis
 from ledare.spec.measurements.figure_pb2 import Curve, Figure, Side
 from ledare.spec.measurements.measurement_type import Fixture, Op, Results, Tran
 from ledare.spec.measurements.protocol import (
-    results_of,
     unpack,
 )
 from ledare.spec.measurements.roles_pb2 import Net, Source
@@ -44,6 +43,7 @@ from ledare.spec.measurements.testing.testing import (
     fixture,
     ground,
     parts,
+    results_of,
 )
 
 _REFERENCE_A = 5e-6

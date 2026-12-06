@@ -30,7 +30,7 @@ use crate::compile;
 use crate::lookup::{LookupCache, StagePlans};
 use crate::protocol::{self, request::Call, response::Outcome};
 use crate::readback::{self, Coefficients};
-use crate::results::{Form, Results, Unread, simulation_result_in};
+use crate::results::{Results, Unread, simulation_result};
 
 /// The error that the last round gives where a measurement isn't done or a
 /// stage is planned, as the Python pools' planning gave it (preparation.py,
@@ -175,11 +175,10 @@ impl First {
 /// The decoded results of `invocation`'s last stage's sessions, each held
 /// first to what it read back of each finger's stress, by `cells`, as
 /// `data_of` holds them, and each plot opened of its Arrow file and decoded
-/// using the simulation's fixture and planned probes (`plans`), in `form`,
-/// its series' values or their vectors' positions in its plot, which it
-/// names; or why they can't be given, in `data_of`'s words, the same in
-/// either form: the data's, or the machine's, which no call's refusal may
-/// hold.
+/// using the simulation's fixture and planned probes (`plans`), naming the
+/// plot and each series' vector's position there; or why they can't be
+/// given, in `data_of`'s words: the data's, or the machine's, which no
+/// call's refusal may hold.
 pub fn stage_results(
     invocation: &PreparedInvocation,
     first: &First,
@@ -187,7 +186,6 @@ pub fn stage_results(
     results: &mut Results,
     cells: &BTreeMap<String, Coefficients>,
     lookups: &mut LookupCache,
-    form: Form,
 ) -> Result<Vec<protocol::SimulationResult>, Unread> {
     let (type_name, fixture_name, fixture, _) =
         first.fixture(&invocation.id).map_err(Unread::Data)?;
@@ -227,14 +225,14 @@ pub fn stage_results(
         let lookup = lookups
             .lookup(type_name, fixture_name, fixture, probes)
             .map_err(Unread::Data)?;
-        found.push(simulation_result_in(session, &result, &lookup, form)?);
+        found.push(simulation_result(session, &result, &lookup)?);
     }
     Ok(found)
 }
 
 /// The round after `previous`'s calls: of each of its invocations that
 /// isn't complete, a search's, an advance of its last stage, from its state
-/// and its last stage's decoded results, in `form` (`stage_results`), by
+/// and its last stage's decoded results (`stage_results`), by
 /// each type's name; none of a type that has none. Fails where a result
 /// can't be read, doesn't decode, or doesn't read back what its netlist
 /// states, as a Python pool's planning fails.
@@ -244,14 +242,13 @@ pub fn advances(
     plans: &StagePlans,
     results: &mut Results,
     cells: &BTreeMap<String, Coefficients>,
-    form: Form,
 ) -> Result<BTreeMap<String, protocol::Requests>, String> {
     let mut calls = BTreeMap::new();
     let mut lookups = LookupCache::new();
     for invocation in previous.invocations.iter().filter(|i| !i.complete) {
         let advance = protocol::Advance {
             state: invocation.state.clone(),
-            results: stage_results(invocation, first, plans, results, cells, &mut lookups, form)
+            results: stage_results(invocation, first, plans, results, cells, &mut lookups)
                 .map_err(|why| why.to_string())?,
             stage: invocation.stages,
             ..Default::default()
@@ -491,11 +488,10 @@ fn planned<'r>(
 
 /// Each call's extraction from `plan`, the pool's last merged plan, every
 /// invocation complete: its calls, by each type's name, an extraction of
-/// its last stage's results, in `form` (`stage_results`), a search's with
-/// its end's state; and the calls refused, each with why, as `Responses`,
-/// of a result that the data doesn't give or that doesn't read back what
-/// its netlist states, which the report records as the test's error, the
-/// same in either form. Fails where the filesystem fails to give a result
+/// its last stage's results (`stage_results`), a search's with its end's
+/// state; and the calls refused, each with why, as `Responses`, of a result
+/// that the data doesn't give or that doesn't read back what its netlist
+/// states, which the report records as the test's error. Fails where the filesystem fails to give a result
 /// (`Unread::Io`), so that Bazel caches no refusal of the machine's.
 pub fn extractions(
     plan: &Preparation,
@@ -503,7 +499,6 @@ pub fn extractions(
     plans: &StagePlans,
     results: &mut Results,
     cells: &BTreeMap<String, Coefficients>,
-    form: Form,
 ) -> Result<(BTreeMap<String, protocol::Requests>, protocol::Responses), String> {
     let mut calls = BTreeMap::new();
     let mut refused = protocol::Responses::default();
@@ -512,7 +507,7 @@ pub fn extractions(
         if !invocation.complete {
             return Err(format!("{}: {EXCEEDED}", invocation.id));
         }
-        match stage_results(invocation, first, plans, results, cells, &mut lookups, form) {
+        match stage_results(invocation, first, plans, results, cells, &mut lookups) {
             Ok(found) => {
                 let state = MessageField::from(
                     invocation

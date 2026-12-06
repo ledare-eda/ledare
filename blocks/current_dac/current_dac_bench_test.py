@@ -41,7 +41,7 @@ from ledare.spec import data_run, data_spec
 from ledare.spec.dut import dut_pb2
 from ledare.spec.measurements import protocol_pb2
 from ledare.spec.measurements.framework.compile_rust import compile_responses
-from ledare.spec.measurements.framework.decode import simulation_result
+from ledare.spec.measurements.framework.decode import held
 from ledare.spec.measurements.measurement_type import Fixture
 from ledare.spec.measurements.protocol import results_of, simulation_proto
 from ledare.spec.preparation_pb2 import WorkflowState
@@ -160,14 +160,15 @@ class BenchTest(unittest.TestCase):
                     timeout=120,
                     directory=Path(directory),
                 )
-                decoded = simulation_result(
+                decoded = held(
                     compiled_sim.session,
                     Path(directory),
                     fixture_msg,
-                    dac.pdk,
                     compiled_sim.probes,
                 )
-                (point,) = results_of([decoded], WorkflowState()).sessions[0]
+                (point,) = results_of(
+                    [decoded.result], WorkflowState(), decoded.plots
+                ).sessions[0]
                 vdd = dac.pdk.device_class(
                     compile_call.condition.supply_class
                 ).nominal_supply * value_in(compile_call.condition.supply_scale, "1")

@@ -35,7 +35,7 @@ from ledare.sim.compile import compile_pb2
 from ledare.spec import _runner, data_spec_pb2
 from ledare.spec.conditions import nominal
 from ledare.spec.dut import dut_pb2
-from ledare.spec.measurements import description_pb2, program, protocol_pb2
+from ledare.spec.measurements import _plots, description_pb2, program, protocol_pb2
 from ledare.spec.measurements.framework import sessions
 from ledare.spec.measurements.framework.compile_rust import compile_bytes
 from ledare.spec.measurements.framework.decode import bound_probes, fixture_view
@@ -195,10 +195,14 @@ def answered_alone(
     its session takes (`PreparedSession.mismatch_models`), and held, as the
     pool holds it, to what ngspice read back of Ledare's estimate of each
     finger's stress, by the PDK's coefficients of it, of every seed that its
-    session simulated (`sessions.simulated`); or the error that its plan, an advance
-    or its extraction gives. So a script or a test runs a bench's instance
-    as a spec's test calls it, or with its parameters changed, without the
-    spec's expectations or a pool's merging. Raises
+    session simulated (`sessions.simulated`); or the error that its plan, an
+    advance or its extraction gives. Each stage's results name their plots,
+    as a spec check's do, and its advance or extraction reads the vectors
+    that they name of memory (`_plots.MemoryPlots`), held of the session's
+    files before they were removed: a stage's until its advance, and each
+    call's last stage's until the extractions. So a script or a test runs a
+    bench's instance as a spec's test calls it, or with its parameters
+    changed, without the spec's expectations or a pool's merging. Raises
     kernel.SimulationError where a session fails, and
     readback.ReadbackError where ngspice simulated a finger otherwise than
     its netlist states, or read nothing back of it."""
@@ -207,9 +211,12 @@ def answered_alone(
     inputs_bytes = compile_inputs.SerializeToString(deterministic=True)
 
     def _compile(
-        batch: protocol_pb2.Requests, *, subset: bool = False
+        batch: protocol_pb2.Requests,
+        plots: _plots.MemoryPlots | None = None,
+        *,
+        subset: bool = False,
     ) -> protocol_pb2.Responses:
-        plans = program.respond(made(), batch)
+        plans = program.respond(made(), batch, plots)
         return protocol_pb2.Responses.FromString(
             compile_bytes(
                 inputs_bytes,
@@ -226,35 +233,39 @@ def answered_alone(
     def simulated(
         request: protocol_pb2.Request,
         response: protocol_pb2.Response,
-    ) -> list[protocol_pb2.SimulationResult]:
+    ) -> sessions.Simulated:
         """The decoded results of `response`'s planned simulations, in their
-        order, each simulated alone through the kernel."""
+        order, each simulated alone through the kernel, and the vectors that
+        they name."""
         return sessions.simulated(
             response.planned.simulations,
             compile_inputs.fixtures[request.fixture],
             pdk,
-            pdk if compile_inputs.HasField("pdk") else None,
             response.id,
             execute=kernel.execute,
             timeout=timeout,
         )
 
-    def called(request: protocol_pb2.Request) -> protocol_pb2.Response:
+    def called(
+        request: protocol_pb2.Request, plots: _plots.MemoryPlots
+    ) -> protocol_pb2.Response:
         """The compiled response to an advance `request`, alone, by a fresh
-        instance."""
+        instance, its results read of `plots`."""
         advance_requests = protocol_pb2.Requests(
             views=requests.views,
             requests=[request],
         )
-        (response,) = _compile(advance_requests, subset=True).responses
+        (response,) = _compile(advance_requests, plots, subset=True).responses
         return response
 
     extractions = []
+    # Of each call to extract, the vectors that its last stage's results name.
+    held: list[_plots.MemoryPlots] = []
     for response in planned:
         if response.WhichOneof("outcome") != "planned":
             continue
         request = by_id[response.id]
-        results = simulated(request, response)
+        found = simulated(request, response)
         stage = 1
         state: WorkflowState | None = None
         # A search's stages, each advanced from the one before.
@@ -266,13 +277,14 @@ def answered_alone(
                     fixture=request.fixture,
                     advance=protocol_pb2.Advance(
                         state=response.planned.state,
-                        results=results,
+                        results=found.results,
                         stage=stage,
                     ),
-                )
+                ),
+                found.plots,
             )
             if response.WhichOneof("outcome") == "planned":
-                results = simulated(request, response)
+                found = simulated(request, response)
                 stage += 1
             elif response.WhichOneof("outcome") == "done":
                 state = response.done
@@ -284,9 +296,10 @@ def answered_alone(
                 id=request.id,
                 parameters=request.parameters,
                 fixture=request.fixture,
-                extract=protocol_pb2.Extract(state=state, results=results),
+                extract=protocol_pb2.Extract(state=state, results=found.results),
             )
         )
+        held.append(found.plots)
     if extractions:
         extracted = program.respond(
             made(),
@@ -294,6 +307,7 @@ def answered_alone(
                 views=requests.views,
                 requests=extractions,
             ),
+            _plots.MemoryPlots.joined(held),
         ).responses
         answered.update({response.id: response for response in extracted})
     return answered

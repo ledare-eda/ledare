@@ -206,8 +206,11 @@ series of numbers that a program reads a part of is an Arrow IPC file, named
 directory beside the session's protobuf, which the request's output names; the
 solver writes it a batch of points at a time and a reader maps it and reads the
 columns that it needs, copying none, where a protobuf is decoded whole, and
-other tools read it, where a format of Ledare's own would be its alone. Nothing
-else of Ledare's is an Arrow file. Block parameters and requirements use
+other tools read it, where a format of Ledare's own would be its alone; a
+request of a type's calls names each analysis's plot and holds none of its
+values, whoever makes it, and a caller in the type's own process holds the
+vectors that it reads in memory, behind the plots' reader, never in a message.
+Nothing else of Ledare's is an Arrow file. Block parameters and requirements use
 protobuf editions, so that a field can be required or have a default, where
 proto3 reads an unset number as 0; the framework's own protos stay proto3. A
 PDK's files reach programs compiled to binary, private to their package, and a
@@ -222,7 +225,8 @@ protobuf, ..." and "Block parameters and requirements use protobuf editions,
 ..."; [compiled](decisions/pdks_and_tools.md#pdks);
 [stick diagrams](decisions/routing.md#stick-diagrams);
 [plots](decisions/netlists_and_simulation.md#the-simulator), "A simulated series
-is an Arrow IPC file, ...".
+is an Arrow IPC file, ..."; [one form](decisions/specs.md#measurement-types), "A
+request of a type's calls has one form of a result, ...".
 
 <a id="third-party-translations"></a>
 

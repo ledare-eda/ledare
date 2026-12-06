@@ -175,12 +175,15 @@ message SimulationResult {
 
 // One analysis's decoded results, by the fixture's names rather than
 // ngspice's, read lazily by `Result`, as the runner's decoder writes them
-// of the analysis's plot (ledare/spec/runner/results.rs): where `plot` is
-// set, as a spec check's extractions and a search's advances give them,
-// each series naming its vector in that plot, the solver's Arrow file,
-// which the type's program maps and reads the vectors of that the type asks
-// for alone; otherwise, as a spec view's show calls and the framework's
-// in-process callers still give them, each series holding its values.
+// of the analysis's plot (ledare/spec/runner/results.rs): `plot` set, as
+// every caller of Ledare's gives them, a spec check's extractions, a
+// search's advances, a spec view's show calls, the test facade and the
+// framework's in-process callers alike, each series naming its vector in
+// that plot, the solver's Arrow file, which the type's program maps and
+// reads the vectors of that the type asks for alone, or which a caller in
+// the type's own process gives of the vectors that it holds in memory
+// (measurement_type.py's `PlotReader`); `plot` unset, as only a test that
+// builds a result by hand still gives it, each series holding its values.
 message AnalysisResult {
   // The swept variable: time, frequency or the swept source's value; one
   // point of an operating point. Carries imaginary values too on a complex

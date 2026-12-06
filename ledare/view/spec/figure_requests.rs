@@ -9,7 +9,7 @@
 //! was given, from the pool's last plan and its results as the runner's
 //! `extract` gives them (`spec_runner::rounds::extractions`), with each
 //! analysis's result naming its plot and each series its vector there,
-//! holding no value (`Form::Named`), and the result that its extraction gave
+//! holding no value, and the result that its extraction gave
 //! (`extracted.binpb`).
 //!
 //! ```text
@@ -40,7 +40,7 @@ use spec_runner::protocol::request::Call;
 use spec_runner::protocol::response::Outcome;
 use spec_runner::protocol::{CompileInputs, Requests, Responses, Show};
 use spec_runner::readback::coefficients;
-use spec_runner::results::{Form, Results};
+use spec_runner::results::Results;
 use spec_runner::rounds::{First, extractions};
 
 fn read(path: &str) -> Result<Vec<u8>, String> {
@@ -151,14 +151,8 @@ fn run() -> Result<(), String> {
     // value: the view's rule gives each type's show action the same
     // results' directories in the same order (ledare/ledare.bzl,
     // `_view_figures`).
-    let (extracted_calls, _) = extractions(
-        &own,
-        &first,
-        &plans,
-        &mut results,
-        &coefficients(&block),
-        Form::Named,
-    )?;
+    let (extracted_calls, _) =
+        extractions(&own, &first, &plans, &mut results, &coefficients(&block))?;
     let extracted: Responses = decoded(one("--extracted")?)?;
     let results_of: BTreeMap<&str, &Outcome> = extracted
         .responses

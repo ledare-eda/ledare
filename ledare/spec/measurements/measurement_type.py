@@ -36,7 +36,7 @@ import numpy.typing as npt
 from google.protobuf.message import Message
 
 from ledare.circuit import circuit_pb2
-from ledare.spec.measurements import _plots, protocol_pb2, roles_pb2
+from ledare.spec.measurements import protocol_pb2, roles_pb2
 from ledare.spec.measurements.figure_pb2 import Figure
 
 P = TypeVar("P", bound=Message)
@@ -426,8 +426,58 @@ def _series_array(
     )
 
 
+class PlotVectors(Protocol):
+    """An analysis's plot as a `PlotReader` gives it: its points, which its
+    result states, and its vectors by their positions."""
+
+    @property
+    def points(self) -> int:
+        """Each vector's length, as its result states it."""
+        ...
+
+    def vector(self, index: int) -> tuple[bytes, bytes]:
+        """The values of its vector at `index`: its real part's bytes, and
+        its imaginary part's of a complex plot, or no bytes of a real one,
+        each value a native-endian float64. Raises ValueError for what the
+        data holds wrongly, and OSError for what the machine fails to
+        give."""
+        ...
+
+
+class PlotReader(Protocol):
+    """What finds the plots that analysis results name
+    (`protocol_pb2.Plot`), which `Result` reads through, and `results_of`
+    and `program.respond` take: the measurement API's file reader,
+    `_plots.Plots`, of the results' directories of a program's command line,
+    a session's directory by its name, as the runner gives a type's program
+    them; or its memory reader, `_plots.MemoryPlots`, of the vectors that a
+    caller in the type's own process read of a session's files before it
+    removed them, which the framework's in-process callers give. Neither is
+    a type's to name (decisions/specs.md, "A type's modules are block code,
+    ...")."""
+
+    @property
+    def in_place(self) -> bool:
+        """Whether two plots of one reference hold the same values, as of
+        files kept as they are or of memory, so that two results that name
+        one plot alike are equal without reading it."""
+        ...
+
+    def plot(
+        self, mismatch_models: bool, session: str, file: str, points: int
+    ) -> PlotVectors:
+        """The plot that a result names, unread. Raises ValueError where a
+        name isn't one directory entry's."""
+        ...
+
+    def failure(self) -> str | None:
+        """The machine's failure that a read of a plot met, whatever the
+        type did with it, which fails the program; none where none did."""
+        ...
+
+
 def _vector_array(
-    plot: _plots.Plot, series: protocol_pb2.Series
+    plot: PlotVectors, series: protocol_pb2.Series
 ) -> npt.NDArray[np.float64] | npt.NDArray[np.complex128]:
     """The values of the vector of `plot` that `series` names, as a
     read-only numpy array, as `_series_array` makes one of the same values
@@ -459,33 +509,49 @@ class Result:
     a stored vector.
 
     Where the analysis names its plot (`AnalysisResult.plot`), each series
-    names its vector there, which `plots`, the results' directories of the
-    program, finds: the plot is opened when a value is first read, once for
-    this result (another result that names the same plot opens it on its
-    own), and read a vector at a time; its length is the points that the
-    result states, which its file is held to as it opens, so that `repr`
-    and the ground's zeros trust them and open no file.
+    names its vector there, which `plots` finds (`PlotReader`): of the
+    results' directories of the program, the plot is opened when a value is
+    first read, once for this result (another result that names the same
+    plot opens it on its own), and read a vector at a time; of memory, each
+    vector is given as its reader holds it. Its length is the points that
+    the result states, which its plot is held to as it is read, so that
+    `repr` and the ground's zeros trust them and read nothing. It reads a
+    copy of the message taken as it is made, so that a change to the
+    caller's message after changes neither what it reads nor what it
+    compares.
 
     Two results are equal where the messages that hold their values would
-    be, whichever form each is in, as two results that hold their values
-    are where their messages are (`_equal`): their ground, the presence of
-    each series, the names and order of their nets, sources and probes, and
-    their values, bit for bit, as protobuf compares doubles, so that NaNs of
-    the same bits are equal and zeros of other signs are not. Two that name
-    one plot of equal directories with alike messages are equal without
+    be, whichever form each is in and whichever reader gives its values, as
+    two results that hold their values are where their messages are
+    (`_equal`): their ground, the presence of each series, the names and
+    order of their nets, sources and probes, and their values, bit for bit,
+    as protobuf compares doubles, so that NaNs of the same bits are equal
+    and zeros of other signs are not. Two that name one plot of equal
+    readers whose plots keep their values (`PlotReader.in_place`: of
+    directories read in place, or of one reader of memory, never of
+    directories read by copies), with alike messages, are equal without
     reading it; otherwise the values that a result names are read of its
-    plot, opening it, so that its errors are raised.
+    plot, so that its errors are raised.
     """
 
     def __init__(
         self,
         message: protocol_pb2.AnalysisResult,
         *,
-        plots: _plots.Plots | None = None,
+        plots: PlotReader | None = None,
     ) -> None:
         if not message.ground:
             raise ValueError("an analysis result names no ground")
         referenced = message.HasField("plot")
+        if referenced:
+            # The message as it is now, which holds no value and so is small:
+            # its plot is taken now, so that a change to the caller's
+            # message after can't make what it compares disagree with what
+            # it reads. A result that holds its values reads its message as
+            # it is when read, as it did before results named their plots.
+            taken = protocol_pb2.AnalysisResult()
+            taken.CopyFrom(message)
+            message = taken
         check = _check_vector if referenced else _check_series_length
         check(message.sweep, "sweep")
         voltages: dict[str, protocol_pb2.Series] = {}
@@ -505,7 +571,7 @@ class Result:
         if message.HasField("input_noise"):
             check(message.input_noise, "input_noise")
         self._plots = plots if referenced else None
-        self._plot: _plots.Plot | None = None
+        self._plot: PlotVectors | None = None
         if referenced:
             if plots is None:
                 raise ValueError(
@@ -714,7 +780,8 @@ def _equal(first: Result, second: Result) -> bool:
     """Whether `first` and `second` are equal: where the messages that hold
     their values would be, as protobuf compares them. A result and itself,
     two that hold alike messages' values, and two that name one plot of
-    equal directories whose files are kept as they are (`Plots.in_place`),
+    equal readers whose plots keep their values (`PlotReader.in_place`: of
+    directories whose files are kept as they are, or one memory reader),
     with alike messages, are so without a read: of directories read by
     copies, two results of one reference may have copied a file that
     changed between them, so those are compared as any others; otherwise

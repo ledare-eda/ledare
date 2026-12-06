@@ -19,7 +19,6 @@ scans of twelve and a run of four, took 3.6 s alone and 7.0 s in a full
 
 from __future__ import annotations
 
-import tempfile
 import unittest
 from pathlib import Path
 
@@ -45,17 +44,17 @@ from ledare.sim import kernel
 from ledare.sim.compile import compile_pb2
 from ledare.spec import preparation_pb2
 from ledare.spec.conditions import nominal
-from ledare.spec.measurements import analysis, protocol_pb2
+from ledare.spec.measurements import analysis, harness, protocol_pb2
 from ledare.spec.measurements import figure as figure_lib
 from ledare.spec.measurements.figure_pb2 import CurveKind, Side
 from ledare.spec.measurements.framework.compile_rust import compile_responses
-from ledare.spec.measurements.framework.decode import fixture_view, simulation_result
+from ledare.spec.measurements.framework.decode import fixture_view, kept_results, named
 from ledare.spec.measurements.framework.measured import library_program, measured, shown
 from ledare.spec.measurements.framework.protocol import (
     condition_proto,
     fixture_proto,
 )
-from ledare.spec.measurements.harness import program, run
+from ledare.spec.measurements.harness import program
 from ledare.spec.measurements.library.comparator_cycles_pb2 import (
     ComparatorCyclesParameters,
     ComparatorCyclesResult,
@@ -376,7 +375,9 @@ class LatchTest(unittest.TestCase):
                 # Compare every plotted (x, y) against readings taken directly
                 # from the simulated transient.
                 (tran,) = results_of(
-                    sim_results, preparation_pb2.WorkflowState()
+                    sim_results,
+                    preparation_pb2.WorkflowState(),
+                    kept_results().reader(),
                 ).sessions[0]
                 inputs = np.real(tran.v("inp")) - np.real(tran.v("inn"))
                 outputs = np.real(tran.v("outp")) - np.real(tran.v("outn"))
@@ -578,29 +579,36 @@ class LatchTest(unittest.TestCase):
                     )
 
 
+def run(path: Path, requests: protocol_pb2.Requests) -> protocol_pb2.Responses:
+    """The responses of the type's program `path` to `requests`, whose
+    results name their plots among the directories that the process keeps
+    (`decode.kept_results`)."""
+    kept = kept_results()
+    return harness.run(
+        path, requests, results=[kept.results], mismatch_results=[kept.mismatch]
+    )
+
+
 def _decoded(
     simulation: protocol_pb2.PlannedSimulation, fixture: compile_pb2.Fixture
 ) -> protocol_pb2.SimulationResult:
     """`simulation` simulated by the kernel on `_PDK`'s models, its
-    session's files in a directory of its own, which nothing else writes,
-    kept until they are decoded."""
+    session's files kept among the directories that the process keeps
+    (`decode.kept_results`), which its results name their plots in."""
     ngspice, environment = kernel.ngspice()
-    with tempfile.TemporaryDirectory(prefix="library-test-") as directory:
+
+    def write(directory: Path) -> None:
         kernel.execute(
             simulation.request,
             pdk_lib.models_root(_PDK),
             ngspice,
             environment,
             timeout=60,
-            directory=Path(directory),
+            directory=directory,
         )
-        return simulation_result(
-            simulation.session,
-            Path(directory),
-            fixture,
-            _PDK,
-            simulation.probes,
-        )
+
+    place = kept_results().session(simulation.session, write)
+    return named(simulation.session, place, fixture, simulation.probes)
 
 
 if __name__ == "__main__":
