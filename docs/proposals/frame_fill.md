@@ -6,8 +6,9 @@ SPDX-License-Identifier: Apache-2.0
 # Proposal: each frame's fill mirrored about its own axes
 
 Status: proposed on 2026-12-06, from a downstream project's bug report on its
-comparator's charge pump. Nothing is built. Figures are of main `3733461ca` and
-of the reports cited.
+comparator's charge pump, and its open points decided by the user on that day
+([The user's decisions](#the-users-decisions)). Nothing is built. Figures are of
+main `3733461ca` and of the reports cited.
 
 A block's fill follows its symmetry where the symmetry is stated: a frame of a
 layout of frames side by side gets fill mirrored about its own axes, left to
@@ -128,7 +129,9 @@ A strip of a layout of several frames is mirrored:
 
 - **Left to right** about its frame's axis, x = its `offset`, where the pairs
   check finds a pair of the schematic's, two different devices, mirrored about
-  that axis in the frame's rows.
+  that axis in the frame's rows; or where the frame's statements include a
+  `mirror_x` without `within`, which states its wiring mirrored about that axis
+  though it may hold no pair of devices.
 - **Top to bottom** about its frame's axis height, where the frame's statements
   include a `mirror_y` without `within`, or where a script's frame states
   `top_to_bottom`.
@@ -151,10 +154,20 @@ A strip is mirrored top to bottom about the centre of its frame's `mirror_y`
 correspondence as lowered: the midpoint of its `about` pins' windows, or, where
 its lines hold no band and its centre is free, the height about which the
 lowering placed its pairs. This is what the frame's wiring is mirrored about,
-and so what the symmetry test compares. Where the statement writes no
-correspondence, because it pairs no placed node, and for a script's frame, it is
-the middle of the frame's envelope. A frame whose `mirror_y` statements stand
-about two heights is refused, naming both.
+and so what the symmetry test compares.
+
+Where the statement writes no correspondence, because it pairs no placed node,
+the axis is the one that the frame's rows are held symmetric about: the midpoint
+of a pair of rows that the placement holds as mirror images
+(`DeclaredFrame.images`), or the middle of a rail or a tap row that the
+statement makes its own image, the middle band of an odd number. A script's
+frame takes its axis from its `images`, or from a `mirror_y` correspondence
+whose pairs all stand in its strip. Otherwise the drawing program refuses the
+frame, naming it and saying to state `images` or to pair something under the
+statement. It doesn't guess the middle of the frame's rows: a wrong axis would
+mirror the fill about the wrong line, and the symmetry test would then fail with
+no hint of why. A frame whose `mirror_y` statements stand about two heights is
+refused, naming both.
 
 ### A strip's bands
 
@@ -258,9 +271,12 @@ layouts in one package:
   horizontal axis, every frame but the bias `mirror_y`, the capacitors above and
   below a tie as the capacitor pairs proposal draws them (R2, R3, R4). This is
   the charge pump's arrangement. Frames align at named rows' rails, one per
-  frame, the bias frame's included, of one net and of compatible grid parity, so
-  the axis rails' net is chosen with that in mind; a strap joining two frames'
-  rails needs them of one net too.
+  frame, of one net and of compatible grid parity, and a strap joining two
+  frames' rails needs them of one net too. So every frame, the bias frame
+  included, has a vss rail on the axis: the capacitors' tie is already vss, and
+  the stages' halves meet at their sources on vss. This keeps the layout clear
+  of the downstream report on frames that can't share an axis on rails of two
+  nets, which is fixed on its own.
 - **Drawn left to right.** Each stage's pair about its own frame's `|`, the
   capacitors as one row of capacitor units with an axis,
   `capacitor_units("CCa | CCb", legs = "down")`, which only a script draws today
@@ -439,12 +455,17 @@ it, but the diagram's rows and tracks are fixed in its text.
    test on both PDKs, of: two frames each with a left-right pair (R1); two
    `mirror_y` frames aligned at rails on their axes beside an unmirrored frame
    (R2, R3); two `mirror_y` frames of different heights aligned at their tops,
-   each mirrored about its own axis; and a frame of capacitors beside
-   transistors, as capacitor_pairs_test's `beside` draws them. Each fixture is
-   first run on step 1's fill, and the pull request gives its couplings before
-   and after. A script fixture states `frame(..., top_to_bottom = True)`, as no
-   block's layout does. The Miller OTA and `beside` run again, and the pull
-   request gives how much of the Miller OTA's whole fill moved.
+   each mirrored about its own axis; a frame whose wiring a whole-frame
+   `mirror_x` states mirrored though it holds no pair of devices; and a frame of
+   capacitors beside transistors, as capacitor_pairs_test's `beside` draws them.
+   Refusal tests cover a frame whose `mirror_y` pairs nothing and whose axis
+   nothing establishes, a script's frame stating `top_to_bottom` with neither
+   `images` nor a correspondence, and two `mirror_y` statements of one frame
+   about two heights. Each fixture is first run on step 1's fill, and the pull
+   request gives its couplings before and after. A script fixture states
+   `frame(..., top_to_bottom = True)`, as no block's layout does. The Miller OTA
+   and `beside` run again, and the pull request gives how much of the Miller
+   OTA's whole fill moved.
 3. **Stick's `capacitor_units`.** The word, its terminals, halves and
    `exclude_fill`, its refusals (a net that is both pads' and feet's, a layout
    with subcells), the feet's stubs, vias and per-foot orders, the feet's rule
@@ -494,7 +515,9 @@ moves its Ledare pin. That is unverified until it does.
   frame among several gets its frame's fill mirrored; the sentence "the fill is
   mirrored top to bottom in a layout of one frame alone" goes; a whole-frame
   `mirror_y` in any frame asks for fill, so the expansion accepts it though its
-  correspondence comes out empty (the front end's refusal stays).
+  correspondence comes out empty (the front end's refusal stays), and the
+  drawing refuses such a frame where nothing establishes its axis; a whole-frame
+  `mirror_x` asks for its frame's fill mirrored left to right.
 - routing.md, procedural layouts: `top_to_bottom` of frames is no longer refused
   but stated on the frame. "A row of capacitor units is a script's word,
   `capacitor_units`, which no diagram writes yet; ...": its trigger is met, and
@@ -545,25 +568,38 @@ over, as one frame is today.
 - **The block's shared axis.** Frames align at rails on their axes only where
   the rails are of one net, which the downstream project has reported. The fill
   no longer needs the axes to coincide, but mirrored wiring between frames does.
+  `fd_ota` puts a vss rail on the axis in every frame for that reason.
 - **The feet's rules in two places.** The expansion writes what a script writes
   by hand, so the rules for a foot's stub, via and order must agree between the
   two. Step 3 moves the host's check of a foot (procedural/feet.rs) to the
   graph, where it holds both, and its comparisons hold a diagram to a script of
   the same rows.
 
-## Open questions
+## The user's decisions
 
-1. **The block.** `fd_ota` with both layouts as stick diagrams, as proposed, or
-   one layout and the fixtures for the other direction.
-2. **The axis height where nothing pairs.** A statement that writes no
-   correspondence, and a script's frame, take the middle of the frame's
-   envelope, as proposed; or they must name their axis, a pair of rows or
-   contacts that are each other's images, and are refused without one. The first
-   is simpler to write; the second never guesses.
-3. **Left to right without a pair.** A frame among several is mirrored left to
-   right only where the pairs check finds a pair about its axis, as proposed. A
-   layout of one frame is mirrored about x = 0 wherever the module declares
-   pairs, which this proposal keeps for byte-identical fill.
+Of 2026-12-06:
+
+1. **The general case, not the charge pump's.** "I care a lot more about the
+   general case than this block in particular." The fix is for every layout of
+   frames side by side, so the report's narrower rule isn't taken
+   ([Not chosen](#not-chosen)).
+2. **No sign-off note as a first step.** "I'm not convinced this is worth it if
+   we're going to actually fix it immediately after."
+3. **A new block exercises it**, as Ledare's own blocks never meet the limit.
+   `fd_ota` was proposed and accepted: "a nice and interesting choice".
+4. **Stick gains `capacitor_units`** rather than the left-to-right layout
+   becoming a script: the missing word is "more like a reason to make .stk
+   support this case than to use a procedural layout".
+5. **Both of `fd_ota`'s layouts are stick diagrams**, one top to bottom and one
+   left to right, rather than one layout and fixtures for the other direction.
+6. **No guessed axis height.** Where a frame's `mirror_y` writes no
+   correspondence, its axis comes from rows that the layout holds symmetric, or
+   for a script's frame from its `images` or a correspondence, and the frame is
+   refused otherwise ([A frame's axis height](#a-frames-axis-height)).
+7. **A whole-frame `mirror_x` qualifies a frame for left-right mirrored fill**,
+   beside a pair that the pairs check finds about its axis
+   ([A strip's mirrors](#a-strips-mirrors)). A layout of one frame keeps today's
+   rule, mirrored about x = 0 wherever the module declares pairs.
 
 ## Not chosen
 
@@ -579,6 +615,12 @@ over, as one frame is today.
   step. The user preferred the fix itself.
 - **Strips of the frames' envelopes alone.** End columns and tracks past the
   rows would lose their mirror.
+- **The middle of a frame's rows as the axis where nothing pairs.** It is
+  usually right, but nothing checks it, and a wrong axis fails the symmetry test
+  with no hint of the cause.
+- **Every frame of a module with pairs mirrored left to right about its own x =
+  0**, as a layout of one frame is. A frame with no pair and no stated symmetry,
+  such as a bias frame, would only lose squares.
 - **One record for every layout, the flag reserved.** A layout of one frame as a
   single strip would change nothing it fills, but every cell record and test
   that reads the flag would move for no difference in the fill.
