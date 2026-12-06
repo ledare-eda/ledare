@@ -477,7 +477,9 @@ number, or of the cases outside the bounds that went wrong without a word. And,
 within the bounds, a band too narrow for the tolerance of the deck's operating
 points, naming the switch, that tolerance and the band that it needs
 (`switch_least_width`, `switch_bands`, which `emit_deck` calls with
-`least_reltol`).
+`least_reltol`). `switch_bands` checks a switch's values first, as the band that
+it needs is no figure of values outside the bounds: an `on` of 0 would make it
+NaN, and the refusal would name the band rather than the resistance.
 
 The control's node holds a value near the threshold, whose last place it may
 hold or not from one Newton iteration to the next where the refinement corrects
@@ -509,9 +511,10 @@ its threshold's magnitude at an operating point, 6.4e-5 under a gradient, and at
 - With the rule, none of the decks fails: at 1e-6, 15,300 corners, 46,175 of
   60,000 drawn cases and 1,449 of the common mode and of `a` and `b` at a level,
   in 65 decks; under a gradient, at 1e-9, 10,770, 38,249 and 1,449, in 52; each
-  within the accuracy, the worst at 0.75 of its tolerance. The rule refuses
-  three of the review's eight at 1e-9, its 960th among them, and widened to
-  their least widths the eight solve and are the law's.
+  within the accuracy, the worst at 0.75 of its tolerance. The rule refuses four
+  of the review's eight at 1e-9, its 910th, 914th, 960th and 961st, and widened
+  to their least widths the eight solve beside the review's gf180mcuD inverter
+  and are the law's.
 - Measured with a flat 1e-7 and 1e-8 of the threshold's magnitude at 1e-6, no
   deck failed either.
 

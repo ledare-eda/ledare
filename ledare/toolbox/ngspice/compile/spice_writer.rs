@@ -741,8 +741,16 @@ pub fn switch_least_width(s: &Switch, reltol: f64) -> f64 {
 
 /// The refusal of switch `s`, `device` of `module`, whose band is
 /// narrower than [`switch_least_width`] of `reltol`, the tightest tolerance
-/// of a deck's analyses and of its operating point's capture.
+/// of a deck's analyses and of its operating point's capture. A switch whose
+/// values are outside their bounds (ledare/circuit/validate.rs,
+/// `switch_problems`) is refused for them first, as its least width is no
+/// figure of them: an `on` of 0 would make it NaN.
 pub fn switch_band(module: &str, device: &str, s: &Switch, reltol: f64) -> Result<(), String> {
+    let problems =
+        circuit::validate::switch_problems(&format!("{module}: switch {}", quoted(device)), s);
+    if !problems.is_empty() {
+        return Err(problems.join("; "));
+    }
     let least = switch_least_width(s, reltol);
     if s.width >= least {
         return Ok(());
