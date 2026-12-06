@@ -79,8 +79,12 @@ message Simulation {
   // Filled from the PDK's cards' facts (`CardFormat.fingers_as_devices`).
   bool fingers_as_devices = 9;
 
-  // ngspice commands for the .spiceinit file, read before the netlist, e.g.
-  // "set ngbehavior=hsa" for models written for HSPICE.
+  // ngspice commands for the .spiceinit file, read before the netlist, of the
+  // two startup lines that Ledare supports: "set ngbehavior=<mode>", ngspice's
+  // compatibility mode, as "set ngbehavior=hsa" for models written for
+  // HSPICE, and "set sqrnoise", which each noise analysis unsets. The deck
+  // compiler writes them without spaces around `=` and refuses any other
+  // line, which the solver kernel refuses too.
   repeated string spiceinit = 10;
 
   // Monte Carlo samples simulated per ngspice session (default 1). Later

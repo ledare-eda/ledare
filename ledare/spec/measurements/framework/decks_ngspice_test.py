@@ -1199,20 +1199,21 @@ class GradientTest(unittest.TestCase):
         for planned in scan:
             self.assertEqual(planned.request.deck[: planned.session.shared], prefix)
 
-        def own(planned: protocol_pb2.PlannedSimulation, name: str) -> str:
+        def own(planned: protocol_pb2.PlannedSimulation, member: int) -> str:
+            """`planned`'s own lines, each file that they write under its
+            member's prefix, `m<member>_`, as the merge writes a session's
+            (the kernel runs no other names)."""
             lines = planned.request.deck[planned.session.shared :]
-            return (
-                lines.removesuffix(".endc\n.end\n")
-                .replace("@LEDARE_OUTPUT@/0_", f"@LEDARE_OUTPUT@/{name}_")
-                .replace("/stress_0.show", f"/{name}_stress.show")
+            return lines.removesuffix(".endc\n.end\n").replace(
+                "@LEDARE_OUTPUT@/", f"@LEDARE_OUTPUT@/m{member}_"
             )
 
         together = session_pb2.SessionRequest()
         together.CopyFrom(scan[0].request)
         together.deck = (
             prefix
-            + own(tight, "tight")
-            + "".join(own(planned, f"scan{i}") for i, planned in enumerate(scan))
+            + own(tight, 0)
+            + "".join(own(planned, i + 1) for i, planned in enumerate(scan))
             + ".endc\n.end\n"
         )
         del together.outputs[:]
@@ -1220,11 +1221,11 @@ class GradientTest(unittest.TestCase):
             for output in planned.request.outputs:
                 renamed = together.outputs.add()
                 renamed.CopyFrom(output)
-                renamed.name = f"scan{i}_" + output.name.removeprefix("0_")
+                renamed.name = f"m{i + 1}_{output.name}"
         found = _simulated(together, pdk_lib.models_root(_SKY))
         for i, planned in enumerate(scan):
             alone = _executed(planned, _SKY)
-            self.assertEqual(found[f"scan{i}_0.raw"], alone["0_0.raw"], i)
+            self.assertEqual(found[f"m{i + 1}_0_0.raw"], alone["0_0.raw"], i)
 
 
 class PdkCircuitTest(unittest.TestCase):

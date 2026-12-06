@@ -290,26 +290,28 @@ _FAILED = {
 def _seeds(
     seeds: tuple[int, ...], aborting: tuple[int, ...]
 ) -> session_pb2.SessionRequest:
-    """A session of Monte Carlo seeds, as a combined deck runs them, each a
-    transient of 1 µs written to `<seed>_0.raw`: the transient of each seed
-    in `aborting` aborts at 0.5 µs, where the circuit loses its solution (a
-    node's current law has no real root, so that ngspice's step falls too
-    small), and every other one completes."""
+    """A session of Monte Carlo seeds, as a combined deck runs them, in the
+    deck compiler's commands, each a transient of 1 µs written to
+    `<seed>_0.raw`: the transient of each seed in `aborting` aborts at 0.5
+    µs, where the circuit loses its solution (a node's current law has no
+    real root, so that ngspice's step falls too small), and every other one
+    completes. The time of the loss is a parameter of the compiler's name for
+    a sample's mismatch, which each seed alters."""
     blocks = "".join(
         f"setseed {seed}\n"
-        f"alterparam lost={'0.5u' if seed in aborting else '1'}\n"
+        f"alterparam ledare_mm_0={'5e-07' if seed in aborting else '1.0'}\n"
         "mc_source\n"
-        "tran 1n 1u\n"
+        "tran 1e-09 1e-06\n"
         f"write {kernel.OUTPUT}/{seed}_0.raw all\n"
         "destroy all\n"
         for seed in seeds
     )
     return session_pb2.SessionRequest(
         deck="* seeds\n"
-        ".param lost=1\n"
+        ".param ledare_mm_0=1.0\n"
         "V1 a 0 1\n"
         "R1 a b 1k\n"
-        "B1 b 0 I = (time > lost ? 1 : 0) * (1 + v(b) * v(b))\n"
+        "B1 b 0 I = (time > ledare_mm_0 ? 1 : 0) * (1 + v(b) * v(b))\n"
         "R2 b 0 1k\n"
         ".control\n"
         "set filetype=binary\n"
@@ -326,7 +328,8 @@ def _divider(
     title: str, lines: str, outputs: list[tuple[str, str]]
 ) -> session_pb2.SessionRequest:
     """A session of a divider whose deck, of `title`, runs `lines` in its
-    `.control` section, and whose plot outputs are `outputs`."""
+    `.control` section after the deck compiler's first, and whose plot
+    outputs are `outputs`."""
     return session_pb2.SessionRequest(
         deck=f"{title}\n"
         "V1 a 0 1\n"
@@ -362,7 +365,7 @@ def _request(case: _Case) -> session_pb2.SessionRequest:
     return session_pb2.SessionRequest(
         deck=f'.include "{kernel.MODELS}/models.spice"\n'
         + "".join(f"write {kernel.OUTPUT}/{name}\n" for name, _ in case.outputs),
-        spiceinit=["set ngbehavior=hsa", "set num_threads=1"],
+        spiceinit=["set ngbehavior=hsa"],
         outputs=[
             session_pb2.Output(name=name, plot_prefix=prefix)
             for name, prefix in case.outputs
@@ -1007,8 +1010,8 @@ class KernelTest(unittest.TestCase):
         stream alone."""
         request = _divider(
             "tran simulation(s) aborted",
-            f"tran 1n 1u\nwrite {kernel.OUTPUT}/one.raw all\n",
-            [("one.raw", "transient")],
+            f"tran 1e-09 1e-06\nwrite {kernel.OUTPUT}/0_0.raw all\n",
+            [("0_0.raw", "transient")],
         )
         self.complete(request, "a title")
 
@@ -1040,10 +1043,12 @@ class KernelTest(unittest.TestCase):
     ) -> None:
         """Ledare's deck compiler never pauses an analysis (`stop`) nor
         resumes one, sends no analysis's messages to a file but its capture's
-        operating point's, and writes to no other stream: a deck that does,
-        whose ngspice could send its statements of an analysis to a file, or
-        print one itself, is refused before ngspice runs, naming the command,
-        whether its own analyses would complete or not. Of the review's two,
+        operating point's, and writes to no other stream; it runs no command
+        outside its control section, includes no file but the pinned models',
+        and writes its startup lines as it does: a deck that does
+        otherwise, whose ngspice could send its statements of an analysis to
+        a file, or print one itself, is refused before ngspice runs, naming
+        the command, whether its own analyses would complete or not. Of the review's two,
         a `resume` whose messages go to a file and a transient that a
         breakpoint interrupts, whose messages go to one, ngspice alone exits
         0, with its plot written, cut short or whole, and the kernel runs
@@ -1167,9 +1172,45 @@ class KernelTest(unittest.TestCase):
                 "op >& ./op.log",
             ),
             (
+                "a command card outside the control section",
+                session_pb2.SessionRequest(
+                    deck=tran.replace(".tran 1n 1u\n", "*# stop after 500\n")
+                    + f"tran 1e-09 1e-06\n{written}.endc\n.end\n",
+                    outputs=[
+                        session_pb2.Output(name="one.raw", plot_prefix="transient")
+                    ],
+                ),
+                "the deck, outside its control section,",
+                "*# stop after 500",
+            ),
+            (
+                "an include of other than the pinned models",
+                session_pb2.SessionRequest(
+                    deck=tran.replace(".tran 1n 1u\n", '.include "pause.spice"\n')
+                    + f"tran 1e-09 1e-06\n{written}.endc\n.end\n",
+                    outputs=[
+                        session_pb2.Output(name="one.raw", plot_prefix="transient")
+                    ],
+                ),
+                "the deck, outside its control section,",
+                '.include "pause.spice"',
+            ),
+            (
+                "a startup line that the compiler doesn't write as it is",
+                session_pb2.SessionRequest(
+                    deck=f"{tran}tran 1e-09 1e-06\n{written}.endc\n.end\n",
+                    spiceinit=["set ngbehavior = hsa"],
+                    outputs=[
+                        session_pb2.Output(name="one.raw", plot_prefix="transient")
+                    ],
+                ),
+                "the session's .spiceinit",
+                "set ngbehavior = hsa",
+            ),
+            (
                 "a pause in the session's startup lines",
                 session_pb2.SessionRequest(
-                    deck=f"{tran}tran 1n 1u\n{written}.endc\n.end\n",
+                    deck=f"{tran}tran 1e-09 1e-06\n{written}.endc\n.end\n",
                     spiceinit=["set ngbehavior=hsa", "stop after 500"],
                     outputs=[
                         session_pb2.Output(name="one.raw", plot_prefix="transient")
@@ -1296,7 +1337,7 @@ class KernelTest(unittest.TestCase):
                 ".control\n"
                 "set filetype=binary\n"
                 "optran 1 1 1 0 0 0\n"
-                "tran 1u 10u\n"
+                "tran 1e-06 1e-05\n"
                 f"write {kernel.OUTPUT}/0_0.raw all\n"
                 ".endc\n"
                 ".end\n",

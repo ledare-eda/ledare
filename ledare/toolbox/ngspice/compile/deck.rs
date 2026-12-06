@@ -35,7 +35,7 @@ use crate::mismatch::{Dealer, SIGN};
 use crate::netlister::{self, CircuitContext};
 use crate::readback::{self, join_posix};
 use crate::spice_writer::{self, SpiceCache};
-use crate::stored::stored;
+use crate::stored::{startup_line, stored};
 use crate::stress::{Mosfets, Stressed};
 use crate::tolerances::{
     DEFAULT_RELTOL, DEFAULT_RELTOL_OPTION, DEFAULT_VNTOL_OPTION, GRADIENT_STATIC_OPTIONS,
@@ -1234,6 +1234,10 @@ pub fn emit_deck(
         parts.push(chunk);
     };
 
+    let startup_lines = match pdk {
+        Some(p) => startup(p)?,
+        None => Vec::new(),
+    };
     let mut read_outputs: Vec<Output> = Vec::new();
     let mut captured_outputs: Vec<Output> = Vec::new();
     let base_source_cmds = if is_shared {
@@ -1266,8 +1270,7 @@ pub fn emit_deck(
         }
         for (index, analysis) in analyses.iter().enumerate() {
             lines.push("destroy all".to_string());
-            let mut command =
-                analysis.command_under(pdk.map_or(&[][..], |p| p.simulation.spiceinit.as_slice()));
+            let mut command = analysis.command_under(&startup_lines);
             if sim.gradient.is_some() && matches!(analysis, Analysis::Op | Analysis::Dc { .. }) {
                 command = converged(&command)?;
             }
@@ -1379,6 +1382,27 @@ pub struct Lowered {
     pub fingers: usize,
 }
 
+/// `pdk`'s startup lines as a request of its holds them, each canonical
+/// (`stored::startup_line`); or why it has none of them: one that sets
+/// `soacheck`, which a deck that includes its library sections' files
+/// doesn't honour, or one but the startup line that Ledare supports.
+pub fn startup(pdk: &Process) -> Result<Vec<String>, String> {
+    let lines = &pdk.simulation.spiceinit;
+    if lines.iter().any(|line| contains_soacheck_ignorecase(line)) {
+        return Err(format!(
+            "{}'s spiceinit sets soacheck, which a deck that includes its library sections' \
+             files doesn't honour",
+            pdk.name,
+        ));
+    }
+    lines
+        .iter()
+        .map(|line| {
+            startup_line(line).map_err(|error| format!("{}'s spiceinit: {error}", pdk.name))
+        })
+        .collect()
+}
+
 /// Matches Python's `re.search(r"soacheck", line, re.IGNORECASE)` across all
 /// Unicode scalar values.
 ///
@@ -1450,21 +1474,8 @@ pub fn lowered(
         cache,
     )?;
 
-    let spiceinit: Vec<String> = match pdk {
-        Some(p) => {
-            if p.simulation
-                .spiceinit
-                .iter()
-                .any(|line| contains_soacheck_ignorecase(line))
-            {
-                return Err(format!(
-                    "{}'s spiceinit sets soacheck, which a deck that includes its library \
-                     sections' files doesn't honour",
-                    p.name,
-                ));
-            }
-            p.simulation.spiceinit.clone()
-        }
+    let spiceinit = match pdk {
+        Some(p) => startup(p)?,
         None => Vec::new(),
     };
 

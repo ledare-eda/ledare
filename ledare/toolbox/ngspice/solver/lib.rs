@@ -51,6 +51,7 @@ use session_proto::ledare::sim::{SessionRequest, SessionResult, Waveform};
 use sha2::{Digest, Sha256};
 use waveforms_write::{Plot, Vector, write_points};
 
+pub mod commands;
 #[cfg(test)]
 mod tests;
 
@@ -1791,184 +1792,6 @@ fn run(solver: &Solver, deck: &Path, directory: &Path) -> io::Result<Ran> {
     })
 }
 
-/// The control lines that Ledare's deck compiler writes as they are
-/// (ledare/toolbox/ngspice/compile, `deck.rs`'s deck, `captured` and the
-/// analyses' commands, and `readback.rs`): its setup, a seed's reload, an
-/// operating point, a noise analysis's plots, and the capture of each seed's
-/// operating point, whose `op` alone sends its messages to a file.
-const COMPILED: [&str; 23] = [
-    "set filetype=binary",
-    "optran 1 1 1 0 0 0",
-    "mc_source",
-    "destroy all",
-    "delete all",
-    "op",
-    "unset sqrnoise",
-    "setplot next",
-    "setplot previous",
-    "set show_exact",
-    "unset show_exact",
-    "set ledare_status = $sim_status",
-    CAPTURE,
-    CAPTURED,
-    "write $ledare_point all",
-    "else",
-    "let no_operating_point = 1",
-    "setscale no_operating_point",
-    "write $ledare_point no_operating_point",
-    "echo no operating point > $ledare_listed",
-    "end",
-    "set sim_status = $ledare_status",
-    "unset ledare_status ledare_point ledare_listed",
-];
-
-/// The capture's operating point, whose messages, and ngspice's statements
-/// of it ([`STATUS`]), go to a file of the session's, so that its failure
-/// fails no session.
-const CAPTURE: &str = "op >& ledare_capture.log";
-
-/// The line after the capture's operating point and the options that
-/// restore the deck's own, which writes it or the mark of none.
-const CAPTURED: &str = "if $sim_status = 0";
-
-/// Whether `word` holds a character, of a line of a command that the deck
-/// compiler writes with words of its own (`save`, an analysis, `alter`), by
-/// which ngspice's command language redirects a command, substitutes a
-/// variable or a command's output, expands a name, quotes or separates
-/// commands; or none.
-fn plain(word: &str) -> bool {
-    !word.is_empty()
-        && !word.chars().any(|c| {
-            c.is_whitespace()
-                || c.is_control()
-                || matches!(
-                    c,
-                    '<' | '>' | '&' | '|' | ';' | '$' | '`' | '"' | '\'' | '\\' | '{' | '}' | '~'
-                )
-        })
-}
-
-/// Whether `path` is a file of the session's directory, as the deck
-/// compiler names one that a command writes: [`OUTPUT`], a separator and a
-/// plain name.
-fn output_file(path: &str) -> bool {
-    path.strip_prefix(OUTPUT)
-        .and_then(|rest| rest.strip_prefix('/'))
-        .is_some_and(|name| plain(name) && !name.contains('/') && name != "." && name != "..")
-}
-
-/// Whether `line`, a line of a deck's control section less its surrounding
-/// whitespace, is one that Ledare's deck compiler writes: one of
-/// [`COMPILED`], or a line of a command that it writes with words of its
-/// own, each plain ([`plain`]), as it writes it: an `option`; a seed's
-/// `setseed` and `alterparam`; a shared session's `alter` of a source's DC
-/// value; a `save`, of no names where there are none; an analysis, `dc`,
-/// `ac`, `tran` or `noise`; a `write` of a plot to a file of the session's
-/// ([`output_file`]); the capture's files; and a `show` to the capture's
-/// listing or to a file of the session's, the read-back of each finger's
-/// stress.
-fn compiled_line(line: &str) -> bool {
-    if COMPILED.contains(&line) {
-        return true;
-    }
-    let words: Vec<&str> = line.split(' ').collect();
-    match words.as_slice() {
-        ["option", word] | ["alterparam", word] => plain(word),
-        ["setseed", seed] => !seed.is_empty() && seed.bytes().all(|byte| byte.is_ascii_digit()),
-        ["alter", source, "dc", "=", value] => plain(source) && plain(value),
-        // An empty list of what to save is a bare `save`.
-        ["save", rest @ ..] => rest.iter().all(|word| plain(word)),
-        ["dc" | "ac" | "tran" | "noise", rest @ ..] => {
-            !rest.is_empty() && rest.iter().all(|word| plain(word))
-        }
-        ["write", path, "all"] => output_file(path),
-        ["set", "ledare_point" | "ledare_listed", "=", path] => output_file(path),
-        ["show", listed @ .., ">", target] => {
-            !listed.is_empty()
-                && listed.iter().all(|word| plain(word))
-                && (*target == "$ledare_listed" || output_file(target))
-        }
-        _ => false,
-    }
-}
-
-/// Why the kernel refuses to run `request`, before ngspice runs: a command
-/// that Ledare's deck compiler doesn't write, by which a deck could pause an
-/// analysis (`stop`), resume one (`resume`), send ngspice's statements of
-/// one to a file (`>&`), print to its error stream itself (`echo ... >
-/// /dev/stderr`, `shell`), or run another script (`source`), so that what
-/// ngspice states of each analysis ([`STATUS`]) would no longer reach the
-/// kernel; none of a deck that the compiler wrote. The kernel runs the
-/// compiler's decks alone, so that the trust that its statements rest on is
-/// held, not assumed. It reads each line of the deck's control sections,
-/// from a line that `.control` begins to one that `.endc` begins, as
-/// ngspice finds them, whatever the case, less its surrounding whitespace,
-/// and passes over a blank one: each must be one that the compiler writes
-/// ([`compiled_line`]), and the capture's operating point must be followed,
-/// past the options that restore the deck's own, by [`CAPTURED`], as the
-/// compiler writes it. A deck that is a script, whose title or a `.title`
-/// card names `*ng_script`, runs every line as a command, and a session's
-/// `.spiceinit` runs each of its lines: the compiler writes neither a script
-/// nor a `.title`, and a PDK's startup lines are `set`s of a variable each.
-fn refused(request: &SessionRequest) -> Option<String> {
-    let refusal = |place: &str, line: &str| {
-        format!(
-            "the kernel runs no command that Ledare's deck compiler doesn't write, and {place} \
-             has one: {line}"
-        )
-    };
-    for line in &request.spiceinit {
-        let words: Vec<&str> = line.trim().split(' ').collect();
-        let set = matches!(words.as_slice(), [""] | ["set", _])
-            && words[1..].iter().all(|word| plain(word));
-        if !set {
-            return Some(refusal("the session's .spiceinit", line.trim()));
-        }
-    }
-    let lines: Vec<&str> = request.deck.lines().map(str::trim).collect();
-    let script = |line: &str| {
-        let lower = line.to_ascii_lowercase();
-        lower.starts_with(".title") || lower.starts_with("*ng_script")
-    };
-    if lines.first().is_some_and(|title| script(title)) {
-        return Some(refusal("the deck's title", lines[0]));
-    }
-    let mut control = false;
-    for (at, &line) in lines.iter().enumerate().skip(1) {
-        let lower = line.to_ascii_lowercase();
-        if !control {
-            if lower.starts_with(".title") {
-                return Some(refusal("the deck's cards", line));
-            }
-            control = lower.starts_with(".control");
-            continue;
-        }
-        if lower.starts_with(".endc") {
-            control = false;
-            continue;
-        }
-        if line.is_empty() {
-            continue;
-        }
-        if !compiled_line(line) {
-            return Some(refusal("the deck's control section", line));
-        }
-        if line == CAPTURE {
-            let next = lines[at + 1..]
-                .iter()
-                .find(|next| !next.starts_with("option "))
-                .copied();
-            if next != Some(CAPTURED) {
-                return Some(refusal(
-                    "the deck's control section",
-                    &format!("{CAPTURE}, which no {CAPTURED} follows"),
-                ));
-            }
-        }
-    }
-    None
-}
-
 /// Simulates `request` with the models in `model_root`, and writes its
 /// session's directory where `files` says: each plot output's Arrow file,
 /// its raw plot checked (`Header::plot`), a batch of its points at a time
@@ -1985,7 +1808,7 @@ pub fn execute(
     if request.outputs.is_empty() {
         return failed("a simulation must request at least one output");
     }
-    if let Some(refusal) = refused(request) {
+    if let Some(refusal) = commands::refused(&request.deck, &request.spiceinit) {
         return failed(refusal);
     }
     let names: Vec<&str> = request

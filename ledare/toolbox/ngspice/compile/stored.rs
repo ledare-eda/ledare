@@ -33,6 +33,50 @@ pub const READ_RANGE: std::ops::RangeInclusive<f64> = 1e-250..=1e250;
 /// ledare/toolbox/ngspice/models/models.py allows.
 pub const STARTUP_VARIABLE: &str = "ngbehavior";
 
+/// The other variable that a startup line may set, alone: `sqrnoise`, under
+/// which ngspice gives a noise analysis's spectra as power densities, which
+/// each noise analysis unsets (deck.rs, `Analysis::command_under`), so that
+/// they are amplitude densities whatever a PDK sets.
+pub const SQUARED_NOISE: &str = "sqrnoise";
+
+/// A PDK's startup line as the deck compiler writes it into a request, of
+/// the startup lines that Ledare supports: `set ngbehavior=<word>`, of a line
+/// that sets [`STARTUP_VARIABLE`] to a word of lower-case letters and digits,
+/// and `set sqrnoise` ([`SQUARED_NOISE`]), each of `set` and the variable,
+/// `=` and the word, with any whitespace between them, as ngspice reads one
+/// assignment (`set ngbehavior = hsa` too); or why it is neither. The kernel
+/// runs a session of these forms of them alone
+/// (ledare/toolbox/ngspice/solver/commands.rs, `compiled_startup`), so that
+/// what the compiler writes and what the kernel runs agree.
+pub fn startup_line(line: &str) -> Result<String, String> {
+    let set = line
+        .trim()
+        .strip_prefix("set")
+        .filter(|rest| rest.starts_with(char::is_whitespace))
+        .map(str::trim);
+    if set == Some(SQUARED_NOISE) {
+        return Ok(format!("set {SQUARED_NOISE}"));
+    }
+    let assignment = set
+        .and_then(|rest| rest.split_once('='))
+        .map(|(name, word)| (name.trim(), word.trim()))
+        .filter(|(name, word)| {
+            *name == STARTUP_VARIABLE
+                && !word.is_empty()
+                && word
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+        });
+    match assignment {
+        Some((name, word)) => Ok(format!("set {name}={word}")),
+        None => Err(format!(
+            "{} isn't a startup line that Ledare supports, set {STARTUP_VARIABLE}=<word> or set \
+             {SQUARED_NOISE}",
+            ledare_literals::quoted(line)
+        )),
+    }
+}
+
 /// What of a transient ngspice stores: from when, ngspice's tstart, and the
 /// greatest step that the transient then states, in seconds.
 #[derive(Clone, Copy, Debug, PartialEq)]

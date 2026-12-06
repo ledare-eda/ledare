@@ -704,38 +704,63 @@ fn section_files_corners_passives_diodes_and_soacheck() {
         .deck
     };
     assert!(deck_of(&gf, &mut cache).contains("\ntran 1e-09 1e-06 4.979999999999999e-07 1e-09\n"));
+    // The startup lines that Ledare supports, `set ngbehavior=<word>`, which
+    // stores the transient as before, and `set sqrnoise`, which stores it
+    // whole, each written canonically whatever whitespace the PDK gives it;
+    // any other startup line, which could change what ngspice stores, and
+    // which the kernel doesn't run, is refused, naming it, `set ßoacheck`
+    // among them, which isn't `soacheck`.
+    let mut spaced = gf.clone();
+    spaced.simulation.spiceinit = vec!["  set   ngbehavior = hsa ".to_string()];
+    let compiled = |pdk: &Process, cache: &mut SpiceCache| {
+        lowered(
+            &rc_fixture(),
+            &default_sim(),
+            &read,
+            &[],
+            false,
+            Some(pdk),
+            Some(readback::Source::Shown),
+            None,
+            cache,
+        )
+    };
+    let canonical = compiled(&spaced, &mut cache).expect("the deck").request;
+    assert_eq!(canonical.spiceinit, ["set ngbehavior=hsa"]);
+    assert_eq!(canonical.deck, deck_of(&gf, &mut cache));
+    spaced
+        .simulation
+        .spiceinit
+        .push("\tset  sqrnoise ".to_string());
+    let squared = compiled(&spaced, &mut cache).expect("the deck").request;
+    assert_eq!(squared.spiceinit, ["set ngbehavior=hsa", "set sqrnoise"]);
+    assert!(squared.deck.contains("\ntran 1e-09 1e-06\n"));
     for line in [
         "set interp",
         "set NOSTEPSIZELIMIT",
         "set nostep\\sizelimit",
         "set autostop",
+        "set num_threads=1",
+        "set ngbehavior=HSA",
+        "set ngbehavior=hsa extra",
+        "setngbehavior=hsa",
+        "unset ngbehavior",
+        "set sqrnoise=1",
+        "unset sqrnoise",
+        "set \u{00df}oacheck",
     ] {
-        let mut stores_whole = gf.clone();
-        stores_whole.simulation.spiceinit.push(line.to_string());
-        assert!(
-            deck_of(&stores_whole, &mut cache).contains("\ntran 1e-09 1e-06\n"),
+        let mut refused = gf.clone();
+        refused.simulation.spiceinit.push(line.to_string());
+        assert_eq!(
+            compiled(&refused, &mut cache).unwrap_err(),
+            format!(
+                "gf180mcuD's spiceinit: {} isn't a startup line that Ledare supports, \
+                 set ngbehavior=<word> or set sqrnoise",
+                ledare_literals::quoted(line)
+            ),
             "{line}"
         );
     }
-    let mut non_matching_pdk = gf.clone();
-    non_matching_pdk
-        .simulation
-        .spiceinit
-        .push("set \u{00df}oacheck".to_string());
-    assert!(
-        lowered(
-            &rc_fixture(),
-            &default_sim(),
-            &[Analysis::Op],
-            &[],
-            false,
-            Some(&non_matching_pdk),
-            Some(readback::Source::Shown),
-            None,
-            &mut cache,
-        )
-        .is_ok()
-    );
 }
 
 #[test]
@@ -1834,6 +1859,7 @@ fn gradient_tolerances_and_readback_stress_on_both_pdks() {
     assert_eq!(grad_low.mosfets, 2);
     assert_eq!(grad_low.fingers, 0);
     assert_eq!(grad_low.read_back, "show");
+    assert_eq!(refused_by_kernel(&grad_low.request), None);
 
     // Dealt MC compilation through `compile_simulation` with `sample = 2` in chunk `[1, 2]`:
     // checks `Compiled.seed == 2`, `stress_<s|sn>.show` outputs, `alterparam ledare_sign=-1`,
@@ -1914,6 +1940,7 @@ fn gradient_tolerances_and_readback_stress_on_both_pdks() {
     );
     assert_eq!(compiled.digest, request_digest(&compiled.request));
     assert!(compiled.request.deck.contains(MODELS_PLACEHOLDER));
+    assert_eq!(refused_by_kernel(&compiled.request), None);
 
     // Noise compilation with real GF180MCU cell_devices succeeds.
     let gf_cd = load_cd("GF180MCUD_CELL_DEVICES");
@@ -1951,6 +1978,7 @@ fn gradient_tolerances_and_readback_stress_on_both_pdks() {
     )
     .unwrap();
     assert!(noise_compiled.request.deck.contains("onoise_total.m.xm1."));
+    assert_eq!(refused_by_kernel(&noise_compiled.request), None);
 
     // Non-testbench and empty-analyses refusals (exact full strings).
     let mfg_fix = extract_fixture(&compile::Fixture {
@@ -2499,6 +2527,129 @@ fn every_compiled_deck_disables_optran_before_first_analysis() {
             optran_idx < first_analysis_idx,
             "{name}: optran at {optran_idx}, first analysis at {first_analysis_idx}"
         );
+    }
+}
+
+/// What the kernel refuses of `request` before ngspice runs: a command that
+/// the deck compiler doesn't write (ledare/toolbox/ngspice/solver/commands.rs).
+fn refused_by_kernel(request: &SessionRequest) -> Option<String> {
+    solver_kernel::commands::refused(&request.deck, &request.spiceinit)
+}
+
+/// The kernel runs each deck that the compiler writes, and refuses a request
+/// of any command that it doesn't, so that each form of the compiler's
+/// commands is one that the kernel allows: each analysis alone and all of
+/// them in one deck, of no PDK and of one with its startup line, and a Monte
+/// Carlo seed's. The gradient's, the read-back's and a drive's are held in
+/// `gradient_tolerances_and_readback_stress_on_both_pdks`.
+#[test]
+fn every_compiled_deck_is_one_that_the_kernel_runs() {
+    let mut cache = SpiceCache::new();
+    let fix = rc_fixture();
+    let gf = load_pdk("GF180MCUD_PDK");
+    let gf_devices = load_cd("GF180MCUD_CELL_DEVICES");
+    let tran = |method, solver, max_step_s, read_from_s| Analysis::Tran {
+        step_s: 1e-6,
+        stop_s: 1e-5,
+        max_step_s,
+        read_from_s,
+        method,
+        solver,
+    };
+    let analyses = vec![
+        Analysis::Op,
+        Analysis::Dc {
+            source: "VIN".to_string(),
+            start: 0.0,
+            stop: 1.0,
+            step: 0.5,
+        },
+        Analysis::Ac {
+            start_hz: 1.0,
+            stop_hz: 1e6,
+            points_per_decade: 10,
+        },
+        tran(
+            IntegrationMethod::Trapezoidal,
+            MatrixSolver::Klu,
+            None,
+            None,
+        ),
+        tran(
+            IntegrationMethod::Gear,
+            MatrixSolver::Sparse,
+            Some(1e-7),
+            Some(2e-6),
+        ),
+        Analysis::Noise {
+            output: "out".to_string(),
+            source: "VIN".to_string(),
+            start_hz: 1.0,
+            stop_hz: 1e6,
+            points_per_decade: 10,
+        },
+    ];
+    let seeded = Condition {
+        corner: "tt".to_string(),
+        passive_corner: TYPICAL_PASSIVE_CORNER.to_string(),
+        temperature_c: 27.0,
+        supply_scale: 1.0,
+        supply_class: "core".to_string(),
+        sample: 1,
+        mismatch: true,
+        process: false,
+        values: Vec::new(),
+        gradient: None,
+        estimated: Vec::new(),
+        session_seeds: vec![1, 2],
+    }
+    .simulator_config(&gf)
+    .unwrap();
+    let mut cases: Vec<(String, SimulatorConfig, Vec<Analysis>, Option<&Process>)> = analyses
+        .iter()
+        .map(|analysis| {
+            (
+                format!("{analysis:?}"),
+                default_sim(),
+                vec![analysis.clone()],
+                None,
+            )
+        })
+        .collect();
+    cases.push(("all".to_string(), default_sim(), analyses.clone(), None));
+    cases.push((
+        "all on gf180mcuD".to_string(),
+        default_sim(),
+        analyses,
+        Some(&gf),
+    ));
+    cases.push(("monte carlo".to_string(), seeded, vec![Analysis::Op], None));
+    for (name, sim, analyses, pdk) in &cases {
+        // A PDK whose subcircuits take the stress's scale reads it back, and
+        // its noise analysis lists its cells' devices.
+        let read_back = pdk.map(|_| readback::Source::Shown);
+        let devices = pdk.map(|_| &gf_devices);
+        let low = lowered(
+            &fix,
+            sim,
+            analyses,
+            &[],
+            false,
+            *pdk,
+            read_back,
+            devices,
+            &mut cache,
+        )
+        .unwrap_or_else(|error| panic!("{name}: {error}"));
+        assert_eq!(refused_by_kernel(&low.request), None, "{name}");
+    }
+    // The save of no vector, of a fixture whose every net is its ground, and
+    // saves of many, over more than one line.
+    let many: Vec<String> = (0..2 * SAVED_PER_LINE)
+        .map(|n| format!("v(n{n})"))
+        .collect();
+    for line in [analysis_saves(&[]), analysis_saves(&many), saves(&many)].concat() {
+        assert!(solver_kernel::commands::compiled_line(&line), "{line:?}");
     }
 }
 

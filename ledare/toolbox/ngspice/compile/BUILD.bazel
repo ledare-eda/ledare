@@ -103,6 +103,9 @@ rust_test(
     },
     deps = [
         "//ledare/circuit:cards_testing_rust",
+        # The kernel's refusal, which every compiled deck passes
+        # (deck_tests.rs, `refused_by_kernel`).
+        "//ledare/toolbox/ngspice/solver",
         "@rules_rust//rust/runfiles",
     ],
 )

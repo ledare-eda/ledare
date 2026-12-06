@@ -1485,9 +1485,10 @@ fn a_session_whose_ngspice_didnt_complete_an_analysis_fails_whatever_it_exits_wi
 }
 
 /// A deck as Ledare's deck compiler writes one, of each form of its control
-/// lines: a Monte Carlo seed's reload, a shared session's `alter`, each
-/// analysis, a noise analysis's plots, a merged session's files, the
-/// capture of an operating point, and the read-back of each finger's stress.
+/// lines: a Monte Carlo seed's reload, a shared session's `alter`, a save of
+/// vectors, of noise totals and of none, each analysis, a noise analysis's plots, a merged
+/// session's files, the capture of an operating point, and the read-back of
+/// each finger's stress.
 const COMPILED_DECK: &str = "* ledare testbench bench_5ef480a7fa57\n\
     .options klu klu_refine=apply klu_refine_kcl=on\n\
     .include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/design.ngspice\"\n\
@@ -1501,10 +1502,12 @@ const COMPILED_DECK: &str = "* ledare testbench bench_5ef480a7fa57\n\
     setseed 3\n\
     alterparam ledare_sign=1\n\
     alterparam ledare_mm_0=0.674386675882\n\
+    alterparam ledare_mm_1=-1.2e-05\n\
     mc_source\n\
-    save v(inp) v(out) i(VVIN) @m.xdut.m0[id]\n\
+    save v(inp) v(out) i(VVIN)\n\
+    save onoise_total.m.xdut.m0 onoise_total.m.xdut.m0.id onoise_total.m.xdut.m0.1overf onoise_total_r.xdut.rr1\n\
     alter VVIN dc = 1.0\n\
-    save\n\
+    save \n\
     destroy all\n\
     option reltol=1e-9\n\
     option vntol=1e-12\n\
@@ -1537,6 +1540,11 @@ const COMPILED_DECK: &str = "* ledare testbench bench_5ef480a7fa57\n\
     setplot next\n\
     write @LEDARE_OUTPUT@/3_4_noise.raw all\n\
     destroy all\n\
+    option reltol=1e-3\n\
+    option method=trap\n\
+    tran 1e-09 1e-06\n\
+    write @LEDARE_OUTPUT@/3_5.raw all\n\
+    destroy all\n\
     save v(xdut.fn)\n\
     set ledare_status = $sim_status\n\
     set ledare_point = @LEDARE_OUTPUT@/3_op.raw\n\
@@ -1559,13 +1567,77 @@ const COMPILED_DECK: &str = "* ledare testbench bench_5ef480a7fa57\n\
     set sim_status = $ledare_status\n\
     unset ledare_status ledare_point ledare_listed\n\
     delete all\n\
-    save v(inp) v(out) i(VVIN) @m.xdut.m0[id]\n\
+    save v(inp) v(out) i(VVIN)\n\
     destroy all\n\
     set show_exact\n\
     show m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_3.show\n\
+    show m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_3n.show\n\
     \n\
     .endc\n\
     .end\n";
+
+/// A deck that holds a switch, as the deck compiler writes one where it
+/// writes each plot between `set plainwrite` and `unset plainwrite`: each
+/// analysis's, a noise analysis's totals, and the capture's operating point.
+const SWITCH_DECK: &str = "* ledare testbench bench_0c1d2e3f4a5b\n\
+    .options klu klu_refine=apply klu_refine_kcl=on\n\
+    VVIN inp 0 DC 0.0 AC 1.0\n\
+    RR1 inp out 1000.0\n\
+    RS1#control S1#control 0 1.0 noisy=0\n\
+    GS1#control 0 S1#control inp 0 1.0\n\
+    BS1 out 0 I = v(out,0) * exp(27.631021115928547 + (-27.631021115928547 + 6.907755278982137) * min(max(0.5 + (v(S1#control) - 0.5) / 0.1, 0), 1) * min(max(0.5 + (v(S1#control) - 0.5) / 0.1, 0), 1) * (3 - 2 * min(max(0.5 + (v(S1#control) - 0.5) / 0.1, 0), 1)))\n\
+    .control\n\
+    set filetype=binary\n\
+    optran 1 1 1 0 0 0\n\
+    save v(inp) v(out) i(VVIN)\n\
+    destroy all\n\
+    option reltol=1e-6\n\
+    op\n\
+    set plainwrite\n\
+    write @LEDARE_OUTPUT@/0_0.raw all\n\
+    unset plainwrite\n\
+    destroy all\n\
+    option reltol=1e-3\n\
+    unset sqrnoise\n\
+    option sparse\n\
+    noise v(out) VVIN dec 1 1.0 10.0 1\n\
+    option klu\n\
+    setplot previous\n\
+    set plainwrite\n\
+    write @LEDARE_OUTPUT@/0_1.raw all\n\
+    unset plainwrite\n\
+    setplot next\n\
+    set plainwrite\n\
+    write @LEDARE_OUTPUT@/0_1_noise.raw all\n\
+    unset plainwrite\n\
+    destroy all\n\
+    set ledare_status = $sim_status\n\
+    set ledare_point = @LEDARE_OUTPUT@/0_op.raw\n\
+    set ledare_listed = @LEDARE_OUTPUT@/0_devices.show\n\
+    option sparse\n\
+    option reltol=1e-3\n\
+    op >& ledare_capture.log\n\
+    option klu\n\
+    if $sim_status = 0\n\
+    set plainwrite\n\
+    write $ledare_point all\n\
+    unset plainwrite\n\
+    set show_exact\n\
+    show m : id vgs vds vbs vth vdsat gm gds gmbs cgg cgs cgd , d : id vd gd cd , b : i v , v : i , i : v , e : i v , g : i v , l : i > $ledare_listed\n\
+    unset show_exact\n\
+    else\n\
+    let no_operating_point = 1\n\
+    setscale no_operating_point\n\
+    write $ledare_point no_operating_point\n\
+    echo no operating point > $ledare_listed\n\
+    end\n\
+    set sim_status = $ledare_status\n\
+    unset ledare_status ledare_point ledare_listed\n\
+    .endc\n\
+    .end\n";
+
+/// The PDKs' startup line, as the deck compiler writes it.
+const STARTUP: &str = "set ngbehavior=hsa";
 
 /// A request of `deck`, of the PDKs' startup lines but where `spiceinit`.
 fn deck_request(deck: &str, spiceinit: &[&str]) -> SessionRequest {
@@ -1580,6 +1652,13 @@ fn deck_request(deck: &str, spiceinit: &[&str]) -> SessionRequest {
     }
 }
 
+/// Why the kernel refuses a request of `deck` and the startup lines
+/// `spiceinit`, if it does.
+fn refused_of(deck: &str, spiceinit: &[&str]) -> Option<String> {
+    let request = deck_request(deck, spiceinit);
+    commands::refused(&request.deck, &request.spiceinit)
+}
+
 /// The kernel's words of a command that the compiler doesn't write.
 fn refusal(place: &str, line: &str) -> Option<String> {
     Some(format!(
@@ -1590,16 +1669,15 @@ fn refusal(place: &str, line: &str) -> Option<String> {
 
 #[test]
 fn a_deck_of_the_compilers_commands_alone_is_run() {
-    let spiceinit = ["set ngbehavior=hsa", "set num_threads=1", ""];
-    assert_eq!(refused(&deck_request(COMPILED_DECK, &spiceinit)), None);
-    // ngspice's cards of `.control` and `.endc` in any case, indented and
-    // with surrounding blank lines; a deck without a control section.
-    let shouted = COMPILED_DECK
-        .replace(".control\n", "  .CONTROL\n\n")
-        .replace(".endc\n", ".ENDC\n");
-    assert_eq!(refused(&deck_request(&shouted, &spiceinit)), None);
+    for deck in [COMPILED_DECK, SWITCH_DECK] {
+        assert_eq!(refused_of(deck, &[STARTUP]), None);
+        assert_eq!(refused_of(deck, &[STARTUP, "set sqrnoise"]), None);
+        assert_eq!(refused_of(deck, &[]), None);
+    }
+    // A deck without a control section, and an empty one.
+    assert_eq!(refused_of("* a bench\nR1 a 0 1k\n.end\n", &[]), None);
     assert_eq!(
-        refused(&deck_request("* a bench\nR1 a 0 1k\n.end\n", &[])),
+        refused_of("* a bench\nR1 a 0 1k\n.control\n.endc\n.end\n", &[]),
         None
     );
 }
@@ -1618,7 +1696,7 @@ fn a_command_that_the_compiler_doesnt_write_is_refused() {
         "run progress.raw >& pause.log",
         "delete 1",
         // Statements sent to a file, or the error stream written to.
-        "tran 1n 1u >& pause.log",
+        "tran 1e-09 1e-06 >& pause.log",
         "op >& capture.log",
         "op > op.log",
         "echo ledare-status: tran aborted > /dev/stderr",
@@ -1626,38 +1704,95 @@ fn a_command_that_the_compiler_doesnt_write_is_refused() {
         "shell rm -f progress.raw",
         "source other.cir",
         "quit",
-        // The compiler's commands in forms that it doesn't write.
+        // The compiler's commands in forms that it doesn't write: of other
+        // whitespace, arguments, options, operands or files.
+        " op",
+        "op ",
+        "op  ",
+        "save",
+        "save  v(a)",
+        "save v(a) ",
+        "save v(a,b)",
+        "save @m.xdut.m0[id]",
+        "save all",
+        "save rr1",
+        "save onoise_totals",
+        "save onoise.m.xdut.m0",
+        "save v(a) > saved.log",
+        "save `ls`",
         "write /dev/stderr all",
         "write @LEDARE_OUTPUT@/../escape.raw all",
         "write @LEDARE_OUTPUT@/one.raw",
+        "write @LEDARE_OUTPUT@/3_op.log all",
+        "write @LEDARE_OUTPUT@/stress_3.show all",
+        "write @LEDARE_OUTPUT@/3_op.raw all",
+        "write @LEDARE_OUTPUT@/3_4_noise_noise.raw all",
+        "write @LEDARE_OUTPUT@/m_3_0.raw all",
         "write one.raw all",
+        "write $ledare_listed all",
         "show m : w > /dev/stderr",
-        "show m : w >> @LEDARE_OUTPUT@/stress.show",
-        "save v(a) > saved.log",
-        "save `ls`",
+        "show m : w l sa sb nf delvto mulu0 > /tmp/stress_3.show",
+        "show m : w l sa sb nf delvto mulu0 >> @LEDARE_OUTPUT@/stress_3.show",
+        "show m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/3_op.raw",
         "alterparam ledare_mm_0=$x",
+        "alterparam ledare_mm_x=1.0",
+        "alterparam ledare_sign=2",
+        "alterparam lost=1",
+        "alterparam ledare_mm_0 = 1.0",
         "alter VVIN dc = {1}",
+        "alter VVIN ac = 1.0",
+        "alter RR1 dc = 1.0",
+        "alter VVIN dc=1.0",
         "option reltol=1e-3 > options.log",
         "option reltol=1e-3 vntol=1e-6",
+        "option reltol=1e-4",
+        "option gmin=1e-12",
+        "option method=euler",
+        "option",
         "setseed 1a",
+        "setseed",
         "set printinfo",
+        "set sqrnoise",
+        "set plainwrite=1",
         "set ledare_point = /dev/stderr",
+        "set ledare_point = @LEDARE_OUTPUT@/notes.txt",
+        "set ledare_point = @LEDARE_OUTPUT@/3_devices.show",
+        "set ledare_listed = @LEDARE_OUTPUT@/3_op.raw",
+        "set ledare_status = 1",
         "optran 1 1 1 100n 10u 0",
         "if $sim_status = 1",
         "let x = 1",
         "setplot tran1",
+        "setplot const",
+        "destroy 1",
+        "delete",
         "* a comment",
-        "tran 1n 1u ; resume",
+        "*# stop after 500",
+        ".include \"@LEDARE_MODELS@/a.lib\"",
+        ".control",
+        // Analyses of other arguments.
+        "op 1",
+        "tran 1n 1u",
+        "tran 1e-09",
+        "tran 1e-09 1e-06 0",
+        "tran 1e-09 1e-06 0 1e-10 uic",
+        "tran 1e-09 1e-06 ; resume",
+        "dc VVIN 0.0 1.8",
+        "dc VVIN 0.0 1.8 0.01 VVIN 0.0 1.8 0.01",
+        "dc RR1 0.0 1.8 0.01",
+        "ac lin 10 1.0 10.0",
+        "ac dec 1.5 1.0 10.0",
+        "ac dec 10 1.0",
+        "noise v(out) VVIN dec 10 1.0 1000000.0",
+        "noise v(out,inp) VVIN dec 10 1.0 1000000.0 1",
+        "noise v(out) VVIN dec 10 1.0 1000000.0 2",
+        "noise v(out) VVIN lin 10 1.0 1000000.0 1",
     ] {
         let deck = COMPILED_DECK.replace(
             "destroy all\nsave v(xdut.fn)\n",
             &format!("{line}\ndestroy all\nsave v(xdut.fn)\n"),
         );
-        assert_eq!(
-            refused(&deck_request(&deck, &[])),
-            refusal(control, line),
-            "{line}"
-        );
+        assert_eq!(refused_of(&deck, &[]), refusal(control, line), "{line}");
     }
     // The capture's operating point, its messages sent to a file, followed
     // by anything but what writes its plot or the mark of none.
@@ -1666,36 +1801,94 @@ fn a_command_that_the_compiler_doesnt_write_is_refused() {
         "option klu\nwrite @LEDARE_OUTPUT@/3_op.raw all\nif $sim_status = 0\n",
     );
     assert_eq!(
-        refused(&deck_request(&loose, &[])),
+        refused_of(&loose, &[]),
         refusal(
             control,
             "op >& ledare_capture.log, which no if $sim_status = 0 follows"
         )
     );
-    // A session's startup lines, which ngspice runs as commands.
+    // The control section's delimiters, which must be the compiler's whole.
+    let outside = "the deck, outside its control section,";
+    for (from, to, place, line) in [
+        (".control\n", ".control extra\n", outside, ".control extra"),
+        (".control\n", ".CONTROL\n", outside, ".CONTROL"),
+        (".control\n", "  .control\n", outside, "  .control"),
+        (".endc\n", ".endc extra\n", control, ".endc extra"),
+        (".endc\n", ".ENDC\n", control, ".ENDC"),
+        (".endc\n", " .endc\n", control, " .endc"),
+    ] {
+        assert_eq!(
+            refused_of(&COMPILED_DECK.replace(from, to), &[]),
+            refusal(place, line),
+            "{line}"
+        );
+    }
+    // Cards outside it that make ngspice run a command, a stray end of a
+    // control section, or an include of other than the pinned models as the
+    // compiler names them.
     for line in [
+        "*# stop after 500",
+        "  *#resume",
+        "*#pre_set ngbehavior=hsa",
+        ".endc",
+        ".title *ng_script",
+        ".TITLE a bench",
+        ".include \"fixture.lib\"",
+        ".include \"/etc/passwd\"",
+        ".include \"@LEDARE_MODELS@/../escape.lib\"",
+        ".include \"@LEDARE_MODELS@/a//b.lib\"",
+        ".include \"@LEDARE_MODELS@/a lib\"",
+        ".include @LEDARE_MODELS@/a.lib",
+        ".include  \"@LEDARE_MODELS@/a.lib\"",
+        ".INCLUDE \"@LEDARE_MODELS@/a.lib\"",
+        ".inc \"@LEDARE_MODELS@/a.lib\"",
+        ".lib \"fixture.lib\" typical",
+        ".lib \"@LEDARE_MODELS@/a.lib\" typical",
+        " .include \"@LEDARE_MODELS@/a.lib\"",
+    ] {
+        assert_eq!(
+            refused_of(
+                &COMPILED_DECK.replace(".param ledare_sign=1\n", &format!("{line}\n")),
+                &[]
+            ),
+            refusal(outside, line),
+            "{line}"
+        );
+    }
+    // A session's startup lines, which ngspice runs as commands: each must
+    // be the compiler's, as it writes it (`stored.rs`'s `startup_line`).
+    for line in [
+        "set ngbehavior = hsa",
+        "set ngbehavior=HSA",
+        "set ngbehavior=hsa extra",
+        " set ngbehavior=hsa",
+        "set ngbehavior=",
+        "set num_threads=1",
+        "set unused=1",
+        "unset ngbehavior",
+        "set  sqrnoise",
+        "set sqrnoise=1",
+        "unset sqrnoise",
+        "",
         "stop after 500",
         "optran 1 1 1 100n 10u 0",
         "set a > b",
         "echo x",
     ] {
         assert_eq!(
-            refused(&deck_request(COMPILED_DECK, &["set ngbehavior=hsa", line])),
+            refused_of(COMPILED_DECK, &[STARTUP, line]),
             refusal("the session's .spiceinit", line),
-            "{line}"
+            "{line:?}"
         );
     }
-    // A deck that ngspice runs as a script, by its title or a `.title` card.
+    // A deck that ngspice runs as a script, by its title.
     assert_eq!(
-        refused(&deck_request("*ng_script\nresume\n.end\n", &[])),
+        refused_of("*ng_script\nresume\n.end\n", &[]),
         refusal("the deck's title", "*ng_script")
     );
     assert_eq!(
-        refused(&deck_request(
-            &COMPILED_DECK.replace(".param ledare_sign=1\n", ".title *ng_script\n"),
-            &[]
-        )),
-        refusal("the deck's cards", ".title *ng_script")
+        refused_of("  *NG_SCRIPT a bench\n.end\n", &[]),
+        refusal("the deck's title", "  *NG_SCRIPT a bench")
     );
 }
 
