@@ -854,19 +854,19 @@ def _check_exec_executable(errors, what, files_to_run, expected_file):
             ),
         )
 
-def _check_spice_cards(errors, what, tool, info, expected):
+def _check_spice_card_format(errors, what, tool, info, expected):
     """Holds `tool`'s cards' facts to the simulator's, `expected`.
 
-    The file is the one that the PDK's simulator takes as its `spice_cards`,
+    The file is the one that the PDK's simulator takes as its `spice_card_format`,
     so that the extraction and LVS read the cards and the unit of length that
     the simulator writes."""
-    _check_eq(errors, what + ".spice_cards", expected.short_path, tool.spice_cards.short_path if tool.spice_cards != None else None)
+    _check_eq(errors, what + ".spice_card_format", expected.short_path, tool.spice_card_format.short_path if tool.spice_card_format != None else None)
     if info.simulator == None:
         errors.append("PdkInfo.simulator must be set")
-    elif tool.spice_cards != info.simulator.spice_cards:
-        errors.append("%s.spice_cards is not the simulator's (%s)" % (
+    elif tool.spice_card_format != info.simulator.spice_card_format:
+        errors.append("%s.spice_card_format is not the simulator's (%s)" % (
             what,
-            info.simulator.spice_cards.short_path if info.simulator.spice_cards != None else None,
+            info.simulator.spice_card_format.short_path if info.simulator.spice_card_format != None else None,
         ))
 
 def _pdk_layout_tools_agreement_impl(ctx):
@@ -920,7 +920,7 @@ def _pdk_layout_tools_agreement_impl(ctx):
         for path in ext_files:
             if path in forbidden_paths:
                 errors.append("extraction.files carries forbidden %s (%s)" % (forbidden_paths[path], path))
-        _check_spice_cards(errors, "extraction", ext, info, ctx.file.expected_spice_cards)
+        _check_spice_card_format(errors, "extraction", ext, info, ctx.file.expected_spice_card_format)
 
     if info.lvs == None:
         errors.append("PdkInfo.lvs must be set")
@@ -952,13 +952,13 @@ def _pdk_layout_tools_agreement_impl(ctx):
         for path in lvs_files:
             if path in forbidden_paths:
                 errors.append("lvs.files carries forbidden %s (%s)" % (forbidden_paths[path], path))
-        _check_spice_cards(errors, "lvs", lvs, info, ctx.file.expected_spice_cards)
+        _check_spice_card_format(errors, "lvs", lvs, info, ctx.file.expected_spice_card_format)
 
     if info.fill == None:
         errors.append("PdkInfo.fill must be set")
     else:
         fill = info.fill
-        _check_eq(errors, "fill.spice_cards", None, fill.spice_cards)
+        _check_eq(errors, "fill.spice_card_format", None, fill.spice_card_format)
         _check_eq(errors, "fill.kind", "fill", fill.kind)
         _check_eq(errors, "fill.mnemonic", "LedareFill", fill.mnemonic)
         _check_eq(errors, "fill.progress_message", "Filling the layout of %{label} with its PDK's fill", fill.progress_message)
@@ -1003,7 +1003,7 @@ pdk_layout_tools_agreement_test = analysistest.make(
         "expected_lvs_files": attr.label_list(allow_files = True, mandatory = True),
         # The PDK's cards' facts, which its simulator and its extraction and
         # LVS tools take, the one file.
-        "expected_spice_cards": attr.label(allow_single_file = True, mandatory = True),
+        "expected_spice_card_format": attr.label(allow_single_file = True, mandatory = True),
         "_expected_extract": attr.label(
             cfg = "exec",
             default = "//ledare/toolbox/extraction:extract_program",

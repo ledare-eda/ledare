@@ -282,7 +282,7 @@ py_library(
         ":extraction_py_pb2",
         ":extraction_testing_extension",
         "//ledare/pdk",
-        "//ledare/toolbox/spice:spice_cards_py_pb2",
+        "//ledare/toolbox/spice:card_format_py_pb2",
     ],
 )
 

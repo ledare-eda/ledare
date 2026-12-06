@@ -41,13 +41,13 @@ use std::ffi::OsString;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Component, Path, PathBuf};
 
+use card_format_rust_proto::ledare::toolbox::spice::CardFormat;
 use config_rust_proto::ledare::toolbox::lvs::LvsConfig;
 use eda::{Failure, Raised, ToolError};
 use lvs_report_rust_proto::ledare::LvsReport;
 use num_bigint::BigInt;
 use pdk_rust_proto::ledare::{CapacitorClass, DiodeSpice, Pdk};
 use sha2::{Digest, Sha256};
-use spice_cards_rust_proto::ledare::toolbox::spice::SpiceCards;
 
 #[cfg(test)]
 #[path = "lvs_tests.rs"]
@@ -112,7 +112,7 @@ pub fn gds_sha256(gds: &Path) -> Result<String, Raised> {
 pub fn lvs_report(
     tools: &Tools,
     pdk: &Pdk,
-    cards: &SpiceCards,
+    cards: &CardFormat,
     config: &LvsConfig,
     gds: &Path,
     spice: &Path,
@@ -496,7 +496,7 @@ fn cards(text: &str) -> Vec<Vec<&str>> {
 fn capacitors(
     text: &str,
     pdk: &Pdk,
-    facts: &SpiceCards,
+    facts: &CardFormat,
 ) -> Result<BTreeMap<String, BTreeMap<Place, Counts>>, Raised> {
     let mut classes: HashMap<&str, &CapacitorClass> = HashMap::new();
     for class in &pdk.capacitor_classes {
@@ -608,7 +608,7 @@ pub fn unlike(
     layout: &str,
     reference: &str,
     pdk: &Pdk,
-    cards: &SpiceCards,
+    cards: &CardFormat,
 ) -> Result<Vec<String>, Raised> {
     let found = capacitors(layout, pdk, cards)?;
     let stated = capacitors(reference, pdk, cards)?;

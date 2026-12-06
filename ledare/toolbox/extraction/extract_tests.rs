@@ -6,9 +6,9 @@
 
 use std::collections::{HashMap, HashSet};
 
+use card_format_rust_proto::ledare::toolbox::spice::CardFormat;
 use magic_netlist::{Card as Parsed, Item, Spice, Vocabulary};
 use pdk_rust_proto::ledare::{CapacitorClass, DiodeClass, DiodeSpice, Pdk, SpiceGeometry};
-use spice_cards_rust_proto::ledare::toolbox::spice::SpiceCards;
 
 use crate::extract::{in_netlist_units, stated_exclusions, unconnected_pins};
 use crate::{floating, named, readers};
@@ -90,8 +90,8 @@ device mosfet nfet 5 5 4 2 \"vss\" \"g\" \"a\" 1
 }
 
 /// Cards' facts whose netlists' lengths are in µm.
-fn simulation() -> SpiceCards {
-    SpiceCards {
+fn simulation() -> CardFormat {
+    CardFormat {
         length_unit_m: 1e-6,
         ..Default::default()
     }

@@ -76,7 +76,7 @@ exports_files(
         "gf180mcuD_resistor_currents.txtpb",
         "gf180mcuD_signoff_tool.txtpb",
         "gf180mcuD_simulation.txtpb",
-        "gf180mcuD_spice_cards.txtpb",
+        "gf180mcuD_spice_card_format.txtpb",
         "gf180mcuD_voltages.txtpb",
     ],
     visibility = ["//visibility:private"],
@@ -109,17 +109,17 @@ binary_proto(
     proto = "//ledare/pdk:pdk_proto",
 )
 
-# How gf180mcuD's devices are written as SPICE cards (`ledare.toolbox.spice.SpiceCards`,
-# ledare/toolbox/spice/spice_cards.proto), which its extraction, LVS and the
+# How gf180mcuD's devices are written as SPICE cards (`ledare.toolbox.spice.CardFormat`,
+# ledare/toolbox/spice/card_format.proto), which its extraction, LVS and the
 # ngspice simulator share, stated once (decisions/pdks_and_tools.md, "The
 # cards' facts that extraction, LVS and a SPICE simulator share are a toolbox
 # configuration of their own").
 binary_proto(
-    name = "gf180mcuD_spice_cards_binpb",
-    src = "gf180mcuD_spice_cards.txtpb",
-    out = "gf180mcuD_spice_cards.binpb",
-    message = "ledare.toolbox.spice.SpiceCards",
-    proto = "//ledare/toolbox/spice:spice_cards_proto",
+    name = "gf180mcuD_spice_card_format_binpb",
+    src = "gf180mcuD_spice_card_format.txtpb",
+    out = "gf180mcuD_spice_card_format.binpb",
+    message = "ledare.toolbox.spice.CardFormat",
+    proto = "//ledare/toolbox/spice:card_format_proto",
 )
 
 # The ngspice simulator's configuration (ledare/pdk/simulation.proto), which
@@ -131,7 +131,7 @@ ngspice_config(
     name = "gf180mcuD_simulation_binpb",
     src = "gf180mcuD_simulation.txtpb",
     out = "gf180mcuD_simulation.binpb",
-    spice_cards = ":gf180mcuD_spice_cards_binpb",
+    spice_card_format = ":gf180mcuD_spice_card_format_binpb",
 )
 
 binary_proto(
@@ -352,7 +352,7 @@ ngspice_simulator(
     estimates = _SIMULATOR_ESTIMATE_TARGETS,
     mismatch_models = ":gf180mcuD_mismatch_models",
     models = ":gf180mcuD_models",
-    spice_cards = ":gf180mcuD_spice_cards_binpb",
+    spice_card_format = ":gf180mcuD_spice_card_format_binpb",
 )
 
 filegroup(
@@ -398,7 +398,7 @@ magic_extraction(
         "@gf180mcu//:gf180mcuD_magic_extraction",
         "@gf180mcu//:gf180mcuD_netgen",
     ],
-    spice_cards = ":gf180mcuD_spice_cards_binpb",
+    spice_card_format = ":gf180mcuD_spice_card_format_binpb",
 )
 
 # The Magic + netgen LVS tool's configuration
@@ -421,7 +421,7 @@ netgen_lvs(
         "@gf180mcu//:gf180mcuD_magic_extraction",
         "@gf180mcu//:gf180mcuD_netgen",
     ],
-    spice_cards = ":gf180mcuD_spice_cards_binpb",
+    spice_card_format = ":gf180mcuD_spice_card_format_binpb",
 )
 
 binary_proto(
@@ -946,7 +946,7 @@ py_library(
     data = [
         ":descriptor",
         ":gf180mcuD_simulation_binpb",
-        ":gf180mcuD_spice_cards_binpb",
+        ":gf180mcuD_spice_card_format_binpb",
         ":list",
         ":ngspice_facts",
         ":runfiles_manifest",
@@ -959,7 +959,7 @@ py_library(
     data = [
         ":gf180mcuD_descriptor_binpb",
         ":gf180mcuD_simulation_binpb",
-        ":gf180mcuD_spice_cards_binpb",
+        ":gf180mcuD_spice_card_format_binpb",
         ":ngspice_facts",
     ],
     deps = ["//ledare/pdk"],

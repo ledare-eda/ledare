@@ -161,7 +161,7 @@ def _write_manifest(
         layer_properties,
         simulation,
         simulator_facts,
-        spice_cards,
+        spice_card_format,
         estimate_read_files,
         stress_coefficients):
     out = ctx.actions.declare_file(ctx.label.name + suffix + ".binpb")
@@ -179,7 +179,7 @@ def _write_manifest(
         ("layer_properties", layer_properties),
         ("simulation", simulation),
         ("simulator_facts", simulator_facts),
-        ("spice_cards", spice_cards),
+        ("spice_card_format", spice_card_format),
     ]:
         if file != None:
             lines.append("%s: %s" % (field_name, _textproto_str(path_of(file))))
@@ -260,7 +260,7 @@ def _ledare_pdk_impl(ctx):
     mismatch_models = simulator.mismatch_models if simulator != None else None
     simulation = simulator.config if simulator != None else None
     simulator_facts = simulator.facts if simulator != None else None
-    spice_cards = simulator.spice_cards if simulator != None else None
+    spice_card_format = simulator.spice_card_format if simulator != None else None
 
     estimates_by_name = {}
     for target in ctx.attr.estimates:
@@ -385,7 +385,7 @@ def _ledare_pdk_impl(ctx):
     for name, tool in [("extraction", extraction), ("lvs", lvs)]:
         if tool == None:
             continue
-        if simulator != None and spice_cards == None:
+        if simulator != None and spice_card_format == None:
             fail(("%s: the PDK's simulator (%s) takes no file of the cards' facts, its configuration " +
                   "stating them itself, where `%s` (%s) takes %s; fill the simulator's configuration " +
                   "from that file (`ngspice_config`), so that one file holds them") % (
@@ -393,18 +393,18 @@ def _ledare_pdk_impl(ctx):
                 simulator.label,
                 name,
                 tool.label,
-                tool.spice_cards.short_path,
+                tool.spice_card_format.short_path,
             ))
-        if spice_cards == None:
-            spice_cards = tool.spice_cards
-        elif tool.spice_cards != spice_cards:
-            fail(("%s: `%s` (%s) takes %s as its `spice_cards`, where the PDK's simulator " +
+        if spice_card_format == None:
+            spice_card_format = tool.spice_card_format
+        elif tool.spice_card_format != spice_card_format:
+            fail(("%s: `%s` (%s) takes %s as its `spice_card_format`, where the PDK's simulator " +
                   "and its other tools take %s; give each the one file of the cards' facts") % (
                 ctx.label,
                 name,
                 tool.label,
-                tool.spice_cards.short_path,
-                spice_cards.short_path,
+                tool.spice_card_format.short_path,
+                spice_card_format.short_path,
             ))
 
     checks = [target[_PdkCheckInfo] for target in ctx.attr.checks]
@@ -444,7 +444,7 @@ def _ledare_pdk_impl(ctx):
         layer_properties_file,
         simulation,
         simulator_facts,
-        spice_cards,
+        spice_card_format,
         estimate_read_files,
         stress_coefficients,
     )
@@ -463,7 +463,7 @@ def _ledare_pdk_impl(ctx):
         layer_properties_file,
         simulation,
         simulator_facts,
-        spice_cards,
+        spice_card_format,
         estimate_read_files,
         stress_coefficients,
     )

@@ -6,7 +6,7 @@
 //! `ngspice_config` (ledare/toolbox/ngspice/config/config.bzl):
 //!
 //! ```text
-//! ngspice_config --simulation=<simulation.binpb> --spice-cards=<spice_cards.binpb>
+//! ngspice_config --simulation=<simulation.binpb> --spice-card-format=<spice_card_format.binpb>
 //!     --out=<simulation.binpb>
 //! ```
 
@@ -14,11 +14,11 @@ use std::fs;
 use std::process::ExitCode;
 
 use buffa::Message;
+use card_format_rust_proto::ledare::toolbox::spice::CardFormat;
 use simulation_rust_proto::ledare::Simulation;
-use spice_cards_rust_proto::ledare::toolbox::spice::SpiceCards;
 
 const USAGE: &str = "usage: ngspice_config --simulation=<simulation.binpb> \
-                     --spice-cards=<spice_cards.binpb> --out=<simulation.binpb>";
+                     --spice-card-format=<spice_card_format.binpb> --out=<simulation.binpb>";
 
 /// The configuration's, the cards' facts' and the output's paths of `args`.
 fn parse_args(args: &[String]) -> Result<(String, String, String), String> {
@@ -28,7 +28,7 @@ fn parse_args(args: &[String]) -> Result<(String, String, String), String> {
     for arg in args {
         let (slot, value) = if let Some(value) = arg.strip_prefix("--simulation=") {
             (&mut simulation, value)
-        } else if let Some(value) = arg.strip_prefix("--spice-cards=") {
+        } else if let Some(value) = arg.strip_prefix("--spice-card-format=") {
             (&mut cards, value)
         } else if let Some(value) = arg.strip_prefix("--out=") {
             (&mut out, value)
@@ -45,7 +45,7 @@ fn parse_args(args: &[String]) -> Result<(String, String, String), String> {
     match (simulation, cards, out) {
         (Some(simulation), Some(cards), Some(out)) => Ok((simulation, cards, out)),
         _ => Err(format!(
-            "missing --simulation, --spice-cards or --out\n{USAGE}"
+            "missing --simulation, --spice-card-format or --out\n{USAGE}"
         )),
     }
 }
@@ -61,7 +61,7 @@ fn read<M: Message + Default>(path: &str, what: &str) -> Result<M, String> {
 fn run(args: &[String]) -> Result<(), String> {
     let (simulation, cards, out) = parse_args(args)?;
     let given: Simulation = read(&simulation, "ledare.Simulation")?;
-    let facts: SpiceCards = read(&cards, "ledare.toolbox.spice.SpiceCards")?;
+    let facts: CardFormat = read(&cards, "ledare.toolbox.spice.CardFormat")?;
     let found =
         ngspice_config::filled(given, &facts).map_err(|words| format!("{simulation}: {words}"))?;
     fs::write(&out, found.encode_to_vec()).map_err(|error| format!("{out}: {error}"))
@@ -89,7 +89,11 @@ mod tests {
     #[test]
     fn each_file_is_named() {
         assert_eq!(
-            parse_args(&args(&["--out=o", "--spice-cards=c", "--simulation=s"])),
+            parse_args(&args(&[
+                "--out=o",
+                "--spice-card-format=c",
+                "--simulation=s"
+            ])),
             Ok(("s".to_string(), "c".to_string(), "o".to_string()))
         );
     }
@@ -97,17 +101,17 @@ mod tests {
     #[test]
     fn a_missing_empty_repeated_or_unknown_argument_is_refused() {
         for given in [
-            vec!["--simulation=s", "--spice-cards=c"],
-            vec!["--simulation=", "--spice-cards=c", "--out=o"],
+            vec!["--simulation=s", "--spice-card-format=c"],
+            vec!["--simulation=", "--spice-card-format=c", "--out=o"],
             vec![
                 "--simulation=s",
                 "--simulation=t",
-                "--spice-cards=c",
+                "--spice-card-format=c",
                 "--out=o",
             ],
             vec![
                 "--simulation=s",
-                "--spice-cards=c",
+                "--spice-card-format=c",
                 "--out=o",
                 "--descriptor=d",
             ],

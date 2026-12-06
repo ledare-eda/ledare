@@ -133,13 +133,13 @@ ngspice_simulator_facts(
     name = "other_cards_facts",
     testonly = True,
     config = "//pdks/sky130A:sky130A_simulation_binpb",
-    spice_cards = "//pdks/gf180mcuD:gf180mcuD_spice_cards_binpb",
+    spice_card_format = "//pdks/gf180mcuD:gf180mcuD_spice_card_format_binpb",
     tags = ["manual"],
 )
 
 fails_to_build_test(
     name = "other_cards_refused_test",
-    message = "the configuration pdks/sky130A/sky130A_simulation.binpb is filled from pdks/sky130A/sky130A_spice_cards.binpb, not the simulator's `spice_cards`, pdks/gf180mcuD/gf180mcuD_spice_cards.binpb",
+    message = "the configuration pdks/sky130A/sky130A_simulation.binpb is filled from pdks/sky130A/sky130A_spice_card_format.binpb, not the simulator's `spice_card_format`, pdks/gf180mcuD/gf180mcuD_spice_card_format.binpb",
     target_under_test = ":other_cards_facts",
 )
 
@@ -149,13 +149,13 @@ ngspice_simulator_facts(
     name = "stated_with_cards_facts",
     testonly = True,
     config = "testdata/simulation.txtpb",
-    spice_cards = "//pdks/gf180mcuD:gf180mcuD_spice_cards_binpb",
+    spice_card_format = "//pdks/gf180mcuD:gf180mcuD_spice_card_format_binpb",
     tags = ["manual"],
 )
 
 fails_to_build_test(
     name = "stated_with_cards_refused_test",
-    message = "the configuration ledare/toolbox/ngspice/facts/testdata/simulation.txtpb states the cards' facts itself, which nothing holds to the simulator's `spice_cards`, pdks/gf180mcuD/gf180mcuD_spice_cards.binpb",
+    message = "the configuration ledare/toolbox/ngspice/facts/testdata/simulation.txtpb states the cards' facts itself, which nothing holds to the simulator's `spice_card_format`, pdks/gf180mcuD/gf180mcuD_spice_card_format.binpb",
     target_under_test = ":stated_with_cards_facts",
 )
 

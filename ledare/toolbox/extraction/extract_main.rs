@@ -13,7 +13,7 @@
 //!     extract_program --gds=<path> [--cells=<path>] [--dummies=<path>]
 //!         [--circuit=<path>]
 //!         (--pdk-manifest=<path> |
-//!          --descriptor=<path> --spice-cards=<path> --pdk-root=<path>)
+//!          --descriptor=<path> --spice-card-format=<path> --pdk-root=<path>)
 //!         (--config=<path> | --magicrc=<path>) --magic=<path>
 //!         --extraction=<extraction.binpb> [--workdir=<path>]
 //!
@@ -41,10 +41,10 @@
 //! rc file by its own path, anywhere: for a test that starts Magic with a
 //! changed copy of the PDK's (ledare/layout/check_test.py's scaled
 //! technology), which no action does. The PDK's descriptor, its cards'
-//! facts (a binary `ledare.toolbox.spice.SpiceCards`, by which it reads
+//! facts (a binary `ledare.toolbox.spice.CardFormat`, by which it reads
 //! Magic's netlist, in whose unit of length the netlist states sizes) and its
 //! root are resolved from `--pdk-manifest` (a binary `ledare.PdkManifest`), or
-//! given directly by `--descriptor`, `--spice-cards` and `--pdk-root`, as the
+//! given directly by `--descriptor`, `--spice-card-format` and `--pdk-root`, as the
 //! extraction's action gives them.
 //! Magic runs in `--workdir`, which is kept; else in a temporary
 //! directory of the owner's alone, removed after, whose logs it prints where a
@@ -63,6 +63,7 @@ use std::ffi::{OsStr, OsString};
 use std::path::{Component, Path, PathBuf};
 
 use buffa::Message;
+use card_format_rust_proto::ledare::toolbox::spice::CardFormat;
 use cell_rust_proto::ledare::Library as Cells;
 use circuit_rust_proto::ledare::Package;
 use config_rust_proto::ledare::toolbox::extraction::ExtractionConfig;
@@ -70,7 +71,6 @@ use extraction::extract::{self, Schematic, Stop, Tools, reported_dummies};
 use lexopt::Arg;
 use pdk_manifest::{Error as ManifestError, LoadedManifest};
 use pdk_rust_proto::ledare::Pdk;
-use spice_cards_rust_proto::ledare::toolbox::spice::SpiceCards;
 
 /// The program's path in Ledare's repository, by which it tells its runfiles
 /// from a caller's.
@@ -81,7 +81,7 @@ const TOOL_ERROR: &str = "ledare.layout.eda.ToolError";
 
 const USAGE: &str = "usage: extract_program --gds=GDS [--cells=CELLS] [--dummies=DUMMIES] \
                      [--circuit=CIRCUIT] (--pdk-manifest=MANIFEST | --descriptor=DESCRIPTOR \
-                     --spice-cards=SPICE_CARDS --pdk-root=PDK_ROOT) \
+                     --spice-card-format=SPICE_CARD_FORMAT --pdk-root=PDK_ROOT) \
                      (--config=CONFIG | --magicrc=MAGICRC) \
                      --magic=MAGIC --extraction=EXTRACTION [--workdir=WORKDIR]";
 
@@ -113,7 +113,7 @@ fn arguments(argv: &[OsString]) -> Result<BTreeMap<&'static str, OsString>, Stri
                     "circuit" => "circuit",
                     "pdk-manifest" => "pdk-manifest",
                     "descriptor" => "descriptor",
-                    "spice-cards" => "spice-cards",
+                    "spice-card-format" => "spice-card-format",
                     "pdk-root" => "pdk-root",
                     "config" => "config",
                     "magicrc" => "magicrc",
@@ -174,10 +174,12 @@ fn arguments(argv: &[OsString]) -> Result<BTreeMap<&'static str, OsString>, Stri
     // The cards' facts go with the descriptor, as the manifest names both.
     match (
         options.contains_key("pdk-manifest"),
-        options.contains_key("spice-cards"),
+        options.contains_key("spice-card-format"),
     ) {
-        (true, true) => Err("--pdk-manifest cannot be combined with --spice-cards".to_string()),
-        (false, false) => Err("missing --spice-cards".to_string()),
+        (true, true) => {
+            Err("--pdk-manifest cannot be combined with --spice-card-format".to_string())
+        }
+        (false, false) => Err("missing --spice-card-format".to_string()),
         _ => Ok(options),
     }
 }
@@ -298,18 +300,18 @@ fn run(given: &BTreeMap<&'static str, OsString>) -> Result<(), Stop> {
         let manifest = LoadedManifest::load(&manifest_path).map_err(manifest_stop)?;
         (
             manifest.descriptor_path().map_err(manifest_stop)?,
-            manifest.spice_cards_path().map_err(manifest_stop)?,
+            manifest.spice_card_format_path().map_err(manifest_stop)?,
             manifest.root_dir().map_err(manifest_stop)?,
         )
     } else {
         (
             path("descriptor").expect("required"),
-            path("spice-cards").expect("required"),
+            path("spice-card-format").expect("required"),
             path("pdk-root").expect("required"),
         )
     };
     let pdk: Pdk = decoded(&read(&descriptor)?, &descriptor)?;
-    let cards: SpiceCards = decoded(&read(&cards)?, &cards)?;
+    let cards: CardFormat = decoded(&read(&cards)?, &cards)?;
     // The netlists' unit of length, in which the extraction reads its
     // passives' sizes, refused before Magic runs where it is none.
     extraction::sizes::unit(cards.length_unit_m).map_err(refused)?;
@@ -498,7 +500,7 @@ mod tests {
             b"--config=-k",
             b"--magic=-a b",
             b"--descriptor=d-\xff.binpb",
-            b"--spice-cards=s-\xfd.binpb",
+            b"--spice-card-format=s-\xfd.binpb",
             b"--pdk-root=r-\xfe",
             b"--workdir=w-\xff",
             b"--dummies=u-\xff.binpb",
@@ -509,7 +511,7 @@ mod tests {
         assert_eq!(found["config"], "-k");
         assert_eq!(found["magic"], "-a b");
         assert_eq!(found["descriptor"].as_bytes(), b"d-\xff.binpb");
-        assert_eq!(found["spice-cards"].as_bytes(), b"s-\xfd.binpb");
+        assert_eq!(found["spice-card-format"].as_bytes(), b"s-\xfd.binpb");
         assert_eq!(found["pdk-root"].as_bytes(), b"r-\xfe");
         assert_eq!(found["workdir"].as_bytes(), b"w-\xff");
         assert_eq!(found["dummies"].as_bytes(), b"u-\xff.binpb");
@@ -597,7 +599,7 @@ mod tests {
                 b"--descriptor=d",
                 b"--pdk-root=r"
             ]),
-            Err("missing --spice-cards".to_string())
+            Err("missing --spice-card-format".to_string())
         );
         assert_eq!(
             given(&[
@@ -606,9 +608,9 @@ mod tests {
                 b"--magic=m",
                 b"--extraction=o",
                 b"--pdk-manifest=m",
-                b"--spice-cards=s"
+                b"--spice-card-format=s"
             ]),
-            Err("--pdk-manifest cannot be combined with --spice-cards".to_string())
+            Err("--pdk-manifest cannot be combined with --spice-card-format".to_string())
         );
         // The tool's configuration or an rc file of its own path, one of
         // them, whatever names the PDK.
@@ -819,7 +821,7 @@ mod tests {
             b"--magic=m",
             b"--extraction=o.binpb",
             descriptor_arg.as_bytes(),
-            b"--spice-cards=s.binpb",
+            b"--spice-card-format=s.binpb",
             b"--pdk-root=/tmp",
         ]);
         assert_eq!(output.status.code(), Some(1));
@@ -849,8 +851,8 @@ mod tests {
             ("negative", -1e-6),
             ("infinite", f64::INFINITY),
         ] {
-            let cards = dir.join(format!("{name}_spice_cards.binpb"));
-            let given = SpiceCards {
+            let cards = dir.join(format!("{name}_spice_card_format.binpb"));
+            let given = CardFormat {
                 length_unit_m: unit,
                 ..Default::default()
             };
@@ -863,7 +865,7 @@ mod tests {
                     "--extraction=o.binpb",
                 ])
                 .arg(format!("--descriptor={}", descriptor.display()))
-                .arg(format!("--spice-cards={}", cards.display()))
+                .arg(format!("--spice-card-format={}", cards.display()))
                 .arg("--pdk-root=/tmp")
                 .output()
                 .expect("spawn extract_program");

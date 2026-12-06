@@ -43,15 +43,15 @@ _REQUIRED_TOOLS = {
 _CONFIGURED = ["extraction", "lvs", "fill"]
 
 # The kinds whose programs read the PDK's cards' facts, the netlists' unit
-# of length among them (`ledare.toolbox.spice.SpiceCards`,
-# ledare/toolbox/spice/spice_cards.proto), which a SPICE simulator shares:
+# of length among them (`ledare.toolbox.spice.CardFormat`,
+# ledare/toolbox/spice/card_format.proto), which a SPICE simulator shares:
 # the extraction reads Magic's netlist and its passives' sizes by them, and
 # LVS reads the capacitors' sizes and writes the reference netlist by them
 # (decisions/pdks_and_tools.md, "The cards' facts that extraction, LVS and a
 # SPICE simulator share are a toolbox configuration of their own"). A tool
 # takes the file itself, so that a PDK that runs no simulation still
 # extracts and checks its layouts.
-_READS_SPICE_CARDS = ["extraction", "lvs"]
+_READS_SPICE_CARD_FORMAT = ["extraction", "lvs"]
 
 PdkLayoutToolInfo = provider(
     doc = "A configured layout tool (`extraction`, `lvs`, or `fill`) returned by `ledare_layout_tool`.",
@@ -69,7 +69,7 @@ PdkLayoutToolInfo = provider(
         "reference_netlist_mnemonic": "Bazel action mnemonic for the reference netlist action (`kind == \"lvs\"`), or empty string.",
         "reference_netlist_program": "DefaultInfo.files_to_run of the reference netlist executable (`kind == \"lvs\"`), or None.",
         "reference_netlist_progress_message": "Bazel progress message for the reference netlist action (`kind == \"lvs\"`), or empty string.",
-        "spice_cards": "The PDK's compiled cards' facts, a `ledare.toolbox.spice.SpiceCards` `.binpb` File, whose cards and netlists' unit of length this tool's programs read (`kind == \"extraction\"` or `\"lvs\"`), which its actions pass as `--spice-cards`; None for `fill`.",
+        "spice_card_format": "The PDK's compiled cards' facts, a `ledare.toolbox.spice.CardFormat` `.binpb` File, whose cards and netlists' unit of length this tool's programs read (`kind == \"extraction\"` or `\"lvs\"`), which its actions pass as `--spice-card-format`; None for `fill`.",
         "tools": "Dict from external EDA tool name (such as `\"magic\"`, `\"netgen\"`, or `\"klayout\"`) to DefaultInfo.files_to_run in exec configuration.",
     },
 )
@@ -182,15 +182,15 @@ def _ledare_layout_tool_impl(ctx):
             len(ctx.files.config),
         ))
 
-    spice_cards = ctx.file.spice_cards
-    if kind in _READS_SPICE_CARDS and spice_cards == None:
-        fail(("%s: kind %r requires `spice_cards`, the PDK's compiled cards' facts " +
-              "(`<pdk>_spice_cards.binpb`), whose cards and unit of length its programs read") % (
+    spice_card_format = ctx.file.spice_card_format
+    if kind in _READS_SPICE_CARD_FORMAT and spice_card_format == None:
+        fail(("%s: kind %r requires `spice_card_format`, the PDK's compiled cards' facts " +
+              "(`<pdk>_spice_card_format.binpb`), whose cards and unit of length its programs read") % (
             ctx.label,
             kind,
         ))
-    if kind not in _READS_SPICE_CARDS and spice_cards != None:
-        fail("%s: kind %r cannot set `spice_cards`, which only `extraction` and `lvs` read" % (
+    if kind not in _READS_SPICE_CARD_FORMAT and spice_card_format != None:
+        fail("%s: kind %r cannot set `spice_card_format`, which only `extraction` and `lvs` read" % (
             ctx.label,
             kind,
         ))
@@ -211,7 +211,7 @@ def _ledare_layout_tool_impl(ctx):
             reference_netlist_mnemonic = reference_netlist_mnemonic,
             reference_netlist_program = ctx.attr.reference_netlist_program[DefaultInfo].files_to_run if ctx.attr.reference_netlist_program != None else None,
             reference_netlist_progress_message = reference_netlist_progress_message,
-            spice_cards = spice_cards,
+            spice_card_format = spice_card_format,
             tools = tools,
         ),
     ]
@@ -224,7 +224,7 @@ The interface is closed by `kind` (`extraction`, `lvs`, or `fill`), carrying the
 tool's executable (`program`, plus `mirrored_program` for `fill` and
 `reference_netlist_program` for `lvs`), external EDA tool executables (`tools`,
 in exec configuration), PDK files (`files`), tool configuration (`config`), the
-PDK's cards' facts that `extraction` and `lvs` read (`spice_cards`), and action
+PDK's cards' facts that `extraction` and `lvs` read (`spice_card_format`), and action
 metadata.
 """,
     attrs = {
@@ -276,9 +276,9 @@ metadata.
         "reference_netlist_progress_message": attr.string(
             doc = "Bazel progress message for the reference netlist action (`kind = \"lvs\"` only).",
         ),
-        "spice_cards": attr.label(
+        "spice_card_format": attr.label(
             allow_single_file = [".binpb"],
-            doc = "The PDK's compiled cards' facts (`<pdk>_spice_cards.binpb`, a `ledare.toolbox.spice.SpiceCards`), how its devices are written as SPICE cards and the netlists' unit of length, which the programs of `extraction` and `lvs` read: required for those kinds, refused for `fill`. A PDK with a SPICE simulator passes the file that its simulator takes as `spice_cards`.",
+            doc = "The PDK's compiled cards' facts (`<pdk>_spice_card_format.binpb`, a `ledare.toolbox.spice.CardFormat`), how its devices are written as SPICE cards and the netlists' unit of length, which the programs of `extraction` and `lvs` read: required for those kinds, refused for `fill`. A PDK with a SPICE simulator passes the file that its simulator takes as `spice_card_format`.",
         ),
         "tools": attr.string_keyed_label_dict(
             cfg = "exec",

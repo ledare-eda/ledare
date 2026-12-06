@@ -308,14 +308,14 @@ magic_extraction(
     name = "public_magic_extraction",
     testonly = True,
     config = "//pdks/gf180mcuD:gf180mcuD_extraction_binpb",
-    spice_cards = "//pdks/gf180mcuD:gf180mcuD_spice_cards_binpb",
+    spice_card_format = "//pdks/gf180mcuD:gf180mcuD_spice_card_format_binpb",
 )
 
 netgen_lvs(
     name = "public_netgen_lvs",
     testonly = True,
     config = "//pdks/gf180mcuD:gf180mcuD_lvs_binpb",
-    spice_cards = "//pdks/gf180mcuD:gf180mcuD_spice_cards_binpb",
+    spice_card_format = "//pdks/gf180mcuD:gf180mcuD_spice_card_format_binpb",
 )
 
 pdk_fill(

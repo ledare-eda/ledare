@@ -11,27 +11,27 @@ package(
     default_visibility = ["//visibility:public"],
 )
 
-# How a PDK's devices are written as SPICE cards (spice_cards.proto), which a
+# How a PDK's devices are written as SPICE cards (card_format.proto), which a
 # PDK's package gives its layout tools and its ngspice simulator as
-# `<pdk>_spice_cards.txtpb`, compiled to binary (docs/pdks.md, "Layout
+# `<pdk>_spice_card_format.txtpb`, compiled to binary (docs/pdks.md, "Layout
 # tools"; decisions/pdks_and_tools.md, "The cards' facts that extraction,
 # LVS and a SPICE simulator share are a toolbox configuration of their
 # own").
 proto_library(
-    name = "spice_cards_proto",
-    srcs = ["spice_cards.proto"],
+    name = "card_format_proto",
+    srcs = ["card_format.proto"],
 )
 
 buffa_rust_library(
-    name = "spice_cards_rust_proto",
-    proto = ":spice_cards_proto",
+    name = "card_format_rust_proto",
+    proto = ":card_format_proto",
 )
 
 # For the tests' runs of the layout tools' programs as processes, which give
 # them the cards' facts that they are given.
 py_proto_library(
-    name = "spice_cards_py_pb2",
-    deps = [":spice_cards_proto"],
+    name = "card_format_py_pb2",
+    deps = [":card_format_proto"],
 )
 
 license_check(name = "license_query")

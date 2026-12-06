@@ -725,42 +725,44 @@ statements of one unit that could disagree with the simulator's).
 
 **The cards' facts that extraction, LVS and a SPICE simulator share are a
 toolbox configuration of their own (proposals/pdk_packages.md, step 6.3).**
-`ledare.toolbox.spice.SpiceCards` (ledare/toolbox/spice/spice_cards.proto) holds
+`ledare.toolbox.spice.CardFormat` (ledare/toolbox/spice/card_format.proto) holds
 how a PDK's devices are written as SPICE cards: its MOSFETs' form, the netlists'
 unit of length, fingers written as devices, the parameter that counts devices in
 parallel and the parameters that an extracted MOSFET's card may give. Each PDK's
-package states it once, `pdks/<pdk>/<pdk>_spice_cards.txtpb`, compiled to
-`<pdk>_spice_cards.binpb`, which its extraction and LVS tools take
-(`ledare_layout_tool`'s `spice_cards`, `magic_extraction(spice_cards = ...)` and
-`netgen_lvs(spice_cards = ...)`, required of those kinds and refused of `fill`),
-their programs as `--spice-cards`, so that a PDK that runs no simulation still
-extracts and checks its layouts; and which its ngspice simulator takes
-(`ngspice_simulator`), whose compiled configuration is filled from it
-(`ngspice_config`, ledare/toolbox/ngspice/config, which refuses a configuration
-that states any of those fields), so that the deck compiler reads them where it
-did, of `ledare.Simulation`, the same bytes. The simulator's cards' facts are
-the file that `ngspice_config` filled its configuration from, which its facts'
-rule gives the simulator (`<name>_spice_cards`), refusing a `spice_cards` given
-beside it that names another, and a file given beside a configuration that
-states the facts itself, which nothing would hold to it. `ledare_pdk` keeps step
-4.3b's refusal, by the file's identity: a PDK whose simulator and tools take
-different cards' facts is refused, as the extraction reads the netlists that the
-simulator writes by them, and so is a simulator without a file of them, whose
-configuration states them itself, beside tools that take one, rather than taken
-for a PDK without a simulator. A PDK without a simulator names its tools' file
-in its manifest (`PdkManifest.spice_cards`). Only Ledare's own tests give a
-simulator a configuration that states the facts itself, and none beside layout
-tools, so the refusal costs no PDK anything; an action that held such a
-configuration's facts equal to the tools' file would let one state them twice.
-*Rejected:* the extraction and LVS reading the ngspice simulator's
-configuration, as they did (two layout tools would read a simulator's format,
-and a PDK with another SPICE simulator would have to write ngspice's
-configuration for its extraction); the PDK loader, or any framework module,
-linking the message (the framework reads none of its fields since 6.2's typed
-sizes and 6.3's typed cards, and would depend on the toolbox); each tool a copy
-of its own (statements of one unit that could disagree); the facts in the
-extraction's and LVS's configurations (`ExtractionConfig`, `LvsConfig`; two
-statements again, and the simulator's would be a third).
+package states it once, `pdks/<pdk>/<pdk>_spice_card_format.txtpb`, compiled to
+`<pdk>_spice_card_format.binpb`, which its extraction and LVS tools take
+(`ledare_layout_tool`'s `spice_card_format`,
+`magic_extraction(spice_card_format = ...)` and
+`netgen_lvs(spice_card_format = ...)`, required of those kinds and refused of
+`fill`), their programs as `--spice-card-format`, so that a PDK that runs no
+simulation still extracts and checks its layouts; and which its ngspice
+simulator takes (`ngspice_simulator`), whose compiled configuration is filled
+from it (`ngspice_config`, ledare/toolbox/ngspice/config, which refuses a
+configuration that states any of those fields), so that the deck compiler reads
+them where it did, of `ledare.Simulation`, the same bytes. The simulator's
+cards' facts are the file that `ngspice_config` filled its configuration from,
+which its facts' rule gives the simulator (`<name>_spice_card_format`), refusing
+a `spice_card_format` given beside it that names another, and a file given
+beside a configuration that states the facts itself, which nothing would hold to
+it. `ledare_pdk` keeps step 4.3b's refusal, by the file's identity: a PDK whose
+simulator and tools take different cards' facts is refused, as the extraction
+reads the netlists that the simulator writes by them, and so is a simulator
+without a file of them, whose configuration states them itself, beside tools
+that take one, rather than taken for a PDK without a simulator. A PDK without a
+simulator names its tools' file in its manifest
+(`PdkManifest.spice_card_format`). Only Ledare's own tests give a simulator a
+configuration that states the facts itself, and none beside layout tools, so the
+refusal costs no PDK anything; an action that held such a configuration's facts
+equal to the tools' file would let one state them twice. *Rejected:* the
+extraction and LVS reading the ngspice simulator's configuration, as they did
+(two layout tools would read a simulator's format, and a PDK with another SPICE
+simulator would have to write ngspice's configuration for its extraction); the
+PDK loader, or any framework module, linking the message (the framework reads
+none of its fields since 6.2's typed sizes and 6.3's typed cards, and would
+depend on the toolbox); each tool a copy of its own (statements of one unit that
+could disagree); the facts in the extraction's and LVS's configurations
+(`ExtractionConfig`, `LvsConfig`; two statements again, and the simulator's
+would be a third).
 
 **What Ledare's planning reads of a simulator is `SimulatorFacts`, which the
 simulator's package writes from its configuration (proposals/pdk_packages.md,

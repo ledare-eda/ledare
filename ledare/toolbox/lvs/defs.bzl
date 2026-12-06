@@ -10,7 +10,7 @@ visibility("public")
 def netgen_lvs(
         name,
         config,
-        spice_cards,
+        spice_card_format,
         files = [],
         program = Label("//ledare/toolbox/lvs:lvs_program"),
         reference_netlist_program = Label("//ledare/toolbox/lvs:reference_netlist"),
@@ -24,11 +24,11 @@ def netgen_lvs(
         `ledare.toolbox.lvs.LvsConfig` (`//ledare/toolbox/lvs:config.proto`),
         whose paths are relative to the PDK's root: Magic's rc file and
         netgen's setup Tcl file.
-      spice_cards: The PDK's compiled cards' facts
-        (`<pdk>_spice_cards.binpb`, `ledare.toolbox.spice.SpiceCards`), by
+      spice_card_format: The PDK's compiled cards' facts
+        (`<pdk>_spice_card_format.binpb`, `ledare.toolbox.spice.CardFormat`), by
         which LVS writes its reference netlist's cards and reads the
         capacitors' sizes: the file that the PDK's SPICE simulator, if it has
-        one, takes as `spice_cards`.
+        one, takes as `spice_card_format`.
       files: The PDK's files that the tool reads, by label, never a copy.
       program: The LVS comparison program.
       reference_netlist_program: The reference netlist writing program.
@@ -46,7 +46,7 @@ def netgen_lvs(
         },
         files = files,
         config = [config],
-        spice_cards = spice_cards,
+        spice_card_format = spice_card_format,
         mnemonic = "LedareLvs",
         progress_message = "Comparing the layout of %{label} with its schematic",
         reference_netlist_mnemonic = "LedareReferenceNetlist",

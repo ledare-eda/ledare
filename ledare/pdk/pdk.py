@@ -357,16 +357,18 @@ def cell_devices_path(pdk: Pdk) -> Path:
     return _resolve_manifest_path(manifest, manifest.cell_devices, "cell_devices")
 
 
-def spice_cards_path(pdk: Pdk) -> Path:
-    """The PDK's compiled cards' facts (`<pdk>_spice_cards.binpb`, a
-    `ledare.toolbox.spice.SpiceCards`), how its devices are written as SPICE
+def spice_card_format_path(pdk: Pdk) -> Path:
+    """The PDK's compiled cards' facts (`<pdk>_spice_card_format.binpb`, a
+    `ledare.toolbox.spice.CardFormat`), how its devices are written as SPICE
     cards and the netlists' unit of length, which its extraction and LVS
-    tools take (`--spice-cards`), as tests run their programs in process.
+    tools take (`--spice-card-format`), as tests run their programs in process.
 
     For framework code only: block code must not read files.
     """
     manifest = manifest_of(pdk)
-    return _resolve_manifest_path(manifest, manifest.spice_cards, "spice_cards")
+    return _resolve_manifest_path(
+        manifest, manifest.spice_card_format, "spice_card_format"
+    )
 
 
 def simulator_facts_of(pdk: Pdk) -> simulator_facts_pb2.SimulatorFacts:

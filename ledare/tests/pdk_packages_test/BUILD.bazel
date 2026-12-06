@@ -3515,7 +3515,7 @@ pdk_layout_tools_agreement_test(
         "@sky130//:sky130A_magic_extraction",
         "@sky130//:sky130A_netgen",
     ],
-    expected_spice_cards = "//pdks/sky130A:sky130A_spice_cards_binpb",
+    expected_spice_card_format = "//pdks/sky130A:sky130A_spice_card_format_binpb",
     target_under_test = "//pdks/sky130A",
 )
 
@@ -3540,7 +3540,7 @@ pdk_layout_tools_agreement_test(
         "@gf180mcu//:gf180mcuD_magic_extraction",
         "@gf180mcu//:gf180mcuD_netgen",
     ],
-    expected_spice_cards = "//pdks/gf180mcuD:gf180mcuD_spice_cards_binpb",
+    expected_spice_card_format = "//pdks/gf180mcuD:gf180mcuD_spice_card_format_binpb",
     target_under_test = "//pdks/gf180mcuD",
 )
 
@@ -3571,7 +3571,7 @@ ledare_layout_tool(
     kind = "extraction",
     mnemonic = "FixtureExtract",
     program = ":fixture_extract_bin",
-    spice_cards = "//pdks/sky130A:sky130A_spice_cards_binpb",
+    spice_card_format = "//pdks/sky130A:sky130A_spice_card_format_binpb",
     tags = ["manual"],
     tools = {"magic": ":fixture_magic_bin"},
 )
@@ -3585,7 +3585,7 @@ ledare_layout_tool(
     program = ":fixture_lvs_bin",
     reference_netlist_mnemonic = "FixtureReferenceNetlist",
     reference_netlist_program = ":fixture_reference_netlist_bin",
-    spice_cards = "//pdks/sky130A:sky130A_spice_cards_binpb",
+    spice_card_format = "//pdks/sky130A:sky130A_spice_card_format_binpb",
     tags = ["manual"],
     tools = {
         "magic": ":fixture_magic_bin",
@@ -3610,7 +3610,7 @@ ledare_layout_tool(
 )
 
 # A PDK of custom layout tools and no simulator: its extraction and LVS take
-# the PDK's cards' facts themselves (`spice_cards` on each tool), so that it
+# the PDK's cards' facts themselves (`spice_card_format` on each tool), so that it
 # analyzes and declares their actions (the action tests below).
 ledare_pdk(
     name = "custom_layout_tools_pdk",
@@ -3705,7 +3705,7 @@ layout_tool_action_test(
     name = "custom_lvs_action_wired_test",
     expected_file_flags = {
         "--config": "child.bench",
-        "--spice-cards": "//pdks/sky130A:sky130A_spice_cards_binpb",
+        "--spice-card-format": "//pdks/sky130A:sky130A_spice_card_format_binpb",
     },
     expected_inputs = [
         "child.bench",
@@ -3724,7 +3724,7 @@ layout_tool_action_test(
 layout_tool_action_test(
     name = "custom_reference_netlist_action_wired_test",
     expected_file_flags = {
-        "--spice-cards": "//pdks/sky130A:sky130A_spice_cards_binpb",
+        "--spice-card-format": "//pdks/sky130A:sky130A_spice_card_format_binpb",
     },
     expected_program = ":fixture_reference_netlist_bin",
     mnemonic = "FixtureReferenceNetlist",
@@ -3737,7 +3737,7 @@ layout_tool_action_test(
     name = "custom_extraction_action_wired_test",
     expected_file_flags = {
         "--config": "child.bench",
-        "--spice-cards": "//pdks/sky130A:sky130A_spice_cards_binpb",
+        "--spice-card-format": "//pdks/sky130A:sky130A_spice_card_format_binpb",
     },
     expected_inputs = [
         "child.bench",
@@ -3955,7 +3955,7 @@ fails_to_build_test(
 # themselves, so that a PDK without a simulator extracts and checks its
 # layouts (`custom_layout_tools_pdk` names none); fill reads none of it.
 ledare_layout_tool(
-    name = "extraction_without_spice_cards",
+    name = "extraction_without_spice_card_format",
     config = ["child.bench"],
     kind = "extraction",
     mnemonic = "FixtureExtract",
@@ -3965,13 +3965,13 @@ ledare_layout_tool(
 )
 
 fails_to_build_test(
-    name = "layout_tool_extraction_without_spice_cards_refused_test",
-    message = "kind \"extraction\" requires `spice_cards`, the PDK's compiled cards' facts",
-    target_under_test = ":extraction_without_spice_cards",
+    name = "layout_tool_extraction_without_spice_card_format_refused_test",
+    message = "kind \"extraction\" requires `spice_card_format`, the PDK's compiled cards' facts",
+    target_under_test = ":extraction_without_spice_card_format",
 )
 
 ledare_layout_tool(
-    name = "lvs_without_spice_cards",
+    name = "lvs_without_spice_card_format",
     config = ["child.bench"],
     kind = "lvs",
     mnemonic = "FixtureLvs",
@@ -3986,20 +3986,20 @@ ledare_layout_tool(
 )
 
 fails_to_build_test(
-    name = "layout_tool_lvs_without_spice_cards_refused_test",
-    message = "kind \"lvs\" requires `spice_cards`, the PDK's compiled cards' facts",
-    target_under_test = ":lvs_without_spice_cards",
+    name = "layout_tool_lvs_without_spice_card_format_refused_test",
+    message = "kind \"lvs\" requires `spice_card_format`, the PDK's compiled cards' facts",
+    target_under_test = ":lvs_without_spice_card_format",
 )
 
 ledare_layout_tool(
-    name = "fill_with_spice_cards",
+    name = "fill_with_spice_card_format",
     config = ["child.bench"],
     kind = "fill",
     mirrored_mnemonic = "FixtureFillMirrored",
     mirrored_program = ":fixture_fill_mirrored_bin",
     mnemonic = "FixtureFill",
     program = ":fixture_fill_bin",
-    spice_cards = "//pdks/sky130A:sky130A_spice_cards_binpb",
+    spice_card_format = "//pdks/sky130A:sky130A_spice_card_format_binpb",
     tags = ["manual"],
     tools = {
         "klayout": ":fixture_klayout_bin",
@@ -4008,45 +4008,45 @@ ledare_layout_tool(
 )
 
 fails_to_build_test(
-    name = "layout_tool_fill_with_spice_cards_refused_test",
-    message = "kind \"fill\" cannot set `spice_cards`, which only `extraction` and `lvs` read",
-    target_under_test = ":fill_with_spice_cards",
+    name = "layout_tool_fill_with_spice_card_format_refused_test",
+    message = "kind \"fill\" cannot set `spice_card_format`, which only `extraction` and `lvs` read",
+    target_under_test = ":fill_with_spice_card_format",
 )
 
 # A PDK's simulator and its layout tools take one file of the cards' facts, as
 # the extraction reads the netlists that the simulator writes in its unit of
 # length: another PDK's, here, is refused.
 ledare_layout_tool(
-    name = "other_spice_cards_extraction_tool",
+    name = "other_spice_card_format_extraction_tool",
     config = ["child.bench"],
     kind = "extraction",
     mnemonic = "FixtureExtract",
     program = ":fixture_extract_bin",
-    spice_cards = "//pdks/gf180mcuD:gf180mcuD_spice_cards_binpb",
+    spice_card_format = "//pdks/gf180mcuD:gf180mcuD_spice_card_format_binpb",
     tags = ["manual"],
     tools = {"magic": ":fixture_magic_bin"},
 )
 
 ledare_pdk(
-    name = "other_spice_cards_pdk",
+    name = "other_spice_card_format_pdk",
     descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
-    extraction = ":other_spice_cards_extraction_tool",
+    extraction = ":other_spice_card_format_extraction_tool",
     pdk_name = "sky130A",
     simulator = "//pdks/sky130A:ngspice",
     tags = ["manual"],
 )
 
 fails_to_build_test(
-    name = "pdk_tools_other_spice_cards_refused_test",
-    message = "`extraction` (@@//ledare/tests/pdk_packages_test:other_spice_cards_extraction_tool) takes pdks/gf180mcuD/gf180mcuD_spice_cards.binpb as its `spice_cards`, where the PDK's simulator and its other tools take pdks/sky130A/sky130A_spice_cards.binpb",
-    target_under_test = ":other_spice_cards_pdk",
+    name = "pdk_tools_other_spice_card_format_refused_test",
+    message = "`extraction` (@@//ledare/tests/pdk_packages_test:other_spice_card_format_extraction_tool) takes pdks/gf180mcuD/gf180mcuD_spice_card_format.binpb as its `spice_card_format`, where the PDK's simulator and its other tools take pdks/sky130A/sky130A_spice_card_format.binpb",
+    target_under_test = ":other_spice_card_format_pdk",
 )
 
-# An ngspice simulator given no `spice_cards` takes those that
+# An ngspice simulator given no `spice_card_format` takes those that
 # `ngspice_config` filled its configuration from, sky130A's here, rather
 # than the PDK's tools': another PDK's tool is refused as before.
 ngspice_simulator(
-    name = "derived_spice_cards_ngspice",
+    name = "derived_spice_card_format_ngspice",
     cell_devices = "//pdks/sky130A:sky130A_cell_devices_binpb",
     config = "//pdks/sky130A:sky130A_simulation_binpb",
     mismatch_models = "//pdks/sky130A:sky130A_mismatch_models",
@@ -4055,25 +4055,25 @@ ngspice_simulator(
 )
 
 ledare_pdk(
-    name = "derived_spice_cards_pdk",
+    name = "derived_spice_card_format_pdk",
     descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
-    extraction = ":other_spice_cards_extraction_tool",
+    extraction = ":other_spice_card_format_extraction_tool",
     pdk_name = "sky130A",
-    simulator = ":derived_spice_cards_ngspice",
+    simulator = ":derived_spice_card_format_ngspice",
     tags = ["manual"],
 )
 
 fails_to_build_test(
-    name = "pdk_derived_spice_cards_refused_test",
-    message = "`extraction` (@@//ledare/tests/pdk_packages_test:other_spice_cards_extraction_tool) takes pdks/gf180mcuD/gf180mcuD_spice_cards.binpb as its `spice_cards`, where the PDK's simulator and its other tools take pdks/sky130A/sky130A_spice_cards.binpb",
-    target_under_test = ":derived_spice_cards_pdk",
+    name = "pdk_derived_spice_card_format_refused_test",
+    message = "`extraction` (@@//ledare/tests/pdk_packages_test:other_spice_card_format_extraction_tool) takes pdks/gf180mcuD/gf180mcuD_spice_card_format.binpb as its `spice_card_format`, where the PDK's simulator and its other tools take pdks/sky130A/sky130A_spice_card_format.binpb",
+    target_under_test = ":derived_spice_card_format_pdk",
 )
 
 # A simulator whose configuration states the cards' facts itself, beside a
 # layout tool that takes a file of them: refused, as nothing would hold the
 # two to each other.
 ngspice_simulator(
-    name = "stated_spice_cards_ngspice",
+    name = "stated_spice_card_format_ngspice",
     cell_devices = "//pdks/sky130A:sky130A_cell_devices_binpb",
     config = "simulation.txtpb",
     mismatch_models = "//pdks/sky130A:sky130A_mismatch_models",
@@ -4082,18 +4082,18 @@ ngspice_simulator(
 )
 
 ledare_pdk(
-    name = "stated_spice_cards_pdk",
+    name = "stated_spice_card_format_pdk",
     descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
-    extraction = ":other_spice_cards_extraction_tool",
+    extraction = ":other_spice_card_format_extraction_tool",
     pdk_name = "sky130A",
-    simulator = ":stated_spice_cards_ngspice",
+    simulator = ":stated_spice_card_format_ngspice",
     tags = ["manual"],
 )
 
 fails_to_build_test(
-    name = "pdk_stated_spice_cards_refused_test",
-    message = "the PDK's simulator (@@//ledare/tests/pdk_packages_test:stated_spice_cards_ngspice) takes no file of the cards' facts, its configuration stating them itself, where `extraction` (@@//ledare/tests/pdk_packages_test:other_spice_cards_extraction_tool) takes pdks/gf180mcuD/gf180mcuD_spice_cards.binpb",
-    target_under_test = ":stated_spice_cards_pdk",
+    name = "pdk_stated_spice_card_format_refused_test",
+    message = "the PDK's simulator (@@//ledare/tests/pdk_packages_test:stated_spice_card_format_ngspice) takes no file of the cards' facts, its configuration stating them itself, where `extraction` (@@//ledare/tests/pdk_packages_test:other_spice_card_format_extraction_tool) takes pdks/gf180mcuD/gf180mcuD_spice_card_format.binpb",
+    target_under_test = ":stated_spice_card_format_pdk",
 )
 
 # Intrinsic `ledare_layout_tool` validation refusals.
@@ -4103,7 +4103,7 @@ ledare_layout_tool(
     mirrored_program = ":fixture_fill_mirrored_bin",
     mnemonic = "LedareExtract",
     program = ":fixture_extract_bin",
-    spice_cards = "//pdks/sky130A:sky130A_spice_cards_binpb",
+    spice_card_format = "//pdks/sky130A:sky130A_spice_card_format_binpb",
     tags = ["manual"],
     tools = {"magic": ":fixture_magic_bin"},
 )
@@ -4119,7 +4119,7 @@ ledare_layout_tool(
     kind = "extraction",
     mnemonic = "LedareExtract",
     program = ":fixture_extract_bin",
-    spice_cards = "//pdks/sky130A:sky130A_spice_cards_binpb",
+    spice_card_format = "//pdks/sky130A:sky130A_spice_card_format_binpb",
     tags = ["manual"],
 )
 
@@ -4134,7 +4134,7 @@ ledare_layout_tool(
     kind = "extraction",
     mnemonic = "LedareExtract",
     program = ":fixture_extract_bin",
-    spice_cards = "//pdks/sky130A:sky130A_spice_cards_binpb",
+    spice_card_format = "//pdks/sky130A:sky130A_spice_card_format_binpb",
     tags = ["manual"],
     tools = {
         "magic": ":fixture_magic_bin",
@@ -4154,7 +4154,7 @@ ledare_layout_tool(
     kind = "extraction",
     mnemonic = "LedareExtract",
     program = ":fixture_extract_bin",
-    spice_cards = "//pdks/sky130A:sky130A_spice_cards_binpb",
+    spice_card_format = "//pdks/sky130A:sky130A_spice_card_format_binpb",
     tags = ["manual"],
     tools = {"magic": ":fixture_magic_bin"},
 )
@@ -4174,7 +4174,7 @@ ledare_layout_tool(
     kind = "extraction",
     mnemonic = "LedareExtract",
     program = ":fixture_extract_bin",
-    spice_cards = "//pdks/sky130A:sky130A_spice_cards_binpb",
+    spice_card_format = "//pdks/sky130A:sky130A_spice_card_format_binpb",
     tags = ["manual"],
     tools = {"magic": ":fixture_magic_bin"},
 )
@@ -4193,7 +4193,7 @@ ledare_layout_tool(
     program = ":fixture_lvs_bin",
     reference_netlist_mnemonic = "LedareReferenceNetlist",
     reference_netlist_program = ":fixture_reference_netlist_bin",
-    spice_cards = "//pdks/sky130A:sky130A_spice_cards_binpb",
+    spice_card_format = "//pdks/sky130A:sky130A_spice_card_format_binpb",
     tags = ["manual"],
     tools = {"magic": ":fixture_magic_bin"},
 )
@@ -4211,7 +4211,7 @@ ledare_layout_tool(
     mnemonic = "LedareLvs",
     program = ":fixture_lvs_bin",
     reference_netlist_mnemonic = "LedareReferenceNetlist",
-    spice_cards = "//pdks/sky130A:sky130A_spice_cards_binpb",
+    spice_card_format = "//pdks/sky130A:sky130A_spice_card_format_binpb",
     tags = ["manual"],
     tools = {
         "magic": ":fixture_magic_bin",
@@ -4232,7 +4232,7 @@ ledare_layout_tool(
     mnemonic = "LedareLvs",
     program = ":fixture_lvs_bin",
     reference_netlist_program = ":fixture_reference_netlist_bin",
-    spice_cards = "//pdks/sky130A:sky130A_spice_cards_binpb",
+    spice_card_format = "//pdks/sky130A:sky130A_spice_card_format_binpb",
     tags = ["manual"],
     tools = {
         "magic": ":fixture_magic_bin",
@@ -4253,7 +4253,7 @@ ledare_layout_tool(
     mnemonic = "LedareExtract",
     program = ":fixture_extract_bin",
     reference_netlist_program = ":fixture_reference_netlist_bin",
-    spice_cards = "//pdks/sky130A:sky130A_spice_cards_binpb",
+    spice_card_format = "//pdks/sky130A:sky130A_spice_card_format_binpb",
     tags = ["manual"],
     tools = {"magic": ":fixture_magic_bin"},
 )
@@ -4272,7 +4272,7 @@ ledare_layout_tool(
     program = ":fixture_lvs_bin",
     reference_netlist_mnemonic = "LedareReferenceNetlist",
     reference_netlist_program = ":fixture_reference_netlist_bin",
-    spice_cards = "//pdks/sky130A:sky130A_spice_cards_binpb",
+    spice_card_format = "//pdks/sky130A:sky130A_spice_card_format_binpb",
     tags = ["manual"],
     tools = {
         "magic": ":fixture_magic_bin",
@@ -4297,7 +4297,7 @@ ledare_layout_tool(
     program = ":fixture_lvs_bin",
     reference_netlist_mnemonic = "LedareReferenceNetlist",
     reference_netlist_program = ":fixture_reference_netlist_bin",
-    spice_cards = "//pdks/sky130A:sky130A_spice_cards_binpb",
+    spice_card_format = "//pdks/sky130A:sky130A_spice_card_format_binpb",
     tags = ["manual"],
     tools = {
         "magic": ":fixture_magic_bin",
@@ -4421,7 +4421,7 @@ ledare_layout_tool(
     kind = "extraction",
     mnemonic = "LedareExtract",
     program = ":fixture_extract_bin",
-    spice_cards = "//pdks/sky130A:sky130A_spice_cards_binpb",
+    spice_card_format = "//pdks/sky130A:sky130A_spice_card_format_binpb",
     tags = ["manual"],
     tools = {"magic": ":non_executable_tool_target"},
 )
@@ -4439,7 +4439,7 @@ ledare_layout_tool(
     kind = "extraction",
     mnemonic = "LedareExtract",
     program = ":fixture_extract_bin",
-    spice_cards = "//pdks/sky130A:sky130A_spice_cards_binpb",
+    spice_card_format = "//pdks/sky130A:sky130A_spice_card_format_binpb",
     tags = ["manual"],
     tools = {"magic": ":fixture_magic_bin"},
 )

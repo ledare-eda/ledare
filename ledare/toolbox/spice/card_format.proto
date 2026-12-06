@@ -5,9 +5,9 @@
 // its layout tools and its SPICE simulator read and write share: the
 // extraction reads Magic's netlist by them, LVS writes its reference netlist
 // and compares sizes by them, and the ngspice simulator writes its decks by
-// them. One textproto per PDK variant, `pdks/<pdk>/<pdk>_spice_cards.txtpb`,
+// them. One textproto per PDK variant, `pdks/<pdk>/<pdk>_spice_card_format.txtpb`,
 // compiled to the binary that the PDK's layout tools take
-// (`ledare_layout_tool(spice_cards = ...)`), and from which the ngspice
+// (`ledare_layout_tool(spice_card_format = ...)`), and from which the ngspice
 // simulator's macro fills its compiled configuration (`ngspice_config`,
 // ledare/toolbox/ngspice/config), so that each fact is stated once
 // (decisions/pdks_and_tools.md, "The cards' facts that extraction, LVS and a
@@ -21,7 +21,7 @@ syntax = "proto3";
 
 package ledare.toolbox.spice;
 
-message SpiceCards {
+message CardFormat {
   enum MosfetForm {
     MOSFET_FORM_UNSPECIFIED = 0;
     // Cells are subcircuits, instantiated as X devices.

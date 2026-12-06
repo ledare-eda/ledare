@@ -200,10 +200,10 @@ impl LoadedManifest {
     }
 
     /// Resolves the PDK's compiled cards' facts `.binpb`
-    /// (`ledare.toolbox.spice.SpiceCards`), which its extraction and LVS
+    /// (`ledare.toolbox.spice.CardFormat`), which its extraction and LVS
     /// tools and its SPICE simulator take.
-    pub fn spice_cards_path(&self) -> Result<PathBuf, Error> {
-        self.resolve(&self.manifest.spice_cards, "spice_cards")
+    pub fn spice_card_format_path(&self) -> Result<PathBuf, Error> {
+        self.resolve(&self.manifest.spice_card_format, "spice_card_format")
     }
 }
 

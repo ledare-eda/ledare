@@ -56,7 +56,7 @@ def extract_parasitics(
     arguments = [
         "--gds={gds}",
         "--descriptor={descriptor}",
-        "--spice-cards={spice_cards}",
+        "--spice-card-format={spice_card_format}",
         "--pdk-root={pdk_root}",
         "--magic={magic}",
         "--workdir={workdir}",
@@ -65,7 +65,7 @@ def extract_parasitics(
     inputs: dict[str, bytes | Path] = {
         "gds": gds,
         "descriptor": pdk.descriptor.SerializeToString(),
-        "spice_cards": pdk_lib.spice_cards_path(pdk),
+        "spice_card_format": pdk_lib.spice_card_format_path(pdk),
         "pdk_root": pdk_lib.root(pdk),
         "magic": magic,
         "workdir": workdir,

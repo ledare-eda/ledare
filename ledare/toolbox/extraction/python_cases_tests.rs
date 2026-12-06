@@ -14,13 +14,13 @@ use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 
 use buffa::Message;
+use card_format_rust_proto::ledare::toolbox::spice::CardFormat;
 use magic_netlist::Spice;
 use pdk_rust_proto::ledare::Pdk;
 use python_cases_rust_proto::ledare::toolbox::extraction::{
     Netlist, PythonCases, Raised as Recorded,
 };
 use sha2::{Digest, Sha256};
-use spice_cards_rust_proto::ledare::toolbox::spice::SpiceCards;
 
 use crate::diffusions::{self, Failure, Shapes};
 use crate::flat::{self, FillLayers};
@@ -48,9 +48,9 @@ fn descriptor(name: &str) -> Pdk {
 }
 
 /// The cards' facts of the PDK `name`.
-fn simulation(name: &str) -> SpiceCards {
-    let variable = format!("{}_SPICE_CARDS", name.to_uppercase());
-    SpiceCards::decode_from_slice(&runfile(&variable)).expect("the cards' facts decode")
+fn simulation(name: &str) -> CardFormat {
+    let variable = format!("{}_SPICE_CARD_FORMAT", name.to_uppercase());
+    CardFormat::decode_from_slice(&runfile(&variable)).expect("the cards' facts decode")
 }
 
 /// `netlist` parsed as the extraction parsed it.

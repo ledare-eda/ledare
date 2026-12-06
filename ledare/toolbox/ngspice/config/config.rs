@@ -3,7 +3,7 @@
 
 //! The ngspice simulator's compiled configuration (ledare/pdk/simulation.proto,
 //! `Simulation`), filled from the PDK's cards' facts
-//! (ledare/toolbox/spice/spice_cards.proto, `SpiceCards`), which its layout
+//! (ledare/toolbox/spice/card_format.proto, `CardFormat`), which its layout
 //! tools take too, so that each fact is stated once, in the cards' facts
 //! (decisions/pdks_and_tools.md, "The cards' facts that extraction, LVS and a
 //! SPICE simulator share are a toolbox configuration of their own"): the
@@ -14,8 +14,8 @@
 //! writes its reference netlist with the deck compiler's writer (`of_cards`).
 
 use buffa::EnumValue;
+use card_format_rust_proto::ledare::toolbox::spice::{CardFormat, card_format};
 use simulation_rust_proto::ledare::{Simulation, simulation};
-use spice_cards_rust_proto::ledare::toolbox::spice::{SpiceCards, spice_cards};
 
 #[cfg(test)]
 #[path = "config_tests.rs"]
@@ -31,15 +31,15 @@ const FILLED: [&str; 5] = [
 ];
 
 /// `cards`' form of a MOSFET's card, as the configuration's enum states it.
-fn form(cards: &SpiceCards) -> EnumValue<simulation::MosfetForm> {
+fn form(cards: &CardFormat) -> EnumValue<simulation::MosfetForm> {
     match cards.mosfet_form {
-        EnumValue::Known(spice_cards::MosfetForm::SUBCIRCUIT) => {
+        EnumValue::Known(card_format::MosfetForm::SUBCIRCUIT) => {
             EnumValue::Known(simulation::MosfetForm::SUBCIRCUIT)
         }
-        EnumValue::Known(spice_cards::MosfetForm::MODEL) => {
+        EnumValue::Known(card_format::MosfetForm::MODEL) => {
             EnumValue::Known(simulation::MosfetForm::MODEL)
         }
-        EnumValue::Known(spice_cards::MosfetForm::MOSFET_FORM_UNSPECIFIED) => {
+        EnumValue::Known(card_format::MosfetForm::MOSFET_FORM_UNSPECIFIED) => {
             EnumValue::Known(simulation::MosfetForm::MOSFET_FORM_UNSPECIFIED)
         }
         EnumValue::Unknown(value) => EnumValue::Unknown(value),
@@ -69,12 +69,12 @@ fn stated(simulation: &Simulation) -> Vec<&'static str> {
 ///
 /// Where `simulation` states a field that the cards' facts fill, which would
 /// then be stated twice.
-pub fn filled(mut simulation: Simulation, cards: &SpiceCards) -> Result<Simulation, String> {
+pub fn filled(mut simulation: Simulation, cards: &CardFormat) -> Result<Simulation, String> {
     let twice = stated(&simulation);
     if !twice.is_empty() {
         return Err(format!(
             "the configuration states {}, which the PDK's cards' facts state \
-             (ledare/toolbox/spice/spice_cards.proto)",
+             (ledare/toolbox/spice/card_format.proto)",
             twice.join(", ")
         ));
     }
@@ -90,6 +90,6 @@ pub fn filled(mut simulation: Simulation, cards: &SpiceCards) -> Result<Simulati
 /// writes the cards of a schematic's subcircuits, as LVS writes its
 /// reference netlist (ledare/toolbox/lvs/reference_netlist.rs).
 #[must_use]
-pub fn of_cards(cards: &SpiceCards) -> Simulation {
+pub fn of_cards(cards: &CardFormat) -> Simulation {
     filled(Simulation::default(), cards).expect("a configuration of none of the cards' facts")
 }

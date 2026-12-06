@@ -10,11 +10,11 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
+use card_format_rust_proto::ledare::toolbox::spice::CardFormat;
 use circuit::devices;
 use magic_netlist::{Card as Parsed, Spice};
 use net_names::{Card, Raised};
 use pdk_rust_proto::ledare::Pdk;
-use spice_cards_rust_proto::ledare::toolbox::spice::SpiceCards;
 
 /// `line`'s words, as Python's `str.split()` parts them: at runs of
 /// whitespace, none empty.
@@ -457,7 +457,7 @@ pub fn plate_points(
     res_ext: &str,
     um_per_unit: f64,
     pdk: &Pdk,
-    cards: &SpiceCards,
+    cards: &CardFormat,
 ) -> Result<HashMap<String, (i64, i64)>, Raised> {
     let geometry = capacitor_cells(pdk);
     let unit = cards.length_unit_m;

@@ -7,7 +7,7 @@ load("//ledare:language_versions.bzl", "RUST_EDITION")
 load("//LICENSES:lint.bzl", "license_check")
 
 # The ngspice simulator's compiled configuration, filled from the PDK's
-# cards' facts (ledare/toolbox/spice/spice_cards.proto), which its layout
+# cards' facts (ledare/toolbox/spice/card_format.proto), which its layout
 # tools take too, so that each fact is stated once (config.rs, config.bzl;
 # decisions/pdks_and_tools.md, "The cards' facts that extraction, LVS and a
 # SPICE simulator share are a toolbox configuration of their own").
@@ -34,7 +34,7 @@ rust_library(
     ],
     deps = [
         "//ledare/pdk:simulation_rust_proto",
-        "//ledare/toolbox/spice:spice_cards_rust_proto",
+        "//ledare/toolbox/spice:card_format_rust_proto",
         "@crates//:buffa",
     ],
 )
@@ -60,7 +60,7 @@ rust_binary(
         ":config",
         "//ledare:build_decode_rust",
         "//ledare/pdk:simulation_rust_proto",
-        "//ledare/toolbox/spice:spice_cards_rust_proto",
+        "//ledare/toolbox/spice:card_format_rust_proto",
         "@crates//:buffa",
     ],
 )

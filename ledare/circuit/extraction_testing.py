@@ -19,14 +19,14 @@ from pathlib import Path
 
 from ledare.circuit import _extraction_testing, extraction_pb2
 from ledare.pdk import pdk as pdk_lib
-from ledare.toolbox.spice import spice_cards_pb2
+from ledare.toolbox.spice import card_format_pb2
 
 
 def _mosfet_parameters(pdk: pdk_lib.Pdk) -> list[str]:
     """The parameters that an extracted netlist may give a MOSFET on `pdk`,
     of its cards' facts (its manifest's)."""
-    cards = spice_cards_pb2.SpiceCards.FromString(
-        pdk_lib.spice_cards_path(pdk).read_bytes()
+    cards = card_format_pb2.CardFormat.FromString(
+        pdk_lib.spice_card_format_path(pdk).read_bytes()
     )
     return list(cards.mosfet_parameters)
 

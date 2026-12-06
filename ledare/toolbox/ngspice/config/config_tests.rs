@@ -3,9 +3,9 @@
 
 use super::*;
 
-fn cards() -> SpiceCards {
-    SpiceCards {
-        mosfet_form: EnumValue::Known(spice_cards::MosfetForm::SUBCIRCUIT),
+fn cards() -> CardFormat {
+    CardFormat {
+        mosfet_form: EnumValue::Known(card_format::MosfetForm::SUBCIRCUIT),
         length_unit_m: 1e-6,
         fingers_as_devices: true,
         mosfet_parallel_param: "mult".to_string(),
@@ -48,7 +48,7 @@ fn a_configuration_that_states_a_cards_fact_is_refused() {
         filled(given, &cards()),
         Err(
             "the configuration states length_unit_m, mosfet_parameters, which the PDK's \
-             cards' facts state (ledare/toolbox/spice/spice_cards.proto)"
+             cards' facts state (ledare/toolbox/spice/card_format.proto)"
                 .to_string()
         )
     );

@@ -79,10 +79,10 @@ message PdkManifest {
 
   // The PDK's compiled cards' facts `.binpb`, how its devices are written as
   // SPICE cards and the netlists' unit of length, which its extraction and
-  // LVS tools and its SPICE simulator take (`PdkInfo.simulator.spice_cards`,
-  // the layout tools' `spice_cards`; ledare/toolbox/spice/spice_cards.proto),
+  // LVS tools and its SPICE simulator take (`PdkInfo.simulator.spice_card_format`,
+  // the layout tools' `spice_card_format`; ledare/toolbox/spice/card_format.proto),
   // or empty if it names none.
-  string spice_cards = 15;
+  string spice_card_format = 15;
 }
 
 // A test-only map from PDK short name to its `RLOCATION_PATH` manifest's

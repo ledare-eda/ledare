@@ -15,9 +15,9 @@ NgspiceConfigInfo = provider(
     doc = """An ngspice simulator's compiled configuration, as `ngspice_config`
 fills it, with the cards' facts that it was filled from.""",
     fields = {
-        "spice_cards": """The File of the cards' facts, a binary
-`ledare.toolbox.spice.SpiceCards`, which the simulator's macro holds its
-`spice_cards` to.""",
+        "spice_card_format": """The File of the cards' facts, a binary
+`ledare.toolbox.spice.CardFormat`, which the simulator's macro holds its
+`spice_card_format` to.""",
     },
 )
 
@@ -33,13 +33,13 @@ def _ngspice_config_impl(ctx):
             descriptor_sets = ctx.attr._simulation_proto[ProtoInfo].transitive_descriptor_sets,
         )
         simulation = compiled
-    cards = ctx.file.spice_cards
+    cards = ctx.file.spice_card_format
     out = ctx.outputs.out
     ctx.actions.run(
         executable = ctx.executable._tool,
         arguments = [
             "--simulation=" + simulation.path,
-            "--spice-cards=" + cards.path,
+            "--spice-card-format=" + cards.path,
             "--out=" + out.path,
         ],
         inputs = [simulation, cards],
@@ -49,19 +49,19 @@ def _ngspice_config_impl(ctx):
     )
     return [
         DefaultInfo(files = depset([out]), runfiles = ctx.runfiles(files = [out])),
-        NgspiceConfigInfo(spice_cards = cards),
+        NgspiceConfigInfo(spice_card_format = cards),
     ]
 
 # `out`, the ngspice simulator's compiled configuration (`ledare.Simulation`,
 # ledare/pdk/simulation.proto): `src`, the PDK's configuration of its own
 # (`.txtpb` or `.binpb`), which states none of the cards' facts, filled from
-# `spice_cards`, the PDK's cards' facts (`ledare.toolbox.spice.SpiceCards`,
+# `spice_card_format`, the PDK's cards' facts (`ledare.toolbox.spice.CardFormat`,
 # compiled), which its layout tools take.
 ngspice_config = rule(
     implementation = _ngspice_config_impl,
     attrs = {
         "out": attr.output(mandatory = True),
-        "spice_cards": attr.label(
+        "spice_card_format": attr.label(
             allow_single_file = [".binpb"],
             mandatory = True,
         ),

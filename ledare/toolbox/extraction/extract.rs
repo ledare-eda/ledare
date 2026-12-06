@@ -20,13 +20,13 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
+use card_format_rust_proto::ledare::toolbox::spice::CardFormat;
 use circuit_rust_proto::ledare::{Device, Package};
 use eda::{Failure, ToolError};
 use magic_netlist::{Item, Spice};
 use net_names::{Card, NAMES_ERROR, Raised};
 use pdk_rust_proto::ledare::Pdk;
 use sha2::{Digest, Sha256};
-use spice_cards_rust_proto::ledare::toolbox::spice::SpiceCards;
 
 use crate::{diffusions, flat, floating, named, readers};
 
@@ -497,7 +497,7 @@ pub fn connected(spice: &Spice, gds: &Path, netlist: &Path) -> Result<(), Stop> 
 pub fn extract_parasitics(
     tools: &Tools,
     pdk: &Pdk,
-    cards: &SpiceCards,
+    cards: &CardFormat,
     gds: &Path,
     workdir: &Path,
     schematic: &Schematic<'_>,
@@ -679,7 +679,7 @@ pub fn extract_parasitics(
 fn with_diffusions(
     spice: &Spice,
     figured: &[(String, diffusions::Diffusion)],
-    cards: &SpiceCards,
+    cards: &CardFormat,
 ) -> Result<Spice, Stop> {
     let by_name: HashMap<&str, &diffusions::Diffusion> =
         figured.iter().map(|(name, d)| (name.as_str(), d)).collect();

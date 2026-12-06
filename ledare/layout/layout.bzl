@@ -1265,22 +1265,22 @@ def _edit_action(ctx, info, pdk, descriptor, parameters_file, made, edited):
         progress_message = "Editing the layout of %{label} by its fixture's own program",
     )
 
-def _reference_netlist(ctx, descriptor, spice_cards, drawn_circuit, spice, lvs_tool):
+def _reference_netlist(ctx, descriptor, spice_card_format, drawn_circuit, spice, lvs_tool):
     """The action that writes LVS's netlist of the circuit as drawn.
 
     So that one writer of SPICE writes it, whichever program drew the layout
     (ledare/toolbox/lvs/reference_netlist.rs), by the PDK's cards' facts that
-    the LVS tool takes, `spice_cards`, by which the netlists write its cells.
+    the LVS tool takes, `spice_card_format`, by which the netlists write its cells.
     """
     ctx.actions.run(
         executable = lvs_tool.reference_netlist_program,
         arguments = [
             "--circuit=" + drawn_circuit.path,
             "--pdk-descriptor=" + descriptor.path,
-            "--spice-cards=" + spice_cards.path,
+            "--spice-card-format=" + spice_card_format.path,
             "--spice=" + spice.path,
         ],
-        inputs = [drawn_circuit, descriptor, spice_cards],
+        inputs = [drawn_circuit, descriptor, spice_card_format],
         outputs = [spice],
         mnemonic = lvs_tool.reference_netlist_mnemonic,
         progress_message = lvs_tool.reference_netlist_progress_message or "Writing the netlist that LVS compares the layout of %{label} with",
@@ -1564,11 +1564,11 @@ def _layout_lvs_impl(ctx):
     # `ledare_layout_tool` holds an LVS tool to the PDK's cards' facts, whose
     # cards and unit of length its programs read, a PDK's SPICE simulator's
     # or none.
-    spice_cards = lvs_tool.spice_cards
+    spice_card_format = lvs_tool.spice_card_format
     spice = ctx.outputs.spice
     report = ctx.outputs.report
     netgen_report = ctx.outputs.netgen_report
-    _reference_netlist(ctx, pdk_info.descriptor, spice_cards, layout.drawn_circuit, spice, lvs_tool)
+    _reference_netlist(ctx, pdk_info.descriptor, spice_card_format, layout.drawn_circuit, spice, lvs_tool)
     ctx.actions.run(
         executable = lvs_tool.program,
         tools = [magic, netgen],
@@ -1577,7 +1577,7 @@ def _layout_lvs_impl(ctx):
             "--gds=" + layout.gds.path,
             "--spice=" + spice.path,
             "--descriptor=" + pdk_info.descriptor.path,
-            "--spice-cards=" + spice_cards.path,
+            "--spice-card-format=" + spice_card_format.path,
             "--pdk-root=" + pdk_info.root.dirname,
             "--config=" + config.path,
             "--magic=" + magic.executable.path,
@@ -1586,7 +1586,7 @@ def _layout_lvs_impl(ctx):
             "--netgen_report=" + netgen_report.path,
         ],
         inputs = depset(
-            [layout.gds, spice, pdk_info.descriptor, spice_cards, pdk_info.root, config],
+            [layout.gds, spice, pdk_info.descriptor, spice_card_format, pdk_info.root, config],
             transitive = [lvs_tool.files],
         ),
         outputs = [report, netgen_report],
@@ -1636,7 +1636,7 @@ def _layout_extraction_impl(ctx):
 
     # And an extraction tool to the PDK's cards' facts, by which it reads
     # Magic's netlist, in whose unit of length the netlist is.
-    spice_cards = extraction_tool.spice_cards
+    spice_card_format = extraction_tool.spice_card_format
     extraction = ctx.outputs.extraction
     ctx.actions.run(
         executable = extraction_tool.program,
@@ -1646,14 +1646,14 @@ def _layout_extraction_impl(ctx):
             "--cells=" + layout.cells.path,
             "--circuit=" + layout.circuit.path,
             "--descriptor=" + pdk_info.descriptor.path,
-            "--spice-cards=" + spice_cards.path,
+            "--spice-card-format=" + spice_card_format.path,
             "--pdk-root=" + pdk_info.root.dirname,
             "--config=" + config.path,
             "--magic=" + magic.executable.path,
             "--extraction=" + extraction.path,
         ],
         inputs = depset(
-            [layout.gds, layout.cells, layout.circuit, pdk_info.descriptor, spice_cards, pdk_info.root, config],
+            [layout.gds, layout.cells, layout.circuit, pdk_info.descriptor, spice_card_format, pdk_info.root, config],
             transitive = [extraction_tool.files],
         ),
         outputs = [extraction],

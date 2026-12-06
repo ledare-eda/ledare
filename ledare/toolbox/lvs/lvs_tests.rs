@@ -11,8 +11,8 @@
 //! tests', and the whole on blocks LVS's own tests' and actions'.
 
 use buffa::Message;
+use card_format_rust_proto::ledare::toolbox::spice::CardFormat;
 use pdk_rust_proto::ledare::Pdk;
-use spice_cards_rust_proto::ledare::toolbox::spice::SpiceCards;
 
 use super::*;
 
@@ -33,9 +33,12 @@ fn descriptor(name: &str) -> Pdk {
 }
 
 /// A PDK's cards' facts, which the build compiled, by its name.
-fn simulation(name: &str) -> SpiceCards {
-    SpiceCards::decode_from_slice(&built(&format!("{}_SPICE_CARDS", name.to_uppercase())))
-        .expect("the cards' facts decode")
+fn simulation(name: &str) -> CardFormat {
+    CardFormat::decode_from_slice(&built(&format!(
+        "{}_SPICE_CARD_FORMAT",
+        name.to_uppercase()
+    )))
+    .expect("the cards' facts decode")
 }
 
 /// A cell of a MIM capacitor 5 um wide and 8 um long of two top plates,
