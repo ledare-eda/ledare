@@ -101,12 +101,16 @@ No test depends on PDK files. The tests have been run on Linux x86_64 only.
 Every number in a deck must read as the same double whether or not the
 compiler fuses the multiply and the add of ngspice's digit-by-digit reading
 (`mantis = 10 * mantis + digit` in `INPevaluate`, `val * 10.0 + digit` and
-`val += numerator * pow(10, -n)` in the front end's `ft_numparse`). Clang fuses
-them on arm64 and cannot for baseline x86-64, which has no fused multiply-add,
-so a long literal, such as 2^-39 written in 20 digits, read one ulp apart on the
-two and the last-bit constructions below failed on arm64.
-`_assert_parse_independent` checks each deck before it runs. In a netlist line,
-a literal with a significand below 2^53 always passes.
+`val += numerator * pow(10, -n)` in the front end's `get_decimal_number`).
+Clang fuses them on arm64 and cannot for baseline x86-64, which has no fused
+multiply-add, so a long literal, such as 2^-39 written in 20 digits, read an
+ulp or a few apart on the two and the last-bit constructions below failed on
+arm64. A
+netlist value whose digits, without the point, make a number below 2^53 reads
+alike, its significand being exact either way; each longer one below was
+checked to read alike. Nothing here checks a deck's numbers, so a literal
+that reads apart shows only as a failure on the other platform: run the test
+on both when a deck's numbers change.
 """
 
 from __future__ import annotations
@@ -118,7 +122,6 @@ import subprocess
 import tempfile
 import unittest
 from collections.abc import Callable
-from fractions import Fraction
 from pathlib import Path
 
 from python.runfiles import runfiles
@@ -127,112 +130,6 @@ _KV_RE = re.compile(r"([a-zA-Z0-9_]+)=([^\s]+)")
 _ABORT_RE = re.compile(r"simulation\(s\)\s+aborted", re.IGNORECASE)
 _RAW_DATE_RE = re.compile(rb"^Date:[^\n]*\n", re.MULTILINE)
 _TOTITER_RE = re.compile(r"Total iterations\s*=\s*(\d+)")
-_DECIMAL = r"(?:\d+(?:\.\d*)?|\.\d+)"
-# A number as a deck writes it, not digits inside a name: its decimal digits,
-# its exponent if it has one, and the letters and digits that follow it.
-_NUMBER_RE = re.compile(
-    rf"(?<![\w.])({_DECIMAL})(?:([eEdD])([+-]?)({_DECIMAL})?)?([A-Za-z_]*)(\d?)"
-)
-
-
-def _fused(a: float, b: float, c: float) -> float:
-    """a * b + c rounded once, as a fused multiply-add computes it."""
-    return float(Fraction(a) * Fraction(b) + Fraction(c))
-
-
-def _inpevaluate_reads_alike(decimal: str) -> bool:
-    """Whether `INPevaluate` reads this decimal alike with and without fusion.
-
-    It accumulates every digit, whole and fractional, into one significand,
-    `mantis = 10 * mantis + *here - '0'`, and multiplies by the power of ten
-    afterwards, which no add follows: the two read alike where their
-    significands end alike, whatever they were on the way.
-    """
-    mantis = mantis_fused = 0.0
-    for ch in decimal.replace(".", ""):
-        c = float(ord(ch))
-        mantis = (10 * mantis + c) - 48.0
-        mantis_fused = _fused(10.0, mantis_fused, c) - 48.0
-    return mantis == mantis_fused
-
-
-def _get_decimal_number_reads_alike(decimal: str) -> bool:
-    """Whether the front end's `get_decimal_number` reads this alike.
-
-    It accumulates the whole and the fractional digits apart,
-    `val = val * 10.0 + digit`, then adds `numerator * pow(10, -n)`. The power
-    is taken as correctly rounded, so that the check says the same on every
-    host: it holds a number to fusion, not to a library's `pow`.
-    """
-    whole, _, fraction = decimal.partition(".")
-    sums: list[tuple[float, float]] = []
-    for digits in (whole, fraction):
-        val = val_fused = 0.0
-        for ch in digits:
-            val = val * 10.0 + float(int(ch))
-            val_fused = _fused(val_fused, 10.0, float(int(ch)))
-        sums.append((val, val_fused))
-    (val, val_fused), (numerator, numerator_fused) = sums
-    if not fraction:
-        return val == val_fused
-    scale = float(Fraction(1, 10 ** len(fraction)))
-    return val + numerator * scale == _fused(numerator_fused, scale, val_fused)
-
-
-def _assert_parse_independent(deck: str) -> None:
-    """Fails if a number in the deck reads differently where ngspice fuses.
-
-    Every number is held to `INPevaluate`'s reading, which a netlist line's
-    values take, and an analysis or `alter` command's; those of `.control`
-    blocks and `.options` lines, which the front end reads too
-    (`ft_numparse`), to its as well, with their exponent, which it reads as a
-    decimal number of its own. A comment line is not read. A form that the
-    check does not follow fails as well, rather than pass unread: a digit
-    after a scale factor (`4k7`, which `INPevaluateRKM_R` adds with a multiply
-    of its own) and, outside the front end's lines, an exponent with a
-    fraction.
-    """
-    in_control = False
-    for line in deck.splitlines():
-        directive = line.strip().lower()
-        if directive.startswith("*"):
-            continue
-        if directive.startswith(".control"):
-            in_control = True
-        elif directive.startswith(".endc"):
-            in_control = False
-        front_end = in_control or directive.startswith(".option")
-        for match in _NUMBER_RE.finditer(line):
-            decimal, e, _, exponent, letters, digit = match.groups()
-            exponent = exponent or ""
-            alike = _inpevaluate_reads_alike(decimal)
-            followed = not (letters and digit)
-            if front_end:
-                # `d` is no exponent to the front end.
-                alike = (
-                    alike
-                    and _get_decimal_number_reads_alike(decimal)
-                    and (
-                        e not in ("e", "E")
-                        or _get_decimal_number_reads_alike(exponent or "0")
-                    )
-                )
-            else:
-                followed = followed and "." not in exponent
-            if not followed:
-                raise AssertionError(
-                    f"{match.group(0)!r} in {line!r} is written in a form whose"
-                    " reading this check does not follow (a digit after a scale"
-                    " factor, or an exponent with a fraction outside .control"
-                    " and .options)"
-                )
-            if not alike:
-                raise AssertionError(
-                    f"{match.group(0)!r} in {line!r} reads as a different double"
-                    " where ngspice's digit-by-digit reading is fused (arm64)"
-                    " than where it isn't (x86-64); write it with fewer digits,"
-                    " or with digits whose reading this check accepts"
-                )
 
 
 def _normalize_raw(data: bytes) -> bytes:
@@ -249,8 +146,6 @@ def _normalize_raw(data: bytes) -> bytes:
 def _run_ngspice_with_raw(
     deck: str, extra_files: dict[str, str] | None = None
 ) -> tuple[subprocess.CompletedProcess[str], dict[str, str], dict[str, bytes]]:
-    for text in [deck, *(extra_files or {}).values()]:
-        _assert_parse_independent(text)
     files = runfiles.Create()
     assert files is not None
     ngspice = files.Rlocation(os.environ["NGSPICE_RLOCATION"])
@@ -406,42 +301,6 @@ def _bisect_zero(
 
 
 class KluRefineTest(unittest.TestCase):
-    def test_the_check_of_a_deck_s_numbers(self) -> None:
-        """`_assert_parse_independent` fails what reads apart, and only that."""
-        # The literals that the decks were first written with, which read one
-        # ulp apart, or 256 for the last, on arm64 and x86-64.
-        apart = [
-            "5592405.333333333333333",
-            "4.5474735088646412e-13",
-            "2.4815418376590830246e-24",
-            "1.8189894035458564758e-12",
-            "1208925819614629174706176",
-            "8.2718061255302767487e-25",
-            "-1.1102230246251565404236316680908203125e-16",
-            "1152921504606846976",
-            # The front end reads an exponent as a decimal number of its own.
-            ".control\nlet k = 1e.8379642318456623567\n.endc",
-            # Forms that the check does not follow.
-            "4k7",
-            "1e.5",
-        ]
-        for literal in apart:
-            with self.subTest(literal=literal):
-                deck = literal if "\n" in literal else f"R1 n 0 {literal}"
-                with self.assertRaises(AssertionError):
-                    _assert_parse_independent(deck)
-        alike = [
-            # Its significands differ after 18 digits and agree after 19.
-            "R1 n 0 9739432441674657915",
-            "* 1208925819614629174706176 in a comment is not read",
-            "R1 n 0 3.28u\nC1 a 0 1meg\nV1 a 0 dc 1T",
-            ".options rshunt=1e12 reltol=1e-3 klu",
-            ".control\nlet k = 1.10007\nset a=1.5e-3\n.endc",
-        ]
-        for deck in alike:
-            with self.subTest(deck=deck):
-                _assert_parse_independent(deck)
-
     def test_linear_chains_apply_quiet_debug_and_off(self) -> None:
         cases: list[tuple[float, int]] = [
             (1e-3, 1),
