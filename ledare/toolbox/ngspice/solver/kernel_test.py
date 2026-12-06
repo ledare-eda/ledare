@@ -1026,63 +1026,112 @@ class KernelTest(unittest.TestCase):
                 )
                 self.complete(request, label)
 
-    def test_an_interrupted_analysis_fails_unless_a_resume_completes_it(
+    def test_an_interrupted_analysis_fails_its_session_whatever_follows(
         self,
     ) -> None:
         """A breakpoint interrupts a transient at 0.5 µs (`stop when time >
-        0.5u`), which leaves ngspice's `sim_status` 0. Where a `resume`
-        completes it, after the breakpoint is deleted, its plot reaches 1 µs
-        and the session is written as ever, and so it is where the deck
-        writes another plot, of an operating point that completed, while it
-        stands interrupted. Where the deck writes its own plot while it
-        stands interrupted, deletes the breakpoint and completes an
-        operating point, which abandons it, ngspice exits 0 and prints no error, and its plot
-        ends at 0.5 µs: the session fails, naming the analysis by the plot
-        that ngspice wrote after it, which holds it as it stood."""
+        0.5u`), which leaves ngspice's `sim_status` 0, so that ngspice exits 0
+        and prints no error whatever follows. Ledare's decks neither pause an
+        analysis nor resume one, and the session fails, naming the analysis
+        by the plot that ngspice wrote after it: where the deck writes its
+        plot, which ends at 0.5 µs, deletes the breakpoint and completes an
+        operating point; where a `resume` completes it, its plot written after
+        reaching 1 µs, and where the deck writes an operating point's plot
+        while it stands interrupted; and where a run of a deck's `.tran` and
+        `.noise` cards is interrupted, which completes the noise analyses
+        before ngspice says so, and the deck writes the transient's plot, cut
+        short, before a `resume` completes it."""
         stop = "stop when time > 0.5u\ntran 1n 1u\n"
-        resumed = _divider(
-            "a divider",
-            f"{stop}delete 1\nresume\nwrite {kernel.OUTPUT}/one.raw all\n",
-            [("one.raw", "transient")],
+        said = (
+            "; Ledare's decks don't pause or resume analyses:\n"
+            "doAnalyses: pause requested\n"
         )
-        exited, where = self.ngspice_ran(resumed)
-        (whole,) = raw_testing.plots((where / "one.raw").read_bytes())
-        self.assertEqual(whole.in_order[0][-1], 1e-6)
-        self.complete(resumed, "resumed")
-        # Another plot, of an operating point that completed, written while
-        # the transient stands interrupted, which a `resume` then completes:
-        # each plot written is whole.
-        other = _divider(
-            "a divider",
-            f"op\n{stop}setplot op1\nwrite {kernel.OUTPUT}/op.raw all\n"
-            f"setplot tran1\ndelete 1\nresume\nwrite {kernel.OUTPUT}/tran.raw all\n",
-            [("op.raw", _OP), ("tran.raw", "transient")],
-        )
-        exited, where = self.ngspice_ran(other)
-        (whole,) = raw_testing.plots((where / "tran.raw").read_bytes())
-        self.assertEqual(whole.in_order[0][-1], 1e-6)
-        self.complete(other, "another plot written")
-        abandoned = _divider(
-            "a divider",
-            f"{stop}write {kernel.OUTPUT}/one.raw all\ndelete 1\nop\n"
-            f"write {kernel.OUTPUT}/two.raw all\n",
-            [("one.raw", "transient"), ("two.raw", _OP)],
-        )
-        exited, where = self.ngspice_ran(abandoned)
-        self.assertEqual(exited, 0)
-        (cut,) = raw_testing.plots((where / "one.raw").read_bytes())
-        self.assertLess(cut.in_order[0][-1], 0.6e-6)
-        found, message = self.simulate(abandoned, None, {}, 60)
-        self.assertEqual(found, 1, message)
-        self.assertTrue(
-            message.startswith(
-                "ngspice didn't complete an analysis that it ran before writing "
-                "one.raw:\ndoAnalyses: pause requested\ntran simulation interrupted\n"
+        for label, request, written, plot, words in (
+            (
+                "abandoned",
+                _divider(
+                    "a divider",
+                    f"{stop}write {kernel.OUTPUT}/one.raw all\ndelete 1\nop\n"
+                    f"write {kernel.OUTPUT}/two.raw all\n",
+                    [("one.raw", "transient"), ("two.raw", _OP)],
+                ),
+                "one.raw",
+                "one.raw",
+                "tran",
             ),
-            message,
-        )
-        self.assertNotIn("Error", message)
-        self.assertEqual(list(self.session.iterdir()), [])
+            (
+                "resumed",
+                _divider(
+                    "a divider",
+                    f"{stop}delete 1\nresume\nwrite {kernel.OUTPUT}/one.raw all\n",
+                    [("one.raw", "transient")],
+                ),
+                "one.raw",
+                None,
+                "tran",
+            ),
+            (
+                "another plot written",
+                _divider(
+                    "a divider",
+                    f"op\n{stop}setplot op1\nwrite {kernel.OUTPUT}/op.raw all\n"
+                    f"setplot tran1\ndelete 1\nresume\n"
+                    f"write {kernel.OUTPUT}/tran.raw all\n",
+                    [("op.raw", _OP), ("tran.raw", "transient")],
+                ),
+                "op.raw",
+                None,
+                "tran",
+            ),
+            (
+                "a compound run",
+                session_pb2.SessionRequest(
+                    deck="a divider\n"
+                    "V1 a 0 1 AC 1\n"
+                    "R1 a b 1k\n"
+                    "R2 b 0 1k\n"
+                    ".tran 1n 1u\n"
+                    ".noise v(b) V1 dec 10 1k 1meg\n"
+                    ".control\n"
+                    "set filetype=binary\n"
+                    "optran 1 1 1 0 0 0\n"
+                    "stop after 500\n"
+                    "run\n"
+                    "setplot tran1\n"
+                    f"write {kernel.OUTPUT}/partial.raw all\n"
+                    "delete 1\n"
+                    "resume\n"
+                    "setplot tran1\n"
+                    f"write {kernel.OUTPUT}/full.raw all\n"
+                    ".endc\n.end\n",
+                    spiceinit=["set ngbehavior=hsa"],
+                    outputs=[
+                        session_pb2.Output(name="partial.raw", plot_prefix="transient"),
+                        session_pb2.Output(name="full.raw", plot_prefix="transient"),
+                    ],
+                ),
+                "partial.raw",
+                "partial.raw",
+                "run",
+            ),
+        ):
+            with self.subTest(case=label):
+                exited, where = self.ngspice_ran(request)
+                self.assertEqual(exited, 0)
+                if plot is not None:
+                    (cut,) = raw_testing.plots((where / plot).read_bytes())
+                    self.assertLess(cut.in_order[0][-1], 0.6e-6)
+                found, message = self.simulate(request, None, {}, 60)
+                self.assertEqual(found, 1, message)
+                self.assertTrue(
+                    message.startswith(
+                        "ngspice interrupted an analysis that it ran before writing "
+                        f"{written}{said}{words} simulation interrupted\n"
+                    ),
+                    message,
+                )
+                self.assertNotIn("Error", message)
+                self.assertEqual(list(self.session.iterdir()), [])
 
     def test_failed_operating_points_and_disabled_optran_fail_the_session(
         self,
