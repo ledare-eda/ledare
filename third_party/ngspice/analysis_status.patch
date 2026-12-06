@@ -8,8 +8,9 @@ With LEDARE_STATUS set in its environment, ngspice states on its error
 stream, each on a line of its own, how each analysis that a command ran
 ended, `ledare-status: <command> <outcome>`, of `completed`, `interrupted`,
 `aborted` and `not-started`, as `dosim` (runcoms.c) tells them apart; how
-each `resume` of an interrupted analysis ended, `ledare-status: resume
-<outcome>` (runcoms2.c); and each file that `write` writes a plot to,
+each `resume` ended, `ledare-status: resume <outcome>`, `not-started` where
+it has no interrupted analysis to go on with, and runs the circuit instead
+(runcoms2.c); and each file that `write` writes a plot to,
 `ledare-status: write <file>` (rawfile.c). Without it, nothing changes, to
 the byte.
 
@@ -104,7 +105,27 @@ diff --git a/src/frontend/runcoms.c b/src/frontend/runcoms.c
 diff --git a/src/frontend/runcoms2.c b/src/frontend/runcoms2.c
 --- a/src/frontend/runcoms2.c
 +++ b/src/frontend/runcoms2.c
-@@ -161,11 +161,14 @@
+@@ -76,15 +76,19 @@
+     /*saj fix segment*/
+     if (!ft_curckt) {
+         fprintf(cp_err, "Error: there aren't any circuits loaded.\n");
++        ledare_status("resume", "not-started");
+         return;
+     } else if (ft_curckt->ci_ckt == NULL) { /* Set noparse? */
+         fprintf(cp_err, "Error: circuit not parsed.\n");
++        ledare_status("resume", "not-started");
+         return;
+     }
+     /*saj*/
+ 
+     if (ft_curckt->ci_inprogress == FALSE) {
+         fprintf(cp_err, "Note: run starting\n");
++        /* Ledare: a `resume` of nothing, which runs the circuit instead. */
++        ledare_status("resume", "not-started");
+         com_run(NULL);
+         return;
+     }
+@@ -161,11 +165,14 @@
          /* The circuit was interrupted somewhere. */
  
          fprintf(cp_err, "simulation interrupted\n");

@@ -69,16 +69,19 @@ _STATED = [
 
 
 class AnalysisStatusTest(unittest.TestCase):
-    def ran(self, status: bool) -> tuple[subprocess.CompletedProcess[str], str]:
-        """ngspice's run of `_DECK`, with LEDARE_STATUS set or not, and what
-        it wrote to the operating point's file."""
+    def ran(
+        self, status: bool, deck: str = ""
+    ) -> tuple[subprocess.CompletedProcess[str], str]:
+        """ngspice's run of `deck`, or `_DECK`, with LEDARE_STATUS set or
+        not, and what it wrote to the operating point's file, where it wrote
+        one."""
         files = runfiles.Create()
         assert files is not None
         ngspice = files.Rlocation(os.environ["NGSPICE_RLOCATION"])
         assert ngspice is not None
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
-            (directory / "deck.cir").write_text(_DECK)
+            (directory / "deck.cir").write_text(deck or _DECK)
             ran = subprocess.run(
                 [ngspice, "-b", "deck.cir"],
                 cwd=directory,
@@ -92,7 +95,8 @@ class AnalysisStatusTest(unittest.TestCase):
                 text=True,
                 check=False,
             )
-            captured = (directory / "captured.log").read_text()
+            log = directory / "captured.log"
+            captured = log.read_text() if log.exists() else ""
         return ran, captured
 
     def test_ngspice_states_how_each_analysis_ended_where_asked(self) -> None:
@@ -113,6 +117,25 @@ class AnalysisStatusTest(unittest.TestCase):
             [line for line in captured.splitlines() if line.startswith("ledare-")],
             ["ledare-status: op completed"],
         )
+
+    def test_a_resume_of_nothing_is_stated_before_the_run_that_it_starts(
+        self,
+    ) -> None:
+        """A `resume` with no interrupted analysis to go on with runs the
+        circuit's analyses instead (`Note: run starting`): ngspice states the
+        `resume`, then the run's outcome."""
+        ran, _ = self.ran(
+            True,
+            "a divider\nV1 a 0 1\nR1 a 0 1k\n.tran 1n 1u\n"
+            ".control\nset filetype=binary\nresume\n.endc\n.end\n",
+        )
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+        self.assertEqual(
+            [line for line in ran.stderr.splitlines() if line.startswith("ledare-")],
+            ["ledare-status: resume not-started", "ledare-status: run completed"],
+            ran.stderr,
+        )
+        self.assertIn("Note: run starting", ran.stderr)
 
     def test_without_ledare_status_ngspice_states_nothing(self) -> None:
         ran, captured = self.ran(False)

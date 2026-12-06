@@ -1347,9 +1347,9 @@ enum Failing {
     /// ngspice interrupted it, which a deck has it do by a breakpoint
     /// (`stop`) and an interrupt does too.
     Interrupted,
-    /// A `resume` went on with an analysis that ngspice interrupted, though
-    /// ngspice stated nothing of the interruption on its error stream, as
-    /// where the analysis's messages went to a file.
+    /// A `resume` ran, though ngspice stated no interruption before it: of
+    /// an analysis whose messages went to a file, or of none, where it runs
+    /// the circuit's analyses instead.
     Resumed,
 }
 
@@ -1376,11 +1376,12 @@ struct Unfinished<'a> {
 /// none where it completed every analysis and resumed none. An analysis
 /// that ngspice aborted, or didn't start, is one. So is one that it
 /// interrupted, which leaves `sim_status` 0, whatever follows, and every
-/// `resume`, which goes on with one: Ledare's decks never pause an analysis
-/// nor resume one, and a `resume` that completes it leaves what the deck
-/// wrote of it while it stood interrupted cut short. A `resume` after an
-/// interruption that ngspice stated, before another analysis, is that
-/// analysis's, which fails already, and adds what ngspice said of it. A
+/// `resume`, which goes on with one, or runs the circuit's analyses where
+/// there is none: Ledare's decks never pause an analysis nor resume one, and
+/// a `resume` that completes it leaves what the deck wrote of it while it
+/// stood interrupted cut short. A `resume` after an interruption that
+/// ngspice stated, before another analysis, is that analysis's, which fails
+/// already, and adds what ngspice said of it, each line once. A
 /// Monte Carlo session's deck writes each seed's analyses in turn,
 /// `<seed>_<index>.raw` after each, so that the plot that ngspice wrote after
 /// an analysis that it didn't complete names its seed and its analysis.
@@ -1413,7 +1414,14 @@ fn incomplete(errors: &str) -> Option<String> {
             }) => {
                 let more = std::mem::take(&mut said);
                 match interrupted {
-                    Some(index) => found[index].said.extend(more),
+                    Some(index) => {
+                        let said = &mut found[index].said;
+                        for line in more {
+                            if !said.contains(&line) {
+                                said.push(line);
+                            }
+                        }
+                    }
                     None => found.push(Unfinished {
                         failing: Failing::Resumed,
                         after,
@@ -1456,13 +1464,17 @@ fn incomplete(errors: &str) -> Option<String> {
             }
         }
     }
-    let ran = |unfinished: &Unfinished| match (unfinished.after, unfinished.before) {
+    let place = |unfinished: &Unfinished| match (unfinished.after, unfinished.before) {
         (Some(after), Some(before)) => {
-            format!(" that it ran after writing {after} and before writing {before}")
+            format!(" after writing {after} and before writing {before}")
         }
-        (None, Some(before)) => format!(" that it ran before writing {before}"),
-        (Some(after), None) => format!(" that it ran after writing {after}"),
+        (None, Some(before)) => format!(" before writing {before}"),
+        (Some(after), None) => format!(" after writing {after}"),
         (None, None) => String::new(),
+    };
+    let ran = |unfinished: &Unfinished| match place(unfinished) {
+        place if place.is_empty() => place,
+        place => format!(" that it ran{place}"),
     };
     let sentence = |unfinished: &Unfinished| {
         let what = match unfinished.failing {
@@ -1474,8 +1486,8 @@ fn incomplete(errors: &str) -> Option<String> {
                 ran(unfinished)
             ),
             Failing::Resumed => format!(
-                "ngspice resumed an analysis{}; Ledare's decks don't pause or resume analyses",
-                ran(unfinished)
+                "ngspice ran a `resume`{}; Ledare's decks don't pause or resume analyses",
+                place(unfinished)
             ),
         };
         std::iter::once(format!("{what}:"))

@@ -1283,7 +1283,8 @@ fn an_interrupted_analysis_fails_its_session_whatever_follows() {
     // Resumed to its end, at once or after another interruption, its plot
     // written after: what ngspice said of each `resume` adds to it.
     let resumed = "ledare-status: resume completed\n";
-    let again = "simulation interrupted\nledare-status: resume interrupted\n";
+    let again = "doAnalyses: pause requested\n\nsimulation interrupted\n\
+        ledare-status: resume interrupted\n";
     assert_eq!(
         incomplete(&format!("{INTERRUPTED}{resumed}{}", wrote("one.raw"))),
         Some(interrupted_one(
@@ -1325,10 +1326,35 @@ fn an_interrupted_analysis_fails_its_session_whatever_follows() {
             wrote("one.raw")
         )),
         Some(
-            "ngspice resumed an analysis that it ran after writing zero.raw and before \
-             writing one.raw; Ledare's decks don't pause or resume analyses:"
+            "ngspice ran a `resume` after writing zero.raw and before writing one.raw; \
+             Ledare's decks don't pause or resume analyses:"
                 .to_string()
         )
+    );
+    // A `resume` of nothing, which runs the circuit's analyses instead.
+    assert_eq!(
+        incomplete(&format!(
+            "Note: run starting\nledare-status: resume not-started\n\
+             ledare-status: run completed\n{}",
+            wrote("one.raw")
+        )),
+        Some(
+            "ngspice ran a `resume` before writing one.raw; Ledare's decks don't pause or \
+             resume analyses:"
+                .to_string()
+        )
+    );
+    // Resumed again and again, a breakpoint still set: what ngspice said of
+    // each `resume` adds each line once.
+    assert_eq!(
+        incomplete(&format!(
+            "{INTERRUPTED}{again}{again}{resumed}{}",
+            wrote("one.raw")
+        )),
+        Some(interrupted_one(
+            " that it ran before writing one.raw",
+            &format!("{PAUSED}\nsimulation interrupted")
+        ))
     );
 }
 

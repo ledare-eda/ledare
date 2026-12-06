@@ -396,8 +396,9 @@ upstream option of `show`'s.
 LEDARE_STATUS is set in its environment, how each analysis that a command ran
 ended, each on a line of its own on its error stream,
 `ledare-status: tran aborted`, of `completed`, `interrupted`, `aborted` and
-`not-started`, as `dosim` tells them apart (`runcoms.c`); how each `resume` of
-an interrupted analysis ended, `ledare-status: resume completed` (`runcoms2.c`);
+`not-started`, as `dosim` tells them apart (`runcoms.c`); how each `resume`
+ended, `ledare-status: resume completed`, `not-started` where it has no
+interrupted analysis to go on with and runs the circuit instead (`runcoms2.c`);
 and each file that `write` writes a plot to, `ledare-status: write ./1_0.raw`
 (`rawfile.c`). It prints them through `cp_err`, with the command's other
 messages, so that a command whose messages go to a file (`op >& <file>`) sends
@@ -408,20 +409,19 @@ deck's title, `echo` and `print` go to ngspice's output stream, so that only a
 deck or a model that writes to the error stream itself can print a line like
 these, which Ledare's compiled decks and its pinned models don't. The solver's
 kernel sets LEDARE_STATUS and fails a session in which an analysis didn't
-complete or was interrupted, or which a `resume` went on with, as Ledare's decks
-never pause or resume an analysis, naming it by the plots that `write` wrote
-before and after it
-([decisions](../../ledare/toolbox/ngspice/docs/decisions.md), "A session fails
-where ngspice didn't complete an analysis, ..."). Without LEDARE_STATUS, nothing
-that ngspice prints or writes changes.
+complete or was interrupted, or which ran a `resume`, as Ledare's decks never
+pause or resume an analysis, naming it by the plots that `write` wrote before
+and after it ([decisions](../../ledare/toolbox/ngspice/docs/decisions.md), "A
+session fails where ngspice didn't complete an analysis, ..."). Without
+LEDARE_STATUS, nothing that ngspice prints or writes changes.
 [`analysis_status_test`](analysis_status_test.py), which fails without the
 patch, holds the lines and their order for a transient that completes, one that
 aborts, and one that a breakpoint interrupts, which one `resume` interrupts
-again and another completes; that an operating point's line goes to the file of
-its messages; and that without LEDARE_STATUS ngspice states none. Like
-`op_soundness.patch`, it changes the simulator binary, so every simulation
-reruns, as the kernel's change that reads it does too; not upstreamed, as it
-serves Ledare's kernel.
+again and another completes, and a `resume` of nothing; that an operating
+point's line goes to the file of its messages; and that without LEDARE_STATUS
+ngspice states none. Like `op_soundness.patch`, it changes the simulator binary,
+so every simulation reruns, as the kernel's change that reads it does too; not
+upstreamed, as it serves Ledare's kernel.
 
 [`keep_lines.patch`](keep_lines.patch) lets the card reader (below) keep, of
 each card, the lines that it was made of, each with its file and its number, and

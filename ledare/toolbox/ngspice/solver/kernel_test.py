@@ -1133,6 +1133,54 @@ class KernelTest(unittest.TestCase):
                 self.assertNotIn("Error", message)
                 self.assertEqual(list(self.session.iterdir()), [])
 
+    def test_every_resume_fails_its_session(self) -> None:
+        """A `resume` with no interrupted analysis to go on with runs the
+        circuit's analyses instead, which complete, and ngspice exits 0; and
+        two `resume`s of a transient that its breakpoint interrupts again at
+        once go on with nothing. Each session fails, as Ledare's decks don't
+        pause or resume analyses, the second quoting each line that ngspice
+        said of the interruption once."""
+        bare = session_pb2.SessionRequest(
+            deck="a divider\nV1 a 0 1\nR1 a 0 1k\n.tran 1n 1u\n.control\n"
+            "set filetype=binary\noptran 1 1 1 0 0 0\nresume\n"
+            f"write {kernel.OUTPUT}/one.raw all\n.endc\n.end\n",
+            spiceinit=["set ngbehavior=hsa"],
+            outputs=[session_pb2.Output(name="one.raw", plot_prefix="transient")],
+        )
+        exited, where = self.ngspice_ran(bare)
+        self.assertEqual(exited, 0)
+        (whole,) = raw_testing.plots((where / "one.raw").read_bytes())
+        self.assertEqual(whole.in_order[0][-1], 1e-6)
+        found, message = self.simulate(bare, None, {}, 60)
+        self.assertEqual(found, 1, message)
+        self.assertTrue(
+            message.startswith(
+                "ngspice ran a `resume` before writing one.raw; Ledare's decks don't "
+                "pause or resume analyses:\n"
+            ),
+            message,
+        )
+        self.assertEqual(list(self.session.iterdir()), [])
+        again = _divider(
+            "a divider",
+            "stop when time > 0.5u\ntran 1n 1u\nresume\nresume\n"
+            f"write {kernel.OUTPUT}/one.raw all\n",
+            [("one.raw", "transient")],
+        )
+        exited, _ = self.ngspice_ran(again)
+        self.assertEqual(exited, 0)
+        found, message = self.simulate(again, None, {}, 60)
+        self.assertEqual(found, 1, message)
+        self.assertTrue(
+            message.startswith(
+                "ngspice interrupted an analysis that it ran before writing one.raw; "
+                "Ledare's decks don't pause or resume analyses:\n"
+                "doAnalyses: pause requested\ntran simulation interrupted\n"
+                "simulation interrupted\n\n"
+            ),
+            message,
+        )
+
     def test_failed_operating_points_and_disabled_optran_fail_the_session(
         self,
     ) -> None:
