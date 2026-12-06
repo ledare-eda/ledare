@@ -1538,58 +1538,57 @@ fn untaken_pads(
     let space = tech.space(layer, None)?;
     // The layer's shapes, by their places among `shapes`, and an index of
     // them as drawn, so that a rectangle is held to those near it alone; a
-    // pad that grows stands among `grown`, which each rectangle after it is
-    // held to as it grew, as the index holds it as it was.
+    // pad that grows is held as it grew, and found through the index as it
+    // was, by a query that reaches as much further as any pad has grown
+    // (`near_grown`). Each pad is found by its net and rectangle, and each
+    // net's diffusion is read once.
     let on: Vec<usize> = (0..shapes.len())
         .filter(|&k| shapes[k].layer == *layer)
         .collect();
     let rects: Vec<Rect> = on.iter().map(|&k| shapes[k].rect).collect();
     let index = cut_connections::Index::new(&rects);
-    let mut grown_at: Vec<usize> = Vec::new();
+    let mut pads: std::collections::HashMap<(String, Rect), usize> =
+        std::collections::HashMap::new();
+    for (j, &k) in on.iter().enumerate() {
+        pads.entry((shapes[k].net.clone(), shapes[k].rect)).or_insert(j);
+    }
+    let mut diffusion: std::collections::HashMap<String, Vec<Rect>> =
+        std::collections::HashMap::new();
+    for s in shapes.iter().filter(|s| s.layer == "diff") {
+        diffusion.entry(s.net.clone()).or_default().push(s.rect);
+    }
+    let mut current: Vec<Rect> = rects.clone();
+    let mut slack: i64 = 0;
     let reach = drawn.max(space);
     for (k, t) in terminals.iter().enumerate() {
         if t.side != "sd" || dropped.contains(&k) || !untaken.contains(&t.net) {
             continue;
         }
         let pad = t.strap;
-        let Some(at) = on
-            .iter()
-            .position(|&j| shapes[j].net == t.net && shapes[j].rect == pad)
-        else {
+        let Some(&at) = pads.get(&(t.net.clone(), pad)) else {
             continue;
         };
         // The pad's piece of the layer among the row's own metal of its net:
         // grown where the pad stands alone under the area.
-        let joined: Vec<usize> = index
-            .near(&grown(&pad, 1, 1)?)
+        let joined = near_grown(&index, &pad, 1, slack)?
             .into_iter()
-            .filter(|&j| j != at && shapes[on[j]].net == t.net && pad.touches(&shapes[on[j]].rect))
-            .collect();
-        if !joined.is_empty() {
+            .any(|j| j != at && shapes[on[j]].net == t.net && pad.touches(&current[j]));
+        if joined {
             continue;
         }
         let (cx, cy) = (
             floor(plus(pad.x0, pad.x1)?, 2)?,
             floor(plus(pad.y0, pad.y1)?, 2)?,
         );
-        let Some(region) = shapes
-            .iter()
-            .find(|s| {
-                s.layer == "diff"
-                    && s.net == t.net
-                    && s.rect.x0 <= cx
-                    && cx <= s.rect.x1
-                    && s.rect.y0 <= cy
-                    && cy <= s.rect.y1
-            })
-            .map(|s| s.rect)
-        else {
+        let Some(region) = diffusion.get(&t.net).and_then(|held| {
+            held.iter()
+                .find(|r| r.x0 <= cx && cx <= r.x1 && r.y0 <= cy && cy <= r.y1)
+                .copied()
+        }) else {
             continue;
         };
-        let current = |j: usize| shapes[on[j]].rect;
         let clear = |candidate: &Rect| -> Result<bool> {
-            let mut near = index.near(&grown(candidate, reach, reach)?);
-            near.extend(grown_at.iter().copied());
+            let near = near_grown(&index, candidate, reach, slack)?;
             Ok(near.into_iter().all(|j| {
                 if j == at {
                     return true;
@@ -1599,15 +1598,35 @@ fn untaken_pads(
                 } else {
                     drawn
                 };
-                keeps(candidate, &current(j), by)
+                keeps(candidate, &current[j], by)
             }))
         };
         if let Some(found) = untaken_pad(&pad, &region, area, grid, clear)? {
             shapes[on[at]].rect = found;
-            grown_at.push(at);
+            current[at] = found;
+            slack = slack
+                .max(minus(pad.x0, found.x0)?)
+                .max(minus(found.x1, pad.x1)?)
+                .max(minus(pad.y0, found.y0)?)
+                .max(minus(found.y1, pad.y1)?);
         }
     }
     Ok(())
+}
+
+/// The shapes of `index` that may stand within `reach` of `candidate` now,
+/// some of them grown since it indexed them: those whose rectangles as
+/// indexed stand within `reach` and `slack` of it, `slack` the most that any
+/// has grown past its indexed rectangle on any side, so that one grown to
+/// stand within `reach` is found through its rectangle as indexed.
+pub(crate) fn near_grown(
+    index: &cut_connections::Index,
+    candidate: &Rect,
+    reach: i64,
+    slack: i64,
+) -> Result<Vec<usize>> {
+    let far = plus(reach, slack)?;
+    Ok(index.near(&grown(candidate, far, far)?))
 }
 
 /// Whether `candidate`, a pad that grows, keeps `by` from `other`, another
@@ -1630,9 +1649,11 @@ pub(crate) fn keeps(candidate: &Rect, other: &Rect, by: i64) -> bool {
 /// the area that grows the pad alike on both sides, then of the least width
 /// at all where that is narrower; and of each, at each place within the box
 /// that holds the pad, along y and then along x, its middle nearest the
-/// pad's first, the lower first of two as near. Where the pad's centred
-/// growth keeps its space it is the one found, which a mirror of the row
-/// finds mirrored. Where `clear` holds of every rectangle within one that it
+/// pad's first, the lower first of two as near: the centre is preferred
+/// within each size that it tries, not across them, so that the pad grown
+/// along may be found where a centred pad grown across would keep its space
+/// too. A mirrored row draws its halves alike and mirrors the right one, so
+/// its pads are mirror images whichever place each half finds. Where `clear` holds of every rectangle within one that it
 /// holds of, as it does where a rectangle need only stand apart from other
 /// shapes, every rectangle of the box that holds the pad and the area and
 /// that `clear` holds of holds one that it tries, so that it finds one

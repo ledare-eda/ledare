@@ -1243,3 +1243,57 @@ fn widths_of_orders_unique_widths_ascending() {
         ))
     );
 }
+
+/// A mirrored row's untaken pads are mirror images, where the drawn space
+/// forces each off its centre: MNA's gate long and MNB's short, x's pad
+/// between them stands nearer y's than vss's, and at a drawn space that the
+/// centred pad can't keep from y's it grows towards vss's; its image, x',
+/// grows alike in the right half, which the row draws as the left and
+/// mirrors.
+#[test]
+fn a_mirrored_rows_pads_grown_off_their_centres_are_mirror_images() {
+    let narrow = |mut g: Group| {
+        g.width = 360;
+        g
+    };
+    let half = |x: &str, y: &str| {
+        vec![
+            narrow(nfet(&tech("gf180mcuD"), "MNA", ("vss", x, "a"), 1, 600)),
+            narrow(nfet(&tech("gf180mcuD"), "MNB", (x, y, "b"), 1, 280)),
+        ]
+    };
+    let row = mos_row(half("x", "y"), Some(half("xi", "yi")), &[]);
+    let untaken = ["x".to_string(), "xi".to_string()];
+    let pad_of = |built: &mos::Row, net: &str| -> Rect {
+        let pads: Vec<Rect> = built
+            .shapes
+            .iter()
+            .filter(|s| s.layer == "m1" && s.net == net)
+            .map(|s| s.rect)
+            .collect();
+        assert_eq!(pads.len(), 1, "{net}: {pads:?}");
+        pads[0]
+    };
+    let mut off_centre = 0;
+    for percent in (10..=120).step_by(5) {
+        let t = varied("gf180mcuD", |pdk| {
+            pdk.layout.get_or_insert_default().relaxed_space_percent = Some(percent)
+        });
+        let (Ok(plain), Ok(drawn)) = (
+            build_mos(&t, least(), &row, &[], &widths(&row), &[]),
+            build_mos(&t, least(), &row, &[], &widths(&row), &untaken),
+        ) else {
+            continue;
+        };
+        let (before, after, image) = (pad_of(&plain, "x"), pad_of(&drawn, "x"), pad_of(&drawn, "xi"));
+        assert_eq!(
+            (image.x0, image.y0, image.x1, image.y1),
+            (-after.x1, after.y0, -after.x0, after.y1),
+            "at {percent} %: x {after:?}, xi {image:?}"
+        );
+        if after != before && before.x0 + before.x1 != after.x0 + after.x1 {
+            off_centre += 1;
+        }
+    }
+    assert!(off_centre > 0, "no drawn space forced a pad off its centre");
+}

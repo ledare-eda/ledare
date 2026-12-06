@@ -2215,3 +2215,75 @@ fn a_pad_keeps_its_own_nets_metal_at_the_space_and_never_joins_it() {
     let flush = |r: &Rect| Ok(mos::keeps(r, &at(220), space));
     assert_eq!(mos::untaken_pad(&pad, &region, 144_400, 5, flush), Ok(None));
 }
+
+/// A pad that grew is found where it stands now, though the index holds it
+/// as it was: indexed at (1.7, 0)-(1.99, 0.3) um, in the index's first
+/// square of 2 um alone, grown 110 nm to the right, into the next; a
+/// candidate 300 nm right of it as it grew, under a reach of 395 nm, queries
+/// the next square alone at that reach, and both at that reach and the
+/// 110 nm that pads have grown.
+#[test]
+fn a_grown_pad_is_found_where_it_stands_beyond_its_indexed_square() {
+    let indexed = Rect::new(1700, 0, 1990, 300);
+    let grown = Rect::new(1700, 0, 2100, 300);
+    let index = cut_connections::Index::new(&[indexed]);
+    let candidate = Rect::new(2400, 0, 2600, 300);
+    assert!(!mos::keeps(&candidate, &grown, 395));
+    assert_eq!(mos::near_grown(&index, &candidate, 395, 0), Ok(vec![]));
+    assert_eq!(mos::near_grown(&index, &candidate, 395, 110), Ok(vec![0]));
+}
+
+/// Two untaken pads of one half where the first grows past the square of
+/// 2 um that indexes it as first drawn: gf180mcuD's m1 drawn 70 % past its
+/// least space, MA's gate long enough that x1's pad ends just short of 2 um
+/// from the row's start and grows across that line, and x2's pad beyond it.
+/// x2's grown pad keeps the drawn space from x1's as x1's grew, which a
+/// query of the index at the drawn space alone, from x2's pad, misses
+/// (`near_grown`'s slack).
+#[test]
+fn a_pad_keeps_its_space_from_one_grown_past_its_indexed_square() {
+    let mut pdk = descriptor("gf180mcuD");
+    pdk.layout.get_or_insert_default().relaxed_space_percent = Some(70);
+    let t = Tech::new(pdk).expect("the descriptor has layout rules");
+    let drawn = t.drawn_space("m1", None, least_rows()).unwrap();
+    let mut straddled = 0;
+    for length in (1080..1200).step_by(5) {
+        let group = |device: &str, s: &str, d: &str, length: i64| Group {
+            device: device.to_string(),
+            d: d.to_string(),
+            g: format!("g{device}"),
+            s: s.to_string(),
+            b: "vss".to_string(),
+            polarity: mos::NMOS,
+            width: 360,
+            length,
+            fingers: 1,
+            ..Group::default()
+        };
+        let groups = [
+            group("MA", "vss", "x1", length),
+            group("MB", "x1", "x2", 280),
+            group("MC", "x2", "y", 280),
+        ];
+        let draw = |untaken: &[&str]| {
+            let options = RowOptions {
+                widths: vec![360],
+                untaken: untaken.iter().map(|n| n.to_string()).collect(),
+                ..RowOptions::default()
+            };
+            mos::mos_row(&t, least_rows(), &groups, &options).unwrap()
+        };
+        let (plain, row) = (draw(&[]), draw(&["x1", "x2"]));
+        let (indexed, first, second) = (m1_of(&plain, "x1")[0], m1_of(&row, "x1")[0], m1_of(&row, "x2")[0]);
+        let square = |v: i64| v.div_euclid(cut_connections::BUCKET_NM);
+        if square(indexed.x1) < square(first.x1) {
+            straddled += 1;
+        }
+        let (gx, gy) = first.gaps(&second);
+        assert!(
+            u128::from(gx).pow(2) + u128::from(gy).pow(2) >= u128::from(drawn.unsigned_abs()).pow(2),
+            "MA {length} nm: x1 {first:?} and x2 {second:?} stand {gx}, {gy} nm apart"
+        );
+    }
+    assert!(straddled > 0, "no x1 grew past its indexed square");
+}
