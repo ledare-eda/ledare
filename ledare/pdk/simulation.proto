@@ -82,9 +82,10 @@ message Simulation {
   // ngspice commands for the .spiceinit file, read before the netlist, of the
   // two startup lines that Ledare supports: "set ngbehavior=<mode>", ngspice's
   // compatibility mode, as "set ngbehavior=hsa" for models written for
-  // HSPICE, and "set sqrnoise", which each noise analysis unsets. The deck
-  // compiler writes them without spaces around `=` and refuses any other
-  // line, which the solver kernel refuses too.
+  // HSPICE, and "set sqrnoise", which each noise analysis unsets, each of
+  // spaces or none around `=` ("set ngbehavior = hsa"). The deck compiler
+  // writes each as it is given and refuses any other line, which the solver
+  // kernel refuses too.
   repeated string spiceinit = 10;
 
   // Monte Carlo samples simulated per ngspice session (default 1). Later

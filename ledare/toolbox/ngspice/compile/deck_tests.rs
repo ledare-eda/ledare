@@ -705,13 +705,15 @@ fn section_files_corners_passives_diodes_and_soacheck() {
     };
     assert!(deck_of(&gf, &mut cache).contains("\ntran 1e-09 1e-06 4.979999999999999e-07 1e-09\n"));
     // The startup lines that Ledare supports, `set ngbehavior=<word>`, which
-    // stores the transient as before, and `set sqrnoise`, which stores it
-    // whole, each written canonically whatever whitespace the PDK gives it;
-    // any other startup line, which could change what ngspice stores, and
-    // which the kernel doesn't run, is refused, naming it, `set ßoacheck`
-    // among them, which isn't `soacheck`.
+    // stores the transient as before, with whitespace around its `=`, and
+    // `set sqrnoise`, each written as the PDK gives it, to the byte, as main
+    // wrote it, and run by the kernel: a line of whitespace around `=`, or
+    // `set sqrnoise`, stores the transient whole, as main stored it. Any
+    // other startup line, which could change what ngspice stores, and which
+    // the kernel doesn't run, is refused, naming it, `set ßoacheck` among
+    // them, which isn't `soacheck`.
     let mut spaced = gf.clone();
-    spaced.simulation.spiceinit = vec!["  set   ngbehavior = hsa ".to_string()];
+    spaced.simulation.spiceinit = vec!["set ngbehavior = hsa".to_string()];
     let compiled = |pdk: &Process, cache: &mut SpiceCache| {
         lowered(
             &rc_fixture(),
@@ -725,16 +727,19 @@ fn section_files_corners_passives_diodes_and_soacheck() {
             cache,
         )
     };
-    let canonical = compiled(&spaced, &mut cache).expect("the deck").request;
-    assert_eq!(canonical.spiceinit, ["set ngbehavior=hsa"]);
-    assert_eq!(canonical.deck, deck_of(&gf, &mut cache));
+    let verbatim = compiled(&spaced, &mut cache).expect("the deck").request;
+    assert_eq!(verbatim.spiceinit, ["set ngbehavior = hsa"]);
+    assert!(verbatim.deck.contains("\ntran 1e-09 1e-06\n"));
+    assert_eq!(refused_by_kernel(&verbatim), None);
+    spaced.simulation.spiceinit = vec!["set ngbehavior=hsa".to_string()];
     spaced
         .simulation
         .spiceinit
-        .push("\tset  sqrnoise ".to_string());
+        .push("set\tsqrnoise".to_string());
     let squared = compiled(&spaced, &mut cache).expect("the deck").request;
-    assert_eq!(squared.spiceinit, ["set ngbehavior=hsa", "set sqrnoise"]);
+    assert_eq!(squared.spiceinit, ["set ngbehavior=hsa", "set\tsqrnoise"]);
     assert!(squared.deck.contains("\ntran 1e-09 1e-06\n"));
+    assert_eq!(refused_by_kernel(&squared), None);
     for line in [
         "set interp",
         "set NOSTEPSIZELIMIT",
@@ -743,6 +748,8 @@ fn section_files_corners_passives_diodes_and_soacheck() {
         "set num_threads=1",
         "set ngbehavior=HSA",
         "set ngbehavior=hsa extra",
+        "  set ngbehavior=hsa",
+        "set ngbehavior=hsa ",
         "setngbehavior=hsa",
         "unset ngbehavior",
         "set sqrnoise=1",

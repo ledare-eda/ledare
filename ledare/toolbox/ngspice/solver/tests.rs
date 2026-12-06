@@ -1678,6 +1678,11 @@ fn refusal(place: &str, line: &str) -> Option<String> {
 #[test]
 fn a_deck_of_the_compilers_commands_alone_is_run() {
     for deck in [COMPILED_DECK, SWITCH_DECK] {
+        // A PDK's startup line as it gives it, with whitespace around `=`.
+        assert_eq!(
+            refused_of(deck, &["set ngbehavior = hsa", "set  sqrnoise"]),
+            None
+        );
         assert_eq!(refused_of(deck, &[STARTUP]), None);
         assert_eq!(refused_of(deck, &[STARTUP, "set sqrnoise"]), None);
         assert_eq!(refused_of(deck, &[]), None);
@@ -1879,7 +1884,6 @@ fn a_command_that_the_compiler_doesnt_write_is_refused() {
     // A session's startup lines, which ngspice runs as commands: each must
     // be the compiler's, as it writes it (`stored.rs`'s `startup_line`).
     for line in [
-        "set ngbehavior = hsa",
         "set ngbehavior=HSA",
         "set ngbehavior=hsa extra",
         " set ngbehavior=hsa",
@@ -1887,7 +1891,7 @@ fn a_command_that_the_compiler_doesnt_write_is_refused() {
         "set num_threads=1",
         "set unused=1",
         "unset ngbehavior",
-        "set  sqrnoise",
+        "set sqrnoise ",
         "set sqrnoise=1",
         "unset sqrnoise",
         "",

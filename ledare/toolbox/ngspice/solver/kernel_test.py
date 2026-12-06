@@ -1196,16 +1196,16 @@ class KernelTest(unittest.TestCase):
                 '.include "pause.spice"',
             ),
             (
-                "a startup line that the compiler doesn't write as it is",
+                "a startup line of other words than the compiler's",
                 session_pb2.SessionRequest(
                     deck=f"{tran}tran 1e-09 1e-06\n{written}.endc\n.end\n",
-                    spiceinit=["set ngbehavior = hsa"],
+                    spiceinit=["set ngbehavior=hsa extra"],
                     outputs=[
                         session_pb2.Output(name="one.raw", plot_prefix="transient")
                     ],
                 ),
                 "the session's .spiceinit",
-                "set ngbehavior = hsa",
+                "set ngbehavior=hsa extra",
             ),
             (
                 "a pause in the session's startup lines",

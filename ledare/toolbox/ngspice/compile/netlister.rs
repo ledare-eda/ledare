@@ -744,14 +744,14 @@ pub fn flattened(
         for (spice, cell) in entries {
             let is_x = spice.starts_with('X') || spice.starts_with('x');
             if is_x && let Some(sub_mod) = placed.get(&cell.to_lowercase()) {
-                path.push(spice.to_lowercase());
+                path.push(spice.to_ascii_lowercase());
                 walk(sub_mod, path, written, placed, cell_devices, found);
                 path.pop();
             } else if is_x {
                 // The devices of a PDK's cell, inside the instances and the
                 // cell's own, by ngspice's flat names (`deck_words::flat`).
                 let mut within = path.clone();
-                within.push(spice.to_lowercase());
+                within.push(spice.to_ascii_lowercase());
                 if let Some(devs) = cell_devices.get(&cell.to_lowercase()) {
                     for d in devs.iter().filter(|d| !d.is_empty()) {
                         found.push(deck_words::flat(d, &within));

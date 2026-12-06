@@ -191,9 +191,15 @@ fn a_swept_source_is_at_the_top_or_inside_instances_by_its_flat_name() {
         "I.xdut.iin",
         "Vx y",
         "V.xdut.vvin\n",
+        // The Kelvin sign, which Unicode folds to `k`, ngspice doesn't.
+        "V.xDu\u{212A}.VvIn",
+        "V.xdu\u{212A}.vvin",
     ] {
         assert!(!is_swept(word), "{word:?}");
     }
+    // ngspice's fold of a name is of its ASCII letters alone.
+    assert_eq!(flat("VvIn", &["xDu\u{212A}"]), "v.xdu\u{212A}.vvin");
+    assert!(!is_flat(&flat("VvIn", &["xDu\u{212A}"])));
 }
 
 #[test]
@@ -390,8 +396,23 @@ fn each_control_line_that_a_formatter_writes_is_recognized() {
     );
     for word in ["hsa", "spice3", "a1"] {
         assert!(is_startup(&startup_behaviour(word)), "{word:?}");
+        assert_eq!(behaviour_of(&startup_behaviour(word)), Some(word));
     }
     assert!(is_startup(&startup_squared_noise()));
+    // Horizontal whitespace around `=`, and after `set`, as a PDK may give
+    // it and the compiler writes it.
+    for line in [
+        "set ngbehavior = hsa",
+        "set ngbehavior =hsa",
+        "set ngbehavior= hsa",
+        "set\tngbehavior\t=\thsa",
+        "set  ngbehavior=hsa",
+        "set  sqrnoise",
+        "set\tsqrnoise",
+    ] {
+        assert!(is_startup(line), "{line:?}");
+    }
+    assert_eq!(behaviour_of("set ngbehavior = hsa"), Some("hsa"));
 }
 
 #[test]
@@ -436,7 +457,14 @@ fn a_control_line_that_no_formatter_writes_is_refused() {
         assert!(!is_control_line(line), "{line:?}");
     }
     for line in [
-        "set ngbehavior = hsa",
+        " set ngbehavior=hsa",
+        "set ngbehavior=hsa ",
+        "set ngbehavior = HSA",
+        "setngbehavior=hsa",
+        "set ngbehaviour=hsa",
+        "set ngbehavior==hsa",
+        "set ngbehavior\n=hsa",
+        "set sqrnoise ",
         "set ngbehavior=HSA",
         "set ngbehavior=",
         "set sqrnoise=1",

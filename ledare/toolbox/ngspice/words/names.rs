@@ -97,17 +97,18 @@ fn is_card(card: &str) -> bool {
 
 /// ngspice's flat name of the card `card` inside the instances `path`, of
 /// their cards' names, outermost first, as it names a device that it built
-/// of a subcircuit: lower-case, the card's letter, the instances' cards and
-/// the card, joined by [`HIERARCHY`]; the card alone at the top
+/// of a subcircuit: lower-case, as ngspice folds the case of a name's ASCII
+/// letters alone, the card's letter, the instances' cards and the card,
+/// joined by [`HIERARCHY`]; the card alone at the top
 /// (`m.xdut.xm1.m0`, `v.xdut.vvin`, `rr1`). A deck names a device's noise
 /// totals by it ([`noise_totals`]), and a source inside instances that it
 /// sweeps ([`swept`]).
 pub fn flat(card: &str, path: &[impl AsRef<str>]) -> String {
-    let card = card.to_lowercase();
+    let card = card.to_ascii_lowercase();
     match card.chars().next() {
         Some(letter) if !path.is_empty() => {
             let mut parts = vec![letter.to_string()];
-            parts.extend(path.iter().map(|name| name.as_ref().to_lowercase()));
+            parts.extend(path.iter().map(|name| name.as_ref().to_ascii_lowercase()));
             parts.push(card);
             parts.join(&HIERARCHY.to_string())
         }
@@ -148,12 +149,16 @@ pub fn swept(name: &str) -> String {
 
 /// Whether `word` is a source of [`swept`]: [`VOLTAGE`] and a device's name
 /// of the top module, or the rest of a voltage source's flat name
-/// ([`is_flat`]) in any case, as ngspice folds the case of a name and finds
-/// the source in any (`V.XDUT.VVIN`, `V.xDut.vVin`).
+/// ([`is_flat`]) in any case of its ASCII letters, as ngspice folds their
+/// case and no other's and finds the source in any (`V.XDUT.VVIN`,
+/// `V.xDut.vVin`); a name of another letter, as the Kelvin sign `K`, which
+/// Unicode folds to `k`, is no name of the circuit's (`circuit_names`, whose
+/// classes are ASCII) nor ngspice's.
 pub fn is_swept(word: &str) -> bool {
     word.strip_prefix(VOLTAGE).is_some_and(|name| {
         !name.contains('\n')
-            && (is_name(name) || (name.starts_with(HIERARCHY) && is_flat(&word.to_lowercase())))
+            && (is_name(name)
+                || (name.starts_with(HIERARCHY) && is_flat(&word.to_ascii_lowercase())))
     })
 }
 

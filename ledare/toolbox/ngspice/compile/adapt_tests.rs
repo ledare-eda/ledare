@@ -1676,11 +1676,17 @@ fn a_dc_sweeps_source_is_a_top_devices_or_one_inside_instances_by_its_flat_name(
         ".dut.vvin",
         ".DUT.VVIN",
         ".XDUT.RR1",
+        // A trailing space, which no name of the circuit's holds, and the
+        // Kelvin sign, which Unicode folds to `k` and ngspice doesn't.
+        "ViN ",
+        ".xDu\u{212A}.VvIn",
     ] {
         assert_eq!(
             analysis_of(&dc(source)).unwrap_err(),
             format!(
-                "invalid DC sweep source name {}",
+                "invalid DC sweep source name {}: a sweep's source is a voltage source of the \
+                 top module by its device's name, of the circuit's names (VIN), or one inside \
+                 instances by ngspice's flat name of it without its letter (.xdut.vvin)",
                 ledare_literals::quoted(source)
             ),
             "{source:?}"

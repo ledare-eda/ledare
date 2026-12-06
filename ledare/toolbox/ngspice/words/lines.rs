@@ -500,7 +500,8 @@ pub fn is_control_line(line: &str) -> bool {
 }
 
 /// A session's startup line that sets ngspice's compatibility to `word`,
-/// `set ngbehavior=<word>`, its word of lower-case letters and digits.
+/// `set ngbehavior=<word>`, its word of lower-case letters and digits: the
+/// form of [`behaviour_of`] without whitespace around its `=`.
 pub fn startup_behaviour(word: &str) -> String {
     format!("{SET} {STARTUP_VARIABLE}{ASSIGN}{word}")
 }
@@ -519,11 +520,37 @@ pub fn is_behaviour(word: &str) -> bool {
             .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
 }
 
-/// Whether `line` is a startup line of [`startup_behaviour`] or
-/// [`startup_squared_noise`].
+/// Whether `c` is horizontal whitespace, a space or a tab, which a startup
+/// line may hold between `set` and its variable and around its `=`, as
+/// ngspice reads one assignment.
+fn is_blank(c: char) -> bool {
+    c == ' ' || c == '\t'
+}
+
+/// `line` past `set` and the horizontal whitespace after it, where it
+/// begins so.
+fn after_set(line: &str) -> Option<&str> {
+    line.strip_prefix(SET)?
+        .strip_prefix(is_blank)
+        .map(|rest| rest.trim_start_matches(is_blank))
+}
+
+/// The word to which `line`, a session's startup line, sets
+/// [`STARTUP_VARIABLE`], where it does: `set`, horizontal whitespace, the
+/// variable, `=` with horizontal whitespace or none around it, and the word
+/// ([`is_behaviour`]), whole (`set ngbehavior=hsa`, `set ngbehavior = hsa`).
+pub fn behaviour_of(line: &str) -> Option<&str> {
+    let rest = after_set(line)?
+        .strip_prefix(STARTUP_VARIABLE)?
+        .trim_start_matches(is_blank);
+    let word = rest.strip_prefix(ASSIGN)?.trim_start_matches(is_blank);
+    is_behaviour(word).then_some(word)
+}
+
+/// Whether `line` is a session's startup line of the forms that Ledare
+/// supports, which the compiler writes as a PDK gives it and the kernel
+/// runs: one of [`behaviour_of`], or `set`, horizontal whitespace and
+/// [`SQUARED_NOISE`] ([`startup_squared_noise`]), whole.
 pub fn is_startup(line: &str) -> bool {
-    line == startup_squared_noise()
-        || line
-            .strip_prefix(&startup_behaviour(""))
-            .is_some_and(is_behaviour)
+    after_set(line) == Some(SQUARED_NOISE) || behaviour_of(line).is_some()
 }

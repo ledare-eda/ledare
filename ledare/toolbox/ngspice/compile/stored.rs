@@ -40,36 +40,25 @@ pub const STARTUP_VARIABLE: &str = deck_words::STARTUP_VARIABLE;
 /// they are amplitude densities whatever a PDK sets.
 pub const SQUARED_NOISE: &str = deck_words::SQUARED_NOISE;
 
-/// A PDK's startup line as the deck compiler writes it into a request, of
-/// the startup lines that Ledare supports: `set ngbehavior=<word>`, of a line
-/// that sets [`STARTUP_VARIABLE`] to a word of lower-case letters and digits,
-/// and `set sqrnoise` ([`SQUARED_NOISE`]), each of `set` and the variable,
-/// `=` and the word, with any whitespace between them, as ngspice reads one
-/// assignment (`set ngbehavior = hsa` too); or why it is neither. It writes
-/// each by its formatter of the deck's words (`deck_words::startup_behaviour`
-/// and `startup_squared_noise`), beside the recognizer by which the kernel
-/// runs a session of these forms of them alone (`deck_words::is_startup`),
-/// so that what the compiler writes and what the kernel runs agree.
+/// A PDK's startup line as the deck compiler writes it into a request, as
+/// the PDK gives it, to the byte, as main wrote it, where it is one of the
+/// startup lines that Ledare supports: `set ngbehavior=<word>`, of a word of
+/// lower-case letters and digits, with horizontal whitespace or none around
+/// its `=` (`set ngbehavior = hsa`), and `set sqrnoise`
+/// ([`SQUARED_NOISE`]); or why it is neither. Both the compiler and the
+/// kernel hold it to the same parser (`deck_words::is_startup`), so that
+/// what the compiler writes the kernel runs. A transient under a line of
+/// whitespace around `=` is stored whole (`keeps_storing`), as main stored
+/// it.
 pub fn startup_line(line: &str) -> Result<String, String> {
-    let set = line
-        .trim()
-        .strip_prefix("set")
-        .filter(|rest| rest.starts_with(char::is_whitespace))
-        .map(str::trim);
-    if set == Some(SQUARED_NOISE) {
-        return Ok(deck_words::startup_squared_noise());
-    }
-    let assignment = set
-        .and_then(|rest| rest.split_once('='))
-        .map(|(name, word)| (name.trim(), word.trim()))
-        .filter(|(name, word)| *name == STARTUP_VARIABLE && deck_words::is_behaviour(word));
-    match assignment {
-        Some((_, word)) => Ok(deck_words::startup_behaviour(word)),
-        None => Err(format!(
+    if deck_words::is_startup(line) {
+        Ok(line.to_string())
+    } else {
+        Err(format!(
             "{} isn't a startup line that Ledare supports, set {STARTUP_VARIABLE}=<word> or set \
              {SQUARED_NOISE}",
             ledare_literals::quoted(line)
-        )),
+        ))
     }
 }
 

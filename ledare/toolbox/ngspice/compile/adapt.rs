@@ -929,7 +929,10 @@ pub fn analysis_of(message: &compile::Analysis) -> Result<Analysis, String> {
             // flat name of one inside instances without its letter.
             if !deck_words::is_swept(&deck_words::swept(&dc.source)) {
                 return Err(format!(
-                    "invalid DC sweep source name {}",
+                    "invalid DC sweep source name {}: a sweep's source is a voltage source of \
+                     the top module by its device's name, of the circuit's names (VIN), or one \
+                     inside instances by ngspice's flat name of it without its letter \
+                     (.xdut.vvin)",
                     quoted(&dc.source)
                 ));
             }
