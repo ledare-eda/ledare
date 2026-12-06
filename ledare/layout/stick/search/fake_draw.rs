@@ -13,7 +13,7 @@
 //! lowering at a solve's work limit, as the lowering's record of it says,
 //! so that the single edits alone propose.
 //! Every report names the limits that it was given (`--limits`), or the
-//! build's, 10, 100,000 and 110, as the lowering's result names them.
+//! build's, 50, 100,000 and 200, as the lowering's result names them.
 //!
 //! The environment steers it: `FAKE_DRAW_LOG` names a file that each draw
 //! appends its diagram's path to; `FAKE_DRAW_ARGS` one that each appends
@@ -160,9 +160,9 @@ fn main() {
             }
         }
         None => Limits {
-            work: 10.0,
+            work: 50.0,
             conflicts: 100_000,
-            budget: 110.0,
+            budget: 200.0,
             workers,
             ..Default::default()
         },

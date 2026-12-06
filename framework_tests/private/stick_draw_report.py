@@ -567,7 +567,7 @@ def draw(
         if limits is not None:
             limits = replace(limits, workers=workers)
         elif workers != 1:
-            limits = Limits(10.0, 100_000, 110.0, workers=workers)
+            limits = replace(stick_layouts.BUILD_LIMITS, workers=workers)
     text = path.read_text()
     # The block's parameters message, by its full name, as its schema types
     # the diagram's formulas.

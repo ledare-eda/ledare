@@ -78,7 +78,7 @@ STAGES = ("placement", "expansion", "lowering", "finish", "drc", "lvs")
 # A build's limits of the lowering's solves (decisions/routing.md, "Budget
 # the metric solve's work in CP-SAT's deterministic time and its conflicts,
 # ..."), at which a draw that the search gives none solves.
-BUILD_LIMITS = Limits(10.0, 100_000, 110.0)
+BUILD_LIMITS = Limits(50.0, 100_000, 200.0)
 
 
 def _cpu() -> float:

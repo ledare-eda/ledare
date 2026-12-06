@@ -25,7 +25,7 @@ pub const NO_UPPER: i64 = i64::MAX;
 
 /// The most deterministic time, in CP-SAT's units, that one solve may take,
 /// a build's (`kWorkLimit`).
-pub const WORK_LIMIT: f64 = 10.0;
+pub const WORK_LIMIT: f64 = 50.0;
 
 /// The most conflicts that one solve may take, a build's (`kConflictLimit`).
 pub const CONFLICT_LIMIT: i64 = 100_000;

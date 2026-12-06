@@ -324,7 +324,8 @@ pub fn model(model: &Model<'_>) -> trace::Event {
 }
 
 /// A metric's limits as the trace holds them: the bits of each solve's work
-/// limit and of the budget, the conflicts, and the workers (0 where 1).
+/// limit and of the budget, the conflicts, the workers (0 where 1), and the
+/// bits of a narrowing's solve's work limit.
 pub fn limits(limits: &Limits) -> trace::Limits {
     trace::Limits {
         work: limits.work.to_bits(),
@@ -335,6 +336,7 @@ pub fn limits(limits: &Limits) -> trace::Limits {
         } else {
             0
         },
+        narrow: limits.narrow.to_bits(),
         ..Default::default()
     }
 }

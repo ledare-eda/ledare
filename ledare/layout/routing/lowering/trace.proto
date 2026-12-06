@@ -243,12 +243,17 @@ message Model {
 // A metric's limits (the crate `metric`'s `Limits`): the bits of the
 // deterministic time that one solve may take, the conflicts that one solve
 // may take, the bits of the deterministic time that its solves may take in
-// all, and the CP-SAT workers for branching solves (unset or 1 means 1).
+// all, the CP-SAT workers for branching solves (unset or 1 means 1), and the
+// bits of the deterministic time that one solve of a conflict's narrowing may
+// take where the work limit is more (`Limits::narrow`); unset in a trace
+// written before it was held, whose narrowings took the work limit, as its
+// replay solves them.
 message Limits {
   fixed64 work = 1;
   int64 conflicts = 2;
   fixed64 budget = 3;
   int32 workers = 4;
+  fixed64 narrow = 5;
 }
 
 message Determined {

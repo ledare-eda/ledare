@@ -76,10 +76,12 @@ result on stdout, and reports any failure from the lowering's result (written to
 `--failure` for drawers to raise).
 
 Its solves are held to a build's limits (decisions/routing.md, "Budget the
-metric solve's work in CP-SAT's deterministic time and its conflicts, ..."), 10
+metric solve's work in CP-SAT's deterministic time and its conflicts, ..."), 50
 of CP-SAT's deterministic units a level or a query and 100,000 conflicts a
-search of one, 110 units a metric's solves in all and 1 CP-SAT worker, unless
-its flags give others: `--work-limit=<units>`, `--conflict-limit=<n>`,
+search of one, 200 units a metric's solves in all and 1 CP-SAT worker (a
+conflict's narrowing holds each of its solves to 10 units, metric.rs's
+`NARROW_WORK_LIMIT`, where the work limit is more, which a trace records),
+unless its flags give others: `--work-limit=<units>`, `--conflict-limit=<n>`,
 `--budget=<units>` and `--workers=<n>`, each strictly as `--name=<value>` (every
 occurrence validated, with the last valid value winning, and a limit left out
 taking a build's). A work limit or a budget is a positive, finite double, a

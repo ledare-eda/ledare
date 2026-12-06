@@ -42,15 +42,26 @@ pub use work::{Limit, Limited, Spent};
 
 /// The deterministic time, in CP-SAT's units, that a metric's solves may
 /// take in all, and a `Constraints`' metrics in turn, a build's (`BUDGET`).
-pub const BUDGET: f64 = 110.0;
+pub const BUDGET: f64 = 200.0;
+
+/// The most deterministic time, in CP-SAT's units, that one solve of a
+/// conflict's narrowing may take, a build's and a tool's alike, where the
+/// work limit is more (`Limits::narrow`): a narrowing's search can descend a
+/// decision level a value without another conflict, its memory growing with
+/// its work (third_party/ortools/README.md), which the conflict limit
+/// doesn't stop.
+pub const NARROW_WORK_LIMIT: f64 = 10.0;
 
 /// The limits of the lowering's solves (decisions/routing.md,
 /// "Budget the metric solve's work in CP-SAT's deterministic time and its
 /// conflicts, ..."): the deterministic time, in CP-SAT's units, and the
 /// conflicts that one solve may take (`work`, `conflicts`), the
 /// deterministic time that a metric's solves may take in all, a
-/// `Constraints`' metrics in turn (`budget`), and the CP-SAT workers for
-/// branching solves (`workers`). A build's are the defaults
+/// `Constraints`' metrics in turn (`budget`), the CP-SAT workers for
+/// branching solves (`workers`), and the deterministic time that one solve
+/// of a conflict's narrowing may take where the work limit is more
+/// (`narrow`), which a trace records, as a trace written before it was
+/// solved without, its narrowings at the work limit. A build's are the defaults
 /// ([`Limits::DEFAULT`]); a tool that a designer runs may give others, as
 /// the program's flags, which every result of its names (lower.rs), so
 /// that its solve is never taken for a build's.
@@ -60,16 +71,19 @@ pub struct Limits {
     pub conflicts: i64,
     pub budget: f64,
     pub workers: i32,
+    pub narrow: f64,
 }
 
 impl Limits {
     /// A build's: [`cpsat::WORK_LIMIT`], [`cpsat::CONFLICT_LIMIT`] and
-    /// [`cpsat::WORKERS`] a solve, and [`BUDGET`] a metric.
+    /// [`cpsat::WORKERS`] a solve, [`BUDGET`] a metric and
+    /// [`NARROW_WORK_LIMIT`] a solve of a narrowing.
     pub const DEFAULT: Limits = Limits {
         work: cpsat::WORK_LIMIT,
         conflicts: cpsat::CONFLICT_LIMIT,
         budget: BUDGET,
         workers: cpsat::WORKERS,
+        narrow: NARROW_WORK_LIMIT,
     };
 
     /// What one solve may take, as the native solver takes it.
@@ -78,6 +92,17 @@ impl Limits {
             work: self.work,
             conflicts: self.conflicts,
             workers: self.workers,
+        }
+    }
+
+    /// What one solve of a conflict's narrowing may take: a solve's limits,
+    /// but `narrow` where that is the lesser work, so that a narrowing
+    /// stopped there is stopped at its work limit, and one that the budget
+    /// left stops below it at the budget.
+    pub fn narrowing(&self) -> cpsat::SolveLimits {
+        cpsat::SolveLimits {
+            work: self.work.min(self.narrow),
+            ..self.solve()
         }
     }
 }
@@ -1292,7 +1317,7 @@ impl<S: Solver> IntegerMetric<S> {
         let arrays = Arrays::of(&rows, &names);
         let narrowed = self
             .solver
-            .narrow(&arrays.rows(), budget, self.limits.solve())
+            .narrow(&arrays.rows(), budget, self.limits.narrowing())
             .map_err(|f| fault(&f.to_string()))?;
         self.spend(work::Call::Narrow, narrowed.work);
         self.solves += i64::from(narrowed.solves);

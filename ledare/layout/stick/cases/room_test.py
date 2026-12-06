@@ -337,14 +337,14 @@ class RoomTest(unittest.TestCase):
         # The rows placed as near as the rules let them, where the tracks
         # have no room: the drawing program refuses the lowering's conflict,
         # located in the diagram's places, and its record names the limits
-        # that the request was solved at (draw_failure.proto): a build's, 10
-        # units a level, 100,000 conflicts a search and 110 a metric, where the
+        # that the request was solved at (draw_failure.proto): a build's, 50
+        # units a level, 100,000 conflicts a search and 200 a metric, where the
         # program is given none of its flags of the lowering's limits, and
         # those that a tool gives, where given, at which the lowering's
         # program then solves. A record that dropped them would name none,
         # and a program that didn't pass them on a build's.
         error = _refused(self, "gf180mcuD", (0, 0))
-        self.assertEqual(error.limits, Limits(10.0, 100_000, 110.0))
+        self.assertEqual(error.limits, Limits(50.0, 100_000, 200.0))
         given = Limits(20.0, 200_000, 220.0)
         with self.assertRaises(diagram_drawer.DrawingRefused) as caught:
             _track("gf180mcuD", (0, 0), limits=given)

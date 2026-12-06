@@ -269,7 +269,7 @@ block's checked-in diagram, or any copy that `--diagram` names:
    take in all (the lowering's `--work-limit`, `--conflict-limit` and
    `--budget`). A freed lowering that meets a limit says which, at its value,
    and the pass and the solve that met it, as the lowering's failure records
-   them, as "needs raised limits at work=10 (the `decide` pass's solve of the
+   them, as "needs raised limits at work=50 (the `decide` pass's solve of the
    wire length)": at the build's it needs raised limits, at `--limits` higher
    ones still. `--workers=<count>` sets the CP-SAT worker count for the freed
    draws' branching solves (the lowering's `--workers`, at most `--jobs`); when

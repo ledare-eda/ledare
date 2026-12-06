@@ -41,7 +41,7 @@ inline constexpr int64_t kBox = int64_t{1} << 31;
 
 // The most deterministic time, in CP-SAT's units, that one solve may take, a
 // build's (SolveLimits).
-inline constexpr double kWorkLimit = 10.0;
+inline constexpr double kWorkLimit = 50.0;
 
 // The most conflicts that one solve may take, a build's: a deterministic
 // backstop, as CP-SAT's deterministic time can misaccount, as it did where a
