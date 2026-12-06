@@ -382,13 +382,14 @@ _SWITCH_NGSPICE_TEST_DEPS = [
 # in an AC analysis, noiseless, and the law's current and transconductance
 # within the stated accuracy, of v(a, b)'s sign and between off's and on's,
 # of the corners of its values' bounds, of narrow bands at a high common
-# mode, of a and b at a level, and of the 1,463 of 2,000 cases drawn with a
-# fixed seed that a deck takes, 9,814 cases in decks of 1,000
+# mode, of a and b at a level, and of those of 2,000 cases drawn with a fixed
+# seed that a deck takes, 10,535 cases in decks of 1,000; and each
+# tolerance's least band, a review's gradient deck and an empty save
 # (switch_ngspice_test.py).
 py_test(
     name = "switch_ngspice_test",
-    # 22 to 29 s beside a few tests, and 22 s in a full `bazel test //...`,
-    # beside another server's build (41 s in one of an earlier card's);
+    # 33 s beside some 70 tests at 16 jobs (22 s in a full `bazel test
+    # //...` of its first 9,814 cases, and 41 s in one of an earlier card's);
     # four times that is past small's 60 s and within medium's 300 s
     # (decisions/netlists_and_simulation.md, "Test sizes").
     size = "medium",
@@ -398,12 +399,12 @@ py_test(
     deps = _SWITCH_NGSPICE_TEST_DEPS,
 )
 
-# The regression's sweep: every corner and the 43,175 of 60,000 drawn cases
-# of two seeds that a deck takes, 58,576 cases, by hand.
+# The regression's sweep: every corner and the 46,175 of 60,000 drawn cases
+# of two seeds that a deck takes, 62,926 cases, by hand.
 py_test(
     name = "switch_ngspice_sweep_test",
-    # 135 s and 154 s beside a few tests; four times that is past medium's
-    # 300 s and within large's 900 s.
+    # 214 s beside some 70 tests at 16 jobs; four times that is past
+    # medium's 300 s and within large's 900 s.
     size = "large",
     srcs = ["switch_ngspice_test.py"],
     data = ["//third_party/ngspice"],
@@ -419,6 +420,8 @@ py_test(
 # tolerance (switch_ngspice_gradient_test.py).
 py_test(
     name = "switch_ngspice_gradient_test",
+    # 24 s beside some 70 tests at 16 jobs; four times that is past small's
+    # 60 s and within medium's 300 s.
     size = "medium",
     srcs = ["switch_ngspice_gradient_test.py"],
     data = ["//third_party/ngspice"],
@@ -429,6 +432,8 @@ py_test(
 # The gradient's sweep, by hand.
 py_test(
     name = "switch_ngspice_gradient_sweep_test",
+    # 168 s beside some 70 tests at 16 jobs; four times that is past
+    # medium's 300 s and within large's 900 s.
     size = "large",
     srcs = ["switch_ngspice_gradient_test.py"],
     data = ["//third_party/ngspice"],
