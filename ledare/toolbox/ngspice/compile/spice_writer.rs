@@ -60,7 +60,7 @@ pub struct Names {
 impl Names {
     pub fn new<'a>(used: impl IntoIterator<Item = &'a str>) -> Self {
         Self {
-            used: used.into_iter().map(str::to_lowercase).collect(),
+            used: used.into_iter().map(str::to_ascii_lowercase).collect(),
         }
     }
 
