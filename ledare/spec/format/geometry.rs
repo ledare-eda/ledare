@@ -365,9 +365,20 @@ fn element_pins(
                 .unwrap_or_else(|| infer_pins(fixture, &[&elem.name]));
             driver_pins(&ports)
         }
-        _ => element_kind(elem)
+        // The pins that its kind names.
+        Some(
+            element::Kind::VoltageSource(_)
+            | element::Kind::CurrentSource(_)
+            | element::Kind::Resistor(_)
+            | element::Kind::Capacitor(_)
+            | element::Kind::Inductor(_)
+            | element::Kind::Switch(_)
+            | element::Kind::Vcvs(_)
+            | element::Kind::Vccs(_),
+        ) => element_kind(elem)
             .map(|kind| kind.pins().iter().map(|p| (*p).to_string()).collect())
             .unwrap_or_default(),
+        None => Vec::new(),
     }
 }
 

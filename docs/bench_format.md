@@ -421,7 +421,9 @@ follower = fixture(
   `on` and `off` are in ohm, `threshold` and `width` in V; each of the four is
   written, as none has a default, and a value outside the circuit's bounds is
   refused where the fixture's testbench is built. Its control is a net of the
-  fixture, which a source, a driver or the block under test drives:
+  fixture, which a source, a driver or the block under test drives. ngspice
+  decks don't carry a switch yet, so a bench with one is refused where its deck
+  is compiled:
 
   ```python
   "SW": switch(

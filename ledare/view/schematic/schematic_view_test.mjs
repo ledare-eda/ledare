@@ -1807,8 +1807,26 @@ test("a part's strokes are its drawn lines, curves and arcs, not its hit areas o
     assert.ok(distanceTo(segments, p) > 4, String(p));
 });
 
+test("a part's leader ends LEADER_GAP short of its stroke, toward its tag, or isn't drawn", async () => {
+  const { leaderEnd, LEADER_GAP } = await import("./js/notes.mjs");
+  const pin = [
+    [
+      [400, 640],
+      [400, 656],
+    ],
+  ];
+  // A corner beside the pin, further than the gap: on the way to it.
+  assert.deepEqual(leaderEnd(pin, [410, 650]), [400 + LEADER_GAP, 650]);
+  // A corner nearer the pin than the gap, as 2 px is: no room, so no
+  // leader, which would end past the corner and run back along the tag.
+  assert.equal(leaderEnd(pin, [402, 648]), null);
+  assert.equal(leaderEnd(pin, [400 + LEADER_GAP, 648]), null);
+  assert.equal(leaderEnd([], [402, 648]), null);
+});
+
 test("a part's tag's leader ends on its drawn strokes, of every kind that the renderer draws", async () => {
-  const { strokesOf, LEADER_GAP } = await import("./js/notes.mjs");
+  const { strokesOf, nearestOn, LEADER_GAP } = await import("./js/notes.mjs");
+  const between = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
   for (const id of ["kinds", "railed"]) {
     const { window, root } = sceneView(
       undefined,
@@ -1831,6 +1849,20 @@ test("a part's tag's leader ends on its drawn strokes, of every kind that the re
       // box.
       const gap = distanceTo(segments, end);
       assert.ok(Math.abs(gap - LEADER_GAP) < 0.02, `${part}: ${gap}`);
+      // On the way from the stroke nearest the tag's corner to the corner,
+      // so that it runs toward the part, never back along the tag.
+      const corner = [
+        Number(line.getAttribute("x2")),
+        Number(line.getAttribute("y2")),
+      ];
+      const touch = nearestOn(segments, corner);
+      assert.ok(
+        Math.abs(
+          between(touch, end) + between(end, corner) - between(touch, corner),
+        ) < 0.02,
+        `${part}: ${end} isn't between ${touch} and ${corner}`,
+      );
+      assert.ok(between(end, corner) > 0.5, `${part}: a leader of no length`);
       const anchor = view.data.anchors["part:" + part];
       assert.ok(
         Math.hypot(anchor[0] - end[0], anchor[1] - end[1]) > 0.5,

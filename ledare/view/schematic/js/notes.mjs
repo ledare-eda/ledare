@@ -362,12 +362,29 @@ export function nearestOn(segments, p) {
   return best;
 }
 
+// Where a part's leader from `corner` ends: LEADER_GAP short of the point
+// of `segments`, its strokes, nearest `corner`, on the line between them;
+// or null where the corner is no further than LEADER_GAP from a stroke,
+// which leaves no room for a leader that runs toward the part.
+export function leaderEnd(segments, corner) {
+  const touch = nearestOn(segments, corner);
+  if (!touch) return null;
+  const dx = corner[0] - touch[0];
+  const dy = corner[1] - touch[1];
+  const d = Math.hypot(dx, dy);
+  if (d <= LEADER_GAP) return null;
+  return [touch[0] + (dx / d) * LEADER_GAP, touch[1] + (dy / d) * LEADER_GAP];
+}
+
 // A tag of `text` for the point (x, y): beside it on a diagonal, above
 // first, nearer first, the first place that overlaps nothing of `taken`,
 // else the one that overlaps least; its box added to `taken`. Its leader
 // runs from the tag's corner nearest the point to the point, or where the
 // tag is a part's, `drawn` its strokes, to the point of them nearest that
-// corner, LEADER_GAP short of it.
+// corner, LEADER_GAP short of it (`leaderEnd`). A part's tag takes, of the
+// places that overlap least, one whose corner has room for that gap; where
+// none has, it stands without a leader, as a leader would end on the part
+// or run back along the tag.
 function tag(doc, [x, y], text, cls, taken, drawn = []) {
   const make = (name, attrs) => {
     const node = doc.createElementNS(SVG_NS, name);
@@ -376,8 +393,13 @@ function tag(doc, [x, y], text, cls, taken, drawn = []) {
   };
   const width = 10 + text.length * 6.6;
   const height = 16;
+  const cornerOf = (tx, ty, right, above) => [
+    right ? tx + 4 : tx + width - 4,
+    above ? ty + height : ty,
+  ];
   let best = null;
-  for (let k = 0; k < 4 && !(best && best.score === 0); k++)
+  const done = () => best && best.score === 0 && best.room;
+  for (let k = 0; k < 4 && !done(); k++)
     for (const [right, above] of [
       [true, true],
       [false, true],
@@ -388,37 +410,32 @@ function tag(doc, [x, y], text, cls, taken, drawn = []) {
       const ty = above ? y - 24 - k * 20 : y + 8 + k * 20;
       const box = [tx, ty, tx + width, ty + height];
       const score = taken.filter((b) => overlaps(box, b)).length;
-      if (!best || score < best.score)
-        best = { tx, ty, right, above, score, box };
-      if (score === 0) break;
+      const end = drawn.length
+        ? leaderEnd(drawn, cornerOf(tx, ty, right, above))
+        : [x, y];
+      const room = end !== null;
+      if (
+        !best ||
+        score < best.score ||
+        (score === best.score && room && !best.room)
+      )
+        best = { tx, ty, right, above, score, box, end, room };
+      if (done()) break;
     }
   taken.push(best.box);
-  const { tx, ty, right, above } = best;
+  const { tx, ty, right, above, end } = best;
   const g = make("g", { class: cls ? "note " + cls : "note" });
-  const corner = [right ? tx + 4 : tx + width - 4, above ? ty + height : ty];
-  let end = [x, y];
-  const touch = drawn.length ? nearestOn(drawn, corner) : null;
-  if (touch) {
-    const dx = corner[0] - touch[0];
-    const dy = corner[1] - touch[1];
-    const d = Math.hypot(dx, dy);
-    // LEADER_GAP from the stroke toward the corner, a corner nearer than
-    // that too, as a symbol's pin can stand beside its tag's corner: the
-    // leader is then a stub, never one that touches the stroke.
-    end =
-      d > 0
-        ? [touch[0] + (dx / d) * LEADER_GAP, touch[1] + (dy / d) * LEADER_GAP]
-        : touch;
-  }
+  const corner = cornerOf(tx, ty, right, above);
   const r = (v) => Number(v.toFixed(2));
-  g.appendChild(
-    make("line", {
-      x1: r(end[0]),
-      y1: r(end[1]),
-      x2: corner[0],
-      y2: corner[1],
-    }),
-  );
+  if (end)
+    g.appendChild(
+      make("line", {
+        x1: r(end[0]),
+        y1: r(end[1]),
+        x2: corner[0],
+        y2: corner[1],
+      }),
+    );
   g.appendChild(make("rect", { x: tx, y: ty, width, height, rx: 4 }));
   const label = make("text", { x: tx + 5, y: ty + 12 });
   label.textContent = text;
