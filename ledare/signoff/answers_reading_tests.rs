@@ -218,6 +218,12 @@ fn a_rule_s_words() {
     );
 }
 
+/// The part that lists each hazard where only `redundant_cuts` and
+/// `u_shaped_diffusion` are guidelines.
+fn sections(hazard: &str) -> Section {
+    Section::of(["redundant_cuts", "u_shaped_diffusion"].contains(&hazard))
+}
+
 fn finding(value: f64, limit: f64, ratio: f64) -> SignoffFinding {
     SignoffFinding {
         hazard: "tap_distance".into(),
@@ -293,7 +299,7 @@ fn the_sign_off_problems() {
         ("redundant_cuts", &[("V1", "w", Some(2.0))]),
     ]);
     assert_eq!(
-        signoff_problems(&report, &listed).unwrap(),
+        signoff_problems(&report, &listed, &sections).unwrap(),
         [
             "h couldn't measure the cell: r",
             "matched_cuts: no_matched_enclosures (no matched device) waives no cut, as its \
@@ -304,6 +310,45 @@ fn the_sign_off_problems() {
             "tap_distance: M3: 7.000 um, 1.20 of 6 um, beyond the 1.1 that known_violations \
              accepts on gf180mcuD",
             "known_violations lists tap_distance's M9 on gf180mcuD, which doesn't fall short, or \
+             is nothing that the check measures: remove it",
+        ]
+    );
+}
+
+/// A guideline's shortfalls are named as `guideline_declines` lists them,
+/// by the part that the PDK's list gives the hazard, not by its key: one
+/// that it doesn't list, one beyond its pin, and an entry that falls short
+/// of nothing; a rule's of the same report, as `known_violations` lists
+/// them.
+#[test]
+fn a_guideline_s_problems_name_guideline_declines() {
+    let mut breaks = finding(0.0, 0.0, 0.0);
+    breaks.hazard = "well_bias".into();
+    breaks.item = "M4".into();
+    let mut far = finding(7.23, 0.39, 18.54);
+    far.hazard = "source_tap_distance".into();
+    far.item = "M1".into();
+    let mut rule = finding(7.0, 6.0, 1.2);
+    rule.item = "M2".into();
+    let report = SignoffReport {
+        pdk: "gf180mcuD".into(),
+        findings: vec![breaks, far, rule],
+        ..Default::default()
+    };
+    let listed = known(&[
+        ("source_tap_distance", &[("M1", "w", Some(10.0))]),
+        ("well_bias", &[("M9", "w", None)]),
+    ]);
+    let section = |hazard: &str| Section::of(hazard != "tap_distance");
+    assert_eq!(
+        signoff_problems(&report, &listed, &section).unwrap(),
+        [
+            "well_bias: M4: breaks the rule, which guideline_declines doesn't list on gf180mcuD",
+            "source_tap_distance: M1: 7.230 um, 18.54 of 0.39 um, beyond the 10 that \
+             guideline_declines accepts on gf180mcuD",
+            "tap_distance: M2: 7.000 um, 1.20 of 6 um, which known_violations doesn't list on \
+             gf180mcuD",
+            "guideline_declines lists well_bias's M9 on gf180mcuD, which doesn't fall short, or \
              is nothing that the check measures: remove it",
         ]
     );
@@ -321,6 +366,7 @@ fn a_counted_hazard_s_pin() {
         signoff_problems(
             &report,
             &known(&[("u_shaped_diffusion", &[("M3", "w", at_most)])]),
+            &sections,
         )
     };
     // Python's round, ties to the even.
@@ -347,7 +393,8 @@ fn a_counted_hazard_s_pin() {
     assert_eq!(
         signoff_problems(
             &report,
-            &known(&[("u_shaped_diffusion", &[("M3", "w", None)])])
+            &known(&[("u_shaped_diffusion", &[("M3", "w", None)])]),
+            &sections,
         )
         .unwrap_err(),
         Raised::new("OverflowError", "cannot convert float infinity to integer")
@@ -601,6 +648,7 @@ fn a_ratio_at_its_pin() {
         signoff_problems(
             &report,
             &known(&[("tap_distance", &[("M3", "w", Some(at_most))])]),
+            &sections,
         )
         .unwrap()
     };
@@ -660,7 +708,10 @@ fn an_empty_device_s_name_is_none() {
         }],
         ..Default::default()
     };
-    assert!(signoff_problems(&report, &Known::new()).unwrap()[0].contains("(no matched device)"));
+    assert!(
+        signoff_problems(&report, &Known::new(), &sections).unwrap()[0]
+            .contains("(no matched device)")
+    );
 }
 
 /// Each refusal's class and words by `python`, one case a class that the

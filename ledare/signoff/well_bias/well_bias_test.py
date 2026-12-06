@@ -114,7 +114,7 @@ class SignoffTestTest(unittest.TestCase):
     def test_an_unlisted_one_fails(self) -> None:
         code, printed = self._test()
         self.assertEqual(code, 1, printed)
-        self.assertIn("which known_violations doesn't list on gf180mcuD", printed)
+        self.assertIn("which guideline_declines doesn't list on gf180mcuD", printed)
 
     def test_a_check_that_finds_nothing_says_so(self) -> None:
         self._write("inverter")
@@ -129,7 +129,7 @@ class SignoffTestTest(unittest.TestCase):
     def test_an_entry_that_breaks_nothing_fails(self) -> None:
         code, printed = self._test("well_bias|MP||a test's", "well_bias|MN||misread")
         self.assertEqual(code, 1, printed)
-        self.assertIn("known_violations lists well_bias's MN on gf180mcuD", printed)
+        self.assertIn("guideline_declines lists well_bias's MN on gf180mcuD", printed)
 
 
 if __name__ == "__main__":

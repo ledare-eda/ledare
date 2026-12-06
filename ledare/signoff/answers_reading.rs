@@ -502,19 +502,47 @@ pub fn pins(at_most: Option<f64>, count: i64) -> bool {
     })
 }
 
-/// The attribute that lists a hazard's items.
-fn attribute(hazard: &str) -> &'static str {
-    if hazard == REDUNDANT_CUTS {
-        "guideline_declines"
-    } else {
-        "known_violations"
+/// The part of a target's exceptions file that lists a hazard's items on a
+/// process: `guideline_declines` where the PDK's list gives the check a
+/// guideline's basis there, else `known_violations`, as the exceptions'
+/// validation holds the entries.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Section {
+    KnownViolations,
+    GuidelineDeclines,
+}
+
+impl Section {
+    /// The part that lists a check whose basis is a guideline's where
+    /// `guideline`, else a rule's.
+    pub fn of(guideline: bool) -> Section {
+        if guideline {
+            Section::GuidelineDeclines
+        } else {
+            Section::KnownViolations
+        }
+    }
+
+    /// Its name, as the file's readers call it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Section::KnownViolations => "known_violations",
+            Section::GuidelineDeclines => "guideline_declines",
+        }
     }
 }
 
 /// Why the sign-off report fails, by what the target lists for each
-/// hazard, `known` (`signoff_problems`); what the Python raised of a
-/// counted finding's value, or its pin, that `round` refuses.
-pub fn signoff_problems(report: &SignoffReport, known: &Known) -> Result<Vec<String>, Raised> {
+/// hazard, `known` (`signoff_problems`), naming the part of the exceptions
+/// file that lists each hazard's items as `section` gives it; what the
+/// Python raised of a counted finding's value, or its pin, that `round`
+/// refuses.
+pub fn signoff_problems(
+    report: &SignoffReport,
+    known: &Known,
+    section: &dyn Fn(&str) -> Section,
+) -> Result<Vec<String>, Raised> {
+    let attribute = |hazard: &str| section(hazard).name();
     let mut problems: Vec<String> = Vec::new();
     for error in &report.errors {
         problems.push(format!(

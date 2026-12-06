@@ -12,7 +12,8 @@ use std::io::Write;
 use std::path::Path;
 
 use answers_reading::{
-    Known, apply_taken, describe_finding, estimated, signoff_problems, signoff_summary, source_line,
+    Known, Section, apply_taken, describe_finding, estimated, signoff_problems, signoff_summary,
+    source_line,
 };
 use listing::{Dict, Taken};
 use report_rust_proto::ledare::SignoffReport;
@@ -122,7 +123,13 @@ pub fn slice_report(report: &SignoffReport, hazard: &str) -> SignoffReport {
 /// When `config` is `Some`, the sign-off tool's configuration, prints
 /// `answers_reading::signoff_summary` (identical to `answers_reading
 /// signoff`). When `None` (a single hazard judged without it), prints that
-/// hazard's lines using `fallback_source` `(source, is_guideline)`.
+/// hazard's lines using `fallback_source` `(key, source, is_guideline)`.
+///
+/// The problems name the part of the exceptions file that lists a hazard's
+/// items by the basis that the PDK's list gives it, `fallback_source`'s
+/// `is_guideline`, which the exceptions' validation reads; of a hazard that
+/// it doesn't give, the whole report's in `answers_reading signoff`, which
+/// reads no list, by whether the configuration states a guideline.
 pub fn judge_report(
     report: &mut SignoffReport,
     taken: &Taken,
@@ -188,8 +195,17 @@ pub fn judge_report(
         let unit = units.get(&found.estimate).map_or("", String::as_str);
         print(out, &estimated(found, taken, unit))?;
     }
+    let section = |hazard: &str| {
+        let guideline = match fallback_source {
+            Some((key, _, guideline)) if key == hazard => guideline,
+            _ => config
+                .and_then(|config| signoff_configs::signoff_answer(config, hazard))
+                .is_some_and(|answer| answer.guideline),
+        };
+        Section::of(guideline)
+    };
     let mut problems = taking;
-    problems.extend(signoff_problems(report, known).map_err(answers_raised)?);
+    problems.extend(signoff_problems(report, known, &section).map_err(answers_raised)?);
     Ok(problems)
 }
 

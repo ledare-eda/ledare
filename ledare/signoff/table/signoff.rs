@@ -18,6 +18,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+pub use answers_reading::Section;
 use answers_reading::{Items, Known, apply_taken, falls_short, signoff_problems};
 use buffa::Message;
 use estimated_figure_rust_proto::ledare::EstimatedFigure;
@@ -429,12 +430,13 @@ fn worst_part(found: &[Held<'_>]) -> Result<(Option<Sentence>, bool), String> {
 
 /// A hazard that a check of the sign-off checks' action answers by the
 /// PDK's figures or rules, of `source`, a guideline where `guideline`, from
-/// the cell and the circuit (`signoff_line`): its worst item against its
-/// figure, or what breaks its rule, as the sign-off test holds them. Where
-/// the figure or the rule is Ledare's estimate, which the report names,
-/// the rating is against it, what checked the block is the estimate, and
-/// the block's decline or its own figure is as its test takes it: declined,
-/// the line is Unchecked. Refused where table.py raises, in Python's words
+/// the cell and the circuit (`signoff_line`), whose items the exceptions
+/// file lists in `section`, as the PDK's list gives its basis: its worst
+/// item against its figure, or what breaks its rule, as the sign-off test
+/// holds them. Where the figure or the rule is Ledare's estimate, which the
+/// report names, the rating is against it, what checked the block is the
+/// estimate, and the block's decline or its own figure is as its test takes
+/// it: declined, the line is Unchecked. Refused where table.py raises, in Python's words
 /// and its order: what as the block takes the estimates divides by nought,
 /// what the sign-off test's verdict raises, a statement's or an item's
 /// natural order, a ratio, and what the block lists.
@@ -442,6 +444,7 @@ pub fn signoff_line(
     hazard: &str,
     source: &str,
     guideline: bool,
+    section: Section,
     report: &SignoffReport,
     listed: &Listed,
     block: &Block,
@@ -545,7 +548,7 @@ pub fn signoff_line(
         }
         known.set(hazard, items);
     }
-    problems.extend(signoff_problems(&one, &known).map_err(|raised| raised.words)?);
+    problems.extend(signoff_problems(&one, &known, &|_| section).map_err(|raised| raised.words)?);
     let held_pairs: Vec<(&str, &EstimatedFigure)> = estimated.iter().map(|f| ("", f)).collect();
     let rests = |rating: Rating| rests_on(&held_pairs, &taken, rating, &short);
     let made = |line: Line, resting: (String, Vec<Resting>)| Line {

@@ -152,7 +152,7 @@ class SignoffTestTest(unittest.TestCase):
         code, printed = self._test()
         self.assertEqual(code, 1, printed)
         self.assertIn("mos_capacitor_area: MOS capacitors:", printed)
-        self.assertIn("which known_violations doesn't list on gf180mcuD", printed)
+        self.assertIn("which guideline_declines doesn't list on gf180mcuD", printed)
 
     def test_a_listed_one_passes(self) -> None:
         listed = self.report.parent / "mos_capacitor_area.binpb"
