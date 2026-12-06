@@ -1228,9 +1228,11 @@ const STATUS_VARIABLE: &str = "LEDARE_STATUS";
 /// The beginning of each line by which the pinned ngspice states, on its
 /// error stream, where its environment sets [`STATUS_VARIABLE`]
 /// (//third_party/ngspice:analysis_status.patch): how an analysis that a
-/// command ran ended, `ledare-status: tran aborted`; how a `resume` of one
-/// that it interrupted ended, `ledare-status: resume completed`; and each
-/// file that `write` wrote a plot to, `ledare-status: write ./12_0.raw`. A
+/// command ran started, as the command's first statement, `ledare-status:
+/// tran started`, and how it ended, `ledare-status: tran aborted`; that a
+/// `resume` started, `ledare-status: resume started`, and how it ended,
+/// where it ends as ngspice expects; and each file that `write` wrote a
+/// plot to, `ledare-status: write ./12_0.raw`. A
 /// deck's title, `echo` and `print` go to ngspice's output stream, and
 /// ngspice's own messages to its error stream each begin with words of their
 /// own, so that neither a deck that Ledare's compiler wrote nor the pinned
@@ -1244,6 +1246,9 @@ const STATUS: &str = "ledare-status: ";
 /// How ngspice states that an analysis, or a `resume` of one, ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Outcome {
+    /// The command's first statement, before any check that may return:
+    /// it states an outcome where it runs as it expects to.
+    Started,
     Completed,
     /// Paused, by a breakpoint (`stop`) or an interrupt, which Ledare's
     /// decks never do.
@@ -1278,6 +1283,7 @@ fn stated(line: &str) -> Option<Stated<'_>> {
     }
     let (command, outcome) = rest.split_once(' ')?;
     let outcome = match outcome {
+        "started" => Outcome::Started,
         "completed" => Outcome::Completed,
         "interrupted" => Outcome::Interrupted,
         "aborted" => Outcome::Aborted,
@@ -1342,14 +1348,15 @@ fn warning_line(line: &str) -> bool {
 /// What fails the session of an analysis, as ngspice states it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Failing {
-    /// ngspice aborted it, or didn't start it.
+    /// ngspice aborted it, or didn't start it, or stated that it started
+    /// and no outcome of it.
     Unfinished,
     /// ngspice interrupted it, which a deck has it do by a breakpoint
     /// (`stop`) and an interrupt does too.
     Interrupted,
-    /// A `resume` ran, though ngspice stated no interruption before it: of
-    /// an analysis whose messages went to a file, or of none, where it runs
-    /// the circuit's analyses instead.
+    /// A `resume` started, though ngspice stated no interruption before it:
+    /// of an analysis whose messages went to a file, or of none, where it
+    /// runs the circuit's analyses instead.
     Resumed,
 }
 
@@ -1373,15 +1380,19 @@ struct Unfinished<'a> {
 /// or was paused, as its error stream, `errors`, states it ([`STATUS`]), in
 /// the order that it ran them: each such analysis, by the plots that ngspice
 /// wrote before and after it, with what it said of it ([`Unfinished`]);
-/// none where it completed every analysis and resumed none. An analysis
-/// that ngspice aborted, or didn't start, is one. So is one that it
-/// interrupted, which leaves `sim_status` 0, whatever follows, and every
-/// `resume`, which goes on with one, or runs the circuit's analyses where
-/// there is none: Ledare's decks never pause an analysis nor resume one, and
-/// a `resume` that completes it leaves what the deck wrote of it while it
-/// stood interrupted cut short. A `resume` after an interruption that
-/// ngspice stated, before another analysis, is that analysis's, which fails
-/// already, and adds what ngspice said of it, each line once. A
+/// none where it completed every analysis that it started and started no
+/// `resume`. An analysis that ngspice aborted, or didn't start, is one, and
+/// so is one that it stated that it started and no outcome of, as where the
+/// command returned before it ran it. So is one that it interrupted, which
+/// leaves `sim_status` 0, whatever follows, and every `resume`, by its first
+/// statement alone, which ngspice makes before any check that may return,
+/// whether it goes on with an interrupted analysis, runs the circuit's
+/// analyses where there is none or fails: Ledare's decks never pause an
+/// analysis nor resume one, and a `resume` that completes it leaves what the
+/// deck wrote of it while it stood interrupted cut short. A `resume` after
+/// an interruption that ngspice stated, before another analysis, is that
+/// analysis's, which fails already, and adds what ngspice said of it until
+/// its next statement, each line once. A
 /// Monte Carlo session's deck writes each seed's analyses in turn,
 /// `<seed>_<index>.raw` after each, so that the plot that ngspice wrote after
 /// an analysis that it didn't complete names its seed and its analysis.
@@ -1393,14 +1404,41 @@ fn incomplete(errors: &str) -> Option<String> {
     let mut found: Vec<Unfinished> = Vec::new();
     // Of `found`, the first that has no plot after it yet.
     let mut open = 0;
-    // Of `found`, the analysis that ngspice interrupted last, until it
-    // states another analysis's outcome.
+    // Of `found`, the analysis that ngspice interrupted last, until another
+    // starts.
     let mut interrupted: Option<usize> = None;
+    // The analysis that ngspice stated that it started, until it states its
+    // outcome.
+    let mut running: Option<Unfinished> = None;
+    // Of `found`, the analysis whose `resume` ngspice stated that it started,
+    // which what ngspice says until its next statement adds to.
+    let mut resuming: Option<usize> = None;
     let mut after = None;
     let mut said: Vec<&str> = Vec::new();
     for line in errors.lines() {
-        match stated(line) {
-            Some(Stated::Wrote(plot)) => {
+        let Some(statement) = stated(line) else {
+            let of_it = error_line(line)
+                || warning_line(line)
+                || line.trim_start().starts_with(REASON)
+                || unfinished(line);
+            if of_it && !said.contains(&line) {
+                said.push(line);
+            }
+            continue;
+        };
+        if let Some(index) = resuming.take() {
+            add(&mut found[index].said, std::mem::take(&mut said));
+        }
+        let outcome_of_running = matches!(
+            statement,
+            Stated::Ended { resumed: false, outcome } if outcome != Outcome::Started
+        );
+        if !outcome_of_running && let Some(mut unfinished) = running.take() {
+            add(&mut unfinished.said, std::mem::take(&mut said));
+            found.push(unfinished);
+        }
+        match statement {
+            Stated::Wrote(plot) => {
                 for unfinished in &mut found[open..] {
                     unfinished.before = Some(plot);
                 }
@@ -1408,61 +1446,67 @@ fn incomplete(errors: &str) -> Option<String> {
                 after = Some(plot);
                 said.clear();
             }
-            Some(Stated::Ended {
+            Stated::Ended {
                 resumed: true,
-                outcome: _,
-            }) => {
-                let more = std::mem::take(&mut said);
-                match interrupted {
-                    Some(index) => {
-                        let said = &mut found[index].said;
-                        for line in more {
-                            if !said.contains(&line) {
-                                said.push(line);
-                            }
-                        }
-                    }
-                    None => found.push(Unfinished {
+                outcome: Outcome::Started,
+            } => {
+                said.clear();
+                resuming = Some(interrupted.unwrap_or_else(|| {
+                    found.push(Unfinished {
                         failing: Failing::Resumed,
                         after,
                         before: None,
-                        said: more,
-                    }),
-                }
+                        said: Vec::new(),
+                    });
+                    found.len() - 1
+                }));
             }
-            Some(Stated::Ended {
+            // Where it ends as ngspice expects, which the statement that it
+            // started has failed the session of already.
+            Stated::Ended { resumed: true, .. } => said.clear(),
+            Stated::Ended {
                 resumed: false,
-                outcome,
-            }) => {
+                outcome: Outcome::Started,
+            } => {
                 interrupted = None;
-                let failing = match outcome {
-                    Outcome::Completed => {
-                        said.clear();
-                        continue;
-                    }
-                    Outcome::Interrupted => {
-                        interrupted = Some(found.len());
-                        Failing::Interrupted
-                    }
-                    Outcome::Aborted | Outcome::NotStarted => Failing::Unfinished,
-                };
-                found.push(Unfinished {
-                    failing,
+                said.clear();
+                running = Some(Unfinished {
+                    failing: Failing::Unfinished,
                     after,
                     before: None,
-                    said: std::mem::take(&mut said),
+                    said: Vec::new(),
                 });
             }
-            None => {
-                let of_it = error_line(line)
-                    || warning_line(line)
-                    || line.trim_start().starts_with(REASON)
-                    || unfinished(line);
-                if of_it && !said.contains(&line) {
-                    said.push(line);
+            Stated::Ended {
+                resumed: false,
+                outcome,
+            } => {
+                interrupted = None;
+                let mut unfinished = running.take().unwrap_or(Unfinished {
+                    failing: Failing::Unfinished,
+                    after,
+                    before: None,
+                    said: Vec::new(),
+                });
+                add(&mut unfinished.said, std::mem::take(&mut said));
+                match outcome {
+                    Outcome::Completed | Outcome::Started => {}
+                    Outcome::Interrupted => {
+                        unfinished.failing = Failing::Interrupted;
+                        interrupted = Some(found.len());
+                        found.push(unfinished);
+                    }
+                    Outcome::Aborted | Outcome::NotStarted => found.push(unfinished),
                 }
             }
         }
+    }
+    if let Some(index) = resuming {
+        add(&mut found[index].said, std::mem::take(&mut said));
+    }
+    if let Some(mut unfinished) = running {
+        add(&mut unfinished.said, said);
+        found.push(unfinished);
     }
     let place = |unfinished: &Unfinished| match (unfinished.after, unfinished.before) {
         (Some(after), Some(before)) => {
@@ -1496,6 +1540,16 @@ fn incomplete(errors: &str) -> Option<String> {
             .join("\n")
     };
     (!found.is_empty()).then(|| found.iter().map(sentence).collect::<Vec<_>>().join("\n"))
+}
+
+/// Adds each of `more` to `said` where it isn't there, keeping each line
+/// where it was first said.
+fn add<'a>(said: &mut Vec<&'a str>, more: Vec<&'a str>) {
+    for line in more {
+        if !said.contains(&line) {
+            said.push(line);
+        }
+    }
 }
 
 /// Whether `line` begins as one of ngspice 47's messages of an error does,

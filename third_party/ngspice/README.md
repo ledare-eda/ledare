@@ -393,27 +393,30 @@ four of Ledare's decks, 4.35 MB, were the same), and
 upstream option of `show`'s.
 
 [`analysis_status.patch`](analysis_status.patch) has ngspice state, where
-LEDARE_STATUS is set in its environment, how each analysis that a command ran
-ended, each on a line of its own on its error stream,
+LEDARE_STATUS is set in its environment, that each command that runs an
+analysis, and each `resume`, started, `ledare-status: tran started`, as its
+first statement, before any check that may return; how each analysis that a
+command ran ended, each on a line of its own on its error stream,
 `ledare-status: tran aborted`, of `completed`, `interrupted`, `aborted` and
 `not-started`, as `dosim` tells them apart (`runcoms.c`); how each `resume`
-ended, `ledare-status: resume completed`, `not-started` where it has no
-interrupted analysis to go on with and runs the circuit instead (`runcoms2.c`);
-and each file that `write` writes a plot to, `ledare-status: write ./1_0.raw`
-(`rawfile.c`). It prints them through `cp_err`, with the command's other
-messages, so that a command whose messages go to a file (`op >& <file>`) sends
-its own there. ngspice says that an analysis didn't complete in words of its
-own, `tran simulation(s) aborted`, which a deck's title, its `echo` and its
-warnings can print too, and exits by its last analysis's `sim_status` alone. A
-deck's title, `echo` and `print` go to ngspice's output stream, so that only a
-deck or a model that writes to the error stream itself can print a line like
-these, which Ledare's compiled decks and its pinned models don't. The solver's
-kernel sets LEDARE_STATUS and fails a session in which an analysis didn't
-complete or was interrupted, or which ran a `resume`, as Ledare's decks never
-pause or resume an analysis, naming it by the plots that `write` wrote before
-and after it ([decisions](../../ledare/toolbox/ngspice/docs/decisions.md), "A
-session fails where ngspice didn't complete an analysis, ..."). Without
-LEDARE_STATUS, nothing that ngspice prints or writes changes.
+ended where it ends as `com_resume` expects, `ledare-status: resume completed`,
+`not-started` where it has no interrupted analysis to go on with and runs the
+circuit instead (`runcoms2.c`); and each file that `write` writes a plot to,
+`ledare-status: write ./1_0.raw` (`rawfile.c`). It prints them through `cp_err`,
+with the command's other messages, so that a command whose messages go to a file
+(`op >& <file>`) sends its own there. ngspice says that an analysis didn't
+complete in words of its own, `tran simulation(s) aborted`, which a deck's
+title, its `echo` and its warnings can print too, and exits by its last
+analysis's `sim_status` alone. A deck's title, `echo` and `print` go to
+ngspice's output stream, so that only a deck or a model that writes to the error
+stream itself can print a line like these, which Ledare's compiled decks and its
+pinned models don't. The solver's kernel sets LEDARE_STATUS and fails a session
+in which an analysis that started didn't state that it completed, or was
+interrupted, or in which any `resume` started, as Ledare's decks never pause or
+resume an analysis, naming it by the plots that `write` wrote before and after
+it ([decisions](../../ledare/toolbox/ngspice/docs/decisions.md), "A session
+fails where ngspice didn't complete an analysis, ..."). Without LEDARE_STATUS,
+nothing that ngspice prints or writes changes.
 [`analysis_status_test`](analysis_status_test.py), which fails without the
 patch, holds the lines and their order for a transient that completes, one that
 aborts, and one that a breakpoint interrupts, which one `resume` interrupts

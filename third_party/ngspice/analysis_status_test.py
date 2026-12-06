@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """A regression test of analysis_status.patch: with LEDARE_STATUS set, ngspice
-states on its error stream how each analysis that a command ran ended, how
-each `resume` ended and each file that `write` wrote a plot to, in the order
+states on its error stream that each analysis and each `resume` started, how
+each ended, and each file that `write` wrote a plot to, in the order
 that it ran them, and sends a command's own to the file that its messages go
 to (`op >& <file>`); without it, it states none. Without the patch the test
 fails, as no line states any."""
@@ -57,12 +57,17 @@ op >& ./captured.log
 
 # What ngspice states of `_DECK`, in order, on its error stream.
 _STATED = [
+    "ledare-status: tran started",
     "ledare-status: tran completed",
     "ledare-status: write ./0.raw",
+    "ledare-status: tran started",
     "ledare-status: tran aborted",
     "ledare-status: write ./1.raw",
+    "ledare-status: tran started",
     "ledare-status: tran interrupted",
+    "ledare-status: resume started",
     "ledare-status: resume interrupted",
+    "ledare-status: resume started",
     "ledare-status: resume completed",
     "ledare-status: write ./2.raw",
 ]
@@ -115,7 +120,7 @@ class AnalysisStatusTest(unittest.TestCase):
         self.assertIn("\ntran simulation(s) aborted\n", ran.stdout)
         self.assertEqual(
             [line for line in captured.splitlines() if line.startswith("ledare-")],
-            ["ledare-status: op completed"],
+            ["ledare-status: op started", "ledare-status: op completed"],
         )
 
     def test_a_resume_of_nothing_is_stated_before_the_run_that_it_starts(
@@ -132,7 +137,12 @@ class AnalysisStatusTest(unittest.TestCase):
         self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
         self.assertEqual(
             [line for line in ran.stderr.splitlines() if line.startswith("ledare-")],
-            ["ledare-status: resume not-started", "ledare-status: run completed"],
+            [
+                "ledare-status: resume started",
+                "ledare-status: resume not-started",
+                "ledare-status: run started",
+                "ledare-status: run completed",
+            ],
             ran.stderr,
         )
         self.assertIn("Note: run starting", ran.stderr)

@@ -1901,34 +1901,40 @@ a session of that seed alone, whose ngspice exits by that analysis's status. The
 kernel goes by what the pinned ngspice states where its environment sets
 LEDARE_STATUS, which the kernel sets
 (//third_party/ngspice:analysis_status.patch): on its error stream, each on a
-line of its own, how each analysis that a command ran ended,
+line of its own, that each command that runs an analysis, and each `resume`,
+started, `ledare-status: tran started`, as the command's first statement, before
+any check that may return; how each analysis ended,
 `ledare-status: tran aborted`, of `completed`, `interrupted`, `aborted` and
-`not-started`; how each `resume` ended, `not-started` where it has no
-interrupted analysis to go on with and runs the circuit's analyses instead
-(`Note: run starting`); and each file that `write` wrote a plot to,
-`ledare-status: write ./12_0.raw`. The kernel reads ngspice's output and its
-error streams apart, as it always had, and takes a statement only where it is a
-whole line of the error stream (lib.rs, `stated`). A deck's title, `echo` and
-`print` go to the output stream, and ngspice's own messages on the error stream
-each begin with words of their own, so that no deck that Ledare's compiler
-writes, nor any of the pinned models, makes one: the protocol rests on those,
-which Ledare trusts. A deck written by hand that sends text to the error stream
-itself (`echo ledare-status: tran aborted > /dev/stderr`, or a `shell` command)
-can make one, and so could a model whose warning, printed as it is, holds a line
-of its own (an OSDI model's), either failing a session that completed or hiding
-an analysis that didn't. It fails a session in which ngspice aborted an analysis
-or didn't start one, and one in which it interrupted one, whatever follows, or
-ran a `resume` at all, of an interrupted analysis or of none (`incomplete`):
-Ledare's decks never pause an analysis (`stop`) nor resume one, an interrupt
-that pauses one is no run of a deck's, and what a deck writes of an analysis
-while it stands interrupted is cut short though a `resume` completes it after,
-so that the kernel follows no interrupted analysis to its `resume` and says, of
-one, that Ledare's decks don't pause or resume analyses. A `resume` after an
-interruption that ngspice stated, before another analysis, adds to that analysis
-what ngspice said of it, each line once, as a breakpoint left set interrupts
-each `resume` again with the same words; one after none that it stated, as where
-the analysis's messages went to a file, fails the session itself. It names each
-by the plots that ngspice wrote last before it and next after it: a deck writes
+`not-started`; how each `resume` ended where it ends as ngspice expects,
+`not-started` where it has no interrupted analysis to go on with and runs the
+circuit's analyses instead (`Note: run starting`); and each file that `write`
+wrote a plot to, `ledare-status: write ./12_0.raw`. The kernel reads ngspice's
+output and its error streams apart, as it always had, and takes a statement only
+where it is a whole line of the error stream (lib.rs, `stated`). A deck's title,
+`echo` and `print` go to the output stream, and ngspice's own messages on the
+error stream each begin with words of their own, so that no deck that Ledare's
+compiler writes, nor any of the pinned models, makes one: the protocol rests on
+those, which Ledare trusts. A deck written by hand that sends text to the error
+stream itself (`echo ledare-status: tran aborted > /dev/stderr`, or a `shell`
+command) can make one, and so could a model whose warning, printed as it is,
+holds a line of its own (an OSDI model's), either failing a session that
+completed or hiding an analysis that didn't. It fails a session in which ngspice
+aborted an analysis or didn't start one, or stated that it started one and no
+outcome of it, as where the command returned before it ran it; one in which it
+interrupted one, whatever follows; and one in which any `resume` started, by
+that first statement alone, whatever the `resume` went on with, whether it went
+on with an interrupted analysis, ran the circuit's analyses where there was
+none, or returned before it said how it ended (`incomplete`): Ledare's decks
+never pause an analysis (`stop`) nor resume one, an interrupt that pauses one is
+no run of a deck's, and what a deck writes of an analysis while it stands
+interrupted is cut short though a `resume` completes it after, so that the
+kernel follows no interrupted analysis to its `resume` and says, of one, that
+Ledare's decks don't pause or resume analyses. A `resume` after an interruption
+that ngspice stated, before another analysis, adds to that analysis what ngspice
+said of it, each line once, as a breakpoint left set interrupts each `resume`
+again with the same words; one after none that it stated, as where the
+analysis's messages went to a file, fails the session itself. It names each by
+the plots that ngspice wrote last before it and next after it: a deck writes
 each seed's analyses, `<seed>_<index>.raw`, after each, so that "ngspice didn't
 complete an analysis that it ran after writing 11_op.raw and before writing
 12_0.raw" names the seed and the analysis, and "ngspice interrupted an analysis
@@ -1957,19 +1963,21 @@ whose plot is written and which an operating point then abandons, which a
 the deck writes an operating point's plot, and a run of a deck's `.tran` and
 `.noise` cards that ngspice interrupts, which completes the noise analyses
 before ngspice says so, each of which fails; and a `resume` of nothing, which
-runs the deck's `.tran` card to its end, and two `resume`s that a breakpoint
-interrupts again, which fail too; tests.rs holds the words, each outcome, the
-interrupted and resumed analyses' cases, the lines that are no statement and the
-failure whatever ngspice exits with; //third_party/ngspice:analysis_status_test
-holds the statements and fails without the patch. It is the kernel's, the one
-program that reads ngspice's log, which no result keeps, and through which every
-result passes, a solver action's and an in-process caller's, before any reader
-reads it; a check after it would read the analysis's plot, and would need to
-know where each analysis ends, which a request's plan holds and the kernel
-doesn't. Both the kernel and ngspice are in every solver action's key ("A solver
-action runs the kernel alone, ..."), so the change reran every simulation of
-every block, about 6,600 `LedareSimulate` actions, which the owner approved for
-it; the patch, in the same key, reran none more. *Rejected:* ngspice's own words
+runs the deck's `.tran` card to its end, a `resume` that can't open the file of
+a paused `run <file>`, whose messages went to a file, and returns before it says
+how it ended, and two `resume`s that a breakpoint interrupts again, which fail
+too; tests.rs holds the words, each outcome, the interrupted and resumed
+analyses' cases, the lines that are no statement and the failure whatever
+ngspice exits with; //third_party/ngspice:analysis_status_test holds the
+statements and fails without the patch. It is the kernel's, the one program that
+reads ngspice's log, which no result keeps, and through which every result
+passes, a solver action's and an in-process caller's, before any reader reads
+it; a check after it would read the analysis's plot, and would need to know
+where each analysis ends, which a request's plan holds and the kernel doesn't.
+Both the kernel and ngspice are in every solver action's key ("A solver action
+runs the kernel alone, ..."), so the change reran every simulation of every
+block, about 6,600 `LedareSimulate` actions, which the owner approved for it;
+the patch, in the same key, reran none more. *Rejected:* ngspice's own words
 taken for its statement, read on its output and its error streams as one pipe,
 which a patch had ngspice write a line at a time so that a plot's
 `binary raw file` line came in order (the first version of this change: a title,
@@ -1993,15 +2001,19 @@ ngspice's already); ngspice's `-o`, which writes both streams to one file in
 order (it also makes ngspice exit where it fails to source a deck and drops its
 progress lines, which would change which sessions fail and what their logs say);
 the statements always printed (every other run of ngspice, a test's or a
-person's, would print them); an interrupted analysis followed until a `resume`
-completes it, which fails the session only where a later analysis abandons it or
-its own plot is written while it stands interrupted (the second and third
-versions of this change: Ledare's compiler never pauses or resumes an analysis,
-so that the rule served hand-written decks alone, and each review found a hole
-in it, the third a run of a deck's `.tran` and `.noise` cards, whose
-interruption ngspice states after the noise analyses' plots, so that the kernel
-took the last for the interrupted analysis's own, passed a transient written cut
-short and failed a noise analysis written whole).
+person's, would print them); the failure of a `resume` left to the statements of
+how it ended, at each of its exits (the fourth version of this change:
+`com_resume` returns at three more exits where it can't open a paused
+`run <file>`'s file, stating nothing, and ngspice exited 0; a statement at its
+entry, before any check, needs no list of exits); an interrupted analysis
+followed until a `resume` completes it, which fails the session only where a
+later analysis abandons it or its own plot is written while it stands
+interrupted (the second and third versions of this change: Ledare's compiler
+never pauses or resumes an analysis, so that the rule served hand-written decks
+alone, and each review found a hole in it, the third a run of a deck's `.tran`
+and `.noise` cards, whose interruption ngspice states after the noise analyses'
+plots, so that the kernel took the last for the interrupted analysis's own,
+passed a transient written cut short and failed a noise analysis written whole).
 
 **Requests that differ only in their testbenches' own sources' DC values
 simulate in one solver session, Monte Carlo samples' seed by seed, and every

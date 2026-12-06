@@ -1135,8 +1135,8 @@ class KernelTest(unittest.TestCase):
 
     def test_every_resume_fails_its_session(self) -> None:
         """A `resume` with no interrupted analysis to go on with runs the
-        circuit's analyses instead, which complete, and ngspice exits 0; and
-        two `resume`s of a transient that its breakpoint interrupts again at
+        circuit's analyses instead, which complete, and ngspice exits 0; one
+        that returns before it says how it ended; and two `resume`s of a transient that its breakpoint interrupts again at
         once go on with nothing. Each session fails, as Ledare's decks don't
         pause or resume analyses, the second quoting each line that ngspice
         said of the interruption once."""
@@ -1167,6 +1167,32 @@ class KernelTest(unittest.TestCase):
             f"write {kernel.OUTPUT}/one.raw all\n",
             [("one.raw", "transient")],
         )
+        # A `resume` that can't open the file that the paused `run <file>`,
+        # whose messages went to a file, writes, which a `shell` command
+        # replaced by a directory: it returns before it says how it ended,
+        # and ngspice completes an operating point and exits 0.
+        reopened = session_pb2.SessionRequest(
+            deck="a divider\nV1 a 0 1\nR1 a b 1k\nR2 b 0 1k\n.tran 1n 1u\n.control\n"
+            "set filetype=binary\noptran 1 1 1 0 0 0\nstop after 500\n"
+            "run progress.raw >& pause.log\nshell /bin/rm -f progress.raw\n"
+            "shell /bin/mkdir progress.raw\nresume\ndelete 1\nop\n"
+            f"write {kernel.OUTPUT}/one.raw all\n.endc\n.end\n",
+            spiceinit=["set ngbehavior=hsa"],
+            outputs=[session_pb2.Output(name="one.raw", plot_prefix=_OP)],
+        )
+        exited, _ = self.ngspice_ran(reopened)
+        self.assertEqual(exited, 0)
+        found, message = self.simulate(reopened, None, {}, 60)
+        self.assertEqual(found, 1, message)
+        self.assertTrue(
+            message.startswith(
+                "ngspice ran a `resume` before writing one.raw; Ledare's decks don't "
+                "pause or resume analyses:\n"
+            ),
+            message,
+        )
+        self.assertIn("progress.raw: Is a directory", message)
+        self.assertEqual(list(self.session.iterdir()), [])
         exited, _ = self.ngspice_ran(again)
         self.assertEqual(exited, 0)
         found, message = self.simulate(again, None, {}, 60)

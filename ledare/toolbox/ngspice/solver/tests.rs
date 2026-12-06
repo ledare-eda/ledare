@@ -1082,9 +1082,10 @@ fn ngspice_reports_errors_by_their_lines_and_its_warnings_are_none() {
 
 /// What ngspice 47 prints on its error stream of a transient that it
 /// aborted, as in the session that found the kernel's gap, and states of it
-/// where the kernel asks (`STATUS`): its reason, its words that it aborted
-/// it and its statement.
-const ABORTED: &str = "doAnalyses: TRAN:  Timestep too small; time = 1.625e-07, timestep = 1.5625e-23: cause unrecorded.\n\
+/// where the kernel asks (`STATUS`): its start, its reason, its words that
+/// it aborted it and its statement.
+const ABORTED: &str = "ledare-status: tran started\n\
+    doAnalyses: TRAN:  Timestep too small; time = 1.625e-07, timestep = 1.5625e-23: cause unrecorded.\n\
     \n\
     \n\
     tran simulation(s) aborted\n\
@@ -1095,7 +1096,8 @@ const REASON_GIVEN: &str = "doAnalyses: TRAN:  Timestep too small; time = 1.625e
 
 /// What ngspice prints on its error stream of a transient that a
 /// breakpoint interrupted.
-const INTERRUPTED: &str = "doAnalyses: pause requested\n\n\
+const INTERRUPTED: &str = "ledare-status: tran started\n\
+    doAnalyses: pause requested\n\n\
     tran simulation interrupted\n\
     ledare-status: tran interrupted\n";
 
@@ -1110,7 +1112,10 @@ fn wrote(name: &str) -> String {
 /// What ngspice states on its error stream of a transient that it
 /// completed, then wrote.
 fn completed(name: &str) -> String {
-    format!("ledare-status: tran completed\n{}", wrote(name))
+    format!(
+        "ledare-status: tran started\nledare-status: tran completed\n{}",
+        wrote(name)
+    )
 }
 
 /// The kernel's words of an analysis that ngspice didn't complete, which
@@ -1165,7 +1170,8 @@ fn an_analysis_that_ngspice_didnt_complete_is_named_by_the_plots_around_it() {
     // ngspice printed of the second since the plot before it, each once, not
     // those before that plot, nor its notes and its tables of nodes; a plot
     // written elsewhere by its path.
-    let operating_point = "Warning: singular matrix:  check node n\n\
+    let operating_point = "ledare-status: op started\n\
+        Warning: singular matrix:  check node n\n\
         Note: Starting dynamic gmin stepping\n\
         Warning: singular matrix:  check node n\n\
         Warning: Dynamic gmin stepping failed\n\
@@ -1235,6 +1241,32 @@ fn an_analysis_that_ngspice_didnt_complete_is_named_by_the_plots_around_it() {
 }
 
 #[test]
+fn an_analysis_that_started_and_stated_no_outcome_fails_its_session() {
+    // The command returned before it ran it, before another statement and
+    // before ngspice's end.
+    let said = "Error: there aren't any circuits loaded.";
+    assert_eq!(
+        incomplete(&format!(
+            "ledare-status: tran started\n{said}\n{}",
+            wrote("one.raw")
+        )),
+        Some(unfinished_one(" that it ran before writing one.raw", said))
+    );
+    assert_eq!(
+        incomplete(&format!(
+            "{}ledare-status: tran started\n",
+            wrote("zero.raw")
+        )),
+        Some("ngspice didn't complete an analysis that it ran after writing zero.raw:".to_string())
+    );
+    // One that ngspice stated the start and the completion of fails nothing.
+    assert_eq!(
+        incomplete("ledare-status: tran started\nledare-status: tran completed\n"),
+        None
+    );
+}
+
+#[test]
 fn ngspices_words_and_a_decks_text_are_no_statement() {
     // ngspice's words that an analysis didn't complete, which a title, an
     // `echo` or a warning can print too, without its statement; lines that
@@ -1264,7 +1296,7 @@ fn an_interrupted_analysis_fails_its_session_whatever_follows() {
     // ngspice's end.
     assert_eq!(
         incomplete(&format!(
-            "{INTERRUPTED}{}ledare-status: op completed\n{}",
+            "{INTERRUPTED}{}ledare-status: op started\nledare-status: op completed\n{}",
             wrote("one.raw"),
             wrote("two.raw")
         )),
@@ -1282,8 +1314,9 @@ fn an_interrupted_analysis_fails_its_session_whatever_follows() {
     );
     // Resumed to its end, at once or after another interruption, its plot
     // written after: what ngspice said of each `resume` adds to it.
-    let resumed = "ledare-status: resume completed\n";
-    let again = "doAnalyses: pause requested\n\nsimulation interrupted\n\
+    let resumed = "ledare-status: resume started\nledare-status: resume completed\n";
+    let again = "ledare-status: resume started\ndoAnalyses: pause requested\n\n\
+        simulation interrupted\n\
         ledare-status: resume interrupted\n";
     assert_eq!(
         incomplete(&format!("{INTERRUPTED}{resumed}{}", wrote("one.raw"))),
@@ -1307,7 +1340,8 @@ fn an_interrupted_analysis_fails_its_session_whatever_follows() {
     // other analyses before it says so.
     assert_eq!(
         incomplete(&format!(
-            "doAnalyses: pause requested\n\nrun simulation interrupted\n\
+            "ledare-status: run started\ndoAnalyses: pause requested\n\n\
+             run simulation interrupted\n\
              ledare-status: run interrupted\n{}{resumed}{}",
             wrote("partial.raw"),
             wrote("full.raw")
@@ -1321,7 +1355,7 @@ fn an_interrupted_analysis_fails_its_session_whatever_follows() {
     // on its error stream, as where its messages went to a file.
     assert_eq!(
         incomplete(&format!(
-            "{}ledare-status: resume completed\n{}",
+            "{}ledare-status: resume started\nledare-status: resume completed\n{}",
             wrote("zero.raw"),
             wrote("one.raw")
         )),
@@ -1334,8 +1368,24 @@ fn an_interrupted_analysis_fails_its_session_whatever_follows() {
     // A `resume` of nothing, which runs the circuit's analyses instead.
     assert_eq!(
         incomplete(&format!(
-            "Note: run starting\nledare-status: resume not-started\n\
+            "ledare-status: resume started\nNote: run starting\n\
+             ledare-status: resume not-started\nledare-status: run started\n\
              ledare-status: run completed\n{}",
+            wrote("one.raw")
+        )),
+        Some(
+            "ngspice ran a `resume` before writing one.raw; Ledare's decks don't pause or \
+             resume analyses:"
+                .to_string()
+        )
+    );
+    // A `resume` that returns before it states how it ended, as where it
+    // can't open the file that a paused `run <file>`, whose statements went
+    // to a file, writes: its first statement fails the session.
+    assert_eq!(
+        incomplete(&format!(
+            "ledare-status: resume started\nprogress.raw: Is a directory\n\
+             ledare-status: op started\nledare-status: op completed\n{}",
             wrote("one.raw")
         )),
         Some(
@@ -1414,7 +1464,7 @@ fn a_session_whose_ngspice_didnt_complete_an_analysis_fails_whatever_it_exits_wi
         (printed.to_string(), errors.replace(ABORTED, "")),
         (
             format!("{printed}ledare-status: tran aborted\n"),
-            errors.replace("ledare-status: tran aborted\n", ""),
+            errors.replace(ABORTED, ""),
         ),
         (
             printed.to_string(),
