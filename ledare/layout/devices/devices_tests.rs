@@ -2050,9 +2050,10 @@ fn an_untaken_nets_pad_holds_its_area_and_the_rest_is_drawn_alike() {
 /// A row of one narrow NMOS with a dummy at each end, its source and drain
 /// untaken: the regions that are only the dummies' keep their pads, which
 /// the strap across their tops joins to the end regions', and an end
-/// region's pad grows only where that piece is still under the least.
+/// region's pad, whose piece that strap brings to the least, stays as it
+/// was drawn, or grows within its own place where the piece were short.
 #[test]
-fn a_dummys_pads_stay_and_a_joined_pad_grows_only_under_the_least() {
+fn a_dummys_pads_and_a_pad_joined_to_them_stay_as_drawn() {
     for name in PDKS {
         let t = tech(name);
         let width =
@@ -2106,6 +2107,51 @@ fn a_dummys_pads_stay_and_a_joined_pad_grows_only_under_the_least() {
             let piece = geometry::union_area(&after).unwrap();
             assert!(piece >= i128::from(least), "{name} {net}: {piece}");
         }
+    }
+}
+
+/// The narrow series pair of `series` with a dummy at each end, x untaken:
+/// x's pad, which no dummy's strap joins, grows to the least, and every
+/// other shape of the row, the dummies' among them, stays as drawn.
+#[test]
+fn a_pad_between_a_rows_dummies_grows_and_theirs_stay() {
+    for name in PDKS {
+        let t = tech(name);
+        let plain = series(&t, &[], false);
+        let width = plain.active.height();
+        let length = t.pdk().device_classes[0].nmos.min_length_nm;
+        let group = |device: &str, s: &str, d: &str, g: &str| Group {
+            device: device.to_string(),
+            d: d.to_string(),
+            g: g.to_string(),
+            s: s.to_string(),
+            b: "vss".to_string(),
+            polarity: mos::NMOS,
+            width,
+            length,
+            fingers: 1,
+            ..Group::default()
+        };
+        let groups = [group("MNA", "vss", "x", "a"), group("MNB", "x", "y", "b")];
+        let draw = |untaken: &[&str]| {
+            let options = RowOptions {
+                widths: vec![width],
+                dummies: 1,
+                untaken: untaken.iter().map(|n| n.to_string()).collect(),
+                ..RowOptions::default()
+            };
+            mos::mos_row(&t, least_rows(), &groups, &options).unwrap()
+        };
+        let (plain, drawn) = (draw(&[]), draw(&["x"]));
+        let least = i64::from(t.area("m1").unwrap());
+        let (before, after) = (m1_of(&plain, "x"), m1_of(&drawn, "x"));
+        assert_eq!((before.len(), after.len()), (1, 1), "{name}");
+        assert!(before[0].area() < least, "{name}: {before:?}");
+        assert!(after[0].area() >= least && after[0].contains(&before[0]), "{name}: {after:?}");
+        let others = |row: &mos::Row| -> Vec<_> {
+            row.shapes.iter().filter(|s| s.net != "x").cloned().collect()
+        };
+        assert_eq!(others(&drawn), others(&plain), "{name}");
     }
 }
 
