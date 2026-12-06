@@ -900,15 +900,17 @@ impl Cells {
 
     /// The regions of diffusion that the drawing's rows record as drawn
     /// without a contact (cell.proto's `TransistorRow.uncontacted`), each
-    /// where it stands in the top: of each row that the cell, a block that
-    /// it places or a subcell that its drawing flattened records with such
-    /// regions, drawn again from its record as the source's distance to its
-    /// taps draws it and held to the cell's drawing so (`Part::row`), its
-    /// diffusion with a net that no contact reaches. None, and nothing read
-    /// of the circuit, where no record lists one. A row whose drawing again
-    /// isn't the cell's is the check's error, naming the row
-    /// (`Failure::Rebuild`).
-    pub(super) fn uncontacted_regions(&self) -> Result<HashSet<Rect>, Failure> {
+    /// with its net, where it stands in the top: of each row that the cell,
+    /// a block that it places or a subcell that its drawing flattened
+    /// records with such regions, drawn again from its record as the
+    /// source's distance to its taps draws it and held to the cell's drawing
+    /// so (`Part::row`), its diffusion with a net that no contact reaches.
+    /// The hold compares the diffusion's area, whatever rectangles tile it,
+    /// so a reader takes each region as the area that it covers, not as a
+    /// rectangle of the cell's. None, and nothing read of the circuit, where
+    /// no record lists one. A row whose drawing again isn't the cell's is
+    /// the check's error, naming the row (`Failure::Rebuild`).
+    pub(super) fn uncontacted_regions(&self) -> Result<Vec<(Rect, String)>, Failure> {
         let listed = |rows: &[TransistorRow]| rows.iter().any(|r| !r.uncontacted.is_empty());
         let any = (0..self.tree.cells().len()).any(|at| {
             let geometry = self.tree.geometry(at);
@@ -918,7 +920,7 @@ impl Cells {
                     .iter()
                     .any(|scope| listed(&scope.transistor_rows))
         });
-        let mut found = HashSet::new();
+        let mut found = Vec::new();
         if !any {
             return Ok(found);
         }
@@ -945,7 +947,7 @@ impl Cells {
                         && !shape.net.is_empty()
                         && !contacts.iter().any(|c| c.overlaps(&shape.rect))
                     {
-                        found.insert(shape.rect);
+                        found.push((shape.rect, shape.net.clone()));
                     }
                 }
             }

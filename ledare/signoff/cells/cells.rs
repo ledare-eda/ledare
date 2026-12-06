@@ -946,7 +946,8 @@ impl Cells {
     /// `every`. With `recorded`, where the sources' and drains' figure is
     /// Ledare's estimate, whose subject is how a contacted region is fed
     /// along its width, the regions that the rows record as drawn without
-    /// a contact are left out before the shapes are read by net
+    /// a contact are left out before the shapes are read by net, each
+    /// shape of a region's net within its area, however the cell tiles it
     /// (`uncontacted_regions`), as no contact feeds them: a region drawn
     /// without a contact that no record lists is read as any other.
     pub fn contact_coverage(
@@ -975,16 +976,25 @@ impl Cells {
         let skipped = if recorded {
             self.uncontacted_regions()?
         } else {
-            HashSet::new()
+            Vec::new()
         };
         let reading = self.reading(Some(&layers))?;
         let mut found = Vec::new();
         let diff = reading.on("diff");
         let net_of = |k: usize| reading.shape(k).message(&self.tree).net.is_empty();
+        // A shape of a recorded region's net within its area, however the
+        // cell tiles the region, is of the region.
+        let recorded_region = |k: usize| {
+            let (rect, net) = (
+                reading.shape(k).rect,
+                &reading.shape(k).message(&self.tree).net,
+            );
+            skipped.iter().any(|(r, n)| n == net && r.contains(&rect))
+        };
         let sources: Vec<usize> = diff
             .iter()
             .copied()
-            .filter(|&k| !net_of(k) && !skipped.contains(&reading.shape(k).rect))
+            .filter(|&k| !net_of(k) && !recorded_region(k))
             .collect();
         if !sources.is_empty() {
             let channels: Vec<Rect> = diff
