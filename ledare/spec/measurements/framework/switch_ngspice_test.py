@@ -562,34 +562,44 @@ class ToleranceTest(unittest.TestCase):
             (plot,) = raw_testing.plots(outputs[name])
             self.assertEqual(sorted(plot.variables), ["v(s1#control)"], name)
 
-    def test_a_net_named_all_is_captured_beside_another_at_its_voltage(
+    def test_a_net_named_all_is_refused_and_one_named_ally_saved_alone(
         self,
     ) -> None:
-        """A switch's deck whose nets `all` and `out` stand at 1 V captures
-        both: `plainwrite` writes a plot's vectors as they are, and the
-        spec view's reader keeps `v(all)` for the net that it is. A capture
-        of no block's inner nets saves every vector, the switch's control's
-        node among them, which the reader leaves out for its `#`."""
-        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
-        netlist.add("VA", parts.vsource(1.0), p="all", n=GROUND)
-        netlist.add("R1", parts.resistor(1e3), a="all", b="out")
-        netlist.add(
-            "S1",
-            Values(1e3, 1e12, 0.5, 0.1).part(),
-            a="out",
-            b=GROUND,
-            cp=GROUND,
-            cn=GROUND,
-        )
-        planned = switch_law.compiled(
-            netlist.build("named_all", [ground(GROUND)]), (Op(),)
-        )
+        """A switch's deck of a net named `all`, in any case, is refused, as
+        ngspice's `save v(all)` saves every vector, the switch's control's
+        node among them (ledare/toolbox/ngspice/docs/decisions.md, "A deck
+        saves no net of a name that ngspice's `save` reads as a word of its
+        own, ..."). Of the same deck whose net is `ally`, a word that `save`
+        reads as a net's, the capture saves the deck's own vectors alone,
+        `v(ally)` beside `v(out)` at 1 V, and not the control's node."""
+
+        def named(net: str) -> Block:
+            netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+            netlist.add("VA", parts.vsource(1.0), p=net, n=GROUND)
+            netlist.add("R1", parts.resistor(1e3), a=net, b="out")
+            netlist.add(
+                "S1",
+                Values(1e3, 1e12, 0.5, 0.1).part(),
+                a="out",
+                b=GROUND,
+                cp=GROUND,
+                cn=GROUND,
+            )
+            return netlist.build("named_all", [ground(GROUND)])
+
+        for net in ("all", "ALL"):
+            with (
+                self.subTest(net=net),
+                self.assertRaisesRegex(
+                    ProtocolError, f"net '{net}': ngspice can't save a net of that name"
+                ),
+            ):
+                switch_law.compiled(named(net), (Op(),))
+        planned = switch_law.compiled(named("ally"), (Op(),))
         self.assertIn("set plainwrite", planned.request.deck.splitlines())
         (plot,) = raw_testing.plots(switch_law.outputs(planned)["0_op.raw"])
-        self.assertEqual(
-            sorted(plot.variables), ["i(vva)", "v(all)", "v(out)", "v(s1#control)"]
-        )
-        self.assertEqual(float(np.real(plot.vectors["v(all)"])[0]), 1.0)
+        self.assertEqual(sorted(plot.variables), ["i(vva)", "v(ally)", "v(out)"])
+        self.assertEqual(float(np.real(plot.vectors["v(ally)"])[0]), 1.0)
         self.assertAlmostEqual(
             float(np.real(plot.vectors["v(out)"])[0]), 1.0, delta=1e-6
         )

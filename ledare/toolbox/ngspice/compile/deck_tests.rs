@@ -2843,6 +2843,50 @@ fn a_switchs_deck_writes_its_plots_plainly() {
     );
 }
 
+/// The deck compilation refuses a net that ngspice's `save` reads as a
+/// keyword, `all` in any case among them, as `save v(all)` saves every
+/// vector of the circuit, a switch's control's node among them, which the
+/// batch converter can't map (spice_writer.rs, `saved_nets`).
+#[test]
+fn a_deck_refuses_a_net_that_ngspices_save_reads_as_a_keyword() {
+    let named = |net: &str| {
+        let mut fixture = switched();
+        let Some(module::Body::Netlist(netlist)) = &mut fixture.testbench.modules[0].body else {
+            unreachable!()
+        };
+        netlist.nets.push(net.to_string());
+        netlist.devices.push(resistor("R2", "out", net, 1e3));
+        fixture
+    };
+    let emit = |fixture: &ExtractedFixture| {
+        let mut stressed = Vec::new();
+        emit_deck(
+            fixture,
+            &default_sim(),
+            &[Analysis::Op],
+            &[],
+            false,
+            "/out",
+            ".",
+            None,
+            None,
+            None,
+            &mut stressed,
+            &mut SpiceCache::new(),
+        )
+    };
+    for net in ["all", "ALL", "allv", "alli", "nosub", "NoInternals"] {
+        let refusal = emit(&named(net)).unwrap_err();
+        assert!(
+            refusal.starts_with(&format!(
+                "testbench: net '{net}': ngspice can't save a net of that name"
+            )),
+            "{refusal}"
+        );
+    }
+    emit(&named("ally")).unwrap();
+}
+
 /// The names of a testbench of the circuit's names ([`named_fixture`]).
 #[derive(Clone, Debug)]
 struct Named {
@@ -3004,6 +3048,38 @@ fn a_bus_net_is_saved_and_a_noise_analysiss_output_in_a_deck_that_the_kernel_run
     assert!(lines.contains(&"noise v(signal[3]) VVIN dec 10 1.0 1000000.0 1"));
     assert!(lines.contains(&"save v(xDUT.mid[0])"), "{}", request.deck);
     assert_eq!(refused_by_kernel(&request), None);
+}
+
+/// An instance's own net named `all` is saved by its path, `v(xDUT.all)`,
+/// which ngspice's `save` reads as a node's, by the capture and a probe, in
+/// a deck that the kernel runs; only a top-level net of that name is refused
+/// (spice_writer.rs, `saved_nets`).
+#[test]
+fn an_instances_own_net_named_all_is_saved_by_its_path() {
+    let mut cache = SpiceCache::new();
+    for inner in ["all", "ALL", "nosub"] {
+        let named = Named {
+            inner: inner.to_string(),
+            ..rc_named()
+        };
+        let request = named_deck(&named, &mut cache);
+        let lines: Vec<&str> = request.deck.lines().collect();
+        let saved = format!("v(xDUT.{inner})");
+        assert!(
+            lines
+                .iter()
+                .any(|line| line.starts_with("save v(in) v(out) i(VVIN) ")
+                    && line.split(' ').any(|word| word == saved)),
+            "{}",
+            request.deck
+        );
+        assert!(
+            lines.contains(&format!("save {saved}").as_str()),
+            "{}",
+            request.deck
+        );
+        assert_eq!(refused_by_kernel(&request), None);
+    }
 }
 
 /// A PDK's model file whose path holds a space is included by its quoted

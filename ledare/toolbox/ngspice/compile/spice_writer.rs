@@ -830,6 +830,71 @@ pub fn switch_bands(package: &Package, reltol: f64) -> Result<(), String> {
     Ok(())
 }
 
+/// The names that pinned ngspice 47's `save` reads, in any case, as words of
+/// its own where a deck saves a net of that name, `save v(<net>)`, each with
+/// what it reads it as (ledare/toolbox/ngspice/docs/decisions.md, "A deck
+/// saves no net of a name that ngspice's `save` reads as a word of its
+/// own, ..."): `save` strips `v(...)` (breakp2.c, `copynode`), and each of
+/// these, compared in any case, is a keyword of the plot's saves (outitf.c,
+/// `beginPlot`).
+pub const UNSAVED_NETS: [(&str, &str); 5] = [
+    (
+        "all",
+        "saves every vector of the circuit, its devices' internal nodes among them",
+    ),
+    (
+        "allv",
+        "saves every vector of the circuit, its devices' internal nodes among them",
+    ),
+    (
+        "alli",
+        "requests the terminal currents that ngspice derives from the internal nodes of the devices it recognises, and not the net's voltage",
+    ),
+    (
+        "nosub",
+        "saves every vector of the circuit but its subcircuits' nodes",
+    ),
+    (
+        "nointernals",
+        "saves every vector of the circuit but its devices' internal nodes",
+    ),
+];
+
+/// Refuses each of `vectors`, those that a deck of the testbench `module`
+/// saves, that is the voltage of a node whose whole spelling, as the deck
+/// saves it, is one of [`UNSAVED_NETS`] in any case, as ngspice compares
+/// them, naming the net and the module. The deck saves a node by its path
+/// from the testbench's top, after the netlister flattens its instances'
+/// names (`v(xdut.all)`), so that such a spelling is a net of the top
+/// module's alone: a net `all` inside an instance, a module of nets or of
+/// cards, is saved by its path, which ngspice reads as a node's.
+pub fn saved_nets<'a>(
+    module: &str,
+    vectors: impl IntoIterator<Item = &'a String>,
+) -> Result<(), String> {
+    let open = deck_words::voltage("");
+    let open = open.strip_suffix(deck_words::CLOSE).unwrap_or(&open);
+    for vector in vectors {
+        let Some(net) = vector
+            .strip_prefix(open)
+            .and_then(|rest| rest.strip_suffix(deck_words::CLOSE))
+        else {
+            continue;
+        };
+        if let Some((_, reading)) = UNSAVED_NETS
+            .iter()
+            .find(|(word, _)| word.eq_ignore_ascii_case(net))
+        {
+            return Err(format!(
+                "{module}: net {}: ngspice can't save a net of that name, which its `save` \
+                 reads as other than the net's: `save v({net})` {reading}; rename it",
+                quoted(net),
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// ` - x` of `x` at least 0 and ` + -x` of a negative one, as a `B` card
 /// subtracts it: no sign follows an operator.
 fn minus(x: f64) -> String {

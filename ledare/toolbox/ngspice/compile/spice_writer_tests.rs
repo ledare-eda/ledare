@@ -26,11 +26,11 @@ use simulation_rust_proto::ledare::{Simulation, simulation};
 use crate::gradient::{Gradient, Parameter, Place, Polarity};
 use crate::process::Process;
 use crate::spice_writer::{
-    ModuleLinesContext, Names, Sample, SpiceCache, SwitchCards, SwitchControl, area, body_of,
-    check_nets, device_line, device_units, finger_lines, kept, length, micrometers, module_lines,
-    mosfet_line, round_half_to_even_i128, round_half_to_even_u128, shift_cards, source_drain,
-    source_value, spice_name, split_threshold, subcircuits, subckt_names, switch_band,
-    switch_bands, switch_cards, switch_control, switch_least_width,
+    ModuleLinesContext, Names, Sample, SpiceCache, SwitchCards, SwitchControl, UNSAVED_NETS, area,
+    body_of, check_nets, device_line, device_units, finger_lines, kept, length, micrometers,
+    module_lines, mosfet_line, round_half_to_even_i128, round_half_to_even_u128, saved_nets,
+    shift_cards, source_drain, source_value, spice_name, split_threshold, subcircuits,
+    subckt_names, switch_band, switch_bands, switch_cards, switch_control, switch_least_width,
 };
 use crate::stress::{Mosfets, Stressed};
 
@@ -2130,4 +2130,49 @@ fn a_switch_outside_its_bounds_is_refused_for_its_values_not_its_band() {
         switch_bands(&package, 1e-6).unwrap_err(),
         "bench: switch 'S1': on resistance must be from 1e-6 ohm to 1e15 ohm, got 0.0"
     );
+}
+
+/// A deck refuses a saved node whose whole spelling is a word that ngspice's
+/// `save` reads as a keyword, in any case, naming the net and the testbench:
+/// a top-level net's; a node inside an instance, saved by its path
+/// (`v(xdut.all)`, `v(xDUT.XX1.all)` of an extracted block), and a name
+/// that `save` reads as a net's, `ally` among them, it takes
+/// (ledare/toolbox/ngspice/docs/decisions.md, "A deck saves no net of a
+/// name that ngspice's `save` reads as a word of its own, ...").
+#[test]
+fn a_saved_node_that_ngspices_save_reads_as_a_keyword_is_refused() {
+    let vectors =
+        |names: &[&str]| -> Vec<String> { names.iter().map(|n| (*n).to_string()).collect() };
+    assert_eq!(
+        UNSAVED_NETS.map(|(word, _)| word),
+        ["all", "allv", "alli", "nosub", "nointernals"]
+    );
+    for (word, reading) in UNSAVED_NETS {
+        for spelling in [word.to_string(), word.to_ascii_uppercase()] {
+            let saved = vectors(&["v(in)", &format!("v({spelling})"), "i(VVIN)"]);
+            assert_eq!(
+                saved_nets("bench", &saved).unwrap_err(),
+                format!(
+                    "bench: net '{spelling}': ngspice can't save a net of that name, which its \
+                     `save` reads as other than the net's: `save v({spelling})` {reading}; \
+                     rename it"
+                )
+            );
+        }
+    }
+    // Nodes inside instances, by their paths, currents and noise vectors, and
+    // names that `save` reads as nets.
+    let saved = vectors(&[
+        "v(xdut.all)",
+        "v(xDUT.XX1.all)",
+        "v(xchild.NoSub)",
+        "i(Vall)",
+        "onoise_total",
+        "v(ally)",
+        "v(alle)",
+        "v(none)",
+        "v(all_x)",
+        "v(allvv)",
+    ]);
+    assert_eq!(saved_nets("bench", &saved), Ok(()));
 }
