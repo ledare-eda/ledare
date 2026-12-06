@@ -94,7 +94,6 @@ class SessionsTest(unittest.TestCase):
             self.planned,
             self.fixture,
             self.pdk,
-            self.pdk,
             "the call",
             execute=execute,
             timeout=300,

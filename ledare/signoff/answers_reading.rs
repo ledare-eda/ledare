@@ -708,21 +708,107 @@ pub fn guideline_decline_entry(
     ))
 }
 
+/// The kind of a problem that fails a sign-off check, given where the
+/// problem is built, so that a reader tells problems apart by their kind and
+/// not by their words, which hold a report's and a target's names.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ProblemKind {
+    /// An error of measuring the check's hazard in the cell
+    /// (`signoff_problems`).
+    Error,
+    /// A finding that falls short and that the target doesn't list.
+    Unlisted,
+    /// A listed finding beyond the `at_most` that its entry accepts.
+    Beyond,
+    /// A counted finding whose count its entry doesn't pin.
+    CountPin,
+    /// An entry of the target's that lists what doesn't fall short.
+    StaleListing,
+    /// A single cut that the block states and that the target doesn't list,
+    /// its item and count `Problem::stated`.
+    StatedCuts,
+    /// A stated single cut whose count its entry doesn't pin, its item and
+    /// count `Problem::stated`.
+    StatedPin,
+    /// A matched-cuts statement that waives no cut.
+    StaleStatement,
+    /// A decline or an override of an estimate that the check didn't hold
+    /// (`as_taken`).
+    StaleEstimate,
+    /// An override that gives the estimate's own figure (`as_taken`).
+    OwnFigure,
+    /// The entry to paste that declines the guideline items left unlisted
+    /// (`guideline_decline_entry`, as the sign-off judge's entry adds it).
+    Paste,
+    /// The sign-off judge's own: the PDK lists the check with a tool, but its
+    /// report doesn't hold it.
+    NotReported,
+    /// The sign-off judge's own: the report marks the check unchecked.
+    Unchecked,
+    /// The sign-off judge's own: no report was given for the check.
+    NoReport,
+    /// The sign-off judge's own: the target opted out, but the report ran
+    /// the check.
+    OptedOutRan,
+    /// The sign-off judge's own: the target lists an item of a check that it
+    /// opted out of.
+    Unmeasured,
+}
+
+/// A problem that fails a sign-off check: its kind, its words as the check's
+/// failure prints them, and of a block's stated single cuts their item and
+/// their count, summed over its statements.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Problem {
+    pub kind: ProblemKind,
+    pub text: String,
+    pub stated: Option<(String, i64)>,
+}
+
+impl Problem {
+    /// A problem of `kind` and of `text`, of no stated cuts.
+    pub fn new(kind: ProblemKind, text: String) -> Problem {
+        Problem {
+            kind,
+            text,
+            stated: None,
+        }
+    }
+}
+
+/// The words of `problems`, as a check's failure prints them.
+pub fn texts(problems: Vec<Problem>) -> Vec<String> {
+    problems.into_iter().map(|problem| problem.text).collect()
+}
+
 /// Why the sign-off report fails, by what the target lists for each
 /// hazard, `known` (`signoff_problems`), naming the part of the exceptions
 /// file that lists each item as `section` gives it of its hazard and its
 /// name; what the Python raised of a counted finding's value, or its pin,
-/// that `round` refuses.
+/// that `round` refuses. Its words alone (`typed_signoff_problems`).
 pub fn signoff_problems(
     report: &SignoffReport,
     known: &Known,
     section: &ItemSection<'_>,
 ) -> Result<Vec<String>, Raised> {
-    let mut problems: Vec<String> = Vec::new();
+    typed_signoff_problems(report, known, section).map(texts)
+}
+
+/// `signoff_problems`, each problem with its kind, given where it is built,
+/// and a stated cut's with its item and count.
+pub fn typed_signoff_problems(
+    report: &SignoffReport,
+    known: &Known,
+    section: &ItemSection<'_>,
+) -> Result<Vec<Problem>, Raised> {
+    let mut problems: Vec<Problem> = Vec::new();
     for error in &report.errors {
-        problems.push(format!(
-            "{} couldn't measure the cell: {}",
-            error.hazard, error.reason
+        problems.push(Problem::new(
+            ProblemKind::Error,
+            format!(
+                "{} couldn't measure the cell: {}",
+                error.hazard, error.reason
+            ),
         ));
     }
     let short = short_findings(report);
@@ -750,35 +836,47 @@ pub fn signoff_problems(
         } else {
             joined
         };
-        problems.push(format!(
-            "matched_cuts: no_matched_enclosures{at} ({devices}) waives no cut, as its \
-             devices' cuts meet the figure without it, or are also a device's that keeps \
-             the guideline, or it names none: remove it ({})",
-            found.why
+        problems.push(Problem::new(
+            ProblemKind::StaleStatement,
+            format!(
+                "matched_cuts: no_matched_enclosures{at} ({devices}) waives no cut, as its \
+                 devices' cuts meet the figure without it, or are also a device's that keeps \
+                 the guideline, or it names none: remove it ({})",
+                found.why
+            ),
         ));
     }
     let entry_of = |hazard: &str, item: &str| known.get(hazard).and_then(|items| items.get(item));
     for (_, (item, count)) in &stated.items {
         let listing = section(REDUNDANT_CUTS, item);
+        let stated = Some((item.clone(), *count));
         match entry_of(REDUNDANT_CUTS, item) {
-            None => problems.push(format!(
-                "redundant_cuts: {item} has {count} stated single cuts; {} them with that \
-                 count in the target's exceptions file: {} {{ check: \
-                 \"redundant_cuts\" pdk: \"{}\" target: \"<target>\" why: \"<why>\" item {{ name: \
-                 \"{item}\" at_most: {count} }} }}",
-                match listing {
-                    Section::KnownViolations => "list",
-                    Section::GuidelineDeclines => "decline",
-                },
-                listing.statement(),
-                report.pdk
-            )),
-            Some((_, at_most)) if !pins(*at_most, *count) => problems.push(format!(
-                "redundant_cuts: {item} has {count} stated single cuts, not the {} that its \
-                 {} pins",
-                pinned(*at_most),
-                listing.statement()
-            )),
+            None => problems.push(Problem {
+                kind: ProblemKind::StatedCuts,
+                text: format!(
+                    "redundant_cuts: {item} has {count} stated single cuts; {} them with that \
+                     count in the target's exceptions file: {} {{ check: \
+                     \"redundant_cuts\" pdk: \"{}\" target: \"<target>\" why: \"<why>\" item {{ \
+                     name: \"{item}\" at_most: {count} }} }}",
+                    match listing {
+                        Section::KnownViolations => "list",
+                        Section::GuidelineDeclines => "decline",
+                    },
+                    listing.statement(),
+                    report.pdk
+                ),
+                stated,
+            }),
+            Some((_, at_most)) if !pins(*at_most, *count) => problems.push(Problem {
+                kind: ProblemKind::StatedPin,
+                text: format!(
+                    "redundant_cuts: {item} has {count} stated single cuts, not the {} that its \
+                     {} pins",
+                    pinned(*at_most),
+                    listing.statement()
+                ),
+                stated,
+            }),
             Some(_) => {}
         }
     }
@@ -796,11 +894,14 @@ pub fn signoff_problems(
         // gap, which blocks and Ledare's fixtures rely on today, so that
         // refusing it means stating their cuts first.
         match entry_of(hazard, item) {
-            None => problems.push(format!(
-                "{hazard}: {}, which {} doesn't list on {}",
-                describe_finding(f),
-                listing.name(),
-                report.pdk
+            None => problems.push(Problem::new(
+                ProblemKind::Unlisted,
+                format!(
+                    "{hazard}: {}, which {} doesn't list on {}",
+                    describe_finding(f),
+                    listing.name(),
+                    report.pdk
+                ),
             )),
             Some((_, at_most)) if counted.is_some() => {
                 if *at_most != Some(f.value) {
@@ -810,21 +911,27 @@ pub fn signoff_problems(
                         Some(at_most) => rounded(*at_most)?,
                     };
                     let (_, what) = counted.expect("a counted hazard");
-                    problems.push(format!(
-                        "{}: {} has {count} {what}{}, not the {pin} that its {} pins",
-                        f.hazard,
-                        f.item,
-                        if count == "1" { "" } else { "s" },
-                        listing.statement()
+                    problems.push(Problem::new(
+                        ProblemKind::CountPin,
+                        format!(
+                            "{}: {} has {count} {what}{}, not the {pin} that its {} pins",
+                            f.hazard,
+                            f.item,
+                            if count == "1" { "" } else { "s" },
+                            listing.statement()
+                        ),
                     ));
                 }
             }
-            Some((_, Some(at_most))) if f.ratio > *at_most => problems.push(format!(
-                "{hazard}: {}, beyond the {} that {} accepts on {}",
-                describe_finding(f),
-                format_g(*at_most),
-                listing.name(),
-                report.pdk
+            Some((_, Some(at_most))) if f.ratio > *at_most => problems.push(Problem::new(
+                ProblemKind::Beyond,
+                format!(
+                    "{hazard}: {}, beyond the {} that {} accepts on {}",
+                    describe_finding(f),
+                    format_g(*at_most),
+                    listing.name(),
+                    report.pdk
+                ),
             )),
             Some(_) => {}
         }
@@ -833,11 +940,14 @@ pub fn signoff_problems(
         for (item, _) in &items.items {
             let k = pair(hazard, item);
             if !short.contains(&k) && !stated.contains(&k) {
-                problems.push(format!(
-                    "{} lists {hazard}'s {item} on {}, which doesn't fall short, or is nothing \
-                     that the check measures: remove it",
-                    section(hazard, item).name(),
-                    report.pdk
+                problems.push(Problem::new(
+                    ProblemKind::StaleListing,
+                    format!(
+                        "{} lists {hazard}'s {item} on {}, which doesn't fall short, or is \
+                         nothing that the check measures: remove it",
+                        section(hazard, item).name(),
+                        report.pdk
+                    ),
                 ));
             }
         }
@@ -863,7 +973,7 @@ fn isclose(a: f64, b: f64) -> bool {
 /// findings kept, by index, where nothing raised; and what raised.
 #[derive(Debug, Default, PartialEq)]
 pub struct AsTaken {
-    pub problems: Vec<String>,
+    pub problems: Vec<Problem>,
     pub changes: Vec<(usize, f64, Option<f64>)>,
     pub kept: Option<Vec<usize>>,
     pub raised: Option<Raised>,
@@ -881,7 +991,10 @@ pub fn as_taken(report: &SignoffReport, taken: &Taken) -> AsTaken {
         held.set(&e.estimate, e.held != 0);
     }
     let mut found = AsTaken {
-        problems: listing::stale(taken, &held, "sign-off", &report.pdk),
+        problems: listing::stale(taken, &held, "sign-off", &report.pdk)
+            .into_iter()
+            .map(|stale| Problem::new(ProblemKind::StaleEstimate, stale))
+            .collect(),
         ..AsTaken::default()
     };
     let mut kept = Vec::new();
@@ -892,13 +1005,16 @@ pub fn as_taken(report: &SignoffReport, taken: &Taken) -> AsTaken {
         }
         if let Some(&figure) = taken.figures.get(estimate).and_then(|given| given.get("")) {
             if isclose(figure, finding.limit) {
-                found.problems.push(format!(
-                    "the target gives {}'s own figure, {} {}, on {}: a block overrides an \
-                     estimate with a figure of its own, or takes it",
-                    finding.estimate,
-                    format_g(figure),
-                    finding.unit,
-                    report.pdk
+                found.problems.push(Problem::new(
+                    ProblemKind::OwnFigure,
+                    format!(
+                        "the target gives {}'s own figure, {} {}, on {}: a block overrides an \
+                         estimate with a figure of its own, or takes it",
+                        finding.estimate,
+                        format_g(figure),
+                        finding.unit,
+                        report.pdk
+                    ),
                 ));
             }
             let ratio = if finding.at_least {
@@ -921,7 +1037,7 @@ pub fn as_taken(report: &SignoffReport, taken: &Taken) -> AsTaken {
         kept.push(k);
     }
     let mut seen: HashSet<String> = HashSet::new();
-    found.problems.retain(|p| seen.insert(p.clone()));
+    found.problems.retain(|p| seen.insert(p.text.clone()));
     found.kept = Some(kept);
     found
 }
@@ -935,6 +1051,14 @@ pub fn as_taken(report: &SignoffReport, taken: &Taken) -> AsTaken {
 /// what raised, with the changes before it on the report and every finding
 /// kept, as the Python leaves its message when it raises.
 pub fn apply_taken(report: &mut SignoffReport, taken: &Taken) -> Result<Vec<String>, Raised> {
+    typed_apply_taken(report, taken).map(texts)
+}
+
+/// `apply_taken`, each problem with its kind, given where it is built.
+pub fn typed_apply_taken(
+    report: &mut SignoffReport,
+    taken: &Taken,
+) -> Result<Vec<Problem>, Raised> {
     let found = as_taken(report, taken);
     for &(at, limit, ratio) in &found.changes {
         let finding = &mut report.findings[at];

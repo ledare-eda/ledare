@@ -1128,25 +1128,30 @@ as a parent's parameters do for such a child; both rules check the block alike
 message it is, which decides what it may set (schematics.md, "A variant states
 its parameters as what differs from its block's, ..."), the rule that builds its
 parameters reads from its own label and LedareBlockInfo's `owner`, that block's
-label, which a block states and a variant copies from its block; the children
-test takes no target of the same owner's code for another block's. *Rejected:* a
-rule of its own for a variant's `name` (two rules that forward a target and fill
-in one provider alike); a variant's parameters merged over the block's without
-its children's filled in again (the block's unfilled parameters are no target;
-and the merger would take the children's fields that the base has for the
-variant's own); its own merger and checker, as a block per size had (a binary of
-the block's code per variant, which only the block's package can make); a
-variant's own schedule, otherwise than its block's (no variant of this
-repository's had one, and the count that it states can only be checked against
-the block's); refusing a variant of a block without a layout, as commit
-93dec1937 did (such a block is accepted, and its variants are as useful); the
-layout's targets for it, passing trivially (a DRC of nothing that passes
-misleads); the block's known failures for the variant (reasons about other
-sizes); the package compared in the macro (a flag that the action would trust,
-where the rule's labels say it); the package of the target that the variant
-names (a variant, in another package, of a variant or an alias in the block's
-would set any field); the owner found by comparing modules (exact only by the
-label).
+Label, which a block makes of its `block` in its own target's repository and a
+variant copies from its block, compared by repository and package
+(block_info.bzl, `exposed_by`); the children test takes no target of the same
+owner's code for another block's. *Rejected:* a rule of its own for a variant's
+`name` (two rules that forward a target and fill in one provider alike); a
+variant's parameters merged over the block's without its children's filled in
+again (the block's unfilled parameters are no target; and the merger would take
+the children's fields that the base has for the variant's own); its own merger
+and checker, as a block per size had (a binary of the block's code per variant,
+which only the block's package can make); a variant's own schedule, otherwise
+than its block's (no variant of this repository's had one, and the count that it
+states can only be checked against the block's); refusing a variant of a block
+without a layout, as commit 93dec1937 did (such a block is accepted, and its
+variants are as useful); the layout's targets for it, passing trivially (a DRC
+of nothing that passes misleads); the block's known failures for the variant
+(reasons about other sizes); the package compared in the macro (a flag that the
+action would trust, where the rule's labels say it); the package of the target
+that the variant names (a variant of a variant or of an alias in its own
+package, outside the block's, would set any field); the owner found by comparing
+modules (exact only by the label); `owner` as the `block` string,
+`//<package>:<name>`, made a Label in ledare.bzl, which resolves it in Ledare's
+repository, so that in a project that uses Ledare every variant was taken for
+another package's, also in its block's own (reported from a downstream
+converter, 2026-12).
 
 **A sweep's targets are `testonly`, which Bazel refuses to every target that
 isn't, and a sweep's variant is placed only by its own sweep's variants, checked

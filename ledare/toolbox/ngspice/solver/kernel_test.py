@@ -287,6 +287,65 @@ _FAILED = {
 }
 
 
+def _seeds(
+    seeds: tuple[int, ...], aborting: tuple[int, ...]
+) -> session_pb2.SessionRequest:
+    """A session of Monte Carlo seeds, as a combined deck runs them, in the
+    deck compiler's commands, each a transient of 1 µs written to
+    `<seed>_0.raw`: the transient of each seed in `aborting` aborts at 0.5
+    µs, where the circuit loses its solution (a node's current law has no
+    real root, so that ngspice's step falls too small), and every other one
+    completes. The time of the loss is a parameter of the compiler's name for
+    a sample's mismatch, which each seed alters."""
+    blocks = "".join(
+        f"setseed {seed}\n"
+        f"alterparam ledare_mm_0={'5e-07' if seed in aborting else '1.0'}\n"
+        "mc_source\n"
+        "tran 1e-09 1e-06\n"
+        f"write {kernel.OUTPUT}/{seed}_0.raw all\n"
+        "destroy all\n"
+        for seed in seeds
+    )
+    return session_pb2.SessionRequest(
+        deck="* seeds\n"
+        ".param ledare_mm_0=1.0\n"
+        "V1 a 0 1\n"
+        "R1 a b 1k\n"
+        "B1 b 0 I = (time > ledare_mm_0 ? 1 : 0) * (1 + v(b) * v(b))\n"
+        "R2 b 0 1k\n"
+        ".control\n"
+        "set filetype=binary\n"
+        "optran 1 1 1 0 0 0\n" + blocks + ".endc\n.end\n",
+        spiceinit=["set ngbehavior=hsa"],
+        outputs=[
+            session_pb2.Output(name=f"{seed}_0.raw", plot_prefix="transient")
+            for seed in seeds
+        ],
+    )
+
+
+def _divider(
+    title: str, lines: str, outputs: list[tuple[str, str]]
+) -> session_pb2.SessionRequest:
+    """A session of a divider whose deck, of `title`, runs `lines` in its
+    `.control` section after the deck compiler's first, and whose plot
+    outputs are `outputs`."""
+    return session_pb2.SessionRequest(
+        deck=f"{title}\n"
+        "V1 a 0 1\n"
+        "R1 a b 1k\n"
+        "R2 b 0 1k\n"
+        ".control\n"
+        "set filetype=binary\n"
+        "optran 1 1 1 0 0 0\n" + lines + ".endc\n.end\n",
+        spiceinit=["set ngbehavior=hsa"],
+        outputs=[
+            session_pb2.Output(name=name, plot_prefix=prefix)
+            for name, prefix in outputs
+        ],
+    )
+
+
 def _bits(values: npt.NDArray[np.float64] | npt.NDArray[np.complex128]) -> list[int]:
     """Each value's bits, of a complex value its real and then its imaginary
     part's, as the array holds them, which no arithmetic changes."""
@@ -306,7 +365,7 @@ def _request(case: _Case) -> session_pb2.SessionRequest:
     return session_pb2.SessionRequest(
         deck=f'.include "{kernel.MODELS}/models.spice"\n'
         + "".join(f"write {kernel.OUTPUT}/{name}\n" for name, _ in case.outputs),
-        spiceinit=["set ngbehavior=hsa", "set num_threads=1"],
+        spiceinit=["set ngbehavior=hsa"],
         outputs=[
             session_pb2.Output(name=name, plot_prefix=prefix)
             for name, prefix in case.outputs
@@ -849,30 +908,345 @@ class KernelTest(unittest.TestCase):
             ),
         )
 
+    def ngspice_ran(self, request: session_pb2.SessionRequest) -> tuple[int, Path]:
+        """The pinned ngspice's exit status of `request`'s deck, which it
+        runs alone, as the kernel runs it, in a directory of its own, which
+        it returns, holding the plots that it wrote."""
+        files = runfiles.Create()
+        assert files is not None
+        ngspice = files.Rlocation(os.environ["NGSPICE_RLOCATION"])
+        assert ngspice is not None
+        where = Path(tempfile.mkdtemp(dir=self.directory))
+        (where / "deck.cir").write_text(
+            request.deck.replace(kernel.OUTPUT, ".").replace(
+                kernel.MODELS, str(self.directory)
+            )
+        )
+        (where / ".spiceinit").write_text(
+            "".join(f"{line}\n" for line in request.spiceinit)
+        )
+        ran = subprocess.run(
+            [ngspice, "-b", "deck.cir"],
+            cwd=where,
+            env={**files.EnvVars(), "HOME": str(where), "PATH": "/usr/bin:/bin"},
+            capture_output=True,
+            check=False,
+        )
+        return ran.returncode, where
+
+    def test_an_analysis_that_ngspice_didnt_complete_fails_its_session(
+        self,
+    ) -> None:
+        """With the pinned ngspice: a Monte Carlo seed's transient whose step
+        falls too small aborts, and ngspice writes its plot cut short and
+        goes on to the next seed's, and, as that completes, exits 0, as it
+        did of the double tail's seed 12 (`_seeds`). The session fails
+        whatever ngspice exits with, publishing nothing, in words that name
+        the analysis by the plots that ngspice wrote before and after it,
+        which name its seed, and quote what ngspice said of it: so does a
+        session of that seed alone, whose ngspice exits 1. Of the same deck
+        with every seed's transient complete, the session is written as
+        ever, each plot's file ngspice's values, bit for bit, and its
+        protobuf the request's digest alone."""
+        reason = "doAnalyses: TRAN:  Timestep too small; time = 5e-07, timestep = "
+        for label, seeds, aborting, status, ran in (
+            ("a seed among others", (1, 2, 3), (2,), 0, "after writing 1_0.raw and "),
+            ("a seed alone", (2,), (2,), 1, ""),
+        ):
+            with self.subTest(case=label):
+                request = _seeds(seeds, aborting)
+                exited, where = self.ngspice_ran(request)
+                self.assertEqual(exited, status)
+                (cut,) = raw_testing.plots((where / "2_0.raw").read_bytes())
+                self.assertLess(cut.in_order[0][-1], 1e-6)
+                found, message = self.simulate(request, None, {}, 60)
+                self.assertEqual(found, 1, message)
+                said = (
+                    f"ngspice didn't complete an analysis that it ran {ran}"
+                    f"before writing 2_0.raw:\n{reason}"
+                )
+                self.assertTrue(message.startswith(said), message)
+                self.assertIn("\ntran simulation(s) aborted\n", message)
+                self.assertEqual(list(self.session.iterdir()), [])
+        request = _seeds((1, 2, 3), ())
+        exited, where = self.ngspice_ran(request)
+        self.assertEqual(exited, 0)
+        case = _Case(
+            {
+                name: (where / name).read_bytes()
+                for name in ("1_0.raw", "2_0.raw", "3_0.raw")
+            },
+            [(output.name, output.plot_prefix) for output in request.outputs],
+        )
+        self.assertEqual(self.simulate(request, None, {}, 60), (0, ""))
+        self.checked(request, case, "complete")
+        self.assertEqual(
+            (self.session / kernel.SESSION).read_bytes(),
+            session_pb2.SessionResult(
+                request_digest=kernel.digest(request)
+            ).SerializeToString(deterministic=True),
+        )
+
+    def complete(self, request: session_pb2.SessionRequest, label: str) -> None:
+        """That ngspice runs `request`'s deck alone and exits 0, and the
+        kernel writes its session as ever, each plot's file ngspice's values,
+        bit for bit."""
+        exited, where = self.ngspice_ran(request)
+        self.assertEqual(exited, 0, label)
+        case = _Case(
+            {
+                output.name: (where / output.name).read_bytes()
+                for output in request.outputs
+            },
+            [(output.name, output.plot_prefix) for output in request.outputs],
+        )
+        self.assertEqual(self.simulate(request, None, {}, 60), (0, ""), label)
+        self.checked(request, case, label)
+
+    def test_ngspices_words_in_a_decks_title_fail_no_session(self) -> None:
+        """ngspice's words that an analysis didn't complete, in a deck's
+        title, which ngspice prints, fail no session whose ngspice completed
+        every analysis: the kernel goes by what ngspice states on its error
+        stream alone."""
+        request = _divider(
+            "tran simulation(s) aborted",
+            f"tran 1e-09 1e-06\nwrite {kernel.OUTPUT}/0_0.raw all\n",
+            [("0_0.raw", "transient")],
+        )
+        self.complete(request, "a title")
+
+    def refused(
+        self, request: session_pb2.SessionRequest, place: str, line: str
+    ) -> None:
+        """That the kernel refuses `request` before ngspice runs, naming
+        `line` of `place`, which a stand-in for ngspice that marks that it
+        ran shows, and publishes nothing."""
+        mark = self.directory / "ran"
+        mark.unlink(missing_ok=True)
+        ngspice = self.stand_in('#!/bin/sh\n: > "$MARK"\n')
+        found = self.simulate(
+            request, ngspice, {"PATH": "/usr/bin:/bin", "MARK": str(mark)}, 60
+        )
+        self.assertEqual(
+            found,
+            (
+                1,
+                "the kernel runs no command that Ledare's deck compiler doesn't "
+                f"write, and {place} has one: {line}",
+            ),
+        )
+        self.assertFalse(mark.exists())
+        self.assertEqual(list(self.session.iterdir()), [])
+
+    def test_a_deck_of_commands_that_the_compiler_doesnt_write_is_refused(
+        self,
+    ) -> None:
+        """Ledare's deck compiler never pauses an analysis (`stop`) nor
+        resumes one, sends no analysis's messages to a file but its capture's
+        operating point's, and writes to no other stream; it runs no command
+        outside its control section, includes no file but the pinned models',
+        and writes its startup lines as it does: a deck that does
+        otherwise, whose ngspice could send its statements of an analysis to
+        a file, or print one itself, is refused before ngspice runs, naming
+        the command, whether its own analyses would complete or not. Of the review's two,
+        a `resume` whose messages go to a file and a transient that a
+        breakpoint interrupts, whose messages go to one, ngspice alone exits
+        0, with its plot written, cut short or whole, and the kernel runs
+        neither, with the pinned ngspice too."""
+        tran = (
+            "a divider\nV1 a 0 1\nR1 a b 1k\nR2 b 0 1k\n.tran 1n 1u\n.control\n"
+            "set filetype=binary\noptran 1 1 1 0 0 0\n"
+        )
+        written = f"write {kernel.OUTPUT}/one.raw all\n"
+        stop = "stop when time > 0.5u"
+        transient = [("one.raw", "transient")]
+        control = "the deck's control section"
+        reviewed = (
+            (
+                "a resume whose messages go to a file",
+                session_pb2.SessionRequest(
+                    deck=f"{tran}resume >& resume.log\n{written}.endc\n.end\n",
+                    spiceinit=["set ngbehavior=hsa"],
+                    outputs=[
+                        session_pb2.Output(name="one.raw", plot_prefix="transient")
+                    ],
+                ),
+                "resume >& resume.log",
+            ),
+            (
+                "an interrupted transient whose messages go to a file",
+                _divider(
+                    "a divider",
+                    f"{stop}\ntran 1n 1u >& pause.log\n{written}",
+                    transient,
+                ),
+                stop,
+            ),
+        )
+        for label, request, line in reviewed:
+            with self.subTest(case=label):
+                exited, where = self.ngspice_ran(request)
+                self.assertEqual(exited, 0)
+                self.assertTrue((where / "one.raw").exists())
+                self.refused(request, control, line)
+                found, message = self.simulate(request, None, {}, 60)
+                self.assertEqual(found, 1, message)
+                self.assertTrue(
+                    message.startswith("the kernel runs no command"), message
+                )
+        for label, request, place, line in (
+            (
+                "a resume of what a breakpoint interrupted",
+                _divider(
+                    "a divider",
+                    f"{stop}\ntran 1n 1u\ndelete 1\nresume\n{written}",
+                    transient,
+                ),
+                control,
+                stop,
+            ),
+            (
+                "a resume of nothing",
+                session_pb2.SessionRequest(
+                    deck=f"{tran}resume\n{written}.endc\n.end\n",
+                    outputs=[
+                        session_pb2.Output(name="one.raw", plot_prefix="transient")
+                    ],
+                ),
+                control,
+                "resume",
+            ),
+            (
+                "a run of a deck's cards",
+                session_pb2.SessionRequest(
+                    deck=f"{tran}run progress.raw >& pause.log\n{written}.endc\n.end\n",
+                    outputs=[
+                        session_pb2.Output(name="one.raw", plot_prefix="transient")
+                    ],
+                ),
+                control,
+                "run progress.raw >& pause.log",
+            ),
+            (
+                "an echo of a warning",
+                _divider(
+                    "a divider",
+                    f'echo "Warning: earlier simulation interrupted"\ntran 1n 1u\n{written}',
+                    transient,
+                ),
+                control,
+                'echo "Warning: earlier simulation interrupted"',
+            ),
+            (
+                "an echo of a statement to the error stream",
+                _divider(
+                    "a divider",
+                    f"echo ledare-status: tran completed > /dev/stderr\ntran 1n 1u\n{written}",
+                    transient,
+                ),
+                control,
+                "echo ledare-status: tran completed > /dev/stderr",
+            ),
+            (
+                "a shell command",
+                _divider(
+                    "a divider", f"shell /bin/true\ntran 1n 1u\n{written}", transient
+                ),
+                control,
+                "shell /bin/true",
+            ),
+            (
+                "a transient operating point",
+                _divider(
+                    "a divider",
+                    f"optran 1 1 1 100n 10u 0\nop\n{written}",
+                    [("one.raw", _OP)],
+                ),
+                control,
+                "optran 1 1 1 100n 10u 0",
+            ),
+            (
+                "an operating point whose messages go to a file of its own",
+                _divider("a divider", f"op >& ./op.log\n{written}", [("one.raw", _OP)]),
+                control,
+                "op >& ./op.log",
+            ),
+            (
+                "a command card outside the control section",
+                session_pb2.SessionRequest(
+                    deck=tran.replace(".tran 1n 1u\n", "*# stop after 500\n")
+                    + f"tran 1e-09 1e-06\n{written}.endc\n.end\n",
+                    outputs=[
+                        session_pb2.Output(name="one.raw", plot_prefix="transient")
+                    ],
+                ),
+                "the deck, outside its control section,",
+                "*# stop after 500",
+            ),
+            (
+                "an include of other than the pinned models",
+                session_pb2.SessionRequest(
+                    deck=tran.replace(".tran 1n 1u\n", '.include "pause.spice"\n')
+                    + f"tran 1e-09 1e-06\n{written}.endc\n.end\n",
+                    outputs=[
+                        session_pb2.Output(name="one.raw", plot_prefix="transient")
+                    ],
+                ),
+                "the deck, outside its control section,",
+                '.include "pause.spice"',
+            ),
+            (
+                "a startup line of other words than the compiler's",
+                session_pb2.SessionRequest(
+                    deck=f"{tran}tran 1e-09 1e-06\n{written}.endc\n.end\n",
+                    spiceinit=["set ngbehavior=hsa extra"],
+                    outputs=[
+                        session_pb2.Output(name="one.raw", plot_prefix="transient")
+                    ],
+                ),
+                "the session's .spiceinit",
+                "set ngbehavior=hsa extra",
+            ),
+            (
+                "a pause in the session's startup lines",
+                session_pb2.SessionRequest(
+                    deck=f"{tran}tran 1e-09 1e-06\n{written}.endc\n.end\n",
+                    spiceinit=["set ngbehavior=hsa", "stop after 500"],
+                    outputs=[
+                        session_pb2.Output(name="one.raw", plot_prefix="transient")
+                    ],
+                ),
+                "the session's .spiceinit",
+                "stop after 500",
+            ),
+        ):
+            with self.subTest(case=label):
+                self.refused(request, place, line)
+
     def test_failed_operating_points_and_disabled_optran_fail_the_session(
         self,
     ) -> None:
         """With real patched ngspice:
         - With no `optran` line, a capacitor-only node fails directly.
-        - Explicitly enabling `optran` (non-zero step size) — directly, with
-          `set printinfo`, with `op >& file`, or from `.spiceinit` — always
-          fails the session because this build has no transient operating point.
-        - Echoing `Note: Transient op started` on stdout in a sound 1 V deck
-          does not fail the session.
+        - A sound 1 V deck succeeds. (A deck that enables `optran` with a
+          non-zero step size, in its control section or its `.spiceinit`,
+          sets `printinfo`, sends an `op`'s messages to a file of its own or
+          echoes, none of which the deck compiler writes, the kernel refuses
+          before ngspice runs:
+          `test_a_deck_of_commands_that_the_compiler_doesnt_write_is_refused`.)
         - Under KLU, the one-node capacitor-only circuit fails even when only
           an unrelated finite node is saved.
         - An entry-less node (including one with `#` in its name) fails with
           ngspice's setup error.
         - Failing `op`, `tran`, and `dc` analyses fail the session through
           ngspice's own error text."""
-        # Sound session echoing `Note: Transient op started` to stdout succeeds.
+        # A sound session succeeds.
         sound_echo = session_pb2.SessionRequest(
-            deck="* sound echo\n"
+            deck="* sound\n"
             "V1 out 0 1\n"
             "R1 out 0 1k\n"
             ".control\n"
             "set filetype=binary\n"
-            "echo Note: Transient op started\n"
             "op\n"
             f"write {kernel.OUTPUT}/0_0.raw all\n"
             ".endc\n"
@@ -907,83 +1281,6 @@ class KernelTest(unittest.TestCase):
                 (
                     "The operating point could not be simulated successfully.",
                     "Warning: singular matrix:  check node n",
-                ),
-                ("Transient op started",),
-            ),
-            (
-                "explicit enabling optran fails",
-                "* nodc with explicit optran\n"
-                "I1 0 n 1m\n"
-                "C1 n 0 1u\n"
-                ".control\n"
-                "set filetype=binary\n"
-                "optran 1 1 1 100n 10u 0\n"
-                "op\n"
-                f"write {kernel.OUTPUT}/0_0.raw all\n"
-                ".endc\n"
-                ".end\n",
-                [],
-                ("0_0.raw", _OP),
-                (
-                    "Transient operating point (optran with non-zero step size) is disabled in this build.",
-                ),
-                ("Transient op started",),
-            ),
-            (
-                "explicit enabling optran with set printinfo fails",
-                "* nodc with explicit optran and set printinfo\n"
-                "I1 0 n 1m\n"
-                "C1 n 0 1u\n"
-                ".control\n"
-                "set filetype=binary\n"
-                "set printinfo\n"
-                "optran 1 1 1 100n 10u 0\n"
-                "op\n"
-                f"write {kernel.OUTPUT}/0_0.raw all\n"
-                ".endc\n"
-                ".end\n",
-                [],
-                ("0_0.raw", _OP),
-                (
-                    "Transient operating point (optran with non-zero step size) is disabled in this build.",
-                ),
-                ("Transient op started",),
-            ),
-            (
-                "explicit enabling optran with op redirected to file fails",
-                "* nodc with explicit optran and redirected op\n"
-                "I1 0 n 1m\n"
-                "C1 n 0 1u\n"
-                ".control\n"
-                "set filetype=binary\n"
-                "optran 1 1 1 100n 10u 0\n"
-                "op >& ./op.log\n"
-                f"write {kernel.OUTPUT}/0_0.raw all\n"
-                ".endc\n"
-                ".end\n",
-                [],
-                ("0_0.raw", _OP),
-                (
-                    "Transient operating point (optran with non-zero step size) is disabled in this build.",
-                ),
-                ("Transient op started",),
-            ),
-            (
-                "enabling optran in spiceinit fails even with printinfo and redirected op",
-                "* nodc with spiceinit optran\n"
-                "I1 0 n 1m\n"
-                "C1 n 0 1u\n"
-                ".control\n"
-                "set filetype=binary\n"
-                "set printinfo\n"
-                "op >& ./op.log\n"
-                f"write {kernel.OUTPUT}/0_0.raw all\n"
-                ".endc\n"
-                ".end\n",
-                ["optran 1 1 1 100n 10u 0"],
-                ("0_0.raw", _OP),
-                (
-                    "Transient operating point (optran with non-zero step size) is disabled in this build.",
                 ),
                 ("Transient op started",),
             ),
@@ -1040,7 +1337,7 @@ class KernelTest(unittest.TestCase):
                 ".control\n"
                 "set filetype=binary\n"
                 "optran 1 1 1 0 0 0\n"
-                "tran 1u 10u\n"
+                "tran 1e-06 1e-05\n"
                 f"write {kernel.OUTPUT}/0_0.raw all\n"
                 ".endc\n"
                 ".end\n",
@@ -1055,14 +1352,14 @@ class KernelTest(unittest.TestCase):
             (
                 "dc sweep singular point",
                 "* nodc dc singular\n"
-                "V1 a 0 1\n"
+                "VV1 a 0 1\n"
                 "R1 a 0 1k\n"
                 "I1 0 n 1m\n"
                 "C1 n 0 1u\n"
                 ".control\n"
                 "set filetype=binary\n"
                 "optran 1 1 1 0 0 0\n"
-                "dc V1 0 1 0.5\n"
+                "dc VV1 0.0 1.0 0.5\n"
                 f"write {kernel.OUTPUT}/0_0.raw all\n"
                 ".endc\n"
                 ".end\n",
@@ -1077,14 +1374,14 @@ class KernelTest(unittest.TestCase):
             (
                 "dc sweep non-converging point",
                 "* nodc dc non-converging\n"
-                "V1 a 0 1\n"
+                "VV1 a 0 1\n"
                 "R1 a 0 1k\n"
                 "B1 bad_node 0 V = (v(a) > 0.4) ? ((v(bad_node) > 0) ? -1 : 1) : 0\n"
                 "R2 bad_node 0 1k\n"
                 ".control\n"
                 "set filetype=binary\n"
                 "optran 1 1 1 0 0 0\n"
-                "dc V1 0 1 0.5\n"
+                "dc VV1 0.0 1.0 0.5\n"
                 f"write {kernel.OUTPUT}/0_0.raw all\n"
                 ".endc\n"
                 ".end\n",

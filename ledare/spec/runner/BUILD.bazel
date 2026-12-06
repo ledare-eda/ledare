@@ -93,6 +93,7 @@ rust_library(
         ":dut_rust_proto",
         ":protocol_rust_proto",
         "//ledare:build_decode_rust",
+        "//ledare:literals_rust",
         "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
@@ -365,6 +366,9 @@ _FORMULAS_AT_RANDOM = "formulas_tests::a_part_of_any_expression_bound_to_a_formu
             # a sharded check's reports are held to.
             "//ledare/spec:reading_rust",
             "//ledare/sim:session_testing_rust",
+            # The plots' reader, of which a test reads the vectors that an
+            # advance's or an extraction's results name.
+            "//ledare/sim/waveforms:reader",
             # The netlister, which a fixture's testbench reaches
             # (a_fixtures_switch_and_controlled_sources_reach_the_deck).
             "//ledare/toolbox/ngspice/compile",

@@ -15,7 +15,14 @@ And a test's own simulations of a testbench, without a type: compiled by
 the deck compiler at a condition (`compiled`), simulated by the solver
 (`simulated`), and of one simulation, its analyses read as a type reads
 them (`analysed`), as the PDKs' conformance tests and Ledare's tests of
-what ngspice makes of a deck simulate theirs."""
+what ngspice makes of a deck simulate theirs.
+
+What it reads in this process names its plots and reads their vectors of
+memory, held of the sessions' files before they were removed
+(`sessions.simulated`); what a type's program reads names its plots among
+directories that the framework keeps for as long as the process lives
+(`decode.kept_results`, `sessions.kept`), which each call gives the
+program."""
 
 from __future__ import annotations
 
@@ -34,7 +41,11 @@ from ledare.spec.measurements import protocol_pb2
 from ledare.spec.measurements.figure_pb2 import Figure
 from ledare.spec.measurements.framework import sessions
 from ledare.spec.measurements.framework.compile_rust import compile_responses
-from ledare.spec.measurements.framework.decode import bound_probes, fixture_view
+from ledare.spec.measurements.framework.decode import (
+    bound_probes,
+    fixture_view,
+    kept_results,
+)
 from ledare.spec.measurements.framework.protocol import condition_proto, fixture_proto
 from ledare.spec.measurements.framework.sessions import Execute
 from ledare.spec.measurements.harness import program, run
@@ -42,7 +53,6 @@ from ledare.spec.measurements.measurement_type import Analysis, Result, Simulati
 from ledare.spec.measurements.protocol import (
     ProtocolError,
     pack,
-    results_of,
     simulation_proto,
 )
 from ledare.spec.preparation_pb2 import WorkflowState
@@ -67,7 +77,8 @@ def _call(
     """The response of the program `kind`, a library type's name or a
     program's runfiles path, to `request`, of `testbench` as the
     fixture, with `plan` and `advance` responses compiled through the deck
-    compiler."""
+    compiler; its results, which name their plots among this process's kept
+    directories (`decode.kept_results`), read of them."""
     path = kind if "/" in kind else library_program(kind)
     fixture = fixture_proto(testbench)
     view = fixture_view(fixture, pdk, probes)
@@ -75,7 +86,13 @@ def _call(
         views={_FIXTURE: view},
         requests=[request],
     )
-    responses = run(program(path), requests)
+    kept = kept_results()
+    responses = run(
+        program(path),
+        requests,
+        results=[kept.results],
+        mismatch_results=[kept.mismatch],
+    )
     if request.WhichOneof("call") in ("plan", "advance"):
         assert condition is not None
         responses = compile_responses(
@@ -146,14 +163,14 @@ def simulated(
     *,
     execute: Execute = kernel.execute,
     timeout: int = 60,
-) -> list[protocol_pb2.SimulationResult]:
+) -> sessions.Simulated:
     """The decoded results of `planned`'s simulations, of `fixture` on
-    `pdk`, the solver's, in their order, as a script's or a sweep's call's
-    are (`sessions.simulated`), each within `timeout` seconds."""
+    `pdk`, the solver's, in their order, and the vectors that they name, as
+    a script's call's are (`sessions.simulated`), each within `timeout`
+    seconds, which `Simulated.read` reads as a type reads them."""
     return sessions.simulated(
         planned,
         fixture,
-        pdk,
         pdk,
         fixture.testbench.top,
         execute=execute,
@@ -180,7 +197,7 @@ def analysed(
         condition,
     )
     found = simulated(planned, fixture, condition.pdk, execute=execute, timeout=timeout)
-    (session,) = results_of(found).sessions
+    (session,) = found.read().sessions
     return session
 
 
@@ -224,10 +241,26 @@ def _executed(
         (condition,) = nominal.resolve(pdk)
     probes = bound_probes(parameters)
     fixture = fixture_proto(testbench)
+
+    def stage_results(
+        planned: Sequence[protocol_pb2.PlannedSimulation],
+    ) -> list[protocol_pb2.SimulationResult]:
+        """The decoded results of a stage's `planned` simulations, naming
+        their plots among the directories that its program reads."""
+        return sessions.kept(
+            planned,
+            fixture,
+            pdk,
+            fixture.testbench.top,
+            execute=kernel.execute,
+            timeout=60,
+            into=kept_results(),
+        )
+
     plan = planned(kind, parameters, testbench, pdk, condition)
     assert plan.WhichOneof("outcome") == "planned", plan
     stage = plan.planned
-    results = simulated(stage.simulations, fixture, pdk)
+    results = stage_results(stage.simulations)
     state = stage.state
     number = 1
     while stage.HasField("state"):
@@ -254,7 +287,7 @@ def _executed(
             state = advanced.done
             break
         stage = advanced.planned
-        results = simulated(stage.simulations, fixture, pdk)
+        results = stage_results(stage.simulations)
         state = stage.state
         number += 1
     extracted = _call(

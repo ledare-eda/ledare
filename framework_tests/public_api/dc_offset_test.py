@@ -108,6 +108,18 @@ class PublicApiMeasurementTest(unittest.TestCase):
             tran_plan.analyses[0].tran.method, compile_pb2.Tran.TRAPEZOIDAL
         )
 
+        sim_results = [
+            protocol_pb2.SimulationResult(
+                analyses=[
+                    testing.analysis_result(
+                        ground="gnd",
+                        sweep=[0.0],
+                        voltages={"out": [1.025]},
+                    )
+                ]
+            )
+        ]
+        dirs = testing.results_directories()
         extracted_responses = harness.run(
             executable,
             protocol_pb2.Requests(
@@ -117,51 +129,18 @@ class PublicApiMeasurementTest(unittest.TestCase):
                         id="call/0",
                         parameters=protocol.pack(_parameters()),
                         fixture="bench",
-                        extract=protocol_pb2.Extract(
-                            results=[
-                                protocol_pb2.SimulationResult(
-                                    analyses=[
-                                        protocol_pb2.AnalysisResult(
-                                            ground="gnd",
-                                            sweep=protocol_pb2.Series(real=[0.0]),
-                                            voltages=[
-                                                protocol_pb2.Named(
-                                                    name="out",
-                                                    values=protocol_pb2.Series(
-                                                        real=[1.025]
-                                                    ),
-                                                )
-                                            ],
-                                        )
-                                    ]
-                                )
-                            ]
-                        ),
+                        extract=protocol_pb2.Extract(results=sim_results),
                     )
                 ],
             ),
+            results=dirs.results,
+            mismatch_results=dirs.mismatch_results,
         )
         (extracted,) = extracted_responses.responses
         self.assertEqual(extracted.WhichOneof("outcome"), "result", extracted)
         result = protocol.unpack(extracted.result, DcOffsetResult)
         self.assertAlmostEqual(value_in(result.offset, "V"), 0.025)
 
-        sim_results = [
-            protocol_pb2.SimulationResult(
-                analyses=[
-                    protocol_pb2.AnalysisResult(
-                        ground="gnd",
-                        sweep=protocol_pb2.Series(real=[0.0]),
-                        voltages=[
-                            protocol_pb2.Named(
-                                name="out",
-                                values=protocol_pb2.Series(real=[1.025]),
-                            )
-                        ],
-                    )
-                ]
-            )
-        ]
         shown_responses = harness.run(
             executable,
             protocol_pb2.Requests(
@@ -178,6 +157,8 @@ class PublicApiMeasurementTest(unittest.TestCase):
                     )
                 ],
             ),
+            results=dirs.results,
+            mismatch_results=dirs.mismatch_results,
         )
         (shown_response,) = shown_responses.responses
         self.assertEqual(shown_response.WhichOneof("outcome"), "figure", shown_response)

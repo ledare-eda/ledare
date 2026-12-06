@@ -175,16 +175,19 @@ message SimulationResult {
 
 // One analysis's decoded results, by the fixture's names rather than
 // ngspice's, read lazily by `Result`, as the runner's decoder writes them
-// of the analysis's plot (ledare/spec/runner/results.rs): where `plot` is
-// set, as a spec check's extractions and a search's advances give them,
-// each series naming its vector in that plot, the solver's Arrow file,
-// which the type's program maps and reads the vectors of that the type asks
-// for alone; otherwise, as a spec view's show calls and the framework's
-// in-process callers still give them, each series holding its values.
+// of the analysis's plot (ledare/spec/runner/results.rs). A result names
+// its plot (`plot`), the solver's Arrow file, and each series its vector
+// there (`Series.vector`), and holds no value: the type's program maps the
+// plot and reads the vectors that the type asks for alone, and a caller in
+// the type's own process gives the vectors that it holds in memory
+// (measurement_type.py's `PlotReader`). There is no other form: a spec
+// check's extractions, a search's advances, a spec view's show calls, the
+// test facade, its hand-built results and the framework's in-process
+// callers give results so alike.
 message AnalysisResult {
   // The swept variable: time, frequency or the swept source's value; one
-  // point of an operating point. Carries imaginary values too on a complex
-  // plot so `Result.x` matches `np.real(real + 1j * imag)` bit-for-bit.
+  // point of an operating point. Of a complex plot, its vector is complex
+  // too, and `Result.x` is `np.real(real + 1j * imag)` of its parts.
   Series sweep = 1;
   // Each net of the fixture's own, but ground, that the deck saved; empty for
   // a Noise analysis.
@@ -202,9 +205,9 @@ message AnalysisResult {
   // whose voltage `Result.v` gives as zeros of `sweep`'s length on every
   // analysis, Noise included.
   string ground = 7;
-  // Where set, the plot whose vectors the series name (`Series.vector`),
-  // every one of them, the sweep among them; unset, every series holds its
-  // values.
+  // The plot whose vectors the series name (`Series.vector`), every one of
+  // them, the sweep among them. Required: `Result` refuses a result that
+  // names none.
   Plot plot = 8;
 }
 
@@ -250,16 +253,23 @@ message ProbedResult {
   Series values = 3;
 }
 
-// A series of values: held, `real` and `imaginary`, or named, `vector`, in
-// the analysis's plot, never both.
+// A series of an analysis's result: the vector of the analysis's plot that
+// holds its values, which it holds none of. The fields that held a
+// series' values went once every result named its plot; their numbers and
+// names are reserved, never to be reused, so that a message that an older
+// Ledare wrote holding its values reaches this one with them as fields
+// that it doesn't know, which `Result` refuses rather than reads as a
+// result of no values.
 message Series {
-  repeated double real = 1;
-  // Of an AC analysis; empty otherwise.
-  repeated double imaginary = 2;
+  reserved 1, 2;
+  reserved "real", "imaginary";
   // The position of the series' vector among its analysis's plot's vectors
   // (`AnalysisResult.plot`), from 0, as the reader numbers them
   // (`waveforms_read::Waveforms::vector`); its values are the vector's, or
-  // a complex plot's two parts of it.
+  // a complex plot's two parts of it. Required, and of explicit presence:
+  // so that a series that names none, as an older Ledare's that held its
+  // values, is refused rather than read as the plot's first vector, and so
+  // that the first vector is written, as every request has written it.
   optional uint32 vector = 3;
 }
 

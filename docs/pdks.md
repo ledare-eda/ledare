@@ -897,18 +897,19 @@ A simulator is a `ledare_simulator` target (loaded from
   `<simulator>_simulation.binpb`) or a compiled `.binpb`, exposed as
   `PdkInfo.simulator.config` and named by the PDK's manifest. It holds how the
   simulator reads the PDK's models: the model files and their libraries'
-  sections at each corner, `spiceinit` lines, the cells whose mismatch the model
-  copy deals, adds, or restores, the subcircuits rewritten for diffusion stress,
-  and how many Monte Carlo samples a session takes. How the PDK's devices are
-  written as cards, the parameters that its MOSFET cells take, and the netlists'
-  unit of length aren't in it: they are the PDK's cards' facts, which its layout
-  tools take too, and which `ngspice_config` fills into the compiled
-  configuration (below). The facts about the models that aren't the simulator's
-  (`nominal_temperature`, `diffusion_stress` and `diffusion_sheet_resistance`)
-  stay in the descriptor, which the layout and its checks read, so that an edit
-  of the configuration reruns no drawing, DRC or fill. Name the PDK's model
-  files by their paths under its root; never copy model text into the
-  configuration or the PDK's package.
+  sections at each corner, its `spiceinit` lines (`set ngbehavior=<mode>` and
+  `set sqrnoise`, the startup lines that Ledare supports), the cells whose
+  mismatch the model copy deals, adds, or restores, the subcircuits rewritten
+  for diffusion stress, and how many Monte Carlo samples a session takes. How
+  the PDK's devices are written as cards, the parameters that its MOSFET cells
+  take, and the netlists' unit of length aren't in it: they are the PDK's cards'
+  facts, which its layout tools take too, and which `ngspice_config` fills into
+  the compiled configuration (below). The facts about the models that aren't the
+  simulator's (`nominal_temperature`, `diffusion_stress` and
+  `diffusion_sheet_resistance`) stay in the descriptor, which the layout and its
+  checks read, so that an edit of the configuration reruns no drawing, DRC or
+  fill. Name the PDK's model files by their paths under its root; never copy
+  model text into the configuration or the PDK's package.
 - **`facts`**: required for `kind = "ngspice"`; what Ledare's planning reads of
   the simulator, a `ledare.SimulatorFacts`
   (`@ledare//ledare/pdk:simulator_facts.proto`): how many Monte Carlo samples a

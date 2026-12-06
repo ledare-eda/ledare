@@ -43,7 +43,7 @@ type Blake2b64 = Blake2b<U8>;
 /// The deck's parameter that each dealt value is written times: `1`, and `-1`
 /// in the read-back of a sample's circuit with every dealt value negated
 /// (ledare/sim/readback.py).
-pub const SIGN: &str = "ledare_sign";
+pub const SIGN: &str = deck_words::SIGN;
 
 /// Scale factor for 52-bit half-step uniforms: `2^52`.
 const UNIFORM_SCALE: f64 = (1u64 << 52) as f64;
@@ -428,7 +428,7 @@ impl Dealer {
         if units.is_empty() {
             return Err("a draw needs at least one unit".to_string());
         }
-        let parameter = format!("ledare_mm_{}", self.draws.len());
+        let parameter = deck_words::mismatch_parameter(self.draws.len());
         self.draws.push(Draw {
             parameter: parameter.clone(),
             units,

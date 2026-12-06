@@ -65,6 +65,7 @@ from ledare.spec.measurements.protocol import (
     unpack,
 )
 from ledare.spec.measurements.roles_pb2 import Net, Source
+from ledare.spec.measurements.testing import testing
 from ledare.spec.preparation_pb2 import WorkflowState
 
 _PDK = pdk_testing.load("gf180mcuD")
@@ -361,13 +362,9 @@ class RequestTest(unittest.TestCase):
         wrong = _request(OperatingPointParameters(voltages=[Net(name="out")]))
         unbound = _request(AmplifierOffsetParameters(inp=Net(name="inp")))
         missing_ground = _request(_offset(), "extract")
-        missing_ground.extract.results.add(
-            analyses=[
-                protocol_pb2.AnalysisResult(
-                    sweep=protocol_pb2.Series(real=[0.0]),
-                )
-            ]
-        )
+        no_ground = testing.analysis_result(ground="gnd", sweep=[0.0])
+        no_ground.ground = ""
+        missing_ground.extract.results.add(analyses=[no_ground])
         cases = {
             "a ledare.measurements.OperatingPointParameters, where a ": wrong,
             "the role held is unbound": unbound,

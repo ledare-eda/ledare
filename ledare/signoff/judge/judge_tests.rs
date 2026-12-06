@@ -24,8 +24,9 @@ use electromigration_report_rust_proto::ledare::{
 };
 use estimated_figure_rust_proto::ledare::EstimatedFigure;
 use exceptions_rust_proto::ledare::{
-    CheckExceptions, EstimateReasons, ExtractedEstimateDecline, ExtractedGuideline, ExtractedItem,
-    GuidelineDeclines, GuidelineOutput,
+    CheckExceptions, EstimateReasons, ExtractedEstimateDecline, ExtractedEstimateFigure,
+    ExtractedEstimateOverride, ExtractedGuideline, ExtractedItem, GuidelineDeclines,
+    GuidelineOutput,
 };
 use holds_rust_proto::ledare::Holds;
 use judge_config_rust_proto::ledare::{DeckHazard, DrcJudgeConfig};
@@ -151,6 +152,39 @@ impl Workspace {
                 ..Default::default()
             },
         )
+    }
+
+    /// The judge's result of `argv` by `pdk_list`, run in the test's process
+    /// (`judge_list`) in the workspace's runfiles, each case with its
+    /// outcome and, of a failing sign-off entry, its typed problems.
+    fn suite(&self, pdk_list: &PdkList, argv: &[String]) -> Suite {
+        let manifest = self.dir.join("MANIFEST");
+        let mut text = String::new();
+        for (rloc, path) in &self.entries {
+            text.push_str(&format!("{rloc} {}\n", path.display()));
+        }
+        std::fs::write(&manifest, text).unwrap();
+        let outputs = self.dir.join("suite_outputs");
+        let _ = std::fs::remove_dir_all(&outputs);
+        std::fs::create_dir_all(&outputs).unwrap();
+        let args = parse_slice(argv).unwrap();
+        let manifest_s = manifest.display().to_string();
+        with_env(
+            &[
+                ("RUNFILES_MANIFEST_FILE", Some(&manifest_s)),
+                ("RUNFILES_DIR", None),
+            ],
+            || {
+                judge_list(
+                    pdk_list,
+                    &args,
+                    &Filter::default(),
+                    &outputs,
+                    &mut Vec::new(),
+                )
+            },
+        )
+        .unwrap_or_else(|raised| panic!("{}", raised.line()))
     }
 
     fn run_judge(
@@ -431,6 +465,7 @@ fn junit_xml_schema_and_escaping() {
                 outcome: CaseOutcome::Failed {
                     message: "rule <ANT.1> & \"quote\"".into(),
                     details: "bad <line> ]]> here".into(),
+                    signoff: Vec::new(),
                 },
             },
             Case {
@@ -1960,6 +1995,277 @@ fn signoff_failure_names_each_item_s_part_by_the_list() {
              \"<why>\" item { name: \"M4\" } }"
         ],
         "{stdout}"
+    );
+}
+
+/// The class that each errored case of the JUnit XML at `path` names, its
+/// `<error>` element's `type`, by the case's name, in order.
+fn xml_error_types(path: &Path) -> Vec<(String, String)> {
+    let xml = std::fs::read_to_string(path).unwrap();
+    let doc = roxmltree::Document::parse(&xml).expect("valid JUnit XML");
+    doc.descendants()
+        .filter(|node| node.has_tag_name("testcase"))
+        .filter_map(|case| {
+            let error = case.children().find(|n| n.has_tag_name("error"))?;
+            Some((
+                case.attribute("name").unwrap().to_owned(),
+                error.attribute("type").unwrap_or_default().to_owned(),
+            ))
+        })
+        .collect()
+}
+
+/// What a sign-off entry's target takes of Ledare's estimates is applied
+/// after the report is written to the outputs as the action wrote it: a
+/// declined estimate drops its hazard's findings, so a finding over its
+/// figure fails nothing, and its estimate is printed with the decline; an
+/// estimate that the target gives its own figure for holds its findings to
+/// that figure, printed in the unit of the estimate's findings; and an own
+/// figure of nought raises `apply_taken`'s ZeroDivisionError, an error of the
+/// entry, the report written before it with the action's limit and ratio.
+#[test]
+fn signoff_takes_estimates_after_writing_the_report() {
+    let mut ws = Workspace::new("signoff_taken");
+    let list_rloc = ws.write_proto(
+        "_main/list.binpb",
+        &PdkList {
+            name: "toy".into(),
+            checks: vec![tool_entry(
+                "tap_distance",
+                CheckToolShape::CHECK_TOOL_SHAPE_SIGNOFF,
+            )],
+            ..Default::default()
+        },
+    );
+    // A finding of the tap distance over its figure, which the estimate `e`
+    // that the check held gives.
+    let report_rloc = ws.write_proto(
+        "_main/signoff.binpb",
+        &SignoffReport {
+            cell: "cell".into(),
+            pdk: "toy".into(),
+            checked: vec!["tap_distance".into()],
+            findings: vec![SignoffFinding {
+                hazard: "tap_distance".into(),
+                item: "M1".into(),
+                value: 7.0,
+                limit: 6.0,
+                ratio: 7.0 / 6.0,
+                unit: "um".into(),
+                estimate: "e".into(),
+                ..Default::default()
+            }],
+            estimated: vec![EstimatedFigure {
+                hazard: "tap_distance".into(),
+                figure: "6 um".into(),
+                estimate: "e".into(),
+                held: 1,
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let reasons = |ws: &mut Workspace, name: &str, reasons: EstimateReasons| {
+        ws.write_proto(&format!("_main/{name}.binpb"), &reasons)
+    };
+    let declined = reasons(
+        &mut ws,
+        "declined",
+        EstimateReasons {
+            declined: vec![ExtractedEstimateDecline {
+                estimate: "e".into(),
+                why: "the block's".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let overridden = |ws: &mut Workspace, name: &str, value: f64| {
+        reasons(
+            ws,
+            name,
+            EstimateReasons {
+                overridden: vec![ExtractedEstimateOverride {
+                    estimate: "e".into(),
+                    why: "ours".into(),
+                    figures: vec![ExtractedEstimateFigure {
+                        value,
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        )
+    };
+    let own = overridden(&mut ws, "own", 8.0);
+    let nought = overridden(&mut ws, "nought", 0.0);
+    let run = |ws: &Workspace, estimates: Option<&str>| {
+        let mut argv = vec![
+            format!("--pdk-list={list_rloc}"),
+            "--block=//b:cell".into(),
+            "--entry=tap_distance".into(),
+            format!("--report={report_rloc}"),
+        ];
+        argv.extend(estimates.map(|rloc| format!("--estimates=toy|{rloc}")));
+        let xml = ws.dir.join("taken.xml");
+        let (status, stdout, _) = ws.run_judge(&argv, None, Some(&xml));
+        let written = std::fs::read_to_string(ws.dir.join("outputs/signoff_report.txtpb"))
+            .unwrap_or_else(|e| panic!("the report written: {e}\n{stdout}"));
+        (
+            status,
+            stdout,
+            parse_xml_cases(&xml),
+            xml_error_types(&xml),
+            written,
+        )
+    };
+
+    // Not declined, the finding fails.
+    let (status, stdout, _, _, _) = run(&ws, None);
+    assert_eq!(status, 1, "{stdout}");
+
+    let (status, stdout, _, _, written) = run(&ws, Some(&declined));
+    assert_eq!(status, 0, "{stdout}");
+    assert!(
+        stdout
+            .lines()
+            .any(|line| line == "  tap_distance: declined"),
+        "{stdout}"
+    );
+    assert!(stdout.contains("; declined: the block's"), "{stdout}");
+    assert!(written.contains("item: \"M1\""), "{written}");
+
+    let (status, stdout, _, _, _) = run(&ws, Some(&own));
+    assert_eq!(status, 0, "{stdout}");
+    assert!(stdout.contains("; its own figure, 8 um: ours"), "{stdout}");
+
+    let (status, stdout, cases, types, written) = run(&ws, Some(&nought));
+    assert_eq!(status, 1, "{stdout}");
+    assert!(
+        matches!(&cases[..], [(name, "error", Some(message))]
+            if name == "tap_distance" && message.contains("float division by zero")),
+        "{cases:?}\n{stdout}"
+    );
+    assert_eq!(
+        types,
+        [("tap_distance".to_owned(), "ZeroDivisionError".to_owned())],
+        "{stdout}"
+    );
+    assert!(written.contains("limit: 6"), "{written}");
+    assert!(
+        written.contains(&format!("ratio: {}", 7.0_f64 / 6.0)),
+        "{written}"
+    );
+}
+
+/// A problem's kind is the judge's own result's, given where the judge
+/// builds it, not read from its words: in the judge's result of one run, a
+/// counted finding whose item holds the words of a stated cut's pin is a
+/// count's pin; and the target's stale listing and its listing of an item of
+/// a check that it opted out of are a stale listing and an unmeasured item,
+/// though their words are the same.
+#[test]
+fn a_problem_s_kind_is_given_where_it_is_built() {
+    use answers_reading::ProblemKind;
+
+    let mut ws = Workspace::new("problem_kinds");
+    let mut opted = tool_entry("well_bias", CheckToolShape::CHECK_TOOL_SHAPE_SIGNOFF);
+    opted.opt_out = true;
+    let list = PdkList {
+        name: "toy".into(),
+        checks: vec![
+            tool_entry(
+                "u_shaped_diffusion",
+                CheckToolShape::CHECK_TOOL_SHAPE_SIGNOFF,
+            ),
+            tool_entry("tap_distance", CheckToolShape::CHECK_TOOL_SHAPE_SIGNOFF),
+            opted,
+        ],
+        ..Default::default()
+    };
+    let list_rloc = ws.write_proto("_main/list.binpb", &list);
+    let item = "n has 2 stated single cuts, not the 1";
+    let report_rloc = ws.write_proto(
+        "_main/signoff.binpb",
+        &SignoffReport {
+            cell: "inv".into(),
+            pdk: "toy".into(),
+            checked: vec!["u_shaped_diffusion".into(), "tap_distance".into()],
+            findings: vec![SignoffFinding {
+                hazard: "u_shaped_diffusion".into(),
+                item: item.into(),
+                value: 2.0,
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let pinned = ws.write_proto(
+        "_main/u_shaped_diffusion.binpb",
+        &check_exceptions("u_shaped_diffusion", &[(item, "why", Some(1.0))], None),
+    );
+    let stale = ws.write_proto(
+        "_main/tap_distance.binpb",
+        &check_exceptions(
+            "tap_distance",
+            &[(
+                "M9 on toy, which the check doesn't measure on toy: x",
+                "why",
+                None,
+            )],
+            None,
+        ),
+    );
+    let unmeasured = ws.write_proto(
+        "_main/well_bias.binpb",
+        &check_exceptions(
+            "well_bias",
+            &[("tap_distance's M9 on toy", "why", None)],
+            Some("x on toy, which doesn't fall short, or is nothing that the check measures: remove it"),
+        ),
+    );
+    let mut argv = vec![format!("--pdk-list={list_rloc}"), "--block=//b:inv".into()];
+    for (key, listed) in [
+        ("u_shaped_diffusion", &pinned),
+        ("tap_distance", &stale),
+        ("well_bias", &unmeasured),
+    ] {
+        argv.push(format!("--entry={key}"));
+        argv.push(format!("--report={report_rloc}"));
+        argv.push(format!("--listed={key}|{listed}"));
+    }
+    let suite = ws.suite(&list, &argv);
+    let problems = |key: &str| -> Vec<answers_reading::Problem> {
+        match suite
+            .cases
+            .iter()
+            .find(|c| c.name == key)
+            .map(|c| &c.outcome)
+        {
+            Some(CaseOutcome::Failed { signoff, .. }) => signoff.clone(),
+            other => panic!("{key}: {other:?}"),
+        }
+    };
+    let [count] = &problems("u_shaped_diffusion")[..] else {
+        panic!("{:?}", problems("u_shaped_diffusion"));
+    };
+    assert_eq!(count.kind, ProblemKind::CountPin, "{}", count.text);
+    assert!(
+        count.text.contains(" stated single cuts, not the "),
+        "{}",
+        count.text
+    );
+    let [stale] = &problems("tap_distance")[..] else {
+        panic!("{:?}", problems("tap_distance"));
+    };
+    let [unmeasured] = &problems("well_bias")[..] else {
+        panic!("{:?}", problems("well_bias"));
+    };
+    assert_eq!(stale.text, unmeasured.text);
+    assert_eq!(
+        (stale.kind, unmeasured.kind),
+        (ProblemKind::StaleListing, ProblemKind::Unmeasured)
     );
 }
 

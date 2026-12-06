@@ -753,6 +753,11 @@ fn names_finger_lines_and_subcircuits_refusals() {
         names.alloc("xmn_f0_gradient_gate"),
         "xmn_f0_gradient_gate_3"
     );
+    // The used names and the allocated ones fold alike, ASCII alone: a
+    // Kelvin sign is no `k`, so a used `XK` is taken again as `XK_1`.
+    let mut kelvin = Names::new(["X\u{212A}"]);
+    assert_eq!(kelvin.alloc("X\u{212A}"), "X\u{212A}_1");
+    assert_eq!(kelvin.alloc("Xk"), "Xk");
 
     let sky = load_pdk("SKY130A_PDK");
     let gf = load_pdk("GF180MCUD_PDK");

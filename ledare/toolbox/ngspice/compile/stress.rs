@@ -134,8 +134,8 @@ pub struct Mosfets {
 pub fn class_cells(pdk: &Process) -> HashSet<String> {
     let mut cells = HashSet::new();
     for device_class in &pdk.device_classes {
-        cells.insert(device_class.nmos.cell.to_lowercase());
-        cells.insert(device_class.pmos.cell.to_lowercase());
+        cells.insert(device_class.nmos.cell.to_ascii_lowercase());
+        cells.insert(device_class.pmos.cell.to_ascii_lowercase());
     }
     cells
 }
@@ -164,7 +164,7 @@ pub fn apply_stress(
     }
     let pdk = pdk.expect("has_stress_subcircuits requires a PDK");
     let cells = class_cells(pdk);
-    if cells.contains(&body.subckt.to_lowercase()) {
+    if cells.contains(&body.subckt.to_ascii_lowercase()) {
         return Err(format!(
             "{module}'s cards define {}, a MOSFET of the PDK's classes, in place \
              of the subcircuit that holds Ledare's estimate of the stress",
@@ -185,7 +185,7 @@ pub fn apply_stress(
     for (card, words) in written_cards.into_iter().zip(cards.iter_mut()) {
         let name = card.name().unwrap_or("");
         let cell = card.cell().unwrap_or("");
-        if !name.starts_with('X') || !cells.contains(&cell.to_lowercase()) {
+        if !name.starts_with('X') || !cells.contains(&cell.to_ascii_lowercase()) {
             continue;
         }
         let Some(scale) = scale else {
@@ -229,7 +229,7 @@ pub fn count_mosfets(written: &Body, pdk: Option<&Process>) -> Result<Mosfets, S
     for card in written.cards() {
         let name = card.name().unwrap_or("");
         let cell = card.cell().unwrap_or("");
-        if !name.starts_with('X') || !cells.contains(&cell.to_lowercase()) {
+        if !name.starts_with('X') || !cells.contains(&cell.to_ascii_lowercase()) {
             continue;
         }
         instances += 1;

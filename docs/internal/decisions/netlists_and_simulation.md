@@ -342,12 +342,12 @@ links no map and no decoder ("A simulated series is an Arrow IPC file, ...").
 The readers, each through `spec_decode`'s `SessionFiles`
 (ledare/spec/runner/results.rs), which gives a session's files, of a member of a
 session of several its own outputs without their prefix and the shared ones,
-copying nothing: the runner's decoder (`decode_analysis`, which reads the
-vectors that it decodes alone, a name that a plot repeats its last vector's) for
-advances, extractions and `Show` calls, and through the extension `_decode` for
-the Python that simulates in process; the verification views' curves
-(ledare/view/spec/curves.rs, the vectors by their positions, the x axis the
-first vector of the first's name); the operating point's reader
+copying nothing: the runner's decoder (`name_analysis`, which names each series
+by its vector's position, a name that a plot repeats its last vector's, and
+reads no value) for advances, extractions and `Show` calls, and through the
+extension `_decode` for the Python that simulates in process; the verification
+views' curves (ledare/view/spec/curves.rs, the vectors by their positions, the x
+axis the first vector of the first's name); the operating point's reader
 (ledare/sim/op_point.rs, a name's first vector); and sign-off's measurements
 (ledare/signoff/measure/extract.rs): the planners' a plot read whole
 (`raw_plot_of`), and the readings action's an activity's plot mapped, the period
@@ -362,12 +362,19 @@ directories that holds the session, as `Results` finds one
 API's extension `_plots`; specs.md, "A measurement type is a program of its own,
 ..."), opening the plot when the type first reads a value of the result, once
 for that result, and reading the vectors by their positions, those that the type
-asks for alone, each copied once into the bytes that NumPy reads; a spec check's
-extractions, a search's advances and a spec view's show calls name their plots,
-their answering actions given the results' directories that the action that
-wrote them read, and only the in-process callers still give values (specs.md, "A
-spec check's extractions, a search's advances and a spec view's show calls name
-each analysis's plot ..."). What a plot's file says wrong is the data's, in
+asks for alone, each copied once into the bytes that NumPy reads; and, for the
+Python that simulates in process, `_decode`, which reads the vectors that a
+result that it decoded names of the very plot that its decoder opened and found
+their positions in (`results::simulation_result_reading`), before the session's
+files are removed, for the API's reader of memory (`_plots.MemoryPlots`) to
+hold. Every result that Ledare decodes names its plot: a spec check's
+extractions', a search's advances' and a spec view's show calls', their
+answering actions given the results' directories that the action that wrote them
+read; the measurement API's test facade's, among directories that it keeps while
+its process lives; and the in-process callers', their vectors held in memory
+(specs.md, "A spec check's extractions, a search's advances and a spec view's
+show calls name each analysis's plot ...", and "A request of a type's calls has
+one form of a result, ..."). What a plot's file says wrong is the data's, in
 words that name the plot and its request and no path, so that a report or a
 reading that records them is the same wherever it is made; what the filesystem
 fails to give, a file that won't open or map, or its metadata, is the machine's
@@ -420,11 +427,12 @@ it fails as the machine's where it can't make a plot's private copy, as where
 the system's temporary directory can't be written, of a plot that `read` would
 read. A Python function can't be `unsafe`, so the bindings that take a session's
 or a pool's directories (`_decode`, `_runner`) are private to the framework:
-`_decode` reads of copies but where decode.py says that the directory is one
-that the framework made and keeps (its `_Owned`), and the function that the
-framework offers its callers, decode.py's `simulation_result`, says so of an
-`_Owned` directory alone. The plots' extension of a type's program, `_plots`, is
-private to the measurement API, which a type's code may not import or name as an
+`_decode` reads of copies, its decoder's `SessionFiles::copying`, but where
+decode.py says that the directory is one that the framework made and keeps (its
+`_Owned`), and the functions that the framework offers its callers, decode.py's
+`named` and `held`, say so of an `_Owned` directory alone, `_owned`'s or a
+`Kept` session's. The plots' extension of a type's program, `_plots`, is private
+to the measurement API, which a type's code may not import or name as an
 attribute (its purity test, a detector of mistakes that reflection gets past),
 and reads each plot of a private copy of its file, by `measurement_plots`'s safe
 `Directories::copying` and the reader's `private_copy`, but where its caller
@@ -443,12 +451,13 @@ solver/kernel_test.py holds each Arrow file that the kernel writes to the raw
 plot that its stand-in for ngspice wrote, bit for bit, signed zeros, infinities
 and NaNs with payloads among them, of real and complex plots, and of a plot that
 repeats a name in capitals; and
-`//ledare/spec/measurements/framework:decode_test` holds the decoded
-`AnalysisResult` and lazy `Result` to it bit for bit across Op, Dc, Ac, Tran and
-Noise, of ngspice's own plots replayed through the kernel
-(ledare/sim/session_testing.py, `simulated`), so that the decoder reads the very
-plots that the oracle reads. `Result` converts a complex series as rawfile.py's
-reader did until step 8 of proposals/done/measurement_api.md,
+`//ledare/spec/measurements/framework:decode_test` holds each decoded
+`AnalysisResult`, read through each reader that a type reads one through, of the
+files and of the vectors held in memory, and lazy `Result` to it bit for bit
+across Op, Dc, Ac, Tran and Noise, of ngspice's own plots replayed through the
+kernel (ledare/sim/session_testing.py, `simulated`), so that the decoder reads
+the very plots that the oracle reads. `Result` converts a complex series as
+rawfile.py's reader did until step 8 of proposals/done/measurement_api.md,
 `real + 1j * imag`, and `decode_test` holds that conversion of signed zeros,
 infinities and NaNs to the bits that rawfile.py gave on main before step 8.
 _Rejected:_ the kernel's reader made public (it validates and converts, and its

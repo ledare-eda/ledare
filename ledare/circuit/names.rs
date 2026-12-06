@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The names that validation takes: validate.py's `_NAME`, `_MODULE` and
-//! `_NET` as `re.match` reads them, whose `$` matches at the end and before
+//! The names that validation takes (the crate `circuit_names`, which the
+//! crate `circuit` gives as its `names`): validate.py's `_NAME`, `_MODULE`
+//! and `_NET` as `re.match` reads them, whose `$` matches at the end and before
 //! a final `\n` too, so that `"M1\n"` is a name. Their classes are ASCII.
 
 /// `name` without one final `\n`, where `$` also matches.
@@ -23,6 +24,13 @@ fn letter_or_underscore(c: char) -> bool {
 
 fn word(c: char) -> bool {
     c.is_ascii_alphanumeric() || c == '_'
+}
+
+/// Whether `c` is a character of a name past its first, `[A-Za-z0-9_]`, of
+/// which a device's or an instance's name is, and a net's but for its dots
+/// and brackets.
+pub fn is_name_character(c: char) -> bool {
+    word(c)
 }
 
 /// Whether `name` is a module's, an instance's or a device's name,

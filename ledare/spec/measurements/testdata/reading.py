@@ -3,8 +3,8 @@
 
 """Reading: a search of two stages that gives what it reads of its last
 stage's first analysis, to the bit, the fixture of plots_test.py, which
-holds what a type's program reads of an analysis result that names its plot
-to what it reads of the same values held in the result."""
+holds what a type's program reads of the plot that an analysis result names
+to the values that the tests' own reader of raw plots gives of it."""
 
 from __future__ import annotations
 

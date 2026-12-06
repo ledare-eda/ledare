@@ -22,7 +22,7 @@ load("//ledare/sweep:sweep_parts.bzl", _sweep_child = "sweep_child", _sweep_entr
 load("//ledare/tables:tables.bzl", "ledare_table")
 load("//tools/proto:binary_proto.bzl", "BINARY_PROTO_COMPILER", "binary_proto_action")
 load(":block_attributes.bzl", "in_package", "layout_golden_problem", "processes_of", "written")
-load(":block_info.bzl", "LedareBlockInfo", "check_layout", "check_process")
+load(":block_info.bzl", "LedareBlockInfo", "check_layout", "check_process", "exposed_by")
 load(":dependency_test.bzl", "no_dependency_test", "no_judging_test")
 load(":layout_file.bzl", "layout_problem")
 load(":listing.bzl", "ESTIMATE_KINDS", "LINE_BREAKS", "check_unsimulated", "unsimulated_arguments", "unsimulated_words")
@@ -1075,9 +1075,9 @@ def _block_parameters_impl(ctx):
         # the target that it names. A sweep's variant, which only
         # `ledare_sweep` makes, may set any field (the lead's decision 4 on
         # proposals/done/bazel_sweeps.md).
-        owner = Label(info.owner)
-        if not sweep and (owner.repo_name, owner.package) != (ctx.label.repo_name, ctx.label.package):
-            variant.append("--exposed-by=" + info.owner)
+        exposed = exposed_by(info, ctx.label)
+        if not sweep and exposed:
+            variant.append("--exposed-by=" + exposed)
 
         # The fields of the block's that it clears before its own merge.
         variant += ["--clear=" + path for path in ctx.attr.clear]
@@ -3284,7 +3284,8 @@ def _block_impl(ctx):
         estimate_reasons = estimate_reasons,
         exceptions = exceptions_info.checks,
         guideline_files = exceptions_info.guidelines,
-        owner = base.owner if base else ctx.attr.block,
+        # Its `block` holds no repository, which this target's label does.
+        owner = base.owner if base else Label("@@%s%s" % (ctx.label.repo_name, ctx.attr.block)),
         generator = shared.generator,
         generator_identity = shared.generator_identity,
         layout = shared.layout,

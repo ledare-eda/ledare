@@ -175,12 +175,21 @@ fn a_measurement_binds_its_roles_and_names_its_readers() {
 /// The argument `loads` of the tests' bench's instance `unread`, given as
 /// `given`.
 fn unread_loads(given: &str) -> crate::proto::Valued {
+    unread_argument("loads", given)
+}
+
+/// The argument `argument` of the tests' bench's instance `unread`, given
+/// as `given`.
+fn unread_argument(argument: &str, given: &str) -> crate::proto::Valued {
     let unread =
         "\"unread\": probe(follower, output = \"out\", source = \"VIN\", start = q(\"10 Hz\"))";
     assert!(BENCH.contains(unread));
     let bench = BENCH.replace(
         unread,
-        &unread.replace("q(\"10 Hz\")", &format!("q(\"10 Hz\"), loads = {given}")),
+        &unread.replace(
+            "q(\"10 Hz\")",
+            &format!("q(\"10 Hz\"), {argument} = {given}"),
+        ),
     );
     let view = made_of_bench(
         Box::leak(bench.into_boxed_str()),
@@ -200,8 +209,8 @@ fn unread_loads(given: &str) -> crate::proto::Valued {
     unread
         .arguments
         .iter()
-        .find(|a| a.name == "loads")
-        .expect("loads")
+        .find(|a| a.name == argument)
+        .expect("the argument")
         .clone()
 }
 
@@ -261,6 +270,90 @@ fn a_list_of_the_blocks_read_whole_shows_each_element() {
             panic!("{given}: {loads:?}");
         };
         assert!(found.ends_with(why), "{given}: {found}");
+    }
+}
+
+#[test]
+fn a_list_of_numbers_read_whole_is_held_to_its_field() {
+    // Each element as the planner binds it to the type's field, a uint32:
+    // whole, or the planner's reason, by its position.
+    let codes = unread_argument("codes", "r().counts");
+    assert_eq!(codes.written, "r().counts");
+    assert_eq!(shown(codes.evaluated.as_option()), "[3, 2]");
+    let fractions = unread_argument("codes", "r().fractions");
+    let Some(crate::proto::evaluated::Value::Unavailable(why)) =
+        &fractions.evaluated.as_option().expect("evaluated").value
+    else {
+        panic!("{fractions:?}");
+    };
+    assert!(
+        why.ends_with("r().fractions[0]: each of codes is a uint32, a whole number, not 0.5"),
+        "{why}"
+    );
+    assert_eq!(
+        read_names(&fractions),
+        ["r().fractions[0]", "r().fractions[1]"]
+    );
+    // Written out, a list's elements and a singular number alike: the
+    // first that the planner refuses, at its place, else the values.
+    let unavailable = |valued: &crate::proto::Valued| match &valued
+        .evaluated
+        .as_option()
+        .expect("evaluated")
+        .value
+    {
+        Some(crate::proto::evaluated::Value::Unavailable(why)) => why.clone(),
+        other => panic!("{other:?}"),
+    };
+    let written = unread_argument("codes", "[r().counts[0], 2]");
+    assert_eq!(shown(written.evaluated.as_option()), "[3, 2]");
+    for (argument, given, why) in [
+        (
+            "codes",
+            "[r().fractions[1], r().fractions[0]]",
+            "each of codes is a uint32, a whole number, not 0.5",
+        ),
+        (
+            "weights",
+            "[1e40]",
+            "each of weights is a float, and 1e+40 overflows it, rounding to infinity",
+        ),
+        (
+            "count",
+            "r().fractions[0]",
+            "count is a uint32, a whole number, not 0.5",
+        ),
+        // The first that the planner refuses, an element that it can't
+        // read before one that it can't bind.
+        (
+            "codes",
+            "[r().counts[2], r().fractions[0]]",
+            "r().counts has no element [2]: it has 2",
+        ),
+        // One before an element that reads the condition, refused at every
+        // condition, is refused still.
+        (
+            "codes",
+            "[r().fractions[0], condition().supply_scale]",
+            "each of codes is a uint32, a whole number, not 0.5",
+        ),
+    ] {
+        let found = unavailable(&unread_argument(argument, given));
+        assert!(found.ends_with(why), "{given}: {found}");
+        assert!(found.starts_with("test.bench:"), "{given}: {found}");
+    }
+    // One that reads the condition, which the planner binds at each
+    // instance's own, isn't held at the nominal one: the view says that it
+    // varies.
+    for (argument, given) in [
+        ("count", "condition().supply_scale - 0.5"),
+        ("codes", "[condition().supply_scale, r().fractions[0]]"),
+    ] {
+        let found = unavailable(&unread_argument(argument, given));
+        assert!(
+            found.starts_with("varies with the condition"),
+            "{given}: {found}"
+        );
     }
 }
 

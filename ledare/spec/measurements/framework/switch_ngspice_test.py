@@ -67,7 +67,6 @@ from ledare.spec.measurements.measurement_type import (
 )
 from ledare.spec.measurements.protocol import (
     ProtocolError,
-    results_of,
     simulation_proto,
 )
 
@@ -94,7 +93,7 @@ def _run(bench: Block, *analyses: Analysis) -> tuple[Result, ...]:
         Condition(_GF, temperature_c=27.0),
     )
     found = measured.simulated(planned, fixture, _GF, timeout=300)
-    (session,) = results_of(found).sessions
+    (session,) = found.read().sessions
     return session
 
 

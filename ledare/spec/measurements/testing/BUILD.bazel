@@ -2,11 +2,14 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//LICENSES:lint.bzl", "license_check")
 
 # Narrow public test-only facade for unit-testing custom measurement types
 # (docs/measurement_types.md): ideal testbench construction, fixture views,
-# program calls with deck compilation, and ngspice simulation. Lives in its
+# program calls with deck compilation, and ngspice simulation into directories
+# that it keeps for its process's life, which its program calls read. Lives in its
 # own `testonly` subpackage so //ledare/spec/measurements stays strictly
 # decoupled from Ledare's simulator, PDK, and schematic packages and no
 # production measurement or block target can depend on it.
@@ -29,7 +32,10 @@ py_library(
         "//ledare/schematic",
         "//ledare/schematic:parts",
         "//ledare/sim:kernel_lib",
+        "//ledare/sim:session_py_pb2",
+        "//ledare/sim/waveforms:writer_extension",
         "//ledare/spec:conditions",
+        "//ledare/spec:preparation_py_pb2",
         "//ledare/spec/measurements",
         "//ledare/spec/measurements:figure_py_pb2",
         "//ledare/spec/measurements:harness_library",
@@ -40,6 +46,49 @@ py_library(
         "//pdks/gf180mcuD:gf180mcuD_library",
         "//pdks/sky130A:sky130A_library",
         "//third_party/python:protobuf",
+        "@pypi//numpy",
+    ],
+)
+
+# The facade's simulations and synthetic `analysis_result` helper: each
+# simulation and synthetic result in its own session, real/complex/noise
+# plots, dotted probes, duplicate/invalid refusals, bit-exact special floats,
+# atomic failure cleanup, and identical in-process vs subprocess execution.
+# About 3 s.
+py_test(
+    name = "testing_test",
+    size = "small",
+    srcs = ["testing_test.py"],
+    data = [
+        "//ledare/spec/measurements/library:low_pass_response_program",
+        "//ledare/spec/measurements/library:output_noise_program",
+        "//ledare/spec/measurements/testdata:reading_program",
+    ],
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":testing",
+        "//ledare:runfiles",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk:testing",
+        "//ledare/quantity",
+        "//ledare/sim:kernel_lib",
+        "//ledare/sim:session_py_pb2",
+        "//ledare/sim:session_testing",
+        "//ledare/spec:conditions",
+        "//ledare/spec:preparation_py_pb2",
+        "//ledare/spec/measurements",
+        "//ledare/spec/measurements:harness_library",
+        "//ledare/spec/measurements:protocol_py_pb2",
+        "//ledare/spec/measurements:roles_py_pb2",
+        "//ledare/spec/measurements/framework:measured",
+        "//ledare/spec/measurements/framework:protocol",
+        "//ledare/spec/measurements/library:low_pass_response_library",
+        "//ledare/spec/measurements/library:low_pass_response_py_pb2",
+        "//ledare/spec/measurements/library:output_noise_library",
+        "//ledare/spec/measurements/library:output_noise_py_pb2",
+        "//ledare/spec/measurements/testdata:reading_library",
+        "//ledare/spec/measurements/testdata:reading_py_pb2",
+        "@pypi//numpy",
     ],
 )
 

@@ -25,15 +25,15 @@ use schematic_geometry::scene_proto::Scene;
 use simulation_rust_proto::ledare::Simulation;
 use spec_fixtures::conditions::{Condition, resolve};
 use spec_fixtures::load::{Block, Loaded, Text, loaded};
-use spec_fixtures::scope::{Scope, evaluated, evaluated_list};
+use spec_fixtures::scope::{Scope, evaluated, evaluated_list, number_of};
 use spec_fixtures::{BlockUnderTest, compile};
 use spec_format::model::{
     self as format, Axis, ConditionOverride, Expression, FixtureUse, Formula, argument, axis,
     element, expectation, formula, measure, source,
 };
 use spec_format::{
-    CONDITION, FileDescriptorSet, LAYOUT, MeasurementType, PARAMETERS, PROCESS, REQUIREMENTS,
-    Values, canonical_expression, shown,
+    CONDITION, FieldType, FileDescriptorSet, LAYOUT, MeasurementType, PARAMETERS, PROCESS,
+    REQUIREMENTS, Values, canonical_expression, shown,
 };
 
 use crate::fixture_view;
@@ -1475,13 +1475,19 @@ impl Filler<'_> {
         }
     }
 
-    /// The value of `name`, a type's repeated quantity parameter, where
-    /// `expression` is a list of the block's read whole, `plates =
-    /// r().plates`: every element's value, held as the planner holds them
-    /// (`evaluated_list`), else why it has none, and each element a name
-    /// that it reads by its own path, `r().plates[0]`; none where it is no
-    /// such list, which `valued` shows as it is.
-    fn whole_list(&self, name: &str, expression: &Expression) -> Option<proto::Valued> {
+    /// The value of `name`, a repeated quantity or number parameter of
+    /// `described`, where `expression` is a list of the block's read whole,
+    /// `plates = r().plates`: every element's value, held as the planner
+    /// holds them (`evaluated_list`), a number to its field (`number_of`),
+    /// else why it has none, and each element a name that it reads by its
+    /// own path, `r().plates[0]`; none where it is no such list, which
+    /// `valued` shows as it is.
+    fn whole_list(
+        &self,
+        name: &str,
+        expression: &Expression,
+        described: Option<&MeasurementType>,
+    ) -> Option<proto::Valued> {
         let converted = spec_format::tree(expression, false).ok()?;
         let quantity::evaluator::Node::Name(path) = &converted.tree.node else {
             return None;
@@ -1511,7 +1517,23 @@ impl Filler<'_> {
             let values = Values::new(&self.loaded.bench_formulas, self.file(Of::Bench));
             let none = BTreeMap::new();
             let scope = self.scope_at(Of::Bench, &condition, vdd, &values, &none);
-            evaluated_list(expression, &scope, self.file(Of::Bench))
+            // Each element held to the type's field, where it is a list of
+            // numbers, as the planner binds it: an integer whole and in its
+            // range, a float finite.
+            let pool = &self.loaded.pool;
+            let field = described
+                .and_then(|t| pool.message_by_name(&t.parameters))
+                .and_then(|parameters| parameters.field_by_name(name));
+            let each = format!("each of {name}");
+            evaluated_list(expression, &scope, self.file(Of::Bench), |value| {
+                if let Some(field) = field {
+                    let field_type = spec_format::field_type(pool, field);
+                    if matches!(field_type, FieldType::RealList | FieldType::IntegerList(_)) {
+                        number_of(field, &field_type, &value, &each)?;
+                    }
+                }
+                Ok(value)
+            })
         }) {
             Ok(found) => proto::evaluated::Value::Fixed(Box::new(proto::Figure {
                 text: format!(
@@ -1536,6 +1558,61 @@ impl Filler<'_> {
             }),
             ..Default::default()
         })
+    }
+
+    /// `valued`, the value of a parameter of `described` given as
+    /// `expressions`, one or a list's, held to the parameter's field where
+    /// it is a number or a list of them, as the planner binds it
+    /// (`number_of`): an integer whole and in its range, a float finite;
+    /// each evaluated and bound in its order, up to the first that reads
+    /// the condition, the first that the planner refuses, in either, makes
+    /// it unavailable, with the planner's reason at its place.
+    fn hold_numbers(
+        &self,
+        valued: &mut proto::Valued,
+        described: Option<&MeasurementType>,
+        expressions: &[&Expression],
+    ) {
+        let pool = &self.loaded.pool;
+        let Some(field) = described
+            .and_then(|t| pool.message_by_name(&t.parameters))
+            .and_then(|parameters| parameters.field_by_name(&valued.name))
+        else {
+            return;
+        };
+        let field_type = spec_format::field_type(pool, field);
+        let name = match field_type {
+            FieldType::Real | FieldType::Integer(_) => valued.name.clone(),
+            FieldType::RealList | FieldType::IntegerList(_) => format!("each of {}", valued.name),
+            _ => return,
+        };
+        // Each element evaluated and bound before the next, the first that
+        // either refuses refused, as the planner does; up to the first that
+        // reads the condition, which the planner binds at each instance's
+        // own, not the nominal one, and of which the view says that it
+        // varies.
+        let formulas = self.formulas(Of::Bench);
+        let nominal = Condition::default();
+        let file = self.file(Of::Bench);
+        let fixed = expressions
+            .iter()
+            .take_while(|expression| !Reads::of(expression, formulas).condition);
+        let refused = fixed.into_iter().find_map(|expression| {
+            let value = match self.at(expression, Of::Bench, &nominal) {
+                Ok(value) => value,
+                Err(why) => return Some(why),
+            };
+            let why = number_of(field, &field_type, &value, &name).err()?;
+            Some(match spec_format::At::of(&expression.place) {
+                Some(at) => format!("{file}:{}:{}: {why}", at.line, at.column),
+                None => format!("{file}: {why}"),
+            })
+        });
+        if let Some(why) = refused
+            && let Some(evaluated) = valued.evaluated.as_option_mut()
+        {
+            evaluated.value = Some(proto::evaluated::Value::Unavailable(why));
+        }
     }
 
     fn fixture_use(&self, used: &FixtureUse, of: Of) -> proto::FixtureUse {
@@ -1599,15 +1676,22 @@ impl Filler<'_> {
             }
             let valued = match &given.value {
                 Some(argument::Value::Expression(expression)) => self
-                    .whole_list(&given.name, expression)
-                    .unwrap_or_else(|| self.valued(&given.name, expression, Of::Bench, &[])),
+                    .whole_list(&given.name, expression, described)
+                    .unwrap_or_else(|| {
+                        let mut valued = self.valued(&given.name, expression, Of::Bench, &[]);
+                        self.hold_numbers(&mut valued, described, &[expression]);
+                        valued
+                    }),
                 Some(argument::Value::Expressions(list)) => {
                     let each: Vec<proto::Valued> = list
                         .values
                         .iter()
                         .map(|expression| self.valued(&given.name, expression, Of::Bench, &[]))
                         .collect();
-                    list_valued(&given.name, &each)
+                    let mut valued = list_valued(&given.name, &each);
+                    let expressions: Vec<&Expression> = list.values.iter().collect();
+                    self.hold_numbers(&mut valued, described, &expressions);
+                    valued
                 }
                 Some(argument::Value::Reference(text)) => proto::Valued {
                     name: given.name.clone(),

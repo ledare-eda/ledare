@@ -1451,12 +1451,25 @@ impl Checker<'_> {
         Some(unit)
     }
 
-    /// `expression`, the value of `name`, a type's repeated quantity
-    /// parameter of `dimension`, where it is one expression: a list of the
-    /// block's parameters or requirements read whole, its path's alone, as
-    /// `plates = r().plates`, whose elements are quantities of `dimension`
-    /// or exact lengths, where it is of length (`read_list`).
-    fn whole_list(&mut self, file: File, expression: &Expression, name: &str, dimension: &str) {
+    /// `expression`, the value of `name`, a type's repeated quantity or
+    /// number parameter, `list` as a refusal names it and of `dimension`, a
+    /// number's `1`, where it is one expression: a list of the block's
+    /// parameters or requirements read whole, its path's alone, as
+    /// `plates = r().plates`, whose elements are of `dimension`, quantities,
+    /// exact lengths where it is of length, or numbers where it is `1`
+    /// (`read_list`); `example` a list of expressions that it takes, and
+    /// `whole` a list of the block's, `r().plates` or `r().codes`.
+    #[allow(clippy::too_many_arguments)]
+    fn whole_list(
+        &mut self,
+        file: File,
+        expression: &Expression,
+        name: &str,
+        dimension: &str,
+        list: &str,
+        example: &str,
+        whole: &str,
+    ) {
         let converted = match expression::tree(expression, false) {
             Ok(converted) => converted,
             Err(errors) => {
@@ -1481,16 +1494,11 @@ impl Checker<'_> {
             _ => None,
         };
         let Some((message, path)) = message else {
-            let example = if dimension == quantity::ANY {
-                "V"
-            } else {
-                dimension
-            };
             self.error(
                 file,
                 place,
                 format!(
-                    "{name} is a list of quantities of dimension {dimension}: write it as a list of expressions, as {name} = [q(\"1 {example}\")], or as a list of the block's whole, its path alone, as {name} = r().plates"
+                    "{name} is {list}: write it as a list of expressions, as {name} = {example}, or as a list of the block's whole, its path alone, as {name} = {whole}"
                 ),
             );
             return;
@@ -1511,12 +1519,11 @@ impl Checker<'_> {
                 ),
             ),
             Ok((unit, false)) => {
-                let example = if dimension == quantity::ANY { "V" } else { dimension };
                 self.error(
                     file,
                     place,
                     format!(
-                        "{named} is one figure, in {unit}, no list: {name} is a list of quantities of dimension {dimension}, a list of the block's whole, as r().plates, or a list of expressions, as [q(\"1 {example}\")]"
+                        "{named} is one figure, in {unit}, no list: {name} is {list}, a list of the block's whole, as {whole}, or a list of expressions, as {example}"
                     ),
                 );
             }
@@ -1524,7 +1531,7 @@ impl Checker<'_> {
                 self.error(
                     file,
                     place,
-                    format!("{name} is a list of dimension {dimension}, and {named} is of {unit}"),
+                    format!("{name} is {list}, and {named} is of {unit}"),
                 );
             }
             Ok(_) => {}
@@ -3094,7 +3101,20 @@ impl Checker<'_> {
                     Some(argument::Value::Expression(expression)),
                 ) => {
                     let dimension = dimension.unwrap_or_else(|| quantity::ANY.to_string());
-                    self.whole_list(file, expression, name, &dimension);
+                    let example = if dimension == quantity::ANY {
+                        "V"
+                    } else {
+                        &dimension
+                    };
+                    self.whole_list(
+                        file,
+                        expression,
+                        name,
+                        &dimension,
+                        &format!("a list of quantities of dimension {dimension}"),
+                        &format!("[q(\"1 {example}\")]"),
+                        "r().plates",
+                    );
                 }
                 (FieldType::QuantityList(dimension), _) => {
                     let dimension = dimension.unwrap_or_else(|| quantity::ANY.to_string());
@@ -3121,11 +3141,41 @@ impl Checker<'_> {
                     FieldType::RealList | FieldType::IntegerList(_),
                     Some(argument::Value::References(references)),
                 ) if references.names.is_empty() => {}
+                // A list of the block's numbers read whole, `codes =
+                // r().codes`, each held to an integer's range where the
+                // runner binds it.
+                (FieldType::RealList, Some(argument::Value::Expression(expression))) => {
+                    self.whole_list(
+                        file,
+                        expression,
+                        name,
+                        "1",
+                        "a list of numbers",
+                        "[0.5]",
+                        "r().codes",
+                    );
+                }
+                (
+                    FieldType::IntegerList(integer),
+                    Some(argument::Value::Expression(expression)),
+                ) => {
+                    self.whole_list(
+                        file,
+                        expression,
+                        name,
+                        "1",
+                        &format!("a list of {}s, whole numbers", integer.type_name()),
+                        "[20]",
+                        "r().codes",
+                    );
+                }
                 (FieldType::RealList, _) => {
                     self.error(
                         file,
                         value_at,
-                        format!("{name} is a list of numbers, as {name} = [0.5]"),
+                        format!(
+                            "{name} is a list of numbers, as {name} = [0.5], or a list of the block's whole, as {name} = r().codes"
+                        ),
                     );
                 }
                 (FieldType::IntegerList(integer), _) => {
@@ -3133,7 +3183,7 @@ impl Checker<'_> {
                         file,
                         value_at,
                         format!(
-                            "{name} is a list of {}s, whole numbers, as {name} = [20]",
+                            "{name} is a list of {}s, whole numbers, as {name} = [20], or a list of the block's whole, as {name} = r().codes",
                             integer.type_name()
                         ),
                     );

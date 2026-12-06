@@ -34,7 +34,6 @@ from ledare.spec.measurements import figure as figure_lib
 from ledare.spec.measurements.figure_pb2 import CurveKind, Figure, Side
 from ledare.spec.measurements.protocol import (
     pack,
-    results_of,
     state_proto,
     unpack,
 )
@@ -42,11 +41,13 @@ from ledare.spec.measurements.roles_pb2 import Net, Source
 from ledare.spec.measurements.testing.testing import (
     Block,
     Netlist,
+    analysis_result,
     call,
     executed,
     ground,
     parts,
     planned,
+    results_of,
     simulate,
 )
 
@@ -234,23 +235,15 @@ def _synthetic_transient(
     outn_v.append(0.0)
     return protocol_pb2.SimulationResult(
         analyses=[
-            protocol_pb2.AnalysisResult(
-                sweep=protocol_pb2.Series(real=times),
-                voltages=[
-                    protocol_pb2.Named(
-                        name="inp", values=protocol_pb2.Series(real=inp_v)
-                    ),
-                    protocol_pb2.Named(
-                        name="inn", values=protocol_pb2.Series(real=inn_v)
-                    ),
-                    protocol_pb2.Named(
-                        name="outp", values=protocol_pb2.Series(real=outp_v)
-                    ),
-                    protocol_pb2.Named(
-                        name="outn", values=protocol_pb2.Series(real=outn_v)
-                    ),
-                ],
+            analysis_result(
                 ground="vss",
+                sweep=times,
+                voltages={
+                    "inp": inp_v,
+                    "inn": inn_v,
+                    "outp": outp_v,
+                    "outn": outn_v,
+                },
             )
         ]
     )

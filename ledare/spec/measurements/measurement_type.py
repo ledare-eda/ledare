@@ -33,10 +33,11 @@ from typing import ClassVar, Literal, Protocol, TypeAlias, TypeVar, runtime_chec
 
 import numpy as np
 import numpy.typing as npt
+from google.protobuf import unknown_fields
 from google.protobuf.message import Message
 
 from ledare.circuit import circuit_pb2
-from ledare.spec.measurements import _plots, protocol_pb2, roles_pb2
+from ledare.spec.measurements import protocol_pb2, roles_pb2
 from ledare.spec.measurements.figure_pb2 import Figure
 
 P = TypeVar("P", bound=Message)
@@ -404,8 +405,8 @@ Plan: TypeAlias = Simulation | tuple[Simulation, ...] | Step
 def _values(
     real: npt.NDArray[np.float64], imag: npt.NDArray[np.float64]
 ) -> npt.NDArray[np.float64] | npt.NDArray[np.complex128]:
-    """A read-only array of a series' parts: complex where it has an
-    imaginary part, as its values held in a `Series` and of a plot alike."""
+    """A read-only array of a vector's parts: complex where it has an
+    imaginary part."""
     if imag.size:
         # `real + 1j * imag`, as rawfile.py's reader made a complex value,
         # whose bits decode_test holds this to on signed zeros and NaNs.
@@ -416,22 +417,61 @@ def _values(
     return values
 
 
-def _series_array(
-    series: protocol_pb2.Series,
-) -> npt.NDArray[np.float64] | npt.NDArray[np.complex128]:
-    """Converts a decoded `Series` to a read-only numpy array on demand."""
-    return _values(
-        np.fromiter(series.real, dtype=np.float64, count=len(series.real)),
-        np.fromiter(series.imaginary, dtype=np.float64, count=len(series.imaginary)),
-    )
+class PlotVectors(Protocol):
+    """An analysis's plot as a `PlotReader` gives it: its points, which its
+    result states, and its vectors by their positions."""
+
+    @property
+    def points(self) -> int:
+        """Each vector's length, as its result states it."""
+        ...
+
+    def vector(self, index: int) -> tuple[bytes, bytes]:
+        """The values of its vector at `index`: its real part's bytes, and
+        its imaginary part's of a complex plot, or no bytes of a real one,
+        each value a native-endian float64. Raises ValueError for what the
+        data holds wrongly, and OSError for what the machine fails to
+        give."""
+        ...
+
+
+class PlotReader(Protocol):
+    """What finds the plots that analysis results name
+    (`protocol_pb2.Plot`), which `Result` reads through, and `results_of`
+    and `program.respond` take: the measurement API's file reader,
+    `_plots.Plots`, of the results' directories of a program's command line,
+    a session's directory by its name, as the runner gives a type's program
+    them; or its memory reader, `_plots.MemoryPlots`, of the vectors that a
+    caller in the type's own process read of a session's files before it
+    removed them, which the framework's in-process callers give. Neither is
+    a type's to name (decisions/specs.md, "A type's modules are block code,
+    ...")."""
+
+    @property
+    def in_place(self) -> bool:
+        """Whether two plots of one reference hold the same values, as of
+        files kept as they are or of memory, so that two results that name
+        one plot alike are equal without reading it."""
+        ...
+
+    def plot(
+        self, mismatch_models: bool, session: str, file: str, points: int
+    ) -> PlotVectors:
+        """The plot that a result names, unread. Raises ValueError where a
+        name isn't one directory entry's."""
+        ...
+
+    def failure(self) -> str | None:
+        """The machine's failure that a read of a plot met, whatever the
+        type did with it, which fails the program; none where none did."""
+        ...
 
 
 def _vector_array(
-    plot: _plots.Plot, series: protocol_pb2.Series
+    plot: PlotVectors, series: protocol_pb2.Series
 ) -> npt.NDArray[np.float64] | npt.NDArray[np.complex128]:
     """The values of the vector of `plot` that `series` names, as a
-    read-only numpy array, as `_series_array` makes one of the same values
-    held in a `Series`; raises ValueError for what the plot holds wrongly
+    read-only numpy array; raises ValueError for what the plot holds wrongly
     and OSError for what the filesystem fails to give."""
     real, imag = plot.vector(series.vector)
     return _values(
@@ -448,7 +488,7 @@ def _voltage_key(net: str, inside: Sequence[str] = ()) -> str:
 
 class Result:
     """The decoded vectors of one analysis (`protocol_pb2.AnalysisResult`),
-    converting each `Series` to a cached read-only numpy array lazily on
+    converting each series to a cached read-only numpy array lazily on
     first read.
 
     Nets are those of the testbench's top module; nets inside instances are
@@ -458,64 +498,77 @@ class Result:
     `AnalysisResult.ground` is required and returns read-only zeros without
     a stored vector.
 
-    Where the analysis names its plot (`AnalysisResult.plot`), each series
-    names its vector there, which `plots`, the results' directories of the
-    program, finds: the plot is opened when a value is first read, once for
-    this result (another result that names the same plot opens it on its
-    own), and read a vector at a time; its length is the points that the
-    result states, which its file is held to as it opens, so that `repr`
-    and the ground's zeros trust them and open no file.
+    The analysis names its plot (`AnalysisResult.plot`), and each series its
+    vector there, which `plots` finds (`PlotReader`): of the results'
+    directories of the program, the plot is opened when a value is first
+    read, once for this result (another result that names the same plot
+    opens it on its own), and read a vector at a time; of memory, each
+    vector is given as its reader holds it. It refuses, in this order: a
+    series that carries a field that `Series` reserves, the first such of
+    the message, whatever else it holds, as a message of an older Ledare
+    that held its values there does (`_refuse_reserved`); a result that
+    names no ground or no plot; a series that names no vector; and then no
+    reader, `plots` None. Its length is the points that the result states,
+    which its plot is held to as it is read, so that `repr` and the ground's
+    zeros trust them and read nothing. It reads a copy of the message taken
+    as it is made, so that a change to the caller's message after changes
+    neither what it reads nor what it compares.
 
-    Two results are equal where the messages that hold their values would
-    be, whichever form each is in, as two results that hold their values
-    are where their messages are (`_equal`): their ground, the presence of
-    each series, the names and order of their nets, sources and probes, and
-    their values, bit for bit, as protobuf compares doubles, so that NaNs of
-    the same bits are equal and zeros of other signs are not. Two that name
-    one plot of equal directories with alike messages are equal without
-    reading it; otherwise the values that a result names are read of its
-    plot, opening it, so that its errors are raised.
+    Two results are equal where their shapes and their values are
+    (`_equal`): their ground, the presence of each series, the names and
+    order of their nets, sources and probes, and whatever else their
+    messages hold but their plots and vectors, as protobuf compares it; and
+    their values, bit for bit, whichever reader gives them, so that NaNs of
+    the same bits are equal and zeros of other signs are not. Two with alike
+    messages of equal readers whose plots keep their values
+    (`PlotReader.in_place`: of directories read in place, or of one reader
+    of memory, never of directories read by copies) are equal without
+    reading them; otherwise their values are read of their plots, so that
+    their errors are raised.
     """
 
     def __init__(
         self,
         message: protocol_pb2.AnalysisResult,
         *,
-        plots: _plots.Plots | None = None,
+        plots: PlotReader | None = None,
     ) -> None:
+        # The message as it is now, which holds no value and so is small:
+        # its plot is taken now, so that a change to the caller's message
+        # after can't make what it compares disagree with what it reads.
+        taken = protocol_pb2.AnalysisResult()
+        taken.CopyFrom(message)
+        message = taken
+        named = _named_series(message)
+        for what, series in named:
+            _refuse_reserved(series, what)
         if not message.ground:
             raise ValueError("an analysis result names no ground")
-        referenced = message.HasField("plot")
-        check = _check_vector if referenced else _check_series_length
-        check(message.sweep, "sweep")
-        voltages: dict[str, protocol_pb2.Series] = {}
-        for entry in message.voltages:
-            check(entry.values, f"voltage {entry.name!r}")
-            voltages[_voltage_key(entry.name)] = entry.values
-        for probe in message.probes:
-            key = _voltage_key(probe.net, probe.inside)
-            check(probe.values, f"probe {key!r}")
-            voltages[key] = probe.values
-        currents: dict[str, protocol_pb2.Series] = {}
-        for entry in message.currents:
-            check(entry.values, f"current {entry.name!r}")
-            currents[entry.name.lower()] = entry.values
-        if message.HasField("output_noise"):
-            check(message.output_noise, "output_noise")
-        if message.HasField("input_noise"):
-            check(message.input_noise, "input_noise")
-        self._plots = plots if referenced else None
-        self._plot: _plots.Plot | None = None
-        if referenced:
-            if plots is None:
+        if not message.HasField("plot"):
+            raise ValueError("an analysis result names no plot")
+        for what, series in named:
+            if not series.HasField("vector"):
                 raise ValueError(
-                    "an analysis result names its plot, and no results' "
-                    "directories were given to find it in"
+                    f"{what} names no vector of its analysis result's plot"
                 )
-            plot = message.plot
-            self._plot = plots.plot(
-                plot.mismatch_models, plot.session, plot.file, plot.points
+        if plots is None:
+            raise ValueError(
+                "an analysis result names its plot, and no reader of plots was "
+                "given to read it"
             )
+        voltages: dict[str, protocol_pb2.Series] = {
+            _voltage_key(entry.name): entry.values for entry in message.voltages
+        }
+        for probe in message.probes:
+            voltages[_voltage_key(probe.net, probe.inside)] = probe.values
+        currents: dict[str, protocol_pb2.Series] = {
+            entry.name.lower(): entry.values for entry in message.currents
+        }
+        place = message.plot
+        self._plots = plots
+        self._plot = plots.plot(
+            place.mismatch_models, place.session, place.file, place.points
+        )
         self._message = message
         self._ground = message.ground
         self._voltages = voltages
@@ -533,11 +586,7 @@ class Result:
 
     @property
     def _points(self) -> int:
-        """Each series' length: of a result that holds its values, its
-        sweep's as it is now; of one that names its plot, the points that
-        it states."""
-        if self._plot is None:
-            return len(self._message.sweep.real)
+        """Each series' length: the points that the result states."""
         return self._plot.points
 
     def __repr__(self) -> str:
@@ -550,32 +599,24 @@ class Result:
 
     def _parts(self, series: protocol_pb2.Series) -> tuple[bytes, bytes]:
         """`series`' values as its real and its imaginary parts' bytes, each
-        value a native-endian float64, held in it or of its vector of the
-        plot, which is opened where this is its first read."""
-        if self._plot is None:
-            return (
-                np.fromiter(series.real, np.float64, len(series.real)).tobytes(),
-                np.fromiter(
-                    series.imaginary, np.float64, len(series.imaginary)
-                ).tobytes(),
-            )
+        value a native-endian float64, of its vector of the plot, which is
+        opened where this is its first read."""
         real, imaginary = self._plot.vector(series.vector)
         return bytes(real), bytes(imaginary)
 
     def _array(
         self, series: protocol_pb2.Series
     ) -> npt.NDArray[np.float64] | npt.NDArray[np.complex128]:
-        """`series`' values, held in it or of its vector of the plot."""
-        if self._plot is None:
-            return _series_array(series)
+        """`series`' values, of its vector of the plot."""
         return _vector_array(self._plot, series)
 
     @property
     def x(self) -> npt.NDArray[np.float64]:
         """The swept variable: time, frequency or the DC sweep value."""
         if self._x is None:
-            # The real part of `_series_array`'s complex sweep, as rawfile.py's
-            # reader made it (decode_test holds its bits).
+            # The real part of the sweep's `real + 1j * imag` of a complex
+            # plot, as rawfile.py's reader made it (decode_test holds its
+            # bits).
             array = np.real(self._array(self._message.sweep)).astype(np.float64)
             array.setflags(write=False)
             self._x = array
@@ -655,27 +696,46 @@ class Result:
         return self._inoise
 
 
-def _check_series_length(series: protocol_pb2.Series, what: str) -> None:
-    """Raises ValueError unless `series` holds its values, as many
-    imaginary as real ones where it has imaginary ones."""
-    if series.HasField("vector"):
-        raise ValueError(
-            f"{what} names a vector, of an analysis result that names no plot"
-        )
-    if series.imaginary and len(series.imaginary) != len(series.real):
-        raise ValueError(
-            f"{what} has {len(series.real)} real values and "
-            f"{len(series.imaginary)} imaginary values"
-        )
+# The numbers of the fields that protocol.proto's `Series` reserves, in which
+# an older Ledare held a series' values, so that they reach this one as
+# fields that it doesn't know.
+_RESERVED = frozenset((1, 2))
 
 
-def _check_vector(series: protocol_pb2.Series, what: str) -> None:
-    """Raises ValueError unless `series` names its vector of its analysis's
-    plot and holds no values."""
-    if not series.HasField("vector"):
-        raise ValueError(f"{what} names no vector of its analysis result's plot")
-    if series.real or series.imaginary:
-        raise ValueError(f"{what} holds values and names a vector of its plot")
+def _named_series(
+    message: protocol_pb2.AnalysisResult,
+) -> list[tuple[str, protocol_pb2.Series]]:
+    """Every series that `message` names, each by what it is of, in the
+    order in which `Result` checks them: its sweep, set or not, its nets',
+    its probes', its sources' and its noise spectra's where it has them."""
+    found = [("sweep", message.sweep)]
+    found += [(f"voltage {entry.name!r}", entry.values) for entry in message.voltages]
+    found += [
+        (f"probe {_voltage_key(probe.net, probe.inside)!r}", probe.values)
+        for probe in message.probes
+    ]
+    found += [(f"current {entry.name!r}", entry.values) for entry in message.currents]
+    for spectrum in ("output_noise", "input_noise"):
+        if message.HasField(spectrum):
+            found.append((spectrum, getattr(message, spectrum)))
+    return found
+
+
+def _refuse_reserved(series: protocol_pb2.Series, what: str) -> None:
+    """Raises ValueError where `series` carries a field that `Series`
+    reserves, whatever else it holds or names."""
+    found = sorted(
+        {field.field_number for field in unknown_fields.UnknownFieldSet(series)}
+        & _RESERVED
+    )
+    if found:
+        numbers = " and ".join(str(number) for number in found)
+        raise ValueError(
+            f"{what} carries field{'s' if len(found) > 1 else ''} {numbers} of "
+            "Series, which it reserves: an older Ledare held a series' values "
+            "there, which Ledare no longer reads; a result names its plot, and "
+            "each series its vector there"
+        )
 
 
 def _series_of(message: protocol_pb2.AnalysisResult) -> list[protocol_pb2.Series]:
@@ -691,48 +751,38 @@ def _series_of(message: protocol_pb2.AnalysisResult) -> list[protocol_pb2.Series
     return found
 
 
-def _without_values(
-    message: protocol_pb2.AnalysisResult,
-) -> protocol_pb2.AnalysisResult:
-    """`message` but its values, the vectors that its series name and the
-    plot that it names: each series that it has kept, empty, so that what
-    two results' messages compare but their values compares alike of
-    either form."""
+def _shape(message: protocol_pb2.AnalysisResult) -> protocol_pb2.AnalysisResult:
+    """`message` but its plot and the vectors that its series name: each
+    series that it has kept, so that it stays present in its parent and
+    keeps whatever else it holds, as fields that this program doesn't know,
+    which protobuf compares too."""
     found = protocol_pb2.AnalysisResult()
     found.CopyFrom(message)
     found.ClearField("plot")
     for series in _series_of(found):
-        # Its values and its vector alone, so that the series stays present
-        # in its parent and keeps whatever else it holds, as fields that
-        # this program doesn't know, which protobuf compares too.
-        for held in ("real", "imaginary", "vector"):
-            series.ClearField(held)
+        series.ClearField("vector")
     return found
 
 
 def _equal(first: Result, second: Result) -> bool:
-    """Whether `first` and `second` are equal: where the messages that hold
-    their values would be, as protobuf compares them. A result and itself,
-    two that hold alike messages' values, and two that name one plot of
-    equal directories whose files are kept as they are (`Plots.in_place`),
-    with alike messages, are so without a read: of directories read by
-    copies, two results of one reference may have copied a file that
-    changed between them, so those are compared as any others; otherwise
-    what their messages compare but their values, then each series'
-    values' bytes, bit for bit, as protobuf compares doubles (plots_test
-    holds it to protobuf's), each read of its plot where it names one."""
+    """Whether `first` and `second` are equal: where their shapes are, as
+    protobuf compares them (`_shape`), and each series' values' bytes are,
+    bit for bit, read of its plot. A result and itself, and two with alike
+    messages of equal readers whose plots keep their values
+    (`PlotReader.in_place`: of directories whose files are kept as they
+    are, or one memory reader), are so without a read: of directories read
+    by copies, two results of one reference may have copied a file that
+    changed between them, so those are compared as any others."""
     if first is second:
         return True
-    if first._message == second._message and first._plots == second._plots:
-        if first._plots is None or (
-            first._plots.in_place
-            and second._plots is not None
-            and second._plots.in_place
-        ):
-            return True
-    if first._plot is None and second._plot is None:
-        return False
-    if _without_values(first._message) != _without_values(second._message):
+    if (
+        first._message == second._message
+        and first._plots == second._plots
+        and first._plots.in_place
+        and second._plots.in_place
+    ):
+        return True
+    if _shape(first._message) != _shape(second._message):
         return False
     return all(
         first._parts(one) == second._parts(other)

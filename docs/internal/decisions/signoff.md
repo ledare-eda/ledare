@@ -405,7 +405,9 @@ The runner judges the program's output against what a package expects, so it is
 tagged `judges` and listed in //ledare:judges. The program's test holds the
 whole reports of the conformance fixtures, which run every check
 (toolbox/signoff/program/program_test.py). A test of the sign-off test's
-verdict, which stays Python, reads a fixture's report, without drawing or
+verdict, a Rust test of the check's package, runs the sign-off judge on a
+fixture's report by a PDK's real list and its sign-off tool's configuration
+(signoff/judge/verdict_test.bzl, `signoff_verdict_test`), without drawing or
 measuring. A fixture is a build's output: a change of the drawing, or of the
 program, writes it again, and no file goes stale unseen. The generator is an
 action's program, so it may contain no judging code, which
@@ -537,13 +539,15 @@ pools in process did.
 have a program of their own, which the other tests' doesn't contain.** The DRC
 test tells a hazard's rules from DRC's own by the DRC tool's judge configuration
 (`claims` of the crate `signoff_configs`), and the sign-off test prints the
-hazards' sources of the sign-off tool's configuration: their program is the
-answers program (signoff/answers_tests), given each run's configuration
-(`--config`). The other twelve tests' program, the tests' program
-(signoff/reading_tests), judges their reports alone, by no PDK's answers, and
-links none of signoff.proto's code nor the configurations' crate
-(`//ledare/signoff:reading_signoff_crates_test` holds it of the crates): nor
-signoff/matching/matching_report.rs's, which reads the non-minimum size's
+hazards' sources of the sign-off tool's configuration: their judging is the
+answers program's (signoff/answers_tests), given each run's configuration
+(`--config`), the DRC test's its command `drc` and the sign-off test's the
+`judge_report` that the sign-off judge calls of each hazard (below, "The answers
+program judges no whole sign-off report, ..."). The other twelve tests' program,
+the tests' program (signoff/reading_tests), judges their reports alone, by no
+PDK's answers, and links none of signoff.proto's code nor the configurations'
+crate (`//ledare/signoff:reading_signoff_crates_test` holds it of the crates):
+nor signoff/matching/matching_report.rs's, which reads the non-minimum size's
 multiple of `matching.sizes` and poly's resistance from the PDK's matching
 configuration (`--config`, `ledare_matching_config`), as the matching test's
 verdict takes the check's rules and the names of its groups from
@@ -568,6 +572,78 @@ tests, for its report's message (its verdict reads no answer, and it parted the
 four pool checks' tests, which share one verdict's shape); the rule's fields
 copied into the high-voltage wells' report, so that it imports no sign-off
 message (two schemas of one answer); a test program per check (above).
+
+**The answers program judges no whole sign-off report: the sign-off judge judges
+each hazard by the PDK's list.** The answers program's `signoff` command judged
+a whole `SignoffReport` by the sign-off tool's configuration alone, with no PDK
+list, and no build action, block test or sweep ran it: a block's
+`name_<pdk>_signoff` runs the sign-off judge (`//ledare/signoff/judge`), which
+judges each sign-off entry of the PDK's list through `judge_report`
+(signoff/answers_tests/signoff.rs), and a sweep reads the program's `counts`.
+The command is deleted, and the program keeps `drc` and `counts`. Its users
+moved to the judge. Each check's test of the sign-off test's verdict is a Rust
+test of its package that runs the judge in its process on a fixture's report, by
+the PDK's real list and its sign-off tool's filled configuration, judging the
+entries that it names and skipping the list's others by its filter
+(signoff/judge/verdicts.rs, the crate `signoff_verdicts`; verdict_test.bzl,
+`signoff_verdict_test`). The recorded conformance reports keep their verdicts
+per entry (signoff/judge/recorded_parity_test.rs, `RECORDED_SIGNOFF_FAILURES`),
+the failing hazards that the mode gave each before it went, whose every problem
+the judge printed too; the test refuses a report of which a hazard that can
+fail, a block's statements' among them, or an expected failure, has no sign-off
+tool entry of its declared list that the judge runs, so that none is skipped
+unseen, as an unimplemented entry is, and one that doesn't mark each judged
+check `checked`, so that an expected failure is the check's and not the judge's
+of a check that never ran, whose error of measuring the judge would take for a
+run. It takes each case's expectation once; refuses a report whose payload
+repeats another's byte for byte, one of another PDK than its name's suffix, and
+one whose errors of measuring aren't exactly those that its expectation pins
+(`RECORDED_ERRORS`, none today); and holds how many problems of each kind each
+failing entry's failure names, and the redundant cuts' stated single cuts, each
+item with its count (`RECORDED_STATED_CUTS`). A sign-off problem carries its
+kind, given where it is built (`answers_reading::Problem` and `ProblemKind`),
+and a stated cut's its item and its count summed over its statements:
+`signoff_problems`' (an unlisted finding, one beyond its pin, a count's pin, a
+stale listing, a stated single cut and its pin, a stale matched-cuts statement,
+an error of measuring), `as_taken`'s of what the target takes of the estimates
+(a stale decline or override, an override of the estimate's own figure), the
+entry to paste, which `judge_report` adds, and the judge's own lines of a check
+that the report doesn't hold, marks unchecked, has no report of or ran though
+the target opted out. The judge carries a sign-off entry's typed problems
+through its verdict into its result (`EntryVerdict::SignoffFailed`,
+`CaseOutcome::Failed`'s `signoff`), and renders their words alone into what it
+prints and its JUnit failure, as before; the callers that want words alone take
+each problem's text, which is the words that the failure prints, unchanged. The
+test runs the judge in its process (`judge_list`) and counts the kinds and reads
+the stated cuts of the problems in the judge's own result, whose words it holds
+to be the failure's message and details, so that no problem's words, a line
+break or another kind's words among them, nor a copy of a failure in a report's
+name, can make it count twice or as another, nor a kind change in the judge's
+result pass behind unchanged words, and a failing entry's problems can't shrink
+or grow, nor one kind stand for another (an error for a finding, a stated cut
+for a shortfall, a stale statement for a finding), unseen. Two cases whose
+expectations are all alike may still swap payloads under their names, a
+near-copy that changes no verdict, count of a kind, stated cut or error passes,
+as does a failing finding swapped for another of its kind in its entry, and a
+passing entry's findings may still change within their figures: holding those
+would pin the reports' words and places, which the conformance golden rewrites
+with the sign-off program's output. `judge_report` requires the list's entry, so
+an item's part of the exceptions file is the list's alone ("A sign-off check's
+failure names the part of the exceptions file that the PDK's list gives its
+item"). *Why:* the mode was the one judge that guessed an item's part of the
+exceptions file from the configuration's `guideline`, which says how a source is
+worded, and that judged hazards that a PDK's list may not name, so its tests
+held a verdict that no block's test gives; a test of the judge holds the block's
+own. Its Python tests ran it as a process, where Rust tests read the same
+fixtures through `signoff_fixtures`. *Rejected:* keeping the mode for tests (two
+judgements of one report, one of which no block runs); the mode reading a PDK
+list (a second judge of the same entries); the Python tests running the judge as
+a process (Python kept in the check's tests to drive a Rust judge); the recorded
+reports held to the mode's words, recorded as text (the judge printed each of
+them, and its entries' outcomes hold the verdicts); a test of a check judging
+the report's every hazard, as the mode did (each check's test then lists the
+other checks' shortfalls, as the guard rings' did, and breaks when one of them
+changes).
 
 **A report action has no deadline of its own, and keeps to one CPU by its
 environment.** As a pool's actions and a spec check's report actions have none
@@ -1553,20 +1629,20 @@ the process, else `known_violations` (`known_violation`). The item's basis is
 its own where the list gives one (`CheckEntry.item_basis`), else its check's
 (`basis`), which is what the exceptions' validation reads
 (`ledare/exceptions/validate.rs`, `is_guideline_item`). The judge and the
-sign-off table read it from the list (`answers_reading::Section::listed`). The
-answers program's whole-report `signoff` mode reads no list and falls back to
-whether the tool's configuration states a guideline. Only tests run that mode.
-The configuration's `guideline` describes how the hazard's source is worded,
-which may differ from the list's basis, so no test that reads a list takes it
-from there. *Why:* a block copies a check's failure into its exceptions file
-("each item as the check's failure names it"), and a failure that names the
-wrong part sends it a round of the build that the extraction refuses.
-Gf180mcuD's `well_bias` and `source_tap_distance` are guidelines that the test
-named `known_violations`, as it named `guideline_declines` of `redundant_cuts`
-alone by its key. *Rejected:* a check's part by its key (it differs between PDKs
-and between items); the configuration's `guideline` (it says how a source is
-worded, and it has no item's basis); the finding's `guideline` (the
-configuration's, copied).
+sign-off table read it from the list (`answers_reading::Section::listed`); the
+judge gives `judge_report` the list's entry, which it requires. Nothing takes it
+from the tool's configuration, whose `guideline` describes how the hazard's
+source is worded and may differ from the list's basis; the answers program's
+whole-report `signoff` mode, which read no list and fell back to it, is gone
+("The answers program judges no whole sign-off report, ..."). *Why:* a block
+copies a check's failure into its exceptions file ("each item as the check's
+failure names it"), and a failure that names the wrong part sends it a round of
+the build that the extraction refuses. Gf180mcuD's `well_bias` and
+`source_tap_distance` are guidelines that the test named `known_violations`, as
+it named `guideline_declines` of `redundant_cuts` alone by its key. *Rejected:*
+a check's part by its key (it differs between PDKs and between items); the
+configuration's `guideline` (it says how a source is worded, and it has no
+item's basis); the finding's `guideline` (the configuration's, copied).
 
 The judge's failure of a check also ends with one entry to paste that declines
 every item that falls short, that the target doesn't list and that the list
@@ -1584,29 +1660,29 @@ items get no entry, and the redundant cuts' findings get none either: a block
 accepts a single cut only by stating that its net keeps it, and the stated cuts'
 own problem already gives their entry with its count, while an unstated cut has
 no count for a pin ("The redundant cuts hold every connection to two cuts ...").
-Only the judge prints it: the answers program's whole-report mode reads no PDK
-list, and the sign-off table, which reads the list's entry for each item's
-statement, prints none. The user decided on 2026-12-06 the guidelines alone, the
-rounded-up figure, the placeholder and one entry per check. The sign-off table
-names the entry that accepts a sign-off check's listed item by the same part:
-its `Item.accepted_by` and its acceptance's statement are `guideline_decline` of
-an item that the list gives a guideline's basis, else `known_violation`
-(`accepts::accepts_as`, a sentence each statement and reason). The gate holds
-each item to its acceptance's statement, each such acceptance to naming its
-items and counting none, and takes a bound and its words of a sign-off check's
-finding's decline (`accepts::bounds`, `of_entries`), so that a guideline's item
-declined with an `at_most` passes and the view reads it "declined". G13's and a
-guideline deck's declines still count their findings and bound none, and the
-other families still name every entry of the file `known_violation`. *Why:* the
-failure is what a block copies into its file, and a whole entry with a bound
-that holds saves a round of the build per item; the table and the view say the
-part that the block's file lists the item in. *Rejected:* an entry of
-`known_violations` too (a rule's shortfall is read and fixed, not pasted); the
-ratio as the failure prints it, to the nearest hundredth (pasted below the
-ratio, it fails); a placeholder for every bound (each needs a look-up); an entry
-of each item (one `why` is written over the check's items); `known_violation` of
-every sign-off item (the view read a guideline's decline as a known violation);
-the check's basis for the table's statement (an item's own basis may differ).
+Only the judge prints it: the sign-off table, which reads the list's entry for
+each item's statement, prints none. The user decided on 2026-12-06 the
+guidelines alone, the rounded-up figure, the placeholder and one entry per
+check. The sign-off table names the entry that accepts a sign-off check's listed
+item by the same part: its `Item.accepted_by` and its acceptance's statement are
+`guideline_decline` of an item that the list gives a guideline's basis, else
+`known_violation` (`accepts::accepts_as`, a sentence each statement and reason).
+The gate holds each item to its acceptance's statement, each such acceptance to
+naming its items and counting none, and takes a bound and its words of a
+sign-off check's finding's decline (`accepts::bounds`, `of_entries`), so that a
+guideline's item declined with an `at_most` passes and the view reads it
+"declined". G13's and a guideline deck's declines still count their findings and
+bound none, and the other families still name every entry of the file
+`known_violation`. *Why:* the failure is what a block copies into its file, and
+a whole entry with a bound that holds saves a round of the build per item; the
+table and the view say the part that the block's file lists the item in.
+*Rejected:* an entry of `known_violations` too (a rule's shortfall is read and
+fixed, not pasted); the ratio as the failure prints it, to the nearest hundredth
+(pasted below the ratio, it fails); a placeholder for every bound (each needs a
+look-up); an entry of each item (one `why` is written over the check's items);
+`known_violation` of every sign-off item (the view read a guideline's decline as
+a known violation); the check's basis for the table's statement (an item's own
+basis may differ).
 
 **A block that lists what a foundry or its use rejects is unfinished: no other
 block and no chip can use it.** A listed shortfall of `postlayout` (an
@@ -6415,16 +6491,18 @@ and whether a statement is stale:
   class yet or one that the reader refused as the estimate's own, so the words
   tell neither a second entry nor a second figure of one class. Only an applied
   figure marks a finding, so an entry all of whose figures the reader refused,
-  or that holds only junction diodes, still gets the plain wording. A step for
-  several classes asks for the block's own "figures", one for each. Junctions on
-  several estimates get a step for each estimate, of one kind or of both, since
-  every estimate needs its override. A junction on the PDK's own figure that a
-  node's entry covers beside others is told apart: no override changes its
-  figure, so only its statement accepts it, and the others have the choice of
-  statement or override. The estimates that the block overrides are found once
-  for a report's words, not for each junction's. A listed entry that would
-  accept such a junction is refused in words of its own, in addition to the
-  junction's failure, and accepts and marks nothing: a node's
+  or that holds only junction diodes, still gets the plain wording. A step that
+  names several classes asks for the block's own "figures", one for each; a lone
+  estimate whose junctions are all on the block's own figures, or all on the
+  estimate's with no entry shown, names no class, whatever their number, as
+  before. Junctions on several estimates get a step for each estimate, of one
+  kind or of both, since every estimate needs its override. A junction on the
+  PDK's own figure that a node's entry covers beside others is told apart: no
+  override changes its figure, so only its statement accepts it, and the others
+  have the choice of statement or override. The estimates that the block
+  overrides are found once for a report's words, not for each junction's. A
+  listed entry that would accept such a junction is refused in words of its own,
+  in addition to the junction's failure, and accepts and marks nothing: a node's
   (`fn: PMOS forward bias`) that covers one, where it covers no item that needs
   no statement (a node that also puts an item that needs none there still
   accepts that one), naming the items that it would have covered, and an item's
@@ -8780,10 +8858,10 @@ in their order (`HAZARDS`), which the tool's agreement test holds to
 `SignoffToolConfig` and the crate `signoff_configs`, which the tests' answers
 program links, reads alike (the crate `catalogue`, signoff/catalogue.rs, found
 them by reflection on the catalogue until step 2's 2.18 of
-proposals/pdk_packages.md). The test, the answers program's sign-off test
-(signoff/answers_tests/signoff.rs, by the crate `answers_reading`'s
-`signoff_problems`), reads each hazard's extracted exceptions binary under its
-key:
+proposals/pdk_packages.md). The test, the sign-off judge's entry of each hazard
+(signoff/judge/signoff.rs, through signoff/answers_tests/signoff.rs's
+`judge_report` and the crate `answers_reading`'s `signoff_problems`), reads each
+hazard's extracted exceptions binary under its key:
 
 - an item of the tap distance or the well bias is a device as the failure prints
   it, in the form of every item that names a device ("A check's accepted
@@ -8891,11 +8969,11 @@ are one action a layout, ..."):
   module connects it, a child's ring on its own port where its parent joins it
   (`second_rings`). Its item is the ring by the path of its cell ("X1:second"),
   and its finding a rule's, as the I/O rules are, whatever LU.9's answer says,
-  so a listed one marks the block unfinished. well_bias_test holds a second ring
-  on a signal, on the other role's port and on no port, and a child's on its
-  supply that its parent joins to a signal. *Rejected:* the net's simulated
-  voltage, from the voltage check's pool, against the highest supply's (the
-  ports' roles state the potentials that the rules name, as below for the
+  so a listed one marks the block unfinished. well_bias_fixtures_test.rs holds a
+  second ring on a signal, on the other role's port and on no port, and a
+  child's on its supply that its parent joins to a signal. *Rejected:* the net's
+  simulated voltage, from the voltage check's pool, against the highest supply's
+  (the ports' roles state the potentials that the rules name, as below for the
   bodies, and that check reads no cell, so it would need an action of its own
   reading both, for a rule that a port's role answers); a net that is some
   transistor's bulk, as the rows' checks read a tap (`checking` allows a second
@@ -9896,20 +9974,20 @@ the circuit and which no view of the layout's devices knows, and the middle of
 its first U's floor, so that the sign-off view shows it. It holds the block's
 own shapes, as a placed block's are its own layout's. A deep U is the deck's
 finding too, which a block declines by its output's count; the check names its
-devices, which the count doesn't. u_shaped_diffusion_test's dummy switch between
-two switches, "M1 ~ MD1 ~ M2", draws a U 0.5 um deep on both PDKs, turned up and
-down, a step between two widths, a ring and an L draw none, a ring with a notch
-in its outline one, and a second U under a declined item fails the decline.
-sky130A answers it unchecked: no rule or guideline of SkyWater's names it.
-*Rejected:* the shallow Us alone (a deep U would be declined by the deck's count
-alone, without the devices on it); a depth or a mouth of Ledare's below which a
-U passes (SH.6's X and Y say where a U is worst, and bound none); reading the Us
-from the rows' marks (a U of `Layout.add` would go unheld, and the sign-off
-action reads the cell and the circuit alone); refusing the marks that draw a U
-(a dummy switch between two switches on its node needs them, rows.md); skipping
-a piece with a hole (the Us of a ring's outline would go unheld); an item's
-finding without its count (a decline of one U would accept any more under its
-item).
+devices, which the count doesn't. u_shaped_diffusion_fixtures_test.rs's dummy
+switch between two switches, "M1 ~ MD1 ~ M2", draws a U 0.5 um deep on both
+PDKs, turned up and down, a step between two widths, a ring and an L draw none,
+a ring with a notch in its outline one; and a second U under a declined item
+fails the decline (u_shaped_diffusion_verdicts_test.rs). sky130A answers it
+unchecked: no rule or guideline of SkyWater's names it. *Rejected:* the shallow
+Us alone (a deep U would be declined by the deck's count alone, without the
+devices on it); a depth or a mouth of Ledare's below which a U passes (SH.6's X
+and Y say where a U is worst, and bound none); reading the Us from the rows'
+marks (a U of `Layout.add` would go unheld, and the sign-off action reads the
+cell and the circuit alone); refusing the marks that draw a U (a dummy switch
+between two switches on its node needs them, rows.md); skipping a piece with a
+hole (the Us of a ring's outline would go unheld); an item's finding without its
+count (a decline of one U would accept any more under its item).
 
 ## The MOS capacitors' gate area
 

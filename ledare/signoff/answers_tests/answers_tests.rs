@@ -16,20 +16,23 @@ fn strings(argv: &[&str]) -> Vec<String> {
 /// flags without `=value`, abbreviated flags, `--`, and explicit values on `-h`.
 #[test]
 fn refusals_report_single_line_usage_and_error() {
-    let main = "usage: answers_reading [-h] {drc,signoff} ...\n";
+    let main = "usage: answers_reading [-h] {drc} ...\n";
     let drc = "usage: answers_reading drc [-h] --report=REPORT [--config=CONFIG] --files=FILES [--listed=LISTED] [--listed-guidelines=LISTED_GUIDELINES] [--signoff-report=SIGNOFF_REPORT]\n";
-    let signoff = "usage: answers_reading signoff [-h] --report=REPORT --config=CONFIG [--listed=LISTED] [--estimates=ESTIMATES]\n";
 
     let cases: &[(&[&str], String)] = &[
         (
             &[],
-            format!("{main}answers_reading: error: missing command: expected drc, signoff\n"),
+            format!("{main}answers_reading: error: missing command: expected drc\n"),
         ),
         (
             &["nope"],
-            format!(
-                "{main}answers_reading: error: unknown command \"nope\": expected drc, signoff\n"
-            ),
+            format!("{main}answers_reading: error: unknown command \"nope\": expected drc\n"),
+        ),
+        // The whole sign-off report has no command (decisions/signoff.md,
+        // "The answers program judges no whole sign-off report, ...").
+        (
+            &["signoff", "--report=r", "--config=m"],
+            format!("{main}answers_reading: error: unknown command \"signoff\": expected drc\n"),
         ),
         (
             &["drc"],
@@ -50,14 +53,6 @@ fn refusals_report_single_line_usage_and_error() {
         (
             &["drc", "--report", "--config=m", "--files=f"],
             format!("{drc}answers_reading drc: error: --report requires --report=<value>\n"),
-        ),
-        (
-            &["signoff"],
-            format!("{signoff}answers_reading signoff: error: missing --report, --config\n"),
-        ),
-        (
-            &["signoff", "--report=r", "--config=m", "--e=1"],
-            format!("{signoff}answers_reading signoff: error: unexpected option \"--e\"\n"),
         ),
         (
             &[
@@ -128,18 +123,15 @@ fn the_drc_command_s_options() {
     assert!(abbreviated.is_err(), "{abbreviated:?}");
 }
 
-/// Both commands run their tests: the sign-off test of a report that the
+/// The program runs its command's test: DRC's test of a report that the
 /// runfiles don't hold raises as `answers_reading` raises it.
 #[test]
-fn the_signoff_test_runs() {
-    let argv: Vec<std::ffi::OsString> = [
-        "signoff",
-        "--report=_main/no/report",
-        "--config=_main/no/config",
-    ]
-    .iter()
-    .map(Into::into)
-    .collect();
+fn the_drc_test_runs() {
+    let argv: Vec<std::ffi::OsString> =
+        ["drc", "--report=_main/no/report", "--files=_main/no/files"]
+            .iter()
+            .map(Into::into)
+            .collect();
     let ended = run(&argv);
     assert_eq!(ended.status, 1);
     assert_eq!(

@@ -1,16 +1,18 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The plots that a measurement type's program reads where an analysis's
-//! result names its plot (protocol.proto, `AnalysisResult.plot`) rather
-//! than holding its values: each found in the first of the results'
+//! The plots that a measurement type's program reads, which its analyses'
+//! results name (protocol.proto, `AnalysisResult.plot`), each series its
+//! vector there: each found in the first of the results'
 //! directories of its session's models that holds the session, as the
 //! runner finds a session (ledare/spec/runner/results.rs, `Results`), opened
 //! when a value of it is first read, once for each analysis's result that
 //! names it, and read a vector at a time with `waveforms_read`, whose values
 //! are slices of the file's map, so that a type is given the values of the
 //! vectors that it asks for alone (decisions/specs.md, "A measurement type
-//! is a program of its own, ...").
+//! is a program of its own, ..."); or, for a caller in the type's own
+//! process, held in memory ([`Memory`]), the vectors that its results name
+//! alone, which it refuses in the same words.
 //!
 //! A plot is read through a map of its file, which is sound only where
 //! nothing modifies or truncates the file while anything read of it lives.
@@ -28,6 +30,7 @@
 //! such failure ([`Directories::failure`]), so that the program fails
 //! whatever a type does with the error that it was given.
 
+use std::collections::BTreeMap;
 use std::fs::{File, OpenOptions};
 use std::io::ErrorKind;
 use std::os::unix::fs::OpenOptionsExt;
@@ -81,6 +84,63 @@ pub struct Reference {
     pub file: String,
     /// Its points, which the file is held to.
     pub points: u64,
+}
+
+impl Reference {
+    /// Refused, as the data's, where its session's or its file's name isn't
+    /// one entry's (`component`), before anything is read of it.
+    pub fn checked(&self) -> Result<(), Unread> {
+        for (what, name) in [
+            ("a session's directory", &self.session),
+            ("a plot's file", &self.file),
+        ] {
+            if !component(name) {
+                return Err(not_a_name(name, what));
+            }
+        }
+        Ok(())
+    }
+
+    /// The data's error of a session that nothing given holds of its
+    /// models.
+    fn missing(&self) -> Unread {
+        Unread::Data(format!(
+            "missing simulation result {}{}",
+            ledare_literals::quoted(&self.session),
+            if self.mismatch_models {
+                " with the models that deal mismatch"
+            } else {
+                ""
+            }
+        ))
+    }
+
+    /// The data's error of a session held without its plot.
+    fn no_plot(&self) -> Unread {
+        Unread::Data(format!(
+            "the session {} has no plot {}",
+            ledare_literals::quoted(&self.session),
+            ledare_literals::quoted(&self.file)
+        ))
+    }
+
+    /// The data's error `why` of its plot, naming its file and session.
+    fn refused(&self, why: &str) -> Unread {
+        Unread::Data(format!(
+            "{} of {} doesn't read as a plot: {why}",
+            ledare_literals::quoted(&self.file),
+            ledare_literals::quoted(&self.session)
+        ))
+    }
+
+    /// The data's error of its plot found of `points` points, where it
+    /// states others.
+    fn other_points(&self, points: u64) -> Unread {
+        self.refused(&format!(
+            "it has {points} points, where its result says {}",
+            self.points
+        ))
+    }
 }
 
 /// The results' directories that a program reads plots of: those of the
@@ -160,14 +220,7 @@ impl Directories {
     /// The plot that `reference` names, unopened: refused where its
     /// session's or its file's name isn't one entry's.
     pub fn plot(self: &Arc<Self>, reference: Reference) -> Result<Plot, Unread> {
-        for (what, name) in [
-            ("a session's directory", &reference.session),
-            ("a plot's file", &reference.file),
-        ] {
-            if !component(name) {
-                return Err(not_a_name(name, what));
-            }
-        }
+        reference.checked()?;
         Ok(Plot {
             directories: Arc::clone(self),
             reference,
@@ -214,23 +267,11 @@ impl Directories {
                     "{}: not a regular file",
                     path.display()
                 ))),
-                Err(error) if error.kind() == ErrorKind::NotFound => Err(Unread::Data(format!(
-                    "the session {} has no plot {}",
-                    ledare_literals::quoted(&reference.session),
-                    ledare_literals::quoted(&reference.file)
-                ))),
+                Err(error) if error.kind() == ErrorKind::NotFound => Err(reference.no_plot()),
                 Err(error) => Err(machine(&path, error)),
             };
         }
-        Err(Unread::Data(format!(
-            "missing simulation result {}{}",
-            ledare_literals::quoted(&reference.session),
-            if reference.mismatch_models {
-                " with the models that deal mismatch"
-            } else {
-                ""
-            }
-        )))
+        Err(reference.missing())
     }
 }
 
@@ -269,11 +310,7 @@ impl Plot {
 
     /// The data's error `why` of this plot, naming its file and session.
     fn refused(&self, why: &str) -> Unread {
-        Unread::Data(format!(
-            "{} of {} doesn't read as a plot: {why}",
-            ledare_literals::quoted(&self.reference.file),
-            ledare_literals::quoted(&self.reference.session)
-        ))
+        self.reference.refused(why)
     }
 
     /// Its file, found ([`Directories::find`]), opened without waiting on
@@ -325,13 +362,138 @@ impl Plot {
             }
         })?;
         if found.points() as u64 != self.reference.points {
-            return Err(self.refused(&format!(
-                "it has {} points, where its result says {}",
-                found.points(),
-                self.reference.points
-            )));
+            return Err(self.reference.other_points(found.points() as u64));
         }
         Ok(found)
+    }
+}
+
+/// Plots held in memory rather than read of files, for a caller in the
+/// process of the type that reads them, which reads a session's files
+/// before it removes them (the framework's in-process callers): of each plot
+/// that its results name, by its session's models, its session's and its
+/// file's names, its points and the vectors that they name, each a `V`, its
+/// values as the caller keeps them. What it holds is never replaced, so that
+/// two results that name one plot of it hold the same values, and no read of
+/// it fails of the machine. What it doesn't hold it refuses in the words of
+/// [`Directories`]: a session that it holds nothing of, one that it holds
+/// without the plot, and a plot of other points; and a vector of a plot that
+/// it holds but not that vector as one that the plot doesn't read.
+pub struct Memory<V> {
+    plots: BTreeMap<(bool, String, String), Held<V>>,
+}
+
+/// A plot as [`Memory`] holds it: its points, and its vectors by position.
+struct Held<V> {
+    points: u64,
+    vectors: BTreeMap<usize, V>,
+}
+
+impl<V> Default for Memory<V> {
+    fn default() -> Self {
+        Memory {
+            plots: BTreeMap::new(),
+        }
+    }
+}
+
+impl<V> Memory<V> {
+    /// Holds `vector` as the vector at `index` of the plot that `reference`
+    /// names, of its points: refused where it holds the plot of other
+    /// points, or that vector of other values, as `same` compares two, so
+    /// that nothing that it holds is replaced; one of the same values is
+    /// held once.
+    pub fn hold(
+        &mut self,
+        reference: &Reference,
+        index: usize,
+        vector: V,
+        same: impl Fn(&V, &V) -> bool,
+    ) -> Result<(), String> {
+        let key = (
+            reference.mismatch_models,
+            reference.session.clone(),
+            reference.file.clone(),
+        );
+        let held = self.plots.entry(key).or_insert_with(|| Held {
+            points: reference.points,
+            vectors: BTreeMap::new(),
+        });
+        let plot = || {
+            format!(
+                "{} of {}",
+                ledare_literals::quoted(&reference.file),
+                ledare_literals::quoted(&reference.session)
+            )
+        };
+        if held.points != reference.points {
+            return Err(format!(
+                "{} is held of {} points, and given of {}",
+                plot(),
+                held.points,
+                reference.points
+            ));
+        }
+        match held.vectors.get(&index) {
+            Some(kept) if !same(kept, &vector) => Err(format!(
+                "vector {index} of {} is held of other values than given",
+                plot()
+            )),
+            Some(_) => Ok(()),
+            None => {
+                held.vectors.insert(index, vector);
+                Ok(())
+            }
+        }
+    }
+
+    /// Every vector that it holds, each the reference of its plot and its
+    /// position there, in order.
+    pub fn vectors(&self) -> impl Iterator<Item = (Reference, usize, &V)> {
+        self.plots
+            .iter()
+            .flat_map(|((mismatch_models, session, file), held)| {
+                held.vectors.iter().map(move |(index, vector)| {
+                    (
+                        Reference {
+                            mismatch_models: *mismatch_models,
+                            session: session.clone(),
+                            file: file.clone(),
+                            points: held.points,
+                        },
+                        *index,
+                        vector,
+                    )
+                })
+            })
+    }
+
+    /// The vector at `index` of the plot that `reference` names: refused
+    /// where a name isn't one entry's, as [`Directories::plot`] refuses it,
+    /// or where it isn't held, of its points, in [`Directories`]' words.
+    pub fn vector(&self, reference: &Reference, index: usize) -> Result<&V, Unread> {
+        reference.checked()?;
+        let key = (
+            reference.mismatch_models,
+            reference.session.clone(),
+            reference.file.clone(),
+        );
+        let Some(held) = self.plots.get(&key) else {
+            let session_held = self.plots.keys().any(|(models, session, _)| {
+                *models == reference.mismatch_models && *session == reference.session
+            });
+            return Err(if session_held {
+                reference.no_plot()
+            } else {
+                reference.missing()
+            });
+        };
+        if held.points != reference.points {
+            return Err(reference.other_points(held.points));
+        }
+        held.vectors
+            .get(&index)
+            .ok_or_else(|| reference.refused(&format!("its vector {index} isn't held")))
     }
 }
 

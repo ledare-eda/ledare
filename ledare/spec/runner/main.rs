@@ -102,7 +102,7 @@ use spec_runner::lookup::StagePlans;
 use spec_runner::plan::{Check, plan};
 use spec_runner::readback::coefficients as cells;
 use spec_runner::report::{Shard, report};
-use spec_runner::results::{Form, Results};
+use spec_runner::results::Results;
 use spec_runner::rounds::{First, advances, collected, extractions, gathered};
 use spec_runner::{BlockUnderTest, protocol};
 
@@ -427,14 +427,7 @@ fn advance_command(flags: &Flags) -> Result<(), String> {
     // Each result names its plot and each series its vector, which the
     // type's program reads of the same results' directories, in their
     // order, which its action is given as this one's.
-    let calls = advances(
-        &previous,
-        &first,
-        &plans,
-        &mut results,
-        &cells(&block),
-        Form::Named,
-    )?;
+    let calls = advances(&previous, &first, &plans, &mut results, &cells(&block))?;
     write_calls(&flags.named("--requests")?, calls)
 }
 
@@ -488,14 +481,7 @@ fn extract_command(flags: &Flags) -> Result<(), String> {
     let plans = stage_plans(flags)?;
     let mut results = results(flags, &plan);
     // As `advance_command`'s: each result names its plot.
-    let (calls, refused) = extractions(
-        &plan,
-        &first,
-        &plans,
-        &mut results,
-        &cells(&block),
-        Form::Named,
-    )?;
+    let (calls, refused) = extractions(&plan, &first, &plans, &mut results, &cells(&block))?;
     write_calls(&flags.named("--requests")?, calls)?;
     write(
         flags.one("--refused")?,

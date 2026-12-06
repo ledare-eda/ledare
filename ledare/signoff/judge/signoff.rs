@@ -19,6 +19,7 @@ use answers_program::drc::known_from;
 use answers_program::signoff::{
     judge_report, read_signoff_config, read_signoff_report, slice_report, write_signoff_report,
 };
+use answers_reading::{Problem, ProblemKind, texts};
 use list_rust_proto::ledare::{
     CheckBasis, CheckEntry, CheckToolShape, EstimateFills, PdkList, check_entry::Kind as CheckKind,
 };
@@ -247,21 +248,14 @@ pub(crate) fn judge_signoff_entry(
                 print(out, &format!("{key}: opted out: {no_check}"))?;
                 return Ok(EntryVerdict::Skipped(opt_out_skip_reason(no_check)));
             }
-            let problems: Vec<String> = entry_items
+            let problems = entry_items
                 .items
                 .iter()
-                .map(|(item, _)| pool_reading::unmeasured_problem(item, "", no_check))
+                .map(|(item, _)| unmeasured(item, "", no_check))
                 .collect();
-            print_problems(out, &format!("The {key} check fails:"), &problems)?;
-            return Ok(EntryVerdict::Failed(problems));
+            return failed(out, key, problems);
         }
-        let problem = missing_report_problem(key);
-        print_problems(
-            out,
-            &format!("The {key} check fails:"),
-            std::slice::from_ref(&problem),
-        )?;
-        return Ok(EntryVerdict::Failed(vec![problem]));
+        return failed(out, key, vec![no_report(key)]);
     };
 
     let full_report = signoff_cache
@@ -273,46 +267,39 @@ pub(crate) fn judge_signoff_entry(
 
     if entry.opt_out && !no_check.is_empty() {
         if !entry_items.is_empty() {
-            let problems: Vec<String> = entry_items
+            let problems = entry_items
                 .items
                 .iter()
-                .map(|(item, _)| pool_reading::unmeasured_problem(item, &full_report.pdk, no_check))
+                .map(|(item, _)| unmeasured(item, &full_report.pdk, no_check))
                 .collect();
-            print_problems(out, &format!("The {key} check fails:"), &problems)?;
-            return Ok(EntryVerdict::Failed(problems));
+            return failed(out, key, problems);
         }
         if !reported {
             print(out, &format!("{key}: opted out: {no_check}"))?;
             return Ok(EntryVerdict::Skipped(opt_out_skip_reason(no_check)));
         }
-        let problem =
-            format!("{key}: target opted out ({no_check}), but the sign-off report ran {key}");
-        print_problems(
-            out,
-            &format!("The {key} check fails:"),
-            std::slice::from_ref(&problem),
-        )?;
-        return Ok(EntryVerdict::Failed(vec![problem]));
+        return failed(out, key, vec![opted_out_ran(key, no_check)]);
     }
 
     if !reported {
-        let problem = if let Some(u) = sub_report.unchecked.first() {
-            format!(
-                "{key}: the PDK lists {key} with a tool, but the sign-off report marked it \
-                 unchecked ({}) and did not run it",
-                u.reason
-            )
-        } else {
-            format!(
-                "{key}: the PDK lists {key} with a tool, but the sign-off report did not report it"
-            )
+        let problem = match sub_report.unchecked.first() {
+            Some(u) => Problem::new(
+                ProblemKind::Unchecked,
+                format!(
+                    "{key}: the PDK lists {key} with a tool, but the sign-off report marked it \
+                     unchecked ({}) and did not run it",
+                    u.reason
+                ),
+            ),
+            None => Problem::new(
+                ProblemKind::NotReported,
+                format!(
+                    "{key}: the PDK lists {key} with a tool, but the sign-off report did not \
+                     report it"
+                ),
+            ),
         };
-        print_problems(
-            out,
-            &format!("The {key} check fails:"),
-            std::slice::from_ref(&problem),
-        )?;
-        return Ok(EntryVerdict::Failed(vec![problem]));
+        return failed(out, key, vec![problem]);
     }
 
     let known = known_from(&listed_refs, &[key])?;
@@ -354,14 +341,43 @@ pub(crate) fn judge_signoff_entry(
         &known,
         config.as_ref(),
         Some((key, &entry.source, is_guideline)),
-        Some(entry),
+        entry,
         out,
     )?;
-    print_problems(out, &format!("The {key} check fails:"), &problems)?;
-
     if problems.is_empty() {
         Ok(EntryVerdict::Passed)
     } else {
-        Ok(EntryVerdict::Failed(problems))
+        failed(out, key, problems)
     }
+}
+
+/// The verdict of the entry `key` that `problems` fail, each with its kind,
+/// whose words it prints under the entry's heading.
+fn failed(out: &mut dyn Write, key: &str, problems: Vec<Problem>) -> Result<EntryVerdict, Raised> {
+    let words = texts(problems.clone());
+    print_problems(out, &format!("The {key} check fails:"), &words)?;
+    Ok(EntryVerdict::SignoffFailed(problems))
+}
+
+/// The problem of the target's listing of `item` of a check that it opted
+/// out of, as `unchecked` says, on `pdk`.
+pub(crate) fn unmeasured(item: &str, pdk: &str, unchecked: &str) -> Problem {
+    Problem::new(
+        ProblemKind::Unmeasured,
+        pool_reading::unmeasured_problem(item, pdk, unchecked),
+    )
+}
+
+/// The problem of the implemented check `key` that no report was given for.
+pub(crate) fn no_report(key: &str) -> Problem {
+    Problem::new(ProblemKind::NoReport, missing_report_problem(key))
+}
+
+/// The problem of the check `key` that the target opted out of, as
+/// `unchecked` says, and that the report ran.
+pub(crate) fn opted_out_ran(key: &str, unchecked: &str) -> Problem {
+    Problem::new(
+        ProblemKind::OptedOutRan,
+        format!("{key}: target opted out ({unchecked}), but the sign-off report ran {key}"),
+    )
 }

@@ -789,10 +789,12 @@ fn as_the_target_takes_the_estimates() {
     };
     assert_eq!(
         as_taken(&twice, &taken).problems,
-        [
+        [Problem::new(
+            ProblemKind::OwnFigure,
             "the target gives e's own figure, 6 um, on gf180mcuD: a block overrides an estimate \
           with a figure of its own, or takes it"
-        ]
+                .to_owned()
+        )]
     );
     // A figure of nought raises after the findings before it are held.
     let mut nought = Dict::new();

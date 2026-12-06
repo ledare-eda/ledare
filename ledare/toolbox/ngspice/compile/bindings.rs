@@ -356,7 +356,7 @@ fn descend_instance<'a>(
     scope: &DeckScope,
     instance_name: &str,
 ) -> Result<(String, &'a DeckScope), String> {
-    let spice_inst = format!("X{instance_name}");
+    let spice_inst = deck_words::instance_card(instance_name);
     let card = scope.find_card(&spice_inst).ok_or_else(|| {
         format!(
             "scope {:?} of deck has no instance card {spice_inst:?}",
@@ -561,7 +561,7 @@ fn netlist_device_cards<'a>(
 ) -> Result<HashMap<String, Vec<&'a DeckCard>>, String> {
     let mut used_instances = Vec::with_capacity(netlist.instances.len() + netlist.devices.len());
     for inst in &netlist.instances {
-        used_instances.push(format!("X{}", inst.name));
+        used_instances.push(deck_words::instance_card(&inst.name));
     }
     let mut spice_names = Vec::with_capacity(netlist.devices.len());
     for dev in &netlist.devices {
@@ -808,7 +808,11 @@ fn collect_extracted_schematic_nets(
                 return Err(format!("KeyError: {}", quoted(&inst.module)));
             };
             schem_insts.push(inst.name.clone());
-            let next_prefix = format!("{spice_prefix}X{}.", inst.name);
+            let next_prefix = format!(
+                "{spice_prefix}{}{}",
+                deck_words::instance_card(&inst.name),
+                deck_words::HIERARCHY
+            );
             walk_schem(
                 child,
                 schem_modules,

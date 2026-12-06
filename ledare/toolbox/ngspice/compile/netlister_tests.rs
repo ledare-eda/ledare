@@ -4,7 +4,7 @@
 use std::collections::{BTreeSet, HashMap};
 
 use buffa::Message;
-use cell_devices_rust_proto::ledare::CellDevices;
+use cell_devices_rust_proto::ledare::{CellDevices, SubcircuitDevices};
 use circuit_rust_proto::ledare::{
     Connection, Device, Instance, Module, Mosfet, Netlist, Package, PdkCapacitor, PdkResistor,
     Polarity as CircuitPolarity, Port, SourceValue, VoltageSource, device, module, port,
@@ -1870,4 +1870,55 @@ fn netlister_pys_recorded_cases() {
         );
         assert!(dealer.added.is_empty());
     }
+}
+
+/// A PDK's cells are named apart in ASCII's case alone, as ngspice folds a
+/// name: a cell `leafK` of a Kelvin sign, which Unicode folds to `k`, is
+/// another than `leafk`, and each keeps its own devices, which a noise
+/// analysis's totals name (`netlister::flattened`).
+#[test]
+fn a_pdks_cells_differ_in_ascii_case_alone() {
+    let kelvin = "leaf\u{212A}";
+    let message = CellDevices {
+        cells: vec![
+            SubcircuitDevices {
+                cell: "leafk".to_string(),
+                devices: vec!["m0".to_string()],
+                ..Default::default()
+            },
+            SubcircuitDevices {
+                cell: kelvin.to_string(),
+                devices: vec!["m1".to_string()],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    for map in [
+        crate::deck::cell_devices_map(&message),
+        load_cell_devices(&message),
+    ] {
+        assert_eq!(map.len(), 2);
+        assert_eq!(map["leafk"], ["m0"]);
+        assert_eq!(map[kelvin], ["m1"]);
+    }
+    let package = Package {
+        top: "tb".to_string(),
+        modules: vec![Module {
+            name: "tb".to_string(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let written: HashMap<String, Vec<(String, String)>> = HashMap::from([(
+        "tb".to_string(),
+        vec![
+            ("XU1".to_string(), "leafk".to_string()),
+            ("XU2".to_string(), kelvin.to_string()),
+        ],
+    )]);
+    assert_eq!(
+        netlister::flattened(&package, &written, &load_cell_devices(&message)).unwrap(),
+        ["m.xu1.m0", "m.xu2.m1"]
+    );
 }

@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("@ledare//ledare:ledare.bzl", "ledare_variant")
+load("@ledare//ledare:values.bzl", "ledare_values")
+
+# A variant of the module's inverter in the inverter's own package, which
+# sets its length, a field that the inverter doesn't expose: a variant in the
+# package of the block whose parameters message it is may set any field.
+# check.sh puts its loads before the module's gates/BUILD.bazel and the rest
+# after it, and builds its parameters.
+ledare_values(
+    name = "values_inverter_long_parameters",
+    block = ":inverter",
+    kind = "parameters",
+    values = {"gf180mcuD": json.encode({"l": {"um": 0.3}})},
+)
+
+ledare_variant(
+    name = "inverter_long",
+    block = ":inverter",
+    parameters_files = {"gf180mcuD": ":values_inverter_long_parameters_gf180mcuD"},
+)

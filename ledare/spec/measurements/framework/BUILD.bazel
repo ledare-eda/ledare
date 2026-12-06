@@ -14,9 +14,12 @@ package(
     default_visibility = ["//ledare:internal"],
 )
 
-# ledare.spec.measurements.framework._decode: links only the runner's
+# ledare.spec.measurements.framework._decode: links the runner's
 # `spec_decode` crate for standalone Python callers (data_run.py, measured.py,
-# and tests), keeping the decoder out of every measurement type's own program.
+# and tests), keeping the decoder out of every measurement type's own program;
+# for an in-process caller to hold, it reads the vectors that a decoded result
+# names of the plot that the decoder opened (`waveforms_read`), as bytes in the
+# programs' reader's way (`measurement_plots`'s `copy_values`).
 pyo3_module(
     name = "decode_extension",
     srcs = ["decode_extension.rs"],
@@ -25,6 +28,8 @@ pyo3_module(
     deps = [
         "//ledare:build_decode_rust",
         "//ledare/circuit:circuit_rust_proto",
+        "//ledare/sim/waveforms:reader",
+        "//ledare/spec/measurements:plots_rust",
         "//ledare/spec/runner:decode",
         "//ledare/spec/runner:preparation_rust_proto",
         "@crates//:buffa",
@@ -114,8 +119,10 @@ no_dependency_test(
 
 # A call's planned simulations simulated in process, each alone: on the
 # models that its session takes, held to what ngspice read back of Ledare's
-# estimate of each finger's stress, and decoded (sessions.py), the one way
-# that `data_run.answered_alone` and measured.py simulate a call's plan.
+# estimate of each finger's stress, and decoded, naming their plots, the
+# vectors that they name held in memory or their files kept for a type's
+# program (sessions.py), the one way that `data_run.answered_alone` and
+# measured.py simulate a call's plan.
 # Testonly, as only tests simulate in process (//ledare/sim:kernel_lib).
 py_library(
     name = "sessions",
@@ -130,6 +137,8 @@ py_library(
         "//ledare/sim:session_py_pb2",
         "//ledare/sim/compile:compile_py_pb2",
         "//ledare/spec:preparation",
+        "//ledare/spec:preparation_py_pb2",
+        "//ledare/spec/measurements",
         "//ledare/spec/measurements:protocol_py_pb2",
     ],
 )
@@ -458,7 +467,8 @@ py_test(
 # on gf180mcuD with switches at its inputs completes its offset scans, as a
 # deck whose switches read their control themselves does, where the step-2
 # card aborted the typical corner's, its control grounded and at 1 V, and it
-# and the first fix took more time points at Monte Carlo seed 12
+# and the first fix did worse at Monte Carlo seed 12, on Linux and arm64 macOS
+# alike, whose arithmetic moves where an old card aborts
 # (switch_ngspice_transient_test.py).
 py_test(
     name = "switch_ngspice_transient_test",

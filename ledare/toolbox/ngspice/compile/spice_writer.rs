@@ -60,7 +60,7 @@ pub struct Names {
 impl Names {
     pub fn new<'a>(used: impl IntoIterator<Item = &'a str>) -> Self {
         Self {
-            used: used.into_iter().map(str::to_lowercase).collect(),
+            used: used.into_iter().map(str::to_ascii_lowercase).collect(),
         }
     }
 
@@ -69,11 +69,11 @@ impl Names {
     pub fn alloc(&mut self, base: &str) -> String {
         let mut name = base.to_string();
         let mut suffix: usize = 0;
-        while self.used.contains(&name.to_lowercase()) {
+        while self.used.contains(&name.to_ascii_lowercase()) {
             suffix += 1;
             name = format!("{base}_{suffix}");
         }
-        self.used.insert(name.to_lowercase());
+        self.used.insert(name.to_ascii_lowercase());
         name
     }
 }
@@ -268,8 +268,10 @@ fn spice_prefix(kind: Kind) -> &'static str {
         Kind::IdealResistor => "R",
         Kind::IdealCapacitor => "C",
         Kind::IdealInductor => "L",
-        Kind::VoltageSource => "V",
-        Kind::CurrentSource => "I",
+        // A source's card's letter, by which a deck alters it, saves its
+        // current and sweeps it (`deck_words::source`).
+        Kind::VoltageSource => deck_words::VOLTAGE,
+        Kind::CurrentSource => deck_words::CURRENT,
         Kind::Vcvs => "E",
         Kind::Vccs => "G",
         Kind::Switch => "B",
@@ -631,17 +633,21 @@ pub struct SwitchControl {
 }
 
 /// The node of switch `device`'s control and the cards of its resistor and
-/// source: `<device>#control`, `R<device>#control` and `G<device>#control`.
+/// source: `<device>#control`, `R<device>#control` and `G<device>#control`,
+/// of the separator of a card that Ledare writes inside a device
+/// (`deck_words::internal`), which a deck's noise totals name as the kernel
+/// runs them.
 /// No net of a circuit holds a `#` (`names::is_net_name`), nor a device's
 /// name, so none is ever a net's or a card's of the module; ngspice names
 /// its own nodes inside a device so (`q1#base`), and a reader of a deck's
 /// vectors that meets a `#` knows it for none of the fixture's
 /// (ledare/view/spec/op.rs, `snapshot`).
 pub fn switch_control(device: &str) -> SwitchControl {
+    let node = deck_words::internal(device, "control");
     SwitchControl {
-        node: format!("{device}#control"),
-        resistor: format!("R{device}#control"),
-        source: format!("G{device}#control"),
+        resistor: format!("R{node}"),
+        source: format!("G{node}"),
+        node,
     }
 }
 
@@ -943,7 +949,7 @@ pub(crate) fn check_case_insensitive<'a>(
 ) -> Result<(), String> {
     let mut seen: HashMap<String, &'a str> = HashMap::new();
     for name in names {
-        let other = *seen.entry(name.to_lowercase()).or_insert(name);
+        let other = *seen.entry(name.to_ascii_lowercase()).or_insert(name);
         if other != name {
             return Err(format!(
                 "{where_}: {} and {} differ only in case, which SPICE does not distinguish",
@@ -970,7 +976,9 @@ pub fn subckt_names(package: &Package) -> Result<HashMap<String, String>, String
     let mut seen: HashMap<String, &str> = HashMap::new();
     for module_name in order {
         let subckt = &subckts[module_name];
-        let other = *seen.entry(subckt.to_lowercase()).or_insert(module_name);
+        let other = *seen
+            .entry(subckt.to_ascii_lowercase())
+            .or_insert(module_name);
         if other != module_name {
             return Err(format!(
                 "modules {other} and {module_name} are both subcircuit {}, or \
@@ -1006,7 +1014,7 @@ pub fn check_nets<'a>(
         if (line.starts_with('X') || line.starts_with('x'))
             && let Some(first) = line.split_whitespace().next()
         {
-            calls.insert(first.to_lowercase(), first);
+            calls.insert(first.to_ascii_lowercase(), first);
         }
     }
     for name in nets {
@@ -1018,7 +1026,7 @@ pub fn check_nets<'a>(
             ));
         }
         if let Some((first, _)) = name.split_once('.')
-            && let Some(call) = calls.get(&first.to_lowercase())
+            && let Some(call) = calls.get(&first.to_ascii_lowercase())
         {
             return Err(format!(
                 "{module}: the net {} is named as a node inside {call}, \
@@ -1317,7 +1325,7 @@ pub fn module_lines(
         .map(|p| p.name.as_str())
         .collect();
     for name in &netlist.nets {
-        let lower = name.to_lowercase();
+        let lower = name.to_ascii_lowercase();
         if (lower == "gnd" || lower == "0") && !(top && grounds.contains(&name.as_str())) {
             return Err(format!(
                 "{}: SPICE treats a net named {} as global ground; rename it (e.g. vss)",
@@ -1376,8 +1384,8 @@ pub fn module_lines(
             conn_nets.push(mapped.as_str());
         }
         lines.push(format!(
-            "X{} {} {subckt}",
-            instance.name,
+            "{} {} {subckt}",
+            deck_words::instance_card(&instance.name),
             conn_nets.join(" ")
         ));
     }
@@ -1391,7 +1399,7 @@ pub fn module_lines(
     let mut net_names = Names::new(net.values().map(String::as_str));
     let mut used_instances = Vec::with_capacity(netlist.instances.len() + netlist.devices.len());
     for i in &netlist.instances {
-        used_instances.push(format!("X{}", i.name));
+        used_instances.push(deck_words::instance_card(&i.name));
     }
     for d in &netlist.devices {
         used_instances.push(spice_name(d, pdk)?);

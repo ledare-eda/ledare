@@ -71,6 +71,7 @@ rust_library(
         "//ledare/sim/compile:compile_rust_proto",
         "//ledare/sim/compile:probed",
         "//ledare/sim/compile:session_buffa_proto",
+        "//ledare/toolbox/ngspice/words",
         "@crates//:buffa",
         "@crates//:sha2",
         "@sim_crates//:blake2",
@@ -103,6 +104,9 @@ rust_test(
     },
     deps = [
         "//ledare/circuit:cards_testing_rust",
+        # The kernel's refusal, which every compiled deck passes
+        # (deck_tests.rs, `refused_by_kernel`).
+        "//ledare/toolbox/ngspice/solver",
         "@rules_rust//rust/runfiles",
     ],
 )
@@ -416,6 +420,7 @@ rust_library(
         "//ledare/sim/names",
         "//ledare/toolbox/ngspice:request_rust_proto",
         "//ledare/toolbox/ngspice/merge",
+        "//ledare/toolbox/ngspice/words",
         "@crates//:buffa",
         "@crates//:sha2",
     ],

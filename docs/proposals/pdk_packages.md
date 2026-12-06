@@ -2807,7 +2807,7 @@ What changes of the plan, `ledare/spec/preparation.proto`:
   `Member.key`, the key of the request that the deck compiler writes today;
   `mismatch_models` to `Member.set`; `seed` to `Located.seed`; `commands` and
   `plot_prefixes`, by which the runner's decoder checks a plot today
-  (`analysis_outputs`, `decode_analysis`), to the plot's role
+  (`analysis_outputs`, `name_analysis`), to the plot's role
   ([Ledare's names](#ledares-names)); `shared` and `seams` to the ngspice
   compile program alone; `estimates` and `added` to `Located`; `read_back`,
   `mosfets` and `fingers` to the request's read-back

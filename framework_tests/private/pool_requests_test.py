@@ -6,7 +6,7 @@ show calls hold no simulated value (decisions/specs.md, "A measurement type is
 a program of its own, ..."): every analysis's result of every call names its
 plot, the solver's Arrow file, by its session's directory's name, a digest,
 the file's name there and its points, and every series of it names its vector
-there, holding neither real nor imaginary values. Of three pools and their
+there, the one form of a result. Of three pools and their
 pre-layout verification views, whose requests were among the largest of the
 repository's when they held values: the OTA's before layout on sky130A, of
 sessions of several, noise analyses and the models that deal mismatch; the
@@ -123,11 +123,6 @@ class PoolRequestsTest(unittest.TestCase):
                             self.assertGreater(plot.points, 0, where)
                             self.assertTrue(analysis.HasField("sweep"), where)
                             for what, series in _series(analysis):
-                                self.assertEqual(
-                                    (len(series.real), len(series.imaginary)),
-                                    (0, 0),
-                                    f"{where}: {what} holds values",
-                                )
                                 self.assertTrue(
                                     series.HasField("vector"),
                                     f"{where}: {what} names no vector",
@@ -139,10 +134,10 @@ class PoolRequestsTest(unittest.TestCase):
         self.assertEqual(sorted(self.pools), expected)
         self.assertEqual(sorted(self.views), expected)
 
-    def test_every_result_names_its_plot_and_holds_no_value(self) -> None:
+    def test_every_result_names_its_plot_and_each_series_its_vector(self) -> None:
         self._assert_named_analyses(self.pools, {"extract", "advance"})
 
-    def test_every_show_result_names_its_plot_and_holds_no_value(self) -> None:
+    def test_every_show_result_names_its_plot_and_each_series_its_vector(self) -> None:
         self._assert_named_analyses(self.views, {"show"})
 
     def test_show_requests_keep_only_zero_suffix_calls_including_mc_sample_zero(

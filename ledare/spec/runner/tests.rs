@@ -2173,19 +2173,15 @@ fn a_list_parameter_takes_a_list_of_the_blocks_whole() {
     for (given, why) in [
         (
             "loads = r().named_loads,",
-            "r().named_loads is no list of quantities or of exact lengths, which a list parameter takes whole",
+            "r().named_loads is no list of quantities, exact lengths or numbers, which a list parameter takes whole",
         ),
         (
             "loads = r().loads[1:],",
-            "r().loads[1:] is no list of quantities or of exact lengths, which a list parameter takes whole",
+            "r().loads[1:] is no list of quantities, exact lengths or numbers, which a list parameter takes whole",
         ),
         (
             "loads = r().load,",
-            "r().load is no list of quantities or of exact lengths, which a list parameter takes whole",
-        ),
-        (
-            "loads = p().codes,",
-            "p().codes is no list of quantities or of exact lengths, which a list parameter takes whole",
+            "r().load is no list of quantities, exact lengths or numbers, which a list parameter takes whole",
         ),
         (
             "loads = r().loads * 2,",
@@ -2294,6 +2290,233 @@ fn a_list_parameter_takes_a_list_of_the_blocks_whole() {
             "{given}: {errors:?}"
         );
     }
+}
+
+#[test]
+fn a_list_of_numbers_is_read_by_element_and_given_whole() {
+    let types = [probe(false)];
+    let unsimulated: [String; 0] = [];
+    let pool = pool();
+    // The parameters' codes, 3 and 2, and fractions, of the case's.
+    let given_fractions = |fractions: Vec<f64>| {
+        let parameters = message(
+            &pool,
+            PARAMETERS,
+            vec![
+                ("codes", Field::List(vec![Field::U32(3), Field::U32(2)])),
+                (
+                    "fractions",
+                    Field::List(fractions.into_iter().map(Field::F64).collect()),
+                ),
+                (
+                    "big_codes",
+                    Field::List(vec![Field::U64(1 << 53), Field::U64((1 << 53) + 1)]),
+                ),
+            ],
+        );
+        let requirements = message(
+            &pool,
+            REQUIREMENTS,
+            vec![("load", quantity(&pool, 1e-12, "F"))],
+        );
+        Messages::decode(
+            pool.clone(),
+            PARAMETERS,
+            &parameters.encode_to_vec(),
+            REQUIREMENTS,
+            &requirements.encode_to_vec(),
+        )
+        .expect("the messages")
+    };
+    let lists = "codes = [p().ratio, 2],\n            weights = [0.1, 2],";
+    assert!(BENCH.contains(lists));
+    let with = |given: &str| BENCH.replace(lists, given);
+    let parameters = |bench: &str, messages: &Messages| {
+        let found = planned_given(bench, &spec_text(TESTS), &types, 1, &unsimulated, messages)
+            .expect("a plan");
+        let packed = found["probe"].requests.requests[0]
+            .parameters
+            .as_option()
+            .expect("its parameters")
+            .payload
+            .clone();
+        let mut parameters =
+            DynamicMessage::new_by_name(pool.clone(), "ledare.runner_test.ProbeParameters")
+                .expect("the message");
+        parameters.merge(&packed).expect("the parameters");
+        parameters
+    };
+    let get = |parameters: &DynamicMessage, name: &str| {
+        let field = parameters
+            .message_descriptor()
+            .field_by_name(name)
+            .expect("the field");
+        parameters.field_by_number(field.number()).cloned()
+    };
+    let halves = given_fractions(vec![0.5, 0.25]);
+    // An element by its position, a number; a list whole, each element of
+    // its field's type, in its order.
+    let found = parameters(
+        &with("codes = [p().codes[-1], p().codes[0] * 2],\n            weights = p().fractions,"),
+        &halves,
+    );
+    assert_eq!(
+        get(&found, "codes"),
+        Some(Field::List(vec![Field::U32(2), Field::U32(6)]))
+    );
+    assert_eq!(
+        get(&found, "weights"),
+        Some(Field::List(vec![Field::F32(0.5), Field::F32(0.25)]))
+    );
+    let found = parameters(&with("codes = p().codes,"), &halves);
+    assert_eq!(
+        get(&found, "codes"),
+        Some(Field::List(vec![Field::U32(3), Field::U32(2)]))
+    );
+    // Each element held to an integer's range where it binds, by its
+    // position, the first refused first: here a fraction before one that
+    // isn't finite.
+    for (fractions, why) in [
+        (
+            vec![0.5, 1.0],
+            "p().fractions[0]: each of codes is a uint32, a whole number, not 0.5",
+        ),
+        (
+            vec![0.5, f64::INFINITY],
+            "p().fractions[0]: each of codes is a uint32, a whole number, not 0.5",
+        ),
+        (
+            vec![1.0, f64::INFINITY],
+            "p().fractions[1]: the value is inf 1, which isn't finite",
+        ),
+    ] {
+        let bench = with("codes = p().fractions,");
+        let errors = planned_given(
+            &bench,
+            &spec_text(TESTS),
+            &types,
+            1,
+            &unsimulated,
+            &given_fractions(fractions.clone()),
+        )
+        .expect_err("a refusal");
+        assert!(
+            !errors.is_empty() && errors.iter().all(|error| error.ends_with(why)),
+            "{fractions:?}: {errors:?}"
+        );
+    }
+    // An integer beyond 2^53 - 1 is refused where it is read, whose
+    // neighbour a double would read as it, so that a difference of two
+    // isn't 0; a number beyond a float's range is refused where a float
+    // binds it, as a list read whole and as a list of expressions.
+    for (given, fractions, why) in [
+        (
+            "codes = [p().big_codes[1] - p().big_codes[0]],",
+            vec![0.5],
+            "p().big_codes[1] is 9007199254740993, beyond the integers that an expression reads exactly, of at most 2^53 - 1 either way",
+        ),
+        (
+            "weights = p().fractions,",
+            vec![1.0, 1e40],
+            "p().fractions[1]: each of weights is a float, and 1e+40 overflows it, rounding to infinity",
+        ),
+        (
+            "weights = [1e40],",
+            vec![0.5],
+            "each of weights is a float, and 1e+40 overflows it, rounding to infinity",
+        ),
+    ] {
+        let errors = planned_given(
+            &with(given),
+            &spec_text(TESTS),
+            &types,
+            1,
+            &unsimulated,
+            &given_fractions(fractions),
+        )
+        .expect_err("a refusal");
+        assert!(
+            !errors.is_empty() && errors.iter().all(|error| error.ends_with(why)),
+            "{given}: {errors:?}"
+        );
+    }
+    // One past a float's largest that rounds to it, a finite float, binds.
+    let found = parameters(&with("weights = [3.40282355e38],"), &halves);
+    assert_eq!(
+        get(&found, "weights"),
+        Some(Field::List(vec![Field::F32(f32::MAX)]))
+    );
+    // A figure finite in its own unit, infinite in `1`, is refused by its
+    // position, not packed as an infinity.
+    let mut requirements = message(
+        &pool,
+        REQUIREMENTS,
+        vec![(
+            "ratios",
+            Field::List(vec![
+                quantity(&pool, 0.5, "1"),
+                quantity(&pool, 1e308, "1/%"),
+            ]),
+        )],
+    );
+    crate::plan::set(&mut requirements, "load", quantity(&pool, 1e-12, "F")).expect("the load");
+    let ratios = Messages::decode(
+        pool.clone(),
+        PARAMETERS,
+        &message(&pool, PARAMETERS, vec![]).encode_to_vec(),
+        REQUIREMENTS,
+        &requirements.encode_to_vec(),
+    )
+    .expect("the messages");
+    // Of a list of floats and of doubles alike.
+    for field in ["weights", "levels"] {
+        let errors = planned_given(
+            &with(&format!("{field} = r().ratios,")),
+            &spec_text(TESTS),
+            &types,
+            1,
+            &unsimulated,
+            &ratios,
+        )
+        .expect_err("a refusal");
+        let why = format!(
+            "r().ratios[1]: each of {field} is a number, and this is inf in 1, which isn't finite"
+        );
+        assert!(
+            !errors.is_empty() && errors.iter().all(|error| error.ends_with(&why)),
+            "{field}: {errors:?}"
+        );
+    }
+}
+
+#[test]
+fn a_64_bit_integer_is_read_exactly_or_refused_its_default_too() {
+    // Unset, each at its declared default: the edge of the integers that a
+    // double holds exactly read, one beyond either way refused, as one set
+    // there would be.
+    let pool = pool();
+    let parameters = message(&pool, PARAMETERS, vec![]);
+    let read = |name: &str| {
+        crate::scope::read(
+            &pool,
+            &parameters,
+            spec_format::PARAMETERS,
+            &[name.to_string()],
+        )
+        .map(|(value, number)| (value.value, value.unit, number))
+    };
+    assert_eq!(
+        read("edge_default"),
+        Ok((9_007_199_254_740_991.0, "1".to_string(), true))
+    );
+    assert_eq!(
+        read("large_default"),
+        Err("p().large_default is 9007199254740993, beyond the integers that an expression reads exactly, of at most 2^53 - 1 either way".to_string())
+    );
+    assert_eq!(
+        read("negative_default"),
+        Err("p().negative_default is -9007199254740993, beyond the integers that an expression reads exactly, of at most 2^53 - 1 either way".to_string())
+    );
 }
 
 #[test]

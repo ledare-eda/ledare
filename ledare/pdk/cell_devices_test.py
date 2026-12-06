@@ -13,6 +13,7 @@ diodes, is its own device, and has no entry."""
 
 from __future__ import annotations
 
+import subprocess
 import tempfile
 import unittest
 from collections import defaultdict
@@ -28,7 +29,7 @@ from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground
-from ledare.sim import kernel, session_pb2
+from ledare.sim import kernel
 from ledare.spec.conditions import nominal
 from ledare.spec.measurements.framework.measured import compiled
 from ledare.spec.measurements.framework.protocol import fixture_proto
@@ -136,24 +137,44 @@ class CellDevicesTest(unittest.TestCase):
                     [simulation_proto(Simulation(analyses=(Op(),)))],
                     condition,
                 )
-                request = session_pb2.SessionRequest()
-                request.CopyFrom(planned.request)
-                request.deck = request.deck.replace(
+                # The compiled deck with a listing of every device that
+                # ngspice built, `show all`, which no deck that the compiler
+                # writes holds, and which the solver kernel, running no deck
+                # of a command that the compiler doesn't write
+                # (ledare/toolbox/ngspice/solver/commands.rs), refuses: the
+                # test runs the pinned ngspice on it itself, as the kernel
+                # would, of the models' root and the session's directory in
+                # place of the deck's placeholders and its startup lines in
+                # its `.spiceinit`.
+                deck = planned.request.deck.replace(
                     ".endc\n",
-                    "set show_exact\nshow all > @LEDARE_OUTPUT@/all.show\n.endc\n",
+                    f"set show_exact\nshow all > {kernel.OUTPUT}/all.show\n.endc\n",
                 )
-                request.outputs.append(session_pb2.Output(name="all.show", text=True))
                 ngspice, environment = kernel.ngspice()
                 with tempfile.TemporaryDirectory() as directory:
-                    result = kernel.execute(
-                        request,
-                        pdk_lib.models_root(pdk),
-                        ngspice,
-                        environment,
-                        timeout=300,
-                        directory=Path(directory),
+                    where = Path(directory)
+                    (where / "deck.cir").write_text(
+                        deck.replace(kernel.OUTPUT, ".").replace(
+                            kernel.MODELS, str(pdk_lib.models_root(pdk))
+                        )
                     )
-                shown = next(w.raw for w in result.waveforms if w.name == "all.show")
+                    (where / ".spiceinit").write_text(
+                        "".join(f"{line}\n" for line in planned.request.spiceinit)
+                    )
+                    ran = subprocess.run(
+                        [ngspice, "-b", "deck.cir"],
+                        cwd=where,
+                        env={
+                            **environment,
+                            "HOME": str(where),
+                            "PATH": "/usr/bin:/bin",
+                        },
+                        capture_output=True,
+                        timeout=300,
+                        check=False,
+                    )
+                    self.assertEqual(ran.returncode, 0, ran.stderr.decode())
+                    shown = (where / "all.show").read_bytes()
                 # Each device's name, "<letter>.<path>.<name>", by its path.
                 built: dict[str, list[str]] = defaultdict(list)
                 for line in shown.decode().split("\n"):

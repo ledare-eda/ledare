@@ -30,8 +30,37 @@ pub const READ_RANGE: std::ops::RangeInclusive<f64> = 1e-250..=1e250;
 /// before it stores a point; and ngspice reads a name through escapes
 /// (`nostep\sizelimit`) and commands that Ledare doesn't read. A PDK's
 /// model files set no option but those that
-/// ledare/toolbox/ngspice/models/models.py allows.
-pub const STARTUP_VARIABLE: &str = "ngbehavior";
+/// ledare/toolbox/ngspice/models/models.py allows. Of the deck's words
+/// (`deck_words`), as the startup lines' forms.
+pub const STARTUP_VARIABLE: &str = deck_words::STARTUP_VARIABLE;
+
+/// The other variable that a startup line may set, alone: `sqrnoise`, under
+/// which ngspice gives a noise analysis's spectra as power densities, which
+/// each noise analysis unsets (deck.rs, `Analysis::command_under`), so that
+/// they are amplitude densities whatever a PDK sets.
+pub const SQUARED_NOISE: &str = deck_words::SQUARED_NOISE;
+
+/// A PDK's startup line as the deck compiler writes it into a request, as
+/// the PDK gives it, to the byte, as main wrote it, where it is one of the
+/// startup lines that Ledare supports: `set ngbehavior=<word>`, of a word of
+/// lower-case letters and digits, with horizontal whitespace or none around
+/// its `=` (`set ngbehavior = hsa`), and `set sqrnoise`
+/// ([`SQUARED_NOISE`]); or why it is neither. Both the compiler and the
+/// kernel hold it to the same parser (`deck_words::is_startup`), so that
+/// what the compiler writes the kernel runs. A transient under a line of
+/// whitespace around `=` is stored whole (`keeps_storing`), as main stored
+/// it.
+pub fn startup_line(line: &str) -> Result<String, String> {
+    if deck_words::is_startup(line) {
+        Ok(line.to_string())
+    } else {
+        Err(format!(
+            "{} isn't a startup line that Ledare supports, set {STARTUP_VARIABLE}=<word> or set \
+             {SQUARED_NOISE}",
+            ledare_literals::quoted(line)
+        ))
+    }
+}
 
 /// What of a transient ngspice stores: from when, ngspice's tstart, and the
 /// greatest step that the transient then states, in seconds.
@@ -46,15 +75,8 @@ pub struct Stored {
 /// ngbehavior=<word>`, as it stands, its word of lower-case letters and
 /// digits (`STARTUP_VARIABLE`).
 pub fn keeps_storing(line: &str) -> bool {
-    line.strip_prefix("set ")
-        .and_then(|rest| rest.strip_prefix(STARTUP_VARIABLE))
-        .and_then(|rest| rest.strip_prefix('='))
-        .is_some_and(|word| {
-            !word.is_empty()
-                && word
-                    .bytes()
-                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
-        })
+    line.strip_prefix(&deck_words::startup_behaviour(""))
+        .is_some_and(deck_words::is_behaviour)
 }
 
 /// What ngspice stores of a transient of steps of `step_s`, stopping at
