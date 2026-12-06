@@ -5,13 +5,68 @@ SPDX-License-Identifier: Apache-2.0
 
 # Proposal: each netlist module stored once among a stage's solver inputs
 
-Status: proposed on 2026-12-06. Nothing is built. It builds on step 6.6 of
+Status: proposed and shelved on 2026-12-06, by the user's decision ("Let's
+shelve it"). Nothing is built. It builds on step 6.6 of
 [pdk_packages.md](pdk_packages.md#step-6-in-detail) (#241 to #245, not yet
-merged), and is to be implemented as a layer of its own stacked on that stack's
-final head and merged with it in one train, so that every simulation reruns once
-for the two. The figures are of the shared Bazel disk cache of the machine that
-wrote this, read by one-off probes on that day
+merged), which no longer waits for it. The figures are of the shared Bazel disk
+cache of the machine that wrote this, read by one-off probes on that day
 ([What was measured](#what-was-measured)).
+
+**Why it is shelved.** Step 6.6 already writes each fixture once in a stage's
+planning files, which removes most of the repetition that motivated this. What
+is left is in the solver's requests, and they are small beside what the solver
+stores: the cache held 1.1 GiB of solver requests of every format and generation
+against 24.1 GiB of solver results (each session's Arrow plots and
+`session.binpb`; a session's median 395 KiB, its largest 225 MiB). This would
+save about 0.5 GiB of that cache of 250 GiB, against a concept that every
+simulator's programs, the template, the in-process adapter, the gate and the
+tests would carry for good, and a request that no longer reproduces its
+simulation alone. Revisit it if a downstream project's post-layout pools turn
+out to be dominated by their requests; the downstream ADC's results were not
+measured, as none of its large pools had simulated.
+
+**What a revival must address,** from a review of this text against step 6.6 at
+`6cd54b3f0`:
+
+- **Blocking: the compile program keeps its decks inline until it encodes each
+  request.** It parses the inline subcircuits for each member's bindings and
+  again for each session's tables of names and listed devices, so a deck with
+  placeholders would lose them. Modules are to be recorded as spans when the
+  deck is emitted and replaced only as the final request is encoded; each
+  stage's markers follow from its fresh sessions alone.
+- **Blocking: one solver template across sets.** The solver target makes one
+  `map_directory` a set, so a stage-wide check that a marker names a session of
+  some set would refuse another set's markers. It would take one template that
+  sees every set's requests, which checks before it declares any spawn and gives
+  each spawn only its own request, modules and set's models.
+- **The splice, byte for byte,** with each malformed case refused by name: a
+  module's span through the line end after `.ends`, a card-less module, CRLF, a
+  missing final line end, an indented or embedded placeholder, one in the title
+  or the control section, an empty or non-UTF-8 module, a duplicate `--shared`
+  and a digest named twice. `SessionResult.request_digest` stays the hash of the
+  request as written.
+- **Three hashes kept apart:** `Member.key`, of the inline request's legacy
+  encoding, computed after lowering; the merge's own grouping hash; and the
+  session's name, of the final request with its tables and devices.
+- **In-process callers:** the session cache (`session_cache.solve`) can return a
+  cached result or a cached failure before the shared inputs are checked, so a
+  missing or corrupt module could be masked or a failure kept; the facade must
+  expand a request while its compile directory exists; and direct drivers and
+  stand-ins, and an external PDK's compile program, adopt the new arguments.
+- **The gate:** strict `compare-held`, not pairing by place; a lister that
+  checks each request's references against its markers and each module's hash; a
+  stand-in that captures the deck that ngspice is given; the shared inputs and
+  markers in `gate_artifacts` and the download regex; and a remote cache with
+  Build without the Bytes, hits and misses mixed.
+- **Tables of names and listed devices,** about 55 MiB of the sample that would
+  be about 1 MiB once, to be decided with the modules, measured as framed
+  messages.
+
+The review's sandbox probe found the selective inputs sound on Bazel 9.3.3: a
+spawn given one child of a second linked tree saw no sibling, two configurations
+whose unused modules differed shared one solve at one mapped path, and both were
+disk cache hits in a fresh output base. Its own rewrite of the sample came to
+160.25 MiB of requests and 14.91 MiB of modules, the 58% below.
 
 A solver session's request holds its whole deck. A deck holds its circuit's
 modules as SPICE text, one `.subckt` block each, and the extracted block under
@@ -41,12 +96,13 @@ subcircuit blocks, 14.9 MiB, written 258 MiB over, of 418 MiB of requests
 It grows with what downstream projects simulate. A downstream ADC's post-layout
 SAR logic pool, at the Ledare commit that it pins, plans 69 transients of one
 extracted netlist of 6.6 MB, 89.5% of it parasitic capacitors: 445 MiB of decks,
-written three times today (the deck compiler's responses, the stage's requests
-and the merged requests). Step 6.6 writes the fixture once in the stage's
-simulations file and keeps the 445 MiB of requests; this proposal takes them to
-one module of 6.6 MB beside 69 small requests. A top-level ADC's post-layout
-pool, not planned there yet, would hold a larger netlist in as many sessions as
-it simulates conversions.
+written at three paths today (the deck compiler's responses, the stage's
+requests and the merged requests), of which the cache holds two, as a session of
+one member is written at the stage's request's digest. Step 6.6 writes the
+fixture once in the stage's simulations file and keeps the 445 MiB of requests;
+this proposal takes them to one module of 6.6 MB beside 69 small requests. A
+top-level ADC's post-layout pool, not planned there yet, would hold a larger
+netlist in as many sessions as it simulates conversions.
 
 The user chose this over compressing the files: "storing the netlist once for
 both planning and the solver seems to be the right solution. I care more about
@@ -66,15 +122,16 @@ Nothing was built for it.
 | What | Files | Bytes | Inside `.subckt` blocks | Distinct blocks |
 | -- | -- | -- | -- | -- |
 | Step 6.6's requests (`<set>_requests_<n>`) | 10,872 | 417.8 MiB | 258.3 MiB | 498, 14.9 MiB |
-| Main's merged requests (`requests_<n>`, `mismatch_requests_<n>`) | 19,624 | 710 MiB | 536 MiB | 537, 15.4 MiB |
+| Main's merged requests (`requests_<n>`, `mismatch_requests_<n>`) | 19,624 | 727 MiB | 549 MiB | 537, 15.4 MiB |
 
 Of step 6.6's requests' fields, the deck is 351.7 MiB, the tables of names 40.0
 MiB (117 distinct, 0.6 MiB), the listed devices 16.6 MiB (211 distinct, 0.4
 MiB), the outputs 6.9 MiB, the read-back 1.2 MiB and the `.spiceinit` 0.2 MiB.
 Of the deck's 93.3 MiB outside its blocks, `alterparam` lines, a Monte Carlo
 seed's dealt values, are 26.4 MiB, whose runs of one seed are 5,186 distinct,
-10.8 MiB; the rest is the testbench's cards and the control section's commands,
-11.2 MiB of distinct lines in all. The pools whose requests are largest:
+10.8 MiB; the rest is the testbench's cards and the control section's commands.
+The deck's lines outside its blocks, `alterparam` among them, are 11.2 MiB
+distinct. The pools whose requests are largest:
 
 | Pool | Requests | Inside blocks | Distinct blocks |
 | -- | -- | -- | -- |
