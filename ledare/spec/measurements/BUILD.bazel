@@ -6,9 +6,11 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ledare:dependency_test.bzl", "allowed_dependencies_test", "no_dependency_test")
-load("//ledare:language_versions.bzl", "PYTHON_VERSION")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//ledare:dependency_test.bzl", "allowed_dependencies_test", "no_dependency_test", "no_target_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//LICENSES:lint.bzl", "license_check")
+load("//tools/pyo3:defs.bzl", "pyo3_module")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
@@ -82,6 +84,73 @@ py_proto_library(
     deps = [":description_proto"],
 )
 
+# The plots that a type's program reads where an analysis's result names its
+# plot rather than holding its values (plots.rs): found in the first of the
+# program's results' directories that holds the session, opened at a first
+# read, once for each result that names it, in place or of a private copy,
+# and read a vector at a time with `waveforms_read`. The API's own, in its
+# package, and linking nothing of the runner's, the framework's or the
+# simulator's but the reader.
+rust_library(
+    name = "plots_rust",
+    srcs = [
+        "plots.rs",
+        "plots_tests.rs",
+    ],
+    crate_name = "measurement_plots",
+    crate_root = "plots.rs",
+    edition = RUST_EDITION,
+    deps = [
+        "//ledare:literals_rust",
+        "//ledare/sim/waveforms:reader",
+        "@crates//:libc",
+    ],
+)
+
+# What it finds, refuses and opens, a FIFO among what it refuses unopened,
+# the machine's failure that it keeps, and a plot read of a copy. 0.1 s.
+rust_test(
+    name = "plots_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":plots_rust",
+    edition = RUST_EDITION,
+    deps = ["//ledare/sim/waveforms:writer"],
+)
+
+# A bound on what opening a plot and reading a vector allocates, counted by an
+# allocator of the test's own: a small part of one vector's bytes, but the
+# buffer given; it shows nothing of the map's pages that are touched. One
+# thread, as the allocator counts the harness's too. 0.3 s.
+rust_test(
+    name = "plots_memory_test",
+    size = "small",
+    srcs = ["plots_memory_test.rs"],
+    args = ["--test-threads=1"],
+    edition = RUST_EDITION,
+    deps = [
+        ":plots_rust",
+        "//ledare/sim/waveforms:reader",
+        "//ledare/sim/waveforms:writer",
+    ],
+)
+
+# ledare.spec.measurements._plots, which `Result` imports alone
+# (decisions/pdks_and_tools.md, "Ledare's Rust reaches Python through PyO3
+# extensions, ..."): every type's program carries it.
+pyo3_module(
+    name = "plots_extension",
+    srcs = ["plots_extension.rs"],
+    module = "_plots",
+    visibility = ["//visibility:private"],
+    deps = [
+        ":plots_rust",
+        "//ledare/sim/waveforms:reader",
+    ],
+)
+
 # Waveform analysis helpers shared by measurement types.
 py_library(
     name = "analysis",
@@ -103,7 +172,8 @@ py_test(
 
 # The interface of a measurement type, the protocol and the program that
 # serves it, which every type's program carries. Uses nothing of Ledare's
-# Python besides proto-generated messages and `//ledare/quantity`.
+# Python besides proto-generated messages and `//ledare/quantity`, and of its
+# Rust the plots' reader alone (`:plots_extension`).
 py_library(
     name = "measurements",
     srcs = [
@@ -116,6 +186,7 @@ py_library(
     deps = [
         ":description_py_pb2",
         ":figure_py_pb2",
+        ":plots_extension",
         ":protocol_py_pb2",
         ":roles_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
@@ -130,8 +201,9 @@ py_library(
 # Every main-repository target in the transitive closure of the public
 # measurement API (`:measurements`, `:analysis`, `:harness_library`) must be a
 # proto rule, in this exact package (not a subpackage), in `//ledare/quantity`,
-# or an explicitly named build tool (decisions/specs.md, "The measurement
-# API is the package `ledare/spec/measurements`, ...").
+# one of the crates that the plots' reader links, or an explicitly named build
+# tool (decisions/specs.md, "The measurement API is the package
+# `ledare/spec/measurements`, ...").
 _API_ALLOWED_KINDS = [
     "proto_library",
     "py_proto_library",
@@ -149,6 +221,11 @@ _API_ALLOWED_TARGETS = [
     # Compiles `//ledare/quantity/registry.txtpb` into `:registry_binpb` for
     # `//ledare/quantity:quantity_rust`.
     "//tools/proto:binary_proto",
+    # Ledare's literals, in which `_plots` names a refused session or file.
+    "//ledare:literals_rust",
+    # The plots' Arrow reader and the format's names, which `_plots` links.
+    "//ledare/sim/waveforms:reader",
+    "//ledare/sim/waveforms:writer",
 ]
 
 allowed_dependencies_test(
@@ -162,7 +239,7 @@ allowed_dependencies_test(
         ":harness_library",
         ":measurements",
     ],
-    why = "the public measurement API may depend only on its own package, //ledare/quantity, generated proto messages and explicitly listed build tooling",
+    why = "the public measurement API may depend only on its own package, //ledare/quantity, generated proto messages, the plots' reader's crates and explicitly listed build tooling",
 )
 
 # Self-test fixtures for `api_allowlist_test`: each adds exactly one
@@ -205,10 +282,32 @@ allowed_dependencies_test(
     ],
 )
 
-# The types' programs carry only the measurement API, quantity, generated
-# messages and numpy — never the spec library, conditions, the solver
-# kernel, schematic, PDK, circuit Python, or the framework's deck
-# compiler/decoder.
+# The measurement API and Ledare's library's programs, whose closures the
+# tests below hold.
+_PROGRAMS = [
+    ":measurements",
+    "//ledare/spec/measurements/library:amplifier_offset_program",
+    "//ledare/spec/measurements/library:comparator_cycles_program",
+    "//ledare/spec/measurements/library:comparator_offset_program",
+    "//ledare/spec/measurements/library:differential_low_pass_response_program",
+    "//ledare/spec/measurements/library:energy_per_cycle_program",
+    "//ledare/spec/measurements/library:input_recovery_program",
+    "//ledare/spec/measurements/library:logic_transfer_program",
+    "//ledare/spec/measurements/library:loop_gain_program",
+    "//ledare/spec/measurements/library:low_pass_response_program",
+    "//ledare/spec/measurements/library:open_loop_response_program",
+    "//ledare/spec/measurements/library:operating_point_program",
+    "//ledare/spec/measurements/library:output_noise_program",
+    "//ledare/spec/measurements/library:propagation_delay_program",
+    "//ledare/spec/measurements/library:regeneration_offset_program",
+    "//ledare/spec/measurements/library:swept_offset_program",
+    "//ledare/spec/measurements/library:switched_capacitor_step_program",
+]
+
+# The types' programs carry only the measurement API, its plots' reader
+# (`:plots_extension`), quantity, generated messages and numpy — never the
+# spec library, conditions, the solver kernel, schematic, PDK, circuit
+# Python, or the framework's deck compiler/decoder.
 no_dependency_test(
     name = "programs_spec_test",
     size = "small",
@@ -226,27 +325,74 @@ no_dependency_test(
         "//ledare/spec",
         "//ledare/spec:conditions",
     ],
-    programs = [
-        ":measurements",
-        "//ledare/spec/measurements/library:amplifier_offset_program",
-        "//ledare/spec/measurements/library:comparator_cycles_program",
-        "//ledare/spec/measurements/library:comparator_offset_program",
-        "//ledare/spec/measurements/library:differential_low_pass_response_program",
-        "//ledare/spec/measurements/library:energy_per_cycle_program",
-        "//ledare/spec/measurements/library:input_recovery_program",
-        "//ledare/spec/measurements/library:logic_transfer_program",
-        "//ledare/spec/measurements/library:loop_gain_program",
-        "//ledare/spec/measurements/library:low_pass_response_program",
-        "//ledare/spec/measurements/library:open_loop_response_program",
-        "//ledare/spec/measurements/library:operating_point_program",
-        "//ledare/spec/measurements/library:output_noise_program",
-        "//ledare/spec/measurements/library:propagation_delay_program",
-        "//ledare/spec/measurements/library:regeneration_offset_program",
-        "//ledare/spec/measurements/library:swept_offset_program",
-        "//ledare/spec/measurements/library:switched_capacitor_step_program",
-    ],
-    why = "a measurement type's program carries only the self-contained measurement API, //ledare/quantity, generated messages and numpy",
+    programs = _PROGRAMS,
+    why = "a measurement type's program carries only the self-contained measurement API, its plots' reader, //ledare/quantity, generated messages and numpy",
 )
+
+# What the programs link, which no runfiles show: the plots' reader links
+# `waveforms_read` and nothing of the solver's kernel, the runner
+# (`spec_runner` and its decoder, `spec_decode`), the framework's decoder or
+# the deck compiler, so that an edit of those reruns no type's calls.
+_PROGRAMS_FORBIDDEN_PACKAGES = [
+    # The decoder's extension and the framework's in-process helpers.
+    "ledare/spec/measurements/framework",
+    # `spec_runner` and its decoder's crate, `spec_decode`.
+    "ledare/spec/runner",
+    # The ngspice simulator's kernel (`solver_kernel`), its deck compiler
+    # (`sim_compile`, its program and its extension) and its merge.
+    "ledare/toolbox",
+]
+
+# The crates and libraries that the framework links of the kernel, the
+# runner's decoder and the deck compiler, each of which
+# `programs_link_found_test` shows a fixture to reach.
+_DECODER = [
+    # The runner's decoder's crate, `spec_decode`, and the raw plot's reader,
+    # which the framework's extension `_decode` links.
+    "//ledare/spec/runner:decode",
+    "//ledare/sim:raw_plot",
+]
+
+_DECK_COMPILER = [
+    # The deck compiler's crate, `sim_compile`, which the toolbox's extension
+    # `_compile` links.
+    "//ledare/toolbox/ngspice/compile:compile",
+]
+
+_KERNEL = [
+    # The kernel's Python, and the solver's crate, which its program, in that
+    # library's data, links.
+    "//ledare/sim:kernel_lib",
+    "//ledare/toolbox/ngspice/solver:solver",
+]
+
+no_target_test(
+    name = "programs_link_test",
+    size = "small",
+    forbidden = _DECODER + _DECK_COMPILER + _KERNEL,
+    forbidden_packages = _PROGRAMS_FORBIDDEN_PACKAGES,
+    programs = _PROGRAMS + [":plots_extension"],
+    why = "a measurement type's program links the plots' reader, waveforms_read, and nothing of the solver's kernel, the runner, the framework's decoder or the deck compiler (decisions/specs.md, \"The measurement API is the package ledare/spec/measurements, ...\")",
+)
+
+# The tests of the test: each fixture reaches each of its labels, so that
+# the aspect is shown to see a crate that an extension links statically
+# (the decoder's and the deck compiler's) and one that a program in a
+# library's data links (the solver's).
+[
+    no_target_test(
+        name = "programs_link_found_%s_test" % name,
+        size = "small",
+        expected = True,
+        forbidden = forbidden,
+        programs = [program],
+    )
+    for name, forbidden, program in [
+        ("decoder", _DECODER, "//ledare/spec/measurements/framework:decode"),
+        ("deck_compiler", _DECK_COMPILER, "//ledare/spec/measurements/framework:compile_rust_library"),
+        ("kernel", _KERNEL, "//ledare/spec/measurements/framework:sessions"),
+    ]
+]
 
 # Runs a type's program on requests, without the runner.
 py_library(
@@ -345,6 +491,45 @@ py_test(
         "//ledare/spec/measurements/framework:decode",
         "//ledare/spec/measurements/framework:protocol",
         "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "@pypi//numpy",
+    ],
+)
+
+# What a type reads of analysis results that name their plots, through the
+# plots' extension, which it imports as `Result` does, in place and of private
+# copies, held to the bit to what it reads of the same results holding their
+# values, which the runner's decoder gives of the same files; a plot found in
+# the first directory that holds its session; what is refused, and as whose,
+# a FIFO among it; the machine's failure failing the answer whatever a type
+# did with it; that a plot opens at a first read, once for each result, and a
+# bound on what reading a vector allocates; a result that holds its values
+# read as before; and the programs of a search and of a library type
+# answering alike of either form. About 3 s.
+py_test(
+    name = "plots_test",
+    size = "small",
+    srcs = ["plots_test.py"],
+    data = [
+        "//ledare/spec/measurements/library:low_pass_response_program",
+        "//ledare/spec/measurements/testdata:reading_program",
+    ],
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":harness_library",
+        ":measurements",
+        ":plots_extension",
+        ":protocol_py_pb2",
+        ":roles_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/quantity",
+        "//ledare/schematic",
+        "//ledare/schematic:parts",
+        "//ledare/sim:session_testing",
+        "//ledare/spec:preparation_py_pb2",
+        "//ledare/spec/measurements/framework:decode",
+        "//ledare/spec/measurements/framework:protocol",
+        "//ledare/spec/measurements/library:low_pass_response_py_pb2",
+        "//ledare/spec/measurements/testdata:reading_py_pb2",
         "@pypi//numpy",
     ],
 )

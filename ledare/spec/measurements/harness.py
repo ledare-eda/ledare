@@ -39,10 +39,19 @@ def program(path: str) -> Path:
 
 
 def run(
-    program: Path, requests: protocol_pb2.Requests, *, timeout: int = 600
+    program: Path,
+    requests: protocol_pb2.Requests,
+    *,
+    timeout: int = 600,
+    results: Sequence[Path] = (),
+    mismatch_results: Sequence[Path] = (),
 ) -> protocol_pb2.Responses:
     """The responses that the type's program `program` writes to
-    `requests`; raises RuntimeError where it fails, with what it printed."""
+    `requests`, whose analysis results that name their plots it finds in
+    `results` and `mismatch_results`, the results' directories of the
+    sessions with the PDK's models and with the models that deal mismatch,
+    which nothing may change while it runs (program.py, `serve`); raises
+    RuntimeError where it fails, with what it printed."""
     files = runfiles.Create()
     environment = {**os.environ, **(files.EnvVars() if files is not None else {})}
     with tempfile.TemporaryDirectory(prefix="ledare-measurement-") as temporary:
@@ -50,7 +59,13 @@ def run(
         taken = Path(temporary) / "responses.binpb"
         given.write_bytes(requests.SerializeToString(deterministic=True))
         completed = subprocess.run(
-            [str(program), f"--requests={given}", f"--responses={taken}"],
+            [
+                str(program),
+                f"--requests={given}",
+                f"--responses={taken}",
+                *(f"--results={directory}" for directory in results),
+                *(f"--mismatch-results={directory}" for directory in mismatch_results),
+            ],
             capture_output=True,
             env=environment,
             timeout=timeout,

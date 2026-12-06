@@ -33,6 +33,7 @@ use std::fs::File;
 use std::path::Path;
 use std::ptr::NonNull;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use arrow_array::{Array, Float64Array, RecordBatch};
 use arrow_buffer::{Buffer, ScalarBuffer};
@@ -62,9 +63,29 @@ const TAIL: usize = 10;
 /// The marker that begins an encapsulated message, before its length.
 const CONTINUATION: [u8; 4] = [0xff; 4];
 
-/// Why a file can't be read.
+/// Whose fault a [`ReadError`] is: of the data, what the file holds; or of
+/// the machine, what the filesystem failed to give, as a file that won't
+/// open, its metadata or a map that the system refuses, which a reader's
+/// caller fails its action of, rather than record, as a different machine
+/// would give the file (decisions/netlists_and_simulation.md, "ngspice's raw
+/// plots are read by the solver's kernel, ...").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fault {
+    Data,
+    Machine,
+}
+
+/// Why a file can't be read, in words, and whose fault that is.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ReadError(pub String);
+pub struct ReadError(pub String, pub Fault);
+
+impl ReadError {
+    /// Whether the filesystem failed to give the file, rather than the file
+    /// holding what the reader refuses.
+    pub fn is_machine(&self) -> bool {
+        self.1 == Fault::Machine
+    }
+}
 
 impl fmt::Display for ReadError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -74,9 +95,70 @@ impl fmt::Display for ReadError {
 
 impl std::error::Error for ReadError {}
 
-/// An error of `what`.
+/// An error of `what`, which the file holds.
 fn error(what: impl Into<String>) -> ReadError {
-    ReadError(what.into())
+    ReadError(what.into(), Fault::Data)
+}
+
+/// An error of `what`, which the filesystem failed to give.
+fn machine(what: impl Into<String>) -> ReadError {
+    ReadError(what.into(), Fault::Machine)
+}
+
+/// The number of the next private copy of this process's.
+static COPIES: AtomicU64 = AtomicU64::new(0);
+
+/// A private copy of `source`, open, for a reader of a file that another
+/// process may rewrite (`Waveforms::open_file`'s contract): a file created
+/// anew with mode 0600 in a directory of this process's own, created anew
+/// with mode 0700 in the system's temporary directory, so that no process
+/// of another user can reach it; the file unlinked (`unlink`,
+/// `std::fs::remove_file` but in a test) and its directory removed before
+/// anything is copied into it, so that no process can name it once it holds
+/// the plot. Where either removal fails, it fails, in words that say so,
+/// and gives nothing to map: a file that still has a name is no private
+/// copy. A process of this user could open it in the moment before the
+/// unlink, when it is empty, and write through what it opened after,
+/// which no file's permissions can exclude: the framework trusts the
+/// processes of its own user. Its every error is the machine's.
+pub fn private_copy(
+    mut source: File,
+    unlink: impl Fn(&Path) -> std::io::Result<()>,
+) -> Result<File, String> {
+    use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+    let n = COPIES.fetch_add(1, Ordering::Relaxed);
+    let directory = std::env::temp_dir().join(format!("ledare-plot-{}-{n}", std::process::id()));
+    std::fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&directory)
+        .map_err(|error| format!("{}: {error}", directory.display()))?;
+    let path = directory.join("plot.arrow");
+    let mut copy = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&path)
+        .map_err(|error| {
+            // The directory, made above and still empty, goes with it.
+            let _ = std::fs::remove_dir(&directory);
+            format!("{}: {error}", path.display())
+        })?;
+    unlink(&path).map_err(|error| {
+        format!(
+            "{}: {error}; a private copy of a plot that can't be unlinked isn't mapped",
+            path.display()
+        )
+    })?;
+    std::fs::remove_dir(&directory).map_err(|error| {
+        format!(
+            "{}: {error}; a private copy of a plot whose directory can't be removed isn't mapped",
+            directory.display()
+        )
+    })?;
+    std::io::copy(&mut source, &mut copy)
+        .map_err(|error| format!("{}: {error}", path.display()))?;
+    Ok(copy)
 }
 
 /// A column's values: its record batches' slices, borrowed from the file's
@@ -527,10 +609,12 @@ impl Waveforms {
     /// truncation would make a read fault, as with `memmap2::Mmap::map`. A
     /// Bazel output, which a build doesn't change once written, meets it
     /// while the build that reads it runs; a file that another process may
-    /// rewrite doesn't, and is to be read from a private copy, as the
-    /// waveforms_dump tool does.
+    /// rewrite doesn't, and is to be read from a private copy
+    /// ([`private_copy`]). A file that won't open, its metadata and a map
+    /// that the system refuses are the machine's errors ([`Fault`]), and
+    /// all else the data's.
     pub unsafe fn open(path: &Path) -> Result<Waveforms, ReadError> {
-        let file = File::open(path).map_err(|e| error(format!("{}: {e}", path.display())))?;
+        let file = File::open(path).map_err(|e| machine(format!("{}: {e}", path.display())))?;
         // SAFETY: the caller's contract, which is open_file's own.
         unsafe { Waveforms::open_file(&file) }
     }
@@ -545,7 +629,7 @@ impl Waveforms {
     /// and slice of values obtained from it is gone, whether it returns `Ok`
     /// or `Err`.
     pub unsafe fn open_file(file: &File) -> Result<Waveforms, ReadError> {
-        let length = file.metadata().map_err(|e| error(e.to_string()))?.len();
+        let length = file.metadata().map_err(|e| machine(e.to_string()))?.len();
         if length < (HEAD + TAIL) as u64 {
             return Err(error(format!(
                 "the file is {length} bytes, too short for an Arrow file: cut short?"
@@ -553,7 +637,7 @@ impl Waveforms {
         }
         // SAFETY: the caller's contract, which is this function's own.
         let map = unsafe { memmap2::Mmap::map(file) }
-            .map_err(|e| error(format!("mapping the file: {e}")))?;
+            .map_err(|e| machine(format!("mapping the file: {e}")))?;
         let pointer =
             NonNull::new(map.as_ptr() as *mut u8).ok_or_else(|| error("the map has no address"))?;
         let len = map.len();

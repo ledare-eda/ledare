@@ -99,9 +99,11 @@ rust_test(
 )
 
 # The reader's lookups and refusals, of files that arrow-rs writes otherwise
-# and of forged ones, and that what it opens reads whole, of 8,000 forged
-# files; a schema of 300,000 vectors that shares its vtables. 7.8 s at a load
-# average of 30, most of it that schema and those files.
+# and of forged ones, each the data's but a file that won't open, and that
+# what it opens reads whole, of 8,000 forged files; a schema of 300,000
+# vectors that shares its vtables; and a private copy refused where
+# it can't be unlinked or its directory removed. 7.8 s at a load average of
+# 30, most of it that schema and those files.
 rust_test(
     name = "read_test",
     size = "small",

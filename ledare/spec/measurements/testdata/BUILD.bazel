@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("//ledare/spec/measurements:measurement.bzl", "ledare_measurement")
 load("//LICENSES:lint.bzl", "license_check")
@@ -68,6 +69,27 @@ ledare_measurement(
     deps = [
         ":carrier",
     ],
+)
+
+proto_library(
+    name = "reading_proto",
+    testonly = True,
+    srcs = ["reading.proto"],
+    deps = [
+        "//ledare/quantity:quantity_proto",
+        "//ledare/spec/measurements:roles_proto",
+    ],
+)
+
+# A search that gives what it reads of its results to the bit, whose
+# program plots_test.py runs on analysis results that name their plots and
+# on the same results holding their values.
+ledare_measurement(
+    name = "reading",
+    testonly = True,
+    src = "reading.py",
+    parameters = ":reading_proto",
+    result = ":reading_proto",
 )
 
 license_check(name = "license_query")

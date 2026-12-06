@@ -1918,28 +1918,97 @@ runfiles only when `cell_devices` is omitted and
 `//ledare/pdk:cell_devices` and `//third_party/ngspice` out of `:compile_rust`,
 `:compile_extension` and `:compile_rust_library`, held by
 `compile_rust_cell_devices_test` and `compile_extension_no_cell_devices_test`).
-An advance's or extraction's request holds the last stage's decoded results
-(`AnalysisResult` of `sweep`, `voltages`, `currents`, `probes`, `output_noise`,
-`input_noise` and required `ground`), which the runner decodes from each
-analysis's plot, its Arrow file in the session's result, given the fixture's
-nets, ground, voltage sources and the stage's planned probes
+An advance's, extraction's or show's request holds the last stage's decoded
+results (`AnalysisResult` of `sweep`, `voltages`, `currents`, `probes`,
+`output_noise`, `input_noise` and required `ground`), which the runner decodes
+from each analysis's plot, its Arrow file in the session's result, given the
+fixture's nets, ground, voltage sources and the stage's planned probes
 (`spec_decode::results::simulation_result`), reading the vectors that it decodes
 alone, the plot named by the seed and index that the planned session names, and
 `measurement_type.Result` converts each requested series to a read-only NumPy
 array lazily on read (requiring `ground` with no fallback); the program checks
 the result as a bench's reading is checked: a message of the type's result type
-whose quantities are of their fields' dimensions. What ngspice read back of
-Ledare's estimate of each finger's stress (`PreparedSession.read_back`) the
-runner holds to the estimate before it decodes and gives an advance or
-extraction its results: a type's program reads neither a PDK's coefficients nor
-ngspice's raw plots. An error names files by their paths in the runfiles, as a
-report's does, and an OSError or a MemoryError fails the program, so that a
-response is the same wherever it runs and Bazel caches no fault of a machine. A
-search's advance names the stage that its results are of, from 1, and the
-program refuses one from past the type's `max_stages`, or one that plans a stage
-past it, naming the type, the request and the stages; the runner holds a search
-to its `max_stages` too, apart from the pools' capacity, as a sign-off planner
-holds a measurement to its own and to the stages that a pool allocates
+whose quantities are of their fields' dimensions. Each series holds its values,
+as the runner and every in-process caller still write them, naming no plot yet,
+or names its vector (`Series.vector`, its position, from 0, as `waveforms_read`
+numbers them) in the plot that its `AnalysisResult` names (`Plot`: whether its
+session simulated with the models that deal mismatch, the session's directory's
+name, of a member of a session of several the session's, the plot's file's name
+there, as `SessionFiles::plot_file` resolves it, and its points), every series
+of the analysis alike, and no path (*rejected:* a path in the request, whose
+bytes would then depend on where the action ran). The program reads
+`<dir>/<session>/<file>` of the first of its results' directories of the
+session's models (`--results`, `--mismatch-results`, each repeatable, as the
+runner's commands take them) that holds the session, its `session.binpb`, which
+it doesn't read, as `Results::session` finds a session: a directory that holds
+no session of the name, or isn't there, is passed over, as the runner passes it
+over, and a session whose directory there lacks the plot is refused, so that a
+plot that a stale result left without its session in an earlier directory is
+never read in place of the session's (*rejected:* the first directory that has
+the plot's file, which read such an orphan of the same points silently, where
+results' directories may hold stale entries, ledare/spec/stale_results). It
+opens the plot when the type first reads a value of the result, once for that
+result, holding its file to the points that the result states, which give the
+series' lengths until then, so that `repr` and the ground's zeros trust them and
+open no file, and reads the vectors that the type asks for alone, through the
+API's own extension, `_plots` (ledare/spec/measurements/plots_extension.rs, on
+the crate `measurement_plots`, plots.rs, and `waveforms_read`), each vector's
+values as bytes that `Result` makes the NumPy arrays of, a complex vector's
+`real + 1j * imag` as of values held, to the bit (`plots_test`); two results
+that name one plot each open it (*rejected:* a cache of opened plots for the
+program's run, which would keep a map of every plot that its calls read, many
+thousands of a pool's, until it exits). A result is equal to another by how it
+is given, its message and, of one that names a plot, its directories, not by its
+values. A request whose results hold their values needs no directories, and the
+two forms stay, as tests and standalone callers build results that hold their
+values by hand, and such a result's length is its sweep's as it is when read, as
+before. A request holds a plot's name rather than its values because a request
+of a type's calls is one protobuf, which can't pass 2 GiB, and a downstream
+block's long transients passed it after every simulation had run; and its
+values, copied, were a second copy of the plots in the disk cache, where a
+series of numbers that a program reads a part of is an Arrow IPC file, which a
+protobuf names ([decisions.md](../decisions.md#language-and-formats), "Protobuf
+for Ledare's own data formats."). A plot read through a map of its file in place
+is sound only while nothing modifies or truncates the file, and a name in a
+directory may be a link to a file elsewhere, as every input of a Bazel action is
+in its sandbox, so `_plots`' `Plots` reads each plot of a private copy of its
+file (`waveforms_read::private_copy`, which the runner's `SessionFiles::copying`
+makes too) but where its caller says, by `in_place`, that no file reached
+through its directories, whatever links lead to it, is modified or truncated
+while it reads them, and maps it in place; `serve` alone says it, of the
+directories of the program's command line, whose caller the program's contract
+holds to that promise, which a Bazel action's inputs meet, links and all, and a
+caller that isn't an action meets with directories that it made and keeps, or
+copies; `Plots` says why where it calls the unsafe constructor, as a Rust
+program's `main` does; and `_plots` is private to the API, which a type's code
+may not import or name as an attribute, of `measurement_type` or of a `Result`
+(its purity test, "A type's modules are block code, ...", below, which detects
+mistakes and is no boundary: reflection gets past it, and so does Python that it
+doesn't check, as it gets past the decode extension's `in_place`; the promise
+rests on `serve` being the reader's one caller that says it). What a result
+names wrongly, a name that isn't one directory entry's (refused before anything
+is read), a vector past the plot's, a file of other points or of no bytes, or a
+session that no directory holds or whose directory lacks the plot, is the call's
+error (a `ValueError`), in words that name the session and the file as the
+request gives them and no path of the machine's; what the filesystem fails to
+give, or anything but a regular file where a plot's is, which it refuses before
+it opens it, and again of what it opened, opening without waiting
+(`O_NONBLOCK`), so that a FIFO blocks no program, is an `OSError`, which `Plots`
+keeps, so that the program fails of it, writing no responses, whether the type
+let it go, raised another error on it or swallowed it, as `is_transient` follows
+an error's context as well as its cause. What ngspice read back of Ledare's
+estimate of each finger's stress (`PreparedSession.read_back`) the runner holds
+to the estimate before it decodes and gives an advance or extraction its
+results: a type's program reads neither a PDK's coefficients nor ngspice's raw
+plots, and of the solver's Arrow plots, the vectors that its results name alone.
+An error names files by their paths in the runfiles, as a report's does, and an
+OSError or a MemoryError fails the program, so that a response is the same
+wherever it runs and Bazel caches no fault of a machine. A search's advance
+names the stage that its results are of, from 1, and the program refuses one
+from past the type's `max_stages`, or one that plans a stage past it, naming the
+type, the request and the stages; the runner holds a search to its `max_stages`
+too, apart from the pools' capacity, as a sign-off planner holds a measurement
+to its own and to the stages that a pool allocates
 (ledare/signoff/measure/prepared.rs). The macro makes `name_program`, the
 program, of the type's module, which ends with `program.serve(TheType())`;
 `name_library`, which tests import; `name_py_pb2`; and the description and the
@@ -1964,28 +2033,38 @@ result (`Packed` holds the same, a type's name and its bytes, as a plan's
 `WorkflowState` does).
 
 **The measurement API is the package `ledare/spec/measurements`, self-contained
-and public: its Python uses nothing of Ledare's but generated messages and the
-quantity library, anyone may declare a measurement type, and what isn't the API
-lives below it, Ledare's types in `library` and the framework's code in
-`framework`.** The API's own targets (`:measurements`, `:analysis` and
-`:harness_library`) carry the API, the quantity library (`//ledare/quantity`:
-quantity.py, its extension, the crate, its protos and its registry), generated
+and public: its Python uses nothing of Ledare's but generated messages, the
+quantity library and its own extension of the plots' reader, anyone may declare
+a measurement type, and what isn't the API lives below it, Ledare's types in
+`library` and the framework's code in `framework`.** The API's own targets
+(`:measurements`, `:analysis` and `:harness_library`) carry the API, the
+quantity library (`//ledare/quantity`: quantity.py, its extension, the crate,
+its protos and its registry), the plots' extension (`:plots_extension`, which
+links the API's crate `measurement_plots`, `waveforms_read`, the format's names
+of `waveforms_write` and Ledare's literals, `//ledare:literals_rust`, for its
+words; "A measurement type is a program of its own, ...", above), generated
 messages and numpy, and nothing else of Ledare's, so that the deck compilation
 and the reading of results, which are the framework's, could be ported to Rust
 without touching a type, and an edit of them reruns no type's call; a type's
 author imports the API by the package's own name, and the protocol's messages,
 the harness and the macro keep their labels (the lead's decisions of 2026-11-29:
 "Anyone should be able to declare measurements.";
-proposals/done/measurement_api.md, Decided 7 and 10). A type's program carries
-the API, the type's own code and what its `deps` give it, which its purity test
-holds ("A type's modules are block code, ...", below): of Ledare's, beside the
-API, only the bindings that the macro generates of its parameters' and its
-result's protos, which types may share (OpenLoopResponse's result is
-`:gain_proto`), circuit.proto's generated messages, and the helpers that the
-library's types share (`library/gain.py` and `library/comparator.py`, as
-OpenLoopResponse's program carries `:gain`), never the framework, the simulator,
-the schematic or a PDK (`programs_spec_test`, below). The measurement API and
-test harness (`ledare/spec/measurements`), Ledare's library of types
+proposals/done/measurement_api.md, Decided 7 and 10). The plots' extension is
+the API's, in its package, rather than the framework's decoder's or
+`waveforms_read`'s own binding: a type's program reads a plot that its request
+names, which the framework's decoder, private to the framework and linking the
+runner's crate, may not be in the closure of, and a binding that any Python
+could give a path to would map files that no caller promised to keep. A type's
+program carries the API, the type's own code and what its `deps` give it, which
+its purity test holds ("A type's modules are block code, ...", below): of
+Ledare's, beside the API, only the bindings that the macro generates of its
+parameters' and its result's protos, which types may share (OpenLoopResponse's
+result is `:gain_proto`), circuit.proto's generated messages, and the helpers
+that the library's types share (`library/gain.py` and `library/comparator.py`,
+as OpenLoopResponse's program carries `:gain`), never the framework, the
+simulator but its plots' reader, the schematic or a PDK (`programs_spec_test`
+and `programs_link_test`, below). The measurement API and test harness
+(`ledare/spec/measurements`), Ledare's library of types
 (`ledare/spec/measurements/library`), and the framework's deck compiler, decoder
 and in-process test helpers (`ledare/spec/measurements/framework`) live in three
 packages. Declaring a measurement type is public:
@@ -2013,23 +2092,36 @@ subpackage beneath `ledare/spec/measurements`) enforces that every
 main-repository target in the transitive closure of `:measurements`, `:analysis`
 and `:harness_library` is a `proto_library` or `py_proto_library`, in the exact
 packages `ledare/spec/measurements` or `ledare/quantity` (never a subpackage),
-or one of the explicitly listed build-tooling targets (`//tools/buffa:codegen`,
-`//tools/proto:binary_proto`); beside it, `programs_spec_test`
-(`ledare/spec/measurements/BUILD.bazel`) forbids files owned by named targets
-(`//ledare/spec`, `//ledare/spec:conditions`, `//ledare/pdk`,
-`//ledare/circuit`, `//ledare/schematic`, `//ledare/schematic:parts`, and two
-simulator targets: `//ledare/sim:kernel_lib` and `//ledare/sim:rawfile`) plus
-files under `ledare/schematic/` and `ledare/spec/measurements/framework/` from
-`:measurements` and Ledare's 16 library programs, guarding what the macro and
-the types' BUILD files add so that edits of those targets rerun no type's
-actions. *Rejected:* proto messages alone, the runner giving each parameter in
-its field's unit (it would rewrite the types' 159 `value_in` calls, and leave
-results, and standalone callers that edit a call's parameters, without the
-library's conversions); a forbidden list for the API, a `no_target_test` or
-`no_dependency_test` that names ledare/sim, ledare/schematic and ledare/circuit
-(it lets in any library of Ledare's that it doesn't name); the API's library of
-restricted visibility (anyone may declare a measurement, and visibility bounds
-who uses a target, not what the target uses); the API in a package below,
+or one of the explicitly listed targets: build tooling (`//tools/buffa:codegen`,
+`//tools/proto:binary_proto`) and the crates that the plots' extension links
+(`//ledare/sim/waveforms:reader`, `:writer` and `//ledare:literals_rust`);
+beside it, `programs_spec_test` (`ledare/spec/measurements/BUILD.bazel`) forbids
+files owned by named targets (`//ledare/spec`, `//ledare/spec:conditions`,
+`//ledare/pdk`, `//ledare/circuit`, `//ledare/schematic`,
+`//ledare/schematic:parts`, and two simulator targets: `//ledare/sim:kernel_lib`
+and `//ledare/sim:rawfile`) plus files under `ledare/schematic/` and
+`ledare/spec/measurements/framework/` from `:measurements` and Ledare's 16
+library programs, guarding what the macro and the types' BUILD files add so that
+edits of those targets rerun no type's actions; and `programs_link_test` holds
+what they and the plots' extension link, which no runfiles show, as
+`compile_rust_cell_devices_test` holds the deck compiler's: no target of
+`ledare/spec/measurements/framework`, `ledare/spec/runner` (`spec_runner` and
+its decoder, `spec_decode`) or `ledare/toolbox` (the solver's kernel and the
+deck compiler), nor the crates of the runner's decoder, the deck compiler and
+the solver, or `//ledare/sim:kernel_lib` or `//ledare/sim:raw_plot`, each of
+which a test of the test, `programs_link_found_<part>_test`, shows a fixture to
+reach by its label: the framework's decoder the decoder's crate and `raw_plot`
+through the extension `_decode`, its deck compiler's wrapper `sim_compile`
+through the toolbox's `_compile`, and its sessions the kernel's library and the
+solver's crate through the kernel's program in that library's data. *Rejected:*
+proto messages alone, the runner giving each parameter in its field's unit (it
+would rewrite the types' 159 `value_in` calls, and leave results, and standalone
+callers that edit a call's parameters, without the library's conversions); a
+forbidden list for the API, a `no_target_test` or `no_dependency_test` that
+names ledare/sim, ledare/schematic and ledare/circuit (it lets in any library of
+Ledare's that it doesn't name); the API's library of restricted visibility
+(anyone may declare a measurement, and visibility bounds who uses a target, not
+what the target uses); the API in a package below,
 `ledare/spec/measurements/api`, beside the types (the public API would sit under
 a subdirectory while Ledare's own types held the package's name).
 
@@ -2168,18 +2260,24 @@ ran (concepts.md, "What block code may not do"); the entry point reads the
 requests' file and writes the responses', which no type's code does. A helper
 that reads the environment, in a library of a type's `deps`, or in a
 dependency's `data`, through a filegroup or directly, fails the type's test
-(ledare/spec/measurements/purity_sources_test.py). The check trusts external
-repositories, which are third parties' code, and Ledare's framework, so that a
-block's code must be in the main repository, as every block's is, for its types
-to be checked. It is a detector of mistakes, as the blocks' purity tests are,
-not a sandbox: a framework's helper that a type imports on purpose can still
-read the environment. *Rejected:* each library in a type's `deps` held to a
-purity test of its own (no shared library of the blocks', as `//blocks:process`,
-has one, and a type's test would trust what it can't see); the type's module
-among its block's `srcs`, which the block's purity test checks (Ledare's types
-are no block's, and a block's code would carry its types'); the entry point
-allowed anywhere (a type's code could serve calls, reading and writing files
-through it).
+(ledare/spec/measurements/purity_sources_test.py). It refuses the measurement
+API's reader of plots, `_plots`, as a name that no module may give a type,
+imported from the package or from a module that imports it, as
+`measurement_type` does, and as an attribute, of a module or of a value that
+holds it, as a `Result` does, since it maps in place the files of the
+directories that the program's entry point alone vouches for
+(ledare/lint/purity_test.py). The check trusts external repositories, which are
+third parties' code, and Ledare's framework, so that a block's code must be in
+the main repository, as every block's is, for its types to be checked. It is a
+detector of mistakes, as the blocks' purity tests are, not a sandbox: a
+framework's helper that a type imports on purpose can still read the
+environment. *Rejected:* each library in a type's `deps` held to a purity test
+of its own (no shared library of the blocks', as `//blocks:process`, has one,
+and a type's test would trust what it can't see); the type's module among its
+block's `srcs`, which the block's purity test checks (Ledare's types are no
+block's, and a block's code would carry its types'); the entry point allowed
+anywhere (a type's code could serve calls, reading and writing files through
+it).
 
 **What a type sees of its fixture is a `FixtureView` (`protocol.proto`): the
 testbench's own module's nets, its single ground net, its voltage sources with
@@ -5465,8 +5563,9 @@ refusal of the machine's.** A result missing, of another request, that doesn't
 decode, or that lacks an expected vector, plot prefix or resolvable probe is the
 data's, a refusal (`Unread::Data` of results.rs), in words that name no path of
 a plot, so that a report that records it is the same wherever it is made; a
-plot's file that won't open or map is the machine's. A type's program reads
-neither a PDK's coefficients nor a session's plots ("A measurement type is a
+plot's file that won't open or map is the machine's. A type's program reads no
+PDK's coefficients, and of a session's plots only the vectors that its results
+name, which no request of the runner's does yet ("A measurement type is a
 program of its own, ..."), so both checks and decoding are the runner's; the
 verification views' curves (`ledare/view/spec/curves.rs`) read each analysis's
 plot directly via `results::analysis_plots`. *Rejected:* the read-back held in a

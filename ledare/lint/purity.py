@@ -129,11 +129,19 @@ FORBIDDEN_IMPORTS = {
     ("ledare.pdk.pdk", "load"): "loading PDKs (the framework passes one in)",
 }
 
+# The measurement API's reader of plots (ledare/spec/measurements/
+# plots_extension.rs), which maps in place the files of the directories that
+# its program's entry point alone vouches for: a type that named it could
+# map any file.
+_PLOTS = "the measurement API's reader of plots, which maps files"
+
 # Names that must not be imported from any module, since allowed modules may
 # themselves import them (e.g. `from ledare.spec.conditions import os`).
 FORBIDDEN_IMPORTED_NAMES = {
     "_monte_carlo_conditions": "inline sampling; declare a Monte Carlo population in the spec, monte_carlo(...)",
     "_Simulator": "immediate simulation; declare bench measurements",
+    # By any module that imports it, as measurement_type does.
+    "_plots": _PLOTS,
     "Path": "file I/O",
     "environ": "reading the environment",
     "os": "the operating system",
@@ -150,6 +158,8 @@ FORBIDDEN_IMPORTED_NAMES = {
 FORBIDDEN_ATTRIBUTES = {
     "simulator": "immediate simulation; declare bench measurements",
     "_simulator": "immediate simulation; declare bench measurements",
+    # Of a module that imports it, or of a value that holds it, as a Result.
+    "_plots": _PLOTS,
     "environ": "reading the environment",
     "fromfile": "file I/O",
     "genfromtxt": "file I/O",
