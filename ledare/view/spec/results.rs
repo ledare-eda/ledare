@@ -2585,7 +2585,7 @@ const ABSCISSAE: &[&str] = &[
 
 /// Every field that `message` sets, under `prefix`, as the view shows it:
 /// a figure, a curve, or a table of a repeated message.
-fn flatten(
+pub(crate) fn flatten(
     pool: &Arc<DescriptorPool>,
     message: &DynamicMessage,
     prefix: &str,

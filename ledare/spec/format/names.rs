@@ -134,7 +134,15 @@ pub fn refusal(name: &str, what: &str, key: Key) -> Option<String> {
             }
             Key::Map => "a map's key, a string of no control character, as \"outp\" or \"VDD\"",
         };
-        return Some(format!("{name:?} is no name of {what}: a name is {form}"));
+        // A map's key is a string that the file quotes, written so that it
+        // reads back; a name is bare, whose invisible characters Debug
+        // shows.
+        let shown = if key == Key::Map {
+            crate::print::quote(name)
+        } else {
+            format!("{name:?}")
+        };
+        return Some(format!("{shown} is no name of {what}: a name is {form}"));
     }
     None
 }

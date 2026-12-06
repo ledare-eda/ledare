@@ -325,6 +325,61 @@ mod samples {
     }
 
     #[test]
+    fn a_results_key_is_shown_as_the_spec_reads_it_back() {
+        // A key with an invisible character, which Rust's Debug would
+        // write `\u{200b}`, a form that the spec's reader refuses.
+        let pool = Arc::new(DescriptorPool::new(descriptors()).expect("a pool"));
+        let key = "out\u{200b}";
+        let mut span =
+            DynamicMessage::new_by_name(pool.clone(), "ledare.bench_view_test.ProbeSpan")
+                .expect("a span");
+        span.merge(&message(
+            &pool,
+            "ledare.bench_view_test.ProbeSpan",
+            vec![("low", quantity(&pool, 0.1, "V"))],
+        ))
+        .expect("the span");
+        let mut result =
+            DynamicMessage::new_by_name(pool.clone(), "ledare.bench_view_test.ProbeResult")
+                .expect("a result");
+        let outputs = pool
+            .message(result.message_index())
+            .field_by_name("outputs")
+            .expect("outputs");
+        buffa_descriptor::reflect::ReflectMessageMut::try_set(
+            &mut result,
+            outputs,
+            Field::Map(buffa_descriptor::reflect::MapValue::from_entries(vec![(
+                buffa_descriptor::reflect::MapKey::String(key.to_string()),
+                Field::Message(span),
+            )])),
+        )
+        .expect("the outputs");
+        let mut fields = Vec::new();
+        crate::results::flatten(&pool, &result, "gain", &mut fields);
+        let shown = fields
+            .iter()
+            .find(|f| f.path.ends_with(".low"))
+            .map(|f| f.path.clone())
+            .unwrap_or_else(|| panic!("the low figure: {fields:?}"));
+        let read = spec_format::tree(
+            &Expression {
+                text: shown.clone(),
+                ..Default::default()
+            },
+            true,
+        )
+        .unwrap_or_else(|errors| panic!("{shown} reads: {errors:?}"));
+        let quantity::evaluator::Node::Name(path) = &read.tree.node else {
+            panic!("{shown} is a name");
+        };
+        assert!(
+            path.contains(&spec_format::key_part(key)),
+            "{shown}: {path:?}"
+        );
+    }
+
+    #[test]
     fn the_reports_figures_stand_on_the_samples_axis_only_of_four_forms() {
         // A bare mean and its magnitude stand on the axis; a spread, alone
         // or times a number, stands either side of the samples' mean.
