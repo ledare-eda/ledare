@@ -1691,6 +1691,10 @@ py_test(
     name = "pool_test",
     size = "small",
     srcs = ["pool_test.py"],
+    data = ["//ledare/pdk:answers_tool"],
+    env = {
+        "ANSWERS_TOOL": "$(rlocationpath //ledare/pdk:answers_tool)",
+    },
     python_version = PYTHON_VERSION,
     deps = [
         ":pool",
@@ -1698,7 +1702,6 @@ py_test(
         "//ledare:taken_estimates",
         "//ledare/layout:cells",
         "//ledare/pdk",
-        "//ledare/pdk:answers_tool",
         "//ledare/pdk:testing",
         "//ledare/quantity",
         "//pdks/sky130A:sky130A_estimated_electromigration_at_125c",

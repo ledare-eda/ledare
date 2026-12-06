@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
+import os
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -17,7 +19,6 @@ from python.runfiles import runfiles
 
 from ledare import taken_estimates
 from ledare.layout.tech import Tech, TechError
-from ledare.pdk import answers
 from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import value_in
 from ledare.runfiles import own_path
@@ -80,13 +81,19 @@ class PlannedLimitsTest(unittest.TestCase):
         taken.write_bytes(
             taken_estimates.message(declined, overrides).SerializeToString()
         )
-        answers.main(
+        files = runfiles.Create()
+        assert files is not None
+        tool = files.Rlocation(os.environ["ANSWERS_TOOL"])
+        assert tool is not None, "ANSWERS_TOOL is not in the runfiles"
+        subprocess.run(
             [
+                tool,
                 f"--descriptor={_runfile('sky130A.binpb')}",
                 f"--planned={_runfile(f'sky130A_{_COLUMN}_read.binpb')}",
                 f"--taken-estimates={taken}",
                 f"--out={out}",
-            ]
+            ],
+            check=True,
         )
         return argparse.Namespace(pool_answers=str(out))
 

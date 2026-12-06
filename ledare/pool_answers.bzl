@@ -8,14 +8,15 @@ The pools' planners, their readings' program and the pool checks that don't
 plan the pool read the PDK's descriptor's answers (`DescriptorSignoff`,
 ledare/pdk/pdk.proto) filled first from the estimates that the planning reads
 (`plans = True`), as a block takes them, as a `DescriptorAnswers`
-(ledare/pdk/descriptor_answers.proto). answers.py writes it, its action's
-mnemonic `LedarePoolAnswers`: each block's own (`_planned_answers` in
-ledare/ledare.bzl), compiled from what its extraction's file says that it
-takes of those estimates, and the PDK's own of a block that takes every one,
-which a pool's entry gives as its `figures` (`ledare_pool_answers`). A pool's
-identity hashes the file's bytes (ledare/toolbox/signoff/pools/layout_pool.rs),
-so its encoding, its estimates' order and a block's declines and overrides are
-kept as answers.py writes them.
+(ledare/pdk/descriptor_answers.proto). answers.rs (`//ledare/pdk:answers_tool`)
+writes it, its action's mnemonic `LedarePoolAnswers`: each block's own
+(`_planned_answers` in ledare/ledare.bzl), compiled from what its extraction's
+file says that it takes of those estimates, and the PDK's own of a block that
+takes every one, which a pool's entry gives as its `figures`
+(`ledare_pool_answers`). A pool's identity hashes the file's bytes
+(ledare/toolbox/signoff/pools/layout_pool.rs), so its encoding, its estimates'
+order and a block's declines and overrides are kept byte-identical to what
+answers.py wrote.
 """
 
 load("//ledare:pdk_checks.bzl", "PdkEstimateInfo")

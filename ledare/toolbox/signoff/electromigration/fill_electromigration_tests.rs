@@ -9,9 +9,17 @@
 
 use super::*;
 
-use buffa::Inline;
-use estimate_part_rust_proto::ledare::Firmness;
-use pdk_rust_proto::ledare::ElectromigrationRules;
+use std::path::Path;
+
+use buffa::{EnumValue, Inline};
+use estimate_part_rust_proto::ledare::estimate_part::Fills;
+use estimate_part_rust_proto::ledare::{Basis, Firmness};
+use exceptions_rust_proto::ledare::TakenEstimates;
+use pdk_rust_proto::ledare::electromigration::Answer;
+use pdk_rust_proto::ledare::{
+    CurrentLimit, CurrentLimits, DescriptorSignoff, ElectromigrationRules,
+};
+use quantity_rust_proto::ledare::Quantity;
 
 fn amps(value: f64, unit: &str) -> MessageField<Quantity, Inline<Quantity>> {
     MessageField::some(Quantity {

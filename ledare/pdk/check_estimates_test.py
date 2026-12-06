@@ -435,6 +435,30 @@ class FilledTest(unittest.TestCase):
             [("voltages", "core: nmos", "gate_body")],
         )
 
+    def test_fill_of_keeps_words_and_equality(self) -> None:
+        """A fill read back from its record has the words of the one made,
+        held or not, and is equal to another read back, not to the one made,
+        which holds its estimate's figures too."""
+        made = check_estimates.filled(
+            _answers(), [_estimate("estimated_well_bias", _WELL_BIAS)]
+        )
+        (fill,) = made.fills
+        back = check_estimates.Fill.of(fill.record)
+        again = check_estimates.Fill.of(fill.record)
+        self.assertEqual(back, again)
+        self.assertNotEqual(back, fill)
+        self.assertIsNone(back.estimate)
+        self.assertEqual(
+            back.record.SerializeToString(deterministic=True),
+            fill.record.SerializeToString(deterministic=True),
+        )
+        self.assertEqual(
+            back.words(7).SerializeToString(deterministic=True),
+            fill.words(7).SerializeToString(deterministic=True),
+        )
+        self.assertEqual(back.words(7).held, 7)
+        self.assertEqual(back.record.held, 0)
+
 
 class ElectromigrationTest(unittest.TestCase):
     """The electromigration limits, filled by columns and layers: a column

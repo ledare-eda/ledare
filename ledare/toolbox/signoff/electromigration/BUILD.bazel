@@ -40,16 +40,9 @@ rust_binary(
     edition = RUST_EDITION,
     visibility = ["//visibility:public"],
     deps = [
-        "//ledare:build_decode_rust",
-        "//ledare:exceptions_rust_proto",
-        "//ledare:python_format_rust",
-        "//ledare/pdk:descriptor_answers_rust_proto",
         "//ledare/pdk:estimate_part_rust_proto",
-        "//ledare/pdk:estimated_figure_rust_proto",
-        "//ledare/pdk:estimates_rust",
         "//ledare/pdk:pdk_rust_proto",
-        "//ledare/quantity:quantity_rust",
-        "//ledare/quantity:quantity_rust_proto",
+        "//ledare/pdk:planned_estimates_rust",
         "//ledare/signoff/command",
         "//ledare/signoff/electromigration:electromigration_config_rust_proto",
         "@crates//:buffa",
@@ -62,11 +55,15 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":fill_electromigration",
     edition = RUST_EDITION,
+    deps = [
+        "//ledare:exceptions_rust_proto",
+        "//ledare/quantity:quantity_rust_proto",
+    ],
 )
 
-# Holds the Rust `fill_electromigration` binary to answers.py, which wrote
-# each block's `electromigration` answers file before 2.16, of both PDKs'
-# limits and estimates as a block takes them, and in its refusals' words.
+# Holds the Rust `fill_electromigration` binary to Python's
+# `planned_estimates.take` and `check_estimates.filled`, of both PDKs' limits
+# and estimates as a block takes them, and in its refusals' words.
 py_test(
     name = "fill_electromigration_parity_test",
     size = "small",
@@ -92,10 +89,11 @@ py_test(
     python_version = PYTHON_VERSION,
     deps = [
         "//ledare:taken_estimates",
-        "//ledare/pdk:answers_tool",
-        "//ledare/pdk:descriptor_answers_py_pb2",
+        "//ledare/pdk:descriptor_answers",
         "//ledare/pdk:estimate_part_py_pb2",
+        "//ledare/pdk:estimates",
         "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:planned_estimates",
         "//ledare/quantity:quantity_py_pb2",
         "//ledare/signoff/electromigration:electromigration_config_py_pb2",
         "@rules_python//python/runfiles",
