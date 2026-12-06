@@ -22,7 +22,7 @@ fn an_image_refuses_its_arguments_in_its_words() {
         (
             "image(\"i\", [], kind = \"mirror_x\", attach = {}, about = (inp, inn))",
             "`things` holds none: a list of things that the image copies: nodes, segments, \
-             accesses and collectors",
+             accesses, reaches and collectors",
         ),
         (
             "image(\"i\", [stub], kind = \"turn\", attach = {}, about = (inp, inn))",
@@ -47,7 +47,7 @@ fn an_image_refuses_its_arguments_in_its_words() {
             "image(\"i\", [bound(\"pair\")], kind = \"mirror_x\", attach = {}, about = (inp, \
              inn))",
             "`things` holds the bound `row.pair`: a list of things that the image copies: \
-             nodes, segments, accesses and collectors, and a row's bound is the rows', which \
+             nodes, segments, accesses, reaches and collectors, and a row's bound is the rows', which \
              stays where they place it",
         ),
         (
@@ -60,7 +60,7 @@ fn an_image_refuses_its_arguments_in_its_words() {
             "i = image(\"i\", [stub], kind = \"mirror_x\", attach = {}, about = (inp, inn))\n\
              image(\"j\", [i], kind = \"mirror_y\", attach = {}, about = (inp, inn))",
             "`things` holds the image `i`: a list of things that the image copies: nodes, \
-             segments, accesses and collectors, and an image's copies are its `counterpart`s",
+             segments, accesses, reaches and collectors, and an image's copies are its `counterpart`s",
         ),
         (
             "junction(\"i.a\", layer = \"m3\")\n\

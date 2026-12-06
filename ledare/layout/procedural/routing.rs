@@ -19,6 +19,9 @@
 //! - `segment`: `Design.wire`, one straight segment between two points.
 //! - `access` and `collect`: `Design.access` and `Design.collect`, named as
 //!   they name their parts.
+//! - `reach`: a terminal's escape to a turn and a piece along the track to
+//!   the via that another terminal's access lands on, a joint of the two
+//!   (graph.proto's `Junction.joint`), named as an access names its parts.
 //! - `image`, images.rs': `Design.transform`, the image of a list of things
 //!   under a transform, each of their terminals attached to its image.
 //! - `export`, `left_of` and `above`: a port's pin, a cell's pin passed
@@ -60,8 +63,8 @@ use crate::host::Layout;
 use crate::recorder::{Declared, Placed};
 use crate::stating::state_cuts;
 use crate::things::{
-    Access, Area, Axis, Collector, Edge, Kind, On, Routing, Segment, Terminal, Thing, Via, Way,
-    origin,
+    Access, Area, Axis, Collector, Edge, Kind, On, Reach, Routing, Segment, Terminal, Thing, Via,
+    Way, origin,
 };
 use crate::words::{int_of, layout_call};
 
@@ -909,10 +912,16 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
             Some(value) => bool_of(&call, "reaching", value)?,
         };
         let what = format!("the junction `{name}` on {layer}");
-        let thing =
-            recorder
-                .routing
-                .make(name, &call.place, what, Kind::Junction { layer, reaching });
+        let thing = recorder.routing.make(
+            name,
+            &call.place,
+            what,
+            Kind::Junction {
+                layer,
+                reaching,
+                joint: false,
+            },
+        );
         recorder.routing.write(std::slice::from_ref(&thing));
         drop(recorder);
         Ok(handle(&thing, eval.heap()))
@@ -1387,6 +1396,177 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
             (thing, given.is_none().then_some(landing))
         };
         state_cuts(&call, landing.as_slice())?;
+        Ok(handle(&thing, eval.heap()))
+    }
+
+    /// A reach named `name` of `terminal` onto `landing`, the via that
+    /// another terminal's access lands on, which faces it from another row
+    /// (graph.proto's `Junction.joint`): its escape on the terminal's metal
+    /// leaving it on `side` to its turn, a junction marked as a joint's, and
+    /// the piece from the turn along the track to the via, which runs
+    /// towards the other terminal, as the rows place the two: `turn`,
+    /// `<name>.turn`, `escape`, `<name>.escape`, and `piece`,
+    /// `<name>.piece`. The lowering draws the two escapes' ends, the piece
+    /// and the via's pad as one conductor, as Stick's expansion will join
+    /// two rows' joins too far apart across for one via and too near for
+    /// two.
+    fn reach<'v>(
+        #[starlark(require = pos)] name: Value<'v>,
+        #[starlark(require = pos)] terminal: Value<'v>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        let call = layout_call(eval, "reach")?;
+        let keywords = Keywords::new(kwargs);
+        known_keywords(&call, "reach", &keywords, &["landing", "side"])?;
+        let layout = Layout::of(call.host);
+        let thing = {
+            let mut recorder = layout.recorder.borrow_mut();
+            let name = new_name(&call, &recorder.routing, name, "reach")?;
+            let terminal = terminal_of(&call, "terminal", terminal)?;
+            let Kind::Terminal(at) = &terminal.kind else {
+                return Err(fault(&call, "a terminal's handle holds no terminal"));
+            };
+            if let Some(words) =
+                crate::feet::at_foot(&recorder.rows, "reach", &terminal.name, &at.source)
+            {
+                return Err(call.fail(words));
+            }
+            let native = at.layer.clone();
+            let landing = thing_among(
+                &call,
+                "landing",
+                required(&call, "reach", &keywords, "landing")?,
+                &["via"],
+                "a via, another terminal's access's `landing`, that the reach's piece ends at",
+            )?;
+            let Kind::Via(v) = &landing.kind else {
+                return Err(fault(&call, "a via's handle holds no via"));
+            };
+            if v.bottom != native {
+                return Err(call.fail(format!(
+                    "`landing` is the via `{}`, {} to {}, and the terminal `{}` is on {native}: a \
+                     reach's escape and piece run on its terminal's metal to its landing, a via \
+                     from that metal",
+                    landing.name, v.bottom, v.top, terminal.name
+                )));
+            }
+            if v.at.is_some() || v.on.is_some() {
+                return Err(call.fail(format!(
+                    "`landing` is the via `{}`, which stands at a node or on a track: a reach \
+                     lands on an access's own via, at its terminal's escape's end",
+                    landing.name
+                )));
+            }
+            let side = way_of(
+                &call,
+                "side",
+                required(&call, "reach", &keywords, "side")?,
+                &[Way::Up, Way::Down],
+                SIDES,
+            )?;
+            let parts = ["turn", "escape", "piece"].map(|part| format!("{name}.{part}"));
+            for (part, word) in parts.iter().zip(["turn", "escape", "piece"]) {
+                free(
+                    &call,
+                    &recorder.routing,
+                    part,
+                    &format!(", the reach `{name}`'s {word},"),
+                )?;
+            }
+            let kept = crate::landings::check_reach(
+                &call,
+                &recorder.routing,
+                recorder.placed.as_ref(),
+                (&name, &terminal, side),
+                &landing,
+            )?;
+            // Along the track towards the other terminal, by the middles of
+            // the two windows as the rows place them.
+            let Kind::Terminal(other) = &kept.kind else {
+                return Err(fault(&call, "an access's terminal holds no terminal"));
+            };
+            let middle = |r: &Rect| i128::from(r.x0) + i128::from(r.x1);
+            let way = match middle(&other.rect).cmp(&middle(&at.rect)) {
+                std::cmp::Ordering::Greater => Way::Right,
+                std::cmp::Ordering::Less => Way::Left,
+                std::cmp::Ordering::Equal => {
+                    return Err(call.fail(format!(
+                        "the windows of `{}` and `{}` stand at one x, so the reach `{name}` has no \
+                         way along the track: two terminals whose windows overlap share their via \
+                         by `access(..., landing = ...)`",
+                        terminal.name, kept.name
+                    )));
+                }
+            };
+            let [turn, escape, piece] = parts;
+            let routing = &mut recorder.routing;
+            let turn = routing.make(
+                turn.clone(),
+                &call.place,
+                format!(
+                    "the junction `{turn}` on {native}, the turn of the reach `{name}`, whose \
+                     region joins its escape, its piece and the via's pad"
+                ),
+                Kind::Junction {
+                    layer: native.clone(),
+                    reaching: false,
+                    joint: true,
+                },
+            );
+            let escape = routing.make(
+                escape.clone(),
+                &call.place,
+                format!("the segment `{escape}`, the escape of the reach `{name}`"),
+                Kind::Segment(Segment {
+                    layer: native.clone(),
+                    start: terminal.clone(),
+                    end: turn.clone(),
+                    way: side,
+                    width: 0,
+                    continues: false,
+                }),
+            );
+            let piece = routing.make(
+                piece.clone(),
+                &call.place,
+                format!(
+                    "the segment `{piece}`, the piece of the reach `{name}` along the track to \
+                     the via `{}`",
+                    landing.name
+                ),
+                Kind::Segment(Segment {
+                    layer: native.clone(),
+                    start: turn.clone(),
+                    end: landing.clone(),
+                    way,
+                    width: 0,
+                    continues: false,
+                }),
+            );
+            let what = format!(
+                "the reach `{name}` of `{}`, {} and {} to the via `{}`",
+                terminal.name,
+                side.word(),
+                way.word(),
+                landing.name
+            );
+            let thing = routing.make(
+                name,
+                &call.place,
+                what,
+                Kind::Reach(Reach {
+                    terminal,
+                    landing,
+                    turn,
+                    escape,
+                    piece,
+                    side,
+                }),
+            );
+            routing.write(std::slice::from_ref(&thing));
+            thing
+        };
         Ok(handle(&thing, eval.heap()))
     }
 

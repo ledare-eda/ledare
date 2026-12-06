@@ -41,6 +41,13 @@ fn decodes_every_kind_of_node() {
         panic!("the third node is not a pin");
     };
     assert_eq!(c.native_area.as_known(), Some(pin::NativeArea::AUTO));
+    let (Some(node::Kind::Junction(turn)), Some(node::Kind::Junction(far))) =
+        (&graph.nodes[3].kind, &graph.nodes[4].kind)
+    else {
+        panic!("the fourth and fifth nodes are not junctions");
+    };
+    assert_eq!((turn.joint, turn.reaching), (true, false));
+    assert_eq!((far.joint, far.reaching), (false, true));
     let Some(node::Kind::Via(w)) = &graph.nodes[6].kind else {
         panic!("the seventh node is not a via");
     };

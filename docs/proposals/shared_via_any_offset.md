@@ -6,7 +6,9 @@ SPDX-License-Identifier: Apache-2.0
 # Proposal: two rows' joins on one wire share a via at any offset
 
 Status: proposed on 2026-12-06, and its two choices [decided](#decided) by the
-user on that day. Nothing is built. Steps 1 to 4 move no layout that draws
+user on that day; on that day the user also decided which construction
+[the lowering](#the-lowering) takes, the turn's graph drawn as one region, which
+step 2 builds. Step 1 is built (#247). Steps 1 to 4 move no layout that draws
 today; step 5 does. The figures are of main `11413a0ae`, from probes run by hand
 through the lowering's end-to-end fixtures
 ([What was measured](#what-was-measured)).
@@ -398,9 +400,12 @@ constructions could do it, and step 2 chooses among them by prototypes.
   joined through others as one conductor would let real notches through, so the
   rule has to be of this joint.
 - **The turn's graph, drawn as one region.** The same graph, and the lowering
-  draws the joint, the pad on the escapes' metal, the piece and the escapes'
-  ends, as one bounded piece of metal that covers them. What an access is
-  doesn't change, and no rule of spacing is relaxed between shapes that the
+  draws one shape more, a region on the escapes' metal, whose edges are the
+  reaching escape's outer edge and the far edge of the via's pad along the
+  track, and the pad's edge on the reaching escape's side and the escape's end
+  across it, and takes the joint's members and the region as one conductor,
+  whose gaps the fills and the proof read as any one conductor's. What an access
+  is doesn't change, and no rule of spacing is relaxed between shapes that the
   graph joins elsewhere.
 - **A pad that reaches.** The shared via's pad on the escapes' metal is drawn
   out along the track until it covers the reaching join's escape, and that join
@@ -630,8 +635,11 @@ By the user, on 2026-12-06.
   devices stand one above the other would get it on one of them alone. The
   proposal takes gate straps of matched devices as it takes others; whether any
   matched group should be kept from it is the same designer's question.
-- **Which construction the lowering takes** ([The lowering](#the-lowering)),
-  which step 2's prototypes decide.
+- **Which construction the lowering takes** ([The lowering](#the-lowering)):
+  decided by the user on 2026-12-06 from step 2's prototypes: the turn's graph
+  drawn as one region, sized as prototyped and owned by the turn. Step 2 builds
+  it, with the reasons and the rejected constructions in the routing decision "A
+  joint of two rows' joins on one via is drawn as one region, ...".
 - **Wider windows and taller stacks.** For a window wider than an escape the
   expansion can reckon a range, but the lowering refuses a native access whose
   window, shrunk by its escape's end pad, leaves more than one place across

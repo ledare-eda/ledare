@@ -69,6 +69,18 @@ message Junction {
   // The end of one segment at nothing, which only its counterparts under
   // the correspondences hold.
   bool reaching = 3;
+  // The turn of a joint: one row's join reaching another row's via along
+  // the track on its escape's metal, its escape turned at the junction
+  // into a piece that runs to the via (graph.py's `Junction.joint`). The
+  // junction ends two segments: a vertical escape from a native pin, and a
+  // horizontal piece to a via whose bottom is the junction's layer, which a
+  // vertical escape from another native pin reaches the other way. The
+  // lowering refuses a joint of any other shape, and takes the escapes, the
+  // piece and the via's pad on that layer as one conductor with one more
+  // shape, a region that the junction owns, between the reaching escape's
+  // outer edge and the pad's far edge along the track and between the pad's
+  // edge on the escape's side and the escape's end across it.
+  bool joint = 4;
 }
 
 // A via between two layers.

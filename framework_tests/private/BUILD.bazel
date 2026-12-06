@@ -10,7 +10,7 @@ load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:layout_check_test.bzl", "check_arguments_test", "layout_action_test")
-load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "pool_checks_listing", "rules_for_tests")
+load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "ledare_exceptions", "pool_checks_listing", "rules_for_tests")
 load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ledare:spec_check_test.bzl", "spec_runner_answers_test")
@@ -1471,6 +1471,95 @@ py_test(
         "@rules_python//python/runfiles",
     ],
 )
+
+# The parameters of gates_reached, below.
+proto_library(
+    name = "gates_reached_proto",
+    srcs = ["gates_reached.proto"],
+    deps = [
+        "//ledare:parameters_proto",
+        "//ledare:units_proto",
+    ],
+)
+
+py_proto_library(
+    name = "gates_reached_py_pb2",
+    deps = [":gates_reached_proto"],
+)
+
+# Ledare's specimen of a joint (graph.proto's `Junction.joint`; lowering.md,
+# "The graph's things"): two inverters side by side, each of a 4-finger PMOS
+# over a 2-finger NMOS, as a latch's output stages, whose two gate straps
+# stand apart across, drawn by a script of its own (gates_reached.stk.star)
+# that joins each inverter's on the NMOS's via by `reach`, its gate's column
+# outwards of both. The rows are centred, so that each PMOS's strap stands
+# two of its fingers' pitches from the cell's middle and each NMOS's one of
+# its own: an NMOS longer than its PMOS brings its strap nearer the PMOS's.
+# Measured on the placed rows: the straps stand 300 nm apart on gf180mcuD and
+# 150 nm on sky130A in `gates_reached`, a short piece, and 500 nm and 380 nm
+# in `gates_reached_long`, a long one, each under what two vias need (520 nm
+# unmarked on gf180mcuD, 400 nm on sky130A). `gates_reached_marked` and
+# `gates_reached_long_marked` state the outputs resistance-critical, so that
+# every device's cuts, the gate straps' among them, and the joints' vias are
+# drawn as a matched device's. Four blocks of one schematic and script, as a
+# block with no spec has no variants. No spec: its layout's checks are its
+# evidence, `finish`, DRC, LVS and the matched cuts' check among its
+# sign-off, on both PDKs (proposals/shared_via_any_offset.md, step 2). Its
+# checks' tests are the macro's, of its sizes: each reads the build's
+# outputs, under 2 s (2026-12-06), as the layout, DRC and LVS are build
+# actions.
+_GATES_REACHED = {
+    "gf180mcuD": {
+        "ln": {"um": 0.78},
+        "lp": {"um": 0.28},
+        "wn": {"um": 2.0},
+        "wp": {"um": 4.0},
+    },
+    "sky130A": {
+        "ln": {"um": 0.43},
+        "lp": {"um": 0.15},
+        "wn": {"um": 2.0},
+        "wp": {"um": 4.0},
+    },
+}
+
+# The NMOS's lengths of the long piece.
+_GATES_REACHED_LONG = {
+    "gf180mcuD": {"ln": {"um": 0.58}},
+    "sky130A": {"ln": {"um": 0.2}},
+}
+
+ledare_exceptions(
+    name = "gates_reached_exceptions",
+    src = "gates_reached_exceptions.txtpb",
+    targets = [
+        ":gates_reached",
+        ":gates_reached_long",
+        ":gates_reached_marked",
+        ":gates_reached_long_marked",
+    ],
+)
+
+[
+    fixture_block(
+        name = name,
+        exceptions = ":gates_reached_exceptions",
+        layout = "gates_reached.stk.star",
+        parameters = {
+            pdk: values | (_GATES_REACHED_LONG[pdk] if long else {}) | {"marked": marked}
+            for pdk, values in _GATES_REACHED.items()
+        },
+        parameters_message = "framework_tests.gates_reached.GatesReachedParameters",
+        schematic = "gates_reached.schi.star",
+        deps = [":gates_reached_py_pb2"],
+    )
+    for name, long, marked in (
+        ("gates_reached", False, False),
+        ("gates_reached_long", True, False),
+        ("gates_reached_marked", False, True),
+        ("gates_reached_long_marked", True, True),
+    )
+]
 
 # The StrongARM, which draws from its own stick diagram: the counterparts
 # on Stick of what its pictures' test held (strongarm_stick_test.py), each
