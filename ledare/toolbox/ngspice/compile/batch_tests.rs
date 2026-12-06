@@ -461,7 +461,7 @@ fn vccs_dev(name: &str, p: &str, n: &str, cp: &str, cn: &str, siemens: f64) -> D
     }
 }
 
-/// Builds a fixture holding `Device.switch` (`B` + `E#control`), `Vcvs` (`E`),
+/// Builds a fixture holding `Device.switch` (`B`, `R#control`, `G#control`), `Vcvs` (`E`),
 /// and `Vccs` (`G`) both at top level and inside `DUT` beside MOSFETs.
 fn switch_controlled_sources_fixture(pdk: RealPdk) -> Fixture {
     let dut = Module {
@@ -1591,6 +1591,29 @@ fn map_netlist_device_cards<'a>(
     }
 
     let mut cursor = 0usize;
+    // Each switch's control's resistor `R<name>#control`, then each one's
+    // source `G<name>#control`, in the devices' order, before every other
+    // card of the module.
+    let switches: Vec<&Device> = devs
+        .iter()
+        .copied()
+        .filter(|d| matches!(d.kind, Some(device::Kind::Switch(_))))
+        .collect();
+    for letter in ['R', 'G'] {
+        for sw in &switches {
+            let expected = format!("{letter}{}#control", sw.name);
+            let card = scope.cards.get(cursor).unwrap_or_else(|| {
+                panic!("in {}: missing switch control card {expected}", module.name)
+            });
+            cursor += 1;
+            assert!(
+                card.name.eq_ignore_ascii_case(&expected),
+                "in {}: expected switch control card {expected}, found {}",
+                module.name,
+                card.name
+            );
+        }
+    }
     for inst in &insts {
         let card = scope
             .cards
@@ -1679,22 +1702,8 @@ fn map_netlist_device_cards<'a>(
             }
             by_dev.insert(dev.name.as_str(), dev_cards);
         } else if matches!(dev.kind, Some(device::Kind::Switch(_))) {
-            // A switch lowers to two cards: first its auxiliary control VCVS
-            // `E<name>#control`, then its behavioural current source `B<name>`.
-            let ctrl_card = scope.cards.get(cursor).unwrap_or_else(|| {
-                panic!(
-                    "in {}: missing switch control card E{}#control",
-                    module.name, dev.name
-                )
-            });
-            cursor += 1;
-            let expected_ctrl = format!("E{}#control", dev.name);
-            assert!(
-                ctrl_card.name.eq_ignore_ascii_case(&expected_ctrl),
-                "in {}: expected switch control card {expected_ctrl}, found {}",
-                module.name,
-                ctrl_card.name
-            );
+            // A switch's own card, its behavioural current source `B<name>`,
+            // in its place; its control's cards come first (above).
             let sw_card = scope
                 .cards
                 .get(cursor)
@@ -5509,7 +5518,7 @@ fn end_to_end_pinned_ngspice_with_ngspice_convert_zero_unmapped_zero_unlisted() 
 
     // Fixture with top-level net `onoise_total`, subcircuit net `DUT.onoise_total`,
     // MOSFET, subcircuit resistor (with behavioral `brb`), primitive diode `D1`,
-    // inductor, voltage/current sources, switches (`B` + `E#control`), VCVS (`E`),
+    // inductor, voltage/current sources, switches (`B`, `R#control`, `G#control`), VCVS (`E`),
     // and VCCS (`G`) both at top level and inside `DUT`!
     let dut = Module {
         name: "synth_dut".to_string(),
@@ -6084,9 +6093,9 @@ fn end_to_end_pinned_ngspice_with_ngspice_convert_zero_unmapped_zero_unlisted() 
                         if is_all_roles {
                             for (card, expected_kind) in [
                                 (&["S1"][..], "ASRC"),
-                                (&["ES1#control"][..], "VCVS"),
+                                (&["GS1#control"][..], "VCCS"),
                                 (&["DUT", "SW1"][..], "ASRC"),
-                                (&["DUT", "ESW1#control"][..], "VCVS"),
+                                (&["DUT", "GSW1#control"][..], "VCCS"),
                                 (&["EAMP"][..], "VCVS"),
                                 (&["DUT", "E1"][..], "VCVS"),
                                 (&["GGM"][..], "VCCS"),
@@ -7630,7 +7639,7 @@ fn equivalence_switch_vcvs_vccs_both_pdks_with_savecurrents_and_bindings() {
 
         // Check `savecurrents_bsim4` tables on the `Tran` (`Kept`) session:
         // `b` and `g` cards emit `saved_i`, `e` cards emit none, and every
-        // switch (`B`, `E#control`), VCVS (`E`), and VCCS (`G`) is listed as
+        // switch (`B`, `G#control`), VCVS (`E`), and VCCS (`G`) is listed as
         // class `other`.
         let tran_member = &snap.compiled.members[snap.compiled.simulations[2].member as usize];
         let tran_req = &snap.requests[SET_ORDINARY][&tran_member.session];
@@ -7671,9 +7680,9 @@ fn equivalence_switch_vcvs_vccs_both_pdks_with_savecurrents_and_bindings() {
         );
         for (ngspice_dev, expected_card) in [
             ("bs1", &["S1"][..]),
-            ("es1#control", &["ES1#control"][..]),
+            ("gs1#control", &["GS1#control"][..]),
             ("b.xdut.bsw1", &["DUT", "SW1"][..]),
-            ("e.xdut.esw1#control", &["DUT", "ESW1#control"][..]),
+            ("g.xdut.gsw1#control", &["DUT", "GSW1#control"][..]),
             ("eeamp", &["EAMP"][..]),
             ("e.xdut.ee1", &["DUT", "E1"][..]),
             ("gggm", &["GGM"][..]),

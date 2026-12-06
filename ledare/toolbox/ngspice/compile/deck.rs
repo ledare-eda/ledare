@@ -897,7 +897,31 @@ pub fn least_reltol(analyses: &[Analysis], gradient: bool) -> f64 {
         .fold(f64::INFINITY, f64::min)
 }
 
-/// Control lines for a seed's operating-point capture.
+/// `write`, a control line that writes a plot with `all`, alone, or between
+/// `set plainwrite` and `unset plainwrite` where `plain`, of a deck that holds
+/// a switch (spice_writer.rs, `has_switch`): ngspice's `write <file> all`
+/// writes a plot of one vector, as a deck whose every pin is its ground saves
+/// of the switch's control's node alone, with a copy of it named `all` beside
+/// it, which no net is, where a net named `all` may be; `plainwrite` writes a
+/// plot's vectors as they are, and a plot of more than one vector to the same
+/// bytes. It is unset after the write, as ngspice keeps it for the requests
+/// after it in a session, and a deck of no switch writes as it did
+/// (ledare/toolbox/ngspice/docs/decisions.md, "A switch is a behavioural
+/// current source of its law, ...").
+pub fn plotted(write: String, plain: bool) -> Vec<String> {
+    if plain {
+        vec![
+            "set plainwrite".to_string(),
+            write,
+            "unset plainwrite".to_string(),
+        ]
+    } else {
+        vec![write]
+    }
+}
+
+/// Control lines for a seed's operating-point capture, its plot written
+/// plainly where `plain` ([`plotted`]).
 pub fn captured(
     last: &Analysis,
     gradient: bool,
@@ -905,6 +929,7 @@ pub fn captured(
     save_lines: &[String],
     point: &str,
     listed: &str,
+    plain: bool,
 ) -> Vec<String> {
     let (mut options, mut restore): (Vec<&str>, Vec<&str>) = match last {
         Analysis::Op | Analysis::Dc { .. } => (
@@ -937,7 +962,7 @@ pub fn captured(
     lines.push(format!("op >& {CAPTURE_LOG}"));
     lines.extend(restore.into_iter().map(str::to_string));
     lines.push("if $sim_status = 0".to_string());
-    lines.push("write $ledare_point all".to_string());
+    lines.extend(plotted("write $ledare_point all".to_string(), plain));
     lines.push("set show_exact".to_string());
     lines.push(format!("show {LISTED} > $ledare_listed"));
     lines.push("unset show_exact".to_string());
@@ -1031,6 +1056,7 @@ pub fn emit_deck(
         &fixture.testbench,
         least_reltol(analyses, sim.gradient.is_some()),
     )?;
+    let plain = spice_writer::has_switch(&fixture.testbench);
 
     let is_shared = shares(analyses);
     let reading = readback_for(pdk, read_back)?;
@@ -1246,14 +1272,20 @@ pub fn emit_deck(
                 command = converged(&command)?;
             }
             lines.push(command);
-            lines.push(format!(
-                "write {} all",
-                join_posix(directory, &format!("{seed}_{index}.raw")),
+            lines.extend(plotted(
+                format!(
+                    "write {} all",
+                    join_posix(directory, &format!("{seed}_{index}.raw")),
+                ),
+                plain,
             ));
             if matches!(analysis, Analysis::Noise { .. }) {
                 let totals = format!("{seed}_{index}_noise.raw");
                 lines.push("setplot next".to_string());
-                lines.push(format!("write {} all", join_posix(directory, &totals)));
+                lines.extend(plotted(
+                    format!("write {} all", join_posix(directory, &totals)),
+                    plain,
+                ));
                 captured_outputs.push(Output {
                     name: totals,
                     plot_prefix: NOISE_TOTALS.to_string(),
@@ -1272,6 +1304,7 @@ pub fn emit_deck(
             &save_lines,
             &join_posix(directory, &point),
             &join_posix(directory, &listed),
+            plain,
         ));
         captured_outputs.push(Output {
             name: point,

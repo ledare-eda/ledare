@@ -606,13 +606,13 @@ fn the_pinned_ngspice_saves_no_vector_that_the_resolver_cant_name() {
     .expect("the library");
     let deck = format!(
         "* ledare testbench synthetic\n.include \"{}\"\n\
-         .subckt blk a y vdd vss\nXM1 y a vss vss ncell\nMM2 y a vdd vdd pmod w=2u l=1u\n\
+         .subckt blk a y vdd vss\nRSW#control SW#control 0 1.0 noisy=0\n\
+         GSW#control 0 SW#control a vss 1.0\nXM1 y a vss vss ncell\nMM2 y a vdd vdd pmod w=2u l=1u\n\
          XR1 y vss rcell\nRload y mid 10k\nRmid mid vss 1k\nCload y vss 1p\nDclamp vss y dmod\n\
-         ESW#control SW#control 0 a vss 1.0\n\
          BSW y sw_mid I = v(y,sw_mid) * exp(-27.631021116 + (27.631021116 - 6.907755279) * min(max(0.5 + (v(SW#control) - 0.5) / 0.1, 0), 1) * min(max(0.5 + (v(SW#control) - 0.5) / 0.1, 0), 1) * (3 - 2 * min(max(0.5 + (v(SW#control) - 0.5) / 0.1, 0), 1)))\n\
          Rsw_mid sw_mid vss 1k\n.ends blk\n\
+         RS1#control S1#control 0 1.0 noisy=0\nGS1#control 0 S1#control in 0 1.0\n\
          XDUT in out vdd 0 blk\nCCL out 0 1p\nRRL out 0 100k\nLL1 out l1 1n\nRL1 l1 0 1k\n\
-         ES1#control S1#control 0 in 0 1.0\n\
          BS1 out sw_out I = v(out,sw_out) * exp(-27.631021116 + (27.631021116 - 6.907755279) * min(max(0.5 + (v(S1#control) - 0.5) / 0.1, 0), 1) * min(max(0.5 + (v(S1#control) - 0.5) / 0.1, 0), 1) * (3 - 2 * min(max(0.5 + (v(S1#control) - 0.5) / 0.1, 0), 1)))\n\
          RSW sw_out 0 1k\n\
          EAMP e1 0 in 0 1\nRE1 e1 0 1k\nGGM g1 0 in 0 1m\nRG1 g1 0 1k\n\
@@ -691,13 +691,14 @@ fn the_pinned_ngspice_saves_no_vector_that_the_resolver_cant_name() {
             "{quantity} {path:?}: {found:?}"
         );
     }
-    // Switch (`B`), its control (`E...#control`), VCVS (`E`), and VCCS (`G`)
-    // resolve as class `other`, with `#control` kept whole by the card rule.
+    // Switch (`B`), its control's source (`G...#control`), VCVS (`E`), and
+    // VCCS (`G`) resolve as class `other`, with `#control` kept whole by the
+    // card rule.
     for (ngspice_dev, expected_card) in [
         ("bs1", &["S1"][..]),
-        ("es1#control", &["ES1#control"][..]),
+        ("gs1#control", &["GS1#control"][..]),
         ("b.xdut.bsw", &["DUT", "SW"][..]),
-        ("e.xdut.esw#control", &["DUT", "ESW#control"][..]),
+        ("g.xdut.gsw#control", &["DUT", "GSW#control"][..]),
         ("eamp", &["AMP"][..]),
         ("ggm", &["GM"][..]),
     ] {
@@ -710,14 +711,16 @@ fn the_pinned_ngspice_saves_no_vector_that_the_resolver_cant_name() {
             }
         );
     }
-    // Run a bare-`save` ground-only switch deck through pinned ngspice to
-    // verify ngspice actually emits `v(s1#control)` and `i(es1#control)` under
-    // a bare `save` and that `Deck::vector` resolves every emitted vector.
+    // Run a bare-`save` ground-only switch deck through pinned ngspice, its
+    // plot written plainly as deck.rs's `plotted` writes a switch's deck's, to
+    // verify ngspice emits `v(s1#control)` alone under a bare `save`, with no
+    // `v(all)` beside it, and that `Deck::vector` resolves it.
     let bare_save_deck = format!(
         "* ledare testbench bare_save_switch\n\
-         ES1#control S1#control 0 0 0 1.0\n\
+         RS1#control S1#control 0 1.0 noisy=0\nGS1#control 0 S1#control 0 0 1.0\n\
          BS1 0 0 I = v(0,0) * exp(-27.631021116 + (27.631021116 - 6.907755279) * min(max(0.5 + (v(S1#control) - 0.5) / 0.1, 0), 1) * min(max(0.5 + (v(S1#control) - 0.5) / 0.1, 0), 1) * (3 - 2 * min(max(0.5 + (v(S1#control) - 0.5) / 0.1, 0), 1)))\n\
-         .control\nset filetype=ascii\nsave \nop\nwrite {dir}/bare_op.raw all\n.endc\n.end\n",
+         .control\nset filetype=ascii\nsave \nop\nset plainwrite\nwrite {dir}/bare_op.raw all\n\
+         unset plainwrite\n.endc\n.end\n",
         dir = directory.display(),
     );
     std::fs::write(directory.join("bare_save.cir"), &bare_save_deck).expect("bare_save deck");
@@ -740,7 +743,7 @@ fn the_pinned_ngspice_saves_no_vector_that_the_resolver_cant_name() {
     assert_eq!(bare_plots.len(), 1);
     let mut bare_raw_names = bare_plots[0].1.clone();
     bare_raw_names.sort();
-    assert_eq!(bare_raw_names, vec!["i(es1#control)", "v(s1#control)"]);
+    assert_eq!(bare_raw_names, vec!["v(s1#control)"]);
     let bare_resolved: BTreeSet<Identity> = bare_plots[0]
         .1
         .iter()
@@ -753,10 +756,7 @@ fn the_pinned_ngspice_saves_no_vector_that_the_resolver_cant_name() {
         .collect();
     assert_eq!(
         bare_resolved,
-        BTreeSet::from([
-            identity("voltage", &["S1#control"]),
-            identity("current", &["ES1#control"]),
-        ])
+        BTreeSet::from([identity("voltage", &["S1#control"])])
     );
     assert!(
         found.contains(&identity("voltage", &["DUT", "mid"])),

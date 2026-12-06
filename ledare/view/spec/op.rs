@@ -270,19 +270,8 @@ pub fn snapshot(
     // ngspice's own nodes inside a device, and a switch's control's node
     // (spice_writer.rs, `switch_control`), which a deck that saves no vector
     // of its own, as one whose every net is its ground, saves of all.
-    // Nor ngspice's `v(all)` beside a plot's one vector: its `write <file>
-    // all` of a plot of one vector writes that vector again, as the value of
-    // `all`, which a deck that saves one vector alone, as one whose every pin
-    // is its ground but a switch's control's node, holds.
-    let twin = point.len() == 2
-        && point
-            .get("v(all)")
-            .is_some_and(|all| point.iter().any(|(n, v)| n != "v(all)" && v == all));
     let inner = format!("{dut}.");
-    for (name, value) in point
-        .iter()
-        .filter(|(name, _)| !name.contains('#') && !(twin && name.as_str() == "v(all)"))
-    {
+    for (name, value) in point.iter().filter(|(name, _)| !name.contains('#')) {
         if let Some(net) = name.strip_prefix("v(").and_then(|n| n.strip_suffix(')')) {
             let kept = match net.strip_prefix(&inner) {
                 Some(rest) if !join.nets.is_empty() => join.nets.contains(rest),

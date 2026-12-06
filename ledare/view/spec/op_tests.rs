@@ -446,19 +446,16 @@ fn a_switchs_control_is_none_of_the_fixtures_nets_or_currents() {
 }
 
 #[test]
-fn ngspices_twin_of_a_plots_one_vector_is_no_net() {
-    // ngspice's `write <file> all` of a plot of one vector writes it again as
-    // `v(all)`: a deck whose every pin is its ground saves a switch's
-    // control's node alone, and a deck of one net its net alone. A net named
-    // `all` beside others is the fixture's.
+fn a_net_named_all_is_the_fixtures() {
+    // A switch's deck writes its capture with ngspice's `plainwrite`, which
+    // writes a plot of one vector, its control's node of a deck whose every
+    // pin is its ground, without a copy of it named `all` (deck.rs,
+    // `captured`): so a `v(all)` is a net of the fixture's, as one at the
+    // same voltage as another net is.
     let listing = " ASRC: Arbitrary Source \n     device bs1\n          i 0\n          v 0\n\n";
     for (vectors, nets) in [
-        (vec![("v(s1#control)", 0.0), ("v(all)", 0.0)], vec![]),
-        (vec![("v(out)", 0.5), ("v(all)", 0.5)], vec!["out"]),
-        (
-            vec![("v(all)", 0.2), ("v(out)", 0.5), ("i(vvdd)", -1e-3)],
-            vec!["all", "out"],
-        ),
+        (vec![("v(s1#control)", 0.0)], vec![]),
+        (vec![("v(all)", 1.0), ("v(out)", 1.0)], vec!["all", "out"]),
     ] {
         let files = outputs(&[
             ("0_op.raw", raw("Operating Point", &vectors)),

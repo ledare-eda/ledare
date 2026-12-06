@@ -378,15 +378,16 @@ simulator") and of this change's regression:
   (below), and each of these figures, and the accuracy's table, are those that
   the VCVS gave, but the drawn cases' at 1e-6 with one last place of the voltage
   (68 outside, where 67 were).
-- **The control's resistor and source first in their module,** so that the
-  switch leaves KLU's choice of pivots for the rest of the circuit to the
-  circuit, which a transient keeps throughout. Its first card, the step-2 card's
-  VCVS `E<name>#control <name>#control 0 cp cn 1.0` in the switch's place,
-  aborted many of the double tail comparator's transients after layout, its two
-  input resistors replaced by switches, with "Timestep too small" at their start
-  or at a clock edge, on sky130A and gf180mcuD (switch_ngspice_transient_test.py
-  holds the gf180mcuD scan's). The cause is ngspice's own, of KLU, unpatched:
-  the refinement solves DC alone (`should_activate`), and a transient solves on
+- **The control's resistor and source first in their module,** a measured
+  mitigation of KLU's choice of the pivots that a transient keeps throughout,
+  which the switch's control otherwise drew into the circuit's own, not a
+  guarantee. Its first card, the step-2 card's VCVS
+  `E<name>#control <name>#control 0 cp cn 1.0` in the switch's place, aborted
+  many of the double tail comparator's transients after layout, its two input
+  resistors replaced by switches, with "Timestep too small" at their start or at
+  a clock edge, on sky130A and gf180mcuD (switch_ngspice_transient_test.py holds
+  the gf180mcuD scan's). The cause is ngspice's own, of KLU, unpatched: the
+  refinement solves DC alone (`should_activate`), and a transient solves on
   ngspice's own path.
   - *The mechanism, measured with an instrumented copy of the pinned ngspice,
     not kept.* ngspice factors a transient's matrix with KLU once, at its first
@@ -422,10 +423,16 @@ simulator") and of this change's regression:
     which holds its resistor in its own row, is matched first and takes that
     row; the `G` cards then name `cp` and `cn`, whose columns take their own
     rows, or their sources' branches, before the circuit's columns, as the rows
-    that the control puts in them are already taken. So no later column finds a
-    free row through a switch, and the circuit's matching is the circuit's: the
-    deck takes as many time points as the same deck with a plain resistor in the
-    switch's place.
+    that the control puts in them are already taken. That is why it was tried,
+    and it is no proof: KLU's search for a path to a free row can revisit
+    earlier columns' rows, so a later column's search may still run through a
+    switch, and a parent's cards can name a nested switch's control's pins
+    before its subcircuit's cards do. Other topologies may still draw a poor
+    pivot from the circuit, as a circuit with no switch may; the measured scope
+    is the 182 decks below, of which each took the time points of the same deck
+    with a plain resistor in the switch's place, as did the double tail's with
+    both switches inside a subcircuit and with 64 sources beside them (the
+    change's review).
 
   - *Measured* with the switches' cards before each of the testbench's cards in
     turn (the control's cards before all of them where they come first), of the
@@ -466,11 +473,24 @@ simulator") and of this change's regression:
   VCVS's current, for a net and a source of the fixture's (the change's second
   review), and now leaves out every name of a `#`, which ngspice's own internal
   nodes are too (ledare/view/spec/op.rs, `snapshot`). The resistor and the
-  source have no branch, so no current of theirs is saved. The other readers of
-  a deck's vectors read the fixture's by name (the runner's results, the gate's
-  resolver, the metered copies' channels), which no name of a `#` is. A node of
-  `#` takes ngspice's `v()`, its subcircuits' renaming two levels deep, its
-  `show` and its saves.
+  source have no branch, so no current of theirs is saved but where a deck saves
+  every device's currents (`savecurrents_bsim4`), whose tables name the
+  resistor's and the source's by their cards, of a `#`, which no reader asks for
+  (deck_tables.rs). ngspice's `write <file> all` of a plot of one vector, as
+  such a deck's of the control's node alone, writes it again as `v(all)`, the
+  value of `all`, which a net may be named, and which neither the spec view's
+  reader nor the gate's resolver can tell from a net's: so a deck that holds a
+  switch writes each plot, an analysis's, a noise analysis's totals and the
+  operating point's capture, with `set plainwrite` before the write and
+  `unset plainwrite` after it (deck.rs, `plotted`), which writes the plot's
+  vectors as they are: the one vector alone, and nets named `all` and `out` at
+  one voltage both. Of a plot of more than one vector, its file is the same to
+  the bit (the double tail's capture with and without), and no deck of no switch
+  writes the lines, as a deck's text is its simulation's input, which every pool
+  would simulate again for. The other readers of a deck's vectors read the
+  fixture's by name (the runner's results, the gate's resolver, the metered
+  copies' channels), which no name of a `#` is. A node of `#` takes ngspice's
+  `v()`, its subcircuits' renaming two levels deep, its `show` and its saves.
 - **The threshold in two numbers.** ngspice writes each number of a `B` card
   again as `%18.10e` before it parses the card (inpcom.c, `inp_modify_exp`),
   eleven significant digits. So the threshold is its literal's first ten
@@ -642,25 +662,28 @@ point's 1e-6 alone, of the widest switch's ratio, and a gradient's 1e-9 left the
 review's deck with no operating point); the control's node and source named of
 the module's allocator, with a suffix where a net or card of the module took a
 name (a reader of a deck's vectors couldn't tell them from the fixture's, where
-an empty `save` saves them); the spec view's reader filtering the plot by the
-fixture's authored nets and sources (its fill holds the bench view's fixtures,
-but the runner may add nets of its own, which it would drop, where a `#` is no
-net's by the circuit's rule). Of the control's node and where its cards stand
-(above, "The control's resistor and source first ..."): the step-2 card, a VCVS
-of gain 1 that holds the node, in the switch's place (it aborted and slowed the
-double tail's transients); that VCVS with a conductance from the node to ground,
-1 TΩ or 1 kΩ, the first fix (each of 19 sessions that failed without it
-completed, in more time points than a plain resistor's, 28,850 against 25,082,
-and Monte Carlo seed 12 of the gf180mcuD scan aborted at 162.5 ns: it moved
-which decks abort); a `B` card that reads v(cp) itself where `cn` is the ground,
-with no node, which needs no node where only one pin stands at a level (its
-derivative's rows are the switch's `a` and `b` in cp's column, so that with the
-control's source written before the switch's nets every place of the gf180mcuD
-scan took more time points, 5,411 against 2,510 in 30 ns, and 11 of 12 of
-sky130A's aborted); a 0 V source from cp that holds the node where `cn` is the
-ground (good or not by where its card stands, as the VCVS); the VCCS and the
-resistor in the switch's place (as the VCVS); a `B` voltage source holding the
-node (as the VCVS); the resistors first and the VCCSs in the switch's place
+an empty `save` saves them); the spec view's reader leaving out a `v(all)` of
+the value of its plot's one other vector (it left out a net named `all` at
+another net's voltage, the change's review), or `plainwrite` in every deck's
+writes (every deck's text would change); the spec view's reader filtering the
+plot by the fixture's authored nets and sources (its fill holds the bench view's
+fixtures, but the runner may add nets of its own, which it would drop, where a
+`#` is no net's by the circuit's rule). Of the control's node and where its
+cards stand (above, "The control's resistor and source first ..."): the step-2
+card, a VCVS of gain 1 that holds the node, in the switch's place (it aborted
+and slowed the double tail's transients); that VCVS with a conductance from the
+node to ground, 1 TΩ or 1 kΩ, the first fix (each of 19 sessions that failed
+without it completed, in more time points than a plain resistor's, 28,850
+against 25,082, and Monte Carlo seed 12 of the gf180mcuD scan aborted at 162.5
+ns: it moved which decks abort); a `B` card that reads v(cp) itself where `cn`
+is the ground, with no node, which needs no node where only one pin stands at a
+level (its derivative's rows are the switch's `a` and `b` in cp's column, so
+that with the control's source written before the switch's nets every place of
+the gf180mcuD scan took more time points, 5,411 against 2,510 in 30 ns, and 11
+of 12 of sky130A's aborted); a 0 V source from cp that holds the node where `cn`
+is the ground (good or not by where its card stands, as the VCVS); the VCCS and
+the resistor in the switch's place (as the VCVS); a `B` voltage source holding
+the node (as the VCVS); the resistors first and the VCCSs in the switch's place
 (with `cn` on a net that the control's own source stands on, the places after
 that source's took 38,863 time points or aborted); and ngspice re-pivoting where
 a refactorization's pivots grow, or every transient on SPARSE (a change of

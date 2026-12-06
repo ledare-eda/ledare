@@ -35,7 +35,7 @@ from pathlib import Path
 import numpy as np
 from python.runfiles import runfiles
 
-from ledare.circuit import circuit_pb2
+from ledare.circuit import cards_testing, circuit_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
@@ -90,7 +90,7 @@ _SAMPLED = _Scan(common=1.98, span=0.06)
 
 
 def _dut() -> Block:
-    """The extraction, a block of external SPICE, with Ledare's estimate
+    """The extraction, a block of its cards, with Ledare's estimate
     of its fingers' stress as its post-layout simulations take it, and each
     of its MOSFETs a unit of a device of its own, of which a Monte Carlo
     sample deals its random values (the block's layout would give each its
@@ -105,7 +105,7 @@ def _dut() -> Block:
         name=subckt,
         kind=circuit_pb2.Module.MANUFACTURABLE,
         ports=[circuit_pb2.Port(name=p) for p in _PORTS],
-        external_spice=circuit_pb2.ExternalSpice(subckt=subckt, spice=spice),
+        cards=cards_testing.cards(spice),
     )
     units = tuple(
         Unit(instance, f"M{instance[1:]}", 0, cell)

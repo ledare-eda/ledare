@@ -796,6 +796,18 @@ pub fn switch_band(module: &str, device: &str, s: &Switch, reltol: f64) -> Resul
     ))
 }
 
+/// Whether a module of `package` holds a switch, whose deck's capture of
+/// its operating point writes its vectors plainly (deck.rs, `captured`).
+pub fn has_switch(package: &Package) -> bool {
+    package.modules.iter().any(|module| {
+        matches!(&module.body, Some(module::Body::Netlist(netlist))
+            if netlist
+                .devices
+                .iter()
+                .any(|d| matches!(d.kind, Some(device::Kind::Switch(_)))))
+    })
+}
+
 /// Refuses each switch of `package` whose band is narrower than
 /// [`switch_least_width`] of `reltol` ([`switch_band`]).
 pub fn switch_bands(package: &Package, reltol: f64) -> Result<(), String> {
@@ -1436,12 +1448,11 @@ pub fn module_lines(
     }
     // After the module's first line, its `* testbench` comment or its
     // `.subckt` card, so that ngspice numbers each control's node before the
-    // module's other nodes, and the nodes that the controls read next: KLU
-    // then matches each control's column to its own row first, and no other
-    // column's search for a row runs through a switch, which leaves the
-    // pivots that a transient keeps throughout to the circuit
-    // (ledare/toolbox/ngspice/docs/decisions.md, "A switch is a behavioural
-    // current source of its law, ...").
+    // module's other nodes that no earlier card named, and the nodes that the
+    // controls read next: a measured mitigation of KLU's choice of a
+    // transient's pivots, which the switch's control otherwise drew into the
+    // circuit's own (ledare/toolbox/ngspice/docs/decisions.md, "A switch is a
+    // behavioural current source of its law, ...").
     lines.splice(1..1, control_resistors.into_iter().chain(control_sources));
     if !by_device.is_empty() {
         let mut missing: Vec<&str> = by_device.keys().copied().collect();
