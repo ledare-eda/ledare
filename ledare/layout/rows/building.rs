@@ -112,22 +112,27 @@ impl Widths {
 /// Each of `rows` drawn in its own coordinates: transistor rows centred on
 /// x = 0 with their sources and drains up ([`build_mos`]), their heads on
 /// the nets of `single` one cut, and tap rows 1 um wide from x = 0. Each
-/// transistor row's widths are `widths`', in its order among them.
+/// transistor row's widths are `widths`', in its order among them, and the
+/// nets whose contacts in it nothing takes `untaken`'s at its index among
+/// `rows`, none where `untaken` stops short of it.
 pub fn upright(
     tech: &Tech,
     least: LeastRows,
     rows: &[Row],
     single: &[String],
     widths: &[Widths],
+    untaken: &[Vec<String>],
 ) -> Result<Vec<mos::Row>> {
     let mut widths = widths.iter();
     rows.iter()
-        .map(|row| match row {
+        .enumerate()
+        .map(|(k, row)| match row {
             Row::Mos(row) => {
                 let found = widths
                     .next()
                     .ok_or_else(|| Error::value("a transistor row's widths"))?;
-                build_mos(tech, least, row, single, found)
+                let nets = untaken.get(k).map_or(&[][..], Vec::as_slice);
+                build_mos(tech, least, row, single, found, nets)
             }
             Row::Tap(row) => Ok(mos::tap_row(
                 tech,
@@ -148,14 +153,17 @@ pub fn upright(
 }
 
 /// A transistor row, centred on x = 0, sources and drains up, its heads on
-/// the nets of `single` one cut (`mos::mos_row`). A dummy group that it was
-/// given stands by its index among the row's groups and then its images.
+/// the nets of `single` one cut, the top straps of the regions on the nets
+/// of `untaken`, whose contacts nothing takes, at their least area where
+/// their regions hold it (`mos::mos_row`). A dummy group that it was given
+/// stands by its index among the row's groups and then its images.
 pub fn build_mos(
     tech: &Tech,
     least: LeastRows,
     row: &MosRow,
     single: &[String],
     widths: &Widths,
+    untaken: &[String],
 ) -> Result<mos::Row> {
     let options = |widths: &[i64]| RowOptions {
         axis: None,
@@ -166,6 +174,7 @@ pub fn build_mos(
         marks: row.marks.clone(),
         butted: row.butted,
         widths: widths.to_vec(),
+        untaken: untaken.to_vec(),
     };
     if !row.symmetric {
         let built = mos::mos_row(tech, least, &row.groups, &options(&widths.groups))?;
@@ -422,7 +431,9 @@ pub fn redrawn(
     (x0, y0): (i64, i64),
 ) -> Result<mos::Row> {
     let widths = Widths::of(row);
-    let mut built = build_mos(tech, least, row, single, &widths)?;
+    // A row that a cell records is drawn again for its diffusion and its
+    // taps, which the pads of its contacts don't change.
+    let mut built = build_mos(tech, least, row, single, &widths, &[])?;
     if !row.up {
         built = turned(&built)?;
     }

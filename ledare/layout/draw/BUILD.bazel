@@ -243,8 +243,12 @@ rust_library(
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout/model:cell_tree_rust",
         "//ledare/layout/model:child_cells_rust",
+        "//ledare/layout/model:cut_connections_rust",
         "//ledare/layout/model:geometry_rust",
         "//ledare/layout/model:part_rust_proto",
+        "//ledare/layout/model:tech_rust",
+        "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/rows:placed_rust_proto",
         "//ledare/layout/rows:placement_rust_proto",
         "//ledare/layout/rows:rows_placing_rust",
         "//ledare/layout/rows:rows_rust",
@@ -391,6 +395,7 @@ rust_library(
         "//ledare/layout/devices:fingers_rust",
         "//ledare/layout/devices:passive_shapes_rust",
         "//ledare/layout/devices:turned_rust",
+        "//ledare/layout/finish:areas_rust",
         "//ledare/layout/finish:connectivity_rust",
         "//ledare/layout/finish:fill_exclusion_rust",
         "//ledare/layout/finish:joined_rust",
@@ -1198,11 +1203,17 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":draw_rows_rust",
+    data = ["//pdks/gf180mcuD:gf180mcuD_descriptor_binpb"],
     edition = RUST_EDITION,
+    env = {
+        "GF180MCUD": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)",
+    },
     deps = [
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:statements_rust_proto",
         "//ledare/layout/rows:placed_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "@rules_rust//rust/runfiles",
     ],
 )
 

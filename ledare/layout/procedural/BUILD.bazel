@@ -172,6 +172,7 @@ py_library(
     testonly = True,
     srcs = ["script_fixtures.py"],
     deps = [
+        "//ledare/layout:cells",
         "//ledare/layout:layout_test_py_pb2",
         "//ledare/pdk",
         "//ledare/schematic/procedural:testing",

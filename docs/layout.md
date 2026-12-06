@@ -2764,6 +2764,33 @@ a `LayoutError` with its traceback.
   `` <file>:<line>: row("MN", sd="down", name="nmos"): no `tap("vss")` row reaches these NMOS transistors' bulk without crossing a well; ... ``,
   for rows whose only `tap("vss")` is left out, then the rows as `place_rows`
   took them. A string that isn't a row fails at once, after its line.
+- Raised by the rows, where a net none of whose source and drain contacts in the
+  row any routing takes has a contact's pad under its layer's least area that no
+  rectangle grows to it within the drawn space of the row's other metal, after
+  the row's line. The rows search the box of the pad and the rectangle of
+  diffusion that holds the pad's middle: at a `~` step, the side that the pad
+  stands on, not the step's whole region, so a row may be refused that a pad
+  across the step would have fitted:
+  `<file>:<line>: row("MNA MNB", sd="down", name="nmos"): its contact on x, which no wire, rail or strap takes, has m1 of 0.0884 um^2 over it, under m1's least area, ..., and its region of diffusion holds none that keeps its space from the row's other m1: give it room, with wider fingers, or take it by a wire of its own, ...`;
+  or where the pad stands nearer another net's metal of the row, across a
+  mirrored row's axis among it, than the space at which the rows draw their
+  metal, or nearer its own net's than the layer's space
+  (`... has m1 that stands 0.2 um from y's, under the space at which the rows draw it, 0.255 um, ...`).
+  A procedural layout's words say to take it by routing of its own, a segment or
+  an access from `contacts("nmos", "x")`. The rows draw such a pad at the least
+  area wherever that box holds one that keeps those spaces (see
+  [stick_format.md](stick_format.md#wires-and-joins)). A subcell grows its own
+  such pads, on the nets that cross its cut too, but none of a net one of whose
+  contacts in the row its own routing takes: such a pad stays as drawn. A piece
+  under the least area on a net that crosses a subcell's cut is not that
+  subcell's `finish` to refuse: it is left to the cell that places it, and
+  through each further cut that the net crosses, to the cell that holds the net
+  whole. A cell can run `m1` on from such a pin of a subcell, which its `finish`
+  measures with the pad as one piece. The lowering keeps the metal that a via
+  lands on a pin within the pin's window, so it refuses a via on the window of
+  one contact at the rows' usual enclosure, which is shorter than that metal:
+  0.34 um tall against 0.38 um on gf180mcuD, and on sky130A 0.29 um as first
+  drawn, 0.305 um where the pad grew along its fingers, against 0.32 um.
 - Raised by `finish`, it lists every problem: ports without pins, devices with
   the wrong number of fingers, unplaced instances, pins off their net's shapes;
   once those are fixed, shorts
@@ -2785,8 +2812,24 @@ a `LayoutError` with its traceback.
   `... whose metal within 0.4 um of its wide region the decks hold to its space ...`),
   on gf180mcuD's `m5` all of it (MT.2b,
   `m5 (...)-(...) um (p) is of a wide piece of p's merged metal, with m5 (...)-(...) um among it, which the decks hold wide whole, ... and stands 0.520 um from m5 (...)-(...) um (q), under the wide metal's space, 0.6 um, ...`):
-  move the other shape, or keep the plate under the wide width. A placed block's
-  pin ends no piece in its parent: where a floating piece holds one
+  move the other shape, or keep the plate under the wide width. Once the nets
+  connect, each piece of a routing conductor's merged metal (sky130A's `li`, and
+  `m1` to `m5`), the layout's own and its blocks' alike, under its layer's least
+  area, which DRC finds (gf180mcuD's M1.3, sky130A's met1.6 and their like):
+  where it is a row's source or drain contact that no wire, rail or strap takes,
+  after the row's line,
+  `<file>:<line>: row("MNA MNB", sd="down", name="nmos"): its contact nmos.x.sd.3 on x is m1 at (...)-(...) um of 0.0936 um^2, under m1's least area, 0.1444 um^2, ...`,
+  which says how to take it, by a diagram's wire or a script's routing; two
+  nets' metal that meets at a corner alone, which connectivity doesn't join but
+  the decks merge into one piece, a short there
+  (`a's m1 at (...)-(...) um and b's at (...)-(...) um meet at a corner alone, ...`),
+  not measured as two pieces, each pair of nets that meet so named; a piece that
+  holds a pin of a placed cell drawn elsewhere (`ExternalGds`) isn't measured,
+  as the check sees its pins and not its metal, so that the decks alone judge it
+  and may find it under the least; else as a piece,
+  `a piece of net x's m2 within (...)-(...) um, 1 shape, covers 0.0784 um^2, under m2's least area, 0.1444 um^2, ...`:
+  draw it larger, or join it to more of its net's metal. A placed block's pin
+  ends no piece in its parent: where a floating piece holds one
   (`it holds X1's pin of p, ...`), the block's port reaches none of its devices,
   so connect the parent's net to a terminal, or delete the pin and what it is on
   in the block. Coordinates are in um, in the cell's frame (rows are centred on

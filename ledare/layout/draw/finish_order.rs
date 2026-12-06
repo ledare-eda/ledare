@@ -167,6 +167,9 @@ pub const CHECKS: &[(Step, When)] = &[
     (Step("dummy_switches"), When::All(&[Fact::Switches])),
     // The shapes' connectivity, which also gives each n-well its net.
     (Step("connectivity"), When::NoProblems),
+    // The least area of each piece of the routing's merged metal, once the
+    // pieces are one net's each and no corner of one net meets another.
+    (Step("areas"), When::NoProblems),
 ];
 
 /// `finish`'s records, in its order, each run once every check has passed:

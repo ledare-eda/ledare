@@ -902,8 +902,9 @@ fn spread(counts: &BTreeMap<String, (i64, i64)>, current: &[Vec<String>]) -> (i6
 /// counted apart from what planning says it shares.
 fn runs(tech: &tech::Tech, row: &MosRow) -> usize {
     let widths = crate::building::Widths::of(row);
-    let drawn = crate::building::build_mos(tech, tech::LeastRows::default(), row, &[], &widths)
-        .expect("the row draws");
+    let drawn =
+        crate::building::build_mos(tech, tech::LeastRows::default(), row, &[], &widths, &[])
+            .expect("the row draws");
     let mut spans: Vec<(i64, i64)> = drawn
         .shapes
         .iter()
@@ -937,8 +938,9 @@ fn same_runs(tech: &tech::Tech, rows: &[MosRow], plain: &[MosRow]) {
 /// net.
 fn joined(tech: &tech::Tech, row: &MosRow) -> Vec<bool> {
     let widths = crate::building::Widths::of(row);
-    let drawn = crate::building::build_mos(tech, tech::LeastRows::default(), row, &[], &widths)
-        .expect("the row draws");
+    let drawn =
+        crate::building::build_mos(tech, tech::LeastRows::default(), row, &[], &widths, &[])
+            .expect("the row draws");
     let mut channels: Vec<geometry::Rect> = drawn
         .shapes
         .iter()

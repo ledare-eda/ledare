@@ -1890,3 +1890,441 @@ mod mirrored_cases {
         anchored("devices::passives::Drawing::bbox", cases.into_iter());
     }
 }
+
+/// An untaken contact's pad grows across within its region of diffusion,
+/// each side alike where it can, then taller and narrower; where its space
+/// rules out the first that holds the area, the search goes on to the next,
+/// and finds none only where none of the region's rectangles that hold the
+/// pad and the area keeps it.
+#[test]
+fn an_untaken_pad_grows_to_the_first_rectangle_that_keeps_its_space() {
+    let pad = Rect::new(-130, 760, 130, 1100);
+    let region = Rect::new(-260, 750, 260, 1110);
+    let any = |_: &Rect| Ok(true);
+    // gf180mcuD's m1, 0.1444 um^2: 425 nm across at 340 nm, 430 to grow
+    // alike, 85 nm a side.
+    assert_eq!(
+        mos::untaken_pad(&pad, &region, 144_400, 5, any),
+        Ok(Some(Rect::new(-215, 760, 215, 1100)))
+    );
+    // A region that stops the left side at -200 nm: the even width, its
+    // left side there.
+    let stopped = Rect::new(-200, 750, 400, 1110);
+    assert_eq!(
+        mos::untaken_pad(&pad, &stopped, 144_400, 5, any),
+        Ok(Some(Rect::new(-200, 760, 230, 1100)))
+    );
+    // Something 10 nm too near either side of the 430 nm pad: no rectangle
+    // of 340 nm keeps it, and at 345 nm the area asks 420 nm, which does.
+    let inside = |r: &Rect| Ok(r.x0 >= -210 && r.x1 <= 210);
+    assert_eq!(
+        mos::untaken_pad(&pad, &region, 144_400, 5, inside),
+        Ok(Some(Rect::new(-210, 755, 210, 1100)))
+    );
+    // Something above the pad's top: it grows down alone.
+    let below = |r: &Rect| Ok(r.y1 <= 1100);
+    let found = mos::untaken_pad(&pad, &region, 180_000, 5, below).unwrap();
+    assert_eq!(found, Some(Rect::new(-260, 750, 260, 1100)));
+    // 0.18 um^2 asks 530 nm across at 340 nm, past the region's 520: at the
+    // whole width, 350 nm along, 5 nm a side.
+    assert_eq!(
+        mos::untaken_pad(&pad, &region, 180_000, 5, any),
+        Ok(Some(Rect::new(-260, 755, 260, 1105)))
+    );
+    // 0.2 um^2 asks 385 nm along at the whole width, past its 360; and
+    // where nothing keeps its space, none.
+    assert_eq!(mos::untaken_pad(&pad, &region, 200_000, 5, any), Ok(None));
+    let none = |_: &Rect| Ok(false);
+    assert_eq!(mos::untaken_pad(&pad, &region, 144_400, 5, none), Ok(None));
+}
+
+/// The narrowest NMOS in series that hold a contact, MNA from vss to x and
+/// MNB from x to y, sharing x's region, drawn with x untaken and not.
+fn series(t: &Tech, untaken: &[&str], reversed: bool) -> mos::Row {
+    let width =
+        t.cut("contact").unwrap().size_nm + 2 * t.enclosure("diff", "contact").unwrap().ends;
+    let width = width.max(match t.name() {
+        "sky130A" => 420,
+        _ => 0,
+    });
+    let length = t.pdk().device_classes[0].nmos.min_length_nm;
+    let group = |device: &str, s: &str, d: &str, g: &str| Group {
+        device: device.to_string(),
+        d: d.to_string(),
+        g: g.to_string(),
+        s: s.to_string(),
+        b: "vss".to_string(),
+        polarity: mos::NMOS,
+        width,
+        length,
+        fingers: 1,
+        flipped: reversed,
+        ..Group::default()
+    };
+    let mut groups = vec![group("MNA", "vss", "x", "a"), group("MNB", "x", "y", "b")];
+    if reversed {
+        groups.reverse();
+    }
+    let options = RowOptions {
+        widths: vec![width],
+        untaken: untaken.iter().map(|n| n.to_string()).collect(),
+        ..RowOptions::default()
+    };
+    mos::mos_row(t, least_rows(), &groups, &options).unwrap()
+}
+
+/// The `m1` of `net` in `row`.
+fn m1_of(row: &mos::Row, net: &str) -> Vec<Rect> {
+    row.shapes
+        .iter()
+        .filter(|s| s.layer == "m1" && s.net == net)
+        .map(|s| s.rect)
+        .collect()
+}
+
+/// On each PDK, x's pad of one contact, under m1's least area, grows to it
+/// along its fingers where its region holds that, else across its region,
+/// off the gates and centred on its column, where x is
+/// untaken; every other shape, the taken nets' pads among them, is drawn as
+/// it is where nothing is untaken; and a row drawn the other way round
+/// draws x's pad as its mirror image.
+#[test]
+fn an_untaken_nets_pad_holds_its_area_and_the_rest_is_drawn_alike() {
+    for name in PDKS {
+        let t = tech(name);
+        let least = t.area("m1").unwrap();
+        let plain = series(&t, &[], false);
+        let drawn = series(&t, &["x"], false);
+        let (before, after) = (m1_of(&plain, "x"), m1_of(&drawn, "x"));
+        assert_eq!((before.len(), after.len()), (1, 1), "{name}");
+        let (before, after) = (before[0], after[0]);
+        assert!(before.area() < least, "{name}: {before}");
+        assert!(after.area() >= least, "{name}: {after}");
+        assert!(after.contains(&before), "{name}");
+        let region = drawn
+            .shapes
+            .iter()
+            .find(|s| s.layer == "diff" && s.net == "x")
+            .expect("x's region")
+            .rect;
+        if (after.x0, after.x1) == (before.x0, before.x1) {
+            // Along the fingers, where the region holds it: sky130A's 0.42
+            // um fingers, 0.26 by 0.32 um, within the diffusion.
+            assert!(
+                region.y0 <= after.y0 && after.y1 <= region.y1,
+                "{name}: {after}"
+            );
+            assert_eq!(name, "sky130A");
+        } else {
+            // Across, where it doesn't: gf180mcuD's 0.36 um fingers, 0.43 by
+            // 0.34 um, centred on the column within the region.
+            assert_eq!((after.y0, after.y1), (before.y0, before.y1), "{name}");
+            assert_eq!(before.x0 - after.x0, after.x1 - before.x1, "{name}");
+            assert!(region.x0 <= after.x0 && after.x1 <= region.x1, "{name}");
+            assert_eq!(name, "gf180mcuD");
+        }
+        let others = |row: &mos::Row| -> Vec<Shape> {
+            row.shapes
+                .iter()
+                .filter(|s| !(s.layer == "m1" && s.net == "x"))
+                .cloned()
+                .collect()
+        };
+        assert_eq!(others(&drawn), others(&plain), "{name}");
+        // Only a net that is named untaken grows: y's pad is under the
+        // least too, and stays.
+        assert_eq!(m1_of(&drawn, "y"), m1_of(&plain, "y"), "{name}");
+        // The row drawn right to left: x's pad the mirror image of its own
+        // about the middle of the diffusion.
+        let reversed = series(&t, &["x"], true);
+        let mirrored = m1_of(&reversed, "x")[0];
+        let (a, b) = (drawn.active, reversed.active);
+        assert_eq!(
+            (after.x0 - a.x0, a.x1 - after.x1),
+            (b.x1 - mirrored.x1, mirrored.x0 - b.x0),
+            "{name}"
+        );
+    }
+}
+
+/// A row of one narrow NMOS with a dummy at each end, its source and drain
+/// untaken: the regions that are only the dummies' keep their pads, which
+/// the strap across their tops joins to the end regions', and an end
+/// region's pad, whose piece that strap brings to the least, stays as it
+/// was drawn: every shape of the two nets' metal is the one drawn without
+/// the growth.
+#[test]
+fn a_dummys_pads_and_a_pad_joined_to_them_stay_as_drawn() {
+    for name in PDKS {
+        let t = tech(name);
+        let width =
+            t.cut("contact").unwrap().size_nm + 2 * t.enclosure("diff", "contact").unwrap().ends;
+        let width = width.max(if name == "sky130A" { 420 } else { 0 });
+        let group = Group {
+            device: "M1".to_string(),
+            d: "y".to_string(),
+            g: "g".to_string(),
+            s: "x".to_string(),
+            b: "vss".to_string(),
+            polarity: mos::NMOS,
+            width,
+            length: t.pdk().device_classes[0].nmos.min_length_nm,
+            fingers: 1,
+            ..Group::default()
+        };
+        let draw = |untaken: &[&str]| {
+            let options = RowOptions {
+                widths: vec![width],
+                dummies: 1,
+                untaken: untaken.iter().map(|n| n.to_string()).collect(),
+                ..RowOptions::default()
+            };
+            mos::mos_row(&t, least_rows(), std::slice::from_ref(&group), &options).unwrap()
+        };
+        let (plain, drawn) = (draw(&[]), draw(&["x", "y"]));
+        let least = t.area("m1").unwrap();
+        for net in ["x", "y"] {
+            let (before, after) = (m1_of(&plain, net), m1_of(&drawn, net));
+            assert_eq!(before, after, "{name} {net}");
+            // The piece of the net's metal holds the least as drawn.
+            let piece = geometry::union_area(&after).unwrap();
+            assert!(piece >= i128::from(least), "{name} {net}: {piece}");
+        }
+    }
+}
+
+/// The narrow series pair of `series` with a dummy at each end, x untaken:
+/// x's pad, which no dummy's strap joins, grows to the least, and every
+/// other shape of the row, the dummies' among them, stays as drawn.
+#[test]
+fn a_pad_between_a_rows_dummies_grows_and_theirs_stay() {
+    for name in PDKS {
+        let t = tech(name);
+        let plain = series(&t, &[], false);
+        let width = plain.active.height();
+        let length = t.pdk().device_classes[0].nmos.min_length_nm;
+        let group = |device: &str, s: &str, d: &str, g: &str| Group {
+            device: device.to_string(),
+            d: d.to_string(),
+            g: g.to_string(),
+            s: s.to_string(),
+            b: "vss".to_string(),
+            polarity: mos::NMOS,
+            width,
+            length,
+            fingers: 1,
+            ..Group::default()
+        };
+        let groups = [group("MNA", "vss", "x", "a"), group("MNB", "x", "y", "b")];
+        let draw = |untaken: &[&str]| {
+            let options = RowOptions {
+                widths: vec![width],
+                dummies: 1,
+                untaken: untaken.iter().map(|n| n.to_string()).collect(),
+                ..RowOptions::default()
+            };
+            mos::mos_row(&t, least_rows(), &groups, &options).unwrap()
+        };
+        let (plain, drawn) = (draw(&[]), draw(&["x"]));
+        let least = t.area("m1").unwrap();
+        let (before, after) = (m1_of(&plain, "x"), m1_of(&drawn, "x"));
+        assert_eq!((before.len(), after.len()), (1, 1), "{name}");
+        assert!(before[0].area() < least, "{name}: {before:?}");
+        assert!(
+            after[0].area() >= least && after[0].contains(&before[0]),
+            "{name}: {after:?}"
+        );
+        let others = |row: &mos::Row| -> Vec<_> {
+            row.shapes
+                .iter()
+                .filter(|s| s.net != "x")
+                .cloned()
+                .collect()
+        };
+        assert_eq!(others(&drawn), others(&plain), "{name}");
+    }
+}
+
+/// Three narrow NMOS in series, x1 and x2 their inner regions, both
+/// untaken, on gf180mcuD with m1 drawn 70 % past its least space, 0.39 um:
+/// x1's pad grows first, and x2's keeps the drawn space from x1's as it
+/// grew, not as it was drawn; every two nets' m1 of the row keeps it.
+#[test]
+fn two_untaken_pads_of_one_half_keep_the_drawn_space_from_each_other() {
+    let mut pdk = descriptor("gf180mcuD");
+    pdk.layout.get_or_insert_default().relaxed_space_percent = Some(70);
+    let t = Tech::new(pdk).expect("the descriptor has layout rules");
+    let drawn = t.drawn_space("m1", None, least_rows()).unwrap();
+    let width =
+        t.cut("contact").unwrap().size_nm + 2 * t.enclosure("diff", "contact").unwrap().ends;
+    let length = t.pdk().device_classes[0].nmos.min_length_nm;
+    let group = |device: &str, s: &str, d: &str| Group {
+        device: device.to_string(),
+        d: d.to_string(),
+        g: format!("g{device}"),
+        s: s.to_string(),
+        b: "vss".to_string(),
+        polarity: mos::NMOS,
+        width,
+        length,
+        fingers: 1,
+        ..Group::default()
+    };
+    let groups = [
+        group("MA", "vss", "x1"),
+        group("MB", "x1", "x2"),
+        group("MC", "x2", "y"),
+    ];
+    let options = RowOptions {
+        widths: vec![width],
+        untaken: vec!["x1".to_string(), "x2".to_string()],
+        ..RowOptions::default()
+    };
+    let row = mos::mos_row(&t, least_rows(), &groups, &options).unwrap();
+    let least = t.area("m1").unwrap();
+    let metal: Vec<&Shape> = row.shapes.iter().filter(|s| s.layer == "m1").collect();
+    for net in ["x1", "x2"] {
+        let pads: Vec<Rect> = metal
+            .iter()
+            .filter(|s| s.net == net)
+            .map(|s| s.rect)
+            .collect();
+        assert_eq!(pads.len(), 1, "{net}");
+        assert!(pads[0].area() >= least, "{net}: {:?}", pads[0]);
+    }
+    for (i, a) in metal.iter().enumerate() {
+        for b in &metal[i + 1..] {
+            if a.net == b.net {
+                continue;
+            }
+            let (gx, gy) = a.rect.gaps(&b.rect);
+            let squared = u128::from(gx).pow(2) + u128::from(gy).pow(2);
+            assert!(
+                squared >= u128::from(drawn.unsigned_abs()).pow(2)
+                    || !["x1", "x2"].contains(&a.net.as_str())
+                        && !["x1", "x2"].contains(&b.net.as_str()),
+                "{} {:?} and {} {:?} stand {gx}, {gy} nm apart, under {drawn}",
+                a.net,
+                a.rect,
+                b.net,
+                b.rect
+            );
+        }
+    }
+}
+
+/// A pad keeps its own net's metal at the space and touches it nowhere,
+/// so that it can leave no notch or neck there; and the search, whose test
+/// then holds of every rectangle within one that it holds of, finds a
+/// taller, narrower pad where the widest stands too near, and none where
+/// only reaching the metal would join it (the review's flush join).
+#[test]
+fn a_pad_keeps_its_own_nets_metal_at_the_space_and_never_joins_it() {
+    let space = 230;
+    let pad = Rect::new(-130, 760, 130, 1100);
+    let region = Rect::new(-260, 750, 260, 1110);
+    // Its own net's metal to the right, at 440 nm: the centred 430 nm pad
+    // stands 225 nm from it; the same pad 5 nm to the left, 230.
+    let at = |x0: i64| Rect::new(x0, 760, x0 + 230, 1100);
+    assert!(!mos::keeps(
+        &Rect::new(-215, 760, 215, 1100),
+        &at(440),
+        space
+    ));
+    assert!(mos::keeps(
+        &Rect::new(-220, 760, 210, 1100),
+        &at(440),
+        space
+    ));
+    let clear = |r: &Rect| Ok(mos::keeps(r, &at(440), space));
+    assert_eq!(
+        mos::untaken_pad(&pad, &region, 144_400, 5, clear),
+        Ok(Some(Rect::new(-220, 760, 210, 1100)))
+    );
+    // At 220 nm, 5 nm past the centred pad: a pad that reached it would
+    // join it, which none does, and none that stands apart holds the area.
+    assert!(!mos::keeps(
+        &Rect::new(-220, 760, 220, 1100),
+        &at(220),
+        space
+    ));
+    let flush = |r: &Rect| Ok(mos::keeps(r, &at(220), space));
+    assert_eq!(mos::untaken_pad(&pad, &region, 144_400, 5, flush), Ok(None));
+}
+
+/// A pad that grew is found where it stands now, though the index holds it
+/// as it was: indexed at (1.7, 0)-(1.99, 0.3) um, in the index's first
+/// square of 2 um alone, grown 110 nm to the right, into the next; a
+/// candidate 300 nm right of it as it grew, under a reach of 395 nm, queries
+/// the next square alone at that reach, and both at that reach and the
+/// 110 nm that pads have grown.
+#[test]
+fn a_grown_pad_is_found_where_it_stands_beyond_its_indexed_square() {
+    let indexed = Rect::new(1700, 0, 1990, 300);
+    let grown = Rect::new(1700, 0, 2100, 300);
+    let index = cut_connections::Index::new(&[indexed]);
+    let candidate = Rect::new(2400, 0, 2600, 300);
+    assert!(!mos::keeps(&candidate, &grown, 395));
+    assert_eq!(mos::near_grown(&index, &candidate, 395, 0), Ok(vec![]));
+    assert_eq!(mos::near_grown(&index, &candidate, 395, 110), Ok(vec![0]));
+}
+
+/// Two untaken pads of one half where the first grows past the square of
+/// 2 um that indexes it as first drawn: gf180mcuD's m1 drawn 70 % past its
+/// least space, MA's gate long enough that x1's pad ends just short of 2 um
+/// from the row's start and grows across that line, and x2's pad beyond it.
+/// x2's grown pad keeps the drawn space from x1's as x1's grew, which a
+/// query of the index at the drawn space alone, from x2's pad, misses
+/// (`near_grown`'s slack).
+#[test]
+fn a_pad_keeps_its_space_from_one_grown_past_its_indexed_square() {
+    let mut pdk = descriptor("gf180mcuD");
+    pdk.layout.get_or_insert_default().relaxed_space_percent = Some(70);
+    let t = Tech::new(pdk).expect("the descriptor has layout rules");
+    let drawn = t.drawn_space("m1", None, least_rows()).unwrap();
+    let mut straddled = 0;
+    for length in (1080..1200).step_by(5) {
+        let group = |device: &str, s: &str, d: &str, length: i64| Group {
+            device: device.to_string(),
+            d: d.to_string(),
+            g: format!("g{device}"),
+            s: s.to_string(),
+            b: "vss".to_string(),
+            polarity: mos::NMOS,
+            width: 360,
+            length,
+            fingers: 1,
+            ..Group::default()
+        };
+        let groups = [
+            group("MA", "vss", "x1", length),
+            group("MB", "x1", "x2", 280),
+            group("MC", "x2", "y", 280),
+        ];
+        let draw = |untaken: &[&str]| {
+            let options = RowOptions {
+                widths: vec![360],
+                untaken: untaken.iter().map(|n| n.to_string()).collect(),
+                ..RowOptions::default()
+            };
+            mos::mos_row(&t, least_rows(), &groups, &options).unwrap()
+        };
+        let (plain, row) = (draw(&[]), draw(&["x1", "x2"]));
+        let (indexed, first, second) = (
+            m1_of(&plain, "x1")[0],
+            m1_of(&row, "x1")[0],
+            m1_of(&row, "x2")[0],
+        );
+        let square = |v: i64| v.div_euclid(cut_connections::BUCKET_NM);
+        if square(indexed.x1) < square(first.x1) {
+            straddled += 1;
+        }
+        let (gx, gy) = first.gaps(&second);
+        assert!(
+            u128::from(gx).pow(2) + u128::from(gy).pow(2)
+                >= u128::from(drawn.unsigned_abs()).pow(2),
+            "MA {length} nm: x1 {first:?} and x2 {second:?} stand {gx}, {gy} nm apart"
+        );
+    }
+    assert!(straddled > 0, "no x1 grew past its indexed square");
+}

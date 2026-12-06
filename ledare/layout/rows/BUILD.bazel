@@ -576,6 +576,7 @@ rust_library(
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout/devices:devices_rust",
         "//ledare/layout/devices:fingers_rust",
+        "//ledare/layout/model:cut_connections_rust",
         "//ledare/layout/model:geometry_rust",
         "//ledare/layout/model:spacing_rust",
         "//ledare/layout/model:tech_rust",

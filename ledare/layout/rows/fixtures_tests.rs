@@ -721,7 +721,8 @@ pub fn upright(tech: &Tech, planned: &[Row]) -> Vec<mos::Row> {
             Row::Tap(_) => None,
         })
         .collect();
-    building::upright(tech, LeastRows::default(), planned, &[], &widths).expect("the rows draw")
+    building::upright(tech, LeastRows::default(), planned, &[], &widths, &[])
+        .expect("the rows draw")
 }
 
 /// The transistor rows of `rows`, which the test knows are planned.

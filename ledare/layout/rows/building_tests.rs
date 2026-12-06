@@ -146,7 +146,7 @@ fn widths(row: &MosRow) -> Widths {
 /// `row` built as the placement builds it, no head
 /// on a net of single cuts.
 fn build(tech: &Tech, row: &MosRow) -> Result<mos::Row> {
-    build_mos(tech, least(), row, &[], &widths(row))
+    build_mos(tech, least(), row, &[], &widths(row), &[])
 }
 
 fn built(tech: &Tech, row: &MosRow) -> mos::Row {
@@ -690,7 +690,7 @@ fn fingers_are_counted_in_both_halves() {
                 Row::Tap(_) => None,
             })
             .collect();
-        let built = upright(&tech, least(), &rows, &[], &found).unwrap();
+        let built = upright(&tech, least(), &rows, &[], &found, &[]).unwrap();
         assert_eq!(
             sorted_fingers(&built[1].fingers),
             fingers(&[("M0", 2)]),
@@ -1098,7 +1098,7 @@ fn a_recorded_row_is_redrawn_turned_and_moved_where_it_stands() {
         for plan in plans {
             for up in [true, false] {
                 let plan = MosRow { up, ..plan.clone() };
-                let drawn = build_mos(&tech, least(), &plan, &single, &widths(&plan)).unwrap();
+                let drawn = build_mos(&tech, least(), &plan, &single, &widths(&plan), &[]).unwrap();
                 let drawn = if up { drawn } else { turned(&drawn).unwrap() };
                 let expected = shifted(&drawn, 1005 - drawn.active.x0, -2010 - drawn.active.y0);
                 let found = redrawn(&tech, least(), &plan, &single, (1005, -2010)).unwrap();
@@ -1242,4 +1242,62 @@ fn widths_of_orders_unique_widths_ascending() {
             "fingers 100 nm wide are too narrow for contacts on gf180mcuD (at least 360 nm)".into()
         ))
     );
+}
+
+/// A mirrored row's untaken pads are mirror images, where the drawn space
+/// forces each off its centre: MNA's gate long and MNB's short, x's pad
+/// between them stands nearer y's than vss's, and at a drawn space that the
+/// centred pad can't keep from y's it grows towards vss's; its image, x',
+/// grows alike in the right half, which the row draws as the left and
+/// mirrors.
+#[test]
+fn a_mirrored_rows_pads_grown_off_their_centres_are_mirror_images() {
+    let narrow = |mut g: Group| {
+        g.width = 360;
+        g
+    };
+    let half = |x: &str, y: &str| {
+        vec![
+            narrow(nfet(&tech("gf180mcuD"), "MNA", ("vss", x, "a"), 1, 600)),
+            narrow(nfet(&tech("gf180mcuD"), "MNB", (x, y, "b"), 1, 280)),
+        ]
+    };
+    let row = mos_row(half("x", "y"), Some(half("xi", "yi")), &[]);
+    let untaken = ["x".to_string(), "xi".to_string()];
+    let pad_of = |built: &mos::Row, net: &str| -> Rect {
+        let pads: Vec<Rect> = built
+            .shapes
+            .iter()
+            .filter(|s| s.layer == "m1" && s.net == net)
+            .map(|s| s.rect)
+            .collect();
+        assert_eq!(pads.len(), 1, "{net}: {pads:?}");
+        pads[0]
+    };
+    let mut off_centre = 0;
+    for percent in (10..=120).step_by(5) {
+        let t = varied("gf180mcuD", |pdk| {
+            pdk.layout.get_or_insert_default().relaxed_space_percent = Some(percent)
+        });
+        let (Ok(plain), Ok(drawn)) = (
+            build_mos(&t, least(), &row, &[], &widths(&row), &[]),
+            build_mos(&t, least(), &row, &[], &widths(&row), &untaken),
+        ) else {
+            continue;
+        };
+        let (before, after, image) = (
+            pad_of(&plain, "x"),
+            pad_of(&drawn, "x"),
+            pad_of(&drawn, "xi"),
+        );
+        assert_eq!(
+            (image.x0, image.y0, image.x1, image.y1),
+            (-after.x1, after.y0, -after.x0, after.y1),
+            "at {percent} %: x {after:?}, xi {image:?}"
+        );
+        if after != before && before.x0 + before.x1 != after.x0 + after.x1 {
+            off_centre += 1;
+        }
+    }
+    assert!(off_centre > 0, "no drawn space forced a pad off its centre");
 }

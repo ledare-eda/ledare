@@ -1752,7 +1752,8 @@ fn stub_block(top: &str, ports: &[&str], tech: &Tech) -> (Package, Vec<u8>) {
         }))),
         ..Default::default()
     };
-    let stub_rect = Rect::new(0, 0, 280, 280);
+    // m4's least area, 0.1444 um^2, as DRC holds the stub's pin to it.
+    let stub_rect = Rect::new(0, 0, 280, 520);
     let mut geom = cell_rust_proto::ledare::Geometry::default();
     geom.shapes
         .push(shape_msg("m4", stub_rect, "s", ShapeSource::BLOCK));
