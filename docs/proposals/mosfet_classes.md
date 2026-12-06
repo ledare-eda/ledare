@@ -51,9 +51,10 @@ data:
   rows are all of one class; a block mixes classes with frames side by side.
   Runs of different classes inside one frame come in a later step.
 
-The same entry is what SKY130's low-threshold devices (a marker, no other
-figures) and its 5 V devices (a marker and figures) need, so those become
-descriptor work and tests rather than new mechanisms. They are
+The same entry is what SKY130's low-threshold devices need (a marker, no other
+figures), and what its 5 V devices need (a marker and figures) if `hvi` is the
+one layer that Ledare must draw for them, which is not settled. Those then
+become descriptor work and tests rather than new mechanisms. They are
 [left for later](#left-for-later), as are deep n-well, bipolar transistors and a
 supply of a class other than `core`.
 
@@ -395,10 +396,12 @@ implementation:
 // draw "core" and, once they draw markers (step 3 of
 // proposals/mosfet_classes.md), the classes that have an entry.
 message MosClassLayout {
+  // A MOSFET class of the descriptor other than "core". One entry a
+  // class.
   string device_class = 1;
-  // The class's marker, one: a layer with a GDS layer and datatype set,
-  // which no other layer of the descriptor has, with a least space above
-  // 0, which no other entry names and nothing else draws.
+  // The class's marker, one: a layer with a GDS mapping, whose layer and
+  // datatype no other layer of the descriptor has, with a least space
+  // above 0, which no other entry names and nothing else draws.
   ClassMarker marker = 2;
   // A layer's width and space under the marker, where they differ.
   repeated ClassLayer layers = 3;
@@ -636,19 +639,24 @@ edges' constants are chosen so that the band spans the least width with its two
 outer rows at their least distance, each edge moved out about its own row and
 rounded outwards to the grid; any wider gap only makes the band taller.
 
-**A class has one marker, and a marker one class.** `finish` sees flat shapes,
-which carry a layer, a rectangle and a net, and no class. So the descriptor's
-test holds of each entry's marker:
+**A class has one entry and one marker, and a marker one class.** `finish` sees
+flat shapes, which carry a layer, a rectangle and a net, and no class, and
+`Tech::of_class` must find one entry or none. So the descriptor's test holds of
+each entry:
 
-- no other entry names it;
-- its layer has a GDS layer and datatype set, which no other layer of the
-  descriptor's layout has. An unset pair would be written as 0/0, on no mask
-  that a deck or Magic reads as the marker; and the descriptors do name one GDS
-  layer twice elsewhere, which the seam table folds, and two names for one
-  marker would be one marker to every deck;
-- nothing else of the descriptor draws it: no passive's marker, no fill, no
-  statement of a layout's;
-- its layer's least space is above 0.
+- it names a MOSFET class of the descriptor other than `core`, and no other
+  entry names that class;
+- it has a marker, and no other entry names that marker;
+- the marker's layer has a GDS mapping, and the pair that the writer emits for
+  it no other layer of the descriptor's layout has. A layer with no mapping is
+  written as 0/0, on no mask that a deck or Magic reads as the marker. The test
+  is on the mapping's presence and the pair as emitted, in range, since a
+  datatype of 0 as written cannot be told from one left out. The descriptors do
+  name one GDS layer twice elsewhere, which the seam table folds, and two names
+  for one marker would be one marker to every deck;
+- nothing else of the descriptor draws the marker's layer: no passive's marker,
+  no fill, no statement of a layout's;
+- the marker's layer's least space is above 0.
 
 A shape under a class's marker is that class's, and a shape under none is
 `core`'s.
@@ -669,7 +677,10 @@ the implants', but the seam table passes over a pair with no space. The rule
 reads two layer names and nothing else, so `facing`, the seam table and `finish`
 take it from the same lookup as a marker's other spaces. `finish` checks the
 bands themselves, not what lies under them: two different markers nearer than
-the figure are refused, where they overlap over nothing at all too.
+the figure are refused, where they overlap over nothing at all too. Two bands of
+one layer are another matter: flat, two that overlap are one shape, and the
+foundry deck holds their space (DV.2 on gf180mcuD). That pair is placement's and
+the seam table's to hold and the deck's to check, not `finish`'s.
 
 **First, a frame is of one class.** In the first drawing step, every transistor
 row of a frame is of the same class, and the band covers the frame: its
@@ -1070,10 +1081,13 @@ The placement by class (step 3), on the fixture descriptor:
   `facing`, by the seam table and by `finish`: at the figure each passes, and
   one grid step short, still apart, `finish` refuses and the two placements move
   them out.
-- **The descriptor's test** refuses an entry with no marker or with a second
-  one, and a marker that another entry names, whose layer has no GDS layer and
-  datatype set or shares them with another layer, that a passive's layout draws,
-  or whose layer has no least space.
+- **The descriptor's test** refuses: two entries for one class, with different
+  markers; an entry that names `core` or a class that the descriptor lacks; an
+  entry with no marker; a marker that another entry names, whose layer has no
+  GDS mapping or shares its pair with another layer, that a passive's layout
+  draws, or whose layer has no least space. It accepts gf180mcuD's 55/0. An
+  entry written with two `marker` fields is refused where the descriptor is
+  compiled from its text, which that compiler's test shows.
 
 Drawing on gf180mcuD (step 4), every fixture drawn by the rows with no gap
 stated:
