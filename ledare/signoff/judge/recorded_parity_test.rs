@@ -16,6 +16,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
+use answers_program::drc::known_from;
+use answers_program::signoff::{judge_report, read_signoff_config, slice_report};
 use buffa::Message;
 use drc_proto::drc::{Rule, Violation};
 use drc_report_rust_proto::ledare::{DrcDeck, DrcReport, DrcRule, GuidelineOrigin};
@@ -28,12 +30,14 @@ use list_rust_proto::ledare::{
     CheckBasis, CheckEntry, CheckTool, CheckToolShape, PdkList, UnimplementedCheck,
     check_entry::Kind as CheckKind,
 };
+use listing::Taken;
 use manifest_rust_proto::ledare::{PdkManifest, pdk_manifest::PathKind};
 use report_golden_rust_proto::ledare::ReportGoldens;
 use report_rust_proto::ledare::{
     G13LineFinding, SignoffError, SignoffReport, StatedMatchedCuts, StatedSingleCuts,
 };
 use runfiles::{Runfiles, rlocation};
+use signoff_tool_rust_proto::ledare::SignoffToolConfig;
 
 const GF180_MANIFEST: &str = "_main/pdks/gf180mcuD/gf180mcuD_manifest.binpb";
 const SKY130_MANIFEST: &str = "_main/pdks/sky130A/sky130A_manifest.binpb";
@@ -262,6 +266,15 @@ impl Harness {
         )
     }
 
+    /// `f` run in the harness's runfiles, as the judge's runs see them.
+    fn in_runfiles<T>(&mut self, f: impl FnOnce() -> T) -> T {
+        let m = self.flush_manifest();
+        with_env(
+            &[("RUNFILES_MANIFEST_FILE", Some(&m)), ("RUNFILES_DIR", None)],
+            f,
+        )
+    }
+
     fn run_judge_filtered(&mut self, argv: &[String], filter: Option<&str>) -> (i32, Outcomes) {
         let (status, outcomes, _) = self.run_judge_said(argv, filter);
         (status, outcomes)
@@ -349,31 +362,6 @@ fn declared_signoff_list(pdk: &str) -> PdkList {
 /// message where it has one.
 type Outcomes = BTreeMap<String, (&'static str, Option<String>)>;
 
-/// The problems that fail each entry that a run of the judge failed, in
-/// their order, each line under its heading, "The <key> check fails:".
-fn entry_problems(said: &str) -> BTreeMap<String, Vec<String>> {
-    let mut found: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    let mut current: Option<String> = None;
-    for line in said.lines() {
-        if let Some(key) = line
-            .strip_prefix("The ")
-            .and_then(|rest| rest.strip_suffix(" check fails:"))
-        {
-            found.entry(key.to_owned()).or_default();
-            current = Some(key.to_owned());
-        } else if let Some(problem) = current.as_ref().and(line.strip_prefix("  ")) {
-            let key = current.as_ref().expect("a heading");
-            found
-                .get_mut(key)
-                .expect("its problems")
-                .push(problem.to_owned());
-        } else {
-            current = None;
-        }
-    }
-    found
-}
-
 /// The single cuts that the block states, each item with its count, as the
 /// redundant cuts' failure names them ("<item> has <count> stated single
 /// cuts"), of `problems`, that entry's.
@@ -417,14 +405,15 @@ fn parse_outcomes(xml_path: &Path) -> BTreeMap<String, (&'static str, Option<Str
     map
 }
 
-/// The kind of a problem that a sign-off entry's failure names: each line
-/// that the judge's sign-off entry can print under its failure's heading
-/// (signoff/judge/signoff.rs, through `judge_report`: `as_taken`'s and
-/// `listing::stale`'s of what the target takes of Ledare's estimates,
-/// `signoff_problems`', and `guideline_decline_entry`'s; and the entry's own
-/// of a report that doesn't hold the check). `kind_of` tells each line's,
-/// one alone, and refuses a line of none, so that a new kind of problem
-/// can't stand for another unclassified.
+/// The kind of a problem that a sign-off entry's failure names: each problem
+/// that the judge's sign-off entry can give (signoff/judge/signoff.rs,
+/// through `judge_report`: `as_taken`'s and `listing::stale`'s of what the
+/// target takes of Ledare's estimates, `signoff_problems`', and
+/// `guideline_decline_entry`'s; and the entry's own of a report that doesn't
+/// hold the check). `kind_of` tells each problem's, one alone, and refuses a
+/// problem of none, so that a new kind of problem can't stand for another
+/// unclassified. A problem is one of the list that the entry builds, whole,
+/// a line break in its words among them (`entry_problems`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Kind {
     /// An error of measuring the check's hazard in the cell.
@@ -947,7 +936,9 @@ fn verdict_hazards(report: &SignoffReport) -> BTreeSet<&str> {
 /// then the run's status, one case of each of the list's entries, and
 /// each entry's outcome: `skipped` of an unimplemented one, `failure` of one
 /// of `expected_failing`, else `passed`. It gives the problems of each entry
-/// that failed (`entry_problems`).
+/// that failed as the judge's entry builds them, a list
+/// (`entry_problems`), each problem once whatever its words, which it holds
+/// to be what the judge printed under the entry's heading, byte for byte.
 ///
 /// Called by `recorded_signoff_reports_keep_their_verdicts_per_entry` for
 /// every recorded report, and directly exercised by
@@ -1026,7 +1017,64 @@ fn verify_recorded_signoff_verdicts(
             ));
         }
     }
-    Ok(entry_problems(&said))
+    let config = h
+        .in_runfiles(|| read_signoff_config(signoff_config))
+        .map_err(|raised| raised.line())?;
+    let mut problems = BTreeMap::new();
+    for entry in &pdk_list.checks {
+        if outcomes[&entry.key].0 != "failure" {
+            continue;
+        }
+        let found = entry_problems(report, entry, &config)?;
+        let printed: String = std::iter::once(format!("\nThe {} check fails:\n", entry.key))
+            .chain(found.iter().map(|problem| format!("  {problem}\n")))
+            .collect();
+        let after = said
+            .find(&printed)
+            .map(|at| &said[at + printed.len()..])
+            .ok_or_else(|| {
+                format!(
+                    "{} on {name}: the judge didn't print the problems that its entry builds, \
+                     {found:?}:\n{said}",
+                    entry.key
+                )
+            })?;
+        if after.starts_with("  ") {
+            return Err(format!(
+                "{} on {name}: the judge printed more problems than its entry builds, \
+                 {found:?}:\n{said}",
+                entry.key
+            ));
+        }
+        problems.insert(entry.key.clone(), found);
+    }
+    Ok(problems)
+}
+
+/// The problems that fail `entry` of a recorded report, `report`, as the
+/// judge's sign-off entry builds them of a report that holds the check, with
+/// nothing listed and no estimate taken (signoff/judge/signoff.rs): of the
+/// report's part of the hazard (`slice_report`), by `judge_report`, a list,
+/// so that each problem counts once, whatever its words hold.
+fn entry_problems(
+    report: &SignoffReport,
+    entry: &CheckEntry,
+    config: &SignoffToolConfig,
+) -> Result<Vec<String>, String> {
+    let key = entry.key.as_str();
+    let mut part = slice_report(report, key);
+    let known = known_from(&[], &[key]).map_err(|raised| raised.line())?;
+    let guideline = entry.basis.as_known() == Some(CheckBasis::CHECK_BASIS_GUIDELINE);
+    judge_report(
+        &mut part,
+        &Taken::default(),
+        &known,
+        Some(config),
+        Some((key, &entry.source, guideline)),
+        entry,
+        &mut Vec::new(),
+    )
+    .map_err(|raised| raised.line())
 }
 
 // =========================================================================
@@ -2030,10 +2078,84 @@ fn each_substitution_is_refused_by_its_problem_kinds() {
     }
 }
 
-/// Every problem line that a sign-off entry's failure can name is of one
-/// kind alone, and a line of none is refused.
+/// Each problem of a failing entry counts once, whatever its words hold: a
+/// line break and the words of another kind's problem in a stale
+/// matched-cuts statement's reason, or in a finding's item, which a count of
+/// the judge's printed lines would count as problems of their own. The
+/// matched cuts' two unlisted findings taken out for two stale statements so
+/// written are two stale statements; one of the findings taken out and the
+/// other named as two unlisted findings is one unlisted finding.
 #[test]
-fn every_problem_line_has_one_kind() {
+fn a_problem_counts_once_whatever_its_words() {
+    let goldens = load_goldens("CONFORMANCE_REPORTS");
+    let case = "matched_cuts_gf180mcuD";
+    let (_, expected) = *RECORDED_SIGNOFF_FAILURES
+        .iter()
+        .find(|(name, _)| *name == case)
+        .expect("the case's expectation");
+    let original = goldens
+        .reports
+        .iter()
+        .find(|g| g.name == case)
+        .and_then(|g| g.report.as_option())
+        .expect("the recorded report")
+        .clone();
+    let unlisted = "M9: 1.000 um, 2.00 of 0.5 um, which known_violations doesn't list on gf180mcuD";
+    let mut statements = original.clone();
+    stale_statements_for_findings(&mut statements);
+    for statement in &mut statements.stated_matched_cuts {
+        statement.why = format!("a)\n  matched_cuts: {unlisted}\n  matched_cuts: {unlisted}\n  (b");
+    }
+    let mut renamed = original;
+    let short: Vec<usize> = renamed
+        .findings
+        .iter()
+        .enumerate()
+        .filter(|(_, f)| f.hazard == "matched_cuts" && answers_reading::falls_short(f))
+        .map(|(at, _)| at)
+        .collect();
+    let [kept, gone] = short[..] else {
+        panic!("{case}'s matched cuts fall short twice: {short:?}");
+    };
+    renamed.findings[kept].item = format!("{unlisted}\n  matched_cuts: M8");
+    renamed.findings.remove(gone);
+
+    let mut h = Harness::new("counts_once");
+    let list = declared_signoff_list("gf180mcuD");
+    let list_rloc = h.write_proto("_main/list.binpb", &list);
+    let failing: BTreeSet<&str> = expected.iter().map(|&(hazard, _)| hazard).collect();
+    for (tag, report, named) in [
+        ("statements", &statements, "{StaleStatement: 2}"),
+        ("renamed", &renamed, "{Unlisted: 1}"),
+    ] {
+        let problems = verify_recorded_signoff_verdicts(
+            &mut h,
+            case,
+            tag,
+            report,
+            &failing,
+            &list,
+            &list_rloc,
+            GF180_MANIFEST,
+            GF180_SIGNOFF_CONFIG,
+        )
+        .unwrap_or_else(|err| panic!("{tag}: {err}"));
+        let err = check_problem_kinds(case, "gf180mcuD", expected, &problems)
+            .expect_err("a problem's words must not count as problems of their own");
+        assert!(
+            err.starts_with(&format!(
+                "matched_cuts on {case}: its failure names the problems {named}, expected \
+                 {{Unlisted: 2}}"
+            )),
+            "{tag}: {err}"
+        );
+    }
+}
+
+/// Every problem that a sign-off entry's failure can name is of one kind
+/// alone, and a problem of none is refused.
+#[test]
+fn every_problem_has_one_kind() {
     let lines: [(&str, &str, Kind); 16] = [
         (
             "well_bias",

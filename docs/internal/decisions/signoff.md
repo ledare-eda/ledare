@@ -600,14 +600,18 @@ repeats another's byte for byte, one of another PDK than its name's suffix, and
 one whose errors of measuring aren't exactly those that its expectation pins
 (`RECORDED_ERRORS`, none today); and holds how many problems of each kind each
 failing entry's failure names, and the redundant cuts' stated single cuts, each
-item with its count (`RECORDED_STATED_CUTS`). A problem's kind (`Kind`) is one
-of a closed set of the lines that the judge's sign-off entry can print: an
+item with its count (`RECORDED_STATED_CUTS`). The problems are the list that the
+judge's entry builds (`judge_report`), held to be what the judge prints under
+the entry's heading, byte for byte, so that each counts once whatever its words
+hold, a line break among them, where a count of the printed lines would take a
+reason or an item written as two problems for two. A problem's kind (`Kind`) is
+one of a closed set of those that the judge's sign-off entry can give: an
 unlisted finding, one beyond its pin, a count's pin, a stale listing, a stated
 single cut and its pin, a stale matched-cuts statement, an error of measuring,
 an estimate's stale decline or override and an override of its own figure, the
-entry to paste, and the judge's own lines of a check that the report doesn't
-hold, marks unchecked, has no report of or ran though the target opted out. Each
-line is of one kind alone, and a line of none, or of several, fails the test, so
+entry to paste, and the judge's own of a check that the report doesn't hold,
+marks unchecked, has no report of or ran though the target opted out. Each
+problem is of one kind alone, and one of none, or of several, fails the test, so
 that a failing entry's problems can't shrink or grow, nor one kind stand for
 another (an error for a finding, a stated cut for a shortfall, a stale statement
 for a finding), unseen. Two cases whose expectations are all alike may still
