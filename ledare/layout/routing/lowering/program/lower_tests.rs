@@ -142,8 +142,8 @@ fn the_command_line_is_read_strictly_with_lexopt() {
 fn the_limits_are_read_strictly_with_last_winning() {
     // Each limit as `--name=value`, among the paths and `--trace`, before
     // `--`; one given twice counts as given last (with every occurrence
-    // validated), and one left out is a build's: 10 units and 100,000
-    // conflicts a solve and 110 units a metric
+    // validated), and one left out is a build's: 10 units a level, 100,000
+    // conflicts a search and 110 units a metric
     // (decisions/routing.md, "Budget the metric solve's work ...").
     // A limit below a build's is a limit too. After `--` a flag is a path.
     let lower = |limits: Limits| Asked::Lower {

@@ -121,7 +121,7 @@ class RoomTest(unittest.TestCase):
             raise limit
 
         faulty = ConstraintError.of(error.conflict, limited)
-        with self.assertRaisesRegex(WorkLimit, "exceeded its budget"):
+        with self.assertRaisesRegex(WorkLimit, "exhausted its total budget"):
             faulty.room
         self.assertEqual(str(faulty), str(limit))
 

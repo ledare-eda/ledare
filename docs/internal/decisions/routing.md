@@ -1073,11 +1073,12 @@ The proof's names what the pass left before `settle` dropped its choices. Every
 name is the graph's, so that a client maps them to its own elements through its
 index, and a client groups the pairs by its own statements through its
 provenance. The words (`failures.left_open`) say each kind's count, the three
-largest groups of pairs by their kinds and the others' together, and what to
-state of the kinds that a statement settles: an order, for a pair or a pad's
-side, a via's cuts, or a gap; the record holds every pair. A limit that
-something other than a pass's solve or proof met, as a room's search of its
-gaps, names none, which the pass's choices don't size.
+largest groups of pairs by their kinds and the others' together, after what to
+state to shrink the solve (`failures.shrinks`: a via's cuts and a gap, the
+heuristic mode, subcells and an order, by the pass; "Budget the metric solve's
+work in CP-SAT's deterministic time and its conflicts, ..."); the record holds
+every pair. A limit that something other than a pass's solve or proof met, as a
+room's search of its gaps, names none, which the pass's choices don't size.
 
 *Rejected:* each refusal a template of a table (some 700 lines to give structure
 to text that no caller parses); the words composed where the failures are
@@ -3745,14 +3746,15 @@ make them stale); solving again merely to print them.
 **Budget the metric solve's work in CP-SAT's deterministic time and its
 conflicts, never in time, as a guard against a solve that runs away, not as a
 target, each limit set from measurement with stated headroom: 10 deterministic
-units and 100,000 conflicts a solve, and 110 units for a metric's solves in all,
-always a build's; only a tool that a designer runs, or a test, gives others, as
-the drawing program's own flags, which it passes on as the lowering program's,
-never a field of a request nor a build's line, and each result names its limits;
-Bazel's timeouts stop a hang in a build or a test, and in a tool, which no Bazel
-timeout bounds, the tool's deadline on the drawing program.** The units are
-CP-SAT's own count of its work, the same on every machine, at every load and
-whatever the thread solved before (a patch of OR-Tools' keeps the last,
+units for each level of a solve and each query, 100,000 conflicts for each
+search of one, and 110 units for a metric's solves in all, always a build's;
+only a tool that a designer runs, or a test, gives others, as the drawing
+program's own flags, which it passes on as the lowering program's, never a field
+of a request nor a build's line, and each result names its limits; Bazel's
+timeouts stop a hang in a build or a test, and in a tool, which no Bazel timeout
+bounds, the tool's deadline on the drawing program.** The units are CP-SAT's own
+count of its work, the same on every machine, at every load and whatever the
+thread solved before (a patch of OR-Tools' keeps the last,
 third_party/ortools/README.md), so a solve that reaches a limit does so
 everywhere, and its error says to state some of the lowering's open choices
 ("The lowering decides every open choice inside one solve, ..."). Of the 11,155
@@ -3861,26 +3863,82 @@ drawing program's failure records carry (`LoweringRefusal.limits` in
 metric's trace (trace.proto's `Model.limits`), which the replay builds it again
 at, so that a tool's solve is never taken for a build's. A failure names the
 limit that it met at its value: a solve's work limit, a solve's conflict limit
-where the stopped solve took as many conflicts, or the budget, each the shortest
-decimal that reads back as it (10 and 110 at a build's). It names too what spent
-the work, so that a designer knows which choices to state and a tool which limit
-to raise: the pass whose metric met it, the level or the query whose solve met a
-solve's limit, and the calls of CP-SAT of the metric's chain
-(`Constraints::settle` carries it from one metric to the next), by their kind,
-solves, clearance queries, points within half the box and conflicts' narrowings,
-each with how many called it and the units that they took, the stopped call's
-among them (lowering.proto's `WorkLimit`, `Pass` and `Spent`; "A lowering's
-failure holds as records ..."); and, where the pass's solve or its proof met it,
-what the pass left its solve to choose, by the graph's names (`OpenChoices`),
-which says which choices to state. The metric adds up its calls' work by kind as
-it adds up its work (the crate `work`), and the entry names the pass, which the
-metric doesn't know: a room's request's builds and solves are the room's,
-whichever pass they make again. A limit below a build's is a limit as well, a
-quicker answer that proves less, as a limit is a guard: a tool may ask for one,
-and its result says so. A flag's value that isn't valid (a work limit or budget
-that isn't a positive, finite double, a conflict limit that isn't a whole number
-from 1 to 2^63 - 1, or a worker count that isn't a whole number from 1 to 2^31 -
-1\) is a wrong command line, exit 2.
+where one of the searches of the stopped level or query reached it and that call
+stopped short of its deterministic-time cap (the work limit, or what is left of
+the budget where that is less; `cpsat.cc`'s `Limit` and `Stopped`), the
+conflicts that a call reports being worker 0's count across its searches and
+those that a solve reports the most of its levels', or the budget, each the
+shortest decimal that reads back as it (10 and 110 at a build's). A solve's work
+limit applies to each level of the solve and each query separately: CP-SAT's
+native solve (`cpsat.cc`'s `Solve`) runs the objective's levels in one call,
+each limited to the work limit, its `solved.work` adding up the work that each
+level reports, so that a stopped solve's total is the earlier levels' work and
+the stopped level's, which reached the limit (a parallel level may pass it a
+little), and what that level needs to finish is unknown. A conflict limit isn't
+a level's alone: CP-SAT applies `max_number_of_conflicts` to each internal
+search of a level or query, and a level may run several and report their
+conflicts together (`cpsat.cc`'s `Stopped`), so that the conflict limit's words
+name the level or query whose solve met it, as the work limit's do, and say that
+CP-SAT applies the limit to each search of a solve separately, and that what the
+one that stopped would need is unknown. The words say so: "reached its work
+limit, 10 of CP-SAT's deterministic units, which applies to each level of a
+solve and to each query separately, so that what the one that stopped there
+would need to finish is unknown", and what the calls spent follows as added up,
+"(in all, its 1 solve spent 12.15 of them)". The budget is a total across a
+metric's solves, which may run out with the work added up exactly at it, or, of
+a parallel solve, a little past it, as CP-SAT checks a portfolio's limits at its
+workers' synchronization points, so that its words say that the solve "exhausted
+its total budget of 110 of CP-SAT's deterministic units", which holds either
+way, not that it exceeded it, and what the calls spent follows as it did. A
+downstream block's decide pass said "its 1 solve spent 12.15 of them" of a limit
+of 10, which its user read as a little over it, and so as a diagram to tip with
+details; at the pin, with the limit raised by hand to 11, 12, 14 and 17, the
+words said 13.5, 14.5, 16.5 and 19.5 (the earlier levels' 2.5 and the limit each
+time), and the level finished at 22.
+
+The advice of a solve's limit and of the budget comes first, in the order below,
+and the counts of what the pass left open after it. Measured on that block's
+decide pass alone, which spent 21.1 units with nothing stated:
+`cut_choices("heuristic")` 15.0; each via's `cuts` stated as a drawing that drew
+chose them 8.3; each gap between rows stated as chosen 10.1; both 2.9, each
+drawing the same cell. So the words name the vias' cuts and the gaps, as a
+drawing chose them, then the heuristic mode where a room isn't in it, and
+subcells for a large layout ("Lowering boundary and limits" of lowering.md), and
+an order between two items last, where an order or a pad's side is open, each
+where it applies: neither an order nor a gap between frames was measured
+(pinning a frame's gap may add a clearance choice, `row_places.rs`), so the
+words don't quantify them. The single-cut pass models every via with room for
+one cut, frees every gap, stated or not (`stated_gaps`' `dry`), and opens no
+choice among ambiguous orders (`open_orders`' `choose`), so that it has no cut,
+gap or ambiguous order to pin: its advice is subcells alone, its counts staying;
+it may still build its matched groups' keep-off choices, which a group's waiver
+skips, and the words don't advise waiving an intent. Words that name a statement
+of Stick, or the `<block>_<pdk>_choices` target that holds what a drawing chose,
+are the located notes' of a stick diagram (a script's drawings write no such
+record), where the pass, not the single-cut pass, left a via's cuts or a gap
+open, before the lists of pairs and rooms and whether or not the failure names
+anything placed, as the pass that left a gap open alone names no item; they say
+a gap's statement needs its bands or frames labelled, as an unlabelled band has
+none and an unlabelled frame's stands with a placeholder (`draw/choices.rs`);
+the lowering's own words serve procedural layouts too, and say nothing of
+either. It names too what spent the work, so that a designer knows which choices
+to state and a tool which limit to raise: the pass whose metric met it, the
+level or the query whose solve met a solve's limit, and the calls of CP-SAT of
+the metric's chain (`Constraints::settle` carries it from one metric to the
+next), by their kind, solves, clearance queries, points within half the box and
+conflicts' narrowings, each with how many called it and the units that they
+took, the stopped call's among them (lowering.proto's `WorkLimit`, `Pass` and
+`Spent`; "A lowering's failure holds as records ..."); and, where the pass's
+solve or its proof met it, what the pass left its solve to choose, by the
+graph's names (`OpenChoices`), which says which choices to state. The metric
+adds up its calls' work by kind as it adds up its work (the crate `work`), and
+the entry names the pass, which the metric doesn't know: a room's request's
+builds and solves are the room's, whichever pass they make again. A limit below
+a build's is a limit as well, a quicker answer that proves less, as a limit is a
+guard: a tool may ask for one, and its result says so. A flag's value that isn't
+valid (a work limit or budget that isn't a positive, finite double, a conflict
+limit that isn't a whole number from 1 to 2^63 - 1, or a worker count that isn't
+a whole number from 1 to 2^31 - 1) is a wrong command line, exit 2.
 
 *Rejected:* budgets of CPU or wall-clock time (above); a limit set as a target,
 at the most that a layout needs (the next layout to need more would fail where
@@ -3904,7 +3962,18 @@ the limit alone (a budget that a proof's hundreds of clearance queries spent
 reads as one that the solve spent, whose choices a designer would state in
 vain); the calls' work in a trace alone (a build writes none, and the failure is
 what a designer and a tool read); the work by call rather than by kind (a
-proof's hundreds of queries, where a count and a sum say which kind spent it).
+proof's hundreds of queries, where a count and a sum say which kind spent it);
+the total beside the limit with no word of the levels (the words of a total over
+a limit read as a little over it); one wording for both limits (a conflict limit
+holds each search, not each level, which a level may run several of); the
+stopped level's own work and the earlier levels' carried in the record (the
+native solve returns the total alone, so that it is a change of `cpsat.h`'s
+result, the crate's and the proto's for words that the limit's meaning already
+makes); the advice in the order of the counts, the orders first (the list
+invited a dozen builds of trial of orders, which the measurement didn't cover,
+before the cuts and gaps, which it did); the same advice for every pass (the
+single-cut pass has no cut, gap or ambiguous order to pin); the budget said to
+be exceeded (the work added up may stand exactly at it where it runs out).
 
 **The metric solve runs CP-SAT, OR-Tools' solver, at a pinned commit of its
 main, behind a native boundary: C++ builds each model from arrays that the
@@ -10722,23 +10791,29 @@ itself: a `least_gap`'s, with its statement's place, and those that no statement
 states. `located` reads the declarations that its caller gives it, the build's
 drawing step, a tool's process, the harness and the cases (`draw`'s `declared`),
 and gives the room's words to the conflict (`ConstraintError.located`'s
-`room_words`), so the lowering's records are as they were; a room that gives no
-gaps, widens none, or widens none that a statement pins, as of rows that a test
-declares, keeps its own words, `Room.describe`'s. *Rejected:* the conflict
-rewritten in the diagram's words alone (a place can't tell a set's members
-apart); a work limit's pairs listed by the IR's kinds alone, as its words count
-them (a designer states an order of the diagram's things, which its tracks and
-columns hold); each room listed with the vias of its group (the lowering's
-record would change, which step 6 doesn't); the located failure a class of the
-client's, or its text set without its records (a reader of the kind or the limit
-would read the client's class, or a record whose text isn't its own); a name
-inside a quoted statement placed too (the statement's words would no longer read
-as written); the room's gaps read back from the placed rows (they hold no
-statement's place, and a gap's place in them would rerun the expansion where a
-line moves); each gap statement rewritten from its two bands and its length (a
-formula's length, or `when`, would read otherwise than written); a `least_gap`
-named to raise or remove, as an `exact_gap` is (the lowering widens past its at
-least already, so changing it cures nothing).
+`room_words`), so the lowering's records are as they were; a work limit's notes
+of a diagram (not a script), where its pass, not the single-cut pass, left a
+via's cuts or a gap open, begin with where what a drawing chose is
+(`<block>_<pdk>_choices`, with the statement that states a via's cuts as chosen
+where a room is open and a gap's where a gap between rows or frames is), before
+its lists of pairs and rooms, so that the advice precedes them
+(`_choices_note`); a room that gives no gaps, widens none, or widens none that a
+statement pins, as of rows that a test declares, keeps its own words,
+`Room.describe`'s. *Rejected:* the conflict rewritten in the diagram's words
+alone (a place can't tell a set's members apart); a work limit's pairs listed by
+the IR's kinds alone, as its words count them (a designer states an order of the
+diagram's things, which its tracks and columns hold); each room listed with the
+vias of its group (the lowering's record would change, which step 6 doesn't);
+the located failure a class of the client's, or its text set without its records
+(a reader of the kind or the limit would read the client's class, or a record
+whose text isn't its own); a name inside a quoted statement placed too (the
+statement's words would no longer read as written); the room's gaps read back
+from the placed rows (they hold no statement's place, and a gap's place in them
+would rerun the expansion where a line moves); each gap statement rewritten from
+its two bands and its length (a formula's length, or `when`, would read
+otherwise than written); a `least_gap` named to raise or remove, as an
+`exact_gap` is (the lowering widens past its at least already, so changing it
+cures nothing).
 
 **Stick's expansion depends on its front end, never the reverse, and Bazel's
 visibility enforces it.** The front end reads, evaluates and checks a diagram

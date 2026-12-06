@@ -475,7 +475,7 @@ fn a_raised_budget_lets_a_metric_solve_past_a_builds() {
 
 #[test]
 fn each_call_hands_its_solver_the_metrics_limits_and_names_the_one_met() {
-    // At limits of 20 units and 5,000 conflicts a solve and a budget of 30,
+    // At limits of 20 units a level, 5,000 conflicts a search and a budget of 30,
     // none a build's, each call of the solver is given 20 and 5,000; each
     // stop reason comes directly from cpsat::Outcome (`WorkLimit`,
     // `ConflictLimit`, `Budget`) rather than comparing the raw cumulative
