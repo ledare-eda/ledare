@@ -1,0 +1,553 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
+# Proposal: each frame's fill mirrored about its own axes
+
+Status: proposed on 2026-12-06, from a downstream project's bug report on its
+comparator's charge pump. Nothing is built. Figures are of main `3733461ca` and
+of the reports cited.
+
+A block's fill follows its symmetry where the symmetry is stated: a frame of a
+layout of frames side by side gets fill mirrored about its own axes, left to
+right where its rows have an axis and top to bottom where its symmetry
+statements turn the whole frame over, as the layout of one frame gets today. The
+rest of the cell keeps the generator's own fill. A layout of one frame fills
+exactly as it does now. A new block, drawn in frames both ways, exercises it,
+and Stick gains `capacitor_units` so that both of its layouts are diagrams.
+
+## Why
+
+A block's symmetry statements speak of their frame, but its fill has one mirror
+for the whole cell. The fill is mirrored left to right about x = 0, which is the
+first frame's axis, and top to bottom only in a layout of one frame
+([layout.md](../layout.md#fill)). So in a layout of several frames:
+
+- **A left-right pair in any frame but the first gets fill that ignores its
+  axis.** stick_format.md says so: "The block keeps one axis, its first frame's,
+  about which its one fill is mirrored; a pair about another frame's axis ...
+  gets no fill of its own mirrored so." This is the common analog case, a
+  differential stage in a frame beside another.
+- **A frame that is its own image top to bottom gets no fill mirrored so**, even
+  where every frame is mirrored about one height. The downstream charge pump is
+  three frames side by side, two of them `mirror_y` with their axes at one
+  height, and its symmetry test refuses supply couplings of nets whose drawn
+  shapes are mirror images: a and b to vss 2.281 against 2.325 fF, uN and uP to
+  vss 0.3171 against 0.2966 fF, vbn and vbp to vdd 2.457 against 2.505 fF. The
+  block lists them as known violations.
+
+Fill causes such failures; Ledare has measured it twice. The mirror bank, drawn
+from its diagram with its fill mirrored across the axis alone, failed sky130A's
+symmetry check at C(outa,vss)/C(outb,vss) 1.047/1.132 fF, and read 1.038/1.038
+with the fill mirrored top to bottom too. The two-frame capacitor pair fixture
+coupled its outputs to ground 3.774 and 3.907 fF on sky130A until one
+`exclude_fill` covered both capacitors.
+
+The failure gives no hint of its cause: a user sees couplings 2 % to 7 % apart
+and must find layout.md's sentence to learn why. The one remedy, `exclude_fill`,
+takes passive rows, so mismatched wiring and transistors can only be listed as
+known violations, and GF180MCU's 10.8 asks for minimal NDMY over active
+transistors anyway.
+
+Ledare's own blocks never meet it. Only the Miller OTA has several frames, and
+its pairs are all in its first frame (`core`); its `second` and `compensation`
+frames hold no pair. The limit surfaced first downstream, on a block of the kind
+a user would draw.
+
+The limit was never weighed on its own. It came from the meaning that
+`Cell.top_to_bottom` had when blocks got their own fill (`1093b3351`): a claim
+that the whole drawing is its own image top to bottom, which only a statement of
+the whole layout could make, and no statement in a frame among several speaks of
+the whole layout. Stick kept the rule when it took over from pictures
+(`b10995d33`). The capacitor pairs proposal accepted it as a stated limit
+([Several frames](done/capacitor_pairs.md#several-frames)). Then #82 narrowed
+the flag to a request for mirrored fill, with no claim about the drawing and no
+check of it, which removed the reason for the limit. The rule stayed.
+
+## Where the code stands
+
+- **The cell's flag.** `Cell.top_to_bottom` (ledare/layout/cell.proto) asks for
+  fill mirrored across the drawn box's middle row. Stick's expansion sets
+  `Expanded.top_to_bottom` for a layout of one frame with a `mirror_y` without
+  `within` (`top_to_bottom` and `marks_fill` in
+  ledare/layout/stick/expansion/symmetry.rs). A script sets it by
+  `top_to_bottom()` (ledare/layout/procedural/holds.rs), which
+  ledare/layout/procedural/frames.rs refuses of frames side by side. The drawing
+  program copies it to the cell (`mark` in ledare/layout/draw/applied.rs).
+- **The fill.** ledare/toolbox/fill/fill.rs gives each cell a `Plan`: `mirrored`
+  where the PDK asks for mirrored fill and the module declares pairs, and
+  `across_middle` where the cell's flag is set too. mirrored.rs's `filled` runs
+  the generator twice at most: once over the part left of x = 0 (and below the
+  middle row where `across_middle`) inside the band `[-half, +half]`, with the
+  images of every shape right of the axis (and above the row) beside it, then
+  mirrors those squares; and once beyond the band, with the band's squares
+  beside it. It keeps half the generator's space between squares from the axis
+  and the row, and blocks the parts of boundary rings that images hide.
+- **The count.** A separate action (`count_mirrored` in fill.rs, run by
+  fill_mirrored_main.rs) counts the top cell's own fill against the axis-only
+  fill where `across_middle`, for the sign-off table's ungraded `Note` line
+  "Fill mirrored across the middle".
+- **The frames as placed.** rows/placed.proto's `Frame` gives each frame's
+  `offset`, how far right it moved, which places its axis, since its rows align
+  on its own x = 0; its `envelope`, the box of its rows; and its `extent`.
+  Frames side by side don't overlap: each stands at least its stated gap from
+  the one before, between their envelopes. The drawing program has them after
+  placement (`placed` in applied.rs).
+- **A frame's axes.** Left to right, a frame's rows stand on its axis, and
+  `finish` checks the schematic's pairs per frame, each frame's rows mirrored
+  about its own axis. A `|` alone proves no pair, as `M0 | M0` is its own image.
+  Frames side by side place no row of cells yet (`place_frames` in
+  ledare/layout/rows/native.rs refuses one), so no lone cell or subcell stands
+  on a frame's axis there. Up and down, a `mirror_y`'s centre is free only where
+  its lines hold no band (frontend/symmetry.rs). Otherwise it is the midpoint of
+  two pins that are each other's images, a written `about` or the first of its
+  candidate sets, which the lowering reads from the pins' windows (graph.proto's
+  `Correspondence.about`). A statement that pairs no placed node writes no
+  correspondence at all.
+
+## The design
+
+### Each frame's strip
+
+In a layout of several frames, the drawn box is cut across into strips, one per
+frame: from the middle of the gap between its envelope and the envelope on its
+left to the middle of the gap on its right, rounded down to the grid, over the
+box's full height. The first frame's strip starts at the box's left edge, and
+the last frame's ends at its right edge. The envelopes order the strips; the
+frames' shapes and the routing may cross a seam, and the fill reads them
+wherever they stand.
+
+A strip spans the gaps' halves rather than its frame's envelope alone, so that a
+frame's end columns and the tracks that reach past its rows are mirrored with
+it.
+
+### A strip's mirrors
+
+A strip of a layout of several frames is mirrored:
+
+- **Left to right** about its frame's axis, x = its `offset`, where the pairs
+  check finds a pair of the schematic's, two different devices, mirrored about
+  that axis in the frame's rows.
+- **Top to bottom** about its frame's axis height, where the frame's statements
+  include a `mirror_y` without `within`, or where a script's frame states
+  `top_to_bottom`.
+- **Both**, inside both bands, where both hold, so that the fill there is
+  invariant under a half turn about the frame's centre too, as one frame's is
+  now.
+
+Both stay gated as today, by the PDK's `Fill.mirrored` and the module's pairs. A
+frame that holds no pair and no statement, such as a bias frame or the charge
+pump's logic, mirrors nothing and keeps the generator's own fill.
+
+A layout of one frame keeps today's rule and today's record exactly: the drawn
+box is mirrored left to right about x = 0 wherever the module declares pairs,
+and top to bottom about its middle row where its `mirror_y` without `within` or
+a script's `top_to_bottom()` asks (`Cell.top_to_bottom`).
+
+### A frame's axis height
+
+A strip is mirrored top to bottom about the centre of its frame's `mirror_y`
+correspondence as lowered: the midpoint of its `about` pins' windows, or, where
+its lines hold no band and its centre is free, the height about which the
+lowering placed its pairs. This is what the frame's wiring is mirrored about,
+and so what the symmetry test compares. Where the statement writes no
+correspondence, because it pairs no placed node, and for a script's frame, it is
+the middle of the frame's envelope. A frame whose `mirror_y` statements stand
+about two heights is refused, naming both.
+
+The band is the part of the drawn box's height symmetric about that height,
+`[a - v, a + v]` with `v` the nearer of the box's top and bottom. Beyond it the
+strip is mirrored left to right alone where it is so mirrored, and otherwise
+gets the generator's own fill, as a strip beyond its left-right band is mirrored
+top to bottom alone.
+
+### What the fill does
+
+A strip mirrored both ways has up to three mirrored parts, each with its own
+transform: inside both bands, mirrored both ways; inside the left-right band
+beyond the top-bottom one, mirrored left to right alone; and the other way
+round. The fill program fills each part as `filled` fills the band today, about
+the strip's own axes: one generator run over the part's share left of the axis
+and below the row, with the images of every shape beside it, then mirrored. The
+strips are filled left to right, and each run has beside it every square placed
+so far and their images about its axes, so that a mirrored square keeps the
+generator's space from earlier fill. A last run fills everything that no strip
+mirrors (unmirrored strips, and strips' parts beyond both bands) with every
+mirrored square beside it.
+
+Every square stands wholly inside its strip and keeps half the generator's space
+from a seam with another strip, as squares keep it from an axis, so two mirrored
+neighbours' squares keep the space. The box's edge keeps its ring, as now. The
+boundary rings that images hide are found from the cell's whole connected
+boundary regions, before anything is cut to a strip, so that a seam makes no
+false edge, and blocked per strip about its axes. The refusal of a boundary that
+reaches across a mirror line without being sure of it (`unsure`) applies to each
+strip's enabled axes.
+
+A placed block's pruning runs (pruned.rs) keep each strip run's frame, as they
+keep the block's own run's now, so that the generator's lattice doesn't move
+under the placer's metal.
+
+### The cell's record
+
+A cell of a layout of several frames gets a list of its strips, each with its
+frame's name, its span across, and its left-right axis and top-bottom axis where
+it has them. `Cell.top_to_bottom` stays as it is for a layout of one frame, and
+a cell with both is refused. A cell with neither fills as today. The drawing
+program writes the list after the lowering, from the placed frames, the pairs
+check, the expansion's or the host's statement of which frames are mirrored top
+to bottom, and the lowered correspondences. A layout of several frames always
+writes its strips, mirrored or not. A placed block's fill reads its own cell's
+record, as it reads its flag now.
+
+Stick's expansion says per frame what it says today for one frame
+(`Expanded.top_to_bottom` becomes a set of frames). A script's frame states
+`frame(..., top_to_bottom = True)`; `top_to_bottom()` stays for a layout of one
+frame, and frames.rs's refusal goes.
+
+A statement is refused at two stages when it holds nothing. The front end
+refuses one whose text gives none of its points an image, and that stays. The
+expansion refuses one whose correspondence comes out empty as the rows are
+placed, unless something else of it shows, and a `mirror_y` without `within` in
+a layout of one frame shows, as it asks for fill. That exemption now holds in
+any frame, as such a statement asks for its frame's fill. One with `within`
+still marks nothing.
+
+### The count
+
+The counting action runs where any strip of the top cell is mirrored top to
+bottom. It compares two complete fills of the top cell's own squares: as drawn,
+and with every one of the top cell's strips' top-to-bottom mirrors dropped,
+placed children's plans unchanged. It keeps today's empty record for a cell that
+mirrors nothing top to bottom and today's degraded report where the comparison
+can't be made. The `Note` line keeps its key and its place outside the Rules
+tally, and names the frames whose strips are so mirrored.
+
+## A block that needs it
+
+A new block under `blocks/` makes the case concrete and keeps it tested. It
+needs:
+
+- **R1.** A left-right pair in a frame other than the first, about that frame's
+  own axis.
+- **R2.** A frame among several mirrored top to bottom, its axis at the height
+  of another such frame's, beside a frame that isn't mirrored.
+- **R3.** A frame with no pair and no statement, which keeps the generator's own
+  fill.
+- **R4.** Wires between frames, which the symmetry test alone judges.
+
+It must pass DRC, LVS and its symmetry test on both PDKs with no known violation
+that the fill causes.
+
+The candidate is a fully differential two-stage Miller OTA with a resistive
+common-mode sense and a CMFB amplifier, `fd_ota`: the single-ended
+`miller_ota`'s fully differential sibling, the amplifier of a switched-capacitor
+stage or a fully differential SAR's front end. It has a pair in every stage, two
+compensation capacitors that must match, and a bias mirror that holds no pair.
+Its frames: the input stage, the output stage, the CMFB amplifier and its sense,
+the compensation capacitors, and the bias.
+
+Two stick diagrams give both directions, as `ota` and `ota_low_offset` are two
+layouts in one package:
+
+- **Drawn top to bottom.** Each stage's two halves stand above and below one
+  horizontal axis, every frame but the bias `mirror_y`, the capacitors above and
+  below a tie as the capacitor pairs proposal draws them (R2, R3, R4). This is
+  the charge pump's arrangement. Frames align at named rows' rails, one per
+  frame, the bias frame's included, of one net and of compatible grid parity, so
+  the axis rails' net is chosen with that in mind; a strap joining two frames'
+  rails needs them of one net too.
+- **Drawn left to right.** Each stage's pair about its own frame's `|`, the
+  capacitors as one row of capacitor units with an axis,
+  `capacitor_units("CCa | CCb", legs = "down")`, which only a script draws today
+  ([Stick's `capacitor_units`](#sticks-capacitor_units)) (R1, R3, R4). Frames
+  side by side count capacitor units across them; step 3 confirms they place a
+  row of units in a frame among several.
+
+Each layout names the nets that cross between frames, whose couplings R4
+compares. On gf180mcuD the capacitors keep their `exclude_fill` where the
+matching's proximity needs their exclusions merged.
+
+Its schematic, spec and sizing can start at once, as they need nothing of this
+proposal. Its layouts land after steps 2 and 3. The block shows the feature in
+use; step 2's fixtures, drawn with and without their strips, isolate the fill's
+effect.
+
+## Stick's `capacitor_units`
+
+A left-right pair of capacitors can't be drawn from a diagram today. A diagram
+that needs one must become a script, which is the kind of rough edge this
+proposal files down. routing.md set the trigger for the word: "a diagram's word
+waits for the first block with a fixed array of units drawn from a diagram".
+`fd_ota`'s left-to-right layout is that block.
+
+### The word
+
+```
+capacitor_units(pattern: F<Pattern>, *, legs: F<Side>, turned: F<List[Device]>? | {Device: F<Int>} = []) -> CapacitorUnits
+```
+
+It is the script's word in a diagram's form, as `resistors` and `capacitors` are
+the rows' words in theirs:
+
+- `pattern` is the script's, unchanged: one unit of the named capacitor at each
+  place, `-` at an empty place, and at most one `|`, with the script's rules for
+  halves.
+- `legs` is `"down"` or `"up"`, and must be written, as a row's `sd` and a row
+  of a capacitor's `contacts` must: the side is the channel where the bottom
+  plates' tracks stand, which the diagram writes.
+- `turned` is the passive rows' `turned`.
+- `contacts(units, net)` names every terminal of the net in the row, left to
+  right: the pads over the top plates, `a`, or the legs' feet, `b`. A join that
+  would take both a pad and a foot is refused at its place, as the two are
+  routed differently. `left(units)`, `right(units)`, `inner` and `outer` name
+  halves and parts of a row of units as of a row of transistors.
+- `exclude_fill` takes rows of units, as it takes rows of a capacitor.
+
+### Joining it
+
+The pads are joined by straps on the metal above the plates, as any passive
+row's terminals are.
+
+The feet are joined by a wire of a track in the channel on the `legs` side of
+the row, which is the one place where a wire of a passive row's own frame takes
+its terminals. For each foot, the expansion draws a stub on the plates' metal
+from the foot to a via onto the wire's layer, beyond the row's bound, and writes
+an order that holds the via's track next to the bound, as a script writes
+`above(bound(row), track)`. The script host's check of a foot's stub
+(procedural/feet.rs) then holds a diagram's as it holds a script's. Each variant
+refuses, at its place, a wire that takes feet from a track on the other side,
+and a strap that takes feet: a strap stands at its terminals' height, within the
+bound, where the plates' space keeps metal off.
+
+The symmetry statements read the units' pads and feet as a row's contacts, and
+the stubs and vias follow them. A `mirror_y`, or a `half_turn` about the frame's
+axis, pairs two rows of units whose legs face opposite ways as row images, as it
+pairs two rows of a capacitor.
+
+`fd_ota`'s compensation frame, abridged:
+
+```python
+above_plate = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
+
+compensation := frame(
+    columns = [
+        left_end(cc, ground),
+        xa_col := column("xa", to = "top"),
+        outa_col := column("outa", to = "top"),
+        outb_col := column("outb", to = "top"),
+        xb_col := column("xb", to = "top"),
+        right_end(cc, ground),
+    ],
+    rows = [
+        cc := capacitor_units("CCa | CCb", legs = "down"),
+        feet := track(
+            wire("outa", outa_col, contacts(cc, "outa")),
+            wire("outb", contacts(cc, "outb"), outb_col),
+        ),
+        ground := rail("vss"),
+    ],
+    straps = [
+        strap("xa", xa_col, contacts(cc, "xa"), layer = above_plate),
+        strap("xb", contacts(cc, "xb"), xb_col, layer = above_plate),
+    ],
+    symmetry = [mirror_x(nets = schematic())],
+),
+```
+
+### Against the script and today's diagrams
+
+A script declares the same row in one call, but then routes every unit by hand:
+each foot's via and stub (`via`, `segment`), each piece of the channel's track,
+the columns, the right half as the image of the left (`image`), and every order
+(`above(bound(row), track, ...)`, `left_of`). capacitor_units_test's
+`pair_units.stk.star` routes its one mirrored row so in about 80 lines. The
+diagram above writes one track and two straps, and the expansion writes the
+stubs, vias and orders.
+
+The nearest a diagram comes today:
+
+- **`capacitors("C1", contacts = "left")`**, one capacitor per row. A matched
+  pair is two such rows under a `mirror_y`, one above the other
+  (capacitor_pairs_test's `beside`), so it pairs top to bottom only.
+- **`resistors("R1 | R2", body)`**, the only passive row with a `|`. It is the
+  model for the new word's pattern and halves, but it holds resistors.
+- **Two frames side by side, each with a row of one capacitor**, which would
+  stand left and right. The pairs check refuses them: a pair is one frame's
+  image, and two capacitors in two frames are no pair.
+
+What stays a script's: an array whose rows are computed, how many rows and what
+each holds following from its bits, as stick_hierarchy.md's decision 06 keeps
+arrays and buses. A diagram's pattern is a formula, so a parameter may choose
+it, but the diagram's rows and tracks are fixed in its text.
+
+## Steps
+
+1. **The fill reads strips.** The cell's list, the fill program's strips and
+   their pass order, pruning with each strip run's frame, and the count. No
+   layout writes a list yet, so every block's and fixture's filled GDS stays
+   byte-identical. Tests in fill_pattern_test.rs, fill_generators_test.rs,
+   mirrored_tests.rs and pruned_tests.rs on synthetic cells with several strips,
+   on both PDKs' generators: squares in each strip's parts are images about its
+   axes, none stand within half the space of a seam, and each strip's rings are
+   blocked; with shapes and boundaries that cross a seam, unequal bands, a strip
+   narrower than a square, and a placed block pruned under its placer's metal.
+   The fill action's time on the largest specimen is reported.
+2. **The drawing writes each frame's strip.** Stick's expansion per frame, the
+   script's `frame(..., top_to_bottom = True)`, the drawing program's list, the
+   refusal of a statement that pairs nothing, and docs and decisions. A fixture
+   package, `ledare/tests/frame_fill_test`, through DRC, LVS, extraction and the
+   symmetry test on both PDKs, of: two frames each with a left-right pair (R1);
+   two `mirror_y` frames aligned at rails on their axes beside an unmirrored
+   frame (R2, R3); two `mirror_y` frames of different heights aligned at their
+   tops, each mirrored about its own axis; and a frame of capacitors beside
+   transistors, as capacitor_pairs_test's `beside` draws them. Each fixture is
+   first run on step 1's fill, and the pull request gives its couplings before
+   and after. A script fixture states `frame(..., top_to_bottom = True)`, as no
+   block's layout does. The Miller OTA and `beside` run again, and the pull
+   request gives how much of the Miller OTA's whole fill moved.
+3. **Stick's `capacitor_units`.** The word, its terminals, halves and
+   `exclude_fill`, the feet's stubs, vias and orders, and the symmetry
+   statements' points, in the front end, the expansion, the formatter and
+   `stick_edit`; docs and decisions. `procedural_comparisons_test` holds a
+   diagram to capacitor_units_test's `pair_units.stk.star` (`pair_single`), its
+   rows, orders and graph, as it holds `cells_dac` to its diagram, and the
+   fixture passes DRC, LVS and its symmetry test on both PDKs. It needs nothing
+   of steps 1 and 2 and can land beside them.
+4. **The block.** `fd_ota` with both layouts, passing with no known violation
+   that the fill causes.
+
+The downstream charge pump is expected to drop its three fill violations when it
+moves its Ledare pin. That is unverified until it does.
+
+## Acceptance
+
+- Every layout of one frame fills byte-identically, on both PDKs.
+- In step 2's fixtures, each mirrored strip holds fill, which is its own image
+  about its frame's axes; an unmirrored frame's fill is the last run's, with its
+  neighbours' fill beside it; and the symmetry test passes on both PDKs with no
+  known violation that the fill causes. The pull request gives each fixture's
+  couplings on step 1's fill beside them.
+- DRC passes on every fixture and block whose fill changed, on both PDKs.
+- `fd_ota` passes DRC, LVS, its specs and its symmetry test on both PDKs, in
+  both layouts, with no known violation that the fill causes.
+- The Miller OTA passes its checks and specs.
+
+## What it changes of the decisions
+
+- layout_library.md, "A block carries its own fill, ...": the fill is mirrored
+  per frame's strip in a layout of several frames. "`Cell.top_to_bottom` asks
+  for fill mirrored across the drawn box's middle row ...": the strips' list
+  beside the flag, and the count's comparison. "A placed block's fill gives way
+  to the metal that its placers draw over it ...": a pruning run keeps each
+  strip run's frame.
+- routing.md, "Everything in a stick diagram is written out, ...": a pair in a
+  frame among several gets its frame's fill mirrored; the sentence "the fill is
+  mirrored top to bottom in a layout of one frame alone" goes; a whole-frame
+  `mirror_y` in any frame asks for fill, so the expansion accepts it though its
+  correspondence comes out empty (the front end's refusal stays).
+- routing.md, procedural layouts: `top_to_bottom` of frames is no longer refused
+  but stated on the frame. "A row of capacitor units is a script's word,
+  `capacitor_units`, which no diagram writes yet; ...": its trigger is met, and
+  a diagram writes it too, its feet joined by a track on the legs' side.
+- capacitor_pairs.md's "Left for later" item, `capacitor_units` as a word of
+  Stick's, is done.
+- signoff.md, "A layout whose top cell's fill is mirrored across its drawn box's
+  middle row ...": the count's comparison, and the frames that
+  fill_mirrored.proto and the line name.
+- The docs: layout.md's [Fill](../layout.md#fill) and its paragraph on pairs in
+  frames side by side, which keeps `exclude_fill` for GF180MCU's merged
+  exclusions but no longer for the fill's symmetry, and its rows of capacitor
+  units; stick_format.md's symmetry statements, its subcells' axis, its passive
+  rows, halves and `exclude_fill`; procedural_layouts.md's `top_to_bottom`; and
+  the coverage tables.
+
+It doesn't reopen the rejection of fill mirrored across the middle for every
+mirrored block, which cost the DAC comparator all its own fill on gf180mcuD and
+the sky130A blocks 20 % to 100 % of their metal fill by layer: a strip is
+mirrored top to bottom only where its frame's statement turns the whole frame
+over, as one frame is today.
+
+## Risks
+
+- **Generator runs.** A layout of `n` mirrored frames runs the generator up to
+  `3n + 1` times instead of twice. Step 1 measures the fill action's time. If it
+  matters, parts that don't interact can share a run.
+- **Squares at inner edges.** Each inner strip edge costs half a space of fill
+  on each side. Step 2's fixtures report each strip's squares against the
+  generator's own.
+- **A statement that the drawing doesn't bear out drops squares**, as today in
+  one frame, now in frames among several too. The count shows the cost for top
+  to bottom. Left to right the cost is what the first frame pays today.
+- **Fill moves extraction.** Every layout of several frames with a mirrored
+  frame changes its fill, its extraction and its post-layout results: in Ledare,
+  step 2's fixtures, `beside` and the Miller OTA. The Miller OTA's other frames
+  hold no pair, but its first frame's band now ends at the middle of the gap to
+  `second`, and a generator run's frame and the images beside it set its
+  lattice, so its fill can move away from that edge too. Step 2 measures it and
+  re-runs its specs. Downstream users re-run theirs.
+- **The block's shared axis.** Frames align at rails on their axes only where
+  the rails are of one net, which the downstream project has reported. The fill
+  no longer needs the axes to coincide, but mirrored wiring between frames does.
+- **The feet's rules in two places.** The expansion writes what a script writes
+  by hand, so the rules for a foot's stub, via and order must agree between the
+  two. The host's check of a foot (procedural/feet.rs) runs on both, and step
+  3's comparison holds a diagram to a script of the same rows.
+
+## Open questions
+
+1. **The block.** `fd_ota` with both layouts as stick diagrams, as proposed, or
+   one layout and the fixtures for the other direction.
+2. **The axis height where nothing pairs.** A statement that writes no
+   correspondence, and a script's frame, take the middle of the frame's
+   envelope, as proposed; or they must name their axis, a pair of rows or
+   contacts that are each other's images, and are refused without one. The first
+   is simpler to write; the second never guesses.
+3. **Left to right without a pair.** A frame among several is mirrored left to
+   right only where the pairs check finds a pair about its axis, as proposed. A
+   layout of one frame is mirrored about x = 0 wherever the module declares
+   pairs, which this proposal keeps for byte-identical fill.
+
+## Not chosen
+
+- **The report's rule**, the whole cell mirrored top to bottom where every frame
+  is mirrored about one height. A single frame without a statement, such as the
+  charge pump's own logic frame, turns it off; it does nothing for left-right
+  pairs in frames after the first; and it needs the box's middle row to stand on
+  the frames' shared axis.
+- **An explicit cell-wide request for several frames.** It mirrors unmirrored
+  frames too and loses their fill, the rejected cost in small, and it still
+  gives the cell one axis each way. The author must also know to ask.
+- **A sign-off note naming frames whose pairs' fill isn't mirrored**, as a first
+  step. The user preferred the fix itself.
+- **Strips of the frames' envelopes alone.** End columns and tracks past the
+  rows would lose their mirror.
+- **One record for every layout, the flag reserved.** A layout of one frame as a
+  single strip would change nothing it fills, but every cell record and test
+  that reads the flag would move for no difference in the fill.
+- **A procedural layout for the left-to-right layout.** It would draw the block
+  without the missing word, and so leave the rough edge that a user meets: a
+  diagram that needs a left-right capacitor pair must become a script.
+- **The feet joined by straps**, as other passive rows' terminals are. A strap
+  stands at its terminals' height, within the row's bound, where the plates'
+  space keeps metal off; a foot needs its via beyond the bound, which a track in
+  the channel gives.
+- **`exclude_fill` over wiring and transistor rows.** It isn't fill-symmetric,
+  only fill-free, and GF180MCU asks for minimal NDMY over active transistors.
+- **`within` bands and `half_turn` statements marking their bands' fill now.**
+  Most one-frame blocks with pairs use `half_turn(within = ...)` (the StrongARM,
+  the preamplifiers, the folded cascode, the double tail, the low-offset OTA),
+  so their fill and results would all move, with the cost that the "every
+  mirrored block" rejection measured. That needs its own measurement.
+
+## Left for later
+
+- `within` bands and `half_turn` statements marking their bands' fill.
+- One axis across frames (composition.md's decision 6,
+  [Symmetry within and across frames](done/composition.md#symmetry-within-and-across-frames)):
+  frames mirrored about a third's axis would mirror their strips about it.
+- A subcell that is its own image top to bottom, which gets no fill of its own
+  mirrored so.
+- A layout of one frame mirrored about its frame's axis height rather than the
+  box's middle row, if the two ever differ.
