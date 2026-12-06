@@ -147,8 +147,9 @@ end's at an edge among them (expansion/run.rs).
 
 A stop of another kind can stand between the two, a contact of the wire's net
 between two gate straps, and changes none of this. A pin that is the wire's
-piece at an edge, `pin = "left"`, is the piece from that edge to the wire's next
-stop, which is the kept via where the reaching join stood nearer the edge.
+piece at an edge, `pin = "left"`, is the piece from that edge to the first stop
+that is left once the two joins share a via: the kept via where no other stop
+stands nearer the edge, and that other stop where one does.
 
 ### Which pairs it takes
 
@@ -487,18 +488,19 @@ prototype the second first.
    the upper join the outer one and with the lower; a wire with a column on each
    side of the pair, whose upper join keeps the via; a wire to an edge that is
    that edge's pin, the reaching join nearer the edge, whose exported piece runs
-   from the edge to the kept via; a wire of two gate joins alone, with
-   `pin = True` and with a `width` statement of its net on its layer, refused as
-   today; three joins with two of them aligned and with none, and two upper
-   joins with one lower that reaches to the nearer, whose pair with the farther
-   is neither refused nor recorded; several lower joins near one upper; a column
-   between the joins and one in their brackets; no `cuts`, one stated, which the
-   shared via takes and draws, two that agree and two that differ, the drawn
-   cuts asserted, how many and along which axis; joins on two layers; a
-   `mirror_x` that pairs two pairs, both taken, and one whose image isn't, where
-   neither reaches; a `half_turn` about a pair's own middle, whose two joins are
-   each other's images, where it doesn't reach; a `mirror_y` of four rows whose
-   two wires' pairs are each other's images with their upper and lower joins
+   from the edge to the kept via, and to a contact of the wire's net where one
+   stands between the two; a wire of two gate joins alone, with `pin = True` and
+   with a `width` statement of its net on its layer, refused as today; three
+   joins with two of them aligned and with none, and two upper joins with one
+   lower that reaches to the nearer, whose pair with the farther is neither
+   refused nor recorded; several lower joins near one upper; a column between
+   the joins and one in their brackets; no `cuts`, one stated, which the shared
+   via takes and draws, two that agree and two that differ, the drawn cuts
+   asserted, how many and along which axis; joins on two layers; a `mirror_x`
+   that pairs two pairs, both taken, and one whose image isn't, where neither
+   reaches; a `half_turn` about a pair's own middle, whose two joins are each
+   other's images, where it doesn't reach; a `mirror_y` of four rows whose two
+   wires' pairs are each other's images with their upper and lower joins
    exchanged, where both reach if each has its wire's first or last stop and
    none does otherwise; the grid points at each side of what two vias need, one
    stack under it and two from it on where two draw today; a pair with the
@@ -533,18 +535,23 @@ prototype the second first.
      a wire on today's rule;
    - a pin at an edge is the piece to the wire's next stop, which is another
      stop once the nearer join reaches, so its exported rectangle changes;
-   - a parent's via lands on an exported run, whose span the rule for which join
-     keeps the via preserves and whose pads it doesn't;
+   - a parent's via lands on an exported run. The rule for which join keeps the
+     via keeps the run's first and last stops, but the exported rectangle is of
+     the shapes as solved, and a stop that the lowering places, a column's, can
+     shift when the clearances about it change. The test compares the exported
+     rectangle and shows that the parent's via still fits;
    - the kept via becomes a matched device's on both metals where the reaching
      join alone is marked, wider on the wire's metal, beside a neighbouring wire
      that cleared the plain one;
    - a statement that names the reaching join by a label held that join's own
      via.
 
-   Its gate is those five, the 520 nm sample of gf180mcuD's unmatched straps
-   drawing, and every golden that changes listed in the change and shown to be
-   one that the rule means. If a case can't be kept, the margin is narrowed for
-   it or the pair keeps a via each.
+   Its gate is those five; gf180mcuD's unmatched straps 520 nm apart on a wire
+   that the rule takes, with a stop besides the two joins, which fail with two
+   vias before the step and draw with one after it, while the scan's own wire of
+   the two joins alone still fails; and every golden that changes listed in the
+   change and shown to be one that the rule means. If a case can't be kept, the
+   margin is narrowed for it or the pair keeps a via each.
 
 ## Decided
 
