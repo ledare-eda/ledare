@@ -38,7 +38,11 @@
 #   module holds, so that `//...` builds, made the module's
 #   ledare/tests/estimates_test/BUILD.bazel for its own build.
 set -u
-workspace=$(git rev-parse --show-toplevel) || exit 1
+# The checkout's path whole: a command substitution drops every trailing
+# newline, so the path's own too, were it not for the `x` after git's.
+workspace=$(git rev-parse --show-toplevel && printf x) || exit 1
+workspace=${workspace%x}
+workspace=${workspace%?}
 here=$workspace/framework_tests/downstream_sweep
 # Without a temporary directory of its own, every path below would be one of
 # the root's.
@@ -61,6 +65,8 @@ cleanup() {
     bazel_in_module clean --expunge > /dev/null 2>&1
     bazel_in_module shutdown > /dev/null 2>&1
   fi
+  # The link to the checkout first, so that nothing below reaches it.
+  rm -f "$copy/ledare"
   chmod -R u+w "$copy" 2> /dev/null
   rm -rf "$copy"
 }
@@ -81,15 +87,14 @@ mkdir "$module"
   tar --null -T - -cf -) | (cd "$module" && tar -xf -)
 git -C "$module" init -q
 
-# In place of the quick start's pin of a commit: Ledare at this checkout,
-# its path a Starlark string, each backslash and double quote escaped, which
-# awk reads from the environment, as `-v` would take a backslash for an
-# escape of its own.
-ledare_path=$(printf '%s' "$workspace" | sed 's/[\\"]/\\&/g')
-LEDARE_PATH=$ledare_path awk '
+# In place of the quick start's pin of a commit: Ledare at this checkout, by
+# a link to it beside the module, whose fixed path needs no quoting in
+# Starlark, whatever characters the checkout's own path has.
+ln -s "$workspace" "$copy/ledare" || exit 1
+awk '
   /^git_override\(/ {
     skip = 1
-    printf "local_path_override(\n    module_name = \"ledare\",\n    path = \"%s\",\n)\n", ENVIRON["LEDARE_PATH"]
+    printf "local_path_override(\n    module_name = \"ledare\",\n    path = \"../ledare\",\n)\n"
     next
   }
   skip && /^\)/ { skip = 0; next }
