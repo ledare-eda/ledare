@@ -1401,6 +1401,54 @@ compare the KLU decision above); `optran 0 0 0 0 0 0` (also disables direct
 Newton iteration, gmin stepping and source stepping instead of removing only the
 transient fallback).
 
+**ngspice's front end keeps a real written as a whole number outside int's range
+a real on every platform (`third_party/ngspice/numparse_int_range.patch`).**
+`ft_numparse` (`src/frontend/parser/numparse.c`) tells an integer by
+`(double) (int) val == val`, and `cp_setparse` (`src/frontend/variable.c`)
+stores a number that passes as an int. C leaves `(int)` of a value undefined
+where its truncation is outside int's range. Clang on arm64 folds the test to
+"`val` is integral" and the conversion saturates, so on a Mac
+`.options rshunt=1e12`, `option rshunt=1T` and `set foo=1e12` gave 2147483647:
+`rshunt` shunted every node by 2.1 GΩ, not 1 TΩ, with no message. On x86-64 the
+conversion gives INT_MIN, the test fails and the value stays a real, by
+accident: an x86-64 build with SSE4.1 (`-march=x86-64-v2`) folds the test as
+arm64 does. The patch tests the range before converting and changes nothing
+else, so `ft_numparse` gives every input the answer that baseline x86-64 gave
+it: x86-64's results are unchanged, and arm64 tells an integer as x86-64 does.
+Ledare's own decks set no such value; a deck or bench command written by hand
+can. `numparse_int_range_test` fails without the patch on arm64. *Limits:* the
+patch makes arm64 do with a whole number outside int's range what baseline
+x86-64 always did, and that is not always right, since such a number now reaches
+as a real every reader that on arm64 got the int 2147483647. A flag option takes
+no real, so `option klu=3e9`, which chose KLU on arm64, is refused there too
+("bad type given for option klu") and leaves SPARSE. A reader that asks for a
+string gets the real printed by an unbounded `sprintf("%f")` (`cp_getvar`),
+which a real of some 1e22 or more writes past the 30 bytes that SVG's colour
+reader gives it (`set color0=1e30` before an SVG `hardcopy`). A list's reader
+that takes its elements for ints (`svg_intopts`, XSPICE's auto-bridge limit)
+misreads or ignores one. No such value is a setting that means anything, these
+are upstream's on x86-64 today, and a patch that kept arm64's saturated int for
+them would have to keep it for `rshunt` as well, since `ft_numparse` does not
+know its reader. Besides, a real that is read where an int is wanted is
+converted unchecked as before, and outside int's range the two platforms still
+differ, baseline x86-64 giving INT_MIN and arm64 the nearest end of the range.
+That is so of an integer option of the simulator given a real (`if_option` in
+`src/frontend/spiceif.c` and `INPgetValue`, both `(int) floor(x + 0.5)`, so from
+2147483647.5 up: `.options itl1=1e12` is INT_MIN on one and 2147483647 on the
+other), of a variable that its reader asks for as an int (`cp_getvar`'s
+coercion, as XSPICE's `xtrtol`, and `set history`, in `variable.c`), and of the
+precisions that format output (`numdgt`, `measureprec` and `rawfileprec` in
+`options.c`). No such value is a setting that means anything, so they are left
+to upstream. *Rejected:* changing `klu_refine_test`'s `rshunt` to a value below
+2^31 (it would hide a wrong simulation that users can write); building ngspice
+with `-ffp-contract=off` (contraction is not the cause here, and the
+no-contraction build still read `rshunt=1e12` as 2147483647); giving those other
+conversions INT_MIN on every platform, as x86-64 gives (a first form of the
+patch did so for `cp_getvar` and `set history`: it took nothing from x86-64, but
+on arm64 `set xtrtol=3e9`, which had run with 2147483647, then stopped a
+transient analysis at a negative timestep); saturating them on every platform
+(it would change what x86-64 does with them, for no setting that is meant).
+
 **A `Noise` analysis's output is its spectra plot, which readers integrate over
 the band that they state; its totals plot, of each device's contribution, is the
 capture's, a second output; it saves the four noise vectors only in decks that

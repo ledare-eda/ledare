@@ -428,6 +428,26 @@ ngspice states none. Like `op_soundness.patch`, it changes the simulator binary,
 so every simulation reruns, as the kernel's change that reads it does too; not
 upstreamed, as it serves Ledare's kernel.
 
+[`numparse_int_range.patch`](numparse_int_range.patch) keeps a real written as a
+whole number outside int's range a real. The front end (`option`, `set` and a
+netlist's `.options`) tells an integer by `(double) (int) val == val`
+(`ft_numparse`, `src/frontend/parser/numparse.c`) and stores one that passes as
+an int, but C leaves `(int)` of a value outside int's range undefined. Clang on
+arm64 folds the test to "integral" and saturates the conversion, so
+`.options rshunt=1e12` shunted every node by 2147483647 Ω there, and
+`set foo=1e12` read back 2147483647; on x86-64 the conversion gives INT_MIN and
+the value stayed a real. The patch tests the range first, which gives every
+input the answer that baseline x86-64 gave it, so baseline x86-64's results are
+unchanged and arm64 tells an integer as it does. A whole number outside int's
+range therefore reaches every reader on arm64 as the real that it reaches it as
+on x86-64, where a reader that wants a flag, a string or an int does not always
+do well with it; and a real that is read where an int is wanted is converted as
+before, to INT_MIN on baseline x86-64 and to the nearest end of the range on
+arm64. The decision's limits list both.
+[`numparse_int_range_test`](numparse_int_range_test.py) fails without it on
+arm64. It changes the simulator binary, so every simulation reruns. Not reported
+upstream, and upstream's development branch was not checked for a fix.
+
 [`keep_lines.patch`](keep_lines.patch) lets the card reader (below) keep, of
 each card, the lines that it was made of, each with its file and its number, and
 changes only the reader's bookkeeping, inside `#ifdef INP_KEEP_LINES`, which the
@@ -545,3 +565,6 @@ its file's own).
    in-scope DC loader), `//third_party/ngspice:klu_refine_test`,
    `//third_party/ngspice:klu_refine_pdk_cards_test`, and
    `//ledare/pdk:klu_refine_lowering_test`.
+9. Check whether `ft_numparse` (`src/frontend/parser/numparse.c`) still converts
+   to `int` before checking the range; drop `numparse_int_range.patch` if the
+   release fixes it, and run `//third_party/ngspice:numparse_int_range_test`.
