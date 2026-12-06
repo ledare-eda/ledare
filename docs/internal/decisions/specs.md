@@ -2857,21 +2857,22 @@ parasitic and series resistance, which its bench's fixtures wire plate by plate
 and its children's requirements read from one list each: held as requirements,
 the parent's bench reads each plate's figure from them, where it had restated
 the thirteen literals in two fixtures and seven calls, which nothing held to the
-children's. The checker typed such a path (`read_path`), the runner walked it
-(`walk`), and the checker's own word for a list read whole was to read
-`p().steps[0]`, but the expression's reader refused it outside a spec's
-expectation as a subscript: it took a key there of `pdk()`, an axis and
-`schematic()` alone (`holds_own`). A list's position is an integer written, from
-the end where it is negative, as an expectation's is; the checker reads no
-file's values, so it can't hold a position to the list's length, and the run
-refuses a position that the file's list lacks, and a key that its map lacks, as
-it refuses a measure's (`//ledare/spec/runner:runner_test`). An element of exact
-lengths reads as a singular one does ("An exact length, a field of
-`ledare.Length`, reads as a quantity of length in nm, ..."), in the checker and
-the runner alike, and its fields are refused. Since a key is any string, the
-values and units that an expression's evaluation reads are keyed by their paths'
-parts, not by their parts joined with dots, which two paths whose keys hold `].`
-and `.[` would join alike, `r().groups["a"].levels["b].levels.[c"]` and
+children's. The checker typed such a path of quantities (`read_path`), though
+not yet one of exact lengths, the runner walked both (`walk`), and the checker's
+own word for a list read whole was to read `p().steps[0]`, but the expression's
+reader refused it outside a spec's expectation as a subscript: it took a key
+there of `pdk()`, an axis and `schematic()` alone (`holds_own`). A list's
+position is an integer written, from the end where it is negative, as an
+expectation's is; the checker reads no file's values, so it can't hold a
+position to the list's length, and the run refuses a position that the file's
+list lacks, and a key that its map lacks, as it refuses a measure's
+(`//ledare/spec/runner:runner_test`). An element of exact lengths reads as a
+singular one does ("An exact length, a field of `ledare.Length`, reads as a
+quantity of length in nm, ..."), in the checker and the runner alike, and its
+fields are refused. Since a key is any string, the values and units that an
+expression's evaluation reads are keyed by their paths' parts, not by their
+parts joined with dots, which two paths whose keys hold `].` and `.[` would join
+alike, `r().groups["a"].levels["b].levels.[c"]` and
 `r().groups["a].levels.[b"].levels["c"]`, each reading the other's value (the
 quantity crate's `Units` and `Values` of a map by `Vec<String>`; the checker,
 the formulas, the runner and the results view). A measure's map's key stays an
