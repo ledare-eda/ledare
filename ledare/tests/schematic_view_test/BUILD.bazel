@@ -226,7 +226,7 @@ fixture_block(
 fixture_variant(
     name = "sub_leaf_wide",
     block = ":sub_leaf",
-    has_layout = False,
+    layout = False,
     parameters = {
         pdk: {
             "input": {
@@ -322,7 +322,7 @@ fixture_block(
 fixture_variant(
     name = "hier_top_v2",
     block = ":hier_top",
-    has_layout = False,
+    layout = False,
     parameters = {pdk: {} for pdk in _PDKS},
 )
 

@@ -131,13 +131,14 @@ of, a memory that no action may reserve of a tool of any shape, negative ones
 among them, which the tool's own analysis leaves to the rule, declares that
 run's outputs from an action that fails with the message (`LedareSignoffFault`),
 naming the run's keys, in place of failing the target's analysis, so that the
-other runs and their readers build. A sweep's variant that draws no layout has
-its circuit-only sign-off reports, `name_<pdk>_circuit_signoff_reports`, the
-runs of the tools that have a circuit's mode. A report family that the list
-answers by no tool, as gf180mcuD's unimplemented high-voltage wells and
-preferred resistor currents, has no run and no report: from step 2's 2.7 to its
-2.10, while the per-check tests and the sweeps' per-report entries read every
-family's report, such a family was a transitional run of the toolbox's own tool
+other runs and their readers build. A target without a layout has its
+circuit-only sign-off reports, `name_<pdk>_circuit_signoff_reports`, the runs of
+the tools that have a circuit's mode ("A target without a layout has a
+circuit-only sign-off, ...", below). A report family that the list answers by no
+tool, as gf180mcuD's unimplemented high-voltage wells and preferred resistor
+currents, has no run and no report: from step 2's 2.7 to its 2.10, while the
+per-check tests and the sweeps' per-report entries read every family's report,
+such a family was a transitional run of the toolbox's own tool
 (`transitional_<family>_tool`), which went with them. *Rejected:* a target per
 run, declared when BUILD files load (the PDK's list is read at analysis, and a
 target per check is what the folding saves: −2,825 targets); one action for
@@ -192,6 +193,59 @@ again what the action measured (each check twice); textproto reports (LVS's are
 binary, as programs read them; people read the test's); keeping a per-check test
 target for each PDK-listed check (about 7,400 targets across tests, arguments
 and suites, and tied to loading-time check lists).
+
+**A target without a layout has a circuit-only sign-off, the checks of the PDK's
+list that run on a circuit alone, of its circuit from its schematic, whose
+shortfalls and opt-outs its exceptions file lists (the user's decision of
+2026-12-06).** A block without `layout`, a variant with `layout = False`, of a
+block with a layout or without, and a sweep's variant of a sweep without layout
+have it, with a spec or without: `_block_checks` declares `_circuit_checks` for
+every target without a layout, the runs of `name_<pdk>_circuit_signoff_reports`
+of the tools that have a circuit's mode (`circuit_mode` of the list's entry and
+its tool), judged by `name_<pdk>_circuit_signoff` (`--circuit-only`): the
+circuit's sign-off, the well bias, the device sizes, the MOS capacitors' gate
+area and the speed-critical fanout, and the checks that read the
+electromigration check's pool and no drawn cells, the pool planned from the
+circuit at the DC states and activities that its spec declares, as a sweep's
+variant without layout had them first (specs.md, "A sweep of Bazel targets
+without layout, ..."). A spec that declares no DC state and no activity, and a
+target without a spec, plan nothing and need no opt-out: the checks that read
+the pool follow the electromigration check's opt-out, which a target with a
+layout states there, as that check holds the conductors that every layout has
+("The checks that read the electromigration check's pool, ..."), and a target
+without a layout has none, so that its judge reads the spec's reasons, or its
+want of a spec, in the opt-out's place (`circuit_opt_out` in
+ledare/signoff/reading_tests/checks.rs, of the judge's `--circuit-only`). A use
+that states no lifetime, of a spec that declares a DC state or an activity,
+fails the voltage check, as it fails a target with a layout's electromigration
+check, so that such a target states its use's lifetime. Its exceptions file's
+extraction (`ledare/exceptions/validate.rs`) takes of a target without a layout
+the entries of a check that runs on a circuit alone (`CheckSpec::circuit`,
+refusing those of a check that reads a layout's cells, `needs_layout`), the
+opt-out of a pool that such a check reads (`PdkChecks::circuit_pool_opt_outs`),
+a transient's figure where its voltage check runs so, and a decline or an
+override of a check's figure that such a check reads (`EstimateEntry.readers`).
+Its sign-off table and views are a block's without a layout and read no
+circuit-only report, as a sweep's variant's don't: the test judges them. The
+cost is the pool before layout, which a screening sweep paid first, for the
+inverter 15 sessions, 0.3 to about 1.3 s a variant on gf180mcuD and 2.3 s to
+between 7 and 9.5 s on sky130A (proposals/done/signoff.md, step 9). Of Ledare's
+own fixtures without a layout, three simulate for it, the bench geometry's two
+inverters and the gate driver's NAND, which state a use's lifetime and list what
+their benches' ideal edges put over the voltage figures; the others state
+`no_dc_state` and `no_activity`, or have no spec. *Rejected:* the opt-out
+required of a target without a layout where nothing declares a DC state or an
+activity, as of one with a layout (49 of Ledare's fixtures would list it, of a
+check that they don't have, and a variant that inherits its block's estimates,
+which names no exceptions file, couldn't); the circuit-only sign-off of a
+sweep's variant alone, as it was (one attribute, `layout`, chooses a target's
+targets when BUILD files load, which can't tell a variant without a layout of a
+laid-out block from one of a block without one; and a block without a layout met
+the voltage figures only after layout, which decision 8 rejects of a screening
+sweep); an attribute of the BUILD file that turns it off (an opt-out is the
+exceptions file's, "A check's accepted shortfalls and opt-outs live in the
+target's exceptions file; ...", and a spec's `no_dc_state` and `no_activity`
+already simulate nothing).
 
 **A check's action measures, and its test judges by what the block lists.** What
 the block lists, and what its children list (in their exceptions files), reaches
@@ -972,14 +1026,17 @@ where the block has what it holds and the PDK answers the hazard. The
 electromigration check holds the conductors that carry the block's current,
 which every layout has, and every PDK gives its limits, so it asks nothing of
 the kind: its test requires the entry wherever nothing declares a DC state or an
-activity, and refuses it elsewhere, by the same verdict. *Rejected:* the opt-out
-required wherever the spec declares nothing, whatever the block has, as it was
-(a block of a resistor and a capacitor named the hot carrier check, a check of
-MOSFETs, in its BUILD.bazel, and the capacitor DAC six checks of what it doesn't
-have, which the user found noise); an opt-out refused where the PDK answers the
-hazard unchecked, as on a PDK that answers it (the electromigration check, whose
-limits every PDK gives, needs it there all the same); the n-wells that a tap
-ties alone, so that a fixture that draws a well on no net on gf180mcuD alone, to
+activity, and refuses it elsewhere, by the same verdict. A target without a
+layout has no conductors, so that the checks that follow need no opt-out there:
+the spec's reasons, or its want of a spec, stand in its place ("A target without
+a layout has a circuit-only sign-off, ..."). *Rejected:* the opt-out required
+wherever the spec declares nothing, whatever the block has, as it was (a block
+of a resistor and a capacitor named the hot carrier check, a check of MOSFETs,
+in its BUILD.bazel, and the capacitor DAC six checks of what it doesn't have,
+which the user found noise); an opt-out refused where the PDK answers the hazard
+unchecked, as on a PDK that answers it (the electromigration check, whose limits
+every PDK gives, needs it there all the same); the n-wells that a tap ties
+alone, so that a fixture that draws a well on no net on gf180mcuD alone, to
 break the tap distance's rule, is without one on both PDKs (a cell whose only
 well no tap ties passed as one without a well, where the check reports its
 error, as the rule's independent review found: what the checks validate isn't to
@@ -6681,10 +6738,12 @@ past the estimate's figure; the class's other items it holds. A figure is
 refused by the voltage test where no item of its class is over its DC figure
 over the periods, or where none that it holds meets it, as nothing in the block
 rests on it; `name_exceptions_extract` fails to build on a figure in a target
-without a layout, on a process that the target lacks, beside an `unchecked`
-entry for `electromigration` (whose opt-out `voltages` follows), on an invalid
-device class name, on a peak not above 1 or a duty not strictly between 0 and 1,
-on a blank or multi-line `why`, or on a duplicate `(target, pdk, device_class)`.
+without a layout on whose processes the voltage check runs of a layout alone (a
+target without a layout's circuit-only sign-off runs it where it has a circuit's
+mode), on a process that the target lacks, beside an `unchecked` entry for
+`electromigration` (whose opt-out `voltages` follows), on an invalid device
+class name, on a peak not above 1 or a duty not strictly between 0 and 1, on a
+blank or multi-line `why`, or on a duplicate `(target, pdk, device_class)`.
 Because `exceptions_extract` reads no PDK descriptors, an unknown device class
 name continues to be refused by the voltage test against the report. Where the
 test fails, it prints the least figure for each class that would hold every one

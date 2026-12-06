@@ -8,6 +8,7 @@ edition = "2023";
 
 package ledare.tests.gate_driver_test;
 
+import "ledare/parameters.proto";
 import "ledare/units.proto";
 
 message Nand2Parameters {
@@ -17,4 +18,11 @@ message Nand2Parameters {
   ledare.Length wp = 2 [features.field_presence = LEGACY_REQUIRED];
   // Every transistor's length.
   ledare.Length l = 3 [features.field_presence = LEGACY_REQUIRED];
+}
+
+// The gate's use: the lifetime at whose supplies the circuit-only sign-off of
+// a target without a layout simulates its activities, and holds its devices
+// to the PDK's voltage figures.
+message Nand2Requirements {
+  ledare.Lifetime lifetime = 1;
 }

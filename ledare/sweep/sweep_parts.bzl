@@ -13,9 +13,10 @@ visibility(["//ledare/..."])
 
 # The targets that a variant declares, by what follows its name and `_`:
 # "" for its `name` itself, and `{pdk}` its process. Every variant's
-# (`_VARIANT_TARGETS`); a variant's of a block with a layout, drawn or not
-# (`_LAYOUT_TARGETS`); and of a layout drawn (`_DRAWN_TARGETS`), or not
-# drawn, of a sweep without layout (`_UNDRAWN_TARGETS`).
+# (`_VARIANT_TARGETS`); the electromigration check's pool's, which every
+# variant plans, from its layout's circuit or from its schematic's
+# (`_POOL_TARGETS`); and of a variant with a layout (`_DRAWN_TARGETS`), or
+# without one, of a sweep without layout (`_UNDRAWN_TARGETS`).
 # `ledare_variant`'s implementation and `_block_checks` in ledare.bzl
 # declare them, and `sweep_targets_test` holds these to what each of
 # Ledare's sweeps declares (ledare/sweep/sweep_targets_test.bzl), so that
@@ -77,7 +78,7 @@ _VARIANT_TARGETS = [
     "{pdk}_verification_view",
 ]
 
-_LAYOUT_TARGETS = [
+_POOL_TARGETS = [
     "{pdk}_electromigration_readings",
     "{pdk}_electromigration_simulations",
     "{pdk}_hot_carriers_simulations",
@@ -275,15 +276,14 @@ def sweep_parts(name, variants, children = {}, clear = {}):
         )
     return struct(variants = parts, problem = None)
 
-def variant_targets(name, pdk, has_layout = True, layout = True, stages = DEFAULT_STAGES):
+def variant_targets(name, pdk, layout = True, stages = DEFAULT_STAGES):
     """The names of the targets that a variant declares on its process.
 
     Args:
       name: The variant's name.
       pdk: Its process.
-      has_layout: Whether its block has a layout.
-      layout: Whether it draws the layout that it has, as its sweep's
-        `layout` says: False of a sweep without layout.
+      layout: Whether it has a layout, as its sweep's `layout` says: False
+        of a sweep without layout.
       stages: The number of its block's stages, which it states, by which
         its spec checks' pools' rounds and stages' results are declared, as
         each sign-off pool's by its own (`pool_target_names`).
@@ -291,35 +291,34 @@ def variant_targets(name, pdk, has_layout = True, layout = True, stages = DEFAUL
     Returns:
       A list of the names.
     """
-    suffixes = list(_VARIANT_TARGETS)
-    pools = {"{pdk}_simulations": stages}
-    if has_layout:
-        suffixes += _LAYOUT_TARGETS + (_DRAWN_TARGETS if layout else _UNDRAWN_TARGETS)
-        pools["{pdk}_electromigration_simulations"] = ELECTROMIGRATION_STAGES
-        pools["{pdk}_hot_carriers_simulations"] = CHANNEL_STAGES
-        if layout:
-            pools["{pdk}_postlayout_simulations"] = stages
-            pools["{pdk}_symmetry_simulations"] = SYMMETRY_STAGES
+    suffixes = list(_VARIANT_TARGETS) + _POOL_TARGETS + (_DRAWN_TARGETS if layout else _UNDRAWN_TARGETS)
+    pools = {
+        "{pdk}_electromigration_simulations": ELECTROMIGRATION_STAGES,
+        "{pdk}_hot_carriers_simulations": CHANNEL_STAGES,
+        "{pdk}_simulations": stages,
+    }
+    if layout:
+        pools["{pdk}_postlayout_simulations"] = stages
+        pools["{pdk}_symmetry_simulations"] = SYMMETRY_STAGES
     for pool, count in pools.items():
         suffixes += pool_target_names(pool, count)
     return [name + ("_" + suffix.format(pdk = pdk) if suffix else "") for suffix in suffixes]
 
-def variant_outputs(name, pdk, has_layout = True, layout = True):
+def variant_outputs(name, pdk, layout = True):
     """The names of the files that a variant's targets name as their outputs.
 
     Args:
       name: The variant's name.
       pdk: Its process.
-      has_layout: Whether its block has a layout.
-      layout: Whether it draws the layout that it has.
+      layout: Whether it has a layout.
 
     Returns:
       A list of the names.
     """
-    suffixes = _VARIANT_OUTPUTS + (_DRAWN_OUTPUTS if has_layout and layout else [])
+    suffixes = _VARIANT_OUTPUTS + (_DRAWN_OUTPUTS if layout else [])
     return [name + "_" + suffix.format(pdk = pdk) for suffix in suffixes]
 
-def sweep_targets(name, variants, pdk, checks, has_layout = True, layout = True, children = {}, children_without_layout = [], exceptions = False, placements = [], stages = DEFAULT_STAGES, child_stages = {}, keys = []):
+def sweep_targets(name, variants, pdk, checks, layout = True, children = {}, exceptions = False, placements = [], stages = DEFAULT_STAGES, child_stages = {}, keys = []):
     """Every target that a sweep declares, and each file that they name as an output, by whose it is.
 
     The sweep's own: its suite, `name`, its table, its record's target, its
@@ -339,11 +338,10 @@ def sweep_targets(name, variants, pdk, checks, has_layout = True, layout = True,
       pdk: Its process.
       checks: The checks of its entries, each a variant's, of Ledare's own
         reports.
-      has_layout: Whether its block has a layout.
-      layout: Whether its variants draw it.
+      layout: Whether its variants, and their child variants, have a
+        layout.
       children: Dict from a variant's name to the fields of the children
         whose variants it makes.
-      children_without_layout: The fields whose child has no layout.
       exceptions: Whether it names an exceptions file of its own.
       placements: The parents that a test's sweep places children with.
       stages: The number of its block's stages, which it states.
@@ -377,17 +375,16 @@ def sweep_targets(name, variants, pdk, checks, has_layout = True, layout = True,
     for variant in variants:
         target = name + "_" + variant
         whose = "the variant `%s`" % variant
-        declare(variant_targets(target, pdk, has_layout, layout, stages), whose)
-        declare(variant_outputs(target, pdk, has_layout, layout), whose, files = True)
+        declare(variant_targets(target, pdk, layout, stages), whose)
+        declare(variant_outputs(target, pdk, layout), whose, files = True)
         declare(["%s_values_%s_%s" % (name, variant, pdk)], whose)
         declare([sweep_entry_name(target, check) for check in checks], whose)
         declare([sweep_entry_name(target, key, key = True) for key in keys], whose)
         for field in children.get(variant, []):
             child = sweep_child(name, variant, field)
-            child_layout = field not in children_without_layout
             whose = "the variant `%s`'s child in `%s`" % (variant, field)
-            declare(variant_targets(child.target, pdk, child_layout, layout, child_stages.get(field, DEFAULT_STAGES)) + [child.values + "_" + pdk], whose)
-            declare(variant_outputs(child.target, pdk, child_layout, layout), whose, files = True)
+            declare(variant_targets(child.target, pdk, layout, child_stages.get(field, DEFAULT_STAGES)) + [child.values + "_" + pdk], whose)
+            declare(variant_outputs(child.target, pdk, layout), whose, files = True)
     for parent in placements:
         declare([name + "_" + parent, "%s_%s_%s_parameters" % (name, parent, pdk)], "the placement `%s`" % parent)
     return struct(names = found, targets = targets, outputs = outputs)

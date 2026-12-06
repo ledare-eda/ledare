@@ -804,25 +804,25 @@ correct).
 
 **A pool's stages are declared by the number that its block or its variant
 states: a block's `simulation_stages`, and a variant's, which states its block's
-where it isn't Ledare's default, 1, as it states `has_layout`, and whose `name`
-fails to analyse where the number differs from its block's provider.** As each
-stage's sessions are solved by the solver target in the configuration of the
-stage's round ("A solver session is keyed by its request, ..."), each round and
-each stage's results is a target, which the macro declares when BUILD files
-load, where a variant's BUILD file can't read its block's schedule; so the
-variant states the count, `simulation_stages = 4` of a variant of the
-StrongARM's, and its `_block` checks it against its base's LedareBlockInfo,
-failing with the block's count and what to state (`_stated_stages`): "... states
-no schedule, so its pools have Ledare's default, 1 stage, but its block, ...,
-has 5 stages: state `simulation_stages = 5`, as a variant states `has_layout`".
-Every round of a variant's pools reads the variant's `name`, so none is built
-past the check, and each holds the count that it was declared by to the schedule
-that it plans in (`_round_of`). A variant of a variant states its block's, its
-block's block's; a sweep states the swept block's for each variant that it
-makes, and its children's, and the error names the sweep and its argument. So a
-variant can no longer schedule its pools otherwise than its block, which none of
-this repository's did, and adding a stage to a block breaks each variant of it
-in every package until it says so, as adding a layout does. The sign-off pools'
+where it isn't Ledare's default, 1, and whose `name` fails to analyse where the
+number differs from its block's provider.** As each stage's sessions are solved
+by the solver target in the configuration of the stage's round ("A solver
+session is keyed by its request, ..."), each round and each stage's results is a
+target, which the macro declares when BUILD files load, where a variant's BUILD
+file can't read its block's schedule; so the variant states the count,
+`simulation_stages = 4` of a variant of the StrongARM's, and its `_block` checks
+it against its base's LedareBlockInfo, failing with the block's count and what
+to state (`_stated_stages`): "... states no schedule, so its pools have Ledare's
+default, 1 stage, but its block, ..., has 5 stages: state
+`simulation_stages = 5`, as no variant's BUILD file can read its block's". Every
+round of a variant's pools reads the variant's `name`, so none is built past the
+check, and each holds the count that it was declared by to the schedule that it
+plans in (`_round_of`). A variant of a variant states its block's, its block's
+block's; a sweep states the swept block's for each variant that it makes, and
+its children's, and the error names the sweep and its argument. So a variant can
+no longer schedule its pools otherwise than its block, which none of this
+repository's did, and adding a stage to a block breaks each variant of it in
+every package until it says so, as adding a layout does. The sign-off pools'
 counts are their checks' own, constants (`SYMMETRY_STAGES`, the electromigration
 check's two, the hot carrier check's one). Because a block's BUILD file cannot
 read `PdkInfo.pools` at loading time (and what a PDK lists decides no target,

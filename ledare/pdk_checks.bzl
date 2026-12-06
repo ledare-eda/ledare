@@ -330,7 +330,7 @@ PdkCheckInfo = provider(
     doc = "One check entry in a PDK's list, returned by `ledare_check`.",
     fields = {
         "basis": "Default basis for this check's items: `\"rule\"` or `\"guideline\"`.",
-        "circuit_mode": "Whether this entry is answered in circuit-only mode (no-layout sweeps).",
+        "circuit_mode": "Whether this entry is answered in circuit-only mode, the circuit-only sign-off of a target without a layout.",
         "item_basis": "Dict mapping specific item name to `\"rule\"` or `\"guideline\"`.",
         "key": "Exceptions key by which blocks name this check (defaults to target name).",
         "kind": "Entry kind: `\"tool\"`, `\"unimplemented\"`, or `\"spec_held\"`.",
@@ -792,7 +792,7 @@ shapes: `drc`, `signoff`, and `pool_check`.
         ),
         "circuit_mode": attr.bool(
             default = False,
-            doc = "Whether this tool can run on a schematic circuit alone (for no-layout sweeps).",
+            doc = "Whether this tool can run on a schematic circuit alone, for the circuit-only sign-off of a target without a layout.",
         ),
         "circuit_progress_message": attr.string(
             doc = "Bazel progress message for circuit-only mode (`shape = \"signoff\"` with `circuit_mode = True`).",
@@ -1190,7 +1190,7 @@ one of:
         ),
         "circuit_mode": attr.bool(
             default = False,
-            doc = "Whether this entry is answered in circuit-only mode (no-layout sweeps); requires `tool` with `circuit_mode = True`.",
+            doc = "Whether this entry is answered in circuit-only mode, the circuit-only sign-off of a target without a layout; requires `tool` with `circuit_mode = True`.",
         ),
         "item_basis": attr.string_dict(
             doc = "Per-item basis overrides mapping item name to `rule` or `guideline`.",

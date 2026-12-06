@@ -28,7 +28,10 @@ package(
 proto_library(
     name = "gate_driver_proto",
     srcs = ["gate_driver.proto"],
-    deps = ["//ledare:units_proto"],
+    deps = [
+        "//ledare:parameters_proto",
+        "//ledare:units_proto",
+    ],
 )
 
 py_proto_library(
@@ -41,7 +44,7 @@ ledare_verification(
     bench = "nand2.bench",
     measurements = ["//ledare/spec/measurements/library:propagation_delay"],
     parameters_message = "ledare.tests.gate_driver_test.Nand2Parameters",
-    requirements_message = "ledare.NoRequirements",
+    requirements_message = "ledare.tests.gate_driver_test.Nand2Requirements",
     spec = "nand2.spec",
     deps = [
         ":gate_driver_proto",
@@ -51,6 +54,7 @@ ledare_verification(
 
 fixture_block(
     name = "nand2",
+    exceptions = "nand2_exceptions.txtpb",
     parameters = {
         "gf180mcuD": {
             "l": {"um": 0.28},
@@ -59,6 +63,21 @@ fixture_block(
         },
     },
     parameters_message = "ledare.tests.gate_driver_test.Nand2Parameters",
+    # Its use: GlobalFoundries' supplies to 1.1 of the nominal, at 125 C, as
+    # the blocks' uses state where none states its own
+    # (blocks/inverter/requirements/gf180mcuD.txtpb).
+    requirements = {"gf180mcuD": {"lifetime": {
+        "supply_scales": [
+            0.9,
+            1.0,
+            1.1,
+        ],
+        "temperature": {
+            "unit": "degC",
+            "value": 125,
+        },
+    }}},
+    requirements_message = "ledare.tests.gate_driver_test.Nand2Requirements",
     schematic = "nand2.schi.star",
     verification = ":nand2_verification",
     deps = [":gate_driver_py_pb2"],

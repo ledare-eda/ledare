@@ -170,7 +170,7 @@ ledare_block(
 ledare_variant(
     name = "aliased_leaf_wide",
     block = ":aliased_leaf",
-    has_layout = False,
+    layout = False,
     parameters_files = {"sky130A": "aliased_leaf_wide.txtpb"},
 )
 

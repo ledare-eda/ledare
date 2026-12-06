@@ -45,7 +45,7 @@ LedareSignoffReportsInfo = provider(
 the tools of the PDK's list: what the tables, the tests' arguments and a
 sweep's entries read of them.""",
     fields = {
-        "circuit_only": "Whether the runs are of a circuit alone, a sweep's variant that draws no layout.",
+        "circuit_only": "Whether the runs are of a circuit alone, of a target without a layout.",
         "entries": """Dict from each key of the PDK's list, in its order, to a
 struct of `status`, `title`, `reason` and `run`: `status` is "run" for an
 entry whose tool ran, with its run; "unimplemented" (with the PDK's
@@ -375,7 +375,7 @@ def signoff_runs(pdk_info, circuit_only):
     Args:
       pdk_info: The PDK's PdkInfo.
       circuit_only: Whether the runs are of a circuit alone, a sweep's
-        variant that draws no layout, which a tool runs only where it and
+        target without a layout, which a tool runs only where it and
         the entry have a circuit's mode.
 
     Returns:
@@ -509,7 +509,7 @@ def _signoff_reports_impl(ctx):
     ]
 
 # A block's sign-off reports on a PDK, `<block>_<pdk>_signoff_reports`, or of
-# a sweep's variant that draws no layout `<variant>_<pdk>_circuit_signoff_reports`:
+# a target without a layout `<target>_<pdk>_circuit_signoff_reports`:
 # an action, or a few, of each run of a tool that the PDK's list names, each
 # writing its report whether or not the block passes, without what the block
 # lists, which the tests read. An output group of each key of the list that
@@ -521,7 +521,7 @@ signoff_reports = rule(
     attrs = {
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
         # The block's `name_<pdk>_schematic_circuit`, in the place of
-        # `layout`, of a sweep's variant that draws no layout.
+        # `layout`, of a target without a layout.
         "circuit": attr.label(providers = [LedareCircuitInfo]),
         # The block's `name_<pdk>_layout`, or with `circuit` none.
         "layout": attr.label(providers = [LedareLayoutInfo]),

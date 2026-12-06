@@ -316,7 +316,7 @@ ledare_values(
 ledare_variant(
     name = "required_high",
     block = "//ledare/tests/requirements_files_test:required",
-    has_layout = False,
+    layout = False,
     requirements_files = {"gf180mcuD": ":values_required_high_requirements_gf180mcuD"},
 )
 
@@ -401,11 +401,10 @@ ledare_verification(
 )
 
 # A variant's parameters and requirements fail to build, naming its block
-# and the fix, where what the variant states of its block's layout
-# (`has_layout`, their `layoutless`), from which its macro made its
-# targets, isn't what the block's LedareBlockInfo says; every target of the
-# variant reads them. Both ways: a variant that leaves `has_layout` True,
-# of a block without a layout, ...
+# and the fix, where the variant has a layout (`layout`, their `layoutless`),
+# from which its macro made its targets, and its block's LedareBlockInfo has
+# none; every target of the variant reads them. A variant that leaves
+# `layout` True, of a block without a layout, ...
 ledare_block(
     name = "unlaid",
     parameters_message = "ledare.NoParameters",
@@ -428,7 +427,7 @@ rules_for_tests.block_parameters(
 
 fails_to_build_test(
     name = "unlaid_variant_test",
-    message = "a test of a variant of a block without a layout: the variant's block //ledare/tests/variant_test:unlaid has no layout, so the variant has none to draw or check: state `has_layout = False` in its ledare_variant",
+    message = "a test of a variant of a block without a layout: the variant's block //ledare/tests/variant_test:unlaid has no layout, so the variant has none to draw or check: state `layout = False` in its ledare_variant, or of a sweep's variant in its ledare_sweep",
     target_under_test = ":unlaid_variant_parameters",
 )
 
@@ -442,42 +441,66 @@ rules_for_tests.variant_requirements(
 
 fails_to_build_test(
     name = "unlaid_variant_requirements_test",
-    message = "a test of a variant of a block without a layout: the variant's block //ledare/tests/variant_test:unlaid has no layout, so the variant has none to draw or check: state `has_layout = False` in its ledare_variant",
+    message = "a test of a variant of a block without a layout: the variant's block //ledare/tests/variant_test:unlaid has no layout, so the variant has none to draw or check: state `layout = False` in its ledare_variant, or of a sweep's variant in its ledare_sweep",
     target_under_test = ":unlaid_variant_requirements",
 )
 
-# ... and one that states `has_layout = False`, of a block with a layout.
-rules_for_tests.block_parameters(
-    name = "sized_unlaid_variant_parameters",
+# ... where one without a layout, `layout = False`, of a block with one, is
+# a model of the block at other sizes that nothing draws: its
+# LedareBlockInfo has no layout, its block's stick diagram neither, so that a
+# parent with a layout refuses it as a child, as it refuses a block without
+# one (known_failure_test's `undrawn_child_test`), and its targets are those
+# of a target without a layout: its spec check before layout, which leaves
+# the area's test Unchecked, as it needs the drawn layout, and passes, and
+# the circuit-only sign-off of its circuit from its schematic, and none of a
+# layout's.
+fixture_variant(
+    name = "sized_undrawn",
     block = ":sized",
-    layoutless = True,
-    pdk = "gf180mcuD",
-    source = "a test of a variant that misstates its block's layout",
-    tags = ["manual"],
+    layout = False,
+    parameters = {"gf180mcuD": {"l": {"um": 1}}},
+    simulation_stages = 3,
+    visibility = ["//ledare/tests/known_failure_test:__pkg__"],
 )
 
-fails_to_build_test(
-    name = "sized_unlaid_variant_test",
-    message = "a test of a variant that misstates its block's layout: the variant states `has_layout = False`, but its block //ledare/tests/variant_test:sized has a layout, which the variant's checks would leave out: remove `has_layout = False` from its ledare_variant",
-    target_under_test = ":sized_unlaid_variant_parameters",
+block_info_test(
+    name = "sized_undrawn_block_info_test",
+    block = "//ledare/tests/variant_test:sized_undrawn",
+    generator = "ledare/tests/variant_test/sized_generator.binpb",
+    parameters_files = {"gf180mcuD": "ledare/tests/variant_test/sized_undrawn_gf180mcuD_parameters.binpb"},
+    parameters_message = "ledare.tests.variant_test.SizedParameters",
+    processes = ["gf180mcuD"],
+    requirements_files = {"gf180mcuD": "ledare/tests/variant_test/sized_undrawn_gf180mcuD_requirements.binpb"},
+    script = "ledare/tests/variant_test/sized.schi.star",
+    simulation_stages = 3,
+    sources = [],
+    spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/variant_test/sized_verification_hooks_spec.binpb"),
+    symmetry_stages = 3,
+    target_under_test = ":sized_undrawn",
 )
 
-rules_for_tests.variant_requirements(
-    name = "sized_unlaid_variant_requirements",
-    block = ":sized",
-    layoutless = True,
-    pdk = "gf180mcuD",
-    source = "a test of a variant that misstates its block's layout",
-    tags = ["manual"],
-)
+[
+    fail("%s should not exist of a variant without a layout" % target)
+    for target in (
+        "sized_undrawn_gf180mcuD_gds",
+        "sized_undrawn_gf180mcuD_layout",
+        "sized_undrawn_gf180mcuD_lvs",
+        "sized_undrawn_gf180mcuD_postlayout",
+        "sized_undrawn_gf180mcuD_signoff",
+    )
+    if existing_rule(target) != None
+]
 
-fails_to_build_test(
-    name = "sized_unlaid_variant_requirements_test",
-    message = "a test of a variant that misstates its block's layout: the variant states `has_layout = False`, but its block //ledare/tests/variant_test:sized has a layout, which the variant's checks would leave out: remove `has_layout = False` from its ledare_variant",
-    target_under_test = ":sized_unlaid_variant_requirements",
-)
+[
+    fail("%s should exist of a variant without a layout" % target)
+    for target in (
+        "sized_undrawn_gf180mcuD",
+        "sized_undrawn_gf180mcuD_circuit_signoff",
+    )
+    if existing_rule(target) == None
+]
 
-# A variant that states `has_layout = False` of a block without a layout
+# A variant that states `layout = False` of a block without a layout
 # builds its parameters, which merge over the block's as any variant's.
 rules_for_tests.block_parameters(
     name = "unlaid_layoutless_variant_parameters",

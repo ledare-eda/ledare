@@ -142,8 +142,11 @@ of what depends on the block.""",
 diagram, the diagram's short path, "blocks/mirror_bank/mirror_bank.stk",
 with `diagram` set; for one drawn from its procedural layout, the
 script's short path, with `layout_script` set; or None for a block
-without a layout. A tool that draws it in its process gets the reference
-that `_drawer_reference` (ledare/ledare.bzl) makes of either.""",
+without a layout, and for a variant without one (`ledare_variant`'s
+`layout = False`), of a block with one or without, whose `diagram`,
+`layout_script` and `layout_edit` are None too. A tool that draws it in its
+process gets the reference that `_drawer_reference` (ledare/ledare.bzl)
+makes of either.""",
         "layout_edit": """For one of Ledare's fixtures, which is
 `testonly`, the FilesToRunProvider of its own `testonly` program that edits
 what its layout actions drew, the cells, the drawn GDS and the golden's
@@ -314,10 +317,10 @@ def check_layout(info):
     A rule that reads the block's layout from its LedareBlockInfo `info`,
     to draw or check it, calls it first. The macros make such rules only
     for a block with a layout: a block's BUILD file states whether it has
-    one (`layout`), and a variant's states it of its block
-    (`has_layout`), which the variant's parameters and requirements check
-    against the block's LedareBlockInfo. So this fails only for a rule made
-    by hand, naming the block.
+    one (`layout`), and a variant's whether it has its block's (`layout`),
+    which the variant's parameters and requirements check against the
+    block's LedareBlockInfo, and which, False, leaves its own without one.
+    So this fails only for a rule made by hand, naming the block.
 
     Args:
       info: The block's LedareBlockInfo.

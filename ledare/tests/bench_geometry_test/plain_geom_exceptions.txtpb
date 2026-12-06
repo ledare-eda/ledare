@@ -1,0 +1,18 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+# What its circuit-only sign-off finds of the fixture's inverter: no use of it
+# is a chip's.
+
+target: "plain_geom"
+
+guideline_decline {
+  check: "hot_carriers"
+  pdk: "sky130A"
+  why: "a fixture of bench geometry, whose transistors conduct across the whole supply at its DC states, a fixture's and no chip's"
+  item { name: "MN: V_DS" at_most: 1.83 }
+  item { name: "MP: V_DS" at_most: 1.9 }
+}

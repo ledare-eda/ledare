@@ -64,6 +64,7 @@ pub(crate) fn judge_pool_entry(
         output_filename: &output_filename,
         fail_unanswered: true,
         expected_pdk: Some(expected_pdk),
+        circuit_only: all_args.global.circuit_only,
     };
 
     let owns: HashSet<String> = ea.owns_estimate.iter().cloned().collect();

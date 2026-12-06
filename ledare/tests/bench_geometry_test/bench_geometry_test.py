@@ -87,6 +87,11 @@ _PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 #   the PDK's compile program reads of its own (pdk_packages step 6.6): the
 #   manifest is the pool's last plan, while the planned operating_point
 #   requests and the hooks' spec kept their bytes.
+# - `_EXPECTED_HOOKS_SPEC_SHA256` was recorded again when the inverter gained
+#   a use with a lifetime (`InvRequirements`), which its circuit-only sign-off,
+#   of a target without a layout, holds its devices at: the hooks' spec keeps
+#   the spec's requirements message. The manifest and the planned
+#   operating_point requests kept their bytes.
 _EXPECTED_MANIFEST_SHA256 = (
     "e4ad2fff9c69b0139fa97f91fc82b3b68f7d2b809beaf5b832c272b5361da171"
 )
@@ -94,7 +99,7 @@ _EXPECTED_OPERATING_POINT_REQUESTS_SHA256 = (
     "7bfa0dc5d2a7edbc021fbc48c7c698222ae604229d67643e97deef2a5141a1c9"
 )
 _EXPECTED_HOOKS_SPEC_SHA256 = (
-    "41a60d4a7c1d6bd635148f780448b37cdb4395573dc79e09d697b9d4bcfebb34"
+    "28aeefd245e7dfc403f2cf06dc2ae3bbe8f4ebb4eee6a9c2c131e9f4fb749c96"
 )
 
 

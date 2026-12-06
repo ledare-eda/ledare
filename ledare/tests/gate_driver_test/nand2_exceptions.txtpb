@@ -1,0 +1,29 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+# What its circuit-only sign-off finds of the fixture's gate, which copies of
+# itself drive from a bench's ideal edges: no use of it is a chip's.
+
+target: "nand2"
+
+known_violation {
+  check: "voltages"
+  pdk: "gf180mcuD"
+  why: "a fixture of gate drivers, whose driving copies' ideal edges the gates' coupling carries past the supply"
+  item { name: "a: overshoot" at_most: 1.04 }
+  item { name: "b: overshoot" at_most: 1.04 }
+  item { name: "y: overshoot" at_most: 1.03 }
+}
+
+guideline_decline {
+  check: "hot_carriers"
+  pdk: "gf180mcuD"
+  why: "a fixture of gate drivers, whose transistors switch from rail to rail at its driving copies' edges, a fixture's and no chip's"
+  item { name: "MNA: V_DS" at_most: 1.71 }
+  item { name: "MNB: V_DS" at_most: 2.03 }
+  item { name: "MPA: V_DS" at_most: 2.03 }
+  item { name: "MPB: V_DS" at_most: 2.05 }
+}

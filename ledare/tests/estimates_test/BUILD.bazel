@@ -102,7 +102,7 @@ ledare_variant(
     name = "resistor_overridden",
     block = ":resistor",
     exceptions = "resistor_overridden_exceptions.txtpb",
-    has_layout = False,
+    layout = False,
     processes = ["gf180mcuD"],
 )
 
@@ -533,8 +533,8 @@ rendered_table_test(
 ledare_variant(
     name = "resistor_inherited",
     block = ":resistor_overridden",
-    has_layout = False,
     inherit_estimates = True,
+    layout = False,
     processes = ["gf180mcuD"],
 )
 
@@ -636,28 +636,36 @@ ledare_exceptions(
     ]
 ]
 
-# The targets that a variant of `figured_other` names by labels that it
-# derives from its block's: its code without its layout's, and its
-# measurement types, the resistor's.
-rules_for_tests.schematic(
-    name = "figured_other_schematic",
-    block = ":figured_other",
-    visibility = ["//ledare:__pkg__"],
-    deps = [":resistor_schematic"],
-)
-
-alias(
-    name = "figured_other_measurement_types",
-    actual = ":resistor_measurement_types",
-    visibility = ["//ledare:__pkg__"],
-)
-
-ledare_variant(
-    name = "figured_inherited",
-    block = ":figured_other",
+# The variant that inherits `figured_other`'s figure, made by the rules that
+# the macros use, as its block is: a target without a layout, as the
+# resistor's files have none, and whose spec declares no DC state and no
+# activity, has a circuit-only sign-off whose voltage check would refuse a
+# figure that nothing rests on, which a variant that inherits it can't remove.
+rules_for_tests.facts(
+    name = "figured_inherited_facts",
+    base_facts = ":figured_other_facts",
     has_layout = False,
-    inherit_estimates = True,
+    has_spec = True,
     processes = ["gf180mcuD"],
+    target = "figured_inherited",
+)
+
+rules_for_tests.exceptions_extract(
+    name = "figured_inherited_exceptions_extract",
+    facts = ":figured_inherited_facts",
+)
+
+rules_for_tests.block(
+    name = "figured_inherited",
+    block = "//ledare/tests/estimates_test:figured_inherited",
+    exceptions = ":figured_inherited_exceptions_extract",
+    facts = ":figured_inherited_facts",
+    inherit_estimates = True,
+    layoutless = True,
+    parameters_files = {"gf180mcuD": ":resistor_gf180mcuD_parameters"},
+    processes = ["gf180mcuD"],
+    requirements_files = {"gf180mcuD": ":resistor_gf180mcuD_requirements"},
+    deps = [":figured_other"],
 )
 
 block_info_test(
@@ -665,11 +673,11 @@ block_info_test(
     block = "//ledare/tests/estimates_test:figured_inherited",
     estimates_extraction = "ledare/tests/estimates_test/figured_other_exceptions_extract",
     generator = "ledare/tests/estimates_test/resistor_generator.binpb",
-    parameters_files = {"gf180mcuD": "ledare/tests/estimates_test/figured_inherited_gf180mcuD_parameters.binpb"},
+    parameters_files = {"gf180mcuD": "ledare/tests/estimates_test/resistor_gf180mcuD_parameters.binpb"},
     parameters_message = "ledare.NoParameters",
     processes = ["gf180mcuD"],
     reasons = True,
-    requirements_files = {"gf180mcuD": "ledare/tests/estimates_test/figured_inherited_gf180mcuD_requirements.binpb"},
+    requirements_files = {"gf180mcuD": "ledare/tests/estimates_test/resistor_gf180mcuD_requirements.binpb"},
     script = "ledare/tests/estimates_test/resistor.schi.star",
     simulation_stages = 1,
     sources = [],
@@ -698,7 +706,7 @@ py_test(
 ledare_sweep(
     name = "resistor_swept",
     block = ":resistor_overridden",
-    has_layout = False,
+    layout = False,
     pdk = "gf180mcuD",
     variants = {"base": json.encode({})},
 )
@@ -721,7 +729,7 @@ ledare_sweep(
     name = "resistor_declining",
     block = ":resistor_overridden",
     exceptions = "resistor_declining_exceptions.txtpb",
-    has_layout = False,
+    layout = False,
     pdk = "gf180mcuD",
     variants = {"base": json.encode({})},
 )
@@ -792,7 +800,7 @@ ledare_verification(
 ledare_variant(
     name = "resistor_respecified",
     block = ":resistor",
-    has_layout = False,
+    layout = False,
     processes = ["gf180mcuD"],
     verification = ":resistor_respecified_verification",
 )
@@ -800,7 +808,7 @@ ledare_variant(
 ledare_sweep(
     name = "resistor_respecified_swept",
     block = ":resistor",
-    has_layout = False,
+    layout = False,
     pdk = "gf180mcuD",
     variants = {"base": json.encode({})},
     verification = ":resistor_respecified_verification",
@@ -829,7 +837,7 @@ ledare_variant(
     name = "parent_plain_child",
     block = ":parent",
     children = {"resistor": ":resistor"},
-    has_layout = False,
+    layout = False,
     processes = ["gf180mcuD"],
 )
 
@@ -893,8 +901,7 @@ ledare_sweep(
     child_simulation_stages = {"resistor": "1"},
     children = {"resistor": ":resistor"},
     # The resistor has no layout, which its variant states.
-    children_without_layout = ["resistor"],
-    has_layout = False,
+    layout = False,
     pdk = "gf180mcuD",
     variants = {"own": json.encode({"resistor": {}})},
     visibility = ["//ledare/tests/estimates_test/elsewhere:__pkg__"],
@@ -943,7 +950,7 @@ py_test(
 rules_for_tests.sweep(
     name = "parent_placer",
     block = ":parent",
-    has_layout = False,
+    layout = False,
     pdk = "gf180mcuD",
     placements = {
         "foreign|resistor": ":parent_swept_own_child_resistor-",
@@ -994,11 +1001,11 @@ build_test(
 ]
 
 # A block without a layout that places the transistor, which has one, as a
-# block may; and a sweep of it whose variant changes the transistor's width:
-# the sweep's variant of the child has the child's layout, whatever its
-# parent's (`ledare_sweep`'s `children_without_layout` names none), drawn and
-# placed by no parent's layout, and the parent's variant's children test
-# finds the child variant declared (`transistor_parent_swept_children`).
+# block may; and a sweep of it whose variant changes the transistor's width,
+# a sweep without layout, as its block has none: the sweep's variant of the
+# child has none either, as every variant of a sweep without layout, and the
+# parent's variant's children test finds the child variant declared
+# (`transistor_parent_swept_children`).
 proto_library(
     name = "transistor_parent_proto",
     srcs = ["transistor_parent.proto"],
@@ -1039,7 +1046,7 @@ ledare_sweep(
     name = "transistor_parent_swept",
     block = ":transistor_parent",
     children = {"transistor": ":transistor"},
-    has_layout = False,
+    layout = False,
     pdk = "sky130A",
     variants = {"wide": json.encode({"transistor": {"w": {"um": 0.84}}})},
 )
@@ -1050,10 +1057,11 @@ test_suite(
 )
 
 build_test(
-    name = "transistor_parent_swept_layout_test",
+    name = "transistor_parent_swept_build_test",
     targets = [
         ":transistor_parent_swept_wide",
-        ":transistor_parent_swept_wide_child_transistor-_sky130A_gds",
+        ":transistor_parent_swept_wide_child_transistor-",
+        ":transistor_parent_swept_wide_child_transistor-_sky130A_circuit_signoff_reports",
     ],
 )
 

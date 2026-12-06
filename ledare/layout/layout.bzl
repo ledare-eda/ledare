@@ -101,7 +101,7 @@ LedareLayoutInfo's `cells`.""",
 LedareCircuitInfo = provider(
     doc = """A block's circuit on a process from its schematic alone, as
 `name_<pdk>_schematic_circuit` writes it, which the checks of a sweep that
-draws no layout (`ledare_sweep`'s `layout = False`) read in the place of
+has no layout (a block without one, or a variant with `layout = False`) read in the place of
 LedareLayoutInfo's `circuit`: the circuit's sign-off (a run of `signoff_reports` of a circuit) and
 the electromigration check's pool, its readings and the checks beside it
 that read no cells (proposals/done/bazel_sweeps.md, the lead's decision 11).
