@@ -15,6 +15,32 @@
 //! meet, and two vias, which stand on the wire at one height, can't stand
 //! nearer than their least cuts and pads allow, which the PDK's descriptor
 //! gives: neither depends on what the lowering chooses beyond it.
+//!
+//! Each via's least pad on the escapes' metal is its own. Where its join's
+//! contact is a matched device's metal (`Contact.matched`) and the
+//! descriptor gives a figure of that metal around the via's cut
+//! (`signoff.matched_cuts`), the lowering encloses the via by the figure on
+//! every side (decisions/routing.md, "A matched device's first vias, ..."),
+//! so its pad is the cut and the figure each side: gf180mcuD's via1 on m1,
+//! 260 + 2 × 120 = 500 nm. Elsewhere it is the descriptor's least pad. Two
+//! pads stand half of each and the metal's space apart, centre to centre:
+//! on gf180mcuD two marked joins' vias 730 nm, one marked and one not 610
+//! nm, where the cuts alone ask 520 nm; sky130A's figure is of li around
+//! mcon, below m1, so its two vias need 400 nm, marked or not.
+//!
+//! Those are least figures for two pads that the lowering's separation
+//! proof keeps the metal's space apart, and it keeps every two that this
+//! module judges so: of the cases in which it takes two shapes of one net
+//! as one conductor (passes/proofs.rs, `one_conductor`), none can hold of
+//! them. The two vias are two objects, and they meet at no point of the
+//! graph: each is its own join's, on the track at its escape's end (run.rs),
+//! which the wire joins on its own metal alone, and a pair one of whose vias
+//! a third join shares isn't judged. Neither is a wire that continues a
+//! rail or a via whose pad a rail holds, and neither stands at a pin, so no
+//! piece of native metal joins them on the escapes' metal. So no pair keeps
+//! today's bound for want of knowing that its pads are apart; a via keeps
+//! the descriptor's least pad where its join's contact isn't marked or the
+//! descriptor gives no figure.
 
 use cell_rust_proto::ledare::Rect;
 use stick_frontend::PdkLayers;
@@ -46,11 +72,21 @@ pub(super) struct Near {
 }
 
 /// The least that two vias up from a layer stand apart across, centre to
-/// centre, at one height, and why, in the diagram's words.
+/// centre, at one height, and why, in the diagram's words. In i128, as a
+/// descriptor's figures, each in i64, may pass i64 when added.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct TwoVias {
-    pub least: i64,
+    pub least: i128,
     pub why: String,
+}
+
+/// A join's window as placed, on the escapes' metal, and whether its
+/// contact's metal is a matched device's (`Contact.matched`), whose first
+/// via the lowering encloses by the descriptor's figure.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Join<'a> {
+    pub window: &'a Rect,
+    pub matched: bool,
 }
 
 /// The least width of an escape on `layer`, as the lowering rounds a
@@ -62,28 +98,101 @@ fn escape(pdk: &PdkLayers, layer: &str) -> Option<i64> {
     Some((width + step - 1) / step * step)
 }
 
+/// The least pad on a layer of a via up from it, across.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Pad {
+    /// Its width across, in nm, in i128 as the cut and twice a figure may
+    /// pass i64.
+    across: i128,
+    /// Of a matched device's first via, its cut's name and the figure by
+    /// which the layer encloses it on every side; `None` of another.
+    matched: Option<(String, i64)>,
+}
+
+/// The least pad on `layer` of a via up from it, of a join whose contact
+/// is a matched device's metal where `matched`: the cut and the
+/// descriptor's figure of `layer` around it on every side, where it gives
+/// one and that is wider than the least pad, and else the narrower side
+/// of the least pad, as either way round the via may stand; `None` where
+/// the descriptor gives no pad on `layer`.
+fn pad(pdk: &PdkLayers, layer: &str, matched: bool) -> Option<Pad> {
+    let least = i128::from(pdk.pads.get(layer).map(|&(a, b)| a.min(b))?);
+    let wider = pdk
+        .cuts
+        .get(layer)
+        .filter(|_| matched)
+        .and_then(|(cut, size, _)| {
+            let figure = pdk.matched_enclosure(layer, cut);
+            let across = i128::from(*size) + 2 * i128::from(figure);
+            (figure > 0 && across > least).then(|| Pad {
+                across,
+                matched: Some((cut.clone(), figure)),
+            })
+        });
+    Some(wider.unwrap_or(Pad {
+        across: least,
+        matched: None,
+    }))
+}
+
+/// What `pad`, on `layer`, is, in the diagram's words.
+fn pad_words(pad: &Pad, layer: &str) -> String {
+    match &pad.matched {
+        Some((cut, figure)) => format!(
+            "a matched device's first via's, at least {} nm across, {figure} nm of {layer} \
+             around its {cut} cut on every side",
+            pad.across
+        ),
+        None => format!("at least {} nm across", pad.across),
+    }
+}
+
 /// The least that two vias up from `layer` stand apart across, centre to
 /// centre: their cuts, each at least its size, at least the cuts' space
-/// apart, and their pads on `layer`, each at least the narrower side of the
-/// least pad, at least the layer's least space apart, as two shapes of one
-/// net that the routing doesn't join on it; `None` where the descriptor
-/// gives neither.
-fn two_vias(pdk: &PdkLayers, layer: &str) -> Option<TwoVias> {
-    let cuts = pdk.cuts.get(layer).map(|(name, size, space)| TwoVias {
-        least: size + space,
-        why: format!("their {name} cuts are {size} nm with {space} nm between them"),
-    });
-    let pads = match (pdk.pads.get(layer), pdk.min_spaces.get(layer)) {
-        (Some(&(a, b)), Some(&space)) => {
-            let pad = a.min(b);
-            Some(TwoVias {
-                least: pad + space,
-                why: format!(
-                    "their pads on {layer} are at least {pad} nm across with {space} nm \
-                     between them"
-                ),
-            })
-        }
+/// apart, and their pads on `layer`, each at least its own least pad,
+/// `upper`'s and `lower`'s ([`pad`]), at least the layer's least space
+/// apart, as two shapes of one net that the routing doesn't join on it, so
+/// half of each and the space; `None` where the descriptor gives neither.
+fn two_vias(pdk: &PdkLayers, layer: &str, upper: bool, lower: bool) -> Option<TwoVias> {
+    // A cut's figure where the descriptor states its space; its name and
+    // size are read for the pads either way.
+    let cuts =
+        (pdk.cuts.get(layer).filter(|(_, _, space)| *space > 0)).map(|(name, size, space)| {
+            TwoVias {
+                least: i128::from(*size) + i128::from(*space),
+                why: format!("their {name} cuts are {size} nm with {space} nm between them"),
+            }
+        });
+    let pads = match (
+        pad(pdk, layer, upper),
+        pad(pdk, layer, lower),
+        pdk.min_spaces.get(layer),
+    ) {
+        (Some(u), Some(l), Some(&space)) => Some(TwoVias {
+            // Half of each, rounded up, as a distance in whole nm under
+            // half their sum is under the sum's half.
+            least: (u.across + l.across + 1) / 2 + i128::from(space),
+            why: if u == l {
+                match u.matched {
+                    None => format!(
+                        "their pads on {layer} are at least {} nm across with {space} nm \
+                         between them",
+                        u.across
+                    ),
+                    Some(_) => format!(
+                        "their pads on {layer} are each {}, with {space} nm between them",
+                        pad_words(&u, layer)
+                    ),
+                }
+            } else {
+                format!(
+                    "the upper join's pad on {layer} is {}, and the lower join's {}, with \
+                     {space} nm between them",
+                    pad_words(&u, layer),
+                    pad_words(&l, layer)
+                )
+            },
+        }),
         _ => None,
     };
     match (cuts, pads) {
@@ -95,13 +204,12 @@ fn two_vias(pdk: &PdkLayers, layer: &str) -> Option<TwoVias> {
 /// What `lower`'s and `upper`'s windows, both on `layer`, make of a
 /// contact or gate strap of the row below and one of the row above that
 /// one wire takes with no column between them.
-pub(super) fn facing(pdk: &PdkLayers, layer: &str, lower: &Rect, upper: &Rect) -> Facing {
-    let overlap = (lower.x1.min(upper.x1) - lower.x0.max(upper.x0)).max(0);
+pub(super) fn facing(pdk: &PdkLayers, layer: &str, lower: Join, upper: Join) -> Facing {
+    let (w, v) = (lower.window, upper.window);
+    let overlap = (w.x1.min(v.x1) - w.x0.max(v.x0)).max(0);
     // A window narrower than an escape holds none, which the lowering
     // refuses of either alone: judged by its overlap, as before.
-    let Some(e) =
-        escape(pdk, layer).filter(|&e| lower.x1 - lower.x0 >= e && upper.x1 - upper.x0 >= e)
-    else {
+    let Some(e) = escape(pdk, layer).filter(|&e| w.x1 - w.x0 >= e && v.x1 - v.x0 >= e) else {
         return if overlap > 0 {
             Facing::Shared
         } else {
@@ -113,8 +221,8 @@ pub(super) fn facing(pdk: &PdkLayers, layer: &str, lower: &Rect, upper: &Rect) -
         };
     };
     let h = e / 2;
-    let (l0, l1) = (lower.x0 + h, lower.x1 - h);
-    let (u0, u1) = (upper.x0 + h, upper.x1 - h);
+    let (l0, l1) = (w.x0 + h, w.x1 - h);
+    let (u0, u1) = (v.x0 + h, v.x1 - h);
     if l0.max(u0) <= l1.min(u1) {
         return Facing::Shared;
     }
@@ -123,8 +231,8 @@ pub(super) fn facing(pdk: &PdkLayers, layer: &str, lower: &Rect, upper: &Rect) -
         overlap,
         escape: e,
     };
-    match two_vias(pdk, layer) {
-        Some(two) if near.most < two.least => Facing::TooNear(near, two),
+    match two_vias(pdk, layer, upper.matched, lower.matched) {
+        Some(two) if i128::from(near.most) < two.least => Facing::TooNear(near, two),
         _ => Facing::Apart(near),
     }
 }

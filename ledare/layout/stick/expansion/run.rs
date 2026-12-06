@@ -509,7 +509,17 @@ impl<'a> Expander<'a> {
                     })
                 });
             }
-            Some(facing::facing(pdk, layer, &w, &v))
+            // Each via's least pad is a matched device's where its own
+            // join's contact is one's metal ([`facing`]).
+            let lower = facing::Join {
+                window: &w,
+                matched: lower.contact.matched,
+            };
+            let upper = facing::Join {
+                window: &v,
+                matched: upper.contact.matched,
+            };
+            Some(facing::facing(pdk, layer, lower, upper))
         };
         let below = |lower: &Taken| (lower.sd || lower.gate) && lower.side == Some(Side::Up);
         let mut shared: BTreeMap<usize, usize> = BTreeMap::new();

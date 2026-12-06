@@ -144,9 +144,19 @@ pub struct PdkLayers {
     pub pads: BTreeMap<String, (i64, i64)>,
     /// Of each metal but the top one, the cut of a via from it up to the
     /// metal above: its name, its size and the least space between two of
-    /// them, in nm, as the descriptor's `cuts` give them; two vias' cuts
-    /// stand at least the size and the space apart, centre to centre.
+    /// them, in nm, as the descriptor's `cuts` give them, the space 0 where
+    /// it states none; two vias' cuts stand at least the size and a space
+    /// that it states apart, centre to centre.
     pub cuts: BTreeMap<String, (String, i64, i64)>,
+    /// How far each conductor encloses each cut on every side over a
+    /// matched device's cuts, in nm, by the conductor's name and the cut's,
+    /// as the descriptor's answer to the matched cuts gives it
+    /// (`signoff.matched_cuts`), the largest of its figures for the pair,
+    /// as `Tech::matched_enclosure` reads it for the rows and the lowering:
+    /// none where the answer gives no figures, as unchecked or by a deck.
+    /// The lowering encloses a matched device's first via by it on the
+    /// metal that its escape is on ([`PdkLayers::matched_enclosure`]).
+    pub matched: BTreeMap<(String, String), i64>,
     /// Of each diode class's cell whose junction the descriptor gives, the
     /// terminal in the substrate or the well, which a row of a diode's tap
     /// ties: "a" of an N+ diode in the substrate, "c" of a P+ one in an
@@ -275,17 +285,54 @@ impl PdkLayers {
                     found
                         .pads
                         .insert(metal.clone(), (size + 2 * side, size + 2 * end));
-                    if let Some(Field::I64(space)) = field(&cut, "space_nm")
-                        && space > 0
-                    {
-                        found
-                            .cuts
-                            .insert(metal.clone(), (name.clone(), size, space));
-                    }
+                    // The cut's name and size whatever its space, which a
+                    // matched device's pad is reckoned from; its space 0
+                    // where the descriptor states none.
+                    let space = match field(&cut, "space_nm") {
+                        Some(Field::I64(space)) if space > 0 => space,
+                        _ => 0,
+                    };
+                    found
+                        .cuts
+                        .insert(metal.clone(), (name.clone(), size, space));
                 }
             }
         }
+        // The figures of a matched device's cuts, where the descriptor
+        // answers the hazard by them.
+        if let Some(Field::Message(signoff)) = field(&pdk, "signoff")
+            && let Some(Field::Message(answer)) = field(&signoff, "matched_cuts")
+            && let Some(Field::Message(limits)) = field(&answer, "limits")
+            && let Some(Field::List(enclosures)) = field(&limits, "enclosures")
+        {
+            for enclosure in enclosures {
+                let Field::Message(enclosure) = enclosure else {
+                    continue;
+                };
+                let (Some(Field::String(cut)), Some(Field::String(layer))) =
+                    (field(&enclosure, "cut"), field(&enclosure, "layer"))
+                else {
+                    continue;
+                };
+                let figure = match field(&enclosure, "enclosure_nm") {
+                    Some(Field::I64(figure)) => figure,
+                    _ => 0,
+                };
+                let at = found.matched.entry((layer, cut)).or_insert(figure);
+                *at = (*at).max(figure);
+            }
+        }
         Ok(found)
+    }
+
+    /// How far `layer` encloses `cut` on every side over a matched
+    /// device's cuts, in nm, as `Tech::matched_enclosure` gives it: 0 where
+    /// the descriptor gives no figure for the two.
+    pub fn matched_enclosure(&self, layer: &str, cut: &str) -> i64 {
+        self.matched
+            .get(&(layer.to_string(), cut.to_string()))
+            .copied()
+            .unwrap_or(0)
     }
 }
 

@@ -2555,6 +2555,95 @@ fn gate_straps_that_overlap_too_little_for_one_via_are_refused_as_too_near() {
     assert_eq!(refused, [message, message], "{refused:#?}");
 }
 
+/// GATES_FACING expanded with both gate straps' windows one escape wide,
+/// 230 nm on gf180mcuD's m1, `lower`'s left edge `left` nm right of
+/// `upper`'s, and each strap's contact marked as a matched device's metal
+/// where `marked`, of the upper and the lower, says.
+fn gates_marked_at(left: i64, marked: (bool, bool)) -> Result<Expanded, Vec<String>> {
+    let text = layout("upper, lower, ground", GATES_FACING);
+    expanded_on_edited_rows(&text, |rows| {
+        let upper = window_named(rows, "upper.bias.gate.0");
+        for c in rows.rows.iter_mut().flat_map(|r| r.contacts.iter_mut()) {
+            let (x0, matched) = match c.name.as_str() {
+                "upper.bias.gate.0" => (upper.x0, marked.0),
+                "lower.bias.gate.0" => (upper.x0 + left, marked.1),
+                _ => continue,
+            };
+            c.matched = matched;
+            let rect = c.shape.get_or_insert_default().rect.get_or_insert_default();
+            rect.x0 = x0;
+            rect.x1 = x0 + 230;
+        }
+    })
+    .map(|(expanded, _)| expanded)
+}
+
+#[test]
+fn gate_straps_of_matched_devices_need_their_matched_pads_apart() {
+    // gf180mcuD's matched figure of m1 around a via1 is 120 nm on every
+    // side, so a marked join's via has a pad of 260 + 2 x 120 = 500 nm on
+    // m1, and an unmarked one's the least pad, 260 nm: two pads stand half
+    // of each and m1's space of 230 nm apart, centre to centre.
+    let refusal = |most: i64, need: i64, why: &str| {
+        format!(
+            "one of `upper`'s gate straps of \"bias\" and one of `lower`'s gate straps of \
+             \"bias\", which the wire of \"bias\" on `t_bias` takes, stand too near across for \
+             a via each and not aligned for one via that both share: their vias can stand at \
+             most {most} nm apart across, and two vias need {need} nm, as {why}; and one via \
+             that both share needs their windows to overlap across by 230 nm, the width of its \
+             escapes on m1, and they don't overlap: put each row's gate straps on a track of \
+             its own, and join the two tracks' wires of \"bias\" by the net's column"
+        )
+    };
+    let matched = "a matched device's first via's, at least 500 nm across, 120 nm of m1 around \
+                   its via1 cut on every side";
+    let cases = [
+        // Both: 500 + 230.
+        (
+            (true, true),
+            730,
+            format!("their pads on m1 are each {matched}, with 230 nm between them"),
+        ),
+        // One: (500 + 260) / 2 + 230.
+        (
+            (true, false),
+            610,
+            format!(
+                "the upper join's pad on m1 is {matched}, and the lower join's at least 260 nm \
+                 across, with 230 nm between them"
+            ),
+        ),
+        (
+            (false, true),
+            610,
+            format!(
+                "the upper join's pad on m1 is at least 260 nm across, and the lower join's \
+                 {matched}, with 230 nm between them"
+            ),
+        ),
+        // Neither: the cuts' 260 + 260, as before.
+        (
+            (false, false),
+            520,
+            "their via1 cuts are 260 nm with 260 nm between them".to_string(),
+        ),
+    ];
+    for (marked, need, why) in cases {
+        let message = refusal(need - 10, need, &why);
+        let refused = gates_marked_at(need - 10, marked).err().unwrap_or_default();
+        assert_eq!(
+            refused,
+            [message.as_str(), &message],
+            "{marked:?}: {refused:#?}"
+        );
+        let found = gates_marked_at(need, marked)
+            .unwrap_or_else(|refused| panic!("{marked:?} at {need}: {refused:#?}"));
+        closed(&found);
+        assert_eq!(landings(&found).len(), 2, "{marked:?}");
+        assert_eq!(found.apart.len(), 1, "{marked:?}");
+    }
+}
+
 #[test]
 fn gate_straps_far_apart_take_a_via_each_that_a_lowering_failure_names() {
     let (found, _) = gates_facing_at(2000, Some(230)).unwrap();
@@ -2682,4 +2771,37 @@ fn a_pair_one_of_whose_vias_a_third_strap_shares_is_neither_recorded_nor_refused
             "t_bias.bias/lower.bias.gate.1.escape",
         ]
     );
+}
+
+/// What two vias need is reckoned in i128: two matched pads whose figure
+/// fits in i64 and whose widths, added, don't, still keep two such vias
+/// apart rather than wrapping or overflowing (facing.rs, `two_vias`).
+#[test]
+fn matched_pads_too_wide_to_add_in_i64_are_still_too_near() {
+    let pdk_pool = Arc::new(DescriptorPool::decode(&runfile("PDK_DESCRIPTORS")).unwrap());
+    let mut layers = PdkLayers::decode(&pdk_pool, &runfile("GF180MCUD")).unwrap();
+    let figure = 3_000_000_000_000_000_000;
+    layers
+        .matched
+        .insert(("m1".to_string(), "via1".to_string()), figure);
+    // Two windows one escape wide, 600 nm apart across.
+    let window = |x0| cell_rust_proto::ledare::Rect {
+        x0,
+        y0: 0,
+        x1: x0 + 230,
+        y1: 230,
+        ..Default::default()
+    };
+    let (lower, upper) = (window(600), window(0));
+    let join = |window| super::facing::Join {
+        window,
+        matched: true,
+    };
+    match super::facing::facing(&layers, "m1", join(&lower), join(&upper)) {
+        super::facing::Facing::TooNear(near, two) => {
+            assert_eq!(near.most, 600);
+            assert_eq!(two.least, 260 + 2 * i128::from(figure) + 230);
+        }
+        other => panic!("{other:?}"),
+    }
 }

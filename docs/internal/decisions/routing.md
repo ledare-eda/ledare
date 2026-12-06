@@ -10237,13 +10237,44 @@ that the lowering found contradictory ("contradictory geometry constraints: ...
 up alignment ... down alignment"), so taking them as apart moves no layout that
 drew. Two that don't face each other take a via each, which stand on the wire at
 one height and so, centre to centre across, at least the cuts' size and space
-apart, and the pads on the escapes' layer at least the narrower side of the
-descriptor's least pad and the layer's space apart, as two shapes of one net
-that the routing doesn't join on it (the proof's rule, above: "lack a proven
-separation, as shapes of one net ..."). Where the farthest apart that the two
-points can stand is under the larger, no drawing exists: the band is where both
-hold, too little overlap for one via and too little room for two, and windows
-that overlap partly but stand far enough apart take a via each (expand_tests.rs,
+apart, and the pads on the escapes' layer at least half of each via's own least
+pad and the layer's space apart, as two shapes of one net that the routing
+doesn't join on it (the proof's rule, above: "lack a proven separation, as
+shapes of one net ..."). A via's least pad is a matched device's where its own
+join's contact is marked as one's metal (placed.proto's `Contact.matched`) and
+the descriptor gives a figure of that layer around the via's cut
+(`signoff.matched_cuts`, which `PdkLayers` reads as `Tech::matched_enclosure`
+does, held equal by frontend's `pdk_layers_test`): the cut and the figure on
+every side, as the lowering draws a matched device's first via ("A matched
+device's first vias, ..."). Elsewhere it is the narrower side of the
+descriptor's least pad. So under a wire on m2, gf180mcuD's two vias need 520 nm
+where neither join is marked, from the via1 cuts' 260 + 260 nm, 730 nm where
+both are, 260 + 2 × 120 nm pads and m1's 230 nm, and (500 + 260) / 2 + 230 = 610
+nm where one is; sky130A's need 400 nm either way, 150 + 2 × 55 + 140 nm, as its
+figure is of li around mcon, below m1. The bound holds of two pads that the
+proof keeps a space apart, and it keeps every two that the expansion judges so:
+of the cases in which the proof takes two shapes of one net as one conductor
+(passes/proofs.rs, `one_conductor`), one object's, shapes that meet at a point
+of the graph, what touches a native terminal and a wire that continues it, two
+that meet pins of one piece of native metal, and a via's pad that a rail holds,
+none holds of two such vias' pads on the escapes' metal. Each is its own join's
+via on the track at its escape's end, never at a pin, which only the wire joins,
+on its own metal, and a pair one of whose vias a third join shares isn't judged
+(below). So no pair keeps the descriptor's least pad for want of knowing that
+its pads are apart; one keeps it where its join's contact isn't marked or the
+descriptor gives no figure. The matched figure was counted from 2026-12-06:
+before it the bound was the larger of the cuts' size and space and the narrower
+side of the least pad and the metal's space, 520 nm on gf180mcuD for any two,
+from the via1 cuts (the pads' figure was 490 nm), and a scan of
+`gates_offset.stk` from 0 to 1000 nm in 10 nm steps, by both straps marked,
+either alone, neither and `no_matched_enclosures` statements that clear one or
+both, found the lowering refusing every sample that the figures now refuse (520
+to 720 nm with both marked, 520 to 600 nm with either alone), so it moved no
+layout that drew; the figures refuse nothing new on sky130A or where neither
+join is marked. Where the farthest apart that the two points can stand is under
+the larger, no drawing exists: the band is where both hold, too little overlap
+for one via and too little room for two, and windows that overlap partly but
+stand far enough apart take a via each (expand_tests.rs,
 `gate_straps_that_overlap_by_an_escape_share_one_via`: 225 nm of overlap, a via
 each). The expansion refuses a pair in the band at both joins, with how far
 apart the vias can stand, what two vias need and why, how far the windows
@@ -10258,23 +10289,27 @@ refused with eight pairs that lacked a separation and no word of the cause;
 natively placed, straps 90 nm apart with 140 nm of overlap failed as a
 contradiction and are refused now (lowering_cases' `gates_offset.stk`).
 
-Beyond those bounds the pads that the lowering draws decide, which the
-descriptor's least figures don't give: a matched device's are larger, and at 550
-nm apart gf180mcuD's matched gate straps fail where unmatched ones draw
-(`gates_offset.stk` again). So the expansion records each pair that takes a via
-each (`Expanded.apart`): the upper join's via and escape, the lower's, the
-layers below the wire's metal where they stand apart (the escapes' metal, each
-cut up to the wire's and each metal between), and the words. The refusal and the
-record are of two joins that each take a via of their own, as their remedy is a
-track for each row. A pair one of whose vias a third join shares is neither
-refused nor recorded: the shared via serves both rows, so a track for each row
-leaves the row of the join that takes its own with two landings as near on its
-track, and whether those draw there the expansion can't tell. They fail alike
-where the two are too near of their own: gf180mcuD's MG1 over MG0 on MG1's via
-and MG2 1820 nm beside MG0 in its row on its own, under an m3 wire 2000 nm wide,
-fail in the lowering on the two vias' via2 arrays
-(`gates_shared_and_apart_wide.stk`), and with each row's gate straps on an m3
-track of its own fail alike on MG2's and MG0's
+Beyond those bounds what the lowering draws decides, which the escapes' least
+figures don't give: under a wire on m3, gf180mcuD's matched gate straps' stacks
+have m2 pads of a matched device's too, 500 nm with m2's space of 280 nm, which
+need 780 nm, and 750 nm apart they fail where unmatched ones draw
+(`gates_offset_m3.stk`); and a strap's via faces the other row's strap metal
+across a gap that nothing fills short of a space past the figures, as
+gf180mcuD's unmatched straps did at 520 nm, its upper strap alone marked from
+610 to 640 nm, and sky130A's one marked strap at 400 and 410 nm. So the
+expansion records each pair that takes a via each (`Expanded.apart`): the upper
+join's via and escape, the lower's, the layers below the wire's metal where they
+stand apart (the escapes' metal, each cut up to the wire's and each metal
+between), and the words. The refusal and the record are of two joins that each
+take a via of their own, as their remedy is a track for each row. A pair one of
+whose vias a third join shares is neither refused nor recorded: the shared via
+serves both rows, so a track for each row leaves the row of the join that takes
+its own with two landings as near on its track, and whether those draw there the
+expansion can't tell. They fail alike where the two are too near of their own:
+gf180mcuD's MG1 over MG0 on MG1's via and MG2 1820 nm beside MG0 in its row on
+its own, under an m3 wire 2000 nm wide, fail in the lowering on the two vias'
+via2 arrays (`gates_shared_and_apart_wide.stk`), and with each row's gate straps
+on an m3 track of its own fail alike on MG2's and MG0's
 (`gates_shared_and_apart_split.stk`), where the same joins at the net's own
 width draw. They draw where the shared via carried what the other row's join
 asks: sky130A's MG1 with `cuts = "two_x"` over MG0, and MG2 1840 nm beside it,

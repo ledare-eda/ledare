@@ -681,6 +681,9 @@ fn facts_of(package: &Package, images: &NetImages, pdk: &Pdk) -> Facts {
         // The vias' cuts, which only judge two rows' facing joins that
         // stand too near for a via each, as no case here writes one.
         cuts: Default::default(),
+        // The figures of a matched device's cuts, which judge the same
+        // facing joins alone.
+        matched: Default::default(),
         // The diodes' bodies, which a row of a diode's body reads, as no
         // case here draws one.
         diode_bodies: Default::default(),
