@@ -123,6 +123,8 @@ use stick_frontend::{Diagnostic, Facts, Span};
 use crate::contacts::{self, Placed};
 use crate::lines::Lines;
 
+#[path = "facing.rs"]
+mod facing;
 #[path = "joins.rs"]
 mod joins;
 #[path = "orders.rs"]
@@ -229,6 +231,8 @@ pub fn expand_freeing(
         lines,
         metals: &facts.pdk.metals,
         pads: &facts.pdk.pads,
+        pdk: &facts.pdk,
+        apart: Vec::new(),
         stations: BTreeMap::new(),
         made: BTreeSet::new(),
         vias: BTreeSet::new(),
@@ -327,6 +331,7 @@ pub fn expand_freeing(
         meets: written.meets,
         fill_exclusions: written.fill_exclusions,
         unpaired: expander.unpaired,
+        apart: expander.apart,
         freed: match free {
             Free::Nothing => MessageField::none(),
             Free::Tracks(labels) => MessageField::some(Freed {
@@ -414,6 +419,13 @@ pub(crate) struct Expander<'a> {
     /// Of each metal but the top one, the pad on it of a via from the metal
     /// above (`PdkLayers::pads`).
     pads: &'a BTreeMap<String, (i64, i64)>,
+    /// The PDK's layers, whose least widths, spaces, pads and cuts judge
+    /// whether two rows' joins on one wire share one via ([`facing`]).
+    pdk: &'a stick_frontend::PdkLayers,
+    /// Of each two rows' joins on one wire that take a via each, their vias
+    /// and escapes, and what a lowering's failure to keep them apart says
+    /// of them (`Expanded.apart`).
+    apart: Vec<expansion_rust_proto::ledare::stick::ApartJoins>,
     /// Where each column joins a line, by the column and the line.
     stations: BTreeMap<(Id, Id), Station>,
     /// The stations whose nodes the graph holds.

@@ -10036,10 +10036,10 @@ stage, ...").
 
 **Two rows' contacts, or two rows' gate straps, that face each other on one wire
 share one via, the upper one's, which the expansion finds on the placed rows; a
-contact and a gate strap never share one.** Two face each other where their
-windows overlap across and no column of the wire is written between their joins,
-the upper escaping down to the wire and the lower up. Contacts shared so since
-step 2a (proposals/done/stick_blocks.md); gate straps since the inverter's port,
+contact and a gate strap never share one.** Two face each other where one via
+can stand on both and no column of the wire is written between their joins, the
+upper escaping down to the wire and the lower up. Contacts shared so since step
+2a (proposals/done/stick_blocks.md); gate straps since the inverter's port,
 whose picture strapped both rows' gates on m1 to one via between the rows.
 Without it a diagram can't say that: a wire listing both rows' `gate` joins runs
 from one via to the other at one place across, which the lowering finds
@@ -10066,6 +10066,44 @@ which a `strap` joins on the row's own metal, and which the rows place side by
 side rather than one above the other); the front end judging it (it knows no
 placement, "The expansion takes the front end's judgements of the text from the
 `Variant`, ...").
+
+One via stands on both only where their windows overlap across by an escape's
+width at least: each escape holds the via at its contact's place across
+(lowering.md's "up alignment"), and the lowering keeps that place within the
+window shrunk by the escape's end, half the layer's least width each side, as
+`placing::wide` rounds it to twice the grid (expansion/facing.rs). Two whose
+windows overlap by less, as any overlap once took as facing, gave a shared via
+that the lowering found contradictory ("contradictory geometry constraints: ...
+up alignment ... down alignment"), so taking them as apart moves no layout that
+drew. Two that don't face each other take a via each, which stand on the wire at
+one height and so, centre to centre across, at least the cuts' size and space
+apart, and the pads on the escapes' layer at least the narrower side of the
+descriptor's least pad and the layer's space apart, as two shapes of one net
+that the routing doesn't join on it (the proof's rule, above: "lack a proven
+separation, as shapes of one net ..."). Where the farthest apart that the two
+points can stand is under the larger, no drawing exists, and the expansion
+refuses the pair at both joins, with how far apart the vias can stand, what two
+vias need and why, how far the windows overlap against the escape's width, and
+the remedy: each row's contacts or gate straps on a track of its own, the net's
+two wires joined by its column, which the inverter wrote before facing gate
+straps shared a via. That refusal is a subset of what the lowering refuses, as
+the bounds are the least that it holds: gf180mcuD's via1 needs 0.52 um, and a
+downstream inverter's 2-finger NMOS over its 4-finger PMOS put the two gate
+straps' windows, each one escape wide, 0.49 um apart, which the lowering refused
+with eight pairs that lacked a separation and no word of the cause. Beyond those
+bounds the lowering alone knows the pads that it chooses, a matched device's
+larger ones among them: the expansion records each pair that takes a via each
+with its vias and escapes and its words (`Expanded.apart`), and a lowering's
+failure that lacks a separation between two of those shapes says them after its
+own (failure_words.rs and diagram.py's `located`, alike). Contacts follow the
+same rule, as `shared_too_near.stk` showed the same defect (its lowering's
+refusal named the two vias and no remedy), and their fix is the same code.
+*Rejected:* a threshold of the expansion's own past the descriptor's bounds (it
+would guess at the lowering's pads and refuse what may draw); taking the two
+escapes, the vias or the pads as one conductor in the proof (above, on
+`t3/lowering-joined-run-conductor`); the lowering's generic words alone (they
+name the shapes, not the two joins or what to write); a word in the diagram that
+asks for two tracks (the remedy is a diagram of two tracks already).
 
 **A contact's image under a symmetry statement is the partner net's contact at
 its mirror place as the rows place them, on its layer, its window the same

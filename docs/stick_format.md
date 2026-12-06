@@ -1551,10 +1551,28 @@ the row above and a contact of the row below face each other on one wire, the
 two share one via, the upper one's; so do a gate strap of the row above and a
 gate strap of the row below, as the inverter's two rows' gates join on one via
 between the rows: `wire("a", a_pin, gate(pmos, "a"), gate(nmos, "a"))`. Two face
-each other where their contacts' windows overlap across, with no column of the
-wire written between their joins, the upper escaping down to the wire and the
-lower up. A contact and a gate strap never share one: a diode's gate strap joins
+each other where one via can stand on both, with no column of the wire written
+between their joins, the upper escaping down to the wire and the lower up. Each
+escape holds the via at its own place across and is at least as wide as its
+layer's least width, so their windows must overlap across by at least that
+width. A contact and a gate strap never share one: a diode's gate strap joins
 its drain by a `strap`.
+
+Two of them that don't face each other take a via each, and two vias on one wire
+stand apart across by at least their cuts' size and space, or their pads' width
+and the metal's space, whichever is more. Between the two lies a band where the
+wire can't be drawn: windows that overlap by less than an escape's width, or
+that don't overlap but stand too near for two vias. The expansion refuses such a
+pair at both joins, with how far apart their vias can stand and what two vias
+need. Where the lowering's own pads, a matched device's larger ones, keep the
+two vias apart by more than that, its failure to keep them apart says the same
+of the two joins. Put each row's contacts or gate straps on a track of its own
+instead, and join the net's two wires by its column:
+
+```python
+t_p := track(wire("a", gate(pmos, "a"), a_col)),
+t_n := track(wire("a", gate(nmos, "a"), a_col)),
+```
 
 A join lands on its contact, terminal or pin by one via, or one stack of vias at
 one place, whose `cuts` is its room; two joins of different things on one

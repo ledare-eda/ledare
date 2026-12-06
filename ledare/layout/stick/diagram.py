@@ -84,7 +84,7 @@ from ledare.layout import cell_pb2
 from ledare.layout.errors import LayoutError
 from ledare.layout.model import part_pb2
 from ledare.layout.routing.lowering import lowering_pb2
-from ledare.layout.routing.lowering.failures import OpenChoices, OpenPair
+from ledare.layout.routing.lowering.failures import OpenChoices, OpenPair, Unseparated
 from ledare.layout.routing.lowering.messages import drawn_of_message
 from ledare.layout.routing.lowering.metric import (
     CENTRE,
@@ -865,7 +865,10 @@ def _located(
             said = said.noted(note)
         return said.noted(where)
     if isinstance(error, Unproven):
-        return error.located(locate, (*error.notes, *_lacks(error, locate), where))
+        return error.located(
+            locate,
+            (*error.notes, *_lacks(error, locate), *_apart(error, expanded), where),
+        )
     if isinstance(error, (Unanchored, BoxDependent)):
         points = (
             dict(zip(error.names, (p for p, _ in error.points), strict=True))
@@ -885,6 +888,22 @@ def _located(
     for note in (*_left_open(error.open_, expanded, locate), where):
         said = said.noted(note)
     return said
+
+
+def _apart(error: Unproven, expanded: expansion_pb2.Expanded) -> list[str]:
+    """What the expansion says of two rows' joins on one wire that take a
+    via each (`Expanded.apart`), where the proof lacks a separation between
+    two of their vias and escapes: of each such pair once, in the
+    expansion's order. Two shapes of one join, its via and its escape, are
+    joined, so a lack names one of each join's."""
+    pairs = [(lack.first, lack.second) for lack in error.lacks]
+    if isinstance(error.lacking, Unseparated):
+        pairs.append((error.lacking.first, error.lacking.second))
+    return [
+        apart.words
+        for apart in expanded.apart
+        if any(a in apart.owners and b in apart.owners for a, b in pairs)
+    ]
 
 
 def _row_name(row: DeclaredRow) -> str:

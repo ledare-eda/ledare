@@ -1681,6 +1681,31 @@ fn lacks_notes(error: &Unproven, locate: &dyn Fn(&str) -> String) -> Vec<String>
     vec![lines.join("\n")]
 }
 
+/// What the expansion says of two rows' joins on one wire that take a via
+/// each (`Expanded.apart`), where the proof lacks a separation between two
+/// of their vias and escapes: of each such pair once, in the expansion's
+/// order. Two shapes of one join, its via and its escape, are joined, so
+/// a lack names one of each join's.
+fn apart_notes(error: &Unproven, expanded: &Expanded) -> Vec<String> {
+    let mut pairs: Vec<(&str, &str)> = error
+        .lacks
+        .iter()
+        .map(|lack| (lack.first.as_str(), lack.second.as_str()))
+        .collect();
+    if let Lacking::Unseparated(u) = &error.lacking {
+        pairs.push((&u.first, &u.second));
+    }
+    expanded
+        .apart
+        .iter()
+        .filter(|apart| {
+            let holds = |owner: &str| apart.owners.iter().any(|o| o == owner);
+            pairs.iter().any(|(a, b)| holds(a) && holds(b))
+        })
+        .map(|apart| apart.words.clone())
+        .collect()
+}
+
 /// The names of the failure's records that `found` places, each once, in
 /// the order first named (`_named`).
 fn named(
@@ -2234,6 +2259,7 @@ pub fn located_with(
             let lacks = lacks_notes(error, &locate);
             let mut parts = vec![unproven(error, Some(&locate))];
             parts.extend(lacks);
+            parts.extend(apart_notes(error, expanded));
             parts.push(where_);
             joined(parts)
         }

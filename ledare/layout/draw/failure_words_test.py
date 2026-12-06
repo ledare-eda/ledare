@@ -156,6 +156,9 @@ def expanded(bad: bool = False) -> expansion_pb2.Expanded:
     found.graph.segments.add(name="seg.b", start="t_tail", end="nowhere")
     found.graph.correspondences.add(name="c1")
     found.graph.orders.add(name="o.labelled", label="l", items=["X1", "v1"])
+    # Two rows' joins that take a via each, whose vias and escapes a lack
+    # between two of them names: the words said after it.
+    found.apart.add(owners=["X1", "v1", "M1", "M2"], words="X1 and M1 stand apart.")
     return found
 
 
@@ -578,6 +581,8 @@ class FailureWordsTest(unittest.TestCase):
             if said != str(python):
                 kind += " located"
             met[kind] = met.get(kind, 0) + 1
+            if "X1 and M1 stand apart." in said:
+                met["apart"] = met.get("apart", 0) + 1
         # Every class, and each of those that `located` names, located.
         for kind in [
             "ConstraintError",
@@ -592,6 +597,9 @@ class FailureWordsTest(unittest.TestCase):
             "Fault",
             "CellError",
             "TechError",
+            # An unproven separation between two joins that take a via
+            # each, which says what the expansion said of them.
+            "apart",
             # A place's bytes of no UTF-8, and an open pair of no items.
             "UnicodeDecodeError",
             "IndexError",

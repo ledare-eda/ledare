@@ -102,6 +102,27 @@ message Expanded {
   // the joins' pins in the order of the statements, then the pins passed
   // through, each pin once for each statement.
   repeated UnpairedPin unpaired = 13;
+  // Of each contact or gate strap of the row above and one of the row
+  // below that a wire takes with no column between them, which can't share
+  // one via, as their windows stand, and take a via each, which the
+  // descriptor's least cuts and pads don't rule out, their vias and
+  // escapes, and what to say where the lowering can't keep two of those
+  // apart: the caller says it after such a failure (decisions/routing.md,
+  // "Two rows' contacts, or two rows' gate straps, that face each other on
+  // one wire share one via, ..."). In the order of the runs, then of the
+  // row below's joins.
+  repeated ApartJoins apart = 14;
+}
+
+// Two rows' joins on one wire that take a via each, where their windows
+// stand too far off across for one via that both share.
+message ApartJoins {
+  // The vias and the escapes of the two, by their names in the graph.
+  repeated string owners = 1;
+  // What a failure to keep two of them apart says of them, in the
+  // diagram's words: their sets, how far apart they can stand, and what to
+  // write instead.
+  string words = 2;
 }
 
 // A pin of a row of cells' cell that a symmetry statement compares and

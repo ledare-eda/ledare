@@ -61,6 +61,9 @@ use stick_frontend::variant::{
     Def, Edge, Half, Id, Line, Of, Part as SetPart, Place, Point, Set, Side, StatementKind,
 };
 
+use expansion_rust_proto::ledare::stick::ApartJoins;
+
+use super::facing::{self, Facing};
 use super::stations::node_junction;
 use super::{Expander, Taken, origin};
 use crate::contacts::{layer_of, window};
@@ -481,25 +484,77 @@ impl<'a> Expander<'a> {
         // with no column between them: its via is the upper one's. So too
         // each gate strap of the row below that faces one of the row above:
         // a contact shares with a contact, a gate strap with a gate strap,
-        // never one with the other.
+        // never one with the other. Two face each other where one via can
+        // stand on both, as their windows stand ([`facing`]).
+        let pdk = self.pdk;
+        let judged = |lower: &Taken, upper: &Taken| -> Option<Facing> {
+            if !(upper.sd == lower.sd
+                && upper.gate == lower.gate
+                && upper.side == Some(Side::Down)
+                && upper.band != lower.band
+                && group_of(upper) == group_of(lower))
+            {
+                return None;
+            }
+            let (w, v) = (window(lower.contact), window(upper.contact));
+            let layer = layer_of(lower.contact);
+            if layer != layer_of(upper.contact) {
+                return Some(if v.x0 < w.x1 && w.x0 < v.x1 {
+                    Facing::Shared
+                } else {
+                    Facing::Apart(facing::Near {
+                        most: 0,
+                        overlap: 0,
+                        escape: 0,
+                    })
+                });
+            }
+            Some(facing::facing(pdk, layer, &w, &v))
+        };
+        let below = |lower: &Taken| (lower.sd || lower.gate) && lower.side == Some(Side::Up);
         let mut shared: BTreeMap<usize, usize> = BTreeMap::new();
         for (k, lower) in taken.iter().enumerate() {
-            if !(lower.sd || lower.gate) || lower.side != Some(Side::Up) {
+            if !below(lower) {
                 continue;
             }
-            let w = window(lower.contact);
             if let Some(u) = taken.iter().position(|upper| {
-                let v = window(upper.contact);
-                upper.sd == lower.sd
-                    && upper.gate == lower.gate
-                    && upper.side == Some(Side::Down)
-                    && upper.band != lower.band
-                    && group_of(upper) == group_of(lower)
-                    && v.x0 < w.x1
-                    && w.x0 < v.x1
-                    && !shared.values().any(|&s| s == k)
+                judged(lower, upper) == Some(Facing::Shared) && !shared.values().any(|&s| s == k)
             }) {
                 shared.insert(k, u);
+            }
+        }
+        // Two of them that share no via and that can't share one: refused
+        // where two vias can't stand that near either, which the lowering
+        // would fail to draw, and else each with its own via, which a
+        // lowering's failure to keep apart names (`Expanded.apart`).
+        let mut near: Vec<(usize, usize, facing::Near)> = Vec::new();
+        let mut said: BTreeSet<(u32, u32)> = BTreeSet::new();
+        for (k, lower) in taken.iter().enumerate() {
+            if !below(lower) || shared.contains_key(&k) {
+                continue;
+            }
+            let layer = layer_of(lower.contact);
+            let reaches = self
+                .metal(layer)
+                .is_some_and(|bottom| top.is_some_and(|top| top > bottom));
+            for (u, upper) in taken.iter().enumerate() {
+                if shared.values().any(|&s| s == u) {
+                    continue;
+                }
+                match judged(lower, upper) {
+                    Some(Facing::TooNear(n, two)) if reaches => {
+                        if !said.insert((lower.range.start, upper.range.start)) {
+                            continue;
+                        }
+                        let message = facing::too_near(
+                            &upper.set, &lower.set, lower.gate, words, &run.net, layer, &n, &two,
+                        );
+                        self.fail(upper.range, message.clone());
+                        self.fail(lower.range, message);
+                    }
+                    Some(Facing::Apart(n)) if reaches && n.escape > 0 => near.push((k, u, n)),
+                    _ => {}
+                }
             }
         }
         // A column that rises from a contact that shares the via of the one
@@ -1085,6 +1140,37 @@ impl<'a> Expander<'a> {
                 t.range,
                 format!("the escape from one of {} to {words}", t.set),
             );
+        }
+        // Two rows' joins that take a via each, which their windows hold
+        // too far off for one shared via: what a failure to keep their vias
+        // and escapes apart says of them.
+        for (k, u, n) in &near {
+            let (Some(lower_via), Some(upper_via)) = (&vias[*k], &vias[*u]) else {
+                continue;
+            };
+            if lower_via == upper_via {
+                continue;
+            }
+            let (lower, upper) = (&taken[*k], &taken[*u]);
+            let escape = |t: &Taken| format!("{name}/{}.escape", t.contact.name);
+            self.apart.push(ApartJoins {
+                owners: vec![
+                    upper_via.clone(),
+                    escape(upper),
+                    lower_via.clone(),
+                    escape(lower),
+                ],
+                words: facing::apart(
+                    &upper.set,
+                    &lower.set,
+                    lower.gate,
+                    words,
+                    &run.net,
+                    layer_of(lower.contact),
+                    n,
+                ),
+                ..Default::default()
+            });
         }
         let mut pieces = Vec::new();
         // The continued rail pins among the stops, by their places, and the
