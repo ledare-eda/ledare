@@ -47,6 +47,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 import numpy as np
+import numpy.typing as npt
 
 from ledare.circuit import circuit_pb2
 from ledare.quantity.quantity import Quantity
@@ -79,6 +80,7 @@ from ledare.spec.measurements.testdata.reading_pb2 import (
     ReadingParameters,
     ReadingResult,
 )
+from ledare.spec.measurements.testing import testing
 from ledare.spec.preparation_pb2 import PreparedSession, WorkflowState
 
 _READING = "_main/ledare/spec/measurements/testdata/reading_program"
@@ -343,6 +345,7 @@ def _every_series(analysis: protocol_pb2.AnalysisResult) -> list[protocol_pb2.Se
     return found
 
 
+# Step 3: inline-form test helper; remove with Series.real/imaginary.
 def _held_values(
     analysis: protocol_pb2.AnalysisResult, raw: bytes
 ) -> protocol_pb2.AnalysisResult:
@@ -388,20 +391,18 @@ def _memory_of(
     return _plots.MemoryPlots(held)
 
 
-def _inline_and_referenced(
+def _decoded_session(
     results: _Results,
     digest: str,
     raws: Sequence[bytes],
     analyses: Sequence[tuple[str, str, Sequence[tuple[str, str]]]],
     *,
     mismatch: bool = False,
-) -> tuple[protocol_pb2.SimulationResult, protocol_pb2.SimulationResult]:
+) -> protocol_pb2.SimulationResult:
     """A session `digest` of `raws`, an analysis each, decoded as the
-    runner's decoder decodes it, naming each analysis's plot, each series
-    the vector of its name, the later of two (`_referenced`); and the same
-    holding its values, as the tests' own reader of the raw plots gives them
-    (`_held_values`). What the decoder held of the files in memory is kept
-    in `results` (`_Results.memory`)."""
+    runner's decoder decodes it, naming each analysis's plot and each series
+    its vector. What the decoder held of the files in memory is kept in
+    `results` (`_Results.memory`)."""
     directory = results.session(
         digest,
         {f"0_{index}.raw": raw for index, raw in enumerate(raws)},
@@ -416,7 +417,25 @@ def _inline_and_referenced(
     )
     decoded = held(session, directory, _FIXTURE, probes=(_PROBE,))
     results.held.append(decoded.plots)
-    referenced = decoded.result
+    return decoded.result
+
+
+# Step 3: inline-form test helper; remove with Series.real/imaginary.
+def _inline_and_referenced(
+    results: _Results,
+    digest: str,
+    raws: Sequence[bytes],
+    analyses: Sequence[tuple[str, str, Sequence[tuple[str, str]]]],
+    *,
+    mismatch: bool = False,
+) -> tuple[protocol_pb2.SimulationResult, protocol_pb2.SimulationResult]:
+    """A session `digest` of `raws`, an analysis each, decoded as the
+    runner's decoder decodes it, naming each analysis's plot, each series
+    the vector of its name, the later of two (`_referenced`); and the same
+    holding its values, as the tests' own reader of the raw plots gives them
+    (`_held_values`). What the decoder held of the files in memory is kept
+    in `results` (`_Results.memory`)."""
+    referenced = _decoded_session(results, digest, raws, analyses, mismatch=mismatch)
     inline = protocol_pb2.SimulationResult(
         analyses=[
             _held_values(analysis, raw)
@@ -441,7 +460,27 @@ def _inline_and_referenced(
     return inline, referenced
 
 
+def _raw_vector(
+    raw: bytes, name: str | None = None
+) -> npt.NDArray[np.float64] | npt.NDArray[np.complex128]:
+    """The vector `name` (or the sweep when `name is None`) of `raw` read
+    directly through `raw_testing`, independent of `_plots` and without
+    building inline `Series` protos, applying `Result`'s complex
+    reconstruction (`real + 1j * imag`)."""
+    (plot,) = raw_testing.plots(raw)
+    values = plot.vectors[plot.variables[0] if name is None else name.lower()]
+    if plot.complex:
+        rebuilt: npt.NDArray[np.float64] | npt.NDArray[np.complex128] = np.real(
+            values
+        ) + 1j * np.imag(values)
+        if name is None:
+            return np.real(rebuilt).astype(np.float64)
+        return rebuilt
+    return values
+
+
 class ReferencedParityTest(unittest.TestCase):
+    # Step 3: inline-form parity test; remove or compare against raw_testing in step 3.
     def test_every_series_reads_as_the_values_held(self) -> None:
         """Of a real plot that repeats names, a complex plot and a noise
         analysis's, each of signed zeros, infinities and NaNs with
@@ -510,9 +549,8 @@ class ReferencedParityTest(unittest.TestCase):
         files may go: its results read alike of the files that remain no
         more."""
         results = _Results(self)
-        inline, referenced = _inline_and_referenced(
-            results, "h1", (_real_raw(), _complex_raw()), _ANALYSES[:2]
-        )
+        raws = (_real_raw(), _complex_raw())
+        referenced = _decoded_session(results, "h1", raws, _ANALYSES[:2])
         memory = results.memory()
         real, complex_ = referenced.analyses
         named = sorted({series.vector for series in _every_series(real)})
@@ -537,11 +575,10 @@ class ReferencedParityTest(unittest.TestCase):
             real_part, imaginary = complex_plot.vector(index)
             self.assertEqual((len(real_part), len(imaginary)), (points * 8,) * 2)
         shutil.rmtree(results.ordinary / "h1")
-        (wanted,) = results_of([inline], WorkflowState()).sessions
         (got,) = results_of([referenced], WorkflowState(), memory).sessions
-        for have, want in zip(got, wanted, strict=True):
-            _same(self, have.v("out"), want.v("out"), "v(out) of memory")
-            _same(self, have.x, want.x, "x of memory")
+        for have, raw in zip(got, raws, strict=True):
+            _same(self, have.v("out"), _raw_vector(raw, "v(out)"), "v(out) of memory")
+            _same(self, have.x, _raw_vector(raw), "x of memory")
         self.assertIsNone(memory.failure())
         self.assertTrue(memory.in_place)
 
@@ -552,23 +589,29 @@ class ReferencedParityTest(unittest.TestCase):
         without its session's protobuf, as a stale result leaves one, is
         passed over: the plot is the session's, as the runner finds it."""
         results = _Results(self)
-        inline, referenced = _inline_and_referenced(
-            results, "o1", (_low_pass_raw(1e5),), _ANALYSES[1:2]
-        )
+        ordinary_raw = _low_pass_raw(1e5)
+        earlier_raw = _low_pass_raw(1e6)
+        referenced = _decoded_session(results, "o1", (ordinary_raw,), _ANALYSES[1:2])
         stale = Path(tempfile.mkdtemp(prefix="plots-test-stale-"))
         self.addCleanup(shutil.rmtree, stale)
-        session_testing.write_session(stale, "o1", {"0_0.raw": _low_pass_raw(1e6)})
+        session_testing.write_session(stale, "o1", {"0_0.raw": earlier_raw})
         (results.earlier / "o1").mkdir(parents=True)
         shutil.copy(stale / "0_0.arrow", results.earlier / "o1" / "0_0.arrow")
         (got,) = results_of([referenced], WorkflowState(), results.plots).sessions[0]
-        (want,) = results_of([inline], WorkflowState()).sessions[0]
-        _same(self, got.v("out"), want.v("out"), "v(out)")
+        want = _raw_vector(ordinary_raw, "v(out)")
+        _same(self, got.v("out"), want, "v(out)")
         # Its session's protobuf there, the earlier's is read instead.
         shutil.copy(stale / "session.binpb", results.earlier / "o1" / "session.binpb")
         (shadowed,) = results_of([referenced], WorkflowState(), results.plots).sessions[
             0
         ]
-        self.assertNotEqual(shadowed.v("out").tobytes(), want.v("out").tobytes())
+        _same(
+            self,
+            shadowed.v("out"),
+            _raw_vector(earlier_raw, "v(out)"),
+            "shadowed v(out)",
+        )
+        self.assertNotEqual(shadowed.v("out").tobytes(), want.tobytes())
 
 
 # Values of one bit pattern each, whose pairs protobuf compares bit for bit:
@@ -585,6 +628,7 @@ _BITS = (
 )
 
 
+# Step 3: inline-form test helper; remove with Series.real/imaginary.
 def _held(values: Sequence[float]) -> protocol_pb2.AnalysisResult:
     """An operating point's result of `v(in)`'s `values`, holding them."""
     return protocol_pb2.AnalysisResult(
@@ -629,6 +673,7 @@ class EqualityTest(unittest.TestCase):
     """Two results are equal where the messages that hold their values
     would be, whichever form each is in."""
 
+    # Step 3: inline-form equality checks; remove inline comparisons in step 3.
     def test_a_named_result_equals_the_values_that_it_names(self) -> None:
         """Of a real plot that repeats names, a complex plot and a noise
         analysis's, signed zeros and NaNs among their values, each result
@@ -671,6 +716,7 @@ class EqualityTest(unittest.TestCase):
                 Results(sessions=((named[3],),)), Results(sessions=((named[0],),))
             )
 
+    # Step 3: inline-form inequality checks; remove inline comparisons in step 3.
     def test_results_of_other_values_or_of_another_shape_are_unequal(self) -> None:
         """Two low-pass responses of other cut-offs differ in their values
         alone, named or held; and a result that holds the very values that
@@ -725,6 +771,7 @@ class EqualityTest(unittest.TestCase):
             self.assertNotEqual(named[0], Result(other), change.__name__)
             self.assertNotEqual(Result(other), named[0], change.__name__)
 
+    # Step 3: inline-form protobuf bit equality; remove inline comparisons in step 3.
     def test_values_compare_bit_for_bit_as_protobuf_compares_them(self) -> None:
         """Each pair of `_BITS`' values compares, of results that name their
         plots, of files or of memory, and of results that hold them, in
@@ -790,6 +837,7 @@ class EqualityTest(unittest.TestCase):
         other.voltages[0].values.vector = 0
         with self.assertRaisesRegex(ValueError, "absent"):
             _ = result == Result(other, plots=results.plots)
+        # Step 3: inline-form comparison forces a read; remove in step 3.
         with self.assertRaisesRegex(ValueError, "absent"):
             _ = result == Result(_held([1.0, 1.0]))
         memory = _plots.MemoryPlots()
@@ -832,20 +880,33 @@ class EqualityTest(unittest.TestCase):
             ground="gnd",
             plot=protocol_pb2.Plot(session="rewritten", file="0_0.arrow", points=2),
         )
+        one = Result(
+            testing.analysis_result(
+                ground="gnd", sweep=[0.0, 1e-9], voltages={"in": [1.0, 1.0]}
+            ),
+            plots=testing.plot_reader(),
+        )
+        two = Result(
+            testing.analysis_result(
+                ground="gnd", sweep=[0.0, 1e-9], voltages={"in": [2.0, 2.0]}
+            ),
+            plots=testing.plot_reader(),
+        )
         write(1.0)
         first = Result(named, plots=results.copying)
-        self.assertEqual(first, Result(_held([1.0, 1.0])))
+        self.assertEqual(first, one)
         write(2.0)
         second = Result(named, plots=results.copying)
-        self.assertEqual(second, Result(_held([2.0, 2.0])))
+        self.assertEqual(second, two)
         self.assertNotEqual(first, second)
         self.assertNotEqual(second, first)
-        self.assertNotEqual(first, Result(_held([2.0, 2.0])))
+        self.assertNotEqual(first, two)
         # Of memory, what was held of the file before it was rewritten.
         memory = _memory_of(results.copying, [named])
         write(3.0)
-        self.assertEqual(Result(named, plots=memory), Result(_held([2.0, 2.0])))
+        self.assertEqual(Result(named, plots=memory), two)
 
+    # Step 3: inline-form unknown field comparison; adapt or remove in step 3.
     def test_what_a_series_holds_besides_its_values_is_compared(self) -> None:
         """A field of a series that this program doesn't know, which protobuf
         compares, makes a result that holds it unequal to one without it, of
@@ -880,7 +941,12 @@ class SnapshotTest(unittest.TestCase):
         first = Result(message, plots=results.plots)
         message.plot.file = analyses[5].plot.file
         second = Result(message, plots=results.plots)
-        one = Result(_held([1.0, 1.0]))
+        one = Result(
+            testing.analysis_result(
+                ground="gnd", sweep=[0.0, 1e-9], voltages={"in": [1.0, 1.0]}
+            ),
+            plots=testing.plot_reader(),
+        )
         self.assertNotEqual(first, second)
         self.assertEqual(first, one)
         self.assertNotEqual(second, one)
@@ -889,9 +955,7 @@ class SnapshotTest(unittest.TestCase):
 
 class RefusalTest(unittest.TestCase):
     def _referenced(self, results: _Results) -> protocol_pb2.AnalysisResult:
-        _, referenced = _inline_and_referenced(
-            results, "r1", (_real_raw(),), _ANALYSES[:1]
-        )
+        referenced = _decoded_session(results, "r1", (_real_raw(),), _ANALYSES[:1])
         return referenced.analyses[0]
 
     def _refused(
@@ -936,6 +1000,7 @@ class RefusalTest(unittest.TestCase):
         names its plot needs the results' directories."""
         results = _Results(self)
         analysis = self._referenced(results)
+        # Step 3: inline-form mixed series refusal; remove with Series.real/imaginary.
         held = protocol_pb2.AnalysisResult()
         held.CopyFrom(analysis)
         held.voltages[0].values.real.append(1.0)
@@ -957,6 +1022,7 @@ class RefusalTest(unittest.TestCase):
             self._refused(no_sweep, results.plots),
             "sweep names no vector of its analysis result's plot",
         )
+        # Step 3: inline-form refusal of vector without plot; adapt when plot becomes required in step 3.
         plotless = protocol_pb2.AnalysisResult()
         plotless.CopyFrom(analysis)
         plotless.ClearField("plot")
@@ -1139,9 +1205,7 @@ class LazinessTest(unittest.TestCase):
         value, and once open reads on though its file's name is gone, which
         another result that names it, opening it on its own, finds not."""
         results = _Results(self)
-        _, referenced = _inline_and_referenced(
-            results, "lazy", (_real_raw(),), _ANALYSES[:1]
-        )
+        referenced = _decoded_session(results, "lazy", (_real_raw(),), _ANALYSES[:1])
         (analysis,) = referenced.analyses
         later = protocol_pb2.AnalysisResult()
         later.CopyFrom(analysis)
@@ -1167,9 +1231,7 @@ class LazinessTest(unittest.TestCase):
         reader without looking it up, and is refused at the first read of a
         value; one that it holds reads each vector once."""
         results = _Results(self)
-        _, referenced = _inline_and_referenced(
-            results, "lazy", (_real_raw(),), _ANALYSES[:1]
-        )
+        referenced = _decoded_session(results, "lazy", (_real_raw(),), _ANALYSES[:1])
         memory = results.memory()
         (analysis,) = referenced.analyses
         later = protocol_pb2.AnalysisResult()
@@ -1252,6 +1314,7 @@ def _requests(
 
 
 class ProgramTest(unittest.TestCase):
+    # Step 3: inline-form program parity test; remove in step 3.
     def test_reading_answers_alike_of_either_form(self) -> None:
         """A search's advance and extraction, of a real plot, a complex one
         and one of the models that deal mismatch, give the same responses to
@@ -1303,6 +1366,7 @@ class ProgramTest(unittest.TestCase):
                 inline_responses.SerializeToString(deterministic=True),
             )
 
+    # Step 3: inline-form program parity test; remove in step 3.
     def test_low_pass_response_extracts_and_shows_alike(self) -> None:
         """A library type's extraction and figure of an AC analysis that
         names its plot are those of the analysis holding its values, to the
@@ -1360,6 +1424,7 @@ class ProgramTest(unittest.TestCase):
             inline_responses.SerializeToString(deterministic=True),
         )
 
+    # Step 3: compares files, memory, and inline; drop the `(inline, None)` arm in step 3.
     def test_a_call_in_process_reads_memory_as_its_program_reads_files(
         self,
     ) -> None:
@@ -1395,9 +1460,7 @@ class ProgramTest(unittest.TestCase):
         name no path; a file where a session's directory is fails the
         program."""
         results = _Results(self)
-        _, referenced = _inline_and_referenced(
-            results, "f1", (_real_raw(),), _ANALYSES[:1]
-        )
+        referenced = _decoded_session(results, "f1", (_real_raw(),), _ANALYSES[:1])
         parameters = pack(ReadingParameters(inp=Net(name="out"), held=Net(name="in")))
         program = harness.program(_READING)
         missing = protocol_pb2.SimulationResult()
@@ -1508,9 +1571,7 @@ class FailureTest(unittest.TestCase):
         error go, raised its own on it, or swallowed it; a type that only
         meets the data's errors is answered call by call."""
         results = _Results(self)
-        _, referenced = _inline_and_referenced(
-            results, "b1", (_real_raw(),), _ANALYSES[:1]
-        )
+        referenced = _decoded_session(results, "b1", (_real_raw(),), _ANALYSES[:1])
         (results.ordinary / "blocked").write_bytes(b"a file")
         blocked = protocol_pb2.SimulationResult()
         blocked.CopyFrom(referenced)
@@ -1572,6 +1633,7 @@ def _raised_on_a_machines(how: str) -> ValueError:
     raise AssertionError("nothing raised")
 
 
+# Step 3: inline-form test class; remove with Result's inline branch in step 3.
 class InlineTest(unittest.TestCase):
     def test_a_result_that_holds_its_values_reads_its_sweep_as_it_is(
         self,

@@ -123,6 +123,8 @@ class PoolRequestsTest(unittest.TestCase):
                             self.assertGreater(plot.points, 0, where)
                             self.assertTrue(analysis.HasField("sweep"), where)
                             for what, series in _series(analysis):
+                                # Step 3: remove this empty-inline check when
+                                # Series.real and Series.imaginary are deleted.
                                 self.assertEqual(
                                     (len(series.real), len(series.imaginary)),
                                     (0, 0),

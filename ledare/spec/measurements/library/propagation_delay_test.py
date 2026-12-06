@@ -37,6 +37,7 @@ from ledare.spec.measurements.protocol import (
     unpack,
 )
 from ledare.spec.measurements.roles_pb2 import Net
+from ledare.spec.measurements.testing import testing
 
 _PDK = pdk_testing.load("gf180mcuD")
 
@@ -112,18 +113,11 @@ def _transient_result(
     vout: np.ndarray,
     output_net: str,
 ) -> protocol_pb2.AnalysisResult:
-    """A decoded transient `AnalysisResult` holding `in` and `output_net`."""
-    return protocol_pb2.AnalysisResult(
-        sweep=protocol_pb2.Series(real=t.tolist()),
-        voltages=[
-            protocol_pb2.Named(
-                name="in", values=protocol_pb2.Series(real=vin.tolist())
-            ),
-            protocol_pb2.Named(
-                name=output_net, values=protocol_pb2.Series(real=vout.tolist())
-            ),
-        ],
+    """A plot-backed transient `AnalysisResult` holding `in` and `output_net`."""
+    return testing.analysis_result(
         ground="gnd",
+        sweep=t,
+        voltages={"in": vin, output_net: vout},
     )
 
 
@@ -153,6 +147,7 @@ def _synthetic_shown(
     fixture = fixture_proto(_gates())
     view = fixture_view(fixture, _PDK)
     path = program(library_program("propagation_delay"))
+    dirs = testing.results_directories()
     (extracted,) = run(
         path,
         protocol_pb2.Requests(
@@ -166,6 +161,8 @@ def _synthetic_shown(
                 )
             ],
         ),
+        results=dirs.results,
+        mismatch_results=dirs.mismatch_results,
     ).responses
     assert extracted.WhichOneof("outcome") == "result", extracted
     (shown_resp,) = run(
@@ -183,6 +180,8 @@ def _synthetic_shown(
                 )
             ],
         ),
+        results=dirs.results,
+        mismatch_results=dirs.mismatch_results,
     ).responses
     assert shown_resp.WhichOneof("outcome") == "figure", shown_resp
     return unpack(extracted.result, PropagationDelayResult), shown_resp.figure

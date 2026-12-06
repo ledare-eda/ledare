@@ -34,7 +34,7 @@ from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground, inp
-from ledare.spec.measurements import analysis, protocol_pb2
+from ledare.spec.measurements import analysis
 from ledare.spec.measurements import figure as figure_lib
 from ledare.spec.measurements.figure_pb2 import CurveKind, Figure, Side
 from ledare.spec.measurements.framework.decode import fixture_view
@@ -49,6 +49,7 @@ from ledare.spec.measurements.library.comparator_cycles_pb2 import (
 from ledare.spec.measurements.measurement_type import Fixture, Result, Results
 from ledare.spec.measurements.protocol import unpack
 from ledare.spec.measurements.roles_pb2 import Net, Probe, Source
+from ledare.spec.measurements.testing import testing
 
 _PDK = pdk_testing.load("gf180mcuD")
 
@@ -261,29 +262,27 @@ def _synthetic_fixture() -> Fixture:
 
 def _synthetic_result(t: np.ndarray, vectors: dict[str, np.ndarray]) -> Result:
     """Wraps synthetic transient arrays as an API `Result`."""
-    voltages: list[protocol_pb2.Named] = []
-    currents: list[protocol_pb2.Named] = []
-    probes: list[protocol_pb2.ProbedResult] = []
+    voltages: dict[str, np.ndarray] = {}
+    currents: dict[str, np.ndarray] = {}
+    probes: dict[tuple[str, str], np.ndarray] = {}
     for key, values in vectors.items():
-        series = protocol_pb2.Series(real=values.tolist())
         if key.startswith("v(xdut.") and key.endswith(")"):
-            probes.append(
-                protocol_pb2.ProbedResult(inside=["DUT"], net=key[7:-1], values=series)
-            )
+            probes[("DUT", key[7:-1])] = values
         elif key.startswith("v(") and key.endswith(")"):
-            voltages.append(protocol_pb2.Named(name=key[2:-1], values=series))
+            voltages[key[2:-1]] = values
         elif key.startswith("i(v") and key.endswith(")"):
-            currents.append(protocol_pb2.Named(name=key[3:-1].upper(), values=series))
+            currents[key[3:-1].upper()] = values
         else:
             raise ValueError(f"unexpected synthetic vector {key!r}")
     return Result(
-        protocol_pb2.AnalysisResult(
-            sweep=protocol_pb2.Series(real=t.tolist()),
+        testing.analysis_result(
+            ground="gnd",
+            sweep=t,
             voltages=voltages,
             currents=currents,
             probes=probes,
-            ground="gnd",
-        )
+        ),
+        plots=testing.plot_reader(),
     )
 
 

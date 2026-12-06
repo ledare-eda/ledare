@@ -27,9 +27,16 @@ from blocks.ota.measurements.amplifier_swing_pb2 import AmplifierSwingParameters
 from ledare.circuit import circuit_pb2
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.spec.measurements import figure, protocol_pb2
-from ledare.spec.measurements.measurement_type import Dc, Fixture, Result, Results
+from ledare.spec.measurements.measurement_type import Dc, Fixture, Results
 from ledare.spec.measurements.roles_pb2 import Net, Source
-from ledare.spec.measurements.testing.testing import Netlist, fixture, ground, parts
+from ledare.spec.measurements.testing.testing import (
+    Netlist,
+    analysis_result,
+    fixture,
+    ground,
+    parts,
+    results_of,
+)
 
 # The swept source's DC value, the common mode, and the output where the
 # curve crosses it.
@@ -68,16 +75,20 @@ def _difference() -> np.ndarray:
 
 def _swept(output: np.ndarray) -> Results:
     """The results of the plan's sweep, whose output is `output`."""
-    analysis_result = protocol_pb2.AnalysisResult(
-        sweep=protocol_pb2.Series(real=(_COMMON_MODE + _difference()).tolist()),
-        voltages=[
-            protocol_pb2.Named(
-                name="out", values=protocol_pb2.Series(real=output.tolist())
+    return results_of(
+        [
+            protocol_pb2.SimulationResult(
+                analyses=[
+                    analysis_result(
+                        ground="gnd",
+                        sweep=_COMMON_MODE + _difference(),
+                        voltages={"out": output},
+                        kind="dc",
+                    )
+                ]
             )
-        ],
-        ground="gnd",
+        ]
     )
-    return Results(sessions=((Result(analysis_result),),))
 
 
 def _saturating() -> np.ndarray:

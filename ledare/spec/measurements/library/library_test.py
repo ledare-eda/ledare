@@ -120,6 +120,7 @@ from ledare.spec.measurements.protocol import (
     unpack,
 )
 from ledare.spec.measurements.roles_pb2 import Net, Probe, Source
+from ledare.spec.measurements.testing import testing
 
 _PDK = pdk_testing.load("gf180mcuD")
 
@@ -835,17 +836,10 @@ class LibraryTest(unittest.TestCase):
         # ngspice's source current is the negative of current into the circuit.
         sim_result = protocol_pb2.SimulationResult(
             analyses=[
-                protocol_pb2.AnalysisResult(
-                    sweep=protocol_pb2.Series(real=time.tolist()),
-                    currents=[
-                        protocol_pb2.Named(
-                            name="VP",
-                            values=protocol_pb2.Series(
-                                real=(-current_into_circuit).tolist()
-                            ),
-                        )
-                    ],
+                testing.analysis_result(
                     ground="gnd",
+                    sweep=time,
+                    currents={"VP": -current_into_circuit},
                 )
             ]
         )

@@ -512,11 +512,12 @@ position among the plot's vectors) in the analysis's plot, the Arrow file that
 the solver wrote of it, which the result names (`AnalysisResult.plot`): whether
 its session simulated with the models that deal mismatch, its session's
 directory's name, the file's name there and the plot's points, and never a path.
-Every request that Ledare makes names plots so; only a result that a test builds
-by hand may hold its values instead (`Series.real` and `imaginary`), a form that
-is going away. The program reads `<dir>/<session>/<file>` of the first of the
-directories of the session's models, `--results` or `--mismatch-results`, each
-given as often as there are, that holds the session
+Every request that Ledare makes names plots so; tests build synthetic
+`AnalysisResult`s the same way through `testing.analysis_result`
+([Testing a type](#testing-a-type)), leaving `Series.real` and `imaginary` as a
+legacy form that is going away. The program reads `<dir>/<session>/<file>` of
+the first of the directories of the session's models, `--results` or
+`--mismatch-results`, each given as often as there are, that holds the session
 (`<dir>/<session>/session.binpb`), as the runner finds a session: it passes over
 a directory that holds no such session, or isn't there, and refuses a session
 whose directory lacks the file. It opens the plot when the type first reads a
@@ -527,10 +528,9 @@ file in place, so its caller promises that no file reached through those
 directories, whatever links lead to it, is modified or truncated until it exits:
 a Bazel action's inputs keep that; a caller that isn't an action gives
 directories that it made and keeps, or copies of them, as the test facade does
-([Testing a type](#testing-a-type)). A request whose results hold their values
-needs no directories. A spec check's extractions, a search's advances and a spec
-view's show calls name their plots, and the actions that answer them give the
-program the pool's results' directories.
+([Testing a type](#testing-a-type)). A spec check's extractions, a search's
+advances and a spec view's show calls name their plots, and the actions that
+answer them give the program the pool's results' directories.
 
 `Result` reads a result that names its plot through a reader, any object with
 the interface `measurement_type.PlotReader`: the program's reader of files, of
@@ -588,6 +588,8 @@ py_test(
 ```
 
 ```python
+import os
+
 from ledare.spec.measurements.testing import testing
 
 bench = ...  # ideal circuit built with testing.Netlist / testing.parts
@@ -596,30 +598,97 @@ packed = testing.measured(os.environ["MEASUREMENT_PROGRAM_RLOCATION"], parameter
 
 `testing` provides `Block`, `Netlist`, `ground`, and `parts` for ideal synthetic
 testbenches, `fixture`/`fixture_view` for pure `plan`/`extract` unit tests,
-`call`/`planned`/`simulate`/`simulate_plans` for stage-level protocol tests,
-`results_of` to read what `simulate` gives in the test itself, and
+`analysis_result` to build plot-backed synthetic `AnalysisResult` messages from
+arrays or sequences without simulating, `call`/`planned`/`simulate`/
+`simulate_plans` for stage-level protocol tests, `results_of` and `plot_reader`
+to read simulated or synthetic results in the test's own process,
+`results_directories` (`ResultDirectories`) for direct `harness.run` calls, and
 `Executed`/`executed`/`measured`/`shown` for end-to-end ngspice runs (bundling
-ngspice and PDK runfiles). The results that it simulates name their plots in
-directories that Ledare keeps for as long as the test's process lives, one set
-of them for the process however many threads first use it, and `call` gives the
-program those directories: each simulation runs, every time, and its session
-goes in a directory of its own that the kernel writes once and nothing writes
-again, so nothing that a program maps changes while it reads it. Read them in
-the test with `testing.results_of`, not `protocol.results_of`, which has no
-reader of those directories.
+ngspice and PDK runfiles).
+
+To test `extract`, `advance`, or `show` on hand-crafted waveforms without
+running ngspice, build each analysis with `testing.analysis_result` rather than
+populating `Series.real` or `Series.imaginary` by hand:
+
+```python
+import os
+
+from ledare.spec.measurements import protocol, protocol_pb2
+from ledare.spec.measurements.measurement_type import Result
+from ledare.spec.measurements.testing import testing
+
+analysis = testing.analysis_result(
+    ground="gnd",
+    sweep=[0.0, 1e-9, 2e-9],
+    voltages={"out": [0.0, 0.9, 1.8]},
+    currents={"VDD": [-1e-3, -2e-3, -1e-3]},
+    probes={("DUT", "R1.b"): [0.0, 0.45, 0.9]},  # (*inside, net); net may hold dots
+)
+sim_results = [protocol_pb2.SimulationResult(analyses=[analysis])]
+
+# In the test's own process:
+results = testing.results_of(sim_results)
+single = Result(analysis, plots=testing.plot_reader())
+
+# Or sent to the type's compiled program subprocess (pass probed paths in
+# `probes` so `testing.call` resolves them into the fixture view):
+response = testing.call(
+    os.environ["MEASUREMENT_PROGRAM_RLOCATION"],
+    bench,
+    protocol_pb2.Request(
+        id="extract",
+        parameters=protocol.pack(parameters),
+        extract=protocol_pb2.Extract(results=sim_results),
+    ),
+    probes=("DUT.R1.b",),
+)
+```
+
+For AC analyses pass complex arrays (or `kind="ac"`; every vector in the plot is
+stored complex, matching ngspice, with `+0.0` imaginary parts for real inputs),
+and for noise analyses pass both `output_noise` and `input_noise` (stored in
+ngspice's `inoise_spectrum`, `onoise_spectrum` order with kind
+`voltage-density`, and no voltages, currents, or probes). DC sweeps name their
+sweep vector `v(v-sweep)` as ngspice does (refusing a net named `v-sweep`);
+synthetic `"op"` plots carry a 1-point `v-sweep` vector at index 0 (unlike
+ngspice, which has no separate sweep on an operating point). Probe keys are
+tuples `(*inside, net)` (outermost instance first) so a net name containing dots
+stays unambiguous. NumPy arrays must be 1-D, unmasked, and of a real integer,
+real floating, or (for AC) complex floating dtype. Float64 parts are stored bit
+for bit in the plot; reading a real plot through `Result` returns those exact
+bits, while reading a complex plot applies `Result`'s existing
+`real + 1j * imag` reconstruction identically in the test's process and in a
+program subprocess (matching ngspice plots, so e.g. `complex(2.0, inf)` reads as
+`nan+infj`, `complex(-0.0, -0.0)` loses its imaginary sign, and a real sweep
+`[-0.0]` reads as `[+0.0]` when the plot is complex).
+
+Both simulated results (`simulate`, `simulate_plans`) and synthetic results
+(`analysis_result`) name their plots in directories that Ledare keeps for as
+long as the test's process lives, one set of them for the process however many
+threads first use it, and `call` gives the program those directories: each
+simulation runs every time into a directory of its own, and each synthetic
+result is staged outside the kept directories and published atomically once both
+its plot and `session.binpb` are complete, so nothing that a program maps
+changes while it reads it. Read them in the test with `testing.results_of` (or
+`Result(analysis, plots=testing.plot_reader())`), not `protocol.results_of`
+without a reader.
 
 Those directories have limits:
 
-- They last until the process exits, and every session simulated stays on disk
-  until then.
+- They last until the process exits, and every session simulated or built stays
+  on disk until then.
 - The process that made them removes them as it exits; a hard exit (a killed
   process, `os._exit`) leaves them behind, and a child forked of the process
   that outlives it loses them.
-- The results that `simulate`, `simulate_plans` and `executed` give are readable
-  in that process alone, through `testing.results_of` or by a program that
-  `testing.call` runs: they can't be saved to a file and read later, or given to
-  `harness.run` without those directories, as results that held their values
-  could.
+- The results that `simulate`, `simulate_plans`, `executed`, and
+  `analysis_result` give are readable in that process alone, through
+  `testing.results_of`, `testing.plot_reader()`, `testing.call`, or
+  `harness.run` given `testing.results_directories()`: they can't be saved to a
+  file and read in another process.
+- The directories returned by `testing.results_directories()`, and every file
+  reached through them, are read-only for the caller: measurement programs map
+  plots in place and require that nothing modifies or truncates them while the
+  process lives.
 
 Because `testing` is a `testonly` subpackage, no production measurement or block
 target can depend on it, and `@ledare//ledare/spec/measurements` stays strictly
@@ -627,14 +696,26 @@ decoupled from Ledare's simulator, PDK, and schematic packages.
 
 For low-level request/response testing without simulation, run the program
 directly through `harness.py`
-(`@ledare//ledare/spec/measurements:harness_library`):
+(`@ledare//ledare/spec/measurements:harness_library`), passing the facade's
+read-only directories when requests include results from
+`testing.analysis_result` or `testing.simulate`:
 
 ```python
-responses = run(program(os.environ["MEASUREMENT_PROGRAM_RLOCATION"]), requests)
+import os
+
+from ledare.spec.measurements import harness
+from ledare.spec.measurements.testing import testing
+
+dirs = testing.results_directories()
+responses = harness.run(
+    harness.program(os.environ["MEASUREMENT_PROGRAM_RLOCATION"]),
+    requests,
+    results=dirs.results,
+    mismatch_results=dirs.mismatch_results,
+)
 ```
 
-(with `results=` and `mismatch_results=`, the test's own directories, where its
-requests name plots), and
+and
 `bazel run @ledare//ledare/spec/measurements:harness -- --program=<path> --requests=<file>`
 prints the responses to a file of requests. Ledare's own library types are
 tested in-repo on synthetic fixtures (`library/library_test.py`,

@@ -68,13 +68,14 @@ from ledare.spec.measurements.library.regeneration_offset_pb2 import (
     RegenerationOffsetParameters,
     RegenerationOffsetResult,
 )
-from ledare.spec.measurements.measurement_type import Fixture, Result, Results
+from ledare.spec.measurements.measurement_type import Fixture
 from ledare.spec.measurements.protocol import (
     pack,
     results_of,
     unpack,
 )
 from ledare.spec.measurements.roles_pb2 import Net, Probe, Source
+from ledare.spec.measurements.testing import testing
 
 _PDK = pdk_testing.load("gf180mcuD")
 
@@ -473,35 +474,23 @@ class LatchTest(unittest.TestCase):
                 ]
             )
             zeros = np.zeros_like(t)
-            res = Results(
-                sessions=(
-                    (
-                        Result(
-                            protocol_pb2.AnalysisResult(
-                                sweep=protocol_pb2.Series(real=t.tolist()),
-                                voltages=[
-                                    protocol_pb2.Named(
-                                        name="outp",
-                                        values=protocol_pb2.Series(real=outp.tolist()),
-                                    ),
-                                    protocol_pb2.Named(
-                                        name="outn",
-                                        values=protocol_pb2.Series(real=zeros.tolist()),
-                                    ),
-                                    protocol_pb2.Named(
-                                        name="inp",
-                                        values=protocol_pb2.Series(real=inp_v.tolist()),
-                                    ),
-                                    protocol_pb2.Named(
-                                        name="inn",
-                                        values=protocol_pb2.Series(real=zeros.tolist()),
-                                    ),
-                                ],
+            res = testing.results_of(
+                [
+                    protocol_pb2.SimulationResult(
+                        analyses=[
+                            testing.analysis_result(
                                 ground="gnd",
+                                sweep=t,
+                                voltages={
+                                    "outp": outp,
+                                    "outn": zeros,
+                                    "inp": inp_v,
+                                    "inn": zeros,
+                                },
                             )
-                        ),
-                    ),
-                )
+                        ]
+                    )
+                ]
             )
             extracted = measurement.extract(parameters, fixture, res)
             figure = measurement.show(parameters, fixture, res, extracted)
