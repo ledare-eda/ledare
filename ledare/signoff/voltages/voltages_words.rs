@@ -333,13 +333,37 @@ fn figure_kind(report: &Report, finding: &Finding) -> FigureKind {
 /// where no `known_violations` entry can accept it: its statement, or, where
 /// its figure is an estimate, a figure of the block's own for it
 /// (`ways_out`). `them` says whether the ways out are of several junctions.
-/// Where junctions of both kinds are covered (a node's entry over a device
-/// class on the estimate and another on the block's own figure), the override
-/// way needs every step, so it is one way out, its steps joined with "and".
-/// The steps are grouped by estimate, since a block has one
-/// `estimate_override` entry for each, and name the figures (class and
-/// polarity) to give and to change in it.
+/// The override way (`override_way`) is one way out, its steps joined with
+/// "and". A junction on the PDK's own figure that is covered beside others
+/// is told apart: no override changes its figure, so only its statement
+/// accepts it, and the others have the choice.
 fn ways_out(report: &Report, findings: &[&Finding], them: bool) -> String {
+    let (pdk, others): (Vec<&Finding>, Vec<&Finding>) = findings
+        .iter()
+        .copied()
+        .partition(|f| matches!(figure_kind(report, f), FigureKind::Pdk));
+    let state = format!("state {}", if them { "them" } else { "it" });
+    let Some(way) = override_way(report, &others) else {
+        return state;
+    };
+    if pdk.is_empty() {
+        return format!("{state}, or {way}");
+    }
+    let items: Vec<&str> = pdk.iter().map(|f| f.item.as_str()).collect();
+    let other = if others.len() == 1 { "other" } else { "others" };
+    format!(
+        "state {}, which the PDK's own figure holds, and either state the {other} or {way}",
+        items.join(", ")
+    )
+}
+
+/// The override way out of `findings` (none on the PDK's own figure), or
+/// None where there are none. The steps are grouped by estimate, since a
+/// block has one `estimate_override` entry for each, and name the figures
+/// (class and polarity) to give and to change in it. A single estimate with
+/// a single kind of figure names no class, except where the block already
+/// has an entry for it, which the figure is added to.
+fn override_way(report: &Report, findings: &[&Finding]) -> Option<String> {
     let mut given: Vec<&str> = Vec::new();
     let mut own: Vec<&str> = Vec::new();
     // By estimate, the figures to give and those to change.
@@ -359,50 +383,59 @@ fn ways_out(report: &Report, findings: &[&Finding], them: bool) -> String {
             figures.push(figure);
         }
     }
+    if steps.is_empty() {
+        return None;
+    }
     given.sort_unstable();
     own.sort_unstable();
-    let mut text = format!("state {}", if them { "them" } else { "it" });
-    if !given.is_empty() && !own.is_empty() {
-        let each = if steps.len() == 1 { "" } else { "each " };
-        let steps: Vec<String> = steps
-            .into_iter()
-            .map(|(estimate, [mut new, mut changed])| {
-                new.sort_unstable();
-                changed.sort_unstable();
-                let (new, changed) = (new.join(" and "), changed.join(" and "));
-                if changed.is_empty() {
-                    format!(
-                        "give the block's own figure for {new} in an estimate_override of \
-                         {estimate}"
-                    )
-                } else if new.is_empty() {
-                    format!(
-                        "change the block's own figure for {changed} in its estimate_override of \
-                         {estimate}"
-                    )
-                } else {
-                    format!(
-                        "in the block's estimate_override of {estimate} give its own figure for \
-                         {new} and change that for {changed}"
-                    )
-                }
-            })
-            .collect();
-        return text + &format!(", or {}, {each}with why", steps.join(", and "));
+    // Whether the report shows an applied override of the estimate.
+    let has_entry = |estimate: &str| {
+        each(report, &ALL).into_iter().any(|k| {
+            let f = at(report, k);
+            f.estimate == estimate && f.own_figure
+        })
+    };
+    if steps.len() == 1 && own.is_empty() && !has_entry(given[0]) {
+        return Some(format!(
+            "give the block's own figure in an estimate_override of {}, with why",
+            given[0]
+        ));
     }
-    if !given.is_empty() {
-        text += &format!(
-            ", or give the block's own figure in an estimate_override of {}, with why",
-            or(&given.iter().map(|s| (*s).to_string()).collect::<Vec<_>>())
-        );
+    if steps.len() == 1 && given.is_empty() {
+        return Some(format!(
+            "change the block's own figure in its estimate_override of {}, with why",
+            own[0]
+        ));
     }
-    if !own.is_empty() {
-        text += &format!(
-            ", or change the block's own figure in its estimate_override of {}, with why",
-            or(&own.iter().map(|s| (*s).to_string()).collect::<Vec<_>>())
-        );
-    }
-    text
+    let each_step = if steps.len() == 1 { "" } else { "each " };
+    let steps: Vec<String> = steps
+        .into_iter()
+        .map(|(estimate, [mut new, mut changed])| {
+            new.sort_unstable();
+            changed.sort_unstable();
+            let (new, changed) = (new.join(" and "), changed.join(" and "));
+            if changed.is_empty() && has_entry(estimate) {
+                format!(
+                    "add the block's own figure for {new} to its estimate_override of {estimate}"
+                )
+            } else if changed.is_empty() {
+                format!(
+                    "give the block's own figure for {new} in an estimate_override of {estimate}"
+                )
+            } else if new.is_empty() {
+                format!(
+                    "change the block's own figure for {changed} in its estimate_override of \
+                     {estimate}"
+                )
+            } else {
+                format!(
+                    "in the block's estimate_override of {estimate} give its own figure for \
+                     {new} and change that for {changed}"
+                )
+            }
+        })
+        .collect();
+    Some(format!("{}, {each_step}with why", steps.join(", and ")))
 }
 
 /// The node and the cause that an entry names, "fn: overshoot", or None of

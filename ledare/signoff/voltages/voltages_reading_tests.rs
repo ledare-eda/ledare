@@ -1682,6 +1682,99 @@ fn a_node_s_entry_over_junctions_on_both_kinds_of_figure_asks_for_both_steps() {
 }
 
 #[test]
+fn a_block_that_overrides_another_class_of_the_estimate_adds_to_its_entry() {
+    let listed = entries_of(&[("y: PMOS forward bias", "a forward bias", Some(1.6))]);
+    // The block's own figure for the thick-oxide class holds M6 within its
+    // figure; M3 of the core class is still past the estimate's.
+    let taken = override_taken(
+        "estimated_forward_bias",
+        "a test's",
+        "thick_oxide: pmos",
+        0.2,
+    );
+    let (mut report, _) = held_report(&kicked_unstated_of_two_classes(), &taken, &Dict::new());
+    let m6 = report.transients.len() - 1;
+    assert!(report.transients[m6].own_figure && !report.transients[m6].over);
+    assert!(report.transients[3].over && !report.transients[3].own_figure);
+    let words = judged_words(&mut report, "", &listed);
+    // The junction's failure line asks to add the figure to the entry.
+    assert!(
+        words.iter().any(|w| w.starts_with("M3: forward V_DB is forward-biased past its figure, which is the PDK package's rough estimate (estimated_forward_bias);")
+            && w.contains(
+                "so state it, or add the block's own figure for core: pmos to its \
+                 estimate_override of estimated_forward_bias, with why: "
+            )),
+        "{words:?}"
+    );
+    // The node's entry now covers M3 alone.
+    assert_eq!(
+        refusals(words),
+        [
+            "known_violations lists y: PMOS forward bias, which can't accept M3: forward V_DB on \
+             sky130A: y puts it past its figure, and GF180MCU's 14.3 asks a block to state such \
+             a junction (ForwardBiased): remove it from the list, and state it, or add the \
+             block's own figure for core: pmos to its estimate_override of \
+             estimated_forward_bias, with why"
+        ]
+    );
+}
+
+#[test]
+fn a_node_s_entry_over_junctions_on_several_estimates_asks_for_a_step_each() {
+    let listed = entries_of(&[("y: PMOS forward bias", "a forward bias", Some(1.6))]);
+    // Both on an estimate, but not the same one: each needs its override.
+    let mut report = kicked_unstated_of_two_classes();
+    let m6 = report.transients.len() - 1;
+    report.transients[m6].estimate = "estimated_other_forward_bias".into();
+    assert_eq!(
+        refusals(judged_words(&mut report, "", &listed)),
+        [
+            "known_violations lists y: PMOS forward bias, which can't accept M3: forward V_DB, \
+             M6: forward V_DB on sky130A: y puts them past their figure, and GF180MCU's 14.3 \
+             asks a block to state such a junction (ForwardBiased): remove it from the list, \
+             and state them, or give the block's own figure for core: pmos in an \
+             estimate_override of estimated_forward_bias, and give the block's own figure for \
+             thick_oxide: pmos in an estimate_override of estimated_other_forward_bias, each \
+             with why"
+        ]
+    );
+}
+
+#[test]
+fn a_node_s_entry_over_a_junction_on_the_pdk_s_figure_asks_for_its_statement() {
+    let listed = entries_of(&[("y: PMOS forward bias", "a forward bias", Some(1.6))]);
+    let refusal = |ways: &str| {
+        format!(
+            "known_violations lists y: PMOS forward bias, which can't accept M3: forward V_DB, \
+             M6: forward V_DB on sky130A: y puts them past their figure, and GF180MCU's 14.3 \
+             asks a block to state such a junction (ForwardBiased): remove it from the list, \
+             and {ways}"
+        )
+    };
+    // M3 on the PDK's own figure, M6 on the estimate: the override settles
+    // only M6.
+    let mut report = kicked_unstated_of_two_classes();
+    report.transients[3].estimate.clear();
+    assert_eq!(
+        refusals(judged_words(&mut report, "", &listed)),
+        [refusal(
+            "state M3: forward V_DB, which the PDK's own figure holds, and either state the \
+             other or give the block's own figure in an estimate_override of \
+             estimated_forward_bias, with why"
+        )]
+    );
+    // Every junction on the PDK's own figure: the statement alone.
+    let mut report = kicked_unstated_of_two_classes();
+    let m6 = report.transients.len() - 1;
+    report.transients[3].estimate.clear();
+    report.transients[m6].estimate.clear();
+    assert_eq!(
+        refusals(judged_words(&mut report, "", &listed)),
+        [refusal("state them")]
+    );
+}
+
+#[test]
 fn an_item_s_entry_can_t_accept_an_unstated_junction() {
     for most in [1.2, 1.6] {
         let listed = entries_of(&[("M3: forward V_DB", "why", Some(most))]);
