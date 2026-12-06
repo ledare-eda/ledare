@@ -252,8 +252,8 @@ message Element {
     // Its gate's pins, an inverter's a, y, vdd and vss: a chain of copies
     // of a logic gate, the first taking its input and the last driving y,
     // which drives a logic block's input in its activity, `driver(dut())`,
-    // and through one input of a gate of several,
-    // `driver(dut(), input = "a")`.
+    // of a child of it, `driver(dut(), child = "X1")`, and through one input
+    // of a gate of several, `driver(dut(), input = "a")`.
     Driver driver = 10;
     // Pins a, b, cp and cn: a resistance from a to b that its control,
     // v(cp, cn), sets, by circuit.proto's Switch's law.
@@ -273,20 +273,23 @@ message Element {
   int32 turn = 13;
 }
 
-// The block under test, `dut()`; or, as a driver's gate alone, a child
-// of it, by its instance's name, `dut("X1")`.
+// The block under test, `dut()`, which takes no argument.
 message Dut {
-  string child = 1;
+  // A driver's child, which `dut("X1")` named, is the driver's `child`.
+  reserved 1;
+  reserved "child";
 }
 
 // The gate whose copies drive: the block under test, `dut()`, or a child
-// of it, `dut("X1")`; and, of a gate of several inputs, the input that its
-// copies chain, `input = "a"`, each copy's output driving the next one's.
-// The driver's pins are the gate's ports, so that its fixture holds the
-// gate's other inputs as it holds the block's.
+// of it by its instance's name, `child = "X1"`; and, of a gate of several
+// inputs, the input that its copies chain, `input = "a"`, each copy's
+// output driving the next one's. The driver's pins are the gate's ports,
+// so that its fixture holds the gate's other inputs as it holds the
+// block's.
 message Driver {
   Dut gate = 1;
   Reference input = 2;
+  Reference child = 3;
 }
 
 // A source's DC value, and its AC analysis's magnitude where it drives one,

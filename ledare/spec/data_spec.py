@@ -177,7 +177,7 @@ def _placed(spec: Spec[Any, Any], fixture: bytes) -> Block:
     holds, with `spec`'s block under test placed at each instance of its
     module, and at each copy in a driver's chain, a module whose every
     instance places one gate (ledare/spec/runner, `testbench`'s `driver`),
-    the block under test or a child of it, `dut("X1")`, which the block's
+    the block under test or a child of it, `child = "X1"`, which the block's
     module places as an instance of a module of its own, as `Netlist.build`
     places a block: so that what the block, or its child, carries beside
     its circuit is the instance's own; of a module that two children place,

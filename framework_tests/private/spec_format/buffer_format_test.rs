@@ -194,7 +194,7 @@ fn the_activity_s_driver_chains_copies_of_the_first_stage() {
     // Its gate the block's child X1, the inverter that its input drives,
     // which the block places (decisions/specs.md, "A logic block's driver
     // is an element of its fixture, ...").
-    let refused = bench_with("dut(\"X1\"),", "dut(\"X9\"),");
+    let refused = bench_with("child = \"X1\",", "child = \"X9\",");
     assert_eq!(refused.len(), 1, "{refused:?}");
     assert!(
         refused[0].ends_with(
@@ -209,7 +209,7 @@ fn the_transfer_curve_sweeps_a_source() {
     assert_eq!(
         bench_with("source = \"VIN\",", "source = \"in\","),
         [
-            "buffer.bench:139:22: in is a net of transfer, where source binds a voltage source of the fixture, by its element's name: of its elements, VDD and VIN are"
+            "buffer.bench:140:22: in is a net of transfer, where source binds a voltage source of the fixture, by its element's name: of its elements, VDD and VIN are"
         ]
     );
 }

@@ -267,7 +267,7 @@ impl Schema {
     /// This schema with the block's children, the instances that its
     /// circuit's top module places, each by its name with its module's
     /// ports, each a port's name, direction and role, as `with_port_kinds`
-    /// takes them, of which a driver's gate may be one, `dut("X1")`: the
+    /// takes them, of which a driver's gate may be one, `child = "X1"`: the
     /// checker refuses a child that the block doesn't place, and holds one
     /// to a logic gate's interface; without them it leaves a child to the
     /// runner, which holds it to the same as it builds the chain.

@@ -23,6 +23,15 @@ const GATE_RAILS: [(&str, &str, &str, &str); 3] = [
     ("vss", "INOUT", "GROUND", "ground"),
 ];
 
+/// The child of the block under test whose copies `driver` chains, by its
+/// instance's name, `child = "X1"`; `""` where its gate is the block itself.
+pub fn driver_child(driver: &crate::model::Driver) -> &str {
+    driver
+        .child
+        .as_option()
+        .map_or("", |child| child.name.as_str())
+}
+
 /// A driver's pins, of its gate's `ports`: the gate's own, its inputs in
 /// their order, then its output `y`, its supply `vdd` and its ground `vss`
 /// where it has them, the order of the chain's module's ports

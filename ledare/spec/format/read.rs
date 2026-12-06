@@ -1422,14 +1422,7 @@ impl<'t> Reader<'t> {
                 continue;
             };
             let kind = ElementKind::of_word(word).expect("a word of a kind");
-            // A child of the block under test is a driver's gate alone.
-            if kind == ElementKind::Dut
-                && let Some(child) = call.arguments.args.first()
-            {
-                self.error(
-                    child.range(),
-                    "a child of the block under test, dut(\"X1\"), is a driver's gate alone: the block under test is dut()",
-                );
+            if kind == ElementKind::Dut && !self.no_child(call) {
                 ok = false;
                 continue;
             }
@@ -1452,6 +1445,7 @@ impl<'t> Reader<'t> {
                 1,
                 1,
                 &[
+                    ("child", false),
                     ("input", false),
                     ("at", false),
                     ("flip", false),
@@ -1568,27 +1562,48 @@ impl<'t> Reader<'t> {
         ok.then_some(elements)
     }
 
+    /// Whether `dut`, a call of `dut`, names no child, as the block under
+    /// test takes none; a child that it names, as `dut("X1")` named a
+    /// driver's, is refused with what to write, the driver's `child`.
+    fn no_child(&mut self, dut: &ExprCall) -> bool {
+        let Some(named) = dut.arguments.args.first() else {
+            return true;
+        };
+        let child = match named {
+            Py::StringLiteral(literal) => format!("{:?}", literal.value.to_str()),
+            _ => "\"X1\"".to_string(),
+        };
+        self.error(
+            named.range(),
+            format!(
+                "dut() is the block under test and names no child: a driver of its child names it, driver(dut(), child = {child})"
+            ),
+        );
+        false
+    }
+
     /// A driver, whose copies of its gate drive the element `name`'s
     /// output: the block under test, `dut()`, or a child of it by its
-    /// instance's name, `dut("X1")`; and the input of the gate that its
+    /// instance's name, `child = "X1"`; and the input of the gate that its
     /// copies chain, `input = "a"`, where it names one.
     fn gate(&mut self, driver: &Bound, name: &str) -> Option<Driver> {
-        const GATE: Signature = signature(0, 1, &[]);
+        const GATE: Signature = signature(0, 0, &[]);
         let (call, _) = self.call_of(driver.positional[0], &["dut"], &format!("{name}'s gate"))?;
-        let bound = self.bind(call, &GATE)?;
-        let child = match bound.positional.first() {
-            Some(child) => self.string(child, "a child's name")?.0,
-            None => String::new(),
+        if !self.no_child(call) {
+            return None;
+        }
+        self.bind(call, &GATE)?;
+        let child = match driver.keyword("child") {
+            Some(child) => Some(self.reference(child, "child, a child of the block under test,")?),
+            None => None,
         };
         let input = match driver.keyword("input") {
             Some(input) => Some(self.reference(input, "input, an input of the gate,")?),
             None => None,
         };
         Some(Driver {
-            gate: MessageField::some(Dut {
-                child,
-                ..Default::default()
-            }),
+            gate: MessageField::some(Dut::default()),
+            child: child.into(),
             input: input.into(),
             ..Default::default()
         })

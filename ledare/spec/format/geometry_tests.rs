@@ -512,6 +512,43 @@ fn gate_package(second: &str, direction: port::Direction, role: port::Role) -> P
 }
 
 #[test]
+fn a_drivers_mark_stands_off_the_row_of_each_inputs_name() {
+    // The triangle's 4× stands on its middle row, where an odd count of
+    // named inputs puts one: it steps below that name, a step from each
+    // name as two inputs' names stand from it, and stays put otherwise.
+    for count in 1..=5 {
+        let inputs: Vec<String> = ["a", "b", "cin", "d", "en"][..count]
+            .iter()
+            .map(|input| (*input).to_string())
+            .collect();
+        let symbol = crate::driver_symbol(&inputs).expect("a symbol");
+        let marks: Vec<f64> = symbol
+            .texts
+            .iter()
+            .filter(|text| text.text == "4×")
+            .map(|text| text.y)
+            .collect();
+        let [mark] = marks[..] else {
+            panic!("one mark of {count} inputs: {marks:?}");
+        };
+        let expected = if count > 1 && count % 2 == 1 {
+            1.0
+        } else {
+            0.0
+        };
+        assert_eq!(mark, expected, "{count} inputs");
+        for pin in symbol.pins.iter().filter(|pin| pin.has_label) {
+            let row = pin.label_at.as_option().expect("a named pin's place").y;
+            assert!(
+                (row - mark).abs() >= 1.0,
+                "{count} inputs: {}'s name at {row} and the mark at {mark}",
+                pin.name
+            );
+        }
+    }
+}
+
+#[test]
 fn a_picture_draws_a_driver_of_its_gates_inputs_and_refuses_what_the_checker_refuses() {
     // A NAND's driver chained through a, the copies' b held: its triangle
     // has the gate's pins. A gate whose b is an output is no gate of two
@@ -619,7 +656,7 @@ bench(
     parent.top = top.name.clone();
     parent.modules.push(top);
     let child_text = text
-        .replace("driver(dut(), input", "driver(dut(\"X1\"), input")
+        .replace("driver(dut(), input", "driver(dut(), child = \"X1\", input")
         .replace("        label(\"vdd\", at = \"XDRIVER.b\"),\n", "")
         .replace("        label(\"vdd\", at = \"DUT.b\"),\n", "");
     let child_bench = read_bench(&child_text).expect("reads");

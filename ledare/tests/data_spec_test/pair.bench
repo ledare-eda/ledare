@@ -7,7 +7,7 @@ driven = fixture(
     ground = "vss",
     elements = {
         "DUT": dut(at = (32, 12)),
-        "XDRIVER": driver(dut("X1"), at = (18, 12)),
+        "XDRIVER": driver(dut(), child = "X1", at = (18, 12)),
         "VDD": vsource(condition().vdd, at = (4, 6)),
         "VA": vsource(
             q("0 V"),

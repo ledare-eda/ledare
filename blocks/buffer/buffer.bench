@@ -97,7 +97,8 @@ cycling = fixture(
             """,
         ),
         "XDRIVER": driver(
-            dut("X1"),
+            dut(),
+            child = "X1",
             at = (22, 12),
             doc = """
                 Copies of the buffer's first stage, the inverter that its input drives, which the

@@ -1251,27 +1251,22 @@ fn element(element: &Element) -> P {
             vec![expression(&passive.value)],
             Keywords::new(),
         ),
-        // Its gate, the block under test, or a child of it by its name, and
-        // the input that its copies chain, where it names one.
-        Some(element::Kind::Driver(driver)) => {
-            let child = driver
-                .gate
-                .as_option()
-                .map_or("", |gate| gate.child.as_str());
-            let named = if child.is_empty() {
-                Vec::new()
-            } else {
-                vec![string(child)]
-            };
-            (
-                "driver",
-                vec![call("dut", named, Vec::new())],
-                Keywords::new().some(
+        // Its gate, the block under test, a child of it by its name where it
+        // names one, and the input that its copies chain, where it names
+        // one.
+        Some(element::Kind::Driver(driver)) => (
+            "driver",
+            vec![call("dut", Vec::new(), Vec::new())],
+            Keywords::new()
+                .some(
+                    "child",
+                    driver.child.as_option().map(|child| string(&child.name)),
+                )
+                .some(
                     "input",
                     driver.input.as_option().map(|input| string(&input.name)),
                 ),
-            )
-        }
+        ),
         // Its four values by keyword, in their signature's order.
         Some(element::Kind::Switch(switch)) => (
             "switch",

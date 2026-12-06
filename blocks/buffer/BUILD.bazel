@@ -166,7 +166,7 @@ ledare_variant(
 # runner checks it against (ledare/spec/runner): a LogicTransfer of its input swept from ground to
 # the supply, a PropagationDelay and an EnergyPerCycle of one cycle of its
 # input's ideal edges, which plan one request, and its activity, its input
-# driven by copies of its first stage (`driver(dut("X1"))`).
+# driven by copies of its first stage (`driver(dut(), child = "X1")`).
 ledare_verification(
     name = "buffer_verification",
     bench = "buffer.bench",
