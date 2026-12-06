@@ -379,10 +379,22 @@ def _ledare_pdk_impl(ctx):
     # "The cards' facts that extraction, LVS and a SPICE simulator share are a
     # toolbox configuration of their own"): one file, as the extraction reads
     # the netlists that the simulator writes by them. A PDK without a
-    # simulator names its tools' in its manifest.
+    # simulator names its tools' in its manifest. A simulator without a file
+    # of them, whose configuration states them itself, is refused beside
+    # tools that take one, as nothing would hold the two to each other.
     for name, tool in [("extraction", extraction), ("lvs", lvs)]:
         if tool == None:
             continue
+        if simulator != None and spice_cards == None:
+            fail(("%s: the PDK's simulator (%s) takes no file of the cards' facts, its configuration " +
+                  "stating them itself, where `%s` (%s) takes %s; fill the simulator's configuration " +
+                  "from that file (`ngspice_config`), so that one file holds them") % (
+                ctx.label,
+                simulator.label,
+                name,
+                tool.label,
+                tool.spice_cards.short_path,
+            ))
         if spice_cards == None:
             spice_cards = tool.spice_cards
         elif tool.spice_cards != spice_cards:

@@ -896,13 +896,13 @@ A simulator is a `ledare_simulator` target (loaded from
   `<simulator>_simulation.binpb`) or a compiled `.binpb`, exposed as
   `PdkInfo.simulator.config` and named by the PDK's manifest. It holds how the
   simulator reads the PDK's models: the model files and their libraries'
-  sections at each corner, `spiceinit` lines, the cells' parameters, the cells
-  whose mismatch the model copy deals, adds, or restores, the subcircuits
-  rewritten for diffusion stress, and how many Monte Carlo samples a session
-  takes. How the PDK's devices are written as cards and the netlists' unit of
-  length aren't in it: they are the PDK's cards' facts, which its layout tools
-  take too, and which `ngspice_config` fills into the compiled configuration
-  (below). The facts about the models that aren't the simulator's
+  sections at each corner, `spiceinit` lines, the cells whose mismatch the model
+  copy deals, adds, or restores, the subcircuits rewritten for diffusion stress,
+  and how many Monte Carlo samples a session takes. How the PDK's devices are
+  written as cards, the parameters that its MOSFET cells take, and the netlists'
+  unit of length aren't in it: they are the PDK's cards' facts, which its layout
+  tools take too, and which `ngspice_config` fills into the compiled
+  configuration (below). The facts about the models that aren't the simulator's
   (`nominal_temperature`, `diffusion_stress` and `diffusion_sheet_resistance`)
   stay in the descriptor, which the layout and its checks read, so that an edit
   of the configuration reruns no drawing, DRC or fill. Name the PDK's model
@@ -917,6 +917,15 @@ A simulator is a `ledare_simulator` target (loaded from
   `ngspice_simulator` writes it of `config` (as `<name>_facts`), so that each
   fact is stated once, in the configuration; a `ledare_simulator` of your own
   takes a `.txtpb` (compiled to binary) or a compiled `.binpb`.
+- **`spice_cards`**: the PDK's compiled cards' facts
+  (`ledare.toolbox.spice.SpiceCards`, `<pdk>_spice_cards.binpb`), how its
+  devices are written as SPICE cards and the netlists' unit of length, which the
+  simulator's configuration is filled from and the PDK's extraction and LVS
+  tools take too, exposed as `PdkInfo.simulator.spice_cards` and named by the
+  PDK's manifest. `ledare_pdk` refuses a PDK whose simulator and tools take two
+  files, and a simulator without one, whose configuration states the facts
+  itself, beside tools that take one. `ngspice_simulator` gives the file that
+  `ngspice_config` filled its configuration from.
 - **`estimates`**: the PDK's `"mismatch"` and `"stress"` `ledare_estimate`
   targets (`"signoff"` estimates are refused here). `ledare_pdk` gathers them
   alongside `ledare_pdk.estimates` into `PdkInfo.estimates` (ordered by name)
@@ -937,7 +946,11 @@ mismatch/stress estimates; it declares `<name>_facts` beside the simulator,
 written of the configuration, as its `facts`. Compile the configuration,
 `<pdk>_simulation.txtpb`, with `ngspice_config`
 (`@ledare//ledare/toolbox/ngspice/config:config.bzl`), which fills it from the
-cards' facts and refuses one that states any of them:
+cards' facts and refuses one that states any of them. The simulator's cards'
+facts are the file that `ngspice_config` filled its configuration from, so
+`spice_cards` may be left out, and is refused where it names another; a
+configuration that states the facts itself, not filled by `ngspice_config`,
+takes none:
 
 ```starlark
 load("@ledare//ledare:pdk.bzl", "ledare_pdk")

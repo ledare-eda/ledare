@@ -25,9 +25,12 @@ def ngspice_simulator(
     Beside it, `<name>_facts`, what Ledare's planning reads of the
     simulator (`ledare.SimulatorFacts`, ledare/pdk/simulator_facts.proto),
     which an action writes of `config`, so that each fact is stated once,
-    in the configuration, and which the simulator takes as its `facts`; it
-    holds `config`, where `ngspice_config` (config/config.bzl) filled it,
-    to have been filled from `spice_cards`.
+    in the configuration, and which the simulator takes as its `facts`; and
+    `<name>_spice_cards`, the simulator's cards' facts, which it takes as its
+    `spice_cards`: those that `ngspice_config` (config/config.bzl) filled
+    `config` from, or none of a configuration that states them itself
+    (`ledare_pdk` refuses such a simulator beside layout tools that take a
+    file of them).
 
     Args:
       name: The simulator's target name.
@@ -42,8 +45,10 @@ def ngspice_simulator(
         that states them itself, `.txtpb` or `.binpb`.
       spice_cards: The PDK's compiled cards' facts
         (`<pdk>_spice_cards.binpb`, `ledare.toolbox.spice.SpiceCards`), which
-        the PDK's extraction and LVS tools take too, and `config` was filled
-        from; None of a configuration that states them itself.
+        the PDK's extraction and LVS tools take too. Optional: a configuration
+        that `ngspice_config` filled gives the file that it was filled from,
+        which this must be where it is given; a configuration that states the
+        facts itself may not be given one.
       estimates: The PDK's mismatch and stress `ledare_estimate` targets.
       compile: The deck compiler executable.
       merge: The stage merge executable.
@@ -59,6 +64,17 @@ def ngspice_simulator(
         testonly = kwargs.get("testonly"),
         visibility = kwargs.get("visibility"),
     )
+
+    # The simulator's cards' facts, as `<name>_facts` derives them of
+    # `config`: none of a configuration that states them itself.
+    native.filegroup(
+        name = name + "_spice_cards",
+        srcs = [":" + name + "_facts"],
+        output_group = "spice_cards",
+        tags = kwargs.get("tags"),
+        testonly = kwargs.get("testonly"),
+        visibility = kwargs.get("visibility"),
+    )
     ledare_simulator(
         name = name,
         kind = "ngspice",
@@ -69,7 +85,7 @@ def ngspice_simulator(
         mismatch_models = mismatch_models,
         cell_devices = cell_devices,
         config = config,
-        spice_cards = spice_cards,
+        spice_cards = ":" + name + "_spice_cards",
         facts = ":" + name + "_facts",
         estimates = estimates,
         **kwargs

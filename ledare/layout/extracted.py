@@ -96,10 +96,14 @@ def cards_of(extraction: extraction_pb2.Extraction) -> circuit_pb2.Cards:
     """The body of `extraction`, an extraction's typed result: its cards, in
     order, each with its name, element, cell or value, nets and parameters,
     without its comment lines and end comments, which no reader reads
-    (ledare/circuit/cards.rs's `of_extraction`, which it agrees with)."""
+    (ledare/circuit/cards.rs's `of_extraction`, which it agrees with).
+    ValueError of a card of no element, which the extraction writes none of,
+    rather than a body without it."""
     found = circuit_pb2.Cards()
     for card in extraction.cards:
         element = card.WhichOneof("element")
+        if element is None:
+            raise ValueError(f"card {card.name!r}: has no element")
         if element == "device":
             found.cards.add(
                 name=card.name,

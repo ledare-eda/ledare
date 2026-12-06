@@ -2207,12 +2207,12 @@ StrongARM has 100 to 800 ohms between an output and the latch's gates. With it,
 the inverter's post-layout delay at the slow corner grew by 18 % (SKY130) and 1
 % (GF180MCU), and the StrongARM's decision time on GF180MCU by 2 %; simulating
 the StrongARM takes 5 times as long (a transient: 1.1 s against 0.2 s).
-Extraction is a build action, so its netlist is cached and can be looked at
-(`bazel-bin/.../name_<pdk>_extracted.spice`).
+Extraction is a build action, so its result is cached and can be looked at
+(`bazel-bin/.../name_<pdk>_extraction.binpb`, a `ledare.Extraction`).
 
-**The extraction writes a typed result, `<name>_extraction.binpb`, and the SPICE
-text of it by the card writer that the deck compiler builds its cards by
-(proposals/pdk_packages.md, step 3).** The result is a `ledare.Extraction`
+**The extraction writes a typed result, `<name>_extraction.binpb`, of which the
+card writer writes the SPICE text where a reader needs it (proposals/
+pdk_packages.md, steps 3 and 6).** The result is a `ledare.Extraction`
 (ledare/circuit/extraction.proto), a format of the framework's, as the
 framework's code reads it: the block under test, the deck compiler and the
 symmetry check. It holds the subcircuit's name; its ports, in the schematic
@@ -2231,17 +2231,18 @@ toolbox's extraction program builds the message from the netlist that it parsed
 and named (ledare/circuit/extraction_cards.rs's `message`), refusing a card that
 the message can't hold as it is, and writes the text from the message alone
 (`text`), so the two agree by construction; `layout_extraction` gives the
-message in the output group `extraction` and as
-`LedareExtractionInfo.extraction`, and keeps the text as the target's file, of
-the same bytes as before, for the readers that read it still, scripts, tests and
-fixtures, until they read the message too. The block under test, its places,
-units, coupling and what its netlist rests on included, the deck compiler, the
-runner's probe walk and the symmetry check read the message
-(netlists_and_simulation.md, "Code that reads an extracted netlist reads its
-typed result, ..."). framework_tests/private's `extraction_message_test` holds
-every block's text to the text that the card writer writes of its message, byte
-for byte, and to the message's cards, lines and all, as the grammar parses them.
-The program's steps are one pipeline, the toolbox crate's
+message as the target's file, in the output group `extraction` and as
+`LedareExtractionInfo.extraction`. Until step 6 it kept the text as the target's
+file, of the same bytes as before, for the readers that read it still, scripts,
+tests and fixtures; step 6.3 moved those to the message and stopped writing the
+text, and a block of the extraction is a module of its cards
+(netlists_and_simulation.md). The block under test, its places, units, coupling
+and what its netlist rests on included, the deck compiler, the runner's probe
+walk and the symmetry check read the message (netlists_and_simulation.md, "Code
+that reads an extracted netlist reads its typed result, ...").
+framework_tests/private's `extraction_message_test` holds every block's message
+to the cards that the grammar parses of the text that the card writer writes of
+it, lines and all. The program's steps are one pipeline, the toolbox crate's
 (ledare/toolbox/extraction, `extract.rs`). The crate was
 ledare/layout/extraction and kept an unrun copy of the steps and of the marks'
 writers until the symmetry check read the message and no longer linked it: LLD

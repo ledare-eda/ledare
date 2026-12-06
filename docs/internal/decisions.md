@@ -116,14 +116,19 @@ decisions live in
 The simulator's configuration, `ledare.Simulation`, is a file of each PDK's own,
 `<pdk>_simulation.txtpb`, in a framework format until step 6, so that the
 framework's readers of it need no exception and an edit of it reruns no drawing,
-DRC or fill; extraction and LVS tools also take it via their `simulation`
-attribute so a layout-only PDK still extracts and checks LVS, and `ledare_pdk`
-refuses mismatched files ([PDKs](decisions/pdks_and_tools.md#pdks),
-"`Simulation` is a file of its own, ..."). The DRC package lives in
-`third_party/drc/` and depends on no circuit or framework package, nor names any
-of its users, Ledare included; its runner names no PDK either, taking each PDK's
-`drc_config` as input. Ledare's DRC runner alias, report adapter, `drc_tool`
-macro and the DRC tool's judge configuration (`drc_judge_config`,
+DRC or fill ([PDKs](decisions/pdks_and_tools.md#pdks), "`Simulation` is a file
+of its own, ..."). The cards' facts that it shares with extraction and LVS, how
+the PDK's devices are written as cards and the netlists' unit of length, are a
+toolbox file of their own, `ledare.toolbox.spice.SpiceCards`, which
+`ngspice_config` fills the configuration from and the extraction and LVS tools
+take as `spice_cards`, so a layout-only PDK still extracts and checks LVS;
+`ledare_pdk` refuses two such files, and a simulator without one beside tools
+that take one (the same, "The cards' facts that extraction, LVS and a SPICE
+simulator share are a toolbox configuration of their own"). The DRC package
+lives in `third_party/drc/` and depends on no circuit or framework package, nor
+names any of its users, Ledare included; its runner names no PDK either, taking
+each PDK's `drc_config` as input. Ledare's DRC runner alias, report adapter,
+`drc_tool` macro and the DRC tool's judge configuration (`drc_judge_config`,
 `DrcJudgeConfig`) live in `ledare/toolbox/drc` and `ledare/signoff/drc`, while
 `DrcReport` and `drc_actions` stay in the framework. Each toolbox tool reads its
 PDK's answers from its own configuration, which the PDK's package declares with
@@ -528,15 +533,17 @@ Each PDK names its layout tools (`extraction`, `lvs`, and `fill` via
 `ledare_layout_tool` / `PdkLayoutToolInfo`, closed by `kind`, refusing
 `exec_compatible_with` at analysis, wrapped by `magic_extraction`, `netgen_lvs`,
 and `pdk_fill` in `ledare/toolbox/{extraction,lvs,fill}` with their own
-`ExtractionConfig`, `LvsConfig`, and `FillConfig` files, plus `simulation` on
-`extraction` and `lvs` so layout-only PDKs extract and check without a
-simulator), its DRC check tool (`drc_tool` in `ledare/toolbox/drc`, with `decks`
-taking a `third_party/drc/<pdk>:drc_config` for the PDK-independent runner
-separately from judge-only `config`), and its simulator (`ledare_simulator` /
-`PdkSimulatorInfo`, wrapped by `ngspice_simulator` in `ledare/toolbox/ngspice`,
-with its configuration, the PDK's `ledare.Simulation`, as `config`; `ledare_pdk`
-refuses a simulator and layout tools taking different `ledare.Simulation` files)
-on `ledare_pdk`; the descriptor holds none of the tools' or the simulator's
+`ExtractionConfig`, `LvsConfig`, and `FillConfig` files, plus `spice_cards`, the
+PDK's cards' facts, on `extraction` and `lvs` so layout-only PDKs extract and
+check without a simulator), its DRC check tool (`drc_tool` in
+`ledare/toolbox/drc`, with `decks` taking a `third_party/drc/<pdk>:drc_config`
+for the PDK-independent runner separately from judge-only `config`), and its
+simulator (`ledare_simulator` / `PdkSimulatorInfo`, wrapped by
+`ngspice_simulator` in `ledare/toolbox/ngspice`, with its configuration, the
+PDK's `ledare.Simulation` filled from the cards' facts, as `config`;
+`ledare_pdk` refuses a simulator and layout tools taking different files of the
+cards' facts, and a simulator without one beside tools that take one) on
+`ledare_pdk`; the descriptor holds none of the tools' or the simulator's
 settings. [Details](decisions/pdks_and_tools.md).
 
 ## Layout

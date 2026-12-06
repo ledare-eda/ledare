@@ -185,7 +185,11 @@ def _estimated(pdk: pdk_lib.Pdk) -> Condition:
     """The nominal condition, with Ledare's estimates of a mismatch that the
     PDK's models don't draw, which a spec check's samples deal."""
     return replace(
-        _nominal(pdk), estimated=estimates.dealt(pdk, mismatch_estimates.load(pdk))
+        _nominal(pdk),
+        estimated=estimates.dealt(
+            simulation_lib.simulation_of(pdk).length_unit_m,
+            mismatch_estimates.load(pdk),
+        ),
     )
 
 

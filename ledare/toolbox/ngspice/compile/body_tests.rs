@@ -70,7 +70,7 @@ fn an_extractions_cards_are_written_as_its_netlist_was() {
     };
     let ports: Vec<String> = PORTS.iter().map(|port| port.to_string()).collect();
     let extraction = extraction_cards::message(&spice, &found, Some(&ports)).expect("a message");
-    let cards = circuit_cards::of_extraction(&extraction);
+    let cards = circuit_cards::of_extraction(&extraction).unwrap();
     let module = module(cards.clone());
     let written = body(&module, &cards, &vocabulary()).expect("written");
     // As the block under test renamed the extraction's netlist to its module
@@ -181,6 +181,18 @@ fn what_ngspice_would_read_otherwise_is_refused() {
         "top_extracted: card X1 gives z, which isn't one of the parameters that nfet takes \
          (l, nrd, w)"
     );
+    // After a parameter that it takes, the cell is still the card's, not
+    // the parameter before.
+    assert_eq!(
+        refused(vec![device(
+            "X1",
+            "nfet",
+            &["a", "b"],
+            &[("w", "1u"), ("z", "1")]
+        )]),
+        "top_extracted: card X1 gives z, which isn't one of the parameters that nfet takes \
+         (l, nrd, w)"
+    );
     assert_eq!(
         refused(vec![device(
             "X1",
@@ -237,4 +249,68 @@ fn what_ngspice_would_read_otherwise_is_refused() {
         refused(vec![resistor("R1", ["a", "B"], "1")]),
         "top_extracted: nets b and B differ in case alone, which ngspice doesn't tell apart"
     );
+}
+
+/// The module of a resistor between `a` and `b`, named `name`, of `ports`.
+fn named(name: &str, ports: &[&str]) -> (Module, Cards) {
+    let cards = Cards {
+        cards: vec![resistor("R1", ["a", "b"], "1")],
+        ..Default::default()
+    };
+    let module = Module {
+        name: name.to_string(),
+        ports: (ports.iter())
+            .map(|name| Port {
+                name: name.to_string(),
+                ..Default::default()
+            })
+            .collect(),
+        body: Some(module::Body::Cards(Box::new(cards.clone()))),
+        ..Default::default()
+    };
+    (module, cards)
+}
+
+/// The refusal of the module `name` of `ports`.
+fn refused_module(name: &str, ports: &[&str]) -> String {
+    let (module, cards) = named(name, ports);
+    body(&module, &cards, &vocabulary()).expect_err("refused")
+}
+
+/// A port twice, a module's name that its `.subckt` card wouldn't write as
+/// one name, and a name that ngspice reserves are refused, as the grammar of
+/// a module's SPICE text refused them, by the body itself, which the deck's
+/// diodes and noise read too.
+#[test]
+fn a_modules_name_and_ports_that_ngspice_would_read_otherwise_are_refused() {
+    assert!(
+        body(
+            &named("top", &["a", "b"]).0,
+            &named("top", &["a", "b"]).1,
+            &vocabulary()
+        )
+        .is_ok()
+    );
+    assert_eq!(
+        refused_module("top", &["a", "b", "a"]),
+        "top: the subcircuit has the pin a twice"
+    );
+    for name in ["m\nR1 a b 1", "0", "_top", "top.x", ""] {
+        let found = refused_module(name, &["a", "b"]);
+        assert!(
+            found.ends_with(
+                ": the module of cards is named outside the grammar of a subcircuit's name \
+                 ([A-Za-z][A-Za-z0-9_]*), which its .subckt card writes"
+            ),
+            "{found}"
+        );
+    }
+    assert!(refused_module("m\nR1 a b 1", &["a", "b"]).starts_with("'m\\nR1 a b 1': "));
+    for name in ["temper", "GND", "Gnd"] {
+        let found = refused_module(name, &["a", "b"]);
+        assert!(
+            found.starts_with(&format!("{name}: its subcircuit is named '{name}', ")),
+            "{found}"
+        );
+    }
 }

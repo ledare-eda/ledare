@@ -539,9 +539,9 @@ fn multilevel_extraction() -> Extraction {
 #[test]
 fn probes_inside_a_module_of_an_extractions_cards() {
     let mut module = extracted_multilevel();
-    module.body = Some(module::Body::Cards(Box::new(circuit_cards::of_extraction(
-        &multilevel_extraction(),
-    ))));
+    module.body = Some(module::Body::Cards(Box::new(
+        circuit_cards::of_extraction(&multilevel_extraction()).unwrap(),
+    )));
     let fixture = fixture_of(bench_with_dut("gnd", "top_extracted", vec![module]));
     let probes = ["DUT.mid", "DUT.X1.mid", "DUT.X1.X2.tail", "DUT.X1.R1.b"].map(String::from);
     let vectors = [

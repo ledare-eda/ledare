@@ -417,11 +417,10 @@ def _in_descriptor() -> tuple[str, ...]:
 # and the electromigration limits, which the pool's planner reads
 # (`conditions_of` in ledare/signoff/measure/hooks.rs), as
 # every check of the pool plans by it. It answers every other hazard, which
-# only checks and tests read, in its sign-off file,
-# `<name>_signoff.txtpb`, which only they load (signoff.py), with the
-# messages of signoff.proto, which this module doesn't import, so that an
-# edit of one of those answers, or a new hazard, reruns them alone, no
-# layout and no planning (decisions/pdks_and_tools.md, "A sign-off answer is
+# only checks and tests read, in its checks' own configurations, which only
+# they load (a test through signoff.py), with the messages of signoff.proto,
+# which this module doesn't import, so that an edit of one of those answers,
+# or a new hazard, reruns them alone, no layout and no planning (decisions/pdks_and_tools.md, "A sign-off answer is
 # in a file that only its readers load").
 IN_DESCRIPTOR = _in_descriptor()
 

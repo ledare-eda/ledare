@@ -28,8 +28,10 @@ message SymmetryReadings {
   // `no_operating_point_reason(spec_class)`, absent where it is None.
   optional string no_operating_point = 3;
 
-  // The extracted netlist as `external_spice.parse` gives it, a `Spice`
-  // (ledare/circuit/external_spice.py), with the PDK's vocabulary.
+  // The extraction's cards as the card writer gives them, a `Spice`
+  // (ledare/circuit/extraction_cards.rs's `spice`), which the grammar parses
+  // of their text alike, with the PDK's vocabulary
+  // (ledare/signoff/measure/symmetry_plan.rs, `validated_cards`).
   Netlist netlist = 4;
 
   // Whether the pool's calibration was measured

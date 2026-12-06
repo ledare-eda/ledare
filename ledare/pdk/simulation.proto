@@ -99,10 +99,11 @@ message Simulation {
   // The parameters that an X card of an extracted netlist may give a
   // MOSFET, of the cell of any of `Pdk.device_classes`: the w, l, ad, as,
   // pd and ps that Magic writes, and the nrd, nrs, sa and sb that the
-  // extraction adds (ledare/toolbox/extraction/extract.rs). The grammar of
-  // a module of SPICE text refuses any other on such a card, as
+  // extraction adds (ledare/toolbox/extraction/extract.rs). The deck
+  // compiler refuses any other on such a card of a module of cards, as
   // `SpiceGeometry` and `DiodeSpice` say a passive's and a diode's
-  // (ledare/circuit/external_spice.py, `vocabulary`): ngspice takes an
+  // (ledare/toolbox/ngspice/compile/body.rs, of magic_netlist.rs's
+  // `vocabulary`): ngspice takes an
   // instance's parameter in place of any of the subcircuit's own of its
   // name, which the cell may compute for itself. Each is one that each
   // class's cell's subcircuit declares, in both of Ledare's copies of the

@@ -1124,7 +1124,7 @@ fn probe_walk_extracted_xx1_mid_and_deeper_nodes() {
         ],
     };
     // The circuit's message of the body reads back as it is.
-    assert_eq!(CardBody::of(&body.typed()), body);
+    assert_eq!(CardBody::of(&body.typed()).unwrap(), body);
     let dut = typed_body_module(
         "dut_ext",
         vec![
@@ -1709,4 +1709,42 @@ fn new_step6_protos_round_trip_with_buffa() {
         SessionRequest::decode_from_slice(&request.encode_to_vec()).unwrap(),
         request
     );
+}
+
+/// A card of no element, and an ideal resistor or capacitor of other than
+/// two nets, which no deck writes, are refused rather than left out.
+#[test]
+fn a_card_that_no_deck_writes_is_refused() {
+    use circuit_rust_proto::ledare::Cards;
+    use circuit_rust_proto::ledare::cards::{Card as Typed, Ideal, card};
+    let of = |card: Typed| {
+        CardBody::of(&Cards {
+            cards: vec![card],
+            ..Default::default()
+        })
+    };
+    assert_eq!(
+        of(Typed {
+            name: "R0".to_string(),
+            ..Default::default()
+        })
+        .unwrap_err(),
+        "card 'R0': has no element"
+    );
+    for element in [card::Element::Resistor, card::Element::Capacitor] {
+        let three = Ideal {
+            nets: vec!["a".to_string(), "b".to_string(), "c".to_string()],
+            value: "1".to_string(),
+            ..Default::default()
+        };
+        assert_eq!(
+            of(Typed {
+                name: "R0".to_string(),
+                element: Some(element(Box::new(three))),
+                ..Default::default()
+            })
+            .unwrap_err(),
+            "card 'R0': is an ideal resistor or capacitor of other than two nets"
+        );
+    }
 }

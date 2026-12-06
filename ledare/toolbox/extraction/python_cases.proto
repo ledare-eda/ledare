@@ -29,7 +29,8 @@ message Raised {
   string words = 2;
 }
 
-// A netlist as the extraction parsed it (external_spice.py's `parse`).
+// A netlist as the extraction parsed it (ledare/circuit/magic_netlist.rs's
+// `parse`, external_spice.py's until step 6 of proposals/pdk_packages.md).
 message Netlist {
   string module = 1;
   string text = 2;

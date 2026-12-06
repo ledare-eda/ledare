@@ -106,6 +106,15 @@ class ExtractedTest(unittest.TestCase):
         self.assertEqual(block.name, f"{self.schematic.name}_extracted")
         self.assertFalse(block.ideal)
 
+    def test_a_card_of_no_element_is_refused(self) -> None:
+        """A card of no element, which the extraction writes none of, is
+        refused, rather than left out of the module's cards, as the Rust
+        reader refuses it (ledare/circuit/cards.rs's `of_extraction`)."""
+        extraction = extraction_pb2.Extraction()
+        extraction.cards.add(name="X0")
+        with self.assertRaisesRegex(ValueError, "^card 'X0': has no element$"):
+            extracted.cards_of(extraction)
+
     def test_its_module_is_the_extractions_cards(self) -> None:
         """Each card in its order, with its name, element, nets and value,
         without Magic's comment lines and end comments, which no reader

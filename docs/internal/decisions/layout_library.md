@@ -862,10 +862,11 @@ checks (unending churn for behavior no block build depends on).
   `//ledare:python_digits_rust` and deleting `Digits`, `Unicode`, `Ascii`,
   `NotAnInt`, `DEFAULT_MAX_DIGITS`, `LEAST_MAX_DIGITS`, and `UNICODE_VERSION`.
 - **External SPICE and net-name digit parsing**
-  (`ledare/circuit/external_spice.{rs,py}`, `ledare/circuit/net_names.rs`, and
-  `ledare/layout/names.py`; step 19d-5): accept ASCII digits (`0`–`9`) only
-  (`re.ASCII` in Python), deleting `//ledare:python_digits_rust` and
-  `unicode_digits.*`.
+  (`ledare/circuit/magic_netlist.rs`, the grammar of Magic's netlist, which was
+  `external_spice.{rs,py}` until step 6 of proposals/pdk_packages.md,
+  `ledare/circuit/net_names.rs`, and `ledare/layout/names.py`; step 19d-5):
+  accept ASCII digits (`0`–`9`) only (`re.ASCII` in Python), deleting
+  `//ledare:python_digits_rust` and `unicode_digits.*`.
 - **A float in a tool's or an argument's text** (`ledare/listing.rs`,
   `toolbox/lvs/lvs.rs`, `toolbox/extraction/readers.rs`,
   `signoff/measure/symmetry_plan.rs` and `signoff/pool_program.rs`;

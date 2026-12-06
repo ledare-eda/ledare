@@ -115,7 +115,7 @@ fn an_extractions_body_is_its_cards_without_its_comment_lines() {
         ],
         ..Default::default()
     };
-    let body = of_extraction(&extraction);
+    let body = of_extraction(&extraction).unwrap();
     let names: Vec<&str> = body.cards.iter().map(|card| card.name.as_str()).collect();
     assert_eq!(names, ["X0", "C4", "R1"]);
     let [device, capacitor, resistor] = &body.cards[..] else {
@@ -148,4 +148,21 @@ fn an_extractions_body_is_its_cards_without_its_comment_lines() {
     let mut sorted: Vec<&str> = found.iter().map(String::as_str).collect();
     sorted.sort_unstable();
     assert_eq!(sorted, ["b", "d", "g", "g.n1", "s", "vdd"]);
+}
+
+/// A card of no element, which the extraction writes none of, is refused,
+/// rather than left out of the body.
+#[test]
+fn an_extractions_card_of_no_element_is_refused() {
+    let extraction = Extraction {
+        cards: vec![extraction::Card {
+            name: "X0".to_string(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    assert_eq!(
+        of_extraction(&extraction).unwrap_err(),
+        "card 'X0': has no element"
+    );
 }

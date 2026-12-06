@@ -1078,7 +1078,7 @@ rust_test(
 
 # The program run by Magic on a layout of a wire, of a relative working
 # directory, with its PDK's extraction tool's configuration, writing the
-# extraction's message beside its text. Small: one extraction of a wire,
+# extraction's message. Small: one extraction of a wire,
 # Magic's two runs.
 py_test(
     name = "extract_program_test",

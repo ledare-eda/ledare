@@ -177,10 +177,9 @@ exec_program(
 # `symmetry_measure` (ledare/signoff/measure): the pool's planner, which
 # plan.py is (plan_rust.rs), and the readings' writer, which read.py is
 # (read_rust.rs), each reading its command line and its files alike
-# (calibration_files.rs): a block's extraction's typed result, whose text the
-# card writer writes (extraction_cards.rs), or a test's fixture's text, whose
-# naming they read of its marks themselves, so that they link no crate of the
-# toolbox's extraction.
+# (calibration_files.rs): a block's or a fixture's extraction's typed result,
+# whose text the card writer writes (extraction_cards.rs), so that they link
+# no crate of the toolbox's extraction.
 _CALIBRATION_PROGRAM_DEPS = [
     ":symmetry_readings_rust_proto",
     "//ledare:exceptions_rust_proto",

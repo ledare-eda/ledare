@@ -52,7 +52,6 @@ py_library(
     deps = [
         "//ledare:units",
         "//ledare/circuit",
-        "//ledare/circuit:cards",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
@@ -153,7 +152,6 @@ py_library(
         "//ledare:parameters",
         "//ledare:taken_estimates",
         "//ledare/circuit",
-        "//ledare/circuit:cards",
         "//ledare/circuit:extraction_py_pb2",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",

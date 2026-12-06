@@ -26,7 +26,7 @@ use pdk_rust_proto::ledare::Pdk;
 use preparation_rust_proto::ledare::spec::CombinedSession;
 use signoff_command::{Arguments, Option_};
 use signoff_pool_program as program;
-use signoff_prepared::{Cells, Fault, Process, cells, decoded, value_error};
+use signoff_prepared::{Cells, Fault, Process, cells, decoded};
 use simulation_rust_proto::ledare::Simulation;
 use spec_decode::results::Results;
 use symmetry_measure::symmetry_plan::Given;
@@ -127,18 +127,18 @@ pub fn circuit(files: &Files) -> Result<(Package, Vec<u8>), Fault> {
 }
 
 /// The netlist extracted from the layout of `files`, as the programs read
-/// it: the extraction's typed result, the card writer's text of it
-/// (`extraction_cards::text`), which the pool's identity binds, as it bound
-/// the text that the extraction wrote of it before step 6 of
-/// proposals/pdk_packages.md, so that a pool's identity keeps its bytes, and
-/// why it doesn't name its nets as the schematic does, where it doesn't, the
-/// message's `naming_problem`, its lines as the marks' reader read them.
-pub fn extracted(files: &Files) -> Result<(String, Option<String>, Extraction), Fault> {
+/// it: why it doesn't name its nets as the schematic does, where it doesn't,
+/// the message's `naming_problem`, its lines as the marks' reader read them,
+/// and the extraction's typed result, of which the calibration renders the
+/// card writer's text that the pool's identity binds, as it bound the text
+/// that the extraction wrote before step 6 of proposals/pdk_packages.md, so
+/// that a pool's identity keeps its bytes (symmetry_plan.rs's
+/// `validated_cards`).
+pub fn extracted(files: &Files) -> Result<(Option<String>, Extraction), Fault> {
     let message: Extraction = decoded(&read(&files.extraction)?)?;
-    let spice = extraction_cards::text(&message).map_err(|found| value_error(found.0))?;
     let lines = python_format::splitlines(&message.naming_problem);
     let problem = (!lines.is_empty()).then(|| lines.join("\n"));
-    Ok((spice, problem, message))
+    Ok((problem, message))
 }
 
 /// What the block takes of Ledare's estimates, of the extraction's files
@@ -163,13 +163,12 @@ pub fn taken(paths: &[PathBuf]) -> Result<(Vec<String>, Vec<String>), Fault> {
 
 /// What the pool is of, of `files`, whose descriptor, simulator's
 /// configuration, circuit and extraction are `pdk`, `simulation`, `circuit`
-/// and `extraction`, of which `spice` is the card writer's text.
+/// and `extraction`.
 pub fn given(
     files: &Files,
     pdk: Vec<u8>,
     simulation: Vec<u8>,
     circuit: Vec<u8>,
-    spice: &str,
     extraction: Extraction,
 ) -> Result<Given, Fault> {
     let (declined, overrides) = taken(&files.taken)?;
@@ -178,7 +177,6 @@ pub fn given(
         pdk,
         simulation,
         circuit,
-        extracted: spice.to_string(),
         extraction,
         spec: files.spec.as_deref().map(read).transpose()?,
         parameters: read(&files.parameters)?,

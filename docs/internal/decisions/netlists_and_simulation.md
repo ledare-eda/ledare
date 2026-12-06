@@ -37,11 +37,16 @@ the module and the line; the deck compiler holds a module of cards to the
 grammar's vocabulary where it writes it (ledare/toolbox/ngspice/compile/
 body.rs, `body`), refusing what the grammar refused of a card's words, naming
 the module and the card, so that a module of cards that a tool or a test makes,
-which no extraction read, is held alike. The grammar's form: comment lines,
-which begin with `*`; one `.subckt` with its pins, continued only by `+` lines
-right after it, and its `.ends`; and R, C, X and D cards of words separated by
-one blank, with an end comment, ` ;` and anything after it. Its vocabulary is an
-allowlist of what the producers write, by card, by parameter and by value:
+which no extraction read, is held alike; and of its `.subckt` card what the
+grammar refused there: a module's name outside `[A-Za-z][A-Za-z0-9_]*`, which
+the card writes as one word, or one that ngspice reserves (`temper`, `gnd`,
+`0`), and a port twice, in `body` itself, which the deck's diodes and noise read
+too, not only where the netlister writes the module. The grammar's form: comment
+lines, which begin with `*`; one `.subckt` with its pins, continued only by `+`
+lines right after it, and its `.ends`; and R, C, X and D cards of words
+separated by one blank, with an end comment, ` ;` and anything after it. Its
+vocabulary is an allowlist of what the producers write, by card, by parameter
+and by value:
 
 - An R or a C card has two nodes and a value, and no parameter: ngspice takes a
   capacitor's `m=` and a resistor's `m=`, `r=` and `scale=` as changing it.

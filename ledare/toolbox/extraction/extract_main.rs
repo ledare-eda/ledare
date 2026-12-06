@@ -586,8 +586,8 @@ mod tests {
             ]),
             Err("missing --descriptor".to_string())
         );
-        // The simulator's configuration with the descriptor and the root,
-        // and not with the manifest, which names it.
+        // The cards' facts with the descriptor and the root, and not with
+        // the manifest, which names them.
         assert_eq!(
             given(&[
                 b"--gds=g",

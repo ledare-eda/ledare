@@ -31,7 +31,8 @@
 //! The netlists are read as the Python read them: their text, UTF-8, its
 //! line ends made "\n", its lines split, its words parted and their case
 //! folded as Python's `str` does, each number read as Python's `float` or
-//! as external_spice.py's `number`, rounded half to even as `round` does,
+//! as ledare/circuit/cards.rs's `number` (external_spice.py's once), rounded
+//! half to even as `round` does,
 //! and each count an int of any size, as Python's are. What the Python
 //! raised, it gives as its class and words (`eda::Raised`).
 

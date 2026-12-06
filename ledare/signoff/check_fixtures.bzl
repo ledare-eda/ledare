@@ -101,7 +101,7 @@ def check_fixtures(
       answers: the PDKs whose catalogues filled from Ledare's estimates are
         written, `fixtures/<pdk>.answers.binpb`.
       hazards: the hazards of the package's checks, by their fields of
-        `Signoff`, whose part of each report the golden test holds; by
+        `HazardAnswers`, whose part of each report the golden test holds; by
         default `check`; none, `[]`, of fixtures whose records alone the
         golden test holds.
       records: the fields of the report that the package's checks write,

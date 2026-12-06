@@ -298,9 +298,9 @@ pub(crate) fn estimate_error(error: estimates::Error) -> Fault {
 
 /// What a block's symmetry pool is of, as its planner and its readings'
 /// writer are given it: the block's target; the PDK's descriptor and the
-/// circuit that the layout action drew, each as read; the card writer's
-/// text of the extraction's typed result, which the pool's identity binds,
-/// and the extraction's typed result; the spec of data's
+/// circuit that the layout action drew, each as read; the extraction's typed
+/// result, of which the calibration renders the text that the pool's
+/// identity binds (`validated_cards`); the spec of data's
 /// hooks, the block's parameters and its use's requirements, the first and
 /// last of a block with a spec; Ledare's estimates of a mismatch on the
 /// process, each the part that programs read, in order; the names of those
@@ -312,7 +312,6 @@ pub struct Given {
     pub pdk: Vec<u8>,
     pub simulation: Vec<u8>,
     pub circuit: Vec<u8>,
-    pub extracted: String,
     pub extraction: Extraction,
     pub spec: Option<Vec<u8>>,
     pub parameters: Vec<u8>,
@@ -338,7 +337,8 @@ pub struct Calibration {
     pub pdk: Process,
     pub package: Package,
     /// The card writer's text of the extraction, which the pool's identity
-    /// binds (`identity_digest`).
+    /// binds (`PoolIdentity.extracted` and `identity_digest`), as rendered
+    /// and held to the cards once (`validated_cards`).
     pub spice: String,
     /// The extraction's cards, as the card writer gives them
     /// (`validated_cards`), which the readings record.
@@ -377,12 +377,13 @@ pub struct Calibration {
 /// block's pool's identity binds (calibration_files.rs's `extracted`). A
 /// comment line of a card's words writes the card's line, so that two
 /// extractions, one of the card and one of the comment, would share a pool
-/// whose readings record the cards of one of them.
+/// whose readings record the cards of one of them. Returns the cards and
+/// their text, rendered once, the text that the pool's identity binds.
 fn validated_cards(
     pdk: &Process,
     package: &Package,
     extraction: &Extraction,
-) -> Result<Spice, Fault> {
+) -> Result<(Spice, String), Fault> {
     let top = (package.modules.iter())
         .find(|module| module.name == package.top)
         .ok_or_else(|| value_error(format!("the circuit has no module {}", package.top)))?;
@@ -407,7 +408,8 @@ fn validated_cards(
         given(".subckt card's pins", &text.pins)?;
     }
     let cards = extraction_cards::spice(extraction).map_err(|found| value_error(found.0))?;
-    let text = extraction_cards::text(extraction).map_err(|found| value_error(found.0))?;
+    // The card writer's text (`extraction_cards::text`), of the cards as given.
+    let text = cards.text();
     let vocabulary = magic_netlist::vocabulary(Some((
         &pdk.descriptor,
         &pdk.simulation.mosfet_parameters[..],
@@ -421,7 +423,7 @@ fn validated_cards(
             package.top
         )));
     }
-    Ok(cards)
+    Ok((cards, text))
 }
 
 /// Whether the comparison asks anything of `package`'s groups: the drops,
@@ -453,8 +455,8 @@ pub fn data_spec_hooks(
 }
 
 impl Calibration {
-    /// The calibration of `given`, whose descriptor, circuit and extracted
-    /// netlist `pdk`, `package` and `spice` are, as plan.py builds it after
+    /// The calibration of `given`, whose descriptor and circuit `pdk` and
+    /// `package` are, as plan.py builds it after
     /// it holds the netlist's naming: the spec's hooks, of a block whose
     /// groups the comparison asks of, for the drops or for passive units;
     /// what the block takes of the estimates; and the catalog, which builds
@@ -467,19 +469,14 @@ impl Calibration {
     /// (calibration_test.py's `test_the_specs_declarations_are_read_of_its_class`);
     /// plan.py gave `plan` the spec of a block whose groups ask for the drops
     /// alone, and read.py refused the others' later.
-    pub fn new(
-        given: &Given,
-        pdk: Process,
-        package: Package,
-        spice: String,
-    ) -> Result<Calibration, Fault> {
+    pub fn new(given: &Given, pdk: Process, package: Package) -> Result<Calibration, Fault> {
         let hooks: Option<Box<dyn HooksSource>> = match &given.spec {
             Some(spec) if compared(&package)? => {
                 Some(Box::new(data_spec_hooks(spec, &pdk, &package, given)?))
             }
             _ => None,
         };
-        Calibration::of(given, pdk, package, spice, hooks, SAMPLES)
+        Calibration::of(given, pdk, package, hooks, SAMPLES)
     }
 
     /// The calibration of `given` as `new` makes it, of the spec's `hooks`,
@@ -490,11 +487,10 @@ impl Calibration {
         given: &Given,
         pdk: Process,
         package: Package,
-        spice: String,
         hooks: Option<Box<dyn HooksSource>>,
         samples: u32,
     ) -> Result<Calibration, Fault> {
-        let cards = validated_cards(&pdk, &package, &given.extraction)?;
+        let (cards, spice) = validated_cards(&pdk, &package, &given.extraction)?;
         let sizes = sizes(&given.extraction);
         let needs_operating_point = groups::needs_operating_point(&package).map_err(of_symmetry)?;
         let hooks = if compared(&package)? { hooks } else { None };

@@ -434,8 +434,8 @@ rust_test(
     ],
 )
 
-# The catalogue of hazards, `Signoff`, and the messages of the answers that
-# only a sign-off file holds, in a proto of their own, which pdk.proto
+# The estimates' message of the hazards' answers, `HazardAnswers`, and the
+# messages of the answers that only a check's own configuration holds, in a proto of their own, which pdk.proto
 # doesn't import, so that no program that draws, plans or simulates depends
 # on it, as each block's `name_signoff_imports_test` holds (ledare.bzl),
 # only those that load a sign-off file (`<pdk>_signoff`) and the tests of
@@ -769,7 +769,6 @@ py_library(
         ":estimates_extension",
         ":list_py_pb2",
         ":pdk",
-        ":simulation",
         "//ledare:runfiles",
         "//ledare/quantity",
         "//ledare/sim:mismatch",
@@ -847,8 +846,6 @@ py_test(
         ":estimates_extension",
         ":pdk",
         ":pdk_py_pb2",
-        ":simulation",
-        ":simulation_py_pb2",
         ":simulator_facts_py_pb2",
         ":stress_estimates",
         "//ledare/quantity",

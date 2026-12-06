@@ -12,18 +12,29 @@ load("//tools/proto:binary_proto.bzl", "BINARY_PROTO_COMPILER", "binary_proto_ac
 visibility("//ledare/toolbox/ngspice/...")
 
 def _ngspice_simulator_facts_impl(ctx):
-    # A configuration that `ngspice_config` filled from the PDK's cards'
-    # facts is the simulator's of those cards' facts, which its layout tools
-    # take too.
-    if NgspiceConfigInfo in ctx.attr.config and ctx.file.spice_cards != None:
+    # The simulator's cards' facts: those that `ngspice_config` filled its
+    # configuration from, which its layout tools take too, and which a
+    # `spice_cards` given beside it must be; none of a configuration that
+    # states them itself, which no file of them may be given beside, as
+    # nothing would hold it to them.
+    cards = ctx.file.spice_cards
+    if NgspiceConfigInfo in ctx.attr.config:
         filled = ctx.attr.config[NgspiceConfigInfo].spice_cards
-        if filled != ctx.file.spice_cards:
+        if cards != None and filled != cards:
             fail("%s: the configuration %s is filled from %s, not the simulator's `spice_cards`, %s" % (
                 ctx.label,
                 ctx.file.config.short_path,
                 filled.short_path,
-                ctx.file.spice_cards.short_path,
+                cards.short_path,
             ))
+        cards = filled
+    elif cards != None:
+        fail(("%s: the configuration %s states the cards' facts itself, which nothing holds to the " +
+              "simulator's `spice_cards`, %s; fill it from that file with `ngspice_config`") % (
+            ctx.label,
+            ctx.file.config.short_path,
+            cards.short_path,
+        ))
     simulation = ctx.file.config
     if simulation.extension == "txtpb":
         compiled = ctx.actions.declare_file(ctx.label.name + "_simulation.binpb")
@@ -47,7 +58,10 @@ def _ngspice_simulator_facts_impl(ctx):
         mnemonic = "LedareSimulatorFacts",
         progress_message = "Writing what Ledare's planning reads of %{label}",
     )
-    return [DefaultInfo(files = depset([out]), runfiles = ctx.runfiles(files = [out]))]
+    return [
+        DefaultInfo(files = depset([out]), runfiles = ctx.runfiles(files = [out])),
+        OutputGroupInfo(spice_cards = depset([cards] if cards != None else [])),
+    ]
 
 # `<name>.binpb`, the `ledare.SimulatorFacts` of `config`, the ngspice
 # simulator's configuration (`ledare.Simulation`, `.txtpb` or `.binpb`):
@@ -55,6 +69,9 @@ def _ngspice_simulator_facts_impl(ctx):
 # whose mismatch the models draw, add or restore, so that each is stated
 # once, in the configuration (decisions/pdks_and_tools.md, "What Ledare's
 # planning reads of a simulator is `SimulatorFacts`, ...").
+# Its output group `spice_cards` holds the simulator's cards' facts, those
+# that `ngspice_config` filled `config` from (`spice_cards`, where given,
+# must be that file), or none of a configuration that states them itself.
 ngspice_simulator_facts = rule(
     implementation = _ngspice_simulator_facts_impl,
     attrs = {
@@ -63,7 +80,8 @@ ngspice_simulator_facts = rule(
             mandatory = True,
         ),
         # The simulator's cards' facts, which a configuration that
-        # `ngspice_config` filled must have been filled from.
+        # `ngspice_config` filled must have been filled from, and which a
+        # configuration that states them itself may not be given.
         "spice_cards": attr.label(allow_single_file = [".binpb"]),
         "_binary_proto_compiler": BINARY_PROTO_COMPILER,
         "_simulation_proto": attr.label(

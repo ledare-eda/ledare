@@ -48,8 +48,9 @@ impl Raised {
 }
 
 /// An element card of an extracted netlist, as external_spice.py's `Card`
-/// reads it of its words: its name, its kind, its nodes and its value, each
-/// Python's IndexError where it has none.
+/// read it of its words, until step 6 of proposals/pdk_packages.md: its name,
+/// its kind, its nodes and its value, each Python's IndexError where it has
+/// none.
 pub trait Card {
     /// Its words, as read.
     fn words(&self) -> &[String];

@@ -199,10 +199,14 @@ pub fn nodes(module: &Module, cards: &Cards) -> HashSet<String> {
 /// The body of `extraction`, an extraction's typed result
 /// (ledare/circuit/extraction.proto): its cards, in order, each with its
 /// name, element, cell or value, nets and parameters, without its comment
-/// lines and its cards' end comments, which no reader reads. A card of no
-/// element is left out, as no deck writes it.
-#[must_use]
-pub fn of_extraction(extraction: &Extraction) -> Cards {
+/// lines and its cards' end comments, which no reader reads.
+///
+/// # Errors
+///
+/// The words of a card of no element, which the extraction writes none of
+/// and the card writer refuses (extraction_cards.rs's `words_of`), rather
+/// than a body without it.
+pub fn of_extraction(extraction: &Extraction) -> Result<Cards, String> {
     let ideal = |parasitic: &extraction::Parasitic| {
         Box::new(Ideal {
             nets: parasitic.nets.clone(),
@@ -210,9 +214,16 @@ pub fn of_extraction(extraction: &Extraction) -> Cards {
             ..Default::default()
         })
     };
-    let cards = (extraction.cards.iter())
-        .filter_map(|card| {
-            let element = match card.element.as_ref()? {
+    let mut cards = Vec::with_capacity(extraction.cards.len());
+    for card in &extraction.cards {
+        let element = match card.element.as_ref() {
+            None => {
+                return Err(format!(
+                    "card {}: has no element",
+                    ledare_literals::quoted(&card.name)
+                ));
+            }
+            Some(element) => match element {
                 extraction::card::Element::Device(device) => {
                     card::Element::Device(Box::new(cards::Device {
                         cell: device.cell.clone(),
@@ -233,17 +244,17 @@ pub fn of_extraction(extraction: &Extraction) -> Cards {
                 extraction::card::Element::Capacitor(parasitic) => {
                     card::Element::Capacitor(ideal(parasitic))
                 }
-                extraction::card::Element::Comment(_) => return None,
-            };
-            Some(Card {
-                name: card.name.clone(),
-                element: Some(element),
-                ..Default::default()
-            })
-        })
-        .collect();
-    Cards {
+                extraction::card::Element::Comment(_) => continue,
+            },
+        };
+        cards.push(Card {
+            name: card.name.clone(),
+            element: Some(element),
+            ..Default::default()
+        });
+    }
+    Ok(Cards {
         cards,
         ..Default::default()
-    }
+    })
 }

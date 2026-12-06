@@ -28,6 +28,7 @@ load("//ledare/sweep:sweep.bzl", "ledare_sweep")
 load("//ledare/tests:pdks.bzl", "PDKS", "PDK_ESTIMATES", "PDK_TARGETS")
 load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
 load("//ledare/toolbox/drc:defs.bzl", "drc_tool")
+load("//ledare/toolbox/ngspice:defs.bzl", "ngspice_simulator")
 load(
     "//ledare/toolbox/signoff:tools.bzl",
     "diode_bias_tool",
@@ -4039,6 +4040,60 @@ fails_to_build_test(
     name = "pdk_tools_other_spice_cards_refused_test",
     message = "`extraction` (@@//ledare/tests/pdk_packages_test:other_spice_cards_extraction_tool) takes pdks/gf180mcuD/gf180mcuD_spice_cards.binpb as its `spice_cards`, where the PDK's simulator and its other tools take pdks/sky130A/sky130A_spice_cards.binpb",
     target_under_test = ":other_spice_cards_pdk",
+)
+
+# An ngspice simulator given no `spice_cards` takes those that
+# `ngspice_config` filled its configuration from, sky130A's here, rather
+# than the PDK's tools': another PDK's tool is refused as before.
+ngspice_simulator(
+    name = "derived_spice_cards_ngspice",
+    cell_devices = "//pdks/sky130A:sky130A_cell_devices_binpb",
+    config = "//pdks/sky130A:sky130A_simulation_binpb",
+    mismatch_models = "//pdks/sky130A:sky130A_mismatch_models",
+    models = "//pdks/sky130A:sky130A_models",
+    tags = ["manual"],
+)
+
+ledare_pdk(
+    name = "derived_spice_cards_pdk",
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    extraction = ":other_spice_cards_extraction_tool",
+    pdk_name = "sky130A",
+    simulator = ":derived_spice_cards_ngspice",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "pdk_derived_spice_cards_refused_test",
+    message = "`extraction` (@@//ledare/tests/pdk_packages_test:other_spice_cards_extraction_tool) takes pdks/gf180mcuD/gf180mcuD_spice_cards.binpb as its `spice_cards`, where the PDK's simulator and its other tools take pdks/sky130A/sky130A_spice_cards.binpb",
+    target_under_test = ":derived_spice_cards_pdk",
+)
+
+# A simulator whose configuration states the cards' facts itself, beside a
+# layout tool that takes a file of them: refused, as nothing would hold the
+# two to each other.
+ngspice_simulator(
+    name = "stated_spice_cards_ngspice",
+    cell_devices = "//pdks/sky130A:sky130A_cell_devices_binpb",
+    config = "simulation.txtpb",
+    mismatch_models = "//pdks/sky130A:sky130A_mismatch_models",
+    models = "//pdks/sky130A:sky130A_models",
+    tags = ["manual"],
+)
+
+ledare_pdk(
+    name = "stated_spice_cards_pdk",
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    extraction = ":other_spice_cards_extraction_tool",
+    pdk_name = "sky130A",
+    simulator = ":stated_spice_cards_ngspice",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "pdk_stated_spice_cards_refused_test",
+    message = "the PDK's simulator (@@//ledare/tests/pdk_packages_test:stated_spice_cards_ngspice) takes no file of the cards' facts, its configuration stating them itself, where `extraction` (@@//ledare/tests/pdk_packages_test:other_spice_cards_extraction_tool) takes pdks/gf180mcuD/gf180mcuD_spice_cards.binpb",
+    target_under_test = ":stated_spice_cards_pdk",
 )
 
 # Intrinsic `ledare_layout_tool` validation refusals.

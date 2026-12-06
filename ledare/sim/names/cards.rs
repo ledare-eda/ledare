@@ -22,45 +22,56 @@ pub struct CardBody {
 
 impl CardBody {
     /// The body of `cards`, a module's typed body of cards, each card of
-    /// its element; a card of no element is left out, as it is of none.
-    #[must_use]
-    pub fn of(cards: &Cards) -> Self {
-        let cards = (cards.cards.iter())
-            .filter_map(|card| {
-                let element = match card.element.as_ref()? {
-                    card::Element::Device(device) => CardElement::Device {
-                        cell: device.cell.clone(),
-                        nets: device.nets.clone(),
-                        parameters: (device.parameters.iter())
-                            .map(|parameter| CardParameter {
-                                name: parameter.name.clone(),
-                                value: parameter.value.clone(),
-                            })
-                            .collect(),
-                    },
-                    card::Element::Resistor(ideal) | card::Element::Capacitor(ideal) => {
-                        let [a, b]: [String; 2] = ideal.nets.clone().try_into().ok()?;
-                        let value = ideal.value.clone();
-                        if matches!(card.element, Some(card::Element::Resistor(_))) {
-                            CardElement::Resistor {
-                                nets: [a, b],
-                                value,
-                            }
-                        } else {
-                            CardElement::Capacitor {
-                                nets: [a, b],
-                                value,
-                            }
+    /// its element.
+    ///
+    /// # Errors
+    ///
+    /// The words of a card of no element, or of an ideal resistor or
+    /// capacitor of other than two nets, which no deck writes (the deck
+    /// compiler's body.rs refuses each), rather than a body without it.
+    pub fn of(cards: &Cards) -> Result<Self, String> {
+        let mut found = Vec::with_capacity(cards.cards.len());
+        for card in &cards.cards {
+            let refused =
+                |why: &str| format!("card {}: {why}", ledare_literals::quoted(&card.name));
+            let element = match card.element.as_ref() {
+                None => return Err(refused("has no element")),
+                Some(card::Element::Device(device)) => CardElement::Device {
+                    cell: device.cell.clone(),
+                    nets: device.nets.clone(),
+                    parameters: (device.parameters.iter())
+                        .map(|parameter| CardParameter {
+                            name: parameter.name.clone(),
+                            value: parameter.value.clone(),
+                        })
+                        .collect(),
+                },
+                Some(card::Element::Resistor(ideal) | card::Element::Capacitor(ideal)) => {
+                    let Ok([a, b]) = <[String; 2]>::try_from(ideal.nets.clone()) else {
+                        return Err(refused(
+                            "is an ideal resistor or capacitor of other than two nets",
+                        ));
+                    };
+                    let value = ideal.value.clone();
+                    if matches!(card.element, Some(card::Element::Resistor(_))) {
+                        CardElement::Resistor {
+                            nets: [a, b],
+                            value,
+                        }
+                    } else {
+                        CardElement::Capacitor {
+                            nets: [a, b],
+                            value,
                         }
                     }
-                };
-                Some(Card {
-                    name: card.name.clone(),
-                    element,
-                })
-            })
-            .collect();
-        CardBody { cards }
+                }
+            };
+            found.push(Card {
+                name: card.name.clone(),
+                element,
+            });
+        }
+        Ok(CardBody { cards: found })
     }
 
     /// The circuit's message of the body, circuit.proto's `Cards`, which

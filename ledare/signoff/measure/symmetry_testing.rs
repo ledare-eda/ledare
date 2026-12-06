@@ -351,17 +351,23 @@ pub fn extraction(pdk: &Process, package: &Package, spice: &str) -> Extraction {
         .expect("a netlist of the grammar")
 }
 
+/// The card writer's text of the extraction of `spice` (`extraction`), which
+/// a calibration of it binds into its pool's identity (symmetry_plan.rs's
+/// `validated_cards`).
+pub fn bound_text(pdk: &Process, package: &Package, spice: &str) -> String {
+    extraction_cards::text(&extraction(pdk, package, spice)).expect("the card writer's text")
+}
+
 /// What a pool of `package`, extracted as `spice`, on the PDK `pdk` is of,
 /// without a spec, and of Ledare's estimates `estimates`, each a part's
-/// bytes: the extraction's typed result of `spice`, and its text, which the
-/// pool's identity binds.
+/// bytes: the extraction's typed result of `spice`, whose card writer's
+/// text the pool's identity binds.
 pub fn given(pdk: &Process, package: &Package, spice: &str, estimates: Vec<Vec<u8>>) -> Given {
     Given {
         block: format!("//tests:{}", package.top),
         pdk: pdk.descriptor.encode_to_vec(),
         simulation: pdk.simulation.encode_to_vec(),
         circuit: package.encode_to_vec(),
-        extracted: spice.to_string(),
         extraction: extraction(pdk, package, spice),
         estimates,
         ..Default::default()

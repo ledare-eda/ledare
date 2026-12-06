@@ -6,18 +6,19 @@
 // (proposals/pdk_packages.md, "The extraction's result"), which the
 // extraction's program writes as `<name>_extraction.binpb`.
 //
-// Until its readers read it, the program also writes the SPICE text of it,
-// `<name>_extracted.spice`, from the message alone, with the card writer of
-// ledare/circuit/extraction_cards.rs, which the deck compiler will build its
-// cards by; so the text and the message agree by construction
-// (decisions/signoff.md, "The extraction writes a typed result, ...").
+// The program writes no SPICE text of it: a block of it is a module of its
+// cards (circuit.proto's `Cards`), and a reader that needs the text, as the
+// symmetry check's pool identity, has it of the message alone, by the card
+// writer of ledare/circuit/extraction_cards.rs, so the text and the message
+// agree by construction (decisions/signoff.md, "The extraction writes a typed
+// result, ...").
 //
 // A node keeps Magic's name of it, whole: `XX1.mid`, the net `mid` of the
 // block's instance `X1`, is one name, not a path (proposals/pdk_packages.md,
-// "The user's decisions", 26). A value is a number of the grammar of
-// external SPICE as the extraction wrote it (`8.6086`, `0.786142f`, `1.1p`),
-// which ledare/circuit/external_spice.rs's `number` reads, so that a deck
-// that writes it writes the same digits.
+// "The user's decisions", 26). A value is a number of the grammar of a
+// card's as the extraction wrote it (`8.6086`, `0.786142f`, `1.1p`), which
+// ledare/circuit/cards.rs's `number` reads, so that a deck that writes it
+// writes the same digits.
 
 syntax = "proto3";
 
@@ -106,7 +107,7 @@ message Extraction {
     // resistor's or capacitor's cell (a capacitor's extracted cell's too):
     // the parameters that its class's `SpiceGeometry` names, which the
     // extraction reads in its own unit of length, as a parameter's number
-    // (external_spice.rs's `number`), rounded half to even, and a resistor
+    // (ledare/circuit/cards.rs's `number`), rounded half to even, and a resistor
     // of a fixed width its class's width. Readers match an extracted
     // passive to a schematic device by it, without the simulator's
     // configuration (decisions/netlists_and_simulation.md, "Code that reads

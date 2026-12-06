@@ -159,7 +159,7 @@ pub struct Card {
     pub comment: String,
 }
 
-/// A card's parts, as external_spice.py's `Card` gives them of its public
+/// A card's parts, as external_spice.py's `Card` gave them of its public
 /// fields as they stand, edited or not: None where the Python raised its
 /// IndexError, of no words, or of no word but its parameters.
 impl Card {

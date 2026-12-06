@@ -57,7 +57,6 @@ fn calibration(
         &given(pdk, package, spice, estimates),
         pdk.clone(),
         package.clone(),
-        spice.to_string(),
         hooks.map(|hooks| Box::new(hooks) as Box<dyn signoff_measure::hooks::HooksSource>),
         samples,
     )
@@ -137,7 +136,11 @@ fn requests_are_deduplicated_and_comparisons_are_unchanged() {
     let plan = found.plan(Some((&currents, &voltages))).unwrap();
     let unit = unit_of_member(&pdk, 2000);
     let mut expected = CalibrationPlan {
-        identity_digest: identity_digest(&pdk, &bank, &spice),
+        identity_digest: identity_digest(
+            &pdk,
+            &bank,
+            &crate::symmetry_testing::bound_text(&pdk, &bank, &spice),
+        ),
         samples: 19,
         has_operating_point: true,
         calibrations: vec![Requested {
@@ -173,7 +176,14 @@ fn requests_are_deduplicated_and_comparisons_are_unchanged() {
             .collect(),
         ..Default::default()
     };
-    let reduced = reduce(&plan, &[batch], &pdk, &bank, &spice).unwrap();
+    let reduced = reduce(
+        &plan,
+        &[batch],
+        &pdk,
+        &bank,
+        &crate::symmetry_testing::bound_text(&pdk, &bank, &spice),
+    )
+    .unwrap();
     let samples: Vec<Quantity> = volts
         .iter()
         .map(|&v| Quantity {
@@ -445,7 +455,7 @@ fn sky130_samples_are_three_complete_sessions() {
         &[terminal.batch.as_option().unwrap().clone()],
         &pdk,
         &bank,
-        &spice,
+        &crate::symmetry_testing::bound_text(&pdk, &bank, &spice),
     )
     .unwrap();
     let unit = plan.calibrations[0].unit.as_option().unwrap();
@@ -477,7 +487,11 @@ fn no_operating_point_and_off_groups_need_no_samples() {
         assert_eq!(
             found.plan(None).unwrap(),
             CalibrationPlan {
-                identity_digest: identity_digest(&pdk, &bank, &spice),
+                identity_digest: identity_digest(
+                    &pdk,
+                    &bank,
+                    &crate::symmetry_testing::bound_text(&pdk, &bank, &spice)
+                ),
                 samples: 19,
                 ..Default::default()
             }
@@ -495,7 +509,11 @@ fn no_operating_point_and_off_groups_need_no_samples() {
     let (currents, voltages) = (terminals(&off), terminals(&BTreeMap::new()));
     let next = found.planned(Some((&currents, &voltages))).unwrap();
     let mut plan = CalibrationPlan {
-        identity_digest: identity_digest(&pdk, &bank, &spice),
+        identity_digest: identity_digest(
+            &pdk,
+            &bank,
+            &crate::symmetry_testing::bound_text(&pdk, &bank, &spice),
+        ),
         samples: 19,
         has_operating_point: true,
         ..Default::default()
@@ -523,7 +541,14 @@ fn no_operating_point_and_off_groups_need_no_samples() {
             }),
         }
     );
-    let reduced = reduce(&plan, &[batch], &pdk, &bank, &spice).unwrap();
+    let reduced = reduce(
+        &plan,
+        &[batch],
+        &pdk,
+        &bank,
+        &crate::symmetry_testing::bound_text(&pdk, &bank, &spice),
+    )
+    .unwrap();
     assert!(reduced.has_operating_point);
     assert_eq!(reduced.currents, off);
     assert!(reduced.sigmas.is_empty() && reduced.units.is_empty());
@@ -550,7 +575,11 @@ fn capacitors_units_without_an_operating_point() {
         _ => unreachable!("a netlist"),
     };
     let plan = CalibrationPlan {
-        identity_digest: identity_digest(&pdk, &array, &spice),
+        identity_digest: identity_digest(
+            &pdk,
+            &array,
+            &crate::symmetry_testing::bound_text(&pdk, &array, &spice),
+        ),
         samples: 19,
         calibrations: vec![Requested {
             passive: MessageField::some(unit_of(&capacitor)),
@@ -642,7 +671,7 @@ fn the_specs_declarations_are_read_of_its_class() {
     assert_eq!(declaring.plan(None).unwrap(), plan);
     let mut given = given(&pdk, &array, &spice, gf180_estimates());
     given.spec = Some(b"\xff\xff".to_vec());
-    let refused = Calibration::new(&given, pdk.clone(), array.clone(), spice.clone())
+    let refused = Calibration::new(&given, pdk.clone(), array.clone())
         .err()
         .expect("a refusal");
     assert_eq!(
@@ -665,14 +694,14 @@ fn the_specs_declarations_are_read_of_its_class() {
     let (class, said) = words(&hooks);
     assert_eq!(class, "ValueError");
     assert!(said.starts_with("array.spec:"), "{said}");
-    let refused = Calibration::new(&given, pdk.clone(), array.clone(), spice.clone())
+    let refused = Calibration::new(&given, pdk.clone(), array.clone())
         .err()
         .expect("a refusal");
     assert_eq!(refused, hooks);
     // Of a block whose groups the comparison asks nothing of, the spec is
     // never read, as calibration.py's `plan` returned before it read it.
-    let (off, spice) = crate::symmetry_testing::array(&pdk, &[]);
-    let unasked = Calibration::new(&given, pdk.clone(), off, spice).expect("no refusal");
+    let (off, _) = crate::symmetry_testing::array(&pdk, &[]);
+    let unasked = Calibration::new(&given, pdk.clone(), off).expect("no refusal");
     assert!(unasked.hooks.is_none());
     assert_eq!(unasked.catalog, Catalog::Empty);
 }

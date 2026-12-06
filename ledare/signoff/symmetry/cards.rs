@@ -3,7 +3,7 @@
 
 //! The element cards of an extracted netlist as the symmetry check's
 //! readings record them (symmetry_readings.proto's `Netlist`), read as
-//! external_spice.py's `Card` reads them: its kind, its nodes and its value
+//! external_spice.py's `Card` read them: its kind, its nodes and its value
 //! (`net_names::Card`).
 
 use symmetry_readings_rust_proto::ledare::symmetry_readings::{Card as Message, Netlist, item};
@@ -27,7 +27,7 @@ pub fn cards(netlist: &Netlist) -> Vec<Card<'_>> {
         .collect()
 }
 
-/// Its words, read as external_spice.py's `Card` reads them (`net_names::Card`).
+/// Its words, read as external_spice.py's `Card` read them (`net_names::Card`).
 impl net_names::Card for Card<'_> {
     fn words(&self) -> &[String] {
         &self.message.words

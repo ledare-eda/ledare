@@ -39,7 +39,11 @@ use signoff_prepared::{Cells, Fault, Measurement};
 fn bank_plan(pdk: &Process) -> (Package, String, CalibrationPlan) {
     let (bank, spice) = bank(pdk);
     let plan = CalibrationPlan {
-        identity_digest: identity_digest(pdk, &bank, &spice),
+        identity_digest: identity_digest(
+            pdk,
+            &bank,
+            &crate::symmetry_testing::bound_text(pdk, &bank, &spice),
+        ),
         samples: 19,
         has_operating_point: true,
         calibrations: vec![Requested {
@@ -93,7 +97,15 @@ fn incomplete_stale_and_misassigned_samples_fail() {
     let pdk = a_sample_a_session(&pdk("gf180mcuD"));
     let (bank, spice, plan) = bank_plan(&pdk);
     let reduced = |plan: &CalibrationPlan, given: &[CalibrationBatch]| {
-        reduce(plan, given, &pdk, &bank, &spice).err().map(|fault| {
+        reduce(
+            plan,
+            given,
+            &pdk,
+            &bank,
+            &crate::symmetry_testing::bound_text(&pdk, &bank, &spice),
+        )
+        .err()
+        .map(|fault| {
             let (class, said) = words(&fault);
             (class.to_string(), said.to_string())
         })
@@ -192,9 +204,23 @@ fn the_reduction_is_in_sample_order() {
     for difference in &mut given[0].differences {
         difference.volts = harmonic(difference.sample);
     }
-    let ordered = reduce(&plan, &given, &pdk, &bank, &spice).unwrap();
+    let ordered = reduce(
+        &plan,
+        &given,
+        &pdk,
+        &bank,
+        &crate::symmetry_testing::bound_text(&pdk, &bank, &spice),
+    )
+    .unwrap();
     given[0].differences.reverse();
-    let reversed = reduce(&plan, &given, &pdk, &bank, &spice).unwrap();
+    let reversed = reduce(
+        &plan,
+        &given,
+        &pdk,
+        &bank,
+        &crate::symmetry_testing::bound_text(&pdk, &bank, &spice),
+    )
+    .unwrap();
     let volts: Vec<f64> = (1..=19).map(harmonic).collect();
     let backwards: Vec<f64> = volts.iter().rev().copied().collect();
     assert_ne!(
@@ -262,7 +288,11 @@ fn a_passive_units_spread_and_value() {
         ..Default::default()
     };
     let plan = CalibrationPlan {
-        identity_digest: identity_digest(&pdk, &array, &spice),
+        identity_digest: identity_digest(
+            &pdk,
+            &array,
+            &crate::symmetry_testing::bound_text(&pdk, &array, &spice),
+        ),
         samples: 19,
         calibrations: vec![Requested {
             passive: MessageField::some(unit.clone()),
@@ -315,12 +345,26 @@ fn a_passive_units_spread_and_value() {
         ..Default::default()
     };
     assert_eq!(
-        reduce(&plan, std::slice::from_ref(&batch), &pdk, &array, &spice).unwrap(),
+        reduce(
+            &plan,
+            std::slice::from_ref(&batch),
+            &pdk,
+            &array,
+            &crate::symmetry_testing::bound_text(&pdk, &array, &spice)
+        )
+        .unwrap(),
         expected
     );
     batch.differences.reverse();
     assert_eq!(
-        reduce(&plan, &[batch], &pdk, &array, &spice).unwrap(),
+        reduce(
+            &plan,
+            &[batch],
+            &pdk,
+            &array,
+            &crate::symmetry_testing::bound_text(&pdk, &array, &spice)
+        )
+        .unwrap(),
         expected
     );
 }
@@ -541,7 +585,6 @@ fn terminal(spice: &str, state: &CalibrationState) -> (Calibration, Preparation)
         &given(&pdk, &bank, spice, vec![]),
         pdk,
         bank.clone(),
-        spice.to_string(),
         Some(Box::new(Hooks::typical("biased", bank))),
         2,
     )
@@ -592,7 +635,11 @@ fn a_calibration_is_refused_as_the_reduction_refuses_it() {
     let pdk = pdk("gf180mcuD");
     let (bank, spice) = bank(&pdk);
     let plan = CalibrationPlan {
-        identity_digest: identity_digest(&pdk, &bank, &spice),
+        identity_digest: identity_digest(
+            &pdk,
+            &bank,
+            &crate::symmetry_testing::bound_text(&pdk, &bank, &spice),
+        ),
         samples: 2,
         has_operating_point: true,
         calibrations: vec![Requested::default()],
@@ -699,7 +746,6 @@ fn the_intents_are_refused_before_the_readings_are_written() {
             &given(&pdk, package, spice, vec![]),
             pdk.clone(),
             package.clone(),
-            spice.to_string(),
         )
         .unwrap();
         assert_eq!(calibration.ids(), Vec::<String>::new());

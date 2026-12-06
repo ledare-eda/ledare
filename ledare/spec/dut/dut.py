@@ -364,7 +364,9 @@ def block_under_test(
         found.threshold_gradient.CopyFrom(threshold)
         found.current_factor_gradient.CopyFrom(current_factor)
     for dealt in estimates_lib.dealt(
-        pdk, estimated, *mismatch_choices(estimated, declined, overrides)
+        simulation_lib.simulation_of(pdk).length_unit_m,
+        estimated,
+        *mismatch_choices(estimated, declined, overrides),
     ):
         estimate = compile_pb2.Estimate(
             name=dealt.name,

@@ -42,7 +42,12 @@
 //!   ohm to it.
 //! - ngspice reads names regardless of case, so no two cards' names, no two
 //!   nets or ports, and no two parameters of a card differ in case alone, and
-//!   no card's name is twice.
+//!   no card's name or port is twice.
+//! - The module's name, its subcircuit's, is `[A-Za-z][A-Za-z0-9_]*`, which
+//!   the `.subckt` card and each X card of it write as one word, and not
+//!   `temper`, `gnd` or `0`, in any case (spice_writer.rs's `check_subckt`),
+//!   checked here as well as where the netlister writes the module, as the
+//!   deck's diodes and noise read a body of their own.
 //!
 //! ledare/sim/cards_ngspice_test.py holds what the netlister writes of a body
 //! to what ngspice makes of it.
@@ -158,6 +163,16 @@ pub fn vocabulary(pdk: Option<&Process>) -> Result<Vocabulary, String> {
 fn is_card_name(name: &str) -> bool {
     let bytes = name.as_bytes();
     matches!(bytes.first(), Some(b'R' | b'C' | b'X' | b'D'))
+        && bytes[1..]
+            .iter()
+            .all(|&b| b.is_ascii_alphanumeric() || b == b'_')
+}
+
+/// `name`, `[A-Za-z][A-Za-z0-9_]*`, whole: a subcircuit's name, which the
+/// `.subckt` card and each X card of it write as one word.
+fn is_cell_name(name: &str) -> bool {
+    let bytes = name.as_bytes();
+    bytes.first().is_some_and(u8::is_ascii_alphabetic)
         && bytes[1..]
             .iter()
             .all(|&b| b.is_ascii_alphanumeric() || b == b'_')
@@ -307,6 +322,7 @@ fn written(module: &str, card: &Typed, vocabulary: &Vocabulary) -> Result<Card, 
     for net in &words[1..words.len() - 1] {
         check_node(module, name, net)?;
     }
+    let cell = words.last().expect("a cell").clone();
     let mut seen: HashSet<String> = HashSet::new();
     let parameters = match &card.element {
         Some(card::Element::Device(device)) => &device.parameters[..],
@@ -327,8 +343,7 @@ fn written(module: &str, card: &Typed, vocabulary: &Vocabulary) -> Result<Card, 
                 joined
             };
             return Err(refuse(format!(
-                "gives {named}, which isn't one of the parameters that {} takes ({listed})",
-                words.last().expect("a cell")
+                "gives {named}, which isn't one of the parameters that {cell} takes ({listed})"
             )));
         }
         if !seen.insert(named.to_ascii_lowercase()) {
@@ -365,9 +380,24 @@ fn check_cases<'a>(
 /// checked against `vocabulary`, the PDK's (`vocabulary`); the words of what
 /// ngspice would read otherwise, naming the module and the card.
 pub fn body(module: &Module, cards: &Cards, vocabulary: &Vocabulary) -> Result<Body, String> {
+    if !is_cell_name(&module.name) {
+        return Err(format!(
+            "{}: the module of cards is named outside the grammar of a subcircuit's name \
+             ([A-Za-z][A-Za-z0-9_]*), which its .subckt card writes",
+            quoted(&module.name)
+        ));
+    }
+    crate::spice_writer::check_subckt(&module.name, &module.name)?;
     let pins: Vec<String> = module.ports.iter().map(|port| port.name.clone()).collect();
+    let mut named: HashSet<&str> = HashSet::new();
     for pin in &pins {
         check_node(&module.name, "", pin)?;
+        if !named.insert(pin.as_str()) {
+            return Err(format!(
+                "{}: the subcircuit has the pin {pin} twice",
+                module.name
+            ));
+        }
     }
     let written = (cards.cards.iter())
         .map(|card| written(&module.name, card, vocabulary))

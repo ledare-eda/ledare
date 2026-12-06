@@ -217,9 +217,11 @@ where
 pub fn probed(package: &Package, probe: &str) -> Result<ProbedNode, String> {
     probed_with(package, probe, |module| {
         Ok(match &module.body {
-            Some(module::Body::Cards(cards)) => {
-                Some(CardBody::of(cards).nodes(module.ports.iter().map(|p| p.name.as_str())))
-            }
+            Some(module::Body::Cards(cards)) => Some(
+                CardBody::of(cards)
+                    .map_err(|error| format!("{}: {error}", module.name))?
+                    .nodes(module.ports.iter().map(|p| p.name.as_str())),
+            ),
             _ => None,
         })
     })

@@ -168,7 +168,7 @@ fn an_extractions_naming_problem_of_several_lines() {
         extraction,
         ..Default::default()
     };
-    let (_, problem, found) = calibration_files::extracted(&files).unwrap();
+    let (problem, found) = calibration_files::extracted(&files).unwrap();
     assert_eq!(
         problem.as_deref(),
         Some("net a is missing\nnet b is missing")
