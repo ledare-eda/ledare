@@ -53,6 +53,10 @@ message ProbeParameters {
   repeated ledare.Probe probes = 8;
   repeated uint32 codes = 9;
   repeated float weights = 10;
+  // Lists of quantities, which a bench may give as a list of the block's
+  // read whole, `loads = r().loads`, of quantities or of exact lengths.
+  repeated ledare.Quantity loads = 11 [(ledare.dimension) = "F"];
+  repeated ledare.Quantity widths = 12 [(ledare.dimension) = "m"];
 }
 
 message ProbeResult {

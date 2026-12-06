@@ -61,6 +61,14 @@ message TestRequirements {
     (ledare.dimension) = "m^2"
   ];
   ledare.Quantity anything = 6 [(ledare.dimension) = "any"];
+  // Lists of times, which a type's repeated quantity parameter takes whole,
+  // `samples = r().sample_times`, `samples = r().windows["fast"].times`.
+  repeated ledare.Quantity sample_times = 7 [(ledare.dimension) = "s"];
+  map<string, Window> windows = 8;
+}
+
+message Window {
+  repeated ledare.Quantity times = 1 [(ledare.dimension) = "s"];
 }
 
 // The outputs over which an amplifier's gain is at least half its peak,
@@ -112,6 +120,9 @@ message SettlingParameters {
   repeated ledare.Net channels = 7;
   // Named as the result's list of named groups, which no role keys.
   repeated ledare.Net groups = 8;
+  // Of length, which a list of exact lengths read whole gives,
+  // `widths = p().lengths`.
+  repeated ledare.Quantity widths = 9 [(ledare.dimension) = "m"];
 }
 
 message SettlingResult {

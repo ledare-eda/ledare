@@ -319,6 +319,13 @@ pub(crate) fn made_of_bench(
             ("load", quantity(&pool, 1e-12, "F")),
             ("min_gain", quantity(&pool, 30.0, "dB")),
             ("high_per_supply", Field::F64(0.9)),
+            (
+                "loads",
+                Field::List(vec![
+                    quantity(&pool, 1.0, "pF"),
+                    quantity(&pool, 2e-12, "F"),
+                ]),
+            ),
         ],
     );
     let package = circuit();

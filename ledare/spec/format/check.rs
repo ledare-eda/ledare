@@ -74,7 +74,7 @@ use crate::names::RENAMED;
 use crate::roles::{Binds, ElementKind, Role, chained_input, driver_child};
 use crate::schema::{
     Across, FieldType, Integer, Schema, Typed, field_names, field_type, is_required,
-    read_condition, read_path,
+    read_condition, read_list, read_path,
 };
 use crate::structure;
 use crate::transient;
@@ -1439,6 +1439,69 @@ impl Checker<'_> {
             return None;
         }
         Some(unit)
+    }
+
+    /// `expression`, the value of `name`, a type's repeated quantity
+    /// parameter of `dimension`, where it is one expression: a list of the
+    /// block's parameters or requirements read whole, its path's alone, as
+    /// `plates = r().plates`, whose elements are quantities of `dimension`
+    /// or exact lengths, where it is of length (`read_list`).
+    fn whole_list(&mut self, file: File, expression: &Expression, name: &str, dimension: &str) {
+        let converted = match expression::tree(expression, false) {
+            Ok(converted) => converted,
+            Err(errors) => {
+                for (at, message) in errors {
+                    self.error(file, at, message);
+                }
+                return;
+            }
+        };
+        let place = expression::at(expression, &converted.tree.at);
+        let message = match &converted.tree.node {
+            Node::Name(path) => match path.as_slice() {
+                [root, rest @ ..] if root == PARAMETERS && !rest.is_empty() => {
+                    Some(&self.schema.parameters)
+                }
+                [root, rest @ ..] if root == REQUIREMENTS && !rest.is_empty() => {
+                    Some(&self.schema.requirements)
+                }
+                _ => None,
+            }
+            .map(|message| (message.clone(), path.clone())),
+            _ => None,
+        };
+        let Some((message, path)) = message else {
+            let example = if dimension == quantity::ANY {
+                "V"
+            } else {
+                dimension
+            };
+            self.error(
+                file,
+                place,
+                format!(
+                    "{name} is a list of quantities of dimension {dimension}: write it as a list of expressions, as {name} = [q(\"1 {example}\")], or as a list of the block's whole, as {name} = r().{name}"
+                ),
+            );
+            return;
+        };
+        match read_list(&self.schema.pool, &message, &path[0], &path[1..]) {
+            Err(why) => self.error(file, place, why),
+            Ok(unit)
+                if dimension != quantity::ANY
+                    && quantity::of_dimension(&unit, dimension).is_err() =>
+            {
+                self.error(
+                    file,
+                    place,
+                    format!(
+                        "{name} is a list of dimension {dimension}, and {} is of {unit}",
+                        expression::shown(&path)
+                    ),
+                );
+            }
+            Ok(_) => {}
+        }
     }
 
     /// The index of the formula named `root` of `file` that `scope` reads,
@@ -2991,13 +3054,21 @@ impl Checker<'_> {
                 // An empty list, which reads as one of names, of none.
                 (FieldType::QuantityList(_), Some(argument::Value::References(references)))
                     if references.names.is_empty() => {}
+                // A list of the block's read whole, `plates = r().plates`.
+                (
+                    FieldType::QuantityList(dimension),
+                    Some(argument::Value::Expression(expression)),
+                ) => {
+                    let dimension = dimension.unwrap_or_else(|| quantity::ANY.to_string());
+                    self.whole_list(file, expression, name, &dimension);
+                }
                 (FieldType::QuantityList(dimension), _) => {
                     let dimension = dimension.unwrap_or_else(|| quantity::ANY.to_string());
                     self.error(
                         file,
                         value_at,
                         format!(
-                            "{name} is a list of quantities of dimension {dimension}: write it as a list of expressions, as {name} = [q(\"1 {}\")]",
+                            "{name} is a list of quantities of dimension {dimension}: write it as a list of expressions, as {name} = [q(\"1 {}\")], or as a list of the block's whole, as {name} = r().{name}",
                             if dimension == quantity::ANY { "V" } else { &dimension }
                         ),
                     );

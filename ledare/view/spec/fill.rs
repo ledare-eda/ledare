@@ -32,8 +32,8 @@ use spec_format::model::{
     element, expectation, formula, measure, source,
 };
 use spec_format::{
-    CONDITION, FileDescriptorSet, LAYOUT, MeasurementType, PROCESS, Values, canonical_expression,
-    shown,
+    CONDITION, FileDescriptorSet, LAYOUT, MeasurementType, PARAMETERS, PROCESS, REQUIREMENTS,
+    Values, canonical_expression, index_part, shown,
 };
 
 use crate::fixture_view;
@@ -1475,6 +1475,39 @@ impl Filler<'_> {
         }
     }
 
+    /// The value of `name`, a type's repeated quantity parameter, where
+    /// `expression` is a list of the block's read whole, `plates =
+    /// r().plates`: each element shown as its own expression, `r().plates[0]`,
+    /// is; none where it is no such list, which `valued` shows as it is.
+    fn whole_list(&self, name: &str, expression: &Expression) -> Option<proto::Valued> {
+        let converted = spec_format::tree(expression, false).ok()?;
+        let quantity::evaluator::Node::Name(path) = &converted.tree.node else {
+            return None;
+        };
+        let [root, rest @ ..] = path.as_slice() else {
+            return None;
+        };
+        if rest.is_empty() || (root != PARAMETERS && root != REQUIREMENTS) {
+            return None;
+        }
+        let found = self.loaded.messages.list(root, rest).ok()?;
+        let each: Vec<proto::Valued> = (0..found.len())
+            .map(|position| {
+                let mut element = path.clone();
+                element.push(index_part(i64::try_from(position).unwrap_or(i64::MAX)));
+                let element = Expression {
+                    text: shown(&element),
+                    ..Default::default()
+                };
+                self.valued(name, &element, Of::Bench, &[])
+            })
+            .collect();
+        Some(proto::Valued {
+            written: written(expression),
+            ..list_valued(name, &each)
+        })
+    }
+
     fn fixture_use(&self, used: &FixtureUse, of: Of) -> proto::FixtureUse {
         let parameters: Vec<proto::Valued> = used
             .parameters
@@ -1535,9 +1568,9 @@ impl Filler<'_> {
                 continue;
             }
             let valued = match &given.value {
-                Some(argument::Value::Expression(expression)) => {
-                    self.valued(&given.name, expression, Of::Bench, &[])
-                }
+                Some(argument::Value::Expression(expression)) => self
+                    .whole_list(&given.name, expression)
+                    .unwrap_or_else(|| self.valued(&given.name, expression, Of::Bench, &[])),
                 Some(argument::Value::Expressions(list)) => {
                     let each: Vec<proto::Valued> = list
                         .values

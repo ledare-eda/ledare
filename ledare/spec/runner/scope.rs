@@ -139,6 +139,16 @@ impl Messages {
         };
         read(&self.pool, message, root, path)
     }
+
+    /// The elements of the list that `path` reads of `root`, `p()` or
+    /// `r()`, read whole (`list`).
+    pub fn list(&self, root: &str, path: &[String]) -> Result<Vec<Value>, String> {
+        let message = match root {
+            PARAMETERS => &self.parameters,
+            _ => &self.requirements,
+        };
+        list(&self.pool, message, root, path)
+    }
 }
 
 /// The figure that `path` reads of `message`, which `root` names: a
@@ -190,6 +200,9 @@ pub struct Crossing {
     pub at: usize,
     pub slice: bool,
     pub keys: Vec<(String, String)>,
+    /// Whether its keys are a list's positions, not a map's keys nor named
+    /// elements' names.
+    pub list: bool,
 }
 
 impl Crossing {
@@ -203,6 +216,48 @@ impl Crossing {
         element.extend_from_slice(&path[after..]);
         element
     }
+}
+
+/// The elements of the list that `path` of `message`, which `root` names,
+/// ends at, read whole, in its order, as a type's repeated quantity
+/// parameter takes it, `plates = r().plates`: each a quantity, or an exact
+/// length, read as `read` reads one element, `r().plates[0]`; or why it
+/// reads none, where the path ends at no such list, a map, a list of numbers
+/// or a range of a list among them, which the checker refuses.
+pub fn list(
+    pool: &DescriptorPool,
+    message: &DynamicMessage,
+    root: &str,
+    path: &[String],
+) -> Result<Vec<Value>, String> {
+    let named = spec_format::shown(
+        &std::iter::once(root.to_string())
+            .chain(path.iter().cloned())
+            .collect::<Vec<_>>(),
+    );
+    let none = || {
+        format!(
+            "{named} is no list of quantities or of exact lengths, which a list parameter takes whole"
+        )
+    };
+    let crossing = match walk(pool, message, root, path)? {
+        Walked::Crossed(crossing, _)
+            if crossing.list && !crossing.slice && crossing.at + 1 == path.len() =>
+        {
+            crossing
+        }
+        _ => return Err(none()),
+    };
+    crossing
+        .keys
+        .iter()
+        .map(
+            |(_, part)| match read(pool, message, root, &crossing.element(path, part))? {
+                (value, false) => Ok(value),
+                (_, true) => Err(none()),
+            },
+        )
+        .collect()
 }
 
 /// The collection that `path` reads across of `message`, which `root`
@@ -303,6 +358,7 @@ fn walk(
                         at,
                         slice: false,
                         keys,
+                        list: false,
                     },
                     named,
                 ));
@@ -360,6 +416,7 @@ fn walk(
                                     (key, part)
                                 })
                                 .collect(),
+                            list: false,
                         },
                         named,
                     ));
@@ -408,7 +465,15 @@ fn walk(
                             (position.to_string(), index_part(index))
                         })
                         .collect();
-                    return Ok(Walked::Crossed(Crossing { at, slice, keys }, named));
+                    return Ok(Walked::Crossed(
+                        Crossing {
+                            at,
+                            slice,
+                            keys,
+                            list: true,
+                        },
+                        named,
+                    ));
                 }
             }
             _ => {
@@ -864,6 +929,7 @@ impl Scope<'_> {
             at: 1,
             slice: false,
             keys,
+            list: false,
         }))
     }
 }
@@ -907,6 +973,43 @@ pub fn evaluated(expression: &Expression, scope: &Scope, file: &str) -> Result<V
             .join("\n")
     })?;
     evaluate(&checked, &values).map_err(|error| placed(file, &error.at, &error.message))
+}
+
+/// The elements of the list that `expression`, of `file`, names whole, a
+/// type's repeated quantity parameter's value, `plates = r().plates`: a
+/// path of `p()` or `r()` alone, read as `list` reads one, which `scope`'s
+/// block's messages hold; or why it names none, at its place in the file.
+pub fn evaluated_list(
+    expression: &Expression,
+    scope: &Scope,
+    file: &str,
+) -> Result<Vec<Value>, String> {
+    let converted = spec_format::tree(expression, false).map_err(|errors| {
+        errors
+            .into_iter()
+            .map(|(at, message)| match at {
+                Some(at) => format!("{file}:{}:{}: {message}", at.line, at.column),
+                None => format!("{file}: {message}"),
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    })?;
+    let at = &converted.tree.at;
+    match &converted.tree.node {
+        quantity::evaluator::Node::Name(path)
+            if path.len() > 1 && (path[0] == PARAMETERS || path[0] == REQUIREMENTS) =>
+        {
+            scope
+                .messages
+                .list(&path[0], &path[1..])
+                .map_err(|why| placed(file, at, &why))
+        }
+        _ => Err(placed(
+            file,
+            at,
+            "a list parameter is a list of expressions, or a list of the block's parameters or requirements whole, as r().plates",
+        )),
+    }
 }
 
 /// `value` in `unit`, converted as `value_in` converts, which `what` names.

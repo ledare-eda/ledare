@@ -2818,13 +2818,15 @@ own map of messages to none, which the run then refused).
 **A type's repeated quantity or number parameter is a list of expressions,
 `samples = [r().max_settling_time]`, each typed in the field's dimension, as a
 repeated role is a list of names, `currents = ["VDD"]`, and a type's singular
-quantity one expression.** The current DAC's CodeTransition reads its error at
-the times that its parameters list, one in its spec and three in its
-characterization (blocks/current_dac/characterize.py), and the mirror bank's
-step reads its settling in two bands. A list of strings is a role's, a list of
-other expressions a repeated quantity's, and a list of both is refused, as a
-list's elements are of one kind; an empty list reads as a role's of none, which
-a repeated quantity takes as none. The model holds it as an argument's
+quantity one expression; a repeated quantity is also a list of the block's
+quantities or exact lengths read whole, `plates = r().plates`.** The current
+DAC's CodeTransition reads its error at the times that its parameters list, one
+in its spec and three in its characterization
+(blocks/current_dac/characterize.py), and the mirror bank's step reads its
+settling in two bands. A list of strings is a role's, a list of other
+expressions a repeated quantity's, and a list of both is refused, as a list's
+elements are of one kind; an empty list reads as a role's of none, which a
+repeated quantity takes as none. The model holds it as an argument's
 `Expressions` (format.proto), which the printer writes as a list; the structure
 refuses one of no expressions, which would print as `[]` and read back as
 `References` of no names, the empty list's one form, so that a model reads back
@@ -2846,14 +2848,51 @@ a parameter that a bench can't set (Python callers set every kind, and a bench
 leaves the field at its default); lists of bools and strings, which no type has
 asked for, and a list of strings is a repeated role's.
 
+A list of the block's read whole is a path of `p()` or `r()` alone, written as
+the argument's one expression, which ends at a list of quantities or of exact
+lengths of the parameters or requirements, through their messages' fields, their
+maps' and named lists' elements by their keys and their lists' by their
+positions, `r().windows["fast"].times`; the type takes every element in its
+order, each as `r().plates[0]` reads it, an exact length in nm. The ADC's DAC
+driver gives its thirteen plates' figures to seven calls, each a list of the
+requirements' plates, which it wrote element by element,
+`[r().plates[0], ..., r().plates[12]]`, thirteen positions written at each call
+that nothing held to the list's length. The model has no form of its own for it:
+the reader can't tell `r().plates` from `r().load` without the schema, and an
+argument's `Expression` given to a repeated quantity is one nowhere else, so the
+checker, which knows the field, reads it as the list (`read_list`,
+`Across::Whole`), and the runner (`evaluated_list`) and the bench's view alike;
+a singular quantity's expression reads one element, as every other expression
+does ("Every expression reads an element of a list or a map of quantities or
+exact lengths ..."). The checker types the list's elements in the field's
+dimension, of length where they are exact lengths, and refuses a figure (a list
+of one is `[r().load]`, so that a one-element list is written as one and nothing
+turns a figure into a list), a map (which has no order of its own that a type's
+positions would read), a range of a list, a list of numbers (an expression reads
+none of their elements yet), any other expression, arithmetic of a list among
+them (an expression is of figures), and a path of another word's, `condition()`
+or a formula, which hold no lists; the runner refuses what the checker does, as
+a file it hasn't checked may hold it, and a list that the file leaves empty is
+none, as `[]` is. The checker reads no file, so the list's length is the type's
+to hold, at run, as it holds a list of expressions'. *Rejected:* a spread,
+`[*r().plates]`, a form of the reader, the model and the printer of its own,
+whose use is to join lists with figures, `[r().first, *r().plates]`, which no
+type has asked for (it is a feature of its own, beside a list read whole); a
+list's arithmetic, element by element, `r().plates * 1.1` (an expression's value
+is one figure, and a list's would be typed and printed apart); the list of a
+formula (a formula is a figure, a table's or a dict's, read where an expression
+reads it).
+
 **Every expression reads an element of a list or a map of quantities or exact
 lengths of the block's parameters or requirements, `r().plates[0]`,
 `r().plates[-1]`, `p().levels["low"]`, wherever it reads `p()` and `r()`, a
 bench's values, a formula and a hook's as a spec's expectation does; one element
 alone, as the list or the map whole, or a range of a list, is refused in every
 expression, an expectation's value of several too, which reads across a
-measure's collections and the layout's coupling alone.** The ADC's DAC driver
-drives an array of thirteen plates, each with its own capacitance, bottom-plate
+measure's collections and the layout's coupling alone, but a type's repeated
+quantity parameter's, which takes a list whole ("A type's repeated quantity or
+number parameter is a list of expressions, ...").** The ADC's DAC driver drives
+an array of thirteen plates, each with its own capacitance, bottom-plate
 parasitic and series resistance, which its bench's fixtures wire plate by plate
 and its children's requirements read from one list each: held as requirements,
 the parent's bench reads each plate's figure from them, where it had restated
@@ -2879,12 +2918,12 @@ quantity crate's `Units` and `Values` of a map by `Vec<String>`; the checker,
 the formulas, the runner and the results view). A measure's map's key stays an
 expectation's, and a bench has no measure. *Rejected:* a field for each plate's
 figure (a block's requirements would be its uses' counts, as a type's parameters
-would be, "A type's repeated quantity parameter is a list of expressions, ...");
-the figures written in the bench (two places, the parent's copy and the list
-that its children read, which nothing holds alike); a computed position,
-`r().plates[k]` of a formula `k` (an index is a table's key, read of an axis
-alone, "A table of cases chosen by an axis of the block's own is a formula,
-...", and a written position is what each element's use states).
+would be, "A type's repeated quantity or number parameter is a list of
+expressions, ..."); the figures written in the bench (two places, the parent's
+copy and the list that its children read, which nothing holds alike); a computed
+position, `r().plates[k]` of a formula `k` (an index is a table's key, read of
+an axis alone, "A table of cases chosen by an axis of the block's own is a
+formula, ...", and a written position is what each element's use states).
 
 **The checker checks a bench and a spec that reads it against the descriptors of
 the block's parameters and requirements and of `ledare.Condition`, against each

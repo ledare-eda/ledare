@@ -173,6 +173,50 @@ fn a_measurement_binds_its_roles_and_names_its_readers() {
 }
 
 #[test]
+fn a_list_of_the_blocks_read_whole_shows_each_element() {
+    let unread =
+        "\"unread\": probe(follower, output = \"out\", source = \"VIN\", start = q(\"10 Hz\"))";
+    assert!(BENCH.contains(unread));
+    let bench = BENCH.replace(
+        unread,
+        &unread.replace("q(\"10 Hz\")", "q(\"10 Hz\"), loads = r().loads"),
+    );
+    let view = made_of_bench(
+        Box::leak(bench.into_boxed_str()),
+        SPEC,
+        None,
+        None,
+        Vec::new(),
+        false,
+        false,
+    )
+    .unwrap_or_else(|errors| panic!("the view: {}", errors.join("\n")));
+    let unread = view
+        .measurements
+        .iter()
+        .find(|m| m.name == "unread")
+        .expect("unread");
+    let loads = unread
+        .arguments
+        .iter()
+        .find(|a| a.name == "loads")
+        .expect("loads");
+    // As it is written, with every element's value, each a name that it
+    // reads.
+    assert_eq!(loads.written, "r().loads");
+    assert_eq!(shown(loads.evaluated.as_option()), "[1 pF, 2 pF]");
+    let names: Vec<&str> = loads
+        .evaluated
+        .as_option()
+        .expect("evaluated")
+        .names
+        .iter()
+        .map(|n| n.path.as_str())
+        .collect();
+    assert_eq!(names, ["r().loads[0]", "r().loads[1]"]);
+}
+
+#[test]
 fn a_fixtures_elements_give_their_values_where_the_files_fix_them() {
     let view = made();
     let follower = &view.fixtures[0];

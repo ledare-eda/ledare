@@ -1278,7 +1278,7 @@ fn every_name_exists_and_reads_a_figure() {
     assert_eq!(
         bench_with("r().load", "r().load_capacitance"),
         [
-            "bench:7:25: r() has no field load_capacitance: its fields are load, min_gain, min_phase_margin, max_offset, max_area and anything"
+            "bench:7:25: r() has no field load_capacitance: its fields are load, min_gain, min_phase_margin, max_offset, max_area, anything, sample_times and windows"
         ]
     );
     assert_eq!(
@@ -2824,6 +2824,69 @@ fn sum_adds_the_figures_of_a_path_across_a_collection_the_layouts_coupling_too()
 }
 
 #[test]
+fn a_repeated_quantity_takes_a_list_of_the_blocks_whole() {
+    let samples = "samples = [q(\"1 ns\"), q(\"2 ns\")]";
+    let with = |new: &str| bench_with(samples, new);
+    // A list of quantities of its dimension, wherever the path reaches it;
+    // a list of exact lengths, of length.
+    for written in [
+        "samples = r().sample_times",
+        "samples = r().windows[\"fast\"].times",
+        "samples = r().sample_times, widths = p().lengths",
+    ] {
+        assert_eq!(with(written), Vec::<String>::new(), "{written}");
+    }
+    for (written, why) in [
+        (
+            "samples = p().steps",
+            "bench:66:64: samples is a list of dimension s, and p().steps is of V",
+        ),
+        (
+            "samples = r().sample_times, widths = r().sample_times",
+            "bench:66:91: widths is a list of dimension m, and r().sample_times is of s",
+        ),
+        (
+            "samples = r().max_offset",
+            "bench:66:64: r().max_offset is one figure, no list: a list parameter takes it as a list of one expression, [r().max_offset]",
+        ),
+        (
+            "samples = r().sample_times[0]",
+            "bench:66:64: r().sample_times[0] is one figure, no list: a list parameter takes it as a list of one expression, [r().sample_times[0]]",
+        ),
+        (
+            "samples = r().sample_times[1:]",
+            "bench:66:64: r().sample_times is a list, which a list parameter takes whole, as r().sample_times, not a range of it",
+        ),
+        (
+            "samples = p().levels",
+            "bench:66:64: p().levels is a map of quantities, which a list parameter doesn't take whole: it takes a list of quantities or of exact lengths whole, as r().plates, or a list of expressions, as [p().levels[\"VDD\"]]",
+        ),
+        (
+            "samples = r().windows",
+            "bench:66:64: r().windows is a map of messages, which a list parameter doesn't take whole: it takes a list of quantities or of exact lengths whole, as r().plates, or a list of expressions, as [r().windows[\"...\"].field]",
+        ),
+        (
+            "samples = r().windows.times",
+            "bench:66:64: r().windows is a map of messages, which a list parameter doesn't take whole: it takes a list of quantities or of exact lengths whole, as r().plates, or a list of expressions, as [r().windows[\"...\"].field]",
+        ),
+        (
+            "samples = r().sample_times * 2",
+            "bench:66:64: samples is a list of quantities of dimension s: write it as a list of expressions, as samples = [q(\"1 s\")], or as a list of the block's whole, as samples = r().samples",
+        ),
+        (
+            "samples = condition().vdd",
+            "bench:66:64: samples is a list of quantities of dimension s: write it as a list of expressions, as samples = [q(\"1 s\")], or as a list of the block's whole, as samples = r().samples",
+        ),
+        (
+            "samples = r().missing",
+            "bench:66:64: r() has no field missing: its fields are load, min_gain, min_phase_margin, max_offset, max_area, anything, sample_times and windows",
+        ),
+    ] {
+        assert_eq!(with(written), [why], "{written}");
+    }
+}
+
+#[test]
 fn a_repeated_quantity_is_a_list_of_expressions() {
     let samples = "samples = [q(\"1 ns\"), q(\"2 ns\")]";
     let with = |new: &str| bench_with(samples, new);
@@ -2835,7 +2898,7 @@ fn a_repeated_quantity_is_a_list_of_expressions() {
         ),
         (
             "samples = q(\"1 ns\")",
-            "bench:66:64: samples is a list of quantities of dimension s: write it as a list of expressions, as samples = [q(\"1 s\")]",
+            "bench:66:64: samples is a list of quantities of dimension s: write it as a list of expressions, as samples = [q(\"1 s\")], or as a list of the block's whole, as samples = r().samples",
         ),
         (
             "samples = [\"VIN\", q(\"1 ns\")]",

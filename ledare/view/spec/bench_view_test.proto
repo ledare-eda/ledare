@@ -20,12 +20,16 @@ message TestRequirements {
   ledare.Quantity load = 1 [(ledare.dimension) = "F"];
   ledare.Quantity min_gain = 2 [(ledare.dimension) = "V/V"];
   double high_per_supply = 3;
+  // A list, which a type's repeated quantity parameter takes whole,
+  // `loads = r().loads`.
+  repeated ledare.Quantity loads = 4 [(ledare.dimension) = "F"];
 }
 
 message ProbeParameters {
   ledare.Net output = 1;
   ledare.Source source = 2;
   ledare.Quantity start = 3 [(ledare.dimension) = "Hz"];
+  repeated ledare.Quantity loads = 4 [(ledare.dimension) = "F"];
 }
 
 message ProbeSpan {
