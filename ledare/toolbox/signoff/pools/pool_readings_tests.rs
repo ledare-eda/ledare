@@ -1353,7 +1353,7 @@ fn grouping_reports_nothing_where_the_pool_fails_to_bind() {
     let words = "prepared measurements belong to another circuit or population";
     for missing in [&["ll"][..], &["tt", "ll"]] {
         let mut given = given(None);
-        given.pdk = gf180_without(missing);
+        given.facts = gf180_without(missing);
         let tech = given.tech().expect("the limits");
         let scratch = Scratch::new("unbound");
         let directory = scratch.0.join("results");
@@ -1614,7 +1614,7 @@ impl Program {
             block: "//t:mirror".to_string(),
             pdk: "gf180mcuD".to_string(),
             descriptor: runfile_path("GF180MCUD_DESCRIPTOR"),
-            simulation: runfile_path("GF180MCUD_SIMULATION"),
+            facts: runfile_path("GF180MCUD_FACTS"),
             circuit: at("circuit.binpb"),
             spec: None,
             parameters: at("parameters.binpb"),
@@ -1661,7 +1661,7 @@ impl Program {
             "--block=//t:mirror".to_string(),
             "--pdk=gf180mcuD".to_string(),
             format!("--descriptor={}", paths.descriptor.display()),
-            format!("--simulation={}", paths.simulation.display()),
+            format!("--facts={}", paths.facts.display()),
             format!("--circuit={}", path("circuit.binpb")),
             format!("--parameters-file={}", path("parameters.binpb")),
             format!("--pool-answers={}", paths.answers.display()),

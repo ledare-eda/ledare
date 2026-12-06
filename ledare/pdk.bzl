@@ -94,9 +94,7 @@ PdkInfo = provider(
         "lvs": "Optional `PdkLayoutToolInfo` (`kind == \"lvs\"`) for layout-versus-schematic verification, or None.",
         "manifest": "Compiled `ledare.PdkManifest` `.binpb` File with `EXEC_PATH` paths for build actions.",
         "matching": "Compiled `ledare.MatchingConfig` `.binpb` File of the matching invariant (`ledare_matching_config`), or None.",
-        "mismatch_models": "Directory File of Ledare's mismatch copy of the PDK's models (from `simulator`), or None.",
         "model_bins": "Compiled `ledare.ModelBins` `.binpb` File, or None.",
-        "models": "Directory File of Ledare's copy of the PDK's models (from `simulator`), or None.",
         "name": "The PDK's short name (`pdk_name`, defaulting to the target's name), held equal to the descriptor's `name` field by a validation action.",
         "pools": "List of `PdkPoolInfo` providers in the order declared on `ledare_pdk.pools`.",
         "root": "The PDK's `PDK_ROOT` marker File, or None.",
@@ -156,8 +154,7 @@ def _write_manifest(
         cell_devices,
         model_bins,
         root,
-        models,
-        mismatch_models,
+        sets,
         layer_properties,
         simulation,
         simulator_facts,
@@ -174,8 +171,6 @@ def _write_manifest(
         ("cell_devices", cell_devices),
         ("model_bins", model_bins),
         ("root", root),
-        ("models_root", models),
-        ("mismatch_models_root", mismatch_models),
         ("layer_properties", layer_properties),
         ("simulation", simulation),
         ("simulator_facts", simulator_facts),
@@ -183,6 +178,13 @@ def _write_manifest(
     ]:
         if file != None:
             lines.append("%s: %s" % (field_name, _textproto_str(path_of(file))))
+    # The simulator's sets of models, in its order, each by its name and
+    # the directory of its models.
+    for found in sets:
+        lines.append("sets {")
+        lines.append("  name: " + _textproto_str(found.name))
+        lines.append("  root: " + _textproto_str(path_of(found.models)))
+        lines.append("}")
     for field_name, entries in [
         ("estimate_read_files", estimate_read_files),
         ("stress_coefficients", stress_coefficients),
@@ -256,8 +258,7 @@ def _ledare_pdk_impl(ctx):
     )
     simulator = ctx.attr.simulator[_PdkSimulatorInfo] if ctx.attr.simulator != None else None
     cell_devices = simulator.cell_devices if simulator != None else None
-    models = simulator.models if simulator != None else None
-    mismatch_models = simulator.mismatch_models if simulator != None else None
+    sets = simulator.sets if simulator != None else []
     simulation = simulator.config if simulator != None else None
     simulator_facts = simulator.facts if simulator != None else None
     spice_card_format = simulator.spice_card_format if simulator != None else None
@@ -355,17 +356,11 @@ def _ledare_pdk_impl(ctx):
         struct(label = _canonical_name(target.label), files = _target_files(target))
         for target in ctx.attr.installed
     ]
-    if simulator != None:
-        if models != None:
-            installed.append(struct(
-                label = _canonical_name(simulator.models_label),
-                files = depset([models]),
-            ))
-        if mismatch_models != None:
-            installed.append(struct(
-                label = _canonical_name(simulator.mismatch_models_label),
-                files = depset([mismatch_models]),
-            ))
+    for found in sets:
+        installed.append(struct(
+            label = _canonical_name(found.models_label),
+            files = depset([found.models]),
+        ))
 
     layer_properties_file = _layer_properties_file(ctx)
 
@@ -439,8 +434,7 @@ def _ledare_pdk_impl(ctx):
         cell_devices,
         ctx.file.model_bins,
         ctx.file.root,
-        models,
-        mismatch_models,
+        sets,
         layer_properties_file,
         simulation,
         simulator_facts,
@@ -458,8 +452,7 @@ def _ledare_pdk_impl(ctx):
         cell_devices,
         ctx.file.model_bins,
         ctx.file.root,
-        models,
-        mismatch_models,
+        sets,
         layer_properties_file,
         simulation,
         simulator_facts,
@@ -498,9 +491,7 @@ def _ledare_pdk_impl(ctx):
             lvs = lvs,
             manifest = manifest,
             matching = matching.config if matching else None,
-            mismatch_models = mismatch_models,
             model_bins = ctx.file.model_bins,
-            models = models,
             name = pdk_name,
             pools = pools,
             root = ctx.file.root,

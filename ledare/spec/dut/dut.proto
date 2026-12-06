@@ -22,10 +22,10 @@ package ledare.dut;
 
 import "ledare/circuit/circuit.proto";
 import "ledare/pdk/pdk.proto";
-import "ledare/pdk/simulation.proto";
 import "ledare/pdk/simulator_facts.proto";
 import "ledare/quantity/quantity.proto";
 import "ledare/sim/compile/compile.proto";
+import "ledare/sim/simulations.proto";
 import "ledare/spec/spec_report.proto";
 
 message BlockUnderTest {
@@ -43,10 +43,12 @@ message BlockUnderTest {
   // decodes by their descriptors.
   bytes parameters = 3;
   bytes requirements = 4;
-  // Ledare's estimates of a mismatch that the PDK's models don't draw, as a
-  // Monte Carlo sample's netlist deals them, of the block's choices, which
-  // every condition of the check carries (`Condition.estimated`).
-  repeated ledare.sim.Estimate estimated = 5;
+  // Was Ledare's estimates of a mismatch as a Monte Carlo sample's netlist
+  // dealt them, in the netlists' unit of length, which step 6 of
+  // proposals/pdk_packages.md gives as the block's choices (`taken`), which
+  // the simulator's compile program converts.
+  reserved 5;
+  reserved "estimated";
   // The coefficients of each MOSFET cell that Ledare's estimates of a
   // finger's stress shift, sorted by cell, against which the runner holds
   // what ngspice read back of each instance (ledare/sim/readback.py), as a
@@ -100,16 +102,22 @@ message BlockUnderTest {
   // (decisions/specs.md, "A spec's expressions read the layout's coupling
   // into a sensitive net, ...").
   map<string, Coupling> coupling = 15;
-  // The PDK's simulator's configuration (ledare/pdk/simulation.proto,
-  // `PdkInfo.simulator.config`), which the descriptor held until step 4 of
-  // proposals/pdk_packages.md, as `pdk` the descriptor: the runner reads
-  // the parameters of an extracted MOSFET's card of it.
-  ledare.Simulation simulation = 16;
+  // Was the PDK's simulator's configuration, which no reader of the block
+  // under test reads since step 6 of proposals/pdk_packages.md: the
+  // simulator's compile program reads it among its own files.
+  reserved 16;
+  reserved "simulation";
   // What Ledare's planning reads of the PDK's simulator
   // (ledare/pdk/simulator_facts.proto, `PdkInfo.simulator.facts`): the
   // runner's report reads the cells whose mismatch its models add, with
   // their coefficients (`record_chosen`).
   ledare.SimulatorFacts facts = 17;
+  // The block's choices of its simulator's estimates of a mismatch, by
+  // their names, in their names' order, in physical units: each estimate of
+  // a mismatch that the check loaded, declined (`estimate_decline`) or with
+  // its own figure (`estimate_override`), which the runner gives every
+  // Monte Carlo sample of the check (`StageSimulations.estimates`).
+  repeated ledare.sim.TakenEstimate taken = 18;
 }
 
 // The capacitance coupled into a net, by each aggressor's net.

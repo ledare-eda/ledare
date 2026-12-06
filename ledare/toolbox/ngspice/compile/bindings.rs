@@ -8,7 +8,6 @@
 
 use std::collections::{HashMap, HashSet};
 
-use buffa::UnknownFieldData;
 use circuit_rust_proto::ledare::{Module, Netlist, Package, Polarity, device, module, port};
 use compile_rust_proto::ledare::sim as compile;
 use index_rust_proto::ledare::sim::{Bindings, Bound, Vectors};
@@ -25,39 +24,22 @@ use vector_rust_proto::ledare::sim::Vector;
 
 use crate::deck_tables::{DeckCard, DeckModel, DeckScope, pdk_cell_classes};
 
-/// Field number of `repeated Kept kept = 6` on `ledare.sim.Simulation`.
-///
-/// Until step 6.6 adds field 6 to `ledare/sim/compile/compile.proto`, the
-/// batch compile program decodes it from buffa's preserved unknown fields so
-/// `compile.proto` and all existing compile actions stay untouched.
-pub const SIMULATION_KEPT_FIELD: u32 = 6;
-
-/// Decodes `repeated Kept kept = 6` from `sim.__buffa_unknown_fields`.
+/// The quantities of devices that `sim` keeps (`Simulation.kept`), in
+/// order.
 ///
 /// # Errors
 ///
-/// Returns an error if `sim` carries any unknown field other than field 6, if
-/// field 6 has a non-length-delimited wire type, or if its bytes fail to
-/// decode as `ledare.sim.Kept`.
+/// Returns an error if `sim` carries a field that `ledare.sim.Simulation`
+/// doesn't have, as one of a later format would be dropped without a word,
+/// such as the reserved `device_currents`.
 pub fn decode_kept(sim: &compile::Simulation) -> Result<Vec<Kept>, String> {
-    let mut kept = Vec::new();
-    for field in sim.__buffa_unknown_fields.iter() {
-        if field.number != SIMULATION_KEPT_FIELD {
-            return Err(format!(
-                "Simulation carries unexpected unknown field {}",
-                field.number
-            ));
-        }
-        let UnknownFieldData::LengthDelimited(bytes) = &field.data else {
-            return Err(format!(
-                "Simulation field {SIMULATION_KEPT_FIELD} (kept) must be length-delimited"
-            ));
-        };
-        let item = build_decode::decode::<Kept>(bytes)
-            .map_err(|err| format!("decode Simulation.kept: {err}"))?;
-        kept.push(item);
+    if let Some(field) = sim.__buffa_unknown_fields.iter().next() {
+        return Err(format!(
+            "Simulation carries unexpected unknown field {}",
+            field.number
+        ));
     }
-    Ok(kept)
+    Ok(sim.kept.clone())
 }
 
 /// Validates every [`Kept`] entry against `fixture` before deck lowering:

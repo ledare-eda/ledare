@@ -27,6 +27,7 @@
 
 use buffa::{EnumValue, MessageField, MessageName};
 use circuit_rust_proto::ledare::Package;
+use kept_rust_proto::ledare::sim::Kept;
 use dc_terminals_rust_proto::ledare::DcTerminalsState;
 use dc_terminals_rust_proto::ledare::dc_terminals_state::{TerminalCurrents, TerminalVolts};
 use preparation_rust_proto::ledare::spec::WorkflowState;
@@ -45,7 +46,7 @@ use signoff_measure::extract::{Analysis, read_currents, read_voltages};
 use signoff_measure::hooks::{HooksSource, condition_proto, conditions_of};
 use signoff_measure::identity::pool_identity::Kind;
 use signoff_measure::transform::{current_probes, held_devices, metered};
-use sim_compile::process::Process;
+use simulator_facts_rust_proto::ledare::SimulatorFacts;
 
 /// What the planner says where its last stage would plan more.
 pub const EXCEEDED: &str =
@@ -122,7 +123,7 @@ pub fn pooled(
     hooks: Option<&dyn HooksSource>,
     dut: &Package,
     conditions: &[Condition],
-    pdk: &Process,
+    facts: &SimulatorFacts,
 ) -> Pooled {
     layout_pool::pooled(
         catalog(hooks, conditions),
@@ -132,7 +133,7 @@ pub fn pooled(
                 start(hooks, dut, entry)?;
             Ok(simulations)
         },
-        pdk,
+        facts,
     )
 }
 
@@ -204,8 +205,8 @@ fn transient(period: &Period) -> compile::Analysis {
 /// The metered copy of `period`'s testbench, of the block under test `dut`
 /// (`metered`), with the annotations of the blocks that it still places,
 /// simulated by the period's transient, on SPARSE (`transient`), at
-/// `condition`, saving every device's currents too where `device_currents`,
-/// as the channels' pool does.
+/// `condition`, keeping each metered MOSFET's static drain current too
+/// where `device_currents` (`kept_channels`), as the channels' pool does.
 pub fn metered_transient(
     period: &Period,
     dut: &Package,
@@ -218,20 +219,54 @@ pub fn metered_transient(
         .as_option()
         .cloned()
         .unwrap_or_default();
+    let copy = metered(&testbench, dut)?;
+    let kept = if device_currents {
+        kept_channels(&copy)
+    } else {
+        Vec::new()
+    };
     Ok(Simulation {
         fixture: compile::Fixture {
-            testbench: MessageField::some(metered(&testbench, dut)?),
+            testbench: MessageField::some(copy),
             annotated: period.fixture.annotated.clone(),
             ..Default::default()
         },
         condition: condition_proto(condition),
         plan: compile::Simulation {
             analyses: vec![transient(period)],
-            device_currents,
+            kept,
             ..Default::default()
         },
+        deals: false,
     })
 }
+
+/// The static drain current of each MOSFET that `metered`'s copy places of
+/// the block, `METERED<k>`, by its name, in its order, which the hot carrier
+/// check reads (`channel_vector` in ledare/signoff/measure/extract.rs).
+pub fn kept_channels(copy: &Package) -> Vec<Kept> {
+    let Some(top) = copy.modules.iter().find(|module| module.name == copy.top) else {
+        return Vec::new();
+    };
+    let Some(circuit_rust_proto::ledare::module::Body::Netlist(netlist)) = &top.body else {
+        return Vec::new();
+    };
+    netlist
+        .devices
+        .iter()
+        .filter(|device| device.name.starts_with("METERED"))
+        .filter(|device| matches!(device.kind, Some(circuit_rust_proto::ledare::device::Kind::Mosfet(_))))
+        .map(|device| Kept {
+            device: vec![device.name.clone()],
+            quantity: CHANNEL_CURRENT.to_string(),
+            ..Default::default()
+        })
+        .collect()
+}
+
+/// The quantity of a MOSFET's static drain current, as a simulation keeps
+/// it (ledare/sim/names, `quantities::CHANNEL_CURRENT`).
+pub const CHANNEL_CURRENT: &str = "channel_current";
 
 /// An operating point of `fixture` at `condition`, with `probes` saved.
 pub fn operating_point(
@@ -250,6 +285,7 @@ pub fn operating_point(
             probes,
             ..Default::default()
         },
+        deals: false,
     }
 }
 
@@ -455,7 +491,7 @@ pub unsafe fn main(argv: &[String]) -> std::process::ExitCode {
                         measured.hooks.as_deref(),
                         &given.circuit,
                         &found,
-                        &given.pdk,
+                        &given.facts,
                     );
                     Ok((Box::new(measured) as Box<dyn Measuring + '_>, catalog))
                 },

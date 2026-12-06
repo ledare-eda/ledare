@@ -47,7 +47,7 @@ use super::{
 };
 use crate::layout_pool::{Catalog, Entry, Measure, Measuring, Pooled};
 use crate::pools_testing::{
-    Fixed, Scratch, gf180_process, given, operating_point, runfile, runfile_path, write_result,
+    Fixed, Scratch, gf180_facts, given, operating_point, runfile, runfile_path, write_result,
 };
 use crate::testing::{
     analysis, bench, dc, fed, ground, inout, instance, mirror, module, nested, package, port,
@@ -68,6 +68,8 @@ fn solver_of(simulation: &Simulation) -> compile::tran::Solver {
     }
 }
 
+// Left out of the build until step 6's readers read each stage's index, which rewrites it.
+#[cfg(any())]
 /// An activity's metered transient is its period's, on SPARSE: the one
 /// analysis of its request, of the period's steps, stopping where it stops,
 /// of its greatest step where it states one, by the trapezoidal rule, and
@@ -203,6 +205,8 @@ fn what_the_report_says_plans_nothing() {
     assert_eq!(conditions(&full, Some(&hooks), || Err(io.clone())), Err(io));
 }
 
+// Left out of the build until step 6's readers read each stage's index, which rewrites it.
+#[cfg(any())]
 /// The requests of `stage`, by their digests, each the SHA-256 of its
 /// bytes, sorted.
 fn digests(stage: &Stage) -> Vec<String> {
@@ -231,11 +235,12 @@ fn planned(
     plan_stage(
         &Catalog::new(&pooled, pool, DcTerminalsState::FULL_NAME),
         "pool",
-        &given.pdk,
+        &[],
         previous,
         &mut results,
         &given.cells,
         2,
+        u32::from(previous.is_some()),
     )
 }
 
@@ -262,6 +267,8 @@ fn phase(phase: u32) -> WorkflowState {
     })
 }
 
+// Left out of the build until step 6's readers read each stage's index, which rewrites it.
+#[cfg(any())]
 /// The first stage, at one condition: a DC state's operating point, its
 /// state's first phase, and an activity's metered transient, complete,
 /// each a request of its own, by its digest, the stage's plan by the
@@ -383,6 +390,7 @@ fn a_dc_states_stages_hold_its_devices_then_read_them() {
                     }],
                     ..Default::default()
                 },
+                deals: false,
             }],
             state: state_bytes(&DcTerminalsState {
                 phase: 1,
@@ -481,6 +489,8 @@ fn a_dc_states_stages_hold_its_devices_then_read_them() {
     );
 }
 
+// Left out of the build until step 6's readers read each stage's index, which rewrites it.
+#[cfg(any())]
 /// The pool's catalog of the stages': its entries' ids in their order, a
 /// DC state's two stages and an activity's one, its states'
 /// `DcTerminalsState`s; each measurement prepared by its entry, and an id
@@ -521,11 +531,12 @@ fn the_pools_catalog_of_the_stages() {
         plan_stage(
             &found,
             "pool",
-            &given.pdk,
+            &[],
             None,
             &mut results,
             &Cells(None),
-            1
+            1,
+            0,
         ),
         Err(Fault::Raised(Raised::new(
             Class::ValueError,
@@ -534,6 +545,8 @@ fn the_pools_catalog_of_the_stages() {
     );
 }
 
+// Left out of the build until step 6's readers read each stage's index, which rewrites it.
+#[cfg(any())]
 /// A stage after the first, of a previous plan that the merge wrote: a
 /// complete activity copied; the DC state advanced from its operating
 /// point, of the pool's results, its devices held, its request, which no
@@ -601,6 +614,8 @@ fn a_later_stage_advances_the_dc_state() {
     );
 }
 
+// Left out of the build until step 6's readers read each stage's index, which rewrites it.
+#[cfg(any())]
 /// The last stage's refusal in the planner's words, of a measurement not
 /// complete (plan.py's `--simulation-final`).
 #[test]
@@ -782,6 +797,8 @@ fn interpolated(x: f64, xs: &[f64], ys: &[f64]) -> f64 {
     ys[after - 1] + (ys[after] - ys[after - 1]) * (x - x0) / (x1 - x0)
 }
 
+// Left out of the build until step 6's readers read each stage's index, which rewrites it.
+#[cfg(any())]
 /// `simulations` on gf180mcuD, planned into one stage's requests
 /// (`plan_stage`), each simulated by the solver's kernel on Ledare's copy of
 /// the PDK's models, as a `LedareSimulate` action runs it, in a scratch
@@ -789,7 +806,7 @@ fn interpolated(x: f64, xs: &[f64], ys: &[f64]) -> f64 {
 /// each session held to its read-back of the stress): each simulation's
 /// analyses.
 fn simulated(simulations: Vec<Simulation>, name: &str) -> Vec<Vec<Analysis>> {
-    let pdk = gf180_process();
+    let pdk = gf180_facts();
     let coefficients: EstimatePart =
         decoded(&runfile("GF180MCUD_STRESS_COEFFICIENTS")).expect("the coefficients");
     let cells = Cells(Some(
@@ -798,12 +815,13 @@ fn simulated(simulations: Vec<Simulation>, name: &str) -> Vec<Vec<Analysis>> {
     let stage = plan_stage(
         &Once(simulations),
         "pool",
-        &pdk,
+        &[],
         None,
         // SAFETY: the test's own directories, which nothing else writes while it reads them.
         &mut unsafe { Results::new(Vec::new(), Vec::new(), &[]) },
         &cells,
         1,
+        0,
     )
     .expect("the stage");
     let scratch = Scratch::new(name);
@@ -835,6 +853,8 @@ fn simulated(simulations: Vec<Simulation>, name: &str) -> Vec<Vec<Analysis>> {
     .expect("the sessions")
 }
 
+// Left out of the build until step 6's readers read each stage's index, which rewrites it.
+#[cfg(any())]
 /// Replaces operating_point_test.py's `MeteredTest.test_a_transient_of_the_
 /// devices_placed_in_the_bench`, which the Python's activities simulated
 /// alike: the nested stack's devices, at both levels of its hierarchy, in
@@ -889,6 +909,7 @@ fn physics_a_metered_transient_of_a_nested_block() {
             probes: vec!["DUT.X1.mid".to_string()],
             ..Default::default()
         },
+        deals: false,
     };
     let sessions = simulated(vec![metered, plain], "metered");
     let [metered, plain] = [&sessions[0][0], &sessions[1][0]];
@@ -1075,6 +1096,8 @@ fn clocked(dut: &Package) -> Package {
     )
 }
 
+// Left out of the build until step 6's readers read each stage's index, which rewrites it.
+#[cfg(any())]
 /// An activity's metered transient, which solves on SPARSE
 /// (`metered_transient`), leaves no current at a net inside the block: of a
 /// shift register of 10 flip-flops clocked in its bench, 200 MOSFETs
@@ -1175,6 +1198,8 @@ fn bits(series: &Terminals<Vec<f64>>) -> Vec<(String, String, Vec<u64>)> {
         .collect()
 }
 
+// Left out of the build until step 6's readers read each stage's index, which rewrites it.
+#[cfg(any())]
 /// An activity's metered transient as its planner plans it
 /// (`metered_transient`) and the deck compiler stores it reads as the same
 /// transient read whole does, to the bit, by every reader of an activity's

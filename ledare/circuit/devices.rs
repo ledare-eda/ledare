@@ -14,7 +14,7 @@
 
 use std::collections::BTreeMap;
 
-use circuit_rust_proto::ledare::{Device, device};
+use circuit_rust_proto::ledare::{Device, Package, device, module};
 
 use crate::{Missing, Unsupported};
 
@@ -258,3 +258,46 @@ pub fn placed(
 #[cfg(test)]
 #[path = "devices_tests.rs"]
 mod tests;
+
+/// Exhaustive check for PDK resistors/capacitors.
+fn cornered_passive(device: &Device) -> bool {
+    match &device.kind {
+        Some(device::Kind::PdkResistor(_) | device::Kind::PdkCapacitor(_)) => true,
+        Some(
+            device::Kind::Mosfet(_)
+            | device::Kind::PdkDiode(_)
+            | device::Kind::IdealResistor(_)
+            | device::Kind::IdealCapacitor(_)
+            | device::Kind::IdealInductor(_)
+            | device::Kind::VoltageSource(_)
+            | device::Kind::CurrentSource(_)
+            | device::Kind::Vcvs(_)
+            | device::Kind::Vccs(_)
+            | device::Kind::Switch(_),
+        )
+        | None => false,
+    }
+}
+
+/// Whether `package` may hold the PDK's resistors or capacitors: any module
+/// of cards, which an extracted block's are, or any `pdk_resistor` or
+/// `pdk_capacitor` device across `package.modules`. A fact of the circuit,
+/// which the ngspice simulator's deck compiler reads to take a package's
+/// passive corner and the layout pools' grouping to find the conditions
+/// whose passive corner changes nothing (proposals/pdk_packages.md, "What
+/// planning reads of the simulator").
+pub fn pdk_passives(package: &Package) -> bool {
+    for module in &package.modules {
+        match &module.body {
+            Some(module::Body::Cards(_)) => return true,
+            Some(module::Body::Netlist(netlist))
+                if netlist.devices.iter().any(cornered_passive) =>
+            {
+                return true;
+            }
+            Some(module::Body::Netlist(_)) | None => {}
+        }
+    }
+    false
+}
+

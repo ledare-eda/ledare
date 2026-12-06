@@ -436,35 +436,45 @@ def root(pdk: Pdk) -> Path:
     return _resolve_manifest_path(manifest, manifest.root, "root").parent
 
 
-def models_root(pdk: Pdk) -> Path:
-    """The directory holding the copy of the PDK's models that simulations
-    include, laid out as `root`: the PDK's model files, with each section
-    of their libraries in a file of its own
-    (ledare/toolbox/ngspice/models/sections.py).
+def model_set(pdk: Pdk, name: str) -> Path:
+    """The directory of the models of the simulator's set `name`
+    (`PdkManifest.sets`), laid out as `root`: the PDK's model files, with
+    each section of their libraries in a file of its own
+    (ledare/toolbox/ngspice/models/sections.py), of a copy of the models
+    that the set's sessions simulate with. Raises ValueError where the
+    PDK's simulator has no such set.
 
     For framework code only: block code must not read files.
     """
     manifest = manifest_of(pdk)
-    return _resolve_manifest_path(
-        manifest,
-        manifest.models_root,
-        "models_root",
-        is_models_dir=True,
+    for found in manifest.sets:
+        if found.name == name:
+            return _resolve_manifest_path(
+                manifest, found.root, f"sets[{name}]", is_models_dir=True
+            )
+    raise ValueError(
+        f"{manifest.name}'s simulator has no set of models {name!r}: its sets "
+        f"are {', '.join(found.name for found in manifest.sets) or 'none'}"
     )
 
 
+def models_root(pdk: Pdk) -> Path:
+    """The directory holding the copy of the PDK's models that the ngspice
+    simulator's ordinary sessions include, its set `ordinary`
+    (`model_set`).
+
+    For framework code only: block code must not read files.
+    """
+    return model_set(pdk, "ordinary")
+
+
 def mismatch_root(pdk: Pdk) -> Path:
-    """The directory holding the copy of the PDK's models that Monte Carlo
-    samples simulate with, laid out as `models_root`: the cells that vary
-    also take their mismatch from each instance
+    """The directory holding the copy of the PDK's models that the ngspice
+    simulator's Monte Carlo samples simulate with, its set `mismatch`
+    (`model_set`), laid out as `models_root`: the cells that vary also take
+    their mismatch from each instance
     (ledare/toolbox/ngspice/models/mismatch_models.py).
 
     For framework code only: block code must not read files.
     """
-    manifest = manifest_of(pdk)
-    return _resolve_manifest_path(
-        manifest,
-        manifest.mismatch_models_root,
-        "mismatch_models_root",
-        is_models_dir=True,
-    )
+    return model_set(pdk, "mismatch")

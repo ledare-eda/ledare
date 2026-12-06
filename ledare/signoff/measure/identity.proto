@@ -32,11 +32,18 @@ message PoolIdentity {
   string block = 2;
   // The PDK's descriptor, `ledare.Pdk`'s bytes, as the planner reads it.
   bytes pdk = 3;
-  // The PDK's simulator's configuration, `ledare.Simulation`'s bytes
-  // (ledare/pdk/simulation.proto), as the planner reads it, by which it
-  // compiles its decks: which the descriptor held until step 4 of
-  // proposals/pdk_packages.md.
-  bytes simulation = 16;
+  // Was the PDK's simulator's configuration, by which the planner compiled
+  // its decks until step 6 of proposals/pdk_packages.md gave the stage's
+  // simulations to the PDK's compile program, whose action binds its own
+  // files: the planner reads what Ledare's planning reads of the simulator
+  // (`facts`).
+  reserved 16;
+  reserved "simulation";
+  // What Ledare's planning reads of the PDK's simulator,
+  // `ledare.SimulatorFacts`' bytes (ledare/pdk/simulator_facts.proto), as
+  // the planner reads it: its corners, its samples of a session and the
+  // cells whose mismatch its models add.
+  optional bytes facts = 17;
   // The circuit that the block's layout action drew, `ledare.Package`'s
   // bytes.
   bytes circuit = 4;
@@ -58,8 +65,14 @@ message PoolIdentity {
   repeated bytes estimates = 9;
   repeated string declined = 10;
   repeated Override overrides = 11;
-  // Of a symmetry pool: the netlist extracted from the layout, its text.
-  optional string extracted = 12;
+  // Was, of a symmetry pool, the netlist extracted from the layout, its
+  // text, which step 6 of proposals/pdk_packages.md binds as its typed
+  // result (`extraction`), as no format of Ledare's holds SPICE text.
+  reserved 12;
+  reserved "extracted";
+  // Of a symmetry pool: the extraction's typed result, `ledare.Extraction`'s
+  // bytes, of which the calibration reads the cards and their sizes.
+  optional bytes extraction = 18;
 
   // Of an electromigration or a channels' pool: the version of how its
   // logical entries are grouped into stored ones (layout_pool.rs's

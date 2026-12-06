@@ -13,6 +13,7 @@ package ledare.sim;
 
 import "ledare/circuit/circuit.proto";
 import "ledare/quantity/quantity.proto";
+import "ledare/sim/kept.proto";
 
 // What a type plans of its instance's fixture, at its call's condition.
 message Simulation {
@@ -23,13 +24,20 @@ message Simulation {
   // Sources of the fixture that this simulation drives otherwise, each
   // source once.
   repeated Drive drives = 3;
-  // Whether the deck saves every BSIM4 device's currents too, as the hot
-  // carrier check asks (signoff/measure/channels_plan.rs) and reads them
-  // (extract.rs's `channels_of`): `.options savecurrents_bsim4`, the line
-  // before the deck's control section. Such a simulation shares no session.
-  // Sign-off's own measurements' (proposals/done/measurement_api.md,
-  // "Sign-off's own measurements"); a spec's calls leave it unset.
-  bool device_currents = 5;
+  // Was whether the deck saved every BSIM4 device's currents too, an
+  // option of ngspice's, which step 6 of proposals/pdk_packages.md replaces
+  // with what the simulation asks by name (`kept`).
+  reserved 5;
+  reserved "device_currents";
+  // The quantities of devices that it keeps at each point of its analyses,
+  // as the hot carrier check asks each metered MOSFET's static drain
+  // current (signoff/measure/channels_plan.rs) and reads it by the vectors
+  // that the compile program binds (`Bindings.kept`). Sign-off's own
+  // measurements' (proposals/done/measurement_api.md, "Sign-off's own
+  // measurements"); a spec's calls keep none. The ngspice simulator saves
+  // them with `.options savecurrents_bsim4` and shares no session of such
+  // a simulation.
+  repeated Kept kept = 6;
 }
 
 message Analysis {

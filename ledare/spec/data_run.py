@@ -124,9 +124,10 @@ class PlannedCalls:
 
     requests: protocol_pb2.Requests
     compile_inputs: protocol_pb2.CompileInputs
-    # The PDK's simulator's configuration, of the block under test, by
-    # which the decoder parses an extracted fixture's cards.
-    simulation: simulation_pb2.Simulation
+    # Was the PDK's simulator's configuration, of the block under test,
+    # which no reader of the calls reads since the block under test stopped
+    # holding it (proposals/pdk_packages.md, step 6).
+    simulation: simulation_pb2.Simulation | None = None
 
 
 def _runner_of(
@@ -172,7 +173,6 @@ def calls(
             planned[name] = PlannedCalls(
                 requests=requests,
                 compile_inputs=protocol_pb2.CompileInputs.FromString(raw_inputs[name]),
-                simulation=block.simulation,
             )
     return planned
 

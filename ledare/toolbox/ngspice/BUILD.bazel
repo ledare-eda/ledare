@@ -50,14 +50,11 @@ alias(
     actual = "//ledare/toolbox/ngspice/solver:kernel",
 )
 
+# The ngspice simulator's compile program, which a pool's round runs once a
+# stage (`LedareCompile`, ledare/spec/simulation.bzl).
 alias(
     name = "compile",
-    actual = "//ledare/toolbox/ngspice/compile:compile_rust",
-)
-
-alias(
-    name = "merge",
-    actual = "//ledare/toolbox/ngspice/merge:preparation_merge",
+    actual = "//ledare/toolbox/ngspice/compile:ngspice_compile",
 )
 
 # The kernel's files and its runfiles', which every solver action's key

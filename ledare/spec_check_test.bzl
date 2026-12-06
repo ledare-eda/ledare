@@ -142,27 +142,36 @@ def _spec_simulations_test_impl(ctx):
     target = analysistest.target_under_test(env)
     actions = all_actions(env)
     plans = [action for action in actions if action.mnemonic == "LedarePlan"]
-    merges = [action for action in actions if action.mnemonic == "LedareMerge"]
+    compiles = [action for action in actions if action.mnemonic == "LedareCompile"]
 
     # A planning round per stage and one more, each one action, from the
-    # block's provider.
+    # block's provider; the PDK's compile program of each round but the
+    # last, which plans nothing.
     asserts.equals(env, ctx.attr.stages + 1, len(plans))
-    asserts.equals(env, ctx.attr.stages + 1, len(merges))
+    asserts.equals(env, ctx.attr.stages, len(compiles))
+    asserts.equals(env, [], [action.mnemonic for action in actions if action.mnemonic == "LedareMerge"])
 
-    # Each stage's results, of its sessions that simulate with the PDK's
-    # models and of those that simulate with the models that deal mismatch.
-    asserts.equals(env, ctx.attr.stages, len(target[SimulationsInfo].results))
-    asserts.equals(env, ctx.attr.stages, len(target[SimulationsInfo].mismatch_results))
-
-    # The last round's planning reads every stage's results, of the sessions
-    # that simulate with either models, by their flags.
+    # Each stage's results of each of the simulator's sets, and its index
+    # and simulations.
     info = target[SimulationsInfo]
+    asserts.equals(env, [ctx.attr.stages] * len(info.results), [len(found.directories) for found in info.results])
+    asserts.true(env, len(info.results) > 0, "%s has a set's results" % target.label)
+    asserts.equals(env, ctx.attr.stages, len(info.compiled))
+    asserts.equals(env, ctx.attr.stages, len(info.simulations))
+
+    # The last round's planning reads every stage's results of every set,
+    # index and simulations, by their flags.
     for plan in plans[-1:]:
         inputs = plan.inputs.to_list()
-        for flag, results in (("--simulation-results", info.results), ("--simulation-mismatch-results", info.mismatch_results)):
-            for result in results:
+        for found in info.results:
+            for result in found.directories:
+                flag = "--simulation-results=" + found.set
                 asserts.true(env, flag + "=" + result.path in plan.argv, "%s's last round plans with %s %s" % (target.label, flag, result.short_path))
                 asserts.true(env, result in inputs, "%s's last round reads %s" % (target.label, result.short_path))
+        for flag, given in (("--simulation-compiled", info.compiled), ("--simulation-simulations", info.simulations)):
+            for found in given:
+                asserts.true(env, flag + "=" + found.path in plan.argv, "%s's last round plans with %s %s" % (target.label, flag, found.short_path))
+                asserts.true(env, found in inputs, "%s's last round reads %s" % (target.label, found.short_path))
 
     for plan in plans:
         for argument in ctx.attr.arguments:
@@ -197,7 +206,7 @@ def _results_arguments(action):
     return [
         argument
         for argument in action.argv
-        if argument.startswith("--results=") or argument.startswith("--mismatch-results=")
+        if argument.startswith("--results=")
     ]
 
 def _results_inputs(action):
@@ -217,8 +226,8 @@ def _answers(env, target, actions):
 
     Each `LedareMeasurementCalls` answers a file of calls that the first
     round's planning, an advance or the extraction wrote: one of the first
-    round's takes no results' directory, no `--results` or
-    `--mismatch-results` and no stamp of a removal of stale results, so
+    round's takes no results' directory, no `--results=<set>=<directory>`
+    and no stamp of a removal of stale results, so
     that its key is as it was; one of an advance's or the extraction's
     takes the very arguments that name the results' directories that the
     action that wrote its calls takes, in their order, those directories,
@@ -317,43 +326,50 @@ def _runner_simulations_test_impl(ctx):
     for flag, path in ctx.attr.data.items():
         _reads(env, target, plan, flag, path)
 
-    # A round per stage and one more, each gathered and merged, and each
-    # stage's results, of its sessions that simulate with the PDK's models
-    # and of those that simulate with the models that deal mismatch.
-    for mnemonic in ("LedarePlan", "LedareMerge"):
-        asserts.equals(env, ctx.attr.stages + 1, len([action for action in actions if action.mnemonic == mnemonic]), "%s's %s actions" % (target.label, mnemonic))
-    asserts.equals(env, ctx.attr.stages, len(info.results))
-    asserts.equals(env, ctx.attr.stages, len(info.mismatch_results))
+    # A round per stage and one more, each gathered, each but the last
+    # compiled by the PDK's compile program, and each stage's results of
+    # each of the simulator's sets.
+    asserts.equals(env, ctx.attr.stages + 1, len([action for action in actions if action.mnemonic == "LedarePlan"]), "%s's LedarePlan actions" % target.label)
+    asserts.equals(env, ctx.attr.stages, len([action for action in actions if action.mnemonic == "LedareCompile"]), "%s's LedareCompile actions" % target.label)
+    asserts.equals(env, [ctx.attr.stages] * len(info.results), [len(found.directories) for found in info.results])
 
     # A search advances between the stages, where the spec measures; where
     # it measures nothing, its planning writes their mark, and no type
     # answers a call or compiles a deck.
     advances = [action for action in actions if action.mnemonic == "LedareRunnerAdvance"]
     asserts.equals(env, ctx.attr.stages if ctx.attr.measures else 0, len(advances), "%s's advances" % target.label)
-    compiles = [action for action in actions if action.mnemonic == "LedareMeasurementCompile"]
+    asserts.equals(env, [], [action.mnemonic for action in actions if action.mnemonic == "LedareMeasurementCompile"])
     if not ctx.attr.measures:
-        asserts.equals(env, [], [action.mnemonic for action in actions if action.mnemonic in ("LedareMeasurementCalls", "LedareMeasurementCompile")])
+        asserts.equals(env, [], [action.mnemonic for action in actions if action.mnemonic == "LedareMeasurementCalls"])
         asserts.equals(env, 1, len([argument for argument in plan.argv if argument.startswith("--checked=")]), "%s's planning writes the mark" % target.label)
     else:
-        asserts.true(env, len(compiles) > 0, "%s compiles its types' plans" % target.label)
         counted = _answers(env, target, actions)
         types = counted["first"]
         asserts.true(env, types > 0, "%s answers its first round's calls" % target.label)
         asserts.equals(env, {"advance": types * ctx.attr.stages, "extraction": types, "first": types}, counted, "%s answers each type's calls of each round and its extractions" % target.label)
-        for action in compiles:
-            asserts.true(env, "--read-back=show" in action.argv, "%s's deck compiler names --read-back=show" % target.label)
-            asserts.equals(env, 1, len([argument for argument in action.argv if argument.startswith("--inputs=")]), "%s's deck compiler takes --inputs" % target.label)
-            asserts.equals(env, 1, len([argument for argument in action.argv if argument.startswith("--plans=")]), "%s's deck compiler takes --plans" % target.label)
-            asserts.equals(env, [], [argument for argument in action.argv if argument.startswith("--requests=")], "%s's deck compiler takes no --requests" % target.label)
-            asserts.equals(env, 1, len([argument for argument in action.argv if argument.startswith("--cell-devices=")]), "%s's deck compiler takes --cell-devices" % target.label)
 
-    # Each call's extraction reads every stage's results, of the sessions
-    # that simulate with either models, by their flags.
+        # Each round's gathering writes the stage's simulations of its
+        # types' plans, which the PDK's compile program compiles.
+        gathers = [action for action in actions if action.mnemonic == "LedarePlan"]
+        for action in gathers:
+            asserts.equals(env, 1, len([argument for argument in action.argv if argument.startswith("--simulation-simulations-out=")]), "%s's gathering writes its stage's simulations" % target.label)
+            asserts.equals(env, [], [argument for argument in action.argv if argument.startswith("--simulation-requests-out=")], "%s's gathering writes no requests" % target.label)
+        for action in [action for action in actions if action.mnemonic == "LedareCompile"]:
+            for flag in ("--descriptor=", "--simulations=", "--compiled=", "--next-state=", "--plots=", "--cell-devices="):
+                asserts.equals(env, 1, len([argument for argument in action.argv if argument.startswith(flag)]), "%s's compile action takes %s" % (target.label, flag))
+
+    # Each call's extraction reads every stage's results of every set, and
+    # each stage's index and simulations, by their flags.
     inputs = extract.inputs.to_list()
-    for flag, results in (("--results", info.results), ("--mismatch-results", info.mismatch_results)):
-        for result in results:
+    for found in info.results:
+        for result in found.directories:
+            flag = "--results=" + found.set
             asserts.true(env, flag + "=" + result.path in extract.argv, "%s extracts with %s %s" % (target.label, flag, result.short_path))
             asserts.true(env, result in inputs, "%s's extraction reads %s" % (target.label, result.short_path))
+    for flag, given in (("--compiled", info.compiled), ("--simulations", info.simulations)):
+        for found in given:
+            asserts.true(env, flag + "=" + found.path in extract.argv, "%s extracts with %s %s" % (target.label, flag, found.short_path))
+            asserts.true(env, found in inputs, "%s's extraction reads %s" % (target.label, found.short_path))
     return analysistest.end(env)
 
 # Tests that `target_under_test`, the pool of a spec check of a spec of

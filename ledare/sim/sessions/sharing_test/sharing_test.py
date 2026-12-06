@@ -3,7 +3,10 @@
 
 """That a session that two pools ask for, at stage 0 and at stage 1, has
 one key where the build maps the solver's paths, and two where it doesn't,
-and is actually reused (equal nonces) when a shared cache is configured.
+and is actually reused (equal nonces) when a shared cache is configured;
+and that a session is keyed by its set's models alone, so that an edit of
+one set's models reruns that set's sessions alone (proposals/pdk_packages.md,
+"The map of model sets").
 
 Its argument is the listing of both pools' results (`sharing_results`),
 each session's protobuf and its plot's file, which the solver's template
@@ -28,8 +31,8 @@ from python.runfiles import Runfiles
 
 
 def _sessions(text: str) -> dict[tuple[str, str], list[str]]:
-    """Each result of the listing, by its pool and its file's name, as its
-    lines."""
+    """Each result of the listing, by its pool and set, `<pool>/<set>`, and
+    its file's name, as its lines."""
     found: dict[tuple[str, str], list[str]] = {}
     lines: list[str] = []
     for line in text.splitlines():
@@ -63,19 +66,39 @@ def _field(lines: list[str], field: str) -> str:
 def check_listing(text: str, *, path_mapped: bool, assert_reuse: bool) -> str:
     """Validate a `sharing_results` listing and return a summary line."""
     sessions = _sessions(text)
-    first = sessions[("first", _name("x"))]
-    second = sessions[("second", _name("x"))]
-    first_other = sessions[("first", _name("xa"))]
-    second_other = sessions[("second", _name("xb"))]
+    first = sessions[("first/ordinary", _name("x"))]
+    second = sessions[("second/ordinary", _name("x"))]
+    first_other = sessions[("first/ordinary", _name("xa"))]
+    second_other = sessions[("second/ordinary", _name("xb"))]
+    dealt = sessions[("first/mismatch", _name("x"))]
     for pool, lines, content in (
-        ("first", first, "x"),
-        ("second", second, "x"),
-        ("first", first_other, "xa"),
-        ("second", second_other, "xb"),
+        ("first/ordinary", first, "x"),
+        ("second/ordinary", second, "x"),
+        ("first/ordinary", first_other, "xa"),
+        ("second/ordinary", second_other, "xb"),
+        ("first/mismatch", dealt, "x"),
     ):
         assert _field(lines, "request") == content, lines
         # The plot's file, declared beside it, of the same spawn.
         assert sessions[(pool, _digest(content) + "/0_0.arrow")] == lines, pool
+
+    # Each set's sessions are keyed by its own models alone: "x" of the
+    # mismatch set is another session than "x" of the ordinary set, and an
+    # edit of one set's models changes no key of the other's.
+    def _models(lines: list[str]) -> set[str]:
+        return {
+            line.rsplit("/", 1)[-1]
+            for line in lines
+            if line.startswith("input: ") and line.endswith("models.txt")
+        }
+
+    for lines in (first, second, first_other, second_other):
+        assert _models(lines) == {"models.txt"}, _key(lines)
+    assert _models(dealt) == {"mismatch_models.txt"}, _key(dealt)
+    assert _key(first) != _key(dealt), "the sets' sessions of x share a key"
+    assert _field(first, "nonce") != _field(dealt, "nonce"), (
+        "the sets' sessions of x ran once"
+    )
 
     # Distinct requests must execute independently and produce distinct nonces,
     # so equal nonces between `first` and `second` prove real cache reuse.
@@ -90,10 +113,10 @@ def check_listing(text: str, *, path_mapped: bool, assert_reuse: bool) -> str:
     )
 
     solve = "bazel-out/cfg/bin/ledare/sim/sessions/solve/"
-    request = f"--request={solve}requests/{_digest('x')}.binpb"
+    request = f"--request={solve}ordinary_requests/{_digest('x')}.binpb"
     written = [
-        f"--output={solve}results/{_name('x')}",
-        f"--plot={solve}results/{_digest('x')}/0_0.arrow",
+        f"--output={solve}ordinary_results/{_name('x')}",
+        f"--plot={solve}ordinary_results/{_digest('x')}/0_0.arrow",
     ]
     if path_mapped:
         assert request in _field(first, "argv").split(), _field(first, "argv")

@@ -36,15 +36,25 @@ rust_binary(
     deps = ["@crates//:sha2"],
 )
 
-# A pool that asks for "x" at its stage 0, and "xa", ...
+# Two sets of models, as the ngspice simulator's are `ordinary` and
+# `mismatch`, each a file of its own: a session of one set is keyed by its
+# set's models alone, so that an edit of one set's models reruns that set's
+# sessions alone.
+_MODELS = {
+    "ordinary": "models.txt",
+    "mismatch": "mismatch_models.txt",
+}
+
+# A pool that asks for "x" at its stage 0 of each set, and "xa", ...
 sharing_pool(
     name = "first",
     contents = [[
-        "x",
-        "xa",
+        "ordinary:x",
+        "ordinary:xa",
+        "mismatch:x",
     ]],
     kernel = ":stand_in_kernel",
-    models = "models.txt",
+    models = _MODELS,
 )
 
 # ... and one that asks for "x" at its stage 1, after a stage of its own,
@@ -52,14 +62,14 @@ sharing_pool(
 sharing_pool(
     name = "second",
     contents = [
-        ["q"],
+        ["ordinary:q"],
         [
-            "x",
-            "xb",
+            "ordinary:x",
+            "ordinary:xb",
         ],
     ],
     kernel = ":stand_in_kernel",
-    models = "models.txt",
+    models = _MODELS,
 )
 
 sharing_results(

@@ -45,10 +45,13 @@
 //!         --first-inputs=<name>=<compile_inputs>...
 //!         --type=<name>=<description>... --responses=<name>=<path>...
 //!         [--simulation-previous=<plan>] --simulation-plan-out=<plan>
-//!         --simulation-requests-out=<dir> [--simulation-final]
+//!         --simulation-simulations-out=<path> --simulation-stage=<n>
+//!         [--simulation-final]
 //!
-//! writes the round's plan and requests from its calls' responses, as a
-//! Python pool's planning writes them, so that the planning tool
+//! writes the round's plan and its stage's simulations, which the PDK's
+//! compile program compiles, from its calls' responses, the types'
+//! programs' plans, and the first round's compile inputs, as a sign-off
+//! pool's planning writes them, so that the planning tool
 //! (preparation_plan) copies a round whose previous plan is complete
 //! without starting it.
 //!
@@ -89,7 +92,7 @@
 //! its size.
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::ExitCode;
 
 use buffa::Message;
@@ -452,20 +455,24 @@ fn gather_command(flags: &Flags) -> Result<(), Vec<String>> {
             }
         }
     }
+    let stage: u32 = flags
+        .one("--simulation-stage")
+        .map_err(one)?
+        .parse()
+        .map_err(|_| one("--simulation-stage is a stage's number".to_string()))?;
     let round = gathered(
         previous.as_ref(),
         &first,
         &types,
         &responses,
         flags.switch("--simulation-final"),
+        stage,
     )?;
-    let directory = flags.one("--simulation-requests-out").map_err(one)?;
-    std::fs::create_dir_all(directory).map_err(|error| one(format!("{directory}: {error}")))?;
-    for (digest, bytes) in &round.requests {
-        let path = Path::new(directory).join(format!("{digest}.binpb"));
-        std::fs::write(&path, bytes)
-            .map_err(|error| one(format!("{}: {error}", path.display())))?;
-    }
+    write(
+        flags.one("--simulation-simulations-out").map_err(one)?,
+        &round.simulations.encode_to_vec(),
+    )
+    .map_err(one)?;
     write(
         flags.one("--simulation-plan-out").map_err(one)?,
         &encoded("the round's plan", &round.plan).map_err(one)?,
@@ -598,7 +605,8 @@ fn run(arguments: &[String]) -> Result<(), Vec<String>> {
                     "--responses",
                     "--simulation-previous",
                     "--simulation-plan-out",
-                    "--simulation-requests-out",
+                    "--simulation-simulations-out",
+                    "--simulation-stage",
                 ],
                 &["--simulation-final"],
             )
