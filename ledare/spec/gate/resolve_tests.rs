@@ -607,12 +607,18 @@ fn the_pinned_ngspice_saves_no_vector_that_the_resolver_cant_name() {
     let deck = format!(
         "* ledare testbench synthetic\n.include \"{}\"\n\
          .subckt blk a y vdd vss\nXM1 y a vss vss ncell\nMM2 y a vdd vdd pmod w=2u l=1u\n\
-         XR1 y vss rcell\nRload y mid 10k\nRmid mid vss 1k\nCload y vss 1p\nDclamp vss y dmod\n.ends blk\n\
+         XR1 y vss rcell\nRload y mid 10k\nRmid mid vss 1k\nCload y vss 1p\nDclamp vss y dmod\n\
+         ESW#control SW#control 0 a vss 1.0\n\
+         BSW y sw_mid I = v(y,sw_mid) * exp(-27.631021116 + (27.631021116 - 6.907755279) * min(max(0.5 + (v(SW#control) - 0.5) / 0.1, 0), 1) * min(max(0.5 + (v(SW#control) - 0.5) / 0.1, 0), 1) * (3 - 2 * min(max(0.5 + (v(SW#control) - 0.5) / 0.1, 0), 1)))\n\
+         Rsw_mid sw_mid vss 1k\n.ends blk\n\
          XDUT in out vdd 0 blk\nCCL out 0 1p\nRRL out 0 100k\nLL1 out l1 1n\nRL1 l1 0 1k\n\
+         ES1#control S1#control 0 in 0 1.0\n\
+         BS1 out sw_out I = v(out,sw_out) * exp(-27.631021116 + (27.631021116 - 6.907755279) * min(max(0.5 + (v(S1#control) - 0.5) / 0.1, 0), 1) * min(max(0.5 + (v(S1#control) - 0.5) / 0.1, 0), 1) * (3 - 2 * min(max(0.5 + (v(S1#control) - 0.5) / 0.1, 0), 1)))\n\
+         RSW sw_out 0 1k\n\
          EAMP e1 0 in 0 1\nRE1 e1 0 1k\nGGM g1 0 in 0 1m\nRG1 g1 0 1k\n\
          VVDD vdd 0 DC 1.8\nVVIN in 0 DC 0.9 PULSE(0 1.8 1n 1n 1n 5n 10n)\nIIB 0 out DC 1u\n\
          .options savecurrents_bsim4\n.control\nset filetype=ascii\n\
-         save v(in) v(out) v(xDUT.mid) i(VVDD) i(VVIN)\n\
+         save v(in) v(out) v(sw_out) v(xDUT.mid) v(xDUT.sw_mid) i(VVDD) i(VVIN)\n\
          op\nwrite {dir}/op.raw all\ntran 1n 20n\nwrite {dir}/tran.raw all\n.endc\n.end\n",
         directory.join("cells.lib").display(),
         dir = directory.display(),
@@ -675,14 +681,57 @@ fn the_pinned_ngspice_saves_no_vector_that_the_resolver_cant_name() {
         // `LL1` and `RL1` are told apart by their letters alone.
         ("saved_i", &["LL1"][..]),
         ("saved_i", &["RL1"][..]),
+        // Switches (`B`) and VCCS (`G`) save `@...[i]` currents too.
+        ("saved_i", &["S1"][..]),
+        ("saved_i", &["DUT", "SW"][..]),
+        ("saved_i", &["GM"][..]),
     ] {
         assert!(
             found.contains(&identity(quantity, path)),
             "{quantity} {path:?}: {found:?}"
         );
     }
+    // Switch (`B`), its control (`E...#control`), VCVS (`E`), and VCCS (`G`)
+    // resolve as class `other`, with `#control` kept whole by the card rule.
+    for (ngspice_dev, expected_card) in [
+        ("bs1", &["S1"][..]),
+        ("es1#control", &["ES1#control"][..]),
+        ("b.xdut.bsw", &["DUT", "SW"][..]),
+        ("e.xdut.esw#control", &["DUT", "ESW#control"][..]),
+        ("eamp", &["AMP"][..]),
+        ("ggm", &["GM"][..]),
+    ] {
+        assert_eq!(
+            parsed.device(&cells, ngspice_dev).expect(ngspice_dev),
+            Card {
+                card: names(expected_card),
+                piece: String::new(),
+                device_class: "other",
+            }
+        );
+    }
+    // Control node and source current (emitted by ngspice under empty `save`)
+    // resolve cleanly too.
+    assert_eq!(
+        parsed
+            .vector(&cells, Role::Op, "v(s1#control)")
+            .unwrap()
+            .identity,
+        identity("voltage", &["S1#control"])
+    );
+    assert_eq!(
+        parsed
+            .vector(&cells, Role::Op, "i(es1#control)")
+            .unwrap()
+            .identity,
+        identity("current", &["ES1#control"])
+    );
     assert!(
         found.contains(&identity("voltage", &["DUT", "mid"])),
+        "{found:?}"
+    );
+    assert!(
+        found.contains(&identity("voltage", &["DUT", "sw_mid"])),
         "{found:?}"
     );
     assert!(found.contains(&identity("current", &["VDD"])), "{found:?}");

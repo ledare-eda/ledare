@@ -17,7 +17,7 @@ use buffa::{EnumValue, Inline, Message, MessageField, UnknownField, UnknownField
 use circuit_rust_proto::ledare::{
     Cards, Connection, CurrentSource, Device, IdealCapacitor, IdealInductor, IdealResistor,
     Instance, Module, Mosfet, Netlist, Package, PdkCapacitor, PdkDiode, PdkResistor, Polarity,
-    Port, SourceValue, Vccs, Vcvs, VoltageSource, cards, device, module, port,
+    Port, SourceValue, Switch, Vccs, Vcvs, VoltageSource, cards, device, module, port,
 };
 use compile_rust_proto::ledare::sim::{
     Ac, Analysis, Annotated, Condition, Dc, Drive, Estimate, Fixture, Gradient, Noise, Place,
@@ -398,6 +398,182 @@ fn ideal_cap(name: &str, a: &str, b: &str, farads: f64) -> Device {
             farads,
             ..Default::default()
         }))),
+        ..Default::default()
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn switch_dev(
+    name: &str,
+    a: &str,
+    b: &str,
+    cp: &str,
+    cn: &str,
+    on: f64,
+    off: f64,
+    threshold: f64,
+    width: f64,
+) -> Device {
+    Device {
+        name: name.to_string(),
+        kind: Some(device::Kind::Switch(Box::new(Switch {
+            a: a.to_string(),
+            b: b.to_string(),
+            cp: cp.to_string(),
+            cn: cn.to_string(),
+            on,
+            off,
+            threshold,
+            width,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+fn vcvs_dev(name: &str, p: &str, n: &str, cp: &str, cn: &str, gain: f64) -> Device {
+    Device {
+        name: name.to_string(),
+        kind: Some(device::Kind::Vcvs(Box::new(Vcvs {
+            p: p.to_string(),
+            n: n.to_string(),
+            cp: cp.to_string(),
+            cn: cn.to_string(),
+            gain,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+fn vccs_dev(name: &str, p: &str, n: &str, cp: &str, cn: &str, siemens: f64) -> Device {
+    Device {
+        name: name.to_string(),
+        kind: Some(device::Kind::Vccs(Box::new(Vccs {
+            p: p.to_string(),
+            n: n.to_string(),
+            cp: cp.to_string(),
+            cn: cn.to_string(),
+            siemens,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+/// Builds a fixture holding `Device.switch` (`B` + `E#control`), `Vcvs` (`E`),
+/// and `Vccs` (`G`) both at top level and inside `DUT` beside MOSFETs.
+fn switch_controlled_sources_fixture(pdk: RealPdk) -> Fixture {
+    let dut = Module {
+        name: "sw_ctrl_dut".to_string(),
+        kind: EnumValue::Known(module::Kind::MANUFACTURABLE),
+        ports: vec![
+            port_inout("vdd", port::Role::SUPPLY),
+            port_inout("vss", port::Role::GROUND),
+            port_inout("inp", port::Role::SIGNAL),
+            port_inout("ctrl", port::Role::SIGNAL),
+            port_inout("out", port::Role::SIGNAL),
+        ],
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: vec![
+                "vdd".to_string(),
+                "vss".to_string(),
+                "inp".to_string(),
+                "ctrl".to_string(),
+                "out".to_string(),
+                "sw_mid".to_string(),
+                "e_mid".to_string(),
+                "g_mid".to_string(),
+            ],
+            devices: vec![
+                mosfet_dev(
+                    "MP1",
+                    "out",
+                    "inp",
+                    "vdd",
+                    "vdd",
+                    Polarity::PMOS,
+                    pdk.pmos_cell(),
+                    1,
+                ),
+                mosfet_dev(
+                    "MN1",
+                    "out",
+                    "inp",
+                    "vss",
+                    "vss",
+                    Polarity::NMOS,
+                    pdk.nmos_cell(),
+                    1,
+                ),
+                switch_dev("SW1", "out", "sw_mid", "ctrl", "vss", 1e3, 1e12, 0.5, 0.1),
+                ideal_res("RSW_MID", "sw_mid", "vss", 10e3),
+                vcvs_dev("E1", "e_mid", "vss", "sw_mid", "vss", 2.0),
+                ideal_res("RE_MID", "e_mid", "vss", 10e3),
+                vccs_dev("G1", "g_mid", "vss", "e_mid", "vss", 1e-3),
+                ideal_res("RG_MID", "g_mid", "vss", 1e3),
+            ],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+
+    let tb = Module {
+        name: "bench_sw_ctrl_0000".to_string(),
+        kind: EnumValue::Known(module::Kind::TESTBENCH),
+        ports: vec![port_inout("gnd", port::Role::GROUND)],
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: vec![
+                "gnd".to_string(),
+                "vdd".to_string(),
+                "inp".to_string(),
+                "ctrl".to_string(),
+                "out".to_string(),
+                "sw_out".to_string(),
+                "e_out".to_string(),
+                "g_out".to_string(),
+            ],
+            devices: vec![
+                vsource("VDD", "vdd", "gnd", 1.8, 0.0),
+                vsource("VIN", "inp", "gnd", 0.9, 1.0),
+                vsource("VCTRL", "ctrl", "gnd", 1.0, 0.0),
+                switch_dev("S1", "out", "sw_out", "ctrl", "gnd", 1e3, 1e12, 0.5, 0.1),
+                ideal_res("RSW_OUT", "sw_out", "gnd", 10e3),
+                vcvs_dev("EAMP", "e_out", "gnd", "out", "gnd", 1.5),
+                ideal_res("RE_OUT", "e_out", "gnd", 10e3),
+                vccs_dev("GGM", "g_out", "gnd", "inp", "gnd", 1e-3),
+                ideal_res("RG_OUT", "g_out", "gnd", 1e3),
+            ],
+            instances: vec![Instance {
+                name: "DUT".to_string(),
+                module: "sw_ctrl_dut".to_string(),
+                connections: [
+                    ("vdd", "vdd"),
+                    ("vss", "gnd"),
+                    ("inp", "inp"),
+                    ("ctrl", "ctrl"),
+                    ("out", "out"),
+                ]
+                .into_iter()
+                .map(|(k, v)| Connection {
+                    port: k.to_string(),
+                    net: v.to_string(),
+                    ..Default::default()
+                })
+                .collect(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+
+    Fixture {
+        testbench: MessageField::some(Package {
+            top: "bench_sw_ctrl_0000".to_string(),
+            modules: vec![dut, tb],
+            ..Default::default()
+        }),
         ..Default::default()
     }
 }
@@ -1502,6 +1678,35 @@ fn map_netlist_device_cards<'a>(
                 }
             }
             by_dev.insert(dev.name.as_str(), dev_cards);
+        } else if matches!(dev.kind, Some(device::Kind::Switch(_))) {
+            // A switch lowers to two cards: first its auxiliary control VCVS
+            // `E<name>#control`, then its behavioural current source `B<name>`.
+            let ctrl_card = scope.cards.get(cursor).unwrap_or_else(|| {
+                panic!(
+                    "in {}: missing switch control card E{}#control",
+                    module.name, dev.name
+                )
+            });
+            cursor += 1;
+            let expected_ctrl = format!("E{}#control", dev.name);
+            assert!(
+                ctrl_card.name.eq_ignore_ascii_case(&expected_ctrl),
+                "in {}: expected switch control card {expected_ctrl}, found {}",
+                module.name,
+                ctrl_card.name
+            );
+            let sw_card = scope
+                .cards
+                .get(cursor)
+                .unwrap_or_else(|| panic!("in {}: missing switch card {sname}", module.name));
+            cursor += 1;
+            assert!(
+                sw_card.name.eq_ignore_ascii_case(&sname),
+                "in {}: expected switch card {sname}, found {}",
+                module.name,
+                sw_card.name
+            );
+            by_dev.insert(dev.name.as_str(), vec![sw_card]);
         } else {
             let card = scope
                 .cards
@@ -1558,6 +1763,7 @@ fn independent_device_spice_name(dev: &Device, config: &PdkConfig) -> String {
         device::Kind::CurrentSource(_) => "I",
         device::Kind::Vcvs(_) => "E",
         device::Kind::Vccs(_) => "G",
+        device::Kind::Switch(_) => "B",
     };
     format!("{prefix}{}", dev.name)
 }
@@ -5303,7 +5509,8 @@ fn end_to_end_pinned_ngspice_with_ngspice_convert_zero_unmapped_zero_unlisted() 
 
     // Fixture with top-level net `onoise_total`, subcircuit net `DUT.onoise_total`,
     // MOSFET, subcircuit resistor (with behavioral `brb`), primitive diode `D1`,
-    // inductor, and voltage sources!
+    // inductor, voltage/current sources, switches (`B` + `E#control`), VCVS (`E`),
+    // and VCCS (`G`) both at top level and inside `DUT`!
     let dut = Module {
         name: "synth_dut".to_string(),
         kind: EnumValue::Known(module::Kind::MANUFACTURABLE),
@@ -5320,6 +5527,9 @@ fn end_to_end_pinned_ngspice_with_ngspice_convert_zero_unmapped_zero_unlisted() 
                 "inp".to_string(),
                 "onoise_total".to_string(),
                 "out".to_string(),
+                "sw_mid".to_string(),
+                "e_mid".to_string(),
+                "g_mid".to_string(),
             ],
             devices: vec![
                 mosfet_dev(
@@ -5335,6 +5545,12 @@ fn end_to_end_pinned_ngspice_with_ngspice_convert_zero_unmapped_zero_unlisted() 
                 pdk_resistor_dev("R1", "vdd", "onoise_total", "vss", "synth_res"),
                 ideal_res("R2", "onoise_total", "out", 1e3),
                 pdk_diode_dev("D1", "vss", "out", "synth_dmod"),
+                switch_dev("SW1", "out", "sw_mid", "inp", "vss", 1e3, 1e12, 0.5, 0.1),
+                ideal_res("RSW_MID", "sw_mid", "vss", 10e3),
+                vcvs_dev("E1", "e_mid", "vss", "sw_mid", "vss", 2.0),
+                ideal_res("RE_MID", "e_mid", "vss", 10e3),
+                vccs_dev("G1", "g_mid", "vss", "e_mid", "vss", 1e-3),
+                ideal_res("RG_MID", "g_mid", "vss", 1e3),
             ],
             ..Default::default()
         }))),
@@ -5351,6 +5567,7 @@ fn end_to_end_pinned_ngspice_with_ngspice_convert_zero_unmapped_zero_unlisted() 
                 "inp".to_string(),
                 "onoise_total".to_string(),
                 "out".to_string(),
+                "swout".to_string(),
                 "eout".to_string(),
                 "gout".to_string(),
                 "unused_net".to_string(),
@@ -5384,31 +5601,11 @@ fn end_to_end_pinned_ngspice_with_ngspice_convert_zero_unmapped_zero_unlisted() 
                     }))),
                     ..Default::default()
                 },
-                Device {
-                    name: "EAMP".to_string(),
-                    kind: Some(device::Kind::Vcvs(Box::new(Vcvs {
-                        p: "eout".to_string(),
-                        n: "gnd".to_string(),
-                        cp: "inp".to_string(),
-                        cn: "gnd".to_string(),
-                        gain: 1.0,
-                        ..Default::default()
-                    }))),
-                    ..Default::default()
-                },
+                switch_dev("S1", "out", "swout", "inp", "gnd", 1e3, 1e12, 0.5, 0.1),
+                ideal_res("RSW1", "swout", "gnd", 10e3),
+                vcvs_dev("EAMP", "eout", "gnd", "inp", "gnd", 1.0),
                 ideal_res("RE1", "eout", "gnd", 1e3),
-                Device {
-                    name: "GGM".to_string(),
-                    kind: Some(device::Kind::Vccs(Box::new(Vccs {
-                        p: "gout".to_string(),
-                        n: "gnd".to_string(),
-                        cp: "inp".to_string(),
-                        cn: "gnd".to_string(),
-                        siemens: 1e-3,
-                        ..Default::default()
-                    }))),
-                    ..Default::default()
-                },
+                vccs_dev("GGM", "gout", "gnd", "inp", "gnd", 1e-3),
                 ideal_res("RG1", "gout", "gnd", 1e3),
             ],
             instances: vec![Instance {
@@ -5656,8 +5853,31 @@ fn end_to_end_pinned_ngspice_with_ngspice_convert_zero_unmapped_zero_unlisted() 
         ..Default::default()
     };
 
+    // Fixture 3: ground-only testbench with a single switch (`save ` empty so
+    // ngspice writes `v(s1#control)` and `i(es1#control)`).
+    let fix_grounded_switch = Fixture {
+        testbench: MessageField::some(Package {
+            top: "bench_gndsw_0000".to_string(),
+            modules: vec![Module {
+                name: "bench_gndsw_0000".to_string(),
+                kind: EnumValue::Known(module::Kind::TESTBENCH),
+                ports: vec![port_inout("gnd", port::Role::GROUND)],
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    nets: vec!["gnd".to_string()],
+                    devices: vec![switch_dev(
+                        "S1", "gnd", "gnd", "gnd", "gnd", 1e3, 1e12, 0.5, 0.1,
+                    )],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+
     let stage_sims = StageSimulations {
-        fixtures: vec![fix, fix_stressed, fix_no_op],
+        fixtures: vec![fix, fix_stressed, fix_no_op, fix_grounded_switch],
         simulations: vec![
             StageSimulation {
                 invocation: "all_roles".to_string(),
@@ -5688,6 +5908,14 @@ fn end_to_end_pinned_ngspice_with_ngspice_convert_zero_unmapped_zero_unlisted() 
                 position: 0,
                 fixture: 2,
                 condition: MessageField::some(nominal_condition()),
+                simulation: MessageField::some(simple_op.clone()),
+                ..Default::default()
+            },
+            StageSimulation {
+                invocation: "grounded_switch".to_string(),
+                position: 0,
+                fixture: 3,
+                condition: MessageField::some(nominal_condition()),
                 simulation: MessageField::some(simple_op),
                 ..Default::default()
             },
@@ -5696,7 +5924,7 @@ fn end_to_end_pinned_ngspice_with_ngspice_convert_zero_unmapped_zero_unlisted() 
     };
 
     let batch = compile_stage(&synth_config, &stage_sims, 0, None).expect("compile synth");
-    assert_eq!(batch.requests[SET_ORDINARY].len(), 4);
+    assert_eq!(batch.requests[SET_ORDINARY].len(), 5);
 
     let mut synth_gate_cells = GateCells::default();
     for (cell, devs) in &synth_config.cell_devices {
@@ -5724,6 +5952,12 @@ fn end_to_end_pinned_ngspice_with_ngspice_convert_zero_unmapped_zero_unlisted() 
     let mut saw_resistor_piece_listed = false;
     let mut saw_stressed_finger_ok = false;
     let mut saw_unsolved_capture = false;
+    let mut saw_top_switch_saved_i = false;
+    let mut saw_dut_switch_saved_i = false;
+    let mut saw_top_vccs_saved_i = false;
+    let mut saw_dut_vccs_saved_i = false;
+    let mut saw_switch_devices_listed = false;
+    let mut saw_grounded_switch_empty_save = false;
 
     for (session_sha, req_bytes) in &batch.requests[SET_ORDINARY] {
         let req = build_decode::decode::<NgspiceSessionRequest>(req_bytes).expect("decode req");
@@ -5735,6 +5969,7 @@ fn end_to_end_pinned_ngspice_with_ngspice_convert_zero_unmapped_zero_unlisted() 
         let is_no_op = req.deck.contains("bench_noop_");
         let is_stressed = req.deck.contains("bench_stress_");
         let is_all_roles = req.deck.contains("bench_e2e_");
+        let is_grounded_sw = req.deck.contains("bench_gndsw_");
 
         let run_dir = tmp.join(format!("run_{session_sha}"));
         fs::create_dir_all(&run_dir).expect("mkdir run");
@@ -5831,6 +6066,18 @@ fn end_to_end_pinned_ngspice_with_ngspice_convert_zero_unmapped_zero_unlisted() 
                         if v.label == "DUT.M1[channel_current]" {
                             saw_channel_current = true;
                         }
+                        if v.label == "S1[saved_i]" {
+                            saw_top_switch_saved_i = true;
+                        }
+                        if v.label == "DUT.SW1[saved_i]" {
+                            saw_dut_switch_saved_i = true;
+                        }
+                        if v.label == "GGM[saved_i]" {
+                            saw_top_vccs_saved_i = true;
+                        }
+                        if v.label == "DUT.G1[saved_i]" {
+                            saw_dut_vccs_saved_i = true;
+                        }
                         if renamed.role == Role::Op && v.label == "v(onoise_total)" {
                             saw_top_onoise_net = true;
                         }
@@ -5846,6 +6093,13 @@ fn end_to_end_pinned_ngspice_with_ngspice_convert_zero_unmapped_zero_unlisted() 
                         {
                             saw_unsolved_capture = true;
                         }
+                    }
+                    if is_grounded_sw && renamed.role == Role::Op {
+                        let mut labels: Vec<&str> =
+                            renamed.vectors.iter().map(|v| v.label.as_str()).collect();
+                        labels.sort_unstable();
+                        assert_eq!(labels, vec!["i(ES1#control)", "v(S1#control)"]);
+                        saw_grounded_switch_empty_save = true;
                     }
                 }
                 Some(ngspice_output::Kind::LISTING) => {
@@ -5867,6 +6121,32 @@ fn end_to_end_pinned_ngspice_with_ngspice_convert_zero_unmapped_zero_unlisted() 
                         {
                             saw_resistor_piece_listed = true;
                         }
+                        if is_all_roles {
+                            for (card, expected_kind) in [
+                                (&["S1"][..], "ASRC"),
+                                (&["ES1#control"][..], "VCVS"),
+                                (&["DUT", "SW1"][..], "ASRC"),
+                                (&["DUT", "ESW1#control"][..], "VCVS"),
+                                (&["EAMP"][..], "VCVS"),
+                                (&["DUT", "E1"][..], "VCVS"),
+                                (&["GGM"][..], "VCCS"),
+                                (&["DUT", "G1"][..], "VCCS"),
+                            ] {
+                                let dev = devices
+                                    .devices
+                                    .iter()
+                                    .find(|d| d.card == card && d.piece.is_empty())
+                                    .unwrap_or_else(|| {
+                                        panic!(
+                                            "missing listed device {card:?} in {:?}",
+                                            devices.devices
+                                        )
+                                    });
+                                assert_eq!(dev.device_class, "other", "{card:?}");
+                                assert_eq!(dev.kind, expected_kind, "{card:?}");
+                            }
+                            saw_switch_devices_listed = true;
+                        }
                     }
                 }
                 Some(ngspice_output::Kind::READ_BACK) => {
@@ -5877,7 +6157,7 @@ fn end_to_end_pinned_ngspice_with_ngspice_convert_zero_unmapped_zero_unlisted() 
             }
         }
 
-        if is_no_op {
+        if is_no_op || is_grounded_sw {
             continue;
         }
         let borrowed: BTreeMap<String, &str> = read_back_texts
@@ -5912,6 +6192,18 @@ fn end_to_end_pinned_ngspice_with_ngspice_convert_zero_unmapped_zero_unlisted() 
         "must cover all 7 plot roles end-to-end"
     );
     assert!(saw_channel_current, "must rename DUT.M1[channel_current]");
+    assert!(saw_top_switch_saved_i, "must rename S1[saved_i]");
+    assert!(saw_dut_switch_saved_i, "must rename DUT.SW1[saved_i]");
+    assert!(saw_top_vccs_saved_i, "must rename GM[saved_i]");
+    assert!(saw_dut_vccs_saved_i, "must rename DUT.G1[saved_i]");
+    assert!(
+        saw_switch_devices_listed,
+        "must convert ASRC/VCVS/VCCS listings (including #control) with class other"
+    );
+    assert!(
+        saw_grounded_switch_empty_save,
+        "must convert ground-only switch empty-save plot through real ngspice"
+    );
     assert!(saw_top_onoise_net, "must rename top-level onoise_total net");
     assert!(
         saw_bare_onoise_before_noise,
@@ -6840,4 +7132,263 @@ fn deck_tables_refuses_top_level_onoise_with_non_deck_noise_command() {
         "expected wrapped v(onoise_total) after deck.rs noise: {:?}",
         table.vectors
     );
+}
+
+#[test]
+fn equivalence_switch_vcvs_vccs_both_pdks_with_savecurrents_and_bindings() {
+    for pdk in RealPdk::BOTH {
+        let fix = switch_controlled_sources_fixture(pdk);
+        let op_ac_probes = vec![
+            "DUT.sw_mid".to_string(),
+            "DUT.e_mid".to_string(),
+            "DUT.g_mid".to_string(),
+        ];
+        let op_ac_sim = Simulation {
+            analyses: vec![
+                Analysis {
+                    kind: Some(analysis::Kind::Op(Box::default())),
+                    ..Default::default()
+                },
+                Analysis {
+                    kind: Some(analysis::Kind::Ac(Box::new(Ac {
+                        start: qty(1e3, "Hz"),
+                        stop: qty(1e4, "Hz"),
+                        points_per_decade: 2,
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+            ],
+            probes: op_ac_probes.clone(),
+            ..Default::default()
+        };
+        let op_ac_driven = Simulation {
+            drives: vec![Drive {
+                source: "VCTRL".to_string(),
+                value: MessageField::some(SourceValue {
+                    dc: 0.0,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..op_ac_sim.clone()
+        };
+        let tran_sim = Simulation {
+            analyses: vec![Analysis {
+                kind: Some(analysis::Kind::Tran(Box::new(Tran {
+                    step: qty(1e-9, "s"),
+                    stop: qty(5e-9, "s"),
+                    method: EnumValue::Known(tran::Method::TRAPEZOIDAL),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            probes: op_ac_probes,
+            ..Default::default()
+        };
+        let noise_sim = Simulation {
+            analyses: vec![Analysis {
+                kind: Some(analysis::Kind::Noise(Box::new(Noise {
+                    output: "out".to_string(),
+                    source: "VIN".to_string(),
+                    start: qty(1e3, "Hz"),
+                    stop: qty(1e4, "Hz"),
+                    points_per_decade: 2,
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+
+        let snaps = assert_stages_equivalent_via_binaries(
+            pdk,
+            &[StageCase {
+                fixtures: vec![fix.clone()],
+                estimates: Vec::new(),
+                simulations: vec![
+                    SimCase {
+                        invocation: "sw_op_ac_on".to_string(),
+                        position: 0,
+                        fixture: 0,
+                        condition: nominal_condition(),
+                        simulation: op_ac_sim,
+                        kept: Vec::new(),
+                        estimates: Vec::new(),
+                    },
+                    SimCase {
+                        invocation: "sw_op_ac_off".to_string(),
+                        position: 0,
+                        fixture: 0,
+                        condition: nominal_condition(),
+                        simulation: op_ac_driven,
+                        kept: Vec::new(),
+                        estimates: Vec::new(),
+                    },
+                    SimCase {
+                        invocation: "sw_tran_kept".to_string(),
+                        position: 0,
+                        fixture: 0,
+                        condition: nominal_condition(),
+                        simulation: tran_sim.clone(),
+                        kept: vec![Kept {
+                            device: vec!["DUT".to_string(), "MP1".to_string()],
+                            quantity: "channel_current".to_string(),
+                            ..Default::default()
+                        }],
+                        estimates: Vec::new(),
+                    },
+                    SimCase {
+                        invocation: "sw_noise".to_string(),
+                        position: 0,
+                        fixture: 0,
+                        condition: nominal_condition(),
+                        simulation: noise_sim,
+                        kept: Vec::new(),
+                        estimates: Vec::new(),
+                    },
+                ],
+            }],
+        );
+        let snap = &snaps[0];
+
+        // Undriven and driven Op+Ac share one `Bindings` entry and one session.
+        assert_eq!(
+            snap.compiled.simulations[0].bindings,
+            snap.compiled.simulations[1].bindings,
+            "{}: undriven and driven switch/VCVS/VCCS simulations must deduplicate Bindings",
+            pdk.name()
+        );
+        let b_op = &snap.compiled.bindings[snap.compiled.simulations[0].bindings as usize];
+        let src_names: Vec<&[String]> = b_op.sources.iter().map(|b| b.name.as_slice()).collect();
+        assert_eq!(
+            src_names,
+            vec![
+                &["VCTRL".to_string()][..],
+                &["VDD".to_string()][..],
+                &["VIN".to_string()][..],
+            ],
+            "{}: Bindings.sources must contain only voltage sources",
+            pdk.name()
+        );
+        for bound in b_op
+            .nets
+            .iter()
+            .chain(b_op.part_nets.iter())
+            .chain(b_op.parts.iter())
+            .chain(b_op.probes.iter())
+        {
+            assert!(
+                !bound.name.iter().any(|c| c.contains('#'))
+                    && !bound.path.iter().any(|c| c.contains('#')),
+                "{}: Bindings must never expose switch #control: {bound:?}",
+                pdk.name()
+            );
+        }
+        for expected_part in [&["DUT", "SW1"][..], &["DUT", "E1"][..], &["DUT", "G1"][..]] {
+            assert!(
+                b_op.parts
+                    .iter()
+                    .any(|b| b.name == expected_part && b.path == expected_part),
+                "{}: missing part {expected_part:?} in {:?}",
+                pdk.name(),
+                b_op.parts
+            );
+        }
+
+        // Check `savecurrents_bsim4` tables on the `Tran` (`Kept`) session:
+        // `b` and `g` cards emit `saved_i`, `e` cards emit none, and every
+        // switch (`B`, `E#control`), VCVS (`E`), and VCCS (`G`) is listed as
+        // class `other`.
+        let tran_member = &snap.compiled.members[snap.compiled.simulations[2].member as usize];
+        let tran_req = &snap.requests[SET_ORDINARY][&tran_member.session];
+        let tran_out = tran_req
+            .outputs
+            .iter()
+            .find(|o| o.role == "tran")
+            .expect("tran output");
+        let tran_table = &tran_req.tables[tran_out.table as usize];
+        for (ngspice_vec, expected_path) in [
+            ("i(@bs1[i])", &["S1"][..]),
+            ("i(@b.xdut.bsw1[i])", &["DUT", "SW1"][..]),
+            ("i(@gggm[i])", &["GGM"][..]),
+            ("i(@g.xdut.gg1[i])", &["DUT", "G1"][..]),
+        ] {
+            let named = tran_table
+                .vectors
+                .iter()
+                .find(|n| n.ngspice == ngspice_vec)
+                .unwrap_or_else(|| {
+                    panic!(
+                        "{}: missing savecurrents vector {ngspice_vec} in tran table",
+                        pdk.name()
+                    )
+                });
+            let v = named.vector.as_option().expect("vector");
+            assert_eq!(v.quantity, "saved_i");
+            assert_eq!(v.path, expected_path);
+            assert_eq!(v.kind, "current");
+        }
+        assert!(
+            !tran_table
+                .vectors
+                .iter()
+                .any(|n| n.ngspice.starts_with("i(@e")),
+            "{}: VCVS cards must not emit savecurrents vectors",
+            pdk.name()
+        );
+        for (ngspice_dev, expected_card) in [
+            ("bs1", &["S1"][..]),
+            ("es1#control", &["ES1#control"][..]),
+            ("b.xdut.bsw1", &["DUT", "SW1"][..]),
+            ("e.xdut.esw1#control", &["DUT", "ESW1#control"][..]),
+            ("eeamp", &["EAMP"][..]),
+            ("e.xdut.ee1", &["DUT", "E1"][..]),
+            ("gggm", &["GGM"][..]),
+            ("g.xdut.gg1", &["DUT", "G1"][..]),
+        ] {
+            let listed = tran_req
+                .devices
+                .iter()
+                .find(|d| d.ngspice == ngspice_dev)
+                .unwrap_or_else(|| panic!("{}: missing listed device {ngspice_dev}", pdk.name()));
+            assert_eq!(listed.card, expected_card);
+            assert!(listed.piece.is_empty());
+            assert_eq!(listed.device_class, "other");
+        }
+
+        // `Kept` targeting a switch, VCVS, or VCCS must be refused (exit 1).
+        let config = pdk.load_config();
+        for bad_leaf in ["SW1", "E1", "G1"] {
+            let mut bad_sim = tran_sim.clone();
+            attach_kept(
+                &mut bad_sim,
+                &[Kept {
+                    device: vec!["DUT".to_string(), bad_leaf.to_string()],
+                    quantity: "channel_current".to_string(),
+                    ..Default::default()
+                }],
+            );
+            let err = compile_stage(
+                &config,
+                &StageSimulations {
+                    fixtures: vec![fix.clone()],
+                    simulations: vec![StageSimulation {
+                        invocation: format!("bad_kept_{bad_leaf}"),
+                        position: 0,
+                        fixture: 0,
+                        condition: MessageField::some(nominal_condition()),
+                        simulation: MessageField::some(bad_sim),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                0,
+                None,
+            )
+            .expect_err("Kept on non-MOSFET switch/VCVS/VCCS must fail");
+            assert_eq!(err.exit_code(), 1, "{err}");
+            assert!(err.to_string().contains("not a MOSFET"), "{err}");
+        }
+    }
 }
