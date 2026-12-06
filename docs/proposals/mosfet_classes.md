@@ -10,11 +10,13 @@ project's feature request (an ADC whose sampler's bootstrapped switch wanted
 gf180mcuD's 6 V devices and found that no layout can draw them) and from the
 user's aim that Ledare support more device types, of which this is the first.
 The user decided its four open points on 2026-12-06
-([The user's decisions](#the-users-decisions)). Revised the same day after an
-independent review, which found that frames side by side are not placed by the
-seam table, that the foundry deck selects a rule's column differently from rule
-to rule, and that a band must hold through the lowering's solve and `finish`'s
-growth.
+([The user's decisions](#the-users-decisions)). Revised twice the same day after
+independent reviews. The first found that frames side by side are not placed by
+the seam table, that the foundry deck selects a rule's column differently from
+rule to rule, and that a band must hold through the lowering's solve and
+`finish`'s growth. The second found that a band's edge needs more than one row
+to hold it, that an entry must not admit a class before its drawing exists, and
+that a marker's space to what stands outside it is not a pair rule.
 
 ## Summary
 
@@ -36,9 +38,9 @@ data:
   lookups in the layout code stay as they are. The code that relates two classes
   (frames side by side, cells at a seam) takes the larger figure of the two
   views, and `finish`'s passes take the view of the marker over a shape.
-- **A band of the marker over a run of rows**, drawn where the rows' wells and
-  implants are drawn today, by the same code, and checked on the finished
-  shapes.
+- **A band of the marker over a run of rows**, assembled with the frame's wells,
+  implants and rings, held around its contents by the lowering's solve, and
+  checked on the finished shapes.
 - **gf180mcuD's `thick_oxide` first:** the Dualgate layer and the design
   manual's 5 V/6 V figures. The first drawing step takes frames whose transistor
   rows are all of one class; a block mixes classes with frames side by side.
@@ -172,13 +174,34 @@ Two mechanisms, which read the rules differently:
   `rows/facing.rs`. Native placement's `clearance`, its `checked_apart` when a
   frame is placed again after a solve, and the lowering's `frames_apart`
   (`routing/lowering/passes/row_places.rs`) all go through it. It takes the
-  space between two layers from `spacing::layer_space`, a layer's own space or
-  the pair rule either way, read from the one `Tech`, and each shape's own
-  obstacle space. It does not read the seam table.
+  least space between two layers from `spacing::layer_space`, a layer's own
+  space or the pair rule either way, read from the one `Tech`, and each shape's
+  own obstacle space. It does not read the seam table, and between two layers it
+  reads the least figure, not the relaxed one. The lowering has a guard of its
+  own before it, `within_reach` in the same file, which reads `layer_space` from
+  the same `Tech`. The frame that the lowering reads (`rows/placed.proto`,
+  `Frame`) holds its shapes and no class.
 - **Cells at a seam** (a row of cells, a parent's child cells) are kept apart by
   the seam table (`rows/seams.rs`, `space`): the largest space that any rule
   asks between two layers, with the `seam_spaces` entries whose `when` names a
   layer that either side draws.
+
+A pair rule of `LayoutRules.rules` holds between any two shapes of a cell,
+wherever they stand; the seam spaces are the ones scoped to a seam
+([pdks_and_tools.md](../internal/decisions/pdks_and_tools.md)).
+
+### How an edge follows its row
+
+Every shape that no row owns (an implant, a well, a guard ring's tap) has a
+bottom and a top edge, each one row and a constant: the row that sets it
+(`stacking::Setter`: a placed row, or a ring's bottom or top tap row) and where
+the edge stands from that row. The lowering moves rows, and places each such
+shape again from its two edges. A well around a ring around a ring is grown
+outwards to the wells' least width, and has setters of its own
+(`Setter::Second`). `stacking::edged` runs before native placement adds a ring's
+tap shapes, whose edges it records afterwards (`rows/native.rs`). So an edge
+that must bound several shapes cannot be read off one of them as first placed:
+the shapes that it bounds may follow other rows.
 
 ### What gf180mcuD asks of a 6 V device
 
@@ -230,10 +253,15 @@ shape. Read from the pinned deck's rule files (`comp.rb`, `poly2.rb`,
 `nwell.rb`, `dualgate.rb`) during this proposal and its review, and not yet from
 a run:
 
-- **COMP's rules** (DF.1a, DF.3a and the others) take COMP that overlaps
+- **COMP's own rules** (DF.1a, DF.2a, DF.3a, DF.6) take COMP that overlaps
   Dualgate as 6 V and COMP that touches neither Dualgate nor V5_XTOR as 3.3 V.
   DF.3a's two checks each measure within one column, so no DF rule measures from
   a 3.3 V COMP to a 6 V one. DV.6 and DV.3 together keep them 0.48 apart.
+- **The rules between a well and COMP** select otherwise. DF.4c takes the PCOMP
+  in an n-well that overlaps Dualgate, so it selects by the well. DF.16 and
+  DF.17 take, in each column, COMP of that column against an n-well of that
+  column, so between a 6 V diffusion and a 3.3 V well, or the other way round,
+  neither column measures.
 - **PL.5a and PL.5b** select by the poly: poly that overlaps Dualgate keeps 0.30
   from any COMP, and poly that touches no Dualgate keeps 0.10 from any COMP, a 6
   V one too.
@@ -299,18 +327,34 @@ layer which the descriptor's layout draws.
 those also name a feature that stays absent (ESD_MK, LDMOS, DNWELL), and 31 name
 Dualgate alone. The other two (14.3.4 items 1 and 2) name it as a class,
 `classes: "Dualgate"`, which the test checks against the drawable classes, not
-the layers, so drawing the layer would leave them standing and stale.
+the layers, so drawing the layer would leave them standing and stale. The 31 are
+not all of one kind: among them are cases of the high-voltage ESD appendix
+(HVNESD.2, HVPESD.2), which ask for more than a band. And the test holds only
+that a `has_check` names a check that exists, not that the check covers the
+case.
 
 `drawable_classes` counts every device class of the descriptor as drawable,
 `thick_oxide` and its cells among them, though rows refuse it.
 
-### What a lowering's request holds
+### What holds the descriptor
 
-The lowering's request serializes the whole descriptor
-(`ledare/layout/draw/lowering_request.rs`), so any change to a descriptor
-changes the bytes of every request made from it. A drawing's golden hashes the
-drawn cells and their description (`ledare/layout/golden/golden.rs`), not the
-request.
+A change to a descriptor reaches more than the drawing:
+
+- The rows' placement request and the lowering's request each hold the whole
+  descriptor (`ledare/layout/rows/messages.rs`,
+  `ledare/layout/draw/lowering_request.rs`), so their bytes change with it. A
+  drawing's golden hashes the drawn cells and their description
+  (`ledare/layout/golden/golden.rs`), not a request.
+- Extraction, LVS and the sign-off reports' actions take the descriptor as an
+  input (`ledare/layout/layout.bzl`, `ledare/signoff_reports.bzl`), so they run
+  again on an unchanged GDS.
+- A block under test holds the descriptor, before and after layout
+  (`ledare/spec/dut/dut.py`), so a spec's planning and its measurements'
+  compilation run again, with the sign-off pools' planners and readings. The
+  symmetry calibration's identity hashes the descriptor
+  (`ledare/signoff/measure/symmetry_plan.rs`). The ngspice solver takes the
+  compiled session and the models, so its results can still come from the cache
+  where those are byte-identical.
 
 ### The supply is the core class's
 
@@ -351,16 +395,27 @@ message MosClassLayout {
 }
 
 // A layer of LayoutRules.layers drawn over a class's rows. Its least
-// width and space are its Layer's, and its space to shapes outside it
-// a Rule's, as any layer's.
+// width and its space to another shape of its own layer are its Layer's.
 message ClassMarker {
   string layer = 1;
   // How far it reaches past the diffusion and the well taps under it,
   // and past their poly.
   int64 diffusion_enclosure_nm = 2;
   int64 poly_enclosure_nm = 3;
-  // The foundry rules that ask these.
-  repeated string rules = 4;
+  // The least space from the marker to a shape that stands outside it,
+  // by the shape's layer. Not a pair rule of LayoutRules.rules, which
+  // holds between any two shapes of a cell, the marker's own contents
+  // among them.
+  repeated MarkerSpace outside = 4;
+  // The foundry rules that ask the enclosures.
+  repeated string rules = 5;
+}
+
+message MarkerSpace {
+  string layer = 1;
+  int64 space_nm = 2;
+  // The foundry rule that asks it; empty where the figure is Ledare's.
+  string rule = 3;
 }
 
 message ClassLayer {
@@ -375,24 +430,23 @@ A descriptor with no entry draws `core` as it does today. No shipped descriptor
 changes until gf180mcuD's entry lands, and a PDK package outside this repository
 needs no change at all.
 
-gf180mcuD then gets a `dualgate` layer (55/0, DV.5's width and DV.2's space),
-the spaces from it to shapes outside it, and the entry:
+gf180mcuD then gets a `dualgate` layer (55/0, DV.5's width and DV.2's space) and
+the entry:
 
 ```textproto
-# DV.3. To poly and to n-wells outside it no rule gives a figure: one
-# that touches the band is the band's to the deck (DV.8, PL.9, NW.2).
-# Ledare keeps both DV.3's figure from it, a choice of Ledare's.
-rules { layer: "dualgate" other: "diff" space_nm: 240 }
-rules { layer: "dualgate" other: "tap" space_nm: 240 }
-rules { layer: "dualgate" other: "poly" space_nm: 240 }
-rules { layer: "dualgate" other: "nwell" space_nm: 240 }
-
 mos_classes {
   device_class: "thick_oxide"
   markers {
     layer: "dualgate"
     diffusion_enclosure_nm: 240  # DV.6
     poly_enclosure_nm: 400       # DV.8
+    outside { layer: "diff" space_nm: 240 rule: "DV.3" }
+    outside { layer: "tap" space_nm: 240 rule: "DV.3" }
+    # No rule gives a space to poly or to an n-well outside the marker:
+    # one that touches it is the marker's own to the deck (DV.8, PL.9,
+    # NW.2). Ledare keeps both DV.3's figure from it, a choice of its own.
+    outside { layer: "poly" space_nm: 240 }
+    outside { layer: "nwell" space_nm: 240 }
     rules: [ "DV.6", "DV.7", "DV.8", "PL.9" ]
   }
   layers { name: "diff" min_width_nm: 300 min_space_nm: 360 }   # DF.1a, DF.3a
@@ -411,14 +465,27 @@ mos_classes {
 }
 ```
 
+A marker's space to what stands outside it has one reader,
+`Tech::marker_space(marker, layer)`, which frame placement, the seam table and
+`finish` share ([below](#between-frames-and-between-cells)). The marker's
+enclosures of what stands inside it are read apart from it, by the band's
+assembly and `finish`'s check. No code path then holds a band's own contents to
+an outside space.
+
 The descriptor's test holds an entry to the DRC package's ledger, figure by
 figure, as `rows/seams_tests.rs` holds the seam spaces: an entry's layer and
 pair must exist in `LayoutRules`, a figure must be no less than the one it
 replaces, and each must be the ledger's 6 V figure of the rule that the base
-figure cites. It also holds the other way: every rule of the ledger with a 6 V
-figure that differs is either in the entry or in the test's list of rules that
-no frame of this proposal meets ([Scope](#scope)), so that a figure cannot be
-left out by oversight.
+figure cites. It also holds the other way, so that a figure cannot be left out
+by oversight. Every rule of the ledger with a 6 V figure that differs is in
+exactly one of three lists:
+
+- **in the entry**, as above;
+- **held elsewhere**, with what holds it, which the test checks: PL.2 and DF.2a
+  by the class's least length and finger width; DF.13, DF.14, LU.3 and LU.4 by
+  the class's tap distance; DF.6 and PL.3b by the rows' regions, whose
+  `source_drain` lengths the test holds to be no less than the two figures;
+- **met by no frame of this proposal** ([Scope](#scope)).
 
 `MosRules` and `source_drain` stay the PDK's. gf180mcuD's have one column. A PDK
 whose class changes them adds the field then.
@@ -447,7 +514,7 @@ Which code takes which view:
 | The rows' taps, rings and tap rails (`rows/taps.rs`, `rows/rings.rs`) | The frame's class; the tap distance already takes it |
 | Stacking within a frame (`rows/stacking.rs`) | The frame's class |
 | The placed rows' checks of unmarked sharing, which read the poly's width and its space to diffusion (`draw/check_placed_rows.rs`, `draw/finishing_techniques.rs`) | The class of the row checked |
-| Frames side by side (`rows/facing.rs`) | The larger figure of the two frames' views |
+| Frames side by side: `rows/facing.rs` and the lowering's `within_reach` | The larger least figure of the two frames' views, by one lookup that both call |
 | Cells at a seam (`rows/seams.rs`) | The larger figure of the base view and of each class whose marker either side draws |
 | `finish`'s passes that draw or test a shape on a layer that a class changes (`relaxed_caps.rs` and `relaxed_fill.rs`, through `poly_blocked`) | The class whose band covers the shape, and for two shapes the larger figure |
 | The metals, the cuts and the routing | Any: no class changes their figures |
@@ -472,27 +539,43 @@ A transistor row's devices are of one class; its dummies copy it, as now. A row
 of two classes is refused. `mos::Row` gains its class, whose default, empty, is
 `core`, so that every stored row reads as it did.
 
-Where the wells and implants are drawn (`stacking::edged`), each run of rows of
-a class with markers gets one rectangle of each marker. The band covers
-everything that the run draws on a layer that the class changes:
+Each run of rows of a class with markers gets one rectangle of each marker, its
+band. Native placement assembles it after the frame's wells, implants and rings,
+from the assembled shapes and their edge records, as it records a ring's taps
+today, since `stacking::edged` runs before a ring's tap shapes exist. The band's
+**contributors** are everything that the run draws on a layer that the class
+changes, each with what the band must reach past it:
 
-- its diffusion, with butted taps (`Row::extent`), and its taps, grown by the
-  marker's diffusion enclosure;
-- its poly, grown by the poly enclosure **and by what `finish` may add**: the
-  relaxed end cap's growth beyond PL.4's least, so that a gate's free end grown
-  by G13 still has DV.8's 0.4 µm;
-- its wells as drawn, a guard ring's columns and its outer well among them.
+- its diffusion, with butted taps (`Row::extent`), and its taps, by the marker's
+  diffusion enclosure;
+- its poly, by the poly enclosure **and by what `finish` may add**: the relaxed
+  end cap's growth beyond PL.4's least, so that a gate's free end that G13
+  lengthens still has DV.8's 0.4 µm;
+- its wells as drawn, a guard ring's columns, a ring's taps and the well around
+  a ring around a ring among them, by nothing more.
 
-Each edge of the band is recorded with the row that sets it, as a well's edges
-are, and is computed from that row's own shapes, not from the extreme of the
-frame as first placed. The band's bottom edge is set by the lowest covered row
-(or the ring's shapes that the same row sets), its top by the highest, and its
-sides by the frame's rows, which move across together. So the lowering's solve
-and the placement after it give the same band, whichever row moves, and the band
-is among the frame's shapes that both read.
+Across, the band reaches past every contributor: a frame's rows move across
+together, so that holds wherever the frame stands.
 
-So nothing of the run straddles the band (DV.7, PL.9), and the band is never
-narrower than its least width.
+Up and down, a band's edge is one row and a constant, as every edge is
+([above](#how-an-edge-follows-its-row)). The bottom edge is set by the frame's
+bottom row and the top edge by its top row, each at the constant that reaches
+past every contributor as first placed. A contributor that follows another row
+could cross that edge when the solve moves the two rows apart. So for each
+contributor whose own edge has another setter, the lowering holds the difference
+between the two rows' places that keeps the contributor inside the band by its
+enclosure, a constraint between two rows of the kind that it holds for the rows'
+gaps. Each holds as first placed, by how the constant was chosen. Placed again
+after the solve, the band is computed from its two edges alone, and the
+placement verifies that it still reaches past every contributor, refusing where
+it does not, as it refuses a frame that a solve left too near another.
+
+This does not rest on a proof that the outer rows' shapes always reach furthest.
+With a ring around a ring, whose well is grown outwards and has setters of its
+own, such a proof would be an argument about each PDK's figures.
+
+So nothing of the run straddles the band (DV.7, PL.9), at any place that the
+solve may give the rows, and the band is never narrower than its least width.
 
 **First, a frame is of one class.** In the first drawing step, every transistor
 row of a frame is of the same class, and the band covers the frame: its
@@ -517,39 +600,48 @@ rows.
 
 ### Between frames, and between cells
 
-**Frames.** `facing::Frame` gains its class. The space between a shape of one
-frame and a shape of another is the larger of the two frames' views'
-`layer_space`, where it is one `Tech`'s today. It is one function, which native
-placement's `clearance`, its `checked_apart` and the lowering's `frames_apart`
-all call, so the first placement, the solve and the placement after it hold the
-same figure. Between two `core` frames both views are the base rules, so every
-existing placement stands.
+**Frames.** `facing::Frame` gains its class, and so does the frame that the
+lowering reads (`placed.proto`'s `Frame`), in a field that a `core` frame leaves
+out, so that every stored frame reads as it did. One lookup gives the least
+space between a shape of one frame and a shape of another, where
+`spacing::layer_space` of one `Tech` gives it today:
+
+- between two layers, the larger of the two frames' views' `layer_space`;
+- between a marker and a shape of the other frame, the marker's space to that
+  shape's layer outside it (`Tech::marker_space`), or the marker's own layer's
+  space to another marker.
+
+Native placement's `clearance`, its `checked_apart`, the lowering's
+`frames_apart` and its guard `within_reach` all call that lookup, so the first
+placement, the guard, the solve and the placement after it hold the same figure.
+Between two `core` frames both views are the base rules and neither has a
+marker, so every existing placement stands.
 
 The band is one of its frame's shapes there, with its edges, as a well is. That
-gives, between a thick-oxide frame and any other:
+gives these least spaces between a thick-oxide frame and any other:
 
-- two bands 0.44 µm apart (DV.2, the layer's space); merging two nearer bands is
-  left for later;
-- the other frame's diffusion and taps 0.24 µm from the band (DV.3), and so 0.48
-  µm from the band's own diffusion;
-- the other frame's poly and wells 0.24 µm from the band, Ledare's choice, which
-  keeps a neighbour's gate or well from touching a band and becoming the band's
-  to the deck;
-- the two frames' wells 1.7 µm apart (NW.2b's 6 V figure, from the thick-oxide
-  view), wherever the band's edge lies between them;
-- thick-oxide poly 0.30 µm from the other frame's diffusion (PL.5), relaxed to
-  0.33.
+| Between | Least | From |
+| -- | -- | -- |
+| Two bands | 0.44 | DV.2, the layer's space; merging two nearer bands is left for later |
+| A band and the other frame's diffusion or tap | 0.24 | DV.3; with DV.6, 0.48 from the band's own diffusion |
+| A band and the other frame's poly or n-well | 0.24 | Ledare's choice, which keeps a neighbour's gate or well from touching a band and becoming the band's to the deck |
+| The two frames' n-wells | 1.7 | NW.2b's 6 V figure, from the thick-oxide view, wherever the band's edge lies between them |
+| An n-well of either frame and the other's diffusion or tap | 0.60, 0.16 | DF.16 and DF.17's 6 V figures, from the thick-oxide view |
 
-Between a core frame's poly and a thick-oxide frame's diffusion the larger view
-asks 0.30 µm where the deck asks 0.10. That is conservative by Ledare's choice,
-and the band's own spaces already keep them further apart.
+Two of these are more than the deck asks, by Ledare's choice. The deck measures
+DF.16 and DF.17 only within a column, and PL.5 from a core gate to a 6 V
+diffusion at 0.10 µm, where the larger view asks 0.30. Neither costs area that
+the band leaves: the band's own spaces already hold a neighbour's poly 0.64 µm
+from thick-oxide poly's nearest diffusion outside it, so PL.5 never sets a gap
+between frames.
 
 **Cells at a seam.** The seam table's `space` already reads the layers that
 either side draws. Where one of them is a class's marker, it takes the larger of
 the base view's figure and that class's view's, through the same aliases by GDS
-layer as today, so that `tap` and `diff`, both COMP, read alike. A child cell
-with a band then stands at a parent's seam like any cell. No `seam_spaces` entry
-is added for it.
+layer as today, so that `tap` and `diff`, both COMP, read alike; and between the
+marker and another layer it takes the marker's space to that layer outside it,
+by the same `Tech::marker_space`. A child cell with a band then stands at a
+parent's seam like any cell. No `seam_spaces` entry is added for it.
 
 The seam table's test against the ledger extends to the 6 V figures where
 `dualgate` is present; today it sets them aside.
@@ -558,18 +650,23 @@ The seam table's test against the ledger extends to the 6 V figures where
 
 `finish` sees flat shapes. Its passes that draw or test a shape on a layer that
 some class changes take the view of the class whose band covers the shape, as
-the table above says, and no pass grows such a shape to within the marker's
-enclosure of a band's edge: the band, drawn in by its enclosures, bounds the
-room that the pass may use.
+the table above says. A band bounds the room that such a pass may use, from both
+sides:
+
+- inside, no pass grows a shape to within the marker's enclosure of the band's
+  edge;
+- outside, no pass grows a shape to within the marker's space to its layer
+  (`Tech::marker_space`), so a core gate's end cap that G13 lengthens towards a
+  band stops 0.24 µm from it, as placement left it.
 
 `finish` gains a check of the finished, merged shapes against each marker, which
-is the decks' own (DV.6 to DV.9, PL.9) said in milliseconds and in the layout's
-words. It tells apart:
+is the decks' own (DV.3, DV.6 to DV.9, PL.9) and Ledare's two spaces, said in
+milliseconds and in the layout's words. It tells apart:
 
 - diffusion or poly inside a band but nearer its edge than the enclosure (DV.6,
   DV.8), which names the shape and the shortfall;
-- diffusion or poly that crosses a band's edge (DV.7, PL.9), and poly or a well
-  outside a band that touches it;
+- diffusion or poly that crosses a band's edge (DV.7, PL.9);
+- a shape outside a band that is nearer it than the marker's space to its layer;
 - a connected n-well that holds a PMOS gate under a marker of a class with
   `own_wells` and a PMOS gate outside it (DV.9).
 
@@ -588,21 +685,25 @@ two, as the rules except it.
 
 ### Sign-off
 
-- **Drawable classes.** `drawable_classes` counts as drawable the MOSFET classes
-  that rows draw, `core` and those with an entry, by the same function that the
-  rows' refusal reads, so the ledger and the rows agree at every step. Both
-  descriptors' `thick_oxide` stop counting as drawable when that lands (step 1);
-  any answer that leaned on it is corrected then.
+- **Drawable classes.** One predicate says which MOSFET classes rows draw, and
+  the rows' refusal and the ledger's `drawable_classes` both read it, so the two
+  agree at every step. In step 1 it is `core` alone, which is what rows draw
+  today: both descriptors' `thick_oxide` stop counting as drawable, and any
+  answer that leaned on it is corrected then. In step 3, when the band and the
+  class's drawing exist, it becomes `core` and the classes with an entry.
 - **The ledger.** The `dualgate` layer and the `thick_oxide` entry land in one
   change (step 4), with their answers:
   - the 83 answers that also rest on another absent layer drop Dualgate from
     their layers, keep their absence by the other, and have their reasons
     reworded;
-  - the 31 that name Dualgate alone are answered again, each in the form that
-    its kind allows: a ledger case by `has_check` (`drc` where the foundry deck
-    holds it, `Layout.finish` for the band's check); a guidance row by
-    `unchecked` or `chip` with why, or by `no_requirement` for a definition such
-    as DV.4;
+  - the 31 that name Dualgate alone are read one by one against what each rule
+    needs. One that a block's thick-oxide frame now meets is answered in the
+    form that its kind allows: a ledger case by `has_check` (`drc` where the
+    foundry deck holds that case, `Layout.finish` for the band's check), and
+    only where the named check does cover the case, which the test cannot tell;
+    a guidance row by `unchecked` or `chip` with why, or by `no_requirement` for
+    a definition such as DV.4. One that still needs something that no block
+    draws (the high-voltage ESD cases) stays absent by that, named;
   - the two that name Dualgate as a class are corrected by hand, as the test
     does not refuse them.
 - **Foundry LVS.** The fixture's inverter takes a device class, where it names
@@ -621,15 +722,28 @@ two, as the rules except it.
 - **The other checks** need no change. The tap rows of a thick-oxide frame stand
   at that class's 15 µm, which the tap planner reads by class today.
 
-### What stays byte-identical
+### What each step reruns
 
-- Steps 1 to 3 change no shipped descriptor. Every lowering request, every
-  drawing and every golden is as before.
-- Step 4 changes gf180mcuD's descriptor. Every gf180mcuD lowering request's
-  bytes change with it, as a request holds the descriptor, and their stored
-  expectations are regenerated in that change, separately from the drawings'
-  goldens, which stay: no existing block's cells or description change. sky130A
-  is untouched.
+- Steps 1 to 3 change no shipped descriptor. Every request, drawing, golden,
+  report and simulation is as before.
+
+- Step 4 changes gf180mcuD's descriptor, which every gf180mcuD block's actions
+  downstream of it read ([above](#what-holds-the-descriptor)). No existing
+  block's cells or description change, so the drawings' goldens stay. What does
+  change or rerun, and is regenerated or measured in that change:
+
+  - the rows' and the lowering's stored requests, and any recorded pool
+    identity, the symmetry calibration's among them;
+  - extraction, LVS and the sign-off reports of every gf180mcuD layout, on
+    unchanged GDS;
+  - every gf180mcuD spec's planning and compilation. Whether its simulations
+    solve again depends on whether the compiled sessions come out
+    byte-identical; the symmetry calibration, whose identity hashes the
+    descriptor, runs again.
+
+  The change reports what reran and that every result and table is the same, as
+  [pdk_packages.md](pdk_packages.md)'s steps do. sky130A is untouched.
+
 - A descriptor without entries, shipped or a downstream project's, draws as it
   does today at every step.
 
@@ -650,70 +764,104 @@ layout drawing as it did.
 
 0. **Docs.** State the limit where a class is chosen, and the coverage row. No
    behaviour changes.
-1. **The entry, the view and the refusal.** `MosClassLayout` in `LayoutRules`;
-   `Tech::of_class`; the rows' refusal by entry, with the PDK in its message;
-   `drawable_classes` by the same function; the descriptor's test of an entry
-   and the inventory test, both against a fixture descriptor with a marked
-   class, as `Tech`'s tests have a toy PDK today. No shipped descriptor changes.
+
+1. **The entry and the view.** `MosClassLayout` in `LayoutRules`;
+   `Tech::of_class` and `Tech::marker_space`; the one predicate of drawable
+   classes, `core` alone, read by the rows' refusal (with the PDK in its
+   message) and by the ledger; the descriptor's test of an entry and the
+   inventory test, both against a fixture descriptor with a marked class, which
+   a test varies in memory as the native rows' tests vary one today. A class
+   with an entry is still refused, a downstream descriptor's too: nothing can
+   draw its marker yet. No shipped descriptor changes.
+
 2. **The deck's readings.** Hand-drawn GDS fixtures in the DRC package's tests,
-   on the pinned foundry deck, for each reading under
-   [What gf180mcuD asks](#what-gf180mcud-asks-of-a-6-v-device): DV.3, DV.6 and
-   DV.8 at their figures and one grid step short; a poly bridge across a band
-   (PL.9); an n-well with a PMOS of each class (DV.9); PL.5 with the poly inside
-   the band and the COMP outside, and the other way round; two wells on one net
-   and on two, one under a band, just below and at each column's figure, with
-   the band's edge at the well's and beyond it. This step can run beside step 1.
-   Where a fixture shows the deck asking more than the design's figure, the
-   design's figure grows before step 3.
-3. **The band and the placement by class,** on the fixture descriptor: the band
-   in `stacking::edged` with its edges, the views in the rows' construction and
-   checks, `facing` and the seam table by views, `finish`'s passes and its
-   check. Unit tests place a marked frame alone, beside a base frame and beside
-   another marked one, by native placement and again after a lowering's solve
-   that moves each row in turn, and hold the band's edges and the frames' spaces
-   to the figures. No shipped descriptor has an entry, so no block can draw one
-   yet.
-4. **gf180mcuD's thick oxide.** The `dualgate` layer, its rules and the
-   `thick_oxide` entry, with the ledger's answers and the requests' regenerated
-   expectations, and a fixture package that draws thick-oxide frames through the
+   on the pinned foundry deck, each asserting the deck's named output:
+
+   - DV.3, DV.6 and DV.8 at their figures and one grid step short;
+   - a poly bridge across a band (PL.9), and an n-well with a PMOS of each class
+     (DV.9);
+   - PL.5 by its selector: poly under a band 0.30 µm and one step nearer to COMP
+     outside it, which cannot be drawn without breaking DV.8 or DV.3, so the
+     fixture expects those outputs beside PL.5's and asserts PL.5's by name; and
+     poly outside a band beside 6 V COMP, held at 0.10;
+   - the wells: the package's existing NW.2 fixtures already straddle each
+     column's figure for two wells of one column; added are one well under a
+     band and one not, on one net and on two, with the band's edge at the well's
+     and beyond it;
+   - DF.16 and DF.17 between a diffusion of one column and a well of the other.
+
+   This step can run beside step 1. Where a fixture shows the deck asking more
+   than the design's figure, the design's figure grows before step 3.
+
+3. **The band and the placement by class,** on the fixture descriptor, whose
+   MOSFETs the tests build from the same varied descriptor: the band's assembly
+   with its edges and the lowering's constraints for its contributors, the views
+   in the rows' construction and checks, the one lookup in `facing`,
+   `within_reach` and the seam table, `finish`'s passes and its check. With them
+   the predicate becomes `core` and the classes with an entry, for the rows and
+   the ledger together. No shipped descriptor has an entry, so no block draws
+   one yet.
+
+4. **gf180mcuD's thick oxide.** The `dualgate` layer and the `thick_oxide`
+   entry, with the ledger's answers and what the descriptor's change regenerates
+   and reruns, and a fixture package that draws thick-oxide frames through the
    three decks, both LVS and extraction ([Acceptance](#acceptance)).
+
 5. **A specimen through its spec.** A small circuit with both classes (a
    thick-oxide transmission gate with core drivers, say) as a framework test
    with a bench and a spec: its spec before and after layout, its whole sign-off
    table. This is the first ngspice run of a thick-oxide device that the survey
    knows of, and the first layout whose voltage, tap distance, device sizes and
    stress lines read `thick_oxide`.
+
 6. **Runs of classes within a frame.** Its own design note first, as above.
 
 ## Acceptance
 
 Compatibility:
 
-- Every layout golden in the tree is unchanged after each step, and every
-  lowering request is byte-identical through step 3.
+- Every layout golden in the tree is unchanged after each step, and every stored
+  request and report is byte-identical through step 3.
 - On sky130A, a `thick_oxide` row is refused with a message that names sky130A
-  and the class that it draws.
+  and the class that it draws. After step 1 a fixture descriptor's class with an
+  entry is refused too; after step 3 it is drawn.
 - A descriptor with no entry draws a `core` block as before (the fixture
   descriptor without its marked class).
 
-The deck's readings (step 2): each fixture listed there fails or passes the
-pinned foundry deck as the design expects, one rule at a time, so that DV.3,
-DV.6, DV.8, PL.9, DV.9, PL.5 in both orientations and NW.2 for both potentials
-are each shown independently.
+The deck's readings (step 2): each fixture listed there gives the named outputs
+that the design expects and no other, so that each rule is shown by itself.
+
+The placement by class (step 3), on the fixture descriptor:
+
+- For each least space of the table under
+  [Between frames](#between-frames-and-between-cells), a pair of frames in which
+  that pair of shapes alone faces, so that it sets the gap: placed with no gap
+  stated, the two stand at exactly that figure, by native placement and again
+  after a lowering's solve. A placement of two whole frames stands at the
+  largest of its pairs' needs, and so shows one figure at most.
+- Two base frames stand where they do today.
+- A marked frame's band holds its contributors at their enclosures after a solve
+  that moves each row in turn, for a plain frame, a frame with a guard ring, and
+  a ring around a ring whose rows the solve moves unevenly. With the lowering's
+  constraints for the contributors left out (the test's override), one of these
+  solves puts a contributor across the band, which shows that the constraints
+  are what holds it.
+- A shape inside a band is held to no outside space: a marked frame's own poly
+  and wells, nearer the band's edge than the outside figures, are placed and
+  pass `finish`.
+- A base frame's gate whose end cap G13 would lengthen to within the marker's
+  space of a neighbouring band is left short of it, and a marked frame's gate
+  beside its band's edge keeps the poly enclosure after its growth.
 
 Drawing on gf180mcuD (step 4), every fixture drawn by the rows with no gap
-stated, so that it stands at the figures:
+stated:
 
 - A thick-oxide frame alone, a thick-oxide frame beside a core frame, and two
   thick-oxide frames side by side pass the foundry deck, the own deck and the
   guidelines deck with no finding accepted, both as first placed and with the
   lowering's solve having placed them.
-- The spaces that the design names are measured in the drawn cells and equal the
-  figures: the band's enclosure of diffusion and of poly, a core diffusion's and
-  a core gate's space from a band, the two frames' wells, two bands.
 - Thick-oxide frames with a stepped shared region, a matched group, a butted tap
-  and a guard ring each pass the three decks, and a gate whose free end cap G13
-  lengthens next to the band's edge keeps DV.8.
+  and a guard ring each pass the three decks.
 - Negative cases, each refused by `finish`'s check and by the foundry deck under
   the same rule, which shows that the two agree: a band moved so that diffusion
   crosses it, and so that its enclosure is one grid step short; a poly bridge
@@ -724,11 +872,13 @@ stated, so that it stands at the figures:
 - A layout large enough for the foundry's fill to put dummy COMP and dummy poly
   beside a band passes the decks after fill, on a mirrored block too.
 - A cell with a band, placed as a child beside a core cell, stands at the seam
-  table's 6 V figures and passes the decks.
+  table's figures and passes the decks.
 - LVS: the thick-oxide inverter matches in both LVS, and Magic and the foundry
   LVS deck each extract `nfet_06v0` and `pfet_06v0` with the schematic's sizes.
   The inverter without its band, and a core inverter under a band, are each
   refused by both.
+- The change lists what it regenerated and reran, with every existing result and
+  table the same.
 
 Sign-off (step 5):
 
@@ -742,9 +892,10 @@ Sign-off (step 5):
 The ledger and the inventory:
 
 - `rules_test` passes with no `absent` answer that rests on Dualgate alone, by
-  layer or by class.
+  layer or by class, but those that name what else they need.
 - The entry's test fails when a rule of the ledger with a differing 6 V figure
-  is in neither the entry nor the listed exclusions.
+  is in none of its three lists, and when a rule held elsewhere is no longer
+  held (a `source_drain` length below DF.6's figure).
 - The inventory test fails when a module outside its list reads a class-changed
   figure.
 
@@ -761,9 +912,11 @@ The ledger and the inventory:
   classes, and the Deferred entry on low-threshold devices, which then waits on
   descriptor data and runs within a frame.
 - `docs/internal/decisions/routing.md`: frames side by side keep the larger of
-  their two views' spaces, in the one function that placement and the lowering
-  share; the seam table's list, which sets aside "Dualgate's MV figures", takes
-  them in where a marker is present.
+  their two views' least spaces and a marker's spaces to what stands outside it,
+  by the one lookup that placement, the lowering's guard and its solve share;
+  the lowering holds a band's contributors inside it; the seam table's list,
+  which sets aside "Dualgate's MV figures", takes them in where a marker is
+  present.
 - [layout_library.md](../internal/decisions/layout_library.md): the relaxed
   figures are of the view's figures; nothing else of them changes.
 - `docs/internal/decisions/signoff.md`: `finish`'s check of shapes against
@@ -785,9 +938,13 @@ The ledger and the inventory:
   rules draws something that only DRC catches. The inventory and the behavioural
   fixtures are the guard, and the override test above shows that DRC does catch
   it.
-- **The band through the solve.** A band whose edge follows the wrong row after
-  a solve is caught only where the rows moved. Step 3's tests move each row in
-  turn for that reason.
+- **The band through the solve.** A band whose edge a contributor crosses after
+  a solve is caught only where the rows moved. The lowering's constraints hold
+  it by construction, `checked_apart` and `finish` check it afterwards, and step
+  3's tests move each row in turn, with the constraints left out as a control.
+- **What step 4 reruns.** Every gf180mcuD block's extraction, LVS, reports and
+  planning run again, and some simulations may. The results must not change; the
+  step's cost is machine time, which it measures and reports.
 - **The ledger's volume.** 116 answers change in one file, in the same change as
   the descriptor. Most are mechanical, and the test names each wrong one but the
   two by class.
@@ -837,9 +994,19 @@ Decided on 2026-12-06, each as the proposal recommended:
   side do not read the seam table, and a list of entries can leave a figure out;
   the larger of two views cannot.
 - **Each deck's own selector per rule in Ledare** (0.10 µm from a core gate to a
-  6 V diffusion, a well space that depends on where the band's edge lies). It
-  saves no area that the band's own spaces leave, and rests the layout on the
-  details of one deck's code.
+  6 V diffusion, a well space that depends on where the band's edge lies, no
+  DF.16 between columns). It saves no area that the band's own spaces leave, and
+  rests the layout on the details of one deck's code.
+- **A marker's outside spaces as pair rules of `LayoutRules.rules`.** A pair
+  rule holds between any two shapes of a cell. Nothing reads one between a band
+  and its own contents today, but nothing in the format says that it must not,
+  and the first reader that did would push a band's own poly out of it.
+- **A band's edge proven to be the outer rows' alone.** It would spare the
+  lowering's constraints, at the price of an argument about each PDK's
+  enclosures and least widths that a ring around a ring already strains.
+- **Admitting a class as soon as its entry exists.** Between the format and the
+  drawing, a descriptor with an entry would be drawn without its marker, as the
+  wrong device.
 - **The 6 V figures for every device on gf180mcuD.** One column again, at the
   cost of area in every core block and of every golden.
 - **A statement in the layout that names a frame's class, or draws the marker.**
