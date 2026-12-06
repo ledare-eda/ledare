@@ -9,9 +9,15 @@
 # recorded at 39f1a5b42 on x86_64 before step 8 of
 # proposals/done/measurement_api.md deleted them: don't edit it, record it again
 # (ledare/signoff/record_python.py).
+# Its netlist's head and its cards' lines were edited at step 6.3 of
+# proposals/pdk_packages.md, when the mirror's netlist became a typed
+# extraction: the head holds the two marks that the card writer writes of
+# every extraction, its GDS hash empty, and each card's line follows them.
 spec: true
 no_operating_point: "a fixture of a spec that declares no DC state"
 netlist {
+  head: "* ledare: extracted from the GDS with sha256 "
+  head: "* ledare: own fill 0 squares, 0 stated exclusions"
   subckt: "mirrored"
   pins: "iin"
   pins: "iout"
@@ -25,7 +31,7 @@ netlist {
       words: "vss.s0"
       words: "vss"
       words: "nfet_03v3"
-      line: 2
+      line: 4
     }
   }
   body {
@@ -36,7 +42,7 @@ netlist {
       words: "vss.s1"
       words: "vss"
       words: "nfet_03v3"
-      line: 3
+      line: 5
     }
   }
   body {
@@ -47,12 +53,12 @@ netlist {
       words: "vss.s2"
       words: "vss"
       words: "nfet_03v3"
-      line: 4
+      line: 6
     }
   }
-  body { card { words: "R0" words: "vss" words: "vss.s0" words: "1" line: 5 } }
-  body { card { words: "R1" words: "vss" words: "vss.s1" words: "2" line: 6 } }
-  body { card { words: "R2" words: "vss" words: "vss.s2" words: "3" line: 7 } }
+  body { card { words: "R0" words: "vss" words: "vss.s0" words: "1" line: 7 } }
+  body { card { words: "R1" words: "vss" words: "vss.s1" words: "2" line: 8 } }
+  body { card { words: "R2" words: "vss" words: "vss.s2" words: "3" line: 9 } }
   ends: ".ends"
   tail: ""
 }

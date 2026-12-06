@@ -34,7 +34,10 @@ It writes, in this checkout:
   up (recorded_plans.proto);
 - ledare/signoff/testdata/local_pool_{mirror,mirror_unbiased}_gf180mcuD
   .readings.txtpb, the symmetry readings of the mirror under each spec as
-  the Python's calibration and readings' program wrote them;
+  the Python's calibration and readings' program wrote them, but for their
+  netlist's head and its cards' lines, which step 6.3 of
+  proposals/pdk_packages.md edited for the mirror's typed extraction (their
+  header says how), and which a new recording would undo;
 - ledare/signoff/testdata/local_pool_diode_both_<check>_gf180mcuD
   .readings.binpb.gz, each check's readings of the inverter under the spec
   diode_both as the Python read them in process, compressed, whose SHA-256s
