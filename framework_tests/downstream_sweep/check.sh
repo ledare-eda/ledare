@@ -61,12 +61,13 @@ bazel_in_module() {
 }
 
 cleanup() {
+  # The link to the checkout first, so that nothing below reaches it, nor
+  # stays behind when a second interrupt cuts the cleanup short.
+  rm -f "$copy/ledare"
   if [ -d "$module" ]; then
     bazel_in_module clean --expunge > /dev/null 2>&1
     bazel_in_module shutdown > /dev/null 2>&1
   fi
-  # The link to the checkout first, so that nothing below reaches it.
-  rm -f "$copy/ledare"
   chmod -R u+w "$copy" 2> /dev/null
   rm -rf "$copy"
 }
