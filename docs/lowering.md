@@ -187,16 +187,20 @@ via from the escapes' metal, or at one that stands at a node, lands on a track
 or ends another segment of that metal than the other escape; and whose two
 escapes leave one pin or run the same way.
 
-The lowering draws a joint as one bounded piece of metal. A region, which the
-turn owns, runs along the track from the reaching escape's outer edge to the far
-edge of the via's pad on the escapes' metal, and across it from the pad's edge
-on the reaching escape's side to the escape's end at the turn: it covers the
-escape's end, the piece and the pad's side towards the escape, so that no notch
-stands between them, and its edges are the escape's and the pad's own, wherever
-the solve puts them. The separation proof takes the joint's members, the two
-escapes, the piece, the via's pad on that metal and the region, as one conductor
-by the mark alone; two shapes of one net that the graph joins elsewhere stay
-apart as before. The piece needs no length of its own for its metal's least
+The lowering draws a joint with one shape more, a region on the escapes' metal,
+which the turn owns. Its four edges are the solve's, as the shapes' that give
+them are: along the track, the reaching escape's outer edge and the far edge of
+the via's pad on that metal; across it, the pad's edge on the reaching escape's
+side and the escape's end at the turn. The separation proof takes the joint's
+members, the two escapes, the piece, the via's pad on that metal and the region,
+as one conductor by the mark alone; two shapes of one net that the graph joins
+elsewhere stay apart as before. Of one conductor's shapes the lowering still
+reads what they leave between them, as of any: it fills a gap between two of
+them that faces nearer than the metal's space and that the net's metal leaves
+open, never narrower than the metal's least width, the proof lacks one that no
+fill closes, and `finish` names one that nothing fills. A piece wider than the
+escape stands past the region across the track, whose edges there are the pad's
+and the escape's. The piece needs no length of its own for its metal's least
 area, however near the two joins stand, as the joint's metal holds the other
 escape's run, which meets the area itself. The orders and their completion keep
 the region from other nets' metal as a shape of the turn's, and a failure names

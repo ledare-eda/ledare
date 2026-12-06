@@ -58,8 +58,11 @@ fn drawn(case: &Case) -> (LoweredFixture, Joint, Drawn) {
 
 /// What every drawn case holds: one via of "g" from metal 1, the kept one,
 /// over the keeping strap, of one cut or two; metal 1 from its cuts to both
-/// straps; and, where either strap is marked, its cuts enclosed on each
-/// metal by the descriptor's matched enclosure, where it gives one.
+/// straps; where either strap is marked, its cuts enclosed on each metal by
+/// the descriptor's matched enclosure, where it gives one; and the joint
+/// sound as drawn (`joints::faults`): its region the rectangle that the
+/// drawn escape's and pad's edges give, and no gap or notch of the net's
+/// metal 1 under its space among the joint's members.
 fn assert_drawn(
     case: &Case,
     lowered: &LoweredFixture,
@@ -88,6 +91,13 @@ fn assert_drawn(
         "{label}: metal 1 from the cuts to the keeping strap and to the reaching one"
     );
     let tech = &lowered.inputs.tech;
+    let faults = joints::faults(lowered, joint, m1_space(lowered));
+    assert!(
+        faults.is_empty(),
+        "{label}: the joint as drawn: {} fault(s), the first {:?}",
+        faults.len(),
+        &faults[..faults.len().min(5)]
+    );
     for (metal, at) in [("m1", 1), ("m2", 2)] {
         let least = tech
             .matched_enclosure(metal, joints::FIRST_CUT)
@@ -103,6 +113,11 @@ fn assert_drawn(
             );
         }
     }
+}
+
+/// Metal 1's least space on `lowered`'s PDK.
+fn m1_space(lowered: &LoweredFixture) -> i64 {
+    lowered.inputs.tech.space("m1", None).expect("m1's space")
 }
 
 /// The offsets that a sample takes of the band on `pdk` under `marked`:
@@ -173,6 +188,133 @@ fn the_keeping_joins_stated_cuts_are_drawn_at_the_kept_via() {
                 axis(&found.stacks[&joint.via]),
                 along,
                 "{}: {found:?}",
+                case.label()
+            );
+        }
+    }
+}
+
+/// `lowered` without its joint's region, as a lowering that drew none
+/// would leave it: the turn's shapes taken from what it drew and from the
+/// cell.
+fn stripped(lowered: &mut LoweredFixture, joint: &Joint) {
+    let regions: Vec<cell_rust_proto::ledare::Shape> = lowered
+        .drawn
+        .shapes
+        .iter()
+        .filter(|o| o.owner == joint.turn)
+        .filter_map(|o| o.shape.as_option().cloned())
+        .collect();
+    assert!(!regions.is_empty(), "the turn draws its region");
+    lowered.drawn.shapes.retain(|o| o.owner != joint.turn);
+    for region in &regions {
+        let at = lowered
+            .drawing
+            .cell
+            .shapes
+            .iter()
+            .position(|s| {
+                s.layer == region.layer
+                    && s.net == region.net
+                    && joints::rect_of(s) == joints::rect_of(region)
+            })
+            .expect("the region among the cell's shapes");
+        lowered.drawing.cell.shapes.remove(at);
+    }
+}
+
+/// The cases whose region the checks are shown to need: the keeping join's
+/// stated cuts on both PDKs, the two cuts side by side and one above the
+/// other, which leave a notch between the escape and the pad on metal 1
+/// where no region covers it.
+fn stated_cuts() -> Vec<Case> {
+    ["gf180mcuD", "sky130A"]
+        .into_iter()
+        .flat_map(|pdk| {
+            ["two_x", "two_y"].map(|cuts| Case {
+                cuts: Some(cuts),
+                ..Case::new(pdk, 250, true, Column::Before, Marked::Neither)
+            })
+        })
+        .collect()
+}
+
+#[test]
+fn the_checks_find_a_joint_drawn_without_its_region() {
+    // As review removed it: every drawn case's checks pass with the region
+    // and fail without it, the one above the other's for the notch too.
+    for case in stated_cuts() {
+        let (mut lowered, joint, _) = drawn(&case);
+        stripped(&mut lowered, &joint);
+        let faults = joints::faults(&lowered, &joint, m1_space(&lowered));
+        assert!(
+            faults.iter().any(|f| f.starts_with("the region [],")),
+            "{}: {faults:?}",
+            case.label()
+        );
+        if case.cuts == Some("two_y") {
+            assert!(
+                faults.iter().any(|f| f.starts_with("a gap of ")),
+                "{}: no notch found without the region: {faults:?}",
+                case.label()
+            );
+        }
+    }
+}
+
+/// The mandatory DRC violations of the cell that `lowered` drew, before
+/// `finish`, as the repository's decks find them.
+fn violations(lowered: &LoweredFixture, name: &str) -> i64 {
+    let tech = &lowered.inputs.tech;
+    let library = cell_rust_proto::ledare::Library {
+        cells: vec![draw_finishing::cell_message(name, &lowered.drawing.cell)],
+        top: name.into(),
+        pdk: tech.pdk().name.clone(),
+        ..Default::default()
+    };
+    let report = drc_cases::mandatory(drc_cases::violations(
+        tech,
+        &library,
+        name,
+        &drc_cases::program(),
+        &drc_cases::outputs(&tech.pdk().name),
+    ));
+    report.violations
+}
+
+#[test]
+fn a_drawn_joint_passes_drc_and_one_without_its_region_fails_it() {
+    // The drawn cell, before `finish`, on each PDK: the stated cuts one
+    // above the other, both straps marked just under what two vias need,
+    // and the shortest piece.
+    for (k, case) in ["gf180mcuD", "sky130A"]
+        .into_iter()
+        .flat_map(|pdk| {
+            [
+                Case {
+                    cuts: Some("two_y"),
+                    ..Case::new(pdk, 250, true, Column::Before, Marked::Neither)
+                },
+                Case::new(
+                    pdk,
+                    figure(pdk, Marked::Both) - 5,
+                    false,
+                    Column::Before,
+                    Marked::Both,
+                ),
+                Case::new(pdk, 5, true, Column::After, Marked::Neither),
+            ]
+        })
+        .enumerate()
+    {
+        let (mut lowered, joint, _) = drawn(&case);
+        let name = format!("joint_drc_{k}");
+        assert_eq!(violations(&lowered, &name), 0, "{}", case.label());
+        if case.cuts == Some("two_y") {
+            stripped(&mut lowered, &joint);
+            assert!(
+                violations(&lowered, &format!("{name}_stripped")) > 0,
+                "{}: DRC passes without the region",
                 case.label()
             );
         }

@@ -400,9 +400,12 @@ constructions could do it, and step 2 chooses among them by prototypes.
   joined through others as one conductor would let real notches through, so the
   rule has to be of this joint.
 - **The turn's graph, drawn as one region.** The same graph, and the lowering
-  draws the joint, the pad on the escapes' metal, the piece and the escapes'
-  ends, as one bounded piece of metal that covers them. What an access is
-  doesn't change, and no rule of spacing is relaxed between shapes that the
+  draws one shape more, a region on the escapes' metal, whose edges are the
+  reaching escape's outer edge and the far edge of the via's pad along the
+  track, and the pad's edge on the reaching escape's side and the escape's end
+  across it, and takes the joint's members and the region as one conductor,
+  whose gaps the fills and the proof read as any one conductor's. What an access
+  is doesn't change, and no rule of spacing is relaxed between shapes that the
   graph joins elsewhere.
 - **A pad that reaches.** The shared via's pad on the escapes' metal is drawn
   out along the track until it covers the reaching join's escape, and that join

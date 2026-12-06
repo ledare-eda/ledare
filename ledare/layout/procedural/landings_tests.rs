@@ -294,3 +294,65 @@ fn an_image_of_a_reach_is_a_reach_whose_turn_is_marked() {
         assert!(shown.contains(line), "{line}:\n{shown}");
     }
 }
+
+/// `CROSSED` with each row's contacts escaping as `loads` and `pair` say,
+/// "up" or "down".
+fn escaping(loads: &str, pair: &str) -> String {
+    format!(
+        "[rail(\"top\", \"vdd\"), row(\"loads\", \"M3 M4\", sd = \"{loads}\"), \
+         row(\"pair\", \"M2 M1\", sd = \"{pair}\"), row(\"tail\", \"M0\", sd = \"up\"), \
+         rail(\"ground\", \"vss\")]"
+    )
+}
+
+#[test]
+fn a_reach_is_refused_where_an_escape_leaves_its_contact_against_its_native_escape() {
+    let why = ": a reach's joint takes two escapes, each leaving its contact the way that its \
+               native escape does";
+    // The loads' contact escaping down to `kept`, the pair's up to it, as
+    // the two face each other: against the rows where the rows place their
+    // native escapes the other way.
+    for (rows, refused) in [
+        (
+            escaping("up", "down"),
+            format!(
+                "the reach `r` leaves `pair.outn.sd.2` up, whose native escape the rows place \
+                 down{why}"
+            ),
+        ),
+        (
+            escaping("up", "up"),
+            format!(
+                "the access `kept` leaves `loads.outn.sd.2` down, whose native escape the rows \
+                 place up{why}"
+            ),
+        ),
+    ] {
+        assert_eq!(
+            reached(
+                &rows,
+                "reach(\"r\", po, landing = kept.landing, side = \"up\")"
+            ),
+            refused,
+            "{rows}"
+        );
+    }
+}
+
+#[test]
+fn an_image_of_a_reach_without_its_keeping_access_is_refused() {
+    assert_eq!(
+        reached(
+            CROSSED,
+            &format!(
+                "{OUTP}r = reach(\"r\", po, landing = kept.landing, side = \"up\")\n\
+                 [lp] = contacts(\"loads\", \"outp\")\n\
+                 image(\"side\", [r], kind = \"mirror_x\", attach = {{po: outp}}, \
+                 about = (lo, lp))"
+            )
+        ),
+        "`things` holds the reach `r` without the access `kept`, whose via `kept.via` it \
+         reaches: an image copies a reach with that access, as the lowering takes the two as \
+         one joint"
+    );
+}

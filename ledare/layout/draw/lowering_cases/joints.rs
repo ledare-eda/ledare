@@ -318,7 +318,8 @@ pub fn strap(rows: &placement_rust_proto::ledare::rows::Placed, row: &str) -> (S
 }
 
 /// The names of the joint that `graph` gains: the reaching join's pin, its
-/// escape, the turn, the piece and the kept via.
+/// escape, the turn, the piece and the kept via; and the keeping strap's pin
+/// and its escape to the via.
 #[derive(Clone, Debug)]
 pub struct Joint {
     pub pin: String,
@@ -327,6 +328,8 @@ pub struct Joint {
     pub piece: String,
     pub via: String,
     pub kept: String,
+    /// The keeping strap's escape, the access's, to the via.
+    pub keeping: String,
 }
 
 /// `graph`, the expansion's of the keeping join alone, with the reaching
@@ -403,6 +406,16 @@ pub fn with_joint(
         }),
         ..Default::default()
     });
+    let keeping = graph
+        .segments
+        .iter()
+        .find(|s| {
+            s.layer == layer
+                && s.name != piece
+                && (s.start == access.landing || s.end == access.landing)
+        })
+        .map(|s| s.name.clone())
+        .expect("the keeping strap's escape to its via");
     Joint {
         pin,
         escape,
@@ -410,6 +423,7 @@ pub fn with_joint(
         piece,
         via: access.landing,
         kept: access.pin,
+        keeping,
     }
 }
 
@@ -641,4 +655,220 @@ fn enclosure(cut: R, metal: &[R]) -> [i64; 4] {
         *slot = d;
     }
     out
+}
+
+/// The drawn shapes on metal 1 that `owner` owns, their rectangles.
+fn owned(lowered: &LoweredFixture, owner: &str) -> Vec<R> {
+    lowered
+        .drawn
+        .shapes
+        .iter()
+        .filter(|o| o.owner == owner)
+        .filter_map(|o| o.shape.as_option())
+        .filter(|s| s.layer == "m1")
+        .map(rect_of)
+        .collect()
+}
+
+/// The box of `rects`.
+fn bounding(rects: &[R]) -> Option<R> {
+    rects
+        .iter()
+        .copied()
+        .reduce(|a, b| (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3)))
+}
+
+/// What the drawn joint of `lowered` lacks of what makes it sound, each in
+/// words (`faults`), none where it is sound:
+///
+/// - its region, the one shape on metal 1 that the turn owns, isn't the
+///   rectangle that the drawn escape's and pad's edges give: along the
+///   track from the reaching escape's outer edge to the far edge of the
+///   kept via's pad on metal 1, and across it from the pad's edge on the
+///   escape's side to the escape's end;
+/// - the net's metal 1 as drawn, the cell's every shape of it, leaves a gap
+///   or a notch narrower than metal 1's space `space` within the joint's
+///   members' box, the two escapes, the piece, the pad and the region:
+///   along a row or a column of the 5 nm grid, an empty run between two
+///   pieces of metal shorter than the space, or two corners of the merged
+///   metal facing each other diagonally nearer than it, with nothing of
+///   the net between them.
+pub fn faults(lowered: &LoweredFixture, joint: &Joint, space: i64) -> Vec<String> {
+    let mut found = Vec::new();
+    let one = |owner: &str| -> Option<R> { bounding(&owned(lowered, owner)) };
+    let (Some(escape), Some(piece), Some(keeping), Some(pad)) = (
+        one(&joint.escape),
+        one(&joint.piece),
+        one(&joint.keeping),
+        one(&joint.via),
+    ) else {
+        return vec!["a member of the joint draws nothing on m1".to_string()];
+    };
+    let regions = owned(lowered, &joint.turn);
+    let middle = |r: R| (r.0 + r.2, r.1 + r.3);
+    // The piece runs right where the pad stands right of the escape; the
+    // escape comes up where it stands below the pad.
+    let right = middle(pad).0 > middle(escape).0;
+    let up = middle(escape).1 < middle(pad).1;
+    let wanted = (
+        if right { escape.0 } else { pad.0 },
+        if up { pad.1 } else { escape.1 },
+        if right { pad.2 } else { escape.2 },
+        if up { escape.3 } else { pad.3 },
+    );
+    match regions[..] {
+        [region] if region == wanted => {}
+        _ => found.push(format!(
+            "the region {regions:?}, where the escape {escape:?} and the pad {pad:?} give \
+             {wanted:?}"
+        )),
+    }
+    let mut members = vec![escape, piece, keeping, pad];
+    members.extend(regions.iter().copied());
+    let Some(inside) = bounding(&members) else {
+        return found;
+    };
+    let window = (
+        inside.0 - space,
+        inside.1 - space,
+        inside.2 + space,
+        inside.3 + space,
+    );
+    let metal: Vec<R> = lowered
+        .drawing
+        .cell
+        .shapes
+        .iter()
+        .filter(|s| s.layer == "m1" && s.net == "g")
+        .map(rect_of)
+        .filter(|r| r.0 < window.2 && window.0 < r.2 && r.1 < window.3 && window.1 < r.3)
+        .collect();
+    let step = 5;
+    let (nx, ny) = (
+        ((window.2 - window.0) / step) as usize,
+        ((window.3 - window.1) / step) as usize,
+    );
+    let mut filled = vec![false; nx * ny];
+    for r in &metal {
+        let span = |low: i64, high: i64, origin: i64, n: usize| {
+            let a = ((low.max(origin) - origin) / step).max(0) as usize;
+            let b = (((high - origin) + step - 1) / step).clamp(0, n as i64) as usize;
+            a..b
+        };
+        for j in span(r.1, r.3, window.1, ny) {
+            for i in span(r.0, r.2, window.0, nx) {
+                filled[j * nx + i] = true;
+            }
+        }
+    }
+    let at = |i: usize, j: usize| filled[j * nx + i];
+    let within = |i: usize, j: usize| {
+        let (x, y) = (window.0 + i as i64 * step, window.1 + j as i64 * step);
+        inside.0 <= x && x < inside.2 && inside.1 <= y && y < inside.3
+    };
+    // Empty runs along each row and each column, between metal on both
+    // sides, shorter than the space, of a cell within the members' box.
+    let mut runs =
+        |count: usize, length: usize, cell: &dyn Fn(usize, usize) -> (usize, usize), axis: &str| {
+            for k in 0..count {
+                let mut last: Option<usize> = None;
+                for t in 0..length {
+                    let (i, j) = cell(k, t);
+                    if !at(i, j) {
+                        continue;
+                    }
+                    if let Some(l) = last
+                        && t > l + 1
+                    {
+                        let gap = (t - l - 1) as i64 * step;
+                        let held = (l + 1..t).any(|u| {
+                            let (i, j) = cell(k, u);
+                            within(i, j)
+                        });
+                        if gap < space && held {
+                            let (i, j) = cell(k, l + 1);
+                            found.push(format!(
+                            "a gap of {gap} nm on m1 along {axis} at ({}, {}), under m1's space, \
+                             {space} nm",
+                            window.0 + i as i64 * step,
+                            window.1 + j as i64 * step
+                        ));
+                        }
+                    }
+                    last = Some(t);
+                }
+            }
+        };
+    runs(ny, nx, &|k, t| (t, k), "x");
+    runs(nx, ny, &|k, t| (k, t), "y");
+    // Whether the point (`x`, `y`) of the grid is a corner of the merged
+    // metal that faces (`sx`, `sy`): the cell on its other side filled, the
+    // three on the side that it faces and beside it empty.
+    let cell = |x: i64, y: i64| -> bool {
+        let (i, j) = (
+            (x - window.0).div_euclid(step),
+            (y - window.1).div_euclid(step),
+        );
+        (0..nx as i64).contains(&i) && (0..ny as i64).contains(&j) && at(i as usize, j as usize)
+    };
+    let corner = |x: i64, y: i64, sx: i64, sy: i64| -> bool {
+        let near = |dx: i64, dy: i64| {
+            cell(
+                if dx > 0 { x } else { x - step },
+                if dy > 0 { y } else { y - step },
+            )
+        };
+        near(-sx, -sy) && !near(sx, -sy) && !near(-sx, sy) && !near(sx, sy)
+    };
+    // Two corners of the merged metal facing each other diagonally, nearer
+    // than the space, nothing of the net in the box between them.
+    for (a, ra) in metal.iter().enumerate() {
+        for rb in &metal[a + 1..] {
+            let dx = (rb.0 - ra.2).max(ra.0 - rb.2);
+            let dy = (rb.1 - ra.3).max(ra.1 - rb.3);
+            if dx <= 0 || dy <= 0 || dx * dx + dy * dy >= space * space {
+                continue;
+            }
+            let gap = (
+                ra.2.min(rb.2),
+                ra.3.min(rb.3),
+                ra.0.max(rb.0),
+                ra.1.max(rb.1),
+            );
+            let gap = (
+                gap.0.min(gap.2),
+                gap.1.min(gap.3),
+                gap.0.max(gap.2),
+                gap.1.max(gap.3),
+            );
+            let touches = |r: &R| r.0 < gap.2 && gap.0 < r.2 && r.1 < gap.3 && gap.1 < r.3;
+            let near = gap.0 < inside.2 && inside.0 < gap.2 && gap.1 < inside.3 && inside.1 < gap.3;
+            // The facing corners: of `ra` towards `rb` and of `rb` back.
+            let (sx, sy) = (
+                if rb.0 >= ra.2 { 1 } else { -1 },
+                if rb.1 >= ra.3 { 1 } else { -1 },
+            );
+            let (ax, ay) = (
+                if sx > 0 { ra.2 } else { ra.0 },
+                if sy > 0 { ra.3 } else { ra.1 },
+            );
+            let (bx, by) = (
+                if sx > 0 { rb.0 } else { rb.2 },
+                if sy > 0 { rb.1 } else { rb.3 },
+            );
+            if near
+                && !metal.iter().any(touches)
+                && corner(ax, ay, sx, sy)
+                && corner(bx, by, -sx, -sy)
+            {
+                found.push(format!(
+                    "the corners of {ra:?} and {rb:?} on m1 {dx} by {dy} nm apart, under m1's \
+                     space, {space} nm"
+                ));
+            }
+        }
+    }
+    found.sort();
+    found.dedup();
+    found
 }

@@ -250,6 +250,27 @@ pub(crate) fn image_words(builder: &mut GlobalsBuilder) {
             // Each of the things' terminals attached once, to distinct
             // images.
             let members = contents(&source);
+            // A reach with the access whose via it reaches, as the lowering
+            // takes the two as one joint: a copy of the one alone would be a
+            // turn and a piece to a via that no escape keeps.
+            for reach in &members {
+                let Kind::Reach(r) = &reach.kind else {
+                    continue;
+                };
+                let keeping = recorder.routing.things.iter().find(
+                    |t| matches!(&t.kind, Kind::Access(a) if a.landing.index == r.landing.index),
+                );
+                if let Some(access) = keeping
+                    && !members.iter().any(|m| m.index == access.index)
+                {
+                    return Err(call.fail(format!(
+                        "`things` holds the reach `{}` without the access `{}`, whose via `{}` it \
+                         reaches: an image copies a reach with that access, as the lowering takes \
+                         the two as one joint",
+                        reach.name, access.name, r.landing.name
+                    )));
+                }
+            }
             let terminals: Vec<&Arc<Thing>> = members
                 .iter()
                 .filter(|t| matches!(t.kind, Kind::Terminal(_)))

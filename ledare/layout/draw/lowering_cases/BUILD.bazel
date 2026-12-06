@@ -914,33 +914,6 @@ rust_test(
     deps = [":expansion_cases"],
 )
 
-# Two rows' gate straps of one net joined on one via by a joint, each graph
-# as step 3 of the shared-via proposal's expansion will emit it, placed
-# across the band where two vias don't fit, lowered and what it draws
-# held (joints.rs); and its ignored `sweep`, run by hand (joints_tests.rs).
-# 74.9 s alone at a load average of 4 (2026-12-06), 190.8 s in a run of 549
-# tests at 8 jobs: large, whose 900 s holds the longest four times. See
-# decisions/netlists_and_simulation.md, "A test's size is the least whose
-# timeout ...".
-rust_test(
-    name = "joints_test",
-    size = "large",
-    srcs = ["joints_tests.rs"],
-    # One thread, as every test uses one CPU unless it declares more
-    # (decisions/netlists_and_simulation.md).
-    args = ["--test-threads=1"],
-    crate_root = "joints_tests.rs",
-    data = _DATA + _PROGRAM_DATA + _EXPANSION_DATA,
-    edition = RUST_EDITION,
-    env = _ENV | _PROGRAM_ENV | _EXPANSION_ENV,
-    deps = [
-        ":expansion_cases",
-        "//ledare/layout:cell_rust_proto",
-        "//ledare/layout/routing:graph_rust_proto",
-        "@crates//:buffa",
-    ],
-)
-
 # lowering.proto's messages' descriptors, with those of what it imports, by
 # which protoc writes a message of it as text.
 descriptor_set(
@@ -1078,6 +1051,39 @@ _DRC_ENV = {
     "SKY130A_DRC_OWN": "$(rlocationpath //third_party/drc/sky130A:own.drc)",
     "SKY130A_PDK_ROOT": "$(rlocationpath @sky130//:PDK_ROOT)",
 }
+
+# Two rows' gate straps of one net joined on one via by a joint, each graph
+# as step 3 of the shared-via proposal's expansion will emit it, placed
+# across the band where two vias don't fit, lowered and what it draws
+# held (joints.rs): each drawn case's region and its metal 1 checked for gaps
+# and notches, and the drawn cell of six run through DRC, three of them again
+# without their region; and its ignored `sweep`, run by hand
+# (joints_tests.rs). 87.2 s alone at a load average of 6 (2026-12-06), 124.7 s
+# beside the sweep, and 190.8 s in a run of 549 tests at 8 jobs before the
+# DRC runs: large, whose 900 s holds the longest four times. See
+# decisions/netlists_and_simulation.md, "A test's size is the least whose
+# timeout ...".
+rust_test(
+    name = "joints_test",
+    size = "large",
+    srcs = ["joints_tests.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate_root = "joints_tests.rs",
+    data = _DATA + _PROGRAM_DATA + _EXPANSION_DATA + _DRC_DATA,
+    edition = RUST_EDITION,
+    env = _ENV | _PROGRAM_ENV | _EXPANSION_ENV | _DRC_ENV,
+    deps = [
+        ":drc_cases",
+        ":expansion_cases",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout/draw:draw_finishing_rust",
+        "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/signoff/drc:drc_report_rust_proto",
+        "@crates//:buffa",
+    ],
+)
 
 # Each case lowered by the drawing's own lowering and applied, held to what
 # its Python test held of the pads, to the refusal's words whole and to no

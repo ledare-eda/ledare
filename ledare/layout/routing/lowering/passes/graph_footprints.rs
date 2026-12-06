@@ -1997,22 +1997,23 @@ fn joins(read: &Read, footprints: &mut [Footprint]) -> Result<(), Error> {
 }
 
 /// Each joint of the graph (`Read::joints`; graph.proto's `Junction.joint`)
-/// drawn as one bounded piece of metal on its layer (`joint_regions`;
+/// drawn with one shape more on its layer (`joint_regions`;
 /// decisions/routing.md, "A joint of two rows' joins on one via is drawn
 /// as one region, ..."): a footprint of the turn's, the region, from the
 /// reaching escape's outer edge along the track to the far edge of the
 /// via's pad on that layer, and across the track from the pad's edge on
 /// the side that the escape comes from to the escape's end at the turn,
-/// which covers the escape's end, the piece and the pad's side towards the
-/// escape, and so every notch between them. Its edges are the escape's
-/// and the pad's own (`Footprint`'s expressions), so it follows the solve
-/// wherever it puts them, a pad's edge that the cut choice places among
-/// them. Its members, the two escapes' runs, the piece's run and the via's
-/// pads on that layer, and the region share one name among their joins
-/// (`Joint::token`), so that the separation proof takes them as one
-/// conductor (`proofs::one_conductor`), as the region covers what lies
-/// between them; nothing else is joined by it, and two shapes of one net
-/// that the graph joins elsewhere stay apart. The turn owns the region, so
+/// which spans what lies between the escape, the piece and the pad on the
+/// escape's side of the pad. Its edges are the escape's and the pad's own
+/// (`Footprint`'s expressions), so it follows the solve wherever it puts
+/// them, a pad's edge that the cut choice places among them. Its members,
+/// the two escapes' runs, the piece's run and the via's pads on that layer,
+/// and the region share one name among their joins (`Joint::token`), so
+/// that the separation proof takes them as one conductor
+/// (`proofs::one_conductor`); nothing else is joined by it, and two shapes
+/// of one net that the graph joins elsewhere stay apart. What one
+/// conductor's shapes leave between them the fills and the proof read as
+/// they read any's (`proofs::lacks`). The turn owns the region, so
 /// that the orders and their completion read it among the turn's extents,
 /// and a failure names it by the turn. Refused where the via draws no pad
 /// on the joint's layer, which every via from it does.

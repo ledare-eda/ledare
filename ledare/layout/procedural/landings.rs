@@ -178,7 +178,9 @@ pub(crate) fn check_shared(
 /// do (`facing`), wherever across their windows stand: one a contact, or a
 /// gate strap, of a row, escaping up, and the other one of the same kind
 /// and net of another row, escaping down, above it, as the lowering's joint
-/// joins them (graph.proto's `Junction.joint`).
+/// joins them (graph.proto's `Junction.joint`); and each escape, the
+/// reach's and the access's, leaves its contact the way that the rows place
+/// its native escape.
 pub(crate) fn check_reach(
     call: &Call,
     routing: &Routing,
@@ -224,7 +226,46 @@ pub(crate) fn check_reach(
             landing.name, other.name, first.terminal.name
         )));
     }
+    // Each escape leaves its contact the way that the rows place its native
+    // escape (placed.proto's `Contact.up`), which the lowering's joint asks
+    // of both (proofs.rs, `joints_checked`).
+    if let Some(placed) = placed {
+        for (what, escaping, way) in [
+            (format!("the reach `{name}`"), terminal, side),
+            (
+                format!("the access `{}`", other.name),
+                &*first.terminal,
+                first.side,
+            ),
+        ] {
+            if let Some(native) = native_way(placed, escaping)
+                && native != way
+            {
+                return Err(call.fail(format!(
+                    "{what} leaves `{}` {}, whose native escape the rows place {}: a reach's \
+                     joint takes two escapes, each leaving its contact the way that its native \
+                     escape does",
+                    escaping.name,
+                    way.word(),
+                    native.word()
+                )));
+            }
+        }
+    }
     Ok(first.terminal.clone())
+}
+
+/// The way that the rows of `placed` place the native escape of the
+/// contact that `terminal` stands at (placed.proto's `Contact.up`), up or
+/// down; None where it is no terminal at a contact that has one.
+fn native_way(placed: &Placed, terminal: &Thing) -> Option<Way> {
+    let Kind::Terminal(at) = &terminal.kind else {
+        return None;
+    };
+    placed.rows.rows.iter().find_map(|row| {
+        let contact = row.contacts.iter().find(|c| c.name == at.source)?;
+        contact.up.map(|up| if up { Way::Up } else { Way::Down })
+    })
 }
 
 /// A row's contact's kind in a refusal's words.

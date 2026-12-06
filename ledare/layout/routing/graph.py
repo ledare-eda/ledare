@@ -42,9 +42,11 @@ class Junction:
     # that runs to the via. It ends two segments: a vertical escape from a
     # native pin, and a horizontal piece to a via from this layer, which a
     # vertical escape from another native pin reaches the other way. The
-    # lowering refuses a joint of any other shape, and draws the escapes'
-    # ends, the piece and the via's pad on this layer as one conductor,
-    # covered by one region that the junction owns.
+    # lowering refuses a joint of any other shape, and takes the escapes, the
+    # piece and the via's pad on this layer as one conductor with one more
+    # shape, a region that the junction owns, between the reaching escape's
+    # outer edge and the pad's far edge along the track and between the pad's
+    # edge on the escape's side and the escape's end across it.
     joint: bool = False
 
 

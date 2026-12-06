@@ -1074,20 +1074,26 @@ its ties by:
   turn, `<name>.turn`, a junction that the graph marks as a joint's, and its
   piece runs from the turn along the track on that metal to the via, towards the
   other terminal as the rows place the two, `<name>.escape` and `<name>.piece`.
-  The lowering draws the two escapes' ends, the piece and the via's pad as one
-  piece of metal, a region that the turn owns, and refuses another net's escape
-  across it ([lowering.md](lowering.md#the-graphs-things)). A reach is refused
-  at its call where `landing` is no via from the terminal's metal, or one that
-  stands at a node or on a track; where no access lands on it, or more than one,
-  or a reach does already; where the two terminals don't face each other as two
-  that share a landing do, a row's contact or gate strap escaping down and the
-  one of the same kind and net of the row below escaping up, but wherever across
-  their windows stand; and where their windows' middles stand at one x, as two
+  The lowering takes the two escapes, the piece and the via's pad as one
+  conductor with one shape more, a region that the turn owns between them, and
+  refuses another net's escape across the piece or the region
+  ([lowering.md](lowering.md#the-graphs-things)). A reach is refused at its call
+  where `landing` is no via from the terminal's metal, or one that stands at a
+  node or on a track; where no access lands on it, or more than one, or a reach
+  does already; where the two terminals don't face each other as two that share
+  a landing do, a row's contact or gate strap escaping down and the one of the
+  same kind and net of the row below escaping up, but wherever across their
+  windows stand; and where their windows' middles stand at one x, as two
   terminals whose windows overlap there share the via by
-  `access(..., landing = ...)`. An access onto a via that a reach lands on is
-  refused. The host's fixture `reach.stk.star` joins the pair's contact of
-  `outn` to the via of the loads' above it, which stands across from it as the
-  pair's devices are written the other way round:
+  `access(..., landing = ...)`; and where the reach's escape or the access's
+  leaves its contact another way than the rows place its native escape. An
+  access onto a via that a reach lands on is refused, and so is an image that
+  copies a reach without the access whose via it reaches, which would copy a
+  turn and a piece to a via that no escape keeps; a correspondence makes
+  nothing, so it pairs a reach's nodes as they stand. The host's fixture
+  `reach.stk.star` joins the pair's contact of `outn` to the via of the loads'
+  above it, which stands across from it as the pair's devices are written the
+  other way round:
 
   ```python
   [upper] = contacts("loads", "outn")

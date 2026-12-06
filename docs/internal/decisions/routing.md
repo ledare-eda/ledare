@@ -4538,12 +4538,21 @@ the reaching escape's side to the escape's end; its edges are the escape's and
 the pad's own expressions, which follow the solve. The two escapes' runs, the
 piece's run, the via's pads on that layer and the region share one name among
 their joins (`Joint::token`), so the separation proof takes them as one
-conductor (`one_conductor`); the region is what makes that sound, as it covers
-all that lies between them, and nothing else is joined by it. The piece's run
-takes no least length for its layer's area (`run_footprints`): the joint's metal
-holds the other escape's run, sized for the area by its own pads, or native
-metal that meets it, and only grows with the piece. An unmarked turn keeps its
-drawing, as every new rule reads the mark.
+conductor (`one_conductor`), and nothing else is joined by it. Taken as one,
+they are read as any one conductor's shapes are: the fills close a gap between
+two of them narrower than the layer's space that the net's metal leaves open,
+the proof lacks one that no fill closes, and `finish` names one that nothing
+fills ("The lowering fills the gap between two shapes of one net that its proof
+takes as one conductor, ..."). The region spans what lies between the reaching
+escape, the piece and the pad on the escape's side of the pad, where a notch of
+the escape and the pad opens without it, narrower than a fill: 5 by 255 nm on
+gf180mcuD and 50 by 150 nm on sky130A with the via's two cuts one above the
+other, as review found by drawing a case without it. A piece wider than the
+escape stands past it across the track, as its edges there are the pad's and the
+escape's. The piece's run takes no least length for its layer's area
+(`run_footprints`): the joint's metal holds the other escape's run, sized for
+the area by its own pads, or native metal that meets it, and only grows with the
+piece. An unmarked turn keeps its drawing, as every new rule reads the mark.
 
 The construction was chosen by prototypes of the three that the proposal named,
 on gates_offset.stk with a column beside both joins, 60 placements each:
@@ -4558,18 +4567,24 @@ kept via is the marked device's first via through the joint); DRC was clean on
 the six that it checked. Built, it drew all 2,252 placements of a sweep in steps
 of 10 nm on both PDKs, from 5 nm to a space past what two vias need (to 960 nm
 with both straps marked on gf180mcuD, 540 nm on sky130A), every marking and
-every placement of the four, each so (2026-12-06, the ignored `sweep` of
+every placement of the four, each so, its region the rectangle that the drawn
+escape's and pad's edges give and its metal 1 with no gap or notch under the
+layer's space among the joint's members (2026-12-06, the ignored `sweep` of
 draw/lowering_cases' joints_tests.rs). The tests hold it on sampled placements
 of every marking, from 5 nm to a grid point past what two vias need, and on
 stated cuts, a crossing escape, a widened via beside a neighbouring wire and a
-reflected fixture (joints_tests.rs), and a fixture block signs it off
-(framework_tests/private, `gates_reached`). The user decided on 2026-12-06 for
-this construction, and for the region as prototyped: sized as above, and owned
-by the turn, so that the orders and their completion read it. Owned by the
-piece, a segment, 8 of 60 were refused at G13's relaxed space against the other
-row's vss or bias metal, as the extents that the completion reads leave out
-footprints owned by a segment; a region as tall as the whole pad drew too, but
-pushed the track off the other row's metal.
+reflected fixture (joints_tests.rs): each drawn case's region is the rectangle
+that the drawn escape's and pad's edges give, and its net's metal 1 leaves no
+gap or notch under the layer's space among the joint's members, which a case
+drawn without its region fails, and which DRC holds of a sample, as it fails one
+without its region; and a fixture block signs it off (framework_tests/private,
+`gates_reached`). The user decided on 2026-12-06 for this construction, and for
+the region as prototyped: sized as above, and owned by the turn, so that the
+orders and their completion read it. Owned by the piece, a segment, 8 of 60 were
+refused at G13's relaxed space against the other row's vss or bias metal, as the
+extents that the completion reads leave out footprints owned by a segment; a
+region as tall as the whole pad drew too, but pushed the track off the other
+row's metal.
 
 The mark is a field of the junction, as the turn owns the region and names it in
 failures, the reading finds the whole pattern from it, a correspondence's image
@@ -12054,15 +12069,20 @@ access's, after the wire's join. Its call refuses what would make no joint
 (procedural/landings.rs, `check_reach`): a landing that is no via from the
 terminal's metal, or one at a node or on a track; one that no access lands on,
 or more than one, or a reach already; two terminals that don't face each other
-as two that share a landing do, but wherever across their windows stand; and
-windows whose middles stand at one x, where the piece has no way to run and the
-two share the via by `access(..., landing = ...)`. An access onto a via that a
-reach lands on is refused, as the joint takes the keeping access and the reach
-alone. *Rejected:* `junction(name, layer =, joint = True)` beside `segment`:
-three calls, which only the lowering would check, the piece's way the script's
-to know; an `access` whose landing stands beside its pin, the word of the via's
-pad drawn out to the reaching escape, which the construction that the user chose
-doesn't take.
+as two that share a landing do, but wherever across their windows stand; windows
+whose middles stand at one x, where the piece has no way to run and the two
+share the via by `access(..., landing = ...)`; and an escape, the reach's or the
+access's, that leaves its contact another way than the rows place its native
+escape (placed.proto's `Contact.up`), as the joint's reading refuses it later.
+An access onto a via that a reach lands on is refused, as the joint takes the
+keeping access and the reach alone; so is an image of a reach without that
+access (images.rs), whose copy would be a turn and a piece to a via that no
+escape keeps. A correspondence makes no things, so it pairs a reach's nodes as
+the words made them and leaves no joint incomplete. *Rejected:*
+`junction(name, layer =, joint = True)` beside `segment`: three calls, which
+only the lowering would check, the piece's way the script's to know; an `access`
+whose landing stands beside its pin, the word of the via's pad drawn out to the
+reaching escape, which the construction that the user chose doesn't take.
 
 **A row of capacitor units is a script's word, `capacitor_units`, which no
 diagram writes yet; a script's `exclude_fill` names its passive rows (so a
