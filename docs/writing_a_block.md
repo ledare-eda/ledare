@@ -348,10 +348,10 @@ description
 - A net that is no port is on two pins at least, and a port on one: the build
   refuses a net on one pin, naming the module's nearest net, as a mistyped name
   is a second net. A script leaves a pin open on purpose with `no_connect()` in
-  its net's place,
-  `instance("XC", child("comparator"), outn = no_connect(), ...)`, which puts it
-  on a net of its own, `XC.outn`, or `no_connect("spare")`'s; a drawing can't,
-  so a schematic that must is a script. A port that no pin is on says so, as the
+  its net's place: `outn = no_connect()` among the pins of an instance `XC` puts
+  its pin `outn` on a net of its own, `XC.outn`, and
+  `outn = no_connect("spare")` on the net `spare`; a drawing can't, so a
+  schematic that must is a script. A port that no pin is on says so, as the
   capacitor array's substrate: `ground("vss", no_connect = True)`. Neither
   changes the circuit. A bench's netlist isn't held to it.
 - No two of a module's nets, and no two of its parts, differ only in case, as
