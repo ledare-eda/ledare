@@ -41,8 +41,8 @@ def _fill_action(ctx, out, descriptor, config, estimates):
     The `SignoffToolConfig` `config`, a PDK's own file, with each figure of
     its hazards that it leaves out filled from `estimates` (Files of the
     estimates' read parts, in their names' order) and the fill's records,
-    by answers.py (`--signoff-tool`); `descriptor` names the PDK whose
-    estimates they are.
+    by answers.rs (`//ledare/pdk:answers_tool`, `--signoff-tool`); `descriptor`
+    names the PDK whose estimates they are.
     """
     single_cpu_action(
         ctx,
@@ -117,7 +117,7 @@ Writes `<name>.binpb`, the PDK's own `SignoffToolConfig` (`config`, a textproto
 that it compiles, or a compiled `.binpb`) with each figure of its hazards that
 it leaves out filled from those of `estimates` that fill one of the hazards
 whose estimates filled the catalogue's `signoff` set (`SIGNOFF_ANSWERS`), in
-their names' order, and the fill's records (answers.py's `--signoff-tool`).
+their names' order, and the fill's records (answers.rs's `--signoff-tool`).
 The output group `own` holds the PDK's own configuration, compiled and
 unfilled.""",
     attrs = {

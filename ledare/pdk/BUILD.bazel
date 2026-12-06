@@ -20,6 +20,8 @@ load(
     "pdk_estimate",
     "pdk_target",
     "test_estimates_of",
+    "test_estimates_planned",
+    "test_estimates_read_by",
 )
 load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
@@ -520,7 +522,6 @@ no_dependency_test(
     expected = True,
     forbidden = ["ledare/pdk/signoff_pb2.py"],
     programs = [
-        ":answers_tool",
         ":signoff",
     ],
 )
@@ -1004,7 +1005,6 @@ no_dependency_test(
     expected = True,
     forbidden = ["ledare/pdk/estimates_pb2.py"],
     programs = [
-        ":answers_tool",
         ":estimate_part_tool",
     ],
 )
@@ -1423,34 +1423,91 @@ py_library(
     ],
 )
 
-# The program of the two fills that stay Python (answers.py): the layout
-# pools' answers (ledare/pool_answers.bzl) and the sign-off tool's
-# configuration (ledare/toolbox/signoff/program/config.bzl).
-py_binary(
-    name = "answers_tool",
-    srcs = ["answers.py"],
-    main = "answers.py",
-    python_version = PYTHON_VERSION,
+# What a block takes of Ledare's estimates that the pools' planning reads, and
+# the descriptor's answers (`DescriptorSignoff`) or electromigration limits
+# (`Electromigration`) filled from `EstimatePart` read parts as the block takes
+# them, shared by `:answers_tool` (`LedarePoolAnswers`) and
+# `//ledare/toolbox/signoff/electromigration:fill_electromigration`
+# (`LedareElectromigrationConfig`). Imports nothing of `signoff.proto` or
+# `estimates.proto`.
+rust_library(
+    name = "planned_estimates_rust",
+    srcs = [
+        "planned_estimates.rs",
+        "planned_estimates_tests.rs",
+    ],
+    crate_name = "planned_estimates",
+    crate_root = "planned_estimates.rs",
+    edition = RUST_EDITION,
     deps = [
-        ":check_estimates",
-        ":descriptor_answers",
-        ":estimate_part_py_pb2",
-        ":estimates_py_pb2",
-        ":pdk_py_pb2",
-        ":planned_estimates",
-        ":signoff_tool_py_pb2",
-        "//ledare:taken_estimates",
+        ":descriptor_answers_rust_proto",
+        ":estimate_part_rust_proto",
+        ":estimated_figure_rust_proto",
+        ":estimates_rust",
+        ":pdk_rust_proto",
+        "//ledare:build_decode_rust",
+        "//ledare:exceptions_rust_proto",
+        "//ledare:python_format_rust",
+        "//ledare/quantity:quantity_rust",
+        "//ledare/quantity:quantity_rust_proto",
+        "@crates//:buffa",
     ],
 )
 
-# The files that answers.py fills, each the fill that its readers made in
-# their processes before, read back, its fills in their order; a block's
-# decline and override of a column that the pool's planning reads, as its
-# planning took them; and what the program refuses.
-py_test(
+rust_test(
+    name = "planned_estimates_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":planned_estimates_rust",
+    edition = RUST_EDITION,
+)
+
+# The Rust program of the two fills (answers.rs): the layout pools' answers
+# (ledare/pool_answers.bzl, `LedarePoolAnswers`) and the sign-off tool's
+# configuration (ledare/toolbox/signoff/program/config.bzl,
+# `LedareSignoffConfig`).
+rust_binary(
+    name = "answers_tool",
+    srcs = [
+        "answers.rs",
+        "answers_tests.rs",
+    ],
+    crate_root = "answers.rs",
+    edition = RUST_EDITION,
+    deps = [
+        ":estimates_rust_proto",
+        ":pdk_rust_proto",
+        ":planned_estimates_rust",
+        ":signoff_rust_proto",
+        ":signoff_tool_rust_proto",
+        "//ledare:build_decode_rust",
+        "//ledare:literals_rust",
+        "//ledare/quantity:quantity_rust_proto",
+        "//ledare/signoff/command",
+        "@crates//:buffa",
+    ],
+)
+
+no_dependency_test(
+    name = "answers_no_python_test",
+    size = "small",
+    forbidden_suffixes = [".py"],
+    programs = [":answers_tool"],
+    why = "The PDK answers filler runs in Rust with no Python on the build path.",
+)
+
+# The files that answers.rs fills, each against its own fills, a block's
+# decline and override of a column that the pool's planning reads, an empty
+# taken-estimates file writing the PDK's own bytes, and the program's refusals.
+rust_test(
     name = "answers_test",
     size = "small",
-    srcs = ["answers_test.py"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":answers_tool",
     data = [
         PDK_TARGETS[pdk].answers["pool"]
         for pdk in PDKS
@@ -1460,27 +1517,110 @@ py_test(
     ] + [
         "//pdks/%s:signoff_tool_own" % pdk
         for pdk in PDKS
+    ] + [
+        pdk_estimate(pdk, name, "read_binpb")
+        for pdk in PDKS
+        for name in test_estimates_planned(pdk)
+    ] + [
+        pdk_estimate(pdk, name, "read_binpb")
+        for pdk in PDKS
+        for name in test_estimates_read_by(pdk, "signoff")
     ],
+    edition = RUST_EDITION,
+    env = {
+        "GF180MCUD_DESCRIPTOR": "$(rlocationpath %s)" % PDK_TARGETS["gf180mcuD"].descriptor_binpb,
+        "GF180MCUD_PLANNED": " ".join([
+            "$(rlocationpath %s)" % pdk_estimate("gf180mcuD", name, "read_binpb")
+            for name in test_estimates_planned("gf180mcuD")
+        ]),
+        "GF180MCUD_POOL_ANSWERS": "$(rlocationpath %s)" % PDK_TARGETS["gf180mcuD"].answers["pool"],
+        "GF180MCUD_SIGNOFF_ESTIMATES": " ".join([
+            "$(rlocationpath %s)" % pdk_estimate("gf180mcuD", name, "read_binpb")
+            for name in test_estimates_read_by("gf180mcuD", "signoff")
+        ]),
+        "GF180MCUD_SIGNOFF_TOOL_CONFIG": "$(rlocationpath %s)" % PDK_TARGETS["gf180mcuD"].signoff_tool_config,
+        "GF180MCUD_SIGNOFF_TOOL_OWN": "$(rlocationpath //pdks/gf180mcuD:signoff_tool_own)",
+        "SKY130A_DESCRIPTOR": "$(rlocationpath %s)" % PDK_TARGETS["sky130A"].descriptor_binpb,
+        "SKY130A_PLANNED": " ".join([
+            "$(rlocationpath %s)" % pdk_estimate("sky130A", name, "read_binpb")
+            for name in test_estimates_planned("sky130A")
+        ]),
+        "SKY130A_POOL_ANSWERS": "$(rlocationpath %s)" % PDK_TARGETS["sky130A"].answers["pool"],
+        "SKY130A_SIGNOFF_ESTIMATES": " ".join([
+            "$(rlocationpath %s)" % pdk_estimate("sky130A", name, "read_binpb")
+            for name in test_estimates_read_by("sky130A", "signoff")
+        ]),
+        "SKY130A_SIGNOFF_TOOL_CONFIG": "$(rlocationpath %s)" % PDK_TARGETS["sky130A"].signoff_tool_config,
+        "SKY130A_SIGNOFF_TOOL_OWN": "$(rlocationpath //pdks/sky130A:signoff_tool_own)",
+        "SKY130A_WELL_BIAS_READ": "$(rlocationpath %s)" % pdk_estimate("sky130A", "estimated_well_bias", "read_binpb"),
+    },
+    deps = [
+        ":descriptor_answers_rust_proto",
+        ":estimate_part_rust_proto",
+        ":estimated_figure_rust_proto",
+        "//ledare:exceptions_rust_proto",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# Holds the Rust `answers_tool` binary to Python's `check_estimates.filled`,
+# `planned_estimates.take`, `descriptor_answers.record`, `taken_estimates.read`,
+# and `estimates.parsed` byte for byte on both PDKs' pool answers and sign-off
+# tool configurations, and in its refusals' words.
+py_test(
+    name = "answers_parity_test",
+    size = "small",
+    srcs = ["answers_parity_test.py"],
+    data = [
+        ":answers_tool",
+    ] + [PDK_TARGETS[pdk].descriptor_binpb for pdk in PDKS] + [
+        "//pdks/%s:signoff_tool_own" % pdk
+        for pdk in PDKS
+    ] + [
+        pdk_estimate(pdk, name, "read_binpb")
+        for pdk in PDKS
+        for name in test_estimates_planned(pdk)
+    ] + [
+        pdk_estimate(pdk, name, "read_binpb")
+        for pdk in PDKS
+        for name in test_estimates_read_by(pdk, "signoff")
+    ],
+    env = {
+        "ANSWERS_TOOL": "$(rlocationpath :answers_tool)",
+        "GF180MCUD_DESCRIPTOR": "$(rlocationpath %s)" % PDK_TARGETS["gf180mcuD"].descriptor_binpb,
+        "GF180MCUD_PLANNED": " ".join([
+            "$(rlocationpath %s)" % pdk_estimate("gf180mcuD", name, "read_binpb")
+            for name in test_estimates_planned("gf180mcuD")
+        ]),
+        "GF180MCUD_SIGNOFF_ESTIMATES": " ".join([
+            "$(rlocationpath %s)" % pdk_estimate("gf180mcuD", name, "read_binpb")
+            for name in test_estimates_read_by("gf180mcuD", "signoff")
+        ]),
+        "GF180MCUD_SIGNOFF_TOOL_OWN": "$(rlocationpath //pdks/gf180mcuD:signoff_tool_own)",
+        "SKY130A_DESCRIPTOR": "$(rlocationpath %s)" % PDK_TARGETS["sky130A"].descriptor_binpb,
+        "SKY130A_PLANNED": " ".join([
+            "$(rlocationpath %s)" % pdk_estimate("sky130A", name, "read_binpb")
+            for name in test_estimates_planned("sky130A")
+        ]),
+        "SKY130A_SIGNOFF_ESTIMATES": " ".join([
+            "$(rlocationpath %s)" % pdk_estimate("sky130A", name, "read_binpb")
+            for name in test_estimates_read_by("sky130A", "signoff")
+        ]),
+        "SKY130A_SIGNOFF_TOOL_OWN": "$(rlocationpath //pdks/sky130A:signoff_tool_own)",
+    },
     python_version = PYTHON_VERSION,
     deps = [
-        ":answers_tool",
         ":check_estimates",
         ":descriptor_answers",
         ":estimate_part_py_pb2",
         ":estimates",
         ":estimates_py_pb2",
-        ":list_py_pb2",
-        ":pdk",
+        ":pdk_py_pb2",
         ":planned_estimates",
+        ":signoff_py_pb2",
         ":signoff_tool_py_pb2",
-        ":testing",
-        "//ledare:runfiles",
         "//ledare:taken_estimates",
         "@rules_python//python/runfiles",
-    ] + [
-        pdk_estimate(pdk, name)
-        for pdk in PDKS
-        for name in test_estimates_of(pdk, "signoff")
     ],
 )
 

@@ -1,14 +1,12 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Holds the Rust `fill_electromigration` binary to answers.py, which wrote
-each block's `electromigration` answers file before 2.16
-(planned_estimates.py's `take`, check_estimates.py's `filled`): of each
-PDK's limits and estimates, as a block takes every planned estimate,
-declines one, or gives its own derating, with and without the tool's own
-estimates, the filled limits, each fill's record and the planned columns
-byte for byte; and of made-up estimates, the same refusal in the same
-words."""
+"""Holds the Rust `fill_electromigration` binary to Python's
+`planned_estimates.take` and `check_estimates.filled`: of each PDK's limits
+and estimates, as a block takes every planned estimate, declines one, or gives
+its own derating, with and without the tool's own estimates, the filled limits,
+each fill's record and the planned columns byte for byte; and of made-up
+estimates, the same refusal in the same words."""
 
 from __future__ import annotations
 
@@ -22,7 +20,13 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ledare import taken_estimates
-from ledare.pdk import answers, descriptor_answers_pb2, estimate_part_pb2, pdk_pb2
+from ledare.pdk import (
+    descriptor_answers,
+    estimate_part_pb2,
+    estimates,
+    pdk_pb2,
+    planned_estimates,
+)
 from ledare.quantity import quantity_pb2
 from ledare.signoff.electromigration import electromigration_config_pb2
 
@@ -48,28 +52,44 @@ def _taken(
     return path
 
 
+def _parts(pdk: str, paths: Sequence[Path]) -> list[estimate_part_pb2.EstimatePart]:
+    return [
+        estimates.parsed(
+            pdk,
+            path.name.removeprefix(f"{pdk}_").removesuffix("_read.binpb"),
+            path.read_bytes(),
+            estimate_part_pb2.EstimatePart,
+        )
+        for path in paths
+    ]
+
+
 def _python(
     descriptor: Path,
+    config: Path,
     planned: Sequence[Path],
     checked: Sequence[Path],
     taken: Path | None,
-    out: Path,
 ) -> bytes | str:
-    """The block's answers of the descriptor as answers.py writes them, the
-    electromigration limits' part of them, or its refusal's words."""
-    arguments = [
-        f"--descriptor={descriptor}",
-        *(f"--planned={path}" for path in planned),
-        *(f"--estimate={path}" for path in checked),
-        *([f"--taken-estimates={taken}"] if taken else []),
-        f"--out={out}",
-    ]
+    """The block's configuration as Python's `planned_estimates.take` builds it
+    beside `config`'s own limits, or its refusal's words."""
     try:
-        answers.main(arguments)
+        pdk = pdk_pb2.Pdk.FromString(descriptor.read_bytes())
+        own = pdk_pb2.Electromigration.FromString(config.read_bytes())
+        declined, overrides = taken_estimates.read([taken] if taken else [])
+        found = descriptor_answers.record(
+            planned_estimates.take(
+                pdk,
+                _parts(pdk.name, planned),
+                _parts(pdk.name, checked),
+                declined,
+                overrides,
+            )
+        )
     except ValueError as error:
         return str(error)
-    found = descriptor_answers_pb2.DescriptorAnswers.FromString(out.read_bytes())
     return electromigration_config_pb2.ElectromigrationConfig(
+        own=own,
         answers=found.answers.electromigration,
         fills=found.fills,
         planned=found.planned,
@@ -84,9 +104,8 @@ def _rust(
     taken: Path | None,
     out: Path,
 ) -> bytes | str:
-    """The block's configuration as `fill_electromigration` writes it,
-    without its own limits, which answers.py's file doesn't hold, or its
-    refusal's words."""
+    """The raw bytes that `fill_electromigration` writes, or its refusal's
+    words."""
     ran = subprocess.run(
         [
             str(_rlocation("FILL_ELECTROMIGRATION")),
@@ -103,11 +122,7 @@ def _rust(
     )
     if ran.returncode != 0:
         return ran.stderr.strip().removeprefix("fill_electromigration: ")
-    found = electromigration_config_pb2.ElectromigrationConfig.FromString(
-        out.read_bytes()
-    )
-    found.ClearField("own")
-    return found.SerializeToString(deterministic=True)
+    return out.read_bytes()
 
 
 def _limit(layer: str, value: float, unit: str) -> pdk_pb2.CurrentLimit:
@@ -150,10 +165,11 @@ class ParityTest(unittest.TestCase):
     ) -> tuple[bytes | str, bytes | str]:
         prefix = pdk.upper()
         taken = _taken(self.root, declined, overrides)
+        config_path = config or _rlocation(f"{prefix}_CONFIG")
         return (
             _rust(
                 pdk,
-                config or _rlocation(f"{prefix}_CONFIG"),
+                config_path,
                 planned,
                 checked,
                 taken,
@@ -161,10 +177,10 @@ class ParityTest(unittest.TestCase):
             ),
             _python(
                 descriptor or _rlocation(f"{prefix}_DESCRIPTOR"),
+                config_path,
                 planned,
                 checked,
                 taken,
-                self.root / "python.binpb",
             ),
         )
 
@@ -227,6 +243,44 @@ class ParityTest(unittest.TestCase):
                 rust, python = self._both("sky130A", [], paths)
                 self.assertIsInstance(python, str)
                 self.assertEqual(rust, python)
+
+    def test_refuses_unknown_fields_and_names_part_from_filename(self) -> None:
+        unknown_field_100 = b"\xa0\x06\x81\x00"
+
+        part_path = self.root / "sky130A_from_filename_read.binpb"
+        part_path.write_bytes(
+            _part("embedded_name", []).SerializeToString() + unknown_field_100
+        )
+        rust, python = self._both("sky130A", [], [part_path])
+        self.assertIsInstance(python, str)
+        self.assertEqual(rust, python)
+        assert isinstance(rust, str)
+        self.assertIn("from_filename", rust)
+
+        bad_config = self.root / "bad_config.binpb"
+        bad_config.write_bytes(
+            _rlocation("SKY130A_CONFIG").read_bytes() + unknown_field_100
+        )
+        err = _rust(
+            "sky130A", bad_config, [], [], None, self.root / "out_bad_cfg.binpb"
+        )
+        self.assertIsInstance(err, str)
+        assert isinstance(err, str)
+        self.assertIn("failed to decode ledare.Electromigration", err)
+
+        bad_taken = self.root / "bad_taken.binpb"
+        bad_taken.write_bytes(unknown_field_100)
+        err = _rust(
+            "sky130A",
+            _rlocation("SKY130A_CONFIG"),
+            [],
+            [],
+            bad_taken,
+            self.root / "out_bad_taken.binpb",
+        )
+        self.assertIsInstance(err, str)
+        assert isinstance(err, str)
+        self.assertIn("failed to decode ledare.TakenEstimates", err)
 
 
 if __name__ == "__main__":

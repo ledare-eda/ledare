@@ -2470,29 +2470,29 @@ steady limit. It refuses anything else, a figure that the PDK gives above all,
 as the PDK's own figure always wins, and a figure that drawing reads or that two
 estimates give. Each tool's configuration is filled so in an action of its own,
 with the fill's record in its order, which its reports name: the sign-off tool's
-(answers.py's `--signoff-tool`, `LedareSignoffConfig`, since step 2's 2.17: "The
-sign-off program reads its tool's own configuration, ..."), each pool check's by
-its tool's filler (the voltage and diode bias checks' `voltages_config` since
-2.14, the poly checks' and the resistor currents' since 2.15, the hot carrier
-check's `hot_carriers_config` since 2.16, and the electromigration check's of
-each block, which the tool's filler writes as the block takes the planned
-estimates, in Rust, since 2.16), the matching invariant's
-(`ledare_matching_config`, by `fill_matching`, in Rust, since 2.18, whose parity
-test holds it to `filled`), and the layout pools' answers of each block
-(`ledare_pool_answers`, answers.py, `LedarePoolAnswers`), the descriptor's
-answers (descriptor_answers.proto, which imports nothing of signoff.proto)
-filled from the estimates that the pools' planning reads. Until 2.18 an action
-of ledare/pdk's wrote the answers of each PDK and set of readers (`ANSWERS` in
-ledare/pdk/answers.bzl, proposals/done/layout_in_rust.md, Decided 17), the
-catalogue filled (signoff_answers.proto) for the programs that loaded the
-sign-off file, and for the sign-off table the catalogue filled from every
+(`//ledare/pdk:answers_tool`'s `--signoff-tool`, `LedareSignoffConfig`, since
+step 2's 2.17: "The sign-off program reads its tool's own configuration, ..."),
+each pool check's by its tool's filler (the voltage and diode bias checks'
+`voltages_config` since 2.14, the poly checks' and the resistor currents' since
+2.15, the hot carrier check's `hot_carriers_config` since 2.16, and the
+electromigration check's of each block, which the tool's filler writes as the
+block takes the planned estimates, in Rust, since 2.16), the matching
+invariant's (`ledare_matching_config`, by `fill_matching`, in Rust, since 2.18,
+whose parity test holds it to `filled`), and the layout pools' answers of each
+block (`ledare_pool_answers`, `//ledare/pdk:answers_tool`, `LedarePoolAnswers`),
+the descriptor's answers (descriptor_answers.proto, which imports nothing of
+signoff.proto) filled from the estimates that the pools' planning reads. Until
+2.18 an action of ledare/pdk's wrote the answers of each PDK and set of readers
+(`ANSWERS` in ledare/pdk/answers.bzl, proposals/done/layout_in_rust.md, Decided
+17), the catalogue filled (signoff_answers.proto) for the programs that loaded
+the sign-off file, and for the sign-off table the catalogue filled from every
 sign-off estimate (proposals/done/signoff_table_in_rust.md, "The answers: a set
 of the table's own"); the table reads each run's configuration and the matching
 configuration since, which the build fills alike (`--config=<family>|<file>`,
-`--matching-config`), and the sets went with the catalogue. Rewriting
-answers.py's two fills in Rust, as each family's filler is, is a change of its
-own. Each action of those programs is given its file and reads it in place of
-filling it; what reads the descriptor itself still does, as the cap of a test's
+`--matching-config`), and the sets went with the catalogue;
+`//ledare/pdk:answers_tool` now fills both remaining files in Rust (next entry).
+Each action of those programs is given its file and reads it in place of filling
+it; what reads the descriptor itself still does, as the cap of a test's
 supplies. A sweep, which stays Python and runs the checks' Rust programs as
 processes on files (Decided 18), is the one exception: it fills the answers in
 its process through the same functions as the answers actions
@@ -2559,6 +2559,40 @@ beside the electromigration check finding the use covered from the pool's plan
 rather than the column (a pool that plans nothing would read as one that covers
 nothing); every item's value on every PDK (the reports of a PDK's own figures
 would change for no reader).
+
+**The PDK answers filler (`//ledare/pdk:answers_tool`, `ledare/pdk/answers.rs`)
+is a Rust binary writing `LedarePoolAnswers` (`DescriptorAnswers`) and
+`LedareSignoffConfig` (`SignoffToolConfig`), sharing `EstimatePart`
+electromigration filling and planned-column derating with
+`fill_electromigration` through `//ledare/pdk:planned_estimates_rust`.**
+Replacing `answers.py` removes the last Python binary from the PDK estimate
+fills (`answers_no_python_test`) while keeping the build flags and writing
+outputs byte-identical to Python's `SerializeToString(deterministic=True)` on
+valid schema-conforming inputs (neither output message contains `map` fields,
+and `buffa` encodes fields in ascending field-number order) so downstream plans,
+simulations, and sign-off reports stay cache hits. Both `answers_tool` and
+`fill_electromigration` refuse unknown fields on all protobuf inputs via
+`build_decode::options().with_unknown_field_limit(0)` (matching
+`fill_matching.rs`) so non-canonical unknown fields cannot silently re-encode
+and alter action keys; both parse flags with `signoff_command` (`Help::None`,
+`Stored::Once`). `//ledare/pdk:planned_estimates_rust`
+(`ledare/pdk/planned_estimates.rs`) holds `decode_strict`, `taken_of`, `parts`,
+`take_electromigration`, `take_descriptor`, and the shared `EstimatedFigure`
+record and earlier-fill helpers, importing nothing of `signoff.proto` or
+`estimates.proto` so `fill_electromigration` keeps its minimal schema boundary,
+and reusing `//ledare/pdk:estimates_rust` unchanged for `taken` and firmness
+words. Python's `check_estimates.py`, `planned_estimates.py`,
+`descriptor_answers.py`, `estimates.py`, and `taken_estimates.py` stay for
+sweeps, `//ledare/spec/dut`, and parity/unit tests (`answers_parity_test` and
+`fill_electromigration_parity_test`). *Rejected:* keeping `answers.py` in Python
+(leaves Python on every block's `LedarePoolAnswers` and every PDK's
+`LedareSignoffConfig` build path); duplicating electromigration `take` inside
+`answers.rs` instead of sharing `planned_estimates_rust` with
+`fill_electromigration` (would maintain a third copy of the derating,
+unlimited-layer, and monotonicity rules); placing the shared crate in
+`//ledare/toolbox` (framework code outside `ledare/toolbox` may not depend on
+the toolbox); or adding filling code to `estimates_rust` (would rebuild
+planners, `estimates_extension`, and `//ledare/spec` on every change).
 
 **An estimate from another PDK's figures for a device class takes those of that
 PDK's class of the same role, as the descriptors name their classes by role; and
@@ -3421,13 +3455,15 @@ build had run for minutes
 1,000,000 unknown fields is as little use. buffa still bounds the input as a
 whole and each length-delimited field in it to 2 GiB less a byte, as protobuf
 does. A decoder takes the cell tree's depth (layout_library.md, step 2). The
-exceptions: `ledare/pdk/estimates.rs` and the toolbox's
-`fill_resistor_currents.rs` decode a PDK estimate a second time with
-`options().with_unknown_field_limit(0)`, to refuse the fields that its message
-doesn't carry; `buffa::UnknownFields::decode_from_slice`, a reader of raw wire
-fields that takes no options; the code generator in //tools/buffa, an Apache-2.0
-package that may not depend on `//ledare`, which bounds its own descriptor sets;
-the crate `quantity`, which depends on no other package of Ledare's (specs.md,
+exceptions: `ledare/pdk/estimates.rs`, `ledare/pdk/planned_estimates.rs`,
+`ledare/pdk/answers.rs`, and the toolbox's `fill_electromigration.rs`,
+`fill_matching.rs`, and `fill_resistor_currents.rs` decode inputs (or a PDK
+estimate a second time) with `options().with_unknown_field_limit(0)`, to refuse
+fields that their message doesn't carry;
+`buffa::UnknownFields::decode_from_slice`, a reader of raw wire fields that
+takes no options; the code generator in //tools/buffa, an Apache-2.0 package
+that may not depend on `//ledare`, which bounds its own descriptor sets; the
+crate `quantity`, which depends on no other package of Ledare's (specs.md,
 "Quantities' units are one library in Rust, ...") and reads only its registry,
 embedded and of a fixed size, with buffa's defaults; and the prost users, the
 solver kernel and the merge tool. *Rejected:* a raised finite limit, such as 1
