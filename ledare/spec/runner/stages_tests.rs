@@ -284,14 +284,22 @@ fn a_session_missing_or_of_another_request_is_refused() {
         let simulated = stages.simulated(1, 0).expect("placed");
         stages.session(simulated.member, false).err()
     };
-    // An index that names a session that its results don't hold.
+    let missing = |pool: &Pool| {
+        let stages = pool.stages();
+        let simulated = stages.simulated(1, 0).expect("placed");
+        stages.missing(simulated.member)
+    };
+    assert!(!missing(&sessions));
+    // An index that names a session that its results don't hold, which is
+    // missing (`Stages::missing`).
     sessions.compiled_mut()[1].members[0].session = "absent".to_string();
     assert_eq!(
         refused(&sessions),
         Some(Unread::Data(
-            "missing simulation result k1_0 of the set ordinary".to_string()
+            "missing simulation result k1_0".to_string()
         ))
     );
+    assert!(missing(&sessions));
     // A session's directory whose result is another request's.
     let results = sessions.directory("ordinary", 1);
     std::fs::rename(results.join("s1_0"), results.join("moved")).expect("moved");
@@ -302,6 +310,7 @@ fn a_session_missing_or_of_another_request_is_refused() {
             "result identity mismatch for k1_0".to_string()
         ))
     );
+    assert!(!missing(&sessions));
     // A session of a set that the pool has no results of.
     sessions.compiled_mut()[1].members[0].set = "other".to_string();
     assert_eq!(
@@ -380,11 +389,38 @@ fn stages_that_dont_agree_are_refused() {
     );
     let swapped = vec![compiled[1].clone(), compiled[0].clone()];
     // SAFETY: as above.
-    let swapped = unsafe { Stages::new(swapped, files, agreed.results()) };
+    let swapped = unsafe { Stages::new(swapped, files.clone(), agreed.results()) };
     assert_eq!(
         swapped.err().as_deref(),
         Some("the index given as stage 0's is of stage 1")
     );
+    // Sets given interleaved, `ordinary=A0 mismatch=B0 ordinary=A1
+    // mismatch=B1`, which would place A1 at ordinal 1 though it was given
+    // at 2, and a set's directories together, in any set's order.
+    let named = |set: &str, directory: &str| (set.to_string(), std::path::PathBuf::from(directory));
+    let interleaved = vec![
+        named("ordinary", "A0"),
+        named("mismatch", "B0"),
+        named("ordinary", "A1"),
+        named("mismatch", "B1"),
+    ];
+    // SAFETY: as above; nothing is read of the directories.
+    let refused = unsafe { Stages::new(compiled.clone(), files.clone(), interleaved) };
+    assert_eq!(
+        refused.err().as_deref(),
+        Some(
+            "the set ordinary's results directories aren't together: one is given after \
+             another set's began"
+        )
+    );
+    let together = vec![
+        named("mismatch", "B0"),
+        named("mismatch", "B1"),
+        named("ordinary", "A0"),
+        named("ordinary", "A1"),
+    ];
+    // SAFETY: as above.
+    assert!(unsafe { Stages::new(compiled.clone(), files.clone(), together) }.is_ok());
     assert_eq!(
         stages.simulated(2, 0).err(),
         Some(Unread::Data("no index of stage 2".to_string()))

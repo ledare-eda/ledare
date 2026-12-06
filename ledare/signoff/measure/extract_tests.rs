@@ -206,7 +206,7 @@ fn a_sessions_analyses_are_read_from_its_result() {
     assert_eq!(
         analyses_of(&absent, unchecked),
         Err(Unreadable::Unread(Unread::Data(
-            "missing simulation result k0_0 of the set ordinary".to_string()
+            "missing simulation result k0_0".to_string()
         )))
     );
 }

@@ -14,7 +14,7 @@ use std::path::PathBuf;
 use ledare_literals::quoted;
 use signoff_command::{Help, Option_, Stored, Style, Table, parse_table, refusal_table};
 use signoff_pool_program::{Arguments, Takes, Usage};
-use signoff_readings::{Class, Raised};
+use signoff_readings::{Class, Raised, of_declared, set_directories};
 
 const STYLE: Style = Style {
     help: Help::None,
@@ -89,6 +89,11 @@ pub fn arguments_with_config(
         }
         found
     };
+    let declared: Vec<String> = given
+        .all("--model-set")
+        .into_iter()
+        .map(String::from)
+        .collect();
     let mut found = Arguments {
         block: given.one("--block").to_string(),
         circuit: path("--circuit").unwrap_or_default(),
@@ -109,9 +114,12 @@ pub fn arguments_with_config(
         unrecorded: Vec::new(),
         unrecorded_error: Vec::new(),
         in_process: given.given("--in-process"),
-        results: paths("--simulation-results"),
-        mismatch_results: paths("--simulation-mismatch-results"),
-        channel_results: paths("--channel-results"),
+        results: set_directories("simulation-results", &given.paths("--simulation-results"))
+            .and_then(|found| of_declared("simulation-results", found, &declared))
+            .map_err(refuse)?,
+        channel_results: set_directories("channel-results", &given.paths("--channel-results"))
+            .and_then(|found| of_declared("channel-results", found, &declared))
+            .map_err(refuse)?,
     };
     for value in given.all("--unrecorded") {
         let k = fill(value.as_bytes())

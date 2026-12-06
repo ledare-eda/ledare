@@ -1281,6 +1281,14 @@ rust_binary(
     deps = [":readings_rust"],
 )
 
+# The resolver's command line, its results by set as Bazel gives them.
+rust_test(
+    name = "resolved_readings_test",
+    size = "small",
+    crate = ":resolved_readings",
+    edition = RUST_EDITION,
+)
+
 rust_test(
     name = "readings_rust_test",
     size = "small",

@@ -20,7 +20,7 @@ by its tool's filler, under the same output names (proposals/pdk_packages.md,
 """
 
 load("//ledare/layout:layout.bzl", "LedareCircuitInfo", "LedareLayoutInfo", "drc_actions")
-load("//ledare/spec:simulation.bzl", "drawn_or_circuit", "result_directories")
+load("//ledare/spec:simulation.bzl", "declared_sets", "drawn_or_circuit", "result_directories")
 load(":block_info.bzl", "LedareBlockInfo", "check_process")
 load(":internal.bzl", "INTERNAL")
 load(":single_cpu.bzl", "single_cpu_action")
@@ -302,11 +302,16 @@ def _pool_check_run(ctx, tool, family, info, found, pdk, stem):
     # in place of them, and, of a check whose readings hold the activities'
     # periods, the results directories whose plots they name, every stage's,
     # in the order that the readings action took them.
+    # The sets that the simulator declares, by which the check refuses a
+    # directory of another.
     named = []
+    declared = []
     if tool.reads_periods:
         named += [("--simulation-results=" + name, result) for name, result in result_directories(given.results.pool)]
+        declared.append(given.results.pool)
     if "channel" in tool.reads_pools:
         named += [("--channel-results=" + name, result) for name, result in result_directories(given.results.channels)]
+        declared.append(given.results.channels)
 
     # The PDK's descriptor, which a Rust program is given, as it carries no
     # PDK's files.
@@ -322,7 +327,7 @@ def _pool_check_run(ctx, tool, family, info, found, pdk, stem):
                ["--config=" + f.path for f in config_files] + [
             "--readings=" + readings.path,
             "--report=" + report.path,
-        ] + ["%s=%s" % (flag, result.path) for flag, result in named],
+        ] + ["%s=%s" % (flag, result.path) for flag, result in named] + declared_sets(*declared),
         inputs = cells + [drawn.circuit, readings] + pool_answers + config_files +
                  [pdk_info.descriptor] + [result for _, result in named],
         outputs = [report],

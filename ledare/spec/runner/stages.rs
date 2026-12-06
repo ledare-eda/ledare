@@ -66,9 +66,10 @@ pub struct Simulated<'a> {
 impl Stages {
     /// The stages of `compiled`, each stage's index in order, and
     /// `simulations`, each stage's simulations in order, and their results
-    /// in `results`, each a set's directory of a stage, each set's in the
-    /// stages' order (`result_directories` in ledare/spec/simulation.bzl);
-    /// or why they aren't a pool's stages.
+    /// in `results`, each a set's directory of a stage, each set's together
+    /// in the stages' order (`result_directories` in
+    /// ledare/spec/simulation.bzl); or why they aren't a pool's stages, a
+    /// set's directories given apart among them.
     ///
     /// # Safety
     ///
@@ -96,10 +97,20 @@ impl Stages {
                 ));
             }
         }
+        // Each set's directories together, as `result_directories` gives
+        // them: a set given again after another began is refused, as the
+        // positions that a reading's stored entry names would then differ
+        // from those that its readings action gave them.
         let mut sets: Vec<(String, Vec<PathBuf>)> = Vec::new();
         for (set, directory) in results {
-            match sets.iter_mut().find(|(found, _)| *found == set) {
-                Some((_, directories)) => directories.push(directory),
+            match sets.iter_mut().position(|(found, _)| *found == set) {
+                Some(at) if at + 1 == sets.len() => sets[at].1.push(directory),
+                Some(_) => {
+                    return Err(format!(
+                        "the set {set}'s results directories aren't together: one is given \
+                         after another set's began"
+                    ));
+                }
                 None => sets.push((set, vec![directory])),
             }
         }
@@ -237,6 +248,21 @@ impl Stages {
         Err(Unread::Data(format!("no results of the set {set}")))
     }
 
+    /// Whether the session that simulated `member` is missing: its set's
+    /// results of its stage hold no result of it, which [`Stages::session`]
+    /// refuses as a missing simulation result.
+    pub fn missing(&self, member: &Member) -> bool {
+        component(&member.session)
+            && self
+                .directory(&member.set, member.stage)
+                .is_ok_and(|(results, _)| {
+                    matches!(
+                        std::fs::metadata(results.join(&member.session).join(SESSION)),
+                        Err(error) if error.kind() == ErrorKind::NotFound
+                    )
+                })
+    }
+
     /// The session that simulated `member`, its directory in its set's
     /// results of its stage, its result read: of the data, a session
     /// missing, of another request or whose result doesn't decode; of the
@@ -254,9 +280,19 @@ impl Stages {
         let path = directory.join(SESSION);
         match std::fs::metadata(&path) {
             Err(error) if error.kind() == ErrorKind::NotFound => {
+                // In the words of a session of the simulator's first set,
+                // the first given (the ngspice simulator's `ordinary`), as
+                // they were before a simulator had sets; of another set,
+                // naming it.
+                let first = self.sets.first().map(|(set, _)| set);
+                let set = if first == Some(&member.set) {
+                    String::new()
+                } else {
+                    format!(" of the set {}", member.set)
+                };
                 return Err(Unread::Data(format!(
-                    "missing simulation result {} of the set {}",
-                    member.key, member.set
+                    "missing simulation result {}{set}",
+                    member.key
                 )));
             }
             Err(error) => return Err(Unread::Io(format!("{}: {error}", path.display()))),

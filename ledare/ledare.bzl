@@ -2508,7 +2508,6 @@ def _view_figures(ctx, check, pool):
         runner = ctx.attr._figure_requests[DefaultInfo].files_to_run,
         args = [
             "--plan=" + simulations.manifest.path,
-            "--block=" + runner.block_under_test.path,
             "--extracted=" + runner.extracted.path,
         ] + [
             "--first=%s=%s" % (name, file.path)
@@ -2520,7 +2519,7 @@ def _view_figures(ctx, check, pool):
             "--type=%s=%s" % (found.name, found.description.path)
             for found in data.types
         ] + ["--requests=%s=%s" % (name, file.path) for name, file in requests.items()],
-        inputs = [simulations.manifest, runner.block_under_test, runner.extracted] +
+        inputs = [simulations.manifest, runner.extracted] +
                  runner.first.values() + runner.first_inputs.values() + read.files +
                  [found.description for found in data.types],
         outputs = requests.values(),

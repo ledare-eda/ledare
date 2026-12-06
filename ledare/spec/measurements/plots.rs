@@ -101,12 +101,20 @@ impl Reference {
         Ok(())
     }
 
-    /// The data's error of a session that nothing given holds of its set.
-    fn missing(&self) -> Unread {
+    /// The data's error of a session that nothing given holds of its set,
+    /// in the words of a session of the simulator's first set, `first`, the
+    /// first set that the reader was given (the ngspice simulator's
+    /// `ordinary`), as they were before a simulator had sets; of another
+    /// set, naming it.
+    fn missing(&self, first: Option<&str>) -> Unread {
+        let set = if first == Some(self.set.as_str()) {
+            String::new()
+        } else {
+            format!(" of the set {}", ledare_literals::quoted(&self.set))
+        };
         Unread::Data(format!(
-            "missing simulation result {} of the set {}",
-            ledare_literals::quoted(&self.session),
-            ledare_literals::quoted(&self.set)
+            "missing simulation result {}{set}",
+            ledare_literals::quoted(&self.session)
         ))
     }
 
@@ -278,7 +286,7 @@ impl Directories {
                 Err(error) => Err(machine(&path, error)),
             };
         }
-        Err(reference.missing())
+        Err(reference.missing(self.sets.first().map(|(set, _)| set.as_str())))
     }
 }
 
@@ -388,6 +396,9 @@ impl Plot {
 /// it holds but not that vector as one that the plot doesn't read.
 pub struct Memory<V> {
     plots: BTreeMap<(String, String, String), Held<V>>,
+    /// The set of the first plot that it held, as [`Directories`]' first
+    /// set is the first that it was given.
+    first: Option<String>,
 }
 
 /// A plot as [`Memory`] holds it: its points, and its vectors by position.
@@ -400,6 +411,7 @@ impl<V> Default for Memory<V> {
     fn default() -> Self {
         Memory {
             plots: BTreeMap::new(),
+            first: None,
         }
     }
 }
@@ -422,6 +434,7 @@ impl<V> Memory<V> {
             reference.session.clone(),
             reference.file.clone(),
         );
+        self.first.get_or_insert_with(|| reference.set.clone());
         let held = self.plots.entry(key).or_insert_with(|| Held {
             points: reference.points,
             vectors: BTreeMap::new(),
@@ -491,7 +504,7 @@ impl<V> Memory<V> {
             return Err(if session_held {
                 reference.no_plot()
             } else {
-                reference.missing()
+                reference.missing(self.first.as_deref())
             });
         };
         if held.points != reference.points {

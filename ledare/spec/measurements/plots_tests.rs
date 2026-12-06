@@ -243,7 +243,7 @@ fn what_the_data_holds_wrongly_is_the_datas() {
     assert_eq!(
         read("s2", "0_0.arrow", 3, 0),
         Err(Unread::Data(
-            "missing simulation result 's2' of the set 'ordinary'".to_string()
+            "missing simulation result 's2'".to_string()
         ))
     );
     assert_eq!(

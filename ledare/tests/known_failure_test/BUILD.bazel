@@ -1685,7 +1685,8 @@ spec_simulations_test(
 
 # The electromigration check's report, a build action that measures what
 # the spec declares, without the target's opt-out or what it lists, which
-# reach its test alone.
+# reach its test alone; of the sets that the simulator declares, by which it
+# refuses a directory of another (`declared_sets`).
 layout_action_test(
     name = "mismatched_electromigration_report_test",
     absent = [
@@ -1703,6 +1704,8 @@ layout_action_test(
         "report",
         "--pdk=gf180mcuD",
         "--block=//ledare/tests/known_failure_test:mismatched",
+        "--model-set=ordinary",
+        "--model-set=mismatch",
     ],
     environment = SINGLE_CPU_ENV,
     executable = "ledare/toolbox/signoff/electromigration/electromigration_report",

@@ -163,10 +163,7 @@ class AnalysisResultTest(unittest.TestCase):
             probes={("DUT", "mid"): [2.0]},
             kind="op",
         )
-        dirs = testing.results_directories()
-        plot = session_testing.plot(
-            dirs.results[0] / apart.plot.session / apart.plot.file
-        )
+        plot = session_testing.plot(_ordinary() / apart.plot.session / apart.plot.file)
         self.assertEqual(plot.variables, ["sweep", "v(xDUT\\.mid)", "v(DUT.mid)"])
         for voltages, probes in (
             ({"out": [1.0], "OUT": [2.0]}, None),

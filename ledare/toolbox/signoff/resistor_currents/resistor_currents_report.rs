@@ -10,8 +10,8 @@
 //!         --descriptor=<path> --config=<path> --block=<label>
 //!         --readings=<path> --pool-answers=<path> --report=<path>
 //!         [--pool-part=deferred | --pool=<path>] [--pool-error=<path>]
-//!         [--simulation-results=<path> ...]
-//!         [--simulation-mismatch-results=<path> ...]
+//!         [--simulation-results=<set>=<path> ...]
+//!         [--model-set=<set> ...]
 //!
 //! An activity's period that names its plot's rows (readings.proto's
 //! `Stored`) is read of the pool's results directories that the action

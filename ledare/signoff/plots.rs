@@ -22,6 +22,8 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::ffi::{OsStr, OsString};
+use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -248,17 +250,85 @@ impl Opened {
     }
 }
 
+/// Each `<set>=<directory>` of `given`, the values of the flag `--<flag>`,
+/// by its set, in order: of a pool's results, as Bazel gives a check's
+/// action them (`result_directories` in ledare/spec/simulation.bzl), so
+/// that a `Stored` names one by its position among them. Refused, in words
+/// that name the flag and the value, where one names no set (no `=`, or
+/// nothing before it), a set of another form than lower-case letters and
+/// digits beginning with a letter, or no directory; and where a set's
+/// directories aren't together, one set's given after another's began, as
+/// the positions that the readings action gave them would then differ.
+pub fn set_directories<S: AsRef<OsStr>>(
+    flag: &str,
+    given: &[S],
+) -> Result<Vec<(String, PathBuf)>, String> {
+    let mut found: Vec<(String, PathBuf)> = Vec::with_capacity(given.len());
+    for value in given {
+        let value = value.as_ref();
+        let bytes = value.as_bytes();
+        let words = || {
+            format!(
+                "--{flag}={} isn't <set>=<directory>, a set named by lower-case letters and \
+                 digits beginning with a letter",
+                ledare_literals::quoted(&value.to_string_lossy())
+            )
+        };
+        let at = bytes.iter().position(|&b| b == b'=').ok_or_else(words)?;
+        let (set, directory) = (&bytes[..at], &bytes[at + 1..]);
+        let named = set.first().is_some_and(u8::is_ascii_lowercase)
+            && set.iter().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit());
+        if !named || directory.is_empty() {
+            return Err(words());
+        }
+        let set = String::from_utf8(set.to_vec()).map_err(|_| words())?;
+        if found.last().is_some_and(|(last, _)| *last != set)
+            && found.iter().any(|(earlier, _)| *earlier == set)
+        {
+            return Err(format!(
+                "--{flag}: the set {set}'s directories aren't together: one is given after \
+                 another set's began"
+            ));
+        }
+        found.push((set, PathBuf::from(OsString::from_vec(directory.to_vec()))));
+    }
+    Ok(found)
+}
+
+/// `found`, a check's results directories by set ([`set_directories`]),
+/// each of a set that the simulator declares, `declared`, in its order
+/// (`--model-set`, of `PdkInfo.simulator.model_sets`): refused, naming the
+/// flag and the set, where one isn't, as a `Stored` names a directory by its
+/// position alone and would read another set's plot.
+pub fn of_declared(
+    flag: &str,
+    found: Vec<(String, PathBuf)>,
+    declared: &[String],
+) -> Result<Vec<(String, PathBuf)>, String> {
+    if let Some((set, _)) = found.iter().find(|(set, _)| !declared.contains(set)) {
+        let sets = if declared.is_empty() {
+            "none".to_string()
+        } else {
+            declared.join(", ")
+        };
+        return Err(format!(
+            "--{flag}: the set {set} isn't one that the simulator declares (--model-set: {sets})"
+        ));
+    }
+    Ok(found)
+}
+
 /// The results directories that a check's report is given, of each pool
 /// whose plots its readings can name, each pool's a list in the order that
-/// the pool's readings action was given them, by which a `Stored` names one
-/// by its position: of the electromigration check's pool, its directories of
-/// the sessions with the PDK's models (`--simulation-results`) and then
-/// those of the sessions with the models that deal mismatch
-/// (`--simulation-mismatch-results`); of the hot carrier check's pool of
-/// channels, its own (`--channel-results`); and the plots that it has
-/// opened, each kept open, its metadata, its map, its shape and the rows of
-/// its periods' starts, none of its values read but where they are asked
-/// for.
+/// the pool's readings action was given them, each set's directories
+/// together, in its stages' order, and the sets in the simulator's
+/// (`result_directories` in ledare/spec/simulation.bzl), by which a `Stored`
+/// names one by its position: of the electromigration check's pool, its
+/// directories by set (`--simulation-results=<set>=<directory>`); of the hot
+/// carrier check's pool of channels, its own (`--channel-results`); and the
+/// plots that it has opened, each kept open, its metadata, its map, its shape
+/// and the rows of its periods' starts, none of its values read but where
+/// they are asked for.
 pub struct Plots {
     pool: Vec<PathBuf>,
     channels: Vec<PathBuf>,
@@ -275,11 +345,10 @@ impl Plots {
         }
     }
 
-    /// The results directories `pool` and `mismatch` of the pool, of the
-    /// sessions with the PDK's models and those with the models that deal
-    /// mismatch, and `channels`, of the hot carrier check's pool of
-    /// channels, each in the order that the readings action was given them;
-    /// each plot that it opens kept open.
+    /// The results directories `pool`, of the pool, and `channels`, of the
+    /// hot carrier check's pool of channels, each by its set, in the order
+    /// that the readings action was given them ([`set_directories`]); each
+    /// plot that it opens kept open.
     ///
     /// # Safety
     ///
@@ -287,10 +356,11 @@ impl Plots {
     /// what this returns, or anything read of it, lives, as each plot is
     /// read through a map of its file (`Waveforms::open`): a build action's
     /// inputs, which no build changes while the action runs, meet it.
-    pub unsafe fn new(pool: Vec<PathBuf>, mismatch: Vec<PathBuf>, channels: Vec<PathBuf>) -> Plots {
+    pub unsafe fn new(pool: Vec<(String, PathBuf)>, channels: Vec<(String, PathBuf)>) -> Plots {
+        let paths = |named: Vec<(String, PathBuf)>| named.into_iter().map(|(_, path)| path).collect();
         Plots {
-            pool: pool.into_iter().chain(mismatch).collect(),
-            channels,
+            pool: paths(pool),
+            channels: paths(channels),
             opened: RefCell::new(HashMap::new()),
         }
     }

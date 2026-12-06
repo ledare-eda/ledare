@@ -895,7 +895,7 @@ fn the_terminal_stages_sessions_are_read_first() {
         words(&found.err().unwrap()),
         (
             "ValueError",
-            "missing simulation result k0_0 of the set ordinary"
+            "missing simulation result k0_0"
         )
     );
 }

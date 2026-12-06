@@ -619,7 +619,7 @@ fn a_stage_refuses_what_its_pool_cant_plan() {
     absent.compiled_mut()[0].members[0].session = "d9".to_string();
     assert_eq!(
         planned(&stepped(), Some(&waited), &absent.stages(), 2).map(|_| ()),
-        refused("missing simulation result k0_0 of the set ordinary")
+        refused("missing simulation result k0_0")
     );
     // A session whose read-back found its netlist simulated otherwise: the
     // read-back's, as it was raised, naming the invocation and the session.

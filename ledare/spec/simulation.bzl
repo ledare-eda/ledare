@@ -71,6 +71,24 @@ def result_directories(results):
     """
     return [(found.set, directory) for found in results for directory in found.directories]
 
+def declared_sets(*results):
+    """The sets that the simulator declares, as a reader is given them.
+
+    Args:
+      *results: Pools' results by set (`SimulationsInfo.results`), each
+        every set's in the simulator's order.
+
+    Returns:
+      The readers' `--model-set=<set>` of each set, once, in the simulator's
+      order, by which a reader refuses a directory of a set that the
+      simulator doesn't declare.
+    """
+    names = []
+    for found in [found for given in results for found in given]:
+        if found.set not in names:
+            names.append(found.set)
+    return ["--model-set=" + name for name in names]
+
 RunnerPoolInfo = provider(
     doc = """What a spec check of data's pool gives its reports, beside its
 SimulationsInfo: what the block's Python wrote of it and each call's
@@ -476,9 +494,10 @@ def resolved_readings_action(ctx, resolver, stored, resolved, simulations, chann
         ctx,
         runner = resolver,
         args = [
-            "--readings=" + stored.path,
-            "--resolved=" + resolved.path,
-        ] + (["--hot-carriers"] if hot_carriers else []) + ["%s=%s=%s" % (flag, name, found.path) for flag, name, found in named],
+                   "--readings=" + stored.path,
+                   "--resolved=" + resolved.path,
+               ] + (["--hot-carriers"] if hot_carriers else []) + ["%s=%s=%s" % (flag, name, found.path) for flag, name, found in named] +
+               declared_sets(simulations.results, channels.results if channels else []),
         inputs = [stored] + [found for _, _, found in named],
         outputs = [resolved],
         mnemonic = "LedareResolvedReadings",

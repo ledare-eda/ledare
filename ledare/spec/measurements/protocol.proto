@@ -236,8 +236,8 @@ message Plot {
   reserved 1;
   reserved "mismatch_models";
   // The set of models that the session simulated with, one of the
-  // simulator's (`PdkInfo.simulator.sets`), whose directories are those
-  // that `--results` gives of it.
+  // simulator's (`PdkInfo.simulator.model_sets`), whose directories are
+  // those that `--results` gives of it.
   string set = 5;
   // The session's directory's name, its request's digest: of a simulation
   // that a session of several members simulated, the session's. One

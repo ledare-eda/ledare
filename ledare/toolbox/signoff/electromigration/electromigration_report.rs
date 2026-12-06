@@ -11,8 +11,8 @@
 //!     electromigration_report report --cells=<path> --circuit=<path>
 //!         --pdk=gf180mcuD --descriptor=<path> --block=<label>
 //!         --config=<path> --readings=<path> --report=<path>
-//!         [--simulation-results=<path> ...]
-//!         [--simulation-mismatch-results=<path> ...]
+//!         [--simulation-results=<set>=<path> ...]
+//!         [--model-set=<set> ...]
 //!         [--pool-part=deferred | --pool=<path>] [--pool-error=<path>]
 //!         [--in-process]
 //!

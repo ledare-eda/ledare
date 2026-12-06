@@ -2003,6 +2003,51 @@ fn the_chosen_mismatches_are_these_records_of_the_same_plan() {
     }
 }
 
+/// An adaptive measurement's estimate that an earlier round's simulation
+/// dealt and its last round's doesn't is credited to no test: a report
+/// attributes what the stage that its measurement reads simulated
+/// (`finally_simulated`), as main read each invocation's last sessions,
+/// while the stress totals keep every stage's (`simulated`).
+#[test]
+fn an_estimate_of_a_superseded_round_is_credited_to_no_test() {
+    let id = "mismatch/0/gains/0";
+    let mut pool = Pool::new(&scratch("superseded"));
+    let planned = || simulations(&[(id, Default::default(), simulation(&[op()], &[]))]);
+    pool.stage(planned(), vec![session(&["est_a"], &[])]);
+    pool.stage(planned(), vec![session(&[], &[])]);
+    let stages = pool.stages();
+    let plan = Preparation {
+        invocations: vec![PreparedInvocation {
+            id: id.to_string(),
+            complete: true,
+            history: (0..2)
+                .map(|stage| Simulated {
+                    stage,
+                    simulations: vec![0],
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mismatches = [chosen("est_a", "res_a", false, 0.0)];
+    let recorded = |simulated: &[(String, crate::stages::Simulated<'_>)]| {
+        let mut found = SpecReport::default();
+        crate::report::record_chosen(&mut found, &classed(), &classed_facts(), simulated, &mismatches)
+            .expect("records");
+        found.chosen
+    };
+    let last = crate::report::finally_simulated(&plan, &stages).expect("the last stage's");
+    assert_eq!(last.len(), 1);
+    assert_eq!(recorded(&last), Vec::<ChosenMismatch>::new());
+    let every = crate::report::simulated(&plan, &stages).expect("every stage's");
+    assert_eq!(every.len(), 2);
+    let credited = recorded(&every);
+    assert_eq!(credited.len(), 1);
+    assert_eq!(credited[0].tests, ["test_mismatch"]);
+}
+
 /// The one test of a spec whose expectations are `expect`, of three Monte
 /// Carlo samples of the tests' type, evaluated at the nominal condition.
 fn sampled_test(expect: &str) -> crate::evaluation::Recorded {

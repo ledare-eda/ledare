@@ -503,7 +503,7 @@ fn each_call_is_extracted_or_refused_with_why() {
     assert_eq!(
         refused.responses[0].outcome,
         Some(Outcome::Error(
-            "missing simulation result k0_3 of the set ordinary".to_string()
+            "missing simulation result k0_3".to_string()
         ))
     );
     let answered = protocol::Responses {

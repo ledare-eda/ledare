@@ -164,7 +164,7 @@ pub fn report(check: &Check, stages: &Stages) -> Result<SpecReport, String> {
         &mut report,
         pdk,
         &block.facts,
-        &simulated,
+        &finally_simulated(check.plan, stages)?,
         &block.mismatches,
     )?;
     record_netlisted_stress(&mut report, &simulated);
@@ -256,10 +256,30 @@ fn device_class(pdk: &Pdk, cell: &str) -> Result<String, String> {
 /// index, places it, of each invocation's history, the invocations in the
 /// plan's order, each with its test as a report names it, `test_<name>`,
 /// where the plan's ids name the spec's tests; or why the stages don't
-/// place one.
+/// place one: the evidence of what the sessions simulated, every stage's
+/// (`record_netlisted_stress`, `record_read_back`).
 pub(crate) fn simulated<'s>(
     plan: &Preparation,
     stages: &'s Stages,
+) -> Result<Vec<(String, Simulated<'s>)>, String> {
+    placed(plan, stages, false)
+}
+
+/// Each simulation of the last stage of each invocation of `plan`, whose
+/// results its measurement reads, as [`simulated`] gives them: what a
+/// report attributes to its tests (`record_chosen`), never an earlier
+/// round's, which an adaptive measurement advanced past.
+pub(crate) fn finally_simulated<'s>(
+    plan: &Preparation,
+    stages: &'s Stages,
+) -> Result<Vec<(String, Simulated<'s>)>, String> {
+    placed(plan, stages, true)
+}
+
+fn placed<'s>(
+    plan: &Preparation,
+    stages: &'s Stages,
+    last: bool,
 ) -> Result<Vec<(String, Simulated<'s>)>, String> {
     let mut found = Vec::new();
     for invocation in &plan.invocations {
@@ -267,7 +287,12 @@ pub(crate) fn simulated<'s>(
             "test_{}",
             invocation.id.split('/').next().unwrap_or_default()
         );
-        for stage in &invocation.history {
+        let history = if last {
+            invocation.history.last().map(std::slice::from_ref).unwrap_or_default()
+        } else {
+            &invocation.history[..]
+        };
+        for stage in history {
             for simulation in stages
                 .each(stage.stage, &stage.simulations)
                 .map_err(|why| why.to_string())?
@@ -280,8 +305,8 @@ pub(crate) fn simulated<'s>(
 }
 
 /// Records in `report` the mismatches of Ledare's choosing that the Monte
-/// Carlo tests of `simulated`, each simulation of a plan with its test,
-/// rest on, as its compile program's lowering found what their netlists
+/// Carlo tests of `simulated`, each simulation of the last stage of each of
+/// a plan's invocations with its test ([`finally_simulated`]), rest on, as its compile program's lowering found what their netlists
 /// have: each of `mismatches`, the estimates
 /// that the check loaded, sorted by name, as `dut` wrote their records,
 /// that a sample dealt, or that the block declines or overrides though no

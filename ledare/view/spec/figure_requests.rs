@@ -13,7 +13,7 @@
 //! (`extracted.binpb`).
 //!
 //! ```text
-//! figure_requests --plan=<plan.binpb> --block=<block_under_test.binpb>
+//! figure_requests --plan=<plan.binpb>
 //!     --first=<type>=<requests.binpb>...
 //!     --first-inputs=<type>=<compile_inputs.binpb>...
 //!     [--compiled=<compiled.binpb>]... [--simulations=<simulations.binpb>]...
@@ -33,7 +33,6 @@ use std::process::ExitCode;
 
 use buffa::{Message, UnknownFieldData, UnknownFields};
 use preparation_rust_proto::ledare::spec::Preparation;
-use spec_runner::BlockUnderTest;
 use spec_runner::encode::requests_bytes;
 use spec_runner::protocol::request::Call;
 use spec_runner::protocol::response::Outcome;
@@ -93,7 +92,6 @@ fn run() -> Result<(), String> {
             .collect()
     };
     let plan: Preparation = decoded(one("--plan")?)?;
-    let _: BlockUnderTest = decoded(one("--block")?)?;
     let mut calls = BTreeMap::new();
     for (name, path) in named("--first")? {
         calls.insert(name, decoded::<Requests>(&path)?);

@@ -1165,14 +1165,14 @@ fn readings_apart(given: &Given, hooks: &Fixed, scratch: &Scratch) -> Vec<Vec<u8
 /// readings' resolver gives it (`signoff_readings::Plots`), which the
 /// readings action wrote before periods named their rows.
 fn cycled_in(readings: &[Reading], directory: &Path, of: signoff_readings::Pool) -> Vec<Reading> {
-    let directories = vec![directory.to_path_buf()];
+    let directories = vec![("ordinary".to_string(), directory.to_path_buf())];
     let (pool, channels) = match of {
         signoff_readings::Pool::Pool => (directories, Vec::new()),
         signoff_readings::Pool::Channels => (Vec::new(), directories),
     };
     // SAFETY: the test's own directories, which nothing else writes while it
     // reads them.
-    let plots = unsafe { signoff_readings::Plots::new(pool, Vec::new(), channels) };
+    let plots = unsafe { signoff_readings::Plots::new(pool, channels) };
     readings
         .iter()
         .map(|reading| match &reading.measured {
