@@ -386,9 +386,14 @@ simulator") and of this change's regression:
   many of the double tail comparator's transients after layout, its two input
   resistors replaced by switches, with "Timestep too small" at their start or at
   a clock edge, on sky130A and gf180mcuD (switch_ngspice_transient_test.py holds
-  the gf180mcuD scan's). The cause is ngspice's own, of KLU, unpatched: the
-  refinement solves DC alone (`should_activate`), and a transient solves on
-  ngspice's own path.
+  the gf180mcuD scan's). Where it aborts moves with a machine's arithmetic, the
+  typical corner's scan at 49 ns on Linux x86-64 and at 4.1 ns on an arm64 Mac,
+  whose compiler fuses multiplies and adds, and at Monte Carlo seed 12 it
+  completed on Linux, with 8 % more time points, and aborted on the Mac; so the
+  test holds the compiled deck's figures exactly and the old cards' only as
+  worse, aborting or taking more time points. The cause is ngspice's own, of
+  KLU, unpatched: the refinement solves DC alone (`should_activate`), and a
+  transient solves on ngspice's own path.
   - *The mechanism, measured with an instrumented copy of the pinned ngspice,
     not kept.* ngspice factors a transient's matrix with KLU once, at its first
     iteration, and then refactors it at every iteration with that factor's

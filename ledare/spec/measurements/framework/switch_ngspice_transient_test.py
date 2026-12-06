@@ -17,12 +17,22 @@ scan's 60 cycles:
   source holds at 1 V: the deck completes its transient, with as many time
   points as the same deck whose switches read their control's pins
   themselves; the step-2 card, a VCVS that holds the control's node, aborts it
-  with "Timestep too small" at 49 ns;
+  with "Timestep too small", at 49 ns on Linux x86-64 and at 4.1 ns on an
+  arm64 Mac;
 - around 1.98 V at Monte Carlo seed 12, each MOSFET a unit of its own: the
   deck completes, with the direct reading's time points; the step-2 card
-  takes 8 % more of them, and with a 1 TOhm conductance on its node, the
-  first fix, 17 % more (with the block's own units, which its layout gives,
-  that seed's first fix aborted at 162.5 ns).
+  takes 8 % more of them on Linux and aborts at 4.9 ns on the Mac, and with a
+  1 TOhm conductance on its node, the first fix, takes 17 % more (with the
+  block's own units, which its layout gives, that seed's first fix aborted at
+  162.5 ns).
+
+The compiled deck's figures are held exactly, on either machine; the old
+cards' only as worse than it, aborting or taking more time points: where a
+transient on KLU aborts is where its pivots and the last bits of ngspice's
+arithmetic fall, which an arm64 Mac, whose compiler fuses multiplies and adds,
+draws otherwise than Linux (ledare/toolbox/ngspice/docs/decisions.md, "The
+control's resistor and source first in their module," a measured mitigation,
+not a guarantee).
 """
 
 from __future__ import annotations
@@ -275,6 +285,12 @@ def _run(request: session_pb2.SessionRequest, raw: str) -> _Run:
 
 
 class StepControlTest(unittest.TestCase):
+    def assert_worse(self, old: _Run, found: _Run) -> None:
+        """`old`, a deck of an old card, did worse than the compiled deck,
+        `found`: it aborted, or took more than 5 % more time points."""
+        if old.aborted is None:
+            self.assertGreater(old.points, 1.05 * found.points, (old, found))
+
     def assert_completes_as_read_directly(
         self, request: session_pb2.SessionRequest, raw: str, stop: float
     ) -> _Run:
@@ -290,7 +306,8 @@ class StepControlTest(unittest.TestCase):
 
     def test_a_scan_after_layout_completes_where_the_vcvs_aborted(self) -> None:
         """The typical corner's scan, the control's low pin grounded and on
-        a net held at 1 V: the step-2 card aborts it at 49 ns."""
+        a net held at 1 V: the step-2 card aborts it, at 49 ns on Linux and at
+        4.1 ns on an arm64 Mac."""
         analysis = _transient(_TYPICAL)
         for level in (None, 1.0):
             with self.subTest(level=level):
@@ -299,14 +316,15 @@ class StepControlTest(unittest.TestCase):
                     request, "0_0.raw", analysis.stop_s
                 )
                 vcvs = _run(_rewritten(request, "vcvs"), "0_0.raw")
-                self.assertEqual(vcvs.aborted, "4.92817e-08", vcvs)
+                self.assertIsNotNone(vcvs.aborted, vcvs)
 
     def test_a_monte_carlo_scan_after_layout_takes_the_direct_readings_time_points(
         self,
     ) -> None:
         """The scan of Monte Carlo seed 12, the control's low pin grounded:
-        the step-2 card, and it with a 1 TOhm conductance on its node, take
-        more time points, 27,146 and 29,338 of the compiled deck's 25,082."""
+        the step-2 card, and it with a 1 TOhm conductance on its node, do
+        worse, taking 27,146 and 29,338 time points of the compiled deck's
+        25,082 on Linux; on an arm64 Mac the step-2 card aborts at 4.9 ns."""
         analysis = _transient(_SAMPLED)
         request = _compiled(
             _bench(_SAMPLED),
@@ -321,8 +339,7 @@ class StepControlTest(unittest.TestCase):
         for form in ("vcvs", "conductance"):
             with self.subTest(form=form):
                 old = _run(_rewritten(request, form), "12_0.raw")
-                self.assertIsNone(old.aborted, old)
-                self.assertGreater(old.points, 1.05 * found.points, (old, found))
+                self.assert_worse(old, found)
 
 
 if __name__ == "__main__":
