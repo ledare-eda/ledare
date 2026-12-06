@@ -11154,32 +11154,37 @@ the scope's derived source where they are of one ("A step of a diagram's build
 names the diagram's file only at its own lines, ..."); draws the pinned text at
 the build's limits; and writes the file where that cell is the same, byte for
 byte. It reads the file's bytes once, which both of its steps on the text read,
-and writes only where the file still holds them: it writes a new file beside it
-whole, flushed and closed, finds the source again and reads its bytes again, and
-renames the new file onto it, so that a save meanwhile, line ends' alone too, is
-never overwritten unread, nor the file left half written, as the track search's
-`--apply` writes only the text that it read; a save in the instant between that
-last read and the rename is still lost, and a second run at once may race the
-first, which nothing serializes. Each run of Stick's front end, its expansion
-and the drawing program, of either drawing and of each subcell's, is stopped at
-a deadline of wall-clock time, an hour unless `--deadline` gives another, as no
-Bazel timeout bounds a tool that `bazel run` runs ("Budget the metric solve's
-work ..."). A room is pinned whole or not at all, as a statement of two cuts
-that names some of a group's vias is refused ("A via's group follows from the IR
-by a fixed rule, ..."), and a join's `cuts` names every via that it makes, so a
-run leaves open, and lists with why, a join that writes its own `cuts`, one that
-the report writes no join for (a part of a set), one whose vias' rooms chose
-different ways, one that makes a via that no room is of, and every room of such
-a join's vias. The switch binds `True` at the top of the file where nothing
-binds it; a run that writes no pin drops that binding, its own, where only the
-earlier pins read it, as a formula that nothing reads is refused, and leaves the
-file as it is where they alone read anything else, the designer's formula of the
-switch, which a later run would bind `True`, its pins then holding in every
-variant, a formula that it reads, or a frame's label; the designer may change
-its formula to keep the pins to some variants, and a second set of pins is a run
-with another switch, to which the first's pins are joins with their own `cuts`
-and gaps that the diagram states, so that it pins only what the first left open.
-A run refuses a switch that is false in the variant that it draws, as its pins
+and writes only where the file still holds them, through the file's directory,
+opened once, whose descriptor every read, the new file, its removal and the
+rename go through (`pin.Source`): where the file's path still names that
+directory beneath the workspace, it writes a new file beside it whole, flushed
+and closed, finds the source again, which must still name that directory, and
+reads its bytes again, and renames the new file onto it, so that a save
+meanwhile, line ends' alone too, is never overwritten unread, nor the file left
+half written, nor a new file made or left outside the workspace where the
+directory moves, as the track search's `--apply` writes only the text that it
+read; a save or a move in the instant between those checks and what they guard
+is still not seen, and a second run at once may race the first, which nothing
+serializes. Each run of Stick's front end, its expansion and the drawing
+program, of either drawing and of each subcell's, is stopped at a deadline of
+wall-clock time, an hour unless `--deadline` gives another, as no Bazel timeout
+bounds a tool that `bazel run` runs ("Budget the metric solve's work ..."). A
+room is pinned whole or not at all, as a statement of two cuts that names some
+of a group's vias is refused ("A via's group follows from the IR by a fixed
+rule, ..."), and a join's `cuts` names every via that it makes, so a run leaves
+open, and lists with why, a join that writes its own `cuts`, one that the report
+writes no join for (a part of a set), one whose vias' rooms chose different
+ways, one that makes a via that no room is of, and every room of such a join's
+vias. The switch binds `True` at the top of the file where nothing binds it; a
+run that writes no pin drops that binding, its own, where only the earlier pins
+read it, as a formula that nothing reads is refused, and leaves the file as it
+is where they alone read anything else, the designer's formula of the switch,
+which a later run would bind `True`, its pins then holding in every variant, a
+formula that it reads, or a frame's label; the designer may change its formula
+to keep the pins to some variants, and a second set of pins is a run with
+another switch, to which the first's pins are joins with their own `cuts` and
+gaps that the diagram states, so that it pins only what the first left open. A
+run refuses a switch that is false in the variant that it draws, as its pins
 wouldn't hold in their own drawing, and draws that variant alone: another
 variant where the switch holds takes the same pins, which may fail there with a
 conflict at a pinned line or draw a little worse, which is accepted. A diagram's

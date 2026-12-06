@@ -2613,12 +2613,14 @@ where the block has one:
 It prints what it pinned, what it left to the lowering and why, and the CP-SAT
 work of the free lowering and of the pinned one. It writes the diagram only
 where the pinned text draws the same cell and the file still holds the bytes
-that it read, and replaces the file whole: it writes a new file beside it, reads
-the diagram's bytes again, and renames the new file onto it. A save in the
-instant between that read and the rename is still lost, as nothing serializes an
-editor's writes with a run's. Each run of Stick's front end, its expansion and
-the drawing program is stopped at a deadline, an hour by default, which
-`--deadline` sets in seconds, as no build's timeout bounds a tool that
+that it read, and replaces the file whole, through the diagram's directory,
+opened once: it writes a new file beside it there, reads the diagram's bytes
+again, and renames the new file onto it, where the diagram's path still names
+that directory beneath the workspace. A save, or a move of the directory, in the
+instant between those checks and the rename is still not seen, as nothing
+serializes an editor's writes with a run's. Each run of Stick's front end, its
+expansion and the drawing program is stopped at a deadline, an hour by default,
+which `--deadline` sets in seconds, as no build's timeout bounds a tool that
 `bazel run` runs.
 
 A pin is one of two forms, by which a run knows its own:
