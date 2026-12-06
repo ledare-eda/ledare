@@ -251,6 +251,13 @@ pub struct Given<'a> {
     pub matched: &'a BTreeSet<String>,
     pub current: &'a [Vec<String>],
     pub single: &'a [String],
+    /// By row, the nets whose sources' and drains' contacts in it no wire,
+    /// rail or strap takes, whose pads the row draws at their least area
+    /// (`PlaceRequest.untaken`, `mos::RowOptions::untaken`).
+    pub untaken: &'a BTreeMap<String, Vec<String>>,
+    /// Whether the layout is a procedural layout, whose words the refusal
+    /// of an untaken contact uses (`PlaceRequest.script`).
+    pub script: bool,
     /// A digest of what the rows are placed of but their gaps, which the
     /// least placement's measures are kept by ([`MEASURED`]): of the
     /// request, its gaps and the gaps found left out
@@ -1051,6 +1058,130 @@ fn placed_rings(
         });
     }
     Ok(out)
+}
+
+/// What a row drawn with the untaken nets `nets`, row `name`, lacks of
+/// them, in words that say how to give it room or take it, a diagram's
+/// words, or a script's where `script`; None where it lacks nothing. Of each
+/// net, in turn: a shape of its contacts' top strap, `m1`, that stands
+/// nearer another net's `m1` of the whole row than Ledare's drawn space,
+/// which the rows draw all of their metal at (`least`'s, as a block's
+/// `least_spaces` states it of the rows' poly and diffusion, never of their
+/// metal), or nearer another of its own net's, which it doesn't touch, than
+/// the layer's space, as a half row's growth can't see across its axis,
+/// which the placement and the lowering then take as drawn; and a piece of
+/// the net's `m1`, merged, under the layer's least area, as its region held
+/// no pad that kept those spaces within the half row
+/// (`mos::RowOptions::untaken`). The row's other metal is found through an
+/// index, each untaken shape against those near it alone.
+fn untaken_room(
+    tech: &Tech,
+    least: LeastRows,
+    built: &mos::Row,
+    nets: &[String],
+    name: &str,
+    script: bool,
+) -> Placing<Option<String>> {
+    let layer = "m1";
+    let area_least = tech.area(layer).map_err(Error::from)?;
+    if area_least <= 0 || nets.is_empty() {
+        return Ok(None);
+    }
+    let space = tech.space(layer, None).map_err(Error::from)?;
+    let drawn = tech.drawn_space(layer, None, least).map_err(Error::from)?;
+    let take = |net: &str| {
+        if script {
+            format!(
+                "or take it by routing of its own, a segment or an access from \
+                 `contacts(\"{name}\", \"{net}\")`"
+            )
+        } else {
+            format!(
+                "or take it by a wire of its own, \
+                 `track(wire(\"{net}\", contacts({name}, \"{net}\")))`"
+            )
+        }
+    };
+    let metal: Vec<&Shape> = built.shapes.iter().filter(|s| s.layer == layer).collect();
+    let rects: Vec<Rect> = metal.iter().map(|s| s.rect).collect();
+    let index = cut_connections::Index::new(&rects);
+    let reach = drawn.max(space);
+    let um = |nm: i64| format_g(true_divide(nm, 1000));
+    let mut by_net: HashMap<&str, Vec<usize>> = HashMap::new();
+    for (k, shape) in metal.iter().enumerate() {
+        by_net.entry(shape.net.as_str()).or_default().push(k);
+    }
+    for net in nets {
+        let own = by_net
+            .get(net.as_str())
+            .map(Vec::as_slice)
+            .unwrap_or_default();
+        for &k in own {
+            let shape = metal[k];
+            let near = index.near(&shape.rect.grown(reach, reach).map_err(Failure::from)?);
+            for j in near {
+                let other = metal[j];
+                let same = other.net == *net;
+                if j == k || (same && shape.rect.touches(&other.rect)) {
+                    continue;
+                }
+                let by = if same { space } else { drawn };
+                let (gx, gy) = shape.rect.gaps(&other.rect);
+                let squared = u128::from(gx) * u128::from(gx) + u128::from(gy) * u128::from(gy);
+                if !shape.rect.touches(&other.rect)
+                    && squared >= u128::from(by.unsigned_abs()).pow(2)
+                {
+                    continue;
+                }
+                let (figure, whose) = if same {
+                    (format!("{layer}'s space"), format!("more of {net}'s"))
+                } else {
+                    (
+                        "the space at which the rows draw it".to_string(),
+                        format!("{}'s", other.net),
+                    )
+                };
+                return Ok(Some(format!(
+                    "its contact on {net}, which no wire, rail or strap takes, has {layer} \
+                     that stands {} um from {whose}, under {figure}, {} um, where its pad grew \
+                     to {layer}'s least area: give it room, with wider fingers or apart from \
+                     that metal, {}",
+                    format_g(true_divide((squared as f64).sqrt().round() as i64, 1000)),
+                    um(by),
+                    take(net),
+                )));
+            }
+        }
+        let piece_rects: Vec<Rect> = own.iter().map(|&k| rects[k]).collect();
+        for group in geometry::regions(&piece_rects) {
+            let piece: Vec<Rect> = group.iter().map(|&k| piece_rects[k]).collect();
+            let area = geometry::union_area(&piece).unwrap_or(i128::MAX);
+            if area >= i128::from(area_least) {
+                continue;
+            }
+            return Ok(Some(format!(
+                "its contact on {net}, which no wire, rail or strap takes, has {layer} of {} \
+                 over it, under {layer}'s least area, {}, and its region of diffusion holds \
+                 none that keeps its space from the row's other {layer}: give it room, with \
+                 wider fingers, {}",
+                um2(area),
+                um2(i128::from(area_least)),
+                take(net),
+            )));
+        }
+    }
+    Ok(None)
+}
+
+/// An area in nm^2 in um^2, exactly: its whole um^2 and, where there are
+/// any, its decimals without the zeros that end them.
+fn um2(nm2: i128) -> String {
+    let (whole, part) = (nm2 / 1_000_000, (nm2 % 1_000_000).abs());
+    if part == 0 {
+        return format!("{whole} um^2");
+    }
+    let decimals = format!("{part:06}");
+    format!("{whole}.{} um^2", decimals.trim_end_matches('0'))
 }
 
 fn cell_name(row: &CellRow) -> String {
@@ -2930,7 +3061,40 @@ fn place_frame(
                 planning::Row::Tap(_) => None,
             })
             .collect();
-        let upright = building::upright(tech, given.least, &planned, given.single, &widths)?;
+        // Each planned row's untaken nets, by its name, as the plans and the
+        // declarations stand in reverse.
+        let untaken: Vec<Vec<String>> = cells
+            .iter()
+            .rev()
+            .map(|c| {
+                given
+                    .untaken
+                    .get(&cell_name(c))
+                    .cloned()
+                    .unwrap_or_default()
+            })
+            .collect();
+        let upright =
+            building::upright(tech, given.least, &planned, given.single, &widths, &untaken)?;
+        for ((built, nets), declaration) in upright.iter().zip(&untaken).zip(cells.iter().rev()) {
+            if let Some(words) = untaken_room(
+                tech,
+                given.least,
+                built,
+                nets,
+                &cell_name(declaration),
+                given.script,
+            )? {
+                let source = match declaration {
+                    CellRow::Taps(t) => t.source.clone(),
+                    CellRow::Transistors(t) => t.source.clone(),
+                };
+                return refused(located(
+                    &source,
+                    &format!("{}: {words}", declaration.code()),
+                ));
+            }
+        }
         let turning = building::facing(&planned, upright.len())?;
         let mut built: Vec<mos::Row> = Vec::with_capacity(upright.len());
         for (row, turn) in upright.into_iter().zip(turning) {

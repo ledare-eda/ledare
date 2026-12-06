@@ -65,6 +65,23 @@ message PlaceRequest {
   // count. The rows hold exactly these; a capacitor that isn't here they
   // hold to its multiplier. None where no part counts one.
   repeated ledare.stick.Units units = 13;
+  // By row of transistors, the nets whose sources' and drains' contacts in
+  // it no wire, rail or strap of the layout takes, whose pads it draws at
+  // their least area: what the drawing program finds of the routing's graph
+  // where such a pad is under it, and places the rows again with (draw/
+  // draw_rows.rs, `untaken`). None where the rows are placed first, by the
+  // rows' step or a script's host, which read no graph.
+  repeated Untaken untaken = 14;
+  // Whether the layout is a procedural layout, whose words the refusal of
+  // an untaken contact uses; set with `untaken` alone.
+  bool script = 15;
+}
+
+// A row's nets whose contacts nothing takes (`PlaceRequest.untaken`): the
+// row's name and the nets, sorted.
+message Untaken {
+  string row = 1;
+  repeated string nets = 2;
 }
 
 // A subcell of the layout's stick diagram, `def <name>():`, which a row of

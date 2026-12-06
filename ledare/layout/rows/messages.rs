@@ -106,6 +106,9 @@ fn placed(request: &message::PlaceRequest) -> Result<Placement, Failure> {
     let units: BTreeMap<String, i64> = (request.units.iter())
         .map(|u| (u.device.clone(), u.count))
         .collect();
+    let untaken: BTreeMap<String, Vec<String>> = (request.untaken.iter())
+        .map(|u| (u.row.clone(), u.nets.clone()))
+        .collect();
     let given = Given {
         tech: &tech,
         least,
@@ -124,6 +127,8 @@ fn placed(request: &message::PlaceRequest) -> Result<Placement, Failure> {
         matched: &matched,
         current: &current,
         single: &request.single,
+        untaken: &untaken,
+        script: request.script,
         rows,
         fill_groups: &fill_groups,
         units: &units,

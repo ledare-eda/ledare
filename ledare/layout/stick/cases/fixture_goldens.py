@@ -59,6 +59,7 @@ from ledare.layout.stick.cases import (
     landings,
     resistors,
     rings,
+    untaken,
     widths,
 )
 from ledare.layout.stick.cases.cases_pb2 import CaseParameters
@@ -519,6 +520,76 @@ GUARDED = Fixture(
     capacitors.guarded_input,
     CaseParameters(),
     ("gf180mcuD",),
+)
+
+
+# The untaken contacts' cases (untaken.py), apart from `fixtures`, as
+# GUARDED is: their check test alone draws them, at the narrowest width that
+# holds a contact on each PDK, their row's sources and drains down and up.
+UNTAKEN = (
+    Fixture(
+        "series",
+        "untaken_series.stk",
+        untaken.untaken_series,
+        CaseParameters(),
+        tuned=untaken.tuned,
+    ),
+    Fixture(
+        "series_up",
+        "untaken_series_up.stk",
+        untaken.untaken_series,
+        CaseParameters(),
+        tuned=untaken.tuned,
+    ),
+)
+
+
+# The untaken contacts' mirrored pairs (untaken.py): both drains open, and
+# one taken by a wire, the other open; drawn by the check test alone, as
+# `UNTAKEN`.
+UNTAKEN_PAIRS = (
+    Fixture(
+        "mirrored",
+        "untaken_mirrored.stk",
+        untaken.untaken_pair,
+        CaseParameters(),
+        tuned=untaken.tuned,
+    ),
+    Fixture(
+        "one_side",
+        "untaken_one_side.stk",
+        untaken.untaken_one_side,
+        CaseParameters(),
+        tuned=untaken.tuned,
+    ),
+)
+
+
+# The untaken contacts' rows of other kinds (untaken.py): x across a step of
+# two widths, two open drains across a break, and the series pair with taps
+# butted against its ends; drawn by the check test alone, as `UNTAKEN`.
+UNTAKEN_KINDS = (
+    Fixture(
+        "step",
+        "untaken_step.stk",
+        untaken.untaken_step,
+        CaseParameters(),
+        tuned=untaken.tuned,
+    ),
+    Fixture(
+        "break",
+        "untaken_break.stk",
+        untaken.untaken_break,
+        CaseParameters(),
+        tuned=untaken.tuned,
+    ),
+    Fixture(
+        "butted",
+        "untaken_butted.stk",
+        untaken.untaken_series,
+        CaseParameters(),
+        tuned=untaken.tuned_butted,
+    ),
 )
 
 

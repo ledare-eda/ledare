@@ -18,7 +18,7 @@ use ledare_literals::quoted;
 use part_rust_proto::ledare::stick::Part;
 use placement_rust_proto::ledare::rows::failure::Kind;
 use placement_rust_proto::ledare::rows::{
-    self as message, Declarations, PlaceRequest, Placed, place_result,
+    self as message, Declarations, PlaceRequest, Placed, Untaken, place_result,
 };
 use python_format::is_space;
 use stated_parameters::{
@@ -283,6 +283,19 @@ pub fn read(inputs: &Inputs<'_>) -> Result<Read, Failed> {
 /// schematic's symmetry, among the subcells that their rows of cells place;
 /// each refusal in the words that the Python raised.
 pub fn place(inputs: &Inputs<'_>, read: Read, carried: Carried) -> Result<Placement, Failed> {
+    place_untaken(inputs, read, carried, &[])
+}
+
+/// The rows placed as [`place`] places them, with `untaken`, by row, the
+/// nets whose contacts the routing takes none of, whose pads the rows draw
+/// at their least area (`PlaceRequest.untaken`), as the drawing program
+/// places them again once it has read the routing's graph.
+pub fn place_untaken(
+    inputs: &Inputs<'_>,
+    read: Read,
+    carried: Carried,
+    untaken: &[Untaken],
+) -> Result<Placement, Failed> {
     let block = inputs.block;
     let form = inputs.form;
     let (module, subcell) = top(inputs)?;
@@ -302,6 +315,8 @@ pub fn place(inputs: &Inputs<'_>, read: Read, carried: Carried) -> Result<Placem
     // Of a capacitor drawn in part, the units that this layout's own rows
     // are to draw, as its part and its subcells' count them.
     request.units = rows_inputs::own_units(module, inputs.part, &request.subcells);
+    request.untaken = untaken.to_vec();
+    request.script = !untaken.is_empty() && matches!(form, Form::Script);
     let none = Declarations::default();
     let declared = request.declarations.as_option().unwrap_or(&none);
     let placed = match rows::messages::place(&request).result {

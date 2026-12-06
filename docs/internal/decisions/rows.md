@@ -1665,6 +1665,200 @@ where Ledare keeps what a layout drew); reporting them only in `Layout.drawn` (a
 placed block comes from a cache as a cell, and a parent's LVS needs its
 children's dummies).
 
+**A row draws the pad of a source's or drain's contact that nothing takes at its
+layer's least area, where it is under it, within its region of diffusion, told
+which nets nothing takes by the drawing program, which reads the routing's
+graph; it may refuse a row that it can't draw so, but never draws metal nearer
+than the rules allow.** A contact's top strap, m1, is a pad over its contacts
+that the routing runs on into a strap or a rail, which gives it the least area
+(devices/mos.rs's `strap_stack`), so a contact that no wire, rail or strap takes
+kept a pad of one contact, under it at the rows' usual enclosure, on fingers
+narrower than hold two (0.83 um on gf180mcuD, 0.63 um on sky130A), as a NAND's
+inner node does, which `finish` refuses (layout_library.md, "Every piece of a
+finished cell's merged routing metal holds its layer's least area, ..."), and
+which downstream blocks gave a track of their own.
+
+The line that it holds: it is unsound to draw metal nearer than the rules allow,
+to pass a piece that the decks fail in a layout that Ledare can draw, or to
+change a layout whose contacts are taken; it is incomplete, and allowed, to
+refuse a row that a cleverer search could draw, at the row's line, with the way
+out of a wire of the contact's own, the code, this decision and the guides
+claiming no more than the code does.
+
+The drawing program reads the expansion's graph once it has placed the rows. A
+contact is taken where a pin of the graph names it (`Pin.source`) and the graph
+draws metal at that pin: a segment that ends at it, a via that stands at it or
+an access that leaves it; an export that names a contact alone draws none, its
+pin the contact's own window (lowering.md), so the contact is untaken. A row's
+net whose source and drain contacts none is taken, of which one's m1, merged
+with the rows' own, is under the least, is untaken (draw/draw_rows.rs,
+`small_untaken`, which measures the metal of untaken contacts alone, each window
+through a spatial index of the rows' metal: 100,000 contacts against 100,000
+rectangles of m1, all taken, took 0.23 s in a test's unoptimized build, where
+measuring every contact first took 70 s; 16,000 rows' untaken contacts on one
+net 0.13 s, where an index by net alone took 0.82 s). Where there is one, the
+program places the rows again, once, with them by row in the request
+(`PlaceRequest.untaken`), which every placement of them again carries, and keeps
+that request among those that placed its rows again, so that a drawer that
+places them again by the last (`--placed-again`) places what it drew on; a
+layout whose contacts are taken, or whose pads hold their area, is placed and
+drawn as before, byte for byte, as every block's golden holds.
+
+`mos_row` grows each such pad (`untaken_pads`), but a region's that only dummies
+own, whose terminal the row drops and whose pad a strap joins to the shared
+region's, and a pad that some of its own net's metal of the row touches. Its
+region is the rectangle of its net's diffusion that holds the pad's middle: at a
+`~` step, the side that the pad stands on, as the region's other side, of the
+other width, is no rectangle of it; the search stays within the box of that
+rectangle and the pad. It tries the pad grown along its fingers alone first, at
+its own width, which narrows no lane beside it where a neighbour's access lands;
+then rectangles there that hold the pad and the area (`untaken_pad`): by height,
+from the pad's own up; at each, of the least width that grows the pad alike on
+both sides, then of the least at all; at each place, its middle nearest the
+pad's first. A rectangle keeps its space where it stands Ledare's drawn space
+from each of the half row's other shapes of its layer on other nets, the pads
+that grew before it as they grew among them, as the rows draw all of their metal
+at it (layout_library.md, "The layout draws two nets' metal at Ledare's relaxed
+space, ...", which a block's `least_spaces` changes for the rows' poly and
+diffusion alone, never their metal); and the layer's space from its own net's,
+which it doesn't touch, so that it leaves no notch and no neck with them
+(`keeps`). That test holds of every rectangle within one that it holds of, so
+that the search finds a pad wherever the box holds one that keeps it; it doesn't
+search a step's whole region, nor beyond the box. The first that it finds is the
+first in that order: the centre is preferred within each size that it tries, not
+across them, so the pad grown along stands off its centre where its region
+allows that and a centred pad grown across would keep its space too. The search
+reads nothing but the pad, the box, the area, the rules' figures and the half
+row's other shapes, and a mirrored row draws each half as a half of its own, of
+its own nets, and mirrors the right one; so two halves that give the search the
+same of each, and the same untaken nets, draw mirror images, off the pad's
+centre too. Halves that differ in any of them may draw pads that differ: where a
+join takes a net in one half alone, only its image's pad may grow
+(untaken_one_side.stk's narrow fingers draw 0.26 by 0.34 um beside 0.43 by 0.34
+um on gf180mcuD, 0.26 by 0.29 um beside 0.26 by 0.32 um on sky130A), and where
+one side's contacts are enclosed otherwise, as a resistance-critical net's are,
+the pads differ as drawn, before any grows. Each pad is held to the pads that
+grew before it as they grew, found through the index of the row's metal as first
+drawn by a query that reaches as much further as any pad has grown; so where one
+pad grows far, each after it reads more of the row, and the growth is quadratic
+in the untaken pads of one row at worst. A test's unoptimized build drew a row
+of 2,047 untaken pads in 50 ms on gf180mcuD and 53 ms on sky130A, against 32 and
+36 ms without the growth, where scanning every grown pad for each candidate took
+226 ms on gf180mcuD (the review's probe; its 511 pads took 22 ms); those pads
+grow little, so each query reads its neighbours alone. A row holds a handful, so
+no index of the grown pads is kept. The rows then hold the whole assembled row,
+both halves of a mirrored one, to the same spaces: each untaken net's m1 against
+every other net's at the drawn space and its own net's that it doesn't touch at
+the layer's space (rows/native.rs, `untaken_room`, through a spatial index), as
+a half's search can't see across its axis; and its pieces to the least area. A
+pad grows covering no gate, so no matched group's coverage and no `same_metal`
+statement changes, and within the row's extent. Beyond the row, nothing fixed
+stands nearer than before: the gaps between native rows are found of their
+shapes, each layer's space raised by the wide metal's among them by each shape's
+short side (rows/stacking.rs, `rules_gap` and `wide_space`), so other rows keep
+the rules from it; and the lowering's proof reads it as a shape drawn before the
+routing, against every route, at the wide metal's space too (routing.md, "An
+order keeps a shape's wide-metal space ..."). No m1 of a row of transistors is
+wide: its widest, a butted tap's on both PDKs, is 830 nm across on gf180mcuD and
+620 nm on sky130A, under their wide widths of 10.005 um and 3 um, and a grown
+pad stays within its region, narrower still, so no wide metal's space stands
+beside a grown pad. A pad that no rectangle grows, or whose metal stands nearer
+the row's other metal than those spaces, is refused at the row's line, with its
+net and the ways out, wider fingers or routing of its own, in a diagram's words
+or a script's (`PlaceRequest.script`); `finish`'s check stays the backstop of
+what no row draws, a direct drawing's and a Python layout's.
+
+On gf180mcuD's 0.36 um fingers the pad of 0.26 by 0.34 um grows across to 0.43
+by 0.34 um, and on sky130A's 0.42 um along to 0.26 by 0.32 um. A pad grown
+across narrows the lanes beside it, and the lowering then lands a neighbour's
+access otherwise: on a downstream NAND of 0.6 um fingers, where a pad grown
+along stands too near the gate heads' metal at its corners, x's pad grew across
+to 0.43 by 0.34 um, y's two-cut via beside it could no longer stand across its
+pad, and the lowering stood its cuts along it, below the row, the row's gap to
+its tap row growing from 160 nm to 555 nm, 0.395 um taller than the layout
+without the grown pad, which DRC refused for that pad's area. That cost is known
+and kept: a pad grown across can take a neighbouring net's via lane, and the
+lowering then spreads the rows; the rows don't anticipate the routing, so no
+search for a pad that leaves the lanes is made. A wire of the net's own, the way
+the refusal offers, costs a track of its own instead. A net of a row whose
+contacts some join takes keeps its pads as drawn. Whether its contacts are
+joined stays connectivity's to judge, which this changes nothing of: of a
+subcell's net that crosses its cut, each unconnected piece of it must hold an
+export of the net, or the subcell is refused for the open (the review's case
+with one drain's export removed was, on both PDKs). Taps', resistors' and cells'
+contacts are no sources or drains, so none of them grows. A subcell's own
+drawing reads its own graph and grows the pads of its untaken contacts on the
+nets that cross its cut too, as the subcell is drawn before any cell places it.
+Its own `finish` refuses a piece under the least on the nets within its cut
+alone, and says a corner between two nets' metal on any net; a piece under the
+least on a net that crosses the cut it leaves to the cell that places it, which
+may join it with metal of its own and measures it merged, and which leaves it in
+turn where the net crosses its own cut, up to the cell that holds the net whole
+(layout_library.md, "Every piece of a finished cell's merged routing metal holds
+its layer's least area, ..."). The lowering keeps the metal that a via lands on
+a pin within the pin's window, so it refuses the placing cell's via on a pad of
+one contact at the rows' usual enclosure: its window is shorter than that metal,
+0.34 um tall against 0.38 um on gf180mcuD, and on sky130A 0.29 um as first drawn
+and 0.305 um where the pad grew along its fingers, against 0.32 um (a
+resistance-critical net's wider enclosure draws it 0.46 um tall on gf180mcuD,
+and the review's probe had the landing refused for its width). It can run m1
+from it, a segment from the pin along the layer to a via or an edge, which joins
+the pad as one piece; that piece, grown pad or not, is the placing cell's to
+hold, and its `finish` measures the merged piece as the decks do. A subcell's
+net that one of its contacts' routing takes keeps its other pads as drawn, which
+may be under the least (0.0884 um^2 on gf180mcuD and 0.0754 um^2 on sky130A in
+the review's case, of narrow fingers at the usual enclosure), and which the
+subcell's `finish` then passes as its net crosses the cut; a placing cell that
+runs m1 from such a pad passes where the merged piece holds the least (the
+review's case joined it on m1 to a via up to m3 and on to the other drain's
+column, which passed `finish` and DRC on both PDKs), and one that lands a via on
+it is refused.
+
+The tests: untaken_check_test\_<pdk> draws the series pair of
+untaken_series.stk, its sources and drains down and up, with its gap pinned
+where the lowering moves no row; a mirrored pair whose drains nothing takes and
+one whose one drain a wire takes; x across a `~` step of two widths, two open
+drains facing each other across a `/` break, and the series pair with butted
+taps; each passing DRC and LVS on both PDKs, the mirrored pads mirror images;
+and refuses a pad whose region holds no area and one whose space rules out every
+rectangle. draw/drawers_test.py draws a script's series pair, an exported drain
+and a subcell's drain on a net that crosses its cut on both PDKs, holds the
+refusals where a cell lands a via on a subcell's pad of one contact, grown or of
+a taken net, draws a cell's m1 run from each of them through `finish`, and
+checks a script's refusal. The devices' tests hold the search, a flush join of
+its own net's metal, two pads of one half that grow toward each other, a pad
+found beyond its indexed square as it grew, a pad grown between dummies and the
+dummies' pads kept; the rows' tests the whole row's check at the drawn space and
+a mirrored row's pads grown off their centres as mirror images. Not tested: DRC
+of a cell's m1 run from a subcell's pad in the test (the review's cases passed
+it on both PDKs), a single cut stated of the pad's net, a pair's matching and
+its parasitics with one side's node taken, which the matching test and the
+extraction judge as any asymmetric routing, and a step whose narrow side's
+rectangle holds no pad of the area where the whole region would, which the rows
+refuse, as no real PDK's narrowest fingers ask (the review's case raised
+sky130A's least area to 0.12 um^2). *Rejected:* every pad drawn at the least
+area (it would change every layout whose contacts are routed, for a pad that the
+routing's metal already sizes); the lowering sizing the pad (it would draw metal
+of a row's, which its request holds as placed and its proof reads as drawn
+before the routing, and sizes only what it draws, routing.md, "A run meets its
+minimum area with the pads at its ends"); the front end or a script's host
+saying what is untaken in the declarations (each would derive it apart from the
+graph that the lowering reads, and a script's host places the rows before its
+joins are known); every pin that the graph names taken (an export that names a
+contact draws no metal on it); the PDK's least space in the whole row's check (a
+pad grown at 0.245 um across the axis on gf180mcuD, where the rows draw their
+metal 0.255 um apart); a pad that touches its own net's metal (it can leave a
+notch or a neck under the layer's width); one rectangle tried, across first (one
+that misses its space by a little was refused where a taller, narrower one holds
+the area and keeps it); the half row's search alone (it can't see the other half
+across the axis); the nets that cross a subcell's cut left to the cell that
+places it (the subcell is drawn and finished first, and a placing cell that
+lands a via on such a pad is refused, so one that runs no m1 from it would leave
+it short); a pad grown beyond its region (into the channel between rows, which
+the rows' gaps and the routing hold, so that a pad could move the rows); a track
+of the net's own, as downstream blocks drew (a track of height for a node that
+needs no routing).
+
 ## Tests
 
 **A matrix of rows is checked with each PDK's signoff DRC, unrouted, and dummies
@@ -1675,23 +1869,26 @@ and interdigitated rows, both polarities with their taps, taps of two to four
 rows of contacts, butted taps, dummies), turned up and down. Unrouted, a case
 can pass neither LVS nor `finish`'s connectivity check, so it gets the PDK's DRC
 decks but for `m1`'s least area (SKY130's met1.6, GF180MCU's M1.3), which only
-routing meets, the test checking instead that every smaller piece of `m1` stands
-on a contact; the checks of `finish` that an unrouted cell can pass (the grid,
-the dummies, shorts); and the fingers' recognition. Dummies keep LVS on rows of
-their own, routed from stick diagrams (`dummies_check_test_<pdk>`); via stacks
-up to m5 and the wires between blocks are the shared chain fixture's `vias` and
-`chain` (`ledare/tests/chain_fixture`), which their own DRC and LVS check. What
-the matrix lost with the engine's routing is LVS, the extraction and the
-symmetry test at its sizes, which only blocks' tests check, at theirs. Where the
-PDKs' rules can't be expressed in `LayoutRules`, rows are conservative: wells
-keep the spacing of wells on different nets, NMOS rows' substrate taps aren't
-across a well (SKY130's latch-up rule measures around wells), and a well tap row
-needs a PMOS row in its well. *Rejected:* deleting the matrix with the engine's
-routing (blocks draw only the sizes that they need); exempting every rule of
-`m1`'s area (SKY130's least area of holes, met1.7, would go unchecked); a
-picture per case to keep LVS (41 pictures for what a quick automatic default
-would route; proposals/framework_feedback.md, "Nothing routes rows that no
-picture was written for").
+routing meets, or the rows where the routing's graph leaves a contact untaken
+("A row draws the pad of a source's or drain's contact that nothing takes ...",
+above), which an unrouted matrix has none of, the test checking instead that
+every smaller piece of `m1` stands on a contact; the checks of `finish` that an
+unrouted cell can pass (the grid, the dummies, shorts); and the fingers'
+recognition. Dummies keep LVS on rows of their own, routed from stick diagrams
+(`dummies_check_test_<pdk>`); via stacks up to m5 and the wires between blocks
+are the shared chain fixture's `vias` and `chain`
+(`ledare/tests/chain_fixture`), which their own DRC and LVS check. What the
+matrix lost with the engine's routing is LVS, the extraction and the symmetry
+test at its sizes, which only blocks' tests check, at theirs. Where the PDKs'
+rules can't be expressed in `LayoutRules`, rows are conservative: wells keep the
+spacing of wells on different nets, NMOS rows' substrate taps aren't across a
+well (SKY130's latch-up rule measures around wells), and a well tap row needs a
+PMOS row in its well. *Rejected:* deleting the matrix with the engine's routing
+(blocks draw only the sizes that they need); exempting every rule of `m1`'s area
+(SKY130's least area of holes, met1.7, would go unchecked); a picture per case
+to keep LVS (41 pictures for what a quick automatic default would route;
+proposals/framework_feedback.md, "Nothing routes rows that no picture was
+written for").
 
 **A fixture of Ledare's whose subject isn't the tap distance draws sky130A at
 Magic's 15 um where the descriptor's 6 um would refuse it; one whose subject is

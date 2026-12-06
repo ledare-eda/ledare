@@ -5,12 +5,13 @@
 //! step, its reading of the layout and its words, the crate's views built of
 //! the program's state as the extension built them of the Python's.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use cell_tree::Tree;
 use draw_inputs::{Failure, Raised, raised};
 use draw_rows::Object;
 use geometry::{Rect, Transform};
+use placed_rust_proto::ledare::rows::contact;
 use placement_rust_proto::ledare::rows::{DeclaredRow, Placed as PlacedRows, declared_row};
 
 use crate::cells::{self, Flat, Unwalked};
@@ -363,6 +364,7 @@ impl Finishing<'_, '_> {
                 )
             }
             "connectivity" => self.connectivity(),
+            "areas" => self.areas(),
             "unringed_junctions" => {
                 let stated = self.stated_junctions().to_vec();
                 let native = self.latchup_native()?;
@@ -1349,6 +1351,135 @@ impl Finishing<'_, '_> {
         problems.extend(sites.into_iter().map(|s| s.problem.message));
         problems.extend(self.outside_tied_wells(&wells)?);
         self.well_nets = wells;
+        Ok(problems)
+    }
+
+    /// Each piece of the routing's merged metal, the cell's own and its
+    /// placed cells' at any depth, under its layer's least area, but one
+    /// that holds a pin of a placed cell drawn elsewhere, whose metal the
+    /// walk holds its pins in place of
+    /// (`areas::small`): of a subcell's own drawing, only the pieces of the
+    /// nets that it holds within its cut, as one that crosses the cut, its
+    /// port, the cell that places it may join with metal of its own, and
+    /// that cell measures it merged, the subcell flattened into it; in words
+    /// of the row's contact that it holds, at the row's place, where it
+    /// holds a source's or drain's contact of a row of the cell's, as no
+    /// wire, rail or strap took it, which passes where the drawing's rows
+    /// stand unrouted (`Drawing.unrouted`, `finish_placed`'s fixtures').
+    fn areas(&self) -> Result<Vec<String>, Stop> {
+        let tech = &self.inputs.tech;
+        let flat = self.flattened(false)?;
+        let shapes = spacing_shapes(&flat.shapes);
+        let found = areas::small(&shapes, tech).map_err(|e| self.rules_failed(e))?;
+        let mut problems: Vec<String> = found
+            .corners
+            .iter()
+            .map(|corner| areas::corner_words(corner, &shapes))
+            .collect();
+        if found.small.is_empty() {
+            return Ok(problems);
+        }
+        // The nets that cross a subcell's cut, looked up once for every
+        // small piece.
+        let crossing: HashSet<&str> = self
+            .part()
+            .map(|part| part.ports.iter().map(String::as_str).collect())
+            .unwrap_or_default();
+        let script = matches!(self.inputs.source, draw_inputs::Source::Script(_));
+        let view = RowsView::of(self)?;
+        let none = placed_rust_proto::ledare::rows::Rows::default();
+        let placed = view
+            .as_ref()
+            .and_then(|v| v.placed.rows.as_option())
+            .unwrap_or(&none);
+        // The rows' source and drain contacts' windows, each with its row's
+        // index and its own, the rows' declarations by name, and the rows'
+        // own shapes, which the drawing's rows drew, indexed once for every
+        // small piece.
+        let mut at_contact: Vec<(usize, usize)> = Vec::new();
+        let mut windows: Vec<(&str, &str, Rect)> = Vec::new();
+        for (r, row) in placed.rows.iter().enumerate() {
+            for (c, found) in row.contacts.iter().enumerate() {
+                if found.kind.as_known() != Some(contact::Kind::SD) {
+                    continue;
+                }
+                if let Some(shape) = found.shape.as_option() {
+                    at_contact.push((r, c));
+                    windows.push((
+                        shape.layer.as_str(),
+                        shape.net.as_str(),
+                        cell_tree::rect(shape.rect.as_option()),
+                    ));
+                }
+            }
+        }
+        let contacts = areas::Windows::new(windows);
+        let declared: HashMap<&str, &DeclaredRow> = view
+            .as_ref()
+            .map(|v| {
+                v.rows
+                    .iter()
+                    .filter_map(|r| Some((r.name.as_str(), r.declaration.as_ref()?)))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let owned: HashSet<(&str, Rect, &str)> = view
+            .as_ref()
+            .map(|v| {
+                v.shapes
+                    .iter()
+                    .map(|(layer, rect, net)| (layer.as_str(), *rect, net.as_str()))
+                    .collect()
+            })
+            .unwrap_or_default();
+        // The pins of the placed cells drawn elsewhere, which the walk holds
+        // in place of their metal (`ExternalGds`), so that a piece that holds
+        // one is the cell's, whose metal there the walk can't measure.
+        let elsewhere = areas::Windows::new(
+            flat.pins
+                .iter()
+                .filter(|p| p.external)
+                .map(|p| (p.layer.as_str(), p.net.as_str(), p.rect))
+                .collect(),
+        );
+        for piece in &found.small {
+            if crossing.contains(piece.net) {
+                continue;
+            }
+            if elsewhere.holding(piece, &shapes, false).is_some() {
+                continue;
+            }
+            let at = contacts
+                .holding(piece, &shapes, true)
+                .map(|j| at_contact[j]);
+            // A pad of the rows' own, where the rows stand unrouted, as
+            // `finish_placed`'s fixtures stand them, which only routing
+            // sizes.
+            let rows_own = piece
+                .shapes
+                .iter()
+                .all(|&k| owned.contains(&(shapes[k].layer, shapes[k].rect, shapes[k].net)));
+            if at.is_some() && rows_own && self.drawing.unrouted {
+                continue;
+            }
+            let contact = at.and_then(|(r, c)| {
+                let row = &placed.rows[r];
+                let native = rows::messages::native_of(declared.get(row.name.as_str())?);
+                let rows::native::Native::Cell(cell) = &native else {
+                    return None;
+                };
+                let code =
+                    rows::declarations::located(&native.source().map(str::to_string), &cell.code());
+                Some((code, row.name.clone(), row.contacts[c].name.clone()))
+            });
+            let contact = contact.as_ref().map(|(row, name, contact)| areas::Contact {
+                row,
+                name,
+                contact,
+                script,
+            });
+            problems.push(areas::words(piece, contact));
+        }
         Ok(problems)
     }
 

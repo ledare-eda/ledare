@@ -139,6 +139,19 @@ py_library(
     ],
 )
 
+# The untaken contacts' schematic: two NMOS in series through a region
+# whose contact nothing takes, at the narrowest width that holds a contact.
+py_library(
+    name = "untaken",
+    srcs = ["untaken.py"],
+    deps = [
+        ":cases_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/pdk",
+        "//ledare/schematic/procedural:testing",
+    ],
+)
+
 # The dummy switches' schematic: `switch`, a switch and its dummy.
 py_library(
     name = "dummy_switches",
@@ -229,6 +242,7 @@ py_library(
         ":landings",
         ":resistors",
         ":rings",
+        ":untaken",
         ":widths",
         "//ledare:runfiles",
         "//ledare/layout:block_golden",
@@ -353,6 +367,52 @@ py_test(
             "//ledare/layout:dummies",
             "//ledare/layout:gds",
             "//ledare/layout:reference_netlist",
+            PDK_TARGETS[pdk].physical_verification,
+            "//ledare/toolbox/drc:drc_check",
+            "//ledare/toolbox/lvs:lvs_check",
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in [
+        "gf180mcuD",
+        "sky130A",
+    ]
+]
+
+# DRC and LVS of the untaken contacts' cases on each PDK: two NMOS in series
+# whose shared region's contact nothing takes, its pad drawn at its least
+# area, its sources and drains down and up, and its gap pinned; a mirrored
+# pair, its drains open, and one of them taken; and the rows' refusals where
+# a region can't hold the area or keep its space. Medium: gf180mcuD's took
+# 4.7 s and sky130A's 3.7 s alone at a load near 10, each its four cases'
+# DRCs and LVSs and six draws, and sky130A's 18.9 s beside the layout tests
+# at a load near 20 (2026-12-06), four times which, 76 s, is past small's
+# 60 s. The two PDKs' tests share the slower's size.
+[
+    py_test(
+        name = "untaken_check_test_" + pdk,
+        size = "medium",
+        srcs = ["untaken_check_test.py"],
+        args = [
+            pdk,
+            "$(rlocationpath //third_party/magic)",
+            "$(rlocationpath //tools/netgen)",
+        ] + _STICK_ARGS,
+        data = [
+            "//third_party/magic",
+            "//tools/netgen",
+        ] + _STICK_DATA,
+        main = "untaken_check_test.py",
+        python_version = PYTHON_VERSION,
+        deps = [
+            ":fixture_goldens",
+            "//ledare/layout:cells",
+            "//ledare/layout:dummies",
+            "//ledare/layout:gds",
+            "//ledare/layout:reference_netlist",
+            "//ledare/layout/drawers:diagram_drawer",
+            "//ledare/pdk",
+            "//ledare/pdk:pdk_py_pb2",
             PDK_TARGETS[pdk].physical_verification,
             "//ledare/toolbox/drc:drc_check",
             "//ledare/toolbox/lvs:lvs_check",
