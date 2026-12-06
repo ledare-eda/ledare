@@ -853,6 +853,15 @@ fn check_recorded_outcome(
             "status on {name}: got {status}, expected {expected_status}"
         ));
     }
+    // One case of each entry: a repeated case name would overwrite its
+    // first outcome in the map.
+    if outcomes.len() != suite.cases.len() {
+        return Err(format!(
+            "repeated case on {name}: {} cases of {} names",
+            suite.cases.len(),
+            outcomes.len()
+        ));
+    }
     if outcomes.len() != pdk_list.checks.len() {
         return Err(format!(
             "case count mismatch on {name}: got {}, expected {}",
