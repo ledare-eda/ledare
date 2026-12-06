@@ -1032,8 +1032,10 @@ class KernelTest(unittest.TestCase):
         """A breakpoint interrupts a transient at 0.5 µs (`stop when time >
         0.5u`), which leaves ngspice's `sim_status` 0. Where a `resume`
         completes it, after the breakpoint is deleted, its plot reaches 1 µs
-        and the session is written as ever. Where the deck writes its plot
-        while it stands interrupted, deletes the breakpoint and completes an
+        and the session is written as ever, and so it is where the deck
+        writes another plot, of an operating point that completed, while it
+        stands interrupted. Where the deck writes its own plot while it
+        stands interrupted, deletes the breakpoint and completes an
         operating point, which abandons it, ngspice exits 0 and prints no error, and its plot
         ends at 0.5 µs: the session fails, naming the analysis by the plot
         that ngspice wrote after it, which holds it as it stood."""
@@ -1047,6 +1049,19 @@ class KernelTest(unittest.TestCase):
         (whole,) = raw_testing.plots((where / "one.raw").read_bytes())
         self.assertEqual(whole.in_order[0][-1], 1e-6)
         self.complete(resumed, "resumed")
+        # Another plot, of an operating point that completed, written while
+        # the transient stands interrupted, which a `resume` then completes:
+        # each plot written is whole.
+        other = _divider(
+            "a divider",
+            f"op\n{stop}setplot op1\nwrite {kernel.OUTPUT}/op.raw all\n"
+            f"setplot tran1\ndelete 1\nresume\nwrite {kernel.OUTPUT}/tran.raw all\n",
+            [("op.raw", _OP), ("tran.raw", "transient")],
+        )
+        exited, where = self.ngspice_ran(other)
+        (whole,) = raw_testing.plots((where / "tran.raw").read_bytes())
+        self.assertEqual(whole.in_order[0][-1], 1e-6)
+        self.complete(other, "another plot written")
         abandoned = _divider(
             "a divider",
             f"{stop}write {kernel.OUTPUT}/one.raw all\ndelete 1\nop\n"

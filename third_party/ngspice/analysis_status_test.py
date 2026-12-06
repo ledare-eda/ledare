@@ -3,7 +3,8 @@
 
 """A regression test of analysis_status.patch: with LEDARE_STATUS set, ngspice
 states on its error stream how each analysis that a command ran ended, how
-each `resume` ended and each file that `write` wrote a plot to, in the order
+each `resume` ended, each plot that an analysis made and each plot that
+`write` wrote, by its name, and its file, in the order
 that it ran them, and sends a command's own to the file that its messages go
 to (`op >& <file>`); without it, it states none. Without the patch the test
 fails, as no line states any."""
@@ -57,14 +58,17 @@ op >& ./captured.log
 
 # What ngspice states of `_DECK`, in order, on its error stream.
 _STATED = [
+    "ledare-status: plot tran1",
     "ledare-status: tran completed",
-    "ledare-status: write ./0.raw",
+    "ledare-status: write tran1 ./0.raw",
+    "ledare-status: plot tran2",
     "ledare-status: tran aborted",
-    "ledare-status: write ./1.raw",
+    "ledare-status: write tran2 ./1.raw",
+    "ledare-status: plot tran3",
     "ledare-status: tran interrupted",
     "ledare-status: resume interrupted",
     "ledare-status: resume completed",
-    "ledare-status: write ./2.raw",
+    "ledare-status: write tran3 ./2.raw",
 ]
 
 
@@ -111,7 +115,7 @@ class AnalysisStatusTest(unittest.TestCase):
         self.assertIn("\ntran simulation(s) aborted\n", ran.stdout)
         self.assertEqual(
             [line for line in captured.splitlines() if line.startswith("ledare-")],
-            ["ledare-status: op completed"],
+            ["ledare-status: plot op3", "ledare-status: op completed"],
         )
 
     def test_without_ledare_status_ngspice_states_nothing(self) -> None:

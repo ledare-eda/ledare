@@ -1084,7 +1084,8 @@ fn ngspice_reports_errors_by_their_lines_and_its_warnings_are_none() {
 /// aborted, as in the session that found the kernel's gap, and states of it
 /// where the kernel asks (`STATUS`): its reason, its words that it aborted
 /// it and its statement.
-const ABORTED: &str = "doAnalyses: TRAN:  Timestep too small; time = 1.625e-07, timestep = 1.5625e-23: cause unrecorded.\n\
+const ABORTED: &str = "ledare-status: plot tran1\n\
+    doAnalyses: TRAN:  Timestep too small; time = 1.625e-07, timestep = 1.5625e-23: cause unrecorded.\n\
     \n\
     \n\
     tran simulation(s) aborted\n\
@@ -1095,19 +1096,24 @@ const REASON_GIVEN: &str = "doAnalyses: TRAN:  Timestep too small; time = 1.625e
 
 /// What ngspice prints on its error stream of a transient that a
 /// breakpoint interrupted.
-const INTERRUPTED: &str = "doAnalyses: pause requested\n\n\
+const INTERRUPTED: &str = "ledare-status: plot tran1\n\
+    doAnalyses: pause requested\n\n\
     tran simulation interrupted\n\
     ledare-status: tran interrupted\n";
 
-/// What ngspice states on its error stream of a plot that `write` wrote.
-fn wrote(name: &str) -> String {
-    format!("ledare-status: write ./{name}\n")
+/// What ngspice states on its error stream of a plot that `write` wrote,
+/// by its name, `plot`, to the file `name`.
+fn wrote(plot: &str, name: &str) -> String {
+    format!("ledare-status: write {plot} ./{name}\n")
 }
 
 /// What ngspice states on its error stream of a transient that it
 /// completed, then wrote.
 fn completed(name: &str) -> String {
-    format!("ledare-status: tran completed\n{}", wrote(name))
+    format!(
+        "ledare-status: plot tran1\nledare-status: tran completed\n{}",
+        wrote("tran1", name)
+    )
 }
 
 /// The kernel's words of one analysis that ngspice didn't complete, which
@@ -1124,7 +1130,7 @@ fn an_analysis_that_ngspice_didnt_complete_is_named_by_the_plots_around_it() {
     let seeds = format!(
         "{}{ABORTED}{}{}",
         completed("1_0.raw"),
-        wrote("2_0.raw"),
+        wrote("tran1", "2_0.raw"),
         completed("3_0.raw"),
     );
     assert_eq!(
@@ -1137,7 +1143,7 @@ fn an_analysis_that_ngspice_didnt_complete_is_named_by_the_plots_around_it() {
     // The first analysis, of a session that wrote no plot before it; the
     // last, after which it wrote none; and one of a deck that wrote none.
     assert_eq!(
-        incomplete(&format!("{ABORTED}{}", wrote("0_0.raw"))),
+        incomplete(&format!("{ABORTED}{}", wrote("tran1", "0_0.raw"))),
         one(" that it ran before writing 0_0.raw", &aborted)
     );
     assert_eq!(
@@ -1163,10 +1169,10 @@ fn an_analysis_that_ngspice_didnt_complete_is_named_by_the_plots_around_it() {
         op simulation(s) aborted\n\
         ledare-status: op aborted\n";
     let two = format!(
-        "Error: earlier\nWarning: earlier\nledare-status: write /elsewhere/0_0.raw\n\
+        "Error: earlier\nWarning: earlier\nledare-status: write tran1 /elsewhere/0_0.raw\n\
          {ABORTED}{}{operating_point}{}",
-        wrote("1_0.raw"),
-        wrote("1_op.raw"),
+        wrote("tran1", "1_0.raw"),
+        wrote("op1", "1_op.raw"),
     );
     assert_eq!(
         incomplete(&two).as_deref(),
@@ -1238,7 +1244,9 @@ fn ngspices_words_and_a_decks_text_are_no_statement() {
         "ledare-status: tran abort\n",
         "ledare-status: tr-an aborted\n",
         "ledare-status:  aborted\n",
-        "ledare-status: tran completed\nledare-status: write ./0_0.raw\n",
+        "ledare-status: tran completed\nledare-status: write tran1 ./0_0.raw\n",
+        "ledare-status: write ./0_0.raw\n",
+        "ledare-status: plot  \n",
     ] {
         assert_eq!(incomplete(errors), None, "{errors:?}");
     }
@@ -1252,8 +1260,8 @@ fn an_interrupted_analysis_fails_where_its_plot_is_read_before_a_resume_complete
     // Resumed to its end, at once or after another interruption, then
     // written.
     for errors in [
-        format!("{INTERRUPTED}{resumed}{}", wrote("one.raw")),
-        format!("{INTERRUPTED}{again}{resumed}{}", wrote("one.raw")),
+        format!("{INTERRUPTED}{resumed}{}", wrote("tran1", "one.raw")),
+        format!("{INTERRUPTED}{again}{resumed}{}", wrote("tran1", "one.raw")),
     ] {
         assert_eq!(incomplete(&errors), None, "{errors:?}");
     }
@@ -1261,21 +1269,21 @@ fn an_interrupted_analysis_fails_where_its_plot_is_read_before_a_resume_complete
     // before or not at all.
     assert_eq!(
         incomplete(&format!(
-            "{INTERRUPTED}{}ledare-status: op completed\n{}",
-            wrote("one.raw"),
-            wrote("two.raw")
+            "{INTERRUPTED}{}ledare-status: plot op1\nledare-status: op completed\n{}",
+            wrote("tran1", "one.raw"),
+            wrote("op1", "two.raw")
         )),
         one(" that it ran before writing one.raw", said)
     );
     assert_eq!(
         incomplete(&format!(
-            "{INTERRUPTED}ledare-status: op completed\n{}",
-            wrote("two.raw")
+            "{INTERRUPTED}ledare-status: plot op1\nledare-status: op completed\n{}",
+            wrote("op1", "two.raw")
         )),
         one(" that it ran before writing two.raw", said)
     );
     assert_eq!(
-        incomplete(&format!("{}{INTERRUPTED}", wrote("zero.raw"))),
+        incomplete(&format!("{}{INTERRUPTED}", wrote("op1", "zero.raw"))),
         one(" that it ran after writing zero.raw", said)
     );
     // Written while it stood interrupted, which holds it as it stood,
@@ -1283,16 +1291,40 @@ fn an_interrupted_analysis_fails_where_its_plot_is_read_before_a_resume_complete
     assert_eq!(
         incomplete(&format!(
             "{INTERRUPTED}{}{resumed}{}",
-            wrote("one.raw"),
-            wrote("two.raw")
+            wrote("tran1", "one.raw"),
+            wrote("tran1", "two.raw")
         )),
         one(" that it ran before writing one.raw", said)
+    );
+    // Another plot, of an analysis that completed, written while one stood
+    // interrupted, which a `resume` then completes, and its own plot written
+    // after (`setplot op1`, `write`, `setplot tran1`, `resume`, `write`).
+    assert_eq!(
+        incomplete(&format!(
+            "ledare-status: plot op1\nledare-status: op completed\n{INTERRUPTED}{}{resumed}{}",
+            wrote("op1", "op.raw"),
+            wrote("tran1", "tran.raw")
+        )),
+        None
+    );
+    // Interrupted before it made its plot, which a `resume` that it
+    // interrupts again makes, and written then.
+    assert_eq!(
+        incomplete(&format!(
+            "{}ledare-status: plot tran2\n{again}{}",
+            INTERRUPTED.replace("ledare-status: plot tran1\n", ""),
+            wrote("tran2", "one.raw")
+        )),
+        one(
+            " that it ran before writing one.raw",
+            &format!("{said}\nsimulation interrupted")
+        )
     );
     // Resumed, and aborted, with what ngspice said of the `resume` too.
     assert_eq!(
         incomplete(&format!(
             "{INTERRUPTED}{REASON_GIVEN}\nsimulation aborted\nledare-status: resume aborted\n{}",
-            wrote("one.raw")
+            wrote("tran1", "one.raw")
         )),
         one(
             " that it ran before writing one.raw",
@@ -1332,7 +1364,11 @@ fn a_session_whose_ngspice_didnt_complete_an_analysis_fails_whatever_it_exits_wi
         .collect();
     let session = directory.join("session");
     let printed = "Circuit: tran simulation(s) aborted\nbinary raw file \"./1_0.raw\"\n";
-    let errors = format!("{}{ABORTED}{}", completed("1_0.raw"), wrote("2_0.raw"));
+    let errors = format!(
+        "{}{ABORTED}{}",
+        completed("1_0.raw"),
+        wrote("tran1", "2_0.raw")
+    );
     fs::write(directory.join("printed"), printed).unwrap();
     fs::write(directory.join("errors"), &errors).unwrap();
     let log = tail(&format!("{printed}{errors}"));

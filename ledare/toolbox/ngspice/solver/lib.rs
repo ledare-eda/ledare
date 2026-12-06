@@ -1228,12 +1228,18 @@ const STATUS_VARIABLE: &str = "LEDARE_STATUS";
 /// error stream, where its environment sets [`STATUS_VARIABLE`]
 /// (//third_party/ngspice:analysis_status.patch): how an analysis that a
 /// command ran ended, `ledare-status: tran aborted`; how a `resume` of one
-/// that it interrupted ended, `ledare-status: resume completed`; and each
-/// file that `write` wrote a plot to, `ledare-status: write ./12_0.raw`.
-/// ngspice's error stream carries its own messages alone, each of which
-/// begins with words of its own, so that no title, `echo` or warning of a
-/// deck's prints one, as each may print ngspice's words of an analysis that
-/// didn't complete, `tran simulation(s) aborted`.
+/// that it interrupted ended, `ledare-status: resume completed`; each plot
+/// that an analysis made, by its name, `ledare-status: plot tran1`, before
+/// the analysis's outcome; and each plot that `write` wrote, by its name, and
+/// its file, `ledare-status: write tran1 ./12_0.raw`. A deck's title, `echo`
+/// and `print` go to ngspice's output stream, and ngspice's own messages to
+/// its error stream each begin with words of their own, so that neither a
+/// deck that Ledare's compiler wrote nor the pinned models print one, as
+/// each may print ngspice's words of an analysis that didn't complete, `tran
+/// simulation(s) aborted`. A deck that writes to the error stream itself, an
+/// `echo` sent to /dev/stderr or a `shell` command, or a model whose warning
+/// holds a line of its own could print one: the kernel trusts the decks that
+/// Ledare writes and the models that it pins.
 const STATUS: &str = "ledare-status: ";
 
 /// How ngspice states that an analysis, or a `resume` of one, ended.
@@ -1250,9 +1256,12 @@ enum Outcome {
 /// What a line of ngspice's error stream states ([`STATUS`]).
 #[derive(Debug, PartialEq, Eq)]
 enum Stated<'a> {
-    /// `write` wrote a plot to the file, whose path is the deck's, less the
-    /// session's directory ([`WRITTEN_TO`]).
-    Wrote(&'a str),
+    /// An analysis made the plot of this name, which names one plot among
+    /// those that ngspice holds.
+    Made(&'a str),
+    /// `write` wrote the plot of this name to the file, whose path is the
+    /// deck's, less the session's directory ([`WRITTEN_TO`]).
+    Wrote { plot: &'a str, file: &'a str },
     /// An analysis that a command ran ended so, or, `resumed`, a `resume`
     /// of the one that ngspice interrupted.
     Ended { resumed: bool, outcome: Outcome },
@@ -1262,12 +1271,19 @@ enum Stated<'a> {
 /// [`STATUS`] begins; none of any other line.
 fn stated(line: &str) -> Option<Stated<'_>> {
     let rest = line.strip_prefix(STATUS)?;
-    if let Some(path) = rest.strip_prefix("write ") {
-        return Some(Stated::Wrote(
-            path.strip_prefix(WRITTEN_TO)
+    let name = |name: &str| !name.is_empty() && !name.contains(' ');
+    if let Some(plot) = rest.strip_prefix("plot ") {
+        return name(plot).then_some(Stated::Made(plot));
+    }
+    if let Some(written) = rest.strip_prefix("write ") {
+        let (plot, path) = written.split_once(' ')?;
+        return (name(plot) && !path.is_empty()).then(|| Stated::Wrote {
+            plot,
+            file: path
+                .strip_prefix(WRITTEN_TO)
                 .and_then(|rest| rest.strip_prefix('/'))
                 .unwrap_or(path),
-        ));
+        });
     }
     let (command, outcome) = rest.split_once(' ')?;
     let outcome = match outcome {
@@ -1349,10 +1365,12 @@ struct Unfinished<'a> {
 }
 
 /// The analysis that ngspice interrupted, until a `resume` completes it or
-/// a later analysis abandons it, and whether a plot was written while it
-/// stood so, which makes it one that ngspice didn't complete already.
+/// a later analysis abandons it; the plot that it made, where it made one;
+/// and whether that plot was written while it stood so, which makes it one
+/// that ngspice didn't complete already.
 struct Interrupted<'a> {
     unfinished: Unfinished<'a>,
+    plot: Option<&'a str>,
     written: bool,
 }
 
@@ -1365,8 +1383,10 @@ struct Interrupted<'a> {
 /// one where a later analysis abandons it, of whatever circuit, as ngspice
 /// abandons any that it interrupted where it runs another (`dosim`), or
 /// where ngspice ends, unless a `resume` completes it first; and so is one
-/// whose plot ngspice wrote while it stood interrupted, which holds it as it
-/// stood, though a `resume` completes it after. ngspice can hold one
+/// whose own plot ngspice wrote while it stood interrupted, which holds it
+/// as it stood, though a `resume` completes it after, where another plot
+/// written then, of an analysis that completed, is as good as any. ngspice
+/// can hold one
 /// interrupted analysis alone, as a `resume` goes on with the current
 /// circuit's, and another analysis abandons every one. A Monte Carlo
 /// session's deck writes each seed's analyses in turn, `<seed>_<index>.raw`
@@ -1380,26 +1400,34 @@ fn incomplete(errors: &str) -> Option<String> {
     // Of `found`, the first that has no plot after it yet.
     let mut open = 0;
     let mut interrupted: Option<Interrupted> = None;
+    // The plot that the analysis that ngspice runs made, since the last
+    // that it stated the outcome of.
+    let mut made = None;
     let mut after = None;
     let mut said: Vec<&str> = Vec::new();
     for line in errors.lines() {
         match stated(line) {
-            Some(Stated::Wrote(plot)) => {
-                if let Some(standing) = interrupted.as_mut().filter(|standing| !standing.written) {
+            Some(Stated::Made(plot)) => made = Some(plot),
+            Some(Stated::Wrote { plot, file }) => {
+                if let Some(standing) = interrupted
+                    .as_mut()
+                    .filter(|standing| !standing.written && standing.plot == Some(plot))
+                {
                     standing.written = true;
                     found.push(standing.unfinished.clone());
                 }
                 for unfinished in &mut found[open..] {
-                    unfinished.before = Some(plot);
+                    unfinished.before = Some(file);
                 }
                 open = found.len();
-                after = Some(plot);
+                after = Some(file);
                 said.clear();
             }
             Some(Stated::Ended {
                 resumed: false,
                 outcome,
             }) => {
+                let made = made.take();
                 if let Some(abandoned) = interrupted.take().filter(|standing| !standing.written) {
                     found.push(abandoned.unfinished);
                 }
@@ -1413,6 +1441,7 @@ fn incomplete(errors: &str) -> Option<String> {
                     Outcome::Interrupted => {
                         interrupted = Some(Interrupted {
                             unfinished,
+                            plot: made,
                             written: false,
                         })
                     }
@@ -1424,10 +1453,14 @@ fn incomplete(errors: &str) -> Option<String> {
                 outcome,
             }) => {
                 let more = std::mem::take(&mut said);
+                // A `resume` of an analysis interrupted before it made its
+                // plot makes it.
+                let made = made.take();
                 match (outcome, interrupted.take()) {
                     (Outcome::Completed, _) => {}
                     (Outcome::Interrupted, Some(mut standing)) => {
                         standing.unfinished.said.extend(more);
+                        standing.plot = standing.plot.or(made);
                         interrupted = Some(standing);
                     }
                     (_, Some(standing)) if standing.written => {}
