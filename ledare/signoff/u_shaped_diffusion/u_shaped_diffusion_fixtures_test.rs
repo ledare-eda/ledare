@@ -185,7 +185,7 @@ fn a_hole_hides_no_u_of_the_outline() {
 }
 
 /// Two Us on one net, each named by it, are one finding of two Us, which
-/// the sign-off test's decline pins (u_shaped_diffusion_test.py).
+/// the sign-off test's decline pins (u_shaped_diffusion_verdicts_test.rs).
 #[test]
 fn us_on_one_net_are_one_finding() {
     let u = ("1", "0.2", "0.2");

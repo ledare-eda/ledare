@@ -7,6 +7,7 @@
 use std::collections::HashMap;
 
 use answers_program::drc::{LoadedDescriptor, load_descriptor};
+use answers_reading::Problem;
 use buffa::Message;
 use listing::Taken;
 use tests_program::files::{Raised, listing_failure, reader};
@@ -23,6 +24,9 @@ pub enum EntryVerdict {
     Passed,
     /// The check ran and failed with one or more problems.
     Failed(Vec<String>),
+    /// The sign-off check ran and failed with one or more problems, each
+    /// with its kind as its judging gave it (signoff/judge/signoff.rs).
+    SignoffFailed(Vec<Problem>),
     /// The entry was skipped (valid opt-out, unimplemented, spec-held,
     /// layout-only in circuit-only mode, or filtered out).
     Skipped(String),

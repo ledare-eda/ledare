@@ -14,6 +14,8 @@ use std::fmt::Write as _;
 use std::path::Path;
 use std::time::Duration;
 
+use answers_reading::Problem;
+
 /// Outcome of one entry in the JUnit XML report.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CaseOutcome {
@@ -25,6 +27,11 @@ pub enum CaseOutcome {
         message: String,
         /// Full diagnostic details placed in the `<failure>` body.
         details: String,
+        /// Of a sign-off entry, the problems that fail it, each with its kind
+        /// as its judging gave it, whose words `message` and `details` give;
+        /// none of another kind of entry, or where the XML alone gives the
+        /// case.
+        signoff: Vec<Problem>,
     },
     /// Judging the entry raised a runtime error (e.g. corrupt or unreadable
     /// report file).
@@ -135,7 +142,9 @@ impl Suite {
                          status=\"run\" result=\"completed\" time=\"{time}\" />"
                     );
                 }
-                CaseOutcome::Failed { message, details } => {
+                CaseOutcome::Failed {
+                    message, details, ..
+                } => {
                     let _ = writeln!(
                         xml,
                         "    <testcase name=\"{name}\" classname=\"{suite_name}\" \

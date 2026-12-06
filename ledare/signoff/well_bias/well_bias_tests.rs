@@ -3,9 +3,9 @@
 
 //! The well bias's bodies and second rings on circuits and cells made up
 //! for them, their words, the errors in the Python's order, and deep
-//! hierarchies on a small stack. well_bias_test holds the rest, through the
-//! binding, on circuits that the schematic API builds and cells that the
-//! layout draws.
+//! hierarchies on a small stack. well_bias_fixtures_test.rs holds the rest,
+//! on circuits that the schematic API builds and cells that the layout
+//! draws.
 
 use circuit_rust_proto::ledare::{
     Connection, Device, Mosfet, Netlist, PdkDiode, PdkResistor, port,

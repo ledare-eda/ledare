@@ -116,6 +116,25 @@ rust_test(
     ],
 )
 
+# The judge run in a test's process on a check's fixture report, by a PDK's
+# real list and its sign-off tool's configuration (verdicts.rs), which each
+# check's verdict tests share (verdict_test.bzl, `signoff_verdict_test`).
+rust_library(
+    name = "verdicts_rust",
+    testonly = True,
+    srcs = ["verdicts.rs"],
+    crate_name = "signoff_verdicts",
+    crate_root = "verdicts.rs",
+    edition = RUST_EDITION,
+    deps = [
+        ":judge_rust",
+        "//ledare:exceptions_rust_proto",
+        "//ledare/signoff:report_rust_proto",
+        "@crates//:buffa",
+        "@crates//:roxmltree",
+    ],
+)
+
 no_dependency_test(
     name = "judge_no_python_test",
     size = "small",
@@ -219,6 +238,7 @@ rust_test(
         "//ledare/pdk:manifest_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/pdk:signoff_rust_proto",
+        "//ledare/signoff:answers_reading_rust",
         "//ledare/signoff:configs_rust",
         "//ledare/signoff:report_golden_rust_proto",
         "//ledare/signoff:report_rust_proto",
