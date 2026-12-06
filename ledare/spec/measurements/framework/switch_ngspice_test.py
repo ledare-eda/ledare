@@ -289,8 +289,8 @@ class RegressionTest(unittest.TestCase):
             )
 
     def test_with_1_v_across_its_current_is_its_cards_own(self) -> None:
-        """Its control's source holds a node of its own at v(cp, cn), which
-        the card reads alone, so that no level of the control's pins
+        """Its control's resistor and source hold a node of its own at
+        v(cp, cn), which the card reads alone, so that no level of the control's pins
         reaches the solve's right-hand side: with a at 1 V, b at 0 and a
         threshold of 0, whose control's node holds the pins' difference
         exactly, the current through the switch is the card's own, as the
@@ -532,10 +532,14 @@ class ToleranceTest(unittest.TestCase):
 
     def test_an_empty_save_list_saves_the_control_under_a_name_no_net_has(self) -> None:
         """A deck whose every pin is its ground saves no vector of its own,
-        so that ngspice saves every vector: a switch's control's node and
-        its source's current, whose names hold a `#`, which no net or
-        device of a circuit does, and which the spec view's reader leaves
-        out (ledare/view/spec/op.rs)."""
+        so that ngspice saves every vector: a switch's control's node, whose
+        name holds a `#`, which no net of a circuit does, and which the spec
+        view's reader leaves out (ledare/view/spec/op.rs). Its control's
+        resistor and source have no branch, so no current of theirs is
+        saved. ngspice's `write <file> all` of a plot of one vector writes it
+        again as `v(all)`; a switch's deck writes each plot, the analysis's
+        and the operating point's capture, with `plainwrite` set, which
+        writes the one vector alone (deck.rs, `plotted`)."""
         netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
         netlist.add(
             "S1",
@@ -548,18 +552,48 @@ class ToleranceTest(unittest.TestCase):
         planned = switch_law.compiled(
             netlist.build("grounded", [ground(GROUND)]), (Op(),)
         )
-        saved = [
-            line
-            for line in planned.request.deck.splitlines()
-            if line.startswith("save")
-        ]
-        self.assertIn("save ", saved)
+        lines = planned.request.deck.splitlines()
+        self.assertIn("save ", [line for line in lines if line.startswith("save")])
+        for write in ("write @LEDARE_OUTPUT@/0_0.raw all", "write $ledare_point all"):
+            written = lines.index(write)
+            self.assertEqual(lines[written - 1], "set plainwrite", write)
+            self.assertEqual(lines[written + 1], "unset plainwrite", write)
         outputs = switch_law.outputs(planned)
         for name in ("0_0.raw", "0_op.raw"):
             (plot,) = raw_testing.plots(outputs[name])
-            self.assertEqual(
-                sorted(plot.variables), ["i(es1#control)", "v(s1#control)"], name
-            )
+            self.assertEqual(sorted(plot.variables), ["v(s1#control)"], name)
+
+    def test_a_net_named_all_is_captured_beside_another_at_its_voltage(
+        self,
+    ) -> None:
+        """A switch's deck whose nets `all` and `out` stand at 1 V captures
+        both: `plainwrite` writes a plot's vectors as they are, and the
+        spec view's reader keeps `v(all)` for the net that it is. A capture
+        of no block's inner nets saves every vector, the switch's control's
+        node among them, which the reader leaves out for its `#`."""
+        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        netlist.add("VA", parts.vsource(1.0), p="all", n=GROUND)
+        netlist.add("R1", parts.resistor(1e3), a="all", b="out")
+        netlist.add(
+            "S1",
+            Values(1e3, 1e12, 0.5, 0.1).part(),
+            a="out",
+            b=GROUND,
+            cp=GROUND,
+            cn=GROUND,
+        )
+        planned = switch_law.compiled(
+            netlist.build("named_all", [ground(GROUND)]), (Op(),)
+        )
+        self.assertIn("set plainwrite", planned.request.deck.splitlines())
+        (plot,) = raw_testing.plots(switch_law.outputs(planned)["0_op.raw"])
+        self.assertEqual(
+            sorted(plot.variables), ["i(vva)", "v(all)", "v(out)", "v(s1#control)"]
+        )
+        self.assertEqual(float(np.real(plot.vectors["v(all)"])[0]), 1.0)
+        self.assertAlmostEqual(
+            float(np.real(plot.vectors["v(out)"])[0]), 1.0, delta=1e-6
+        )
 
 
 def _off_band(case: Case) -> bool:

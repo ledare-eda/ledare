@@ -609,32 +609,63 @@ pub fn device_line(
                 ledare_literals::float(g.siemens)
             ))
         }
-        // Two cards, which its module writes ([`module_lines`]).
+        // Three cards, which its module writes in two places ([`module_lines`]).
         Kind::Switch => Err(format!(
-            "switch {} is two cards, its own and its control's source, which its module \
-             writes (switch_cards)",
+            "switch {} is three cards, its own and its control's resistor and source, which \
+             its module writes (switch_cards)",
             quoted(&device.name)
         )),
     }
 }
 
-/// The node of switch `device`'s control and the card of its source:
-/// `<device>#control` and `E<device>#control`. No net of a circuit holds a
-/// `#` (`names::is_net_name`), nor a device's name, so neither is ever a
-/// net's or a card's of the module; ngspice names its own nodes inside a
-/// device so (`q1#base`), and a reader of a deck's vectors that meets a `#`
-/// knows it for none of the fixture's (ledare/view/spec/op.rs, `snapshot`).
-pub fn switch_control(device: &str) -> (String, String) {
-    (format!("{device}#control"), format!("E{device}#control"))
+/// The names of switch `device`'s control ([`switch_control`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SwitchControl {
+    /// The node that holds the control, `<device>#control`.
+    pub node: String,
+    /// The resistor of 1 ohm from the node to ground, `R<device>#control`.
+    pub resistor: String,
+    /// The voltage-controlled current source of 1 S that drives v(cp, cn)
+    /// into the node, `G<device>#control`.
+    pub source: String,
 }
 
-/// The two cards of switch `device`, of the module whose nets `net` maps
-/// to SPICE nodes ([`switch_cards`], [`switch_control`]).
+/// The node of switch `device`'s control and the cards of its resistor and
+/// source: `<device>#control`, `R<device>#control` and `G<device>#control`.
+/// No net of a circuit holds a `#` (`names::is_net_name`), nor a device's
+/// name, so none is ever a net's or a card's of the module; ngspice names
+/// its own nodes inside a device so (`q1#base`), and a reader of a deck's
+/// vectors that meets a `#` knows it for none of the fixture's
+/// (ledare/view/spec/op.rs, `snapshot`).
+pub fn switch_control(device: &str) -> SwitchControl {
+    SwitchControl {
+        node: format!("{device}#control"),
+        resistor: format!("R{device}#control"),
+        source: format!("G{device}#control"),
+    }
+}
+
+/// The cards of switch `s`, written by [`switch_cards`]: its control's
+/// resistor and source, which its module writes before its other cards,
+/// every resistor first ([`module_lines`]), and its own card, which it
+/// writes in the switch's place.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SwitchCards {
+    /// `R<device>#control <device>#control 0 1.0 noisy=0`.
+    pub resistor: String,
+    /// `G<device>#control 0 <device>#control cp cn 1.0`.
+    pub source: String,
+    /// The behavioural current source of the law, `B<device> a b I = ...`.
+    pub switch: String,
+}
+
+/// The cards of switch `device`, of the module whose nets `net` maps to
+/// SPICE nodes ([`switch_cards`], [`switch_control`]).
 fn switch_lines(
     device: &Device,
     net: &HashMap<String, String>,
     pdk: Option<&Process>,
-) -> Result<[String; 2], String> {
+) -> Result<SwitchCards, String> {
     let Some(device::Kind::Switch(s)) = &device.kind else {
         return Err(format!("device {} is not a switch", quoted(&device.name)));
     };
@@ -649,14 +680,12 @@ fn switch_lines(
     let [a, b, cp, cn] = nodes[..] else {
         unreachable!("a switch has four terminals")
     };
-    let (control, source) = switch_control(&device.name);
     switch_cards(
         &device.name,
         &spice_name(device, pdk)?,
         s,
         [a, b, cp, cn],
-        &source,
-        &control,
+        &switch_control(&device.name),
     )
 }
 
@@ -767,6 +796,18 @@ pub fn switch_band(module: &str, device: &str, s: &Switch, reltol: f64) -> Resul
     ))
 }
 
+/// Whether a module of `package` holds a switch, whose deck's capture of
+/// its operating point writes its vectors plainly (deck.rs, `captured`).
+pub fn has_switch(package: &Package) -> bool {
+    package.modules.iter().any(|module| {
+        matches!(&module.body, Some(module::Body::Netlist(netlist))
+            if netlist
+                .devices
+                .iter()
+                .any(|d| matches!(d.kind, Some(device::Kind::Switch(_)))))
+    })
+}
+
 /// Refuses each switch of `package` whose band is narrower than
 /// [`switch_least_width`] of `reltol` ([`switch_band`]).
 pub fn switch_bands(package: &Package, reltol: f64) -> Result<(), String> {
@@ -793,13 +834,14 @@ fn minus(x: f64) -> String {
     }
 }
 
-/// The two cards of switch `s`, `device`, written as `name` on its nets
+/// The cards of switch `s`, `device`, written as `name` on its nets
 /// `[a, b, cp, cn]` (ledare/toolbox/ngspice/docs/decisions.md, "A switch is
-/// a behavioural current source of its law, ..."): its control's source,
-/// `source`, a voltage-controlled voltage source of gain 1 that holds the
-/// node `control` at v(cp, cn), and the switch, a behavioural current
-/// source of circuit.proto's law that reads its control there alone, its
-/// conductance from `a` to `b`
+/// a behavioural current source of its law, ..."): its control's resistor,
+/// a noiseless 1 ohm from the node `control.node` to ground, and its
+/// control's source, a voltage-controlled current source of 1 S that drives
+/// v(cp, cn) into that node, so that the node holds v(cp, cn); and the
+/// switch, a behavioural current source of circuit.proto's law that reads
+/// its control there alone, its conductance from `a` to `b`
 ///
 /// `exp(-ln(off) + (ln(off) - ln(on)) * s * s * (3 - 2 * s))`,
 ///
@@ -809,15 +851,16 @@ fn minus(x: f64) -> String {
 /// of its own ([`kept`]). Refused, naming the device, where its values are
 /// outside their bounds (ledare/circuit/validate.rs, `switch_problems`),
 /// which the deck compiler doesn't otherwise check; a deck refuses a band
-/// too narrow for its analyses' tolerance ([`switch_bands`]).
+/// too narrow for its analyses' tolerance ([`switch_bands`]). Its module
+/// writes the resistor and the source before every other card of its own
+/// ([`module_lines`]).
 pub fn switch_cards(
     device: &str,
     name: &str,
     s: &Switch,
     nets: [&str; 4],
-    source: &str,
-    control: &str,
-) -> Result<[String; 2], String> {
+    control: &SwitchControl,
+) -> Result<SwitchCards, String> {
     let place = format!("switch {}", quoted(device));
     let problems = circuit::validate::switch_problems(&place, s);
     if !problems.is_empty() {
@@ -831,28 +874,28 @@ pub fn switch_cards(
             offset.push_str(&minus(part));
         }
     }
+    let node = &control.node;
     let place = if offset.is_empty() {
-        format!("v({control})")
+        format!("v({node})")
     } else {
-        format!("(v({control}){offset})")
+        format!("(v({node}){offset})")
     };
     let place = format!(
         "min(max(0.5 + {place} / {}, 0), 1)",
         ledare_literals::float(s.width)
     );
     let (ln_off, ln_on) = (kept(s.off.ln()), kept(s.on.ln()));
-    Ok([
-        format!(
-            "{source} {control} 0 {cp} {cn} {}",
-            ledare_literals::float(1.0)
-        ),
-        format!(
+    let one = ledare_literals::float(1.0);
+    Ok(SwitchCards {
+        resistor: format!("{} {node} 0 {one} noisy=0", control.resistor),
+        source: format!("{} 0 {node} {cp} {cn} {one}", control.source),
+        switch: format!(
             "{name} {a} {b} I = v({a},{b}) * exp({} + ({}{}) * {place} * {place} * (3 - 2 * {place}))",
             ledare_literals::float(0.0 - ln_off),
             ledare_literals::float(ln_off),
             minus(ln_on),
         ),
-    ])
+    })
 }
 
 /// The cell of `device` and its number of units for Monte Carlo mismatch
@@ -1355,6 +1398,10 @@ pub fn module_lines(
     }
     let mut instance_names = Names::new(used_instances.iter().map(String::as_str));
     let mut mosfets = 0usize;
+    // Each switch's control's resistor and source, which the module writes
+    // before every other card of its own, every resistor first.
+    let mut control_resistors = Vec::new();
+    let mut control_sources = Vec::new();
     for device in &netlist.devices {
         let identity = format!("{prefix}{}", device.name);
         let is_mosfet = matches!(device.kind, Some(device::Kind::Mosfet(_)));
@@ -1382,7 +1429,10 @@ pub fn module_lines(
         }
         // A switch has no units, so no mismatch.
         if matches!(device.kind, Some(device::Kind::Switch(_))) {
-            lines.extend(switch_lines(device, &net, pdk)?);
+            let cards = switch_lines(device, &net, pdk)?;
+            control_resistors.push(cards.resistor);
+            control_sources.push(cards.source);
+            lines.push(cards.switch);
             continue;
         }
         let mut line = device_line(device, &net, pdk)?;
@@ -1396,6 +1446,14 @@ pub fn module_lines(
         }
         lines.push(line);
     }
+    // After the module's first line, its `* testbench` comment or its
+    // `.subckt` card, so that ngspice numbers each control's node before the
+    // module's other nodes that no earlier card named, and the nodes that the
+    // controls read next: a measured mitigation of KLU's choice of a
+    // transient's pivots, which the switch's control otherwise drew into the
+    // circuit's own (ledare/toolbox/ngspice/docs/decisions.md, "A switch is a
+    // behavioural current source of its law, ...").
+    lines.splice(1..1, control_resistors.into_iter().chain(control_sources));
     if !by_device.is_empty() {
         let mut missing: Vec<&str> = by_device.keys().copied().collect();
         missing.sort_unstable();

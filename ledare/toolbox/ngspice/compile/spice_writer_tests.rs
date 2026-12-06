@@ -26,11 +26,11 @@ use simulation_rust_proto::ledare::{Simulation, simulation};
 use crate::gradient::{Gradient, Parameter, Place, Polarity};
 use crate::process::Process;
 use crate::spice_writer::{
-    ModuleLinesContext, Names, Sample, SpiceCache, area, body_of, check_nets, device_line,
-    device_units, finger_lines, kept, length, micrometers, module_lines, mosfet_line,
-    round_half_to_even_i128, round_half_to_even_u128, shift_cards, source_drain, source_value,
-    spice_name, split_threshold, subcircuits, subckt_names, switch_band, switch_bands,
-    switch_cards, switch_control, switch_least_width,
+    ModuleLinesContext, Names, Sample, SpiceCache, SwitchCards, SwitchControl, area, body_of,
+    check_nets, device_line, device_units, finger_lines, kept, length, micrometers, module_lines,
+    mosfet_line, round_half_to_even_i128, round_half_to_even_u128, shift_cards, source_drain,
+    source_value, spice_name, split_threshold, subcircuits, subckt_names, switch_band,
+    switch_bands, switch_cards, switch_control, switch_least_width,
 };
 use crate::stress::{Mosfets, Stressed};
 
@@ -590,9 +590,9 @@ fn all_device_kinds_mosfets_passives_diodes_and_refusals() {
     );
 
     // A switch is the behavioural source of its law, with no units, so no
-    // mismatch, and its control's source, which holds a node of its own at
-    // v(cp, cn); no one card, which its module writes of names that it
-    // allocates.
+    // mismatch, and its control's resistor and source, which hold a node of
+    // its own at v(cp, cn); no one card, which its module writes of names
+    // that it allocates.
     let switch = |on: f64, off: f64, threshold: f64, width: f64| {
         dev(
             "1",
@@ -618,8 +618,7 @@ fn all_device_kinds_mosfets_passives_diodes_and_refusals() {
             "B1",
             s,
             ["a", "b", "c", "d"],
-            "E1#control",
-            "1#control",
+            &switch_control("1"),
         )
     };
     let typical = switch(1e3, 1e12, 0.5, 0.1);
@@ -627,25 +626,28 @@ fn all_device_kinds_mosfets_passives_diodes_and_refusals() {
     assert_eq!(device_units(&typical).unwrap(), None);
     assert_eq!(
         device_line(&typical, &nets, None).unwrap_err(),
-        "switch '1' is two cards, its own and its control's source, which its module writes \
-         (switch_cards)"
+        "switch '1' is three cards, its own and its control's resistor and source, which its \
+         module writes (switch_cards)"
     );
     let place = "min(max(0.5 + (v(1#control) - 0.5) / 0.1, 0), 1)";
     assert_eq!(
         cards(&typical).unwrap(),
-        [
-            "E1#control 1#control 0 c d 1.0".to_string(),
-            format!(
+        SwitchCards {
+            resistor: "R1#control 1#control 0 1.0 noisy=0".to_string(),
+            source: "G1#control 0 1#control c d 1.0".to_string(),
+            switch: format!(
                 "B1 a b I = v(a,b) * exp(-27.631021116 + (27.631021116 - 6.907755279) * \
                  {place} * {place} * (3 - 2 * {place}))"
-            )
-        ]
+            ),
+        }
     );
     // A threshold of many digits in two numbers, of negative logarithms,
     // each sign after an operator folded into it; a threshold of 0 none.
     let place = "min(max(0.5 + (v(1#control) + 999999.1234 + 5.6789e-05) / 0.2, 0), 1)";
     assert_eq!(
-        cards(&switch(1e-6, 0.5, -999999.123456789, 0.2)).unwrap()[1],
+        cards(&switch(1e-6, 0.5, -999999.123456789, 0.2))
+            .unwrap()
+            .switch,
         format!(
             "B1 a b I = v(a,b) * exp(0.69314718056 + (-0.69314718056 + 13.815510558) * \
              {place} * {place} * (3 - 2 * {place}))"
@@ -653,7 +655,7 @@ fn all_device_kinds_mosfets_passives_diodes_and_refusals() {
     );
     let place = "min(max(0.5 + v(1#control) / 1e-09, 0), 1)";
     assert_eq!(
-        cards(&switch(0.5, 1.0, 0.0, 1e-9)).unwrap()[1],
+        cards(&switch(0.5, 1.0, 0.0, 1e-9)).unwrap().switch,
         format!(
             "B1 a b I = v(a,b) * exp(0.0 + (0.0 + 0.69314718056) * \
              {place} * {place} * (3 - 2 * {place}))"
@@ -1779,7 +1781,11 @@ fn a_switchs_logarithms_are_written_to_the_digits_that_ngspice_keeps() {
 fn a_switchs_control_is_named_with_a_hash_that_no_net_or_card_of_the_circuit_holds() {
     assert_eq!(
         switch_control("S1"),
-        ("S1#control".to_string(), "ES1#control".to_string())
+        SwitchControl {
+            node: "S1#control".to_string(),
+            resistor: "RS1#control".to_string(),
+            source: "GS1#control".to_string(),
+        }
     );
     // A net and a vcvs of the names that a control's node and source would
     // take without the `#` stay theirs.
@@ -1848,12 +1854,154 @@ fn a_switchs_control_is_named_with_a_hash_that_no_net_or_card_of_the_circuit_hol
         lines,
         [
             "* testbench bench".to_string(),
-            "ES1#control S1#control 0 c 0 1.0".to_string(),
+            "RS1#control S1#control 0 1.0 noisy=0".to_string(),
+            "GS1#control 0 S1#control c 0 1.0".to_string(),
             format!(
                 "BS1 a 0 I = v(a,0) * exp(-27.631021116 + (27.631021116 - 6.907755279) * \
                  {place} * {place} * (3 - 2 * {place}))"
             ),
             "ES1_control S1_control 0 a 0 2.0".to_string(),
+        ]
+    );
+}
+
+#[test]
+fn a_modules_switch_controls_come_before_its_other_cards_every_resistor_first() {
+    // Each switch's control's resistor, then each one's source, in the
+    // order of the switches, before the module's instances and devices,
+    // each switch's own card in its place among them: in a testbench after
+    // its comment, and in a subcircuit after its `.subckt` card, whose
+    // ports a control may read. ngspice numbers the controls' nodes first,
+    // and the nodes that they read next (decisions.md, "A switch is a
+    // behavioural current source of its law, ...").
+    let switch = |name: &str, nets: [&str; 4]| Device {
+        name: name.into(),
+        kind: Some(device::Kind::Switch(Box::new(Switch {
+            a: nets[0].into(),
+            b: nets[1].into(),
+            cp: nets[2].into(),
+            cn: nets[3].into(),
+            on: 1e3,
+            off: 1e12,
+            threshold: 0.0,
+            width: 0.1,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let source = |name: &str, p: &str| Device {
+        name: name.into(),
+        kind: Some(device::Kind::VoltageSource(Box::new(VoltageSource {
+            p: p.into(),
+            n: "gnd".into(),
+            value: MessageField::some(SourceValue {
+                dc: 1.0,
+                ..Default::default()
+            }),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let inner = Module {
+        name: "inner".into(),
+        ports: ["p", "q"]
+            .into_iter()
+            .map(|name| Port {
+                name: name.into(),
+                ..Default::default()
+            })
+            .collect(),
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: ["p", "q", "r"].into_iter().map(Into::into).collect(),
+            devices: vec![switch("S3", ["p", "r", "p", "q"])],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let tb = Module {
+        name: "bench".into(),
+        kind: EnumValue::Known(module::Kind::TESTBENCH),
+        ports: vec![Port {
+            name: "gnd".into(),
+            role: EnumValue::Known(port::Role::GROUND),
+            ..Default::default()
+        }],
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: ["a", "b", "c", "d", "gnd"]
+                .into_iter()
+                .map(Into::into)
+                .collect(),
+            instances: vec![Instance {
+                name: "1".into(),
+                module: "inner".into(),
+                connections: [("p", "a"), ("q", "b")]
+                    .into_iter()
+                    .map(|(p, n)| Connection {
+                        port: p.into(),
+                        net: n.into(),
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            }],
+            devices: vec![
+                source("C", "c"),
+                switch("S1", ["a", "gnd", "c", "gnd"]),
+                source("D", "d"),
+                switch("S2", ["a", "b", "c", "d"]),
+            ],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let ports = HashMap::from([
+        ("bench".to_string(), vec!["gnd".to_string()]),
+        ("inner".to_string(), vec!["p".to_string(), "q".to_string()]),
+    ]);
+    let subckts = HashMap::from([
+        ("bench".to_string(), "bench".to_string()),
+        ("inner".to_string(), "inner".to_string()),
+    ]);
+    let law = |node: &str| {
+        let place = format!("min(max(0.5 + v({node}) / 0.1, 0), 1)");
+        format!(
+            "exp(-27.631021116 + (27.631021116 - 6.907755279) * {place} * {place} * (3 - 2 * {place}))"
+        )
+    };
+    let lines = |module: &Module, top: bool| {
+        module_lines(
+            module,
+            None,
+            &ports,
+            &subckts,
+            top,
+            &mut ModuleLinesContext::default(),
+        )
+        .unwrap()
+    };
+    assert_eq!(
+        lines(&tb, true),
+        [
+            "* testbench bench".to_string(),
+            "RS1#control S1#control 0 1.0 noisy=0".to_string(),
+            "RS2#control S2#control 0 1.0 noisy=0".to_string(),
+            "GS1#control 0 S1#control c 0 1.0".to_string(),
+            "GS2#control 0 S2#control c d 1.0".to_string(),
+            "X1 a b inner".to_string(),
+            "VC c 0 DC 1.0".to_string(),
+            format!("BS1 a 0 I = v(a,0) * {}", law("S1#control")),
+            "VD d 0 DC 1.0".to_string(),
+            format!("BS2 a b I = v(a,b) * {}", law("S2#control")),
+        ]
+    );
+    assert_eq!(
+        lines(&inner, false),
+        [
+            ".subckt inner p q".to_string(),
+            "RS3#control S3#control 0 1.0 noisy=0".to_string(),
+            "GS3#control 0 S3#control p q 1.0".to_string(),
+            format!("BS3 p r I = v(p,r) * {}", law("S3#control")),
+            ".ends inner".to_string(),
         ]
     );
 }

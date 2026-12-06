@@ -267,9 +267,9 @@ pub fn snapshot(
     // before layout the block's own by their names, which may hold dots;
     // after it, which knows no names of the extraction's, those of no dot.
     // Never a name with a `#`, which no net or device of a circuit holds:
-    // ngspice's own nodes inside a device, and a switch's control's node and
-    // source (spice_writer.rs, `switch_control`), which a deck that saves no
-    // vector of its own, as one whose every net is its ground, saves of all.
+    // ngspice's own nodes inside a device, and a switch's control's node
+    // (spice_writer.rs, `switch_control`), which a deck that saves no vector
+    // of its own, as one whose every net is its ground, saves of all.
     let inner = format!("{dut}.");
     for (name, value) in point.iter().filter(|(name, _)| !name.contains('#')) {
         if let Some(net) = name.strip_prefix("v(").and_then(|n| n.strip_suffix(')')) {
@@ -360,7 +360,7 @@ pub fn snapshot(
 /// the testbench's top, of kind `ASRC`, which the netlister writes of a
 /// switch alone (ledare/toolbox/ngspice/compile/spice_writer.rs), its `i`
 /// its current from `a` through it to `b`; none of any other device, nor
-/// of the switch's control's source, the `VCVS` `e<name>#control`, which is
+/// of the switch's control's source, the `VCCS` `g<name>#control`, which is
 /// no element of the fixture's.
 pub fn switch_current(device: &Device) -> Option<f64> {
     (device.kind == "ASRC" && device.name.starts_with('b') && !device.name.contains('.'))

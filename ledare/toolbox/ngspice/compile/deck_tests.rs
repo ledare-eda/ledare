@@ -13,7 +13,8 @@ use std::path::PathBuf;
 use buffa::{EnumValue, Message, MessageField};
 use circuit_rust_proto::ledare::{
     Connection, Device, IdealCapacitor, IdealResistor, Instance, Module, Mosfet, Netlist, Package,
-    PdkCapacitor, PdkDiode, PdkResistor, Port, SourceValue, VoltageSource, device, module, port,
+    PdkCapacitor, PdkDiode, PdkResistor, Port, SourceValue, Switch, VoltageSource, device, module,
+    port,
 };
 use compile_rust_proto::ledare::sim as compile;
 use pdk_rust_proto::ledare::Pdk;
@@ -2552,4 +2553,89 @@ fn a_decks_least_reltol_is_its_tightest_analysiss_and_a_gradients_of_op_and_dc()
             "{analyses:?} {gradient}"
         );
     }
+}
+
+/// A deck that holds a switch writes each plot with ngspice's `plainwrite`
+/// set, and unsets it after, so that a plot of one vector is written without
+/// a copy named `all`: an analysis's, a noise analysis's totals and the
+/// operating point's capture; a deck of no switch writes as it did (deck.rs,
+/// `plotted`).
+#[test]
+fn a_switchs_deck_writes_its_plots_plainly() {
+    let switched = || {
+        let mut fixture = rc_fixture();
+        let module = &mut fixture.testbench.modules[0];
+        let Some(module::Body::Netlist(netlist)) = &mut module.body else {
+            unreachable!()
+        };
+        netlist.devices.push(Device {
+            name: "S1".to_string(),
+            kind: Some(device::Kind::Switch(Box::new(Switch {
+                a: "out".to_string(),
+                b: "gnd".to_string(),
+                cp: "in".to_string(),
+                cn: "gnd".to_string(),
+                on: 1e3,
+                off: 1e12,
+                threshold: 0.5,
+                width: 0.1,
+                ..Default::default()
+            }))),
+            ..Default::default()
+        });
+        fixture
+    };
+    let noise = Analysis::Noise {
+        output: "out".into(),
+        source: "VIN".into(),
+        start_hz: 1.0,
+        stop_hz: 10.0,
+        points_per_decade: 1,
+    };
+    let writes = |fixture: &ExtractedFixture| -> Vec<String> {
+        let mut stressed = Vec::new();
+        let emitted = emit_deck(
+            fixture,
+            &default_sim(),
+            &[Analysis::Op, noise.clone()],
+            &[],
+            false,
+            "/out",
+            ".",
+            None,
+            None,
+            None,
+            &mut stressed,
+            &mut SpiceCache::new(),
+        )
+        .unwrap();
+        emitted
+            .text
+            .lines()
+            .filter(|line| line.contains("plainwrite") || line.starts_with("write "))
+            .map(str::to_string)
+            .collect()
+    };
+    let plain = |write: &str| ["set plainwrite", write, "unset plainwrite"].map(String::from);
+    assert_eq!(
+        writes(&switched()),
+        [
+            &plain("write /out/0_0.raw all")[..],
+            &plain("write /out/0_1.raw all")[..],
+            &plain("write /out/0_1_noise.raw all")[..],
+            &plain("write $ledare_point all")[..],
+            &["write $ledare_point no_operating_point".to_string()][..],
+        ]
+        .concat()
+    );
+    assert_eq!(
+        writes(&rc_fixture()),
+        [
+            "write /out/0_0.raw all",
+            "write /out/0_1.raw all",
+            "write /out/0_1_noise.raw all",
+            "write $ledare_point all",
+            "write $ledare_point no_operating_point",
+        ]
+    );
 }
