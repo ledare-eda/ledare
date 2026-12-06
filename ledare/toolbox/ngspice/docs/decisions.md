@@ -1942,30 +1942,34 @@ vectors, each a node's voltage, a source's current, a noise analysis's own or a
 device's noise total; the analyses of their own arguments,
 `dc <source> <start> <stop> <step>`, its source a device of the top module's
 (`VVIN`) or one inside instances by ngspice's flat name of it without its letter
-(`V.xdut.vvin`), `ac dec <points> <start> <stop>`, `tran <step> <stop>` and
-`tran <step> <stop> <from> <greatest step>`, and
-`noise v(<node>) <source> dec <points> <start> <stop> 1`; a `write` of a plot,
-`<seed>_<index>.raw` or `<seed>_<index>_noise.raw`, to the session's directory;
-the capture's `ledare_point` and `ledare_listed`, `<seed>_op.raw` and
-`<seed>_devices.show`; and the read-back of each finger's stress,
+(`V.xdut.vvin`), in the case in which the fixture gives it, as ngspice folds the
+case of a name (`V.XDUT.VVIN`), `ac dec <points> <start> <stop>`,
+`tran <step> <stop>` and `tran <step> <stop> <from> <greatest step>`, and
+`noise v(<node>) <source> dec <points> <start> <stop> 1`, its source a voltage
+source of the top module's; a `write` of a plot, `<seed>_<index>.raw` or
+`<seed>_<index>_noise.raw`, to the session's directory; the capture's
+`ledare_point` and `ledare_listed`, `<seed>_op.raw` and `<seed>_devices.show`;
+and the read-back of each finger's stress,
 `show m : w l sa sb nf delvto mulu0 > <file>`, to `stress_<seed>.show` or
 `stress_<seed>n.show`, each file of a merged session's member's prefix,
 `m<position>_`, or of none; each value a number as the compiler writes one. A
 node, whose voltage a deck saves and which a noise analysis measures, is a net's
-name, or the path to a net inside instances, `x<instance>.<net>`, of a net's
-name's form too (`is_net_name`: a letter or `_`, then letters, digits, `_`, `.`,
-`[` and `]`, as `signal[3]`); a source is `V` or `I` and a device's name
-(`is_name`); and a device's noise total names its flat name, lower-case, of a
-name's characters and of `#`, by which Ledare names a card that it writes inside
-a device (a switch's control, `rs1#control`), each instance's card and its own
-after the device's letter inside instances (`r.xdut.xcore.rs1#control`). Each of
-these lines and operands is a formatter of a crate that the compiler and the
-kernel share (ledare/toolbox/ngspice/words, `deck_words`), beside its recognizer
-and of the same pieces (its prefixes, separators, affixes and the rule by which
-ngspice flattens a device's name inside instances, `flat`): a number, a count, a
-node, a node's voltage, a source, its current, a flat name, a swept source, a
-device's noise totals, the model files' include, each file that a deck writes,
-each control line, and each startup line. The compiler writes each line of its
+name, or the path to a net inside instances, `x<instance>.<net>`, an instance in
+ngspice's case of its card or, inside a module of cards, as the netlister writes
+its card (`XX1.mid`, `instance_card`), of a net's name's form too
+(`is_net_name`: a letter or `_`, then letters, digits, `_`, `.`, `[` and `]`, as
+`signal[3]`); a source is `V` or `I` and a device's name (`is_name`); and a
+device's noise total names its flat name, lower-case, of a name's characters and
+of `#`, by which Ledare names a card that it writes inside a device (a switch's
+control, `rs1#control`), each instance's card and its own after the device's
+letter inside instances (`r.xdut.xcore.rs1#control`). Each of these lines and
+operands is a formatter of a crate that the compiler and the kernel share
+(ledare/toolbox/ngspice/words, `deck_words`), beside its recognizer and of the
+same pieces (its prefixes, separators, affixes and the rule by which ngspice
+flattens a device's name inside instances, `flat`): a number, a count, a node, a
+node's voltage, a source, its current, a flat name, a swept source, a device's
+noise totals, the model files' include, each file that a deck writes, each
+control line, and each startup line. The compiler writes each line of its
 control section, and each operand of one, through its formatter, and refuses a
 deck of a vector, a model's path or a swept source outside them, naming it
 (compile/deck.rs, `check_vectors` and `model_include`; compile/adapt.rs,
@@ -1981,63 +1985,69 @@ node by them, as no target of `ledare` outside the toolbox may depend on it, and
 literals alone, so that an edit of the rest of the circuit's crate reruns no
 simulation. A source inside instances is a deck's in a sweep alone: the compiler
 refuses one as a noise analysis's source or a drive's, and saves the currents of
-the top module's sources alone. The capture's `op >& ledare_capture.log` must be
-followed, past its options, by `if $sim_status = 0`, as the compiler writes it.
-`set plainwrite` and `unset plainwrite` are the lines between which a deck that
-holds a switch writes each of its plots. Each startup line must be
-`set ngbehavior=<word>`, its word of lower-case letters and digits, or
-`set sqrnoise`, which each noise analysis unsets ("A `Noise` analysis's output
-is its spectra plot, ..."), the forms of a PDK's `.spiceinit` that Ledare
-supports: the compiler writes a PDK's line so, canonical, as
-`set ngbehavior=hsa` of `set ngbehavior = hsa`, which ngspice reads alike, and
-refuses a PDK of any other line, naming it (compile/stored.rs, `startup_line`;
-compile/deck.rs, `startup`), so that the compiler and the kernel agree on each
-request's bytes; a transient under `set sqrnoise` is stored whole, as under any
-line but `ngbehavior`'s. A test that runs a deck of its own through the kernel
-writes the compiler's forms: spec/measurements/framework/captured_test.py's deck
-without the capture keeps its noise analysis's points per summary, and
-decks_ngspice_test.py's session of a gradient's requests names each member's
-files as the merge does. So no deck that the kernel runs pauses or resumes an
-analysis, sends one's messages, and ngspice's statements of it, to a file but
-the capture's, writes to the error stream itself (`echo ... > /dev/stderr`,
-`shell`), runs another script (`source`) or its netlist's cards (`run`), or
-includes a file but a pinned model's. An allowlist, as no list of what to refuse
-holds what ngspice's command language may gain; the compiler's forms are few,
-and a change to them changes this list with them, which compile_test holds: each
-deck that it compiles of each analysis, of every analysis together on gf180mcuD
-with its startup line, of a Monte Carlo seed, of a gradient, of a read-back, of
-a drive and of a switch is one that the kernel runs; so is a deck of a bus's
-net, saved and a noise analysis's output, and of a model's file with a space in
-its path, whose path outside the root, absolute, of `..` or of a quote the
-compiler refuses; and so is every deck of names drawn at random of the circuit's
-forms, of nets of dots and brackets, saved, swept through, probed inside an
-instance and a noise analysis's output, and of devices' and instances' names;
-and so is a deck of a source, a switch and a net two instances deep, swept,
-probed and named by their noise totals. words_test holds each formatter's words,
-over a range of values, of nested instances, brackets and dots, to its
-recognizer, and adapt_tests.rs a swept source's to the compiler's refusal of any
-other. body_tests.rs holds that every node of a module of cards, and the path to
-it, is a node of `deck_words`. *Rejected:* a grammar of lines, names and paths
-of the kernel's own, kept in step with the compiler's by hand, which reviews
-found narrower than what the compiler writes, one form at a time: it refused a
-bus's net, `v(signal[3])`, a model's path with a space, and a sweep of a source
-inside an instance, `dc V.xdut.vvin ...`, each of which ngspice ran. The kernel
-doesn't read the pinned models' files that a deck includes, nor what they
-include: Ledare pins them, and to read them it would resolve each include and
-`.lib` section under the model root and parse ngspice's cards as ngspice does,
-which is neither cheap nor certain. A model whose warning, printed as it is,
-holds a line of its own (an OSDI model's) could still make one. Every request
-that the review collected passed the check, refusing none: 11,998 requests,
-10,368 distinct, of the pools that the change re-simulated, on both PDKs, before
-and after layout and of sign-off's checks, Monte Carlo and merged sessions among
-them. It fails a session in which ngspice aborted an analysis or didn't start
-one, or stated that it started one and no outcome of it, as where the command
-returned before it ran it; one in which it interrupted one, whatever follows;
-and one in which any `resume` started, by that first statement alone, whatever
-the `resume` went on with, whether it went on with an interrupted analysis, ran
-the circuit's analyses where there was none, or returned before it said how it
-ended (`incomplete`): Ledare's decks never pause an analysis (`stop`) nor resume
-one, which the kernel refuses a deck of, so that an interrupt, which pauses an
+the top module's sources alone, so that the noise analysis's source has a pair
+of its own (`noise_source`), which a source inside instances isn't. Each
+recognizer takes each case of a name in which the compiler writes it: the
+circuit's names in any, a swept source inside instances in any, by its lower
+case's flat form, as ngspice folds case, and the compiler's own words and the
+flat names of noise totals, which it writes lower-case, in theirs. The capture's
+`op >& ledare_capture.log` must be followed, past its options, by
+`if $sim_status = 0`, as the compiler writes it. `set plainwrite` and
+`unset plainwrite` are the lines between which a deck that holds a switch writes
+each of its plots. Each startup line must be `set ngbehavior=<word>`, its word
+of lower-case letters and digits, or `set sqrnoise`, which each noise analysis
+unsets ("A `Noise` analysis's output is its spectra plot, ..."), the forms of a
+PDK's `.spiceinit` that Ledare supports: the compiler writes a PDK's line so,
+canonical, as `set ngbehavior=hsa` of `set ngbehavior = hsa`, which ngspice
+reads alike, and refuses a PDK of any other line, naming it (compile/stored.rs,
+`startup_line`; compile/deck.rs, `startup`), so that the compiler and the kernel
+agree on each request's bytes; a transient under `set sqrnoise` is stored whole,
+as under any line but `ngbehavior`'s. A test that runs a deck of its own through
+the kernel writes the compiler's forms:
+spec/measurements/framework/captured_test.py's deck without the capture keeps
+its noise analysis's points per summary, and decks_ngspice_test.py's session of
+a gradient's requests names each member's files as the merge does. So no deck
+that the kernel runs pauses or resumes an analysis, sends one's messages, and
+ngspice's statements of it, to a file but the capture's, writes to the error
+stream itself (`echo ... > /dev/stderr`, `shell`), runs another script
+(`source`) or its netlist's cards (`run`), or includes a file but a pinned
+model's. An allowlist, as no list of what to refuse holds what ngspice's command
+language may gain; the compiler's forms are few, and a change to them changes
+this list with them, which compile_test holds: each deck that it compiles of
+each analysis, of every analysis together on gf180mcuD with its startup line, of
+a Monte Carlo seed, of a gradient, of a read-back, of a drive and of a switch is
+one that the kernel runs; so is a deck of a bus's net, saved and a noise
+analysis's output, and of a model's file with a space in its path, whose path
+outside the root, absolute, of `..` or of a quote the compiler refuses; and so
+is every deck of names drawn at random of the circuit's forms, of nets of dots
+and brackets, saved, swept through, probed inside an instance and a noise
+analysis's output, and of devices' and instances' names; and so is a deck of a
+source, a switch and a net two instances deep, swept, probed and named by their
+noise totals. words_test holds each formatter's words, over a range of values,
+of nested instances, brackets and dots, to its recognizer, and adapt_tests.rs a
+swept source's to the compiler's refusal of any other. body_tests.rs holds that
+every node of a module of cards, and the path to it, is a node of `deck_words`.
+*Rejected:* a grammar of lines, names and paths of the kernel's own, kept in
+step with the compiler's by hand, which reviews found narrower than what the
+compiler writes, one form at a time: it refused a bus's net, `v(signal[3])`, a
+model's path with a space, and a sweep of a source inside an instance,
+`dc V.xdut.vvin ...`, each of which ngspice ran. The kernel doesn't read the
+pinned models' files that a deck includes, nor what they include: Ledare pins
+them, and to read them it would resolve each include and `.lib` section under
+the model root and parse ngspice's cards as ngspice does, which is neither cheap
+nor certain. A model whose warning, printed as it is, holds a line of its own
+(an OSDI model's) could still make one. Every request that the review collected
+passed the check, refusing none: 11,998 requests, 10,368 distinct, of the pools
+that the change re-simulated, on both PDKs, before and after layout and of
+sign-off's checks, Monte Carlo and merged sessions among them. It fails a
+session in which ngspice aborted an analysis or didn't start one, or stated that
+it started one and no outcome of it, as where the command returned before it ran
+it; one in which it interrupted one, whatever follows; and one in which any
+`resume` started, by that first statement alone, whatever the `resume` went on
+with, whether it went on with an interrupted analysis, ran the circuit's
+analyses where there was none, or returned before it said how it ended
+(`incomplete`): Ledare's decks never pause an analysis (`stop`) nor resume one,
+which the kernel refuses a deck of, so that an interrupt, which pauses an
 analysis too, is what ngspice may still state so of, an interrupt that pauses
 one is no run of a deck's, and what a deck writes of an analysis while it stands
 interrupted is cut short though a `resume` completes it after, so that the

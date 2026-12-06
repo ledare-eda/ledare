@@ -1382,8 +1382,8 @@ pub fn module_lines(
             conn_nets.push(mapped.as_str());
         }
         lines.push(format!(
-            "X{} {} {subckt}",
-            instance.name,
+            "{} {} {subckt}",
+            deck_words::instance_card(&instance.name),
             conn_nets.join(" ")
         ));
     }
@@ -1397,7 +1397,7 @@ pub fn module_lines(
     let mut net_names = Names::new(net.values().map(String::as_str));
     let mut used_instances = Vec::with_capacity(netlist.instances.len() + netlist.devices.len());
     for i in &netlist.instances {
-        used_instances.push(format!("X{}", i.name));
+        used_instances.push(deck_words::instance_card(&i.name));
     }
     for d in &netlist.devices {
         used_instances.push(spice_name(d, pdk)?);

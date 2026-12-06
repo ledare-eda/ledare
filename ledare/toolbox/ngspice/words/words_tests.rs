@@ -27,7 +27,8 @@ const NETS: [&str; 10] = [
 /// Devices' and instances' names of the circuit's form (`is_name`).
 const NAMES: [&str; 6] = ["DUT", "VIN", "x", "_1", "Stage_2", "a9"];
 
-/// Paths through instances, of their names, outermost first.
+/// Paths through instances, of their names, outermost first, in the case
+/// of ngspice's own names ([`instance`]).
 fn paths() -> Vec<Vec<String>> {
     vec![
         Vec::new(),
@@ -37,9 +38,19 @@ fn paths() -> Vec<Vec<String>> {
     ]
 }
 
+/// Paths to a node inside instances of a module of cards, of their cards
+/// as the netlister writes them ([`instance_card`]), below ngspice's case of
+/// the others.
+fn card_paths() -> Vec<Vec<String>> {
+    vec![
+        vec![instance_card("X1")],
+        vec![instance("DUT"), instance_card("X1"), instance_card("M2")],
+    ]
+}
+
 #[test]
 fn a_node_is_a_net_at_the_top_or_inside_instances_and_its_voltage_a_vector() {
-    for path in paths() {
+    for path in paths().into_iter().chain(card_paths()) {
         for net in NETS {
             let node = node(&path, net);
             assert!(is_node(&node), "{node:?}");
@@ -162,18 +173,43 @@ fn a_swept_source_is_at_the_top_or_inside_instances_by_its_flat_name() {
         }
     }
     assert_eq!(swept(&flat("VVIN", &[instance("DUT")])[1..]), "V.xdut.vvin");
+    // ngspice folds the case of a name: a source inside instances is the
+    // fixture's in the case in which it gives it, written as it gives it.
+    for name in [".XDUT.VVIN", ".xDut.vVin", ".XDUT.xcore.VVIN", ".xdut.Vvin"] {
+        assert_eq!(swept(name), format!("V{name}"));
+        assert!(is_swept(&swept(name)), "{name:?}");
+    }
     for word in [
         "V",
         "VIN[3]",
         "V.",
         "V.xdut",
         "V.dut.vvin",
+        "V.DUT.VVIN",
         "V.xdut.rr1",
+        "V.XDUT.RR1",
         "I.xdut.iin",
         "Vx y",
+        "V.xdut.vvin\n",
     ] {
         assert!(!is_swept(word), "{word:?}");
     }
+}
+
+#[test]
+fn a_noise_source_is_a_voltage_source_of_the_top_module() {
+    for name in NAMES {
+        let source = noise_source(name);
+        assert!(is_noise_source(&source), "{source:?}");
+    }
+    for word in ["V", "IIN", "V.xdut.vvin", "V.XDUT.VVIN", "VIN[3]", "V\n"] {
+        assert!(!is_noise_source(word), "{word:?}");
+    }
+    let nested = format!(
+        "noise {} V.xdut.vvin dec 10 1.0 1000000.0 1",
+        voltage("out")
+    );
+    assert!(!is_control_line(&nested), "{nested:?}");
 }
 
 #[test]
@@ -313,11 +349,15 @@ fn each_control_line_that_a_formatter_writes_is_recognized() {
     lines.extend(vectors.iter().map(|vector| save(&[vector])));
     let mut sources: Vec<String> = NAMES.iter().map(|name| name.to_string()).collect();
     for path in paths().into_iter().filter(|path| !path.is_empty()) {
-        sources.push(flat(&source(VOLTAGE, "VIN"), &path)[1..].to_string());
+        let nested = flat(&source(VOLTAGE, "VIN"), &path)[1..].to_string();
+        sources.push(nested.to_uppercase());
+        sources.push(nested);
     }
     for name in &sources {
         lines.push(dc(name, 0.0, 1.8, 0.01));
-        for path in paths() {
+    }
+    for name in NAMES {
+        for path in paths().into_iter().chain(card_paths()) {
             for net in NETS {
                 lines.push(noise(&node(&path, net), name, 10, 1.0, 1e6));
             }

@@ -3245,7 +3245,8 @@ fn nested_fixture() -> ExtractedFixture {
 
 /// Each name that a deck gives a source, a device or a node inside
 /// instances is one that the kernel runs: a sweep of a source two instances
-/// deep by its flat name without its letter, `dc V.xdut.xcore.vvin ...`; a
+/// deep by its flat name without its letter, `dc V.xdut.xcore.vvin ...`, in
+/// any case in which the fixture gives it, as ngspice folds a name's; a
 /// probe of a net there, `v(xDUT.xCORE.mid)`, which the capture saves too;
 /// and the noise totals of the devices there, of a switch's control's card
 /// among them, `onoise_total_r.xdut.xcore.rs1#control`. A source inside
@@ -3312,6 +3313,38 @@ fn a_nested_source_device_and_node_are_named_as_the_kernel_runs_them() {
         request.deck
     );
     assert_eq!(refused_by_kernel(&request), None);
+
+    // The same source in upper and mixed case, which ngspice finds as it
+    // folds a name's case, written as the fixture gives it, as main writes
+    // it, and run.
+    for name in [".XDUT.XCORE.VVIN", ".xDut.xCore.vVin"] {
+        let sweep = Analysis::Dc {
+            source: name.to_string(),
+            start: 0.0,
+            stop: 1.0,
+            step: 0.5,
+        };
+        let request = lowered(
+            &fixture,
+            &default_sim(),
+            &[Analysis::Op, sweep],
+            &[],
+            false,
+            None,
+            None,
+            None,
+            &mut cache,
+        )
+        .unwrap()
+        .request;
+        let line = format!("dc V{name} 0.0 1.0 0.5");
+        assert!(
+            request.deck.lines().any(|found| found == line),
+            "{}",
+            request.deck
+        );
+        assert_eq!(refused_by_kernel(&request), None, "{name}");
+    }
 
     // A source inside instances as a noise analysis's source, or a drive's.
     let noise = Analysis::Noise {

@@ -420,6 +420,7 @@ rust_library(
         "//ledare/sim/names",
         "//ledare/toolbox/ngspice:request_rust_proto",
         "//ledare/toolbox/ngspice/merge",
+        "//ledare/toolbox/ngspice/words",
         "@crates//:buffa",
         "@crates//:sha2",
     ],

@@ -765,10 +765,14 @@ fn model_include(pdk: &Process, root: &str, path: &str) -> Result<String, String
     Ok(deck_words::include(&join_posix(root, path)))
 }
 
+/// The nets of `module` that aren't its ports, and those of the modules of
+/// its instances, inside the instances `path`, each the node of its name
+/// that a module of cards holds (`deck_words::node` of the instances' cards
+/// as the netlister writes them, `deck_words::instance_card`: `XX1.mid`).
 fn nets_within(
     modules: &HashMap<&str, &Module>,
     module: &Module,
-    prefix: &str,
+    path: &[String],
 ) -> Result<Vec<String>, String> {
     let Some(module::Body::Netlist(netlist)) = &module.body else {
         return Ok(Vec::new());
@@ -778,14 +782,15 @@ fn nets_within(
         .nets
         .iter()
         .filter(|net| !ports.contains(net.as_str()))
-        .map(|net| format!("{prefix}{net}"))
+        .map(|net| deck_words::node(path, net))
         .collect();
     for instance in &netlist.instances {
         let Some(&child) = modules.get(instance.module.as_str()) else {
             return Err(format!("KeyError: {}", quoted(&instance.module)));
         };
-        let next_prefix = format!("{prefix}X{}.", instance.name);
-        found.extend(nets_within(modules, child, &next_prefix)?);
+        let mut inside = path.to_vec();
+        inside.push(deck_words::instance_card(&instance.name));
+        found.extend(nets_within(modules, child, &inside)?);
     }
     Ok(found)
 }
@@ -838,7 +843,7 @@ pub fn inner_nets(
                             quoted(&schem_pkg.top),
                         ));
                     };
-                    for net in nets_within(&own, schem_top, "")? {
+                    for net in nets_within(&own, schem_top, &[])? {
                         if nodes.contains(&net) {
                             vectors.push(deck_words::voltage(&deck_words::node(
                                 path.as_slice(),

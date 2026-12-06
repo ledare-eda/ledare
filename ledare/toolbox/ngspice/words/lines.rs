@@ -9,7 +9,9 @@
 //! and no other.
 
 use crate::files::{File, is_output};
-use crate::names::{is_source, is_swept, is_vector, is_voltage, swept, voltage};
+use crate::names::{
+    is_noise_source, is_source, is_swept, is_vector, is_voltage, noise_source, swept, voltage,
+};
 
 /// The delimiters of a deck's control section, each a line of its own, and
 /// the deck's last lines, the end of its control section and its own.
@@ -393,14 +395,15 @@ pub fn is_tran(line: &str) -> bool {
 }
 
 /// A noise analysis of the voltage of the node `output` (`names::voltage`)
-/// from the source `source` (`names::swept`), of `points` per decade from
+/// from the source `source` of the top module (`names::noise_source`), of
+/// `points` per decade from
 /// `start` to `stop`, with its totals:
 /// `noise v(<output>) <source> dec <points> <start> <stop> 1`.
 pub fn noise(output: &str, source: &str, points: u32, start: f64, stop: f64) -> String {
     format!(
         "{NOISE} {} {} {DECADE} {} {} {} {SUMMARY}",
         voltage(output),
-        swept(source),
+        noise_source(source),
         count(points),
         number(start),
         number(stop)
@@ -413,7 +416,7 @@ pub fn is_noise(line: &str) -> bool {
         words(line).as_slice(),
         [NOISE, output, source, DECADE, points, start, stop, SUMMARY]
             if is_voltage(output)
-                && is_swept(source)
+                && is_noise_source(source)
                 && is_count(points)
                 && is_number(start)
                 && is_number(stop)

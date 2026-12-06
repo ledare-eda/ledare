@@ -10,7 +10,10 @@
 //! names are the circuit's (`circuit_names`).
 
 use circuit_names::{is_name, is_name_character};
-pub use sim_vectors::{CLOSE, HIERARCHY, INSTANCE, instance, is_node, is_voltage, node, voltage};
+pub use sim_vectors::{
+    CLOSE, HIERARCHY, INSTANCE, INSTANCE_CARD, instance, instance_card, is_node, is_voltage, node,
+    voltage,
+};
 
 /// The separator of the name of a card that Ledare writes inside a device,
 /// `<device>#<part>`, as a switch's control's
@@ -134,24 +137,38 @@ pub fn is_flat(word: &str) -> bool {
     }
 }
 
-/// The voltage source that a deck sweeps and from which it measures noise,
-/// `name`: [`VOLTAGE`] and its name in the fixture, a device's of the top
-/// module (`VVIN`), or the flat name of one inside instances ([`flat`])
-/// without its letter, as ngspice names it there (`V.xdut.vvin`).
+/// The voltage source that a deck sweeps, `name`: [`VOLTAGE`] and its name
+/// in the fixture, a device's of the top module (`VVIN`), or the flat name
+/// of one inside instances ([`flat`]) without its letter, as ngspice names
+/// it there (`V.xdut.vvin`), in the case in which the fixture gives it
+/// (`V.XDUT.VVIN`).
 pub fn swept(name: &str) -> String {
     source(VOLTAGE, name)
 }
 
 /// Whether `word` is a source of [`swept`]: [`VOLTAGE`] and a device's name
 /// of the top module, or the rest of a voltage source's flat name
-/// ([`is_flat`]).
+/// ([`is_flat`]) in any case, as ngspice folds the case of a name and finds
+/// the source in any (`V.XDUT.VVIN`, `V.xDut.vVin`).
 pub fn is_swept(word: &str) -> bool {
     word.strip_prefix(VOLTAGE).is_some_and(|name| {
         !name.contains('\n')
-            && (is_name(name)
-                || (name.starts_with(HIERARCHY)
-                    && is_flat(&format!("{}{name}", VOLTAGE.to_ascii_lowercase()))))
+            && (is_name(name) || (name.starts_with(HIERARCHY) && is_flat(&word.to_lowercase())))
     })
+}
+
+/// The voltage source of the top module from which a noise analysis
+/// measures noise, `name`: [`VOLTAGE`] and the device's name (`VVIN`); a
+/// source inside instances is a deck's in a sweep alone ([`swept`]).
+pub fn noise_source(name: &str) -> String {
+    source(VOLTAGE, name)
+}
+
+/// Whether `word` is a source of [`noise_source`]: [`VOLTAGE`] and a
+/// device's name of the top module (`is_name`).
+pub fn is_noise_source(word: &str) -> bool {
+    word.strip_prefix(VOLTAGE)
+        .is_some_and(|name| !name.contains('\n') && is_name(name))
 }
 
 /// The vectors of the noise totals of the device of the flat name `device`

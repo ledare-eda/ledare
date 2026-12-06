@@ -16,9 +16,16 @@ use circuit_names::is_net_name;
 /// device's name.
 pub const HIERARCHY: char = '.';
 
-/// The letter of an instance's card, which names it in a path to a node or
-/// a device inside it: `x<instance>`.
-pub const INSTANCE: char = 'x';
+/// The letter of an instance's card as the netlister writes it,
+/// `X<instance>` (ledare/toolbox/ngspice/compile/spice_writer.rs), which the
+/// nets of a module of cards hold as they are where they name a node inside
+/// an instance of its own (the extraction's `XX1.mid`).
+pub const INSTANCE_CARD: char = 'X';
+
+/// The same letter in the case of ngspice's own names, which fold the case
+/// of every name, by which a path to a node or a device inside instances
+/// names an instance: `x<instance>`.
+pub const INSTANCE: char = INSTANCE_CARD.to_ascii_lowercase();
 
 /// The vector of a node's voltage, `v(<node>)`, and the close of a vector of
 /// one name.
@@ -31,9 +38,16 @@ pub fn instance(instance: &str) -> String {
     format!("{INSTANCE}{instance}")
 }
 
+/// `instance`'s card as the netlister writes it, `X<instance>`
+/// ([`INSTANCE_CARD`]), as the nets of a module of cards name a node inside
+/// it.
+pub fn instance_card(instance: &str) -> String {
+    format!("{INSTANCE_CARD}{instance}")
+}
+
 /// The node `net` inside the instances `path`, of their cards' names
-/// ([`instance`]), outermost first: their names and the net's, joined by
-/// [`HIERARCHY`]; the net alone at the top.
+/// ([`instance`] or [`instance_card`]), outermost first: their names and the
+/// net's, joined by [`HIERARCHY`]; the net alone at the top.
 pub fn node(path: &[impl AsRef<str>], net: &str) -> String {
     path.iter()
         .map(AsRef::as_ref)

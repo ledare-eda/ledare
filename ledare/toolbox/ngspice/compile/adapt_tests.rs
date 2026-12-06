@@ -1636,7 +1636,8 @@ fn driven_top_schematic_drop_uncovers_child_schematic() {
 /// A DC sweep's source is one that the deck names as it sweeps it
 /// (`deck_words::swept`, `is_swept`): a device of the top module's, `VIN`,
 /// or the flat name of a source inside instances without its letter, as
-/// ngspice names it there, `.xdut.vvin`; the compiler refuses any other,
+/// ngspice names it there, `.xdut.vvin`, in any case; the compiler refuses
+/// any other,
 /// naming it, so that it writes no sweep that the kernel doesn't run.
 #[test]
 fn a_dc_sweeps_source_is_a_top_devices_or_one_inside_instances_by_its_flat_name() {
@@ -1650,7 +1651,15 @@ fn a_dc_sweeps_source_is_a_top_devices_or_one_inside_instances_by_its_flat_name(
         }))),
         ..Default::default()
     };
-    for source in ["VIN", "_in", ".xdut.vvin", ".xdut.xcore.vvin"] {
+    // In any case, as ngspice folds a name's case.
+    for source in [
+        "VIN",
+        "_in",
+        ".xdut.vvin",
+        ".xdut.xcore.vvin",
+        ".XDUT.VVIN",
+        ".xDut.xCore.vVin",
+    ] {
         assert!(
             matches!(analysis_of(&dc(source)), Ok(Analysis::Dc { .. })),
             "{source:?}"
@@ -1665,7 +1674,8 @@ fn a_dc_sweeps_source_is_a_top_devices_or_one_inside_instances_by_its_flat_name(
         ".xdut",
         ".xdut.rr1",
         ".dut.vvin",
-        ".XDUT.VVIN",
+        ".DUT.VVIN",
+        ".XDUT.RR1",
     ] {
         assert_eq!(
             analysis_of(&dc(source)).unwrap_err(),

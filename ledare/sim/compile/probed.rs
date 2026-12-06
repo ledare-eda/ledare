@@ -62,10 +62,13 @@ where
                 let nodes = nodes_of(module)?;
                 for k in 0..rest.len() {
                     let net = rest[k..].join(".");
-                    let mut node_parts: Vec<String> =
-                        rest[..k].iter().map(|p| format!("X{p}")).collect();
-                    node_parts.push(net.clone());
-                    let node = node_parts.join(".");
+                    // The node inside instances of the module's own, of
+                    // their cards as the netlister writes them (`XX1.mid`).
+                    let cards: Vec<String> = rest[..k]
+                        .iter()
+                        .map(|p| sim_vectors::instance_card(p))
+                        .collect();
+                    let node = sim_vectors::node(&cards, &net);
                     if nodes.contains(&node) {
                         let vector = sim_vectors::voltage(&sim_vectors::node(&path, &node));
                         return Ok(Probed {
