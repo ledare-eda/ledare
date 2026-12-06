@@ -1051,6 +1051,37 @@ ext2spice -o small.spice small
             },
         )
 
+    def test_extraction_writes_a_resistor_at_its_value(self) -> None:
+        """ext2spice writes a resistor at the value of its record, where
+        Magic's reader added half a milliohm to each, which rounded the value
+        while it was an integer: 0.4 mOhm, under the least of Ledare's
+        netlists, as 0.9 mOhm, and 26.2306 ohms as 26.2311 (Magic is
+        patched for this: efread_resistance_offset.patch in
+        third_party/magic). A .ext file of Ledare's own, of a network's two
+        resistors in ohms under `scale 1000`, as extresist writes them in
+        its .res.ext file, which ext2spice reads alone."""
+        workdir = self.directory / "resistors"
+        workdir.mkdir()
+        (workdir / "resistors.ext").write_text(
+            f"tech {self.pdk.name}\n"
+            "scale 1000 1 1\n"
+            'port "x" 0 0 0 10 10 m1\n'
+            'node "x" 0 0 0 0 m1\n'
+            'node "x.n0" 0 0 50 0 m1\n'
+            'node "x.n1" 0 0 100 0 m1\n'
+            'resist "x" "x.n0" 0.0004\n'
+            'resist "x.n0" "x.n1" 26.2306\n'
+        )
+        script = """
+ext2spice format ngspice
+ext2spice -o resistors.spice resistors
+"""
+        magic_testing.run_magic(self.magic, self.pdk, script, workdir)
+        self.assertEqual(
+            sorted(_resistors((workdir / "resistors.spice").read_text())),
+            [("x", "x.n0", 0.0004), ("x.n0", "x.n1", 26.2306)],
+        )
+
     def test_nets_of_narrow_transistors_get_networks(self) -> None:
         """A net without a label between transistors less than twice as wide
         as long, whose W/L Magic's extresist truncated to 0, gets a resistor

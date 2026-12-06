@@ -273,6 +273,19 @@ to the gate. The cutoff uses float arithmetic when Magic rescales the grid,
 matching upstream's float `ec_offset`; the corner cases are checked again after
 `scalegrid 1 2`. The patch is a proposal for upstream Magic.
 
+[`efread_resistance_offset.patch`](efread_resistance_offset.patch) makes the
+reader of `.ext` files take a resistor at the value that its `resist` record
+gives. `EFread.c` built it of `0.5 + rscale * value`, in milliohms: the 0.5
+rounded the value while it was an integer, and since it became a float it only
+adds half a milliohm, so `ext2spice` wrote every resistor of an `extresist`
+network 0.5 mΩ above `extresist`'s figure (see "Extracted resistors are written
+at Magic's figures, without its reader's half milliohm" in
+[decisions/signoff.md][signoff]). With the patch, the resistor is the value
+read, scaled. `test_extraction_writes_a_resistor_at_its_value`
+(`//ledare/layout:check_test_*`) checks it on a `.ext` file of its own. Upstream
+Magic 8.3.703 and its master branch have the old code (2026-12-06); the patch is
+a proposal for upstream Magic.
+
 ## Runtime files
 
 Magic finds its Tcl scripts in `$CAD_ROOT/magic/tcl` and its runtime files in

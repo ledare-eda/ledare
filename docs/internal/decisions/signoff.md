@@ -2536,6 +2536,24 @@ method has none to fold it into, the other two cases stay, and upstream is
 unlikely to take a fold that its design leaves out); reading `minres` as a
 guarantee, which the grammar did until a downstream block failed on it.
 
+**Extracted resistors are written at Magic's figures, without its reader's half
+milliohm.** `extresist` writes a network's resistors in its `.res.ext` file, in
+ohms, and `ext2spice` reads them through `EFread.c`, which built each of
+`0.5 + 1000 × ohms` milliohms: the 0.5 rounded the value while it was an
+integer, and since it became a float (2019) it only adds 0.5 mΩ, so every
+extracted resistor was 0.5 mΩ above `extresist`'s figure (26.2306 Ω written as
+26.2311, a series node's 0.433 mΩ as 0.933). It moves a contact or a long wire
+by a few parts per million, but a wide strap's or a mesh's milliohm segments by
+tens of percent. Ledare's Magic is patched
+(`third_party/magic/efread_resistance_offset.patch`): the resistor is the value
+read, scaled. Resistors that the bias held over 1 mΩ may now fall under it, and
+the extraction joins their nodes (above): the untaken contacts' series pair's
+inner node on sky130A, 1.43 mΩ with the bias, is 0.93 mΩ. A test feeds
+`ext2spice` a `.ext` file of its own and reads each resistor at its record's
+value. *Rejected:* subtracting 0.5 mΩ in Ledare after `ext2spice` (it would undo
+Magic's bug from outside where a patch removes it, and depend on the reader's
+rounding staying as it is).
+
 **Each net keeps the capacitance Magic extracts for it, spread over its resistor
 network.** Older `extresist` spread coupling as substrate capacitance, omitted
 substrate capacitance and lost killed nodes' coupling; on labelled nodes it
