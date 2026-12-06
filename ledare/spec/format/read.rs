@@ -1575,8 +1575,8 @@ impl<'t> Reader<'t> {
                 "dut() is the block under test and names no child: a driver of the block itself is driver(dut())".to_string()
             }
             Py::StringLiteral(literal) => format!(
-                "dut() is the block under test and names no child: a driver of its child names it, driver(dut(), child = {:?})",
-                literal.value.to_str()
+                "dut() is the block under test and names no child: a driver of its child names it, driver(dut(), child = {})",
+                crate::print::quote(literal.value.to_str())
             ),
             _ => "dut() is the block under test and takes no argument".to_string(),
         };

@@ -99,8 +99,7 @@ pub fn identifier_refusal(name: &str) -> Option<String> {
         ),
         Some(read) => format!("{name} reads as {read}, another name: write {read}"),
         None => format!(
-            "{q_name} is no name that a file can write: a name is an identifier, as follower",
-            q_name = crate::print::quote(name)
+            "{name:?} is no name that a file can write: a name is an identifier, as follower"
         ),
     })
 }
@@ -117,8 +116,7 @@ pub fn is_element_name(name: &str) -> bool {
 pub fn refusal(name: &str, what: &str, key: Key) -> Option<String> {
     if key == Key::Name && is_reserved(name) {
         return Some(format!(
-            "{q_name} is no name of {what}: it is one of Python's own words, which no name can be",
-            q_name = crate::print::quote(name)
+            "{name:?} is no name of {what}: it is one of Python's own words, which no name can be"
         ));
     }
     let valid = match key {
@@ -136,10 +134,7 @@ pub fn refusal(name: &str, what: &str, key: Key) -> Option<String> {
             }
             Key::Map => "a map's key, a string of no control character, as \"outp\" or \"VDD\"",
         };
-        return Some(format!(
-            "{q_name} is no name of {what}: a name is {form}",
-            q_name = crate::print::quote(name)
-        ));
+        return Some(format!("{name:?} is no name of {what}: a name is {form}"));
     }
     None
 }

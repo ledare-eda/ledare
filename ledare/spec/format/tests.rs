@@ -2014,6 +2014,18 @@ fn a_driver_chains_copies_of_the_block_by_a_logic_gates_ports() {
         let refused = read_bench(text).expect_err("it doesn't read");
         assert_eq!(rendered(&refused, text, ""), [why], "{text}");
     }
+    // A child whose name the file escapes is written as the printer writes
+    // it, so that the driver that the message gives reads back.
+    let escaped = driven("driver(dut(\"X\\x07\"), at = (16, 10))");
+    let refused = read_bench(&escaped).expect_err("it doesn't read");
+    let written = "driver(dut(), child = \"X\\u0007\", at = (16, 10))";
+    assert_eq!(
+        rendered(&refused, &escaped, ""),
+        [format!(
+            "bench:5:31: dut() is the block under test and names no child: a driver of its child names it, driver(dut(), child = \"X\\u0007\")"
+        )]
+    );
+    assert!(read_bench(&driven(written)).is_ok(), "{written} reads");
     // An empty child names none, rather than the block itself, whose copies
     // would chain in its place: the checker refuses it of a model edited as
     // a proto, at its place, as the reader refuses it written (below).

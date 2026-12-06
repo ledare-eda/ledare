@@ -2745,7 +2745,7 @@ fn flatten(
                     .collect();
                 entries.sort_by(|a, b| a.0.cmp(&b.0));
                 for (key, v) in entries {
-                    let keyed = format!("{path}[{key:?}]");
+                    let keyed = format!("{path}[{}]", spec_format::quote(&key));
                     match v {
                         Field::Message(inner) if quantity_of(inner).is_none() => {
                             flatten(pool, inner, &keyed, out);

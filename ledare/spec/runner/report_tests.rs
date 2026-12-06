@@ -1156,6 +1156,12 @@ fn a_dict_by_key_weighs_each_aggressor_by_its_own_value() {
             r#"{"outa": q("1 V"), "outb": q("1 V"), "outc": q("1 V"), "outd": q("1 V")}"#,
             r#"swings weighs each key of layout().coupling["ibias"] by its own, and its keys ["outa", "outb", "outc", "outd"] aren't the collection's ["outa", "outb", "outc"]"#,
         ),
+        // A key that the file escapes is written as the spec's reader reads
+        // it, not as Rust's Debug escapes it, `"out\u{200b}"`.
+        (
+            r#"{"outa": q("1 V"), "outb": q("1 V"), "outc": q("1 V"), "out\u200b": q("1 V")}"#,
+            "swings weighs each key of layout().coupling[\"ibias\"] by its own, and its keys [\"outa\", \"outb\", \"outc\", \"out\u{200b}\"] aren't the collection's [\"outa\", \"outb\", \"outc\"]",
+        ),
     ] {
         let found = report(swings, summed);
         let messages: Vec<&str> = found.errors.iter().map(|e| e.message.as_str()).collect();
