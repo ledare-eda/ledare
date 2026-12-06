@@ -96,21 +96,27 @@ the single same-mode no-replay stock-compatibility fallback (`fb_sing`,
     KLU factors singular where the exact one is not; `apply` then falls back to
     stock and returns stock's `0.625 V` for an exact `1 V`.
 
-No test depends on PDK files. The tests have been run on Linux x86_64 only.
+No test depends on PDK files. The tests have been run on Linux x86_64 and on
+macOS arm64; on arm64 the `rshunt` case passes only where ngspice's front end
+keeps `rshunt=1e12` a real.
 
-Every number in a deck must read as the same double whether or not the
-compiler fuses the multiply and the add of ngspice's digit-by-digit reading
-(`mantis = 10 * mantis + digit` in `INPevaluate`, `val * 10.0 + digit` and
-`val += numerator * pow(10, -n)` in the front end's `get_decimal_number`).
-Clang fuses them on arm64 and cannot for baseline x86-64, which has no fused
-multiply-add, so a long literal, such as 2^-39 written in 20 digits, read an
-ulp or a few apart on the two and the last-bit constructions below failed on
-arm64. A
-netlist value whose digits, without the point, make a number below 2^53 reads
-alike, its significand being exact either way; each longer one below was
-checked to read alike. Nothing here checks a deck's numbers, so a literal
-that reads apart shows only as a failure on the other platform: run the test
-on both when a deck's numbers change.
+A deck's numbers must read as the same double whether or not the compiler
+fuses the multiply and the add of ngspice's digit-by-digit reading. Clang fuses
+them on arm64 and cannot for baseline x86-64, which has no fused multiply-add,
+so a long literal, such as 2^-39 written in 20 digits, read an ulp or a few
+apart on the two and the last-bit constructions below failed on arm64.
+`INPevaluate`, which reads a netlist line's values, accumulates every digit
+into one significand, `mantis = 10 * mantis + *here - '0'`. While the digits,
+without the point, make a number below 2^53, the multiply is exact and fusing
+it changes nothing, so such a value reads alike on the two (though not always
+as its digits' number: the add of the character's code can round). Each longer
+literal below was checked to read alike. The front end's `get_decimal_number`,
+which reads a `.control` block's and an `.options` line's numbers, adds the
+fraction with a multiply of its own, `val += numerator * pow(10, -n)`, which
+fusing can change for as short a number as 3.28: no rule of thumb holds
+there. Nothing here checks a deck's numbers, and a number that reads apart
+fails a test only where an assertion feels it, so run the test on both
+platforms when a deck's numbers change.
 """
 
 from __future__ import annotations
@@ -1150,8 +1156,8 @@ quit
         #    bits each (2^60, 1, 2^-120 — a 180-bit span exceeding double-double's
         #    106-bit significand). Documents the 106-bit range limit explicitly:
         #    exact is 1.0 V, stock off gives -2^-119 V, apply gives 2.0 V.
-        #    G1 and G4 are 2^60 itself, written 1.152921504606847e18 so that
-        #    ngspice reads it alike fused or not; the 19-digit integer read as
+        #    G1 is 2^60 itself and G4 its negative, written with
+        #    1.152921504606847e18 so that ngspice reads it alike fused or not; the 19-digit integer read as
         #    2^60 - 256 unfused (x86-64) and 2^60 fused (arm64). Either serves:
         #    the construction needs G4 = -G1 exactly and the 1 S lost against
         #    it in binary64 (half an ulp of 2^60 - 256 is 64) and in
