@@ -39,9 +39,13 @@ pub const SPICE_ERROR: &str = "ledare.circuit.external_spice.SpiceError";
 pub const NETLISTER: &str = "ledare_stress";
 
 /// The least resistance of an R card, in ohms (`_LEAST_OHMS`), and as
-/// Python's `:g` writes it.
-const LEAST_OHMS: f64 = 1e-3;
-const LEAST_OHMS_WRITTEN: &str = "0.001";
+/// Python's `:g` writes it: Ledare's own, to which Magic folds what its
+/// method can (`extresist minres 1`, in milliohms) and the extraction the
+/// rest (ledare/toolbox/extraction/small_resistors.rs; decisions/signoff.md,
+/// "Extraction joins the two nodes of a resistor that Magic leaves under 1
+/// mΩ").
+pub const LEAST_OHMS: f64 = 1e-3;
+pub const LEAST_OHMS_WRITTEN: &str = "0.001";
 
 /// A module's text outside the grammar: its words.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -446,13 +450,15 @@ fn check_node(
     Ok(())
 }
 
-/// Line `number`, `line`, read as an element card (`_element`).
+/// Line `number`, `line`, read as an element card (`_element`); with
+/// `least`, an R card's value at least `LEAST_OHMS`.
 fn element(
     module: &str,
     number: usize,
     line: &str,
     vocabulary: &Vocabulary,
     generated: bool,
+    least: bool,
 ) -> Result<Card, SpiceError> {
     let (body, comment) = match line.find(" ;") {
         Some(at) => (&line[..at], &line[at..]),
@@ -494,7 +500,8 @@ fn element(
                 )));
             }
             check_value(kind, positional[3], &refuse)?;
-            if kind == 'R'
+            if least
+                && kind == 'R'
                 && circuit_cards::number(positional[3], 0).is_ok_and(|ohms| ohms < LEAST_OHMS)
             {
                 return Err(refuse(format!(
@@ -626,6 +633,31 @@ pub fn parse(
     vocabulary: &Vocabulary,
     generated: bool,
 ) -> Result<Spice, SpiceError> {
+    parse_with(module, text, vocabulary, generated, true)
+}
+
+/// Magic's own text of module `module`, `text`, as its extraction writes
+/// it, parsed as `parse` parses it with `generated`, but for an R card's
+/// value, which may be under `LEAST_OHMS`: Magic leaves a resistor under its
+/// `minres` where its method can't fold it, and the extraction joins each
+/// such resistor's two nodes before the netlist leaves it
+/// (ledare/toolbox/extraction/small_resistors.rs).
+pub fn parse_extracted(
+    module: &str,
+    text: &str,
+    vocabulary: &Vocabulary,
+) -> Result<Spice, SpiceError> {
+    parse_with(module, text, vocabulary, true, false)
+}
+
+/// `parse`, an R card's value at least `LEAST_OHMS` where `least`.
+fn parse_with(
+    module: &str,
+    text: &str,
+    vocabulary: &Vocabulary,
+    generated: bool,
+    least: bool,
+) -> Result<Spice, SpiceError> {
     if let Some((at, bad)) = text
         .char_indices()
         .find(|&(_, c)| c != '\n' && !(' '..='~').contains(&c))
@@ -719,7 +751,7 @@ pub fn parse(
             continue;
         }
         body.push(Item::Card(element(
-            module, number, line, vocabulary, generated,
+            module, number, line, vocabulary, generated, least,
         )?));
     }
     let (Some(header), Some(ends)) = (header, ends) else {

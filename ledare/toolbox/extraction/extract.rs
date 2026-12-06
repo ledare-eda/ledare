@@ -9,7 +9,9 @@
 //! Magic's netlist parsed by the grammar of external SPICE, its transistors'
 //! points and its MIM capacitors' plates read (`readers`), a copy with every
 //! net labelled extracted again, the diodes in the netlists' units
-//! (`in_netlist_units`), the floating fill taken out (`floating`), the nets
+//! (`in_netlist_units`), the two nodes of each resistor under the least of
+//! Ledare's netlists joined (`small_resistors`, Ledare's own step), the
+//! floating fill taken out (`floating`), the nets
 //! named (`named`) and checked against the schematic (`net_names::check`),
 //! the turned MIM capacitors swapped back (`turned::intended`), each
 //! transistor's diffusion figured of the flat layout (`diffusions`), and what
@@ -28,7 +30,7 @@ use net_names::{Card, NAMES_ERROR, Raised};
 use pdk_rust_proto::ledare::Pdk;
 use sha2::{Digest, Sha256};
 
-use crate::{diffusions, flat, floating, named, readers};
+use crate::{diffusions, flat, floating, named, readers, small_resistors};
 
 /// Why the extraction failed: a tool, eda.py's ToolError, or what Python
 /// raised, the class by its traceback's name.
@@ -492,8 +494,10 @@ pub fn connected(spice: &Spice, gds: &Path, netlist: &Path) -> Result<(), Stop> 
 ///
 /// eda.py's ToolError, in its words, where a tool fails or doesn't write
 /// what the extraction reads, or the netlist is outside the grammar of
-/// external SPICE, or a MIM capacitor's plate can't be told where one
-/// stands turned; and what Python raised, by its class.
+/// external SPICE, or has a resistor under the least of Ledare's netlists
+/// between two pins (`small_resistors::fold`), or a MIM capacitor's plate
+/// can't be told where one stands turned; and what Python raised, by its
+/// class.
 pub fn extract_parasitics(
     tools: &Tools,
     pdk: &Pdk,
@@ -546,7 +550,7 @@ pub fn extract_parasitics(
     let read = text(&netlist)?;
     let vocabulary = magic_netlist::vocabulary(Some((pdk, &cards.mosfet_parameters[..])))
         .map_err(value_error)?;
-    let spice = magic_netlist::parse(&cell, &read, &vocabulary, true).map_err(|error| {
+    let spice = magic_netlist::parse_extracted(&cell, &read, &vocabulary).map_err(|error| {
         Stop::Tool(format!(
             "magic's netlist of {} is outside the grammar of external SPICE: {error}",
             named(gds)
@@ -607,6 +611,16 @@ pub fn extract_parasitics(
         return Err(not_extracted(&names_dir.join("magic.log")));
     }
     let spice = in_netlist_units(&spice, pdk)?;
+    // The resistors that Magic left under the least of Ledare's netlists,
+    // each one's two nodes joined, after the readers above, which match
+    // Magic's names in its own files: the transistors' points and the
+    // plates'.
+    let spice = small_resistors::fold(&spice).map_err(|words| {
+        Stop::Tool(format!(
+            "magic's netlist of {} has a resistor that the extraction can't take out: {words}",
+            named(gds)
+        ))
+    })?;
     // The squares of the block's own fill, each a conductor that joins no
     // net, taken out; but the substrate, which only capacitors touch where
     // no pin is on it.

@@ -113,6 +113,37 @@ fn a_text_outside_the_grammar_is_refused_in_the_pythons_words() {
 }
 
 #[test]
+fn magics_own_text_may_have_a_resistance_under_the_least_and_nothing_else_outside() {
+    // Under the least, of the forms that Magic's `%g` writes it in, and
+    // nought: the extraction joins each such resistor's two nodes.
+    let text = ".subckt top a\nR1 a n# 0.0001\nR2 a.t0 a.t1 9.33333e-05\nR3 a a.t1 0\n.ends\n";
+    let spice = parse_extracted("m", text, &cells()).expect("parsed");
+    assert_eq!(spice.text(), text);
+    assert_eq!(
+        parse("m", text, &cells(), true).expect_err("refused").0,
+        "m: line 2 has a resistance below 0.001 ohm, the least that the grammar has: 'R1 a n# \
+         0.0001'"
+    );
+    // The rest of the grammar holds as it does of a generated text.
+    for (text, refusal) in [
+        (
+            ".subckt top a\nR1 a b 1m\n.ends\n",
+            "m: line 2 has a value whose scale's suffix the grammar doesn't have on an R card \
+             (none): 1m: 'R1 a b 1m'",
+        ),
+        (
+            ".subckt top a\nR1 a b -1\n.ends\n",
+            "m: line 2 has a value that isn't a number of the grammar: -1: 'R1 a b -1'",
+        ),
+    ] {
+        assert_eq!(
+            parse_extracted("m", text, &cells()).expect_err("refused").0,
+            refusal
+        );
+    }
+}
+
+#[test]
 fn a_configuration_that_gives_a_cell_the_netlisters_parameter_is_refused() {
     assert_eq!(vocabulary(None), Ok(Vocabulary::default()));
     let mut pdk = Pdk {

@@ -10,7 +10,8 @@ one of them (`UNTAKEN_PAIRS`). The row draws that contact's pad at its least
 area within its region, so that each case passes DRC and LVS with no track
 for it; and where its region can't hold the area, on a PDK whose m1 asks
 more, the rows refuse it at the row's line, naming its net and the ways
-out.
+out. The series pair's inner node, at fingers wide enough that Magic leaves
+it a resistor under the least of Ledare's netlists, extracts as one node.
 
 Usage: untaken_check_test.py <pdk> <magic rlocation> <netgen rlocation>
     --diagram=<rlocation> ... --descriptors=<rlocation>
@@ -20,6 +21,7 @@ Usage: untaken_check_test.py <pdk> <magic rlocation> <netgen rlocation>
 
 from __future__ import annotations
 
+import dataclasses
 import os
 import sys
 import tempfile
@@ -28,10 +30,12 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from ledare.layout import dummies, gds, reference_netlist
+from ledare.circuit import extraction_testing
+from ledare.layout import dummies, extraction_check, gds, reference_netlist
 from ledare.layout.drawers import diagram_drawer
 from ledare.layout.geometry import Rect
 from ledare.layout.stick.cases import fixture_goldens
+from ledare.layout.stick.cases.cases_pb2 import CaseParameters
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdks
 from ledare.pdk import pdk_pb2
@@ -75,6 +79,27 @@ def _passes_drc_and_lvs(
     test.assertTrue(lvs.netlists_match and lvs.properties_match, lvs)
 
 
+def _extracted(case: fixture_goldens.Fixture) -> str:
+    """`case`'s layout on the test's PDK, extracted with its parasitics, as
+    the text of the extraction's typed result."""
+    root = Path(os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR") or tempfile.mkdtemp())
+    pdk = case.pdk(PDK)
+    directory = root / f"{case.name}_extracted"
+    directory.mkdir(parents=True, exist_ok=True)
+    drawing = directory / "layout.gds"
+    gds.write(case.drawn(PDK).cell, Tech(pdk), drawing)
+    return extraction_testing.text_of(
+        extraction_check.extract_parasitics(
+            runfile(MAGIC), pdk, drawing, directory, case.block(PDK).package
+        )
+    )
+
+
+def _on_x(node: str) -> bool:
+    """Whether `node` is x or a node of x's resistor network (`x.t0`)."""
+    return node == "x" or node.startswith("x.")
+
+
 def _metal(drawn: diagram_drawer.DrawnLayout, net: str) -> list[Rect]:
     """`net`'s m1 in `drawn`'s cell."""
     return [s.rect for s in drawn.cell.shapes if s.layer == "m1" and s.net == net]
@@ -94,6 +119,34 @@ class UntakenCheckTest(unittest.TestCase):
                     pads[0].area, Tech(case.pdk(PDK)).area("m1"), pads
                 )
                 _passes_drc_and_lvs(self, case, drawn)
+
+    def test_an_inner_node_of_one_contact_extracts_as_one_node(self) -> None:
+        # x, one region of diffusion with one contact between MNA's and
+        # MNB's gates, is one resistor in Magic's network, between the two
+        # transistors' terminals, of about 0.5 mOhm um over the fingers'
+        # width on either PDK: under the 1 mOhm that Ledare's netlists hold
+        # at fingers 2 um wide, so that the extraction joins its two nodes
+        # (ledare/toolbox/extraction/small_resistors.rs) and x is one node,
+        # with no resistor, on both transistors.
+        for case in fixture_goldens.UNTAKEN:
+            with self.subTest(case=case.name):
+                wide = dataclasses.replace(case, parameters=CaseParameters(width=2000))
+                lines = _extracted(wide).splitlines()
+                resistors = [
+                    w for w in map(str.split, lines) if w[:1] and w[0][0] == "R"
+                ]
+                self.assertEqual(
+                    [w for w in resistors if any(_on_x(n) for n in w[1:3])], []
+                )
+                # Two transistors, told apart by their gates' nets: MNA's,
+                # a's, from vss to x, and MNB's, b's, from x to y, each with
+                # one of its drain and source on x itself.
+                devices = [w for w in map(str.split, lines) if w[:1] and w[0][0] == "X"]
+                gates = sorted(w[2].partition(".")[0] for w in devices)
+                self.assertEqual(gates, ["a", "b"], devices)
+                for words in devices:
+                    terminals = (words[1], words[3])
+                    self.assertEqual([n for n in terminals if _on_x(n)], ["x"], words)
 
     def test_the_pads_placement_is_placed_again_where_no_lowering_moves_the_rows(
         self,
