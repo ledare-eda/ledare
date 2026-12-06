@@ -12,9 +12,7 @@ syntax = "proto3";
 package ledare.measurements;
 
 import "ledare/circuit/circuit.proto";
-import "ledare/pdk/pdk.proto";
 import "ledare/sim/compile/compile.proto";
-import "ledare/sim/session.proto";
 import "ledare/sim/simulations.proto";
 import "ledare/spec/measurements/figure.proto";
 import "ledare/spec/preparation.proto";
@@ -30,15 +28,17 @@ message Requests {
   map<string, FixtureView> views = 2;
 }
 
-// What the framework's Rust deck compiler (framework:compile_rust), the runner's
-// decoder and the spec view read of a type's first round, apart from the
-// calls (`Requests`) that the type's program sees: the PDK, each fixture's
-// circuit and annotations, and each call's fixture name and condition.
+// What the runner's planning, its reader and the spec view read of a type's
+// first round, apart from the calls (`Requests`) that the type's program sees:
+// each fixture's circuit and annotations, each call's fixture name and
+// condition, and the block's choices of the simulator's estimates, of which a
+// stage's file of simulations is written.
 message CompileInputs {
-  // The descriptor of the PDK that every condition is of, which the deck
-  // compiler compiles plans by, and on which a fixture's SPICE text, an
-  // extracted block's, is read, where a probe finds its net.
-  ledare.Pdk pdk = 1;
+  // Was the PDK's descriptor, which the deck compiler compiled plans by,
+  // before the PDK's compile program took it of its own (step 6 of
+  // proposals/pdk_packages.md).
+  reserved 1;
+  reserved "pdk";
   // The fixtures on which the calls' instances measure, by the names that
   // the calls give them, each once, as the samples of a Monte Carlo
   // population or the cases of the gradients measure on one.
@@ -151,21 +151,16 @@ message Planned {
   repeated ledare.sim.Simulation plans = 3;
 }
 
-// A simulation as a pool's planning makes it (`plan_stage` in
-// ledare/signoff/measure/prepared.rs, the runner's rounds): its request,
-// and what the plan records of it, so that a runner can simulate and merge
-// it as a pool does.
+// A simulation as a call's plan holds it once it is compiled in process (the
+// testing facade, data_run.py and measured.py; proposals/pdk_packages.md,
+// "In-process callers"): a stage's file of simulations of it alone, which
+// `simulate` writes into one file with others and compiles and solves.
 message PlannedSimulation {
-  // The solver's instructions, whose digest is `session.digest`.
-  ledare.sim.SessionRequest request = 1;
-  // As a plan's invocation records the session: its digest, its seed, its
-  // analyses' commands and plots' prefixes, its models, and what its
-  // lowering found (ledare/toolbox/ngspice/compile/deck.rs, `Lowered`).
-  ledare.spec.PreparedSession session = 2;
-  // What its netlist's modules of SPICE text have of Ledare's estimate of
-  // each finger's stress, as an invocation keeps it of every stage; unset
-  // where they have no instances of the PDK's MOSFET classes' cells.
-  ledare.spec.StressedSession stressed = 3;
+  // Were ngspice's request, the plan's record of its session and of its
+  // stress, which the deck compiler wrote before the PDK's compile program
+  // took the simulations themselves (step 6 of proposals/pdk_packages.md).
+  reserved 1, 2, 3;
+  reserved "request", "session", "stressed";
   // The probes that the simulation saves, as the type planned them
   // (`Simulation.probes`), so that standalone callers decoding its results
   // know which probes to look up.

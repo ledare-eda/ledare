@@ -1312,7 +1312,15 @@ def _pdk_simulator_agreement_impl(ctx):
         )
         _check_eq(errors, "simulator.cell_devices", ctx.file.expected_cell_devices.short_path, sim.cell_devices.short_path if sim.cell_devices else None)
         _check_eq(errors, "PdkInfo.cell_devices", sim.cell_devices, info.cell_devices)
-        _check_eq(errors, "simulator.config", ctx.file.expected_config.short_path, sim.config.short_path if sim.config else None)
+
+        # The ngspice simulator's own files, its configuration and the
+        # PDK's cards' facts, first among its compile program's.
+        _check_eq(
+            errors,
+            "simulator.compile_files",
+            [("--simulation", ctx.file.expected_config.short_path), ("--spice-card-format", sim.spice_card_format.short_path if sim.spice_card_format else None)],
+            [(flag, found.short_path) for flag, found in sim.compile_files[:2]],
+        )
         _check_eq(errors, "simulator.facts", ctx.file.expected_facts.short_path, sim.facts.short_path if sim.facts else None)
         _check_eq(errors, "simulator.estimates", sorted(ctx.attr.expected_simulator_estimates), [e.name for e in sim.estimates])
         _check_eq(errors, "PdkInfo.estimates", sorted(ctx.attr.expected_all_estimates), [e.name for e in info.estimates])
@@ -1443,11 +1451,6 @@ def _simulator_txtpb_compiled_impl(ctx):
         asserts.equals(env, "binpb", sim.cell_devices.extension, "txtpb cell_devices must compile to .binpb")
         writers = [a for a in analysistest.target_actions(env) if sim.cell_devices in a.outputs.to_list()]
         asserts.equals(env, 1, len(writers), "expected one action compiling cell_devices")
-    asserts.true(env, sim.config != None, "config must be set")
-    if sim.config != None:
-        asserts.equals(env, "binpb", sim.config.extension, "txtpb config must compile to .binpb")
-        writers = [a for a in analysistest.target_actions(env) if sim.config in a.outputs.to_list()]
-        asserts.equals(env, 1, len(writers), "expected one action compiling config")
     asserts.true(env, sim.facts != None, "facts must be set")
     if sim.facts != None:
         asserts.equals(env, "binpb", sim.facts.extension, "txtpb facts must compile to .binpb")

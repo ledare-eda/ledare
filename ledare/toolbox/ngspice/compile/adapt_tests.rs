@@ -18,7 +18,7 @@ use circuit_rust_proto::ledare::{
 use compile_rust_proto::ledare::sim as compile;
 use pdk_rust_proto::ledare::Pdk;
 use quantity_rust_proto::ledare::Quantity;
-use simulation_rust_proto::ledare::Simulation as SimulationFile;
+use simulation_rust_proto::ledare::toolbox::ngspice::Simulation as SimulationFile;
 
 use crate::adapt::{
     Analysis, Condition, Drive, IntegrationMethod, MatrixSolver, NOISE_MAX_HZ, NOISE_MIN_HZ,
@@ -29,10 +29,16 @@ use crate::mismatch::{Estimated, Unit};
 use crate::process::Process;
 
 /// The PDK whose descriptor the variable `env_var` names, `<PDK>_PDK`,
-/// with its simulator's configuration, which `<PDK>_SIMULATION` names.
+/// with its simulator's configuration, which `<PDK>_SIMULATION` names, and
+/// its cards' facts, which `<PDK>_SPICE_CARD_FORMAT` names.
 fn load_pdk(env_var: &str) -> Process {
     let simulation = env_var.replace("_PDK", "_SIMULATION");
-    Process::new(load_descriptor(env_var), load_simulation(&simulation))
+    let cards = env_var.replace("_PDK", "_SPICE_CARD_FORMAT");
+    Process::new(
+        load_descriptor(env_var),
+        load_simulation(&simulation),
+        crate::process::cards_of(&cards),
+    )
 }
 
 fn load_simulation(env_var: &str) -> SimulationFile {
@@ -208,34 +214,6 @@ fn condition_of_converts_quantities_swept_gradients_and_estimate_presence() {
         )))),
         ..Default::default()
     });
-    // Three estimates: active non-zero, active explicit 0.0, and declined (None).
-    msg.estimated = vec![
-        compile::Estimate {
-            name: "res_est".to_string(),
-            cell: "ppolyf_u_1k".to_string(),
-            parameter: "rsh".to_string(),
-            parallel: "par".to_string(),
-            scale: Some(3.47e-8),
-            ..Default::default()
-        },
-        compile::Estimate {
-            name: "zero_est".to_string(),
-            cell: "ppolyf_u_2k".to_string(),
-            parameter: "rsh".to_string(),
-            parallel: "par".to_string(),
-            scale: Some(0.0),
-            ..Default::default()
-        },
-        compile::Estimate {
-            name: "declined_est".to_string(),
-            cell: "cap_mim".to_string(),
-            parameter: "c".to_string(),
-            parallel: "m".to_string(),
-            scale: None,
-            ..Default::default()
-        },
-    ];
-
     let cond = condition_of(&msg).expect("valid condition");
     assert_eq!(cond.corner, "ss");
     assert_eq!(cond.passive_corner, "hl");
@@ -256,33 +234,8 @@ fn condition_of_converts_quantities_swept_gradients_and_estimate_presence() {
     assert_eq!(grad.polarity, Polarity::Nmos);
     assert!((grad.size - 10.0).abs() < 1e-12);
 
-    // Crucial: explicit presence distinguishes Some(0.0) from None.
-    assert_eq!(
-        cond.estimated,
-        vec![
-            Estimated {
-                name: "res_est".to_string(),
-                cell: "ppolyf_u_1k".to_string(),
-                parameter: "rsh".to_string(),
-                parallel: "par".to_string(),
-                scale: Some(3.47e-8),
-            },
-            Estimated {
-                name: "zero_est".to_string(),
-                cell: "ppolyf_u_2k".to_string(),
-                parameter: "rsh".to_string(),
-                parallel: "par".to_string(),
-                scale: Some(0.0),
-            },
-            Estimated {
-                name: "declined_est".to_string(),
-                cell: "cap_mim".to_string(),
-                parameter: "c".to_string(),
-                parallel: "m".to_string(),
-                scale: None,
-            },
-        ]
-    );
+    // A sample's estimates are the batch's to deal, not the condition's.
+    assert!(cond.estimated.is_empty());
 }
 
 #[test]

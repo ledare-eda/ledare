@@ -288,7 +288,11 @@ fn placed<'s>(
             invocation.id.split('/').next().unwrap_or_default()
         );
         let history = if last {
-            invocation.history.last().map(std::slice::from_ref).unwrap_or_default()
+            invocation
+                .history
+                .last()
+                .map(std::slice::from_ref)
+                .unwrap_or_default()
         } else {
             &invocation.history[..]
         };

@@ -13,6 +13,7 @@ use std::sync::Arc;
 
 use crate::body::Body;
 use buffa::{EnumValue, Message, MessageField};
+use card_format_rust_proto::ledare::toolbox::spice::{CardFormat, card_format};
 use circuit_rust_proto::ledare::{
     self as circuit_pb, Connection, CurrentSource, Device, IdealCapacitor, IdealInductor,
     IdealResistor, Instance, Module, Mosfet, Netlist, Package, PdkCapacitor, PdkDiode, PdkResistor,
@@ -21,7 +22,7 @@ use circuit_rust_proto::ledare::{
 };
 use pdk_rust_proto::ledare::{Pdk, SourceDrain};
 use runfiles::Runfiles;
-use simulation_rust_proto::ledare::{Simulation, simulation};
+use simulation_rust_proto::ledare::toolbox::ngspice::Simulation;
 
 use crate::gradient::{Gradient, Parameter, Place, Polarity};
 use crate::process::Process;
@@ -35,10 +36,16 @@ use crate::spice_writer::{
 use crate::stress::{Mosfets, Stressed};
 
 /// The PDK whose descriptor the variable `env_var` names, `<PDK>_PDK`,
-/// with its simulator's configuration, which `<PDK>_SIMULATION` names.
+/// with its simulator's configuration, which `<PDK>_SIMULATION` names, and
+/// its cards' facts, which `<PDK>_SPICE_CARD_FORMAT` names.
 fn load_pdk(env_var: &str) -> Process {
     let simulation = env_var.replace("_PDK", "_SIMULATION");
-    Process::new(load_descriptor(env_var), load_simulation(&simulation))
+    let cards = env_var.replace("_PDK", "_SPICE_CARD_FORMAT");
+    Process::new(
+        load_descriptor(env_var),
+        crate::process::cards_of(&cards),
+        load_simulation(&simulation).stress_subcircuits.is_set(),
+    )
 }
 
 fn load_simulation(env_var: &str) -> Simulation {
@@ -211,7 +218,7 @@ fn micrometers_length_area_and_source_drain() {
     ] {
         assert_eq!(micrometers(nm, places), want, "{nm}@{places}");
     }
-    let sim = |unit| Simulation {
+    let sim = |unit| CardFormat {
         length_unit_m: unit,
         ..Default::default()
     };
@@ -392,7 +399,7 @@ fn all_device_kinds_mosfets_passives_diodes_and_refusals() {
         );
     }
     let mut gf_model = gf.clone();
-    gf_model.simulation.mosfet_form = EnumValue::Known(simulation::MosfetForm::MODEL);
+    gf_model.cards.mosfet_form = EnumValue::Known(card_format::MosfetForm::MODEL);
     assert!(
         subcircuits(&inverter_pkg(1, 1, 150), &gf_model, None)
             .unwrap()

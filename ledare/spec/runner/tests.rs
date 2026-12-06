@@ -1101,21 +1101,12 @@ fn an_instances_own_condition_sets_what_it_states_as_stated() {
 
 #[test]
 fn a_condition_crosses_with_every_field() {
-    let estimated = vec![compile::Estimate {
-        name: "resistor".to_string(),
-        cell: "res".to_string(),
-        parameter: "m".to_string(),
-        parallel: "p".to_string(),
-        scale: Some(0.5),
-        ..Default::default()
-    }];
-    let found = gradients(&condition("fs", 0.9))[2].proto(&estimated);
+    let found = gradients(&condition("fs", 0.9))[2].proto();
     assert_eq!(found.corner, "fs");
     assert_eq!(found.passive_corner, "tt");
     assert_eq!(found.supply_class, "core");
     assert_eq!(found.supply_scale.as_option(), Some(&q(0.9, "1")));
     assert_eq!(found.temperature.as_option(), Some(&q(27.0, "degC")));
-    assert_eq!(found.estimated, estimated);
     let gradient = found.gradient.as_option().expect("a gradient");
     assert_eq!(
         (gradient.polarity.as_str(), gradient.dx, gradient.dy),
@@ -1911,7 +1902,6 @@ fn a_spec_check_plans_a_call_for_each_measure_and_sample() {
     let found = planned(TESTS, &types, 1, &unsimulated).expect("a plan");
     let requests = &found["probe"].requests;
     let compile_inputs = &found["probe"].compile_inputs;
-    assert_eq!(compile_inputs.pdk.as_option(), Some(&pdk()));
     let ids: Vec<&str> = requests.requests.iter().map(|r| r.id.as_str()).collect();
     // Four conditions of two measures, the open fixture, three samples and
     // sixteen cases; the area measures nothing.
@@ -1981,7 +1971,6 @@ fn a_spec_check_plans_a_call_for_each_measure_and_sample() {
     // The block's choices of its simulator's estimates are its compile
     // inputs', which the runner's gathering gives each Monte Carlo sample,
     // and no condition's.
-    assert!(condition(12).estimated.is_empty());
     assert_eq!(compile_inputs.estimates, block().taken);
 }
 
@@ -2968,7 +2957,7 @@ fn an_axis_is_read_at_each_condition_and_crosses_and_records_with_it() {
         quantity: MessageField::some(q(900.0, "mV")),
         ..Default::default()
     }];
-    assert_eq!(at.proto(&[]).swept, compile_swept);
+    assert_eq!(at.proto().swept, compile_swept);
     assert_eq!(at.recorded(1.8).swept, swept);
     assert_eq!(condition("tt", 1.0).recorded(1.8).swept, Vec::new());
 }

@@ -48,7 +48,7 @@ where to look for the governing decisions.
 | Change the simulator, solver kernel or mismatch | [Simulations](../simulations.md), [Simulation pool internals](simulations.md) | [The simulator](decisions/netlists_and_simulation.md#the-simulator), [ngspice decisions](../../ledare/toolbox/ngspice/docs/decisions.md), [Worker budgets](decisions/netlists_and_simulation.md#in-process-worker-budgets) |
 | Write a bench or spec | [Bench and spec format](../bench_format.md), [Simulations](../simulations.md) | [Bench and spec formats](decisions/specs.md#the-format-of-benches-and-specs), [Expectations](decisions/specs.md#expectations), [Spec hooks](decisions/specs.md#hooks-dc-states-and-activities) |
 | Write a measurement type | [Measurement types](../measurement_types.md), [API allowlist tests](simulations.md#measurement-api-boundary-tests) | [Measurement types](decisions/specs.md#measurement-types), [Benches](decisions/specs.md#benches) |
-| Change simulation planning, pools or caching | [Simulations](../simulations.md), [Simulation pool internals](simulations.md) | [Bazel measurements](decisions/netlists_and_simulation.md#running-bench-measurements-in-bazel), [ngspice compiler, merge and kernel](../../ledare/toolbox/ngspice/docs/decisions.md#deck-compiler-merge-and-solver-kernel), [The runner](decisions/specs.md#the-runner) |
+| Change simulation planning, pools or caching | [Simulations](../simulations.md), [Simulation pool internals](simulations.md) | [Bazel measurements](decisions/netlists_and_simulation.md#running-bench-measurements-in-bazel), [ngspice compile and solve programs](../../ledare/toolbox/ngspice/docs/decisions.md#compile-program-and-solve-program), [The runner](decisions/specs.md#the-runner) |
 | Place passives or child blocks, or change cells and pins | [Layout](../layout.md), [Layout internals](layout.md) | [Passives](decisions/layout_library.md#resistors-capacitors-and-diodes), [Hierarchy and pins](decisions/layout_library.md#hierarchy-and-pins), [Composition](decisions/layout_library.md#composition) |
 | Edit a block's stick diagram (`.stk`) or cut it into subcells | [Stick format](../stick_format.md), [Drawing a block](../layout.md#drawing-a-block-from-its-stick-diagram), [Subcells](../layout.md#subcells), [Searching for a better track order](layout.md#searching-for-a-better-track-order) | [Stick diagrams](decisions/routing.md#stick-diagrams) for the authored constructs being edited, [BUILD layout and subcells](decisions/blocks.md#block-layout) |
 | Change the Stick format, front end, expansion or build actions | [Stick format](../stick_format.md), [Drawing a block](../layout.md#drawing-a-block-from-its-stick-diagram), [Searching for a better track order](layout.md#searching-for-a-better-track-order) | [Stick diagrams](decisions/routing.md#stick-diagrams) for the stages being changed, [Routing on placed terminals](decisions/routing.md#routing-on-placed-terminals) for the IR contract |
@@ -113,38 +113,38 @@ the ngspice simulator (`ngspice`: its deck compiler, merge and solver's kernel,
 and the rules that copy a PDK's models and extract model bins, whose own
 decisions live in
 [ledare/toolbox/ngspice/docs/decisions.md](../../ledare/toolbox/ngspice/docs/decisions.md)).
-The simulator's configuration, `ledare.Simulation`, is a file of each PDK's own,
-`<pdk>_simulation.txtpb`, in a framework format until step 6, so that the
-framework's readers of it need no exception and an edit of it reruns no drawing,
-DRC or fill ([PDKs](decisions/pdks_and_tools.md#pdks), "`Simulation` is a file
-of its own, ..."). The cards' facts that it shares with extraction and LVS, how
-the PDK's devices are written as cards and the netlists' unit of length, are a
-toolbox file of their own, `ledare.toolbox.spice.CardFormat`, which
-`ngspice_config` fills the configuration from and the extraction and LVS tools
-take as `spice_card_format`, so a layout-only PDK still extracts and checks LVS;
-`ledare_pdk` refuses two such files, and a simulator without one beside tools
-that take one (the same, "The cards' facts that extraction, LVS and a SPICE
-simulator share are a toolbox configuration of their own"). The DRC package
-lives in `third_party/drc/` and depends on no circuit or framework package, nor
-names any of its users, Ledare included; its runner names no PDK either, taking
-each PDK's `drc_config` as input. Ledare's DRC runner alias, report adapter,
-`drc_tool` macro and the DRC tool's judge configuration (`drc_judge_config`,
-`DrcJudgeConfig`) live in `ledare/toolbox/drc` and `ledare/signoff/drc`, while
-`DrcReport` and `drc_actions` stay in the framework. Each toolbox tool reads its
-PDK's answers from its own configuration, which the PDK's package declares with
-the tool's macro, and no tool or reader loads a PDK's whole set of answers: the
-sign-off catalogue, its reflection and the answers sets that filled it went in
-step 2's 2.18 of proposals/pdk_packages.md, the matching invariant's figures
-going to a configuration of the framework's on `ledare_pdk.matching`
-(`ledare_matching_config`), as matching is Ledare's invariant on every PDK, not
-a check that a PDK lists ([PDKs](decisions/pdks_and_tools.md#sign-off), "A
-sign-off answer is in a file that only its readers load, ..."). Internal
-framework targets default to `//ledare:internal`, while the public
-block-authoring, measurement, formatting, and tool surface is explicitly
-`//visibility:public`. `ledare_block` and `ledare_variant` are symbolic macros,
-with typed attributes, whose every target states its visibility, with the
-calling package, and is visible to //ledare, which defines them.
-[Details](decisions/blocks.md#all-blocks).
+The simulator's configuration, `ledare.toolbox.ngspice.Simulation`, is a file of
+each PDK's own, `<pdk>_simulation.txtpb`, in the ngspice simulator's own format,
+which no framework code reads, so that an edit of it reruns no drawing, DRC or
+fill ([PDKs](decisions/pdks_and_tools.md#pdks), "`Simulation` is the ngspice
+simulator's own format"). The cards' facts that it shares with extraction and
+LVS, how the PDK's devices are written as cards and the netlists' unit of
+length, are a toolbox file of their own, `ledare.toolbox.spice.CardFormat`,
+which the simulator's compile program reads beside the configuration and the
+extraction and LVS tools take as `spice_card_format`, so a layout-only PDK still
+extracts and checks LVS; `ledare_pdk` refuses two such files, and a simulator
+without one beside tools that take one (the same, "The cards' facts that
+extraction, LVS and a SPICE simulator share are a toolbox configuration of their
+own"). The DRC package lives in `third_party/drc/` and depends on no circuit or
+framework package, nor names any of its users, Ledare included; its runner names
+no PDK either, taking each PDK's `drc_config` as input. Ledare's DRC runner
+alias, report adapter, `drc_tool` macro and the DRC tool's judge configuration
+(`drc_judge_config`, `DrcJudgeConfig`) live in `ledare/toolbox/drc` and
+`ledare/signoff/drc`, while `DrcReport` and `drc_actions` stay in the framework.
+Each toolbox tool reads its PDK's answers from its own configuration, which the
+PDK's package declares with the tool's macro, and no tool or reader loads a
+PDK's whole set of answers: the sign-off catalogue, its reflection and the
+answers sets that filled it went in step 2's 2.18 of proposals/pdk_packages.md,
+the matching invariant's figures going to a configuration of the framework's on
+`ledare_pdk.matching` (`ledare_matching_config`), as matching is Ledare's
+invariant on every PDK, not a check that a PDK lists
+([PDKs](decisions/pdks_and_tools.md#sign-off), "A sign-off answer is in a file
+that only its readers load, ..."). Internal framework targets default to
+`//ledare:internal`, while the public block-authoring, measurement, formatting,
+and tool surface is explicitly `//visibility:public`. `ledare_block` and
+`ledare_variant` are symbolic macros, with typed attributes, whose every target
+states its visibility, with the calling package, and is visible to //ledare,
+which defines them. [Details](decisions/blocks.md#all-blocks).
 
 **Ledare is a Bazel module that other projects use, so none of its tools, rules,
 macros, visibility or checks names or requires this repository's conventions
@@ -372,7 +372,7 @@ check's pool is one name, a target of each planning round, which the runner
 plans, as a sign-off check's pool is its program's, declared by the number of
 stages that its block, or a variant of a block of more than one, states.
 [Details](decisions/netlists_and_simulation.md#running-bench-measurements-in-bazel);
-[ngspice compiler, merge and kernel](../../ledare/toolbox/ngspice/docs/decisions.md#deck-compiler-merge-and-solver-kernel);
+[ngspice compile and solve programs](../../ledare/toolbox/ngspice/docs/decisions.md#compile-program-and-solve-program);
 [by name](decisions/specs.md#a-specs-class);
 [the runner's pool](decisions/specs.md#the-runner).
 
@@ -544,11 +544,11 @@ layout-only PDKs extract and check without a simulator), its DRC check tool
 `third_party/drc/<pdk>:drc_config` for the PDK-independent runner separately
 from judge-only `config`), and its simulator (`ledare_simulator` /
 `PdkSimulatorInfo`, wrapped by `ngspice_simulator` in `ledare/toolbox/ngspice`,
-with its configuration, the PDK's `ledare.Simulation` filled from the cards'
-facts, as `config`; `ledare_pdk` refuses a simulator and layout tools taking
-different files of the cards' facts, and a simulator without one beside tools
-that take one) on `ledare_pdk`; the descriptor holds none of the tools' or the
-simulator's settings. [Details](decisions/pdks_and_tools.md).
+which gives its compile program its configuration and the cards' facts as its
+own files, `compile_files`; `ledare_pdk` refuses a simulator and layout tools
+taking different files of the cards' facts, and a simulator without one beside
+tools that take one) on `ledare_pdk`; the descriptor holds none of the tools' or
+the simulator's settings. [Details](decisions/pdks_and_tools.md).
 
 ## Layout
 

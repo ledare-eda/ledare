@@ -36,9 +36,9 @@ from ledare.circuit import circuit_pb2, extraction_pb2
 from ledare.layout import cell_pb2
 from ledare.layout import extracted as extracted_lib
 from ledare.pdk import pdk as pdk_lib
-from ledare.pdk import simulation as simulation_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.signoff.lvs import lvs_report_pb2
+from ledare.toolbox.ngspice import simulation as simulation_lib
 
 # Each passive by its class's kind and name, and the nodes of its
 # terminals, a and b, and a resistor's body.
@@ -76,7 +76,7 @@ def _um(
     pdk: pdk_lib.Pdk, parameters: dict[str, str], names: tuple[str, ...]
 ) -> tuple[float, ...]:
     """The figures that `parameters` give by `names`, in um."""
-    um = simulation_lib.simulation_of(pdk).length_unit_m * 1e6
+    um = simulation_lib.cards_of(pdk).length_unit_m * 1e6
     return tuple(round(cards_lib.number(parameters[n]) * um, 6) for n in names)
 
 

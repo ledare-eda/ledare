@@ -37,6 +37,7 @@ from ledare.schematic.schematic import Block, Netlist, ground, inp
 from ledare.spec.measurements import analysis
 from ledare.spec.measurements import figure as figure_lib
 from ledare.spec.measurements.figure_pb2 import CurveKind, Figure, Side
+from ledare.spec.measurements.framework import measured
 from ledare.spec.measurements.framework.decode import fixture_view
 from ledare.spec.measurements.framework.measured import divider, planned, shown
 from ledare.spec.measurements.framework.protocol import fixture_proto
@@ -504,7 +505,8 @@ class ComparatorCyclesTest(unittest.TestCase):
             with self.subTest(gear=parameters.gear):
                 response = planned("comparator_cycles", parameters, _comparator(), _PDK)
                 (simulation,) = response.planned.simulations
-                self.assertEqual(list(simulation.session.commands), [transient])
+                deck = measured.alone(simulation, _PDK).request.deck
+                self.assertIn(f"\n{transient}\n", deck)
         stalled = _parameters(differences, max_step=Quantity(value=0.0, unit="s"))
         response = planned("comparator_cycles", stalled, _comparator(), _PDK)
         self.assertIn("a transient's step of 0 s", response.error)

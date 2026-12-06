@@ -18,7 +18,7 @@ use std::collections::{HashMap, HashSet};
 use cell_devices_rust_proto::ledare::CellDevices;
 use circuit_rust_proto::ledare::{Module, Package, device, module};
 use ledare_literals::quoted;
-use simulation_rust_proto::ledare::mismatch_cell;
+use simulation_rust_proto::ledare::toolbox::ngspice::mismatch_cell;
 
 use crate::body::Body;
 use crate::gradient::{Gradient, Place};
@@ -678,7 +678,7 @@ pub fn lines_devices(
     cache: Option<&mut SpiceCache>,
 ) -> Result<Vec<(String, String)>, String> {
     if let Some(module::Body::Cards(_)) = &module.body {
-        let written = spice_writer::body_of(module, pdk, cache)?;
+        let written = spice_writer::body_of(module, pdk.map(Process::written), cache)?;
         let mut out = Vec::new();
         for card in written.cards() {
             let Some(kind) = card.kind().map(|c| c.to_ascii_uppercase()) else {
@@ -922,7 +922,14 @@ pub fn circuit(
             counted: Some(&mut each),
             cache: ctx.cache.as_deref_mut(),
         };
-        let own = spice_writer::module_lines(module, pdk, &ports, &subckts, false, &mut mod_ctx)?;
+        let own = spice_writer::module_lines(
+            module,
+            pdk.map(Process::written),
+            &ports,
+            &subckts,
+            false,
+            &mut mod_ctx,
+        )?;
         lines.extend(own.iter().cloned());
         lines.push(String::new());
         if ctx.devices.is_some() {
@@ -952,7 +959,14 @@ pub fn circuit(
         counted: Some(&mut each),
         cache: ctx.cache.as_deref_mut(),
     };
-    let own = spice_writer::module_lines(top, pdk, &ports, &subckts, true, &mut top_ctx)?;
+    let own = spice_writer::module_lines(
+        top,
+        pdk.map(Process::written),
+        &ports,
+        &subckts,
+        true,
+        &mut top_ctx,
+    )?;
     lines.extend(own.iter().cloned());
 
     if let Some(out_devices) = ctx.devices.as_deref_mut() {

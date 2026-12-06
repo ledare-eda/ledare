@@ -16,8 +16,10 @@ _A = "a" * 64
 _B = "b" * 64
 
 def _problem(env, checked, *parts):
-    """Asserts that `checked` holds a problem with each of `parts`, and no
-    sessions or plots."""
+    """Asserts that `checked` holds a problem with each of `parts`.
+
+    It holds no sessions or plots.
+    """
     asserts.true(env, checked.problem != None, "%r is refused" % (checked,))
     for part in parts:
         asserts.true(env, part in (checked.problem or ""), "%r says %r" % (checked.problem, part))
@@ -25,8 +27,10 @@ def _problem(env, checked, *parts):
     asserts.equals(env, {}, checked.plots)
 
 def _round_sessions_impl(ctx):
-    """A round's sessions by set and its plots by session, and each refusal,
-    whichever set holds the defect."""
+    """A round's sessions by set, its plots by session, and each refusal.
+
+    A defect is refused whichever set holds it.
+    """
     env = unittest.begin(ctx)
     checked = round_sessions(
         _ROUND,

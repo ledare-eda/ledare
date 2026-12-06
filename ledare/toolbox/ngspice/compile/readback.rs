@@ -6,7 +6,7 @@
 //! reading/checking side stays untouched in `ledare/spec/runner/readback.rs`.
 
 use ledare_literals::quoted;
-use session_buffa_proto::ledare::sim::Output;
+use lowered_rust_proto::ledare::toolbox::ngspice::LoweredOutput as Output;
 
 /// BSIM4 instance parameters read back from ngspice (the runner's
 /// readback.rs's `PARAMETERS`, which reads them), of the deck's words.

@@ -44,7 +44,6 @@ from ledare.pdk.pdk import Pdk
 from ledare.quantity import quantity
 from ledare.quantity.quantity import Quantity
 from ledare.sim.gradient import Gradient
-from ledare.sim.mismatch import Estimated
 from ledare.spec import measurement_pb2, prefixes
 
 # The MOSFETs' corners, NMOS first: "fs" is a fast NMOS with a slow PMOS.
@@ -100,16 +99,6 @@ class Condition:
     gradient: Gradient | None = None
     # The resistors' and capacitors' corner.
     passive_corner: str = TYPICAL_PASSIVE_CORNER
-    # Ledare's estimates of a mismatch that the PDK's models don't draw
-    # (ledare/pdk/mismatch_estimates.py), which a Monte Carlo sample with
-    # mismatch deals too, as the deck compiler's condition carries them
-    # (`condition_proto`, ledare/spec/measurements/framework/protocol.py).
-    # The spec runner's plans and the symmetry test's samples of its units
-    # of resistors and capacitors deal theirs in Rust, with no Condition
-    # (ledare/spec/runner/conditions.rs,
-    # ledare/signoff/measure/symmetry_plan.rs). Empty elsewhere: no other
-    # sample deals one, as those of its MOSFET units.
-    estimated: tuple[Estimated, ...] = ()
 
     @property
     def vdd(self) -> float:

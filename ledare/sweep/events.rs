@@ -105,6 +105,10 @@ const BAZEL_LINES: [&str; 15] = [
     "Elapsed time",
 ];
 
+/// Bazel's hint, after a sandboxed action's failure and before what the
+/// action printed, of how to keep its sandbox.
+const SANDBOX_HINT: &str = "Use --sandbox_debug";
+
 /// `label` as the event file writes one of the main repository's: without
 /// the `@@` that `str` of a Label of it starts with.
 pub fn canonical(label: &str) -> String {
@@ -268,9 +272,16 @@ fn local(uri: &str) -> Option<PathBuf> {
 }
 
 /// A failed action's words: what it wrote to its stderr, else as its
-/// console printed it, after the failure's own message, up to Bazel's next
-/// line of its own, where the console prints the message once; else that
-/// message's first line.
+/// console printed it, after the failure's own message, past Bazel's hint of
+/// `--sandbox_debug` and up to Bazel's next line of its own, where one place
+/// that the console prints the message has words after it; else that
+/// message's first line. Bazel prints the message again of an action that a
+/// failed one's outputs feed, as the solver's template expansion of a
+/// stage's failed compile, with none after it; and of two configurations of
+/// one action, each with its own, of which neither is the other's. A place
+/// is one of Bazel's own failure lines, which begins `ERROR:`, so that the
+/// message within another action's words, which its block prints, gives
+/// none of that action's lines.
 fn words(action: &Map<String, Value>, console: &str) -> String {
     let message = action
         .get("failureDetail")
@@ -292,24 +303,34 @@ fn words(action: &Map<String, Value>, console: &str) -> String {
             return said.to_owned();
         }
     }
-    if !message.is_empty() && console.matches(message.as_str()).count() == 1 {
-        let at = console
-            .find(message.as_str())
-            .expect("the message is in the console");
-        let mut said = Vec::new();
-        for line in splitlines(&console[at + message.len()..])
-            .into_iter()
-            .skip(1)
-        {
-            if BAZEL_LINES.iter().any(|own| line.starts_with(own)) {
-                break;
+    if !message.is_empty() {
+        let mut found: Vec<String> = Vec::new();
+        for (at, _) in console.match_indices(message.as_str()) {
+            let line = console[..at].rfind('\n').map_or(0, |end| end + 1);
+            if !console[line..at].starts_with("ERROR:") {
+                continue;
             }
-            said.push(line);
+            let mut said = Vec::new();
+            for line in splitlines(&console[at + message.len()..])
+                .into_iter()
+                .skip(1)
+            {
+                if line.starts_with(SANDBOX_HINT) {
+                    continue;
+                }
+                if BAZEL_LINES.iter().any(|own| line.starts_with(own)) {
+                    break;
+                }
+                said.push(line);
+            }
+            let joined = said.join("\n");
+            let text = strip(&joined);
+            if !text.is_empty() && !found.iter().any(|known| known == text) {
+                found.push(text.to_owned());
+            }
         }
-        let joined = said.join("\n");
-        let text = strip(&joined);
-        if !text.is_empty() {
-            return text.to_owned();
+        if let [text] = found.as_slice() {
+            return text.clone();
         }
     }
     splitlines(&message)

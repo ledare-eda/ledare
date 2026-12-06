@@ -605,7 +605,13 @@ export function curves(k) {
         s: [
           // The input's density first, which the tab passes over for the
           // output's.
-          ["input_noise_spectrum", "V/√Hz", "", "f", f32(FREQUENCY.map(() => 1e-8))],
+          [
+            "input_noise_spectrum",
+            "V/√Hz",
+            "",
+            "f",
+            f32(FREQUENCY.map(() => 1e-8)),
+          ],
           [
             "input_noise_spectrum",
             "V",

@@ -208,12 +208,12 @@ fn array() -> (Package, String) {
 fn typed(spice: &str) -> Extraction {
     let descriptor =
         pdk_rust_proto::ledare::Pdk::decode_from_slice(&runfile("GF180MCUD_DESCRIPTOR")).unwrap();
-    let simulation = simulation_rust_proto::ledare::Simulation::decode_from_slice(&runfile(
-        "GF180MCUD_SIMULATION",
-    ))
+    let cards = card_format_rust_proto::ledare::toolbox::spice::CardFormat::decode_from_slice(
+        &runfile("GF180MCUD_SPICE_CARD_FORMAT"),
+    )
     .unwrap();
     let vocabulary =
-        magic_netlist::vocabulary(Some((&descriptor, &simulation.mosfet_parameters[..]))).unwrap();
+        magic_netlist::vocabulary(Some((&descriptor, &cards.mosfet_parameters[..]))).unwrap();
     extraction_testing::extraction(spice, &vocabulary, None).unwrap()
 }
 

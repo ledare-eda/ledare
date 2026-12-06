@@ -225,7 +225,10 @@ impl CompiledTable {
                 self.role
             )));
         }
-        if let Some(extra) = written.iter().find(|name| !expected.contains(name.as_str())) {
+        if let Some(extra) = written
+            .iter()
+            .find(|name| !expected.contains(name.as_str()))
+        {
             return Err(ConvertError(format!(
                 "plot {plot_name:?} ({}): vector {extra:?} is not in the plot that the table names",
                 self.role

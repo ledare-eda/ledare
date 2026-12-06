@@ -15,6 +15,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 
 use buffa::Message;
+use card_format_rust_proto::ledare::toolbox::spice::{CardFormat, card_format};
 use circuit::devices::{self, Kind};
 use circuit_rust_proto::ledare::{
     self as circuit_pb, Device, Module, Mosfet, Netlist, Package, PdkDiode, SourceValue, Switch,
@@ -23,7 +24,6 @@ use circuit_rust_proto::ledare::{
 use ledare_literals::quoted;
 use magic_netlist::Vocabulary;
 use pdk_rust_proto::ledare::{DiodeSpice, SourceDrain, SpiceGeometry};
-use simulation_rust_proto::ledare::{Simulation, simulation};
 
 use crate::body::{self, Body};
 use crate::gradient::{self, Gradient, Parameter, Place, Polarity, Shifted};
@@ -138,31 +138,31 @@ pub fn micrometers(nm: i128, places: u32) -> String {
 }
 
 /// A device dimension in the unit the PDK's models expect (`_length`).
-pub fn length(nm: i128, simulation: &Simulation) -> Result<String, String> {
-    if simulation.length_unit_m == 1e-6 {
+pub fn length(nm: i128, cards: &CardFormat) -> Result<String, String> {
+    if cards.length_unit_m == 1e-6 {
         Ok(micrometers(nm, 3))
-    } else if simulation.length_unit_m == 1.0 {
+    } else if cards.length_unit_m == 1.0 {
         Ok(format!("{}u", micrometers(nm, 3)))
     } else {
         Err(format!(
             "unsupported length unit {} m",
-            ledare_literals::float(simulation.length_unit_m)
+            ledare_literals::float(cards.length_unit_m)
         ))
     }
 }
 
 /// An area `num / den` (nm²), rounded half-to-even to whole square nanometers,
 /// in the square of the unit the PDK's models expect (`_area`).
-pub fn area(num: i128, den: i128, simulation: &Simulation) -> Result<String, String> {
+pub fn area(num: i128, den: i128, cards: &CardFormat) -> Result<String, String> {
     let text = micrometers(round_half_to_even_i128(num, den), 6);
-    if simulation.length_unit_m == 1e-6 {
+    if cards.length_unit_m == 1e-6 {
         Ok(text)
-    } else if simulation.length_unit_m == 1.0 {
+    } else if cards.length_unit_m == 1.0 {
         Ok(format!("{text}p"))
     } else {
         Err(format!(
             "unsupported length unit {} m",
-            ledare_literals::float(simulation.length_unit_m)
+            ledare_literals::float(cards.length_unit_m)
         ))
     }
 }
@@ -295,7 +295,7 @@ pub fn spice_name(device: &Device, pdk: Option<&Process>) -> Result<String, Stri
         Kind::Mosfet => {
             let pdk = pdk.ok_or_else(|| format!("device {} needs a PDK", device.name))?;
             let subcircuit =
-                pdk.simulation.mosfet_form.as_known() == Some(simulation::MosfetForm::SUBCIRCUIT);
+                pdk.cards.mosfet_form.as_known() == Some(card_format::MosfetForm::SUBCIRCUIT);
             if subcircuit { "X" } else { spice_prefix(kind) }
         }
         Kind::PdkDiode => {
@@ -331,13 +331,13 @@ pub fn mosfet_line(
     one_finger: bool,
     scale: f64,
 ) -> Result<String, String> {
-    let simulation = &pdk.simulation;
+    let cards = &pdk.cards;
     let finger_width = i128::from(m.finger_width_nm);
     let m_fingers = i128::from(m.fingers);
     let m_mult = i128::from(m.multiplier);
     let (width, fingers, multiplier, share) = if one_finger {
         (finger_width, 1, 1, m_fingers * m_mult)
-    } else if simulation.fingers_as_devices {
+    } else if cards.fingers_as_devices {
         let total = m_fingers * m_mult;
         (finger_width, 1, total, total)
     } else {
@@ -354,19 +354,16 @@ pub fn mosfet_line(
     let mut line = format!(
         "{name} {nets} {} w={} l={} nf={fingers} m={count}",
         m.cell,
-        length(width, simulation)?,
-        length(i128::from(m.length_nm), simulation)?,
+        length(width, cards)?,
+        length(i128::from(m.length_nm), cards)?,
     );
     for (terminal, (sd_area, sd_perimeter)) in source_drain(m, &pdk.source_drain)? {
-        let a = area(sd_area, share, simulation)?;
-        let p = length(round_half_to_even_i128(sd_perimeter, share), simulation)?;
+        let a = area(sd_area, share, cards)?;
+        let p = length(round_half_to_even_i128(sd_perimeter, share), cards)?;
         line.push_str(&format!(" a{terminal}={a} p{terminal}={p}"));
     }
-    if !simulation.mosfet_parallel_param.is_empty() {
-        line.push_str(&format!(
-            " {}={multiplier}",
-            simulation.mosfet_parallel_param
-        ));
+    if !cards.mosfet_parallel_param.is_empty() {
+        line.push_str(&format!(" {}={multiplier}", cards.mosfet_parallel_param));
     }
     Ok(line)
 }
@@ -448,20 +445,20 @@ fn passive_line(
     length_nm: i64,
     multiplier: i32,
     spice: &SpiceGeometry,
-    simulation: &Simulation,
+    cards: &CardFormat,
 ) -> Result<String, String> {
     let mut line = format!("{name} {nets} {cell}");
     if !spice.width.is_empty() {
         line.push_str(&format!(
             " {}={}",
             spice.width,
-            length(i128::from(width_nm), simulation)?
+            length(i128::from(width_nm), cards)?
         ));
     }
     line.push_str(&format!(
         " {}={}",
         spice.length,
-        length(i128::from(length_nm), simulation)?
+        length(i128::from(length_nm), cards)?
     ));
     line.push_str(&format!(" m={multiplier}"));
     if !spice.parallel.is_empty() {
@@ -518,7 +515,7 @@ pub fn device_line(
                 r.length_nm,
                 r.multiplier,
                 spice,
-                &pdk.simulation,
+                &pdk.cards,
             )
         }
         Kind::PdkCapacitor => {
@@ -540,7 +537,7 @@ pub fn device_line(
                 c.length_nm,
                 c.multiplier,
                 spice,
-                &pdk.simulation,
+                &pdk.cards,
             )
         }
         Kind::PdkDiode => {
@@ -555,9 +552,9 @@ pub fn device_line(
                 "{name} {nets} {} {}={} {}={}",
                 diode.cell,
                 spice.area,
-                area(area_nm2, 1, &pdk.simulation)?,
+                area(area_nm2, 1, &pdk.cards)?,
                 spice.perimeter,
-                length(perim_nm, &pdk.simulation)?,
+                length(perim_nm, &pdk.cards)?,
             ))
         }
         Kind::IdealResistor => {

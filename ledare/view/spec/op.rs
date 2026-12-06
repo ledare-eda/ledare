@@ -292,7 +292,7 @@ pub fn snapshot(simulated: &Simulated, session: &Session, dut: &str) -> Option<p
     }
     let point = match session.plot(&outputs.capture) {
         Ok(Some(Opened::Plot(plot))) => values_by_label(&plot),
-        Ok(Some(Opened::Empty)) => Err("its file holds no plot".to_string()),
+        Ok(Some(Opened::Empty)) => Err("0 plots, where an operating point is one".to_string()),
         Ok(None) => Err("its file is missing".to_string()),
         Err(why) => Err(why.to_string()),
     };
@@ -366,7 +366,7 @@ pub fn snapshot(simulated: &Simulated, session: &Session, dut: &str) -> Option<p
     if let Some(file) = outputs.noise_totals.iter().find(|file| !file.is_empty()) {
         let totals = match session.plot(file) {
             Ok(Some(Opened::Plot(plot))) => noise_totals(&plot, &listing.devices),
-            Ok(Some(Opened::Empty)) => Err(format!("{file} holds no plot")),
+            Ok(Some(Opened::Empty)) => Err("0 plots, where the totals are one".to_string()),
             Ok(None) => Err(format!("no {file}")),
             Err(why) => Err(why.to_string()),
         };
@@ -439,8 +439,8 @@ fn device_point(part: &str, listed: &[&Device]) -> proto::DevicePoint {
             - pieces.iter().map(|p| p.1).fold(f64::INFINITY, f64::min);
     } else {
         // Of one card, the current of its pieces, which a PDK's cell puts in
-        // series (sky130A's resistor's two): a behavioural source's `i`, a
-        // diode's `id`. Of several cards, as after layout, none: they may be
+        // series (a poly resistor's two heads, as one PDK builds it): a
+        // behavioural source's `i`, a diode's `id`. Of several cards, as after layout, none: they may be
         // in series or in parallel.
         let cards: BTreeSet<&[String]> = listed.iter().map(|d| d.card.as_slice()).collect();
         let current = listed
@@ -980,7 +980,6 @@ pub fn json(points: &proto::OperatingPoints, out: &mut String) {
     out.push_str(&format!("}},\"note\":{}}}", js(&points.note)));
 }
 
-// Left out of the build until step 6's readers read each stage's index, which rewrites it.
-#[cfg(any())]
+#[cfg(test)]
 #[path = "op_tests.rs"]
 mod tests;

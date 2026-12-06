@@ -538,10 +538,9 @@ C2 y vss 1.2e-05f
 #[test]
 fn the_netlist_as_the_readings_record_it() {
     let pdk = pdk("gf180mcuD");
-    let simulation = crate::symmetry_testing::config(&pdk.descriptor.name);
+    let cards = crate::symmetry_testing::cards(&pdk.descriptor.name);
     let vocabulary =
-        magic_netlist::vocabulary(Some((&pdk.descriptor, &simulation.mosfet_parameters[..])))
-            .unwrap();
+        magic_netlist::vocabulary(Some((&pdk.descriptor, &cards.mosfet_parameters[..]))).unwrap();
     let message = extraction_testing::extraction(EXTRACTED, &vocabulary, None).unwrap();
     let found = netlist_part(&extraction_cards::spice(&message).unwrap());
     assert_eq!(found.subckt, "dut");
@@ -893,9 +892,6 @@ fn the_terminal_stages_sessions_are_read_first() {
     );
     assert_eq!(
         words(&found.err().unwrap()),
-        (
-            "ValueError",
-            "missing simulation result k0_0"
-        )
+        ("ValueError", "missing simulation result k0_0")
     );
 }

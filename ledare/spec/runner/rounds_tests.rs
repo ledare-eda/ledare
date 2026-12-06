@@ -15,7 +15,6 @@ use circuit_rust_proto::ledare::{
     Connection, Device, Instance, Module, Netlist, Package, Port, SourceValue, VoltageSource,
     device, module, port,
 };
-use pdk_rust_proto::ledare::Pdk;
 use preparation_rust_proto::ledare::spec::{Preparation, WorkflowState};
 use spec_format::{FileDescriptorSet, MeasurementType};
 use stages_testing::{Plot, Pool, Session};
@@ -39,14 +38,6 @@ fn kind(name: &str, search: bool) -> MeasurementType {
 
 fn types() -> Vec<MeasurementType> {
     vec![kind("probe", false), kind("scan", true)]
-}
-
-/// The PDK of the first round's calls, by its name alone.
-fn pdk() -> Pdk {
-    Pdk {
-        name: "test".to_string(),
-        ..Default::default()
-    }
 }
 
 /// A minimal valid testbench fixture with net `vdd`, ground `gnd` and voltage
@@ -124,10 +115,7 @@ fn first_with(fixture: &dyn Fn() -> compile::Fixture) -> First {
     };
     let build = |entries: Vec<(protocol::Request, protocol::CompileCall)>| {
         let mut requests = protocol::Requests::default();
-        let mut inputs = protocol::CompileInputs {
-            pdk: MessageField::some(pdk()),
-            ..Default::default()
-        };
+        let mut inputs = protocol::CompileInputs::default();
         for (req, compile_call) in entries {
             if !inputs.fixtures.contains_key(&req.fixture) {
                 let fixture = fixture();
@@ -502,9 +490,7 @@ fn each_call_is_extracted_or_refused_with_why() {
     assert_eq!(refused.responses[0].id, "t/1/a/0");
     assert_eq!(
         refused.responses[0].outcome,
-        Some(Outcome::Error(
-            "missing simulation result k0_3".to_string()
-        ))
+        Some(Outcome::Error("missing simulation result k0_3".to_string()))
     );
     let answered = protocol::Responses {
         responses: vec![protocol::Response {

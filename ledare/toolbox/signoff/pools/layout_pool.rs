@@ -409,10 +409,7 @@ pub fn place_no_pdk_passive(simulations: &[Simulation]) -> bool {
 pub fn held_to_pdk(condition: &Condition, facts: &SimulatorFacts) -> bool {
     facts.corners.iter().any(|corner| {
         corner.name == condition.corner
-            && corner
-                .passive_corners
-                .iter()
-                .any(|passive| *passive == condition.passive_corner)
+            && corner.passive_corners.contains(&condition.passive_corner)
     })
 }
 

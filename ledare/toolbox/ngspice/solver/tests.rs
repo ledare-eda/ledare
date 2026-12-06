@@ -2030,7 +2030,7 @@ fn a_refused_deck_is_refused_before_ngspice_runs_publishing_nothing() {
     let files = files_in(&session, &["one.arrow"]);
     assert_eq!(
         executed(&deck_request(deck, &[]), &directory, &solver, &files).unwrap_err(),
-        Error::Failed(refusal("the deck's control section", "stop after 500").unwrap())
+        Error::Usage(refusal("the deck's control section", "stop after 500").unwrap())
     );
     assert!(!directory.join("ran").exists());
     assert_eq!(listed(&session), Vec::<String>::new());

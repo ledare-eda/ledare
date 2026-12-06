@@ -24,7 +24,6 @@ load("//ledare/toolbox/extraction:defs.bzl", "magic_extraction")
 load("//ledare/toolbox/fill:defs.bzl", "pdk_fill")
 load("//ledare/toolbox/lvs:defs.bzl", "netgen_lvs")
 load("//ledare/toolbox/ngspice:defs.bzl", "ngspice_simulator")
-load("//ledare/toolbox/ngspice/config:config.bzl", "ngspice_config")
 load("//ledare/toolbox/ngspice/models:model_bins.bzl", "pdk_model_bins")
 load("//ledare/toolbox/ngspice/models:models.bzl", "pdk_models")
 load(
@@ -122,16 +121,18 @@ binary_proto(
     proto = "//ledare/toolbox/spice:card_format_proto",
 )
 
-# The ngspice simulator's configuration (ledare/pdk/simulation.proto), which
-# the descriptor held until step 4 of proposals/pdk_packages.md, so that an
-# edit of it reruns no layout drawing (decisions/pdks_and_tools.md,
-# "`Simulation` is a file of its own, ..."), compiled and filled from the
-# cards' facts, which it states none of.
-ngspice_config(
+# The ngspice simulator's own configuration
+# (ledare/toolbox/ngspice/simulation.proto), which the descriptor held until
+# step 4 of proposals/pdk_packages.md, so that an edit of it reruns no layout
+# drawing, and which states none of the cards' facts, the compile program
+# reading them beside it (decisions/pdks_and_tools.md, "`Simulation` is the
+# ngspice simulator's own format").
+binary_proto(
     name = "gf180mcuD_simulation_binpb",
     src = "gf180mcuD_simulation.txtpb",
     out = "gf180mcuD_simulation.binpb",
-    spice_card_format = ":gf180mcuD_spice_card_format_binpb",
+    message = "ledare.toolbox.ngspice.Simulation",
+    proto = "//ledare/toolbox/ngspice:simulation_proto",
 )
 
 binary_proto(
@@ -325,6 +326,7 @@ _SIGNOFF_ESTIMATE_TARGETS = [
         models = "@gf180mcu//:gf180mcuD_simulation",
         root = "@gf180mcu//:PDK_ROOT",
         simulation = ":gf180mcuD_simulation_binpb",
+        spice_card_format = ":gf180mcuD_spice_card_format_binpb",
         stress = [
             ":gf180mcuD_" + name + "_coefficients.binpb"
             for name in _STRESS_ESTIMATES
@@ -343,6 +345,7 @@ pdk_model_bins(
     descriptor = ":gf180mcuD_descriptor_binpb",
     models = ":gf180mcuD_models",
     simulation = ":gf180mcuD_simulation_binpb",
+    spice_card_format = ":gf180mcuD_spice_card_format_binpb",
 )
 
 ngspice_simulator(
@@ -1058,6 +1061,9 @@ py_library(
     data = [
         ":gf180mcuD_mismatch_models",
         ":gf180mcuD_models",
+        # Its simulator's files and programs, which a test that simulates in
+        # process runs (ledare/sim/kernel.py).
+        ":ngspice",
     ],
     deps = [
         ":gf180mcuD_fill",

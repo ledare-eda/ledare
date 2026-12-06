@@ -464,7 +464,7 @@ type's description; the type plans the simulations and reads their results, its
 figures quantities of the dimensions that its result message states
 ([measurement_types.md](measurement_types.md)). A type's plan may give several
 independent simulations, and a search its stages, each from the last's results,
-with its state a message of its own; the check's pool plans, merges and
+with its state a message of its own; the check's pool plans, compiles and
 simulates them ([Declared simulations](simulations.md)).
 
 In a simulation, `Op(sources={"VIN": voltage})` changes named top-level sources
@@ -508,11 +508,11 @@ its bench's instances through them, give reusable examples:
   transfer: give each point its own testbench at the sample's condition, with
   the DUT at one path of instances in each, as the DAC's transfer does each
   code. Each device's values in a sample depend on its seed and identity, its
-  path, alone. Merging simulates the points of a seed on one reading of the
-  circuit where they are operating points or AC analyses whose testbenches
-  differ only in their own sources' DC values; any other point takes a session
-  of its own each chunk of seeds. Verify that a different seed changes the
-  result. Independent arrays at each code measure a different quantity.
+  path, alone. The compile program simulates the points of a seed on one reading
+  of the circuit where they are operating points or AC analyses whose
+  testbenches differ only in their own sources' DC values; any other point takes
+  a session of its own each chunk of seeds. Verify that a different seed changes
+  the result. Independent arrays at each code measure a different quantity.
 
 ## Spec
 

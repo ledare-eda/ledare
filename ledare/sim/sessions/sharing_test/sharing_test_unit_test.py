@@ -173,6 +173,30 @@ class SharingTestUnitTest(unittest.TestCase):
                 assert_reuse=True,
             )
 
+    def test_an_edit_of_one_sets_models_reruns_its_sessions_alone(self) -> None:
+        before = _listing()
+        rerun = _listing(nonce_first_dealt="n5", dealt_models="edited_models.txt")
+        self.assertEqual(
+            sharing_test.check_edit(before, rerun, "mismatch"),
+            "an edit of the mismatch models reran its 1 session(s) and kept the other 4",
+        )
+        # An edit whose set's session kept its nonce, or that reran another
+        # set's, fails.
+        with self.assertRaisesRegex(AssertionError, "didn't run again"):
+            sharing_test.check_edit(
+                before, _listing(dealt_models="edited_models.txt"), "mismatch"
+            )
+        with self.assertRaisesRegex(AssertionError, "after another set's models"):
+            sharing_test.check_edit(
+                before,
+                _listing(
+                    nonce_first_x="n9",
+                    nonce_first_dealt="n5",
+                    dealt_models="edited_models.txt",
+                ),
+                "mismatch",
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -5,24 +5,17 @@ load("//LICENSES:lint.bzl", "license_check")
 
 package(default_package_metadata = ["//LICENSES:gpl_3_0_only"])
 
-# Stand-ins for solver stages that fail, in a package of no variant's, whose
-# labels name none, which the sweeps' reports of ../fixture wait on:
-# `stage`, which two variants' spec reports before layout share, and
-# `post_stage`, which a spec report after layout waits on, beside one before
-# layout that waits on `stage`.
-[
-    genrule(
-        name = name,
-        testonly = True,
-        outs = [name + ".txtpb"],
-        cmd = "echo '%s' >&2; exit 1" % words,
-        tags = ["manual"],
-        visibility = ["//framework_tests/private/sweeps/attribution:__subpackages__"],
-    )
-    for name, words in [
-        ("stage", "ngspice stopped: a stand-in for a solver stage that two variants share"),
-        ("post_stage", "ngspice stopped: a stand-in for a solver stage after layout"),
-    ]
-]
+# A stand-in for a solver stage after layout that fails, in a package of no
+# variant's, whose label names none, which a spec report after layout of
+# ../fixture waits on (`post_stage`). The stages before layout that fail are
+# real pools of the fixture's (`unsolvable_cell`, `uncompilable_cell`).
+genrule(
+    name = "post_stage",
+    testonly = True,
+    outs = ["post_stage.txtpb"],
+    cmd = "echo 'ngspice stopped: a stand-in for a solver stage after layout' >&2; exit 1",
+    tags = ["manual"],
+    visibility = ["//framework_tests/private/sweeps/attribution:__subpackages__"],
+)
 
 license_check(name = "license_query")

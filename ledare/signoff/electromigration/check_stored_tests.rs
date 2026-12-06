@@ -155,7 +155,12 @@ pub(crate) fn measured_of(
     let readings = PoolReadings::default();
     // SAFETY: the test's own directory, which nothing else writes while it
     // reads it.
-    let plots = unsafe { Plots::new(vec![("ordinary".to_string(), directory.to_path_buf())], Vec::new()) };
+    let plots = unsafe {
+        Plots::new(
+            vec![("ordinary".to_string(), directory.to_path_buf())],
+            Vec::new(),
+        )
+    };
     let check = Check {
         tree: &fixture.tree,
         package: &fixture.package,

@@ -1,14 +1,13 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-# proto-file: ledare/pdk/simulation.proto
-# proto-message: ledare.Simulation
+# proto-file: ledare/toolbox/ngspice/simulation.proto
+# proto-message: ledare.toolbox.ngspice.Simulation
 #
 # A configuration of each kind of fact, as a PDK's package writes one, which
 # `ngspice_simulator_facts` takes as a textproto and as its compiled binary
 # (`facts_rule_test`).
 
-length_unit_m: 1e-6
 monte_carlo_session: 8
 corners {
   name: "ff"

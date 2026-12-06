@@ -38,9 +38,9 @@ from ledare.layout import child_cells, places
 from ledare.layout.child_cells import Drawer
 from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick import diagram
-from ledare.pdk import simulation as simulation_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.schematic.schematic import Netlist, ground
+from ledare.toolbox.ngspice import simulation as simulation_lib
 from ledare.toolbox.ngspice.compile import netlister_testing
 
 BUFFER = block_lib.load("//blocks/buffer:buffer")

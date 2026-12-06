@@ -16,11 +16,13 @@ from decimal import Decimal
 from pathlib import Path
 from typing import NamedTuple
 
-from ledare.pdk import model_bins, model_bins_pb2, pdk_pb2, simulation_pb2
+from ledare.pdk import model_bins, model_bins_pb2, pdk_pb2
+from ledare.toolbox.ngspice import simulation_pb2
 from ledare.toolbox.ngspice.models import model_bins_extraction
 from ledare.toolbox.ngspice.models.model_bins_extraction import BinsError
 from ledare.toolbox.ngspice.models.model_cards import CardError
 from ledare.toolbox.ngspice.models.models import copy
+from ledare.toolbox.spice import card_format_pb2
 
 # A library of two corners, as SKY130's: each section includes a corner's
 # file, which includes the cells' models, whose subcircuit holds its bins.
@@ -82,10 +84,12 @@ _LIBRARY_FILE = f"{_VARIANT}/libs.tech/ngspice/library.spice"
 
 
 class _Described(NamedTuple):
-    """A test's PDK: its descriptor and its simulator's configuration."""
+    """A test's PDK: its descriptor, its simulator's configuration and its
+    cards' facts."""
 
     pdk: pdk_pb2.Pdk
     simulation: simulation_pb2.Simulation
+    cards: card_format_pb2.CardFormat
 
 
 def _descriptor(
@@ -98,13 +102,16 @@ def _descriptor(
     with sizes in `unit` metres, each finger written as a device; with
     `behaviour`, ngspice's compatibility, as its `ngbehavior` names it,
     instead."""
-    descriptor = _Described(pdk_pb2.Pdk(name="test"), simulation_pb2.Simulation())
+    descriptor = _Described(
+        pdk_pb2.Pdk(name="test"),
+        simulation_pb2.Simulation(),
+        card_format_pb2.CardFormat(length_unit_m=unit),
+    )
     core = descriptor.pdk.device_classes.add(name="core")
     core.nmos.cell = "nfet"
     core.pmos.cell = "pfet"
-    descriptor.simulation.length_unit_m = unit
     if behaviour is None:
-        descriptor.simulation.fingers_as_devices = True
+        descriptor.cards.fingers_as_devices = True
     else:
         descriptor.simulation.spiceinit.append(f"set ngbehavior={behaviour}")
     for name in corners:
@@ -157,7 +164,7 @@ class ExtractTest(unittest.TestCase):
     ) -> model_bins_pb2.ModelBins:
         found = descriptor or _descriptor()
         return model_bins_extraction.extract(
-            found.pdk, found.simulation, self.root.copied()
+            found.pdk, found.simulation, found.cards, self.root.copied()
         )
 
     def _refused(self, descriptor: _Described | None = None) -> str:
@@ -471,7 +478,10 @@ class ExtractTest(unittest.TestCase):
                 nfet.write_text(text + _NFET)
                 with self.assertRaises(BinsError) as raised:
                     model_bins_extraction.extract(
-                        _descriptor().pdk, _descriptor().simulation, output
+                        _descriptor().pdk,
+                        _descriptor().simulation,
+                        _descriptor().cards,
+                        output,
                     )
                 self.assertTrue(
                     str(raised.exception).startswith(
@@ -532,12 +542,15 @@ class ExtractTest(unittest.TestCase):
         descriptor.write_bytes(_descriptor().pdk.SerializeToString())
         simulation = self.root.path / "test_simulation.binpb"
         simulation.write_bytes(_descriptor().simulation.SerializeToString())
+        cards = self.root.path / "test_spice_card_format.binpb"
+        cards.write_bytes(_descriptor().cards.SerializeToString())
         output = self.root.path / "bins.binpb"
         self.assertEqual(
             model_bins_extraction.main(
                 [
                     f"--descriptor={descriptor}",
                     f"--simulation={simulation}",
+                    f"--spice-card-format={cards}",
                     f"--models={self.root.copied()}",
                     f"--output={output}",
                 ]
@@ -553,6 +566,8 @@ class ExtractTest(unittest.TestCase):
         descriptor.write_bytes(_descriptor(("ss",)).pdk.SerializeToString())
         simulation = self.root.path / "test_simulation.binpb"
         simulation.write_bytes(_descriptor(("ss",)).simulation.SerializeToString())
+        cards = self.root.path / "test_spice_card_format.binpb"
+        cards.write_bytes(_descriptor(("ss",)).cards.SerializeToString())
         output = self.root.path / "bins.binpb"
         error = io.StringIO()
         with contextlib.redirect_stderr(error):
@@ -560,6 +575,7 @@ class ExtractTest(unittest.TestCase):
                 [
                     f"--descriptor={descriptor}",
                     f"--simulation={simulation}",
+                    f"--spice-card-format={cards}",
                     f"--models={self.root.copied()}",
                     f"--output={output}",
                 ]

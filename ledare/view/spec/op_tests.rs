@@ -1,304 +1,896 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Tests of the operating point's join to the schematic, on a session's
-//! real outputs, the OTA's noise fixture before layout
-//! (ledare/sim/testdata/ota_noise_0_*), and on hand-made ones of both
-//! stages.
+//! Tests of the operating point's join to the schematic: of a capture's
+//! plot and its listing's devices, as a session's result and its stage's
+//! index hold them, by the simulation's bindings (stages_testing.rs's
+//! pools); and of the summary's words and the page's data.
 
-use std::collections::BTreeMap;
-use std::os::unix::fs::PermissionsExt;
+use std::collections::BTreeSet;
 
+use index_rust_proto::ledare::sim::{Bindings, Bound};
+use preparation_rust_proto::ledare::spec::{PreparedInvocation, Simulated as Placed};
+use result_rust_proto::ledare::sim::{Device, DeviceValue, Devices};
 use spec_runner::{compile, protocol};
+use stages_testing::{Plot, Session, bound};
 
 use super::*;
 
-// The session's outputs of ledare/sim's testdata, by their paths from the
-// test's build (BUILD.bazel), as the crate's sources are copied with its
-// bundled script.
-const SHOW: &[u8] = include_bytes!(env!("OP_POINT_SHOW"));
-const OP: &[u8] = include_bytes!(env!("OP_POINT_OP"));
-const NOISE: &[u8] = include_bytes!(env!("OP_POINT_NOISE"));
-
-/// The join of SKY130's cards, every device's and instance's `x<part>`
-/// (its MOSFETs, resistors and diodes being subcircuits), of no net list.
-fn sky130(parts: &[&str]) -> Join {
-    let cards: Vec<(String, &str)> = parts.iter().map(|p| (format!("x{p}"), *p)).collect();
-    Join::schematic(cards.iter().map(|(c, p)| (c.as_str(), *p)), [])
+/// A listed device of the card `card`, its piece `piece`, of
+/// `device_class` and `kind`, of `values`, each its quantity and value.
+fn listed(
+    card: &[&str],
+    piece: &str,
+    device_class: &str,
+    kind: &str,
+    values: &[(&str, f64)],
+) -> Device {
+    Device {
+        card: card.iter().map(|part| part.to_string()).collect(),
+        piece: piece.to_string(),
+        device_class: device_class.to_string(),
+        kind: kind.to_string(),
+        values: values
+            .iter()
+            .map(|(quantity, value)| DeviceValue {
+                quantity: quantity.to_string(),
+                value: Some(*value),
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    }
 }
 
-/// A plot of the raw format of one point, its real vectors `values`.
-fn raw(plot: &str, values: &[(&str, f64)]) -> Vec<u8> {
-    let mut out = format!(
-        "Title: * a test\nPlotname: {plot}\nFlags: real\nNo. Variables: {}\nNo. Points: 1\nVariables:\n",
-        values.len()
+/// A MOSFET's piece listed of the card `card`, its piece `piece`, its
+/// drain current, its V_DS and its V_DS,sat.
+fn mosfet_piece(card: &[&str], piece: &str, id: f64, vds: f64, vdsat: f64) -> Device {
+    listed(
+        card,
+        piece,
+        "mosfet",
+        "BSIM4",
+        &[
+            ("id", id),
+            ("vgs", 0.7),
+            ("vds", vds),
+            ("vdsat", vdsat),
+            ("vth", 0.5),
+            ("gm", 1e-4),
+            ("gds", 1e-6),
+        ],
+    )
+}
+
+/// The bindings of a fixture whose block under test is its element `DUT`:
+/// the testbench's nets `nets`, the nets inside the DUT's instance
+/// `inside`, each its path inside it, the testbench's voltage sources
+/// `sources`, and the cards `parts`, each its path and the schematic
+/// device's names, the DUT's first.
+fn bindings(
+    nets: &[&str],
+    inside: &[&[&str]],
+    sources: &[&str],
+    parts: &[(&[&str], &[&str])],
+) -> Bindings {
+    let within = |path: &[&str]| -> Vec<String> {
+        std::iter::once("DUT")
+            .chain(path.iter().copied())
+            .map(str::to_string)
+            .collect()
+    };
+    Bindings {
+        nets: nets.iter().map(|net| bound(&[net], &[net])).collect(),
+        part_nets: inside
+            .iter()
+            .map(|path| {
+                let path = within(path);
+                let path: Vec<&str> = path.iter().map(String::as_str).collect();
+                bound(&path, &path)
+            })
+            .collect(),
+        sources: sources
+            .iter()
+            .map(|source| bound(&[source], &[source]))
+            .collect(),
+        parts: parts
+            .iter()
+            .map(|(card, name)| Bound {
+                name: name.iter().map(|part| part.to_string()).collect(),
+                path: card.iter().map(|part| part.to_string()).collect(),
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    }
+}
+
+/// A capture's plot of `vectors`, each its label and its one value.
+fn capture(vectors: &[(&str, f64)]) -> Plot {
+    let given: Vec<(&str, Vec<f64>)> = vectors.iter().map(|(l, v)| (*l, vec![*v])).collect();
+    let named: Vec<(&str, &[f64])> = given.iter().map(|(l, v)| (*l, v.as_slice())).collect();
+    Plot::real("op", &named)
+}
+
+/// A directory of the test's own named `name`, made anew.
+fn directory(name: &str) -> std::path::PathBuf {
+    let found = std::env::var("TEST_TMPDIR")
+        .map_or_else(|_| std::env::temp_dir(), std::path::PathBuf::from)
+        .join(name);
+    let _ = std::fs::remove_dir_all(&found);
+    found
+}
+
+/// The operating points of one call, `t/0/m/0`, of a simulation of
+/// `analyses`, bound by `bindings`, in `session`, in a pool of the test's
+/// own directory `name`, as the view reads them.
+fn points_of(
+    name: &str,
+    analyses: &[compile::analysis::Kind],
+    bindings: Bindings,
+    session: Session,
+) -> proto::OperatingPoints {
+    points_altered(name, analyses, bindings, session, &|_| {})
+}
+
+/// As [`points_of`], after `alter` changes the session's files in its
+/// directory, which it is given.
+fn points_altered(
+    name: &str,
+    analyses: &[compile::analysis::Kind],
+    bindings: Bindings,
+    session: Session,
+    alter: &dyn Fn(&std::path::Path),
+) -> proto::OperatingPoints {
+    let root = directory(name);
+    let mut stages = stages_testing::Pool::new(&root);
+    stages.stage(
+        stages_testing::simulations(&[(
+            "t/0/m/0",
+            compile::Fixture::default(),
+            stages_testing::simulation(analyses, &[]),
+        )]),
+        vec![session],
     );
-    for (i, (name, _)) in values.iter().enumerate() {
-        out.push_str(&format!("\t{i}\t{name}\tvoltage\n"));
-    }
-    out.push_str("Binary:\n");
-    let mut bytes = out.into_bytes();
-    for (_, value) in values {
-        bytes.extend_from_slice(&value.to_le_bytes());
-    }
-    bytes
-}
-
-fn outputs(files: &[(&str, Vec<u8>)]) -> SessionFiles {
-    static COUNT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-    let base: std::path::PathBuf =
-        std::env::var("TEST_TMPDIR").map_or_else(|_| std::env::temp_dir(), Into::into);
-    let directory = base.join(format!(
-        "op_tests_{}_{}",
-        std::process::id(),
-        COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
-    ));
-    let given: Vec<(&str, &[u8])> = files
-        .iter()
-        .map(|(name, bytes)| (*name, bytes.as_slice()))
-        .collect();
-    session_testing::write_session(&directory, "d", &given);
+    alter(&stages.directory("ordinary", 0).join("s0_0"));
+    stages.compiled_mut()[0].bindings[0] = bindings;
+    let (compiled, simulations, results) = stages.files();
+    let plan = Preparation {
+        invocations: vec![PreparedInvocation {
+            id: "t/0/m/0".to_string(),
+            stages: 1,
+            history: vec![Placed {
+                stage: 0,
+                simulations: vec![0],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let pool = Pool {
+        plan: buffa::Message::encode_to_vec(&plan),
+        compiled,
+        simulations,
+        results,
+        compile_inputs: Vec::new(),
+    };
+    let call = Call {
+        test: "t".into(),
+        condition: 0,
+        measure: "m".into(),
+        index: 0,
+    };
     // SAFETY: the test's own directories, which nothing else writes while it reads them.
-    unsafe { SessionFiles::open(&directory, "d") }.expect("a session's files")
+    unsafe { read(&pool, &[call], &BTreeSet::new(), usize::MAX, &|_| None) }
 }
 
-/// A listing block of MOSFETs, each `(name, id, vds, vdsat)`.
-fn mosfets(devices: &[(&str, f64, f64, f64)]) -> String {
-    let row = |name: &str, values: Vec<String>| format!("{name} {}\n", values.join(" "));
-    let names: Vec<String> = devices.iter().map(|d| d.0.to_string()).collect();
-    let mut out = String::from(" BSIM4v5: Berkeley Short Channel IGFET Model-4\n");
-    out.push_str(&row("device", names.clone()));
-    out.push_str(&row(
-        "model",
-        names.iter().map(|_| "nfet.1".to_string()).collect(),
-    ));
-    out.push_str(&row(
-        "id",
-        devices.iter().map(|d| d.1.to_string()).collect(),
-    ));
-    out.push_str(&row(
-        "vgs",
-        devices.iter().map(|_| "0.7".to_string()).collect(),
-    ));
-    out.push_str(&row(
-        "vds",
-        devices.iter().map(|d| d.2.to_string()).collect(),
-    ));
-    out.push_str(&row(
-        "vdsat",
-        devices.iter().map(|d| d.3.to_string()).collect(),
-    ));
-    out.push_str(&row(
-        "vth",
-        devices.iter().map(|_| "0.5".to_string()).collect(),
-    ));
-    out.push_str(&row(
-        "gm",
-        devices.iter().map(|_| "1e-4".to_string()).collect(),
-    ));
-    out.push_str(&row(
-        "gds",
-        devices.iter().map(|_| "1e-6".to_string()).collect(),
-    ));
-    out.push('\n');
-    out
+/// The one snapshot of `points`, its call's.
+fn only(points: &proto::OperatingPoints) -> &proto::Snapshot {
+    assert_eq!(points.calls.len(), 1, "{points:?}");
+    let at = usize::try_from(points.calls[0].snapshot).expect("a snapshot");
+    &points.snapshots[at]
 }
 
+/// A session of an operating point, its capture's plot `plot` and its
+/// listing's devices `devices`, which solved where `solved`.
+fn captured(plot: Plot, devices: Vec<Device>, solved: bool) -> Session {
+    Session {
+        capture: Some(plot),
+        devices: vec![Devices {
+            name: "0_devices".to_string(),
+            solved,
+            devices,
+            ..Default::default()
+        }],
+        ..Session::of(vec![capture(&[("v(out)", 0.0)])])
+    }
+}
+
+#[test]
+fn a_capture_joins_its_nets_sources_and_devices_by_the_simulations_bindings() {
+    // The testbench's own net `out` and the DUT's `tail`, by the page's keys;
+    // its source `VDD`; the DUT's `M1`, its card's piece, and a card of the
+    // DUT that no binding names, unjoined; the testbench's own resistor,
+    // outside the DUT, none.
+    let points = points_of(
+        "op_joined",
+        &[stages_testing::op()],
+        bindings(
+            &["out"],
+            &[&["tail"]],
+            &["VDD"],
+            &[(&["DUT", "M1"], &["DUT", "M1"])],
+        ),
+        captured(
+            capture(&[
+                ("v(out)", 0.9),
+                ("v(DUT.tail)", 0.3),
+                ("i(VDD)", -1e-3),
+                ("v(elsewhere)", 7.0),
+            ]),
+            vec![
+                mosfet_piece(&["DUT", "M1"], "m0", 1e-5, 0.4, 0.1),
+                listed(&["DUT", "R9"], "", "resistor", "R", &[("i", 1e-6)]),
+                listed(&["RL"], "", "resistor", "R", &[("i", 2e-6)]),
+            ],
+            true,
+        ),
+    );
+    let snap = only(&points);
+    assert_eq!(snap.error, "");
+    assert_eq!(
+        (snap.nets.as_slice(), snap.volts.as_slice()),
+        (
+            ["out".to_string(), "xdut.tail".to_string()].as_slice(),
+            [0.9, 0.3].as_slice()
+        )
+    );
+    assert_eq!(
+        (snap.sources.as_slice(), snap.amps.as_slice()),
+        (["vvdd".to_string()].as_slice(), [-1e-3].as_slice())
+    );
+    assert_eq!(snap.unjoined, ["DUT.R9"]);
+    let [m1] = snap.devices.as_slice() else {
+        panic!("one device: {:?}", snap.devices)
+    };
+    assert_eq!((m1.part.as_str(), m1.mosfet, m1.pieces), ("M1", true, 1));
+    assert_eq!((m1.id, m1.vds, m1.vdsat), (1e-5, 0.4, 0.1));
+}
+
+#[test]
+fn a_devices_fingers_sum_their_currents_and_show_the_least_margin_as_they_conduct() {
+    assert_eq!(as_conducting(0.5, -0.2), (0.7, 0.2));
+    assert_eq!(as_conducting(0.5, 0.2), (0.5, 0.2));
+    // Two fingers of `M1`, the second listed turned round: its currents
+    // summed, its margin and its spread of the fingers as they conduct.
+    let points = points_of(
+        "op_fingers",
+        &[stages_testing::op()],
+        bindings(
+            &[],
+            &[],
+            &[],
+            &[
+                (&["DUT", "M1_0"], &["DUT", "M1"]),
+                (&["DUT", "M1_1"], &["DUT", "M1"]),
+            ],
+        ),
+        captured(
+            capture(&[("v(out)", 0.9)]),
+            vec![
+                mosfet_piece(&["DUT", "M1_0"], "", 1e-5, 0.3, 0.1),
+                mosfet_piece(&["DUT", "M1_1"], "", 2e-5, -0.3, 0.1),
+            ],
+            true,
+        ),
+    );
+    let m1 = &only(&points).devices[0];
+    assert_eq!((m1.pieces, m1.vds), (2, 0.3));
+    assert!((m1.id - 3e-5).abs() < 1e-18, "{}", m1.id);
+    assert!(m1.vds_spread.abs() < 1e-12);
+}
+
+#[test]
+fn a_resistors_current_is_its_one_cards_and_unknown_of_several() {
+    let points = points_of(
+        "op_resistors",
+        &[stages_testing::op()],
+        bindings(
+            &[],
+            &[],
+            &[],
+            &[
+                (&["DUT", "R1"], &["DUT", "R1"]),
+                (&["DUT", "R2_a"], &["DUT", "R2"]),
+                (&["DUT", "R2_b"], &["DUT", "R2"]),
+            ],
+        ),
+        captured(
+            capture(&[("v(out)", 0.9)]),
+            vec![
+                // A PDK cell's two pieces in series, of one card.
+                listed(&["DUT", "R1"], "rend", "resistor", "B", &[("i", 1e-6)]),
+                listed(&["DUT", "R1"], "rbody", "resistor", "R", &[("i", 1e-6)]),
+                listed(&["DUT", "R2_a"], "", "resistor", "R", &[("i", 2e-6)]),
+                listed(&["DUT", "R2_b"], "", "resistor", "R", &[("i", 3e-6)]),
+            ],
+            true,
+        ),
+    );
+    let snap = only(&points);
+    let device = |part: &str| {
+        snap.devices
+            .iter()
+            .find(|found| found.part == part)
+            .expect("the device")
+    };
+    assert_eq!((device("R1").id, device("R1").no_current), (1e-6, false));
+    assert!(device("R2").no_current);
+}
+
+#[test]
+fn a_switchs_current_is_the_fixtures_by_its_behavioural_sources_name() {
+    // A switch of the testbench's own, the behavioural source `S1` at its
+    // top, of kind ASRC: its current among the fixture's sources.
+    let switch = listed(&["S1"], "", "source", "ASRC", &[("i", 2.5e-4)]);
+    assert_eq!(switch_current(&switch), Some(2.5e-4));
+    let inside = listed(&["DUT", "S1"], "", "source", "ASRC", &[("i", 1.0)]);
+    assert_eq!(switch_current(&inside), None);
+    let points = points_of(
+        "op_switch",
+        &[stages_testing::op()],
+        bindings(&["out"], &[], &["VDD"], &[]),
+        captured(
+            capture(&[("v(out)", 0.9), ("i(VDD)", -1e-3)]),
+            vec![switch],
+            true,
+        ),
+    );
+    let snap = only(&points);
+    assert_eq!(snap.sources, ["vvdd", "bs1"]);
+    assert_eq!(snap.amps, [-1e-3, 2.5e-4]);
+}
+
+#[test]
+fn a_switchs_control_and_a_net_named_all() {
+    // Of the cards of a switch's control, its VCCS and its resistor, which
+    // the netlister writes beside its behavioural source (spice_writer.rs,
+    // `switch_control`), neither is a switch's current; nor is its control's
+    // node a net of the fixture's, as no binding names it. A net named
+    // `all`, which a switch's deck's capture writes with `plainwrite`, is
+    // the fixture's, as one at the same voltage as another is.
+    let control = listed(&["S1", "control"], "", "source", "VCCS", &[("i", 0.0)]);
+    assert_eq!(switch_current(&control), None);
+    let resistor = listed(
+        &["S1", "control"],
+        "",
+        "resistor",
+        "Resistor",
+        &[("i", 0.0)],
+    );
+    assert_eq!(switch_current(&resistor), None);
+    let points = points_of(
+        "op_all",
+        &[stages_testing::op()],
+        bindings(&["all", "out"], &[], &[], &[]),
+        captured(
+            capture(&[("v(all)", 1.0), ("v(out)", 1.0)]),
+            Vec::new(),
+            true,
+        ),
+    );
+    let snap = only(&points);
+    assert_eq!(snap.error, "");
+    assert_eq!(snap.nets, ["all", "out"]);
+}
+
+#[test]
+fn a_failed_solve_and_a_simulation_of_no_capture_are_told_apart() {
+    // A listing that says the capture's solve failed is read before the
+    // plot, whatever the plot is.
+    let failed = points_of(
+        "op_failed",
+        &[stages_testing::op()],
+        Bindings::default(),
+        captured(capture(&[("v(out)", 1.0)]), Vec::new(), false),
+    );
+    assert_eq!(only(&failed).error, "no operating point");
+    assert!(only(&failed).nets.is_empty());
+    let none = points_of(
+        "op_none",
+        &[stages_testing::op()],
+        Bindings::default(),
+        Session::of(vec![capture(&[("v(out)", 1.0)])]),
+    );
+    assert_eq!(none.calls[0].snapshot, -1);
+    assert_eq!(
+        none.calls[0].error,
+        "its simulations kept no operating point"
+    );
+}
+
+#[test]
+fn inside_an_instance_its_devices_noise_shares_by_their_paths() {
+    // The DUT's instances X1 and X2 of a buffer, their devices MN and MP by
+    // their paths, and a load RL outside the DUT, of a noise analysis's
+    // totals by their labels.
+    let parts: &[(&[&str], &[&str])] = &[
+        (&["DUT", "X1", "MN"], &["DUT", "X1", "MN"]),
+        (&["DUT", "X1", "MP"], &["DUT", "X1", "MP"]),
+        (&["DUT", "X2", "MN"], &["DUT", "X2", "MN"]),
+    ];
+    let mosfet = |card: &[&str]| mosfet_piece(card, "", 1e-5, 0.4, 0.1);
+    let devices = vec![
+        mosfet(&["DUT", "X1", "MN"]),
+        mosfet(&["DUT", "X1", "MP"]),
+        mosfet(&["DUT", "X2", "MN"]),
+        listed(&["RL"], "", "resistor", "R", &[("i", 1e-6)]),
+    ];
+    let totals = Plot::real(
+        "noise_totals",
+        &[
+            ("output_noise_total", &[1e-4]),
+            ("input_noise_total", &[2e-6]),
+            ("DUT.X1.MN[noise_total]", &[3.6e-9f64.sqrt()]),
+            ("DUT.X1.MN[thermal_noise_total]", &[2.5e-9f64.sqrt()]),
+            ("DUT.X1.MN[flicker_noise_total]", &[0.9e-9f64.sqrt()]),
+            ("DUT.X1.MP[noise_total]", &[1.6e-9f64.sqrt()]),
+            ("DUT.X2.MN[noise_total]", &[0.9e-9f64.sqrt()]),
+            ("RL[noise_total]", &[1e-9f64.sqrt()]),
+        ],
+    );
+    let points = points_of(
+        "op_noise",
+        &[stages_testing::noise()],
+        bindings(&[], &[], &[], parts),
+        Session {
+            noise_totals: vec![Some(totals)],
+            ..captured(capture(&[("v(out)", 0.9)]), devices, true)
+        },
+    );
+    let snap = only(&points);
+    assert_eq!(snap.error, "");
+    let shares = snap.noise.as_option().expect("the noise's shares");
+    let power = |part: &str| {
+        shares
+            .devices
+            .iter()
+            .find(|d| d.part == part)
+            .map(|d| (d.power, d.thermal, d.flicker))
+    };
+    let close = |a: f64, b: f64| (a - b).abs() < 1e-15;
+    // The block's own: each instance its devices' sum.
+    let (x1, _, _) = power("X1").expect("X1");
+    assert!(close(x1, 3.6e-9 + 1.6e-9), "{x1}");
+    assert!(close(power("X2").expect("X2").0, 0.9e-9));
+    // Inside each instance, each device by its path, with its parts.
+    let (mn, thermal, flicker) = power("X1/MN").expect("X1/MN");
+    assert!(close(mn, 3.6e-9) && close(thermal, 2.5e-9) && close(flicker, 0.9e-9));
+    assert!(close(power("X1/MP").expect("X1/MP").0, 1.6e-9));
+    // The rest, the block's wiring and others: of the total less its own
+    // instances' shares, the load's among it.
+    assert!(close(shares.output, 1e-8));
+    assert!(
+        close(shares.rest, 1e-8 - 5.2e-9 - 0.9e-9),
+        "{}",
+        shares.rest
+    );
+    assert!(power("RL").is_none());
+    // The page's data: each snapshot once, its devices by name, five
+    // significant digits.
+    let mut out = String::new();
+    json(&points, &mut out);
+    assert!(out.starts_with(",\"op\":{"), "{out}");
+    assert!(out.contains("\"X1/MN\""), "{out}");
+    assert!(out.ends_with("\"note\":\"\"}"), "{out}");
+    assert_eq!(short(1.234_567_8), "1.2346");
+    assert_eq!(short(-2.705_123e-5), "-2.7051e-5");
+    assert_eq!(short(0.5), "0.5");
+    assert_eq!(short(1e-6), "1e-6");
+    assert_eq!(short(f64::NAN), "null");
+}
+
+/// The join of the bindings of a fixture whose block under test is its
+/// element `DUT`, as the compile program writes them (`bindings`): the nets
+/// inside the DUT's instance `inside` and the cards `parts`.
+fn joined(inside: &[&[&str]], parts: &[(&[&str], &[&str])]) -> Join {
+    Join::of(&bindings(&[], inside, &[], parts), "DUT").expect("the join")
+}
+
+/// A listed card's path, of `parts`.
+fn card(parts: &[&str]) -> Vec<String> {
+    parts.iter().map(|part| part.to_string()).collect()
+}
+
+/// The DUT's instance is the one that the fixture's element names, not the
+/// first that the bindings list: a testbench's driver, a block instance
+/// `BUF` whose name sorts before `DUT`'s, binds its own cards, each a part
+/// of the testbench's and none of the block's.
+#[test]
+fn a_driver_instance_listed_before_the_dut_is_the_testbenchs() {
+    let join = joined(
+        &[],
+        &[
+            (&["BUF"], &["BUF"]),
+            (&["BUF", "MN"], &["BUF", "MN"]),
+            (&["BUF", "MP"], &["BUF", "MP"]),
+            (&["DUT"], &["DUT"]),
+            (&["DUT", "M1"], &["DUT", "M1"]),
+            (&["DUT", "X1"], &["DUT", "X1"]),
+            (&["DUT", "X1", "MP"], &["DUT", "X1", "MP"]),
+        ],
+    );
+    assert_eq!(join.part_of(&card(&["DUT", "M1"])), Some(Ok(("M1", true))));
+    assert_eq!(
+        join.part_of(&card(&["DUT", "X1", "MP"])),
+        Some(Ok(("X1", false)))
+    );
+    assert_eq!(join.part_of(&card(&["BUF", "MN"])), None);
+    assert_eq!(join.part_of(&card(&["BUF", "MP"])), None);
+    // A capture of the two: the DUT's device joined, the driver's neither
+    // joined nor unjoined.
+    let points = points_of(
+        "op_driver",
+        &[stages_testing::op()],
+        bindings(
+            &["out"],
+            &[],
+            &[],
+            &[
+                (&["BUF"], &["BUF"]),
+                (&["BUF", "MN"], &["BUF", "MN"]),
+                (&["DUT"], &["DUT"]),
+                (&["DUT", "M1"], &["DUT", "M1"]),
+            ],
+        ),
+        captured(
+            capture(&[("v(out)", 0.9)]),
+            vec![
+                mosfet_piece(&["BUF", "MN"], "m0", 2e-5, 0.5, 0.2),
+                mosfet_piece(&["DUT", "M1"], "m0", 1e-5, 0.4, 0.1),
+            ],
+            true,
+        ),
+    );
+    let snap = only(&points);
+    assert_eq!(snap.error, "");
+    assert!(snap.unjoined.is_empty(), "{:?}", snap.unjoined);
+    let [m1] = snap.devices.as_slice() else {
+        panic!("one device: {:?}", snap.devices)
+    };
+    assert_eq!((m1.part.as_str(), m1.id), ("M1", 1e-5));
+}
+
+/// Main's case of the same name, on the bindings that the compile program
+/// writes before layout (bindings.rs): a card of the DUT by its schematic
+/// device, a PDK cell's pieces by their card's; a device inside a child
+/// block's instance toward the instance; none of the testbench's own, nor of
+/// a card outside the DUT; and unjoined, a card of the DUT that no binding
+/// names. (Main's refusal of `r.xdut.r1` beside a PDK resistor's `xr1` has
+/// no counterpart: a card is one component in Ledare's names, `R1`.)
 #[test]
 fn before_layout_a_card_is_its_schematic_device() {
-    let join = sky130(&["M6", "R1", "X1"]);
-    let dut = "xdut";
-    assert_eq!(
-        join.part_of("m.xdut.xm6.msky130_fd_pr__nfet_01v8", dut),
-        Some(Ok(("M6", true)))
+    let join = joined(
+        &[],
+        &[
+            (&["DUT", "M6"], &["DUT", "M6"]),
+            (&["DUT", "R1"], &["DUT", "R1"]),
+            (&["DUT", "X1"], &["DUT", "X1"]),
+            (&["DUT", "X1", "MP"], &["DUT", "X1", "MP"]),
+        ],
     );
+    assert_eq!(join.part_of(&card(&["DUT", "M6"])), Some(Ok(("M6", true))));
+    assert_eq!(join.part_of(&card(&["DUT", "R1"])), Some(Ok(("R1", true))));
     assert_eq!(
-        join.part_of("b.xdut.xr1.brend", dut),
-        Some(Ok(("R1", true)))
-    );
-    // A PDK resistor's card is `xr1`, never `r1` as well.
-    assert_eq!(join.part_of("r.xdut.r1", dut), Some(Err(())));
-    // A device inside a child block's instance counts toward the instance.
-    assert_eq!(
-        join.part_of("m.xdut.xx1.xmp.m0", dut),
+        join.part_of(&card(&["DUT", "X1", "MP"])),
         Some(Ok(("X1", false)))
     );
-    // The testbench's own and those of no schematic device.
-    assert_eq!(join.part_of("vvdd", dut), None);
-    assert_eq!(join.part_of("b.xr2.brend", dut), None);
-    assert_eq!(join.part_of("m.xdut.xm9.m0", dut), Some(Err(())));
+    assert_eq!(join.part_of(&card(&["VDD"])), None);
+    assert_eq!(join.part_of(&card(&["R2"])), None);
+    assert_eq!(join.part_of(&card(&["DUT", "M9"])), Some(Err(())));
 }
 
-/// The cards of a buffer, `X1` and `X2` instances of `inv`, whose
-/// devices are `MP` and `MN`, on SKY130's subcircuit MOSFETs.
-fn buffer_modules() -> BTreeMap<String, ModuleCards> {
-    let inv = ModuleCards {
-        instances: BTreeMap::new(),
-        devices: [("xmp", "MP"), ("xmn", "MN")]
-            .map(|(c, d)| (c.to_string(), d.to_string()))
-            .into(),
-        nets: ["a", "y", "vdd", "vss"].map(String::from).into(),
-    };
-    let buffer = ModuleCards {
-        instances: [("xx1", "X1"), ("xx2", "X2")]
-            .map(|(c, i)| (c.to_string(), (i.to_string(), "inv".to_string())))
-            .into(),
-        devices: BTreeMap::new(),
-        nets: ["a", "mid", "y", "vdd", "vss"].map(String::from).into(),
-    };
-    [("buffer".to_string(), buffer), ("inv".to_string(), inv)].into()
-}
-
+/// Main's case of the same name: the instance's still, at the block's
+/// level, and by its path inside; none deeper than its cell's device, of an
+/// instance that the block hasn't or of a device that the child hasn't; and
+/// in a snapshot the instance listed by neither, its devices and its own net
+/// by their paths, the block's as before. Main's net inside, `y`, was a port
+/// of the child, whose node is its parent's, which ngspice names nowhere
+/// inside the instance and no binding names: here the child's own net `n`.
 #[test]
 fn before_layout_a_device_or_net_inside_an_instance_is_kept_by_its_path() {
-    let join = Join::schematic(
-        [("xx1", "X1"), ("xx2", "X2")],
-        ["a", "mid", "y", "vdd", "vss"],
-    )
-    .with_modules("buffer", buffer_modules());
-    let dut = "xdut";
-    // The instance's still, at the block's level, and by its path inside.
+    let parts: &[(&[&str], &[&str])] = &[
+        (&["DUT", "X1"], &["DUT", "X1"]),
+        (&["DUT", "X1", "MN"], &["DUT", "X1", "MN"]),
+        (&["DUT", "X1", "MP"], &["DUT", "X1", "MP"]),
+        (&["DUT", "X2"], &["DUT", "X2"]),
+        (&["DUT", "X2", "MN"], &["DUT", "X2", "MN"]),
+        (&["DUT", "X2", "MP"], &["DUT", "X2", "MP"]),
+    ];
+    let inside: &[&[&str]] = &[&["mid"], &["X1", "n"], &["X2", "n"]];
+    let join = joined(inside, parts);
     assert_eq!(
-        join.part_of("m.xdut.xx1.xmn.msky130_fd_pr__nfet_01v8", dut),
+        join.part_of(&card(&["DUT", "X1", "MN"])),
         Some(Ok(("X1", false)))
     );
     assert_eq!(
-        join.nested_of("m.xdut.xx1.xmn.msky130_fd_pr__nfet_01v8", dut),
+        join.nested_of(&card(&["DUT", "X1", "MN"])),
         Some("X1/MN".to_string())
     );
     assert_eq!(
-        join.nested_of("m.xdut.xx2.xmp.m0", dut),
-        Some("X2/MP".into())
+        join.nested_of(&card(&["DUT", "X2", "MP"])),
+        Some("X2/MP".to_string())
     );
-    // Deeper than its cell's device, none of the block's own, and none of
-    // a card that the child has no device of.
-    assert_eq!(join.nested_of("m.xdut.xx1.xmn.m0.m1", dut), None);
-    assert_eq!(join.nested_of("m.xdut.xx9.xmn.m0", dut), None);
-    assert_eq!(join.nested_of("m.xdut.xx1.xq.m0", dut), None);
-    assert_eq!(join.nested_net("xx1.y", dut), Some("xdut.x1/y".into()));
-    assert_eq!(join.nested_net("mid", dut), None);
-    assert_eq!(join.nested_net("xx1.nowhere", dut), None);
-    // In a snapshot: the instance listed by neither, its devices and its
-    // own nets by their paths, the block's as before.
-    let listing = mosfets(&[
-        ("m.xdut.xx1.xmn.msky130_fd_pr__nfet_01v8", 1e-6, 0.3, 0.1),
-        ("m.xdut.xx2.xmn.msky130_fd_pr__nfet_01v8", 2e-6, 0.4, 0.1),
-    ]);
-    let found = snapshot(
-        &outputs(&[
-            (
-                "0_op.raw",
-                raw(
-                    "Operating Point",
-                    &[("v(xdut.mid)", 0.9), ("v(xdut.xx1.y)", 0.7), ("v(a)", 0.1)],
-                ),
-            ),
-            ("0_devices.show", listing.into_bytes()),
-        ]),
-        0,
-        dut,
-        &join,
-    )
-    .unwrap();
-    assert_eq!(found.nets, ["a", "xdut.mid", "xdut.x1/y"]);
-    let parts: Vec<&str> = found.devices.iter().map(|d| d.part.as_str()).collect();
-    assert_eq!(parts, ["X1/MN", "X2/MN"]);
+    assert_eq!(join.nested_of(&card(&["DUT", "X1", "MN", "M1"])), None);
+    assert_eq!(join.nested_of(&card(&["DUT", "X9", "MN"])), None);
+    assert_eq!(join.nested_of(&card(&["DUT", "X1", "Q"])), None);
+    let key = |label: &str| join.nets.get(label).map(String::as_str);
+    assert_eq!(key("v(DUT.X1.n)"), Some("xdut.x1/n"));
+    assert_eq!(key("v(DUT.mid)"), Some("xdut.mid"));
+    assert_eq!(key("v(DUT.X1.nowhere)"), None);
+    let points = points_of(
+        "op_nested",
+        &[stages_testing::op()],
+        bindings(&["a"], inside, &[], parts),
+        captured(
+            capture(&[("v(DUT.mid)", 0.9), ("v(DUT.X1.n)", 0.7), ("v(a)", 0.1)]),
+            vec![
+                mosfet_piece(&["DUT", "X1", "MN"], "", 1e-6, 0.3, 0.1),
+                mosfet_piece(&["DUT", "X2", "MN"], "", 2e-6, 0.4, 0.1),
+            ],
+            true,
+        ),
+    );
+    let found = only(&points);
+    assert_eq!(found.nets, ["a", "xdut.mid", "xdut.x1/n"]);
+    let named: Vec<&str> = found.devices.iter().map(|d| d.part.as_str()).collect();
+    assert_eq!(named, ["X1/MN", "X2/MN"]);
     assert!((found.devices[1].id - 2e-6).abs() < 1e-12);
 }
 
+/// Main's case of the same name, of the binding that the compile program
+/// writes of the place `X1.MN` of the extracted card `X7` (bindings.rs,
+/// batch_tests.rs's extracted fixture): toward the instance `X1`, and by
+/// its path inside; and no net inside an instance has a name after layout.
 #[test]
 fn after_layout_a_device_inside_an_instance_is_kept_by_its_places_path() {
-    let fixture = compile::Fixture {
-        annotated: vec![compile::Annotated {
-            module: "buffer_extracted".into(),
-            places: buffa::MessageField::some(compile::Places {
-                places: vec![compile::Place {
-                    device: "X1.MN".into(),
-                    instance: "X7".into(),
-                    ..Default::default()
-                }],
-                ..Default::default()
-            }),
-            ..Default::default()
-        }],
-        ..Default::default()
-    };
-    let join = Join::extracted(&fixture);
+    let join = joined(&[], &[(&["DUT", "X7"], &["DUT", "X1", "MN"])]);
+    assert_eq!(join.part_of(&card(&["DUT", "X7"])), Some(Ok(("X1", false))));
     assert_eq!(
-        join.part_of("m.xdut.x7.m0", "xdut"),
-        Some(Ok(("X1", false)))
+        join.nested_of(&card(&["DUT", "X7"])),
+        Some("X1/MN".to_string())
     );
-    assert_eq!(join.nested_of("m.xdut.x7.m0", "xdut"), Some("X1/MN".into()));
-    // No net inside an instance has a name after layout.
-    assert_eq!(join.nested_net("x7.y", "xdut"), None);
+    assert_eq!(join.nets.get("v(DUT.X7.y)"), None);
 }
 
+/// Main's case of the same name, of the bindings that the compile program
+/// writes of two places of `M6`, the cards `X7` and `X0`, and of the unit
+/// `RZ`, the card `X12`: each card the device that names it, and a card
+/// that none names unjoined.
 #[test]
 fn after_layout_a_card_is_the_device_that_its_places_or_units_name() {
-    let fixture = compile::Fixture {
-        annotated: vec![compile::Annotated {
-            module: "ota_extracted".into(),
-            places: buffa::MessageField::some(compile::Places {
-                places: vec![
-                    compile::Place {
-                        device: "M6".into(),
-                        instance: "X7".into(),
-                        ..Default::default()
-                    },
-                    compile::Place {
-                        device: "M6".into(),
-                        instance: "X0".into(),
-                        ..Default::default()
-                    },
-                ],
-                ..Default::default()
-            }),
-            units: buffa::MessageField::some(compile::Units {
-                units: vec![compile::Unit {
-                    instance: "X12".into(),
-                    device: "RZ".into(),
-                    ..Default::default()
-                }],
-                ..Default::default()
-            }),
-            ..Default::default()
-        }],
-        ..Default::default()
-    };
-    let join = Join::extracted(&fixture);
-    assert_eq!(join.part_of("m.xdut.x7.m0", "xdut"), Some(Ok(("M6", true))));
-    assert_eq!(join.part_of("m.xdut.x0.m0", "xdut"), Some(Ok(("M6", true))));
-    assert_eq!(
-        join.part_of("b.xdut.x12.brend", "xdut"),
-        Some(Ok(("RZ", true)))
+    let join = joined(
+        &[],
+        &[
+            (&["DUT", "X7"], &["DUT", "M6"]),
+            (&["DUT", "X0"], &["DUT", "M6"]),
+            (&["DUT", "X12"], &["DUT", "RZ"]),
+        ],
     );
-    assert_eq!(join.part_of("m.xdut.x3.m0", "xdut"), Some(Err(())));
+    assert_eq!(join.part_of(&card(&["DUT", "X7"])), Some(Ok(("M6", true))));
+    assert_eq!(join.part_of(&card(&["DUT", "X0"])), Some(Ok(("M6", true))));
+    assert_eq!(join.part_of(&card(&["DUT", "X12"])), Some(Ok(("RZ", true))));
+    assert_eq!(join.part_of(&card(&["DUT", "X3"])), Some(Err(())));
 }
 
+/// Main's `a_devices_fingers_sum_their_currents_and_show_the_least_margin`:
+/// two cards of `M6`, its fingers, their currents and their
+/// transconductances summed, the margin of the finger of least, 0.25 V -
+/// 0.12 V, and their spread; a card that no binding names said, by its
+/// card's path and its piece (main said ngspice's `m.xdut.x9.m0`).
 #[test]
-fn a_real_snapshot_joins_each_mosfet_and_the_noise_sums_to_the_total() {
-    let files = outputs(&[
-        ("0_op.raw", OP.to_vec()),
-        ("0_devices.show", SHOW.to_vec()),
-        ("0_0_noise.raw", NOISE.to_vec()),
-        ("0_0.raw", b"the analysis's own".to_vec()),
-    ]);
-    let join = sky130(&["M1", "M2", "M3", "M4", "M5", "M6"]);
-    let snap = snapshot(&files, 0, "xdut", &join).unwrap();
+fn a_devices_fingers_sum_their_currents_and_show_the_least_margin() {
+    let points = points_of(
+        "op_least_margin",
+        &[stages_testing::op()],
+        bindings(
+            &[],
+            &[],
+            &[],
+            &[
+                (&["DUT", "X0"], &["DUT", "M6"]),
+                (&["DUT", "X7"], &["DUT", "M6"]),
+            ],
+        ),
+        captured(
+            capture(&[("v(out)", 0.9)]),
+            vec![
+                mosfet_piece(&["DUT", "X0"], "m0", 1e-5, 0.30, 0.10),
+                mosfet_piece(&["DUT", "X7"], "m0", 2e-5, 0.25, 0.12),
+                mosfet_piece(&["DUT", "X9"], "m0", 4e-5, 0.4, 0.1),
+            ],
+            true,
+        ),
+    );
+    let snap = only(&points);
+    let [m6] = snap.devices.as_slice() else {
+        panic!("{:?}", snap.devices)
+    };
+    assert_eq!((m6.part.as_str(), m6.pieces), ("M6", 2));
+    assert!((m6.id - 3e-5).abs() < 1e-12);
+    assert!((m6.gm - 2e-4).abs() < 1e-12);
+    assert_eq!((m6.vds, m6.vdsat), (0.25, 0.12));
+    assert!((m6.vds_spread - 0.05).abs() < 1e-12);
+    assert_eq!(snap.unjoined, ["DUT.X9.m0"]);
+}
+
+/// A native device's card is the one that the bindings give, as main's
+/// `a_native_devices_card_is_the_netlisters_and_joins_its_device` took the
+/// netlister's: a primitive diode's `D1` and a cell's `M1`; not a guess of
+/// another form of the name.
+#[test]
+fn a_native_devices_card_is_the_netlisters_and_joins_its_device() {
+    let join = joined(
+        &[],
+        &[
+            (&["DUT", "D1"], &["DUT", "D1"]),
+            (&["DUT", "M1"], &["DUT", "M1"]),
+        ],
+    );
+    assert_eq!(join.part_of(&card(&["DUT", "D1"])), Some(Ok(("D1", true))));
+    assert_eq!(join.part_of(&card(&["DUT", "M1"])), Some(Ok(("M1", true))));
+    assert_eq!(join.part_of(&card(&["DUT", "d1"])), Some(Err(())));
+    assert_eq!(join.part_of(&card(&["DUT", "XD1"])), Some(Err(())));
+}
+
+/// Main's case of the same name: a net of the block whose name holds a
+/// dot, `M1.d`, is kept by its binding, beside the block's `tail` and the
+/// testbench's `out`; a child's net that no binding names is not.
+#[test]
+fn a_dotted_net_of_the_block_is_kept_and_a_childs_net_is_not() {
+    let dotted = sim_label::label("voltage", &["DUT", "M1.d"][..]).expect("a label");
+    let points = points_of(
+        "op_dotted",
+        &[stages_testing::op()],
+        bindings(&["out"], &[&["M1.d"], &["tail"]], &[], &[]),
+        captured(
+            capture(&[
+                ("v(out)", 0.9),
+                (dotted.as_str(), 0.4),
+                ("v(DUT.tail)", 0.3),
+                ("v(DUT.XC.n)", 0.2),
+            ]),
+            Vec::new(),
+            true,
+        ),
+    );
+    assert_eq!(only(&points).nets, ["out", "xdut.m1.d", "xdut.tail"]);
+}
+
+/// Main's case of the same name: after layout, the capture's node of the
+/// instance `X1`'s own net `mid`, the extraction's `XX1.mid`, which the
+/// compile program binds by the instance's path (bindings.rs,
+/// `collect_extracted_schematic_nets`), is kept by that path; a piece of
+/// wire between nets, which no binding names, never.
+#[test]
+fn after_layout_a_net_inside_an_instance_is_kept_by_its_path_as_the_capture_names_it() {
+    let extracted = Bindings {
+        nets: vec![bound(&["in"], &["in"]), bound(&["out"], &["out"])],
+        part_nets: vec![bound(&["DUT", "X1", "mid"], &["DUT", "XX1.mid"])],
+        ..Default::default()
+    };
+    let node = sim_label::label("voltage", &["DUT", "XX1.mid"][..]).expect("a label");
+    let wire = sim_label::label("voltage", &["DUT", "XX1.mid.n0"][..]).expect("a label");
+    let join = Join::of(&extracted, "DUT").expect("the join");
+    assert_eq!(
+        join.nets.get(&node).map(String::as_str),
+        Some("xdut.x1/mid")
+    );
+    assert_eq!(join.nets.get(&wire), None);
+    let points = points_of(
+        "op_extracted_net",
+        &[stages_testing::op()],
+        extracted,
+        captured(
+            capture(&[
+                ("v(in)", 1.0),
+                ("v(out)", 1.0 / 3.0),
+                (node.as_str(), 2.0 / 3.0),
+            ]),
+            Vec::new(),
+            true,
+        ),
+    );
+    let found = only(&points);
+    assert_eq!(found.nets, ["in", "out", "xdut.x1/mid"]);
+    assert!((found.volts[2] - 2.0 / 3.0).abs() < 1e-12);
+}
+
+/// The OTA's operating point and noise, of six MOSFETs `M1` to `M6`, its
+/// tail `M5` the pair's current, each a share of the output noise, `M1`'s
+/// the largest, their sum the total: a session as main's
+/// `a_real_snapshot_joins_each_mosfet_and_the_noise_sums_to_the_total` read
+/// of the OTA's noise fixture's real outputs, which are ngspice's raw files
+/// and listing, not a session's result (ledare/sim/testdata).
+fn ota() -> (Bindings, Session) {
+    let parts: Vec<[&str; 2]> = ["M1", "M2", "M3", "M4", "M5", "M6"]
+        .iter()
+        .map(|part| ["DUT", *part])
+        .collect();
+    let named: Vec<(&[&str], &[&str])> = parts
+        .iter()
+        .map(|part| (part.as_slice(), part.as_slice()))
+        .collect();
+    let bound = bindings(
+        &["ibias", "out", "vdd"],
+        &[&["tail"], &["x"]],
+        &["VDD"],
+        &named,
+    );
+    let shares = [4e-9, 3e-9, 1e-9, 1e-9, 0.5e-9, 0.5e-9];
+    let currents = [5e-6, 5e-6, 5e-6, 5e-6, 1e-5, 1e-5];
+    let devices = parts
+        .iter()
+        .zip(currents)
+        .map(|(part, id)| mosfet_piece(part.as_slice(), "", id, 0.4, 0.1))
+        .collect();
+    let mut totals: Vec<(String, Vec<f64>)> = vec![
+        (
+            "output_noise_total".to_string(),
+            vec![shares.iter().sum::<f64>().sqrt()],
+        ),
+        ("input_noise_total".to_string(), vec![2e-6]),
+    ];
+    for (part, share) in parts.iter().zip(shares) {
+        totals.push((
+            sim_label::label("noise_total", part.as_slice()).expect("a label"),
+            vec![f64::sqrt(share)],
+        ));
+    }
+    let given: Vec<(&str, &[f64])> = totals
+        .iter()
+        .map(|(label, values)| (label.as_str(), values.as_slice()))
+        .collect();
+    let session = Session {
+        noise_totals: vec![Some(Plot::real("noise_totals", &given))],
+        ..captured(
+            capture(&[
+                ("v(ibias)", 0.5),
+                ("v(out)", 0.9),
+                ("v(vdd)", 1.8),
+                ("v(DUT.tail)", 0.3),
+                ("v(DUT.x)", 1.2),
+                ("i(VDD)", -2.1e-5),
+            ]),
+            devices,
+            true,
+        )
+    };
+    (bound, session)
+}
+
+/// Main's `a_real_snapshot_joins_each_mosfet_and_the_noise_sums_to_the_total`,
+/// of the OTA's session (`ota`): each MOSFET joined, of one piece; the
+/// testbench's nets and the DUT's inner ones; its source's current; the
+/// tail's current the pair's; the noise's shares summing to the total, the
+/// largest first.
+#[test]
+fn a_snapshot_joins_each_mosfet_and_the_noise_sums_to_the_total() {
+    let (bound, session) = ota();
+    let points = points_of("op_ota", &[stages_testing::noise()], bound, session);
+    let snap = only(&points);
     assert_eq!(snap.error, "");
     let parts: Vec<&str> = snap.devices.iter().map(|d| d.part.as_str()).collect();
     assert_eq!(parts, ["M1", "M2", "M3", "M4", "M5", "M6"]);
     assert!(snap.devices.iter().all(|d| d.mosfet && d.pieces == 1));
     assert!(snap.unjoined.is_empty());
-    // The testbench's nets and the DUT's inner ones, its sources' currents.
     for net in ["out", "vdd", "xdut.tail", "xdut.x"] {
         assert!(snap.nets.iter().any(|n| n == net), "{net}");
     }
     let vdd = snap.sources.iter().position(|s| s == "vvdd").unwrap();
     assert!(snap.amps[vdd] < 0.0);
-    // The tail's current, M5's, is the pair's.
     let id = |part: &str| snap.devices.iter().find(|d| d.part == part).unwrap().id;
-    // Within what the gates leak.
     assert!(
         (id("M5") - id("M1") - id("M2")).abs() < 1e-4 * id("M5"),
         "{}",
@@ -308,245 +900,95 @@ fn a_real_snapshot_joins_each_mosfet_and_the_noise_sums_to_the_total() {
     let summed: f64 = noise.devices.iter().map(|d| d.power).sum();
     assert!((summed / noise.output - 1.0).abs() < 1e-6, "{summed}");
     assert!(noise.rest.abs() < 1e-6 * noise.output);
-    // The largest share first.
     assert!(noise.devices.windows(2).all(|w| w[0].power >= w[1].power));
 }
 
-#[test]
-fn a_devices_fingers_sum_their_currents_and_show_the_least_margin() {
-    let listing = mosfets(&[
-        ("m.xdut.x0.m0", 1e-5, 0.30, 0.10),
-        ("m.xdut.x7.m0", 2e-5, 0.25, 0.12),
-        ("m.xdut.x9.m0", 4e-5, 0.4, 0.1),
-    ]);
-    let files = outputs(&[
-        ("0_op.raw", raw("Operating Point", &[("v(out)", 0.9)])),
-        ("0_devices.show", listing.into_bytes()),
-    ]);
-    let fixture = compile::Fixture {
-        annotated: vec![compile::Annotated {
-            places: buffa::MessageField::some(compile::Places {
-                places: ["X0", "X7"]
-                    .iter()
-                    .map(|card| compile::Place {
-                        device: "M6".into(),
-                        instance: card.to_string(),
-                        ..Default::default()
-                    })
-                    .collect(),
-                ..Default::default()
-            }),
-            ..Default::default()
-        }],
-        ..Default::default()
-    };
-    let snap = snapshot(&files, 0, "xdut", &Join::extracted(&fixture)).unwrap();
-    let [m6] = snap.devices.as_slice() else {
-        panic!("{:?}", snap.devices)
-    };
-    assert_eq!((m6.part.as_str(), m6.pieces), ("M6", 2));
-    assert!((m6.id - 3e-5).abs() < 1e-12);
-    assert!((m6.gm - 2e-4).abs() < 1e-12);
-    // Of the finger of least margin, 0.25 - 0.12.
-    assert_eq!((m6.vds, m6.vdsat), (0.25, 0.12));
-    assert!((m6.vds_spread - 0.05).abs() < 1e-12);
-    // A card that no device is known of is said.
-    assert_eq!(snap.unjoined, ["m.xdut.x9.m0"]);
-}
-
-#[test]
-fn a_resistors_current_is_its_one_cards_and_unknown_of_several() {
-    let listing = " B: Behavioral voltage source\n device b.xdut.xr1.brend b.xdut.xr1.brhrpoly_0p35 b.xdut.xr2.brend\n i 1e-6 1e-6 2e-6\n v 0.1 0.2 0.3\n\n";
-    let files = outputs(&[
-        ("0_op.raw", raw("Operating Point", &[("v(out)", 0.9)])),
-        ("0_devices.show", listing.as_bytes().to_vec()),
-    ]);
-    let before = snapshot(&files, 0, "xdut", &sky130(&["R1"])).unwrap();
-    assert_eq!(before.devices[0].id, 1e-6);
-    assert!(!before.devices[0].no_current && !before.devices[0].mosfet);
-    let fixture = compile::Fixture {
-        annotated: vec![compile::Annotated {
-            units: buffa::MessageField::some(compile::Units {
-                units: ["XR1", "XR2"]
-                    .iter()
-                    .map(|card| compile::Unit {
-                        instance: card.to_string(),
-                        device: "R1".into(),
-                        ..Default::default()
-                    })
-                    .collect(),
-                ..Default::default()
-            }),
-            ..Default::default()
-        }],
-        ..Default::default()
-    };
-    let after = snapshot(&files, 0, "xdut", &Join::extracted(&fixture)).unwrap();
-    assert!(after.devices[0].no_current);
-}
-
-#[test]
-fn a_switchs_current_is_the_fixtures_by_its_behavioural_sources_name() {
-    // The listing as the pinned ngspice writes it of a fixture's switch S1
-    // and of a PDK resistor's behavioural source inside the DUT, which is
-    // no switch.
-    let listing = " ASRC: Arbitrary Source \n     device bs1 b.xdut.xr1.brend\n          i  3.1622776600271391e-08 1e-6\n          v                     1 0.1\n\n Vsource: Independent voltage source\n     device va\n          i -3.1622776600272212e-08\n\n";
-    let files = outputs(&[
-        (
-            "0_op.raw",
-            raw(
-                "Operating Point",
-                &[("v(a)", 1.0), ("i(va)", -3.162277660027221e-08)],
-            ),
-        ),
-        ("0_devices.show", listing.as_bytes().to_vec()),
-    ]);
-    let snap = snapshot(&files, 0, "xdut", &sky130(&["R1"])).unwrap();
-    assert_eq!(snap.error, "");
-    assert_eq!(snap.sources, ["va", "bs1"]);
-    assert_eq!(snap.amps, [-3.162277660027221e-08, 3.162277660027139e-08]);
-    // The resistor's piece is its device's, not the fixture's.
-    assert_eq!(snap.devices.len(), 1);
-    assert_eq!(snap.devices[0].part, "R1");
-    let listed = |name: &str, kind: &str| Device {
-        name: name.into(),
-        kind: kind.into(),
-        model: None,
-        values: vec![("i".into(), Some(2.0)), ("v".into(), Some(1.0))],
-    };
-    assert_eq!(switch_current(&listed("bs1", "ASRC")), Some(2.0));
-    assert_eq!(switch_current(&listed("b.xdut.xr1.brend", "ASRC")), None);
-    assert_eq!(switch_current(&listed("e1", "VCVS")), None);
-    assert_eq!(switch_current(&listed("gs1#control", "VCCS")), None);
-}
-
-#[test]
-fn a_switchs_control_is_none_of_the_fixtures_nets_or_currents() {
-    // A deck whose every pin is its ground saves no vector of its own, so
-    // that ngspice saves all of them: a switch's control's node among them,
-    // as the pinned ngspice names it, which no net of the fixture is; and
-    // the listing lists its control's source, which no source of the
-    // fixture is.
-    let listing = " ASRC: Arbitrary Source \n     device bs1\n          i 0\n          v 0\n\n VCCS: Voltage controlled current source\n     device gs1#control\n          i 0\n          v -0\n\n";
-    let files = outputs(&[
-        (
-            "0_op.raw",
-            raw(
-                "Operating Point",
-                &[("v(s1#control)", 0.0), ("v(out)", 0.5), ("i(vvdd)", -1e-3)],
-            ),
-        ),
-        ("0_devices.show", listing.as_bytes().to_vec()),
-    ]);
-    let snap = snapshot(&files, 0, "xdut", &sky130(&[])).unwrap();
-    assert_eq!(snap.error, "");
-    assert_eq!(snap.nets, ["out"]);
-    assert_eq!(snap.sources, ["vvdd", "bs1"]);
-    assert_eq!(snap.amps, [-1e-3, 0.0]);
-}
-
-#[test]
-fn a_net_named_all_is_the_fixtures() {
-    // A switch's deck writes its capture with ngspice's `plainwrite`, which
-    // writes a plot of one vector, its control's node of a deck whose every
-    // pin is its ground, without a copy of it named `all` (deck.rs,
-    // `captured`): so a `v(all)` is a net of the fixture's, as one at the
-    // same voltage as another net is.
-    let listing = " ASRC: Arbitrary Source \n     device bs1\n          i 0\n          v 0\n\n";
-    for (vectors, nets) in [
-        (vec![("v(s1#control)", 0.0)], vec![]),
-        (vec![("v(all)", 1.0), ("v(out)", 1.0)], vec!["all", "out"]),
-    ] {
-        let files = outputs(&[
-            ("0_op.raw", raw("Operating Point", &vectors)),
-            ("0_devices.show", listing.as_bytes().to_vec()),
-        ]);
-        let snap = snapshot(&files, 0, "xdut", &sky130(&[])).unwrap();
-        assert_eq!(snap.error, "", "{vectors:?}");
-        assert_eq!(snap.nets, nets, "{vectors:?}");
-    }
-}
-
-#[test]
-fn a_failed_solve_and_a_session_of_no_capture_are_told_apart() {
-    let failed = outputs(&[
-        (
-            "0_op.raw",
-            raw("Operating Point", &[(op_point::NO_OPERATING_POINT, 1.0)]),
-        ),
-        ("0_devices.show", b"no operating point\n".to_vec()),
-    ]);
-    let snap = snapshot(&failed, 0, "xdut", &Join::default()).unwrap();
-    assert_eq!(snap.error, "no operating point");
-    assert!(snap.nets.is_empty());
-    let none = outputs(&[("0_0.raw", b"an analysis".to_vec())]);
-    assert_eq!(snapshot(&none, 0, "xdut", &Join::default()), None);
-    // Another seed's.
-    assert_eq!(snapshot(&failed, 1, "xdut", &Join::default()), None);
-}
-
+/// Main's case of the same name: whatever the capture's file, a corrupt
+/// one, one of no bytes or one that can't be opened, a session whose
+/// listing marks its capture's solve failed shows that mark, the plot not
+/// opened; without the mark, a file of no bytes holds no plot and a corrupt
+/// one is the reader's refusal, in main's words but for the file's name; a
+/// noise analysis's totals of no bytes likewise.
 #[test]
 fn a_listing_that_says_no_operating_point_is_read_before_the_plot() {
-    // Whatever the plot's file, a corrupt one, one of no bytes or one that
-    // can't be opened, a session whose listing marks its capture's solve
-    // failed shows that mark: the plot isn't opened.
-    for (plot, closed) in [
-        (b"not a plot".to_vec(), false),
-        (Vec::new(), false),
-        (OP.to_vec(), true),
-    ] {
-        let files = outputs(&[
-            ("0_op.raw", plot),
-            ("0_devices.show", b"no operating point\n".to_vec()),
-        ]);
-        let path = files.directory().join("0_op.arrow");
-        if closed {
-            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o000))
-                .expect("closed");
-        }
-        let snap = snapshot(&files, 0, "xdut", &Join::default()).unwrap();
-        assert_eq!(snap.error, "no operating point");
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).expect("opened");
+    use std::os::unix::fs::PermissionsExt;
+    let mode = |path: &std::path::Path, mode: u32| {
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).expect("its mode")
+    };
+    for (index, (bytes, closed)) in [
+        (Some(b"not a plot".to_vec()), false),
+        (Some(Vec::new()), false),
+        (None, true),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let points = points_altered(
+            &format!("op_unread_{index}"),
+            &[stages_testing::op()],
+            Bindings::default(),
+            captured(capture(&[("v(out)", 1.0)]), Vec::new(), false),
+            &|directory| {
+                let path = directory.join("0_capture.arrow");
+                if let Some(bytes) = &bytes {
+                    std::fs::write(&path, bytes).expect("the capture's file");
+                }
+                if closed {
+                    mode(&path, 0o000);
+                }
+            },
+        );
+        assert_eq!(only(&points).error, "no operating point", "{index}");
     }
-    // Without the mark, a file of no bytes holds no plot, as a raw file of
-    // none, and a corrupt one is the reader's refusal.
-    let empty = outputs(&[("0_op.raw", Vec::new())]);
+    let unmarked = |name: &str, bytes: &[u8]| {
+        let points = points_altered(
+            name,
+            &[stages_testing::op()],
+            Bindings::default(),
+            captured(capture(&[("v(out)", 1.0)]), Vec::new(), true),
+            &|directory| {
+                std::fs::write(directory.join("0_capture.arrow"), bytes)
+                    .expect("the capture's file")
+            },
+        );
+        only(&points).error.clone()
+    };
     assert_eq!(
-        snapshot(&empty, 0, "xdut", &Join::default()).unwrap().error,
-        "0_op.raw: 0 plots, where an operating point is one"
+        unmarked("op_empty", b""),
+        "0_capture.arrow: 0 plots, where an operating point is one"
     );
-    let corrupt = outputs(&[("0_op.raw", b"not a plot".to_vec())]);
-    let error = snapshot(&corrupt, 0, "xdut", &Join::default())
-        .unwrap()
-        .error;
+    let error = unmarked("op_corrupt", b"not a plot");
     assert!(
-        error.starts_with("0_op.raw: 0_op.raw of d doesn't read as a plot: "),
+        error.starts_with("0_capture.arrow: 0_capture.arrow of s0_0 doesn't read as a plot: "),
         "{error}"
     );
-    // A noise analysis's totals of no bytes, likewise.
-    let files = outputs(&[
-        ("0_op.raw", OP.to_vec()),
-        ("0_devices.show", SHOW.to_vec()),
-        ("0_0_noise.raw", Vec::new()),
-    ]);
-    let join = sky130(&["M1", "M2", "M3", "M4", "M5", "M6"]);
+    let (bound, session) = ota();
+    let points = points_altered(
+        "op_empty_totals",
+        &[stages_testing::noise()],
+        bound,
+        session,
+        &|directory| {
+            std::fs::write(directory.join("0_0_noise_totals.arrow"), b"").expect("the totals")
+        },
+    );
     assert_eq!(
-        snapshot(&files, 0, "xdut", &join).unwrap().error,
+        only(&points).error,
         "the noise totals: 0 plots, where the totals are one"
     );
 }
 
+/// Main's case of the same name, of the OTA's session (`ota`) and a failed
+/// solve's snapshot: the names once, each snapshot's values in their order,
+/// the noise's devices by their index in "p", `M1` the largest, and each
+/// call's snapshot and noise; five significant digits.
 #[test]
 fn the_pages_data_writes_each_snapshot_once_and_each_calls_index() {
-    let files = outputs(&[
-        ("0_op.raw", OP.to_vec()),
-        ("0_devices.show", SHOW.to_vec()),
-        ("0_0_noise.raw", NOISE.to_vec()),
-    ]);
-    let join = sky130(&["M1", "M2", "M3", "M4", "M5", "M6"]);
+    let (bound, session) = ota();
+    let read = points_of("op_page", &[stages_testing::noise()], bound, session);
     let points = proto::OperatingPoints {
         snapshots: vec![
-            snapshot(&files, 0, "xdut", &join).unwrap(),
+            only(&read).clone(),
             proto::Snapshot {
                 error: "no operating point".into(),
                 ..Default::default()
@@ -564,7 +1006,6 @@ fn the_pages_data_writes_each_snapshot_once_and_each_calls_index() {
     };
     let mut out = String::new();
     json(&points, &mut out);
-    // The names once, each snapshot's values in their order.
     assert!(out.starts_with(",\"op\":{\"k\":[\"ibias\","), "{out}");
     assert!(out.contains("\"xdut.tail\""), "{out}");
     assert!(
@@ -572,7 +1013,6 @@ fn the_pages_data_writes_each_snapshot_once_and_each_calls_index() {
         "{out}"
     );
     assert!(out.contains("\"d\":[[1,1,"), "{out}");
-    // The noise's devices by their index in "p", M1 the largest.
     assert!(out.contains("\"z\":["), "{out}");
     assert!(out.contains(",[[0,"), "{out}");
     assert!(out.contains("{\"e\":\"no operating point\"}"), "{out}");
@@ -580,32 +1020,11 @@ fn the_pages_data_writes_each_snapshot_once_and_each_calls_index() {
         out.ends_with("\"c\":{\"noise/2/n\":[0,0,\"\",\"\"]},\"note\":\"\"}"),
         "{out}"
     );
-    // Five significant digits.
     assert_eq!(short(1.234_567_8), "1.2346");
     assert_eq!(short(-2.705_123e-5), "-2.7051e-5");
     assert_eq!(short(0.5), "0.5");
     assert_eq!(short(1e-6), "1e-6");
     assert_eq!(short(f64::NAN), "null");
-}
-
-#[test]
-fn a_finger_listed_turned_round_counts_as_it_conducts() {
-    assert_eq!(as_conducting(0.5, -0.2), (0.7, 0.2));
-    assert_eq!(as_conducting(0.5, 0.2), (0.5, 0.2));
-    // Of a device whose every other finger is listed turned round, the
-    // margins and the spread are of the fingers as they conduct.
-    let listing = mosfets(&[
-        ("m.xdut.xm1.m0", 1e-5, 0.3, 0.1),
-        ("m.xdut.xm1.m1", 1e-5, -0.3, 0.1),
-    ]);
-    let files = outputs(&[
-        ("0_op.raw", raw("Operating Point", &[("v(out)", 0.9)])),
-        ("0_devices.show", listing.into_bytes()),
-    ]);
-    let snap = snapshot(&files, 0, "xdut", &sky130(&["M1"])).unwrap();
-    let m1 = &snap.devices[0];
-    assert_eq!((m1.pieces, m1.vds), (2, 0.3));
-    assert!(m1.vds_spread.abs() < 1e-12);
 }
 
 /// A view of one test, `t`, whose line `t/l` measures `m`, at two
@@ -904,6 +1323,8 @@ fn a_calls_condition_is_the_one_its_own_request_ran_at_in_full() {
     });
     let pool = Pool {
         plan: buffa::Message::encode_to_vec(&Preparation::default()),
+        compiled: Vec::new(),
+        simulations: Vec::new(),
         results: Vec::new(),
         compile_inputs: vec![
             first_round(vec![
@@ -926,11 +1347,6 @@ fn a_calls_condition_is_the_one_its_own_request_ran_at_in_full() {
             &[call(1, "m"), call(2, "n"), call(0, "m")],
             &BTreeSet::new(),
             usize::MAX,
-            &Devices::Schematic {
-                cards: Vec::new(),
-                nets: Vec::new(),
-                modules: (String::new(), BTreeMap::new()),
-            },
             &|_| None,
         )
     };
@@ -956,135 +1372,4 @@ fn a_calls_condition_is_the_one_its_own_request_ran_at_in_full() {
         ),
         "{out}"
     );
-}
-
-#[test]
-fn a_native_devices_card_is_the_netlisters_and_joins_its_device() {
-    // A GF180MCU primitive diode, `D1`, is the netlister's `dD1`; a SKY130
-    // one, a subcircuit, `xD1`; the join takes the card that it is given.
-    let join = Join::schematic([("dd1", "D1"), ("xm1", "M1"), ("r1", "R1")], ["out"]);
-    assert_eq!(join.part_of("d.xdut.dd1", "xdut"), Some(Ok(("D1", true))));
-    assert_eq!(
-        join.part_of("m.xdut.xm1.msky130_fd_pr__nfet_01v8", "xdut"),
-        Some(Ok(("M1", true)))
-    );
-    // Not a guess of another form of the name.
-    assert_eq!(join.part_of("d.xdut.d1", "xdut"), Some(Err(())));
-    assert_eq!(join.part_of("d.xdut.xd1", "xdut"), Some(Err(())));
-}
-
-#[test]
-fn a_dotted_net_of_the_block_is_kept_and_a_childs_net_is_not() {
-    let plot = raw(
-        "Operating Point",
-        &[
-            ("v(out)", 0.9),
-            ("v(xdut.m1.d)", 0.4),
-            ("v(xdut.tail)", 0.3),
-            ("v(xdut.xc.n)", 0.2),
-        ],
-    );
-    let listing = " B: Behavioral voltage source\n device b.xdut.xr1.brend\n i 1e-6\n v 0.1\n\n";
-    let files = outputs(&[
-        ("0_op.raw", plot),
-        ("0_devices.show", listing.as_bytes().to_vec()),
-    ]);
-    let join = Join::schematic([("xm1", "M1")], ["M1.d", "tail", "OUT"]);
-    let found = snapshot(&files, 0, "xdut", &join).expect("a snapshot");
-    assert_eq!(found.nets, ["out", "xdut.m1.d", "xdut.tail"]);
-}
-
-/// The cards of `halves`, whose `X1` is an instance of `pair`, two
-/// resistors and their own net `mid` (ledare/sim/capture_test.py, "an
-/// extracted module keeps its schematic's nets").
-fn halves_modules() -> BTreeMap<String, ModuleCards> {
-    let pair = ModuleCards {
-        instances: BTreeMap::new(),
-        devices: [("r1", "R1"), ("r2", "R2")]
-            .map(|(c, d)| (c.to_string(), d.to_string()))
-            .into(),
-        nets: ["a", "mid", "y"].map(String::from).into(),
-    };
-    let halves = ModuleCards {
-        instances: [("xx1".to_string(), ("X1".to_string(), "pair".to_string()))].into(),
-        devices: BTreeMap::new(),
-        nets: ["a", "y"].map(String::from).into(),
-    };
-    [("halves".to_string(), halves), ("pair".to_string(), pair)].into()
-}
-
-#[test]
-fn after_layout_a_net_inside_an_instance_is_kept_by_its_path_as_the_capture_names_it() {
-    let join =
-        Join::extracted(&compile::Fixture::default()).with_modules("halves", halves_modules());
-    let dut = "xdut";
-    // The capture's node of X1's own net, the extraction's `XX1.mid`, by
-    // the instance's path; a piece of wire between nets, never.
-    assert_eq!(join.nested_net("xx1.mid", dut), Some("xdut.x1/mid".into()));
-    assert_eq!(join.nested_net("xx1.mid.n0", dut), None);
-    let found = snapshot(
-        &outputs(&[
-            (
-                "0_op.raw",
-                raw(
-                    "Operating Point",
-                    &[
-                        ("v(in)", 1.0),
-                        ("v(out)", 1.0 / 3.0),
-                        ("v(xdut.xx1.mid)", 2.0 / 3.0),
-                    ],
-                ),
-            ),
-            ("0_devices.show", Vec::new()),
-        ]),
-        0,
-        dut,
-        &join,
-    )
-    .unwrap();
-    assert_eq!(found.nets, ["in", "out", "xdut.x1/mid"]);
-    assert!((found.volts[2] - 2.0 / 3.0).abs() < 1e-12);
-}
-
-/// A capture's noise totals of the buffer's devices inside its instances,
-/// by their listed paths, and of a load outside it (testdata,
-/// BUILD.bazel), beside the crate's sources as the build copies them.
-const BUFFER_NOISE: &[u8] = include_bytes!("testdata/buffer_noise_0_0_noise.raw");
-
-#[test]
-fn inside_an_instance_its_devices_noise_shares_by_their_paths() {
-    let join = Join::schematic(
-        [("xx1", "X1"), ("xx2", "X2")],
-        ["a", "mid", "y", "vdd", "vss"],
-    )
-    .with_modules("buffer", buffer_modules());
-    let totals = op_point::noise_totals(Some(&session_testing::plot(BUFFER_NOISE))).unwrap();
-    let shares = noise_shares(&totals, "xdut", &join);
-    let power = |part: &str| {
-        shares
-            .devices
-            .iter()
-            .find(|d| d.part == part)
-            .map(|d| (d.power, d.thermal, d.flicker))
-    };
-    let close = |a: f64, b: f64| (a - b).abs() < 1e-15;
-    // The block's own: each instance its devices' sum, as before.
-    let (x1, _, _) = power("X1").unwrap();
-    assert!(close(x1, 3.6e-9 + 1.6e-9), "{x1}");
-    assert!(close(power("X2").unwrap().0, 0.9e-9));
-    // Inside each instance, each device by its path, with its parts.
-    let (mn, thermal, flicker) = power("X1/MN").unwrap();
-    assert!(close(mn, 3.6e-9) && close(thermal, 2.5e-9) && close(flicker, 0.9e-9));
-    assert!(close(power("X1/MP").unwrap().0, 1.6e-9));
-    assert!(close(power("X2/MN").unwrap().0, 0.9e-9));
-    // The rest, "wiring and other", the block's: of the total less its own
-    // instances' shares, which count their devices once; the load's among
-    // it, outside the block.
-    assert!(close(shares.output, 1e-8));
-    assert!(
-        close(shares.rest, 1e-8 - 5.2e-9 - 0.9e-9),
-        "{}",
-        shares.rest
-    );
-    assert!(power("RL").is_none());
 }

@@ -17,7 +17,7 @@ from google.protobuf.message import Message
 from ledare.circuit import circuit_pb2
 from ledare.pdk import cell_devices_pb2
 from ledare.pdk import pdk as pdk_lib
-from ledare.pdk import simulation as simulation_lib
+from ledare.toolbox.ngspice import simulation as simulation_lib
 from ledare.toolbox.ngspice.compile import _netlister
 
 
@@ -60,12 +60,18 @@ def devices(
     return found
 
 
-def _process(pdk: pdk_lib.Pdk | None) -> tuple[bytes | None, bytes | None]:
-    """`pdk`'s descriptor and its simulator's configuration, serialized, or
-    neither."""
+def _process(
+    pdk: pdk_lib.Pdk | None,
+) -> tuple[bytes | None, bytes | None, bytes | None]:
+    """`pdk`'s descriptor, its simulator's configuration and its cards'
+    facts, serialized, or none of them."""
     if pdk is None:
-        return (None, None)
-    return (_bytes(pdk.descriptor), _bytes(simulation_lib.simulation_of(pdk)))
+        return (None, None, None)
+    return (
+        _bytes(pdk.descriptor),
+        _bytes(simulation_lib.simulation_of(pdk)),
+        _bytes(simulation_lib.cards_of(pdk)),
+    )
 
 
 def _bytes(message: Message) -> bytes:

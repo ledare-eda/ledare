@@ -119,7 +119,12 @@ fn stored(row: u64, start: f64, terminals: Vec<StoredTerminal>) -> Stored {
 fn plots(directory: &Path) -> Plots {
     // SAFETY: the test's own directory, which nothing else writes while it
     // reads it.
-    unsafe { Plots::new(vec![("ordinary".to_string(), directory.to_path_buf())], Vec::new()) }
+    unsafe {
+        Plots::new(
+            vec![("ordinary".to_string(), directory.to_path_buf())],
+            Vec::new(),
+        )
+    }
 }
 
 /// `values`' bits.

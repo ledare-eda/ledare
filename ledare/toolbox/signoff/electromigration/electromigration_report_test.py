@@ -28,9 +28,8 @@ from ledare.pdk import (
     descriptor_answers,
     descriptor_answers_pb2,
     pdk_pb2,
-    stress_estimates,
 )
-from ledare.pdk import simulation as simulation_lib
+from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import value_in
 from ledare.runfiles import own_path
@@ -41,6 +40,7 @@ from ledare.signoff.electromigration.testing import drawn_inverter, lifetime
 from ledare.signoff.electromigration.testing_pb2 import Use
 from ledare.signoff.fixture_specs import fixture_specs
 from ledare.signoff.reading_tests import processes
+from ledare.sim import simulations_pb2
 from ledare.spec import preparation_pb2
 from ledare.toolbox.signoff.electromigration import check
 from ledare.toolbox.signoff.electromigration.check import PROGRAM
@@ -97,9 +97,9 @@ class _Files:
         self.descriptor.write_bytes(
             pdk_testing.load("gf180mcuD").descriptor.SerializeToString()
         )
-        self.simulation = directory / "gf180mcuD_simulation.binpb"
-        self.simulation.write_bytes(
-            simulation_lib.simulation_of(
+        self.facts = directory / "gf180mcuD_facts.binpb"
+        self.facts.write_bytes(
+            pdk_lib.simulator_facts_of(
                 pdk_testing.load("gf180mcuD")
             ).SerializeToString()
         )
@@ -118,24 +118,18 @@ class _Files:
             "--block=//t:inverter",
             "--pdk=gf180mcuD",
             f"--descriptor={self.descriptor}",
-            f"--simulation={self.simulation}",
+            f"--facts={self.facts}",
             f"--circuit={self.circuit}",
             f"--spec-file={_hooks(spec)}",
             f"--parameters-file={self.parameters}",
             f"--requirements-file={self.requirements}",
-            *(
-                f"--stress-coefficients={path}"
-                for path in stress_estimates.coefficient_files(
-                    pdk_testing.load("gf180mcuD")
-                )
-            ),
         ]
 
     def planned(
-        self, spec: str, plan: Path, requests: Path, *extra: str
+        self, spec: str, plan: Path, simulations: Path, *extra: str
     ) -> preparation_pb2.Preparation:
         """The plan that the pool's planner writes into `plan` of its first
-        stage, its requests into `requests`, which it makes, of the inverter
+        stage, its simulations into `simulations`, of the inverter
         whose spec is `spec`, with `extra` arguments, by gf180mcuD's answers
         file of the pool's programs. Raises what the planner failed with."""
         programs.ran(
@@ -144,7 +138,7 @@ class _Files:
                 *self.arguments(spec),
                 f"--answers={answers_files.path('gf180mcuD', 'pool')}",
                 f"--simulation-plan-out={plan}",
-                f"--simulation-requests-out={requests}",
+                f"--simulation-simulations-out={simulations}",
                 f"--simulation-stages={_STAGES}",
                 *extra,
             ],
@@ -171,7 +165,7 @@ class CommandTest(unittest.TestCase):
         planned = self.files.planned(
             "inverter_idle",
             manifest,
-            self.directory / "manifest_requests",
+            self.directory / "manifest_simulations.binpb",
             "--simulation-final",
         )
         self.assertEqual(list(planned.invocations), [])
@@ -322,23 +316,28 @@ class CommandTest(unittest.TestCase):
         conditions of the use that differ only in their passive corner,
         every MOSFET corner at each supply, 15 stored entries of the 75
         logical ones, every MOSFET corner with every passive corner at each
-        supply, its requests once each: the inverter's circuit, without the
+        supply, its simulations once each: the inverter's circuit, without the
         PDK's resistors and capacitors, simulates alike at every passive
         corner (layout_pool.rs's `pooled`). It plans nothing for a spec that
         declares neither, and fails where its last stage leaves a state
         unfinished, in its words, writing no plan."""
         plan = self.directory / "plan.binpb"
 
-        def requests(name: str) -> Path:
-            return self.directory / name
+        def simulations(name: str) -> Path:
+            return self.directory / f"{name}_simulations.binpb"
 
-        found = self.files.planned("inverter_biased", plan, requests("biased"))
+        def planned(name: str) -> simulations_pb2.StageSimulations:
+            return simulations_pb2.StageSimulations.FromString(
+                simulations(name).read_bytes()
+            )
+
+        found = self.files.planned("inverter_biased", plan, simulations("biased"))
         self.assertEqual(len(found.invocations), 15)
         self.assertFalse(any(i.complete for i in found.invocations))
-        self.assertEqual(len(list(requests("biased").iterdir())), 15)
-        idle = self.files.planned("inverter_idle", plan, requests("idle"))
+        self.assertEqual(len(planned("biased").simulations), 15)
+        idle = self.files.planned("inverter_idle", plan, simulations("idle"))
         self.assertEqual(list(idle.invocations), [])
-        self.assertEqual(list(requests("idle").iterdir()), [])
+        self.assertEqual(list(planned("idle").simulations), [])
         plan.unlink()
         with self.assertRaisesRegex(
             ValueError,
@@ -346,7 +345,7 @@ class CommandTest(unittest.TestCase):
             "allocated stages$",
         ):
             self.files.planned(
-                "inverter_biased", plan, requests("final"), "--simulation-final"
+                "inverter_biased", plan, simulations("final"), "--simulation-final"
             )
         self.assertFalse(plan.exists())
 

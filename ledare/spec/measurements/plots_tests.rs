@@ -26,7 +26,8 @@ fn scratch(name: &str) -> PathBuf {
 }
 
 /// A transient's plot of `columns` in `path`, its vectors `time`, then
-/// `v(n<k>)` of each further column, without its session's protobuf.
+/// `v(n<k>)` of each further column, each of its kind's unit, without its
+/// session's protobuf.
 fn orphan(path: &Path, columns: &[&[f64]]) {
     let plot = Written {
         name: "tran".to_string(),
@@ -242,9 +243,7 @@ fn what_the_data_holds_wrongly_is_the_datas() {
     };
     assert_eq!(
         read("s2", "0_0.arrow", 3, 0),
-        Err(Unread::Data(
-            "missing simulation result 's2'".to_string()
-        ))
+        Err(Unread::Data("missing simulation result 's2'".to_string()))
     );
     assert_eq!(
         read("s", "0_2.arrow", 3, 0),

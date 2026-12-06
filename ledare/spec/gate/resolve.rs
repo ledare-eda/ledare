@@ -30,6 +30,9 @@
 //!   whole, as an extracted block's `XX1.mid` is one name. A subcircuit's
 //!   ports and ground are no nodes of its own: ngspice names a port's node as
 //!   the subcircuit's parent does, and ground is one node everywhere.
+//! - **A path** ([`Deck::node_at`], [`Deck::card_at`]): an identity's path of
+//!   a node or a card, its instances from the top level by their cards' rule,
+//!   names one of the deck's, as the gate holds a simulation's bindings.
 //! - **A device** ([`Deck::device`]): ngspice's flat name, its letter, its
 //!   instances and its own name, gives the card that holds it, and where that
 //!   is an instance of a PDK's cell, the cell's device, its piece, where the
@@ -887,6 +890,177 @@ impl Deck {
             }
         }
         Ok(found)
+    }
+
+    /// The scope that the instances `instances` lead to from the top level,
+    /// each named by its card's identity by the card rule, as an identity's
+    /// path names it; refused where one isn't an instance of a subcircuit that
+    /// the deck defines.
+    fn scope_at(&self, instances: &[String]) -> Result<usize, String> {
+        let mut scope = 0usize;
+        for instance in instances {
+            let here = &self.scopes[scope];
+            let Some(index) = here.ids.iter().position(|id| id == instance) else {
+                return Err(format!("the deck has no card {instance} there"));
+            };
+            let card = &here.cards[index];
+            let target = card
+                .subcircuit
+                .as_deref()
+                .filter(|_| card.letter == 'x')
+                .map(str::to_ascii_lowercase);
+            let Some(inner) = target.and_then(|target| self.subcircuits.get(&target).copied())
+            else {
+                return Err(format!(
+                    "{} is no instance of a subcircuit that the deck defines",
+                    card.name
+                ));
+            };
+            scope = inner;
+        }
+        Ok(scope)
+    }
+
+    /// The identities' paths of the cards that a fixture's names `names` name,
+    /// its instances from the testbench and then its own element, as the deck
+    /// writes each: an instance as its card `X<name>`, of a subcircuit that the
+    /// deck defines, and the element as the one card of its scope whose name
+    /// is a letter and then the element's (`MM1`, `XM1` or `VVIN` of `M1` or
+    /// `VIN`), or where it has none, a MOSFET that a gradient splits, as each
+    /// of its fingers' cards, `XM1_f0`, `XM1_f1`, … (`XM1_f0_1` where another
+    /// card is `XM1_f0`), ASCII case folded, each by its card's identity by the
+    /// card rule; refused, in words, where the deck has no such card, or two
+    /// of the element's own name.
+    pub fn card_paths_of(&self, names: &[String]) -> Result<Vec<Vec<String>>, String> {
+        let Some((own, instances)) = names.split_last() else {
+            return Err("no names name no card".to_string());
+        };
+        let (path, scope) = self.instances_of(instances)?;
+        let here = &self.scopes[scope];
+        let lower = own.to_ascii_lowercase();
+        let named = |at: usize| {
+            let mut found = path.clone();
+            found.push(here.ids[at].clone());
+            found
+        };
+        let whole: Vec<usize> = (0..here.cards.len())
+            .filter(|&at| {
+                let name = here.cards[at].name.to_ascii_lowercase();
+                name.len() == lower.len() + 1 && name.ends_with(&lower)
+            })
+            .collect();
+        match whole.as_slice() {
+            [one] => return Ok(vec![named(*one)]),
+            [] => {}
+            _ => return Err(format!("the deck has two cards of the element {own} there")),
+        }
+        let fingers: Vec<Vec<String>> = (0..here.cards.len())
+            .filter(|&at| {
+                let name = here.cards[at].name.to_ascii_lowercase();
+                name.get(1..)
+                    .and_then(|rest| rest.strip_prefix(&lower))
+                    .and_then(|rest| rest.strip_prefix("_f"))
+                    .is_some_and(|index| {
+                        let (finger, clash) = index.split_once('_').unwrap_or((index, "0"));
+                        [finger, clash].iter().all(|digits| {
+                            !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit())
+                        })
+                    })
+            })
+            .map(named)
+            .collect();
+        if fingers.is_empty() {
+            return Err(format!("the deck has no card of the element {own} there"));
+        }
+        Ok(fingers)
+    }
+
+    /// The identities' path of the instances that a fixture's names
+    /// `instances` name, each as its card `X<name>` of a subcircuit that the
+    /// deck defines; refused, in words, where one names none.
+    pub fn instance_path_of(&self, instances: &[String]) -> Result<Vec<String>, String> {
+        self.instances_of(instances).map(|(path, _)| path)
+    }
+
+    /// The identities' path of the instances that a fixture's names
+    /// `instances` name, each as its card `X<name>` of a subcircuit that the
+    /// deck defines, and the scope that they lead to.
+    fn instances_of(&self, instances: &[String]) -> Result<(Vec<String>, usize), String> {
+        let mut scope = 0usize;
+        let mut path = Vec::with_capacity(instances.len());
+        for instance in instances {
+            let here = &self.scopes[scope];
+            let Some(index) = here.card(&format!("x{}", instance.to_ascii_lowercase()))? else {
+                return Err(format!("the deck has no instance of {instance} there"));
+            };
+            let card = &here.cards[index];
+            let Some(inner) = card
+                .subcircuit
+                .as_deref()
+                .and_then(|target| self.subcircuits.get(&target.to_ascii_lowercase()).copied())
+            else {
+                return Err(format!(
+                    "{} is no instance of a subcircuit that the deck defines",
+                    card.name
+                ));
+            };
+            path.push(here.ids[index].clone());
+            scope = inner;
+        }
+        Ok((path, scope))
+    }
+
+    /// The card that `path`, an identity's path of a card, names: its name as
+    /// the deck writes it, and the subcircuit whose scope holds it, folded, ""
+    /// of the top level; refused, in words, where it names none.
+    pub fn card_named_at(&self, path: &[String]) -> Result<(String, String), String> {
+        let Some((card, instances)) = path.split_last() else {
+            return Err("an empty path names no card".to_string());
+        };
+        let scope = self.scope_at(instances)?;
+        let here = &self.scopes[scope];
+        let Some(index) = here.ids.iter().position(|id| id == card) else {
+            return Err(format!("the deck has no card {card} there"));
+        };
+        let subcircuit = self
+            .subcircuits
+            .iter()
+            .find(|(_, at)| **at == scope)
+            .map(|(name, _)| name.clone())
+            .unwrap_or_default();
+        Ok((here.cards[index].name.clone(), subcircuit))
+    }
+
+    /// Whether `path`, an identity's path of a node, names one of the deck:
+    /// its instances from the top level, each by its card's identity, and then
+    /// a node that the innermost scope's cards or ports name, ASCII case
+    /// folded, as ngspice folds a name; refused, in words, where it names none.
+    pub fn node_at(&self, path: &[String]) -> Result<(), String> {
+        let Some((node, instances)) = path.split_last() else {
+            return Err("an empty path names no node".to_string());
+        };
+        let scope = &self.scopes[self.scope_at(instances)?];
+        let lower = node.to_ascii_lowercase();
+        if scope.nodes.contains_key(&lower) || scope.ports.contains(&lower) {
+            Ok(())
+        } else {
+            Err(format!("the deck has no node {node} there"))
+        }
+    }
+
+    /// Whether `path`, an identity's path of a card, names one of the deck:
+    /// its instances from the top level and then its own, each by its card's
+    /// identity by the card rule; refused, in words, where it names none.
+    pub fn card_at(&self, path: &[String]) -> Result<(), String> {
+        let Some((card, instances)) = path.split_last() else {
+            return Err("an empty path names no card".to_string());
+        };
+        let scope = &self.scopes[self.scope_at(instances)?];
+        if scope.ids.iter().any(|id| id == card) {
+            Ok(())
+        } else {
+            Err(format!("the deck has no card {card} there"))
+        }
     }
 
     /// The card that holds the device that ngspice names `name`: a device of

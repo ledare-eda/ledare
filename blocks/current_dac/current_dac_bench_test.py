@@ -11,9 +11,7 @@ measurements/code_transition_test.py)."""
 
 from __future__ import annotations
 
-import tempfile
 import unittest
-from pathlib import Path
 
 import numpy as np
 
@@ -33,18 +31,15 @@ from blocks.current_dac.measurements.code_transition_pb2 import (
     CodeTransitionParameters,
 )
 from ledare import block as block_lib
-from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import Quantity, value_in
-from ledare.sim import kernel
 from ledare.spec import data_run, data_spec
 from ledare.spec.dut import dut_pb2
 from ledare.spec.measurements import protocol_pb2
+from ledare.spec.measurements.framework import sessions
 from ledare.spec.measurements.framework.compile_rust import compile_responses
-from ledare.spec.measurements.framework.decode import held
 from ledare.spec.measurements.measurement_type import Fixture
-from ledare.spec.measurements.protocol import results_of, simulation_proto
-from ledare.spec.preparation_pb2 import WorkflowState
+from ledare.spec.measurements.protocol import simulation_proto
 from third_party.python import sharded_unittest
 
 CURRENT_DAC = block_lib.load("//blocks/current_dac:current_dac")
@@ -129,7 +124,6 @@ class BenchTest(unittest.TestCase):
             planned = dac.call("test_transfer", output_case=3)
             (request,) = planned.requests.requests
             (compile_call,) = planned.compile_inputs.calls
-            fixture_msg = planned.compile_inputs.fixtures[request.fixture]
             view = Fixture(planned.requests.views[request.fixture])
             parameters = data_run.parameters_of(planned, CodeTransferParameters)
             simulation = CodeTransfer().plan(parameters, view)[5]
@@ -149,26 +143,11 @@ class BenchTest(unittest.TestCase):
                 pdk=dac.pdk,
             ).responses
             assert compiled_resp.WhichOneof("outcome") == "planned", compiled_resp
-            (compiled_sim,) = compiled_resp.planned.simulations
-            ngspice, environment = kernel.ngspice()
-            with self.subTest(pdk=name), tempfile.TemporaryDirectory() as directory:
-                kernel.execute(
-                    compiled_sim.request,
-                    pdk_lib.models_root(dac.pdk),
-                    ngspice,
-                    environment,
-                    timeout=120,
-                    directory=Path(directory),
+            with self.subTest(pdk=name):
+                decoded = sessions.simulated(
+                    compiled_resp.planned.simulations, dac.pdk, request.id, timeout=120
                 )
-                decoded = held(
-                    compiled_sim.session,
-                    Path(directory),
-                    fixture_msg,
-                    compiled_sim.probes,
-                )
-                (point,) = results_of(
-                    [decoded.result], WorkflowState(), decoded.plots
-                ).sessions[0]
+                (point,) = decoded.read().sessions[0]
                 vdd = dac.pdk.device_class(
                     compile_call.condition.supply_class
                 ).nominal_supply * value_in(compile_call.condition.supply_scale, "1")

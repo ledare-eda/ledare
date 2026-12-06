@@ -22,7 +22,6 @@
 //! 1 / sqrt(0.51213), the F distribution's of 99 and 99 degrees
 //! (`fdtri(99, 99, 0.9995)` and `fdtri(99, 99, 0.0005)`).
 
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Output;
 use std::time::Instant;
@@ -116,8 +115,14 @@ fn staged(
         samples,
     )
     .unwrap();
+    // A unit's, which the block's own groups don't ask for, its estimates
+    // as the loader reads them.
     calibration.declined = declined.iter().map(|d| d.to_string()).collect();
     calibration.needs_units = true;
+    calibration.estimated = estimates
+        .iter()
+        .map(|part| estimates::parsed(name, part).unwrap())
+        .collect();
     calibration.needs_operating_point = false;
     // A MOSFET's unit is of the typical DC state's operating point.
     let plan = CalibrationPlan {
@@ -170,6 +175,7 @@ fn compile_config(
     batch_compile::PdkConfig {
         pdk: staged.pdk.descriptor.clone(),
         simulation: config(name),
+        cards: crate::symmetry_testing::cards(name),
         cell_devices,
         facts: Some(staged.pdk.facts.clone()),
         estimates,

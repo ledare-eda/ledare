@@ -37,7 +37,7 @@ use gate_rust_proto::ledare::spec::gate::{
     HeldSimulation, HeldStage,
 };
 
-use crate::held::{HELD_FORMAT, HeldReader, MISMATCH, ORDINARY};
+use crate::held::{HELD_FORMAT, HELD_FORMAT_BEFORE, HeldReader, MISMATCH, ORDINARY};
 use crate::{pool_kind_rule_name, resolve_pool_kind};
 
 /// How `compare_held` pairs sessions.
@@ -822,6 +822,17 @@ fn compare_simulations(
                 }
             ));
         }
+        // Its bindings, which a listing of format 1 has none of
+        // (`cross_format`).
+        if !a_sim.bindings_sha256.is_empty()
+            && !b_sim.bindings_sha256.is_empty()
+            && a_sim.bindings_sha256 != b_sim.bindings_sha256
+        {
+            found.differ(format!(
+                "{here}: its bindings {} differ from {}",
+                a_sim.bindings_sha256, b_sim.bindings_sha256
+            ));
+        }
         // Validated, each simulation's session and each file that it reads
         // are in its listing.
         let a_session = session_at(a_pool, a_sim.session_stage, a_sim.session).expect("validated");
@@ -1230,15 +1241,21 @@ pub fn compare_held<A: Read, B: Read>(
     let mut a_pool = next(a, "before")?;
     let mut b_pool = next(b, "after")?;
     let formats = (a.format(), b.format());
-    match formats {
-        (Some(HELD_FORMAT), Some(HELD_FORMAT)) => {}
+    let across = match formats {
+        (Some(HELD_FORMAT), Some(HELD_FORMAT)) => false,
+        (Some(HELD_FORMAT_BEFORE), Some(HELD_FORMAT)) => true,
         _ => {
             return Err(format!(
-                "compare-held compares two listings of format {HELD_FORMAT}, not of {:?} and {:?}",
+                "compare-held compares two listings of format {HELD_FORMAT}, or one of \
+                 format {HELD_FORMAT_BEFORE} before one of {HELD_FORMAT}, not of {:?} and {:?}",
                 formats.0, formats.1
             ));
         }
-    }
+    };
+    let held =
+        |pool: Option<HeldPool>| pool.map(|pool| if across { cross_format(pool) } else { pool });
+    a_pool = held(a_pool);
+    b_pool = held(b_pool);
     if a_pool.is_none() || b_pool.is_none() {
         return Err("a listing holds no pool".to_string());
     }
@@ -1247,30 +1264,68 @@ pub fn compare_held<A: Read, B: Read>(
             (None, None) => break,
             (Some(pool), None) => {
                 found.differ(format!("{}: the pool is gone", pool.label));
-                a_pool = next(a, "before")?;
+                a_pool = held(next(a, "before")?);
             }
             (None, Some(pool)) => {
                 found.differ(format!("{}: the pool is new", pool.label));
-                b_pool = next(b, "after")?;
+                b_pool = held(next(b, "after")?);
             }
             (Some(x), Some(y)) => match x.label.cmp(&y.label) {
                 std::cmp::Ordering::Less => {
                     found.differ(format!("{}: the pool is gone", x.label));
                     b_pool = Some(y);
-                    a_pool = next(a, "before")?;
+                    a_pool = held(next(a, "before")?);
                 }
                 std::cmp::Ordering::Greater => {
                     found.differ(format!("{}: the pool is new", y.label));
                     a_pool = Some(x);
-                    b_pool = next(b, "after")?;
+                    b_pool = held(next(b, "after")?);
                 }
                 std::cmp::Ordering::Equal => {
                     compare_pools(&x, &y, options, &mut found);
-                    a_pool = next(a, "before")?;
-                    b_pool = next(b, "after")?;
+                    a_pool = held(next(a, "before")?);
+                    b_pool = held(next(b, "after")?);
                 }
             },
         }
     }
     Ok(found)
+}
+
+/// `pool` with what only one format writes cleared, so that a listing of the
+/// format before step 6 compares with one of step 6's on what step 6 holds
+/// equal (proposals/pdk_packages.md, "Step 6's gate"): of each column, what
+/// ngspice wrote, its name and its raw kind, which the resolver named apart
+/// of the deck before and which the compile program's table gives after; of
+/// each plot, its name, ngspice's before and its role's after; of each
+/// device, ngspice's name; and of each read-back's file, what the lister
+/// before read of ngspice's text, which the solve program keeps of none since
+/// step 6, as its seed's record holds what it found; and of each simulation,
+/// its bindings, which the format before had none of. Every identity, kind,
+/// unit, part, value, count, scale and problem stays.
+pub fn cross_format(mut pool: HeldPool) -> HeldPool {
+    for table in &mut pool.tables {
+        for column in &mut table.columns {
+            column.written.clear();
+            column.written_kind.clear();
+        }
+    }
+    for device in &mut pool.devices {
+        device.written.clear();
+    }
+    for stage in &mut pool.stages {
+        for simulation in &mut stage.simulations {
+            simulation.bindings_sha256.clear();
+        }
+        for session in &mut stage.sessions {
+            for file in &mut session.files {
+                match &mut file.content {
+                    Some(Content::Plot(plot)) => plot.plot.clear(),
+                    Some(Content::ReadBack(read_back)) => **read_back = Default::default(),
+                    _ => {}
+                }
+            }
+        }
+    }
+    pool
 }

@@ -9,11 +9,12 @@
 use std::collections::HashSet;
 
 use buffa::MessageField;
+use card_format_rust_proto::ledare::toolbox::spice::CardFormat;
 use compile_rust_proto::ledare::sim as compile;
+use lowered_rust_proto::ledare::toolbox::ngspice::LoweredOutput as Output;
 use pdk_rust_proto::ledare::{DeviceClass, MosfetCell, Pdk};
 use quantity_rust_proto::ledare::Quantity;
-use session_buffa_proto::ledare::sim::Output;
-use simulation_rust_proto::ledare::{Simulation, StressSubcircuits};
+use simulation_rust_proto::ledare::toolbox::ngspice::{Simulation, StressSubcircuits};
 
 use crate::gradient::{self, Gradient, Parameter, Place, Polarity, Shifted};
 use crate::process::Process;
@@ -47,7 +48,8 @@ fn quantity(value: f64, unit: &str) -> Quantity {
 }
 
 fn gf180_pdk(with_stress_subcircuits: bool) -> Process {
-    let mut simulation = Simulation {
+    let mut simulation = Simulation::default();
+    let cards = CardFormat {
         mosfet_parameters: vec![
             "w".into(),
             "l".into(),
@@ -93,7 +95,7 @@ fn gf180_pdk(with_stress_subcircuits: bool) -> Process {
         ],
         ..Default::default()
     };
-    Process::new(descriptor, simulation)
+    Process::new(descriptor, simulation, cards)
 }
 
 /// The written cards of the module of `text`, a netlist whose `.subckt`

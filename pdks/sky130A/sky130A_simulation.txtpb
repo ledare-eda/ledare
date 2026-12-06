@@ -1,18 +1,19 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: Apache-2.0
 
-# proto-file: ledare/pdk/simulation.proto
-# proto-message: ledare.Simulation
+# proto-file: ledare/toolbox/ngspice/simulation.proto
+# proto-message: ledare.toolbox.ngspice.Simulation
 #
 # The ngspice simulator's configuration for sky130A, which
 # `ngspice_simulator(config = ...)` takes: the files and sections of the
 # PDK's models that a deck includes, and how Ledare's copies of the models
 # deal their mismatch and write its estimate of the stress. Paths are
 # relative to the PDK's root. How its netlists write the PDK's cells is
-# sky130A_spice_card_format.txtpb's, which its layout tools share, and from
-# which `ngspice_config` fills the compiled configuration. The descriptor,
-# sky130A.txtpb, keeps the facts about the models that stay the PDK's
-# (decisions/pdks_and_tools.md, "`Simulation` is a file of its own, ...").
+# sky130A_spice_card_format.txtpb's, which its layout tools share, and which
+# the simulator's compile program reads beside this (`--spice-card-format`).
+# The descriptor, sky130A.txtpb, keeps the facts about the models that stay
+# the PDK's (decisions/pdks_and_tools.md, "`Simulation` is the ngspice
+# simulator's own format").
 
 # SKY130's library pairs each MOSFET corner with each corner of its
 # resistors and capacitors in a section of its own, which includes the

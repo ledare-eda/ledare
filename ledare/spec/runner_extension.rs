@@ -5,24 +5,19 @@
 //! steps in process, for bench tests and characterization scripts
 //! (ledare/spec/data_run.py; decisions/specs.md, "A block's test or script
 //! that measures beyond its spec runs its bench's instances as its spec's
-//! tests call them, ..."), and `stage_result` for `combined_test.py`: each the
-//! function that `spec_runner` calls (ledare/spec/runner/main.rs). A file
-//! crosses as its path, as an error names it, and its text; a message as
-//! its bytes, both ways; a pool's results as their directories' paths. An
-//! error is a `ValueError` with the crate's words, each reason on a line of
-//! its own. No check's program imports it, so an edit of it reruns no check.
+//! tests call them, ..."): each the function that `spec_runner` calls
+//! (ledare/spec/runner/main.rs). A file crosses as its path, as an error
+//! names it, and its text; a message as its bytes, both ways. An error is a
+//! `ValueError` with the crate's words, each reason on a line of its own. No
+//! check's program imports it, so an edit of it reruns no check.
 //!
-//! It is private to the framework. `stage_result`, its one function that
-//! takes a pool's results' directories, maps nothing of them: it reads a
-//! session's protobuf whole and gives its plots' paths.
+//! It is private to the framework.
 
 #[pyo3::pymodule]
 mod _runner {
     use std::collections::BTreeMap;
-    use std::path::PathBuf;
 
     use buffa::Message;
-    use preparation_rust_proto::ledare::spec::Preparation;
     use pyo3::exceptions::PyValueError;
     use pyo3::prelude::*;
     use pyo3::types::PyBytes;
@@ -34,7 +29,6 @@ mod _runner {
     use spec_runner::BlockUnderTest;
     use spec_runner::load::{Block, Loaded, Text, loaded};
     use spec_runner::plan::{Check, plan};
-    use spec_runner::results::Results;
 
     fn refused(why: impl Into<String>) -> PyErr {
         PyValueError::new_err(why.into())
@@ -133,66 +127,6 @@ mod _runner {
 
     /// Messages' bytes by their names: each type's calls.
     type Named<'py> = BTreeMap<String, Bytes<'py>>;
-
-    /// A pool's results, as `plan` names its sessions of several.
-    ///
-    /// # Safety
-    ///
-    /// As `Results::new`'s: no file under `found` or `mismatch` may be
-    /// modified or truncated while what this returns, or anything read of
-    /// it, lives.
-    unsafe fn results(plan: &Preparation, found: &[String], mismatch: &[String]) -> Results {
-        let paths = |given: &[String]| given.iter().map(PathBuf::from).collect();
-        // SAFETY: this function's own contract.
-        unsafe { Results::new(paths(found), paths(mismatch), &plan.combined) }
-    }
-
-    /// What a request's result holds.
-    type StageResult<'py> = (
-        String,
-        BTreeMap<String, Bound<'py, PyBytes>>,
-        BTreeMap<String, String>,
-    );
-
-    /// The result of the request `digest` of a pool's stage, as the runner
-    /// reads it (`Results::result`): of `plan`, the stage's merged plan, a
-    /// `Preparation`'s bytes, whose sessions of several it names, from the
-    /// directories of the stage's results, `found` and `mismatch`, with the
-    /// models that `mismatch_models` says; its own outputs and those that
-    /// its session's members share, where a session of several simulated
-    /// it: the request's digest, each text output's bytes and the path of
-    /// each plot's Arrow file, by its own name. Refused, in `Results.read`'s
-    /// words, where there is none.
-    #[pyfunction]
-    fn stage_result<'py>(
-        py: Python<'py>,
-        plan: &[u8],
-        found: Vec<String>,
-        mismatch: Vec<String>,
-        digest: &str,
-        mismatch_models: bool,
-    ) -> PyResult<StageResult<'py>> {
-        let plan: Preparation = decoded(plan, "the plan")?;
-        let unread = |why: spec_runner::results::Unread| refused(why.to_string());
-        // SAFETY: nothing of the results is mapped: this reads the session's
-        // protobuf's bytes and lists its plots' paths, which it gives, and
-        // the results and the session's files are gone before it returns.
-        let files = unsafe { results(&plan, &found, &mismatch) }
-            .result(digest, mismatch_models)
-            .map_err(unread)?;
-        let texts = files
-            .texts()
-            .into_iter()
-            .map(|(name, bytes)| (name, PyBytes::new(py, &bytes)))
-            .collect();
-        let mut plots = BTreeMap::new();
-        for name in files.names().map_err(unread)? {
-            if let Some(path) = files.plot_path(&name).map_err(unread)? {
-                plots.insert(name, path.to_string_lossy().into_owned());
-            }
-        }
-        Ok((files.digest().to_string(), texts, plots))
-    }
 
     /// A spec check of data on one block under test: its bench and spec,
     /// checked against the block's messages and the condition's, its

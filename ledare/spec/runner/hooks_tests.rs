@@ -148,7 +148,7 @@ fn a_state_is_its_fixture_s_testbench_at_the_condition() {
     let loaded = hooked();
     let hooks = Hooks { loaded: &loaded };
     for at in [condition("tt", 1.0), condition("ss", 1.95 / 1.8)] {
-        let crossed = at.proto(&[]);
+        let crossed = at.proto();
         assert_eq!(
             hooks.dc_state("follower", &crossed).expect("a testbench"),
             fixture(0, &at, None)
@@ -159,7 +159,7 @@ fn a_state_is_its_fixture_s_testbench_at_the_condition() {
             fixture(1, &at, Some(vdd / 4.0))
         );
     }
-    let nominal = Condition::default().proto(&[]);
+    let nominal = Condition::default().proto();
     assert_eq!(
         hooks.dc_state("none", &nominal),
         Err("the spec declares no DC state none".to_string())
@@ -178,7 +178,7 @@ fn a_fixture_s_parameter_named_doc_is_given_through_testbench() {
     assert!(!bench.contains("level") && !spec.contains("level"));
     let (renamed, loaded) = (hooked_with(&bench, &spec), hooked());
     let (renamed, hooks) = (Hooks { loaded: &renamed }, Hooks { loaded: &loaded });
-    let at = condition("ss", 1.1).proto(&[]);
+    let at = condition("ss", 1.1).proto();
     assert_eq!(
         renamed.dc_state("opened", &at),
         hooks.dc_state("opened", &at)
@@ -193,7 +193,7 @@ fn an_activity_is_its_fixture_s_testbench_and_its_times_in_seconds() {
     let at = Condition::default();
     let seconds = |value: f64, unit: &str| quantity::convert(value, unit, "s").expect("seconds");
     assert_eq!(
-        hooks.activity("run", &at.proto(&[])),
+        hooks.activity("run", &at.proto()),
         Ok(Period {
             testbench: fixture(1, &at, Some(at.vdd(&pdk()).expect("a supply"))),
             stop_s: seconds(2.0, "us"),
@@ -203,11 +203,11 @@ fn an_activity_is_its_fixture_s_testbench_and_its_times_in_seconds() {
         })
     );
     // Its most step where it states one, in seconds too.
-    let bounded = hooks.activity("bounded", &at.proto(&[])).expect("a period");
+    let bounded = hooks.activity("bounded", &at.proto()).expect("a period");
     assert_eq!(bounded.max_step_s, Some(seconds(500.0, "ps")));
     assert_eq!(bounded.step_s, seconds(1.0, "ns"));
     assert_eq!(
-        hooks.activity("follower", &at.proto(&[])),
+        hooks.activity("follower", &at.proto()),
         Err("the spec declares no activity follower".to_string())
     );
 }
@@ -227,16 +227,16 @@ fn a_condition_crosses_back_as_it_crossed() {
     });
     for at in crossed {
         let vdd = at.vdd(&pdk).expect("a supply");
-        assert_eq!(condition_of(&at.proto(&[]), &pdk), Ok((at, vdd)));
+        assert_eq!(condition_of(&at.proto(), &pdk), Ok((at, vdd)));
     }
-    let mut wrong = condition("tt", 1.0).proto(&[]);
+    let mut wrong = condition("tt", 1.0).proto();
     wrong.supply_class = "io".to_string();
     assert!(
         condition_of(&wrong, &pdk)
             .expect_err("no class")
             .starts_with("test has no device class \"io\"")
     );
-    let mut unplaced = gradients(&Condition::default())[0].proto(&[]);
+    let mut unplaced = gradients(&Condition::default())[0].proto();
     if let Some(gradient) = unplaced.gradient.as_option_mut() {
         gradient.polarity = "both".to_string();
     }
@@ -246,7 +246,7 @@ fn a_condition_crosses_back_as_it_crossed() {
     );
     let untempered = compile::Condition {
         temperature: MessageField::none(),
-        ..Condition::default().proto(&[])
+        ..Condition::default().proto()
     };
     assert_eq!(
         condition_of(&untempered, &pdk),

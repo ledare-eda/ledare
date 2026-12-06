@@ -50,9 +50,8 @@ from ledare.layout.geometry import Rect
 from ledare.layout.tech import Tech
 from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import pdk as pdk_lib
-from ledare.pdk import pdk_pb2, simulation_pb2
+from ledare.pdk import pdk_pb2
 from ledare.pdk import signoff as signoff_lib
-from ledare.pdk import simulation as simulation_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
 from ledare.schematic import parts
@@ -86,7 +85,9 @@ from ledare.spec.measurements.measurement_type import Op
 from ledare.tests.chain_fixture import testing
 from ledare.toolbox.drc import drc_check
 from ledare.toolbox.lvs import lvs_check
+from ledare.toolbox.ngspice import simulation as simulation_lib
 from ledare.toolbox.ngspice.compile.subcircuits import subcircuits
+from ledare.toolbox.spice import card_format_pb2
 from third_party.drc import check as drc_program
 from third_party.drc import report_pb2, rules_pb2
 from third_party.drc.resources import load_configuration, locate_package
@@ -1578,8 +1579,8 @@ ext2spice -o resistors.spice resistors
     def test_lvs_finds_a_different_connection(self) -> None:
         # The MOSFET's card, an X card where the PDK's models make each a
         # subcircuit, else an M card.
-        form = simulation_lib.simulation_of(self.pdk).mosfet_form
-        letter = "X" if form == simulation_pb2.Simulation.SUBCIRCUIT else "M"
+        form = simulation_lib.cards_of(self.pdk).mosfet_form
+        letter = "X" if form == card_format_pb2.CardFormat.SUBCIRCUIT else "M"
         name = letter + self.block.module.netlist.devices[0].name
         reference = self._reference(self.block).replace(
             f"{name} d g s s", f"{name} g d s s"

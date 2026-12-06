@@ -22,13 +22,13 @@ from ledare.pdk import (
     pdk_pb2,
     section_files,
     signoff_pb2,
-    simulation_pb2,
     simulator_facts_pb2,
 )
-from ledare.pdk import simulation as simulation_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import value_in
 from ledare.spec import conditions
+from ledare.toolbox.ngspice import simulation as simulation_lib
+from ledare.toolbox.ngspice import simulation_pb2
 from ledare.toolbox.ngspice.models.mismatch_models import Restored
 
 _PDKS = ("sky130A", "gf180mcuD")
@@ -181,7 +181,9 @@ class DescriptorTest(unittest.TestCase):
                                 break
                             sigma = expanded
                         form = Restored.of(
-                            cell.cell, restored, simulation.length_unit_m
+                            cell.cell,
+                            restored,
+                            simulation_lib.cards_of(loaded).length_unit_m,
                         )
                         self.assertEqual(
                             form.expression(),

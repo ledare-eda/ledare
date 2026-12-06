@@ -24,8 +24,9 @@ use raw_plot::Plot;
 use signoff_measure::extract::Analysis;
 use signoff_measure::hooks::{DeclaredSpec, HooksSource, Period, State};
 
+use card_format_rust_proto::ledare::toolbox::spice::CardFormat;
 use signoff_prepared::{Fault, Measurement, Next, Process, Start};
-use simulation_rust_proto::ledare::Simulation as SimulatorConfig;
+use simulation_rust_proto::ledare::toolbox::ngspice::Simulation as SimulatorConfig;
 use simulator_facts_rust_proto::ledare::SimulatorFacts;
 
 use crate::symmetry_plan::Given;
@@ -49,11 +50,19 @@ pub fn pdk(name: &str) -> Process {
     )
 }
 
-/// The ngspice simulator's configuration of the PDK `name`, of which the
-/// tests' extractions read the vocabulary of its cards.
+/// The ngspice simulator's configuration of the PDK `name`, which its
+/// compile program reads.
 pub fn config(name: &str) -> SimulatorConfig {
     let simulation = format!("{}_SIMULATION", name.to_uppercase());
     SimulatorConfig::decode_from_slice(&runfile(&simulation)).expect("the configuration")
+}
+
+/// The cards' facts of the PDK `name`, which its compile program reads beside
+/// its configuration, and of which the tests' extractions read the
+/// vocabulary of its cards.
+pub fn cards(name: &str) -> CardFormat {
+    let cards = format!("{}_SPICE_CARD_FORMAT", name.to_uppercase());
+    CardFormat::decode_from_slice(&runfile(&cards)).expect("the cards' facts")
 }
 
 /// `pdk` with each Monte Carlo sample in a session of its own, as a
@@ -344,15 +353,21 @@ pub fn chain(pdk: &Pdk) -> (Package, String) {
 /// (extraction_testing.rs); of no text, an extraction of the module's ports
 /// and no card.
 pub fn extraction(pdk: &Process, package: &Package, spice: &str) -> Extraction {
-    let simulation = config(&pdk.descriptor.name);
+    let cards = cards(&pdk.descriptor.name);
     let vocabulary =
-        magic_netlist::vocabulary(Some((&pdk.descriptor, &simulation.mosfet_parameters[..])))
+        magic_netlist::vocabulary(Some((&pdk.descriptor, &cards.mosfet_parameters[..])))
             .expect("the PDK's vocabulary");
     let ports: Vec<String> = (package.modules.iter())
         .find(|module| module.name == package.top)
         .map(|module| module.ports.iter().map(|port| port.name.clone()).collect())
         .unwrap_or_default();
-    let bare = format!(".subckt {} {}\n.ends\n", package.top, ports.join(" "));
+    // Its header's words, of a module of no port too, one blank between
+    // each, as the grammar takes them.
+    let header: Vec<&str> = [".subckt", package.top.as_str()]
+        .into_iter()
+        .chain(ports.iter().map(String::as_str))
+        .collect();
+    let bare = format!("{}\n.ends\n", header.join(" "));
     let spice = if spice.is_empty() { &bare } else { spice };
     extraction_testing::extraction(spice, &vocabulary, Some(&ports))
         .expect("a netlist of the grammar")
@@ -459,28 +474,6 @@ impl HooksSource for Hooks {
             name,
         ))
     }
-}
-
-/// A binary raw file of one plot, `name`, of the real `vectors`, each a
-/// name and its values, point by point, as ngspice writes it.
-pub fn raw(name: &str, vectors: &[(&str, &[f64])]) -> Vec<u8> {
-    let points = vectors.first().map_or(0, |(_, values)| values.len());
-    let mut header = format!(
-        "Title: * test\nDate: now\nPlotname: {name}\nFlags: real\nNo. Variables: {}\n\
-         No. Points: {points}\nVariables:\n",
-        vectors.len()
-    );
-    for (index, (vector, _)) in vectors.iter().enumerate() {
-        header.push_str(&format!("\t{index}\t{vector}\tvoltage\n"));
-    }
-    header.push_str("Binary:\n");
-    let mut bytes = header.into_bytes();
-    for point in 0..points {
-        for (_, values) in vectors {
-            bytes.extend_from_slice(&values[point].to_le_bytes());
-        }
-    }
-    bytes
 }
 
 /// The lower 95 % bound of the spread of `values`, of `unit`, as spec.py's

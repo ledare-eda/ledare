@@ -3,8 +3,8 @@
 
 use buffa::MessageField;
 use quantity_rust_proto::ledare::Quantity;
-use simulation_rust_proto::ledare::mismatch_cell::Form;
-use simulation_rust_proto::ledare::{
+use simulation_rust_proto::ledare::toolbox::ngspice::mismatch_cell::Form;
+use simulation_rust_proto::ledare::toolbox::ngspice::{
     AddedMismatch, Corner, MismatchCell, PassiveCorner, RestoredMismatch, Simulation,
 };
 use simulator_facts_rust_proto::ledare::simulator_facts::{Added, Corner as FactsCorner};
@@ -42,7 +42,6 @@ fn configuration() -> Simulation {
         ..Default::default()
     };
     Simulation {
-        length_unit_m: 1e-6,
         monte_carlo_session: 64,
         corners: vec![corner("ff", &["hh", "tt"]), corner("tt", &["tt"])],
         mismatch_cells: vec![

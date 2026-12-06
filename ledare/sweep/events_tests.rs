@@ -1181,6 +1181,107 @@ fn two_configurations_of_one_action_whose_stderr_is_gone() {
     );
 }
 
+/// A stage's compile action that fails, whose stderr's file the next command
+/// deleted, as the console printed it: its message, Bazel's hint of
+/// `--sandbox_debug`, and the program's words; and its message again, of the
+/// solver's template expansion that its outputs feed, with no words after
+/// it. The entry that waited on it is given the program's words.
+#[test]
+fn a_failure_printed_again_without_words_keeps_the_ones_printed_with_it() {
+    let directory = Directory::new();
+    let printed = |prefix: &str, after: &str| {
+        json!({
+            "id": {"progress": {"opaqueCount": 1}},
+            "progress": {"stderr": format!(
+                "\x1b[31m\x1b[1mERROR: \x1b[0m/w/p/BUILD.bazel:1:1: {prefix} failed: (Exit 1): {}\n\n\
+                 Use --sandbox_debug to see verbose messages from the sandbox\n{after}",
+                message("compile")
+            )},
+        })
+    };
+    let found = reading(
+        &directory,
+        &[
+            printed(
+                "Compiling the simulations of //p:pool_plan_0",
+                "net 'all': ngspice can't save a net of that name\n",
+            ),
+            printed(
+                "Expanding [solve/plots] into actions.",
+                "\x1b[31m\x1b[1mERROR: \x1b[0mBuild did NOT complete successfully\n",
+            ),
+            action("compile", &directory.path().join("stderr-gone")),
+            failed("//p:s_b_schematic_entry", &["compile"]),
+        ],
+    );
+    assert_eq!(
+        found.failures,
+        failures(&[(
+            ("b", "schematic"),
+            "//p:compile's Genrule failed:\nnet 'all': ngspice can't save a net of that name"
+        )])
+    );
+}
+
+/// A stage's compile action that fails, whose stderr's file the next command
+/// deleted, and whose message another action's words quote, `note: earlier
+/// command: <message>`, before that action's own line: none of the other
+/// action's lines are the compile's words, but the compile's own, where the
+/// console printed some after its failure's line, else its message's first
+/// line.
+#[test]
+fn a_message_within_another_actions_words_gives_none_of_its_lines() {
+    let quoted = || {
+        json!({
+            "id": {"progress": {"opaqueCount": 1}},
+            "progress": {"stderr": format!(
+                "\x1b[31m\x1b[1mERROR: \x1b[0m/w/p/BUILD.bazel:2:2: Executing genrule {PACKAGE}:other \
+                 failed: (Exit 1): the other's message\nnote: earlier command: {}\n\
+                 other action diagnostic\n\x1b[32mINFO: \x1b[0mElapsed time: 1.0s\n",
+                message("compile")
+            )},
+        })
+    };
+    let own = |after: &str| {
+        json!({
+            "id": {"progress": {"opaqueCount": 1}},
+            "progress": {"stderr": format!(
+                "\x1b[31m\x1b[1mERROR: \x1b[0m/w/p/BUILD.bazel:1:1: Compiling the simulations of \
+                 {PACKAGE}:pool_plan_0 failed: (Exit 1): {}\n{after}",
+                message("compile")
+            )},
+        })
+    };
+    for (printed, words) in [
+        (
+            own("\x1b[31m\x1b[1mERROR: \x1b[0mBuild did NOT complete successfully\n"),
+            message("compile").lines().next().unwrap().to_owned(),
+        ),
+        (
+            own("net 'all': ngspice can't save a net of that name\n"),
+            "net 'all': ngspice can't save a net of that name".to_owned(),
+        ),
+    ] {
+        let directory = Directory::new();
+        let found = reading(
+            &directory,
+            &[
+                quoted(),
+                printed,
+                action("compile", &directory.path().join("stderr-gone")),
+                failed("//p:s_b_schematic_entry", &["compile"]),
+            ],
+        );
+        assert_eq!(
+            found.failures,
+            failures(&[(
+                ("b", "schematic"),
+                &format!("//p:compile's Genrule failed:\n{words}")
+            )])
+        );
+    }
+}
+
 /// An entry that built whose event names no default outputs: its report's
 /// absence is said, not lost.
 #[test]

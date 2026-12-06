@@ -222,20 +222,20 @@ rust_test(
     crate = ":plan_rust",
     data = [
         "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
-        "//pdks/gf180mcuD:gf180mcuD_simulation_binpb",
+        "//pdks/gf180mcuD:gf180mcuD_spice_card_format_binpb",
         "//pdks/gf180mcuD:ngspice_facts",
     ],
     edition = RUST_EDITION,
     env = {
         "GF180MCUD_DESCRIPTOR": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)",
         "GF180MCUD_FACTS": "$(rlocationpath //pdks/gf180mcuD:ngspice_facts)",
-        "GF180MCUD_SIMULATION": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_simulation_binpb)",
+        "GF180MCUD_SPICE_CARD_FORMAT": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_spice_card_format_binpb)",
     },
     deps = [
         "//ledare/circuit:extraction_testing_rust",
         "//ledare/circuit:magic_netlist_rust",
-        "//ledare/pdk:simulation_rust_proto",
         "//ledare/sim:simulations_rust_proto",
+        "//ledare/toolbox/spice:card_format_rust_proto",
         "@rules_rust//rust/runfiles",
     ],
 )

@@ -22,6 +22,7 @@ request, ...").
 
 load("//ledare:block_info.bzl", "LedareBlockInfo", "check_process")
 load("//ledare:internal.bzl", "INTERNAL")
+load("//ledare:pdk.bzl", "PdkInfo")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV", "single_cpu_action")
 load("//ledare/layout:layout.bzl", "LedareCircuitInfo", "LedareExtractionInfo", "LedareLayoutInfo", "extraction_result", "layout_process")
 load("//ledare/sim/sessions:sessions.bzl", "sessions_reset", "to_round")
@@ -609,16 +610,24 @@ stale results both read; and the directory of their results,
 _HEX = "0123456789abcdef"
 
 def _request_session(round, name):
-    """The session that a request, `name` in its set's directory, names, and
-    the problem of a name of another form, or None."""
+    """The session that a request names, and the problem of a name of another form.
+
+    Args:
+      round: The pool and the stage, as the solver names them.
+      name: The request's name in its set's directory.
+
+    Returns:
+      A pair: the session, or None; and the problem, or None.
+    """
     session = name.removesuffix(".binpb")
     if session == name or len(session) != 64 or [c for c in session.elems() if c not in _HEX]:
         return None, "%s: the request %s isn't named <64 lower-case hexadecimal digits>.binpb, directly in its set's directory" % (round, name)
     return session, None
 
 def round_sessions(round, requests, markers):
-    """The round's sessions by set and each session's plots, checked across
-    every set before the template declares any solve.
+    """The round's sessions by set and each session's plots, all checked.
+
+    They are checked across every set before the template declares any solve.
 
     Args:
       round: The pool and the stage, as the solver names them.
@@ -851,6 +860,8 @@ _RoundInfo = provider(
 before it, which its next round and its final target read.""",
     fields = {
         "compiled": "Each round's index, to this one's (empty for an unlisted layout pool).",
+        "markers": """Each round's directory of its sessions' plots' markers, to this
+one's (empty for an unlisted layout pool).""",
         "plan": "The File of this round's plan, or None for an unlisted layout pool.",
         "plans": "Each round's plan, to this one's (empty for an unlisted layout pool).",
         "request_dirs": """Each round's directories of requests, to this one's,
@@ -866,6 +877,7 @@ its first and its plans (`_runner_round`); None of a sign-off pool.""",
         "state": """The File of the compile program's state after this round's
 stage, which the next round's compile action reads (`--state`), or None for
 an unlisted layout pool.""",
+        "states": "Each round's compile program's state, to this one's (empty for an unlisted layout pool).",
     },
 )
 
@@ -929,6 +941,8 @@ def _round_of(ctx, schedule, of):
             plans = [],
             simulations = [],
             compiled = [],
+            states = [],
+            markers = [],
             request_dirs = [],
             results = [],
             stale = [],
@@ -945,6 +959,8 @@ def _round_of(ctx, schedule, of):
         plans = before.plans,
         simulations = before.simulations,
         compiled = before.compiled,
+        states = before.states,
+        markers = before.markers,
         request_dirs = before.request_dirs,
         results = before.results + [solved.results],
         stale = before.stale + solved.stale,
@@ -1098,7 +1114,7 @@ def _planned(ctx, round, plan, simulations, pdk_info, runner = None):
         return struct(plan = plan, providers = [
             DefaultInfo(files = depset([plan] + [directory for found in results for directory in found.directories])),
             OutputGroupInfo(gate_artifacts = depset(
-                plans + round.simulations + round.compiled +
+                plans + round.simulations + round.compiled + round.states + round.markers +
                 [found.directory for stage in round.request_dirs for found in stage],
             )),
             SimulationsInfo(
@@ -1118,6 +1134,8 @@ def _planned(ctx, round, plan, simulations, pdk_info, runner = None):
             plans = plans,
             simulations = round.simulations + [simulations],
             compiled = round.compiled + [stage.compiled],
+            states = round.states + [stage.state],
+            markers = round.markers + [stage.plots],
             state = stage.state,
             request_dirs = round.request_dirs + [stage.requests],
             results = round.results,
@@ -2063,6 +2081,8 @@ def _unlisted_layout_pool(ctx, schedule, of):
             plans = [],
             simulations = [],
             compiled = [],
+            states = [],
+            markers = [],
             state = None,
             request_dirs = [],
             results = [],
@@ -2300,6 +2320,84 @@ _sharing_round = rule(
         "stage": attr.int(mandatory = True),
     },
 )
+
+_CompiledRoundInfo = provider(
+    doc = "A round of a `compiled_pool`: the compile program's state after its stage.",
+    fields = {"state": "The File of the compile program's state after its stage."},
+)
+
+def _compiled_round_impl(ctx):
+    pdk_info = ctx.attr.pdk[PdkInfo]
+    simulator = _require_simulator(ctx, pdk_info)
+    round = struct(
+        name = ctx.attr.pool,
+        stage = ctx.attr.stage,
+        state = ctx.attr.previous[_CompiledRoundInfo].state if ctx.attr.previous else None,
+    )
+    stage = _compiled_stage(ctx, round, ctx.file.simulations, pdk_info)
+    return [
+        DefaultInfo(files = depset([stage.compiled, stage.state, stage.plots] + [found.directory for found in stage.requests])),
+        _CompiledRoundInfo(state = stage.state),
+        _SessionsInfo(
+            solve = simulator.solve,
+            label = "%s, stage %d" % (ctx.label.same_package_label(ctx.attr.pool), ctx.attr.stage),
+            plots = stage.plots,
+            sets = [
+                struct(name = found.name, models = found.models, requests = requests.directory)
+                for found, requests in zip(simulator.model_sets, stage.requests)
+            ],
+        ),
+    ]
+
+# A round of a pool of given stages (`compiled_pool`).
+_compiled_round = rule(
+    implementation = _compiled_round_impl,
+    cfg = sessions_reset,
+    attrs = {
+        "pdk": attr.label(mandatory = True, providers = [PdkInfo]),
+        "pool": attr.string(mandatory = True),
+        "previous": attr.label(providers = [_CompiledRoundInfo]),
+        "simulations": attr.label(mandatory = True, allow_single_file = [".binpb"]),
+        "stage": attr.int(mandatory = True),
+    },
+)
+
+def compiled_pool(name, simulations, pdk):
+    """A pool of given stages, each compiled by `pdk`'s compile program and solved by its solve program.
+
+    Each stage's round, `<name>_plan_<stage>`, compiles its file of
+    simulations, as a pool's round compiles what it planned, with the state
+    of the stage before's, and its results, `<name>_results_<stage>`, are the
+    solver target's, as a pool's, by set: so that a test sees which of a
+    stage's actions an edit of an earlier stage runs again, and which the
+    cache keeps (ledare/sim/sessions/stage_edit_test). No planner reads a
+    stage's results.
+
+    Args:
+      name: The pool's name.
+      simulations: Each stage's file of simulations, `StageSimulations`, a
+        label of a `.binpb` file, in the stages' order.
+      pdk: The process, its `ledare_pdk` target.
+    """
+    for stage, given in enumerate(simulations):
+        _compiled_round(
+            name = "%s_plan_%d" % (name, stage),
+            pdk = pdk,
+            pool = name,
+            previous = ":%s_plan_%d" % (name, stage - 1) if stage else None,
+            simulations = given,
+            stage = stage,
+            testonly = True,
+            tags = ["manual"],
+        )
+        _stage_results(
+            name = "%s_results_%d" % (name, stage),
+            pool = name,
+            round = ":%s_plan_%d" % (name, stage),
+            stage = stage,
+            testonly = True,
+            tags = ["manual"],
+        )
 
 def sharing_pool(name, contents, kernel, models):
     """A pool of the solver target's sharing test, of a stage a list of `contents`.

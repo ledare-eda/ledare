@@ -12,8 +12,8 @@
 //! steps 3 and 6). Its arguments are `--layouts=` the rlocation path of a
 //! file that lists every block's layout target, one label a line, as the
 //! build's query finds them, `--descriptor=` each PDK's descriptor's,
-//! `<pdk>=<rlocation>`, `--simulation=` its ngspice simulator's
-//! configuration's, alike, then each extraction's message's rlocation path:
+//! `<pdk>=<rlocation>`, `--spice-card-format=` its cards' facts', alike,
+//! then each extraction's message's rlocation path:
 //! the files must be those of the layouts listed, so that a layout left out
 //! of the test's list fails it.
 
@@ -22,9 +22,9 @@ use std::process::ExitCode;
 use std::time::Instant;
 
 use buffa::Message;
+use card_format_rust_proto::ledare::toolbox::spice::CardFormat;
 use extraction_rust_proto::ledare::Extraction;
 use pdk_rust_proto::ledare::Pdk;
-use simulation_rust_proto::ledare::Simulation;
 
 const MESSAGE: &str = "_extraction.binpb";
 
@@ -114,9 +114,9 @@ fn main() -> ExitCode {
                 return ExitCode::FAILURE;
             };
             descriptors.insert(pdk.to_string(), rlocation.to_string());
-        } else if let Some(value) = arg.strip_prefix("--simulation=") {
+        } else if let Some(value) = arg.strip_prefix("--spice-card-format=") {
             let Some((pdk, rlocation)) = value.split_once('=') else {
-                eprintln!("{arg}: not --simulation=<pdk>=<rlocation>");
+                eprintln!("{arg}: not --spice-card-format=<pdk>=<rlocation>");
                 return ExitCode::FAILURE;
             };
             simulations.insert(pdk.to_string(), rlocation.to_string());
@@ -127,7 +127,7 @@ fn main() -> ExitCode {
     let Some(layouts) = layouts else {
         eprintln!(
             "usage: extraction_message_test --layouts=<rlocation> \
-             [--descriptor=<pdk>=<rlocation>]... [--simulation=<pdk>=<rlocation>]... \
+             [--descriptor=<pdk>=<rlocation>]... [--spice-card-format=<pdk>=<rlocation>]... \
              <rlocation>..."
         );
         return ExitCode::FAILURE;
@@ -174,10 +174,10 @@ fn main() -> ExitCode {
     for (pdk, rlocation) in &descriptors {
         let simulation = simulations
             .get(pdk)
-            .ok_or_else(|| format!("{pdk}: no --simulation= of its simulator's configuration"))
+            .ok_or_else(|| format!("{pdk}: no --spice-card-format= of its cards' facts"))
             .and_then(|found| {
                 read(&runfiles, found).and_then(|bytes| {
-                    Simulation::decode_from_slice(&bytes).map_err(|e| format!("{found}: {e}"))
+                    CardFormat::decode_from_slice(&bytes).map_err(|e| format!("{found}: {e}"))
                 })
             });
         let vocabulary = read(&runfiles, rlocation)

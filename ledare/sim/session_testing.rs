@@ -1,14 +1,15 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Sessions' results for the Rust tests of their readers, written as the
-//! kernel (toolbox/ngspice/solver) writes them, of outputs that a test makes:
-//! a raw plot's Arrow file (`write_plot`), read back (`plot`), and a
-//! session's directory of its protobuf and its plots' files
-//! (`write_session`); and the kernel run into a session's directory as a
-//! solver action runs it (`simulate`). A raw plot is read with `raw_plot`,
-//! which names its vectors in lower case, as the kernel does, and written
-//! with `waveforms_write`. Test-only.
+//! Plots for the Rust tests of their readers, written as the kernel
+//! (toolbox/ngspice/solver) wrote them before step 6 of
+//! proposals/pdk_packages.md named their vectors, of raw plots that a test
+//! makes: a raw plot's Arrow file (`write_plot`), read back (`plot`); and the
+//! solve program run on a request of the ngspice simulator's into a session's
+//! directory as a solver action runs it (`simulate`). A raw plot is read with
+//! `raw_plot`, which names its vectors in lower case, and written with
+//! `waveforms_write`. A pool's stages, as a reader is given them, are
+//! stages_testing.rs's (ledare/spec/runner). Test-only.
 
 use std::fs::File;
 use std::path::{Path, PathBuf};
@@ -16,7 +17,7 @@ use std::process::{Command, Output};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use buffa::Message;
-use session_buffa_proto::ledare::sim::{SessionRequest, SessionResult, Waveform};
+use request_rust_proto::ledare::toolbox::ngspice::{SessionRequest, output};
 use waveforms_read::Waveforms;
 use waveforms_write::{Plot, Vector, write_columns};
 
@@ -106,30 +107,6 @@ pub fn plot_file(name: &str) -> String {
     )
 }
 
-/// Writes a session's files in `directory`, which is made, as the kernel
-/// writes them, of `outputs`, each its name and its bytes: its protobuf, of
-/// `digest` and of each output whose name doesn't end with `.raw`, as text;
-/// and each `.raw` output's Arrow file (`write_plot`).
-pub fn write_session(directory: &Path, digest: &str, outputs: &[(&str, &[u8])]) {
-    std::fs::create_dir_all(directory).expect("a session's directory");
-    let mut result = SessionResult {
-        request_digest: digest.to_string(),
-        ..Default::default()
-    };
-    for (name, bytes) in outputs {
-        if name.ends_with(".raw") {
-            write_plot(&directory.join(plot_file(name)), bytes);
-        } else {
-            result.waveforms.push(Waveform {
-                name: name.to_string(),
-                raw: bytes.to_vec(),
-                ..Default::default()
-            });
-        }
-    }
-    std::fs::write(directory.join(SESSION), result.encode_to_vec()).expect("a session's protobuf");
-}
-
 /// Runs the solver's kernel, `kernel`, on the request at `request` with the
 /// models in `models`, as a solver action runs it (simulation.bzl's
 /// `_solve`), writing the session's files in `directory`, which is made:
@@ -139,16 +116,16 @@ pub fn simulate(kernel: &Path, request: &Path, directory: &Path, models: &Path) 
     let given = SessionRequest::decode_from_slice(&std::fs::read(request).expect("the request"))
         .expect("a request");
     std::fs::create_dir_all(directory).expect("the session's directory");
-    let plots: Vec<String> = given
+    let mut plots: Vec<&str> = given
         .outputs
         .iter()
-        .filter(|output| !output.text)
-        .map(|output| {
-            format!(
-                "--plot={}",
-                directory.join(plot_file(&output.name)).display()
-            )
-        })
+        .filter(|found| found.kind.as_known() == Some(output::Kind::PLOT))
+        .map(|found| found.result.as_str())
+        .collect();
+    plots.sort_unstable();
+    let plots: Vec<String> = plots
+        .iter()
+        .map(|file| format!("--plot={}", directory.join(file).display()))
         .collect();
     Command::new(kernel)
         .arg(format!("--request={}", request.display()))

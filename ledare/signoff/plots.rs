@@ -277,7 +277,9 @@ pub fn set_directories<S: AsRef<OsStr>>(
         let at = bytes.iter().position(|&b| b == b'=').ok_or_else(words)?;
         let (set, directory) = (&bytes[..at], &bytes[at + 1..]);
         let named = set.first().is_some_and(u8::is_ascii_lowercase)
-            && set.iter().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit());
+            && set
+                .iter()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit());
         if !named || directory.is_empty() {
             return Err(words());
         }
@@ -357,7 +359,8 @@ impl Plots {
     /// read through a map of its file (`Waveforms::open`): a build action's
     /// inputs, which no build changes while the action runs, meet it.
     pub unsafe fn new(pool: Vec<(String, PathBuf)>, channels: Vec<(String, PathBuf)>) -> Plots {
-        let paths = |named: Vec<(String, PathBuf)>| named.into_iter().map(|(_, path)| path).collect();
+        let paths =
+            |named: Vec<(String, PathBuf)>| named.into_iter().map(|(_, path)| path).collect();
         Plots {
             pool: paths(pool),
             channels: paths(channels),

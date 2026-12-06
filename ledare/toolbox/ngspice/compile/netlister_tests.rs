@@ -10,8 +10,8 @@ use circuit_rust_proto::ledare::{
     Polarity as CircuitPolarity, Port, SourceValue, VoltageSource, device, module, port,
 };
 use pdk_rust_proto::ledare::Pdk;
-use simulation_rust_proto::ledare::Simulation;
-use simulation_rust_proto::ledare::mismatch_cell;
+use simulation_rust_proto::ledare::toolbox::ngspice::Simulation;
+use simulation_rust_proto::ledare::toolbox::ngspice::mismatch_cell;
 
 use crate::gradient::{Gradient, Parameter, Place, Polarity};
 use crate::mismatch::{Dealer, Estimated, Unit};
@@ -21,10 +21,16 @@ use crate::spice_writer::SpiceCache;
 use crate::stress::{Mosfets, Stressed};
 
 /// The PDK whose descriptor the variable `env_var` names, `<PDK>_PDK`,
-/// with its simulator's configuration, which `<PDK>_SIMULATION` names.
+/// with its simulator's configuration, which `<PDK>_SIMULATION` names, and
+/// its cards' facts, which `<PDK>_SPICE_CARD_FORMAT` names.
 fn load_pdk(env_var: &str) -> Process {
     let simulation = env_var.replace("_PDK", "_SIMULATION");
-    Process::new(load_descriptor(env_var), load_simulation(&simulation))
+    let cards = env_var.replace("_PDK", "_SPICE_CARD_FORMAT");
+    Process::new(
+        load_descriptor(env_var),
+        load_simulation(&simulation),
+        crate::process::cards_of(&cards),
+    )
 }
 
 fn load_simulation(env_var: &str) -> Simulation {

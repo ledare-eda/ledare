@@ -16,6 +16,7 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 
 use buffa::{Message, MessageField};
+use card_format_rust_proto::ledare::toolbox::spice::CardFormat;
 use pdk_rust_proto::ledare::Pdk;
 use preparation_rust_proto::ledare::spec::{
     Preparation, PreparedInvocation, Simulated, WorkflowState,
@@ -23,7 +24,7 @@ use preparation_rust_proto::ledare::spec::{
 use signoff_measure::extract::Analysis;
 use signoff_measure::hooks::condition_proto;
 use signoff_readings::{Class, Condition, Raised};
-use simulation_rust_proto::ledare::Simulation as SimulatorConfig;
+use simulation_rust_proto::ledare::toolbox::ngspice::Simulation as SimulatorConfig;
 use simulations_rust_proto::ledare::sim::{StageSimulation, StageSimulations};
 use spec_decode::results::Unread;
 use spec_decode::stages::Stages;
@@ -776,6 +777,8 @@ fn a_sky130_population_in_whole_sessions_of_its_seeds() {
     let config = batch_compile::PdkConfig {
         pdk: Pdk::decode_from_slice(&runfile("SKY130A_DESCRIPTOR")).expect("the descriptor"),
         simulation,
+        cards: CardFormat::decode_from_slice(&runfile("SKY130A_SPICE_CARD_FORMAT"))
+            .expect("the cards' facts"),
         cell_devices: Default::default(),
         facts: None,
         estimates: Vec::new(),

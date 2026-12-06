@@ -3,6 +3,7 @@
 
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare/sim:tool_files.bzl", "tool_files")
@@ -38,6 +39,46 @@ buffa_rust_library(
     proto = ":request_proto",
     visibility = ["//ledare:internal"],
     deps = ["//ledare/sim:vector_rust_proto"],
+)
+
+# The ngspice simulator's own configuration of a PDK (simulation.proto),
+# `pdks/<pdk>/<pdk>_simulation.txtpb`, which its compile program reads
+# (`--simulation`) and its facts are written of (facts/): the simulator's
+# format, which no framework code reads (decisions/pdks_and_tools.md,
+# "`Simulation` is the ngspice simulator's own format").
+proto_library(
+    name = "simulation_proto",
+    srcs = ["simulation.proto"],
+    deps = ["//ledare/quantity:quantity_proto"],
+)
+
+py_proto_library(
+    name = "simulation_py_pb2",
+    deps = [":simulation_proto"],
+)
+
+buffa_rust_library(
+    name = "simulation_rust_proto",
+    proto = ":simulation_proto",
+    deps = ["//ledare/quantity:quantity_rust_proto"],
+)
+
+# The configuration of a PDK in a test's own process (`simulation_of`,
+# `with_simulation`), which only the simulator's and its tools' tests read.
+py_library(
+    name = "simulation",
+    testonly = True,
+    srcs = ["simulation.py"],
+    deps = [
+        ":simulation_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:cell_devices_py_pb2",
+        "//ledare/pdk:manifest_py_pb2",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:simulator_facts_py_pb2",
+        "//ledare/toolbox/spice:card_format_py_pb2",
+        "//third_party/python:protobuf",
+    ],
 )
 
 # Public toolbox aliases for Ledare's ngspice simulator executables. Exporting
