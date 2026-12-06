@@ -813,11 +813,15 @@ rust_library(
     ],
 )
 
-# First 36 lowering tests ported from `lowered_test.py` (MR E2).
+# First 36 lowering tests ported from `lowered_test.py` (MR E2), and two
+# of two rows' gate straps apart across on `gates_block`
+# (testdata/gates_offset.stk).
 rust_test(
     name = "expansion_e2_test",
     # 67 s on ARM64 alongside the other expansion tests; small timed out
-    # in the full suite. Medium holds four times this measured run.
+    # in the full suite. Medium holds four times this measured run. The
+    # five gate-strap cases, the two of gates_offset.stk among them, took
+    # 16 s together at a load average of 25.
     size = "medium",
     srcs = ["expansion_e2_tests.rs"],
     # One thread, as every test uses one CPU unless it declares more

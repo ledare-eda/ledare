@@ -893,17 +893,26 @@ def _located(
 def _apart(error: Unproven, expanded: expansion_pb2.Expanded) -> list[str]:
     """What the expansion says of two rows' joins on one wire that take a
     via each (`Expanded.apart`), where the proof lacks a separation between
-    two of their vias and escapes: of each such pair once, in the
-    expansion's order. Two shapes of one join, its via and its escape, are
-    joined, so a lack names one of each join's."""
-    pairs = [(lack.first, lack.second) for lack in error.lacks]
-    if isinstance(error.lacking, Unseparated):
-        pairs.append((error.lacking.first, error.lacking.second))
-    return [
-        apart.words
-        for apart in expanded.apart
-        if any(a in apart.owners and b in apart.owners for a, b in pairs)
-    ]
+    one of the upper join's via and escape and one of the lower's, both
+    below the wire's metal (`ApartJoins.layers`): of each such pair, in
+    the expansion's order. Only the failure's first pair, whose lack the
+    failure says (`lacking`), counts: the other pairs that it lists
+    (`lacks`) don't say what they lack, a corner's or a fill's, so that
+    they would name a separation that may be none."""
+    lacking = error.lacking
+    if not isinstance(lacking, Unseparated):
+        return []
+    found = []
+    for apart in expanded.apart:
+        across = (lacking.first in apart.upper and lacking.second in apart.lower) or (
+            lacking.first in apart.lower and lacking.second in apart.upper
+        )
+        layers = (
+            lacking.first_layer in apart.layers and lacking.second_layer in apart.layers
+        )
+        if across and layers:
+            found.append(apart.words)
+    return found
 
 
 def _row_name(row: DeclaredRow) -> str:

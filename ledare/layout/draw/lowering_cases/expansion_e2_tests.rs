@@ -160,3 +160,11 @@ e2_test!(
     a_rows_own_track_lowers_above_the_band_beyond_its_row,
     run_a_rows_own_track_lowers_above_the_band_beyond_its_row
 );
+e2_test!(
+    gate_straps_placed_to_overlap_too_little_are_refused_at_both_joins,
+    run_gate_straps_placed_to_overlap_too_little_are_refused_at_both_joins
+);
+e2_test!(
+    gate_straps_apart_whose_matched_pads_the_lowering_cant_keep_apart_are_said,
+    run_gate_straps_apart_whose_matched_pads_the_lowering_cant_keep_apart_are_said
+);

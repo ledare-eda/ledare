@@ -322,7 +322,14 @@ pub fn describe(expanded: &Expanded, file: &str, text: &str) -> String {
     if !expanded.apart.is_empty() {
         out.push_str("apart joins:\n");
         for apart in &expanded.apart {
-            let _ = writeln!(out, "  {}: {}", apart.owners.join(", "), apart.words);
+            let _ = writeln!(
+                out,
+                "  {} against {} on {}: {}",
+                apart.upper.join(", "),
+                apart.lower.join(", "),
+                apart.layers.join(", "),
+                apart.words
+            );
         }
     }
     if expanded.top_to_bottom {

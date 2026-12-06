@@ -1682,25 +1682,25 @@ fn lacks_notes(error: &Unproven, locate: &dyn Fn(&str) -> String) -> Vec<String>
 }
 
 /// What the expansion says of two rows' joins on one wire that take a via
-/// each (`Expanded.apart`), where the proof lacks a separation between two
-/// of their vias and escapes: of each such pair once, in the expansion's
-/// order. Two shapes of one join, its via and its escape, are joined, so
-/// a lack names one of each join's.
+/// each (`Expanded.apart`), where the proof lacks a separation between one
+/// of the upper join's via and escape and one of the lower's, both below
+/// the wire's metal (`ApartJoins.layers`): of each such pair, in the
+/// expansion's order. Only the failure's first pair, whose lack the
+/// failure says (`Unproven.lacking`), counts: the other pairs that it
+/// lists (`lacks`) don't say what they lack, a corner's or a fill's, so
+/// that they would name a separation that may be none.
 fn apart_notes(error: &Unproven, expanded: &Expanded) -> Vec<String> {
-    let mut pairs: Vec<(&str, &str)> = error
-        .lacks
-        .iter()
-        .map(|lack| (lack.first.as_str(), lack.second.as_str()))
-        .collect();
-    if let Lacking::Unseparated(u) = &error.lacking {
-        pairs.push((&u.first, &u.second));
-    }
+    let Lacking::Unseparated(u) = &error.lacking else {
+        return Vec::new();
+    };
     expanded
         .apart
         .iter()
         .filter(|apart| {
-            let holds = |owner: &str| apart.owners.iter().any(|o| o == owner);
-            pairs.iter().any(|(a, b)| holds(a) && holds(b))
+            let of = |side: &[String], owner: &str| side.iter().any(|o| o == owner);
+            let across = (of(&apart.upper, &u.first) && of(&apart.lower, &u.second))
+                || (of(&apart.lower, &u.first) && of(&apart.upper, &u.second));
+            across && of(&apart.layers, &u.first_layer) && of(&apart.layers, &u.second_layer)
         })
         .map(|apart| apart.words.clone())
         .collect()

@@ -517,12 +517,16 @@ impl<'a> Expander<'a> {
             if !below(lower) {
                 continue;
             }
-            if let Some(u) = taken.iter().position(|upper| {
-                judged(lower, upper) == Some(Facing::Shared) && !shared.values().any(|&s| s == k)
-            }) {
+            // Several of the row below may share one of the row above's.
+            if let Some(u) = taken
+                .iter()
+                .position(|upper| judged(lower, upper) == Some(Facing::Shared))
+            {
                 shared.insert(k, u);
             }
         }
+        // The row above's joins whose vias the row below's share, once.
+        let sharing: BTreeSet<usize> = shared.values().copied().collect();
         // Two of them that share no via and that can't share one: refused
         // where two vias can't stand that near either, which the lowering
         // would fail to draw, and else each with its own via, which a
@@ -538,7 +542,7 @@ impl<'a> Expander<'a> {
                 .metal(layer)
                 .is_some_and(|bottom| top.is_some_and(|top| top > bottom));
             for (u, upper) in taken.iter().enumerate() {
-                if shared.values().any(|&s| s == u) {
+                if sharing.contains(&u) {
                     continue;
                 }
                 match judged(lower, upper) {
@@ -1153,13 +1157,24 @@ impl<'a> Expander<'a> {
             }
             let (lower, upper) = (&taken[*k], &taken[*u]);
             let escape = |t: &Taken| format!("{name}/{}.escape", t.contact.name);
+            // Below the wire's metal: the escapes' metal, each cut up from
+            // it and each metal between. On the wire's own metal the two
+            // vias' pads are the wire's.
+            let bottom = layer_of(lower.contact);
+            let (Some(from), Some(to)) = (self.metal(bottom), top) else {
+                continue;
+            };
+            let layers = self.metals[from..to]
+                .iter()
+                .flat_map(|metal| {
+                    std::iter::once(metal.clone())
+                        .chain(self.pdk.cuts.get(metal).map(|(cut, ..)| cut.clone()))
+                })
+                .collect();
             self.apart.push(ApartJoins {
-                owners: vec![
-                    upper_via.clone(),
-                    escape(upper),
-                    lower_via.clone(),
-                    escape(lower),
-                ],
+                upper: vec![upper_via.clone(), escape(upper)],
+                lower: vec![lower_via.clone(), escape(lower)],
+                layers,
                 words: facing::apart(
                     &upper.set,
                     &lower.set,

@@ -17,7 +17,7 @@ use graph_rust_proto::ledare::routing::{node, within};
 use lowering_rust_proto::ledare::lowering;
 use placed_rust_proto::ledare::rows::object;
 
-use crate::{LoweredFixture, PDKS, PlacedFixture};
+use crate::{LoweredFixture, PDKS, PlacedFixture, testdata_path};
 
 fn ok_lower(fixture: &str, pdk: &str, mirrored: bool) -> LoweredFixture {
     LoweredFixture::lower(fixture, pdk, mirrored).unwrap_or_else(|err| {
@@ -1095,4 +1095,101 @@ pub fn run_a_rows_own_track_lowers_above_the_band_beyond_its_row() {
         let lower_y1 = cell_tree::rect(f.objects()["row.lower"].rect.as_option()).y1;
         assert!(f.points()["c1@t"].1 > lower_y1);
     }
+}
+
+/// `testdata/gates_offset.stk` placed on gf180mcuD, its spacers MSA and
+/// MSB `a` and `b` nm long, which stand its two gate straps of "g" half
+/// their difference apart across; "g" resistance-critical where
+/// `critical`, so that the rows enclose MG0's and MG1's cuts as a matched
+/// device's (`gates_block`).
+fn gates_offset(a: i64, b: i64, critical: bool) -> PlacedFixture {
+    let pdk = "gf180mcuD";
+    let desc = rows_cases::descriptor(pdk);
+    let package = crate::gates_block(desc.clone(), &[("MSA", a), ("MSB", b)], critical);
+    PlacedFixture::place_with(
+        "gates_offset",
+        pdk,
+        &desc,
+        &package,
+        Vec::new(),
+        testdata_path("gates_offset"),
+    )
+}
+
+/// What a stick_expand run said, its output and its errors.
+fn said_by(ran: &std::process::Output) -> String {
+    format!(
+        "{}{}",
+        String::from_utf8_lossy(&ran.stdout),
+        String::from_utf8_lossy(&ran.stderr)
+    )
+}
+
+pub fn run_gate_straps_placed_to_overlap_too_little_are_refused_at_both_joins() {
+    // Spacers of 500 and 680 nm stand the two straps' windows, each one
+    // escape wide, 90 nm apart across, overlapping by 140 nm: one via can't
+    // stand on both, which the lowering found contradictory where any
+    // overlap took them as facing, and two can't stand that near.
+    let placed = gates_offset(500, 680, false);
+    let ran = placed.expand_raw();
+    let said = said_by(&ran);
+    assert!(!ran.status.success(), "{said}");
+    let message = "one of `upper`'s gate straps of \"g\" and one of `lower`'s gate straps of \
+                   \"g\", which the wire of \"g\" on `t` takes, stand too near across for a via \
+                   each and not aligned for one via that both share: their vias can stand at \
+                   most 90 nm apart across, and two vias need 520 nm, as their via1 cuts are 260 \
+                   nm with 260 nm between them; and one via that both share needs their windows \
+                   to overlap across by 230 nm, the width of its escapes on m1, and they overlap \
+                   by 140 nm: put each row's gate straps on a track of its own, and join the two \
+                   tracks' wires of \"g\" by the net's column";
+    assert_eq!(said.matches(message).count(), 2, "{said}");
+    for at in ["gates_offset.stk:19:38", "gates_offset.stk:19:56"] {
+        assert!(said.contains(at), "{at} in\n{said}");
+    }
+}
+
+pub fn run_gate_straps_apart_whose_matched_pads_the_lowering_cant_keep_apart_are_said() {
+    // Spacers of 500 and 1600 nm stand the two straps 550 nm apart across,
+    // past the descriptor's 520 nm for two vias: the expansion gives each a
+    // via. Matched devices' pads, which the lowering holds, keep the one's
+    // escape from the other's via, which it fails to prove, and says the
+    // two joins after its own words.
+    let placed = gates_offset(500, 1600, true);
+    let expanded = placed.expand();
+    let failed = LoweredFixture::lower_expanded(placed, "gates_offset.stk", expanded, true)
+        .err()
+        .expect("matched pads 550 nm apart must be refused");
+    let draw_inputs::Failure::Refused(words) = &failed.refusal.failure else {
+        panic!(
+            "expected Failure::Refused, got {:?}",
+            failed.refusal.failure
+        );
+    };
+    let head = "t.g/upper.g.gate.1.escape (gates_offset.stk:19:38) (m1, g) and \
+                t.g/lower.g.gate.1.via (gates_offset.stk:19:56) (m1, g) lack a proven \
+                separation, as shapes of one net that the routing doesn't join on m1; no order \
+                can keep them apart: every relation contradicts the differences:\n";
+    assert!(words.starts_with(head), "{words}");
+    let note = "\nOne of `upper`'s gate straps of \"g\" and one of `lower`'s gate straps of \
+                \"g\", which the wire of \"g\" on `t` takes, stand too near across for a via \
+                each, as the lowering can't keep their vias and escapes apart, and not aligned \
+                for one via that both share: their vias can stand at most 550 nm apart across, \
+                and one via that both share needs their windows to overlap across by 230 nm, \
+                the width of its escapes on m1, and they don't overlap: put each row's gate \
+                straps on a track of its own, and join the two tracks' wires of \"g\" by the \
+                net's column.\nWhere the diagram writes them:\n";
+    assert_eq!(words.matches(note).count(), 1, "{words}");
+    // The same straps of devices that aren't matched, whose least pads the
+    // lowering keeps 550 nm apart: a via each, drawn.
+    let placed = gates_offset(500, 1600, false);
+    let expanded = placed.expand();
+    let lowered = LoweredFixture::lower_expanded(placed, "gates_offset.stk", expanded, true)
+        .unwrap_or_else(|e| panic!("refused:\n{}", e.refusal.failure.said()));
+    let landings: BTreeSet<&str> = lowered
+        .graph
+        .accesses
+        .iter()
+        .map(|a| a.landing.as_str())
+        .collect();
+    assert_eq!(landings.len(), 2, "{landings:?}");
 }

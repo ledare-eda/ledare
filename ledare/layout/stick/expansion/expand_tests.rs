@@ -2569,14 +2569,21 @@ fn gate_straps_far_apart_take_a_via_each_that_a_lowering_failure_names() {
     );
     assert_eq!(found.apart.len(), 1);
     assert_eq!(
-        found.apart[0].owners,
+        found.apart[0].upper,
         [
             "t_bias.bias/upper.bias.gate.0.via",
             "t_bias.bias/upper.bias.gate.0.escape",
+        ]
+    );
+    assert_eq!(
+        found.apart[0].lower,
+        [
             "t_bias.bias/lower.bias.gate.0.via",
             "t_bias.bias/lower.bias.gate.0.escape",
         ]
     );
+    // Below the wire's m2: the escapes' m1 and the via1 up from it.
+    assert_eq!(found.apart[0].layers, ["m1", "via1"]);
     assert_eq!(
         found.apart[0].words,
         "One of `upper`'s gate straps of \"bias\" and one of `lower`'s gate straps of \"bias\", \

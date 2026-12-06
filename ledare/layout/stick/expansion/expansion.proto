@@ -106,23 +106,30 @@ message Expanded {
   // below that a wire takes with no column between them, which can't share
   // one via, as their windows stand, and take a via each, which the
   // descriptor's least cuts and pads don't rule out, their vias and
-  // escapes, and what to say where the lowering can't keep two of those
-  // apart: the caller says it after such a failure (decisions/routing.md,
-  // "Two rows' contacts, or two rows' gate straps, that face each other on
-  // one wire share one via, ..."). In the order of the runs, then of the
-  // row below's joins.
+  // escapes, and what to say where the lowering can't keep one of the
+  // upper's apart from one of the lower's below the wire's layer: the
+  // caller says it after such a failure (decisions/routing.md, "Two rows'
+  // contacts, or two rows' gate straps, that face each other on one wire
+  // share one via, ..."). In the order of the runs, then of the row
+  // below's joins.
   repeated ApartJoins apart = 14;
 }
 
 // Two rows' joins on one wire that take a via each, where their windows
 // stand too far off across for one via that both share.
 message ApartJoins {
-  // The vias and the escapes of the two, by their names in the graph.
-  repeated string owners = 1;
-  // What a failure to keep two of them apart says of them, in the
-  // diagram's words: their sets, how far apart they can stand, and what to
-  // write instead.
-  string words = 2;
+  // The upper join's via and escape, by their names in the graph.
+  repeated string upper = 1;
+  // The lower join's via and escape.
+  repeated string lower = 2;
+  // The layers below the wire's where their vias and escapes stand apart:
+  // the escapes' metal, each cut up to the wire's metal and each metal
+  // between; on the wire's own metal the two vias' pads are its own.
+  repeated string layers = 3;
+  // What a failure to keep one of `upper` apart from one of `lower` on
+  // `layers` says of them, in the diagram's words: their sets, how far
+  // apart they can stand, and what to write instead.
+  string words = 4;
 }
 
 // A pin of a row of cells' cell that a symmetry statement compares and

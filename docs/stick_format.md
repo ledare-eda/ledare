@@ -1558,16 +1558,19 @@ layer's least width, so their windows must overlap across by at least that
 width. A contact and a gate strap never share one: a diode's gate strap joins
 its drain by a `strap`.
 
-Two of them that don't face each other take a via each, and two vias on one wire
-stand apart across by at least their cuts' size and space, or their pads' width
-and the metal's space, whichever is more. Between the two lies a band where the
-wire can't be drawn: windows that overlap by less than an escape's width, or
-that don't overlap but stand too near for two vias. The expansion refuses such a
-pair at both joins, with how far apart their vias can stand and what two vias
-need. Where the lowering's own pads, a matched device's larger ones, keep the
-two vias apart by more than that, its failure to keep them apart says the same
-of the two joins. Put each row's contacts or gate straps on a track of its own
-instead, and join the net's two wires by its column:
+Two of them that don't face each other take a via each. Two vias on one wire
+stand apart across by at least the PDK's least figures: their cuts' size and
+space, or their least pads' width and the metal's space, whichever is more. The
+wire can't be drawn where both fail: the windows overlap by less than an
+escape's width, too little for one via, and the vias can't stand that far apart,
+too little room for two. Windows that overlap partly but stand far enough apart
+take a via each. The expansion refuses a pair in that band at both joins, with
+how far apart their vias can stand and what two vias need. Past the least
+figures, the pads that the lowering draws decide: a matched device's are larger,
+and where the lowering can't keep the one join's via or escape from the other's,
+its failure names the two joins and says the same. Put each row's contacts or
+gate straps on a track of its own instead, and join the net's two wires by its
+column:
 
 ```python
 t_p := track(wire("a", gate(pmos, "a"), a_col)),

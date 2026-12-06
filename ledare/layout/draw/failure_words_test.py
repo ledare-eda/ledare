@@ -123,6 +123,10 @@ PLACED = {
 UNPLACED = ["nowhere", "X1x", "q", "X9", "X8", "X7"]
 
 
+# What the made expansion says of its two joins that take a via each.
+APART = "X1 and M1 stand apart."
+
+
 def expanded(bad: bool = False) -> expansion_pb2.Expanded:
     """The made expansion; with `bad`, of `BAD`, its last three lines'
     names placed too."""
@@ -156,9 +160,15 @@ def expanded(bad: bool = False) -> expansion_pb2.Expanded:
     found.graph.segments.add(name="seg.b", start="t_tail", end="nowhere")
     found.graph.correspondences.add(name="c1")
     found.graph.orders.add(name="o.labelled", label="l", items=["X1", "v1"])
-    # Two rows' joins that take a via each, whose vias and escapes a lack
-    # between two of them names: the words said after it.
-    found.apart.add(owners=["X1", "v1", "M1", "M2"], words="X1 and M1 stand apart.")
+    # Two rows' joins that take a via each, the upper's via and escape X1
+    # and v1, the lower's M1 and M2, apart on m1 and via1: the words said
+    # after a lack of a separation between one of each there.
+    found.apart.add(
+        upper=["X1", "v1"],
+        lower=["M1", "M2"],
+        layers=["m1", "via1"],
+        words=APART,
+    )
     return found
 
 
@@ -581,7 +591,7 @@ class FailureWordsTest(unittest.TestCase):
             if said != str(python):
                 kind += " located"
             met[kind] = met.get(kind, 0) + 1
-            if "X1 and M1 stand apart." in said:
+            if APART in said:
                 met["apart"] = met.get("apart", 0) + 1
         # Every class, and each of those that `located` names, located.
         for kind in [
@@ -597,14 +607,84 @@ class FailureWordsTest(unittest.TestCase):
             "Fault",
             "CellError",
             "TechError",
-            # An unproven separation between two joins that take a via
-            # each, which says what the expansion said of them.
-            "apart",
             # A place's bytes of no UTF-8, and an open pair of no items.
             "UnicodeDecodeError",
             "IndexError",
         ]:
             self.assertGreater(met.get(kind, 0), 5, (kind, met))
+        # An unproven separation between two joins that take a via each,
+        # which says what the expansion said of them: rarer, as only the
+        # first pair's separation counts, which the cases of
+        # `test_two_joins_apart_are_said_of_a_separation_between_them` hold.
+        self.assertGreater(met.get("apart", 0), 0, met)
+
+    def test_two_joins_apart_are_said_of_a_separation_between_them(self) -> None:
+        # Said, alike, after a separation that the proof lacks between one
+        # of the upper join's via and escape and one of the lower's, both on
+        # a layer below the wire's; never of two shapes of one join, of a
+        # corner or an unfilled gap between the two, on the wire's own
+        # layer, nor of a pair that the failure lists after its first.
+        def separation(
+            first: str, second: str, layers: tuple[str, str] = ("m1", "m1")
+        ) -> Unseparated:
+            return Unseparated(
+                first, layers[0], "a", second, layers[1], "a", "", 0, "", True
+            )
+
+        other = separation("X1x", "q")
+        cases: list[tuple[str, Corner | Unfilled | Unseparated, list[Lack], bool]] = [
+            ("upper's via, lower's", separation("X1", "M1"), [], True),
+            ("lower's escape, upper's", separation("M2", "v1"), [], True),
+            ("on via1", separation("X1", "M2", ("via1", "via1")), [], True),
+            ("one join's via and escape", separation("X1", "v1"), [], False),
+            ("the other join's", separation("M1", "M2"), [], False),
+            ("on the wire's layer", separation("X1", "M1", ("m2", "m2")), [], False),
+            (
+                "one on the wire's layer",
+                separation("X1", "M1", ("m1", "m2")),
+                [],
+                False,
+            ),
+            ("a corner", Corner("X1", "M1", "m1", "a", 100, "width", 140), [], False),
+            (
+                "an unfilled gap",
+                Unfilled("X1", "a", "M1", "a", "m1", 60, 140, False, None, 140),
+                [],
+                False,
+            ),
+            (
+                "a pair listed after the first",
+                other,
+                [
+                    Lack("X1x", "m1", "q", "m1", "", ""),
+                    Lack("X1", "m1", "M1", "m1", "", ""),
+                ],
+                False,
+            ),
+        ]
+        drawn = diagram.Diagram(self.path, Path("d"), ("sky130A",), "//b:b")
+        for name, lacking, lacks, says in cases:
+            with self.subTest(name):
+                error = Unproven(lacking, lacks, len(lacks), None)
+                data = messages.failure_of(error).SerializeToString()
+                python = messages.error_of_message(messages.failure_of(error))
+                expected = _outcome(
+                    lambda python=python: str(
+                        diagram.located(python, drawn, self.expanded)
+                    )
+                )
+                found = tuple(
+                    rust.located(
+                        data,
+                        self.expanded.SerializeToString(),
+                        TEXT,
+                        drawn.name,
+                        drawn.writer,
+                    )
+                )
+                self.assertEqual(found, expected)
+                self.assertEqual(expected[0], "said", expected)
+                self.assertEqual(APART in expected[1], says, expected[1])
 
     def test_a_conflicts_room_is_written_alike(self) -> None:
         # A conflict, as lowered.py's `_failed` raises it, its room a
