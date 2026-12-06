@@ -1602,6 +1602,85 @@ fn a_node_s_entry_can_t_accept_an_unstated_junction() {
     );
 }
 
+/// `kicked_unstated` with a thick-oxide M6 beside the core M3, both
+/// forward-biased past the estimate's figure by y.
+fn kicked_unstated_of_two_classes() -> Report {
+    let mut report = kicked_unstated();
+    report.transients[3].device_class = "core".into();
+    report.transients[3].estimate = "estimated_forward_bias".into();
+    report.transients[3].beyond_v = 0.149;
+    let mut other = report.transients[3].clone();
+    other.item = "M6: forward V_DB".into();
+    other.device = "M6".into();
+    other.device_class = "thick_oxide".into();
+    report.transients.push(other);
+    for figure in ["core: pmos", "thick_oxide: pmos"] {
+        report.estimated.push(EstimatedFigure {
+            hazard: "voltages".into(),
+            figure: figure.into(),
+            field: "forward_bias".into(),
+            estimate: "estimated_forward_bias".into(),
+            firmness: "Ledare's rough estimate".into(),
+            held: 1,
+            ..Default::default()
+        });
+    }
+    report
+}
+
+#[test]
+fn a_node_s_entry_over_junctions_on_both_kinds_of_figure_asks_for_both_steps() {
+    let listed = entries_of(&[("y: PMOS forward bias", "a forward bias", Some(1.6))]);
+    let refusal = |ways: &str| {
+        format!(
+            "known_violations lists y: PMOS forward bias, which can't accept M3: forward V_DB, \
+             M6: forward V_DB on sky130A: y puts them past their figure, and GF180MCU's 14.3 \
+             asks a block to state such a junction (ForwardBiased): remove it from the list, \
+             and state them, or {ways}"
+        )
+    };
+    // The block's own figure for the thick-oxide class, which M6 is still
+    // past, beside the estimate's for the core class: the one entry of the
+    // estimate takes both steps.
+    let taken = override_taken(
+        "estimated_forward_bias",
+        "a test's",
+        "thick_oxide: pmos",
+        0.12,
+    );
+    let (mut report, _) = held_report(&kicked_unstated_of_two_classes(), &taken, &Dict::new());
+    let m6 = report.transients.len() - 1;
+    assert!(!report.transients[3].own_figure && report.transients[m6].own_figure);
+    assert!(report.transients[m6].over);
+    assert_eq!(
+        refusals(judged_words(&mut report, "", &listed)),
+        [refusal(
+            "in the block's estimate_override of estimated_forward_bias give its own figure for \
+             core: pmos and change that for thick_oxide: pmos, with why"
+        )]
+    );
+    // Either kind alone names no class.
+    let mut report = kicked_unstated_of_two_classes();
+    assert_eq!(
+        refusals(judged_words(&mut report, "", &listed)),
+        [refusal(
+            "give the block's own figure in an estimate_override of estimated_forward_bias, with why"
+        )]
+    );
+    // Two estimates, one of each kind: a step for each, with its figure.
+    let mut report = kicked_unstated_of_two_classes();
+    report.transients[m6].estimate = "estimated_other_forward_bias".into();
+    report.transients[m6].own_figure = true;
+    assert_eq!(
+        refusals(judged_words(&mut report, "", &listed)),
+        [refusal(
+            "give the block's own figure for core: pmos in an estimate_override of \
+             estimated_forward_bias, and change the block's own figure for thick_oxide: pmos in \
+             its estimate_override of estimated_other_forward_bias, each with why"
+        )]
+    );
+}
+
 #[test]
 fn an_item_s_entry_can_t_accept_an_unstated_junction() {
     for most in [1.2, 1.6] {

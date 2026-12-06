@@ -6335,30 +6335,39 @@ and whether a statement is stale:
   `estimate_override` of it, with why; where the block's own figure holds it
   already (`own_figure`, which `hold` marks beside the figure it gives), the way
   out is a different figure of its own, and where the PDK's figure holds it, the
-  statement alone. A listed entry that would accept such a junction is refused
-  in words of its own, in addition to the junction's failure, and accepts and
-  marks nothing: a node's (`fn: PMOS forward bias`) that covers one, where it
-  covers no item that needs no statement (a node that also puts an item that
-  needs none there still accepts that one), naming the items that it would have
-  covered, and an item's whatever its `at_most`, which no larger number would
-  help. Each says to remove the entry as well as to take a way out, as the entry
-  is stale once the junction is stated or within the block's own figure, and
-  would fail the next run; an item's entry that stays beside its junction's
-  statement is refused so too, unmarked, by any of the item's findings that
-  carries the statement, a DC state's or a period's (the item's worst may be
-  another's within its tolerance, which the statement doesn't mark), as the
-  statement makes the forward bias the block's and leaves an entry nothing to
-  accept (the entry of a stale statement's item, the evidence that the bench
-  lacks, is read before it and stays accepted). A node that covers nothing keeps
-  "puts no item over its figure". An override that gives the estimate's own
-  figure is refused and holds nothing, so that the finding stays the estimate's
-  for every reader of the held report (`applied_figure`, the figure that `taken`
-  gives where `own_figure` marks it applied, which a decline clears): its
-  failure names the estimate, not "the block's own figure", the sign-off table's
-  row is checked by the estimate, and the class's figure for its transients
-  still holds it and is suggested for it, where each read the override as given
-  and so disagreed with the failure. What the failure suggests to list
-  (`to_list`) is its statement as the schematic's sources write it,
+  statement alone. Where a node's entry covers junctions of both kinds (a core
+  and a thick-oxide device of one polarity, with one class overridden), the
+  refusal gives the override steps as one way out, joined with "and", grouped by
+  estimate and each with the class and polarity it is for (`core: pmos`): the
+  override way needs them all, and given as alternatives the block's author
+  would take one and fail again. A block has one `estimate_override` entry for
+  an estimate, with one reason, so two steps of one estimate are told as a
+  figure to give and a figure to change in that entry, rather than as two
+  entries, the second of which the exceptions file's validation would refuse. A
+  listed entry that would accept such a junction is refused in words of its own,
+  in addition to the junction's failure, and accepts and marks nothing: a node's
+  (`fn: PMOS forward bias`) that covers one, where it covers no item that needs
+  no statement (a node that also puts an item that needs none there still
+  accepts that one), naming the items that it would have covered, and an item's
+  whatever its `at_most`, which no larger number would help. Each says to remove
+  the entry as well as to take a way out, as the entry is stale once the
+  junction is stated or within the block's own figure, and would fail the next
+  run; an item's entry that stays beside its junction's statement is refused so
+  too, unmarked, by any of the item's findings that carries the statement, a DC
+  state's or a period's (the item's worst may be another's within its tolerance,
+  which the statement doesn't mark), as the statement makes the forward bias the
+  block's and leaves an entry nothing to accept (the entry of a stale
+  statement's item, the evidence that the bench lacks, is read before it and
+  stays accepted). A node that covers nothing keeps "puts no item over its
+  figure". An override that gives the estimate's own figure is refused and holds
+  nothing, so that the finding stays the estimate's for every reader of the held
+  report (`applied_figure`, the figure that `taken` gives where `own_figure`
+  marks it applied, which a decline clears): its failure names the estimate, not
+  "the block's own figure", the sign-off table's row is checked by the estimate,
+  and the class's figure for its transients still holds it and is suggested for
+  it, where each read the override as given and so disagreed with the failure.
+  What the failure suggests to list (`to_list`) is its statement as the
+  schematic's sources write it,
   `forward_biased(device, terminal, why = "<why>")` (schematics.md, "A block
   states the junctions that its circuit may forward-bias as intents, ..."),
   under a header of its own, a placed block's device in its own module, never a

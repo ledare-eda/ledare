@@ -17,7 +17,7 @@
 // it did there.
 #![allow(clippy::neg_cmp_op_on_partial_ord)]
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use listing::Taken;
 use pool_reading::{Declared, Known, Listed, OptOut, sorted};
@@ -26,7 +26,7 @@ use voltages_report_rust_proto::ledare::{
     VoltageCause, VoltageFinding as Finding, VoltagesReport as Report,
 };
 
-use super::{CHECK, List, NoKind, applied_figure, cause, holds_transients, python_sort};
+use super::{CHECK, List, NoKind, applied_figure, cause, figure_of, holds_transients, python_sort};
 
 /// What the check reads at the declared states and activities.
 pub const READS: &str = "its devices' terminals' voltages";
@@ -333,22 +333,63 @@ fn figure_kind(report: &Report, finding: &Finding) -> FigureKind {
 /// where no `known_violations` entry can accept it: its statement, or, where
 /// its figure is an estimate, a figure of the block's own for it
 /// (`ways_out`). `them` says whether the ways out are of several junctions.
+/// Where junctions of both kinds are covered (a node's entry over a device
+/// class on the estimate and another on the block's own figure), the override
+/// way needs every step, so it is one way out, its steps joined with "and".
+/// The steps are grouped by estimate, since a block has one
+/// `estimate_override` entry for each, and name the figures (class and
+/// polarity) to give and to change in it.
 fn ways_out(report: &Report, findings: &[&Finding], them: bool) -> String {
     let mut given: Vec<&str> = Vec::new();
     let mut own: Vec<&str> = Vec::new();
+    // By estimate, the figures to give and those to change.
+    let mut steps: BTreeMap<&str, [Vec<String>; 2]> = BTreeMap::new();
     for finding in findings {
-        let names = match figure_kind(report, finding) {
-            FigureKind::Estimate(_) => &mut given,
-            FigureKind::Own => &mut own,
+        let (names, kind) = match figure_kind(report, finding) {
+            FigureKind::Estimate(_) => (&mut given, 0),
+            FigureKind::Own => (&mut own, 1),
             FigureKind::Pdk => continue,
         };
         if !names.contains(&finding.estimate.as_str()) {
             names.push(&finding.estimate);
         }
+        let figures = &mut steps.entry(&finding.estimate).or_default()[kind];
+        let figure = figure_of(finding);
+        if !figures.contains(&figure) {
+            figures.push(figure);
+        }
     }
     given.sort_unstable();
     own.sort_unstable();
     let mut text = format!("state {}", if them { "them" } else { "it" });
+    if !given.is_empty() && !own.is_empty() {
+        let each = if steps.len() == 1 { "" } else { "each " };
+        let steps: Vec<String> = steps
+            .into_iter()
+            .map(|(estimate, [mut new, mut changed])| {
+                new.sort_unstable();
+                changed.sort_unstable();
+                let (new, changed) = (new.join(" and "), changed.join(" and "));
+                if changed.is_empty() {
+                    format!(
+                        "give the block's own figure for {new} in an estimate_override of \
+                         {estimate}"
+                    )
+                } else if new.is_empty() {
+                    format!(
+                        "change the block's own figure for {changed} in its estimate_override of \
+                         {estimate}"
+                    )
+                } else {
+                    format!(
+                        "in the block's estimate_override of {estimate} give its own figure for \
+                         {new} and change that for {changed}"
+                    )
+                }
+            })
+            .collect();
+        return text + &format!(", or {}, {each}with why", steps.join(", and "));
+    }
     if !given.is_empty() {
         text += &format!(
             ", or give the block's own figure in an estimate_override of {}, with why",
