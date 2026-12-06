@@ -454,6 +454,45 @@ py_test(
     deps = [":switch_law"],
 )
 
+# A switch's control in a transient: the double tail comparator's extraction
+# on gf180mcuD with switches at its inputs completes its offset scans, as a
+# deck whose switches read their control themselves does, where the step-2
+# card aborted the typical corner's, its control grounded and at 1 V, and it
+# and the first fix took more time points at Monte Carlo seed 12
+# (switch_ngspice_transient_test.py).
+py_test(
+    name = "switch_ngspice_transient_test",
+    # 45 s beside three ngspice tests at 3 jobs (38 s alone); four times that
+    # is past small's 60 s and within medium's 300 s.
+    size = "medium",
+    srcs = ["switch_ngspice_transient_test.py"],
+    data = [
+        "testdata/double_tail_extracted_gf180mcuD.spice",
+        "//third_party/ngspice",
+    ],
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":measured",
+        ":protocol",
+        ":switch_law",
+        "//ledare:runfiles",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:testing",
+        "//ledare/schematic",
+        "//ledare/schematic:parts",
+        "//ledare/sim:mismatch",
+        "//ledare/sim:raw_testing",
+        "//ledare/sim:session_py_pb2",
+        "//ledare/sim:session_testing",
+        "//ledare/spec:conditions",
+        "//ledare/spec/measurements",
+        "//pdks/gf180mcuD:gf180mcuD_library",
+        "@pypi//numpy",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 # Dedicated zero-dependency target in the `framework/` subpackage so
 # `//ledare/spec/measurements:api_allowlist_found_test` proves exact-package
 # matching rejects this subpackage without pulling in other forbidden targets.

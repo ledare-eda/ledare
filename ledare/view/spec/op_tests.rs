@@ -417,26 +417,23 @@ fn a_switchs_current_is_the_fixtures_by_its_behavioural_sources_name() {
     assert_eq!(switch_current(&listed("bs1", "ASRC")), Some(2.0));
     assert_eq!(switch_current(&listed("b.xdut.xr1.brend", "ASRC")), None);
     assert_eq!(switch_current(&listed("e1", "VCVS")), None);
+    assert_eq!(switch_current(&listed("gs1#control", "VCCS")), None);
 }
 
 #[test]
 fn a_switchs_control_is_none_of_the_fixtures_nets_or_currents() {
     // A deck whose every pin is its ground saves no vector of its own, so
-    // that ngspice saves all of them: a switch's control's node and its
-    // source's current among them, as the pinned ngspice names them, which
-    // no net or source of the fixture is.
-    let listing = " ASRC: Arbitrary Source \n     device bs1\n          i 0\n          v 0\n\n VCVS: Voltage controlled voltage source\n     device es1#control\n          i 0\n          v 0\n\n";
+    // that ngspice saves all of them: a switch's control's node among them,
+    // as the pinned ngspice names it, which no net of the fixture is; and
+    // the listing lists its control's source, which no source of the
+    // fixture is.
+    let listing = " ASRC: Arbitrary Source \n     device bs1\n          i 0\n          v 0\n\n VCCS: Voltage controlled current source\n     device gs1#control\n          i 0\n          v -0\n\n";
     let files = outputs(&[
         (
             "0_op.raw",
             raw(
                 "Operating Point",
-                &[
-                    ("v(s1#control)", 0.0),
-                    ("i(es1#control)", 0.0),
-                    ("v(out)", 0.5),
-                    ("i(vvdd)", -1e-3),
-                ],
+                &[("v(s1#control)", 0.0), ("v(out)", 0.5), ("i(vvdd)", -1e-3)],
             ),
         ),
         ("0_devices.show", listing.as_bytes().to_vec()),
@@ -446,6 +443,31 @@ fn a_switchs_control_is_none_of_the_fixtures_nets_or_currents() {
     assert_eq!(snap.nets, ["out"]);
     assert_eq!(snap.sources, ["vvdd", "bs1"]);
     assert_eq!(snap.amps, [-1e-3, 0.0]);
+}
+
+#[test]
+fn ngspices_twin_of_a_plots_one_vector_is_no_net() {
+    // ngspice's `write <file> all` of a plot of one vector writes it again as
+    // `v(all)`: a deck whose every pin is its ground saves a switch's
+    // control's node alone, and a deck of one net its net alone. A net named
+    // `all` beside others is the fixture's.
+    let listing = " ASRC: Arbitrary Source \n     device bs1\n          i 0\n          v 0\n\n";
+    for (vectors, nets) in [
+        (vec![("v(s1#control)", 0.0), ("v(all)", 0.0)], vec![]),
+        (vec![("v(out)", 0.5), ("v(all)", 0.5)], vec!["out"]),
+        (
+            vec![("v(all)", 0.2), ("v(out)", 0.5), ("i(vvdd)", -1e-3)],
+            vec!["all", "out"],
+        ),
+    ] {
+        let files = outputs(&[
+            ("0_op.raw", raw("Operating Point", &vectors)),
+            ("0_devices.show", listing.as_bytes().to_vec()),
+        ]);
+        let snap = snapshot(&files, 0, "xdut", &sky130(&[])).unwrap();
+        assert_eq!(snap.error, "", "{vectors:?}");
+        assert_eq!(snap.nets, nets, "{vectors:?}");
+    }
 }
 
 #[test]

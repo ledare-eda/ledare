@@ -289,8 +289,8 @@ class RegressionTest(unittest.TestCase):
             )
 
     def test_with_1_v_across_its_current_is_its_cards_own(self) -> None:
-        """Its control's source holds a node of its own at v(cp, cn), which
-        the card reads alone, so that no level of the control's pins
+        """Its control's resistor and source hold a node of its own at
+        v(cp, cn), which the card reads alone, so that no level of the control's pins
         reaches the solve's right-hand side: with a at 1 V, b at 0 and a
         threshold of 0, whose control's node holds the pins' difference
         exactly, the current through the switch is the card's own, as the
@@ -532,10 +532,12 @@ class ToleranceTest(unittest.TestCase):
 
     def test_an_empty_save_list_saves_the_control_under_a_name_no_net_has(self) -> None:
         """A deck whose every pin is its ground saves no vector of its own,
-        so that ngspice saves every vector: a switch's control's node and
-        its source's current, whose names hold a `#`, which no net or
-        device of a circuit does, and which the spec view's reader leaves
-        out (ledare/view/spec/op.rs)."""
+        so that ngspice saves every vector: a switch's control's node, whose
+        name holds a `#`, which no net of a circuit does, and which the spec
+        view's reader leaves out (ledare/view/spec/op.rs). Its control's
+        resistor and source have no branch, so no current of theirs is
+        saved; ngspice's `write <file> all` of a plot of one vector writes it
+        again as `v(all)`, which the reader leaves out beside it too."""
         netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
         netlist.add(
             "S1",
@@ -557,9 +559,7 @@ class ToleranceTest(unittest.TestCase):
         outputs = switch_law.outputs(planned)
         for name in ("0_0.raw", "0_op.raw"):
             (plot,) = raw_testing.plots(outputs[name])
-            self.assertEqual(
-                sorted(plot.variables), ["i(es1#control)", "v(s1#control)"], name
-            )
+            self.assertEqual(sorted(plot.variables), ["v(all)", "v(s1#control)"], name)
 
 
 def _off_band(case: Case) -> bool:
