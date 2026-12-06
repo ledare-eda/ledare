@@ -2132,40 +2132,26 @@ fn a_switch_outside_its_bounds_is_refused_for_its_values_not_its_band() {
     );
 }
 
-/// A deck refuses a net that ngspice's `save` reads as a keyword, in any
-/// case, naming the net and its module: a module's own, and of a module of
-/// cards a port's or a card's; others, `ally` and `XX1.all` among them, it
-/// takes (ledare/toolbox/ngspice/docs/decisions.md, "A deck saves no net of
-/// a name that ngspice's `save` reads as a word of its own, ...").
+/// A deck refuses a saved node whose whole spelling is a word that ngspice's
+/// `save` reads as a keyword, in any case, naming the net and the testbench:
+/// a top-level net's; a node inside an instance, saved by its path
+/// (`v(xdut.all)`, `v(xDUT.XX1.all)` of an extracted block), and a name
+/// that `save` reads as a net's, `ally` among them, it takes
+/// (ledare/toolbox/ngspice/docs/decisions.md, "A deck saves no net of a
+/// name that ngspice's `save` reads as a word of its own, ...").
 #[test]
-fn a_net_that_ngspices_save_reads_as_a_keyword_is_refused_in_any_module() {
-    let netlist = |name: &str, nets: &[&str]| Module {
-        name: name.into(),
-        kind: EnumValue::Known(module::Kind::TESTBENCH),
-        body: Some(module::Body::Netlist(Box::new(Netlist {
-            nets: nets.iter().map(|n| (*n).to_string()).collect(),
-            ..Default::default()
-        }))),
-        ..Default::default()
-    };
-    let package = |modules: Vec<Module>| Package {
-        top: "bench".into(),
-        modules,
-        ..Default::default()
-    };
+fn a_saved_node_that_ngspices_save_reads_as_a_keyword_is_refused() {
+    let vectors =
+        |names: &[&str]| -> Vec<String> { names.iter().map(|n| (*n).to_string()).collect() };
     assert_eq!(
         UNSAVED_NETS.map(|(word, _)| word),
         ["all", "allv", "alli", "nosub", "nointernals"]
     );
     for (word, reading) in UNSAVED_NETS {
         for spelling in [word.to_string(), word.to_ascii_uppercase()] {
-            let refusal = saved_nets(&package(vec![
-                netlist("child", &["a", "b"]),
-                netlist("bench", &["gnd", &spelling]),
-            ]))
-            .unwrap_err();
+            let saved = vectors(&["v(in)", &format!("v({spelling})"), "i(VVIN)"]);
             assert_eq!(
-                refusal,
+                saved_nets("bench", &saved).unwrap_err(),
                 format!(
                     "bench: net '{spelling}': ngspice can't save a net of that name, which its \
                      `save` reads as other than the net's: `save v({spelling})` {reading}; \
@@ -2174,44 +2160,19 @@ fn a_net_that_ngspices_save_reads_as_a_keyword_is_refused_in_any_module() {
             );
         }
     }
-    // A subcircuit's net.
-    let refusal = saved_nets(&package(vec![
-        netlist("child", &["a", "All"]),
-        netlist("bench", &["gnd"]),
-    ]))
-    .unwrap_err();
-    assert!(refusal.starts_with("child: net 'All': "), "{refusal}");
-    // An extracted block's card net and port.
-    let extracted = |ports: &[&str], text: &str| Module {
-        name: "ext".into(),
-        kind: EnumValue::Known(module::Kind::MANUFACTURABLE),
-        ports: ports.iter().map(|p| port(p)).collect(),
-        body: Some(module::Body::Cards(Box::new(circuit_cards_testing::cards(
-            text,
-        )))),
-        ..Default::default()
-    };
-    let refusal = saved_nets(&package(vec![extracted(
-        &["a", "b"],
-        "R1 a nosub 1000\nC1 nosub b 1f\n",
-    )]))
-    .unwrap_err();
-    assert!(refusal.starts_with("ext: net 'nosub': "), "{refusal}");
-    let refusal = saved_nets(&package(vec![extracted(
-        &["a", "ALLI"],
-        "R1 a ALLI 1000\n",
-    )]))
-    .unwrap_err();
-    assert!(refusal.starts_with("ext: net 'ALLI': "), "{refusal}");
-    // Names that `save` reads as nets.
-    assert_eq!(
-        saved_nets(&package(vec![
-            netlist(
-                "bench",
-                &["gnd", "ally", "alle", "none", "all_x", "XX1.all", "allvv"]
-            ),
-            extracted(&["a", "b"], "R1 a XX1.all 1000\nR2 XX1.all b 1000\n"),
-        ])),
-        Ok(())
-    );
+    // Nodes inside instances, by their paths, currents and noise vectors, and
+    // names that `save` reads as nets.
+    let saved = vectors(&[
+        "v(xdut.all)",
+        "v(xDUT.XX1.all)",
+        "v(xchild.NoSub)",
+        "i(Vall)",
+        "onoise_total",
+        "v(ally)",
+        "v(alle)",
+        "v(none)",
+        "v(all_x)",
+        "v(allvv)",
+    ]);
+    assert_eq!(saved_nets("bench", &saved), Ok(()));
 }

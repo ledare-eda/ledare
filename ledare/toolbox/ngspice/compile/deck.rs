@@ -916,7 +916,7 @@ pub fn least_reltol(analyses: &[Analysis], gradient: bool) -> f64 {
 /// a switch (spice_writer.rs, `has_switch`): ngspice's `write <file> all`
 /// writes a plot of one vector, as a deck whose every pin is its ground saves
 /// of the switch's control's node alone, with a copy of it named `all` beside
-/// it, which no net is (a deck refuses a net named `all`,
+/// it, which no net is (a deck refuses a top-level net named `all`,
 /// `spice_writer::saved_nets`); `plainwrite` writes a
 /// plot's vectors as they are, and a plot of more than one vector to the same
 /// bytes. It is unset after the write, as ngspice keeps it for the requests
@@ -1081,8 +1081,6 @@ pub fn emit_deck(
         &fixture.testbench,
         least_reltol(analyses, sim.gradient.is_some()),
     )?;
-    // No net of a name that ngspice's `save` reads as a word of its own.
-    spice_writer::saved_nets(&fixture.testbench)?;
     let plain = spice_writer::has_switch(&fixture.testbench);
 
     let is_shared = shares(analyses);
@@ -1251,6 +1249,12 @@ pub fn emit_deck(
     };
     let inner = inner_nets(fixture, pdk, cache)?;
     check_vectors(saved_vectors.iter().chain(&totals).chain(&inner))?;
+    // No node saved by a name that ngspice's `save` reads as a word of its
+    // own.
+    spice_writer::saved_nets(
+        &orig_top.name,
+        saved_vectors.iter().chain(&totals).chain(&inner),
+    )?;
     let mut save_lines = analysis_saves(&saved_vectors);
     save_lines.extend(saves(&totals));
 

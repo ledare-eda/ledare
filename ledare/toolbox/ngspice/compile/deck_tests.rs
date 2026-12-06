@@ -3050,6 +3050,38 @@ fn a_bus_net_is_saved_and_a_noise_analysiss_output_in_a_deck_that_the_kernel_run
     assert_eq!(refused_by_kernel(&request), None);
 }
 
+/// An instance's own net named `all` is saved by its path, `v(xDUT.all)`,
+/// which ngspice's `save` reads as a node's, by the capture and a probe, in
+/// a deck that the kernel runs; only a top-level net of that name is refused
+/// (spice_writer.rs, `saved_nets`).
+#[test]
+fn an_instances_own_net_named_all_is_saved_by_its_path() {
+    let mut cache = SpiceCache::new();
+    for inner in ["all", "ALL", "nosub"] {
+        let named = Named {
+            inner: inner.to_string(),
+            ..rc_named()
+        };
+        let request = named_deck(&named, &mut cache);
+        let lines: Vec<&str> = request.deck.lines().collect();
+        let saved = format!("v(xDUT.{inner})");
+        assert!(
+            lines
+                .iter()
+                .any(|line| line.starts_with("save v(in) v(out) i(VVIN) ")
+                    && line.split(' ').any(|word| word == saved)),
+            "{}",
+            request.deck
+        );
+        assert!(
+            lines.contains(&format!("save {saved}").as_str()),
+            "{}",
+            request.deck
+        );
+        assert_eq!(refused_by_kernel(&request), None);
+    }
+}
+
 /// A PDK's model file whose path holds a space is included by its quoted
 /// path, `.include "@LEDARE_MODELS@/.../model notes.inc"`, in a deck that
 /// the kernel runs; one outside the model root, by `..` or as an absolute

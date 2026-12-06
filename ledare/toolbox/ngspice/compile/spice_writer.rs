@@ -846,7 +846,10 @@ pub const UNSAVED_NETS: [(&str, &str); 5] = [
         "allv",
         "saves every vector of the circuit, its devices' internal nodes among them",
     ),
-    ("alli", "saves every device's current and no node's voltage"),
+    (
+        "alli",
+        "requests every device's supported terminal currents, and not the net's voltage",
+    ),
     (
         "nosub",
         "saves every vector of the circuit but its subcircuits' nodes",
@@ -857,47 +860,36 @@ pub const UNSAVED_NETS: [(&str, &str); 5] = [
     ),
 ];
 
-/// Refuses each net of `package` that a deck can't save
-/// ([`UNSAVED_NETS`]), compared in any case as ngspice compares them,
-/// naming the net and its module: a module's nets, and of a module of cards
-/// its ports and every card's nets, the nodes of the subcircuit that the
-/// deck writes of it, of which a deck saves those that its probes and
-/// captures name.
-pub fn saved_nets(package: &Package) -> Result<(), String> {
-    for module in &package.modules {
-        let nets: Vec<&str> = match &module.body {
-            Some(module::Body::Netlist(netlist)) => {
-                netlist.nets.iter().map(String::as_str).collect()
-            }
-            Some(module::Body::Cards(cards)) => module
-                .ports
-                .iter()
-                .map(|p| p.name.as_str())
-                .chain(cards.cards.iter().flat_map(|card| match &card.element {
-                    Some(circuit_pb::cards::card::Element::Device(device)) => {
-                        device.nets.iter().map(String::as_str).collect::<Vec<_>>()
-                    }
-                    Some(
-                        circuit_pb::cards::card::Element::Resistor(ideal)
-                        | circuit_pb::cards::card::Element::Capacitor(ideal),
-                    ) => ideal.nets.iter().map(String::as_str).collect(),
-                    None => Vec::new(),
-                }))
-                .collect(),
-            None => module.ports.iter().map(|p| p.name.as_str()).collect(),
+/// Refuses each of `vectors`, those that a deck of the testbench `module`
+/// saves, that is the voltage of a node whose whole spelling, as the deck
+/// saves it, is one of [`UNSAVED_NETS`] in any case, as ngspice compares
+/// them, naming the net and the module. The deck saves a node by its path
+/// from the testbench's top, after the netlister flattens its instances'
+/// names (`v(xdut.all)`), so that such a spelling is a net of the top
+/// module's alone: a net `all` inside an instance, a module of nets or of
+/// cards, is saved by its path, which ngspice reads as a node's.
+pub fn saved_nets<'a>(
+    module: &str,
+    vectors: impl IntoIterator<Item = &'a String>,
+) -> Result<(), String> {
+    let open = deck_words::voltage("");
+    let open = open.strip_suffix(deck_words::CLOSE).unwrap_or(&open);
+    for vector in vectors {
+        let Some(net) = vector
+            .strip_prefix(open)
+            .and_then(|rest| rest.strip_suffix(deck_words::CLOSE))
+        else {
+            continue;
         };
-        for net in nets {
-            if let Some((_, reading)) = UNSAVED_NETS
-                .iter()
-                .find(|(word, _)| word.eq_ignore_ascii_case(net))
-            {
-                return Err(format!(
-                    "{}: net {}: ngspice can't save a net of that name, which its `save` \
-                     reads as other than the net's: `save v({net})` {reading}; rename it",
-                    module.name,
-                    quoted(net),
-                ));
-            }
+        if let Some((_, reading)) = UNSAVED_NETS
+            .iter()
+            .find(|(word, _)| word.eq_ignore_ascii_case(net))
+        {
+            return Err(format!(
+                "{module}: net {}: ngspice can't save a net of that name, which its `save` \
+                 reads as other than the net's: `save v({net})` {reading}; rename it",
+                quoted(net),
+            ));
         }
     }
     Ok(())
