@@ -1623,7 +1623,9 @@ pub(crate) fn keeps(candidate: &Rect, other: &Rect, by: i64) -> bool {
 /// The first rectangle on a grid of `grid` nm that holds `pad` within the
 /// box of `pad` and `region` and at least `area` nm^2, of which `clear`
 /// holds, as [`untaken_pads`] grows a pad; None where it tries none that
-/// `clear` holds. It tries rectangles by height, from the pad's own up to
+/// `clear` holds. It tries first the pad grown along y alone, at its own
+/// width, as tall as holds the area, at each place, its middle nearest the
+/// pad's first; then rectangles by height, from the pad's own up to
 /// the box's, a grid step at a time; at each, of the least width that holds
 /// the area that grows the pad alike on both sides, then of the least width
 /// at all where that is narrower; and of each, at each place within the box
@@ -1663,6 +1665,18 @@ pub(crate) fn untaken_pad(
         Ok(found)
     };
     let (pad_width, mut height) = (width_of(pad)?, height_of(pad)?);
+    // Along the fingers first, at the pad's own width, where its region holds
+    // that: a pad as wide as before narrows no lane beside it, where a
+    // neighbour's access lands, as one grown across may.
+    let along = times(ceil(ceil(area, pad_width)?, grid)?, grid)?;
+    if along <= minus(high_y, low_y)? {
+        for y0 in places(pad.y0, pad.y1, low_y, high_y, along)? {
+            let candidate = Rect::checked(pad.x0, y0, pad.x1, plus(y0, along)?)?;
+            if clear(&candidate)? {
+                return Ok(Some(candidate));
+            }
+        }
+    }
     while height <= minus(high_y, low_y)? {
         let least = times(ceil(ceil(area, height)?, grid)?, grid)?.max(pad_width);
         let even = plus(

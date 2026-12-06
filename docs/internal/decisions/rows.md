@@ -1710,55 +1710,64 @@ region's, and a pad that some of its own net's metal of the row touches. Its
 region is the rectangle of its net's diffusion that holds the pad's middle: at a
 `~` step, the side that the pad stands on, as the region's other side, of the
 other width, is no rectangle of it; the search stays within the box of that
-rectangle and the pad. It tries rectangles there that hold the pad and the area
-(`untaken_pad`): by height, from the pad's own up; at each, of the least width
-that grows the pad alike on both sides, then of the least at all; at each place,
-its middle nearest the pad's first. A rectangle keeps its space where it stands
-Ledare's drawn space from each of the half row's other shapes of its layer on
-other nets, the pads that grew before it as they grew among them, as the rows
-draw all of their metal at it (layout_library.md, "The layout draws two nets'
-metal at Ledare's relaxed space, ...", which a block's `least_spaces` changes
-for the rows' poly and diffusion alone, never their metal); and the layer's
-space from its own net's, which it doesn't touch, so that it leaves no notch and
-no neck with them (`keeps`). That test holds of every rectangle within one that
-it holds of, so that the search finds a pad wherever the box holds one that
-keeps it, the centred growth where that does, which a mirror of the row finds
-mirrored; it doesn't search a step's whole region, nor beyond the box. The rows
-then hold the whole assembled row, both halves of a mirrored one, to the same
-spaces: each untaken net's m1 against every other net's at the drawn space and
-its own net's that it doesn't touch at the layer's space (rows/native.rs,
-`untaken_room`, through a spatial index), as a half's search can't see across
-its axis; and its pieces to the least area. A pad grows covering no gate, so no
-matched group's coverage and no `same_metal` statement changes, and within the
-row's extent. Beyond the row, nothing fixed stands nearer than before: the rows'
-gaps are found of its shapes, the wide metal's space among them (rows/
-stacking.rs, `wide_metal`), so other rows and rows of cells keep the rules from
-it; and the lowering's proof reads it as a shape drawn before the routing,
-against every route, at the wide metal's space too (routing.md, "An order keeps
-a shape's wide-metal space ..."). Within a row of transistors no m1 is wide (a
-pad spans a region, at most a gate's pitch across, and straps and heads are a
-strap's width), so no wide metal's space stands beside a grown pad there. A pad
-that no rectangle grows, or whose metal stands nearer the row's other metal than
-those spaces, is refused at the row's line, with its net and the ways out, wider
+rectangle and the pad. It tries the pad grown along its fingers alone first, at
+its own width, which narrows no lane beside it where a neighbour's access lands;
+then rectangles there that hold the pad and the area (`untaken_pad`): by height,
+from the pad's own up; at each, of the least width that grows the pad alike on
+both sides, then of the least at all; at each place, its middle nearest the
+pad's first. A rectangle keeps its space where it stands Ledare's drawn space
+from each of the half row's other shapes of its layer on other nets, the pads
+that grew before it as they grew among them, as the rows draw all of their metal
+at it (layout_library.md, "The layout draws two nets' metal at Ledare's relaxed
+space, ...", which a block's `least_spaces` changes for the rows' poly and
+diffusion alone, never their metal); and the layer's space from its own net's,
+which it doesn't touch, so that it leaves no notch and no neck with them
+(`keeps`). That test holds of every rectangle within one that it holds of, so
+that the search finds a pad wherever the box holds one that keeps it, the
+centred growth where that does, which a mirror of the row finds mirrored; it
+doesn't search a step's whole region, nor beyond the box. The rows then hold the
+whole assembled row, both halves of a mirrored one, to the same spaces: each
+untaken net's m1 against every other net's at the drawn space and its own net's
+that it doesn't touch at the layer's space (rows/native.rs, `untaken_room`,
+through a spatial index), as a half's search can't see across its axis; and its
+pieces to the least area. A pad grows covering no gate, so no matched group's
+coverage and no `same_metal` statement changes, and within the row's extent.
+Beyond the row, nothing fixed stands nearer than before: the rows' gaps are
+found of its shapes, the wide metal's space among them (rows/ stacking.rs,
+`wide_metal`), so other rows and rows of cells keep the rules from it; and the
+lowering's proof reads it as a shape drawn before the routing, against every
+route, at the wide metal's space too (routing.md, "An order keeps a shape's
+wide-metal space ..."). Within a row of transistors no m1 is wide (a pad spans a
+region, at most a gate's pitch across, and straps and heads are a strap's
+width), so no wide metal's space stands beside a grown pad there. A pad that no
+rectangle grows, or whose metal stands nearer the row's other metal than those
+spaces, is refused at the row's line, with its net and the ways out, wider
 fingers or routing of its own, in a diagram's words or a script's
 (`PlaceRequest.script`); `finish`'s check stays the backstop of what no row
 draws, a direct drawing's and a Python layout's.
 
-On gf180mcuD's 0.36 um fingers the pad of 0.26 by 0.34 um grows to 0.43 by 0.34
-um, and on sky130A's 0.42 um to 0.29 by 0.29 um. Each half of a mirrored row is
-drawn of its own nets, so a pair whose nets are both untaken grows alike; a net
-whose image a join takes grows on its own side alone, as its routing differs
-anyway. A net of a row whose contacts some join takes keeps its pads: an untaken
-one in another region of diffusion is an open, which `finish` refuses. Taps',
-resistors' and cells' contacts are no sources or drains, so none of them grows.
-A subcell's own drawing reads its own graph and grows the pads of its untaken
-contacts on the nets that cross its cut too: the cell that places it lands no
-via on a pad of one contact, whose window, 0.34 um tall on gf180mcuD and 0.29 um
-on sky130A, is shorter than a via's pad, which the lowering refuses, so no
-placing cell sizes such a pad and the subcell sizes it itself; a parent's metal
-that joins it later only enlarges the piece. A subcell's net that one of its
-contacts' routing takes keeps its other pads, which no placing cell lands on
-either, refused there.
+On gf180mcuD's 0.36 um fingers the pad of 0.26 by 0.34 um grows across to 0.43
+by 0.34 um, and on sky130A's 0.42 um along to 0.26 by 0.32 um. A pad grown
+across narrows the lanes beside it, and the lowering then lands a neighbour's
+access otherwise: on a downstream NAND of 0.6 um fingers, where a pad grown
+along stands too near the gate heads' metal at its corners, x's pad grew across
+to 0.43 by 0.34 um, y's two-cut via beside it could no longer stand across its
+pad, and the lowering stood its cuts along it, below the row, 0.395 um further
+from its tap row than the layout without the pad, which DRC refused; a wire of
+the net's own, the way the refusal offers, costs a track of its own instead.
+Each half of a mirrored row is drawn of its own nets, so a pair whose nets are
+both untaken grows alike; a net whose image a join takes grows on its own side
+alone, as its routing differs anyway. A net of a row whose contacts some join
+takes keeps its pads: an untaken one in another region of diffusion is an open,
+which `finish` refuses. Taps', resistors' and cells' contacts are no sources or
+drains, so none of them grows. A subcell's own drawing reads its own graph and
+grows the pads of its untaken contacts on the nets that cross its cut too: the
+cell that places it lands no via on a pad of one contact, whose window, 0.34 um
+tall on gf180mcuD and 0.29 um on sky130A, is shorter than a via's pad, which the
+lowering refuses, so no placing cell sizes such a pad and the subcell sizes it
+itself; a parent's metal that joins it later only enlarges the piece. A
+subcell's net that one of its contacts' routing takes keeps its other pads,
+which no placing cell lands on either, refused there.
 
 The tests: untaken_check_test\_<pdk> draws the series pair of
 untaken_series.stk, its sources and drains down and up, with its gap pinned

@@ -1983,7 +1983,8 @@ fn m1_of(row: &mos::Row, net: &str) -> Vec<Rect> {
 }
 
 /// On each PDK, x's pad of one contact, under m1's least area, grows to it
-/// across its region, off the gates and centred on its column, where x is
+/// along its fingers where its region holds that, else across its region,
+/// off the gates and centred on its column, where x is
 /// untaken; every other shape, the taken nets' pads among them, is drawn as
 /// it is where nothing is untaken; and a row drawn the other way round
 /// draws x's pad as its mirror image.
@@ -2000,15 +2001,28 @@ fn an_untaken_nets_pad_holds_its_area_and_the_rest_is_drawn_alike() {
         assert!(before.area() < least, "{name}: {before}");
         assert!(after.area() >= least, "{name}: {after}");
         assert!(after.contains(&before), "{name}");
-        assert_eq!((after.y0, after.y1), (before.y0, before.y1), "{name}");
-        assert_eq!(before.x0 - after.x0, after.x1 - before.x1, "{name}");
         let region = drawn
             .shapes
             .iter()
             .find(|s| s.layer == "diff" && s.net == "x")
             .expect("x's region")
             .rect;
-        assert!(region.x0 <= after.x0 && after.x1 <= region.x1, "{name}");
+        if (after.x0, after.x1) == (before.x0, before.x1) {
+            // Along the fingers, where the region holds it: sky130A's 0.42
+            // um fingers, 0.26 by 0.32 um, within the diffusion.
+            assert!(
+                region.y0 <= after.y0 && after.y1 <= region.y1,
+                "{name}: {after}"
+            );
+            assert_eq!(name, "sky130A");
+        } else {
+            // Across, where it doesn't: gf180mcuD's 0.36 um fingers, 0.43 by
+            // 0.34 um, centred on the column within the region.
+            assert_eq!((after.y0, after.y1), (before.y0, before.y1), "{name}");
+            assert_eq!(before.x0 - after.x0, after.x1 - before.x1, "{name}");
+            assert!(region.x0 <= after.x0 && after.x1 <= region.x1, "{name}");
+            assert_eq!(name, "gf180mcuD");
+        }
         let others = |row: &mos::Row| -> Vec<Shape> {
             row.shapes
                 .iter()
