@@ -1209,8 +1209,8 @@ units with nothing stated, `cut_choices("heuristic")` brought it to 15.0, each
 via's `cuts` as a drawing that drew chose them to 8.3, each gap between rows as
 chosen to 10.1 and both to 2.9, each drawing the same cell; the words name these
 first and an order between two items last, which wasn't measured. The single-cut
-pass draws every via with one cut, frees every gap and leaves ambiguous orders
-out of its model, so its advice is subcells alone. For a stick diagram the
+pass draws every via with one cut, frees every gap and opens no choice among
+ambiguous orders, so its advice is subcells alone. For a stick diagram the
 `<block>_<pdk>_choices` target holds what a drawing chose, from a version of the
 diagram that drew, with the statement that states each where it has one
 ([What the lowering chose](layout.md#drawing-a-block-from-its-stick-diagram)).

@@ -243,12 +243,12 @@ applies it to each search of a solve. They say what shrinks the solve most
 (stating each via's cuts and each gap between rows as a drawing chose them, the
 heuristic mode of the cuts' choices, subcells for a large layout and an order
 between two items last; the single-cut pass, which draws every via with one cut,
-frees every gap and leaves ambiguous orders out of its model, is advised
-subcells alone), then count what the pass left open. A stick diagram's notes
-then say where what a drawing chose is (`:<block>_<pdk>_choices`, "What the
-lowering chose" above), with the statement that states each as chosen where it
-has one (a gap's needs its bands or frames labelled), whether or not the failure
-names an item to place, and list each pair whose order the pass left open by the
+frees every gap and opens no choice among ambiguous orders, is advised subcells
+alone), then count what the pass left open. A stick diagram's notes then say
+where what a drawing chose is (`:<block>_<pdk>_choices`, "What the lowering
+chose" above), with the statement that states each as chosen where it has one (a
+gap's needs its bands or frames labelled), whether or not the failure names an
+item to place, and list each pair whose order the pass left open by the
 diagram's tracks and columns that hold its two items, the most pairs first, each
 item at its place, and each choice of vias' cuts by its group's first via, which
 stands for the vias that choose with it. A subcell's own drawing names its def's

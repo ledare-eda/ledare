@@ -3884,15 +3884,17 @@ is unknown. The words say so: "reached its work limit, 10 of CP-SAT's
 deterministic units, which applies to each level of a solve and to each query
 separately, so that what the one that stopped there would need to finish is
 unknown", and what the calls spent follows as added up, "(in all, its 1 solve
-spent 12.15 of them)". The budget is a total across a metric's solves, and the
-cumulative work may stand equal to it where it runs out, not over it, so that
-its words say that the solve "exhausted its total budget of 110 of CP-SAT's
-deterministic units", not that it exceeded it, and what the calls spent follows
-as it did. A downstream block's decide pass said "its 1 solve spent 12.15 of
-them" of a limit of 10, which its user read as a little over it, and so as a
-diagram to tip with details; at the pin, with the limit raised by hand to 11,
-12, 14 and 17, the words said 13.5, 14.5, 16.5 and 19.5 (the earlier levels' 2.5
-and the limit each time), and the level finished at 22.
+spent 12.15 of them)". The budget is a total across a metric's solves, which may
+run out with the work added up exactly at it, or, of a parallel solve, a little
+past it, as CP-SAT checks a portfolio's limits at its workers' synchronization
+points, so that its words say that the solve "exhausted its total budget of 110
+of CP-SAT's deterministic units", which holds either way, not that it exceeded
+it, and what the calls spent follows as it did. A downstream block's decide pass
+said "its 1 solve spent 12.15 of them" of a limit of 10, which its user read as
+a little over it, and so as a diagram to tip with details; at the pin, with the
+limit raised by hand to 11, 12, 14 and 17, the words said 13.5, 14.5, 16.5 and
+19.5 (the earlier levels' 2.5 and the limit each time), and the level finished
+at 22.
 
 The advice of a solve's limit and of the budget leads with what shrinks the
 solve most and exists, and counts what the pass left open after it. Measured on
@@ -3970,9 +3972,11 @@ native solve returns the total alone, so that it is a change of `cpsat.h`'s
 result, the crate's and the proto's for words that the limit's meaning already
 makes); the advice in the order of the counts, the orders first (the list
 invited a dozen builds of trial of the choices that shrink the solve least, so
-far as measured); the same advice for every pass (the single-cut pass frees what
-its advice would state and leaves orders out of its model); the budget said to
-be exceeded (the work added up may stand equal to it where it runs out).
+far as measured); the same advice for every pass (the single-cut pass frees
+every gap, draws every via with one cut and opens no choice among ambiguous
+orders, so that none of what it would state removes a choice of its); the budget
+said to be exceeded (the work added up may stand exactly at it where it runs
+out).
 
 **The metric solve runs CP-SAT, OR-Tools' solver, at a pinned commit of its
 main, behind a native boundary: C++ builds each model from arrays that the
