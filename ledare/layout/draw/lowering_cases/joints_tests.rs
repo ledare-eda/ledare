@@ -669,33 +669,33 @@ fn a_joint_of_another_shape_is_refused_in_the_readings_words() {
 
 /// The ignored sweep: every offset on the grid from 5 nm, where the two
 /// joins' ranges part, to what two vias need and a space past it, in steps
-/// of `JOINT_SWEEP_STEP` nm (5 where unset), of each PDK, marking and
-/// placement that `JOINT_SWEEP` names (all where unset, as
-/// `<pdk>:<marking>` pairs joined by commas), each line a case and what it
-/// drew or the lowering's first words; failed, after its summary, where any
-/// case is refused or fails `assert_drawn`. Run by hand:
+/// of `JOINT_SWEEP_STEP` nm (5 where unset), of each placement and of each
+/// PDK and marking that `JOINT_SWEEP` selects (`selected`; all where
+/// unset), each line a case and what it drew or the lowering's first words;
+/// failed, after its summary, where any case is refused or fails
+/// `assert_drawn`, and where it runs no case. Run by hand:
 /// `bazel test //ledare/layout/draw/lowering_cases:joints_test
 /// --test_arg=--ignored --test_arg=sweep --test_output=all
 /// --test_timeout=7200`.
 #[test]
 #[ignore]
 fn sweep() {
-    let step: i64 = std::env::var("JOINT_SWEEP_STEP")
-        .ok()
-        .and_then(|s| s.parse().ok())
-        .unwrap_or(5);
-    let chosen = std::env::var("JOINT_SWEEP").unwrap_or_default();
-    let markings = [
-        ("Neither", Marked::Neither),
-        ("Both", Marked::Both),
-        ("Upper", Marked::Upper),
-        ("Lower", Marked::Lower),
-    ];
+    let step: i64 = match std::env::var("JOINT_SWEEP_STEP") {
+        Err(_) => 5,
+        Ok(text) => text
+            .trim()
+            .parse()
+            .ok()
+            .filter(|&n: &i64| n > 0)
+            .unwrap_or_else(|| panic!("JOINT_SWEEP_STEP: `{text}` is no step of nm above 0")),
+    };
+    let chosen = selected(&std::env::var("JOINT_SWEEP").unwrap_or_default())
+        .unwrap_or_else(|why| panic!("JOINT_SWEEP: {why}"));
     let mut drawn_count = 0;
     let mut refused: Vec<String> = Vec::new();
-    for pdk in ["gf180mcuD", "sky130A"] {
-        for (word, marked) in markings {
-            if !chosen.is_empty() && !chosen.split(',').any(|c| c == format!("{pdk}:{word}")) {
+    for pdk in SWEPT {
+        for (word, marked) in MARKINGS {
+            if chosen.as_ref().is_some_and(|c| !c.contains(&(pdk, word))) {
                 continue;
             }
             // A space past the figure, as step 5's hand-off stands.
@@ -745,9 +745,54 @@ fn sweep() {
         println!("SWEEP not drawn: {r}");
     }
     assert!(
+        drawn_count + refused.len() > 0,
+        "the sweep ran no case: JOINT_SWEEP_STEP {step} leaves no offset"
+    );
+    assert!(
         refused.is_empty(),
         "{} of {} cases refused or failed",
         refused.len(),
         drawn_count + refused.len()
     );
+}
+
+/// The markings that the sweep takes, by their words in `JOINT_SWEEP`.
+const MARKINGS: [(&str, Marked); 4] = [
+    ("neither", Marked::Neither),
+    ("both", Marked::Both),
+    ("upper", Marked::Upper),
+    ("lower", Marked::Lower),
+];
+
+/// The PDKs that the sweep takes.
+const SWEPT: [&str; 2] = ["gf180mcuD", "sky130A"];
+
+/// The PDKs and markings that `text`, the value of `JOINT_SWEEP`, selects
+/// (`selected`): None, every one, where it is empty; else each of its
+/// selectors, `<pdk>:<marking>` joined by commas, a PDK of `SWEPT` and a
+/// marking of `MARKINGS`, refused, naming it, where it is no such pair, as
+/// is a value of no selector.
+fn selected(text: &str) -> Result<Option<BTreeSet<(&'static str, &'static str)>>, String> {
+    if text.trim().is_empty() {
+        return Ok(None);
+    }
+    let mut chosen = BTreeSet::new();
+    for selector in text.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+        let found = selector.split_once(':').and_then(|(pdk, marking)| {
+            let pdk = SWEPT.into_iter().find(|p| *p == pdk)?;
+            let (word, _) = MARKINGS.into_iter().find(|(w, _)| *w == marking)?;
+            Some((pdk, word))
+        });
+        let Some(pair) = found else {
+            return Err(format!(
+                "`{selector}` is no `<pdk>:<marking>` of the PDKs {SWEPT:?} and the markings {:?}",
+                MARKINGS.map(|(w, _)| w)
+            ));
+        };
+        chosen.insert(pair);
+    }
+    if chosen.is_empty() {
+        return Err(format!("`{text}` selects nothing"));
+    }
+    Ok(Some(chosen))
 }
