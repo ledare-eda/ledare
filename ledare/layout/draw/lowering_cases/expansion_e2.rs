@@ -17,7 +17,7 @@ use graph_rust_proto::ledare::routing::{node, within};
 use lowering_rust_proto::ledare::lowering;
 use placed_rust_proto::ledare::rows::object;
 
-use crate::{LoweredFixture, PDKS};
+use crate::{LoweredFixture, PDKS, PlacedFixture, testdata_path};
 
 fn ok_lower(fixture: &str, pdk: &str, mirrored: bool) -> LoweredFixture {
     LoweredFixture::lower(fixture, pdk, mirrored).unwrap_or_else(|err| {
@@ -70,214 +70,49 @@ pub fn run_facing_contacts_lower_on_their_shared_vias() {
 }
 
 pub fn run_contacts_too_near_for_a_via_each_on_one_track_are_refused() {
-    let expected = [
+    // The tail's one drain stands next to the pair's middle source, too
+    // near across for a via each and not aligned for one that both share:
+    // the expansion refuses it at both joins, where the lowering found the
+    // two vias' separation unproven (decisions/routing.md, "Two rows'
+    // contacts, or two rows' gate straps, that face each other on one wire
+    // share one via, ...").
+    for (pdk, figures) in [
         (
             "gf180mcuD",
-            "via1",
-            "\
-t_tail.tail/pair.tail.sd.5.via (via1, tail) and t_tail.tail/tail.tail.sd.1.via (via1, tail) lack a proven separation, as shapes of one net that the routing doesn't join on via1; no relation keeps them apart on all the layers that it names together: each contradicts the differences there:
-  t_tail.tail/tail.tail.sd.1.via below t_tail.tail/pair.tail.sd.5.via on via1, m1: these 4 can't all hold, as they add up to 0 >= 0.52 um:
-    order completed: t_tail.tail/tail.tail.sd.1.via below t_tail.tail/pair.tail.sd.5.via: t_tail.tail/tail.tail.sd.1.via below t_tail.tail/pair.tail.sd.5.via on via1, m1: $pad.t_tail.tail/pair.tail.sd.5.via.via1.y0 >= $pad.t_tail.tail/tail.tail.sd.1.via.via1.y1 + 0.26 um
-    t_tail.tail/pair.tail.sd.5.via: its via1 by its cuts: t_tail.tail/pair.tail.sd.5.via.y >= $pad.t_tail.tail/pair.tail.sd.5.via.via1.y0 + 0.13 um
-    t_tail.tail/pair.tail.sd.5-tail.tail.sd.1: right alignment: t_tail.tail/tail.tail.sd.1.via.y >= t_tail.tail/pair.tail.sd.5.via.y
-    t_tail.tail/tail.tail.sd.1.via: its via1 by its cuts: $pad.t_tail.tail/tail.tail.sd.1.via.via1.y1 >= t_tail.tail/tail.tail.sd.1.via.y + 0.13 um
-  t_tail.tail/pair.tail.sd.5.via below t_tail.tail/tail.tail.sd.1.via on via1, m1: these 4 can't all hold, as they add up to 0 >= 0.52 um:
-    order completed: t_tail.tail/pair.tail.sd.5.via below t_tail.tail/tail.tail.sd.1.via: t_tail.tail/pair.tail.sd.5.via below t_tail.tail/tail.tail.sd.1.via on via1, m1: $pad.t_tail.tail/tail.tail.sd.1.via.via1.y0 >= $pad.t_tail.tail/pair.tail.sd.5.via.via1.y1 + 0.26 um
-    t_tail.tail/tail.tail.sd.1.via: its via1 by its cuts: t_tail.tail/tail.tail.sd.1.via.y >= $pad.t_tail.tail/tail.tail.sd.1.via.via1.y0 + 0.13 um
-    t_tail.tail/pair.tail.sd.5-tail.tail.sd.1: right alignment: t_tail.tail/pair.tail.sd.5.via.y >= t_tail.tail/tail.tail.sd.1.via.y
-    t_tail.tail/pair.tail.sd.5.via: its via1 by its cuts: $pad.t_tail.tail/pair.tail.sd.5.via.via1.y1 >= t_tail.tail/pair.tail.sd.5.via.y + 0.13 um
-  t_tail.tail/pair.tail.sd.5.via left of t_tail.tail/tail.tail.sd.1.via on via1, m1: these 7 can't all hold, as they add up to 0 >= 0.01 um:
-    order completed: t_tail.tail/pair.tail.sd.5.via left of t_tail.tail/tail.tail.sd.1.via: t_tail.tail/pair.tail.sd.5.via left of t_tail.tail/tail.tail.sd.1.via on via1, m1: $pad.t_tail.tail/tail.tail.sd.1.via.via1.x0 >= $pad.t_tail.tail/pair.tail.sd.5.via.via1.x1 + 0.26 um
-    t_tail.tail/tail.tail.sd.1.via: its via1 by its cuts: t_tail.tail/tail.tail.sd.1.via.x >= $pad.t_tail.tail/tail.tail.sd.1.via.via1.x0 + 0.13 um
-    t_tail.tail/tail.tail.sd.1.escape: up alignment: tail.tail.sd.1.x >= t_tail.tail/tail.tail.sd.1.via.x
-    tail.tail.sd.1: native m1 pin window upper x: tail.tail.sd.1.x <= 0.51 um
-    pair.tail.sd.5: native m1 pin window lower x: pair.tail.sd.5.x >= 0 um
-    t_tail.tail/pair.tail.sd.5.escape: down alignment: t_tail.tail/pair.tail.sd.5.via.x >= pair.tail.sd.5.x
-    t_tail.tail/pair.tail.sd.5.via: its via1 by its cuts: $pad.t_tail.tail/pair.tail.sd.5.via.via1.x1 >= t_tail.tail/pair.tail.sd.5.via.x + 0.13 um
-  t_tail.tail/tail.tail.sd.1.via left of t_tail.tail/pair.tail.sd.5.via on via1, m1: these 7 can't all hold, as they add up to 0 >= 1.03 um:
-    order completed: t_tail.tail/tail.tail.sd.1.via left of t_tail.tail/pair.tail.sd.5.via: t_tail.tail/tail.tail.sd.1.via left of t_tail.tail/pair.tail.sd.5.via on via1, m1: $pad.t_tail.tail/pair.tail.sd.5.via.via1.x0 >= $pad.t_tail.tail/tail.tail.sd.1.via.via1.x1 + 0.26 um
-    t_tail.tail/pair.tail.sd.5.via: its via1 by its cuts: t_tail.tail/pair.tail.sd.5.via.x >= $pad.t_tail.tail/pair.tail.sd.5.via.via1.x0 + 0.13 um
-    t_tail.tail/pair.tail.sd.5.escape: down alignment: pair.tail.sd.5.x >= t_tail.tail/pair.tail.sd.5.via.x
-    pair.tail.sd.5: native m1 pin window upper x: pair.tail.sd.5.x <= 0 um
-    tail.tail.sd.1: native m1 pin window lower x: tail.tail.sd.1.x >= 0.51 um
-    t_tail.tail/tail.tail.sd.1.escape: up alignment: t_tail.tail/tail.tail.sd.1.via.x >= tail.tail.sd.1.x
-    t_tail.tail/tail.tail.sd.1.via: its via1 by its cuts: $pad.t_tail.tail/tail.tail.sd.1.via.via1.x1 >= t_tail.tail/tail.tail.sd.1.via.x + 0.13 um
-An order of them on via1 alone isn't ruled out: state one, or change what these rows state, or the explicit path. No detour was chosen.",
-            "\
-t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46) (via1, tail) and t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70) (via1, tail) lack a proven separation, as shapes of one net that the routing doesn't join on via1; no relation keeps them apart on all the layers that it names together: each contradicts the differences there:
-  t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70) below t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46) on via1, m1: these 4 can't all hold, as they add up to 0 >= 0.52 um:
-    order completed: t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70) below t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46): t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70) below t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46) on via1, m1: $pad.t_tail.tail/pair.tail.sd.5.via.via1.y0 >= $pad.t_tail.tail/tail.tail.sd.1.via.via1.y1 + 0.26 um
-    t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46): its via1 by its cuts: t_tail.tail/pair.tail.sd.5.via.y >= $pad.t_tail.tail/pair.tail.sd.5.via.via1.y0 + 0.13 um
-    t_tail.tail/pair.tail.sd.5-tail.tail.sd.1 (shared_too_near.stk:15:33): right alignment: t_tail.tail/tail.tail.sd.1.via.y >= t_tail.tail/pair.tail.sd.5.via.y
-    t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70): its via1 by its cuts: $pad.t_tail.tail/tail.tail.sd.1.via.via1.y1 >= t_tail.tail/tail.tail.sd.1.via.y + 0.13 um
-  t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46) below t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70) on via1, m1: these 4 can't all hold, as they add up to 0 >= 0.52 um:
-    order completed: t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46) below t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70): t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46) below t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70) on via1, m1: $pad.t_tail.tail/tail.tail.sd.1.via.via1.y0 >= $pad.t_tail.tail/pair.tail.sd.5.via.via1.y1 + 0.26 um
-    t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70): its via1 by its cuts: t_tail.tail/tail.tail.sd.1.via.y >= $pad.t_tail.tail/tail.tail.sd.1.via.via1.y0 + 0.13 um
-    t_tail.tail/pair.tail.sd.5-tail.tail.sd.1 (shared_too_near.stk:15:33): right alignment: t_tail.tail/pair.tail.sd.5.via.y >= t_tail.tail/tail.tail.sd.1.via.y
-    t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46): its via1 by its cuts: $pad.t_tail.tail/pair.tail.sd.5.via.via1.y1 >= t_tail.tail/pair.tail.sd.5.via.y + 0.13 um
-  t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46) left of t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70) on via1, m1: these 7 can't all hold, as they add up to 0 >= 0.01 um:
-    order completed: t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46) left of t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70): t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46) left of t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70) on via1, m1: $pad.t_tail.tail/tail.tail.sd.1.via.via1.x0 >= $pad.t_tail.tail/pair.tail.sd.5.via.via1.x1 + 0.26 um
-    t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70): its via1 by its cuts: t_tail.tail/tail.tail.sd.1.via.x >= $pad.t_tail.tail/tail.tail.sd.1.via.via1.x0 + 0.13 um
-    t_tail.tail/tail.tail.sd.1.escape (shared_too_near.stk:15:70): up alignment: tail.tail.sd.1.x >= t_tail.tail/tail.tail.sd.1.via.x
-    tail.tail.sd.1 (shared_too_near.stk:15:70): native m1 pin window upper x: tail.tail.sd.1.x <= 0.51 um
-    pair.tail.sd.5 (shared_too_near.stk:15:46): native m1 pin window lower x: pair.tail.sd.5.x >= 0 um
-    t_tail.tail/pair.tail.sd.5.escape (shared_too_near.stk:15:46): down alignment: t_tail.tail/pair.tail.sd.5.via.x >= pair.tail.sd.5.x
-    t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46): its via1 by its cuts: $pad.t_tail.tail/pair.tail.sd.5.via.via1.x1 >= t_tail.tail/pair.tail.sd.5.via.x + 0.13 um
-  t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70) left of t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46) on via1, m1: these 7 can't all hold, as they add up to 0 >= 1.03 um:
-    order completed: t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70) left of t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46): t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70) left of t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46) on via1, m1: $pad.t_tail.tail/pair.tail.sd.5.via.via1.x0 >= $pad.t_tail.tail/tail.tail.sd.1.via.via1.x1 + 0.26 um
-    t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46): its via1 by its cuts: t_tail.tail/pair.tail.sd.5.via.x >= $pad.t_tail.tail/pair.tail.sd.5.via.via1.x0 + 0.13 um
-    t_tail.tail/pair.tail.sd.5.escape (shared_too_near.stk:15:46): down alignment: pair.tail.sd.5.x >= t_tail.tail/pair.tail.sd.5.via.x
-    pair.tail.sd.5 (shared_too_near.stk:15:46): native m1 pin window upper x: pair.tail.sd.5.x <= 0 um
-    tail.tail.sd.1 (shared_too_near.stk:15:70): native m1 pin window lower x: tail.tail.sd.1.x >= 0.51 um
-    t_tail.tail/tail.tail.sd.1.escape (shared_too_near.stk:15:70): up alignment: t_tail.tail/tail.tail.sd.1.via.x >= tail.tail.sd.1.x
-    t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70): its via1 by its cuts: $pad.t_tail.tail/tail.tail.sd.1.via.via1.x1 >= t_tail.tail/tail.tail.sd.1.via.x + 0.13 um
-An order of them on via1 alone isn't ruled out: state one, or change what these rows state, or the explicit path. No detour was chosen.
-Where the diagram writes them:
-shared_too_near.stk:15:46: t_tail.tail/pair.tail.sd.5.via: the via of the wire of \"tail\" on `t_tail` over one of `pair`'s contacts of \"tail\"
-                t_tail := track(wire(\"tail\", contacts(pair, \"tail\"), contacts(tail, \"tail\"))),
-                                             ^^^^^^^^^^^^^^^^^^^^^^
-shared_too_near.stk:15:70: t_tail.tail/tail.tail.sd.1.via: the via of the wire of \"tail\" on `t_tail` over one of `tail`'s contacts of \"tail\"
-                t_tail := track(wire(\"tail\", contacts(pair, \"tail\"), contacts(tail, \"tail\"))),
-                                                                     ^^^^^^^^^^^^^^^^^^^^^^
-shared_too_near.stk:15:33: t_tail.tail/pair.tail.sd.5-tail.tail.sd.1: a piece of the wire of \"tail\" on `t_tail`
-                t_tail := track(wire(\"tail\", contacts(pair, \"tail\"), contacts(tail, \"tail\"))),
-                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-shared_too_near.stk:15:70: t_tail.tail/tail.tail.sd.1.escape: the escape from one of `tail`'s contacts of \"tail\" to the wire of \"tail\" on `t_tail`
-                t_tail := track(wire(\"tail\", contacts(pair, \"tail\"), contacts(tail, \"tail\"))),
-                                                                     ^^^^^^^^^^^^^^^^^^^^^^
-shared_too_near.stk:15:70: tail.tail.sd.1: one of `tail`'s contacts of \"tail\"
-                t_tail := track(wire(\"tail\", contacts(pair, \"tail\"), contacts(tail, \"tail\"))),
-                                                                     ^^^^^^^^^^^^^^^^^^^^^^
-shared_too_near.stk:15:46: pair.tail.sd.5: one of `pair`'s contacts of \"tail\"
-                t_tail := track(wire(\"tail\", contacts(pair, \"tail\"), contacts(tail, \"tail\"))),
-                                             ^^^^^^^^^^^^^^^^^^^^^^
-shared_too_near.stk:15:46: t_tail.tail/pair.tail.sd.5.escape: the escape from one of `pair`'s contacts of \"tail\" to the wire of \"tail\" on `t_tail`
-                t_tail := track(wire(\"tail\", contacts(pair, \"tail\"), contacts(tail, \"tail\"))),
-                                             ^^^^^^^^^^^^^^^^^^^^^^",
+            "510 nm apart across, and two vias need 520 nm, as their via1 cuts are 260 nm with \
+             260 nm between them; and one via that both share needs their windows to overlap \
+             across by 230 nm",
         ),
         (
             "sky130A",
-            "m1",
-            "\
-t_tail.tail/pair.tail.sd.5.via (m1, tail) and t_tail.tail/tail.tail.sd.1.via (m1, tail) lack a proven separation, as shapes of one net that the routing doesn't join on m1; no order can keep them apart: every relation contradicts the differences:
-  t_tail.tail/tail.tail.sd.1.via below t_tail.tail/pair.tail.sd.5.via on m1: these 4 can't all hold, as they add up to 0 >= 0.46 um:
-    order completed: t_tail.tail/tail.tail.sd.1.via below t_tail.tail/pair.tail.sd.5.via: t_tail.tail/tail.tail.sd.1.via below t_tail.tail/pair.tail.sd.5.via on m1: $pad.t_tail.tail/pair.tail.sd.5.via.m1.y0 >= $pad.t_tail.tail/tail.tail.sd.1.via.m1.y1 + 0.14 um
-    t_tail.tail/pair.tail.sd.5.via: its m1 by its cuts: t_tail.tail/pair.tail.sd.5.via.y >= $pad.t_tail.tail/pair.tail.sd.5.via.m1.y0 + 0.16 um
-    t_tail.tail/pair.tail.sd.5-tail.tail.sd.1: right alignment: t_tail.tail/tail.tail.sd.1.via.y >= t_tail.tail/pair.tail.sd.5.via.y
-    t_tail.tail/tail.tail.sd.1.via: its m1 by its cuts: $pad.t_tail.tail/tail.tail.sd.1.via.m1.y1 >= t_tail.tail/tail.tail.sd.1.via.y + 0.16 um
-  t_tail.tail/pair.tail.sd.5.via below t_tail.tail/tail.tail.sd.1.via on m1: these 4 can't all hold, as they add up to 0 >= 0.46 um:
-    order completed: t_tail.tail/pair.tail.sd.5.via below t_tail.tail/tail.tail.sd.1.via: t_tail.tail/pair.tail.sd.5.via below t_tail.tail/tail.tail.sd.1.via on m1: $pad.t_tail.tail/tail.tail.sd.1.via.m1.y0 >= $pad.t_tail.tail/pair.tail.sd.5.via.m1.y1 + 0.14 um
-    t_tail.tail/tail.tail.sd.1.via: its m1 by its cuts: t_tail.tail/tail.tail.sd.1.via.y >= $pad.t_tail.tail/tail.tail.sd.1.via.m1.y0 + 0.16 um
-    t_tail.tail/pair.tail.sd.5-tail.tail.sd.1: right alignment: t_tail.tail/pair.tail.sd.5.via.y >= t_tail.tail/tail.tail.sd.1.via.y
-    t_tail.tail/pair.tail.sd.5.via: its m1 by its cuts: $pad.t_tail.tail/pair.tail.sd.5.via.m1.y1 >= t_tail.tail/pair.tail.sd.5.via.y + 0.16 um
-  t_tail.tail/pair.tail.sd.5.via left of t_tail.tail/tail.tail.sd.1.via on m1: these 7 can't all hold, as they add up to 0 >= 0.01 um:
-    order completed: t_tail.tail/pair.tail.sd.5.via left of t_tail.tail/tail.tail.sd.1.via: t_tail.tail/pair.tail.sd.5.via left of t_tail.tail/tail.tail.sd.1.via on m1: $pad.t_tail.tail/tail.tail.sd.1.via.m1.x0 >= $pad.t_tail.tail/pair.tail.sd.5.via.m1.x1 + 0.14 um
-    t_tail.tail/tail.tail.sd.1.via: its m1 by its cuts: t_tail.tail/tail.tail.sd.1.via.x >= $pad.t_tail.tail/tail.tail.sd.1.via.m1.x0 + 0.13 um
-    t_tail.tail/tail.tail.sd.1.escape: up alignment: tail.tail.sd.1.x >= t_tail.tail/tail.tail.sd.1.via.x
-    tail.tail.sd.1: native m1 pin window upper x: tail.tail.sd.1.x <= 0.39 um
-    pair.tail.sd.5: native m1 pin window lower x: pair.tail.sd.5.x >= 0 um
-    t_tail.tail/pair.tail.sd.5.escape: down alignment: t_tail.tail/pair.tail.sd.5.via.x >= pair.tail.sd.5.x
-    t_tail.tail/pair.tail.sd.5.via: its m1 by its cuts: $pad.t_tail.tail/pair.tail.sd.5.via.m1.x1 >= t_tail.tail/pair.tail.sd.5.via.x + 0.13 um
-  t_tail.tail/tail.tail.sd.1.via left of t_tail.tail/pair.tail.sd.5.via on m1: these 7 can't all hold, as they add up to 0 >= 0.79 um:
-    order completed: t_tail.tail/tail.tail.sd.1.via left of t_tail.tail/pair.tail.sd.5.via: t_tail.tail/tail.tail.sd.1.via left of t_tail.tail/pair.tail.sd.5.via on m1: $pad.t_tail.tail/pair.tail.sd.5.via.m1.x0 >= $pad.t_tail.tail/tail.tail.sd.1.via.m1.x1 + 0.14 um
-    t_tail.tail/pair.tail.sd.5.via: its m1 by its cuts: t_tail.tail/pair.tail.sd.5.via.x >= $pad.t_tail.tail/pair.tail.sd.5.via.m1.x0 + 0.13 um
-    t_tail.tail/pair.tail.sd.5.escape: down alignment: pair.tail.sd.5.x >= t_tail.tail/pair.tail.sd.5.via.x
-    pair.tail.sd.5: native m1 pin window upper x: pair.tail.sd.5.x <= 0 um
-    tail.tail.sd.1: native m1 pin window lower x: tail.tail.sd.1.x >= 0.39 um
-    t_tail.tail/tail.tail.sd.1.escape: up alignment: t_tail.tail/tail.tail.sd.1.via.x >= tail.tail.sd.1.x
-    t_tail.tail/tail.tail.sd.1.via: its m1 by its cuts: $pad.t_tail.tail/tail.tail.sd.1.via.m1.x1 >= t_tail.tail/tail.tail.sd.1.via.x + 0.13 um
-Change what these rows state, or the explicit path. No detour was chosen.",
-            "\
-t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46) (m1, tail) and t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70) (m1, tail) lack a proven separation, as shapes of one net that the routing doesn't join on m1; no order can keep them apart: every relation contradicts the differences:
-  t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70) below t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46) on m1: these 4 can't all hold, as they add up to 0 >= 0.46 um:
-    order completed: t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70) below t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46): t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70) below t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46) on m1: $pad.t_tail.tail/pair.tail.sd.5.via.m1.y0 >= $pad.t_tail.tail/tail.tail.sd.1.via.m1.y1 + 0.14 um
-    t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46): its m1 by its cuts: t_tail.tail/pair.tail.sd.5.via.y >= $pad.t_tail.tail/pair.tail.sd.5.via.m1.y0 + 0.16 um
-    t_tail.tail/pair.tail.sd.5-tail.tail.sd.1 (shared_too_near.stk:15:33): right alignment: t_tail.tail/tail.tail.sd.1.via.y >= t_tail.tail/pair.tail.sd.5.via.y
-    t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70): its m1 by its cuts: $pad.t_tail.tail/tail.tail.sd.1.via.m1.y1 >= t_tail.tail/tail.tail.sd.1.via.y + 0.16 um
-  t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46) below t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70) on m1: these 4 can't all hold, as they add up to 0 >= 0.46 um:
-    order completed: t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46) below t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70): t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46) below t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70) on m1: $pad.t_tail.tail/tail.tail.sd.1.via.m1.y0 >= $pad.t_tail.tail/pair.tail.sd.5.via.m1.y1 + 0.14 um
-    t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70): its m1 by its cuts: t_tail.tail/tail.tail.sd.1.via.y >= $pad.t_tail.tail/tail.tail.sd.1.via.m1.y0 + 0.16 um
-    t_tail.tail/pair.tail.sd.5-tail.tail.sd.1 (shared_too_near.stk:15:33): right alignment: t_tail.tail/pair.tail.sd.5.via.y >= t_tail.tail/tail.tail.sd.1.via.y
-    t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46): its m1 by its cuts: $pad.t_tail.tail/pair.tail.sd.5.via.m1.y1 >= t_tail.tail/pair.tail.sd.5.via.y + 0.16 um
-  t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46) left of t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70) on m1: these 7 can't all hold, as they add up to 0 >= 0.01 um:
-    order completed: t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46) left of t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70): t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46) left of t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70) on m1: $pad.t_tail.tail/tail.tail.sd.1.via.m1.x0 >= $pad.t_tail.tail/pair.tail.sd.5.via.m1.x1 + 0.14 um
-    t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70): its m1 by its cuts: t_tail.tail/tail.tail.sd.1.via.x >= $pad.t_tail.tail/tail.tail.sd.1.via.m1.x0 + 0.13 um
-    t_tail.tail/tail.tail.sd.1.escape (shared_too_near.stk:15:70): up alignment: tail.tail.sd.1.x >= t_tail.tail/tail.tail.sd.1.via.x
-    tail.tail.sd.1 (shared_too_near.stk:15:70): native m1 pin window upper x: tail.tail.sd.1.x <= 0.39 um
-    pair.tail.sd.5 (shared_too_near.stk:15:46): native m1 pin window lower x: pair.tail.sd.5.x >= 0 um
-    t_tail.tail/pair.tail.sd.5.escape (shared_too_near.stk:15:46): down alignment: t_tail.tail/pair.tail.sd.5.via.x >= pair.tail.sd.5.x
-    t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46): its m1 by its cuts: $pad.t_tail.tail/pair.tail.sd.5.via.m1.x1 >= t_tail.tail/pair.tail.sd.5.via.x + 0.13 um
-  t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70) left of t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46) on m1: these 7 can't all hold, as they add up to 0 >= 0.79 um:
-    order completed: t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70) left of t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46): t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70) left of t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46) on m1: $pad.t_tail.tail/pair.tail.sd.5.via.m1.x0 >= $pad.t_tail.tail/tail.tail.sd.1.via.m1.x1 + 0.14 um
-    t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46): its m1 by its cuts: t_tail.tail/pair.tail.sd.5.via.x >= $pad.t_tail.tail/pair.tail.sd.5.via.m1.x0 + 0.13 um
-    t_tail.tail/pair.tail.sd.5.escape (shared_too_near.stk:15:46): down alignment: pair.tail.sd.5.x >= t_tail.tail/pair.tail.sd.5.via.x
-    pair.tail.sd.5 (shared_too_near.stk:15:46): native m1 pin window upper x: pair.tail.sd.5.x <= 0 um
-    tail.tail.sd.1 (shared_too_near.stk:15:70): native m1 pin window lower x: tail.tail.sd.1.x >= 0.39 um
-    t_tail.tail/tail.tail.sd.1.escape (shared_too_near.stk:15:70): up alignment: t_tail.tail/tail.tail.sd.1.via.x >= tail.tail.sd.1.x
-    t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70): its m1 by its cuts: $pad.t_tail.tail/tail.tail.sd.1.via.m1.x1 >= t_tail.tail/tail.tail.sd.1.via.x + 0.13 um
-Change what these rows state, or the explicit path. No detour was chosen.
-Where the diagram writes them:
-shared_too_near.stk:15:46: t_tail.tail/pair.tail.sd.5.via: the via of the wire of \"tail\" on `t_tail` over one of `pair`'s contacts of \"tail\"
-                t_tail := track(wire(\"tail\", contacts(pair, \"tail\"), contacts(tail, \"tail\"))),
-                                             ^^^^^^^^^^^^^^^^^^^^^^
-shared_too_near.stk:15:70: t_tail.tail/tail.tail.sd.1.via: the via of the wire of \"tail\" on `t_tail` over one of `tail`'s contacts of \"tail\"
-                t_tail := track(wire(\"tail\", contacts(pair, \"tail\"), contacts(tail, \"tail\"))),
-                                                                     ^^^^^^^^^^^^^^^^^^^^^^
-shared_too_near.stk:15:33: t_tail.tail/pair.tail.sd.5-tail.tail.sd.1: a piece of the wire of \"tail\" on `t_tail`
-                t_tail := track(wire(\"tail\", contacts(pair, \"tail\"), contacts(tail, \"tail\"))),
-                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-shared_too_near.stk:15:70: t_tail.tail/tail.tail.sd.1.escape: the escape from one of `tail`'s contacts of \"tail\" to the wire of \"tail\" on `t_tail`
-                t_tail := track(wire(\"tail\", contacts(pair, \"tail\"), contacts(tail, \"tail\"))),
-                                                                     ^^^^^^^^^^^^^^^^^^^^^^
-shared_too_near.stk:15:70: tail.tail.sd.1: one of `tail`'s contacts of \"tail\"
-                t_tail := track(wire(\"tail\", contacts(pair, \"tail\"), contacts(tail, \"tail\"))),
-                                                                     ^^^^^^^^^^^^^^^^^^^^^^
-shared_too_near.stk:15:46: pair.tail.sd.5: one of `pair`'s contacts of \"tail\"
-                t_tail := track(wire(\"tail\", contacts(pair, \"tail\"), contacts(tail, \"tail\"))),
-                                             ^^^^^^^^^^^^^^^^^^^^^^
-shared_too_near.stk:15:46: t_tail.tail/pair.tail.sd.5.escape: the escape from one of `pair`'s contacts of \"tail\" to the wire of \"tail\" on `t_tail`
-                t_tail := track(wire(\"tail\", contacts(pair, \"tail\"), contacts(tail, \"tail\"))),
-                                             ^^^^^^^^^^^^^^^^^^^^^^",
+            "390 nm apart across, and two vias need 400 nm, as their pads on m1 are at least \
+             260 nm across with 140 nm between them; and one via that both share needs their \
+             windows to overlap across by 140 nm",
         ),
-    ];
-    for (pdk, layer, want_unlocated, want_located) in expected {
-        let err = LoweredFixture::lower("shared_too_near", pdk, false)
-            .err()
-            .unwrap_or_else(|| panic!("shared_too_near ({pdk}) must be refused"));
-        let draw_inputs::Failure::Refused(words) = &err.refusal.failure else {
-            panic!(
-                "{pdk}: expected Failure::Refused, got {:?}",
-                err.refusal.failure
-            );
-        };
-        let lowering_refusal = err
-            .refusal
-            .lowering
-            .as_deref()
-            .unwrap_or_else(|| panic!("{pdk}: missing structured lowering refusal"));
-        let failure = lowering_refusal
-            .failure
-            .as_ref()
-            .unwrap_or_else(|| panic!("{pdk}: missing structured lowering failure"));
-        let Some(lowering::failure::Failure::Unproven(unproven)) = &failure.failure else {
-            panic!("{pdk}: expected Unproven, got {failure:?}");
-        };
-        let Some(lowering::unproven::Lacking::Unseparated(unsep)) = &unproven.lacking else {
-            panic!("{pdk}: expected Unseparated, got {:?}", unproven.lacking);
-        };
-        assert_eq!(unsep.first, "t_tail.tail/pair.tail.sd.5.via");
-        assert_eq!(unsep.second, "t_tail.tail/tail.tail.sd.1.via");
-        assert_eq!(unsep.first_net, "tail");
-        assert_eq!(unsep.second_net, "tail");
-        assert_eq!(unsep.first_layer, layer);
-        assert_eq!(unsep.second_layer, layer);
-        let lack = unproven.lacks.first().expect("at least one lack");
-        assert_eq!(lack.first, "t_tail.tail/pair.tail.sd.5.via");
-        assert_eq!(lack.second, "t_tail.tail/tail.tail.sd.1.via");
-        assert_eq!(lack.first_layer, layer);
-        assert_eq!(lack.second_layer, layer);
-        assert_eq!(unlocated_words(lowering_refusal), want_unlocated, "{pdk}");
-        assert_eq!(words, want_located, "{pdk}");
+    ] {
+        let placed = PlacedFixture::place("shared_too_near", pdk, false);
+        let ran = placed.expand_raw();
+        let said = format!(
+            "{}{}",
+            String::from_utf8_lossy(&ran.stdout),
+            String::from_utf8_lossy(&ran.stderr)
+        );
+        assert!(
+            !ran.status.success(),
+            "{pdk}: shared_too_near must be refused"
+        );
+        let message = format!(
+            "one of `pair`'s contacts of \"tail\" and one of `tail`'s contacts of \"tail\", \
+             which the wire of \"tail\" on `t_tail` takes, stand too near across for a via each \
+             and not aligned for one via that both share: their vias can stand at most \
+             {figures}, the width of its escapes on m1, and they don't overlap: put each row's \
+             contacts on a track of its own, and join the two tracks' wires of \"tail\" by the \
+             net's column"
+        );
+        assert_eq!(said.matches(&message).count(), 2, "{pdk}:\n{said}");
+        for at in ["shared_too_near.stk:15:46", "shared_too_near.stk:15:70"] {
+            assert!(said.contains(at), "{pdk}: {at} in\n{said}");
+        }
     }
 }
 
@@ -321,6 +156,9 @@ pub fn run_a_shared_track_lowers_between_its_rows() {
 }
 
 pub fn run_a_column_on_the_axis_over_an_asymmetric_row_contradicts_the_mirror() {
+    // The pair's tail contacts stay off the wire: the tail's drain stands
+    // too near the pair's middle source for a via each, which the expansion
+    // refuses first (`shared_too_near`).
     for (pdk, sum_um, min_um) in [("gf180mcuD", "1.02", "0.51"), ("sky130A", "0.78", "0.39")] {
         let err = LoweredFixture::lower("shared_too_near_mirrored", pdk, true)
             .err()
@@ -357,19 +195,19 @@ contradictory geometry constraints: these 3 can't all hold, as they add up to 0 
         let want_located = format!(
             "\
 contradictory geometry constraints: these 3 can't all hold, as they add up to 0 >= {sum_um} um, each taken as many times as its number:
-  2 x tail.tail.sd.1 (shared_too_near_mirrored.stk:16:71): native m1 pin window lower x: tail.tail.sd.1.x >= {min_um} um
-  2 x t_tail.tail/tail.tail.sd.1.escape (shared_too_near_mirrored.stk:16:71): up alignment: c@t_tail.x = tail.tail.sd.1.x
-  1 x mirror_x(nets = {{\"outn\": \"outp\", \"inp\": \"inn\"}}, columns = {{c: c}}): mirror_x c@t_tail (shared_too_near_mirrored.stk:16:71), its own image, about pair.outn.sd.2 (shared_too_near_mirrored.stk:14:46), pair.outp.sd.3 (shared_too_near_mirrored.stk:15:46) (x): 2 c@t_tail.x = 0 um
+  2 x tail.tail.sd.1 (shared_too_near_mirrored.stk:16:47): native m1 pin window lower x: tail.tail.sd.1.x >= {min_um} um
+  2 x t_tail.tail/tail.tail.sd.1.escape (shared_too_near_mirrored.stk:16:47): up alignment: c@t_tail.x = tail.tail.sd.1.x
+  1 x mirror_x(nets = {{\"outn\": \"outp\", \"inp\": \"inn\"}}, columns = {{c: c}}): mirror_x c@t_tail (shared_too_near_mirrored.stk:16:47), its own image, about pair.outn.sd.2 (shared_too_near_mirrored.stk:14:46), pair.outp.sd.3 (shared_too_near_mirrored.stk:15:46) (x): 2 c@t_tail.x = 0 um
 Where the diagram writes them:
-shared_too_near_mirrored.stk:16:71: tail.tail.sd.1: one of `tail`'s contacts of \"tail\"
-                t_tail := track(wire(\"tail\", [contacts(pair, \"tail\"), contacts(tail, \"tail\"), c])),
-                                                                      ^^^^^^^^^^^^^^^^^^^^^^
-shared_too_near_mirrored.stk:16:71: t_tail.tail/tail.tail.sd.1.escape: the escape from one of `tail`'s contacts of \"tail\" to the wire of \"tail\" on `t_tail`
-                t_tail := track(wire(\"tail\", [contacts(pair, \"tail\"), contacts(tail, \"tail\"), c])),
-                                                                      ^^^^^^^^^^^^^^^^^^^^^^
-shared_too_near_mirrored.stk:16:71: c@t_tail: the via of the wire of \"tail\" on `t_tail` over the middle one of `tail`'s contacts of \"tail\", which `c` rises from
-                t_tail := track(wire(\"tail\", [contacts(pair, \"tail\"), contacts(tail, \"tail\"), c])),
-                                                                      ^^^^^^^^^^^^^^^^^^^^^^
+shared_too_near_mirrored.stk:16:47: tail.tail.sd.1: one of `tail`'s contacts of \"tail\"
+                t_tail := track(wire(\"tail\", [contacts(tail, \"tail\"), c])),
+                                              ^^^^^^^^^^^^^^^^^^^^^^
+shared_too_near_mirrored.stk:16:47: t_tail.tail/tail.tail.sd.1.escape: the escape from one of `tail`'s contacts of \"tail\" to the wire of \"tail\" on `t_tail`
+                t_tail := track(wire(\"tail\", [contacts(tail, \"tail\"), c])),
+                                              ^^^^^^^^^^^^^^^^^^^^^^
+shared_too_near_mirrored.stk:16:47: c@t_tail: the via of the wire of \"tail\" on `t_tail` over the middle one of `tail`'s contacts of \"tail\", which `c` rises from
+                t_tail := track(wire(\"tail\", [contacts(tail, \"tail\"), c])),
+                                              ^^^^^^^^^^^^^^^^^^^^^^
 shared_too_near_mirrored.stk:14:46: pair.outn.sd.2: one of `pair`'s contacts of \"outn\"
                 t_outn := track(wire(\"outn\", contacts(pair, \"outn\"))),
                                              ^^^^^^^^^^^^^^^^^^^^^^
@@ -1257,4 +1095,287 @@ pub fn run_a_rows_own_track_lowers_above_the_band_beyond_its_row() {
         let lower_y1 = cell_tree::rect(f.objects()["row.lower"].rect.as_option()).y1;
         assert!(f.points()["c1@t"].1 > lower_y1);
     }
+}
+
+/// `testdata/gates_offset.stk` placed on gf180mcuD, its spacers MSA and
+/// MSB `a` and `b` nm long, which stand its two gate straps of "g" half
+/// their difference apart across; "g" resistance-critical where
+/// `critical`, so that the rows enclose MG0's and MG1's cuts as a matched
+/// device's (`gates_block`).
+fn gates_offset(a: i64, b: i64, critical: bool) -> PlacedFixture {
+    gates_placed("gates_offset", &[("MSA", a), ("MSB", b)], critical)
+}
+
+/// `testdata/<name>.stk` placed on gf180mcuD, of `gates_block` with
+/// `spacers`, its nets resistance-critical where `critical`.
+fn gates_placed(name: &str, spacers: &[(&str, i64)], critical: bool) -> PlacedFixture {
+    gates_placed_on("gf180mcuD", name, spacers, critical)
+}
+
+/// `gates_placed` on `pdk`.
+fn gates_placed_on(
+    pdk: &str,
+    name: &str,
+    spacers: &[(&str, i64)],
+    critical: bool,
+) -> PlacedFixture {
+    let desc = rows_cases::descriptor(pdk);
+    let package = crate::gates_block(desc.clone(), spacers, critical);
+    PlacedFixture::place_with(name, pdk, &desc, &package, Vec::new(), testdata_path(name))
+}
+
+/// What a stick_expand run said, its output and its errors.
+fn said_by(ran: &std::process::Output) -> String {
+    format!(
+        "{}{}",
+        String::from_utf8_lossy(&ran.stdout),
+        String::from_utf8_lossy(&ran.stderr)
+    )
+}
+
+pub fn run_gate_straps_placed_to_overlap_too_little_are_refused_at_both_joins() {
+    // Spacers of 500 and 680 nm stand the two straps' windows, each one
+    // escape wide, 90 nm apart across, overlapping by 140 nm: one via can't
+    // stand on both, which the lowering found contradictory where any
+    // overlap took them as facing, and two can't stand that near.
+    let placed = gates_offset(500, 680, false);
+    let ran = placed.expand_raw();
+    let said = said_by(&ran);
+    assert!(!ran.status.success(), "{said}");
+    let message = "one of `upper`'s gate straps of \"g\" and one of `lower`'s gate straps of \
+                   \"g\", which the wire of \"g\" on `t` takes, stand too near across for a via \
+                   each and not aligned for one via that both share: their vias can stand at \
+                   most 90 nm apart across, and two vias need 520 nm, as their via1 cuts are 260 \
+                   nm with 260 nm between them; and one via that both share needs their windows \
+                   to overlap across by 230 nm, the width of its escapes on m1, and they overlap \
+                   by 140 nm: put each row's gate straps on a track of its own, and join the two \
+                   tracks' wires of \"g\" by the net's column";
+    assert_eq!(said.matches(message).count(), 2, "{said}");
+    for at in ["gates_offset.stk:19:38", "gates_offset.stk:19:56"] {
+        assert!(said.contains(at), "{at} in\n{said}");
+    }
+}
+
+pub fn run_gate_straps_apart_whose_matched_pads_the_lowering_cant_keep_apart_are_said() {
+    // Spacers of 500 and 1600 nm stand the two straps 550 nm apart across,
+    // past the descriptor's 520 nm for two vias: the expansion gives each a
+    // via. Matched devices' pads, which the lowering holds, keep the one's
+    // escape from the other's via, which it fails to prove, and says the
+    // two joins after its own words.
+    let placed = gates_offset(500, 1600, true);
+    let expanded = placed.expand();
+    let failed = LoweredFixture::lower_expanded(placed, "gates_offset.stk", expanded, true)
+        .err()
+        .expect("matched pads 550 nm apart must be refused");
+    let draw_inputs::Failure::Refused(words) = &failed.refusal.failure else {
+        panic!(
+            "expected Failure::Refused, got {:?}",
+            failed.refusal.failure
+        );
+    };
+    let head = "t.g/upper.g.gate.1.escape (gates_offset.stk:19:38) (m1, g) and \
+                t.g/lower.g.gate.1.via (gates_offset.stk:19:56) (m1, g) lack a proven \
+                separation, as shapes of one net that the routing doesn't join on m1; no order \
+                can keep them apart: every relation contradicts the differences:\n";
+    assert!(words.starts_with(head), "{words}");
+    let note = "\nOne of `upper`'s gate straps of \"g\" and one of `lower`'s gate straps of \
+                \"g\", which the wire of \"g\" on `t` takes, stand too near across for a via \
+                each, as the lowering can't keep their vias and escapes apart, and not aligned \
+                for one via that both share: their vias can stand at most 550 nm apart across, \
+                and one via that both share needs their windows to overlap across by 230 nm, \
+                the width of its escapes on m1, and they don't overlap: put each row's gate \
+                straps on a track of its own, and join the two tracks' wires of \"g\" by the \
+                net's column.\nWhere the diagram writes them:\n";
+    assert_eq!(words.matches(note).count(), 1, "{words}");
+    // The same straps of devices that aren't matched, whose least pads the
+    // lowering keeps 550 nm apart: a via each, drawn.
+    let placed = gates_offset(500, 1600, false);
+    let expanded = placed.expand();
+    let lowered = LoweredFixture::lower_expanded(placed, "gates_offset.stk", expanded, true)
+        .unwrap_or_else(|e| panic!("refused:\n{}", e.refusal.failure.said()));
+    let landings: BTreeSet<&str> = lowered
+        .graph
+        .accesses
+        .iter()
+        .map(|a| a.landing.as_str())
+        .collect();
+    assert_eq!(landings.len(), 2, "{landings:?}");
+}
+
+pub fn run_each_wire_whose_apart_joins_a_lowering_cant_keep_apart_is_said() {
+    // gates_offset.stk's matched gate straps 550 nm apart, on "g" and on
+    // "h" in two frames: the failure leads with "g"'s pair and lists "h"'s
+    // after it, whose separation the proof marks (`Lack.unseparated`), so
+    // that each wire's two joins are said once, in the expansion's order.
+    let placed = gates_placed(
+        "gates_offset_twice",
+        &[("MSA", 500), ("MSB", 1600), ("MSC", 500), ("MSD", 1600)],
+        true,
+    );
+    let expanded = placed.expand();
+    let failed = LoweredFixture::lower_expanded(placed, "gates_offset_twice.stk", expanded, true)
+        .err()
+        .expect("two wires' matched pads 550 nm apart must be refused");
+    let draw_inputs::Failure::Refused(words) = &failed.refusal.failure else {
+        panic!(
+            "expected Failure::Refused, got {:?}",
+            failed.refusal.failure
+        );
+    };
+    let head = "t.g/upper.g.gate.1.escape (gates_offset_twice.stk:19:38) (m1, g) and \
+                t.g/lower.g.gate.1.via (gates_offset_twice.stk:19:56) (m1, g) lack a proven \
+                separation, as shapes of one net that the routing doesn't join on m1; no order \
+                can keep them apart: every relation contradicts the differences:\n";
+    assert!(words.starts_with(head), "{words}");
+    let listed = "\n  t_h.h/upper_h.h.gate.1.escape (gates_offset_twice.stk:31:40) (m1) and \
+                  t_h.h/lower_h.h.gate.1.via (gates_offset_twice.stk:31:60) (m1)\n";
+    assert!(words.contains(listed), "{words}");
+    let note = |upper: &str, lower: &str, net: &str, track: &str| {
+        format!(
+            "One of `{upper}`'s gate straps of \"{net}\" and one of `{lower}`'s gate straps of \
+             \"{net}\", which the wire of \"{net}\" on `{track}` takes, stand too near across \
+             for a via each, as the lowering can't keep their vias and escapes apart, and not \
+             aligned for one via that both share: their vias can stand at most 550 nm apart \
+             across, and one via that both share needs their windows to overlap across by 230 \
+             nm, the width of its escapes on m1, and they don't overlap: put each row's gate \
+             straps on a track of its own, and join the two tracks' wires of \"{net}\" by the \
+             net's column."
+        )
+    };
+    let notes = format!(
+        "\n{}\n{}\nWhere the diagram writes them:\n",
+        note("upper", "lower", "g", "t"),
+        note("upper_h", "lower_h", "h", "t_h")
+    );
+    assert_eq!(words.matches(&notes).count(), 1, "{words}");
+    for (upper, lower, net, track) in [
+        ("upper", "lower", "g", "t"),
+        ("upper_h", "lower_h", "h", "t_h"),
+    ] {
+        assert_eq!(
+            words.matches(&note(upper, lower, net, track)).count(),
+            1,
+            "{words}"
+        );
+    }
+}
+
+pub fn run_a_wire_that_shares_one_via_and_takes_another_gets_no_word_of_a_track_each() {
+    // MG1 over MG0, which share MG1's via, and MG2 1820 nm left of MG0 in
+    // its row, with a via of its own: MG1's via serves both rows, so it
+    // and MG2's both serve the lower row, and no record says a track for
+    // each row of them.
+    let spacers = [("MSA", 280), ("MSH", 500), ("MSJ", 280)];
+    let refused = |name: &str| -> String {
+        let placed = gates_placed(name, &spacers, false);
+        let expanded = placed.expand();
+        assert!(expanded.apart.is_empty(), "{name}: {:?}", expanded.apart);
+        let failed = LoweredFixture::lower_expanded(placed, &format!("{name}.stk"), expanded, true)
+            .err()
+            .unwrap_or_else(|| panic!("{name}: the two vias' arrays must be refused"));
+        let draw_inputs::Failure::Refused(words) = &failed.refusal.failure else {
+            panic!(
+                "expected Failure::Refused, got {:?}",
+                failed.refusal.failure
+            );
+        };
+        words.clone()
+    };
+    // "g" 2000 nm wide: the two vias' arrays, which the lowering can't
+    // keep apart on via2, under the m3 wire; it says its own words alone.
+    let lack = "lack a proven separation of 0.36 um, as cuts of an array, as shapes of one net \
+                that the routing doesn't join on via2;";
+    let words = refused("gates_shared_and_apart_wide");
+    assert!(
+        words.starts_with("t.g/upper.g.gate.1.via (")
+            && words.contains(") (via2, g) and t.g/lower.g.gate.1.via (")
+            && words.contains(lack),
+        "{words}"
+    );
+    assert!(!words.contains("on a track of its own"), "{words}");
+    // A track for each row, joined by a column, leaves the lower row's two
+    // vias as near on its track, where they fail alike: the remedy of two
+    // rows' joins isn't theirs.
+    let words = refused("gates_shared_and_apart_split");
+    assert!(
+        words.starts_with("tn.g/lower.g.gate.1.via (")
+            && words.contains(") (via2, g) and tn.g/lower.g.gate.2.via (")
+            && words.contains(lack),
+        "{words}"
+    );
+    // At the net's own width, single cuts: the same three joins draw, MG0
+    // on MG1's via and MG2 on its own.
+    let placed = gates_placed("gates_shared_and_apart", &spacers, false);
+    let expanded = placed.expand();
+    assert!(expanded.apart.is_empty(), "{:?}", expanded.apart);
+    let lowered =
+        LoweredFixture::lower_expanded(placed, "gates_shared_and_apart.stk", expanded, true)
+            .unwrap_or_else(|e| panic!("refused:\n{}", e.refusal.failure.said()));
+    let landings: Vec<&str> = lowered
+        .graph
+        .accesses
+        .iter()
+        .map(|a| a.landing.as_str())
+        .collect();
+    assert_eq!(
+        landings,
+        [
+            "t.g/upper.g.gate.1.via",
+            "t.g/lower.g.gate.1.via",
+            "t.g/upper.g.gate.1.via",
+        ],
+        "MG1's via, MG2's, and MG1's again for MG0"
+    );
+}
+
+pub fn run_a_shared_vias_two_cuts_that_a_track_each_parts_get_no_word_either() {
+    // sky130A: MG1, which asks two cuts side by side, over MG0, which shares
+    // its via, and MG2 1840 nm beside MG0 with a via of its own, under one
+    // m5 wire. The shared via carries MG1's two cuts beside MG2's via, which
+    // the lowering refuses. No record says a track for each row of them, as
+    // of any pair one of whose vias a third join shares: the expansion
+    // doesn't know whether that parts the two.
+    let spacers = [("MSA", 280), ("MSH", 1000), ("MSJ", 780)];
+    let placed = gates_placed_on("sky130A", "gates_shared_two_cuts", &spacers, false);
+    let expanded = placed.expand();
+    assert!(expanded.apart.is_empty(), "{:?}", expanded.apart);
+    let failed =
+        LoweredFixture::lower_expanded(placed, "gates_shared_two_cuts.stk", expanded, true)
+            .err()
+            .expect("the shared via's two cuts beside the other via must be refused");
+    let draw_inputs::Failure::Refused(words) = &failed.refusal.failure else {
+        panic!(
+            "expected Failure::Refused, got {:?}",
+            failed.refusal.failure
+        );
+    };
+    assert!(
+        words.contains("t.g/upper.g.gate.1.via (") && words.contains("t.g/lower.g.gate.1.via ("),
+        "{words}"
+    );
+    assert!(!words.contains("on a track of its own"), "{words}");
+    // Here a track for each row does part them, both on m5 as before,
+    // joined by an m4 column: MG1's two cuts stand on its own track, and
+    // the lower row's two vias, single cuts, draw side by side. In
+    // gates_shared_and_apart_split.stk it doesn't.
+    let placed = gates_placed_on("sky130A", "gates_shared_two_cuts_split", &spacers, false);
+    let expanded = placed.expand();
+    assert!(expanded.apart.is_empty(), "{:?}", expanded.apart);
+    let lowered =
+        LoweredFixture::lower_expanded(placed, "gates_shared_two_cuts_split.stk", expanded, true)
+            .unwrap_or_else(|e| panic!("refused:\n{}", e.refusal.failure.said()));
+    let landings: Vec<&str> = lowered
+        .graph
+        .accesses
+        .iter()
+        .map(|a| a.landing.as_str())
+        .collect();
+    assert_eq!(
+        landings,
+        [
+            "tp.g/upper.g.gate.1.via",
+            "tn.g/lower.g.gate.1.via",
+            "tn.g/lower.g.gate.2.via",
+        ]
+    );
 }

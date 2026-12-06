@@ -10196,10 +10196,10 @@ stage, ...").
 
 **Two rows' contacts, or two rows' gate straps, that face each other on one wire
 share one via, the upper one's, which the expansion finds on the placed rows; a
-contact and a gate strap never share one.** Two face each other where their
-windows overlap across and no column of the wire is written between their joins,
-the upper escaping down to the wire and the lower up. Contacts shared so since
-step 2a (proposals/done/stick_blocks.md); gate straps since the inverter's port,
+contact and a gate strap never share one.** Two face each other where one via
+can stand on both and no column of the wire is written between their joins, the
+upper escaping down to the wire and the lower up. Contacts shared so since step
+2a (proposals/done/stick_blocks.md); gate straps since the inverter's port,
 whose picture strapped both rows' gates on m1 to one via between the rows.
 Without it a diagram can't say that: a wire listing both rows' `gate` joins runs
 from one via to the other at one place across, which the lowering finds
@@ -10226,6 +10226,107 @@ which a `strap` joins on the row's own metal, and which the rows place side by
 side rather than one above the other); the front end judging it (it knows no
 placement, "The expansion takes the front end's judgements of the text from the
 `Variant`, ...").
+
+One via stands on both only where their windows overlap across by an escape's
+width at least: each escape holds the via at its contact's place across
+(lowering.md's "up alignment"), and the lowering keeps that place within the
+window shrunk by the escape's end, half the layer's least width each side, as
+`placing::wide` rounds it to twice the grid (expansion/facing.rs). Two whose
+windows overlap by less, as any overlap once took as facing, gave a shared via
+that the lowering found contradictory ("contradictory geometry constraints: ...
+up alignment ... down alignment"), so taking them as apart moves no layout that
+drew. Two that don't face each other take a via each, which stand on the wire at
+one height and so, centre to centre across, at least the cuts' size and space
+apart, and the pads on the escapes' layer at least the narrower side of the
+descriptor's least pad and the layer's space apart, as two shapes of one net
+that the routing doesn't join on it (the proof's rule, above: "lack a proven
+separation, as shapes of one net ..."). Where the farthest apart that the two
+points can stand is under the larger, no drawing exists: the band is where both
+hold, too little overlap for one via and too little room for two, and windows
+that overlap partly but stand far enough apart take a via each (expand_tests.rs,
+`gate_straps_that_overlap_by_an_escape_share_one_via`: 225 nm of overlap, a via
+each). The expansion refuses a pair in the band at both joins, with how far
+apart the vias can stand, what two vias need and why, how far the windows
+overlap against the escape's width, and the remedy: each row's contacts or gate
+straps on a track of its own, the net's two wires joined by its column, which
+the inverter wrote before facing gate straps shared a via. That refusal is a
+subset of what the lowering refuses, as the bounds are the descriptor's least
+figures, which the lowering's pads never undercut: gf180mcuD's via1 needs 0.52
+um, and a downstream inverter's 2-finger NMOS over its 4-finger PMOS put the two
+gate straps' windows, each one escape wide, 0.49 um apart, which the lowering
+refused with eight pairs that lacked a separation and no word of the cause;
+natively placed, straps 90 nm apart with 140 nm of overlap failed as a
+contradiction and are refused now (lowering_cases' `gates_offset.stk`).
+
+Beyond those bounds the pads that the lowering draws decide, which the
+descriptor's least figures don't give: a matched device's are larger, and at 550
+nm apart gf180mcuD's matched gate straps fail where unmatched ones draw
+(`gates_offset.stk` again). So the expansion records each pair that takes a via
+each (`Expanded.apart`): the upper join's via and escape, the lower's, the
+layers below the wire's metal where they stand apart (the escapes' metal, each
+cut up to the wire's and each metal between), and the words. The refusal and the
+record are of two joins that each take a via of their own, as their remedy is a
+track for each row. A pair one of whose vias a third join shares is neither
+refused nor recorded: the shared via serves both rows, so a track for each row
+leaves the row of the join that takes its own with two landings as near on its
+track, and whether those draw there the expansion can't tell. They fail alike
+where the two are too near of their own: gf180mcuD's MG1 over MG0 on MG1's via
+and MG2 1820 nm beside MG0 in its row on its own, under an m3 wire 2000 nm wide,
+fail in the lowering on the two vias' via2 arrays
+(`gates_shared_and_apart_wide.stk`), and with each row's gate straps on an m3
+track of its own fail alike on MG2's and MG0's
+(`gates_shared_and_apart_split.stk`), where the same joins at the net's own
+width draw. They draw where the shared via carried what the other row's join
+asks: sky130A's MG1 with `cuts = "two_x"` over MG0, and MG2 1840 nm beside it,
+under one m5 wire, fail on the shared via's m4 pad against MG2's via
+(`gates_shared_two_cuts.stk`), and with each row on an m5 track of its own draw,
+MG1's two cuts on its own track (`gates_shared_two_cuts_split.stk`); and a split
+that moves one row's track to another layer may draw too, as gf180mcuD's two
+contacts of one row on m2 with the other row's on m3 did in review. So the
+expansion says the two rows' remedy of no such pair, right of some and wrong of
+others, and the lowering says its own words alone. *Rejected* for such a pair:
+judging it by the vias that its two joins use, and saying the two rows' remedy
+of it (tried: the note then advised a split that left the same failure); a note
+of its own naming the row's two landings (wrong where the shared via's footprint
+is the other row's, as on sky130A above; and where it is right, a row's two
+joins too near for a wide wire's vias fail so on a wire of that row alone, which
+is no matter of two rows' joins on one wire). A lowering's failure says a
+record's words after its own (failure_words.rs and diagram.py's `located`,
+alike), each record once in the expansion's order however many of its shapes'
+pairs lack, where the proof lacks a separation between one shape of each join on
+those layers: two shapes of one join are joined, and on the wire's own metal the
+two vias' pads are the wire's. A separation is the first pair's where its
+lacking is one (`Unproven.lacking`), and each pair listed after it that the
+proof marks so (lowering.proto's `Lack.unseparated`, which `proofs::lacked` sets
+from each pair's lacking where it makes the pair, so that the solve's proof and
+the drawing's check of its final geometry mark it alike), never a corner's width
+or an unfilled gap. The listed pairs count because a block's second wire in the
+band is listed behind its first: the downstream latch's `op` and `on` wires both
+failed, and `gates_offset_twice.stk` holds a note for each of its two. The
+lowering's own words don't change; the field only marks what it had already
+found. Every such pair is recorded, however far apart: no figure of the
+descriptor bounds the pads that the lowering may choose, arrays of cuts and
+stated cuts among them, so a nearer bound could miss a pair that fails. Each
+record carries its rendered words, one message for each pair of a wire's two
+rows' joins that take a via each (m by n of a wire's m upper and n lower joins;
+18 in folded_cascode's gf180mcuD variant): rendering them where a failure
+matches would write the words, and the figures that the expansion judges by, in
+both formatters again. Contacts follow the same rule, as `shared_too_near.stk`
+showed the same defect (its lowering's refusal named the two vias and no
+remedy), and their fix is the same code. The refusal is the expansion's, so it
+comes before anything that the lowering would find of the same diagram, as each
+of the expansion's refusals does: `shared_too_near_mirrored.stk` as first
+written, whose wire took such a pair and whose mirror the lowering found
+contradictory, now says the pair first and the mirror once the pair has a track
+each, so the fixture keeps the pair's contacts off its wire to hold the mirror's
+contradiction. *Rejected:* a threshold of the expansion's own past the
+descriptor's bounds (it would guess at the lowering's pads and refuse what may
+draw); taking the two escapes, the vias or the pads as one conductor in the
+proof (above, on `t3/lowering-joined-run-conductor`); the lowering's generic
+words alone (they name the shapes, not the two joins or what to write); saying
+the note of the first pair alone (a second wire's pair, listed after it, would
+get no remedy); a word in the diagram that asks for two tracks (the remedy is a
+diagram of two tracks already).
 
 **A contact's image under a symmetry statement is the partner net's contact at
 its mirror place as the rows place them, on its layer, its window the same

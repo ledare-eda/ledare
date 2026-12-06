@@ -1,0 +1,38 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    gates_offset.stk twice, in two frames side by side: two rows' gate straps of "g" on one wire,
+    and of "h" on another, each row's spacer before its gate's device, of lowering_cases'
+    `gates_block`, so that a lowering's failure leads with one wire's pair and lists the other's.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, lower, ground),
+                right_end(upper, lower, ground),
+            ],
+            rows = [
+                upper := row("MSA MG1", sd = "up"),
+                t := track(wire("g", gate(upper, "g"), gate(lower, "g"))),
+                lower := row("MSB MG0", sd = "down"),
+                ground := rail("vss"),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(upper_h, lower_h, ground_h),
+                right_end(upper_h, lower_h, ground_h),
+            ],
+            rows = [
+                upper_h := row("MSC MH1", sd = "up"),
+                t_h := track(wire("h", gate(upper_h, "h"), gate(lower_h, "h"))),
+                lower_h := row("MSD MH0", sd = "down"),
+                ground_h := rail("vss"),
+            ],
+        ),
+    ],
+    align = "top",
+)

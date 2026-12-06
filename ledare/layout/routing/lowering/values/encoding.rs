@@ -770,6 +770,7 @@ fn unproven_message(u: &Unproven) -> lowering::Unproven {
                 first_fill: k.first_fill.clone(),
                 second_fill: k.second_fill.clone(),
                 ruled_out: k.ruled_out,
+                unseparated: k.unseparated,
                 ..Default::default()
             })
             .collect(),

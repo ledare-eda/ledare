@@ -2401,3 +2401,285 @@ fn a_whole_capacitors_row_counts_its_units() {
         "{found:?}"
     );
 }
+
+/// The diagram `text` expanded as [`expanded_on_rows`] expands it, on its
+/// rows as placed and then edited by `edit`, with those rows.
+fn expanded_on_edited_rows(
+    text: &str,
+    edit: impl FnOnce(&mut Rows),
+) -> Result<(Expanded, Rows), Vec<String>> {
+    let messages = |found: Vec<stick_frontend::Diagnostic>| -> Vec<String> {
+        found.into_iter().map(|d| d.message).collect()
+    };
+    let pool = Arc::new(DescriptorPool::decode(&runfile("EXPANSION_TEST_DESCRIPTORS")).unwrap());
+    let pdk_pool = Arc::new(DescriptorPool::decode(&runfile("PDK_DESCRIPTORS")).unwrap());
+    let layers = PdkLayers::decode(&pdk_pool, &runfile("GF180MCUD")).unwrap();
+    let circuit = runfile("FIXTURE_CIRCUIT");
+    let facts = Facts::decode(&circuit, &runfile("FIXTURE_IMAGES"), layers).unwrap();
+    let pdk = Pdk::new("gf180mcuD");
+    let schema = Schema::new(&pool, MESSAGE, std::slice::from_ref(&pdk)).map_err(messages)?;
+    let document = read(text, &schema).map_err(messages)?;
+    let parameters = DynamicMessage::new_by_name(pool.clone(), MESSAGE).unwrap();
+    let values = evaluate(&document, &parameters, pdk.clone()).map_err(messages)?;
+    let switches = switches(&document, &parameters, pdk);
+    let variant = resolve(&document, &switches, &values, &facts).map_err(messages)?;
+    let declarations = crate::declarations(&variant, "test.stk", text).map_err(messages)?;
+    let mut rows = stick_expansion_testing::placed(
+        declarations,
+        &Package::decode_from_slice(&circuit).unwrap(),
+        &PdkDescriptor::decode_from_slice(&runfile("GF180MCUD")).unwrap(),
+        &Library::decode_from_slice(&runfile("FIXTURE_CELLS")).unwrap(),
+    )
+    .map_err(|problems| vec![problems])?;
+    edit(&mut rows);
+    let expanded =
+        super::expand_freeing(&variant, &rows, &facts, &super::Free::Nothing).map_err(messages)?;
+    Ok((expanded, rows))
+}
+
+/// Two rows' gate straps of "bias", `upper`'s over `lower`'s, on one wire
+/// between them, as gates_facing.stk writes them.
+const GATES_FACING: &str = "                upper := row(\"MA\", sd = \"up\"),
+                t_bias := track(wire(\"bias\", gate(upper, \"bias\"), gate(lower, \"bias\"))),
+                lower := row(\"M0\", sd = \"down\"),
+                ground := rail(\"vss\"),
+";
+
+/// The window of the contact named `name` among `rows`'.
+fn window_named(rows: &Rows, name: &str) -> cell_rust_proto::ledare::Rect {
+    rows.rows
+        .iter()
+        .flat_map(|r| &r.contacts)
+        .find(|c| c.name == name)
+        .and_then(|c| c.shape.as_option())
+        .and_then(|s| s.rect.as_option())
+        .cloned()
+        .unwrap_or_else(|| panic!("no contact {name}"))
+}
+
+/// GATES_FACING expanded with `lower`'s gate strap moved across so that
+/// its window's left edge stands `left` nm right of `upper`'s, both
+/// windows `width` nm wide where given, with the rows that it was expanded
+/// on.
+fn gates_facing_at(left: i64, width: Option<i64>) -> Result<(Expanded, Rows), Vec<String>> {
+    let text = layout("upper, lower, ground", GATES_FACING);
+    expanded_on_edited_rows(&text, |rows| {
+        let upper = window_named(rows, "upper.bias.gate.0");
+        for c in rows.rows.iter_mut().flat_map(|r| r.contacts.iter_mut()) {
+            let rect = c.shape.get_or_insert_default().rect.get_or_insert_default();
+            let w = width.unwrap_or(rect.x1 - rect.x0);
+            match c.name.as_str() {
+                "upper.bias.gate.0" => rect.x1 = rect.x0 + w,
+                "lower.bias.gate.0" => {
+                    rect.x0 = upper.x0 + left;
+                    rect.x1 = rect.x0 + w;
+                }
+                _ => {}
+            }
+        }
+    })
+}
+
+/// The vias that the graph's accesses land on, each once.
+fn landings(expanded: &Expanded) -> std::collections::BTreeSet<String> {
+    expanded
+        .graph
+        .as_option()
+        .unwrap()
+        .accesses
+        .iter()
+        .map(|a| a.landing.clone())
+        .collect()
+}
+
+#[test]
+fn aligned_gate_straps_share_one_via() {
+    let (found, rows) = gates_facing_at(0, None).unwrap();
+    closed(&found);
+    let (upper, lower) = (
+        window_named(&rows, "upper.bias.gate.0"),
+        window_named(&rows, "lower.bias.gate.0"),
+    );
+    assert_eq!((upper.x0, upper.x1), (lower.x0, lower.x1));
+    assert_eq!(
+        landings(&found),
+        ["t_bias.bias/upper.bias.gate.0.via".to_string()].into()
+    );
+    assert!(found.apart.is_empty(), "{:?}", found.apart);
+}
+
+#[test]
+fn gate_straps_that_overlap_by_an_escape_share_one_via() {
+    // Windows 690 nm wide, overlapping by 230 nm, an escape on gf180mcuD's
+    // m1: their points meet at one place, where one via stands on both.
+    let (found, _) = gates_facing_at(460, Some(690)).unwrap();
+    assert_eq!(landings(&found).len(), 1);
+    // A grid step less, and they don't: as their points can stand 925 nm
+    // apart, past two vias' 520 nm, each takes a via of its own.
+    let (found, _) = gates_facing_at(465, Some(690)).unwrap();
+    assert_eq!(landings(&found).len(), 2);
+    assert_eq!(found.apart.len(), 1);
+}
+
+#[test]
+fn gate_straps_too_near_for_a_via_each_and_not_aligned_are_refused() {
+    // 490 nm apart across, centre to centre, each window one escape wide:
+    // two vias' via1 cuts need 520 nm, and the windows don't overlap.
+    let refused = gates_facing_at(490, Some(230)).err().unwrap_or_default();
+    let message = "one of `upper`'s gate straps of \"bias\" and one of `lower`'s gate straps of \
+                   \"bias\", which the wire of \"bias\" on `t_bias` takes, stand too near across \
+                   for a via each and not aligned for one via that both share: their vias can \
+                   stand at most 490 nm apart across, and two vias need 520 nm, as their via1 \
+                   cuts are 260 nm with 260 nm between them; and one via that both share needs \
+                   their windows to overlap across by 230 nm, the width of its escapes on m1, \
+                   and they don't overlap: put each row's gate straps on a track of its own, \
+                   and join the two tracks' wires of \"bias\" by the net's column";
+    // At both joins.
+    assert_eq!(refused, [message, message], "{refused:#?}");
+}
+
+#[test]
+fn gate_straps_that_overlap_too_little_for_one_via_are_refused_as_too_near() {
+    // Windows one escape wide that overlap by 60 nm: one via can't stand on
+    // both, as it did when any overlap took them as facing, which the
+    // lowering then found contradictory.
+    let refused = gates_facing_at(170, Some(230)).err().unwrap_or_default();
+    let message = "one of `upper`'s gate straps of \"bias\" and one of `lower`'s gate straps of \
+                   \"bias\", which the wire of \"bias\" on `t_bias` takes, stand too near across \
+                   for a via each and not aligned for one via that both share: their vias can \
+                   stand at most 170 nm apart across, and two vias need 520 nm, as their via1 \
+                   cuts are 260 nm with 260 nm between them; and one via that both share needs \
+                   their windows to overlap across by 230 nm, the width of its escapes on m1, \
+                   and they overlap by 60 nm: put each row's gate straps on a track of its own, \
+                   and join the two tracks' wires of \"bias\" by the net's column";
+    assert_eq!(refused, [message, message], "{refused:#?}");
+}
+
+#[test]
+fn gate_straps_far_apart_take_a_via_each_that_a_lowering_failure_names() {
+    let (found, _) = gates_facing_at(2000, Some(230)).unwrap();
+    closed(&found);
+    assert_eq!(
+        landings(&found),
+        [
+            "t_bias.bias/lower.bias.gate.0.via".to_string(),
+            "t_bias.bias/upper.bias.gate.0.via".to_string(),
+        ]
+        .into()
+    );
+    assert_eq!(found.apart.len(), 1);
+    assert_eq!(
+        found.apart[0].upper,
+        [
+            "t_bias.bias/upper.bias.gate.0.via",
+            "t_bias.bias/upper.bias.gate.0.escape",
+        ]
+    );
+    assert_eq!(
+        found.apart[0].lower,
+        [
+            "t_bias.bias/lower.bias.gate.0.via",
+            "t_bias.bias/lower.bias.gate.0.escape",
+        ]
+    );
+    // Below the wire's m2: the escapes' m1 and the via1 up from it.
+    assert_eq!(found.apart[0].layers, ["m1", "via1"]);
+    assert_eq!(
+        found.apart[0].words,
+        "One of `upper`'s gate straps of \"bias\" and one of `lower`'s gate straps of \"bias\", \
+         which the wire of \"bias\" on `t_bias` takes, stand too near across for a via each, as \
+         the lowering can't keep their vias and escapes apart, and not aligned for one via that \
+         both share: their vias can stand at most 2000 nm apart across, and one via that both \
+         share needs their windows to overlap across by 230 nm, the width of its escapes on m1, \
+         and they don't overlap: put each row's gate straps on a track of its own, and join the \
+         two tracks' wires of \"bias\" by the net's column."
+    );
+}
+
+/// GATES_FACING expanded with each row's gate straps of "bias" those of
+/// `straps`, each its row, `upper` or `lower`, its index and its window's
+/// left edge, 230 nm wide, one escape on gf180mcuD's m1, each a copy of
+/// the row's own strap as placed.
+fn gates_at(straps: &[(&str, usize, i64)]) -> Result<Expanded, Vec<String>> {
+    let text = layout("upper, lower, ground", GATES_FACING);
+    expanded_on_edited_rows(&text, |rows| {
+        for row in &mut rows.rows {
+            let name = format!("{}.bias.gate.0", row.name);
+            let Some(at) = row.contacts.iter().position(|c| c.name == name) else {
+                continue;
+            };
+            let strap = row.contacts.remove(at);
+            for &(_, k, x0) in straps.iter().filter(|(r, ..)| *r == row.name) {
+                let mut copy = strap.clone();
+                copy.name = format!("{}.bias.gate.{k}", row.name);
+                let rect = copy
+                    .shape
+                    .get_or_insert_default()
+                    .rect
+                    .get_or_insert_default();
+                rect.x0 = x0;
+                rect.x1 = x0 + 230;
+                row.contacts.insert(at + k, copy);
+            }
+        }
+    })
+    .map(|(expanded, _)| expanded)
+}
+
+#[test]
+fn a_pair_one_of_whose_vias_a_third_strap_shares_is_neither_recorded_nor_refused() {
+    // The upper strap at 0 faces the lower one at 0, which shares its via,
+    // and another strap takes a via of its own, in the lower row or in the
+    // upper: the shared via serves both rows, so the two vias both serve
+    // the row of the strap beside them, and a track for each row would
+    // leave them as near on that row's track. No record says that remedy
+    // of them, 2000 nm apart, and nothing refuses them with it at 490 nm,
+    // where two vias' cuts can't stand: the lowering says what it finds.
+    for beside in ["lower", "upper"] {
+        for x0 in [2000, 490] {
+            let found = gates_at(&[("upper", 0, 0), ("lower", 0, 0), (beside, 1, x0)])
+                .unwrap_or_else(|refused| panic!("{beside} at {x0}: {refused:#?}"));
+            closed(&found);
+            assert_eq!(
+                landings(&found),
+                [
+                    format!("t_bias.bias/{beside}.bias.gate.1.via"),
+                    "t_bias.bias/upper.bias.gate.0.via".to_string(),
+                ]
+                .into(),
+                "{beside} at {x0}"
+            );
+            assert!(
+                found.apart.is_empty(),
+                "{beside} at {x0}: {:?}",
+                found.apart
+            );
+        }
+    }
+    // Two that each take a via of their own are judged as before, with a
+    // third pair on a shared via beside them: the lower strap at 2000
+    // against the upper one at 4000.
+    let found = gates_at(&[
+        ("upper", 0, 0),
+        ("upper", 1, 4000),
+        ("lower", 0, 0),
+        ("lower", 1, 2000),
+    ])
+    .unwrap();
+    closed(&found);
+    assert_eq!(found.apart.len(), 1, "{:?}", found.apart);
+    assert_eq!(
+        found.apart[0].upper,
+        [
+            "t_bias.bias/upper.bias.gate.1.via",
+            "t_bias.bias/upper.bias.gate.1.escape",
+        ]
+    );
+    assert_eq!(
+        found.apart[0].lower,
+        [
+            "t_bias.bias/lower.bias.gate.1.via",
+            "t_bias.bias/lower.bias.gate.1.escape",
+        ]
+    );
+}

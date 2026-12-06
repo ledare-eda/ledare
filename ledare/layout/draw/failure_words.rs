@@ -1771,6 +1771,48 @@ fn lacks_notes(error: &Unproven, locate: &dyn Fn(&str) -> String) -> Vec<String>
     vec![lines.join("\n")]
 }
 
+/// What the expansion says of two rows' joins on one wire that take a via
+/// each (`Expanded.apart`), where the proof lacks a separation between one
+/// of the upper join's via and escape and one of the lower's, both below
+/// the wire's metal (`ApartJoins.layers`): of each such pair once, in the
+/// expansion's order, however many of its shapes' pairs lack one. A
+/// separation is the first pair's where its lacking is one
+/// (`Unproven.lacking`), and each listed pair's that the proof marks so
+/// (`Lack.unseparated`), never a corner's or a fill's.
+fn apart_notes(error: &Unproven, expanded: &Expanded) -> Vec<String> {
+    let mut pairs: Vec<(&str, &str, &str, &str)> = error
+        .lacks
+        .iter()
+        .filter(|lack| lack.unseparated)
+        .map(|lack| {
+            (
+                lack.first.as_str(),
+                lack.first_layer.as_str(),
+                lack.second.as_str(),
+                lack.second_layer.as_str(),
+            )
+        })
+        .collect();
+    if let Lacking::Unseparated(u) = &error.lacking {
+        pairs.push((&u.first, &u.first_layer, &u.second, &u.second_layer));
+    }
+    expanded
+        .apart
+        .iter()
+        .filter(|apart| {
+            let of = |side: &[String], owner: &str| side.iter().any(|o| o == owner);
+            pairs
+                .iter()
+                .any(|&(first, first_layer, second, second_layer)| {
+                    let across = (of(&apart.upper, first) && of(&apart.lower, second))
+                        || (of(&apart.lower, first) && of(&apart.upper, second));
+                    across && of(&apart.layers, first_layer) && of(&apart.layers, second_layer)
+                })
+        })
+        .map(|apart| apart.words.clone())
+        .collect()
+}
+
 /// The names of the failure's records that `found` places, each once, in
 /// the order first named (`_named`).
 fn named(
@@ -2335,6 +2377,7 @@ pub fn located_with(
             let lacks = lacks_notes(error, &locate);
             let mut parts = vec![unproven(error, Some(&locate))];
             parts.extend(lacks);
+            parts.extend(apart_notes(error, expanded));
             parts.push(where_);
             joined(parts)
         }

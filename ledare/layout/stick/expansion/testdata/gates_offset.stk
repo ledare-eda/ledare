@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    Two rows' gate straps of "g" on one wire between them, each row's spacer before its gate's
+    device, of lowering_cases' `gates_block`: the spacers' lengths place the two straps apart
+    across, half their difference.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, lower, ground),
+                right_end(upper, lower, ground),
+            ],
+            rows = [
+                upper := row("MSA MG1", sd = "up"),
+                t := track(wire("g", gate(upper, "g"), gate(lower, "g"))),
+                lower := row("MSB MG0", sd = "down"),
+                ground := rail("vss"),
+            ],
+        ),
+    ],
+)

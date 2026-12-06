@@ -160,3 +160,23 @@ e2_test!(
     a_rows_own_track_lowers_above_the_band_beyond_its_row,
     run_a_rows_own_track_lowers_above_the_band_beyond_its_row
 );
+e2_test!(
+    gate_straps_placed_to_overlap_too_little_are_refused_at_both_joins,
+    run_gate_straps_placed_to_overlap_too_little_are_refused_at_both_joins
+);
+e2_test!(
+    gate_straps_apart_whose_matched_pads_the_lowering_cant_keep_apart_are_said,
+    run_gate_straps_apart_whose_matched_pads_the_lowering_cant_keep_apart_are_said
+);
+e2_test!(
+    each_wire_whose_apart_joins_a_lowering_cant_keep_apart_is_said,
+    run_each_wire_whose_apart_joins_a_lowering_cant_keep_apart_is_said
+);
+e2_test!(
+    a_wire_that_shares_one_via_and_takes_another_gets_no_word_of_a_track_each,
+    run_a_wire_that_shares_one_via_and_takes_another_gets_no_word_of_a_track_each
+);
+e2_test!(
+    a_shared_vias_two_cuts_that_a_track_each_parts_get_no_word_either,
+    run_a_shared_vias_two_cuts_that_a_track_each_parts_get_no_word_either
+);

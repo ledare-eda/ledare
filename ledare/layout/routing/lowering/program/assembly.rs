@@ -2275,9 +2275,10 @@ fn filled_and_proven<S: Solver + Clone>(
         &is_one,
     )?;
     if let Some((_, lacking)) = lacks.first() {
-        // Each lack marked where its pair is ruled out; the first's pair
-        // without its rows, which the lowering's entry asks the decide
-        // pass for (`How.explain`), as its completion finds them.
+        // Each lack marked where its pair is ruled out, as the proof marks
+        // it where what it lacks is a separation (`proofs::lacked`); the
+        // first's pair without its rows, which the lowering's entry asks
+        // the decide pass for (`How.explain`), as its completion finds them.
         return Err(Error::Unproven(Box::new(failures::Unproven {
             lacking: lacking.clone(),
             lacks: lacks

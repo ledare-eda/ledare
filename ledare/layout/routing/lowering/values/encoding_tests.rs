@@ -220,6 +220,7 @@ fn an_unproven_pair_ruled_out_and_none_are_told_apart() {
         first_fill: String::new(),
         second_fill: String::new(),
         ruled_out,
+        unseparated: true,
     };
     let unseparated = failures::Unseparated {
         first: "pa".into(),

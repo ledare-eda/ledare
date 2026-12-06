@@ -142,6 +142,11 @@ pub struct PdkLayers {
     /// and rules give them. A terminal holds a parent's via where its metal
     /// holds this pad either way round.
     pub pads: BTreeMap<String, (i64, i64)>,
+    /// Of each metal but the top one, the cut of a via from it up to the
+    /// metal above: its name, its size and the least space between two of
+    /// them, in nm, as the descriptor's `cuts` give them; two vias' cuts
+    /// stand at least the size and the space apart, centre to centre.
+    pub cuts: BTreeMap<String, (String, i64, i64)>,
     /// Of each diode class's cell whose junction the descriptor gives, the
     /// terminal in the substrate or the well, which a row of a diode's tap
     /// ties: "a" of an N+ diode in the substrate, "c" of a P+ one in an
@@ -270,6 +275,13 @@ impl PdkLayers {
                     found
                         .pads
                         .insert(metal.clone(), (size + 2 * side, size + 2 * end));
+                    if let Some(Field::I64(space)) = field(&cut, "space_nm")
+                        && space > 0
+                    {
+                        found
+                            .cuts
+                            .insert(metal.clone(), (name.clone(), size, space));
+                    }
                 }
             }
         }

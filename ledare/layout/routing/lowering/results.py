@@ -182,7 +182,10 @@ class Lack:
     else "": a fill's lack names the objects whose pads it joins, not the
     shape too near it. And whether its two objects are a pair whose every
     relation the differences ruled out before the solve (``ruled_out``,
-    `RuledOutPair`), which no completed order can keep apart."""
+    `RuledOutPair`), which no completed order can keep apart; and whether
+    what it lacks is a separation (``unseparated``, `Unseparated`), as
+    against a corner's or a fill's, which only the first pair's lacking
+    says in full."""
 
     first: str
     first_layer: str
@@ -191,6 +194,7 @@ class Lack:
     first_fill: str = ""
     second_fill: str = ""
     ruled_out: bool = False
+    unseparated: bool = False
 
 
 @dataclass(frozen=True)

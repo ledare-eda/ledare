@@ -10802,6 +10802,7 @@ mod ruled_out {
             first_fill: String::new(),
             second_fill: String::new(),
             ruled_out,
+            unseparated: true,
         }
     }
 
@@ -11142,6 +11143,7 @@ mod ruled_out {
             first_fill: String::new(),
             second_fill: String::new(),
             ruled_out: true,
+            unseparated: true,
         };
         assert_eq!(u.lacks, [lack.clone(), lack]);
         assert_ruled(
@@ -11878,11 +11880,35 @@ mod cell_spaces {
         let Err(Stopped::Failed(failure)) = &found else {
             panic!("a refusal: {found:?}");
         };
-        let text = format!("{failure:?}");
+        let Failure::Unproven(u) = &**failure else {
+            panic!("unproven: {failure:?}");
+        };
+        // The first pair: the via's cut against the cell's object.
+        let failures::Lacking::Unseparated(first) = &u.lacking else {
+            panic!("a separation: {:?}", u.lacking);
+        };
+        assert_eq!(
+            (
+                first.first.as_str(),
+                first.first_layer.as_str(),
+                first.second.as_str()
+            ),
+            ("vp", "via4", "metal.cells.X1.0"),
+            "{first:?}"
+        );
+        // The drawing's check marks the pair that it lists a separation,
+        // as the solve's proof does (`Lack.unseparated`).
+        let marked: Vec<(&str, &str, bool)> = u
+            .lacks
+            .iter()
+            .map(|lack| (lack.first.as_str(), lack.second.as_str(), lack.unseparated))
+            .collect();
         assert!(
-            text.contains("first: \"vp\", first_layer: \"via4\"")
-                && text.contains("second: \"metal.cells.X1.0\""),
-            "{text}"
+            !marked.is_empty()
+                && marked
+                    .iter()
+                    .all(|pair| *pair == ("vp", "metal.cells.X1.0", true)),
+            "{marked:?}"
         );
         drawn(&request(570));
     }

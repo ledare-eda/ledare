@@ -7,7 +7,8 @@
 //! provenance, with a line for each of its callers where a script's
 //! place has any, the abutting edges, the pins passed through, the meets,
 //! the fill's exclusions, the cells' pins that no symmetry statement gives
-//! an image, and whether the layout asks for fill mirrored across the middle
+//! an image, two rows' joins that take a via each where one can't share
+//! them, and whether the layout asks for fill mirrored across the middle
 //! row, which the fixtures' golden file holds
 //! (proposals/done/stick_blocks.md, "Where the tests go"). Each field is
 //! written out, a pin's native area, an access's envelope and an order's
@@ -315,6 +316,19 @@ pub fn describe(expanded: &Expanded, file: &str, text: &str) -> String {
                 unpaired.contact,
                 unpaired.statement,
                 place(file, text, unpaired.start)
+            );
+        }
+    }
+    if !expanded.apart.is_empty() {
+        out.push_str("apart joins:\n");
+        for apart in &expanded.apart {
+            let _ = writeln!(
+                out,
+                "  {} against {} on {}: {}",
+                apart.upper.join(", "),
+                apart.lower.join(", "),
+                apart.layers.join(", "),
+                apart.words
             );
         }
     }

@@ -3778,6 +3778,7 @@ fn each_other_failure_gives_its_every_value() {
             second_layer: "m2".into(),
             first_fill: "f".into(),
             ruled_out: true,
+            unseparated: true,
             ..Default::default()
         }],
         others: 2,
@@ -3807,6 +3808,7 @@ fn each_other_failure_gives_its_every_value() {
                 first_fill: "f".into(),
                 second_fill: String::new(),
                 ruled_out: true,
+                unseparated: true,
             }],
             others: 2,
             ruled_out: Some(RuledOut {

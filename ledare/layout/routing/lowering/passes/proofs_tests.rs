@@ -1647,11 +1647,28 @@ fn named_lack(first: &str, layer: &str, second: &str) -> Lack {
         first_fill: String::new(),
         second_fill: String::new(),
         ruled_out: false,
+        unseparated: false,
     }
 }
 
+/// The pairs that the proof lacks, as `named_lack` names them: each marked
+/// a separation exactly where its lacking is one (`Lack.unseparated`,
+/// which `lacked` sets for every caller), then without the mark.
 fn names(found: &[Lacked]) -> Vec<Lack> {
-    found.iter().map(|(lack, _)| lack.clone()).collect()
+    found
+        .iter()
+        .map(|(lack, lacking)| {
+            assert_eq!(
+                lack.unseparated,
+                matches!(lacking, Lacking::Unseparated(_)),
+                "{lack:?} of {lacking:?}"
+            );
+            Lack {
+                unseparated: false,
+                ..lack.clone()
+            }
+        })
+        .collect()
 }
 
 #[test]

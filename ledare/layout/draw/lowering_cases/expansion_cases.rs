@@ -32,7 +32,7 @@ use cell_rust_proto::ledare::{
 };
 use circuit_rust_proto::ledare::{Package, Port, port};
 use declarations_rust_proto::ledare::procedural::{
-    DeclaredIntent, DeclaredPort, Pair, declared_intent,
+    DeclaredIntent, DeclaredPort, Net, Pair, declared_intent,
 };
 use draw_inputs::Inputs;
 use draw_lowering::Said;
@@ -342,6 +342,68 @@ pub fn block(desc: PdkDescriptor, mirrored: bool, pairs: &[(&str, &str)]) -> Pac
             ],
         )
         .expect("stick_lowered")
+}
+
+/// A block of three NMOS, MG0, MG1 and MG2, whose gates are the net "g",
+/// and two more, MH0 and MH1, whose gates are "h", each beside a device of its
+/// own, its spacer, in `spacers`, each a name and a gate length in nm,
+/// whose lengths place two rows' gate straps of one net at different places
+/// across where a diagram writes each spacer before its gate's device in a
+/// row; "g" and "h" stated resistance-critical where `critical`, their
+/// devices then diode-connected, so that the rows enclose their cuts as a
+/// matched device's, whose pads the lowering holds and the descriptor's
+/// least pad doesn't give.
+pub fn gates_block(desc: PdkDescriptor, spacers: &[(&str, i64)], critical: bool) -> Package {
+    let classes = Pdk::new(desc).expect("pdk classes");
+    let core = classes.device_class("core").expect("core");
+    let nmos = |length_nm: i64| {
+        core.nmos(MosfetSize {
+            width_nm: 1000.into(),
+            length_nm,
+            fingers: 1,
+            multiplier: 1,
+        })
+        .expect("nmos 1um")
+    };
+    let mut netlist = Netlist::default();
+    for (gate, devices) in [("g", &["MG0", "MG1", "MG2"][..]), ("h", &["MH0", "MH1"])] {
+        // A resistance-critical net carries a source or drain: its devices
+        // are diode-connected there.
+        let drain = if critical { gate } else { "tail" };
+        for &name in devices {
+            netlist
+                .place_device(name, nmos(500), &mos_pins(drain, gate, "vss", "vss"))
+                .expect(name);
+        }
+        if critical {
+            let critical = DeclaredIntent {
+                intent: Some(declared_intent::Intent::ResistanceCritical(Box::new(Net {
+                    net: gate.into(),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            };
+            let expanded = procedural_finish::intents::expand(&critical).expect(gate);
+            netlist.add_intents(&expanded);
+        }
+    }
+    for &(name, length) in spacers {
+        netlist
+            .place_device(name, nmos(length), &mos_pins("tail", "bias", "vss", "vss"))
+            .expect(name);
+    }
+    netlist
+        .build(
+            "stick_gates",
+            &[
+                input("g"),
+                input("h"),
+                bias("bias"),
+                output("tail"),
+                ground("vss"),
+            ],
+        )
+        .expect("stick_gates")
 }
 
 /// The cells block of `lowered_test.py::cells_block` and its children's module
@@ -922,9 +984,30 @@ impl PlacedFixture {
         } else {
             (block(desc.clone(), mirrored, pairs_of(fixture)), Vec::new())
         };
-        let diagram_path = fixture_path(fixture);
+        Self::place_with(
+            fixture,
+            pdk_name,
+            &desc,
+            &package,
+            children,
+            fixture_path(fixture),
+        )
+    }
+
+    /// Expands declarations and places the diagram at `diagram_path` of
+    /// `package`, with `children`'s cells, on `pdk_name`, whose descriptor
+    /// `desc` is, as [`PlacedFixture::place`] places a fixture of the
+    /// fixtures' block: for a diagram of a block of its own.
+    pub fn place_with(
+        fixture: &str,
+        pdk_name: &str,
+        desc: &PdkDescriptor,
+        package: &Package,
+        children: Vec<(String, Vec<u8>)>,
+        diagram_path: PathBuf,
+    ) -> PlacedFixture {
         let work = WorkDir::new(fixture);
-        let variant_flag = write_variant(&work.0, pdk_name, &desc, &package);
+        let variant_flag = write_variant(&work.0, pdk_name, desc, package);
 
         let decl_path = work.0.join("declarations.binpb");
         let stmt_path = work.0.join("statements.binpb");

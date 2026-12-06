@@ -86,7 +86,12 @@ from ledare.layout import cell_pb2
 from ledare.layout.errors import LayoutError
 from ledare.layout.model import part_pb2
 from ledare.layout.routing.lowering import lowering_pb2
-from ledare.layout.routing.lowering.failures import OpenChoices, OpenPair, Pass
+from ledare.layout.routing.lowering.failures import (
+    OpenChoices,
+    OpenPair,
+    Pass,
+    Unseparated,
+)
 from ledare.layout.routing.lowering.messages import drawn_of_message
 from ledare.layout.routing.lowering.metric import (
     CENTRE,
@@ -993,7 +998,10 @@ def _located(
             said = said.noted(note)
         return said.noted(where)
     if isinstance(error, Unproven):
-        return error.located(locate, (*error.notes, *_lacks(error, locate), where))
+        return error.located(
+            locate,
+            (*error.notes, *_lacks(error, locate), *_apart(error, expanded), where),
+        )
     if isinstance(error, (Unanchored, BoxDependent)):
         points = (
             dict(zip(error.names, (p for p, _ in error.points), strict=True))
@@ -1016,6 +1024,38 @@ def _located(
     ):
         said = said.noted(note)
     return said
+
+
+def _apart(error: Unproven, expanded: expansion_pb2.Expanded) -> list[str]:
+    """What the expansion says of two rows' joins on one wire that take a
+    via each (`Expanded.apart`), where the proof lacks a separation between
+    one of the upper join's via and escape and one of the lower's, both
+    below the wire's metal (`ApartJoins.layers`): of each such pair once,
+    in the expansion's order, however many of its shapes' pairs lack one.
+    A separation is the first pair's where its lacking is one (`lacking`),
+    and each listed pair's that the proof marks so (`Lack.unseparated`),
+    never a corner's or a fill's."""
+    pairs = [
+        (lack.first, lack.first_layer, lack.second, lack.second_layer)
+        for lack in error.lacks
+        if lack.unseparated
+    ]
+    lacking = error.lacking
+    if isinstance(lacking, Unseparated):
+        pairs.append(
+            (lacking.first, lacking.first_layer, lacking.second, lacking.second_layer)
+        )
+
+    def holds(apart: expansion_pb2.ApartJoins) -> bool:
+        for first, first_layer, second, second_layer in pairs:
+            across = (first in apart.upper and second in apart.lower) or (
+                first in apart.lower and second in apart.upper
+            )
+            if across and first_layer in apart.layers and second_layer in apart.layers:
+                return True
+        return False
+
+    return [apart.words for apart in expanded.apart if holds(apart)]
 
 
 def _row_name(row: DeclaredRow) -> str:

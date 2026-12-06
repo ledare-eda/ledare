@@ -1551,10 +1551,39 @@ the row above and a contact of the row below face each other on one wire, the
 two share one via, the upper one's; so do a gate strap of the row above and a
 gate strap of the row below, as the inverter's two rows' gates join on one via
 between the rows: `wire("a", a_pin, gate(pmos, "a"), gate(nmos, "a"))`. Two face
-each other where their contacts' windows overlap across, with no column of the
-wire written between their joins, the upper escaping down to the wire and the
-lower up. A contact and a gate strap never share one: a diode's gate strap joins
+each other where one via can stand on both, with no column of the wire written
+between their joins, the upper escaping down to the wire and the lower up. Each
+escape holds the via at its own place across and is at least as wide as its
+layer's least width, so their windows must overlap across by at least that
+width. A contact and a gate strap never share one: a diode's gate strap joins
 its drain by a `strap`.
+
+Two of them that don't face each other take a via each. Two vias on one wire
+stand apart across by at least the PDK's least figures: their cuts' size and
+space, or their least pads' width and the metal's space, whichever is more. The
+wire can't be drawn where both fail: the windows overlap by less than an
+escape's width, too little for one via, and the vias can't stand that far apart,
+too little room for two. Windows that overlap partly but stand far enough apart
+take a via each. The expansion refuses a pair in that band at both joins, with
+how far apart their vias can stand and what two vias need. Past the least
+figures, the pads that the lowering draws decide: a matched device's are larger,
+and where the lowering can't keep the one join's via or escape from the other's,
+its failure names the two joins and says the same. Put each row's contacts or
+gate straps on a track of its own instead, and join the net's two wires by its
+column:
+
+```python
+t_p := track(wire("a", gate(pmos, "a"), a_col)),
+t_n := track(wire("a", gate(nmos, "a"), a_col)),
+```
+
+That is of two joins that each take a via of their own. Where one of the two
+vias is one that two facing joins share, it serves both rows, and a track for
+each row leaves one row with two vias as near on its own track. That may draw,
+as where the shared via took its `cuts` from the other row's join, or fail as
+before, as where the two are too near for the wire's own vias. So neither the
+refusal nor those words are said of such a pair, and a failure there is in the
+lowering's own words.
 
 A join lands on its contact, terminal or pin by one via, or one stack of vias at
 one place, whose `cuts` is its room; two joins of different things on one
