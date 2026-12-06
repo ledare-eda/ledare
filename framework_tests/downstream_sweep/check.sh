@@ -81,11 +81,15 @@ mkdir "$module"
   tar --null -T - -cf -) | (cd "$module" && tar -xf -)
 git -C "$module" init -q
 
-# In place of the quick start's pin of a commit: Ledare at this checkout.
-awk -v path="$workspace" '
+# In place of the quick start's pin of a commit: Ledare at this checkout,
+# its path a Starlark string, each backslash and double quote escaped, which
+# awk reads from the environment, as `-v` would take a backslash for an
+# escape of its own.
+ledare_path=$(printf '%s' "$workspace" | sed 's/[\\"]/\\&/g')
+LEDARE_PATH=$ledare_path awk '
   /^git_override\(/ {
     skip = 1
-    printf "local_path_override(\n    module_name = \"ledare\",\n    path = \"%s\",\n)\n", path
+    printf "local_path_override(\n    module_name = \"ledare\",\n    path = \"%s\",\n)\n", ENVIRON["LEDARE_PATH"]
     next
   }
   skip && /^\)/ { skip = 0; next }
