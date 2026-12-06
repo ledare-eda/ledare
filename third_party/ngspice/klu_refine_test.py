@@ -127,6 +127,7 @@ import math
 import os
 import re
 import subprocess
+import sys
 import tempfile
 import unittest
 from collections.abc import Callable
@@ -138,6 +139,16 @@ _KV_RE = re.compile(r"([a-zA-Z0-9_]+)=([^\s]+)")
 _ABORT_RE = re.compile(r"simulation\(s\)\s+aborted", re.IGNORECASE)
 _RAW_DATE_RE = re.compile(rb"^Date:[^\n]*\n", re.MULTILINE)
 _TOTITER_RE = re.compile(r"Total iterations\s*=\s*(\d+)")
+# The second line of the header that `print` writes above each group of
+# columns of a table (frontend/postcoms.c com_print): the plot's name, which
+# may be blank, two spaces and the plot's date, which misc_time.c datestring()
+# takes from the wall clock in asctime's form with a second space before the
+# year, followed by a rule.
+_PRINT_DATE_RE = re.compile(
+    r"^([^\n]*  )"
+    r"[A-Z][a-z]{2} [A-Z][a-z]{2} [ \d]\d \d\d:\d\d:\d\d  \d{4}\n(?=-+\n)",
+    re.MULTILINE,
+)
 
 
 def _normalize_raw(data: bytes) -> bytes:
@@ -149,6 +160,60 @@ def _normalize_raw(data: bytes) -> bytes:
         return _RAW_DATE_RE.sub(b"Date: <normalized>\n", data, count=1)
     header = _RAW_DATE_RE.sub(b"Date: <normalized>\n", data[:marker], count=1)
     return header + data[marker:]
+
+
+def _normalize_print(text: str) -> str:
+    """Normalize only the date in each header of an ngspice `print` table.
+
+    A `print` of vectors of one point writes `name = value` lines and no
+    header. A table repeats the header, date included, above each group of
+    columns that its width holds.
+    """
+    return _PRINT_DATE_RE.sub(r"\1<normalized>\n", text)
+
+
+# What ngspice writes to its error stream about the host's memory, which is
+# the host's to say and not the deck's. Its resident size and free memory as
+# `fprintmem` prints them (frontend/resource.c).
+_MEMORY = r"(?: *\d+\.\d{3} MB|\d+\.\d{3} kB|\d+ bytes)"
+_HOST_MEMORY_RES = (
+    # `ft_ckspace`, at startup and as commands run, where the process nears
+    # the host's free memory. It may follow a line that has no end yet.
+    re.compile(
+        r"(^)?Warning - approaching max data size: "
+        rf"current size = {_MEMORY}, limit = {_MEMORY}\n",
+        re.MULTILINE,
+    ),
+    # `OUTpBeginPlot`, before an analysis whose estimated data exceed the
+    # host's free memory, zero where the query fails (frontend/outitf.c).
+    re.compile(
+        r"\nWarning: memory required \([^\n()]*B\), made of\n"
+        r"       \d+ nodes and approximately [^\n]* time steps,\n"
+        r"       is more than the DRAM memory available \([^\n()]*B\)!\n"
+        r"       Swapping data to SSD may slow down the simulation\.\n"
+    ),
+    # The query itself where Linux's /proc/meminfo can't be opened
+    # (frontend/get_avail_mem_size.c, get_phys_mem_size.c).
+    re.compile(r"^fopen\(\"/proc/meminfo\"\): [^\n]*\n", re.MULTILINE),
+)
+
+
+def _without_host_memory_diagnostics(stderr: str) -> str:
+    """ngspice's error stream without what it says of the host's memory.
+
+    Each piece taken out is written to the test's own error stream, so that
+    the log keeps it. A warning that follows a line with no end leaves that
+    line its end.
+    """
+
+    def taken(match: re.Match[str]) -> str:
+        sys.stderr.write(f"ngspice (not compared): {match.group(0).strip()}\n")
+        ends_a_line = match.re is _HOST_MEMORY_RES[0] and match.group(1) is None
+        return "\n" if ends_a_line and match.start() > 0 else ""
+
+    for pattern in _HOST_MEMORY_RES:
+        stderr = pattern.sub(taken, stderr)
+    return stderr
 
 
 def _run_ngspice_with_raw(
@@ -176,8 +241,9 @@ def _run_ngspice_with_raw(
             text=True,
             check=False,
         )
+        ran.stderr = _without_host_memory_diagnostics(ran.stderr)
         outputs = {
-            path.name: path.read_text()
+            path.name: _normalize_print(path.read_text())
             for path in directory.iterdir()
             if path.suffix == ".txt"
         }
@@ -306,6 +372,100 @@ def _bisect_zero(
         else:
             hi, f_hi = mid, f_mid
     return 0.5 * (lo + hi)
+
+
+def _two_page_table(date: str, last_value: str) -> str:
+    """A two-page `print` table as this build writes it, cut to two rows."""
+    rule = "-" * 80 + "\n"
+    header = (
+        "* default-off parity over m/tc1/ac resistor and controlled branches"
+        " (parity.cir)\n"
+        f"DC transfer characteristic  {date}\n"
+    )
+    return (
+        header
+        + rule
+        + "Index   v-sweep         v(x)            v(y)            v(out)          \n"
+        + rule
+        + "0\t0.00000000000000000e+00\t0.00000000000000000e+00\t"
+        "0.00000000000000000e+00\t0.00000000000000000e+00\t\n"
+        + "1\t1.00000000000000006e-01\t6.66666666666666657e-02\t"
+        "4.44444444444444392e-02\t4.44444444444444531e-02\t\n"
+        + "\f\n"
+        + header
+        + rule
+        + "Index   v-sweep         v(z)            i(v1)           \n"
+        + rule
+        + "0\t0.00000000000000000e+00\t-0.00000000000000000e+00\t"
+        "0.00000000000000000e+00\t\n"
+        + f"1\t1.00000000000000006e-01\t4.44444444444444531e-02\t{last_value}\t\n"
+    )
+
+
+class HostMemoryDiagnosticsTest(unittest.TestCase):
+    def test_what_ngspice_says_of_the_host_s_memory_is_dropped(self) -> None:
+        kept = (
+            "klu_refine: scope=off reason=Switch\n"
+            "Warning: singular matrix:  check node n\n"
+        )
+        nearing = [
+            "Warning - approaching max data size: current size =   48.812 MB,"
+            " limit =   48.828 MB\n",
+            "Warning - approaching max data size: current size = 812.500 kB,"
+            " limit = 0.016 kB\n",
+            "Warning - approaching max data size: current size = 512 bytes,"
+            " limit = 513 bytes\n",
+        ]
+        required = (
+            "\nWarning: memory required (320 B), made of\n"
+            "       4 nodes and approximately 10 time steps,\n"
+            "       is more than the DRAM memory available (0 B)!\n"
+            "       Swapping data to SSD may slow down the simulation.\n"
+        )
+        meminfo = 'fopen("/proc/meminfo"): No such file or directory\n'
+        drop = _without_host_memory_diagnostics
+        for said in [*nearing, required, meminfo]:
+            with self.subTest(said=said):
+                self.assertEqual(drop(said), "")
+                self.assertEqual(drop(said + kept + said), kept)
+                self.assertEqual(drop(kept + said), kept)
+        # A warning after a line with no end leaves the line its end.
+        self.assertEqual(drop("no end yet" + nearing[0] + kept), "no end yet\n" + kept)
+
+    def test_nothing_else_is_dropped(self) -> None:
+        drop = _without_host_memory_diagnostics
+        for text in [
+            "",
+            "klu_refine: scope=off reason=Switch\n",
+            # Not as `fprintmem` prints a size.
+            "Warning - approaching max data size: current size = unknown,"
+            " limit = invalid diagnostic\n",
+            "Warning: memory required (320 B), made of\n",
+            'fopen("/proc/cpuinfo"): No such file or directory\n',
+        ]:
+            with self.subTest(text=text):
+                self.assertEqual(drop(text), text)
+
+
+class NormalizePrintTest(unittest.TestCase):
+    def test_dates_of_every_page_are_normalized_and_nothing_else(self) -> None:
+        before = _two_page_table("Sun Dec  6 17:59:59  2026", "-6.6666666666666670e-05")
+        after = _two_page_table("Mon Dec  7 18:00:00  2026", "-6.6666666666666670e-05")
+        self.assertNotEqual(before, after)
+        self.assertEqual(_normalize_print(before), _normalize_print(after))
+        self.assertEqual(
+            _normalize_print(before),
+            _two_page_table("<normalized>", "-6.6666666666666670e-05"),
+        )
+
+    def test_a_different_value_still_differs(self) -> None:
+        before = _two_page_table("Sun Dec  6 17:59:59  2026", "-6.6666666666666670e-05")
+        after = _two_page_table("Sun Dec  6 18:00:00  2026", "-6.6666666666666671e-05")
+        self.assertNotEqual(_normalize_print(before), _normalize_print(after))
+
+    def test_single_point_print_is_unchanged(self) -> None:
+        text = "v(n) = 6.2000000000000000e-01\n"
+        self.assertEqual(_normalize_print(text), text)
 
 
 class KluRefineTest(unittest.TestCase):
