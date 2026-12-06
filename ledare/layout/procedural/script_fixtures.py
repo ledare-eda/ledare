@@ -130,8 +130,9 @@ def exported(p: Stated, pdk: Pdk) -> str:
 @schematic_script(parameters=Stated)
 def cut_untaken(p: Stated, pdk: Pdk) -> str:
     """M1 from s to d, gated by g, and M2 from s to e, gated by h, of the narrowest
-    fingers that hold a contact, which drawing/cut_untaken.stk.star and
-    cut_landed.stk.star cut into a subcell whose d and e cross its cut."""
+    fingers that hold a contact, which drawing/cut_untaken.stk.star,
+    cut_landed.stk.star and cut_exported_m1.stk.star cut into a subcell whose
+    d and e cross its cut."""
     least = pdk.device_class("core").min_length_nm
     width = _narrowest(pdk)
     return f"""
@@ -144,7 +145,7 @@ def cut_untaken(p: Stated, pdk: Pdk) -> str:
 @schematic_script(parameters=Stated)
 def cut_shared(p: Stated, pdk: Pdk) -> str:
     """`cut_untaken` with M2's drain on d too, two regions of d across the
-    break (drawing/cut_shared.stk.star)."""
+    break (drawing/cut_shared.stk.star and cut_shared_m1.stk.star)."""
     least = pdk.device_class("core").min_length_nm
     width = _narrowest(pdk)
     return f"""

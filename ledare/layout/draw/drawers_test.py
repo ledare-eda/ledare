@@ -59,7 +59,7 @@ from ledare.layout.drawers import (
 )
 from ledare.layout.drawers.diagram_edits import TestEdits
 from ledare.layout.errors import LayoutError
-from ledare.layout.geometry import Rect, Transform
+from ledare.layout.geometry import Rect, Transform, regions
 from ledare.layout.layout_test_pb2 import Pinned, Stated, TwicePinned
 from ledare.layout.procedural import script_fixtures as scripts
 from ledare.layout.procedural import script_layout
@@ -608,6 +608,19 @@ def _script_on_both(name: str, schematic: Generator[Any]) -> script_drawer.Scrip
     )
 
 
+def _union_area(rects: Sequence[Rect]) -> int:
+    """The area of the union of `rects`, each point once: the cells of the
+    grid of their edges that one of them covers, summed."""
+    xs = sorted({x for r in rects for x in (r.x0, r.x1)})
+    ys = sorted({y for r in rects for y in (r.y0, r.y1)})
+    return sum(
+        (x1 - x0) * (y1 - y0)
+        for x0, x1 in zip(xs, xs[1:])
+        for y0, y1 in zip(ys, ys[1:])
+        if any(r.x0 <= x0 and x1 <= r.x1 and r.y0 <= y0 and y1 <= r.y1 for r in rects)
+    )
+
+
 class UntakenScriptTest(unittest.TestCase):
     """A script's contacts that no routing takes: their pads drawn at the
     least area of m1 within their regions, whose placement, the drawing's
@@ -661,8 +674,7 @@ class UntakenScriptTest(unittest.TestCase):
     def test_a_cell_lands_no_via_on_a_subcells_pad_of_one_contact(self) -> None:
         # The block lands on m4 on e's pin, the subcell's contact's window,
         # 0.34 um tall on gf180mcuD and 0.29 um on sky130A, shorter than a
-        # via's pad: the lowering refuses it, grown pad or not, so that no
-        # placing cell sizes such a pad, and the subcell sizes it itself.
+        # via's pad: the lowering refuses it, grown pad or not.
         layout = _script_on_both("cut_landed", scripts.cut_untaken)
         for name in ("gf180mcuD", "sky130A"):
             with self.subTest(pdk=name):
@@ -671,11 +683,31 @@ class UntakenScriptTest(unittest.TestCase):
                 self.assertIn("core.half.e", str(raised.exception))
                 self.assertIn("is taller than the window", str(raised.exception))
 
-    def test_a_subcell_whose_net_one_contact_takes_leaves_its_other_pads(self) -> None:
+    def test_a_cell_runs_m1_from_a_subcells_grown_pad(self) -> None:
+        # The block runs e on m1 from the subcell's pin, the pad that the
+        # subcell grew, to its right edge: one piece of m1, which the
+        # block's `finish` measures and passes.
+        layout = _script_on_both("cut_exported_m1", scripts.cut_untaken)
+        for name in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=name):
+                pdk = pdk_testing.load(name)
+                drawn = layout.drawn(Stated(), pdk)
+                metal = [
+                    s.rect
+                    for s in drawn.cell.shapes
+                    if s.layer == "m1" and s.net == "e"
+                ]
+                self.assertGreaterEqual(
+                    _union_area(metal), Tech(pdk).area("m1"), metal
+                )
+
+    def test_a_cell_lands_no_via_on_a_subcells_other_pad_of_a_taken_net(
+        self,
+    ) -> None:
         # The subcell takes one of d's contacts and exports the other at its
         # contact alone: d is taken in the row, so the other pad keeps its one
         # contact's metal, and the block, which would join it on m4, lands no
-        # via on its window: refused, grown pad or not.
+        # via on its window: refused.
         layout = _script_on_both("cut_shared", scripts.cut_shared)
         for name in ("gf180mcuD", "sky130A"):
             with self.subTest(pdk=name):
@@ -683,6 +715,29 @@ class UntakenScriptTest(unittest.TestCase):
                     layout.drawn(Stated(), pdk_testing.load(name))
                 self.assertIn("core.half.d", str(raised.exception))
                 self.assertIn("is taller than the window", str(raised.exception))
+
+    def test_a_cell_runs_m1_from_a_subcells_other_pad_of_a_taken_net(
+        self,
+    ) -> None:
+        # The same pad, of one contact's metal, which the block runs on m1
+        # to a via up to m3 and on to the other drain's column: the block's
+        # m1 and the pad are one piece, which holds m1's least area, and the
+        # block's `finish` passes it.
+        layout = _script_on_both("cut_shared_m1", scripts.cut_shared)
+        for name in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=name):
+                pdk = pdk_testing.load(name)
+                drawn = layout.drawn(Stated(), pdk)
+                least = Tech(pdk).area("m1")
+                metal = [
+                    s.rect
+                    for s in drawn.cell.shapes
+                    if s.layer == "m1" and s.net == "d"
+                ]
+                self.assertTrue(metal)
+                for piece in regions(metal):
+                    rects = [metal[k] for k in piece]
+                    self.assertGreaterEqual(_union_area(rects), least, rects)
 
     def test_a_scripts_refusal_says_how_a_script_takes_the_contact(self) -> None:
         # m1's least area raised past what d's region holds on gf180mcuD.
