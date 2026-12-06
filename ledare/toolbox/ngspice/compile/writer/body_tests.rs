@@ -228,8 +228,20 @@ fn what_ngspice_would_read_otherwise_is_refused() {
             device("X1", "nfet", &["a", "b"], &[]),
             resistor("R1", ["a", "x1.d"], "1"),
         ]),
-        "top_extracted: the net x1.d is named as a net inside X1, which ngspice would join it to"
+        "top_extracted: the net x1.d is named as a net inside X1, which ngspice would join it to; \
+         rename the net"
     );
+    // A net of the instance's name alone is no net inside it, which
+    // ledare/sim/cards_ngspice_test.py holds to ngspice.
+    let apart = vec![
+        device("X1", "nfet", &["a", "b"], &[]),
+        resistor("R1", ["a", "x1"], "1"),
+    ];
+    let cards = Cards {
+        cards: apart,
+        ..Default::default()
+    };
+    assert!(body(&module(cards.clone()), &cards, &vocabulary()).is_ok());
     assert_eq!(
         refused(vec![
             resistor("R1", ["a", "b"], "1"),

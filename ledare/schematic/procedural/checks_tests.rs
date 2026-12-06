@@ -92,3 +92,30 @@ fn two_failures_at_one_place_keep_the_pins_order() {
     assert!(lines[0].contains("the net `zz`"), "{lines:?}");
     assert!(lines[1].contains("the net `yy`"), "{lines:?}");
 }
+
+#[test]
+fn a_net_that_begins_with_an_extracted_devices_name_fails_where_it_is_first_stated() {
+    // A NAND's series node `x2`, and a port `X1`; `mx` and `xx1` pass.
+    let script = "ports([inp(\"a\"), inp(\"X1\"), inp(\"xx1\"), out(\"y\"), ground(\"vss\")])\n\
+                  nmos(\"MN1\", \"core\", d = \"y\", g = \"a\", s = \"x2\", b = \"vss\", w = 1000, l = 280)\n\
+                  nmos(\"MN2\", \"core\", d = \"x2\", g = \"X1\", s = \"mx\", b = \"vss\", w = 1000, l = 280)\n\
+                  nmos(\"MN3\", \"core\", d = \"mx\", g = \"xx1\", s = \"vss\", b = \"vss\", w = 1000, l = 280)\n";
+    let lines: Vec<String> = outcome(script)
+        .lines()
+        .filter(|line| line.starts_with("test.schi.star"))
+        .map(String::from)
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            "test.schi.star:1:18: the port `X1` begins with `X1`, a name that the extraction \
+             gives a device (X0, X1, ...): ngspice would read the net's extracted nodes \
+             (`X1.t0`, ...) as nodes inside that device; rename it",
+            "test.schi.star:2:1: the net `x2`, on `s` of `MN1`, begins with `x2`, a name that \
+             the extraction gives a device (X0, X1, ...): ngspice would read the net's \
+             extracted nodes (`x2.t0`, ...) as nodes inside that device; rename it",
+        ],
+        "{}",
+        outcome(script)
+    );
+}

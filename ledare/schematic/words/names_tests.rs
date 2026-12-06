@@ -42,3 +42,22 @@ fn a_name_of_another_form_is_refused_in_the_hosts_words() {
         )
     );
 }
+
+#[test]
+fn a_net_that_begins_with_an_extracted_devices_name_is_refused() {
+    for net in ["x2", "X0", "x10", "X1.y", "x2.t0.n1"] {
+        assert!(extracted_device_name(net).is_some(), "{net}");
+    }
+    for net in [
+        "x", "xa", "x2a", "xx1", "XX1.mid", "mx", "a.x2", "x_2", "y2",
+    ] {
+        assert!(extracted_device_name(net).is_none(), "{net}");
+    }
+    assert_eq!(
+        extracted_device_name("X1.y").as_deref(),
+        Some(
+            "begins with `X1`, a name that the extraction gives a device (X0, X1, ...): ngspice \
+             would read the net's extracted nodes (`X1.y.t0`, ...) as nodes inside that device"
+        )
+    );
+}

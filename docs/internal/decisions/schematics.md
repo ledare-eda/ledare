@@ -714,6 +714,33 @@ lower case alone (a net of a pin left open is named by its part, `X1.outn`,
 whose name is capitalised); the netlister's check alone (it finds the mistake
 late and nowhere in the script).
 
+**A manufacturable module's net doesn't begin with a name that the extraction
+gives a device.** Magic's extraction names a block's devices `X0`, `X1`, ...,
+and the nodes of a net's resistor network `<net>.t0`, `<net>.n1`, ...
+(signoff.md, "A net that wire resistance splits has a node with its name"), so a
+block's net `x2`, or `X1.y`, has extracted nodes whose first name is a device's,
+which ngspice reads as nodes inside that device; the grammar of Magic's netlist
+refuses them (netlists_and_simulation.md, "Netlists"), but only when a
+post-layout spec reads the extraction, after layout, DRC and LVS have passed, as
+a downstream flip-flop's series node `x2` found. So a net whose first name,
+before its first `.`, is `x` or `X` and digits alone is refused where it is
+written: a script's host at a port's word or the net's first pin, a drawing at
+its port, label or wire, and validation in every manufacturable module, naming
+the module (`schematic_words::extracted_device_name`, validate.rs's and
+validate.py's `extracted_device_name`). A testbench's nets aren't extracted, and
+are its own. A part may still be named `X1`; a net named after its pin,
+`X1.outn`, may not. The name alone, `x2` beside `X2`, is a node of its own in
+ngspice (ledare/sim/cards_ngspice_test.py), which the extracted netlist's
+grammar and the deck compiler take; it is refused here because the extraction
+splits the nets between devices into networks of dotted nodes. *Rejected:*
+renaming the extraction's devices (any X card's name is spelled as some net's
+could be, so a renaming would have to avoid each block's nets, and device names
+reach the extraction's device records, the symmetry test and goldens); refusing
+`x` and digits as the net's whole name alone (`X1.y` collides alike); the
+extracted netlist's check alone (it finds the mistake after layout and in no
+schematic); refusing only what joins a node inside the device's subcircuit (it
+needs each PDK cell's inner nodes, which the grammar doesn't read).
+
 **A block's parameters contain the parameters of the blocks inside it, which the
 build fills in from their targets.** A parameter message has fields of the inner
 blocks' parameter types (a buffer's `first` and `second` are

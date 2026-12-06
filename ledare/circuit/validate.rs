@@ -108,6 +108,20 @@ fn case_clashes<'n>(names: impl IntoIterator<Item = &'n str>) -> Vec<(&'n str, &
     clashes
 }
 
+/// `net`'s first name, before its first `.`, where it is one that Magic's
+/// extraction gives a device, `X` and digits, in any case, as `x2` and
+/// `X1.y` begin: `_extracted_device_name`. The extraction names a net's
+/// nodes `<net>.t0`, `<net>.n1`, which ngspice reads as nodes inside the
+/// device of that name (decisions/schematics.md, "A manufacturable module's
+/// net doesn't begin with a name that the extraction gives a device").
+pub fn extracted_device_name(net: &str) -> Option<&str> {
+    let first = net.split('.').next().unwrap_or_default();
+    let mut chars = first.chars();
+    let x = chars.next().is_some_and(|c| c.eq_ignore_ascii_case(&'x'));
+    let digits = chars.as_str();
+    (x && !digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit())).then_some(first)
+}
+
 /// A problem of each of `values`, a device's sizes by their fields, that
 /// isn't positive: `_check_geometry`.
 fn check_geometry(place: &str, values: &[(&str, i64)], problems: &mut Vec<String>) {
@@ -861,6 +875,21 @@ fn check_netlist(
     for port in &module.ports {
         if !nets.contains(port.name.as_str()) {
             problems.push(format!("{name}: port {} has no net", quoted(&port.name)));
+        }
+    }
+    if module.kind == module::Kind::MANUFACTURABLE {
+        let mut seen: HashSet<&str> = HashSet::new();
+        for net in &netlist.nets {
+            if let Some(first) = extracted_device_name(net)
+                && seen.insert(net)
+            {
+                problems.push(format!(
+                    "{name}: net {} begins with {first}, a name that the extraction gives a \
+                     device (X0, X1, ...): ngspice would read the net's extracted nodes \
+                     ({net}.t0, ...) as nodes inside that device; rename it",
+                    quoted(net)
+                ));
+            }
         }
     }
 

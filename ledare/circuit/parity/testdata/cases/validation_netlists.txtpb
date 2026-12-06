@@ -6,9 +6,10 @@
 #
 # Validation's rules of a netlist: nets declared twice and net names
 # that aren't (with dots and brackets, and a final newline, which are), nets
-# that differ only in case, a port without a net; elements defined twice, an
-# instance and a device among them, names that aren't, and names that differ
-# only in case; an instance of no module, a manufacturable
+# that differ only in case, nets of a manufacturable module that begin with a
+# name that the extraction gives a device, a port without a net; elements
+# defined twice, an instance and a device among them, names that aren't, and
+# names that differ only in case; an instance of no module, a manufacturable
 # module's of a testbench, ports connected twice, left open and that the
 # module lacks, and nets undeclared; and devices of no kind, ideal in a
 # manufacturable module, on undeclared nets, and each kind's own checks,
@@ -35,6 +36,9 @@ modules {
     nets: "vss"
     nets: "a"
     nets: "b"
+    # A testbench's net may begin with a name that the extraction gives a
+    # device, as a testbench isn't extracted.
+    nets: "x3"
     # Each ideal value that isn't: a resistance, a capacitance, an inductance; a
     # NaN and a negative zero, which pass.
     devices {
@@ -206,6 +210,14 @@ modules {
     nets: "Vss"
     nets: "VSS"
     nets: "Vss"
+    # Names that begin with one that the extraction gives a device, X and
+    # digits, in any case, one of them twice, which is a problem once; and
+    # names that only resemble one.
+    nets: "x2"
+    nets: "X1.y"
+    nets: "x2"
+    nets: "xx1"
+    nets: "x2a"
     # An instance of no module, and of a testbench in a manufacturable module.
     instances {
       name: "Xgone"

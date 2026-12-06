@@ -48,6 +48,22 @@ def _duplicates(names: Iterable[str]) -> list[str]:
 _ASCII_LOWER = str.maketrans(string.ascii_uppercase, string.ascii_lowercase)
 
 
+def _extracted_device_name(net: str) -> str | None:
+    """`net`'s first name, before its first `.`, where it is one that
+    Magic's extraction gives a device, `X` and digits, in any case, as `x2`
+    and `X1.y` begin. The extraction names a net's nodes `<net>.t0`,
+    `<net>.n1`, which ngspice reads as nodes inside the device of that
+    name."""
+    first = net.split(".", 1)[0]
+    if (
+        first[:1] in ("x", "X")
+        and len(first) > 1
+        and all(c in string.digits for c in first[1:])
+    ):
+        return first
+    return None
+
+
 def _case_clashes(names: Iterable[str]) -> list[tuple[str, str]]:
     """Each of `names` that differs from an earlier one only in ASCII case,
     once, after the first of its spellings: SPICE reads the two as one."""
@@ -510,6 +526,16 @@ def _check_netlist(
     for port in module.ports:
         if port.name not in nets:
             problems.append(f"{name}: port {spelled(port.name)} has no net")
+    if module.kind == circuit_pb2.Module.MANUFACTURABLE:
+        for net in dict.fromkeys(netlist.nets):
+            first = _extracted_device_name(net)
+            if first is not None:
+                problems.append(
+                    f"{name}: net {spelled(net)} begins with {first}, a name that the "
+                    "extraction gives a device (X0, X1, ...): ngspice would read the "
+                    f"net's extracted nodes ({net}.t0, ...) as nodes inside that "
+                    "device; rename it"
+                )
 
     element_names = [i.name for i in netlist.instances] + [
         d.name for d in netlist.devices
