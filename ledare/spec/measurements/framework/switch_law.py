@@ -16,9 +16,9 @@ import random
 import re
 import tempfile
 from collections.abc import Iterator, Sequence
-from itertools import product
 from dataclasses import dataclass, field
 from decimal import Context, Decimal, localcontext
+from itertools import product
 from pathlib import Path
 
 import numpy as np

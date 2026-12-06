@@ -5,9 +5,9 @@ SPDX-License-Identifier: Apache-2.0
 
 # Proposal: a switch and the controlled sources among a fixture's elements
 
-Status: proposed on 2026-12-05. Steps 1 to 3, the circuit, the netlister and
-the format, are built; step 4 is not. Step 2's accuracy and its measurements are
-in [the ngspice decisions](../../ledare/toolbox/ngspice/docs/decisions.md), "A
+Status: proposed on 2026-12-05. Steps 1 to 3, the circuit, the netlister and the
+format, are built; step 4 is not. Step 2's accuracy and its measurements are in
+[the ngspice decisions](../../ledare/toolbox/ngspice/docs/decisions.md), "A
 switch is a behavioural current source of its law, ...". The figures are of main
 `0316c0c9a`, from decks run by hand on the pinned ngspice
 ([What was measured](#what-was-measured)).

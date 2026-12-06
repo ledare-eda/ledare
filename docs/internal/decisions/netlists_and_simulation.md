@@ -297,10 +297,11 @@ of |v(cp)|, |v(cn)| and |threshold|, and v(a, b) by four of the greater of
 of the threshold's magnitude, where a last place of the control moves the
 current by more than an operating point's tolerance, so that Newton's iteration
 may not settle; outside them it refuses a switch by the validators' own check,
-as it validates no circuit else. The switch is no independent source, so a simulation's drive of one is refused
-as a drive of a `vcvs` is; it is never a path of the floating-gate check, which
-reads manufacturable modules alone; a metered copy of an activity's testbench
-copies it as it is; and it has no mismatch, as no ideal element has.
+as it validates no circuit else. The switch is no independent source, so a
+simulation's drive of one is refused as a drive of a `vcvs` is; it is never a
+path of the floating-gate check, which reads manufacturable modules alone; a
+metered copy of an activity's testbench copies it as it is; and it has no
+mismatch, as no ideal element has.
 
 *Rejected:* ngspice's own `S` switch (one in a deck turns the DC KLU refinement
 off for the whole deck, and it found no operating point in any of the 70

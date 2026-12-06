@@ -377,9 +377,11 @@ _SWITCH_NGSPICE_TEST_DEPS = [
 
 # A switch on the pinned ngspice as the deck compiler writes it: a resistor
 # in an AC analysis, noiseless, and the law's current and transconductance
-# within the stated accuracy, of the corners of its values' bounds, of a
-# and b at a level, and of 2,000 cases drawn with a fixed seed, 10,775
-# cases in decks of 1,000 (switch_ngspice_test.py).
+# within the stated accuracy, of v(a, b)'s sign and between off's and on's,
+# of the corners of its values' bounds, of narrow bands at a high common
+# mode, of a and b at a level, and of the 1,463 of 2,000 cases drawn with a
+# fixed seed that a deck takes, 9,814 cases in decks of 1,000
+# (switch_ngspice_test.py).
 py_test(
     name = "switch_ngspice_test",
     # 22 s alone and 41 s in a full `bazel test //...`, beside another
@@ -392,8 +394,8 @@ py_test(
     deps = _SWITCH_NGSPICE_TEST_DEPS,
 )
 
-# The regression's sweep: every corner and 60,000 drawn cases of two seeds,
-# 76,875 cases, by hand.
+# The regression's sweep: every corner and the 43,175 of 60,000 drawn cases
+# of two seeds that a deck takes, 58,576 cases, by hand.
 py_test(
     name = "switch_ngspice_sweep_test",
     # 163 s and 175 s alone; four times that is past medium's 300 s and

@@ -26,8 +26,10 @@ it, a behavioural current source (ledare/toolbox/ngspice/docs/decisions.md,
   them; of a and b at a level; and of cases drawn within the bounds with a
   fixed seed. None of them is refused where the deck is compiled.
 
-With SWITCH_LAW_SWEEP=1 (the manual `switch_ngspice_sweep_test`) the
-regression takes every corner and 60,000 drawn cases."""
+Every case is one that an ngspice deck takes, of a band at least 1e-7 of its
+threshold's magnitude. With SWITCH_LAW_SWEEP=1 (the manual
+`switch_ngspice_sweep_test`) the regression takes every corner and those of
+60,000 drawn cases."""
 
 from __future__ import annotations
 
@@ -350,9 +352,7 @@ class RegressionTest(unittest.TestCase):
         self.assertTrue({-1e6, -8e5, 3.3, 8e5, 1e6} <= levels, levels)
         for h in held:
             current, card = h.reading.current, h.reading.card
-            self.assertLessEqual(
-                abs(current - card), _OWN * abs(card), _described(h)
-            )
+            self.assertLessEqual(abs(current - card), _OWN * abs(card), _described(h))
 
 
 def _off_band(case: Case) -> bool:
