@@ -20,6 +20,10 @@ made of raw plots that the test writes:
   series of both forms, as the call's error; what the filesystem fails to
   give, a FIFO in a plot's place among it, as the program's failure, which
   the program keeps whatever the type did with the error that it was given;
+- that two results are equal where the messages that hold their values
+  would be, whichever form each is in, bit for bit as protobuf compares
+  them, and that two that name one plot of equal directories alike are so
+  without reading it;
 - that a plot is opened at the first read of a value alone, once for each
   result that names it, and a bound on what reading one vector allocates;
 - that a result that holds its values reads its sweep's length as it is.
@@ -432,26 +436,204 @@ class ReferencedParityTest(unittest.TestCase):
         ]
         self.assertNotEqual(shadowed.v("out").tobytes(), want.v("out").tobytes())
 
-    def test_equality_is_of_the_message_and_the_directories(self) -> None:
-        """Two results that name one plot are equal where they find it in
-        the same directories, however they map it, and a result that names
-        it is never equal to one that holds its values."""
+
+# Values of one bit pattern each, whose pairs protobuf compares bit for bit:
+# zeros of either sign, a quiet NaN and one with a payload, and two
+# neighbouring doubles.
+_BITS = (
+    0.0,
+    -0.0,
+    *struct.unpack(
+        "<2d", struct.pack("<2Q", 0x7FF8_0000_0000_0000, 0x7FF8_0000_0000_0123)
+    ),
+    1.0,
+    float(np.nextafter(1.0, 2.0)),
+)
+
+
+def _held(values: Sequence[float]) -> protocol_pb2.AnalysisResult:
+    """An operating point's result of `v(in)`'s `values`, holding them."""
+    return protocol_pb2.AnalysisResult(
+        sweep=protocol_pb2.Series(real=[0.0, 1e-9][: len(values)]),
+        voltages=[
+            protocol_pb2.Named(name="in", values=protocol_pb2.Series(real=values))
+        ],
+        ground="gnd",
+    )
+
+
+def _bits_session(results: _Results, digest: str) -> list[protocol_pb2.AnalysisResult]:
+    """A session `digest` of a plot of each of `_BITS`, `v(in)` that value
+    at two points, each named as its result names it."""
+    variables = (("time", "time"), ("v(in)", "voltage"))
+    results.session(
+        digest,
+        {
+            f"0_{index}.raw": _raw(
+                "Transient Analysis",
+                False,
+                variables,
+                np.array([[0.0, value], [1e-9, value]]),
+            )
+            for index, value in enumerate(_BITS)
+        },
+    )
+    return [
+        protocol_pb2.AnalysisResult(
+            sweep=protocol_pb2.Series(vector=0),
+            voltages=[
+                protocol_pb2.Named(name="in", values=protocol_pb2.Series(vector=1))
+            ],
+            ground="gnd",
+            plot=protocol_pb2.Plot(session=digest, file=f"0_{index}.arrow", points=2),
+        )
+        for index in range(len(_BITS))
+    ]
+
+
+class EqualityTest(unittest.TestCase):
+    """Two results are equal where the messages that hold their values
+    would be, whichever form each is in."""
+
+    def test_a_named_result_equals_the_values_that_it_names(self) -> None:
+        """Of a real plot that repeats names, a complex plot and a noise
+        analysis's, signed zeros and NaNs among their values, each result
+        that names its plot equals the one that holds its values, both ways,
+        read in place or of a copy; and two that name two files of the same
+        bytes are equal, as are `Results` of them."""
         results = _Results(self)
         inline, referenced = _inline_and_referenced(
-            results, "eq", (_real_raw(),), _ANALYSES[:1]
+            results,
+            "eq",
+            (_real_raw(), _complex_raw(), _noise_raw(), _real_raw()),
+            (*_ANALYSES, _ANALYSES[0]),
         )
-        (analysis,) = referenced.analyses
-        same = _plots.Plots([results.earlier, results.ordinary], [results.mismatch])
-        other = _plots.Plots([results.mismatch], [results.ordinary])
+        held = [Result(analysis) for analysis in inline.analyses]
+        for plots in (results.plots, results.copying):
+            named = [Result(analysis, plots=plots) for analysis in referenced.analyses]
+            for index, (one, other) in enumerate(zip(named, held, strict=True)):
+                self.assertEqual(one, other, str(index))
+                self.assertEqual(other, one, str(index))
+            # Two files of the same bytes.
+            self.assertEqual(referenced.analyses[0].plot.file, "0_0.arrow")
+            self.assertEqual(referenced.analyses[3].plot.file, "0_3.arrow")
+            self.assertEqual(named[0], named[3])
+            self.assertEqual(named[0], held[3])
+            self.assertNotEqual(named[0], named[1])
+            self.assertEqual(
+                Results(sessions=(tuple(named),)), Results(sessions=(tuple(held),))
+            )
+            self.assertEqual(
+                Results(sessions=((named[3],),)), Results(sessions=((named[0],),))
+            )
+
+    def test_results_of_other_values_or_of_another_shape_are_unequal(self) -> None:
+        """Two low-pass responses of other cut-offs differ in their values
+        alone, named or held; and a result that holds the very values that
+        another names differs from it where the messages would: a net
+        renamed, a current dropped, the nets reordered, a probe moved,
+        another ground, a noise spectrum given."""
+        results = _Results(self)
+        inline, referenced = _inline_and_referenced(
+            results,
+            "lp",
+            (_low_pass_raw(1e5), _low_pass_raw(1e6)),
+            (_ANALYSES[1], _ANALYSES[1]),
+        )
+        named = [Result(a, plots=results.plots) for a in referenced.analyses]
+        held = [Result(a) for a in inline.analyses]
+        self.assertNotEqual(named[0], named[1])
+        self.assertNotEqual(named[0], held[1])
+        self.assertNotEqual(held[1], named[0])
+        self.assertNotEqual(
+            Results(sessions=((named[0],),)), Results(sessions=((named[1],),))
+        )
+
+        def renamed(message: protocol_pb2.AnalysisResult) -> None:
+            message.voltages[0].name = "elsewhere"
+
+        def dropped(message: protocol_pb2.AnalysisResult) -> None:
+            del message.currents[0]
+
+        def reordered(message: protocol_pb2.AnalysisResult) -> None:
+            nets = list(message.voltages)
+            del message.voltages[:]
+            message.voltages.extend(reversed(nets))
+
+        def moved(message: protocol_pb2.AnalysisResult) -> None:
+            message.probes[0].inside[0] = "XOTHER"
+
+        def grounded(message: protocol_pb2.AnalysisResult) -> None:
+            message.ground = "vss"
+
+        def noisy(message: protocol_pb2.AnalysisResult) -> None:
+            message.output_noise.CopyFrom(message.sweep)
+
+        for change in (renamed, dropped, reordered, moved, grounded, noisy):
+            other = protocol_pb2.AnalysisResult()
+            other.CopyFrom(inline.analyses[0])
+            change(other)
+            self.assertNotEqual(held[0], Result(other), change.__name__)
+            self.assertNotEqual(named[0], Result(other), change.__name__)
+            self.assertNotEqual(Result(other), named[0], change.__name__)
+
+    def test_values_compare_bit_for_bit_as_protobuf_compares_them(self) -> None:
+        """Each pair of `_BITS`' values compares, of results that name their
+        plots and of results that hold them, in either order and mixed, as
+        protobuf compares the messages that hold them: here, bit for bit, so
+        that NaNs of the same bits are equal, of another payload not, and
+        zeros of other signs not."""
+        results = _Results(self)
+        named = [
+            Result(analysis, plots=results.plots)
+            for analysis in _bits_session(results, "bits")
+        ]
+        messages = [_held([value, value]) for value in _BITS]
+        held = [Result(message) for message in messages]
+        protobufs = {
+            (i, j): messages[i] == messages[j]
+            for i in range(len(_BITS))
+            for j in range(len(_BITS))
+        }
+        # What protobuf does, found rather than assumed: of the values'
+        # bits, so that a protobuf that compared otherwise fails this.
+        bits = [struct.pack("<d", value) for value in _BITS]
         self.assertEqual(
-            Result(analysis, plots=results.plots), Result(analysis, plots=same)
+            protobufs,
+            {(i, j): bits[i] == bits[j] for (i, j) in protobufs},
         )
-        self.assertNotEqual(
-            Result(analysis, plots=results.plots), Result(analysis, plots=other)
+        self.assertTrue(protobufs[2, 2], "a NaN equals one of its bits")
+        self.assertFalse(protobufs[0, 1], "zeros of other signs differ")
+        for (i, j), wanted in protobufs.items():
+            pair = f"{_BITS[i]!r} and {_BITS[j]!r}"
+            self.assertEqual(named[i] == named[j], wanted, pair)
+            self.assertEqual(named[i] == held[j], wanted, pair)
+            self.assertEqual(held[i] == named[j], wanted, pair)
+            self.assertEqual(held[i] == held[j], wanted, pair)
+
+    def test_one_plot_of_equal_directories_compares_unread(self) -> None:
+        """Two results that name one plot of equal directories, read in place
+        or of a copy, with alike messages, are equal though the plot isn't
+        there; one that names another vector of it, or holds values, is
+        compared by reading it, which raises what a read raises."""
+        results = _Results(self)
+        absent = protocol_pb2.AnalysisResult(
+            sweep=protocol_pb2.Series(vector=0),
+            voltages=[
+                protocol_pb2.Named(name="in", values=protocol_pb2.Series(vector=1))
+            ],
+            ground="gnd",
+            plot=protocol_pb2.Plot(session="absent", file="0_0.arrow", points=2),
         )
-        self.assertNotEqual(
-            Result(analysis, plots=results.plots), Result(inline.analyses[0])
-        )
+        result = Result(absent, plots=results.plots)
+        self.assertEqual(result, Result(absent, plots=results.copying))
+        other = protocol_pb2.AnalysisResult()
+        other.CopyFrom(absent)
+        other.voltages[0].values.vector = 0
+        with self.assertRaisesRegex(ValueError, "absent"):
+            _ = result == Result(other, plots=results.plots)
+        with self.assertRaisesRegex(ValueError, "absent"):
+            _ = result == Result(_held([1.0, 1.0]))
 
 
 class RefusalTest(unittest.TestCase):

@@ -1923,8 +1923,12 @@ results (`AnalysisResult` of `sweep`, `voltages`, `currents`, `probes`,
 `output_noise`, `input_noise` and required `ground`), which the runner decodes
 from each analysis's plot, its Arrow file in the session's result, given the
 fixture's nets, ground, voltage sources and the stage's planned probes
-(`spec_decode::results::simulation_result`), reading the vectors that it decodes
-alone, the plot named by the seed and index that the planned session names, and
+(`spec_decode::results::simulation_result_in`), the plot named by the seed and
+index that the planned session names: of an extraction's or an advance's,
+finding each vector's position in the plot and reading no value (`Form::Named`);
+of a show's, which the spec view's `figure_requests` writes, and of the
+in-process callers' (the framework's decode extension), reading the vectors that
+it decodes alone (`Form::Values`, `simulation_result`); and
 `measurement_type.Result` converts each requested series to a read-only NumPy
 array lazily on read (requiring `ground` with no fallback); the program checks
 the result as a bench's reading is checked: a message of the type's result type
@@ -1959,22 +1963,34 @@ values as bytes that `Result` makes the NumPy arrays of, a complex vector's
 `real + 1j * imag` as of values held, to the bit (`plots_test`); two results
 that name one plot each open it (*rejected:* a cache of opened plots for the
 program's run, which would keep a map of every plot that its calls read, many
-thousands of a pool's, until it exits). A result is equal to another by how it
-is given, its message and, of one that names a plot, its directories, not by its
-values. A request whose results hold their values needs no directories, and the
-two forms stay, as tests and standalone callers build results that hold their
-values by hand, and such a result's length is its sweep's as it is when read, as
-before. A request holds a plot's name rather than its values because a request
-of a type's calls is one protobuf, which can't pass 2 GiB, and a downstream
-block's long transients passed it after every simulation had run; and its
-values, copied, were a second copy of the plots in the disk cache, where a
-series of numbers that a program reads a part of is an Arrow IPC file, which a
-protobuf names ([decisions.md](../decisions.md#language-and-formats), "Protobuf
-for Ledare's own data formats."). A plot read through a map of its file in place
-is sound only while nothing modifies or truncates the file, and a name in a
-directory may be a link to a file elsewhere, as every input of a Bazel action is
-in its sandbox, so `_plots`' `Plots` reads each plot of a private copy of its
-file (`waveforms_read::private_copy`, which the runner's `SessionFiles::copying`
+thousands of a pool's, until it exits). A result is equal to another where the
+messages that hold their values would be, whichever form each is in, as two that
+hold their values are where their messages are: what the messages compare but
+the values, their ground, each series' presence and the names and order of their
+nets, sources and probes, then each series' values bit for bit, as protobuf
+(upb) compares doubles, NaNs of the same bits equal and zeros of other signs
+not, which `plots_test` holds to protobuf's own comparison
+(`measurement_type._equal`); two that name one plot of equal directories with
+alike messages are equal without a read, and otherwise a named result's values
+are read of its plot, which raises what a read raises. *Rejected:* equality by
+how a result is given, its message and its directories (a type that compares
+results, or `Results`, whose dataclass compares them, would pick another
+extraction or plan another stage once the runner named plots, where two
+analyses' plots hold the same values in two files). A request whose results hold
+their values needs no directories, and the two forms stay, as tests and
+standalone callers build results that hold their values by hand, and such a
+result's length is its sweep's as it is when read, as before. A request holds a
+plot's name rather than its values because a request of a type's calls is one
+protobuf, which can't pass 2 GiB, and a downstream block's long transients
+passed it after every simulation had run; and its values, copied, were a second
+copy of the plots in the disk cache, where a series of numbers that a program
+reads a part of is an Arrow IPC file, which a protobuf names
+([decisions.md](../decisions.md#language-and-formats), "Protobuf for Ledare's
+own data formats."). A plot read through a map of its file in place is sound
+only while nothing modifies or truncates the file, and a name in a directory may
+be a link to a file elsewhere, as every input of a Bazel action is in its
+sandbox, so `_plots`' `Plots` reads each plot of a private copy of its file
+(`waveforms_read::private_copy`, which the runner's `SessionFiles::copying`
 makes too) but where its caller says, by `in_place`, that no file reached
 through its directories, whatever links lead to it, is modified or truncated
 while it reads them, and maps it in place; `serve` alone says it, of the
@@ -5556,53 +5572,63 @@ the action's inputs, which no build changes while it runs, the promise on which
 the program maps its plots (program.py, `serve`), and the answering tool, which
 is in every answering action's key, forwards them unchanged
 (`//ledare/spec/runner:answer_forwarding_test` holds it of the built tool).
-Every message of the runner's whose size the data decides is written through
-buffa's `try_encode_to_vec`, so that one that would pass 2 GiB fails its action,
-naming it, a type's calls by the type, and its size, where `encode_to_vec`
-panicked (main.rs, `calls_bytes`, `encoded`). A request of a type's calls is one
-protobuf, which can't pass 2 GiB: a downstream block's long transients passed
-it, and the runner panicked after every simulation had run; and the values were
-a second copy of the plots in the disk cache, about 8.6 GiB of extraction
-requests and 1.6 GiB of advances' on one machine. The cost is the answers'
-caching: an extraction's or an advance's answering action is keyed on every
-stage's results' directories of the pool, so that a change to any session of the
-pool reruns every type's answer, one action deep, where a type's answers were
-keyed on its own results alone; an answer whose own sessions didn't change gives
-the same bytes, so that nothing after it reruns; and each answering action
-stages the directories in its sandbox, an empty file of calls too, which starts
-no program, and on remote workers each takes them as inputs, as the runner's
-action that wrote its calls does. At the change, on one machine, one CPU an
-action: the reports of the OTA's, the StrongARM's, the double tail's and the
-current DAC's checks on sky130A, before and after layout, each pool's
-`extracted.binpb` and every round's plans, plan requests, merged plans and
-request directories were the same bytes, of 23,062 files of the pools' those of
-38 extraction and advance calls alone not, and no solver, merge or deck compiler
-action ran; the eight pools' extraction requests went from 1,472,218,956 bytes
-to 3,847,020 and their advances' from 330,254,202 to 185,626, the double tail's
-`comparator_offset` extraction from 535,705,775 to 80,697; and, the median of
-three Bazel runs that the actions were made to execute, `LedareRunnerExtract` of
-the double tail on sky130A before layout went from 3.40 s and 1,058 MiB at its
-peak to 0.06 s and 9.0 MiB, and of the StrongARM from 0.55 s and 185 MiB to 0.04
-s and 6.8 MiB; `LedareRunnerAdvance` of the StrongARM's three rounds from 0.29 s
-to 0.48 s and 51 MiB to 160 MiB to 0.01 s and 6.5 MiB; `LedareMeasurementCalls`
-answering the double tail's `comparator_offset` extractions from 1.57 s and
-1,075 MiB to 0.63 s and 46 MiB, the StrongARM's `decision_threshold` extractions
-from 0.21 s and 89 MiB to 0.14 s and 43 MiB, and its three rounds' advances from
-0.28 s to 0.60 s and 89 MiB to 198 MiB to 0.19 s to 0.28 s and 44 MiB to 46 MiB;
-and an answering action's sandbox's set-up, about 3 ms before, to 36 ms of the
-double tail's `comparator_offset` extractions, whose eight results' directories
-hold 740 files of 573 MB, 17 ms of the StrongARM's `decision_threshold`
-extractions and about 20 ms of an empty file of calls. *Rejected:* a copy, for
-each type, of the vectors that its calls read, as an Arrow file beside its
-requests (each type's answers would stay keyed on its own sessions' values, but
-the waveforms would be written a second time, and the disk cache's size is the
-larger cost); the requests file streamed, a call written and read at a time (no
-message would pass 2 GiB, but the copy would stay, in the disk cache and in each
-action's time); each type given its own sessions' directories alone (a stage's
-results are one tree artifact, of which Bazel gives an action the whole); the
-program finding a plot by a path in its request (the request's bytes would
-depend on where the action ran: "A measurement type is a program of its own,
-...").
+Every file that the runner's command line writes of a message whose size the
+data decides, a type's calls and its compile inputs, a round's plan, the refused
+calls and the extractions, is encoded through buffa's `try_encode_to_vec`, so
+that one that would pass 2 GiB fails its action, naming it, a type's calls by
+the type, and its whole encoded size, where `encode_to_vec` panicked (main.rs,
+`calls_bytes`, `encoded`): buffa's own count, which is exact to 4 GiB and stops
+there, so that a larger message is said to be at least that, but a type's calls,
+whose requests and views' entries are counted apart past it, held to what buffa
+encodes (`//ledare/spec/runner:spec_runner_test`). What the runner encodes again
+of what it read, each solver request that `gather` names by its digest
+(rounds.rs) and the first round's calls of a pool's identity, keeps
+`encode_to_vec`: each was decoded of one message of a file, no larger than it. A
+request of a type's calls is one protobuf, which can't pass 2 GiB: a downstream
+block's long transients passed it, and the runner panicked after every
+simulation had run; and the values were a second copy of the plots in the disk
+cache, about 8.6 GiB of extraction requests and 1.6 GiB of advances' on one
+machine. The cost is the answers' caching: an extraction's answering action is
+keyed on every stage's results' directories of the pool, and an advance's on
+those of the stages before its round, so that a change to any of those sessions
+reruns every type's answers, where a type's answers were keyed on its own
+results alone; an answer whose own sessions didn't change gives the same bytes,
+so that the rerun stops there, one action deep, and an answer whose bytes
+changed reruns what reads it, its deck compilation or its pool's collection and
+reports, as any change to its results did; and each answering action stages the
+directories in its sandbox, an empty file of calls too, which starts no program,
+and on remote workers each takes them as inputs, as the runner's action that
+wrote its calls does. At the change, on one machine, one CPU an action: the
+reports of the OTA's, the StrongARM's, the double tail's and the current DAC's
+checks on sky130A, before and after layout, each pool's `extracted.binpb` and
+every round's plans, plan requests, merged plans and request directories were
+the same bytes, of 23,062 files of the pools' those of 38 extraction and advance
+calls alone not, and no solver, merge or deck compiler action ran; the eight
+pools' extraction requests went from 1,472,218,956 bytes to 3,847,020 and their
+advances' from 330,254,202 to 185,626, the double tail's `comparator_offset`
+extraction from 535,705,775 to 80,697; and, the median of three Bazel runs that
+the actions were made to execute, `LedareRunnerExtract` of the double tail on
+sky130A before layout went from 3.40 s and 1,058 MiB at its peak to 0.06 s and
+9.0 MiB, and of the StrongARM from 0.55 s and 185 MiB to 0.04 s and 6.8 MiB;
+`LedareRunnerAdvance` of the StrongARM's three rounds from 0.29 s to 0.48 s and
+51 MiB to 160 MiB to 0.01 s and 6.5 MiB; `LedareMeasurementCalls` answering the
+double tail's `comparator_offset` extractions from 1.57 s and 1,075 MiB to 0.63
+s and 46 MiB, the StrongARM's `decision_threshold` extractions from 0.21 s and
+89 MiB to 0.14 s and 43 MiB, and its three rounds' advances from 0.28 s to 0.60
+s and 89 MiB to 198 MiB to 0.19 s to 0.28 s and 44 MiB to 46 MiB; and an
+answering action's sandbox's set-up, about 3 ms before, to 36 ms of the double
+tail's `comparator_offset` extractions, whose eight results' directories hold
+740 files of 573 MB, 17 ms of the StrongARM's `decision_threshold` extractions
+and about 20 ms of an empty file of calls. *Rejected:* a copy, for each type, of
+the vectors that its calls read, as an Arrow file beside its requests (each
+type's answers would stay keyed on its own sessions' values, but the waveforms
+would be written a second time, and the disk cache's size is the larger cost);
+the requests file streamed, a call written and read at a time (no message would
+pass 2 GiB, but the copy would stay, in the disk cache and in each action's
+time); each type given its own sessions' directories alone (a stage's results
+are one tree artifact, of which Bazel gives an action the whole); the program
+finding a plot by a path in its request (the request's bytes would depend on
+where the action ran: "A measurement type is a program of its own, ...").
 
 **Deck compilation stays in its own per-type action (`LedareMeasurementCompile`)
 rather than folding into `spec_runner gather`.** On one machine, single-CPU,

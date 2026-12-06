@@ -353,10 +353,13 @@ program reads the vectors that its type asks for from the pool's results'
 directories, which its action takes as inputs
 ([measurement_types.md](measurement_types.md#the-program)). So no request copies
 a waveform, and a type's requests stay small however long a block's transients.
-The cost is in caching: a type's extraction is keyed on every session of its
-pool, so a change to any session reruns each type's extraction, which gives the
-same responses where its own sessions didn't change, so that nothing after it,
-no report or table, runs again.
+The cost is in caching: a type's extraction, and its answer to a search's
+advances, is keyed on every session of its pool that its round reads, so a
+change to any of those sessions reruns each type's extraction and advances. A
+type whose own sessions didn't change gives the same responses, so that what
+follows its answers, its deck compilations, simulations, reports and tables,
+isn't run again on its account; a type whose responses changed reruns what reads
+them, as any change to its results does.
 
 Each block/PDK has one schematic check and, with a layout, one post-layout
 check. A check runs as a build action per shard, `<check>_report`, which holds

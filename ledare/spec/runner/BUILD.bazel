@@ -226,6 +226,16 @@ rust_binary(
     ],
 )
 
+# The runner's command line's own tests: a type's calls counted as they
+# encode, and the words of a message too large for protobuf. Milliseconds.
+rust_test(
+    name = "spec_runner_test",
+    size = "small",
+    args = ["--test-threads=1"],
+    crate = ":spec_runner",
+    edition = RUST_EDITION,
+)
+
 # A runner pool's action that answers a type's calls or compiles its plans,
 # without starting the child program where its trigger file (`--requests` or
 # `--plans`) is empty. Of std alone, as it is in each such action's key.

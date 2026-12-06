@@ -168,9 +168,11 @@ and a LoopGain one in unity feedback, whose response T it makes the loop gain T
   that holds them ([The program](#the-program)), and reads a vector only when
   the type first asks for it. Its length, its `repr` and its ground's zeros are
   the points that the result states, which open no file. Two `Result`s are equal
-  by how they are given, not by their values: one that names a plot never equals
-  one that holds the same values, nor one that names another file of the same
-  values.
+  where their values, ground, nets, sources, probes and noise spectra are,
+  whichever form each is in, the values compared bit for bit as protobuf
+  compares two messages that hold them: NaNs of the same bits are equal, and
+  `0.0` and `-0.0` are not. Comparing a `Result` that names its plot with one
+  that doesn't name the same plot reads its values.
 
 ## Ledare's library
 
