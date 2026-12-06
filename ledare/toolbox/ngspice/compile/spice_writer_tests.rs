@@ -30,7 +30,7 @@ use crate::spice_writer::{
     finger_lines, kept, length, micrometers, module_lines, mosfet_line, parsed,
     round_half_to_even_i128, round_half_to_even_u128, shift_external_spice, source_drain,
     source_value, spice_name, split_threshold, subcircuits, subckt_names, switch_band,
-    switch_cards, switch_control, switch_least_width,
+    switch_bands, switch_cards, switch_control, switch_least_width,
 };
 use crate::stress::{Mosfets, Stressed};
 
@@ -1956,7 +1956,9 @@ fn a_switchs_band_holds_four_last_places_of_its_control_within_the_decks_toleran
         (1e-6, 1e15, 3.3, 1e-9),
         (1e3, 1e12, -13.123567987675, 1e-6),
         (0.017315011620630892, 4501408.558850699, 3.3, 1e-9),
-        (1e3, 2e3, 1e6, 1e-3),
+        // A factor of 2 needs a band within the circuit's bounds, at least
+        // 1e-9 of its threshold, under a gradient alone.
+        (1e3, 2e3, 1e6, 1e-9),
     ] {
         let places = 6.0 * (off / on).ln() * f64::EPSILON;
         let least = places * f64::abs(threshold) / (reltol - places / 2.0);
@@ -2004,4 +2006,57 @@ fn a_switchs_band_holds_four_last_places_of_its_control_within_the_decks_toleran
         )
     );
     assert!((least / 8.5188e-5 - 1.0).abs() < 1e-4, "{least}");
+}
+
+#[test]
+fn a_switch_outside_its_bounds_is_refused_for_its_values_not_its_band() {
+    // An on resistance of 0 makes the least width NaN, which no band is
+    // narrower than: the refusal names the resistance, not the band.
+    let zero_on = Switch {
+        on: 0.0,
+        off: 1e12,
+        threshold: 1.65,
+        width: 0.1,
+        ..Default::default()
+    };
+    let refusal = switch_band("bench", "S1", &zero_on, 1e-6).unwrap_err();
+    assert_eq!(
+        refusal,
+        "bench: switch 'S1': on resistance must be from 1e-6 ohm to 1e15 ohm, got 0.0"
+    );
+    assert!(
+        !refusal.contains("NaN") && !refusal.contains("narrower"),
+        "{refusal}"
+    );
+    // A value that isn't finite is refused alike, each problem named.
+    let infinite = Switch {
+        on: 1e3,
+        off: f64::INFINITY,
+        threshold: f64::NAN,
+        width: 0.1,
+        ..Default::default()
+    };
+    let refusal = switch_band("bench", "S1", &infinite, 1e-6).unwrap_err();
+    assert!(
+        refusal.contains("off resistance must be finite") && refusal.contains("threshold must be"),
+        "{refusal}"
+    );
+    // A deck's check of its package refuses the same.
+    let package = Package {
+        top: "bench".into(),
+        modules: vec![Module {
+            name: "bench".into(),
+            kind: EnumValue::Known(module::Kind::TESTBENCH),
+            body: Some(module::Body::Netlist(Box::new(Netlist {
+                devices: vec![dev("S1", device::Kind::Switch(Box::new(zero_on)))],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    assert_eq!(
+        switch_bands(&package, 1e-6).unwrap_err(),
+        "bench: switch 'S1': on resistance must be from 1e-6 ohm to 1e15 ohm, got 0.0"
+    );
 }

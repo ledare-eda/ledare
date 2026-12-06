@@ -43,10 +43,14 @@ from decimal import Context, Decimal, localcontext
 import numpy as np
 
 from ledare.circuit import circuit_pb2
+from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import testing as pdk_testing
+from ledare.pdk.pdk import Pdk
 from ledare.schematic import parts
+from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ledare.sim import raw_testing
+from ledare.sim.gradient import Place, Places
 from ledare.spec.conditions import Condition
 from ledare.spec.measurements.framework import measured, switch_law
 from ledare.spec.measurements.framework.protocol import fixture_proto
@@ -311,11 +315,33 @@ class RegressionTest(unittest.TestCase):
             )
 
 
+@schematic_script(name="inverter")
+def _inverter(p: NoParameters, pdk: Pdk) -> str:
+    """A gf180mcuD inverter of the core devices' least sizes, its pmos
+    twice its nmos's width."""
+    del p
+    core = pdk.device_class("core")
+    nw, length = 2 * core.min_width_nm, core.min_length_nm
+    return f"""
+        ports([inp("a"), out("y"), supply("vdd"), ground("vss")])
+        pmos("MP", "core", d = "y", g = "a", s = "vdd", b = "vdd", w = {2 * nw}, l = {length})
+        nmos("MN", "core", d = "y", g = "a", s = "vss", b = "vss", w = {nw}, l = {length})
+    """
+
+
+def _placed_inverter() -> Block:
+    """The review's inverter beside its switches, its fingers 10 nm either
+    side of its cell's centre, so that the gradient shifts them."""
+    places = (Place("MN", "nmos", 10.0, 0), Place("MP", "pmos", -10.0, 0))
+    return replace(_inverter(NoParameters(), _GF), places=Places(lambda: places))
+
+
 # A review's eight switches, of a deck that a gradient's tolerance left with
 # no operating point, its 896th, 910th, 914th, 960th, 961st, 976th, 977th and
-# 985th cases: its 960th's band, 0.39 uV at 3.3 V, moved its current by more
-# than 1e-9 of it with a last place of its control, so that Newton's
-# iteration ran to its limit, its node moving by 4.4e-16 V.
+# 985th cases, beside a gf180mcuD inverter (`_placed_inverter`): its 960th's
+# band, 0.39 uV at 3.3 V, moved its current by more than 1e-9 of it with a
+# last place of its control, so that Newton's iteration ran to its limit, its
+# node moving by 4.4e-16 V.
 _GRADIENT_REVIEWED = (
     Case(
         Values(
@@ -423,13 +449,15 @@ class ToleranceTest(unittest.TestCase):
     point of a deck is solved to (spice_writer.rs, `switch_least_width`)."""
 
     def test_the_review_of_a_gradients_deck(self) -> None:
-        """At an operating point's tolerance, 1e-6, each of the review's
-        switches is taken and is the law's. At a gradient's, 1e-9, the
-        first whose band four last places of its control move past it is
-        refused, named with the band that it needs, and so is the review's
-        S960 alone widened; each widened to the least that 1e-9 takes, S960
+        """The review's deck, its eight switches beside its inverter. At an
+        operating point's tolerance, 1e-6, each switch is taken and is the
+        law's. At a gradient's, 1e-9, the first whose band four last places
+        of its control move past it is refused, named with the band that it
+        needs, and so is the review's S960 alone widened; four are narrower
+        than 1e-9 takes, and each widened to the least that it takes, S960
         among them, the deck solves and every switch is the law's."""
-        _hold(self, switch_law.simulated(_GRADIENT_REVIEWED))
+        inverter = _placed_inverter()
+        _hold(self, switch_law.simulated(_GRADIENT_REVIEWED, inverter=inverter))
         least = switch_law.least_width(_GRADIENT_REVIEWED[1].values, 1e-9)
         with self.assertRaisesRegex(
             ProtocolError,
@@ -438,11 +466,11 @@ class ToleranceTest(unittest.TestCase):
                 f"the {least!r} V that an operating point solved to reltol 1e-09 needs"
             ),
         ):
-            switch_law.simulated(_GRADIENT_REVIEWED, gradient=True)
+            switch_law.simulated(_GRADIENT_REVIEWED, gradient=True, inverter=inverter)
         s960_alone = list(_GRADIENT_REVIEWED)
         s960_alone[3] = _widened(s960_alone[3], 1e-9)
         with self.assertRaisesRegex(ProtocolError, "switch 'S1'"):
-            switch_law.simulated(s960_alone, gradient=True)
+            switch_law.simulated(s960_alone, gradient=True, inverter=inverter)
         widened = [_widened(case, 1e-9) for case in _GRADIENT_REVIEWED]
         self.assertEqual(
             [
@@ -451,7 +479,7 @@ class ToleranceTest(unittest.TestCase):
             ],
             [False, True, True, True, True, False, False, False],
         )
-        _hold(self, switch_law.simulated(widened, gradient=True))
+        _hold(self, switch_law.simulated(widened, gradient=True, inverter=inverter))
 
     def test_each_tolerance_takes_its_least_band_and_refuses_a_narrower_one(
         self,

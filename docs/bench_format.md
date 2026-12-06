@@ -421,7 +421,9 @@ follower = fixture(
   `on` and `off` are in ohm, `threshold` and `width` in V; each of the four is
   written, as none has a default, and a value outside the circuit's bounds is
   refused where the fixture's testbench is built. Its control is a net of the
-  fixture, which a source, a driver or the block under test drives:
+  fixture, never a waveform of the element's own: a `vsource` of the fixture
+  pulses it, a type drives that source, or an output of the block under test, or
+  of its driver, controls it.
 
   ```python
   "SW": switch(
@@ -432,6 +434,28 @@ follower = fixture(
       at = (10, 26),
   ),
   ```
+
+  What it is in each analysis:
+
+  - **At DC and in a transient** it is that law of its control at that instant.
+    It has no state, so no hysteresis, and no charge, so it injects none and its
+    control has no feedthrough. At an operating point it is in the state that
+    its control's value there gives, so a transient that opens it starts from
+    that state: where its control's source holds it on at the start, from the
+    tracking state.
+  - **In an AC analysis** it is its linearisation at the operating point: from
+    `a` to `b` the conductance that its control's value there gives, and a
+    transconductance from its control, `v(a, b)` times the conductance's slope,
+    which is 0 outside the band and where no voltage is across the switch. So a
+    switch held on is a resistor of `on`, and one held off a resistor of `off`.
+  - **In a noise analysis** it is noiseless: a fixture that wants its on
+    resistance's noise puts a `resistor` in series and gives the switch a small
+    `on`.
+  - **In a Monte Carlo run** it has no mismatch, as an ideal element has none.
+
+  So it is the neighbour without its charge and its noise: a block's bench that
+  uses one measures the block's own share, and the real neighbour's is measured
+  in the parent that places both.
 
   In ngspice its current is the law's within 1e-8 of it and what the law moves
   by where `v(cp, cn)` moves by four last places of the greatest of `|v(cp)|`,
@@ -447,9 +471,6 @@ follower = fixture(
   kohm and 1e12 ohm at 1.65 V needs 46 nV, and 46 µV under a gradient; a
   narrower band is refused where its deck is compiled, naming the switch and the
   band that it needs.
-
-  The switch is noiseless: a fixture that wants its on resistance's noise puts a
-  `resistor` in series and gives the switch a small `on`.
 
 - `vcvs(gain)` and `vccs(transconductance)` are the linear controlled sources,
   pins `p` and `n`, their output, and `cp` and `cn`, their control: a `vcvs`
@@ -482,33 +503,71 @@ follower = fixture(
 #### What a fixture doesn't model
 
 A fixture has no behavioural element, whose value is an expression of its nets'
-voltages or of time. Only the block under test, a `driver(...)`'s gates and a
-`switch` change their conductance with a voltage, only the controlled sources
-follow a net's voltage linearly, and only an independent source follows a
-waveform ([below](#a-sources-waveform)). Where a fixture doesn't draw a
-neighbour of the block that switches or decides, as a sampling switch that
-opens, or a comparator and a DAC around a logic block, two forms stand in for
-one, each with limits:
+voltages or of time, as ngspice's `B` source is. Only the block under test, a
+`driver(...)`'s gates and a `switch` change their conductance with a voltage,
+only `vcvs` and `vccs` follow a net's voltage, linearly, and only an independent
+source follows a waveform ([below](#a-sources-waveform)). So a neighbour of the
+block that is no switch, linear source or waveform, nor drawn of them, as a
+comparator with hysteresis or a latch that holds its decision, isn't modelled:
+the real neighbour is in the parent block that places both, whose bench measures
+them together.
 
-- **A node that is driven, then left to itself:** a resistor whose value is a
-  parameter of its fixture, measured once at the switch's on resistance and once
-  at a large resistance, `testbench(sampled, resistance = q("1 kohm"))` and
-  `testbench(sampled, resistance = q("100e6 ohm"))`. The large resistor is no
-  open circuit. It gives the node a path at DC, and in the transient it still
-  carries a current. Where a source holds the resistor's other end and nothing
-  else at the node carries a current, the node moves toward that end with the
-  time constant of the resistor and the node's capacitance: 100 megohm and 2 pF
-  bring back 0.5 % of a difference in a microsecond, and the resistance is
-  chosen from the droop that the measurement allows. Where the block gives the
-  node a path of its own, as a transistor's junction does, neither figure holds.
-  The node's level at DC is where the currents into it balance, and how fast the
-  node returns to it is the block's to say as much as the resistor's, and can be
+A neighbour that switches or decides is drawn of the three:
+
+- **A node that is driven, then left to itself,** as a sampler that tracks and
+  then holds: a `switch` that a source's pulse opens, its `on` the sampler's on
+  resistance and its `off` chosen from the droop that the measurement allows.
+  One run simulates the moment of opening, and the hold starts from the state
+  that the tracking leaves.
+- **A loop around a logic block,** as a SAR converter's: an ideal DAC of `vcvs`
+  in series, one for each of the block's outputs, of gains 2^i / 2^n; and a
+  comparator of two switches, one from the supply and one from ground to a node,
+  controlled by `v(vin, vdac)` and by `v(vdac, vin)`, whose decision two holds
+  pass on for the block to read, each a switch into a capacitor buffered by a
+  `vcvs` of gain 1, the first closed while the comparator's clock is high and
+  the second while it is low. The elements check none of what makes its decision
+  the ideal one, so the bench states each and its measurement holds it:
+  - **the aperture:** until the clock has left the first hold's band, which
+    turns that hold off, the difference that the nodes have, not the input's
+    nominal one, keeps its sign and stays at least half the band from zero.
+    Inside half the band both switches of the pair are between `on` and `off`,
+    and the held level can be in part the previous decision;
+  - **the settling:** the aperture starts a settling time before the clock
+    enters that band, some time constants of `on` and the node's and the hold's
+    capacitances;
+  - **the level at the read:** what the second hold passes on meets the block's
+    threshold for the decision from its setup until the block has read it. The
+    holds are no latch: while the clock is inside their bands both conduct, each
+    leaks through its `off`, and nothing holds the level from one clock edge to
+    the next.
+
+Two forms that stand in for such a neighbour stay valid, and are the better
+choice where the run needs no more:
+
+- **A resistor at two values,** a parameter of its fixture, measured once at the
+  switch's on resistance and once at a large resistance,
+  `testbench(sampled, resistance = q("1 kohm"))` and
+  `testbench(sampled, resistance = q("100e6 ohm"))`: where each run is of one
+  state and the moment of opening doesn't matter, as an operating point or an AC
+  or noise analysis of the tracking or the held state, the resistor's noise
+  among them; or where a large resistor only gives a node a level at DC through
+  a whole run. A large resistance, a resistor's or a switch's `off`, is no open
+  circuit. It gives the node a path at DC, and in a transient it still carries a
+  current. Where a source holds its other end and nothing else at the node
+  carries a current, the node moves toward that end with the time constant of
+  the resistance and the node's capacitance: 100 megohm and 2 pF bring back 0.5
+  % of a difference in a microsecond. Where the block gives the node a path of
+  its own, as a transistor's junction does, neither figure holds. The node's
+  level at DC is where the currents into it balance, and how fast the node
+  returns to it is the block's to say as much as the resistance's, and can be
   far faster than the estimate. So read the node's level at the operating point,
-  and its droop from a transient in which nothing else moves the node. Neither
-  run simulates the moment of opening, and the open run starts from its own
-  operating point, not from the state in which the other run ends.
-- **A loop through a neighbour:** a type of the block's own drives the
-  independent source on the block's input, with `drive(...)`
+  and its droop from a transient in which nothing else moves the node. Of two
+  runs, neither simulates the moment of opening, and the open run starts from
+  its own operating point, not from the state in which the other run ends.
+- **A type that drives the decisions:** where the neighbour's timing is to be
+  stated rather than to emerge from its elements' time constants, or a wrong
+  decision is to be reported where it is made. A type of the block's own drives
+  the independent source on the block's input, with `drive(...)`
   ([measurement_types.md](measurement_types.md), "Drives"), with the decisions
   that the ideal neighbour would make if the block were right. Its `extract`
   then checks, at each time at which the neighbour would sample, that the
@@ -523,9 +582,6 @@ one, each with limits:
   stages
   ([measurement_types.md](measurement_types.md#a-search-of-several-stages)) can
   drive each stage from the last one's results instead.
-
-The real neighbour is in the parent block that places both, whose bench measures
-them together.
 
 ### A source's waveform
 

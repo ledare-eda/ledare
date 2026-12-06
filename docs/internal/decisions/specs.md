@@ -3727,7 +3727,87 @@ source's own, `Vcvs { gain }` and `Vccs { transconductance }` (one expression
 each, which `Passive` already shows can be shared); `gain = ...` and
 `transconductance = ...` as keywords (one value, which a passive takes by
 position); a behavioural source, an expression of the fixture's node voltages
-and time (fixture_switches.md, "Rejected").
+and time ("A fixture has no behavioural element, ...", below).
+
+**A fixture's switch is its law of its control at each instant, without state,
+charge, noise or mismatch: at DC and in a transient the law at that instant, at
+an operating point the state that its control's value there gives, in an AC
+analysis its linearisation there, in a noise analysis nothing, and in a Monte
+Carlo run the same in every sample.** bench_format.md states this beside the
+element, as what a bench may rely on of any simulator's compiler. It is the
+neighbour without what the real one adds, so that a block's bench measures the
+block's own share, and the real neighbour's share, its charge injection, its
+feedthrough and its noise, is measured where it is placed, in the parent's
+bench. The linearisation holds the control's transconductance, `v(a, b)` times
+the conductance's slope, as ngspice's AC analysis of the behavioural source
+returns it (9.830 µS at the middle of a band of 0.1 V with 1 V across a switch
+of 1 kΩ and 1 TΩ, [fixture_switches.md](../../proposals/fixture_switches.md),
+"What"); a switch held on or off, with no voltage across it or outside its band,
+is a resistor of `on` or `off`. It is noiseless because a behavioural source has
+no noise to give, and a fixture that wants its on resistance's states it with a
+`resistor` in series and a small `on`, where a noise of its own would be a
+second resistance that the bench doesn't write. It has no mismatch as no ideal
+element has, as a `resistor` of a fixture has none. *Rejected:* the on
+resistance's thermal noise (a `B` source has none, and a series resistor states
+it where a fixture wants it); a state, so that the switch has hysteresis or
+holds a decision (a model of one neighbour's latch, which the parent measures
+with the real one); a charge, injected at its edges or coupled from its control
+(the real switch's, which depends on its devices, sized in the parent); mismatch
+of its values (no other ideal element has any, and a Monte Carlo sample would
+move the fixture as well as the block).
+
+**A fixture has no behavioural element, an expression of its node voltages or of
+time: a neighbour that switches or decides is drawn of `switch`, `vcvs` and
+`vccs`, or stood in for by a resistor at two values or a type that drives the
+decisions, and one that none of these draws is measured in the parent.** A
+behavioural source, as ngspice's `B`, would put one simulator's expression
+language inside a bench, or add node voltages and time to the bench's typed
+expressions; a discontinuous expression would be the bench author's convergence
+problem; and a wrong model of a neighbour would be an error inside a spec that
+no check reads. The three elements draw both reports that asked for one: a
+sampler that opens, and the loop around a SAR logic block, whose DAC is `vcvs`
+in series and whose comparator is two switches; the loop converted the
+downstream logic's four inputs to their codes, and inputs 0.02 LSB either side
+of a threshold to the codes either side (fixture_switches.md, "The loop around a
+logic block" and "The SAR logic's loop"). The comparator's decision is the ideal
+one only where its aperture, its settling and its level at the read hold, which
+the elements don't check, so bench_format.md says what the bench states and its
+measurement holds. The stand-ins stay valid. A resistor whose value is a
+parameter of its fixture, at the on resistance and at a large one, is the
+simpler choice where each run is of one state, or where a large resistance only
+gives a node a level at DC; it simulates no moment of opening, and its open run
+starts from its own operating point. A type that drives the decisions and checks
+them ("A simulation drives its fixture's sources otherwise than the fixture only
+by its drives, ...") states the neighbour's timing exactly, and reports a wrong
+logic at its first wrong decision, where the loop reports the code that it
+converts. *Rejected:* a behavioural source (above); a resistor whose value a
+waveform gives (its control would be a waveform of the element's own, a second
+kind of thing that a type drives, and an output of the block could not control
+it); the controlled sources without the switch (they are linear: a DAC and no
+comparator, and no node that is released); documenting the limit and adding
+nothing (three of this repository's fixtures already stood a large resistor in
+for an open switch); a bench's own module, `block(...)`, to hold the loop's 24
+elements as one ("A logic block's driver is an element of its fixture, ...",
+which rejects it until a program generates fixtures).
+
+**The first fixture to hold a switch is the double tail's, adopted where its
+spec's figures don't move.** Its `RDP` and `RDN`, 100 MΩ beside the DAC's
+capacitors so that the comparator's inputs have a level at DC, become switches
+that a source of its fixture opens in the first reset. Its fixture is one
+comparator on two held nodes, the case of the downstream report; the change is
+two resistors for two switches and a source; and three of its decks solved with
+the switch, their inputs within 3 µV of the resistor's and their decision times
+and charges the same to six digits (fixture_switches.md, "The double tail's
+decks"). The gate is its spec's checks before and after layout, with its Monte
+Carlo, its offset searches and its gradient test, and its six activities'
+sign-off checks, each figure beside the resistor's, and each activity's last
+period shown to be periodic with the switch ("A spec's activities are what its
+use sustains at most, ..."). Where a figure moves, it is explained before a
+limit is; the adoption's results stay with the block and the proposal.
+*Rejected:* the folded cascode's or the Miller OTA's `RF` first (the feedback of
+a stage whose step a library type drives and times, a larger change); adopting
+it in every fixture with a large resistor at once (each moves its spec's
+figures, which each gate holds apart).
 
 **A fixture's picture uses `.schi`'s grid, wires and labels — `at`, `flip` and
 `turn` on each element and `wires` and `labels` on `fixture`, without `when` or

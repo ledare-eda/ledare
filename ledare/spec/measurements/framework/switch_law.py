@@ -348,12 +348,17 @@ def held(
         )
 
 
-def bench(cases: Sequence[Case]) -> Block:
+def bench(cases: Sequence[Case], inverter: Block | None = None) -> Block:
     """One testbench of `cases`, each a switch S<i> of its own nets a<i>,
     b<i>, cp<i> and cn<i>, each pin held by a source of its own, A<i>,
     B<i>, P<i> and N<i>, but a cn at 0, grounded; P<i> drives cp with a
-    unit AC magnitude."""
+    unit AC magnitude. Where `inverter`, a gate of ports a, y, vdd and vss,
+    it stands beside them as `DUT`, its input and supply at `VDD`'s 1.8 V,
+    so that the deck holds MOSFETs, whose places a gradient reads."""
     netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+    if inverter is not None:
+        netlist.add("VDD", parts.vsource(1.8), p="vdd", n=GROUND)
+        netlist.add("DUT", inverter, a="vdd", y="output", vdd="vdd", vss=GROUND)
     for i, case in enumerate(cases):
         a, b, cp = f"a{i}", f"b{i}", f"cp{i}"
         netlist.add(f"A{i}", parts.vsource(case.a), p=a, n=GROUND)
@@ -401,21 +406,27 @@ DECK_CASES = 1000
 
 
 # A die gradient, under which an operating point is solved to
-# `GRADIENT_RELTOL`; of no finger in these benches, which have no MOSFET.
+# `GRADIENT_RELTOL`; of no finger in these benches but an inverter's beside
+# them (`bench`).
 GRADIENT = Gradient("threshold", "nmos", 1.0, 0.0, 10.0)
 
 
 def simulated(
-    cases: Sequence[Case], *, gradient: bool = False, timeout: int = 300
+    cases: Sequence[Case],
+    *,
+    gradient: bool = False,
+    timeout: int = 300,
+    inverter: Block | None = None,
 ) -> list[Reading]:
     """Each of `cases`, in decks of at most `DECK_CASES` of an operating
     point and an AC analysis at `FREQUENCY_HZ`, compiled by the deck
     compiler and simulated on the pinned ngspice through the kernel; under
-    `GRADIENT` where `gradient`."""
+    `GRADIENT` where `gradient`; each deck with `inverter` beside its
+    switches where given (`bench`)."""
     readings: list[Reading] = []
     for start in range(0, len(cases), DECK_CASES):
         readings.extend(
-            _simulated(cases[start : start + DECK_CASES], gradient, timeout)
+            _simulated(cases[start : start + DECK_CASES], gradient, timeout, inverter)
         )
     return readings
 
@@ -430,9 +441,9 @@ def compiled(
     by the deck compiler; under `GRADIENT` where `gradient`. Raises
     ProtocolError where the compiler refuses it."""
     fixture = fixture_proto(block)
-    if gradient:
+    if gradient and not any(a.HasField("places") for a in fixture.annotated):
         # A gradient reads the places of the testbench's fingers, of which it
-        # has none.
+        # has none without an inverter.
         fixture.annotated.add(module=fixture.testbench.top).places.SetInParent()
     (planned,) = measured.compiled(
         fixture,
@@ -456,8 +467,10 @@ def outputs(
         )
 
 
-def _simulated(cases: Sequence[Case], gradient: bool, timeout: int) -> list[Reading]:
-    outputs_ = outputs(compiled(bench(cases), gradient=gradient), timeout)
+def _simulated(
+    cases: Sequence[Case], gradient: bool, timeout: int, inverter: Block | None
+) -> list[Reading]:
+    outputs_ = outputs(compiled(bench(cases, inverter), gradient=gradient), timeout)
     (op,) = raw_testing.plots(outputs_["0_0.raw"])
     (ac,) = raw_testing.plots(outputs_["0_1.raw"])
     if len(ac.vectors["frequency"]) != 1:

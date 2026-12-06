@@ -1763,9 +1763,18 @@ to its control; the control stands where a MOSFET's gate is, either side of its
 row, so that a switch's control lines up with a transistor's gate and a bench
 draws a sampler's clock as it draws a pass gate's. The signs are marks of the
 artwork, as the voltage source's are, rather than pin labels, which a quarter
-turn moves beside their stubs, where `−` read as a dash of the stub. *Rejected:*
-the control on the right (it would stand in the text room, where the value is
-written); the signs beside each stub's end (`−` read as a longer stub).
+turn moves beside their stubs, where `−` read as a dash of the stub. A
+controlled source's text room shows its one value as the file writes it, as a
+passive's does, and a switch's its four, each after its keyword in their
+signature's order, `on q("1 kohm"), off q("1e12 ohm"), threshold ..., width ...`
+(ledare/spec/format/geometry.rs, `format_element_value`), as the bench takes
+them by keyword because `on` and `off` are both resistances
+([specs](specs.md#the-format-of-benches-and-specs), "A fixture's switch and
+controlled sources are elements, ..."). *Rejected:* the control on the right (it
+would stand in the text room, where the value is written); the signs beside each
+stub's end (`−` read as a longer stub); a switch's values without their keywords
+(two resistances and two voltages, read by their order alone); its `on` and
+`off` alone (its threshold and band are as much what the bench chose).
 
 **A scene is what every reader of a schematic's picture reads, and it names
 parts and nets as the circuit does.** `schi_declarations` resolves geometry into
