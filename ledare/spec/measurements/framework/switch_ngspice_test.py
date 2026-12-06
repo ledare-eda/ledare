@@ -35,7 +35,9 @@ from __future__ import annotations
 
 import math
 import os
+import re
 import unittest
+from dataclasses import replace
 from decimal import Context, Decimal, localcontext
 
 import numpy as np
@@ -44,6 +46,7 @@ from ledare.circuit import circuit_pb2
 from ledare.pdk import testing as pdk_testing
 from ledare.schematic import parts
 from ledare.schematic.schematic import GROUND, Block, Netlist, ground
+from ledare.sim import raw_testing
 from ledare.spec.conditions import Condition
 from ledare.spec.measurements.framework import measured, switch_law
 from ledare.spec.measurements.framework.protocol import fixture_proto
@@ -51,23 +54,25 @@ from ledare.spec.measurements.framework.switch_law import Case, Held, Law, Value
 from ledare.spec.measurements.measurement_type import (
     Ac,
     Analysis,
+    Dc,
     Noise,
+    Op,
     Result,
     Simulation,
+    Tran,
 )
-from ledare.spec.measurements.protocol import results_of, simulation_proto
+from ledare.spec.measurements.protocol import (
+    ProtocolError,
+    results_of,
+    simulation_proto,
+)
 
 _GF = pdk_testing.load("gf180mcuD")
 _SWEEP = os.environ.get("SWITCH_LAW_SWEEP") == "1"
 
-# The regular test's corners: every pair, threshold, place and level, of
-# the bands at the bounds' ends, between, and each threshold's least.
-_WIDTHS = (1e-9, 3.2e-9, 1e-8, 1e-6, 1e-3, 1.001e-3, 1.0, 1e6)
-_DRAWN = 2000
 # How far the current through a switch with 1 V across it may be from the
 # card's own, of it: the solve's last places.
 _OWN = 1e-12
-_SWEEP_DRAWN = ((20000, 1), (40000, 2))
 
 _ON = 1e3
 _OFF = 1e12
@@ -207,64 +212,12 @@ class LawTest(unittest.TestCase):
         )
 
 
-# A review's cases of the card that read v(cp, cn) itself, whose solve
-# cancelled the control's transconductance times each pin's level: 1.17 MA
-# through the first, 1.31 times its allowance and above the switch's on,
-# where the law is 445 kA; -1.23 kA through the second, where it is +201 A.
-_REVIEWED = (
-    Case(
-        Values(1e-6, 1e15, 0.0, 1.1e-9),
-        -999999.9999999995,
-        -1e6,
-        label="reviewed: above on",
-    ),
-    Case(
-        Values(1e-6, 1e15, 0.0, 1e-9),
-        1000000.0000000002,
-        1e6,
-        label="reviewed: of the other sign",
-    ),
-)
-
-
-def _cases() -> list[Case]:
-    """The regression's cases: the corners, the common mode's matrix, a
-    review's two, a and b at a level, and drawn ones; every corner and more
-    drawn in the sweep."""
-    corners = switch_law.corners() if _SWEEP else switch_law.corners(widths=_WIDTHS)
-    drawn = _SWEEP_DRAWN if _SWEEP else ((_DRAWN, 1),)
-    found = [
-        *corners,
-        *switch_law.common_mode(),
-        *_REVIEWED,
-        *switch_law.across(),
-    ]
-    for count, seed in drawn:
-        found.extend(
-            case
-            for case in switch_law.drawn(count, seed)
-            if switch_law.supported(case.values)
-        )
-    return found
-
-
-def _described(held: Held) -> str:
-    reading = held.reading
-    return (
-        f"{reading.case} ({reading.case.label}): of their tolerances "
-        f"{', '.join(f'{r:.3g}' for r in held.ratios())}; law I "
-        f"{float(held.law_current):.17g}, read {reading.current:.17g}, card "
-        f"{reading.card:.17g}; law gm {float(held.law_transconductance):.17g}, read "
-        f"{reading.transconductance}"
-    )
-
-
 class RegressionTest(unittest.TestCase):
     held: list[Held]
 
     @classmethod
     def setUpClass(cls) -> None:
-        cases = _cases()
+        cases = switch_law.regression(_SWEEP)
         for case in cases:
             assert switch_law.supported(case.values), case
         cls.held = [switch_law.held(r) for r in switch_law.simulated(cases)]
@@ -274,13 +227,14 @@ class RegressionTest(unittest.TestCase):
         transconductance, each within its tolerance, and each finite."""
         self.assertGreater(len(self.held), 9000 if not _SWEEP else 55000)
         for held in self.held:
-            self.assertEqual(held.notes, [], _described(held))
+            self.assertEqual(held.notes, [], switch_law.described(held))
         outside = [h for h in self.held if max(h.ratios()) > 1]
         worst = max(self.held, key=lambda h: max(h.ratios()))
         self.assertEqual(
             len(outside),
             0,
-            "\n".join(_described(h) for h in outside[:10]) or _described(worst),
+            "\n".join(switch_law.described(h) for h in outside[:10])
+            or switch_law.described(worst),
         )
 
     def test_on_its_plateaus_the_arithmetic_alone_holds(self) -> None:
@@ -301,7 +255,7 @@ class RegressionTest(unittest.TestCase):
                 self.assertLessEqual(
                     error,
                     switch_law.ARITHMETIC * abs(held.law_current),
-                    _described(held),
+                    switch_law.described(held),
                 )
 
     def test_every_current_is_of_the_law_at_some_control(self) -> None:
@@ -314,20 +268,20 @@ class RegressionTest(unittest.TestCase):
         self.assertEqual(
             len(broken),
             0,
-            "\n".join(f"{h.broken}: {_described(h)}" for h in broken[:10]),
+            "\n".join(f"{h.broken}: {switch_law.described(h)}" for h in broken[:10]),
         )
 
     def test_the_reviewed_cases_are_the_laws(self) -> None:
         """The two cases that a review found the card of v(cp, cn) wrong
         on, above on and of the other sign: the law's within its
         arithmetic."""
-        reviewed = [h for h in self.held if h.reading.case in _REVIEWED]
-        self.assertEqual(len(reviewed), len(_REVIEWED))
+        reviewed = [h for h in self.held if h.reading.case in switch_law.REVIEWED]
+        self.assertEqual(len(reviewed), len(switch_law.REVIEWED))
         for held in reviewed:
             self.assertLessEqual(
                 held.current_error,
                 switch_law.ARITHMETIC * abs(held.law_current),
-                _described(held),
+                switch_law.described(held),
             )
 
     def test_with_1_v_across_its_current_is_its_cards_own(self) -> None:
@@ -352,7 +306,232 @@ class RegressionTest(unittest.TestCase):
         self.assertTrue({-1e6, -8e5, 3.3, 8e5, 1e6} <= levels, levels)
         for h in held:
             current, card = h.reading.current, h.reading.card
-            self.assertLessEqual(abs(current - card), _OWN * abs(card), _described(h))
+            self.assertLessEqual(
+                abs(current - card), _OWN * abs(card), switch_law.described(h)
+            )
+
+
+# A review's eight switches, of a deck that a gradient's tolerance left with
+# no operating point, its 896th, 910th, 914th, 960th, 961st, 976th, 977th and
+# 985th cases: its 960th's band, 0.39 uV at 3.3 V, moved its current by more
+# than 1e-9 of it with a last place of its control, so that Newton's
+# iteration ran to its limit, its node moving by 4.4e-16 V.
+_GRADIENT_REVIEWED = (
+    Case(
+        Values(
+            32344713.369022593,
+            1787543221971.8914,
+            -3252.9920613450163,
+            0.24277394020383042,
+        ),
+        -3254.8787735104956,
+        -1.7214959650662844,
+    ),
+    Case(
+        Values(
+            4.490994720766565e-05,
+            25004297.933593113,
+            0.0001331520082396532,
+            1.7700876204254372e-09,
+        ),
+        0.00013315216638012264,
+        0.0,
+        a=-230705.95826100933,
+        b=-230706.95826100933,
+    ),
+    Case(
+        Values(
+            326595.27792176814,
+            105126322.56653884,
+            24463.565508283802,
+            0.015372315520839603,
+        ),
+        24463.217516934208,
+        -0.3524338012156814,
+        a=89.84895326633985,
+        b=-18.5555211945795,
+    ),
+    Case(
+        Values(0.017315011620630892, 4501408.558850699, 3.3, 3.8778669601325563e-07),
+        0.8550640365306561,
+        -2.444936082443153,
+        a=0.030958773403984896,
+        b=0.029680107432522862,
+    ),
+    Case(
+        Values(
+            2.3117059692372917e-05,
+            665441716.3628991,
+            0.008715371599755214,
+            1.6627654913627869e-09,
+        ),
+        0.008715371897701664,
+        0.0,
+    ),
+    Case(
+        Values(
+            1.3403138906653659e-06,
+            5.5615792519484095e-05,
+            1.975299585453596e-05,
+            1.829304261944267e-09,
+        ),
+        6465.527308557426,
+        6465.527288804005,
+    ),
+    Case(
+        Values(
+            0.000524643565661862,
+            7796101312168.008,
+            -28.00002211900984,
+            0.013910022296168957,
+        ),
+        93530.04620357207,
+        93558.0429703081,
+    ),
+    Case(
+        Values(
+            0.00011113064334581719,
+            15890811.85879777,
+            3.858473068388907e-09,
+            1.5393352853885327e-09,
+        ),
+        2336.6170740556695,
+        2336.6170740511866,
+        a=-61149.12179700171,
+        b=-61191.82950989338,
+    ),
+)
+
+
+def _widened(case: Case, reltol: float) -> Case:
+    """`case` with its band widened to the least that `reltol` takes, where
+    it is narrower."""
+    width = max(case.values.width, switch_law.least_width(case.values, reltol))
+    return replace(case, values=replace(case.values, width=width))
+
+
+def _hold(test: unittest.TestCase, readings: list[switch_law.Reading]) -> None:
+    """Each of `readings` within its tolerance, of the law at some control."""
+    for held in (switch_law.held(r) for r in readings):
+        test.assertEqual(held.notes, [], switch_law.described(held))
+        test.assertEqual(held.broken, [], switch_law.described(held))
+        test.assertLessEqual(max(held.ratios()), 1, switch_law.described(held))
+
+
+class ToleranceTest(unittest.TestCase):
+    """The deck compiler's least band of each tolerance that an operating
+    point of a deck is solved to (spice_writer.rs, `switch_least_width`)."""
+
+    def test_the_review_of_a_gradients_deck(self) -> None:
+        """At an operating point's tolerance, 1e-6, each of the review's
+        switches is taken and is the law's. At a gradient's, 1e-9, the
+        first whose band four last places of its control move past it is
+        refused, named with the band that it needs, and so is the review's
+        S960 alone widened; each widened to the least that 1e-9 takes, S960
+        among them, the deck solves and every switch is the law's."""
+        _hold(self, switch_law.simulated(_GRADIENT_REVIEWED))
+        least = switch_law.least_width(_GRADIENT_REVIEWED[1].values, 1e-9)
+        with self.assertRaisesRegex(
+            ProtocolError,
+            re.escape(
+                "switch 'S1': its band of 1.7700876204254372e-09 V is narrower than "
+                f"the {least!r} V that an operating point solved to reltol 1e-09 needs"
+            ),
+        ):
+            switch_law.simulated(_GRADIENT_REVIEWED, gradient=True)
+        s960_alone = list(_GRADIENT_REVIEWED)
+        s960_alone[3] = _widened(s960_alone[3], 1e-9)
+        with self.assertRaisesRegex(ProtocolError, "switch 'S1'"):
+            switch_law.simulated(s960_alone, gradient=True)
+        widened = [_widened(case, 1e-9) for case in _GRADIENT_REVIEWED]
+        self.assertEqual(
+            [
+                case.values.width != widened[i].values.width
+                for i, case in enumerate(_GRADIENT_REVIEWED)
+            ],
+            [False, True, True, True, True, False, False, False],
+        )
+        _hold(self, switch_law.simulated(widened, gradient=True))
+
+    def test_each_tolerance_takes_its_least_band_and_refuses_a_narrower_one(
+        self,
+    ) -> None:
+        """The widest switch at 3.3 V: of each analysis's tolerance, a band
+        a part in 1e9 above its least is taken and solves to the law, one a
+        part in 1e9 below it is refused: an `Op` and a `Dc` at 1e-6, and
+        under a gradient at 1e-9; an `Ac`, a `Tran` and a `Noise`, at 1e-3,
+        take the circuit's least band, 1e-9 of the threshold, which an
+        `Op` refuses, as the operating point kept after them is solved to
+        theirs too."""
+        values = Values(1e-6, 1e15, 3.3, 1.0)
+        dc = Dc("A0", 0.9, 1.1, 0.1)
+        for analysis, gradient, reltol, option in (
+            (Op(), False, 1e-6, "option reltol=1e-6"),
+            (dc, False, 1e-6, "option reltol=1e-6"),
+            (Op(), True, 1e-9, "option reltol=1e-9"),
+            (dc, True, 1e-9, "option reltol=1e-9"),
+        ):
+            least = switch_law.least_width(values, reltol)
+            with self.subTest(analysis=type(analysis).__name__, gradient=gradient):
+                for width, taken in (
+                    (least * (1 + 1e-9), True),
+                    (least * (1 - 1e-9), False),
+                ):
+                    at = replace(values, width=width)
+                    case = Case(at, 3.3 + 0.25 * width, 0.0)
+                    block = switch_law.bench([case])
+                    if not taken:
+                        with self.assertRaisesRegex(
+                            ProtocolError, f"reltol {reltol!r}"
+                        ):
+                            switch_law.compiled(block, (analysis,), gradient=gradient)
+                        continue
+                    planned = switch_law.compiled(block, (analysis,), gradient=gradient)
+                    self.assertIn(option, planned.request.deck)
+                    if isinstance(analysis, Op):
+                        _hold(self, switch_law.simulated([case], gradient=gradient))
+        narrowest = Case(replace(values, width=3.3e-9), 3.3, 0.0)
+        block = switch_law.bench([narrowest])
+        with self.assertRaisesRegex(ProtocolError, "reltol 1e-06"):
+            switch_law.compiled(block, (Op(),))
+        for analysis in (
+            Ac(1e3, 1e3, 1),
+            Tran(1e-9, 1e-8),
+            Noise("b0", "P0", 1e3, 1e4, points_per_decade=1),
+        ):
+            with self.subTest(analysis=type(analysis).__name__):
+                switch_law.compiled(block, (analysis,), gradient=True)
+
+    def test_an_empty_save_list_saves_the_control_under_a_name_no_net_has(self) -> None:
+        """A deck whose every pin is its ground saves no vector of its own,
+        so that ngspice saves every vector: a switch's control's node and
+        its source's current, whose names hold a `#`, which no net or
+        device of a circuit does, and which the spec view's reader leaves
+        out (ledare/view/spec/op.rs)."""
+        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        netlist.add(
+            "S1",
+            Values(1e3, 1e12, 0.5, 0.1).part(),
+            a=GROUND,
+            b=GROUND,
+            cp=GROUND,
+            cn=GROUND,
+        )
+        planned = switch_law.compiled(
+            netlist.build("grounded", [ground(GROUND)]), (Op(),)
+        )
+        saved = [
+            line
+            for line in planned.request.deck.splitlines()
+            if line.startswith("save")
+        ]
+        self.assertIn("save ", saved)
+        outputs = switch_law.outputs(planned)
+        for name in ("0_0.raw", "0_op.raw"):
+            (plot,) = raw_testing.plots(outputs[name])
+            self.assertEqual(
+                sorted(plot.variables), ["i(es1#control)", "v(s1#control)"], name
+            )
 
 
 def _off_band(case: Case) -> bool:

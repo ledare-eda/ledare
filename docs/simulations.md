@@ -221,7 +221,7 @@ How a listing's values read, in SI units:
   `v` its voltage; a testbench's switch's (circuit.proto's `Switch`), the
   behavioural source `b<name>` that it is written as, `i` its current from `a`
   through it to `b` and `v` the voltage `v(a, b)`, and its control's source's,
-  the controlled source `e<name>_control`, `v` the control `v(cp, cn)`; another
+  the controlled source `e<name>#control`, `v` the control `v(cp, cn)`; another
   behavioural source's, a controlled source's and an inductor's as ngspice gives
   them.
 

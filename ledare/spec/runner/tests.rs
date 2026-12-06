@@ -2890,12 +2890,12 @@ fn a_fixtures_switch_and_controlled_sources_reach_the_deck() {
         sim_compile::netlister::circuit(package, None, &mut context).expect("a deck's circuit");
     assert!(
         text.lines()
-            .any(|line| line.starts_with("ESW_control SW_control 0 ") && line.ends_with(" 1.0")),
+            .any(|line| line.starts_with("ESW#control SW#control 0 ") && line.ends_with(" 1.0")),
         "{text}"
     );
     assert!(
         text.lines()
-            .any(|line| line.starts_with("BSW ") && line.contains("v(SW_control)")),
+            .any(|line| line.starts_with("BSW ") && line.contains("v(SW#control)")),
         "{text}"
     );
 }

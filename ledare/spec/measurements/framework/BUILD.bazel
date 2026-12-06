@@ -352,10 +352,12 @@ py_library(
         "//ledare/pdk:testing",
         "//ledare/schematic",
         "//ledare/schematic:parts",
+        "//ledare/sim:gradient",
         "//ledare/sim:raw_testing",
         "//ledare/sim:session_testing",
         "//ledare/spec:conditions",
         "//ledare/spec/measurements",
+        "//ledare/spec/measurements:protocol_py_pb2",
         "//pdks/gf180mcuD:gf180mcuD_library",
         "@pypi//numpy",
     ],
@@ -365,6 +367,7 @@ _SWITCH_NGSPICE_TEST_DEPS = [
     ":measured",
     ":protocol",
     ":switch_law",
+    "//ledare/sim:raw_testing",
     "//ledare/circuit:circuit_py_pb2",
     "//ledare/pdk:testing",
     "//ledare/schematic",
@@ -409,6 +412,31 @@ py_test(
     python_version = PYTHON_VERSION,
     tags = ["manual"],
     deps = _SWITCH_NGSPICE_TEST_DEPS,
+)
+
+# A switch under a die gradient, whose operating points are solved to 1e-9:
+# of the regression's cases, those whose bands a deck takes at that
+# tolerance (switch_ngspice_gradient_test.py).
+py_test(
+    name = "switch_ngspice_gradient_test",
+    size = "medium",
+    srcs = ["switch_ngspice_gradient_test.py"],
+    data = ["//third_party/ngspice"],
+    python_version = PYTHON_VERSION,
+    deps = [":switch_law"],
+)
+
+# The gradient's sweep, by hand.
+py_test(
+    name = "switch_ngspice_gradient_sweep_test",
+    size = "large",
+    srcs = ["switch_ngspice_gradient_test.py"],
+    data = ["//third_party/ngspice"],
+    env = {"SWITCH_LAW_SWEEP": "1"},
+    main = "switch_ngspice_gradient_test.py",
+    python_version = PYTHON_VERSION,
+    tags = ["manual"],
+    deps = [":switch_law"],
 )
 
 # Dedicated zero-dependency target in the `framework/` subpackage so

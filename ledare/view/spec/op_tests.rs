@@ -420,6 +420,35 @@ fn a_switchs_current_is_the_fixtures_by_its_behavioural_sources_name() {
 }
 
 #[test]
+fn a_switchs_control_is_none_of_the_fixtures_nets_or_currents() {
+    // A deck whose every pin is its ground saves no vector of its own, so
+    // that ngspice saves all of them: a switch's control's node and its
+    // source's current among them, as the pinned ngspice names them, which
+    // no net or source of the fixture is.
+    let listing = " ASRC: Arbitrary Source \n     device bs1\n          i 0\n          v 0\n\n VCVS: Voltage controlled voltage source\n     device es1#control\n          i 0\n          v 0\n\n";
+    let files = outputs(&[
+        (
+            "0_op.raw",
+            raw(
+                "Operating Point",
+                &[
+                    ("v(s1#control)", 0.0),
+                    ("i(es1#control)", 0.0),
+                    ("v(out)", 0.5),
+                    ("i(vvdd)", -1e-3),
+                ],
+            ),
+        ),
+        ("0_devices.show", listing.as_bytes().to_vec()),
+    ]);
+    let snap = snapshot(&files, 0, "xdut", &sky130(&[])).unwrap();
+    assert_eq!(snap.error, "");
+    assert_eq!(snap.nets, ["out"]);
+    assert_eq!(snap.sources, ["vvdd", "bs1"]);
+    assert_eq!(snap.amps, [-1e-3, 0.0]);
+}
+
+#[test]
 fn a_failed_solve_and_a_session_of_no_capture_are_told_apart() {
     let failed = outputs(&[
         (

@@ -293,15 +293,16 @@ control's transconductance are the law's within 1e-8 of the law's figure and
 what the law moves by where v(cp, cn) moves by four last places of the greatest
 of |v(cp)|, |v(cn)| and |threshold|, and v(a, b) by four of the greater of
 |v(a)| and |v(b)|, and its current has v(a, b)'s sign and lies between its
-`off`'s and its `on`'s. Within the bounds it refuses a band narrower than 1e-7
-of the threshold's magnitude, where a last place of the control moves the
-current by more than an operating point's tolerance, so that Newton's iteration
-may not settle; outside them it refuses a switch by the validators' own check,
-as it validates no circuit else. The switch is no independent source, so a
-simulation's drive of one is refused as a drive of a `vcvs` is; it is never a
-path of the floating-gate check, which reads manufacturable modules alone; a
-metered copy of an activity's testbench copies it as it is; and it has no
-mismatch, as no ideal element has.
+`off`'s and its `on`'s. Within the bounds it refuses a band too narrow for the
+tolerance of the deck's operating points, about 1.3e-15 ln(off/on) |threshold| /
+reltol, of 1e-6 at an operating point and 1e-9 under a gradient, where four last
+places of the control move the current by more than that tolerance, so that
+Newton's iteration may not settle; outside them it refuses a switch by the
+validators' own check, as it validates no circuit else. The switch is no
+independent source, so a simulation's drive of one is refused as a drive of a
+`vcvs` is; it is never a path of the floating-gate check, which reads
+manufacturable modules alone; a metered copy of an activity's testbench copies
+it as it is; and it has no mismatch, as no ideal element has.
 
 *Rejected:* ngspice's own `S` switch (one in a deck turns the DC KLU refinement
 off for the whole deck, and it found no operating point in any of the 70

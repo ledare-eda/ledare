@@ -14,6 +14,7 @@ from __future__ import annotations
 import math
 import random
 import re
+import sys
 import tempfile
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
@@ -29,10 +30,12 @@ from ledare.pdk import testing as pdk_testing
 from ledare.schematic import parts
 from ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ledare.sim import raw_testing, session_testing
+from ledare.sim.gradient import Gradient
 from ledare.spec.conditions import Condition
+from ledare.spec.measurements import protocol_pb2
 from ledare.spec.measurements.framework import measured
 from ledare.spec.measurements.framework.protocol import fixture_proto
-from ledare.spec.measurements.measurement_type import Ac, Op, Simulation
+from ledare.spec.measurements.measurement_type import Ac, Analysis, Op, Simulation
 from ledare.spec.measurements.protocol import simulation_proto
 
 # The law's digits, which no case's figure comes near.
@@ -397,35 +400,69 @@ def _card_currents(listing: str) -> dict[str, float]:
 DECK_CASES = 1000
 
 
-def simulated(cases: Sequence[Case], *, timeout: int = 300) -> list[Reading]:
+# A die gradient, under which an operating point is solved to
+# `GRADIENT_RELTOL`; of no finger in these benches, which have no MOSFET.
+GRADIENT = Gradient("threshold", "nmos", 1.0, 0.0, 10.0)
+
+
+def simulated(
+    cases: Sequence[Case], *, gradient: bool = False, timeout: int = 300
+) -> list[Reading]:
     """Each of `cases`, in decks of at most `DECK_CASES` of an operating
     point and an AC analysis at `FREQUENCY_HZ`, compiled by the deck
-    compiler and simulated on the pinned ngspice through the kernel."""
+    compiler and simulated on the pinned ngspice through the kernel; under
+    `GRADIENT` where `gradient`."""
     readings: list[Reading] = []
     for start in range(0, len(cases), DECK_CASES):
-        readings.extend(_simulated(cases[start : start + DECK_CASES], timeout))
+        readings.extend(
+            _simulated(cases[start : start + DECK_CASES], gradient, timeout)
+        )
     return readings
 
 
-def _simulated(cases: Sequence[Case], timeout: int) -> list[Reading]:
-    fixture = fixture_proto(bench(cases))
+def compiled(
+    block: Block,
+    analyses: Sequence[Analysis] = (Op(), Ac(FREQUENCY_HZ, FREQUENCY_HZ, 1)),
+    *,
+    gradient: bool = False,
+) -> protocol_pb2.PlannedSimulation:
+    """`block`'s simulation of `analyses` at 27 degC on gf180mcuD, compiled
+    by the deck compiler; under `GRADIENT` where `gradient`. Raises
+    ProtocolError where the compiler refuses it."""
+    fixture = fixture_proto(block)
+    if gradient:
+        # A gradient reads the places of the testbench's fingers, of which it
+        # has none.
+        fixture.annotated.add(module=fixture.testbench.top).places.SetInParent()
     (planned,) = measured.compiled(
         fixture,
-        [simulation_proto(Simulation((Op(), Ac(FREQUENCY_HZ, FREQUENCY_HZ, 1))))],
-        Condition(_PDK),
+        [simulation_proto(Simulation(tuple(analyses)))],
+        Condition(_PDK, gradient=GRADIENT if gradient else None),
     )
+    return planned
+
+
+def outputs(
+    planned: protocol_pb2.PlannedSimulation, timeout: int = 300
+) -> dict[str, bytes]:
+    """The outputs of `planned`'s request, by their names, as the pinned
+    ngspice writes them and the kernel holds them."""
     with tempfile.TemporaryDirectory(prefix="switch-law-") as directory:
-        outputs = session_testing.simulated(
+        return session_testing.simulated(
             planned.request,
             pdk_lib.models_root(_PDK),
             Path(directory),
             timeout=timeout,
         )
-    (op,) = raw_testing.plots(outputs["0_0.raw"])
-    (ac,) = raw_testing.plots(outputs["0_1.raw"])
+
+
+def _simulated(cases: Sequence[Case], gradient: bool, timeout: int) -> list[Reading]:
+    outputs_ = outputs(compiled(bench(cases), gradient=gradient), timeout)
+    (op,) = raw_testing.plots(outputs_["0_0.raw"])
+    (ac,) = raw_testing.plots(outputs_["0_1.raw"])
     if len(ac.vectors["frequency"]) != 1:
         raise AssertionError(f"{len(ac.vectors['frequency'])} AC points, not 1")
-    cards = _card_currents(outputs["0_devices.show"].decode())
+    cards = _card_currents(outputs_["0_devices.show"].decode())
     readings = []
     for i, case in enumerate(cases):
         current = op.vectors[f"i(vb{i})"]
@@ -441,16 +478,26 @@ def _simulated(cases: Sequence[Case], timeout: int) -> list[Reading]:
     return readings
 
 
-# The least width, of the threshold's magnitude, that an ngspice deck takes
-# (spice_writer.rs, `SWITCH_LEAST_RELATIVE_WIDTH`), above the circuit's 1e-9.
-SUPPORTED_RELATIVE_WIDTH = 1e-7
+# The tolerances of an operating point's solve: of `Op` and `Dc`, and of
+# them under a die gradient (tolerances.rs).
+STATIC_RELTOL = 1e-6
+GRADIENT_RELTOL = 1e-9
 
 
-def supported(values: Values) -> bool:
-    """Whether `values` are legal and an ngspice deck takes them."""
-    return legal(values) and values.width >= SUPPORTED_RELATIVE_WIDTH * abs(
-        values.threshold
-    )
+def least_width(values: Values, reltol: float) -> float:
+    """The least width of a switch's band that a deck whose operating point
+    is solved to `reltol` takes (spice_writer.rs, `switch_least_width`), of
+    the same doubles in the same order: four last places of the control's
+    node, |threshold| + width/2, move the law's ln G, whose slope across the
+    band is at most 1.5 ln(off/on), by at most `reltol`."""
+    places = 4.0 * sys.float_info.epsilon * 1.5 * math.log(values.off / values.on)
+    return places * abs(values.threshold) / (reltol - places / 2.0)
+
+
+def supported(values: Values, reltol: float = STATIC_RELTOL) -> bool:
+    """Whether `values` are legal and a deck whose operating point is solved
+    to `reltol` takes them."""
+    return legal(values) and values.width >= least_width(values, reltol)
 
 
 def legal(values: Values) -> bool:
@@ -526,7 +573,9 @@ def corners(
     widths."""
     for on, off in pairs:
         for threshold in thresholds:
-            least = max(1e-9, SUPPORTED_RELATIVE_WIDTH * abs(threshold))
+            least = max(
+                1e-9, least_width(Values(on, off, threshold, 1.0), STATIC_RELTOL)
+            )
             for width in sorted({*widths, least}):
                 values = Values(on, off, threshold, width)
                 if not supported(values):
@@ -636,3 +685,59 @@ def drawn(count: int, seed: int) -> Iterator[Case]:
             b=b,
             label=f"drawn s={s:.4f} level={level:.6g}",
         )
+
+
+# A review's cases of the card that read v(cp, cn) itself, whose solve
+# cancelled the control's transconductance times each pin's level: 1.17 MA
+# through the first, 1.31 times its allowance and above the switch's on,
+# where the law is 445 kA; -1.23 kA through the second, where it is +201 A.
+REVIEWED = (
+    Case(
+        Values(1e-6, 1e15, 0.0, 1.1e-9),
+        -999999.9999999995,
+        -1e6,
+        label="reviewed: above on",
+    ),
+    Case(
+        Values(1e-6, 1e15, 0.0, 1e-9),
+        1000000.0000000002,
+        1e6,
+        label="reviewed: of the other sign",
+    ),
+)
+
+# The regular regression's corners: every pair, threshold, place and level,
+# of the bands at the bounds' ends, between, and each threshold's least; and
+# its drawn cases, and the sweep's.
+REGULAR_WIDTHS = (1e-9, 3.2e-9, 1e-8, 1e-6, 1e-3, 1.001e-3, 1.0, 1e6)
+REGULAR_DRAWN = ((2000, 1),)
+SWEEP_DRAWN = ((20000, 1), (40000, 2))
+
+
+def regression(sweep: bool, reltol: float = STATIC_RELTOL) -> list[Case]:
+    """The regression's cases that a deck whose operating point is solved to
+    `reltol` takes: the corners, the common mode's matrix, a review's two, a
+    and b at a level, and drawn ones; every corner and more drawn in the
+    sweep."""
+    found = [
+        *(corners() if sweep else corners(widths=REGULAR_WIDTHS)),
+        *common_mode(),
+        *REVIEWED,
+        *across(),
+    ]
+    for count, seed in SWEEP_DRAWN if sweep else REGULAR_DRAWN:
+        found.extend(drawn(count, seed))
+    return [case for case in found if supported(case.values, reltol)]
+
+
+def described(held: Held) -> str:
+    """`held`'s case, its figures, the law's and each's share of its
+    tolerance, for a test's message."""
+    reading = held.reading
+    return (
+        f"{reading.case} ({reading.case.label}): of their tolerances "
+        f"{', '.join(f'{r:.3g}' for r in held.ratios())}; law I "
+        f"{float(held.law_current):.17g}, read {reading.current:.17g}, card "
+        f"{reading.card:.17g}; law gm {float(held.law_transconductance):.17g}, read "
+        f"{reading.transconductance}"
+    )

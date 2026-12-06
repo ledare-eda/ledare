@@ -433,6 +433,24 @@ follower = fixture(
   ),
   ```
 
+  In ngspice its current is the law's within 1e-8 of it and what the law moves
+  by where `v(cp, cn)` moves by four last places of the greatest of `|v(cp)|`,
+  `|v(cn)|` and `|threshold|`, and `v(a, b)` by four of the greater of `|v(a)|`
+  and `|v(b)|`, and it has `v(a, b)`'s sign and lies between `off`'s and `on`'s:
+  a band of nanovolts beside pins at volts, or pins that stand at many times the
+  voltage across the switch, is held to no more than those last places. Its band
+  must be wide enough that four last places of its control move its current by
+  less than its operating point's tolerance: at least about 1.3e-15 × ln(`off` /
+  `on`) × |`threshold`| / `reltol`, where `reltol` is 1e-6 of an operating point
+  or a DC sweep and 1e-9 of one under a gradient, and of an AC, transient or
+  noise analysis 1e-3, which every band within the bounds meets. A switch of 1
+  kohm and 1e12 ohm at 1.65 V needs 46 nV, and 46 µV under a gradient; a
+  narrower band is refused where its deck is compiled, naming the switch and the
+  band that it needs.
+
+  The switch is noiseless: a fixture that wants its on resistance's noise puts a
+  `resistor` in series and gives the switch a small `on`.
+
 - `vcvs(gain)` and `vccs(transconductance)` are the linear controlled sources,
   pins `p` and `n`, their output, and `cp` and `cn`, their control: a `vcvs`
   holds `v(p, n)` at its gain, in V/V, times `v(cp, cn)`, `vcvs(q("1 V/V"))`,
