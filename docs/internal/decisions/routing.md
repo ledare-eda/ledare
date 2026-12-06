@@ -10111,8 +10111,9 @@ pairs lack, where the proof lacks a separation between one shape of each join on
 those layers: two shapes of one join are joined, and on the wire's own metal the
 two vias' pads are the wire's. A separation is the first pair's where its
 lacking is one (`Unproven.lacking`), and each pair listed after it that the
-proof marks so (lowering.proto's `Lack.unseparated`, which the assembly sets
-from the lacking that `proofs::lacks` gives each pair), never a corner's width
+proof marks so (lowering.proto's `Lack.unseparated`, which `proofs::lacked` sets
+from each pair's lacking where it makes the pair, so that the solve's proof and
+the drawing's check of its final geometry mark it alike), never a corner's width
 or an unfilled gap. The listed pairs count because a block's second wire in the
 band is listed behind its first: the downstream latch's `op` and `on` wires both
 failed, and `gates_offset_twice.stk` holds a note for each of its two. The

@@ -614,8 +614,9 @@ class FailureWordsTest(unittest.TestCase):
         ]:
             self.assertGreater(met.get(kind, 0), 5, (kind, met))
         # An unproven separation between two joins that take a via each,
-        # which says what the expansion said of them: rarer, as only the
-        # first pair's separation counts, which the cases of
+        # which says what the expansion said of them: rarer, as only a
+        # separation between one shape of each join counts, the first pair's
+        # or a listed one's, which the cases of
         # `test_two_joins_apart_are_said_of_a_separation_between_them` hold.
         self.assertGreater(met.get("apart", 0), 0, met)
 

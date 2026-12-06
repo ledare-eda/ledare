@@ -11884,6 +11884,12 @@ mod cell_spaces {
                 && text.contains("second: \"metal.cells.X1.0\""),
             "{text}"
         );
+        // The drawing's check marks each pair that it lists a separation,
+        // as the solve's proof does (`Lack.unseparated`).
+        assert!(
+            text.contains("unseparated: true") && !text.contains("unseparated: false"),
+            "{text}"
+        );
         drawn(&request(570));
     }
 

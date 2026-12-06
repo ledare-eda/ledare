@@ -2898,10 +2898,9 @@ fn lacked(a: &Footprint, b: &Footprint, lacking: Lacking) -> Vec<Lacked> {
                 first_fill: fill(a),
                 second_fill: fill(b),
                 // Whether their objects are a pair ruled out is the
-                // assembly's to say, which knows the pairs, and whether it
-                // lacks a separation too, as it carries the lacking apart.
+                // assembly's to say, which knows the pairs.
                 ruled_out: false,
-                unseparated: false,
+                unseparated: matches!(lacking, Lacking::Unseparated(_)),
             };
             found.push((lack, lacking.clone()));
         }
