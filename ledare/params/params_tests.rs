@@ -419,6 +419,14 @@ fn requirements_and_lifetime_validation() {
         .unwrap();
     let err = extract_lifetime(&schema, &bare, "//a:b", "pdk").unwrap_err();
     assert!(err.0.contains("have no field of type ledare.Lifetime"));
+    // The exceptions file refuses a voltages entry in unchecked, which
+    // follows electromigration's opt-out, so the advice names
+    // electromigration alone.
+    assert!(
+        err.0.contains(r#"{"electromigration": "why"}"#),
+        "got: {err}"
+    );
+    assert!(!err.0.contains(r#""voltages": "why""#), "got: {err}");
 }
 
 #[test]
