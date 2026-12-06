@@ -402,16 +402,23 @@ class AnalysisResultTest(unittest.TestCase):
                 )
                 self.assertEqual(sy_plot.name, ng_plot.name)
                 self.assertEqual(sy_plot.complex, ng_plot.complex)
+                synthetic = list(zip(sy_plot.variables, sy_plot.kinds, strict=True))
+                solved = list(zip(ng_plot.variables, ng_plot.kinds, strict=True))
                 if label == "op":
                     # ngspice has no separate sweep vector on an op plot;
                     # synthetic op keeps a 1-point `v-sweep` at index 0.
-                    self.assertEqual(sy_plot.variables[0], "v-sweep")
-                    self.assertEqual(sy_plot.kinds[0], "voltage")
-                    self.assertEqual(sy_plot.variables[1:], ng_plot.variables)
-                    self.assertEqual(sy_plot.kinds[1:], ng_plot.kinds)
+                    self.assertEqual(synthetic[0], ("v-sweep", "voltage"))
+                    synthetic = synthetic[1:]
+                elif label == "noise":
+                    # The two spectra, in ngspice's order.
+                    self.assertEqual(synthetic, solved)
                 else:
-                    self.assertEqual(sy_plot.variables, ng_plot.variables)
-                    self.assertEqual(sy_plot.kinds, ng_plot.kinds)
+                    # The sweep, where ngspice puts it.
+                    self.assertEqual(synthetic[0], solved[0])
+                # The other vectors by their names and kinds: the helper
+                # writes them in the order that the test gives them, which
+                # needn't be the order in which ngspice saves them.
+                self.assertEqual(sorted(synthetic), sorted(solved))
 
     def test_probe_with_dotted_net_name_is_unambiguous(self) -> None:
         """A probe key `(*inside, net)` keeps a dotted net name apart from a

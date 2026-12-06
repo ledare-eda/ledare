@@ -2136,25 +2136,32 @@ published into place atomically with `os.replace` once both `0_0.arrow` and
 `session.binpb` are written, so no reader can observe a half-written fixture and
 any failed call (including invalid UTF-8 strings such as lone surrogates or I/O
 errors) leaves nothing published or behind in the kept directories. Plot
-metadata matches ngspice's plots across analysis kinds
-(`DC transfer characteristic` with sweep `v(v-sweep)` of kind `voltage`,
-refusing a net named `v-sweep`; `Noise Spectral Density Curves` with
-`inoise_spectrum` before `onoise_spectrum`, both of kind `voltage-density`;
-`AC Analysis` complex as a whole; `Transient Analysis` with `time`), except that
-a synthetic `"op"` plot keeps a 1-point `v-sweep` vector at index 0 whereas
-ngspice has no separate sweep on an operating point (putting its first saved
-voltage at index 0), so `Result.x` and zero-net operating point fixtures work
-uniformly. A synthetic plot is real or complex as a whole (an AC plot stores
-every vector complex, the sweep included, with `+0.0` imaginary parts for real
-inputs, as ngspice writes it); probe keys are `(*inside, net)` tuples of at
-least two strings so dotted net names are unambiguous; case-insensitive
-duplicate names and ground/voltage/probe collisions are refused; NumPy inputs
-must be 1-D, unmasked, and of a real integer (`i`/`u`), real floating (`f`), or
-(for complex analyses) complex floating (`c`) dtype (refusing `timedelta64`,
-`datetime64`, masked arrays, booleans, and object/structured arrays whose
-meaning would change silently); and raw native float64 bytes are passed straight
-to `waveforms_write::write_columns` so float64 parts are stored bit for bit in
-the Arrow file (real plots read back bit for bit through `Result`, while complex
+metadata follows ngspice's conventions for the plot's name, the sweep's vector
+at index 0, a net's `v(<net>)`, a source's `i(v<source>)` and a noise analysis's
+spectra, and no others: the vectors after the sweep are in the order that the
+test gives them, not the order in which ngspice would save the same circuit's,
+and a net named as one of ngspice's own vectors, as `time`, is `v(time)` too,
+which no reader minds, as the returned result names each vector by its position
+(`testing_test` holds the names and kinds to real ngspice plots', and the
+sweep's place and the spectra's order alone of their order). By analysis kind:
+`DC transfer characteristic` with sweep `v(v-sweep)` of kind `voltage`, refusing
+a net named `v-sweep`; `Noise Spectral Density Curves` with `inoise_spectrum`
+before `onoise_spectrum`, both of kind `voltage-density`; `AC Analysis` complex
+as a whole; `Transient Analysis` with `time`; except that a synthetic `"op"`
+plot keeps a 1-point `v-sweep` vector at index 0 whereas ngspice has no separate
+sweep on an operating point (putting its first saved voltage at index 0), so
+`Result.x` and zero-net operating point fixtures work uniformly. A synthetic
+plot is real or complex as a whole (an AC plot stores every vector complex, the
+sweep included, with `+0.0` imaginary parts for real inputs, as ngspice writes
+it); probe keys are `(*inside, net)` tuples of at least two strings so dotted
+net names are unambiguous; case-insensitive duplicate names and
+ground/voltage/probe collisions are refused; NumPy inputs must be 1-D, unmasked,
+and of a real integer (`i`/`u`), real floating (`f`), or (for complex analyses)
+complex floating (`c`) dtype (refusing `timedelta64`, `datetime64`, masked
+arrays, booleans, and object/structured arrays whose meaning would change
+silently); and raw native float64 bytes are passed straight to
+`waveforms_write::write_columns` so float64 parts are stored bit for bit in the
+Arrow file (real plots read back bit for bit through `Result`, while complex
 plots apply `Result`'s existing `real + 1j * imag` arithmetic identically in the
 test's process and in a program subprocess, matching ngspice plots).
 Deliberately, the helper cannot express malformed shapes that the inline form

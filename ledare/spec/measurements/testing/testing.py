@@ -316,9 +316,18 @@ def analysis_result(
     `complex(-0.0, -0.0)` loses its imaginary sign, and a real sweep `[-0.0]`
     reads as `[+0.0]` when the plot is complex).
 
-    Plot metadata matches ngspice's plot names, vector names, kinds, and
-    noise-spectrum order (`inoise_spectrum` then `onoise_spectrum`, both of
-    kind `voltage-density`; DC sweep `v(v-sweep)` of kind `voltage`). Unlike
+    Plot metadata follows these of ngspice's conventions, and no others: the
+    plot's name for the analysis kind; the sweep's vector, its name and kind,
+    at index 0 (`time`, `frequency`, or a DC sweep's `v(v-sweep)` of kind
+    `voltage`); a net's voltage as `v(<net>)` of kind `voltage`, a probe's by
+    its path, and a source's current as `i(v<source>)` of kind `current`; and
+    a noise analysis's two spectra, `inoise_spectrum` then `onoise_spectrum`,
+    both of kind `voltage-density`. The vectors after the sweep are in the
+    order that the test gives them, voltages, then currents, then probes,
+    which needn't be the order in which ngspice would save the same circuit's;
+    and every net is written as `v(<net>)`, a net named as one of ngspice's
+    own vectors, as `time`, too. Nothing reads a hand-built plot by its
+    vectors' order: the returned result names each by its position. Unlike
     ngspice — where an operating point has no separate sweep vector and puts
     its first saved voltage at index 0 — a synthetic `"op"` plot keeps a
     1-point `v-sweep` vector at index 0 so `Result.x` and zero-net operating

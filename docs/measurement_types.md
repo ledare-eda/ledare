@@ -588,6 +588,8 @@ py_test(
 ```
 
 ```python
+import os
+
 from ledare.spec.measurements.testing import testing
 
 bench = ...  # ideal circuit built with testing.Netlist / testing.parts
