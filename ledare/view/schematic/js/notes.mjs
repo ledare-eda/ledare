@@ -362,18 +362,22 @@ export function nearestOn(segments, p) {
   return best;
 }
 
+// The shortest part's leader that is drawn, so that its end, written to
+// two decimals, never meets its corner.
+export const LEADER_MIN = 1;
+
 // Where a part's leader from `corner` ends: LEADER_GAP short of the point
 // of `segments`, its strokes, nearest `corner`, on the line between them;
-// or null where the corner is no further than LEADER_GAP from a stroke,
-// where the tag stands against its part and a leader would end on it or
-// run back along the tag.
+// or null where the corner is less than LEADER_GAP + LEADER_MIN from a
+// stroke, where the tag stands against its part and a leader would be
+// shorter than LEADER_MIN, end on the stroke or run back along the tag.
 export function leaderEnd(segments, corner) {
   const touch = nearestOn(segments, corner);
   if (!touch) return null;
   const dx = corner[0] - touch[0];
   const dy = corner[1] - touch[1];
   const d = Math.hypot(dx, dy);
-  if (d <= LEADER_GAP) return null;
+  if (d < LEADER_GAP + LEADER_MIN) return null;
   return [touch[0] + (dx / d) * LEADER_GAP, touch[1] + (dy / d) * LEADER_GAP];
 }
 
@@ -383,7 +387,7 @@ export function leaderEnd(segments, corner) {
 // runs from the tag's corner nearest the point to the point, or where the
 // tag is a part's, `drawn` its strokes, to the point of them nearest that
 // corner, LEADER_GAP short of it (`leaderEnd`), and none where the
-// corner stands within LEADER_GAP of them.
+// corner stands within LEADER_GAP + LEADER_MIN of them.
 function tag(doc, [x, y], text, cls, taken, drawn = []) {
   const make = (name, attrs) => {
     const node = doc.createElementNS(SVG_NS, name);

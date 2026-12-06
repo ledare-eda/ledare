@@ -1808,7 +1808,7 @@ test("a part's strokes are its drawn lines, curves and arcs, not its hit areas o
 });
 
 test("a part's leader ends LEADER_GAP short of its stroke, toward its tag, or isn't drawn", async () => {
-  const { leaderEnd, LEADER_GAP } = await import("./js/notes.mjs");
+  const { leaderEnd, LEADER_GAP, LEADER_MIN } = await import("./js/notes.mjs");
   const pin = [
     [
       [400, 640],
@@ -1822,6 +1822,24 @@ test("a part's leader ends LEADER_GAP short of its stroke, toward its tag, or is
   assert.equal(leaderEnd(pin, [402, 648]), null);
   assert.equal(leaderEnd(pin, [400 + LEADER_GAP, 648]), null);
   assert.equal(leaderEnd([], [402, 648]), null);
+  // Just beyond the gap, a leader would be shorter than LEADER_MIN, and
+  // its end, written to two decimals, would be its corner: none.
+  const near = [
+    [
+      [409.499, 640],
+      [409.499, 656],
+    ],
+  ];
+  assert.equal(leaderEnd(near, [412, 648]), null);
+  assert.equal(
+    leaderEnd(pin, [400 + LEADER_GAP + LEADER_MIN - 0.001, 648]),
+    null,
+  );
+  // At LEADER_GAP + LEADER_MIN, a leader of LEADER_MIN.
+  assert.deepEqual(leaderEnd(pin, [400 + LEADER_GAP + LEADER_MIN, 648]), [
+    400 + LEADER_GAP,
+    648,
+  ]);
 });
 
 // The boxes, [x, y, right, bottom], of the tags that `notes` place on the
@@ -1895,7 +1913,8 @@ test("a batch's tags stand where main's placement puts them", () => {
 });
 
 test("a part's tag's leader ends on its drawn strokes, of every kind that the renderer draws", async () => {
-  const { strokesOf, nearestOn, LEADER_GAP } = await import("./js/notes.mjs");
+  const { strokesOf, nearestOn, LEADER_GAP, LEADER_MIN } =
+    await import("./js/notes.mjs");
   const between = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
   for (const id of ["kinds", "railed"]) {
     const { window, root } = sceneView(
@@ -1914,7 +1933,8 @@ test("a part's tag's leader ends on its drawn strokes, of every kind that the re
       const line = sr(root).querySelector("svg.notes g.note line");
       if (!line) {
         // Without a leader only where the tag's corner, one of its rect's
-        // corners 4 in from its side, stands within LEADER_GAP of the part.
+        // corners 4 in from its side, stands within LEADER_GAP + LEADER_MIN
+        // of the part.
         const r = sr(root).querySelector("svg.notes g.note rect");
         const [x, y, w, h] = ["x", "y", "width", "height"].map((a) =>
           Number(r.getAttribute(a)),
@@ -1926,7 +1946,9 @@ test("a part's tag's leader ends on its drawn strokes, of every kind that the re
           [x + w - 4, y + h],
         ];
         assert.ok(
-          corners.some((c) => distanceTo(segments, c) <= LEADER_GAP),
+          corners.some(
+            (c) => distanceTo(segments, c) < LEADER_GAP + LEADER_MIN,
+          ),
           `${part} has no leader, and room for one`,
         );
         unled.push(part);
