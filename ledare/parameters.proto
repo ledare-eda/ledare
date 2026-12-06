@@ -61,7 +61,8 @@ message NoRequirements {}
 // states it in its requirements file, or in a `.bzl` constant that a family
 // of blocks shares, with comments that give each value's source, and each
 // check fails, naming the target, the process and the field, for a use that
-// leaves it out, unless its target's `unchecked` names the check.
+// leaves it out, unless its target's exceptions file names electromigration
+// in `unchecked`, whose opt-out the voltage check follows.
 message Lifetime {
   // The junction temperature at which the use's chip runs for its
   // lifetime, at which the electromigration check takes the limits and
