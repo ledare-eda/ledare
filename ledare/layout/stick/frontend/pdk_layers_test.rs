@@ -57,3 +57,20 @@ fn the_matched_enclosures_are_the_rows_and_the_lowerings() {
         assert!(given > 0, "{name} gives figures of a matched device's cuts");
     }
 }
+
+/// A matched device's pad is reckoned from its cut's name and size, which
+/// `PdkLayers` reads whether or not the descriptor states the cuts' space:
+/// gf180mcuD with via1's space left out still names via1 of 260 nm above
+/// m1, and its matched figure there.
+#[test]
+fn a_cut_without_a_space_still_gives_its_name_and_size() {
+    let pool = Arc::new(DescriptorPool::decode(&runfile("PDK_DESCRIPTORS")).expect("pdk.proto"));
+    let mut pdk = Pdk::decode_from_slice(&runfile("GF180MCUD")).expect("the descriptor decodes");
+    let via1 = (pdk.layout.get_or_insert_default().cuts.iter_mut())
+        .find(|c| c.name == "via1")
+        .expect("gf180mcuD has via1");
+    via1.space_nm = 0;
+    let layers = PdkLayers::decode(&pool, &pdk.encode_to_vec()).expect("the PDK's layers");
+    assert_eq!(layers.cuts.get("m1"), Some(&("via1".to_string(), 260, 0)));
+    assert_eq!(layers.matched_enclosure("m1", "via1"), 120);
+}

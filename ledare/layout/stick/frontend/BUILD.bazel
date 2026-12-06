@@ -216,6 +216,8 @@ descriptor_set(
 # facing joins' vias as the lowering draws them.
 rust_test(
     name = "pdk_layers_test",
+    # 0.4 s alone and 2.0 s in a review's run of the layout suites, two
+    # descriptors decoded twice; small's 60 s holds far more than four times.
     size = "small",
     srcs = ["pdk_layers_test.rs"],
     # One thread, as every test uses one CPU unless it declares more

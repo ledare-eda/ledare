@@ -1278,16 +1278,28 @@ struct Case<'a> {
 }
 
 /// What gates_offset.stk's sample does, by the figures of what two vias
-/// need that the test writes.
+/// need that the test writes, and by what the lowering did before the
+/// expansion counted a matched device's pad (measured over every 10 nm).
+#[derive(Clone, Copy)]
 enum Sample {
     /// The expansion refuses it at both joins.
     Refused,
     /// The expansion gives each join a via, and the lowering draws them.
     Drawn,
     /// The expansion gives each join a via; the lowering refuses it, on
-    /// what no figure of the vias gives (gf180mcuD's unmatched straps 520
-    /// nm apart: a via's pad faces the other row's strap metal).
-    Expanded,
+    /// what no figure of the vias gives: the first via's pad and the other
+    /// shape face each other across a gap under m1's space that nothing
+    /// fills (gf180mcuD's unmatched straps 520 nm apart: the upper via's
+    /// pad and the lower row's strap metal).
+    Expanded(&'static str, &'static str),
+}
+
+/// Each sample from `from` to `to` nm, every 10 nm, doing `sample`.
+fn every(from: i64, to: i64, sample: Sample) -> Vec<(i64, Sample)> {
+    (from..=to)
+        .step_by(10)
+        .map(|offset| (offset, sample))
+        .collect()
 }
 
 pub fn run_gate_straps_are_refused_by_what_their_own_vias_pads_need() {
@@ -1332,6 +1344,10 @@ pub fn run_gate_straps_are_refused_by_what_their_own_vias_pads_need() {
         "their pads on m1 are at least 260 nm across with 140 nm between them".to_string(),
     );
     let all = ["MG0", "MG1", "MG2", "MH0", "MH1"];
+    // What the lowering refuses past the figures, by its first two shapes.
+    let upper_via = "t.g/upper.g.gate.1.via";
+    let lower_via = "t.g/lower.g.gate.1.via";
+    let upper_pad = Expanded(upper_via, "metal.lower.g");
     // Two matched groups, MG1 (upper) with MH0 and MG0 (lower) with MH1,
     // which a statement of matched devices' least enclosures names whole.
     let groups: &[&[&str]] = &[&["MG1", "MH0"], &["MG0", "MH1"]];
@@ -1352,13 +1368,11 @@ pub fn run_gate_straps_are_refused_by_what_their_own_vias_pads_need() {
             stated: vec![],
             marked: (true, true),
             need: both.clone(),
-            samples: vec![
-                (510, Refused),
-                (520, Refused),
-                (620, Refused),
-                (720, Refused),
-                (730, Drawn),
-            ],
+            samples: [
+                every(510, 720, Refused),
+                vec![(730, Drawn), (740, Drawn), (1000, Drawn)],
+            ]
+            .concat(),
         },
         Case {
             pdk: "gf180mcuD",
@@ -1367,14 +1381,12 @@ pub fn run_gate_straps_are_refused_by_what_their_own_vias_pads_need() {
             stated: vec![],
             marked: (true, false),
             need: upper.clone(),
-            samples: vec![
-                (510, Refused),
-                (520, Refused),
-                (560, Refused),
-                (600, Refused),
-                (610, Expanded),
-                (650, Drawn),
-            ],
+            samples: [
+                every(510, 600, Refused),
+                every(610, 640, upper_pad),
+                vec![(650, Drawn), (660, Drawn)],
+            ]
+            .concat(),
         },
         Case {
             pdk: "gf180mcuD",
@@ -1383,13 +1395,7 @@ pub fn run_gate_straps_are_refused_by_what_their_own_vias_pads_need() {
             stated: vec![],
             marked: (false, true),
             need: lower.clone(),
-            samples: vec![
-                (510, Refused),
-                (520, Refused),
-                (560, Refused),
-                (600, Refused),
-                (610, Drawn),
-            ],
+            samples: [every(510, 600, Refused), vec![(610, Drawn), (620, Drawn)]].concat(),
         },
         Case {
             pdk: "gf180mcuD",
@@ -1398,7 +1404,7 @@ pub fn run_gate_straps_are_refused_by_what_their_own_vias_pads_need() {
             stated: vec![],
             marked: (false, false),
             need: cuts.clone(),
-            samples: vec![(510, Refused), (520, Expanded), (530, Drawn)],
+            samples: vec![(510, Refused), (520, upper_pad), (530, Drawn), (540, Drawn)],
         },
         Case {
             pdk: "gf180mcuD",
@@ -1407,7 +1413,7 @@ pub fn run_gate_straps_are_refused_by_what_their_own_vias_pads_need() {
             stated: vec![],
             marked: (true, true),
             need: both.clone(),
-            samples: vec![(520, Refused), (720, Refused), (730, Drawn)],
+            samples: [every(520, 720, Refused), vec![(730, Drawn)]].concat(),
         },
         Case {
             pdk: "gf180mcuD",
@@ -1416,12 +1422,12 @@ pub fn run_gate_straps_are_refused_by_what_their_own_vias_pads_need() {
             stated: waived(&["MG0", "MH1"]),
             marked: (true, false),
             need: upper.clone(),
-            samples: vec![
-                (520, Refused),
-                (600, Refused),
-                (610, Expanded),
-                (650, Drawn),
-            ],
+            samples: [
+                every(520, 600, Refused),
+                every(610, 640, upper_pad),
+                vec![(650, Drawn)],
+            ]
+            .concat(),
         },
         Case {
             pdk: "gf180mcuD",
@@ -1430,7 +1436,7 @@ pub fn run_gate_straps_are_refused_by_what_their_own_vias_pads_need() {
             stated: waived(&["MG1", "MH0"]),
             marked: (false, true),
             need: lower.clone(),
-            samples: vec![(520, Refused), (600, Refused), (610, Drawn)],
+            samples: [every(520, 600, Refused), vec![(610, Drawn)]].concat(),
         },
         Case {
             pdk: "gf180mcuD",
@@ -1439,59 +1445,59 @@ pub fn run_gate_straps_are_refused_by_what_their_own_vias_pads_need() {
             stated: waived(&[]),
             marked: (false, false),
             need: cuts.clone(),
-            samples: vec![(510, Refused), (520, Expanded), (530, Drawn)],
+            samples: vec![(510, Refused), (520, upper_pad), (530, Drawn)],
         },
     ];
-    for (name, marks, stated, marked, drawn) in [
+    for (name, marks, stated, marked, refused) in [
         (
             "both marked",
             Marks::Critical(&all),
             vec![],
             (true, true),
-            400,
+            None,
         ),
         (
             "the upper alone marked",
             Marks::Critical(&["MG1"]),
             vec![],
             (true, false),
-            420,
+            Some("native.upper.g.gate.1"),
         ),
         (
             "the lower alone marked",
             Marks::Critical(&["MG0"]),
             vec![],
             (false, true),
-            420,
+            Some("metal.upper.g"),
         ),
-        ("neither marked", Marks::None, vec![], (false, false), 400),
+        ("neither marked", Marks::None, vec![], (false, false), None),
         (
             "the lower's group waived",
             Marks::Groups(groups),
             waived(&["MG0", "MH1"]),
             (true, false),
-            420,
+            Some("metal.upper.g"),
         ),
         (
             "every group waived",
             Marks::Groups(groups),
             waived(&[]),
             (false, false),
-            400,
+            None,
         ),
     ] {
-        // sky130A's one marked strap's via draws from 420 nm: at 400 and
-        // 410 nm its pad faces the other row's strap metal, which no figure
-        // of the vias gives.
-        let mut samples = vec![
-            (390, Refused),
-            (400, Expanded),
-            (drawn, Drawn),
-            (720, Drawn),
-        ];
-        if drawn == 400 {
-            samples.remove(1);
-        }
+        // sky130A's one marked strap's vias draw from 420 nm: at 400 and
+        // 410 nm the lower via's pad faces the upper row's strap metal,
+        // which no figure of the vias gives.
+        let samples = match refused {
+            None => vec![(390, Refused), (400, Drawn), (410, Drawn), (720, Drawn)],
+            Some(other) => [
+                vec![(390, Refused)],
+                every(400, 410, Expanded(lower_via, other)),
+                vec![(420, Drawn), (720, Drawn)],
+            ]
+            .concat(),
+        };
         cases.push(Case {
             pdk: "sky130A",
             name,
@@ -1563,7 +1569,7 @@ pub fn run_gate_straps_are_refused_by_what_their_own_vias_pads_need() {
                         assert!(said.contains(at), "{what}: {at} in\n{said}");
                     }
                 }
-                Drawn | Expanded => {
+                Drawn | Expanded(..) => {
                     assert!(ran.status.success(), "{what}: {said}");
                     let expanded = placed.expand();
                     assert_eq!(expanded.apart.len(), 1, "{what}");
@@ -1579,7 +1585,22 @@ pub fn run_gate_straps_are_refused_by_what_their_own_vias_pads_need() {
                                 .collect();
                             assert_eq!(landings.len(), 2, "{what}: {landings:?}");
                         }
-                        (Expanded, Err(_)) => {}
+                        (Expanded(via, other), Err(e)) => {
+                            let words = e.refusal.failure.said();
+                            let head = words.lines().next().unwrap_or_default();
+                            assert!(
+                                head.starts_with(&format!("{via} (")),
+                                "{what}: the lowering's first shape is {via}:\n{words}"
+                            );
+                            for part in [
+                                format!("(m1, g) and {other} ("),
+                                "which the proof takes as one conductor, face each other"
+                                    .to_string(),
+                                "and nothing fills the gap".to_string(),
+                            ] {
+                                assert!(head.contains(&part), "{what}: {part:?} in\n{words}");
+                            }
+                        }
                         (Drawn, Err(e)) => panic!("{what}: refused:\n{}", e.refusal.failure.said()),
                         (_, Ok(_)) => panic!("{what}: drawn, which the lowering refused before"),
                         (Refused, _) => unreachable!(),

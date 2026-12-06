@@ -152,10 +152,15 @@ fn pad_words(pad: &Pad, layer: &str) -> String {
 /// apart, as two shapes of one net that the routing doesn't join on it, so
 /// half of each and the space; `None` where the descriptor gives neither.
 fn two_vias(pdk: &PdkLayers, layer: &str, upper: bool, lower: bool) -> Option<TwoVias> {
-    let cuts = pdk.cuts.get(layer).map(|(name, size, space)| TwoVias {
-        least: size + space,
-        why: format!("their {name} cuts are {size} nm with {space} nm between them"),
-    });
+    // A cut's figure where the descriptor states its space; its name and
+    // size are read for the pads either way.
+    let cuts =
+        (pdk.cuts.get(layer).filter(|(_, _, space)| *space > 0)).map(|(name, size, space)| {
+            TwoVias {
+                least: size + space,
+                why: format!("their {name} cuts are {size} nm with {space} nm between them"),
+            }
+        });
     let pads = match (
         pad(pdk, layer, upper),
         pad(pdk, layer, lower),

@@ -1573,11 +1573,13 @@ wire can't be drawn where both fail: the windows overlap by less than an
 escape's width, too little for one via, and the vias can't stand that far apart,
 too little room for two. Windows that overlap partly but stand far enough apart
 take a via each. The expansion refuses a pair in that band at both joins, with
-how far apart their vias can stand and what two vias need. Past the least
-figures, what the lowering draws decides, and where it can't keep the one join's
-via or escape from the other's, its failure names the two joins and says the
-same. Put each row's contacts or gate straps on a track of its own instead, and
-join the net's two wires by its column:
+how far apart their vias can stand and what two vias need. These are least
+figures: the lowering may draw a larger pad, a matched device's around a via
+that the routing joins to a matched device's metal on its layer, a second cut,
+or a wider wire's. Past them, what the lowering draws decides, and where it
+can't keep the one join's via or escape from the other's, its failure names the
+two joins and says the same. Put each row's contacts or gate straps on a track
+of its own instead, and join the net's two wires by its column:
 
 ```python
 t_p := track(wire("a", gate(pmos, "a"), a_col)),
