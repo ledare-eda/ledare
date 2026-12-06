@@ -1,0 +1,28 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+target: "gates_reached"
+target: "gates_reached_long"
+target: "gates_reached_marked"
+target: "gates_reached_long_marked"
+
+unchecked {
+  check: "electromigration"
+  why: "Ledare's specimen of a joint, which simulates nothing: it has no spec, "
+       "which would declare its DC states and its activity"
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  why: "a specimen of a joint between the rows, whose subject isn't the "
+       "butted taps: its rows' outer sources stand at the rows' ends, where "
+       "the rows could butt a tap"
+  item { name: "MNA" }
+  item { name: "MNB" }
+  item { name: "MPA" }
+  item { name: "MPB" }
+}

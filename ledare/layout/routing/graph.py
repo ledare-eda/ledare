@@ -37,6 +37,15 @@ class Junction:
     # the correspondences hold: the lowering doesn't shorten its segment,
     # and draws it as near each counterpart as the other relations allow.
     reaching: bool = False
+    # The turn of a joint: one row's join reaching another row's via along
+    # the track on its escape's metal, its escape turned here into a piece
+    # that runs to the via. It ends two segments: a vertical escape from a
+    # native pin, and a horizontal piece to a via from this layer, which a
+    # vertical escape from another native pin reaches the other way. The
+    # lowering refuses a joint of any other shape, and draws the escapes'
+    # ends, the piece and the via's pad on this layer as one conductor,
+    # covered by one region that the junction owns.
+    joint: bool = False
 
 
 @dataclass(frozen=True)

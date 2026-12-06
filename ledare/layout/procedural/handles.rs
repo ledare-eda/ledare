@@ -4,8 +4,9 @@
 //! The handles that the routing's words give
 //! (proposals/done/procedural_layouts.md, "Names, handles and records"): a
 //! value of the host's type for each kind of thing, `terminal`, `junction`,
-//! `via`, `boundary`, `segment`, `access`, `collector`, `image`, and the
-//! rows' objects, `bound`, `rail_bound` and `support`, which holds its thing as the word recorded it, so that its attributes are
+//! `via`, `boundary`, `segment`, `access`, `reach`, `collector`, `image`,
+//! and the rows' objects, `bound`, `rail_bound` and `support`, which holds
+//! its thing as the word recorded it, so that its attributes are
 //! its parts and what the IR holds of it (`get_attr`), and which compares and
 //! hashes by its thing (`equals`, `write_hash`), so that it keys a dict. An
 //! image's `counterpart` is a method of its type's.
@@ -84,6 +85,7 @@ handle!(ViaValue, "via");
 handle!(BoundaryValue, "boundary");
 handle!(SegmentValue, "segment");
 handle!(AccessValue, "access");
+handle!(ReachValue, "reach");
 handle!(CollectorValue, "collector");
 handle!(BoundValue, "bound");
 handle!(RailBoundValue, "rail_bound");
@@ -99,6 +101,7 @@ pub(crate) fn thing_of(value: Value) -> Option<Arc<Thing>> {
         .or_else(|| BoundaryValue::from_value(value).map(|h| &h.0))
         .or_else(|| SegmentValue::from_value(value).map(|h| &h.0))
         .or_else(|| AccessValue::from_value(value).map(|h| &h.0))
+        .or_else(|| ReachValue::from_value(value).map(|h| &h.0))
         .or_else(|| CollectorValue::from_value(value).map(|h| &h.0))
         .or_else(|| BoundValue::from_value(value).map(|h| &h.0))
         .or_else(|| RailBoundValue::from_value(value).map(|h| &h.0))
@@ -117,6 +120,7 @@ pub(crate) fn handle<'v>(thing: &Arc<Thing>, heap: Heap<'v>) -> Value<'v> {
         Kind::Boundary { .. } => heap.alloc(BoundaryValue(thing)),
         Kind::Segment(_) => heap.alloc(SegmentValue(thing)),
         Kind::Access(_) => heap.alloc(AccessValue(thing)),
+        Kind::Reach(_) => heap.alloc(ReachValue(thing)),
         Kind::Collector(_) => heap.alloc(CollectorValue(thing)),
         Kind::Bound { role, .. } => match *role {
             Role::RAIL => heap.alloc(RailBoundValue(thing)),
@@ -136,7 +140,7 @@ fn handles<'v>(things: &[Arc<Thing>], heap: Heap<'v>) -> Value<'v> {
 fn attributes(thing: &Thing) -> &'static [&'static str] {
     match &thing.kind {
         Kind::Terminal(_) => &["name", "source", "net", "layer", "rect"],
-        Kind::Junction { .. } => &["name", "layer", "reaching"],
+        Kind::Junction { .. } => &["name", "layer", "reaching", "joint"],
         Kind::Via(_) => &["name", "bottom", "top", "at"],
         Kind::Boundary { .. } => &["name", "layer", "side"],
         Kind::Segment(_) => &[
@@ -149,6 +153,9 @@ fn attributes(thing: &Thing) -> &'static [&'static str] {
             "continues",
         ],
         Kind::Access(_) => &["name", "terminal", "landing", "escape", "side"],
+        Kind::Reach(_) => &[
+            "name", "terminal", "landing", "turn", "escape", "piece", "side",
+        ],
         Kind::Collector(_) => &["name", "layer", "taps", "spine", "accesses", "buses"],
         Kind::Bound { .. } => &["name", "row"],
         Kind::Image(_) => &["name", "kind"],
@@ -168,6 +175,7 @@ fn attribute_of<'v>(thing: &Thing, attribute: &str, heap: Heap<'v>) -> Option<Va
         (Kind::Terminal(t), "rect") => rect_value(&t.rect, heap),
         (Kind::Junction { layer, .. }, "layer") => text(layer),
         (Kind::Junction { reaching, .. }, "reaching") => Value::new_bool(*reaching),
+        (Kind::Junction { joint, .. }, "joint") => Value::new_bool(*joint),
         (Kind::Via(v), "bottom") => text(&v.bottom),
         (Kind::Via(v), "top") => text(&v.top),
         (Kind::Via(v), "at") => match &v.at {
@@ -186,6 +194,12 @@ fn attribute_of<'v>(thing: &Thing, attribute: &str, heap: Heap<'v>) -> Option<Va
         (Kind::Access(a), "landing") => handle(&a.landing, heap),
         (Kind::Access(a), "escape") => handle(&a.escape, heap),
         (Kind::Access(a), "side") => text(a.side.word()),
+        (Kind::Reach(r), "terminal") => handle(&r.terminal, heap),
+        (Kind::Reach(r), "landing") => handle(&r.landing, heap),
+        (Kind::Reach(r), "turn") => handle(&r.turn, heap),
+        (Kind::Reach(r), "escape") => handle(&r.escape, heap),
+        (Kind::Reach(r), "piece") => handle(&r.piece, heap),
+        (Kind::Reach(r), "side") => text(r.side.word()),
         (Kind::Collector(c), "layer") => text(&c.layer),
         (Kind::Collector(c), "taps") => handles(&c.taps, heap),
         (Kind::Collector(c), "spine") => handle(&c.spine, heap),

@@ -397,6 +397,7 @@ pub(crate) fn thing_nets(routing: &Routing) -> Vec<BTreeSet<String>> {
                     .collect()
             }
             Kind::Access(a) => vec![&a.terminal, &a.landing, &a.escape],
+            Kind::Reach(r) => vec![&r.terminal, &r.landing, &r.turn, &r.escape, &r.piece],
             Kind::Collector(c) => c.contacts.iter().chain(&c.members).collect(),
             _ => Vec::new(),
         };

@@ -306,6 +306,21 @@ pub(crate) struct Access {
     pub envelope: Vec<Arc<Thing>>,
 }
 
+/// A terminal's join that reaches another's via along the track on its
+/// metal (`reach`): its escape on its terminal's metal, leaving it on
+/// `side`, to its turn, a junction marked as a joint's (graph.proto's
+/// `Junction.joint`), and the piece from the turn to `landing`, the via
+/// that the other terminal's access lands on.
+#[derive(Clone, Debug)]
+pub(crate) struct Reach {
+    pub terminal: Arc<Thing>,
+    pub landing: Arc<Thing>,
+    pub turn: Arc<Thing>,
+    pub escape: Arc<Thing>,
+    pub piece: Arc<Thing>,
+    pub side: Way,
+}
+
 /// Terminals gathered, in their order, on one track.
 #[derive(Clone, Debug)]
 pub(crate) struct Collector {
@@ -338,9 +353,12 @@ pub(crate) struct Image {
 #[derive(Clone, Debug)]
 pub(crate) enum Kind {
     Terminal(Terminal),
+    /// A junction; `joint`, the turn of a reach (graph.proto's
+    /// `Junction.joint`).
     Junction {
         layer: String,
         reaching: bool,
+        joint: bool,
     },
     Via(Via),
     Boundary {
@@ -349,6 +367,7 @@ pub(crate) enum Kind {
     },
     Segment(Segment),
     Access(Access),
+    Reach(Reach),
     Collector(Collector),
     /// A rows' object of row `row`, which orders and withins name, of its
     /// role (placed.proto's `Object.Role`): the row's bound (`bound`), a
@@ -396,6 +415,7 @@ fn moved_parts(kind: Kind) -> Vec<Arc<Thing>> {
             .into_iter()
             .chain(a.envelope)
             .collect(),
+        Kind::Reach(r) => vec![r.terminal, r.landing, r.turn, r.escape, r.piece],
         Kind::Collector(c) => c
             .contacts
             .into_iter()
@@ -443,6 +463,7 @@ impl Thing {
             Kind::Boundary { .. } => "boundary",
             Kind::Segment(_) => "segment",
             Kind::Access(_) => "access",
+            Kind::Reach(_) => "reach",
             Kind::Collector(_) => "collector",
             Kind::Bound { role, .. } => match role {
                 Role::RAIL => "rail_bound",
@@ -475,13 +496,14 @@ impl Thing {
 
     /// The things that it holds, in the order in which `Design`'s
     /// `contents` visits them: a segment's ends, a via's `at`, an access's
-    /// envelope and then its landing and its escape, a collector's contacts
-    /// and then its members.
+    /// envelope and then its landing and its escape, a reach's turn, its
+    /// escape and its piece, a collector's contacts and then its members.
     pub fn parts(&self) -> Vec<&Arc<Thing>> {
         match &self.kind {
             Kind::Segment(s) => vec![&s.start, &s.end],
             Kind::Via(v) => v.at.iter().collect(),
             Kind::Access(a) => a.envelope.iter().chain([&a.landing, &a.escape]).collect(),
+            Kind::Reach(r) => vec![&r.turn, &r.escape, &r.piece],
             Kind::Collector(c) => c.contacts.iter().chain(&c.members).collect(),
             _ => Vec::new(),
         }
@@ -604,7 +626,8 @@ impl Routing {
     }
 
     /// The graph's item of `thing`, with its provenance: a node, a segment,
-    /// an access or a correspondence; nothing of a collector or a bound.
+    /// an access or a correspondence; nothing of a reach, a collector or a
+    /// bound, whose parts are the graph's.
     fn emit(&mut self, thing: &Thing) {
         let name = thing.name.clone();
         let origin = origin(&name, &thing.place, &thing.what);
@@ -627,13 +650,18 @@ impl Routing {
                 }))));
                 self.nodes.push(origin);
             }
-            Kind::Junction { layer, reaching } => {
+            Kind::Junction {
+                layer,
+                reaching,
+                joint,
+            } => {
                 self.graph
                     .nodes
                     .push(node(node::Kind::Junction(Box::new(Junction {
                         name,
                         layer: layer.clone(),
                         reaching: *reaching,
+                        joint: *joint,
                         ..Default::default()
                     }))));
                 self.nodes.push(origin);
@@ -726,7 +754,7 @@ impl Routing {
                 });
                 self.correspondences.push(origin);
             }
-            Kind::Collector(_) | Kind::Bound { .. } => {}
+            Kind::Reach(_) | Kind::Collector(_) | Kind::Bound { .. } => {}
         }
     }
 

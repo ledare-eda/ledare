@@ -137,3 +137,160 @@ fn two_accesses_share_a_landing_only_where_they_face_each_other() {
          face each other share a landing, as Stick's expansion shares one"
     );
 }
+
+/// The rows of `reach.stk.star`, the fixture's own, whose pair's devices are
+/// written the other way round, so that the pair's contact of outn stands
+/// across from the loads'.
+const CROSSED: &str = "[rail(\"top\", \"vdd\"), row(\"loads\", \"M3 M4\", sd = \"down\"), \
+     row(\"pair\", \"M2 M1\", sd = \"up\"), row(\"tail\", \"M0\", sd = \"up\"), \
+     rail(\"ground\", \"vss\")]";
+
+/// What `routing` gives on `rows`, with the loads' contact of outn, `lo`,
+/// and the pair's, `po`, the loads' escaping down to `kept`: its outputs
+/// described, or its first error without its place. `OUTP` makes the
+/// pair's contact of outp, `outp`, which a routing that names it begins
+/// with.
+const OUTP: &str = "[outp] = contacts(\"pair\", \"outp\")\n";
+
+fn reached(rows: &str, routing: &str) -> String {
+    let shown = crate::testing::outcome(&program(&format!(
+        "place_rows({rows})\n\
+         [lo] = contacts(\"loads\", \"outn\")\n\
+         [po] = contacts(\"pair\", \"outn\")\n\
+         kept = access(\"kept\", lo, layer = \"m2\", side = \"down\")\n\
+         {routing}\n"
+    )));
+    if shown.starts_with("declarations:") {
+        return shown;
+    }
+    let first = shown.lines().next().unwrap_or_default().to_string();
+    first
+        .split_once(": ")
+        .map_or(first.clone(), |(_, message)| message.to_string())
+}
+
+#[test]
+fn a_reach_writes_its_marked_turn_its_escape_and_its_piece_towards_the_via() {
+    let shown = reached(
+        CROSSED,
+        "r = reach(\"r\", po, landing = kept.landing, side = \"up\")",
+    );
+    for line in [
+        "junction r.turn on m1 joint",
+        "r.escape on m1: pair.outn.sd.2 up to r.turn",
+        "r.piece on m1: r.turn left to kept.via",
+    ] {
+        assert!(shown.contains(line), "{line}:\n{shown}");
+    }
+    // Its parts' provenance says what each is.
+    assert!(
+        shown
+            .contains("the junction `r.turn` on m1, the turn of the reach `r`, whose region joins"),
+        "{shown}"
+    );
+}
+
+#[test]
+fn a_reach_is_refused_where_its_landing_or_its_terminals_dont_make_a_joint() {
+    let faces = "the reach `r` lands on the via `kept.via`, which the access `kept` of \
+                 `loads.outn.sd.2` lands on: a terminal reaches another's via where the two face \
+                 each other, a row's contact or gate strap escaping down and the one of the same \
+                 kind and net of the row below escaping up; ";
+    for (rows, routing, refused) in [
+        (
+            ROWS,
+            "reach(\"r\", po, landing = kept.landing, side = \"up\")",
+            "the windows of `pair.outn.sd.2` and `loads.outn.sd.2` stand at one x, so the reach \
+             `r` has no way along the track: two terminals whose windows overlap share their via \
+             by `access(..., landing = ...)`"
+                .to_string(),
+        ),
+        (
+            CROSSED,
+            "reach(\"r\", po, landing = kept.landing, side = \"down\")",
+            format!("{faces}both escape down"),
+        ),
+        (
+            CROSSED,
+            "reach(\"r\", outp, landing = kept.landing, side = \"up\")",
+            format!("{faces}`pair.outp.sd.3` is on \"outp\" and `loads.outn.sd.2` on \"outn\""),
+        ),
+        (
+            CROSSED,
+            "v = via(\"v\", bottom = \"m1\", top = \"m2\")\n\
+             reach(\"r\", po, landing = v, side = \"up\")",
+            "`landing` is the via `v`, which 0 accesses land on: a reach lands on the via of the \
+             one access of the terminal that it faces"
+                .to_string(),
+        ),
+        (
+            CROSSED,
+            "v = via(\"v\", bottom = \"m2\", top = \"m3\")\n\
+             reach(\"r\", po, landing = v, side = \"up\")",
+            "`landing` is the via `v`, m2 to m3, and the terminal `pair.outn.sd.2` is on m1: a \
+             reach's escape and piece run on its terminal's metal to its landing, a via from \
+             that metal"
+                .to_string(),
+        ),
+        (
+            CROSSED,
+            "v = via(\"v\", bottom = \"m1\", top = \"m2\", at = junction(\"j\", layer = \"m1\"))\n\
+             reach(\"r\", po, landing = v, side = \"up\")",
+            "`landing` is the via `v`, which stands at a node or on a track: a reach lands on an \
+             access's own via, at its terminal's escape's end"
+                .to_string(),
+        ),
+        // On the fixtures' rows, where the two contacts of outn share a
+        // landing.
+        (
+            ROWS,
+            "access(\"twice\", po, side = \"up\", landing = kept.landing)\n\
+             reach(\"r\", outp, landing = kept.landing, side = \"up\")",
+            "`landing` is the via `kept.via`, which 2 accesses land on: a reach lands on the via \
+             of the one access of the terminal that it faces"
+                .to_string(),
+        ),
+        (
+            CROSSED,
+            "reach(\"r\", po, landing = kept.landing, side = \"up\")\n\
+             reach(\"again\", outp, landing = kept.landing, side = \"up\")",
+            "`landing` is the via `kept.via`, which the reach `r` lands on already: a reach's \
+             joint takes the access that its via lands and the reach alone"
+                .to_string(),
+        ),
+        (
+            CROSSED,
+            "reach(\"r\", po, landing = kept.landing, side = \"up\")\n\
+             access(\"onto\", outp, side = \"up\", landing = kept.landing)",
+            "`landing` is the via `kept.via`, which the reach `r` lands on: a reach's joint takes \
+             the access that its via lands and the reach alone"
+                .to_string(),
+        ),
+    ] {
+        let routing = if routing.contains("outp") {
+            format!("{OUTP}{routing}")
+        } else {
+            routing.to_string()
+        };
+        assert_eq!(reached(rows, &routing), refused, "{routing}");
+    }
+}
+
+#[test]
+fn an_image_of_a_reach_is_a_reach_whose_turn_is_marked() {
+    let shown = reached(
+        CROSSED,
+        &format!(
+            "{OUTP}r = reach(\"r\", po, landing = kept.landing, side = \"up\")\n\
+         [lp] = contacts(\"loads\", \"outp\")\n\
+         image(\"side\", [kept, r], kind = \"mirror_x\", attach = {{lo: lp, po: outp}}, \
+         about = (lo, lp))"
+        ),
+    );
+    for line in [
+        "junction side.r.turn on m1 joint",
+        "side.r.piece on m1: side.r.turn right to side.kept.via",
+    ] {
+        assert!(shown.contains(line), "{line}:\n{shown}");
+    }
+}

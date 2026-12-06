@@ -4,7 +4,8 @@
 //! What Stick's expansion holds of a landing that a script names, checked
 //! where the script names it: two terminals that share one landing face
 //! each other, as the expansion shares the upper one's via
-//! (expansion/run.rs, `shared`), at the call of `access`; and once the
+//! (expansion/run.rs, `shared`), at the call of `access`, and so do two
+//! that a reach joins on one via, at the call of `reach`; and once the
 //! script has run, the track that a landing between two vias stands on, a
 //! straight run of its bottom metal that joins them, by the lowering's own
 //! rules, which it shares with the lowering in the crate `straight_runs`,
@@ -37,12 +38,94 @@ fn contact_of<'p>(placed: &'p Placed, source: &str) -> Option<(ContactKind, &'p 
     })
 }
 
+/// Why `terminal`, leaving it on `side`, and `other`, leaving it on
+/// `other_side`, don't face each other as two rows' joins that a via
+/// joins do, where `placed` places them (`facing`): one a contact, or a
+/// gate strap, of a row, escaping up, and the other one of the same kind
+/// and net of another row, escaping down, above it; and where `overlap`,
+/// their windows overlapping across x, as Stick's expansion shares a via.
+fn facing(
+    placed: &Placed,
+    (terminal, side): (&Thing, Way),
+    (other, other_side): (&Thing, Way),
+    overlap: bool,
+) -> Option<String> {
+    let (Kind::Terminal(this), Kind::Terminal(that)) = (&terminal.kind, &other.kind) else {
+        return None;
+    };
+    let (Some((kind, row)), Some((other_kind, other_row))) = (
+        contact_of(placed, &this.source),
+        contact_of(placed, &that.source),
+    ) else {
+        return Some(format!(
+            "`{}` and `{}` aren't both a row's contacts or gate straps",
+            terminal.name, other.name
+        ));
+    };
+    if kind != other_kind {
+        return Some(format!(
+            "`{}` is a {} and `{}` a {}",
+            terminal.name,
+            words(kind),
+            other.name,
+            words(other_kind)
+        ));
+    }
+    if this.net != that.net {
+        return Some(format!(
+            "`{}` is on {:?} and `{}` on {:?}",
+            terminal.name, this.net, other.name, that.net
+        ));
+    }
+    if side == other_side {
+        return Some(format!("both escape {}", side.word()));
+    }
+    if row == other_row {
+        return Some(format!("both stand in the row `{row}`"));
+    }
+    let (upper, lower) = if side == Way::Down {
+        (&this.rect, &that.rect)
+    } else {
+        (&that.rect, &this.rect)
+    };
+    if upper.y0 < lower.y1 {
+        return Some(
+            "the one that escapes down doesn't stand above the one that escapes up".to_string(),
+        );
+    }
+    if overlap && !(upper.x0 < lower.x1 && lower.x0 < upper.x1) {
+        return Some("their windows don't overlap across x".to_string());
+    }
+    None
+}
+
+/// The accesses of `routing` that land on `landing`, and the reach that
+/// does, if one does.
+fn landed(routing: &Routing, landing: &Thing) -> (Vec<Arc<Thing>>, Option<Arc<Thing>>) {
+    let on = |t: &Arc<Thing>| match &t.kind {
+        Kind::Access(a) => a.landing.index == landing.index,
+        Kind::Reach(r) => r.landing.index == landing.index,
+        _ => false,
+    };
+    let (mut accesses, mut reach) = (Vec::new(), None);
+    for t in routing.things.iter().filter(|t| on(t)) {
+        if matches!(t.kind, Kind::Reach(_)) {
+            reach.get_or_insert_with(|| t.clone());
+        } else {
+            accesses.push(t.clone());
+        }
+    }
+    (accesses, reach)
+}
+
 /// Refuses `terminal`'s access named `name`, leaving it on `side`, onto
 /// `landing`, a via that other accesses of `routing` land on already,
 /// unless they are one and the two terminals face each other, as Stick's
 /// expansion shares a via: one a contact, or a gate strap, of a row,
 /// escaping up, and the other one of the same kind and net of another row,
-/// escaping down, above it, their windows overlapping across x.
+/// escaping down, above it, their windows overlapping across x; and onto a
+/// via that a reach lands on, whose joint takes the keeping terminal's
+/// access and the reach alone.
 pub(crate) fn check_shared(
     call: &Call,
     routing: &Routing,
@@ -50,12 +133,15 @@ pub(crate) fn check_shared(
     (name, terminal, side): (&str, &Thing, Way),
     landing: &Thing,
 ) -> starlark::Result<()> {
-    let others: Vec<&Arc<Thing>> = routing
-        .things
-        .iter()
-        .filter(|t| matches!(&t.kind, Kind::Access(a) if a.landing.index == landing.index))
-        .collect();
-    let [other] = others[..] else {
+    let (others, reach) = landed(routing, landing);
+    if let Some(reach) = reach {
+        return Err(call.fail(format!(
+            "`landing` is the via `{}`, which the reach `{}` lands on: a reach's joint takes the \
+             access that its via lands and the reach alone",
+            landing.name, reach.name
+        )));
+    }
+    let [other] = &others[..] else {
         if others.is_empty() {
             return Ok(());
         }
@@ -69,67 +155,76 @@ pub(crate) fn check_shared(
     let Kind::Access(first) = &other.kind else {
         return Ok(());
     };
-    let (Kind::Terminal(this), Kind::Terminal(that)) = (&terminal.kind, &first.terminal.kind)
-    else {
+    let Some(placed) = placed else {
         return Ok(());
     };
-    let refused = |why: String| {
-        Err(call.fail(format!(
+    match facing(placed, (terminal, side), (&first.terminal, first.side), true) {
+        None => Ok(()),
+        Some(why) => Err(call.fail(format!(
             "the access `{name}` lands on the via `{}`, which the access `{}` of `{}` lands on: two \
              terminals share a landing where they face each other, as Stick's expansion shares \
              the upper one's via, a row's contact or gate strap escaping down and the one of the \
              same kind and net of the row below escaping up, their windows overlapping across x; \
              {why}",
             landing.name, other.name, first.terminal.name
-        )))
+        ))),
+    }
+}
+
+/// The terminal whose access lands on `landing`, which `terminal`'s reach
+/// named `name`, leaving it on `side`, lands on too (`check_reach`):
+/// refused unless one access lands on it already and no reach does, and
+/// the two terminals face each other as two rows' joins that one via joins
+/// do (`facing`), wherever across their windows stand: one a contact, or a
+/// gate strap, of a row, escaping up, and the other one of the same kind
+/// and net of another row, escaping down, above it, as the lowering's joint
+/// joins them (graph.proto's `Junction.joint`).
+pub(crate) fn check_reach(
+    call: &Call,
+    routing: &Routing,
+    placed: Option<&Placed>,
+    (name, terminal, side): (&str, &Thing, Way),
+    landing: &Thing,
+) -> starlark::Result<Arc<Thing>> {
+    let (others, reach) = landed(routing, landing);
+    if let Some(reach) = reach {
+        return Err(call.fail(format!(
+            "`landing` is the via `{}`, which the reach `{}` lands on already: a reach's joint \
+             takes the access that its via lands and the reach alone",
+            landing.name, reach.name
+        )));
+    }
+    let [other] = &others[..] else {
+        return Err(call.fail(format!(
+            "`landing` is the via `{}`, which {} accesses land on: a reach lands on the via of \
+             the one access of the terminal that it faces",
+            landing.name,
+            others.len()
+        )));
     };
-    let Some(placed) = placed else {
-        return Ok(());
-    };
-    let (Some((kind, row)), Some((other_kind, other_row))) = (
-        contact_of(placed, &this.source),
-        contact_of(placed, &that.source),
-    ) else {
-        return refused(format!(
-            "`{}` and `{}` aren't both a row's contacts or gate straps",
-            terminal.name, first.terminal.name
+    let Kind::Access(first) = &other.kind else {
+        return Err(crate::routing::fault(
+            call,
+            "an access's thing holds no access",
         ));
     };
-    if kind != other_kind {
-        return refused(format!(
-            "`{}` is a {} and `{}` a {}",
-            terminal.name,
-            words(kind),
-            first.terminal.name,
-            words(other_kind)
-        ));
+    if let Some(placed) = placed
+        && let Some(why) = facing(
+            placed,
+            (terminal, side),
+            (&first.terminal, first.side),
+            false,
+        )
+    {
+        return Err(call.fail(format!(
+            "the reach `{name}` lands on the via `{}`, which the access `{}` of `{}` lands on: a \
+             terminal reaches another's via where the two face each other, a row's contact or \
+             gate strap escaping down and the one of the same kind and net of the row below \
+             escaping up; {why}",
+            landing.name, other.name, first.terminal.name
+        )));
     }
-    if this.net != that.net {
-        return refused(format!(
-            "`{}` is on {:?} and `{}` on {:?}",
-            terminal.name, this.net, first.terminal.name, that.net
-        ));
-    }
-    if side == first.side {
-        return refused(format!("both escape {}", side.word()));
-    }
-    if row == other_row {
-        return refused(format!("both stand in the row `{row}`"));
-    }
-    let (upper, lower) = if side == Way::Down {
-        (&this.rect, &that.rect)
-    } else {
-        (&that.rect, &this.rect)
-    };
-    if upper.y0 < lower.y1 {
-        return refused(
-            "the one that escapes down doesn't stand above the one that escapes up".to_string(),
-        );
-    }
-    if !(upper.x0 < lower.x1 && lower.x0 < upper.x1) {
-        return refused("their windows don't overlap across x".to_string());
-    }
-    Ok(())
+    Ok(first.terminal.clone())
 }
 
 /// A row's contact's kind in a refusal's words.

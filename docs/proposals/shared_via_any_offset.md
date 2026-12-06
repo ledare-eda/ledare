@@ -6,9 +6,11 @@ SPDX-License-Identifier: Apache-2.0
 # Proposal: two rows' joins on one wire share a via at any offset
 
 Status: proposed on 2026-12-06, and its two choices [decided](#decided) by the
-user on that day. Nothing is built. Steps 1 to 4 move no layout that draws
-today; step 5 does. The figures are of main `11413a0ae`, from probes run by hand
-through the lowering's end-to-end fixtures
+user on that day; on that day the user also decided which construction
+[the lowering](#the-lowering) takes, the turn's graph drawn as one region, which
+step 2 builds. Step 1 is PR #247, not yet merged. Steps 1 to 4 move no layout
+that draws today; step 5 does. The figures are of main `11413a0ae`, from probes
+run by hand through the lowering's end-to-end fixtures
 ([What was measured](#what-was-measured)).
 
 A wire that takes a gate strap of the row above and one of the row below,
@@ -630,8 +632,11 @@ By the user, on 2026-12-06.
   devices stand one above the other would get it on one of them alone. The
   proposal takes gate straps of matched devices as it takes others; whether any
   matched group should be kept from it is the same designer's question.
-- **Which construction the lowering takes** ([The lowering](#the-lowering)),
-  which step 2's prototypes decide.
+- **Which construction the lowering takes** ([The lowering](#the-lowering)):
+  decided by the user on 2026-12-06 from step 2's prototypes: the turn's graph
+  drawn as one region, sized as prototyped and owned by the turn. Step 2 builds
+  it, with the reasons and the rejected constructions in the routing decision "A
+  joint of two rows' joins on one via is drawn as one region, ...".
 - **Wider windows and taller stacks.** For a window wider than an escape the
   expansion can reckon a range, but the lowering refuses a native access whose
   window, shrunk by its escape's end pad, leaves more than one place across

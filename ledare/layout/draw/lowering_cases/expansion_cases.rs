@@ -19,6 +19,7 @@ pub mod expansion_e2;
 pub mod expansion_e3;
 pub mod expansion_e4;
 pub mod expansion_e5;
+pub mod joints;
 pub mod most_gap_joins;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};

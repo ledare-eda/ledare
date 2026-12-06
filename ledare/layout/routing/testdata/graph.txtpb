@@ -12,7 +12,7 @@
 nodes { pin { name: "a" source: "M1.d" native_area: OFF } }
 nodes { pin { name: "b" source: "M2.d" native_area: REQUIRED } }
 nodes { pin { name: "c" source: "M3.g" native_area: AUTO } }
-nodes { junction { name: "turn" layer: "m2" } }
+nodes { junction { name: "turn" layer: "m2" joint: true } }
 nodes { junction { name: "far" layer: "m2" reaching: true } }
 nodes { via { name: "v" bottom: "m1" top: "m2" } }
 nodes { via { name: "w" bottom: "m1" top: "m2" at: "a" } }

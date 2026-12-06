@@ -1,0 +1,41 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+// The parameters of gates_reached, Ledare's fixture of a joint
+// (graph.proto's `Junction.joint`): two inverters side by side, each of a
+// 4-finger PMOS over a 2-finger NMOS, whose two gate straps its script joins
+// on one via. The rows are centred, so that each PMOS's strap stands two of
+// its fingers' pitches from the cell's middle and each NMOS's one of its
+// own: the two lengths place the straps apart across, a short piece and, in
+// its variants, a long one. And whether its outputs are stated
+// resistance-critical, so that every device's cuts, its gate strap's among
+// them, are drawn as a matched device's.
+
+edition = "2023";
+
+package framework_tests.gates_reached;
+
+import "ledare/parameters.proto";
+import "ledare/units.proto";
+
+message GatesReachedParameters {
+  // Each PMOS's total width, over its four fingers.
+  ledare.Length wp = 1 [features.field_presence = LEGACY_REQUIRED];
+
+  // Each NMOS's total width, over its two fingers.
+  ledare.Length wn = 2 [features.field_presence = LEGACY_REQUIRED];
+
+  // Each PMOS's channel length.
+  ledare.Length lp = 3 [features.field_presence = LEGACY_REQUIRED];
+
+  // Each NMOS's channel length, which places its strap across from the
+  // PMOS's.
+  ledare.Length ln = 4 [features.field_presence = LEGACY_REQUIRED];
+
+  // Whether the outputs are stated resistance-critical, so that the rows
+  // mark every device's cuts, and the joints' vias, as a matched device's.
+  bool marked = 5;
+
+  // The nets whose connections keep single cuts, with why.
+  repeated ledare.SingleCuts single_cuts = 6;
+}

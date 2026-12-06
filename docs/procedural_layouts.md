@@ -979,6 +979,7 @@ its ties by:
 | `land` | its name, a collector or a cell's pin | `top`, `cuts = None` | a via on the collector's track, or up from the pin |
 | `segment` | its name, its start, its end | `layer`, `direction`, `width = 0`, `continues = False` | a straight segment |
 | `access` | its name, a terminal | `layer`, `side`, `cuts = None`, `landing = None`, `envelope = []` | `landing`, its via, and `escape` |
+| `reach` | its name, a terminal | `landing`, `side` | `turn`, `escape` and `piece`, to `landing` |
 | `collect` | its name, a list of terminals | `layer`, `side`, `spine = None`, `spine_layer = None`, `cuts = None` | `taps`, `spine`, `accesses` and `buses` |
 | `image` | its name, a list of things | `kind`, `attach`, `about`, `free = []` | an image, whose `counterpart(thing)` is a thing's |
 | `correspondence` | its name, a list of pairs of nodes | `kind`, `about = None`, `free = []`, `unpaired = []` | None |
@@ -998,9 +999,9 @@ its ties by:
   doesn't begin with `$` and holds no `/`, once (a `/` separates a subcell's
   path from its via's name, below): the IR is keyed by names, which statements,
   tests and the lowering's reports read. A composite names its parts after its
-  own, an access's `<name>.via` and `<name>.escape`, a collector's
-  `<name>.via<i>`, `.escape<i>`, `.access<i>` and `.bus<i>`, an image's copies
-  `<image>.<thing>`.
+  own, an access's `<name>.via` and `<name>.escape`, a reach's `<name>.turn`,
+  `<name>.escape` and `<name>.piece`, a collector's `<name>.via<i>`,
+  `.escape<i>`, `.access<i>` and `.bus<i>`, an image's copies `<image>.<thing>`.
 
 - **`image`** is the image of its things under `kind`, `"mirror_x"`,
   `"mirror_y"` or `"half_turn"`, each of their terminals attached to its image
@@ -1064,6 +1065,35 @@ its ties by:
   down = access(net + "_load", upper, layer = "m2", side = "down")
   access(net + "_drain", drain, side = "up", landing = down.landing, envelope = [down.landing])
   lift = via(net + "_lift", bottom = "m2", top = "m3", on = (down.landing, down.landing))
+  ```
+
+- **`reach(name, terminal, landing = via, side =)`** joins a terminal to the via
+  that another terminal's access lands on, where the two face each other from
+  two rows but stand too far apart across for one via over both and too near for
+  a via each: its escape on the terminal's metal leaves it on `side` to its
+  turn, `<name>.turn`, a junction that the graph marks as a joint's, and its
+  piece runs from the turn along the track on that metal to the via, towards the
+  other terminal as the rows place the two, `<name>.escape` and `<name>.piece`.
+  The lowering draws the two escapes' ends, the piece and the via's pad as one
+  piece of metal, a region that the turn owns, and refuses another net's escape
+  across it ([lowering.md](lowering.md#the-graphs-things)). A reach is refused
+  at its call where `landing` is no via from the terminal's metal, or one that
+  stands at a node or on a track; where no access lands on it, or more than one,
+  or a reach does already; where the two terminals don't face each other as two
+  that share a landing do, a row's contact or gate strap escaping down and the
+  one of the same kind and net of the row below escaping up, but wherever across
+  their windows stand; and where their windows' middles stand at one x, as two
+  terminals whose windows overlap there share the via by
+  `access(..., landing = ...)`. An access onto a via that a reach lands on is
+  refused. The host's fixture `reach.stk.star` joins the pair's contact of
+  `outn` to the via of the loads' above it, which stands across from it as the
+  pair's devices are written the other way round:
+
+  ```python
+  [upper] = contacts("loads", "outn")
+  [lower] = contacts("pair", "outn")
+  kept = access("kept", upper, layer = "m2", side = "down")
+  reach("reached", lower, landing = kept.landing, side = "up")
   ```
 
 - **`left_of` and `above`** are one order of their things, left to right or from

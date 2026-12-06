@@ -173,6 +173,42 @@ that is a variable of its own, the same for all of them, rather than its `about`
 pins'. A stick diagram writes a reaching junction as a wire's free end, `end()`
 ([stick_format.md](stick_format.md#free-ends)), whose image must hold it.
 
+A joint joins two rows' joins on one via where they stand too far apart across
+for one via over both and too near for a via each. Its turn is a junction marked
+`joint`: one join's escape runs up or down from its pin, a row's contact or gate
+strap, the way that the contact's native escape leaves it, to the turn, and a
+piece runs left or right from the turn along the track, on the escapes' metal,
+to the via that the other join's escape reaches from the other side. The
+lowering refuses a marked junction of any other shape, in the words of what a
+joint is and what this one lacks: one that ends other segments than those two or
+has a via at it; whose escape starts at no row's contact or gate strap, or
+leaves it another way than the contact's native escape; whose piece ends at no
+via from the escapes' metal, or at one that stands at a node, lands on a track
+or ends another segment of that metal than the other escape; and whose two
+escapes leave one pin or run the same way.
+
+The lowering draws a joint as one bounded piece of metal. A region, which the
+turn owns, runs along the track from the reaching escape's outer edge to the far
+edge of the via's pad on the escapes' metal, and across it from the pad's edge
+on the reaching escape's side to the escape's end at the turn: it covers the
+escape's end, the piece and the pad's side towards the escape, so that no notch
+stands between them, and its edges are the escape's and the pad's own, wherever
+the solve puts them. The separation proof takes the joint's members, the two
+escapes, the piece, the via's pad on that metal and the region, as one conductor
+by the mark alone; two shapes of one net that the graph joins elsewhere stay
+apart as before. The piece needs no length of its own for its metal's least
+area, however near the two joins stand, as the joint's metal holds the other
+escape's run, which meets the area itself. The orders and their completion keep
+the region from other nets' metal as a shape of the turn's, and a failure names
+it by the turn: another net's escape that must cross the track between the two
+joins meets the piece and the region, which the lowering refuses, naming both.
+Where either contact is a matched device's, the via is that device's first via,
+joined to its metal through the joint, and takes the PDK's matched enclosure of
+its first cut on each metal that the PDK gives one for, which on gf180mcuD
+widens its pad on the track's metal too. A turn left unmarked is drawn as any
+junction. A procedural layout writes a joint with `reach`
+([procedural_layouts.md](procedural_layouts.md#the-routing)).
+
 A bundle is an ordered set of native contacts. A native access chooses a
 vertical escape side and landing layer. A collector gathers a bundle onto a
 horizontal track, optionally choosing a contact or adjacent-contact gap for a

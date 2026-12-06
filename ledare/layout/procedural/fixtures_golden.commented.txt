@@ -3469,6 +3469,78 @@ rail_contact_rows_refused.stk.star:8:5: tap("vss", name="ground", contact_rows=0
     rail("ground", "vss", contact_rows = 0)
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+== reach.stk.star
+declarations:
+  frame ""
+    tap("vdd", name="top") at reach.stk.star:14
+    row("M3 M4", sd="down", name="loads") at reach.stk.star:15
+    row("M2 M1", sd="up", name="pair") at reach.stk.star:16
+    row("M0", sd="up", name="tail") at reach.stk.star:17
+    tap("vss", name="ground") at reach.stk.star:18
+rows' statements:
+  single cuts [bias]: the bias divider's current is well within one cut's
+  no matched enclosures [M1, M2]: the fixtures' pair keeps the least enclosures
+rows:
+  row "top" offset 6520 envelope -2220 6510 2220 6890
+  row "loads" offset 5835 envelope -2220 4615 2220 6305
+  row "pair" offset 2975 envelope -2220 2505 2220 4195
+  row "tail" offset 1045 envelope -1200 575 1200 2265
+  row "ground" offset 0 envelope -2220 -10 2220 370
+pins:
+  top.rail vdd on m1 at -2220 6510 2220 6890
+  loads.outn.gate.0 outn on m1 at -1135 5995 -905 6255
+  loads.outp.gate.1 outp on m1 at 905 5995 1135 6255
+  loads.outn.sd.2 outn on m1 at -1135 4930 -905 5740
+  loads.outp.sd.3 outp on m1 at 905 4930 1135 5740
+  loads.vdd.sd.4 vdd on m1 at -2155 4930 -1925 5740
+  loads.vdd.sd.5 vdd on m1 at -115 4930 115 5740
+  loads.vdd.sd.6 vdd on m1 at 1925 4930 2155 5740
+  pair.inn.gate.0 inn on m1 at -1135 2555 -905 2815
+  pair.inp.gate.1 inp on m1 at 905 2555 1135 2815
+  pair.outn.sd.2 outn on m1 at 905 3070 1135 3880
+  pair.outp.sd.3 outp on m1 at -1135 3070 -905 3880
+  pair.tail.sd.4 tail on m1 at -2155 3070 -1925 3880
+  pair.tail.sd.5 tail on m1 at -115 3070 115 3880
+  pair.tail.sd.6 tail on m1 at 1925 3070 2155 3880
+  tail.bias.gate.0 bias on m1 at -115 625 115 885
+  tail.tail.sd.1 tail on m1 at -115 1140 115 1950
+  tail.vss.sd.2 vss on m1 at -1135 1140 -905 1950
+  tail.vss.sd.3 vss on m1 at 905 1140 1135 1950
+  ground.rail vss on m1 at -2220 -10 2220 370
+nodes:
+  pin loads.outn.sd.2 source loads.outn.sd.2 native_area auto
+  pin pair.outn.sd.2 source pair.outn.sd.2 native_area auto
+  via kept.via m1 to m2
+  junction reached.turn on m1 joint
+  via lift m2 to m3 on kept.via kept.via
+  boundary top_edge on m3 side TOP
+segments:
+  kept.escape on m1: loads.outn.sd.2 down to kept.via
+  reached.escape on m1: pair.outn.sd.2 up to reached.turn
+  reached.piece on m1: reached.turn left to kept.via
+  column on m3: lift up to top_edge
+accesses:
+  kept of loads.outn.sd.2 at kept.via down, envelope []
+exports:
+  outn at column
+provenance:
+  loads.outn.sd.2: reach.stk.star:20:15: one of the contacts of `loads` on "outn"
+  pair.outn.sd.2: reach.stk.star:21:15: one of the contacts of `pair` on "outn"
+  kept.via: reach.stk.star:22:12: the via `kept.via`, the landing of the access `kept`
+  reached.turn: reach.stk.star:23:5: the junction `reached.turn` on m1, the turn of the reach `reached`, whose region joins its escape, its piece and the via's pad
+  lift: reach.stk.star:24:12: the via `lift`, m2 to m3, landing on the track of `kept.via` alone
+  top_edge: reach.stk.star:25:11: the boundary `top_edge` on m3, at the cell's top edge
+  kept.escape: reach.stk.star:22:12: the segment `kept.escape`, the escape of the access `kept`
+  reached.escape: reach.stk.star:23:5: the segment `reached.escape`, the escape of the reach `reached`
+  reached.piece: reach.stk.star:23:5: the segment `reached.piece`, the piece of the reach `reached` along the track to the via `kept.via`
+  column: reach.stk.star:26:20: the segment `column` on m3, from `lift` up to `top_edge`
+  kept: reach.stk.star:22:12: the access `kept` of `loads.outn.sd.2`, down to m2
+  row.top: reach.stk.star:14:9: the bound of the row `top`, as the rows place it
+  row.loads: reach.stk.star:15:9: the bound of the row `loads`, as the rows place it
+  row.pair: reach.stk.star:16:9: the bound of the row `pair`, as the rows place it
+  row.tail: reach.stk.star:17:9: the bound of the row `tail`, as the rows place it
+  row.ground: reach.stk.star:18:9: the bound of the row `ground`, as the rows place it
+
 == reading.stk.star
 declarations:
   frame ""

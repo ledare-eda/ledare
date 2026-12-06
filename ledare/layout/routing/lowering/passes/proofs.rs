@@ -149,7 +149,8 @@ pub fn separated<S: Solver + Clone>(
 /// terminals; the metals that each node reaches; each point's alias, a via
 /// at a pin or a junction being at it; the landings on tracks; the
 /// segments that continue a rail, each with the rail's source; the
-/// boundaries and the reaching junctions, by name; and each node's net.
+/// boundaries and the reaching junctions, by name; the joints, by their
+/// turns' names; and each node's net.
 #[derive(Clone, Debug)]
 pub struct Checked {
     pub graph: Graph,
@@ -162,7 +163,41 @@ pub struct Checked {
     pub continued: Ordered<String, String>,
     pub boundaries: Ordered<String, Boundary>,
     pub reaching: Ordered<String, Junction>,
+    pub joints: Ordered<String, Joint>,
     pub nets: Ordered<String, String>,
+}
+
+/// A joint of the graph (graph.proto's `Junction.joint`), as the reading
+/// finds it at its turn: one row's join reaching another row's via along
+/// the track on its escape's metal, `layer`. `escape` runs from the native
+/// pin `pin` to the turn, `turn`, up where `up`, down else; `piece` runs
+/// from the turn to the via `via`, right where `right`, left else; and
+/// `keeping` runs from the native pin `kept` to the via the other way. The
+/// lowering draws the two escapes' ends, the piece and the via's pad on
+/// `layer` as one conductor, which one region that the turn owns covers
+/// (decisions/routing.md, "A joint of two rows' joins on one via is drawn
+/// as one region, ...").
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Joint {
+    pub turn: String,
+    pub layer: String,
+    pub pin: String,
+    pub escape: String,
+    pub up: bool,
+    pub piece: String,
+    pub right: bool,
+    pub via: String,
+    pub kept: String,
+    pub keeping: String,
+}
+
+impl Joint {
+    /// The name that the separation proof joins its members by
+    /// (`Footprint.joins`), one of the lowering's own, as `$` begins none of
+    /// the graph's.
+    pub fn token(&self) -> String {
+        format!("$joint:{}", self.turn)
+    }
 }
 
 /// `graph` checked against `request`, `pins` and `objects`, with their
@@ -170,8 +205,8 @@ pub struct Checked {
 /// hold together, by the first of its checks that fails, in this order:
 /// the objects' own spaces, the names, the nodes, what the vias reach, the
 /// segments that continue a rail, the segments, the cuts that the pins'
-/// contacts refuse, the boundaries and the reaching junctions, the
-/// withins, the distances, and the nets.
+/// contacts refuse, the boundaries and the reaching junctions, the joints,
+/// the withins, the distances, and the nets.
 pub fn checked(
     request: &Request,
     graph: &Graph,
@@ -212,6 +247,7 @@ pub fn checked(
     check_segments(tech, &graph, &nodes, &layers, &mut links)?;
     no_cuts_checked(request, &graph, &nodes, &terminals, tech)?;
     let (boundaries, reaching) = ends_checked(&graph)?;
+    let joints = joints_checked(request, &graph, &nodes)?;
     withins_checked(&graph, &nodes, objects)?;
     distances_checked(&graph, &nodes)?;
     let nets = nets(&graph, &nodes, &links, &terminals)?;
@@ -226,6 +262,7 @@ pub fn checked(
         continued,
         boundaries,
         reaching,
+        joints,
         nets,
     })
 }
@@ -772,6 +809,199 @@ fn ends_checked(graph: &Graph) -> Result<Ends, Error> {
         }
     }
     Ok((boundaries, reaching))
+}
+
+/// `graph`'s joints (graph.proto's `Junction.joint`), by their turns'
+/// names, in the graph's order; refused, the first in its order, where a
+/// marked junction isn't the turn of a joint, in the words of what a joint
+/// is and what this one lacks of it. A joint's turn ends two segments of
+/// its layer, at which no via stands: an escape, which runs up or down to
+/// it from a native pin, a row's contact or gate strap, the way that its
+/// native escape leaves it (`Contact.up`); and a piece, which runs left or
+/// right from it to a via whose bottom is that layer, which stands at no
+/// node and on no track, and which ends two segments of that layer, the
+/// piece and another escape, which runs to it from another native pin the
+/// other way. So the two escapes run straight away from the track, one up
+/// and one down, and meet the piece and the via's pad only at the track,
+/// which the region that the lowering draws at the turn covers
+/// (graph_footprints.rs, `joint_regions`).
+fn joints_checked(
+    request: &Request,
+    graph: &Graph,
+    nodes: &Ordered<String, Node>,
+) -> Result<Ordered<String, Joint>, Error> {
+    let mut joints = Ordered::new();
+    // The native escape's way of each row's contact or gate strap, by its
+    // source: up, or down.
+    let native: HashMap<&str, bool> = request
+        .placed
+        .native_rows
+        .iter()
+        .flat_map(|n| n.rows.iter())
+        .flat_map(|r| r.contacts.iter())
+        .filter(|c| matches!(c.kind, lowered_rows::Kind::Gate | lowered_rows::Kind::Sd))
+        .filter_map(|c| c.up.map(|up| (c.name.as_str(), up)))
+        .collect();
+    let incident = |name: &str, layer: &str| -> Vec<&Segment> {
+        graph
+            .segments
+            .iter()
+            .filter(|s| (s.start == name || s.end == name) && s.layer == layer)
+            .collect()
+    };
+    let other = |s: &Segment, name: &str| -> String {
+        if s.start == name {
+            s.end.clone()
+        } else {
+            s.start.clone()
+        }
+    };
+    let way = |up: bool| if up { "up" } else { "down" };
+    for n in &graph.nodes {
+        let Some(Kind::Junction(j)) = &n.kind else {
+            continue;
+        };
+        if !j.joint {
+            continue;
+        }
+        let refused = |why: String| {
+            Err(Error::Layout(format!(
+                "{}: a joint's turn ends two segments of {}, an escape up or down to it from a \
+                 native pin and a piece left or right from it to a via from {}, which an escape \
+                 from another native pin reaches the other way; {why}",
+                j.name, j.layer, j.layer
+            )))
+        };
+        // The pin that `s` runs from to `to`, a row's contact or gate strap,
+        // with the way that it runs there, where it is one that escapes so.
+        let escaping = |s: &Segment, to: &str| -> Result<(String, bool), String> {
+            let from = other(s, to);
+            let source = match nodes.get(from.as_str()).and_then(|n| n.kind.as_ref()) {
+                Some(Kind::Pin(pin)) => pin.source.clone(),
+                _ => {
+                    return Err(format!(
+                        "{} runs to {to} from {from}, which is no pin",
+                        s.name
+                    ));
+                }
+            };
+            let runs = towards(s, to);
+            if !matches!(runs, "up" | "down") {
+                return Err(format!(
+                    "{} runs {runs} to {to}, where an escape runs up or down",
+                    s.name
+                ));
+            }
+            let Some(&up) = native.get(source.as_str()) else {
+                return Err(format!(
+                    "{from} is a pin of {source}, which is no row's contact or gate strap"
+                ));
+            };
+            if (runs == "up") != up {
+                return Err(format!(
+                    "{} runs {runs} from {from}, whose native escape leaves it {}",
+                    s.name,
+                    way(up)
+                ));
+            }
+            Ok((from, up))
+        };
+        if let Some(at) = graph.nodes.iter().find_map(|m| match &m.kind {
+            Some(Kind::Via(v)) if v.at.as_deref() == Some(j.name.as_str()) => Some(&v.name),
+            _ => None,
+        }) {
+            return refused(format!("the via {at} stands at it"));
+        }
+        let ending: Vec<&Segment> = graph
+            .segments
+            .iter()
+            .filter(|s| s.start == j.name || s.end == j.name)
+            .collect();
+        if ending.len() != 2 {
+            return refused(format!("it ends {}", ending.len()));
+        }
+        let (escape, piece) = if horizontal(ending[0]) {
+            (ending[1], ending[0])
+        } else {
+            (ending[0], ending[1])
+        };
+        if horizontal(escape) || !horizontal(piece) {
+            return refused(format!(
+                "{} and {} both run {}",
+                ending[0].name,
+                ending[1].name,
+                if horizontal(piece) {
+                    "left or right"
+                } else {
+                    "up or down"
+                }
+            ));
+        }
+        let (pin, up) = match escaping(escape, &j.name) {
+            Ok(found) => found,
+            Err(why) => return refused(why),
+        };
+        let via = other(piece, &j.name);
+        let Some(Kind::Via(v)) = nodes.get(via.as_str()).and_then(|n| n.kind.as_ref()) else {
+            return refused(format!(
+                "{} runs from it to {via}, which is no via",
+                piece.name
+            ));
+        };
+        if v.bottom != j.layer {
+            return refused(format!("{via} is from {}", v.bottom));
+        }
+        if let Some(at) = &v.at {
+            return refused(format!("{via} stands at {at}"));
+        }
+        if v.on.as_option().is_some() {
+            return refused(format!("{via} lands on a track"));
+        }
+        let at_via = incident(&via, &j.layer);
+        let others: Vec<&&Segment> = at_via.iter().filter(|s| s.name != piece.name).collect();
+        let [keeping] = others[..] else {
+            return refused(format!(
+                "{via} ends {} segments of {} beside {}, where it ends one, the other escape",
+                others.len(),
+                j.layer,
+                piece.name
+            ));
+        };
+        let (kept, kept_up) = match escaping(keeping, &via) {
+            Ok(found) => found,
+            Err(why) => return refused(why),
+        };
+        if kept == pin {
+            return refused(format!(
+                "{} and {} both run from {pin}",
+                escape.name, keeping.name
+            ));
+        }
+        if kept_up == up {
+            return refused(format!(
+                "{} and {} both run {}",
+                escape.name,
+                keeping.name,
+                way(up)
+            ));
+        }
+        joints.insert(
+            j.name.clone(),
+            Joint {
+                turn: j.name.clone(),
+                layer: j.layer.clone(),
+                pin,
+                escape: escape.name.clone(),
+                up,
+                piece: piece.name.clone(),
+                right: towards(piece, &via) == "right",
+                via,
+                kept,
+                keeping: keeping.name.clone(),
+            },
+        );
+    }
+    Ok(joints)
 }
 
 /// Refuse a within of `graph`'s, the first in its order: one whose name,

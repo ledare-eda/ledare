@@ -776,6 +776,7 @@ rust_library(
         "expansion_e3.rs",
         "expansion_e4.rs",
         "expansion_e5.rs",
+        "joints.rs",
         "most_gap_joins.rs",
     ],
     crate_root = "expansion_cases.rs",
@@ -911,6 +912,33 @@ rust_test(
     edition = RUST_EDITION,
     env = _ENV | _PROGRAM_ENV | _EXPANSION_ENV,
     deps = [":expansion_cases"],
+)
+
+# Two rows' gate straps of one net joined on one via by a joint, each graph
+# as step 3 of the shared-via proposal's expansion will emit it, placed
+# across the band where two vias don't fit, lowered and what it draws
+# held (joints.rs); and its ignored `sweep`, run by hand (joints_tests.rs).
+# 74.9 s alone at a load average of 4 (2026-12-06), 190.8 s in a run of 549
+# tests at 8 jobs: large, whose 900 s holds the longest four times. See
+# decisions/netlists_and_simulation.md, "A test's size is the least whose
+# timeout ...".
+rust_test(
+    name = "joints_test",
+    size = "large",
+    srcs = ["joints_tests.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate_root = "joints_tests.rs",
+    data = _DATA + _PROGRAM_DATA + _EXPANSION_DATA,
+    edition = RUST_EDITION,
+    env = _ENV | _PROGRAM_ENV | _EXPANSION_ENV,
+    deps = [
+        ":expansion_cases",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout/routing:graph_rust_proto",
+        "@crates//:buffa",
+    ],
 )
 
 # lowering.proto's messages' descriptors, with those of what it imports, by

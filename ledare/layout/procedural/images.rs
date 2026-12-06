@@ -26,7 +26,7 @@ use crate::host::Layout;
 use crate::routing::{fault, free, new_name, required, terminal_of, things_in, two};
 use crate::stating::state_cuts;
 use crate::things::{
-    Access, Axis, Collector, Image, Kind, On, Segment, Thing, Transform, Via, contents,
+    Access, Axis, Collector, Image, Kind, On, Reach, Segment, Thing, Transform, Via, contents,
 };
 use crate::words::layout_call;
 
@@ -56,9 +56,14 @@ fn copy_of(
         parts.iter().map(&of).collect()
     };
     Ok(match &thing.kind {
-        Kind::Junction { layer, reaching } => Kind::Junction {
+        Kind::Junction {
+            layer,
+            reaching,
+            joint,
+        } => Kind::Junction {
             layer: layer.clone(),
             reaching: *reaching,
+            joint: *joint,
         },
         Kind::Boundary { layer, edge } => Kind::Boundary {
             layer: layer.clone(),
@@ -114,6 +119,14 @@ fn copy_of(
             side: a.side.under(kind),
             envelope: all(&a.envelope)?,
         }),
+        Kind::Reach(r) => Kind::Reach(Reach {
+            terminal: of(&r.terminal)?,
+            landing: of(&r.landing)?,
+            turn: of(&r.turn)?,
+            escape: of(&r.escape)?,
+            piece: of(&r.piece)?,
+            side: r.side.under(kind),
+        }),
         Kind::Collector(c) => Kind::Collector(Collector {
             contacts: all(&c.contacts)?,
             layer: c.layer.clone(),
@@ -159,8 +172,8 @@ pub(crate) fn image_words(builder: &mut GlobalsBuilder) {
         let (thing, vias) = {
             let mut recorder = layout.recorder.borrow_mut();
             let name = new_name(&call, &recorder.routing, name, "image")?;
-            let wanted = "a list of things that the image copies: nodes, segments, accesses and \
-                          collectors";
+            let wanted = "a list of things that the image copies: nodes, segments, accesses, \
+                          reaches and collectors";
             let source = things_in(&call, "things", things, wanted)?;
             if source.is_empty() {
                 return Err(call.fail(format!("`things` holds none: {wanted}")));

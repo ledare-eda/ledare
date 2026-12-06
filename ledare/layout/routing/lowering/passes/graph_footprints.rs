@@ -1834,7 +1834,15 @@ fn run_footprints<S: Solver + Clone>(
             })
         });
         let (from, to) = (format!("{before}.{along}"), format!("{after}.{along}"));
-        let least_run = if native {
+        // A joint's piece is one conductor with the joint's other members
+        // (`joint_regions`), the other escape's run among them, which meets
+        // the area with its own pads, or is native metal that meets it: so
+        // the joint's metal meets it, and the piece needs no length of its
+        // own for it, however near the two joins stand.
+        let pieced = run
+            .iter()
+            .any(|s| read.joints.iter().any(|(_, j)| j.piece == s.name));
+        let least_run = if native || pieced {
             i128::from(tech.grid())
         } else if !ending.is_empty() {
             // As long as the pads at its ends of each combination of the
@@ -1985,6 +1993,118 @@ fn joins(read: &Read, footprints: &mut [Footprint]) -> Result<(), Error> {
         footprints,
         &read.alias,
     )?;
+    Ok(())
+}
+
+/// Each joint of the graph (`Read::joints`; graph.proto's `Junction.joint`)
+/// drawn as one bounded piece of metal on its layer (`joint_regions`;
+/// decisions/routing.md, "A joint of two rows' joins on one via is drawn
+/// as one region, ..."): a footprint of the turn's, the region, from the
+/// reaching escape's outer edge along the track to the far edge of the
+/// via's pad on that layer, and across the track from the pad's edge on
+/// the side that the escape comes from to the escape's end at the turn,
+/// which covers the escape's end, the piece and the pad's side towards the
+/// escape, and so every notch between them. Its edges are the escape's
+/// and the pad's own (`Footprint`'s expressions), so it follows the solve
+/// wherever it puts them, a pad's edge that the cut choice places among
+/// them. Its members, the two escapes' runs, the piece's run and the via's
+/// pads on that layer, and the region share one name among their joins
+/// (`Joint::token`), so that the separation proof takes them as one
+/// conductor (`proofs::one_conductor`), as the region covers what lies
+/// between them; nothing else is joined by it, and two shapes of one net
+/// that the graph joins elsewhere stay apart. The turn owns the region, so
+/// that the orders and their completion read it among the turn's extents,
+/// and a failure names it by the turn. Refused where the via draws no pad
+/// on the joint's layer, which every via from it does.
+fn joint_regions(
+    read: &Read,
+    footprints: &mut Vec<Footprint>,
+    local_segments: &Ordered<String, Footprint>,
+) -> Result<(), Error> {
+    if read.joints.is_empty() {
+        return Ok(());
+    }
+    // The run that each segment is drawn in, by the name of its first
+    // segment, which owns the run's footprint (`run_footprints`).
+    let mut run_of: HashMap<&str, &str> = HashMap::new();
+    for run in &read.runs {
+        for s in run {
+            run_of.insert(s.name.as_str(), run[0].name.as_str());
+        }
+    }
+    for (_, joint) in read.joints.iter() {
+        let token = joint.token();
+        let members: BTreeSet<&str> = [&joint.escape, &joint.piece, &joint.keeping]
+            .into_iter()
+            .map(|s| *run_of.get(s.as_str()).unwrap_or(&s.as_str()))
+            .chain([joint.via.as_str()])
+            .collect();
+        // The via's pad on the joint's layer, its edges taken outward where
+        // two pads there share a variable.
+        let mut pad: Option<[Expr; 4]> = None;
+        for f in footprints.iter_mut() {
+            if f.layer != joint.layer || !members.contains(f.owner.as_str()) {
+                continue;
+            }
+            f.joins.insert(token.clone());
+            if f.owner != joint.via {
+                continue;
+            }
+            let edges = [f.x0.clone(), f.y0.clone(), f.x1.clone(), f.y1.clone()];
+            pad = Some(match pad {
+                None => edges,
+                Some(held) => {
+                    let mut out = held;
+                    for (k, (was, edge)) in out.iter_mut().zip(edges).enumerate() {
+                        let outward = if k < 2 {
+                            edge.offset < was.offset
+                        } else {
+                            edge.offset > was.offset
+                        };
+                        if edge.variable == was.variable && outward {
+                            *was = edge;
+                        }
+                    }
+                    out
+                }
+            });
+        }
+        let Some([px0, py0, px1, py1]) = pad else {
+            return Err(Error::Layout(format!(
+                "{}: the joint's via {} draws no pad on {}",
+                joint.turn, joint.via, joint.layer
+            )));
+        };
+        let escape = of(local_segments, &joint.escape);
+        // Along the track: from the escape's outer edge to the pad's far one.
+        let (x0, x1) = if joint.right {
+            (escape.x0.clone(), px1)
+        } else {
+            (px0, escape.x1.clone())
+        };
+        // Across it: from the pad's edge on the escape's side to the
+        // escape's end at the turn.
+        let (y0, y1) = if joint.up {
+            (py0, escape.y1.clone())
+        } else {
+            (escape.y0.clone(), py1)
+        };
+        footprints.push(Footprint {
+            owner: joint.turn.clone(),
+            layer: joint.layer.clone(),
+            net: of(&read.nets, &joint.turn).clone(),
+            x0,
+            y0,
+            x1,
+            y1,
+            joins: BTreeSet::from([
+                token,
+                of(&read.alias, &joint.turn).clone(),
+                of(&read.alias, &joint.via).clone(),
+            ]),
+            of: Vec::new(),
+        });
+    }
     Ok(())
 }
 
@@ -3213,6 +3333,7 @@ pub fn assembled<'a, 'r, S: Solver + Clone>(
         &mut option_rows,
     )?;
     joins(read, &mut footprints)?;
+    joint_regions(read, &mut footprints, &local_segments)?;
     windows(
         read,
         held_rows,
