@@ -1210,16 +1210,21 @@ refinement ..."), which moved only KLU DC-state outputs (leaving SPARSE activity
 periods, `double_tail`, `voltage_divider`, and `cdac` baselines unchanged): OTA
 baseline voltages by up to 1.56 µV on sky130A and 41.8 nV on gf180mcuD, sign-off
 fixture recordings by up to 1.96e-11 relative (`voltages` pool golden by up to
-3.17e-12 V), and `captured_test` rawfiles by up to 4.92e-10. Such files' hashes
-are recorded again, on x86, of what the programs then write, and each says so
-beside it, with the change that moved it (python_baselines.proto's
-`Readings.rerecorded`, the comment of fixture_pools_test.py's `_DIODE_BOTH`, and
-the comment of captured_test.py's `_RECORDED`); the files that the change
-doesn't reach keep the Python's hashes, and the parsed recordings that it
-reaches are recorded again by their packages' recorders, on x86 too. *Rejected:*
-dropping the moved files from the tests (nothing would then hold them on x86,
-where a change of a byte that nothing meant shows); a tolerance on x86 in place
-of the bytes (the bytes are what the hashes hold).
+3.17e-12 V), and `captured_test` rawfiles by up to 4.92e-10. The third was the
+double tail's DAC switches in place of its 100 MΩ resistors
+([fixture_switches.md](../../proposals/fixture_switches.md), step 4), which
+moved its activities' readings, the series within 2.4e-6 of their largest on
+gf180mcuD and 2.0e-5 on sky130A, where a current of the metered transient moved
+by 3.3 nA at most, and no other byte. Such files' hashes are recorded again, on
+x86, of what the programs then write, and each says so beside it, with the
+change that moved it (python_baselines.proto's `Readings.rerecorded`, the
+comment of fixture_pools_test.py's `_DIODE_BOTH`, and the comment of
+captured_test.py's `_RECORDED`); the files that the change doesn't reach keep
+the Python's hashes, and the parsed recordings that it reaches are recorded
+again by their packages' recorders, on x86 too. *Rejected:* dropping the moved
+files from the tests (nothing would then hold them on x86, where a change of a
+byte that nothing meant shows); a tolerance on x86 in place of the bytes (the
+bytes are what the hashes hold).
 
 ## Test sizes
 

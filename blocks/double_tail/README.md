@@ -28,17 +28,19 @@ as they turn off (see [Dummy switches](#dummy-switches)).
 - `double_tail.bench`: the bench as data
   ([bench_format.md](../../docs/bench_format.md)), the comparator clocked
   without pause, `clocked`, each input on a capacitor DAC's top plate (a
-  capacitor driven from its bottom plate by a piecewise linear source, otherwise
-  floating), so that the charge that the comparator kicks back into its inputs
-  moves them as it would move the DAC's; and of it, the library's
-  ComparatorCycles, with clkb on time and late, its precharged nets `fn` and
-  `fp`: the decision, the decision time, the kickback and what of it is left at
-  the next decision, the input difference that the comparator sees, and the
-  outputs' and `fn`'s and `fp`'s levels at the end of the reset; and the offset,
-  by stepping the input difference (ComparatorOffset), or, for what a gradient
-  across the die changes it by, from where the latch's regeneration starts
-  (RegenerationOffset). Timing, voltage levels, kickback, residual and energy
-  figures are quantities in s, V and J.
+  capacitor driven from its bottom plate by a piecewise linear source, and a
+  switch across it that holds the input at that level at the operating point and
+  opens in the first reset: see [The DAC's switches](#the-dacs-switches)), so
+  that the charge that the comparator kicks back into its inputs moves them as
+  it would move the DAC's; and of it, the library's ComparatorCycles, with clkb
+  on time and late, its precharged nets `fn` and `fp`: the decision, the
+  decision time, the kickback and what of it is left at the next decision, the
+  input difference that the comparator sees, and the outputs' and `fn`'s and
+  `fp`'s levels at the end of the reset; and the offset, by stepping the input
+  difference (ComparatorOffset), or, for what a gradient across the die changes
+  it by, from where the latch's regeneration starts (RegenerationOffset).
+  Timing, voltage levels, kickback, residual and energy figures are quantities
+  in s, V and J.
 - `double_tail.stk`: the layout, its
   [stick diagram](../../docs/stick_format.md), which the framework's build
   actions draw: the two stages' rows, their gaps `auto`, and their routing, with
@@ -227,6 +229,117 @@ remains unfinished for that reason.
 Extracted SKY130 results include native diffusion stress and Ledare's estimated
 uncovered diffusion resistance; the parasitic model is not independently
 physically calibrated by these simulations.
+
+## The DAC's switches
+
+Each of the bench's DAC capacitors has a switch of the fixture across it, `SDP`
+and `SDN`, which `VTRACK` holds on at the operating point, so that each input
+has its bottom plate's level at DC, and opens a quarter of a period into the
+first reset, before the first decision. Until 2026-12-06 a 100 MΩ resistor stood
+in each one's place, `RDP` and `RDN`, which gave the inputs that level and went
+on leaking after it: with the DAC's capacitance a time constant of 174 µs on
+gf180mcuD and 64 µs on sky130A, so that a scan of 60 cycles gave back 0.17 % and
+0.28 % of a step. They are the first switches of a fixture, adopted as no limit
+of the spec moves
+([fixture_switches.md](../../docs/proposals/fixture_switches.md), step 4;
+decisions/specs.md, "The first fixture to hold a switch is the double tail's,
+..."):
+
+- **`on`, 1 kΩ.** At the operating point any resistance far below the inputs'
+  own gives them their bottom plates' levels. Nothing in the fixture moves
+  before the switch opens, as the inputs' sources step a quarter of a period
+  into later periods and the clock first rises half a period in, so its time
+  constant with the capacitor, 1.7 ns on gf180mcuD and 0.64 ns on sky130A, never
+  shows.
+- **`off`, 1 TΩ,** ten thousand times the resistor: 1.7 s with the capacitor on
+  gf180mcuD and 0.64 s on sky130A, more than 10⁸ clock periods.
+- **The control and its band.** `VTRACK` swings from the supply to ground, as
+  the clocks do, and the threshold is half the supply. Its band of 0.1 V is
+  2,000 times the least that the deck compiler takes under a gradient, 50 µV at
+  the highest supply's threshold of 1.815 V
+  ([bench_format.md](../../docs/bench_format.md#elements-ground-and-parameters),
+  beside `switch`), and leaves the control at either rail at least 0.76 V
+  outside it, at 0.9 of sky130A's supply, where the switch is `on` or `off`
+  exactly. The control crosses the band in under 4 ps of its edge.
+- **When it opens.** A quarter of a period into the first period, over an edge:
+  from 1.25 to 1.35 ns on gf180mcuD and from 0.75 to 0.81 ns on sky130A, in the
+  first reset, where nothing else in the fixture moves. Every run starts at 0
+  from its operating point, each of a type's transients, each stage of a search
+  and each activity, which stores its second period, so the switch is open
+  through every cycle that a type reads and every period that an activity
+  stores. It carries no charge, so it kicks nothing into the inputs as it opens.
+
+The adoption's gate, on 2026-12-06, was every check of the spec before and after
+layout on both PDKs, with the Monte Carlo, the offset searches and the gradient
+test, and the sign-off checks over the six activities, all of which the double
+tail runs; `double_tail_procedural`, whose verification is the same, ran those
+that it enables, all but the Monte Carlo and the gradients, which it leaves
+unsimulated (BUILD.bazel, `unsimulated`). Every test of both passes, with the
+switch as with the resistor, and no limit moves. Both are of main at
+`9770bd5e0`, the resistor's without this change and the switch's with it, and
+each check's reports were the same bytes on the simulation kernel before it. The
+worst over each test's conditions, the resistor's → the switch's where the
+qualification table renders them apart, and the largest change of any evaluation
+of the four checks, as a fraction of its limit:
+
+| Test: expectation | gf180mcuD | gf180mcuD after layout | sky130A | sky130A after layout | Largest change, of its limit |
+| -- | -- | -- | -- | -- | -- |
+| area: `area` | — | 268.5 µm² | — | 172.1 µm² | 0 |
+| area: `width` | — | 15.31 µm | — | 10.39 µm | 0 |
+| coupling: `inn_coupling` | 0 C | 22.67 aC | 0 C | 9.8 aC | 0 |
+| coupling: `inp_coupling` | 0 C | 22.67 aC | 0 C | 9.8 aC | 0 |
+| decisions: `correct_decisions` | 1 | 1 | 1 | 1 | 0 |
+| decisions: `decision_time` | 522.7 ps | 702.2 ps | 371.8 ps | 597.7 ps | 5.4e-6 |
+| decisions: `energy` | 1.303 pJ | 1.622 pJ | 422.6 fJ | 511.5 fJ | 4.1e-4 |
+| decisions: `energy_budget` | 2.708 pJ | 3.271 pJ | 1.147 pJ | 1.447 pJ | 3.4e-6 |
+| decisions: `kickback` | 191.1 µV | 182 µV | 414 µV | 420.8 µV | 4.3e-6 |
+| decisions: `precharge_level` | 2.967 V | 2.967 V | 1.616 V | 1.618 V | 3.8e-9 |
+| decisions: `reset_level` | 346 µV | 388.9 µV | 581.2 µV | 1.014 mV | 1.2e-8 |
+| decisions: `residual` | 1.057 µV → 1.058 µV | 1.103 µV → 1.104 µV | 3.095 µV → 3.092 µV | 1.282 µV → 1.286 µV | 1.6e-5 |
+| gradient: `offset_per_current_factor_gradient` | — | 10.34 µV per %/mm | — | 1.176 µV per %/mm | 2.8e-9 |
+| gradient: `offset_per_threshold_gradient` | — | 6.891 µm | — | 4.008 µm | 1.5e-9 |
+| late_clkb: `correct_decisions_late_clkb` | 1 | 1 | 1 | 1 | 0 |
+| offset: `offset_3sigma` (its 95 % bound) | 17.53 mV (19.23 mV) | 19.19 mV (21.06 mV) | 22.59 mV (24.78 mV) | 22.83 mV (25.04 mV) | 1.8e-5 |
+| offset: `offset_mean` (its 95 % bound) | 44.68 µV (772.9 µV) → 44.72 µV (773 µV) | 342.2 µV (1.14 mV) | 6.452 µV (945.1 µV) → 6.603 µV (945.2 µV) | 64.29 µV (1.013 mV) → 64.02 µV (1.012 mV) | 5.9e-5 |
+| systematic_offset: `systematic_offset` | -29.65 µV | 783.8 µV | 86.94 µV | 92.69 µV → 92.68 µV | 5.8e-5 |
+
+`energy`'s limit is a floor, the load's C V², 44 fJ and 13 fJ: its largest
+change, 5.4 aJ, is 3.4e-6 of the energy's budget. The residual moves by 16 nV at
+most, and the offsets' estimates and bounds by 0.53 µV at most: with the switch
+open, the inputs keep what each cycle leaves on them, where 100 MΩ drew them
+back towards their bottom plates. `double_tail_procedural`'s figures move alike,
+at most 4.2e-4 of `energy`'s floor and 1.7e-5 of the residual's limit. The
+sign-off tables render the same for both blocks; of the reports beneath them,
+the voltages', the hot carriers' and electromigration's move, by at most 6.1e-7,
+4.4e-7 and 2.8e-7 of an item's limit, and 13 to 19 of the voltage check's items,
+and on gf180mcuD one hot carrier item, name the mirror-image activity as their
+worst, where the two tie. Every other report is the same bytes.
+
+Each activity's stored period is as periodic as with the resistor. Of the 15
+conditions of each, the most that a node's voltage at the period's end differs
+from its start, the resistor's → the switch's:
+
+| Activity | gf180mcuD: inputs | gf180mcuD: any node | sky130A: inputs | sky130A: any node |
+| -- | -- | -- | -- | -- |
+| `positive_at_half_supply` | 0.6885 µV → 0.4343 µV | the inputs' | 11.40 µV → 11.81 µV | `fp`, 419.4 µV → 419.4 µV |
+| `negative_at_half_supply` | 0.6885 µV → 0.4343 µV | the inputs' | 11.40 µV → 11.81 µV | `fn`, 419.4 µV → 419.4 µV |
+| `positive_at_0_8_of_supply` | 1.877 µV → 1.422 µV | the inputs' | 1.216 µV → 0.374 µV | `fp`, 14.41 µV → 14.41 µV |
+| `negative_at_0_8_of_supply` | 1.877 µV → 1.422 µV | the inputs' | 1.216 µV → 0.374 µV | `fn`, 14.41 µV → 14.41 µV |
+| `large_positive_at_0_8_of_supply` | 2.548 µV → 1.897 µV | the inputs' | 2.059 µV → 0.8621 µV | `fp`, 25.10 µV → 25.10 µV |
+| `large_negative_at_0_8_of_supply` | 2.548 µV → 1.897 µV | the inputs' | 2.059 µV → 0.8621 µV | `fn`, 25.10 µV → 25.10 µV |
+
+On gf180mcuD the inputs move the most, by what a decision leaves on the DAC's
+top plates, the residual; on sky130A `fn` and `fp` do, the most at half the
+supply and 0.9 of it, the condition that [Electromigration](#electromigration)
+found least periodic with the resistor, and as much with the switch (419.424 and
+419.411 µV). The periods are read from the electromigration pool's plots, which
+hold the stored period, from one period to two, and two samples before it: each
+node's value at either end is the sample at that time, where one is there, as at
+both ends of these plots, else interpolated between the samples either side. The
+gate's first runs, on step 2's card, aborted 18 of the extracted netlists'
+transients and stalled one, which the switch's cards since hold
+(ledare/toolbox/ngspice/docs/decisions.md, "A switch is a behavioural current
+source of its law, ...").
 
 ## Late clkb
 

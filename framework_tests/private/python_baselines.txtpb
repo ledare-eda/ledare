@@ -389,23 +389,23 @@ pools {
   readings {
     of: "diode_bias"
     target: "//blocks/double_tail:double_tail_gf180mcuD_electromigration_readings"
-    sha256: "64daa48586b90115a68fb09b1a8ed023c9283ab7641ad10786fce8af4eb4527c"
+    sha256: "6c3b91eab1c95f64898b11255a6e798fce65421d7073d11922f88effbccf12bc"
     size: 92346488
-    rerecorded: "The metered transient's solver, SPARSE, moved it (docs/internal/decisions/netlists_and_simulation.md, \"An activity's metered transient solves on SPARSE ...\"): recorded again on x86_64 of the file that the build of commit 433c9912f of pull request #111 wrote, whose figures are within 2.56e-07 of their series' largest of the Python's, the times the same."
+    rerecorded: "The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 4.18e-07 of their series' largest of main's, its other bytes the same."
   }
   readings {
     of: "electromigration"
     target: "//blocks/double_tail:double_tail_gf180mcuD_electromigration_readings"
-    sha256: "8779ba1f019fee240ae9e4f33afd3ef74314f343f45f1cc61e26b0a6dd0e05e6"
+    sha256: "96950ea5d65d73d9ab4c7db03e18ace2afe0fd729ceff55b372349131289318e"
     size: 92344982
-    rerecorded: "The metered transient's solver, SPARSE, moved it (docs/internal/decisions/netlists_and_simulation.md, \"An activity's metered transient solves on SPARSE ...\"): recorded again on x86_64 of the file that the build of commit 433c9912f of pull request #111 wrote, whose figures are within 4.79e-07 of their series' largest of the Python's, the times the same."
+    rerecorded: "The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 2.36e-06 of their series' largest of main's, its other bytes the same."
   }
   readings {
     of: "hot_carriers"
     target: "//blocks/double_tail:double_tail_gf180mcuD_electromigration_readings"
-    sha256: "2f8df9c60a87ca078ed3d0c160a605ec3300d7e44708e0ff8eb5afb3c6b2e8b5"
+    sha256: "2f999c075e88575bae971f22cf6f59f64330a92ba89f0eee83b35e7cf9af53c9"
     size: 69666491
-    rerecorded: "The metered transient's solver, SPARSE, moved it (docs/internal/decisions/netlists_and_simulation.md, \"An activity's metered transient solves on SPARSE ...\"): recorded again on x86_64 of the file that the build of commit 433c9912f of pull request #111 wrote, whose figures are within 4.07e-07 of their series' largest of the Python's, the times the same."
+    rerecorded: "The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 1.35e-06 of their series' largest of main's, its other bytes the same."
   }
   readings {
     of: "narrow_poly"
@@ -422,9 +422,9 @@ pools {
   readings {
     of: "resistor_currents"
     target: "//blocks/double_tail:double_tail_gf180mcuD_electromigration_readings"
-    sha256: "3e5d233b164425692ac3d6db10cad9f67e5a4e26a1f97885c1b47f02719abc83"
+    sha256: "488df9760c8d442586f7e527cd098cde96fe5228ce89bb704821abae74477e63"
     size: 92346488
-    rerecorded: "The metered transient's solver, SPARSE, moved it (docs/internal/decisions/netlists_and_simulation.md, \"An activity's metered transient solves on SPARSE ...\"): recorded again on x86_64 of the file that the build of commit 433c9912f of pull request #111 wrote, whose figures are within 4.79e-07 of their series' largest of the Python's, the times the same."
+    rerecorded: "The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 2.36e-06 of their series' largest of main's, its other bytes the same."
   }
   readings {
     of: "symmetry"
@@ -435,9 +435,9 @@ pools {
   readings {
     of: "voltages"
     target: "//blocks/double_tail:double_tail_gf180mcuD_electromigration_readings"
-    sha256: "64daa48586b90115a68fb09b1a8ed023c9283ab7641ad10786fce8af4eb4527c"
+    sha256: "6c3b91eab1c95f64898b11255a6e798fce65421d7073d11922f88effbccf12bc"
     size: 92346488
-    rerecorded: "The metered transient's solver, SPARSE, moved it (docs/internal/decisions/netlists_and_simulation.md, \"An activity's metered transient solves on SPARSE ...\"): recorded again on x86_64 of the file that the build of commit 433c9912f of pull request #111 wrote, whose figures are within 2.56e-07 of their series' largest of the Python's, the times the same."
+    rerecorded: "The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 4.18e-07 of their series' largest of main's, its other bytes the same."
   }
 }
 pools {
@@ -446,30 +446,30 @@ pools {
   readings {
     of: "diode_bias"
     target: "//blocks/double_tail:double_tail_sky130A_electromigration_readings"
-    sha256: "fe840eb6f5d9f65e1121a743d949dedd6bfc75e8b9b8194293f061333eb03522"
+    sha256: "9f9a02a55952805007ce8b914e5c6cf64b2564353ba3350402f8d183b2e2d8dd"
     size: 92346348
-    rerecorded: "The metered transient's solver, SPARSE, moved it (docs/internal/decisions/netlists_and_simulation.md, \"An activity's metered transient solves on SPARSE ...\"): recorded again on x86_64 of the file that the build of commit 433c9912f of pull request #111 wrote, whose figures are within 3.33e-07 of their series' largest of the Python's, the times the same."
+    rerecorded: "The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 3.37e-06 of their series' largest of main's, its other bytes the same."
   }
   readings {
     of: "electromigration"
     target: "//blocks/double_tail:double_tail_sky130A_electromigration_readings"
-    sha256: "98c2e0320b9c2abb363c75a9d6606df6cd47387498aec80a19e3373c0a6eab1d"
+    sha256: "3411984e93cc79bf715861375fca13c71812977b53ac297b0cd51ba3abd04bb7"
     size: 92344632
-    rerecorded: "The metered transient's solver, SPARSE, moved it (docs/internal/decisions/netlists_and_simulation.md, \"An activity's metered transient solves on SPARSE ...\"): recorded again on x86_64 of the file that the build of commit 433c9912f of pull request #111 wrote, whose figures are within 1.21e-06 of their series' largest of the Python's, the times the same."
+    rerecorded: "The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 2.01e-05 of their series' largest of main's, its other bytes the same."
   }
   readings {
     of: "high_voltage_wells"
     target: "//blocks/double_tail:double_tail_sky130A_electromigration_readings"
-    sha256: "fe840eb6f5d9f65e1121a743d949dedd6bfc75e8b9b8194293f061333eb03522"
+    sha256: "9f9a02a55952805007ce8b914e5c6cf64b2564353ba3350402f8d183b2e2d8dd"
     size: 92346348
-    rerecorded: "The metered transient's solver, SPARSE, moved it (docs/internal/decisions/netlists_and_simulation.md, \"An activity's metered transient solves on SPARSE ...\"): recorded again on x86_64 of the file that the build of commit 433c9912f of pull request #111 wrote, whose figures are within 3.33e-07 of their series' largest of the Python's, the times the same."
+    rerecorded: "The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 3.37e-06 of their series' largest of main's, its other bytes the same."
   }
   readings {
     of: "hot_carriers"
     target: "//blocks/double_tail:double_tail_sky130A_electromigration_readings"
-    sha256: "7e1809c33a9457667ade1b009ad7d59f89753e8ca013dba270155324eda4b2f6"
+    sha256: "cbff76c34ac5fef9f4d300f3b8b0b7d6aaf519a8d9535a64fc28eb48b0256de9"
     size: 69666351
-    rerecorded: "The metered transient's solver, SPARSE, moved it (docs/internal/decisions/netlists_and_simulation.md, \"An activity's metered transient solves on SPARSE ...\"): recorded again on x86_64 of the file that the build of commit 433c9912f of pull request #111 wrote, whose figures are within 7.93e-07 of their series' largest of the Python's, the times the same."
+    rerecorded: "The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 1.64e-05 of their series' largest of main's, its other bytes the same."
   }
   readings {
     of: "narrow_poly"
@@ -486,16 +486,16 @@ pools {
   readings {
     of: "preferred_resistor_currents"
     target: "//blocks/double_tail:double_tail_sky130A_electromigration_readings"
-    sha256: "0b18742a19ae2023f9bf62f492e4a041b049b1c6496eee0f4cf54549b5b3a1c1"
+    sha256: "1590385f7a68af08d7db2877d89a87387e0721275ac6c0dc5783a5277d5948a9"
     size: 92346348
-    rerecorded: "The metered transient's solver, SPARSE, moved it (docs/internal/decisions/netlists_and_simulation.md, \"An activity's metered transient solves on SPARSE ...\"): recorded again on x86_64 of the file that the build of commit 433c9912f of pull request #111 wrote, whose figures are within 1.21e-06 of their series' largest of the Python's, the times the same."
+    rerecorded: "The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 2.01e-05 of their series' largest of main's, its other bytes the same."
   }
   readings {
     of: "resistor_currents"
     target: "//blocks/double_tail:double_tail_sky130A_electromigration_readings"
-    sha256: "0b18742a19ae2023f9bf62f492e4a041b049b1c6496eee0f4cf54549b5b3a1c1"
+    sha256: "1590385f7a68af08d7db2877d89a87387e0721275ac6c0dc5783a5277d5948a9"
     size: 92346348
-    rerecorded: "The metered transient's solver, SPARSE, moved it (docs/internal/decisions/netlists_and_simulation.md, \"An activity's metered transient solves on SPARSE ...\"): recorded again on x86_64 of the file that the build of commit 433c9912f of pull request #111 wrote, whose figures are within 1.21e-06 of their series' largest of the Python's, the times the same."
+    rerecorded: "The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 2.01e-05 of their series' largest of main's, its other bytes the same."
   }
   readings {
     of: "symmetry"
@@ -506,8 +506,8 @@ pools {
   readings {
     of: "voltages"
     target: "//blocks/double_tail:double_tail_sky130A_electromigration_readings"
-    sha256: "fe840eb6f5d9f65e1121a743d949dedd6bfc75e8b9b8194293f061333eb03522"
+    sha256: "9f9a02a55952805007ce8b914e5c6cf64b2564353ba3350402f8d183b2e2d8dd"
     size: 92346348
-    rerecorded: "The metered transient's solver, SPARSE, moved it (docs/internal/decisions/netlists_and_simulation.md, \"An activity's metered transient solves on SPARSE ...\"): recorded again on x86_64 of the file that the build of commit 433c9912f of pull request #111 wrote, whose figures are within 3.33e-07 of their series' largest of the Python's, the times the same."
+    rerecorded: "The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 3.37e-06 of their series' largest of main's, its other bytes the same."
   }
 }
