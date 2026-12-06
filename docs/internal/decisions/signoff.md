@@ -6415,16 +6415,18 @@ and whether a statement is stale:
   class yet or one that the reader refused as the estimate's own, so the words
   tell neither a second entry nor a second figure of one class. Only an applied
   figure marks a finding, so an entry all of whose figures the reader refused,
-  or that holds only junction diodes, still gets the plain wording. A step for
-  several classes asks for the block's own "figures", one for each. Junctions on
-  several estimates get a step for each estimate, of one kind or of both, since
-  every estimate needs its override. A junction on the PDK's own figure that a
-  node's entry covers beside others is told apart: no override changes its
-  figure, so only its statement accepts it, and the others have the choice of
-  statement or override. The estimates that the block overrides are found once
-  for a report's words, not for each junction's. A listed entry that would
-  accept such a junction is refused in words of its own, in addition to the
-  junction's failure, and accepts and marks nothing: a node's
+  or that holds only junction diodes, still gets the plain wording. A step that
+  names several classes asks for the block's own "figures", one for each; a lone
+  estimate whose junctions are all on the block's own figures, or all on the
+  estimate's with no entry shown, names no class, whatever their number, as
+  before. Junctions on several estimates get a step for each estimate, of one
+  kind or of both, since every estimate needs its override. A junction on the
+  PDK's own figure that a node's entry covers beside others is told apart: no
+  override changes its figure, so only its statement accepts it, and the others
+  have the choice of statement or override. The estimates that the block
+  overrides are found once for a report's words, not for each junction's. A
+  listed entry that would accept such a junction is refused in words of its own,
+  in addition to the junction's failure, and accepts and marks nothing: a node's
   (`fn: PMOS forward bias`) that covers one, where it covers no item that needs
   no statement (a node that also puts an item that needs none there still
   accepts that one), naming the items that it would have covered, and an item's
