@@ -37,13 +37,15 @@ diagram. It did not remove the contact, which still costs, as step 1 measured
 ([Step 1's results](#step-1s-results)):
 
 - **Length of the row.** A contacted region between two gates is 520 nm long on
-  gf180mcuD (`source_drain.shared_nm`), and 390 nm on sky130A between two gate
-  nets at the least length, where the gates' heads set it, 280 nm otherwise.
-  Without the contact, and with a gate's head moved off its gate's centre where
-  it would stand too near its neighbour's ([Gate heads](#gate-heads)), step 1
-  drew it at 260 nm on gf180mcuD and 210 nm on sky130A: 260 and 180 nm shorter a
-  node, 70 nm on sky130A at longer gates. The comparator's gain control was
-  37.855 um wide where it was 39.935, 5 % of its area.
+  gf180mcuD (`source_drain.shared_nm`), whose gates' heads never need more. On
+  sky130A it is 280 nm or what two gate nets' centred heads need, whichever is
+  more: 390 nm at the least length, 150 nm, and 340 nm at 200 nm. Without the
+  contact, and with heads moved off their gates' centres where they would stand
+  too near ([Gate heads](#gate-heads)), step 1 drew it at 260 nm on gf180mcuD
+  and 210 nm on sky130A at the least length: 260 and 180 nm shorter a node. By
+  the same arithmetic, untried, gf180mcuD saves 260 nm at any length, and
+  sky130A 130 nm at 200 nm and 70 nm from 330 nm on, where the heads no longer
+  set the contacted length.
 - **Room in metal 1.** The pad, grown or not, stands between its neighbours'
   pads, and a grown one can take the lane where a neighbour's via would stand.
   The downstream NAND drew 6.070 um tall without the contact, its gates unmoved,
@@ -52,11 +54,19 @@ diagram. It did not remove the contact, which still costs, as step 1 measured
 - **Junction.** The node's junction is about half a contacted one's: on
   gf180mcuD at 0.36 um, 0.0936 um^2 to 0.0468 um^2 a device, its perimeter 0.88
   to 0.62 um; on sky130A at 0.42 um, 0.0819 to 0.0441 um^2 and 0.81 to 0.63 um.
-  The contact's and the pad's capacitance go with them.
+  By the geometry, the contact's and the pad's capacitance go with them; step 1
+  didn't extract them apart.
 
-A NAND gets no narrower: its PMOS row, whose devices are in parallel, keeps its
-contacts and sets the cell's width. The gain in width is in rows whose stacks
-set it, as the gain control's banks do.
+What it buys in a cell depends on which row sets its width, and step 1 measured
+it only where today's expansion let it draw. The downstream NAND with its NMOS
+row shortened and each row's gates on a track of their own was 5.215 um wide
+against 5.345 um contacted, and 2 um taller for the tracks; with its gate track
+shared, as the shared via will let it be, it was refused, so its width there is
+to be measured. The comparator's gain control was 37.855 um wide where it was
+39.935, 5 % of its area, with its twelve bank nodes shortened and its decode's
+node kept contacted; that drawing was rendered, not checked by LVS. All thirteen
+shortened, with the decode's gate tracks split, it was 962.3 um^2 against 879.6
+um^2 contacted.
 
 The case that the user makes is another: a framework that draws a contact and a
 pad where a layout needs none draws what an analog designer would not, and the
@@ -241,48 +251,64 @@ the region itself, as `regions_diff` can no longer read it from a contact.
 The decision is saved with the row. The cell records each transistor row's plan,
 its groups and marks, and the source-to-tap check draws the row again from that
 record and holds the drawing to the cell's, its diffusion and contacts exactly
-(`ledare/signoff/cells/sources.rs`). That check has no module and no other half
-to decide by again, so the record gains the regions drawn without a contact, and
-drawing again reads them, placing the heads by the same rule from them; a record
-without them, every cell drawn before this, draws every region contacted, as it
-was drawn.
+(`ledare/signoff/cells/sources.rs`). The check draws both halves again and has
+the block's module, so it could decide again; it reads the decision instead, so
+that what it checks is what the rows drew, not a second run of the rule. The
+record gains the regions drawn without a contact, and drawing again reads them
+and places the heads from them by the rule of [Gate heads](#gate-heads), which
+reads nothing else of the row than its plan, its record and its heads' recorded
+enclosures; a record without them, every cell drawn before this, draws every
+region contacted, as it was drawn.
 
 ### Gate heads
 
 A gate's head, the poly that holds its gate contact, is wider than a gate at the
 least length: 360 nm on a 280 nm gate on gf180mcuD, a contact and 70 nm each
-side; 330 nm on a 150 nm gate on sky130A, 170 nm and 80 nm each end. Centred on
-their gates, two heads on two gate nets need poly's space between them, so a
-region between two such gates at the least length is at least 320 nm on
-gf180mcuD and 390 nm on sky130A, whatever its own figure. Step 1 moved a head
-off its gate's centre, away from the region, and drew the regions at the figures
-with DRC clean on both PDKs.
+side; 330 nm on a 150 nm gate on sky130A, 170 nm and 80 nm each end. The rows
+draw one head for each run of neighbouring groups on one gate net, across their
+gates, and give it the matched enclosure where any of its groups has it
+(`mos_row`'s merged heads, `Head.matched`); a row's heads stand below its
+diffusion in its own frame, and a row turned over is placed so in that frame and
+reflected. `head_spacing` keeps two neighbouring heads poly's space apart with
+each centred on its run of gates, and for a matched head their straps' drawn
+space too, so a region between two gate nets' heads at the least length is at
+least 320 nm on gf180mcuD and 390 nm on sky130A, whatever its own figure. Step 1
+moved a head off its gate's centre, away from the region, and drew the regions
+at the figures with DRC clean on both PDKs.
 
-So a head beside a region drawn without a contact moves away from it, as far as
-the region at its figure needs and no further than the head's own overhang past
-its gate on that side:
+So where a row, or a mirrored row's half, has a region drawn without a contact,
+the rows place its heads as one small problem over the row, in its upright
+frame, left to right:
 
-- **Where its other side allows it.** The head's overhang on its other side
-  grows by as much as it moves. It moves only so far that it still keeps poly's
-  space from the next head on that side across the region there, at that
-  region's length as the rows give it with this head centred; a row's end, and a
-  `/` bound nothing. A head that its gate shares with the gate on its other
-  side, of one net, doesn't move, as it is the other gate's head too.
-- **A head between two such regions stays centred,** as it can't move away from
-  both: the middle of a chain of three at the least length, whose regions then
-  take what the centred head needs, 280 nm on gf180mcuD and 300 nm on sky130A by
-  arithmetic.
-- **A matched group's heads stay centred.** Its heads' metal straps keep their
-  drawn space too (`head_spacing`), and its members are to be drawn alike; its
-  regions take what the centred heads need, as two matched gf180mcuD groups on
-  two gate nets at 360 nm stand 370 nm apart.
-- **Gates on one net** share one head across their region (`head_spacing`
-  returns the figure), so nothing moves.
-- **A mirrored row** places its left half's heads by the rule and mirrors them,
-  as it mirrors the rest of the half.
+- **What may move.** Each head that the row draws may stand off the centre of
+  its run of gates, on the grid, by no more than its overhang past that run on
+  either side, so that it still covers its gates. A head drawn with the matched
+  enclosure doesn't move: its straps and its members' surroundings are to stay
+  alike. A head across a mirrored row's axis, drawn whole and symmetric, doesn't
+  move.
+- **What must hold.** Between every two neighbouring heads, across the region
+  between them, poly's space, and where either is matched, each strap's drawn
+  space, by the heads as placed: the region's length is at least those, as
+  `head_spacing` asks of centred heads today, with each overhang as the placed
+  head has it. A region with a contact keeps the length that the rows give it
+  today, computed with centred heads, so a head moves into it only as far as
+  that length still holds; a region without a contact is at least its figure.
+  The last head of a mirrored row's half keeps those spaces from its own image
+  across the axis.
+- **What it chooses.** The placement that makes the regions without a contact
+  shortest in sum; of placements as short, the one whose heads stand nearest
+  their centres in sum; of those, the one whose heads, read left to right, stand
+  nearest their centres first, a head left of centre before one right of it by
+  as much. A mirrored row places its left half so and mirrors it.
 
-The rule is the rows' alone and reads only the row as planned, so the record's
-regions give it again when the row is drawn again.
+A row with no region drawn without a contact places every head centred, as
+today. The problem is a chain of a few heads, each with a few dozen places on
+the grid, which the rows solve exactly. Its arithmetic for two gate nets' heads,
+both free to move, gives the figures, 260 nm on gf180mcuD and 210 nm on sky130A;
+for the middle of a chain of three on three gate nets, whose head can't move
+away from both regions, 280 nm and 300 nm, the outer heads moved; for two
+matched gf180mcuD groups on two gate nets at 360 nm, 370 nm at the drawn space
+of their straps (340 nm where a block states `least_spaces` of metal 1).
 
 ### Gates that another row shares
 
@@ -293,11 +319,17 @@ expansion refuses the pair where the two straps stand too far off for one via
 and too near for two: step 1's NAND did, "they overlap by 140 nm". Step 3 of
 shared_via_any_offset.md replaces that refusal, for the pairs that its rule
 takes, by one via at one of the joins and the other's escape reaching it along
-the track; the NAND's form,
-`wire("a", a_pin, gate(pmos, "a"), gate(nmos, "a"))`, is the form that proposal
-opens with. A pair that its rule doesn't take is refused as today, and the
-refusal also offers `.` between the two neighbours whose shortened region moved
-the gate, which keeps the gates where they were.
+the track. Step 1's NAND is such a pair: its two straps face across a metal 2
+track, the pin's column is a third stop of the wire beside them, and the
+farthest apart that their vias could stand was 90 nm against the 520 nm that two
+need. A head moved off its gate's centre moves its strap's window with it, which
+that rule reads as it reads any window. The rule doesn't take every pair: a pair
+it doesn't take is refused as today, and so is one whose vias' farthest places
+are at or past what two need and that the lowering then can't draw, as
+shared_via_any_offset.md's step 5 answers. The refusal names the regions without
+a contact in the gate's row, and offers `.` on each of them, which draws the row
+as today, its gates where they were, beside today's remedy, a track for each
+row's gate straps.
 
 ### A wire that names the node
 
@@ -406,22 +438,34 @@ The change, in the extraction's reading of Magic's netlist before the grammar
 reads it:
 
 - **Which cards.** An R card under the grammar's least whose two nodes are of
-  one net's resistor network, as Magic names them (`<net>.t<k>`, the net's own
-  node being `<net>`; `named.rs`'s `network` reads the same form). Its two nodes
+  one net's resistor network. A node is of a net's network where it is the net's
+  own node or `<net>.t<k>` of a net that the cell's `.ext` net table holds, as
+  `named.rs` reads them (its `network`, and its `<net>#` form of a name that
+  Magic generated); a suffix alone doesn't make a node a net's. Its two nodes
   are merged into one. Any other card under the least, between two nets'
-  networks, is refused as the grammar refuses it today.
+  networks, is refused as the grammar refuses it today. Magic merges what it can
+  under `minres`; what it leaves is an edge between two devices' terminals,
+  which the copy's 1 mΩ a square of diffusion gives.
 - **Which node stays.** Where one of the two is the net's own node, a port's or
   a labelled net's, it stays and the other is renamed to it; otherwise the one
   that sorts first stays. So a port's node is never merged away, and the
   existing guard that every pin of the netlist is used stays.
+- **Where it applies.** The merge is a map of node names, built from the raw
+  netlist's R cards before the grammar reads them and applied to every input
+  that names those nodes: the netlist, and the `.res.ext` device records by
+  whose terminal nodes `readers::points` pairs each transistor card with its
+  channel's place, so that no transistor loses its `nrd`, `nrs`, `sa` and `sb`
+  for a renamed terminal.
 - **What it approximates.** It is the approximation that Magic's `minres 1`
   already makes of every resistor under 1 mΩ that it merges: an edge of under 1
   mΩ joined as a short, whatever layer drew it, as the card's value alone can't
   say which. Of diffusion, it is exact in intent, as the copy gives diffusion no
   resistance of its own; of any other layer, an error of under 1 mΩ an edge.
-- **Its tests.** The uncontacted pair's card merged, the contacted sky130A
-  pair's if main refuses it, a card whose one node is a port's kept on the
-  port's name, and a card between two nets refused.
+- **Its tests.** The uncontacted pair's card merged, its transistors keeping
+  their geometry's parameters; the contacted sky130A pair's, if main refuses it;
+  a card whose one node is a port's kept on the port's name; a card between two
+  nets refused; and a node whose name ends as a network's does without its net
+  in the table left alone.
 
 Step 6 of proposals/pdk_packages.md changes the extraction's netlist (typed
 extraction, its SPICE text dropped), so where this change lives is planned with
@@ -557,7 +601,7 @@ proposals/pdk_packages.md's step 6, which changes the extraction.
   wire on any inner node (the third row of
   [What was measured](#what-was-measured)), draw with their gate tracks shared,
   pass DRC, LVS and the sign-off checks, the contact coverage among them,
-  extract with a clean names check (no `naming_error`), and a bench's probe of
+  extract with a clean names check (no `naming_problem`), and a bench's probe of
   one of their inner nodes resolves after layout. The gain control is 37.855 um
   wide or less, as step 1 drew it; the NAND's height is measured against step
   1's 6.070 um.
@@ -713,9 +757,11 @@ pair or matched group.
   kinds that it finds on gf180mcuD blocks generally (the downstream NAND has
   105), and the DRC test passed; at 240 nm, `PL.3b_LV` was among them,
   undeclined, and failed the test. sky130A's found none.
-- **LVS.** Matched: both pairs on both PDKs at both widths, and the downstream
-  NAND and gain control in the variants drawn. Magic extracts two transistors on
-  one inner node, at the right W and L.
+- **LVS.** Matched: both pairs on both PDKs at both widths; the downstream NAND
+  and gain control with their regions shortened and their gate tracks split; and
+  the NAND at the contacted length. The gain control with its decode's node
+  marked `.`, and the contacted baselines, were rendered, not checked by LVS.
+  Magic extracts two transistors on one inner node, at the right W and L.
 - **The name.** As [above](#the-nodes-name-after-extraction).
 - **The extraction.** As [above](#lvs-parasitics-and-estimates).
 - **The sign-off.** The contact coverage found every bare region on gf180mcuD
