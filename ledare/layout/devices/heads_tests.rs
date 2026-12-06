@@ -375,12 +375,78 @@ fn without_the_figure_or_at_a_step_every_region_is_contacted() {
             uncontacted: Vec::new(),
             ..marked.clone()
         };
-        assert_eq!(
-            mos::mos_row(&tech, LeastRows::default(), &step, &marked),
-            mos::mos_row(&tech, LeastRows::default(), &step, &plain),
-            "{name}"
+        let named = mos::mos_row(&tech, LeastRows::default(), &step, &marked)
+            .unwrap_or_else(|e| panic!("{name}: the stepped row named draws: {e}"));
+        let unnamed = mos::mos_row(&tech, LeastRows::default(), &step, &plain)
+            .unwrap_or_else(|e| panic!("{name}: the stepped row draws: {e}"));
+        assert_eq!(named, unnamed, "{name}");
+        // x's region, two rectangles of the step's two widths, keeps its
+        // contacts and its strap's terminal.
+        let x: Vec<Rect> = named
+            .shapes
+            .iter()
+            .filter(|s| s.layer == "diff" && s.net == "x")
+            .map(|s| s.rect)
+            .collect();
+        assert!(!x.is_empty(), "{name}");
+        assert!(
+            named.shapes.iter().any(|s| s.layer == "contact"
+                && s.net == "x"
+                && x.iter().any(|r| r.contains(&s.rect))),
+            "{name}: the stepped region keeps its contact"
+        );
+        assert!(
+            named.terminals.iter().any(|t| t.net == "x"),
+            "{name}: and its terminal"
         );
     }
+}
+
+/// A head's poly reaches past its run by unlike amounts where its centre
+/// snaps: an unmatched 285 nm gate on gf180mcuD's reaches 40 nm left and 35
+/// nm right centred. Beside a matched head, which doesn't move, it moves left,
+/// away from the region without a contact, no further than it reaches on the
+/// right, 35 nm, so that its poly still covers its gate, where one allowance
+/// both ways let it move 40 nm.
+#[test]
+fn a_head_moves_each_way_no_further_than_it_reaches_on_the_other() {
+    let tech = tech("gf180mcuD");
+    let pair = [
+        nfet("MNA", ("vss", "x", "a"), 1, 285),
+        Group {
+            matched: true,
+            ..nfet("MNB", ("x", "y", "b"), 1, 280)
+        },
+    ];
+    let centred = drawn(&tech, &pair, &[]);
+    let row = drawn(&tech, &pair, &[0]);
+    assert_eq!(
+        (offset(&tech, &centred, "a"), offset(&tech, &row, "a")),
+        (0, -35)
+    );
+    let ends = tech.enclosure("poly", "contact").unwrap().ends;
+    let gate = row
+        .shapes
+        .iter()
+        .find(|s| s.layer == "poly" && s.net == "a" && s.rect.y1 > 0)
+        .expect("a's gate")
+        .rect;
+    let cuts: Vec<Rect> = row
+        .shapes
+        .iter()
+        .filter(|s| s.layer == "contact" && s.net == "a")
+        .map(|s| s.rect)
+        .collect();
+    // The poly that encloses its contacts reaches over the gate on both
+    // sides, as drawn: none of the head's own reach is clipped to the gate.
+    assert!(cuts.iter().map(|r| r.x0).min().unwrap() - ends <= gate.x0);
+    assert!(cuts.iter().map(|r| r.x1).max().unwrap() + ends >= gate.x1);
+    apart(&row, "poly", tech.space("poly", None).unwrap());
+    apart(
+        &row,
+        "m1",
+        tech.drawn_space("m1", None, LeastRows::default()).unwrap(),
+    );
 }
 
 /// A join that no two groups make is refused; a half of a mirrored row

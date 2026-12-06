@@ -1750,22 +1750,46 @@ pub fn placed_halves(
     }
 }
 
-/// The places of a head of `sketch` on the grid, its run `span` long, by
-/// [`heads`]'s order: its centre, then a grid step left and right, two,
-/// and so on, by no more than it reaches past its run when centred on
-/// either side, so that it still covers its gates; its centre alone where
-/// it may not move.
-fn head_offsets(tech: &Tech, head: &Sketched, span: i64) -> Result<Vec<i64>> {
+/// The places of `head` of `sketch` on the grid, by [`heads`]'s order: its
+/// centre, then a grid step left and right, two, and so on, each while its
+/// poly still covers its gates: drawn centred, its poly reaches past its run
+/// by its contacts' enclosure on each side, which may differ by a grid step
+/// where the centre snaps, so it moves left by no more than it reaches past
+/// its run on the right, and right by no more than it reaches past it on the
+/// left; its centre alone where it may not move.
+fn head_offsets(tech: &Tech, sketch: &Sketch, head: &Sketched) -> Result<Vec<i64>> {
     let mut offsets = vec![0];
     if head.fixed {
         return Ok(offsets);
     }
-    let reach = span_overhang(tech, &head.dims, span)?;
+    let (shapes, _) = draw_head_at(
+        tech,
+        &head.dims,
+        "",
+        (head.x0, head.x1),
+        sketch.contact_top,
+        head.matched,
+        head.cuts,
+        head_centre(tech, head.x0, head.x1)?,
+    )?;
+    let contacts = bounding(
+        shapes
+            .iter()
+            .filter(|s| s.layer == "contact")
+            .map(|s| s.rect),
+    )?;
+    let ends = tech.enclosure("poly", "contact")?.ends;
+    let left = minus(head.x0, minus(contacts.x0, ends)?)?;
+    let right = minus(plus(contacts.x1, ends)?, head.x1)?;
     let grid = tech.grid();
     let mut step = grid;
-    while step <= reach {
-        offsets.push(-step);
-        offsets.push(step);
+    while step <= left.max(right) {
+        if step <= right {
+            offsets.push(-step);
+        }
+        if step <= left {
+            offsets.push(step);
+        }
         step = plus(step, grid)?;
     }
     Ok(offsets)
@@ -1913,7 +1937,7 @@ fn placed_sketches(
                 });
                 continue;
             }
-            let offsets = head_offsets(tech, head, span)?;
+            let offsets = head_offsets(tech, sketch, head)?;
             let mut reaches = Vec::with_capacity(offsets.len());
             for &offset in &offsets {
                 let reached =
